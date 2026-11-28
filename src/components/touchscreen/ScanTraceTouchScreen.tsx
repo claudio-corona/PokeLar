@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { 
-  Radar, 
-  Footprints, 
+import {
+  Footprints,
   Scan,
   ArrowLeft
 } from 'lucide-react';
@@ -14,27 +13,18 @@ interface ScanTraceTouchScreenProps {
   onLaunchTest?: (moduleId: string) => void;
   onLaunchCustomDice?: (actionName: string, diceCount: number, moduleId?: string) => void;
   onBack: () => void;
-  accessToken?: string | null;
-  masterSpreadsheetId?: string | null;
-  spreadsheetId?: string | null;
-  onOpenMasterConfig?: () => void;
 }
 
 export function ScanTraceTouchScreen({
   hasScan,
   hasTrace,
-  onBack,
-  accessToken,
-  masterSpreadsheetId,
-  spreadsheetId,
-  onOpenMasterConfig
+  onBack
 }: ScanTraceTouchScreenProps) {
   const initialTab = hasScan ? 'scan' : 'trace';
   const [activeTab, setActiveTab] = useState<'scan' | 'trace'>(initialTab);
 
   return (
     <div className="space-y-3 text-left">
-      {/* Header Bar */}
       <div className="flex items-center justify-between border-b border-slate-800 pb-2">
         <div className="flex items-center gap-2">
           <div className="w-6 h-6 rounded-lg bg-emerald-950 border border-emerald-500/40 flex items-center justify-center text-emerald-400">
@@ -62,7 +52,6 @@ export function ScanTraceTouchScreen({
         </button>
       </div>
 
-      {/* Navigation Sub-Tabs (if both SCAN and TRACE are installed) */}
       <div className="flex items-center gap-2 p-1 bg-slate-900 rounded-lg border border-slate-800 text-xs">
         {hasScan && (
           <button
@@ -99,31 +88,15 @@ export function ScanTraceTouchScreen({
         )}
       </div>
 
-      {/* VIEW: SCAN */}
       {activeTab === 'scan' && hasScan && (
         <div className="space-y-3">
-          <MasterResponseCard
-            moduleId="SCAN"
-            accentColor="emerald"
-            accessToken={accessToken}
-            masterSpreadsheetId={masterSpreadsheetId}
-            spreadsheetId={spreadsheetId}
-            onOpenMasterConfig={onOpenMasterConfig}
-          />
+          <MasterResponseCard moduleId="SCAN" accentColor="emerald" />
         </div>
       )}
 
-      {/* VIEW: TRACE */}
       {activeTab === 'trace' && hasTrace && (
         <div className="space-y-3">
-          <MasterResponseCard
-            moduleId="TRACE"
-            accentColor="amber"
-            accessToken={accessToken}
-            masterSpreadsheetId={masterSpreadsheetId}
-            spreadsheetId={spreadsheetId}
-            onOpenMasterConfig={onOpenMasterConfig}
-          />
+          <MasterResponseCard moduleId="TRACE" accentColor="amber" />
         </div>
       )}
     </div>

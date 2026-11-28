@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Dices, Layers, Maximize2, Plus, RotateCcw, Sparkles, X } from 'lucide-react';
 import { INSTALLABLE_MODULES, ModuleInfo, SECRET_BLACK_MODULE, getModuleByIdWithSecret } from '../data/modulesData';
-import { PokelarSheetConfig, BorsaItem, hasSecretBlackModule, logDiceRollToSheet } from '../services/googleDrivePokemon';
+import type { PokelarSheetConfig, BorsaItem } from '../types/pokelar';
+import { hasSecretBlackModule } from '../utils/pokemonHelpers';
 import { pokelarAudio } from '../utils/audio';
 import { mapModuleIdToScreenApp, saveModuleRoll } from '../utils/moduleRollStore';
 
@@ -15,8 +16,6 @@ interface MobileSlotsViewProps {
   onOpenCatalog: () => void;
   pokelarConfig?: PokelarSheetConfig;
   borsaItems?: BorsaItem[];
-  accessToken?: string | null;
-  spreadsheetId?: string | null;
 }
 
 export function MobileSlotsView({
@@ -29,8 +28,6 @@ export function MobileSlotsView({
   onOpenCatalog,
   pokelarConfig,
   borsaItems = [],
-  accessToken,
-  spreadsheetId,
 }: MobileSlotsViewProps) {
   const [editingSlot, setEditingSlot] = useState<1 | 2 | 3 | null>(null);
   const [promptModule, setPromptModule] = useState<{ id: string; name: string } | null>(null);
@@ -84,38 +81,14 @@ export function MobileSlotsView({
     setIsPromptRolling(true);
     pokelarAudio.playDiceRoll();
 
-    setTimeout(async () => {
+    setTimeout(() => {
       const results: number[] = [];
       for (let i = 0; i < promptDiceCount; i++) {
         results.push(Math.floor(Math.random() * 6) + 1);
       }
       const successes = results.filter((v) => v >= 4).length;
 
-      saveModuleRoll(promptModule.id, promptDiceCount, results, successes);
-
-      if (accessToken && spreadsheetId) {
-        const now = new Date();
-        const dateFormatted = `${String(now.getDate()).padStart(2, '0')}/${String(
-          now.getMonth() + 1
-        ).padStart(2, '0')}/${now.getFullYear()} ${String(now.getHours()).padStart(
-          2,
-          '0'
-        )}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(
-          2,
-          '0'
-        )}`;
-        await logDiceRollToSheet(accessToken, spreadsheetId, {
-          timestamp: dateFormatted,
-          actionName: `Prova Modulo ${promptModule.name}`,
-          diceCount: promptDiceCount,
-          results,
-          successes,
-          outcome:
-            successes === 0
-              ? '0 Successi: prova fallita o segnale disturbato.'
-              : `${successes} Successi: parametri acquisiti.`,
-        });
-      }
+      saveModuleRoll(promptModule.id, promptDiceCount, results, successes, undefined, `Prova Modulo ${promptModule.name}`);
 
       setIsPromptRolling(false);
       const modId = promptModule.id;

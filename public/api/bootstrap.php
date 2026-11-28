@@ -1,8 +1,12 @@
 <?php
 declare(strict_types=1);
 
-header('Content-Type: application/json; charset=utf-8');
-header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+$reqPathForHeaders = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+if (!str_contains($reqPathForHeaders, '/api/media/')) {
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+}
+header('X-Content-Type-Options: nosniff');
 
 /**
  * Carica la configurazione lato server in ordine di priorità:
@@ -46,6 +50,10 @@ function pokelar_load_config(): array
         explode(',', $masterEmailsRaw)
     )));
 
+    // Su Cloudways webroot è public_html/dist -> api si trova in public_html/dist/api
+    // dirname(__DIR__, 2) corrisponde a public_html/, quindi public_html/uploads resta persistente tra i deploy.
+    $defaultUploadsDir = dirname(__DIR__, 2) . '/uploads';
+
     return [
         'DB_HOST' => $get('DB_HOST', '127.0.0.1'),
         'DB_PORT' => (int) ($get('DB_PORT', '3306') ?: '3306'),
@@ -58,11 +66,16 @@ function pokelar_load_config(): array
         ),
         'SESSION_SECRET' => $get('SESSION_SECRET', ''),
         'MASTER_EMAILS' => $masterEmails,
+        'UPLOADS_DIR' => rtrim($get('UPLOADS_DIR', $defaultUploadsDir), '/\\'),
     ];
 }
 
 function pokelar_json(int $status, array $payload): never
 {
+    if (!headers_sent()) {
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+    }
     http_response_code($status);
     echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit;
@@ -120,7 +133,6 @@ function pokelar_effective_secret(array $cfg): string
     if ($cfg['SESSION_SECRET'] !== '' && strlen($cfg['SESSION_SECRET']) >= 16) {
         return $cfg['SESSION_SECRET'];
     }
-    // Derivato deterministico dalle credenziali DB solo se SESSION_SECRET non è ancora stato impostato separatamente
     if ($cfg['DB_PASS'] !== '' || $cfg['DB_NAME'] !== '') {
         return hash('sha256', 'pokelar-session|' . $cfg['DB_HOST'] . '|' . $cfg['DB_NAME'] . '|' . $cfg['DB_PASS']);
     }
@@ -195,25 +207,42 @@ function pokelar_require_auth(PDO $pdo, array $cfg): array
 {
     $token = pokelar_get_bearer_token();
     if ($token === null || $token === '') {
-        pokelar_json(401, ['ok' => false, 'error' => 'Sessione assente. Effettua il login con Google.']);
+        pokelar_json(401, ['ok' => false, 'code' => 'UNAUTHENTICATED', 'error' => 'Sessione assente. Effettua il login con Google.']);
     }
     $claims = pokelar_verify_session($cfg, $token);
     if ($claims === null || empty($claims['email'])) {
-        pokelar_json(401, ['ok' => false, 'error' => 'Sessione scaduta o non valida.']);
+        pokelar_json(401, ['ok' => false, 'code' => 'SESSION_EXPIRED', 'error' => 'Sessione scaduta o non valida.']);
     }
 
-    $stmt = $pdo->prepare('SELECT id, google_sub, email, display_name, avatar_url, role, trainer_id FROM app_users WHERE email = ? LIMIT 1');
+    $stmt = $pdo->prepare('SELECT id, google_sub, email, display_name, avatar_url, role, status, trainer_id, access_note FROM app_users WHERE email = ? LIMIT 1');
     $stmt->execute([strtolower(trim((string) $claims['email']))]);
     $user = $stmt->fetch();
     if (!$user) {
-        pokelar_json(401, ['ok' => false, 'error' => 'Utente non registrato.']);
+        pokelar_json(401, ['ok' => false, 'code' => 'USER_NOT_FOUND', 'error' => 'Utente non registrato.']);
     }
 
-    // Assicura il ruolo Master se presente nell'allowlist server
-    if (in_array(strtolower((string) $user['email']), $cfg['MASTER_EMAILS'], true) && $user['role'] !== 'master') {
-        $upd = $pdo->prepare("UPDATE app_users SET role = 'master' WHERE id = ?");
+    $isMasterAllowlisted = in_array(strtolower((string) $user['email']), $cfg['MASTER_EMAILS'], true);
+    if ($isMasterAllowlisted && ($user['role'] !== 'master' || ($user['status'] ?? 'active') !== 'active')) {
+        $upd = $pdo->prepare("UPDATE app_users SET role = 'master', status = 'active' WHERE id = ?");
         $upd->execute([$user['id']]);
         $user['role'] = 'master';
+        $user['status'] = 'active';
+    }
+
+    $status = (string) ($user['status'] ?? 'active');
+    if ($status === 'pending') {
+        pokelar_json(403, [
+            'ok' => false,
+            'code' => 'ACCOUNT_PENDING',
+            'error' => 'Account in attesa di approvazione da parte del Game Master.',
+        ]);
+    }
+    if ($status === 'disabled' || $status === 'revoked') {
+        pokelar_json(403, [
+            'ok' => false,
+            'code' => $status === 'revoked' ? 'ACCOUNT_REVOKED' : 'ACCOUNT_DISABLED',
+            'error' => 'Accesso revocato o disabilitato dal Game Master.',
+        ]);
     }
 
     return $user;
@@ -223,9 +252,71 @@ function pokelar_require_master(PDO $pdo, array $cfg): array
 {
     $user = pokelar_require_auth($pdo, $cfg);
     if ($user['role'] !== 'master') {
-        pokelar_json(403, ['ok' => false, 'error' => 'Operazione riservata all\'account Game Master.']);
+        pokelar_json(403, ['ok' => false, 'code' => 'FORBIDDEN_MASTER_ONLY', 'error' => 'Operazione riservata all\'account Game Master.']);
     }
     return $user;
+}
+
+function pokelar_log_operation(
+    PDO $pdo,
+    ?array $actor,
+    string $action,
+    string $entityType,
+    ?string $entityId = null,
+    ?array $details = null
+): void {
+    try {
+        $st = $pdo->prepare(
+            'INSERT INTO operation_logs (actor_user_id, actor_email, actor_role, action, entity_type, entity_id, details_json)
+             VALUES (?, ?, ?, ?, ?, ?, ?)'
+        );
+        $st->execute([
+            $actor['id'] ?? null,
+            $actor['email'] ?? null,
+            $actor['role'] ?? null,
+            substr($action, 0, 120),
+            substr($entityType, 0, 64),
+            $entityId !== null ? substr($entityId, 0, 64) : null,
+            $details !== null ? json_encode($details, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null,
+        ]);
+    } catch (Throwable) {
+        // Il fallimento del log non deve interrompere l'operazione principale
+    }
+}
+
+function pokelar_ensure_uploads_dir(array $cfg, string $subdir = ''): string
+{
+    $base = $cfg['UPLOADS_DIR'];
+    if (!is_dir($base)) {
+        @mkdir($base, 0755, true);
+    }
+    $htaccess = $base . '/.htaccess';
+    if (!is_file($htaccess)) {
+        @file_put_contents($htaccess, "Options -ExecCGI\n<FilesMatch \"\\.php$\">\n  Require all denied\n</FilesMatch>\n");
+    }
+    if ($subdir === '') {
+        return $base;
+    }
+    $cleanSub = trim((string) preg_replace('/[^a-zA-Z0-9_-]/', '', $subdir));
+    $target = $base . '/' . $cleanSub;
+    if (!is_dir($target)) {
+        @mkdir($target, 0755, true);
+    }
+    return $target;
+}
+
+function pokelar_resolve_safe_upload_path(array $cfg, string $relativeStoragePath): ?string
+{
+    $baseReal = realpath($cfg['UPLOADS_DIR']);
+    if ($baseReal === false) {
+        return null;
+    }
+    $cleanRel = ltrim(str_replace(['..', '\\'], ['', '/'], $relativeStoragePath), '/');
+    $fullReal = realpath($baseReal . DIRECTORY_SEPARATOR . $cleanRel);
+    if ($fullReal === false || !str_starts_with($fullReal, $baseReal . DIRECTORY_SEPARATOR) || !is_file($fullReal)) {
+        return null;
+    }
+    return $fullReal;
 }
 
 function pokelar_slug(string $raw, string $prefix = 'entry', int $index = 0): string

@@ -19,7 +19,7 @@ import {
   Maximize2
 } from 'lucide-react';
 import { pokelarAudio } from '../utils/audio';
-import { PokelarSheetConfig } from '../services/googleDrivePokemon';
+import type { PokelarSheetConfig } from '../types/pokelar';
 
 interface SlotManagerProps {
   slot1: string | null;

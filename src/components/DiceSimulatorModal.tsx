@@ -34,16 +34,16 @@ import {
   XCircle, 
   Sparkles, 
   Terminal, 
-  Sliders,
   History,
-  FileSpreadsheet
+  Database
 } from 'lucide-react';
 import { pokelarAudio } from '../utils/audio';
-import { logDiceRollToSheet } from '../services/googleDrivePokemon';
 import { MasterResponseCard } from './touchscreen/MasterResponseCard';
-import { MASTER_MODULE_DEFINITIONS } from '../services/adminMasterSheet';
+import { MASTER_MODULE_DEFINITIONS } from '../utils/masterModuleDefaults';
 import { saveModuleRoll } from '../utils/moduleRollStore';
-import { PokelarSheetConfig, BorsaItem, hasSecretBlackModule } from '../services/googleDrivePokemon';
+import { logDiceRollToCloudDb } from '../services/cloudDbClient';
+import type { PokelarSheetConfig, BorsaItem } from '../types/pokelar';
+import { hasSecretBlackModule } from '../utils/pokemonHelpers';
 
 interface RollRecord {
   id: string;
@@ -68,9 +68,6 @@ interface DiceSimulatorModalProps {
   initialDiceCount?: number;
   customActionTitle?: string | null;
   autoRoll?: boolean;
-  accessToken?: string | null;
-  spreadsheetId?: string | null;
-  masterSpreadsheetId?: string | null;
   pokelarConfig?: PokelarSheetConfig;
   borsaItems?: BorsaItem[];
   onReturnToModuleScreen?: (moduleId: string) => void;
@@ -86,9 +83,6 @@ export function DiceSimulatorModal({
   initialDiceCount = 4,
   customActionTitle = null,
   autoRoll = false,
-  accessToken,
-  spreadsheetId,
-  masterSpreadsheetId,
   pokelarConfig,
   borsaItems = [],
   onReturnToModuleScreen
@@ -175,16 +169,18 @@ export function DiceSimulatorModal({
 
       const now = new Date();
       const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
-      const dateFormatted = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()} ${timeStr}`;
 
       const activeMod = ALL_MODULES_LIST.find((m) => m.id === (modId || selectedModuleId)) || ALL_MODULES_LIST[0];
       const rollActionName = actionTitle || activeMod.diceActionName || activeMod.name;
 
-      // Log roll to Google Sheets "Tiri" tab if connected
+      const isCustomMoveRoll = Boolean(actionTitle);
       let didLog = false;
-      if (accessToken && spreadsheetId) {
-        didLog = await logDiceRollToSheet(accessToken, spreadsheetId, {
-          timestamp: dateFormatted,
+      if (!isCustomMoveRoll) {
+        saveModuleRoll(activeMod.id, count, rolled, successes, timeStr, rollActionName);
+        didLog = true;
+      } else {
+        didLog = await logDiceRollToCloudDb({
+          moduleId: activeMod.id,
           actionName: rollActionName,
           diceCount: count,
           results: rolled,
@@ -193,12 +189,6 @@ export function DiceSimulatorModal({
         });
       }
       setLastLoggedStatus(didLog);
-
-      // Save roll to centralized store only for standard hardware modules (not move rolls)
-      const isCustomMoveRoll = Boolean(actionTitle);
-      if (!isCustomMoveRoll) {
-        saveModuleRoll(activeMod.id, count, rolled, successes, timeStr);
-      }
 
       const newRecord: RollRecord = {
         id: Math.random().toString(36).substring(2, 9),
@@ -587,18 +577,16 @@ export function DiceSimulatorModal({
               </div>
             </div>
 
-            {/* Google Sheets "Tiri" Log Confirmation */}
-            {accessToken && spreadsheetId && (
-              <div className="p-2 bg-emerald-950/40 rounded-lg border border-emerald-500/30 flex items-center justify-between text-[11px] font-mono text-emerald-300">
-                <span className="flex items-center gap-1.5">
-                  <FileSpreadsheet className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span>Tracciato nel Foglio Google: <strong>Tiri</strong></span>
-                </span>
-                <span className="text-[10px] text-emerald-400/80">
-                  {lastLoggedStatus ? '✓ Registrato' : 'Sincronizzazione in corso...'}
-                </span>
-              </div>
-            )}
+            {/* MariaDB Roll Log Confirmation */}
+            <div className="p-2 bg-emerald-950/40 rounded-lg border border-emerald-500/30 flex items-center justify-between text-[11px] font-mono text-emerald-300">
+              <span className="flex items-center gap-1.5">
+                <Database className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>Registrato su MariaDB · <strong>Registro Tiri</strong></span>
+              </span>
+              <span className="text-[10px] text-emerald-400/80">
+                {lastLoggedStatus ? '✓ Salvato' : 'Sincronizzazione in corso...'}
+              </span>
+            </div>
 
             {/* Tactical Log Output - ONLY shown for standard module test, NOT for moves */}
             {!customActionTitle && (
@@ -620,7 +608,7 @@ export function DiceSimulatorModal({
                   </div>
                 </div>
 
-                {/* Master Admin Sheet Live Response according to roll successes */}
+                {/* Master Live Response from MariaDB according to roll successes */}
                 {MASTER_MODULE_DEFINITIONS[currentModule.id.toUpperCase()] && (
                   <div className="space-y-1">
                     <div className="flex items-center justify-between text-[10px] font-mono text-cyan-400 font-bold px-1">
@@ -629,8 +617,6 @@ export function DiceSimulatorModal({
                     <MasterResponseCard
                       moduleId={currentModule.id.toUpperCase()}
                       currentRollSuccesses={totalSuccesses}
-                      accessToken={accessToken}
-                      masterSpreadsheetId={masterSpreadsheetId}
                     />
                   </div>
                 )}

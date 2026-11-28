@@ -1,13 +1,7 @@
 import { useState } from 'react';
-import { 
-  HeartPulse, 
-  Activity, 
-  Dices, 
-  ShieldAlert, 
-  CheckCircle2, 
-  Thermometer, 
-  Droplets,
-  AlertCircle,
+import {
+  HeartPulse,
+  Activity,
   ArrowLeft
 } from 'lucide-react';
 import { pokelarAudio } from '../../utils/audio';
@@ -17,24 +11,13 @@ interface MedTouchScreenProps {
   onLaunchTest?: (moduleId: string) => void;
   onLaunchCustomDice?: (actionName: string, diceCount: number, moduleId?: string) => void;
   onBack: () => void;
-  accessToken?: string | null;
-  masterSpreadsheetId?: string | null;
-  spreadsheetId?: string | null;
-  onOpenMasterConfig?: () => void;
 }
 
-export function MedTouchScreen({
-  onBack,
-  accessToken,
-  masterSpreadsheetId,
-  spreadsheetId,
-  onOpenMasterConfig
-}: MedTouchScreenProps) {
+export function MedTouchScreen({ onBack }: MedTouchScreenProps) {
   const [selectedStatus, setSelectedStatus] = useState<'healthy' | 'poison' | 'paralysis' | 'burn'>('healthy');
 
   return (
     <div className="space-y-3 text-left">
-      {/* Top Header Bar */}
       <div className="flex items-center justify-between border-b border-slate-800 pb-2">
         <div className="flex items-center gap-2">
           <div className="w-5 h-5 rounded-full bg-red-600/20 border border-red-500/40 flex items-center justify-center text-red-400">
@@ -42,7 +25,7 @@ export function MedTouchScreen({
           </div>
           <div>
             <span className="text-xs font-bold text-slate-100 uppercase tracking-wider">Modulo MED</span>
-            <span className="text-[10px] text-red-400 font-mono ml-2">Monitoraggio Vitale & Supporto Medico</span>
+            <span className="text-[10px] text-red-400 font-mono ml-2">Monitoraggio Vitale &amp; Supporto Medico</span>
           </div>
         </div>
 
@@ -58,17 +41,8 @@ export function MedTouchScreen({
         </button>
       </div>
 
-      {/* Master Admin Sheet Live Response */}
-      <MasterResponseCard
-        moduleId="MED"
-        accentColor="rose"
-        accessToken={accessToken}
-        masterSpreadsheetId={masterSpreadsheetId}
-        spreadsheetId={spreadsheetId}
-        onOpenMasterConfig={onOpenMasterConfig}
-      />
+      <MasterResponseCard moduleId="MED" accentColor="rose" />
 
-      {/* Main Medical HUD */}
       <div className="p-3 bg-slate-950 rounded-xl border border-red-500/30 font-mono text-xs space-y-2.5">
         <div className="flex items-center justify-between border-b border-slate-800 pb-1.5">
           <span className="text-red-400 font-bold flex items-center gap-1.5">
@@ -80,7 +54,6 @@ export function MedTouchScreen({
           </span>
         </div>
 
-        {/* Vital Parameters Grid */}
         <div className="grid grid-cols-2 gap-2 text-[10px]">
           <div className="p-2 bg-slate-900 rounded border border-slate-850">
             <div className="flex items-center justify-between">
@@ -115,10 +88,9 @@ export function MedTouchScreen({
           </div>
         </div>
 
-        {/* Status conditions triage & emergency protocols */}
         <div className="space-y-1.5 pt-1">
           <div className="text-[10px] text-slate-400 uppercase font-bold">
-            Prontuario Trattamenti d'Urgenza Silph:
+            Prontuario Trattamenti d&apos;Urgenza Silph:
           </div>
           <div className="grid grid-cols-2 gap-1.5 text-[10px]">
             {[

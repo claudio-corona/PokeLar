@@ -8,7 +8,7 @@
  * - Equipaggiamento da Esplorazione & Campeggio per Allenatori
  */
 
-import { SheetItemCatalogEntry } from '../services/googleDrivePokemon';
+import { SheetItemCatalogEntry } from '../types/pokelar';
 import {
   normalizeItemKey,
   resolveMergedItemImageUrl

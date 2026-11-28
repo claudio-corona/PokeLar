@@ -7,30 +7,30 @@ import {
   CheckCircle2,
   AlertCircle,
   RefreshCw,
-  FileSpreadsheet
+  Database
 } from 'lucide-react';
 import { ItalianItemEntry } from '../data/encyclopediaData';
-import {
-  BorsaItem,
-  addItemToBorsaAndSheet
-} from '../services/googleDrivePokemon';
+import type { BorsaItem, PotionUnit } from '../types/pokelar';
 import { normalizeItemKey } from '../services/pokeApiItemService';
 import { areSameItemNames } from '../data/pokeroleItemsDatabase';
 import { pokelarAudio } from '../utils/audio';
-import { adjustMasterWarehouseStock, getMasterSpreadsheetId } from '../services/adminMasterSheet';
+import {
+  adjustWarehouseStockInCloudDb,
+  purchaseMensaItemInDb
+} from '../services/cloudDbClient';
 
 interface AddToBagConfirmModalProps {
   item: ItalianItemEntry | null;
   isOpen: boolean;
   onClose: () => void;
-  accessToken?: string | null;
-  spreadsheetId?: string | null;
-  spreadsheetTitle?: string | null;
-  masterSpreadsheetId?: string | null;
+  trainerLabel?: string | null;
   isFromWarehouse?: boolean;
   availableWarehouseStock?: number;
+  isFromMensa?: boolean;
+  mensaDbId?: number | string;
+  mensaPrice?: number;
   currentItems: BorsaItem[];
-  onItemsUpdated: (items: BorsaItem[], message: string) => void;
+  onItemsUpdated: (items: BorsaItem[], message: string) => Promise<void> | void;
   onWarehouseStockUpdated?: () => Promise<void> | void;
 }
 
@@ -49,16 +49,23 @@ function isFixedHealingPotion(name: string): boolean {
   );
 }
 
+function getPotionUnitUses(name: string): number {
+  const norm = normalizeItemKey(name);
+  if (norm.includes('iper') || norm.includes('hyper')) return 14;
+  if (norm.includes('super')) return 4;
+  return 2;
+}
+
 export function AddToBagConfirmModal({
   item,
   isOpen,
   onClose,
-  accessToken,
-  spreadsheetId,
-  spreadsheetTitle,
-  masterSpreadsheetId,
+  trainerLabel,
   isFromWarehouse = false,
   availableWarehouseStock,
+  isFromMensa = false,
+  mensaDbId,
+  mensaPrice = 0,
   currentItems,
   onItemsUpdated,
   onWarehouseStockUpdated
@@ -76,7 +83,6 @@ export function AddToBagConfirmModal({
       if (isFixedHealingPotion(item.name)) {
         setSection('HEALING');
       } else {
-        // Default to same section if item already exists in TASCA
         const existing = currentItems.find((it) => areSameItemNames(it.name, item.name));
         setSection(existing?.section === 'TASCA' ? 'TASCA' : 'BORSA');
       }
@@ -85,27 +91,21 @@ export function AddToBagConfirmModal({
 
   if (!isOpen || !item) return null;
 
-  const targetSheetId =
-    spreadsheetId ||
-    (typeof localStorage !== 'undefined' ? localStorage.getItem('pokelar_spreadsheet_id') : null);
-  const displaySheetName =
-    spreadsheetTitle ||
-    (typeof localStorage !== 'undefined' ? localStorage.getItem('pokelar_spreadsheet_title') : null) ||
-    'Foglio Giocatore (TRNR)';
-
   const isPotion = isFixedHealingPotion(item.name);
   const effectiveSection: 'BORSA' | 'TASCA' | 'HEALING' = isPotion ? 'HEALING' : section;
   const maxSelectableQty =
-    isFromWarehouse && typeof availableWarehouseStock === 'number'
+    (isFromWarehouse || isFromMensa) && typeof availableWarehouseStock === 'number'
       ? Math.max(0, availableWarehouseStock)
       : 99;
   const clampedQuantity =
-    isFromWarehouse && typeof availableWarehouseStock === 'number'
+    (isFromWarehouse || isFromMensa) && typeof availableWarehouseStock === 'number'
       ? Math.max(1, Math.min(Math.max(1, availableWarehouseStock), quantity))
       : quantity;
-  const isOutOfStock = isFromWarehouse && typeof availableWarehouseStock === 'number' && availableWarehouseStock <= 0;
+  const isOutOfStock =
+    (isFromWarehouse || isFromMensa) &&
+    typeof availableWarehouseStock === 'number' &&
+    availableWarehouseStock <= 0;
 
-  // Check if item is already present in player's bag (IT/EN match)
   const existingMatch = currentItems.find((it) => areSameItemNames(it.name, item.name));
   const existingQty = existingMatch
     ? typeof existingMatch.quantity === 'number'
@@ -113,10 +113,93 @@ export function AddToBagConfirmModal({
       : parseInt(String(existingMatch.quantity).replace(/\D/g, ''), 10) || 0
     : 0;
 
+  const buildUpdatedBorsaList = (): BorsaItem[] => {
+    const next = [...currentItems];
+    const idx = next.findIndex((it) => areSameItemNames(it.name, item.name));
+
+    if (idx >= 0) {
+      const prev = next[idx];
+      if (isPotion) {
+        const unitUses = prev.maxUses || getPotionUnitUses(item.name);
+        const existingUnits: PotionUnit[] =
+          Array.isArray(prev.units) && prev.units.length > 0
+            ? [...prev.units]
+            : Array.from(
+                {
+                  length: Math.max(
+                    1,
+                    typeof prev.quantity === 'number'
+                      ? prev.quantity
+                      : parseInt(String(prev.quantity), 10) || 1
+                  )
+                },
+                (_, uIdx) => ({
+                  unitIndex: uIdx + 1,
+                  maxUses: unitUses,
+                  usedCount: uIdx === 0 ? prev.usedCount || 0 : 0
+                })
+              );
+        const addedUnits: PotionUnit[] = Array.from({ length: clampedQuantity }, (_, i) => ({
+          unitIndex: existingUnits.length + i + 1,
+          maxUses: unitUses,
+          usedCount: 0
+        }));
+        const mergedUnits = [...existingUnits, ...addedUnits];
+        const totalUsed = mergedUnits.reduce((acc, u) => acc + u.usedCount, 0);
+        next[idx] = {
+          ...prev,
+          section: 'HEALING',
+          units: mergedUnits,
+          quantity: mergedUnits.length,
+          maxUses: unitUses,
+          usedCount: totalUsed,
+          imageUrl: prev.imageUrl || item.imageUrl
+        };
+      } else {
+        const prevQ = Number(prev.quantity ?? 1);
+        next[idx] = {
+          ...prev,
+          section: effectiveSection,
+          quantity: prevQ + clampedQuantity,
+          imageUrl: prev.imageUrl || item.imageUrl
+        };
+      }
+    } else {
+      const unitUses = isPotion ? getPotionUnitUses(item.name) : undefined;
+      const unitsArray: PotionUnit[] | undefined =
+        isPotion && unitUses
+          ? Array.from({ length: clampedQuantity }, (_, i) => ({
+              unitIndex: i + 1,
+              maxUses: unitUses,
+              usedCount: 0
+            }))
+          : undefined;
+      next.push({
+        id: `item_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        name: item.name,
+        category: item.category || (isFromMensa ? 'Mensa Silph' : 'Strumento'),
+        description: item.description || item.effect || '',
+        quantity: clampedQuantity,
+        section: effectiveSection,
+        imageUrl: item.imageUrl,
+        ...(isPotion && unitUses
+          ? {
+              maxUses: unitUses,
+              usedCount: 0,
+              units: unitsArray
+            }
+          : {})
+      });
+    }
+    return next;
+  };
+
   const handleConfirm = async () => {
     if (isOutOfStock) {
       pokelarAudio.playFailBeep();
-      setErrorMsg('Scorta esaurita nel Magazzino Silph.');
+      setErrorMsg(
+        isFromMensa ? 'Scorta esaurita alla Mensa Silph.' : 'Scorta esaurita nel Magazzino Silph.'
+      );
       return;
     }
 
@@ -125,59 +208,55 @@ export function AddToBagConfirmModal({
     setIsSaving(true);
 
     try {
-      const effectiveMasterId = masterSpreadsheetId || getMasterSpreadsheetId();
+      let stockMsg = '';
 
-      // If prelievo from Magazzino Silph, decrement Master Google Sheet first to verify permissions & stock
-      let whStockMsg = '';
-      if (isFromWarehouse) {
-        const whRes = await adjustMasterWarehouseStock({
-          accessToken,
-          masterSpreadsheetId: effectiveMasterId,
-          itemName: item.name,
-          delta: -clampedQuantity
-        });
-        if (!whRes.success) {
+      if (isFromMensa) {
+        const parsedId =
+          mensaDbId !== undefined && mensaDbId !== null && String(mensaDbId).trim() !== ''
+            ? Number(mensaDbId)
+            : undefined;
+        const mensaRes = await purchaseMensaItemInDb(
+          item.name,
+          clampedQuantity,
+          Number.isFinite(parsedId) ? parsedId : undefined
+        );
+        if (!mensaRes.ok) {
           pokelarAudio.playFailBeep();
-          setErrorMsg(whRes.message);
+          setErrorMsg('Acquisto alla Mensa Silph non riuscito.');
           return;
         }
-        if (typeof whRes.newStock === 'number') {
-          whStockMsg = ` · Scorta Magazzino Silph rimasta: ${whRes.newStock}`;
+        if (mensaRes.totalPrice > 0) {
+          stockMsg = ` · Addebitati ${mensaRes.totalPrice.toLocaleString('it-IT')} ₽`;
+        }
+      } else if (isFromWarehouse) {
+        const whRes = await adjustWarehouseStockInCloudDb(
+          item.name,
+          -clampedQuantity,
+          'Prelievo da Silph Datasheet'
+        );
+        if (!whRes.ok) {
+          pokelarAudio.playFailBeep();
+          setErrorMsg(whRes.error || 'Errore aggiornamento scorta Magazzino Silph.');
+          return;
+        }
+        if (typeof whRes.stockQty === 'number') {
+          stockMsg = ` · Scorta Magazzino Silph rimasta: ${whRes.stockQty}`;
         }
       }
 
-      const res = await addItemToBorsaAndSheet(accessToken, targetSheetId, currentItems, {
-        name: item.name,
-        quantity: clampedQuantity,
-        section: effectiveSection,
-        category: item.category,
-        description: item.description,
-        imageUrl: item.imageUrl
-      });
-
-      if (res.success) {
-        if (isFromWarehouse) {
-          await onWarehouseStockUpdated?.();
-        }
-        pokelarAudio.playSuccessChirp();
-        onItemsUpdated(res.items, `${res.message}${whStockMsg}`);
-        onClose();
-      } else {
-        // Rollback Magazzino Silph decrement if writing to TRNR Borsa failed
-        if (isFromWarehouse) {
-          await adjustMasterWarehouseStock({
-            accessToken,
-            masterSpreadsheetId: effectiveMasterId,
-            itemName: item.name,
-            delta: clampedQuantity
-          }).catch(() => {});
-        }
-        pokelarAudio.playFailBeep();
-        setErrorMsg(res.message);
+      const nextItems = buildUpdatedBorsaList();
+      await onItemsUpdated(
+        nextItems,
+        `Aggiunti ${clampedQuantity}x ${item.name} in ${effectiveSection}${stockMsg}`
+      );
+      if (isFromWarehouse || isFromMensa) {
+        await onWarehouseStockUpdated?.();
       }
+      pokelarAudio.playSuccessChirp();
+      onClose();
     } catch (err: any) {
       pokelarAudio.playFailBeep();
-      setErrorMsg(err.message || 'Errore durante la sincronizzazione con Google Drive.');
+      setErrorMsg(err?.message || 'Errore durante il salvataggio su MariaDB.');
     } finally {
       setIsSaving(false);
     }
@@ -196,7 +275,6 @@ export function AddToBagConfirmModal({
                   alt={item.name}
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-contain"
-                  style={{ imageRendering: item.imageUrl.startsWith('/assets/aistudio/') ? 'auto' : 'pixelated' }}
                 />
               ) : (
                 <Package className="w-5 h-5 text-amber-400" />
@@ -204,7 +282,7 @@ export function AddToBagConfirmModal({
             </div>
             <div className="min-w-0">
               <h3 className="text-sm font-bold text-slate-100 font-display truncate">
-                Aggiungi in Borsa &amp; Drive
+                {isFromMensa ? 'Acquista alla Mensa & Metti in Borsa' : 'Aggiungi in Borsa (MariaDB)'}
               </h3>
               <p className="text-[11px] font-mono text-slate-400 truncate">
                 {item.name}
@@ -240,13 +318,15 @@ export function AddToBagConfirmModal({
             </div>
           )}
 
-          {isFromWarehouse && typeof availableWarehouseStock === 'number' && (
-            <div className={`px-3 py-2 rounded-lg border text-xs font-mono flex items-center justify-between ${
-              isOutOfStock
-                ? 'bg-rose-950/50 border-rose-500/40 text-rose-300'
-                : 'bg-amber-950/40 border-amber-500/30 text-amber-300'
-            }`}>
-              <span>Scorta Magazzino Silph:</span>
+          {(isFromWarehouse || isFromMensa) && typeof availableWarehouseStock === 'number' && (
+            <div
+              className={`px-3 py-2 rounded-lg border text-xs font-mono flex items-center justify-between ${
+                isOutOfStock
+                  ? 'bg-rose-950/50 border-rose-500/40 text-rose-300'
+                  : 'bg-amber-950/40 border-amber-500/30 text-amber-300'
+              }`}
+            >
+              <span>{isFromMensa ? 'Disponibilità Mensa:' : 'Scorta Magazzino Silph:'}</span>
               <span className="font-bold">
                 {isOutOfStock
                   ? 'Esaurito (0)'
@@ -255,10 +335,23 @@ export function AddToBagConfirmModal({
             </div>
           )}
 
+          {isFromMensa && mensaPrice > 0 && (
+            <div className="px-3 py-2 rounded-lg bg-cyan-950/40 border border-cyan-500/30 text-xs font-mono text-cyan-200 flex items-center justify-between">
+              <span>Costo totale:</span>
+              <span className="font-bold text-amber-300">
+                {(mensaPrice * clampedQuantity).toLocaleString('it-IT')} ₽
+              </span>
+            </div>
+          )}
+
           {/* Quantity Controls */}
           <div className="space-y-1.5">
             <label className="text-[11px] font-mono text-slate-400 uppercase block">
-              {isFromWarehouse ? 'Quantità da prelevare dal Magazzino' : 'Quantità da aggiungere'}
+              {isFromMensa
+                ? 'Quantità da acquistare'
+                : isFromWarehouse
+                ? 'Quantità da prelevare dal Magazzino'
+                : 'Quantità da aggiungere'}
             </label>
             <div className="flex items-center gap-3">
               <button
@@ -292,7 +385,7 @@ export function AddToBagConfirmModal({
           {/* Section Selector */}
           <div className="space-y-1.5">
             <label className="text-[11px] font-mono text-slate-400 uppercase block">
-              Destinazione nel Foglio TRNR
+              Destinazione nell&apos;Inventario
             </label>
             {isPotion ? (
               <div className="p-2.5 rounded-xl bg-rose-950/40 border border-rose-500/40 space-y-1">
@@ -323,7 +416,7 @@ export function AddToBagConfirmModal({
                       : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-slate-200'
                   }`}
                 >
-                  Borsa (AY4:BO12)
+                  Borsa Principale
                 </button>
                 <button
                   type="button"
@@ -338,29 +431,23 @@ export function AddToBagConfirmModal({
                       : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-slate-200'
                   }`}
                 >
-                  Tasca (BI16:BO26)
+                  Tasca Rapida
                 </button>
               </div>
             )}
           </div>
 
-          {/* Explicit Confirmation Notice (Workspace Integration Policy) */}
           <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-300 flex items-start gap-2.5">
-            <FileSpreadsheet className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-            <div className="space-y-1">
-              <p className="leading-snug">
-                Confermi di voler aggiungere <strong className="text-slate-100">{clampedQuantity}x {item.name}</strong> nella sezione <strong className="text-slate-100">{effectiveSection}</strong> e aggiornare il foglio Google <strong className="text-emerald-300">{displaySheetName}</strong>
-                {isFromWarehouse ? (
-                  <> scalando <strong className="text-amber-300">{clampedQuantity}</strong> dalla Scorta di <strong className="text-cyan-300">Magazzino Silph</strong></>
-                ) : null}
-                ?
-              </p>
-              {!targetSheetId && (
-                <p className="text-[11px] text-amber-300 font-mono">
-                  Nessun foglio TRNR collegato al momento.
-                </p>
-              )}
-            </div>
+            <Database className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+            <p className="leading-snug">
+              Confermi di voler aggiungere <strong className="text-slate-100">{clampedQuantity}x {item.name}</strong> in <strong className="text-slate-100">{effectiveSection}</strong> nella scheda <strong className="text-emerald-300">{trainerLabel || 'Allenatore'}</strong>
+              {isFromMensa ? (
+                <> addebitando <strong className="text-amber-300">{(mensaPrice * clampedQuantity).toLocaleString('it-IT')} ₽</strong></>
+              ) : isFromWarehouse ? (
+                <> scalando <strong className="text-amber-300">{clampedQuantity}</strong> dalla scorta di <strong className="text-cyan-300">Magazzino Silph</strong></>
+              ) : null}
+              ?
+            </p>
           </div>
 
           {errorMsg && (
@@ -387,18 +474,18 @@ export function AddToBagConfirmModal({
           <button
             type="button"
             onClick={handleConfirm}
-            disabled={isSaving || !targetSheetId || isOutOfStock}
+            disabled={isSaving || isOutOfStock}
             className="min-h-[44px] px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-mono font-bold flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap shrink-0"
           >
             {isSaving ? (
               <>
                 <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                <span>Sincronizzazione...</span>
+                <span>Salvataggio DB...</span>
               </>
             ) : (
               <>
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>Conferma e Sincronizza</span>
+                <span>Conferma</span>
               </>
             )}
           </button>

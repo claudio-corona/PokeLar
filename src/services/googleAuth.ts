@@ -1,4 +1,4 @@
-import firebaseConfig from '../../firebase-applet-config.json';
+import type { AuthGateState, AuthUser, CloudTrainerBundle } from '../types/pokelar';
 
 declare global {
   interface Window {
@@ -26,33 +26,16 @@ declare global {
   }
 }
 
+export type { AuthUser, AuthGateState };
+
 export const MASTER_ADMIN_EMAIL = 'claudio.corona.1@gmail.com';
 
-export interface AuthUser {
-  uid: string;
-  dbId?: number;
-  email: string | null;
-  displayName: string | null;
-  photoURL: string | null;
-  emailVerified: boolean;
-  role: 'master' | 'trainer';
-  trainerId: number | null;
-}
-
-export const SCOPES = [
-  'openid',
-  'email',
-  'profile',
-  'https://www.googleapis.com/auth/drive.readonly',
-  'https://www.googleapis.com/auth/drive',
-  'https://www.googleapis.com/auth/spreadsheets'
-];
+// Google OAuth è usato esclusivamente per l'autenticazione identità
+export const SCOPES = ['openid', 'email', 'profile'];
 
 const CLOUDWAYS_OAUTH_CLIENT_ID =
   '939731658661-f3d40bqfs54jnsra14bahg7cbs9naals.apps.googleusercontent.com';
-
 const PREVIEW_OAUTH_CLIENT_ID =
-  (firebaseConfig as { oAuthClientId?: string }).oAuthClientId ||
   '939731658661-v6dgnrcjgueae90ii4p3gfve0uv2999q.apps.googleusercontent.com';
 
 function resolveGoogleOAuthClientId(): string {
@@ -74,28 +57,45 @@ function resolveGoogleOAuthClientId(): string {
 
 export const GOOGLE_OAUTH_CLIENT_ID = resolveGoogleOAuthClientId();
 
-const LAST_USER_HINT_KEY = 'pokelar_google_user_hint_v2';
+const API_BASE = ((import.meta as any)?.env?.VITE_API_BASE_URL || '').replace(/\/+$/, '');
 
+// Sessione mantenuta esclusivamente in memoria JS (nessun token o dato sensibile in localStorage)
 let isSigningIn = false;
-// Token mantenuti esclusivamente in memoria JS (mai in localStorage/sessionStorage)
 let currentAuthUser: AuthUser | null = null;
-let cachedAccessToken: string | null = null;
+let currentAuthGate: AuthGateState | null = null;
+let cachedGoogleAccessToken: string | null = null;
 let tokenExpiresAt = 0;
 let backendSessionToken: string | null = null;
-let initialAssignedTrainerBundle: any = null;
-let pendingRenewalPromise: Promise<string | null> | null = null;
-let lastAutoRenewAttemptAt = 0;
+let initialAssignedTrainerBundle: CloudTrainerBundle | null = null;
 
 type TokenListener = (token: string | null) => void;
-type AuthListener = (user: AuthUser | null, token: string | null) => void;
+type AuthListener = (user: AuthUser | null, token: string | null, gate: AuthGateState | null) => void;
 
 const tokenListeners = new Set<TokenListener>();
 const authListeners = new Set<AuthListener>();
 
-// Rimuove eventuali vecchi token persistiti
+// Pulizia eventuali vecchi residui legacy in browser storage
 if (typeof window !== 'undefined') {
   try {
-    localStorage.removeItem('pokelar_cached_access_token');
+    [
+      'pokelar_cached_access_token',
+      'pokelar_spreadsheet_id',
+      'pokelar_spreadsheet_title',
+      'pokelar_sheet_config',
+      'pokelar_cached_slots',
+      'pokelar_cached_squad',
+      'pokelar_cached_pokedex',
+      'pokelar_cached_borsa',
+      'pokelar_cached_trainer_status',
+      'pokelar_cached_drive_info',
+      'pokelar_master_spreadsheet_id',
+      'pokelar_master_encyclopedias_cache_v1',
+      'pokelar_custom_trainer_avatar',
+      'pokelar_screensaver_img',
+      'pokelar_google_user_hint_v2'
+    ].forEach((k) => {
+      localStorage.removeItem(k);
+    });
     sessionStorage.removeItem('pokelar_cached_access_token');
   } catch {
     // ignore
@@ -112,10 +112,10 @@ function notifyTokenListeners(token: string | null) {
   });
 }
 
-function notifyAuthListeners(user: AuthUser | null, token: string | null) {
+function notifyAuthListeners(user: AuthUser | null, token: string | null, gate: AuthGateState | null) {
   authListeners.forEach((listener) => {
     try {
-      listener(user, token);
+      listener(user, token, gate);
     } catch (e) {
       console.warn('Auth listener error:', e);
     }
@@ -130,48 +130,33 @@ export const subscribeAccessToken = (listener: TokenListener): (() => void) => {
 };
 
 export const getCurrentAuthUser = (): AuthUser | null => currentAuthUser;
-
+export const getAuthGateState = (): AuthGateState | null => currentAuthGate;
 export const getBackendSessionToken = (): string | null => backendSessionToken;
-
-export const getInitialAssignedTrainerBundle = (): any => initialAssignedTrainerBundle;
+export const getInitialAssignedTrainerBundle = (): CloudTrainerBundle | null => initialAssignedTrainerBundle;
 
 export const isCurrentUserMaster = (): boolean => {
   if (!currentAuthUser || !currentAuthUser.emailVerified || !currentAuthUser.email) return false;
+  if (currentAuthUser.status !== 'active') return false;
   if (currentAuthUser.role === 'master') return true;
   return currentAuthUser.email.trim().toLowerCase() === MASTER_ADMIN_EMAIL;
 };
 
-export const setCachedAccessToken = (token: string | null, expiresInSeconds: number = 3500) => {
-  cachedAccessToken = token;
-  tokenExpiresAt = token ? Date.now() + expiresInSeconds * 1000 : 0;
-  notifyTokenListeners(cachedAccessToken);
-};
-
-export const invalidateAccessToken = () => {
-  cachedAccessToken = null;
-  tokenExpiresAt = 0;
-  notifyTokenListeners(null);
-};
-
 export const getCachedAccessToken = (): string | null => {
-  if (!cachedAccessToken) return null;
+  if (!cachedGoogleAccessToken) return null;
   if (tokenExpiresAt > 0 && Date.now() > tokenExpiresAt) {
-    cachedAccessToken = null;
+    cachedGoogleAccessToken = null;
     tokenExpiresAt = 0;
     notifyTokenListeners(null);
     return null;
   }
-  return cachedAccessToken;
+  return cachedGoogleAccessToken;
 };
 
-export const needsTokenRenewal = (): boolean => {
-  if (!currentAuthUser) return false;
-  if (!cachedAccessToken) return true;
-  if (tokenExpiresAt > 0 && Date.now() > tokenExpiresAt - 8 * 60 * 1000) {
-    return true;
-  }
-  return false;
-};
+function setCachedGoogleAccessToken(token: string | null, expiresInSeconds: number = 3500) {
+  cachedGoogleAccessToken = token;
+  tokenExpiresAt = token ? Date.now() + expiresInSeconds * 1000 : 0;
+  notifyTokenListeners(cachedGoogleAccessToken);
+}
 
 function getGsiOAuthSync() {
   return typeof window !== 'undefined' && window.google?.accounts?.oauth2?.initTokenClient
@@ -179,13 +164,11 @@ function getGsiOAuthSync() {
     : null;
 }
 
-async function waitForGsiOAuth(timeoutMs: number = 5000): Promise<NonNullable<NonNullable<NonNullable<Window['google']>['accounts']>['oauth2']>> {
+async function waitForGsiOAuth(timeoutMs: number = 5000) {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
     const oauth2 = getGsiOAuthSync();
-    if (oauth2) {
-      return oauth2;
-    }
+    if (oauth2) return oauth2;
     await new Promise((r) => setTimeout(r, 100));
   }
   throw new Error('Servizio Google Identity Services non ancora caricato. Ricarica la pagina e riprova.');
@@ -222,9 +205,7 @@ function invokeGsiTokenClient(
           } else {
             settled = true;
             reject(
-              new Error(
-                resp?.error_description || resp?.error || 'Autorizzazione Google annullata.'
-              )
+              new Error(resp?.error_description || resp?.error || 'Autorizzazione Google annullata.')
             );
           }
         },
@@ -248,7 +229,6 @@ function invokeGsiTokenClient(
         }
       });
 
-      // Chiamata sincrona immediata nello stesso stack del click utente per evitare blocco popup
       client.requestAccessToken({
         prompt: options.prompt ?? '',
         hint: options.hint
@@ -269,148 +249,83 @@ function requestGsiAccessToken(options: {
   timeoutMs?: number;
 }): Promise<{ accessToken: string; expiresIn: number }> {
   const oauth2 = getGsiOAuthSync();
-  if (oauth2) {
-    return invokeGsiTokenClient(oauth2, options);
-  }
+  if (oauth2) return invokeGsiTokenClient(oauth2, options);
   return waitForGsiOAuth().then((loaded) => invokeGsiTokenClient(loaded, options));
 }
 
-async function exchangeGoogleTokenWithBackendOrProfile(accessToken: string): Promise<AuthUser> {
-  // 1. Prova sempre a verificare con il backend PHP Cloudways (/api/auth/google)
-  try {
-    const res = await fetch('/api/auth/google', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ accessToken })
-    });
-    const ct = res.headers.get('content-type') || '';
-    if (ct.includes('application/json')) {
-      const data = await res.json();
-      if (res.ok && data?.ok && data?.user) {
-        backendSessionToken = data.sessionToken || null;
-        initialAssignedTrainerBundle = data.trainer || null;
-        return data.user as AuthUser;
-      }
-      if (res.status === 401 || res.status === 403) {
-        throw new Error(data?.error || 'Autenticazione Google rifiutata dal server.');
-      }
-    }
-  } catch (err: any) {
-    // Se il server ha risposto esplicitamente 401/403 rilanciamo l'errore
-    if (err?.message && String(err.message).includes('rifiutata')) {
-      throw err;
-    }
-    // Altrimenti il backend PHP non è attivo (es. anteprima statica AI Studio): fallback su Google UserInfo
-  }
-
-  backendSessionToken = null;
-  initialAssignedTrainerBundle = null;
-
-  // 2. Verifica profilo direttamente tramite Google OAuth2 UserInfo API
-  const uiRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-    headers: { Authorization: `Bearer ${accessToken}` }
+async function exchangeGoogleTokenWithBackend(accessToken: string): Promise<{
+  user: AuthUser | null;
+  gate: AuthGateState | null;
+}> {
+  const url = `${API_BASE}/api/auth/google`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ accessToken })
   });
-  if (!uiRes.ok) {
-    throw new Error('Impossibile verificare il profilo Google.');
+
+  const ct = res.headers.get('content-type') || '';
+  if (!ct.includes('application/json')) {
+    throw new Error('Il server backend MariaDB (/api/auth/google) non ha restituito una risposta valida.');
   }
-  const profile = await uiRes.json();
-  const email = profile.email ? String(profile.email).trim().toLowerCase() : null;
-  const emailVerified = Boolean(profile.email_verified);
-  if (!email || !emailVerified) {
-    throw new Error('Account Google privo di email verificata.');
+
+  const data = await res.json();
+
+  if (res.status === 403) {
+    const code = String(data?.code || '');
+    const status: AuthGateState['status'] =
+      code === 'ACCOUNT_REVOKED'
+        ? 'revoked'
+        : code === 'ACCOUNT_DISABLED'
+        ? 'disabled'
+        : 'pending';
+    backendSessionToken = null;
+    initialAssignedTrainerBundle = null;
+    return {
+      user: null,
+      gate: {
+        status,
+        code: code || 'ACCOUNT_PENDING',
+        message: data?.error || 'Account in attesa di autorizzazione dal Game Master.',
+        email: data?.email || null,
+        displayName: data?.displayName || null
+      }
+    };
   }
+
+  if (!res.ok || !data?.ok || !data?.user) {
+    throw new Error(data?.error || 'Autenticazione Google rifiutata dal server.');
+  }
+
+  backendSessionToken = data.sessionToken || null;
+  initialAssignedTrainerBundle = data.trainer || null;
 
   return {
-    uid: String(profile.sub || email),
-    email,
-    displayName: profile.name ? String(profile.name) : email,
-    photoURL: profile.picture ? String(profile.picture) : null,
-    emailVerified: true,
-    role: email === MASTER_ADMIN_EMAIL ? 'master' : 'trainer',
-    trainerId: null
+    user: {
+      ...(data.user as AuthUser),
+      status: data.user.status || 'active'
+    },
+    gate: null
   };
 }
 
-function saveUserHint(email: string | null) {
-  if (typeof localStorage === 'undefined') return;
-  try {
-    if (email) {
-      localStorage.setItem(LAST_USER_HINT_KEY, email);
-    } else {
-      localStorage.removeItem(LAST_USER_HINT_KEY);
-    }
-  } catch {
-    // ignore
-  }
-}
-
-function getSavedUserHint(): string | undefined {
-  if (typeof localStorage === 'undefined') return undefined;
-  try {
-    return localStorage.getItem(LAST_USER_HINT_KEY) || undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-export const renewGoogleAccessToken = async (): Promise<string | null> => {
-  if (pendingRenewalPromise) {
-    return pendingRenewalPromise;
-  }
-
-  const hint = currentAuthUser?.email || getSavedUserHint();
-  if (!hint && !currentAuthUser) {
-    return null;
-  }
-
-  const tokenReq = requestGsiAccessToken({
-    prompt: '',
-    hint,
-    timeoutMs: 30000
-  });
-
-  pendingRenewalPromise = (async () => {
-    try {
-      const res = await tokenReq;
-      setCachedAccessToken(res.accessToken, res.expiresIn);
-      if (!currentAuthUser) {
-        const user = await exchangeGoogleTokenWithBackendOrProfile(res.accessToken);
-        currentAuthUser = user;
-        saveUserHint(user.email);
-        notifyAuthListeners(user, res.accessToken);
-      }
-      return res.accessToken;
-    } catch {
-      return null;
-    }
-  })();
-
-  try {
-    return await pendingRenewalPromise;
-  } finally {
-    pendingRenewalPromise = null;
-  }
-};
-
 export const initAuth = (
   onAuthSuccess?: (user: AuthUser, token: string | null) => void,
-  onAuthFailure?: () => void
+  onAuthFailure?: (gate: AuthGateState | null) => void
 ) => {
-  const listener: AuthListener = (user, token) => {
+  const listener: AuthListener = (user, token, gate) => {
     if (user) {
       onAuthSuccess?.(user, token);
     } else if (!isSigningIn) {
-      onAuthFailure?.();
+      onAuthFailure?.(gate);
     }
   };
   authListeners.add(listener);
 
-  // Con Google Identity Services OAuth2 non apriamo mai popup automatici al caricamento pagina:
-  // se la sessione è già in memoria la ripristiniamo subito, altrimenti l'utente clicca "Accedi con Google".
   if (currentAuthUser) {
     onAuthSuccess?.(currentAuthUser, getCachedAccessToken());
   } else {
-    onAuthFailure?.();
+    onAuthFailure?.(currentAuthGate);
   }
 
   return () => {
@@ -419,12 +334,12 @@ export const initAuth = (
 };
 
 export const googleSignIn = async (
-  forceConsent: boolean = false
-): Promise<{ user: AuthUser; accessToken: string } | null> => {
+  forceAccountSelect: boolean = false
+): Promise<{ user: AuthUser | null; gate: AuthGateState | null; accessToken: string }> => {
   try {
     isSigningIn = true;
-    const hint = !forceConsent ? currentAuthUser?.email || getSavedUserHint() : undefined;
-    const prompt = forceConsent ? 'consent select_account' : hint ? '' : 'select_account';
+    const hint = !forceAccountSelect ? currentAuthUser?.email || currentAuthGate?.email || undefined : undefined;
+    const prompt = forceAccountSelect ? 'select_account' : hint ? '' : 'select_account';
 
     const { accessToken, expiresIn } = await requestGsiAccessToken({
       prompt,
@@ -432,14 +347,15 @@ export const googleSignIn = async (
       timeoutMs: 60000
     });
 
-    const user = await exchangeGoogleTokenWithBackendOrProfile(accessToken);
-    currentAuthUser = user;
-    saveUserHint(user.email);
-    setCachedAccessToken(accessToken, expiresIn);
-    notifyAuthListeners(user, accessToken);
+    setCachedGoogleAccessToken(accessToken, expiresIn);
+    const { user, gate } = await exchangeGoogleTokenWithBackend(accessToken);
 
-    return { user, accessToken };
-  } catch (error: any) {
+    currentAuthUser = user;
+    currentAuthGate = gate;
+    notifyAuthListeners(user, accessToken, gate);
+
+    return { user, gate, accessToken };
+  } catch (error) {
     console.error('Google Sign In error:', error);
     throw error;
   } finally {
@@ -447,21 +363,55 @@ export const googleSignIn = async (
   }
 };
 
-export const getAccessToken = async (allowInteractiveRenew: boolean = false): Promise<string | null> => {
-  const valid = getCachedAccessToken();
-  if (valid) return valid;
-  if (allowInteractiveRenew && currentAuthUser) {
-    return await renewGoogleAccessToken();
+export const recheckPendingAuth = async (): Promise<{
+  user: AuthUser | null;
+  gate: AuthGateState | null;
+}> => {
+  const existingToken = getCachedAccessToken();
+  if (existingToken) {
+    const { user, gate } = await exchangeGoogleTokenWithBackend(existingToken);
+    currentAuthUser = user;
+    currentAuthGate = gate;
+    notifyAuthListeners(user, existingToken, gate);
+    return { user, gate };
   }
-  return null;
+  // If Google token expired in memory, prompt interactive re-check
+  const res = await googleSignIn(false);
+  return { user: res.user, gate: res.gate };
+};
+
+export const refreshSessionMe = async (): Promise<{
+  user: AuthUser | null;
+  trainer: CloudTrainerBundle | null;
+}> => {
+  if (!backendSessionToken) return { user: null, trainer: null };
+  const res = await fetch(`${API_BASE}/api/auth/me`, {
+    headers: {
+      Accept: 'application/json',
+      Authorization: `Bearer ${backendSessionToken}`
+    }
+  });
+  if (!res.ok) {
+    return { user: currentAuthUser, trainer: null };
+  }
+  const data = await res.json();
+  if (data?.ok && data?.user) {
+    currentAuthUser = {
+      ...(data.user as AuthUser),
+      status: data.user.status || 'active'
+    };
+    initialAssignedTrainerBundle = data.trainer || null;
+    notifyAuthListeners(currentAuthUser, getCachedAccessToken(), null);
+    return { user: currentAuthUser, trainer: data.trainer || null };
+  }
+  return { user: currentAuthUser, trainer: null };
 };
 
 export const logout = async () => {
-  lastAutoRenewAttemptAt = 0;
   currentAuthUser = null;
+  currentAuthGate = null;
   backendSessionToken = null;
   initialAssignedTrainerBundle = null;
-  saveUserHint(null);
-  invalidateAccessToken();
-  notifyAuthListeners(null, null);
+  setCachedGoogleAccessToken(null);
+  notifyAuthListeners(null, null, null);
 };

@@ -4,18 +4,18 @@ import {
   VolumeX,
   Layers,
   Cpu,
+  ShieldAlert,
   ShieldCheck,
-  FileSpreadsheet,
   Lock,
   LogOut,
   Package,
   RefreshCw,
-  Satellite,
   UserCheck,
 } from 'lucide-react';
 import { pokelarAudio } from '../utils/audio';
 import { PWAInstallButton } from './PWAInstallButton';
 import { AppNavTab } from './MobileBottomNav';
+import type { AuthUser } from '../types/pokelar';
 
 interface TopNavProps {
   activeTab: AppNavTab;
@@ -25,13 +25,14 @@ interface TopNavProps {
   onOpenDiceModal: () => void;
   installedCount: number;
   pokemonCount?: number;
-  user?: any;
-  hasActiveDriveToken?: boolean;
-  onReconnectDrive?: () => void;
+  user?: AuthUser | null;
+  isMaster?: boolean;
+  trnrCode?: string | null;
+  trainerName?: string | null;
+  onOpenMasterConsole?: () => void;
+  onRefreshData?: () => Promise<void> | void;
   onSignIn?: () => void;
   onSignOut?: () => void;
-  onOpenMasterModal?: () => void;
-  hasMasterSheet?: boolean;
   isFramelessMobile?: boolean;
 }
 
@@ -43,12 +44,13 @@ export function TopNav({
   installedCount,
   pokemonCount = 0,
   user,
-  hasActiveDriveToken = false,
-  onReconnectDrive,
+  isMaster = false,
+  trnrCode,
+  trainerName,
+  onOpenMasterConsole,
+  onRefreshData,
   onSignIn,
   onSignOut,
-  onOpenMasterModal,
-  hasMasterSheet = false,
   isFramelessMobile = false,
 }: TopNavProps) {
   return (
@@ -84,7 +86,7 @@ export function TopNav({
                 pokelarAudio.playClick();
                 setActiveTab('interface');
               }}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
                 activeTab === 'interface'
                   ? 'bg-slate-800 text-cyan-300 shadow-sm border border-cyan-500/30'
                   : 'text-slate-400 hover:text-slate-200'
@@ -99,7 +101,7 @@ export function TopNav({
                 pokelarAudio.playClick();
                 setActiveTab('chassis');
               }}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
                 activeTab === 'chassis'
                   ? 'bg-slate-800 text-cyan-300 shadow-sm border border-cyan-500/30'
                   : 'text-slate-400 hover:text-slate-200'
@@ -158,90 +160,54 @@ export function TopNav({
           </nav>
         )}
 
-        {/* Zone 3: PWA Install, Master Sheet, Google Auth & Audio */}
+        {/* Zone 3: PWA Install, Console Master, Google Auth & Audio */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <PWAInstallButton compact={isFramelessMobile} />
 
-          {/* Master Sheet Button */}
-          {onOpenMasterModal && (
+          {/* Console Master Button (strictly for master role) */}
+          {isMaster && onOpenMasterConsole && (
             <button
               onClick={() => {
                 pokelarAudio.playClick();
-                onOpenMasterModal();
+                onOpenMasterConsole();
               }}
-              title={
-                hasMasterSheet
-                  ? 'Foglio Master Silph Collegato'
-                  : 'Collega Foglio Master di Amministrazione'
-              }
-              className={`min-h-[36px] min-w-[36px] p-2 sm:px-3 sm:py-1.5 rounded-lg border transition-colors flex items-center justify-center gap-1.5 text-xs font-mono ${
-                hasMasterSheet
-                  ? 'bg-cyan-950/80 border-cyan-500/40 text-cyan-300 hover:bg-cyan-900/60'
-                  : 'border-slate-800 text-slate-400 hover:text-slate-200 hover:bg-slate-800/80'
-              }`}
+              title="Apri Console Master PokéLar"
+              className="min-h-[36px] px-2.5 sm:px-3 py-1.5 rounded-lg border bg-cyan-950/80 border-cyan-500/50 text-cyan-200 hover:bg-cyan-900/60 transition-colors flex items-center justify-center gap-1.5 text-xs font-mono cursor-pointer shadow-sm"
             >
-              <Satellite className={`w-4 h-4 ${hasMasterSheet ? 'text-cyan-400' : 'text-slate-400'}`} />
-              <span className="hidden sm:inline font-semibold whitespace-nowrap">Master Sheet</span>
+              <ShieldAlert className="w-4 h-4 text-cyan-400 shrink-0" />
+              <span className="hidden sm:inline font-semibold whitespace-nowrap">Console Master</span>
             </button>
           )}
 
-          {/* Google Auth + Squadra Drive (PKMN) Picker */}
+          {/* Authenticated User & TRNR Badge */}
           {user ? (
-            <div
-              className={`flex items-center gap-1 p-1 bg-slate-900 border rounded-lg text-xs font-mono transition-colors ${
-                activeTab === 'drive'
-                  ? 'border-emerald-400/70 bg-emerald-950/30 shadow-[0_0_12px_rgba(16,185,129,0.2)]'
-                  : hasActiveDriveToken
-                  ? 'border-emerald-500/30'
-                  : 'border-amber-500/40'
-              }`}
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  pokelarAudio.playClick();
-                  setActiveTab('drive');
-                }}
-                title="Apri Squadra Drive (PKMN) per scegliere o sincronizzare il foglio"
-                className={`flex items-center gap-1.5 px-2 py-1 rounded-md transition-colors cursor-pointer ${
-                  activeTab === 'drive'
-                    ? 'bg-emerald-500/20 text-emerald-200'
-                    : hasActiveDriveToken
-                    ? 'text-emerald-300 hover:bg-slate-800'
-                    : 'text-amber-300 hover:bg-slate-800'
-                }`}
+            <div className="flex items-center gap-1 p-1 bg-slate-900 border border-emerald-500/30 rounded-lg text-xs font-mono">
+              <div
+                title={`${user.displayName || user.email}${trainerName ? ` · ${trainerName}` : ''}`}
+                className="flex items-center gap-1.5 px-2 py-1 rounded-md text-emerald-300"
               >
-                <UserCheck
-                  className={`w-3.5 h-3.5 shrink-0 ${
-                    hasActiveDriveToken ? 'text-emerald-400' : 'text-amber-400'
-                  }`}
-                />
-                <span className="hidden sm:inline max-w-[105px] truncate font-medium">
-                  {user.displayName || user.email}
+                <UserCheck className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
+                <span className="hidden lg:inline max-w-[110px] truncate font-medium">
+                  {trainerName || user.displayName || user.email}
                 </span>
                 <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-950/90 text-emerald-300 border border-emerald-500/30 text-[10px] font-semibold">
-                  <FileSpreadsheet className="w-3 h-3 text-emerald-400" />
-                  <span>PKMN</span>
-                  {pokemonCount > 0 && (
-                    <span className="tabular-nums text-emerald-200">({pokemonCount})</span>
-                  )}
+                  <span>{trnrCode || 'TRNR'}</span>
+                  <span className="tabular-nums text-emerald-200">· {pokemonCount} PKMN</span>
                 </span>
-              </button>
+              </div>
 
-              {onReconnectDrive && (
+              {onRefreshData && (
                 <button
                   type="button"
-                  data-skip-auto-renew="true"
-                  onClick={onReconnectDrive}
-                  title="Rinnova token Google Drive"
-                  className={`px-1.5 py-1 rounded-md text-[10px] font-semibold flex items-center gap-1 transition-colors cursor-pointer border ${
-                    !hasActiveDriveToken
-                      ? 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border-amber-500/40'
-                      : 'bg-slate-950/70 hover:bg-slate-800 text-slate-300 border-slate-700/80'
-                  }`}
+                  onClick={() => {
+                    pokelarAudio.playClick();
+                    onRefreshData();
+                  }}
+                  title="Aggiorna dati da MariaDB"
+                  className="px-1.5 py-1 rounded-md text-[10px] font-semibold flex items-center gap-1 transition-colors cursor-pointer border bg-slate-950/70 hover:bg-slate-800 text-slate-300 border-slate-700/80"
                 >
-                  <RefreshCw className={`w-3 h-3 ${!hasActiveDriveToken ? 'text-amber-300' : 'text-emerald-400'}`} />
-                  <span className={!hasActiveDriveToken ? 'inline' : 'hidden lg:inline'}>Rinnova</span>
+                  <RefreshCw className="w-3 h-3 text-cyan-400" />
+                  <span className="hidden xl:inline">Aggiorna</span>
                 </button>
               )}
 
@@ -250,7 +216,7 @@ export function TopNav({
                   type="button"
                   data-skip-auto-renew="true"
                   onClick={onSignOut}
-                  title="Disconnetti account Google"
+                  title="Disconnetti sessione"
                   className="p-1 text-slate-400 hover:text-rose-400 hover:bg-slate-800 rounded transition-colors cursor-pointer"
                 >
                   <LogOut className="w-3.5 h-3.5" />
@@ -262,7 +228,7 @@ export function TopNav({
               <button
                 onClick={onSignIn}
                 className="min-h-[36px] px-2.5 py-1.5 text-xs bg-amber-950/40 hover:bg-amber-900/40 text-amber-300 border border-amber-500/40 rounded-lg flex items-center gap-1.5 font-mono transition-colors whitespace-nowrap cursor-pointer"
-                title="Accedi con Google per sincronizzare la scheda e i tiri"
+                title="Accedi con Google"
               >
                 <Lock className="w-3 h-3 text-amber-400 shrink-0" />
                 <span className="hidden sm:inline">Accedi Google</span>

@@ -1,22 +1,32 @@
+import { apiRequest, uploadFileToApi } from './apiClient';
 import { getBackendSessionToken, isCurrentUserMaster } from './googleAuth';
 import type {
-  ModuleResponseTier,
-  MasterDexTarget,
-  MovePropertyNoteEntry,
-  MensaItemEntry
-} from './adminMasterSheet';
-import type {
-  ItalianItemEntry,
-  ItalianMoveEntry,
-  ItalianAbilityEntry
-} from '../data/encyclopediaData';
-import type { MagazzinoSilphItem } from '../data/pokeroleItemsDatabase';
-import type {
+  AdminTrainerListRow,
+  AdminUserRow,
+  ArchiveDocumentEntry,
   BorsaItem,
-  PokelarSheetConfig,
+  CampaignConfigEntry,
+  CloudTrainerBundle,
+  ComMessageEntry,
+  LocationEntry,
+  MasterDexTarget,
+  MensaItemEntry,
+  ModuleDefinitionEntry,
+  ModuleResponseTier,
+  MovePropertyNoteEntry,
+  OperationLogEntry,
+  PeerTrainerSummary,
   PokemonMember,
-  TrainerStatus
-} from './googleDrivePokemon';
+  PokemonSpeciesEntry,
+  TrainerSkillEntry,
+  TrainerStatus,
+  UploadedMediaAsset,
+  UserAccountStatus,
+  UserRole,
+  WarehouseItemEntry,
+  PokelarSheetConfig
+} from '../types/pokelar';
+import type { ItalianAbilityEntry, ItalianItemEntry, ItalianMoveEntry } from '../data/encyclopediaData';
 
 export interface CloudDbHealth {
   available: boolean;
@@ -29,56 +39,20 @@ export interface CloudDbHealth {
 }
 
 export interface CloudMasterBootstrap {
-  campaignConfig: {
-    campaignName: string;
-    masterSpreadsheetId: string | null;
-    archiveFolderId: string | null;
-    dataMode: 'hybrid' | 'db_only';
-    migrationCompletedAt: string | null;
-    updatedByEmail?: string | null;
-    updatedAt?: string | null;
-  } | null;
+  campaignConfig: CampaignConfigEntry | null;
+  moduleDefinitions: ModuleDefinitionEntry[];
   moduleResponses: Record<string, { tiers: Record<number, ModuleResponseTier>; lastUpdated: string }>;
-  dexTarget: (MasterDexTarget & { lastUpdated?: string }) | null;
+  dexTarget: MasterDexTarget | null;
   encyclopedias: {
+    species: PokemonSpeciesEntry[];
     items: ItalianItemEntry[];
-    warehouse: MagazzinoSilphItem[];
+    warehouse: WarehouseItemEntry[];
     mensa: MensaItemEntry[];
     moves: ItalianMoveEntry[];
     movePropertyNotes: MovePropertyNoteEntry[];
     abilities: ItalianAbilityEntry[];
     lastUpdated?: string;
   };
-}
-
-export interface CloudTrainerBundle {
-  trainerId: number;
-  trnrCode: string;
-  spreadsheetId: string | null;
-  spreadsheetTitle: string | null;
-  trainerStatus: TrainerStatus;
-  members: PokemonMember[];
-  borsaItems: BorsaItem[];
-  pokedexUpdates: Array<{
-    dexNumber: string;
-    name: string;
-    gen?: number;
-    seen: boolean;
-    caught: boolean;
-    notes?: string;
-  }>;
-  pokelarConfig: PokelarSheetConfig;
-  archiveDocuments: Array<{
-    id: number;
-    title: string;
-    category: string;
-    contentType?: string | null;
-    contentText?: string | null;
-    externalUrl?: string | null;
-    legacyDriveFileId?: string | null;
-    copiedFromDocId?: number | null;
-    createdAt: string;
-  }>;
 }
 
 let cachedHealth: CloudDbHealth | null = null;
@@ -95,75 +69,30 @@ export function invalidateCloudMasterCache(): void {
   cachedHealthAt = 0;
 }
 
-async function apiJsonFetch<T = any>(
-  path: string,
-  options: { method?: 'GET' | 'POST'; body?: unknown; auth?: boolean } = {}
-): Promise<{ ok: boolean; status: number; isPhpBackend: boolean; data: T | null; error?: string }> {
-  const headers: Record<string, string> = {
-    Accept: 'application/json'
-  };
-  if (options.body !== undefined) {
-    headers['Content-Type'] = 'application/json';
-  }
-  if (options.auth !== false) {
-    const token = getBackendSessionToken();
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
-    }
-  }
-
-  try {
-    const res = await fetch(path, {
-      method: options.method || 'GET',
-      headers,
-      body: options.body !== undefined ? JSON.stringify(options.body) : undefined
-    });
-    const ct = res.headers.get('content-type') || '';
-    if (!ct.includes('application/json')) {
-      return { ok: false, status: res.status, isPhpBackend: false, data: null };
-    }
-    const data = await res.json();
-    return {
-      ok: res.ok && Boolean(data?.ok ?? true),
-      status: res.status,
-      isPhpBackend: true,
-      data,
-      error: data?.error
-    };
-  } catch (err: any) {
-    return {
-      ok: false,
-      status: 0,
-      isPhpBackend: false,
-      data: null,
-      error: err?.message || 'Errore di rete'
-    };
-  }
-}
-
 export async function checkCloudDbHealth(forceRefresh: boolean = false): Promise<CloudDbHealth> {
   if (!forceRefresh && cachedHealth && Date.now() - cachedHealthAt < 20_000) {
     return cachedHealth;
   }
-  const res = await apiJsonFetch<any>('/api/health', { auth: false });
-  if (!res.isPhpBackend || !res.data) {
+  try {
+    const data = await apiRequest<any>('/api/health', { auth: false });
+    cachedHealth = {
+      available: true,
+      dbConnected: Boolean(data.dbConnected),
+      schemaReady: Boolean(data.schemaReady),
+      dataMode: data.dataMode === 'db_only' ? 'db_only' : 'hybrid',
+      migrationCompletedAt: data.migrationCompletedAt || null,
+      counts: data.counts || {},
+      error: data.error || null
+    };
+  } catch (err: any) {
     cachedHealth = {
       available: false,
       dbConnected: false,
       schemaReady: false,
-      dataMode: 'hybrid',
+      dataMode: 'db_only',
       migrationCompletedAt: null,
-      counts: {}
-    };
-  } else {
-    cachedHealth = {
-      available: true,
-      dbConnected: Boolean(res.data.dbConnected),
-      schemaReady: Boolean(res.data.schemaReady),
-      dataMode: res.data.dataMode === 'db_only' ? 'db_only' : 'hybrid',
-      migrationCompletedAt: res.data.migrationCompletedAt || null,
-      counts: res.data.counts || {},
-      error: res.data.error || null
+      counts: {},
+      error: err?.message || null
     };
   }
   cachedHealthAt = Date.now();
@@ -182,24 +111,30 @@ export async function fetchMasterBootstrapFromCloudDb(
   }
 
   inFlightBootstrap = (async () => {
-    const res = await apiJsonFetch<any>('/api/master/bootstrap');
-    if (!res.ok || !res.data) return null;
-    const boot: CloudMasterBootstrap = {
-      campaignConfig: res.data.campaignConfig || null,
-      moduleResponses: res.data.moduleResponses || {},
-      dexTarget: res.data.dexTarget || null,
-      encyclopedias: res.data.encyclopedias || {
-        items: [],
-        warehouse: [],
-        mensa: [],
-        moves: [],
-        movePropertyNotes: [],
-        abilities: []
-      }
-    };
-    cachedBootstrap = boot;
-    cachedBootstrapAt = Date.now();
-    return boot;
+    try {
+      const data = await apiRequest<any>('/api/master/bootstrap');
+      const boot: CloudMasterBootstrap = {
+        campaignConfig: data.campaignConfig || null,
+        moduleDefinitions: data.moduleDefinitions || [],
+        moduleResponses: data.moduleResponses || {},
+        dexTarget: data.dexTarget || null,
+        encyclopedias: {
+          species: data.encyclopedias?.species || [],
+          items: data.encyclopedias?.items || [],
+          warehouse: data.encyclopedias?.warehouse || [],
+          mensa: data.encyclopedias?.mensa || [],
+          moves: data.encyclopedias?.moves || [],
+          movePropertyNotes: data.encyclopedias?.movePropertyNotes || [],
+          abilities: data.encyclopedias?.abilities || [],
+          lastUpdated: data.encyclopedias?.lastUpdated
+        }
+      };
+      cachedBootstrap = boot;
+      cachedBootstrapAt = Date.now();
+      return boot;
+    } catch {
+      return null;
+    }
   })();
 
   try {
@@ -231,159 +166,883 @@ export async function fetchMasterModuleFromCloudDb(
       return { tiers: mod.tiers, lastUpdated: mod.lastUpdated || '' };
     }
   }
-  const res = await apiJsonFetch<any>(`/api/master/modules/${encodeURIComponent(upper)}`);
-  if (!res.ok || !res.data) return null;
-  return {
-    tiers: res.data.tiers,
-    dexTarget: res.data.dexTarget,
-    lastUpdated: res.data.lastUpdated || ''
-  };
+  try {
+    const data = await apiRequest<any>(`/api/master/modules/${encodeURIComponent(upper)}`);
+    return {
+      tiers: data.tiers,
+      dexTarget: data.dexTarget,
+      lastUpdated: data.lastUpdated || ''
+    };
+  } catch {
+    return null;
+  }
 }
 
-export async function syncMasterToCloudDb(payload: {
-  masterSpreadsheetId?: string;
-  dataMode?: 'hybrid' | 'db_only';
-  moduleResponses?: Record<string, Record<number, ModuleResponseTier>>;
-  dexTarget?: Partial<MasterDexTarget>;
-  encyclopedias?: {
-    items?: ItalianItemEntry[];
-    warehouse?: MagazzinoSilphItem[];
-    mensa?: MensaItemEntry[];
-    moves?: ItalianMoveEntry[];
-    movePropertyNotes?: MovePropertyNoteEntry[];
-    abilities?: ItalianAbilityEntry[];
-  };
-}): Promise<{ ok: boolean; error?: string }> {
-  if (!isCurrentUserMaster() || !getBackendSessionToken()) {
-    return { ok: false, error: 'Sessione Master non attiva sul server Cloudways.' };
-  }
-  const res = await apiJsonFetch<any>('/api/master/sync', {
-    method: 'POST',
-    body: payload
-  });
-  if (!res.isPhpBackend) {
-    return { ok: false, error: 'Backend PHP Cloudways non attivo su questo host.' };
-  }
-  if (res.ok) {
-    invalidateCloudMasterCache();
-  }
-  return { ok: res.ok, error: res.error };
-}
+// =========================================================================
+// PLAYER ENDPOINTS (100% MariaDB)
+// =========================================================================
 
 export async function fetchMyTrainerFromCloudDb(): Promise<CloudTrainerBundle | null> {
   if (!getBackendSessionToken()) return null;
-  const res = await apiJsonFetch<{ ok: boolean; trainer: CloudTrainerBundle | null }>('/api/trainers/me');
-  if (!res.ok || !res.data?.trainer) return null;
-  return res.data.trainer;
+  const data = await apiRequest<{ ok: boolean; trainer: CloudTrainerBundle | null }>('/api/trainers/me');
+  return data.trainer || null;
 }
 
 export async function syncMyTrainerToCloudDb(payload: {
   installedSlots?: [string | null, string | null, string | null];
   borsaItems?: BorsaItem[];
-  trainerStatus?: TrainerStatus;
+  trainerStatus?: Partial<TrainerStatus>;
+  porygonInsideIds?: string[];
+  screensaverUrl?: string | null;
 }): Promise<boolean> {
   if (!getBackendSessionToken()) return false;
-  const res = await apiJsonFetch('/api/trainers/me/sync', {
+  await apiRequest('/api/trainers/me/sync', { method: 'POST', body: payload });
+  return true;
+}
+
+export async function updateMyTrainerVitalsInDb(payload: {
+  hpCurrent?: number;
+  hpMax?: number;
+  willCurrent?: number;
+  willMax?: number;
+  porygonInsideIds?: string[];
+  publicNotes?: string | null;
+}): Promise<void> {
+  await apiRequest('/api/trainers/me/vitals', { method: 'PATCH', body: payload });
+}
+
+export async function updateMyPokemonVitalsInDb(
+  pokemonDbId: number,
+  payload: {
+    hpCurrent?: number;
+    willCurrent?: number;
+    statusCondition?: string;
+    hungerPercent?: number | null;
+    happinessPercent?: number | null;
+    heldItemName?: string | null;
+    heldInventoryId?: number | null;
+    notes?: string | null;
+  }
+): Promise<void> {
+  await apiRequest(`/api/trainers/me/pokemon/${pokemonDbId}/vitals`, {
+    method: 'PATCH',
+    body: payload
+  });
+}
+
+export async function transferMyPokemonReserveInDb(
+  pokemonDbId: number,
+  isReserve: boolean,
+  slotNumber?: number
+): Promise<CloudTrainerBundle | null> {
+  const res = await apiRequest<{ ok: boolean; trainer: CloudTrainerBundle | null }>(
+    `/api/trainers/me/pokemon/${pokemonDbId}/transfer`,
+    { method: 'POST', body: { isReserve, slotNumber } }
+  );
+  return res.trainer || null;
+}
+
+export async function adjustMyInventoryInDb(payload: {
+  action?: 'upsert' | 'delete';
+  dbId?: number;
+  name?: string;
+  section?: 'BORSA' | 'HEALING' | 'TASCA';
+  category?: string;
+  description?: string;
+  quantity?: number;
+  maxUses?: number | null;
+  usedCount?: number;
+  units?: any[];
+  imageUrl?: string | null;
+}): Promise<{ ok: boolean; dbId?: number }> {
+  return apiRequest('/api/trainers/me/inventory/adjust', { method: 'POST', body: payload });
+}
+
+export async function upsertMyPokedexEntryInDb(payload: {
+  speciesId?: number;
+  dexNumber?: string;
+  name?: string;
+  seen: boolean;
+  caught: boolean;
+  notes?: string | null;
+}): Promise<void> {
+  await apiRequest('/api/trainers/me/pokedex', { method: 'POST', body: payload });
+}
+
+export async function logDexScanInDb(payload: {
+  pokemonName: string;
+  dexNumber?: string;
+  dexLevelUsed: number;
+}): Promise<void> {
+  await apiRequest('/api/dex/scan', { method: 'POST', body: payload });
+}
+
+export async function fetchTrainerPeersFromDb(): Promise<PeerTrainerSummary[]> {
+  const res = await apiRequest<{ ok: boolean; peers: PeerTrainerSummary[] }>('/api/trainers/peers');
+  return res.peers || [];
+}
+
+export async function fetchComMessagesFromDb(channel?: string): Promise<ComMessageEntry[]> {
+  const qs = channel ? `?channel=${encodeURIComponent(channel)}` : '';
+  const res = await apiRequest<{ ok: boolean; messages: ComMessageEntry[] }>(`/api/com/messages${qs}`);
+  return res.messages || [];
+}
+
+export async function sendComMessageToDb(payload: {
+  channel: string;
+  senderName?: string;
+  recipientTrainerId?: number | null;
+  message: string;
+  isMasterBroadcast?: boolean;
+}): Promise<number> {
+  const res = await apiRequest<{ ok: boolean; id: number }>('/api/com/messages', {
     method: 'POST',
     body: payload
   });
-  return res.ok;
+  return res.id;
+}
+
+export async function logDiceRollToCloudDb(payload: {
+  moduleId?: string | null;
+  actionName: string;
+  diceCount: number;
+  results: number[];
+  successes: number;
+  outcome?: string;
+}): Promise<boolean> {
+  if (!getBackendSessionToken()) return false;
+  try {
+    await apiRequest('/api/dice/logs', { method: 'POST', body: payload });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function fetchDiceRollLogsFromDb(): Promise<any[]> {
+  const res = await apiRequest<{ ok: boolean; logs: any[] }>('/api/dice/logs');
+  return res.logs || [];
+}
+
+export async function fetchMyArchiveDocumentsFromDb(): Promise<ArchiveDocumentEntry[]> {
+  const res = await apiRequest<{ ok: boolean; documents: ArchiveDocumentEntry[] }>('/api/archive/my');
+  return res.documents || [];
+}
+
+export async function copyArchiveDocumentInDb(
+  docId: number,
+  recipientTrainerId?: number,
+  customTitle?: string
+): Promise<number> {
+  const res = await apiRequest<{ ok: boolean; id: number }>(`/api/archive/${docId}/copy`, {
+    method: 'POST',
+    body: {
+      ...(recipientTrainerId ? { recipientTrainerId } : {}),
+      ...(customTitle ? { customTitle } : {})
+    }
+  });
+  return res.id;
+}
+
+export async function fetchPublishedLocationsFromDb(): Promise<LocationEntry[]> {
+  const res = await apiRequest<{ ok: boolean; locations: LocationEntry[] }>('/api/locations/published');
+  return res.locations || [];
+}
+
+export async function collectLocationLootInDb(lootId: number): Promise<{ itemName: string }> {
+  return apiRequest(`/api/locations/loot/${lootId}/collect`, { method: 'POST', body: {} });
 }
 
 export async function adjustWarehouseStockInCloudDb(
   itemName: string,
-  delta: number
+  delta: number,
+  reason?: string
 ): Promise<{ ok: boolean; stockQty?: number; error?: string }> {
-  if (!getBackendSessionToken()) {
-    return { ok: false, error: 'Sessione server non attiva.' };
+  try {
+    const res = await apiRequest<any>('/api/warehouse/adjust', {
+      method: 'POST',
+      body: { itemName, delta, reason }
+    });
+    invalidateCloudMasterCache();
+    return { ok: true, stockQty: res.stockQty };
+  } catch (err: any) {
+    return { ok: false, error: err?.message || 'Errore aggiornamento magazzino' };
   }
-  const res = await apiJsonFetch<any>('/api/warehouse/adjust', {
+}
+
+export async function purchaseMensaItemInDb(
+  itemName: string,
+  quantity: number = 1,
+  mensaItemId?: number
+): Promise<{ ok: boolean; totalPrice: number }> {
+  const res = await apiRequest<{ ok: boolean; totalPrice: number }>('/api/mensa/purchase', {
     method: 'POST',
-    body: { itemName, delta }
+    body: { itemName, quantity, mensaItemId }
   });
-  return {
-    ok: res.ok,
-    stockQty: res.data?.stockQty,
-    error: res.error
-  };
+  invalidateCloudMasterCache();
+  return res;
 }
 
-export async function fetchAllTrainersFromCloudDb(): Promise<{
-  trainers: Array<{
-    id: number;
-    trnr_code: string;
-    name: string;
-    rank_label: string | null;
-    nature: string | null;
-    legacy_spreadsheet_id: string | null;
-    pokemon_count: number;
-    inventory_count: number;
-    linked_emails: string | null;
-  }>;
-  users: Array<{
-    id: number;
-    email: string;
-    display_name: string | null;
-    role: 'master' | 'trainer';
-    trainer_id: number | null;
-    last_login_at: string | null;
-  }>;
-} | null> {
-  if (!isCurrentUserMaster() || !getBackendSessionToken()) return null;
-  const res = await apiJsonFetch<any>('/api/trainers');
-  if (!res.ok || !res.data) return null;
-  return {
-    trainers: res.data.trainers || [],
-    users: res.data.users || []
-  };
+export async function uploadPlayerScreensaver(file: File): Promise<UploadedMediaAsset> {
+  return uploadFileToApi('/api/player/screensaver-upload', file, 'screensaver');
 }
 
-export async function assignUserToTrainerInCloudDb(
-  email: string,
-  trainerId: number | null
-): Promise<{ ok: boolean; error?: string }> {
+export async function fetchAuthorizedMediaBlobUrl(url: string): Promise<string> {
+  const token = getBackendSessionToken();
+  const headers: Record<string, string> = {};
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+  const res = await fetch(url, { headers });
+  if (!res.ok) {
+    throw new Error(`Impossibile scaricare il file protetto (HTTP ${res.status}).`);
+  }
+  const blob = await res.blob();
+  return URL.createObjectURL(blob);
+}
+
+// =========================================================================
+// CONSOLE MASTER API (/api/admin/*)
+// =========================================================================
+
+function assertMasterSession() {
   if (!isCurrentUserMaster() || !getBackendSessionToken()) {
-    return { ok: false, error: 'Sessione Master non attiva.' };
+    throw new Error('Accesso riservato ai Game Master autenticati.');
   }
-  const res = await apiJsonFetch<any>('/api/trainers/assign-user', {
-    method: 'POST',
-    body: { email, trainerId }
-  });
-  return { ok: res.ok, error: res.error };
 }
 
-export async function importFullMigrationToCloudDb(payload: Record<string, any>): Promise<{
-  ok: boolean;
-  dataMode?: string;
-  tiersSaved?: number;
-  encyclopediasSaved?: Record<string, number>;
-  trainersCount?: number;
-  archiveDocumentsSaved?: number;
-  error?: string;
+export async function uploadAdminMedia(
+  file: File,
+  kind:
+    | 'trainer_avatar'
+    | 'pokemon_sprite'
+    | 'species_sprite'
+    | 'item_icon'
+    | 'location_map'
+    | 'location_camera'
+    | 'location_image'
+    | 'screensaver'
+    | 'archive_doc'
+    | 'general'
+): Promise<UploadedMediaAsset> {
+  assertMasterSession();
+  const mappedKind =
+    kind === 'pokemon_sprite'
+      ? 'species_sprite'
+      : kind === 'location_map' || kind === 'location_camera'
+        ? 'location_image'
+        : kind;
+  return uploadFileToApi('/api/admin/upload', file, mappedKind);
+}
+
+export async function fetchAdminDashboard(): Promise<{
+  counts: Record<string, number>;
+  pendingUsers: AdminUserRow[];
+  recentLogs: OperationLogEntry[];
+  campaign: { campaign_name: string; data_mode: string; updated_at?: string };
 }> {
-  if (!isCurrentUserMaster() || !getBackendSessionToken()) {
-    return { ok: false, error: 'Sessione Master su server Cloudways non attiva.' };
-  }
-  const res = await apiJsonFetch<any>('/api/migration/import', {
+  assertMasterSession();
+  return apiRequest('/api/admin/dashboard');
+}
+
+export async function fetchAdminUsers(): Promise<AdminUserRow[]> {
+  assertMasterSession();
+  const res = await apiRequest<{ ok: boolean; users: AdminUserRow[] }>('/api/admin/users');
+  return res.users || [];
+}
+
+export async function upsertAdminUser(payload: {
+  email: string;
+  displayName?: string;
+  role: UserRole;
+  status: UserAccountStatus;
+  trainerId: number | null;
+  accessNote?: string;
+}): Promise<void> {
+  assertMasterSession();
+  await apiRequest('/api/admin/users', { method: 'POST', body: payload });
+}
+
+export async function updateAdminUser(
+  userId: number,
+  payload: Partial<{
+    role: UserRole;
+    status: UserAccountStatus;
+    trainerId: number | null;
+    accessNote: string;
+    displayName: string;
+  }>
+): Promise<void> {
+  assertMasterSession();
+  await apiRequest(`/api/admin/users/${userId}`, { method: 'PATCH', body: payload });
+}
+
+export async function deleteAdminUser(userId: number): Promise<void> {
+  assertMasterSession();
+  await apiRequest(`/api/admin/users/${userId}`, { method: 'DELETE' });
+}
+
+export async function fetchAdminTrainers(): Promise<AdminTrainerListRow[]> {
+  assertMasterSession();
+  const res = await apiRequest<{ ok: boolean; trainers: AdminTrainerListRow[] }>('/api/admin/trainers');
+  return res.trainers || [];
+}
+
+export async function fetchAdminTrainerDetail(trainerId: number): Promise<CloudTrainerBundle> {
+  assertMasterSession();
+  const res = await apiRequest<{ ok: boolean; trainer: CloudTrainerBundle }>(
+    `/api/admin/trainers/${trainerId}`
+  );
+  return res.trainer;
+}
+
+export async function createAdminTrainer(payload: Partial<TrainerStatus>): Promise<CloudTrainerBundle> {
+  assertMasterSession();
+  const res = await apiRequest<{ ok: boolean; trainer: CloudTrainerBundle }>('/api/admin/trainers', {
     method: 'POST',
     body: payload
   });
-  if (!res.isPhpBackend) {
-    return {
-      ok: false,
-      error: 'API PHP non raggiungibile su questo ambiente. Scarica il file .SQL e importalo su Cloudways phpMyAdmin, oppure esegui la migrazione direttamente dal tuo dominio Cloudways.'
-    };
+  return res.trainer;
+}
+
+export async function updateAdminTrainer(
+  trainerId: number,
+  payload: Partial<TrainerStatus>
+): Promise<CloudTrainerBundle> {
+  assertMasterSession();
+  const res = await apiRequest<{ ok: boolean; trainer: CloudTrainerBundle }>(
+    `/api/admin/trainers/${trainerId}`,
+    { method: 'PUT', body: { trainerStatus: payload } }
+  );
+  return res.trainer;
+}
+
+export async function duplicateAdminTrainer(trainerId: number): Promise<CloudTrainerBundle> {
+  assertMasterSession();
+  const res = await apiRequest<{ ok: boolean; trainer: CloudTrainerBundle }>(
+    `/api/admin/trainers/${trainerId}/duplicate`,
+    { method: 'POST', body: {} }
+  );
+  return res.trainer;
+}
+
+export async function archiveAdminTrainer(trainerId: number, isArchived: boolean): Promise<void> {
+  assertMasterSession();
+  await apiRequest(`/api/admin/trainers/${trainerId}/archive`, {
+    method: 'PATCH',
+    body: { isArchived }
+  });
+}
+
+export async function deleteAdminTrainer(trainerId: number): Promise<void> {
+  assertMasterSession();
+  await apiRequest(`/api/admin/trainers/${trainerId}`, { method: 'DELETE' });
+}
+
+export async function saveAdminTrainerSkills(
+  trainerId: number,
+  skillList: TrainerSkillEntry[],
+  specializations?: string[]
+): Promise<CloudTrainerBundle> {
+  assertMasterSession();
+  const res = await apiRequest<{ ok: boolean; trainer: CloudTrainerBundle }>(
+    `/api/admin/trainers/${trainerId}/skills`,
+    { method: 'PUT', body: { skillList, specializations } }
+  );
+  return res.trainer;
+}
+
+export async function saveAdminTrainerModules(
+  trainerId: number,
+  pokelarConfig: PokelarSheetConfig
+): Promise<CloudTrainerBundle> {
+  assertMasterSession();
+  const res = await apiRequest<{ ok: boolean; trainer: CloudTrainerBundle }>(
+    `/api/admin/trainers/${trainerId}/modules`,
+    { method: 'PUT', body: { pokelarConfig } }
+  );
+  return res.trainer;
+}
+
+export async function saveAdminTrainerPokedex(
+  trainerId: number,
+  entries: Array<{ speciesId: number; seen: boolean; caught: boolean; notes?: string }>
+): Promise<CloudTrainerBundle> {
+  assertMasterSession();
+  const res = await apiRequest<{ ok: boolean; trainer: CloudTrainerBundle }>(
+    `/api/admin/trainers/${trainerId}/pokedex`,
+    { method: 'PUT', body: { entries } }
+  );
+  return res.trainer;
+}
+
+export async function addAdminTrainerInventoryItem(
+  trainerId: number,
+  payload: Partial<BorsaItem>
+): Promise<CloudTrainerBundle> {
+  assertMasterSession();
+  const res = await apiRequest<{ ok: boolean; trainer: CloudTrainerBundle }>(
+    `/api/admin/trainers/${trainerId}/inventory`,
+    { method: 'POST', body: payload }
+  );
+  return res.trainer;
+}
+
+export async function updateAdminInventoryItem(
+  inventoryId: number,
+  payload: Partial<BorsaItem>
+): Promise<CloudTrainerBundle> {
+  assertMasterSession();
+  const res = await apiRequest<{ ok: boolean; trainer: CloudTrainerBundle }>(
+    `/api/admin/inventory/${inventoryId}`,
+    { method: 'PATCH', body: payload }
+  );
+  return res.trainer;
+}
+
+export async function deleteAdminInventoryItem(inventoryId: number): Promise<CloudTrainerBundle | null> {
+  assertMasterSession();
+  const res = await apiRequest<{ ok: boolean; trainer: CloudTrainerBundle | null }>(
+    `/api/admin/inventory/${inventoryId}`,
+    { method: 'DELETE' }
+  );
+  return res.trainer || null;
+}
+
+export async function transferAdminInventoryItem(
+  inventoryId: number,
+  targetTrainerId: number
+): Promise<void> {
+  assertMasterSession();
+  await apiRequest(`/api/admin/inventory/${inventoryId}/transfer`, {
+    method: 'POST',
+    body: { targetTrainerId }
+  });
+}
+
+export async function equipAdminInventoryItem(
+  inventoryId: number,
+  pokemonDbId: number
+): Promise<CloudTrainerBundle> {
+  assertMasterSession();
+  const res = await apiRequest<{ ok: boolean; trainer: CloudTrainerBundle }>(
+    `/api/admin/inventory/${inventoryId}/equip`,
+    { method: 'POST', body: { pokemonId: pokemonDbId } }
+  );
+  return res.trainer;
+}
+
+export async function fetchAdminAllPokemon(): Promise<PokemonMember[]> {
+  assertMasterSession();
+  const res = await apiRequest<{ ok: boolean; pokemon: PokemonMember[] }>('/api/admin/pokemon');
+  return res.pokemon || [];
+}
+
+export async function createAdminTrainerPokemon(
+  trainerId: number,
+  payload: Partial<PokemonMember>
+): Promise<PokemonMember> {
+  assertMasterSession();
+  const res = await apiRequest<{ ok: boolean; pokemon: PokemonMember }>(
+    `/api/admin/trainers/${trainerId}/pokemon`,
+    { method: 'POST', body: payload }
+  );
+  return res.pokemon;
+}
+
+export async function updateAdminPokemon(
+  pokemonDbId: number,
+  payload: Partial<PokemonMember>
+): Promise<PokemonMember> {
+  assertMasterSession();
+  const res = await apiRequest<{ ok: boolean; pokemon: PokemonMember }>(
+    `/api/admin/pokemon/${pokemonDbId}`,
+    { method: 'PUT', body: payload }
+  );
+  return res.pokemon;
+}
+
+export async function deleteAdminPokemon(pokemonDbId: number): Promise<void> {
+  assertMasterSession();
+  await apiRequest(`/api/admin/pokemon/${pokemonDbId}`, { method: 'DELETE' });
+}
+
+export async function duplicateAdminPokemon(pokemonDbId: number): Promise<PokemonMember> {
+  assertMasterSession();
+  const res = await apiRequest<{ ok: boolean; pokemon: PokemonMember }>(
+    `/api/admin/pokemon/${pokemonDbId}/duplicate`,
+    { method: 'POST', body: {} }
+  );
+  return res.pokemon;
+}
+
+export async function transferAdminPokemon(
+  pokemonDbId: number,
+  targetTrainerId: number,
+  isReserve: boolean = false
+): Promise<PokemonMember> {
+  assertMasterSession();
+  const res = await apiRequest<{ ok: boolean; pokemon: PokemonMember }>(
+    `/api/admin/pokemon/${pokemonDbId}/transfer`,
+    { method: 'POST', body: { targetTrainerId, isReserve } }
+  );
+  return res.pokemon;
+}
+
+export async function evolveAdminPokemon(
+  pokemonDbId: number,
+  targetSpeciesId: number
+): Promise<PokemonMember> {
+  assertMasterSession();
+  const res = await apiRequest<{ ok: boolean; pokemon: PokemonMember }>(
+    `/api/admin/pokemon/${pokemonDbId}/evolve`,
+    { method: 'POST', body: { targetSpeciesId } }
+  );
+  return res.pokemon;
+}
+
+export async function reorderAdminTrainerPokemon(
+  trainerId: number,
+  order: Array<{ id: number; slotNumber: number; isReserve: boolean }>
+): Promise<void> {
+  assertMasterSession();
+  await apiRequest(`/api/admin/trainers/${trainerId}/pokemon/reorder`, {
+    method: 'PATCH',
+    body: { order }
+  });
+}
+
+// Enciclopedie CRUD + CSV
+export async function saveAdminSpecies(payload: Partial<PokemonSpeciesEntry>): Promise<number> {
+  assertMasterSession();
+  const res = await apiRequest<{ ok: boolean; id: number }>('/api/admin/species', {
+    method: 'POST',
+    body: payload
+  });
+  invalidateCloudMasterCache();
+  return res.id;
+}
+
+export async function deleteAdminSpecies(id: number): Promise<void> {
+  assertMasterSession();
+  await apiRequest(`/api/admin/species/${id}`, { method: 'DELETE' });
+  invalidateCloudMasterCache();
+}
+
+export async function saveAdminMove(payload: any): Promise<number> {
+  assertMasterSession();
+  const res = await apiRequest<{ ok: boolean; dbId: number }>('/api/admin/moves', {
+    method: 'POST',
+    body: payload
+  });
+  invalidateCloudMasterCache();
+  return res.dbId;
+}
+
+export async function deleteAdminMove(dbId: number): Promise<void> {
+  assertMasterSession();
+  await apiRequest(`/api/admin/moves/${dbId}`, { method: 'DELETE' });
+  invalidateCloudMasterCache();
+}
+
+export async function saveAdminMoveProperty(payload: Partial<MovePropertyNoteEntry>): Promise<void> {
+  assertMasterSession();
+  await apiRequest('/api/admin/move-properties', { method: 'POST', body: payload });
+  invalidateCloudMasterCache();
+}
+
+export async function deleteAdminMoveProperty(id: number): Promise<void> {
+  assertMasterSession();
+  await apiRequest(`/api/admin/move-properties/${id}`, { method: 'DELETE' });
+  invalidateCloudMasterCache();
+}
+
+export async function saveAdminAbility(payload: any): Promise<number> {
+  assertMasterSession();
+  const res = await apiRequest<{ ok: boolean; dbId: number }>('/api/admin/abilities', {
+    method: 'POST',
+    body: payload
+  });
+  invalidateCloudMasterCache();
+  return res.dbId;
+}
+
+export async function deleteAdminAbility(dbId: number): Promise<void> {
+  assertMasterSession();
+  await apiRequest(`/api/admin/abilities/${dbId}`, { method: 'DELETE' });
+  invalidateCloudMasterCache();
+}
+
+export async function saveAdminItem(payload: any): Promise<number> {
+  assertMasterSession();
+  const res = await apiRequest<{ ok: boolean; dbId: number }>('/api/admin/items', {
+    method: 'POST',
+    body: payload
+  });
+  invalidateCloudMasterCache();
+  return res.dbId;
+}
+
+export async function deleteAdminItem(dbId: number): Promise<void> {
+  assertMasterSession();
+  await apiRequest(`/api/admin/items/${dbId}`, { method: 'DELETE' });
+  invalidateCloudMasterCache();
+}
+
+export async function importCsvEntityToCloudDb(
+  entity: 'species' | 'moves' | 'abilities' | 'items' | 'warehouse' | 'mensa',
+  rows: Array<Record<string, any>>
+): Promise<number> {
+  assertMasterSession();
+  const res = await apiRequest<{ ok: boolean; imported: number }>(`/api/admin/import-csv/${entity}`, {
+    method: 'POST',
+    body: { rows }
+  });
+  invalidateCloudMasterCache();
+  return res.imported;
+}
+
+// Magazzino & Mensa Admin
+export async function saveAdminWarehouseItem(payload: Partial<WarehouseItemEntry>): Promise<number> {
+  assertMasterSession();
+  const res = await apiRequest<{ ok: boolean; dbId: number }>('/api/admin/warehouse', {
+    method: 'POST',
+    body: payload
+  });
+  invalidateCloudMasterCache();
+  return res.dbId;
+}
+
+export async function deleteAdminWarehouseItem(dbId: number): Promise<void> {
+  assertMasterSession();
+  await apiRequest(`/api/admin/warehouse/${dbId}`, { method: 'DELETE' });
+  invalidateCloudMasterCache();
+}
+
+export async function fetchAdminWarehouseMovements(): Promise<any[]> {
+  assertMasterSession();
+  const res = await apiRequest<{ ok: boolean; movements: any[] }>('/api/admin/warehouse/movements');
+  return res.movements || [];
+}
+
+export async function saveAdminMensaItem(payload: Partial<MensaItemEntry>): Promise<number> {
+  assertMasterSession();
+  const res = await apiRequest<{ ok: boolean; dbId: number }>('/api/admin/mensa', {
+    method: 'POST',
+    body: payload
+  });
+  invalidateCloudMasterCache();
+  return res.dbId;
+}
+
+export async function deleteAdminMensaItem(dbId: number): Promise<void> {
+  assertMasterSession();
+  await apiRequest(`/api/admin/mensa/${dbId}`, { method: 'DELETE' });
+  invalidateCloudMasterCache();
+}
+
+export async function fetchAdminMensaTransactions(): Promise<any[]> {
+  assertMasterSession();
+  const res = await apiRequest<{ ok: boolean; transactions: any[] }>('/api/admin/mensa/transactions');
+  return res.transactions || [];
+}
+
+// Moduli & Risposte Master & DEX
+export async function saveAdminModuleDefinition(payload: Partial<ModuleDefinitionEntry>): Promise<void> {
+  assertMasterSession();
+  await apiRequest('/api/admin/modules', { method: 'POST', body: payload });
+  invalidateCloudMasterCache();
+}
+
+export async function fetchAdminModuleResponses(): Promise<any[]> {
+  assertMasterSession();
+  const res = await apiRequest<{ ok: boolean; responses: any[] }>('/api/admin/responses');
+  return res.responses || [];
+}
+
+export async function saveAdminModuleResponse(payload: {
+  moduleId: string;
+  trainerId?: number | null;
+  successes: number;
+  successLabel: string;
+  title: string;
+  description: string;
+  telemetry?: string | null;
+  notes?: string | null;
+  isSecret?: boolean;
+  isActive?: boolean;
+}): Promise<void> {
+  assertMasterSession();
+  await apiRequest('/api/admin/responses', { method: 'POST', body: payload });
+  invalidateCloudMasterCache();
+}
+
+export async function deleteAdminModuleResponse(id: number): Promise<void> {
+  assertMasterSession();
+  await apiRequest(`/api/admin/responses/${id}`, { method: 'DELETE' });
+  invalidateCloudMasterCache();
+}
+
+export async function saveAdminDexTarget(payload: Partial<MasterDexTarget>): Promise<void> {
+  assertMasterSession();
+  await apiRequest('/api/admin/dex-target', { method: 'PUT', body: payload });
+  invalidateCloudMasterCache();
+}
+
+export async function fetchAdminDexLogs(): Promise<any[]> {
+  assertMasterSession();
+  const res = await apiRequest<{ ok: boolean; logs: any[] }>('/api/admin/dex-logs');
+  return res.logs || [];
+}
+
+// ARCHIVE & Locations
+export async function fetchAdminArchiveDocuments(): Promise<ArchiveDocumentEntry[]> {
+  assertMasterSession();
+  const res = await apiRequest<{ ok: boolean; documents: ArchiveDocumentEntry[] }>('/api/admin/archive');
+  return res.documents || [];
+}
+
+export async function createAdminArchiveDocument(payload: {
+  ownerTrainerId?: number | null;
+  title: string;
+  category: string;
+  folderLabel?: string | null;
+  contentType?: string | null;
+  contentText?: string | null;
+  externalUrl?: string | null;
+  storagePath?: string | null;
+  originalFilename?: string | null;
+  fileSizeBytes?: number | null;
+  masterNotes?: string | null;
+  assignedTrainerIds?: number[];
+}): Promise<number> {
+  assertMasterSession();
+  const res = await apiRequest<{ ok: boolean; id: number }>('/api/admin/archive', {
+    method: 'POST',
+    body: payload
+  });
+  return res.id;
+}
+
+export async function updateAdminArchiveDocument(
+  docId: number,
+  payload: Partial<ArchiveDocumentEntry>
+): Promise<void> {
+  assertMasterSession();
+  await apiRequest(`/api/admin/archive/${docId}`, { method: 'PUT', body: payload });
+}
+
+export async function assignAdminArchiveDocument(
+  docId: number,
+  trainerIds: number[]
+): Promise<void> {
+  assertMasterSession();
+  await apiRequest(`/api/admin/archive/${docId}/assign`, {
+    method: 'POST',
+    body: { trainerIds }
+  });
+}
+
+export async function deleteAdminArchiveDocument(docId: number): Promise<void> {
+  assertMasterSession();
+  await apiRequest(`/api/admin/archive/${docId}`, { method: 'DELETE' });
+}
+
+export async function fetchAdminLocations(): Promise<LocationEntry[]> {
+  assertMasterSession();
+  const res = await apiRequest<{ ok: boolean; locations: LocationEntry[] }>('/api/admin/locations');
+  return res.locations || [];
+}
+
+export async function saveAdminLocation(payload: {
+  id?: number;
+  name: string;
+  regionLabel?: string;
+  description?: string;
+  mapImageUrl?: string | null;
+  cameraImageUrl?: string | null;
+  radarNotes?: string;
+  isPublished?: boolean;
+  isSecret?: boolean;
+  sortOrder?: number;
+}): Promise<void> {
+  assertMasterSession();
+  if (payload.id) {
+    await apiRequest(`/api/admin/locations/${payload.id}`, { method: 'PUT', body: payload });
+  } else {
+    await apiRequest('/api/admin/locations', { method: 'POST', body: payload });
   }
-  if (res.ok) {
-    invalidateCloudMasterCache();
-  }
-  return {
-    ok: res.ok,
-    dataMode: res.data?.dataMode,
-    tiersSaved: res.data?.tiersSaved,
-    encyclopediasSaved: res.data?.encyclopediasSaved,
-    trainersCount: res.data?.trainersCount,
-    archiveDocumentsSaved: res.data?.archiveDocumentsSaved,
-    error: res.error
-  };
+}
+
+export async function deleteAdminLocation(id: number): Promise<void> {
+  assertMasterSession();
+  await apiRequest(`/api/admin/locations/${id}`, { method: 'DELETE' });
+}
+
+export async function addAdminLocationLoot(
+  locationId: number,
+  payload: { itemId?: number | null; itemName: string; quantity?: number; rarity?: string; notes?: string }
+): Promise<number> {
+  assertMasterSession();
+  const res = await apiRequest<{ ok: boolean; id: number }>(`/api/admin/locations/${locationId}/loot`, {
+    method: 'POST',
+    body: payload
+  });
+  return res.id;
+}
+
+export async function updateAdminLocationLoot(
+  lootId: number,
+  payload: { isCollected: boolean; collectedByTrainerId?: number | null }
+): Promise<void> {
+  assertMasterSession();
+  await apiRequest(`/api/admin/location-loot/${lootId}`, { method: 'PATCH', body: payload });
+}
+
+export async function deleteAdminLocationLoot(lootId: number): Promise<void> {
+  assertMasterSession();
+  await apiRequest(`/api/admin/location-loot/${lootId}`, { method: 'DELETE' });
+}
+
+// Campagna, Audit Logs & Diagnostica
+export async function fetchAdminCampaignConfig(): Promise<any> {
+  assertMasterSession();
+  const res = await apiRequest<{ ok: boolean; campaign: any }>('/api/admin/campaign');
+  return res.campaign;
+}
+
+export async function saveAdminCampaignConfig(payload: {
+  campaignName: string;
+  settings?: Record<string, any>;
+}): Promise<void> {
+  assertMasterSession();
+  await apiRequest('/api/admin/campaign', { method: 'PUT', body: payload });
+  invalidateCloudMasterCache();
+}
+
+export async function fetchAdminOperationLogs(): Promise<OperationLogEntry[]> {
+  assertMasterSession();
+  const res = await apiRequest<{ ok: boolean; logs: OperationLogEntry[] }>('/api/admin/logs');
+  return res.logs || [];
+}
+
+export async function fetchAdminDiagnostics(): Promise<{
+  dbVersion: string;
+  phpVersion: string;
+  uploadsDir: string;
+  uploadsWritable: boolean;
+  tableCount: number;
+  tables: Array<{ TABLE_NAME: string; TABLE_ROWS: number; DATA_LENGTH: number; INDEX_LENGTH: number }>;
+}> {
+  assertMasterSession();
+  return apiRequest('/api/admin/diagnostics');
+}
+
+export async function runAdminAdditiveMigrations(): Promise<string[]> {
+  assertMasterSession();
+  const res = await apiRequest<{ ok: boolean; applied: string[] }>('/api/admin/diagnostics/migrate', {
+    method: 'POST',
+    body: {}
+  });
+  return res.applied || [];
 }

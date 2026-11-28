@@ -2,22 +2,22 @@ import {
   ChevronRight,
   Cpu,
   Dices,
-  FileSpreadsheet,
   Grid,
   Layers,
   Lock,
   LogOut,
   Package,
   RefreshCw,
-  Satellite,
+  ShieldAlert,
   ShieldCheck,
   Sparkles,
   UserCheck,
 } from 'lucide-react';
 import { pokelarAudio } from '../utils/audio';
 import { PWAInstallButton } from './PWAInstallButton';
+import type { AuthUser } from '../types/pokelar';
 
-export type AppNavTab = 'interface' | 'chassis' | 'drive' | 'modules' | 'synergies' | 'items' | 'datasheet' | 'more';
+export type AppNavTab = 'interface' | 'chassis' | 'modules' | 'synergies' | 'items' | 'datasheet' | 'more';
 
 interface MobileBottomNavProps {
   activeTab: AppNavTab;
@@ -30,13 +30,11 @@ export function MobileBottomNav({
   activeTab,
   setActiveTab,
   installedCount,
-  pokemonCount,
 }: MobileBottomNavProps) {
   const isMoreGroup =
     activeTab === 'more' ||
     activeTab === 'modules' ||
     activeTab === 'synergies' ||
-    activeTab === 'items' ||
     activeTab === 'datasheet';
 
   return (
@@ -79,21 +77,14 @@ export function MobileBottomNav({
         <button
           onClick={() => {
             pokelarAudio.playClick();
-            setActiveTab('drive');
+            setActiveTab('items');
           }}
           className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl transition-colors cursor-pointer ${
-            activeTab === 'drive' ? 'text-emerald-400' : 'text-slate-400 hover:text-slate-200'
+            activeTab === 'items' ? 'text-amber-400' : 'text-slate-400 hover:text-slate-200'
           }`}
         >
-          <div className="flex items-center gap-1">
-            <FileSpreadsheet className="w-5 h-5" />
-            {pokemonCount > 0 && (
-              <span className="text-[10px] font-mono tabular-nums text-emerald-300">
-                {pokemonCount}
-              </span>
-            )}
-          </div>
-          <span className="text-[11px] font-medium tracking-tight whitespace-nowrap">Scheda Drive</span>
+          <Package className="w-5 h-5" />
+          <span className="text-[11px] font-medium tracking-tight whitespace-nowrap">Strumenti</span>
         </button>
 
         <button
@@ -116,11 +107,13 @@ export function MobileBottomNav({
 interface MobileMoreViewProps {
   setActiveTab: (tab: AppNavTab) => void;
   onOpenDiceModal: () => void;
-  onOpenMasterModal: () => void;
-  hasMasterSheet: boolean;
-  user: any;
-  hasActiveDriveToken?: boolean;
-  onReconnectDrive?: () => void;
+  onOpenMasterConsole?: () => void;
+  isMaster?: boolean;
+  user: AuthUser | null;
+  trnrCode?: string | null;
+  trainerName?: string | null;
+  pokemonCount?: number;
+  onRefreshData?: () => Promise<void> | void;
   onSignIn: () => void;
   onSignOut: () => void;
 }
@@ -128,11 +121,13 @@ interface MobileMoreViewProps {
 export function MobileMoreView({
   setActiveTab,
   onOpenDiceModal,
-  onOpenMasterModal,
-  hasMasterSheet,
+  onOpenMasterConsole,
+  isMaster = false,
   user,
-  hasActiveDriveToken = false,
-  onReconnectDrive,
+  trnrCode,
+  trainerName,
+  pokemonCount = 0,
+  onRefreshData,
   onSignIn,
   onSignOut,
 }: MobileMoreViewProps) {
@@ -140,18 +135,41 @@ export function MobileMoreView({
     <div className="space-y-5">
       <div className="pb-3 border-b border-slate-800">
         <h1 className="text-base font-bold text-slate-100 font-display tracking-wide">
-          Strumenti & Configurazione
+          Strumenti &amp; Configurazione
         </h1>
         <p className="text-xs text-slate-400">
-          Catalogo moduli Silph, sinergie combinate, simulatore dadi e account Google
+          Catalogo moduli Silph, sinergie combinate, simulatore dadi e account PokéLar
         </p>
       </div>
 
-      {/* Install App Banner (automatically hidden when already installed as standalone PWA) */}
+      {/* Install App Banner */}
       <PWAInstallButton fullWidth />
 
-      {/* Primary Tools List (Ergonomic 60px+ Tap Rows) */}
+      {/* Primary Tools List */}
       <div className="rounded-2xl bg-slate-900/90 border border-slate-800 divide-y divide-slate-800 overflow-hidden">
+        {isMaster && onOpenMasterConsole && (
+          <button
+            onClick={() => {
+              pokelarAudio.playClick();
+              onOpenMasterConsole();
+            }}
+            className="w-full min-h-[60px] px-4 py-3 flex items-center justify-between text-left bg-cyan-950/30 hover:bg-cyan-900/30 transition-colors cursor-pointer"
+          >
+            <div className="flex items-center gap-3.5">
+              <div className="w-9 h-9 rounded-full bg-cyan-500/20 border border-cyan-400/40 flex items-center justify-center text-cyan-300 shrink-0">
+                <ShieldAlert className="w-4 h-4" />
+              </div>
+              <div>
+                <div className="text-sm font-semibold text-cyan-200">Console Master</div>
+                <div className="text-xs text-cyan-300/70">
+                  Gestione completa allenatori, Pokémon, enciclopedie e campagna
+                </div>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-cyan-400 shrink-0" />
+          </button>
+        )}
+
         <button
           onClick={() => {
             pokelarAudio.playClick();
@@ -165,7 +183,7 @@ export function MobileMoreView({
             </div>
             <div>
               <div className="text-sm font-semibold text-slate-100">Simulatore Dadi D6</div>
-              <div className="text-xs text-slate-400">Tiri liberi o prove modulo con log su foglio</div>
+              <div className="text-xs text-slate-400">Tiri liberi o prove modulo salvati su DB</div>
             </div>
           </div>
           <ChevronRight className="w-4 h-4 text-slate-500 shrink-0" />
@@ -222,7 +240,7 @@ export function MobileMoreView({
             </div>
             <div>
               <div className="text-sm font-semibold text-slate-100">Catalogo Strumenti</div>
-              <div className="text-xs text-slate-400">Enciclopedia Strumenti & Magazzino Silph</div>
+              <div className="text-xs text-slate-400">Enciclopedia Strumenti, Magazzino &amp; Mensa Silph</div>
             </div>
           </div>
           <ChevronRight className="w-4 h-4 text-slate-500 shrink-0" />
@@ -246,45 +264,24 @@ export function MobileMoreView({
           </div>
           <ChevronRight className="w-4 h-4 text-slate-500 shrink-0" />
         </button>
-
-        <button
-          onClick={() => {
-            pokelarAudio.playClick();
-            onOpenMasterModal();
-          }}
-          className="w-full min-h-[60px] px-4 py-3 flex items-center justify-between text-left hover:bg-slate-800/70 transition-colors cursor-pointer"
-        >
-          <div className="flex items-center gap-3.5">
-            <div className="w-9 h-9 rounded-full bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-400 shrink-0">
-              <Satellite className="w-4 h-4" />
-            </div>
-            <div>
-              <div className="text-sm font-semibold text-slate-100">Foglio Master Campagna</div>
-              <div className="text-xs text-slate-400">
-                {hasMasterSheet
-                  ? 'Collegato · Risposte live del Master attive'
-                  : 'Configura ID foglio condiviso del Master'}
-              </div>
-            </div>
-          </div>
-          <ChevronRight className="w-4 h-4 text-slate-500 shrink-0" />
-        </button>
       </div>
 
       {/* Account Google Section */}
       <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 space-y-3">
-        <div className="text-xs font-medium text-slate-400">Account Google Connesso</div>
+        <div className="text-xs font-medium text-slate-400">Sessione Account &amp; Scheda Allenatore</div>
         {user ? (
-          <div className="space-y-2.5">
+          <div className="space-y-3">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
-                <UserCheck
-                  className={`w-4 h-4 shrink-0 ${
-                    hasActiveDriveToken ? 'text-emerald-400' : 'text-amber-400'
-                  }`}
-                />
-                <div className="truncate text-sm font-medium text-slate-100">
-                  {user.displayName || user.email}
+                <UserCheck className="w-4 h-4 shrink-0 text-emerald-400" />
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-medium text-slate-100">
+                    {user.displayName || user.email}
+                  </div>
+                  <div className="truncate text-[11px] font-mono text-slate-400">
+                    {trnrCode || 'TRNR'}
+                    {trainerName ? ` · ${trainerName}` : ''} · PKMN ({pokemonCount})
+                  </div>
                 </div>
               </div>
               <button
@@ -300,36 +297,18 @@ export function MobileMoreView({
               </button>
             </div>
 
-            <div className="flex flex-wrap gap-2">
+            {onRefreshData && (
               <button
                 onClick={() => {
                   pokelarAudio.playClick();
-                  setActiveTab('drive');
+                  onRefreshData();
                 }}
-                className="flex-1 min-h-[40px] px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 text-cyan-300 border border-cyan-500/30 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
               >
-                <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
-                <span>Scegli Foglio Drive</span>
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Aggiorna Dati da MariaDB</span>
               </button>
-
-              {onReconnectDrive && (
-                <button
-                  data-skip-auto-renew="true"
-                  onClick={() => {
-                    pokelarAudio.playClick();
-                    onReconnectDrive();
-                  }}
-                  className={`min-h-[40px] px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer border ${
-                    !hasActiveDriveToken
-                      ? 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border-amber-500/40'
-                      : 'bg-slate-950 hover:bg-slate-800 text-slate-300 border-slate-700'
-                  }`}
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${!hasActiveDriveToken ? 'text-amber-300' : 'text-emerald-400'}`} />
-                  <span>Rinnova</span>
-                </button>
-              )}
-            </div>
+            )}
           </div>
         ) : (
           <button

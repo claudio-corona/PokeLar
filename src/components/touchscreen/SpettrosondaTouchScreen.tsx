@@ -1,12 +1,7 @@
 import { useState } from 'react';
-import { 
-  Ghost, 
-  Activity, 
-  Dices, 
-  Sparkles, 
-  ShieldAlert, 
-  Radio, 
-  Zap,
+import {
+  Ghost,
+  Activity,
   Waves,
   ArrowLeft
 } from 'lucide-react';
@@ -17,19 +12,9 @@ interface SpettrosondaTouchScreenProps {
   onLaunchTest?: (moduleId: string) => void;
   onLaunchCustomDice?: (actionName: string, diceCount: number, moduleId?: string) => void;
   onBack: () => void;
-  accessToken?: string | null;
-  masterSpreadsheetId?: string | null;
-  spreadsheetId?: string | null;
-  onOpenMasterConfig?: () => void;
 }
 
-export function SpettrosondaTouchScreen({
-  onBack,
-  accessToken,
-  masterSpreadsheetId,
-  spreadsheetId,
-  onOpenMasterConfig
-}: SpettrosondaTouchScreenProps) {
+export function SpettrosondaTouchScreen({ onBack }: SpettrosondaTouchScreenProps) {
   const [pulseActive, setPulseActive] = useState(false);
 
   const handlePulse = () => {
@@ -40,7 +25,6 @@ export function SpettrosondaTouchScreen({
 
   return (
     <div className="space-y-3 text-left">
-      {/* Top Header Bar */}
       <div className="flex items-center justify-between border-b border-slate-800 pb-2">
         <div className="flex items-center gap-2">
           <div className="w-5 h-5 rounded-full bg-purple-600/20 border border-purple-500/40 flex items-center justify-center text-purple-400">
@@ -64,19 +48,9 @@ export function SpettrosondaTouchScreen({
         </button>
       </div>
 
-      {/* Master Admin Sheet Live Response */}
-      <MasterResponseCard
-        moduleId="SPETTROSONDA"
-        accentColor="purple"
-        accessToken={accessToken}
-        masterSpreadsheetId={masterSpreadsheetId}
-        spreadsheetId={spreadsheetId}
-        onOpenMasterConfig={onOpenMasterConfig}
-      />
+      <MasterResponseCard moduleId="SPETTROSONDA" accentColor="purple" />
 
-      {/* Main Paranormal HUD */}
       <div className="p-3 bg-slate-950 rounded-xl border border-purple-500/40 font-mono text-xs space-y-2.5 relative overflow-hidden shadow-[0_0_25px_rgba(168,85,247,0.15)]">
-        {/* Glow ambient background effect */}
         <div className="absolute top-0 right-0 w-32 h-32 bg-purple-600/10 rounded-full blur-2xl pointer-events-none" />
 
         <div className="flex items-center justify-between border-b border-slate-800 pb-1.5 relative z-10">
@@ -89,9 +63,7 @@ export function SpettrosondaTouchScreen({
           </span>
         </div>
 
-        {/* Spectral Oscilloscope Animation Box */}
         <div className="relative w-full h-24 bg-slate-900 rounded-lg border border-purple-500/30 overflow-hidden flex items-center justify-center p-2">
-          {/* Animated wave lines */}
           <div className="w-full flex items-center justify-between gap-1 opacity-80">
             {[40, 65, 25, 90, 45, 80, 100, 30, 70, 50, 85, 35, 95, 60, 20, 75, 45, 90].map((h, i) => (
               <div
@@ -109,7 +81,6 @@ export function SpettrosondaTouchScreen({
           </div>
         </div>
 
-        {/* Spectral Telemetry Parameters */}
         <div className="grid grid-cols-2 gap-2 text-[10px]">
           <div className="p-2 bg-slate-900 rounded border border-slate-850">
             <span className="text-slate-400 block">Densità Ectoplasma:</span>
@@ -129,13 +100,11 @@ export function SpettrosondaTouchScreen({
           </div>
         </div>
 
-        {/* Warning notification */}
         <div className="p-2 bg-purple-950/40 rounded border border-purple-500/30 text-[10px] text-purple-200">
-          👻 <strong>Avviso Silph Paranormale:</strong> Presenza spettrale invisibile a occhio nudo nelle vicinanze. Il modulo permette di interagire e tracciare entità incorporee.
+          <strong>Avviso Silph Paranormale:</strong> Presenza spettrale invisibile a occhio nudo nelle vicinanze. Il modulo permette di interagire e tracciare entità incorporee.
         </div>
       </div>
 
-      {/* Action Buttons */}
       <div className="flex gap-2">
         <button
           onClick={handlePulse}

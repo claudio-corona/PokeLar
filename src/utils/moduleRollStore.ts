@@ -1,3 +1,5 @@
+import { logDiceRollToCloudDb } from '../services/cloudDbClient';
+
 export interface ModuleRollRecord {
   successes: number;
   results: number[];
@@ -5,29 +7,28 @@ export interface ModuleRollRecord {
   timestamp: string;
 }
 
-const ROLL_STORAGE_PREFIX = 'pokelar_last_roll_';
 const ROLL_UPDATED_EVENT = 'pokelar_module_roll_updated';
+const memoryRolls = new Map<string, ModuleRollRecord>();
 
-/**
- * Normalizes moduleId to uppercase
- */
 export function normalizeModuleId(moduleId: string): string {
   return moduleId.trim().toUpperCase();
 }
 
-/**
- * Saves a roll result for a specific module and dispatches a notification event
- */
 export function saveModuleRoll(
   moduleId: string,
   diceCount: number,
   results: number[],
   successes: number,
-  timestamp?: string
+  timestamp?: string,
+  actionName?: string
 ): ModuleRollRecord {
   const normId = normalizeModuleId(moduleId);
   const now = new Date();
-  const timeStr = timestamp || `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+  const timeStr =
+    timestamp ||
+    `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(
+      now.getSeconds()
+    ).padStart(2, '0')}`;
 
   const record: ModuleRollRecord = {
     successes,
@@ -36,13 +37,18 @@ export function saveModuleRoll(
     timestamp: timeStr
   };
 
-  try {
-    localStorage.setItem(`${ROLL_STORAGE_PREFIX}${normId}`, JSON.stringify(record));
-  } catch (err) {
-    console.warn(`Could not save roll for ${normId}:`, err);
-  }
+  memoryRolls.set(normId, record);
 
-  // Dispatch custom event so any active component can re-render immediately
+  // Registra su MariaDB in background per storico Master & multi-dispositivo
+  logDiceRollToCloudDb({
+    moduleId: normId,
+    actionName: actionName || `Prova Modulo ${normId}`,
+    diceCount,
+    results,
+    successes,
+    outcome: `${successes} Successi`
+  }).catch(() => {});
+
   if (typeof window !== 'undefined') {
     window.dispatchEvent(
       new CustomEvent(ROLL_UPDATED_EVENT, {
@@ -54,28 +60,14 @@ export function saveModuleRoll(
   return record;
 }
 
-/**
- * Retrieves the last roll for a specific module
- */
 export function getModuleRoll(moduleId: string): ModuleRollRecord | null {
   const normId = normalizeModuleId(moduleId);
-  try {
-    const raw = localStorage.getItem(`${ROLL_STORAGE_PREFIX}${normId}`);
-    if (raw) {
-      return JSON.parse(raw);
-    }
-  } catch {}
-  return null;
+  return memoryRolls.get(normId) || null;
 }
 
-/**
- * Clears the recorded roll for a module
- */
 export function clearModuleRoll(moduleId: string): void {
   const normId = normalizeModuleId(moduleId);
-  try {
-    localStorage.removeItem(`${ROLL_STORAGE_PREFIX}${normId}`);
-  } catch {}
+  memoryRolls.delete(normId);
 
   if (typeof window !== 'undefined') {
     window.dispatchEvent(
@@ -86,11 +78,21 @@ export function clearModuleRoll(moduleId: string): void {
   }
 }
 
-/**
- * Maps a moduleId (e.g., 'SCAN', 'TRACE', 'MAP', 'RADAR', 'MED', 'REPAIR', 'CAMERA', 'SPETTROSONDA', 'DEX')
- * to the corresponding screenApp in PokelarChassis ('scan', 'map', 'dex', 'repair', 'med', 'camera', 'spettrosonda')
- */
-export function mapModuleIdToScreenApp(moduleId: string): 'scan' | 'map' | 'dex' | 'repair' | 'med' | 'camera' | 'spettrosonda' | 'archive' | 'com' | 'borsa' | 'rocket' | 'home' {
+export function mapModuleIdToScreenApp(
+  moduleId: string
+):
+  | 'scan'
+  | 'map'
+  | 'dex'
+  | 'repair'
+  | 'med'
+  | 'camera'
+  | 'spettrosonda'
+  | 'archive'
+  | 'com'
+  | 'borsa'
+  | 'rocket'
+  | 'home' {
   const normId = normalizeModuleId(moduleId);
   if (['SCAN', 'TRACE'].includes(normId)) return 'scan';
   if (['MAP', 'RADAR', 'SONAR'].includes(normId)) return 'map';
@@ -105,4 +107,3 @@ export function mapModuleIdToScreenApp(moduleId: string): 'scan' | 'map' | 'dex'
   if (['ROCKET', 'NERO', 'MODULO NERO', 'MODULO ROCKET'].includes(normId)) return 'rocket';
   return 'home';
 }
-
