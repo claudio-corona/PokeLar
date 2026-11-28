@@ -15,7 +15,7 @@ import { normalizeItemKey } from '../services/pokeApiItemService';
 import { areSameItemNames } from '../data/pokeroleItemsDatabase';
 import { pokelarAudio } from '../utils/audio';
 import {
-  acquireCatalogItem
+  acquireCatalogItem, fetchMyTrainerFromCloudDb
 } from '../services/cloudDbClient';
 
 interface AddToBagConfirmModalProps {
@@ -29,7 +29,7 @@ interface AddToBagConfirmModalProps {
   mensaDbId?: number | string;
   mensaPrice?: number;
   currentItems: BorsaItem[];
-  onItemsUpdated: (items: BorsaItem[], message: string, alreadySaved?: boolean) => Promise<void> | void;
+  onItemsUpdated: (items: BorsaItem[], message: string, alreadySaved?: boolean, trainerId?: number) => Promise<void> | void;
   onWarehouseStockUpdated?: () => Promise<void> | void;
 }
 
@@ -112,8 +112,8 @@ export function AddToBagConfirmModal({
       : parseInt(String(existingMatch.quantity).replace(/\D/g, ''), 10) || 0
     : 0;
 
-  const buildUpdatedBorsaList = (): BorsaItem[] => {
-    const next = [...currentItems];
+  const buildUpdatedBorsaList = (savedItems: BorsaItem[]): BorsaItem[] => {
+    const next = [...savedItems];
     const idx = next.findIndex((it) => areSameItemNames(it.name, item.name));
 
     if (idx >= 0) {
@@ -180,7 +180,7 @@ export function AddToBagConfirmModal({
         description: item.description || item.effect || '',
         quantity: clampedQuantity,
         section: effectiveSection,
-        slotIndex: Math.max(0, ...currentItems.filter((entry) => entry.section === effectiveSection).map((entry) => entry.slotIndex)) + 1,
+        slotIndex: Math.max(0, ...savedItems.filter((entry) => entry.section === effectiveSection).map((entry) => entry.slotIndex)) + 1,
         imageUrl: item.imageUrl,
         ...(isPotion && unitUses
           ? {
@@ -211,10 +211,12 @@ export function AddToBagConfirmModal({
       if (isFromMensa || isFromWarehouse) {
         const result = await acquireCatalogItem(isFromMensa ? 'mensa' : 'warehouse', item.name, clampedQuantity, effectiveSection);
         const price = result.totalPrice ? ` · ${result.totalPrice} ₽` : '';
-        await onItemsUpdated(result.trainer.borsaItems ?? [], `Aggiunti ${clampedQuantity}× ${item.name}${price}`, true);
+        await onItemsUpdated(result.trainer.borsaItems ?? [], `Aggiunti ${clampedQuantity}× ${item.name}${price}`, true, result.trainer.trainerId);
         await onWarehouseStockUpdated?.();
       } else {
-        await onItemsUpdated(buildUpdatedBorsaList(), `Aggiunti ${clampedQuantity}× ${item.name}`);
+        const trainer = await fetchMyTrainerFromCloudDb();
+        if (!trainer) throw new Error('Nessun allenatore collegato a questo account.');
+        await onItemsUpdated(buildUpdatedBorsaList(trainer.borsaItems ?? []), `Aggiunti ${clampedQuantity}× ${item.name}`, false, trainer.trainerId);
       }
       pokelarAudio.playSuccessChirp();
       onClose();

@@ -55,6 +55,7 @@ export interface MasterDexMoveEntry {
 }
 
 export interface MasterDexTarget {
+  pokemon?: import('../types/pokelar').DexPokemonDetails;
   pokemonName: string;
   dexNumber: string;
   variant?: string;
@@ -77,7 +78,7 @@ export async function fetchMasterDexTarget(): Promise<MasterDexTarget | null> {
   if (!target) return null;
   const dexLevel = target.dexLevel === 1 || target.dexLevel === 2 || target.dexLevel === 3 ? target.dexLevel : undefined;
   return {
-    pokemonName: target.pokemonName, dexNumber: target.dexNumber, variant: target.variant ?? undefined,
+    pokemon: target.pokemon, pokemonName: target.pokemonName, dexNumber: target.dexNumber, variant: target.variant ?? undefined,
     contextNotes: target.contextNotes ?? undefined, rank: target.rank ?? undefined, nature: target.nature ?? undefined,
     rankNature: target.rankNature ?? undefined, levelStatus: target.levelStatus ?? undefined,
     dexLevel, lastUpdated: target.lastUpdated ?? '', source: 'cloudways_db',

@@ -92,9 +92,9 @@ export interface PokemonSkills {
 export interface PokemonMember {
   id: string;
   dbId?: number;
-  trainerId?: number;
-  trainerName?: string;
-  trnrCode?: string;
+  trainerId?: number | null;
+  trainerName?: string | null;
+  trnrCode?: string | null;
   speciesId?: number | null;
   name: string;
   nickname?: string | null;
@@ -375,7 +375,15 @@ export interface MasterDexMoveEntry {
   effect?: string;
 }
 
+export type DexPokemonDetails = Pick<PokemonMember,
+  'name' | 'nickname' | 'species' | 'speciesId' | 'formName' | 'dexNumber' | 'types' | 'rank' | 'nature' | 'level' |
+  'spriteUrl' | 'notes' | 'evolutionLine' | 'learnsetSummary' | 'stats' | 'attrLimits' | 'socialStats' |
+  'skills' | 'moves' | 'abilities' | 'hpCurrent' | 'hpMax' | 'hpBase' | 'willCurrent' | 'willMax' |
+  'willBase' | 'statusCondition' | 'size' | 'gender'>;
+
 export interface MasterDexTarget {
+  pokemonId?: number | null;
+  pokemon?: DexPokemonDetails;
   pokemonName: string;
   dexNumber: string;
   variant?: string | null;
@@ -517,6 +525,7 @@ export interface MovePropertyNoteEntry {
 
 export interface MensaItemEntry {
   id: string;
+  itemId?: number | null;
   dbId?: number;
   name: string;
   category: string;

@@ -218,6 +218,7 @@ CREATE TABLE IF NOT EXISTS `warehouse_items` (
 
 CREATE TABLE IF NOT EXISTS `mensa_items` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  `item_id` BIGINT UNSIGNED NULL,
   `slug` VARCHAR(128) NOT NULL,
   `item_name` VARCHAR(150) NOT NULL,
   `category` VARCHAR(64) NULL,
@@ -233,12 +234,13 @@ CREATE TABLE IF NOT EXISTS `mensa_items` (
   `raw_columns_json` LONGTEXT NULL,
   `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   UNIQUE KEY `uq_mensa_slug` (`slug`),
-  KEY `idx_mensa_name` (`item_name`)
+  KEY `idx_mensa_name` (`item_name`),
+  CONSTRAINT `fk_mensa_catalog_item` FOREIGN KEY (`item_id`) REFERENCES `items` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `trainer_pokemon` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-  `trainer_id` BIGINT UNSIGNED NOT NULL,
+  `trainer_id` BIGINT UNSIGNED NULL,
   `species_id` INT UNSIGNED NULL,
   `slot_number` INT NOT NULL DEFAULT 1,
   `is_reserve` TINYINT(1) NOT NULL DEFAULT 0,
@@ -403,6 +405,7 @@ CREATE TABLE IF NOT EXISTS `master_module_responses` (
 
 CREATE TABLE IF NOT EXISTS `master_dex_target` (
   `id` VARCHAR(32) NOT NULL PRIMARY KEY,
+  `trainer_pokemon_id` BIGINT UNSIGNED NULL,
   `species_id` INT UNSIGNED NULL,
   `pokemon_name` VARCHAR(120) NOT NULL,
   `dex_number` VARCHAR(32) NOT NULL,
@@ -420,7 +423,8 @@ CREATE TABLE IF NOT EXISTS `master_dex_target` (
   `updated_by_email` VARCHAR(191) NULL,
   `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   KEY `idx_dex_target_species` (`species_id`),
-  CONSTRAINT `fk_dex_target_species` FOREIGN KEY (`species_id`) REFERENCES `pokemon_species` (`id`) ON DELETE SET NULL
+  CONSTRAINT `fk_dex_target_species` FOREIGN KEY (`species_id`) REFERENCES `pokemon_species` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_dex_target_pokemon` FOREIGN KEY (`trainer_pokemon_id`) REFERENCES `trainer_pokemon` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `archive_folders` (

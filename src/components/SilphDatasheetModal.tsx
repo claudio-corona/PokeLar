@@ -94,7 +94,7 @@ interface SilphDatasheetModalProps {
   onRefreshMasterEncyclopedias?: () => Promise<void> | void;
   onOpenMasterConfig?: () => void;
   borsaItems?: BorsaItem[];
-  onBorsaItemsChange?: (items: BorsaItem[], alreadySaved?: boolean) => void | Promise<void>;
+  onBorsaItemsChange?: (items: BorsaItem[], alreadySaved?: boolean, trainerId?: number) => void | Promise<void>;
 }
 
 export function SilphDatasheetModal({ 
@@ -2110,8 +2110,8 @@ export function SilphDatasheetModal({
         mensaPrice={isMensaPurchase ? Number((addModalItem?.cost ?? '').replace(/\D/g, '')) : 0}
         availableWarehouseStock={addModalWarehouseStock}
         currentItems={borsaItems}
-        onItemsUpdated={async (nextItems, msg, alreadySaved) => {
-          await onBorsaItemsChange?.(nextItems, alreadySaved);
+        onItemsUpdated={async (nextItems, msg, alreadySaved, trainerId) => {
+          await onBorsaItemsChange?.(nextItems, alreadySaved, trainerId);
           setBagNotice(msg);
           setTimeout(() => setBagNotice(null), 4500);
         }}

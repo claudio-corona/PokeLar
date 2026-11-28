@@ -293,7 +293,7 @@ export const POKEROLE_NATURES: Record<string, PokeroleNature> = {
   },
   rash: {
     name: 'Rash',
-    italianName: 'Ardita',
+    italianName: 'Ardente',
     favoredAttribute: 'special',
     temperament: 'Focosa, impulsiva e spettacolare',
     description: 'Scatena colpi speciali vistosi senza calcolare la difesa personale.'

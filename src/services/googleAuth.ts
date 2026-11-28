@@ -384,17 +384,20 @@ export const refreshSessionMe = async (): Promise<{
   user: AuthUser | null;
   trainer: CloudTrainerBundle | null;
 }> => {
-  if (!backendSessionToken) return { user: null, trainer: null };
+  const session = backendSessionToken;
+  if (!session) return { user: null, trainer: null };
   const res = await fetch(`${API_BASE}/api/auth/me`, {
     headers: {
       Accept: 'application/json',
-      Authorization: `Bearer ${backendSessionToken}`
+      Authorization: `Bearer ${session}`
     }
   });
+  if (session !== backendSessionToken) return { user: null, trainer: null };
   if (!res.ok) {
     return { user: currentAuthUser, trainer: null };
   }
   const data = await res.json();
+  if (session !== backendSessionToken) return { user: null, trainer: null };
   if (data?.ok && data?.user) {
     currentAuthUser = {
       ...(data.user as AuthUser),

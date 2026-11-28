@@ -62,7 +62,7 @@ interface BorsaTouchScreenProps {
   onRefreshMasterEncyclopedias?: () => Promise<void> | void;
   onRefreshBorsa?: () => Promise<void>;
   onOpenDriveSync?: () => void;
-  onItemsChange?: (items: BorsaItem[], alreadySaved?: boolean) => void | Promise<void>;
+  onItemsChange?: (items: BorsaItem[], alreadySaved?: boolean, trainerId?: number) => void | Promise<void>;
   onSignIn?: () => Promise<void> | void;
   user?: any;
 }
@@ -1290,9 +1290,9 @@ export function BorsaTouchScreen({
         isOpen={Boolean(addModalItem)}
         onClose={() => setAddModalItem(null)}
         currentItems={items}
-        onItemsUpdated={async (nextItems, msg, alreadySaved) => {
-          setItems(nextItems);
-          await onItemsChange?.(nextItems, alreadySaved);
+        onItemsUpdated={async (nextItems, msg, alreadySaved, trainerId) => {
+          await onItemsChange?.(nextItems, alreadySaved, trainerId);
+          if (alreadySaved) setItems(nextItems);
           setRefreshSuccess(msg);
           setSyncStatus('synced');
           const now = new Date();

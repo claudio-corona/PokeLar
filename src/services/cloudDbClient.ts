@@ -198,6 +198,7 @@ export async function fetchMyTrainerFromCloudDb(): Promise<CloudTrainerBundle | 
 export async function syncMyTrainerToCloudDb(payload: {
   installedSlots?: [string | null, string | null, string | null];
   borsaItems?: BorsaItem[];
+  expectedTrainerId?: number;
   trainerStatus?: Partial<TrainerStatus>;
   porygonInsideIds?: string[];
   screensaverUrl?: string | null;
@@ -653,12 +654,12 @@ export async function fetchAdminAllPokemon(): Promise<PokemonMember[]> {
 }
 
 export async function createAdminTrainerPokemon(
-  trainerId: number,
+  trainerId: number | null,
   payload: Partial<PokemonMember>
 ): Promise<PokemonMember> {
   assertMasterSession();
   const res = await apiRequest<{ ok: boolean; pokemon: PokemonMember }>(
-    `/api/admin/trainers/${trainerId}/pokemon`,
+    trainerId === null ? '/api/admin/pokemon' : `/api/admin/trainers/${trainerId}/pokemon`,
     { method: 'POST', body: payload }
   );
   return res.pokemon;

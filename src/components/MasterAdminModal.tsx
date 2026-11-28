@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Database, FolderArchive, X } from 'lucide-react';
 import * as db from '../services/cloudDbClient';
-import type { AdminTrainerListRow, ArchiveDocumentEntry, CloudTrainerBundle } from '../types/pokelar';
+import type { AdminTrainerListRow, ArchiveDocumentEntry, CloudTrainerBundle, TrainerSkillEntry, TrainerStatus } from '../types/pokelar';
+
+import { FieldGroup, RecordFields, localizeNature, skillGroups } from './MasterRecordFields';
+import { MasterPokemonFields } from './MasterPokemonFields';
 
 const field = 'w-full rounded border border-slate-700 bg-slate-950 p-2 text-slate-100';
 const button = 'rounded border border-cyan-500/30 bg-slate-900 px-3 py-2 text-sm text-cyan-200 disabled:opacity-50';
@@ -10,6 +13,7 @@ interface MasterAdminModalProps {
   isOpen: boolean;
   onClose: () => void;
   onEncyclopediasUpdated: () => Promise<void> | void;
+  onAccountChanged?: () => Promise<void> | void;
 }
 
 type ArchiveDraft = Omit<ArchiveDocumentEntry, 'id' | 'createdAt'> & { id?: number };
@@ -136,7 +140,7 @@ const resources: Resource[] = [
     })),
     save: (row) => row.id ? db.updateAdminUser(row.id, row) : db.upsertAdminUser(row as Parameters<typeof db.upsertAdminUser>[0]),
     remove: (row) => db.deleteAdminUser(row.id) },
-  { label: 'Pokémon', upload: [{ field: 'spriteUrl', label: 'Immagine Pokémon', kind: 'pokemon_sprite' }], initial: { trainerId: 0, name: '', species: '', slotNumber: 1 },
+  { label: 'Pokémon', upload: [{ field: 'spriteUrl', label: 'Immagine Pokémon', kind: 'pokemon_sprite' }], initial: { trainerId: null, name: '', species: '', slotNumber: null },
     load: db.fetchAdminAllPokemon,
     save: (row) => row.dbId ? db.updateAdminPokemon(row.dbId, row) : db.createAdminTrainerPokemon(row.trainerId, row),
     remove: (row) => db.deleteAdminPokemon(row.dbId) },
@@ -179,13 +183,42 @@ const resources: Resource[] = [
     remove: (row) => db.deleteAdminLocation(row.id) },
 ];
 
+const extraFields: Record<string, RecordData> = {
+  Account: { displayName: '', accessNote: '' },
+  Specie: { dexNumber: '', formName: '', catalogName: '', baseHp: null, heightM: null, weightKg: null,
+    baseStats: {}, attrLimits: {}, socialBase: {}, abilities: [], learnset: [], evolution: {}, spriteUrl: '', isCustom: false, notes: '' },
+  Mosse: { power: '', accuracy: '', pp: 15, priority: 0, accuracyStat: '', accuracySkill: '', accuracyFormula: '',
+    accuracyPenalty: '', damageStat: '', damageFormula: '', target: '', reaction: '', effect: '', description: '',
+    properties: '', moveGroup: '', sourcePage: '', comments: '' },
+  Abilità: { trigger: '', description: '', mechanicalEffects: '', sourcePage: '', isCustom: false },
+  Strumenti: { cost: '', imageUrl: '', isHealingItem: false, defaultMaxUses: null, isConsumable: true,
+    isStackable: true, healingUnits: null, specialProperties: '', isCustom: false },
+  Magazzino: { category: '', reparto: '', impiego: '', description: '', effect: '', imageUrl: '', cost: '',
+    isAvailable: true, maxLimitPerTrainer: null, notes: '' },
+  Mensa: { category: '', description: '', effect: '', imageUrl: '', cost: '', available: true, dailyLimit: null, notes: '' },
+  Moduli: { description: '', iconName: '', category: '', behaviorType: '', config: {}, isSecret: false, sortOrder: 0 },
+  'Risposte Master': { successLabel: '', telemetry: '', notes: '', isSecret: false, isActive: true },
+  DEX: { variant: '', contextNotes: '', rank: '', nature: '', rankNature: '', levelStatus: '',
+    sheetStats: [], sheetHp: { current: '', max: '', willCurrent: '', willMax: '' }, sheetSkills: [], sheetMoves: [] },
+  Luoghi: { regionLabel: '', description: '', radarNotes: '', mapImageUrl: '', cameraImageUrl: '', sortOrder: 0 },
+};
+const recordDraft = (resource: Resource, row: RecordData = {}) => {
+  const defaults = { ...resource.initial, ...extraFields[resource.label] };
+  const result = { ...defaults, ...row };
+  if (result.nature) result.nature = localizeNature(result.nature);
+  return result;
+};
+
 function ResourceEditor({ resource, trainers, onSaved }: {
   resource: Resource;
   trainers: AdminTrainerListRow[];
   onSaved: () => Promise<void> | void;
 }) {
   const [rows, setRows] = useState<RecordData[]>([]);
-  const [draft, setDraft] = useState(JSON.stringify(resource.initial, null, 2));
+  const [sources, setSources] = useState<RecordData[]>([]);
+  const linksItems = resource.label === 'Magazzino' || resource.label === 'Mensa';
+  const linksPokemon = resource.label === 'DEX';
+  const [draft, setDraft] = useState(() => recordDraft(resource));
   const [selected, setSelected] = useState<RecordData>();
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
@@ -196,52 +229,81 @@ function ResourceEditor({ resource, trainers, onSaved }: {
     setStatus('');
     try { await action(); } catch (error) { setStatus(String(error)); } finally { setBusy(false); }
   };
-  useEffect(() => { void run(reload); }, []);
+  useEffect(() => { void run(async () => {
+    await reload();
+    if (linksItems) setSources(await catalog('items'));
+    if (linksPokemon) setSources(await db.fetchAdminAllPokemon());
+  }); }, []);
   const label = (row: RecordData) => String(row.name ?? row.email ?? row.moduleId ?? row.pokemonName ?? row.title ?? row.id ?? '');
-  return <div className="grid gap-4 md:grid-cols-2">
-    <div className="space-y-2">
+  return <div className="grid gap-5 md:grid-cols-[minmax(12rem,20%)_minmax(0,1fr)]">
+    <div className="min-w-0 space-y-2">
       <input className={field} aria-label="Cerca record" placeholder="Cerca" value={query} onChange={(e) => setQuery(e.target.value)} />
-      <button className={button} disabled={busy} onClick={() => { setSelected(undefined); setDraft(JSON.stringify(resource.initial, null, 2)); }}>Nuovo</button>
-      <ul className="max-h-72 overflow-y-auto">
+      <button className={button} disabled={busy} onClick={() => { setSelected(undefined); setDraft(recordDraft(resource)); }}>Nuovo</button>
+      <ul className="max-h-[65vh] overflow-y-auto">
         {rows.filter((row) => label(row).toLowerCase().includes(query.toLowerCase())).map((row, index) => <li key={String(row.dbId ?? row.id ?? index)}>
           <button className="w-full border-b border-slate-800 p-2 text-left hover:bg-slate-900" onClick={() => {
             setSelected(row);
-            setDraft(JSON.stringify(row, null, 2));
+            setDraft(recordDraft(resource, row));
           }}>{label(row)}</button>
         </li>)}
       </ul>
     </div>
     <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); void run(async () => {
-      const value = JSON.parse(draft);
-      if (!value || Array.isArray(value) || typeof value !== 'object') throw new Error('Inserisci un oggetto JSON.');
-      await resource.save(value);
+      const saved = await resource.save(draft);
+      if (resource.label === 'Pokémon' && saved && typeof saved === 'object') {
+        setSelected(saved);
+        setDraft(recordDraft(resource, saved));
+      }
       await reload();
       await onSaved();
       setStatus('Salvato.');
     }); }}>
-      {['Account', 'Pokémon', 'Risposte Master'].includes(resource.label) && <label className="block">Allenatore
-        <select className={field} value={(() => {
-          try { return JSON.parse(draft)?.trainerId ?? ''; } catch { return ''; }
-        })()} onChange={(event) => {
-          try {
-            const entry = JSON.parse(draft);
-            entry.trainerId = event.target.value ? Number(event.target.value) : null;
-            setDraft(JSON.stringify(entry, null, 2));
-          } catch { setStatus('Correggi il JSON prima di selezionare un allenatore.'); }
-        }}>
+      {['Account', 'Pokémon', 'Risposte Master'].includes(resource.label) && <label className="block text-sm">Allenatore
+        <select className={field} value={draft.trainerId || ''} disabled={busy}
+          onChange={(event) => setDraft({ ...draft, trainerId: event.target.value ? Number(event.target.value) : null })}>
           <option value="">Nessun allenatore</option>
           {trainers.map((trainer) => <option key={trainer.id} value={trainer.id}>{trainer.name} · {trainer.trnr_code}</option>)}
         </select>
       </label>}
-      <label>Campi del record<textarea className={`${field} min-h-64 font-mono text-xs`} value={draft} onChange={(e) => setDraft(e.target.value)} /></label>
+      {(linksItems || linksPokemon) && <label className="block text-sm">
+        {linksItems ? 'Strumento dal catalogo' : 'Pokémon individuale da mostrare nel DEX'}
+        <select className={field} value={draft[linksItems ? 'itemId' : 'pokemonId'] ?? ''} onChange={(event) => {
+          const source = sources.find((row) => row.dbId === Number(event.target.value));
+          if (linksItems) {
+            setDraft({ ...draft, itemId: source?.dbId ?? null, ...(source ? {
+              name: source.name, category: source.category, description: source.description,
+              effect: source.effect, cost: source.cost, imageUrl: source.imageUrl,
+            } : {}) });
+          } else {
+            setDraft({ ...draft, pokemonId: source?.dbId ?? null, pokemon: source });
+          }
+        }}>
+          <option value="">Inserimento manuale</option>
+          {sources.map((row) => <option key={row.dbId} value={row.dbId}>
+            {linksItems ? row.name : [row.name, row.species, row.trainerName].filter(Boolean).join(' · ')}
+          </option>)}
+        </select>
+      </label>}
+      {linksPokemon && draft.pokemonId && <div className="rounded-lg border border-slate-700 p-3 text-sm">
+        <strong>{draft.pokemon?.name ?? draft.pokemonName}</strong>
+        <p>{[draft.pokemon?.species, draft.pokemon?.rank, draft.pokemon?.nature].filter(Boolean).join(' · ')}</p>
+        <p className="text-slate-400">Il DEX legge i valori della scheda Pokémon. Qui puoi aggiungere le informazioni della scansione.</p>
+      </div>}
+      {resource.label === 'Pokémon'
+        ? <MasterPokemonFields data={draft} onChange={setDraft} />
+        : <FieldGroup title={resource.label}>
+            <RecordFields data={Object.fromEntries(Object.entries(draft).filter(([key]) => linksPokemon && draft.pokemonId
+                ? ['dexLevel', 'contextNotes', 'levelStatus'].includes(key)
+                : !['id', 'dbId', 'trainerId', 'loot', 'lastUpdated', 'itemId', 'pokemonId', 'pokemon'].includes(key)))}
+              onChange={(value) => setDraft({ ...draft, ...value })} />
+          </FieldGroup>}
       {resource.upload?.map((media) => <label key={media.field} className="block">{media.label}
         <input className={field} type="file" accept="image/png,image/jpeg,image/webp,image/gif" disabled={busy} onChange={(e) => {
           const file = e.target.files?.[0];
           if (!file) return;
           void run(async () => {
-            const draftRecord = JSON.parse(draft);
-            draftRecord[media.field] = (await db.uploadAdminMedia(file, media.kind)).url;
-            setDraft(JSON.stringify(draftRecord, null, 2));
+            const asset = await db.uploadAdminMedia(file, media.kind);
+            setDraft((previous) => ({ ...previous, [media.field]: asset.url }));
           });
         }} />
       </label>)}
@@ -272,14 +334,14 @@ function ResourceEditor({ resource, trainers, onSaved }: {
           });
         }}>Aggiungi oggetto</button>
       </div>}
-      <div className="flex gap-2">
+      <div className="sticky bottom-0 flex gap-2 border-t border-slate-700 bg-slate-950 py-3">
         <button className={button} disabled={busy}>Salva</button>
         {selected && resource.remove && <button type="button" className={button} disabled={busy} onClick={() => {
           if (!window.confirm(`Eliminare «${label(selected)}»?`)) return;
           void run(async () => {
             await resource.remove!(selected);
             setSelected(undefined);
-            setDraft(JSON.stringify(resource.initial, null, 2));
+            setDraft(recordDraft(resource));
             await reload();
             await onSaved();
           });
@@ -290,9 +352,73 @@ function ResourceEditor({ resource, trainers, onSaved }: {
   </div>;
 }
 
+const trainerDefaults: TrainerStatus = {
+  name: '', trainerType: 'PG', rank: 'Starter', hpCurrent: 4, hpMax: 4, willCurrent: 4, willMax: 4,
+  pokedollars: 0, stats: { strength: 1, dexterity: 1, vitality: 1, special: 1, insight: 1, accuracy: 1 },
+  socialStats: { tough: 1, cool: 1, beauty: 1, cute: 1, clever: 1 }, skills: {},
+};
+
+function TrainerFields({ value, onChange }: { value: TrainerStatus; onChange: (value: TrainerStatus) => void }) {
+  const write = (patch: Record<string, unknown>) => onChange({ ...value, ...patch });
+  const skills = value.skillList ?? [];
+  const listedKeys = new Set(skillGroups.flatMap((group) => group.keys));
+  return <div className="space-y-4">
+    <FieldGroup title="Identità">
+      <RecordFields data={{ name: value.name, trnrCode: value.trnrCode ?? '', trainerType: value.trainerType ?? 'PG',
+        age: value.age ?? null, rank: value.rank ?? null, nature: value.nature ?? null, concept: value.concept ?? '',
+        imageUrl: value.imageUrl ?? '', screensaverUrl: value.screensaverUrl ?? '' }} onChange={write} />
+    </FieldGroup>
+    <FieldGroup title="Parametri vitali e denaro">
+      <RecordFields data={{ hpCurrent: value.hpCurrent, hpMax: value.hpMax, willCurrent: value.willCurrent,
+        willMax: value.willMax, pokedollars: value.pokedollars ?? 0 }} onChange={write} />
+    </FieldGroup>
+    <div className="grid gap-4 xl:grid-cols-2">
+      <FieldGroup title="Attributi">
+        <RecordFields data={{ ...trainerDefaults.stats, ...value.stats }} onChange={(stats) => write({ stats })} />
+      </FieldGroup>
+      <FieldGroup title="Statistiche sociali">
+        <RecordFields data={{ ...trainerDefaults.socialStats, ...value.socialStats }} onChange={(socialStats) => write({ socialStats })} />
+      </FieldGroup>
+    </div>
+    <FieldGroup title="Skill allenatore">
+      <p className="text-sm text-slate-400">Lascia un campo vuoto per non assegnarlo. Inserisci 0 per salvare uno zero.</p>
+      {skillGroups.map((group) => <div key={group.category}>
+        <h3 className="text-sm font-medium text-slate-300">{group.label}</h3>
+        <div className="mt-1 grid grid-cols-2 gap-3 xl:grid-cols-4">
+          {group.keys.map((key) => {
+            const match = skills.find((entry) => entry.key.toLowerCase() === key);
+            return <label key={key} className="text-sm">{key.toUpperCase()}
+              <input className={field} type="number" min={0} step={1} value={match?.value ?? ''} onChange={(event) => {
+                const next = skills.filter((entry) => entry.key.toLowerCase() !== key);
+                if (event.target.value !== '') {
+                  const entry: TrainerSkillEntry = match ?? { name: key.toUpperCase(), key, category: group.category, baseAttrName: '', baseAttrVal: 0, value: 0 };
+                  next.push({ ...entry, value: event.target.valueAsNumber });
+                }
+                write({ skillList: next });
+              }} />
+            </label>;
+          })}
+        </div>
+      </div>)}
+      {skills.filter((entry) => !listedKeys.has(entry.key.toLowerCase())).map((entry) => <label key={entry.key} className="block text-sm">
+        {entry.name}
+        <input className={field} type="number" min={0} step={1} value={entry.value} onChange={(event) => {
+          if (event.target.value === '') return;
+          write({ skillList: skills.map((skill) => skill.key === entry.key ? { ...skill, value: event.target.valueAsNumber } : skill) });
+        }} />
+      </label>)}
+    </FieldGroup>
+    <FieldGroup title="Note e specializzazioni">
+      <RecordFields data={{ publicNotes: value.publicNotes ?? '', masterNotes: value.masterNotes ?? '',
+        specializations: value.specializations ?? [] }} onChange={write} />
+    </FieldGroup>
+  </div>;
+}
+
 function TrainerEditor({ trainers, reload }: { trainers: AdminTrainerListRow[]; reload: () => Promise<void> }) {
   const [bundle, setBundle] = useState<CloudTrainerBundle>();
-  const [form, setForm] = useState('');
+  const [form, setForm] = useState<TrainerStatus>(trainerDefaults);
+  const [advanced, setAdvanced] = useState<RecordData>({});
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
   const run = async (action: () => Promise<void>) => {
@@ -300,48 +426,56 @@ function TrainerEditor({ trainers, reload }: { trainers: AdminTrainerListRow[]; 
     setStatus('');
     try { await action(); } catch (error) { setStatus(String(error)); } finally { setBusy(false); }
   };
-  const edit = (trainer?: CloudTrainerBundle) => {
+  const edit = (trainer?: CloudTrainerBundle, type: TrainerStatus['trainerType'] = 'PG') => {
     setBundle(trainer);
-    setForm(JSON.stringify(trainer ? {
-      trainerStatus: trainer.trainerStatus, pokelarConfig: trainer.pokelarConfig, pokedex: trainer.pokedexUpdates
-    } : { trainerStatus: { name: '', trainerType: 'PG', hpCurrent: 4, hpMax: 4, willCurrent: 4, willMax: 4 } }, null, 2));
+    setForm(trainer ? { ...trainer.trainerStatus, nature: localizeNature(trainer.trainerStatus.nature) as TrainerStatus['nature'] } : { ...trainerDefaults, trainerType: type });
+    setAdvanced(trainer ? { pokelarConfig: trainer.pokelarConfig ?? {}, pokedex: trainer.pokedexUpdates ?? [] } : {});
+
   };
   useEffect(() => { edit(); }, []);
-  return <div className="grid gap-4 md:grid-cols-2">
-    <div className="space-y-2">
-      <button className={button} onClick={() => edit()}>Nuovo allenatore</button>
+  return <div className="grid gap-5 md:grid-cols-[minmax(12rem,20%)_minmax(0,1fr)]">
+    <div className="min-w-0 space-y-2">
+      <div className="flex flex-wrap gap-2">
+        <button className={button} disabled={busy} onClick={() => edit(undefined, 'PG')}>Nuovo PG</button>
+        <button className={button} disabled={busy} onClick={() => edit(undefined, 'PNG')}>Nuovo PNG</button>
+      </div>
       {trainers.map((trainer) => <button key={trainer.id} className="block w-full border-b border-slate-800 p-2 text-left" disabled={busy} onClick={() => void run(async () => edit(await db.fetchAdminTrainerDetail(trainer.id)))}>
         {trainer.name} · {trainer.trainer_type} · {trainer.trnr_code}
       </button>)}
     </div>
     <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); void run(async () => {
-      const value = JSON.parse(form);
+      if (!form.name.trim()) throw new Error('Inserisci il nome dell’allenatore.');
       if (!bundle) {
-        edit(await db.createAdminTrainer(value.trainerStatus));
+        edit(await db.createAdminTrainer(form));
       } else {
         const id = bundle.trainerId;
-        await db.updateAdminTrainer(id, value.trainerStatus);
-        if (value.trainerStatus.skillList) await db.saveAdminTrainerSkills(id, value.trainerStatus.skillList, value.trainerStatus.specializations);
-        if (value.pokelarConfig) await db.saveAdminTrainerModules(id, value.pokelarConfig);
-        if (Array.isArray(value.pokedex)) await db.saveAdminTrainerPokedex(id, value.pokedex);
+        await db.updateAdminTrainer(id, form);
+        if (form.skillList && JSON.stringify(form.skillList) !== JSON.stringify(bundle.trainerStatus.skillList ?? [])) {
+          await db.saveAdminTrainerSkills(id, form.skillList, form.specializations);
+        }
+        if (bundle.pokelarConfig && JSON.stringify(advanced.pokelarConfig) !== JSON.stringify(bundle.pokelarConfig)) await db.saveAdminTrainerModules(id, advanced.pokelarConfig);
+        if (Array.isArray(advanced.pokedex) && JSON.stringify(advanced.pokedex) !== JSON.stringify(bundle.pokedexUpdates ?? [])) await db.saveAdminTrainerPokedex(id, advanced.pokedex);
         edit(await db.fetchAdminTrainerDetail(id));
       }
       await reload();
       setStatus('Allenatore salvato.');
     }); }}>
-      <label>Dati allenatore<textarea className={`${field} min-h-64 font-mono text-xs`} value={form} onChange={(e) => setForm(e.target.value)} /></label>
+      <TrainerFields value={form} onChange={setForm} />
+      {bundle && <details className="rounded-xl border border-slate-700 p-4">
+        <summary className="cursor-pointer text-cyan-200">Moduli e Pokédex</summary>
+        <div className="mt-3"><RecordFields data={advanced} onChange={setAdvanced} /></div>
+      </details>}
       <label className="block">Immagine allenatore
         <input className={field} type="file" accept="image/png,image/jpeg,image/webp,image/gif" disabled={busy} onChange={(e) => {
           const file = e.target.files?.[0];
           if (!file) return;
           void run(async () => {
-            const draft = JSON.parse(form);
-            draft.trainerStatus.imageUrl = (await db.uploadAdminMedia(file, 'trainer_avatar')).url;
-            setForm(JSON.stringify(draft, null, 2));
+            const asset = await db.uploadAdminMedia(file, 'trainer_avatar');
+            setForm((previous) => ({ ...previous, imageUrl: asset.url }));
           });
         }} />
       </label>
-      <button className={button} disabled={busy}>Salva allenatore</button>
+
       {bundle && <div className="space-y-2">
         <div className="flex flex-wrap gap-2">
           <button type="button" className={button} disabled={busy} onClick={() => void run(async () => {
@@ -375,12 +509,15 @@ function TrainerEditor({ trainers, reload }: { trainers: AdminTrainerListRow[]; 
           if (name) void run(async () => edit(await db.addAdminTrainerInventoryItem(bundle.trainerId, { name, quantity: 1, section: 'BORSA' })));
         }}>Aggiungi strumento</button>
       </div>}
+      <div className="sticky bottom-0 border-t border-slate-700 bg-slate-950 py-3">
+        <button className={button} disabled={busy}>Salva allenatore</button>
+      </div>
       {status && <p role="status" className="text-amber-200">{status}</p>}
     </form>
   </div>;
 }
 
-export function MasterAdminModal({ isOpen, onClose, onEncyclopediasUpdated }: MasterAdminModalProps) {
+export function MasterAdminModal({ isOpen, onClose, onEncyclopediasUpdated, onAccountChanged }: MasterAdminModalProps) {
   const [page, setPage] = useState('Allenatori');
   const [trainers, setTrainers] = useState<AdminTrainerListRow[]>([]);
   const [error, setError] = useState('');
@@ -391,21 +528,21 @@ export function MasterAdminModal({ isOpen, onClose, onEncyclopediasUpdated }: Ma
   if (!isOpen) return null;
   const resource = resources.find((item) => item.label === page);
   return <div className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-3" role="dialog" aria-modal="true" aria-label="Console Master">
-    <div className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-cyan-500/40 bg-slate-950 text-slate-100 shadow-2xl">
+    <div className="flex h-[96dvh] w-full max-w-[100rem] flex-col overflow-hidden rounded-2xl border border-cyan-500/40 bg-slate-950 text-slate-100 shadow-2xl">
       <header className="flex items-center justify-between border-b border-cyan-500/30 p-4">
         <h2 className="flex items-center gap-2 font-mono text-cyan-200"><Database size={18} /> Console Master</h2>
         <button aria-label="Chiudi" onClick={onClose}><X size={20} /></button>
       </header>
-      <nav className="flex flex-wrap gap-2 border-b border-slate-800 p-3">
-        {['Allenatori', ...resources.map((entry) => entry.label), 'ARCHIVE'].map((label) => <button key={label} className={button} aria-pressed={page === label} onClick={() => setPage(label)}>
+      <nav className="flex shrink-0 gap-2 overflow-x-auto border-b border-slate-800 p-3">
+        {['Allenatori', ...resources.map((entry) => entry.label), 'ARCHIVE'].map((label) => <button key={label} className={`${button} shrink-0`} aria-pressed={page === label} onClick={() => setPage(label)}>
           {label === 'ARCHIVE' && <FolderArchive className="mr-1 inline" size={15} />}{label}
         </button>)}
       </nav>
-      <main className="overflow-auto p-4">
+      <main className="min-h-0 flex-1 overflow-auto p-4">
         {error && <p role="alert" className="text-amber-200">{error}</p>}
         {page === 'Allenatori' && <TrainerEditor trainers={trainers} reload={reload} />}
         {page === 'ARCHIVE' && <ArchiveEditor trainers={trainers} />}
-        {resource && <ResourceEditor key={resource.label} resource={resource} trainers={trainers} onSaved={onEncyclopediasUpdated} />}
+        {resource && <ResourceEditor key={resource.label} resource={resource} trainers={trainers} onSaved={resource.label === 'Account' ? (onAccountChanged ?? onEncyclopediasUpdated) : onEncyclopediasUpdated} />}
       </main>
     </div>
   </div>;

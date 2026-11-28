@@ -15,7 +15,7 @@ import { MasterAdminModal } from './components/MasterAdminModal';
 import { hasSecretBlackModule } from './utils/pokemonHelpers';
 import type { BorsaItem, CloudTrainerBundle, PokedexEntry, PokemonMember, PokelarSheetConfig, TrainerStatus } from './types/pokelar';
 import {
-  AuthUser, AuthGateState, initAuth, googleSignIn, logout, getInitialAssignedTrainerBundle, getBackendSessionToken
+  AuthUser, AuthGateState, initAuth, googleSignIn, logout, getInitialAssignedTrainerBundle, getBackendSessionToken, refreshSessionMe
 } from './services/googleAuth';
 import type { MasterEncyclopediasData } from './services/masterCatalog';
 import {
@@ -83,13 +83,13 @@ export default function App() {
     resetModuleRolls();
   };
 
-  const applyCloudTrainerBundle = (bundle: CloudTrainerBundle) => {
-    setPokemonSquad(bundle.members ?? []);
-    setTrainerStatus(bundle.trainerStatus);
-    setBorsaItems(bundle.borsaItems ?? []);
-    setPokedexUpdates(bundle.pokedexUpdates ?? []);
-    setPokelarConfig(bundle.pokelarConfig ?? undefined);
-    const slots = bundle.pokelarConfig?.installedSlots;
+  const applyCloudTrainerBundle = (bundle: CloudTrainerBundle | null) => {
+    setPokemonSquad(bundle?.members ?? []);
+    setTrainerStatus(bundle?.trainerStatus ?? null);
+    setBorsaItems(bundle?.borsaItems ?? []);
+    setPokedexUpdates(bundle?.pokedexUpdates ?? []);
+    setPokelarConfig(bundle?.pokelarConfig ?? undefined);
+    const slots = bundle?.pokelarConfig?.installedSlots;
     setSlot1(slots?.[0] || null);
     setSlot2(slots?.[1] || null);
     setSlot3(slots?.[2] || null);
@@ -99,7 +99,10 @@ export default function App() {
     const session = getBackendSessionToken();
     try {
       const bundle = await fetchMyTrainerFromCloudDb();
-      if (session === getBackendSessionToken() && bundle) applyCloudTrainerBundle(bundle);
+      if (!session || session !== getBackendSessionToken()) return;
+      applyCloudTrainerBundle(bundle);
+      const trainerId = bundle?.trainerId ?? null;
+      setUser((current) => current && (current.trainerId ?? null) !== trainerId ? { ...current, trainerId } : current);
     } catch (error) {
       if (session === getBackendSessionToken()) setDataError(String(error));
     }
@@ -138,6 +141,7 @@ export default function App() {
       const initialBundle = getInitialAssignedTrainerBundle();
       if (initialBundle) applyCloudTrainerBundle(initialBundle);
       else if (currentUser.trainerId) void refreshTrainer();
+      else applyCloudTrainerBundle(null);
     },
     (gate) => {
       setAuthGate(gate);
@@ -207,21 +211,30 @@ export default function App() {
     }
   };
 
-  const handleBorsaItemsChange = (items: BorsaItem[], alreadySaved = false) => {
+  const handleBorsaItemsChange = (items: BorsaItem[], alreadySaved = false, trainerId = trainerStatus?.id) => {
     const session = getBackendSessionToken();
-    if (!session || !user?.trainerId) return Promise.reject(new Error('Nessun allenatore collegato.'));
+    if (!session) return Promise.reject(new Error('Accedi per modificare la Borsa.'));
     const revision = ++inventoryRevision.current;
     if (alreadySaved) {
       setBorsaItems(items);
+      if (trainerId && trainerId !== trainerStatus?.id) return refreshTrainer();
       return Promise.resolve();
     }
     const save = inventorySave.current.then(async () => {
       if (session !== getBackendSessionToken()) return;
-      await syncMyTrainerToCloudDb({ borsaItems: items });
+      if (trainerId == null) {
+        await refreshTrainer();
+        throw new Error('Aggiorna la Borsa dell’allenatore prima di modificarla.');
+      }
+      await syncMyTrainerToCloudDb({ borsaItems: items, expectedTrainerId: trainerId });
       if (revision !== inventoryRevision.current) return;
       const bundle = await fetchMyTrainerFromCloudDb();
       if (session === getBackendSessionToken() && revision === inventoryRevision.current) {
-        setBorsaItems(bundle?.borsaItems ?? items);
+        if (bundle && bundle.trainerId !== trainerStatus?.id) {
+          applyCloudTrainerBundle(bundle);
+          setUser((current) => current && current.trainerId !== bundle.trainerId ? { ...current, trainerId: bundle.trainerId } : current);
+        }
+        else setBorsaItems(bundle?.borsaItems ?? items);
       }
     });
     inventorySave.current = save.catch((error) => setDataError(String(error)));
@@ -542,6 +555,7 @@ export default function App() {
         isOpen={masterModalOpen}
         onClose={() => setMasterModalOpen(false)}
         onEncyclopediasUpdated={() => handleRefreshMasterEncyclopedias(true)}
+        onAccountChanged={async () => { await refreshSessionMe(); }}
       />}
 
       {/* Offline Connectivity Toast */}

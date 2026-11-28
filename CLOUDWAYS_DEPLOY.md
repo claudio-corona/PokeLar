@@ -9,6 +9,10 @@ PokéLar usa PHP e MariaDB per i dati di gioco. Google OAuth usa gli scope `open
 3. Apri ed esegui `database/02_import_encyclopedias.sql` con codifica UTF‑8. Interrompi al primo errore e usa `ROLLBACK;` nella stessa sessione se l’importazione è ancora in transazione. L’importazione mantiene gli ID, le scorte già registrate e le voci locali prive di corrispondenza.
 4. Per una nuova installazione, esegui `database/full_install.sql` sul database vuoto e poi `database/02_import_encyclopedias.sql`.
 
+Prima di pubblicare il codice che collega Specie, Pokémon, DEX, Magazzino e Mensa, esegui anche
+`database/migrations/2026_11_28_link_catalog_records.sql` sul database esistente. Mantiene le voci esistenti e abilita i collegamenti nuovi.
+Lo schema per una nuova installazione include già questi campi.
+
 ## Directory persistente
 
 Crea una directory privata adiacente a `public_html`, per esempio `/home/<app>/pokelar-media`, scrivibile dall’utente PHP della tua applicazione. In `public_html/pokelar-config.php` imposta `UPLOADS_DIR` al percorso assoluto. Conserva nella directory privata il contenuto dell’eventuale directory upload precedente, con gli stessi percorsi relativi. Lascia la webroot su `public_html/dist` e la directory media fuori dal checkout usato per Git.

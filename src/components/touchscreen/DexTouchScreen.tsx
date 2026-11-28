@@ -327,6 +327,7 @@ export function DexTouchScreen({
   }, [effectiveMasterSheetId, accessToken]);
 
   const [catalog, setCatalog] = useState<Awaited<ReturnType<typeof fetchMasterBootstrapFromCloudDb>>>();
+  const [linkedPokemon, setLinkedPokemon] = useState<MasterDexTarget['pokemon']>();
   const [identifiedSpecies, setIdentifiedSpecies] = useState<PokemonSpeciesEntry>();
   const [inspectSpecies, setInspectSpecies] = useState<PokemonSpeciesEntry>();
   const [lookupError, setLookupError] = useState('');
@@ -364,6 +365,21 @@ export function DexTouchScreen({
       setMasterTarget(currentTarget);
       if (currentTarget?.dexLevel && !playerDexLevel && !hasManualLevelRef.current) {
         setDexLevel(currentTarget.dexLevel);
+      }
+
+      setLinkedPokemon(undefined);
+      if (!manualLookup.trim() && currentTarget?.pokemon) {
+        setLookupError('');
+        const member = currentTarget.pokemon;
+        setIdentifiedPokemon(null);
+        setIdentifiedSpecies(undefined);
+        setLinkedPokemon(member);
+        void logDexScanInDb({ pokemonName: member.name, dexNumber: member.dexNumber ?? '', dexLevelUsed: activeDexLevel }).catch(() => {});
+        const entry = pokedexEntries.find((row) => member.speciesId
+          ? row.speciesId === member.speciesId : row.dexNumber === member.dexNumber);
+        if (entry && !entry.seen) onToggleSeen?.(entry.dexNumber, entry.speciesId);
+        pokelarAudio.playSuccessChirp(true);
+        return;
       }
 
       const queryName = manualLookup.trim() || currentTarget?.pokemonName || currentTarget?.dexNumber || '';
@@ -815,10 +831,13 @@ export function DexTouchScreen({
                 </span>
               </button>
               <p className="text-[10px] text-center text-slate-400 font-mono mt-1">
-                Identificazione immediata senza tiro dadi · Statistiche GDR Pokérole calcolate in tempo reale
+                Identificazione immediata senza tiro dadi · Dati della specie o della scheda Pokémon
               </p>
             </div>
           </div>
+
+          {linkedPokemon && <LinkedDexPokemon member={linkedPokemon} level={activeDexLevel}
+            context={masterTarget?.contextNotes} status={masterTarget?.levelStatus} />}
 
           {/* Identified Pokemon Bio-Card with Pokérole RPG System */}
           {identifiedPokemon && pokeroleProfile && (
@@ -2013,4 +2032,77 @@ export function DexTouchScreen({
       )}
     </div>
   );
+}
+
+function LinkedDexPokemon({ member, level, context, status }: {
+  member: NonNullable<MasterDexTarget['pokemon']>;
+  level: number;
+  context?: string;
+  status?: string;
+}) {
+  const stats: Record<string, string> = { str: 'Forza', dex: 'Destrezza', vit: 'Vitalità',
+    spe: 'Speciale', ins: 'Intuito', acc: 'Precisione', def: 'Difesa', spDef: 'Difesa speciale' };
+  return <article className="space-y-4 rounded-2xl border border-rose-500/40 bg-slate-900 p-4 text-slate-100">
+    <header className="flex gap-3">
+      {member.spriteUrl && <img className="h-20 w-20 object-contain" src={member.spriteUrl} alt={member.species || member.name} />}
+      <div>
+        <h3 className="text-lg font-semibold">{member.name}</h3>
+        {member.nickname && member.nickname !== member.name && <p>{member.nickname}</p>}
+        <p className="text-sm text-slate-300">{[member.dexNumber, member.species, member.formName, member.types].filter(Boolean).join(' · ')}</p>
+        <p className="text-sm text-rose-200">{[member.rank, member.nature, member.statusCondition].filter(Boolean).join(' · ')}</p>
+      </div>
+    </header>
+    {member.notes && <p className="whitespace-pre-wrap text-sm">{member.notes}</p>}
+    {context && <p className="whitespace-pre-wrap rounded bg-slate-950 p-2 text-sm">{context}</p>}
+    {status && <p className="text-sm text-slate-300">{status}</p>}
+    {level >= 2 && <section className="space-y-2">
+      <h4 className="font-semibold">Statistiche individuali</h4>
+      <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
+        <div><dt>PS</dt><dd>{member.hpCurrent} / {member.hpMax}</dd></div>
+        {member.willCurrent != null && <div><dt>Volontà</dt><dd>{member.willCurrent} / {member.willMax ?? '—'}</dd></div>}
+        {Object.entries(member.stats ?? {}).map(([key, value]) => value != null && <div key={key}><dt>{stats[key] ?? key}</dt><dd>{String(value)}</dd></div>)}
+      </dl>
+      {Object.keys(member.socialStats ?? {}).length > 0 && <div>
+        <h4 className="font-semibold">Statistiche sociali</h4>
+        <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
+          {Object.entries(member.socialStats ?? {}).map(([key, value]) => value != null && <div key={key}>
+            <dt>{{ tough: 'Grinta', cool: 'Classe', beauty: 'Bellezza', cute: 'Grazia', clever: 'Acume' }[key] ?? key}</dt><dd>{value}</dd>
+          </div>)}
+        </dl>
+      </div>}
+      {Object.keys(member.attrLimits ?? {}).length > 0 && <div>
+        <h4 className="font-semibold">Limiti attributi</h4>
+        <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
+          {Object.entries(member.attrLimits ?? {}).map(([key, value]) => value != null && <div key={key}>
+            <dt>{stats[key.replace(/Max$/, '')] ?? key}</dt><dd>{value}</dd>
+          </div>)}
+        </dl>
+      </div>}
+      {Boolean(member.abilities?.length) && <div><h4 className="font-semibold">Abilità</h4>
+        {member.abilities?.map((ability, index) => <p key={ability.id ?? index} className="text-sm">
+          <strong>{ability.name}</strong>{ability.isActive === false ? ' (inattiva)' : ''}{ability.description ? ` · ${ability.description}` : ''}
+        </p>)}
+      </div>}
+    </section>}
+    {level >= 3 && <section className="space-y-2 text-sm">
+      {Object.keys(member.skills ?? {}).length > 0 && <div><h4 className="font-semibold">Skill</h4>
+        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {Object.entries(member.skills ?? {}).map(([key, value]) => value != null && <div key={key}>
+            <dt>{key.toUpperCase()}</dt><dd>{value}</dd>
+          </div>)}
+        </dl>
+      </div>}
+      {Boolean(member.moves?.length) && <div><h4 className="font-semibold">Mosse</h4>
+        {member.moves?.map((move, index) => <div key={move.id ?? index} className="border-b border-slate-700 py-1">
+          <strong>{move.name}</strong>
+          <p>{[move.type, move.category, move.accuracyFormula, move.damageFormula].filter(Boolean).join(' · ')}</p>
+          {move.effects && <p>{move.effects}</p>}
+        </div>)}
+      </div>}
+      {member.evolutionLine && <p className="whitespace-pre-wrap">{member.evolutionLine}</p>}
+      {member.learnsetSummary && <details><summary className="cursor-pointer">Mosse apprendibili</summary>
+        <p className="whitespace-pre-wrap">{member.learnsetSummary}</p>
+      </details>}
+    </section>}
+  </article>;
 }
