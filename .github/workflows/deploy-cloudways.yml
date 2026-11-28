@@ -1,0 +1,77 @@
+name: Build and Publish Cloudways Deploy Branch
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cloudways-deploy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies (strict lockfile)
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run lint
+
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Publish dist/ to deploy branch
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+          SOURCE_REF: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          BUILD_TMP="$(mktemp -d)"
+          cp -a dist/. "$BUILD_TMP/"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if git ls-remote --exit-code --heads origin deploy >/dev/null 2>&1; then
+            git fetch origin deploy --depth=1
+            git checkout -B deploy origin/deploy
+          else
+            git checkout --orphan deploy
+          fi
+
+          git rm -rf --ignore-unmatch . >/dev/null 2>&1 || true
+          find . -mindepth 1 -maxdepth 1 ! -name '.git' -exec rm -rf {} +
+
+          cp -a "$BUILD_TMP"/. .
+          rm -rf "$BUILD_TMP"
+
+          test -f index.html
+          test -f .htaccess
+          test -f api/index.php
+
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Nessuna modifica rilevata rispetto al branch deploy corrente."
+            exit 0
+          fi
+
+          git commit -m "chore(deploy): build from ${SOURCE_REF} (${SOURCE_SHA::7})"
+          git push origin deploy

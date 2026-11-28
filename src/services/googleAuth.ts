@@ -48,10 +48,31 @@ export const SCOPES = [
   'https://www.googleapis.com/auth/spreadsheets'
 ];
 
-export const GOOGLE_OAUTH_CLIENT_ID =
-  (import.meta as any)?.env?.VITE_GOOGLE_OAUTH_CLIENT_ID ||
+const CLOUDWAYS_OAUTH_CLIENT_ID =
+  '939731658661-f3d40bqfs54jnsra14bahg7cbs9naals.apps.googleusercontent.com';
+
+const PREVIEW_OAUTH_CLIENT_ID =
   (firebaseConfig as { oAuthClientId?: string }).oAuthClientId ||
   '939731658661-v6dgnrcjgueae90ii4p3gfve0uv2999q.apps.googleusercontent.com';
+
+function resolveGoogleOAuthClientId(): string {
+  const envClientId = (import.meta as any)?.env?.VITE_GOOGLE_OAUTH_CLIENT_ID;
+  if (typeof envClientId === 'string' && envClientId.trim() !== '') {
+    return envClientId.trim();
+  }
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname.toLowerCase();
+    if (host === 'pokelar.coronaclaudio.com' || host.endsWith('.coronaclaudio.com')) {
+      return CLOUDWAYS_OAUTH_CLIENT_ID;
+    }
+    if (host.endsWith('.run.app') || host === 'localhost' || host === '127.0.0.1') {
+      return PREVIEW_OAUTH_CLIENT_ID;
+    }
+  }
+  return CLOUDWAYS_OAUTH_CLIENT_ID;
+}
+
+export const GOOGLE_OAUTH_CLIENT_ID = resolveGoogleOAuthClientId();
 
 const LAST_USER_HINT_KEY = 'pokelar_google_user_hint_v2';
 
@@ -152,11 +173,17 @@ export const needsTokenRenewal = (): boolean => {
   return false;
 };
 
+function getGsiOAuthSync() {
+  return typeof window !== 'undefined' && window.google?.accounts?.oauth2?.initTokenClient
+    ? window.google.accounts.oauth2
+    : null;
+}
+
 async function waitForGsiOAuth(timeoutMs: number = 5000): Promise<NonNullable<NonNullable<NonNullable<Window['google']>['accounts']>['oauth2']>> {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
-    const oauth2 = typeof window !== 'undefined' ? window.google?.accounts?.oauth2 : undefined;
-    if (oauth2?.initTokenClient) {
+    const oauth2 = getGsiOAuthSync();
+    if (oauth2) {
       return oauth2;
     }
     await new Promise((r) => setTimeout(r, 100));
@@ -164,12 +191,10 @@ async function waitForGsiOAuth(timeoutMs: number = 5000): Promise<NonNullable<No
   throw new Error('Servizio Google Identity Services non ancora caricato. Ricarica la pagina e riprova.');
 }
 
-async function requestGsiAccessToken(options: {
-  prompt?: string;
-  hint?: string;
-  timeoutMs?: number;
-}): Promise<{ accessToken: string; expiresIn: number }> {
-  const oauth2 = await waitForGsiOAuth();
+function invokeGsiTokenClient(
+  oauth2: NonNullable<NonNullable<NonNullable<Window['google']>['accounts']>['oauth2']>,
+  options: { prompt?: string; hint?: string; timeoutMs?: number }
+): Promise<{ accessToken: string; expiresIn: number }> {
   return new Promise((resolve, reject) => {
     let settled = false;
     const timeout = window.setTimeout(() => {
@@ -177,7 +202,7 @@ async function requestGsiAccessToken(options: {
         settled = true;
         reject(new Error('Timeout durante la finestra di accesso Google.'));
       }
-    }, options.timeoutMs ?? 45000);
+    }, options.timeoutMs ?? 60000);
 
     try {
       const client = oauth2.initTokenClient({
@@ -207,10 +232,23 @@ async function requestGsiAccessToken(options: {
           window.clearTimeout(timeout);
           if (settled) return;
           settled = true;
+          if (err?.type === 'popup_failed_to_open') {
+            reject(
+              new Error(
+                'Popup Google bloccato dal browser. Consenti i popup per questo sito e clicca di nuovo su Accedi.'
+              )
+            );
+            return;
+          }
+          if (err?.type === 'popup_closed') {
+            reject(new Error('Finestra di accesso Google chiusa prima del completamento.'));
+            return;
+          }
           reject(new Error(err?.message || err?.type || 'Finestra accesso Google chiusa.'));
         }
       });
 
+      // Chiamata sincrona immediata nello stesso stack del click utente per evitare blocco popup
       client.requestAccessToken({
         prompt: options.prompt ?? '',
         hint: options.hint
@@ -223,6 +261,18 @@ async function requestGsiAccessToken(options: {
       }
     }
   });
+}
+
+function requestGsiAccessToken(options: {
+  prompt?: string;
+  hint?: string;
+  timeoutMs?: number;
+}): Promise<{ accessToken: string; expiresIn: number }> {
+  const oauth2 = getGsiOAuthSync();
+  if (oauth2) {
+    return invokeGsiTokenClient(oauth2, options);
+  }
+  return waitForGsiOAuth().then((loaded) => invokeGsiTokenClient(loaded, options));
 }
 
 async function exchangeGoogleTokenWithBackendOrProfile(accessToken: string): Promise<AuthUser> {
@@ -313,13 +363,15 @@ export const renewGoogleAccessToken = async (): Promise<string | null> => {
     return null;
   }
 
+  const tokenReq = requestGsiAccessToken({
+    prompt: '',
+    hint,
+    timeoutMs: 30000
+  });
+
   pendingRenewalPromise = (async () => {
     try {
-      const res = await requestGsiAccessToken({
-        prompt: '',
-        hint,
-        timeoutMs: 15000
-      });
+      const res = await tokenReq;
       setCachedAccessToken(res.accessToken, res.expiresIn);
       if (!currentAuthUser) {
         const user = await exchangeGoogleTokenWithBackendOrProfile(res.accessToken);
@@ -340,27 +392,6 @@ export const renewGoogleAccessToken = async (): Promise<string | null> => {
   }
 };
 
-// Rinnova automaticamente un token in scadenza all'interazione utente
-if (typeof window !== 'undefined') {
-  const handleUserGestureAutoRenew = (ev: Event) => {
-    if (!currentAuthUser || isSigningIn || pendingRenewalPromise) return;
-    if (!needsTokenRenewal()) return;
-
-    const target = ev.target as HTMLElement | null;
-    if (target?.closest?.('[data-skip-auto-renew="true"]')) {
-      return;
-    }
-
-    const now = Date.now();
-    if (now - lastAutoRenewAttemptAt < 45_000) return;
-    lastAutoRenewAttemptAt = now;
-
-    renewGoogleAccessToken().catch(() => {});
-  };
-
-  window.addEventListener('click', handleUserGestureAutoRenew, { passive: true });
-}
-
 export const initAuth = (
   onAuthSuccess?: (user: AuthUser, token: string | null) => void,
   onAuthFailure?: () => void
@@ -374,20 +405,12 @@ export const initAuth = (
   };
   authListeners.add(listener);
 
-  // Stato immediato se già loggato in memoria; altrimenti tentativo silenzioso se hint presente
+  // Con Google Identity Services OAuth2 non apriamo mai popup automatici al caricamento pagina:
+  // se la sessione è già in memoria la ripristiniamo subito, altrimenti l'utente clicca "Accedi con Google".
   if (currentAuthUser) {
     onAuthSuccess?.(currentAuthUser, getCachedAccessToken());
   } else {
-    const savedHint = getSavedUserHint();
-    if (savedHint) {
-      renewGoogleAccessToken().then((tk) => {
-        if (!tk && !currentAuthUser) {
-          onAuthFailure?.();
-        }
-      });
-    } else {
-      onAuthFailure?.();
-    }
+    onAuthFailure?.();
   }
 
   return () => {

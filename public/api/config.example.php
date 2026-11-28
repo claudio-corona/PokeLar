@@ -15,8 +15,8 @@ return [
     'DB_USER' => 'INSERISCI_UTENTE_DB_CLOUDWAYS',
     'DB_PASS' => 'INSERISCI_PASSWORD_DB_CLOUDWAYS',
 
-    // Deve coincidere con oAuthClientId usato dal frontend React
-    'GOOGLE_OAUTH_CLIENT_ID' => '939731658661-v6dgnrcjgueae90ii4p3gfve0uv2999q.apps.googleusercontent.com',
+    // Deve coincidere con il Client ID OAuth Web configurato per pokelar.coronaclaudio.com
+    'GOOGLE_OAUTH_CLIENT_ID' => '939731658661-f3d40bqfs54jnsra14bahg7cbs9naals.apps.googleusercontent.com',
 
     // Stringa casuale lunga almeno 32 caratteri per firmare i token di sessione
     'SESSION_SECRET' => 'SOSTITUISCI_CON_CHIAVE_CASUALE_LUNGA_ALMENO_64_CARATTERI',

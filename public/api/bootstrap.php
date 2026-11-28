@@ -54,7 +54,7 @@ function pokelar_load_config(): array
         'DB_PASS' => $get('DB_PASS', ''),
         'GOOGLE_OAUTH_CLIENT_ID' => $get(
             'GOOGLE_OAUTH_CLIENT_ID',
-            '939731658661-v6dgnrcjgueae90ii4p3gfve0uv2999q.apps.googleusercontent.com'
+            '939731658661-f3d40bqfs54jnsra14bahg7cbs9naals.apps.googleusercontent.com'
         ),
         'SESSION_SECRET' => $get('SESSION_SECRET', ''),
         'MASTER_EMAILS' => $masterEmails,

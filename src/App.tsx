@@ -34,7 +34,6 @@ import {
   googleSignIn,
   logout,
   getCachedAccessToken,
-  renewGoogleAccessToken,
   subscribeAccessToken,
   getInitialAssignedTrainerBundle,
   getBackendSessionToken
@@ -499,12 +498,6 @@ export default function App() {
   const handleReconnectDrive = async () => {
     try {
       pokelarAudio.playClick();
-      const renewed = await renewGoogleAccessToken();
-      if (renewed) {
-        setAccessToken(renewed);
-        pokelarAudio.playSuccessChirp();
-        return;
-      }
       const result = await googleSignIn(false);
       if (result) {
         setUser(result.user);
@@ -519,14 +512,6 @@ export default function App() {
   const handleSignIn = async () => {
     try {
       pokelarAudio.playClick();
-      if (user) {
-        const renewed = await renewGoogleAccessToken();
-        if (renewed) {
-          setAccessToken(renewed);
-          setActiveTab('drive');
-          return;
-        }
-      }
       const result = await googleSignIn(false);
       if (result) {
         setUser(result.user);

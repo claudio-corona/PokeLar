@@ -82,7 +82,8 @@ if ($method === 'POST' && $route === '/auth/google') {
     }
     $tokenInfo = $tokenInfoRes['data'];
     $aud = (string) ($tokenInfo['aud'] ?? $tokenInfo['azp'] ?? '');
-    if ($cfg['GOOGLE_OAUTH_CLIENT_ID'] !== '' && $aud !== '' && $aud !== $cfg['GOOGLE_OAUTH_CLIENT_ID']) {
+    $allowedClientIds = array_values(array_filter(array_map('trim', explode(',', (string) $cfg['GOOGLE_OAUTH_CLIENT_ID']))));
+    if (!empty($allowedClientIds) && $aud !== '' && !in_array($aud, $allowedClientIds, true)) {
         pokelar_json(401, ['ok' => false, 'error' => 'Client ID OAuth non autorizzato per questo server.']);
     }
 

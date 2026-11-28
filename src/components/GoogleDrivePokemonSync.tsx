@@ -5,7 +5,6 @@ import {
   logout, 
   initAuth, 
   getAccessToken,
-  renewGoogleAccessToken,
   subscribeAccessToken
 } from '../services/googleAuth';
 import { 
@@ -140,14 +139,6 @@ export function GoogleDrivePokemonSync({
     setErrorMessage(null);
     pokelarAudio.playClick();
     try {
-      if (!forceConsent && user) {
-        const renewed = await renewGoogleAccessToken();
-        if (renewed) {
-          setToken(renewed);
-          await loadDriveFiles(renewed);
-          return;
-        }
-      }
       const result = await googleSignIn(forceConsent);
       if (result) {
         setUser(result.user);
