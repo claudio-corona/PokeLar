@@ -290,9 +290,16 @@ function pokelar_ensure_uploads_dir(array $cfg, string $subdir = ''): string
     if (!is_dir($base)) {
         @mkdir($base, 0755, true);
     }
+    $resolved = realpath($base);
+    $webroot = realpath($_SERVER['DOCUMENT_ROOT'] ?? '');
+    if (!$resolved || !is_writable($resolved) || ($webroot && (
+        $resolved === $webroot || str_starts_with($resolved, $webroot . DIRECTORY_SEPARATOR)
+    ))) {
+        pokelar_json(500, ['ok' => false, 'error' => 'UPLOADS_DIR deve essere scrivibile e fuori dalla webroot.']);
+    }
     $htaccess = $base . '/.htaccess';
     if (!is_file($htaccess)) {
-        @file_put_contents($htaccess, "Options -ExecCGI\n<FilesMatch \"\\.php$\">\n  Require all denied\n</FilesMatch>\n");
+        @file_put_contents($htaccess, "Require all denied\n");
     }
     if ($subdir === '') {
         return $base;

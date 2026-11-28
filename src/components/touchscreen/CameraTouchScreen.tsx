@@ -1,11 +1,11 @@
 import { useState, useEffect } from 'react';
-import { 
-  Camera, 
-  Aperture, 
-  ZoomIn, 
-  ZoomOut, 
-  Dices, 
-  Image as ImageIcon, 
+import {
+  Camera,
+  Aperture,
+  ZoomIn,
+  ZoomOut,
+  Dices,
+  Image as ImageIcon,
   Sparkles,
   Maximize2,
   ArrowLeft,
@@ -20,12 +20,10 @@ import {
 } from 'lucide-react';
 import { pokelarAudio } from '../../utils/audio';
 import { MasterResponseCard } from './MasterResponseCard';
-import { 
-  fetchPokelarImages, 
-  getDriveImageBlobUrl, 
-  PokelarMediaFile, 
-  DriveFolder 
-} from '../../services/driveArchiveService';
+import { fetchPublishedLocationsFromDb } from '../../services/cloudDbClient';
+import { getBackendSessionToken } from '../../services/googleAuth';
+
+interface LocationImage { id: string; name: string; url: string; webViewLink?: string; }
 
 interface CameraTouchScreenProps {
   onLaunchTest?: (moduleId: string) => void;
@@ -53,17 +51,16 @@ export function CameraTouchScreen({
   const [isFlashing, setIsFlashing] = useState(false);
 
   // Drive integration state for CAMERA folder
-  const [cameraImages, setCameraImages] = useState<PokelarMediaFile[]>([]);
+  const [cameraImages, setCameraImages] = useState<LocationImage[]>([]);
   const [selectedImageIndex, setSelectedImageIndex] = useState<number>(0);
   const [activeImageBlobUrl, setActiveImageBlobUrl] = useState<string | null>(null);
-  const [cameraFolder, setCameraFolder] = useState<DriveFolder | null>(null);
   const [isLoadingDrive, setIsLoadingDrive] = useState<boolean>(false);
   const [driveError, setDriveError] = useState<string | null>(null);
 
-  const [capturedPhotos, setCapturedPhotos] = useState<Array<{ 
-    id: number; 
-    time: string; 
-    zoom: string; 
+  const [capturedPhotos, setCapturedPhotos] = useState<Array<{
+    id: number;
+    time: string;
+    zoom: string;
     filter: string;
     imageName?: string;
     blobUrl?: string;
@@ -72,9 +69,9 @@ export function CameraTouchScreen({
     { id: 2, time: '14:28:45', zoom: '5x', filter: 'macro', imageName: 'Macro_Polvere_Spore.raw' }
   ]);
 
-  // Load images from Pokelar/CAMERA
+  const connected = Boolean(getBackendSessionToken());
   const loadCameraImages = async () => {
-    if (!accessToken) {
+    if (!connected) {
       setCameraImages([]);
       setActiveImageBlobUrl(null);
       return;
@@ -84,19 +81,13 @@ export function CameraTouchScreen({
     setDriveError(null);
 
     try {
-      const result = await fetchPokelarImages(accessToken, 'CAMERA', campaignFolderId);
-      setCameraFolder(result.folder);
-      setCameraImages(result.files);
-
-      if (result.files.length > 0) {
-        // Load the blob URL for the first image
-        const targetIndex = selectedImageIndex < result.files.length ? selectedImageIndex : 0;
-        setSelectedImageIndex(targetIndex);
-        const blobUrl = await getDriveImageBlobUrl(accessToken, result.files[targetIndex].id);
-        setActiveImageBlobUrl(blobUrl);
-      } else {
-        setActiveImageBlobUrl(null);
-      }
+      const locations = await fetchPublishedLocationsFromDb();
+      const images = locations.flatMap((location) => location.camera_image_url
+        ? [{ id: String(location.id), name: location.name, url: location.camera_image_url, webViewLink: location.camera_image_url }] : []);
+      setCameraImages(images);
+      const index = selectedImageIndex < images.length ? selectedImageIndex : 0;
+      setSelectedImageIndex(index);
+      setActiveImageBlobUrl(images[index]?.url ?? null);
     } catch (err: any) {
       console.warn('Error loading camera images:', err);
       setDriveError(err.message || 'Errore durante la lettura della cartella Pokelar/CAMERA');
@@ -107,16 +98,16 @@ export function CameraTouchScreen({
 
   useEffect(() => {
     loadCameraImages();
-  }, [accessToken, campaignFolderId]);
+  }, [connected]);
 
   // When selected image changes, download blob URL
   const handleSelectImageIndex = async (index: number) => {
-    if (index < 0 || index >= cameraImages.length || !accessToken) return;
+    if (index < 0 || index >= cameraImages.length || !connected) return;
     pokelarAudio.playClick();
     setSelectedImageIndex(index);
     const targetFile = cameraImages[index];
     try {
-      const url = await getDriveImageBlobUrl(accessToken, targetFile.id);
+      const url = targetFile.url;
       setActiveImageBlobUrl(url);
     } catch (err) {
       console.warn('Failed to switch image blob:', err);
@@ -132,12 +123,12 @@ export function CameraTouchScreen({
 
     const now = new Date();
     const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
-    
+
     setCapturedPhotos((prev) => [
-      { 
-        id: Date.now(), 
-        time: timeStr, 
-        zoom: zoomLevel, 
+      {
+        id: Date.now(),
+        time: timeStr,
+        zoom: zoomLevel,
         filter: filterMode,
         imageName: currentImage ? currentImage.name : `FRAME_${timeStr.replace(/:/g, '')}`,
         blobUrl: activeImageBlobUrl || undefined
@@ -193,7 +184,7 @@ export function CameraTouchScreen({
         </div>
 
         <div className="flex items-center gap-1.5">
-          {accessToken && (
+          {connected && (
             <button
               onClick={() => {
                 pokelarAudio.playClick();
@@ -201,10 +192,10 @@ export function CameraTouchScreen({
               }}
               disabled={isLoadingDrive}
               className="p-1 rounded bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-cyan-300 border border-slate-800 text-[10px] flex items-center gap-1 font-mono transition-colors cursor-pointer disabled:opacity-50"
-              title="Ricarica immagini da Drive (Pokelar/CAMERA)"
+              title="Ricarica immagini dei luoghi"
             >
               <RefreshCw className={`w-3 h-3 ${isLoadingDrive ? 'animate-spin text-cyan-400' : ''}`} />
-              <span className="hidden sm:inline">Aggiorna Drive</span>
+              <span className="hidden sm:inline">Aggiorna immagini</span>
             </button>
           )}
 
@@ -225,10 +216,6 @@ export function CameraTouchScreen({
       <MasterResponseCard
         moduleId="CAMERA"
         accentColor="blue"
-        accessToken={accessToken}
-        masterSpreadsheetId={masterSpreadsheetId}
-        spreadsheetId={spreadsheetId}
-        onOpenMasterConfig={onOpenMasterConfig}
       />
 
       {/* 4K Viewfinder Screen */}
@@ -258,26 +245,26 @@ export function CameraTouchScreen({
         ) : (
           /* Empty state / Fallback simulated optical noise */
           <div className={`absolute inset-0 transition-colors duration-300 ${
-            filterMode === 'night' 
-              ? 'bg-emerald-950/40' 
-              : filterMode === 'thermal' 
-              ? 'bg-gradient-to-tr from-rose-950/50 via-amber-950/30 to-blue-950/40' 
+            filterMode === 'night'
+              ? 'bg-emerald-950/40'
+              : filterMode === 'thermal'
+              ? 'bg-gradient-to-tr from-rose-950/50 via-amber-950/30 to-blue-950/40'
               : filterMode === 'macro'
               ? 'bg-blue-950/30'
               : 'bg-slate-950'
           }`}>
             <div className="w-full h-full opacity-20 bg-[radial-gradient(#38bdf8_1px,transparent_1px)] [background-size:16px_16px]" />
-            
+
             {/* Notice inside the viewfinder when no image is in the folder */}
             <div className="absolute inset-0 flex flex-col items-center justify-center p-4 text-center z-10 pointer-events-auto">
-              {!accessToken ? (
+              {!connected ? (
                 <div className="space-y-2 max-w-xs bg-slate-950/85 p-3 rounded-lg border border-slate-800">
                   <div className="flex items-center justify-center gap-1.5 text-amber-400 text-xs font-bold">
                     <Lock className="w-3.5 h-3.5" />
                     <span>Accesso Google Richiesto</span>
                   </div>
                   <p className="text-[10px] text-slate-400 font-mono">
-                    Accedi per caricare le immagini del modulo fotocamera dalla cartella Drive "Pokelar/CAMERA".
+                    Accedi per visualizzare le immagini dei luoghi.
                   </p>
                   {onSignIn && (
                     <button
@@ -303,19 +290,9 @@ export function CameraTouchScreen({
                     <span>Nessuna foto in Pokelar/CAMERA</span>
                   </div>
                   <p className="text-slate-400 text-[9px] leading-tight">
-                    Carica file PNG o JPG nella sottocartella <strong>Pokelar/CAMERA</strong> su Google Drive per visualizzarli come soggetto nel mirino.
+                    Le immagini dei luoghi vengono pubblicate dalla Console Master.
                   </p>
-                  {cameraFolder?.webViewLink && (
-                    <a
-                      href={cameraFolder.webViewLink}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-[9px] text-blue-400 hover:text-blue-300 underline pt-0.5"
-                    >
-                      <ExternalLink className="w-2.5 h-2.5" />
-                      <span>Apri cartella CAMERA su Drive</span>
-                    </a>
-                  )}
+
                 </div>
               )}
             </div>

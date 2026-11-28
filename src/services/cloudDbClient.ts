@@ -60,9 +60,13 @@ let cachedHealthAt = 0;
 
 let cachedBootstrap: CloudMasterBootstrap | null = null;
 let cachedBootstrapAt = 0;
+let bootstrapSession: string | null = null;
+let bootstrapGeneration = 0;
 let inFlightBootstrap: Promise<CloudMasterBootstrap | null> | null = null;
 
 export function invalidateCloudMasterCache(): void {
+  bootstrapGeneration++;
+  bootstrapSession = null;
   cachedBootstrap = null;
   cachedBootstrapAt = 0;
   inFlightBootstrap = null;
@@ -102,13 +106,15 @@ export async function checkCloudDbHealth(forceRefresh: boolean = false): Promise
 export async function fetchMasterBootstrapFromCloudDb(
   forceRefresh: boolean = false
 ): Promise<CloudMasterBootstrap | null> {
-  if (!getBackendSessionToken()) return null;
-  if (!forceRefresh && cachedBootstrap && Date.now() - cachedBootstrapAt < 8_000) {
-    return cachedBootstrap;
+  const session = getBackendSessionToken();
+  if (!session) return null;
+  if (bootstrapSession !== session) {
+    invalidateCloudMasterCache();
+    bootstrapSession = session;
   }
-  if (!forceRefresh && inFlightBootstrap) {
-    return inFlightBootstrap;
-  }
+  if (!forceRefresh && cachedBootstrap && Date.now() - cachedBootstrapAt < 8_000) return cachedBootstrap;
+  if (inFlightBootstrap) return inFlightBootstrap;
+  const generation = bootstrapGeneration;
 
   inFlightBootstrap = (async () => {
     try {
@@ -129,6 +135,7 @@ export async function fetchMasterBootstrapFromCloudDb(
           lastUpdated: data.encyclopedias?.lastUpdated
         }
       };
+      if (generation !== bootstrapGeneration || session !== getBackendSessionToken()) return null;
       cachedBootstrap = boot;
       cachedBootstrapAt = Date.now();
       return boot;
@@ -140,7 +147,7 @@ export async function fetchMasterBootstrapFromCloudDb(
   try {
     return await inFlightBootstrap;
   } finally {
-    inFlightBootstrap = null;
+    if (generation === bootstrapGeneration) inFlightBootstrap = null;
   }
 }
 
@@ -154,7 +161,7 @@ export async function fetchMasterModuleFromCloudDb(
 } | null> {
   if (!getBackendSessionToken()) return null;
   const upper = moduleId.toUpperCase();
-  if (!forceRefresh && cachedBootstrap && Date.now() - cachedBootstrapAt < 8_000) {
+  if (!forceRefresh && bootstrapSession === getBackendSessionToken() && cachedBootstrap && Date.now() - cachedBootstrapAt < 8_000) {
     if (upper === 'DEX' && cachedBootstrap.dexTarget) {
       return {
         dexTarget: cachedBootstrap.dexTarget,
@@ -282,6 +289,17 @@ export async function fetchTrainerPeersFromDb(): Promise<PeerTrainerSummary[]> {
   return res.peers || [];
 }
 
+export async function fetchPeerAvailableSlots(trainerId: number): Promise<number[]> {
+  const response = await apiRequest<{ available: number[] }>(`/api/trainers/peers/${trainerId}/slots`);
+  return response.available;
+}
+
+export async function transferMyPokemonToTrainer(
+  pokemonId: number, targetTrainerId: number, slotNumber: number
+): Promise<void> {
+  await apiRequest(`/api/trainers/me/pokemon/${pokemonId}/gift`, { method: 'POST', body: { targetTrainerId, slotNumber } });
+}
+
 export async function fetchComMessagesFromDb(channel?: string): Promise<ComMessageEntry[]> {
   const qs = channel ? `?channel=${encodeURIComponent(channel)}` : '';
   const res = await apiRequest<{ ok: boolean; messages: ComMessageEntry[] }>(`/api/com/messages${qs}`);
@@ -353,34 +371,28 @@ export async function collectLocationLootInDb(lootId: number): Promise<{ itemNam
   return apiRequest(`/api/locations/loot/${lootId}/collect`, { method: 'POST', body: {} });
 }
 
-export async function adjustWarehouseStockInCloudDb(
-  itemName: string,
-  delta: number,
-  reason?: string
-): Promise<{ ok: boolean; stockQty?: number; error?: string }> {
-  try {
-    const res = await apiRequest<any>('/api/warehouse/adjust', {
-      method: 'POST',
-      body: { itemName, delta, reason }
-    });
-    invalidateCloudMasterCache();
-    return { ok: true, stockQty: res.stockQty };
-  } catch (err: any) {
-    return { ok: false, error: err?.message || 'Errore aggiornamento magazzino' };
-  }
+export async function transferMyInventoryItem(dbId: number, quantity: number, targetTrainerId?: number): Promise<void> {
+  await apiRequest(`/api/trainers/me/inventory/${dbId}/transfer`, { method: 'POST', body: { quantity, targetTrainerId } });
+  invalidateCloudMasterCache();
 }
 
-export async function purchaseMensaItemInDb(
-  itemName: string,
-  quantity: number = 1,
-  mensaItemId?: number
-): Promise<{ ok: boolean; totalPrice: number }> {
-  const res = await apiRequest<{ ok: boolean; totalPrice: number }>('/api/mensa/purchase', {
-    method: 'POST',
-    body: { itemName, quantity, mensaItemId }
-  });
+export async function acquireCatalogItem(
+  source: 'mensa' | 'warehouse', itemName: string, quantity: number, section: BorsaItem['section']
+): Promise<{ stockQty: number | null; totalPrice: number; trainer: CloudTrainerBundle }> {
+  const result = await apiRequest<{ stockQty: number | null; totalPrice: number; trainer: CloudTrainerBundle }>(
+    source === 'mensa' ? '/api/mensa/purchase' : '/api/warehouse/withdraw',
+    { method: 'POST', body: { itemName, quantity, section } }
+  );
   invalidateCloudMasterCache();
-  return res;
+  return result;
+}
+
+export function uploadPlayerAvatar(file: File): Promise<UploadedMediaAsset> {
+  return uploadFileToApi('/api/player/avatar-upload', file, 'trainer_avatar');
+}
+
+export async function resetPlayerAvatar(): Promise<void> {
+  await apiRequest('/api/player/avatar', { method: 'DELETE' });
 }
 
 export async function uploadPlayerScreensaver(file: File): Promise<UploadedMediaAsset> {
@@ -393,7 +405,9 @@ export async function fetchAuthorizedMediaBlobUrl(url: string): Promise<string> 
   if (token) {
     headers['Authorization'] = `Bearer ${token}`;
   }
-  const res = await fetch(url, { headers });
+  if (!/^\/api\/media\/archive\/\d+$/.test(url)) throw new Error('URL ARCHIVE non valida.');
+  const origin = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
+  const res = await fetch(`${origin}${url}`, { headers, redirect: 'error' });
   if (!res.ok) {
     throw new Error(`Impossibile scaricare il file protetto (HTTP ${res.status}).`);
   }
@@ -896,40 +910,26 @@ export async function fetchAdminDexLogs(): Promise<any[]> {
 }
 
 // ARCHIVE & Locations
-export async function fetchAdminArchiveDocuments(): Promise<ArchiveDocumentEntry[]> {
+export async function fetchAdminArchiveDocuments(): Promise<{ documents: ArchiveDocumentEntry[]; folders: string[] }> {
   assertMasterSession();
-  const res = await apiRequest<{ ok: boolean; documents: ArchiveDocumentEntry[] }>('/api/admin/archive');
-  return res.documents || [];
+  return apiRequest('/api/admin/archive');
 }
 
-export async function createAdminArchiveDocument(payload: {
-  ownerTrainerId?: number | null;
-  title: string;
-  category: string;
-  folderLabel?: string | null;
-  contentType?: string | null;
-  contentText?: string | null;
-  externalUrl?: string | null;
-  storagePath?: string | null;
-  originalFilename?: string | null;
-  fileSizeBytes?: number | null;
-  masterNotes?: string | null;
-  assignedTrainerIds?: number[];
-}): Promise<number> {
+export async function createAdminArchiveFolder(label: string): Promise<void> {
   assertMasterSession();
-  const res = await apiRequest<{ ok: boolean; id: number }>('/api/admin/archive', {
-    method: 'POST',
-    body: payload
-  });
-  return res.id;
+  await apiRequest('/api/admin/archive/folders', { method: 'POST', body: { label } });
 }
 
-export async function updateAdminArchiveDocument(
-  docId: number,
-  payload: Partial<ArchiveDocumentEntry>
-): Promise<void> {
+export async function saveAdminArchiveDocument(
+  payload: Pick<ArchiveDocumentEntry, 'title' | 'category' | 'folderLabel' | 'description' | 'visibility' | 'assignedTrainerIds'>
+    & { id?: number; assetId?: number }
+): Promise<number> {
   assertMasterSession();
-  await apiRequest(`/api/admin/archive/${docId}`, { method: 'PUT', body: payload });
+  const result = await apiRequest<{ id: number }>(
+    payload.id ? `/api/admin/archive/${payload.id}` : '/api/admin/archive',
+    { method: payload.id ? 'PUT' : 'POST', body: payload }
+  );
+  return result.id;
 }
 
 export async function assignAdminArchiveDocument(

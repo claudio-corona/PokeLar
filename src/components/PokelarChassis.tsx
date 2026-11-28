@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { ModuleInfo, INSTALLABLE_MODULES, SECRET_BLACK_MODULE, getModuleByIdWithSecret } from '../data/modulesData';
-import { PokemonMember, PokedexEntry, PokelarSheetConfig, getPokemonSpriteUrl } from '../services/googleDrivePokemon';
+import type { PokemonMember, PokedexEntry, PokelarSheetConfig, BorsaItem, ItemCatalogEntry, TrainerStatus } from '../types/pokelar';
+import { getPokemonSpriteUrl, hasSecretBlackModule } from '../utils/pokemonHelpers';
 import {
   ItalianItemEntry,
   ItalianMoveEntry,
@@ -17,10 +18,8 @@ import {
   resolvePokeroleMoveDicePool
 } from '../data/encyclopediaData';
 import {
-  getDeduplicatedAbilitiesDatabase,
-  getDeduplicatedMovesDatabase,
   MovePropertyNoteEntry
-} from '../services/adminMasterSheet';
+} from '../services/masterCatalog';
 import { SilphLogo } from './SilphLogo';
 import { 
   Wifi, 
@@ -84,25 +83,13 @@ import { BorsaTouchScreen } from './touchscreen/BorsaTouchScreen';
 import { StatusTouchScreen } from './touchscreen/StatusTouchScreen';
 import { RocketTouchScreen } from './touchscreen/RocketTouchScreen';
 import { saveModuleRoll, mapModuleIdToScreenApp } from '../utils/moduleRollStore';
+
 import {
-  logDiceRollToSheet,
-  BorsaItem,
-  SheetItemCatalogEntry,
-  TrainerStatus,
-  hasSecretBlackModule,
-  updatePokemonHpWillOnSheet,
-  PkmnSheetSlotInfo,
-  fetchPkmnSheetSlots,
-  transferPokemonBetweenTrnrSheets
-} from '../services/googleDrivePokemon';
-import { getAccessToken, getCachedAccessToken } from '../services/googleAuth';
-import {
-  ArchiveTrnrTarget,
-  TrnrSpreadsheetOption,
-  fetchArchiveTrnrTransferTargets,
-  saveTrnrSpreadsheetMapping,
-  getCampaignFolderId
-} from '../services/driveArchiveService';
+  updateMyPokemonVitalsInDb, fetchTrainerPeersFromDb, fetchPeerAvailableSlots,
+  transferMyPokemonToTrainer, syncMyTrainerToCloudDb, uploadPlayerScreensaver
+} from '../services/cloudDbClient';
+import { getBackendSessionToken } from '../services/googleAuth';
+import type { PeerTrainerSummary } from '../types/pokelar';
 
 function isPorygonEvolution(pkmn: PokemonMember): boolean {
   const dexDigits = String(pkmn.dexNumber || '').replace(/[^0-9]/g, '').replace(/^0+/, '');
@@ -130,8 +117,8 @@ interface PokelarChassisProps {
   onOpenDriveSync?: () => void;
   onLaunchCustomDice?: (actionName: string, diceCount: number, moduleId?: string) => void;
   pokedexEntries?: PokedexEntry[];
-  onTogglePokedexSeen?: (dexNumber: string) => void;
-  onTogglePokedexCaught?: (dexNumber: string) => void;
+  onTogglePokedexSeen?: (dexNumber: string, speciesId?: number) => void;
+  onTogglePokedexCaught?: (dexNumber: string, speciesId?: number) => void;
   user?: any;
   accessToken?: string | null;
   spreadsheetId?: string | null;
@@ -145,14 +132,14 @@ interface PokelarChassisProps {
   onSyncPokedexFromSheet?: () => Promise<void>;
   borsaItems?: BorsaItem[];
   isBorsaFromSheet?: boolean;
-  itemCatalog?: SheetItemCatalogEntry[];
+  itemCatalog?: ItemCatalogEntry[];
   masterEncyclopediaItems?: ItalianItemEntry[];
   masterMoves?: ItalianMoveEntry[];
   masterMovePropertyNotes?: MovePropertyNoteEntry[];
   masterAbilities?: ItalianAbilityEntry[];
   onRefreshMasterEncyclopedias?: () => Promise<void> | void;
   onRefreshBorsa?: () => Promise<void>;
-  onBorsaItemsChange?: (items: BorsaItem[]) => void;
+  onBorsaItemsChange?: (items: BorsaItem[], alreadySaved?: boolean) => void | Promise<void>;
   trainerStatus?: TrainerStatus | null;
   onRefreshTrainerStatus?: () => Promise<void> | void;
   onAccessTokenRefreshed?: (newToken: string) => void;
@@ -216,19 +203,8 @@ export function PokelarChassis({
   // Screen power state: turned on/off via side button or power trigger
   const [isScreenOff, setIsScreenOff] = useState<boolean>(false);
 
-  // Screensaver image: defaults to the official screensaver from Google Drive (/screensaver.png)
-  const [screensaverImage, setScreensaverImage] = useState<string>(() => {
-    try {
-      const saved = localStorage.getItem('pokelar_screensaver_img');
-      // If user had previous default or not set, prefer the new /screensaver.png
-      if (saved && saved !== '/Silph.PNG' && saved !== '/Silph.png') {
-        return saved;
-      }
-      return '/screensaver.png';
-    } catch {
-      return '/screensaver.png';
-    }
-  });
+  const [screensaverImage, setScreensaverImage] = useState('/screensaver.png');
+  useEffect(() => { setScreensaverImage(trainerStatus?.screensaverUrl || '/screensaver.png'); }, [trainerStatus]);
   const [showScreensaverSettings, setShowScreensaverSettings] = useState<boolean>(false);
   const screensaverFileInputRef = useRef<HTMLInputElement>(null);
 
@@ -248,26 +224,22 @@ export function PokelarChassis({
     return () => clearInterval(interval);
   }, [isScreenOff]);
 
-  const handleSetScreensaverImage = (imgSrc: string) => {
-    setScreensaverImage(imgSrc);
-    try {
-      localStorage.setItem('pokelar_screensaver_img', imgSrc);
-    } catch (e) {
-      console.warn('Could not save screensaver image:', e);
-    }
+  const handleSetScreensaverImage = async (image: string) => {
+    await syncMyTrainerToCloudDb({ screensaverUrl: image });
+    setScreensaverImage(image);
   };
 
-  const handleCustomImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const handleCustomImageUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        handleSetScreensaverImage(reader.result);
-        pokelarAudio.playSuccessChirp();
-      }
-    };
-    reader.readAsDataURL(file);
+    try {
+      const asset = await uploadPlayerScreensaver(file);
+      setScreensaverImage(asset.url);
+      pokelarAudio.playSuccessChirp();
+    } catch (error) {
+      pokelarAudio.playFailBeep();
+      setPkmnTransferSuccess(String(error));
+    }
   };
 
   const handleToggleScreenPower = () => {
@@ -329,21 +301,7 @@ export function PokelarChassis({
       }
 
       // Save roll to centralized store so module screen immediately picks it up
-      saveModuleRoll(promptModule.id, promptDiceCount, results, successes);
-
-      // Log roll to Google Sheets if connected
-      if (accessToken && spreadsheetId) {
-        const now = new Date();
-        const dateFormatted = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
-        await logDiceRollToSheet(accessToken, spreadsheetId, {
-          timestamp: dateFormatted,
-          actionName: `Prova Modulo ${promptModule.name}`,
-          diceCount: promptDiceCount,
-          results,
-          successes,
-          outcome: successes === 0 ? '0 Successi: prova fallita o segnale disturbato.' : `${successes} Successi: parametri acquisiti.`
-        });
-      }
+      saveModuleRoll(promptModule.id, promptDiceCount, results, successes, undefined, `Prova Modulo ${promptModule.name}`);
 
       setIsPromptRolling(false);
       const modId = promptModule.id;
@@ -376,13 +334,11 @@ export function PokelarChassis({
 
   // Pokémon Transfer to another TRNR (ARCHIVE folders)
   const [transferPkmn, setTransferPkmn] = useState<PokemonMember | null>(null);
-  const [pkmnTrnrTargets, setPkmnTrnrTargets] = useState<ArchiveTrnrTarget[]>([]);
-  const [pkmnAllSpreadsheets, setPkmnAllSpreadsheets] = useState<TrnrSpreadsheetOption[]>([]);
+  const [pkmnTrnrTargets, setPkmnTrnrTargets] = useState<PeerTrainerSummary[]>([]);
   const [isLoadingPkmnTargets, setIsLoadingPkmnTargets] = useState(false);
   const [pkmnTargetsError, setPkmnTargetsError] = useState<string | null>(null);
   const [selectedPkmnTargetFolderId, setSelectedPkmnTargetFolderId] = useState<string>('');
-  const [overridePkmnTargetSheetId, setOverridePkmnTargetSheetId] = useState<string>('');
-  const [targetPkmnSlots, setTargetPkmnSlots] = useState<PkmnSheetSlotInfo[]>([]);
+  const [targetPkmnSlots, setTargetPkmnSlots] = useState<number[]>([]);
   const [isLoadingTargetSlots, setIsLoadingTargetSlots] = useState(false);
   const [targetSlotsError, setTargetSlotsError] = useState<string | null>(null);
   const [selectedTargetSlotNum, setSelectedTargetSlotNum] = useState<number | ''>('');
@@ -469,58 +425,22 @@ export function PokelarChassis({
     );
   });
 
-  // Porygon & evolutions ("Entra nel PokeLar" / "Esci dal PokeLar") persisted per sheet
-  const porygonStorageKey = `pokelar_porygon_inside_${spreadsheetId || 'local'}`;
-  const [inPokelarIds, setInPokelarIds] = useState<string[]>(() => {
-    if (typeof window === 'undefined') return [];
+  const [inPokelarIds, setInPokelarIds] = useState<string[]>([]);
+  useEffect(() => { setInPokelarIds(trainerStatus?.porygonInsideIds ?? []); }, [trainerStatus]);
+  const hostedPorygons = activeSquad.filter((pokemon) => isPorygonEvolution(pokemon) && inPokelarIds.includes(pokemon.id));
+  const saveHosted = async (ids: string[]) => {
     try {
-      const raw = localStorage.getItem(`pokelar_porygon_inside_${spreadsheetId || 'local'}`);
-      const parsed = raw ? JSON.parse(raw) : [];
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
-      return [];
-    }
-  });
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    try {
-      const raw = localStorage.getItem(porygonStorageKey);
-      const parsed = raw ? JSON.parse(raw) : [];
-      setInPokelarIds(Array.isArray(parsed) ? parsed : []);
-    } catch {
-      setInPokelarIds([]);
-    }
-  }, [porygonStorageKey]);
-
-  const hostedPorygons = activeSquad.filter(
-    (pkmn) => isPorygonEvolution(pkmn) && inPokelarIds.includes(pkmn.id)
-  );
-
-  const handleEnterPokelar = (pkmn: PokemonMember) => {
-    pokelarAudio.playInsertModule();
-    setInPokelarIds((prev) => {
-      const next = prev.includes(pkmn.id) ? prev : [...prev, pkmn.id];
-      try {
-        localStorage.setItem(porygonStorageKey, JSON.stringify(next));
-      } catch {
-        // ignore storage errors
-      }
-      return next;
-    });
+      await syncMyTrainerToCloudDb({ porygonInsideIds: ids });
+      setInPokelarIds(ids);
+    } catch (error) { setPkmnTransferSuccess(String(error)); }
   };
-
-  const handleExitPokelar = (pokemonId: string) => {
+  const handleEnterPokelar = (pokemon: PokemonMember) => {
+    pokelarAudio.playInsertModule();
+    void saveHosted([...new Set([...inPokelarIds, pokemon.id])]);
+  };
+  const handleExitPokelar = (id: string) => {
     pokelarAudio.playEjectModule();
-    setInPokelarIds((prev) => {
-      const next = prev.filter((id) => id !== pokemonId);
-      try {
-        localStorage.setItem(porygonStorageKey, JSON.stringify(next));
-      } catch {
-        // ignore storage errors
-      }
-      return next;
-    });
+    void saveHosted(inPokelarIds.filter((current) => current !== id));
   };
 
   const handleStagePokemonVital = (pkmn: PokemonMember, field: 'hp' | 'will', delta: number) => {
@@ -582,15 +502,9 @@ export function PokelarChassis({
 
     setSavingVitalsId(pkmn.id);
     try {
-      let token = accessToken;
-      if (!token) {
-        token = await getAccessToken(true);
-        if (token && onAccessTokenRefreshed) {
-          onAccessTokenRefreshed(token);
-        }
-      }
-
-      const res = await updatePokemonHpWillOnSheet(token, spreadsheetId, pkmn, updates);
+      if (!pkmn.dbId) throw new Error('Pokémon senza identificativo MariaDB.');
+      await updateMyPokemonVitalsInDb(pkmn.dbId, updates);
+      const res = { success: true, message: 'Valori salvati.' };
       if (res.success) {
         const nextHp = updates.hpCurrent ?? pkmn.hpCurrent;
         const nextWill = updates.willCurrent ?? pkmn.willCurrent;
@@ -603,10 +517,7 @@ export function PokelarChassis({
           onUpdatePokemonVitals(pkmn.id, {
             hpCurrent: nextHp,
             hpPercent: nextHpPct,
-            willCurrent: nextWill,
-            hpCurrentCell: res.hpCurrentCell ?? pkmn.hpCurrentCell,
-            willCurrentCell: res.willCurrentCell ?? pkmn.willCurrentCell,
-            pkmnSheetTitle: res.pkmnSheetTitle ?? pkmn.pkmnSheetTitle
+            willCurrent: nextWill
           });
         }
 
@@ -648,138 +559,47 @@ export function PokelarChassis({
     }
   };
 
-  const inspectTargetPkmnSheetSlots = async (sheetId: string) => {
-    if (!sheetId) {
-      setTargetPkmnSlots([]);
-      setSelectedTargetSlotNum('');
-      setTargetSlotsError(null);
-      return;
-    }
-    const token = accessToken || getCachedAccessToken();
-    if (!token) return;
-    setIsLoadingTargetSlots(true);
+  const selectTrainer = async (trainerId: string) => {
+    setSelectedPkmnTargetFolderId(trainerId);
+    setSelectedTargetSlotNum('');
+    setTargetPkmnSlots([]);
     setTargetSlotsError(null);
+    if (!trainerId) return;
+    setIsLoadingTargetSlots(true);
     try {
-      const overview = await fetchPkmnSheetSlots(token, sheetId);
-      setTargetPkmnSlots(overview.slots);
-      const firstFree =
-        overview.slots.find((s) => !s.isOccupied && s.isTemplateValid) ||
-        overview.slots.find((s) => !s.isOccupied);
-      setSelectedTargetSlotNum(firstFree ? firstFree.slotNumber : '');
-    } catch (err: any) {
-      setTargetPkmnSlots([]);
-      setSelectedTargetSlotNum('');
-      setTargetSlotsError(err?.message || 'Impossibile leggere gli slot del foglio PKMN di destinazione.');
-    } finally {
-      setIsLoadingTargetSlots(false);
-    }
+      const slots = await fetchPeerAvailableSlots(Number(trainerId));
+      setTargetPkmnSlots(slots);
+      setSelectedTargetSlotNum(slots[0] ?? '');
+    } catch (error) { setTargetSlotsError(String(error)); }
+    finally { setIsLoadingTargetSlots(false); }
   };
 
-  const loadPkmnTrnrTargets = async () => {
-    const token = accessToken || getCachedAccessToken();
-    if (!token) {
-      setPkmnTargetsError('Accesso Google richiesto per leggere le cartelle TRNR di ARCHIVE.');
-      return;
-    }
+  const handleOpenTransferPokemonModal = async (pokemon: PokemonMember) => {
+    setTransferPkmn(pokemon);
+    setTransferPkmnError(null);
     setIsLoadingPkmnTargets(true);
     setPkmnTargetsError(null);
-    setTargetPkmnSlots([]);
-    setSelectedTargetSlotNum('');
-    setTargetSlotsError(null);
     try {
-      const res = await fetchArchiveTrnrTransferTargets(
-        token,
-        spreadsheetId,
-        trainerStatus?.name,
-        spreadsheetTitle,
-        getCampaignFolderId()
-      );
-      setPkmnTrnrTargets(res.targets);
-      setPkmnAllSpreadsheets(res.allSpreadsheets);
-
-      const candidates = res.targets.filter((t) => !t.isSelf);
-      const preferred = candidates.find((t) => t.matchedSpreadsheet) || candidates[0];
-      if (preferred) {
-        setSelectedPkmnTargetFolderId(preferred.folder.id);
-        const sheetId = preferred.matchedSpreadsheet?.id || '';
-        setOverridePkmnTargetSheetId(sheetId);
-        if (sheetId) {
-          await inspectTargetPkmnSheetSlots(sheetId);
-        }
-      } else {
-        setSelectedPkmnTargetFolderId('');
-        setOverridePkmnTargetSheetId('');
-      }
-    } catch (err: any) {
-      setPkmnTargetsError(err?.message || 'Errore lettura cartelle TRNR da ARCHIVE.');
-    } finally {
-      setIsLoadingPkmnTargets(false);
-    }
-  };
-
-  const handleOpenTransferPokemonModal = (pkmn: PokemonMember) => {
-    pokelarAudio.playClick();
-    setTransferPkmn(pkmn);
-    setTransferPkmnError(null);
-    loadPkmnTrnrTargets();
+      const peers = await fetchTrainerPeersFromDb();
+      setPkmnTrnrTargets(peers);
+      await selectTrainer(peers[0] ? String(peers[0].id) : '');
+    } catch (error) { setPkmnTargetsError(String(error)); }
+    finally { setIsLoadingPkmnTargets(false); }
   };
 
   const handleConfirmTransferPokemon = async () => {
-    if (!transferPkmn) return;
-    const selectedTarget = pkmnTrnrTargets.find((t) => t.folder.id === selectedPkmnTargetFolderId);
-    const targetSheetId = overridePkmnTargetSheetId || selectedTarget?.matchedSpreadsheet?.id || '';
-    const targetTrnrName = selectedTarget?.folder.name || 'TRNR Destinatario';
-
-    if (!targetSheetId) {
-      setTransferPkmnError(`Seleziona il Foglio Google collegato a ${targetTrnrName}.`);
-      return;
-    }
-
-    if (selectedTarget && overridePkmnTargetSheetId) {
-      saveTrnrSpreadsheetMapping(selectedTarget.folder.id, overridePkmnTargetSheetId);
-    }
-
+    if (!transferPkmn?.dbId || !selectedPkmnTargetFolderId || !selectedTargetSlotNum) return;
     setIsTransferringPkmn(true);
     setTransferPkmnError(null);
     try {
-      let token = accessToken || getCachedAccessToken();
-      if (!token) {
-        token = await getAccessToken(true);
-        if (token && onAccessTokenRefreshed) {
-          onAccessTokenRefreshed(token);
-        }
-      }
-
-      const res = await transferPokemonBetweenTrnrSheets({
-        accessToken: token,
-        sourceSpreadsheetId: spreadsheetId,
-        targetSpreadsheetId: targetSheetId,
-        targetTrnrName,
-        pokemon: transferPkmn,
-        preferredTargetSlotNumber:
-          typeof selectedTargetSlotNum === 'number' ? selectedTargetSlotNum : undefined
-      });
-
-      if (!res.success) {
-        pokelarAudio.playFailBeep();
-        setTransferPkmnError(res.message);
-        return;
-      }
-
+      await transferMyPokemonToTrainer(transferPkmn.dbId, Number(selectedPkmnTargetFolderId), selectedTargetSlotNum);
       pokelarAudio.playSuccessChirp();
-      if (inPokelarIds.includes(transferPkmn.id)) {
-        handleExitPokelar(transferPkmn.id);
-      }
+      if (inPokelarIds.includes(transferPkmn.id)) handleExitPokelar(transferPkmn.id);
       onPokemonTransferred?.(transferPkmn.id);
-      setPkmnTransferSuccess(res.message);
-      setTimeout(() => setPkmnTransferSuccess(null), 5000);
+      setPkmnTransferSuccess('Trasferimento Pokémon salvato.');
       setTransferPkmn(null);
-    } catch (err: any) {
-      pokelarAudio.playFailBeep();
-      setTransferPkmnError(err?.message || 'Errore durante il trasferimento del Pokémon.');
-    } finally {
-      setIsTransferringPkmn(false);
-    }
+    } catch (error) { setTransferPkmnError(String(error)); }
+    finally { setIsTransferringPkmn(false); }
   };
 
   return (
@@ -976,7 +796,7 @@ export function PokelarChassis({
                                 ? 'bg-cyan-500 text-slate-950 shadow-[0_0_8px_rgba(6,182,212,0.5)]'
                                 : 'bg-slate-800 text-slate-300 hover:text-white'
                             }`}
-                            title="Screensaver Ufficiale Silph fornito da Google Drive"
+                            title="Screensaver ufficiale Silph"
                           >
                             <span className="w-2 h-2 rounded-full bg-cyan-400 inline-block" />
                             <span>Screensaver Originale</span>
@@ -1934,7 +1754,7 @@ export function PokelarChassis({
                                               >
                                                 Annulla
                                               </button>
-                                              {spreadsheetId ? (
+                                              {pkmn.dbId && getBackendSessionToken() ? (
                                                 <button
                                                   type="button"
                                                   onClick={() => {
@@ -1945,7 +1765,7 @@ export function PokelarChassis({
                                                   className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold text-[9px] flex items-center gap-1 cursor-pointer shadow-sm"
                                                 >
                                                   <Save className="w-3 h-3" />
-                                                  <span>Sovrascrivi su Drive</span>
+                                                  <span>Salva valori</span>
                                                 </button>
                                               ) : (
                                                 <button
@@ -1956,7 +1776,7 @@ export function PokelarChassis({
                                                   }}
                                                   className="px-2 py-1 rounded bg-cyan-950 hover:bg-cyan-900 text-cyan-300 border border-cyan-500/40 font-bold text-[9px] cursor-pointer"
                                                 >
-                                                  Collega Drive per salvare
+                                                  Allenatore non disponibile
                                                 </button>
                                               )}
                                             </div>
@@ -2029,7 +1849,7 @@ export function PokelarChassis({
                                 const movesCatalog =
                                   masterMoves && masterMoves.length > 0
                                     ? masterMoves
-                                    : getDeduplicatedMovesDatabase();
+                                    : [];
 
                                 const legendEntries: Array<{ label: string; comment: string; isFromSheet?: boolean }> = [];
                                 const legendSeen = new Set<string>();
@@ -2138,8 +1958,8 @@ export function PokelarChassis({
                                           matched?.category ||
                                           translateMoveCategoryToItalian(move.category);
 
-                                        const rawSheetAccFormula = translatePokeroleFormulaToItalian(move.accuracyFormula);
-                                        const rawSheetDmgFormula = translatePokeroleFormulaToItalian(move.damageFormula);
+                                        const rawSheetAccFormula = translatePokeroleFormulaToItalian(move.accuracyFormula ?? undefined);
+                                        const rawSheetDmgFormula = translatePokeroleFormulaToItalian(move.damageFormula ?? undefined);
 
                                         const accFormulaDisplay =
                                           matched?.accuracyFormula ||
@@ -2149,7 +1969,7 @@ export function PokelarChassis({
 
                                         const dmgFormulaDisplay =
                                           matched?.damageFormula ||
-                                          (displayCategory === 'Stato'
+                                          ((displayCategory === 'Stato' || displayCategory === 'Supporto')
                                             ? 'Nessun danno'
                                             : [
                                                 matched?.power !== undefined && matched?.power !== '--'
@@ -2164,23 +1984,23 @@ export function PokelarChassis({
 
                                         const resolvedAccDice =
                                           resolvePokeroleMoveDicePool({
-                                            formula: matched?.accuracyFormula || move.accuracyFormula,
+                                            formula: matched?.accuracyFormula || move.accuracyFormula || undefined,
                                             statHint: matched?.accuracyStat,
                                             skillHint: matched?.accuracySkill,
                                             stats: pkmn.stats,
                                             skills: pkmn.skills
-                                          }) ?? (move.accuracyDice || null);
+                                          }) ?? (matched?.sourcePage ? null : move.accuracyDice || null);
 
                                         const resolvedDmgDice =
-                                          displayCategory === 'Stato'
+                                          (displayCategory === 'Stato' || displayCategory === 'Supporto')
                                             ? null
                                             : resolvePokeroleMoveDicePool({
-                                                formula: matched?.damageFormula || move.damageFormula,
+                                                formula: matched?.damageFormula || move.damageFormula || undefined,
                                                 statHint: matched?.damageStat,
                                                 powerHint: matched?.power,
                                                 stats: pkmn.stats,
                                                 skills: pkmn.skills
-                                              }) ?? (move.damageDice || null);
+                                              }) ?? (matched?.sourcePage ? null : move.damageDice || null);
 
                                         const propTokens = splitMoveProperties(matched?.properties);
                                         const displayDescription = matched?.description;
@@ -2236,7 +2056,7 @@ export function PokelarChassis({
                                                 </span>
                                                 <span
                                                   className={`text-[9px] font-mono px-1.5 py-0.5 rounded border ${
-                                                    displayCategory === 'Fisico'
+                                                    (displayCategory === 'Fisico' || displayCategory === 'Fisica')
                                                       ? 'bg-orange-950/60 text-orange-300 border-orange-500/30'
                                                       : displayCategory === 'Speciale'
                                                       ? 'bg-blue-950/60 text-blue-300 border-blue-500/30'
@@ -2617,7 +2437,7 @@ export function PokelarChassis({
                                         const abilitiesCatalog =
                                           masterAbilities && masterAbilities.length > 0
                                             ? masterAbilities
-                                            : getDeduplicatedAbilitiesDatabase();
+                                            : [];
                                         const matched = findMatchingAbilityInEncyclopedia(ab.name, abilitiesCatalog);
                                         const displayName = matched?.name || ab.name;
                                         const displayEn =
@@ -2783,19 +2603,19 @@ export function PokelarChassis({
 
                         <p className="text-xs text-slate-300 leading-relaxed">
                           Per visualizzare le statistiche, i parametri vitali e le mosse della tua squadra Pokémon, 
-                          effettua l'accesso con il tuo account Google e collega il foglio Google Drive con la tua scheda RPG.
+                          effettua l'accesso con il tuo account Google per accedere alla squadra.
                         </p>
 
                         <div className="p-2.5 bg-slate-950/80 rounded-lg border border-slate-800 space-y-1 text-[11px] font-mono text-slate-400">
-                          <div className="text-cyan-400 font-bold uppercase text-[10px]">Integrazioni con il tuo Foglio Google:</div>
+                          <div className="text-cyan-400 font-bold uppercase text-[10px]">Dati disponibili in PokéLar</div>
                           <div className="flex items-center gap-1.5 text-slate-300">
-                            <span className="text-emerald-400">✓</span> <span><strong>Foglio "Tiri":</strong> Registrazione automatica di tutti i tiri D6 eseguiti</span>
+                            <span className="text-emerald-400">✓</span> <span><strong>Tiri:</strong> Registrazione automatica di tutti i tiri D6 eseguiti</span>
                           </div>
                           <div className="flex items-center gap-1.5 text-slate-300">
-                            <span className="text-emerald-400">✓</span> <span><strong>Foglio "COM":</strong> Ricezione e invio messaggi radio sui 4 canali Silph</span>
+                            <span className="text-emerald-400">✓</span> <span><strong>COM:</strong> Ricezione e invio messaggi radio sui 4 canali Silph</span>
                           </div>
                           <div className="flex items-center gap-1.5 text-slate-300">
-                            <span className="text-emerald-400">✓</span> <span><strong>Foglio "PKMN":</strong> Monitoraggio continuo di PS, Volontà, Status e Mosse</span>
+                            <span className="text-emerald-400">✓</span> <span><strong>Squadra:</strong> Monitoraggio continuo di PS, Volontà, Status e Mosse</span>
                           </div>
                         </div>
 
@@ -2856,7 +2676,7 @@ export function PokelarChassis({
                       const hasHpDiff = staged.hp !== undefined && staged.hp !== confirmOverwritePkmn.hpCurrent;
                       const hasWillDiff = staged.will !== undefined && staged.will !== origWill;
                       const isSaving = savingVitalsId === confirmOverwritePkmn.id;
-                      const sheetTab = confirmOverwritePkmn.pkmnSheetTitle || 'PKMN';
+                      const sheetTab = 'Squadra MariaDB';
 
                       return (
                         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-sm">
@@ -2868,7 +2688,7 @@ export function PokelarChassis({
                                 </div>
                                 <div>
                                   <h3 className="text-sm font-bold text-slate-100">
-                                    Conferma sovrascrittura su Google Drive
+                                    Conferma aggiornamento squadra
                                   </h3>
                                   <p className="text-[11px] font-mono text-emerald-300">
                                     {confirmOverwritePkmn.name} · Foglio "{sheetTab}"
@@ -2897,7 +2717,7 @@ export function PokelarChassis({
                                 {hasHpDiff && (
                                   <div className="flex items-center justify-between">
                                     <span className="text-slate-400">
-                                      HP Current {confirmOverwritePkmn.hpCurrentCell ? `(${confirmOverwritePkmn.hpCurrentCell})` : ''}:
+                                      HP Current:
                                     </span>
                                     <span className="text-amber-300 font-bold">
                                       {confirmOverwritePkmn.hpCurrent} → {staged.hp}
@@ -2907,7 +2727,7 @@ export function PokelarChassis({
                                 {hasWillDiff && (
                                   <div className="flex items-center justify-between">
                                     <span className="text-slate-400">
-                                      WILL Current {confirmOverwritePkmn.willCurrentCell ? `(${confirmOverwritePkmn.willCurrentCell})` : ''}:
+                                      WILL Current:
                                     </span>
                                     <span className="text-cyan-300 font-bold">
                                       {origWill} → {staged.will}
@@ -2936,7 +2756,7 @@ export function PokelarChassis({
                                 className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shadow-md"
                               >
                                 <Save className="w-3.5 h-3.5" />
-                                <span>{isSaving ? 'Salvataggio su Drive...' : 'Conferma e Sovrascrivi'}</span>
+                                <span>{isSaving ? 'Salvataggio…' : 'Conferma e Sovrascrivi'}</span>
                               </button>
                             </div>
                           </div>
@@ -2944,322 +2764,32 @@ export function PokelarChassis({
                       );
                     })()}
 
-                    {/* Confirmation Modal: Transfer Pokémon Block (B2:DS19 / B21:DS38 / ...) to another TRNR */}
-                    {transferPkmn && (() => {
-                      const senderLabel = trainerStatus?.name || spreadsheetTitle || 'TRNR Attuale';
-                      const selectedTarget = pkmnTrnrTargets.find(
-                        (t) => t.folder.id === selectedPkmnTargetFolderId
-                      );
-                      const resolvedSheet =
-                        pkmnAllSpreadsheets.find((s) => s.id === overridePkmnTargetSheetId) ||
-                        selectedTarget?.matchedSpreadsheet ||
-                        null;
-                      const freeSlots = targetPkmnSlots.filter((s) => !s.isOccupied && s.isTemplateValid);
-                      const fallbackFreeSlots =
-                        freeSlots.length > 0 ? freeSlots : targetPkmnSlots.filter((s) => !s.isOccupied);
-                      const chosenDstSlot = fallbackFreeSlots.find(
-                        (s) => s.slotNumber === selectedTargetSlotNum
-                      ) || fallbackFreeSlots[0];
-
-                      const canConfirm =
-                        !isTransferringPkmn &&
-                        !isLoadingPkmnTargets &&
-                        !isLoadingTargetSlots &&
-                        Boolean(accessToken && spreadsheetId) &&
-                        Boolean(selectedTarget && !selectedTarget.isSelf) &&
-                        Boolean(overridePkmnTargetSheetId || selectedTarget?.matchedSpreadsheet?.id) &&
-                        Boolean(chosenDstSlot);
-
-                      return (
-                        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-slate-950/85 backdrop-blur-sm">
-                          <div className="w-full max-w-md bg-slate-900 border border-cyan-500/50 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] text-left">
-                            {/* Header */}
-                            <div className="p-3.5 border-b border-slate-800 bg-slate-950 flex items-center justify-between">
-                              <div className="flex items-center gap-2">
-                                <div className="w-8 h-8 rounded-lg bg-cyan-500/15 border border-cyan-500/40 flex items-center justify-center text-cyan-400">
-                                  <ArrowRightLeft className="w-4 h-4" />
-                                </div>
-                                <div>
-                                  <h3 className="text-xs font-bold text-slate-100 uppercase tracking-wider font-display">
-                                    Trasferisci Pokémon a TRNR
-                                  </h3>
-                                  <p className="text-[10px] text-slate-400 font-mono">
-                                    Trasferimento blocco completo scheda PKMN
-                                  </p>
-                                </div>
-                              </div>
-                              <button
-                                type="button"
-                                disabled={isTransferringPkmn}
-                                onClick={() => {
-                                  pokelarAudio.playClick();
-                                  setTransferPkmn(null);
-                                }}
-                                className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-slate-100 flex items-center justify-center cursor-pointer transition-colors disabled:opacity-50"
-                              >
-                                <X className="w-4 h-4" />
-                              </button>
-                            </div>
-
-                            {/* Body */}
-                            <div className="p-4 space-y-3.5 overflow-y-auto">
-                              {/* Pokémon summary */}
-                              <div className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 flex items-center gap-3">
-                                <div className="w-12 h-12 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-center shrink-0 p-1">
-                                  <img
-                                    src={getPokemonSpriteUrl(transferPkmn.dexNumber || transferPkmn.species || transferPkmn.name)}
-                                    alt={transferPkmn.name}
-                                    className="w-full h-full object-contain image-rendering-pixelated"
-                                  />
-                                </div>
-                                <div className="min-w-0 flex-1">
-                                  <div className="flex items-center gap-1.5 flex-wrap">
-                                    <span className="text-xs font-bold text-slate-100">{transferPkmn.name}</span>
-                                    {transferPkmn.slotNumber && transferPkmn.blockRange && (
-                                      <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-500/30">
-                                        Slot #{transferPkmn.slotNumber} ({transferPkmn.blockRange})
-                                      </span>
-                                    )}
-                                  </div>
-                                  <div className="text-[10px] text-slate-400 font-mono mt-0.5">
-                                    {transferPkmn.species} · HP {transferPkmn.hpCurrent}/{transferPkmn.hpMax}
-                                  </div>
-                                  <div className="text-[10px] text-slate-400 font-mono mt-0.5">
-                                    Da: <strong className="text-slate-200">{senderLabel}</strong>
-                                  </div>
-                                </div>
-                              </div>
-
-                              {(!accessToken || !spreadsheetId) && (
-                                <div className="p-3 rounded-xl bg-amber-950/60 border border-amber-500/40 text-xs text-amber-200 font-mono">
-                                  Accedi con Google e collega il tuo Foglio Google (PKMN) per trasferire un Pokémon.
-                                </div>
-                              )}
-
-                              {/* Destination TRNR selector */}
-                              {accessToken && spreadsheetId && (
-                                <div className="space-y-2">
-                                  <div className="flex items-center justify-between">
-                                    <label className="text-[11px] font-bold text-slate-200 font-mono flex items-center gap-1.5">
-                                      <Users className="w-3.5 h-3.5 text-cyan-400" />
-                                      <span>Destinatario TRNR (ARCHIVE)</span>
-                                    </label>
-                                    <button
-                                      type="button"
-                                      onClick={loadPkmnTrnrTargets}
-                                      disabled={isLoadingPkmnTargets || isTransferringPkmn}
-                                      className="text-[10px] font-mono text-cyan-400 hover:underline flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                                    >
-                                      <RefreshCw className={`w-2.5 h-2.5 ${isLoadingPkmnTargets ? 'animate-spin' : ''}`} />
-                                      <span>Aggiorna</span>
-                                    </button>
-                                  </div>
-
-                                  {isLoadingPkmnTargets ? (
-                                    <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800 text-center text-xs text-slate-400 font-mono flex items-center justify-center gap-2">
-                                      <RefreshCw className="w-3.5 h-3.5 animate-spin text-cyan-400" />
-                                      <span>Lettura cartelle TRNR in ARCHIVE...</span>
-                                    </div>
-                                  ) : pkmnTargetsError ? (
-                                    <div className="p-3 rounded-xl bg-rose-950/60 border border-rose-500/40 text-xs text-rose-300 font-mono">
-                                      {pkmnTargetsError}
-                                    </div>
-                                  ) : pkmnTrnrTargets.length === 0 ? (
-                                    <div className="p-3 rounded-xl bg-amber-950/50 border border-amber-500/40 text-xs text-amber-300 font-mono">
-                                      Nessuna cartella TRNR trovata in ARCHIVE.
-                                    </div>
-                                  ) : (
-                                    <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
-                                      {pkmnTrnrTargets.map((target) => {
-                                        const isSelected = target.folder.id === selectedPkmnTargetFolderId;
-                                        return (
-                                          <button
-                                            key={target.folder.id}
-                                            type="button"
-                                            disabled={target.isSelf || isTransferringPkmn}
-                                            onClick={() => {
-                                              pokelarAudio.playClick();
-                                              setSelectedPkmnTargetFolderId(target.folder.id);
-                                              const nextSheetId = target.matchedSpreadsheet?.id || '';
-                                              setOverridePkmnTargetSheetId(nextSheetId);
-                                              setTransferPkmnError(null);
-                                              inspectTargetPkmnSheetSlots(nextSheetId);
-                                            }}
-                                            className={`w-full text-left p-2.5 rounded-xl border transition-all flex items-center justify-between gap-2 ${
-                                              target.isSelf
-                                                ? 'bg-slate-950/40 border-slate-800/60 opacity-50 cursor-not-allowed'
-                                                : isSelected
-                                                  ? 'bg-cyan-950/60 border-cyan-400 text-slate-100 shadow-sm cursor-pointer'
-                                                  : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 text-slate-300 cursor-pointer'
-                                            }`}
-                                          >
-                                            <div className="min-w-0">
-                                              <div className="text-xs font-bold flex items-center gap-1.5">
-                                                <span>{target.folder.name}</span>
-                                                {target.isSelf && (
-                                                  <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-slate-800 text-slate-400 border border-slate-700">
-                                                    Attuale
-                                                  </span>
-                                                )}
-                                              </div>
-                                              <div className="text-[10px] font-mono text-slate-400 truncate mt-0.5">
-                                                {target.isSelf
-                                                  ? 'Mittente corrente'
-                                                  : target.matchedSpreadsheet
-                                                    ? `Foglio: ${target.matchedSpreadsheet.name}`
-                                                    : 'Nessun foglio associato automaticamente'}
-                                              </div>
-                                            </div>
-                                            {!target.isSelf && (
-                                              <span
-                                                className={`w-3.5 h-3.5 rounded-full border shrink-0 ${
-                                                  isSelected
-                                                    ? 'bg-cyan-400 border-cyan-300'
-                                                    : 'border-slate-600'
-                                                }`}
-                                              />
-                                            )}
-                                          </button>
-                                        );
-                                      })}
-                                    </div>
-                                  )}
-
-                                  {/* Fallback manual Google Sheet association */}
-                                  {selectedTarget &&
-                                    !selectedTarget.isSelf &&
-                                    !selectedTarget.matchedSpreadsheet &&
-                                    pkmnAllSpreadsheets.length > 0 && (
-                                      <div className="p-2.5 rounded-xl bg-amber-950/40 border border-amber-500/40 space-y-1.5">
-                                        <div className="text-[10px] font-mono text-amber-300">
-                                          Seleziona il Foglio Google di{' '}
-                                          <strong>{selectedTarget.folder.name}</strong>:
-                                        </div>
-                                        <select
-                                          value={overridePkmnTargetSheetId}
-                                          onChange={(e) => {
-                                            const val = e.target.value;
-                                            setOverridePkmnTargetSheetId(val);
-                                            setTransferPkmnError(null);
-                                            inspectTargetPkmnSheetSlots(val);
-                                          }}
-                                          className="w-full bg-slate-950 border border-amber-500/40 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 font-mono focus:outline-none focus:border-cyan-400"
-                                        >
-                                          <option value="">
-                                            -- Seleziona Foglio Google di {selectedTarget.folder.name} --
-                                          </option>
-                                          {pkmnAllSpreadsheets.map((s) => (
-                                            <option key={s.id} value={s.id}>
-                                              {s.name}
-                                            </option>
-                                          ))}
-                                        </select>
-                                      </div>
-                                    )}
-
-                                  {/* Destination PKMN Slot selector */}
-                                  {resolvedSheet && (
-                                    <div className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-1.5">
-                                      <div className="text-[10px] font-mono text-slate-300 font-bold">
-                                        Slot di destinazione sul foglio PKMN di {selectedTarget?.folder.name}:
-                                      </div>
-                                      {isLoadingTargetSlots ? (
-                                        <div className="text-[11px] font-mono text-cyan-300 flex items-center gap-1.5">
-                                          <RefreshCw className="w-3 h-3 animate-spin" />
-                                          <span>Verifica slot liberi su PKMN...</span>
-                                        </div>
-                                      ) : targetSlotsError ? (
-                                        <div className="text-[11px] font-mono text-rose-300">
-                                          {targetSlotsError}
-                                        </div>
-                                      ) : fallbackFreeSlots.length === 0 ? (
-                                        <div className="text-[11px] font-mono text-rose-300">
-                                          Nessuno slot Pokémon libero trovato nella scheda PKMN di {selectedTarget?.folder.name}.
-                                        </div>
-                                      ) : (
-                                        <select
-                                          value={selectedTargetSlotNum}
-                                          onChange={(e) =>
-                                            setSelectedTargetSlotNum(
-                                              e.target.value ? parseInt(e.target.value, 10) : ''
-                                            )
-                                          }
-                                          disabled={isTransferringPkmn}
-                                          className="w-full bg-slate-900 border border-cyan-500/40 rounded-lg px-2.5 py-1.5 text-xs text-cyan-200 font-mono focus:outline-none focus:border-cyan-400"
-                                        >
-                                          {fallbackFreeSlots.map((slot) => (
-                                            <option key={slot.slotNumber} value={slot.slotNumber}>
-                                              Slot #{slot.slotNumber} ({slot.rangeBToDS}) — Libero
-                                            </option>
-                                          ))}
-                                        </select>
-                                      )}
-                                    </div>
-                                  )}
-                                </div>
-                              )}
-
-                              {/* Explicit confirmation summary */}
-                              {selectedTarget && !selectedTarget.isSelf && resolvedSheet && chosenDstSlot && (
-                                <div className="p-2.5 rounded-xl bg-cyan-950/30 border border-cyan-500/30 text-[11px] font-mono text-cyan-200 space-y-1">
-                                  <div>Confermando verranno aggiornate entrambe le schede PKMN:</div>
-                                  <div className="text-emerald-300">
-                                    + Copia blocco {transferPkmn.blockRange || 'Pokémon'} su{' '}
-                                    <strong>{selectedTarget.folder.name}</strong> in{' '}
-                                    <strong>
-                                      Slot #{chosenDstSlot.slotNumber} ({chosenDstSlot.rangeBToDS})
-                                    </strong>
-                                  </div>
-                                  <div className="text-amber-300">
-                                    − Svuota e ripristina lo slot di {transferPkmn.name} sul tuo foglio PKMN
-                                  </div>
-                                </div>
-                              )}
-
-                              {transferPkmnError && (
-                                <div className="p-2.5 rounded-xl bg-rose-950/80 border border-rose-500/50 text-xs text-rose-200 font-mono flex items-start gap-2">
-                                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-                                  <span>{transferPkmnError}</span>
-                                </div>
-                              )}
-                            </div>
-
-                            {/* Footer */}
-                            <div className="p-3.5 border-t border-slate-800 bg-slate-950 flex items-center justify-end gap-2">
-                              <button
-                                type="button"
-                                disabled={isTransferringPkmn}
-                                onClick={() => {
-                                  pokelarAudio.playClick();
-                                  setTransferPkmn(null);
-                                }}
-                                className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-mono font-bold cursor-pointer transition-colors disabled:opacity-50"
-                              >
-                                Annulla
-                              </button>
-                              <button
-                                type="button"
-                                disabled={!canConfirm}
-                                onClick={handleConfirmTransferPokemon}
-                                className="px-4 py-2 rounded-lg bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-400 hover:to-emerald-400 text-slate-950 text-xs font-mono font-bold flex items-center gap-1.5 cursor-pointer transition-all disabled:opacity-40 disabled:cursor-not-allowed"
-                              >
-                                {isTransferringPkmn ? (
-                                  <>
-                                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                                    <span>Trasferimento...</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <ArrowRightLeft className="w-3.5 h-3.5" />
-                                    <span>Conferma Trasferimento</span>
-                                  </>
-                                )}
-                              </button>
-                            </div>
-                          </div>
+                    {transferPkmn && <div className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-3">
+                      <form className="w-full max-w-md space-y-3 rounded-xl border border-cyan-500/40 bg-slate-950 p-4" onSubmit={(e) => {
+                        e.preventDefault();
+                        void handleConfirmTransferPokemon();
+                      }}>
+                        <h3 className="font-semibold text-cyan-300">Trasferisci {transferPkmn.name}</h3>
+                        <label className="block">Destinatario
+                          <select className="ml-2 rounded bg-slate-800 p-2" value={selectedPkmnTargetFolderId} onChange={(e) => void selectTrainer(e.target.value)} disabled={isLoadingTargetSlots || isTransferringPkmn}>
+                            <option value="">Seleziona allenatore</option>
+                            {pkmnTrnrTargets.map((trainer) => <option key={trainer.id} value={trainer.id}>{trainer.name}</option>)}
+                          </select>
+                        </label>
+                        <label className="block">Slot squadra
+                          <select className="ml-2 rounded bg-slate-800 p-2" value={selectedTargetSlotNum} onChange={(e) => setSelectedTargetSlotNum(Number(e.target.value) || '')} disabled={isLoadingTargetSlots || isTransferringPkmn}>
+                            {!targetPkmnSlots.length && <option value="">Nessuno slot disponibile</option>}
+                            {targetPkmnSlots.map((slot) => <option key={slot} value={slot}>{slot}</option>)}
+                          </select>
+                        </label>
+                        {(isLoadingTargetSlots || isLoadingPkmnTargets) && <p>Caricamento…</p>}
+                        {(pkmnTargetsError || targetSlotsError || transferPkmnError) && <p role="alert" className="text-rose-300">{pkmnTargetsError || targetSlotsError || transferPkmnError}</p>}
+                        <div className="flex gap-4">
+                          <button type="submit" className="text-cyan-300" disabled={!selectedTargetSlotNum || isTransferringPkmn}>Conferma trasferimento</button>
+                          <button type="button" onClick={() => setTransferPkmn(null)} disabled={isTransferringPkmn}>Annulla</button>
                         </div>
-                      );
-                    })()}
+                      </form>
+                    </div>}
                   </div>
                 )}
 
@@ -3278,11 +2808,6 @@ export function PokelarChassis({
                 {screenApp === 'archive' && (
                   <ArchiveTouchScreen
                     onBack={() => setScreenApp('home')}
-                    accessToken={accessToken || null}
-                    spreadsheetId={spreadsheetId}
-                    spreadsheetTitle={spreadsheetTitle || driveSourceInfo?.name}
-                    trainerStatus={trainerStatus}
-                    onAccessTokenRefreshed={onAccessTokenRefreshed}
                     onLaunchTest={onLaunchTest}
                     onLaunchCustomDice={onLaunchCustomDice}
                   />
@@ -3338,7 +2863,6 @@ export function PokelarChassis({
                     spreadsheetId={spreadsheetId}
                     onOpenMasterConfig={onOpenMasterConfig}
                     onSignIn={onSignIn}
-                    campaignFolderId={getCampaignFolderId()}
                   />
                 )}
 
@@ -3348,10 +2872,6 @@ export function PokelarChassis({
                     hasScan={hasScan}
                     hasTrace={hasTrace}
                     onBack={() => setScreenApp('home')}
-                    accessToken={accessToken}
-                    masterSpreadsheetId={masterSpreadsheetId}
-                    spreadsheetId={spreadsheetId}
-                    onOpenMasterConfig={onOpenMasterConfig}
                   />
                 )}
 
@@ -3366,7 +2886,7 @@ export function PokelarChassis({
                     masterSpreadsheetId={masterSpreadsheetId}
                     spreadsheetId={spreadsheetId}
                     onOpenMasterConfig={onOpenMasterConfig}
-                    isDriveConnected={Boolean(driveSourceInfo)}
+                    isDriveConnected={Boolean(trainerStatus)}
                     playerDexLevel={pokelarConfig?.dexLevel || pokelarConfig?.moduleLevels?.['DEX']}
                     hasMedModule={hasMed}
                     onSyncPokedexFromSheet={onSyncPokedexFromSheet}
@@ -3377,10 +2897,6 @@ export function PokelarChassis({
                 {screenApp === 'repair' && hasRepair && (
                   <RepairTouchScreen
                     onBack={() => setScreenApp('home')}
-                    accessToken={accessToken}
-                    masterSpreadsheetId={masterSpreadsheetId}
-                    spreadsheetId={spreadsheetId}
-                    onOpenMasterConfig={onOpenMasterConfig}
                   />
                 )}
 
@@ -3388,10 +2904,6 @@ export function PokelarChassis({
                 {screenApp === 'med' && hasMed && (
                   <MedTouchScreen
                     onBack={() => setScreenApp('home')}
-                    accessToken={accessToken}
-                    masterSpreadsheetId={masterSpreadsheetId}
-                    spreadsheetId={spreadsheetId}
-                    onOpenMasterConfig={onOpenMasterConfig}
                   />
                 )}
 
@@ -3404,7 +2916,6 @@ export function PokelarChassis({
                     spreadsheetId={spreadsheetId}
                     onOpenMasterConfig={onOpenMasterConfig}
                     onSignIn={onSignIn}
-                    campaignFolderId={getCampaignFolderId()}
                   />
                 )}
 
@@ -3412,10 +2923,6 @@ export function PokelarChassis({
                 {screenApp === 'spettrosonda' && hasSpettrosonda && (
                   <SpettrosondaTouchScreen
                     onBack={() => setScreenApp('home')}
-                    accessToken={accessToken}
-                    masterSpreadsheetId={masterSpreadsheetId}
-                    spreadsheetId={spreadsheetId}
-                    onOpenMasterConfig={onOpenMasterConfig}
                   />
                 )}
 
@@ -3424,13 +2931,8 @@ export function PokelarChassis({
                   <RocketTouchScreen
                     onBack={() => setScreenApp('home')}
                     onOpenArchive={() => setScreenApp('archive')}
-                    accessToken={accessToken || null}
-                    onAccessTokenRefreshed={onAccessTokenRefreshed}
-                    spreadsheetId={spreadsheetId}
-                    spreadsheetTitle={spreadsheetTitle || driveSourceInfo?.name}
                     trainerStatus={trainerStatus}
                     pokelarConfig={pokelarConfig}
-                    onSignIn={onSignIn}
                   />
                 )}
 

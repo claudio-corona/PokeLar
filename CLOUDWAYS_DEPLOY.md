@@ -1,88 +1,22 @@
-# Guida al Deploy su Cloudways (PHP 8 + MySQL/MariaDB) via GitHub
+# Aggiornamento PokéLar su Cloudways
 
-Questa guida spiega come pubblicare **PokéLar** sul tuo hosting **Cloudways** usando il deployment da GitHub, sostituendo completamente Firestore e Firebase Auth con **MySQL/MariaDB**, **API PHP 8 native** e **Google OAuth puro**.
+PokéLar usa PHP e MariaDB per i dati di gioco. Google OAuth usa gli scope `openid`, `email` e `profile` per l’accesso.
 
----
+## Database esistente in HeidiSQL
 
-## 1. Requisiti & Modalità di Deploy su Cloudways
+1. Esporta un backup del database MariaDB e seleziona il database PokéLar esistente. Mantieni attivi i controlli delle chiavi esterne.
+2. Apri ed esegui `database/01_upgrade_database.sql` nella sessione HeidiSQL. Il file aggiorna colonne, indici e tabelle per cataloghi, allenatori, inventari, moduli, media e Console Master.
+3. Apri ed esegui `database/02_import_encyclopedias.sql` con codifica UTF‑8. Interrompi al primo errore e usa `ROLLBACK;` nella stessa sessione se l’importazione è ancora in transazione. L’importazione mantiene gli ID, le scorte già registrate e le voci locali prive di corrispondenza.
+4. Per una nuova installazione, esegui `database/full_install.sql` sul database vuoto e poi `database/02_import_encyclopedias.sql`.
 
-1. Crea (o usa) un'applicazione **PHP Custom App** sul tuo server Cloudways (PHP **8.1+**, MariaDB **10.4+** / MySQL **8.0+**).
-2. Scegli una delle due modalità per **Deployment Via Git**:
+## Directory persistente
 
-### Opzione A (Consigliata — Zero build su Cloudways con GitHub Actions)
-1. Nel pannello GitHub del tuo repository verifica che **Settings -> Actions -> General -> Workflow permissions** sia impostato su **Read and write permissions**.
-2. Ad ogni push su `main` (o `master`), il workflow `.github/workflows/deploy-cloudways.yml` installa le dipendenze (`npm ci`), compila l'app e pubblica automaticamente tutto il contenuto pronto sul branch **`deploy`**.
-3. Su Cloudways (**Deployment Via Git**), seleziona il branch **`deploy`** e mantieni la **Webroot** predefinita:
-   ```text
-   public_html
-   ```
-   A questo punto ogni **Pull** su Cloudways aggiorna direttamente il sito compilato, la PWA, `.htaccess` e `/api/*.php`.
+Crea una directory privata adiacente a `public_html`, per esempio `/home/<app>/pokelar-media`, scrivibile dall’utente PHP della tua applicazione. In `public_html/pokelar-config.php` imposta `UPLOADS_DIR` al percorso assoluto. Conserva nella directory privata il contenuto dell’eventuale directory upload precedente, con gli stessi percorsi relativi. Lascia la webroot su `public_html/dist` e la directory media fuori dal checkout usato per Git.
 
-### Opzione B (Build manuale via SSH dal branch `main`)
-1. Se colleghi Cloudways direttamente al branch `main`, assicurati di avere **Node.js `^20.19.0` oppure `>=22.13.0`** (dichiarato in `package.json`).
-2. Imposta **Application Settings -> Webroot** su:
-   ```text
-   public_html/dist
-   ```
-3. Dopo ogni pull lancia via SSH:
-   ```bash
-   cd ~/applications/<app_id>/public_html
-   npm ci && npm run build
-   ```
+Carica i documenti tramite **Console Master → ARCHIVE**. Seleziona la cartella, la visibilità e gli allenatori assegnati. Usa cartelle con nome `PC` o prefisso `PC/` per i file destinati al terminale Rocket. Scarica, sostituisci o elimina i documenti dalla stessa schermata. La sostituzione e l’eliminazione del record conservano i file precedenti sul disco, così le copie ARCHIVE che li referenziano possono continuare a funzionare.
 
----
+## Pubblicazione
 
-## 2. Configurazione Sicura del Database e Sessioni
-
-Le credenziali MySQL e il segreto di sessione non vanno mai inseriti nel repository Git.
-
-1. Copia il file modello `public/api/config.example.php` **fuori dalla webroot**:
-   - se usi l'**Opzione A** (`deploy` su `public_html`), salvalo in `~/applications/<app_id>/pokelar-config.php`
-   - se usi l'**Opzione B** (`main` con webroot `public_html/dist`), salvalo in `~/applications/<app_id>/public_html/pokelar-config.php` (o `~/applications/<app_id>/pokelar-config.php`).
-
-   L'API PHP (`public/api/bootstrap.php`) cerca automaticamente la configurazione fuori dalla webroot (`../../pokelar-config.php` e `../../../pokelar-config.php`), oppure in `api/config.local.php`, oppure nelle variabili d'ambiente del server.
-
-2. Compila `pokelar-config.php` con i dati del pannello **Access Details -> MySQL Access** di Cloudways:
-   - `DB_HOST` (`localhost` o `127.0.0.1`)
-   - `DB_NAME`
-   - `DB_USER`
-   - `DB_PASS`
-   - `SESSION_SECRET`: stringa casuale lunga almeno 64 caratteri (es. generata con `openssl rand -hex 32`)
-   - `GOOGLE_OAUTH_CLIENT_ID`: il tuo Client ID OAuth Web Google
-   - `MASTER_EMAILS`: `['claudio.corona.1@gmail.com']`
-   - `ALLOWED_ORIGINS`: `['https://tuo-dominio-cloudways.it']`
-
----
-
-## 3. Creazione delle 21 Tabelle MySQL & Cataloghi Base
-
-1. Apri il **Database Manager (phpMyAdmin)** dal pannello Cloudways.
-2. Seleziona il database della tua app e importa il file:
-   ```text
-   database/full_install.sql
-   ```
-   Questo script crea tutte le **21 tabelle normalizzate** (`campaign_config`, `trainers`, `app_users`, `trainer_skills`, `pokemon_species`, `moves`, `move_property_notes`, `abilities`, `items`, `warehouse_items`, `mensa_items`, `trainer_pokemon`, `trainer_pokemon_moves`, `trainer_pokemon_abilities`, `trainer_inventory`, `trainer_pokedex`, `module_definitions`, `trainer_modules`, `master_module_responses`, `master_dex_target`, `archive_documents`) e pre-carica già:
-   - **1.025 specie Pokémon**
-   - **302 strumenti**, **16 articoli Magazzino Silph**, **71 mosse**, **54 abilità**
-   - **11 moduli PokéLar**, risposte predefinite, bersaglio DEX iniziale e utente Master.
-
----
-
-## 4. Configurazione Google Cloud Console (OAuth)
-
-1. Vai su **Google Cloud Console -> API e servizi -> Credenziali -> Client ID OAuth 2.0**.
-2. Aggiungi l'URL HTTPS del tuo sito Cloudways in **Origini JavaScript autorizzate**:
-   - `https://tuo-dominio-cloudways.it`
-   *(Mantieni gli eventuali URI locali/preview se testi ancora in locale.)*
-
----
-
-## 5. Verifica Rapida e Migrazione Dati Completa
-
-1. Visita `https://tuo-dominio-cloudways.it/api/health`: dovresti vedere JSON con `"ok": true`, `"dbConnected": true`, `"schemaReady": true` e i conteggi delle tabelle.
-2. Accedi sul sito con il tuo account **Master** (`claudio.corona.1@gmail.com`).
-3. Apri la **Console Master** -> tab **Migrazione Cloudways DB**:
-   - L'app legge automaticamente i vecchi dati da **Firestore** (se presenti), il **Foglio Master Google PokéLar** e tutti i **fogli TRNR / documenti ARCHIVE** trovati su Google Drive.
-   - Puoi associare direttamente ogni TRNR alla relativa **email Google** del giocatore (`app_users.trainer_id`).
-   - Clicca su **Esegui Migrazione Completa su Cloudways DB** (oppure scarica il file `.sql` generato `pokelar_migrazione_*.sql` per importarlo in phpMyAdmin).
-4. Dal tab **TRNR <-> Google** della Console Master potrai gestire in qualsiasi momento le associazioni tra account Google e profili Allenatore.
+1. Dopo le verifiche sul branch dedicato, integra le modifiche nel branch principale. Il workflow GitHub Actions pubblica la build sul branch `deploy`.
+2. Esegui il pull di `deploy` da Cloudways dopo che il workflow è completato. Mantieni la configurazione privata e la directory media.
+3. Controlla `/api/health` e verifica i valori `dbConnected: true` e `schemaReady: true`. Verifica una sessione Master e una sessione giocatore con un documento assegnato. Le origini JavaScript del client OAuth devono includere il dominio già configurato per questa applicazione.

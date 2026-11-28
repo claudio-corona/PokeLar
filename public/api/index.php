@@ -7,6 +7,11 @@ require_once __DIR__ . '/media_routes.php';
 require_once __DIR__ . '/db_ops.php';
 require_once __DIR__ . '/admin_routes.php';
 
+set_exception_handler(static function (Throwable $error): void {
+    error_log($error->__toString());
+    pokelar_json(500, ['ok' => false, 'error' => 'Operazione MariaDB non completata.']);
+});
+
 $cfg = pokelar_load_config();
 $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
 
@@ -34,7 +39,13 @@ if ($method === 'GET' && $route === '/health') {
 
         $check = $pdo->query("SHOW TABLES LIKE 'campaign_config'")->fetchColumn();
         if ($check !== false) {
-            $schemaReady = true;
+            $schemaReady = pokelar_col_exists($pdo, 'pokemon_species', 'catalog_form_key')
+                && pokelar_col_exists($pdo, 'archive_documents', 'visibility')
+                && pokelar_table_exists($pdo, 'archive_folders')
+                && pokelar_table_exists($pdo, 'media_assets');
+            if (!$schemaReady) {
+                $errorMsg = 'Schema da aggiornare con 01_upgrade_database.sql.';
+            }
             $cRow = $pdo->query("SELECT data_mode, migration_completed_at FROM campaign_config WHERE id = 'master' LIMIT 1")->fetch();
             if ($cRow) {
                 $dataMode = (string) $cRow['data_mode'];
@@ -233,7 +244,7 @@ if ($method === 'GET' && preg_match('#^/master/modules/([A-Za-z0-9_-]+)$#', $rou
     $user = pokelar_require_auth($pdo, $cfg);
     $trainerId = $user['trainer_id'] !== null ? (int) $user['trainer_id'] : null;
     $modId = strtoupper($m[1]);
-    $bootstrap = pokelar_fetch_master_bootstrap($pdo, $user['role'] === 'master', $trainerId);
+    $bootstrap = pokelar_fetch_master_bootstrap($pdo, $user['role'] === 'master', $trainerId, false);
     if ($modId === 'DEX') {
         pokelar_json(200, [
             'ok' => true,
@@ -295,11 +306,9 @@ if ($method === 'POST' && $route === '/trainers/me/sync') {
     try {
         if (!empty($body['installedSlots']) && is_array($body['installedSlots'])) {
             $pdo->prepare('UPDATE trainer_modules SET equipped_slot = NULL WHERE trainer_id = ?')->execute([$trainerId]);
-            $defCheck = $pdo->prepare('INSERT IGNORE INTO module_definitions (module_id, display_name) VALUES (?, ?)');
             $updSlot = $pdo->prepare(
-                'INSERT INTO trainer_modules (trainer_id, module_id, is_unlocked, level, equipped_slot)
-                 VALUES (?, ?, 1, 1, ?)
-                 ON DUPLICATE KEY UPDATE equipped_slot = VALUES(equipped_slot)'
+                'UPDATE trainer_modules tm JOIN module_definitions md ON md.module_id = tm.module_id
+                 SET tm.equipped_slot = ? WHERE tm.trainer_id = ? AND tm.module_id = ? AND tm.is_unlocked = 1 AND md.is_enabled = 1'
             );
             foreach ($body['installedSlots'] as $idx => $modRaw) {
                 $slotNum = $idx + 1;
@@ -308,8 +317,7 @@ if ($method === 'POST' && $route === '/trainers/me/sync') {
                     if ($modId === 'NERO') {
                         $modId = 'ROCKET';
                     }
-                    $defCheck->execute([$modId, 'Modulo ' . $modId]);
-                    $updSlot->execute([$trainerId, $modId, $slotNum]);
+                    $updSlot->execute([$slotNum, $trainerId, $modId]);
                 }
             }
         }
@@ -427,6 +435,53 @@ if ($method === 'POST' && preg_match('#^/trainers/me/pokemon/(\d+)/transfer$#', 
     pokelar_json(200, ['ok' => true, 'trainer' => pokelar_fetch_trainer_bundle($pdo, $tid, $user['role'] === 'master')]);
 }
 
+if ($method === 'GET' && preg_match('#^/trainers/peers/(\d+)/slots$#', $route, $match)) {
+    pokelar_require_auth($pdo, $cfg);
+    $query = $pdo->prepare("SELECT slot_number FROM trainer_pokemon p JOIN trainers t ON t.id = p.trainer_id
+        WHERE t.id = ? AND t.trainer_type = 'PG' AND t.is_archived = 0 AND p.is_reserve = 0");
+    $query->execute([(int) $match[1]]);
+    pokelar_json(200, ['ok' => true, 'available' => array_values(array_diff(range(1, 12), array_map('intval', $query->fetchAll(PDO::FETCH_COLUMN))))]);
+}
+
+if ($method === 'POST' && preg_match('#^/trainers/me/pokemon/(\d+)/gift$#', $route, $match)) {
+    $user = pokelar_require_auth($pdo, $cfg);
+    $body = pokelar_read_json_body();
+    $source = (int) ($user['trainer_id'] ?? 0);
+    $target = (int) ($body['targetTrainerId'] ?? 0);
+    $slot = (int) ($body['slotNumber'] ?? 0);
+    if (!$source || !$target || $source === $target || $slot < 1 || $slot > 12) {
+        pokelar_json(400, ['ok' => false, 'error' => 'Destinatario o slot non valido.']);
+    }
+    $pdo->beginTransaction();
+    try {
+        pokelar_lock_trainer_inventory($pdo, min($source, $target));
+        pokelar_lock_trainer_inventory($pdo, max($source, $target));
+        $recipient = $pdo->prepare("SELECT id FROM trainers WHERE id = ? AND trainer_type = 'PG' AND is_archived = 0");
+        $recipient->execute([$target]);
+        $occupied = $pdo->prepare('SELECT 1 FROM trainer_pokemon WHERE trainer_id = ? AND is_reserve = 0 AND slot_number = ?');
+        $occupied->execute([$target, $slot]);
+        if (!$recipient->fetchColumn() || $occupied->fetchColumn()) {
+            $pdo->rollBack();
+            pokelar_json(409, ['ok' => false, 'error' => 'Allenatore o slot non disponibile.']);
+        }
+        $update = $pdo->prepare(
+            'UPDATE trainer_pokemon SET trainer_id = ?, slot_number = ?, is_reserve = 0, held_item_id = NULL,
+                held_item_name = NULL, held_inventory_id = NULL WHERE id = ? AND trainer_id = ?'
+        );
+        $update->execute([$target, $slot, (int) $match[1], $source]);
+        if ($update->rowCount() !== 1) {
+            $pdo->rollBack();
+            pokelar_json(404, ['ok' => false, 'error' => 'Pokémon non trovato nella tua squadra.']);
+        }
+        $pdo->commit();
+        pokelar_log_operation($pdo, $user, 'transfer_pokemon', 'trainer_pokemon', $match[1], ['targetTrainerId' => $target]);
+        pokelar_json(200, ['ok' => true]);
+    } catch (Throwable $error) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $error;
+    }
+}
+
 // POST /api/trainers/me/inventory/adjust
 if ($method === 'POST' && $route === '/trainers/me/inventory/adjust') {
     $user = pokelar_require_auth($pdo, $cfg);
@@ -539,14 +594,15 @@ if ($route === '/com/messages') {
     $user = pokelar_require_auth($pdo, $cfg);
     if ($method === 'GET') {
         $channel = trim((string) ($_GET['channel'] ?? ''));
-        if ($channel !== '') {
-            $st = $pdo->prepare('SELECT * FROM com_messages WHERE channel = ? ORDER BY id ASC LIMIT 200');
-            $st->execute([$channel]);
-            $rows = $st->fetchAll();
-        } else {
-            $rows = $pdo->query('SELECT * FROM com_messages ORDER BY id DESC LIMIT 120')->fetchAll();
-            $rows = array_reverse($rows);
-        }
+        $trainerId = (int) ($user['trainer_id'] ?? 0);
+        $st = $pdo->prepare(
+            "SELECT * FROM com_messages
+             WHERE (? = '' OR channel = ?) AND
+                (recipient_trainer_id IS NULL OR ? = 'master' OR recipient_trainer_id = ? OR sender_trainer_id = ?)
+             ORDER BY id DESC LIMIT 120"
+        );
+        $st->execute([$channel, $channel, $user['role'], $trainerId, $trainerId]);
+        $rows = array_reverse($st->fetchAll());
         pokelar_json(200, ['ok' => true, 'messages' => $rows]);
     }
     if ($method === 'POST') {
@@ -556,8 +612,11 @@ if ($route === '/com/messages') {
         if ($msg === '') {
             pokelar_json(400, ['ok' => false, 'error' => 'Messaggio vuoto.']);
         }
-        $senderName = trim((string) ($b['senderName'] ?? $user['display_name'] ?? $user['email']));
+        $senderName = (string) ($user['display_name'] ?: 'Allenatore');
         $senderTrainerId = $user['trainer_id'] !== null ? (int) $user['trainer_id'] : null;
+        if ($senderTrainerId === null && $user['role'] !== 'master') {
+            pokelar_json(403, ['ok' => false, 'error' => 'Nessun allenatore collegato.']);
+        }
         $recipientTrainerId = isset($b['recipientTrainerId']) && is_numeric($b['recipientTrainerId']) ? (int) $b['recipientTrainerId'] : null;
         $isBroadcast = ($user['role'] === 'master' && !empty($b['isMasterBroadcast'])) ? 1 : 0;
 
@@ -606,31 +665,21 @@ if ($method === 'GET' && $route === '/archive/my') {
     $user = pokelar_require_auth($pdo, $cfg);
     $tid = $user['trainer_id'] !== null ? (int) $user['trainer_id'] : 0;
     $st = $pdo->prepare(
-        'SELECT DISTINCT ad.*, t.name AS owner_name
+        "SELECT ad.*, t.name AS owner_name
          FROM archive_documents ad
          LEFT JOIN trainers t ON t.id = ad.owner_trainer_id
-         LEFT JOIN archive_document_assignments ada ON ada.document_id = ad.id AND ada.trainer_id = ?
-         WHERE ad.owner_trainer_id = ? OR ada.trainer_id = ? OR (? = \'master\')
-         ORDER BY ad.id DESC'
+         WHERE ? = 'master' OR (? > 0 AND (
+           ad.visibility = 'campaign' OR ad.owner_trainer_id = ? OR EXISTS (
+             SELECT 1 FROM archive_document_assignments ada WHERE ada.document_id = ad.id AND ada.trainer_id = ?
+           )
+         ))
+         ORDER BY ad.id DESC"
     );
-    $st->execute([$tid, $tid, $tid, $user['role']]);
-    $docs = array_map(static fn(array $r) use ($user): array => [
-        'id' => (int) $r['id'],
-        'ownerTrainerId' => $r['owner_trainer_id'] !== null ? (int) $r['owner_trainer_id'] : null,
-        'ownerName' => $r['owner_name'] ?: null,
-        'title' => (string) $r['title'],
-        'category' => (string) $r['category'],
-        'folderLabel' => $r['folder_label'] ?: null,
-        'contentType' => $r['content_type'] ?: null,
-        'contentText' => $r['content_text'] ?: null,
-        'externalUrl' => $r['external_url'] ?: null,
-        'fileUrl' => !empty($r['storage_path']) ? ('/api/media/archive/' . $r['id']) : ($r['external_url'] ?: null),
-        'originalFilename' => $r['original_filename'] ?: null,
-        'fileSizeBytes' => $r['file_size_bytes'] !== null ? (int) $r['file_size_bytes'] : null,
-        'copiedFromDocId' => $r['copied_from_doc_id'] !== null ? (int) $r['copied_from_doc_id'] : null,
-        'masterNotes' => $user['role'] === 'master' ? ($r['master_notes'] ?: null) : null,
-        'createdAt' => (string) $r['created_at'],
-    ], $st->fetchAll());
+    $st->execute([$user['role'], $tid, $tid, $tid]);
+    $docs = array_map(
+        static fn(array $row): array => pokelar_archive_document_payload($row, $user['role'] === 'master'),
+        $st->fetchAll()
+    );
     pokelar_json(200, ['ok' => true, 'documents' => $docs]);
 }
 
@@ -646,20 +695,16 @@ if ($method === 'POST' && preg_match('#^/archive/(\d+)/copy$#', $route, $m)) {
     }
 
     $callerTid = $user['trainer_id'] !== null ? (int) $user['trainer_id'] : 0;
-    if ($user['role'] !== 'master') {
-        $chkAssign = $pdo->prepare('SELECT 1 FROM archive_document_assignments WHERE document_id = ? AND trainer_id = ? LIMIT 1');
-        $chkAssign->execute([$srcId, $callerTid]);
-        $isAssigned = $chkAssign->fetchColumn() !== false;
-        if ((int) ($src['owner_trainer_id'] ?? 0) !== $callerTid && !$isAssigned) {
-            pokelar_json(403, ['ok' => false, 'error' => 'Non hai accesso a questo documento ARCHIVE.']);
-        }
+    if (!pokelar_can_access_archive($pdo, $user, $src, true)) {
+        pokelar_json(403, ['ok' => false, 'error' => 'Copia del documento ARCHIVE non autorizzata.']);
     }
 
-    $targetTid = isset($body['recipientTrainerId']) && is_numeric($body['recipientTrainerId'])
-        ? (int) $body['recipientTrainerId']
-        : $callerTid;
+    $targetTid = (int) ($body['recipientTrainerId'] ?? $callerTid);
     if ($targetTid <= 0) {
-        pokelar_json(400, ['ok' => false, 'error' => 'Nessun allenatore destinatario valido per salvare la copia in ARCHIVE.']);
+        pokelar_json(400, ['ok' => false, 'error' => 'Nessun allenatore destinatario valido.']);
+    }
+    if ($user['role'] !== 'master' && $targetTid !== $callerTid && (int) $src['owner_trainer_id'] !== $callerTid) {
+        pokelar_json(403, ['ok' => false, 'error' => 'Solo il proprietario può condividere il documento.']);
     }
 
     $chkTr = $pdo->prepare('SELECT id FROM trainers WHERE id = ? AND is_archived = 0 LIMIT 1');
@@ -672,12 +717,12 @@ if ($method === 'POST' && preg_match('#^/archive/(\d+)/copy$#', $route, $m)) {
     $finalTitle = $customTitle !== '' ? $customTitle : ($src['title'] . ' (Copia)');
 
     $ins = $pdo->prepare(
-        'INSERT INTO archive_documents (owner_trainer_id, title, category, folder_label, content_type, content_text, external_url, storage_path, original_filename, file_size_bytes, copied_from_doc_id, created_by_email)
+         'INSERT INTO archive_documents (owner_trainer_id, title, category, folder_label, description, content_type, content_text, storage_path, original_filename, file_size_bytes, copied_from_doc_id, created_by_email)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
     );
     $ins->execute([
-        $targetTid, $finalTitle, $src['category'], $src['folder_label'], $src['content_type'],
-        $src['content_text'], $src['external_url'], $src['storage_path'], $src['original_filename'],
+        $targetTid, $finalTitle, $src['category'], $src['folder_label'], $src['description'],
+        $src['content_type'], $src['content_text'], $src['storage_path'], $src['original_filename'],
         $src['file_size_bytes'], $srcId, $user['email'],
     ]);
     pokelar_json(201, ['ok' => true, 'id' => (int) $pdo->lastInsertId()]);
@@ -708,8 +753,12 @@ if ($method === 'POST' && preg_match('#^/locations/loot/(\d+)/collect$#', $route
 
     $pdo->beginTransaction();
     try {
-        $q = $pdo->prepare('SELECT * FROM location_loot WHERE id = ? FOR UPDATE');
-        $q->execute([$lootId]);
+        pokelar_lock_trainer_inventory($pdo, $tid);
+        $q = $pdo->prepare(
+            "SELECT ll.* FROM location_loot ll JOIN locations l ON l.id = ll.location_id
+             WHERE ll.id = ? AND (? = 'master' OR (l.is_published = 1 AND l.is_secret = 0)) FOR UPDATE"
+        );
+        $q->execute([$lootId, $user['role']]);
         $loot = $q->fetch();
         if (!$loot || !empty($loot['is_collected'])) {
             $pdo->rollBack();
@@ -735,87 +784,150 @@ if ($method === 'POST' && preg_match('#^/locations/loot/(\d+)/collect$#', $route
     }
 }
 
-// POST /api/warehouse/adjust (aggiorna scorta Magazzino Silph atomicamente + storico)
-if ($method === 'POST' && $route === '/warehouse/adjust') {
+if ($method === 'POST' && preg_match('#^/trainers/me/inventory/(\d+)/transfer$#', $route, $match)) {
     $user = pokelar_require_auth($pdo, $cfg);
+    $sourceId = (int) ($user['trainer_id'] ?? 0);
     $body = pokelar_read_json_body();
-    $itemName = trim((string) ($body['itemName'] ?? ''));
-    $delta = (int) ($body['delta'] ?? 0);
-    if ($itemName === '' || $delta === 0) {
-        pokelar_json(400, ['ok' => false, 'error' => 'Parametri articolo o delta mancanti.']);
+    $targetId = (int) ($body['targetTrainerId'] ?? 0);
+    $quantity = (int) ($body['quantity'] ?? 0);
+    if ($sourceId <= 0 || $quantity < 1 || $targetId < 0 || $sourceId === $targetId) {
+        pokelar_json(400, ['ok' => false, 'error' => 'Trasferimento non valido.']);
     }
-
-    $slug = pokelar_slug($itemName, 'wh', 0);
-    $stmt = $pdo->prepare('SELECT id, stock_qty FROM warehouse_items WHERE slug = ? OR LOWER(item_name) = LOWER(?) LIMIT 1');
-    $stmt->execute([$slug, $itemName]);
-    $row = $stmt->fetch();
-
-    if (!$row && $delta > 0) {
-        $ins = $pdo->prepare('INSERT INTO warehouse_items (slug, item_name, category, stock_qty) VALUES (?, ?, ?, ?)');
-        $ins->execute([$slug, $itemName, 'Oggetti Restituiti', $delta]);
-        $whId = (int) $pdo->lastInsertId();
-        $pdo->prepare('INSERT INTO warehouse_movements (warehouse_item_id, item_name, trainer_id, delta_qty, reason, actor_email) VALUES (?, ?, ?, ?, ?, ?)')
-            ->execute([$whId, $itemName, $user['trainer_id'], $delta, (string) ($body['reason'] ?? 'Restituzione'), $user['email']]);
-        pokelar_json(200, ['ok' => true, 'itemName' => $itemName, 'stockQty' => $delta]);
-    }
-    if (!$row) {
-        pokelar_json(404, ['ok' => false, 'error' => 'Articolo non trovato nel Magazzino Silph DB.']);
-    }
-    if ($delta < 0 && ((int) $row['stock_qty'] + $delta) < 0) {
-        pokelar_json(409, ['ok' => false, 'error' => 'Scorta insufficiente in Magazzino per questa richiesta.']);
-    }
-
-    $newQty = max(0, (int) $row['stock_qty'] + $delta);
-    $pdo->prepare('UPDATE warehouse_items SET stock_qty = ? WHERE id = ?')->execute([$newQty, $row['id']]);
-    $pdo->prepare('INSERT INTO warehouse_movements (warehouse_item_id, item_name, trainer_id, delta_qty, reason, actor_email) VALUES (?, ?, ?, ?, ?, ?)')
-        ->execute([$row['id'], $itemName, $user['trainer_id'], $delta, (string) ($body['reason'] ?? 'Prelievo/Restituzione'), $user['email']]);
-    pokelar_json(200, ['ok' => true, 'itemName' => $itemName, 'stockQty' => $newQty]);
-}
-
-// POST /api/mensa/purchase
-if ($method === 'POST' && $route === '/mensa/purchase') {
-    $user = pokelar_require_auth($pdo, $cfg);
-    if ($user['trainer_id'] === null) {
-        pokelar_json(400, ['ok' => false, 'error' => 'Nessun allenatore collegato per ordinare in Mensa.']);
-    }
-    $tid = (int) $user['trainer_id'];
-    $b = pokelar_read_json_body();
-    $itemName = trim((string) ($b['itemName'] ?? ''));
-    $qty = max(1, (int) ($b['quantity'] ?? 1));
-    if ($itemName === '') {
-        pokelar_json(400, ['ok' => false, 'error' => 'Voce mensa mancante.']);
-    }
-    $q = $pdo->prepare('SELECT * FROM mensa_items WHERE (id = ? OR LOWER(item_name) = LOWER(?)) AND available = 1 LIMIT 1');
-    $q->execute([(int) ($b['mensaItemId'] ?? 0), $itemName]);
-    $item = $q->fetch();
-    $unitPrice = $item && preg_match('/(\d+)/', (string) ($item['price'] ?? '0'), $pm) ? (int) $pm[1] : 0;
-    $totalPrice = $unitPrice * $qty;
-
     $pdo->beginTransaction();
     try {
-        if ($totalPrice > 0) {
-            $trQ = $pdo->prepare('SELECT pokedollars FROM trainers WHERE id = ? FOR UPDATE');
-            $trQ->execute([$tid]);
-            $pd = (int) $trQ->fetchColumn();
-            if ($pd < $totalPrice) {
+        if ($targetId > 0) {
+            pokelar_lock_trainer_inventory($pdo, min($sourceId, $targetId));
+            pokelar_lock_trainer_inventory($pdo, max($sourceId, $targetId));
+            $target = $pdo->prepare('SELECT id FROM trainers WHERE id = ? AND trainer_type = \'PG\' AND is_archived = 0');
+            $target->execute([$targetId]);
+            if (!$target->fetchColumn()) {
                 $pdo->rollBack();
-                pokelar_json(409, ['ok' => false, 'error' => 'Pokédollari insufficienti per questo acquisto in Mensa.']);
+                pokelar_json(404, ['ok' => false, 'error' => 'Allenatore destinatario non disponibile.']);
             }
-            $pdo->prepare('UPDATE trainers SET pokedollars = pokedollars - ? WHERE id = ?')->execute([$totalPrice, $tid]);
+        } else {
+            pokelar_lock_trainer_inventory($pdo, $sourceId);
         }
-        if ($item && $item['stock_qty'] !== null) {
-            $newStock = max(0, (int) $item['stock_qty'] - $qty);
-            $pdo->prepare('UPDATE mensa_items SET stock_qty = ? WHERE id = ?')->execute([$newStock, $item['id']]);
+        $query = $pdo->prepare('SELECT * FROM trainer_inventory WHERE id = ? AND trainer_id = ? FOR UPDATE');
+        $query->execute([(int) $match[1], $sourceId]);
+        $item = $query->fetch();
+        if (!$item || (int) $item['quantity'] < $quantity) {
+            $pdo->rollBack();
+            pokelar_json(409, ['ok' => false, 'error' => 'Disponibilità in Borsa insufficiente.']);
         }
-        $pdo->prepare(
-            'INSERT INTO mensa_transactions (mensa_item_id, item_name, trainer_id, quantity, unit_price, total_price, actor_email)
-             VALUES (?, ?, ?, ?, ?, ?, ?)'
-        )->execute([$item['id'] ?? null, $itemName, $tid, $qty, $unitPrice, $totalPrice, $user['email']]);
+        $units = pokelar_json_decode_array($item['units_json']);
+        $selected = array_splice($units, 0, $quantity);
+        if ($targetId > 0) {
+            pokelar_append_inventory($pdo, $targetId, $item, $quantity, $item['section'], $selected ?: null);
+        } else {
+            if (((int) $item['used_count'] > 0) || array_filter($selected, static fn(array $unit): bool => (int) ($unit['usedCount'] ?? 0) > 0)) {
+                $pdo->rollBack();
+                pokelar_json(409, ['ok' => false, 'error' => 'Deposita solo unità integre in Magazzino.']);
+            }
+            $find = $pdo->prepare('SELECT id FROM warehouse_items WHERE item_name = ? LIMIT 1 FOR UPDATE');
+            $find->execute([$item['item_name']]);
+            $warehouseId = $find->fetchColumn();
+            if ($warehouseId === false) {
+                $pdo->prepare('INSERT INTO warehouse_items (slug,item_id,item_name,category,description,image_url,stock_qty) VALUES (?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id), stock_qty=stock_qty+VALUES(stock_qty)')
+                    ->execute([pokelar_slug($item['item_name']), $item['item_id'], $item['item_name'], $item['category'], $item['description'], $item['image_url'], $quantity]);
+                $warehouseId = (int) $pdo->lastInsertId();
+            } else {
+                $pdo->prepare('UPDATE warehouse_items SET stock_qty = stock_qty + ? WHERE id = ?')->execute([$quantity, $warehouseId]);
+            }
+            $pdo->prepare('INSERT INTO warehouse_movements (warehouse_item_id,item_name,trainer_id,delta_qty,reason,actor_email) VALUES (?,?,?,?,?,?)')
+                ->execute([$warehouseId, $item['item_name'], $sourceId, $quantity, 'Deposito', $user['email']]);
+        }
+
+        $remaining = (int) $item['quantity'] - $quantity;
+        if ($remaining === 0) {
+            $pdo->prepare('UPDATE trainer_pokemon SET held_inventory_id = NULL, held_item_id = NULL, held_item_name = NULL WHERE trainer_id = ? AND held_inventory_id = ?')->execute([$sourceId, $item['id']]);
+            $pdo->prepare('DELETE FROM trainer_inventory WHERE id = ?')->execute([$item['id']]);
+        } else {
+            $pdo->prepare('UPDATE trainer_inventory SET quantity = ?, units_json = ? WHERE id = ?')
+                ->execute([$remaining, pokelar_json_encode_nullable($units ?: null), $item['id']]);
+        }
+
         $pdo->commit();
-        pokelar_json(200, ['ok' => true, 'totalPrice' => $totalPrice]);
-    } catch (Throwable $e) {
-        $pdo->rollBack();
-        pokelar_json(500, ['ok' => false, 'error' => $e->getMessage()]);
+        pokelar_json(200, ['ok' => true]);
+    } catch (Throwable $error) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $error;
+    }
+}
+
+// Catalog purchases move stock, money, and inventory in a single transaction.
+if ($method === 'POST' && in_array($route, ['/warehouse/withdraw', '/mensa/purchase'], true)) {
+    $user = pokelar_require_auth($pdo, $cfg);
+    $trainerId = (int) ($user['trainer_id'] ?? 0);
+    $body = pokelar_read_json_body();
+    $name = trim((string) ($body['itemName'] ?? ''));
+    $quantity = (int) ($body['quantity'] ?? 1);
+    $section = $body['section'] ?? 'BORSA';
+    if ($trainerId <= 0 || $name === '' || $quantity < 1 || $quantity > 99 || !in_array($section, ['BORSA', 'TASCA', 'HEALING'], true)) {
+        pokelar_json(400, ['ok' => false, 'error' => 'Allenatore, articolo o quantità non validi.']);
+    }
+    $isMensa = $route === '/mensa/purchase';
+    $pdo->beginTransaction();
+    try {
+        pokelar_lock_trainer_inventory($pdo, $trainerId);
+        $query = $pdo->prepare($isMensa
+            ? 'SELECT * FROM mensa_items WHERE item_name = ? AND available = 1 LIMIT 1 FOR UPDATE'
+            : 'SELECT * FROM warehouse_items WHERE item_name = ? AND is_available = 1 LIMIT 1 FOR UPDATE');
+        $query->execute([$name]);
+        $item = $query->fetch();
+        if (!$item || ($item['stock_qty'] !== null && (int) $item['stock_qty'] < $quantity)) {
+            $pdo->rollBack();
+            pokelar_json(409, ['ok' => false, 'error' => 'Scorta insufficiente o articolo non disponibile.']);
+        }
+
+        $limit = $isMensa ? $item['daily_limit'] : $item['max_limit_per_trainer'];
+        if ($limit !== null) {
+            $count = $pdo->prepare($isMensa
+                ? 'SELECT COALESCE(SUM(quantity), 0) FROM mensa_transactions WHERE mensa_item_id = ? AND trainer_id = ? AND created_at >= CURRENT_DATE'
+                : 'SELECT COALESCE(SUM(-delta_qty), 0) FROM warehouse_movements WHERE warehouse_item_id = ? AND trainer_id = ?');
+            $count->execute([$item['id'], $trainerId]);
+            if ((int) $count->fetchColumn() + $quantity > (int) $limit) {
+                $pdo->rollBack();
+                pokelar_json(409, ['ok' => false, 'error' => 'Limite per allenatore raggiunto.']);
+            }
+        }
+
+        $unitPrice = $isMensa ? (int) preg_replace('/[^0-9]/', '', (string) ($item['price'] ?? '')) : 0;
+        $total = $unitPrice * $quantity;
+        if ($total > 0) {
+            $debit = $pdo->prepare('UPDATE trainers SET pokedollars = pokedollars - ? WHERE id = ? AND pokedollars >= ?');
+            $debit->execute([$total, $trainerId, $total]);
+            if ($debit->rowCount() !== 1) {
+                $pdo->rollBack();
+                pokelar_json(409, ['ok' => false, 'error' => 'Pokédollari insufficienti.']);
+            }
+        }
+        $stock = $item['stock_qty'] === null ? null : (int) $item['stock_qty'] - $quantity;
+        if ($isMensa) {
+            $pdo->prepare('UPDATE mensa_items SET stock_qty = ? WHERE id = ?')->execute([$stock, $item['id']]);
+            $pdo->prepare('INSERT INTO mensa_transactions (mensa_item_id, item_name, trainer_id, quantity, unit_price, total_price, actor_email) VALUES (?, ?, ?, ?, ?, ?, ?)')
+                ->execute([$item['id'], $item['item_name'], $trainerId, $quantity, $unitPrice, $total, $user['email']]);
+        } else {
+            $pdo->prepare('UPDATE warehouse_items SET stock_qty = ? WHERE id = ?')->execute([$stock, $item['id']]);
+            $pdo->prepare('INSERT INTO warehouse_movements (warehouse_item_id, item_name, trainer_id, delta_qty, reason, actor_email) VALUES (?, ?, ?, ?, ?, ?)')
+                ->execute([$item['id'], $item['item_name'], $trainerId, -$quantity, 'Prelievo', $user['email']]);
+        }
+        $catalog = $pdo->prepare('SELECT id, default_max_uses, healing_units FROM items WHERE id = ? OR name = ? ORDER BY id = ? DESC LIMIT 1');
+        $catalog->execute([$item['item_id'] ?? 0, $item['item_name'], $item['item_id'] ?? 0]);
+        $details = $catalog->fetch() ?: [];
+        $item['item_id'] = $details['id'] ?? null;
+        $item['max_uses'] = $details['default_max_uses'] ?? $details['healing_units'] ?? null;
+        $units = null;
+        if ($section === 'HEALING' && (int) $item['max_uses'] > 0) {
+            $units = array_map(static fn(int $unit): array => [
+                'unitIndex' => $unit, 'maxUses' => (int) $item['max_uses'], 'usedCount' => 0,
+            ], range(1, $quantity));
+        }
+        pokelar_append_inventory($pdo, $trainerId, $item, $quantity, $section, $units);
+        $pdo->commit();
+        pokelar_json(200, ['ok' => true, 'stockQty' => $stock, 'totalPrice' => $total, 'trainer' => pokelar_fetch_trainer_bundle($pdo, $trainerId)]);
+    } catch (Throwable $error) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $error;
     }
 }
 

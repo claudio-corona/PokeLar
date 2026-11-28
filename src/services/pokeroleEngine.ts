@@ -1,3 +1,5 @@
+import type { ItalianAbilityEntry, ItalianMoveEntry } from '../data/encyclopediaData';
+import type { PokemonSpeciesEntry } from '../types/pokelar';
 /**
  * Pokérole TTRPG Engine & Pokédex Adapter
  * Grounded in Pokérole Corebook 3.0 mechanics:
@@ -68,7 +70,7 @@ export interface PokeroleMove {
   name: string;
   italianName: string;
   type: string;
-  category: 'Fisico' | 'Speciale' | 'Supporto';
+  category: string;
   pool: string;
   damage: string;
   target: string;
@@ -77,7 +79,7 @@ export interface PokeroleMove {
 
 export interface PokeroleAbility {
   name: string;
-  type: 'Passiva' | 'Attiva' | 'Reazione';
+  type: string;
   description: string;
 }
 
@@ -853,6 +855,9 @@ export function generatePokeroleProfile(params: {
   height?: string;
   weight?: string;
   rawStats?: { name: string; value: number }[];
+  catalogSpecies?: PokemonSpeciesEntry;
+  catalogAbilities?: ItalianAbilityEntry[];
+  catalogMoves?: ItalianMoveEntry[];
   abilitiesRaw?: string[];
   rawRankNature?: string;
   dexLevel?: 1 | 2 | 3;
@@ -863,6 +868,9 @@ export function generatePokeroleProfile(params: {
     italianName = name,
     types = ['Normale'],
     rawStats = [],
+    catalogSpecies,
+    catalogAbilities = [],
+    catalogMoves = [],
     abilitiesRaw = [],
     rawRankNature = '',
     dexLevel = 2
@@ -872,7 +880,11 @@ export function generatePokeroleProfile(params: {
   const { matchedRank, matchedNature } = parseRankAndNatureFromText(rawRankNature);
 
   // 2. Compute Species Base Attributes (Official Pokérole 3.0 species base attributes)
-  const baseAttributes = calculateBaseAttributes(name, rawStats, dexNumber);
+  const base = catalogSpecies?.baseStats;
+  const baseAttributes = catalogSpecies
+    ? { strength: Number(base?.str ?? 0), dexterity: Number(base?.dex ?? 0),
+        vitality: Number(base?.vit ?? 0), special: Number(base?.spe ?? 0), insight: Number(base?.ins ?? 0) }
+    : calculateBaseAttributes(name, rawStats, dexNumber);
 
   // 3. Distribute Rank Bonus Attribute Points based on Rank & Nature
   // Seed ensures the same specimen always has the same stats
@@ -929,7 +941,7 @@ export function generatePokeroleProfile(params: {
 
   // 4. Derived Combat Vitals (Pokérole Corebook 3.0)
   // HP = Vitality + Base HP from Rank/Size
-  const maxHp = finalAttributes.vitality + matchedRank.hpBaseBonus;
+  const maxHp = catalogSpecies?.baseHp ?? (finalAttributes.vitality + matchedRank.hpBaseBonus);
   // Willpower = Insight + 2
   const willpower = finalAttributes.insight + 2;
   // Physical Def = Vitality
@@ -951,7 +963,12 @@ export function generatePokeroleProfile(params: {
 
   // 5. Abilities with Rich RPG Descriptions
   const abilities: PokeroleAbility[] = [];
-  if (abilitiesRaw && abilitiesRaw.length > 0) {
+  if (catalogSpecies) {
+    for (const name of catalogSpecies.abilities ?? []) {
+      const entry = catalogAbilities.find((ability) => [ability.name, ability.nameEn].some((label) => label?.toLowerCase() === name.toLowerCase()));
+      abilities.push({ name: entry?.name ?? name, type: entry?.type ?? '', description: entry?.mechanicalEffects ?? entry?.description ?? '' });
+    }
+  } else if (abilitiesRaw && abilitiesRaw.length > 0) {
     for (const ab of abilitiesRaw) {
       const slug = ab.toLowerCase().replace(/[\s-]/g, '_');
       const foundDesc = POKEROLE_ABILITY_DESCRIPTIONS[slug];
@@ -985,7 +1002,22 @@ export function generatePokeroleProfile(params: {
   const normName = name.toLowerCase();
   const primaryType = types[0] || 'Normale';
 
-  if (normName.includes('scyther')) {
+  if (catalogSpecies) {
+    const seen = new Set<string>();
+    for (const rank of catalogSpecies.learnset ?? []) {
+      if (typeof rank === 'string' || !Array.isArray(rank.moves)) continue;
+      for (const name of rank.moves) {
+        const key = String(name).trim().toLowerCase();
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        const entry = catalogMoves.find((move) => [move.name, move.nameEn].some((label) => label?.toLowerCase() === key));
+        moves.push({
+          name: String(name), italianName: entry?.name ?? String(name), type: entry?.type ?? '', category: entry?.category ?? '',
+          pool: entry?.accuracyFormula ?? '', damage: entry?.damageFormula ?? '', target: entry?.target ?? '', effect: entry?.effect ?? ''
+        });
+      }
+    }
+  } else if (normName.includes('scyther')) {
     const scytherMovePool = [
       POKEROLE_MOVES_LIBRARY.quick_attack,
       POKEROLE_MOVES_LIBRARY.wing_attack,

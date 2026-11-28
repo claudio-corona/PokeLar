@@ -49,12 +49,9 @@ import {
 } from '../data/pokeroleItemsDatabase';
 import {
   MasterEncyclopediasData,
-  MensaItemEntry,
-  getDeduplicatedMovesDatabase,
-  getDeduplicatedAbilitiesDatabase,
-  enrichWarehouseItemsWithEncyclopedia
-} from '../services/adminMasterSheet';
-import { BorsaItem, SheetItemCatalogEntry } from '../services/googleDrivePokemon';
+  MensaItemEntry
+} from '../services/masterCatalog';
+import type { BorsaItem, ItemCatalogEntry } from '../types/pokelar';
 import { normalizeItemKey } from '../services/pokeApiItemService';
 import { AddToBagConfirmModal } from './AddToBagConfirmModal';
 
@@ -86,7 +83,7 @@ export type DatasheetViewMode = 'datasheet' | 'items_catalog';
 interface SilphDatasheetModalProps {
   onClose?: () => void;
   onSelectPreset?: (presetIndex: number) => void;
-  itemCatalog?: SheetItemCatalogEntry[];
+  itemCatalog?: ItemCatalogEntry[];
   initialTab?: DatasheetTab;
   viewMode?: DatasheetViewMode;
   accessToken?: string | null;
@@ -97,7 +94,7 @@ interface SilphDatasheetModalProps {
   onRefreshMasterEncyclopedias?: () => Promise<void> | void;
   onOpenMasterConfig?: () => void;
   borsaItems?: BorsaItem[];
-  onBorsaItemsChange?: (items: BorsaItem[]) => void;
+  onBorsaItemsChange?: (items: BorsaItem[], alreadySaved?: boolean) => void | Promise<void>;
 }
 
 export function SilphDatasheetModal({ 
@@ -133,19 +130,20 @@ export function SilphDatasheetModal({
   const [selectedWarehouseReparto, setSelectedWarehouseReparto] = useState<string>('Tutti');
 
   // --- FILTRI MENSA ---
+  const [isMensaPurchase, setIsMensaPurchase] = useState(false);
   const [mensaSearch, setMensaSearch] = useState('');
   const [selectedMensaCategory, setSelectedMensaCategory] = useState<string>('Tutti');
 
   // --- FILTRI MOSSE ---
   const [moveSearch, setMoveSearch] = useState('');
   const [selectedMoveType, setSelectedMoveType] = useState<string>('Tutti');
-  const [selectedMoveCategory, setSelectedMoveCategory] = useState<'Tutte' | 'Fisico' | 'Speciale' | 'Stato'>('Tutte');
+  const [selectedMoveCategory, setSelectedMoveCategory] = useState<string>('Tutte');
   const [showMovePropertyLegend, setShowMovePropertyLegend] = useState(false);
   const [expandedMovePropKey, setExpandedMovePropKey] = useState<string | null>(null);
 
   // --- FILTRI ABILITÀ ---
   const [abilitySearch, setAbilitySearch] = useState('');
-  const [selectedAbilityType, setSelectedAbilityType] = useState<'Tutte' | 'Passiva' | 'Attiva' | 'Reazione'>('Tutte');
+  const [selectedAbilityType, setSelectedAbilityType] = useState<string>('Tutte');
 
   const isMasterItemsLive = Boolean(
     masterEncyclopedias?.tabsConnected?.items &&
@@ -205,39 +203,10 @@ export function SilphDatasheetModal({
 
   // Elenco Unico Strumenti:
   // Priorità al Foglio Google Master ("Enciclopedia Strumenti"), altrimenti Foglio Item giocatore o fallback Pokérole
-  const combinedItems = useMemo<ItalianItemEntry[]>(() => {
-    if (isMasterItemsLive && masterEncyclopedias?.items) {
-      return masterEncyclopedias.items;
-    }
-    return buildUnifiedEncyclopediaItems(itemCatalog);
-  }, [isMasterItemsLive, masterEncyclopedias?.items, itemCatalog]);
-
-  // Elenco Magazzino Silph (collegato al tab "Magazzino Silph" del Foglio Master se presente)
-  const warehouseItems = useMemo<MagazzinoSilphItem[]>(() => {
-    if (isMasterWarehouseLive && masterEncyclopedias?.warehouse) {
-      return enrichWarehouseItemsWithEncyclopedia(
-        masterEncyclopedias.warehouse,
-        combinedItems
-      );
-    }
-    return buildMagazzinoSilphItems(combinedItems);
-  }, [isMasterWarehouseLive, masterEncyclopedias?.warehouse, combinedItems]);
-
-  // Mosse attive (da Foglio Google Master "Enciclopedia Mosse" o fallback locale deduplicato)
-  const activeMoves = useMemo<ItalianMoveEntry[]>(() => {
-    if (isMasterMovesLive && masterEncyclopedias?.moves) {
-      return masterEncyclopedias.moves;
-    }
-    return getDeduplicatedMovesDatabase();
-  }, [isMasterMovesLive, masterEncyclopedias?.moves]);
-
-  // Abilità attive (da Foglio Google Master "Enciclopedia Abilità" o fallback locale deduplicato)
-  const activeAbilities = useMemo<ItalianAbilityEntry[]>(() => {
-    if (isMasterAbilitiesLive && masterEncyclopedias?.abilities) {
-      return masterEncyclopedias.abilities;
-    }
-    return getDeduplicatedAbilitiesDatabase();
-  }, [isMasterAbilitiesLive, masterEncyclopedias?.abilities]);
+  const combinedItems = masterEncyclopedias?.items ?? [];
+  const warehouseItems = masterEncyclopedias?.warehouse ?? [];
+  const activeMoves = masterEncyclopedias?.moves ?? [];
+  const activeAbilities = masterEncyclopedias?.abilities ?? [];
 
   const warehouseReparti = useMemo(() => {
     const set = new Set<string>();
@@ -392,6 +361,8 @@ export function SilphDatasheetModal({
           move.properties,
           move.comments,
           move.target,
+          move.reaction ?? undefined,
+          move.moveGroup ?? undefined,
           move.accuracyFormula,
           move.accuracyStat,
           move.accuracySkill,
@@ -435,7 +406,7 @@ export function SilphDatasheetModal({
     'Tutti',
     'Normale', 'Fuoco', 'Acqua', 'Erba', 'Elettro', 'Ghiaccio',
     'Lotta', 'Veleno', 'Terra', 'Volante', 'Psico', 'Coleottero',
-    'Roccia', 'Spettro', 'Drago', 'Buio', 'Acciaio', 'Folletto'
+    'Roccia', 'Spettro', 'Drago', 'Buio', 'Acciaio', 'Folletto', 'Senza tipo'
   ];
 
   return (
@@ -1028,7 +999,7 @@ export function SilphDatasheetModal({
                               setAddModalItem(item);
                             }}
                             className="min-h-[36px] px-2.5 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-300 border border-emerald-500/40 text-[11px] font-mono font-bold flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap shrink-0"
-                            title="Aggiungi nella Borsa e sincronizza sul Foglio Google"
+                            title="Aggiungi alla Borsa"
                           >
                             <Plus className="w-3.5 h-3.5" />
                             <span>Borsa</span>
@@ -1156,7 +1127,7 @@ export function SilphDatasheetModal({
               )}
               <span className={isMasterWarehouseLive ? 'text-cyan-300 font-semibold' : 'text-emerald-300 font-semibold'}>
                 {isMasterWarehouseLive
-                  ? `Foglio Master · ${warehouseItems.length} articoli`
+                  ? `MariaDB · ${warehouseItems.length} articoli`
                   : `${warehouseItems.length} articoli di reparto`}
               </span>
             </div>
@@ -1375,7 +1346,7 @@ export function SilphDatasheetModal({
                 <>
                   <FileSpreadsheet className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
                   <span className="text-cyan-300 font-semibold">
-                    Foglio Master · {mensaItems.length} voci
+                    MariaDB · {mensaItems.length} voci
                   </span>
                 </>
               ) : (
@@ -1453,14 +1424,16 @@ export function SilphDatasheetModal({
                             onClick={() => {
                               pokelarAudio.playClick();
                               setAddModalFromWarehouse(false);
-                              setAddModalWarehouseStock(undefined);
+                              setIsMensaPurchase(true);
+                              setAddModalWarehouseStock(item.scorta);
                               setAddModalItem(item);
                             }}
                             className="min-h-[36px] px-2.5 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-300 border border-emerald-500/40 text-[11px] font-mono font-bold flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap shrink-0"
-                            title="Aggiungi nella Borsa e sincronizza sul Foglio Google"
+                            title="Acquista e aggiungi alla Borsa"
+                            disabled={item.scorta === 0}
                           >
                             <Plus className="w-3.5 h-3.5" />
-                            <span>Borsa</span>
+                            <span>Acquista</span>
                           </button>
                         </div>
                         <div className="flex items-center gap-1.5 mt-1 flex-wrap">
@@ -1580,7 +1553,7 @@ export function SilphDatasheetModal({
 
             {/* Move Category Filter */}
             <div className="flex items-center gap-1.5 shrink-0 bg-slate-900 p-1 rounded-lg border border-slate-800 text-[11px] font-mono">
-              {(['Tutte', 'Fisico', 'Speciale', 'Stato'] as const).map((cat) => (
+              {['Tutte', ...new Set(activeMoves.map((move) => move.category))].map((cat) => (
                 <button
                   key={cat}
                   onClick={() => {
@@ -1593,9 +1566,9 @@ export function SilphDatasheetModal({
                       : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  {cat === 'Fisico' && '💥 '}
+                  {(cat === 'Fisico' || cat === 'Fisica') && '💥 '}
                   {cat === 'Speciale' && '🌀 '}
-                  {cat === 'Stato' && '🛡️ '}
+                  {(cat === 'Stato' || cat === 'Supporto') && '🛡️ '}
                   {cat}
                 </button>
               ))}
@@ -1659,7 +1632,7 @@ export function SilphDatasheetModal({
                 {isMasterMovesLive && <FileSpreadsheet className="w-3.5 h-3.5 text-cyan-400" />}
                 <span>
                   {isMasterMovesLive
-                    ? `Collegato a "Enciclopedia Mosse" (Foglio Master · agg. ${masterEncyclopedias?.lastUpdated})`
+                    ? `Collegato a "Enciclopedia Mosse" (MariaDB · agg. ${masterEncyclopedias?.lastUpdated})`
                     : 'Parametri calibrati per GDR Pokérole & Console'}
                 </span>
               </span>
@@ -1736,7 +1709,7 @@ export function SilphDatasheetModal({
                   : String(move.accuracy ?? '--'));
               const dmgRollDisplay =
                 move.damageFormula ||
-                (move.category === 'Stato'
+                ((move.category === 'Stato' || move.category === 'Supporto')
                   ? 'Nessun danno'
                   : [move.power !== '--' && move.power !== undefined ? String(move.power) : '', move.damageStat]
                       .filter(Boolean)
@@ -1787,7 +1760,7 @@ export function SilphDatasheetModal({
                         </span>
                         <span
                           className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${
-                            move.category === 'Fisico'
+                            (move.category === 'Fisico' || move.category === 'Fisica')
                               ? 'bg-orange-950/60 text-orange-300 border-orange-500/30'
                               : move.category === 'Speciale'
                               ? 'bg-blue-950/60 text-blue-300 border-blue-500/30'
@@ -1817,6 +1790,11 @@ export function SilphDatasheetModal({
                         <div className="font-bold text-slate-100 mt-0.5 leading-snug">
                           {accRollDisplay}
                         </div>
+                        {move.accuracyPenalty && (
+                          <div className="text-[9px] text-slate-400 mt-0.5">
+                            Penalità: {move.accuracyPenalty}
+                          </div>
+                        )}
                         {(move.accuracyStat || move.accuracySkill) && (
                           <div className="text-[9px] text-slate-400 mt-0.5">
                             {[move.accuracyStat, move.accuracySkill].filter(Boolean).join(' · ')}
@@ -1837,6 +1815,13 @@ export function SilphDatasheetModal({
                         </div>
                       </div>
                     </div>
+
+                    {(move.reaction || move.moveGroup || move.sourcePage) && (
+                      <div className="text-[10px] text-slate-400">
+                        {[move.reaction && `Reazione: ${move.reaction}`, move.moveGroup,
+                          move.sourcePage && `p. ${move.sourcePage}`].filter(Boolean).join(' · ')}
+                      </div>
+                    )}
 
                     {/* Proprietà Mossa con significato (da glossario o commenti foglio) */}
                     {propTokens.length > 0 && (
@@ -1973,7 +1958,7 @@ export function SilphDatasheetModal({
 
             {/* Ability Type Filter */}
             <div className="flex items-center gap-1.5 shrink-0 bg-slate-900 p-1 rounded-lg border border-slate-800 text-[11px] font-mono">
-              {(['Tutte', 'Passiva', 'Attiva', 'Reazione'] as const).map((typ) => (
+              {['Tutte', ...new Set(activeAbilities.map((ability) => ability.type))].map((typ) => (
                 <button
                   key={typ}
                   onClick={() => {
@@ -2004,7 +1989,7 @@ export function SilphDatasheetModal({
               {isMasterAbilitiesLive && <FileSpreadsheet className="w-3.5 h-3.5 text-cyan-400" />}
               <span>
                 {isMasterAbilitiesLive
-                  ? `Collegato a "Enciclopedia Abilità" (Foglio Master · agg. ${masterEncyclopedias?.lastUpdated})`
+                  ? `Collegato a "Enciclopedia Abilità" (MariaDB · agg. ${masterEncyclopedias?.lastUpdated})`
                   : 'Regole e inneschi di attivazione per sessioni GDR'}
               </span>
             </span>
@@ -2054,6 +2039,13 @@ export function SilphDatasheetModal({
                       </span>
                     </div>
                   )}
+
+                  {ab.mechanicalEffects && (
+                    <p className="text-[11px] text-slate-300 mt-2.5 leading-relaxed whitespace-pre-line">
+                      {ab.mechanicalEffects}
+                    </p>
+                  )}
+                  {ab.sourcePage && <span className="text-[10px] text-slate-400">p. {ab.sourcePage}</span>}
 
                   {/* Description */}
                   {ab.description && ab.description.trim() ? (
@@ -2109,18 +2101,17 @@ export function SilphDatasheetModal({
         isOpen={Boolean(addModalItem)}
         onClose={() => {
           setAddModalItem(null);
+          setIsMensaPurchase(false);
           setAddModalFromWarehouse(false);
           setAddModalWarehouseStock(undefined);
         }}
-        accessToken={accessToken}
-        spreadsheetId={spreadsheetId}
-        spreadsheetTitle={spreadsheetTitle}
-        masterSpreadsheetId={masterSpreadsheetId}
         isFromWarehouse={addModalFromWarehouse}
+        isFromMensa={isMensaPurchase}
+        mensaPrice={isMensaPurchase ? Number((addModalItem?.cost ?? '').replace(/\D/g, '')) : 0}
         availableWarehouseStock={addModalWarehouseStock}
         currentItems={borsaItems}
-        onItemsUpdated={(nextItems, msg) => {
-          onBorsaItemsChange?.(nextItems);
+        onItemsUpdated={async (nextItems, msg, alreadySaved) => {
+          await onBorsaItemsChange?.(nextItems, alreadySaved);
           setBagNotice(msg);
           setTimeout(() => setBagNotice(null), 4500);
         }}

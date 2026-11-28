@@ -23,8 +23,8 @@ export interface ItalianMoveEntry {
   id: string;
   name: string;
   nameEn?: string;
-  type: 'Normale' | 'Fuoco' | 'Acqua' | 'Erba' | 'Elettro' | 'Ghiaccio' | 'Lotta' | 'Veleno' | 'Terra' | 'Volante' | 'Psico' | 'Coleottero' | 'Roccia' | 'Spettro' | 'Drago' | 'Acciaio' | 'Buio' | 'Folletto';
-  category: 'Fisico' | 'Speciale' | 'Stato';
+  type: 'Normale' | 'Fuoco' | 'Acqua' | 'Erba' | 'Elettro' | 'Ghiaccio' | 'Lotta' | 'Veleno' | 'Terra' | 'Volante' | 'Psico' | 'Coleottero' | 'Roccia' | 'Spettro' | 'Drago' | 'Acciaio' | 'Buio' | 'Folletto' | 'Senza tipo';
+  category: 'Fisico' | 'Speciale' | 'Stato' | 'Fisica' | 'Supporto' | 'Come la mossa di base' | 'Fisica o speciale' | 'Speciale o fisica';
   power: number | string;
   accuracy: number | string;
   pp: number;
@@ -35,6 +35,10 @@ export interface ItalianMoveEntry {
   accuracyStat?: string;
   accuracySkill?: string;
   accuracyFormula?: string;
+  accuracyPenalty?: string | null;
+  reaction?: string | null;
+  moveGroup?: string | null;
+  sourcePage?: string | null;
   damageStat?: string;
   damageFormula?: string;
   properties?: string;
@@ -45,9 +49,11 @@ export interface ItalianAbilityEntry {
   id: string;
   name: string;
   nameEn?: string;
-  type: 'Passiva' | 'Attiva' | 'Reazione';
+  type: 'Passiva' | 'Attiva' | 'Reazione' | 'Comune' | 'Unica';
   trigger: string;
   description: string;
+  mechanicalEffects?: string | null;
+  sourcePage?: string | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -1723,7 +1729,7 @@ function lookupPokeroleTokenValue(
   if (norm === 'channel' || norm === 'canalizzare' || norm === 'canalizzazione') {
     return skills?.channel ?? 0;
   }
-  if (norm === 'clash' || norm === 'scontro' || norm === 'parata') {
+  if (norm === 'clash' || norm === 'scontro' || norm === 'parata' || norm === 'contrasto') {
     return skills?.clash ?? 0;
   }
   if (norm === 'evasion' || norm === 'evasione' || norm === 'schivata') {
@@ -1770,53 +1776,27 @@ export function resolvePokeroleMoveDicePool(params: {
 
   const combinedSource =
     (formula && formula.trim()) ||
-    [statHint, skillHint].filter((x) => x && x.trim() && x.trim() !== '-').join(' + ');
+    (skillHint ? [statHint, skillHint].filter((x) => x && x.trim() && x.trim() !== '-').join(' + ') : '');
 
   if (combinedSource) {
-    const cleaned = combinedSource.replace(/\(.*?\)/g, ' ');
-    const parts = cleaned.split('+').map((p) => p.trim()).filter(Boolean);
-    let total = 0;
-    let resolvedAny = false;
-
-    for (const part of parts) {
-      const val = lookupPokeroleTokenValue(part, stats, skills);
-      if (val !== null) {
-        total += val;
-        resolvedAny = true;
-      } else {
-        const normPart = part
-          .normalize('NFD')
-          .replace(/[\u0300-\u036f]/g, '')
-          .trim()
-          .toLowerCase();
-        const numMatch = part.match(/\b(\d+)\b/);
-        if (numMatch && !part.toLowerCase().includes('d6')) {
-          total += parseInt(numMatch[1], 10);
-          resolvedAny = true;
-        } else if (
-          normPart === 'potenza' ||
-          normPart === 'power' ||
-          normPart === 'danno' ||
-          normPart === 'danno base' ||
-          normPart === 'potenza base'
-        ) {
-          const powNum =
-            typeof powerHint === 'number'
-              ? powerHint
-              : /^\d+$/.test(String(powerHint || '').trim())
-              ? parseInt(String(powerHint).trim(), 10)
-              : null;
-          if (powNum !== null) {
-            total += powNum;
-            resolvedAny = true;
-          }
+    const terms = combinedSource.split('+');
+    const power = String(powerHint ?? '').trim();
+    const values = terms.map((term) => {
+      const alternatives = term.trim().replace(/^\(([^()]*)\)$/, '$1').split(/\s+(?:o|or)\s+/i);
+      const resolved = alternatives.flatMap((alternative) => {
+        if (/^(?:potenza(?: base)?|power|danno(?: base)?)$/i.test(alternative.trim())) {
+          return /^\d+$/.test(power) ? [Number(power)] : [];
         }
-      }
+        const value = lookupPokeroleTokenValue(alternative, stats, skills);
+        return value === null ? [] : [value];
+      });
+      return resolved.length > 0 ? Math.max(...resolved) : null;
+    });
+    if (values.every((value) => value !== null)) {
+      const total = values.reduce((sum, value) => sum + value, 0);
+      if (total > 0) return total;
     }
-
-    if (resolvedAny && total > 0) {
-      return total;
-    }
+    if (formula?.trim()) return null;
   }
 
   // Secondary fallback: statHint + numeric powerHint (useful for Damage formulas)

@@ -176,8 +176,8 @@ export function DiceSimulatorModal({
       const isCustomMoveRoll = Boolean(actionTitle);
       let didLog = false;
       if (!isCustomMoveRoll) {
-        saveModuleRoll(activeMod.id, count, rolled, successes, timeStr, rollActionName);
-        didLog = true;
+        const record = saveModuleRoll(activeMod.id, count, rolled, successes, timeStr, rollActionName);
+        didLog = (await record.persisted) ?? false;
       } else {
         didLog = await logDiceRollToCloudDb({
           moduleId: activeMod.id,

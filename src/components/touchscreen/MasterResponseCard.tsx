@@ -12,8 +12,7 @@ import {
   completeMasterTiers
 } from '../../utils/masterModuleDefaults';
 import {
-  fetchMasterModuleFromCloudDb,
-  logDiceRollToCloudDb
+  fetchMasterModuleFromCloudDb
 } from '../../services/cloudDbClient';
 import { pokelarAudio } from '../../utils/audio';
 import { getModuleRoll, saveModuleRoll } from '../../utils/moduleRollStore';
@@ -52,12 +51,10 @@ export function MasterResponseCard({
     return getModuleRoll(normId);
   });
 
-  const [tiers, setTiers] = useState<Record<number, ModuleResponseTier>>(() => {
-    return MASTER_MODULE_DEFINITIONS[normId]?.defaultTiers || {};
-  });
+  const [tiers, setTiers] = useState<Record<number, ModuleResponseTier>>({});
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [isLiveFromDb, setIsLiveFromDb] = useState<boolean>(false);
-  const [lastUpdated, setLastUpdated] = useState<string>('Precaricato');
+  const [lastUpdated, setLastUpdated] = useState<string>('Caricamento…');
 
   const [isDicePromptOpen, setIsDicePromptOpen] = useState<boolean>(false);
   const [diceCountToRoll, setDiceCountToRoll] = useState<number>(4);
@@ -75,13 +72,10 @@ export function MasterResponseCard({
 
   useEffect(() => {
     if (currentRollSuccesses !== null && currentRollSuccesses !== undefined) {
-      const rec = saveModuleRoll(
-        normId,
-        4,
-        [currentRollSuccesses >= 1 ? 5 : 2],
-        currentRollSuccesses
-      );
-      setLastRoll(rec);
+      setLastRoll({
+        successes: currentRollSuccesses, results: [], diceCount: 4,
+        timestamp: new Date().toLocaleTimeString('it-IT')
+      });
     }
   }, [currentRollSuccesses, normId]);
 
@@ -90,13 +84,13 @@ export function MasterResponseCard({
     try {
       const dbRes = await fetchMasterModuleFromCloudDb(normId, !silent);
       if (dbRes?.tiers && Object.keys(dbRes.tiers).length > 0) {
-        setTiers(completeMasterTiers(normId, dbRes.tiers));
+        setTiers(completeMasterTiers(dbRes.tiers));
         setIsLiveFromDb(true);
         setLastUpdated(dbRes.lastUpdated || 'Live MariaDB');
       } else {
-        setTiers(MASTER_MODULE_DEFINITIONS[normId]?.defaultTiers || {});
+        setTiers({});
         setIsLiveFromDb(false);
-        setLastUpdated('Campagna Standard');
+        setLastUpdated('Risposte MariaDB non disponibili');
       }
       if (!silent) {
         pokelarAudio.playSuccessChirp();
@@ -134,7 +128,7 @@ export function MasterResponseCard({
     fetchMasterModuleFromCloudDb(normId, true)
       .then((dbRes) => {
         if (dbRes?.tiers && Object.keys(dbRes.tiers).length > 0) {
-          setTiers(completeMasterTiers(normId, dbRes.tiers));
+          setTiers(completeMasterTiers(dbRes.tiers));
           setIsLiveFromDb(true);
           setLastUpdated(dbRes.lastUpdated || 'Live MariaDB');
         }
@@ -162,21 +156,6 @@ export function MasterResponseCard({
         timeStr
       );
       setLastRoll(rollRecord);
-
-      const def = MASTER_MODULE_DEFINITIONS[normId];
-      const summary =
-        succCount === 0
-          ? '0 Successi: prova fallita o segnale disturbato.'
-          : `${succCount} Successi: parametri acquisiti.`;
-
-      await logDiceRollToCloudDb({
-        moduleId: normId,
-        actionName: `Prova Modulo ${def ? def.name : normId}`,
-        diceCount: diceCountToRoll,
-        results: rolledResults,
-        successes: succCount,
-        outcome: summary
-      });
 
       setIsRollingAnimation(false);
       setIsDicePromptOpen(false);

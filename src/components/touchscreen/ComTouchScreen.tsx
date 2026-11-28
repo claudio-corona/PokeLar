@@ -13,12 +13,10 @@ import {
   ArrowLeft
 } from 'lucide-react';
 import { pokelarAudio } from '../../utils/audio';
-import { 
-  ComMessage, 
-  DEFAULT_COM_MESSAGES, 
-  fetchComMessagesFromSheet, 
-  sendComMessageToSheet 
-} from '../../services/googleDrivePokemon';
+import { fetchComMessagesFromDb, sendComMessageToDb } from '../../services/cloudDbClient';
+import { getBackendSessionToken } from '../../services/googleAuth';
+
+type ComMessage = { channel: string; sender: string; message: string; time: string };
 
 interface ComTouchScreenProps {
   onLaunchTest: (moduleId: string) => void;
@@ -58,31 +56,32 @@ export function ComTouchScreen({
   const [selectedChannelId, setSelectedChannelId] = useState<number>(1);
   const [channelFilter, setChannelFilter] = useState<'all' | number>(1);
   const [customMsg, setCustomMsg] = useState('');
-  const [messages, setMessages] = useState<ComMessage[]>(DEFAULT_COM_MESSAGES);
+  const [messages, setMessages] = useState<ComMessage[]>([]);
   const [isLoadingSheet, setIsLoadingSheet] = useState(false);
   const [isSendingSheet, setIsSendingSheet] = useState(false);
 
   const selectedChannel = RADIO_CHANNELS.find((c) => c.id === selectedChannelId) || RADIO_CHANNELS[0];
 
-  // Fetch from Google Sheet if connected
-  const loadMessagesFromSheet = async () => {
-    if (!accessToken || !spreadsheetId) return;
+  const [error, setError] = useState('');
+  const connected = Boolean(getBackendSessionToken());
+  const loadMessages = async () => {
+    if (!connected) return;
     setIsLoadingSheet(true);
+    setError('');
     try {
-      const sheetMsgs = await fetchComMessagesFromSheet(accessToken, spreadsheetId);
-      if (sheetMsgs && sheetMsgs.length > 0) {
-        setMessages(sheetMsgs);
-      }
-    } catch (e) {
-      console.warn('Could not load COM messages from Google Sheet:', e);
+      const entries = await fetchComMessagesFromDb();
+      setMessages(entries.map((row) => ({
+        channel: row.channel, sender: row.sender_name, message: row.message,
+        time: row.created_at.slice(11, 16)
+      })));
+    } catch (error) {
+      setError(String(error));
     } finally {
       setIsLoadingSheet(false);
     }
   };
 
-  useEffect(() => {
-    loadMessagesFromSheet();
-  }, [accessToken, spreadsheetId]);
+  useEffect(() => { void loadMessages(); }, [connected]);
 
   const handleSelectChannel = (channelId: number) => {
     pokelarAudio.playClick();
@@ -91,34 +90,19 @@ export function ComTouchScreen({
   };
 
   const handleSendMessage = async () => {
-    if (!customMsg.trim()) return;
-    pokelarAudio.playSuccessChirp();
-
-    const now = new Date();
-    const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-
-    const newMsg: ComMessage = {
-      channel: selectedChannel.name,
-      sender: 'PokéLar (Tu)',
-      message: customMsg.trim(),
-      time: timeStr
-    };
-
-    // Optimistically update UI and focus conversation on transmitted channel
-    setMessages((prev) => [...prev, newMsg]);
-    setChannelFilter(selectedChannel.id);
-    setCustomMsg('');
-
-    // If Google Sheet is connected, sync to sheet
-    if (accessToken && spreadsheetId) {
-      setIsSendingSheet(true);
-      try {
-        await sendComMessageToSheet(accessToken, spreadsheetId, newMsg);
-      } catch (err) {
-        console.warn('Failed to sync COM message to sheet:', err);
-      } finally {
-        setIsSendingSheet(false);
-      }
+    if (!customMsg.trim() || isSendingSheet) return;
+    setIsSendingSheet(true);
+    setError('');
+    try {
+      await sendComMessageToDb({ channel: selectedChannel.name, message: customMsg.trim() });
+      pokelarAudio.playSuccessChirp();
+      setChannelFilter(selectedChannel.id);
+      setCustomMsg('');
+      await loadMessages();
+    } catch (error) {
+      setError(String(error));
+    } finally {
+      setIsSendingSheet(false);
     }
   };
 
@@ -143,13 +127,13 @@ export function ComTouchScreen({
         </div>
 
         <div className="flex items-center gap-2">
-          {accessToken && spreadsheetId && (
+          {connected && (
             <button
               onClick={() => {
                 pokelarAudio.playClick();
-                loadMessagesFromSheet();
+                loadMessages();
               }}
-              title="Aggiorna messaggi dal foglio Google COM"
+              title="Aggiorna messaggi COM"
               className="p-1 rounded bg-slate-900 text-cyan-400 hover:text-cyan-300 border border-slate-800 hover:border-cyan-500/40 text-[10px] flex items-center gap-1 font-mono transition-colors cursor-pointer"
             >
               <RefreshCw className={`w-3 h-3 ${isLoadingSheet ? 'animate-spin' : ''}`} />
@@ -170,12 +154,13 @@ export function ComTouchScreen({
         </div>
       </div>
 
+      {error && <p role="alert" className="text-rose-300">{error}</p>}
       {/* Sync Status Banner */}
-      {accessToken && spreadsheetId ? (
+      {connected ? (
         <div className="p-1.5 px-2 bg-emerald-950/40 rounded-lg border border-emerald-500/30 flex items-center justify-between text-[10px] font-mono text-emerald-300">
           <span className="flex items-center gap-1.5 truncate">
             <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-            Sincronizzato con Foglio Google: <strong>COM</strong>
+            Database PokéLar: <strong>COM</strong>
           </span>
           <span className="text-[9px] text-slate-400 shrink-0">
             {messages.length} msg totali
@@ -183,8 +168,8 @@ export function ComTouchScreen({
         </div>
       ) : (
         <div className="p-1.5 px-2 bg-slate-900 rounded-lg border border-slate-800 flex items-center justify-between text-[10px] text-slate-400">
-          <span>Memoria locale PokéLar (Canali Silph)</span>
-          <span className="text-cyan-400 text-[9px] font-mono">Collega Drive per salvare su foglio COM</span>
+          <span>Sessione richiesta</span>
+          <span className="text-cyan-400 text-[9px] font-mono">Accedi per inviare messaggi</span>
         </div>
       )}
 

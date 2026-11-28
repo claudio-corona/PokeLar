@@ -10,7 +10,7 @@ import {
   buildUnifiedEncyclopediaItems,
   buildMagazzinoSilphItems
 } from '../src/data/pokeroleItemsDatabase';
-import { MASTER_MODULE_DEFINITIONS } from '../src/services/adminMasterSheet';
+import { MASTER_MODULE_DEFINITIONS } from '../src/utils/masterModuleDefaults';
 
 function sqlStr(val: string | null | undefined): string {
   if (val === null || val === undefined) return 'NULL';

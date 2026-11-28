@@ -2,7 +2,6 @@
 -- Charset: utf8mb4_unicode_ci
 
 SET NAMES utf8mb4;
-SET FOREIGN_KEY_CHECKS = 0;
 
 CREATE TABLE IF NOT EXISTS `campaign_config` (
   `id` VARCHAR(32) NOT NULL PRIMARY KEY,
@@ -93,13 +92,17 @@ CREATE TABLE IF NOT EXISTS `trainer_skills` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `pokemon_species` (
-  `id` INT UNSIGNED NOT NULL PRIMARY KEY,
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   `dex_number` VARCHAR(16) NOT NULL,
+  `catalog_form_key` VARCHAR(120) NOT NULL DEFAULT '',
   `name` VARCHAR(120) NOT NULL,
   `form_name` VARCHAR(120) NULL,
+  `catalog_name` VARCHAR(120) NULL,
   `gen` TINYINT UNSIGNED NOT NULL DEFAULT 1,
   `types_json` LONGTEXT NULL,
   `base_hp` INT UNSIGNED NULL,
+  `height_m` DECIMAL(8,3) UNSIGNED NULL,
+  `weight_kg` DECIMAL(8,3) UNSIGNED NULL,
   `base_stats_json` LONGTEXT NULL,
   `attr_limits_json` LONGTEXT NULL,
   `social_base_json` LONGTEXT NULL,
@@ -109,7 +112,7 @@ CREATE TABLE IF NOT EXISTS `pokemon_species` (
   `sprite_url` TEXT NULL,
   `is_custom` TINYINT(1) NOT NULL DEFAULT 0,
   `notes` TEXT NULL,
-  UNIQUE KEY `uq_species_dex` (`dex_number`),
+  UNIQUE KEY `uq_species_dex_form` (`dex_number`, `catalog_form_key`),
   KEY `idx_species_name` (`name`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -120,20 +123,24 @@ CREATE TABLE IF NOT EXISTS `moves` (
   `name_en` VARCHAR(150) NULL,
   `move_type` VARCHAR(32) NOT NULL DEFAULT 'Normale',
   `category` VARCHAR(32) NOT NULL DEFAULT 'Fisico',
-  `power` VARCHAR(32) NULL,
+  `power` VARCHAR(120) NULL,
   `accuracy` VARCHAR(64) NULL,
   `pp` INT NOT NULL DEFAULT 15,
   `priority` INT NOT NULL DEFAULT 0,
   `accuracy_stat` VARCHAR(64) NULL,
   `accuracy_skill` VARCHAR(64) NULL,
   `accuracy_formula` VARCHAR(120) NULL,
+  `accuracy_penalty` VARCHAR(64) NULL,
   `damage_stat` VARCHAR(64) NULL,
   `damage_formula` VARCHAR(120) NULL,
   `target` VARCHAR(120) NULL,
+  `reaction` VARCHAR(120) NULL,
   `effect_description` TEXT NULL,
   `short_description` TEXT NULL,
   `properties_text` VARCHAR(255) NULL,
   `properties_json` LONGTEXT NULL,
+  `move_group` VARCHAR(64) NULL,
+  `source_page` VARCHAR(16) NULL,
   `comments` TEXT NULL,
   `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   UNIQUE KEY `uq_moves_slug` (`slug`),
@@ -159,6 +166,7 @@ CREATE TABLE IF NOT EXISTS `abilities` (
   `trigger_text` VARCHAR(255) NULL,
   `description` TEXT NULL,
   `mechanical_effects` TEXT NULL,
+  `source_page` VARCHAR(16) NULL,
   `is_custom` TINYINT(1) NOT NULL DEFAULT 0,
   `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   UNIQUE KEY `uq_abilities_slug` (`slug`),
@@ -415,12 +423,18 @@ CREATE TABLE IF NOT EXISTS `master_dex_target` (
   CONSTRAINT `fk_dex_target_species` FOREIGN KEY (`species_id`) REFERENCES `pokemon_species` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS `archive_folders` (
+  `label` VARCHAR(120) NOT NULL PRIMARY KEY
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS `archive_documents` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   `owner_trainer_id` BIGINT UNSIGNED NULL,
   `title` VARCHAR(255) NOT NULL,
   `category` ENUM('pdf', 'image', 'doc', 'other') NOT NULL DEFAULT 'other',
   `folder_label` VARCHAR(120) NULL,
+  `visibility` ENUM('restricted','campaign') NOT NULL DEFAULT 'restricted',
+  `description` TEXT NULL,
   `content_type` VARCHAR(120) NULL,
   `content_text` LONGTEXT NULL,
   `external_url` TEXT NULL,
@@ -571,5 +585,3 @@ CREATE TABLE IF NOT EXISTS `media_assets` (
   `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   KEY `idx_media_type` (`asset_type`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-SET FOREIGN_KEY_CHECKS = 1;

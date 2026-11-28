@@ -1134,18 +1134,24 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
             $id = max(1026, $maxId);
         }
         $dexNum = trim((string) ($b['dexNumber'] ?? ('#' . str_pad((string) $id, 3, '0', STR_PAD_LEFT))));
+        $speciesKey = $pdo->prepare('SELECT catalog_form_key FROM pokemon_species WHERE id = ?');
+        $speciesKey->execute([$id]);
+        $formKey = $speciesKey->fetchColumn();
+        if ($formKey === false) {
+            $formKey = trim((string) ($b['formName'] ?? '')) !== '' ? 'manual-' . $id : '';
+        }
         $st = $pdo->prepare(
-            'INSERT INTO pokemon_species (id, dex_number, name, form_name, gen, types_json, base_hp, base_stats_json, attr_limits_json, social_base_json, abilities_json, learnset_json, evolution_json, sprite_url, is_custom, notes)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            'INSERT INTO pokemon_species (id, dex_number, catalog_form_key, name, form_name, gen, types_json, base_hp, base_stats_json, attr_limits_json, social_base_json, abilities_json, learnset_json, evolution_json, sprite_url, is_custom, notes, catalog_name, height_m, weight_kg)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON DUPLICATE KEY UPDATE
                dex_number = VALUES(dex_number), name = VALUES(name), form_name = VALUES(form_name), gen = VALUES(gen),
                types_json = VALUES(types_json), base_hp = VALUES(base_hp), base_stats_json = VALUES(base_stats_json),
                attr_limits_json = VALUES(attr_limits_json), social_base_json = VALUES(social_base_json),
                abilities_json = VALUES(abilities_json), learnset_json = VALUES(learnset_json),
-               evolution_json = VALUES(evolution_json), sprite_url = VALUES(sprite_url), is_custom = VALUES(is_custom), notes = VALUES(notes)'
+               evolution_json = VALUES(evolution_json), sprite_url = VALUES(sprite_url), is_custom = VALUES(is_custom), notes = VALUES(notes), catalog_name = VALUES(catalog_name), height_m = VALUES(height_m), weight_kg = VALUES(weight_kg)'
         );
         $st->execute([
-            $id, $dexNum, $name, $b['formName'] ?? null, max(1, (int) ($b['gen'] ?? 1)),
+            $id, $dexNum, $formKey, $name, $b['formName'] ?? null, max(1, (int) ($b['gen'] ?? 1)),
             pokelar_json_encode_nullable($b['types'] ?? ['Normale']),
             isset($b['baseHp']) && $b['baseHp'] !== '' ? (int) $b['baseHp'] : 4,
             pokelar_json_encode_nullable($b['baseStats'] ?? []),
@@ -1156,7 +1162,7 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
             pokelar_json_encode_nullable($b['evolution'] ?? []),
             isset($b['spriteUrl']) && $b['spriteUrl'] !== '' ? (string) $b['spriteUrl'] : null,
             !empty($b['isCustom']) ? 1 : 0,
-            $b['notes'] ?? null,
+            $b['notes'] ?? null, $b['catalogName'] ?? null, $b['heightM'] ?? null, $b['weightKg'] ?? null,
         ]);
         pokelar_log_operation($pdo, $actor, 'save_species', 'pokemon_species', (string) $id, ['name' => $name]);
         pokelar_json(200, ['ok' => true, 'id' => $id]);
@@ -1175,11 +1181,14 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
         }
         $dbId = isset($b['dbId']) && is_numeric($b['dbId']) ? (int) $b['dbId'] : null;
         $slug = pokelar_slug((string) ($b['id'] ?? $name), 'move', 0);
+        $metadata = [
+            $b['accuracyPenalty'] ?? null, $b['reaction'] ?? null, $b['moveGroup'] ?? null, $b['sourcePage'] ?? null
+        ];
         if ($dbId) {
             $st = $pdo->prepare(
                 'UPDATE moves SET name_it=?, name_en=?, move_type=?, category=?, power=?, accuracy=?, pp=?, priority=?,
                  accuracy_stat=?, accuracy_skill=?, accuracy_formula=?, damage_stat=?, damage_formula=?, target=?,
-                 effect_description=?, short_description=?, properties_text=?, comments=? WHERE id=?'
+                 effect_description=?, short_description=?, properties_text=?, comments=?, accuracy_penalty=?, reaction=?, move_group=?, source_page=? WHERE id=?'
             );
             $st->execute([
                 $name, $b['nameEn'] ?? null, (string) ($b['type'] ?? 'Normale'), (string) ($b['category'] ?? 'Fisico'),
@@ -1187,13 +1196,13 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
                 $b['accuracyStat'] ?? null, $b['accuracySkill'] ?? null, $b['accuracyFormula'] ?? null,
                 $b['damageStat'] ?? null, $b['damageFormula'] ?? null, $b['target'] ?? null,
                 (string) ($b['effect'] ?? ''), $b['description'] ?? null, $b['properties'] ?? null, $b['comments'] ?? null,
-                $dbId,
+                ...$metadata, $dbId,
             ]);
         } else {
             $st = $pdo->prepare(
-                'INSERT INTO moves (slug, name_it, name_en, move_type, category, power, accuracy, pp, priority, accuracy_stat, accuracy_skill, accuracy_formula, damage_stat, damage_formula, target, effect_description, short_description, properties_text, comments)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                 ON DUPLICATE KEY UPDATE name_it=VALUES(name_it), name_en=VALUES(name_en), move_type=VALUES(move_type), category=VALUES(category), power=VALUES(power), accuracy=VALUES(accuracy), pp=VALUES(pp), priority=VALUES(priority), accuracy_stat=VALUES(accuracy_stat), accuracy_skill=VALUES(accuracy_skill), accuracy_formula=VALUES(accuracy_formula), damage_stat=VALUES(damage_stat), damage_formula=VALUES(damage_formula), target=VALUES(target), effect_description=VALUES(effect_description), short_description=VALUES(short_description), properties_text=VALUES(properties_text), comments=VALUES(comments)'
+                'INSERT INTO moves (slug, name_it, name_en, move_type, category, power, accuracy, pp, priority, accuracy_stat, accuracy_skill, accuracy_formula, damage_stat, damage_formula, target, effect_description, short_description, properties_text, comments, accuracy_penalty, reaction, move_group, source_page)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE name_it=VALUES(name_it), name_en=VALUES(name_en), move_type=VALUES(move_type), category=VALUES(category), power=VALUES(power), accuracy=VALUES(accuracy), pp=VALUES(pp), priority=VALUES(priority), accuracy_stat=VALUES(accuracy_stat), accuracy_skill=VALUES(accuracy_skill), accuracy_formula=VALUES(accuracy_formula), damage_stat=VALUES(damage_stat), damage_formula=VALUES(damage_formula), target=VALUES(target), effect_description=VALUES(effect_description), short_description=VALUES(short_description), properties_text=VALUES(properties_text), comments=VALUES(comments), accuracy_penalty=VALUES(accuracy_penalty), reaction=VALUES(reaction), move_group=VALUES(move_group), source_page=VALUES(source_page)'
             );
             $st->execute([
                 $slug, $name, $b['nameEn'] ?? null, (string) ($b['type'] ?? 'Normale'), (string) ($b['category'] ?? 'Fisico'),
@@ -1201,6 +1210,7 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
                 $b['accuracyStat'] ?? null, $b['accuracySkill'] ?? null, $b['accuracyFormula'] ?? null,
                 $b['damageStat'] ?? null, $b['damageFormula'] ?? null, $b['target'] ?? null,
                 (string) ($b['effect'] ?? ''), $b['description'] ?? null, $b['properties'] ?? null, $b['comments'] ?? null,
+                ...$metadata,
             ]);
             $dbId = (int) $pdo->lastInsertId();
         }
@@ -1241,14 +1251,14 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
         $dbId = isset($b['dbId']) && is_numeric($b['dbId']) ? (int) $b['dbId'] : null;
         $slug = pokelar_slug((string) ($b['id'] ?? $name), 'ab', 0);
         if ($dbId) {
-            $pdo->prepare('UPDATE abilities SET name_it=?, name_en=?, ability_type=?, trigger_text=?, description=?, mechanical_effects=?, is_custom=? WHERE id=?')
-                ->execute([$name, $b['nameEn'] ?? null, (string) ($b['type'] ?? 'Passiva'), (string) ($b['trigger'] ?? ''), (string) ($b['description'] ?? ''), $b['mechanicalEffects'] ?? null, !empty($b['isCustom']) ? 1 : 0, $dbId]);
+            $pdo->prepare('UPDATE abilities SET name_it=?, name_en=?, ability_type=?, trigger_text=?, description=?, mechanical_effects=?, is_custom=?, source_page=? WHERE id=?')
+                ->execute([$name, $b['nameEn'] ?? null, (string) ($b['type'] ?? 'Passiva'), (string) ($b['trigger'] ?? ''), (string) ($b['description'] ?? ''), $b['mechanicalEffects'] ?? null, !empty($b['isCustom']) ? 1 : 0, $b['sourcePage'] ?? null, $dbId]);
         } else {
             $pdo->prepare(
-                'INSERT INTO abilities (slug, name_it, name_en, ability_type, trigger_text, description, mechanical_effects, is_custom)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                 ON DUPLICATE KEY UPDATE name_it=VALUES(name_it), name_en=VALUES(name_en), ability_type=VALUES(ability_type), trigger_text=VALUES(trigger_text), description=VALUES(description), mechanical_effects=VALUES(mechanical_effects), is_custom=VALUES(is_custom)'
-            )->execute([$slug, $name, $b['nameEn'] ?? null, (string) ($b['type'] ?? 'Passiva'), (string) ($b['trigger'] ?? ''), (string) ($b['description'] ?? ''), $b['mechanicalEffects'] ?? null, !empty($b['isCustom']) ? 1 : 0]);
+                'INSERT INTO abilities (slug, name_it, name_en, ability_type, trigger_text, description, mechanical_effects, is_custom, source_page)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE name_it=VALUES(name_it), name_en=VALUES(name_en), ability_type=VALUES(ability_type), trigger_text=VALUES(trigger_text), description=VALUES(description), mechanical_effects=VALUES(mechanical_effects), is_custom=VALUES(is_custom), source_page=VALUES(source_page)'
+            )->execute([$slug, $name, $b['nameEn'] ?? null, (string) ($b['type'] ?? 'Passiva'), (string) ($b['trigger'] ?? ''), (string) ($b['description'] ?? ''), $b['mechanicalEffects'] ?? null, !empty($b['isCustom']) ? 1 : 0, $b['sourcePage'] ?? null]);
             $dbId = (int) $pdo->lastInsertId();
         }
         pokelar_log_operation($pdo, $actor, 'save_ability', 'abilities', (string) $dbId, ['name' => $name]);
@@ -1554,84 +1564,124 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
              LEFT JOIN trainers t ON t.id = ad.owner_trainer_id
              ORDER BY ad.id DESC'
         )->fetchAll();
-        foreach ($rows as &$r) {
-            $r['fileUrl'] = !empty($r['storage_path']) ? ('/api/media/archive/' . $r['id']) : ($r['external_url'] ?: null);
-            $r['assignedTrainerIds'] = $r['assigned_trainer_ids']
-                ? array_map('intval', explode(',', (string) $r['assigned_trainer_ids']))
-                : [];
-        }
-        pokelar_json(200, ['ok' => true, 'documents' => $rows]);
+        $docs = array_map(static fn(array $row): array => pokelar_archive_document_payload($row, true), $rows);
+        $folders = $pdo->query('SELECT label FROM archive_folders ORDER BY label')->fetchAll(PDO::FETCH_COLUMN);
+        pokelar_json(200, ['ok' => true, 'documents' => $docs, 'folders' => $folders]);
     }
 
-    if ($method === 'POST' && $route === '/admin/archive') {
-        $b = pokelar_read_json_body();
-        $title = trim((string) ($b['title'] ?? ''));
-        if ($title === '') {
-            pokelar_json(400, ['ok' => false, 'error' => 'Titolo documento obbligatorio.']);
+    if ($method === 'POST' && $route === '/admin/archive/folders') {
+        $body = pokelar_read_json_body();
+        $label = trim((string) ($body['label'] ?? ''));
+        if ($label === '' || mb_strlen($label) > 120) {
+            pokelar_json(400, ['ok' => false, 'error' => 'Indica un nome cartella fino a 120 caratteri.']);
         }
-        $cat = in_array($b['category'] ?? 'doc', ['pdf', 'image', 'doc', 'other'], true) ? (string) $b['category'] : 'doc';
-        $ins = $pdo->prepare(
-            'INSERT INTO archive_documents (owner_trainer_id, title, category, folder_label, content_type, content_text, external_url, storage_path, original_filename, file_size_bytes, master_notes, created_by_email)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-        );
-        $ins->execute([
-            isset($b['ownerTrainerId']) && is_numeric($b['ownerTrainerId']) ? (int) $b['ownerTrainerId'] : null,
-            $title,
-            $cat,
-            $b['folderLabel'] ?? null,
-            $b['contentType'] ?? null,
-            $b['contentText'] ?? null,
-            $b['externalUrl'] ?? null,
-            $b['storagePath'] ?? null,
-            $b['originalFilename'] ?? null,
-            isset($b['fileSizeBytes']) && is_numeric($b['fileSizeBytes']) ? (int) $b['fileSizeBytes'] : null,
-            $b['masterNotes'] ?? null,
-            $email,
-        ]);
-        $docId = (int) $pdo->lastInsertId();
-        if (!empty($b['assignedTrainerIds']) && is_array($b['assignedTrainerIds'])) {
-            $as = $pdo->prepare('INSERT IGNORE INTO archive_document_assignments (document_id, trainer_id) VALUES (?, ?)');
-            foreach ($b['assignedTrainerIds'] as $tid) {
-                if ((int) $tid > 0) {
-                    $as->execute([$docId, (int) $tid]);
+        $pdo->prepare('INSERT INTO archive_folders (label) VALUES (?) ON DUPLICATE KEY UPDATE label = label')->execute([$label]);
+        pokelar_json(200, ['ok' => true]);
+    }
+
+    $isArchiveCreate = $method === 'POST' && $route === '/admin/archive';
+    $isArchiveUpdate = $method === 'PUT' && preg_match('#^/admin/archive/(\d+)$#', $route, $archiveMatch);
+    if ($isArchiveCreate || $isArchiveUpdate) {
+        $body = pokelar_read_json_body();
+        $docId = $isArchiveUpdate ? (int) $archiveMatch[1] : null;
+        $title = trim((string) ($body['title'] ?? ''));
+        $visibility = $body['visibility'] ?? 'restricted';
+        $category = $body['category'] ?? 'doc';
+        $folder = trim((string) ($body['folderLabel'] ?? ''));
+        if ($title === '' || mb_strlen($title) > 255 || mb_strlen($folder) > 120
+            || !in_array($visibility, ['campaign', 'restricted'], true)
+            || !in_array($category, ['pdf', 'image', 'doc', 'other'], true)) {
+            pokelar_json(400, ['ok' => false, 'error' => 'Metadati del documento non validi.']);
+        }
+
+        $pdo->beginTransaction();
+        try {
+            $previous = [];
+            if ($docId !== null) {
+                $query = $pdo->prepare('SELECT * FROM archive_documents WHERE id = ? FOR UPDATE');
+                $query->execute([$docId]);
+                $previous = $query->fetch();
+                if (!$previous) {
+                    $pdo->rollBack();
+                    pokelar_json(404, ['ok' => false, 'error' => 'Documento ARCHIVE non trovato.']);
                 }
             }
-        }
-        pokelar_log_operation($pdo, $actor, 'create_archive_doc', 'archive_documents', (string) $docId, ['title' => $title]);
-        pokelar_json(201, ['ok' => true, 'id' => $docId]);
-    }
 
-    if ($method === 'PUT' && preg_match('#^/admin/archive/(\d+)$#', $route, $m)) {
-        $docId = (int) $m[1];
-        $b = pokelar_read_json_body();
-        $cat = in_array($b['category'] ?? 'doc', ['pdf', 'image', 'doc', 'other'], true) ? (string) $b['category'] : 'doc';
-        $pdo->prepare(
-            'UPDATE archive_documents SET owner_trainer_id=?, title=?, category=?, folder_label=?, content_type=?, content_text=?, external_url=?, master_notes=? WHERE id=?'
-        )->execute([
-            isset($b['ownerTrainerId']) && is_numeric($b['ownerTrainerId']) ? (int) $b['ownerTrainerId'] : null,
-            trim((string) ($b['title'] ?? 'Documento')),
-            $cat,
-            $b['folderLabel'] ?? null,
-            $b['contentType'] ?? null,
-            $b['contentText'] ?? null,
-            $b['externalUrl'] ?? null,
-            $b['masterNotes'] ?? null,
-            $docId,
-        ]);
-        pokelar_log_operation($pdo, $actor, 'update_archive_doc', 'archive_documents', (string) $docId);
-        pokelar_json(200, ['ok' => true]);
+            $asset = [];
+            if (isset($body['assetId'])) {
+                $query = $pdo->prepare("SELECT * FROM media_assets WHERE id = ? AND asset_type = 'archive_doc'");
+                $query->execute([(int) $body['assetId']]);
+                $asset = $query->fetch();
+                if (!$asset || pokelar_resolve_safe_upload_path($cfg, $asset['storage_path']) === null) {
+                    $pdo->rollBack();
+                    pokelar_json(400, ['ok' => false, 'error' => 'File ARCHIVE non disponibile.']);
+                }
+            }
+
+            if ($folder !== '') {
+                $pdo->prepare('INSERT INTO archive_folders (label) VALUES (?) ON DUPLICATE KEY UPDATE label = label')->execute([$folder]);
+            }
+
+            $fields = [
+                'title' => $title, 'category' => $category, 'folder_label' => $folder ?: null,
+                'visibility' => $visibility, 'description' => $body['description'] ?? null,
+                'content_text' => $body['contentText'] ?? ($previous['content_text'] ?? null),
+                'content_type' => $asset['mime_type'] ?? ($previous['content_type'] ?? null),
+                'storage_path' => $asset['storage_path'] ?? ($previous['storage_path'] ?? null),
+                'original_filename' => $asset['original_filename'] ?? ($previous['original_filename'] ?? null),
+                'file_size_bytes' => $asset['size_bytes'] ?? ($previous['file_size_bytes'] ?? null),
+            ];
+            if ($isArchiveCreate) {
+                $fields['created_by_email'] = $email;
+                $pdo->prepare('INSERT INTO archive_documents (' . implode(', ', array_keys($fields))
+                    . ') VALUES (' . implode(', ', array_fill(0, count($fields), '?')) . ')')->execute(array_values($fields));
+                $docId = (int) $pdo->lastInsertId();
+            } else {
+                $assignments = implode(', ', array_map(static fn(string $field): string => $field . ' = ?', array_keys($fields)));
+                $pdo->prepare('UPDATE archive_documents SET ' . $assignments . ' WHERE id = ?')
+                    ->execute([...array_values($fields), $docId]);
+            }
+            if (is_array($body['assignedTrainerIds'] ?? null)) {
+                $pdo->prepare('DELETE FROM archive_document_assignments WHERE document_id = ?')->execute([$docId]);
+                $insert = $pdo->prepare('INSERT INTO archive_document_assignments (document_id, trainer_id) VALUES (?, ?)');
+                foreach (array_unique(array_map('intval', $body['assignedTrainerIds'])) as $trainerId) {
+                    if ($trainerId > 0) {
+                        $insert->execute([$docId, $trainerId]);
+                    }
+                }
+            }
+            $pdo->commit();
+        } catch (Throwable $error) {
+            $pdo->rollBack();
+            throw $error;
+        }
+        pokelar_log_operation($pdo, $actor, 'save_archive_doc', 'archive_documents', (string) $docId);
+        pokelar_json($isArchiveCreate ? 201 : 200, ['ok' => true, 'id' => $docId]);
     }
 
     if ($method === 'POST' && preg_match('#^/admin/archive/(\d+)/assign$#', $route, $m)) {
         $docId = (int) $m[1];
         $b = pokelar_read_json_body();
         $trainerIds = is_array($b['trainerIds'] ?? null) ? $b['trainerIds'] : [];
-        $pdo->prepare('DELETE FROM archive_document_assignments WHERE document_id = ?')->execute([$docId]);
-        $as = $pdo->prepare('INSERT IGNORE INTO archive_document_assignments (document_id, trainer_id) VALUES (?, ?)');
-        foreach ($trainerIds as $tid) {
-            if ((int) $tid > 0) {
-                $as->execute([$docId, (int) $tid]);
+        $pdo->beginTransaction();
+        try {
+            $lock = $pdo->prepare('SELECT id FROM archive_documents WHERE id = ? FOR UPDATE');
+            $lock->execute([$docId]);
+            if (!$lock->fetchColumn()) {
+                $pdo->rollBack();
+                pokelar_json(404, ['ok' => false, 'error' => 'Documento ARCHIVE non trovato.']);
             }
+            $pdo->prepare('DELETE FROM archive_document_assignments WHERE document_id = ?')->execute([$docId]);
+            $insert = $pdo->prepare('INSERT INTO archive_document_assignments (document_id, trainer_id) VALUES (?, ?)');
+            foreach (array_unique(array_map('intval', $trainerIds)) as $trainerId) {
+                if ($trainerId > 0) {
+                    $insert->execute([$docId, $trainerId]);
+                }
+            }
+            $pdo->commit();
+        } catch (Throwable $error) {
+            $pdo->rollBack();
+            throw $error;
         }
         pokelar_log_operation($pdo, $actor, 'assign_archive_doc', 'archive_documents', (string) $docId, ['trainerIds' => $trainerIds]);
         pokelar_json(200, ['ok' => true]);

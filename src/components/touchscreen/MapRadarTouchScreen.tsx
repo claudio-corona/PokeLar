@@ -1,11 +1,11 @@
 import { useState, useEffect } from 'react';
-import { 
-  MapPin, 
-  Radar as RadarIcon, 
-  Waves, 
-  Maximize2, 
+import {
+  MapPin,
+  Radar as RadarIcon,
+  Waves,
+  Maximize2,
   Minimize2,
-  Compass, 
+  Compass,
   ArrowLeft,
   RefreshCw,
   ChevronLeft,
@@ -22,12 +22,12 @@ import {
 } from 'lucide-react';
 import { pokelarAudio } from '../../utils/audio';
 import { MasterResponseCard } from './MasterResponseCard';
-import { 
-  fetchPokelarImages, 
-  getDriveImageBlobUrl, 
-  PokelarMediaFile, 
-  DriveFolder 
-} from '../../services/driveArchiveService';
+import { fetchPublishedLocationsFromDb, collectLocationLootInDb } from '../../services/cloudDbClient';
+import { getBackendSessionToken } from '../../services/googleAuth';
+
+import type { LocationEntry } from '../../types/pokelar';
+
+interface LocationImage { id: string; name: string; url: string; size?: string; webViewLink?: string; }
 
 interface MapRadarTouchScreenProps {
   hasMap: boolean;
@@ -62,10 +62,11 @@ export function MapRadarTouchScreen({
   const [radarRange, setRadarRange] = useState<'50m' | '100m' | '250m'>('100m');
 
   // MAP Google Drive State (Pokelar/MAP)
-  const [mapImages, setMapImages] = useState<PokelarMediaFile[]>([]);
+  const [locations, setLocations] = useState<LocationEntry[]>([]);
+  const [lootStatus, setLootStatus] = useState('');
+  const [mapImages, setMapImages] = useState<LocationImage[]>([]);
   const [selectedMapIndex, setSelectedMapIndex] = useState<number>(0);
   const [activeMapBlobUrl, setActiveMapBlobUrl] = useState<string | null>(null);
-  const [mapFolder, setMapFolder] = useState<DriveFolder | null>(null);
   const [isLoadingMaps, setIsLoadingMaps] = useState<boolean>(false);
   const [mapError, setMapError] = useState<string | null>(null);
 
@@ -73,9 +74,9 @@ export function MapRadarTouchScreen({
   const [isMapModalOpen, setIsMapModalOpen] = useState<boolean>(false);
   const [modalZoom, setModalZoom] = useState<number>(100);
 
-  // Load maps from Pokelar/MAP
+  const connected = Boolean(getBackendSessionToken());
   const loadMapImages = async () => {
-    if (!accessToken) {
+    if (!connected) {
       setMapImages([]);
       setActiveMapBlobUrl(null);
       return;
@@ -85,18 +86,14 @@ export function MapRadarTouchScreen({
     setMapError(null);
 
     try {
-      const result = await fetchPokelarImages(accessToken, 'MAP', campaignFolderId);
-      setMapFolder(result.folder);
-      setMapImages(result.files);
-
-      if (result.files.length > 0) {
-        const targetIndex = selectedMapIndex < result.files.length ? selectedMapIndex : 0;
-        setSelectedMapIndex(targetIndex);
-        const blobUrl = await getDriveImageBlobUrl(accessToken, result.files[targetIndex].id);
-        setActiveMapBlobUrl(blobUrl);
-      } else {
-        setActiveMapBlobUrl(null);
-      }
+      const locations = await fetchPublishedLocationsFromDb();
+      setLocations(locations);
+      const images = locations.flatMap((location) => location.map_image_url
+        ? [{ id: String(location.id), name: location.name, url: location.map_image_url, webViewLink: location.map_image_url }] : []);
+      setMapImages(images);
+      const index = selectedMapIndex < images.length ? selectedMapIndex : 0;
+      setSelectedMapIndex(index);
+      setActiveMapBlobUrl(images[index]?.url ?? null);
     } catch (err: any) {
       console.warn('Error loading map images:', err);
       setMapError(err.message || 'Errore durante la lettura della cartella Pokelar/MAP');
@@ -109,7 +106,7 @@ export function MapRadarTouchScreen({
     if (activeTab === 'map') {
       loadMapImages();
     }
-  }, [activeTab, accessToken, campaignFolderId]);
+  }, [activeTab, connected]);
 
   // Handle ESC key to reduce/close the enlarged map modal
   useEffect(() => {
@@ -125,12 +122,12 @@ export function MapRadarTouchScreen({
 
   // When selected map index changes
   const handleSelectMapIndex = async (index: number) => {
-    if (index < 0 || index >= mapImages.length || !accessToken) return;
+    if (index < 0 || index >= mapImages.length || !connected) return;
     pokelarAudio.playClick();
     setSelectedMapIndex(index);
     const targetFile = mapImages[index];
     try {
-      const url = await getDriveImageBlobUrl(accessToken, targetFile.id);
+      const url = targetFile.url;
       setActiveMapBlobUrl(url);
     } catch (err) {
       console.warn('Failed to switch map blob:', err);
@@ -154,7 +151,7 @@ export function MapRadarTouchScreen({
         </div>
 
         <div className="flex items-center gap-1.5">
-          {activeTab === 'map' && accessToken && (
+          {activeTab === 'map' && connected && (
             <button
               onClick={() => {
                 pokelarAudio.playClick();
@@ -162,7 +159,7 @@ export function MapRadarTouchScreen({
               }}
               disabled={isLoadingMaps}
               className="p-1 rounded bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-cyan-300 border border-slate-800 text-[10px] flex items-center gap-1 font-mono transition-colors cursor-pointer disabled:opacity-50"
-              title="Ricarica mappe da Google Drive (Pokelar/MAP)"
+              title="Ricarica mappe dei luoghi"
             >
               <RefreshCw className={`w-3 h-3 ${isLoadingMaps ? 'animate-spin text-cyan-400' : ''}`} />
               <span className="hidden sm:inline">Aggiorna Mappa</span>
@@ -299,10 +296,6 @@ export function MapRadarTouchScreen({
           <MasterResponseCard
             moduleId="RADAR"
             accentColor="blue"
-            accessToken={accessToken}
-            masterSpreadsheetId={masterSpreadsheetId}
-            spreadsheetId={spreadsheetId}
-            onOpenMasterConfig={onOpenMasterConfig}
           />
         </div>
       )}
@@ -314,10 +307,6 @@ export function MapRadarTouchScreen({
           <MasterResponseCard
             moduleId="MAP"
             accentColor="cyan"
-            accessToken={accessToken}
-            masterSpreadsheetId={masterSpreadsheetId}
-            spreadsheetId={spreadsheetId}
-            onOpenMasterConfig={onOpenMasterConfig}
           />
 
           {/* Map Preview Container / Card */}
@@ -419,14 +408,14 @@ export function MapRadarTouchScreen({
           ) : (
             /* Empty State / Not connected to Drive */
             <div className="p-4 bg-slate-950 rounded-xl border border-cyan-500/30 text-center space-y-3">
-              {!accessToken ? (
+              {!connected ? (
                 <div className="space-y-2 max-w-sm mx-auto">
                   <div className="w-10 h-10 rounded-xl bg-cyan-600/20 border border-cyan-500/40 flex items-center justify-center text-cyan-400 mx-auto">
                     <Lock className="w-5 h-5" />
                   </div>
                   <h4 className="text-xs font-bold text-slate-100">Accesso Google Richiesto</h4>
                   <p className="text-[11px] text-slate-400 leading-relaxed">
-                    Per visualizzare la mappa della campagna, effettua l'accesso con Google. Le immagini vengono caricate dalla cartella <strong>Pokelar/MAP</strong> su Drive.
+                    Accedi per visualizzare le mappe della campagna.
                   </p>
                   {onSignIn && (
                     <button
@@ -456,7 +445,7 @@ export function MapRadarTouchScreen({
                       Nessuna mappa presente in Pokelar/MAP
                     </h4>
                     <p className="text-[11px] text-slate-400 leading-relaxed">
-                      Carica un'immagine in formato <strong>PNG o JPG</strong> all'interno della cartella <strong>Pokelar/MAP</strong> su Google Drive per visualizzarla in questo modulo.
+                      Le mappe dei luoghi vengono pubblicate dalla Console Master.
                     </p>
                   </div>
 
@@ -469,20 +458,10 @@ export function MapRadarTouchScreen({
                       className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-cyan-300 border border-slate-800 text-xs font-mono flex items-center gap-1.5 transition-colors cursor-pointer"
                     >
                       <RefreshCw className="w-3.5 h-3.5" />
-                      <span>Aggiorna da Drive</span>
+                      <span>Aggiorna mappe</span>
                     </button>
 
-                    {mapFolder?.webViewLink && (
-                      <a
-                        href={mapFolder.webViewLink}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="px-3 py-1.5 rounded-lg bg-cyan-950 hover:bg-cyan-900 text-cyan-300 border border-cyan-500/40 text-xs font-mono flex items-center gap-1.5 transition-colors"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                        <span>Apri Cartella Drive</span>
-                      </a>
-                    )}
+
                   </div>
                 </div>
               )}
@@ -491,6 +470,19 @@ export function MapRadarTouchScreen({
         </div>
       )}
 
+      {activeTab === 'map' && locations.some((location) => location.loot.some((item) => !Number(item.is_collected))) && <section className="space-y-2 rounded border border-cyan-500/30 p-3">
+        <h3 className="text-cyan-300">Oggetti raccoglibili</h3>
+        {locations.flatMap((location) => location.loot.filter((item) => !Number(item.is_collected)).map((item) =>
+          <button key={item.id} className="block text-slate-200" onClick={async () => {
+            try {
+              await collectLocationLootInDb(item.id);
+              setLootStatus(`${item.item_name} aggiunto alla Borsa.`);
+              await loadMapImages();
+            } catch (error) { setLootStatus(String(error)); }
+          }}>{location.name} · Raccogli {item.item_name} ×{item.quantity}</button>
+        ))}
+      </section>}
+      {lootStatus && <p role="status" className="text-cyan-200">{lootStatus}</p>}
       {/* VIEW: SONAR */}
       {activeTab === 'sonar' && hasSonar && (
         <div className="space-y-3">
@@ -498,17 +490,13 @@ export function MapRadarTouchScreen({
           <MasterResponseCard
             moduleId="SONAR"
             accentColor="emerald"
-            accessToken={accessToken}
-            masterSpreadsheetId={masterSpreadsheetId}
-            spreadsheetId={spreadsheetId}
-            onOpenMasterConfig={onOpenMasterConfig}
           />
         </div>
       )}
 
       {/* ENLARGED FULLSCREEN / MAXIMIZED MAP MODAL */}
       {isMapModalOpen && activeMapBlobUrl && (
-        <div 
+        <div
           className="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-md flex flex-col p-2 sm:p-4 text-left"
           onClick={() => {
             // Close on backdrop if needed, or use close button
@@ -575,7 +563,7 @@ export function MapRadarTouchScreen({
                   target="_blank"
                   rel="noopener noreferrer"
                   className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-400 transition-colors hidden sm:flex items-center gap-1 text-[11px] font-mono"
-                  title="Apri originale su Google Drive"
+                  title="Apri immagine originale"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
@@ -602,8 +590,8 @@ export function MapRadarTouchScreen({
             {/* Tactical background grid */}
             <div className="absolute inset-0 opacity-10 bg-[radial-gradient(#38bdf8_1px,transparent_1px)] [background-size:24px_24px] pointer-events-none" />
 
-            <div 
-              style={{ 
+            <div
+              style={{
                 transform: `scale(${modalZoom / 100})`,
                 transformOrigin: 'center center',
                 transition: 'transform 0.15s ease-out'

@@ -1,15 +1,12 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { PokedexEntry, pullPokedexFromSpreadsheet } from '../../services/googleDrivePokemon';
+import type { PokedexEntry, PokemonSpeciesEntry } from '../../types/pokelar';
+import { fetchMasterBootstrapFromCloudDb, logDexScanInDb } from '../../services/cloudDbClient';
 import {
   fetchMasterDexTarget,
-  getMasterSpreadsheetId,
   MasterDexTarget,
   MasterDexStatEntry
-} from '../../services/adminMasterSheet';
-import { 
-  fetchPokemonOnlineData, 
-  PokemonOnlineDetails 
-} from '../../services/pokeApiService';
+} from '../../services/masterCatalog';
+
 import { 
   generatePokeroleProfile, 
   parseRankAndNatureFromText,
@@ -50,10 +47,28 @@ import {
 } from 'lucide-react';
 import { pokelarAudio } from '../../utils/audio';
 
+interface PokemonOnlineDetails {
+  id: number;
+  dexNumber: string;
+  name: string;
+  italianName: string;
+  category: string;
+  types: string[];
+  height: string;
+  weight: string;
+  abilities: string[];
+  stats: { name: string; value: number }[];
+  flavorText: string;
+  artworkUrl: string;
+  animatedSpriteUrl?: string;
+  cryAudioUrl?: string;
+  source: 'cloudways_db';
+}
+
 interface DexTouchScreenProps {
   pokedexEntries?: PokedexEntry[];
-  onToggleSeen?: (dexNumber: string) => void;
-  onToggleCaught?: (dexNumber: string) => void;
+  onToggleSeen?: (dexNumber: string, speciesId?: number) => void;
+  onToggleCaught?: (dexNumber: string, speciesId?: number) => void;
   onBack: () => void;
   accessToken?: string | null;
   masterSpreadsheetId?: string | null;
@@ -230,7 +245,7 @@ export function DexTouchScreen({
   const [activeTab, setActiveTab] = useState<'scan' | 'pokedex'>('scan');
 
   // Scanner state
-  const effectiveMasterSheetId = masterSpreadsheetId || getMasterSpreadsheetId();
+  const effectiveMasterSheetId = masterSpreadsheetId;
   const [masterTarget, setMasterTarget] = useState<MasterDexTarget | null>(null);
   const [identifiedPokemon, setIdentifiedPokemon] = useState<PokemonOnlineDetails | null>(null);
   const [isScanning, setIsScanning] = useState(false);
@@ -275,7 +290,7 @@ export function DexTouchScreen({
   const loadMasterDexTarget = async (silent: boolean = false) => {
     if (!silent) setIsRefreshing(true);
     try {
-      const target = await fetchMasterDexTarget(accessToken, effectiveMasterSheetId);
+      const target = await fetchMasterDexTarget();
       setMasterTarget(target);
       if (target?.dexLevel && !playerDexLevel && !hasManualLevelRef.current) {
         setDexLevel(target.dexLevel);
@@ -311,6 +326,33 @@ export function DexTouchScreen({
     };
   }, [effectiveMasterSheetId, accessToken]);
 
+  const [catalog, setCatalog] = useState<Awaited<ReturnType<typeof fetchMasterBootstrapFromCloudDb>>>();
+  const [identifiedSpecies, setIdentifiedSpecies] = useState<PokemonSpeciesEntry>();
+  const [inspectSpecies, setInspectSpecies] = useState<PokemonSpeciesEntry>();
+  const [lookupError, setLookupError] = useState('');
+
+  const lookupSpecies = async (query: string, number?: string): Promise<PokemonSpeciesEntry | undefined> => {
+    const data = await fetchMasterBootstrapFromCloudDb();
+    setCatalog(data);
+    const rows = data?.encyclopedias.species;
+    if (!rows) throw new Error('Catalogo specie MariaDB non disponibile.');
+    const value = query.trim().toLowerCase();
+    const dex = /^#?\d+$/.test(value) ? '#' + value.replace('#', '').padStart(3, '0') : null;
+    const found = rows.find((row) => [row.catalogName, row.name, row.formName].some((name) => name?.toLowerCase() === value))
+      ?? rows.find((row) => row.dexNumber === (dex ?? number));
+    if (!found) throw new Error('Specie assente nel catalogo MariaDB.');
+    return found;
+  };
+
+  const toDexDetails = (row: PokemonSpeciesEntry): PokemonOnlineDetails => ({
+    id: row.id, dexNumber: row.dexNumber, name: row.catalogName ?? row.name, italianName: row.name,
+    category: row.formName ?? '', types: row.types,
+    height: row.heightM == null ? '—' : `${row.heightM} m`, weight: row.weightKg == null ? '—' : `${row.weightKg} kg`,
+    abilities: row.abilities ?? [],
+    stats: Object.entries(row.baseStats ?? {}).flatMap(([name, value]) => typeof value === 'number' ? [{ name, value }] : []),
+    flavorText: row.notes ?? '', artworkUrl: row.spriteUrl ?? '', source: 'cloudways_db'
+  });
+
   // Main Action: Identifica Pokémon davanti a te (SENZA LANCIO DADI)
   const handleIdentifyPokemon = async () => {
     pokelarAudio.playScanningBeep();
@@ -318,19 +360,23 @@ export function DexTouchScreen({
 
     try {
       // 1. Fetch current target from Master Google Sheet
-      const currentTarget = await fetchMasterDexTarget(accessToken, effectiveMasterSheetId);
+      const currentTarget = await fetchMasterDexTarget();
       setMasterTarget(currentTarget);
       if (currentTarget?.dexLevel && !playerDexLevel && !hasManualLevelRef.current) {
         setDexLevel(currentTarget.dexLevel);
       }
 
-      const queryName = manualLookup.trim() || currentTarget.pokemonName || currentTarget.dexNumber || 'Scyther';
+      const queryName = manualLookup.trim() || currentTarget?.pokemonName || currentTarget?.dexNumber || '';
 
-      // 2. Fetch real-time online data from PokeAPI
-      const onlineData = await fetchPokemonOnlineData(queryName);
+      // 2. Fetch real-time online data from MariaDB
+      setLookupError('');
+      const row = await lookupSpecies(queryName, currentTarget?.dexNumber);
+      setIdentifiedSpecies(row);
+      const onlineData = row ? toDexDetails(row) : null;
 
       if (onlineData) {
         setIdentifiedPokemon(onlineData);
+        void logDexScanInDb({ pokemonName: onlineData.name, dexNumber: onlineData.dexNumber, dexLevelUsed: activeDexLevel }).catch(() => {});
         pokelarAudio.playSuccessChirp(true);
 
         // Auto mark as Seen in Pokédex if not seen yet
@@ -351,7 +397,8 @@ export function DexTouchScreen({
         pokelarAudio.playFailBeep();
       }
     } catch (err) {
-      console.error('Error during identify:', err);
+      setLookupError(String(err));
+      setIdentifiedPokemon(null);
       pokelarAudio.playFailBeep();
     } finally {
       setIsScanning(false);
@@ -369,11 +416,14 @@ export function DexTouchScreen({
       height: identifiedPokemon.height,
       weight: identifiedPokemon.weight,
       rawStats: identifiedPokemon.stats,
+      catalogSpecies: identifiedSpecies,
+      catalogAbilities: catalog?.encyclopedias.abilities,
+      catalogMoves: catalog?.encyclopedias.moves,
       abilitiesRaw: identifiedPokemon.abilities,
       rawRankNature: masterTarget?.rankNature || masterTarget?.levelStatus,
       dexLevel: activeDexLevel
     });
-  }, [identifiedPokemon, masterTarget, activeDexLevel]);
+  }, [identifiedPokemon, identifiedSpecies, masterTarget, activeDexLevel, catalog]);
 
   // Pokérole profile for inspecting Pokémon in the Pokédex tab
   const inspectedProfile: PokerolePokemonProfile | null = useMemo(() => {
@@ -386,11 +436,14 @@ export function DexTouchScreen({
       height: inspectPokemon.height,
       weight: inspectPokemon.weight,
       rawStats: inspectPokemon.stats,
+      catalogSpecies: inspectSpecies,
+      catalogAbilities: catalog?.encyclopedias.abilities,
+      catalogMoves: catalog?.encyclopedias.moves,
       abilitiesRaw: inspectPokemon.abilities,
       rawRankNature: 'Standard / Decisa',
       dexLevel: 1
     });
-  }, [inspectPokemon]);
+  }, [inspectPokemon, inspectSpecies, catalog]);
 
   const playPokemonCry = (url?: string) => {
     if (!url) return;
@@ -408,32 +461,23 @@ export function DexTouchScreen({
   const handleInspectPokedexEntry = async (name: string, dexNumber: string) => {
     setIsLoadingInspect(true);
     try {
-      const data = await fetchPokemonOnlineData(dexNumber || name);
+      setLookupError('');
+      const row = await lookupSpecies(name, dexNumber);
+      setInspectSpecies(row);
+      const data = row ? toDexDetails(row) : null;
       setInspectPokemon(data);
       if (data?.cryAudioUrl) {
         playPokemonCry(data.cryAudioUrl);
       }
-    } catch {
+    } catch (error) {
+      setLookupError(String(error));
       setInspectPokemon(null);
     } finally {
       setIsLoadingInspect(false);
     }
   };
 
-  // Pokédex filtered list (all 1025 Pokémon)
-  const fullPokedexList: PokedexEntry[] = pokedexEntries.length >= 1000 
-    ? pokedexEntries 
-    : ALL_1025_POKEMON.map((p) => {
-        const found = pokedexEntries.find((e) => e.dexNumber === p.dexNumber || e.name.toLowerCase() === p.name.toLowerCase());
-        return {
-          dexNumber: p.dexNumber,
-          name: p.name,
-          types: found?.types || 'Standard',
-          seen: found ? found.seen : false,
-          caught: found ? found.caught : false,
-          gen: p.gen
-        };
-      });
+  const fullPokedexList = pokedexEntries;
 
   const totalEntries = fullPokedexList.length;
   const seenCount = fullPokedexList.filter((p) => p.seen).length;
@@ -548,6 +592,7 @@ export function DexTouchScreen({
         </button>
       </div>
 
+      {lookupError && <p role="alert" className="text-rose-300">{lookupError}</p>}
       {/* TAB 1: SCANNER FRONTALE (DEX MASTER + ONLINE POKEAPI) */}
       {activeTab === 'scan' && (
         <div className="space-y-3">
@@ -557,21 +602,16 @@ export function DexTouchScreen({
               <div className="flex items-center gap-1.5 flex-wrap">
                 <span className="font-mono text-[10px] font-bold text-slate-200 flex items-center gap-1">
                   <Globe className="w-3.5 h-3.5 text-rose-400 animate-pulse" />
-                  BERSAGLIO FOGLIO MASTER:
+                  BERSAGLIO MASTER
                 </span>
-                {masterTarget?.source === 'google_sheets' ? (
-                  <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-emerald-950 text-emerald-300 border border-emerald-500/40 flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
-                    Foglio Master: <strong>DEX</strong> [LIVE]
-                  </span>
-                ) : masterTarget?.source === 'cloudways_db' ? (
+                {masterTarget?.source === 'cloudways_db' ? (
                   <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-cyan-950 text-cyan-300 border border-cyan-500/40 flex items-center gap-1">
                     <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping" />
                     DB Cloudways: <strong>DEX</strong> [LIVE]
                   </span>
                 ) : (
                   <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-slate-900 text-slate-400 border border-slate-800">
-                    Campagna Base: Scyther #123
+                    Nessun bersaglio MariaDB
                   </span>
                 )}
               </div>
@@ -1652,15 +1692,15 @@ export function DexTouchScreen({
           {/* Top Bar: Sheet connection status & progress */}
           <div className="p-2.5 bg-slate-900/90 rounded-xl border border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs font-mono">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="font-bold text-slate-200">Pokédex Nazionale (1025)</span>
+              <span className="font-bold text-slate-200">Pokédex Nazionale</span>
               {isDriveConnected ? (
                 <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-500/40 flex items-center gap-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
-                  Sincronizzato: 4 col. per Gen (Col. B)
+                  MariaDB collegato
                 </span>
               ) : (
                 <span className="text-[10px] px-2 py-0.5 rounded bg-slate-950 text-slate-400 border border-slate-800">
-                  Memoria Locale PokéLar
+                  Catalogo MariaDB
                 </span>
               )}
             </div>
@@ -1676,11 +1716,6 @@ export function DexTouchScreen({
                     try {
                       if (onSyncPokedexFromSheet) {
                         await onSyncPokedexFromSheet();
-                      } else if (spreadsheetId) {
-                        const updated = await pullPokedexFromSpreadsheet(accessToken, spreadsheetId);
-                        if (updated && updated.length > 0) {
-                          pokelarAudio.playSuccessChirp();
-                        }
                       }
                     } catch (e) {
                       console.warn('Error pulling pokedex:', e);
@@ -1693,18 +1728,18 @@ export function DexTouchScreen({
                       ? 'bg-cyan-900/50 text-cyan-300 border-cyan-500/40 animate-pulse'
                       : 'bg-cyan-950/80 hover:bg-cyan-900 text-cyan-300 border-cyan-500/40 hover:border-cyan-400 shadow-sm'
                   }`}
-                  title="Aggiorna i dati dal Foglio Google al PokéLar"
+                  title="Aggiorna il Pokédex da MariaDB"
                 >
                   <RefreshCw className={`w-3 h-3 ${isPullingSheet ? 'animate-spin text-cyan-300' : 'text-cyan-400'}`} />
-                  <span>{isPullingSheet ? 'Lettura Foglio...' : 'Aggiorna da Foglio'}</span>
+                  <span>{isPullingSheet ? 'Caricamento...' : 'Aggiorna Pokédex'}</span>
                 </button>
               )}
 
               <span className="px-2 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-500/30">
-                Visti: {seenCount}/1025
+                Visti: {seenCount}/{totalEntries}
               </span>
               <span className="px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-500/30">
-                Catturati: {caughtCount}/1025
+                Catturati: {caughtCount}/{totalEntries}
               </span>
             </div>
           </div>
@@ -1785,7 +1820,7 @@ export function DexTouchScreen({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-[500px] overflow-y-auto p-1">
             {paginatedEntries.map((p) => (
               <div
-                key={p.dexNumber}
+                key={p.speciesId ?? p.dexNumber}
                 className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 transition-all ${
                   p.caught
                     ? 'bg-emerald-950/30 border-emerald-500/40'
@@ -1815,7 +1850,7 @@ export function DexTouchScreen({
                 <div className="flex items-center gap-1 shrink-0">
                   {onToggleSeen && (
                     <button
-                      onClick={() => onToggleSeen(p.dexNumber)}
+                      onClick={() => onToggleSeen(p.dexNumber, p.speciesId)}
                       className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
                         p.seen
                           ? 'bg-cyan-950 text-cyan-300 border-cyan-500/40'
@@ -1829,7 +1864,7 @@ export function DexTouchScreen({
 
                   {onToggleCaught && (
                     <button
-                      onClick={() => onToggleCaught(p.dexNumber)}
+                      onClick={() => onToggleCaught(p.dexNumber, p.speciesId)}
                       className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
                         p.caught
                           ? 'bg-emerald-950 text-emerald-300 border-emerald-500/40'
@@ -1844,7 +1879,7 @@ export function DexTouchScreen({
                   <button
                     onClick={() => handleInspectPokedexEntry(p.name, p.dexNumber)}
                     className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-rose-400 border border-slate-800 cursor-pointer"
-                    title="Visualizza dettagli e verso online da PokeAPI"
+                    title="Visualizza dettagli e verso online da MariaDB"
                   >
                     <ChevronRight className="w-3.5 h-3.5" />
                   </button>

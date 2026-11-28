@@ -239,6 +239,15 @@ export interface PotionUnit {
   usedCount: number;
 }
 
+export interface ItemCatalogEntry {
+  name: string;
+  description: string;
+  effect?: string;
+  category?: string;
+  imageUrl?: string;
+  cost?: string;
+}
+
 export interface BorsaItem {
   id: string;
   dbId?: number;
@@ -266,6 +275,8 @@ export interface ArchiveDocumentEntry {
   title: string;
   category: 'pdf' | 'image' | 'doc' | 'other' | string;
   folderLabel?: string | null;
+  visibility?: 'restricted' | 'campaign';
+  description?: string | null;
   contentType?: string | null;
   contentText?: string | null;
   externalUrl?: string | null;
@@ -439,6 +450,10 @@ export interface MasterEncyclopediasData {
     accuracyStat?: string;
     accuracySkill?: string;
     accuracyFormula?: string;
+    accuracyPenalty?: string | null;
+    reaction?: string | null;
+    moveGroup?: string | null;
+    sourcePage?: string | null;
     damageStat?: string;
     damageFormula?: string;
     target?: string;
@@ -457,6 +472,7 @@ export interface MasterEncyclopediasData {
     trigger: string;
     description: string;
     mechanicalEffects?: string | null;
+    sourcePage?: string | null;
     isCustom?: boolean;
   }>;
   source: MasterDataSource;
@@ -475,6 +491,9 @@ export interface PokemonSpeciesEntry {
   dexNumber: string;
   name: string;
   formName?: string | null;
+  catalogName?: string | null;
+  heightM?: number | null;
+  weightKg?: number | null;
   gen: number;
   types: string[];
   baseHp?: number | null;

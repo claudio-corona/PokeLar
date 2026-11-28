@@ -31,24 +31,9 @@ import {
   Archive
 } from 'lucide-react';
 import { pokelarAudio } from '../../utils/audio';
-import {
-  BorsaItem,
-  PotionUnit,
-  TrainerStatus,
-  fetchBorsaFromSheet,
-  syncBorsaToSheet,
-  updateBorsaItemQuantityOnSheet,
-  transferItemBetweenTrnrSheets,
-  transferItemToMasterWarehouse,
-  SheetItemCatalogEntry
-} from '../../services/googleDrivePokemon';
-import {
-  ArchiveTrnrTarget,
-  TrnrSpreadsheetOption,
-  fetchArchiveTrnrTransferTargets,
-  saveTrnrSpreadsheetMapping,
-  getCampaignFolderId
-} from '../../services/driveArchiveService';
+import type { BorsaItem, PotionUnit, TrainerStatus, ItemCatalogEntry } from '../../types/pokelar';
+import { fetchTrainerPeersFromDb, transferMyInventoryItem } from '../../services/cloudDbClient';
+import type { PeerTrainerSummary } from '../../types/pokelar';
 import {
   buildUnifiedEncyclopediaItems,
   getItemLookupKeys,
@@ -57,7 +42,7 @@ import {
 import type { ItalianItemEntry } from '../../data/encyclopediaData';
 import { normalizeItemKey, resolveMergedItemImageUrl } from '../../services/pokeApiItemService';
 import { AddToBagConfirmModal } from '../AddToBagConfirmModal';
-import { getCachedAccessToken } from '../../services/googleAuth';
+import { getBackendSessionToken } from '../../services/googleAuth';
 
 const MAGAZZINO_SILPH_TARGET_ID = '__MAGAZZINO_SILPH__';
 
@@ -72,12 +57,12 @@ interface BorsaTouchScreenProps {
   trainerStatus?: TrainerStatus | null;
   items?: BorsaItem[];
   isFromSheet?: boolean;
-  itemCatalog?: SheetItemCatalogEntry[];
+  itemCatalog?: ItemCatalogEntry[];
   masterEncyclopediaItems?: ItalianItemEntry[];
   onRefreshMasterEncyclopedias?: () => Promise<void> | void;
   onRefreshBorsa?: () => Promise<void>;
   onOpenDriveSync?: () => void;
-  onItemsChange?: (items: BorsaItem[]) => void;
+  onItemsChange?: (items: BorsaItem[], alreadySaved?: boolean) => void | Promise<void>;
   onSignIn?: () => Promise<void> | void;
   user?: any;
 }
@@ -102,10 +87,9 @@ export function BorsaTouchScreen({
   onItemsChange,
   onSignIn
 }: BorsaTouchScreenProps) {
-  // Local list with possible manual session modifications
-  // When not signed in to Google (!accessToken), Borsa displays NO items ([]).
+  const connected = Boolean(getBackendSessionToken());
   const [items, setItems] = useState<BorsaItem[]>(() => {
-    if (!accessToken) return [];
+    if (!connected) return [];
     return initialItems && initialItems.length > 0 ? initialItems : [];
   });
   const [searchQuery, setSearchQuery] = useState('');
@@ -120,19 +104,17 @@ export function BorsaTouchScreen({
   const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
 
-  const [catalog, setCatalog] = useState<SheetItemCatalogEntry[]>(itemCatalog || []);
+  const [catalog, setCatalog] = useState<ItemCatalogEntry[]>(itemCatalog || []);
   const [catalogModalOpen, setCatalogModalOpen] = useState(false);
   const [catalogSearch, setCatalogSearch] = useState('');
   const [addModalItem, setAddModalItem] = useState<ItalianItemEntry | null>(null);
 
   // Transfer item to another TRNR (from ARCHIVE folders)
   const [transferModalItem, setTransferModalItem] = useState<BorsaItem | null>(null);
-  const [trnrTargets, setTrnrTargets] = useState<ArchiveTrnrTarget[]>([]);
-  const [allDriveSpreadsheets, setAllDriveSpreadsheets] = useState<TrnrSpreadsheetOption[]>([]);
+  const [trnrTargets, setTrnrTargets] = useState<PeerTrainerSummary[]>([]);
   const [isLoadingTrnrTargets, setIsLoadingTrnrTargets] = useState(false);
   const [trnrTargetsError, setTrnrTargetsError] = useState<string | null>(null);
   const [selectedTargetFolderId, setSelectedTargetFolderId] = useState<string>('');
-  const [overrideTargetSheetId, setOverrideTargetSheetId] = useState<string>('');
   const [transferQty, setTransferQty] = useState<number>(1);
   const [isTransferring, setIsTransferring] = useState(false);
   const [transferError, setTransferError] = useState<string | null>(null);
@@ -142,7 +124,7 @@ export function BorsaTouchScreen({
     if (masterEncyclopediaItems && masterEncyclopediaItems.length > 0) {
       return masterEncyclopediaItems;
     }
-    return buildUnifiedEncyclopediaItems(catalog);
+    return [];
   }, [masterEncyclopediaItems, catalog]);
 
   const bagQtyByKey = useMemo(() => {
@@ -212,14 +194,14 @@ export function BorsaTouchScreen({
 
   // Refresh Master Enciclopedia Strumenti when opening Borsa so sheet edits appear immediately
   useEffect(() => {
-    if (accessToken && onRefreshMasterEncyclopedias) {
+    if (connected && onRefreshMasterEncyclopedias) {
       Promise.resolve(onRefreshMasterEncyclopedias()).catch(() => {});
     }
-  }, [accessToken]);
+  }, [connected]);
 
   // Sync state if initialItems prop or accessToken changes from parent
   useEffect(() => {
-    if (!accessToken) {
+    if (!connected) {
       setItems([]);
       setCatalog([]);
     } else {
@@ -228,74 +210,18 @@ export function BorsaTouchScreen({
         setCatalog(itemCatalog);
       }
     }
-  }, [accessToken, initialItems, itemCatalog]);
+  }, [connected, initialItems, itemCatalog]);
 
-  // Automatically schedules a batch update to Google Sheets (TRNR tab) when items are changed
   const scheduleSheetSync = (updatedItems: BorsaItem[]) => {
-    if (onItemsChange) {
-      onItemsChange(updatedItems);
-    }
-    if (!spreadsheetId) return;
-
-    if (syncTimeoutRef.current) {
-      clearTimeout(syncTimeoutRef.current);
-    }
-
-    setSyncStatus('syncing');
-    syncTimeoutRef.current = setTimeout(async () => {
-      try {
-        const res = await syncBorsaToSheet(accessToken, spreadsheetId, updatedItems);
-        if (res.success) {
-          setSyncStatus('synced');
-          const now = new Date();
-          const t = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
-          setLastSyncTime(t);
-          setSyncError(null);
-        } else {
-          setSyncStatus('error');
-          setSyncError(res.message || 'Errore salvataggio Google Sheet');
-        }
-      } catch (err: any) {
-        setSyncStatus('error');
-        setSyncError(err.message || 'Errore di connessione');
-      }
-    }, 600);
+    void Promise.resolve(onItemsChange?.(updatedItems)).then(() => {
+      setSyncStatus('synced');
+    }).catch((error) => {
+      setSyncStatus('error');
+      setSyncError(String(error));
+    });
   };
 
-  // Immediate manual sync to sheet
-  const handleForceSyncToSheet = async () => {
-    pokelarAudio.playClick();
-    if (!spreadsheetId) {
-      setSyncError('Nessun Google Sheet collegato. Clicca su "Scheda" per collegare Drive.');
-      setSyncStatus('error');
-      return;
-    }
-    if (syncTimeoutRef.current) {
-      clearTimeout(syncTimeoutRef.current);
-    }
-    setSyncStatus('syncing');
-    setSyncError(null);
-    try {
-      const res = await syncBorsaToSheet(accessToken, spreadsheetId, items);
-      if (res.success) {
-        pokelarAudio.playSuccessChirp();
-        setSyncStatus('synced');
-        const now = new Date();
-        const t = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
-        setLastSyncTime(t);
-        setRefreshSuccess(`Sincronizzato sul Foglio TRNR alle ${t}`);
-        setTimeout(() => setRefreshSuccess(null), 3500);
-      } else {
-        pokelarAudio.playFailBeep();
-        setSyncStatus('error');
-        setSyncError(res.message || 'Errore sincronizzazione');
-      }
-    } catch (err: any) {
-      pokelarAudio.playFailBeep();
-      setSyncStatus('error');
-      setSyncError(err.message || 'Errore durante il salvataggio');
-    }
-  };
+  const handleForceSyncToSheet = () => scheduleSheetSync(items);
 
   const handleManualRefresh = async () => {
     pokelarAudio.playClick();
@@ -310,7 +236,7 @@ export function BorsaTouchScreen({
           onRefreshMasterEncyclopedias ? Promise.resolve(onRefreshMasterEncyclopedias()).catch(() => {}) : Promise.resolve()
         ]);
         pokelarAudio.playSuccessChirp();
-        setRefreshSuccess('Sincronizzato dal Foglio TRNR');
+        setRefreshSuccess('Sincronizzato con MariaDB');
         setSyncStatus('synced');
         const now = new Date();
         setLastSyncTime(`${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`);
@@ -324,31 +250,7 @@ export function BorsaTouchScreen({
       return;
     }
 
-    if (!spreadsheetId) {
-      setRefreshError('Nessun Google Sheet collegato. Clicca su "Collega Drive".');
-      return;
-    }
 
-    setIsRefreshing(true);
-    try {
-      const res = await fetchBorsaFromSheet(accessToken || null, spreadsheetId);
-      setItems(res.items);
-      if (res.itemCatalog && res.itemCatalog.length > 0) {
-        setCatalog(res.itemCatalog);
-      }
-      if (onItemsChange) onItemsChange(res.items);
-      pokelarAudio.playSuccessChirp();
-      const itemNote = res.itemSheetFound ? ' + foglio "Item"' : '';
-      setRefreshSuccess(`Aggiornato alle ${res.lastUpdated} (${res.sheetName}${itemNote})`);
-      setSyncStatus('synced');
-      setLastSyncTime(res.lastUpdated);
-      setTimeout(() => setRefreshSuccess(null), 3500);
-    } catch (err: any) {
-      pokelarAudio.playFailBeep();
-      setRefreshError(err.message || 'Errore durante la lettura del foglio TRNR.');
-    } finally {
-      setIsRefreshing(false);
-    }
   };
 
   const handleAdjustQuantity = async (itemId: string, delta: number) => {
@@ -394,43 +296,7 @@ export function BorsaTouchScreen({
         ? items.filter((it) => it.id !== itemId)
         : items.map((it) => (it.id === itemId ? updatedTargetItem : it));
     setItems(nextItems);
-    if (onItemsChange) {
-      onItemsChange(nextItems);
-    }
-
-    if (syncTimeoutRef.current) {
-      clearTimeout(syncTimeoutRef.current);
-      syncTimeoutRef.current = null;
-    }
-
-    // Auto-sync immediately directly to Google Sheet (TRNR)
-    const targetToken = accessToken || getCachedAccessToken();
-    const targetSheetId = spreadsheetId || (typeof localStorage !== 'undefined' ? localStorage.getItem('pokelar_spreadsheet_id') : null);
-    setSyncStatus('syncing');
-    setSyncError(null);
-    try {
-      const res = await updateBorsaItemQuantityOnSheet(targetToken, targetSheetId, updatedTargetItem, targetNewQty);
-      if (res.success) {
-        pokelarAudio.playSuccessChirp();
-        setSyncStatus('synced');
-        const now = new Date();
-        const t = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
-        setLastSyncTime(t);
-        setRefreshSuccess(res.message);
-        setTimeout(() => setRefreshSuccess(null), 3500);
-      } else {
-        setSyncStatus('error');
-        setSyncError(res.message);
-      }
-    } catch (err: any) {
-      setSyncStatus('error');
-      setSyncError(err.message || 'Errore salvataggio quantità');
-    }
-
-    // Schedule backup batch sync only when quantity > 0 (so deleted rows stay cleared)
-    if (targetNewQty > 0) {
-      scheduleSheetSync(nextItems);
-    }
+    scheduleSheetSync(nextItems);
   };
 
   // Toggle checkbox / spunta on a specific potion bottle (unit)
@@ -536,145 +402,34 @@ export function BorsaTouchScreen({
 
   // Quantity formatter: ensures "x1", "x2", etc.
   const loadTrnrTargets = async () => {
-    const token = accessToken || getCachedAccessToken();
-    if (!token) {
-      setTrnrTargetsError('Accesso Google richiesto per leggere le cartelle TRNR di ARCHIVE.');
-      return;
-    }
     setIsLoadingTrnrTargets(true);
     setTrnrTargetsError(null);
-    try {
-      const res = await fetchArchiveTrnrTransferTargets(
-        token,
-        spreadsheetId,
-        trainerStatus?.name,
-        spreadsheetTitle,
-        getCampaignFolderId()
-      );
-      setTrnrTargets(res.targets);
-      setAllDriveSpreadsheets(res.allSpreadsheets);
-
-      const candidates = res.targets.filter((t) => !t.isSelf);
-      const preferred = candidates.find((t) => t.matchedSpreadsheet) || candidates[0];
-      setSelectedTargetFolderId((prev) => {
-        if (prev === MAGAZZINO_SILPH_TARGET_ID) return prev;
-        if (preferred) {
-          setOverrideTargetSheetId(preferred.matchedSpreadsheet?.id || '');
-          return preferred.folder.id;
-        }
-        setOverrideTargetSheetId('');
-        return MAGAZZINO_SILPH_TARGET_ID;
-      });
-    } catch (err: any) {
-      setTrnrTargetsError(err?.message || 'Errore lettura cartelle TRNR da ARCHIVE.');
-    } finally {
-      setIsLoadingTrnrTargets(false);
-    }
+    try { setTrnrTargets(await fetchTrainerPeersFromDb()); }
+    catch (error) { setTrnrTargetsError(String(error)); }
+    finally { setIsLoadingTrnrTargets(false); }
   };
 
   const handleOpenTransferModal = (item: BorsaItem) => {
-    pokelarAudio.playClick();
     setTransferModalItem(item);
     setTransferQty(1);
     setTransferError(null);
-    loadTrnrTargets();
+    setSelectedTargetFolderId(MAGAZZINO_SILPH_TARGET_ID);
+    void loadTrnrTargets();
   };
 
   const handleConfirmTransfer = async () => {
-    if (!transferModalItem) return;
-    const token = accessToken || getCachedAccessToken();
-    const isWarehouseDestination = selectedTargetFolderId === MAGAZZINO_SILPH_TARGET_ID;
-
-    if (isWarehouseDestination) {
-      setIsTransferring(true);
-      setTransferError(null);
-      try {
-        const res = await transferItemToMasterWarehouse({
-          accessToken: token,
-          sourceSpreadsheetId: spreadsheetId,
-          sourceItems: items,
-          masterSpreadsheetId,
-          item: transferModalItem as EnrichedBorsaItem,
-          transferQuantity: transferQty
-        });
-
-        if (!res.success) {
-          pokelarAudio.playFailBeep();
-          setTransferError(res.message);
-          return;
-        }
-
-        pokelarAudio.playSuccessChirp();
-        setItems(res.nextSourceItems);
-        onItemsChange?.(res.nextSourceItems);
-        setSyncStatus('synced');
-        const now = new Date();
-        setLastSyncTime(
-          `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`
-        );
-        setRefreshSuccess(res.message);
-        setTimeout(() => setRefreshSuccess(null), 4500);
-        setTransferModalItem(null);
-        await onRefreshMasterEncyclopedias?.();
-      } catch (err: any) {
-        pokelarAudio.playFailBeep();
-        setTransferError(err?.message || 'Errore durante il trasferimento nel Magazzino Silph.');
-      } finally {
-        setIsTransferring(false);
-      }
-      return;
-    }
-
-    const selectedTarget = trnrTargets.find((t) => t.folder.id === selectedTargetFolderId);
-    const targetSheetId = overrideTargetSheetId || selectedTarget?.matchedSpreadsheet?.id || '';
-    const targetTrnrName = selectedTarget?.folder.name || 'TRNR Destinatario';
-
-    if (!targetSheetId) {
-      setTransferError(`Seleziona il Foglio Google collegato a ${targetTrnrName}.`);
-      return;
-    }
-
-    if (selectedTarget && overrideTargetSheetId) {
-      saveTrnrSpreadsheetMapping(selectedTarget.folder.id, overrideTargetSheetId);
-    }
-
+    if (!transferModalItem?.dbId) return;
     setIsTransferring(true);
     setTransferError(null);
-
     try {
-      const res = await transferItemBetweenTrnrSheets({
-        accessToken: token,
-        sourceSpreadsheetId: spreadsheetId,
-        sourceItems: items,
-        targetSpreadsheetId: targetSheetId,
-        targetTrnrName,
-        item: transferModalItem,
-        transferQuantity: transferQty
-      });
-
-      if (!res.success) {
-        pokelarAudio.playFailBeep();
-        setTransferError(res.message);
-        return;
-      }
-
-      pokelarAudio.playSuccessChirp();
-      setItems(res.nextSourceItems);
-      onItemsChange?.(res.nextSourceItems);
-      setSyncStatus('synced');
-      const now = new Date();
-      setLastSyncTime(
-        `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`
-      );
-      setRefreshSuccess(res.message);
-      setTimeout(() => setRefreshSuccess(null), 4500);
+      const target = selectedTargetFolderId === MAGAZZINO_SILPH_TARGET_ID ? undefined : Number(selectedTargetFolderId);
+      await transferMyInventoryItem(transferModalItem.dbId, transferQty, target);
       setTransferModalItem(null);
-    } catch (err: any) {
-      pokelarAudio.playFailBeep();
-      setTransferError(err?.message || 'Errore durante il trasferimento dell\'oggetto.');
-    } finally {
-      setIsTransferring(false);
-    }
+      await onRefreshBorsa?.();
+      if (!target) await onRefreshMasterEncyclopedias?.();
+      setRefreshSuccess('Trasferimento salvato.');
+    } catch (error) { setTransferError(String(error)); }
+    finally { setIsTransferring(false); }
   };
 
   const formatQty = (qty: number | string) => {
@@ -779,11 +534,11 @@ export function BorsaTouchScreen({
                 BORSA
               </span>
               <span className={`text-[9px] font-mono px-1.5 py-0.2 rounded border ${
-                !accessToken
+                !connected
                   ? 'bg-amber-950 text-amber-300 border-amber-500/30'
                   : 'bg-emerald-950 text-emerald-300 border-emerald-500/30'
               }`}>
-                {!accessToken ? 'ACCESSO RICHIESTO' : 'STATUS'}
+                {!getBackendSessionToken() ? 'ACCESSO RICHIESTO' : 'STATUS'}
               </span>
             </div>
             {/* User requirement: "In Borsa nella descrizione metti solo 'Oggetti tenuti dal giocatore'" */}
@@ -797,7 +552,7 @@ export function BorsaTouchScreen({
           <button
             onClick={handleManualRefresh}
             disabled={isRefreshing}
-            title="Ricarica inventario TRNR da Google Sheets"
+            title="Ricarica inventario"
             className="p-1 rounded bg-slate-900 text-emerald-400 hover:text-emerald-300 border border-slate-800 hover:border-emerald-500/40 text-[10px] flex items-center gap-1 font-mono transition-colors disabled:opacity-50 cursor-pointer"
           >
             <RefreshCw className={`w-3 h-3 ${isRefreshing ? 'animate-spin' : ''}`} />
@@ -817,7 +572,7 @@ export function BorsaTouchScreen({
         </div>
       </div>
 
-      {!accessToken ? (
+      {!getBackendSessionToken() ? (
         /* Auth Required Screen: Borsa items are hidden until Google sign-in */
         <div className="p-4 sm:p-5 bg-slate-900/95 rounded-xl border border-amber-500/40 text-left space-y-3.5 shadow-lg">
           <div className="flex items-start gap-3">
@@ -836,12 +591,12 @@ export function BorsaTouchScreen({
 
           <p className="text-xs text-slate-300 leading-relaxed">
             Per visualizzare gli oggetti tenuti, le pozioni di cura e gli strumenti della tua Borsa,
-            effettua l'accesso con il tuo account Google e collega il foglio Google Drive con la tua scheda RPG (foglio TRNR).
+            effettua l'accesso con il tuo account Google per aprire la tua Borsa.
           </p>
 
           <div className="p-3 bg-slate-950/80 rounded-lg border border-slate-800 space-y-1.5 text-[11px] font-mono text-slate-400">
             <div className="text-emerald-400 font-bold uppercase text-[10px] tracking-wider">
-              Sincronizzazione Dati Borsa (Foglio TRNR):
+              Inventario allenatore:
             </div>
             <div className="flex items-center gap-2 text-slate-300">
               <span className="text-emerald-400">✓</span>
@@ -893,49 +648,18 @@ export function BorsaTouchScreen({
         </div>
       ) : (
         <>
-          {/* Linked Spreadsheet Notice if authenticated but spreadsheet not selected yet */}
-          {!spreadsheetId && (
-            <div className="p-3 bg-slate-900/90 rounded-xl border border-cyan-500/40 text-left space-y-2">
-              <div className="flex items-start gap-2.5">
-                <div className="w-7 h-7 rounded-lg bg-cyan-500/20 border border-cyan-500/40 flex items-center justify-center text-cyan-400 shrink-0">
-                  <FileSpreadsheet className="w-3.5 h-3.5" />
-                </div>
-                <div>
-                  <h4 className="text-xs font-bold text-slate-100 uppercase font-display">
-                    Collega il Foglio Google Drive (TRNR)
-                  </h4>
-                  <p className="text-[11px] text-slate-300 mt-0.5">
-                    Accesso Google attivo. Per caricare gli strumenti della tua Borsa, seleziona il foglio di calcolo della campagna RPG contenente la scheda TRNR.
-                  </p>
-                </div>
-              </div>
-              {onOpenDriveSync && (
-                <button
-                  onClick={() => {
-                    pokelarAudio.playClick();
-                    onOpenDriveSync();
-                  }}
-                  className="px-3 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold text-xs rounded-lg flex items-center gap-1.5 transition-all cursor-pointer font-mono"
-                >
-                  <FileSpreadsheet className="w-3.5 h-3.5" />
-                  <span>Seleziona Foglio su Drive</span>
-                </button>
-              )}
-            </div>
-          )}
-
           {/* Sync Status Info Bar */}
       <div className="flex items-center justify-between px-2.5 py-1.5 bg-slate-900/90 rounded-xl border border-slate-800 text-[11px] font-mono">
         <div className="flex items-center gap-2">
           {syncStatus === 'syncing' ? (
             <div className="flex items-center gap-1.5 text-cyan-300">
               <RefreshCw className="w-3 h-3 animate-spin text-cyan-400" />
-              <span>Sincronizzazione col Foglio Google TRNR...</span>
+              <span>Salvataggio su MariaDB...</span>
             </div>
           ) : syncStatus === 'synced' ? (
             <div className="flex items-center gap-1.5 text-emerald-400">
               <CheckCircle2 className="w-3 h-3 text-emerald-400" />
-              <span>Sincronizzato sul Foglio TRNR {lastSyncTime && `(ore ${lastSyncTime})`}</span>
+              <span>Sincronizzato con MariaDB {lastSyncTime && `(ore ${lastSyncTime})`}</span>
             </div>
           ) : syncStatus === 'error' ? (
             <div className="flex items-center gap-1.5 text-rose-400">
@@ -1215,7 +939,7 @@ export function BorsaTouchScreen({
                           ) : item.isFromItemSheet ? (
                             <span
                               className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-amber-950/80 text-amber-300 border border-amber-500/40 flex items-center gap-0.5"
-                              title="Descrizione e dettagli letti dalla scheda 'Item' di Google Sheets"
+                              title="Descrizione e dettagli del catalogo"
                             >
                               <Sparkles className="w-2.5 h-2.5 text-amber-400" />
                               <span>Foglio Item</span>
@@ -1565,13 +1289,10 @@ export function BorsaTouchScreen({
         item={addModalItem}
         isOpen={Boolean(addModalItem)}
         onClose={() => setAddModalItem(null)}
-        accessToken={accessToken}
-        spreadsheetId={spreadsheetId}
-        spreadsheetTitle={spreadsheetTitle}
         currentItems={items}
-        onItemsUpdated={(nextItems, msg) => {
+        onItemsUpdated={async (nextItems, msg, alreadySaved) => {
           setItems(nextItems);
-          onItemsChange?.(nextItems);
+          await onItemsChange?.(nextItems, alreadySaved);
           setRefreshSuccess(msg);
           setSyncStatus('synced');
           const now = new Date();
@@ -1582,360 +1303,32 @@ export function BorsaTouchScreen({
         }}
       />
 
-      {/* Modal: Trasferisci Strumento a un altro TRNR (cartelle ARCHIVE) */}
-      {transferModalItem && (() => {
-        const isHealingItem = transferModalItem.section === 'HEALING' || transferModalItem.category === 'Healing';
-        const availableQty = isHealingItem && transferModalItem.units && transferModalItem.units.length > 0
-          ? transferModalItem.units.length
-          : typeof transferModalItem.quantity === 'number'
-            ? transferModalItem.quantity
-            : parseInt(String(transferModalItem.quantity).replace(/\D/g, ''), 10) || 1;
-        const clampedQty = Math.max(1, Math.min(availableQty, transferQty));
-        const remainingAfter = Math.max(0, availableQty - clampedQty);
-        const senderLabel = trainerStatus?.name || spreadsheetTitle || 'TRNR Attuale';
-        const isWarehouseTarget = selectedTargetFolderId === MAGAZZINO_SILPH_TARGET_ID;
-        const selectedTarget = isWarehouseTarget
-          ? null
-          : trnrTargets.find((t) => t.folder.id === selectedTargetFolderId);
-        const resolvedSheet =
-          allDriveSpreadsheets.find((s) => s.id === overrideTargetSheetId) ||
-          selectedTarget?.matchedSpreadsheet ||
-          null;
-        const canConfirm =
-          !isTransferring &&
-          Boolean(spreadsheetId) &&
-          (isWarehouseTarget ||
-            (!isLoadingTrnrTargets &&
-              Boolean(selectedTarget && !selectedTarget.isSelf) &&
-              Boolean(overrideTargetSheetId || selectedTarget?.matchedSpreadsheet?.id)));
-
-        return (
-          <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3">
-            <div className="bg-slate-900 border border-cyan-500/50 rounded-2xl max-w-md w-full shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
-              {/* Header */}
-              <div className="p-3.5 border-b border-slate-800 bg-slate-950 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-lg bg-cyan-500/15 border border-cyan-500/40 flex items-center justify-center text-cyan-400">
-                    <ArrowRightLeft className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h3 className="text-xs font-bold text-slate-100 uppercase tracking-wider font-display">
-                      Trasferisci Oggetto
-                    </h3>
-                    <p className="text-[10px] text-slate-400 font-mono">
-                      Cartelle TRNR (ARCHIVE) o Magazzino Silph · Google Sheets
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  disabled={isTransferring}
-                  onClick={() => {
-                    pokelarAudio.playClick();
-                    setTransferModalItem(null);
-                  }}
-                  className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-slate-100 flex items-center justify-center cursor-pointer transition-colors disabled:opacity-50"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              {/* Body */}
-              <div className="p-4 space-y-3.5 overflow-y-auto">
-                {/* Item summary */}
-                <div className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-center shrink-0 p-1">
-                    {transferModalItem.imageUrl ? (
-                      <img
-                        src={transferModalItem.imageUrl}
-                        alt={transferModalItem.name}
-                        className="w-full h-full object-contain"
-                      />
-                    ) : (
-                      getCategoryIcon(transferModalItem)
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-xs font-bold text-slate-100">{transferModalItem.name}</span>
-                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-500/30">
-                        Disponibili: x{availableQty}
-                      </span>
-                    </div>
-                    <div className="text-[10px] text-slate-400 font-mono mt-0.5">
-                      Da: <strong className="text-slate-200">{senderLabel}</strong>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Quantity stepper */}
-                <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between">
-                  <div>
-                    <div className="text-[11px] font-bold text-slate-200 font-mono">
-                      Quantità da trasferire
-                    </div>
-                    <div className="text-[10px] font-mono text-slate-400 mt-0.5">
-                      {remainingAfter <= 0
-                        ? 'Verrà rimosso completamente dal tuo foglio TRNR'
-                        : `Nel tuo foglio resterà: x${remainingAfter}`}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={clampedQty <= 1 || isTransferring}
-                      onClick={() => {
-                        pokelarAudio.playClick();
-                        setTransferQty((q) => Math.max(1, q - 1));
-                      }}
-                      className="w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 flex items-center justify-center disabled:opacity-40 cursor-pointer"
-                    >
-                      <Minus className="w-3.5 h-3.5" />
-                    </button>
-                    <span className="text-sm font-mono font-bold text-cyan-300 min-w-[34px] text-center">
-                      x{clampedQty}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={clampedQty >= availableQty || isTransferring}
-                      onClick={() => {
-                        pokelarAudio.playClick();
-                        setTransferQty((q) => Math.min(availableQty, q + 1));
-                      }}
-                      className="w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 flex items-center justify-center disabled:opacity-40 cursor-pointer"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-
-                {/* Destination selector (Magazzino Silph + ARCHIVE TRNRs) */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <label className="text-[11px] font-bold text-slate-200 font-mono flex items-center gap-1.5">
-                      <Users className="w-3.5 h-3.5 text-cyan-400" />
-                      <span>Destinatario (TRNR o Magazzino Silph)</span>
-                    </label>
-                    <button
-                      type="button"
-                      onClick={loadTrnrTargets}
-                      disabled={isLoadingTrnrTargets || isTransferring}
-                      className="text-[10px] font-mono text-cyan-400 hover:underline flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                    >
-                      <RefreshCw className={`w-2.5 h-2.5 ${isLoadingTrnrTargets ? 'animate-spin' : ''}`} />
-                      <span>Aggiorna elenco</span>
-                    </button>
-                  </div>
-
-                  {/* Fixed destination: Magazzino Silph (Master Sheet) */}
-                  <button
-                    type="button"
-                    disabled={isTransferring}
-                    onClick={() => {
-                      pokelarAudio.playClick();
-                      setSelectedTargetFolderId(MAGAZZINO_SILPH_TARGET_ID);
-                      setOverrideTargetSheetId('');
-                      setTransferError(null);
-                    }}
-                    className={`w-full text-left p-2.5 rounded-xl border transition-all flex items-center justify-between gap-2 cursor-pointer ${
-                      isWarehouseTarget
-                        ? 'bg-emerald-950/60 border-emerald-400 text-slate-100 shadow-sm'
-                        : 'bg-slate-950/80 border-emerald-500/30 hover:border-emerald-500/60 text-slate-200'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-7 h-7 rounded-lg bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shrink-0">
-                        <Archive className="w-3.5 h-3.5" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold flex items-center gap-1.5">
-                          <span>Magazzino Silph</span>
-                          <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-emerald-950 text-emerald-300 border border-emerald-500/40">
-                            Foglio Master
-                          </span>
-                        </div>
-                        <div className="text-[10px] font-mono text-slate-400 truncate mt-0.5">
-                          Deposita nel Campo Base · Incrementa Scorta su Google Sheets
-                        </div>
-                      </div>
-                    </div>
-                    <span
-                      className={`w-3.5 h-3.5 rounded-full border shrink-0 ${
-                        isWarehouseTarget
-                          ? 'bg-emerald-400 border-emerald-300'
-                          : 'border-slate-600'
-                      }`}
-                    />
-                  </button>
-
-                  {isLoadingTrnrTargets ? (
-                    <div className="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800 text-center text-xs text-slate-400 font-mono flex items-center justify-center gap-2">
-                      <RefreshCw className="w-3.5 h-3.5 animate-spin text-cyan-400" />
-                      <span>Lettura cartelle TRNR in ARCHIVE...</span>
-                    </div>
-                  ) : trnrTargetsError ? (
-                    <div className="p-2.5 rounded-xl bg-rose-950/50 border border-rose-500/40 text-[11px] text-rose-300 font-mono">
-                      {trnrTargetsError}
-                    </div>
-                  ) : trnrTargets.length === 0 ? (
-                    <div className="p-2.5 rounded-xl bg-amber-950/40 border border-amber-500/30 text-[11px] text-amber-300 font-mono">
-                      Nessuna cartella TRNR trovata in ARCHIVE (puoi comunque depositare nel Magazzino Silph).
-                    </div>
-                  ) : (
-                    <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
-                      {trnrTargets.map((target) => {
-                        const isSelected = target.folder.id === selectedTargetFolderId;
-                        return (
-                          <button
-                            key={target.folder.id}
-                            type="button"
-                            disabled={target.isSelf || isTransferring}
-                            onClick={() => {
-                              pokelarAudio.playClick();
-                              setSelectedTargetFolderId(target.folder.id);
-                              setOverrideTargetSheetId(target.matchedSpreadsheet?.id || '');
-                              setTransferError(null);
-                            }}
-                            className={`w-full text-left p-2.5 rounded-xl border transition-all flex items-center justify-between gap-2 ${
-                              target.isSelf
-                                ? 'bg-slate-950/40 border-slate-800/60 opacity-50 cursor-not-allowed'
-                                : isSelected
-                                  ? 'bg-cyan-950/60 border-cyan-400 text-slate-100 shadow-sm cursor-pointer'
-                                  : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 text-slate-300 cursor-pointer'
-                            }`}
-                          >
-                            <div className="min-w-0">
-                              <div className="text-xs font-bold flex items-center gap-1.5">
-                                <span>{target.folder.name}</span>
-                                {target.isSelf && (
-                                  <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-slate-800 text-slate-400 border border-slate-700">
-                                    Attuale
-                                  </span>
-                                )}
-                              </div>
-                              <div className="text-[10px] font-mono text-slate-400 truncate mt-0.5">
-                                {target.isSelf
-                                  ? 'Mittente corrente'
-                                  : target.matchedSpreadsheet
-                                    ? `Foglio: ${target.matchedSpreadsheet.name}`
-                                    : 'Nessun foglio associato automaticamente'}
-                              </div>
-                            </div>
-                            {!target.isSelf && (
-                              <span
-                                className={`w-3.5 h-3.5 rounded-full border shrink-0 ${
-                                  isSelected
-                                    ? 'bg-cyan-400 border-cyan-300'
-                                    : 'border-slate-600'
-                                }`}
-                              />
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {/* Fallback manual Google Sheet association when a folder isn't auto-matched */}
-                  {selectedTarget && !selectedTarget.isSelf && !selectedTarget.matchedSpreadsheet && allDriveSpreadsheets.length > 0 && (
-                    <div className="p-2.5 rounded-xl bg-amber-950/40 border border-amber-500/40 space-y-1.5">
-                      <div className="text-[10px] font-mono text-amber-300">
-                        Seleziona il Foglio Google di <strong>{selectedTarget.folder.name}</strong> (verrà salvato per i prossimi trasferimenti):
-                      </div>
-                      <select
-                        value={overrideTargetSheetId}
-                        onChange={(e) => {
-                          setOverrideTargetSheetId(e.target.value);
-                          setTransferError(null);
-                        }}
-                        className="w-full bg-slate-950 border border-amber-500/40 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 font-mono focus:outline-none focus:border-cyan-400"
-                      >
-                        <option value="">-- Seleziona Foglio Google di {selectedTarget.folder.name} --</option>
-                        {allDriveSpreadsheets.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-                </div>
-
-                {/* Explicit action summary before confirming */}
-                {isWarehouseTarget ? (
-                  <div className="p-2.5 rounded-xl bg-emerald-950/30 border border-emerald-500/30 text-[11px] font-mono text-emerald-200 space-y-1">
-                    <div>
-                      Confermando verranno aggiornati entrambi i Fogli Google:
-                    </div>
-                    <div className="text-emerald-300">
-                      + Deposita <strong>{transferModalItem.name} x{clampedQty}</strong> nel <strong>Magazzino Silph</strong> (aumenta Scorta)
-                    </div>
-                    <div className="text-amber-300">
-                      {remainingAfter <= 0
-                        ? `− Rimuove ${transferModalItem.name} dal tuo foglio TRNR`
-                        : `− Aggiorna la tua quantità a x${remainingAfter}`}
-                    </div>
-                  </div>
-                ) : selectedTarget && !selectedTarget.isSelf && resolvedSheet ? (
-                  <div className="p-2.5 rounded-xl bg-cyan-950/30 border border-cyan-500/30 text-[11px] font-mono text-cyan-200 space-y-1">
-                    <div>
-                      Confermando verranno modificati entrambi i Fogli Google:
-                    </div>
-                    <div className="text-emerald-300">
-                      + Aggiunge <strong>{transferModalItem.name} x{clampedQty}</strong> a <strong>{selectedTarget.folder.name}</strong> ({resolvedSheet.name})
-                    </div>
-                    <div className="text-amber-300">
-                      {remainingAfter <= 0
-                        ? `− Rimuove ${transferModalItem.name} dal tuo foglio TRNR`
-                        : `− Aggiorna la tua quantità a x${remainingAfter}`}
-                    </div>
-                  </div>
-                ) : null}
-
-                {transferError && (
-                  <div className="p-2.5 rounded-xl bg-rose-950/80 border border-rose-500/50 text-xs text-rose-200 font-mono flex items-start gap-2">
-                    <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-                    <span>{transferError}</span>
-                  </div>
-                )}
-              </div>
-
-              {/* Footer */}
-              <div className="p-3.5 border-t border-slate-800 bg-slate-950 flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  disabled={isTransferring}
-                  onClick={() => {
-                    pokelarAudio.playClick();
-                    setTransferModalItem(null);
-                  }}
-                  className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-mono font-bold cursor-pointer transition-colors disabled:opacity-50"
-                >
-                  Annulla
-                </button>
-                <button
-                  type="button"
-                  disabled={!canConfirm}
-                  onClick={handleConfirmTransfer}
-                  className="px-4 py-2 rounded-lg bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-400 hover:to-emerald-400 text-slate-950 text-xs font-mono font-bold flex items-center gap-1.5 cursor-pointer transition-all disabled:opacity-40 disabled:cursor-not-allowed"
-                >
-                  {isTransferring ? (
-                    <>
-                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                      <span>Trasferimento...</span>
-                    </>
-                  ) : (
-                    <>
-                      <ArrowRightLeft className="w-3.5 h-3.5" />
-                      <span>Conferma Trasferimento</span>
-                    </>
-                  )}
-                </button>
-              </div>
+      {transferModalItem && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-3">
+          <form className="w-full max-w-md space-y-3 rounded-xl border border-cyan-500/40 bg-slate-950 p-4" onSubmit={(e) => {
+            e.preventDefault();
+            void handleConfirmTransfer();
+          }}>
+            <h3 className="font-semibold text-cyan-300">Trasferisci {transferModalItem.name}</h3>
+            <label className="block">Quantità
+              <input className="ml-2 rounded bg-slate-800 p-2" type="number" min={1} max={Number(transferModalItem.quantity)} value={transferQty} onChange={(e) => setTransferQty(Number(e.target.value))} required />
+            </label>
+            <label className="block">Destinatario
+              <select className="ml-2 rounded bg-slate-800 p-2" value={selectedTargetFolderId} onChange={(e) => setSelectedTargetFolderId(e.target.value)}>
+                <option value={MAGAZZINO_SILPH_TARGET_ID}>Magazzino Silph</option>
+                {trnrTargets.map((trainer) => <option key={trainer.id} value={trainer.id}>{trainer.name}</option>)}
+              </select>
+            </label>
+            {isLoadingTrnrTargets && <p>Caricamento allenatori…</p>}
+            {(transferError || trnrTargetsError) && <p role="alert" className="text-rose-300">{transferError || trnrTargetsError}</p>}
+            <div className="flex gap-4">
+              <button type="submit" disabled={isTransferring || !transferModalItem.dbId} className="text-cyan-300">Conferma</button>
+              <button type="button" disabled={isTransferring} onClick={() => setTransferModalItem(null)}>Annulla</button>
             </div>
-          </div>
-        );
-      })()}
+          </form>
+        </div>
+      )}
+
     </div>
   );
 }

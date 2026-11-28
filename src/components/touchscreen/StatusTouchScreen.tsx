@@ -22,7 +22,9 @@ import {
   ShieldAlert
 } from 'lucide-react';
 import { pokelarAudio } from '../../utils/audio';
-import { TrainerStatus, updateTrainerHpWillOnSheet, TrainerSkillEntry } from '../../services/googleDrivePokemon';
+import { updateMyTrainerVitalsInDb, uploadPlayerAvatar, resetPlayerAvatar } from '../../services/cloudDbClient';
+import { getBackendSessionToken } from '../../services/googleAuth';
+import type { TrainerStatus, TrainerSkillEntry } from '../../types/pokelar';
 
 interface StatusTouchScreenProps {
   onBack: () => void;
@@ -71,11 +73,9 @@ export function StatusTouchScreen({
   const [syncError, setSyncError] = useState<string | null>(null);
 
   // Avatar management (from sheet or local custom override)
-  const [customAvatar, setCustomAvatar] = useState<string>(() => {
-    return localStorage.getItem('pokelar_custom_trainer_avatar') || '';
-  });
-  const [avatarModalOpen, setAvatarModalOpen] = useState<boolean>(false);
-  const [inputAvatarUrl, setInputAvatarUrl] = useState<string>('');
+  const [customAvatar, setCustomAvatar] = useState<string | null | undefined>();
+  const [avatarModalOpen, setAvatarModalOpen] = useState(false);
+  useEffect(() => { setCustomAvatar(undefined); }, [trainerStatus?.imageUrl]);
   const [showInspectorModal, setShowInspectorModal] = useState<boolean>(false);
   const [copiedReport, setCopiedReport] = useState<boolean>(false);
 
@@ -89,74 +89,43 @@ export function StatusTouchScreen({
     }
   }, [trainerStatus]);
 
-  // Handler for modifying HP and syncing to Google Sheets
-  const handleModifyHp = async (delta: number) => {
+  const saveVital = async (delta: number, isHp: boolean) => {
+    if (!trainerStatus || isSyncing) return;
+    const max = isHp ? hpMax : willMax;
+    const value = Math.max(0, Math.min(max, (isHp ? hp : will) + delta));
     pokelarAudio.playClick();
-    const newHp = Math.max(0, Math.min(hpMax, hp + delta));
-    setHp(newHp);
-
-    const targetCell = trainerStatus?.hpCell || 'B33';
-
-    if (accessToken && spreadsheetId) {
-      setIsSyncing(true);
-      setSyncError(null);
-      try {
-        const res = await updateTrainerHpWillOnSheet(accessToken, spreadsheetId, targetCell, newHp);
-        if (res.success) {
-          pokelarAudio.playSuccess();
-          setSyncFeedback(`Punti Salute (HP) aggiornati: ${newHp}/${hpMax}`);
-          setTimeout(() => setSyncFeedback(null), 3000);
-        } else {
-          setSyncError(res.message);
-        }
-      } catch (err: any) {
-        setSyncError(err.message || 'Errore salvataggio HP');
-      } finally {
-        setIsSyncing(false);
-      }
+    setIsSyncing(true);
+    setSyncError(null);
+    try {
+      await updateMyTrainerVitalsInDb(isHp ? { hpCurrent: value } : { willCurrent: value });
+      if (isHp) setHp(value);
+      else setWill(value);
+      setSyncFeedback(`${isHp ? 'Salute' : 'Volontà'} aggiornata: ${value}/${max}`);
+      setTimeout(() => setSyncFeedback(null), 3000);
+    } catch (error) {
+      setSyncError(String(error));
+    } finally {
+      setIsSyncing(false);
     }
   };
+  const handleModifyHp = (delta: number) => saveVital(delta, true);
+  const handleModifyWill = (delta: number) => saveVital(delta, false);
 
-  // Handler for modifying WILL and syncing to Google Sheets
-  const handleModifyWill = async (delta: number) => {
-    pokelarAudio.playClick();
-    const newWill = Math.max(0, Math.min(willMax, will + delta));
-    setWill(newWill);
-
-    const targetCell = trainerStatus?.willCell || 'H33';
-
-    if (accessToken && spreadsheetId) {
-      setIsSyncing(true);
-      setSyncError(null);
-      try {
-        const res = await updateTrainerHpWillOnSheet(accessToken, spreadsheetId, targetCell, newWill);
-        if (res.success) {
-          pokelarAudio.playSuccess();
-          setSyncFeedback(`Volontà (WILL) aggiornata: ${newWill}/${willMax}`);
-          setTimeout(() => setSyncFeedback(null), 3000);
-        } else {
-          setSyncError(res.message);
-        }
-      } catch (err: any) {
-        setSyncError(err.message || 'Errore salvataggio WILL');
-      } finally {
-        setIsSyncing(false);
-      }
-    }
+  const handleSaveAvatar = async (file: File) => {
+    try {
+      const asset = await uploadPlayerAvatar(file);
+      setCustomAvatar(asset.url);
+      setAvatarModalOpen(false);
+      pokelarAudio.playSuccess();
+    } catch (error) { setSyncError(String(error)); }
   };
 
-  const handleSaveAvatar = (url: string) => {
-    setCustomAvatar(url);
-    localStorage.setItem('pokelar_custom_trainer_avatar', url);
-    setAvatarModalOpen(false);
-    pokelarAudio.playSuccess();
-  };
-
-  const handleResetAvatar = () => {
-    setCustomAvatar('');
-    localStorage.removeItem('pokelar_custom_trainer_avatar');
-    setAvatarModalOpen(false);
-    pokelarAudio.playClick();
+  const handleResetAvatar = async () => {
+    try {
+      await resetPlayerAvatar();
+      setCustomAvatar(null);
+      setAvatarModalOpen(false);
+    } catch (error) { setSyncError(String(error)); }
   };
 
   const name = trainerStatus?.name || '--';
@@ -183,7 +152,7 @@ export function StatusTouchScreen({
 
   const rawSkills = trainerStatus?.skills || ({} as any);
 
-  const activeAvatar = trainerStatus?.imageUrl || customAvatar;
+  const activeAvatar = customAvatar === undefined ? trainerStatus?.imageUrl : customAvatar;
   const hpPercent = hpMax > 0 ? Math.round((hp / hpMax) * 100) : 100;
   const willPercent = willMax > 0 ? Math.round((will / willMax) * 100) : 100;
 
@@ -341,7 +310,7 @@ export function StatusTouchScreen({
         </div>
       )}
 
-      {!accessToken ? (
+      {!getBackendSessionToken() ? (
         <div className="p-4 sm:p-5 bg-slate-900/95 rounded-xl border border-cyan-500/40 text-left space-y-3.5 shadow-lg">
           <div className="flex items-start gap-3">
             <div className="w-10 h-10 rounded-xl bg-cyan-500/20 border border-cyan-500/40 flex items-center justify-center text-cyan-400 shrink-0">
@@ -358,16 +327,16 @@ export function StatusTouchScreen({
           </div>
 
           <p className="text-xs text-slate-300 leading-relaxed">
-            Per visualizzare i parametri vitali (HP, WILL), le statistiche primarie, sociali e le abilità della scheda Allenatore, effettua l'accesso con il tuo account Google e collega il foglio Google Drive con la tua scheda RPG (foglio TRNR).
+            Per visualizzare i parametri vitali (HP, WILL), le statistiche primarie, sociali e le abilità della scheda Allenatore, effettua l'accesso con il tuo account Google per aprire la scheda allenatore.
           </p>
 
           <div className="p-3 bg-slate-950/80 rounded-lg border border-slate-800 space-y-1.5 text-[11px] font-mono text-slate-400">
             <div className="text-cyan-400 font-bold uppercase text-[10px] tracking-wider">
-              Sincronizzazione Dati Allenatore (Foglio TRNR):
+              Scheda Allenatore:
             </div>
             <div className="flex items-center gap-2 text-slate-300">
               <FileSpreadsheet className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-              <span>Lettura e salvataggio automatico celle TRNR (HP, WILL, Attributi, Sociali, Skill)</span>
+              <span>Lettura e salvataggio su MariaDB (HP, WILL, Attributi, Sociali, Skill)</span>
             </div>
           </div>
 
@@ -903,52 +872,16 @@ export function StatusTouchScreen({
               <div className="p-2.5 rounded-lg bg-slate-900/80 border border-slate-800 text-[11px] text-slate-300 space-y-1">
                 <p className="font-semibold text-cyan-300">Ritratto Allenatore Silph</p>
                 <p className="text-slate-400">
-                  Puoi inserire un URL immagine diretto nel foglio Google oppure impostare qui un'immagine locale per questo dispositivo.
+                  Il ritratto viene salvato nella scheda allenatore.
                 </p>
               </div>
 
-              {/* Direct URL input */}
-              <div className="space-y-1.5">
-                <label className="text-slate-400 text-[11px]">Incolla URL Immagine Diretta:</label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={inputAvatarUrl}
-                    onChange={(e) => setInputAvatarUrl(e.target.value)}
-                    placeholder="https://... o link Google Drive"
-                    className="flex-1 bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-slate-100 text-xs focus:border-cyan-500 focus:outline-none"
-                  />
-                  <button
-                    onClick={() => {
-                      if (inputAvatarUrl.trim()) handleSaveAvatar(inputAvatarUrl.trim());
-                    }}
-                    className="px-3 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold rounded-lg cursor-pointer"
-                  >
-                    Salva
-                  </button>
-                </div>
-              </div>
-
-              {/* Presets Grid */}
-              <div className="space-y-1.5 pt-2 border-t border-slate-800">
-                <label className="text-slate-400 text-[11px]">Oppure seleziona un ritratto rapido Silph:</label>
-                <div className="grid grid-cols-4 gap-2 max-h-48 overflow-y-auto p-1">
-                  {PRESET_AVATARS.map((av) => (
-                    <button
-                      key={av.name}
-                      onClick={() => handleSaveAvatar(av.url)}
-                      className="p-1.5 rounded-lg bg-slate-900 border border-slate-800 hover:border-cyan-400 hover:bg-slate-850 flex flex-col items-center gap-1 cursor-pointer transition-all text-center group"
-                    >
-                      <img
-                        src={av.url}
-                        alt={av.name}
-                        className="w-10 h-10 object-contain image-render-pixel group-hover:scale-105 transition-transform"
-                      />
-                      <span className="text-[9px] text-slate-400 group-hover:text-cyan-300 truncate w-full">{av.name}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
+              <label className="block text-slate-400">Carica immagine
+                <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="block w-full rounded bg-slate-900 p-2" onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (file) void handleSaveAvatar(file);
+                }} />
+              </label>
 
               {/* Action buttons */}
               <div className="flex items-center justify-between pt-2 border-t border-slate-800">
@@ -993,7 +926,7 @@ export function StatusTouchScreen({
               <div className="p-3 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1.5 text-[11px]">
                 <div className="flex items-center justify-between">
                   <span className="text-slate-400">Tab Registrato:</span>
-                  <span className="text-cyan-300 font-bold">{trainerStatus?.sheetTitleUsed || 'TRNR'}</span>
+                  <span className="text-cyan-300 font-bold">{trainerStatus?.trnrCode || 'TRNR'}</span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-slate-400">Totale Abilità Rilevate:</span>

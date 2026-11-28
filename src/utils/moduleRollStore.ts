@@ -5,10 +5,15 @@ export interface ModuleRollRecord {
   results: number[];
   diceCount: number;
   timestamp: string;
+  persisted?: Promise<boolean>;
 }
 
 const ROLL_UPDATED_EVENT = 'pokelar_module_roll_updated';
 const memoryRolls = new Map<string, ModuleRollRecord>();
+
+export function resetModuleRolls(): void {
+  memoryRolls.clear();
+}
 
 export function normalizeModuleId(moduleId: string): string {
   return moduleId.trim().toUpperCase();
@@ -40,14 +45,14 @@ export function saveModuleRoll(
   memoryRolls.set(normId, record);
 
   // Registra su MariaDB in background per storico Master & multi-dispositivo
-  logDiceRollToCloudDb({
+  record.persisted = logDiceRollToCloudDb({
     moduleId: normId,
     actionName: actionName || `Prova Modulo ${normId}`,
     diceCount,
     results,
     successes,
     outcome: `${successes} Successi`
-  }).catch(() => {});
+  });
 
   if (typeof window !== 'undefined') {
     window.dispatchEvent(

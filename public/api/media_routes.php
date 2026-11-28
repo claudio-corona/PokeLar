@@ -73,7 +73,7 @@ function pokelar_handle_media_upload(PDO $pdo, array $cfg, array $actor, string 
     if (!move_uploaded_file($tmpName, $destPath)) {
         pokelar_json(500, ['ok' => false, 'error' => 'Impossibile salvare il file nella cartella uploads del server.']);
     }
-    @chmod($destPath, 0644);
+    @chmod($destPath, 0640);
 
     $relPath = $subdir . '/' . $uniqueName;
     $origName = substr(basename((string) ($file['name'] ?? $uniqueName)), 0, 250);
@@ -82,14 +82,19 @@ function pokelar_handle_media_upload(PDO $pdo, array $cfg, array $actor, string 
         'INSERT INTO media_assets (asset_type, original_filename, mime_type, size_bytes, storage_path, uploaded_by_email)
          VALUES (?, ?, ?, ?, ?, ?)'
     );
-    $ins->execute([
+    try {
+        $ins->execute([
         $assetType,
         $origName,
         $mime,
         $sizeBytes,
         $relPath,
         $actor['email'] ?? null,
-    ]);
+        ]);
+    } catch (Throwable $error) {
+        unlink($destPath);
+        throw $error;
+    }
     $assetId = (int) $pdo->lastInsertId();
 
     pokelar_log_operation($pdo, $actor, 'upload_media', 'media_assets', (string) $assetId, [
@@ -107,6 +112,50 @@ function pokelar_handle_media_upload(PDO $pdo, array $cfg, array $actor, string 
         'originalFilename' => $origName,
         'mimeType' => $mime,
         'sizeBytes' => $sizeBytes,
+    ];
+}
+
+function pokelar_can_access_archive(PDO $pdo, array $user, array $doc, bool $copy = false): bool
+{
+    if ($user['role'] === 'master') {
+        return true;
+    }
+    $trainerId = (int) ($user['trainer_id'] ?? 0);
+    if ($trainerId <= 0) {
+        return false;
+    }
+    if ((int) $doc['owner_trainer_id'] === $trainerId || $doc['visibility'] === 'campaign') {
+        return true;
+    }
+    $query = $pdo->prepare(
+        'SELECT can_copy FROM archive_document_assignments WHERE document_id = ? AND trainer_id = ?'
+    );
+    $query->execute([$doc['id'], $trainerId]);
+    $permission = $query->fetchColumn();
+    return $permission !== false && (!$copy || (bool) $permission);
+}
+
+function pokelar_archive_document_payload(array $row, bool $master = false): array
+{
+    return [
+        'id' => (int) $row['id'],
+        'ownerTrainerId' => isset($row['owner_trainer_id']) ? (int) $row['owner_trainer_id'] : null,
+        'ownerName' => $row['owner_name'] ?? null,
+        'title' => $row['title'],
+        'category' => $row['category'],
+        'folderLabel' => $row['folder_label'],
+        'visibility' => $row['visibility'],
+        'description' => $row['description'],
+        'contentType' => $row['content_type'],
+        'contentText' => $row['content_text'],
+        'fileUrl' => $row['storage_path'] ? ('/api/media/archive/' . $row['id']) : null,
+        'originalFilename' => $row['original_filename'],
+        'fileSizeBytes' => isset($row['file_size_bytes']) ? (int) $row['file_size_bytes'] : null,
+        'assignedTrainerIds' => $master && !empty($row['assigned_trainer_ids'])
+            ? array_map('intval', explode(',', $row['assigned_trainer_ids'])) : [],
+        'copiedFromDocId' => isset($row['copied_from_doc_id']) ? (int) $row['copied_from_doc_id'] : null,
+        'masterNotes' => $master ? $row['master_notes'] : null,
+        'createdAt' => $row['created_at'],
     ];
 }
 
@@ -153,15 +202,7 @@ function pokelar_handle_media_routes(PDO $pdo, array $cfg, string $method, strin
             pokelar_json(404, ['ok' => false, 'error' => 'Documento ARCHIVE non trovato.']);
         }
 
-        $isMaster = ($user['role'] === 'master');
-        $trainerId = $user['trainer_id'] !== null ? (int) $user['trainer_id'] : 0;
-        $allowed = $isMaster || ($doc['owner_trainer_id'] === null) || ((int) $doc['owner_trainer_id'] === $trainerId);
-        if (!$allowed && $trainerId > 0) {
-            $as = $pdo->prepare('SELECT 1 FROM archive_document_assignments WHERE document_id = ? AND trainer_id = ? LIMIT 1');
-            $as->execute([$docId, $trainerId]);
-            $allowed = ($as->fetchColumn() !== false);
-        }
-        if (!$allowed) {
+        if (!pokelar_can_access_archive($pdo, $user, $doc)) {
             pokelar_json(403, ['ok' => false, 'error' => 'Accesso negato al documento ARCHIVE.']);
         }
 
@@ -181,6 +222,26 @@ function pokelar_handle_media_routes(PDO $pdo, array $cfg, string $method, strin
         header('Content-Disposition: inline; filename="' . rawurlencode($filename) . '"');
         readfile($fullPath);
         exit;
+    }
+
+    if ($method === 'POST' && $route === '/player/avatar-upload') {
+        $user = pokelar_require_auth($pdo, $cfg);
+        if ($user['trainer_id'] === null) {
+            pokelar_json(403, ['ok' => false, 'error' => 'Nessun allenatore collegato.']);
+        }
+        $asset = pokelar_handle_media_upload($pdo, $cfg, $user, 'trainer_avatar');
+        $pdo->prepare('UPDATE trainers SET image_url = ? WHERE id = ?')
+            ->execute([$asset['url'], (int) $user['trainer_id']]);
+        pokelar_json(200, ['ok' => true, 'asset' => $asset]);
+    }
+
+    if ($method === 'DELETE' && $route === '/player/avatar') {
+        $user = pokelar_require_auth($pdo, $cfg);
+        if ($user['trainer_id'] === null) {
+            pokelar_json(403, ['ok' => false, 'error' => 'Nessun allenatore collegato.']);
+        }
+        $pdo->prepare('UPDATE trainers SET image_url = NULL WHERE id = ?')->execute([(int) $user['trainer_id']]);
+        pokelar_json(200, ['ok' => true]);
     }
 
     // POST /api/player/screensaver-upload — Upload screensaver personale per l'allenatore collegato

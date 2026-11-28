@@ -15,8 +15,7 @@ import { normalizeItemKey } from '../services/pokeApiItemService';
 import { areSameItemNames } from '../data/pokeroleItemsDatabase';
 import { pokelarAudio } from '../utils/audio';
 import {
-  adjustWarehouseStockInCloudDb,
-  purchaseMensaItemInDb
+  acquireCatalogItem
 } from '../services/cloudDbClient';
 
 interface AddToBagConfirmModalProps {
@@ -30,7 +29,7 @@ interface AddToBagConfirmModalProps {
   mensaDbId?: number | string;
   mensaPrice?: number;
   currentItems: BorsaItem[];
-  onItemsUpdated: (items: BorsaItem[], message: string) => Promise<void> | void;
+  onItemsUpdated: (items: BorsaItem[], message: string, alreadySaved?: boolean) => Promise<void> | void;
   onWarehouseStockUpdated?: () => Promise<void> | void;
 }
 
@@ -181,6 +180,7 @@ export function AddToBagConfirmModal({
         description: item.description || item.effect || '',
         quantity: clampedQuantity,
         section: effectiveSection,
+        slotIndex: Math.max(0, ...currentItems.filter((entry) => entry.section === effectiveSection).map((entry) => entry.slotIndex)) + 1,
         imageUrl: item.imageUrl,
         ...(isPotion && unitUses
           ? {
@@ -208,49 +208,13 @@ export function AddToBagConfirmModal({
     setIsSaving(true);
 
     try {
-      let stockMsg = '';
-
-      if (isFromMensa) {
-        const parsedId =
-          mensaDbId !== undefined && mensaDbId !== null && String(mensaDbId).trim() !== ''
-            ? Number(mensaDbId)
-            : undefined;
-        const mensaRes = await purchaseMensaItemInDb(
-          item.name,
-          clampedQuantity,
-          Number.isFinite(parsedId) ? parsedId : undefined
-        );
-        if (!mensaRes.ok) {
-          pokelarAudio.playFailBeep();
-          setErrorMsg('Acquisto alla Mensa Silph non riuscito.');
-          return;
-        }
-        if (mensaRes.totalPrice > 0) {
-          stockMsg = ` · Addebitati ${mensaRes.totalPrice.toLocaleString('it-IT')} ₽`;
-        }
-      } else if (isFromWarehouse) {
-        const whRes = await adjustWarehouseStockInCloudDb(
-          item.name,
-          -clampedQuantity,
-          'Prelievo da Silph Datasheet'
-        );
-        if (!whRes.ok) {
-          pokelarAudio.playFailBeep();
-          setErrorMsg(whRes.error || 'Errore aggiornamento scorta Magazzino Silph.');
-          return;
-        }
-        if (typeof whRes.stockQty === 'number') {
-          stockMsg = ` · Scorta Magazzino Silph rimasta: ${whRes.stockQty}`;
-        }
-      }
-
-      const nextItems = buildUpdatedBorsaList();
-      await onItemsUpdated(
-        nextItems,
-        `Aggiunti ${clampedQuantity}x ${item.name} in ${effectiveSection}${stockMsg}`
-      );
-      if (isFromWarehouse || isFromMensa) {
+      if (isFromMensa || isFromWarehouse) {
+        const result = await acquireCatalogItem(isFromMensa ? 'mensa' : 'warehouse', item.name, clampedQuantity, effectiveSection);
+        const price = result.totalPrice ? ` · ${result.totalPrice} ₽` : '';
+        await onItemsUpdated(result.trainer.borsaItems ?? [], `Aggiunti ${clampedQuantity}× ${item.name}${price}`, true);
         await onWarehouseStockUpdated?.();
+      } else {
+        await onItemsUpdated(buildUpdatedBorsaList(), `Aggiunti ${clampedQuantity}× ${item.name}`);
       }
       pokelarAudio.playSuccessChirp();
       onClose();
