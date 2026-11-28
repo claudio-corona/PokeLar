@@ -26,22 +26,26 @@ function pokelar_json_decode_array(?string $raw, array $default = []): array
 
 function pokelar_resolve_species_id(PDO $pdo, ?string $dexNumber, ?string $name): ?int
 {
-    if ($dexNumber !== null && $dexNumber !== '') {
-        if (preg_match('/(\d{1,4})/', $dexNumber, $m)) {
-            $num = (int) $m[1];
-            if ($num > 0) {
-                $st = $pdo->prepare('SELECT id FROM pokemon_species WHERE id = ? LIMIT 1');
-                $st->execute([$num]);
-                $id = $st->fetchColumn();
-                if ($id !== false) {
-                    return (int) $id;
-                }
-            }
-        }
+    $dex = null;
+    if ($dexNumber !== null && preg_match('/\d{1,4}/', $dexNumber, $m)) {
+        $dex = '#' . str_pad((string) (int) $m[0], 3, '0', STR_PAD_LEFT);
     }
     if ($name !== null && trim($name) !== '') {
-        $st = $pdo->prepare('SELECT id FROM pokemon_species WHERE LOWER(name) = LOWER(?) LIMIT 1');
-        $st->execute([trim($name)]);
+        $name = trim($name);
+        $st = $pdo->prepare(
+            'SELECT id FROM pokemon_species
+             WHERE (name = ? OR catalog_name = ? OR form_name = ?) AND (? IS NULL OR dex_number = ?)
+             ORDER BY id LIMIT 1'
+        );
+        $st->execute([$name, $name, $name, $dex, $dex]);
+        $id = $st->fetchColumn();
+        if ($id !== false) {
+            return (int) $id;
+        }
+    }
+    if ($dex !== null) {
+        $st = $pdo->prepare("SELECT id FROM pokemon_species WHERE dex_number = ? AND catalog_form_key = '' LIMIT 1");
+        $st->execute([$dex]);
         $id = $st->fetchColumn();
         if ($id !== false) {
             return (int) $id;
@@ -50,26 +54,53 @@ function pokelar_resolve_species_id(PDO $pdo, ?string $dexNumber, ?string $name)
     return null;
 }
 
-function pokelar_fetch_master_bootstrap(PDO $pdo): array
+function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, ?int $trainerId = null, bool $includeCatalog = true): array
 {
     // 1. Campaign Config
     $cfgStmt = $pdo->query("SELECT * FROM campaign_config WHERE id = 'master' LIMIT 1");
     $cfgRow = $cfgStmt->fetch() ?: null;
     $campaignConfig = $cfgRow ? [
         'campaignName' => $cfgRow['campaign_name'],
-        'masterSpreadsheetId' => $cfgRow['legacy_master_sheet_id'],
-        'archiveFolderId' => $cfgRow['legacy_archive_folder_id'],
         'dataMode' => $cfgRow['data_mode'],
         'migrationCompletedAt' => $cfgRow['migration_completed_at'],
-        'updatedByEmail' => $cfgRow['updated_by_email'],
+        'settings' => $includeSecrets ? pokelar_json_decode_array($cfgRow['settings_json'] ?? null, []) : [],
+        'updatedByEmail' => $includeSecrets ? $cfgRow['updated_by_email'] : null,
         'updatedAt' => $cfgRow['updated_at'],
     ] : null;
 
-    // 2. Module Responses (0..4+)
-    $respStmt = $pdo->query('SELECT * FROM master_module_responses ORDER BY module_id ASC, successes ASC');
+    // 2. Module Definitions
+    $modDefs = array_map(static fn(array $r): array => [
+        'moduleId' => (string) $r['module_id'],
+        'displayName' => (string) $r['display_name'],
+        'description' => (string) ($r['description'] ?? ''),
+        'iconName' => $r['icon_name'] ?: null,
+        'category' => $r['category'] ?: null,
+        'behaviorType' => $r['behavior_type'] ?: null,
+        'config' => pokelar_json_decode_array($r['config_json'] ?? null, []),
+        'isEnabled' => (bool) ($r['is_enabled'] ?? 1),
+        'isSecret' => (bool) ($r['is_secret'] ?? 0),
+        'sortOrder' => (int) ($r['sort_order'] ?? 0),
+    ], $pdo->query('SELECT * FROM module_definitions ORDER BY sort_order ASC, module_id ASC')->fetchAll());
+
+    // 3. Module Responses (0..4+, con filtro is_secret e precedenza eventuale scope allenatore)
+    $respSql = $includeSecrets
+        ? 'SELECT * FROM master_module_responses ORDER BY module_id ASC, trainer_scope_id ASC, successes ASC'
+        : 'SELECT * FROM master_module_responses WHERE COALESCE(is_secret, 0) = 0 AND COALESCE(is_active, 1) = 1 AND (trainer_scope_id = 0 OR trainer_scope_id = ?) ORDER BY module_id ASC, trainer_scope_id ASC, successes ASC';
+    if ($includeSecrets) {
+        $respRows = $pdo->query($respSql)->fetchAll();
+    } else {
+        $rStmt = $pdo->prepare($respSql);
+        $rStmt->execute([$trainerId ?? 0]);
+        $respRows = $rStmt->fetchAll();
+    }
     $moduleResponses = [];
-    foreach ($respStmt->fetchAll() as $row) {
+    foreach ($respRows as $row) {
         $modId = strtoupper((string) $row['module_id']);
+        $scopeId = (int) ($row['trainer_scope_id'] ?? 0);
+        // Se non master e esiste già una risposta specifica per questo trainer, non sovrascrivere col default globale
+        if (!$includeSecrets && $scopeId === 0 && isset($moduleResponses[$modId]['tiers'][(string) $row['successes']])) {
+            continue;
+        }
         if (!isset($moduleResponses[$modId])) {
             $moduleResponses[$modId] = [
                 'tiers' => [],
@@ -78,19 +109,23 @@ function pokelar_fetch_master_bootstrap(PDO $pdo): array
         }
         $s = (int) $row['successes'];
         $moduleResponses[$modId]['tiers'][(string) $s] = [
+            'id' => (int) $row['id'],
             'successes' => $s,
             'successLabel' => (string) $row['success_label'],
             'title' => (string) $row['title'],
             'description' => (string) ($row['description'] ?? ''),
             'telemetry' => $row['telemetry'] !== null && $row['telemetry'] !== '' ? (string) $row['telemetry'] : null,
             'notes' => $row['notes'] !== null && $row['notes'] !== '' ? (string) $row['notes'] : null,
+            'trainerId' => $row['trainer_id'] !== null ? (int) $row['trainer_id'] : null,
+            'isSecret' => (bool) ($row['is_secret'] ?? 0),
+            'isActive' => (bool) ($row['is_active'] ?? 1),
         ];
         if ((string) $row['updated_at'] > $moduleResponses[$modId]['lastUpdated']) {
             $moduleResponses[$modId]['lastUpdated'] = (string) $row['updated_at'];
         }
     }
 
-    // 3. Master DEX Target
+    // 4. Master DEX Target
     $dexStmt = $pdo->query("SELECT * FROM master_dex_target WHERE id = 'active' LIMIT 1");
     $dexRow = $dexStmt->fetch();
     $dexTarget = $dexRow ? [
@@ -110,20 +145,43 @@ function pokelar_fetch_master_bootstrap(PDO $pdo): array
         'lastUpdated' => (string) ($dexRow['updated_at'] ?? ''),
     ] : null;
 
-    // 4. Encyclopedias
+    $bootstrap = [
+        'campaignConfig' => $campaignConfig,
+        'moduleDefinitions' => $modDefs,
+        'moduleResponses' => $moduleResponses,
+        'dexTarget' => $dexTarget,
+    ];
+    if (!$includeCatalog) {
+        return $bootstrap;
+    }
+
+    // 5. Encyclopedias
     $items = array_map(static fn(array $r): array => [
         'id' => (string) $r['slug'],
+        'dbId' => (int) $r['id'],
         'name' => (string) $r['name'],
         'category' => (string) $r['category'],
         'description' => (string) ($r['description'] ?? ''),
         'effect' => (string) ($r['effect'] ?? ''),
         'cost' => $r['cost'] ?: null,
         'imageUrl' => $r['image_url'] ?: null,
+        'isHealingItem' => (bool) ($r['is_healing_item'] ?? 0),
+        'defaultMaxUses' => $r['default_max_uses'] !== null ? (int) $r['default_max_uses'] : null,
+        'isConsumable' => (bool) ($r['is_consumable'] ?? 1),
+        'isStackable' => (bool) ($r['is_stackable'] ?? 1),
+        'healingUnits' => $r['healing_units'] !== null ? (int) $r['healing_units'] : null,
+        'specialProperties' => $r['special_properties'] ?: null,
+        'isCustom' => (bool) ($r['is_custom'] ?? 0),
         'isFromSheet' => true,
-    ], $pdo->query('SELECT slug, name, category, description, effect, cost, image_url FROM items ORDER BY id ASC')->fetchAll());
+    ], $pdo->query('SELECT * FROM items ORDER BY name ASC, id ASC')->fetchAll());
 
+    $warehouseSql = $includeSecrets
+        ? 'SELECT * FROM warehouse_items ORDER BY sort_order ASC, id ASC'
+        : 'SELECT * FROM warehouse_items WHERE COALESCE(is_available, 1) = 1 ORDER BY sort_order ASC, id ASC';
     $warehouse = array_map(static fn(array $r): array => [
         'id' => (string) $r['slug'],
+        'dbId' => (int) $r['id'],
+        'itemId' => $r['item_id'] !== null ? (int) $r['item_id'] : null,
         'name' => (string) $r['item_name'],
         'category' => (string) ($r['category'] ?? 'Attrezzatura di reparto'),
         'reparto' => (string) ($r['category'] ?? 'Attrezzatura di reparto'),
@@ -133,11 +191,18 @@ function pokelar_fetch_master_bootstrap(PDO $pdo): array
         'effect' => (string) ($r['effect'] ?? ''),
         'imageUrl' => $r['image_url'] ?: null,
         'cost' => $r['price'] ?: ('Scorta: ' . (int) $r['stock_qty']),
+        'isAvailable' => (bool) ($r['is_available'] ?? 1),
+        'maxLimitPerTrainer' => $r['max_limit_per_trainer'] !== null ? (int) $r['max_limit_per_trainer'] : null,
+        'notes' => $r['notes'] ?: null,
         'isFromSheet' => true,
-    ], $pdo->query('SELECT slug, item_name, category, impiego, stock_qty, price, description, effect, image_url FROM warehouse_items ORDER BY sort_order ASC, id ASC')->fetchAll());
+    ], $pdo->query($warehouseSql)->fetchAll());
 
+    $mensaSql = $includeSecrets
+        ? 'SELECT * FROM mensa_items ORDER BY sort_order ASC, id ASC'
+        : 'SELECT * FROM mensa_items WHERE available = 1 ORDER BY sort_order ASC, id ASC';
     $mensa = array_map(static fn(array $r): array => [
         'id' => (string) $r['slug'],
+        'dbId' => (int) $r['id'],
         'name' => (string) $r['item_name'],
         'category' => (string) ($r['category'] ?? 'Mensa'),
         'cost' => $r['price'] ?: null,
@@ -145,11 +210,15 @@ function pokelar_fetch_master_bootstrap(PDO $pdo): array
         'description' => (string) ($r['description'] ?? ''),
         'effect' => (string) ($r['effect'] ?? ''),
         'imageUrl' => $r['image_url'] ?: null,
+        'available' => (bool) $r['available'],
+        'dailyLimit' => $r['daily_limit'] !== null ? (int) $r['daily_limit'] : null,
+        'notes' => $r['notes'] ?: null,
         'isFromSheet' => true,
-    ], $pdo->query('SELECT slug, item_name, category, price, stock_qty, effect, description, image_url FROM mensa_items WHERE available = 1 ORDER BY sort_order ASC, id ASC')->fetchAll());
+    ], $pdo->query($mensaSql)->fetchAll());
 
     $moves = array_map(static fn(array $r): array => [
         'id' => (string) $r['slug'],
+        'dbId' => (int) $r['id'],
         'name' => (string) $r['name_it'],
         'nameEn' => $r['name_en'] ?: null,
         'type' => (string) $r['move_type'],
@@ -161,6 +230,10 @@ function pokelar_fetch_master_bootstrap(PDO $pdo): array
         'accuracyStat' => $r['accuracy_stat'] ?: null,
         'accuracySkill' => $r['accuracy_skill'] ?: null,
         'accuracyFormula' => $r['accuracy_formula'] ?: null,
+        'accuracyPenalty' => $r['accuracy_penalty'] ?? null,
+        'reaction' => $r['reaction'] ?? null,
+        'moveGroup' => $r['move_group'] ?? null,
+        'sourcePage' => $r['source_page'] ?? null,
         'damageStat' => $r['damage_stat'] ?: null,
         'damageFormula' => $r['damage_formula'] ?: null,
         'target' => $r['target'] ?: null,
@@ -168,27 +241,53 @@ function pokelar_fetch_master_bootstrap(PDO $pdo): array
         'description' => $r['short_description'] ?: null,
         'properties' => $r['properties_text'] ?: null,
         'comments' => $r['comments'] ?: null,
-    ], $pdo->query('SELECT * FROM moves ORDER BY id ASC')->fetchAll());
+    ], $pdo->query('SELECT * FROM moves ORDER BY name_it ASC, id ASC')->fetchAll());
 
     $movePropertyNotes = array_map(static fn(array $r): array => [
+        'id' => (int) $r['id'],
+        'key' => (string) $r['property_key'],
         'label' => (string) $r['label'],
         'comment' => (string) ($r['description'] ?? $r['notes'] ?? ''),
-    ], $pdo->query('SELECT label, description, notes FROM move_property_notes ORDER BY id ASC')->fetchAll());
+    ], $pdo->query('SELECT id, property_key, label, description, notes FROM move_property_notes ORDER BY id ASC')->fetchAll());
 
     $abilities = array_map(static fn(array $r): array => [
         'id' => (string) $r['slug'],
+        'dbId' => (int) $r['id'],
         'name' => (string) $r['name_it'],
         'nameEn' => $r['name_en'] ?: null,
         'type' => (string) $r['ability_type'],
         'trigger' => (string) ($r['trigger_text'] ?? ''),
         'description' => (string) ($r['description'] ?? ''),
-    ], $pdo->query('SELECT * FROM abilities ORDER BY id ASC')->fetchAll());
+        'mechanicalEffects' => $r['mechanical_effects'] ?: null,
+        'sourcePage' => $r['source_page'] ?? null,
+        'isCustom' => (bool) ($r['is_custom'] ?? 0),
+    ], $pdo->query('SELECT * FROM abilities ORDER BY name_it ASC, id ASC')->fetchAll());
 
-    return [
-        'campaignConfig' => $campaignConfig,
-        'moduleResponses' => $moduleResponses,
-        'dexTarget' => $dexTarget,
+    $species = array_map(static fn(array $r): array => [
+        'id' => (int) $r['id'],
+        'dexNumber' => (string) $r['dex_number'],
+        'name' => (string) $r['name'],
+        'formName' => $r['form_name'] ?: null,
+        'catalogName' => $r['catalog_name'] ?? null,
+        'heightM' => isset($r['height_m']) ? (float) $r['height_m'] : null,
+        'weightKg' => isset($r['weight_kg']) ? (float) $r['weight_kg'] : null,
+        'gen' => (int) $r['gen'],
+        'types' => pokelar_json_decode_array($r['types_json'], []),
+        'baseHp' => $r['base_hp'] !== null ? (int) $r['base_hp'] : null,
+        'baseStats' => pokelar_json_decode_array($r['base_stats_json'], []),
+        'attrLimits' => pokelar_json_decode_array($r['attr_limits_json'] ?? null, []),
+        'socialBase' => pokelar_json_decode_array($r['social_base_json'] ?? null, []),
+        'abilities' => pokelar_json_decode_array($r['abilities_json'], []),
+        'learnset' => pokelar_json_decode_array($r['learnset_json'], []),
+        'evolution' => pokelar_json_decode_array($r['evolution_json'] ?? null, []),
+        'spriteUrl' => $r['sprite_url'] ?: null,
+        'isCustom' => (bool) ($r['is_custom'] ?? 0),
+        'notes' => $r['notes'] ?: null,
+    ], $pdo->query('SELECT * FROM pokemon_species ORDER BY id ASC')->fetchAll());
+
+    return $bootstrap + [
         'encyclopedias' => [
+            'species' => $species,
             'items' => $items,
             'warehouse' => $warehouse,
             'mensa' => $mensa,
@@ -521,23 +620,54 @@ function pokelar_upsert_dex_target(PDO $pdo, array $dex, ?string $email): void
     ]);
 }
 
+function pokelar_lock_trainer_inventory(PDO $pdo, int $trainerId): void
+{
+    $lock = $pdo->prepare('SELECT id FROM trainers WHERE id = ? FOR UPDATE');
+    $lock->execute([$trainerId]);
+    if (!$lock->fetchColumn()) {
+        throw new RuntimeException('Allenatore non disponibile.');
+    }
+}
+
+function pokelar_append_inventory(PDO $pdo, int $trainerId, array $item, int $quantity, string $section, ?array $units = null): void
+{
+    $slot = $pdo->prepare('SELECT COALESCE(MAX(slot_index), 0) + 1 FROM trainer_inventory WHERE trainer_id = ? AND section = ?');
+    $slot->execute([$trainerId, $section]);
+    $pdo->prepare(
+        'INSERT INTO trainer_inventory (trainer_id, item_id, section, slot_index, item_name, category, description, quantity, image_url, max_uses, units_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    )->execute([
+        $trainerId, $item['item_id'] ?? null, $section, (int) $slot->fetchColumn(), $item['item_name'],
+        $item['category'] ?? null, $item['description'] ?? null, $quantity, $item['image_url'] ?? null,
+        $item['max_uses'] ?? null, pokelar_json_encode_nullable($units),
+    ]);
+}
+
 function pokelar_sync_trainer_inventory(PDO $pdo, int $trainerId, array $borsaItems): void
 {
-    $pdo->prepare('DELETE FROM trainer_inventory WHERE trainer_id = ?')->execute([$trainerId]);
+    pokelar_lock_trainer_inventory($pdo, $trainerId);
+    $existing = $pdo->prepare('SELECT id, section, slot_index FROM trainer_inventory WHERE trainer_id = ?');
+    $existing->execute([$trainerId]);
+    $rows = $existing->fetchAll();
+    $byId = array_column($rows, null, 'id');
+    $bySlot = [];
+    foreach ($rows as $row) {
+        $bySlot[$row['section'] . ':' . $row['slot_index']] = $row;
+    }
+    $kept = [];
+    $moveAside = $pdo->prepare('UPDATE trainer_inventory SET slot_index = ? WHERE id = ? AND trainer_id = ?');
+    foreach ($rows as $index => $row) {
+        $moveAside->execute([-($index + 1), $row['id'], $trainerId]);
+    }
     $findItem = $pdo->prepare('SELECT id FROM items WHERE slug = ? OR LOWER(name) = LOWER(?) LIMIT 1');
     $invStmt = $pdo->prepare(
-        'INSERT INTO trainer_inventory (trainer_id, item_id, section, slot_index, item_name, category, description, quantity, max_uses, used_count, units_json, image_url)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         'INSERT INTO trainer_inventory (id, trainer_id, item_id, section, slot_index, item_name, category, description, quantity, max_uses, used_count, units_json, image_url)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON DUPLICATE KEY UPDATE
-           item_id = VALUES(item_id),
-           item_name = VALUES(item_name),
-           category = VALUES(category),
-           description = VALUES(description),
-           quantity = VALUES(quantity),
-           max_uses = VALUES(max_uses),
-           used_count = VALUES(used_count),
-           units_json = VALUES(units_json),
-           image_url = VALUES(image_url)'
+           item_id = VALUES(item_id), section = VALUES(section), slot_index = VALUES(slot_index),
+           item_name = VALUES(item_name), category = VALUES(category), description = VALUES(description),
+           quantity = VALUES(quantity), max_uses = VALUES(max_uses), used_count = VALUES(used_count),
+           units_json = VALUES(units_json), image_url = VALUES(image_url)'
     );
     $usedSlotKeys = [];
     foreach ($borsaItems as $idx => $bi) {
@@ -564,7 +694,13 @@ function pokelar_sync_trainer_inventory(PDO $pdo, int $trainerId, array $borsaIt
         $findItem->execute([pokelar_slug($itemName, 'item', $idx), $itemName]);
         $itemId = $findItem->fetchColumn();
         $qty = is_numeric($bi['quantity'] ?? null) ? (int) $bi['quantity'] : 1;
+        $id = (int) ($bi['dbId'] ?? ($bySlot[$sec . ':' . $slotIndex]['id'] ?? 0));
+        $id = isset($byId[$id]) && !isset($kept[$id]) ? $id : null;
+        if ($id !== null) {
+            $kept[$id] = true;
+        }
         $invStmt->execute([
+            $id,
             $trainerId,
             $itemId !== false ? (int) $itemId : null,
             $sec,
@@ -579,6 +715,12 @@ function pokelar_sync_trainer_inventory(PDO $pdo, int $trainerId, array $borsaIt
             isset($bi['imageUrl']) ? (string) $bi['imageUrl'] : (isset($bi['spriteUrl']) ? (string) $bi['spriteUrl'] : null),
         ]);
     }
+    $pdo->prepare(
+        'UPDATE trainer_pokemon p JOIN trainer_inventory i ON i.id = p.held_inventory_id
+         SET p.held_inventory_id = NULL, p.held_item_id = NULL, p.held_item_name = NULL
+         WHERE p.trainer_id = ? AND i.trainer_id = ? AND i.slot_index < 0'
+    )->execute([$trainerId, $trainerId]);
+    $pdo->prepare('DELETE FROM trainer_inventory WHERE trainer_id = ? AND slot_index < 0')->execute([$trainerId]);
 }
 
 function pokelar_sync_trainer_vitals(PDO $pdo, int $trainerId, array $ts): void
@@ -892,7 +1034,8 @@ function pokelar_upsert_full_trainer(PDO $pdo, array $bundle): int
         $slotLookup = [];
         foreach ($installedSlots as $sIdx => $mod) {
             if (is_string($mod) && trim($mod) !== '') {
-                $slotLookup[strtoupper(trim($mod))] = $sIdx + 1;
+                $norm = strtoupper(trim($mod));
+                $slotLookup[$norm === 'NERO' ? 'ROCKET' : $norm] = $sIdx + 1;
             }
         }
 
@@ -900,7 +1043,7 @@ function pokelar_upsert_full_trainer(PDO $pdo, array $bundle): int
         foreach ($unlocked as $m) {
             $norm = strtoupper(trim((string) $m));
             if ($norm !== '') {
-                $allMods[$norm] = true;
+                $allMods[$norm === 'NERO' ? 'ROCKET' : $norm] = true;
             }
         }
         foreach (array_keys($slotLookup) as $m) {
@@ -929,7 +1072,7 @@ function pokelar_upsert_full_trainer(PDO $pdo, array $bundle): int
     return $trainerId;
 }
 
-function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId): ?array
+function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMasterNotes = false): ?array
 {
     $tStmt = $pdo->prepare('SELECT * FROM trainers WHERE id = ? LIMIT 1');
     $tStmt->execute([$trainerId]);
@@ -959,6 +1102,7 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId): ?array
         'id' => (int) $t['id'],
         'trnrCode' => (string) $t['trnr_code'],
         'name' => (string) $t['name'],
+        'trainerType' => (string) ($t['trainer_type'] ?? 'PG'),
         'age' => $t['age'] ?: null,
         'rank' => $t['rank_label'] ?: null,
         'nature' => $t['nature'] ?: null,
@@ -968,6 +1112,7 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId): ?array
         'hpMax' => (int) $t['hp_max'],
         'willCurrent' => (int) $t['will_current'],
         'willMax' => (int) $t['will_max'],
+        'pokedollars' => (int) ($t['pokedollars'] ?? 0),
         'stats' => [
             'strength' => (int) $t['strength'],
             'dexterity' => (int) $t['dexterity'],
@@ -983,15 +1128,20 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId): ?array
             'cute' => (int) $t['cute'],
             'clever' => (int) $t['clever'],
         ],
+        'specializations' => pokelar_json_decode_array($t['specializations_json'] ?? null, []),
+        'publicNotes' => $t['public_notes'] ?: null,
+        'masterNotes' => $includeMasterNotes ? ($t['notes'] ?: null) : null,
+        'screensaverUrl' => $t['screensaver_url'] ?: null,
+        'porygonInsideIds' => pokelar_json_decode_array($t['porygon_state_json'] ?? null, []),
+        'isArchived' => (bool) ($t['is_archived'] ?? 0),
         'skills' => $skillsObj,
         'skillList' => $skillList,
         'rawSheetFound' => true,
     ];
-    // Rimozione valori PHP undefined: json_encode gestisce null/omissione
     $trainerStatus = array_filter($trainerStatus, static fn($v) => $v !== null);
 
-    // Squadra Pokémon
-    $pkStmt = $pdo->prepare('SELECT * FROM trainer_pokemon WHERE trainer_id = ? ORDER BY slot_number ASC, id ASC');
+    // Squadra Pokémon + Box Riserva
+    $pkStmt = $pdo->prepare('SELECT * FROM trainer_pokemon WHERE trainer_id = ? ORDER BY is_reserve ASC, slot_number ASC, id ASC');
     $pkStmt->execute([$trainerId]);
     $pkRows = $pkStmt->fetchAll();
 
@@ -1001,6 +1151,8 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId): ?array
     foreach ($pkRows as $pr) {
         $mvQ->execute([$pr['id']]);
         $moves = array_map(static fn(array $m): array => [
+            'id' => (int) $m['id'],
+            'moveId' => $m['move_id'] !== null ? (int) $m['move_id'] : null,
             'name' => (string) $m['move_name'],
             'type' => (string) ($m['move_type'] ?? 'Normale'),
             'category' => (string) ($m['category'] ?? 'Fisico'),
@@ -1015,6 +1167,8 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId): ?array
 
         $abQ->execute([$pr['id']]);
         $abilities = array_map(static fn(array $a): array => [
+            'id' => (int) $a['id'],
+            'abilityId' => $a['ability_id'] !== null ? (int) $a['ability_id'] : null,
             'name' => (string) $a['ability_name'],
             'description' => (string) ($a['description'] ?? ''),
             'isActive' => (bool) $a['is_active'],
@@ -1024,16 +1178,21 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId): ?array
         $hpCur = max(0, (int) $pr['hp_current']);
         $members[] = [
             'id' => 'db-pkmn-' . $pr['id'],
+            'dbId' => (int) $pr['id'],
+            'speciesId' => $pr['species_id'] !== null ? (int) $pr['species_id'] : null,
             'name' => (string) $pr['name'],
             'nickname' => $pr['nickname'] ?: null,
             'species' => $pr['species_name'] ?: null,
+            'formName' => $pr['form_name'] ?: null,
             'dexNumber' => $pr['dex_number'] ?: null,
+            'gender' => $pr['gender'] ?: null,
             'rank' => $pr['rank_label'] ?: null,
             'level' => $pr['level_label'] ?: null,
             'nature' => $pr['nature'] ?: null,
             'types' => (string) $pr['types'],
             'size' => $pr['size_label'] ?: null,
             'slotNumber' => (int) $pr['slot_number'],
+            'isReserve' => (bool) ($pr['is_reserve'] ?? 0),
             'hpCurrent' => $hpCur,
             'hpMax' => $hpMax,
             'hpBase' => $pr['hp_base'] !== null ? (int) $pr['hp_base'] : null,
@@ -1046,14 +1205,22 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId): ?array
             'loyalty' => $pr['loyalty'] ?: null,
             'hungerPercent' => $pr['hunger_percent'] !== null ? (int) $pr['hunger_percent'] : null,
             'happinessPercent' => $pr['happiness_percent'] !== null ? (int) $pr['happiness_percent'] : null,
+            'heldItemId' => $pr['held_item_id'] !== null ? (int) $pr['held_item_id'] : null,
+            'heldItemName' => $pr['held_item_name'] ?: null,
+            'heldInventoryId' => $pr['held_inventory_id'] !== null ? (int) $pr['held_inventory_id'] : null,
             'stats' => pokelar_json_decode_array($pr['stats_json'], []),
+            'attrLimits' => pokelar_json_decode_array($pr['attr_limits_json'] ?? null, []),
+            'socialStats' => pokelar_json_decode_array($pr['social_stats_json'] ?? null, []),
             'skills' => pokelar_json_decode_array($pr['skills_json'], []),
+            'modifiers' => pokelar_json_decode_array($pr['modifiers_json'] ?? null, []),
             'typeMatchups' => pokelar_json_decode_array($pr['type_matchups_json'], []),
             'moves' => $moves,
             'abilities' => $abilities,
             'evolutionLine' => $pr['evolution_line'] ?: null,
             'learnsetSummary' => $pr['learnset_summary'] ?: null,
+            'spriteUrl' => $pr['sprite_url'] ?: null,
             'notes' => $pr['notes'] ?: null,
+            'masterNotes' => $includeMasterNotes ? ($pr['master_notes'] ?: null) : null,
         ];
     }
 
@@ -1062,6 +1229,8 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId): ?array
     $invStmt->execute([$trainerId]);
     $inventory = array_map(static fn(array $r): array => [
         'id' => 'db-inv-' . $r['id'],
+        'dbId' => (int) $r['id'],
+        'itemId' => $r['item_id'] !== null ? (int) $r['item_id'] : null,
         'name' => (string) $r['item_name'],
         'quantity' => (int) $r['quantity'],
         'section' => (string) $r['section'],
@@ -1088,9 +1257,16 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId): ?array
     foreach ($modStmt->fetchAll() as $mr) {
         $mId = strtoupper((string) $mr['module_id']);
         $lvl = (int) $mr['level'];
-        if ($mId === 'ROCKET') {
+        if (empty($mr['is_unlocked'])) {
+            continue;
+        }
+        if ($mId === 'ROCKET' || $mId === 'NERO') {
             $hasBlack = true;
             $blackLvl = $lvl;
+            $eqRocket = $mr['equipped_slot'] !== null ? (int) $mr['equipped_slot'] : 0;
+            if ($eqRocket >= 1 && $eqRocket <= 3) {
+                $slots[$eqRocket - 1] = 'NERO';
+            }
             continue;
         }
         $installable[] = $mId;
@@ -1104,7 +1280,7 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId): ?array
         }
     }
 
-    // Pokédex entries (voci viste/catturate)
+    // Pokédex entries
     $dxStmt = $pdo->prepare(
         'SELECT tp.*, ps.dex_number, ps.name, ps.gen
          FROM trainer_pokedex tp
@@ -1114,6 +1290,7 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId): ?array
     );
     $dxStmt->execute([$trainerId]);
     $pokedex = array_map(static fn(array $r): array => [
+        'speciesId' => (int) $r['species_id'],
         'dexNumber' => (string) $r['dex_number'],
         'name' => (string) $r['name'],
         'gen' => (int) $r['gen'],
@@ -1123,24 +1300,37 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId): ?array
         'notes' => $r['notes'] ?: null,
     ], $dxStmt->fetchAll());
 
-    // Documenti Archive
-    $arStmt = $pdo->prepare('SELECT * FROM archive_documents WHERE owner_trainer_id = ? ORDER BY id DESC');
-    $arStmt->execute([$trainerId]);
+    // Documenti Archive (propri + assegnati/condivisi)
+    $arStmt = $pdo->prepare(
+        'SELECT DISTINCT ad.*
+         FROM archive_documents ad
+         LEFT JOIN archive_document_assignments ada ON ada.document_id = ad.id AND ada.trainer_id = ?
+         WHERE ad.owner_trainer_id = ? OR ada.trainer_id = ?
+         ORDER BY ad.id DESC'
+    );
+    $arStmt->execute([$trainerId, $trainerId, $trainerId]);
     $archiveDocs = array_map(static fn(array $r): array => [
         'id' => (int) $r['id'],
+        'ownerTrainerId' => $r['owner_trainer_id'] !== null ? (int) $r['owner_trainer_id'] : null,
         'title' => (string) $r['title'],
         'category' => (string) $r['category'],
+        'folderLabel' => $r['folder_label'] ?: null,
         'contentType' => $r['content_type'] ?: null,
         'contentText' => $r['content_text'] ?: null,
         'externalUrl' => $r['external_url'] ?: null,
-        'legacyDriveFileId' => $r['legacy_drive_file_id'] ?: null,
+        'hasLocalFile' => !empty($r['storage_path']),
+        'fileUrl' => !empty($r['storage_path']) ? ('/api/media/archive/' . $r['id']) : ($r['external_url'] ?: null),
+        'originalFilename' => $r['original_filename'] ?: null,
+        'fileSizeBytes' => $r['file_size_bytes'] !== null ? (int) $r['file_size_bytes'] : null,
         'copiedFromDocId' => $r['copied_from_doc_id'] !== null ? (int) $r['copied_from_doc_id'] : null,
+        'masterNotes' => $includeMasterNotes ? ($r['master_notes'] ?: null) : null,
         'createdAt' => (string) $r['created_at'],
     ], $arStmt->fetchAll());
 
     return [
         'trainerId' => (int) $t['id'],
         'trnrCode' => (string) $t['trnr_code'],
+        'trainerType' => (string) ($t['trainer_type'] ?? 'PG'),
         'spreadsheetId' => $t['legacy_spreadsheet_id'],
         'spreadsheetTitle' => $t['legacy_spreadsheet_title'],
         'trainerStatus' => $trainerStatus,
