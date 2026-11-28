@@ -1,0 +1,293 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Hardened Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSheetId(sheetId) {
+      return sheetId is string && sheetId.size() >= 10 && sheetId.size() <= 128 && sheetId.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidModuleId(modId) {
+      return modId is string && modId.size() >= 3 && modId.size() <= 20 && (
+        modId == 'SCAN' ||
+        modId == 'TRACE' ||
+        modId == 'MAP' ||
+        modId == 'RADAR' ||
+        modId == 'SONAR' ||
+        modId == 'MED' ||
+        modId == 'REPAIR' ||
+        modId == 'CAMERA' ||
+        modId == 'SPETTROSONDA' ||
+        modId == 'DEX'
+      );
+    }
+
+    function isValidEncyclopediaId(encId) {
+      return encId is string && encId.size() >= 5 && encId.size() <= 20 && (
+        encId == 'ITEMS' ||
+        encId == 'WAREHOUSE' ||
+        encId == 'MOVES' ||
+        encId == 'ABILITIES' ||
+        encId == 'MENSA'
+      );
+    }
+
+    function isBoundedStr(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isMasterAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'claudio.corona.1@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // --- Validation Blueprints ---
+    function isValidMasterConfig(data) {
+      let allowedKeys = [
+        'masterSpreadsheetId',
+        'visibility',
+        'updatedByUid',
+        'createdAt',
+        'updatedAt'
+      ];
+      return data.keys().hasAll(allowedKeys) &&
+        data.keys().hasOnly(allowedKeys) &&
+        isValidSheetId(data.masterSpreadsheetId) &&
+        data.visibility is string && data.visibility.size() <= 16 && data.visibility == 'campaign' &&
+        isValidId(data.updatedByUid) && data.updatedByUid == request.auth.uid &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMasterModule(data, modId) {
+      let allowedKeys = [
+        'moduleId',
+        'visibility',
+        'masterSpreadsheetId',
+        'updatedByUid',
+        'tier0Title', 'tier0Desc', 'tier0Telem', 'tier0Notes',
+        'tier1Title', 'tier1Desc', 'tier1Telem', 'tier1Notes',
+        'tier2Title', 'tier2Desc', 'tier2Telem', 'tier2Notes',
+        'tier3Title', 'tier3Desc', 'tier3Telem', 'tier3Notes',
+        'tier4Title', 'tier4Desc', 'tier4Telem', 'tier4Notes',
+        'dexPokemonName',
+        'dexNumber',
+        'dexVariant',
+        'dexContextNotes',
+        'dexRankNature',
+        'dexLevel',
+        'dexStatsJson',
+        'dexHpJson',
+        'dexSkillsJson',
+        'dexMovesJson',
+        'createdAt',
+        'updatedAt'
+      ];
+      return data.keys().hasAll(allowedKeys) &&
+        data.keys().hasOnly(allowedKeys) &&
+        isValidModuleId(data.moduleId) && data.moduleId == modId &&
+        data.visibility is string && data.visibility.size() <= 16 && data.visibility == 'campaign' &&
+        isValidSheetId(data.masterSpreadsheetId) &&
+        isValidId(data.updatedByUid) && data.updatedByUid == request.auth.uid &&
+        isBoundedStr(data.tier0Title, 300) && isBoundedStr(data.tier0Desc, 2000) && isBoundedStr(data.tier0Telem, 500) && isBoundedStr(data.tier0Notes, 500) &&
+        isBoundedStr(data.tier1Title, 300) && isBoundedStr(data.tier1Desc, 2000) && isBoundedStr(data.tier1Telem, 500) && isBoundedStr(data.tier1Notes, 500) &&
+        isBoundedStr(data.tier2Title, 300) && isBoundedStr(data.tier2Desc, 2000) && isBoundedStr(data.tier2Telem, 500) && isBoundedStr(data.tier2Notes, 500) &&
+        isBoundedStr(data.tier3Title, 300) && isBoundedStr(data.tier3Desc, 2000) && isBoundedStr(data.tier3Telem, 500) && isBoundedStr(data.tier3Notes, 500) &&
+        isBoundedStr(data.tier4Title, 300) && isBoundedStr(data.tier4Desc, 2000) && isBoundedStr(data.tier4Telem, 500) && isBoundedStr(data.tier4Notes, 500) &&
+        isBoundedStr(data.dexPokemonName, 120) &&
+        isBoundedStr(data.dexNumber, 32) &&
+        isBoundedStr(data.dexVariant, 160) &&
+        isBoundedStr(data.dexContextNotes, 2000) &&
+        isBoundedStr(data.dexRankNature, 160) &&
+        data.dexLevel is int && data.dexLevel >= 0 && data.dexLevel <= 3 &&
+        isBoundedStr(data.dexStatsJson, 4000) &&
+        isBoundedStr(data.dexHpJson, 1000) &&
+        isBoundedStr(data.dexSkillsJson, 4000) &&
+        isBoundedStr(data.dexMovesJson, 8000) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMasterEncyclopedia(data, encId) {
+      let allowedKeys = [
+        'encyclopediaId',
+        'visibility',
+        'masterSpreadsheetId',
+        'updatedByUid',
+        'entryCount',
+        'entries',
+        'createdAt',
+        'updatedAt'
+      ];
+      return data.keys().hasAll(allowedKeys) &&
+        data.keys().hasOnly(allowedKeys) &&
+        isValidEncyclopediaId(data.encyclopediaId) && data.encyclopediaId == encId &&
+        data.visibility is string && data.visibility.size() <= 16 && data.visibility == 'campaign' &&
+        isValidSheetId(data.masterSpreadsheetId) &&
+        isValidId(data.updatedByUid) && data.updatedByUid == request.auth.uid &&
+        data.entryCount is int && data.entryCount >= 0 && data.entryCount <= 1000 &&
+        data.entries is list && data.entries.size() <= 1000 &&
+        (data.entries.size() == 0 || data.entries[0] is map) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Collection: /admins/{adminUid} ---
+    match /admins/{adminUid} {
+      allow get: if isVerifiedUser() && isValidId(adminUid) && request.auth.uid == adminUid;
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+
+    // --- Collection: /campaign_config/{configId} ---
+    match /campaign_config/{configId} {
+      allow get: if isVerifiedUser() &&
+        isValidId(configId) &&
+        configId == 'master' &&
+        (resource == null || existing().visibility == 'campaign');
+      allow list: if false;
+
+      allow create: if isVerifiedUser() &&
+        isValidId(configId) &&
+        configId == 'master' &&
+        isValidMasterConfig(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isMasterAdmin();
+
+      allow update: if (
+        isVerifiedUser() &&
+        isValidMasterConfig(incoming()) &&
+        isValidId(configId) &&
+        configId == 'master' &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().visibility == existing().visibility &&
+        incoming().updatedAt == request.time &&
+        isMasterAdmin() &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'masterSpreadsheetId',
+            'updatedByUid',
+            'updatedAt'
+          ])
+        )
+      );
+
+      allow delete: if false;
+    }
+
+    // --- Collection: /master_modules/{moduleId} ---
+    match /master_modules/{moduleId} {
+      allow get: if isVerifiedUser() &&
+        isValidModuleId(moduleId) &&
+        (resource == null || existing().visibility == 'campaign');
+      allow list: if false;
+
+      allow create: if isVerifiedUser() &&
+        isValidModuleId(moduleId) &&
+        isValidMasterModule(incoming(), moduleId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isMasterAdmin();
+
+      allow update: if (
+        isVerifiedUser() &&
+        isValidMasterModule(incoming(), moduleId) &&
+        isValidModuleId(moduleId) &&
+        incoming().moduleId == existing().moduleId &&
+        incoming().visibility == existing().visibility &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        isMasterAdmin() &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'masterSpreadsheetId',
+            'updatedByUid',
+            'tier0Title', 'tier0Desc', 'tier0Telem', 'tier0Notes',
+            'tier1Title', 'tier1Desc', 'tier1Telem', 'tier1Notes',
+            'tier2Title', 'tier2Desc', 'tier2Telem', 'tier2Notes',
+            'tier3Title', 'tier3Desc', 'tier3Telem', 'tier3Notes',
+            'tier4Title', 'tier4Desc', 'tier4Telem', 'tier4Notes',
+            'dexPokemonName',
+            'dexNumber',
+            'dexVariant',
+            'dexContextNotes',
+            'dexRankNature',
+            'dexLevel',
+            'dexStatsJson',
+            'dexHpJson',
+            'dexSkillsJson',
+            'dexMovesJson',
+            'updatedAt'
+          ])
+        )
+      );
+
+      allow delete: if false;
+    }
+
+    // --- Collection: /master_encyclopedias/{encyclopediaId} ---
+    match /master_encyclopedias/{encyclopediaId} {
+      allow get: if isVerifiedUser() &&
+        isValidEncyclopediaId(encyclopediaId) &&
+        (resource == null || existing().visibility == 'campaign');
+      allow list: if false;
+
+      allow create: if isVerifiedUser() &&
+        isValidEncyclopediaId(encyclopediaId) &&
+        isValidMasterEncyclopedia(incoming(), encyclopediaId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isMasterAdmin();
+
+      allow update: if (
+        isVerifiedUser() &&
+        isValidMasterEncyclopedia(incoming(), encyclopediaId) &&
+        isValidEncyclopediaId(encyclopediaId) &&
+        incoming().encyclopediaId == existing().encyclopediaId &&
+        incoming().visibility == existing().visibility &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        isMasterAdmin() &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'masterSpreadsheetId',
+            'updatedByUid',
+            'entryCount',
+            'entries',
+            'updatedAt'
+          ])
+        )
+      );
+
+      allow delete: if false;
+    }
+  }
+}

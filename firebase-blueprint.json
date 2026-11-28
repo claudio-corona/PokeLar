@@ -1,0 +1,268 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted campaign administrator role marker document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["master"],
+          "maxLength": 16,
+          "description": "Administrator role identifier."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of admin creation."
+        }
+      },
+      "required": ["role", "createdAt"]
+    },
+    "MasterConfig": {
+      "title": "MasterConfig",
+      "description": "Global campaign Master Google Sheet configuration shared across all authenticated PokéLar players.",
+      "type": "object",
+      "properties": {
+        "masterSpreadsheetId": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Google Spreadsheet ID of the active Master Sheet."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["campaign"],
+          "maxLength": 16,
+          "description": "Access scope marker for campaign players."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase UID of the Master who last updated this configuration."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable creation server timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update server timestamp."
+        }
+      },
+      "required": [
+        "masterSpreadsheetId",
+        "visibility",
+        "updatedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MasterModuleData": {
+      "title": "MasterModuleData",
+      "description": "Synchronized Master module response tiers (0-4+ successes) and DEX target data published by the Game Master.",
+      "type": "object",
+      "properties": {
+        "moduleId": {
+          "type": "string",
+          "enum": [
+            "SCAN",
+            "TRACE",
+            "MAP",
+            "RADAR",
+            "SONAR",
+            "MED",
+            "REPAIR",
+            "CAMERA",
+            "SPETTROSONDA",
+            "DEX"
+          ],
+          "maxLength": 20,
+          "description": "PokéLar hardware module identifier."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["campaign"],
+          "maxLength": 16,
+          "description": "Access scope marker for campaign players."
+        },
+        "masterSpreadsheetId": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Source Google Spreadsheet ID from which these responses were synced."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase UID of the Game Master who synced this module."
+        },
+        "tier0Title": { "type": "string", "maxLength": 300 },
+        "tier0Desc": { "type": "string", "maxLength": 2000 },
+        "tier0Telem": { "type": "string", "maxLength": 500 },
+        "tier0Notes": { "type": "string", "maxLength": 500 },
+        "tier1Title": { "type": "string", "maxLength": 300 },
+        "tier1Desc": { "type": "string", "maxLength": 2000 },
+        "tier1Telem": { "type": "string", "maxLength": 500 },
+        "tier1Notes": { "type": "string", "maxLength": 500 },
+        "tier2Title": { "type": "string", "maxLength": 300 },
+        "tier2Desc": { "type": "string", "maxLength": 2000 },
+        "tier2Telem": { "type": "string", "maxLength": 500 },
+        "tier2Notes": { "type": "string", "maxLength": 500 },
+        "tier3Title": { "type": "string", "maxLength": 300 },
+        "tier3Desc": { "type": "string", "maxLength": 2000 },
+        "tier3Telem": { "type": "string", "maxLength": 500 },
+        "tier3Notes": { "type": "string", "maxLength": 500 },
+        "tier4Title": { "type": "string", "maxLength": 300 },
+        "tier4Desc": { "type": "string", "maxLength": 2000 },
+        "tier4Telem": { "type": "string", "maxLength": 500 },
+        "tier4Notes": { "type": "string", "maxLength": 500 },
+        "dexPokemonName": { "type": "string", "maxLength": 120 },
+        "dexNumber": { "type": "string", "maxLength": 32 },
+        "dexVariant": { "type": "string", "maxLength": 160 },
+        "dexContextNotes": { "type": "string", "maxLength": 2000 },
+        "dexRankNature": { "type": "string", "maxLength": 160 },
+        "dexLevel": { "type": "number", "description": "0 if unset, or 1, 2, 3." },
+        "dexStatsJson": { "type": "string", "maxLength": 4000, "description": "JSON serialized effective stats (combat & social) from Master DEX A3:B13." },
+        "dexHpJson": { "type": "string", "maxLength": 1000, "description": "JSON serialized Base, Max, and Current HP from Master DEX A15:C18." },
+        "dexSkillsJson": { "type": "string", "maxLength": 4000, "description": "JSON serialized skills from Master DEX D3:E14." },
+        "dexMovesJson": { "type": "string", "maxLength": 8000, "description": "JSON serialized moves from Master DEX G1:L12." },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable creation server timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last sync server timestamp."
+        }
+      },
+      "required": [
+        "moduleId",
+        "visibility",
+        "masterSpreadsheetId",
+        "updatedByUid",
+        "tier0Title",
+        "tier0Desc",
+        "tier0Telem",
+        "tier0Notes",
+        "tier1Title",
+        "tier1Desc",
+        "tier1Telem",
+        "tier1Notes",
+        "tier2Title",
+        "tier2Desc",
+        "tier2Telem",
+        "tier2Notes",
+        "tier3Title",
+        "tier3Desc",
+        "tier3Telem",
+        "tier3Notes",
+        "tier4Title",
+        "tier4Desc",
+        "tier4Telem",
+        "tier4Notes",
+        "dexPokemonName",
+        "dexNumber",
+        "dexVariant",
+        "dexContextNotes",
+        "dexRankNature",
+        "dexLevel",
+        "dexStatsJson",
+        "dexHpJson",
+        "dexSkillsJson",
+        "dexMovesJson",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MasterEncyclopediaData": {
+      "title": "MasterEncyclopediaData",
+      "description": "Synchronized Master encyclopedia catalog (Items, Silph Warehouse, Moves, or Abilities) published from the Master Google Sheet.",
+      "type": "object",
+      "properties": {
+        "encyclopediaId": {
+          "type": "string",
+          "enum": ["ITEMS", "WAREHOUSE", "MOVES", "ABILITIES", "MENSA"],
+          "maxLength": 20,
+          "description": "Encyclopedia database identifier."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["campaign"],
+          "maxLength": 16,
+          "description": "Access scope marker for campaign players."
+        },
+        "masterSpreadsheetId": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Source Google Spreadsheet ID from which this encyclopedia was synced."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase UID of the Game Master who synced this encyclopedia."
+        },
+        "entryCount": {
+          "type": "number",
+          "description": "Number of records stored in entries."
+        },
+        "entries": {
+          "type": "array",
+          "description": "List of normalized encyclopedia entry maps."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable creation server timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last sync server timestamp."
+        }
+      },
+      "required": [
+        "encyclopediaId",
+        "visibility",
+        "masterSpreadsheetId",
+        "updatedByUid",
+        "entryCount",
+        "entries",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted administrator lookup collection."
+    },
+    "/campaign_config/{configId}": {
+      "schema": { "$ref": "#/entities/MasterConfig" },
+      "description": "Active Master Google Sheet configuration (single document id 'master')."
+    },
+    "/master_modules/{moduleId}": {
+      "schema": { "$ref": "#/entities/MasterModuleData" },
+      "description": "Synchronized Master module responses and DEX target keyed by module ID."
+    },
+    "/master_encyclopedias/{encyclopediaId}": {
+      "schema": { "$ref": "#/entities/MasterEncyclopediaData" },
+      "description": "Synchronized Master encyclopedias (ITEMS, WAREHOUSE, MOVES, ABILITIES, MENSA)."
+    }
+  }
+}

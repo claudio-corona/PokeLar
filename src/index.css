@@ -1,0 +1,77 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Chakra Petch", sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
+  --font-sans: "Plus Jakarta Sans", sans-serif;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    background-color: #080c14;
+    color: #e2e8f0;
+  }
+}
+
+/* Custom scanline and tactile chassis effects */
+.scanline-overlay {
+  background: linear-gradient(
+    rgba(18, 24, 38, 0) 50%, 
+    rgba(0, 0, 0, 0.3) 50%
+  ), linear-gradient(
+    90deg,
+    rgba(255, 0, 0, 0.02),
+    rgba(0, 255, 0, 0.01),
+    rgba(0, 0, 255, 0.02)
+  );
+  background-size: 100% 3px, 6px 100%;
+  pointer-events: none;
+}
+
+.radar-sweep {
+  animation: radarSweep 4s linear infinite;
+}
+
+@keyframes radarSweep {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.pulsing-glow {
+  animation: pulseGlow 2.5s ease-in-out infinite alternate;
+}
+
+@keyframes pulseGlow {
+  0% {
+    opacity: 0.6;
+    filter: drop-shadow(0 0 4px rgba(6, 182, 212, 0.4));
+  }
+  100% {
+    opacity: 1;
+    filter: drop-shadow(0 0 14px rgba(6, 182, 212, 0.85));
+  }
+}
+
+.screensaver-float {
+  animation: screensaverFloat 4s ease-in-out infinite alternate;
+}
+
+@keyframes screensaverFloat {
+  0% {
+    transform: translateY(0px) scale(1);
+    filter: drop-shadow(0 0 16px rgba(244, 63, 94, 0.5)) drop-shadow(0 0 24px rgba(59, 130, 246, 0.5));
+  }
+  50% {
+    transform: translateY(-8px) scale(1.03);
+    filter: drop-shadow(0 0 26px rgba(244, 63, 94, 0.75)) drop-shadow(0 0 38px rgba(59, 130, 246, 0.75));
+  }
+  100% {
+    transform: translateY(0px) scale(1);
+    filter: drop-shadow(0 0 16px rgba(244, 63, 94, 0.5)) drop-shadow(0 0 24px rgba(59, 130, 246, 0.5));
+  }
+}

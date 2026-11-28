@@ -1,0 +1,13 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+public/api/config.local.php
+pokelar-config.php
+*.local.php
+pokelar_migrazione_*.sql
+
