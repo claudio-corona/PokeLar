@@ -145,6 +145,27 @@ function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, 
         'lastUpdated' => (string) ($dexRow['updated_at'] ?? ''),
     ] : null;
 
+    if ($dexTarget && !empty($dexRow['trainer_pokemon_id'])) {
+        $pokemonId = (int) $dexRow['trainer_pokemon_id'];
+        $member = pokelar_admin_fetch_single_pokemon($pdo, $pokemonId);
+        if ($member) {
+            $fields = array_flip([
+                'name', 'nickname', 'species', 'speciesId', 'formName', 'dexNumber', 'types', 'rank', 'nature', 'level',
+                'spriteUrl', 'notes', 'evolutionLine', 'learnsetSummary', 'stats', 'attrLimits', 'socialStats',
+                'skills', 'moves', 'abilities', 'hpCurrent', 'hpMax', 'hpBase', 'willCurrent', 'willMax',
+                'willBase', 'statusCondition', 'size', 'gender',
+            ]);
+            $dexTarget['pokemon'] = array_intersect_key($member, $fields);
+            if ($includeSecrets) $dexTarget['pokemonId'] = $pokemonId;
+            $dexTarget['pokemonName'] = $member['name'];
+            $dexTarget['dexNumber'] = $member['dexNumber'] ?? '';
+            $dexTarget['variant'] = $member['formName'];
+            $dexTarget['rank'] = $member['rank'];
+            $dexTarget['nature'] = $member['nature'];
+            $dexTarget['rankNature'] = implode(' / ', array_filter([$member['rank'], $member['nature']]));
+        }
+    }
+
     $bootstrap = [
         'campaignConfig' => $campaignConfig,
         'moduleDefinitions' => $modDefs,
@@ -201,6 +222,7 @@ function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, 
         ? 'SELECT * FROM mensa_items ORDER BY sort_order ASC, id ASC'
         : 'SELECT * FROM mensa_items WHERE available = 1 ORDER BY sort_order ASC, id ASC';
     $mensa = array_map(static fn(array $r): array => [
+        'itemId' => isset($r['item_id']) ? (int) $r['item_id'] : null,
         'id' => (string) $r['slug'],
         'dbId' => (int) $r['id'],
         'name' => (string) $r['item_name'],
@@ -581,11 +603,24 @@ function pokelar_upsert_dex_target(PDO $pdo, array $dex, ?string $email): void
         isset($dex['dexNumber']) ? (string) $dex['dexNumber'] : null,
         isset($dex['pokemonName']) ? (string) $dex['pokemonName'] : null
     );
+    $pokemonId = (int) ($dex['pokemonId'] ?? 0) ?: null;
+    if ($pokemonId !== null) {
+        $member = pokelar_admin_fetch_single_pokemon($pdo, $pokemonId);
+        if (!$member) {
+            pokelar_json(400, ['ok' => false, 'error' => 'Pokémon individuale non trovato.']);
+        }
+        $speciesId = $member['speciesId'];
+        $dex = array_intersect_key($dex, array_flip(['contextNotes', 'dexLevel', 'levelStatus'])) + [
+            'pokemonName' => $member['name'], 'dexNumber' => $member['dexNumber'] ?? '',
+            'variant' => $member['formName'], 'rank' => $member['rank'], 'nature' => $member['nature'],
+        ];
+    }
     $stmt = $pdo->prepare(
-        "INSERT INTO master_dex_target (id, species_id, pokemon_name, dex_number, variant, context_notes, rank_nature, rank_label, nature_label, dex_level, level_status, sheet_stats_json, sheet_hp_json, sheet_skills_json, sheet_moves_json, updated_by_email)
-         VALUES ('active', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        "INSERT INTO master_dex_target (id, species_id, trainer_pokemon_id, pokemon_name, dex_number, variant, context_notes, rank_nature, rank_label, nature_label, dex_level, level_status, sheet_stats_json, sheet_hp_json, sheet_skills_json, sheet_moves_json, updated_by_email)
+         VALUES ('active', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON DUPLICATE KEY UPDATE
            species_id = VALUES(species_id),
+           trainer_pokemon_id = VALUES(trainer_pokemon_id),
            pokemon_name = VALUES(pokemon_name),
            dex_number = VALUES(dex_number),
            variant = VALUES(variant),
@@ -602,7 +637,7 @@ function pokelar_upsert_dex_target(PDO $pdo, array $dex, ?string $email): void
            updated_by_email = VALUES(updated_by_email)"
     );
     $stmt->execute([
-        $speciesId,
+        $speciesId, $pokemonId,
         (string) ($dex['pokemonName'] ?? 'Scyther'),
         (string) ($dex['dexNumber'] ?? '#123'),
         isset($dex['variant']) ? (string) $dex['variant'] : null,

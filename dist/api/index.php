@@ -302,6 +302,10 @@ if ($method === 'POST' && $route === '/trainers/me/sync') {
         pokelar_json(404, ['ok' => false, 'error' => 'Nessun profilo TRNR associato a questo account Google.']);
     }
 
+    if (array_key_exists('expectedTrainerId', $body) && (int) $body['expectedTrainerId'] !== $trainerId) {
+        pokelar_json(409, ['ok' => false, 'error' => 'L’allenatore collegato è cambiato. Aggiorna la Borsa e riprova.']);
+    }
+
     $pdo->beginTransaction();
     try {
         if (!empty($body['installedSlots']) && is_array($body['installedSlots'])) {
