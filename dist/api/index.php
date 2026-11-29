@@ -8,6 +8,7 @@ require_once __DIR__ . '/db_ops.php';
 require_once __DIR__ . '/admin_routes.php';
 require_once __DIR__ . '/progression.php';
 require_once __DIR__ . '/type_effectiveness.php';
+require_once __DIR__ . '/battle_routes.php';
 
 set_exception_handler(static function (Throwable $error): void {
     error_log($error->__toString());
@@ -224,6 +225,8 @@ if ($method === 'GET' && $route === '/auth/me') {
 }
 
 pokelar_handle_progression($pdo, $cfg, $method, $route);
+pokelar_handle_battle_dex($pdo, $cfg, $method, $route);
+pokelar_handle_battle($pdo, $cfg, $method, $route);
 
 // Console Master Routes (/api/admin/*)
 if (str_starts_with($route, '/admin/')) {
@@ -699,7 +702,9 @@ if ($route === '/dice/logs') {
             max(0, (int) ($b['successes'] ?? 0)),
             isset($b['outcome']) ? (string) $b['outcome'] : null,
         ]);
-        pokelar_json(201, ['ok' => true, 'id' => (int) $pdo->lastInsertId()]);
+        $id = (int) $pdo->lastInsertId();
+        if (pokelar_table_exists($pdo,'battle_encounters')) pokelar_battle_log_module_roll($pdo,$user,$b,$id);
+        pokelar_json(201, ['ok' => true, 'id' => $id]);
     }
 }
 

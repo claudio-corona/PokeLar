@@ -1,29 +1,54 @@
 <?php
 declare(strict_types=1);
 
-function pokelar_type_matchups(string $rawTypes): array
+function pokelar_type_chart(): array
 {
     static $chart;
-    $chart ??= json_decode(file_get_contents(__DIR__ . '/type-effectiveness.json'), true, flags: JSON_THROW_ON_ERROR);
-    $labels = preg_split('/[\s\/,;|]+/u', mb_strtolower($rawTypes), -1, PREG_SPLIT_NO_EMPTY);
-    $types = array_filter($chart, static fn(array $type, string $key): bool =>
-        in_array($key, $labels, true) || in_array(mb_strtolower($type['name']), $labels, true), ARRAY_FILTER_USE_BOTH);
-    $result = ['veryWeak'=>[], 'weak'=>[], 'resist'=>[], 'veryResisted'=>[], 'immune'=>[]];
-    foreach ($chart as $attack => $definition) {
-        $factor = 1.0;
-        foreach ($types as $type) {
-            if (in_array($attack, $type['immune'], true)) {
-                $factor = 0.0;
-                break;
-            }
-            if (in_array($attack, $type['weak'], true)) $factor *= 2;
-            elseif (in_array($attack, $type['resist'], true)) $factor *= 0.5;
-        }
-        $bucket = match (true) {
-            $factor === 0.0 => 'immune', $factor >= 4 => 'veryWeak', $factor === 2.0 => 'weak',
-            $factor <= 0.25 => 'veryResisted', $factor === 0.5 => 'resist', default => null,
-        };
-        if ($bucket) $result[$bucket][] = $definition['name'];
+    return $chart ??= json_decode(file_get_contents(__DIR__ . '/type-effectiveness.json'), true, flags: JSON_THROW_ON_ERROR);
+}
+
+function pokelar_type_key(string $type): ?string
+{
+    $label = mb_strtolower(trim($type));
+    foreach (pokelar_type_chart() as $key => $data) {
+        if ($key === $label || mb_strtolower($data['name']) === $label) return $key;
     }
-    return $result;
+    return null;
+}
+
+/** Null denotes a type immunity. An unknown or typeless attack is neutral. */
+function pokelar_type_modifier(string $attack, string $defense, array $overrides = [], bool $damaging = true): ?int
+{
+    if (!$damaging || !($attack = pokelar_type_key($attack))) return 0;
+    if (array_key_exists($attack, $overrides)) {
+        $value = $overrides[$attack];
+        if ($value === 'immune') return null;
+        if (is_int($value) && $value >= -2 && $value <= 2) return $value;
+    }
+    $chart = pokelar_type_chart();
+    $types = array_unique(array_filter(array_map('pokelar_type_key',
+        preg_split('/[\s\/,;|]+/u', $defense, -1, PREG_SPLIT_NO_EMPTY))));
+    $total = 0;
+    foreach ($types as $type) {
+        if (in_array($attack, $chart[$type]['immune'], true)) return null;
+        $total += (int) in_array($attack, $chart[$type]['weak'], true) - (int) in_array($attack, $chart[$type]['resist'], true);
+    }
+    return $total;
+}
+
+function pokelar_damage_after_type(int $successes, ?int $modifier): int
+{
+    return $successes <= 0 || $modifier === null ? 0 : max(0, $successes + $modifier);
+}
+
+function pokelar_type_matchups(string $types, array $overrides = []): array
+{
+    $output = ['veryWeak'=>[], 'weak'=>[], 'resist'=>[], 'veryResisted'=>[], 'immune'=>[]];
+    foreach (pokelar_type_chart() as $type => $data) {
+        $bucket = match (pokelar_type_modifier($type, $types, $overrides)) {
+            2 => 'veryWeak', 1 => 'weak', -1 => 'resist', -2 => 'veryResisted', null => 'immune', default => null,
+        };
+        if ($bucket) $output[$bucket][] = $data['name'];
+    }
+    return $output;
 }
