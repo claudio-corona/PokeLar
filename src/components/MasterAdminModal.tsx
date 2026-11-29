@@ -1,3 +1,4 @@
+import { ProgressionPanel, ProgressionRulesPanel } from './ProgressionPanel';
 import { silphSurface, silphHeader, silphPrimary } from './silphTheme';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowRightLeft, BookOpen, Database, FolderArchive, Plus, Search, X } from 'lucide-react';
@@ -315,6 +316,8 @@ function ResourceEditor({ resource, trainers, onSaved, trainerId, openRecord }: 
   trainerId?: number;
   openRecord?: RecordData;
 }) {
+  const [progression,setProgression] = useState(false);
+  const [tutorMoves,setTutorMoves] = useState<{ id: number; name: string }[]>([]);
   const [rows, setRows] = useState<RecordData[]>([]);
   const [sources, setSources] = useState<RecordData[]>([]);
   const linksItems = resource.label === 'Magazzino' || resource.label === 'Mensa';
@@ -408,6 +411,9 @@ function ResourceEditor({ resource, trainers, onSaved, trainerId, openRecord }: 
         <p>{[draft.pokemon?.species, draft.pokemon?.rank, draft.pokemon?.nature].filter(Boolean).join(' · ')}</p>
         <p className="text-slate-400">Il DEX legge i valori della scheda Pokémon. Qui puoi aggiungere le informazioni della scansione.</p>
       </div>}
+      {resource.label === 'Pokémon' && selected?.dbId && selected.trainerId && <button type="button" className={button}
+        onClick={() => { setProgression(true); void catalog('moves').then((rows) => setTutorMoves(rows.filter((row) => row.dbId).map((row) => ({id:row.dbId,name:row.name})))).catch(() => setTutorMoves([])); }}>
+        Allenamento e progressione · {selected.trainingPoints ?? 0} TP</button>}
       {resource.label === 'Pokémon'
         ? <MasterPokemonFields data={draft} onChange={setDraft} ownerField={ownerField} spriteField={uploadFields} />
         : <FieldGroup title={resource.label}>
@@ -462,6 +468,12 @@ function ResourceEditor({ resource, trainers, onSaved, trainerId, openRecord }: 
       {status && <p role="status" className={status.includes('salvat') || status.startsWith('Salvat') ? 'text-emerald-300' : 'text-amber-200'}>{status}</p>}
     </form>
     </RecordPanel>}
+    {progression && selected?.dbId && <ProgressionPanel master pokemonId={selected.dbId} title={`Progressione · ${label(selected)}`}
+      tutorMoves={tutorMoves} onClose={() => setProgression(false)} onChanged={async () => {
+        const next = (await resource.load()).find((row) => row.dbId === selected.dbId);
+        if (next) { setSelected(next);setDraft(recordDraft(resource,next)); }
+        await reload(); await onSaved();
+      }} />}
   </div>;
 }
 
@@ -559,6 +571,7 @@ function TrainerModules({ config, definitions, onChange }: {
 }
 
 function TrainerEditor({ trainers, reload, onAccountChanged }: { trainers: AdminTrainerListRow[]; reload: () => Promise<void>; onAccountChanged?: () => Promise<void> | void }) {
+  const [trainerProgression,setTrainerProgression] = useState<AdminTrainerListRow>();
   const [bundle, setBundle] = useState<CloudTrainerBundle>();
   const [form, setForm] = useState<TrainerStatus>(trainerDefaults);
   const [advanced, setAdvanced] = useState<RecordData>({});
@@ -612,7 +625,8 @@ function TrainerEditor({ trainers, reload, onAccountChanged }: { trainers: Admin
         <td className="px-3 py-1.5 text-cyan-300">{trainer.trainer_type}</td>
         <td className="px-3 py-1.5 font-mono text-slate-400">{trainer.trnr_code}</td>
         <td className="px-3 py-1.5 text-right"><button className={button} disabled={busy}
-          onClick={() => void run(async () => openTrainer(await db.fetchAdminTrainerDetail(trainer.id)))}>Apri scheda</button></td>
+          onClick={() => void run(async () => openTrainer(await db.fetchAdminTrainerDetail(trainer.id)))}>Apri scheda</button>
+          <button type="button" className={`ml-2 ${button}`} disabled={busy} onClick={() => setTrainerProgression(trainer)}>Salita di rango</button></td>
       </tr>)}
       {!shown.length && <tr><td colSpan={4} className="p-4 text-slate-400">Nessun allenatore</td></tr>}
     </CompactTable>
@@ -760,6 +774,8 @@ function TrainerEditor({ trainers, reload, onAccountChanged }: { trainers: Admin
       }} />
     </RecordPanel>}
     </RecordPanel>}
+    {trainerProgression && <ProgressionPanel master trainerId={trainerProgression.id}
+      title={`Progressione · ${trainerProgression.name}`} onClose={() => setTrainerProgression(undefined)} onChanged={reload} />}
   </div>;
 }
 
@@ -785,7 +801,7 @@ export function MasterAdminModal({ isOpen, onClose, onEncyclopediasUpdated, onAc
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <nav aria-label="Sezioni Console Master" className="flex shrink-0 gap-2 overflow-auto border-b border-slate-800 bg-slate-950 p-2 md:w-48 md:flex-col md:border-b-0 md:border-r md:p-3">
           {[
-            { title: 'Campagna', labels: ['Allenatori', 'Pokémon', 'ARCHIVE', 'DEX', 'Moduli', 'Risposte Master', 'Luoghi', 'Magazzino', 'Mensa', 'Account'] },
+            { title: 'Campagna', labels: ['Allenatori', 'Pokémon', 'Regole', 'ARCHIVE', 'DEX', 'Moduli', 'Risposte Master', 'Luoghi', 'Magazzino', 'Mensa', 'Account'] },
             { title: 'Enciclopedie', labels: ['Specie', 'Nature', 'Mosse', 'Abilità', 'Strumenti', 'Legenda mosse'] },
           ].map((group) => <div key={group.title} className="flex gap-1 md:grid">
             <h3 className="hidden items-center gap-1 px-2 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-slate-400 md:flex">
@@ -803,6 +819,7 @@ export function MasterAdminModal({ isOpen, onClose, onEncyclopediasUpdated, onAc
             <h3 className="mb-3 text-lg font-semibold text-slate-100">{page}</h3>
             {error && <p role="alert" className="text-amber-200">{error}</p>}
             {page === 'Allenatori' && <TrainerEditor trainers={trainers} reload={reload} onAccountChanged={onAccountChanged} />}
+            {page === 'Regole' && <ProgressionRulesPanel />}
             {page === 'ARCHIVE' && <ArchiveEditor trainers={trainers} />}
             {resource && <ResourceEditor key={resource.label} resource={resource} trainers={trainers} onSaved={resource.label === 'Account' ? (onAccountChanged ?? onEncyclopediasUpdated) : onEncyclopediasUpdated} />}
           </main>

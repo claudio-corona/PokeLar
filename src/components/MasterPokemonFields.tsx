@@ -143,7 +143,7 @@ export function MasterPokemonFields({ data, onChange, ownerField, spriteField }:
     {(tab === 'Generali' || tab === 'Salute e TP') && (() => {
       const group = pokemonGroups[tab === 'Generali' ? 0 : 1];
       return <FieldGroup title={group.title}>
-        <RecordFields data={pick(data, tab === 'Salute e TP' ? { trainingPoints: 0, ...group.defaults } : group.defaults)}
+        <RecordFields data={pick(data, group.defaults)}
           onChange={(patch) => write({ ...patch, ...(patch.species !== undefined && patch.species !== data.species ? { speciesId: null } : {}) })} />
       </FieldGroup>;
     })()}

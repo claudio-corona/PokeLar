@@ -1,4 +1,5 @@
-import { pokemonSkillGroups, skillBaseAttributes, skillLabel, skillValue } from '../data/pokeroleSkills';
+import { DerivedStatsPanel, ProgressionPanel } from './ProgressionPanel';
+import { canonicalSkill, pokemonSkillGroups, skillBaseAttributes, skillLabel, skillValue } from '../data/pokeroleSkills';
 import { useState, useEffect, useRef } from 'react';
 import { ModuleInfo, INSTALLABLE_MODULES, SECRET_BLACK_MODULE, getModuleByIdWithSecret } from '../data/modulesData';
 import { findPokemonNature } from '../services/pokeroleEngine';
@@ -329,6 +330,8 @@ export function PokelarChassis({
   // Slot selection modal state
   const [editingSlot, setEditingSlot] = useState<1 | 2 | 3 | null>(null);
   // Selected tab for Pokémon card in view ('vitals' | 'moves' | 'stats' | 'abilities')
+  const [progression, setProgression] = useState<{ name: string; id?: number }>();
+  const [opposingDefense,setOpposingDefense] = useState<{ physical: string; special: string }>({physical:'',special:''});
   const [pokemonCardTab, setPokemonCardTab] = useState<Record<string, 'moves' | 'stats' | 'abilities' | 'vitals'>>({});
   // Track live inline dice roll results for moves
   const [lastInlineRoll, setLastInlineRoll] = useState<Record<string, { dice: number[]; successes: number; label: string }>>({});
@@ -1506,6 +1509,7 @@ export function PokelarChassis({
                             happiness: /^\d+$/.test(String(pkmn.happiness)) ? Number(pkmn.happiness) : undefined,
                             loyalty: /^\d+$/.test(String(pkmn.loyalty)) ? Number(pkmn.loyalty) : undefined,
                           };
+                          const knownMoves = (pkmn.moves ?? []).filter((move) => move.isLearned !== false);
                           const currentTab = pokemonCardTab[pkmn.id] || 'stats';
                           const hpPercent = pkmn.hpPercent ?? 100;
                           const spriteUrl = getPokemonSpriteUrl(pkmn.dexNumber || pkmn.species || pkmn.name);
@@ -1837,7 +1841,7 @@ export function PokelarChassis({
                                       : 'text-slate-400 hover:text-slate-200'
                                   }`}
                                 >
-                                  Mosse ({pkmn.moves?.length || 0})
+                                  Mosse ({knownMoves.length})
                                 </button>
                                 <button
                                   onClick={() => setPokemonCardTab((prev) => ({ ...prev, [pkmn.id]: 'abilities' }))}
@@ -1859,7 +1863,15 @@ export function PokelarChassis({
                                 >
                                   Condizioni
                                 </button>
+                                {pkmn.dbId && <button type="button" className="whitespace-nowrap rounded border border-rose-500/40 bg-rose-950 px-2 py-0.5 text-rose-200"
+                                  onClick={() => setProgression({name:pkmn.nickname || pkmn.name,id:pkmn.dbId})}>
+                                  Allenamento · {pkmn.trainingPoints ?? 0} TP{Object.values(pkmn.pendingProgression ?? {}).some(Boolean) && ' · Punti da distribuire'}
+                                </button>}
                               </div>
+
+                              {pkmn.disobedience && pkmn.disobedience !== 'none' && <p className="rounded-lg border border-amber-500/30 bg-amber-950/40 p-2 text-xs text-amber-200">
+                                Disobbedienza {pkmn.disobedience === 'low' ? 'bassa' : 'alta'} · da risolvere con il Master prima dell’azione.
+                              </p>}
 
                               {/* TAB 1: MOVES & DIRECT D6 ROLLS (Collegato a Enciclopedia Mosse IT) */}
                               {currentTab === 'moves' && (() => {
@@ -1948,8 +1960,14 @@ export function PokelarChassis({
                                       </div>
                                     )}
 
-                                    {pkmn.moves && pkmn.moves.length > 0 ? (
-                                      pkmn.moves.map((move, mIdx) => {
+                                    <div className="flex flex-wrap items-center gap-2 rounded-lg bg-slate-900 p-2 text-xs">
+                                      {([['physical','Difesa bersaglio'],['special','Difesa speciale bersaglio']] as const).map(([key,label]) =>
+                                        <label key={key}>{label} <input type="number" min={0} step={1} className="ml-1 w-14 rounded border border-slate-700 bg-slate-950 p-1"
+                                          value={opposingDefense[key]} onChange={(event) => setOpposingDefense({ ...opposingDefense,[key]:event.target.value })} /></label>)}
+                                      <span className="text-slate-400">La difesa sottrae dadi alla riserva di danno.</span>
+                                    </div>
+                                    {knownMoves.length > 0 ? (
+                                      knownMoves.map((move, mIdx) => {
                                         const matched = findMatchingMoveInEncyclopedia(move.name, movesCatalog);
                                         const displayName = matched?.name || move.name;
                                         const displayEn =
@@ -2005,8 +2023,20 @@ export function PokelarChassis({
                                             formula: damageFormula, statHint: matched?.damageStat, powerHint: matched?.power,
                                             stats: currentStats, skills: pkmn.skills,
                                           });
-                                        const resolvedAccDice = precision?.total ?? (!accuracyFormula && !matched?.accuracyStat ? move.accuracyDice : null);
-                                        const resolvedDmgDice = damage?.total ?? (!damageFormula && !matched?.damageStat && displayCategory !== 'Stato' && displayCategory !== 'Supporto' ? move.damageDice : null);
+                                        const skillBonus = pkmn.derived?.skillBonus ?? 0;
+                                        const bonusFor = (formula?: string | null, hint?: string) => {
+                                          const terms = [...(formula ?? '').split(/[+()−–-]|\b(?:o|or|oppure)\b/i), hint ?? ''];
+                                          return terms.some((term) => canonicalSkill(term.trim())) ? skillBonus : 0;
+                                        };
+                                        const resolvedAccDice = precision ? precision.total + bonusFor(accuracyFormula, matched?.accuracySkill) :
+                                          !accuracyFormula && !matched?.accuracyStat ? move.accuracyDice : null;
+                                        const rawDamage = damage ? damage.total + bonusFor(damageFormula) :
+                                          !damageFormula && !matched?.damageStat && displayCategory !== 'Stato' && displayCategory !== 'Supporto' ? move.damageDice : null;
+                                        const ignoresDefense = splitMoveProperties(matched?.properties).some((property) =>
+                                          /^(ignora le difese|ignore defenses|ignores defenses)$/i.test(property));
+                                        const enteredDefense = Number(opposingDefense[displayCategory === 'Speciale' ? 'special' : 'physical']);
+                                        const appliedDefense = ignoresDefense || !Number.isSafeInteger(enteredDefense) ? 0 : Math.max(0,enteredDefense);
+                                        const resolvedDmgDice = rawDamage == null ? null : Math.max(0,rawDamage - appliedDefense);
 
                                         const propTokens = splitMoveProperties(matched?.properties);
                                         const displayDescription = matched?.description;
@@ -2172,6 +2202,9 @@ export function PokelarChassis({
                                               </p>
                                             )}
                                             {/* Interactive D6 Roll Buttons */}
+                                            {rawDamage != null && appliedDefense > 0 && <p className="text-xs text-slate-400">
+                                              Danno {rawDamage} − difesa {appliedDefense} = {resolvedDmgDice}d6{resolvedDmgDice === 0 && ' · verifica Chance Dice al tavolo'}
+                                            </p>}
                                             {(resolvedAccDice || resolvedDmgDice) && (
                                               <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-900 text-[10px] font-mono">
                                                 {resolvedAccDice ? (
@@ -2338,13 +2371,7 @@ export function PokelarChassis({
                                     </div>
                                   )}
 
-                                  {/* Defenses */}
-                                  <div className="flex items-center justify-between p-1.5 bg-slate-950 rounded text-[10px] font-mono text-slate-300">
-                                    <span>DEF: {pkmn.stats?.def ?? 3}</span>
-                                    <span>SP. DEF: {pkmn.stats?.spDef ?? 2}</span>
-                                    <span>Evasione: {pkmn.stats?.evasion ?? 4}</span>
-                                    <span>Iniziativa: {pkmn.stats?.initiative ?? '1d6+5'}</span>
-                                  </div>
+                                  <DerivedStatsPanel stats={pkmn.derived} rolls />
 
                                   {/* Skills Table with Clickable Roll D6 */}
                                   {(
@@ -2362,7 +2389,7 @@ export function PokelarChassis({
                                           });
                                           const attrVal = attribute?.total;
                                           const attrName = attribute?.choices[0]?.replace(/ \(.*\)$/, '') ?? translatePokeroleFormulaToItalian(skillBaseAttributes(key));
-                                          const pool = attrVal == null ? null : attrVal + skillRank;
+                                          const pool = attrVal == null ? null : attrVal + skillRank + (pkmn.derived?.skillBonus ?? 0);
 
                                           return (
                                             <button
@@ -2793,6 +2820,7 @@ export function PokelarChassis({
                 {/* Sub-view: STATUS ALLENATORE (Foglio TRNR) */}
                 {screenApp === 'status' && (
                   <StatusTouchScreen
+                    onOpenProgression={trainerStatus?.id ? () => setProgression({name:trainerStatus.name}) : undefined}
                     onBack={() => setScreenApp('home')}
                     trainerStatus={trainerStatus}
                     accessToken={accessToken}
@@ -3516,6 +3544,8 @@ export function PokelarChassis({
           </div>
         </div>
       )}
+      {progression && <ProgressionPanel title={`Progressione · ${progression.name}`} pokemonId={progression.id}
+        onClose={() => setProgression(undefined)} onChanged={onRefreshTrainerStatus} />}
     </div>
   );
 }

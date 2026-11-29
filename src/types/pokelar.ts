@@ -1,3 +1,10 @@
+export type ProgressionPending = { attributes: number; social: number; skills: number };
+export type DerivedStats = Partial<{
+  defense: number | null; specialDefense: number | null; evasion: number | null;
+  physicalClash: number | null; specialClash: number | null; initiative: number | null;
+  maxWill: number | null; maxHp: number | null; moveLimit: number | null; targetLimit: number | null;
+  skillBonus: number; defenseMode: 'separate' | 'tabletop';
+}>;
 export type UserRole = 'master' | 'trainer';
 export type UserAccountStatus = 'active' | 'pending' | 'disabled' | 'revoked';
 export type TrainerType = 'PG' | 'PNG';
@@ -90,6 +97,10 @@ export interface PokemonSkills {
 }
 
 export interface PokemonMember {
+  progressionVersion?: string;
+  disobedience?: 'none' | 'low' | 'high' | null;
+  derived?: DerivedStats;
+  pendingProgression?: ProgressionPending;
   trainingPoints?: number;
   id: string;
   dbId?: number;
@@ -201,6 +212,8 @@ export interface TrainerSkillEntry {
 }
 
 export interface TrainerStatus {
+  derived?: DerivedStats;
+  pendingProgression?: ProgressionPending;
   id?: number;
   trnrCode?: string;
   name: string;
@@ -389,7 +402,7 @@ export type DexPokemonDetails = Pick<PokemonMember, 'name'> & Partial<Pick<Pokem
   'name' | 'nickname' | 'species' | 'speciesId' | 'formName' | 'dexNumber' | 'types' | 'rank' | 'nature' | 'level' |
   'spriteUrl' | 'notes' | 'evolutionLine' | 'learnsetSummary' | 'stats' | 'attrLimits' | 'socialStats' |
   'skills' | 'moves' | 'abilities' | 'hpCurrent' | 'hpMax' | 'hpBase' | 'willCurrent' | 'willMax' |
-  'willBase' | 'statusCondition' | 'size' | 'gender' | 'trainingPoints'>>;
+  'willBase' | 'statusCondition' | 'size' | 'gender' | 'trainingPoints' | 'derived'>>;
 
 export interface MasterDexTarget {
   authorizedDexLevel?: 1 | 2 | 3;

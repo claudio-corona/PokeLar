@@ -1,3 +1,4 @@
+import { DerivedStatsPanel } from '../ProgressionPanel';
 import { silphSurface } from '../silphTheme';
 import { pokemonSkillGroups, skillLabel, skillValue } from '../../data/pokeroleSkills';
 import { findMatchingMoveInEncyclopedia, movePropertyMeaning, normalizeMoveProperty, POKEROLE_MOVE_PROPERTY_GLOSSARY, splitMoveProperties } from '../../data/encyclopediaData';
@@ -999,7 +1000,8 @@ function DexScanCard({ species, target, level, encyclopedias, audioPlaying, onPl
 
     <DexSection number={2} level={level} title="Biometria individuale, rank e vitali">
       {level >= 2 && <>
-        <p className="rounded-xl border border-purple-500/30 bg-purple-950/20 p-3 font-mono">Rank <strong className="text-purple-300">{rank ?? '—'}</strong><span className="ml-4">PS massimi <strong>{hp ?? '—'}</strong></span></p>
+        {member?.derived && <DerivedStatsPanel stats={Object.fromEntries(Object.entries(member.derived).filter(([key]) => !['evasion','physicalClash','specialClash','initiative','moveLimit','skillBonus'].includes(key)))} />}
+        <p className="rounded-xl border border-purple-500/30 bg-purple-950/20 p-3 font-mono">Rank <strong className="text-purple-300">{rank ?? '—'}</strong>{member?.derived?.maxHp == null && <span className="ml-4">PS massimi <strong>{hp ?? '—'}</strong></span>}</p>
         {member?.stats && <div className="grid grid-cols-2 gap-2 xl:grid-cols-5">{dexAttributes.flatMap(({ key, label, icon, color }) => {
           const value = member.stats?.[key];
           return value == null ? [] : <AttributeDotRow key={key} label={label} icon={icon} baseDots={value} colorClass={color} />;
@@ -1039,6 +1041,8 @@ function DexScanCard({ species, target, level, encyclopedias, audioPlaying, onPl
             </div>;
           })}
         </div>
+        {member?.derived && <DerivedStatsPanel stats={{ evasion:member.derived.evasion, physicalClash:member.derived.physicalClash,
+          specialClash:member.derived.specialClash, initiative:member.derived.initiative }} />}
         <h4 className="font-mono font-bold text-amber-200">Skill individuali</h4>
         <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {member ? pokemonSkillGroups.flatMap((group) => group.keys).map((key) => <div key={key} className="flex justify-between rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm">

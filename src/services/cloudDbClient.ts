@@ -720,18 +720,6 @@ export async function transferAdminPokemon(
   return res.pokemon;
 }
 
-export async function evolveAdminPokemon(
-  pokemonDbId: number,
-  targetSpeciesId: number
-): Promise<PokemonMember> {
-  assertMasterSession();
-  const res = await apiRequest<{ ok: boolean; pokemon: PokemonMember }>(
-    `/api/admin/pokemon/${pokemonDbId}/evolve`,
-    { method: 'POST', body: { targetSpeciesId } }
-  );
-  return res.pokemon;
-}
-
 export async function reorderAdminTrainerPokemon(
   trainerId: number,
   order: Array<{ id: number; slotNumber: number; isReserve: boolean }>

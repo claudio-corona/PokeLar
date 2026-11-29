@@ -1,3 +1,4 @@
+import { DerivedStatsPanel } from '../ProgressionPanel';
 import { trainerSkillEntries } from '../../data/pokeroleSkills';
 import { useState, useEffect } from 'react';
 import { 
@@ -36,6 +37,7 @@ interface StatusTouchScreenProps {
   onRefresh?: () => Promise<void> | void;
   onLaunchCustomDice?: (actionName: string, diceCount: number, moduleId?: string) => void;
   onOpenDriveSync?: () => void;
+  onOpenProgression?: () => void;
 }
 
 const PRESET_AVATARS = [
@@ -61,7 +63,8 @@ export function StatusTouchScreen({
   spreadsheetTitle,
   onRefresh,
   onLaunchCustomDice,
-  onOpenDriveSync
+  onOpenDriveSync,
+  onOpenProgression
 }: StatusTouchScreenProps) {
   // Local state for optimistic editing of HP and WILL
   const [hp, setHp] = useState<number>(trainerStatus?.hpCurrent ?? 0);
@@ -155,6 +158,7 @@ export function StatusTouchScreen({
   const hpPercent = hpMax > 0 ? Math.round((hp / hpMax) * 100) : 100;
   const willPercent = willMax > 0 ? Math.round((will / willMax) * 100) : 100;
 
+  const rankSkillBonus = trainerStatus?.derived?.skillBonus ?? 0;
   const skillList = trainerSkillEntries(trainerStatus);
 
   const fightSkills = skillList.filter((s) => s.category === 'FIGHT');
@@ -201,6 +205,9 @@ export function StatusTouchScreen({
 
   return (
     <div className="space-y-4 font-sans text-slate-100">
+      {onOpenProgression && <button type="button" className="rounded-xl border border-rose-500/40 bg-rose-950 px-3 py-2 text-sm text-rose-200"
+        onClick={onOpenProgression}>Progressione{Object.values(trainerStatus?.pendingProgression ?? {}).some(Boolean) && ' · Punti da distribuire'}</button>}
+      <DerivedStatsPanel stats={trainerStatus?.derived} rolls />
       {/* Top Header with Navigation, Sync & Diagnostic */}
       <div className="flex items-center justify-between border-b border-slate-800 pb-2">
         <div className="flex items-center gap-2">
@@ -650,7 +657,7 @@ export function StatusTouchScreen({
               <div className="text-[10px] text-slate-500 italic py-1">Nessuna skill in FIGHT</div>
             ) : (
               fightSkills.map((sk) => {
-                const pool = sk.baseAttrVal + sk.value;
+                const pool = sk.baseAttrVal + sk.value + rankSkillBonus;
                 return (
                   <button
                     key={sk.key}
@@ -665,7 +672,7 @@ export function StatusTouchScreen({
                   >
                     <span className="text-slate-300 group-hover:text-rose-300 text-[11px] leading-snug">{sk.name}</span>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="text-[10px] text-rose-400 font-bold">{sk.baseAttrName.slice(0, 3).toLocaleUpperCase('it')} {sk.baseAttrVal} + {sk.value} = {pool}d6</span>
+                      <span className="text-[10px] text-rose-400 font-bold">{sk.baseAttrName.slice(0, 3).toLocaleUpperCase('it')} {sk.baseAttrVal} + {sk.value}{rankSkillBonus ? ` + ${rankSkillBonus}` : ''} = {pool}d6</span>
                     </div>
                   </button>
                 );
@@ -688,7 +695,7 @@ export function StatusTouchScreen({
               <div className="text-[10px] text-slate-500 italic py-1">Nessuna skill in SURVIVE</div>
             ) : (
               surviveSkills.map((sk) => {
-                const pool = sk.baseAttrVal + sk.value;
+                const pool = sk.baseAttrVal + sk.value + rankSkillBonus;
                 return (
                   <button
                     key={sk.key}
@@ -703,7 +710,7 @@ export function StatusTouchScreen({
                   >
                     <span className="text-slate-300 group-hover:text-emerald-300 text-[11px] leading-snug">{sk.name}</span>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="text-[10px] text-emerald-400 font-bold">{sk.baseAttrName.slice(0, 3).toLocaleUpperCase('it')} {sk.baseAttrVal} + {sk.value} = {pool}d6</span>
+                      <span className="text-[10px] text-emerald-400 font-bold">{sk.baseAttrName.slice(0, 3).toLocaleUpperCase('it')} {sk.baseAttrVal} + {sk.value}{rankSkillBonus ? ` + ${rankSkillBonus}` : ''} = {pool}d6</span>
                     </div>
                   </button>
                 );
@@ -726,7 +733,7 @@ export function StatusTouchScreen({
               <div className="text-[10px] text-slate-500 italic py-1">Nessuna skill in SOCIAL</div>
             ) : (
               socialSkills.map((sk) => {
-                const pool = sk.baseAttrVal + sk.value;
+                const pool = sk.baseAttrVal + sk.value + rankSkillBonus;
                 return (
                   <button
                     key={sk.key}
@@ -741,7 +748,7 @@ export function StatusTouchScreen({
                   >
                     <span className="text-slate-300 group-hover:text-amber-300 text-[11px] leading-snug">{sk.name}</span>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="text-[10px] text-amber-400 font-bold">{sk.baseAttrName.slice(0, 3).toLocaleUpperCase('it')} {sk.baseAttrVal} + {sk.value} = {pool}d6</span>
+                      <span className="text-[10px] text-amber-400 font-bold">{sk.baseAttrName.slice(0, 3).toLocaleUpperCase('it')} {sk.baseAttrVal} + {sk.value}{rankSkillBonus ? ` + ${rankSkillBonus}` : ''} = {pool}d6</span>
                     </div>
                   </button>
                 );
@@ -764,7 +771,7 @@ export function StatusTouchScreen({
               <div className="text-[10px] text-slate-500 italic py-1">Nessuna skill in KNOW</div>
             ) : (
               knowSkills.map((sk) => {
-                const pool = sk.baseAttrVal + sk.value;
+                const pool = sk.baseAttrVal + sk.value + rankSkillBonus;
                 return (
                   <button
                     key={sk.key}
@@ -779,7 +786,7 @@ export function StatusTouchScreen({
                   >
                     <span className="text-slate-300 group-hover:text-sky-300 text-[11px] leading-snug">{sk.name}</span>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="text-[10px] text-sky-400 font-bold">{sk.baseAttrName.slice(0, 3).toLocaleUpperCase('it')} {sk.baseAttrVal} + {sk.value} = {pool}d6</span>
+                      <span className="text-[10px] text-sky-400 font-bold">{sk.baseAttrName.slice(0, 3).toLocaleUpperCase('it')} {sk.baseAttrVal} + {sk.value}{rankSkillBonus ? ` + ${rankSkillBonus}` : ''} = {pool}d6</span>
                     </div>
                   </button>
                 );
@@ -802,7 +809,7 @@ export function StatusTouchScreen({
               <div className="text-[10px] text-slate-500 italic py-1">Nessuna skill in EXTRA</div>
             ) : (
               extraSkills.map((sk) => {
-                const pool = sk.baseAttrVal + sk.value;
+                const pool = sk.baseAttrVal + sk.value + rankSkillBonus;
                 return (
                   <button
                     key={sk.key}
@@ -817,7 +824,7 @@ export function StatusTouchScreen({
                   >
                     <span className="text-slate-300 group-hover:text-purple-300 text-[11px] leading-snug">{sk.name}</span>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="text-[10px] text-purple-400 font-bold">{sk.baseAttrName.slice(0, 3).toLocaleUpperCase('it')} {sk.baseAttrVal} + {sk.value} = {pool}d6</span>
+                      <span className="text-[10px] text-purple-400 font-bold">{sk.baseAttrName.slice(0, 3).toLocaleUpperCase('it')} {sk.baseAttrVal} + {sk.value}{rankSkillBonus ? ` + ${rankSkillBonus}` : ''} = {pool}d6</span>
                     </div>
                   </button>
                 );
@@ -979,7 +986,7 @@ export function StatusTouchScreen({
                         <strong className="text-cyan-400">[{sk.category}]</strong> {sk.name}
                       </span>
                       <span className="text-emerald-400 font-bold shrink-0">
-                        Pool: {sk.baseAttrVal + sk.value}d6 ({sk.value})
+                        Pool: {sk.baseAttrVal + sk.value + rankSkillBonus}d6 ({sk.value})
                       </span>
                     </div>
                   ))}

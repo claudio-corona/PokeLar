@@ -28,6 +28,16 @@ python3 scripts/update_pokemon_biology.py --defaults-file /percorso/client.cnf -
 
 Aggiungi `--sql-output pokedex_biologia.sql` per generare il file da eseguire in HeidiSQL. Lo script riempie i campi mancanti dei record esistenti, conserva ID e schede Pokérole, esclude le forme personalizzate e segnala le forme senza corrispondenza PokeAPI. I giocatori consultano i dati da MariaDB.
 
+## Progressione Pokérole
+
+Esegui `database/migrations/2026_11_29_progression.sql` in HeidiSQL prima di aggiornare `deploy`. La migrazione riutilizza il saldo TP, conserva le schede esistenti e aggiunge registri di progressione, storico e provenienza delle mosse.
+
+Il Master imposta le difese della campagna e le compatibilità MT/TR verificate in **Console Master → Regole**. Per i personaggi già creati può registrare la provenienza dei punti dalla scheda originale e i limiti degli attributi dell’allenatore. I valori già sulla scheda restano disponibili. I punti privi di attribuzione sono trattati come base protetta durante il Re-Training.
+
+Il catalogo verificato contiene gruppi di mosse con rango per tutte le 1.396 schede. Su 218 schede manca un testo evolutivo. Gli stadi e i collegamenti ambigui richiedono le relative schede Pokédex del manuale prima di applicare costi o condizioni. Un’eventuale struttura esplicita `evolution.stage` consente di registrare lo stadio ufficiale mediante la scheda Specie.
+
+Restano da verificare la variante PS per la modalità Separata (p. 27), risoluzione e disponibilità delle reazioni di Evasione e Contrasto (p. 70), effetti di Battle Bond (p. 598) e tabelle di penalità del dolore, condizioni, Volontà in combattimento, dadi effetto, STAB, critici, Chance Dice, azioni multiple, modificatori temporanei, danno letale e TP da combattimento. Le difese riducono la riserva di danno inserita, le prove di reazione confrontano le riserve e la risoluzione del turno rimane al tavolo. Le condizioni e i WP hanno già controlli di scheda, e il Master può registrare direttamente ricompense TP. Un 6 nel simulatore generico conta come successo, mentre il numero di 6 da solo non determina un colpo critico.
+
 ## Directory persistente
 
 Crea una directory privata adiacente a `public_html`, per esempio `/home/<app>/pokelar-media`, scrivibile dall’utente PHP della tua applicazione. In `public_html/pokelar-config.php` imposta `UPLOADS_DIR` al percorso assoluto. Conserva nella directory privata il contenuto dell’eventuale directory upload precedente, con gli stessi percorsi relativi. Lascia la webroot su `public_html/dist` e la directory media fuori dal checkout usato per Git.
