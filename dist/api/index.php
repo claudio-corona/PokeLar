@@ -9,6 +9,7 @@ require_once __DIR__ . '/admin_routes.php';
 require_once __DIR__ . '/progression.php';
 require_once __DIR__ . '/type_effectiveness.php';
 require_once __DIR__ . '/battle_routes.php';
+require_once __DIR__ . '/com_routes.php';
 
 set_exception_handler(static function (Throwable $error): void {
     error_log($error->__toString());
@@ -45,7 +46,8 @@ if ($method === 'GET' && $route === '/health') {
             $schemaReady = pokelar_col_exists($pdo, 'pokemon_species', 'catalog_form_key')
                 && pokelar_col_exists($pdo, 'archive_documents', 'visibility')
                 && pokelar_table_exists($pdo, 'archive_folders')
-                && pokelar_table_exists($pdo, 'media_assets');
+                && pokelar_table_exists($pdo, 'media_assets')
+                && pokelar_col_exists($pdo, 'com_messages', 'recipient_is_base');
             if (!$schemaReady) {
                 $errorMsg = 'Schema da aggiornare con 01_upgrade_database.sql.';
             }
@@ -227,6 +229,7 @@ if ($method === 'GET' && $route === '/auth/me') {
 pokelar_handle_progression($pdo, $cfg, $method, $route);
 pokelar_handle_battle_dex($pdo, $cfg, $method, $route);
 pokelar_handle_battle($pdo, $cfg, $method, $route);
+pokelar_handle_com($pdo, $cfg, $method, $route);
 
 // Console Master Routes (/api/admin/*)
 if (str_starts_with($route, '/admin/')) {
@@ -632,45 +635,6 @@ if ($method === 'POST' && $route === '/dex/scan') {
     } catch (Throwable $error) {
         if ($pdo->inTransaction()) $pdo->rollBack();
         throw $error;
-    }
-}
-
-// GET / POST /api/com/messages
-if ($route === '/com/messages') {
-    $user = pokelar_require_auth($pdo, $cfg);
-    if ($method === 'GET') {
-        $channel = trim((string) ($_GET['channel'] ?? ''));
-        $trainerId = (int) ($user['trainer_id'] ?? 0);
-        $st = $pdo->prepare(
-            "SELECT * FROM com_messages
-             WHERE (? = '' OR channel = ?) AND
-                (recipient_trainer_id IS NULL OR ? = 'master' OR recipient_trainer_id = ? OR sender_trainer_id = ?)
-             ORDER BY id DESC LIMIT 120"
-        );
-        $st->execute([$channel, $channel, $user['role'], $trainerId, $trainerId]);
-        $rows = array_reverse($st->fetchAll());
-        pokelar_json(200, ['ok' => true, 'messages' => $rows]);
-    }
-    if ($method === 'POST') {
-        $b = pokelar_read_json_body();
-        $channel = trim((string) ($b['channel'] ?? 'RADIO-SILPH'));
-        $msg = trim((string) ($b['message'] ?? ''));
-        if ($msg === '') {
-            pokelar_json(400, ['ok' => false, 'error' => 'Messaggio vuoto.']);
-        }
-        $senderName = (string) ($user['display_name'] ?: 'Allenatore');
-        $senderTrainerId = $user['trainer_id'] !== null ? (int) $user['trainer_id'] : null;
-        if ($senderTrainerId === null && $user['role'] !== 'master') {
-            pokelar_json(403, ['ok' => false, 'error' => 'Nessun allenatore collegato.']);
-        }
-        $recipientTrainerId = isset($b['recipientTrainerId']) && is_numeric($b['recipientTrainerId']) ? (int) $b['recipientTrainerId'] : null;
-        $isBroadcast = ($user['role'] === 'master' && !empty($b['isMasterBroadcast'])) ? 1 : 0;
-
-        $pdo->prepare(
-            'INSERT INTO com_messages (channel, sender_trainer_id, recipient_trainer_id, sender_name, message, is_master_broadcast)
-             VALUES (?, ?, ?, ?, ?, ?)'
-        )->execute([$channel, $senderTrainerId, $recipientTrainerId, $senderName, $msg, $isBroadcast]);
-        pokelar_json(201, ['ok' => true, 'id' => (int) $pdo->lastInsertId()]);
     }
 }
 

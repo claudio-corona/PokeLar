@@ -6,6 +6,51 @@ declare(strict_types=1);
  * Ogni rotta è protetta da pokelar_require_master() nel router index.php.
  */
 
+function pokelar_admin_store_trainer_modules(PDO $pdo, int $tid, array $cfgMod): void
+{
+    $installedSlots = is_array($cfgMod['installedSlots'] ?? null) ? $cfgMod['installedSlots'] : [];
+    $levels = is_array($cfgMod['moduleLevels'] ?? null) ? $cfgMod['moduleLevels'] : [];
+    $unlocked = is_array($cfgMod['installableModuleIds'] ?? null) ? $cfgMod['installableModuleIds'] : [];
+
+    $slotLookup = [];
+    foreach ($installedSlots as $sIdx => $mod) {
+        if (is_string($mod) && trim($mod) !== '') {
+            $norm = strtoupper(trim($mod));
+            if ($norm === 'NERO') {
+                $norm = 'ROCKET';
+            }
+            $slotLookup[$norm] = $sIdx + 1;
+        }
+    }
+    $allMods = [];
+    foreach ($unlocked as $mod) {
+        $norm = strtoupper(trim((string) $mod));
+        if ($norm !== '') {
+            $allMods[$norm === 'NERO' ? 'ROCKET' : $norm] = true;
+        }
+    }
+    foreach (array_keys($slotLookup) as $mod) {
+        $allMods[$mod] = true;
+    }
+    if (!empty($cfgMod['hasBlackModule'])) {
+        $allMods['ROCKET'] = true;
+    }
+
+    $pdo->prepare('DELETE FROM trainer_modules WHERE trainer_id = ?')->execute([$tid]);
+    $defCheck = $pdo->prepare('INSERT IGNORE INTO module_definitions (module_id, display_name) VALUES (?, ?)');
+    $tmStmt = $pdo->prepare(
+        'INSERT INTO trainer_modules (trainer_id, module_id, is_unlocked, level, equipped_slot)
+         VALUES (?, ?, 1, ?, ?)'
+    );
+    foreach (array_keys($allMods) as $modId) {
+        $defCheck->execute([$modId, 'Modulo ' . $modId]);
+        $lvl = $modId === 'DEX'
+            ? (int) ($cfgMod['dexLevel'] ?? $levels[$modId] ?? 1)
+            : ($modId === 'ROCKET' ? (int) ($cfgMod['blackModuleLevel'] ?? 1) : (int) ($levels[$modId] ?? 1));
+        $tmStmt->execute([$tid, $modId, max(1, min(3, $lvl)), $slotLookup[$modId] ?? null]);
+    }
+}
+
 function pokelar_admin_inherit_species(PDO $pdo, array $body, int $speciesId): array
 {
     $query = $pdo->prepare('SELECT * FROM pokemon_species WHERE id = ?');
@@ -543,9 +588,12 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
             ]);
             $newId = (int) $pdo->lastInsertId();
 
-            // Abilita DEX base di default sul nuovo allenatore
-            $pdo->prepare("INSERT IGNORE INTO trainer_modules (trainer_id, module_id, is_unlocked, level, equipped_slot) VALUES (?, 'DEX', 1, 1, 1)")
-                ->execute([$newId]);
+            $moduleConfig = is_array($body['pokelarConfig'] ?? null) ? $body['pokelarConfig'] : [
+                'installableModuleIds' => ['DEX'],
+                'installedSlots' => ['DEX', '', ''],
+                'dexLevel' => 1,
+            ];
+            pokelar_admin_store_trainer_modules($pdo, $newId, $moduleConfig);
 
             if (is_array($body['skillList'] ?? null)) {
                 pokelar_admin_insert_trainer_skills($pdo, $newId, $body['skillList']);
@@ -716,49 +764,9 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
         $tid = (int) $m[1];
         $body = pokelar_read_json_body();
         $cfgMod = is_array($body['pokelarConfig'] ?? null) ? $body['pokelarConfig'] : $body;
-        $installedSlots = is_array($cfgMod['installedSlots'] ?? null) ? $cfgMod['installedSlots'] : [];
-        $levels = is_array($cfgMod['moduleLevels'] ?? null) ? $cfgMod['moduleLevels'] : [];
-        $unlocked = is_array($cfgMod['installableModuleIds'] ?? null) ? $cfgMod['installableModuleIds'] : [];
-
-        $slotLookup = [];
-        foreach ($installedSlots as $sIdx => $mod) {
-            if (is_string($mod) && trim($mod) !== '') {
-                $norm = strtoupper(trim($mod));
-                if ($norm === 'NERO') {
-                    $norm = 'ROCKET';
-                }
-                $slotLookup[$norm] = $sIdx + 1;
-            }
-        }
-        $allMods = [];
-        foreach ($unlocked as $mod) {
-            $norm = strtoupper(trim((string) $mod));
-            if ($norm !== '') {
-                $allMods[$norm === 'NERO' ? 'ROCKET' : $norm] = true;
-            }
-        }
-        foreach (array_keys($slotLookup) as $mod) {
-            $allMods[$mod] = true;
-        }
-        if (!empty($cfgMod['hasBlackModule'])) {
-            $allMods['ROCKET'] = true;
-        }
-
         $pdo->beginTransaction();
         try {
-            $pdo->prepare('DELETE FROM trainer_modules WHERE trainer_id = ?')->execute([$tid]);
-            $defCheck = $pdo->prepare('INSERT IGNORE INTO module_definitions (module_id, display_name) VALUES (?, ?)');
-            $tmStmt = $pdo->prepare(
-                'INSERT INTO trainer_modules (trainer_id, module_id, is_unlocked, level, equipped_slot)
-                 VALUES (?, ?, 1, ?, ?)'
-            );
-            foreach (array_keys($allMods) as $modId) {
-                $defCheck->execute([$modId, 'Modulo ' . $modId]);
-                $lvl = $modId === 'DEX'
-                    ? (int) ($cfgMod['dexLevel'] ?? $levels[$modId] ?? 1)
-                    : ($modId === 'ROCKET' ? (int) ($cfgMod['blackModuleLevel'] ?? 1) : (int) ($levels[$modId] ?? 1));
-                $tmStmt->execute([$tid, $modId, max(1, min(3, $lvl)), $slotLookup[$modId] ?? null]);
-            }
+            pokelar_admin_store_trainer_modules($pdo, $tid, $cfgMod);
             $pdo->commit();
             pokelar_log_operation($pdo, $actor, 'update_trainer_modules', 'trainers', (string) $tid);
             pokelar_json(200, ['ok' => true, 'trainer' => pokelar_fetch_trainer_bundle($pdo, $tid, true)]);

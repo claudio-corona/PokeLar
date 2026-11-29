@@ -12,6 +12,7 @@ const POKELAR_RANKS = [
     ['name'=>'Champion', 'attributes'=>14, 'social'=>14, 'skills'=>25, 'skillCap'=>5, 'targets'=>10, 'rankCost'=>50, 'retrainCost'=>45],
 ];
 
+const POKELAR_TRAINER_ATTRIBUTE_LIMIT = 5;
 const POKELAR_ATTRIBUTES = ['str'=>'strength','dex'=>'dexterity','vit'=>'vitality','spe'=>'special','ins'=>'insight'];
 const POKELAR_SOCIAL = ['tough','cool','beauty','cute','clever'];
 const POKELAR_SKILLS = [
@@ -153,7 +154,7 @@ function pokelar_progression_limits(array $state, array $traits, ?array $species
         pokelar_json_decode_array($pokemon['attr_limits_json']) + pokelar_json_decode_array($species['attr_limits_json'] ?? null);
     $limits = [];
     foreach ($traits['attributes'] as $key => $value) {
-        $limit = $configured[$key.'Max'] ?? $configured[$key] ?? null;
+        $limit = $configured[$key.'Max'] ?? $configured[$key] ?? ($pokemon === null ? POKELAR_TRAINER_ATTRIBUTE_LIMIT : null);
         if (is_numeric($limit) && $limit > 0) $limits[$key] = (int) $limit + ($rank === 7 ? 2 : 0);
     }
     return $limits;
