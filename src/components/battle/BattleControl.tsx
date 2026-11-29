@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Check, Crosshair, Dices, Flag, Play, Plus, Shield, Swords } from 'lucide-react';
+import { Check, Crosshair, Dices, Flag, Play, Plus, Shield, Swords, Trash2 } from 'lucide-react';
 import { apiRequest } from '../../services/apiClient';
 import { fetchAdminAllPokemon, fetchAdminLocations } from '../../services/cloudDbClient';
 import type { AdminTrainerListRow } from '../../types/pokelar';
@@ -19,6 +19,7 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
   const [name,setName] = useState('');
   const [selected,setSelected] = useState('');
   const [error,setError] = useState('');
+  const [notice,setNotice] = useState('');
   const [busy,setBusy] = useState(false);
   const running = useRef(false);
   const lastRequest = useRef<{payload: string; id: string} | null>(null);
@@ -62,7 +63,7 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
   const create = async (event: FormEvent) => {
     event.preventDefault();
     if (!name.trim() || running.current) return;
-    running.current = true; setBusy(true); setError('');
+    running.current = true; setBusy(true); setError(''); setNotice('');
     try {
       const result = await apiRequest<{id:number}>('/api/battle',{method:'POST',body:{name}});
       setName(''); await loadList(); setId(result.id);
@@ -70,7 +71,19 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
     finally { running.current=false; setBusy(false); }
   };
   const combatant = battle?.state.participants.find((entry) => entry.key === (selected || battle.state.activeKey));
-  const changeId = (next: number) => { setBattle(undefined); setSelected(''); setId(next); setError(''); };
+  const changeId = (next: number) => { setBattle(undefined); setSelected(''); setId(next); setError(''); setNotice(''); };
+  const remove = async () => {
+    if (running.current || battle?.id !== id || battle.status !== 'ended') return;
+    if (!window.confirm(`Eliminare definitivamente il combattimento «${battle.name}» e il suo registro?`)) return;
+    running.current = true; setBusy(true); setError(''); setNotice('');
+    try {
+      await apiRequest(battleEndpoint(id), { method: 'DELETE' });
+      changeId(0);
+      setBattles((current) => current.filter((item) => item.id !== id));
+      setNotice('Combattimento eliminato.');
+    } catch (reason) { setError(String(reason)); }
+    finally { running.current = false; setBusy(false); }
+  };
   return <div className="space-y-3">
     <div className="grid gap-2 sm:grid-cols-2">
       <label className="text-sm">Incontri<select className={masterField} value={id} disabled={busy} onChange={(e) => changeId(Number(e.target.value))}>
@@ -80,11 +93,12 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
         <button type="submit" className={tacticalButton} disabled={busy || !name.trim()}><Plus size={16} /> Crea</button></form>
     </div>
     {error && <p role="alert" className="rounded-lg border border-rose-600/40 bg-rose-950/40 p-2 text-sm text-rose-200">{error}</p>}
-    {battle && <div key={battle.id} className="space-y-3">
+    {notice && <p role="status" className="text-sm text-emerald-300">{notice}</p>}
+    {battle?.id === id && <div key={battle.id} className="space-y-3">
       <BattleHeaderCard battle={battle} master />
       <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.2fr)_minmax(0,1fr)]">
         <aside className="space-y-3">
-          <BattleLifecycle battle={battle} busy={busy} run={execute} />
+          <BattleLifecycle battle={battle} busy={busy} run={execute} onRemove={remove} />
           <BattleField battle={battle} />
           {battle.status !== 'ended' && <><BattleSettings battle={battle} run={execute} busy={busy} /><FieldControls battle={battle} run={execute} busy={busy} /></>}
           <section className={tacticalPanel}><h4 className={tacticTitle}><Flag size={15} /> Iniziativa</h4>
@@ -131,13 +145,15 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
   </div>;
 }
 
-function BattleLifecycle({ battle, run, busy }: { battle: Battle; run: Run; busy: boolean }) {
+function BattleLifecycle({ battle, run, busy, onRemove }: { battle: Battle; run: Run; busy: boolean; onRemove: () => void }) {
   const [allow,setAllow] = useState(false);
   const [outcome,setOutcome] = useState('');
   const [endRound,setEndRound] = useState(false);
   const conditions = battle.state.participants.filter((entry) => entry.active && entry.pokemon?.statusCondition && entry.pokemon.statusCondition !== 'Sano');
   return <section className={tacticalPanel}>
     <h4 className={tacticTitle}><Shield size={16} /> Battle Control</h4>
+    {battle.status === 'ended' && <button type="button" className={`${tacticalButton} border-rose-500/40 bg-rose-950/50 text-rose-200 hover:border-rose-400`}
+      disabled={busy} onClick={onRemove}><Trash2 size={15} /> Elimina combattimento</button>}
     {battle.status==='draft' && <button className={tacticalButton} type="button" disabled={busy || !battle.state.participants.length} onClick={() => void run('start')}><Play size={15} /> Avvia combattimento</button>}
     {battle.status==='paused' && <button className={tacticalButton} type="button" disabled={busy} onClick={() => void run('resume')}>Riprendi</button>}
     {battle.status==='active' && <>

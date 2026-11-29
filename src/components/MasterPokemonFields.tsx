@@ -18,7 +18,7 @@ const pokemonGroups: { title: string; defaults: Data }[] = [
     rank: 'Starter', level: '1', size: null, slotNumber: null, isReserve: false,
   }},
   { title: 'Parametri vitali', defaults: {
-    hpCurrent: null, hpBase: null, willCurrent: null,
+    hpCurrent: null, willCurrent: null,
     statusCondition: 'Sano', hungerPercent: 100, happinessPercent: 100, happiness: null, loyalty: null,
   }},
   { title: 'Altri dettagli', defaults: {
@@ -111,7 +111,7 @@ export function MasterPokemonFields({ data, onChange, ownerField, spriteField }:
   const limit = (key: string) => numberOrNull(savedLimits[key + 'Max'] ?? savedLimits[key] ??
     selectedSpecies?.attrLimits?.[key + 'Max'] ?? selectedSpecies?.attrLimits?.[key]);
   const write = (patch: Data) => onChange({ ...data, ...patch });
-  const profile = (data.battleProfile ?? {}) as {state?: string; location?: string; behavior?: string; capturable?: boolean;
+  const profile = (data.battleProfile ?? {}) as {state?: string; location?: string; behavior?: string; capturable?: boolean; alpha?: boolean;
     typeOverrides?: Partial<Record<PokemonType, TypeOverride>>};
   const rankLimits = ranks.find((entry) => entry.name.toLowerCase() === String(data.rank || 'Starter').toLowerCase());
   const rankIndex = rankLimits ? ranks.indexOf(rankLimits) : -1;
@@ -130,7 +130,9 @@ export function MasterPokemonFields({ data, onChange, ownerField, spriteField }:
   const rank = String(data.rank ?? '').trim().toLowerCase();
   const rankBonus = ['master', 'champion', 'maestro', 'campione'].includes(rank) ? 3 : 0;
   const hpBase = numberOrNull(selectedSpecies?.baseHp ?? data.hpBase);
-  const hpMax = hpBase == null ? numberOrNull(data.hpMax) ?? 4 : Math.max(1, hpBase + (attr('vit') ?? 0) + rankBonus);
+  const alphaBonus = profile.alpha === true ? 2 : 0;
+  const hpMax = hpBase == null ? numberOrNull(data.hpMax) ?? (4 + alphaBonus)
+    : Math.max(1, hpBase + (attr('vit') ?? 0) + rankBonus) + alphaBonus;
   const willMax = (attr('ins') ?? 0) + 3 + rankBonus;
 
   return <div className="space-y-3">
@@ -205,7 +207,15 @@ export function MasterPokemonFields({ data, onChange, ownerField, spriteField }:
     {(tab === 'Generali' || tab === 'Salute e TP') && (() => {
       const group = pokemonGroups[tab === 'Generali' ? 0 : 1];
       return <FieldGroup title={group.title}>
-        {tab === 'Salute e TP' && <p className="font-mono text-sm text-cyan-200">PS massimi · {hpMax} <span className="ml-4">Volontà massima · {willMax}</span></p>}
+        {tab === 'Salute e TP' && <>
+          <p className="font-mono text-sm text-cyan-200">PS massimi · {hpMax} <span className="ml-4">Volontà massima · {willMax}</span></p>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={profile.alpha === true} onChange={(event) => {
+              const alpha = event.target.checked;
+              write({ battleProfile: { ...profile, alpha }, ...(hpBase == null && data.dbId ? { hpMax: Math.max(1, hpMax - alphaBonus) + (alpha ? 2 : 0) } : {}) });
+            }} /> Pokémon Alpha <span className="font-mono text-xs text-cyan-200">+2 PS massimi</span>
+          </label>
+        </>}
         <RecordFields data={pick(data, group.defaults)}
           onChange={(patch) => write({ ...patch, ...(patch.species !== undefined && patch.species !== data.species ? { speciesId: null } : {}) })} />
       </FieldGroup>;

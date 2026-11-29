@@ -167,7 +167,8 @@ function pokelar_battle_save_profile(PDO $pdo, int $id, array $body): void
     $types = (string) $query->fetchColumn();
     $new = ['state'=>in_array($state, ['libero','incontrato','in combattimento','fuggito','catturato','KO'], true) ? $state : 'libero',
         'location'=>pokelar_battle_text($profile['location'] ?? '', 150), 'behavior'=>pokelar_battle_text($profile['behavior'] ?? '', 1000),
-        'capturable'=>($profile['capturable'] ?? true) === true, 'typeOverrides'=>$effects];
+        'capturable'=>($profile['capturable'] ?? true) === true, 'alpha'=>($profile['alpha'] ?? false) === true,
+        'typeOverrides'=>$effects];
     $pdo->prepare('UPDATE trainer_pokemon SET battle_profile_json=?, type_matchups_json=?
         WHERE id=?')->execute([json_encode($new),json_encode(pokelar_type_matchups($types,$effects)), $id]);
 }
@@ -244,9 +245,12 @@ function pokelar_handle_battle(PDO $pdo, array $cfg, string $method, string $rou
         $row = $query->fetch();
         if ($row) pokelar_json(200, ['battle'=>pokelar_battle_projection($pdo,$row,true,$trainer)]);
     }
-    if ($method !== 'POST' || (!$master && !$id)) pokelar_json(403, ['error'=>'Operazione non autorizzata.']);
+    $deleting = $method === 'DELETE';
+    if ($deleting ? (!$master || !$id) : ($method !== 'POST' || (!$master && !$id))) {
+        pokelar_json(403, ['error'=>'Operazione non autorizzata.']);
+    }
 
-    $body = pokelar_read_json_body();
+    $body = $deleting ? [] : pokelar_read_json_body();
     $action = $body['action'] ?? '';
     $request = $body['requestId'] ?? '';
     try {
@@ -278,6 +282,15 @@ function pokelar_handle_battle(PDO $pdo, array $cfg, string $method, string $rou
         $query = $pdo->prepare('SELECT * FROM battle_encounters WHERE id=? FOR UPDATE');
         $query->execute([$id]);
         $row = $query->fetch();
+        if ($deleting) {
+            if ($row) {
+                if ($row['status'] !== 'ended') throw new DomainException('Puoi eliminare solo i combattimenti conclusi.');
+                $pdo->prepare('DELETE FROM battle_encounters WHERE id=?')->execute([$id]);
+                pokelar_log_operation($pdo,$actor,'delete_battle','battle_encounters',(string) $id);
+            }
+            $pdo->commit();
+            pokelar_json(200, ['ok'=>true]);
+        }
         if (!$row) throw new DomainException('Combattimento non trovato.');
         if (!$master) {
             $belongs = $pdo->prepare('SELECT 1 FROM battle_memberships WHERE battle_id=? AND trainer_id=?');
