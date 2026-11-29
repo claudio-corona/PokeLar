@@ -542,9 +542,11 @@ CREATE TABLE IF NOT EXISTS `com_messages` (
   `sender_name` VARCHAR(120) NOT NULL,
   `message` TEXT NOT NULL,
   `is_master_broadcast` TINYINT(1) NOT NULL DEFAULT 0,
+  `recipient_has_read` TINYINT(1) NOT NULL DEFAULT 1,
   `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   KEY `idx_com_channel` (`channel`),
-  KEY `idx_com_created` (`created_at`)
+  KEY `idx_com_created` (`created_at`),
+  KEY `idx_com_recipient_read` (`recipient_trainer_id`, `recipient_has_read`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS `dice_roll_logs` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,

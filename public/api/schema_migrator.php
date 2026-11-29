@@ -53,6 +53,12 @@ function pokelar_run_additive_migrations(PDO $pdo): array
 
     // 1. Nuove colonne sulle tabelle esistenti
     pokelar_add_col_if_missing($pdo, 'com_messages', 'recipient_is_base', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER `recipient_trainer_id`', $applied);
+    // I messaggi precedenti all'introduzione delle notifiche restano nello storico.
+    pokelar_add_col_if_missing($pdo, 'com_messages', 'recipient_has_read', 'TINYINT(1) NOT NULL DEFAULT 1', $applied);
+    if (pokelar_table_exists($pdo, 'com_messages') && !pokelar_index_exists($pdo, 'com_messages', 'idx_com_recipient_read')) {
+        $pdo->exec('ALTER TABLE `com_messages` ADD INDEX `idx_com_recipient_read` (`recipient_trainer_id`, `recipient_has_read`)');
+        $applied[] = 'ADD INDEX com_messages.idx_com_recipient_read';
+    }
     pokelar_add_col_if_missing(
         $pdo,
         'app_users',
@@ -233,9 +239,11 @@ function pokelar_run_additive_migrations(PDO $pdo): array
           `sender_name` VARCHAR(120) NOT NULL,
           `message` TEXT NOT NULL,
           `is_master_broadcast` TINYINT(1) NOT NULL DEFAULT 0,
+          `recipient_has_read` TINYINT(1) NOT NULL DEFAULT 1,
           `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
           KEY `idx_com_channel` (`channel`),
-          KEY `idx_com_created` (`created_at`)
+          KEY `idx_com_created` (`created_at`),
+          KEY `idx_com_recipient_read` (`recipient_trainer_id`, `recipient_has_read`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 
         'dice_roll_logs' => "CREATE TABLE IF NOT EXISTS `dice_roll_logs` (
@@ -341,7 +349,8 @@ function pokelar_ensure_schema_upgraded(PDO $pdo): void
     }
     $checked = true;
     try {
-        if (!pokelar_col_exists($pdo, 'app_users', 'status') || !pokelar_table_exists($pdo, 'operation_logs')) {
+        if (!pokelar_col_exists($pdo, 'app_users', 'status') || !pokelar_table_exists($pdo, 'operation_logs') ||
+            !pokelar_col_exists($pdo, 'com_messages', 'recipient_has_read')) {
             pokelar_run_additive_migrations($pdo);
         }
     } catch (Throwable) {

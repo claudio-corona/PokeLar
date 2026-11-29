@@ -47,7 +47,8 @@ if ($method === 'GET' && $route === '/health') {
                 && pokelar_col_exists($pdo, 'archive_documents', 'visibility')
                 && pokelar_table_exists($pdo, 'archive_folders')
                 && pokelar_table_exists($pdo, 'media_assets')
-                && pokelar_col_exists($pdo, 'com_messages', 'recipient_is_base');
+                && pokelar_col_exists($pdo, 'com_messages', 'recipient_is_base')
+                && pokelar_col_exists($pdo, 'com_messages', 'recipient_has_read');
             if (!$schemaReady) {
                 $errorMsg = 'Schema da aggiornare con 01_upgrade_database.sql.';
             }

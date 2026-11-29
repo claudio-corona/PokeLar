@@ -5,7 +5,7 @@ import { apiRequest } from '../services/apiClient';
 import { silphAction, silphDialogSurface, silphOverlay, silphRadioAction, silphSecondary, silphTransferSummary } from './silphTheme';
 import { ProgressionPanel } from './ProgressionPanel';
 import { canonicalSkill, pokemonSkillGroups, skillBaseAttributes, skillLabel, skillValue } from '../data/pokeroleSkills';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { ModuleInfo, INSTALLABLE_MODULES, SECRET_BLACK_MODULE, getModuleByIdWithSecret } from '../data/modulesData';
 import { findPokemonNature } from '../services/pokeroleEngine';
 import type { PokemonMember, PokemonNatureEntry, PokedexEntry, PokelarConfig, BorsaItem, ItemCatalogEntry, TrainerStatus } from '../types/pokelar';
@@ -95,10 +95,10 @@ import { saveModuleRoll, mapModuleIdToScreenApp } from '../utils/moduleRollStore
 
 import {
   updateMyPokemonVitalsInDb, fetchTrainerPeersFromDb, fetchPeerAvailableSlots,
-  transferMyPokemonToTrainer, syncMyTrainerToCloudDb, uploadPlayerScreensaver
+  transferMyPokemonToTrainer, syncMyTrainerToCloudDb, uploadPlayerScreensaver, fetchComUnreadFromDb
 } from '../services/cloudDbClient';
 import { getBackendSessionToken } from '../services/googleAuth';
-import type { PeerTrainerSummary } from '../types/pokelar';
+import type { ComUnreadCounts, PeerTrainerSummary } from '../types/pokelar';
 
 function isPorygonEvolution(pkmn: PokemonMember): boolean {
   const dexDigits = String(pkmn.dexNumber || '').replace(/[^0-9]/g, '').replace(/^0+/, '');
@@ -268,6 +268,40 @@ export function PokelarChassis({
   >('home');
   const [battleModule, setBattleModule] = useState<{screen: typeof screenApp; target?: string}>();
   const visibleScreen = !battle ? screenApp : battle.status === 'active' && battleModule?.screen === screenApp ? screenApp : undefined;
+
+  const comTrainerId = trainerStatus?.trainerType === 'PNG' ? undefined : trainerStatus?.id;
+  const [comUnread, setComUnread] = useState<{ trainerId: number; counts: ComUnreadCounts }>();
+  const [comReadRevision, setComReadRevision] = useState(0);
+  const onComMessagesRead = useCallback(() => setComReadRevision((revision) => revision + 1), []);
+  const comUnreadCounts = comUnread && comUnread.trainerId === comTrainerId ? comUnread.counts : undefined;
+  const comUnreadTotal = (comUnreadCounts?.base ?? 0) + (comUnreadCounts?.direct ?? 0);
+  const checkCom = effectiveSide === 'front' && !isScreenOff && (visibleScreen === 'home' || visibleScreen === 'com');
+
+  useEffect(() => {
+    if (!comTrainerId || !checkCom) return;
+    let active = true;
+    let fetching = false;
+    const refreshUnread = async () => {
+      if (fetching || document.visibilityState !== 'visible') return;
+      fetching = true;
+      try {
+        const counts = await fetchComUnreadFromDb();
+        if (active) setComUnread({ trainerId: comTrainerId, counts });
+      } catch {
+        // Keep the last count until the connection is available again.
+      } finally {
+        fetching = false;
+      }
+    };
+    void refreshUnread();
+    const timer = window.setInterval(refreshUnread, 10000);
+    document.addEventListener('visibilitychange', refreshUnread);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refreshUnread);
+    };
+  }, [comTrainerId, checkCom, comReadRevision]);
 
 
   // React to targetScreenApp changes from outside (e.g. from Dice Simulator or App navigation)
@@ -958,6 +992,17 @@ export function PokelarChassis({
                       })}
                     </div>
                   )}
+
+              {visibleScreen === 'home' && <div role="status" className="relative z-10">
+                {comUnreadTotal > 0 && <button type="button" onClick={() => {
+                  pokelarAudio.playClick();
+                  setScreenApp('com');
+                }} className="mt-2 flex w-full items-center gap-2 rounded-xl border border-cyan-500/50 bg-cyan-950/80 px-3 py-2 text-left font-mono text-xs font-bold text-cyan-200 transition-colors hover:bg-cyan-900">
+                  <MessageSquare aria-hidden="true" className="h-4 w-4 shrink-0" />
+                  <span>COM · {comUnreadTotal} {comUnreadTotal === 1 ? 'messaggio non letto' : 'messaggi non letti'}</span>
+                  <ChevronRight aria-hidden="true" className="ml-auto h-4 w-4 shrink-0" />
+                </button>}
+              </div>}
 
               {/* Dynamic Screen App Content */}
               <div className={`relative z-10 flex-1 py-3 ${frameless ? '' : battle ? 'overflow-y-auto max-h-[67dvh]' : isScreenExpanded ? 'overflow-y-auto min-h-[460px]' : 'overflow-y-auto max-h-[340px]'}`}>
@@ -2802,10 +2847,13 @@ export function PokelarChassis({
                 {/* Sub-view: Modulo COM (Sempre Presente) */}
                 {visibleScreen === 'com' && (
                   <ComTouchScreen
+                    key={comTrainerId}
                     onBack={() => setScreenApp('home')}
                     onLaunchTest={onLaunchTest}
                     onLaunchCustomDice={onLaunchCustomDice}
-                    trainerId={trainerStatus?.trainerType === 'PNG' ? undefined : trainerStatus?.id}
+                    trainerId={comTrainerId}
+                    unreadCounts={comUnreadCounts}
+                    onMessagesRead={onComMessagesRead}
                   />
                 )}
 

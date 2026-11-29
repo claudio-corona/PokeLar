@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Radio,
   Send,
@@ -9,14 +9,17 @@ import {
   ArrowLeft
 } from 'lucide-react';
 import { pokelarAudio } from '../../utils/audio';
-import { fetchComMessagesFromDb, fetchTrainerPeersFromDb, sendComMessageToDb } from '../../services/cloudDbClient';
-import type { ComMessageEntry, PeerTrainerSummary } from '../../types/pokelar';
+import { fetchComMessagesFromDb, fetchTrainerPeersFromDb, markComMessagesReadInDb, sendComMessageToDb } from '../../services/cloudDbClient';
+import type { ComMessageEntry, ComUnreadCounts, PeerTrainerSummary } from '../../types/pokelar';
+import { silphRadioAction } from '../silphTheme';
 
 interface ComTouchScreenProps {
   onLaunchTest: (moduleId: string) => void;
   onLaunchCustomDice?: (actionName: string, diceCount: number, moduleId?: string) => void;
   onBack: () => void;
   trainerId?: number;
+  unreadCounts?: ComUnreadCounts;
+  onMessagesRead?: () => void;
 }
 
 const inboxes = [
@@ -30,9 +33,11 @@ export function ComTouchScreen({
   onLaunchTest,
   onLaunchCustomDice,
   onBack,
-  trainerId
+  trainerId,
+  unreadCounts,
+  onMessagesRead
 }: ComTouchScreenProps) {
-  const [inbox, setInbox] = useState<Inbox>('base');
+  const [inbox, setInbox] = useState<Inbox>(() => unreadCounts?.direct && !unreadCounts.base ? 'direct' : 'base');
   const [customMsg, setCustomMsg] = useState('');
   const [messages, setMessages] = useState<ComMessageEntry[]>([]);
   const [peers, setPeers] = useState<PeerTrainerSummary[]>([]);
@@ -43,26 +48,93 @@ export function ComTouchScreen({
   const [synced, setSynced] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [confirmedReads, setConfirmedReads] = useState<Set<number>>(() => new Set());
+  const pendingReads = useRef(new Set<number>());
+  const feedRef = useRef<HTMLDivElement>(null);
+  const feedRequest = useRef(0);
 
   const isBase = inbox === 'base';
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (withRoster = true) => {
     if (!trainerId) return;
-    setLoading(true);
-    setError('');
-    const [feed, roster] = await Promise.allSettled([fetchComMessagesFromDb(), fetchTrainerPeersFromDb()]);
-    if (feed.status === 'fulfilled') setMessages(feed.value);
-    else setError(String(feed.reason));
-    setSynced(feed.status === 'fulfilled');
-    if (roster.status === 'fulfilled') {
+    const request = ++feedRequest.current;
+    if (withRoster) {
+      setLoading(true);
+      setError('');
+    }
+    const [feed, roster] = await Promise.allSettled([fetchComMessagesFromDb(), withRoster ? fetchTrainerPeersFromDb() : null]);
+    if (request === feedRequest.current) {
+      if (feed.status === 'fulfilled') setMessages(feed.value);
+      else if (withRoster) setError(String(feed.reason));
+      setSynced(feed.status === 'fulfilled');
+    }
+    if (roster.status === 'fulfilled' && roster.value) {
       const recipients = roster.value.filter((trainer) => trainer.trainerType === 'PG' && trainer.id !== trainerId);
       setPeers(recipients);
       setRecipient((value) => recipients.some((trainer) => String(trainer.id) === value) ? value : '');
-    } else if (feed.status === 'fulfilled') setError('Elenco destinatari non disponibile.');
-    setLoading(false);
+    } else if (roster.status === 'rejected' && feed.status === 'fulfilled') setError('Elenco destinatari non disponibile.');
+    if (withRoster) setLoading(false);
   }, [trainerId]);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    if (!trainerId) return;
+    void refresh();
+    const refreshVisibleFeed = () => {
+      if (document.visibilityState === 'visible') void refresh(false);
+    };
+    const timer = window.setInterval(refreshVisibleFeed, 10000);
+    document.addEventListener('visibilitychange', refreshVisibleFeed);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refreshVisibleFeed);
+    };
+  }, [refresh, trainerId]);
+
+  const markRead = useCallback(async (ids: number[], manual = false) => {
+    const pending = pendingReads.current;
+    const unreadIds = ids.filter((id) => !confirmedReads.has(id) && !pending.has(id));
+    if (!trainerId || !unreadIds.length) return;
+    unreadIds.forEach((id) => pending.add(id));
+    if (manual) setError('');
+    try {
+      await markComMessagesReadInDb(unreadIds);
+      setConfirmedReads((stored) => new Set([...stored, ...unreadIds]));
+      onMessagesRead?.();
+    } catch (reason) {
+      if (manual) setError(String(reason));
+    } finally {
+      unreadIds.forEach((id) => pending.delete(id));
+    }
+  }, [confirmedReads, onMessagesRead, trainerId]);
+
+  useEffect(() => {
+    const targets = feedRef.current?.querySelectorAll<HTMLElement>('[data-com-unread]');
+    if (!targets?.length || typeof IntersectionObserver === 'undefined') return;
+    const visible = new Set<number>();
+    let timer: number | undefined;
+    const scheduleRead = () => {
+      window.clearTimeout(timer);
+      if (document.visibilityState !== 'visible' || !visible.size) return;
+      timer = window.setTimeout(() => {
+        if (document.visibilityState === 'visible') void markRead([...visible]);
+      }, 700);
+    };
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        const id = Number((entry.target as HTMLElement).dataset.comUnread);
+        if (entry.isIntersecting && entry.intersectionRatio === 1) visible.add(id);
+        else visible.delete(id);
+      }
+      scheduleRead();
+    }, { threshold: 1 });
+    targets.forEach((target) => observer.observe(target));
+    document.addEventListener('visibilitychange', scheduleRead);
+    return () => {
+      observer.disconnect();
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', scheduleRead);
+    };
+  }, [direction, inbox, markRead, messages]);
 
   const handleSendMessage = async () => {
     const message = customMsg.trim();
@@ -90,8 +162,10 @@ export function ComTouchScreen({
     (message.sender_trainer_id == null && message.recipient_trainer_id != null));
   const directMessages = messages.filter((message) => message.sender_trainer_id != null && message.recipient_trainer_id != null &&
     !Number(message.recipient_is_base));
+  const isUnread = (message: ComMessageEntry) => Number(message.recipient_trainer_id) === trainerId &&
+    Number(message.recipient_has_read) === 0 && !confirmedReads.has(Number(message.id));
   const filteredMessages = (isBase ? baseMessages : directMessages).filter((message) =>
-    direction === 'Tutti' || (direction === 'Inviati') === (Number(message.sender_trainer_id) === trainerId));
+    direction === 'Tutti' || Number(direction === 'Inviati' ? message.sender_trainer_id : message.recipient_trainer_id) === trainerId);
 
   const feedButton = 'px-2 py-0.5 rounded border transition-all shrink-0 cursor-pointer';
   const activeFeedButton = 'bg-blue-600 text-white border-blue-500 font-bold';
@@ -162,6 +236,8 @@ export function ComTouchScreen({
         <div className="grid grid-cols-2 gap-1.5 text-[10px] font-mono">
           {inboxes.map(({ id, label, description }) => {
             const selected = inbox === id;
+            const inboxMessages = id === 'base' ? baseMessages : directMessages;
+            const unread = unreadCounts?.[id] ?? inboxMessages.filter(isUnread).length;
             return (
               <button
                 key={id}
@@ -187,10 +263,11 @@ export function ComTouchScreen({
                       ? 'bg-blue-500/30 text-blue-200 border border-blue-400/30'
                       : 'bg-slate-900 text-slate-400 border border-slate-800'
                   }`}>
-                    {id === 'base' ? baseMessages.length : directMessages.length}
+                    {inboxMessages.length}
                   </span>
                 </div>
                 <div className="text-[9px] text-slate-400 mt-0.5">{description}</div>
+                {unread > 0 && <div className="mt-0.5 text-[9px] font-bold text-cyan-300">{unread} {unread === 1 ? 'non letto' : 'non letti'}</div>}
               </button>
             );
           })}
@@ -209,7 +286,7 @@ export function ComTouchScreen({
       </div>
 
       {/* Messages Feed */}
-      <div className="space-y-1.5 max-h-[190px] overflow-y-auto pr-1">
+      <div ref={feedRef} className="space-y-1.5 max-h-[190px] overflow-y-auto pr-1">
         {filteredMessages.length > 0 ? (
           filteredMessages.map((m) => (
             <div
@@ -225,8 +302,10 @@ export function ComTouchScreen({
                 </span>
               </div>
               <p className="text-slate-200 text-xs leading-relaxed">
-                "{m.message}"
+                "{m.message}"{isUnread(m) && <span aria-hidden="true" data-com-unread={m.id} className="inline-block h-px w-px" />}
               </p>
+              {isUnread(m) && <button type="button" className={silphRadioAction}
+                onClick={() => void markRead([Number(m.id)], true)}>Segna come letto</button>}
             </div>
           ))
         ) : (

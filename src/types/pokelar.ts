@@ -646,7 +646,13 @@ export interface ComMessageEntry {
   sender_name: string;
   message: string;
   is_master_broadcast: number | boolean;
+  recipient_has_read?: number | boolean;
   created_at: string;
+}
+
+export interface ComUnreadCounts {
+  base: number;
+  direct: number;
 }
 
 export interface AdminUserRow {

@@ -8,6 +8,7 @@ import type {
   CampaignConfigEntry,
   CloudTrainerBundle,
   ComMessageEntry,
+  ComUnreadCounts,
   LocationEntry,
   MasterDexTarget,
   MensaItemEntry,
@@ -300,6 +301,14 @@ export async function transferMyPokemonToTrainer(
 export async function fetchComMessagesFromDb(master = false): Promise<ComMessageEntry[]> {
   const { messages } = await apiRequest<{ messages: ComMessageEntry[] }>(master ? '/api/admin/com/messages' : '/api/com/messages');
   return messages;
+}
+
+export function fetchComUnreadFromDb(): Promise<ComUnreadCounts> {
+  return apiRequest<ComUnreadCounts>('/api/com/unread');
+}
+
+export async function markComMessagesReadInDb(messageIds: number[]): Promise<void> {
+  await apiRequest('/api/com/messages/read', { method: 'POST', body: { messageIds } });
 }
 
 export async function sendComMessageToDb(payload: { message: string } & (

@@ -4,8 +4,10 @@ declare(strict_types=1);
 function pokelar_handle_com(PDO $pdo, array $cfg, string $method, string $route): void
 {
     $master = $route === '/admin/com/messages';
-    if (!$master && $route !== '/com/messages') return;
-    if (!in_array($method, ['GET', 'POST'], true)) return;
+    $messagesRoute = ($master || $route === '/com/messages') && in_array($method, ['GET', 'POST'], true);
+    $unread = $route === '/com/unread' && $method === 'GET';
+    $markRead = $route === '/com/messages/read' && $method === 'POST';
+    if (!$messagesRoute && !$unread && !$markRead) return;
 
     $user = $master ? pokelar_require_master($pdo, $cfg) : pokelar_require_auth($pdo, $cfg);
     $trainerId = (int) ($user['trainer_id'] ?? 0);
@@ -19,6 +21,32 @@ function pokelar_handle_com(PDO $pdo, array $cfg, string $method, string $route)
         }
     }
 
+    if ($unread) {
+        $query = $pdo->prepare(
+            'SELECT COUNT(*) AS total, COALESCE(SUM(recipient_is_base = 1 OR sender_trainer_id IS NULL), 0) AS base
+             FROM com_messages WHERE recipient_trainer_id = ? AND recipient_has_read = 0'
+        );
+        $query->execute([$trainerId]);
+        $counts = $query->fetch();
+        $base = (int) $counts['base'];
+        pokelar_json(200, ['ok' => true, 'base' => $base, 'direct' => (int) $counts['total'] - $base]);
+    }
+
+    if ($markRead) {
+        $ids = pokelar_read_json_body()['messageIds'] ?? null;
+        if (!is_array($ids) || !array_is_list($ids) || !$ids || count($ids) > 120 ||
+            array_filter($ids, static fn($id) => !is_int($id) || $id <= 0)) {
+            pokelar_json(400, ['ok' => false, 'error' => 'Seleziona messaggi COM validi.']);
+        }
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $update = $pdo->prepare(
+            "UPDATE com_messages SET recipient_has_read = 1
+             WHERE recipient_trainer_id = ? AND recipient_has_read = 0 AND id IN ({$placeholders})"
+        );
+        $update->execute([$trainerId, ...$ids]);
+        pokelar_json(200, ['ok' => true]);
+    }
+
     if ($method === 'GET') {
         $channel = is_string($_GET['channel'] ?? null) ? trim($_GET['channel']) : '';
         $query = $pdo->prepare(
@@ -29,10 +57,18 @@ function pokelar_handle_com(PDO $pdo, array $cfg, string $method, string $route)
                 ? = 1 OR m.recipient_trainer_id = ? OR
                     (m.sender_trainer_id = ? AND (m.recipient_trainer_id IS NOT NULL OR m.recipient_is_base = 1))
              )
-             ORDER BY m.id DESC LIMIT 120"
+             ORDER BY CASE WHEN m.recipient_trainer_id = ? AND m.recipient_has_read = 0 THEN 1 ELSE 0 END DESC,
+                 m.id DESC LIMIT 120"
         );
-        $query->execute([$channel, $channel, (int) $master, $trainerId, $trainerId]);
-        pokelar_json(200, ['ok' => true, 'messages' => array_reverse($query->fetchAll())]);
+        $query->execute([$channel, $channel, (int) $master, $trainerId, $trainerId, $master ? null : $trainerId]);
+        $messages = array_map(static function (array $message) use ($master, $trainerId): array {
+            if ($master || (int) $message['recipient_trainer_id'] !== $trainerId) {
+                unset($message['recipient_has_read']);
+            }
+            return $message;
+        }, $query->fetchAll());
+        usort($messages, static fn($a, $b) => $a['id'] <=> $b['id']);
+        pokelar_json(200, ['ok' => true, 'messages' => $messages]);
     }
 
     $body = pokelar_read_json_body();
@@ -77,8 +113,8 @@ function pokelar_handle_com(PDO $pdo, array $cfg, string $method, string $route)
     $pdo->beginTransaction();
     try {
         $add = $pdo->prepare(
-            'INSERT INTO com_messages (channel, sender_trainer_id, recipient_trainer_id, recipient_is_base, sender_name, message)
-             VALUES (?, ?, ?, ?, ?, ?)'
+            'INSERT INTO com_messages (channel, sender_trainer_id, recipient_trainer_id, recipient_is_base, sender_name, message, recipient_has_read)
+             VALUES (?, ?, ?, ?, ?, ?, ?)'
         );
         $ids = [];
         foreach ($recipients as $recipientId) {
@@ -90,7 +126,7 @@ function pokelar_handle_com(PDO $pdo, array $cfg, string $method, string $route)
                 }
             }
             $add->execute([trim($channel), $sender['id'] ?? null, $recipientId, (int) $recipientIsBase,
-                mb_substr($sender['name'] ?? 'Campo Base', 0, 120), $message]);
+                mb_substr($sender['name'] ?? 'Campo Base', 0, 120), $message, (int) ($recipientId === null)]);
             $ids[] = (int) $pdo->lastInsertId();
         }
         $pdo->commit();
