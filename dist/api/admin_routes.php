@@ -1011,19 +1011,21 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
         $body['socialStats'] = $social;
         $rank = (string) ($body['rank'] ?? 'Starter');
         $species = pokelar_progression_species($pdo, $speciesId);
+        $profile = is_array($body['battleProfile'] ?? null) ? $body['battleProfile'] : [];
         $derived = pokelar_pokemon_derived([
             'stats_json' => pokelar_json_encode_nullable($body['stats']),
             'social_stats_json' => pokelar_json_encode_nullable($social),
             'skills_json' => pokelar_json_encode_nullable($body['skills'] ?? []),
             'rank_label' => $rank,
             'hp_base' => is_numeric($body['hpBase'] ?? null) ? (int) $body['hpBase'] : null,
+            'battle_profile_json' => pokelar_json_encode_nullable($profile),
         ], $species, pokelar_defense_mode($pdo));
         try {
             $body['moves'] = pokelar_initial_moves($pdo, $species, pokelar_rank_index($rank), $derived['moveLimit'], $body['moves'] ?? []);
         } catch (DomainException $error) {
             pokelar_json(400, ['ok'=>false, 'error'=>$error->getMessage()]);
         }
-        $hpMax = max(1, $derived['maxHp'] ?? 4);
+        $hpMax = max(1, $derived['maxHp'] ?? (4 + pokelar_alpha_hp_bonus($profile)));
         $willMax = max(1, $derived['maxWill'] ?? 4);
         $name = trim((string) ($body['name'] ?? $body['species'] ?? ''));
         if ($name === '') {
@@ -1124,13 +1126,14 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
 
         $pdo->beginTransaction();
         try {
-            $verify = $pdo->prepare('SELECT progression_json,training_points FROM trainer_pokemon WHERE id=? FOR UPDATE');
+            $verify = $pdo->prepare('SELECT progression_json,training_points,battle_profile_json,hp_max,hp_current FROM trainer_pokemon WHERE id=? FOR UPDATE');
             $verify->execute([$tpId]);
             $current = $verify->fetch();
             if (!$current || (isset($body['progressionVersion']) && $body['progressionVersion'] !== pokelar_progression_version($current))) {
                 $pdo->rollBack();
                 pokelar_json(409, ['ok'=>false,'error'=>'La progressione è cambiata. Riapri la scheda prima di salvare.']);
             }
+            $row = array_replace($row,$current);
             $slot = (int) ($body['slotNumber'] ?? $row['slot_number']);
             if ($reassigned) {
                 if ($trainerId !== null) pokelar_lock_trainer_inventory($pdo, $trainerId);
@@ -1141,13 +1144,21 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
             $baseHp = array_key_exists('hpBase', $body)
                 ? (is_numeric($body['hpBase']) ? (int) $body['hpBase'] : null)
                 : $row['hp_base'];
+            $oldProfile = pokelar_json_decode_array($row['battle_profile_json'] ?? null);
+            $profile = $oldProfile;
+            if (is_array($body['battleProfile'] ?? null)) {
+                $profile = $body['battleProfile'] + ['alpha'=>$oldProfile['alpha'] ?? false];
+                $body['battleProfile'] = $profile;
+            }
             $projected = array_replace($row, [
                 'stats_json' => array_key_exists('stats', $body) ? pokelar_json_encode_nullable($body['stats']) : $row['stats_json'],
                 'hp_base' => $baseHp,
                 'rank_label' => $body['rank'] ?? $row['rank_label'],
+                'battle_profile_json' => pokelar_json_encode_nullable($profile),
             ]);
             $derived = pokelar_pokemon_derived($projected, pokelar_progression_species($pdo, $speciesId), pokelar_defense_mode($pdo));
-            $hpMax = max(1, $derived['maxHp'] ?? (int) $row['hp_max']);
+            $fallbackHp = max(1, (int) $row['hp_max'] - pokelar_alpha_hp_bonus($oldProfile)) + pokelar_alpha_hp_bonus($profile);
+            $hpMax = max(1, $derived['maxHp'] ?? $fallbackHp);
             $willMax = max(1, $derived['maxWill'] ?? (int) $row['will_max']);
             $upd = $pdo->prepare(
                 'UPDATE trainer_pokemon SET

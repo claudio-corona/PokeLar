@@ -448,11 +448,19 @@ function pokelar_inventory_consume(PDO $pdo, int $trainerId, int $rowId): void
     $pdo->prepare('UPDATE trainer_inventory SET quantity=quantity-1 WHERE trainer_id=? AND id=?')->execute([$trainerId,$rowId]);
 }
 
+function pokelar_alpha_hp_bonus(array $profile): int
+{
+    return ($profile['alpha'] ?? false) === true ? 2 : 0;
+}
+
 function pokelar_pokemon_derived(array $pokemon, array $species, string $mode): array
 {
     $traits = pokelar_pokemon_traits($pokemon, $species);
-    $baseHp = $species['base_hp'] ?? $pokemon['hp_base'];
-    return pokelar_derived($traits['attributes'],$traits['skills'],$pokemon['rank_label'], $baseHp === null ? null : (int) $baseHp,$mode);
+    $baseHp = $species['base_hp'] ?? $pokemon['hp_base'] ?? null;
+    $derived = pokelar_derived($traits['attributes'],$traits['skills'],$pokemon['rank_label'], $baseHp === null ? null : (int) $baseHp,$mode);
+    $bonus = pokelar_alpha_hp_bonus(pokelar_json_decode_array($pokemon['battle_profile_json'] ?? null));
+    if ($derived['maxHp'] !== null && $bonus) $derived['maxHp'] = max(1,$derived['maxHp']) + $bonus;
+    return $derived;
 }
 
 function pokelar_progression_payload(PDO $pdo, array $trainer, ?array $pokemon, array $species, bool $full): array
@@ -462,9 +470,9 @@ function pokelar_progression_payload(PDO $pdo, array $trainer, ?array $pokemon, 
     $ownerRank = pokelar_rank_index($trainer['rank_label'] ?? null);
     $state = pokelar_progression_state($row);
     $traits = $pokemon ? pokelar_pokemon_traits($pokemon, $species) : pokelar_trainer_traits($trainer, pokelar_own_skills($pdo,(int) $trainer['id']));
-    $derived = pokelar_derived($traits['attributes'],$traits['skills'],$row['rank_label'],
-        $pokemon ? (isset($species['base_hp']) ? (int) $species['base_hp'] : (isset($pokemon['hp_base']) ? (int) $pokemon['hp_base'] : null)) : 4,
-        pokelar_defense_mode($pdo));
+    $mode = pokelar_defense_mode($pdo);
+    $derived = $pokemon ? pokelar_pokemon_derived($pokemon,$species,$mode)
+        : pokelar_derived($traits['attributes'],$traits['skills'],$row['rank_label'],4,$mode);
     if (!$pokemon) $derived['physicalClash'] = null;
     $payload = [
         'rank'=>$rank === null ? null : POKELAR_RANKS[$rank], 'promotion'=>pokelar_promotion_preview($rank),
@@ -604,8 +612,10 @@ function pokelar_evolve(PDO $pdo, array &$state, array $pokemon, array $species,
             $before['attributes'][$key] = (int) $newBase[$key] + $value - (int) $oldBase[$key];
         }
     }
-    $derived = pokelar_derived($before['attributes'],$before['skills'],$pokemon['rank_label'],
-        isset($target['base_hp']) ? (int) $target['base_hp'] : null,pokelar_defense_mode($pdo));
+    $derived = pokelar_pokemon_derived(array_replace($pokemon, [
+        'stats_json'=>pokelar_json_encode_nullable($before['attributes']),
+        'hp_base'=>$target['base_hp'] ?? null,
+    ]),$target,pokelar_defense_mode($pdo));
     pokelar_write_traits($pdo,(int) $pokemon['trainer_id'],$pokemon,$before);
     $hp = $derived['maxHp'] ?? (int) $pokemon['hp_max'];
     $will = $derived['maxWill'] ?? (int) $pokemon['will_max'];
