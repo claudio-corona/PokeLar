@@ -29,7 +29,7 @@ type Progression = {
   loyalty?: number | null;
   disobedience?: 'none' | 'low' | 'high' | null;
   knownMoves?: Array<{ id: number; move_name: string; learning_source?: string }>;
-  moves?: Array<Option & { rank: string; source: string }>;
+  moves?: Array<Option & { rank: string | null; source: string }>;
   technicalMoves?: Array<Option & { moveId: number; itemName: string; type: 'MT' | 'TR' }>;
   evolutions?: Array<Option & { items: { id: number; name: string }[]; requiresMaster: boolean; conditions: string }>;
   readyEvolution?: number | null;
@@ -237,13 +237,24 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
           {pokemonId && <>
             <section className={`${silphPanel} space-y-2 p-3`}>
               <h3 className="font-bold text-cyan-200">Apprendimento e Over-Ranking</h3>
-              <p className="text-sm text-slate-300">{known.map((entry) => entry.move_name + (entry.learning_source==='over_rank' ? ' (Over-Ranking)' : '')).join(', ') || 'Nessuna mossa conosciuta'}</p>
+              <div className="flex flex-wrap gap-1" aria-label="Mosse conosciute">
+                {known.map((entry) => <span key={entry.id} className="rounded-lg border border-emerald-500/30 bg-emerald-950/40 px-2 py-1 text-xs text-emerald-200">
+                  {entry.move_name}{entry.learning_source === 'over_rank' && ' · Over-Ranking'}</span>)}
+                {!known.length && <p className="text-sm text-slate-400">Nessuna mossa conosciuta</p>}
+              </div>
+              {data.freeMoveRank != null && <p className="text-sm text-cyan-200">{data.pending.attributes > 0
+                ? 'Distribuisci i punti attributo del nuovo rango prima di scegliere le mosse gratuite.'
+                : needsForget ? 'Limite raggiunto. Una sostituzione usa i costi in TP previsti.'
+                : `Rank Up · ${(data.derived.moveLimit ?? 0) - known.length} posti disponibili per mosse gratuite.`}</p>}
               <select className={field} aria-label="Modalità di apprendimento" value={moveMode} onChange={(e) => { setMoveMode(e.target.value as typeof moveMode); setMoveId(0); }}>
                 <option value="learn">Impara mossa</option><option value="over">Over-Ranking</option>
               </select>
               <select className={field} aria-label="Mossa apprendibile" value={moveId} onChange={(e) => setMoveId(Number(e.target.value))}>
                 <option value={0}>Seleziona mossa</option>
-                {selectableMoves.map((entry) => <option key={entry.id} value={entry.id}>{entry.name} · {entry.rank} · {entry.cost ?? '—'} TP</option>)}
+                {(['Apprendibili', 'Bloccate'] as const).map((group) => <optgroup key={group} label={group}>
+                  {selectableMoves.filter((entry) => Boolean(missing(entry)) === (group === 'Bloccate')).map((entry) =>
+                    <option key={entry.id} value={entry.id}>{entry.name} · {entry.rank ?? 'Rango non documentato'} · {entry.cost == null ? '— TP' : `${entry.cost} TP`}</option>)}
+                </optgroup>)}
               </select>
               <select className={field} aria-label="Mossa da dimenticare" value={forget} onChange={(e) => setForget(Number(e.target.value))}>
                 <option value={0}>Mossa da dimenticare</option>{known.map((entry) => <option key={entry.id} value={entry.id}>{entry.move_name}</option>)}
@@ -251,7 +262,10 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
               {moveMode==='over' && previousOver && <p className="text-sm">Sostituisce {previousOver.move_name}.</p>}
               {data.freeMoveRank != null && <button type="button" className={secondary} disabled={busy}
                 onClick={() => { if (window.confirm('Terminare l’apprendimento gratuito di questo Rank Up?')) void act('finish_rank_up'); }}>Chiudi apprendimento del rango</button>}
-              <p className="text-sm text-slate-400">{balance(selectedMove?.cost)}{missing(selectedMove) && ` · ${missing(selectedMove)}`}</p>
+              {selectedMove && <p className={`rounded-lg border px-2 py-1 text-sm ${missing(selectedMove) ? 'border-amber-500/30 text-amber-200' : 'border-cyan-500/30 text-cyan-200'}`}>
+                {missing(selectedMove) ? 'Bloccata' : 'Apprendibile'} · {selectedMove.rank ?? 'Rango non documentato'} · {balance(selectedMove.cost)}
+                {missing(selectedMove) && ` · ${missing(selectedMove)}`}
+              </p>}
               <button type="button" className={silphAction} disabled={busy || Boolean(missing(selectedMove)) || needsForget && !forget && !(moveMode==='over' && previousOver)}
                 onClick={() => void act('learn',{moveId,forgetMoveId:freeMove ? 0 : forget,expectedCost:selectedMove?.cost})}>{moveMode==='over' ? 'Conferma Over-Ranking' : 'Impara mossa'}</button>
               {needsForget && !forget && !(moveMode==='over' && previousOver) && <p className="text-sm text-slate-400">Al limite delle mosse occorre liberare un posto.</p>}

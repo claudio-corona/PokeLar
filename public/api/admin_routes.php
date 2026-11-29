@@ -977,6 +977,12 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
         pokelar_json(200, ['ok' => true, 'pokemon' => $list]);
     }
 
+    if ($method === 'GET' && $route === '/admin/pokemon/movepool') {
+        $species = pokelar_progression_species($pdo, (int) ($_GET['speciesId'] ?? 0));
+        if (!$species) pokelar_json(404, ['ok'=>false,'error'=>'Specie o forma non disponibile.']);
+        pokelar_json(200, ['ok'=>true,'moves'=>array_values(pokelar_species_move_pool($pdo, $species))]);
+    }
+
     if ($method === 'GET' && preg_match('#^/admin/pokemon/(\d+)$#', $route, $m)) {
         $pk = pokelar_admin_fetch_single_pokemon($pdo, (int) $m[1]);
         if (!$pk) {
@@ -1004,13 +1010,19 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
         }
         $body['socialStats'] = $social;
         $rank = (string) ($body['rank'] ?? 'Starter');
+        $species = pokelar_progression_species($pdo, $speciesId);
         $derived = pokelar_pokemon_derived([
             'stats_json' => pokelar_json_encode_nullable($body['stats']),
             'social_stats_json' => pokelar_json_encode_nullable($social),
             'skills_json' => pokelar_json_encode_nullable($body['skills'] ?? []),
             'rank_label' => $rank,
             'hp_base' => is_numeric($body['hpBase'] ?? null) ? (int) $body['hpBase'] : null,
-        ], pokelar_progression_species($pdo, $speciesId), pokelar_defense_mode($pdo));
+        ], $species, pokelar_defense_mode($pdo));
+        try {
+            $body['moves'] = pokelar_initial_moves($pdo, $species, pokelar_rank_index($rank), $derived['moveLimit'], $body['moves'] ?? []);
+        } catch (DomainException $error) {
+            pokelar_json(400, ['ok'=>false, 'error'=>$error->getMessage()]);
+        }
         $hpMax = max(1, $derived['maxHp'] ?? 4);
         $willMax = max(1, $derived['maxWill'] ?? 4);
         $name = trim((string) ($body['name'] ?? $body['species'] ?? ''));
