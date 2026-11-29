@@ -101,13 +101,17 @@ function pokelar_admin_insert_trainer_skills(PDO $pdo, int $tid, array $skillLis
 function pokelar_admin_save_pokemon_children(PDO $pdo, int $tpId, array $body): void
 {
     if (isset($body['moves']) && is_array($body['moves'])) {
+        $previousMoves = $pdo->prepare('SELECT move_id, move_name, learning_source FROM trainer_pokemon_moves WHERE trainer_pokemon_id=?');
+        $previousMoves->execute([$tpId]);
+        $sources = [];
+        foreach ($previousMoves->fetchAll() as $entry) $sources[$entry['move_id'] ?: pokelar_slug($entry['move_name'])] = $entry['learning_source'];
         $pdo->prepare('DELETE FROM trainer_pokemon_moves WHERE trainer_pokemon_id = ?')->execute([$tpId]);
         $findMove = $pdo->prepare('SELECT id FROM moves WHERE id = ? OR LOWER(name_it) = LOWER(?) OR LOWER(name_en) = LOWER(?) ORDER BY id = ? DESC, id ASC LIMIT 1');
         $mvStmt = $pdo->prepare(
             'INSERT INTO trainer_pokemon_moves (
                trainer_pokemon_id, move_id, slot_order, move_name, move_type, category,
-               accuracy_formula, accuracy_dice, damage_formula, damage_dice, effects, is_learned, is_prepared
-             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+               accuracy_formula, accuracy_dice, damage_formula, damage_dice, effects, is_learned, is_prepared, learning_source
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         );
         foreach ($body['moves'] as $idx => $mv) {
             if (!is_array($mv)) {
@@ -134,6 +138,7 @@ function pokelar_admin_save_pokemon_children(PDO $pdo, int $tpId, array $body): 
                 isset($mv['effects']) ? (string) $mv['effects'] : null,
                 !isset($mv['isLearned']) || $mv['isLearned'] ? 1 : 0,
                 !isset($mv['isPrepared']) || $mv['isPrepared'] ? 1 : 0,
+                $sources[$moveId ?: pokelar_slug($mName)] ?? null,
             ]);
         }
     }
@@ -208,8 +213,10 @@ function pokelar_admin_fetch_single_pokemon(PDO $pdo, int $tpId): ?array
         'isActive' => (bool) $a['is_active'],
     ], $abQ->fetchAll());
 
-    $hpMax = max(1, (int) $pr['hp_max']);
-    $hpCur = max(0, (int) $pr['hp_current']);
+    $species = pokelar_progression_species($pdo, isset($pr['species_id']) ? (int) $pr['species_id'] : null);
+    $derived = pokelar_pokemon_derived($pr, $species, pokelar_defense_mode($pdo));
+    $hpMax = max(1, $derived['maxHp'] ?? (int) $pr['hp_max']);
+    $hpCur = min($hpMax, max(0, (int) $pr['hp_current']));
     return [
         'id' => 'db-pkmn-' . $pr['id'],
         'dbId' => (int) $pr['id'],
@@ -232,14 +239,15 @@ function pokelar_admin_fetch_single_pokemon(PDO $pdo, int $tpId): ?array
         'isReserve' => (bool) ($pr['is_reserve'] ?? 0),
         'hpCurrent' => $hpCur,
         'hpMax' => $hpMax,
+        'derived' => $derived,
         'hpBase' => $pr['hp_base'] !== null ? (int) $pr['hp_base'] : null,
         'hpPercent' => (int) round(($hpCur / $hpMax) * 100),
         'willCurrent' => (int) $pr['will_current'],
         'willMax' => (int) $pr['will_max'],
         'willBase' => $pr['will_base'] !== null ? (int) $pr['will_base'] : null,
         'statusCondition' => (string) $pr['status_condition'],
-        'happiness' => $pr['happiness'] ?: null,
-        'loyalty' => $pr['loyalty'] ?: null,
+        'happiness' => $pr['happiness'] === '' ? null : $pr['happiness'],
+        'loyalty' => $pr['loyalty'] === '' ? null : $pr['loyalty'],
         'hungerPercent' => $pr['hunger_percent'] !== null ? (int) $pr['hunger_percent'] : null,
         'happinessPercent' => $pr['happiness_percent'] !== null ? (int) $pr['happiness_percent'] : null,
         'heldItemId' => $pr['held_item_id'] !== null ? (int) $pr['held_item_id'] : null,
@@ -250,6 +258,7 @@ function pokelar_admin_fetch_single_pokemon(PDO $pdo, int $tpId): ?array
         'socialStats' => pokelar_json_decode_array($pr['social_stats_json'] ?? null, []),
         'skills' => pokelar_json_decode_array($pr['skills_json'], []),
         'trainingPoints' => (int) $pr['training_points'],
+        'progressionVersion' => pokelar_progression_version($pr),
         'modifiers' => pokelar_json_decode_array($pr['modifiers_json'] ?? null, []),
         'typeMatchups' => pokelar_json_decode_array($pr['type_matchups_json'], []),
         'moves' => $moves,
@@ -1069,6 +1078,13 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
 
         $pdo->beginTransaction();
         try {
+            $verify = $pdo->prepare('SELECT progression_json,training_points FROM trainer_pokemon WHERE id=? FOR UPDATE');
+            $verify->execute([$tpId]);
+            $current = $verify->fetch();
+            if (!$current || (isset($body['progressionVersion']) && $body['progressionVersion'] !== pokelar_progression_version($current))) {
+                $pdo->rollBack();
+                pokelar_json(409, ['ok'=>false,'error'=>'La progressione è cambiata. Riapri la scheda prima di salvare.']);
+            }
             $slot = (int) ($body['slotNumber'] ?? $row['slot_number']);
             if ($reassigned) {
                 if ($trainerId !== null) pokelar_lock_trainer_inventory($pdo, $trainerId);
@@ -1084,7 +1100,7 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
                    status_condition = ?, happiness = ?, loyalty = ?, hunger_percent = ?, happiness_percent = ?,
                    held_item_id = ?, held_item_name = ?, held_inventory_id = ?,
                    stats_json = ?, attr_limits_json = ?, social_stats_json = ?, skills_json = ?, modifiers_json = ?, type_matchups_json = ?,
-                   evolution_line = ?, learnset_summary = ?, sprite_url = ?, notes = ?, master_notes = ?, training_points = ?
+                   evolution_line = ?, learnset_summary = ?, sprite_url = ?, notes = ?, master_notes = ?
                  WHERE id = ?'
             );
             $upd->execute([
@@ -1125,7 +1141,6 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
                 array_key_exists('spriteUrl', $body) ? ($body['spriteUrl'] ?: null) : $row['sprite_url'],
                 array_key_exists('notes', $body) ? ($body['notes'] ?: null) : $row['notes'],
                 array_key_exists('masterNotes', $body) ? ($body['masterNotes'] ?: null) : $row['master_notes'],
-                min(4294967295, max(0, (int) ($body['trainingPoints'] ?? $row['training_points']))),
                 $tpId,
             ]);
             pokelar_admin_save_pokemon_children($pdo, $tpId, $body);
@@ -1201,42 +1216,6 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
         $pdo->prepare('UPDATE trainer_pokemon SET trainer_id = ?, is_reserve = ?, slot_number = ?, held_inventory_id = NULL WHERE id = ?')
             ->execute([$targetTrainerId, $isReserve, $nextSlot, $tpId]);
         pokelar_log_operation($pdo, $actor, 'transfer_pokemon', 'trainer_pokemon', (string) $tpId, ['toTrainer' => $targetTrainerId]);
-        pokelar_json(200, ['ok' => true, 'pokemon' => pokelar_admin_fetch_single_pokemon($pdo, $tpId)]);
-    }
-
-    if ($method === 'POST' && preg_match('#^/admin/pokemon/(\d+)/evolve$#', $route, $m)) {
-        $tpId = (int) $m[1];
-        $body = pokelar_read_json_body();
-        $targetSpeciesId = isset($body['targetSpeciesId']) ? (int) $body['targetSpeciesId'] : 0;
-        if ($targetSpeciesId <= 0) {
-            pokelar_json(400, ['ok' => false, 'error' => 'Specie evolutiva non specificata.']);
-        }
-        $spQ = $pdo->prepare('SELECT * FROM pokemon_species WHERE id = ? LIMIT 1');
-        $spQ->execute([$targetSpeciesId]);
-        $sp = $spQ->fetch();
-        if (!$sp) {
-            pokelar_json(404, ['ok' => false, 'error' => 'Specie target non trovata in Enciclopedia.']);
-        }
-        $typesArr = pokelar_json_decode_array($sp['types_json'], ['Normale']);
-        $typesStr = implode(' / ', $typesArr);
-        $baseHp = $sp['base_hp'] !== null ? (int) $sp['base_hp'] : null;
-
-        $pdo->prepare(
-            'UPDATE trainer_pokemon SET
-               species_id = ?, name = COALESCE(NULLIF(nickname, \'\'), ?), species_name = ?, dex_number = ?,
-               types = ?, hp_base = COALESCE(?, hp_base), sprite_url = COALESCE(?, sprite_url)
-             WHERE id = ?'
-        )->execute([
-            $targetSpeciesId,
-            (string) $sp['name'],
-            (string) $sp['name'],
-            (string) $sp['dex_number'],
-            $typesStr,
-            $baseHp,
-            $sp['sprite_url'] ?: null,
-            $tpId,
-        ]);
-        pokelar_log_operation($pdo, $actor, 'evolve_pokemon', 'trainer_pokemon', (string) $tpId, ['targetSpecies' => $sp['name']]);
         pokelar_json(200, ['ok' => true, 'pokemon' => pokelar_admin_fetch_single_pokemon($pdo, $tpId)]);
     }
 

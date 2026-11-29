@@ -6,6 +6,7 @@ require_once __DIR__ . '/schema_migrator.php';
 require_once __DIR__ . '/media_routes.php';
 require_once __DIR__ . '/db_ops.php';
 require_once __DIR__ . '/admin_routes.php';
+require_once __DIR__ . '/progression.php';
 
 set_exception_handler(static function (Throwable $error): void {
     error_log($error->__toString());
@@ -221,6 +222,8 @@ if ($method === 'GET' && $route === '/auth/me') {
     ]);
 }
 
+pokelar_handle_progression($pdo, $cfg, $method, $route);
+
 // Console Master Routes (/api/admin/*)
 if (str_starts_with($route, '/admin/')) {
     $admin = pokelar_require_master($pdo, $cfg);
@@ -389,6 +392,8 @@ if ($method === 'PATCH' && preg_match('#^/trainers/me/pokemon/(\d+)/vitals$#', $
         pokelar_json(404, ['ok' => false, 'error' => 'Pokémon non trovato nella tua squadra.']);
     }
 
+    $species = pokelar_progression_species($pdo, isset($row['species_id']) ? (int) $row['species_id'] : null);
+    $derived = pokelar_pokemon_derived($row, $species, pokelar_defense_mode($pdo));
     $pdo->prepare(
         'UPDATE trainer_pokemon SET
            hp_current = ?, will_current = ?, status_condition = ?,
@@ -396,8 +401,8 @@ if ($method === 'PATCH' && preg_match('#^/trainers/me/pokemon/(\d+)/vitals$#', $
            held_item_name = ?, held_inventory_id = ?, notes = ?
          WHERE id = ? AND trainer_id = ?'
     )->execute([
-        array_key_exists('hpCurrent', $b) ? max(0, (int) $b['hpCurrent']) : (int) $row['hp_current'],
-        array_key_exists('willCurrent', $b) ? max(0, (int) $b['willCurrent']) : (int) $row['will_current'],
+        array_key_exists('hpCurrent', $b) ? max(0, min($derived['maxHp'] ?? (int) $row['hp_max'], (int) $b['hpCurrent'])) : (int) $row['hp_current'],
+        array_key_exists('willCurrent', $b) ? max(0, min($derived['maxWill'] ?? (int) $row['will_max'], (int) $b['willCurrent'])) : (int) $row['will_current'],
         array_key_exists('statusCondition', $b) ? (string) $b['statusCondition'] : (string) $row['status_condition'],
         array_key_exists('hungerPercent', $b) ? ($b['hungerPercent'] !== null ? max(0, min(100, (int) $b['hungerPercent'])) : null) : $row['hunger_percent'],
         array_key_exists('happinessPercent', $b) ? ($b['happinessPercent'] !== null ? max(0, min(100, (int) $b['happinessPercent'])) : null) : $row['happiness_percent'],
