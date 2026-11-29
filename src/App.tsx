@@ -14,7 +14,7 @@ import { SilphDatasheetModal } from './components/SilphDatasheetModal';
 import { DiceSimulatorModal } from './components/DiceSimulatorModal';
 import { MasterAdminModal } from './components/MasterAdminModal';
 import { hasSecretBlackModule } from './utils/pokemonHelpers';
-import type { BorsaItem, CloudTrainerBundle, PokedexEntry, PokemonMember, PokelarSheetConfig, TrainerStatus } from './types/pokelar';
+import type { BorsaItem, CloudTrainerBundle, PokedexEntry, PokemonMember, PokelarConfig, TrainerStatus } from './types/pokelar';
 import {
   AuthUser, AuthGateState, initAuth, googleSignIn, logout, getInitialAssignedTrainerBundle, getBackendSessionToken, refreshSessionMe
 } from './services/googleAuth';
@@ -49,7 +49,7 @@ export default function App() {
   const [pokemonSquad, setPokemonSquad] = useState<PokemonMember[]>([]);
   const [species, setSpecies] = useState<PokedexEntry[]>([]);
   const [pokedexUpdates, setPokedexUpdates] = useState<CloudTrainerBundle['pokedexUpdates']>([]);
-  const [pokelarConfig, setPokelarConfig] = useState<PokelarSheetConfig>();
+  const [pokelarConfig, setPokelarConfig] = useState<PokelarConfig>();
   const [borsaItems, setBorsaItems] = useState<BorsaItem[]>([]);
   const [trainerStatus, setTrainerStatus] = useState<TrainerStatus | null>(null);
   const [masterEncyclopedias, setMasterEncyclopedias] = useState<MasterEncyclopediasData | null>(null);
@@ -65,7 +65,6 @@ export default function App() {
   });
   const isMaster = user?.role === 'master';
   const itemCatalog = masterEncyclopedias?.items ?? [];
-  const isBorsaFromSheet = Boolean(trainerStatus);
 
   const clearCachedPlayerSession = () => {
     setPokemonSquad([]);
@@ -422,16 +421,14 @@ export default function App() {
             onUpdatePokedex={updatePokedex}
             onRecordDexScan={recordDexScan}
             user={user}
-            accessToken={null}
 
             onOpenMasterConfig={() => setMasterModalOpen(true)}
             onSignIn={handleSignIn}
             targetScreenApp={targetScreenApp}
             onResetTargetScreenApp={() => setTargetScreenApp(null)}
             pokelarConfig={pokelarConfig}
-            onSyncPokedexFromSheet={refreshTrainer}
+            onRefreshTrainer={refreshTrainer}
             borsaItems={borsaItems}
-            isBorsaFromSheet={isBorsaFromSheet}
             itemCatalog={itemCatalog}
             masterEncyclopediaItems={masterEncyclopedias?.items}
             masterMoves={masterEncyclopedias?.moves}
@@ -525,11 +522,9 @@ export default function App() {
             initialTab="items"
             onClose={() => setActiveTab(isFramelessMobile ? 'more' : 'interface')}
             itemCatalog={itemCatalog}
-            accessToken={null}
 
             masterEncyclopedias={masterEncyclopedias}
             onRefreshMasterEncyclopedias={() => handleRefreshMasterEncyclopedias(true)}
-            onOpenMasterConfig={() => setMasterModalOpen(true)}
             borsaItems={borsaItems}
             onBorsaItemsChange={handleBorsaItemsChange}
           />
@@ -543,11 +538,9 @@ export default function App() {
             initialTab="hardware"
             onClose={() => setActiveTab(isFramelessMobile ? 'more' : 'interface')}
             itemCatalog={itemCatalog}
-            accessToken={null}
 
             masterEncyclopedias={masterEncyclopedias}
             onRefreshMasterEncyclopedias={() => handleRefreshMasterEncyclopedias(true)}
-            onOpenMasterConfig={() => setMasterModalOpen(true)}
             borsaItems={borsaItems}
             onBorsaItemsChange={handleBorsaItemsChange}
           />

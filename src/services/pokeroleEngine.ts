@@ -733,7 +733,7 @@ function tupleToPokeroleAttributes(tuple: PokeroleBaseTuple): PokeroleAttributes
 }
 
 /**
- * Parses user-provided raw Rank / Nature string from Google Sheets
+ * Parses a combined rank and nature label
  * e.g. "Standard / Decisa", "Rookie · Timida", "Advanced | Adamant", "Liv. 24 · Vigile"
  */
 export function parseRankAndNatureFromText(rawText?: string): {

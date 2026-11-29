@@ -25,7 +25,7 @@ import type {
   UserAccountStatus,
   UserRole,
   WarehouseItemEntry,
-  PokelarSheetConfig
+  PokelarConfig
 } from '../types/pokelar';
 import type { ItalianAbilityEntry, ItalianItemEntry, ItalianMoveEntry } from '../data/encyclopediaData';
 
@@ -519,7 +519,7 @@ export async function fetchAdminTrainerDetail(trainerId: number): Promise<CloudT
   return res.trainer;
 }
 
-export async function createAdminTrainer(payload: Partial<TrainerStatus> & { pokelarConfig?: PokelarSheetConfig }): Promise<CloudTrainerBundle> {
+export async function createAdminTrainer(payload: Partial<TrainerStatus> & { pokelarConfig?: PokelarConfig }): Promise<CloudTrainerBundle> {
   assertMasterSession();
   const res = await apiRequest<{ ok: boolean; trainer: CloudTrainerBundle }>('/api/admin/trainers', {
     method: 'POST',
@@ -577,7 +577,7 @@ export async function saveAdminTrainerSkills(
 
 export async function saveAdminTrainerModules(
   trainerId: number,
-  pokelarConfig: PokelarSheetConfig
+  pokelarConfig: PokelarConfig
 ): Promise<CloudTrainerBundle> {
   assertMasterSession();
   const res = await apiRequest<{ ok: boolean; trainer: CloudTrainerBundle }>(

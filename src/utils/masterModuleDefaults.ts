@@ -12,14 +12,14 @@ import {
 import { normalizeItemKey, resolveMergedItemImageUrl } from '../services/pokeApiItemService';
 import type { MagazzinoSilphItem, ModuleResponseTier } from '../types/pokelar';
 
-export interface MasterModuleSheetDef {
+export interface MasterModuleDefinition {
   id: string;
   name: string;
   tabName: string;
   defaultTiers: Record<number, ModuleResponseTier>;
 }
 
-export const MASTER_MODULE_DEFINITIONS: Record<string, MasterModuleSheetDef> = {
+export const MASTER_MODULE_DEFINITIONS: Record<string, MasterModuleDefinition> = {
   SCAN: {
     id: 'SCAN',
     name: 'Scansione Ambientale & Spettrometria',

@@ -79,16 +79,11 @@ if (typeof window !== 'undefined') {
   try {
     [
       'pokelar_cached_access_token',
-      'pokelar_spreadsheet_id',
-      'pokelar_spreadsheet_title',
-      'pokelar_sheet_config',
       'pokelar_cached_slots',
       'pokelar_cached_squad',
       'pokelar_cached_pokedex',
       'pokelar_cached_borsa',
       'pokelar_cached_trainer_status',
-      'pokelar_cached_drive_info',
-      'pokelar_master_spreadsheet_id',
       'pokelar_master_encyclopedias_cache_v1',
       'pokelar_custom_trainer_avatar',
       'pokelar_screensaver_img',

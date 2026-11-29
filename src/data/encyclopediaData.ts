@@ -18,7 +18,7 @@ export interface ItalianItemEntry {
   effect: string;
   imageUrl?: string;
   cost?: string;
-  isFromSheet?: boolean;
+  isFromCatalog?: boolean;
 }
 
 export interface ItalianMoveEntry {
@@ -59,7 +59,7 @@ export interface ItalianAbilityEntry {
 }
 
 // ---------------------------------------------------------------------------
-// 1. ENCICLOPEDIA STRUMENTI IN ITALIANO (Pokérole GDR - Fallback se Foglio Item non caricato)
+// 1. ENCICLOPEDIA STRUMENTI IN ITALIANO (Pokérole GDR - fallback del catalogo)
 // ---------------------------------------------------------------------------
 export const ITALIAN_ITEMS_DATABASE: ItalianItemEntry[] = POKEROLE_FALLBACK_ENCYCLOPEDIA_ITEMS;
 
@@ -1425,7 +1425,7 @@ export function normalizeAbilityLookupKey(raw: string): string {
 }
 
 /**
- * Finds an ability in the Italian Encyclopedia (preferring Master Google Sheet entries)
+ * Finds an ability in the Italian Encyclopedia (preferring campaign catalog entries)
  * matching either the Italian name (`name`) or the English name (`nameEn`).
  */
 export function findMatchingAbilityInEncyclopedia(

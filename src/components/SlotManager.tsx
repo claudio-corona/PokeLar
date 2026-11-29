@@ -19,7 +19,7 @@ import {
   Maximize2
 } from 'lucide-react';
 import { pokelarAudio } from '../utils/audio';
-import type { PokelarSheetConfig } from '../types/pokelar';
+import type { PokelarConfig } from '../types/pokelar';
 
 interface SlotManagerProps {
   slot1: string | null;
@@ -28,7 +28,7 @@ interface SlotManagerProps {
   onSetSlot: (slotNum: 1 | 2 | 3, moduleId: string | null) => void;
   onLaunchTest: (moduleId: string) => void;
   onOpenSynergies: () => void;
-  pokelarConfig?: PokelarSheetConfig;
+  pokelarConfig?: PokelarConfig;
   onOpenTouchScreen?: (moduleId: string) => void;
 }
 
@@ -401,7 +401,7 @@ export function SlotManager({
             const isInstalled = isInstalledInSlot1 || isInstalledInSlot2 || isInstalledInSlot3;
             const isExpanded = expandedModuleId === module.id;
 
-            // Check if allowed by Pokelar config from player's Google Sheet (BA3:BG11)
+            // Check the trainer’s module configuration
             const isAllowed = !pokelarConfig?.installableModuleIds?.length || pokelarConfig.installableModuleIds.includes(module.id);
             const playerLevel = pokelarConfig?.moduleLevels?.[module.id] || (module.id === 'DEX' ? pokelarConfig?.dexLevel : undefined);
 

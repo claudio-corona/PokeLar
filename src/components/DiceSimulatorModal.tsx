@@ -42,7 +42,7 @@ import { MasterResponseCard } from './touchscreen/MasterResponseCard';
 import { MASTER_MODULE_DEFINITIONS } from '../utils/masterModuleDefaults';
 import { saveModuleRoll } from '../utils/moduleRollStore';
 import { logDiceRollToCloudDb } from '../services/cloudDbClient';
-import type { PokelarSheetConfig, BorsaItem } from '../types/pokelar';
+import type { PokelarConfig, BorsaItem } from '../types/pokelar';
 import { hasSecretBlackModule } from '../utils/pokemonHelpers';
 
 interface RollRecord {
@@ -68,7 +68,7 @@ interface DiceSimulatorModalProps {
   initialDiceCount?: number;
   customActionTitle?: string | null;
   autoRoll?: boolean;
-  pokelarConfig?: PokelarSheetConfig;
+  pokelarConfig?: PokelarConfig;
   borsaItems?: BorsaItem[];
   onReturnToModuleScreen?: (moduleId: string) => void;
 }

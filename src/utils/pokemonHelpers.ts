@@ -1,5 +1,5 @@
 import { ALL_1025_POKEMON } from '../data/all1025Pokemon';
-import type { BorsaItem, PokedexEntry, PokelarSheetConfig } from '../types/pokelar';
+import type { BorsaItem, PokedexEntry, PokelarConfig } from '../types/pokelar';
 
 export const DEFAULT_POKEDEX_ENTRIES: PokedexEntry[] = ALL_1025_POKEMON.map((p) => ({
   speciesId: p.id,
@@ -12,7 +12,7 @@ export const DEFAULT_POKEDEX_ENTRIES: PokedexEntry[] = ALL_1025_POKEMON.map((p) 
 }));
 
 export function hasSecretBlackModule(
-  config?: PokelarSheetConfig,
+  config?: PokelarConfig,
   borsaItems?: BorsaItem[]
 ): boolean {
   if (config?.hasBlackModule) return true;

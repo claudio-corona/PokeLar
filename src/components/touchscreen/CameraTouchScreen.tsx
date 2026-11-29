@@ -29,33 +29,23 @@ interface CameraTouchScreenProps {
   onLaunchTest?: (moduleId: string) => void;
   onLaunchCustomDice?: (actionName: string, diceCount: number, moduleId?: string) => void;
   onBack: () => void;
-  accessToken?: string | null;
-  masterSpreadsheetId?: string | null;
-  spreadsheetId?: string | null;
-  onOpenMasterConfig?: () => void;
   onSignIn?: () => void;
-  campaignFolderId?: string;
 }
 
 export function CameraTouchScreen({
   onBack,
-  accessToken,
-  masterSpreadsheetId,
-  spreadsheetId,
-  onOpenMasterConfig,
-  onSignIn,
-  campaignFolderId
+  onSignIn
 }: CameraTouchScreenProps) {
   const [zoomLevel, setZoomLevel] = useState<'1x' | '2x' | '5x' | '14x'>('1x');
   const [filterMode, setFilterMode] = useState<'standard' | 'night' | 'thermal' | 'macro'>('standard');
   const [isFlashing, setIsFlashing] = useState(false);
 
-  // Drive integration state for CAMERA folder
+  // Stato immagini della fotocamera
   const [cameraImages, setCameraImages] = useState<LocationImage[]>([]);
   const [selectedImageIndex, setSelectedImageIndex] = useState<number>(0);
   const [activeImageBlobUrl, setActiveImageBlobUrl] = useState<string | null>(null);
-  const [isLoadingDrive, setIsLoadingDrive] = useState<boolean>(false);
-  const [driveError, setDriveError] = useState<string | null>(null);
+  const [isLoadingPhotos, setIsLoadingPhotos] = useState<boolean>(false);
+  const [photoError, setPhotoError] = useState<string | null>(null);
 
   const [capturedPhotos, setCapturedPhotos] = useState<Array<{
     id: number;
@@ -77,8 +67,8 @@ export function CameraTouchScreen({
       return;
     }
 
-    setIsLoadingDrive(true);
-    setDriveError(null);
+    setIsLoadingPhotos(true);
+    setPhotoError(null);
 
     try {
       const locations = await fetchPublishedLocationsFromDb();
@@ -90,9 +80,9 @@ export function CameraTouchScreen({
       setActiveImageBlobUrl(images[index]?.url ?? null);
     } catch (err: any) {
       console.warn('Error loading camera images:', err);
-      setDriveError(err.message || 'Errore durante la lettura della cartella Pokelar/CAMERA');
+      setPhotoError(err.message || 'Errore durante la lettura delle immagini della campagna');
     } finally {
-      setIsLoadingDrive(false);
+      setIsLoadingPhotos(false);
     }
   };
 
@@ -190,11 +180,11 @@ export function CameraTouchScreen({
                 pokelarAudio.playClick();
                 loadCameraImages();
               }}
-              disabled={isLoadingDrive}
+              disabled={isLoadingPhotos}
               className="p-1 rounded bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-cyan-300 border border-slate-800 text-[10px] flex items-center gap-1 font-mono transition-colors cursor-pointer disabled:opacity-50"
               title="Ricarica immagini dei luoghi"
             >
-              <RefreshCw className={`w-3 h-3 ${isLoadingDrive ? 'animate-spin text-cyan-400' : ''}`} />
+              <RefreshCw className={`w-3 h-3 ${isLoadingPhotos ? 'animate-spin text-cyan-400' : ''}`} />
               <span className="hidden sm:inline">Aggiorna immagini</span>
             </button>
           )}
@@ -212,7 +202,7 @@ export function CameraTouchScreen({
         </div>
       </div>
 
-      {/* Master Admin Sheet Live Response */}
+      {/* Risposta Master */}
       <MasterResponseCard
         moduleId="CAMERA"
         accentColor="blue"
@@ -225,7 +215,7 @@ export function CameraTouchScreen({
           <div className="absolute inset-0 bg-white z-50 pointer-events-none transition-opacity duration-200" />
         )}
 
-        {/* DRIVE IMAGE FEED BACKGROUND (Subject photo inside the camera view) */}
+        {/* Immagine del soggetto */}
         {activeImageBlobUrl ? (
           <div className="absolute inset-0 overflow-hidden flex items-center justify-center">
             <img
@@ -278,7 +268,7 @@ export function CameraTouchScreen({
                     </button>
                   )}
                 </div>
-              ) : isLoadingDrive ? (
+              ) : isLoadingPhotos ? (
                 <div className="space-y-1.5 bg-slate-950/85 p-3 rounded-lg border border-cyan-500/30 font-mono text-[10px]">
                   <RefreshCw className="w-4 h-4 text-cyan-400 animate-spin mx-auto" />
                   <span className="text-cyan-300">Ricerca immagini in Pokelar/CAMERA...</span>
@@ -450,7 +440,7 @@ export function CameraTouchScreen({
             <ImageIcon className="w-3 h-3 text-blue-400" />
             Registro Acquisizioni Recenti ({capturedPhotos.length})
           </span>
-          <span className="text-cyan-400">Silph Photo-Drive</span>
+          <span className="text-cyan-400">Archivio foto Silph</span>
         </div>
         <div className="flex gap-2 overflow-x-auto py-1">
           {capturedPhotos.map((photo) => (

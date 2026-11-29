@@ -24,7 +24,7 @@ export default defineConfig(() => {
           name: 'PokéLar Silph — Terminale Modulare',
           short_name: 'PokéLar',
           description:
-            'Terminale operativo modulare Silph Corporation per allenatori: squadra Pokémon, moduli, dadi D6 e sincronizzazione Google Drive.',
+            'Terminale operativo modulare Silph Corporation per allenatori: squadra Pokémon, moduli, dadi D6 e dati di campagna Silph.',
           theme_color: '#020617',
           background_color: '#020617',
           display: 'standalone',

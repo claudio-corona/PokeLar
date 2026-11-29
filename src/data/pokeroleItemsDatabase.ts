@@ -8,7 +8,7 @@
  * - Equipaggiamento da Esplorazione & Campeggio per Allenatori
  */
 
-import { SheetItemCatalogEntry } from '../types/pokelar';
+import { CatalogItemSource } from '../types/pokelar';
 import {
   normalizeItemKey,
   resolveMergedItemImageUrl
@@ -2226,7 +2226,7 @@ export function isPlaceholderDescription(text?: string | null): boolean {
 }
 
 /**
- * Generates a natural Italian fallback flavor description when neither the Sheet nor the reference DB has one.
+ * Generates a natural Italian fallback flavor description when neither catalog has one.
  */
 function buildCategoryFallbackDescription(name: string, category?: string): string {
   const cat = (category || '').trim().toLowerCase();
@@ -2256,7 +2256,7 @@ function buildCategoryFallbackDescription(name: string, category?: string): stri
 
 /**
  * Comprehensive English -> Italian translation dictionary for additional Pokémon & Pokérole RPG items
- * appearing in the campaign's "Foglio Item" spreadsheet beyond CORE_RAW_SPECS.
+ * for campaign items outside CORE_RAW_SPECS.
  */
 const EXTRA_EN_TO_IT_ITEM_NAMES: Record<string, string> = {
   // Poké Ball extra
@@ -2585,7 +2585,7 @@ const EXTRA_EN_TO_IT_ITEM_NAMES: Record<string, string> = {
   campingstove: 'Fornello da Campeggio',
   energydrink: 'Bevanda Energetica',
   oldpokeball: 'Antica Poké Ball',
-  // Seme Pokérole / Sfoglie / Globi Mystery Dungeon usati spesso nel Foglio Item
+  // Seme Pokérole / Sfoglie / Globi Mystery Dungeon presenti nel catalogo
   blastseed: 'Seme Scoppio',
   healseed: 'Seme Cura',
   reviverseed: 'Seme Risveglio',
@@ -2676,7 +2676,7 @@ export function translateItemNameToItalian(rawName: string): string {
 
 /**
  * Returns all normalized lookup keys for an item name across Italian, English,
- * and Pokérole aliases so Borsa / Foglio Item / Enciclopedia match seamlessly.
+ * and Pokérole aliases so Borsa / Catalogo / Enciclopedia match seamlessly.
  */
 export function getItemLookupKeys(rawName: string): string[] {
   const keys = new Set<string>();
@@ -2722,58 +2722,58 @@ export function areSameItemNames(a: string, b: string): boolean {
 }
 
 /**
- * Enriches a Sheet "Foglio Item" entry (or cached entry) into a complete Encyclopedia item:
+ * Enriches a catalog entry with encyclopedia details:
  * 1. Translates English names into official Italian names
- * 2. Merged official icon (PokeAPI + Pokerole ItemSprites + Sheet custom URL)
- * 3. Preserves Sheet description if non-placeholder, otherwise enriches with Italian flavor description
- * 4. Preserves Sheet GDR effect/mechanic if present, otherwise enriches with Pokérole GDR mechanic
+ * 2. Merged official icon (PokeAPI + Pokerole ItemSprites + saved item URL)
+ * 3. Preserves the catalog description if non-placeholder, otherwise enriches with Italian flavor description
+ * 4. Preserves the catalog effect/mechanic if present, otherwise enriches with Pokérole GDR mechanic
  */
-export function enrichSheetItemEntry(
-  sheetItem: SheetItemCatalogEntry,
+export function enrichCatalogItem(
+  sourceItem: CatalogItemSource,
   idx: number
 ): ItalianItemEntry {
-  const ref = findPokeroleItemReference(sheetItem.name);
-  const italianDisplayName = translateItemNameToItalian(sheetItem.name);
+  const ref = findPokeroleItemReference(sourceItem.name);
+  const italianDisplayName = translateItemNameToItalian(sourceItem.name);
 
-  const sheetHasRealDesc = !isPlaceholderDescription(sheetItem.description);
-  const sheetHasRealEffect = Boolean(sheetItem.effect && sheetItem.effect.trim() && sheetItem.effect.trim() !== '-');
+  const catalogHasDesc = !isPlaceholderDescription(sourceItem.description);
+  const catalogHasEffect = Boolean(sourceItem.effect && sourceItem.effect.trim() && sourceItem.effect.trim() !== '-');
 
   const resolvedCategory =
-    (sheetItem.category && sheetItem.category.trim()) ||
+    (sourceItem.category && sourceItem.category.trim()) ||
     ref?.category ||
     'Equipaggiamento';
 
-  const resolvedDescription = sheetHasRealDesc
-    ? sheetItem.description.trim()
+  const resolvedDescription = catalogHasDesc
+    ? sourceItem.description.trim()
     : ref?.description || buildCategoryFallbackDescription(italianDisplayName, resolvedCategory);
 
-  const resolvedEffect = sheetHasRealEffect
-    ? sheetItem.effect!.trim()
+  const resolvedEffect = catalogHasEffect
+    ? sourceItem.effect!.trim()
     : ref?.effect || '';
 
   const resolvedCost =
-    (sheetItem.cost && sheetItem.cost.trim()) ||
+    (sourceItem.cost && sourceItem.cost.trim()) ||
     ref?.cost ||
     undefined;
 
   const resolvedImageUrl =
-    resolveMergedItemImageUrl(sheetItem.name, sheetItem.imageUrl) ||
-    resolveMergedItemImageUrl(italianDisplayName, sheetItem.imageUrl);
+    resolveMergedItemImageUrl(sourceItem.name, sourceItem.imageUrl) ||
+    resolveMergedItemImageUrl(italianDisplayName, sourceItem.imageUrl);
 
   return {
-    id: `sheet-item-${idx}-${normalizeItemKey(sheetItem.name) || idx}`,
+    id: `catalog-item-${idx}-${normalizeItemKey(sourceItem.name) || idx}`,
     name: italianDisplayName,
     category: resolvedCategory,
     description: resolvedDescription,
     effect: resolvedEffect,
     imageUrl: resolvedImageUrl,
     cost: resolvedCost,
-    isFromSheet: true
+    isFromCatalog: true
   };
 }
 
 /**
- * Clean Pokérole RPG fallback list in Italian when the Google Sheet "Item" tab hasn't been synced yet.
+ * Italian Pokérole fallback items for campaigns without a catalog.
  */
 export const POKEROLE_FALLBACK_ENCYCLOPEDIA_ITEMS: ItalianItemEntry[] =
   POKEROLE_ITEMS_DATABASE.map((spec) => ({
@@ -2784,27 +2784,27 @@ export const POKEROLE_FALLBACK_ENCYCLOPEDIA_ITEMS: ItalianItemEntry[] =
     effect: spec.effect,
     cost: spec.cost,
     imageUrl: resolveMergedItemImageUrl(spec.name),
-    isFromSheet: false
+    isFromCatalog: false
   }));
 
 /**
  * Builds the single unified encyclopedia list:
- * - When Foglio "Item" is synced, shows all Foglio "Item" items translated in Italian & enriched with icons & GDR data,
- *   plus any custom campaign items (Globo Antico, MT Vuota) not already in the sheet.
+ * - Uses catalog items with Italian names, icons and game mechanics,
+ *   plus any custom campaign items (Globo Antico, MT Vuota) absent from the catalog.
  * - When not synced yet, returns the Pokérole RPG fallback list in Italian (which also includes custom items).
  */
 export function buildUnifiedEncyclopediaItems(
-  itemCatalog: SheetItemCatalogEntry[]
+  itemCatalog: CatalogItemSource[]
 ): ItalianItemEntry[] {
   if (!itemCatalog || itemCatalog.length === 0) {
     return POKEROLE_FALLBACK_ENCYCLOPEDIA_ITEMS;
   }
 
-  const sheetEntries = itemCatalog.map((sheetItem, idx) =>
-    enrichSheetItemEntry(sheetItem, idx)
+  const catalogEntries = itemCatalog.map((sourceItem, idx) =>
+    enrichCatalogItem(sourceItem, idx)
   );
   const existingKeys = new Set<string>();
-  sheetEntries.forEach((entry) => {
+  catalogEntries.forEach((entry) => {
     existingKeys.add(normalizeItemKey(entry.name));
     const ref = findPokeroleItemReference(entry.name);
     if (ref) {
@@ -2823,10 +2823,10 @@ export function buildUnifiedEncyclopediaItems(
       effect: spec.effect,
       cost: spec.cost,
       imageUrl: resolveMergedItemImageUrl(spec.name),
-      isFromSheet: false
+      isFromCatalog: false
     }));
 
-  return [...sheetEntries, ...extraCustomEntries];
+  return [...catalogEntries, ...extraCustomEntries];
 }
 
 export interface MagazzinoSilphItem extends ItalianItemEntry {
@@ -3033,7 +3033,7 @@ export function buildMagazzinoSilphItems(
       effect: resolvedEffect,
       imageUrl: resolvedImageUrl,
       cost: `Scorta: ${row.scortaIniziale}`,
-      isFromSheet: matched?.isFromSheet,
+      isFromCatalog: matched?.isFromCatalog,
       matchedFromEncyclopedia: Boolean(matched)
     };
   });

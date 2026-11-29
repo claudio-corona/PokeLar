@@ -16,7 +16,7 @@ import {
   ShieldCheck
 } from 'lucide-react';
 import { pokelarAudio } from '../../utils/audio';
-import type { TrainerStatus, PokelarSheetConfig } from '../../types/pokelar';
+import type { TrainerStatus, PokelarConfig } from '../../types/pokelar';
 import {
   acquireRocketDocuments, logDiceRollToCloudDb, scanRocketTerminal
 } from '../../services/cloudDbClient';
@@ -26,7 +26,7 @@ interface RocketTouchScreenProps {
   onBack: () => void;
   onOpenArchive?: () => void;
   trainerStatus?: TrainerStatus | null;
-  pokelarConfig?: PokelarSheetConfig;
+  pokelarConfig?: PokelarConfig;
 }
 
 interface DoorBypassResult {
@@ -52,7 +52,7 @@ function isProfessorIshmaelDoor(rawDoorName: string): boolean {
 
 function computeDefaultBypassDice(
   trainerStatus?: TrainerStatus | null,
-  pokelarConfig?: PokelarSheetConfig
+  pokelarConfig?: PokelarConfig
 ): number {
   const modBonus = Math.max(0, (pokelarConfig?.blackModuleLevel || 1) - 1);
   if (!trainerStatus) return Math.min(10, 4 + modBonus);

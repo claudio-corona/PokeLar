@@ -12,7 +12,6 @@ import {
   Apple,
   Swords,
   Box,
-  FileSpreadsheet,
   CheckCircle2,
   Lock,
   Plus,
@@ -52,40 +51,32 @@ interface BorsaTouchScreenProps {
   onBack: () => void;
   onLaunchTest?: (moduleId: string) => void;
   onLaunchCustomDice?: (actionName: string, diceCount: number, moduleId?: string) => void;
-  accessToken?: string | null;
-  spreadsheetId?: string | null;
-  spreadsheetTitle?: string | null;
-  masterSpreadsheetId?: string | null;
+
   trainerStatus?: TrainerStatus | null;
   items?: BorsaItem[];
-  isFromSheet?: boolean;
   itemCatalog?: ItemCatalogEntry[];
   masterEncyclopediaItems?: ItalianItemEntry[];
   onRefreshMasterEncyclopedias?: () => Promise<void> | void;
   onRefreshBorsa?: () => Promise<void>;
-  onOpenDriveSync?: () => void;
+
   onItemsChange?: (items: BorsaItem[], alreadySaved?: boolean, trainerId?: number) => void | Promise<void>;
   onSignIn?: () => Promise<void> | void;
   user?: any;
 }
 
 type SectionTab = 'TUTTI' | 'BORSA' | 'HEALING' | 'TASCA';
-type EnrichedBorsaItem = BorsaItem & { masterEffect?: string; isFromMasterSheet?: boolean };
+type EnrichedBorsaItem = BorsaItem & { masterEffect?: string; isFromEncyclopedia?: boolean };
 
 export function BorsaTouchScreen({
   onBack,
-  accessToken,
-  spreadsheetId,
-  spreadsheetTitle,
-  masterSpreadsheetId,
+
   trainerStatus,
   items: initialItems,
-  isFromSheet = false,
   itemCatalog = [],
   masterEncyclopediaItems,
   onRefreshMasterEncyclopedias,
   onRefreshBorsa,
-  onOpenDriveSync,
+
   onItemsChange,
   onSignIn
 }: BorsaTouchScreenProps) {
@@ -100,7 +91,7 @@ export function BorsaTouchScreen({
   const [refreshSuccess, setRefreshSuccess] = useState<string | null>(null);
   const [refreshError, setRefreshError] = useState<string | null>(null);
 
-  // Sync state with Google Sheets
+  // Persist inventory changes in MariaDB
   const inventoryWrite = useRef<Promise<void>>(Promise.resolve());
   const syncTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
@@ -146,7 +137,7 @@ export function BorsaTouchScreen({
     return map;
   }, [items]);
 
-  // Lookup map from Master Sheet "Enciclopedia Strumenti" so Borsa items always reflect Google Sheet descriptions & images
+  // Descriptions and images from Enciclopedia Strumenti
   const masterEncByKey = useMemo(() => {
     const map = new Map<string, ItalianItemEntry>();
     (masterEncyclopediaItems || []).forEach((entry) => {
@@ -190,19 +181,19 @@ export function BorsaTouchScreen({
         category: masterMatch.category || item.category,
         imageUrl: resolvedImg,
         masterEffect: masterEff && masterEff !== resolvedDesc ? masterEff : undefined,
-        isFromMasterSheet: true
+        isFromEncyclopedia: true
       };
     });
   }, [items, masterEncByKey]);
 
-  // Refresh Master Enciclopedia Strumenti when opening Borsa so sheet edits appear immediately
+  // Load the latest encyclopedia when opening Borsa
   useEffect(() => {
     if (connected && onRefreshMasterEncyclopedias) {
       Promise.resolve(onRefreshMasterEncyclopedias()).catch(() => {});
     }
   }, [connected]);
 
-  // Sync state if initialItems prop or accessToken changes from parent
+  // Refresh inventory when the parent receives newer data
   useEffect(() => {
     if (!connected) {
       setItems([]);
@@ -215,7 +206,7 @@ export function BorsaTouchScreen({
     }
   }, [connected, initialItems, itemCatalog]);
 
-  const scheduleSheetSync = (updatedItems: BorsaItem[]) => {
+  const scheduleInventorySave = (updatedItems: BorsaItem[]) => {
     inventoryWrite.current = inventoryWrite.current.catch(() => {}).then(async () => {
       await onItemsChange?.(updatedItems);
       setSyncStatus('synced');
@@ -226,7 +217,7 @@ export function BorsaTouchScreen({
     });
   };
 
-  const handleForceSyncToSheet = () => scheduleSheetSync(items);
+  const retryInventorySave = () => scheduleInventorySave(items);
 
   const handleManualRefresh = async () => {
     pokelarAudio.playClick();
@@ -301,7 +292,7 @@ export function BorsaTouchScreen({
         ? items.filter((it) => it.id !== itemId)
         : items.map((it) => (it.id === itemId ? updatedTargetItem : it));
     setItems(nextItems);
-    scheduleSheetSync(nextItems);
+    scheduleInventorySave(nextItems);
   };
 
   // Toggle checkbox / spunta on a specific potion bottle (unit)
@@ -341,7 +332,7 @@ export function BorsaTouchScreen({
         }
         return it;
       });
-      scheduleSheetSync(next);
+      scheduleInventorySave(next);
       return next;
     });
   };
@@ -375,7 +366,7 @@ export function BorsaTouchScreen({
         }
         return it;
       });
-      scheduleSheetSync(next);
+      scheduleInventorySave(next);
       return next;
     });
   };
@@ -400,7 +391,7 @@ export function BorsaTouchScreen({
         }
         return it;
       });
-      scheduleSheetSync(next);
+      scheduleInventorySave(next);
       return next;
     });
   };
@@ -633,11 +624,7 @@ export function BorsaTouchScreen({
             <button
               onClick={() => {
                 pokelarAudio.playClick();
-                if (onSignIn) {
-                  onSignIn();
-                } else if (onOpenDriveSync) {
-                  onOpenDriveSync();
-                }
+                void onSignIn?.();
               }}
               className="px-4 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-bold text-xs rounded-lg shadow-md flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer font-mono"
             >
@@ -645,18 +632,6 @@ export function BorsaTouchScreen({
               <span>Accedi con Google</span>
             </button>
 
-            {onOpenDriveSync && (
-              <button
-                onClick={() => {
-                  pokelarAudio.playClick();
-                  onOpenDriveSync();
-                }}
-                className="px-3.5 py-2.5 bg-slate-800 hover:bg-slate-750 text-cyan-400 border border-cyan-500/40 font-semibold text-xs rounded-lg flex items-center justify-center gap-2 transition-all cursor-pointer font-mono"
-              >
-                <FileSpreadsheet className="w-3.5 h-3.5" />
-                <span>Collega Foglio Google Drive</span>
-              </button>
-            )}
           </div>
         </div>
       ) : (
@@ -679,21 +654,16 @@ export function BorsaTouchScreen({
               <AlertCircle className="w-3 h-3 text-rose-400" />
               <span className="truncate max-w-[210px]">{syncError || 'Errore sincronizzazione'}</span>
               <button
-                onClick={handleForceSyncToSheet}
+                onClick={retryInventorySave}
                 className="text-cyan-300 underline text-[10px] cursor-pointer font-bold"
               >
                 Riprova
               </button>
             </div>
-          ) : isFromSheet ? (
+          ) : trainerStatus ? (
             <div className="flex items-center gap-1.5 text-emerald-400">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
               <span>Scheda TRNR Sincronizzata</span>
-            </div>
-          ) : spreadsheetId ? (
-            <div className="flex items-center gap-1.5 text-cyan-300">
-              <span className="w-2 h-2 rounded-full bg-cyan-400" />
-              <span>Foglio Connesso · Modifiche auto-sincronizzate</span>
             </div>
           ) : (
             <div className="flex items-center gap-1.5 text-amber-300">
@@ -704,13 +674,13 @@ export function BorsaTouchScreen({
         </div>
 
         <div className="flex items-center gap-1.5 flex-wrap">
-          {items.some((it) => it.isFromItemSheet) && (
+          {items.some((it) => it.isFromItemCatalog) && (
             <span
               className="text-[10px] text-amber-300 bg-amber-950/60 border border-amber-500/40 px-1.5 py-0.5 rounded font-mono flex items-center gap-1"
-              title="Descrizioni lette dal foglio Google 'Item'"
+              title="Descrizioni del catalogo strumenti"
             >
               <Sparkles className="w-2.5 h-2.5 text-amber-400" />
-              <span>Foglio "Item"</span>
+              <span>Catalogo strumenti</span>
             </span>
           )}
           <button
@@ -734,16 +704,6 @@ export function BorsaTouchScreen({
           <span className="text-slate-400 text-[10px]">
             {totalCount} strumenti totali
           </span>
-          {onOpenDriveSync && (
-            <button
-              onClick={onOpenDriveSync}
-              className="text-[10px] text-cyan-400 hover:text-cyan-300 hover:underline flex items-center gap-0.5 cursor-pointer"
-              title="Configura connessione Google Sheets"
-            >
-              <FileSpreadsheet className="w-3 h-3" />
-              <span className="hidden sm:inline">Scheda</span>
-            </button>
-          )}
         </div>
       </div>
 
@@ -941,21 +901,21 @@ export function BorsaTouchScreen({
                           <span className={`text-[9px] font-mono px-1.5 py-0.2 rounded border ${badge.cls}`}>
                             {badge.label}
                           </span>
-                          {item.isFromMasterSheet ? (
+                          {item.isFromEncyclopedia ? (
                             <span
                               className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-cyan-950/80 text-cyan-300 border border-cyan-500/40 flex items-center gap-0.5"
-                              title="Descrizione e immagine lette da 'Enciclopedia Strumenti' sul Foglio Master"
+                              title="Descrizione e immagine dall’Enciclopedia Strumenti"
                             >
                               <Sparkles className="w-2.5 h-2.5 text-cyan-400" />
                               <span>Enciclopedia</span>
                             </span>
-                          ) : item.isFromItemSheet ? (
+                          ) : item.isFromItemCatalog ? (
                             <span
                               className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-amber-950/80 text-amber-300 border border-amber-500/40 flex items-center gap-0.5"
                               title="Descrizione e dettagli del catalogo"
                             >
                               <Sparkles className="w-2.5 h-2.5 text-amber-400" />
-                              <span>Foglio Item</span>
+                              <span>Catalogo strumenti</span>
                             </span>
                           ) : null}
                           {isHealing && (
@@ -1131,7 +1091,7 @@ export function BorsaTouchScreen({
         </>
       )}
 
-      {/* Modal: Catalogo completo dal Foglio "Item" */}
+      {/* Modal: Catalogo completo dal Catalogo strumenti */}
       {catalogModalOpen && (
         <div className={`${silphOverlay} z-50`}>
           <div className={`${silphDialogSurface} flex max-h-[85dvh] w-full max-w-lg flex-col`}>
@@ -1147,9 +1107,9 @@ export function BorsaTouchScreen({
                   </h3>
                   <p className="text-[10px] text-slate-400 font-mono">
                     {hasMasterEncItems
-                      ? `${unifiedEncyclopediaItems.length} strumenti (Foglio Google Master)`
+                      ? `${unifiedEncyclopediaItems.length} strumenti · MariaDB`
                       : catalog.length > 0
-                        ? `${unifiedEncyclopediaItems.length} strumenti ("Foglio Item" + campagna)`
+                        ? `${unifiedEncyclopediaItems.length} strumenti ("Catalogo strumenti" + campagna)`
                         : `${unifiedEncyclopediaItems.length} strumenti base Pokérole GDR`}
                   </p>
                 </div>
@@ -1246,7 +1206,7 @@ export function BorsaTouchScreen({
                               setAddModalItem(entry);
                             }}
                             className="min-h-[36px] px-2.5 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-300 border border-emerald-500/40 text-[11px] font-mono font-bold flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap shrink-0"
-                            title="Aggiungi nella Borsa e sincronizza sul Foglio Google"
+                            title="Aggiungi in Borsa e salva su MariaDB"
                           >
                             <Plus className="w-3.5 h-3.5" />
                             <span>Borsa</span>
@@ -1277,7 +1237,7 @@ export function BorsaTouchScreen({
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 <span>
                   {hasMasterEncItems
-                    ? 'Collegata a "Enciclopedia Strumenti" (Foglio Master)'
+                    ? 'Collegata all’Enciclopedia Strumenti'
                     : catalog.length > 0
                       ? 'Scheda Google "Item" sincronizzata'
                       : 'Enciclopedia Strumenti in italiano attiva'}

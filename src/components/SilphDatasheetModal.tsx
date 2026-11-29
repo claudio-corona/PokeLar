@@ -89,13 +89,10 @@ interface SilphDatasheetModalProps {
   itemCatalog?: ItemCatalogEntry[];
   initialTab?: DatasheetTab;
   viewMode?: DatasheetViewMode;
-  accessToken?: string | null;
-  spreadsheetId?: string | null;
-  spreadsheetTitle?: string | null;
-  masterSpreadsheetId?: string | null;
+
   masterEncyclopedias?: MasterEncyclopediasData | null;
   onRefreshMasterEncyclopedias?: () => Promise<void> | void;
-  onOpenMasterConfig?: () => void;
+
   borsaItems?: BorsaItem[];
   onBorsaItemsChange?: (items: BorsaItem[], alreadySaved?: boolean, trainerId?: number) => void | Promise<void>;
 }
@@ -105,13 +102,10 @@ export function SilphDatasheetModal({
   itemCatalog = [], 
   initialTab,
   viewMode = 'datasheet',
-  accessToken,
-  spreadsheetId,
-  spreadsheetTitle,
-  masterSpreadsheetId,
+
   masterEncyclopedias,
   onRefreshMasterEncyclopedias,
-  onOpenMasterConfig,
+
   borsaItems = [],
   onBorsaItemsChange
 }: SilphDatasheetModalProps) {
@@ -173,7 +167,7 @@ export function SilphDatasheetModal({
       masterEncyclopedias.abilities &&
       masterEncyclopedias.abilities.length > 0
   );
-  const hasSheetItems = isMasterItemsLive || Boolean(itemCatalog && itemCatalog.length > 0);
+  const hasItemCatalog = isMasterItemsLive || Boolean(itemCatalog && itemCatalog.length > 0);
 
   const handleManualMasterRefresh = async () => {
     if (!onRefreshMasterEncyclopedias || isRefreshingMaster) return;
@@ -205,7 +199,7 @@ export function SilphDatasheetModal({
   }, [borsaItems]);
 
   // Elenco Unico Strumenti:
-  // Priorità al Foglio Google Master ("Enciclopedia Strumenti"), altrimenti Foglio Item giocatore o fallback Pokérole
+  // Priorità all’enciclopedia, poi al catalogo strumenti e alle voci base Pokérole
   const combinedItems = masterEncyclopedias?.items ?? [];
   const warehouseItems = masterEncyclopedias?.warehouse ?? [];
   const activeMoves = masterEncyclopedias?.moves ?? [];
@@ -298,16 +292,16 @@ export function SilphDatasheetModal({
     });
   }, [combinedItems, itemSearch, selectedItemCategory]);
 
-  // Legenda combinata Proprietà & Commenti delle Mosse (Foglio Master + Glossario Pokérole IT)
+  // Legenda combinata Proprietà & Commenti delle Mosse (MariaDB e glossario Pokérole IT)
   const mergedMovePropertyLegend = useMemo(() => {
-    const out: Array<{ label: string; comment: string; isFromSheet?: boolean }> = [];
+    const out: Array<{ label: string; comment: string; isFromCatalog?: boolean }> = [];
     const seen = new Set<string>();
 
     (masterEncyclopedias?.movePropertyNotes || []).forEach((note) => {
       const k = note.label.trim().toLowerCase();
       if (k && !seen.has(k)) {
         seen.add(k);
-        out.push({ label: note.label.trim(), comment: note.comment.trim(), isFromSheet: true });
+        out.push({ label: note.label.trim(), comment: note.comment.trim(), isFromCatalog: true });
       }
     });
 
@@ -315,7 +309,7 @@ export function SilphDatasheetModal({
       const k = label.trim().toLowerCase();
       if (!seen.has(k)) {
         seen.add(k);
-        out.push({ label, comment, isFromSheet: false });
+        out.push({ label, comment, isFromCatalog: false });
       }
     });
 
@@ -616,7 +610,7 @@ export function SilphDatasheetModal({
             onClick={handleManualMasterRefresh}
             disabled={isRefreshingMaster}
             className="ml-auto flex items-center gap-1.5 px-3 py-2 rounded-lg text-[11px] font-semibold font-mono whitespace-nowrap bg-cyan-950/60 hover:bg-cyan-900/60 text-cyan-300 border border-cyan-500/30 transition-colors cursor-pointer disabled:opacity-50"
-            title="Ricarica le schede dal Foglio Google Master"
+            title="Ricarica i cataloghi da MariaDB"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isRefreshingMaster ? 'animate-spin' : ''}`} />
             <span>{isRefreshingMaster ? 'Aggiornamento...' : 'Aggiorna da Master'}</span>
@@ -837,7 +831,7 @@ export function SilphDatasheetModal({
       )}
 
       {/* ==================================================================== */}
-      {/* TAB 2: ENCICLOPEDIA STRUMENTI (Elenco Unico Pokérole GDR + Foglio)    */}
+      {/* TAB 2: ENCICLOPEDIA STRUMENTI (Catalogo Pokérole GDR)    */}
       {/* ==================================================================== */}
       {activeTab === 'items' && (
         <div className="space-y-4 animate-fadeIn">
@@ -869,14 +863,14 @@ export function SilphDatasheetModal({
                 <>
                   <FileSpreadsheet className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
                   <span className="text-cyan-300 font-semibold">
-                    Foglio Master ({combinedItems.length})
+                    Catalogo Master ({combinedItems.length})
                   </span>
                 </>
-              ) : hasSheetItems ? (
+              ) : hasItemCatalog ? (
                 <>
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                   <span className="text-emerald-300 font-semibold">
-                    Elenco Unico Foglio Item ({combinedItems.length})
+                    Catalogo strumenti ({combinedItems.length})
                   </span>
                 </>
               ) : (
@@ -895,20 +889,11 @@ export function SilphDatasheetModal({
               <div className="flex items-center gap-2">
                 <Info className="w-4 h-4 text-amber-400 shrink-0" />
                 <span>
-                  {hasSheetItems
-                    ? 'In attesa della scheda "Enciclopedia Strumenti" sul Foglio Master (mostra Foglio Item giocatore + campagna).'
-                    : 'Trasferisci o collega la scheda "Enciclopedia Strumenti" nel Foglio Google Master per modificare questo elenco direttamente online.'}
+                  {hasItemCatalog
+                    ? 'Enciclopedia non disponibile. È visualizzato il catalogo strumenti.'
+                    : 'Enciclopedia non disponibile. È visualizzato il catalogo base Pokérole.'}
                 </span>
               </div>
-              {onOpenMasterConfig && masterSpreadsheetId !== undefined && (
-                <button
-                  type="button"
-                  onClick={onOpenMasterConfig}
-                  className="px-2.5 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/40 font-bold cursor-pointer"
-                >
-                  Apri Console Master
-                </button>
-              )}
             </div>
           )}
 
@@ -950,9 +935,9 @@ export function SilphDatasheetModal({
               Visualizzati <strong className="text-slate-200">{filteredItems.length}</strong> strumenti
               {selectedItemCategory !== 'Tutti' ? ` in ${selectedItemCategory}` : ''}
             </span>
-            {hasSheetItems && (
+            {hasItemCatalog && (
               <span className="text-[11px] text-emerald-400">
-                Icone &amp; Meccaniche GDR unite con &ldquo;Foglio Item&rdquo;
+                Icone e meccaniche del catalogo strumenti
               </span>
             )}
           </div>
@@ -982,7 +967,7 @@ export function SilphDatasheetModal({
                 <div
                   key={item.id}
                   className={`p-3.5 rounded-xl bg-slate-950/80 border transition-all flex flex-col justify-between gap-2.5 ${
-                    item.isFromSheet
+                    item.isFromCatalog
                       ? 'border-emerald-500/25 hover:border-emerald-500/55 bg-emerald-950/10'
                       : 'border-slate-800 hover:border-slate-700'
                   }`}
@@ -1218,7 +1203,7 @@ export function SilphDatasheetModal({
                             title={
                               item.scortaIniziale <= 0
                                 ? 'Scorta esaurita nel Magazzino Silph'
-                                : 'Preleva nella Borsa, scala la Scorta e sincronizza sul Foglio Google'
+                                : 'Preleva nella Borsa e aggiorna la scorta su MariaDB'
                             }
                           >
                             <Plus className="w-3.5 h-3.5" />
@@ -1294,7 +1279,7 @@ export function SilphDatasheetModal({
       )}
 
       {/* ==================================================================== */}
-      {/* TAB 2C: MENSA (Scheda "Mensa" dal Foglio Google Master Pokelar)       */}
+      {/* TAB 2C: MENSA (Catalogo Mensa)       */}
       {/* ==================================================================== */}
       {activeTab === 'mensa' && (
         <div className="space-y-4 animate-fadeIn">
@@ -1309,7 +1294,7 @@ export function SilphDatasheetModal({
                   Mensa · Ristoro &amp; Provviste Campo Base
                 </h3>
                 <p className="text-[11px] text-slate-300 font-mono mt-0.5">
-                  Menu e razioni sincronizzate dalla scheda &ldquo;Mensa&rdquo; del Foglio Google Master
+                  Menu e razioni della Mensa Silph
                 </p>
               </div>
             </div>
@@ -1494,10 +1479,10 @@ export function SilphDatasheetModal({
                 {mensaItems.length === 0 ? (
                   <>
                     <p className="text-sm text-slate-300">
-                      Nessuna voce caricata dalla scheda &ldquo;Mensa&rdquo; del Foglio Master.
+                      Nessuna voce disponibile per la Mensa.
                     </p>
                     <p className="text-xs text-slate-400">
-                      Assicurati che la scheda si chiami &ldquo;Mensa&rdquo; sul file Google Pokelar e premi Aggiorna da Master.
+                      Il Master può gestire le voci nella Console Master.
                     </p>
                     {onRefreshMasterEncyclopedias && (
                       <button
@@ -1649,7 +1634,7 @@ export function SilphDatasheetModal({
                   onClick={handleManualMasterRefresh}
                   disabled={isRefreshingMaster}
                   className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-950 hover:bg-slate-800 text-cyan-300 border border-slate-700 text-[10px] cursor-pointer disabled:opacity-50"
-                  title="Ricarica le mosse e i commenti dal Foglio Master"
+                  title="Ricarica le mosse e i commenti dal Catalogo Master"
                 >
                   <RefreshCw className={`w-3 h-3 ${isRefreshingMaster ? 'animate-spin' : ''}`} />
                   <span>Aggiorna</span>
@@ -1658,17 +1643,17 @@ export function SilphDatasheetModal({
             </div>
           </div>
 
-          {/* Collapsible Property Glossary & Sheet Comments Panel */}
+          {/* Collapsible Property Glossary & Note del catalogo */}
           {showMovePropertyLegend && (
             <div className="p-3.5 rounded-xl bg-amber-950/20 border border-amber-500/35 space-y-2.5 animate-fadeIn">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-mono font-bold text-amber-300">
                   <Tag className="w-3.5 h-3.5" />
-                  <span>Significato delle Proprietà delle Mosse & Commenti del Foglio</span>
+                  <span>Significato delle Proprietà delle Mosse & Note del catalogo</span>
                 </div>
                 <span className="text-[10px] font-mono text-amber-200/70">
                   {masterEncyclopedias?.movePropertyNotes?.length
-                    ? `${masterEncyclopedias.movePropertyNotes.length} note/commenti dal Foglio Master`
+                    ? `${masterEncyclopedias.movePropertyNotes.length} note/commenti dal Catalogo Master`
                     : 'Glossario GDR Pokérole'}
                 </span>
               </div>
@@ -1677,16 +1662,16 @@ export function SilphDatasheetModal({
                   <div
                     key={`${entry.label}-${idx}`}
                     className={`p-2 rounded-lg border text-[11px] space-y-0.5 ${
-                      entry.isFromSheet
+                      entry.isFromCatalog
                         ? 'bg-slate-950/90 border-cyan-500/30'
                         : 'bg-slate-950/70 border-slate-800'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2 font-mono">
                       <span className="font-bold text-amber-300 text-[10px]">{entry.label}</span>
-                      {entry.isFromSheet && (
+                      {entry.isFromCatalog && (
                         <span className="text-[9px] px-1.5 py-0.2 rounded bg-cyan-950 text-cyan-300 border border-cyan-500/30">
-                          Foglio Master
+                          Catalogo Master
                         </span>
                       )}
                     </div>
@@ -1830,7 +1815,7 @@ export function SilphDatasheetModal({
                       </div>
                     )}
 
-                    {/* Proprietà Mossa con significato (da glossario o commenti foglio) */}
+                    {/* Proprietà Mossa con significato (da glossario o note del catalogo) */}
                     {propTokens.length > 0 && (
                       <div className="space-y-1.5">
                         <div className="flex flex-wrap items-center gap-1">
@@ -1893,7 +1878,7 @@ export function SilphDatasheetModal({
                       </p>
                     )}
 
-                    {/* Row Comments / Property Meanings from Master Sheet */}
+                    {/* Note e proprietà dal catalogo */}
                     {move.comments && (
                       <div className="p-2 rounded-lg bg-amber-950/25 border border-amber-500/30 text-[10px] text-amber-100/90 leading-snug space-y-0.5">
                         <span className="text-[9px] font-mono uppercase text-amber-300 font-semibold flex items-center gap-1">
@@ -2027,7 +2012,7 @@ export function SilphDatasheetModal({
                     </span>
                   </div>
 
-                  {/* Trigger Box (mostrato solo se presente nel foglio) */}
+                  {/* Trigger Box (mostrato se disponibile) */}
                   {ab.trigger && ab.trigger.trim() && ab.trigger.trim() !== '-' && (
                     <div className="mt-2.5 p-2 rounded-lg bg-slate-900 border border-slate-800 text-[10px] font-mono space-y-0.5">
                       <span className="text-slate-400 uppercase text-[9px] block">
@@ -2053,7 +2038,7 @@ export function SilphDatasheetModal({
                     </p>
                   ) : (
                     <p className="text-[10px] text-slate-500 italic mt-2.5 font-mono">
-                      Nessuna descrizione inserita nel foglio.
+                      Nessuna descrizione disponibile.
                     </p>
                   )}
                 </div>

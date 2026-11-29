@@ -8,7 +8,7 @@ import { canonicalSkill, pokemonSkillGroups, skillBaseAttributes, skillLabel, sk
 import { useState, useEffect, useRef } from 'react';
 import { ModuleInfo, INSTALLABLE_MODULES, SECRET_BLACK_MODULE, getModuleByIdWithSecret } from '../data/modulesData';
 import { findPokemonNature } from '../services/pokeroleEngine';
-import type { PokemonMember, PokemonNatureEntry, PokedexEntry, PokelarSheetConfig, BorsaItem, ItemCatalogEntry, TrainerStatus } from '../types/pokelar';
+import type { PokemonMember, PokemonNatureEntry, PokedexEntry, PokelarConfig, BorsaItem, ItemCatalogEntry, TrainerStatus } from '../types/pokelar';
 import { getPokemonSpriteUrl, hasSecretBlackModule } from '../utils/pokemonHelpers';
 import {
   ItalianItemEntry,
@@ -48,7 +48,6 @@ import {
   Info, 
   ChevronRight, 
   FileSpreadsheet, 
-  FolderSync, 
   Maximize2, 
   Minimize2,
   Wrench,
@@ -124,25 +123,19 @@ interface PokelarChassisProps {
   onLaunchTest: (moduleId: string) => void;
   onOpenSynergies: () => void;
   pokemonSquad?: PokemonMember[];
-  driveSourceInfo?: { name: string; time: string };
-  onOpenDriveSync?: () => void;
   onLaunchCustomDice?: (actionName: string, diceCount: number, moduleId?: string) => void;
   pokedexEntries?: PokedexEntry[];
   onUpdatePokedex?: (entry: PokedexEntry, field: 'seen' | 'caught', value: boolean) => Promise<void>;
   onRecordDexScan?: typeof import('../services/cloudDbClient').logDexScanInDb;
   user?: any;
-  accessToken?: string | null;
-  spreadsheetId?: string | null;
-  spreadsheetTitle?: string | null;
-  masterSpreadsheetId?: string | null;
+
   onOpenMasterConfig?: () => void;
   onSignIn?: () => Promise<void>;
   targetScreenApp?: string | null;
   onResetTargetScreenApp?: () => void;
-  pokelarConfig?: PokelarSheetConfig;
-  onSyncPokedexFromSheet?: () => Promise<void>;
+  pokelarConfig?: PokelarConfig;
+  onRefreshTrainer?: () => Promise<void>;
   borsaItems?: BorsaItem[];
-  isBorsaFromSheet?: boolean;
   itemCatalog?: ItemCatalogEntry[];
   masterEncyclopediaItems?: ItalianItemEntry[];
   masterMoves?: ItalianMoveEntry[];
@@ -154,7 +147,7 @@ interface PokelarChassisProps {
   onBorsaItemsChange?: (items: BorsaItem[], alreadySaved?: boolean, trainerId?: number) => void | Promise<void>;
   trainerStatus?: TrainerStatus | null;
   onRefreshTrainerStatus?: () => Promise<void> | void;
-  onAccessTokenRefreshed?: (newToken: string) => void;
+
   onUpdatePokemonVitals?: (pokemonId: string, patch: Partial<PokemonMember>) => void;
   onPokemonTransferred?: (pokemonId: string) => void;
   frameless?: boolean;
@@ -171,25 +164,19 @@ export function PokelarChassis({
   onLaunchTest,
   onOpenSynergies,
   pokemonSquad = [],
-  driveSourceInfo,
-  onOpenDriveSync,
   onLaunchCustomDice,
   pokedexEntries = [],
   onUpdatePokedex,
   onRecordDexScan,
   user,
-  accessToken,
-  spreadsheetId,
-  spreadsheetTitle,
-  masterSpreadsheetId,
+
   onOpenMasterConfig,
   onSignIn,
   targetScreenApp,
   onResetTargetScreenApp,
   pokelarConfig,
-  onSyncPokedexFromSheet,
+  onRefreshTrainer,
   borsaItems = [],
-  isBorsaFromSheet = false,
   itemCatalog = [],
   masterEncyclopediaItems,
   masterMoves,
@@ -201,7 +188,7 @@ export function PokelarChassis({
   onBorsaItemsChange,
   trainerStatus,
   onRefreshTrainerStatus,
-  onAccessTokenRefreshed,
+
   onUpdatePokemonVitals,
   onPokemonTransferred,
   frameless = false
@@ -346,7 +333,7 @@ export function PokelarChassis({
   const [pokemonCardTab, setPokemonCardTab] = useState<Record<string, 'moves' | 'stats' | 'abilities' | 'vitals'>>({});
   // Track live inline dice roll results for moves
   const [lastInlineRoll, setLastInlineRoll] = useState<Record<string, { dice: number[]; successes: number; label: string }>>({});
-  // Staged HP & WILL adjustments per Pokémon (confirmed explicitly before overwriting Google Drive)
+  // Modifiche ai PS e alla Volontà in attesa di conferma
   const [stagedVitals, setStagedVitals] = useState<Record<string, { hp?: number; will?: number }>>({});
   const [confirmOverwritePkmn, setConfirmOverwritePkmn] = useState<PokemonMember | null>(null);
   const [savingVitalsId, setSavingVitalsId] = useState<string | null>(null);
@@ -434,7 +421,7 @@ export function PokelarChassis({
     if (screenApp === 'danger' && !hasWildDangerAlarm) setScreenApp('home');
   }, [slot1, slot2, slot3, screenApp, hasMapOrRadar, hasScanOrTrace, hasDex, hasRepair, hasMed, hasCamera, hasSpettrosonda, hasRocketModule, hasWildDangerAlarm]);
 
-  // Filter active Pokémon squad members to never show empty or placeholder slots (from the 12 sheet slots)
+  // Filter active Pokémon squad members to never show empty or placeholder slots
   const activeSquad = (pokemonSquad || []).filter((pkmn) => {
     const name = (pkmn.name || pkmn.nickname || '').trim();
     const species = (pkmn.species || '').trim();
@@ -571,7 +558,7 @@ export function PokelarChassis({
     } catch (err: any) {
       setVitalsFeedback((prev) => ({
         ...prev,
-        [pkmn.id]: { type: 'err', text: err?.message || 'Errore sovrascrittura su Drive' }
+        [pkmn.id]: { type: 'err', text: err?.message || 'Errore di salvataggio della squadra' }
       }));
       pokelarAudio.playFailBeep();
       setConfirmOverwritePkmn(null);
@@ -1318,7 +1305,7 @@ export function PokelarChassis({
                             ) : (
                               <span className="text-amber-300 font-mono flex items-center gap-1">
                                 <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
-                                {user ? 'Nessun foglio agganciato · Seleziona PKMN' : 'Autenticazione richiesta'}
+                                {user ? 'Nessun Pokémon in squadra' : 'Autenticazione richiesta'}
                               </span>
                             )}
                           </div>
@@ -1444,7 +1431,7 @@ export function PokelarChassis({
                               Memoria Interna
                             </span>
                           </div>
-                          <div className="text-[10px] text-slate-400">Archivio personale Drive · File PDF, PNG e schede</div>
+                          <div className="text-[10px] text-slate-400">Archivio personale · File PDF, PNG e schede</div>
                         </div>
                       </div>
                       <ChevronRight className="w-4 h-4 text-slate-500 group-hover:text-amber-400" />
@@ -1453,7 +1440,7 @@ export function PokelarChassis({
                   </div>
                 )}
 
-                {/* Sub-view: Pokémon squad vitals (Inspired by datasheet monitor & Drive PKMN sync) */}
+                {/* Sub-view: Parametri vitali della squadra Pokémon */}
                 {visibleScreen === 'pokemon' && (
                   <div className="space-y-3">
                     <div className="flex items-center justify-between border-b border-slate-800 pb-2">
@@ -1467,13 +1454,13 @@ export function PokelarChassis({
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
-                        {onSyncPokedexFromSheet && (
+                        {onRefreshTrainer && (
                           <button
                             onClick={() => {
                               pokelarAudio.playClick();
-                              onSyncPokedexFromSheet();
+                              onRefreshTrainer();
                             }}
-                            title="Ricarica squadra dal foglio Google"
+                            title="Ricarica squadra da MariaDB"
                             className="p-1 rounded bg-slate-900 text-cyan-400 hover:text-cyan-300 border border-slate-800 hover:border-cyan-500/40 text-[10px] flex items-center gap-1 font-mono transition-colors cursor-pointer"
                           >
                             <RefreshCw className="w-3 h-3" />
@@ -1493,31 +1480,6 @@ export function PokelarChassis({
                       </div>
                     </div>
 
-                    {/* Google Drive Status Bar */}
-                    {driveSourceInfo ? (
-                      <div className="p-2 bg-emerald-950/40 rounded-lg border border-emerald-500/30 flex items-center justify-between text-[10px] font-mono text-emerald-300">
-                        <div className="truncate max-w-[200px]">
-                          📁 {driveSourceInfo.name}
-                        </div>
-                        <span className="text-slate-400 text-[9px] shrink-0">
-                          {driveSourceInfo.time}
-                        </span>
-                      </div>
-                    ) : (
-                      <div className="p-2 bg-slate-900 rounded-lg border border-slate-800 flex items-center justify-between text-[10px]">
-                        <span className="text-slate-400">Dati locali simulati (Silph Test)</span>
-                        {onOpenDriveSync && (
-                          <button
-                            onClick={onOpenDriveSync}
-                            className="text-cyan-400 hover:text-cyan-300 font-semibold hover:underline flex items-center gap-1"
-                          >
-                            <FolderSync className="w-3 h-3" />
-                            Carica da Drive (PKMN)
-                          </button>
-                        )}
-                      </div>
-                    )}
-
                     {pkmnTransferSuccess && (
                       <div className="p-2.5 rounded-xl bg-emerald-950/80 border border-emerald-500/40 text-emerald-200 text-[11px] font-mono flex items-center gap-2">
                         <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
@@ -1525,7 +1487,6 @@ export function PokelarChassis({
                       </div>
                     )}
 
-                    {/* Pokémon List: Loaded from Google Drive PKMN sheet or default RPG squad */}
                     {activeSquad.length > 0 ? (
                       <div className="space-y-3">
                         {activeSquad.map((pkmn) => {
@@ -1666,7 +1627,7 @@ export function PokelarChassis({
                                       </div>
                                     </div>
 
-                                  {/* Vitals Summary: HP & Will with Drive Overwrite Controls */}
+                                  {/* Parametri vitali e salvataggio */}
                                   {(() => {
                                     const staged = stagedVitals[pkmn.id];
                                     const displayedHp = staged?.hp ?? pkmn.hpCurrent;
@@ -1820,16 +1781,7 @@ export function PokelarChassis({
                                                   <span>Salva valori</span>
                                                 </button>
                                               ) : (
-                                                <button
-                                                  type="button"
-                                                  onClick={() => {
-                                                    pokelarAudio.playClick();
-                                                    if (onOpenDriveSync) onOpenDriveSync();
-                                                  }}
-                                                  className="px-2 py-1 rounded bg-cyan-950 hover:bg-cyan-900 text-cyan-300 border border-cyan-500/40 font-bold text-[9px] cursor-pointer"
-                                                >
-                                                  Allenatore non disponibile
-                                                </button>
+                                                <span className="text-[9px] text-slate-400">Allenatore non disponibile</span>
                                               )}
                                             </div>
                                           </div>
@@ -1911,20 +1863,20 @@ export function PokelarChassis({
                                     ? masterMoves
                                     : [];
 
-                                const legendEntries: Array<{ label: string; comment: string; isFromSheet?: boolean }> = [];
+                                const legendEntries: Array<{ label: string; comment: string; isFromCatalog?: boolean }> = [];
                                 const legendSeen = new Set<string>();
                                 (masterMovePropertyNotes || []).forEach((n) => {
                                   const k = n.label.trim().toLowerCase();
                                   if (k && !legendSeen.has(k)) {
                                     legendSeen.add(k);
-                                    legendEntries.push({ label: n.label.trim(), comment: n.comment.trim(), isFromSheet: true });
+                                    legendEntries.push({ label: n.label.trim(), comment: n.comment.trim(), isFromCatalog: true });
                                   }
                                 });
                                 Object.entries(POKEROLE_MOVE_PROPERTY_GLOSSARY).forEach(([label, comment]) => {
                                   const k = label.trim().toLowerCase();
                                   if (!legendSeen.has(k)) {
                                     legendSeen.add(k);
-                                    legendEntries.push({ label, comment, isFromSheet: false });
+                                    legendEntries.push({ label, comment, isFromCatalog: false });
                                   }
                                 });
 
@@ -1965,7 +1917,7 @@ export function PokelarChassis({
                                               onRefreshMasterEncyclopedias();
                                             }}
                                             className="text-[9px] font-mono text-cyan-400 hover:text-cyan-300 flex items-center gap-1 cursor-pointer"
-                                            title="Aggiorna le mosse dal Foglio Master"
+                                            title="Aggiorna le mosse da MariaDB"
                                           >
                                             <RefreshCw className="w-2.5 h-2.5" />
                                             <span>Aggiorna</span>
@@ -2020,17 +1972,17 @@ export function PokelarChassis({
                                           matched?.category ||
                                           translateMoveCategoryToItalian(move.category);
 
-                                        const rawSheetAccFormula = translatePokeroleFormulaToItalian(move.accuracyFormula ?? undefined);
-                                        const rawSheetDmgFormula = translatePokeroleFormulaToItalian(move.damageFormula ?? undefined);
+                                        const translatedAccuracy = translatePokeroleFormulaToItalian(move.accuracyFormula ?? undefined);
+                                        const translatedDamage = translatePokeroleFormulaToItalian(move.damageFormula ?? undefined);
 
                                         const accFormulaDisplay =
-                                          rawSheetAccFormula ||
+                                          translatedAccuracy ||
                                           matched?.accuracyFormula ||
                                           [matched?.accuracyStat, matched?.accuracySkill].filter(Boolean).join(' + ') ||
                                           (move.accuracyDice ? `${move.accuracyDice}d6` : '--');
 
                                         const dmgFormulaDisplay =
-                                          rawSheetDmgFormula || matched?.damageFormula ||
+                                          translatedDamage || matched?.damageFormula ||
                                           ((displayCategory === 'Stato' || displayCategory === 'Supporto')
                                             ? 'Nessun danno'
                                             : [
@@ -2363,7 +2315,7 @@ export function PokelarChassis({
                                       })
                                     ) : (
                                       <div className="text-[11px] text-slate-500 font-mono py-2 text-center">
-                                        Nessuna mossa registrata nel foglio.
+                                        Nessuna mossa registrata.
                                       </div>
                                     )}
                                   </div>
@@ -2476,7 +2428,7 @@ export function PokelarChassis({
                                               onRefreshMasterEncyclopedias();
                                             }}
                                             className="text-[9px] font-mono text-cyan-400 hover:text-cyan-300 flex items-center gap-1 cursor-pointer"
-                                            title="Aggiorna le abilità dal Foglio Master"
+                                            title="Aggiorna le abilità da MariaDB"
                                           >
                                             <RefreshCw className="w-2.5 h-2.5" />
                                             <span>Aggiorna</span>
@@ -2662,7 +2614,7 @@ export function PokelarChassis({
                             <span className="text-emerald-400">✓</span> <span><strong>Tiri:</strong> Registrazione automatica di tutti i tiri D6 eseguiti</span>
                           </div>
                           <div className="flex items-center gap-1.5 text-slate-300">
-                            <span className="text-emerald-400">✓</span> <span><strong>COM:</strong> Ricezione e invio messaggi radio sui 4 canali Silph</span>
+                            <span className="text-emerald-400">✓</span> <span><strong>COM:</strong> Messaggi con il Campo Base e gli altri PG</span>
                           </div>
                           <div className="flex items-center gap-1.5 text-slate-300">
                             <span className="text-emerald-400">✓</span> <span><strong>Squadra:</strong> Monitoraggio continuo di PS, Volontà, Status e Mosse</span>
@@ -2674,11 +2626,7 @@ export function PokelarChassis({
                             <button
                               onClick={() => {
                                 pokelarAudio.playClick();
-                                if (onSignIn) {
-                                  onSignIn();
-                                } else if (onOpenDriveSync) {
-                                  onOpenDriveSync();
-                                }
+                                void onSignIn?.();
                               }}
                               className="px-4 py-2 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-bold text-xs rounded-lg shadow-md flex items-center justify-center gap-2 transition-all active:scale-95"
                             >
@@ -2692,18 +2640,6 @@ export function PokelarChassis({
                             </div>
                           )}
 
-                          {onOpenDriveSync && (
-                            <button
-                              onClick={() => {
-                                pokelarAudio.playClick();
-                                onOpenDriveSync();
-                              }}
-                              className="px-3.5 py-2 bg-slate-800 hover:bg-slate-750 text-emerald-400 border border-emerald-500/40 font-semibold text-xs rounded-lg flex items-center justify-center gap-2 transition-all"
-                            >
-                              <FolderSync className="w-3.5 h-3.5" />
-                              <span>Collega Foglio Google (Drive PKMN)</span>
-                            </button>
-                          )}
                         </div>
                       </div>
                     )}
@@ -2718,7 +2654,7 @@ export function PokelarChassis({
                       </div>
                     )}
 
-                    {/* Confirmation Modal Before Overwriting Pokémon HP/WILL in Google Drive */}
+                    {/* Conferma salvataggio dei parametri vitali */}
                     {confirmOverwritePkmn && (() => {
                       const staged = stagedVitals[confirmOverwritePkmn.id] || {};
                       const effWillMax = confirmOverwritePkmn.willMax ?? Math.max(5, confirmOverwritePkmn.willCurrent ?? 3);
@@ -2882,18 +2818,14 @@ export function PokelarChassis({
                   />
                 )}
 
-                {/* Sub-view: STATUS ALLENATORE (Foglio TRNR) */}
+                {/* Sub-view: STATUS ALLENATORE  */}
                 {visibleScreen === 'status' && (
                   <StatusTouchScreen
                     onOpenProgression={trainerStatus?.id ? () => setProgression({name:trainerStatus.name}) : undefined}
                     onBack={() => setScreenApp('home')}
                     trainerStatus={trainerStatus}
-                    accessToken={accessToken}
-                    spreadsheetId={spreadsheetId}
-                    spreadsheetTitle={spreadsheetTitle || driveSourceInfo?.name}
                     onRefresh={onRefreshTrainerStatus}
                     onLaunchCustomDice={onLaunchCustomDice}
-                    onOpenDriveSync={onOpenDriveSync}
                   />
                 )}
 
@@ -2903,14 +2835,8 @@ export function PokelarChassis({
                     onBack={() => setScreenApp('home')}
                     onLaunchTest={onLaunchTest}
                     onLaunchCustomDice={onLaunchCustomDice}
-                    accessToken={accessToken}
-                    spreadsheetId={spreadsheetId}
-                    spreadsheetTitle={spreadsheetTitle || driveSourceInfo?.name}
-                    masterSpreadsheetId={masterSpreadsheetId}
                     items={borsaItems}
-                    isFromSheet={isBorsaFromSheet}
                     onRefreshBorsa={onRefreshBorsa}
-                    onOpenDriveSync={onOpenDriveSync}
                     onItemsChange={onBorsaItemsChange}
                     onSignIn={onSignIn}
                     user={user}
@@ -2928,10 +2854,6 @@ export function PokelarChassis({
                     hasRadar={hasRadar}
                     hasSonar={hasSonar}
                     onBack={() => setScreenApp('home')}
-                    accessToken={accessToken}
-                    masterSpreadsheetId={masterSpreadsheetId}
-                    spreadsheetId={spreadsheetId}
-                    onOpenMasterConfig={onOpenMasterConfig}
                     onSignIn={onSignIn}
                   />
                 )}
@@ -2953,13 +2875,10 @@ export function PokelarChassis({
                     battleScan={battle ? () => apiRequest(`/api/battle/${battle.id}/dex`, {method:'POST',body:{key:battleModule?.target}}) : undefined}
                     onRecordDexScan={onRecordDexScan}
                     onBack={() => setScreenApp('home')}
-                    accessToken={accessToken}
-                    masterSpreadsheetId={masterSpreadsheetId}
-                    spreadsheetId={spreadsheetId}
                     onOpenMasterConfig={onOpenMasterConfig}
-                    isDriveConnected={Boolean(trainerStatus)}
+                    hasTrainer={Boolean(trainerStatus)}
                     hasMedModule={hasMed}
-                    onSyncPokedexFromSheet={onSyncPokedexFromSheet}
+                    onRefreshTrainer={onRefreshTrainer}
                   />
                 )}
 
@@ -2981,10 +2900,6 @@ export function PokelarChassis({
                 {visibleScreen === 'camera' && hasCamera && (
                   <CameraTouchScreen
                     onBack={() => setScreenApp('home')}
-                    accessToken={accessToken}
-                    masterSpreadsheetId={masterSpreadsheetId}
-                    spreadsheetId={spreadsheetId}
-                    onOpenMasterConfig={onOpenMasterConfig}
                     onSignIn={onSignIn}
                   />
                 )}
@@ -2996,7 +2911,7 @@ export function PokelarChassis({
                   />
                 )}
 
-                {/* Sub-view: Modulo Rocket (Abilitato segretamente da "Modulo Nero" sul foglio giocatore) */}
+                {/* Sub-view: Modulo Rocket (Modulo Nero) */}
                 {visibleScreen === 'rocket' && hasRocketModule && (
                   <RocketTouchScreen
                     onBack={() => setScreenApp('home')}

@@ -8,7 +8,7 @@ import { SilphDialogHeader } from './SilphTransferDialog';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowRightLeft, BookOpen, Database, FolderArchive, Plus, Search, X } from 'lucide-react';
 import * as db from '../services/cloudDbClient';
-import type { AdminTrainerListRow, ArchiveDocumentEntry, BorsaItem, CloudTrainerBundle, ModuleDefinitionEntry, PokelarSheetConfig, TrainerSkillEntry, TrainerStatus } from '../types/pokelar';
+import type { AdminTrainerListRow, ArchiveDocumentEntry, BorsaItem, CloudTrainerBundle, ModuleDefinitionEntry, PokelarConfig, TrainerSkillEntry, TrainerStatus } from '../types/pokelar';
 
 import { EditorTabs, FieldGroup, NumberStepper, RecordFields, localizeNature } from './MasterRecordFields';
 import { canonicalSkill, trainerSkillEntries, trainerSkillGroups } from '../data/pokeroleSkills';
@@ -574,14 +574,14 @@ function TrainerFields({ value, onChange, tab }: { value: TrainerStatus; onChang
   }
 }
 
-const defaultTrainerModules: PokelarSheetConfig = { installableModuleIds: ['DEX'], moduleLevels: {}, dexLevel: 1, installedSlots: ['DEX', '', ''] };
+const defaultTrainerModules: PokelarConfig = { installableModuleIds: ['DEX'], moduleLevels: {}, dexLevel: 1, installedSlots: ['DEX', '', ''] };
 
 function TrainerModules({ config, definitions, onChange }: {
-  config: PokelarSheetConfig; definitions: ModuleDefinitionEntry[]; onChange: (config: PokelarSheetConfig) => void;
+  config: PokelarConfig; definitions: ModuleDefinitionEntry[]; onChange: (config: PokelarConfig) => void;
 }) {
   // The player's device still uses the legacy alias NERO for the hardware slot.
   const canonicalId = (id: string) => id === 'NERO' ? 'ROCKET' : id;
-  const slots = (config.installedSlots ?? ['', '', '']).map(canonicalId) as NonNullable<PokelarSheetConfig['installedSlots']>;
+  const slots = (config.installedSlots ?? ['', '', '']).map(canonicalId) as NonNullable<PokelarConfig['installedSlots']>;
   const moduleIds = [...new Set([...definitions.map((entry) => entry.moduleId), ...config.installableModuleIds,
     ...slots, ...(config.hasBlackModule ? ['ROCKET'] : [])].map(canonicalId))].filter(Boolean);
   const isUnlocked = (id: string) => id === 'ROCKET' ? Boolean(config.hasBlackModule) : config.installableModuleIds.includes(id);
@@ -591,7 +591,7 @@ function TrainerModules({ config, definitions, onChange }: {
       <div className="grid gap-2 sm:grid-cols-3">
         {slots.map((active, index) => <label key={index} className="text-sm">Slot {index + 1}
           <select className={field} value={active} onChange={(event) => onChange({ ...config,
-            installedSlots: slots.map((id, slot) => slot === index ? event.target.value : id) as PokelarSheetConfig['installedSlots'],
+            installedSlots: slots.map((id, slot) => slot === index ? event.target.value : id) as PokelarConfig['installedSlots'],
           })}>
             <option value="">Vuoto</option>
             {moduleIds.filter((id) => id === active || (isUnlocked(id) && !slots.includes(id))).map((id) =>
@@ -609,7 +609,7 @@ function TrainerModules({ config, definitions, onChange }: {
             ...(id === 'ROCKET' ? { hasBlackModule: checked } : { installableModuleIds: checked
               ? [...config.installableModuleIds, id]
               : config.installableModuleIds.filter((value) => value !== id) }),
-            installedSlots: checked ? slots : slots.map((value) => value === id ? '' : value) as PokelarSheetConfig['installedSlots'],
+            installedSlots: checked ? slots : slots.map((value) => value === id ? '' : value) as PokelarConfig['installedSlots'],
           });
         }} /></td>
         <td className="w-40 px-3 py-2">{isUnlocked(id) && <NumberStepper label={`Livello ${id}`} value={level(id) ?? 1} min={1} max={3}

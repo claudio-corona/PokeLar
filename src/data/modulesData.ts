@@ -60,7 +60,7 @@ export const BASE_MODULES: BaseModuleInfo[] = [
       'Rilevare eventuali malfunzionamenti del PokéLar',
       'Mostrare notifiche e avvisi del sistema',
       'Monitorare lo stato dei Pokémon del proprietario (PS, Fame, Felicità)',
-      'Consultare la Borsa e gli oggetti tenuti dal giocatore (Foglio TRNR AY4:BO12)',
+      'Consultare la Borsa e gli oggetti tenuti dal giocatore',
       'Visualizzare informazioni di stato già acquisite'
     ],
     cannotDo: [
@@ -706,7 +706,7 @@ export const SECRET_BLACK_MODULE: ModuleInfo = {
   description:
     'Unità nera priva di seriale Silph Corporation. Inserita in uno dei 3 slot posteriori del PokéLar, abilita il menù Modulo Rocket per accedere ai file dei terminali PC e forzare porte ad accesso negato.',
   canDo: [
-    'Collegarsi a un computer (cartella PC su Drive) e copiare i file nel proprio ARCHIVE',
+    'Scansionare il terminale PC assegnato dal Master e acquisire i documenti in ARCHIVE',
     'Forzare porte e varchi elettronici ad accesso riservato'
   ],
   cannotDo: [

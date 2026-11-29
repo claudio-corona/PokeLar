@@ -31,12 +31,10 @@ import type { TrainerStatus, TrainerSkillEntry } from '../../types/pokelar';
 interface StatusTouchScreenProps {
   onBack: () => void;
   trainerStatus?: TrainerStatus | null;
-  accessToken?: string | null;
-  spreadsheetId?: string | null;
-  spreadsheetTitle?: string;
+
   onRefresh?: () => Promise<void> | void;
   onLaunchCustomDice?: (actionName: string, diceCount: number, moduleId?: string) => void;
-  onOpenDriveSync?: () => void;
+
   onOpenProgression?: () => void;
 }
 
@@ -58,12 +56,10 @@ const PRESET_AVATARS = [
 export function StatusTouchScreen({
   onBack,
   trainerStatus,
-  accessToken,
-  spreadsheetId,
-  spreadsheetTitle,
+
   onRefresh,
   onLaunchCustomDice,
-  onOpenDriveSync,
+
   onOpenProgression
 }: StatusTouchScreenProps) {
   // Local state for optimistic editing of HP and WILL
@@ -76,7 +72,7 @@ export function StatusTouchScreen({
   const [syncFeedback, setSyncFeedback] = useState<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
 
-  // Avatar management (from sheet or local custom override)
+  // Ritratto allenatore
   const [customAvatar, setCustomAvatar] = useState<string | null | undefined>();
   const [avatarModalOpen, setAvatarModalOpen] = useState(false);
   useEffect(() => { setCustomAvatar(undefined); }, [trainerStatus?.imageUrl]);
@@ -173,7 +169,6 @@ export function StatusTouchScreen({
     const lines = [
       `=== SCHEDA ALLENATORE POKÉLAR · TRNR ===`,
       `Nome: ${name} (Età: ${age}, Grado: ${rank}, Natura: ${nature})`,
-      `Foglio Collegato: ${spreadsheetTitle || 'Locale'}`,
       `Data/Ora: ${new Date().toLocaleString()}`,
       ``,
       `--- PARAMETRI VITALI ---`,
@@ -251,7 +246,7 @@ export function StatusTouchScreen({
               }}
               disabled={isSyncing}
               className="p-1 rounded bg-slate-900 text-cyan-400 hover:text-cyan-300 border border-slate-800 hover:border-cyan-500/40 text-[10px] flex items-center gap-1 font-mono transition-colors disabled:opacity-50 cursor-pointer"
-              title="Ricarica dal foglio Google"
+              title="Ricarica da MariaDB"
             >
               <RotateCw className={`w-3 h-3 ${isSyncing ? 'animate-spin' : ''}`} />
               <span className="hidden sm:inline">Aggiorna</span>
@@ -319,20 +314,6 @@ export function StatusTouchScreen({
             </div>
           </div>
 
-          {onOpenDriveSync && (
-            <div className="pt-1">
-              <button
-                onClick={() => {
-                  pokelarAudio.playClick();
-                  onOpenDriveSync();
-                }}
-                className="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold text-xs flex items-center gap-2 transition-all shadow-md active:scale-95 cursor-pointer"
-              >
-                <FileSpreadsheet className="w-4 h-4" />
-                <span>Collega Foglio Google Drive</span>
-              </button>
-            </div>
-          )}
         </div>
       ) : (
         <>
@@ -418,15 +399,6 @@ export function StatusTouchScreen({
             </div>
           </div>
 
-          {spreadsheetTitle && (
-            <div className="text-[10px] font-mono text-slate-400 bg-slate-900/90 px-3 py-1.5 rounded-lg border border-slate-800 shrink-0 flex items-center gap-2 self-start sm:self-auto">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <div className="flex flex-col">
-                <span className="text-[9px] text-slate-400 uppercase font-semibold">FOGLIO COLLEGATO</span>
-                <span className="truncate max-w-[180px] text-slate-200 font-medium">{spreadsheetTitle}</span>
-              </div>
-            </div>
-          )}
         </div>
       </div>
 
@@ -452,7 +424,7 @@ export function StatusTouchScreen({
                 onClick={() => handleModifyHp(-1)}
                 disabled={hp <= 0 || isSyncing}
                 className="w-8 h-8 rounded-lg bg-slate-900 hover:bg-slate-850 text-rose-300 border border-slate-800 flex items-center justify-center font-mono font-bold text-base cursor-pointer disabled:opacity-40 transition-colors"
-                title="Sottrai 1 HP (Salva sul foglio Google)"
+                title="Sottrai 1 HP (Salva su MariaDB)"
               >
                 -
               </button>
@@ -463,7 +435,7 @@ export function StatusTouchScreen({
                 onClick={() => handleModifyHp(1)}
                 disabled={hp >= hpMax || isSyncing}
                 className="w-8 h-8 rounded-lg bg-slate-900 hover:bg-slate-850 text-rose-300 border border-slate-800 flex items-center justify-center font-mono font-bold text-base cursor-pointer disabled:opacity-40 transition-colors"
-                title="Aggiungi 1 HP (Salva sul foglio Google)"
+                title="Aggiungi 1 HP (Salva su MariaDB)"
               >
                 +
               </button>
@@ -501,7 +473,7 @@ export function StatusTouchScreen({
                 onClick={() => handleModifyWill(-1)}
                 disabled={will <= 0 || isSyncing}
                 className="w-8 h-8 rounded-lg bg-slate-900 hover:bg-slate-850 text-purple-300 border border-slate-800 flex items-center justify-center font-mono font-bold text-base cursor-pointer disabled:opacity-40 transition-colors"
-                title="Sottrai 1 WILL (Salva sul foglio Google)"
+                title="Sottrai 1 WILL (Salva su MariaDB)"
               >
                 -
               </button>
@@ -512,7 +484,7 @@ export function StatusTouchScreen({
                 onClick={() => handleModifyWill(1)}
                 disabled={will >= willMax || isSyncing}
                 className="w-8 h-8 rounded-lg bg-slate-900 hover:bg-slate-850 text-purple-300 border border-slate-800 flex items-center justify-center font-mono font-bold text-base cursor-pointer disabled:opacity-40 transition-colors"
-                title="Aggiungi 1 WILL (Salva sul foglio Google)"
+                title="Aggiungi 1 WILL (Salva su MariaDB)"
               >
                 +
               </button>

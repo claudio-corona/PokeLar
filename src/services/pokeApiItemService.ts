@@ -828,13 +828,13 @@ export function getPokeApiItemSpriteUrl(rawName: string): string | null {
 }
 
 /**
- * Normalizes Google Drive sharing links or Google Sheets =IMAGE("...") formulas into direct image URLs.
+ * Keeps historical image links from imported catalogs displayable.
  */
 export function normalizeExternalItemImageUrl(rawUrl?: string | null): string {
   let trimmed = (rawUrl || '').trim();
   if (!trimmed) return '';
 
-  // Handle Google Sheets =IMAGE("https://...") formula strings if passed directly
+  // Unwrap imported =IMAGE("...") formulas.
   const formulaMatch = trimmed.match(/^=\s*IMAGE\s*\(\s*["']([^"']+)["']/i);
   if (formulaMatch && formulaMatch[1]) {
     trimmed = formulaMatch[1].trim();
@@ -854,8 +854,8 @@ export function normalizeExternalItemImageUrl(rawUrl?: string | null): string {
 }
 
 /**
- * Merges a Sheet image URL with the verified icon resolver:
- * - Preserves explicit custom sheet-provided image URLs (Drive, Imgur, custom hosts) first
+ * Resolves an item image using its saved URL and the available icons:
+ * - Preserves explicit custom image URLs first
  * - Falls back to custom local campaign artwork in /assets/aistudio/
  * - Upgrades empty or auto-generated PokeAPI/Pokerole URLs using the latest merged verified resolver
  */

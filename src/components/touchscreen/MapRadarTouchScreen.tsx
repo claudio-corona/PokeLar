@@ -36,12 +36,7 @@ interface MapRadarTouchScreenProps {
   onLaunchTest?: (moduleId: string) => void;
   onLaunchCustomDice?: (actionName: string, diceCount: number, moduleId?: string) => void;
   onBack: () => void;
-  accessToken?: string | null;
-  masterSpreadsheetId?: string | null;
-  spreadsheetId?: string | null;
-  onOpenMasterConfig?: () => void;
   onSignIn?: () => void;
-  campaignFolderId?: string;
 }
 
 export function MapRadarTouchScreen({
@@ -49,19 +44,14 @@ export function MapRadarTouchScreen({
   hasRadar,
   hasSonar,
   onBack,
-  accessToken,
-  masterSpreadsheetId,
-  spreadsheetId,
-  onOpenMasterConfig,
-  onSignIn,
-  campaignFolderId
+  onSignIn
 }: MapRadarTouchScreenProps) {
   // Determine initial active sub-tab
   const initialTab = hasRadar ? 'radar' : hasMap ? 'map' : 'sonar';
   const [activeTab, setActiveTab] = useState<'radar' | 'map' | 'sonar'>(initialTab);
   const [radarRange, setRadarRange] = useState<'50m' | '100m' | '250m'>('100m');
 
-  // MAP Google Drive State (Pokelar/MAP)
+  // Stato della mappa
   const [locations, setLocations] = useState<LocationEntry[]>([]);
   const [lootStatus, setLootStatus] = useState('');
   const [mapImages, setMapImages] = useState<LocationImage[]>([]);
@@ -96,7 +86,7 @@ export function MapRadarTouchScreen({
       setActiveMapBlobUrl(images[index]?.url ?? null);
     } catch (err: any) {
       console.warn('Error loading map images:', err);
-      setMapError(err.message || 'Errore durante la lettura della cartella Pokelar/MAP');
+      setMapError(err.message || 'Errore durante la lettura delle mappe della campagna');
     } finally {
       setIsLoadingMaps(false);
     }
@@ -292,7 +282,7 @@ export function MapRadarTouchScreen({
             </div>
           </div>
 
-          {/* Master Admin Sheet Live Response */}
+          {/* Risposta Master */}
           <MasterResponseCard
             moduleId="RADAR"
             accentColor="blue"
@@ -300,10 +290,10 @@ export function MapRadarTouchScreen({
         </div>
       )}
 
-      {/* VIEW: MAP (CARICATA DA GOOGLE DRIVE: Pokelar/MAP) */}
+      {/* Mappa della campagna */}
       {activeTab === 'map' && hasMap && (
         <div className="space-y-3">
-          {/* Master Admin Sheet Live Response */}
+          {/* Risposta Master */}
           <MasterResponseCard
             moduleId="MAP"
             accentColor="cyan"
@@ -406,7 +396,7 @@ export function MapRadarTouchScreen({
               </div>
             </div>
           ) : (
-            /* Empty State / Not connected to Drive */
+            /* Nessuna mappa disponibile */
             <div className="p-4 bg-slate-950 rounded-xl border border-cyan-500/30 text-center space-y-3">
               {!connected ? (
                 <div className="space-y-2 max-w-sm mx-auto">
@@ -486,7 +476,7 @@ export function MapRadarTouchScreen({
       {/* VIEW: SONAR */}
       {activeTab === 'sonar' && hasSonar && (
         <div className="space-y-3">
-          {/* Master Admin Sheet Live Response */}
+          {/* Risposta Master */}
           <MasterResponseCard
             moduleId="SONAR"
             accentColor="emerald"

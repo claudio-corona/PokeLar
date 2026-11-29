@@ -47,7 +47,7 @@ function main() {
 
   // 1. Campaign config + Master initial user
   out.push(
-    `INSERT INTO \`campaign_config\` (\`id\`, \`campaign_name\`, \`legacy_master_sheet_id\`, \`legacy_archive_folder_id\`, \`data_mode\`, \`updated_by_email\`) VALUES ('master', 'Progetto Argento', '1yUmW8j0vMVstC5U0iWUMa2pxiKNUj7HHVfthT9lbCxw', '1XULp8bvItZGekiVrvfTGLt1ajW3JTXRn', 'hybrid', 'claudio.corona.1@gmail.com') ON DUPLICATE KEY UPDATE \`campaign_name\`=VALUES(\`campaign_name\`), \`legacy_master_sheet_id\`=COALESCE(\`legacy_master_sheet_id\`, VALUES(\`legacy_master_sheet_id\`)), \`legacy_archive_folder_id\`=COALESCE(\`legacy_archive_folder_id\`, VALUES(\`legacy_archive_folder_id\`));`
+    `INSERT INTO \`campaign_config\` (\`id\`, \`campaign_name\`, \`data_mode\`, \`updated_by_email\`) VALUES ('master', 'Progetto Argento', 'db_only', 'claudio.corona.1@gmail.com') ON DUPLICATE KEY UPDATE \`campaign_name\`=VALUES(\`campaign_name\`);`
   );
   out.push(
     `INSERT INTO \`app_users\` (\`email\`, \`display_name\`, \`role\`) VALUES ('claudio.corona.1@gmail.com', 'Game Master Silph', 'master') ON DUPLICATE KEY UPDATE \`role\`='master';`

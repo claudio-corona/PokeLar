@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Dices, Layers, Maximize2, Plus, RotateCcw, Sparkles, X } from 'lucide-react';
 import { INSTALLABLE_MODULES, ModuleInfo, SECRET_BLACK_MODULE, getModuleByIdWithSecret } from '../data/modulesData';
-import type { PokelarSheetConfig, BorsaItem } from '../types/pokelar';
+import type { PokelarConfig, BorsaItem } from '../types/pokelar';
 import { hasSecretBlackModule } from '../utils/pokemonHelpers';
 import { pokelarAudio } from '../utils/audio';
 import { mapModuleIdToScreenApp, saveModuleRoll } from '../utils/moduleRollStore';
@@ -14,7 +14,7 @@ interface MobileSlotsViewProps {
   onOpenModuleOnScreen: (moduleId: string) => void;
   onOpenSynergies: () => void;
   onOpenCatalog: () => void;
-  pokelarConfig?: PokelarSheetConfig;
+  pokelarConfig?: PokelarConfig;
   borsaItems?: BorsaItem[];
 }
 

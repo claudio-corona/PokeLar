@@ -175,7 +175,7 @@ export interface PokedexEntry {
   notes?: string | null;
 }
 
-export interface PokelarSheetConfig {
+export interface PokelarConfig {
   installableModuleIds: string[];
   moduleLevels: Record<string, number>;
   dexLevel: number;
@@ -185,7 +185,7 @@ export interface PokelarSheetConfig {
   blackModuleLevel?: number;
 }
 
-export interface SheetItemCatalogEntry {
+export interface CatalogItemSource {
   dbId?: number;
   name: string;
   description: string;
@@ -244,7 +244,6 @@ export interface TrainerStatus {
   isArchived?: boolean;
   skills: Record<string, number>;
   skillList?: TrainerSkillEntry[];
-  rawSheetFound?: boolean;
 }
 
 export interface PotionUnit {
@@ -279,7 +278,7 @@ export interface BorsaItem {
   units?: PotionUnit[];
   imageUrl?: string | null;
   spriteUrl?: string | null;
-  isFromItemSheet?: boolean;
+  isFromItemCatalog?: boolean;
 }
 
 export interface ArchiveDocumentEntry {
@@ -310,8 +309,6 @@ export interface CloudTrainerBundle {
   trainerId: number;
   trnrCode: string;
   trainerType?: TrainerType;
-  spreadsheetId?: string | null;
-  spreadsheetTitle?: string | null;
   trainerStatus: TrainerStatus;
   members: PokemonMember[];
   borsaItems: BorsaItem[];
@@ -324,7 +321,7 @@ export interface CloudTrainerBundle {
     caught: boolean;
     notes?: string | null;
   }>;
-  pokelarConfig: PokelarSheetConfig;
+  pokelarConfig: PokelarConfig;
   archiveDocuments: ArchiveDocumentEntry[];
   linkedUsers?: Array<{
     id: number;
@@ -439,7 +436,7 @@ export interface MagazzinoSilphItem {
   maxLimitPerTrainer?: number | null;
   notes?: string | null;
   matchedFromEncyclopedia?: boolean;
-  isFromSheet?: boolean;
+  isFromCatalog?: boolean;
 }
 
 export interface MasterEncyclopediasData {
@@ -460,7 +457,7 @@ export interface MasterEncyclopediasData {
     healingUnits?: number | null;
     specialProperties?: string | null;
     isCustom?: boolean;
-    isFromSheet?: boolean;
+    isFromCatalog?: boolean;
   }>;
   warehouse?: MagazzinoSilphItem[];
   mensa?: MensaItemEntry[];
@@ -593,7 +590,6 @@ export interface WarehouseItemEntry {
 
 export interface CampaignConfigEntry {
   campaignName: string;
-  masterSpreadsheetId?: string | null;
   archiveFolderId?: string | null;
   dataMode: 'db_only' | 'hybrid';
   migrationCompletedAt?: string | null;

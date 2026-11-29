@@ -58,13 +58,11 @@ interface DexTouchScreenProps {
   onRecordDexScan?: typeof logDexScanInDb;
   battleScan?: typeof logDexScanInDb;
   onBack: () => void;
-  accessToken?: string | null;
-  masterSpreadsheetId?: string | null;
-  spreadsheetId?: string | null;
+
   onOpenMasterConfig?: () => void;
-  isDriveConnected?: boolean;
+  hasTrainer?: boolean;
   hasMedModule?: boolean;
-  onSyncPokedexFromSheet?: () => Promise<void>;
+  onRefreshTrainer?: () => Promise<void>;
 }
 
 const GEN_NAMES: Record<number, string> = {
@@ -183,23 +181,21 @@ export function DexTouchScreen({
   onRecordDexScan,
   battleScan,
   onBack,
-  accessToken,
-  masterSpreadsheetId,
-  spreadsheetId,
+
   onOpenMasterConfig,
-  isDriveConnected,
+  hasTrainer,
   hasMedModule,
-  onSyncPokedexFromSheet
+  onRefreshTrainer
 }: DexTouchScreenProps) {
+  const inBattle = Boolean(battleScan);
   const [activeTab, setActiveTab] = useState<'scan' | 'pokedex'>('scan');
 
   // Scanner state
-  const effectiveMasterSheetId = masterSpreadsheetId;
   const [masterTarget, setMasterTarget] = useState<MasterDexTarget | null>(null);
   const [scan, setScan] = useState<{ species?: PokemonSpeciesEntry; target: MasterDexTarget }>();
   const [isScanning, setIsScanning] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [isPullingSheet, setIsPullingSheet] = useState(false);
+  const [isRefreshingPokedex, setIsRefreshingPokedex] = useState(false);
   const [audioCryPlaying, setAudioCryPlaying] = useState(false);
 
 
@@ -218,7 +214,7 @@ export function DexTouchScreen({
   const loadMasterDexTarget = async (silent: boolean = false) => {
     if (!silent) setIsRefreshing(true);
     try {
-      if (battleScan) return null;
+      if (inBattle) return null;
       const target = await fetchMasterDexTarget();
       setMasterTarget(target);
       setScan((current) => current && target && target.lastUpdated === current.target.lastUpdated &&
@@ -238,7 +234,7 @@ export function DexTouchScreen({
 
   useEffect(() => {
     loadMasterDexTarget(true);
-  }, [effectiveMasterSheetId, accessToken, hasMedModule]);
+  }, [hasTrainer, hasMedModule, inBattle]);
 
   useEffect(() => {
     const onFocus = () => {
@@ -252,7 +248,7 @@ export function DexTouchScreen({
       window.removeEventListener('focus', onFocus);
       document.removeEventListener('visibilitychange', onFocus);
     };
-  }, [effectiveMasterSheetId, accessToken, hasMedModule]);
+  }, [hasTrainer, hasMedModule, inBattle]);
 
   const [catalog, setCatalog] = useState<Awaited<ReturnType<typeof fetchMasterBootstrapFromCloudDb>>>();
   const [inspectSpecies, setInspectSpecies] = useState<PokemonSpeciesEntry>();
@@ -303,7 +299,7 @@ export function DexTouchScreen({
     setScan(undefined);
     try {
       const { dexTarget, entry } = await (battleScan ?? onRecordDexScan ?? logDexScanInDb)();
-      if (battleScan && entry) await onSyncPokedexFromSheet?.();
+      if (battleScan && entry) await onRefreshTrainer?.();
       const target = mapMasterDexTarget(dexTarget);
       setMasterTarget(target);
       setScan({ species: target.speciesProfile, target });
@@ -471,7 +467,7 @@ export function DexTouchScreen({
       {/* TAB 1: SCANNER FRONTALE (DEX MASTER + ONLINE POKEAPI) */}
       {activeTab === 'scan' && (
         <div className="space-y-3">
-          {/* Master Google Sheet DEX Banner */}
+          {/* Stato configurazione DEX */}
           <div className="p-3 bg-slate-950/90 rounded-xl border border-rose-500/30 space-y-2">
             <div className="flex items-center justify-between border-b border-slate-800 pb-2">
               <div className="flex items-center gap-1.5 flex-wrap">
@@ -515,7 +511,7 @@ export function DexTouchScreen({
               </div>
             </div>
 
-            {/* Current Target in Master Sheet */}
+            {/* Bersaglio configurato dal Master */}
             {masterTarget && (
               <div className="p-2.5 bg-slate-900/95 rounded-xl border border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs font-mono">
                 <div className="flex items-center gap-2 flex-wrap">
@@ -562,11 +558,11 @@ export function DexTouchScreen({
       {/* TAB 2: POKÉDEX NAZIONALE COMPLETO (1025 POKEMON) */}
       {activeTab === 'pokedex' && (
         <div className="space-y-3">
-          {/* Top Bar: Sheet connection status & progress */}
+          {/* Top Bar: Connessione e progressi del Pokédex */}
           <div className="p-2.5 bg-slate-900/90 rounded-xl border border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs font-mono">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="font-bold text-slate-200">Pokédex Nazionale</span>
-              {isDriveConnected ? (
+              {hasTrainer ? (
                 <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-500/40 flex items-center gap-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
                   MariaDB collegato
@@ -579,32 +575,31 @@ export function DexTouchScreen({
             </div>
 
             <div className="flex items-center gap-2 text-[11px] flex-wrap">
-              {/* Aggiorna dati dal Foglio Google al Pokélar button */}
-              {(spreadsheetId || isDriveConnected) && (
+              {hasTrainer && (
                 <button
-                  disabled={isPullingSheet}
+                  disabled={isRefreshingPokedex}
                   onClick={async () => {
                     pokelarAudio.playClick();
-                    setIsPullingSheet(true);
+                    setIsRefreshingPokedex(true);
                     try {
-                      if (onSyncPokedexFromSheet) {
-                        await onSyncPokedexFromSheet();
+                      if (onRefreshTrainer) {
+                        await onRefreshTrainer();
                       }
                     } catch (e) {
                       console.warn('Error pulling pokedex:', e);
                     } finally {
-                      setIsPullingSheet(false);
+                      setIsRefreshingPokedex(false);
                     }
                   }}
                   className={`px-2.5 py-1 rounded-lg border font-mono text-[10px] flex items-center gap-1.5 transition-all cursor-pointer ${
-                    isPullingSheet
+                    isRefreshingPokedex
                       ? 'bg-cyan-900/50 text-cyan-300 border-cyan-500/40 animate-pulse'
                       : 'bg-cyan-950/80 hover:bg-cyan-900 text-cyan-300 border-cyan-500/40 hover:border-cyan-400 shadow-sm'
                   }`}
                   title="Aggiorna il Pokédex da MariaDB"
                 >
-                  <RefreshCw className={`w-3 h-3 ${isPullingSheet ? 'animate-spin text-cyan-300' : 'text-cyan-400'}`} />
-                  <span>{isPullingSheet ? 'Caricamento...' : 'Aggiorna Pokédex'}</span>
+                  <RefreshCw className={`w-3 h-3 ${isRefreshingPokedex ? 'animate-spin text-cyan-300' : 'text-cyan-400'}`} />
+                  <span>{isRefreshingPokedex ? 'Caricamento...' : 'Aggiorna Pokédex'}</span>
                 </button>
               )}
 
