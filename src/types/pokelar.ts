@@ -175,13 +175,6 @@ export interface PokedexEntry {
   notes?: string | null;
 }
 
-export interface DexScanInput {
-  pokemonName: string;
-  dexNumber?: string;
-  speciesId?: number;
-  dexLevelUsed: number;
-}
-
 export interface PokelarSheetConfig {
   installableModuleIds: string[];
   moduleLevels: Record<string, number>;
@@ -406,6 +399,7 @@ export type DexPokemonDetails = Pick<PokemonMember, 'name'> & Partial<Pick<Pokem
 
 export interface MasterDexTarget {
   authorizedDexLevel?: 1 | 2 | 3;
+  currentHp?: number;
   speciesId?: number | null;
   speciesProfile?: PokemonSpeciesEntry;
   pokemonId?: number | null;

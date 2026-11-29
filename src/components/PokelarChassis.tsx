@@ -1,9 +1,9 @@
-import { DerivedStatsPanel, ProgressionPanel } from './ProgressionPanel';
+import { ProgressionPanel } from './ProgressionPanel';
 import { canonicalSkill, pokemonSkillGroups, skillBaseAttributes, skillLabel, skillValue } from '../data/pokeroleSkills';
 import { useState, useEffect, useRef } from 'react';
 import { ModuleInfo, INSTALLABLE_MODULES, SECRET_BLACK_MODULE, getModuleByIdWithSecret } from '../data/modulesData';
 import { findPokemonNature } from '../services/pokeroleEngine';
-import type { DexScanInput, PokemonMember, PokemonNatureEntry, PokedexEntry, PokelarSheetConfig, BorsaItem, ItemCatalogEntry, TrainerStatus } from '../types/pokelar';
+import type { PokemonMember, PokemonNatureEntry, PokedexEntry, PokelarSheetConfig, BorsaItem, ItemCatalogEntry, TrainerStatus } from '../types/pokelar';
 import { getPokemonSpriteUrl, hasSecretBlackModule } from '../utils/pokemonHelpers';
 import {
   ItalianItemEntry,
@@ -123,7 +123,7 @@ interface PokelarChassisProps {
   onLaunchCustomDice?: (actionName: string, diceCount: number, moduleId?: string) => void;
   pokedexEntries?: PokedexEntry[];
   onUpdatePokedex?: (entry: PokedexEntry, field: 'seen' | 'caught', value: boolean) => Promise<void>;
-  onRecordDexScan?: (input: DexScanInput) => Promise<void>;
+  onRecordDexScan?: typeof import('../services/cloudDbClient').logDexScanInDb;
   user?: any;
   accessToken?: string | null;
   spreadsheetId?: string | null;
@@ -2371,7 +2371,16 @@ export function PokelarChassis({
                                     </div>
                                   )}
 
-                                  <DerivedStatsPanel stats={pkmn.derived} rolls />
+                                  {pkmn.derived && <dl className="grid grid-cols-2 gap-1.5 text-[10px] font-mono sm:grid-cols-3">
+                                    {([
+                                      ['Difesa', pkmn.derived.defense], ['Difesa speciale', pkmn.derived.specialDefense],
+                                      ['Evasione', pkmn.derived.evasion], ['Contrasto fisico', pkmn.derived.physicalClash],
+                                      ['Contrasto speciale', pkmn.derived.specialClash], ['Iniziativa base', pkmn.derived.initiative],
+                                    ] as const).map(([label, value]) => value == null ? null :
+                                      <div key={label} className="rounded border border-slate-800 bg-slate-950 p-1.5 text-center">
+                                        <dt className="text-slate-400">{label}</dt><dd className="text-xs font-bold text-slate-100">{value}</dd>
+                                      </div>)}
+                                  </dl>}
 
                                   {/* Skills Table with Clickable Roll D6 */}
                                   {(
@@ -2383,6 +2392,12 @@ export function PokelarChassis({
                                         {pokemonSkillGroups.flatMap((group) => group.keys).map((key) => {
                                           const skillName = skillLabel(key);
                                           const skillRank = skillValue({ ...pkmn.skills }, key);
+                                          if (key === 'evasion' || key === 'clash') {
+                                            return <div key={key} className="flex items-center justify-between rounded border border-slate-800 bg-slate-950 p-1.5">
+                                              <span className="text-slate-300">{skillName}</span>
+                                              <span className="font-bold text-cyan-400">{skillRank}</span>
+                                            </div>;
+                                          }
 
                                           const attribute = explainPokeroleMoveDicePool({
                                             formula: skillBaseAttributes(key).replace('/', ' o '), stats: currentStats,
@@ -2892,7 +2907,6 @@ export function PokelarChassis({
                     spreadsheetId={spreadsheetId}
                     onOpenMasterConfig={onOpenMasterConfig}
                     isDriveConnected={Boolean(trainerStatus)}
-                    playerDexLevel={pokelarConfig?.dexLevel || pokelarConfig?.moduleLevels?.['DEX']}
                     hasMedModule={hasMed}
                     onSyncPokedexFromSheet={onSyncPokedexFromSheet}
                   />

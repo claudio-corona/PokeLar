@@ -1,12 +1,11 @@
-import { DerivedStatsPanel } from '../ProgressionPanel';
 import { silphSurface } from '../silphTheme';
 import { pokemonSkillGroups, skillLabel, skillValue } from '../../data/pokeroleSkills';
 import { findMatchingMoveInEncyclopedia, movePropertyMeaning, normalizeMoveProperty, POKEROLE_MOVE_PROPERTY_GLOSSARY, splitMoveProperties } from '../../data/encyclopediaData';
 import { useState, useEffect } from 'react';
-import type { DexScanInput, PokedexEntry, PokemonSpeciesEntry } from '../../types/pokelar';
+import type { PokedexEntry, PokemonSpeciesEntry } from '../../types/pokelar';
 import { fetchMasterBootstrapFromCloudDb, logDexScanInDb } from '../../services/cloudDbClient';
 import {
-  fetchMasterDexTarget,
+  fetchMasterDexTarget, mapMasterDexTarget,
   MasterDexTarget
 } from '../../services/masterCatalog';
 
@@ -56,14 +55,13 @@ interface PokemonOnlineDetails {
 interface DexTouchScreenProps {
   pokedexEntries?: PokedexEntry[];
   onUpdatePokedex?: (entry: PokedexEntry, field: 'seen' | 'caught', value: boolean) => Promise<void>;
-  onRecordDexScan?: (input: DexScanInput) => Promise<void>;
+  onRecordDexScan?: typeof logDexScanInDb;
   onBack: () => void;
   accessToken?: string | null;
   masterSpreadsheetId?: string | null;
   spreadsheetId?: string | null;
   onOpenMasterConfig?: () => void;
   isDriveConnected?: boolean;
-  playerDexLevel?: number;
   hasMedModule?: boolean;
   onSyncPokedexFromSheet?: () => Promise<void>;
 }
@@ -188,8 +186,7 @@ export function DexTouchScreen({
   spreadsheetId,
   onOpenMasterConfig,
   isDriveConnected,
-  playerDexLevel,
-  hasMedModule = false,
+  hasMedModule,
   onSyncPokedexFromSheet
 }: DexTouchScreenProps) {
   const [activeTab, setActiveTab] = useState<'scan' | 'pokedex'>('scan');
@@ -197,14 +194,12 @@ export function DexTouchScreen({
   // Scanner state
   const effectiveMasterSheetId = masterSpreadsheetId;
   const [masterTarget, setMasterTarget] = useState<MasterDexTarget | null>(null);
-  const [scan, setScan] = useState<{ species?: PokemonSpeciesEntry; target?: MasterDexTarget }>();
+  const [scan, setScan] = useState<{ species?: PokemonSpeciesEntry; target: MasterDexTarget }>();
   const [isScanning, setIsScanning] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isPullingSheet, setIsPullingSheet] = useState(false);
-  const [manualLookup, setManualLookup] = useState('');
   const [audioCryPlaying, setAudioCryPlaying] = useState(false);
 
-  const activeDexLevel = masterTarget?.authorizedDexLevel ?? Math.min(3, Math.max(1, playerDexLevel || 1));
 
   // Pokédex browser state
   const [selectedGen, setSelectedGen] = useState<number | 'all'>('all');
@@ -223,8 +218,8 @@ export function DexTouchScreen({
     try {
       const target = await fetchMasterDexTarget();
       setMasterTarget(target);
-      setScan((current) => current?.target && (!target || target.lastUpdated !== current.target.lastUpdated ||
-        target.authorizedDexLevel !== current.target.authorizedDexLevel) ? undefined : current);
+      setScan((current) => current && target && target.lastUpdated === current.target.lastUpdated &&
+        target.authorizedDexLevel === current.target.authorizedDexLevel ? { ...current, target } : undefined);
       if (!silent) {
         pokelarAudio.playSuccessChirp();
       }
@@ -240,7 +235,7 @@ export function DexTouchScreen({
 
   useEffect(() => {
     loadMasterDexTarget(true);
-  }, [effectiveMasterSheetId, accessToken]);
+  }, [effectiveMasterSheetId, accessToken, hasMedModule]);
 
   useEffect(() => {
     const onFocus = () => {
@@ -254,7 +249,7 @@ export function DexTouchScreen({
       window.removeEventListener('focus', onFocus);
       document.removeEventListener('visibilitychange', onFocus);
     };
-  }, [effectiveMasterSheetId, accessToken]);
+  }, [effectiveMasterSheetId, accessToken, hasMedModule]);
 
   const [catalog, setCatalog] = useState<Awaited<ReturnType<typeof fetchMasterBootstrapFromCloudDb>>>();
   const [inspectSpecies, setInspectSpecies] = useState<PokemonSpeciesEntry>();
@@ -304,23 +299,11 @@ export function DexTouchScreen({
     setLookupError('');
     setScan(undefined);
     try {
-      const currentTarget = await fetchMasterDexTarget();
-      setMasterTarget(currentTarget);
-      const query = manualLookup.trim();
-      const target = query ? undefined : currentTarget ?? undefined;
-      if (!target && !query) throw new Error('Il Master deve selezionare un bersaglio, oppure cerca una specie.');
-      const species = target?.speciesProfile ?? (query || !target?.pokemon
-        ? await lookupSpecies(query || target?.pokemonName || target?.dexNumber || '', target?.dexNumber)
-        : undefined);
-      if (target?.speciesProfile) setCatalog(await fetchMasterBootstrapFromCloudDb());
-      const pokemonName = target?.pokemonName || species?.catalogName || species?.name;
-      if (!pokemonName) throw new Error('Specie assente nel catalogo MariaDB.');
-      setScan({ species, target });
-      await (onRecordDexScan ?? logDexScanInDb)({
-        pokemonName, dexNumber: species?.dexNumber ?? target?.dexNumber,
-        speciesId: species?.id ?? target?.speciesId ?? undefined,
-        dexLevelUsed: target?.authorizedDexLevel ?? activeDexLevel,
-      });
+      const { dexTarget } = await (onRecordDexScan ?? logDexScanInDb)();
+      const target = mapMasterDexTarget(dexTarget);
+      setMasterTarget(target);
+      setScan({ species: target.speciesProfile, target });
+      void fetchMasterBootstrapFromCloudDb().then(setCatalog);
       pokelarAudio.playSuccessChirp(true);
     } catch (error) {
       setLookupError(error instanceof Error ? error.message : String(error));
@@ -543,15 +526,6 @@ export function DexTouchScreen({
                 </div>
               </div>
             )}
-            <div className="flex flex-wrap items-center gap-3 rounded-xl border border-blue-500/30 bg-blue-950/30 p-3">
-              <span className="flex items-center gap-2 font-mono text-sm font-bold text-blue-300"><Shield size={16} /> DEX Livello {activeDexLevel}</span>
-              <label className="min-w-40 flex-1">
-                <span className="sr-only">Cerca una specie da scansionare</span>
-                <input className="w-full rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm" value={manualLookup}
-                  onChange={(event) => setManualLookup(event.target.value)} placeholder="Cerca una specie per nome o numero" />
-              </label>
-            </div>
-
             {/* Main Identification Action: SENZA LANCIO DADI */}
             <div className="pt-1">
               <button
@@ -576,7 +550,7 @@ export function DexTouchScreen({
             </div>
           </div>
 
-          {scan && <DexScanCard species={scan.species} target={scan.target} level={activeDexLevel}
+          {scan && <DexScanCard species={scan.species} target={hasMedModule === false ? { ...scan.target, currentHp: undefined } : scan.target} level={scan.target.authorizedDexLevel ?? 1}
             encyclopedias={catalog?.encyclopedias} audioPlaying={audioCryPlaying} onPlayCry={playPokemonCry} />}
         </div>
       )}
@@ -932,7 +906,7 @@ function DexScanCard({ species, target, level, encyclopedias, audioPlaying, onPl
   const rank = member?.rank || target?.rank;
   const hp = member?.hpMax ?? target?.sheetHp?.maxHp;
   const additionalStats = [
-    ['Precisione', member?.stats?.acc], ['Difesa', member?.stats?.def], ['Difesa speciale', member?.stats?.spDef],
+    ['Precisione', member?.stats?.acc], ['Difesa', member?.derived?.defense ?? member?.stats?.def], ['Difesa speciale', member?.derived?.specialDefense ?? member?.stats?.spDef],
     ['Grinta', member?.socialStats?.tough ?? member?.stats?.tou], ['Classe', member?.socialStats?.cool ?? member?.stats?.coo],
     ['Bellezza', member?.socialStats?.beauty ?? member?.stats?.bea], ['Grazia', member?.socialStats?.cute ?? member?.stats?.cut],
     ['Acume', member?.socialStats?.clever ?? member?.stats?.cle],
@@ -963,6 +937,10 @@ function DexScanCard({ species, target, level, encyclopedias, audioPlaying, onPl
       <div className="flex flex-wrap gap-2">{types.map((type) =>
         <span key={type} className="rounded-lg border border-rose-500/40 bg-slate-950 px-3 py-1.5 font-mono text-xs font-bold text-rose-300">{type}</span>)}</div>
     </header>
+
+    {target?.currentHp != null && <div className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-950/20 px-3 py-2 font-mono text-sm text-emerald-200">
+      <Heart size={16} /> MED · PS attuali <strong>{target.currentHp}</strong>
+    </div>}
 
     {target?.contextNotes && <div className="rounded-2xl border border-rose-500/40 bg-rose-950/30 p-4">
       <h4 className="flex items-center gap-2 font-mono text-sm font-bold text-rose-400"><Info size={16} /> CONTESTO INCONTRO SUL CAMPO (MASTER)</h4>
@@ -1000,8 +978,10 @@ function DexScanCard({ species, target, level, encyclopedias, audioPlaying, onPl
 
     <DexSection number={2} level={level} title="Biometria individuale, rank e vitali">
       {level >= 2 && <>
-        {member?.derived && <DerivedStatsPanel stats={Object.fromEntries(Object.entries(member.derived).filter(([key]) => !['evasion','physicalClash','specialClash','initiative','moveLimit','skillBonus'].includes(key)))} />}
-        <p className="rounded-xl border border-purple-500/30 bg-purple-950/20 p-3 font-mono">Rank <strong className="text-purple-300">{rank ?? '—'}</strong>{member?.derived?.maxHp == null && <span className="ml-4">PS massimi <strong>{hp ?? '—'}</strong></span>}</p>
+        <p className="rounded-xl border border-purple-500/30 bg-purple-950/20 p-3 font-mono">
+          Rank <strong className="text-purple-300">{rank ?? '—'}</strong>
+          <span className="ml-4">PS massimi <strong>{hp ?? '—'}</strong></span>
+        </p>
         {member?.stats && <div className="grid grid-cols-2 gap-2 xl:grid-cols-5">{dexAttributes.flatMap(({ key, label, icon, color }) => {
           const value = member.stats?.[key];
           return value == null ? [] : <AttributeDotRow key={key} label={label} icon={icon} baseDots={value} colorClass={color} />;
@@ -1041,8 +1021,6 @@ function DexScanCard({ species, target, level, encyclopedias, audioPlaying, onPl
             </div>;
           })}
         </div>
-        {member?.derived && <DerivedStatsPanel stats={{ evasion:member.derived.evasion, physicalClash:member.derived.physicalClash,
-          specialClash:member.derived.specialClash, initiative:member.derived.initiative }} />}
         <h4 className="font-mono font-bold text-amber-200">Skill individuali</h4>
         <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {member ? pokemonSkillGroups.flatMap((group) => group.keys).map((key) => <div key={key} className="flex justify-between rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm">

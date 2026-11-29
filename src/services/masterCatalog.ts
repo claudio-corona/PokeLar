@@ -1,4 +1,4 @@
-import type { PokemonNatureEntry } from '../types/pokelar';
+import type { MasterDexTarget as CloudDexTarget, PokemonNatureEntry } from '../types/pokelar';
 import type { ItalianAbilityEntry, ItalianItemEntry, ItalianMoveEntry } from '../data/encyclopediaData';
 import type { MagazzinoSilphItem } from '../data/pokeroleItemsDatabase';
 import { fetchMasterModuleFromCloudDb } from './cloudDbClient';
@@ -58,6 +58,7 @@ export interface MasterDexMoveEntry {
 
 export interface MasterDexTarget {
   authorizedDexLevel?: 1 | 2 | 3;
+  currentHp?: number;
   speciesId?: number | null;
   speciesProfile?: import('../types/pokelar').PokemonSpeciesEntry;
   pokemon?: import('../types/pokelar').DexPokemonDetails;
@@ -80,10 +81,13 @@ export interface MasterDexTarget {
 
 export async function fetchMasterDexTarget(): Promise<MasterDexTarget | null> {
   const target = (await fetchMasterModuleFromCloudDb('DEX', true))?.dexTarget;
-  if (!target) return null;
+  return target ? mapMasterDexTarget(target) : null;
+}
+
+export function mapMasterDexTarget(target: CloudDexTarget): MasterDexTarget {
   const dexLevel = target.dexLevel === 1 || target.dexLevel === 2 || target.dexLevel === 3 ? target.dexLevel : undefined;
   return {
-    authorizedDexLevel: target.authorizedDexLevel, speciesId: target.speciesId, speciesProfile: target.speciesProfile,
+    authorizedDexLevel: target.authorizedDexLevel, currentHp: target.currentHp, speciesId: target.speciesId, speciesProfile: target.speciesProfile,
     pokemon: target.pokemon, pokemonName: target.pokemonName, dexNumber: target.dexNumber, variant: target.variant ?? undefined,
     contextNotes: target.contextNotes ?? undefined, rank: target.rank ?? undefined, nature: target.nature ?? undefined,
     rankNature: target.rankNature ?? undefined, levelStatus: target.levelStatus ?? undefined,

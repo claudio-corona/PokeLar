@@ -7,7 +7,6 @@ import type {
   BorsaItem,
   CampaignConfigEntry,
   CloudTrainerBundle,
-  DexScanInput,
   ComMessageEntry,
   LocationEntry,
   MasterDexTarget,
@@ -165,13 +164,7 @@ export async function fetchMasterModuleFromCloudDb(
 } | null> {
   if (!getBackendSessionToken()) return null;
   const upper = moduleId.toUpperCase();
-  if (!forceRefresh && bootstrapSession === getBackendSessionToken() && cachedBootstrap && Date.now() - cachedBootstrapAt < 8_000) {
-    if (upper === 'DEX' && cachedBootstrap.dexTarget) {
-      return {
-        dexTarget: cachedBootstrap.dexTarget,
-        lastUpdated: cachedBootstrap.dexTarget.lastUpdated || ''
-      };
-    }
+  if (upper !== 'DEX' && !forceRefresh && bootstrapSession === getBackendSessionToken() && cachedBootstrap && Date.now() - cachedBootstrapAt < 8_000) {
     const mod = cachedBootstrap.moduleResponses[upper];
     if (mod) {
       return { tiers: mod.tiers, lastUpdated: mod.lastUpdated || '' };
@@ -282,9 +275,9 @@ export async function upsertMyPokedexEntryInDb(payload: {
   );
 }
 
-export async function logDexScanInDb(payload: DexScanInput) {
-  return apiRequest<{ trainerId: number | null; entry: CloudTrainerBundle['pokedexUpdates'][number] | null }>(
-    '/api/dex/scan', { method: 'POST', body: payload }
+export async function logDexScanInDb() {
+  return apiRequest<{ trainerId: number | null; entry: CloudTrainerBundle['pokedexUpdates'][number] | null; dexTarget: MasterDexTarget }>(
+    '/api/dex/scan', { method: 'POST' }
   );
 }
 

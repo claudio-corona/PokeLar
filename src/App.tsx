@@ -13,7 +13,7 @@ import { SilphDatasheetModal } from './components/SilphDatasheetModal';
 import { DiceSimulatorModal } from './components/DiceSimulatorModal';
 import { MasterAdminModal } from './components/MasterAdminModal';
 import { hasSecretBlackModule } from './utils/pokemonHelpers';
-import type { BorsaItem, CloudTrainerBundle, DexScanInput, PokedexEntry, PokemonMember, PokelarSheetConfig, TrainerStatus } from './types/pokelar';
+import type { BorsaItem, CloudTrainerBundle, PokedexEntry, PokemonMember, PokelarSheetConfig, TrainerStatus } from './types/pokelar';
 import {
   AuthUser, AuthGateState, initAuth, googleSignIn, logout, getInitialAssignedTrainerBundle, getBackendSessionToken, refreshSessionMe
 } from './services/googleAuth';
@@ -291,9 +291,11 @@ export default function App() {
     pokelarAudio.playSuccessChirp();
   };
 
-  const recordDexScan = async (scan: DexScanInput) => {
+  const recordDexScan = async () => {
     const session = getBackendSessionToken();
-    await applyPokedexResult(session, await logDexScanInDb(scan));
+    const result = await logDexScanInDb();
+    await applyPokedexResult(session, result);
+    return result;
   };
 
   const activePokemonCount = pokemonSquad.filter((p) => {

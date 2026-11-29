@@ -1,3 +1,4 @@
+import { pokemonTypeMatchups } from '../data/typeEffectiveness';
 import { useEffect, useState, type ReactNode } from 'react';
 import { fetchMasterBootstrapFromCloudDb, type CloudMasterBootstrap } from '../services/cloudDbClient';
 import { findPokemonNature } from '../services/pokeroleEngine';
@@ -6,27 +7,29 @@ import { canonicalSkill, pokemonSkillGroups, skillLabel, skillValue } from '../d
 import { EditorTabs, FieldGroup, masterField, NumberStepper, RecordFields } from './MasterRecordFields';
 
 type Data = Record<string, unknown>;
-const blank = (keys: string) => Object.fromEntries(keys.split(' ').map((key) => [key, null]));
 const pokemonGroups: { title: string; defaults: Data }[] = [
   { title: 'Scheda Pokémon', defaults: {
     name: '', nickname: null, species: '', formName: null, dexNumber: null, gender: null, types: 'Normale',
     rank: 'Starter', level: '1', size: null, slotNumber: null, isReserve: false,
   }},
   { title: 'Parametri vitali', defaults: {
-    hpCurrent: 4, hpMax: 4, hpBase: null, willCurrent: 4, willMax: 4, willBase: null,
+    hpCurrent: null, hpBase: null, willCurrent: null,
     statusCondition: 'Sano', hungerPercent: 100, happinessPercent: 100, happiness: null, loyalty: null,
   }},
   { title: 'Altri dettagli', defaults: {
     spriteUrl: null, evolutionLine: null,
     learnsetSummary: null, notes: null, masterNotes: null, modifiers: {},
-    typeMatchups: { veryWeak: [], weak: [], resist: [], veryResisted: [], immune: [] },
   }},
 ];
-const statGroups = [
-  { key: 'stats', label: 'Attributi e statistiche', defaults: { ...blank('str dex vit spe ins acc def spDef evasion clashP clashS'), initiative: '' } },
-  { key: 'attrLimits', label: 'Limiti attributi', defaults: blank('strMax dexMax vitMax speMax insMax') },
-  { key: 'socialStats', label: 'Statistiche sociali', defaults: blank('tough cool beauty cute clever') },
-];
+const attributeLabels = { str: 'Forza', dex: 'Destrezza', vit: 'Vitalità', spe: 'Speciale', ins: 'Intuito', acc: 'Precisione' };
+const socialLabels = { tough: 'Grinta', cool: 'Classe', beauty: 'Bellezza', cute: 'Grazia', clever: 'Acume' };
+const matchupLabels = { veryWeak: 'Debolezze 4×', weak: 'Debolezze 2×', resist: 'Resistenze ½×', veryResisted: 'Resistenze ¼×', immune: 'Immunità' };
+
+function numberOrNull(value: unknown): number | null {
+  if (value == null || value === '') return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
 
 function pick(data: Data, defaults: Data): Data {
   return Object.fromEntries(Object.entries(defaults).map(([key, value]) => {
@@ -80,8 +83,22 @@ export function MasterPokemonFields({ data, onChange, ownerField, spriteField }:
   const skills = (data.skills ?? {}) as Data;
   const socialKeys = { tough: 'tou', cool: 'coo', beauty: 'bea', cute: 'cut', clever: 'cle' };
   const legacyStats = (data.stats ?? {}) as Data;
-  const socialStats = { ...Object.fromEntries(Object.entries(socialKeys).map(([key, legacy]) => [key, legacyStats[legacy] ?? null])), ...(data.socialStats as Data | undefined) };
+  const selectedSpecies = catalog?.species.find((species) => species.id === data.speciesId);
+  const socialStats = (data.socialStats ?? {}) as Data;
+  const savedLimits = (data.attrLimits ?? {}) as Data;
+  const attributeMinimum = (key: string) => numberOrNull(selectedSpecies?.baseStats?.[key]) ?? (key === 'acc' ? null : 1);
+  const socialMinimum = (key: keyof typeof socialKeys) => numberOrNull(selectedSpecies?.socialBase?.[key] ??
+    selectedSpecies?.socialBase?.[socialKeys[key]]) ?? 1;
+  const attr = (key: string) => numberOrNull(legacyStats[key]) ?? attributeMinimum(key);
+  const limit = (key: string) => numberOrNull(savedLimits[key + 'Max'] ?? savedLimits[key] ??
+    selectedSpecies?.attrLimits?.[key + 'Max'] ?? selectedSpecies?.attrLimits?.[key]);
   const write = (patch: Data) => onChange({ ...data, ...patch });
+  const typeMatchups = pokemonTypeMatchups(String(data.types ?? 'Normale'));
+  const rank = String(data.rank ?? '').trim().toLowerCase();
+  const rankBonus = ['master', 'champion', 'maestro', 'campione'].includes(rank) ? 3 : 0;
+  const hpBase = numberOrNull(selectedSpecies?.baseHp ?? data.hpBase);
+  const hpMax = hpBase == null ? numberOrNull(data.hpMax) ?? 4 : Math.max(1, hpBase + (attr('vit') ?? 0) + rankBonus);
+  const willMax = (attr('ins') ?? 0) + 3 + rankBonus;
 
   return <div className="space-y-3">
     <EditorTabs tabs={['Generali', 'Attributi', 'Skill', 'Salute e TP', 'Mosse', 'Abilità', 'Strumenti', 'Note']} active={tab} onSelect={setTab} />
@@ -112,6 +129,7 @@ export function MasterPokemonFields({ data, onChange, ownerField, spriteField }:
             const inheritedName = entry.catalogName || entry.name;
             const patch: Data = {
               speciesId: entry.id, species: inheritedName, formName: entry.formName ?? null, dexNumber: entry.dexNumber,
+              types: entry.types.join(' / ') || 'Normale',
             };
             if (!data.name || data.name === (previous?.catalogName || previous?.name)) patch.name = inheritedName;
 
@@ -121,7 +139,7 @@ export function MasterPokemonFields({ data, onChange, ownerField, spriteField }:
                 [/^(str|dex|vit|spe|ins)$/.test(key) ? key + 'Max' : key, value]
               ));
               Object.assign(patch, {
-                types: entry.types.join(' / ') || 'Normale', spriteUrl: entry.spriteUrl ?? null,
+                spriteUrl: entry.spriteUrl ?? null,
                 stats: entry.baseStats ?? {}, attrLimits: limits, socialStats: entry.socialBase ?? {},
                 hpBase: entry.baseHp ?? null, evolutionLine: entry.evolution?.description ?? null,
                 notes: entry.notes ?? null,
@@ -143,19 +161,43 @@ export function MasterPokemonFields({ data, onChange, ownerField, spriteField }:
     {(tab === 'Generali' || tab === 'Salute e TP') && (() => {
       const group = pokemonGroups[tab === 'Generali' ? 0 : 1];
       return <FieldGroup title={group.title}>
+        {tab === 'Salute e TP' && <p className="font-mono text-sm text-cyan-200">PS massimi · {hpMax} <span className="ml-4">Volontà massima · {willMax}</span></p>}
         <RecordFields data={pick(data, group.defaults)}
           onChange={(patch) => write({ ...patch, ...(patch.species !== undefined && patch.species !== data.species ? { speciesId: null } : {}) })} />
       </FieldGroup>;
     })()}
-    {tab === 'Attributi' && statGroups.map(({ key, label, defaults }) => {
-      const original = (data[key] ?? {}) as Data;
-      const displayed = key === 'stats' ? Object.fromEntries(Object.entries(original).filter(([stat]) => !Object.values(socialKeys).includes(stat))) :
-        key === 'socialStats' ? socialStats : original;
-      return <FieldGroup key={key} title={label}>
-        <RecordFields data={{ ...defaults, ...displayed }}
-          onChange={(value) => write({ [key]: Object.fromEntries(Object.entries({ ...original, ...value }).filter(([, entry]) => entry !== null)) })} />
-      </FieldGroup>;
-    })}
+    {tab === 'Generali' && <FieldGroup title="Debolezze, resistenze e immunità">
+      <dl className="grid gap-2 sm:grid-cols-2">
+        {Object.entries(typeMatchups).map(([key, values]) => <div key={key} className="rounded-lg border border-slate-800 bg-slate-950 p-2 text-sm">
+          <dt className="text-cyan-200">{matchupLabels[key as keyof typeof matchupLabels]}</dt>
+          <dd>{values.join(', ') || '—'}</dd>
+        </div>)}
+      </dl>
+    </FieldGroup>}
+    {tab === 'Attributi' && <>
+      <FieldGroup title="Attributi">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {Object.entries(attributeLabels).map(([key, label]) => <NumberStepper key={key} label={label}
+            min={attributeMinimum(key) ?? 0} value={attr(key)}
+            onChange={(value) => write({ stats: { ...legacyStats, [key]: value ?? attributeMinimum(key) } })} />)}
+        </div>
+      </FieldGroup>
+      <FieldGroup title="Statistiche sociali">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {(Object.keys(socialLabels) as (keyof typeof socialLabels)[]).map((key) =>
+            <NumberStepper key={key} label={socialLabels[key]} min={socialMinimum(key)}
+              value={numberOrNull(socialStats[key] ?? socialStats[socialKeys[key]] ?? legacyStats[socialKeys[key]]) ?? socialMinimum(key)}
+              onChange={(value) => write({ socialStats: { ...socialStats, [key]: value ?? socialMinimum(key) } })} />)}
+        </div>
+      </FieldGroup>
+      <FieldGroup title="Limiti attributi">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {Object.entries(attributeLabels).filter(([key]) => key !== 'acc').map(([key, label]) =>
+            <NumberStepper key={key} label={`${label} max`} min={attributeMinimum(key) ?? 1} value={limit(key)}
+              onChange={(value) => write({ attrLimits: { ...savedLimits, [key + 'Max']: value } })} />)}
+        </div>
+      </FieldGroup>
+    </>}
     {tab === 'Skill' && <FieldGroup title="Skill Pokémon">
       {pokemonSkillGroups.map((group) => <div key={group.label}>
         <h3 className="mb-1 text-sm text-slate-300">{group.label}</h3>

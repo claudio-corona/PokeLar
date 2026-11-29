@@ -1,3 +1,4 @@
+import { TypeEffectivenessChart } from './TypeEffectivenessChart';
 import { useState, useMemo } from 'react';
 import { SilphLogo } from './SilphLogo';
 import { 
@@ -79,7 +80,7 @@ function ItemSpriteIcon({ src, alt }: { src?: string; alt: string }) {
   );
 }
 
-export type DatasheetTab = 'hardware' | 'items' | 'warehouse' | 'mensa' | 'moves' | 'abilities';
+export type DatasheetTab = 'hardware' | 'items' | 'warehouse' | 'mensa' | 'moves' | 'abilities' | 'weaknesses';
 export type DatasheetViewMode = 'datasheet' | 'items_catalog';
 
 interface SilphDatasheetModalProps {
@@ -597,6 +598,14 @@ export function SilphDatasheetModal({
               <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-900 border border-slate-700 text-slate-300">
                 {activeAbilities.length}
               </span>
+            </button>
+            <button type="button" onClick={() => { pokelarAudio.playClick(); setActiveTab('weaknesses'); }}
+              aria-pressed={activeTab === 'weaknesses'}
+              className={`flex items-center gap-2 rounded-lg px-3.5 py-2 font-mono text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${activeTab === 'weaknesses'
+                ? 'border border-cyan-500/50 bg-cyan-500/20 text-cyan-200'
+                : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200'}`}>
+              <Layers className="h-4 w-4 text-cyan-300" />
+              <span>Schema Debolezze</span>
             </button>
           </>
         )}
@@ -1921,6 +1930,8 @@ export function SilphDatasheetModal({
       {/* ==================================================================== */}
       {/* TAB 4: ENCICLOPEDIA ABILITÀ (Italiano con Trigger, Meccaniche GDR)    */}
       {/* ==================================================================== */}
+      {activeTab === 'weaknesses' && <TypeEffectivenessChart />}
+
       {activeTab === 'abilities' && (
         <div className="space-y-4 animate-fadeIn">
           {/* Search & Type Filter */}
