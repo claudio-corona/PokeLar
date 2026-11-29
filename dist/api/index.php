@@ -707,10 +707,6 @@ if ($method === 'POST' && preg_match('#^/archive/(\d+)/copy$#', $route, $m)) {
     if ($targetTid <= 0) {
         pokelar_json(400, ['ok' => false, 'error' => 'Nessun allenatore destinatario valido.']);
     }
-    if ($user['role'] !== 'master' && $targetTid !== $callerTid && (int) $src['owner_trainer_id'] !== $callerTid) {
-        pokelar_json(403, ['ok' => false, 'error' => 'Solo il proprietario può condividere il documento.']);
-    }
-
     $chkTr = $pdo->prepare('SELECT id FROM trainers WHERE id = ? AND is_archived = 0 LIMIT 1');
     $chkTr->execute([$targetTid]);
     if ($chkTr->fetchColumn() === false) {
@@ -718,17 +714,41 @@ if ($method === 'POST' && preg_match('#^/archive/(\d+)/copy$#', $route, $m)) {
     }
 
     $customTitle = trim((string) ($body['customTitle'] ?? ''));
-    $finalTitle = $customTitle !== '' ? $customTitle : ($src['title'] . ' (Copia)');
+    $finalTitle = $customTitle !== '' ? mb_substr($customTitle, 0, 255) : mb_substr($src['title'], 0, 247) . ' (Copia)';
+    $storagePath = null;
+    $destination = null;
+    $fileSize = null;
+    if (!empty($src['storage_path'])) {
+        $source = pokelar_resolve_safe_upload_path($cfg, $src['storage_path']);
+        if ($source === null) {
+            pokelar_json(404, ['ok' => false, 'error' => 'Il file originale non è disponibile.']);
+        }
+        $filename = bin2hex(random_bytes(16));
+        $storagePath = 'archive/' . $filename;
+        $destination = pokelar_ensure_uploads_dir($cfg, 'archive') . '/' . $filename;
+        if (!copy($source, $destination) || !chmod($destination, 0640)) {
+            if (is_file($destination)) unlink($destination);
+            pokelar_json(500, ['ok' => false, 'error' => 'Impossibile salvare la copia del file.']);
+        }
+        $fileSize = filesize($destination);
+    } elseif (trim((string) ($src['content_text'] ?? '')) === '' && !empty($src['external_url'])) {
+        pokelar_json(409, ['ok' => false, 'error' => 'Carica il file in ARCHIVE prima di inviarne una copia.']);
+    }
 
-    $ins = $pdo->prepare(
-         'INSERT INTO archive_documents (owner_trainer_id, title, category, folder_label, description, content_type, content_text, storage_path, original_filename, file_size_bytes, copied_from_doc_id, created_by_email)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-    );
-    $ins->execute([
-        $targetTid, $finalTitle, $src['category'], $src['folder_label'], $src['description'],
-        $src['content_type'], $src['content_text'], $src['storage_path'], $src['original_filename'],
-        $src['file_size_bytes'], $srcId, $user['email'],
-    ]);
+    try {
+        $ins = $pdo->prepare(
+            "INSERT INTO archive_documents (owner_trainer_id, title, category, folder_label, description, content_type, content_text, storage_path, original_filename, file_size_bytes, copied_from_doc_id, created_by_email, visibility)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'restricted')"
+        );
+        $ins->execute([
+            $targetTid, $finalTitle, $src['category'], $src['folder_label'], $src['description'],
+            $src['content_type'], $src['content_text'], $storagePath, $src['original_filename'],
+            $fileSize === false ? null : $fileSize, $srcId, $user['email'],
+        ]);
+    } catch (Throwable $error) {
+        if ($destination !== null && is_file($destination)) unlink($destination);
+        throw $error;
+    }
     pokelar_json(201, ['ok' => true, 'id' => (int) $pdo->lastInsertId()]);
 }
 
