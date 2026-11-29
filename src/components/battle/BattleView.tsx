@@ -69,6 +69,7 @@ export function CombatantCard({ combatant, battle, selected, master, onSelect }:
     </div>
     {p && <div className="mt-2 grid grid-cols-2 gap-2"><VitalBar label="PS" value={p.hpCurrent ?? 0} total={p.hpMax ?? 0} />
       <VitalBar label="VOL" value={p.willCurrent ?? 0} total={p.willMax ?? 0} will /></div>}
+    {!p && combatant.will && <div className="mt-2"><VitalBar label="VOL" value={combatant.will.current} total={combatant.will.max} will /></div>}
     <div className="mt-2 flex flex-wrap items-center gap-2 font-mono text-[10px] text-slate-400">
       <span>INI {combatant.initiative ?? '—'}</span>{p && <><span>{p.rank}</span><span>{p.statusCondition}</span><span>Azioni {count}</span></>}
     </div>
@@ -105,9 +106,12 @@ export function CombatantDetails({ combatant }: { combatant: Combatant }) {
 export function RollLine({ roll }: { roll: Roll }) {
   return <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-300">
     {roll.formula && <span>{roll.formula}</span>} <span className="font-mono text-cyan-200">{roll.pool}d6 · {roll.successes} successi
-      {roll.automatic ? ` + ${roll.automatic} automatici` : ''} · soglia {roll.difficulty}</span>
+      {roll.automatic ? ` + ${roll.automatic} automatici` : ''}{roll.painPenalty ? ` − ${roll.painPenalty} dolore` : ''} · soglia {roll.difficulty}</span>
     {roll.faces.map((die,index) => <span key={index} className={`grid size-6 place-items-center rounded border font-mono ${die >= 4 ? 'border-emerald-500/40 bg-emerald-950 text-emerald-200' : 'border-slate-700 bg-slate-800'}`}>{die}</span>)}
     <span>{roll.mode === 'digital' ? 'Digitale' : roll.mode === 'physical' ? 'Dadi fisici' : 'Manuale'}</span>
+    {roll.willReroll && <span className="text-cyan-300">Dado ritirato {roll.willReroll.from} → {roll.willReroll.to}</span>}
+    {roll.willFate && <span className="text-cyan-300">Destino forzato</span>}
+    {roll.chanceDie && <span className="text-amber-300">Chance Die</span>}
   </div>;
 }
 
@@ -122,6 +126,8 @@ export function BattleLog({ battle }: { battle: Battle }) {
         {Boolean(event.details?.damageRoll) && <RollLine roll={event.details?.damageRoll as Roll} />}
         {event.details && 'effect' in event.details && <p>Efficacia · {event.details.effect === null ? 'immune' : String(event.details.effect)}</p>}
         {event.applied && <p>PS {event.applied.before} → {event.applied.after}</p>}
+        {event.will && <p className="font-mono text-cyan-200">Volontà {event.will.before} → {event.will.after}
+          {event.will.after === 0 && <span className="text-amber-200"> · Svenimento a fine scena</span>}</p>}
       </li>)}</ol>
   </section>;
 }

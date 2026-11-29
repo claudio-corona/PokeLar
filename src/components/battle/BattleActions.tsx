@@ -5,9 +5,10 @@ import { masterField } from '../MasterRecordFields';
 import { emptyRoll, isSupportMove, type Battle, type Combatant, type Roll } from './battleModel';
 import { RollLine, tacticalButton, tacticTitle, TypeBadge } from './BattleView';
 import { fetchMasterBootstrapFromCloudDb, type CloudMasterBootstrap } from '../../services/cloudDbClient';
+import { BattleWillControls, WillFateButton } from './BattleWill';
 
-export function RollEditor({ roll, onChange, title = 'Lancio', fixedPool = false, damage = false, requireSuccesses = false }: {
-  roll: Roll; onChange: (roll: Roll) => void; title?: string; fixedPool?: boolean; damage?: boolean; requireSuccesses?: boolean;
+export function RollEditor({ roll, onChange, title = 'Lancio', fixedPool = false, damage = false, requireSuccesses = false, willReroll = false, allowWill = false }: {
+  roll: Roll; onChange: (roll: Roll) => void; title?: string; fixedPool?: boolean; damage?: boolean; requireSuccesses?: boolean; willReroll?: boolean; allowWill?: boolean;
 }) {
   return <fieldset className="space-y-2 rounded-xl border border-slate-800 bg-slate-950 p-2">
     <legend className="px-1 font-mono text-xs text-cyan-300"><Dices size={14} className="inline" /> {title}</legend>
@@ -24,9 +25,20 @@ export function RollEditor({ roll, onChange, title = 'Lancio', fixedPool = false
       </div>
       <input className={masterField} aria-label="Facce dei dadi" value={roll.faces.join(' ')} inputMode="numeric"
         onChange={(e) => onChange({...roll,faces:(e.target.value.match(/[1-6]/g) ?? []).map(Number)})} />
+      {willReroll && roll.faces.some((face) => face < 4) && <label className="mt-1 block text-xs text-cyan-200">Nuovo risultato del dado fallito
+        <select className={masterField} value={roll.willRerollFace ?? ''} onChange={(e) => onChange({ ...roll, willRerollFace: Number(e.target.value) || undefined })}>
+          <option value="">Registra il dado ritirato</option>{[1,2,3,4,5,6].map((face) => <option key={face}>{face}</option>)}
+        </select>
+      </label>}
     </div>}
-    {roll.mode === 'successes' && <label className="block text-xs">Successi effettivi
-      <input className={masterField} type="number" min={0} max={100} value={roll.successes ?? ''} required={requireSuccesses} onChange={(e) => onChange({...roll,successes:e.target.value === '' && requireSuccesses ? undefined : Number(e.target.value)})} /></label>}
+    {roll.mode === 'successes' && <>
+      <label className="block text-xs">Successi effettivi
+        <input className={masterField} type="number" min={0} max={100} value={roll.successes ?? ''} required={requireSuccesses} onChange={(e) => onChange({...roll,successes:e.target.value === '' && requireSuccesses ? undefined : Number(e.target.value)})} />
+      </label>
+      {allowWill && <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={Boolean(roll.chanceDie)}
+        onChange={(e) => onChange({ ...roll, chanceDie: e.target.checked })} /> Risultato di un Chance Die</label>}
+      {willReroll && !roll.chanceDie && <p className="text-xs text-slate-400">Includi il risultato del dado ritirato al tavolo.</p>}
+    </>}
     <input className={masterField} aria-label="Formula del lancio" placeholder="Formula del lancio" value={roll.formula} onChange={(e) => onChange({...roll,formula:e.target.value})} />
   </fieldset>;
 }
@@ -34,9 +46,10 @@ export function RollEditor({ roll, onChange, title = 'Lancio', fixedPool = false
 const pokemonActions = [['move','Mossa'],['evade','Evasione'],['clash','Contrasto fisico'],['specialClash','Contrasto speciale'],['react','Reazione'],['held','Strumento tenuto'],['pass','Passa']];
 const trainerActions = [['command','Comando'],['item','Strumento'],['capture','Cattura'],['switch','Cambio'],['withdraw','Ritiro'],['skill','Skill'],['flee','Fuga'],['other','Altra azione']];
 
-export function isRollReady(roll: Roll) {
+export function isRollReady(roll: Roll, willReroll = false) {
   if (roll.mode === 'successes') return roll.successes != null;
-  if (roll.mode === 'physical') return roll.pool > 0 && roll.faces.length === roll.pool;
+  if (roll.mode === 'physical') return roll.pool > 0 && roll.faces.length === roll.pool &&
+    (!willReroll || roll.willRerollFace != null || roll.faces.every((face) => face >= 4));
   return roll.pool > 0;
 }
 
@@ -59,11 +72,17 @@ export function BattleActions({ battle, combatant, execute, busy }: { battle: Ba
   const book = move ? findMatchingMoveInEncyclopedia(move.name,catalog?.moves ?? []) : undefined;
   const movePick = ['move','clash','specialClash'].includes(kind);
   const itemPick = kind === 'item' || kind === 'capture';
+  const willReroll = combatant.will?.roundMode === 'reroll';
   const targetsAvailable = battle.state.participants.filter((target) => kind === 'switch'
     ? !target.active && target.own && Boolean(target.pokemon) : target.active && (kind !== 'move' || target.isPokemon || Boolean(target.pokemon)));
   const purpose = [ ...(combatant.pokemon ? pokemonActions : []), ...trainerActions ];
   const changeKind = (next: string) => {
-    setKind(next); setTargets([]); setNote(''); setWithRoll(false); setReaction(''); setRoll(emptyRoll);
+    const derived = combatant.pokemon?.derived;
+    const defense = next === 'evade' ? { pool: derived?.evasion, formula: 'Destrezza + Evasione' }
+      : next === 'clash' ? { pool: derived?.physicalClash, formula: 'Forza + Contrasto' }
+        : next === 'specialClash' ? { pool: derived?.specialClash, formula: 'Speciale + Contrasto' } : null;
+    setKind(next); setTargets([]); setNote(''); setWithRoll(Boolean(defense)); setReaction('');
+    setRoll(defense ? {...emptyRoll, mode:'digital', pool:defense.pool ?? 0, formula:defense.formula, successes:undefined} : emptyRoll);
   };
   const pools = move && combatant.pokemon ? [
     explainPokeroleMoveDicePool({formula: move.accuracyFormula ?? book?.accuracyFormula, stats:combatant.pokemon.stats, skills:combatant.pokemon.skills}),
@@ -71,16 +90,23 @@ export function BattleActions({ battle, combatant, execute, busy }: { battle: Ba
       powerHint: book?.power}),
   ] : [];
   const canSend = (!movePick || moveId > 0) && (!itemPick || inventory > 0) && (kind !== 'capture' || targets.length === 1)
-    && (kind !== 'move' || targets.some((key) => targetsAvailable.some((target) => target.key === key)) && isRollReady(accuracy));
+    && (kind !== 'move' || targets.some((key) => targetsAvailable.some((target) => target.key === key)) && isRollReady(accuracy, willReroll))
+    && (kind === 'move' || !withRoll || isRollReady(roll, willReroll));
   const notes = new Map((catalog?.movePropertyNotes ?? []).map((item) => [normalizeMoveProperty(item.label),item.comment]));
   return <form className="space-y-2" onSubmit={async (e) => {
     e.preventDefault();
     if (!canSend || busy) return;
     const ok = await execute('submit',{kind,key:combatant.key,moveId,note,targets,inventoryId:inventory,quantity:qty,
       reactionTo:reaction || undefined,roll:kind === 'move' ? accuracy : withRoll ? roll : undefined});
-    if (ok) { setNote(''); setTargets([]); setWithRoll(false); }
+    if (ok) {
+      setNote(''); setTargets([]);
+      setWithRoll(['evade','clash','specialClash'].includes(kind));
+      setRoll((current) => ({ ...current, faces: [], willRerollFace: undefined, chanceDie: undefined }));
+      setAccuracy((current) => ({ ...current, faces: [], successes: undefined, willRerollFace: undefined, chanceDie: undefined }));
+    }
   }}>
     <h4 className={tacticTitle}><Swords size={16} /> Azioni · {combatant.name}</h4>
+    <BattleWillControls combatant={combatant} execute={execute} busy={busy} />
     <div className="flex flex-wrap gap-1">{purpose.map(([value,label]) => <button key={value} type="button"
       className={`${tacticalButton} ${value===kind?'border-cyan-300 bg-cyan-900':''}`} aria-pressed={value===kind} onClick={() => changeKind(value)}>{label}</button>)}</div>
     {movePick && <label className="block text-xs">Mossa appresa
@@ -127,9 +153,9 @@ export function BattleActions({ battle, combatant, execute, busy }: { battle: Ba
         {(battle.state.reactable ?? Object.values(battle.state.pending).filter((action) => action.key !== combatant.key)).map((action) => <option key={action.id} value={action.id}>{action.label}</option>)}
       </select></label>}
     <label className="block text-xs">Nota per il Master<input className={masterField} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} /></label>
-    {kind === 'move' ? move && targets.length > 0 && <RollEditor title="1 · Tiro di precisione obbligatorio" roll={accuracy} onChange={setAccuracy} requireSuccesses /> :
+    {kind === 'move' ? move && targets.length > 0 && <RollEditor title="1 · Tiro di precisione obbligatorio" roll={accuracy} onChange={setAccuracy} requireSuccesses willReroll={willReroll} allowWill={Boolean(combatant.will)} /> :
       <><label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={withRoll} onChange={(e) => setWithRoll(e.target.checked)} /> Aggiungi un lancio</label>
-      {withRoll && <RollEditor roll={roll} onChange={setRoll} />}</>}
+      {withRoll && <RollEditor roll={roll} onChange={setRoll} willReroll={willReroll} allowWill={Boolean(combatant.will)} />}</>}
     <button type="submit" className={tacticalButton} disabled={!canSend || busy || battle.status !== 'active'}>
       {kind === 'move' ? <Dices size={15} /> : <Send size={15} />}
       {kind === 'move' ? accuracy.mode === 'digital' ? 'Tira precisione e registra mossa' : 'Registra precisione e mossa' : 'Invia al Master'}
@@ -139,6 +165,7 @@ export function BattleActions({ battle, combatant, execute, busy }: { battle: Ba
         ? action.roll.passed ? 'Precisione riuscita · in attesa del Master' : 'Precisione fallita · in attesa del Master'
         : 'in attesa'}
       {action.roll && <RollLine roll={action.roll} />}
+      <WillFateButton action={action} combatant={combatant} execute={execute} busy={busy} />
     </div>)}
   </form>;
 }

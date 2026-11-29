@@ -7,6 +7,7 @@ import { masterField } from '../MasterRecordFields';
 import { explainPokeroleMoveDicePool } from '../../data/encyclopediaData';
 import { getPokemonSpriteUrl } from '../../utils/pokemonHelpers';
 import { BattleActions, isRollReady, RollEditor } from './BattleActions';
+import { WillFateButton } from './BattleWill';
 import { BattleField, BattleHeaderCard, BattleLog, CombatantCard, CombatantDetails, RollLine, tacticalButton, tacticalPanel, tacticTitle } from './BattleView';
 import { battleEndpoint, emptyRoll, isSupportMove, sendBattle, statuses, type Battle, type BattleHeader, type Combatant, type Pending, type Roll } from './battleModel';
 
@@ -280,7 +281,11 @@ function ParticipantControls({ combatant, run, busy }: { combatant: Combatant; r
     <form className="space-y-2" onSubmit={(event) => {
       event.preventDefault();
       void run('participant',{key:combatant.key,initiative,appearance:description,publicName:identity,visible,modifier,
-        ...(combatant.pokemon ? {hp,will,condition} : {})});
+        ...(combatant.pokemon ? {
+          hp: hp !== combatant.pokemon.hpCurrent ? hp : undefined,
+          will: will !== combatant.pokemon.willCurrent ? will : undefined,
+          condition: condition !== (combatant.pokemon.statusCondition ?? 'Sano') ? condition : undefined,
+        } : {})});
     }}>
       <div className="grid grid-cols-2 gap-2 text-xs">
         {combatant.pokemon && <>
@@ -322,7 +327,9 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
   const isDeployment = action?.kind === 'deploy';
   const isMove = action?.kind === 'move';
   const support = isMove && isSupportMove(action.move?.category);
-  const attacker = battle.state.participants.find((item) => item.key === action?.key)?.pokemon;
+  const actingCombatant = battle.state.participants.find((item) => item.key === action?.key);
+  const attacker = actingCombatant?.pokemon;
+  const willReroll = actingCombatant?.will?.roundMode === 'reroll';
   const estimateAccuracy = explainPokeroleMoveDicePool({formula:action?.move?.accuracyFormula ?? undefined,stats:attacker?.stats,skills:attacker?.skills});
   const [precision,setPrecision] = useState<Roll>({...emptyRoll,mode:'digital',pool:Math.max(0,estimateAccuracy?.total ?? action?.move?.accuracyDice ?? 0),
     successes:undefined,formula:action?.move?.accuracyFormula ?? ''});
@@ -361,6 +368,7 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
       setLabel(''); setNote(''); setDamage(''); setHeal('');
     } }}>
       {!isMove && action?.roll && <RollLine roll={action.roll} />}
+      {!isMove && <WillFateButton action={action} combatant={actingCombatant} execute={run} busy={busy} />}
       {action?.reactionTo && <p className="text-xs text-amber-300">Risposta difensiva · {Object.values(battle.state.pending).find((entry) => entry.id === action.reactionTo)?.label ?? 'azione registrata'}</p>}
       {action?.note && <p className="text-xs text-slate-300">{action.note}</p>}
       {!action && <label className="block text-xs">Combattente<select className={masterField} value={source} onChange={(e) => setSource(e.target.value)}>
@@ -374,9 +382,10 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
           <h5 className="font-mono font-bold text-cyan-300">1 · Precisione</h5>
           {action.roll && <><RollLine roll={action.roll} /><p className={passed ? 'text-sm text-emerald-300' : 'text-sm text-rose-300'}>
             {passed ? 'Precisione riuscita' : 'Precisione fallita'}</p></>}
+          <WillFateButton action={action} combatant={actingCombatant} execute={run} busy={busy} />
           {needsPrecision && <>
-            {!action.roll && <RollEditor roll={precision} onChange={setPrecision} requireSuccesses />}
-            <button type="button" className={tacticalButton} disabled={busy || !target || (!action.roll && !isRollReady(precision))}
+            {!action.roll && <RollEditor roll={precision} onChange={setPrecision} requireSuccesses willReroll={willReroll} allowWill={Boolean(actingCombatant?.will)} />}
+            <button type="button" className={tacticalButton} disabled={busy || !target || (!action.roll && !isRollReady(precision, willReroll))}
               onClick={() => void stage('roll_accuracy')}><Dices size={15} /> {action.roll ? 'Associa bersaglio' : precision.mode === 'digital' ? 'Tira precisione' : 'Registra precisione'}</button>
           </>}
         </section>

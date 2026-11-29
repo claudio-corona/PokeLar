@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { Crosshair, Plus, RadioTower } from 'lucide-react';
-import { BattleActions, RollEditor } from './BattleActions';
+import { BattleActions, isRollReady, RollEditor } from './BattleActions';
 import { BattleField, BattleHeaderCard, BattleLog, CombatantCard, CombatantDetails, tacticalButton, tacticalPanel, tacticTitle } from './BattleView';
 import { emptyRoll, sendBattle, type Battle, type Roll } from './battleModel';
 import { masterField } from '../MasterRecordFields';
@@ -65,9 +65,9 @@ export function BattlePlayer({ battle, installed, onModule }: { battle: Battle; 
             {module==='DEX' && <label className="block text-xs">Bersaglio scansione<select className={masterField} value={target} onChange={(e) => setTarget(e.target.value)}>
               <option value="">Soggetto sul campo</option>{battle.state.participants.filter((entry) => entry.active && entry.isPokemon).map((entry) =>
                 <option key={entry.key} value={entry.key}>{entry.own ? entry.name : entry.publicName}</option>)}</select></label>}
-            {mode==='check' && <RollEditor roll={roll} onChange={setRoll} />}
+            {mode==='check' && <RollEditor roll={roll} onChange={setRoll} willReroll={selected.will?.roundMode === 'reroll'} allowWill={Boolean(selected.will)} />}
             {module && <button className={tacticalButton} type="button"
-              disabled={busy || (module==='DEX' && !target)} onClick={async () => {
+              disabled={busy || (module==='DEX' && !target) || (mode==='check' && !isRollReady(roll, selected.will?.roundMode === 'reroll'))} onClick={async () => {
                 const granted = battle.state.moduleGrants?.includes(module);
                 if (granted) { onModule(module,target); return; }
                 if (await execute('submit',{key:selected.key,kind:'module',module,targets:target ? [target] : [],roll:mode==='check' ? roll : undefined})) {
