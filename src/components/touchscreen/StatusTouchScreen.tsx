@@ -660,11 +660,12 @@ export function StatusTouchScreen({
                         onLaunchCustomDice(`Prova ${sk.name} (Pool: ${pool}d6)`, pool, 'status');
                       }
                     }}
-                    className="w-full flex items-center justify-between p-1.5 rounded hover:bg-slate-800/80 text-left transition-colors cursor-pointer group"
+                    className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-start gap-2 rounded p-1.5 text-left transition-colors hover:bg-slate-800/80 cursor-pointer group"
+                    title={`${sk.baseAttrName} ${sk.baseAttrVal} + ${sk.name} ${sk.value} = ${pool}d6`}
                   >
-                    <span className="text-slate-300 group-hover:text-rose-300 text-[11px] truncate">{sk.name}</span>
+                    <span className="text-slate-300 group-hover:text-rose-300 text-[11px] leading-snug">{sk.name}</span>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="text-[10px] text-rose-400 font-bold">{sk.baseAttrName} {sk.baseAttrVal} + {sk.name} {sk.value} = {pool}d6</span>
+                      <span className="text-[10px] text-rose-400 font-bold">{sk.baseAttrName.slice(0, 3).toLocaleUpperCase('it')} {sk.baseAttrVal} + {sk.value} = {pool}d6</span>
                     </div>
                   </button>
                 );
@@ -697,11 +698,12 @@ export function StatusTouchScreen({
                         onLaunchCustomDice(`Prova ${sk.name} (Pool: ${pool}d6)`, pool, 'status');
                       }
                     }}
-                    className="w-full flex items-center justify-between p-1.5 rounded hover:bg-slate-800/80 text-left transition-colors cursor-pointer group"
+                    className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-start gap-2 rounded p-1.5 text-left transition-colors hover:bg-slate-800/80 cursor-pointer group"
+                    title={`${sk.baseAttrName} ${sk.baseAttrVal} + ${sk.name} ${sk.value} = ${pool}d6`}
                   >
-                    <span className="text-slate-300 group-hover:text-emerald-300 text-[11px] truncate">{sk.name}</span>
+                    <span className="text-slate-300 group-hover:text-emerald-300 text-[11px] leading-snug">{sk.name}</span>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="text-[10px] text-emerald-400 font-bold">{sk.baseAttrName} {sk.baseAttrVal} + {sk.name} {sk.value} = {pool}d6</span>
+                      <span className="text-[10px] text-emerald-400 font-bold">{sk.baseAttrName.slice(0, 3).toLocaleUpperCase('it')} {sk.baseAttrVal} + {sk.value} = {pool}d6</span>
                     </div>
                   </button>
                 );
@@ -734,11 +736,12 @@ export function StatusTouchScreen({
                         onLaunchCustomDice(`Prova ${sk.name} (Pool: ${pool}d6)`, pool, 'status');
                       }
                     }}
-                    className="w-full flex items-center justify-between p-1.5 rounded hover:bg-slate-800/80 text-left transition-colors cursor-pointer group"
+                    className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-start gap-2 rounded p-1.5 text-left transition-colors hover:bg-slate-800/80 cursor-pointer group"
+                    title={`${sk.baseAttrName} ${sk.baseAttrVal} + ${sk.name} ${sk.value} = ${pool}d6`}
                   >
-                    <span className="text-slate-300 group-hover:text-amber-300 text-[11px] truncate">{sk.name}</span>
+                    <span className="text-slate-300 group-hover:text-amber-300 text-[11px] leading-snug">{sk.name}</span>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="text-[10px] text-amber-400 font-bold">{sk.baseAttrName} {sk.baseAttrVal} + {sk.name} {sk.value} = {pool}d6</span>
+                      <span className="text-[10px] text-amber-400 font-bold">{sk.baseAttrName.slice(0, 3).toLocaleUpperCase('it')} {sk.baseAttrVal} + {sk.value} = {pool}d6</span>
                     </div>
                   </button>
                 );
@@ -771,11 +774,12 @@ export function StatusTouchScreen({
                         onLaunchCustomDice(`Prova ${sk.name} (Pool: ${pool}d6)`, pool, 'status');
                       }
                     }}
-                    className="w-full flex items-center justify-between p-1.5 rounded hover:bg-slate-800/80 text-left transition-colors cursor-pointer group"
+                    className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-start gap-2 rounded p-1.5 text-left transition-colors hover:bg-slate-800/80 cursor-pointer group"
+                    title={`${sk.baseAttrName} ${sk.baseAttrVal} + ${sk.name} ${sk.value} = ${pool}d6`}
                   >
-                    <span className="text-slate-300 group-hover:text-sky-300 text-[11px] truncate">{sk.name}</span>
+                    <span className="text-slate-300 group-hover:text-sky-300 text-[11px] leading-snug">{sk.name}</span>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="text-[10px] text-sky-400 font-bold">{sk.baseAttrName} {sk.baseAttrVal} + {sk.name} {sk.value} = {pool}d6</span>
+                      <span className="text-[10px] text-sky-400 font-bold">{sk.baseAttrName.slice(0, 3).toLocaleUpperCase('it')} {sk.baseAttrVal} + {sk.value} = {pool}d6</span>
                     </div>
                   </button>
                 );
@@ -808,11 +812,12 @@ export function StatusTouchScreen({
                         onLaunchCustomDice(`Prova ${sk.name} (Pool: ${pool}d6)`, pool, 'status');
                       }
                     }}
-                    className="w-full flex items-center justify-between p-1.5 rounded hover:bg-slate-800/80 text-left transition-colors cursor-pointer group"
+                    className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-start gap-2 rounded p-1.5 text-left transition-colors hover:bg-slate-800/80 cursor-pointer group"
+                    title={`${sk.baseAttrName} ${sk.baseAttrVal} + ${sk.name} ${sk.value} = ${pool}d6`}
                   >
-                    <span className="text-slate-300 group-hover:text-purple-300 text-[11px] truncate">{sk.name}</span>
+                    <span className="text-slate-300 group-hover:text-purple-300 text-[11px] leading-snug">{sk.name}</span>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="text-[10px] text-purple-400 font-bold">{sk.baseAttrName} {sk.baseAttrVal} + {sk.name} {sk.value} = {pool}d6</span>
+                      <span className="text-[10px] text-purple-400 font-bold">{sk.baseAttrName.slice(0, 3).toLocaleUpperCase('it')} {sk.baseAttrVal} + {sk.value} = {pool}d6</span>
                     </div>
                   </button>
                 );

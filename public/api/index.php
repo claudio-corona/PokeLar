@@ -596,7 +596,11 @@ if ($method === 'POST' && $route === '/dex/scan') {
     if (isset($b['speciesId']) && !$speciesId) {
         pokelar_json(404, ['ok' => false, 'error' => 'Specie Pokédex non trovata.']);
     }
-    $dexLevel = max(1, min(3, (int) ($b['dexLevelUsed'] ?? 1)));
+    $dexLevel = pokelar_authorized_dex_level($pdo, $user['role'] === 'master', $tid);
+    if ($dexLevel === 0) {
+        pokelar_json(403, ['ok' => false, 'error' => 'Modulo DEX non autorizzato.']);
+    }
+    $dexLevel = max(1, min($dexLevel, (int) ($b['dexLevelUsed'] ?? $dexLevel)));
 
     $pdo->beginTransaction();
     try {

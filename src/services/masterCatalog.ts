@@ -1,3 +1,4 @@
+import type { PokemonNatureEntry } from '../types/pokelar';
 import type { ItalianAbilityEntry, ItalianItemEntry, ItalianMoveEntry } from '../data/encyclopediaData';
 import type { MagazzinoSilphItem } from '../data/pokeroleItemsDatabase';
 import { fetchMasterModuleFromCloudDb } from './cloudDbClient';
@@ -8,6 +9,7 @@ export type MasterDataSource = 'cloudways_db';
 
 export interface MasterEncyclopediasData {
   items?: ItalianItemEntry[];
+  natures?: PokemonNatureEntry[];
   warehouse?: MagazzinoSilphItem[];
   mensa?: MensaItemEntry[];
   moves?: ItalianMoveEntry[];
@@ -55,6 +57,9 @@ export interface MasterDexMoveEntry {
 }
 
 export interface MasterDexTarget {
+  authorizedDexLevel?: 1 | 2 | 3;
+  speciesId?: number | null;
+  speciesProfile?: import('../types/pokelar').PokemonSpeciesEntry;
   pokemon?: import('../types/pokelar').DexPokemonDetails;
   pokemonName: string;
   dexNumber: string;
@@ -78,6 +83,7 @@ export async function fetchMasterDexTarget(): Promise<MasterDexTarget | null> {
   if (!target) return null;
   const dexLevel = target.dexLevel === 1 || target.dexLevel === 2 || target.dexLevel === 3 ? target.dexLevel : undefined;
   return {
+    authorizedDexLevel: target.authorizedDexLevel, speciesId: target.speciesId, speciesProfile: target.speciesProfile,
     pokemon: target.pokemon, pokemonName: target.pokemonName, dexNumber: target.dexNumber, variant: target.variant ?? undefined,
     contextNotes: target.contextNotes ?? undefined, rank: target.rank ?? undefined, nature: target.nature ?? undefined,
     rankNature: target.rankNature ?? undefined, levelStatus: target.levelStatus ?? undefined,
@@ -96,6 +102,6 @@ export async function fetchMasterDexTarget(): Promise<MasterDexTarget | null> {
     sheetSkills: target.sheetSkills?.map((entry) => ({
       key: entry.name.toLowerCase(), label: entry.name, value: String(entry.rank), numericValue: Number.isFinite(Number(entry.rank)) ? Number(entry.rank) : undefined
     })),
-    sheetMoves: target.sheetMoves?.map((entry) => ({ name: entry.name, type: entry.type, category: entry.category, effect: entry.effect }))
+    sheetMoves: target.sheetMoves?.map((entry) => ({ name: entry.name, type: entry.type, category: entry.category, accuracy: entry.accuracy, damage: entry.damage, effect: entry.effect }))
   };
 }

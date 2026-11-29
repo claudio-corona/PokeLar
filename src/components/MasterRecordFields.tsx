@@ -10,6 +10,8 @@ export const localizeNature = (value: unknown) =>
   natureEntries.find((nature) => nature.name.toLowerCase() === String(value ?? '').trim().toLowerCase())?.italianName ?? value;
 
 const labels: Record<string, string> = {
+  categoryIt: 'Categoria italiana', pokedexDescriptionIt: 'Descrizione Pokédex italiana',
+  pokedexDescriptionSource: 'Fonte e versione', cryAudioUrl: 'URL verso', temperament: 'Temperamento',
   name: 'Nome', nickname: 'Soprannome', trnrCode: 'Codice TRNR', trainerType: 'Tipo allenatore',
   age: 'Età', rank: 'Rango', nature: 'Natura', concept: 'Concetto', imageUrl: 'URL immagine',
   screensaverUrl: 'URL salvaschermo', spriteUrl: 'URL sprite', hpCurrent: 'PS attuali', hpMax: 'PS massimi',
@@ -37,7 +39,7 @@ const labels: Record<string, string> = {
   vitMax: 'Vitalità max', speMax: 'Speciale max', insMax: 'Intuito max',
 };
 const numericKeys = new Set('baseHp str dex vit spe ins acc tou coo bea cut cle def spDef evasion clashP clashS strMax dexMax vitMax speMax insMax tough cool beauty cute clever slotNumber hpCurrent hpMax hpBase willCurrent willMax willBase pokedollars hungerPercent happinessPercent heldItemId heldInventoryId accuracyDice damageDice gen heightM weightKg scorta scortaIniziale healingUnits defaultMaxUses maxLimitPerTrainer dailyLimit sortOrder successes dexLevel pp priority value baseAttrVal speciesId'.split(' '));
-const longFields = new Set('comment description effect effects notes masterNotes publicNotes contextNotes mechanicalEffects learnsetSummary evolutionLine radarNotes comments accessNote'.split(' '));
+const longFields = new Set('temperament pokedexDescriptionIt comment description effect effects notes masterNotes publicNotes contextNotes mechanicalEffects learnsetSummary evolutionLine radarNotes comments accessNote'.split(' '));
 const options: Record<string, string[]> = {
   rank: ranks, age: ages, nature: natures, trainerType: ['PG', 'PNG'],
   role: ['trainer', 'master'], status: ['pending', 'active', 'disabled', 'revoked'],

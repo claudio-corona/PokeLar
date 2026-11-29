@@ -103,6 +103,11 @@ CREATE TABLE IF NOT EXISTS `pokemon_species` (
   `base_hp` INT UNSIGNED NULL,
   `height_m` DECIMAL(8,3) UNSIGNED NULL,
   `weight_kg` DECIMAL(8,3) UNSIGNED NULL,
+  `category_it` VARCHAR(160) NULL,
+  `pokedex_description_it` TEXT NULL,
+  `pokedex_description_source` VARCHAR(180) NULL,
+  `cry_url` TEXT NULL,
+  `pokeapi_pokemon_id` INT UNSIGNED NULL,
   `base_stats_json` LONGTEXT NULL,
   `attr_limits_json` LONGTEXT NULL,
   `social_base_json` LONGTEXT NULL,
@@ -114,6 +119,15 @@ CREATE TABLE IF NOT EXISTS `pokemon_species` (
   `notes` TEXT NULL,
   UNIQUE KEY `uq_species_dex_form` (`dex_number`, `catalog_form_key`),
   KEY `idx_species_name` (`name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS pokemon_natures (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  name_it VARCHAR(80) NOT NULL,
+  name_en VARCHAR(80) NOT NULL,
+  temperament TEXT NOT NULL,
+  description TEXT NOT NULL,
+  UNIQUE KEY uq_nature_en (name_en)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `moves` (

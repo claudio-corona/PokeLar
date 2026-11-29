@@ -1,3 +1,4 @@
+import { silphSurface, silphHeader, silphPanel, silphPrimary } from './silphTheme';
 import { useState, useEffect } from 'react';
 import {
   Package,
@@ -230,9 +231,9 @@ export function AddToBagConfirmModal({
 
   return (
     <div className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full shadow-2xl overflow-hidden animate-fadeIn">
+      <div className={`${silphSurface} max-h-[94dvh] w-full max-w-md overflow-y-auto animate-fadeIn`}>
         {/* Header */}
-        <div className="px-4 py-3.5 bg-slate-950 border-b border-slate-800 flex items-center justify-between gap-3">
+        <div className={`${silphHeader} flex items-center justify-between gap-3 px-4 py-3.5`}>
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-center shrink-0 p-1 overflow-hidden">
               {item.imageUrl ? (
@@ -403,7 +404,7 @@ export function AddToBagConfirmModal({
             )}
           </div>
 
-          <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-300 flex items-start gap-2.5">
+          <div className={`${silphPanel} flex items-start gap-2.5 p-3 text-xs text-slate-300`}>
             <Database className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
             <p className="leading-snug">
               Confermi di voler aggiungere <strong className="text-slate-100">{clampedQuantity}x {item.name}</strong> in <strong className="text-slate-100">{effectiveSection}</strong> nella scheda <strong className="text-emerald-300">{trainerLabel || 'Allenatore'}</strong>
@@ -441,7 +442,7 @@ export function AddToBagConfirmModal({
             type="button"
             onClick={handleConfirm}
             disabled={isSaving || isOutOfStock}
-            className="min-h-[44px] px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-mono font-bold flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap shrink-0"
+            className={`${silphPrimary} flex min-h-[44px] shrink-0 items-center gap-2 whitespace-nowrap text-xs`}
           >
             {isSaving ? (
               <>

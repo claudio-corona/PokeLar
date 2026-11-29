@@ -1,20 +1,15 @@
+import { silphSurface } from '../silphTheme';
 import { pokemonSkillGroups, skillLabel, skillValue } from '../../data/pokeroleSkills';
 import { findMatchingMoveInEncyclopedia, movePropertyMeaning, normalizeMoveProperty, POKEROLE_MOVE_PROPERTY_GLOSSARY, splitMoveProperties } from '../../data/encyclopediaData';
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import type { DexScanInput, PokedexEntry, PokemonSpeciesEntry } from '../../types/pokelar';
 import { fetchMasterBootstrapFromCloudDb, logDexScanInDb } from '../../services/cloudDbClient';
 import {
   fetchMasterDexTarget,
-  MasterDexTarget,
-  MasterDexStatEntry
+  MasterDexTarget
 } from '../../services/masterCatalog';
 
-import { 
-  generatePokeroleProfile, 
-  parseRankAndNatureFromText,
-  PokerolePokemonProfile
-} from '../../services/pokeroleEngine';
-import { ALL_1025_POKEMON } from '../../data/all1025Pokemon';
+import { findPokemonNature, readPokeroleBaseAttributes } from '../../services/pokeroleEngine';
 import { 
   Disc, 
   Search, 
@@ -33,19 +28,12 @@ import {
   Swords,
   Zap,
   Heart,
-  HeartPulse,
   Brain,
-  Activity,
   Shield,
-  Award,
   Dna,
   Lock,
-  Unlock,
   ArrowLeft,
-  Star,
-  Crown,
-  Lightbulb,
-  Smile
+  Star
 } from 'lucide-react';
 import { pokelarAudio } from '../../utils/audio';
 
@@ -58,11 +46,8 @@ interface PokemonOnlineDetails {
   types: string[];
   height: string;
   weight: string;
-  abilities: string[];
-  stats: { name: string; value: number }[];
   flavorText: string;
   artworkUrl: string;
-  animatedSpriteUrl?: string;
   cryAudioUrl?: string;
   source: 'cloudways_db';
 }
@@ -185,50 +170,12 @@ function AttributeDotRow({
   );
 }
 
-function getStatVisualMeta(stat: MasterDexStatEntry): {
-  icon: any;
-  colorClass: string;
-} {
-  switch (stat.key) {
-    case 'strength':
-      return { icon: Swords, colorClass: 'text-rose-400' };
-    case 'dexterity':
-      return { icon: Zap, colorClass: 'text-amber-400' };
-    case 'vitality':
-      return { icon: Heart, colorClass: 'text-emerald-400' };
-    case 'special':
-      return { icon: Sparkles, colorClass: 'text-cyan-400' };
-    case 'insight':
-      return { icon: Brain, colorClass: 'text-purple-400' };
-    case 'tough':
-      return { icon: Shield, colorClass: 'text-orange-400' };
-    case 'cool':
-      return { icon: Crown, colorClass: 'text-sky-400' };
-    case 'beauty':
-      return { icon: Star, colorClass: 'text-pink-400' };
-    case 'cute':
-      return { icon: Smile, colorClass: 'text-fuchsia-400' };
-    case 'clever':
-      return { icon: Lightbulb, colorClass: 'text-lime-400' };
-    default:
-      return { icon: Activity, colorClass: stat.category === 'social' ? 'text-pink-400' : 'text-indigo-400' };
+function speciesArtwork(species?: PokemonSpeciesEntry): string | undefined {
+  if (species?.pokeapiPokemonId && !species.isCustom) {
+    return `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${species.pokeapiPokemonId}.png`;
   }
+  return species?.spriteUrl || undefined;
 }
-
-const SKILL_PRIMARY_ATTR_MAP: Record<string, { attrKey: string; shortLabel: string }> = {
-  brawl: { attrKey: 'strength', shortLabel: 'FOR' },
-  channel: { attrKey: 'special', shortLabel: 'SPEC' },
-  clash: { attrKey: 'strength', shortLabel: 'FOR' },
-  evasion: { attrKey: 'dexterity', shortLabel: 'DES' },
-  alert: { attrKey: 'insight', shortLabel: 'INT' },
-  athletic: { attrKey: 'dexterity', shortLabel: 'DES' },
-  nature: { attrKey: 'insight', shortLabel: 'INT' },
-  stealth: { attrKey: 'dexterity', shortLabel: 'DES' },
-  charm: { attrKey: 'cute', shortLabel: 'GRA' },
-  etiquette: { attrKey: 'cool', shortLabel: 'CLA' },
-  intimidate: { attrKey: 'tough', shortLabel: 'GRI' },
-  perform: { attrKey: 'beauty', shortLabel: 'BEL' }
-};
 
 export function DexTouchScreen({
   pokedexEntries = [],
@@ -249,33 +196,14 @@ export function DexTouchScreen({
   // Scanner state
   const effectiveMasterSheetId = masterSpreadsheetId;
   const [masterTarget, setMasterTarget] = useState<MasterDexTarget | null>(null);
-  const [identifiedPokemon, setIdentifiedPokemon] = useState<PokemonOnlineDetails | null>(null);
+  const [scan, setScan] = useState<{ species?: PokemonSpeciesEntry; target?: MasterDexTarget }>();
   const [isScanning, setIsScanning] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isPullingSheet, setIsPullingSheet] = useState(false);
   const [manualLookup, setManualLookup] = useState('');
   const [audioCryPlaying, setAudioCryPlaying] = useState(false);
 
-  // Authorized Dex Scanner Level from player's Pokelar sheet (Level 1, 2 or 3)
-  const hasManualLevelRef = useRef(false);
-  const [dexLevel, setDexLevel] = useState<1 | 2 | 3>(() => {
-    return (playerDexLevel && playerDexLevel >= 1 && playerDexLevel <= 3)
-      ? (playerDexLevel as 1 | 2 | 3)
-      : 1;
-  });
-
-  // Strict effective DEX level: if player's Pokelar sheet defines a level, enforce it strictly
-  const activeDexLevel: 1 | 2 | 3 =
-    playerDexLevel && playerDexLevel >= 1 && playerDexLevel <= 3
-      ? (playerDexLevel as 1 | 2 | 3)
-      : dexLevel;
-
-  // Keep dexLevel in sync if playerDexLevel changes
-  useEffect(() => {
-    if (playerDexLevel && playerDexLevel >= 1 && playerDexLevel <= 3) {
-      setDexLevel(playerDexLevel as 1 | 2 | 3);
-    }
-  }, [playerDexLevel]);
+  const activeDexLevel = masterTarget?.authorizedDexLevel ?? Math.min(3, Math.max(1, playerDexLevel || 1));
 
   // Pokédex browser state
   const [selectedGen, setSelectedGen] = useState<number | 'all'>('all');
@@ -288,15 +216,14 @@ export function DexTouchScreen({
   const [inspectPokemon, setInspectPokemon] = useState<PokemonOnlineDetails | null>(null);
   const [isLoadingInspect, setIsLoadingInspect] = useState(false);
 
-  // Load Master DEX target from spreadsheet
+  // Refresh the encounter and its authorization from MariaDB
   const loadMasterDexTarget = async (silent: boolean = false) => {
     if (!silent) setIsRefreshing(true);
     try {
       const target = await fetchMasterDexTarget();
       setMasterTarget(target);
-      if (target?.dexLevel && !playerDexLevel && !hasManualLevelRef.current) {
-        setDexLevel(target.dexLevel);
-      }
+      setScan((current) => current?.target && (!target || target.lastUpdated !== current.target.lastUpdated ||
+        target.authorizedDexLevel !== current.target.authorizedDexLevel) ? undefined : current);
       if (!silent) {
         pokelarAudio.playSuccessChirp();
       }
@@ -329,8 +256,6 @@ export function DexTouchScreen({
   }, [effectiveMasterSheetId, accessToken]);
 
   const [catalog, setCatalog] = useState<Awaited<ReturnType<typeof fetchMasterBootstrapFromCloudDb>>>();
-  const [linkedPokemon, setLinkedPokemon] = useState<MasterDexTarget['pokemon']>();
-  const [identifiedSpecies, setIdentifiedSpecies] = useState<PokemonSpeciesEntry>();
   const [inspectSpecies, setInspectSpecies] = useState<PokemonSpeciesEntry>();
   const [lookupError, setLookupError] = useState('');
   const [savingEntry, setSavingEntry] = useState(false);
@@ -367,112 +292,44 @@ export function DexTouchScreen({
 
   const toDexDetails = (row: PokemonSpeciesEntry): PokemonOnlineDetails => ({
     id: row.id, dexNumber: row.dexNumber, name: row.catalogName ?? row.name, italianName: row.name,
-    category: row.formName ?? '', types: row.types,
+    category: row.categoryIt ?? '', types: row.types,
     height: row.heightM == null ? '—' : `${row.heightM} m`, weight: row.weightKg == null ? '—' : `${row.weightKg} kg`,
-    abilities: row.abilities ?? [],
-    stats: Object.entries(row.baseStats ?? {}).flatMap(([name, value]) => typeof value === 'number' ? [{ name, value }] : []),
-    flavorText: row.notes ?? '', artworkUrl: row.spriteUrl ?? '', source: 'cloudways_db'
+    flavorText: row.pokedexDescriptionIt ?? '', artworkUrl: speciesArtwork(row) ?? '', cryAudioUrl: row.cryAudioUrl ?? undefined, source: 'cloudways_db'
   });
 
-  // Main Action: Identifica Pokémon davanti a te (SENZA LANCIO DADI)
   const handleIdentifyPokemon = async () => {
     pokelarAudio.playScanningBeep();
     setIsScanning(true);
-
+    setLookupError('');
+    setScan(undefined);
     try {
-      // 1. Fetch current target from Master Google Sheet
       const currentTarget = await fetchMasterDexTarget();
       setMasterTarget(currentTarget);
-      if (currentTarget?.dexLevel && !playerDexLevel && !hasManualLevelRef.current) {
-        setDexLevel(currentTarget.dexLevel);
-      }
-
-      setLinkedPokemon(undefined);
-      if (!manualLookup.trim() && currentTarget?.pokemon) {
-        setLookupError('');
-        const member = currentTarget.pokemon;
-        setIdentifiedPokemon(null);
-        setIdentifiedSpecies(undefined);
-        setLinkedPokemon(member);
-        if (!catalog) setCatalog(await fetchMasterBootstrapFromCloudDb());
-        await (onRecordDexScan ?? logDexScanInDb)({
-          pokemonName: member.name, dexNumber: member.dexNumber ?? undefined,
-          speciesId: member.speciesId ?? undefined, dexLevelUsed: activeDexLevel,
-        });
-        pokelarAudio.playSuccessChirp(true);
-        return;
-      }
-
-      const queryName = manualLookup.trim() || currentTarget?.pokemonName || currentTarget?.dexNumber || '';
-
-      // 2. Fetch real-time online data from MariaDB
-      setLookupError('');
-      const row = await lookupSpecies(queryName, currentTarget?.dexNumber);
-      setIdentifiedSpecies(row);
-      const onlineData = row ? toDexDetails(row) : null;
-
-      if (onlineData) {
-        setIdentifiedPokemon(onlineData);
-        await (onRecordDexScan ?? logDexScanInDb)({
-          pokemonName: onlineData.name, dexNumber: onlineData.dexNumber, speciesId: onlineData.id, dexLevelUsed: activeDexLevel,
-        });
-        pokelarAudio.playSuccessChirp(true);
-
-        // Play audio cry if available
-        if (onlineData.cryAudioUrl) {
-          playPokemonCry(onlineData.cryAudioUrl);
-        }
-      } else {
-        pokelarAudio.playFailBeep();
-      }
-    } catch (err) {
-      setLookupError(String(err));
-      setIdentifiedPokemon(null);
+      const query = manualLookup.trim();
+      const target = query ? undefined : currentTarget ?? undefined;
+      if (!target && !query) throw new Error('Il Master deve selezionare un bersaglio, oppure cerca una specie.');
+      const species = target?.speciesProfile ?? (query || !target?.pokemon
+        ? await lookupSpecies(query || target?.pokemonName || target?.dexNumber || '', target?.dexNumber)
+        : undefined);
+      if (target?.speciesProfile) setCatalog(await fetchMasterBootstrapFromCloudDb());
+      const pokemonName = target?.pokemonName || species?.catalogName || species?.name;
+      if (!pokemonName) throw new Error('Specie assente nel catalogo MariaDB.');
+      setScan({ species, target });
+      await (onRecordDexScan ?? logDexScanInDb)({
+        pokemonName, dexNumber: species?.dexNumber ?? target?.dexNumber,
+        speciesId: species?.id ?? target?.speciesId ?? undefined,
+        dexLevelUsed: target?.authorizedDexLevel ?? activeDexLevel,
+      });
+      pokelarAudio.playSuccessChirp(true);
+    } catch (error) {
+      setLookupError(error instanceof Error ? error.message : String(error));
       pokelarAudio.playFailBeep();
     } finally {
       setIsScanning(false);
     }
   };
 
-  // Full Pokérole profile generated for the scanned Pokémon
-  const pokeroleProfile: PokerolePokemonProfile | null = useMemo(() => {
-    if (!identifiedPokemon) return null;
-    return generatePokeroleProfile({
-      dexNumber: identifiedPokemon.dexNumber,
-      name: identifiedPokemon.name,
-      italianName: identifiedPokemon.italianName,
-      types: identifiedPokemon.types,
-      height: identifiedPokemon.height,
-      weight: identifiedPokemon.weight,
-      rawStats: identifiedPokemon.stats,
-      catalogSpecies: identifiedSpecies,
-      catalogAbilities: catalog?.encyclopedias.abilities,
-      catalogMoves: catalog?.encyclopedias.moves,
-      abilitiesRaw: identifiedPokemon.abilities,
-      rawRankNature: masterTarget?.rankNature || masterTarget?.levelStatus,
-      dexLevel: activeDexLevel
-    });
-  }, [identifiedPokemon, identifiedSpecies, masterTarget, activeDexLevel, catalog]);
-
-  // Pokérole profile for inspecting Pokémon in the Pokédex tab
-  const inspectedProfile: PokerolePokemonProfile | null = useMemo(() => {
-    if (!inspectPokemon) return null;
-    return generatePokeroleProfile({
-      dexNumber: inspectPokemon.dexNumber,
-      name: inspectPokemon.name,
-      italianName: inspectPokemon.italianName,
-      types: inspectPokemon.types,
-      height: inspectPokemon.height,
-      weight: inspectPokemon.weight,
-      rawStats: inspectPokemon.stats,
-      catalogSpecies: inspectSpecies,
-      catalogAbilities: catalog?.encyclopedias.abilities,
-      catalogMoves: catalog?.encyclopedias.moves,
-      abilitiesRaw: inspectPokemon.abilities,
-      rawRankNature: 'Standard / Decisa',
-      dexLevel: 1
-    });
-  }, [inspectPokemon, inspectSpecies, catalog]);
+  const inspectedBase = readPokeroleBaseAttributes(inspectSpecies);
 
   const playPokemonCry = (url?: string) => {
     if (!url) return;
@@ -480,7 +337,8 @@ export function DexTouchScreen({
       setAudioCryPlaying(true);
       const audio = new Audio(url);
       audio.volume = 0.65;
-      audio.play().catch(() => {});
+      void audio.play().catch(() => setAudioCryPlaying(false));
+      audio.onerror = () => setAudioCryPlaying(false);
       audio.onended = () => setAudioCryPlaying(false);
     } catch {
       setAudioCryPlaying(false);
@@ -568,7 +426,7 @@ export function DexTouchScreen({
               loadMasterDexTarget(false);
             }}
             disabled={isRefreshing}
-            title="Ricarica dal foglio Master DEX"
+            title="Ricarica il bersaglio DEX"
             className="p-1 rounded bg-slate-900 text-rose-400 hover:text-rose-300 border border-slate-800 hover:border-rose-500/40 text-[10px] flex items-center gap-1 font-mono transition-colors disabled:opacity-50 cursor-pointer"
           >
             <RefreshCw className={`w-3 h-3 ${isRefreshing ? 'animate-spin' : ''}`} />
@@ -651,7 +509,7 @@ export function DexTouchScreen({
                   onClick={() => loadMasterDexTarget(false)}
                   disabled={isRefreshing}
                   className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-850 border border-slate-750 text-[10px] font-mono text-cyan-300 flex items-center gap-1 transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
-                  title="Aggiorna la lettura del bersaglio dal Foglio Master DEX senza ricaricare la pagina"
+                  title="Aggiorna la lettura del bersaglio da MariaDB senza ricaricare la pagina"
                 >
                   <RefreshCw className={`w-3 h-3 text-cyan-400 ${isRefreshing ? 'animate-spin' : ''}`} />
                   <span>{isRefreshing ? 'Lettura...' : 'Aggiorna Dati'}</span>
@@ -661,7 +519,7 @@ export function DexTouchScreen({
                   <button
                     onClick={onOpenMasterConfig}
                     className="p-1 rounded bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-800 text-[10px] cursor-pointer"
-                    title="Configura Foglio Master DEX"
+                    title="Configura il bersaglio DEX"
                   >
                     <FileSpreadsheet className="w-3 h-3 text-slate-400" />
                   </button>
@@ -682,147 +540,15 @@ export function DexTouchScreen({
                     </span>
                   )}
                 </div>
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  {activeDexLevel >= 2 ? (
-                    <>
-                      <span className="text-[10px] text-slate-400 uppercase">RANK / NATURA:</span>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-500/40">
-                        {masterTarget.rankNature || masterTarget.levelStatus || 'Standard / Decisa'}
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <span className="text-[10px] text-slate-400 uppercase">NATURA:</span>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-950 text-blue-300 border border-blue-500/40">
-                        {parseRankAndNatureFromText(masterTarget.rankNature || masterTarget.levelStatus || 'Standard / Decisa').matchedNature.italianName}
-                      </span>
-                    </>
-                  )}
-                </div>
               </div>
             )}
-
-            {/* Silph Dex Scanner Authorization Level */}
-            <div className="p-2.5 bg-slate-900/90 rounded-xl border border-slate-800 space-y-2">
-              <div className="flex items-center justify-between text-xs font-mono">
-                <div className="flex items-center gap-1.5 text-slate-200">
-                  <Shield className="w-3.5 h-3.5 text-cyan-400" />
-                  <span className="font-bold uppercase tracking-wider text-[11px]">LIVELLO SCANNER DEX ABILITATO:</span>
-                </div>
-                {playerDexLevel ? (
-                  <span className="text-[9px] px-1.5 py-0.2 rounded bg-amber-950 text-amber-300 border border-amber-500/40 font-bold">
-                    Scheda Pokelar: Livello {playerDexLevel}
-                  </span>
-                ) : masterTarget?.dexLevel ? (
-                  <span className="text-[9px] px-1.5 py-0.2 rounded bg-cyan-950 text-cyan-300 border border-cyan-500/30">
-                    Preset Master: Livello {masterTarget.dexLevel}
-                  </span>
-                ) : null}
-              </div>
-
-              {/* If player has a specific level from their Pokelar sheet, show only that enabled level */}
-              {playerDexLevel ? (
-                <div className="p-2.5 rounded-xl border bg-gradient-to-br from-cyan-950/40 to-slate-900/90 border-cyan-500/40 text-left">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-xs text-cyan-300 flex items-center gap-1.5 font-mono">
-                      <Unlock className="w-3.5 h-3.5 text-cyan-400" />
-                      LIVELLO {playerDexLevel} (FIRMWARE SILPH)
-                    </span>
-                    <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-500/40">
-                      {playerDexLevel === 1 ? 'LIVELLO 1: SPECIE' : playerDexLevel === 2 ? 'LIVELLO 2: ESEMPLARE' : 'LIVELLO 3: TATTICA'}
-                    </span>
-                  </div>
-                  <div className="text-[11px] text-slate-300 mt-1.5 font-sans leading-relaxed">
-                    {playerDexLevel === 1 && 'Abilitato: Specie, Natura, Testo Pokédex & Statistiche Base Specie.'}
-                    {playerDexLevel === 2 && 'Abilitato: Dati Esemplare, Rank, Statistiche Effettive, Punti Salute & Abilità.'}
-                    {playerDexLevel === 3 && 'Abilitato: Accesso Completo, Mosse Imparate, Tattica da Combattimento & Skill GDR.'}
-                  </div>
-                </div>
-              ) : (
-                /* Fallback if no sheet level connected: manual level buttons */
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 font-mono text-[11px]">
-                  {/* Livello 1 */}
-                  <button
-                    onClick={() => {
-                      hasManualLevelRef.current = true;
-                      setDexLevel(1);
-                      pokelarAudio.playClick();
-                    }}
-                    className={`p-2 rounded-xl border text-left transition-all cursor-pointer ${
-                      activeDexLevel === 1
-                        ? 'bg-gradient-to-br from-blue-950/90 to-slate-900 border-blue-400 text-blue-200 shadow-[0_0_15px_rgba(59,130,246,0.3)]'
-                        : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-xs text-blue-400 flex items-center gap-1">
-                        <Unlock className="w-3 h-3 text-blue-400" />
-                        LIVELLO 1
-                      </span>
-                      <span className="text-[9px] px-1 py-0.2 rounded bg-blue-950/80 text-blue-300 border border-blue-500/30 font-bold">
-                        SPECIE
-                      </span>
-                    </div>
-                    <div className="text-[10px] text-slate-300 mt-1 font-sans leading-tight">
-                      Natura, Testo Pokédex & Statistiche Base Specie
-                    </div>
-                  </button>
-
-                  {/* Livello 2 */}
-                  <button
-                    onClick={() => {
-                      hasManualLevelRef.current = true;
-                      setDexLevel(2);
-                      pokelarAudio.playClick();
-                    }}
-                    className={`p-2 rounded-xl border text-left transition-all cursor-pointer ${
-                      activeDexLevel === 2
-                        ? 'bg-gradient-to-br from-purple-950/90 to-slate-900 border-purple-400 text-purple-200 shadow-[0_0_15px_rgba(168,85,247,0.3)]'
-                        : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-xs text-purple-400 flex items-center gap-1">
-                        {activeDexLevel >= 2 ? <Unlock className="w-3 h-3 text-purple-400" /> : <Lock className="w-3 h-3 text-slate-500" />}
-                        LIVELLO 2
-                      </span>
-                      <span className="text-[9px] px-1 py-0.2 rounded bg-purple-950/80 text-purple-300 border border-purple-500/30 font-bold">
-                        ESEMPLARE
-                      </span>
-                    </div>
-                    <div className="text-[10px] text-slate-300 mt-1 font-sans leading-tight">
-                      Rank, Statistiche Effettive, Vitals HP & Abilità
-                    </div>
-                  </button>
-
-                  {/* Livello 3 */}
-                  <button
-                    onClick={() => {
-                      hasManualLevelRef.current = true;
-                      setDexLevel(3);
-                      pokelarAudio.playClick();
-                    }}
-                    className={`p-2 rounded-xl border text-left transition-all cursor-pointer ${
-                      activeDexLevel === 3
-                        ? 'bg-gradient-to-br from-amber-950/90 to-slate-900 border-amber-400 text-amber-200 shadow-[0_0_15px_rgba(245,158,11,0.3)]'
-                        : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-xs text-amber-400 flex items-center gap-1">
-                        {activeDexLevel === 3 ? <Unlock className="w-3 h-3 text-amber-400" /> : <Lock className="w-3 h-3 text-slate-500" />}
-                        LIVELLO 3
-                      </span>
-                      <span className="text-[9px] px-1 py-0.2 rounded bg-amber-950/80 text-amber-300 border border-amber-500/30 font-bold">
-                        TATTICA
-                      </span>
-                    </div>
-                    <div className="text-[10px] text-slate-300 mt-1 font-sans leading-tight">
-                      Mosse Imparate secondo Rank & Skill GDR
-                    </div>
-                  </button>
-                </div>
-              )}
+            <div className="flex flex-wrap items-center gap-3 rounded-xl border border-blue-500/30 bg-blue-950/30 p-3">
+              <span className="flex items-center gap-2 font-mono text-sm font-bold text-blue-300"><Shield size={16} /> DEX Livello {activeDexLevel}</span>
+              <label className="min-w-40 flex-1">
+                <span className="sr-only">Cerca una specie da scansionare</span>
+                <input className="w-full rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm" value={manualLookup}
+                  onChange={(event) => setManualLookup(event.target.value)} placeholder="Cerca una specie per nome o numero" />
+              </label>
             </div>
 
             {/* Main Identification Action: SENZA LANCIO DADI */}
@@ -839,8 +565,8 @@ export function DexTouchScreen({
                 <Scan className={`w-4 h-4 ${isScanning ? 'animate-spin' : ''}`} />
                 <span>
                   {isScanning 
-                    ? 'RICERCA FREQUENZE & SCARICAMENTO DATI ONLINE...' 
-                    : '🔍 IDENTIFICA POKÉMON DAVANTI A TE (ONLINE)'}
+                    ? 'SCANSIONE IN CORSO…'
+                    : 'IDENTIFICA POKÉMON DAVANTI A TE'}
                 </span>
               </button>
               <p className="text-[10px] text-center text-slate-400 font-mono mt-1">
@@ -849,872 +575,8 @@ export function DexTouchScreen({
             </div>
           </div>
 
-          {linkedPokemon && <LinkedDexPokemon member={linkedPokemon} level={activeDexLevel}
-            context={masterTarget?.contextNotes} status={masterTarget?.levelStatus} encyclopedias={catalog?.encyclopedias} />}
-
-          {/* Identified Pokemon Bio-Card with Pokérole RPG System */}
-          {identifiedPokemon && pokeroleProfile && (
-            <div className="p-3 sm:p-5 bg-slate-900/95 rounded-2xl border border-rose-500/40 space-y-4 shadow-2xl relative overflow-hidden text-left">
-              {/* Header: Name, Dex ID, Category, Types */}
-              <div className="flex flex-col sm:flex-row items-start justify-between gap-3 border-b border-slate-800 pb-3">
-                <div className="flex items-center gap-3">
-                  {identifiedPokemon.artworkUrl && (
-                    <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-slate-950 border border-slate-800 p-1 flex items-center justify-center shrink-0 shadow-inner">
-                      <img 
-                        src={identifiedPokemon.artworkUrl} 
-                        alt={identifiedPokemon.name}
-                        className="w-full h-full object-contain filter drop-shadow-md"
-                      />
-                    </div>
-                  )}
-
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-rose-950 text-rose-400 border border-rose-500/30">
-                        {identifiedPokemon.dexNumber}
-                      </span>
-                      <h3 className="text-base sm:text-lg font-bold text-slate-100 font-display">
-                        {identifiedPokemon.italianName || identifiedPokemon.name}
-                      </h3>
-                      {identifiedPokemon.cryAudioUrl && (
-                        <button
-                          onClick={() => playPokemonCry(identifiedPokemon.cryAudioUrl)}
-                          className={`p-1.5 rounded-lg border transition-colors ${
-                            audioCryPlaying 
-                              ? 'bg-rose-600 text-white border-rose-400 animate-pulse' 
-                              : 'bg-slate-950 text-slate-300 border-slate-800 hover:text-rose-400'
-                          }`}
-                          title="Ascolta il verso originale del Pokémon"
-                        >
-                          <Volume2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </div>
-                    <div className="text-xs text-slate-400 italic mt-0.5">
-                      {identifiedPokemon.category}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Types */}
-                <div className="flex flex-wrap gap-1.5 self-start sm:self-center">
-                  {identifiedPokemon.types.map((t) => (
-                    <span
-                      key={t}
-                      className="text-[10px] font-mono px-2.5 py-1 rounded-md font-bold bg-slate-950 text-rose-300 border border-rose-500/40 shadow-sm"
-                    >
-                      {t}
-                    </span>
-                  ))}
-                </div>
-              </div>
-
-              {/* Master Context Note if provided in sheet */}
-              {masterTarget?.contextNotes && (
-                <div className="p-2.5 bg-rose-950/30 rounded-xl border border-rose-500/30 text-xs font-sans text-rose-200 space-y-1">
-                  <div className="font-mono text-[10px] font-bold text-rose-400 uppercase tracking-wider flex items-center gap-1">
-                    <Info className="w-3 h-3" />
-                    <span>CONTESTO INCONTRO SUL CAMPO (MASTER):</span>
-                  </div>
-                  <p className="italic leading-relaxed">
-                    "{masterTarget.contextNotes}"
-                  </p>
-                </div>
-              )}
-
-              {/* ============================================================== */}
-              {/* SEZIONE 1: LIVELLO 1 - SPECIE & NATURA (Sempre Visibile) */}
-              {/* ============================================================== */}
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between border-b border-slate-800 pb-1">
-                  <span className="font-mono text-[11px] font-bold text-blue-400 flex items-center gap-1.5 uppercase">
-                    <Shield className="w-3.5 h-3.5" />
-                    <span>DEX LIVELLO 1 · DATI BIOLOGICI & NATURA DELLA SPECIE</span>
-                  </span>
-                  <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-blue-950 text-blue-300 border border-blue-500/30">
-                    Sbloccato (Base)
-                  </span>
-                </div>
-
-                {/* Natura & Dati Biometrici */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
-                  {/* Natura Box */}
-                  <div className="sm:col-span-2 p-3 rounded-xl bg-slate-950/80 border border-slate-800 space-y-1">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-mono font-bold text-slate-400 uppercase">
-                        NATURA DEL SOGGETTO:
-                      </span>
-                      <span className="text-xs font-bold font-mono px-2 py-0.5 rounded bg-blue-950 text-blue-300 border border-blue-500/40">
-                        {pokeroleProfile.nature.italianName} ({pokeroleProfile.nature.name})
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-amber-200 italic">
-                      "{pokeroleProfile.nature.temperament}"
-                    </p>
-                    <p className="text-[10px] text-slate-400 font-sans leading-relaxed">
-                      {pokeroleProfile.nature.description}
-                    </p>
-                  </div>
-
-                  {/* Physical Specs */}
-                  <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 flex flex-col justify-between font-mono text-[11px]">
-                    <div>
-                      <span className="text-slate-500 text-[9px] block">ALTEZZA MEDIATA:</span>
-                      <span className="text-slate-200 font-bold">{identifiedPokemon.height}</span>
-                    </div>
-                    <div className="pt-2 border-t border-slate-850">
-                      <span className="text-slate-500 text-[9px] block">PESO MEDIATO:</span>
-                      <span className="text-slate-200 font-bold">{identifiedPokemon.weight}</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Pokédex Lore text */}
-                {identifiedPokemon.flavorText && (
-                  <div className="p-2.5 bg-slate-950/70 rounded-xl border border-slate-850 text-xs text-slate-300 font-sans leading-relaxed">
-                    <span className="font-mono text-[10px] text-slate-500 font-bold uppercase mr-1.5">
-                      TESTO POKÉDEX UFFICIALE:
-                    </span>
-                    "{identifiedPokemon.flavorText}"
-                  </div>
-                )}
-
-                {/* Level 1 Base Species Stats (Without Rank Bonus) */}
-                {activeDexLevel === 1 && (
-                  <div className="space-y-2 pt-1">
-                    <div className="flex items-center justify-between text-[11px] font-mono">
-                      <span className="font-bold text-blue-300 uppercase flex items-center gap-1">
-                        <Dna className="w-3.5 h-3.5 text-blue-400" />
-                        Statistiche Base della Specie (Pokérole):
-                      </span>
-                      <span className="text-[9px] text-slate-400">Media Biologica Standard (No Rank)</span>
-                    </div>
-
-                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                      <AttributeDotRow
-                        label="Forza (STR)"
-                        subLabel="Attacchi Fisici"
-                        icon={Swords}
-                        baseDots={pokeroleProfile.baseAttributes.strength}
-                        colorClass="text-rose-400"
-                      />
-                      <AttributeDotRow
-                        label="Destrezza (DEX)"
-                        subLabel="Velocità & Riflessi"
-                        icon={Zap}
-                        baseDots={pokeroleProfile.baseAttributes.dexterity}
-                        colorClass="text-amber-400"
-                      />
-                      <AttributeDotRow
-                        label="Vitalità (VIT)"
-                        subLabel="Robustezza & PS"
-                        icon={Heart}
-                        baseDots={pokeroleProfile.baseAttributes.vitality}
-                        colorClass="text-emerald-400"
-                      />
-                      <AttributeDotRow
-                        label="Speciale (SPEC)"
-                        subLabel="Potere Elementale"
-                        icon={Sparkles}
-                        baseDots={pokeroleProfile.baseAttributes.special}
-                        colorClass="text-cyan-400"
-                      />
-                      <AttributeDotRow
-                        label="Intuizione (INS)"
-                        subLabel="Mente & Allerta"
-                        icon={Brain}
-                        baseDots={pokeroleProfile.baseAttributes.insight}
-                        colorClass="text-purple-400"
-                      />
-                    </div>
-
-                    <div className="p-2 rounded-lg bg-blue-950/30 border border-blue-500/20 text-[10px] text-blue-300/80 font-mono flex items-center gap-2">
-                      <Info className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-                      <span>
-                        Livello Scanner 1 attivo: visualizzazione unicamente dei parametri biometrici base di specie. Le statistiche effettive del singolo esemplare e il suo Rank richiedono l'autorizzazione al Livello 2.
-                      </span>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* ============================================================== */}
-              {/* SEZIONE 2: LIVELLO 2 - ESEMPLARE SPECIFICO & RANK */}
-              {/* ============================================================== */}
-              <div className="space-y-3 pt-1 border-t border-slate-800">
-                <div className="flex items-center justify-between pb-1">
-                  <span className="font-mono text-[11px] font-bold text-purple-400 flex items-center gap-1.5 uppercase">
-                    <Shield className="w-3.5 h-3.5" />
-                    <span>DEX LIVELLO 2 · BIOMETRIA INDIVIDUALE, RANK & VITALI</span>
-                  </span>
-                  {activeDexLevel >= 2 ? (
-                    <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-purple-950 text-purple-300 border border-purple-500/40">
-                      Sbloccato (Autorizzato)
-                    </span>
-                  ) : (
-                    <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-slate-950 text-slate-500 border border-slate-800 flex items-center gap-1">
-                      <Lock className="w-2.5 h-2.5" /> Bloccato
-                    </span>
-                  )}
-                </div>
-
-                {activeDexLevel < 2 ? (
-                  /* Locked Level 2 Banner */
-                  <div className="p-3.5 rounded-xl bg-purple-950/20 border border-purple-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
-                    <div className="space-y-1">
-                      <div className="font-mono font-bold text-purple-300 flex items-center gap-1.5">
-                        <Lock className="w-4 h-4 text-purple-400" />
-                        <span>PARAMETRI INDIVIDUALI & RANK NON AUTORIZZATI</span>
-                      </div>
-                      <p className="text-[11px] text-slate-400 font-sans leading-relaxed">
-                        {playerDexLevel
-                          ? 'Il tuo modulo DEX è al Livello 1: serve un aggiornamento al Livello 2 sulla scheda Pokelar per svelare il Rank del soggetto, le sue statistiche effettive dal foglio, i punti ferita (HP) e le abilità.'
-                          : 'Seleziona "LIVELLO 2" nel firmware Silph per svelare il Rank del soggetto, le sue statistiche effettive dal foglio, i punti ferita (HP) e le abilità.'}
-                      </p>
-                    </div>
-                    {!playerDexLevel ? (
-                      <button
-                        onClick={() => {
-                          hasManualLevelRef.current = true;
-                          setDexLevel(2);
-                          pokelarAudio.playSuccessChirp();
-                        }}
-                        className="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-mono font-bold text-xs shrink-0 cursor-pointer shadow-md"
-                      >
-                        Sblocca Livello 2
-                      </button>
-                    ) : (
-                      <span className="px-2.5 py-1 rounded-lg bg-slate-950 text-purple-300/80 border border-purple-500/30 font-mono text-[10px] shrink-0">
-                        Richiede DEX Lv. 2
-                      </span>
-                    )}
-                  </div>
-                ) : (
-                  /* Unlocked Level 2 Content */
-                  <div className="space-y-3">
-                    {/* Rank Badge & Description */}
-                    <div className="p-3 rounded-xl bg-slate-950/90 border border-purple-500/30 space-y-1.5 shadow-sm">
-                      <div className="flex items-center justify-between flex-wrap gap-1.5">
-                        <div className="flex items-center gap-2">
-                          <Award className="w-4 h-4 text-purple-400" />
-                          <span className="font-mono text-xs text-slate-300 font-bold">GRADO / RANK POKÉROLE:</span>
-                          <span className={`text-xs font-mono font-bold px-2.5 py-0.5 rounded ${pokeroleProfile.rank.badgeColor} shadow-sm`}>
-                            {pokeroleProfile.rank.name.toUpperCase()} · {pokeroleProfile.rank.italianName}
-                          </span>
-                        </div>
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-500/30">
-                          +{pokeroleProfile.rank.bonusPoints} Punti Attributo Aggiunti
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-slate-300 font-sans leading-relaxed">
-                        {pokeroleProfile.rank.description}
-                      </p>
-                    </div>
-
-                    {/* Effective Specimen Attributes (Sheet A3:B13 preferred, fallback to computed) */}
-                    {masterTarget?.sheetStats && masterTarget.sheetStats.length > 0 ? (
-                      (() => {
-                        const visibleSheetStats = masterTarget.sheetStats.filter((s) => {
-                          const normalized = s.label.trim().toUpperCase().replace(/[^A-Z]/g, '');
-                          return (
-                            s.key !== 'accuracy' &&
-                            !['ACC', 'ACCURACY', 'ACCURATEZZA', 'PRECISION', 'PRECISIONE'].includes(normalized)
-                          );
-                        });
-                        const combatStats = visibleSheetStats.filter((s) => s.category === 'combat');
-                        const socialOrOtherStats = visibleSheetStats.filter((s) => s.category !== 'combat');
-                        return (
-                          <div className="space-y-3">
-                            {combatStats.length > 0 && (
-                              <div className="space-y-1.5">
-                                <div className="flex items-center justify-between flex-wrap gap-1 text-[11px] font-mono">
-                                  <span className="font-bold text-purple-300 uppercase flex items-center gap-1">
-                                    <Activity className="w-3.5 h-3.5 text-purple-400" />
-                                    Statistiche Effettive del Pokémon:
-                                  </span>
-                                  <span className="text-[9px] px-1.5 py-0.2 rounded bg-purple-950/80 text-purple-300 border border-purple-500/30">
-                                    Foglio Master DEX · A3:B13
-                                  </span>
-                                </div>
-                                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                                  {combatStats.map((st, idx) => {
-                                    const meta = getStatVisualMeta(st);
-                                    if (st.numericValue !== undefined && st.numericValue >= 0 && st.numericValue <= 12) {
-                                      return (
-                                        <AttributeDotRow
-                                          key={`${st.key}_${idx}`}
-                                          label={st.label}
-                                          icon={meta.icon}
-                                          baseDots={st.numericValue}
-                                          maxDots={Math.max(5, st.numericValue)}
-                                          colorClass={meta.colorClass}
-                                        />
-                                      );
-                                    }
-                                    const Icon = meta.icon;
-                                    return (
-                                      <div
-                                        key={`${st.key}_${idx}`}
-                                        className="p-2.5 bg-slate-950/80 rounded-xl border border-slate-800 flex items-center justify-between gap-2 font-mono text-xs"
-                                      >
-                                        <div className="flex items-center gap-1.5 min-w-0">
-                                          <Icon className={`w-3.5 h-3.5 shrink-0 ${meta.colorClass}`} />
-                                          <span className="font-bold text-slate-200 truncate uppercase text-[11px]">{st.label}</span>
-                                        </div>
-                                        <span className={`font-bold text-sm shrink-0 ${meta.colorClass}`}>{st.value}</span>
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                              </div>
-                            )}
-
-                            {socialOrOtherStats.length > 0 && (
-                              <div className="space-y-1.5">
-                                <div className="flex items-center justify-between flex-wrap gap-1 text-[11px] font-mono">
-                                  <span className="font-bold text-pink-300 uppercase flex items-center gap-1">
-                                    <Sparkles className="w-3.5 h-3.5 text-pink-400" />
-                                    Statistiche Sociali & Aggiuntive:
-                                  </span>
-                                  <span className="text-[9px] text-slate-400">Tratti Sociali · A3:B13</span>
-                                </div>
-                                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                                  {socialOrOtherStats.map((st, idx) => {
-                                    const meta = getStatVisualMeta(st);
-                                    if (st.numericValue !== undefined && st.numericValue >= 0 && st.numericValue <= 12) {
-                                      return (
-                                        <AttributeDotRow
-                                          key={`${st.key}_${idx}`}
-                                          label={st.label}
-                                          icon={meta.icon}
-                                          baseDots={st.numericValue}
-                                          maxDots={Math.max(5, st.numericValue)}
-                                          colorClass={meta.colorClass}
-                                        />
-                                      );
-                                    }
-                                    const Icon = meta.icon;
-                                    return (
-                                      <div
-                                        key={`${st.key}_${idx}`}
-                                        className="p-2.5 bg-slate-950/80 rounded-xl border border-slate-800 flex items-center justify-between gap-2 font-mono text-xs"
-                                      >
-                                        <div className="flex items-center gap-1.5 min-w-0">
-                                          <Icon className={`w-3.5 h-3.5 shrink-0 ${meta.colorClass}`} />
-                                          <span className="font-bold text-slate-200 truncate uppercase text-[11px]">{st.label}</span>
-                                        </div>
-                                        <span className={`font-bold text-sm shrink-0 ${meta.colorClass}`}>{st.value}</span>
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })()
-                    ) : (
-                      <div className="space-y-1.5">
-                        <div className="flex items-center justify-between text-[11px] font-mono">
-                          <span className="font-bold text-purple-300 uppercase flex items-center gap-1">
-                            <Activity className="w-3.5 h-3.5 text-purple-400" />
-                            Statistiche Effettive del Pokémon (Base + Bonus da Rank):
-                          </span>
-                          <span className="text-[9px] text-amber-300">
-                            ● Punti Base · <span className="text-amber-400 font-bold">● Punti Bonus Rank</span>
-                          </span>
-                        </div>
-
-                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                          <AttributeDotRow
-                            label="Forza (STR)"
-                            subLabel={`Base ${pokeroleProfile.baseAttributes.strength} + Rank ${pokeroleProfile.rankBonusAttributes.strength}`}
-                            icon={Swords}
-                            baseDots={pokeroleProfile.baseAttributes.strength}
-                            bonusDots={pokeroleProfile.rankBonusAttributes.strength}
-                            showBonus={true}
-                            colorClass="text-rose-400"
-                          />
-                          <AttributeDotRow
-                            label="Destrezza (DEX)"
-                            subLabel={`Base ${pokeroleProfile.baseAttributes.dexterity} + Rank ${pokeroleProfile.rankBonusAttributes.dexterity}`}
-                            icon={Zap}
-                            baseDots={pokeroleProfile.baseAttributes.dexterity}
-                            bonusDots={pokeroleProfile.rankBonusAttributes.dexterity}
-                            showBonus={true}
-                            colorClass="text-amber-400"
-                          />
-                          <AttributeDotRow
-                            label="Vitalità (VIT)"
-                            subLabel={`Base ${pokeroleProfile.baseAttributes.vitality} + Rank ${pokeroleProfile.rankBonusAttributes.vitality}`}
-                            icon={Heart}
-                            baseDots={pokeroleProfile.baseAttributes.vitality}
-                            bonusDots={pokeroleProfile.rankBonusAttributes.vitality}
-                            showBonus={true}
-                            colorClass="text-emerald-400"
-                          />
-                          <AttributeDotRow
-                            label="Speciale (SPEC)"
-                            subLabel={`Base ${pokeroleProfile.baseAttributes.special} + Rank ${pokeroleProfile.rankBonusAttributes.special}`}
-                            icon={Sparkles}
-                            baseDots={pokeroleProfile.baseAttributes.special}
-                            bonusDots={pokeroleProfile.rankBonusAttributes.special}
-                            showBonus={true}
-                            colorClass="text-cyan-400"
-                          />
-                          <AttributeDotRow
-                            label="Intuizione (INS)"
-                            subLabel={`Base ${pokeroleProfile.baseAttributes.insight} + Rank ${pokeroleProfile.rankBonusAttributes.insight}`}
-                            icon={Brain}
-                            baseDots={pokeroleProfile.baseAttributes.insight}
-                            bonusDots={pokeroleProfile.rankBonusAttributes.insight}
-                            showBonus={true}
-                            colorClass="text-purple-400"
-                          />
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Sheet HP Block (A15:C18): Base & Max HP on DEX Lv.2, Current HP unlocked ONLY with MED module */}
-                    {(() => {
-                      const hpInfo = masterTarget?.sheetHp;
-                      const sheetStatVal = (k: string) =>
-                        masterTarget?.sheetStats?.find((s) => s.key === k)?.numericValue;
-                      const effVit = sheetStatVal('vitality') ?? pokeroleProfile.finalAttributes.vitality;
-                      const effIns = sheetStatVal('insight') ?? pokeroleProfile.finalAttributes.insight;
-                      const effDef = sheetStatVal('def') ?? effVit;
-                      const effSpDef = sheetStatVal('spDef') ?? effIns;
-                      const effWill = sheetStatVal('will') ?? effIns + 2;
-                      const effInit = sheetStatVal('initiative') ?? pokeroleProfile.vitals.initiative;
-
-                      const maxHpDisplay = hpInfo?.maxHp || String(pokeroleProfile.vitals.maxHp);
-                      const baseHpDisplay = hpInfo?.baseHp || String(pokeroleProfile.rank.hpBaseBonus);
-                      const curNum = hpInfo?.currentHp ? parseFloat(hpInfo.currentHp.replace(',', '.')) : NaN;
-                      const maxNum = maxHpDisplay ? parseFloat(maxHpDisplay.replace(',', '.')) : NaN;
-                      const hpRatio =
-                        !Number.isNaN(curNum) && !Number.isNaN(maxNum) && maxNum > 0
-                          ? Math.max(0, Math.min(100, Math.round((curNum / maxNum) * 100)))
-                          : null;
-
-                      return (
-                        <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2.5">
-                          <div className="flex items-center justify-between flex-wrap gap-1.5">
-                            <span className="text-[10px] font-mono font-bold text-slate-400 uppercase tracking-wider">
-                              Parametri Vitali & Punti Salute (HP {hpInfo ? '· Foglio DEX A15:C18' : ''}):
-                            </span>
-                            {hasMedModule ? (
-                              <span className="text-[9px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-500/40 flex items-center gap-1">
-                                <HeartPulse className="w-3 h-3 text-emerald-400" />
-                                SINERGIA DEX + MED ATTIVA
-                              </span>
-                            ) : (
-                              <span className="text-[9px] font-mono px-2 py-0.5 rounded bg-slate-900 text-slate-400 border border-slate-800 flex items-center gap-1">
-                                <Lock className="w-2.5 h-2.5 text-rose-400" />
-                                HP Attuali riservati al modulo MED
-                              </span>
-                            )}
-                          </div>
-
-                          {/* HP Cards: Base, Massimi, Attuali (MED-gated) */}
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 font-mono text-center">
-                            <div className="p-2.5 bg-slate-900 rounded-lg border border-slate-700/80">
-                              <span className="text-slate-400 text-[9px] block font-bold uppercase">HP Base</span>
-                              <span className="text-slate-100 font-bold text-base">{baseHpDisplay}</span>
-                              <span className="text-[8px] text-slate-500 block">Base Specie/Rank</span>
-                            </div>
-
-                            <div className="p-2.5 bg-slate-900 rounded-lg border border-emerald-500/30">
-                              <span className="text-emerald-400 text-[9px] block font-bold uppercase">HP Massimi</span>
-                              <span className="text-emerald-300 font-bold text-base">{maxHpDisplay} PS</span>
-                              <span className="text-[8px] text-slate-500 block">Capacità Vitale Totale</span>
-                            </div>
-
-                            {hasMedModule ? (
-                              <div className="p-2.5 bg-emerald-950/30 rounded-lg border border-emerald-500/40 space-y-1">
-                                <span className="text-emerald-300 text-[9px] font-bold uppercase flex items-center justify-center gap-1">
-                                  <HeartPulse className="w-3 h-3 text-emerald-400" />
-                                  HP Attuali (MED)
-                                </span>
-                                <span
-                                  className={`font-bold text-base block ${
-                                    hpRatio !== null && hpRatio <= 25
-                                      ? 'text-rose-400'
-                                      : hpRatio !== null && hpRatio <= 50
-                                      ? 'text-amber-300'
-                                      : 'text-emerald-300'
-                                  }`}
-                                >
-                                  {hpInfo?.currentHp ? `${hpInfo.currentHp} PS` : 'N/D sul foglio'}
-                                </span>
-                                {hpRatio !== null && (
-                                  <div className="w-full h-1.5 rounded-full bg-slate-900 overflow-hidden border border-slate-800">
-                                    <div
-                                      className={`h-full transition-all ${
-                                        hpRatio <= 25
-                                          ? 'bg-rose-500'
-                                          : hpRatio <= 50
-                                          ? 'bg-amber-400'
-                                          : 'bg-emerald-400'
-                                      }`}
-                                      style={{ width: `${hpRatio}%` }}
-                                    />
-                                  </div>
-                                )}
-                              </div>
-                            ) : (
-                              <div className="p-2.5 bg-slate-950 rounded-lg border border-rose-500/25 flex flex-col items-center justify-center gap-0.5">
-                                <span className="text-rose-300/90 text-[9px] font-bold uppercase flex items-center gap-1">
-                                  <Lock className="w-2.5 h-2.5 text-rose-400" />
-                                  HP Attuali
-                                </span>
-                                <span className="text-slate-500 font-bold text-xs tracking-wider">BLOCCATO</span>
-                                <span className="text-[8px] text-slate-500 leading-tight">
-                                  Installa modulo MED per leggere lo stato vitale
-                                </span>
-                              </div>
-                            )}
-                          </div>
-
-                          {/* Combat Defenses & Initiative */}
-                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center font-mono">
-                            <div className="p-2 bg-slate-900 rounded-lg border border-purple-500/30">
-                              <span className="text-purple-400 text-[9px] block font-bold">VOLONTÀ (WILL)</span>
-                              <span className="text-purple-300 font-bold text-sm">{effWill} Punti</span>
-                              <span className="text-[8px] text-slate-500 block">INS {effIns} + 2</span>
-                            </div>
-                            <div className="p-2 bg-slate-900 rounded-lg border border-amber-500/30">
-                              <span className="text-amber-400 text-[9px] block font-bold">DIFESA FISICA</span>
-                              <span className="text-amber-300 font-bold text-sm">{effDef}</span>
-                              <span className="text-[8px] text-slate-500 block">Pari a Vitalità</span>
-                            </div>
-                            <div className="p-2 bg-slate-900 rounded-lg border border-cyan-500/30">
-                              <span className="text-cyan-400 text-[9px] block font-bold">DIFESA SPECIALE</span>
-                              <span className="text-cyan-300 font-bold text-sm">{effSpDef}</span>
-                              <span className="text-[8px] text-slate-500 block">Pari a Intuizione</span>
-                            </div>
-                            <div className="p-2 bg-slate-900 rounded-lg border border-yellow-500/30">
-                              <span className="text-yellow-400 text-[9px] block font-bold">INIZIATIVA</span>
-                              <span className="text-yellow-300 font-bold text-sm">{effInit}</span>
-                              <span className="text-[8px] text-slate-500 block">DES + Allerta</span>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })()}
-
-                    {/* Pokérole Abilities with RPG effects */}
-                    <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2">
-                      <span className="text-[10px] font-mono font-bold text-slate-400 uppercase tracking-wider block">
-                        Abilità Pokérole del Soggetto:
-                      </span>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        {pokeroleProfile.abilities.map((ab) => (
-                          <div key={ab.name} className="p-2.5 rounded-lg bg-slate-900 border border-slate-800 space-y-1">
-                            <div className="flex items-center justify-between">
-                              <span className="font-bold text-amber-300 text-xs font-mono">{ab.name}</span>
-                              <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-amber-950/80 text-amber-300 border border-amber-500/30">
-                                {ab.type}
-                              </span>
-                            </div>
-                            <p className="text-[10px] text-slate-300 font-sans leading-relaxed">
-                              {ab.description}
-                            </p>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* ============================================================== */}
-              {/* SEZIONE 3: LIVELLO 3 - TATTICA INTEGRALE (MOSSE & SKILL) */}
-              {/* ============================================================== */}
-              <div className="space-y-3 pt-1 border-t border-slate-800">
-                <div className="flex items-center justify-between pb-1">
-                  <span className="font-mono text-[11px] font-bold text-amber-400 flex items-center gap-1.5 uppercase">
-                    <Shield className="w-3.5 h-3.5" />
-                    <span>DEX LIVELLO 3 · ARSENALE TATTICO: MOSSE APPRESE & SKILL GDR</span>
-                  </span>
-                  {activeDexLevel === 3 ? (
-                    <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-amber-950 text-amber-300 border border-amber-500/40">
-                      Sbloccato (Completo)
-                    </span>
-                  ) : (
-                    <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-slate-950 text-slate-500 border border-slate-800 flex items-center gap-1">
-                      <Lock className="w-2.5 h-2.5" /> Bloccato
-                    </span>
-                  )}
-                </div>
-
-                {activeDexLevel < 3 ? (
-                  /* Locked Level 3 Banner */
-                  <div className="p-3.5 rounded-xl bg-amber-950/20 border border-amber-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
-                    <div className="space-y-1">
-                      <div className="font-mono font-bold text-amber-300 flex items-center gap-1.5">
-                        <Lock className="w-4 h-4 text-amber-400" />
-                        <span>ARSENALE TATTICO & SKILL NON AUTORIZZATI (DEX LV. {activeDexLevel})</span>
-                      </div>
-                      <p className="text-[11px] text-slate-400 font-sans leading-relaxed">
-                        {playerDexLevel
-                          ? `Il tuo modulo DEX è al Livello ${activeDexLevel}: serve il Livello 3 sulla scheda Pokelar per accedere all'elenco completo delle mosse e alle Skill GDR.`
-                          : `Seleziona "LIVELLO 3" nel firmware Silph per accedere all'elenco completo delle mosse apprese in base al Rank (${pokeroleProfile.rank.name}) e alle Skill di ruolo con il pool di dadi calcolato per la sessione.`}
-                      </p>
-                    </div>
-                    {!playerDexLevel ? (
-                      <button
-                        onClick={() => {
-                          hasManualLevelRef.current = true;
-                          setDexLevel(3);
-                          pokelarAudio.playSuccessChirp();
-                        }}
-                        className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-slate-950 font-mono font-bold text-xs shrink-0 cursor-pointer shadow-md"
-                      >
-                        Sblocca Livello 3
-                      </button>
-                    ) : (
-                      <span className="px-2.5 py-1 rounded-lg bg-slate-950 text-amber-300/80 border border-amber-500/30 font-mono text-[10px] shrink-0">
-                        Richiede DEX Lv. 3
-                      </span>
-                    )}
-                  </div>
-                ) : (
-                  /* Unlocked Level 3 Content */
-                  <div className="space-y-3">
-                    {/* Moves Learned (Master Sheet G1:L12 preferred, fallback to computed) */}
-                    {masterTarget?.sheetMoves && masterTarget.sheetMoves.length > 0 ? (
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between flex-wrap gap-1 text-xs font-mono">
-                          <span className="font-bold text-slate-200 uppercase flex items-center gap-1.5">
-                            <Swords className="w-3.5 h-3.5 text-rose-400" />
-                            <span>Mosse del Pokémon ({masterTarget.sheetMoves.length}):</span>
-                          </span>
-                          <span className="text-[9px] px-1.5 py-0.2 rounded bg-amber-950/80 text-amber-300 border border-amber-500/30">
-                            Foglio Master DEX · G1:L12
-                          </span>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                          {masterTarget.sheetMoves.map((move, idx) => {
-                            const catUp = (move.category || '').toUpperCase();
-                            const isPhys = catUp.includes('FIS') || catUp.includes('PHYS');
-                            const isSpec = catUp.includes('SPEC');
-                            return (
-                              <div
-                                key={`${move.name}_${idx}`}
-                                className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5 hover:border-amber-500/40 transition-colors shadow-sm"
-                              >
-                                <div className="flex items-start justify-between gap-2">
-                                  <div>
-                                    <h4 className="font-bold font-mono text-sm text-slate-100">
-                                      {move.name}
-                                    </h4>
-                                    <div className="flex items-center gap-1.5 pt-0.5 flex-wrap">
-                                      {move.type && (
-                                        <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-slate-900 text-slate-300 border border-slate-700 font-bold">
-                                          {move.type}
-                                        </span>
-                                      )}
-                                      {move.category && (
-                                        <span
-                                          className={`text-[9px] font-mono px-1.5 py-0.2 rounded font-bold ${
-                                            isPhys
-                                              ? 'bg-orange-950 text-orange-300 border border-orange-500/30'
-                                              : isSpec
-                                              ? 'bg-blue-950 text-blue-300 border border-blue-500/30'
-                                              : 'bg-emerald-950 text-emerald-300 border border-emerald-500/30'
-                                          }`}
-                                        >
-                                          {move.category}
-                                        </span>
-                                      )}
-                                    </div>
-                                  </div>
-
-                                  {(move.accuracy || move.damage) && (
-                                    <div className="text-right shrink-0">
-                                      {move.accuracy && (
-                                        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-950/80 text-amber-300 border border-amber-500/40 font-bold block">
-                                          Prec: {move.accuracy}
-                                        </span>
-                                      )}
-                                      {move.damage && (
-                                        <span className="text-[9px] text-slate-400 font-mono block mt-0.5">
-                                          Danno: {move.damage}
-                                        </span>
-                                      )}
-                                    </div>
-                                  )}
-                                </div>
-
-                                {move.effect && (
-                                  <p className="text-[11px] text-slate-300 font-sans leading-relaxed pt-1 border-t border-slate-850">
-                                    {move.effect}
-                                  </p>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between text-xs font-mono">
-                          <span className="font-bold text-slate-200 uppercase flex items-center gap-1.5">
-                            <Swords className="w-3.5 h-3.5 text-rose-400" />
-                            <span>Mosse Apprese dal Soggetto ({pokeroleProfile.moves.length} / Max {pokeroleProfile.rank.maxMoves} per Grado {pokeroleProfile.rank.name}):</span>
-                          </span>
-                          <span className="text-[10px] text-amber-400">Pronto per Combattimento</span>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                          {pokeroleProfile.moves.map((move) => (
-                            <div 
-                              key={move.name}
-                              className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5 hover:border-amber-500/40 transition-colors shadow-sm"
-                            >
-                              <div className="flex items-start justify-between gap-2">
-                                <div>
-                                  <h4 className="font-bold font-mono text-sm text-slate-100 flex items-center gap-1.5">
-                                    <span>{move.italianName}</span>
-                                    <span className="text-[10px] text-slate-500 font-sans">({move.name})</span>
-                                  </h4>
-                                  <div className="flex items-center gap-1.5 pt-0.5">
-                                    <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-slate-900 text-slate-300 border border-slate-700 font-bold">
-                                      {move.type}
-                                    </span>
-                                    <span className={`text-[9px] font-mono px-1.5 py-0.2 rounded font-bold ${
-                                      move.category === 'Fisico' 
-                                        ? 'bg-orange-950 text-orange-300 border border-orange-500/30'
-                                        : move.category === 'Speciale'
-                                        ? 'bg-blue-950 text-blue-300 border border-blue-500/30'
-                                        : 'bg-emerald-950 text-emerald-300 border border-emerald-500/30'
-                                    }`}>
-                                      {move.category}
-                                    </span>
-                                  </div>
-                                </div>
-
-                                <div className="text-right shrink-0">
-                                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-950/80 text-amber-300 border border-amber-500/40 font-bold block">
-                                    Pool: {move.pool}
-                                  </span>
-                                  <span className="text-[9px] text-slate-400 font-mono block mt-0.5">
-                                    Danno: {move.damage}
-                                  </span>
-                                </div>
-                              </div>
-
-                              <p className="text-[11px] text-slate-300 font-sans leading-relaxed pt-1 border-t border-slate-850">
-                                {move.effect}
-                              </p>
-
-                              <div className="text-[9px] font-mono text-slate-500">
-                                Bersaglio: <strong className="text-slate-400">{move.target}</strong>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Pokérole RPG Skills Grid (Master Sheet D3:E14 preferred, fallback to computed) */}
-                    {masterTarget?.sheetSkills && masterTarget.sheetSkills.length > 0 ? (
-                      <div className="space-y-2 pt-2 border-t border-slate-850">
-                        <div className="flex items-center justify-between flex-wrap gap-1 text-xs font-mono">
-                          <span className="font-bold text-slate-200 uppercase flex items-center gap-1.5">
-                            <Activity className="w-3.5 h-3.5 text-cyan-400" />
-                            <span>Skill del Pokémon ({masterTarget.sheetSkills.length}):</span>
-                          </span>
-                          <span className="text-[9px] px-1.5 py-0.2 rounded bg-cyan-950/80 text-cyan-300 border border-cyan-500/30">
-                            Foglio Master DEX · D3:E14
-                          </span>
-                        </div>
-
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                          {masterTarget.sheetSkills.map((sk, idx) => {
-                            const mapping = SKILL_PRIMARY_ATTR_MAP[sk.key];
-                            const statFromSheet = mapping
-                              ? masterTarget.sheetStats?.find((s) => s.key === mapping.attrKey)?.numericValue
-                              : undefined;
-                            const fallbackAttr =
-                              mapping && mapping.attrKey in pokeroleProfile.finalAttributes
-                                ? (pokeroleProfile.finalAttributes as any)[mapping.attrKey]
-                                : undefined;
-                            const attrVal = statFromSheet ?? fallbackAttr;
-                            const totalPool =
-                              attrVal !== undefined && sk.numericValue !== undefined
-                                ? attrVal + sk.numericValue
-                                : null;
-
-                            return (
-                              <div
-                                key={`${sk.key}_${idx}`}
-                                className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex flex-col justify-between gap-1 shadow-inner"
-                              >
-                                <div className="flex items-center justify-between gap-1.5">
-                                  <span className="font-mono font-bold text-xs text-slate-200 truncate">
-                                    {sk.label}
-                                  </span>
-                                  <span className="text-[11px] font-mono font-bold px-1.5 py-0.2 rounded bg-cyan-950 text-cyan-300 border border-cyan-500/30 shrink-0">
-                                    {sk.value}
-                                  </span>
-                                </div>
-                                {totalPool !== null && mapping && (
-                                  <span className="text-[9px] font-mono text-slate-400 block truncate">
-                                    Pool: {mapping.shortLabel} ({attrVal}) + {sk.numericValue} = {totalPool} D6
-                                  </span>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="space-y-2 pt-2 border-t border-slate-850">
-                        <div className="flex items-center justify-between text-xs font-mono">
-                          <span className="font-bold text-slate-200 uppercase flex items-center gap-1.5">
-                            <Activity className="w-3.5 h-3.5 text-cyan-400" />
-                            <span>Skill & Abilità di Ruolo Pokérole (Pool Dadi Calcolati):</span>
-                          </span>
-                          <span className="text-[10px] text-slate-400">Attributo + Punti Abilità</span>
-                        </div>
-
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                          {pokeroleProfile.skills.map((sk) => (
-                            <div 
-                              key={sk.key}
-                              className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex flex-col justify-between gap-1 shadow-inner"
-                            >
-                              <div className="flex items-center justify-between">
-                                <span className="font-mono font-bold text-xs text-slate-200">{sk.italianName}</span>
-                                <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded bg-cyan-950 text-cyan-300 border border-cyan-500/30">
-                                  {sk.dicePool} D6
-                                </span>
-                              </div>
-                              <span className="text-[9px] font-mono text-slate-400 block truncate">
-                                {sk.poolFormula}
-                              </span>
-                              <p className="text-[9px] text-slate-500 font-sans leading-tight mt-0.5">
-                                {sk.description}
-                              </p>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="p-2 rounded-lg bg-amber-950/30 border border-amber-500/20 text-[10px] text-amber-300/80 font-mono flex items-center gap-2">
-                      <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                      <span>
-                        Autorizzazione Massima Silph Co. concessa: tutti i dati tattici, mosse del grado {pokeroleProfile.rank.name} e pool di dadi sono operativi per la sessione di gioco.
-                      </span>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
+          {scan && <DexScanCard species={scan.species} target={scan.target} level={activeDexLevel}
+            encyclopedias={catalog?.encyclopedias} audioPlaying={audioCryPlaying} onPlayCry={playPokemonCry} />}
         </div>
       )}
 
@@ -1969,7 +831,8 @@ export function DexTouchScreen({
             <div className="flex items-center gap-3">
               {inspectPokemon.artworkUrl && (
                 <div className="w-20 h-20 rounded-xl bg-slate-950 border border-slate-800 p-1 flex items-center justify-center shrink-0">
-                  <img src={inspectPokemon.artworkUrl} alt={inspectPokemon.name} className="w-full h-full object-contain" />
+                  <img src={inspectPokemon.artworkUrl} alt={inspectPokemon.name}
+                    onError={(event) => { if (!event.currentTarget.src.endsWith('/Silph.png')) event.currentTarget.src = '/Silph.png'; }} className="w-full h-full object-contain" />
                 </div>
               )}
               <div className="space-y-1">
@@ -1991,11 +854,12 @@ export function DexTouchScreen({
             {inspectPokemon.flavorText && (
               <div className="p-2.5 bg-slate-950/80 rounded-xl border border-slate-850 text-xs text-slate-300 font-sans leading-relaxed">
                 "{inspectPokemon.flavorText}"
+                {inspectSpecies?.pokedexDescriptionSource && <p className="mt-1 text-slate-400">{inspectSpecies.pokedexDescriptionSource}</p>}
               </div>
             )}
 
             {/* Pokérole Base Attributes */}
-            {inspectedProfile && (
+            {Object.keys(inspectedBase).length > 0 && (
               <div className="space-y-1.5 pt-1">
                 <span className="text-[10px] font-mono text-cyan-400 font-bold uppercase tracking-wider block">
                   Statistiche Base Pokérole GDR:
@@ -2003,23 +867,23 @@ export function DexTouchScreen({
                 <div className="grid grid-cols-5 gap-1 text-center font-mono text-[10px]">
                   <div className="p-1 bg-slate-950 rounded border border-slate-800">
                     <span className="text-slate-500 block text-[8px]">FOR (STR)</span>
-                    <span className="text-rose-400 font-bold text-xs">{inspectedProfile.baseAttributes.strength}</span>
+                    <span className="text-rose-400 font-bold text-xs">{inspectedBase.strength ?? '—'}</span>
                   </div>
                   <div className="p-1 bg-slate-950 rounded border border-slate-800">
                     <span className="text-slate-500 block text-[8px]">DES (DEX)</span>
-                    <span className="text-amber-400 font-bold text-xs">{inspectedProfile.baseAttributes.dexterity}</span>
+                    <span className="text-amber-400 font-bold text-xs">{inspectedBase.dexterity ?? '—'}</span>
                   </div>
                   <div className="p-1 bg-slate-950 rounded border border-slate-800">
                     <span className="text-slate-500 block text-[8px]">VIT (VIT)</span>
-                    <span className="text-emerald-400 font-bold text-xs">{inspectedProfile.baseAttributes.vitality}</span>
+                    <span className="text-emerald-400 font-bold text-xs">{inspectedBase.vitality ?? '—'}</span>
                   </div>
                   <div className="p-1 bg-slate-950 rounded border border-slate-800">
                     <span className="text-slate-500 block text-[8px]">SPEC (SPC)</span>
-                    <span className="text-cyan-400 font-bold text-xs">{inspectedProfile.baseAttributes.special}</span>
+                    <span className="text-cyan-400 font-bold text-xs">{inspectedBase.special ?? '—'}</span>
                   </div>
                   <div className="p-1 bg-slate-950 rounded border border-slate-800">
                     <span className="text-slate-500 block text-[8px]">INT (INS)</span>
-                    <span className="text-purple-400 font-bold text-xs">{inspectedProfile.baseAttributes.insight}</span>
+                    <span className="text-purple-400 font-bold text-xs">{inspectedBase.insight ?? '—'}</span>
                   </div>
                 </div>
               </div>
@@ -2038,96 +902,174 @@ export function DexTouchScreen({
   );
 }
 
-function LinkedDexPokemon({ member, level, context, status, encyclopedias }: {
-  member: NonNullable<MasterDexTarget['pokemon']>;
+const dexAttributes = [
+  { key: 'str', base: 'strength', label: 'Forza (STR)', hint: 'Attacchi fisici', icon: Swords, color: 'text-rose-400' },
+  { key: 'dex', base: 'dexterity', label: 'Destrezza (DEX)', hint: 'Velocità e riflessi', icon: Zap, color: 'text-amber-400' },
+  { key: 'vit', base: 'vitality', label: 'Vitalità (VIT)', hint: 'Robustezza e PS', icon: Heart, color: 'text-emerald-400' },
+  { key: 'spe', base: 'special', label: 'Speciale (SPEC)', hint: 'Potere elementale', icon: Sparkles, color: 'text-cyan-400' },
+  { key: 'ins', base: 'insight', label: 'Intuizione (INS)', hint: 'Mente e allerta', icon: Brain, color: 'text-purple-400' },
+] as const;
+
+function DexScanCard({ species, target, level, encyclopedias, audioPlaying, onPlayCry }: {
+  species?: PokemonSpeciesEntry;
+  target?: MasterDexTarget;
   level: number;
-  context?: string;
-  status?: string;
   encyclopedias?: NonNullable<Awaited<ReturnType<typeof fetchMasterBootstrapFromCloudDb>>>['encyclopedias'];
+  audioPlaying: boolean;
+  onPlayCry: (url: string) => void;
 }) {
+  const member = target?.pokemon;
+  const base = readPokeroleBaseAttributes(species);
+  const name = member?.name || target?.pokemonName || species?.catalogName || species?.name;
+  const natureName = member?.nature || target?.nature;
+  const nature = findPokemonNature(natureName, encyclopedias?.natures);
+  const sprite = member?.spriteUrl && member.spriteUrl !== species?.spriteUrl ? member.spriteUrl : speciesArtwork(species);
+  const fallbackSprite = species?.spriteUrl || (species?.pokeapiPokemonId
+    ? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${species.pokeapiPokemonId}.png`
+    : '/Silph.png');
+  const types = member?.types ? member.types.split(/\s*[|/,]\s*/).filter(Boolean) : species?.types ?? [];
+  const rank = member?.rank || target?.rank;
+  const hp = member?.hpMax ?? target?.sheetHp?.maxHp;
+  const additionalStats = [
+    ['Precisione', member?.stats?.acc], ['Difesa', member?.stats?.def], ['Difesa speciale', member?.stats?.spDef],
+    ['Grinta', member?.socialStats?.tough ?? member?.stats?.tou], ['Classe', member?.socialStats?.cool ?? member?.stats?.coo],
+    ['Bellezza', member?.socialStats?.beauty ?? member?.stats?.bea], ['Grazia', member?.socialStats?.cute ?? member?.stats?.cut],
+    ['Acume', member?.socialStats?.clever ?? member?.stats?.cle],
+  ] as const;
+  const abilities = member?.abilities?.filter((ability) => ability.isActive !== false) ?? [];
+  const learned = member ? (member.moves ?? []).filter((move) => move.isLearned !== false) : target?.sheetMoves ?? [];
   const propertyNotes = new Map([
     ...Object.entries(POKEROLE_MOVE_PROPERTY_GLOSSARY),
     ...(encyclopedias?.movePropertyNotes ?? []).map((entry): [string, string] => [entry.label, entry.comment]),
   ].map(([label, meaning]) => [normalizeMoveProperty(label), meaning]));
-  const socialStats = {
-    Grinta: member.socialStats?.tough ?? member.stats?.tou,
-    Classe: member.socialStats?.cool ?? member.stats?.coo,
-    Bellezza: member.socialStats?.beauty ?? member.stats?.bea,
-    Grazia: member.socialStats?.cute ?? member.stats?.cut,
-    Acume: member.socialStats?.clever ?? member.stats?.cle,
-  };
-  const stats: Record<string, string> = { str: 'Forza', dex: 'Destrezza', vit: 'Vitalità',
-    spe: 'Speciale', ins: 'Intuito', acc: 'Precisione', def: 'Difesa', spDef: 'Difesa speciale' };
-  return <article className="space-y-4 rounded-2xl border border-rose-500/40 bg-slate-900 p-4 text-slate-100">
-    <header className="flex gap-3">
-      {member.spriteUrl && <img className="h-20 w-20 object-contain" src={member.spriteUrl} alt={member.species || member.name} />}
-      <div>
-        <h3 className="text-lg font-semibold">{member.name}</h3>
-        {member.nickname && member.nickname !== member.name && <p>{member.nickname}</p>}
-        <p className="text-sm text-slate-300">{[member.dexNumber, member.species, member.formName, member.types].filter(Boolean).join(' · ')}</p>
-        <p className="text-sm text-rose-200">{[member.rank, member.nature, member.statusCondition].filter(Boolean).join(' · ')}</p>
+
+  return <article className={`${silphSurface} space-y-4 p-4 sm:space-y-5 sm:p-6`}>
+    <header className="flex flex-wrap items-center gap-4 border-b border-slate-800 pb-4">
+      {sprite && <img src={sprite} alt={name} onError={(event) => {
+        const image = event.currentTarget;
+        if (image.src.endsWith('/Silph.png')) return;
+        image.src = image.src.endsWith(fallbackSprite) ? '/Silph.png' : fallbackSprite;
+      }} className="size-20 rounded-2xl border border-slate-800 bg-slate-950 object-contain p-2 sm:size-28" />}
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="rounded border border-rose-500/40 bg-rose-950 px-2 py-1 font-mono text-sm font-bold text-rose-300">{species?.dexNumber || target?.dexNumber}</span>
+          <h3 className="font-display text-xl font-bold text-slate-100 sm:text-2xl">{name}</h3>
+          {species?.cryAudioUrl && <button type="button" aria-label="Ascolta il verso" aria-pressed={audioPlaying} onClick={() => onPlayCry(species.cryAudioUrl!)}
+            className="rounded-xl border border-slate-800 bg-slate-950 p-2 text-slate-300 hover:border-rose-500/50"><Volume2 size={18} /></button>}
+        </div>
+        <p className="mt-1 italic text-slate-400">{species?.categoryIt || species?.formName}</p>
       </div>
+      <div className="flex flex-wrap gap-2">{types.map((type) =>
+        <span key={type} className="rounded-lg border border-rose-500/40 bg-slate-950 px-3 py-1.5 font-mono text-xs font-bold text-rose-300">{type}</span>)}</div>
     </header>
-    {member.notes && <p className="whitespace-pre-wrap text-sm">{member.notes}</p>}
-    {context && <p className="whitespace-pre-wrap rounded bg-slate-950 p-2 text-sm">{context}</p>}
-    {status && <p className="text-sm text-slate-300">{status}</p>}
-    {level >= 2 && <section className="space-y-2">
-      <h4 className="font-semibold">Statistiche individuali</h4>
-      <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
-        <div><dt>PS</dt><dd>{member.hpCurrent} / {member.hpMax}</dd></div>
-        {member.willCurrent != null && <div><dt>Volontà</dt><dd>{member.willCurrent} / {member.willMax ?? '—'}</dd></div>}
-        {member.trainingPoints != null && <div><dt>Training Points</dt><dd>{member.trainingPoints}</dd></div>}
-        {Object.entries(member.stats ?? {}).filter(([key]) => !['tou', 'coo', 'bea', 'cut', 'cle'].includes(key)).map(([key, value]) => value != null && <div key={key}><dt>{stats[key] ?? key}</dt><dd>{String(value)}</dd></div>)}
-      </dl>
-      {Object.values(socialStats).some((value) => value != null) && <div>
-        <h4 className="font-semibold">Statistiche sociali</h4>
-        <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
-          {Object.entries(socialStats).map(([key, value]) => value != null && <div key={key}>
-            <dt>{key}</dt><dd>{value}</dd>
-          </div>)}
-        </dl>
-      </div>}
-      {Object.keys(member.attrLimits ?? {}).length > 0 && <div>
-        <h4 className="font-semibold">Limiti attributi</h4>
-        <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
-          {Object.entries(member.attrLimits ?? {}).map(([key, value]) => value != null && <div key={key}>
-            <dt>{stats[key.replace(/Max$/, '')] ?? key}</dt><dd>{value}</dd>
-          </div>)}
-        </dl>
-      </div>}
-      {Boolean(member.abilities?.length) && <div><h4 className="font-semibold">Abilità</h4>
-        {member.abilities?.map((ability, index) => <p key={ability.id ?? index} className="text-sm">
-          <strong>{ability.name}</strong>{ability.isActive === false ? ' (inattiva)' : ''}{ability.description ? ` · ${ability.description}` : ''}
-        </p>)}
-      </div>}
-    </section>}
-    {level >= 3 && <section className="space-y-2 text-sm">
-      <div><h4 className="font-semibold">Skill</h4>
-        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {pokemonSkillGroups.flatMap((group) => group.keys).map((key) => <div key={key}>
-            <dt>{skillLabel(key)}</dt><dd>{skillValue({ ...member.skills }, key)}</dd>
-          </div>)}
+
+    {target?.contextNotes && <div className="rounded-2xl border border-rose-500/40 bg-rose-950/30 p-4">
+      <h4 className="flex items-center gap-2 font-mono text-sm font-bold text-rose-400"><Info size={16} /> CONTESTO INCONTRO SUL CAMPO (MASTER)</h4>
+      <p className="mt-2 whitespace-pre-wrap italic text-rose-200">{target.contextNotes}</p>
+    </div>}
+
+    <DexSection number={1} level={level} title="Dati biologici e natura della specie">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="rounded-2xl border border-slate-800 bg-slate-950/80 p-4 sm:col-span-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-sm font-bold">
+            <span className="uppercase text-slate-400">Natura del soggetto</span>
+            <span className="rounded border border-blue-500/40 bg-blue-950 px-2 py-1 text-blue-300">{nature ? `${nature.name} (${nature.nameEn})` : natureName || 'Non impostata'}</span>
+          </div>
+          {nature && <><p className="mt-2 italic text-amber-200">{nature.temperament}</p><p className="mt-1 text-sm text-slate-400">{nature.description}</p></>}
+        </div>
+        <dl className="divide-y divide-slate-800 rounded-2xl border border-slate-800 bg-slate-950/80 px-4 py-2 font-mono">
+          <div className="py-2"><dt className="text-xs uppercase text-slate-400">Altezza media</dt><dd className="font-bold">{species?.heightM != null ? `${species.heightM} m` : '—'}</dd></div>
+          <div className="py-2"><dt className="text-xs uppercase text-slate-400">Peso medio</dt><dd className="font-bold">{species?.weightKg != null ? `${species.weightKg} kg` : '—'}</dd></div>
         </dl>
       </div>
-      {Boolean(member.moves?.length) && <div><h4 className="font-semibold">Mosse</h4>
-        {member.moves?.map((move, index) => {
-          const catalogMove = findMatchingMoveInEncyclopedia(move.name, encyclopedias?.moves ?? []);
-          return <div key={move.id ?? index} className="border-b border-slate-700 py-1">
-            <strong>{move.name}</strong>
-            <p>{[move.type, move.category, move.accuracyFormula, move.damageFormula].filter(Boolean).join(' · ')}</p>
-            {move.effects && <p>{move.effects}</p>}
-            {splitMoveProperties(catalogMove?.properties).map((property) => <details key={property} className="inline-block align-top">
-              <summary className="mr-1 cursor-pointer rounded border border-amber-500/40 px-1.5 text-xs text-amber-200"
-                title={movePropertyMeaning(property, propertyNotes)}>{property}</summary>
-              <p className="max-w-sm p-1 text-xs">{movePropertyMeaning(property, propertyNotes)}</p>
-            </details>)}
-          </div>;
-        })}
-      </div>}
-      {member.evolutionLine && <p className="whitespace-pre-wrap">{member.evolutionLine}</p>}
-      {member.learnsetSummary && <details><summary className="cursor-pointer">Mosse apprendibili</summary>
-        <p className="whitespace-pre-wrap">{member.learnsetSummary}</p>
-      </details>}
-    </section>}
+      <div className="rounded-2xl border border-slate-700 bg-slate-950/80 p-4 text-slate-300">
+        <span className="mr-2 font-mono text-xs font-bold uppercase text-slate-400">Testo Pokédex ufficiale</span>
+        {species?.pokedexDescriptionIt || 'Descrizione italiana non disponibile.'}
+        {species?.pokedexDescriptionSource && <p className="mt-2 font-mono text-xs text-slate-400">{species.pokedexDescriptionSource}</p>}
+      </div>
+      <div className="space-y-2">
+        <h4 className="flex items-center gap-2 font-mono text-sm font-bold uppercase text-blue-300"><Dna size={16} /> Statistiche base della specie (Pokérole)</h4>
+        <div className="grid grid-cols-2 gap-2 xl:grid-cols-5">{dexAttributes.map(({ key, base: attribute, label, hint, icon, color }) => {
+          const value = base[attribute];
+          return value == null ? <p key={key} className="rounded-xl border border-slate-800 bg-slate-950 p-3 font-mono text-sm">{label} · —</p> :
+            <AttributeDotRow key={key} label={label} subLabel={hint} icon={icon} baseDots={Number(value)} colorClass={color} />;
+        })}</div>
+      </div>
+    </DexSection>
+
+    <DexSection number={2} level={level} title="Biometria individuale, rank e vitali">
+      {level >= 2 && <>
+        <p className="rounded-xl border border-purple-500/30 bg-purple-950/20 p-3 font-mono">Rank <strong className="text-purple-300">{rank ?? '—'}</strong><span className="ml-4">PS massimi <strong>{hp ?? '—'}</strong></span></p>
+        {member?.stats && <div className="grid grid-cols-2 gap-2 xl:grid-cols-5">{dexAttributes.flatMap(({ key, label, icon, color }) => {
+          const value = member.stats?.[key];
+          return value == null ? [] : <AttributeDotRow key={key} label={label} icon={icon} baseDots={value} colorClass={color} />;
+        })}</div>}
+        {additionalStats.some(([, value]) => value != null) && <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {additionalStats.map(([label, value]) => value == null ? null :
+            <div key={label} className="flex justify-between rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm"><dt>{label}</dt><dd>{value}</dd></div>)}
+        </dl>}
+        {!member && Boolean(target?.sheetStats?.length) && <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">{target?.sheetStats?.map((stat) =>
+          <div key={stat.key} className="rounded-xl border border-slate-800 bg-slate-950 p-3"><dt>{stat.label}</dt><dd className="font-mono text-purple-200">{stat.value}</dd></div>)}</dl>}
+        <div className="space-y-1 rounded-xl border border-slate-800 bg-slate-950 p-3 text-sm">
+          <h4 className="font-mono font-bold text-purple-200">Abilità individuali</h4>
+          {abilities.length ? abilities.map((ability, i) => <p key={ability.id ?? i}><strong>{ability.name}</strong>{ability.description && ` · ${ability.description}`}</p>) : <p className="text-slate-400">Nessuna abilità individuale registrata.</p>}
+        </div>
+      </>}
+    </DexSection>
+
+    <DexSection number={3} level={level} title="Arsenale tattico · mosse apprese e skill GDR">
+      {level >= 3 && <>
+        <div className="space-y-2">
+          <h4 className="font-mono font-bold text-amber-200">Mosse apprese</h4>
+          {!learned.length && <p className="text-sm text-slate-400">Nessuna mossa appresa registrata.</p>}
+          {learned.map((move, index) => {
+            const details = findMatchingMoveInEncyclopedia(move.name, encyclopedias?.moves ?? []);
+            const accuracy = 'accuracyFormula' in move ? move.accuracyFormula : 'accuracy' in move ? move.accuracy : undefined;
+            const damage = 'damageFormula' in move ? move.damageFormula : 'damage' in move ? move.damage : undefined;
+            const effect = 'effects' in move ? move.effects : 'effect' in move ? move.effect : undefined;
+            return <div key={index} className="space-y-1 rounded-xl border border-slate-800 bg-slate-950 p-3 text-sm">
+              <p><strong>{move.name}</strong> <span className="text-slate-400">{[move.type, move.category].filter(Boolean).join(' · ')}</span></p>
+              <p className="font-mono text-xs text-amber-200">Precisione {accuracy || details?.accuracyFormula || '—'} · Danno {damage || details?.damageFormula || '—'}</p>
+              {(effect || details?.effect) && <p className="text-slate-300">{effect || details?.effect}</p>}
+              {splitMoveProperties(details?.properties).map((prop) => <details key={prop} className="inline-block align-top">
+                <summary className="mr-1 cursor-pointer rounded border border-amber-500/40 px-1.5 text-xs text-amber-200"
+                  title={movePropertyMeaning(prop, propertyNotes)}>{prop}</summary>
+                <p className="p-1 text-xs">{movePropertyMeaning(prop, propertyNotes)}</p>
+              </details>)}
+            </div>;
+          })}
+        </div>
+        <h4 className="font-mono font-bold text-amber-200">Skill individuali</h4>
+        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {member ? pokemonSkillGroups.flatMap((group) => group.keys).map((key) => <div key={key} className="flex justify-between rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm">
+            <dt>{skillLabel(key)}</dt><dd>{skillValue({ ...member.skills }, key)}</dd>
+          </div>) : target?.sheetSkills?.map((skill) => <div key={skill.key} className="flex justify-between rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm"><dt>{skill.label}</dt><dd>{skill.value}</dd></div>)}
+        </dl>
+      </>}
+    </DexSection>
   </article>;
+}
+
+function DexSection({ number, level, title, children }: { number: 1 | 2 | 3; level: number; title: string; children: React.ReactNode }) {
+  const palette = [
+    'text-blue-400 border-blue-500/30 bg-blue-950/30',
+    'text-purple-300 border-purple-500/40 bg-purple-950/30',
+    'text-amber-300 border-amber-500/40 bg-amber-950/20',
+  ][number - 1];
+  const unlocked = level >= number;
+  return <section className="space-y-3">
+    <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2 font-mono">
+      <h3 className={`flex items-center gap-2 text-sm font-bold uppercase ${palette.split(' ')[0]}`}><Shield size={17} /> DEX Livello {number} · {title}</h3>
+      <span className={`rounded border px-2 py-0.5 text-xs ${unlocked ? palette : 'border-slate-800 bg-slate-950 text-slate-400'}`}>
+        {unlocked ? (number === 1 ? 'Sbloccato (Base)' : 'Sbloccato') : 'Bloccato'}
+      </span>
+    </header>
+    {unlocked ? children : <div className={`flex flex-wrap items-center justify-between gap-4 rounded-2xl border p-4 sm:p-5 ${palette}`}>
+      <div className="flex-1">
+        <h4 className="flex items-center gap-2 font-mono text-sm font-bold uppercase"><Lock size={18} /> {number === 2 ? 'Parametri individuali e rank non autorizzati' : 'Arsenale tattico e skill non autorizzati'}</h4>
+        <p className="mt-2 text-sm text-slate-400">Il tuo modulo DEX è al livello {level}. Il livello {number} sblocca {number === 2 ? 'rank, statistiche effettive, PS massimi e abilità del soggetto.' : 'mosse apprese, formule e skill individuali.'}</p>
+      </div>
+      <span className="rounded-xl border border-current/30 bg-slate-950 px-3 py-1.5 font-mono text-xs">Richiede DEX Lv. {number}</span>
+    </div>}
+  </section>;
 }

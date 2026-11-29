@@ -421,6 +421,7 @@ export default function App() {
             itemCatalog={itemCatalog}
             masterEncyclopediaItems={masterEncyclopedias?.items}
             masterMoves={masterEncyclopedias?.moves}
+            masterNatures={masterEncyclopedias?.natures}
             masterMovePropertyNotes={masterEncyclopedias?.movePropertyNotes}
             masterAbilities={masterEncyclopedias?.abilities}
             onRefreshMasterEncyclopedias={() => handleRefreshMasterEncyclopedias(true)}

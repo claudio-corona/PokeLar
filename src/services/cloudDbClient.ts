@@ -19,6 +19,7 @@ import type {
   PeerTrainerSummary,
   PokemonMember,
   PokemonSpeciesEntry,
+  PokemonNatureEntry,
   TrainerSkillEntry,
   TrainerStatus,
   UploadedMediaAsset,
@@ -46,6 +47,7 @@ export interface CloudMasterBootstrap {
   dexTarget: MasterDexTarget | null;
   encyclopedias: {
     species: PokemonSpeciesEntry[];
+    natures: PokemonNatureEntry[];
     items: ItalianItemEntry[];
     warehouse: WarehouseItemEntry[];
     mensa: MensaItemEntry[];
@@ -127,6 +129,7 @@ export async function fetchMasterBootstrapFromCloudDb(
         dexTarget: data.dexTarget || null,
         encyclopedias: {
           species: data.encyclopedias?.species || [],
+          natures: data.encyclopedias?.natures || [],
           items: data.encyclopedias?.items || [],
           warehouse: data.encyclopedias?.warehouse || [],
           mensa: data.encyclopedias?.mensa || [],
@@ -741,6 +744,12 @@ export async function reorderAdminTrainerPokemon(
 }
 
 // Enciclopedie CRUD + CSV
+export async function saveAdminNature(payload: Partial<PokemonNatureEntry>): Promise<void> {
+  assertMasterSession();
+  await apiRequest('/api/admin/natures', { method: 'POST', body: payload });
+  invalidateCloudMasterCache();
+}
+
 export async function saveAdminSpecies(payload: Partial<PokemonSpeciesEntry>): Promise<number> {
   assertMasterSession();
   const res = await apiRequest<{ ok: boolean; id: number }>('/api/admin/species', {

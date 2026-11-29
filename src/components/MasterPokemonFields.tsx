@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { fetchMasterBootstrapFromCloudDb, type CloudMasterBootstrap } from '../services/cloudDbClient';
+import { findPokemonNature } from '../services/pokeroleEngine';
 import type { PokemonAbility, PokemonMove } from '../types/pokelar';
 import { canonicalSkill, pokemonSkillGroups, skillLabel, skillValue } from '../data/pokeroleSkills';
 import { EditorTabs, FieldGroup, masterField, NumberStepper, RecordFields } from './MasterRecordFields';
@@ -9,7 +10,7 @@ const blank = (keys: string) => Object.fromEntries(keys.split(' ').map((key) => 
 const pokemonGroups: { title: string; defaults: Data }[] = [
   { title: 'Scheda Pokémon', defaults: {
     name: '', nickname: null, species: '', formName: null, dexNumber: null, gender: null, types: 'Normale',
-    rank: 'Starter', nature: null, level: '1', size: null, slotNumber: null, isReserve: false,
+    rank: 'Starter', level: '1', size: null, slotNumber: null, isReserve: false,
   }},
   { title: 'Parametri vitali', defaults: {
     hpCurrent: 4, hpMax: 4, hpBase: null, willCurrent: 4, willMax: 4, willBase: null,
@@ -84,6 +85,21 @@ export function MasterPokemonFields({ data, onChange, ownerField, spriteField }:
 
   return <div className="space-y-3">
     <EditorTabs tabs={['Generali', 'Attributi', 'Skill', 'Salute e TP', 'Mosse', 'Abilità', 'Strumenti', 'Note']} active={tab} onSelect={setTab} />
+    {tab === 'Generali' && <FieldGroup title="Natura del soggetto">
+      {(() => {
+        const options = catalog?.natures ?? [];
+        const value = String(data.nature ?? '');
+        const selected = findPokemonNature(value, options);
+        return <><label className="block text-sm">Natura
+          <select className={masterField} value={selected?.nameEn ?? value} onChange={(event) => write({ nature: event.target.value || null })}>
+            <option value="">Non impostata</option>
+            {!selected && value && <option value={value}>{value}</option>}
+            {options.map((row) => <option key={row.id} value={row.nameEn}>{row.name} ({row.nameEn})</option>)}
+          </select>
+        </label>
+        {selected && <p className="text-sm text-slate-300"><strong>{selected.temperament}</strong> {selected.description}</p>}</>;
+      })()}
+    </FieldGroup>}
     {tab === 'Generali' && ownerField}
     {tab === 'Generali' && <FieldGroup title="Specie dal catalogo">
       {typeof data.species === 'string' && data.species && <p className="text-sm text-cyan-200">Specie selezionata · {data.species}</p>}

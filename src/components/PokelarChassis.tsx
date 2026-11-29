@@ -1,7 +1,8 @@
 import { pokemonSkillGroups, skillBaseAttributes, skillLabel, skillValue } from '../data/pokeroleSkills';
 import { useState, useEffect, useRef } from 'react';
 import { ModuleInfo, INSTALLABLE_MODULES, SECRET_BLACK_MODULE, getModuleByIdWithSecret } from '../data/modulesData';
-import type { DexScanInput, PokemonMember, PokedexEntry, PokelarSheetConfig, BorsaItem, ItemCatalogEntry, TrainerStatus } from '../types/pokelar';
+import { findPokemonNature } from '../services/pokeroleEngine';
+import type { DexScanInput, PokemonMember, PokemonNatureEntry, PokedexEntry, PokelarSheetConfig, BorsaItem, ItemCatalogEntry, TrainerStatus } from '../types/pokelar';
 import { getPokemonSpriteUrl, hasSecretBlackModule } from '../utils/pokemonHelpers';
 import {
   ItalianItemEntry,
@@ -138,6 +139,7 @@ interface PokelarChassisProps {
   itemCatalog?: ItemCatalogEntry[];
   masterEncyclopediaItems?: ItalianItemEntry[];
   masterMoves?: ItalianMoveEntry[];
+  masterNatures?: PokemonNatureEntry[];
   masterMovePropertyNotes?: MovePropertyNoteEntry[];
   masterAbilities?: ItalianAbilityEntry[];
   onRefreshMasterEncyclopedias?: () => Promise<void> | void;
@@ -183,6 +185,7 @@ export function PokelarChassis({
   itemCatalog = [],
   masterEncyclopediaItems,
   masterMoves,
+  masterNatures,
   masterMovePropertyNotes,
   masterAbilities,
   onRefreshMasterEncyclopedias,
@@ -1594,7 +1597,7 @@ export function PokelarChassis({
                                         {pkmn.nature && (
                                           <>
                                             <span className="mx-1">·</span>
-                                            <span className="text-amber-300">{pkmn.nature}</span>
+                                            <span className="text-amber-300">{findPokemonNature(pkmn.nature, masterNatures)?.name ?? pkmn.nature}</span>
                                           </>
                                         )}
                                         {isInsidePokelar && (

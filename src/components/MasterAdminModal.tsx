@@ -1,3 +1,4 @@
+import { silphSurface, silphHeader, silphPrimary } from './silphTheme';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowRightLeft, BookOpen, Database, FolderArchive, Plus, Search, X } from 'lucide-react';
 import * as db from '../services/cloudDbClient';
@@ -9,7 +10,7 @@ import { CatalogPicker, MasterPokemonFields } from './MasterPokemonFields';
 
 const field = 'w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-sm text-slate-100 focus:border-cyan-500 focus:outline-none';
 const button = 'rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-sm text-slate-100 hover:border-cyan-500/50 disabled:opacity-50';
-const primary = 'rounded-lg bg-gradient-to-r from-cyan-400 to-emerald-400 px-4 py-2 text-sm font-bold text-slate-950 disabled:opacity-50';
+const primary = `${silphPrimary} text-sm`;
 
 function RecordPanel({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
   return <div className="absolute inset-0 z-20 flex justify-end bg-black/60" onKeyDown={(event) => {
@@ -237,6 +238,8 @@ const resources: Resource[] = [
     load: db.fetchAdminAllPokemon,
     save: (row) => row.dbId ? db.updateAdminPokemon(row.dbId, row) : db.createAdminTrainerPokemon(row.trainerId, row),
     remove: (row) => db.deleteAdminPokemon(row.dbId) },
+  { label: 'Nature', initial: { name: '', nameEn: '', temperament: '', description: '' },
+    load: () => catalog('natures'), save: db.saveAdminNature },
   { label: 'Specie', upload: [{ field: 'spriteUrl', label: 'Immagine specie', kind: 'species_sprite' }], initial: { name: '', types: ['Normale'], gen: 1 }, load: () => catalog('species'),
     save: db.saveAdminSpecies, remove: (row) => db.deleteAdminSpecies(row.id) },
   { label: 'Mosse', initial: { name: '', nameEn: '', type: 'Normale', category: 'Fisica' }, load: () => catalog('moves'),
@@ -281,7 +284,7 @@ const resources: Resource[] = [
 
 const extraFields: Record<string, RecordData> = {
   Account: { displayName: '', accessNote: '' },
-  Specie: { dexNumber: '', formName: '', catalogName: '', baseHp: null, heightM: null, weightKg: null,
+  Specie: { dexNumber: '', formName: '', catalogName: '', baseHp: null, heightM: null, weightKg: null, categoryIt: '', pokedexDescriptionIt: '', pokedexDescriptionSource: '', cryAudioUrl: '',
     baseStats: {}, attrLimits: {}, socialBase: {}, abilities: [], learnset: [], evolution: {}, spriteUrl: '', isCustom: false, notes: '' },
   Mosse: { power: '', accuracy: '', pp: 15, priority: 0, accuracyStat: '', accuracySkill: '', accuracyFormula: '',
     accuracyPenalty: '', damageStat: '', damageFormula: '', target: '', reaction: '', effect: '', description: '',
@@ -301,7 +304,7 @@ const extraFields: Record<string, RecordData> = {
 const recordDraft = (resource: Resource, row: RecordData = {}) => {
   const defaults = { ...resource.initial, ...extraFields[resource.label] };
   const result = { ...defaults, ...row };
-  if (result.nature) result.nature = localizeNature(result.nature);
+  if (result.nature && resource.label !== 'Pokémon') result.nature = localizeNature(result.nature);
   return result;
 };
 
@@ -771,8 +774,8 @@ export function MasterAdminModal({ isOpen, onClose, onEncyclopediasUpdated, onAc
   if (!isOpen) return null;
   const resource = resources.find((item) => item.label === page);
   return <div className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-3" role="dialog" aria-modal="true" aria-label="Console Master">
-    <div className="flex h-[96dvh] w-full max-w-[100rem] flex-col overflow-hidden rounded-2xl border border-cyan-500/40 bg-slate-950 text-slate-100 shadow-2xl">
-      <header className="flex items-center justify-between border-b border-cyan-500/30 p-4">
+    <div className={`${silphSurface} flex h-[96dvh] w-full max-w-[100rem] flex-col`}>
+      <header className={`${silphHeader} flex items-center justify-between p-4`}>
         <h2 className="flex items-center gap-3 font-semibold tracking-wide text-slate-100">
           <span className="rounded-xl border border-cyan-500/50 bg-cyan-950/70 p-2 text-cyan-300"><Database size={18} /></span>
           Console Master
@@ -783,7 +786,7 @@ export function MasterAdminModal({ isOpen, onClose, onEncyclopediasUpdated, onAc
         <nav aria-label="Sezioni Console Master" className="flex shrink-0 gap-2 overflow-auto border-b border-slate-800 bg-slate-950 p-2 md:w-48 md:flex-col md:border-b-0 md:border-r md:p-3">
           {[
             { title: 'Campagna', labels: ['Allenatori', 'Pokémon', 'ARCHIVE', 'DEX', 'Moduli', 'Risposte Master', 'Luoghi', 'Magazzino', 'Mensa', 'Account'] },
-            { title: 'Enciclopedie', labels: ['Specie', 'Mosse', 'Abilità', 'Strumenti', 'Legenda mosse'] },
+            { title: 'Enciclopedie', labels: ['Specie', 'Nature', 'Mosse', 'Abilità', 'Strumenti', 'Legenda mosse'] },
           ].map((group) => <div key={group.title} className="flex gap-1 md:grid">
             <h3 className="hidden items-center gap-1 px-2 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-slate-400 md:flex">
               {group.title === 'Enciclopedie' && <BookOpen size={13} />}{group.title}

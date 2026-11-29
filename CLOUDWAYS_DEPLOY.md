@@ -16,6 +16,18 @@ Lo schema per una nuova installazione include già questi campi.
 Per l’aggiornamento della Console Master, applica anche `database/migrations/2026_11_29_training_points.sql`
 e `database/migrations/2026_11_29_move_property_notes.sql` prima del pull di `deploy`. I cataloghi già importati restano disponibili.
 
+## Dati DEX e Nature
+
+Sul database esistente esegui `database/migrations/2026_11_29_dex_catalog.sql` prima del pull di `deploy`. La migrazione aggiunge i metadati biologici e inserisce le 25 Nature. Una nuova installazione include già queste modifiche.
+
+Da un terminale con Python 3, Git, il client MariaDB e accesso al database, avvia l’aggiornamento da PokeAPI. Indica un file di opzioni del client MariaDB con i parametri di connessione.
+
+```text
+python3 scripts/update_pokemon_biology.py --defaults-file /percorso/client.cnf --database NOME_DATABASE
+```
+
+Aggiungi `--sql-output pokedex_biologia.sql` per generare il file da eseguire in HeidiSQL. Lo script riempie i campi mancanti dei record esistenti, conserva ID e schede Pokérole, esclude le forme personalizzate e segnala le forme senza corrispondenza PokeAPI. I giocatori consultano i dati da MariaDB.
+
 ## Directory persistente
 
 Crea una directory privata adiacente a `public_html`, per esempio `/home/<app>/pokelar-media`, scrivibile dall’utente PHP della tua applicazione. In `public_html/pokelar-config.php` imposta `UPLOADS_DIR` al percorso assoluto. Conserva nella directory privata il contenuto dell’eventuale directory upload precedente, con gli stessi percorsi relativi. Lascia la webroot su `public_html/dist` e la directory media fuori dal checkout usato per Git.

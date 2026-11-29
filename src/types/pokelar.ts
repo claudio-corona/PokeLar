@@ -385,13 +385,16 @@ export interface MasterDexMoveEntry {
   effect?: string;
 }
 
-export type DexPokemonDetails = Pick<PokemonMember,
+export type DexPokemonDetails = Pick<PokemonMember, 'name'> & Partial<Pick<PokemonMember,
   'name' | 'nickname' | 'species' | 'speciesId' | 'formName' | 'dexNumber' | 'types' | 'rank' | 'nature' | 'level' |
   'spriteUrl' | 'notes' | 'evolutionLine' | 'learnsetSummary' | 'stats' | 'attrLimits' | 'socialStats' |
   'skills' | 'moves' | 'abilities' | 'hpCurrent' | 'hpMax' | 'hpBase' | 'willCurrent' | 'willMax' |
-  'willBase' | 'statusCondition' | 'size' | 'gender' | 'trainingPoints'>;
+  'willBase' | 'statusCondition' | 'size' | 'gender' | 'trainingPoints'>>;
 
 export interface MasterDexTarget {
+  authorizedDexLevel?: 1 | 2 | 3;
+  speciesId?: number | null;
+  speciesProfile?: PokemonSpeciesEntry;
   pokemonId?: number | null;
   pokemon?: DexPokemonDetails;
   pokemonName: string;
@@ -504,7 +507,20 @@ export interface MasterEncyclopediasData {
   };
 }
 
+export interface PokemonNatureEntry {
+  id: number;
+  name: string;
+  nameEn: string;
+  temperament: string;
+  description: string;
+}
+
 export interface PokemonSpeciesEntry {
+  categoryIt?: string | null;
+  pokedexDescriptionIt?: string | null;
+  pokedexDescriptionSource?: string | null;
+  cryAudioUrl?: string | null;
+  pokeapiPokemonId?: number | null;
   id: number;
   dexNumber: string;
   name: string;

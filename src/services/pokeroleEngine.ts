@@ -1,5 +1,5 @@
 import type { ItalianAbilityEntry, ItalianMoveEntry } from '../data/encyclopediaData';
-import type { PokemonSpeciesEntry } from '../types/pokelar';
+import type { PokemonSpeciesEntry, PokemonNatureEntry } from '../types/pokelar';
 /**
  * Pokérole TTRPG Engine & Pokédex Adapter
  * Grounded in Pokérole Corebook 3.0 mechanics:
@@ -847,6 +847,24 @@ export function calculateBaseAttributes(
  * Generates the full Pokérole Pokémon Profile
  * Includes Base attributes, Rank bonus distribution, Natures, Vitals, Moves & Skills
  */
+export function findPokemonNature(value: string | null | undefined, entries: PokemonNatureEntry[] = []) {
+  const key = value?.trim().toLowerCase();
+  if (!key) return undefined;
+  return entries.find((entry) => entry.nameEn.toLowerCase() === key) ??
+    entries.find((entry) => entry.name.toLowerCase() === key);
+}
+
+export function readPokeroleBaseAttributes(species?: PokemonSpeciesEntry): Partial<PokeroleAttributes> {
+  const base = species?.baseStats;
+  const keys = {
+    strength: 'str', dexterity: 'dex', vitality: 'vit', special: 'spe', insight: 'ins',
+  } as const;
+  return Object.fromEntries(Object.entries(keys).flatMap(([attribute, key]) => {
+    const value = base?.[key];
+    return value != null && value !== '' && Number.isFinite(Number(value)) ? [[attribute, Number(value)]] : [];
+  }));
+}
+
 export function generatePokeroleProfile(params: {
   dexNumber: string;
   name: string;
@@ -880,10 +898,8 @@ export function generatePokeroleProfile(params: {
   const { matchedRank, matchedNature } = parseRankAndNatureFromText(rawRankNature);
 
   // 2. Compute Species Base Attributes (Official Pokérole 3.0 species base attributes)
-  const base = catalogSpecies?.baseStats;
   const baseAttributes = catalogSpecies
-    ? { strength: Number(base?.str ?? 0), dexterity: Number(base?.dex ?? 0),
-        vitality: Number(base?.vit ?? 0), special: Number(base?.spe ?? 0), insight: Number(base?.ins ?? 0) }
+    ? { strength: 0, dexterity: 0, vitality: 0, special: 0, insight: 0, ...readPokeroleBaseAttributes(catalogSpecies) }
     : calculateBaseAttributes(name, rawStats, dexNumber);
 
   // 3. Distribute Rank Bonus Attribute Points based on Rank & Nature
