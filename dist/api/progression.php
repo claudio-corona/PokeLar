@@ -254,17 +254,18 @@ function pokelar_own_skills(PDO $pdo, int $trainerId): array
     return $skills;
 }
 
-function pokelar_learnset(array $species): array
+function pokelar_learnset(array $species, bool $includeUnranked = false): array
 {
     $result = [];
     foreach (pokelar_json_decode_array($species['learnset_json'] ?? null) as $group) {
-        if (!is_array($group)) continue;
-        $rank = pokelar_rank_index($group['rank'] ?? null);
-        if ($rank === null || !is_array($group['moves'] ?? null)) continue;
-        foreach ($group['moves'] as $name) {
+        $rank = pokelar_rank_index(is_array($group) && is_string($group['rank'] ?? null) ? $group['rank'] : null);
+        if ($rank === null && !$includeUnranked) continue;
+        $moves = is_array($group) ? ($group['moves'] ?? []) : (is_string($group) ? [$group] : []);
+        if (!is_array($moves)) continue;
+        foreach ($moves as $name) {
             if (!is_string($name) || trim($name) === '') continue;
             $key = pokelar_slug($name);
-            if (!isset($result[$key]) || $rank < $result[$key]['rank']) $result[$key] = ['name'=>$name,'rank'=>$rank];
+            if (!isset($result[$key]) || ($rank !== null && ($result[$key]['rank'] === null || $rank < $result[$key]['rank']))) $result[$key] = ['name'=>$name,'rank'=>$rank];
         }
     }
     return $result;
@@ -282,6 +283,49 @@ function pokelar_catalog_move(PDO $pdo, string $name): array
     $q = $pdo->prepare('SELECT * FROM moves WHERE name_en=? OR name_it=? OR slug=? ORDER BY id LIMIT 1');
     $q->execute([$name, $name, pokelar_slug($name)]);
     return $q->fetch() ?: [];
+}
+
+function pokelar_species_move_pool(PDO $pdo, array $species): array
+{
+    $pool = [];
+    foreach (pokelar_learnset($species, true) as $entry) {
+        $move = pokelar_catalog_move($pdo, $entry['name']);
+        if (!$move) continue;
+        $id = (int) $move['id'];
+        $rank = $entry['rank'];
+        if (isset($pool[$id]) && ($rank === null || ($pool[$id]['rank'] !== null && $pool[$id]['rank'] <= $rank))) continue;
+        $pool[$id] = ['id'=>$id, 'name'=>$move['name_it'], 'nameEn'=>$move['name_en'], 'rank'=>$rank, 'type'=>$move['move_type'],
+            'category'=>$move['category'], 'accuracyFormula'=>$move['accuracy_formula'], 'damageFormula'=>$move['damage_formula'],
+            'effects'=>$move['effect_description']];
+    }
+    return $pool;
+}
+
+function pokelar_initial_moves(PDO $pdo, array $species, ?int $rank, ?int $limit, mixed $requested): array
+{
+    if (!is_array($requested) || !array_is_list($requested)) throw new DomainException('Selezione delle mosse iniziali non valida.');
+    if (!$requested) return [];
+    if ($rank === null || $limit === null || count($requested) > $limit) {
+        throw new DomainException('Verifica il rango e il limite di mosse iniziali (Intuizione + 3).');
+    }
+    $pool = pokelar_species_move_pool($pdo, $species);
+    $selected = [];
+    foreach ($requested as $entry) {
+        $id = is_array($entry) ? ($entry['moveId'] ?? null) : null;
+        if ($id === null && is_array($entry) && is_string($entry['name'] ?? null)) {
+            $id = (int) (pokelar_catalog_move($pdo, $entry['name'])['id'] ?? 0);
+        }
+        $option = is_int($id) ? ($pool[$id] ?? null) : null;
+        if (!$option || $option['rank'] === null || $option['rank'] > $rank || isset($selected[$id])) {
+            throw new DomainException('Scegli mosse distinte dal movepool della specie e forma, al rango attuale o inferiore.');
+        }
+        $selected[$id] = [
+            'moveId'=>$id, 'name'=>$option['name'], 'type'=>$option['type'], 'category'=>$option['category'],
+            'accuracyFormula'=>$option['accuracyFormula'], 'damageFormula'=>$option['damageFormula'], 'effects'=>$option['effects'],
+            'isLearned'=>true, 'isPrepared'=>true,
+        ];
+    }
+    return array_values($selected);
 }
 
 function pokelar_move_options(PDO $pdo, array $species, array $state, ?int $rank, array $known, ?int $bond): array
@@ -312,7 +356,9 @@ function pokelar_move_options(PDO $pdo, array $species, array $state, ?int $rank
         if (array_filter($known, static fn(array $k): bool =>
             (int) $k['move_id'] === (int) $move['id'] || in_array(pokelar_slug($k['move_name']), [pokelar_slug($move['name_it']), pokelar_slug($move['name_en'] ?? '')], true))) continue;
         $distance = $entry['rank'] - $rank;
-        $free = !$entry['pre'] && $distance === 0 && ($state['freeMoveRank'] ?? null) === $rank;
+        $eligibleForRankUp = !$entry['pre'] && $distance <= 0 && ($state['freeMoveRank'] ?? null) === $rank;
+        $attributesPending = $eligibleForRankUp && !empty($state['pending']['attributes']);
+        $free = $eligibleForRankUp && !$attributesPending;
         $source = match (true) {
             $entry['pre'] => 'pre_evolution', $distance > 0 => 'over_rank', $free => 'rank_up', default => 'learnset',
         };
@@ -323,6 +369,7 @@ function pokelar_move_options(PDO $pdo, array $species, array $state, ?int $rank
             default => $stage ? $stage * ($distance === 0 ? 2 : 1) : null,
         };
         $reason = match (true) {
+            $attributesPending => 'Distribuisci prima i punti attributo del nuovo rango.',
             $entry['pre'] && $distance > 0 => 'Rango insufficiente per la mossa esclusiva.',
             $source === 'over_rank' && ($bond ?? -1) < 7 => 'Servono Felicità e Lealtà per un totale di almeno 7.',
             $cost === null => 'Stadio evolutivo da verificare nel catalogo Pokérole.',
@@ -330,6 +377,15 @@ function pokelar_move_options(PDO $pdo, array $species, array $state, ?int $rank
         };
         $options[$move['id']] = ['id'=>(int) $move['id'],'name'=>$move['name_it'],'rank'=>POKELAR_RANKS[$entry['rank']]['name'],
             'source'=>$source,'cost'=>$cost,'reason'=>$reason];
+    }
+    foreach (pokelar_learnset($species, true) as $entry) {
+        if ($entry['rank'] !== null) continue;
+        $move = pokelar_catalog_move($pdo, $entry['name']);
+        if (!$move || isset($options[$move['id']]) ||
+            array_filter($known, static fn(array $knownMove): bool => (int) $knownMove['move_id'] === (int) $move['id'] ||
+                in_array(pokelar_slug($knownMove['move_name']), [pokelar_slug($move['name_it']),pokelar_slug($move['name_en'] ?? '')], true))) continue;
+        $options[$move['id']] = ['id'=>(int) $move['id'],'name'=>$move['name_it'],'rank'=>null,'source'=>'learnset','cost'=>null,
+            'reason'=>'Rango di apprendimento non documentato per questa forma.'];
     }
     return $options;
 }
@@ -427,7 +483,7 @@ function pokelar_progression_payload(PDO $pdo, array $trainer, ?array $pokemon, 
         'disobedience'=>pokelar_disobedience($pokemon['rank_label'],$trainer['rank_label']),
         'stage'=>pokelar_species_evolution($species)['stage'],
         'moves'=>$full ? array_values(pokelar_move_options($pdo,$species,
-            count($known) < ($derived['moveLimit'] ?? 0) ? $state : array_replace($state,['freeMoveRank'=>null]),$rank,$known,$bond)) : [],
+            (!empty($state['pending']['attributes']) || count($known) < ($derived['moveLimit'] ?? 0)) ? $state : array_replace($state,['freeMoveRank'=>null]),$rank,$known,$bond)) : [],
         'evolutions'=>array_values(pokelar_evolution_options($pdo,$species,$pokemon)),
         'readyEvolution'=>$state['readyEvolution'],
         'training'=>$state['training'] ?? null,
@@ -762,7 +818,7 @@ function pokelar_handle_progression(PDO $pdo, array $cfg, string $method, string
                 if (!$move) throw new DomainException('Mossa non disponibile.');
                 if ($action === 'learn') {
                     $bond = $payload['happiness'] === null || $payload['loyalty'] === null ? null : $payload['happiness']+$payload['loyalty'];
-                    $learnState = count($payload['knownMoves']) < ($payload['derived']['moveLimit'] ?? 0) ? $state :
+                    $learnState = (!empty($state['pending']['attributes']) || count($payload['knownMoves']) < ($payload['derived']['moveLimit'] ?? 0)) ? $state :
                         array_replace($state,['freeMoveRank'=>null]);
                     $option = pokelar_move_options($pdo,$species,$learnState,$rank,$payload['knownMoves'],$bond)[$moveId] ?? null;
                     if (!$option || $option['reason']) throw new DomainException($option['reason'] ?? 'Mossa non apprendibile dalla specie.');
