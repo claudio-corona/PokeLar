@@ -2,7 +2,13 @@ import { useState } from 'react';
 import {
   ArrowLeft,
   KeyRound,
+  CheckCircle2,
+  Copy,
+  File,
   FileText,
+  FolderArchive,
+  Image as ImageIcon,
+  RefreshCw,
   Lock,
   Unlock,
   Dices,
@@ -285,26 +291,66 @@ export function RocketTouchScreen({
 
       {/* ===================================================================== */}
       {/* Terminale PC */}
-      {activeMode === 'pc' && <section className="space-y-3 rounded-xl border border-red-900/50 bg-slate-950 p-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" disabled={isLoading} onClick={() => void loadTerminal()}
-            className="rounded-lg border border-red-500/50 bg-red-950 px-3 py-2 text-sm font-semibold text-red-100 disabled:opacity-50">
-            <Monitor size={15} className="mr-1 inline" />{isLoading ? 'Operazione in corso…' : 'Scansiona PC'}
-          </button>
-          {unclaimed.length > 1 && <button type="button" disabled={isLoading} onClick={() => void copyFiles(unclaimed.map((doc) => doc.id))}
-            className="rounded-lg border border-slate-700 px-3 py-2 text-sm">Acquisisci tutti</button>}
-          {onOpenArchive && <button type="button" onClick={onOpenArchive} className="rounded-lg border border-slate-700 px-3 py-2 text-sm">Apri ARCHIVE</button>}
+      {activeMode === 'pc' && <section className="space-y-2">
+        <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-900/95 p-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="font-mono text-[10px] uppercase text-slate-400">Collegamento terminale PC</div>
+              <div className="break-words text-xs font-semibold text-slate-100">
+                {scan?.folder ? <span className="font-mono text-red-300">{scan.folder}</span> : 'Nessun computer connesso'}
+              </div>
+            </div>
+            <button type="button" disabled={isLoading} onClick={() => { pokelarAudio.playClick(); void loadTerminal(); }}
+              className="flex min-h-[36px] shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-red-500/30 bg-slate-950 px-2.5 py-1 font-mono text-[10px] text-red-300 transition-colors hover:bg-slate-800 disabled:opacity-50">
+              <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} /> Scansiona PC
+            </button>
+          </div>
+          {scan?.folder && <div className="flex items-center gap-1.5 border-t border-slate-800/90 pt-2 font-mono text-[10px] font-semibold text-emerald-400">
+            <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" /> TERMINALE PC CONNESSO
+          </div>}
         </div>
-        {message && <p role="status" className="text-sm text-amber-200">{message}</p>}
-        {scan?.folder && <h3 className="font-mono text-sm text-red-200">{scan.folder}</h3>}
-        {scan && !scan.folder && <p className="text-sm text-slate-300">Il Master deve selezionare un PC.</p>}
-        {scan?.folder && !scan.documents.length && <p className="text-sm text-slate-300">Il terminale è vuoto.</p>}
-        {scan?.documents.map((doc) => <div key={doc.id} className="flex items-center gap-3 rounded-lg border border-slate-800 bg-slate-900 px-3 py-2">
-          <FileText size={16} className="text-red-300" /><strong className="flex-1 text-sm">{doc.title}</strong>
-          {doc.available ? <span className="text-xs text-emerald-300">In ARCHIVE</span> :
+        {message && <p role="status" className="rounded-xl border border-amber-500/40 bg-amber-950/30 p-3 text-xs text-amber-200">{message}</p>}
+        {!scan?.folder && <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-900/70 p-5 text-center">
+          <Monitor className="mx-auto h-8 w-8 text-slate-500" />
+          <p className="text-xs font-semibold text-slate-200">{scan ? 'Il Master deve selezionare un PC.' : 'Scansiona il terminale per leggere la sua memoria.'}</p>
+        </div>}
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+          {scan?.folder && <span className="font-mono text-[11px] text-slate-300">Memoria <strong className="text-red-300">{scan.folder}</strong> · <strong>{scan.documents.length}</strong> file rilevati</span>}
+          <div className="ml-auto flex flex-wrap justify-end gap-1.5">
+            {onOpenArchive && <button type="button" onClick={onOpenArchive}
+              className="flex min-h-[34px] items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 font-mono text-[10px] text-slate-300 hover:text-slate-100">
+              <FolderArchive className="h-3.5 w-3.5 text-amber-400" /> Apri ARCHIVE
+            </button>}
+            {unclaimed.length > 1 && <button type="button" disabled={isLoading} onClick={() => void copyFiles(unclaimed.map((doc) => doc.id))}
+              className="flex min-h-[34px] items-center gap-1.5 rounded-lg border border-red-500/40 bg-red-950/90 px-2.5 py-1 font-mono text-[10px] font-semibold text-red-200 hover:bg-red-900 disabled:opacity-50">
+              <Copy className="h-3 w-3 text-red-400" /> Acquisisci tutti ({unclaimed.length})
+            </button>}
+          </div>
+        </div>
+        {scan?.folder && !scan.documents.length && <p className="rounded-xl border border-slate-800 bg-slate-900/60 p-5 text-center font-mono text-xs text-slate-400">Il terminale è vuoto.</p>}
+        {scan?.documents.map((doc) => <article key={doc.id} className="space-y-2 rounded-xl border border-slate-800 bg-slate-900/95 p-3 transition-colors hover:border-red-500/40">
+          <div className="flex items-start justify-between gap-2.5">
+            <div className="flex min-w-0 items-start gap-2.5">
+              <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-800 bg-slate-950">
+                {doc.category === 'pdf' ? <FileText className="h-4 w-4 text-rose-400" /> : doc.category === 'image'
+                  ? <ImageIcon className="h-4 w-4 text-cyan-400" /> : <File className="h-4 w-4 text-slate-300" />}
+              </div>
+              <div className="min-w-0">
+                <h3 className="break-words text-xs font-semibold text-slate-100">{doc.title}</h3>
+                <p className="mt-0.5 font-mono text-[10px] uppercase text-slate-400">{doc.category}</p>
+              </div>
+            </div>
+            {doc.available && <span className="flex shrink-0 items-center gap-1 rounded border border-emerald-500/40 bg-emerald-950 px-1.5 py-0.5 font-mono text-[9px] text-emerald-300">
+              <CheckCircle2 className="h-2.5 w-2.5" /> IN ARCHIVE
+            </span>}
+          </div>
+          {!doc.available && <div className="flex justify-end border-t border-slate-800/70 pt-1.5">
             <button type="button" disabled={isLoading} onClick={() => void copyFiles([doc.id])}
-              className="rounded border border-red-500/40 bg-red-950 px-3 py-1.5 text-sm text-red-100 disabled:opacity-50">Acquisisci</button>}
-        </div>)}
+              className="flex min-h-[36px] items-center gap-1.5 rounded-lg border border-red-500/40 bg-red-950/90 px-2.5 py-1 font-mono text-[11px] font-semibold text-red-200 hover:bg-red-900 disabled:opacity-50">
+              <Copy className="h-3.5 w-3.5 text-red-400" /> Acquisisci
+            </button>
+          </div>}
+        </article>)}
       </section>}
 
       {/* ===================================================================== */}

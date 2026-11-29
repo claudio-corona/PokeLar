@@ -1,4 +1,4 @@
-import { silphAction, silphDialogSurface, silphHeader, silphOverlay, silphPanel } from './silphTheme';
+import { silphAction, silphClose, silphDialogSurface, silphHeader, silphOverlay, silphPanel } from './silphTheme';
 import { useState, useEffect } from 'react';
 import {
   Package,
@@ -248,8 +248,8 @@ export function AddToBagConfirmModal({
               )}
             </div>
             <div className="min-w-0">
-              <h3 className="text-sm font-bold text-slate-100 font-display truncate">
-                {isFromMensa ? 'Acquista alla Mensa & Metti in Borsa' : 'Aggiungi in Borsa (MariaDB)'}
+              <h3 className="font-display text-xs font-bold uppercase tracking-wider text-slate-100">
+                {isFromMensa ? 'Acquista alla Mensa & Metti in Borsa' : 'Aggiungi in Borsa'}
               </h3>
               <p className="text-[11px] font-mono text-slate-400 truncate">
                 {item.name}
@@ -263,7 +263,7 @@ export function AddToBagConfirmModal({
               onClose();
             }}
             disabled={isSaving}
-            className="min-w-[40px] min-h-[40px] rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-slate-100 flex items-center justify-center cursor-pointer transition-colors"
+            className={silphClose}
             title="Chiudi"
           >
             <X className="w-4 h-4" />

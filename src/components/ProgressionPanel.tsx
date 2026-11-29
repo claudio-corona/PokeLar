@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { TrendingUp, X } from 'lucide-react';
+import { TrendingUp } from 'lucide-react';
 import { apiRequest } from '../services/apiClient';
 import { fetchMasterBootstrapFromCloudDb } from '../services/cloudDbClient';
 import { pokemonSkillGroups, skillLabel, trainerSkillGroups } from '../data/pokeroleSkills';
-import { silphAction, silphDialogSurface, silphHeader, silphOverlay, silphPanel, silphSecondary } from './silphTheme';
+import { silphAction, silphDialogSurface, silphOverlay, silphPanel, silphSecondary } from './silphTheme';
+import { SilphDialogHeader } from './SilphTransferDialog';
 import { NumberStepper, masterField } from './MasterRecordFields';
 
 import type { DerivedStats, ProgressionPending } from '../types/pokelar';
@@ -133,12 +134,7 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
   return <div className={`${silphOverlay} z-[65]`}>
     <section role="dialog" aria-modal="true" aria-label={title} className={`${silphDialogSurface} flex max-h-[92dvh] w-full max-w-4xl flex-col`}
       onKeyDown={(event) => { if (event.key === 'Escape' && !busy) { event.stopPropagation(); onClose(); } }}>
-      <header className={`${silphHeader} flex items-center justify-between gap-3 p-4`}>
-        <h2 className="flex min-w-0 items-center gap-3 font-display text-base font-bold">
-          <span className="rounded-xl border border-cyan-500/40 bg-cyan-950/70 p-2 text-cyan-300"><TrendingUp size={18} /></span>{title}
-        </h2>
-        <button type="button" className={secondary} aria-label="Chiudi" onClick={onClose}><X size={18} /></button>
-      </header>
+      <SilphDialogHeader icon={TrendingUp} title={title} busy={busy} onClose={onClose} />
       <div className="min-h-0 space-y-3 overflow-y-auto p-3 sm:p-4">
         {status && <p role="status" className="rounded-lg bg-slate-950 p-2 text-amber-200">{status}</p>}
         {data && <>

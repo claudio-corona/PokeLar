@@ -1,5 +1,5 @@
-import { silphAction, silphDialogSurface, silphHeader, silphOverlay, silphPanel, silphSecondary } from '../silphTheme';
-import { NumberStepper } from '../MasterRecordFields';
+import { SilphTransferChoice, SilphTransferDialog } from '../SilphTransferDialog';
+import { silphDialogSurface, silphOverlay, silphRadioAction, silphTransferSummary } from '../silphTheme';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Backpack,
@@ -1316,65 +1316,89 @@ export function BorsaTouchScreen({
         }}
       />
 
-      {transferModalItem && (
-        <div className={`${silphOverlay} z-50`}>
-          <form role="dialog" aria-modal="true" aria-labelledby="inventory-transfer-title"
-            className={`${silphDialogSurface} flex max-h-[94dvh] w-full max-w-2xl flex-col`}
-            onSubmit={(event) => { event.preventDefault(); void handleConfirmTransfer(); }}>
-            <header className={`${silphHeader} flex items-center justify-between gap-3 px-5 py-4`}>
-              <h3 id="inventory-transfer-title" className="flex items-center gap-3 font-bold tracking-wide text-slate-100"><ArrowRightLeft size={19} className="text-cyan-300" /> Trasferisci oggetto</h3>
-              <button type="button" aria-label="Chiudi" disabled={isTransferring} className={silphSecondary} onClick={() => setTransferModalItem(null)}>×</button>
-            </header>
-            <div className="space-y-3 overflow-y-auto p-5">
-              <div className={`${silphPanel} flex flex-wrap items-center gap-2 p-3`}>
-                <strong>{transferModalItem.name}</strong>
-                <span className="rounded border border-emerald-600/60 bg-emerald-950 px-2 py-1 text-xs text-emerald-300">Disponibili ×{transferModalItem.quantity}</span>
-                <span className="ml-auto text-sm text-slate-400">{transferModalItem.section === 'BORSA' ? 'Borsa principale' : transferModalItem.section === 'TASCA' ? 'Tasca rapida' : 'Cura'}</span>
-              </div>
-              <div className={`${silphPanel} p-3`}>
-                <NumberStepper label="Quantità da trasferire" min={1} max={selectedTargetFolderId === 'pocket' && transferModalItem.isStackable === false ? 1 : Number(transferModalItem.quantity)}
-                  value={transferQty} onChange={(value) => setTransferQty(value ?? 1)} />
-              </div>
-              <fieldset>
-                <legend className="font-semibold text-cyan-200">Destinazione</legend>
-                <div className="mt-2 grid max-h-48 gap-1.5 overflow-y-auto pr-1">
-                  {[
-                    { label: '', destinations: [
-                      ...(transferModalItem.section === 'HEALING' ? [] : [{ id: 'pocket', name: transferModalItem.section === 'BORSA' ? 'Tasca rapida' : 'Borsa principale' }]),
-                      { id: MAGAZZINO_SILPH_TARGET_ID, name: 'Magazzino Silph' },
-                    ] },
-                    ...(['PG', 'PNG'] as const).map((type) => ({
-                      label: type,
-                      destinations: trnrTargets.filter((trainer) => trainer.trainerType === type && trainer.id !== trainerStatus?.id)
-                        .map((trainer) => ({ id: String(trainer.id), name: trainer.name })),
-                    })),
-                  ].map(({ label, destinations }) => <div key={label || 'borsa'} className="grid gap-1.5" role={label ? 'group' : undefined} aria-label={label || undefined}>
-                    {label && <p className="px-1 pt-1 font-mono text-xs font-bold text-cyan-200">{label}</p>}
-                    {destinations.map(({ id, name }) => <label key={id} className={`flex cursor-pointer items-center justify-between rounded-xl border px-3 py-2 text-sm ${selectedTargetFolderId === id ? 'border-cyan-400/70 bg-cyan-950/70' : 'border-slate-800 bg-slate-950'}`}>
-                      {name}
-                      <input type="radio" name="transferTarget" value={id} checked={selectedTargetFolderId === id}
-                        onChange={() => {
-                          setSelectedTargetFolderId(id);
-                          if (id === 'pocket' && transferModalItem.isStackable === false) setTransferQty(1);
-                        }} className="accent-cyan-400" />
-                    </label>)}
-                    {label && !destinations.length && !isLoadingTrnrTargets && !trnrTargetsError &&
-                      <p className="px-1 text-xs text-slate-400">Nessun {label} disponibile.</p>}
-                  </div>)}
-                </div>
-              </fieldset>
-              {isLoadingTrnrTargets && <p className="text-sm text-slate-400">Caricamento allenatori…</p>}
-              {(transferError || trnrTargetsError) && <p role="alert" className="text-sm text-rose-300">{transferError || trnrTargetsError}</p>}
+      {transferModalItem && (() => {
+        const item = transferModalItem;
+        const available = Number(item.quantity);
+        const internal = selectedTargetFolderId === 'pocket';
+        const maximum = internal && item.isStackable === false ? 1 : available;
+        const remaining = available - transferQty;
+        const section = item.section === 'BORSA' ? 'Borsa principale' : item.section === 'TASCA' ? 'Tasca rapida' : 'Cura';
+        const pocket = item.section === 'BORSA' ? 'Tasca rapida' : 'Borsa principale';
+        const target = internal ? pocket : selectedTargetFolderId === MAGAZZINO_SILPH_TARGET_ID ? 'Magazzino Silph' :
+          trnrTargets.find((trainer) => String(trainer.id) === selectedTargetFolderId)?.name;
+        const choose = (id: string) => {
+          pokelarAudio.playClick();
+          setSelectedTargetFolderId(id);
+          setTransferError(null);
+          if (id === 'pocket' && item.isStackable === false) setTransferQty(1);
+        };
+        return <SilphTransferDialog icon={ArrowRightLeft} title="Trasferisci Oggetto" subtitle="TRNR, tasche della Borsa o Magazzino Silph · MariaDB"
+          confirmLabel="Conferma Trasferimento" busyLabel="Trasferimento…" busy={isTransferring}
+          canConfirm={Boolean(item.dbId && target && transferQty >= 1 && transferQty <= maximum)}
+          onClose={() => setTransferModalItem(null)} onConfirm={handleConfirmTransfer} summary={target && <>
+            <p>Confermando verranno aggiornate le destinazioni in MariaDB:</p>
+            <p className="text-emerald-300">+ Aggiunge {item.name} x{transferQty} a <strong>{target}</strong></p>
+            <p className="text-amber-300">− {remaining <= 0 ? `Rimuove ${item.name} dalla sezione di origine` : `Aggiorna la quantità di origine a x${remaining}`}</p>
+          </>}>
+          <div className={`${silphTransferSummary} flex items-center gap-3`}>
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 p-1">
+              {item.imageUrl ? <img src={item.imageUrl} alt="" className="h-full w-full object-contain" /> : getCategoryIcon(item)}
             </div>
-            <footer className="flex justify-end gap-3 border-t border-slate-800 bg-slate-950 px-5 py-4">
-              <button type="button" disabled={isTransferring} className={silphSecondary} onClick={() => setTransferModalItem(null)}>Annulla</button>
-              <button type="submit" disabled={isTransferring || !transferModalItem.dbId} className={silphAction}>
-                {isTransferring ? 'Trasferimento…' : 'Conferma trasferimento'}
-              </button>
-            </footer>
-          </form>
-        </div>
-      )}
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-xs font-bold text-slate-100">{item.name}</span>
+                <span className="rounded border border-emerald-500/30 bg-emerald-950 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">Disponibili: x{available}</span>
+              </div>
+              <p className="mt-0.5 font-mono text-[10px] text-slate-400">Da: <strong className="text-slate-200">{trainerStatus?.name || section}</strong>{trainerStatus?.name && ` · ${section}`}</p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/70 p-3">
+            <div>
+              <label htmlFor="inventory-transfer-qty" className="font-mono text-[11px] font-bold text-slate-200">Quantità da trasferire</label>
+              <p className="mt-0.5 font-mono text-[10px] text-slate-400">{remaining <= 0 ? 'Verrà rimosso dalla sezione di origine' : `Nella sezione di origine resterà: x${remaining}`}</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button type="button" aria-label="Diminuisci quantità" disabled={transferQty <= 1 || isTransferring} onClick={() => setTransferQty((q) => Math.max(1, q - 1))}
+                className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800 disabled:opacity-40"><Minus className="h-3.5 w-3.5" /></button>
+              <div className="flex items-center font-mono text-sm font-bold text-cyan-300">
+                <span aria-hidden="true">x</span><input id="inventory-transfer-qty" type="number" min={1} max={maximum} value={transferQty}
+                  className="w-9 bg-transparent text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+                  disabled={isTransferring} onChange={(event) => setTransferQty(Math.min(maximum, Math.max(1, Math.trunc(Number(event.target.value)))))} />
+              </div>
+              <button type="button" aria-label="Aumenta quantità" disabled={transferQty >= maximum || isTransferring} onClick={() => setTransferQty((q) => Math.min(maximum, q + 1))}
+                className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800 disabled:opacity-40"><Plus className="h-3.5 w-3.5" /></button>
+            </div>
+          </div>
+          <fieldset className="space-y-2">
+            <legend className="w-full">
+              <span className="flex flex-wrap items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 font-mono text-[11px] font-bold text-slate-200"><Users className="h-3.5 w-3.5 text-cyan-400" /> Destinatario</span>
+                <button type="button" className={silphRadioAction} disabled={isLoadingTrnrTargets || isTransferring} onClick={() => void loadTrnrTargets()}>
+                  <RefreshCw className={`h-2.5 w-2.5 ${isLoadingTrnrTargets ? 'animate-spin' : ''}`} /> Aggiorna elenco
+                </button>
+              </span>
+            </legend>
+            <SilphTransferChoice group="inventory-destination" value={MAGAZZINO_SILPH_TARGET_ID} name="Magazzino Silph" description="Deposita nel Campo Base · Aggiorna la scorta"
+              badge="Campo Base" icon={Archive} warehouse selected={selectedTargetFolderId === MAGAZZINO_SILPH_TARGET_ID} disabled={isTransferring} onSelect={() => choose(MAGAZZINO_SILPH_TARGET_ID)} />
+            {item.section !== 'HEALING' && <SilphTransferChoice group="inventory-destination" value="pocket" name={pocket} description="Sposta all’interno della tua Borsa"
+              icon={Backpack} selected={internal} disabled={isTransferring} onSelect={() => choose('pocket')} />}
+            <div className="max-h-40 space-y-2 overflow-y-auto pr-1">
+              {(['PG','PNG'] as const).map((type) => {
+                const trainers = trnrTargets.filter((trainer) => trainer.trainerType === type && trainer.id !== trainerStatus?.id);
+                return <div key={type} role="group" aria-label={type} className="space-y-1.5">
+                  <p className="font-mono text-[10px] font-bold text-cyan-200">{type}</p>
+                  {trainers.map((trainer) => <SilphTransferChoice key={trainer.id} group="inventory-destination" value={String(trainer.id)}
+                    name={trainer.name} description={trainer.trnrCode} selected={selectedTargetFolderId === String(trainer.id)}
+                    disabled={isTransferring} onSelect={() => choose(String(trainer.id))} />)}
+                  {!trainers.length && !isLoadingTrnrTargets && !trnrTargetsError && <p className="font-mono text-[10px] text-slate-400">Nessun {type} disponibile.</p>}
+                </div>;
+              })}
+            </div>
+          </fieldset>
+          {isLoadingTrnrTargets && <p role="status" className="font-mono text-[11px] text-slate-400">Caricamento allenatori…</p>}
+          {(transferError || trnrTargetsError) && <p role="alert" className="rounded-xl border border-rose-500/50 bg-rose-950/80 p-2.5 font-mono text-xs text-rose-200">{transferError || trnrTargetsError}</p>}
+        </SilphTransferDialog>;
+      })()}
 
     </div>
   );

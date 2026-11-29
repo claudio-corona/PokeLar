@@ -1,8 +1,8 @@
+import { SilphTransferChoice, SilphTransferDialog } from './SilphTransferDialog';
 import { BattlePlayer } from './battle/BattlePlayer';
 import type { Battle } from './battle/battleModel';
 import { apiRequest } from '../services/apiClient';
-import { silphAction, silphDialogSurface, silphFooter, silphHeader, silphOverlay, silphPanel, silphSecondary } from './silphTheme';
-import { masterField } from './MasterRecordFields';
+import { silphAction, silphDialogSurface, silphOverlay, silphRadioAction, silphSecondary, silphTransferSummary } from './silphTheme';
 import { ProgressionPanel } from './ProgressionPanel';
 import { canonicalSkill, pokemonSkillGroups, skillBaseAttributes, skillLabel, skillValue } from '../data/pokeroleSkills';
 import { useState, useEffect, useRef } from 'react';
@@ -359,6 +359,7 @@ export function PokelarChassis({
   const [pkmnTargetsError, setPkmnTargetsError] = useState<string | null>(null);
   const [selectedPkmnTargetFolderId, setSelectedPkmnTargetFolderId] = useState<string>('');
   const [targetPkmnSlots, setTargetPkmnSlots] = useState<number[]>([]);
+  const slotRequest = useRef(0);
   const [isLoadingTargetSlots, setIsLoadingTargetSlots] = useState(false);
   const [targetSlotsError, setTargetSlotsError] = useState<string | null>(null);
   const [selectedTargetSlotNum, setSelectedTargetSlotNum] = useState<number | ''>('');
@@ -580,31 +581,43 @@ export function PokelarChassis({
   };
 
   const selectTrainer = async (trainerId: string) => {
+    const request = ++slotRequest.current;
     setSelectedPkmnTargetFolderId(trainerId);
     setSelectedTargetSlotNum('');
     setTargetPkmnSlots([]);
     setTargetSlotsError(null);
+    setIsLoadingTargetSlots(Boolean(trainerId));
     if (!trainerId) return;
-    setIsLoadingTargetSlots(true);
     try {
       const slots = await fetchPeerAvailableSlots(Number(trainerId));
+      if (request !== slotRequest.current) return;
       setTargetPkmnSlots(slots);
       setSelectedTargetSlotNum(slots[0] ?? '');
-    } catch (error) { setTargetSlotsError(String(error)); }
-    finally { setIsLoadingTargetSlots(false); }
+    } catch (error) {
+      if (request === slotRequest.current) setTargetSlotsError(String(error));
+    } finally {
+      if (request === slotRequest.current) setIsLoadingTargetSlots(false);
+    }
   };
 
-  const handleOpenTransferPokemonModal = async (pokemon: PokemonMember) => {
-    setTransferPkmn(pokemon);
-    setTransferPkmnError(null);
+  const loadPokemonRecipients = async (preferred?: string) => {
     setIsLoadingPkmnTargets(true);
     setPkmnTargetsError(null);
     try {
       const peers = (await fetchTrainerPeersFromDb()).filter((trainer) => trainer.id !== trainerStatus?.id);
       setPkmnTrnrTargets(peers);
-      await selectTrainer(peers[0] ? String(peers[0].id) : '');
+      const trainer = peers.find((peer) => String(peer.id) === preferred) ?? peers[0];
+      await selectTrainer(trainer ? String(trainer.id) : '');
     } catch (error) { setPkmnTargetsError(String(error)); }
     finally { setIsLoadingPkmnTargets(false); }
+  };
+
+  const handleOpenTransferPokemonModal = (pokemon: PokemonMember) => {
+    setTransferPkmn(pokemon);
+    setTransferPkmnError(null);
+    setPkmnTrnrTargets([]);
+    void selectTrainer('');
+    void loadPokemonRecipients();
   };
 
   const handleConfirmTransferPokemon = async () => {
@@ -1645,7 +1658,7 @@ export function PokelarChassis({
                                           type="button"
                                           onClick={() => handleOpenTransferPokemonModal(pkmn)}
                                           className="px-2 py-0.5 rounded-md bg-cyan-950/70 hover:bg-cyan-900/80 text-cyan-300 border border-cyan-500/40 hover:border-cyan-400 text-[9px] font-mono font-bold flex items-center gap-1 cursor-pointer transition-colors"
-                                          title="Trasferisci questo Pokémon sul foglio PKMN di un altro TRNR"
+                                          title="Trasferisci questo Pokémon alla squadra di un altro allenatore"
                                         >
                                           <ArrowRightLeft className="w-2.5 h-2.5" />
                                           <span>Trasferisci</span>
@@ -2794,48 +2807,59 @@ export function PokelarChassis({
                       );
                     })()}
 
-                    {transferPkmn && <div className={`${silphOverlay} z-50`}>
-                      <form role="dialog" aria-modal="true" aria-labelledby="pokemon-transfer-title"
-                        className={`${silphDialogSurface} flex max-h-[92dvh] w-full max-w-lg flex-col`} onSubmit={(e) => {
-                          e.preventDefault();
-                          void handleConfirmTransferPokemon();
-                        }}>
-                        <header className={`${silphHeader} flex items-center justify-between gap-3 px-4 py-3`}>
-                          <h3 id="pokemon-transfer-title" className="flex items-center gap-2 font-semibold">
-                            <span className="rounded-xl border border-cyan-500/40 bg-cyan-950/70 p-2 text-cyan-300"><ArrowRightLeft size={18} /></span>
-                            Trasferisci Pokémon
-                          </h3>
-                          <button type="button" aria-label="Chiudi" className={silphSecondary} onClick={() => setTransferPkmn(null)} disabled={isTransferringPkmn}><X size={18} /></button>
-                        </header>
-                        <div className="min-h-0 space-y-3 overflow-y-auto p-4">
-                          <div className={`${silphPanel} flex items-center gap-3 p-3`}>
-                            <img className="size-12 object-contain" src={getPokemonSpriteUrl(transferPkmn.dexNumber, transferPkmn.species, transferPkmn.spriteUrl)} alt="" />
-                            <strong>{transferPkmn.name}</strong>
-                          </div>
-                          <label className="block text-sm">Destinatario
-                            <select className={masterField} value={selectedPkmnTargetFolderId} onChange={(e) => void selectTrainer(e.target.value)} disabled={isLoadingTargetSlots || isTransferringPkmn}>
-                              <option value="">Seleziona allenatore</option>
-                              {(['PG', 'PNG'] as const).map((type) => <optgroup key={type} label={type}>
-                                {pkmnTrnrTargets.filter((trainer) => trainer.trainerType === type)
-                                  .map((trainer) => <option key={trainer.id} value={trainer.id}>{trainer.name}</option>)}
-                              </optgroup>)}
-                            </select>
-                          </label>
-                          <label className="block text-sm">Slot squadra
-                            <select className={masterField} value={selectedTargetSlotNum} onChange={(e) => setSelectedTargetSlotNum(Number(e.target.value) || '')} disabled={isLoadingTargetSlots || isTransferringPkmn}>
-                              {!targetPkmnSlots.length && <option value="">Nessuno slot disponibile</option>}
-                              {targetPkmnSlots.map((slot) => <option key={slot} value={slot}>{slot}</option>)}
-                            </select>
-                          </label>
-                          {(isLoadingTargetSlots || isLoadingPkmnTargets) && <p className="text-sm text-slate-400">Caricamento…</p>}
-                          {(pkmnTargetsError || targetSlotsError || transferPkmnError) && <p role="alert" className="text-sm text-rose-300">{pkmnTargetsError || targetSlotsError || transferPkmnError}</p>}
+                    {transferPkmn && <SilphTransferDialog icon={ArrowRightLeft} title="Trasferisci Pokémon a TRNR"
+                      subtitle="Squadra Pokémon · MariaDB" confirmLabel="Conferma Trasferimento" busyLabel="Trasferimento…" busy={isTransferringPkmn}
+                      canConfirm={Boolean(selectedPkmnTargetFolderId && selectedTargetSlotNum && !isLoadingTargetSlots && !isLoadingPkmnTargets)}
+                      onClose={() => setTransferPkmn(null)} onConfirm={handleConfirmTransferPokemon}
+                      summary={selectedTargetSlotNum ? <>
+                        <p>Confermando verranno aggiornate le squadre in MariaDB:</p>
+                        <p className="text-emerald-300">+ {transferPkmn.name} entra nella squadra di {pkmnTrnrTargets.find((trainer) => String(trainer.id) === selectedPkmnTargetFolderId)?.name} · Slot #{selectedTargetSlotNum}</p>
+                        <p className="text-amber-300">− Libera lo slot nella tua squadra</p>
+                      </> : undefined}>
+                      <div className={`${silphTransferSummary} flex items-center gap-3`}>
+                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 p-1">
+                          <img className="h-full w-full object-contain [image-rendering:pixelated]" src={getPokemonSpriteUrl(transferPkmn.dexNumber, transferPkmn.species, transferPkmn.spriteUrl)} alt="" />
                         </div>
-                        <footer className={`${silphFooter} flex flex-wrap justify-end gap-2 px-4 py-3`}>
-                          <button type="button" className={silphSecondary} onClick={() => setTransferPkmn(null)} disabled={isTransferringPkmn}>Annulla</button>
-                          <button type="submit" className={silphAction} disabled={!selectedTargetSlotNum || isTransferringPkmn}>Conferma trasferimento</button>
-                        </footer>
-                      </form>
-                    </div>}
+                        <div className="min-w-0">
+                          <strong className="text-xs text-slate-100">{transferPkmn.name}</strong>
+                          <p className="font-mono text-[10px] text-slate-400">{transferPkmn.species}{trainerStatus?.name && ` · Da: ${trainerStatus.name}`}</p>
+                        </div>
+                      </div>
+                      <fieldset className="space-y-2">
+                        <legend className="w-full">
+                          <span className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="flex items-center gap-1.5 font-mono text-[11px] font-bold text-slate-200"><Users className="h-3.5 w-3.5 text-cyan-400" /> Destinatario TRNR</span>
+                            <button type="button" className={silphRadioAction} disabled={isTransferringPkmn || isLoadingPkmnTargets || isLoadingTargetSlots}
+                              onClick={() => void loadPokemonRecipients(selectedPkmnTargetFolderId)}>
+                              <RefreshCw className={`h-2.5 w-2.5 ${isLoadingPkmnTargets ? 'animate-spin' : ''}`} /> Aggiorna elenco
+                            </button>
+                          </span>
+                        </legend>
+                        <div className="max-h-40 space-y-2 overflow-y-auto pr-1">
+                          {(['PG','PNG'] as const).map((type) => {
+                            const trainers = pkmnTrnrTargets.filter((trainer) => trainer.trainerType === type);
+                            return <div key={type} role="group" aria-label={type} className="space-y-1.5">
+                              <p className="font-mono text-[10px] font-bold text-cyan-200">{type}</p>
+                              {trainers.map((trainer) => <SilphTransferChoice key={trainer.id} name={trainer.name}
+                                description={trainer.trnrCode} group="pokemon-destination" value={String(trainer.id)}
+                                selected={selectedPkmnTargetFolderId === String(trainer.id)} disabled={isTransferringPkmn || isLoadingPkmnTargets || isLoadingTargetSlots}
+                                onSelect={() => { pokelarAudio.playClick(); void selectTrainer(String(trainer.id)); }} />)}
+                              {!trainers.length && !isLoadingPkmnTargets && !pkmnTargetsError && <p className="font-mono text-[10px] text-slate-400">Nessun {type} disponibile.</p>}
+                            </div>;
+                          })}
+                        </div>
+                      </fieldset>
+                      <label className={`${silphTransferSummary} block space-y-1 font-mono text-[10px] font-bold text-slate-300`}>Slot squadra
+                        <select className="w-full rounded-lg border border-cyan-500/40 bg-slate-900 px-2.5 py-1.5 font-mono text-xs text-cyan-200 focus:border-cyan-400 focus:outline-none"
+                          value={selectedTargetSlotNum} onChange={(e) => setSelectedTargetSlotNum(Number(e.target.value) || '')}
+                          disabled={isLoadingTargetSlots || isTransferringPkmn || !targetPkmnSlots.length}>
+                          {!targetPkmnSlots.length && <option value="">{isLoadingTargetSlots ? 'Verifica slot liberi…' : selectedPkmnTargetFolderId ? 'Nessuno slot disponibile' : 'Seleziona allenatore'}</option>}
+                          {targetPkmnSlots.map((slot) => <option key={slot} value={slot}>Slot #{slot} · Libero</option>)}
+                        </select>
+                      </label>
+                      {(isLoadingTargetSlots || isLoadingPkmnTargets) && <p role="status" className="font-mono text-[11px] text-slate-400">Caricamento…</p>}
+                      {(pkmnTargetsError || targetSlotsError || transferPkmnError) && <p role="alert" className="rounded-xl border border-rose-500/50 bg-rose-950/80 p-2.5 font-mono text-xs text-rose-200">{pkmnTargetsError || targetSlotsError || transferPkmnError}</p>}
+                    </SilphTransferDialog>}
                   </div>
                 )}
 

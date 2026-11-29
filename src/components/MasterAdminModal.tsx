@@ -3,7 +3,8 @@ import { apiRequest } from '../services/apiClient';
 import { BattleControl } from './battle/BattleControl';
 import { MasterComEditor } from './MasterComEditor';
 import { ProgressionPanel, ProgressionRulesPanel } from './ProgressionPanel';
-import { silphSurface, silphHeader, silphPrimary } from './silphTheme';
+import { silphAction, silphClose, silphDialogSurface, silphSecondary } from './silphTheme';
+import { SilphDialogHeader } from './SilphTransferDialog';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowRightLeft, BookOpen, Database, FolderArchive, Plus, Search, X } from 'lucide-react';
 import * as db from '../services/cloudDbClient';
@@ -14,8 +15,8 @@ import { canonicalSkill, trainerSkillEntries, trainerSkillGroups } from '../data
 import { CatalogPicker, MasterPokemonFields } from './MasterPokemonFields';
 
 const field = 'w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-sm text-slate-100 focus:border-cyan-500 focus:outline-none';
-const button = 'rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-sm text-slate-100 hover:border-cyan-500/50 disabled:opacity-50';
-const primary = `${silphPrimary} text-sm`;
+const button = silphSecondary;
+const primary = silphAction;
 
 function RecordPanel({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
   return <div className="absolute inset-0 z-20 flex justify-end bg-black/60" onKeyDown={(event) => {
@@ -23,8 +24,8 @@ function RecordPanel({ title, close, children }: { title: string; close: () => v
   }}>
     <section role="dialog" aria-modal="true" aria-label={title} className="flex h-full w-full max-w-4xl flex-col border-l border-cyan-500/40 bg-slate-900 shadow-2xl">
       <header className="flex items-center justify-between gap-3 border-b border-slate-800 bg-slate-950 px-4 py-3">
-        <h3 className="font-semibold text-slate-100">{title}</h3>
-        <button type="button" aria-label="Chiudi scheda" className={button} onClick={close}><X size={17} /></button>
+        <h3 className="font-display text-sm font-bold tracking-wide text-slate-100">{title}</h3>
+        <button type="button" aria-label="Chiudi scheda" className={silphClose} onClick={close}><X size={17} /></button>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">{children}</div>
     </section>
@@ -834,14 +835,8 @@ export function MasterAdminModal({ isOpen, onClose, onEncyclopediasUpdated, onAc
   if (!isOpen) return null;
   const resource = resources.find((item) => item.label === page);
   return <div className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-3" role="dialog" aria-modal="true" aria-label="Console Master">
-    <div className={`${silphSurface} flex h-[96dvh] w-full max-w-[100rem] flex-col`}>
-      <header className={`${silphHeader} flex items-center justify-between p-4`}>
-        <h2 className="flex items-center gap-3 font-semibold tracking-wide text-slate-100">
-          <span className="rounded-xl border border-cyan-500/50 bg-cyan-950/70 p-2 text-cyan-300"><Database size={18} /></span>
-          Console Master
-        </h2>
-        <button aria-label="Chiudi" className={button} onClick={onClose}><X size={20} /></button>
-      </header>
+    <div className={`${silphDialogSurface} flex h-[96dvh] w-full max-w-[100rem] flex-col`}>
+      <SilphDialogHeader icon={Database} title="Console Master" onClose={onClose} />
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <nav aria-label="Sezioni Console Master" className="flex shrink-0 gap-2 overflow-auto border-b border-slate-800 bg-slate-950 p-2 md:w-48 md:flex-col md:border-b-0 md:border-r md:p-3">
           {[
