@@ -302,11 +302,9 @@ export async function fetchComMessagesFromDb(master = false): Promise<ComMessage
   return messages;
 }
 
-export async function sendComMessageToDb(payload: {
-  message: string;
-  recipientTrainerId?: number;
-  recipientIsBase?: true;
-}): Promise<void> {
+export async function sendComMessageToDb(payload: { message: string } & (
+  { radioChannel: string } | { recipientTrainerId: number } | { recipientIsBase: true }
+)): Promise<void> {
   await apiRequest('/api/com/messages', { method: 'POST', body: payload });
 }
 
