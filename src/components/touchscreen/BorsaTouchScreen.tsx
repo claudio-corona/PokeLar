@@ -1339,17 +1339,28 @@ export function BorsaTouchScreen({
                 <legend className="font-semibold text-cyan-200">Destinazione</legend>
                 <div className="mt-2 grid max-h-48 gap-1.5 overflow-y-auto pr-1">
                   {[
-                    ...(transferModalItem.section === 'HEALING' ? [] : [{ id: 'pocket', name: transferModalItem.section === 'BORSA' ? 'Tasca rapida' : 'Borsa principale' }]),
-                    { id: MAGAZZINO_SILPH_TARGET_ID, name: 'Magazzino Silph' },
-                    ...trnrTargets.map((trainer) => ({ id: String(trainer.id), name: trainer.name })),
-                  ].map(({ id, name }) => <label key={id} className={`flex cursor-pointer items-center justify-between rounded-xl border px-3 py-2 text-sm ${selectedTargetFolderId === id ? 'border-cyan-400/70 bg-cyan-950/70' : 'border-slate-800 bg-slate-950'}`}>
-                    {name}
-                    <input type="radio" name="transferTarget" value={id} checked={selectedTargetFolderId === id}
-                      onChange={() => {
-                        setSelectedTargetFolderId(id);
-                        if (id === 'pocket' && transferModalItem.isStackable === false) setTransferQty(1);
-                      }} className="accent-cyan-400" />
-                  </label>)}
+                    { label: '', destinations: [
+                      ...(transferModalItem.section === 'HEALING' ? [] : [{ id: 'pocket', name: transferModalItem.section === 'BORSA' ? 'Tasca rapida' : 'Borsa principale' }]),
+                      { id: MAGAZZINO_SILPH_TARGET_ID, name: 'Magazzino Silph' },
+                    ] },
+                    ...(['PG', 'PNG'] as const).map((type) => ({
+                      label: type,
+                      destinations: trnrTargets.filter((trainer) => trainer.trainerType === type && trainer.id !== trainerStatus?.id)
+                        .map((trainer) => ({ id: String(trainer.id), name: trainer.name })),
+                    })),
+                  ].map(({ label, destinations }) => <div key={label || 'borsa'} className="grid gap-1.5" role={label ? 'group' : undefined} aria-label={label || undefined}>
+                    {label && <p className="px-1 pt-1 font-mono text-xs font-bold text-cyan-200">{label}</p>}
+                    {destinations.map(({ id, name }) => <label key={id} className={`flex cursor-pointer items-center justify-between rounded-xl border px-3 py-2 text-sm ${selectedTargetFolderId === id ? 'border-cyan-400/70 bg-cyan-950/70' : 'border-slate-800 bg-slate-950'}`}>
+                      {name}
+                      <input type="radio" name="transferTarget" value={id} checked={selectedTargetFolderId === id}
+                        onChange={() => {
+                          setSelectedTargetFolderId(id);
+                          if (id === 'pocket' && transferModalItem.isStackable === false) setTransferQty(1);
+                        }} className="accent-cyan-400" />
+                    </label>)}
+                    {label && !destinations.length && !isLoadingTrnrTargets && !trnrTargetsError &&
+                      <p className="px-1 text-xs text-slate-400">Nessun {label} disponibile.</p>}
+                  </div>)}
                 </div>
               </fieldset>
               {isLoadingTrnrTargets && <p className="text-sm text-slate-400">Caricamento allenatori…</p>}

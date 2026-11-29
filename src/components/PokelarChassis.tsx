@@ -600,7 +600,7 @@ export function PokelarChassis({
     setIsLoadingPkmnTargets(true);
     setPkmnTargetsError(null);
     try {
-      const peers = await fetchTrainerPeersFromDb();
+      const peers = (await fetchTrainerPeersFromDb()).filter((trainer) => trainer.id !== trainerStatus?.id);
       setPkmnTrnrTargets(peers);
       await selectTrainer(peers[0] ? String(peers[0].id) : '');
     } catch (error) { setPkmnTargetsError(String(error)); }
@@ -2815,7 +2815,10 @@ export function PokelarChassis({
                           <label className="block text-sm">Destinatario
                             <select className={masterField} value={selectedPkmnTargetFolderId} onChange={(e) => void selectTrainer(e.target.value)} disabled={isLoadingTargetSlots || isTransferringPkmn}>
                               <option value="">Seleziona allenatore</option>
-                              {pkmnTrnrTargets.map((trainer) => <option key={trainer.id} value={trainer.id}>{trainer.name}</option>)}
+                              {(['PG', 'PNG'] as const).map((type) => <optgroup key={type} label={type}>
+                                {pkmnTrnrTargets.filter((trainer) => trainer.trainerType === type)
+                                  .map((trainer) => <option key={trainer.id} value={trainer.id}>{trainer.name}</option>)}
+                              </optgroup>)}
                             </select>
                           </label>
                           <label className="block text-sm">Slot squadra
