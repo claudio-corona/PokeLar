@@ -26,8 +26,8 @@ function pokelar_handle_com(PDO $pdo, array $cfg, string $method, string $route)
              FROM com_messages m
              LEFT JOIN trainers recipient ON recipient.id = m.recipient_trainer_id
              WHERE (? = '' OR m.channel = ?) AND (
-                ? = 1 OR m.sender_trainer_id = ? OR m.recipient_trainer_id = ? OR
-                    (m.recipient_trainer_id IS NULL AND m.recipient_is_base = 0)
+                ? = 1 OR m.recipient_trainer_id = ? OR
+                    (m.sender_trainer_id = ? AND (m.recipient_trainer_id IS NOT NULL OR m.recipient_is_base = 1))
              )
              ORDER BY m.id DESC LIMIT 120"
         );
@@ -44,21 +44,19 @@ function pokelar_handle_com(PDO $pdo, array $cfg, string $method, string $route)
     $positiveId = static fn($id) => (is_int($id) || is_string($id))
         ? filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])
         : false;
-    $radioChannel = $body['radioChannel'] ?? null;
-    if ($radioChannel !== null && ($master || isset($body['recipientTrainerId']) || isset($body['recipientIsBase']) ||
-        !in_array($radioChannel, ['Ch 1: Base Silph', 'Ch 2: Zona di Scavo', 'Ch 3: Emergenza SOS', 'Ch 4: Frequenza Libera'], true))) {
-        pokelar_json(400, ['ok' => false, 'error' => 'Canale radio non valido.']);
+    if (isset($body['radioChannel'])) {
+        pokelar_json(400, ['ok' => false, 'error' => 'Seleziona Campo Base o un PG come destinatario.']);
     }
     $recipientIsBase = !$master && ($body['recipientIsBase'] ?? false) === true;
     $recipients = $master ? ($body['recipientTrainerIds'] ?? []) : [$body['recipientTrainerId'] ?? null];
     if ($recipientIsBase && isset($body['recipientTrainerId'])) {
         pokelar_json(400, ['ok' => false, 'error' => 'Seleziona un solo destinatario.']);
     }
-    if ($recipientIsBase || $radioChannel !== null) $recipients = [null];
+    if ($recipientIsBase) $recipients = [null];
     if (!is_array($recipients) || !array_is_list($recipients) || !$recipients || count($recipients) > 120) {
         pokelar_json(400, ['ok' => false, 'error' => 'Seleziona da 1 a 120 destinatari.']);
     }
-    if (!$recipientIsBase && $radioChannel === null) {
+    if (!$recipientIsBase) {
         $recipients = array_map($positiveId, $recipients);
         if (in_array(false, $recipients, true)) {
             pokelar_json(400, ['ok' => false, 'error' => 'Seleziona un destinatario valido.']);
@@ -72,7 +70,7 @@ function pokelar_handle_com(PDO $pdo, array $cfg, string $method, string $route)
         if (!$sender) pokelar_json(400, ['ok' => false, 'error' => 'Mittente non disponibile.']);
     }
 
-    $channel = $radioChannel ?? $body['channel'] ?? 'COM Diretto';
+    $channel = $body['channel'] ?? 'COM Diretto';
     if (!is_string($channel) || trim($channel) === '' || mb_strlen($channel) > 120) {
         pokelar_json(400, ['ok' => false, 'error' => 'Canale COM non valido.']);
     }

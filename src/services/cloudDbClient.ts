@@ -303,7 +303,7 @@ export async function fetchComMessagesFromDb(master = false): Promise<ComMessage
 }
 
 export async function sendComMessageToDb(payload: { message: string } & (
-  { radioChannel: string } | { recipientTrainerId: number } | { recipientIsBase: true }
+  { recipientTrainerId: number } | { recipientIsBase: true }
 )): Promise<void> {
   await apiRequest('/api/com/messages', { method: 'POST', body: payload });
 }

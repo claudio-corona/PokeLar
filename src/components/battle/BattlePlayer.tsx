@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react';
-import { Crosshair, RadioTower } from 'lucide-react';
+import { Crosshair, Plus, RadioTower } from 'lucide-react';
 import { BattleActions, RollEditor } from './BattleActions';
 import { BattleField, BattleHeaderCard, BattleLog, CombatantCard, CombatantDetails, tacticalButton, tacticalPanel, tacticTitle } from './BattleView';
 import { emptyRoll, sendBattle, type Battle, type Roll } from './battleModel';
 import { masterField } from '../MasterRecordFields';
+import { getPokemonSpriteUrl } from '../../utils/pokemonHelpers';
 
 export function BattlePlayer({ battle, installed, onModule }: { battle: Battle; installed: string[]; onModule: (module: string, target?: string) => void }) {
   const [tab,setTab] = useState<'Campo' | 'Azioni' | 'Registro'>('Campo');
@@ -51,8 +52,11 @@ export function BattlePlayer({ battle, installed, onModule }: { battle: Battle; 
         </div>)}
       </section>
       <div className={`min-w-0 space-y-3 ${tab==='Azioni' ? '' : 'hidden'} @min-[680px]:block`}>
-        {selected && <CombatantDetails combatant={selected} />}
         {battle.status==='paused' && <p className="rounded-xl border border-amber-500/30 bg-amber-950/40 p-3 text-sm">In pausa. Attendi che il Master riprenda il combattimento.</p>}
+        <BattleRoster battle={battle} busy={busy} onDeploy={async (pokemonId) => {
+          if (await execute('submit',{kind:'deploy',pokemonId})) setMessage('Richiesta di ingresso inviata al Master.');
+        }} />
+        {selected && <CombatantDetails combatant={selected} />}
         {selected && battle.status==='active' && <>
           <div className={tacticalPanel}><BattleActions key={selected.key} battle={battle} combatant={selected} execute={execute} busy={busy} /></div>
           <details className={tacticalPanel}><summary className="cursor-pointer font-mono text-xs text-cyan-200"><RadioTower size={16} className="mr-1 inline" /> Utilizza modulo</summary>
@@ -79,4 +83,34 @@ export function BattlePlayer({ battle, installed, onModule }: { battle: Battle; 
     </div>
     <div className={`${tab==='Registro' ? '' : 'hidden'} @min-[680px]:block`}><BattleLog battle={battle} /></div>
   </div>;
+}
+
+function BattleRoster({ battle, busy, onDeploy }: { battle: Battle; busy: boolean; onDeploy: (pokemonId: number) => void }) {
+  const fielded = new Set(battle.state.participants.filter((entry) => entry.own && entry.active).map((entry) => entry.pokemonId));
+  const requested = new Set(Object.values(battle.state.pending).map((action) => action.deployPokemonId));
+  return <section className={tacticalPanel} aria-label="La tua squadra Pokémon">
+    <h4 className={tacticTitle}><Plus size={16} /> La tua squadra Pokémon</h4>
+    <ul className="grid max-h-64 gap-1.5 overflow-y-auto">
+      {(battle.state.roster ?? []).map((member) => {
+        const inField = fielded.has(member.dbId);
+        const waiting = requested.has(member.dbId);
+        const available = !inField && !waiting && member.hpCurrent > 0;
+        return <li key={member.dbId} className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/80 p-2">
+          <img src={getPokemonSpriteUrl(member.dexNumber, member.species, member.spriteUrl)} alt=""
+            className="size-10 shrink-0 rounded-lg border border-slate-800 bg-slate-950 object-contain" />
+          <div className="min-w-0 flex-1">
+            <strong className="block break-words text-sm">{member.name}</strong>
+            <p className="font-mono text-[10px] text-slate-400">{member.isReserve ? 'Riserva' : 'Squadra'} · PS {member.hpCurrent}/{member.hpMax}</p>
+          </div>
+          {available ? <button type="button" className={`${tacticalButton} ml-auto`} disabled={busy || battle.status !== 'active'}
+            aria-label={`Metti in campo ${member.name}`} onClick={() => onDeploy(member.dbId)}><Plus size={14} /> Metti in campo</button>
+            : <span className={`ml-auto rounded border px-1.5 py-0.5 font-mono text-[10px] ${inField
+              ? 'border-emerald-500/30 bg-emerald-950 text-emerald-200' : 'border-amber-500/30 bg-amber-950 text-amber-200'}`}>
+              {inField ? 'In campo' : waiting ? 'In attesa del Master' : 'KO'}
+            </span>}
+        </li>;
+      })}
+    </ul>
+    {!battle.state.roster?.length && <p className="text-xs text-slate-400">Nessun Pokémon in squadra.</p>}
+  </section>;
 }

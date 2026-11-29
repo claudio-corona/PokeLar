@@ -10,7 +10,8 @@ export type Combatant = { key: string; team: string; trainerId?: number; pokemon
 export const isSupportMove = (category?: string) => ['support','supporto','status','stato'].includes(category?.trim().toLowerCase() ?? '');
 
 export type Pending = { id: string; key: string; trainerId: number; kind: string; label: string; note: string; targets: string[];
-  roll?: Roll; damageByTarget?: Record<string, { damage: number; details: { damageRoll: Roll; effect: number | null } }>; move?: NonNullable<PokemonMember['moves']>[number]; module?: string; reactionTo?: string; inventoryId?: number };
+  roll?: Roll; damageByTarget?: Record<string, { damage: number; details: { damageRoll: Roll; effect: number | null } }>; move?: NonNullable<PokemonMember['moves']>[number]; module?: string; reactionTo?: string; inventoryId?: number; deployPokemonId?: number };
+export type BattleRosterMember = Pick<PokemonMember, 'name' | 'species' | 'dexNumber' | 'spriteUrl' | 'isReserve' | 'hpCurrent' | 'hpMax'> & { dbId: number };
 export type FieldEffect = { key: string; name: string; kind: string; rounds: number | null; team: string; secret: boolean };
 export type BattleEvent = { round: number; kind: string; label: string; key?: string; time: string; note?: string; roll?: Roll;
   decision?: string; countsAction?: boolean; applied?: { before: number; after: number; delta: number }; details?: Record<string, unknown> };
@@ -19,6 +20,7 @@ export type Battle = BattleHeader & { revision: number; events: BattleEvent[]; s
   round: number; participants: Combatant[]; effects: FieldEffect[] | Record<string, FieldEffect>; pending: Pending[];
   activeKey: string | null; allowNormal: boolean; description: string; notes?: string; registerDex?: boolean; location: string; outcome: string;
   moduleRules: Record<string, string>; awards?: Record<string, number>; moduleGrants?: string[]; reactable?: {id: string; label: string}[]; inventory?: BorsaItem[];
+  roster?: BattleRosterMember[];
 } };
 export const statuses = { draft: 'Preparato', active: 'Attivo', paused: 'In pausa', ended: 'Concluso' };
 export const emptyRoll: Roll = { mode: 'successes', pool: 0, difficulty: 1, automatic: 0, faces: [], successes: 0, formula: '' };

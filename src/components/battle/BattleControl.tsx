@@ -303,6 +303,7 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
   const [reserve,setReserve] = useState(true);
   const [happiness,setHappiness] = useState('');
   const [loyalty,setLoyalty] = useState('');
+  const isDeployment = action?.kind === 'deploy';
   const isMove = action?.kind === 'move';
   const support = isMove && isSupportMove(action.move?.category);
   const attacker = battle.state.participants.find((item) => item.key === action?.key)?.pokemon;
@@ -348,9 +349,10 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
       {action?.note && <p className="text-xs text-slate-300">{action.note}</p>}
       {!action && <label className="block text-xs">Combattente<select className={masterField} value={source} onChange={(e) => setSource(e.target.value)}>
         <option value="">Evento di campo</option>{battle.state.participants.map((entry) => <option key={entry.key} value={entry.key}>{entry.name}</option>)}</select></label>}
-      <label className="block text-xs">Bersaglio<select className={masterField} value={target} onChange={(e) => setTarget(e.target.value)}>
+      {!isDeployment && <label className="block text-xs">Bersaglio<select className={masterField} value={target} onChange={(e) => setTarget(e.target.value)}>
         <option value="">Nessun bersaglio</option>{battle.state.participants.filter((entry) => entry.pokemonId && (!isMove || !action.targets.length || action.targets.includes(entry.key))).map((entry) =>
-          <option key={entry.key} value={entry.key}>{entry.name}</option>)}</select></label>
+          <option key={entry.key} value={entry.key}>{entry.name}</option>)}</select></label>}
+      {isDeployment && <p className="text-xs text-cyan-200">Il Pokémon si aggiunge allo schieramento dell’allenatore.</p>}
       {isMove && <>
         <section className="space-y-2 rounded-xl border border-cyan-800 bg-slate-950 p-3">
           <h5 className="font-mono font-bold text-cyan-300">1 · Precisione</h5>
@@ -394,10 +396,10 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
             </>}
         </section>
       </>}
-      <div className="grid grid-cols-2 gap-1 text-xs">
+      {!isDeployment && <div className="grid grid-cols-2 gap-1 text-xs">
         {!isMove && <label>Danno finale<input className={masterField} type="number" min={0} value={damage} onChange={(e) => setDamage(e.target.value)} /></label>}
         <label>Cure<input className={masterField} type="number" min={0} value={heal} onChange={(e) => setHeal(e.target.value)} /></label>
-      </div>
+      </div>}
       {action?.inventoryId && <label className="flex gap-2 text-xs"><input type="checkbox" checked={consume} onChange={(e) => setConsume(e.target.checked)} /> Registra consumo o utilizzi</label>}
       {action?.kind === 'capture' && <>
         <label className="flex gap-2 text-xs"><input type="checkbox" checked={capture} onChange={(e) => setCapture(e.target.checked)} /> Cattura riuscita</label>
@@ -414,7 +416,7 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
         <label><input type="checkbox" checked={publicEvent} onChange={(e) => setPublic(e.target.checked)} /> Pubblica nel registro</label>
       </div>
       <div className="flex flex-wrap gap-1">
-        <button className={tacticalButton} type="submit" disabled={busy || !canConfirm}><Check size={15} /> {isMove ? 'Conferma mossa' : 'Conferma'}</button>
+        <button className={tacticalButton} type="submit" disabled={busy || !canConfirm}><Check size={15} /> {isMove ? 'Conferma mossa' : isDeployment ? 'Conferma ingresso' : 'Conferma'}</button>
         {action && <><button className={tacticalButton} type="button" disabled={busy || Boolean(isMove && (!target || needsPrecision))} onClick={() => void resolve('fail')}>{isMove ? 'Segna mossa fallita' : 'Fallita'}</button>
           <button className={tacticalButton} type="button" disabled={busy} onClick={() => void resolve('cancel')}>Annulla</button></>}
       </div>
