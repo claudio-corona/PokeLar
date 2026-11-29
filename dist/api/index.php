@@ -453,10 +453,15 @@ if ($method === 'POST' && preg_match('#^/trainers/me/pokemon/(\d+)/transfer$#', 
 
 if ($method === 'GET' && preg_match('#^/trainers/peers/(\d+)/slots$#', $route, $match)) {
     pokelar_require_auth($pdo, $cfg);
-    $query = $pdo->prepare("SELECT slot_number FROM trainer_pokemon p JOIN trainers t ON t.id = p.trainer_id
-        WHERE t.id = ? AND t.trainer_type = 'PG' AND t.is_archived = 0 AND p.is_reserve = 0");
+    $query = $pdo->prepare('SELECT p.slot_number FROM trainers t
+        LEFT JOIN trainer_pokemon p ON p.trainer_id = t.id AND p.is_reserve = 0
+        WHERE t.id = ? AND t.is_archived = 0');
     $query->execute([(int) $match[1]]);
-    pokelar_json(200, ['ok' => true, 'available' => array_values(array_diff(range(1, 12), array_map('intval', $query->fetchAll(PDO::FETCH_COLUMN))))]);
+    $slots = $query->fetchAll(PDO::FETCH_COLUMN);
+    if (!$slots) {
+        pokelar_json(404, ['ok' => false, 'error' => 'Allenatore destinatario non disponibile.']);
+    }
+    pokelar_json(200, ['ok' => true, 'available' => array_values(array_diff(range(1, 12), array_map('intval', $slots)))]);
 }
 
 if ($method === 'POST' && preg_match('#^/trainers/me/pokemon/(\d+)/gift$#', $route, $match)) {
@@ -472,7 +477,7 @@ if ($method === 'POST' && preg_match('#^/trainers/me/pokemon/(\d+)/gift$#', $rou
     try {
         pokelar_lock_trainer_inventory($pdo, min($source, $target));
         pokelar_lock_trainer_inventory($pdo, max($source, $target));
-        $recipient = $pdo->prepare("SELECT id FROM trainers WHERE id = ? AND trainer_type = 'PG' AND is_archived = 0");
+        $recipient = $pdo->prepare("SELECT id FROM trainers WHERE id = ? AND is_archived = 0");
         $recipient->execute([$target]);
         $occupied = $pdo->prepare('SELECT 1 FROM trainer_pokemon WHERE trainer_id = ? AND is_reserve = 0 AND slot_number = ?');
         $occupied->execute([$target, $slot]);
@@ -940,7 +945,7 @@ if ($method === 'POST' && preg_match('#^/trainers/me/inventory/(\d+)/transfer$#'
         if ($targetId > 0) {
             pokelar_lock_trainer_inventory($pdo, min($sourceId, $targetId));
             pokelar_lock_trainer_inventory($pdo, max($sourceId, $targetId));
-            $target = $pdo->prepare('SELECT id FROM trainers WHERE id = ? AND trainer_type = \'PG\' AND is_archived = 0');
+            $target = $pdo->prepare('SELECT id FROM trainers WHERE id = ? AND is_archived = 0');
             $target->execute([$targetId]);
             if (!$target->fetchColumn()) {
                 $pdo->rollBack();
