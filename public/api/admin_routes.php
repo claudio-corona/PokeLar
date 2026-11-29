@@ -266,7 +266,8 @@ function pokelar_admin_fetch_single_pokemon(PDO $pdo, int $tpId): ?array
         'trainingPoints' => (int) $pr['training_points'],
         'progressionVersion' => pokelar_progression_version($pr),
         'modifiers' => pokelar_json_decode_array($pr['modifiers_json'] ?? null, []),
-        'typeMatchups' => pokelar_type_matchups((string) $pr['types']),
+        'typeMatchups' => pokelar_type_matchups((string) $pr['types'], pokelar_json_decode_array($pr['battle_profile_json'] ?? null)['typeOverrides'] ?? []),
+        'battleProfile' => pokelar_json_decode_array($pr['battle_profile_json'] ?? null),
         'moves' => $moves,
         'abilities' => $abilities,
         'evolutionLine' => $pr['evolution_line'] ?: null,
@@ -1073,6 +1074,7 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
             ]);
             $tpId = (int) $pdo->lastInsertId();
             pokelar_admin_save_pokemon_children($pdo, $tpId, $body);
+            pokelar_battle_save_profile($pdo, $tpId, $body);
             $pdo->commit();
             pokelar_log_operation($pdo, $actor, 'create_pokemon', 'trainer_pokemon', (string) $tpId, ['trainerId' => $tid, 'name' => $name]);
             pokelar_json(201, ['ok' => true, 'pokemon' => pokelar_admin_fetch_single_pokemon($pdo, $tpId)]);
@@ -1170,7 +1172,8 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
                 array_key_exists('socialStats', $body) ? pokelar_json_encode_nullable($body['socialStats']) : $row['social_stats_json'],
                 array_key_exists('skills', $body) ? pokelar_json_encode_nullable($body['skills']) : $row['skills_json'],
                 array_key_exists('modifiers', $body) ? pokelar_json_encode_nullable($body['modifiers']) : $row['modifiers_json'],
-                pokelar_json_encode_nullable(pokelar_type_matchups((string) ($body['types'] ?? $row['types']))),
+                pokelar_json_encode_nullable(pokelar_type_matchups((string) ($body['types'] ?? $row['types']),
+                    pokelar_json_decode_array($row['battle_profile_json'] ?? null)['typeOverrides'] ?? [])),
                 array_key_exists('evolutionLine', $body) ? ($body['evolutionLine'] ?: null) : $row['evolution_line'],
                 array_key_exists('learnsetSummary', $body) ? ($body['learnsetSummary'] ?: null) : $row['learnset_summary'],
                 array_key_exists('spriteUrl', $body) ? ($body['spriteUrl'] ?: null) : $row['sprite_url'],
@@ -1179,6 +1182,7 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
                 $tpId,
             ]);
             pokelar_admin_save_pokemon_children($pdo, $tpId, $body);
+            pokelar_battle_save_profile($pdo, $tpId, $body);
             $pdo->commit();
             pokelar_log_operation($pdo, $actor, 'update_pokemon', 'trainer_pokemon', (string) $tpId);
             pokelar_json(200, ['ok' => true, 'pokemon' => pokelar_admin_fetch_single_pokemon($pdo, $tpId)]);
@@ -1227,6 +1231,7 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
             ]);
             $newId = (int) $pdo->lastInsertId();
             pokelar_admin_save_pokemon_children($pdo, $newId, $src);
+            pokelar_battle_save_profile($pdo, $newId, $src);
             $pdo->commit();
             pokelar_log_operation($pdo, $actor, 'duplicate_pokemon', 'trainer_pokemon', (string) $newId, ['sourceId' => (int) $m[1]]);
             pokelar_json(201, ['ok' => true, 'pokemon' => pokelar_admin_fetch_single_pokemon($pdo, $newId)]);

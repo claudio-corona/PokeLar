@@ -1,3 +1,4 @@
+import { TypeMatchupSummary } from '../TypeMatchupSummary';
 import { silphSurface } from '../silphTheme';
 import { pokemonSkillGroups, skillLabel, skillValue } from '../../data/pokeroleSkills';
 import { findMatchingMoveInEncyclopedia, movePropertyMeaning, normalizeMoveProperty, POKEROLE_MOVE_PROPERTY_GLOSSARY, splitMoveProperties } from '../../data/encyclopediaData';
@@ -56,6 +57,7 @@ interface DexTouchScreenProps {
   pokedexEntries?: PokedexEntry[];
   onUpdatePokedex?: (entry: PokedexEntry, field: 'seen' | 'caught', value: boolean) => Promise<void>;
   onRecordDexScan?: typeof logDexScanInDb;
+  battleScan?: typeof logDexScanInDb;
   onBack: () => void;
   accessToken?: string | null;
   masterSpreadsheetId?: string | null;
@@ -180,6 +182,7 @@ export function DexTouchScreen({
   pokedexEntries = [],
   onUpdatePokedex,
   onRecordDexScan,
+  battleScan,
   onBack,
   accessToken,
   masterSpreadsheetId,
@@ -216,6 +219,7 @@ export function DexTouchScreen({
   const loadMasterDexTarget = async (silent: boolean = false) => {
     if (!silent) setIsRefreshing(true);
     try {
+      if (battleScan) return null;
       const target = await fetchMasterDexTarget();
       setMasterTarget(target);
       setScan((current) => current && target && target.lastUpdated === current.target.lastUpdated &&
@@ -299,7 +303,8 @@ export function DexTouchScreen({
     setLookupError('');
     setScan(undefined);
     try {
-      const { dexTarget } = await (onRecordDexScan ?? logDexScanInDb)();
+      const { dexTarget, entry } = await (battleScan ?? onRecordDexScan ?? logDexScanInDb)();
+      if (battleScan && entry) await onSyncPokedexFromSheet?.();
       const target = mapMasterDexTarget(dexTarget);
       setMasterTarget(target);
       setScan({ species: target.speciesProfile, target });
@@ -974,6 +979,10 @@ function DexScanCard({ species, target, level, encyclopedias, audioPlaying, onPl
             <AttributeDotRow key={key} label={label} subLabel={hint} icon={icon} baseDots={Number(value)} colorClass={color} />;
         })}</div>
       </div>
+      {types.length > 0 && <details className="rounded-xl border border-slate-800 bg-slate-950 p-3">
+        <summary className="cursor-pointer font-mono text-xs text-cyan-200">Efficacia difensiva dei tipi</summary>
+        <div className="mt-2"><TypeMatchupSummary types={types.join(' / ')} /></div>
+      </details>}
     </DexSection>
 
     <DexSection number={2} level={level} title="Biometria individuale, rank e vitali">

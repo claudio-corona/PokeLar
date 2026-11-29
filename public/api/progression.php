@@ -556,7 +556,7 @@ function pokelar_evolve(PDO $pdo, array &$state, array $pokemon, array $species,
     $pdo->prepare('UPDATE trainer_pokemon SET species_id=?,species_name=?,form_name=?,dex_number=?,types=?,hp_base=?,sprite_url=?,
         type_matchups_json=?,attr_limits_json=?,evolution_line=?,learnset_summary=?,hp_max=?,will_max=?,hp_current=LEAST(hp_current,?),will_current=LEAST(will_current,?) WHERE id=?')
         ->execute([$target['id'],$target['name'],$target['form_name'],$target['dex_number'],$types,
-            $target['base_hp'],$target['sprite_url'],pokelar_json_encode_nullable(pokelar_type_matchups($types)),pokelar_json_encode_nullable($limits),
+            $target['base_hp'],$target['sprite_url'],pokelar_json_encode_nullable(pokelar_type_matchups($types, pokelar_json_decode_array($pokemon['battle_profile_json'] ?? null)['typeOverrides'] ?? [])),pokelar_json_encode_nullable($limits),
             pokelar_json_decode_array($target['evolution_json'])['description'] ?? null,null,
             $hp,$will,$hp,$will,$pokemon['id']]);
     $state['readyEvolution'] = null;

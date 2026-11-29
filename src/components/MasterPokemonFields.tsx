@@ -1,4 +1,6 @@
-import { pokemonTypeMatchups } from '../data/typeEffectiveness';
+import { pokemonTypes, typeEffectiveness, type TypeOverride, type PokemonType } from '../data/typeEffectiveness';
+import { TypeMatchupSummary } from './TypeMatchupSummary';
+import { apiRequest } from '../services/apiClient';
 import { useEffect, useState, type ReactNode } from 'react';
 import { fetchMasterBootstrapFromCloudDb, type CloudMasterBootstrap } from '../services/cloudDbClient';
 import { findPokemonNature } from '../services/pokeroleEngine';
@@ -23,7 +25,6 @@ const pokemonGroups: { title: string; defaults: Data }[] = [
 ];
 const attributeLabels = { str: 'Forza', dex: 'Destrezza', vit: 'Vitalità', spe: 'Speciale', ins: 'Intuito', acc: 'Precisione' };
 const socialLabels = { tough: 'Grinta', cool: 'Classe', beauty: 'Bellezza', cute: 'Grazia', clever: 'Acume' };
-const matchupLabels = { veryWeak: 'Debolezze 4×', weak: 'Debolezze 2×', resist: 'Resistenze ½×', veryResisted: 'Resistenze ¼×', immune: 'Immunità' };
 
 function numberOrNull(value: unknown): number | null {
   if (value == null || value === '') return null;
@@ -66,6 +67,8 @@ export function CatalogPicker<T>({ label, rows, name, choose }: {
 export function MasterPokemonFields({ data, onChange, ownerField, spriteField }: {
   data: Data; onChange: (data: Data) => void; ownerField: ReactNode; spriteField: ReactNode;
 }) {
+  const [ranks, setRanks] = useState<{name: string; attributes: number; skills: number; skillCap: number}[]>([]);
+  useEffect(() => { void apiRequest<{ranks: typeof ranks}>('/api/progression/rules').then((result) => setRanks(result.ranks)).catch(() => {}); }, []);
   const [tab, setTab] = useState('Generali');
   const [catalog, setCatalog] = useState<CloudMasterBootstrap['encyclopedias']>();
   const [catalogError, setCatalogError] = useState(false);
@@ -93,7 +96,15 @@ export function MasterPokemonFields({ data, onChange, ownerField, spriteField }:
   const limit = (key: string) => numberOrNull(savedLimits[key + 'Max'] ?? savedLimits[key] ??
     selectedSpecies?.attrLimits?.[key + 'Max'] ?? selectedSpecies?.attrLimits?.[key]);
   const write = (patch: Data) => onChange({ ...data, ...patch });
-  const typeMatchups = pokemonTypeMatchups(String(data.types ?? 'Normale'));
+  const profile = (data.battleProfile ?? {}) as {state?: string; location?: string; behavior?: string; capturable?: boolean;
+    typeOverrides?: Partial<Record<PokemonType, TypeOverride>>};
+  const rankLimits = ranks.find((entry) => entry.name.toLowerCase() === String(data.rank || 'Starter').toLowerCase());
+  const spentAttributes = Object.keys(attributeLabels).filter((key) => key !== 'acc')
+    .reduce((sum, key) => sum + Math.max(0, (attr(key) ?? 0) - (attributeMinimum(key) ?? 0)), 0);
+  const spentSkills = pokemonSkillGroups.flatMap((group) => group.keys).reduce((sum, key) => sum + skillValue(skills, key), 0);
+  const counter = (spent: number, total: number) => <p role="status" className={`font-mono text-sm ${spent > total ? 'text-rose-300' : 'text-cyan-200'}`}>
+    {spent} / {total} punti assegnati · {Math.max(0, total - spent)} disponibili{spent > total && ` · eccedenza ${spent - total}`}
+  </p>;
   const rank = String(data.rank ?? '').trim().toLowerCase();
   const rankBonus = ['master', 'champion', 'maestro', 'campione'].includes(rank) ? 3 : 0;
   const hpBase = numberOrNull(selectedSpecies?.baseHp ?? data.hpBase);
@@ -118,6 +129,16 @@ export function MasterPokemonFields({ data, onChange, ownerField, spriteField }:
       })()}
     </FieldGroup>}
     {tab === 'Generali' && ownerField}
+    {tab === 'Generali' && !data.trainerId && <FieldGroup title="Esemplare selvatico">
+      <div className="grid gap-2 sm:grid-cols-2">
+        <label>Stato dell’incontro<select className={masterField} value={profile.state ?? 'libero'} onChange={(event) => write({ battleProfile: {...profile,state:event.target.value} })}>
+          {['libero','incontrato','in combattimento','fuggito','catturato','KO'].map((state) => <option key={state}>{state}</option>)}
+        </select></label>
+        <label>Luogo<input className={masterField} value={profile.location ?? ''} onChange={(event) => write({ battleProfile:{...profile,location:event.target.value} })} /></label>
+        <label className="sm:col-span-2">Comportamento<textarea className={masterField} rows={2} value={profile.behavior ?? ''} onChange={(event) => write({ battleProfile:{...profile,behavior:event.target.value} })} /></label>
+        <label className="flex gap-2"><input type="checkbox" checked={profile.capturable !== false} onChange={(event) => write({ battleProfile:{...profile,capturable:event.target.checked} })} /> Catturabile</label>
+      </div>
+    </FieldGroup>}
     {tab === 'Generali' && <FieldGroup title="Specie dal catalogo">
       {typeof data.species === 'string' && data.species && <p className="text-sm text-cyan-200">Specie selezionata · {data.species}</p>}
       {catalogError && <p role="status" className="text-amber-200">Catalogo non disponibile. Puoi compilare la scheda manualmente.</p>}
@@ -167,15 +188,22 @@ export function MasterPokemonFields({ data, onChange, ownerField, spriteField }:
       </FieldGroup>;
     })()}
     {tab === 'Generali' && <FieldGroup title="Debolezze, resistenze e immunità">
-      <dl className="grid gap-2 sm:grid-cols-2">
-        {Object.entries(typeMatchups).map(([key, values]) => <div key={key} className="rounded-lg border border-slate-800 bg-slate-950 p-2 text-sm">
-          <dt className="text-cyan-200">{matchupLabels[key as keyof typeof matchupLabels]}</dt>
-          <dd>{values.join(', ') || '—'}</dd>
-        </div>)}
-      </dl>
+      <TypeMatchupSummary types={String(data.types ?? 'Normale')} overrides={profile.typeOverrides} />
+      <details><summary className="cursor-pointer text-sm text-cyan-200">Eccezioni individuali Master</summary>
+        <div className="mt-2 grid gap-2 sm:grid-cols-3">{pokemonTypes.map((type) => <label key={type}>{typeEffectiveness[type].name}
+          <select className={masterField} value={profile.typeOverrides?.[type] ?? ''} onChange={(event) => {
+            const overrides = {...profile.typeOverrides};
+            const value = event.target.value;
+            if (value === '') delete overrides[type];
+            else overrides[type] = value === 'immune' ? 'immune' : Number(value) as TypeOverride;
+            write({battleProfile:{...profile,typeOverrides:overrides}});
+          }}><option value="">Da tipi</option><option value="immune">Immune</option>{[-2,-1,0,1,2].map((value) => <option key={value}>{value}</option>)}</select>
+        </label>)}</div>
+      </details>
     </FieldGroup>}
     {tab === 'Attributi' && <>
       <FieldGroup title="Attributi">
+        {rankLimits && counter(spentAttributes, rankLimits.attributes)}
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {Object.entries(attributeLabels).map(([key, label]) => <NumberStepper key={key} label={label}
             min={attributeMinimum(key) ?? 0} value={attr(key)}
@@ -199,6 +227,7 @@ export function MasterPokemonFields({ data, onChange, ownerField, spriteField }:
       </FieldGroup>
     </>}
     {tab === 'Skill' && <FieldGroup title="Skill Pokémon">
+      {rankLimits && counter(spentSkills, rankLimits.skills)}
       {pokemonSkillGroups.map((group) => <div key={group.label}>
         <h3 className="mb-1 text-sm text-slate-300">{group.label}</h3>
         <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">

@@ -1,3 +1,6 @@
+import { TypeMatchupSummary } from './TypeMatchupSummary';
+import { apiRequest } from '../services/apiClient';
+import { BattleControl } from './battle/BattleControl';
 import { ProgressionPanel, ProgressionRulesPanel } from './ProgressionPanel';
 import { silphSurface, silphHeader, silphPrimary } from './silphTheme';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -309,13 +312,18 @@ const recordDraft = (resource: Resource, row: RecordData = {}) => {
   return result;
 };
 
-function ResourceEditor({ resource, trainers, onSaved, trainerId, openRecord }: {
+function ResourceEditor({ resource, trainers, onSaved, trainerId, openRecord, wild = false }: {
   resource: Resource;
   trainers: AdminTrainerListRow[];
   onSaved: () => Promise<void> | void;
   trainerId?: number;
   openRecord?: RecordData;
+  wild?: boolean;
 }) {
+  const [captureTrainer,setCaptureTrainer] = useState(0);
+  const [captureReserve,setCaptureReserve] = useState(true);
+  const [captureHappiness,setCaptureHappiness] = useState('');
+  const [captureLoyalty,setCaptureLoyalty] = useState('');
   const [progression,setProgression] = useState(false);
   const [tutorMoves,setTutorMoves] = useState<{ id: number; name: string }[]>([]);
   const [rows, setRows] = useState<RecordData[]>([]);
@@ -342,9 +350,9 @@ function ResourceEditor({ resource, trainers, onSaved, trainerId, openRecord }: 
     if (linksPokemon) setSources(await db.fetchAdminAllPokemon());
   }); }, []);
   const label = (row: RecordData) => String(row.name ?? row.email ?? row.moduleId ?? row.pokemonName ?? row.label ?? row.title ?? row.id ?? '');
-  const detail = (row: RecordData) => String(row.trainerName ?? row.category ?? row.type ?? row.role ?? row.key ?? '');
+  const detail = (row: RecordData) => String(row.trainerName ?? (resource.label === 'Pokémon' && !row.trainerId ? 'Selvatico' : undefined) ?? row.category ?? row.type ?? row.role ?? row.key ?? '');
   const filterOptions = [...new Set(rows.map(detail).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'it'));
-  const shown = rows.filter((row) => !trainerId || row.trainerId === trainerId)
+  const shown = rows.filter((row) => !wild || !row.trainerId).filter((row) => !trainerId || row.trainerId === trainerId)
     .filter((row) => (!filter || detail(row) === filter) && [label(row), row.nameEn, detail(row), row.species, row.dexNumber].join(' ').toLowerCase().includes(query.toLowerCase()))
     .sort((a, b) => (descending ? -1 : 1) * label(a).localeCompare(label(b), 'it', { numeric: true }));
   const ownerField = <label className="block text-sm">Allenatore
@@ -398,7 +406,7 @@ function ResourceEditor({ resource, trainers, onSaved, trainerId, openRecord }: 
       {(linksItems || linksPokemon) && <FieldGroup title={linksItems ? 'Strumento di catalogo' : 'Pokémon individuale del DEX'}>
         <p className="text-sm text-cyan-200">{linksItems ? draft.name : draft.pokemon?.name ?? draft.pokemonName}</p>
         <CatalogPicker label={linksItems ? 'Cerca strumento' : 'Cerca Pokémon o allenatore'} rows={sources}
-          name={(row) => linksItems ? row.name : [row.name, row.species, row.trainerName].filter(Boolean).join(' · ')}
+          name={(row) => linksItems ? row.name : [row.name, row.species, row.trainerName ?? 'Selvatico'].filter(Boolean).join(' · ')}
           choose={(source) => setDraft({ ...draft, ...(linksItems ? {
             itemId: source.dbId, name: source.name, category: source.category, description: source.description,
             effect: source.effect, cost: source.cost, imageUrl: source.imageUrl,
@@ -411,11 +419,42 @@ function ResourceEditor({ resource, trainers, onSaved, trainerId, openRecord }: 
         <p>{[draft.pokemon?.species, draft.pokemon?.rank, draft.pokemon?.nature].filter(Boolean).join(' · ')}</p>
         <p className="text-slate-400">Il DEX legge i valori della scheda Pokémon. Qui puoi aggiungere le informazioni della scansione.</p>
       </div>}
+      {wild && selected?.dbId && <FieldGroup title="Azioni esemplare">
+        <button type="button" className={button} disabled={busy} onClick={() => void run(async () => {
+          const copy = await db.duplicateAdminPokemon(selected.dbId);
+          setSelected(copy);
+          setDraft(recordDraft(resource,copy));
+          await reload();
+          setStatus('Modello duplicato.');
+        })}>Duplica come modello</button>
+        <details><summary className="cursor-pointer text-cyan-200">Registra cattura al tavolo</summary>
+          <label className="block text-sm">Allenatore<select className={field} value={captureTrainer} onChange={(e) => setCaptureTrainer(Number(e.target.value))}>
+            <option value={0}>Seleziona</option>{trainers.filter((row) => !Number(row.is_archived)).map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
+          <div className="grid grid-cols-2 gap-2 text-sm">
+            <label>Felicità<input className={field} type="number" min={0} max={5} value={captureHappiness} onChange={(e) => setCaptureHappiness(e.target.value)} /></label>
+            <label>Lealtà<input className={field} type="number" min={0} max={5} value={captureLoyalty} onChange={(e) => setCaptureLoyalty(e.target.value)} /></label>
+          </div>
+          <label className="flex gap-2 py-2 text-sm"><input type="checkbox" checked={captureReserve} onChange={(e) => setCaptureReserve(e.target.checked)} /> In riserva</label>
+          <button type="button" className={primary} disabled={busy || !captureTrainer || selected.battleProfile?.capturable === false} onClick={() => {
+            if (!window.confirm(`Confermi la cattura di ${label(selected)}?`)) return;
+            void run(async () => {
+              await apiRequest('/api/battle/capture',{method:'POST',body:{pokemonId:selected.dbId,trainerId:captureTrainer,reserve:captureReserve,
+                happiness:captureHappiness==='' ? undefined : Number(captureHappiness),loyalty:captureLoyalty==='' ? undefined : Number(captureLoyalty)}});
+              setEditing(false);
+              await reload();
+              setStatus('Cattura salvata.');
+            });
+          }}>Conferma cattura</button>
+        </details>
+      </FieldGroup>}
+      {resource.label === 'Specie' && <FieldGroup title="Efficacia difensiva della specie">
+        <TypeMatchupSummary types={Array.isArray(draft.types) ? draft.types.join(' / ') : String(draft.types ?? '')} />
+      </FieldGroup>}
       {resource.label === 'Pokémon' && selected?.dbId && selected.trainerId && <button type="button" className={button}
         onClick={() => { setProgression(true); void catalog('moves').then((rows) => setTutorMoves(rows.filter((row) => row.dbId).map((row) => ({id:row.dbId,name:row.name})))).catch(() => setTutorMoves([])); }}>
         Allenamento e progressione · {selected.trainingPoints ?? 0} TP</button>}
       {resource.label === 'Pokémon'
-        ? <MasterPokemonFields data={draft} onChange={setDraft} ownerField={ownerField} spriteField={uploadFields} />
+        ? <MasterPokemonFields data={draft} onChange={setDraft} ownerField={wild ? null : ownerField} spriteField={uploadFields} />
         : <FieldGroup title={resource.label}>
             <RecordFields data={Object.fromEntries(Object.entries(draft).filter(([key]) => linksPokemon && draft.pokemonId
                 ? ['dexLevel', 'contextNotes', 'levelStatus'].includes(key)
@@ -801,7 +840,7 @@ export function MasterAdminModal({ isOpen, onClose, onEncyclopediasUpdated, onAc
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <nav aria-label="Sezioni Console Master" className="flex shrink-0 gap-2 overflow-auto border-b border-slate-800 bg-slate-950 p-2 md:w-48 md:flex-col md:border-b-0 md:border-r md:p-3">
           {[
-            { title: 'Campagna', labels: ['Allenatori', 'Pokémon', 'Regole', 'ARCHIVE', 'DEX', 'Moduli', 'Risposte Master', 'Luoghi', 'Magazzino', 'Mensa', 'Account'] },
+            { title: 'Campagna', labels: ['Allenatori', 'Pokémon', 'Regole', 'Pokémon Selvatici', 'Combattimenti', 'ARCHIVE', 'DEX', 'Moduli', 'Risposte Master', 'Luoghi', 'Magazzino', 'Mensa', 'Account'] },
             { title: 'Enciclopedie', labels: ['Specie', 'Nature', 'Mosse', 'Abilità', 'Strumenti', 'Legenda mosse'] },
           ].map((group) => <div key={group.title} className="flex gap-1 md:grid">
             <h3 className="hidden items-center gap-1 px-2 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-slate-400 md:flex">
@@ -820,6 +859,8 @@ export function MasterAdminModal({ isOpen, onClose, onEncyclopediasUpdated, onAc
             {error && <p role="alert" className="text-amber-200">{error}</p>}
             {page === 'Allenatori' && <TrainerEditor trainers={trainers} reload={reload} onAccountChanged={onAccountChanged} />}
             {page === 'Regole' && <ProgressionRulesPanel />}
+            {page === 'Combattimenti' && <BattleControl trainers={trainers} />}
+            {page === 'Pokémon Selvatici' && <ResourceEditor key="wild" wild resource={resources.find((item) => item.label === 'Pokémon')!} trainers={trainers} onSaved={onEncyclopediasUpdated} />}
             {page === 'ARCHIVE' && <ArchiveEditor trainers={trainers} />}
             {resource && <ResourceEditor key={resource.label} resource={resource} trainers={trainers} onSaved={resource.label === 'Account' ? (onAccountChanged ?? onEncyclopediasUpdated) : onEncyclopediasUpdated} />}
           </main>

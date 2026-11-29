@@ -1,0 +1,53 @@
+import type { BorsaItem, PokemonMember } from '../../types/pokelar';
+import { apiRequest } from '../../services/apiClient';
+import { useEffect, useRef, useState } from 'react';
+
+export type Roll = { mode: 'digital' | 'physical' | 'successes'; pool: number; difficulty: number; automatic: number; faces: number[];
+  successes: number; formula: string; passed?: boolean; beforeDefense?: number };
+export type Combatant = { key: string; team: string; trainerId?: number; pokemonId?: number; isPokemon?: boolean; active: boolean; initiative: number | null;
+  publicName: string; owner?: string; photo?: string; appearance?: string; visible?: boolean; own: boolean; name?: string;
+  pokemon?: PokemonMember; modifiers?: string[] };
+export type Pending = { id: string; key: string; trainerId: number; kind: string; label: string; note: string; targets: string[];
+  roll?: Roll; move?: NonNullable<PokemonMember['moves']>[number]; module?: string; reactionTo?: string; inventoryId?: number };
+export type FieldEffect = { key: string; name: string; kind: string; rounds: number | null; team: string; secret: boolean };
+export type BattleEvent = { round: number; kind: string; label: string; key?: string; time: string; note?: string; roll?: Roll;
+  decision?: string; countsAction?: boolean; applied?: { before: number; after: number; delta: number }; details?: Record<string, unknown> };
+export type BattleHeader = { id: number; name: string; status: 'draft' | 'active' | 'paused' | 'ended' };
+export type Battle = BattleHeader & { revision: number; events: BattleEvent[]; state: {
+  round: number; participants: Combatant[]; effects: FieldEffect[] | Record<string, FieldEffect>; pending: Pending[];
+  activeKey: string | null; allowNormal: boolean; description: string; notes?: string; registerDex?: boolean; location: string; outcome: string;
+  moduleRules: Record<string, string>; awards?: Record<string, number>; moduleGrants?: string[]; reactable?: {id: string; label: string}[]; inventory?: BorsaItem[];
+} };
+export const statuses = { draft: 'Preparato', active: 'Attivo', paused: 'In pausa', ended: 'Concluso' };
+export const emptyRoll: Roll = { mode: 'successes', pool: 0, difficulty: 1, automatic: 0, faces: [], successes: 0, formula: '' };
+
+export const battleEndpoint = (id: number) => `/api/battle/${id}`;
+export const sendBattle = (id: number, action: string, body: Record<string, unknown> = {}, requestId: string = crypto.randomUUID()) =>
+  apiRequest(battleEndpoint(id), { method: 'POST', body: { action, ...body, requestId } });
+
+export function usePlayerBattle(trainerId?: number) {
+  const [state, setState] = useState<{ trainerId: number; battle: Battle | null }>();
+  const version = useRef('');
+  useEffect(() => {
+    if (!trainerId) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
+    version.current = '';
+    const refresh = async () => {
+      try {
+        const result = await apiRequest<{ battle?: Battle | null; unchanged?: boolean }>(`/api/battle/me?version=${version.current}`);
+        if (!cancelled && !result.unchanged) {
+          const battle = result.battle ?? null;
+          version.current = battle ? `${battle.id}-${battle.revision}` : '';
+          setState({ trainerId, battle });
+        }
+      } catch {
+        // Conserve the last authorized view during a temporary connection loss.
+      }
+      if (!cancelled) timer = setTimeout(refresh, 3000);
+    };
+    void refresh();
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [trainerId]);
+  return state?.trainerId === trainerId ? state?.battle ?? null : null;
+}

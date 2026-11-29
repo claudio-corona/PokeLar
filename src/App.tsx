@@ -1,3 +1,4 @@
+import { usePlayerBattle } from './components/battle/battleModel';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -309,6 +310,15 @@ export default function App() {
     );
   }).length;
 
+  const battle = usePlayerBattle(user?.trainerId ?? undefined);
+  const tactical = Boolean(battle && !(battle.status === 'paused' && battle.state.allowNormal));
+  useEffect(() => {
+    if (tactical) {
+      setActiveTab('interface');
+      setTargetScreenApp(null);
+    } else if (user?.trainerId) void refreshTrainer();
+  }, [tactical]);
+
   const installedCount = [slot1, slot2, slot3].filter(Boolean).length;
 
   const openDefaultDiceModal = () => {
@@ -340,7 +350,7 @@ export default function App() {
         isFramelessMobile ? 'bg-slate-950' : 'bg-[#3a427d]'
       }`}
     >
-      <TopNav
+      {!tactical ? <TopNav
         activeTab={activeTab}
         setActiveTab={setActiveTab}
         isMuted={isMuted}
@@ -358,7 +368,7 @@ export default function App() {
         trnrCode={trainerStatus?.trnrCode}
         onRefreshData={refreshTrainer}
         isFramelessMobile={isFramelessMobile}
-      />
+      /> : isMaster && <button type="button" className="self-end p-3 font-mono text-sm text-cyan-200" onClick={() => setMasterModalOpen(true)}>Console Master</button>}
 
       {dataError && <div role="alert" className="bg-rose-950 text-rose-200 p-3">{dataError}</div>}
 
@@ -373,7 +383,7 @@ export default function App() {
         }
       >
         {/* Back button when viewing sub-pages from Mobile Menu */}
-        {isFramelessMobile &&
+        {!tactical && isFramelessMobile &&
           (activeTab === 'modules' ||
             activeTab === 'synergies' ||
             activeTab === 'items' ||
@@ -392,11 +402,13 @@ export default function App() {
           )}
 
         {/* VIEW 1: Front Touch Interface (and Desktop Back Chassis when !isFramelessMobile) */}
-        {(activeTab === 'interface' || (!isFramelessMobile && activeTab === 'chassis')) && (
+        {(tactical || activeTab === 'interface' || (!isFramelessMobile && activeTab === 'chassis')) && (
           <PokelarChassis
+            key={tactical ? battle?.id : 'normal'}
+            battle={tactical ? battle ?? undefined : undefined}
             frameless={isFramelessMobile}
-            activeSide={activeTab === 'chassis' ? 'back' : 'front'}
-            onSwitchSide={(side) => setActiveTab(side === 'back' ? 'chassis' : 'interface')}
+            activeSide={!tactical && activeTab === 'chassis' ? 'back' : 'front'}
+            onSwitchSide={(side) => { if (!tactical) setActiveTab(side === 'back' ? 'chassis' : 'interface'); }}
             slot1={slot1}
             slot2={slot2}
             slot3={slot3}
@@ -444,7 +456,7 @@ export default function App() {
         )}
 
         {/* VIEW 2 (Android / Mobile Only): Clean Frameless 3-Slot Manager without back chassis */}
-        {isFramelessMobile && activeTab === 'chassis' && (
+        {!tactical && isFramelessMobile && activeTab === 'chassis' && (
           <MobileSlotsView
             slot1={slot1}
             slot2={slot2}
@@ -464,7 +476,7 @@ export default function App() {
         )}
 
         {/* VIEW: Mobile More Hub (Android / Mobile Only) */}
-        {isFramelessMobile && activeTab === 'more' && (
+        {!tactical && isFramelessMobile && activeTab === 'more' && (
           <MobileMoreView
             setActiveTab={setActiveTab}
             onOpenDiceModal={openDefaultDiceModal}
@@ -478,7 +490,7 @@ export default function App() {
         )}
 
         {/* VIEW 3: Module Catalogue & Slot Configurator */}
-        {activeTab === 'modules' && (
+        {!tactical && activeTab === 'modules' && (
           <SlotManager
             slot1={slot1}
             slot2={slot2}
@@ -495,7 +507,7 @@ export default function App() {
         )}
 
         {/* VIEW 4: Combined Effects & Synergy Matrix */}
-        {activeTab === 'synergies' && (
+        {!tactical && activeTab === 'synergies' && (
           <SynergiesView
             slot1={slot1}
             slot2={slot2}
@@ -506,7 +518,7 @@ export default function App() {
         )}
 
         {/* VIEW 5: Items Catalog (Enciclopedia Strumenti & Magazzino Silph) */}
-        {activeTab === 'items' && (
+        {!tactical && activeTab === 'items' && (
           <SilphDatasheetModal
             key="items-catalog"
             viewMode="items_catalog"
@@ -524,7 +536,7 @@ export default function App() {
         )}
 
         {/* VIEW 6: Technical Datasheet (Hardware, Mosse & Abilità) */}
-        {activeTab === 'datasheet' && (
+        {!tactical && activeTab === 'datasheet' && (
           <SilphDatasheetModal
             key="technical-datasheet"
             viewMode="datasheet"
@@ -579,7 +591,7 @@ export default function App() {
       <OfflineIndicator hasBottomNav={isFramelessMobile} />
 
       {/* Mobile Fixed Bottom Navigation Bar (Android / Smartphone) vs Desktop Footer */}
-      {isFramelessMobile ? (
+      {!tactical && (isFramelessMobile ? (
         <MobileBottomNav
           activeTab={activeTab}
           setActiveTab={setActiveTab}
@@ -601,7 +613,7 @@ export default function App() {
             </div>
           </div>
         </footer>
-      )}
+      ))}
     </div>
   );
 }

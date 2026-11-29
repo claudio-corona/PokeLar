@@ -28,6 +28,14 @@ python3 scripts/update_pokemon_biology.py --defaults-file /percorso/client.cnf -
 
 Aggiungi `--sql-output pokedex_biologia.sql` per generare il file da eseguire in HeidiSQL. Lo script riempie i campi mancanti dei record esistenti, conserva ID e schede Pokérole, esclude le forme personalizzate e segnala le forme senza corrispondenza PokeAPI. I giocatori consultano i dati da MariaDB.
 
+## Battle Organizer
+
+Dopo aver applicato la migrazione della progressione, esegui in HeidiSQL `database/migrations/2026_11_29_battle_organizer.sql` sullo stesso schema MariaDB. Il file è incrementale, mantiene gli identificativi dei Pokémon individuali e non reimporta i cataloghi. Aggiorna il pull di `deploy` dopo la pubblicazione della build.
+
+Apri **Console Master → Combattimenti**, prepara l’incontro e avvialo. I PG coinvolti ricevono la schermata tattica al successivo aggiornamento del PokéLar. In **Pokémon Selvatici** puoi registrare una cattura al tavolo trasferendo lo stesso esemplare.
+
+L’efficacia dei tipi si applica ai successi effettivi del danno. Il Master conferma limiti e risoluzioni dipendenti dalla situazione, compresi penalità, modificatori delle riserve, STAB e critici, dadi effetto, confronto delle reazioni, cattura e TP. Il registro distingue i lanci digitali, le facce dei dadi fisici e i successi inseriti direttamente.
+
 ## Progressione Pokérole
 
 Esegui `database/migrations/2026_11_29_progression.sql` in HeidiSQL prima di aggiornare `deploy`. La migrazione riutilizza il saldo TP, conserva le schede esistenti e aggiunge registri di progressione, storico e provenienza delle mosse.

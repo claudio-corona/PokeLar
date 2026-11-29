@@ -1,3 +1,6 @@
+import { BattlePlayer } from './battle/BattlePlayer';
+import type { Battle } from './battle/battleModel';
+import { apiRequest } from '../services/apiClient';
 import { ProgressionPanel } from './ProgressionPanel';
 import { canonicalSkill, pokemonSkillGroups, skillBaseAttributes, skillLabel, skillValue } from '../data/pokeroleSkills';
 import { useState, useEffect, useRef } from 'react';
@@ -109,6 +112,7 @@ function isPorygonEvolution(pkmn: PokemonMember): boolean {
 }
 
 interface PokelarChassisProps {
+  battle?: Battle;
   activeSide?: 'front' | 'back';
   onSwitchSide?: (side: 'front' | 'back') => void;
   slot1: string | null;
@@ -155,6 +159,7 @@ interface PokelarChassisProps {
 }
 
 export function PokelarChassis({
+  battle,
   activeSide = 'front',
   onSwitchSide,
   slot1,
@@ -205,7 +210,7 @@ export function PokelarChassis({
   const [expandedPokemonMovePropKey, setExpandedPokemonMovePropKey] = useState<string | null>(null);
   // Fullscreen / screen-only enlarged mode to make reading and rolling comfortable
   const [isScreenExpanded, setIsScreenExpanded] = useState<boolean>(false);
-  const effectiveSide = frameless ? 'front' : deviceSide;
+  const effectiveSide = frameless || battle ? 'front' : deviceSide;
   const hideChassisChrome = frameless || isScreenExpanded;
   // Screen power state: turned on/off via side button or power trigger
   const [isScreenOff, setIsScreenOff] = useState<boolean>(false);
@@ -261,6 +266,7 @@ export function PokelarChassis({
   }, [activeSide]);
 
   const handleSwitchSide = (side: 'front' | 'back') => {
+    if (battle) return;
     setDeviceSide(side);
     if (onSwitchSide) {
       onSwitchSide(side);
@@ -271,6 +277,9 @@ export function PokelarChassis({
   const [screenApp, setScreenApp] = useState<
     'home' | 'pokemon' | 'status' | 'com' | 'archive' | 'borsa' | 'map' | 'scan' | 'dex' | 'repair' | 'med' | 'camera' | 'spettrosonda' | 'rocket' | 'danger'
   >('home');
+  const [battleModule, setBattleModule] = useState<{screen: typeof screenApp; target?: string}>();
+  const visibleScreen = !battle ? screenApp : battle.status === 'active' && battleModule?.screen === screenApp ? screenApp : undefined;
+
 
   // React to targetScreenApp changes from outside (e.g. from Dice Simulator or App navigation)
   useEffect(() => {
@@ -650,7 +659,7 @@ export function PokelarChassis({
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          {!battle && <div className="flex items-center gap-2">
             <button
               onClick={() => {
                 pokelarAudio.playClick();
@@ -662,7 +671,7 @@ export function PokelarChassis({
               <RotateCw className="w-3.5 h-3.5 text-cyan-400" />
               <span>{effectiveSide === 'front' ? 'Capovolgi al Retro' : 'Vai allo Schermo Touch'}</span>
             </button>
-          </div>
+          </div>}
         </div>
       )}
 
@@ -949,8 +958,15 @@ export function PokelarChassis({
                   )}
 
               {/* Dynamic Screen App Content */}
-              <div className={`relative z-10 flex-1 py-3 ${frameless ? '' : isScreenExpanded ? 'overflow-y-auto min-h-[460px]' : 'overflow-y-auto max-h-[340px]'}`}>
-                {screenApp === 'home' && (
+              <div className={`relative z-10 flex-1 py-3 ${frameless ? '' : battle ? 'overflow-y-auto max-h-[67dvh]' : isScreenExpanded ? 'overflow-y-auto min-h-[460px]' : 'overflow-y-auto max-h-[340px]'}`}>
+                {battle && !visibleScreen && <BattlePlayer battle={battle} installed={installedModuleIds
+                  .map((id) => id === 'NERO' ? 'ROCKET' : id).filter((id) => mapModuleIdToScreenApp(id) !== 'home')}
+                  onModule={(id,target) => {
+                    const screen = mapModuleIdToScreenApp(id);
+                    setBattleModule({screen,target});
+                    setScreenApp(screen);
+                  }} />}
+                {visibleScreen === 'home' && (
                   <div className="space-y-2.5">
                     {/* ALLARME SICUREZZA WILD (DEX + RADAR) SE ATTIVO */}
                     {hasWildDangerAlarm && (
@@ -1423,7 +1439,7 @@ export function PokelarChassis({
                 )}
 
                 {/* Sub-view: Pokémon squad vitals (Inspired by datasheet monitor & Drive PKMN sync) */}
-                {screenApp === 'pokemon' && (
+                {visibleScreen === 'pokemon' && (
                   <div className="space-y-3">
                     <div className="flex items-center justify-between border-b border-slate-800 pb-2">
                       <div className="flex items-center gap-2">
@@ -2545,12 +2561,12 @@ export function PokelarChassis({
                                       <div className="text-slate-300">
                                         {pkmn.typeMatchups.veryWeak && pkmn.typeMatchups.veryWeak.length > 0 && (
                                           <span className="text-rose-300 font-bold">
-                                            4x: {translateTypeListToItalian(pkmn.typeMatchups.veryWeak).join(', ')}
+                                            +2: {translateTypeListToItalian(pkmn.typeMatchups.veryWeak).join(', ')}
                                             {pkmn.typeMatchups.weak && pkmn.typeMatchups.weak.length > 0 ? ' · ' : ''}
                                           </span>
                                         )}
                                         {pkmn.typeMatchups.weak && pkmn.typeMatchups.weak.length > 0
-                                          ? translateTypeListToItalian(pkmn.typeMatchups.weak).join(', ')
+                                          ? translateTypeListToItalian(pkmn.typeMatchups.weak).map((t) => `${t} (+1)`).join(', ')
                                           : (!pkmn.typeMatchups.veryWeak || pkmn.typeMatchups.veryWeak.length === 0) && 'Nessuna'}
                                       </div>
                                       <div className="text-emerald-400 uppercase font-semibold pt-1">
@@ -2560,8 +2576,8 @@ export function PokelarChassis({
                                         <div>
                                           <span className="text-emerald-300">Resiste:</span>{' '}
                                           {[
-                                            ...translateTypeListToItalian(pkmn.typeMatchups.veryResisted).map((t) => `${t} (¼x)`),
-                                            ...translateTypeListToItalian(pkmn.typeMatchups.resist)
+                                            ...translateTypeListToItalian(pkmn.typeMatchups.veryResisted).map((t) => `${t} (−2)`),
+                                            ...translateTypeListToItalian(pkmn.typeMatchups.resist).map((t) => `${t} (−1)`)
                                           ].join(', ') || 'Nessuna'}
                                         </div>
                                         <div>
@@ -2813,7 +2829,7 @@ export function PokelarChassis({
                 )}
 
                 {/* Sub-view: Modulo COM (Sempre Presente) */}
-                {screenApp === 'com' && (
+                {visibleScreen === 'com' && (
                   <ComTouchScreen
                     onBack={() => setScreenApp('home')}
                     onLaunchTest={onLaunchTest}
@@ -2824,7 +2840,7 @@ export function PokelarChassis({
                 )}
 
                 {/* Sub-view: Modulo ARCHIVE (Sempre Presente come COM) */}
-                {screenApp === 'archive' && (
+                {visibleScreen === 'archive' && (
                   <ArchiveTouchScreen
                     onBack={() => setScreenApp('home')}
                     onLaunchTest={onLaunchTest}
@@ -2833,7 +2849,7 @@ export function PokelarChassis({
                 )}
 
                 {/* Sub-view: STATUS ALLENATORE (Foglio TRNR) */}
-                {screenApp === 'status' && (
+                {visibleScreen === 'status' && (
                   <StatusTouchScreen
                     onOpenProgression={trainerStatus?.id ? () => setProgression({name:trainerStatus.name}) : undefined}
                     onBack={() => setScreenApp('home')}
@@ -2848,7 +2864,7 @@ export function PokelarChassis({
                 )}
 
                 {/* Sub-view: Modulo BORSA (Sempre Presente come COM e ARCHIVE) */}
-                {screenApp === 'borsa' && (
+                {visibleScreen === 'borsa' && (
                   <BorsaTouchScreen
                     onBack={() => setScreenApp('home')}
                     onLaunchTest={onLaunchTest}
@@ -2872,7 +2888,7 @@ export function PokelarChassis({
                 )}
 
                 {/* Sub-view: Mappa e Radar (Solo se MAP, RADAR o SONAR) */}
-                {screenApp === 'map' && hasMapOrRadar && (
+                {visibleScreen === 'map' && hasMapOrRadar && (
                   <MapRadarTouchScreen
                     hasMap={hasMap}
                     hasRadar={hasRadar}
@@ -2887,7 +2903,7 @@ export function PokelarChassis({
                 )}
 
                 {/* Sub-view: Scansione Ambientale (Solo se SCAN o TRACE) */}
-                {screenApp === 'scan' && hasScanOrTrace && (
+                {visibleScreen === 'scan' && hasScanOrTrace && (
                   <ScanTraceTouchScreen
                     hasScan={hasScan}
                     hasTrace={hasTrace}
@@ -2896,10 +2912,11 @@ export function PokelarChassis({
                 )}
 
                 {/* Sub-view: Modulo DEX (A parte con tasto identificazione e Pokédex) */}
-                {screenApp === 'dex' && hasDex && (
+                {visibleScreen === 'dex' && hasDex && (
                   <DexTouchScreen
                     pokedexEntries={pokedexEntries}
                     onUpdatePokedex={onUpdatePokedex}
+                    battleScan={battle ? () => apiRequest(`/api/battle/${battle.id}/dex`, {method:'POST',body:{key:battleModule?.target}}) : undefined}
                     onRecordDexScan={onRecordDexScan}
                     onBack={() => setScreenApp('home')}
                     accessToken={accessToken}
@@ -2913,21 +2930,21 @@ export function PokelarChassis({
                 )}
 
                 {/* Sub-view: Repair (Separato per modulo REPAIR) */}
-                {screenApp === 'repair' && hasRepair && (
+                {visibleScreen === 'repair' && hasRepair && (
                   <RepairTouchScreen
                     onBack={() => setScreenApp('home')}
                   />
                 )}
 
                 {/* Sub-view: Med (Separato per modulo MED) */}
-                {screenApp === 'med' && hasMed && (
+                {visibleScreen === 'med' && hasMed && (
                   <MedTouchScreen
                     onBack={() => setScreenApp('home')}
                   />
                 )}
 
                 {/* Sub-view: Camera (Sensore Ottico) */}
-                {screenApp === 'camera' && hasCamera && (
+                {visibleScreen === 'camera' && hasCamera && (
                   <CameraTouchScreen
                     onBack={() => setScreenApp('home')}
                     accessToken={accessToken}
@@ -2939,14 +2956,14 @@ export function PokelarChassis({
                 )}
 
                 {/* Sub-view: Spettrosonda (Rilevatore Paranormale) */}
-                {screenApp === 'spettrosonda' && hasSpettrosonda && (
+                {visibleScreen === 'spettrosonda' && hasSpettrosonda && (
                   <SpettrosondaTouchScreen
                     onBack={() => setScreenApp('home')}
                   />
                 )}
 
                 {/* Sub-view: Modulo Rocket (Abilitato segretamente da "Modulo Nero" sul foglio giocatore) */}
-                {screenApp === 'rocket' && hasRocketModule && (
+                {visibleScreen === 'rocket' && hasRocketModule && (
                   <RocketTouchScreen
                     onBack={() => setScreenApp('home')}
                     onOpenArchive={() => setScreenApp('archive')}
@@ -2956,7 +2973,7 @@ export function PokelarChassis({
                 )}
 
                 {/* Sub-view: Danger alert (Attivo tramite sinergia hardware DEX + RADAR) */}
-                {screenApp === 'danger' && hasWildDangerAlarm && (
+                {visibleScreen === 'danger' && hasWildDangerAlarm && (
                   <div className="space-y-3">
                     <div className="flex items-center justify-between border-b border-rose-900/50 pb-1.5">
                       <div className="flex items-center gap-1.5">
