@@ -90,6 +90,51 @@ function pokelar_rocket_folder(PDO $pdo, bool $lock = false): ?string
     return is_string($folder) && preg_match('/^PC-\S/iu', $folder) ? $folder : null;
 }
 
+function pokelar_species_payload(array $r): array
+{
+    return [
+        'id' => (int) $r['id'],
+        'dexNumber' => (string) $r['dex_number'],
+        'name' => (string) $r['name'],
+        'formName' => $r['form_name'] ?: null,
+        'categoryIt' => $r['category_it'] ?? null,
+        'pokedexDescriptionIt' => $r['pokedex_description_it'] ?? null,
+        'pokedexDescriptionSource' => $r['pokedex_description_source'] ?? null,
+        'cryAudioUrl' => $r['cry_url'] ?? null,
+        'pokeapiPokemonId' => isset($r['pokeapi_pokemon_id']) ? (int) $r['pokeapi_pokemon_id'] : null,
+        'catalogName' => $r['catalog_name'] ?? null,
+        'heightM' => isset($r['height_m']) ? (float) $r['height_m'] : null,
+        'weightKg' => isset($r['weight_kg']) ? (float) $r['weight_kg'] : null,
+        'gen' => (int) $r['gen'],
+        'types' => pokelar_json_decode_array($r['types_json'], []),
+        'baseHp' => $r['base_hp'] !== null ? (int) $r['base_hp'] : null,
+        'baseStats' => pokelar_json_decode_array($r['base_stats_json'], []),
+        'attrLimits' => pokelar_json_decode_array($r['attr_limits_json'] ?? null, []),
+        'socialBase' => pokelar_json_decode_array($r['social_base_json'] ?? null, []),
+        'abilities' => pokelar_json_decode_array($r['abilities_json'], []),
+        'learnset' => pokelar_json_decode_array($r['learnset_json'], []),
+        'evolution' => pokelar_json_decode_array($r['evolution_json'] ?? null, []),
+        'spriteUrl' => $r['sprite_url'] ?: null,
+        'isCustom' => (bool) ($r['is_custom'] ?? 0),
+        'notes' => $r['notes'] ?: null,
+    ];
+}
+
+function pokelar_authorized_dex_level(PDO $pdo, bool $isMaster, ?int $trainerId): int
+{
+    if ($isMaster) return 3;
+    if (!$trainerId) return 0;
+    $stmt = $pdo->prepare(
+        "SELECT tm.level FROM trainer_modules tm
+         JOIN trainers t ON t.id = tm.trainer_id AND t.is_archived = 0
+         JOIN module_definitions md ON md.module_id = tm.module_id AND md.is_enabled = 1
+         WHERE tm.trainer_id = ? AND tm.module_id = 'DEX' AND tm.is_unlocked = 1"
+    );
+    $stmt->execute([$trainerId]);
+    $level = $stmt->fetchColumn();
+    return $level === false ? 0 : max(1, min(3, (int) $level));
+}
+
 function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, ?int $trainerId = null, bool $includeCatalog = true): array
 {
     // 1. Campaign Config
@@ -164,8 +209,11 @@ function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, 
 
     // 4. Master DEX Target
     $dexStmt = $pdo->query("SELECT * FROM master_dex_target WHERE id = 'active' LIMIT 1");
-    $dexRow = $dexStmt->fetch();
+    $authorizedDexLevel = pokelar_authorized_dex_level($pdo, $includeSecrets, $trainerId);
+    $dexRow = $authorizedDexLevel > 0 ? $dexStmt->fetch() : false;
     $dexTarget = $dexRow ? [
+        'authorizedDexLevel' => $authorizedDexLevel,
+        'speciesId' => isset($dexRow['species_id']) ? (int) $dexRow['species_id'] : null,
         'pokemonName' => (string) $dexRow['pokemon_name'],
         'dexNumber' => (string) $dexRow['dex_number'],
         'variant' => $dexRow['variant'] ?: null,
@@ -193,6 +241,7 @@ function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, 
                 'willBase', 'statusCondition', 'size', 'gender', 'trainingPoints',
             ]);
             $dexTarget['pokemon'] = array_intersect_key($member, $fields);
+            $dexTarget['speciesId'] = $member['speciesId'] ?? $dexTarget['speciesId'];
             if ($includeSecrets) $dexTarget['pokemonId'] = $pokemonId;
             $dexTarget['pokemonName'] = $member['name'];
             $dexTarget['dexNumber'] = $member['dexNumber'] ?? '';
@@ -200,6 +249,51 @@ function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, 
             $dexTarget['rank'] = $member['rank'];
             $dexTarget['nature'] = $member['nature'];
             $dexTarget['rankNature'] = implode(' / ', array_filter([$member['rank'], $member['nature']]));
+        }
+    }
+
+    if ($dexTarget && !$dexTarget['nature'] && !empty($dexTarget['rankNature'])) {
+        $parts = preg_split('/\s*[\/|]\s*/u', $dexTarget['rankNature']);
+        $candidate = end($parts);
+        $nature = $pdo->prepare('SELECT name_en FROM pokemon_natures WHERE name_en = ? OR name_it = ? ORDER BY id LIMIT 1');
+        $nature->execute([$candidate, $candidate]);
+        $dexTarget['nature'] = $nature->fetchColumn() ?: null;
+    }
+
+    if ($dexTarget && !$includeSecrets) {
+        $dexTarget['dexLevel'] = $authorizedDexLevel;
+        unset($dexTarget['levelStatus'], $dexTarget['rankNature']);
+        if (!empty($dexTarget['sheetHp'])) {
+            $dexTarget['sheetHp'] = array_intersect_key($dexTarget['sheetHp'], ['max' => true]);
+        }
+        // Only the authenticated trainer's unlocked DEX determines these fields.
+        if ($authorizedDexLevel < 3) {
+            unset($dexTarget['sheetMoves'], $dexTarget['sheetSkills']);
+        }
+        if ($authorizedDexLevel < 2) {
+            unset($dexTarget['rank'], $dexTarget['sheetStats'], $dexTarget['sheetHp']);
+        }
+        if (isset($dexTarget['pokemon'])) {
+            $visible = ['name', 'nickname', 'species', 'speciesId', 'formName', 'dexNumber', 'types', 'nature', 'spriteUrl'];
+            if ($authorizedDexLevel >= 2) $visible = [...$visible, 'rank', 'stats', 'socialStats', 'hpMax', 'abilities'];
+            if ($authorizedDexLevel >= 3) {
+                $visible = [...$visible, 'skills', 'moves'];
+                $dexTarget['pokemon']['moves'] = array_values(array_filter(
+                    $dexTarget['pokemon']['moves'] ?? [],
+                    static fn(array $move): bool => $move['isLearned'] ?? true
+                ));
+            }
+            $dexTarget['pokemon'] = array_intersect_key($dexTarget['pokemon'], array_flip($visible));
+        }
+    }
+    if ($dexTarget && $dexTarget['speciesId']) {
+        $query = $pdo->prepare('SELECT * FROM pokemon_species WHERE id = ?');
+        $query->execute([$dexTarget['speciesId']]);
+        if ($speciesRow = $query->fetch()) {
+            $dexTarget['speciesProfile'] = array_intersect_key(pokelar_species_payload($speciesRow), array_flip([
+                'id', 'dexNumber', 'name', 'formName', 'catalogName', 'categoryIt', 'pokedexDescriptionIt',
+                'pokedexDescriptionSource', 'cryAudioUrl', 'pokeapiPokemonId', 'heightM', 'weightKg', 'gen', 'types', 'baseStats', 'spriteUrl',
+            ]));
         }
     }
 
@@ -323,31 +417,15 @@ function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, 
         'isCustom' => (bool) ($r['is_custom'] ?? 0),
     ], $pdo->query('SELECT * FROM abilities ORDER BY name_it ASC, id ASC')->fetchAll());
 
-    $species = array_map(static fn(array $r): array => [
-        'id' => (int) $r['id'],
-        'dexNumber' => (string) $r['dex_number'],
-        'name' => (string) $r['name'],
-        'formName' => $r['form_name'] ?: null,
-        'catalogName' => $r['catalog_name'] ?? null,
-        'heightM' => isset($r['height_m']) ? (float) $r['height_m'] : null,
-        'weightKg' => isset($r['weight_kg']) ? (float) $r['weight_kg'] : null,
-        'gen' => (int) $r['gen'],
-        'types' => pokelar_json_decode_array($r['types_json'], []),
-        'baseHp' => $r['base_hp'] !== null ? (int) $r['base_hp'] : null,
-        'baseStats' => pokelar_json_decode_array($r['base_stats_json'], []),
-        'attrLimits' => pokelar_json_decode_array($r['attr_limits_json'] ?? null, []),
-        'socialBase' => pokelar_json_decode_array($r['social_base_json'] ?? null, []),
-        'abilities' => pokelar_json_decode_array($r['abilities_json'], []),
-        'learnset' => pokelar_json_decode_array($r['learnset_json'], []),
-        'evolution' => pokelar_json_decode_array($r['evolution_json'] ?? null, []),
-        'spriteUrl' => $r['sprite_url'] ?: null,
-        'isCustom' => (bool) ($r['is_custom'] ?? 0),
-        'notes' => $r['notes'] ?: null,
-    ], $pdo->query('SELECT * FROM pokemon_species ORDER BY id ASC')->fetchAll());
+    $species = array_map('pokelar_species_payload', $pdo->query('SELECT * FROM pokemon_species ORDER BY id ASC')->fetchAll());
 
     return $bootstrap + [
         'encyclopedias' => [
             'species' => $species,
+            'natures' => array_map(static fn(array $r): array => [
+                'id' => (int) $r['id'], 'name' => $r['name_it'], 'nameEn' => $r['name_en'],
+                'temperament' => $r['temperament'], 'description' => $r['description'],
+            ], $pdo->query('SELECT * FROM pokemon_natures ORDER BY name_it, id')->fetchAll()),
             'items' => $items,
             'warehouse' => $warehouse,
             'mensa' => $mensa,

@@ -1275,14 +1275,18 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
             $formKey = trim((string) ($b['formName'] ?? '')) !== '' ? 'manual-' . $id : '';
         }
         $st = $pdo->prepare(
-            'INSERT INTO pokemon_species (id, dex_number, catalog_form_key, name, form_name, gen, types_json, base_hp, base_stats_json, attr_limits_json, social_base_json, abilities_json, learnset_json, evolution_json, sprite_url, is_custom, notes, catalog_name, height_m, weight_kg)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            'INSERT INTO pokemon_species (id, dex_number, catalog_form_key, name, form_name, gen, types_json, base_hp, base_stats_json, attr_limits_json, social_base_json, abilities_json, learnset_json, evolution_json, sprite_url, is_custom, notes, catalog_name, height_m, weight_kg, category_it, pokedex_description_it, pokedex_description_source, cry_url)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON DUPLICATE KEY UPDATE
                dex_number = VALUES(dex_number), name = VALUES(name), form_name = VALUES(form_name), gen = VALUES(gen),
                types_json = VALUES(types_json), base_hp = VALUES(base_hp), base_stats_json = VALUES(base_stats_json),
                attr_limits_json = VALUES(attr_limits_json), social_base_json = VALUES(social_base_json),
                abilities_json = VALUES(abilities_json), learnset_json = VALUES(learnset_json),
-               evolution_json = VALUES(evolution_json), sprite_url = VALUES(sprite_url), is_custom = VALUES(is_custom), notes = VALUES(notes), catalog_name = VALUES(catalog_name), height_m = VALUES(height_m), weight_kg = VALUES(weight_kg)'
+               evolution_json = VALUES(evolution_json), sprite_url = VALUES(sprite_url), is_custom = VALUES(is_custom), notes = VALUES(notes), catalog_name = VALUES(catalog_name), height_m = VALUES(height_m), weight_kg = VALUES(weight_kg),
+               category_it = IF(?, VALUES(category_it), category_it),
+               pokedex_description_it = IF(?, VALUES(pokedex_description_it), pokedex_description_it),
+               pokedex_description_source = IF(?, VALUES(pokedex_description_source), pokedex_description_source),
+               cry_url = IF(?, VALUES(cry_url), cry_url)'
         );
         $st->execute([
             $id, $dexNum, $formKey, $name, $b['formName'] ?? null, max(1, (int) ($b['gen'] ?? 1)),
@@ -1297,8 +1301,58 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
             isset($b['spriteUrl']) && $b['spriteUrl'] !== '' ? (string) $b['spriteUrl'] : null,
             !empty($b['isCustom']) ? 1 : 0,
             $b['notes'] ?? null, $b['catalogName'] ?? null, $b['heightM'] ?? null, $b['weightKg'] ?? null,
+            $b['categoryIt'] ?? null, $b['pokedexDescriptionIt'] ?? null, $b['pokedexDescriptionSource'] ?? null, $b['cryAudioUrl'] ?? null,
+            (int) array_key_exists('categoryIt', $b), (int) array_key_exists('pokedexDescriptionIt', $b),
+            (int) array_key_exists('pokedexDescriptionSource', $b), (int) array_key_exists('cryAudioUrl', $b),
         ]);
         pokelar_log_operation($pdo, $actor, 'save_species', 'pokemon_species', (string) $id, ['name' => $name]);
+        pokelar_json(200, ['ok' => true, 'id' => $id]);
+    }
+    if ($method === 'POST' && $route === '/admin/natures') {
+        $b = pokelar_read_json_body();
+        $id = (int) ($b['id'] ?? 0);
+        $it = trim((string) ($b['name'] ?? ''));
+        $en = trim((string) ($b['nameEn'] ?? ''));
+        if ($it === '' || $en === '' || mb_strlen($it) > 80 || mb_strlen($en) > 80) {
+            pokelar_json(400, ['ok' => false, 'error' => 'Inserisci entrambi i nomi della natura (massimo 80 caratteri).']);
+        }
+        $pdo->beginTransaction();
+        try {
+            $args = [$it, $en, (string) ($b['temperament'] ?? ''), (string) ($b['description'] ?? '')];
+            if ($id > 0) {
+                $get = $pdo->prepare('SELECT name_it, name_en FROM pokemon_natures WHERE id = ? FOR UPDATE');
+                $get->execute([$id]);
+                $before = $get->fetch();
+                if (!$before) {
+                    $pdo->rollBack();
+                    pokelar_json(404, ['ok' => false, 'error' => 'Natura non trovata.']);
+                }
+                $pdo->prepare('UPDATE pokemon_natures SET name_it=?, name_en=?, temperament=?, description=? WHERE id=?')
+                    ->execute([...$args, $id]);
+                if ($before['name_en'] !== $en) {
+                    $pdo->prepare('UPDATE trainer_pokemon SET nature=? WHERE nature=?')->execute([$en, $before['name_en']]);
+                    $pdo->prepare('UPDATE master_dex_target SET nature_label=? WHERE nature_label=?')->execute([$en, $before['name_en']]);
+                }
+                if ($before['name_it'] !== $it) {
+                    $shared = $pdo->prepare('SELECT 1 FROM pokemon_natures WHERE name_it=? AND id<>? LIMIT 1');
+                    $shared->execute([$before['name_it'], $id]);
+                    if (!$shared->fetchColumn()) {
+                        $pdo->prepare('UPDATE trainer_pokemon SET nature=? WHERE nature=?')->execute([$en, $before['name_it']]);
+                        $pdo->prepare('UPDATE master_dex_target SET nature_label=? WHERE nature_label=?')->execute([$en, $before['name_it']]);
+                    }
+                }
+            } else {
+                $pdo->prepare('INSERT INTO pokemon_natures (name_it,name_en,temperament,description) VALUES (?,?,?,?)')->execute($args);
+                $id = (int) $pdo->lastInsertId();
+            }
+            $pdo->commit();
+        } catch (PDOException $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            if ($error->getCode() === '23000') {
+                pokelar_json(409, ['ok' => false, 'error' => 'Il nome inglese è già utilizzato da una natura.']);
+            }
+            throw $error;
+        }
         pokelar_json(200, ['ok' => true, 'id' => $id]);
     }
     if ($method === 'DELETE' && preg_match('#^/admin/species/(\d+)$#', $route, $m)) {
