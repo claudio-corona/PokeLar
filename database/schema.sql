@@ -544,6 +544,7 @@ CREATE TABLE IF NOT EXISTS `com_messages` (
   `channel` VARCHAR(120) NOT NULL,
   `sender_trainer_id` BIGINT UNSIGNED NULL,
   `recipient_trainer_id` BIGINT UNSIGNED NULL,
+  `recipient_is_base` TINYINT(1) NOT NULL DEFAULT 0,
   `sender_name` VARCHAR(120) NOT NULL,
   `message` TEXT NOT NULL,
   `is_master_broadcast` TINYINT(1) NOT NULL DEFAULT 0,

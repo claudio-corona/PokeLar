@@ -36,6 +36,10 @@ Apri **Console Master → Combattimenti**, prepara l’incontro e avvialo. I PG 
 
 L’efficacia dei tipi si applica ai successi effettivi del danno. Il Master conferma limiti e risoluzioni dipendenti dalla situazione, compresi penalità, modificatori delle riserve, STAB e critici, dadi effetto, confronto delle reazioni, cattura e TP. Il registro distingue i lanci digitali, le facce dei dadi fisici e i successi inseriti direttamente.
 
+## Messaggi COM
+
+Prima di aggiornare `deploy`, esegui `database/migrations/2026_11_29_com_direct_messages.sql` in HeidiSQL. La migrazione conserva i messaggi radio esistenti e abilita l’invio privato a Campo Base.
+
 ## Progressione Pokérole
 
 Esegui `database/migrations/2026_11_29_progression.sql` in HeidiSQL prima di aggiornare `deploy`. La migrazione riutilizza il saldo TP, conserva le schede esistenti e aggiunge registri di progressione, storico e provenienza delle mosse.

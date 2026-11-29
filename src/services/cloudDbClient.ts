@@ -297,24 +297,25 @@ export async function transferMyPokemonToTrainer(
   await apiRequest(`/api/trainers/me/pokemon/${pokemonId}/gift`, { method: 'POST', body: { targetTrainerId, slotNumber } });
 }
 
-export async function fetchComMessagesFromDb(channel?: string): Promise<ComMessageEntry[]> {
-  const qs = channel ? `?channel=${encodeURIComponent(channel)}` : '';
-  const res = await apiRequest<{ ok: boolean; messages: ComMessageEntry[] }>(`/api/com/messages${qs}`);
-  return res.messages || [];
+export async function fetchComMessagesFromDb(master = false): Promise<ComMessageEntry[]> {
+  const { messages } = await apiRequest<{ messages: ComMessageEntry[] }>(master ? '/api/admin/com/messages' : '/api/com/messages');
+  return messages;
 }
 
 export async function sendComMessageToDb(payload: {
-  channel: string;
-  senderName?: string;
-  recipientTrainerId?: number | null;
   message: string;
-  isMasterBroadcast?: boolean;
-}): Promise<number> {
-  const res = await apiRequest<{ ok: boolean; id: number }>('/api/com/messages', {
-    method: 'POST',
-    body: payload
-  });
-  return res.id;
+  recipientTrainerId?: number;
+  recipientIsBase?: true;
+}): Promise<void> {
+  await apiRequest('/api/com/messages', { method: 'POST', body: payload });
+}
+
+export async function sendAdminComMessage(payload: {
+  message: string;
+  senderTrainerId: number | null;
+  recipientTrainerIds: number[];
+}): Promise<{ ids: number[] }> {
+  return apiRequest('/api/admin/com/messages', { method: 'POST', body: payload });
 }
 
 export async function logDiceRollToCloudDb(payload: {

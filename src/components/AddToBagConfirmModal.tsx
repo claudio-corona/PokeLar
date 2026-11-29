@@ -1,4 +1,4 @@
-import { silphSurface, silphHeader, silphPanel, silphPrimary } from './silphTheme';
+import { silphAction, silphDialogSurface, silphHeader, silphOverlay, silphPanel } from './silphTheme';
 import { useState, useEffect } from 'react';
 import {
   Package,
@@ -230,8 +230,8 @@ export function AddToBagConfirmModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className={`${silphSurface} max-h-[94dvh] w-full max-w-md overflow-y-auto animate-fadeIn`}>
+    <div className={`${silphOverlay} z-[70]`}>
+      <div className={`${silphDialogSurface} max-h-[94dvh] w-full max-w-md overflow-y-auto animate-fadeIn`}>
         {/* Header */}
         <div className={`${silphHeader} flex items-center justify-between gap-3 px-4 py-3.5`}>
           <div className="flex items-center gap-2.5 min-w-0">
@@ -442,7 +442,7 @@ export function AddToBagConfirmModal({
             type="button"
             onClick={handleConfirm}
             disabled={isSaving || isOutOfStock}
-            className={`${silphPrimary} flex min-h-[44px] shrink-0 items-center gap-2 whitespace-nowrap text-xs`}
+            className={`${silphAction} flex min-h-[44px] shrink-0 items-center gap-2 whitespace-nowrap text-xs`}
           >
             {isSaving ? (
               <>

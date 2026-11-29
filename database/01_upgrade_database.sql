@@ -185,6 +185,7 @@ CREATE TABLE IF NOT EXISTS `com_messages` (
   `channel` VARCHAR(120) NOT NULL,
   `sender_trainer_id` BIGINT UNSIGNED NULL,
   `recipient_trainer_id` BIGINT UNSIGNED NULL,
+  `recipient_is_base` TINYINT(1) NOT NULL DEFAULT 0,
   `sender_name` VARCHAR(120) NOT NULL,
   `message` TEXT NOT NULL,
   `is_master_broadcast` TINYINT(1) NOT NULL DEFAULT 0,
@@ -192,6 +193,9 @@ CREATE TABLE IF NOT EXISTS `com_messages` (
   KEY `idx_com_channel` (`channel`),
   KEY `idx_com_created` (`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE `com_messages`
+  ADD COLUMN IF NOT EXISTS `recipient_is_base` TINYINT(1) NOT NULL DEFAULT 0 AFTER `recipient_trainer_id`;
 
 CREATE TABLE IF NOT EXISTS `dice_roll_logs` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,

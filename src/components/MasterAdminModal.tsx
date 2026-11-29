@@ -1,6 +1,7 @@
 import { TypeMatchupSummary } from './TypeMatchupSummary';
 import { apiRequest } from '../services/apiClient';
 import { BattleControl } from './battle/BattleControl';
+import { MasterComEditor } from './MasterComEditor';
 import { ProgressionPanel, ProgressionRulesPanel } from './ProgressionPanel';
 import { silphSurface, silphHeader, silphPrimary } from './silphTheme';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -840,7 +841,7 @@ export function MasterAdminModal({ isOpen, onClose, onEncyclopediasUpdated, onAc
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <nav aria-label="Sezioni Console Master" className="flex shrink-0 gap-2 overflow-auto border-b border-slate-800 bg-slate-950 p-2 md:w-48 md:flex-col md:border-b-0 md:border-r md:p-3">
           {[
-            { title: 'Campagna', labels: ['Allenatori', 'Pokémon', 'Regole', 'Pokémon Selvatici', 'Combattimenti', 'ARCHIVE', 'DEX', 'Moduli', 'Risposte Master', 'Luoghi', 'Magazzino', 'Mensa', 'Account'] },
+            { title: 'Campagna', labels: ['Allenatori', 'Pokémon', 'Regole', 'Pokémon Selvatici', 'Combattimenti', 'COM', 'ARCHIVE', 'DEX', 'Moduli', 'Risposte Master', 'Luoghi', 'Magazzino', 'Mensa', 'Account'] },
             { title: 'Enciclopedie', labels: ['Specie', 'Nature', 'Mosse', 'Abilità', 'Strumenti', 'Legenda mosse'] },
           ].map((group) => <div key={group.title} className="flex gap-1 md:grid">
             <h3 className="hidden items-center gap-1 px-2 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-slate-400 md:flex">
@@ -861,6 +862,7 @@ export function MasterAdminModal({ isOpen, onClose, onEncyclopediasUpdated, onAc
             {page === 'Regole' && <ProgressionRulesPanel />}
             {page === 'Combattimenti' && <BattleControl trainers={trainers} />}
             {page === 'Pokémon Selvatici' && <ResourceEditor key="wild" wild resource={resources.find((item) => item.label === 'Pokémon')!} trainers={trainers} onSaved={onEncyclopediasUpdated} />}
+            {page === 'COM' && <MasterComEditor trainers={trainers.filter((trainer) => !Number(trainer.is_archived))} />}
             {page === 'ARCHIVE' && <ArchiveEditor trainers={trainers} />}
             {resource && <ResourceEditor key={resource.label} resource={resource} trainers={trainers} onSaved={resource.label === 'Account' ? (onAccountChanged ?? onEncyclopediasUpdated) : onEncyclopediasUpdated} />}
           </main>

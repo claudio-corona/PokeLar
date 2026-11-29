@@ -123,19 +123,19 @@ function ValueField({ name, value, onChange }: { name: string; value: unknown; o
   </label>;
 }
 
-export function NumberStepper({ label, value, min, max, step = 1, onChange }: {
-  label: string; value: number | null; min?: number; max?: number; step?: number;
+export function NumberStepper({ label, value, min, max, step = 1, disabled = false, hideLabel = false, onChange }: {
+  label: string; value: number | null; min?: number; max?: number; step?: number; disabled?: boolean; hideLabel?: boolean;
   onChange: (value: number | null) => void;
 }) {
   const clamp = (next: number) => Math.min(max ?? Infinity, Math.max(min ?? -Infinity, next));
   return <div className="min-w-0 text-sm text-slate-200">
-    <span className="block">{label}</span>
+    {!hideLabel && <span className="block">{label}</span>}
       <div className="mt-1 grid grid-cols-[2rem_minmax(0,1fr)_2rem] overflow-hidden rounded-lg border border-slate-700 bg-slate-950 focus-within:border-cyan-500">
-        <button type="button" aria-label={`Diminuisci ${label}`} disabled={value != null && min != null && value <= min}
+        <button type="button" aria-label={`Diminuisci ${label}`} disabled={disabled || value != null && min != null && value <= min}
           className="bg-slate-800 text-cyan-300 hover:bg-cyan-950 disabled:opacity-40" onClick={() => onChange(clamp((value ?? 0) - step))}>−</button>
         <input type="number" aria-label={label} className="min-w-0 bg-transparent px-1.5 py-1.5 text-center font-mono [appearance:textfield] focus:outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-          min={min} max={max} step={step} value={value ?? ''} onChange={(event) => onChange(event.target.value === '' ? null : clamp(event.target.valueAsNumber))} />
-        <button type="button" aria-label={`Aumenta ${label}`} disabled={value != null && max != null && value >= max}
+          min={min} max={max} step={step} disabled={disabled} value={value ?? ''} onChange={(event) => onChange(event.target.value === '' ? null : clamp(event.target.valueAsNumber))} />
+        <button type="button" aria-label={`Aumenta ${label}`} disabled={disabled || value != null && max != null && value >= max}
           className="bg-slate-800 text-cyan-300 hover:bg-cyan-950 disabled:opacity-40" onClick={() => onChange(clamp((value ?? 0) + step))}>+</button>
       </div>
   </div>;

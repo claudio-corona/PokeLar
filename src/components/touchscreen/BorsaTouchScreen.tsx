@@ -1,4 +1,4 @@
-import { silphSurface, silphHeader, silphPrimary } from '../silphTheme';
+import { silphAction, silphDialogSurface, silphHeader, silphOverlay, silphPanel, silphSecondary } from '../silphTheme';
 import { NumberStepper } from '../MasterRecordFields';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import {
@@ -1133,8 +1133,8 @@ export function BorsaTouchScreen({
 
       {/* Modal: Catalogo completo dal Foglio "Item" */}
       {catalogModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3">
-          <div className="bg-slate-900 border border-cyan-500/50 rounded-2xl max-w-lg w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+        <div className={`${silphOverlay} z-50`}>
+          <div className={`${silphDialogSurface} flex max-h-[85dvh] w-full max-w-lg flex-col`}>
             {/* Modal Header */}
             <div className="p-3.5 border-b border-slate-800 bg-slate-950 flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -1317,21 +1317,21 @@ export function BorsaTouchScreen({
       />
 
       {transferModalItem && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-3">
+        <div className={`${silphOverlay} z-50`}>
           <form role="dialog" aria-modal="true" aria-labelledby="inventory-transfer-title"
-            className={`${silphSurface} flex max-h-[94dvh] w-full max-w-2xl flex-col`}
+            className={`${silphDialogSurface} flex max-h-[94dvh] w-full max-w-2xl flex-col`}
             onSubmit={(event) => { event.preventDefault(); void handleConfirmTransfer(); }}>
             <header className={`${silphHeader} flex items-center justify-between gap-3 px-5 py-4`}>
               <h3 id="inventory-transfer-title" className="flex items-center gap-3 font-bold tracking-wide text-slate-100"><ArrowRightLeft size={19} className="text-cyan-300" /> Trasferisci oggetto</h3>
-              <button type="button" aria-label="Chiudi" disabled={isTransferring} className="rounded-lg bg-slate-800 px-3 py-1" onClick={() => setTransferModalItem(null)}>×</button>
+              <button type="button" aria-label="Chiudi" disabled={isTransferring} className={silphSecondary} onClick={() => setTransferModalItem(null)}>×</button>
             </header>
             <div className="space-y-3 overflow-y-auto p-5">
-              <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-800 bg-slate-950 p-3">
+              <div className={`${silphPanel} flex flex-wrap items-center gap-2 p-3`}>
                 <strong>{transferModalItem.name}</strong>
                 <span className="rounded border border-emerald-600/60 bg-emerald-950 px-2 py-1 text-xs text-emerald-300">Disponibili ×{transferModalItem.quantity}</span>
                 <span className="ml-auto text-sm text-slate-400">{transferModalItem.section === 'BORSA' ? 'Borsa principale' : transferModalItem.section === 'TASCA' ? 'Tasca rapida' : 'Cura'}</span>
               </div>
-              <div className="rounded-2xl border border-slate-800 bg-slate-950 p-3">
+              <div className={`${silphPanel} p-3`}>
                 <NumberStepper label="Quantità da trasferire" min={1} max={selectedTargetFolderId === 'pocket' && transferModalItem.isStackable === false ? 1 : Number(transferModalItem.quantity)}
                   value={transferQty} onChange={(value) => setTransferQty(value ?? 1)} />
               </div>
@@ -1342,13 +1342,13 @@ export function BorsaTouchScreen({
                     ...(transferModalItem.section === 'HEALING' ? [] : [{ id: 'pocket', name: transferModalItem.section === 'BORSA' ? 'Tasca rapida' : 'Borsa principale' }]),
                     { id: MAGAZZINO_SILPH_TARGET_ID, name: 'Magazzino Silph' },
                     ...trnrTargets.map((trainer) => ({ id: String(trainer.id), name: trainer.name })),
-                  ].map(({ id, name }) => <label key={id} className={`flex cursor-pointer items-center justify-between rounded-xl border px-3 py-2 text-sm ${selectedTargetFolderId === id ? 'border-rose-400 bg-rose-950/50' : 'border-slate-800 bg-slate-950'}`}>
+                  ].map(({ id, name }) => <label key={id} className={`flex cursor-pointer items-center justify-between rounded-xl border px-3 py-2 text-sm ${selectedTargetFolderId === id ? 'border-cyan-400/70 bg-cyan-950/70' : 'border-slate-800 bg-slate-950'}`}>
                     {name}
                     <input type="radio" name="transferTarget" value={id} checked={selectedTargetFolderId === id}
                       onChange={() => {
                         setSelectedTargetFolderId(id);
                         if (id === 'pocket' && transferModalItem.isStackable === false) setTransferQty(1);
-                      }} className="accent-rose-400" />
+                      }} className="accent-cyan-400" />
                   </label>)}
                 </div>
               </fieldset>
@@ -1356,8 +1356,8 @@ export function BorsaTouchScreen({
               {(transferError || trnrTargetsError) && <p role="alert" className="text-sm text-rose-300">{transferError || trnrTargetsError}</p>}
             </div>
             <footer className="flex justify-end gap-3 border-t border-slate-800 bg-slate-950 px-5 py-4">
-              <button type="button" disabled={isTransferring} className="rounded-xl bg-slate-800 px-4 py-2" onClick={() => setTransferModalItem(null)}>Annulla</button>
-              <button type="submit" disabled={isTransferring || !transferModalItem.dbId} className={silphPrimary}>
+              <button type="button" disabled={isTransferring} className={silphSecondary} onClick={() => setTransferModalItem(null)}>Annulla</button>
+              <button type="submit" disabled={isTransferring || !transferModalItem.dbId} className={silphAction}>
                 {isTransferring ? 'Trasferimento…' : 'Conferma trasferimento'}
               </button>
             </footer>

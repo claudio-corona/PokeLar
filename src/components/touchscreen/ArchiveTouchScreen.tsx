@@ -1,4 +1,4 @@
-import { silphSurface, silphHeader, silphPrimary } from '../silphTheme';
+import { silphAction, silphDialogSurface, silphHeader, silphOverlay, silphPanel, silphSecondary } from '../silphTheme';
 import { useEffect, useState } from 'react';
 import { ArrowLeft, Download, Eye, FolderArchive, RefreshCw, Search, Share2, X } from 'lucide-react';
 import {
@@ -114,9 +114,9 @@ export function ArchiveTouchScreen({ onBack, onLaunchTest, onLaunchCustomDice }:
           preview.url && preview.doc.contentType === 'application/pdf' ? <iframe title={preview.doc.title} className="h-80 w-full" src={preview.url} /> :
             <p className="whitespace-pre-wrap">{preview.doc.contentText || preview.doc.description || 'File disponibile per il download.'}</p>}
       </div>}
-      {copy && <div className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-3">
+      {copy && <div className={`${silphOverlay} z-50`}>
         <form role="dialog" aria-modal="true" aria-labelledby="archive-share-title"
-          className={`${silphSurface} flex max-h-[92dvh] w-full max-w-xl flex-col`}
+          className={`${silphDialogSurface} flex max-h-[92dvh] w-full max-w-xl flex-col`}
           onSubmit={async (event) => {
             event.preventDefault();
             const target = peers.find((peer) => String(peer.id) === recipient);
@@ -132,20 +132,20 @@ export function ArchiveTouchScreen({ onBack, onLaunchTest, onLaunchCustomDice }:
           }}>
           <header className={`${silphHeader} flex items-center justify-between px-5 py-4`}>
             <h3 id="archive-share-title" className="flex items-center gap-2 font-semibold"><Share2 className="text-cyan-300" size={19} /> Condividi documento</h3>
-            <button type="button" aria-label="Chiudi" disabled={sending} onClick={() => setCopy(undefined)}><X size={19} /></button>
+            <button type="button" aria-label="Chiudi" className={silphSecondary} disabled={sending} onClick={() => setCopy(undefined)}><X size={19} /></button>
           </header>
           <div className="space-y-3 overflow-auto p-5">
-            <div className="rounded-xl border border-slate-800 bg-slate-950 p-3">
+            <div className={`${silphPanel} p-3`}>
               <strong>{copy.title}</strong>
               <p className="text-sm text-slate-400">Il destinatario potrà aprire lo stesso documento in ARCHIVE.</p>
             </div>
             <fieldset>
               <legend className="font-medium text-cyan-200">Allenatore destinatario</legend>
               <div className="mt-2 grid max-h-56 gap-1.5 overflow-y-auto">
-                {peers.map((peer) => <label key={peer.id} className={`flex items-center justify-between rounded-xl border px-3 py-2 text-sm ${recipient === String(peer.id) ? 'border-rose-400 bg-rose-950/50' : 'border-slate-800 bg-slate-950'}`}>
+                {peers.map((peer) => <label key={peer.id} className={`flex items-center justify-between rounded-xl border px-3 py-2 text-sm ${recipient === String(peer.id) ? 'border-cyan-400/70 bg-cyan-950/70' : 'border-slate-800 bg-slate-950'}`}>
                   {peer.name}
                   <input required name="recipient" type="radio" checked={recipient === String(peer.id)} disabled={sending}
-                    className="accent-rose-400" onChange={() => setRecipient(String(peer.id))} />
+                    className="accent-cyan-400" onChange={() => setRecipient(String(peer.id))} />
                 </label>)}
               </div>
               {!peers.length && <p className="text-sm text-slate-400">{loadingRecipients ? 'Caricamento…' : 'Nessun destinatario disponibile'}</p>}
@@ -154,7 +154,7 @@ export function ArchiveTouchScreen({ onBack, onLaunchTest, onLaunchCustomDice }:
           </div>
           <footer className="flex justify-end gap-3 border-t border-slate-800 bg-slate-950 px-5 py-4">
             <button type="button" disabled={sending} className="rounded-xl bg-slate-800 px-4 py-2" onClick={() => setCopy(undefined)}>Annulla</button>
-            <button type="submit" disabled={!recipient || sending || loadingRecipients} className={silphPrimary}>{sending ? 'Invio…' : 'Condividi accesso'}</button>
+            <button type="submit" disabled={!recipient || sending || loadingRecipients} className={silphAction}>{sending ? 'Invio…' : 'Condividi accesso'}</button>
           </footer>
         </form>
       </div>}

@@ -1,4 +1,4 @@
-import { DerivedStatsPanel } from '../ProgressionPanel';
+import { silphDialogSurface, silphOverlay, silphSecondary } from '../silphTheme';
 import { trainerSkillEntries } from '../../data/pokeroleSkills';
 import { useState, useEffect } from 'react';
 import { 
@@ -205,9 +205,8 @@ export function StatusTouchScreen({
 
   return (
     <div className="space-y-4 font-sans text-slate-100">
-      {onOpenProgression && <button type="button" className="rounded-xl border border-rose-500/40 bg-rose-950 px-3 py-2 text-sm text-rose-200"
+      {onOpenProgression && <button type="button" className={silphSecondary}
         onClick={onOpenProgression}>Progressione{Object.values(trainerStatus?.pendingProgression ?? {}).some(Boolean) && ' · Punti da distribuire'}</button>}
-      <DerivedStatsPanel stats={trainerStatus?.derived} rolls />
       {/* Top Header with Navigation, Sync & Diagnostic */}
       <div className="flex items-center justify-between border-b border-slate-800 pb-2">
         <div className="flex items-center gap-2">
@@ -838,8 +837,8 @@ export function StatusTouchScreen({
 
       {/* MODAL 1: CAMBIO FOTO ALLENATORE */}
       {avatarModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-slate-950 border border-cyan-500/40 rounded-2xl p-5 shadow-2xl space-y-4 font-mono text-xs">
+        <div className={`${silphOverlay} z-50`}>
+          <div className={`${silphDialogSurface} w-full max-w-md space-y-4 p-5 font-mono text-xs`}>
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <div className="flex items-center gap-2">
                 <Camera className="w-4 h-4 text-cyan-400" />
@@ -890,8 +889,8 @@ export function StatusTouchScreen({
 
       {/* MODAL 2: REPORT RIEPILOGO TRNR */}
       {showInspectorModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
-          <div className="w-full max-w-2xl bg-slate-950 border border-cyan-500/50 rounded-2xl p-5 shadow-2xl space-y-4 font-mono text-xs max-h-[90vh] flex flex-col">
+        <div className={`${silphOverlay} z-50`}>
+          <div className={`${silphDialogSurface} flex max-h-[90dvh] w-full max-w-2xl flex-col space-y-4 p-5 font-mono text-xs`}>
             <div className="flex items-center justify-between border-b border-slate-800 pb-3 shrink-0">
               <div className="flex items-center gap-2">
                 <Search className="w-4 h-4 text-cyan-400" />

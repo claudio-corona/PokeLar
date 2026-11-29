@@ -645,6 +645,8 @@ export interface ComMessageEntry {
   channel: string;
   sender_trainer_id: number | null;
   recipient_trainer_id: number | null;
+  recipient_is_base: number | boolean;
+  recipient_name: string | null;
   sender_name: string;
   message: string;
   is_master_broadcast: number | boolean;

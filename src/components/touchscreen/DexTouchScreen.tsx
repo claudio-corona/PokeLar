@@ -1,5 +1,5 @@
 import { TypeMatchupSummary } from '../TypeMatchupSummary';
-import { silphSurface } from '../silphTheme';
+import { silphDialogSurface, silphOverlay, silphSurface } from '../silphTheme';
 import { pokemonSkillGroups, skillLabel, skillValue } from '../../data/pokeroleSkills';
 import { findMatchingMoveInEncyclopedia, movePropertyMeaning, normalizeMoveProperty, POKEROLE_MOVE_PROPERTY_GLOSSARY, splitMoveProperties } from '../../data/encyclopediaData';
 import { useState, useEffect } from 'react';
@@ -24,7 +24,6 @@ import {
   FileSpreadsheet,
   Globe,
   Sparkles,
-  ChevronRight,
   X,
   Swords,
   Zap,
@@ -694,7 +693,7 @@ export function DexTouchScreen({
             className={pokedexMessage.error ? 'text-sm text-rose-300' : 'text-sm text-emerald-300'}>{pokedexMessage.text}</p>}
 
           {/* Results Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-[500px] overflow-y-auto p-1">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2 max-h-[500px] overflow-y-auto p-1">
             {paginatedEntries.map((p) => (
               <div
                 key={p.speciesId ?? p.dexNumber}
@@ -703,25 +702,26 @@ export function DexTouchScreen({
                     ? 'bg-emerald-950/30 border-emerald-500/40'
                     : p.seen
                     ? 'bg-cyan-950/20 border-cyan-500/30'
-                    : 'bg-slate-950/60 border-slate-850 opacity-75'
+                    : 'bg-slate-950/60 border-slate-800'
                 }`}
               >
-                <div 
-                  className="flex items-center gap-2.5 cursor-pointer flex-1 min-w-0"
+                <button type="button"
+                  className="flex min-w-0 flex-1 items-center gap-2 text-left hover:text-rose-300"
+                  aria-label={`Dettagli di ${p.name}`}
                   onClick={() => handleInspectPokedexEntry(p.name, p.dexNumber, p.speciesId)}
                 >
                   <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-900 text-slate-400 border border-slate-800 shrink-0">
                     {p.dexNumber}
                   </span>
-                  <div className="truncate">
-                    <span className="text-xs font-bold text-slate-100 truncate block hover:text-rose-400">
+                  <div className="min-w-0">
+                    <span className="block break-words text-xs font-bold text-slate-100" title={p.name}>
                       {p.name}
                     </span>
                     <span className="text-[9px] text-slate-500 font-mono block">
                       {p.gen ? `Gen ${p.gen}` : ''}
                     </span>
                   </div>
-                </div>
+                </button>
 
                 {/* Seen and Caught check buttons */}
                 <div className="flex items-center gap-1 shrink-0">
@@ -729,25 +729,18 @@ export function DexTouchScreen({
                     <button type="button" disabled={savingEntry || p.caught} aria-pressed={p.seen}
                       aria-label={p.seen ? `Rimuovi visto per ${p.name}` : `Segna ${p.name} come visto`}
                       title={p.caught ? 'Il Pokémon catturato risulta anche visto' : 'Visto'}
-                      className={`flex items-center gap-1 rounded-lg border px-1.5 py-1 text-xs disabled:opacity-60 ${p.seen ? 'border-cyan-500/40 bg-cyan-950 text-cyan-300' : 'border-slate-700 bg-slate-900 text-slate-200'}`}
+                      className={`grid size-8 place-items-center rounded-lg border disabled:opacity-60 ${p.seen ? 'border-cyan-500/40 bg-cyan-950 text-cyan-300' : 'border-slate-700 bg-slate-900 text-slate-200'}`}
                       onClick={() => void saveEntry(p, 'seen')}>
-                      <Eye size={14} /> Visto
+                      <Eye size={15} aria-hidden />
                     </button>
                     <button type="button" disabled={savingEntry} aria-pressed={p.caught}
                       aria-label={p.caught ? `Rimuovi catturato per ${p.name}` : `Segna ${p.name} come catturato`}
-                      className={`flex items-center gap-1 rounded-lg border px-1.5 py-1 text-xs disabled:opacity-60 ${p.caught ? 'border-emerald-500/40 bg-emerald-950 text-emerald-300' : 'border-slate-700 bg-slate-900 text-slate-200'}`}
+                      className={`grid size-8 place-items-center rounded-lg border disabled:opacity-60 ${p.caught ? 'border-emerald-500/40 bg-emerald-950 text-emerald-300' : 'border-slate-700 bg-slate-900 text-slate-200'}`}
                       onClick={() => void saveEntry(p, 'caught')}>
-                      <Check size={14} /> Catturato
+                      <Check size={15} aria-hidden />
                     </button>
                   </>}
 
-                  <button
-                    onClick={() => handleInspectPokedexEntry(p.name, p.dexNumber, p.speciesId)}
-                    className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-rose-400 border border-slate-800 cursor-pointer"
-                    title="Visualizza dettagli e verso online da MariaDB"
-                  >
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
                 </div>
               </div>
             ))}
@@ -775,8 +768,8 @@ export function DexTouchScreen({
 
       {/* INSPECT POKEMON MODAL (POKEAPI ONLINE DETAILS) */}
       {inspectPokemon && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
-          <div className="relative w-full max-w-md bg-slate-900 border border-rose-500/40 rounded-2xl p-4 shadow-[0_0_35px_rgba(244,63,94,0.3)] space-y-3 text-left">
+        <div className={`${silphOverlay} z-50`}>
+          <div role="dialog" aria-modal="true" aria-label="Dettagli Pokémon" className={`${silphDialogSurface} relative max-h-[92dvh] w-full max-w-md space-y-3 overflow-y-auto p-4 text-left`}>
             <div className="flex items-center justify-between border-b border-slate-800 pb-2">
               <div className="flex items-center gap-2">
                 <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-rose-950 text-rose-400 border border-rose-500/30">

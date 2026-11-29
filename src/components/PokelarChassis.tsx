@@ -1,6 +1,8 @@
 import { BattlePlayer } from './battle/BattlePlayer';
 import type { Battle } from './battle/battleModel';
 import { apiRequest } from '../services/apiClient';
+import { silphAction, silphDialogSurface, silphFooter, silphHeader, silphOverlay, silphPanel, silphSecondary } from './silphTheme';
+import { masterField } from './MasterRecordFields';
 import { ProgressionPanel } from './ProgressionPanel';
 import { canonicalSkill, pokemonSkillGroups, skillBaseAttributes, skillLabel, skillValue } from '../data/pokeroleSkills';
 import { useState, useEffect, useRef } from 'react';
@@ -2711,11 +2713,10 @@ export function PokelarChassis({
                       const hasHpDiff = staged.hp !== undefined && staged.hp !== confirmOverwritePkmn.hpCurrent;
                       const hasWillDiff = staged.will !== undefined && staged.will !== origWill;
                       const isSaving = savingVitalsId === confirmOverwritePkmn.id;
-                      const sheetTab = 'Squadra MariaDB';
 
                       return (
-                        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-sm">
-                          <div className="w-full max-w-md bg-slate-900 border border-emerald-500/40 rounded-2xl p-4 sm:p-5 shadow-2xl space-y-3.5 text-left">
+                        <div className={`${silphOverlay} z-50`}>
+                          <div role="dialog" aria-modal="true" aria-label="Conferma aggiornamento squadra" className={`${silphDialogSurface} w-full max-w-md space-y-3.5 p-4 text-left sm:p-5`}>
                             <div className="flex items-start justify-between gap-2 border-b border-slate-800 pb-2.5">
                               <div className="flex items-center gap-2">
                                 <div className="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shrink-0">
@@ -2726,7 +2727,7 @@ export function PokelarChassis({
                                     Conferma aggiornamento squadra
                                   </h3>
                                   <p className="text-[11px] font-mono text-emerald-300">
-                                    {confirmOverwritePkmn.name} · Foglio "{sheetTab}"
+                                    {confirmOverwritePkmn.name}
                                   </p>
                                 </div>
                               </div>
@@ -2741,18 +2742,12 @@ export function PokelarChassis({
                             </div>
 
                             <div className="text-xs text-slate-300 space-y-2 leading-relaxed">
-                              <p>
-                                Stai per sovrascrivere i seguenti valori nella scheda Google{' '}
-                                <strong className="text-slate-100">
-                                  {spreadsheetTitle || driveSourceInfo?.name || 'PokéLar'}
-                                </strong>
-                                :
-                              </p>
+                              <p>Conferma i nuovi valori della scheda Pokémon.</p>
                               <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 font-mono text-[11px] space-y-1.5">
                                 {hasHpDiff && (
                                   <div className="flex items-center justify-between">
                                     <span className="text-slate-400">
-                                      HP Current:
+                                      PS attuali
                                     </span>
                                     <span className="text-amber-300 font-bold">
                                       {confirmOverwritePkmn.hpCurrent} → {staged.hp}
@@ -2762,7 +2757,7 @@ export function PokelarChassis({
                                 {hasWillDiff && (
                                   <div className="flex items-center justify-between">
                                     <span className="text-slate-400">
-                                      WILL Current:
+                                      Volontà attuale
                                     </span>
                                     <span className="text-cyan-300 font-bold">
                                       {origWill} → {staged.will}
@@ -2780,7 +2775,7 @@ export function PokelarChassis({
                                   setConfirmOverwritePkmn(null);
                                 }}
                                 disabled={isSaving}
-                                className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold cursor-pointer"
+                                className={silphSecondary}
                               >
                                 Annulla
                               </button>
@@ -2788,10 +2783,10 @@ export function PokelarChassis({
                                 type="button"
                                 onClick={handleConfirmOverwritePokemonVitals}
                                 disabled={isSaving}
-                                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shadow-md"
+                                className={`${silphAction} flex items-center gap-1.5`}
                               >
                                 <Save className="w-3.5 h-3.5" />
-                                <span>{isSaving ? 'Salvataggio…' : 'Conferma e Sovrascrivi'}</span>
+                                <span>{isSaving ? 'Salvataggio…' : 'Salva modifiche'}</span>
                               </button>
                             </div>
                           </div>
@@ -2799,30 +2794,43 @@ export function PokelarChassis({
                       );
                     })()}
 
-                    {transferPkmn && <div className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-3">
-                      <form className="w-full max-w-md space-y-3 rounded-xl border border-cyan-500/40 bg-slate-950 p-4" onSubmit={(e) => {
-                        e.preventDefault();
-                        void handleConfirmTransferPokemon();
-                      }}>
-                        <h3 className="font-semibold text-cyan-300">Trasferisci {transferPkmn.name}</h3>
-                        <label className="block">Destinatario
-                          <select className="ml-2 rounded bg-slate-800 p-2" value={selectedPkmnTargetFolderId} onChange={(e) => void selectTrainer(e.target.value)} disabled={isLoadingTargetSlots || isTransferringPkmn}>
-                            <option value="">Seleziona allenatore</option>
-                            {pkmnTrnrTargets.map((trainer) => <option key={trainer.id} value={trainer.id}>{trainer.name}</option>)}
-                          </select>
-                        </label>
-                        <label className="block">Slot squadra
-                          <select className="ml-2 rounded bg-slate-800 p-2" value={selectedTargetSlotNum} onChange={(e) => setSelectedTargetSlotNum(Number(e.target.value) || '')} disabled={isLoadingTargetSlots || isTransferringPkmn}>
-                            {!targetPkmnSlots.length && <option value="">Nessuno slot disponibile</option>}
-                            {targetPkmnSlots.map((slot) => <option key={slot} value={slot}>{slot}</option>)}
-                          </select>
-                        </label>
-                        {(isLoadingTargetSlots || isLoadingPkmnTargets) && <p>Caricamento…</p>}
-                        {(pkmnTargetsError || targetSlotsError || transferPkmnError) && <p role="alert" className="text-rose-300">{pkmnTargetsError || targetSlotsError || transferPkmnError}</p>}
-                        <div className="flex gap-4">
-                          <button type="submit" className="text-cyan-300" disabled={!selectedTargetSlotNum || isTransferringPkmn}>Conferma trasferimento</button>
-                          <button type="button" onClick={() => setTransferPkmn(null)} disabled={isTransferringPkmn}>Annulla</button>
+                    {transferPkmn && <div className={`${silphOverlay} z-50`}>
+                      <form role="dialog" aria-modal="true" aria-labelledby="pokemon-transfer-title"
+                        className={`${silphDialogSurface} flex max-h-[92dvh] w-full max-w-lg flex-col`} onSubmit={(e) => {
+                          e.preventDefault();
+                          void handleConfirmTransferPokemon();
+                        }}>
+                        <header className={`${silphHeader} flex items-center justify-between gap-3 px-4 py-3`}>
+                          <h3 id="pokemon-transfer-title" className="flex items-center gap-2 font-semibold">
+                            <span className="rounded-xl border border-cyan-500/40 bg-cyan-950/70 p-2 text-cyan-300"><ArrowRightLeft size={18} /></span>
+                            Trasferisci Pokémon
+                          </h3>
+                          <button type="button" aria-label="Chiudi" className={silphSecondary} onClick={() => setTransferPkmn(null)} disabled={isTransferringPkmn}><X size={18} /></button>
+                        </header>
+                        <div className="min-h-0 space-y-3 overflow-y-auto p-4">
+                          <div className={`${silphPanel} flex items-center gap-3 p-3`}>
+                            <img className="size-12 object-contain" src={getPokemonSpriteUrl(transferPkmn.dexNumber, transferPkmn.species, transferPkmn.spriteUrl)} alt="" />
+                            <strong>{transferPkmn.name}</strong>
+                          </div>
+                          <label className="block text-sm">Destinatario
+                            <select className={masterField} value={selectedPkmnTargetFolderId} onChange={(e) => void selectTrainer(e.target.value)} disabled={isLoadingTargetSlots || isTransferringPkmn}>
+                              <option value="">Seleziona allenatore</option>
+                              {pkmnTrnrTargets.map((trainer) => <option key={trainer.id} value={trainer.id}>{trainer.name}</option>)}
+                            </select>
+                          </label>
+                          <label className="block text-sm">Slot squadra
+                            <select className={masterField} value={selectedTargetSlotNum} onChange={(e) => setSelectedTargetSlotNum(Number(e.target.value) || '')} disabled={isLoadingTargetSlots || isTransferringPkmn}>
+                              {!targetPkmnSlots.length && <option value="">Nessuno slot disponibile</option>}
+                              {targetPkmnSlots.map((slot) => <option key={slot} value={slot}>{slot}</option>)}
+                            </select>
+                          </label>
+                          {(isLoadingTargetSlots || isLoadingPkmnTargets) && <p className="text-sm text-slate-400">Caricamento…</p>}
+                          {(pkmnTargetsError || targetSlotsError || transferPkmnError) && <p role="alert" className="text-sm text-rose-300">{pkmnTargetsError || targetSlotsError || transferPkmnError}</p>}
                         </div>
+                        <footer className={`${silphFooter} flex flex-wrap justify-end gap-2 px-4 py-3`}>
+                          <button type="button" className={silphSecondary} onClick={() => setTransferPkmn(null)} disabled={isTransferringPkmn}>Annulla</button>
+                          <button type="submit" className={silphAction} disabled={!selectedTargetSlotNum || isTransferringPkmn}>Conferma trasferimento</button>
+                        </footer>
                       </form>
                     </div>}
                   </div>
@@ -2834,8 +2842,7 @@ export function PokelarChassis({
                     onBack={() => setScreenApp('home')}
                     onLaunchTest={onLaunchTest}
                     onLaunchCustomDice={onLaunchCustomDice}
-                    accessToken={accessToken}
-                    spreadsheetId={spreadsheetId}
+                    trainerId={trainerStatus?.trainerType === 'PNG' ? undefined : trainerStatus?.id}
                   />
                 )}
 
@@ -3391,8 +3398,8 @@ export function PokelarChassis({
 
       {/* Module Selector Dialog when clicking to install into a slot */}
       {editingSlot && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-2xl bg-slate-900 border border-slate-700 rounded-2xl p-5 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto">
+        <div className={`${silphOverlay} z-50`}>
+          <div className={`${silphDialogSurface} max-h-[85dvh] w-full max-w-2xl space-y-4 overflow-y-auto p-5`}>
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <div>
                 <h3 className="text-base font-semibold text-slate-100 font-display">
@@ -3484,8 +3491,8 @@ export function PokelarChassis({
 
       {/* QUICK PROVA MODULO DICE PROMPT MODAL */}
       {promptModule && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fadeIn">
-          <div className="relative w-full max-w-sm bg-slate-900 border border-cyan-500/40 rounded-2xl p-5 shadow-[0_0_35px_rgba(6,182,212,0.3)] space-y-4 text-left">
+        <div className={`${silphOverlay} z-50 animate-fadeIn`}>
+          <div className={`${silphDialogSurface} relative w-full max-w-sm space-y-4 p-5 text-left`}>
             <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
               <div className="flex items-center gap-2">
                 <Dices className="w-5 h-5 text-cyan-400 animate-pulse" />

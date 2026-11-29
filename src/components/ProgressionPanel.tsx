@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Dices, X } from 'lucide-react';
+import { TrendingUp, X } from 'lucide-react';
 import { apiRequest } from '../services/apiClient';
 import { fetchMasterBootstrapFromCloudDb } from '../services/cloudDbClient';
 import { pokemonSkillGroups, skillLabel, trainerSkillGroups } from '../data/pokeroleSkills';
-import { silphPrimary, silphSurface } from './silphTheme';
+import { silphAction, silphDialogSurface, silphHeader, silphOverlay, silphPanel, silphSecondary } from './silphTheme';
+import { NumberStepper, masterField } from './MasterRecordFields';
 
 import type { DerivedStats, ProgressionPending } from '../types/pokelar';
 
@@ -41,44 +42,8 @@ const labels: Record<string, string> = {
   tough: 'Grinta', cool: 'Classe', beauty: 'Bellezza', cute: 'Grazia', clever: 'Acume',
 };
 const buckets = { attributes: 'Attributi', social: 'Sociali', skills: 'Skill' } as const;
-const field = 'rounded-lg border border-slate-700 bg-slate-950 p-2 text-sm text-slate-100';
-const secondary = 'rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm hover:border-rose-500 disabled:cursor-not-allowed disabled:opacity-50';
-
-export function DerivedStatsPanel({ stats, rolls = false }: { stats?: DerivedStats; rolls?: boolean }) {
-  const [result, setResult] = useState('');
-  const [opposed, setOpposed] = useState('');
-  const [ownMove, setOwnMove] = useState<'physical' | 'special'>('physical');
-  if (!stats) return null;
-  const roll = (label: string, value: number, initiative = false) => {
-    const dice = new Uint32Array(initiative ? 1 : value);
-    const faces = Array.from(crypto.getRandomValues(dice), (number) => number % 6 + 1);
-    const successes = faces.filter((face) => face >= 4).length;
-    setResult(initiative ? `${label} · ${faces[0]} + ${value} = ${faces[0] + value}` :
-      `${label} · ${faces.join(', ')} · ${successes} successi${opposed === '' ? '' : ` contro ${opposed} avversari`}`);
-  };
-  const statsToShow = [
-    ['Difesa', stats.defense], ['Difesa speciale', stats.specialDefense], ['PS massimi', stats.maxHp],
-    ['Volontà massima', stats.maxWill], ['Bersagli massimi', stats.targetLimit],
-    ['Evasione', stats.evasion], ['Contrasto fisico', stats.physicalClash], ['Contrasto speciale', stats.specialClash],
-    ['Iniziativa base', stats.initiative],
-  ] as const;
-  return <section className="space-y-2 rounded-2xl border border-slate-800 bg-slate-950 p-3">
-    <h4 className="font-mono font-bold text-cyan-200">Valori derivati</h4>
-    <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-      {statsToShow.filter(([,value]) => value != null).map(([label,value]) =>
-        <div key={label} className="flex justify-between gap-1 rounded-lg bg-slate-900 p-2 text-xs"><dt>{label}</dt><dd className="font-mono text-cyan-200">{value}</dd></div>)}
-    </dl>
-    {rolls && <div className="flex flex-wrap items-end gap-2">
-      <label className="text-xs">Successi avversari<input type="number" min={0} value={opposed} className={`ml-2 w-16 ${field}`} onChange={(e) => setOpposed(e.target.value)} /></label>
-      <label className="text-xs">Categoria della propria mossa<select className={`ml-2 ${field}`} value={ownMove} onChange={(e) => setOwnMove(e.target.value as typeof ownMove)}><option value="physical">Fisica</option><option value="special">Speciale</option></select></label>
-      {([['Evasione',stats.evasion], ['Contrasto fisico',ownMove === 'physical' ? stats.physicalClash : null],
-        ['Contrasto speciale',ownMove === 'special' ? stats.specialClash : null], ['Iniziativa',stats.initiative]] as const).map(([label,value]) =>
-        <button type="button" key={label} className={secondary} disabled={value == null || (label !== 'Iniziativa' && value < 1)}
-          onClick={() => roll(label,value!,label === 'Iniziativa')}><Dices size={15} className="mr-1 inline" />{label}{label === 'Iniziativa' && value != null ? ` · 1d6 + ${value}` : ''}</button>)}
-      {result && <p className="w-full font-mono text-sm text-cyan-200" role="status">{result}</p>}
-    </div>}
-  </section>;
-}
+const field = masterField.replace('w-full ', '');
+const secondary = silphSecondary;
 
 interface ProgressionProps {
   title: string;
@@ -165,15 +130,19 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
   const needsForget = data?.derived.moveLimit == null || known.length >= data.derived.moveLimit;
   const previousOver = known.find((entry) => entry.learning_source === 'over_rank');
   const activeTraining = data?.training?.phase === 'pokemon' || data?.training?.phase === 'trainer';
-  return <div className="fixed inset-0 z-[65] grid place-items-center bg-black/80 p-3">
-    <section role="dialog" aria-modal="true" aria-label={title} className={`${silphSurface} max-h-[92dvh] w-full max-w-4xl overflow-y-auto`}>
-      <header className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-800 bg-slate-950 p-4">
-        <h2 className="font-display text-lg font-bold">{title}</h2><button type="button" aria-label="Chiudi" onClick={onClose}><X /></button>
+  return <div className={`${silphOverlay} z-[65]`}>
+    <section role="dialog" aria-modal="true" aria-label={title} className={`${silphDialogSurface} flex max-h-[92dvh] w-full max-w-4xl flex-col`}
+      onKeyDown={(event) => { if (event.key === 'Escape' && !busy) { event.stopPropagation(); onClose(); } }}>
+      <header className={`${silphHeader} flex items-center justify-between gap-3 p-4`}>
+        <h2 className="flex min-w-0 items-center gap-3 font-display text-base font-bold">
+          <span className="rounded-xl border border-cyan-500/40 bg-cyan-950/70 p-2 text-cyan-300"><TrendingUp size={18} /></span>{title}
+        </h2>
+        <button type="button" className={secondary} aria-label="Chiudi" onClick={onClose}><X size={18} /></button>
       </header>
-      <div className="space-y-4 p-4">
+      <div className="min-h-0 space-y-3 overflow-y-auto p-3 sm:p-4">
         {status && <p role="status" className="rounded-lg bg-slate-950 p-2 text-amber-200">{status}</p>}
         {data && <>
-          <div className="flex flex-wrap gap-4 rounded-xl border border-rose-500/30 bg-rose-950/20 p-3 font-mono">
+          <div className="flex flex-wrap gap-4 rounded-xl border border-cyan-500/30 bg-cyan-950/30 p-3 font-mono text-sm">
             <span>Rango <strong>{data.rank?.name ?? 'Da verificare'}</strong></span>
             {pokemonId && <><span>TP <strong>{data.points}</strong></span><span>Rango allenatore <strong>{data.ownerRank ?? '—'}</strong></span>
               <span>Mosse <strong>{known.length}/{data.derived.moveLimit ?? '—'}</strong></span></>}
@@ -181,8 +150,7 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
           {pokemonId && <p className="text-sm text-slate-300">Felicità {data.happiness ?? '—'}/5 · Lealtà {data.loyalty ?? '—'}/5 · Disobbedienza {{
             none:'nessuna',low:'bassa',high:'alta',
           }[data.disobedience ?? 'none']}{data.disobedience == null ? ' (rango da verificare)' : ''} · Battle Bond in verifica</p>}
-          <DerivedStatsPanel stats={data.derived} />
-          {(!pokemonId && master || pokemonId) && <section className="space-y-2 rounded-xl border border-slate-800 p-3">
+          {(!pokemonId && master || pokemonId) && <section className={`${silphPanel} space-y-2 p-3`}>
             <h3 className="font-bold text-cyan-200">Salita di rango</h3>
             {data.promotion && <>
               <p>{data.promotion.current} → {data.promotion.next.name} · {Object.entries(buckets).map(([key,label]) =>
@@ -192,19 +160,21 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
                 {data.promotion.next.name === 'Champion' && ' · +2 ai limiti degli attributi'}</p>
               {pokemonId && <p>{balance(data.promotion.next.rankCost)}</p>}
             </>}
-            <button type="button" disabled={busy || Boolean(rankReason)} className={silphPrimary}
+            <button type="button" disabled={busy || Boolean(rankReason)} className={silphAction}
               onClick={() => { if (window.confirm(`Confermi la salita a ${data.promotion?.next.name}?`)) void act(pokemonId ? 'rank_up' : 'trainer_promote',{fromRank:data.rank?.name}); }}>Salita di rango</button>
             {rankReason && <p className="text-sm text-slate-400">{rankReason}</p>}
           </section>}
-          {!pokemonId && master && <details className="rounded-xl border border-slate-800 p-3">
+          {!pokemonId && master && <details className={`${silphPanel} p-3`}>
             <summary className="cursor-pointer font-bold">Limiti degli attributi dalla scheda</summary>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {Object.keys(data.values.attributes).map((key) => <label key={key}>{labels[key]} <input type="number" min={1} className={`w-20 ${field}`}
-                value={limits[key] || ''} onChange={(event) => setLimits({...limits,[key]:Number(event.target.value)})} /></label>)}
-              <button type="button" className={secondary} disabled={busy} onClick={() => void act('limits',{limits:Object.fromEntries(Object.entries(limits).filter(([,value]) => value>0).map(([key,value]) => [key,value-(data.rank?.name==='Champion' ? 2 : 0)]))})}>Salva limiti</button>
+            <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {Object.keys(data.values.attributes).map((key) => <NumberStepper key={key} label={`${labels[key]} max`} min={data.rank?.name === 'Champion' ? 3 : 1}
+                disabled={busy} value={limits[key] ?? null} onChange={(value) => setLimits({ ...limits, [key]: value ?? 0 })} />)}
             </div>
+            <button type="button" className={`${secondary} mt-3`} disabled={busy}
+              onClick={() => void act('limits', {limits: Object.fromEntries(Object.entries(limits).filter(([, value]) => value > 0)
+                .map(([key, value]) => [key, value - (data.rank?.name === 'Champion' ? 2 : 0)]))})}>Salva limiti</button>
           </details>}
-          {master && <details className="space-y-2 rounded-xl border border-slate-800 p-3">
+          {master && <details className={`${silphPanel} space-y-2 p-3`}>
             <summary className="cursor-pointer font-bold">Origine dei punti già assegnati</summary>
             <p className="text-sm text-slate-400">Usa la scheda originale per distinguere rango, età e bonus Master. Il valore residuo della voce resta base iniziale.</p>
             {Object.entries(buckets).map(([bucket,label]) => <div key={bucket} className="space-y-1">
@@ -224,7 +194,7 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
               if (window.confirm('Registrare la provenienza verificata dei punti?')) void act('document_traits',{sources});
             }}>Registra provenienza</button>
           </details>}
-          <section className="space-y-2 rounded-xl border border-slate-800 p-3">
+          <section className={`${silphPanel} space-y-2 p-3`}>
             <h3 className="font-bold text-cyan-200">Punti da distribuire</h3>
             <p>{Object.entries(buckets).map(([key,label]) => `${label} ${data.pending[key as keyof ProgressionPending]}`).join(' · ')}</p>
             {pokemonId && <button type="button" className={secondary} disabled={busy || !data.rank || !hasAllocated || (data.points ?? 0)<(data.rank?.retrainCost ?? 0)}
@@ -239,26 +209,33 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
                 if (!max) return null;
                 const keys = bucket === 'skills' ? skills : bucket === 'social' ? ['tough','cool','beauty','cute','clever'] : Object.keys(data.values.attributes);
                 const spent = Object.values(allocation[bucket]).reduce((sum,n) => sum+n,0);
-                return <fieldset key={name} className="rounded-xl border border-slate-800 p-3">
-                  <legend className="px-1 text-sm">{label} · residui {max-spent}</legend>
+                return <fieldset key={name} className={`${silphPanel} p-3`}>
+                  <legend className="px-2 font-mono text-sm text-cyan-200">{label} · {max - spent} da assegnare</legend>
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{keys.map((key) => {
                     const start = (data.values[bucket][key] ?? 0) - (retrain ? data.allocated[bucket]?.[key] ?? 0 : 0);
                     const cap = bucket === 'attributes' ? data.limits[key] : bucket === 'skills' ? data.rank?.skillCap : undefined;
-                    return <label key={key} className="text-xs">
-                      {labels[key] ?? (skills.includes(key as typeof skills[number]) ? skillLabel(key as typeof skills[number]) : key)} · {start} → {start+(allocation[bucket][key] ?? 0)}{cap != null && ` / ${cap}`}
-                      <input className={`${field} block w-full`} type="number" min={0} max={cap == null ? max : Math.max(0,cap-start)} disabled={preview || bucket==='attributes' && cap==null}
-                        value={allocation[bucket][key] ?? 0} onChange={(event) => setAllocation({...allocation,[bucket]:{...allocation[bucket],[key]:Number(event.target.value)}})} />
-                    </label>;
+                    const added = allocation[bucket][key] ?? 0;
+                    const limit = Math.max(0, Math.min(max - spent + added, cap == null ? max : cap - start));
+                    const fieldLabel = labels[key] ?? (skills.includes(key as typeof skills[number]) ? skillLabel(key as typeof skills[number]) : key);
+                    return <div key={key} className="min-w-0 rounded-xl border border-slate-800 bg-slate-900 p-2">
+                      <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-1 font-mono text-xs">
+                        <span className="break-words text-slate-300">{fieldLabel}</span>
+                        <span className="text-cyan-200">{added ? `${start} → ${start + added}` : start}{cap != null && ` / ${cap}`}</span>
+                      </div>
+                      <NumberStepper hideLabel label={`Punti per ${fieldLabel}`} value={added} min={0} max={limit}
+                        disabled={busy || preview || (bucket === 'attributes' && cap == null)}
+                        onChange={(value) => setAllocation({ ...allocation, [bucket]: { ...allocation[bucket], [key]: Math.trunc(value ?? 0) } })} />
+                    </div>;
                   })}</div>
                 </fieldset>;
               })}
               {retrain && !preview ? <button type="button" className={secondary} onClick={() => setPreview(true)}>Anteprima Re-Training</button> :
                 <button type="button" disabled={busy || !Object.values(allocation).some((values) => Object.values(values).some(Boolean))}
-                  className={silphPrimary} onClick={() => void act(retrain ? 'retrain' : 'allocate',{allocation})}>{retrain ? 'Conferma Re-Training' : 'Assegna punti'}</button>}
+                  className={silphAction} onClick={() => void act(retrain ? 'retrain' : 'allocate',{allocation})}>{retrain ? 'Conferma Re-Training' : 'Assegna punti'}</button>}
             </>}
           </section>
           {pokemonId && <>
-            <section className="space-y-2 rounded-xl border border-slate-800 p-3">
+            <section className={`${silphPanel} space-y-2 p-3`}>
               <h3 className="font-bold text-cyan-200">Apprendimento e Over-Ranking</h3>
               <p className="text-sm text-slate-300">{known.map((entry) => entry.move_name + (entry.learning_source==='over_rank' ? ' (Over-Ranking)' : '')).join(', ') || 'Nessuna mossa conosciuta'}</p>
               <select className={field} aria-label="Modalità di apprendimento" value={moveMode} onChange={(e) => { setMoveMode(e.target.value as typeof moveMode); setMoveId(0); }}>
@@ -275,7 +252,7 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
               {data.freeMoveRank != null && <button type="button" className={secondary} disabled={busy}
                 onClick={() => { if (window.confirm('Terminare l’apprendimento gratuito di questo Rank Up?')) void act('finish_rank_up'); }}>Chiudi apprendimento del rango</button>}
               <p className="text-sm text-slate-400">{balance(selectedMove?.cost)}{missing(selectedMove) && ` · ${missing(selectedMove)}`}</p>
-              <button type="button" className={silphPrimary} disabled={busy || Boolean(missing(selectedMove)) || needsForget && !forget && !(moveMode==='over' && previousOver)}
+              <button type="button" className={silphAction} disabled={busy || Boolean(missing(selectedMove)) || needsForget && !forget && !(moveMode==='over' && previousOver)}
                 onClick={() => void act('learn',{moveId,forgetMoveId:freeMove ? 0 : forget,expectedCost:selectedMove?.cost})}>{moveMode==='over' ? 'Conferma Over-Ranking' : 'Impara mossa'}</button>
               {needsForget && !forget && !(moveMode==='over' && previousOver) && <p className="text-sm text-slate-400">Al limite delle mosse occorre liberare un posto.</p>}
               {Boolean(data.technicalMoves?.length) && <div className="flex flex-wrap gap-2">
@@ -292,7 +269,7 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
                 <button type="button" className={secondary} disabled={busy || !tutor || needsForget && !forget} onClick={() => void act('tutor',{moveId:tutor,forgetMoveId:forget})}>Autorizza mossa</button>
               </div>}
             </section>
-            <section className="space-y-2 rounded-xl border border-slate-800 p-3">
+            <section className={`${silphPanel} space-y-2 p-3`}>
               <h3 className="font-bold text-cyan-200">Evoluzione</h3>
               {data.evolutions?.length ? <select className={field} aria-label="Evoluzione disponibile" value={evolution || data.readyEvolution || 0}
                 onChange={(e) => {setEvolution(Number(e.target.value));setItem(0);setConfirmed(false);}}>
@@ -310,7 +287,7 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
                       <option value={0}>Seleziona strumento</option>{option.items.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
                     </select>}
                     <label className="ml-2 text-sm"><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} /> Condizioni narrative verificate</label>
-                    <button type="button" className={silphPrimary} disabled={busy || !confirmed || option.items.length>0 && !item || Boolean(option.reason)}
+                    <button type="button" className={silphAction} disabled={busy || !confirmed || option.items.length>0 && !item || Boolean(option.reason)}
                       onClick={() => void act('evolve',{speciesId:option.id,inventoryId:item,conditionsConfirmed:true})}>Autorizza evoluzione</button>
                   </>}
                 </>;
@@ -339,14 +316,14 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
                 <select className={field} aria-label="Skill di allenamento" value={skill} onChange={(e) => setSkill(e.target.value)}>
                   {(data.training?.phase==='trainer' ? trainerSkillGroups : pokemonSkillGroups).flatMap((group) => group.keys).map((key) => <option key={key} value={key}>{skillLabel(key)}</option>)}
                 </select>
-                <button type="button" className={silphPrimary} disabled={busy}
+                <button type="button" className={silphAction} disabled={busy}
                   onClick={() => void act('train_roll',{phase:data.training?.phase,attempt:data.training?.rolls.length,attribute,skill})}>Tira la prova</button>
               </div>}
               {data.training?.rolls.map((entry,index) => <p key={index} className="font-mono text-sm">Prova {index+1} · {entry.dice.join(', ')} · {entry.successes} successi {entry.bonus ? `+ ${entry.bonus} bonus` : ''}</p>)}
               {data.training?.phase==='complete' && <p>Sessione conclusa · {data.training.earned} TP</p>}
               {data.training?.phase==='failed' && <p>Sessione conclusa dopo due tentativi.</p>}
             </section>}
-            {Boolean(data.history?.length) && <details className="rounded-xl border border-slate-800 p-3">
+            {Boolean(data.history?.length) && <details className={`${silphPanel} p-3`}>
               <summary className="cursor-pointer">Storico TP</summary>
               {data.history?.map((entry,index) => <p key={index} className="py-1 text-sm">{entry.createdAt} · {entry.action} · {entry.delta} TP · saldo {entry.balance}</p>)}
             </details>}
@@ -386,7 +363,7 @@ export function ProgressionRulesPanel() {
     <label className="block">Difese della campagna <select className={field} value={mode} onChange={(e) => setMode(e.target.value)}>
       <option value="tabletop">Tabletop · entrambe da Vitalità</option><option value="separate">Separata · Difesa speciale da Intuizione</option>
     </select></label>
-    <details className="rounded-xl border border-slate-800 p-3">
+    <details className={`${silphPanel} p-3`}>
       <summary className="cursor-pointer">Compatibilità MT e TR verificata dal Master</summary>
       <div className="mt-2 flex flex-wrap gap-2">
         <select className={field} aria-label="Supporto" value={draft.type} onChange={(e) => setDraft({...draft,type:e.target.value as TechnicalRule['type']})}>
@@ -403,7 +380,7 @@ export function ProgressionRulesPanel() {
       {technical.map((rule,index) => <p key={index} className="mt-2 text-sm">{describe(rule)} <button type="button" className={secondary}
         onClick={() => setTechnical(technical.filter((_,i) => i!==index))}>Rimuovi</button></p>)}
     </details>
-    <button type="button" className={silphPrimary} disabled={busy} onClick={async () => {
+    <button type="button" className={silphAction} disabled={busy} onClick={async () => {
       setBusy(true);
       try { await apiRequest('/api/progression/rules',{method:'PUT',body:{defenseMode:mode,technicalMoves:technical}});setStatus('Regole salvate.'); }
       catch (error) {setStatus(String(error));} finally {setBusy(false);}
