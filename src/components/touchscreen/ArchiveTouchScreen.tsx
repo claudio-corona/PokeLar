@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Copy, Download, Eye, FolderArchive, RefreshCw, Search } from 'lucide-react';
+import { ArrowLeft, Download, Eye, FolderArchive, RefreshCw, Search, Share2, X } from 'lucide-react';
 import {
   copyArchiveDocumentInDb, fetchAuthorizedMediaBlobUrl, fetchMyArchiveDocumentsFromDb, fetchMyTrainerFromCloudDb, fetchTrainerPeersFromDb
 } from '../../services/cloudDbClient';
@@ -93,7 +93,7 @@ export function ArchiveTouchScreen({ onBack, onLaunchTest, onLaunchCustomDice }:
           </div>
           <button aria-label="Anteprima" onClick={() => open(doc)}><Eye size={18} /></button>
           {doc.fileUrl && <button aria-label="Scarica" onClick={() => open(doc, true)}><Download size={18} /></button>}
-          <button aria-label="Invia una copia" onClick={async () => {
+          {doc.canShare && <button aria-label={`Condividi ${doc.title}`} onClick={async () => {
             setCopy(doc);
             setRecipient('');
             setPeers([]);
@@ -104,7 +104,7 @@ export function ArchiveTouchScreen({ onBack, onLaunchTest, onLaunchCustomDice }:
               setPeers(trainers.filter((trainer) => trainer.id !== own?.trainerId));
             } catch (error) { setStatus(String(error)); }
             finally { setLoadingRecipients(false); }
-          }} disabled={sending || loadingRecipients}><Copy size={18} /></button>
+          }} disabled={sending || loadingRecipients}><Share2 size={18} /></button>}
         </article>
       ))}
       {preview && <div className="space-y-2 rounded border border-amber-500/30 bg-slate-950 p-3">
@@ -113,26 +113,50 @@ export function ArchiveTouchScreen({ onBack, onLaunchTest, onLaunchCustomDice }:
           preview.url && preview.doc.contentType === 'application/pdf' ? <iframe title={preview.doc.title} className="h-80 w-full" src={preview.url} /> :
             <p className="whitespace-pre-wrap">{preview.doc.contentText || preview.doc.description || 'File disponibile per il download.'}</p>}
       </div>}
-      {copy && <form className="flex flex-wrap items-center gap-2 rounded border border-amber-500/30 p-3" onSubmit={async (event) => {
-        event.preventDefault();
-        const target = peers.find((peer) => String(peer.id) === recipient);
-        if (!target || sending) return;
-        setSending(true);
-        setStatus('');
-        try {
-          await copyArchiveDocumentInDb(copy.id, target.id);
-          setCopy(undefined);
-          setStatus(`Copia inviata a ${target.name}.`);
-        } catch (error) { setStatus(String(error)); }
-        finally { setSending(false); }
-      }}>
-        <label>Copia per <select required disabled={sending || loadingRecipients} className="bg-slate-900 p-1" value={recipient} onChange={(e) => setRecipient(e.target.value)}>
-          <option value="">{loadingRecipients ? 'Caricamento…' : 'Seleziona destinatario'}</option>
-          {peers.map((peer) => <option key={peer.id} value={peer.id}>{peer.name}</option>)}
-        </select></label>
-        <button type="submit" disabled={!recipient || sending || loadingRecipients} className="text-amber-300 disabled:opacity-50">{sending ? 'Invio…' : 'Invia copia'}</button>
-        <button type="button" disabled={sending || loadingRecipients} onClick={() => setCopy(undefined)}>Annulla</button>
-      </form>}
+      {copy && <div className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-3">
+        <form role="dialog" aria-modal="true" aria-labelledby="archive-share-title"
+          className="flex max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-cyan-500/50 bg-slate-900 shadow-2xl"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            const target = peers.find((peer) => String(peer.id) === recipient);
+            if (!target || sending) return;
+            setSending(true);
+            setStatus('');
+            try {
+              await copyArchiveDocumentInDb(copy.id, target.id);
+              setCopy(undefined);
+              setStatus(`Documento condiviso con ${target.name}.`);
+            } catch (error) { setStatus(String(error)); }
+            finally { setSending(false); }
+          }}>
+          <header className="flex items-center justify-between border-b border-slate-800 bg-slate-950 px-5 py-4">
+            <h3 id="archive-share-title" className="flex items-center gap-2 font-semibold"><Share2 className="text-cyan-300" size={19} /> Condividi documento</h3>
+            <button type="button" aria-label="Chiudi" disabled={sending} onClick={() => setCopy(undefined)}><X size={19} /></button>
+          </header>
+          <div className="space-y-3 overflow-auto p-5">
+            <div className="rounded-xl border border-slate-800 bg-slate-950 p-3">
+              <strong>{copy.title}</strong>
+              <p className="text-sm text-slate-400">Il destinatario potrà aprire lo stesso documento in ARCHIVE.</p>
+            </div>
+            <fieldset>
+              <legend className="font-medium text-cyan-200">Allenatore destinatario</legend>
+              <div className="mt-2 grid max-h-56 gap-1.5 overflow-y-auto">
+                {peers.map((peer) => <label key={peer.id} className={`flex items-center justify-between rounded-xl border px-3 py-2 text-sm ${recipient === String(peer.id) ? 'border-cyan-400 bg-cyan-950/70' : 'border-slate-800 bg-slate-950'}`}>
+                  {peer.name}
+                  <input required name="recipient" type="radio" checked={recipient === String(peer.id)} disabled={sending}
+                    className="accent-cyan-400" onChange={() => setRecipient(String(peer.id))} />
+                </label>)}
+              </div>
+              {!peers.length && <p className="text-sm text-slate-400">{loadingRecipients ? 'Caricamento…' : 'Nessun destinatario disponibile'}</p>}
+            </fieldset>
+            {status && <p role="status" className="text-sm text-amber-200">{status}</p>}
+          </div>
+          <footer className="flex justify-end gap-3 border-t border-slate-800 bg-slate-950 px-5 py-4">
+            <button type="button" disabled={sending} className="rounded-xl bg-slate-800 px-4 py-2" onClick={() => setCopy(undefined)}>Annulla</button>
+            <button type="submit" disabled={!recipient || sending || loadingRecipients} className="rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 px-4 py-2 font-bold text-slate-950 disabled:opacity-50">{sending ? 'Invio…' : 'Condividi accesso'}</button>
+          </footer>
+        </form>
+      </div>}
       {(onLaunchTest || onLaunchCustomDice) && <button className="rounded border border-amber-500/30 px-3 py-2 text-amber-300" onClick={() => {
         if (onLaunchCustomDice) onLaunchCustomDice('Consultazione Memoria ARCHIVE & Documenti', 4, 'ARCHIVE');
         else onLaunchTest?.('ARCHIVE');

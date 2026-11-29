@@ -13,14 +13,14 @@ import { SilphDatasheetModal } from './components/SilphDatasheetModal';
 import { DiceSimulatorModal } from './components/DiceSimulatorModal';
 import { MasterAdminModal } from './components/MasterAdminModal';
 import { hasSecretBlackModule } from './utils/pokemonHelpers';
-import type { BorsaItem, CloudTrainerBundle, PokedexEntry, PokemonMember, PokelarSheetConfig, TrainerStatus } from './types/pokelar';
+import type { BorsaItem, CloudTrainerBundle, DexScanInput, PokedexEntry, PokemonMember, PokelarSheetConfig, TrainerStatus } from './types/pokelar';
 import {
   AuthUser, AuthGateState, initAuth, googleSignIn, logout, getInitialAssignedTrainerBundle, getBackendSessionToken, refreshSessionMe
 } from './services/googleAuth';
 import type { MasterEncyclopediasData } from './services/masterCatalog';
 import {
   fetchMasterBootstrapFromCloudDb, fetchMyTrainerFromCloudDb, syncMyTrainerToCloudDb,
-  upsertMyPokedexEntryInDb, invalidateCloudMasterCache
+  upsertMyPokedexEntryInDb, logDexScanInDb, invalidateCloudMasterCache
 } from './services/cloudDbClient';
 import { pokelarAudio } from './utils/audio';
 import { mapModuleIdToScreenApp, resetModuleRolls } from './utils/moduleRollStore';
@@ -268,18 +268,32 @@ export default function App() {
     setDiceModalOpen(true);
   };
 
-  const updatePokedex = async (dexNumber: string, field: 'seen' | 'caught', speciesId?: number) => {
-    const entry = pokedexEntries.find((item) => speciesId ? item.speciesId === speciesId : item.dexNumber === dexNumber);
-    if (!entry || !user?.trainerId) return;
-    const seen = field === 'seen' ? !entry.seen : (!entry.caught || entry.seen);
-    const caught = field === 'caught' ? !entry.caught : (seen && entry.caught);
-    try {
-      await upsertMyPokedexEntryInDb({ speciesId: entry.speciesId, dexNumber, seen, caught, notes: entry.notes });
-      pokelarAudio.playSuccessChirp();
+  const applyPokedexResult = async (session: string | null, result: {
+    trainerId: number | null;
+    entry: CloudTrainerBundle['pokedexUpdates'][number] | null;
+  }) => {
+    if (!session || session !== getBackendSessionToken() || !result.entry) return;
+    const { entry } = result;
+    if (trainerStatus?.id !== result.trainerId) {
       await refreshTrainer();
-    } catch (error) {
-      setDataError(String(error));
+      return;
     }
+    setPokedexUpdates((previous) => [
+      ...previous.filter((row) => row.speciesId !== entry.speciesId), entry,
+    ]);
+  };
+
+  const updatePokedex = async (entry: PokedexEntry, field: 'seen' | 'caught', value: boolean) => {
+    const session = getBackendSessionToken();
+    await applyPokedexResult(session, await upsertMyPokedexEntryInDb({
+      speciesId: entry.speciesId, dexNumber: entry.dexNumber, name: entry.name, field, value,
+    }));
+    pokelarAudio.playSuccessChirp();
+  };
+
+  const recordDexScan = async (scan: DexScanInput) => {
+    const session = getBackendSessionToken();
+    await applyPokedexResult(session, await logDexScanInDb(scan));
   };
 
   const activePokemonCount = pokemonSquad.filter((p) => {
@@ -391,8 +405,8 @@ export default function App() {
 
             onLaunchCustomDice={handleLaunchCustomDice}
             pokedexEntries={pokedexEntries}
-            onTogglePokedexSeen={(dex, speciesId) => { void updatePokedex(dex, 'seen', speciesId); }}
-            onTogglePokedexCaught={(dex, speciesId) => { void updatePokedex(dex, 'caught', speciesId); }}
+            onUpdatePokedex={updatePokedex}
+            onRecordDexScan={recordDexScan}
             user={user}
             accessToken={null}
 

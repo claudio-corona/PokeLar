@@ -273,6 +273,7 @@ CREATE TABLE IF NOT EXISTS `trainer_pokemon` (
   `attr_limits_json` LONGTEXT NULL,
   `social_stats_json` LONGTEXT NULL,
   `skills_json` LONGTEXT NULL,
+  `training_points` INT UNSIGNED NOT NULL DEFAULT 0,
   `modifiers_json` LONGTEXT NULL,
   `type_matchups_json` LONGTEXT NULL,
   `evolution_line` TEXT NULL,

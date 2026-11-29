@@ -1,3 +1,4 @@
+import { trainerSkillEntries } from '../../data/pokeroleSkills';
 import { useState, useEffect } from 'react';
 import { 
   Heart, 
@@ -150,39 +151,11 @@ export function StatusTouchScreen({
     clever: 0
   };
 
-  const rawSkills = trainerStatus?.skills || ({} as any);
-
   const activeAvatar = customAvatar === undefined ? trainerStatus?.imageUrl : customAvatar;
   const hpPercent = hpMax > 0 ? Math.round((hp / hpMax) * 100) : 100;
   const willPercent = willMax > 0 ? Math.round((will / willMax) * 100) : 100;
 
-  // 5 Categories Template: FIGHT (4), SURVIVE (4), SOCIAL (4), KNOW (4), EXTRA
-  const skillList: TrainerSkillEntry[] = (trainerStatus?.skillList && trainerStatus.skillList.length > 0)
-    ? trainerStatus.skillList
-    : [
-        // 1. FIGHT (4)
-        { name: 'Rissa (Brawl)', key: 'brawl', value: rawSkills.brawl ?? 0, category: 'FIGHT', baseAttrName: 'STR', baseAttrVal: stats.strength },
-        { name: 'Scontro (Clash)', key: 'clash', value: rawSkills.clash ?? 0, category: 'FIGHT', baseAttrName: 'STR', baseAttrVal: stats.strength },
-        { name: 'Schivata (Evasion)', key: 'evasion', value: rawSkills.evasion ?? 0, category: 'FIGHT', baseAttrName: 'DEX', baseAttrVal: stats.dexterity },
-        { name: 'Atletica (Athletic)', key: 'athletic', value: rawSkills.athletic ?? 0, category: 'FIGHT', baseAttrName: 'STR/DEX', baseAttrVal: Math.max(stats.strength, stats.dexterity) },
-        // 2. SURVIVE (4)
-        { name: 'Allerta (Alert)', key: 'alert', value: rawSkills.alert ?? 0, category: 'SURVIVE', baseAttrName: 'INS', baseAttrVal: stats.insight },
-        { name: 'Furtività (Stealth)', key: 'stealth', value: rawSkills.stealth ?? 0, category: 'SURVIVE', baseAttrName: 'DEX', baseAttrVal: stats.dexterity },
-        { name: 'Natura (Nature)', key: 'nature', value: rawSkills.nature ?? 0, category: 'SURVIVE', baseAttrName: 'INS', baseAttrVal: stats.insight },
-        { name: 'Sopravvivenza (Survival)', key: 'survival', value: 0, category: 'SURVIVE', baseAttrName: 'INS', baseAttrVal: stats.insight },
-        // 3. SOCIAL (4)
-        { name: 'Fascino (Charm)', key: 'charm', value: rawSkills.charm ?? 0, category: 'SOCIAL', baseAttrName: 'CUT', baseAttrVal: socialStats.cute },
-        { name: 'Etichetta (Etiquette)', key: 'etiquette', value: rawSkills.etiquette ?? 0, category: 'SOCIAL', baseAttrName: 'INS', baseAttrVal: stats.insight },
-        { name: 'Intimidire (Intimidate)', key: 'intimidate', value: rawSkills.intimidate ?? 0, category: 'SOCIAL', baseAttrName: 'STR/TOU', baseAttrVal: Math.max(stats.strength, socialStats.tough) },
-        { name: 'Esibirsi (Perform)', key: 'perform', value: rawSkills.perform ?? 0, category: 'SOCIAL', baseAttrName: 'BEA', baseAttrVal: socialStats.beauty },
-        // 4. KNOW (4)
-        { name: 'Tattica (Tactics)', key: 'tactics', value: 0, category: 'KNOW', baseAttrName: 'INS', baseAttrVal: stats.insight },
-        { name: 'Scienza (Science)', key: 'science', value: 0, category: 'KNOW', baseAttrName: 'INS', baseAttrVal: stats.insight },
-        { name: 'Medicina (Medicine)', key: 'medicine', value: 0, category: 'KNOW', baseAttrName: 'INS', baseAttrVal: stats.insight },
-        { name: 'Conoscenza Pokémon (Lore)', key: 'lore', value: 0, category: 'KNOW', baseAttrName: 'INS', baseAttrVal: stats.insight },
-        // 5. EXTRA
-        { name: 'Meccanica & Craft', key: 'craft', value: 0, category: 'EXTRA', baseAttrName: 'INS', baseAttrVal: stats.insight }
-      ];
+  const skillList = trainerSkillEntries(trainerStatus);
 
   const fightSkills = skillList.filter((s) => s.category === 'FIGHT');
   const surviveSkills = skillList.filter((s) => s.category === 'SURVIVE');
@@ -681,6 +654,7 @@ export function StatusTouchScreen({
                 return (
                   <button
                     key={sk.key}
+                    disabled={pool < 1}
                     onClick={() => {
                       if (onLaunchCustomDice) {
                         onLaunchCustomDice(`Prova ${sk.name} (Pool: ${pool}d6)`, pool, 'status');
@@ -690,8 +664,7 @@ export function StatusTouchScreen({
                   >
                     <span className="text-slate-300 group-hover:text-rose-300 text-[11px] truncate">{sk.name}</span>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="text-[10px] text-rose-400 font-bold">{pool}d6</span>
-                      <span className="text-[10px] text-slate-400 font-normal">({sk.value})</span>
+                      <span className="text-[10px] text-rose-400 font-bold">{sk.baseAttrName} {sk.baseAttrVal} + {sk.name} {sk.value} = {pool}d6</span>
                     </div>
                   </button>
                 );
@@ -718,6 +691,7 @@ export function StatusTouchScreen({
                 return (
                   <button
                     key={sk.key}
+                    disabled={pool < 1}
                     onClick={() => {
                       if (onLaunchCustomDice) {
                         onLaunchCustomDice(`Prova ${sk.name} (Pool: ${pool}d6)`, pool, 'status');
@@ -727,8 +701,7 @@ export function StatusTouchScreen({
                   >
                     <span className="text-slate-300 group-hover:text-emerald-300 text-[11px] truncate">{sk.name}</span>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="text-[10px] text-emerald-400 font-bold">{pool}d6</span>
-                      <span className="text-[10px] text-slate-400 font-normal">({sk.value})</span>
+                      <span className="text-[10px] text-emerald-400 font-bold">{sk.baseAttrName} {sk.baseAttrVal} + {sk.name} {sk.value} = {pool}d6</span>
                     </div>
                   </button>
                 );
@@ -755,6 +728,7 @@ export function StatusTouchScreen({
                 return (
                   <button
                     key={sk.key}
+                    disabled={pool < 1}
                     onClick={() => {
                       if (onLaunchCustomDice) {
                         onLaunchCustomDice(`Prova ${sk.name} (Pool: ${pool}d6)`, pool, 'status');
@@ -764,8 +738,7 @@ export function StatusTouchScreen({
                   >
                     <span className="text-slate-300 group-hover:text-amber-300 text-[11px] truncate">{sk.name}</span>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="text-[10px] text-amber-400 font-bold">{pool}d6</span>
-                      <span className="text-[10px] text-slate-400 font-normal">({sk.value})</span>
+                      <span className="text-[10px] text-amber-400 font-bold">{sk.baseAttrName} {sk.baseAttrVal} + {sk.name} {sk.value} = {pool}d6</span>
                     </div>
                   </button>
                 );
@@ -792,6 +765,7 @@ export function StatusTouchScreen({
                 return (
                   <button
                     key={sk.key}
+                    disabled={pool < 1}
                     onClick={() => {
                       if (onLaunchCustomDice) {
                         onLaunchCustomDice(`Prova ${sk.name} (Pool: ${pool}d6)`, pool, 'status');
@@ -801,8 +775,7 @@ export function StatusTouchScreen({
                   >
                     <span className="text-slate-300 group-hover:text-sky-300 text-[11px] truncate">{sk.name}</span>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="text-[10px] text-sky-400 font-bold">{pool}d6</span>
-                      <span className="text-[10px] text-slate-400 font-normal">({sk.value})</span>
+                      <span className="text-[10px] text-sky-400 font-bold">{sk.baseAttrName} {sk.baseAttrVal} + {sk.name} {sk.value} = {pool}d6</span>
                     </div>
                   </button>
                 );
@@ -829,6 +802,7 @@ export function StatusTouchScreen({
                 return (
                   <button
                     key={sk.key}
+                    disabled={pool < 1}
                     onClick={() => {
                       if (onLaunchCustomDice) {
                         onLaunchCustomDice(`Prova ${sk.name} (Pool: ${pool}d6)`, pool, 'status');
@@ -838,8 +812,7 @@ export function StatusTouchScreen({
                   >
                     <span className="text-slate-300 group-hover:text-purple-300 text-[11px] truncate">{sk.name}</span>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="text-[10px] text-purple-400 font-bold">{pool}d6</span>
-                      <span className="text-[10px] text-slate-400 font-normal">({sk.value})</span>
+                      <span className="text-[10px] text-purple-400 font-bold">{sk.baseAttrName} {sk.baseAttrVal} + {sk.name} {sk.value} = {pool}d6</span>
                     </div>
                   </button>
                 );

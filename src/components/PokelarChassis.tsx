@@ -1,6 +1,7 @@
+import { pokemonSkillGroups, skillBaseAttributes, skillLabel, skillValue } from '../data/pokeroleSkills';
 import { useState, useEffect, useRef } from 'react';
 import { ModuleInfo, INSTALLABLE_MODULES, SECRET_BLACK_MODULE, getModuleByIdWithSecret } from '../data/modulesData';
-import type { PokemonMember, PokedexEntry, PokelarSheetConfig, BorsaItem, ItemCatalogEntry, TrainerStatus } from '../types/pokelar';
+import type { DexScanInput, PokemonMember, PokedexEntry, PokelarSheetConfig, BorsaItem, ItemCatalogEntry, TrainerStatus } from '../types/pokelar';
 import { getPokemonSpriteUrl, hasSecretBlackModule } from '../utils/pokemonHelpers';
 import {
   ItalianItemEntry,
@@ -15,7 +16,9 @@ import {
   translatePokeroleFormulaToItalian,
   translateTypeListToItalian,
   splitMoveProperties,
-  resolvePokeroleMoveDicePool
+  normalizeMoveProperty,
+  movePropertyMeaning,
+  explainPokeroleMoveDicePool
 } from '../data/encyclopediaData';
 import {
   MovePropertyNoteEntry
@@ -117,8 +120,8 @@ interface PokelarChassisProps {
   onOpenDriveSync?: () => void;
   onLaunchCustomDice?: (actionName: string, diceCount: number, moduleId?: string) => void;
   pokedexEntries?: PokedexEntry[];
-  onTogglePokedexSeen?: (dexNumber: string, speciesId?: number) => void;
-  onTogglePokedexCaught?: (dexNumber: string, speciesId?: number) => void;
+  onUpdatePokedex?: (entry: PokedexEntry, field: 'seen' | 'caught', value: boolean) => Promise<void>;
+  onRecordDexScan?: (input: DexScanInput) => Promise<void>;
   user?: any;
   accessToken?: string | null;
   spreadsheetId?: string | null;
@@ -162,8 +165,8 @@ export function PokelarChassis({
   onOpenDriveSync,
   onLaunchCustomDice,
   pokedexEntries = [],
-  onTogglePokedexSeen,
-  onTogglePokedexCaught,
+  onUpdatePokedex,
+  onRecordDexScan,
   user,
   accessToken,
   spreadsheetId,
@@ -1489,6 +1492,17 @@ export function PokelarChassis({
                     {activeSquad.length > 0 ? (
                       <div className="space-y-3">
                         {activeSquad.map((pkmn) => {
+                          const currentStats = {
+                            ...pkmn.stats,
+                            tou: pkmn.socialStats?.tough ?? pkmn.stats?.tou,
+                            coo: pkmn.socialStats?.cool ?? pkmn.stats?.coo,
+                            bea: pkmn.socialStats?.beauty ?? pkmn.stats?.bea,
+                            cut: pkmn.socialStats?.cute ?? pkmn.stats?.cut,
+                            cle: pkmn.socialStats?.clever ?? pkmn.stats?.cle,
+                            will: pkmn.willCurrent,
+                            happiness: /^\d+$/.test(String(pkmn.happiness)) ? Number(pkmn.happiness) : undefined,
+                            loyalty: /^\d+$/.test(String(pkmn.loyalty)) ? Number(pkmn.loyalty) : undefined,
+                          };
                           const currentTab = pokemonCardTab[pkmn.id] || 'stats';
                           const hpPercent = pkmn.hpPercent ?? 100;
                           const spriteUrl = getPokemonSpriteUrl(pkmn.dexNumber || pkmn.species || pkmn.name);
@@ -1870,11 +1884,7 @@ export function PokelarChassis({
 
                                 const propMeaningMap = new Map<string, string>();
                                 legendEntries.forEach((e) => {
-                                  const norm = e.label
-                                    .normalize('NFD')
-                                    .replace(/[\u0300-\u036f]/g, '')
-                                    .trim()
-                                    .toLowerCase();
+                                  const norm = normalizeMoveProperty(e.label);
                                   if (norm && !propMeaningMap.has(norm)) propMeaningMap.set(norm, e.comment);
                                 });
 
@@ -1962,13 +1972,13 @@ export function PokelarChassis({
                                         const rawSheetDmgFormula = translatePokeroleFormulaToItalian(move.damageFormula ?? undefined);
 
                                         const accFormulaDisplay =
+                                          rawSheetAccFormula ||
                                           matched?.accuracyFormula ||
                                           [matched?.accuracyStat, matched?.accuracySkill].filter(Boolean).join(' + ') ||
-                                          rawSheetAccFormula ||
                                           (move.accuracyDice ? `${move.accuracyDice}d6` : '--');
 
                                         const dmgFormulaDisplay =
-                                          matched?.damageFormula ||
+                                          rawSheetDmgFormula || matched?.damageFormula ||
                                           ((displayCategory === 'Stato' || displayCategory === 'Supporto')
                                             ? 'Nessun danno'
                                             : [
@@ -1979,28 +1989,21 @@ export function PokelarChassis({
                                               ]
                                                 .filter(Boolean)
                                                 .join(' + ') ||
-                                              rawSheetDmgFormula ||
                                               (matched?.power !== undefined ? String(matched.power) : move.damageDice ? `${move.damageDice}d6` : '--'));
 
-                                        const resolvedAccDice =
-                                          resolvePokeroleMoveDicePool({
-                                            formula: matched?.accuracyFormula || move.accuracyFormula || undefined,
-                                            statHint: matched?.accuracyStat,
-                                            skillHint: matched?.accuracySkill,
-                                            stats: pkmn.stats,
-                                            skills: pkmn.skills
-                                          }) ?? (matched?.sourcePage ? null : move.accuracyDice || null);
-
-                                        const resolvedDmgDice =
-                                          (displayCategory === 'Stato' || displayCategory === 'Supporto')
-                                            ? null
-                                            : resolvePokeroleMoveDicePool({
-                                                formula: matched?.damageFormula || move.damageFormula || undefined,
-                                                statHint: matched?.damageStat,
-                                                powerHint: matched?.power,
-                                                stats: pkmn.stats,
-                                                skills: pkmn.skills
-                                              }) ?? (matched?.sourcePage ? null : move.damageDice || null);
+                                        const accuracyFormula = move.accuracyFormula || matched?.accuracyFormula;
+                                        const damageFormula = move.damageFormula || matched?.damageFormula;
+                                        const precision = explainPokeroleMoveDicePool({
+                                          formula: accuracyFormula, statHint: matched?.accuracyStat, skillHint: matched?.accuracySkill,
+                                          stats: currentStats, skills: pkmn.skills,
+                                        });
+                                        const damage = (displayCategory === 'Stato' || displayCategory === 'Supporto') ? null :
+                                          explainPokeroleMoveDicePool({
+                                            formula: damageFormula, statHint: matched?.damageStat, powerHint: matched?.power,
+                                            stats: currentStats, skills: pkmn.skills,
+                                          });
+                                        const resolvedAccDice = precision?.total ?? (!accuracyFormula && !matched?.accuracyStat ? move.accuracyDice : null);
+                                        const resolvedDmgDice = damage?.total ?? (!damageFormula && !matched?.damageStat && displayCategory !== 'Stato' && displayCategory !== 'Supporto' ? move.damageDice : null);
 
                                         const propTokens = splitMoveProperties(matched?.properties);
                                         const displayDescription = matched?.description;
@@ -2114,12 +2117,7 @@ export function PokelarChassis({
                                               <div className="space-y-1">
                                                 <div className="flex flex-wrap items-center gap-1">
                                                   {propTokens.map((prop, pIdx) => {
-                                                    const normProp = prop
-                                                      .normalize('NFD')
-                                                      .replace(/[\u0300-\u036f]/g, '')
-                                                      .trim()
-                                                      .toLowerCase();
-                                                    const meaning = propMeaningMap.get(normProp);
+                                                    const meaning = movePropertyMeaning(prop, propMeaningMap);
                                                     const propKey = `${pkmn.id}::${mIdx}::${prop}::${pIdx}`;
                                                     const isExpanded = expandedPokemonMovePropKey === propKey;
                                                     return (
@@ -2149,12 +2147,7 @@ export function PokelarChassis({
                                                 {propTokens.map((prop, pIdx) => {
                                                   const propKey = `${pkmn.id}::${mIdx}::${prop}::${pIdx}`;
                                                   if (expandedPokemonMovePropKey !== propKey) return null;
-                                                  const normProp = prop
-                                                    .normalize('NFD')
-                                                    .replace(/[\u0300-\u036f]/g, '')
-                                                    .trim()
-                                                    .toLowerCase();
-                                                  const meaning = propMeaningMap.get(normProp);
+                                                  const meaning = movePropertyMeaning(prop, propMeaningMap);
                                                   if (!meaning) return null;
                                                   return (
                                                     <div
@@ -2169,6 +2162,12 @@ export function PokelarChassis({
                                               </div>
                                             )}
 
+                                            {(accuracyFormula && !precision || damageFormula && !damage && displayCategory !== 'Stato' && displayCategory !== 'Supporto') && (
+                                              <p className="text-[10px] text-amber-200">
+                                                {accuracyFormula && !precision && 'Precisione da determinare. '}
+                                                {damageFormula && !damage && displayCategory !== 'Stato' && displayCategory !== 'Supporto' && !/^[-—]+$/.test(damageFormula) && 'Danno da determinare.'}
+                                              </p>
+                                            )}
                                             {/* Interactive D6 Roll Buttons */}
                                             {(resolvedAccDice || resolvedDmgDice) && (
                                               <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-900 text-[10px] font-mono">
@@ -2199,7 +2198,7 @@ export function PokelarChassis({
                                                     title="Lancia dadi D6 di Accuratezza"
                                                   >
                                                     <Dices className="w-3 h-3 text-cyan-400" />
-                                                    Lancia Acc: {accFormulaDisplay} ({resolvedAccDice}d6)
+                                                    Lancia Acc: {accuracyFormula || accFormulaDisplay} ({resolvedAccDice}d6){precision?.choices.length ? ' · ' + precision.choices.join(', ') : ''}
                                                   </button>
                                                 ) : null}
 
@@ -2230,7 +2229,7 @@ export function PokelarChassis({
                                                     title="Lancia dadi D6 di Danno"
                                                   >
                                                     <Dices className="w-3 h-3 text-rose-400" />
-                                                    Lancia Danni: {dmgFormulaDisplay} ({resolvedDmgDice}d6)
+                                                    Lancia Danni: {damageFormula || dmgFormulaDisplay} ({resolvedDmgDice}d6){damage?.choices.length ? ' · ' + damage.choices.join(', ') : ''}
                                                   </button>
                                                 ) : null}
 
@@ -2345,60 +2344,35 @@ export function PokelarChassis({
                                   </div>
 
                                   {/* Skills Table with Clickable Roll D6 */}
-                                  {pkmn.skills && (
+                                  {(
                                     <div className="space-y-1">
                                       <div className="text-[10px] font-mono text-slate-400 uppercase">
                                         Competenze (Clicca per lanciare D6):
                                       </div>
                                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-[10px] font-mono">
-                                        {Object.entries(pkmn.skills).map(([skillName, skillRank]) => {
-                                          if (skillRank === undefined || skillRank === 0) return null;
+                                        {pokemonSkillGroups.flatMap((group) => group.keys).map((key) => {
+                                          const skillName = skillLabel(key);
+                                          const skillRank = skillValue({ ...pkmn.skills }, key);
 
-                                          // Map skill to proper Pokérole primary attribute:
-                                          // Brawl, Clash, Vigor -> STR
-                                          // Acrobatics, Stealth, Evasion -> DEX
-                                          // Alert, Nature -> INS
-                                          // Channel -> SPE
-                                          // Intimidate -> STR or TOU (default STR)
-                                          const lowerSkill = skillName.toLowerCase();
-                                          let attrVal = pkmn.stats?.dex || 3;
-                                          let attrName = 'DEX';
-
-                                          if (['brawl', 'clash', 'vigor', 'forza'].includes(lowerSkill)) {
-                                            attrVal = pkmn.stats?.str || 3;
-                                            attrName = 'STR';
-                                          } else if (['alert', 'nature', 'insight', 'vigilanza'].includes(lowerSkill)) {
-                                            attrVal = pkmn.stats?.ins || 3;
-                                            attrName = 'INS';
-                                          } else if (['channel', 'special'].includes(lowerSkill)) {
-                                            attrVal = pkmn.stats?.spe || 3;
-                                            attrName = 'SPE';
-                                          } else if (['stealth', 'evasion', 'acrobatics', 'destrezza'].includes(lowerSkill)) {
-                                            attrVal = pkmn.stats?.dex || 3;
-                                            attrName = 'DEX';
-                                          } else if (['athletic', 'atletica'].includes(lowerSkill)) {
-                                            attrVal = Math.max(pkmn.stats?.str || 3, pkmn.stats?.dex || 3);
-                                            attrName = (pkmn.stats?.str || 0) >= (pkmn.stats?.dex || 0) ? 'STR' : 'DEX';
-                                          } else if (['intimidate', 'intimidire'].includes(lowerSkill)) {
-                                            attrVal = pkmn.stats?.str || 3;
-                                            attrName = 'STR';
-                                          }
-
-                                          const pool = attrVal + skillRank;
+                                          const attribute = explainPokeroleMoveDicePool({
+                                            formula: skillBaseAttributes(key).replace('/', ' o '), stats: currentStats,
+                                          });
+                                          const attrVal = attribute?.total;
+                                          const attrName = attribute?.choices[0]?.replace(/ \(.*\)$/, '') ?? translatePokeroleFormulaToItalian(skillBaseAttributes(key));
+                                          const pool = attrVal == null ? null : attrVal + skillRank;
 
                                           return (
                                             <button
-                                              key={skillName}
+                                              key={key}
+                                              disabled={!pool}
                                               onClick={() => {
-                                                if (onLaunchCustomDice) {
-                                                  onLaunchCustomDice(`${pkmn.name}: Prova ${skillName} (${attrName} ${attrVal} + Rank ${skillRank})`, pool, 'DEX');
-                                                }
+                                                if (pool) onLaunchCustomDice?.(`${pkmn.name} · ${attrName} ${attrVal} + ${skillName} ${skillRank}`, pool, 'DEX');
                                               }}
                                               className="p-1.5 rounded bg-slate-950 hover:bg-slate-850 border border-slate-800 hover:border-cyan-500/40 text-left flex items-center justify-between transition-colors"
                                             >
                                               <span className="capitalize text-slate-300">{skillName}</span>
-                                              <span className="text-cyan-400 font-bold" title={`Rank: ${skillRank} | Base ${attrName}: ${attrVal} | Pool: ${pool}d6`}>
-                                                Rank {skillRank} ({pool}d6)
+                                              <span className="text-cyan-400 font-bold" title={pool == null ? 'Attributo da compilare' : `${attrName} ${attrVal} + ${skillName} ${skillRank} = ${pool}d6`}>
+                                                {skillRank} · {pool == null ? '—' : `${pool}d6`}
                                               </span>
                                             </button>
                                           );
@@ -2879,8 +2853,8 @@ export function PokelarChassis({
                 {screenApp === 'dex' && hasDex && (
                   <DexTouchScreen
                     pokedexEntries={pokedexEntries}
-                    onToggleSeen={onTogglePokedexSeen}
-                    onToggleCaught={onTogglePokedexCaught}
+                    onUpdatePokedex={onUpdatePokedex}
+                    onRecordDexScan={onRecordDexScan}
                     onBack={() => setScreenApp('home')}
                     accessToken={accessToken}
                     masterSpreadsheetId={masterSpreadsheetId}

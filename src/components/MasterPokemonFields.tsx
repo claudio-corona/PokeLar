@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { fetchMasterBootstrapFromCloudDb, type CloudMasterBootstrap } from '../services/cloudDbClient';
 import type { PokemonAbility, PokemonMove } from '../types/pokelar';
-import { FieldGroup, masterField, RecordFields, skillGroups } from './MasterRecordFields';
+import { canonicalSkill, pokemonSkillGroups, skillLabel, skillValue } from '../data/pokeroleSkills';
+import { EditorTabs, FieldGroup, masterField, NumberStepper, RecordFields } from './MasterRecordFields';
 
 type Data = Record<string, unknown>;
 const blank = (keys: string) => Object.fromEntries(keys.split(' ').map((key) => [key, null]));
@@ -15,13 +16,13 @@ const pokemonGroups: { title: string; defaults: Data }[] = [
     statusCondition: 'Sano', hungerPercent: 100, happinessPercent: 100, happiness: null, loyalty: null,
   }},
   { title: 'Altri dettagli', defaults: {
-    heldItemName: null, heldItemId: null, heldInventoryId: null, spriteUrl: null, evolutionLine: null,
+    spriteUrl: null, evolutionLine: null,
     learnsetSummary: null, notes: null, masterNotes: null, modifiers: {},
     typeMatchups: { veryWeak: [], weak: [], resist: [], veryResisted: [], immune: [] },
   }},
 ];
 const statGroups = [
-  { key: 'stats', label: 'Attributi e statistiche', defaults: { ...blank('str dex vit spe ins acc tou coo bea cut cle def spDef evasion clashP clashS'), initiative: '' } },
+  { key: 'stats', label: 'Attributi e statistiche', defaults: { ...blank('str dex vit spe ins acc def spDef evasion clashP clashS'), initiative: '' } },
   { key: 'attrLimits', label: 'Limiti attributi', defaults: blank('strMax dexMax vitMax speMax insMax') },
   { key: 'socialStats', label: 'Statistiche sociali', defaults: blank('tough cool beauty cute clever') },
 ];
@@ -33,12 +34,13 @@ function pick(data: Data, defaults: Data): Data {
   }));
 }
 
-function CatalogPicker<T>({ label, rows, name, choose }: {
+export function CatalogPicker<T>({ label, rows, name, choose }: {
   label: string; rows: T[]; name: (entry: T) => string; choose: (entry: T) => void;
 }) {
   const [query, setQuery] = useState('');
-  const search = query.trim().toLowerCase();
-  const matches = rows.filter((entry) => name(entry).toLowerCase().includes(search));
+  const normalizeSearch = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase();
+  const search = normalizeSearch(query);
+  const matches = rows.filter((entry) => normalizeSearch(name(entry)).includes(search));
   const [limit, setLimit] = useState(12);
   return <div className="space-y-2">
     <label className="block text-sm">{label}
@@ -57,7 +59,10 @@ function CatalogPicker<T>({ label, rows, name, choose }: {
   </div>;
 }
 
-export function MasterPokemonFields({ data, onChange }: { data: Data; onChange: (data: Data) => void }) {
+export function MasterPokemonFields({ data, onChange, ownerField, spriteField }: {
+  data: Data; onChange: (data: Data) => void; ownerField: ReactNode; spriteField: ReactNode;
+}) {
+  const [tab, setTab] = useState('Generali');
   const [catalog, setCatalog] = useState<CloudMasterBootstrap['encyclopedias']>();
   const [catalogError, setCatalogError] = useState(false);
   useEffect(() => {
@@ -72,14 +77,20 @@ export function MasterPokemonFields({ data, onChange }: { data: Data; onChange: 
   const moves = (data.moves ?? []) as PokemonMove[];
   const abilities = (data.abilities ?? []) as PokemonAbility[];
   const skills = (data.skills ?? {}) as Data;
+  const socialKeys = { tough: 'tou', cool: 'coo', beauty: 'bea', cute: 'cut', clever: 'cle' };
+  const legacyStats = (data.stats ?? {}) as Data;
+  const socialStats = { ...Object.fromEntries(Object.entries(socialKeys).map(([key, legacy]) => [key, legacyStats[legacy] ?? null])), ...(data.socialStats as Data | undefined) };
   const write = (patch: Data) => onChange({ ...data, ...patch });
 
-  return <div className="space-y-4">
-    <FieldGroup title="Specie dal catalogo">
+  return <div className="space-y-3">
+    <EditorTabs tabs={['Generali', 'Attributi', 'Skill', 'Salute e TP', 'Mosse', 'Abilità', 'Strumenti', 'Note']} active={tab} onSelect={setTab} />
+    {tab === 'Generali' && ownerField}
+    {tab === 'Generali' && <FieldGroup title="Specie dal catalogo">
+      {typeof data.species === 'string' && data.species && <p className="text-sm text-cyan-200">Specie selezionata · {data.species}</p>}
       {catalogError && <p role="status" className="text-amber-200">Catalogo non disponibile. Puoi compilare la scheda manualmente.</p>}
-      <label className="block text-sm">Specie e forma
-        <select className={masterField} value={String(data.speciesId ?? '')} onChange={(event) => {
-          const entry = catalog?.species.find((species) => species.id === Number(event.target.value));
+      <CatalogPicker label="Cerca specie o numero Pokédex" rows={catalog?.species ?? []}
+        name={(entry) => `${entry.dexNumber} · ${entry.formName || entry.catalogName || entry.name}`}
+        choose={(entry) => {
           if (entry) {
             const previous = catalog?.species.find((species) => species.id === data.speciesId);
             const inheritedName = entry.catalogName || entry.name;
@@ -111,44 +122,34 @@ export function MasterPokemonFields({ data, onChange }: { data: Data; onChange: 
             }
             write(patch);
           }
-          else write({ speciesId: null });
-        }}>
-          <option value="">Inserimento manuale</option>
-          {data.speciesId != null && !catalog?.species.some((species) => species.id === data.speciesId) &&
-            <option value={String(data.speciesId)}>{String(data.species ?? data.speciesId)}</option>}
-          {catalog?.species.map((entry) => <option key={entry.id} value={entry.id}>
-            {entry.dexNumber} · {entry.formName || entry.catalogName || entry.name}
-          </option>)}
-        </select>
-      </label>
-    </FieldGroup>
-    {pokemonGroups.slice(0, 2).map((group) => <FieldGroup key={group.title} title={group.title}>
-      <RecordFields data={pick(data, group.defaults)} onChange={(patch) => write({ ...patch, ...(patch.species !== data.species ? { speciesId: null } : {}) })} />
-    </FieldGroup>)}
-    {statGroups.map(({ key, label, defaults }) => <FieldGroup key={key} title={label}>
-      <RecordFields data={{ ...defaults, ...(data[key] as Data | undefined) }}
-        onChange={(value) => write({ [key]: Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== null)) })} />
-    </FieldGroup>)}
-    <FieldGroup title="Skill Pokémon">
-      {[...skillGroups, { label: 'Skill aggiuntive', keys: ['channel', 'clash', 'charm',
-        ...Object.keys(skills).filter((key) => !skillGroups.some((group) => group.keys.includes(key)) && !['channel', 'clash', 'charm'].includes(key))] }].map((group) =>
-        <div key={group.label}>
-          <h3 className="mb-1 text-sm text-slate-300">{group.label}</h3>
-          <div className="grid gap-2 grid-cols-2 lg:grid-cols-4">
-            {group.keys.map((key) => <label key={key} className="text-xs">{key.toUpperCase()}
-              <input className={masterField} type="number" min={0} step={1} value={String(skills[key] ?? '')}
-                onChange={(event) => {
-                  const next = { ...skills };
-                  if (event.target.value === '') delete next[key];
-                  else next[key] = event.target.valueAsNumber;
-                  write({ skills: next });
-                }} />
-            </label>)}
-          </div>
+        }} />
+    </FieldGroup>}
+    {(tab === 'Generali' || tab === 'Salute e TP') && (() => {
+      const group = pokemonGroups[tab === 'Generali' ? 0 : 1];
+      return <FieldGroup title={group.title}>
+        <RecordFields data={pick(data, tab === 'Salute e TP' ? { trainingPoints: 0, ...group.defaults } : group.defaults)}
+          onChange={(patch) => write({ ...patch, ...(patch.species !== undefined && patch.species !== data.species ? { speciesId: null } : {}) })} />
+      </FieldGroup>;
+    })()}
+    {tab === 'Attributi' && statGroups.map(({ key, label, defaults }) => {
+      const original = (data[key] ?? {}) as Data;
+      const displayed = key === 'stats' ? Object.fromEntries(Object.entries(original).filter(([stat]) => !Object.values(socialKeys).includes(stat))) :
+        key === 'socialStats' ? socialStats : original;
+      return <FieldGroup key={key} title={label}>
+        <RecordFields data={{ ...defaults, ...displayed }}
+          onChange={(value) => write({ [key]: Object.fromEntries(Object.entries({ ...original, ...value }).filter(([, entry]) => entry !== null)) })} />
+      </FieldGroup>;
+    })}
+    {tab === 'Skill' && <FieldGroup title="Skill Pokémon">
+      {pokemonSkillGroups.map((group) => <div key={group.label}>
+        <h3 className="mb-1 text-sm text-slate-300">{group.label}</h3>
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+          {group.keys.map((key) => <NumberStepper key={key} label={skillLabel(key)} min={0} value={skillValue(skills, key)}
+            onChange={(value) => write({ skills: { ...Object.fromEntries(Object.entries(skills).filter(([alias]) => canonicalSkill(alias) !== key)), [key]: value ?? 0 } })} />)}
         </div>
-      )}
-    </FieldGroup>
-    <FieldGroup title={`Mosse apprese (${moves.length})`}>
+      </div>)}
+    </FieldGroup>}
+    {tab === 'Mosse' && <FieldGroup title={`Mosse apprese (${moves.length})`}>
       {typeof data.learnsetSummary === 'string' && data.learnsetSummary.trim() && <details className="rounded border border-slate-700 p-2">
         <summary className="cursor-pointer text-sm text-cyan-200">Mosse apprendibili dalla specie</summary>
         <p className="mt-2 whitespace-pre-wrap text-sm text-slate-300">{data.learnsetSummary}</p>
@@ -164,15 +165,16 @@ export function MasterPokemonFields({ data, onChange }: { data: Data; onChange: 
         }} />
       <button type="button" className="text-sm text-cyan-200"
         onClick={() => write({ moves: [...moves, { name: '', type: 'Normale', category: 'Fisica', isLearned: true, isPrepared: true }] })}>Aggiungi mossa manuale</button>
-      {moves.map((move, index) => <FieldGroup key={move.id ?? `move-${index}`} title={move.name || `Mossa ${index + 1}`}>
+      {moves.map((move, index) => <details key={move.id ?? `move-${index}`} className="space-y-2 rounded-xl border border-slate-800 p-2.5">
+        <summary className="cursor-pointer text-sm text-cyan-200">{move.name || `Mossa ${index + 1}`} <span className="text-slate-400">{move.type && `· ${move.type}`}</span></summary>
         <RecordFields data={pick({ ...move }, { name: '', type: '', category: '', accuracyFormula: null,
           accuracyDice: null, damageFormula: null, damageDice: null, effects: null, isLearned: true, isPrepared: true })}
           onChange={(value) => write({ moves: moves.map((item, i) => i === index ? { ...item, ...value } : item) })} />
         <button type="button" className="text-sm text-rose-200"
-          onClick={() => write({ moves: moves.filter((_, i) => i !== index) })}>Rimuovi mossa</button>
-      </FieldGroup>)}
-    </FieldGroup>
-    <FieldGroup title={`Abilità (${abilities.length})`}>
+          onClick={() => { if (window.confirm('Rimuovere la mossa dalla scheda?')) write({ moves: moves.filter((_, i) => i !== index) }); }}>Rimuovi mossa</button>
+      </details>)}
+    </FieldGroup>}
+    {tab === 'Abilità' && <FieldGroup title={`Abilità (${abilities.length})`}>
       <CatalogPicker label="Cerca abilità per nome italiano o inglese" rows={catalog?.abilities ?? []}
         name={(entry) => `${entry.name}${entry.nameEn ? ` · ${entry.nameEn}` : ''} — ${entry.type}`}
         choose={(entry) => {
@@ -183,15 +185,26 @@ export function MasterPokemonFields({ data, onChange }: { data: Data; onChange: 
         }} />
       <button type="button" className="text-sm text-cyan-200"
         onClick={() => write({ abilities: [...abilities, { name: '', description: '', isActive: true }] })}>Aggiungi abilità manuale</button>
-      {abilities.map((ability, index) => <FieldGroup key={ability.id ?? `ability-${index}`} title={ability.name || `Abilità ${index + 1}`}>
+      {abilities.map((ability, index) => <details key={ability.id ?? `ability-${index}`} className="space-y-2 rounded-xl border border-slate-800 p-2.5">
+        <summary className="cursor-pointer text-sm text-cyan-200">{ability.name || `Abilità ${index + 1}`}</summary>
         <RecordFields data={pick({ ...ability }, { name: '', description: '', isActive: true })}
           onChange={(value) => write({ abilities: abilities.map((item, i) => i === index ? { ...item, ...value } : item) })} />
         <button type="button" className="text-sm text-rose-200"
-          onClick={() => write({ abilities: abilities.filter((_, i) => i !== index) })}>Rimuovi abilità</button>
-      </FieldGroup>)}
-    </FieldGroup>
-    <FieldGroup title={pokemonGroups[2].title}>
+          onClick={() => { if (window.confirm('Rimuovere l’abilità dalla scheda?')) write({ abilities: abilities.filter((_, i) => i !== index) }); }}>Rimuovi abilità</button>
+      </details>)}
+    </FieldGroup>}
+    {tab === 'Strumenti' && <FieldGroup title="Strumento assegnato">
+      <div className="flex items-center justify-between">
+        <p>{String(data.heldItemName || 'Nessuno strumento')}</p>
+        {Boolean(data.heldItemName) && <button type="button" className="text-sm text-rose-200"
+          onClick={() => write({ heldItemName: null, heldItemId: null, heldInventoryId: null })}>Rimuovi assegnazione</button>}
+      </div>
+      <CatalogPicker label="Cerca strumento" rows={catalog?.items ?? []} name={(entry) => entry.name}
+        choose={(entry) => write({ heldItemName: entry.name, heldItemId: entry.dbId ?? null, heldInventoryId: null })} />
+    </FieldGroup>}
+    {tab === 'Note' && <FieldGroup title={pokemonGroups[2].title}>
       <RecordFields data={pick(data, pokemonGroups[2].defaults)} onChange={write} />
-    </FieldGroup>
+      {spriteField}
+    </FieldGroup>}
   </div>;
 }

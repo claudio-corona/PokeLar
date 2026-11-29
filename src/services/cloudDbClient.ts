@@ -7,6 +7,7 @@ import type {
   BorsaItem,
   CampaignConfigEntry,
   CloudTrainerBundle,
+  DexScanInput,
   ComMessageEntry,
   LocationEntry,
   MasterDexTarget,
@@ -268,21 +269,20 @@ export async function adjustMyInventoryInDb(payload: {
 
 export async function upsertMyPokedexEntryInDb(payload: {
   speciesId?: number;
-  dexNumber?: string;
-  name?: string;
-  seen: boolean;
-  caught: boolean;
-  notes?: string | null;
-}): Promise<void> {
-  await apiRequest('/api/trainers/me/pokedex', { method: 'POST', body: payload });
+  dexNumber: string;
+  name: string;
+  field: 'seen' | 'caught';
+  value: boolean;
+}) {
+  return apiRequest<{ trainerId: number; entry: CloudTrainerBundle['pokedexUpdates'][number] }>(
+    '/api/trainers/me/pokedex', { method: 'POST', body: payload }
+  );
 }
 
-export async function logDexScanInDb(payload: {
-  pokemonName: string;
-  dexNumber?: string;
-  dexLevelUsed: number;
-}): Promise<void> {
-  await apiRequest('/api/dex/scan', { method: 'POST', body: payload });
+export async function logDexScanInDb(payload: DexScanInput) {
+  return apiRequest<{ trainerId: number | null; entry: CloudTrainerBundle['pokedexUpdates'][number] | null }>(
+    '/api/dex/scan', { method: 'POST', body: payload }
+  );
 }
 
 export async function fetchTrainerPeersFromDb(): Promise<PeerTrainerSummary[]> {
@@ -348,19 +348,19 @@ export async function fetchMyArchiveDocumentsFromDb(): Promise<ArchiveDocumentEn
   return res.documents || [];
 }
 
-export async function copyArchiveDocumentInDb(
-  docId: number,
-  recipientTrainerId?: number,
-  customTitle?: string
-): Promise<number> {
-  const res = await apiRequest<{ ok: boolean; id: number }>(`/api/archive/${docId}/copy`, {
-    method: 'POST',
-    body: {
-      ...(recipientTrainerId ? { recipientTrainerId } : {}),
-      ...(customTitle ? { customTitle } : {})
-    }
+export async function copyArchiveDocumentInDb(docId: number, recipientTrainerId: number): Promise<number> {
+  const res = await apiRequest<{ id: number }>(`/api/archive/${docId}/copy`, {
+    method: 'POST', body: { recipientTrainerId }
   });
   return res.id;
+}
+
+export async function scanRocketTerminal() {
+  return apiRequest<{ folder: string | null; documents: { id: number; title: string; category: string; available: boolean }[] }>('/api/rocket/terminal');
+}
+
+export async function acquireRocketDocuments(folder: string, documentIds: number[]) {
+  return apiRequest<{ documentIds: number[] }>('/api/rocket/terminal', { method: 'POST', body: { folder, documentIds } });
 }
 
 export async function fetchPublishedLocationsFromDb(): Promise<LocationEntry[]> {
@@ -375,6 +375,19 @@ export async function collectLocationLootInDb(lootId: number): Promise<{ itemNam
 export async function transferMyInventoryItem(dbId: number, quantity: number, targetTrainerId?: number): Promise<void> {
   await apiRequest(`/api/trainers/me/inventory/${dbId}/transfer`, { method: 'POST', body: { quantity, targetTrainerId } });
   invalidateCloudMasterCache();
+}
+
+export async function moveMyInventoryItem(dbId: number, quantity: number, section: 'BORSA' | 'TASCA') {
+  return apiRequest<{ items: BorsaItem[]; trainerId: number }>(
+    `/api/trainers/me/inventory/${dbId}/pocket`, { method: 'POST', body: { quantity, section } }
+  );
+}
+
+export async function moveAdminInventoryItem(trainerId: number, dbId: number, quantity: number, section: 'BORSA' | 'TASCA') {
+  assertMasterSession();
+  return apiRequest<{ items: BorsaItem[]; trainerId: number }>(
+    `/api/admin/trainers/${trainerId}/inventory/${dbId}/pocket`, { method: 'POST', body: { quantity, section } }
+  );
 }
 
 export async function acquireCatalogItem(
@@ -605,7 +618,7 @@ export async function addAdminTrainerInventoryItem(
 
 export async function updateAdminInventoryItem(
   inventoryId: number,
-  payload: Partial<BorsaItem>
+  payload: Partial<BorsaItem> & { quantityDelta?: number }
 ): Promise<CloudTrainerBundle> {
   assertMasterSession();
   const res = await apiRequest<{ ok: boolean; trainer: CloudTrainerBundle }>(
@@ -911,9 +924,14 @@ export async function fetchAdminDexLogs(): Promise<any[]> {
 }
 
 // ARCHIVE & Locations
-export async function fetchAdminArchiveDocuments(): Promise<{ documents: ArchiveDocumentEntry[]; folders: string[] }> {
+export async function fetchAdminArchiveDocuments(): Promise<{ documents: ArchiveDocumentEntry[]; folders: string[]; rocketFolder: string | null }> {
   assertMasterSession();
   return apiRequest('/api/admin/archive');
+}
+
+export async function selectAdminRocketFolder(folder: string | null) {
+  assertMasterSession();
+  return apiRequest<{ folder: string | null }>('/api/admin/archive/rocket-folder', { method: 'PUT', body: { folder } });
 }
 
 export async function createAdminArchiveFolder(label: string): Promise<void> {

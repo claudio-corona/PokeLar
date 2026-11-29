@@ -90,6 +90,7 @@ export interface PokemonSkills {
 }
 
 export interface PokemonMember {
+  trainingPoints?: number;
   id: string;
   dbId?: number;
   trainerId?: number | null;
@@ -161,6 +162,13 @@ export interface PokedexEntry {
   gen?: number;
   category?: string;
   notes?: string | null;
+}
+
+export interface DexScanInput {
+  pokemonName: string;
+  dexNumber?: string;
+  speciesId?: number;
+  dexLevelUsed: number;
 }
 
 export interface PokelarSheetConfig {
@@ -255,6 +263,7 @@ export interface BorsaItem {
   name: string;
   quantity: number;
   section: 'BORSA' | 'HEALING' | 'TASCA';
+  isStackable?: boolean;
   category: string;
   description: string;
   slotIndex: number;
@@ -285,6 +294,7 @@ export interface ArchiveDocumentEntry {
   originalFilename?: string | null;
   fileSizeBytes?: number | null;
   copiedFromDocId?: number | null;
+  canShare?: boolean;
   assignedTrainerIds?: number[];
   masterNotes?: string | null;
   createdAt: string;
@@ -379,7 +389,7 @@ export type DexPokemonDetails = Pick<PokemonMember,
   'name' | 'nickname' | 'species' | 'speciesId' | 'formName' | 'dexNumber' | 'types' | 'rank' | 'nature' | 'level' |
   'spriteUrl' | 'notes' | 'evolutionLine' | 'learnsetSummary' | 'stats' | 'attrLimits' | 'socialStats' |
   'skills' | 'moves' | 'abilities' | 'hpCurrent' | 'hpMax' | 'hpBase' | 'willCurrent' | 'willMax' |
-  'willBase' | 'statusCondition' | 'size' | 'gender'>;
+  'willBase' | 'statusCondition' | 'size' | 'gender' | 'trainingPoints'>;
 
 export interface MasterDexTarget {
   pokemonId?: number | null;
@@ -521,6 +531,7 @@ export interface MovePropertyNoteEntry {
   key: string;
   label: string;
   comment: string;
+  notes?: string | null;
 }
 
 export interface MensaItemEntry {

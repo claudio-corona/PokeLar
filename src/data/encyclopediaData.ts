@@ -1,3 +1,4 @@
+import { canonicalSkill, skillLabel, skillValue } from './pokeroleSkills';
 /**
  * Silph Corporation - Official Italian Pokémon Encyclopedia Data
  * Provides comprehensive Italian databases for:
@@ -9,6 +10,7 @@
 import { POKEROLE_FALLBACK_ENCYCLOPEDIA_ITEMS } from './pokeroleItemsDatabase';
 
 export interface ItalianItemEntry {
+  dbId?: number;
   id: string;
   name: string;
   category: 'Poké Ball' | 'Medicinale' | 'Cura Status' | 'Bacche' | 'Strumento Lotta' | 'Evoluzione' | 'Strumento Base' | 'Potenziamento' | string;
@@ -1524,29 +1526,57 @@ export const POKEMON_TYPE_CONFIG: Record<
 };
 
 export const POKEROLE_MOVE_PROPERTY_GLOSSARY: Record<string, string> = {
+  "A distanza": "Mossa eseguita a distanza. Si applicano le interazioni previste per le mosse a distanza.",
+  "Azione doppia": "Può essere ripetuta fino a due volte nello stesso turno contro lo stesso bersaglio, spendendo le azioni richieste.",
+  "Azione tripla": "Può essere ripetuta fino a tre volte. Consulta la singola mossa per modifiche ai tiri dei colpi successivi.",
+  "Azioni successive": "Può essere ripetuta fino a cinque volte nello stesso turno contro lo stesso bersaglio, spendendo le azioni richieste.",
+  "Blocco": "Limita la possibilità del bersaglio di sottrarsi alla lotta o alla mossa. Si applicano durata e condizioni della scheda.",
+  "Cambio del nemico": "Provoca il cambio del bersaglio. Contro un Pokémon selvatico la lotta può terminare se previsto dalla mossa.",
+  "Cambio di chi la usa": "Chi usa la mossa lascia il campo secondo le condizioni indicate nella scheda.",
+  "Campo di forza": "Crea una protezione temporanea. Durata, bersagli ed effetti si leggono nella singola scheda.",
+  "Carica": "Richiede la preparazione indicata nella scheda prima di eseguire la mossa.",
+  "Contraccolpo": "Chi usa la mossa subisce contraccolpo. La scheda specifica come calcolarlo.",
+  "Copia": "Riproduce una mossa selezionata secondo le condizioni della scheda. Le mosse Uniche sono escluse quando indicato.",
+  "Critico facilitato": "Sono sufficienti due successi di precisione oltre quelli richiesti per il critico.",
+  "Cura base": "Permette di recuperare PS usando le condizioni e il costo descritti nella mossa.",
+  "Cura completa": "Ripristina completamente i PS se si soddisfano i requisiti indicati nella scheda.",
+  "Da taglio": "Mossa tagliente. Può interagire con abilità come Affilama.",
+  "Danno continuato": "Infligge danno ripetuto secondo tempi, durata e valori della scheda.",
+  "Danno non letale": "Il danno della mossa è non letale.",
+  "Fuori portata durante la carica": "Durante la carica il Pokémon è fuori portata. La scheda elenca le mosse che lo possono comunque raggiungere.",
+  "Furia": "Consente azioni consecutive. Si applicano limite e conseguenze indicate nella scheda.",
+  "Ignora le difese": "Il danno indicato non è ridotto dalle difese. Consulta la mossa per eventuali condizioni.",
+  "Infallibile": "Nell'enciclopedia 3.0 il bersaglio non può schivare. Il tiro di precisione resta previsto salvo istruzioni della singola mossa.",
+  "Letale": "La mossa infligge danno letale secondo le regole della campagna.",
+  "Morso": "Mossa di morso. Può interagire con abilità come Ferromascella.",
+  "Non contrastabile": "Il bersaglio non può contrastare la mossa.",
+  "Non schivabile": "Il bersaglio non può schivare la mossa.",
+  "Polvere": "Mossa basata su polvere o spore. Si applicano le immunità previste.",
+  "Proiettile": "Mossa basata su proiettili. Può essere bloccata da Antiproiettile.",
+  "Pugno": "Mossa di pugno. Può interagire con abilità come Ferropugno.",
+  "Ricarica": "Dopo il colpo è necessario ricaricarsi secondo i tempi indicati nella scheda.",
+  "Scudo": "Protegge secondo bersagli, riduzioni e condizioni riportati nella scheda.",
+  "Sonora": "Mossa basata sul suono. Può essere bloccata da Antisuono.",
+  "Trappola d’ingresso": "Applica gli effetti della scheda quando un Pokémon entra in campo.",
+  "Unica": "Le mosse che copiano altre mosse possono escluderla. Verifica i requisiti della singola mossa.",
+  "Vento": "La mossa appartiene alla categoria Vento. Consultare le interazioni della singola mossa o abilità.",
   'Contatto': 'La mossa richiede un contatto fisico diretto con il bersaglio e attiva abilità/effetti da contatto.',
   'Distanza': 'Attacco eseguito a distanza: non attiva effetti da contatto fisico.',
-  'Proiettile': 'Mossa basata su proiettili, sfere o lanci; può essere bloccata da Antiproiettile.',
   'Suono': 'Mossa sonora che attraversa i Sostituti e può essere bloccata da Antisuono.',
   'Critico Alto': 'La soglia di Brutto Colpo è ridotta: ottiene un colpo critico con maggiore facilità.',
   'Alta Probabilità Critico': 'La soglia di Brutto Colpo è ridotta: ottiene un colpo critico con maggiore facilità.',
   'Priorità': 'Modifica l\'ordine di iniziativa nel turno (+1 o superiore agisce prima, negativo agisce dopo).',
-  'Ricarica': 'Dopo l\'esecuzione il Pokémon deve saltare la propria azione successiva per ricaricarsi.',
   'Caricamento': 'Richiede un turno di preparazione prima che la mossa vada a segno al turno successivo.',
-  'Contraccolpo': 'Chi usa la mossa subisce una frazione del danno inflitto come rinculo.',
   'Drenaggio': 'Chi attacca recupera PS pari a parte dei danni inflitti al bersaglio.',
   'Doppio Colpo': 'Colpisce 2 volte nello stesso turno (lanciando l\'accuratezza/danno secondo regola GDR).',
   'Colpi Multipli': 'Colpisce da 2 a 5 volte nello stesso turno (successo multiplo o tiro dedicato).',
   'Sempre a Segno': 'La mossa non può mancare il bersaglio e ignora i modificatori di Precisione/Evasione.',
   'Area': 'Colpisce più Pokémon contemporaneamente sul campo.',
   'Tutti i Nemici': 'Colpisce tutti gli avversari presenti sul terreno di lotta.',
-  'Polvere': 'Mossa basata su spore o polveri; i Pokémon di tipo Erba e con Copricapo ne sono immuni.',
-  'Morso': 'Mossa basata su morsi/zanne; potenziata dall\'abilità Ferromascella.',
   'Pugni': 'Mossa di pugno; potenziata dall\'abilità Ferropugno.',
   'Lama': 'Mossa tagliente/affilata; potenziata dall\'abilità Affilama.',
   'Onda': 'Mossa a impulsi/aura; potenziata dall\'abilità Megalancio.',
   'Danza': 'Mossa di danza; può interagire con l\'abilità Sincrodanza.',
-  'Scudo': 'Mossa difensiva che protegge da attacchi e/o effetti in arrivo nel turno.',
   'Cambio Forzato': 'Costringe il bersaglio o chi usa la mossa a rientrare/cambiare Pokémon.'
 };
 
@@ -1607,24 +1637,24 @@ const EN_TO_IT_POKEROLE_TOKENS: Array<[RegExp, string]> = [
   [/\bVIT\b/gi, 'Vitalità'],
   [/\bSPE\b/gi, 'Speciale'],
   [/\bINS\b/gi, 'Intuito'],
-  [/\bTOU\b/gi, 'Robustezza'],
-  [/\bCOO\b/gi, 'Grazia'],
+  [/\bTOU\b/gi, 'Grinta'],
+  [/\bCOO\b/gi, 'Classe'],
   [/\bBEA\b/gi, 'Bellezza'],
-  [/\bCUT\b/gi, 'Tenerezza'],
+  [/\bCUT\b/gi, 'Grazia'],
   [/\bCLE\b/gi, 'Acume'],
   [/\bBRAWL\b/gi, 'Rissa'],
-  [/\bCHANNEL\b/gi, 'Canalizzare'],
-  [/\bCLASH\b/gi, 'Scontro'],
-  [/\bEVASION\b/gi, 'Evasione'],
+  [/\bCHANNEL\b/gi, 'Canalizzazione'],
+  [/\bCLASH\b/gi, 'Contrasto'],
+  [/\bEVASION\b/gi, 'Schivata'],
   [/\bALERT\b/gi, 'Allerta'],
   [/\bATHLETIC(?:S)?\b/gi, 'Atletica'],
   [/\bNATURE\b/gi, 'Natura'],
   [/\bSTEALTH\b/gi, 'Furtività'],
   [/\bALLURE\b/gi, 'Fascino'],
   [/\bCHARM\b/gi, 'Fascino'],
-  [/\bETIQUETTE\b/gi, 'Galateo'],
+  [/\bETIQUETTE\b/gi, 'Etichetta'],
   [/\bINTIMIDATE\b/gi, 'Intimidire'],
-  [/\bPERFORM\b/gi, 'Intrattenere']
+  [/\bPERFORM\b/gi, 'Esibizione']
 ];
 
 export function translatePokeroleFormulaToItalian(raw?: string): string {
@@ -1638,10 +1668,101 @@ export function translatePokeroleFormulaToItalian(raw?: string): string {
 
 export function splitMoveProperties(rawProperties?: string): string[] {
   if (!rawProperties) return [];
-  return rawProperties
-    .split(/[,;|•/\n]+/)
-    .map((p) => p.trim())
-    .filter((p) => p.length > 0 && p !== '-' && p !== '—');
+  const tags: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let index = 0; index < rawProperties.length; index++) {
+    const character = rawProperties[index];
+    if (character === '(') depth++;
+    if (character === ')') depth = Math.max(0, depth - 1);
+    if (!depth && /[,;|•\n]/.test(character)) {
+      tags.push(rawProperties.slice(start, index));
+      start = index + 1;
+    } else if (!depth && character === '/' && !(/\d/.test(rawProperties[index - 1] ?? '') && /\d/.test(rawProperties[index + 1] ?? ''))) {
+      tags.push(rawProperties.slice(start, index));
+      start = index + 1;
+    }
+  }
+  tags.push(rawProperties.slice(start));
+  return tags.map((tag) => tag.trim()).filter((tag) => tag && tag !== '-' && tag !== '—');
+}
+
+export const normalizeMoveProperty = (label: string) => label.normalize('NFD').replace(/\p{M}/gu, '')
+  .toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+
+const movePropertyAliases = new Map([
+  ["Distanza", "A distanza"],
+  ["Ranged", "A distanza"],
+  ["Doppio Colpo", "Azione doppia"],
+  ["Double Action", "Azione doppia"],
+  ["Triple Action", "Azione tripla"],
+  ["Colpi Multipli", "Azioni successive"],
+  ["Successive Actions", "Azioni successive"],
+  ["Block", "Blocco"],
+  ["Trap", "Blocco"],
+  ["Switch Foe", "Cambio del nemico"],
+  ["Forced Switch", "Cambio del nemico"],
+  ["Switch User", "Cambio di chi la usa"],
+  ["Force Field", "Campo di forza"],
+  ["Caricamento", "Carica"],
+  ["Charge", "Carica"],
+  ["Recoil", "Contraccolpo"],
+  ["Copy", "Copia"],
+  ["Critico Alto", "Critico facilitato"],
+  ["Alta Probabilità Critico", "Critico facilitato"],
+  ["High Critical", "Critico facilitato"],
+  ["High Critical Hit", "Critico facilitato"],
+  ["Basic Heal", "Cura base"],
+  ["Basic Healing", "Cura base"],
+  ["Full Heal", "Cura completa"],
+  ["Complete Healing", "Cura completa"],
+  ["Lama", "Da taglio"],
+  ["Slicing", "Da taglio"],
+  ["Slashing", "Da taglio"],
+  ["Ongoing Damage", "Danno continuato"],
+  ["Continuous Damage", "Danno continuato"],
+  ["Non-Lethal Damage", "Danno non letale"],
+  ["Out of Reach while Charging", "Fuori portata durante la carica"],
+  ["Rampage", "Furia"],
+  ["Ignore Defenses", "Ignora le difese"],
+  ["Ignores Defenses", "Ignora le difese"],
+  ["Sempre a Segno", "Infallibile"],
+  ["Sure Hit", "Infallibile"],
+  ["Never Miss", "Infallibile"],
+  ["Lethal", "Letale"],
+  ["Bite", "Morso"],
+  ["Biting", "Morso"],
+  ["Cannot Be Clashed", "Non contrastabile"],
+  ["Unclashable", "Non contrastabile"],
+  ["Cannot Be Evaded", "Non schivabile"],
+  ["Unevadable", "Non schivabile"],
+  ["Powder", "Polvere"],
+  ["Projectile", "Proiettile"],
+  ["Bullet", "Proiettile"],
+  ["Pugni", "Pugno"],
+  ["Punch", "Pugno"],
+  ["Punching", "Pugno"],
+  ["Recharge", "Ricarica"],
+  ["Shield", "Scudo"],
+  ["Suono", "Sonora"],
+  ["Sound", "Sonora"],
+  ["Sound Based", "Sonora"],
+  ["Entry Hazard", "Trappola d’ingresso"],
+  ["Hazard", "Trappola d’ingresso"],
+  ["Unique", "Unica"],
+  ["Wind", "Vento"],
+].map(([alias, canonical]) => [normalizeMoveProperty(alias), normalizeMoveProperty(canonical)]));
+
+export function movePropertyMeaning(label: string, definitions: Map<string, string>): string {
+  const key = normalizeMoveProperty(label);
+  const find = (name: string) => definitions.get(movePropertyAliases.get(name) ?? name) || definitions.get(name);
+  const exact = find(key);
+  if (exact) return exact;
+  const candidates = [...definitions.keys(), ...movePropertyAliases.keys()].sort((a, b) => b.length - a.length);
+  const afterNumber = key.replace(/^\d+ /, '');
+  return candidates.map((name) => {
+    return afterNumber.startsWith(name + ' ') || afterNumber === name ? find(name) : undefined;
+  }).find(Boolean) || 'Definizione da verificare nel regolamento Pokérole 3.0.';
 }
 
 export interface MoveStatBlockLike {
@@ -1651,6 +1772,9 @@ export interface MoveStatBlockLike {
   spe?: number;
   ins?: number;
   acc?: number;
+  will?: number;
+  happiness?: number;
+  loyalty?: number;
   tou?: number;
   coo?: number;
   bea?: number;
@@ -1686,18 +1810,16 @@ function lookupPokeroleTokenValue(
     .replace(/[^a-z0-9]/g, '');
   if (!norm) return null;
 
-  if (/^\d+$/.test(norm)) {
-    return parseInt(norm, 10);
-  }
+  if (/^\d+$/.test(rawToken)) return Number(rawToken);
 
   // Attributes (IT + EN)
-  if (norm === 'str' || norm === 'forza' || norm === 'for' || norm === 'attacco' || norm === 'atk') {
+  if (norm === 'str' || norm === 'strength' || norm === 'forza' || norm === 'for' || norm === 'attacco' || norm === 'atk') {
     return stats?.str ?? null;
   }
-  if (norm === 'dex' || norm === 'destrezza' || norm === 'des' || norm === 'velocita' || norm === 'vel') {
+  if (norm === 'dex' || norm === 'dexterity' || norm === 'destrezza' || norm === 'des' || norm === 'velocita' || norm === 'vel') {
     return stats?.dex ?? null;
   }
-  if (norm === 'vit' || norm === 'vitalita') {
+  if (norm === 'vit' || norm === 'vitality' || norm === 'vitalita') {
     return stats?.vit ?? null;
   }
   if (norm === 'spe' || norm === 'speciale' || norm === 'special' || norm === 'spatk' || norm === 'attaccospeciale') {
@@ -1706,114 +1828,118 @@ function lookupPokeroleTokenValue(
   if (norm === 'ins' || norm === 'intuito' || norm === 'insight' || norm === 'int') {
     return stats?.ins ?? null;
   }
-  if (norm === 'tou' || norm === 'robustezza' || norm === 'tough') {
+  if (norm === 'acc' || norm === 'precisione' || norm === 'accuracy') return stats?.acc ?? null;
+  if (norm === 'tou' || (norm === 'robustezza' || norm === 'grinta') || norm === 'tough') {
     return stats?.tou ?? null;
   }
-  if (norm === 'coo' || norm === 'grazia' || norm === 'cool') {
+  if (norm === 'coo' || norm === 'classe' || norm === 'cool') {
     return stats?.coo ?? null;
   }
   if (norm === 'bea' || norm === 'bellezza' || norm === 'beauty') {
     return stats?.bea ?? null;
   }
-  if (norm === 'cut' || norm === 'tenerezza' || norm === 'cute') {
+  if (norm === 'cut' || norm === 'tenerezza' || norm === 'cute' || norm === 'grazia') {
     return stats?.cut ?? null;
   }
   if (norm === 'cle' || norm === 'acume' || norm === 'clever') {
     return stats?.cle ?? null;
   }
 
-  // Skills (IT + EN)
-  if (norm === 'brawl' || norm === 'rissa' || norm === 'lotta' || norm === 'mischia') {
-    return skills?.brawl ?? 0;
-  }
-  if (norm === 'channel' || norm === 'canalizzare' || norm === 'canalizzazione') {
-    return skills?.channel ?? 0;
-  }
-  if (norm === 'clash' || norm === 'scontro' || norm === 'parata' || norm === 'contrasto') {
-    return skills?.clash ?? 0;
-  }
-  if (norm === 'evasion' || norm === 'evasione' || norm === 'schivata') {
-    return skills?.evasion ?? 0;
-  }
-  if (norm === 'alert' || norm === 'allerta' || norm === 'vigilanza') {
-    return skills?.alert ?? 0;
-  }
-  if (norm === 'athletic' || norm === 'athletics' || norm === 'atletica') {
-    return skills?.athletic ?? 0;
-  }
-  if (norm === 'nature' || norm === 'natura') {
-    return skills?.nature ?? 0;
-  }
-  if (norm === 'stealth' || norm === 'furtivita') {
-    return skills?.stealth ?? 0;
-  }
-  if (norm === 'allure' || norm === 'charm' || norm === 'fascino') {
-    return skills?.charm ?? 0;
-  }
-  if (norm === 'etiquette' || norm === 'galateo') {
-    return skills?.etiquette ?? 0;
-  }
-  if (norm === 'intimidate' || norm === 'intimidire' || norm === 'intimidazione') {
-    return skills?.intimidate ?? 0;
-  }
-  if (norm === 'perform' || norm === 'intrattenere' || norm === 'esibizione') {
-    return skills?.perform ?? 0;
-  }
+  if (['volonta', 'will', 'willpower'].includes(norm)) return stats?.will ?? null;
+  if (['felicita', 'happiness'].includes(norm)) return stats?.happiness ?? null;
+  if (['lealta', 'loyalty'].includes(norm)) return stats?.loyalty ?? null;
+  const key = canonicalSkill(norm);
+  if (key) return skillValue({ ...skills }, key);
 
   return null;
 }
 
-export function resolvePokeroleMoveDicePool(params: {
+interface DicePoolResult {
+  total: number;
+  choices: string[];
+}
+
+export function explainPokeroleMoveDicePool(params: {
   formula?: string;
   statHint?: string;
   skillHint?: string;
   powerHint?: number | string;
   stats?: MoveStatBlockLike;
   skills?: MoveSkillBlockLike;
-}): number | null {
+}): DicePoolResult | null {
   const { formula, statHint, skillHint, powerHint, stats, skills } = params;
-  if (!stats && !skills) return null;
+  const power = String(powerHint ?? '').trim();
+  const hints = [statHint, skillHint || power].filter((value) => value && !/^[-—]+$/.test(value.trim()));
+  const source = formula?.trim() || hints.join(' + ');
+  if (!source) return null;
+  const tokens = source.split(/(\b(?:o|or|oppure)\b|[()+−–-])/iu).map((part) => part.trim()).filter(Boolean);
+  let cursor = 0;
 
-  const combinedSource =
-    (formula && formula.trim()) ||
-    (skillHint ? [statHint, skillHint].filter((x) => x && x.trim() && x.trim() !== '-').join(' + ') : '');
-
-  if (combinedSource) {
-    const terms = combinedSource.split('+');
-    const power = String(powerHint ?? '').trim();
-    const values = terms.map((term) => {
-      const alternatives = term.trim().replace(/^\(([^()]*)\)$/, '$1').split(/\s+(?:o|or)\s+/i);
-      const resolved = alternatives.flatMap((alternative) => {
-        if (/^(?:potenza(?: base)?|power|danno(?: base)?)$/i.test(alternative.trim())) {
-          return /^\d+$/.test(power) ? [Number(power)] : [];
-        }
-        const value = lookupPokeroleTokenValue(alternative, stats, skills);
-        return value === null ? [] : [value];
-      });
-      return resolved.length > 0 ? Math.max(...resolved) : null;
-    });
-    if (values.every((value) => value !== null)) {
-      const total = values.reduce((sum, value) => sum + value, 0);
-      if (total > 0) return total;
+  type Term = DicePoolResult & { label: string };
+  function atom(): Term | null {
+    const token = tokens[cursor++];
+    if (token === '(') {
+      const group = expression();
+      return tokens[cursor++] === ')' ? group : null;
     }
-    if (formula?.trim()) return null;
+    if (!token || !/^[\p{L}\p{M}\d ]+$/u.test(token)) return null;
+    const value = /^(?:potenza(?: base)?|power|danno(?: base)?)$/i.test(token)
+      ? (/^\d+$/.test(power) ? Number(power) : null)
+      : lookupPokeroleTokenValue(token, stats, skills);
+    if (value === null || !Number.isFinite(value)) return null;
+    const skill = canonicalSkill(token);
+    return { total: value, choices: [], label: skill ? skillLabel(skill) : translatePokeroleFormulaToItalian(token) };
   }
 
-  // Secondary fallback: statHint + numeric powerHint (useful for Damage formulas)
-  if (statHint) {
-    const statVal = lookupPokeroleTokenValue(statHint, stats, skills);
-    const powNum =
-      typeof powerHint === 'number'
-        ? powerHint
-        : /^\d+$/.test(String(powerHint || '').trim())
-        ? parseInt(String(powerHint).trim(), 10)
-        : 0;
-    if (statVal !== null && statVal + powNum > 0) {
-      return statVal + powNum;
+  function alternative(): Term | null {
+    let best = atom();
+    if (!best) return null;
+    let hasChoice = false;
+    while (/^(o|or)$/i.test(tokens[cursor] ?? '')) {
+      cursor++;
+      const next = atom();
+      if (!next) return null;
+      if (next.total > best.total) best = next;
+      hasChoice = true;
     }
+    return hasChoice ? { ...best, choices: [...best.choices, `${best.label} (${best.total})`] } : best;
   }
 
-  return null;
+  function sum(): Term | null {
+    const negative = /^[-−–]$/.test(tokens[cursor] ?? '');
+    if (negative || tokens[cursor] === '+') cursor++;
+    const first = alternative();
+    if (!first) return null;
+    const result = { ...first, total: negative ? -first.total : first.total };
+    while (/^[+−–-]$/.test(tokens[cursor] ?? '')) {
+      const op = tokens[cursor++];
+      const next = alternative();
+      if (!next) return null;
+      result.total += op === '+' ? next.total : -next.total;
+      result.choices = [...result.choices, ...next.choices];
+      result.label += ` ${op} ${next.label}`;
+    }
+    return result;
+  }
+
+  function expression(): Term | null {
+    let best = sum();
+    if (!best) return null;
+    let hasChoice = false;
+    while (/^oppure$/i.test(tokens[cursor] ?? '')) {
+      cursor++;
+      const next = sum();
+      if (!next) return null;
+      if (next.total > best.total) best = next;
+      hasChoice = true;
+    }
+    return hasChoice ? { ...best, choices: [...best.choices, `${best.label} (${best.total})`] } : best;
+  }
+
+  const result = expression();
+  return result && cursor === tokens.length ? { total: Math.max(0, result.total), choices: result.choices } : null;
 }
 
-
+export function resolvePokeroleMoveDicePool(params: Parameters<typeof explainPokeroleMoveDicePool>[0]): number | null {
+  return explainPokeroleMoveDicePool(params)?.total ?? null;
+}

@@ -1,30 +1,18 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import {
   ArrowLeft,
-  HardDrive,
   KeyRound,
-  RefreshCw,
   FileText,
-  Image as ImageIcon,
-  File,
-  Eye,
-  ExternalLink,
-  Copy,
-  CheckCircle2,
-  AlertCircle,
   Lock,
   Unlock,
   Dices,
-  FolderArchive,
   Monitor,
-  ShieldCheck,
-  X,
-  Key
+  ShieldCheck
 } from 'lucide-react';
 import { pokelarAudio } from '../../utils/audio';
-import type { ArchiveDocumentEntry, TrainerStatus, PokelarSheetConfig } from '../../types/pokelar';
+import type { TrainerStatus, PokelarSheetConfig } from '../../types/pokelar';
 import {
-  copyArchiveDocumentInDb, fetchMyArchiveDocumentsFromDb, fetchAuthorizedMediaBlobUrl, logDiceRollToCloudDb
+  acquireRocketDocuments, logDiceRollToCloudDb, scanRocketTerminal
 } from '../../services/cloudDbClient';
 import { saveModuleRoll } from '../../utils/moduleRollStore';
 
@@ -77,38 +65,31 @@ export function RocketTouchScreen({
 }: RocketTouchScreenProps) {
   const [activeMode, setActiveMode] = useState<'pc' | 'doors'>('pc');
 
-  const [pcFiles, setPcFiles] = useState<ArchiveDocumentEntry[]>([]);
-  const [folder, setFolder] = useState('');
+  const [scan, setScan] = useState<Awaited<ReturnType<typeof scanRocketTerminal>>>();
   const [message, setMessage] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [preview, setPreview] = useState<{ doc: ArchiveDocumentEntry; url?: string }>();
 
   const loadTerminal = async () => {
     setIsLoading(true);
     setMessage('');
+    setScan(undefined);
     try {
-      const docs = await fetchMyArchiveDocumentsFromDb();
-      setPcFiles(docs.filter((doc) => /^PC(?:$|[ /-])/i.test(doc.folderLabel || '') && !doc.copiedFromDocId));
+      setScan(await scanRocketTerminal());
     } catch (error) { setMessage(String(error)); }
     finally { setIsLoading(false); }
   };
-  useEffect(() => { void loadTerminal(); }, []);
-  useEffect(() => () => { if (preview?.url) URL.revokeObjectURL(preview.url); }, [preview]);
-  const folders = [...new Set(pcFiles.map((doc) => doc.folderLabel).filter(Boolean))];
-  const visibleFiles = pcFiles.filter((doc) => !folder || doc.folderLabel === folder);
-  const copyFiles = async (files: ArchiveDocumentEntry[]) => {
-    if (!files.length || !window.confirm(`Copiare ${files.length} documenti in ARCHIVE?`)) return;
+  const copyFiles = async (ids: number[]) => {
+    if (!scan?.folder || !ids.length || isLoading) return;
     setIsLoading(true);
-    let count = 0;
+    setMessage('');
     try {
-      for (const doc of files) {
-        await copyArchiveDocumentInDb(doc.id, undefined, doc.title);
-        count++;
-      }
-      setMessage(`${count} documenti copiati in ARCHIVE.`);
-    } catch (error) { setMessage(`${count} documenti copiati. ${String(error)}`); }
+      const result = await acquireRocketDocuments(scan.folder, ids);
+      setScan({ ...scan, documents: scan.documents.map((doc) => result.documentIds.includes(doc.id) ? { ...doc, available: true } : doc) });
+      setMessage(ids.length === 1 ? 'Documento acquisito. Lo trovi in ARCHIVE.' : `${ids.length} documenti acquisiti. Li trovi in ARCHIVE.`);
+    } catch (error) { setMessage(String(error)); }
     finally { setIsLoading(false); }
   };
+  const unclaimed = scan?.documents.filter((doc) => !doc.available) ?? [];
 
   // --- TAB 2: DOOR OVERRIDE STATE ---
   const [doorNameInput, setDoorNameInput] = useState<string>('');
@@ -303,36 +284,28 @@ export function RocketTouchScreen({
       </div>
 
       {/* ===================================================================== */}
-      {/* TAB 1: TERMINALE PC & COPIA FILE SU GOOGLE DRIVE                      */}
-      {/* ===================================================================== */}
-      {activeMode === 'pc' && <div className="space-y-3 rounded-xl border border-red-900/50 bg-slate-950 p-3">
-        <div className="flex flex-wrap gap-3">
-          <select aria-label="Terminale" className="rounded bg-slate-900 p-2" value={folder} onChange={(e) => setFolder(e.target.value)}>
-            <option value="">Tutti i terminali</option>
-            {folders.map((label) => <option key={label} value={label ?? ''}>{label}</option>)}
-          </select>
-          <button disabled={isLoading} onClick={loadTerminal}>Aggiorna</button>
-          <button disabled={isLoading || !visibleFiles.length} onClick={() => void copyFiles(visibleFiles)}>Copia tutti</button>
-          {onOpenArchive && <button onClick={onOpenArchive}>Apri ARCHIVE</button>}
+      {/* Terminale PC */}
+      {activeMode === 'pc' && <section className="space-y-3 rounded-xl border border-red-900/50 bg-slate-950 p-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" disabled={isLoading} onClick={() => void loadTerminal()}
+            className="rounded-lg border border-red-500/50 bg-red-950 px-3 py-2 text-sm font-semibold text-red-100 disabled:opacity-50">
+            <Monitor size={15} className="mr-1 inline" />{isLoading ? 'Operazione in corso…' : 'Scansiona PC'}
+          </button>
+          {unclaimed.length > 1 && <button type="button" disabled={isLoading} onClick={() => void copyFiles(unclaimed.map((doc) => doc.id))}
+            className="rounded-lg border border-slate-700 px-3 py-2 text-sm">Acquisisci tutti</button>}
+          {onOpenArchive && <button type="button" onClick={onOpenArchive} className="rounded-lg border border-slate-700 px-3 py-2 text-sm">Apri ARCHIVE</button>}
         </div>
-        {message && <p role="status" className="text-amber-300">{message}</p>}
-        {!visibleFiles.length && !isLoading && <p>Nessun file di terminale disponibile.</p>}
-        {visibleFiles.map((doc) => <div key={doc.id} className="flex items-center gap-3 rounded border border-red-900/50 p-2">
-          <strong className="flex-1">{doc.title}</strong>
-          <button disabled={isLoading} onClick={async () => {
-            try {
-              setPreview({ doc, url: doc.fileUrl ? await fetchAuthorizedMediaBlobUrl(doc.fileUrl) : undefined });
-            } catch (error) { setMessage(String(error)); }
-          }}>Anteprima</button>
-          <button disabled={isLoading} onClick={() => void copyFiles([doc])}>Copia</button>
+        {message && <p role="status" className="text-sm text-amber-200">{message}</p>}
+        {scan?.folder && <h3 className="font-mono text-sm text-red-200">{scan.folder}</h3>}
+        {scan && !scan.folder && <p className="text-sm text-slate-300">Il Master deve selezionare un PC.</p>}
+        {scan?.folder && !scan.documents.length && <p className="text-sm text-slate-300">Il terminale è vuoto.</p>}
+        {scan?.documents.map((doc) => <div key={doc.id} className="flex items-center gap-3 rounded-lg border border-slate-800 bg-slate-900 px-3 py-2">
+          <FileText size={16} className="text-red-300" /><strong className="flex-1 text-sm">{doc.title}</strong>
+          {doc.available ? <span className="text-xs text-emerald-300">In ARCHIVE</span> :
+            <button type="button" disabled={isLoading} onClick={() => void copyFiles([doc.id])}
+              className="rounded border border-red-500/40 bg-red-950 px-3 py-1.5 text-sm text-red-100 disabled:opacity-50">Acquisisci</button>}
         </div>)}
-        {preview && <div className="space-y-2">
-          <button onClick={() => setPreview(undefined)}>Chiudi anteprima</button>
-          {preview.url && preview.doc.contentType?.startsWith('image/') ? <img src={preview.url} alt={preview.doc.title} /> :
-            preview.url && preview.doc.contentType === 'application/pdf' ? <iframe title={preview.doc.title} className="h-80 w-full" src={preview.url} /> :
-              <p>{preview.doc.description || preview.doc.contentText}</p>}
-        </div>}
-      </div>}
+      </section>}
 
       {/* ===================================================================== */}
       {/* TAB 2: OVERRIDE PORTE & ACCESSO ISHMAEL SENZA DADI                    */}

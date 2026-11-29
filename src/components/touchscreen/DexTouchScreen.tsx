@@ -1,5 +1,7 @@
+import { pokemonSkillGroups, skillLabel, skillValue } from '../../data/pokeroleSkills';
+import { findMatchingMoveInEncyclopedia, movePropertyMeaning, normalizeMoveProperty, POKEROLE_MOVE_PROPERTY_GLOSSARY, splitMoveProperties } from '../../data/encyclopediaData';
 import { useState, useEffect, useMemo, useRef } from 'react';
-import type { PokedexEntry, PokemonSpeciesEntry } from '../../types/pokelar';
+import type { DexScanInput, PokedexEntry, PokemonSpeciesEntry } from '../../types/pokelar';
 import { fetchMasterBootstrapFromCloudDb, logDexScanInDb } from '../../services/cloudDbClient';
 import {
   fetchMasterDexTarget,
@@ -67,8 +69,8 @@ interface PokemonOnlineDetails {
 
 interface DexTouchScreenProps {
   pokedexEntries?: PokedexEntry[];
-  onToggleSeen?: (dexNumber: string, speciesId?: number) => void;
-  onToggleCaught?: (dexNumber: string, speciesId?: number) => void;
+  onUpdatePokedex?: (entry: PokedexEntry, field: 'seen' | 'caught', value: boolean) => Promise<void>;
+  onRecordDexScan?: (input: DexScanInput) => Promise<void>;
   onBack: () => void;
   accessToken?: string | null;
   masterSpreadsheetId?: string | null;
@@ -230,8 +232,8 @@ const SKILL_PRIMARY_ATTR_MAP: Record<string, { attrKey: string; shortLabel: stri
 
 export function DexTouchScreen({
   pokedexEntries = [],
-  onToggleSeen,
-  onToggleCaught,
+  onUpdatePokedex,
+  onRecordDexScan,
   onBack,
   accessToken,
   masterSpreadsheetId,
@@ -331,15 +333,33 @@ export function DexTouchScreen({
   const [identifiedSpecies, setIdentifiedSpecies] = useState<PokemonSpeciesEntry>();
   const [inspectSpecies, setInspectSpecies] = useState<PokemonSpeciesEntry>();
   const [lookupError, setLookupError] = useState('');
+  const [savingEntry, setSavingEntry] = useState(false);
+  const [pokedexMessage, setPokedexMessage] = useState<{ text: string; error?: boolean }>();
 
-  const lookupSpecies = async (query: string, number?: string): Promise<PokemonSpeciesEntry | undefined> => {
+  const saveEntry = async (entry: PokedexEntry, field: 'seen' | 'caught') => {
+    if (!onUpdatePokedex || savingEntry) return;
+    setSavingEntry(true);
+    setPokedexMessage(undefined);
+    try {
+      await onUpdatePokedex(entry, field, !entry[field]);
+      setPokedexMessage({ text: `${entry.name} · Pokédex aggiornato.` });
+    } catch (error) {
+      setPokedexMessage({ text: error instanceof Error ? error.message : String(error), error: true });
+    } finally {
+      setSavingEntry(false);
+    }
+  };
+
+
+  const lookupSpecies = async (query: string, number?: string, speciesId?: number): Promise<PokemonSpeciesEntry | undefined> => {
     const data = await fetchMasterBootstrapFromCloudDb();
     setCatalog(data);
     const rows = data?.encyclopedias.species;
     if (!rows) throw new Error('Catalogo specie MariaDB non disponibile.');
     const value = query.trim().toLowerCase();
     const dex = /^#?\d+$/.test(value) ? '#' + value.replace('#', '').padStart(3, '0') : null;
-    const found = rows.find((row) => [row.catalogName, row.name, row.formName].some((name) => name?.toLowerCase() === value))
+    const found = (speciesId == null ? undefined : rows.find((row) => row.id === speciesId))
+      ?? rows.find((row) => [row.catalogName, row.name, row.formName].some((name) => name?.toLowerCase() === value))
       ?? rows.find((row) => row.dexNumber === (dex ?? number));
     if (!found) throw new Error('Specie assente nel catalogo MariaDB.');
     return found;
@@ -374,10 +394,11 @@ export function DexTouchScreen({
         setIdentifiedPokemon(null);
         setIdentifiedSpecies(undefined);
         setLinkedPokemon(member);
-        void logDexScanInDb({ pokemonName: member.name, dexNumber: member.dexNumber ?? '', dexLevelUsed: activeDexLevel }).catch(() => {});
-        const entry = pokedexEntries.find((row) => member.speciesId
-          ? row.speciesId === member.speciesId : row.dexNumber === member.dexNumber);
-        if (entry && !entry.seen) onToggleSeen?.(entry.dexNumber, entry.speciesId);
+        if (!catalog) setCatalog(await fetchMasterBootstrapFromCloudDb());
+        await (onRecordDexScan ?? logDexScanInDb)({
+          pokemonName: member.name, dexNumber: member.dexNumber ?? undefined,
+          speciesId: member.speciesId ?? undefined, dexLevelUsed: activeDexLevel,
+        });
         pokelarAudio.playSuccessChirp(true);
         return;
       }
@@ -392,18 +413,10 @@ export function DexTouchScreen({
 
       if (onlineData) {
         setIdentifiedPokemon(onlineData);
-        void logDexScanInDb({ pokemonName: onlineData.name, dexNumber: onlineData.dexNumber, dexLevelUsed: activeDexLevel }).catch(() => {});
+        await (onRecordDexScan ?? logDexScanInDb)({
+          pokemonName: onlineData.name, dexNumber: onlineData.dexNumber, speciesId: onlineData.id, dexLevelUsed: activeDexLevel,
+        });
         pokelarAudio.playSuccessChirp(true);
-
-        // Auto mark as Seen in Pokédex if not seen yet
-        if (onToggleSeen) {
-          const found = pokedexEntries.find(
-            (p) => p.dexNumber === onlineData.dexNumber || p.name.toLowerCase() === onlineData.name.toLowerCase()
-          );
-          if (found && !found.seen) {
-            onToggleSeen(found.dexNumber);
-          }
-        }
 
         // Play audio cry if available
         if (onlineData.cryAudioUrl) {
@@ -474,11 +487,11 @@ export function DexTouchScreen({
     }
   };
 
-  const handleInspectPokedexEntry = async (name: string, dexNumber: string) => {
+  const handleInspectPokedexEntry = async (name: string, dexNumber: string, speciesId?: number) => {
     setIsLoadingInspect(true);
     try {
       setLookupError('');
-      const row = await lookupSpecies(name, dexNumber);
+      const row = await lookupSpecies(name, dexNumber, speciesId);
       setInspectSpecies(row);
       const data = row ? toDexDetails(row) : null;
       setInspectPokemon(data);
@@ -837,7 +850,7 @@ export function DexTouchScreen({
           </div>
 
           {linkedPokemon && <LinkedDexPokemon member={linkedPokemon} level={activeDexLevel}
-            context={masterTarget?.contextNotes} status={masterTarget?.levelStatus} />}
+            context={masterTarget?.contextNotes} status={masterTarget?.levelStatus} encyclopedias={catalog?.encyclopedias} />}
 
           {/* Identified Pokemon Bio-Card with Pokérole RPG System */}
           {identifiedPokemon && pokeroleProfile && (
@@ -1776,7 +1789,7 @@ export function DexTouchScreen({
                   : 'bg-slate-900 text-slate-400 hover:text-slate-200 border border-slate-800'
               }`}
             >
-              Tutte (1025)
+              Tutte ({totalEntries})
             </button>
             {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((genNum) => (
               <button
@@ -1835,6 +1848,9 @@ export function DexTouchScreen({
             </div>
           </div>
 
+          {pokedexMessage && <p role={pokedexMessage.error ? 'alert' : 'status'}
+            className={pokedexMessage.error ? 'text-sm text-rose-300' : 'text-sm text-emerald-300'}>{pokedexMessage.text}</p>}
+
           {/* Results Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-[500px] overflow-y-auto p-1">
             {paginatedEntries.map((p) => (
@@ -1850,7 +1866,7 @@ export function DexTouchScreen({
               >
                 <div 
                   className="flex items-center gap-2.5 cursor-pointer flex-1 min-w-0"
-                  onClick={() => handleInspectPokedexEntry(p.name, p.dexNumber)}
+                  onClick={() => handleInspectPokedexEntry(p.name, p.dexNumber, p.speciesId)}
                 >
                   <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-900 text-slate-400 border border-slate-800 shrink-0">
                     {p.dexNumber}
@@ -1867,36 +1883,24 @@ export function DexTouchScreen({
 
                 {/* Seen and Caught check buttons */}
                 <div className="flex items-center gap-1 shrink-0">
-                  {onToggleSeen && (
-                    <button
-                      onClick={() => onToggleSeen(p.dexNumber, p.speciesId)}
-                      className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
-                        p.seen
-                          ? 'bg-cyan-950 text-cyan-300 border-cyan-500/40'
-                          : 'bg-slate-900 text-slate-500 border-slate-800 hover:text-slate-300'
-                      }`}
-                      title={p.seen ? 'Segnato come Visto' : 'Segna come Visto'}
-                    >
-                      <Eye className="w-3.5 h-3.5" />
+                  {onUpdatePokedex && <>
+                    <button type="button" disabled={savingEntry || p.caught} aria-pressed={p.seen}
+                      aria-label={p.seen ? `Rimuovi visto per ${p.name}` : `Segna ${p.name} come visto`}
+                      title={p.caught ? 'Il Pokémon catturato risulta anche visto' : 'Visto'}
+                      className={`flex items-center gap-1 rounded-lg border px-1.5 py-1 text-xs disabled:opacity-60 ${p.seen ? 'border-cyan-500/40 bg-cyan-950 text-cyan-300' : 'border-slate-700 bg-slate-900 text-slate-200'}`}
+                      onClick={() => void saveEntry(p, 'seen')}>
+                      <Eye size={14} /> Visto
                     </button>
-                  )}
-
-                  {onToggleCaught && (
-                    <button
-                      onClick={() => onToggleCaught(p.dexNumber, p.speciesId)}
-                      className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
-                        p.caught
-                          ? 'bg-emerald-950 text-emerald-300 border-emerald-500/40'
-                          : 'bg-slate-900 text-slate-500 border-slate-800 hover:text-slate-300'
-                      }`}
-                      title={p.caught ? 'Segnato come Catturato' : 'Segna come Catturato'}
-                    >
-                      <Check className="w-3.5 h-3.5" />
+                    <button type="button" disabled={savingEntry} aria-pressed={p.caught}
+                      aria-label={p.caught ? `Rimuovi catturato per ${p.name}` : `Segna ${p.name} come catturato`}
+                      className={`flex items-center gap-1 rounded-lg border px-1.5 py-1 text-xs disabled:opacity-60 ${p.caught ? 'border-emerald-500/40 bg-emerald-950 text-emerald-300' : 'border-slate-700 bg-slate-900 text-slate-200'}`}
+                      onClick={() => void saveEntry(p, 'caught')}>
+                      <Check size={14} /> Catturato
                     </button>
-                  )}
+                  </>}
 
                   <button
-                    onClick={() => handleInspectPokedexEntry(p.name, p.dexNumber)}
+                    onClick={() => handleInspectPokedexEntry(p.name, p.dexNumber, p.speciesId)}
                     className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-rose-400 border border-slate-800 cursor-pointer"
                     title="Visualizza dettagli e verso online da MariaDB"
                   >
@@ -2034,12 +2038,24 @@ export function DexTouchScreen({
   );
 }
 
-function LinkedDexPokemon({ member, level, context, status }: {
+function LinkedDexPokemon({ member, level, context, status, encyclopedias }: {
   member: NonNullable<MasterDexTarget['pokemon']>;
   level: number;
   context?: string;
   status?: string;
+  encyclopedias?: NonNullable<Awaited<ReturnType<typeof fetchMasterBootstrapFromCloudDb>>>['encyclopedias'];
 }) {
+  const propertyNotes = new Map([
+    ...Object.entries(POKEROLE_MOVE_PROPERTY_GLOSSARY),
+    ...(encyclopedias?.movePropertyNotes ?? []).map((entry): [string, string] => [entry.label, entry.comment]),
+  ].map(([label, meaning]) => [normalizeMoveProperty(label), meaning]));
+  const socialStats = {
+    Grinta: member.socialStats?.tough ?? member.stats?.tou,
+    Classe: member.socialStats?.cool ?? member.stats?.coo,
+    Bellezza: member.socialStats?.beauty ?? member.stats?.bea,
+    Grazia: member.socialStats?.cute ?? member.stats?.cut,
+    Acume: member.socialStats?.clever ?? member.stats?.cle,
+  };
   const stats: Record<string, string> = { str: 'Forza', dex: 'Destrezza', vit: 'Vitalità',
     spe: 'Speciale', ins: 'Intuito', acc: 'Precisione', def: 'Difesa', spDef: 'Difesa speciale' };
   return <article className="space-y-4 rounded-2xl border border-rose-500/40 bg-slate-900 p-4 text-slate-100">
@@ -2060,13 +2076,14 @@ function LinkedDexPokemon({ member, level, context, status }: {
       <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
         <div><dt>PS</dt><dd>{member.hpCurrent} / {member.hpMax}</dd></div>
         {member.willCurrent != null && <div><dt>Volontà</dt><dd>{member.willCurrent} / {member.willMax ?? '—'}</dd></div>}
-        {Object.entries(member.stats ?? {}).map(([key, value]) => value != null && <div key={key}><dt>{stats[key] ?? key}</dt><dd>{String(value)}</dd></div>)}
+        {member.trainingPoints != null && <div><dt>Training Points</dt><dd>{member.trainingPoints}</dd></div>}
+        {Object.entries(member.stats ?? {}).filter(([key]) => !['tou', 'coo', 'bea', 'cut', 'cle'].includes(key)).map(([key, value]) => value != null && <div key={key}><dt>{stats[key] ?? key}</dt><dd>{String(value)}</dd></div>)}
       </dl>
-      {Object.keys(member.socialStats ?? {}).length > 0 && <div>
+      {Object.values(socialStats).some((value) => value != null) && <div>
         <h4 className="font-semibold">Statistiche sociali</h4>
         <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
-          {Object.entries(member.socialStats ?? {}).map(([key, value]) => value != null && <div key={key}>
-            <dt>{{ tough: 'Grinta', cool: 'Classe', beauty: 'Bellezza', cute: 'Grazia', clever: 'Acume' }[key] ?? key}</dt><dd>{value}</dd>
+          {Object.entries(socialStats).map(([key, value]) => value != null && <div key={key}>
+            <dt>{key}</dt><dd>{value}</dd>
           </div>)}
         </dl>
       </div>}
@@ -2085,19 +2102,27 @@ function LinkedDexPokemon({ member, level, context, status }: {
       </div>}
     </section>}
     {level >= 3 && <section className="space-y-2 text-sm">
-      {Object.keys(member.skills ?? {}).length > 0 && <div><h4 className="font-semibold">Skill</h4>
+      <div><h4 className="font-semibold">Skill</h4>
         <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {Object.entries(member.skills ?? {}).map(([key, value]) => value != null && <div key={key}>
-            <dt>{key.toUpperCase()}</dt><dd>{value}</dd>
+          {pokemonSkillGroups.flatMap((group) => group.keys).map((key) => <div key={key}>
+            <dt>{skillLabel(key)}</dt><dd>{skillValue({ ...member.skills }, key)}</dd>
           </div>)}
         </dl>
-      </div>}
+      </div>
       {Boolean(member.moves?.length) && <div><h4 className="font-semibold">Mosse</h4>
-        {member.moves?.map((move, index) => <div key={move.id ?? index} className="border-b border-slate-700 py-1">
-          <strong>{move.name}</strong>
-          <p>{[move.type, move.category, move.accuracyFormula, move.damageFormula].filter(Boolean).join(' · ')}</p>
-          {move.effects && <p>{move.effects}</p>}
-        </div>)}
+        {member.moves?.map((move, index) => {
+          const catalogMove = findMatchingMoveInEncyclopedia(move.name, encyclopedias?.moves ?? []);
+          return <div key={move.id ?? index} className="border-b border-slate-700 py-1">
+            <strong>{move.name}</strong>
+            <p>{[move.type, move.category, move.accuracyFormula, move.damageFormula].filter(Boolean).join(' · ')}</p>
+            {move.effects && <p>{move.effects}</p>}
+            {splitMoveProperties(catalogMove?.properties).map((property) => <details key={property} className="inline-block align-top">
+              <summary className="mr-1 cursor-pointer rounded border border-amber-500/40 px-1.5 text-xs text-amber-200"
+                title={movePropertyMeaning(property, propertyNotes)}>{property}</summary>
+              <p className="max-w-sm p-1 text-xs">{movePropertyMeaning(property, propertyNotes)}</p>
+            </details>)}
+          </div>;
+        })}
       </div>}
       {member.evolutionLine && <p className="whitespace-pre-wrap">{member.evolutionLine}</p>}
       {member.learnsetSummary && <details><summary className="cursor-pointer">Mosse apprendibili</summary>

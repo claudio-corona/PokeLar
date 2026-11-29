@@ -13,11 +13,16 @@ Prima di pubblicare il codice che collega Specie, Pokémon, DEX, Magazzino e Men
 `database/migrations/2026_11_28_link_catalog_records.sql` sul database esistente. Mantiene le voci esistenti e abilita i collegamenti nuovi.
 Lo schema per una nuova installazione include già questi campi.
 
+Per l’aggiornamento della Console Master, applica anche `database/migrations/2026_11_29_training_points.sql`
+e `database/migrations/2026_11_29_move_property_notes.sql` prima del pull di `deploy`. I cataloghi già importati restano disponibili.
+
 ## Directory persistente
 
 Crea una directory privata adiacente a `public_html`, per esempio `/home/<app>/pokelar-media`, scrivibile dall’utente PHP della tua applicazione. In `public_html/pokelar-config.php` imposta `UPLOADS_DIR` al percorso assoluto. Conserva nella directory privata il contenuto dell’eventuale directory upload precedente, con gli stessi percorsi relativi. Lascia la webroot su `public_html/dist` e la directory media fuori dal checkout usato per Git.
 
-Carica i documenti tramite **Console Master → ARCHIVE**. Seleziona la cartella, la visibilità e gli allenatori assegnati. Usa cartelle con nome `PC` o prefisso `PC/` per i file destinati al terminale Rocket. Scarica, sostituisci o elimina i documenti dalla stessa schermata. La sostituzione e l’eliminazione del record conservano i file precedenti sul disco, così le copie ARCHIVE che li referenziano possono continuare a funzionare.
+Carica i documenti tramite **Console Master → ARCHIVE**. Seleziona la cartella, la visibilità e gli allenatori assegnati. Per Rocket, crea una cartella `PC-nomePNG` e selezionala in **PC scansionabile da Rocket**.
+Imposta i documenti come riservati per farli apparire nell’ARCHIVE del giocatore dopo l’acquisizione.
+Quando cambi il PC attivo, i documenti già acquisiti restano assegnati. Scarica, sostituisci o elimina i documenti dalla stessa schermata. Condividi il documento per aggiungere un destinatario al record originale. La sostituzione del file aggiorna il documento per gli allenatori assegnati.
 
 ## Pubblicazione
 

@@ -37,6 +37,8 @@ import {
   POKEMON_TYPE_CONFIG,
   POKEROLE_MOVE_PROPERTY_GLOSSARY,
   splitMoveProperties,
+  normalizeMoveProperty,
+  movePropertyMeaning,
   ItalianItemEntry,
   ItalianMoveEntry,
   ItalianAbilityEntry 
@@ -322,11 +324,7 @@ export function SilphDatasheetModal({
   const movePropertyCommentLookup = useMemo(() => {
     const map = new Map<string, string>();
     mergedMovePropertyLegend.forEach((entry) => {
-      const norm = entry.label
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .trim()
-        .toLowerCase();
+      const norm = normalizeMoveProperty(entry.label);
       if (norm && !map.has(norm)) {
         map.set(norm, entry.comment);
       }
@@ -1828,12 +1826,7 @@ export function SilphDatasheetModal({
                       <div className="space-y-1.5">
                         <div className="flex flex-wrap items-center gap-1">
                           {propTokens.map((prop, pIdx) => {
-                            const normProp = prop
-                              .normalize('NFD')
-                              .replace(/[\u0300-\u036f]/g, '')
-                              .trim()
-                              .toLowerCase();
-                            const meaning = movePropertyCommentLookup.get(normProp);
+                            const meaning = movePropertyMeaning(prop, movePropertyCommentLookup);
                             const propKey = `${move.id}::${prop}::${pIdx}`;
                             const isExpanded = expandedMovePropKey === propKey;
                             return (
@@ -1863,12 +1856,7 @@ export function SilphDatasheetModal({
                         {propTokens.map((prop, pIdx) => {
                           const propKey = `${move.id}::${prop}::${pIdx}`;
                           if (expandedMovePropKey !== propKey) return null;
-                          const normProp = prop
-                            .normalize('NFD')
-                            .replace(/[\u0300-\u036f]/g, '')
-                            .trim()
-                            .toLowerCase();
-                          const meaning = movePropertyCommentLookup.get(normProp);
+                          const meaning = movePropertyMeaning(prop, movePropertyCommentLookup);
                           if (!meaning) return null;
                           return (
                             <div

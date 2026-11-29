@@ -273,6 +273,7 @@ CREATE TABLE IF NOT EXISTS `trainer_pokemon` (
   `attr_limits_json` LONGTEXT NULL,
   `social_stats_json` LONGTEXT NULL,
   `skills_json` LONGTEXT NULL,
+  `training_points` INT UNSIGNED NOT NULL DEFAULT 0,
   `modifiers_json` LONGTEXT NULL,
   `type_matchups_json` LONGTEXT NULL,
   `evolution_line` TEXT NULL,
@@ -2194,3 +2195,41 @@ INSERT INTO `abilities` (`slug`, `name_it`, `name_en`, `ability_type`, `trigger_
   ('overcoat', 'Copricapo', 'Overcoat', 'Passiva', 'Durante meteo avverso o mosse polvere', 'Protegge completamente il Pokémon dai danni della Tempesta di Sabbia, della Grandine/Neve e dalle mosse basate su polveri o spore.')
 ON DUPLICATE KEY UPDATE `name_it`=VALUES(`name_it`), `description`=VALUES(`description`);
 
+
+-- Proprietà dell’Enciclopedia Mosse Pokérole 3.0, 890 schede.
+INSERT INTO move_property_notes (property_key, label, description) VALUES
+  ('a-distanza', 'A distanza', 'Mossa eseguita a distanza. Si applicano le interazioni previste per le mosse a distanza.'),
+  ('azione-doppia', 'Azione doppia', 'Può essere ripetuta fino a due volte nello stesso turno contro lo stesso bersaglio, spendendo le azioni richieste.'),
+  ('azione-tripla', 'Azione tripla', 'Può essere ripetuta fino a tre volte. Consulta la singola mossa per modifiche ai tiri dei colpi successivi.'),
+  ('azioni-successive', 'Azioni successive', 'Può essere ripetuta fino a cinque volte nello stesso turno contro lo stesso bersaglio, spendendo le azioni richieste.'),
+  ('blocco', 'Blocco', 'Limita la possibilità del bersaglio di sottrarsi alla lotta o alla mossa. Si applicano durata e condizioni della scheda.'),
+  ('cambio-del-nemico', 'Cambio del nemico', 'Provoca il cambio del bersaglio. Contro un Pokémon selvatico la lotta può terminare se previsto dalla mossa.'),
+  ('cambio-di-chi-la-usa', 'Cambio di chi la usa', 'Chi usa la mossa lascia il campo secondo le condizioni indicate nella scheda.'),
+  ('campo-di-forza', 'Campo di forza', 'Crea una protezione temporanea. Durata, bersagli ed effetti si leggono nella singola scheda.'),
+  ('carica', 'Carica', 'Richiede la preparazione indicata nella scheda prima di eseguire la mossa.'),
+  ('contraccolpo', 'Contraccolpo', 'Chi usa la mossa subisce contraccolpo. La scheda specifica come calcolarlo.'),
+  ('copia', 'Copia', 'Riproduce una mossa selezionata secondo le condizioni della scheda. Le mosse Uniche sono escluse quando indicato.'),
+  ('critico-facilitato', 'Critico facilitato', 'Sono sufficienti due successi di precisione oltre quelli richiesti per il critico.'),
+  ('cura-base', 'Cura base', 'Permette di recuperare PS usando le condizioni e il costo descritti nella mossa.'),
+  ('cura-completa', 'Cura completa', 'Ripristina completamente i PS se si soddisfano i requisiti indicati nella scheda.'),
+  ('da-taglio', 'Da taglio', 'Mossa tagliente. Può interagire con abilità come Affilama.'),
+  ('danno-continuato', 'Danno continuato', 'Infligge danno ripetuto secondo tempi, durata e valori della scheda.'),
+  ('danno-non-letale', 'Danno non letale', 'Il danno della mossa è non letale.'),
+  ('fuori-portata-durante-la-carica', 'Fuori portata durante la carica', 'Durante la carica il Pokémon è fuori portata. La scheda elenca le mosse che lo possono comunque raggiungere.'),
+  ('furia', 'Furia', 'Consente azioni consecutive. Si applicano limite e conseguenze indicate nella scheda.'),
+  ('ignora-le-difese', 'Ignora le difese', 'Il danno indicato non è ridotto dalle difese. Consulta la mossa per eventuali condizioni.'),
+  ('infallibile', 'Infallibile', 'Nell''enciclopedia 3.0 il bersaglio non può schivare. Il tiro di precisione resta previsto salvo istruzioni della singola mossa.'),
+  ('letale', 'Letale', 'La mossa infligge danno letale secondo le regole della campagna.'),
+  ('morso', 'Morso', 'Mossa di morso. Può interagire con abilità come Ferromascella.'),
+  ('non-contrastabile', 'Non contrastabile', 'Il bersaglio non può contrastare la mossa.'),
+  ('non-schivabile', 'Non schivabile', 'Il bersaglio non può schivare la mossa.'),
+  ('polvere', 'Polvere', 'Mossa basata su polvere o spore. Si applicano le immunità previste.'),
+  ('proiettile', 'Proiettile', 'Mossa basata su proiettili. Può essere bloccata da Antiproiettile.'),
+  ('pugno', 'Pugno', 'Mossa di pugno. Può interagire con abilità come Ferropugno.'),
+  ('ricarica', 'Ricarica', 'Dopo il colpo è necessario ricaricarsi secondo i tempi indicati nella scheda.'),
+  ('scudo', 'Scudo', 'Protegge secondo bersagli, riduzioni e condizioni riportati nella scheda.'),
+  ('sonora', 'Sonora', 'Mossa basata sul suono. Può essere bloccata da Antisuono.'),
+  ('trappola-dingresso', 'Trappola d’ingresso', 'Applica gli effetti della scheda quando un Pokémon entra in campo.'),
+  ('unica', 'Unica', 'Le mosse che copiano altre mosse possono escluderla. Verifica i requisiti della singola mossa.'),
+  ('vento', 'Vento', 'La mossa appartiene alla categoria Vento. Consultare le interazioni della singola mossa o abilità.')
+ON DUPLICATE KEY UPDATE property_key = VALUES(property_key);

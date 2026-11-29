@@ -57,6 +57,7 @@ ALTER TABLE `trainer_pokemon`
   ADD COLUMN IF NOT EXISTS `attr_limits_json` LONGTEXT NULL AFTER `stats_json`,
   ADD COLUMN IF NOT EXISTS `social_stats_json` LONGTEXT NULL AFTER `attr_limits_json`,
   ADD COLUMN IF NOT EXISTS `modifiers_json` LONGTEXT NULL AFTER `skills_json`,
+  ADD COLUMN IF NOT EXISTS `training_points` INT UNSIGNED NOT NULL DEFAULT 0,
   ADD COLUMN IF NOT EXISTS `sprite_url` TEXT NULL AFTER `learnset_summary`,
   ADD COLUMN IF NOT EXISTS `master_notes` TEXT NULL AFTER `notes`;
 

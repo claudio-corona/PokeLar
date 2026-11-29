@@ -1,3 +1,4 @@
+import { NumberStepper } from '../MasterRecordFields';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Backpack,
@@ -32,7 +33,7 @@ import {
 } from 'lucide-react';
 import { pokelarAudio } from '../../utils/audio';
 import type { BorsaItem, PotionUnit, TrainerStatus, ItemCatalogEntry } from '../../types/pokelar';
-import { fetchTrainerPeersFromDb, transferMyInventoryItem } from '../../services/cloudDbClient';
+import { fetchTrainerPeersFromDb, moveMyInventoryItem, transferMyInventoryItem } from '../../services/cloudDbClient';
 import type { PeerTrainerSummary } from '../../types/pokelar';
 import {
   buildUnifiedEncyclopediaItems,
@@ -99,6 +100,7 @@ export function BorsaTouchScreen({
   const [refreshError, setRefreshError] = useState<string | null>(null);
 
   // Sync state with Google Sheets
+  const inventoryWrite = useRef<Promise<void>>(Promise.resolve());
   const syncTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
   const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
@@ -213,9 +215,11 @@ export function BorsaTouchScreen({
   }, [connected, initialItems, itemCatalog]);
 
   const scheduleSheetSync = (updatedItems: BorsaItem[]) => {
-    void Promise.resolve(onItemsChange?.(updatedItems)).then(() => {
+    inventoryWrite.current = inventoryWrite.current.catch(() => {}).then(async () => {
+      await onItemsChange?.(updatedItems);
       setSyncStatus('synced');
-    }).catch((error) => {
+    });
+    void inventoryWrite.current.catch((error) => {
       setSyncStatus('error');
       setSyncError(String(error));
     });
@@ -413,7 +417,7 @@ export function BorsaTouchScreen({
     setTransferModalItem(item);
     setTransferQty(1);
     setTransferError(null);
-    setSelectedTargetFolderId(MAGAZZINO_SILPH_TARGET_ID);
+    setSelectedTargetFolderId(item.section === 'HEALING' ? MAGAZZINO_SILPH_TARGET_ID : 'pocket');
     void loadTrnrTargets();
   };
 
@@ -422,11 +426,19 @@ export function BorsaTouchScreen({
     setIsTransferring(true);
     setTransferError(null);
     try {
-      const target = selectedTargetFolderId === MAGAZZINO_SILPH_TARGET_ID ? undefined : Number(selectedTargetFolderId);
-      await transferMyInventoryItem(transferModalItem.dbId, transferQty, target);
+      await inventoryWrite.current;
+      const internal = selectedTargetFolderId === 'pocket';
+      const warehouse = selectedTargetFolderId === MAGAZZINO_SILPH_TARGET_ID;
+      if (internal) {
+        const moved = await moveMyInventoryItem(transferModalItem.dbId, transferQty, transferModalItem.section === 'BORSA' ? 'TASCA' : 'BORSA');
+        setItems(moved.items);
+        await onItemsChange?.(moved.items, true, moved.trainerId);
+      } else {
+        await transferMyInventoryItem(transferModalItem.dbId, transferQty, warehouse ? undefined : Number(selectedTargetFolderId));
+        await onRefreshBorsa?.();
+      }
       setTransferModalItem(null);
-      await onRefreshBorsa?.();
-      if (!target) await onRefreshMasterEncyclopedias?.();
+      if (warehouse) await onRefreshMasterEncyclopedias?.();
       setRefreshSuccess('Trasferimento salvato.');
     } catch (error) { setTransferError(String(error)); }
     finally { setIsTransferring(false); }
@@ -1305,26 +1317,49 @@ export function BorsaTouchScreen({
 
       {transferModalItem && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-3">
-          <form className="w-full max-w-md space-y-3 rounded-xl border border-cyan-500/40 bg-slate-950 p-4" onSubmit={(e) => {
-            e.preventDefault();
-            void handleConfirmTransfer();
-          }}>
-            <h3 className="font-semibold text-cyan-300">Trasferisci {transferModalItem.name}</h3>
-            <label className="block">Quantità
-              <input className="ml-2 rounded bg-slate-800 p-2" type="number" min={1} max={Number(transferModalItem.quantity)} value={transferQty} onChange={(e) => setTransferQty(Number(e.target.value))} required />
-            </label>
-            <label className="block">Destinatario
-              <select className="ml-2 rounded bg-slate-800 p-2" value={selectedTargetFolderId} onChange={(e) => setSelectedTargetFolderId(e.target.value)}>
-                <option value={MAGAZZINO_SILPH_TARGET_ID}>Magazzino Silph</option>
-                {trnrTargets.map((trainer) => <option key={trainer.id} value={trainer.id}>{trainer.name}</option>)}
-              </select>
-            </label>
-            {isLoadingTrnrTargets && <p>Caricamento allenatori…</p>}
-            {(transferError || trnrTargetsError) && <p role="alert" className="text-rose-300">{transferError || trnrTargetsError}</p>}
-            <div className="flex gap-4">
-              <button type="submit" disabled={isTransferring || !transferModalItem.dbId} className="text-cyan-300">Conferma</button>
-              <button type="button" disabled={isTransferring} onClick={() => setTransferModalItem(null)}>Annulla</button>
+          <form role="dialog" aria-modal="true" aria-labelledby="inventory-transfer-title"
+            className="flex max-h-[94dvh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-cyan-500/50 bg-slate-900 shadow-2xl"
+            onSubmit={(event) => { event.preventDefault(); void handleConfirmTransfer(); }}>
+            <header className="flex items-center justify-between gap-3 border-b border-slate-800 bg-slate-950 px-5 py-4">
+              <h3 id="inventory-transfer-title" className="flex items-center gap-3 font-bold tracking-wide text-slate-100"><ArrowRightLeft size={19} className="text-cyan-300" /> Trasferisci oggetto</h3>
+              <button type="button" aria-label="Chiudi" disabled={isTransferring} className="rounded-lg bg-slate-800 px-3 py-1" onClick={() => setTransferModalItem(null)}>×</button>
+            </header>
+            <div className="space-y-3 overflow-y-auto p-5">
+              <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-800 bg-slate-950 p-3">
+                <strong>{transferModalItem.name}</strong>
+                <span className="rounded border border-emerald-600/60 bg-emerald-950 px-2 py-1 text-xs text-emerald-300">Disponibili ×{transferModalItem.quantity}</span>
+                <span className="ml-auto text-sm text-slate-400">{transferModalItem.section === 'BORSA' ? 'Borsa principale' : transferModalItem.section === 'TASCA' ? 'Tasca rapida' : 'Cura'}</span>
+              </div>
+              <div className="rounded-2xl border border-slate-800 bg-slate-950 p-3">
+                <NumberStepper label="Quantità da trasferire" min={1} max={selectedTargetFolderId === 'pocket' && transferModalItem.isStackable === false ? 1 : Number(transferModalItem.quantity)}
+                  value={transferQty} onChange={(value) => setTransferQty(value ?? 1)} />
+              </div>
+              <fieldset>
+                <legend className="font-semibold text-cyan-200">Destinazione</legend>
+                <div className="mt-2 grid max-h-48 gap-1.5 overflow-y-auto pr-1">
+                  {[
+                    ...(transferModalItem.section === 'HEALING' ? [] : [{ id: 'pocket', name: transferModalItem.section === 'BORSA' ? 'Tasca rapida' : 'Borsa principale' }]),
+                    { id: MAGAZZINO_SILPH_TARGET_ID, name: 'Magazzino Silph' },
+                    ...trnrTargets.map((trainer) => ({ id: String(trainer.id), name: trainer.name })),
+                  ].map(({ id, name }) => <label key={id} className={`flex cursor-pointer items-center justify-between rounded-xl border px-3 py-2 text-sm ${selectedTargetFolderId === id ? 'border-cyan-400 bg-cyan-950/70' : 'border-slate-800 bg-slate-950'}`}>
+                    {name}
+                    <input type="radio" name="transferTarget" value={id} checked={selectedTargetFolderId === id}
+                      onChange={() => {
+                        setSelectedTargetFolderId(id);
+                        if (id === 'pocket' && transferModalItem.isStackable === false) setTransferQty(1);
+                      }} className="accent-cyan-400" />
+                  </label>)}
+                </div>
+              </fieldset>
+              {isLoadingTrnrTargets && <p className="text-sm text-slate-400">Caricamento allenatori…</p>}
+              {(transferError || trnrTargetsError) && <p role="alert" className="text-sm text-rose-300">{transferError || trnrTargetsError}</p>}
             </div>
+            <footer className="flex justify-end gap-3 border-t border-slate-800 bg-slate-950 px-5 py-4">
+              <button type="button" disabled={isTransferring} className="rounded-xl bg-slate-800 px-4 py-2" onClick={() => setTransferModalItem(null)}>Annulla</button>
+              <button type="submit" disabled={isTransferring || !transferModalItem.dbId} className="rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 px-4 py-2 font-bold text-slate-950 disabled:opacity-50">
+                {isTransferring ? 'Trasferimento…' : 'Conferma trasferimento'}
+              </button>
+            </footer>
           </form>
         </div>
       )}
