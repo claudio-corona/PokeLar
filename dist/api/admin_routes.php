@@ -56,6 +56,11 @@ function pokelar_admin_inherit_species(PDO $pdo, array $body, int $speciesId): a
             ];
         }
     }
+    foreach (['stats', 'socialStats', 'attrLimits'] as $field) {
+        if (is_array($body[$field] ?? null)) {
+            $body[$field] = array_filter($body[$field], static fn($value) => $value !== null && $value !== '') + $defaults[$field];
+        }
+    }
     return $body + $defaults;
 }
 
@@ -217,6 +222,7 @@ function pokelar_admin_fetch_single_pokemon(PDO $pdo, int $tpId): ?array
     $derived = pokelar_pokemon_derived($pr, $species, pokelar_defense_mode($pdo));
     $hpMax = max(1, $derived['maxHp'] ?? (int) $pr['hp_max']);
     $hpCur = min($hpMax, max(0, (int) $pr['hp_current']));
+    $willMax = max(1, $derived['maxWill'] ?? (int) $pr['will_max']);
     return [
         'id' => 'db-pkmn-' . $pr['id'],
         'dbId' => (int) $pr['id'],
@@ -242,8 +248,8 @@ function pokelar_admin_fetch_single_pokemon(PDO $pdo, int $tpId): ?array
         'derived' => $derived,
         'hpBase' => $pr['hp_base'] !== null ? (int) $pr['hp_base'] : null,
         'hpPercent' => (int) round(($hpCur / $hpMax) * 100),
-        'willCurrent' => (int) $pr['will_current'],
-        'willMax' => (int) $pr['will_max'],
+        'willCurrent' => min($willMax, max(0, (int) $pr['will_current'])),
+        'willMax' => $willMax,
         'willBase' => $pr['will_base'] !== null ? (int) $pr['will_base'] : null,
         'statusCondition' => (string) $pr['status_condition'],
         'happiness' => $pr['happiness'] === '' ? null : $pr['happiness'],
@@ -260,7 +266,7 @@ function pokelar_admin_fetch_single_pokemon(PDO $pdo, int $tpId): ?array
         'trainingPoints' => (int) $pr['training_points'],
         'progressionVersion' => pokelar_progression_version($pr),
         'modifiers' => pokelar_json_decode_array($pr['modifiers_json'] ?? null, []),
-        'typeMatchups' => pokelar_json_decode_array($pr['type_matchups_json'], []),
+        'typeMatchups' => pokelar_type_matchups((string) $pr['types']),
         'moves' => $moves,
         'abilities' => $abilities,
         'evolutionLine' => $pr['evolution_line'] ?: null,
@@ -980,6 +986,24 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
         if ($speciesId !== null) {
             $body = pokelar_admin_inherit_species($pdo, $body, $speciesId);
         }
+        $rawStats = is_array($body['stats'] ?? null) ? $body['stats'] : [];
+        $body['stats'] = array_filter($rawStats, static fn($value) => $value !== null && $value !== '') +
+            array_fill_keys(['str','dex','vit','spe','ins'], 1);
+        $social = is_array($body['socialStats'] ?? null) ? $body['socialStats'] : [];
+        foreach (['tough'=>'tou','cool'=>'coo','beauty'=>'bea','cute'=>'cut','clever'=>'cle'] as $key => $short) {
+            $social[$key] = $social[$key] ?? $social[$short] ?? $rawStats[$short] ?? 1;
+        }
+        $body['socialStats'] = $social;
+        $rank = (string) ($body['rank'] ?? 'Starter');
+        $derived = pokelar_pokemon_derived([
+            'stats_json' => pokelar_json_encode_nullable($body['stats']),
+            'social_stats_json' => pokelar_json_encode_nullable($social),
+            'skills_json' => pokelar_json_encode_nullable($body['skills'] ?? []),
+            'rank_label' => $rank,
+            'hp_base' => is_numeric($body['hpBase'] ?? null) ? (int) $body['hpBase'] : null,
+        ], pokelar_progression_species($pdo, $speciesId), pokelar_defense_mode($pdo));
+        $hpMax = max(1, $derived['maxHp'] ?? 4);
+        $willMax = max(1, $derived['maxWill'] ?? 4);
         $name = trim((string) ($body['name'] ?? $body['species'] ?? ''));
         if ($name === '') {
             pokelar_json(400, ['ok' => false, 'error' => 'Nome o specie Pokémon obbligatorio.']);
@@ -1020,11 +1044,11 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
                 isset($body['nature']) && $body['nature'] !== '' ? (string) $body['nature'] : null,
                 (string) ($body['types'] ?? 'Normale'),
                 isset($body['size']) && $body['size'] !== '' ? (string) $body['size'] : null,
-                max(0, (int) ($body['hpCurrent'] ?? 4)),
-                max(1, (int) ($body['hpMax'] ?? 4)),
+                max(0, min($hpMax, (int) ($body['hpCurrent'] ?? $hpMax))),
+                $hpMax,
                 isset($body['hpBase']) && $body['hpBase'] !== '' ? (int) $body['hpBase'] : null,
-                max(0, (int) ($body['willCurrent'] ?? 4)),
-                max(1, (int) ($body['willMax'] ?? 4)),
+                max(0, min($willMax, (int) ($body['willCurrent'] ?? $willMax))),
+                $willMax,
                 isset($body['willBase']) && $body['willBase'] !== '' ? (int) $body['willBase'] : null,
                 (string) ($body['statusCondition'] ?? 'Sano'),
                 isset($body['happiness']) ? (string) $body['happiness'] : null,
@@ -1039,7 +1063,7 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
                 pokelar_json_encode_nullable($body['socialStats'] ?? []),
                 pokelar_json_encode_nullable($body['skills'] ?? []),
                 pokelar_json_encode_nullable($body['modifiers'] ?? []),
-                pokelar_json_encode_nullable($body['typeMatchups'] ?? []),
+                pokelar_json_encode_nullable(pokelar_type_matchups((string) ($body['types'] ?? 'Normale'))),
                 isset($body['evolutionLine']) ? (string) $body['evolutionLine'] : null,
                 isset($body['learnsetSummary']) ? (string) $body['learnsetSummary'] : null,
                 isset($body['spriteUrl']) && $body['spriteUrl'] !== '' ? (string) $body['spriteUrl'] : null,
@@ -1092,6 +1116,17 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
                 $next->execute([$trainerId, $isReserve]);
                 $slot = (int) $next->fetchColumn();
             }
+            $baseHp = array_key_exists('hpBase', $body)
+                ? (is_numeric($body['hpBase']) ? (int) $body['hpBase'] : null)
+                : $row['hp_base'];
+            $projected = array_replace($row, [
+                'stats_json' => array_key_exists('stats', $body) ? pokelar_json_encode_nullable($body['stats']) : $row['stats_json'],
+                'hp_base' => $baseHp,
+                'rank_label' => $body['rank'] ?? $row['rank_label'],
+            ]);
+            $derived = pokelar_pokemon_derived($projected, pokelar_progression_species($pdo, $speciesId), pokelar_defense_mode($pdo));
+            $hpMax = max(1, $derived['maxHp'] ?? (int) $row['hp_max']);
+            $willMax = max(1, $derived['maxWill'] ?? (int) $row['will_max']);
             $upd = $pdo->prepare(
                 'UPDATE trainer_pokemon SET
                    trainer_id = ?, species_id = ?, slot_number = ?, is_reserve = ?, name = ?, nickname = ?, species_name = ?, form_name = ?,
@@ -1116,11 +1151,11 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
                 array_key_exists('nature', $body) ? ($body['nature'] ?: null) : $row['nature'],
                 (string) ($body['types'] ?? $row['types']),
                 array_key_exists('size', $body) ? ($body['size'] ?: null) : $row['size_label'],
-                max(0, (int) ($body['hpCurrent'] ?? $row['hp_current'])),
-                max(1, (int) ($body['hpMax'] ?? $row['hp_max'])),
-                array_key_exists('hpBase', $body) ? ($body['hpBase'] !== null && $body['hpBase'] !== '' ? (int) $body['hpBase'] : null) : $row['hp_base'],
-                max(0, (int) ($body['willCurrent'] ?? $row['will_current'])),
-                max(1, (int) ($body['willMax'] ?? $row['will_max'])),
+                max(0, min($hpMax, (int) ($body['hpCurrent'] ?? $row['hp_current']))),
+                $hpMax,
+                $baseHp,
+                max(0, min($willMax, (int) ($body['willCurrent'] ?? $row['will_current']))),
+                $willMax,
                 array_key_exists('willBase', $body) ? ($body['willBase'] !== null && $body['willBase'] !== '' ? (int) $body['willBase'] : null) : $row['will_base'],
                 (string) ($body['statusCondition'] ?? $row['status_condition']),
                 array_key_exists('happiness', $body) ? ($body['happiness'] ?: null) : $row['happiness'],
@@ -1135,7 +1170,7 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
                 array_key_exists('socialStats', $body) ? pokelar_json_encode_nullable($body['socialStats']) : $row['social_stats_json'],
                 array_key_exists('skills', $body) ? pokelar_json_encode_nullable($body['skills']) : $row['skills_json'],
                 array_key_exists('modifiers', $body) ? pokelar_json_encode_nullable($body['modifiers']) : $row['modifiers_json'],
-                array_key_exists('typeMatchups', $body) ? pokelar_json_encode_nullable($body['typeMatchups']) : $row['type_matchups_json'],
+                pokelar_json_encode_nullable(pokelar_type_matchups((string) ($body['types'] ?? $row['types']))),
                 array_key_exists('evolutionLine', $body) ? ($body['evolutionLine'] ?: null) : $row['evolution_line'],
                 array_key_exists('learnsetSummary', $body) ? ($body['learnsetSummary'] ?: null) : $row['learnset_summary'],
                 array_key_exists('spriteUrl', $body) ? ($body['spriteUrl'] ?: null) : $row['sprite_url'],

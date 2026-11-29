@@ -7,6 +7,7 @@ require_once __DIR__ . '/media_routes.php';
 require_once __DIR__ . '/db_ops.php';
 require_once __DIR__ . '/admin_routes.php';
 require_once __DIR__ . '/progression.php';
+require_once __DIR__ . '/type_effectiveness.php';
 
 set_exception_handler(static function (Throwable $error): void {
     error_log($error->__toString());
@@ -247,7 +248,7 @@ if ($method === 'GET' && preg_match('#^/master/modules/([A-Za-z0-9_-]+)$#', $rou
     $user = pokelar_require_auth($pdo, $cfg);
     $trainerId = $user['trainer_id'] !== null ? (int) $user['trainer_id'] : null;
     $modId = strtoupper($m[1]);
-    $bootstrap = pokelar_fetch_master_bootstrap($pdo, $user['role'] === 'master', $trainerId, false);
+    $bootstrap = pokelar_fetch_master_bootstrap($pdo, $modId !== 'DEX' && $user['role'] === 'master', $trainerId, false);
     if ($modId === 'DEX') {
         pokelar_json(200, [
             'ok' => true,
@@ -593,26 +594,27 @@ if ($method === 'POST' && $route === '/dex/scan') {
     $user = pokelar_require_auth($pdo, $cfg);
     $tid = $user['trainer_id'] !== null ? (int) $user['trainer_id'] : null;
     $b = pokelar_read_json_body();
-    $pokemonName = trim((string) ($b['pokemonName'] ?? ''));
-    if ($pokemonName === '') {
-        pokelar_json(400, ['ok' => false, 'error' => 'Nome specie da scansionare mancante.']);
+    if (pokelar_equipped_module_level($pdo, $tid, 'DEX') === 0) {
+        pokelar_json(403, ['ok' => false, 'error' => 'Equipaggia il modulo DEX per scansionare.']);
     }
-    $speciesId = pokelar_requested_dex_species($pdo, $b, $pokemonName);
-    if (isset($b['speciesId']) && !$speciesId) {
-        pokelar_json(404, ['ok' => false, 'error' => 'Specie Pokédex non trovata.']);
+    $target = pokelar_fetch_master_bootstrap($pdo, false, $tid, false)['dexTarget'];
+    if (!$target) {
+        pokelar_json(409, ['ok' => false, 'error' => 'Nessun bersaglio impostato dal Master.']);
     }
-    $dexLevel = pokelar_authorized_dex_level($pdo, $user['role'] === 'master', $tid);
-    if ($dexLevel === 0) {
-        pokelar_json(403, ['ok' => false, 'error' => 'Modulo DEX non autorizzato.']);
+    $pokemonName = $target['pokemonName'];
+    $dexNumber = $target['dexNumber'];
+    $dexLevel = $target['authorizedDexLevel'];
+    $speciesId = $target['speciesId'];
+    if (($b['pokemonName'] ?? $pokemonName) !== $pokemonName || ($b['speciesId'] ?? $speciesId) !== $speciesId) {
+        pokelar_json(409, ['ok' => false, 'error' => 'Il bersaglio è cambiato. Avvia una nuova scansione.']);
     }
-    $dexLevel = max(1, min($dexLevel, (int) ($b['dexLevelUsed'] ?? $dexLevel)));
 
     $pdo->beginTransaction();
     try {
         $pdo->prepare(
             'INSERT INTO dex_scan_logs (trainer_id, species_id, pokemon_name, dex_number, dex_level_used, scanned_by_email)
              VALUES (?, ?, ?, ?, ?, ?)'
-        )->execute([$tid, $speciesId, $pokemonName, $b['dexNumber'] ?? null, $dexLevel, $user['email']]);
+        )->execute([$tid, $speciesId, $pokemonName, $dexNumber, $dexLevel, $user['email']]);
 
         $entry = null;
         if ($tid !== null && $speciesId !== null) {
@@ -623,7 +625,7 @@ if ($method === 'POST' && $route === '/dex/scan') {
             $entry = pokelar_pokedex_entry($pdo, $tid, $speciesId);
         }
         $pdo->commit();
-        pokelar_json(200, ['ok' => true, 'speciesId' => $speciesId, 'trainerId' => $tid, 'entry' => $entry]);
+        pokelar_json(200, ['ok' => true, 'speciesId' => $speciesId, 'trainerId' => $tid, 'entry' => $entry, 'dexTarget' => $target]);
     } catch (Throwable $error) {
         if ($pdo->inTransaction()) $pdo->rollBack();
         throw $error;

@@ -120,17 +120,16 @@ function pokelar_species_payload(array $r): array
     ];
 }
 
-function pokelar_authorized_dex_level(PDO $pdo, bool $isMaster, ?int $trainerId): int
+function pokelar_equipped_module_level(PDO $pdo, ?int $trainerId, string $moduleId): int
 {
-    if ($isMaster) return 3;
     if (!$trainerId) return 0;
     $stmt = $pdo->prepare(
         "SELECT tm.level FROM trainer_modules tm
          JOIN trainers t ON t.id = tm.trainer_id AND t.is_archived = 0
          JOIN module_definitions md ON md.module_id = tm.module_id AND md.is_enabled = 1
-         WHERE tm.trainer_id = ? AND tm.module_id = 'DEX' AND tm.is_unlocked = 1"
+         WHERE tm.trainer_id = ? AND tm.module_id = ? AND tm.is_unlocked = 1 AND tm.equipped_slot BETWEEN 1 AND 3"
     );
-    $stmt->execute([$trainerId]);
+    $stmt->execute([$trainerId, $moduleId]);
     $level = $stmt->fetchColumn();
     return $level === false ? 0 : max(1, min(3, (int) $level));
 }
@@ -209,7 +208,7 @@ function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, 
 
     // 4. Master DEX Target
     $dexStmt = $pdo->query("SELECT * FROM master_dex_target WHERE id = 'active' LIMIT 1");
-    $authorizedDexLevel = pokelar_authorized_dex_level($pdo, $includeSecrets, $trainerId);
+    $authorizedDexLevel = $includeSecrets ? 3 : pokelar_equipped_module_level($pdo, $trainerId, 'DEX');
     $dexRow = $authorizedDexLevel > 0 ? $dexStmt->fetch() : false;
     $dexTarget = $dexRow ? [
         'authorizedDexLevel' => $authorizedDexLevel,
@@ -261,6 +260,10 @@ function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, 
     }
 
     if ($dexTarget && !$includeSecrets) {
+        if (pokelar_equipped_module_level($pdo, $trainerId, 'MED') > 0) {
+            $currentHp = $dexTarget['pokemon']['hpCurrent'] ?? $dexTarget['sheetHp']['current'] ?? null;
+            if (is_numeric($currentHp)) $dexTarget['currentHp'] = max(0, (int) $currentHp);
+        }
         $dexTarget['dexLevel'] = $authorizedDexLevel;
         unset($dexTarget['levelStatus'], $dexTarget['rankNature']);
         if (!empty($dexTarget['sheetHp'])) {
@@ -284,11 +287,17 @@ function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, 
                 ));
             }
             $dexTarget['pokemon'] = array_intersect_key($dexTarget['pokemon'], array_flip($visible));
-            if ($authorizedDexLevel === 2 && isset($dexTarget['pokemon']['derived'])) {
-                $dexTarget['pokemon']['derived'] = array_intersect_key($dexTarget['pokemon']['derived'],
-                    array_flip(['defense','specialDefense','maxWill','maxHp','targetLimit','defenseMode']));
+            if (isset($dexTarget['pokemon']['derived'])) {
+                $dexTarget['pokemon']['derived'] = array_intersect_key($dexTarget['pokemon']['derived'], [
+                    'defense' => true, 'specialDefense' => true,
+                ]);
             }
         }
+    }
+    if ($dexTarget && !$dexTarget['speciesId']) {
+        $dexTarget['speciesId'] = pokelar_resolve_species_id(
+            $pdo, $dexTarget['dexNumber'], $dexTarget['variant'] ?? $dexTarget['pokemon']['species'] ?? $dexTarget['pokemonName']
+        );
     }
     if ($dexTarget && $dexTarget['speciesId']) {
         $query = $pdo->prepare('SELECT * FROM pokemon_species WHERE id = ?');
@@ -1406,7 +1415,7 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMas
             'progressionVersion' => pokelar_progression_version($pr),
             'disobedience' => pokelar_disobedience($pr['rank_label'], $t['rank_label']),
             'modifiers' => pokelar_json_decode_array($pr['modifiers_json'] ?? null, []),
-            'typeMatchups' => pokelar_json_decode_array($pr['type_matchups_json'], []),
+            'typeMatchups' => pokelar_type_matchups((string) $pr['types']),
             'moves' => $moves,
             'abilities' => $abilities,
             'evolutionLine' => $pr['evolution_line'] ?: null,
