@@ -568,12 +568,16 @@ function TrainerFields({ value, onChange, tab }: { value: TrainerStatus; onChang
   }
 }
 
+const defaultTrainerModules: PokelarSheetConfig = { installableModuleIds: ['DEX'], moduleLevels: {}, dexLevel: 1, installedSlots: ['DEX', '', ''] };
+
 function TrainerModules({ config, definitions, onChange }: {
   config: PokelarSheetConfig; definitions: ModuleDefinitionEntry[]; onChange: (config: PokelarSheetConfig) => void;
 }) {
-  const slots = config.installedSlots ?? ['', '', ''];
-  const names = new Map(definitions.map((entry) => [entry.moduleId, entry.displayName]));
-  const moduleIds = [...new Set([...names.keys(), ...config.installableModuleIds, ...slots, ...(config.hasBlackModule ? ['ROCKET'] : [])])].filter(Boolean);
+  // The player's device still uses the legacy alias NERO for the hardware slot.
+  const canonicalId = (id: string) => id === 'NERO' ? 'ROCKET' : id;
+  const slots = (config.installedSlots ?? ['', '', '']).map(canonicalId) as NonNullable<PokelarSheetConfig['installedSlots']>;
+  const moduleIds = [...new Set([...definitions.map((entry) => entry.moduleId), ...config.installableModuleIds,
+    ...slots, ...(config.hasBlackModule ? ['ROCKET'] : [])].map(canonicalId))].filter(Boolean);
   const isUnlocked = (id: string) => id === 'ROCKET' ? Boolean(config.hasBlackModule) : config.installableModuleIds.includes(id);
   const level = (id: string) => id === 'ROCKET' ? config.blackModuleLevel : id === 'DEX' ? config.dexLevel : config.moduleLevels[id];
   return <div className="space-y-3">
@@ -585,15 +589,15 @@ function TrainerModules({ config, definitions, onChange }: {
           })}>
             <option value="">Vuoto</option>
             {moduleIds.filter((id) => id === active || (isUnlocked(id) && !slots.includes(id))).map((id) =>
-              <option key={id} value={id}>{names.get(id) ?? id}</option>)}
+              <option key={id} value={id}>{id}</option>)}
           </select>
         </label>)}
       </div>
     </FieldGroup>
-    <CompactTable headings={['Modulo', 'Sbloccato', 'Livello']}>
+    <CompactTable headings={['ID modulo', 'Sbloccato', 'Livello']}>
       {moduleIds.map((id) => <tr key={id}>
-        <td className="px-3 py-2 font-medium">{names.get(id) ?? id}</td>
-        <td className="px-3 py-2"><input type="checkbox" aria-label={`Sblocca ${names.get(id) ?? id}`} checked={isUnlocked(id)} onChange={(event) => {
+        <td className="px-3 py-2 font-mono font-medium text-cyan-200">{id}</td>
+        <td className="px-3 py-2"><input type="checkbox" aria-label={`Sblocca ${id}`} checked={isUnlocked(id)} onChange={(event) => {
           const checked = event.target.checked;
           onChange({ ...config,
             ...(id === 'ROCKET' ? { hasBlackModule: checked } : { installableModuleIds: checked
@@ -602,7 +606,7 @@ function TrainerModules({ config, definitions, onChange }: {
             installedSlots: checked ? slots : slots.map((value) => value === id ? '' : value) as PokelarSheetConfig['installedSlots'],
           });
         }} /></td>
-        <td className="w-40 px-3 py-2">{isUnlocked(id) && <NumberStepper label={`Livello ${names.get(id) ?? id}`} value={level(id) ?? 1} min={1} max={3}
+        <td className="w-40 px-3 py-2">{isUnlocked(id) && <NumberStepper label={`Livello ${id}`} value={level(id) ?? 1} min={1} max={3}
           onChange={(value) => onChange({ ...config, ...(id === 'ROCKET' ? { blackModuleLevel: value ?? 1 } : id === 'DEX'
             ? { dexLevel: value ?? 1 } : { moduleLevels: { ...config.moduleLevels, [id]: value ?? 1 } }) })} />}</td>
       </tr>)}
@@ -638,7 +642,7 @@ function TrainerEditor({ trainers, reload, onAccountChanged }: { trainers: Admin
   const edit = (trainer?: CloudTrainerBundle, type: TrainerStatus['trainerType'] = 'PG') => {
     setBundle(trainer);
     setForm(trainer ? { ...trainer.trainerStatus, nature: localizeNature(trainer.trainerStatus.nature) as TrainerStatus['nature'] } : { ...trainerDefaults, trainerType: type });
-    setAdvanced(trainer ? { pokelarConfig: trainer.pokelarConfig ?? {}, pokedex: trainer.pokedexUpdates ?? [] } : {});
+    setAdvanced(trainer ? { pokelarConfig: trainer.pokelarConfig ?? defaultTrainerModules, pokedex: trainer.pokedexUpdates ?? [] } : { pokelarConfig: defaultTrainerModules });
 
   };
   const openTrainer = (trainer?: CloudTrainerBundle, type?: TrainerStatus['trainerType']) => {
@@ -673,13 +677,13 @@ function TrainerEditor({ trainers, reload, onAccountChanged }: { trainers: Admin
     {!editing && status && <p role="status" className="text-amber-200">{status}</p>}
     {editing && <RecordPanel title={bundle ? form.name : `Nuovo ${form.trainerType ?? 'PG'}`}
       close={() => { if (!busy && !nested) setEditing(false); }}>
-      <EditorTabs tabs={bundle ? ['Generali', 'Attributi', 'Skill', 'Squadra', 'Borsa', 'Moduli', 'DEX', 'ARCHIVE'] : ['Generali', 'Attributi', 'Skill']}
+      <EditorTabs tabs={bundle ? ['Generali', 'Attributi', 'Skill', 'Squadra', 'Borsa', 'Moduli', 'DEX', 'ARCHIVE'] : ['Generali', 'Attributi', 'Skill', 'Moduli']}
         active={tab} onSelect={setTab} />
       {bundle && tab === 'ARCHIVE' ? <div className="mt-3"><ArchiveEditor trainers={trainers} trainerId={bundle.trainerId} /></div> :
     <form className="mt-3 space-y-3" onSubmit={(e) => { e.preventDefault(); void run(async () => {
       if (!form.name.trim()) throw new Error('Inserisci il nome dell’allenatore.');
       if (!bundle) {
-        const created = await db.createAdminTrainer(form);
+        const created = await db.createAdminTrainer({ ...form, pokelarConfig: advanced.pokelarConfig });
         if (form.skillList?.length || form.specializations?.length) await db.saveAdminTrainerSkills(created.trainerId, form.skillList ?? [], form.specializations);
         edit(await db.fetchAdminTrainerDetail(created.trainerId));
       } else {
@@ -711,7 +715,7 @@ function TrainerEditor({ trainers, reload, onAccountChanged }: { trainers: Admin
         </CompactTable>
         <button type="button" className={button} onClick={() => setNested({ label: 'Pokémon' })}>Gestisci squadra</button>
       </FieldGroup>}
-      {bundle && tab === 'Moduli' && <TrainerModules config={advanced.pokelarConfig}
+      {tab === 'Moduli' && <TrainerModules config={advanced.pokelarConfig}
         definitions={trainerCatalog?.moduleDefinitions ?? []} onChange={(pokelarConfig) => setAdvanced({ ...advanced, pokelarConfig })} />}
       {bundle && tab === 'DEX' && <FieldGroup title="Pokédex dell’allenatore">
         {(advanced.pokedex as CloudTrainerBundle['pokedexUpdates']).map((entry, index) => <div key={entry.speciesId ?? index} className="grid gap-2 rounded-xl border border-slate-800 p-2">

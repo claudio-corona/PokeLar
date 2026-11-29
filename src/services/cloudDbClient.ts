@@ -521,7 +521,7 @@ export async function fetchAdminTrainerDetail(trainerId: number): Promise<CloudT
   return res.trainer;
 }
 
-export async function createAdminTrainer(payload: Partial<TrainerStatus>): Promise<CloudTrainerBundle> {
+export async function createAdminTrainer(payload: Partial<TrainerStatus> & { pokelarConfig?: PokelarSheetConfig }): Promise<CloudTrainerBundle> {
   assertMasterSession();
   const res = await apiRequest<{ ok: boolean; trainer: CloudTrainerBundle }>('/api/admin/trainers', {
     method: 'POST',
