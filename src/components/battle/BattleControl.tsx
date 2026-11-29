@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Check, Crosshair, Flag, Play, Plus, Shield, Swords } from 'lucide-react';
+import { Check, Crosshair, Dices, Flag, Play, Plus, Shield, Swords } from 'lucide-react';
 import { apiRequest } from '../../services/apiClient';
 import { fetchAdminAllPokemon, fetchAdminLocations } from '../../services/cloudDbClient';
 import type { AdminTrainerListRow } from '../../types/pokelar';
 import { masterField } from '../MasterRecordFields';
 import { explainPokeroleMoveDicePool } from '../../data/encyclopediaData';
 import { getPokemonSpriteUrl } from '../../utils/pokemonHelpers';
-import { BattleActions, RollEditor } from './BattleActions';
+import { BattleActions, isRollReady, RollEditor } from './BattleActions';
 import { BattleField, BattleHeaderCard, BattleLog, CombatantCard, CombatantDetails, RollLine, tacticalButton, tacticalPanel, tacticTitle } from './BattleView';
-import { battleEndpoint, emptyRoll, sendBattle, statuses, type Battle, type BattleHeader, type Combatant, type Pending } from './battleModel';
+import { battleEndpoint, emptyRoll, isSupportMove, sendBattle, statuses, type Battle, type BattleHeader, type Combatant, type Pending, type Roll } from './battleModel';
 
 type Run = (action: string, data?: Record<string, unknown>) => Promise<boolean>;
 
@@ -69,7 +69,7 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
     } catch (reason) { setError(String(reason)); }
     finally { running.current=false; setBusy(false); }
   };
-  const combatant = battle?.state.participants.find((entry) => entry.key === selected);
+  const combatant = battle?.state.participants.find((entry) => entry.key === (selected || battle.state.activeKey));
   const changeId = (next: number) => { setBattle(undefined); setSelected(''); setId(next); setError(''); };
   return <div className="space-y-3">
     <div className="grid gap-2 sm:grid-cols-2">
@@ -81,18 +81,21 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
     </div>
     {error && <p role="alert" className="rounded-lg border border-rose-600/40 bg-rose-950/40 p-2 text-sm text-rose-200">{error}</p>}
     {battle && <div key={battle.id} className="space-y-3">
-      <BattleHeaderCard battle={battle} />
+      <BattleHeaderCard battle={battle} master />
       <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.2fr)_minmax(0,1fr)]">
         <aside className="space-y-3">
           <BattleLifecycle battle={battle} busy={busy} run={execute} />
           <BattleField battle={battle} />
           {battle.status !== 'ended' && <><BattleSettings battle={battle} run={execute} busy={busy} /><FieldControls battle={battle} run={execute} busy={busy} /></>}
           <section className={tacticalPanel}><h4 className={tacticTitle}><Flag size={15} /> Iniziativa</h4>
+            {battle.status === 'active' && <button type="button" className={tacticalButton}
+              disabled={busy || Object.values(battle.state.pending).length > 0 || !battle.state.participants.some((entry) => entry.active)}
+              onClick={async () => { if (await execute('advance_turn')) setSelected(''); }}>Turno successivo</button>}
             {battle.state.participants.filter((entry) => entry.active).slice().sort((a,b) => (b.initiative ?? -999)-(a.initiative ?? -999)).map((entry) =>
-              <button key={entry.key} type="button" className={`${tacticalButton} w-full justify-between`} disabled={busy} onClick={() => {
+              <button key={entry.key} type="button" aria-pressed={entry.key === battle.state.activeKey} className={`${tacticalButton} w-full justify-between aria-pressed:border-amber-500/60 aria-pressed:bg-amber-950/40 aria-pressed:text-amber-200`} disabled={busy} onClick={() => {
                 setSelected(entry.key);
                 if (battle.status==='active') void execute('participant',{key:entry.key,focus:true});
-              }}><span>{entry.name}</span><strong className="font-mono">{entry.initiative ?? '—'}</strong></button>)}
+              }}><span>{entry.name}{entry.key === battle.state.activeKey && ' · In turno'}</span><strong className="font-mono">{entry.initiative ?? '—'}</strong></button>)}
           </section>
         </aside>
         <div className="space-y-3">
@@ -300,48 +303,101 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
   const [reserve,setReserve] = useState(true);
   const [happiness,setHappiness] = useState('');
   const [loyalty,setLoyalty] = useState('');
-  const [withRoll,setWithRoll] = useState(false);
+  const isMove = action?.kind === 'move';
+  const support = isMove && isSupportMove(action.move?.category);
   const attacker = battle.state.participants.find((item) => item.key === action?.key)?.pokemon;
+  const estimateAccuracy = explainPokeroleMoveDicePool({formula:action?.move?.accuracyFormula ?? undefined,stats:attacker?.stats,skills:attacker?.skills});
+  const [precision,setPrecision] = useState<Roll>({...emptyRoll,mode:'digital',pool:Math.max(0,estimateAccuracy?.total ?? action?.move?.accuracyDice ?? 0),
+    successes:undefined,formula:action?.move?.accuracyFormula ?? ''});
   const estimate = explainPokeroleMoveDicePool({formula:action?.move?.damageFormula ?? undefined,stats:attacker?.stats,skills:attacker?.skills});
-  const [damageRoll,setDamageRoll] = useState({...emptyRoll,formula:action?.move?.damageFormula ?? ''});
-  const [beforeDefense,setBeforeDefense] = useState(estimate ? String(estimate.total) : '');
+  const [damageRoll,setDamageRoll] = useState<Roll>({...emptyRoll,mode:'digital',successes:undefined,formula:action?.move?.damageFormula ?? ''});
+  const baseDamagePool = estimate?.total ?? action?.move?.damageDice;
+  const [beforeDefense,setBeforeDefense] = useState(baseDamagePool == null ? '' : String(Math.max(0,baseDamagePool)));
   const [effect,setEffect] = useState('');
   const [poolModifiers,setPoolModifiers] = useState({situational:0,stab:0,critical:0});
+  const staged = action?.damageByTarget?.[target];
+  const needsPrecision = isMove && (!action.roll || !action.targets.length);
+  const passed = action?.roll?.passed === true;
+  const canConfirm = !isMove || Boolean(target) && !needsPrecision && passed && (support || Boolean(staged));
+  const victim = battle.state.participants.find((entry) => entry.key === target)?.pokemon;
+  const special = ['special','speciale'].includes(action?.move?.category?.toLowerCase() ?? '');
+  const defense = (special ? victim?.derived?.specialDefense : victim?.derived?.defense) ?? 0;
+  const calculatedPool = beforeDefense === '' ? null : Number(beforeDefense) + Object.values(poolModifiers).reduce((sum, value) => sum + value, 0) - defense;
+  const useCalculatedPool = calculatedPool !== null && (calculatedPool > 0 || damageRoll.mode !== 'physical');
+  const damageInput = {...damageRoll,pool:useCalculatedPool ? Math.max(0,calculatedPool) : damageRoll.pool};
+  const stage = (step: 'roll_accuracy' | 'roll_damage') => run(step, {
+    pendingId:action?.id,targetKey:target,
+    roll:step === 'roll_accuracy' ? action?.roll ? undefined : precision : {
+      ...damageInput,...poolModifiers,beforeDefense:beforeDefense === '' ? undefined : Number(beforeDefense),
+    },
+    effectOverride:effect === '' ? undefined : effect === 'immune' ? effect : Number(effect),
+  });
   const resolve = (decision: string) => run('resolve',{pendingId:action?.id,key:source,label,note,targetKey:target,
     public:publicEvent,countsAction:counts,consume,captured:capture,reserve,
     happiness:happiness==='' ? undefined : Number(happiness),loyalty:loyalty==='' ? undefined : Number(loyalty),
-    damage:damage==='' ? undefined : Number(damage),heal:heal==='' ? undefined : Number(heal),
-    damageRoll:withRoll ? {...damageRoll,...poolModifiers,beforeDefense:beforeDefense==='' ? undefined : Number(beforeDefense)} : undefined,
-    effectOverride:effect==='' ? undefined : effect==='immune' ? effect : Number(effect),decision,
+    damage:isMove || damage==='' ? undefined : Number(damage),heal:heal==='' ? undefined : Number(heal),
+    decision,
     withdraw:action?.kind==='withdraw' || action?.kind==='switch' || action?.kind==='flee',activate:action?.kind==='switch'});
-  return <details className="rounded-xl border border-amber-500/30 bg-slate-900 p-2">
+  return <details open={isMove || undefined} className="rounded-xl border border-amber-500/30 bg-slate-900 p-2">
     <summary className="cursor-pointer font-mono text-xs text-amber-200">{action?.label ?? 'Registra azione al tavolo'}</summary>
-    <form className="mt-2 space-y-2" onSubmit={async (event) => { event.preventDefault(); if (await resolve('confirm') && !action) {
+    <form className="mt-2 space-y-2" onSubmit={async (event) => { event.preventDefault(); if (canConfirm && await resolve('confirm') && !action) {
       setLabel(''); setNote(''); setDamage(''); setHeal('');
     } }}>
-      {action?.roll && <RollLine roll={action.roll} />}
+      {!isMove && action?.roll && <RollLine roll={action.roll} />}
       {action?.reactionTo && <p className="text-xs text-amber-300">Risposta difensiva · {Object.values(battle.state.pending).find((entry) => entry.id === action.reactionTo)?.label ?? 'azione registrata'}</p>}
       {action?.note && <p className="text-xs text-slate-300">{action.note}</p>}
       {!action && <label className="block text-xs">Combattente<select className={masterField} value={source} onChange={(e) => setSource(e.target.value)}>
         <option value="">Evento di campo</option>{battle.state.participants.map((entry) => <option key={entry.key} value={entry.key}>{entry.name}</option>)}</select></label>}
       <label className="block text-xs">Bersaglio<select className={masterField} value={target} onChange={(e) => setTarget(e.target.value)}>
-        <option value="">Nessun bersaglio</option>{battle.state.participants.filter((entry) => entry.pokemonId).map((entry) =>
+        <option value="">Nessun bersaglio</option>{battle.state.participants.filter((entry) => entry.pokemonId && (!isMove || !action.targets.length || action.targets.includes(entry.key))).map((entry) =>
           <option key={entry.key} value={entry.key}>{entry.name}</option>)}</select></label>
+      {isMove && <>
+        <section className="space-y-2 rounded-xl border border-cyan-800 bg-slate-950 p-3">
+          <h5 className="font-mono font-bold text-cyan-300">1 · Precisione</h5>
+          {action.roll && <><RollLine roll={action.roll} /><p className={passed ? 'text-sm text-emerald-300' : 'text-sm text-rose-300'}>
+            {passed ? 'Precisione riuscita' : 'Precisione fallita'}</p></>}
+          {needsPrecision && <>
+            {!action.roll && <RollEditor roll={precision} onChange={setPrecision} requireSuccesses />}
+            <button type="button" className={tacticalButton} disabled={busy || !target || (!action.roll && !isRollReady(precision))}
+              onClick={() => void stage('roll_accuracy')}><Dices size={15} /> {action.roll ? 'Associa bersaglio' : precision.mode === 'digital' ? 'Tira precisione' : 'Registra precisione'}</button>
+          </>}
+        </section>
+        <section className="space-y-2 rounded-xl border border-rose-900 bg-slate-950 p-3">
+          <h5 className="font-mono font-bold text-rose-300">2 · Danno</h5>
+          {needsPrecision ? <p className="text-xs text-slate-400">Completa la precisione per accedere al danno.</p>
+            : !passed ? <p className="text-xs text-slate-400">La mossa non ha colpito.</p>
+            : support ? <p className="text-xs text-slate-400">Mossa di supporto · puoi confermare l’effetto.</p>
+            : staged ? <>
+              <RollLine roll={staged.details.damageRoll} />
+              <p className="text-xs text-slate-400">Efficacia · {staged.details.effect === null ? 'Immunità' : staged.details.effect}</p>
+              <label className="block text-xs font-bold text-rose-200">Danno finale
+                <input className={masterField} type="number" value={staged.damage} readOnly />
+              </label>
+            </> : target && <>
+              <RollEditor roll={damageInput} fixedPool={useCalculatedPool} onChange={setDamageRoll} damage requireSuccesses />
+              <details><summary className="cursor-pointer text-xs text-rose-200">Difesa, modificatori ed efficacia</summary>
+                <label className="block text-xs">Riserva prima della difesa (difesa {defense})
+                  <input className={masterField} type="number" min={0} value={beforeDefense} onChange={(event) => setBeforeDefense(event.target.value)} />
+                </label>
+                <div className="grid grid-cols-3 gap-1 text-xs">
+                  {([['situational','Situazione'],['stab','STAB'],['critical','Critico']] as const).map(([key,label]) => <label key={key}>{label}
+                    <input type="number" min={-50} max={50} className={masterField} value={poolModifiers[key]} onChange={(e) => setPoolModifiers({...poolModifiers,[key]:Number(e.target.value)})} /></label>)}
+                </div>
+                <label className="block text-xs">Efficacia<select className={masterField} value={effect} onChange={(e) => setEffect(e.target.value)}>
+                  <option value="">Dai tipi del bersaglio</option><option value="immune">Immune</option>{[-2,-1,0,1,2].map((item) => <option key={item}>{item}</option>)}</select></label>
+              </details>
+              {damageInput.mode === 'digital' && damageInput.pool === 0 && <p className="text-xs text-amber-200">Riserva a zero. Registra i dadi fisici o i successi del tiro al tavolo.</p>}
+              <button type="button" className={`${tacticalButton} border-rose-500/60 bg-rose-950 text-rose-200`}
+                disabled={busy || !isRollReady(damageInput)} onClick={() => void stage('roll_damage')}>
+                <Dices size={15} /> {damageInput.mode === 'digital' ? 'Tira danno' : 'Registra danno'}
+              </button>
+            </>}
+        </section>
+      </>}
       <div className="grid grid-cols-2 gap-1 text-xs">
-        <label>Danno finale<input className={masterField} type="number" min={0} value={damage} onChange={(e) => setDamage(e.target.value)} /></label>
+        {!isMove && <label>Danno finale<input className={masterField} type="number" min={0} value={damage} onChange={(e) => setDamage(e.target.value)} /></label>}
         <label>Cure<input className={masterField} type="number" min={0} value={heal} onChange={(e) => setHeal(e.target.value)} /></label>
       </div>
-      {action?.move && <label className="flex gap-2 text-xs"><input type="checkbox" checked={withRoll} onChange={(e) => setWithRoll(e.target.checked)} /> Tiro di danno con efficacia</label>}
-      {withRoll && <>
-        <RollEditor roll={damageRoll} onChange={setDamageRoll} />
-        <label className="block text-xs">Riserva prima della difesa (opzionale)<input className={masterField} type="number" min={0} value={beforeDefense} onChange={(e) => setBeforeDefense(e.target.value)} /></label>
-        <div className="grid grid-cols-3 gap-1 text-xs">
-          {([['situational','Situazione'],['stab','STAB'],['critical','Critico']] as const).map(([key,label]) => <label key={key}>{label}
-            <input type="number" min={-50} max={50} className={masterField} value={poolModifiers[key]} onChange={(e) => setPoolModifiers({...poolModifiers,[key]:Number(e.target.value)})} /></label>)}
-        </div>
-        <label className="block text-xs">Efficacia<select className={masterField} value={effect} onChange={(e) => setEffect(e.target.value)}>
-          <option value="">Dai tipi del bersaglio</option><option value="immune">Immune</option>{[-2,-1,0,1,2].map((item) => <option key={item}>{item}</option>)}</select></label>
-      </>}
       {action?.inventoryId && <label className="flex gap-2 text-xs"><input type="checkbox" checked={consume} onChange={(e) => setConsume(e.target.checked)} /> Registra consumo o utilizzi</label>}
       {action?.kind === 'capture' && <>
         <label className="flex gap-2 text-xs"><input type="checkbox" checked={capture} onChange={(e) => setCapture(e.target.checked)} /> Cattura riuscita</label>
@@ -358,8 +414,8 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
         <label><input type="checkbox" checked={publicEvent} onChange={(e) => setPublic(e.target.checked)} /> Pubblica nel registro</label>
       </div>
       <div className="flex flex-wrap gap-1">
-        <button className={tacticalButton} type="submit" disabled={busy}><Check size={15} /> Conferma</button>
-        {action && <><button className={tacticalButton} type="button" disabled={busy} onClick={() => void resolve('fail')}>Fallita</button>
+        <button className={tacticalButton} type="submit" disabled={busy || !canConfirm}><Check size={15} /> {isMove ? 'Conferma mossa' : 'Conferma'}</button>
+        {action && <><button className={tacticalButton} type="button" disabled={busy || Boolean(isMove && (!target || needsPrecision))} onClick={() => void resolve('fail')}>{isMove ? 'Segna mossa fallita' : 'Fallita'}</button>
           <button className={tacticalButton} type="button" disabled={busy} onClick={() => void resolve('cancel')}>Annulla</button></>}
       </div>
     </form>

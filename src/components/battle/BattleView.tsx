@@ -8,13 +8,20 @@ export const tacticalPanel = `${silphPanel} p-3 space-y-3`;
 export const tacticalButton = 'inline-flex items-center justify-center gap-1.5 rounded-lg border border-cyan-500/35 bg-cyan-950/60 px-3 py-1.5 text-sm text-cyan-100 hover:border-cyan-400 disabled:opacity-40';
 export const tacticTitle = 'flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-wider text-cyan-300';
 
-export function BattleHeaderCard({ battle }: { battle: Battle }) {
+export function BattleHeaderCard({ battle, master }: { battle: Battle; master?: boolean }) {
+  const active = battle.state.participants.find((entry) => entry.active && entry.key === battle.state.activeKey);
+  const activeName = active && ((master || active.own ? active.name : active.publicName) || 'Soggetto non identificato');
   return <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-cyan-500/40 bg-gradient-to-r from-cyan-950/80 to-slate-950 p-4 shadow-[0_0_22px_rgba(6,182,212,0.12)]">
     <div className="flex items-center gap-3">
       <div className="rounded-xl border border-cyan-400/40 bg-cyan-500/10 p-3 text-cyan-300"><RadarIcon /></div>
       <div><p className={tacticTitle}>Silph Corporation · Battle Organizer</p><h3 className="font-display text-xl font-bold">{battle.name}</h3>
         {battle.state.location && <p className="text-sm text-slate-400">{battle.state.location}</p>}</div>
     </div>
+    {(battle.status === 'active' || battle.status === 'paused') && <div aria-live="polite"
+      className="rounded-xl border border-amber-500/40 bg-amber-950/40 px-3 py-2 font-mono text-sm text-amber-200">
+      <span className="block text-[10px] uppercase tracking-wider text-amber-300">Turno attuale</span>
+      <strong>{activeName ?? 'Da assegnare'}</strong>
+    </div>}
     <div className="rounded-xl border border-cyan-700 bg-slate-950 px-3 py-2 text-right font-mono text-sm">
       <strong className="text-cyan-200">ROUND {battle.state.round}</strong>
       <span className="block text-xs text-slate-400">{statuses[battle.status]}</span>

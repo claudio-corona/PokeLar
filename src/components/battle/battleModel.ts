@@ -3,12 +3,14 @@ import { apiRequest } from '../../services/apiClient';
 import { useEffect, useRef, useState } from 'react';
 
 export type Roll = { mode: 'digital' | 'physical' | 'successes'; pool: number; difficulty: number; automatic: number; faces: number[];
-  successes: number; formula: string; passed?: boolean; beforeDefense?: number };
+  successes?: number; formula: string; passed?: boolean; beforeDefense?: number };
 export type Combatant = { key: string; team: string; trainerId?: number; pokemonId?: number; isPokemon?: boolean; active: boolean; initiative: number | null;
   publicName: string; owner?: string; photo?: string; appearance?: string; visible?: boolean; own: boolean; name?: string;
   pokemon?: PokemonMember; modifiers?: string[] };
+export const isSupportMove = (category?: string) => ['support','supporto','status','stato'].includes(category?.trim().toLowerCase() ?? '');
+
 export type Pending = { id: string; key: string; trainerId: number; kind: string; label: string; note: string; targets: string[];
-  roll?: Roll; move?: NonNullable<PokemonMember['moves']>[number]; module?: string; reactionTo?: string; inventoryId?: number };
+  roll?: Roll; damageByTarget?: Record<string, { damage: number; details: { damageRoll: Roll; effect: number | null } }>; move?: NonNullable<PokemonMember['moves']>[number]; module?: string; reactionTo?: string; inventoryId?: number };
 export type FieldEffect = { key: string; name: string; kind: string; rounds: number | null; team: string; secret: boolean };
 export type BattleEvent = { round: number; kind: string; label: string; key?: string; time: string; note?: string; roll?: Roll;
   decision?: string; countsAction?: boolean; applied?: { before: number; after: number; delta: number }; details?: Record<string, unknown> };
