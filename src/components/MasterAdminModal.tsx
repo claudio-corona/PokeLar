@@ -394,7 +394,12 @@ function ResourceEditor({ resource, trainers, onSaved, trainerId, openRecord, wi
     </CompactTable>
     {!editing && status && <p role="status" className={status.startsWith('Salvat') ? 'text-emerald-300' : 'text-amber-200'}>{status}</p>}
     {editing && <RecordPanel title={selected ? label(selected) : `Nuovo · ${resource.label}`} close={() => { if (!busy) setEditing(false); }}>
-    <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); void run(async () => {
+    <form className="space-y-2" onKeyDown={(event) => {
+      if (resource.label === 'Pokémon' && !draft.dbId && event.key === 'Enter' &&
+          event.target instanceof HTMLInputElement && ['text', 'search', 'number'].includes(event.target.type)) {
+        event.preventDefault();
+      }
+    }} onSubmit={(e) => { e.preventDefault(); void run(async () => {
       const saved = await resource.save(draft);
       if (resource.label === 'Pokémon' && saved && typeof saved === 'object') {
         setSelected(saved);

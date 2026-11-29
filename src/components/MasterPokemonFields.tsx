@@ -115,9 +115,12 @@ export function MasterPokemonFields({ data, onChange, ownerField, spriteField }:
     typeOverrides?: Partial<Record<PokemonType, TypeOverride>>};
   const rankLimits = ranks.find((entry) => entry.name.toLowerCase() === String(data.rank || 'Starter').toLowerCase());
   const rankIndex = rankLimits ? ranks.indexOf(rankLimits) : -1;
-  const initialLimit = (attr('ins') ?? 0) + 3;
+  const moveLimit = Math.trunc(attr('ins') ?? 1) + 3;
   const initialAvailable = initialPool.filter((move) => move.rank !== null && move.rank <= rankIndex);
   const invalidInitialSelection = initialPool.length > 0 && moves.some((move) => !initialAvailable.some((option) => option.id === move.moveId));
+  const knownMoveCount = moves.filter((move) => move.isLearned !== false).length;
+  const movesUsed = data.dbId ? knownMoveCount : moves.length;
+  const moveSlotsLeft = Math.max(0, moveLimit - movesUsed);
   const spentAttributes = Object.keys(attributeLabels).filter((key) => key !== 'acc')
     .reduce((sum, key) => sum + Math.max(0, (attr(key) ?? 0) - (attributeMinimum(key) ?? 0)), 0);
   const spentSkills = pokemonSkillGroups.flatMap((group) => group.keys).reduce((sum, key) => sum + skillValue(skills, key), 0);
@@ -256,22 +259,25 @@ export function MasterPokemonFields({ data, onChange, ownerField, spriteField }:
         </div>
       </div>)}
     </FieldGroup>}
-    {tab === 'Mosse' && !data.dbId && <FieldGroup title={`Mosse iniziali · ${moves.length} / ${initialLimit}`}>
+    {tab === 'Mosse' && <p role="status" className={`rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-2 font-mono text-sm ${movesUsed > moveLimit ? 'text-rose-300' : 'text-cyan-200'}`}>
+      {movesUsed} / {moveLimit} {data.dbId ? 'mosse apprese' : `mosse selezionate · ${moveSlotsLeft} ${moveSlotsLeft === 1 ? 'disponibile' : 'disponibili'}`}
+    </p>}
+    {tab === 'Mosse' && !data.dbId && <FieldGroup title="Mosse iniziali">
       <p className="text-sm text-slate-400">Scegli gratuitamente fino a Intuizione + 3 mosse della specie e forma, al rango attuale o inferiore.</p>
       {!data.speciesId && <p className="text-sm text-amber-200">Seleziona prima la specie o forma dal catalogo.</p>}
       {moveError && <p role="alert" className="text-sm text-rose-300">{moveError}</p>}
-      {(moves.length > initialLimit || invalidInitialSelection) && <p role="alert" className="text-sm text-rose-300">Rimuovi le mosse fuori rango o oltre il limite prima di salvare.</p>}
+      {(moves.length > moveLimit || invalidInitialSelection) && <p role="alert" className="text-sm text-rose-300">Rimuovi le mosse fuori rango o oltre il limite prima di salvare.</p>}
       <div className="flex flex-wrap gap-2">
         {moves.map((move) => <button key={move.moveId} type="button" title="Rimuovi mossa" aria-label={`Rimuovi ${move.name}`}
           className="rounded-lg border border-emerald-500/40 bg-emerald-950/50 px-2 py-1 text-sm text-emerald-200"
           onClick={() => write({moves: moves.filter((entry) => entry.moveId !== move.moveId)})}>{move.name} ×</button>)}
       </div>
-      <CatalogPicker label="Cerca mosse apprendibili · 0 TP" disabled={moves.length >= initialLimit} rows={initialAvailable.filter((entry) => !moves.some((move) => move.moveId === entry.id))}
+      <CatalogPicker label="Cerca mosse apprendibili · 0 TP" disabled={moveSlotsLeft === 0} rows={initialAvailable.filter((entry) => !moves.some((move) => move.moveId === entry.id))}
         name={(entry) => `${entry.name}${entry.nameEn ? ` / ${entry.nameEn}` : ''} · ${entry.rank === null ? '—' : ranks[entry.rank]?.name}`}
         choose={({ id, rank: _rank, nameEn: _nameEn, ...move }) => {
-          if (moves.length < initialLimit) write({ moves: [...moves, { ...move, moveId: id, isLearned: true, isPrepared: true }] });
+          if (moveSlotsLeft > 0) write({ moves: [...moves, { ...move, moveId: id, isLearned: true, isPrepared: true }] });
         }} />
-      {moves.length >= initialLimit && <p className="text-sm text-amber-200">Limite raggiunto. Rimuovi una mossa per sceglierne un’altra.</p>}
+      {moveSlotsLeft === 0 && <p className="text-sm text-amber-200">Limite raggiunto. Rimuovi una mossa per sceglierne un’altra.</p>}
       {initialPool.length > initialAvailable.length && <details className="rounded-lg border border-slate-700 p-2">
         <summary className="cursor-pointer text-sm text-amber-200">Mosse bloccate</summary>
         <ul className="mt-2 max-h-48 space-y-1 overflow-auto text-sm text-slate-300">
@@ -281,7 +287,7 @@ export function MasterPokemonFields({ data, onChange, ownerField, spriteField }:
         </ul>
       </details>}
     </FieldGroup>}
-    {tab === 'Mosse' && Boolean(data.dbId) && <FieldGroup title={`Mosse apprese (${moves.length})`}>
+    {tab === 'Mosse' && Boolean(data.dbId) && <FieldGroup title="Mosse apprese">
       {typeof data.learnsetSummary === 'string' && data.learnsetSummary.trim() && <details className="rounded border border-slate-700 p-2">
         <summary className="cursor-pointer text-sm text-cyan-200">Mosse apprendibili dalla specie</summary>
         <p className="mt-2 whitespace-pre-wrap text-sm text-slate-300">{data.learnsetSummary}</p>
