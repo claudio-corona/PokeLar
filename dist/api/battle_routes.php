@@ -85,8 +85,11 @@ function pokelar_battle_projection(PDO $pdo, array $row, bool $master, int $trai
             unset($action['damageByTarget']);
             return $action;
         }, array_filter($state['pending'] ?? [], static fn(array $action) => $action['trainerId'] === $trainer)));
-        $state['inventory'] = array_values(array_filter(pokelar_fetch_trainer_bundle($pdo, $trainer)['borsaItems'] ?? [],
+        $bundle = pokelar_fetch_trainer_bundle($pdo, $trainer);
+        $state['inventory'] = array_values(array_filter($bundle['borsaItems'] ?? [],
             static fn($item) => ($item['section'] ?? '') === 'TASCA'));
+        $rosterFields = array_fill_keys(['dbId','name','species','dexNumber','spriteUrl','isReserve','hpCurrent','hpMax'], true);
+        $state['roster'] = array_map(static fn(array $member) => array_intersect_key($member, $rosterFields), $bundle['members'] ?? []);
     }
     return ['id'=>(int) $row['id'], 'name'=>$row['name'], 'status'=>$row['status'], 'revision'=>(int) $row['revision'],
         'state'=>$state, 'events'=>array_reverse($journal)];
@@ -167,6 +170,51 @@ function pokelar_battle_save_profile(PDO $pdo, int $id, array $body): void
         'capturable'=>($profile['capturable'] ?? true) === true, 'typeOverrides'=>$effects];
     $pdo->prepare('UPDATE trainer_pokemon SET battle_profile_json=?, type_matchups_json=?
         WHERE id=?')->execute([json_encode($new),json_encode(pokelar_type_matchups($types,$effects)), $id]);
+}
+
+function pokelar_battle_participant(string $key, array $source, string $kind, string $team, bool $visible, bool $active): array
+{
+    $pokemon = $kind === 'pokemon';
+    return ['key'=>$key,'team'=>$team,'trainerId'=>$source['trainer_id'] === null ? null : (int) $source['trainer_id'],
+        'sourceId'=>(int) $source['id'],'kind'=>$kind,'isPokemon'=>$pokemon,'isPlayer'=>$source['trainer_type'] === 'PG',
+        'pokemonId'=>$pokemon ? (int) $source['id'] : null,'name'=>$source['name'],'owner'=>$source['owner_name'] ?? 'Selvatico',
+        'photo'=>$source['sprite_url'],'visible'=>$visible,'publicName'=>$visible ? $source['name'] : 'Soggetto non identificato',
+        'initiative'=>null,'active'=>$active,'appearance'=>'','modifiers'=>[]];
+}
+
+function pokelar_battle_deploy_candidate(PDO $pdo, array $participants, int $trainer, int $pokemonId): array
+{
+    $find = $pdo->prepare('SELECT p.id,p.trainer_id,p.name,p.sprite_url,t.trainer_type,t.name AS owner_name
+        FROM trainer_pokemon p JOIN trainers t ON t.id=p.trainer_id
+        WHERE p.id=? AND p.trainer_id=? AND p.hp_current>0 AND t.is_archived=0 FOR UPDATE');
+    $find->execute([$pokemonId,$trainer]);
+    $pokemon = $find->fetch();
+    if (!$pokemon) throw new DomainException('Il Pokémon non appartiene alla tua squadra o non può entrare in campo.');
+    foreach ($participants as $entry) {
+        if (($entry['pokemonId'] ?? null) !== $pokemonId) continue;
+        if ($entry['trainerId'] !== $trainer || $entry['active']) throw new DomainException('Il Pokémon è già schierato o appartiene a un altro partecipante.');
+        return [$pokemon,$entry['key']];
+    }
+    if (count($participants) >= 80) throw new DomainException('Il campo è pieno.');
+    return [$pokemon,null];
+}
+
+function pokelar_battle_request_deploy(PDO $pdo, array &$state, int $trainer, array $body, string $request): array
+{
+    $owned = array_values(array_filter($state['participants'], static fn(array $entry) => ($entry['trainerId'] ?? null) === $trainer));
+    $trainers = array_values(array_filter($owned, static fn(array $entry) => $entry['kind'] === 'trainer'));
+    $active = array_values(array_filter($owned, static fn(array $entry) => $entry['active']));
+    $source = $trainers[0] ?? $active[0] ?? $owned[0] ?? null;
+    if (!$source || count($state['pending']) >= 120) throw new DomainException('Schieramento non disponibile.');
+    $pokemonId = pokelar_battle_int($body['pokemonId'] ?? null,1,PHP_INT_MAX);
+    foreach ($state['pending'] as $pending) {
+        if (($pending['deployPokemonId'] ?? null) === $pokemonId) throw new DomainException('C’è già una richiesta di ingresso per questo Pokémon.');
+    }
+    [$pokemon] = pokelar_battle_deploy_candidate($pdo,$state['participants'],$trainer,$pokemonId);
+    $label = 'Metti in campo · '.$pokemon['name'];
+    $state['pending'][$request] = ['id'=>$request,'key'=>$source['key'],'trainerId'=>$trainer,'kind'=>'deploy',
+        'label'=>$label,'note'=>'','targets'=>[],'deployPokemonId'=>$pokemonId];
+    return ['kind'=>'submit','label'=>$label,'trainerId'=>$trainer,'public'=>false,'key'=>$source['key']];
 }
 
 function pokelar_handle_battle(PDO $pdo, array $cfg, string $method, string $route): void
@@ -275,12 +323,7 @@ function pokelar_handle_battle(PDO $pdo, array $cfg, string $method, string $rou
                 $find->execute([$selected]);
                 $source = $find->fetch();
                 if (!$source) throw new DomainException('Partecipante non disponibile.');
-                $visible = !empty($body['visible']);
-                $state['participants'][$key] = ['key'=>$key,'team'=>$team,'trainerId'=>$source['trainer_id'] === null ? null : (int) $source['trainer_id'],
-                    'sourceId'=>$selected,'kind'=>$kind,'isPokemon'=>$kind === 'pokemon','isPlayer'=>$source['trainer_type'] === 'PG','pokemonId'=>$kind === 'pokemon' ? $selected : null,
-                    'name'=>$source['name'],'owner'=>$source['owner_name'] ?? 'Selvatico','photo'=>$source['sprite_url'],'visible'=>$visible,
-                    'publicName'=>$visible ? $source['name'] : 'Soggetto non identificato','initiative'=>null,
-                    'active'=>empty($body['reserve']),'appearance'=>'','modifiers'=>[]];
+                $state['participants'][$key] = pokelar_battle_participant($key,$source,$kind,$team,!empty($body['visible']),empty($body['reserve']));
                 $entry['label'] = 'Nuovo partecipante sul campo';
                 $entry['public'] = $status !== 'draft';
                 break;
@@ -382,7 +425,9 @@ function pokelar_handle_battle(PDO $pdo, array $cfg, string $method, string $rou
                 $entry['label'] = 'Autorizzazione modulo aggiornata';
                 break;
             case 'submit':
-                $entry = pokelar_battle_submit($pdo,$state,$participant,$actor,$master,$body,$request);
+                $entry = ($body['kind'] ?? '') === 'deploy'
+                    ? pokelar_battle_request_deploy($pdo,$state,$trainer,$body,$request)
+                    : pokelar_battle_submit($pdo,$state,$participant,$actor,$master,$body,$request);
                 break;
             case 'award':
                 if ($status !== 'ended' || !$participant || !$participant['pokemonId'] || isset($state['awards'][$key])) {
@@ -706,6 +751,17 @@ function pokelar_battle_resolve(PDO $pdo, array &$state, array $body, string $st
         $entry['details']['usedItem'] = pokelar_battle_resolve_inventory($pdo,$pending['trainerId'],$pending['inventoryId'],$pending['quantity']);
     }
     if ($decision === 'fail') return $entry;
+    if (($pending['kind'] ?? '') === 'deploy') {
+        if (!$source || $source['trainerId'] !== $pending['trainerId']) throw new DomainException('Schieramento non disponibile.');
+        [$pokemon,$existing] = pokelar_battle_deploy_candidate($pdo,$state['participants'],$pending['trainerId'],$pending['deployPokemonId']);
+        if ($existing !== null) {
+            $state['participants'][$existing]['active'] = true;
+        } else {
+            $newKey = bin2hex(random_bytes(8));
+            $state['participants'][$newKey] = pokelar_battle_participant($newKey,$pokemon,'pokemon',$source['team'],false,true);
+        }
+        return $entry;
+    }
     if (!empty($pending['module']) && ($state['moduleRules'][$pending['module']] ?? 'approval') !== 'blocked') {
         $owner = $pending['trainerId'];
         $state['moduleGrants'][$owner] = array_values(array_unique([...($state['moduleGrants'][$owner] ?? []),$pending['module']]));
