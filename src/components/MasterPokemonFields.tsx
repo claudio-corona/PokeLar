@@ -1,6 +1,7 @@
 import { pokemonTypes, typeEffectiveness, type TypeOverride, type PokemonType } from '../data/typeEffectiveness';
 import { TypeMatchupSummary } from './TypeMatchupSummary';
 import { apiRequest } from '../services/apiClient';
+import type { ItalianMoveEntry } from '../data/encyclopediaData';
 import { useEffect, useState, type ReactNode } from 'react';
 import { fetchMasterBootstrapFromCloudDb, type CloudMasterBootstrap } from '../services/cloudDbClient';
 import { findPokemonNature } from '../services/pokeroleEngine';
@@ -12,6 +13,7 @@ type Data = Record<string, unknown>;
 type InitialMove = Pick<PokemonMove, 'name' | 'type' | 'category' | 'accuracyFormula' | 'damageFormula' | 'effects'> & {
   id: number; nameEn?: string; rank: number | null;
 };
+type CatalogMove = ItalianMoveEntry & { dbId?: number };
 const pokemonGroups: { title: string; defaults: Data }[] = [
   { title: 'Scheda Pokémon', defaults: {
     name: '', nickname: null, species: '', formName: null, dexNumber: null, gender: null, types: 'Normale',
@@ -42,51 +44,54 @@ function pick(data: Data, defaults: Data): Data {
   }));
 }
 
-export function CatalogPicker<T>({ label, rows, name, choose, disabled = false }: {
-  label: string; rows: T[]; name: (entry: T) => string; choose: (entry: T) => void; disabled?: boolean;
+export function CatalogPicker<T>({ label, rows, name, choose, disabled = false, searchOnly = false }: {
+  label: string; rows: T[]; name: (entry: T) => string; choose: (entry: T) => void;
+  disabled?: boolean | ((entry: T) => boolean); searchOnly?: boolean;
 }) {
   const [query, setQuery] = useState('');
   const normalizeSearch = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase();
   const search = normalizeSearch(query);
-  const matches = rows.filter((entry) => normalizeSearch(name(entry)).includes(search));
+  const matches = search ? rows.filter((entry) => normalizeSearch(name(entry)).includes(search)) : rows;
   const [limit, setLimit] = useState(12);
   return <div className="space-y-2">
     <label className="block text-sm">{label}
       <input className={masterField} type="search" value={query}
         onChange={(event) => { setQuery(event.target.value); setLimit(12); }} />
     </label>
-    <ul className="grid max-h-56 gap-1 overflow-auto sm:grid-cols-2">
-      {matches.slice(0, limit).map((entry, i) => <li key={`${name(entry)}-${i}`}>
-        <button type="button" disabled={disabled} className="w-full rounded border border-slate-700 px-2 py-1.5 text-left text-sm hover:border-cyan-400 disabled:opacity-50"
-          onClick={() => choose(entry)}>{name(entry)}</button>
-      </li>)}
-    </ul>
-    {!matches.length && <p className="text-sm text-slate-400">Nessuna voce disponibile.</p>}
-    {matches.length > limit && <button type="button" className="text-sm text-cyan-200"
-      onClick={() => setLimit(limit + 24)}>Mostra altre voci ({matches.length - limit})</button>}
+    {(!searchOnly || search) && <>
+      <ul className="grid max-h-56 gap-1 overflow-auto sm:grid-cols-2">
+        {matches.slice(0, limit).map((entry, i) => <li key={`${name(entry)}-${i}`}>
+          <button type="button" disabled={typeof disabled === 'function' ? disabled(entry) : disabled}
+            className="w-full rounded border border-slate-700 px-2 py-1.5 text-left text-sm hover:border-cyan-400 disabled:opacity-50"
+            onClick={() => choose(entry)}>{name(entry)}</button>
+        </li>)}
+      </ul>
+      {!matches.length && <p className="text-sm text-slate-400">Nessuna voce disponibile.</p>}
+      {matches.length > limit && <button type="button" className="text-sm text-cyan-200"
+        onClick={() => setLimit(limit + 24)}>Mostra altre voci ({matches.length - limit})</button>}
+    </>}
   </div>;
 }
 
 export function MasterPokemonFields({ data, onChange, ownerField, spriteField }: {
   data: Data; onChange: (data: Data) => void; ownerField: ReactNode; spriteField: ReactNode;
 }) {
-  const [ranks, setRanks] = useState<{name: string; attributes: number; skills: number; skillCap: number}[]>([]);
+  const [ranks, setRanks] = useState<{name: string; attributes: number; social: number; skills: number; skillCap: number}[]>([]);
   useEffect(() => { void apiRequest<{ranks: typeof ranks}>('/api/progression/rules').then((result) => setRanks(result.ranks)).catch(() => {}); }, []);
   const [tab, setTab] = useState('Generali');
   const [catalog, setCatalog] = useState<CloudMasterBootstrap['encyclopedias']>();
   const [catalogError, setCatalogError] = useState(false);
-  const [initialPool, setInitialPool] = useState<InitialMove[]>([]);
-  const [moveError, setMoveError] = useState('');
+  const speciesId = Number(data.speciesId) || 0;
+  const [poolResult, setPoolResult] = useState<{speciesId: number; moves?: InitialMove[]; error?: string}>();
   useEffect(() => {
-    setInitialPool([]);
-    setMoveError('');
-    if (data.dbId || !data.speciesId || tab !== 'Mosse') return;
+    if (!speciesId || tab !== 'Mosse') return;
     let active = true;
-    void apiRequest<{moves: InitialMove[]}>(`/api/admin/pokemon/movepool?speciesId=${Number(data.speciesId)}`)
-      .then(({ moves }) => { if (active) setInitialPool(moves); })
-      .catch((error: Error) => { if (active) setMoveError(error.message); });
+    setPoolResult(undefined);
+    void apiRequest<{moves: InitialMove[]}>(`/api/admin/pokemon/movepool?speciesId=${speciesId}`)
+      .then(({ moves }) => { if (active) setPoolResult({ speciesId, moves }); })
+      .catch((error: Error) => { if (active) setPoolResult({ speciesId, error: error.message }); });
     return () => { active = false; };
-  }, [data.dbId, data.speciesId, tab]);
+  }, [speciesId, tab]);
   useEffect(() => {
     let active = true;
     void fetchMasterBootstrapFromCloudDb().then((result) => {
@@ -107,6 +112,8 @@ export function MasterPokemonFields({ data, onChange, ownerField, spriteField }:
   const attributeMinimum = (key: string) => numberOrNull(selectedSpecies?.baseStats?.[key]) ?? (key === 'acc' ? null : 1);
   const socialMinimum = (key: keyof typeof socialKeys) => numberOrNull(selectedSpecies?.socialBase?.[key] ??
     selectedSpecies?.socialBase?.[socialKeys[key]]) ?? 1;
+  const socialValue = (key: keyof typeof socialKeys) =>
+    numberOrNull(socialStats[key] ?? socialStats[socialKeys[key]] ?? legacyStats[socialKeys[key]]) ?? socialMinimum(key);
   const attr = (key: string) => numberOrNull(legacyStats[key]) ?? attributeMinimum(key);
   const limit = (key: string) => numberOrNull(savedLimits[key + 'Max'] ?? savedLimits[key] ??
     selectedSpecies?.attrLimits?.[key + 'Max'] ?? selectedSpecies?.attrLimits?.[key]);
@@ -115,14 +122,47 @@ export function MasterPokemonFields({ data, onChange, ownerField, spriteField }:
     typeOverrides?: Partial<Record<PokemonType, TypeOverride>>};
   const rankLimits = ranks.find((entry) => entry.name.toLowerCase() === String(data.rank || 'Starter').toLowerCase());
   const rankIndex = rankLimits ? ranks.indexOf(rankLimits) : -1;
+  const isNew = !data.dbId;
   const moveLimit = Math.trunc(attr('ins') ?? 1) + 3;
-  const initialAvailable = initialPool.filter((move) => move.rank !== null && move.rank <= rankIndex);
-  const invalidInitialSelection = initialPool.length > 0 && moves.some((move) => !initialAvailable.some((option) => option.id === move.moveId));
+  const speciesPool = poolResult?.speciesId === speciesId ? poolResult : undefined;
+  const speciesMoves = speciesPool?.moves ?? [];
+  const initialAvailable = speciesMoves.filter((move) => move.rank !== null && move.rank <= rankIndex);
+  const initialById = new Map(initialAvailable.map((move) => [move.id, move]));
+  const invalidInitialSelection = rankIndex >= 0 && Boolean(speciesPool?.moves) && moves.some((move) => !initialById.has(move.moveId ?? 0));
   const knownMoveCount = moves.filter((move) => move.isLearned !== false).length;
-  const movesUsed = data.dbId ? knownMoveCount : moves.length;
+  const movesUsed = isNew ? moves.length : knownMoveCount;
   const moveSlotsLeft = Math.max(0, moveLimit - movesUsed);
+  const hasMove = (name: string, moveId?: number | null) => moves.some((move) =>
+    move.name === name || (moveId != null && move.moveId === moveId));
+  const requiredRank = (move: InitialMove) => move.rank === null ? 'Rango non documentato' : ranks[move.rank]?.name || 'Rango superiore';
+  const catalogMoveStatus = (entry: CatalogMove) => {
+    if (hasMove(entry.name, entry.dbId)) return 'Già selezionata';
+    if (!isNew) return null;
+    if (!speciesPool?.moves || rankIndex < 0) return 'Apprendibilità da verificare';
+    const speciesMove = speciesMoves.find((move) => move.id === entry.dbId);
+    if (!speciesMove) return 'Fuori dal movepool della specie';
+    if (speciesMove.rank === null) return requiredRank(speciesMove);
+    if (speciesMove.rank > rankIndex) return `Richiede ${requiredRank(speciesMove)}`;
+    return moveSlotsLeft === 0 ? 'Limite raggiunto' : null;
+  };
+  const addSpeciesMove = ({ id, rank: _rank, nameEn: _nameEn, ...move }: InitialMove) => {
+    if (isNew && (moveSlotsLeft === 0 || !initialById.has(id))) return;
+    if (!hasMove(move.name, id)) write({ moves: [...moves, { ...move, moveId: id, isLearned: true, isPrepared: true }] });
+  };
+  const addCatalogMove = (entry: CatalogMove) => {
+    if (isNew) {
+      const allowed = initialById.get(entry.dbId ?? 0);
+      if (allowed) addSpeciesMove(allowed);
+      return;
+    }
+    if (!hasMove(entry.name, entry.dbId)) write({ moves: [...moves, { moveId: entry.dbId, name: entry.name, type: entry.type,
+      category: entry.category, accuracyFormula: entry.accuracyFormula, damageFormula: entry.damageFormula,
+      effects: entry.effect, isLearned: true, isPrepared: true }] });
+  };
   const spentAttributes = Object.keys(attributeLabels).filter((key) => key !== 'acc')
     .reduce((sum, key) => sum + Math.max(0, (attr(key) ?? 0) - (attributeMinimum(key) ?? 0)), 0);
+  const socialStatKeys = Object.keys(socialLabels) as (keyof typeof socialLabels)[];
+  const spentSocial = socialStatKeys.reduce((sum, key) => sum + Math.max(0, socialValue(key) - socialMinimum(key)), 0);
   const spentSkills = pokemonSkillGroups.flatMap((group) => group.keys).reduce((sum, key) => sum + skillValue(skills, key), 0);
   const counter = (spent: number, total: number) => <p role="status" className={`font-mono text-sm ${spent > total ? 'text-rose-300' : 'text-cyan-200'}`}>
     {spent} / {total} punti assegnati · {Math.max(0, total - spent)} disponibili{spent > total && ` · eccedenza ${spent - total}`}
@@ -244,10 +284,10 @@ export function MasterPokemonFields({ data, onChange, ownerField, spriteField }:
         </div>
       </FieldGroup>
       <FieldGroup title="Statistiche sociali">
+        {rankLimits && counter(spentSocial, rankLimits.social)}
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {(Object.keys(socialLabels) as (keyof typeof socialLabels)[]).map((key) =>
-            <NumberStepper key={key} label={socialLabels[key]} min={socialMinimum(key)}
-              value={numberOrNull(socialStats[key] ?? socialStats[socialKeys[key]] ?? legacyStats[socialKeys[key]]) ?? socialMinimum(key)}
+          {socialStatKeys.map((key) =>
+            <NumberStepper key={key} label={socialLabels[key]} min={socialMinimum(key)} value={socialValue(key)}
               onChange={(value) => write({ socialStats: { ...socialStats, [key]: value ?? socialMinimum(key) } })} />)}
         </div>
       </FieldGroup>
@@ -272,45 +312,49 @@ export function MasterPokemonFields({ data, onChange, ownerField, spriteField }:
     {tab === 'Mosse' && <p role="status" className={`rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-2 font-mono text-sm ${movesUsed > moveLimit ? 'text-rose-300' : 'text-cyan-200'}`}>
       {movesUsed} / {moveLimit} {data.dbId ? 'mosse apprese' : `mosse selezionate · ${moveSlotsLeft} ${moveSlotsLeft === 1 ? 'disponibile' : 'disponibili'}`}
     </p>}
-    {tab === 'Mosse' && !data.dbId && <FieldGroup title="Mosse iniziali">
-      <p className="text-sm text-slate-400">Scegli gratuitamente fino a Intuizione + 3 mosse della specie e forma, al rango attuale o inferiore.</p>
-      {!data.speciesId && <p className="text-sm text-amber-200">Seleziona prima la specie o forma dal catalogo.</p>}
-      {moveError && <p role="alert" className="text-sm text-rose-300">{moveError}</p>}
-      {(moves.length > moveLimit || invalidInitialSelection) && <p role="alert" className="text-sm text-rose-300">Rimuovi le mosse fuori rango o oltre il limite prima di salvare.</p>}
-      <div className="flex flex-wrap gap-2">
-        {moves.map((move) => <button key={move.moveId} type="button" title="Rimuovi mossa" aria-label={`Rimuovi ${move.name}`}
-          className="rounded-lg border border-emerald-500/40 bg-emerald-950/50 px-2 py-1 text-sm text-emerald-200"
-          onClick={() => write({moves: moves.filter((entry) => entry.moveId !== move.moveId)})}>{move.name} ×</button>)}
-      </div>
-      <CatalogPicker label="Cerca mosse apprendibili · 0 TP" disabled={moveSlotsLeft === 0} rows={initialAvailable.filter((entry) => !moves.some((move) => move.moveId === entry.id))}
-        name={(entry) => `${entry.name}${entry.nameEn ? ` / ${entry.nameEn}` : ''} · ${entry.rank === null ? '—' : ranks[entry.rank]?.name}`}
-        choose={({ id, rank: _rank, nameEn: _nameEn, ...move }) => {
-          if (moveSlotsLeft > 0) write({ moves: [...moves, { ...move, moveId: id, isLearned: true, isPrepared: true }] });
-        }} />
-      {moveSlotsLeft === 0 && <p className="text-sm text-amber-200">Limite raggiunto. Rimuovi una mossa per sceglierne un’altra.</p>}
-      {initialPool.length > initialAvailable.length && <details className="rounded-lg border border-slate-700 p-2">
-        <summary className="cursor-pointer text-sm text-amber-200">Mosse bloccate</summary>
-        <ul className="mt-2 max-h-48 space-y-1 overflow-auto text-sm text-slate-300">
-          {initialPool.filter((move) => move.rank === null || move.rank > rankIndex).map((move) => <li key={move.id}>
-            {move.name} · {move.rank === null ? 'Rango non documentato' : `Richiede ${ranks[move.rank]?.name ?? 'rango superiore'}`}
-          </li>)}
-        </ul>
-      </details>}
-    </FieldGroup>}
-    {tab === 'Mosse' && Boolean(data.dbId) && <FieldGroup title="Mosse apprese">
-      {typeof data.learnsetSummary === 'string' && data.learnsetSummary.trim() && <details className="rounded border border-slate-700 p-2">
-        <summary className="cursor-pointer text-sm text-cyan-200">Mosse apprendibili dalla specie</summary>
+    {tab === 'Mosse' && <FieldGroup title="Mosse apprendibili dalla specie">
+      {isNew && <>
+        <p className="text-sm text-slate-400">Scegli gratuitamente fino a Intuizione + 3 mosse della specie e forma, al rango attuale o inferiore.</p>
+        {(moves.length > moveLimit || invalidInitialSelection) && <p role="alert" className="text-sm text-rose-300">Rimuovi le mosse fuori rango o oltre il limite prima di salvare.</p>}
+        {moves.length > 0 && <div className="flex flex-wrap gap-2">
+          {moves.map((move) => <button key={move.moveId} type="button" title="Rimuovi mossa" aria-label={`Rimuovi ${move.name}`}
+            className="rounded-lg border border-emerald-500/40 bg-emerald-950/50 px-2 py-1 text-sm text-emerald-200"
+            onClick={() => write({ moves: moves.filter((entry) => entry.moveId !== move.moveId) })}>{move.name} ×</button>)}
+        </div>}
+        {moveSlotsLeft === 0 && <p className="text-sm text-amber-200">Limite raggiunto. Rimuovi una mossa per sceglierne un’altra.</p>}
+      </>}
+      {!speciesId && <p className="text-sm text-amber-200">Seleziona prima la specie o forma dal catalogo.</p>}
+      {speciesId > 0 && (!speciesPool || (!speciesPool.error && isNew && rankIndex < 0)) &&
+        <p role="status" className="text-sm text-slate-400">Caricamento delle mosse apprendibili…</p>}
+      {speciesPool?.error && <p role="alert" className="text-sm text-rose-300">{speciesPool.error}</p>}
+      {speciesPool?.moves && (!isNew || rankIndex >= 0) && <>
+        <CatalogPicker key={speciesId} label="Filtra mosse della specie"
+          rows={(isNew ? initialAvailable : speciesMoves).filter((entry) => !hasMove(entry.name, entry.id))}
+          disabled={isNew && moveSlotsLeft === 0}
+          name={(entry) => `${entry.name}${entry.nameEn ? ` / ${entry.nameEn}` : ''} · ${requiredRank(entry)}`}
+          choose={addSpeciesMove} />
+        {isNew && speciesMoves.length > initialAvailable.length && <details className="rounded-lg border border-slate-700 p-2">
+          <summary className="cursor-pointer text-sm text-amber-200">Mosse bloccate</summary>
+          <ul className="mt-2 max-h-48 space-y-1 overflow-auto text-sm text-slate-300">
+            {speciesMoves.filter((move) => !initialById.has(move.id)).map((move) => <li key={move.id}>
+              {move.name} · {move.rank === null ? requiredRank(move) : `Richiede ${requiredRank(move)}`}
+            </li>)}
+          </ul>
+        </details>}
+      </>}
+      {!isNew && typeof data.learnsetSummary === 'string' && data.learnsetSummary.trim() && <details className="rounded-lg border border-slate-700 p-2">
+        <summary className="cursor-pointer text-sm text-cyan-200">Riepilogo mosse della specie</summary>
         <p className="mt-2 whitespace-pre-wrap text-sm text-slate-300">{data.learnsetSummary}</p>
       </details>}
-      <CatalogPicker label="Cerca mossa per nome italiano o inglese" rows={catalog?.moves ?? []}
-        name={(entry) => `${entry.name}${entry.nameEn ? ` · ${entry.nameEn}` : ''} — ${entry.type}`}
-        choose={(entry) => {
-          const moveId = (entry as typeof entry & { dbId?: number }).dbId;
-          if (moves.some((move) => move.name === entry.name || (moveId != null && move.moveId === moveId))) return;
-          write({ moves: [...moves, { moveId, name: entry.name, type: entry.type, category: entry.category,
-            accuracyFormula: entry.accuracyFormula, damageFormula: entry.damageFormula, effects: entry.effect,
-            isLearned: true, isPrepared: true }] });
-        }} />
+    </FieldGroup>}
+    {tab === 'Mosse' && <FieldGroup title="Enciclopedia mosse">
+      {catalogError && <p role="alert" className="text-sm text-rose-300">Impossibile caricare l’enciclopedia mosse.</p>}
+      <CatalogPicker<CatalogMove> label="Cerca mossa per nome italiano o inglese" rows={catalog?.moves ?? []} searchOnly
+        name={(entry) => [entry.name, entry.nameEn, entry.type, catalogMoveStatus(entry)].filter(Boolean).join(' · ')}
+        disabled={(entry) => catalogMoveStatus(entry) !== null}
+        choose={addCatalogMove} />
+    </FieldGroup>}
+    {tab === 'Mosse' && !isNew && <FieldGroup title="Mosse apprese">
       <button type="button" className="text-sm text-cyan-200"
         onClick={() => write({ moves: [...moves, { name: '', type: 'Normale', category: 'Fisica', isLearned: true, isPrepared: true }] })}>Aggiungi mossa manuale</button>
       {moves.map((move, index) => <details key={move.id ?? `move-${index}`} className="space-y-2 rounded-xl border border-slate-800 p-2.5">
