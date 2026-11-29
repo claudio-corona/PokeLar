@@ -124,7 +124,7 @@ function pokelar_can_access_archive(PDO $pdo, array $user, array $doc, bool $cop
     if ($trainerId <= 0) {
         return false;
     }
-    if ((int) $doc['owner_trainer_id'] === $trainerId || $doc['visibility'] === 'campaign') {
+    if ((int) $doc['owner_trainer_id'] === $trainerId || (!$copy && $doc['visibility'] === 'campaign')) {
         return true;
     }
     $query = $pdo->prepare(
@@ -132,7 +132,8 @@ function pokelar_can_access_archive(PDO $pdo, array $user, array $doc, bool $cop
     );
     $query->execute([$doc['id'], $trainerId]);
     $permission = $query->fetchColumn();
-    return $permission !== false && (!$copy || (bool) $permission);
+    if ($permission !== false) return !$copy || (bool) $permission;
+    return $doc['visibility'] === 'campaign';
 }
 
 function pokelar_archive_document_payload(array $row, bool $master = false): array

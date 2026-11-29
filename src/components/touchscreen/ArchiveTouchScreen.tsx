@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, Copy, Download, Eye, FolderArchive, RefreshCw, Search } from 'lucide-react';
 import {
-  copyArchiveDocumentInDb, fetchAuthorizedMediaBlobUrl, fetchMyArchiveDocumentsFromDb, fetchTrainerPeersFromDb
+  copyArchiveDocumentInDb, fetchAuthorizedMediaBlobUrl, fetchMyArchiveDocumentsFromDb, fetchMyTrainerFromCloudDb, fetchTrainerPeersFromDb
 } from '../../services/cloudDbClient';
 import type { ArchiveDocumentEntry, PeerTrainerSummary } from '../../types/pokelar';
 
@@ -19,6 +19,8 @@ export function ArchiveTouchScreen({ onBack, onLaunchTest, onLaunchCustomDice }:
   const [preview, setPreview] = useState<{ doc: ArchiveDocumentEntry; url?: string }>();
   const [copy, setCopy] = useState<ArchiveDocumentEntry>();
   const [recipient, setRecipient] = useState('');
+  const [loadingRecipients, setLoadingRecipients] = useState(false);
+  const [sending, setSending] = useState(false);
   const [status, setStatus] = useState('');
   const [loading, setLoading] = useState(true);
 
@@ -91,11 +93,18 @@ export function ArchiveTouchScreen({ onBack, onLaunchTest, onLaunchCustomDice }:
           </div>
           <button aria-label="Anteprima" onClick={() => open(doc)}><Eye size={18} /></button>
           {doc.fileUrl && <button aria-label="Scarica" onClick={() => open(doc, true)}><Download size={18} /></button>}
-          <button aria-label="Copia" onClick={async () => {
+          <button aria-label="Invia una copia" onClick={async () => {
             setCopy(doc);
             setRecipient('');
-            try { setPeers(await fetchTrainerPeersFromDb()); } catch { setPeers([]); }
-          }}><Copy size={18} /></button>
+            setPeers([]);
+            setStatus('');
+            setLoadingRecipients(true);
+            try {
+              const [trainers, own] = await Promise.all([fetchTrainerPeersFromDb(), fetchMyTrainerFromCloudDb()]);
+              setPeers(trainers.filter((trainer) => trainer.id !== own?.trainerId));
+            } catch (error) { setStatus(String(error)); }
+            finally { setLoadingRecipients(false); }
+          }} disabled={sending || loadingRecipients}><Copy size={18} /></button>
         </article>
       ))}
       {preview && <div className="space-y-2 rounded border border-amber-500/30 bg-slate-950 p-3">
@@ -106,19 +115,23 @@ export function ArchiveTouchScreen({ onBack, onLaunchTest, onLaunchCustomDice }:
       </div>}
       {copy && <form className="flex flex-wrap items-center gap-2 rounded border border-amber-500/30 p-3" onSubmit={async (event) => {
         event.preventDefault();
+        const target = peers.find((peer) => String(peer.id) === recipient);
+        if (!target || sending) return;
+        setSending(true);
+        setStatus('');
         try {
-          await copyArchiveDocumentInDb(copy.id, recipient ? Number(recipient) : undefined);
+          await copyArchiveDocumentInDb(copy.id, target.id);
           setCopy(undefined);
-          await refresh();
-          setStatus('Copia salvata.');
+          setStatus(`Copia inviata a ${target.name}.`);
         } catch (error) { setStatus(String(error)); }
+        finally { setSending(false); }
       }}>
-        <label>Copia per <select className="bg-slate-900 p-1" value={recipient} onChange={(e) => setRecipient(e.target.value)}>
-          <option value="">Il mio allenatore</option>
+        <label>Copia per <select required disabled={sending || loadingRecipients} className="bg-slate-900 p-1" value={recipient} onChange={(e) => setRecipient(e.target.value)}>
+          <option value="">{loadingRecipients ? 'Caricamento…' : 'Seleziona destinatario'}</option>
           {peers.map((peer) => <option key={peer.id} value={peer.id}>{peer.name}</option>)}
         </select></label>
-        <button type="submit" className="text-amber-300">Conferma</button>
-        <button type="button" onClick={() => setCopy(undefined)}>Annulla</button>
+        <button type="submit" disabled={!recipient || sending || loadingRecipients} className="text-amber-300 disabled:opacity-50">{sending ? 'Invio…' : 'Invia copia'}</button>
+        <button type="button" disabled={sending || loadingRecipients} onClick={() => setCopy(undefined)}>Annulla</button>
       </form>}
       {(onLaunchTest || onLaunchCustomDice) && <button className="rounded border border-amber-500/30 px-3 py-2 text-amber-300" onClick={() => {
         if (onLaunchCustomDice) onLaunchCustomDice('Consultazione Memoria ARCHIVE & Documenti', 4, 'ARCHIVE');
