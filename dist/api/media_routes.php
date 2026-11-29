@@ -142,6 +142,7 @@ function pokelar_archive_document_payload(array $row, bool $master = false): arr
         'id' => (int) $row['id'],
         'ownerTrainerId' => isset($row['owner_trainer_id']) ? (int) $row['owner_trainer_id'] : null,
         'ownerName' => $row['owner_name'] ?? null,
+        'canShare' => $master || (bool) ($row['can_share'] ?? false),
         'title' => $row['title'],
         'category' => $row['category'],
         'folderLabel' => $row['folder_label'],
