@@ -610,3 +610,96 @@ function pokelar_battle_healing_rule(string $itemName): array
         default => [],
     };
 }
+
+function pokelar_battle_has_ability(array $pokemon, string ...$names): bool
+{
+    foreach ($pokemon['abilities'] ?? [] as $ability) {
+        if (empty($ability['isActive'])) continue;
+        foreach (['nameEn','catalogName','name'] as $field) {
+            if (in_array(pokelar_slug((string) ($ability[$field] ?? '')),$names,true)) return true;
+        }
+    }
+    return false;
+}
+
+function pokelar_battle_stat_change(array $pokemon, string $stat, int $amount, bool $external): int
+{
+    $attribute = in_array($stat,['str','dex','vit','spe','ins'],true);
+    if ($attribute && pokelar_battle_has_ability($pokemon,'contrary','inversione')) $amount = -$amount;
+    if ($amount < 0 && $stat === 'defense' && pokelar_battle_has_ability($pokemon,'big-pecks','pettinfuori')) return 0;
+    if ($attribute && $external && (pokelar_battle_has_ability($pokemon,'clear-body','corpochiaro') ||
+        ($amount < 0 && pokelar_battle_has_ability($pokemon,'white-smoke','fumochiaro')))) return 0;
+    if ($attribute && pokelar_battle_has_ability($pokemon,'simple','disinvoltura')) $amount += $amount <=> 0;
+    return $amount;
+}
+
+function pokelar_battle_stat_move(PDO $pdo, array &$state, array $rules, array $source, array $target): ?array
+{
+    // Match complete, unconditional catalogue instructions only.
+    if (!preg_match('/^(Aumenta|Riduce) di ([1-9]) (?:la |il |l[’\x27])?(Forza|Destrezza|Vitalità|Speciale|Percezione|Intuito|Difesa speciale|Difesa) (di chi la usa|dell[’\x27]utilizzatore|di chi viene colpito|del bersaglio)\.?$/iu',
+        trim((string) ($rules['effect_description'] ?? '')),$match)) return null;
+    $stat = ['forza'=>'str','destrezza'=>'dex','vitalita'=>'vit','speciale'=>'spe','percezione'=>'ins','intuito'=>'ins',
+        'difesa'=>'defense','difesa-speciale'=>'specialDefense'][pokelar_slug($match[3])];
+    $recipient = in_array(pokelar_slug($match[4]),['di-chi-la-usa','dell-utilizzatore'],true) ? $source : $target;
+    if (empty($recipient['pokemonId'])) return null;
+    $pokemon = pokelar_admin_fetch_single_pokemon($pdo,$recipient['pokemonId']);
+    if (!$pokemon) return null;
+    $amount = (pokelar_slug($match[1]) === 'riduce' ? -1 : 1) * (int) $match[2];
+    $amount = pokelar_battle_stat_change($pokemon,$stat,$amount,$source['key'] !== $recipient['key']);
+    if ($amount !== 0) {
+        $direction = $amount > 0 ? 'up' : 'down';
+        $current = $state['statEffects'][$recipient['key']][$stat][$direction]['amount'] ?? 0;
+        if (abs($amount) > abs($current)) {
+            $state['statEffects'][$recipient['key']][$stat][$direction] = ['amount'=>$amount,'source'=>$rules['name_it']];
+        }
+    }
+    return ['trait'=>$match[3],'amount'=>$amount,'source'=>$rules['name_it'],'recipient'=>$recipient['name']];
+}
+
+function pokelar_battle_live_pokemon(PDO $pdo, array $state, array $participant, array $pokemon): array
+{
+    $pokemon = pokelar_battle_effective_pokemon($pokemon);
+    $deltas = [];
+    foreach ($state['statEffects'][$participant['key']] ?? [] as $stat => $directions) {
+        $deltas[$stat] = ($directions['up']['amount'] ?? 0) + ($directions['down']['amount'] ?? 0);
+    }
+    $opponents = [];
+    if (!empty($participant['active'])) {
+        foreach ($state['participants'] as $other) {
+            if (!empty($other['active']) && !empty($other['pokemonId']) && $other['team'] !== $participant['team']) {
+                $opponents[] = $other['pokemonId'];
+            }
+        }
+    }
+    if ($opponents) {
+        $params = implode(',',array_fill(0,count($opponents),'?'));
+        $query = $pdo->prepare("SELECT 1 FROM trainer_pokemon_abilities pa
+            JOIN trainer_pokemon tp ON tp.id=pa.trainer_pokemon_id
+            LEFT JOIN abilities a ON a.id=pa.ability_id
+            WHERE pa.is_active=1 AND tp.hp_current>0 AND tp.id IN ($params)
+            AND (a.slug='intimidate' OR pa.ability_name IN ('Prepotenza','Intimidate')) LIMIT 1");
+        $query->execute($opponents);
+        if ($query->fetchColumn()) {
+            $deltas['str'] = ($deltas['str'] ?? 0) + pokelar_battle_stat_change($pokemon,'str',-1,true);
+        }
+    }
+    foreach ($deltas as $stat => $delta) {
+        if ($delta === 0) continue;
+        if (isset($pokemon['stats'][$stat])) {
+            $before = (int) $pokemon['stats'][$stat];
+            $after = $delta > 0 ? max($before,min(10,$before+$delta)) : max(1,$before+$delta);
+            $pokemon['stats'][$stat] = $after;
+            $affected = match ($stat) {
+                'str'=>['physicalClash'], 'dex'=>['evasion','initiative'], 'spe'=>['specialClash'],
+                default=>[],
+            };
+            foreach ($affected as $key) {
+                if (isset($pokemon['derived'][$key])) $pokemon['derived'][$key] += $after-$before;
+            }
+        } elseif (isset($pokemon['derived'][$stat])) {
+            $before = $pokemon['derived'][$stat];
+            $pokemon['derived'][$stat] = $delta > 0 ? max($before,min(10,$before+$delta)) : max(1,$before+$delta);
+        }
+    }
+    return $pokemon;
+}
