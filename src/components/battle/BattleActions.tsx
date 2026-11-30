@@ -2,14 +2,15 @@ import { useEffect, useState } from 'react';
 import { Dices, Send, Swords } from 'lucide-react';
 import { explainPokeroleMoveDicePool, findMatchingMoveInEncyclopedia, movePropertyMeaning, splitMoveProperties, normalizeMoveProperty } from '../../data/encyclopediaData';
 import { masterField } from '../MasterRecordFields';
-import { emptyRoll, isSupportMove, type Battle, type Combatant, type Roll } from './battleModel';
+import { effectiveBattleSuccesses, emptyRoll, isSupportMove, nextBattleActionDifficulty, type Battle, type Combatant, type Roll } from './battleModel';
 import { RollLine, tacticalButton, tacticTitle, TypeBadge } from './BattleView';
 import { fetchAdminTrainerDetail, fetchMasterBootstrapFromCloudDb, type CloudMasterBootstrap } from '../../services/cloudDbClient';
 import type { BorsaItem } from '../../types/pokelar';
 import { BattleWillControls, WillFateButton } from './BattleWill';
 
-export function RollEditor({ roll, onChange, title = 'Lancio', fixedPool = false, damage = false, requireSuccesses = false, willReroll = false, allowWill = false }: {
-  roll: Roll; onChange: (roll: Roll) => void; title?: string; fixedPool?: boolean; damage?: boolean; requireSuccesses?: boolean; willReroll?: boolean; allowWill?: boolean;
+export function RollEditor({ roll, onChange, title = 'Lancio', fixedPool = false, fixedDifficulty, minimumDifficulty, damage = false, requireSuccesses = false, willReroll = false, allowWill = false }: {
+  roll: Roll; onChange: (roll: Roll) => void; title?: string; fixedPool?: boolean; fixedDifficulty?: number; minimumDifficulty?: number;
+  damage?: boolean; requireSuccesses?: boolean; willReroll?: boolean; allowWill?: boolean;
 }) {
   return <fieldset className="space-y-2 rounded-xl border border-slate-800 bg-slate-950 p-2">
     <legend className="px-1 font-mono text-xs text-cyan-300"><Dices size={14} className="inline" /> {title}</legend>
@@ -17,7 +18,10 @@ export function RollEditor({ roll, onChange, title = 'Lancio', fixedPool = false
       <label>Metodo<select className={masterField} value={roll.mode} onChange={(e) => onChange({ ...roll, mode: e.target.value as Roll['mode'] })}>
         <option value="digital">Digitale</option><option value="physical">Dadi fisici</option><option value="successes">Successi manuali</option></select></label>
       {([['pool','Riserva'],['difficulty','Soglia'],['automatic','Automatici']] as const).filter(([key]) => !damage || key === 'pool').map(([key,label]) =>
-        <label key={key}>{label}<input type="number" min={0} max={100} className={masterField} readOnly={key === 'pool' && fixedPool} value={roll[key]} onChange={(e) => onChange({ ...roll, [key]:Number(e.target.value) })} /></label>)}
+        <label key={key}>{label}<input type="number" min={key === 'difficulty' ? minimumDifficulty ?? 0 : 0} max={100} className={masterField}
+          readOnly={key === 'pool' && fixedPool || key === 'difficulty' && fixedDifficulty != null}
+          value={key === 'difficulty' ? fixedDifficulty ?? Math.max(roll.difficulty, minimumDifficulty ?? 0) : roll[key]}
+          onChange={(e) => onChange({ ...roll, [key]:Number(e.target.value) })} /></label>)}
     </div>
     {roll.mode === 'physical' && <div>
       <div className="flex flex-wrap gap-1">{[1,2,3,4,5,6].map((face) => <button key={face} type="button" className={tacticalButton}
@@ -119,6 +123,12 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
       powerHint: book?.power}),
   ] : [];
   const defensive = ['evade','clash','specialClash'].includes(kind);
+  const minimumAccuracy = nextBattleActionDifficulty(combatant);
+  const reactionOptions = battle.state.reactable?.filter((action) => !action.targetKey || action.targetKey === combatant.key) ??
+    Object.values(battle.state.pending).filter((action) => action.key !== combatant.key && action.targets.includes(combatant.key))
+      .map((action) => ({ id: action.id, label: action.label, accuracy: action.roll ? effectiveBattleSuccesses(action.roll) : undefined }));
+  const incomingAccuracy = reactionOptions.find((action) => action.id === reaction)?.accuracy;
+  const defenseDifficulty = defensive && incomingAccuracy != null ? Math.max(1, incomingAccuracy) : undefined;
   const eligibleMoves = moves.filter((entry) => {
     const category = entry.category?.toLowerCase() ?? '';
     if (priorityOnly) {
@@ -200,14 +210,15 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
     </fieldset>}
     {!initialReaction && ['evade','clash','specialClash','react'].includes(kind) && <label className="block text-xs">Azione in risposta
       <select className={masterField} value={reaction} onChange={(e) => setReaction(e.target.value)}><option value="">Seleziona l’azione in arrivo</option>
-        {(battle.state.reactable?.filter((action) => !action.targetKey || action.targetKey === combatant.key) ?? Object.values(battle.state.pending).filter((action) => action.key !== combatant.key && action.targets.includes(combatant.key))).map((action) => <option key={action.id} value={action.id}>{action.label}</option>)}
+        {reactionOptions.map((action) => <option key={action.id} value={action.id}>{action.label}</option>)}
       </select></label>}
     <label className="block text-xs">Nota per il Master<input className={masterField} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} /></label>
-    {kind === 'move' ? move && targets.length > 0 && <RollEditor title="1 · Tiro di precisione obbligatorio" roll={accuracy} onChange={setAccuracy} requireSuccesses willReroll={willReroll} allowWill={Boolean(combatant.will)} /> :
+    {kind === 'move' ? move && targets.length > 0 && <RollEditor title="1 · Tiro di precisione obbligatorio" roll={accuracy} onChange={setAccuracy}
+      minimumDifficulty={minimumAccuracy} requireSuccesses willReroll={willReroll} allowWill={Boolean(combatant.will)} /> :
       <>{!defensive && !isTrainerSkill && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={withRoll}
         onChange={(e) => setWithRoll(e.target.checked)} /> Aggiungi un lancio</label>}
       {withRoll && (!isTrainerSkill || trainerSkill) && <RollEditor roll={roll} onChange={setRoll} fixedPool={defensive || isTrainerSkill}
-        requireSuccesses={defensive || isTrainerSkill} willReroll={willReroll} allowWill={Boolean(combatant.will)} />}</>}
+        fixedDifficulty={defenseDifficulty} requireSuccesses={defensive || isTrainerSkill} willReroll={willReroll} allowWill={Boolean(combatant.will)} />}</>}
     <button type="submit" className={tacticalButton} disabled={!canSend || busy || battle.status !== 'active'}>
       {kind === 'move' ? <Dices size={15} /> : <Send size={15} />}
       {kind === 'move' ? accuracy.mode === 'digital' ? 'Tira precisione e registra mossa' : 'Registra precisione e mossa' : 'Invia al Master'}

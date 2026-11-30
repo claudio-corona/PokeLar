@@ -16,9 +16,9 @@ export function BattleWillControls({ combatant, execute, busy }: { combatant: Co
     </div>
     <div className="flex flex-wrap gap-1.5">
       <button type="button" className={tacticalButton} disabled={disabled || pain === 0}
-        onClick={() => void execute('spend_will', { key: combatant.key, purpose: 'pain' })}>Ignora una penalità da dolore · 1 PV</button>
+        onClick={() => void execute('spend_will', { key: combatant.key, purpose: 'pain' })}>Ignora una penalità da dolore · 1 Will</button>
       <button type="button" className={tacticalButton} disabled={disabled || will.roundMode !== null}
-        onClick={() => void execute('spend_will', { key: combatant.key, purpose: 'reroll' })}>Ritira un dado fallito per tiro d’azione · 1 PV</button>
+        onClick={() => void execute('spend_will', { key: combatant.key, purpose: 'reroll' })}>Ritira un dado fallito per tiro d’azione · 1 Will</button>
     </div>
     {will.roundMode === 'reroll' && <p className="text-cyan-200">Ritiro attivo per il round.</p>}
     {will.roundMode === 'fate' && <p className="text-cyan-200">Hai forzato il destino in questo round.</p>}
@@ -31,5 +31,5 @@ export function WillFateButton({ action, combatant, execute, busy }: { action?: 
   if (!will || !action?.roll || action.roll.willFate || action.roll.chanceDie || action.accuracyLocked || action.counted || Object.keys(action.damageByTarget ?? {}).length) return null;
   return <button type="button" className={tacticalButton}
     disabled={busy || !will.able || !will.current || will.roundMode === 'reroll'}
-    onClick={() => void execute('push_fate', { pendingId: action.id })}>Forza il destino · +1 successo · 1 PV</button>;
+    onClick={() => void execute('push_fate', { pendingId: action.id })}>Forza il destino · +1 successo · 1 Will</button>;
 }

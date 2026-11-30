@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Check, Dices, Flag, Minus, Play, Plus, Shield, Swords, Trash2, Zap } from 'lucide-react';
-import { apiRequest } from '../../services/apiClient';
+import { ApiError, apiRequest } from '../../services/apiClient';
 import { fetchAdminAllPokemon, fetchAdminLocations } from '../../services/cloudDbClient';
 import type { AdminTrainerListRow } from '../../types/pokelar';
 import { masterField } from '../MasterRecordFields';
@@ -9,7 +9,7 @@ import { getPokemonSpriteUrl } from '../../utils/pokemonHelpers';
 import { BattleActions, isRollReady, RollEditor } from './BattleActions';
 import { WillFateButton } from './BattleWill';
 import { BattleField, BattleHeaderCard, BattleLog, RollLine, tacticalButton, tacticalPanel, tacticTitle } from './BattleView';
-import { battleEndpoint, emptyRoll, isSupportMove, sendBattle, statuses, type Battle, type BattleHeader, type Combatant, type Pending, type Roll } from './battleModel';
+import { battleEndpoint, emptyRoll, isSupportMove, nextBattleActionDifficulty, sendBattle, statuses, type Battle, type BattleHeader, type Combatant, type Pending, type Roll } from './battleModel';
 
 import { BattleBoard, BattleDialog, BattleTabs, battleParticipants } from './BattleBoard';
 
@@ -27,10 +27,28 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
   const [actionKind,setActionKind] = useState<string>();
   const [error,setError] = useState('');
   const [notice,setNotice] = useState('');
-  const [busy,setBusy] = useState(false);
+  const [sending,setBusy] = useState(false);
+  const [syncPending,setSyncPending] = useState(false);
+  const [syncError,setSyncError] = useState('');
+  const busy = sending || syncPending;
   const running = useRef(false);
+  const readGeneration = useRef(0);
   const lastRequest = useRef<{payload: string; id: string} | null>(null);
 
+  const refreshBattle = useCallback(async (battleId: number, isCurrent: () => boolean = () => true) => {
+    const generation = readGeneration.current;
+    try {
+      const { battle: latest } = await apiRequest<{battle:Battle}>(battleEndpoint(battleId));
+      if (!isCurrent() || generation !== readGeneration.current) return;
+      setBattle((current) => !current || current.id !== battleId || latest.revision >= current.revision ? latest : current);
+      setSyncError('');
+      setSyncPending(false);
+    } catch (reason) {
+      if (isCurrent() && generation === readGeneration.current) {
+        setSyncError(reason instanceof Error ? reason.message : String(reason));
+      }
+    }
+  }, []);
   const loadList = async () => setBattles((await apiRequest<{battles:BattleHeader[]}>('/api/battle')).battles);
   useEffect(() => { void loadList().catch((reason) => setError(reason.message)); }, []);
   useEffect(() => {
@@ -38,20 +56,15 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout>;
     const refresh = async () => {
-      try {
-        const result = await apiRequest<{battle:Battle}>(battleEndpoint(id));
-        if (!cancelled) setBattle((current) => !current || current.id !== id || result.battle.revision >= current.revision ? result.battle : current);
-      } catch (reason) {
-        if (!cancelled) setError(String(reason));
-      }
+      await refreshBattle(id, () => !cancelled);
       if (!cancelled) timer = setTimeout(refresh,4000);
     };
     void refresh();
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [id]);
+  }, [id,refreshBattle]);
 
   const execute: Run = async (action, data = {}) => {
-    if (running.current || !id) return false;
+    if (running.current || syncPending || !id) return false;
     running.current = true;
     setBusy(true);
     setError('');
@@ -60,10 +73,19 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
       if (lastRequest.current?.payload !== payload) lastRequest.current = {payload,id:crypto.randomUUID()};
       await sendBattle(id,action,data,lastRequest.current.id);
       lastRequest.current = null;
-      setBattle((await apiRequest<{battle:Battle}>(battleEndpoint(id))).battle);
-      if (['settings','start','pause','resume','end'].includes(action)) await loadList();
+      readGeneration.current++;
+      setSyncPending(true);
+      await refreshBattle(id);
+      if (['settings','start','pause','resume','end'].includes(action)) {
+        await loadList().catch(() => setNotice('Azione registrata. L’elenco degli incontri non è stato aggiornato.'));
+      }
       return true;
-    } catch (reason) { setError(String(reason)); return false; }
+    } catch (reason) {
+      setError(reason instanceof ApiError && reason.code === 'NETWORK_ERROR'
+        ? 'Connessione interrotta. Riprova lo stesso comando per verificarne l’esito.'
+        : reason instanceof Error ? reason.message : String(reason));
+      return false;
+    }
     finally { setBusy(false); running.current = false; }
   };
 
@@ -79,7 +101,11 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
   };
   const combatant = battle?.state.participants.find((entry) => entry.key === (selected || battle.state.activeKey));
   const availablePokemon = battle?.state.participants.filter((entry) => entry.active && entry.pokemon) ?? [];
-  const changeId = (next: number) => { setBattle(undefined); setSelected(''); setOverlay(undefined); setId(next); setError(''); setNotice(''); };
+  const changeId = (next: number) => {
+    readGeneration.current++;
+    setBattle(undefined); setSelected(''); setOverlay(undefined); setId(next);
+    setError(''); setNotice(''); setSyncError(''); setSyncPending(false);
+  };
   const remove = async () => {
     if (running.current || battle?.id !== id || battle.status !== 'ended') return;
     if (!globalThis.confirm(`Eliminare definitivamente il combattimento «${battle.name}» e il suo registro?`)) return;
@@ -92,6 +118,8 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
     } catch (reason) { setError(String(reason)); }
     finally { running.current = false; setBusy(false); }
   };
+  const syncMessage = syncPending ? 'Azione registrata. Attendo l’aggiornamento del combattimento.'
+    : syncError && `Aggiornamento del combattimento in attesa. ${syncError}`;
   return <div className="space-y-3">
     <div className="grid gap-2 sm:grid-cols-2">
       <label className="text-sm">Incontri<select className={masterField} value={id} disabled={busy} onChange={(e) => changeId(Number(e.target.value))}>
@@ -101,6 +129,7 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
         <button type="submit" className={tacticalButton} disabled={busy || !name.trim()}><Plus size={16} /> Crea</button></form>
     </div>
     {error && <p role="alert" className="rounded-lg border border-rose-600/40 bg-rose-950/40 p-2 text-sm text-rose-200">{error}</p>}
+    {!overlay && syncMessage && <p role="status" className="text-sm text-amber-200">{syncMessage}</p>}
     {notice && <p role="status" className="text-sm text-emerald-300">{notice}</p>}
     {battle?.id === id && <div key={battle.id} className="space-y-3">
       <BattleHeaderCard battle={battle} master />
@@ -175,6 +204,7 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
         overlay === 'action' ? `Azioni · ${combatant?.name ?? ''}` : overlay === 'manage' ? `Controlli · ${combatant?.name ?? ''}` :
           overlay === 'resolve' ? 'Risolvi azione' : overlay === 'priority' ? 'Mosse prioritarie' : 'Azione al tavolo'} onClose={() => setOverlay(undefined)}>
         {error && <p role="alert" className="text-sm text-rose-200">{error}</p>}
+        {syncMessage && <p role="status" className="text-sm text-amber-200">{syncMessage}</p>}
         {overlay === 'round' && <EndRound battle={battle} run={execute} busy={busy} onClose={() => setOverlay(undefined)} />}
         {overlay === 'action' && combatant && <BattleActions key={combatant.key} battle={battle} combatant={combatant} initialKind={actionKind} master execute={execute} busy={busy} />}
         {overlay === 'priority' && <>
@@ -351,12 +381,14 @@ function AddCombatant({ trainers, run, busy }: { trainers: AdminTrainerListRow[]
 }
 
 function ParticipantControls({ combatant, run, busy }: { combatant: Combatant; run: Run; busy: boolean }) {
+  const pokemonName = combatant.pokemon?.name || (combatant.isPokemon ? combatant.name : undefined);
+  const unidentified = 'Soggetto non identificato';
   const [hp,setHp] = useState(combatant.pokemon?.hpCurrent ?? 0);
   const [will,setWill] = useState(combatant.pokemon?.willCurrent ?? 0);
   const [condition,setCondition] = useState(combatant.pokemon?.statusCondition ?? 'Sano');
   const [initiative,setInitiative] = useState(combatant.initiative?.toString() ?? '');
   const [description,setDescription] = useState(combatant.appearance ?? '');
-  const [identity,setIdentity] = useState(combatant.publicName);
+  const [identity,setIdentity] = useState(combatant.publicName || (pokemonName ? unidentified : ''));
   const [visible,setVisible] = useState(combatant.visible ?? false);
   const [modifier,setModifier] = useState('');
   const [source,setSource] = useState('');
@@ -380,7 +412,14 @@ function ParticipantControls({ combatant, run, busy }: { combatant: Combatant; r
           <label>Condizione<input className={masterField} value={condition} onChange={(e) => setCondition(e.target.value)} /></label>
         </>}
         <label>Iniziativa<input className={masterField} type="number" value={initiative} onChange={(e) => setInitiative(e.target.value)} /></label>
-        <label>Identità pubblica<input className={masterField} value={identity} onChange={(e) => setIdentity(e.target.value)} /></label>
+        <label>Identità pubblica{pokemonName
+          ? <select className={masterField} value={identity} onChange={(e) => setIdentity(e.target.value)}>
+            {identity !== unidentified && identity !== pokemonName && <option value={identity} disabled>{identity}</option>}
+            <option value={unidentified}>{unidentified}</option>
+            <option value={pokemonName}>{pokemonName}</option>
+          </select>
+          : <input className={masterField} value={identity} onChange={(e) => setIdentity(e.target.value)} />}
+        </label>
         <label>Stato pubblico<input className={masterField} value={description} onChange={(e) => setDescription(e.target.value)} /></label>
 
         <label className="flex items-center gap-2"><input type="checkbox" checked={visible} onChange={(e) => setVisible(e.target.checked)} /> Mostra immagine</label>
@@ -484,7 +523,8 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
   const [damage,setDamage] = useState('');
   const [heal,setHeal] = useState('');
   const [publicEvent,setPublic] = useState(false);
-  const [counts,setCounts] = useState(action?.kind !== 'module' || battle.state.moduleRules[action.module ?? ''] === 'action');
+  const [counts,setCounts] = useState(action?.kind !== 'pass' &&
+    (action?.kind !== 'module' || battle.state.moduleRules[action.module ?? ''] === 'action'));
   const [consume,setConsume] = useState(false);
   const [capture,setCapture] = useState(false);
   const [reserve,setReserve] = useState(true);
@@ -494,6 +534,7 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
   const isMove = action?.kind === 'move';
   const support = isMove && isSupportMove(action.move?.category);
   const actingCombatant = battle.state.participants.find((item) => item.key === action?.key);
+  const minimumAccuracy = nextBattleActionDifficulty(actingCombatant);
   const attacker = actingCombatant?.pokemon;
   const willReroll = actingCombatant?.will?.roundMode === 'reroll';
   const estimateAccuracy = explainPokeroleMoveDicePool({formula:action?.move?.accuracyFormula ?? undefined,stats:attacker?.stats,skills:attacker?.skills});
@@ -554,7 +595,8 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
             {passed ? 'Precisione riuscita' : 'Precisione fallita'}</p></>}
           <WillFateButton action={action} combatant={actingCombatant} execute={run} busy={busy} />
           {needsPrecision && <>
-            {!action.roll && <RollEditor roll={precision} onChange={setPrecision} requireSuccesses willReroll={willReroll} allowWill={Boolean(actingCombatant?.will)} />}
+            {!action.roll && <RollEditor roll={precision} onChange={setPrecision} minimumDifficulty={minimumAccuracy}
+              requireSuccesses willReroll={willReroll} allowWill={Boolean(actingCombatant?.will)} />}
             <button type="button" className={tacticalButton} disabled={busy || !target || (!action.roll && !isRollReady(precision, willReroll))}
               onClick={() => void stage('roll_accuracy')}><Dices size={15} /> {action.roll ? 'Associa bersaglio' : precision.mode === 'digital' ? 'Tira precisione' : 'Registra precisione'}</button>
           </>}
@@ -612,7 +654,7 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
       <input className={masterField} placeholder="Titolo nel registro" aria-label="Titolo nel registro" value={label} onChange={(e) => setLabel(e.target.value)} />
       <input className={masterField} placeholder="Esito o effetti" aria-label="Esito o effetti" value={note} onChange={(e) => setNote(e.target.value)} />
       <div className="flex flex-wrap gap-2 text-xs">
-        <label><input type="checkbox" checked={counts} onChange={(e) => setCounts(e.target.checked)} /> Conta azione</label>
+        {!isMove && !defensive && <label><input type="checkbox" checked={counts} onChange={(e) => setCounts(e.target.checked)} /> Conta azione</label>}
         <label><input type="checkbox" checked={publicEvent} onChange={(e) => setPublic(e.target.checked)} /> Pubblica nel registro</label>
       </div>
       <div className="flex flex-wrap gap-1">

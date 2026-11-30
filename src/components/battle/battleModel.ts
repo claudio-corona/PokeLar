@@ -1,5 +1,5 @@
 import type { BorsaItem, PokemonMember } from '../../types/pokelar';
-import { apiRequest } from '../../services/apiClient';
+import { ApiError, apiRequest } from '../../services/apiClient';
 import { useEffect, useRef, useState } from 'react';
 
 export type Roll = { mode: 'digital' | 'physical' | 'successes'; pool: number; difficulty: number; automatic: number; faces: number[];
@@ -9,7 +9,7 @@ export type BattleWill = { current: number; max: number; pain: number; painIgnor
   roundMode: 'reroll' | 'fate' | null };
 export type Combatant = { key: string; team: string; trainerId?: number; pokemonId?: number; isPokemon?: boolean; active: boolean; initiative: number | null; turnOrder?: number;
   publicName: string; owner?: string; photo?: string; appearance?: string; visible?: boolean; own: boolean; name?: string;
-  pokemon?: PokemonMember; hp?: { current: number; max: number };
+  pokemon?: PokemonMember; hp?: { current: number; max: number }; roundActions?: number;
   trainerSkills?: Record<string, { name: string; formula: string; pool: number }>; modifiers?: string[]; will?: BattleWill };
 export const isSupportMove = (category?: string) => ['support','supporto','status','stato'].includes(category?.trim().toLowerCase() ?? '');
 
@@ -32,10 +32,20 @@ export type Battle = BattleHeader & { revision: number; events: BattleEvent[]; s
 } };
 export const statuses = { draft: 'Preparato', active: 'Attivo', paused: 'In pausa', ended: 'Concluso' };
 export const emptyRoll: Roll = { mode: 'successes', pool: 0, difficulty: 1, automatic: 0, faces: [], successes: 0, formula: '' };
+export const nextBattleActionDifficulty = (combatant?: Combatant) => Math.min(100, (combatant?.roundActions ?? 0) + 1);
+export const effectiveBattleSuccesses = (roll: Roll) => Math.max(0, (roll.successes ?? 0) + roll.automatic - (roll.painPenalty ?? 0));
 
 export const battleEndpoint = (id: number) => `/api/battle/${id}`;
-export const sendBattle = (id: number, action: string, body: Record<string, unknown> = {}, requestId: string = crypto.randomUUID()) =>
-  apiRequest(battleEndpoint(id), { method: 'POST', body: { action, ...body, requestId } });
+export async function sendBattle(id: number, action: string, body: Record<string, unknown> = {}, requestId: string = crypto.randomUUID()) {
+  const options = { method: 'POST', body: { action, ...body, requestId } } as const;
+  try {
+    return await apiRequest(battleEndpoint(id), options);
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.code !== 'NETWORK_ERROR') throw error;
+    // A response can be lost after the write. Reuse the same ID to avoid a second roll or application of damage.
+    return apiRequest(battleEndpoint(id), options);
+  }
+}
 
 export function usePlayerBattle(trainerId?: number) {
   const [state, setState] = useState<{ trainerId: number; battle: Battle | null }>();

@@ -36,18 +36,24 @@ export async function apiRequest<T = any>(
     }
   }
 
-  const res = await fetch(`${API_BASE}${path}`, {
-    method: options.method || 'GET',
-    headers,
-    body: options.body !== undefined ? JSON.stringify(options.body) : undefined
-  });
+  const body = options.body !== undefined ? JSON.stringify(options.body) : undefined;
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, { method: options.method || 'GET', headers, body });
+  } catch (error) {
+    if (!(error instanceof TypeError)) throw error;
+    throw new ApiError('Connessione al server non disponibile.', 0, 'NETWORK_ERROR');
+  }
 
   const ct = res.headers.get('content-type') || '';
   if (!ct.includes('application/json')) {
     throw new ApiError('Risposta non valida dal server MariaDB.', res.status);
   }
 
-  const data = await res.json();
+  const data = await res.json().catch((error: unknown) => {
+    if (!(error instanceof TypeError)) throw error;
+    throw new ApiError('Connessione interrotta durante la risposta del server.', 0, 'NETWORK_ERROR');
+  });
   if (!res.ok || data?.ok === false) {
     throw new ApiError(data?.error || `Errore API (${res.status})`, res.status, data?.code);
   }
