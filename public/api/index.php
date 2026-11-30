@@ -304,6 +304,63 @@ if ($method === 'GET' && $route === '/trainers/peers') {
     pokelar_json(200, ['ok' => true, 'peers' => $peers]);
 }
 
+if ($method === 'GET' && $route === '/trainers/me/modules') {
+    $user = pokelar_require_auth($pdo, $cfg);
+    $query = $pdo->prepare(
+        'SELECT tm.id, tm.module_id, tm.level, tm.equipped_slot, md.display_name
+         FROM trainer_modules tm JOIN module_definitions md ON md.module_id = tm.module_id
+         WHERE tm.trainer_id = ? AND tm.is_unlocked = 1 ORDER BY md.sort_order, tm.module_id'
+    );
+    $query->execute([(int) ($user['trainer_id'] ?? 0)]);
+    $modules = array_map(static fn(array $row): array => [
+        'id' => (int) $row['id'], 'moduleId' => $row['module_id'], 'name' => $row['display_name'],
+        'level' => (int) $row['level'], 'equippedSlot' => isset($row['equipped_slot']) ? (int) $row['equipped_slot'] : null,
+    ], $query->fetchAll());
+    pokelar_json(200, ['ok' => true, 'modules' => $modules]);
+}
+
+if ($method === 'POST' && preg_match('#^/trainers/me/modules/(\d+)/transfer$#', $route, $match)) {
+    $user = pokelar_require_auth($pdo, $cfg);
+    $sourceId = (int) ($user['trainer_id'] ?? 0);
+    $targetId = pokelar_read_json_body()['targetTrainerId'] ?? 0;
+    if ($sourceId < 1 || !is_int($targetId) || $targetId < 1 || $targetId === $sourceId) {
+        pokelar_json(400, ['ok' => false, 'error' => 'Seleziona un altro allenatore.']);
+    }
+
+    $pdo->beginTransaction();
+    try {
+        $trainer = $pdo->prepare('SELECT id FROM trainers WHERE id = ? AND is_archived = 0 FOR UPDATE');
+        foreach ([min($sourceId,$targetId), max($sourceId,$targetId)] as $id) {
+            $trainer->execute([$id]);
+            if (!$trainer->fetchColumn()) throw new DomainException('Allenatore non disponibile.');
+        }
+        $query = $pdo->prepare('SELECT module_id FROM trainer_modules WHERE id = ? AND trainer_id = ? AND is_unlocked = 1 FOR UPDATE');
+        $query->execute([(int) $match[1], $sourceId]);
+        $moduleId = $query->fetchColumn();
+        if ($moduleId === false) throw new DomainException('Il modulo non è disponibile nel tuo inventario.');
+
+        $alternate = match ($moduleId) { 'ROCKET' => 'NERO', 'NERO' => 'ROCKET', default => $moduleId };
+        $query = $pdo->prepare('SELECT is_unlocked FROM trainer_modules WHERE trainer_id = ? AND module_id IN (?, ?) FOR UPDATE');
+        $query->execute([$targetId,$moduleId,$alternate]);
+        if (array_filter($query->fetchAll(PDO::FETCH_COLUMN))) {
+            throw new DomainException('Il destinatario possiede già questo modulo.');
+        }
+        $pdo->prepare('DELETE FROM trainer_modules WHERE trainer_id = ? AND module_id IN (?, ?) AND is_unlocked = 0')
+            ->execute([$targetId,$moduleId,$alternate]);
+        $canonicalId = $moduleId === 'NERO' && $pdo->query("SELECT 1 FROM module_definitions WHERE module_id = 'ROCKET'")->fetchColumn()
+            ? 'ROCKET' : $moduleId;
+        $pdo->prepare('UPDATE trainer_modules SET trainer_id = ?, module_id = ?, equipped_slot = NULL WHERE id = ?')
+            ->execute([$targetId,$canonicalId,(int) $match[1]]);
+        pokelar_log_operation($pdo, $user, 'transfer_module', 'trainer_modules', $match[1], ['targetTrainerId' => $targetId, 'moduleId' => $moduleId]);
+        $pdo->commit();
+    } catch (Throwable $error) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        if ($error instanceof DomainException) pokelar_json(409, ['ok' => false, 'error' => $error->getMessage()]);
+        throw $error;
+    }
+    pokelar_json(200, ['ok' => true]);
+}
+
 // POST /api/trainers/me/sync (salva stato slot/borsa/hp/porygon/screensaver del TRNR loggato)
 if ($method === 'POST' && $route === '/trainers/me/sync') {
     $user = pokelar_require_auth($pdo, $cfg);
@@ -707,44 +764,54 @@ if ($route === '/dice/logs') {
 if ($method === 'GET' && $route === '/archive/my') {
     $user = pokelar_require_auth($pdo, $cfg);
     $master = $user['role'] === 'master';
-    $rows = pokelar_accessible_archive_documents($pdo, (int) ($user['trainer_id'] ?? 0), $master);
+    $trainerId = (int) ($user['trainer_id'] ?? 0);
+    $rows = pokelar_accessible_archive_documents($pdo, $trainerId, $master);
     $docs = array_map(
         static fn(array $row): array => pokelar_archive_document_payload($row, $master),
         $rows
     );
-    pokelar_json(200, ['ok' => true, 'documents' => $docs]);
+    $folders = pokelar_accessible_archive_folders($pdo, $trainerId, $master);
+    pokelar_json(200, ['ok' => true, 'documents' => $docs, 'folders' => $folders]);
 }
 
 if ($method === 'POST' && preg_match('#^/archive/(\d+)/copy$#', $route, $m)) {
     $user = pokelar_require_auth($pdo, $cfg);
     $body = pokelar_read_json_body();
     $srcId = (int) $m[1];
-    $st = $pdo->prepare('SELECT * FROM archive_documents WHERE id = ? LIMIT 1');
-    $st->execute([$srcId]);
-    $src = $st->fetch();
-    if (!$src) {
-        pokelar_json(404, ['ok' => false, 'error' => 'Documento sorgente non trovato.']);
-    }
-
     $callerTid = $user['trainer_id'] !== null ? (int) $user['trainer_id'] : 0;
-    if (!pokelar_can_access_archive($pdo, $user, $src, true)) {
-        pokelar_json(403, ['ok' => false, 'error' => 'Copia del documento ARCHIVE non autorizzata.']);
-    }
-
     $targetTid = (int) ($body['recipientTrainerId'] ?? 0);
     if ($targetTid <= 0 || $callerTid === $targetTid) {
         pokelar_json(400, ['ok' => false, 'error' => 'Seleziona un altro allenatore.']);
     }
-    $chkTr = $pdo->prepare('SELECT id FROM trainers WHERE id = ? AND is_archived = 0 LIMIT 1');
-    $chkTr->execute([$targetTid]);
-    if ($chkTr->fetchColumn() === false) {
-        pokelar_json(404, ['ok' => false, 'error' => 'Allenatore destinatario non trovato.']);
+    $pdo->beginTransaction();
+    try {
+        $st = $pdo->prepare('SELECT id FROM archive_documents WHERE id = ? FOR UPDATE');
+        $st->execute([$srcId]);
+        $src = $st->fetch();
+        if (!$src) {
+            $pdo->rollBack();
+            pokelar_json(404, ['ok' => false, 'error' => 'Documento sorgente non trovato.']);
+        }
+        if (!pokelar_can_access_archive($pdo, $user, $src, true)) {
+            $pdo->rollBack();
+            pokelar_json(403, ['ok' => false, 'error' => 'Condivisione del documento ARCHIVE non autorizzata.']);
+        }
+
+        $chkTr = $pdo->prepare('SELECT id FROM trainers WHERE id = ? AND is_archived = 0 LIMIT 1');
+        $chkTr->execute([$targetTid]);
+        if ($chkTr->fetchColumn() === false) {
+            $pdo->rollBack();
+            pokelar_json(404, ['ok' => false, 'error' => 'Allenatore destinatario non trovato.']);
+        }
+        $pdo->prepare(
+            'INSERT INTO archive_document_assignments (document_id, trainer_id, can_copy) VALUES (?, ?, 0)
+             ON DUPLICATE KEY UPDATE document_id = VALUES(document_id)'
+        )->execute([$srcId, $targetTid]);
+        $pdo->commit();
+    } catch (Throwable $error) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $error;
     }
-    $assign = $pdo->prepare(
-        'INSERT INTO archive_document_assignments (document_id, trainer_id, can_copy) VALUES (?, ?, 0)
-         ON DUPLICATE KEY UPDATE document_id = VALUES(document_id)'
-    );
-    $assign->execute([$srcId, $targetTid]);
     pokelar_json(200, ['ok' => true, 'id' => $srcId]);
 }
 
@@ -762,13 +829,12 @@ if (in_array($method, ['GET', 'POST'], true) && $route === '/rocket/terminal') {
     if ($method === 'GET') {
         $folder = pokelar_rocket_folder($pdo);
         $query = $pdo->prepare(
-            "SELECT ad.id, ad.title, ad.category,
-                    (ada.trainer_id IS NOT NULL OR COALESCE(ad.owner_trainer_id = ?, 0)) AS available
+            "SELECT ad.id, ad.title, ad.category, ada.trainer_id IS NOT NULL AS available
              FROM archive_documents ad
              LEFT JOIN archive_document_assignments ada ON ada.document_id = ad.id AND ada.trainer_id = ?
              WHERE ad.folder_label = ? ORDER BY ad.title, ad.id"
         );
-        $query->execute([$trainerId, $trainerId, $folder]);
+        $query->execute([$trainerId, $folder]);
         $documents = array_map(static fn(array $row): array => [
             'id' => (int) $row['id'], 'title' => $row['title'], 'category' => $row['category'], 'available' => (bool) $row['available'],
         ], $query->fetchAll());

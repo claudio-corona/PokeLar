@@ -3,7 +3,7 @@ import { silphRadioAction, silphTransferSummary } from '../silphTheme';
 import { useEffect, useState } from 'react';
 import { ArrowLeft, Dices, Download, Eye, File, FileText, FolderArchive, Image as ImageIcon, RefreshCw, Search, Share2, Users, X } from 'lucide-react';
 import {
-  copyArchiveDocumentInDb, fetchAuthorizedMediaBlobUrl, fetchMyArchiveDocumentsFromDb, fetchMyTrainerFromCloudDb, fetchTrainerPeersFromDb
+  copyArchiveDocumentInDb, fetchAuthorizedMediaBlobUrl, fetchMyArchiveFromDb, fetchMyTrainerFromCloudDb, fetchTrainerPeersFromDb
 } from '../../services/cloudDbClient';
 import type { ArchiveDocumentEntry, PeerTrainerSummary } from '../../types/pokelar';
 
@@ -28,6 +28,7 @@ interface ArchiveTouchScreenProps {
 
 export function ArchiveTouchScreen({ onBack, onLaunchTest, onLaunchCustomDice }: ArchiveTouchScreenProps) {
   const [docs, setDocs] = useState<ArchiveDocumentEntry[]>([]);
+  const [folders, setFolders] = useState<string[]>([]);
   const [peers, setPeers] = useState<PeerTrainerSummary[]>([]);
   const [search, setSearch] = useState('');
   const [folder, setFolder] = useState('');
@@ -44,9 +45,18 @@ export function ArchiveTouchScreen({ onBack, onLaunchTest, onLaunchCustomDice }:
     setLoading(true);
     setStatus('');
     try {
-      setDocs(await fetchMyArchiveDocumentsFromDb());
+      const { documents, folders: assignedFolders } = await fetchMyArchiveFromDb();
+      setDocs(documents);
+      setFolders(assignedFolders);
+      setFolder((current) => assignedFolders.includes(current) ? current : '');
+      setPreview((current) => current && documents.some((doc) => doc.id === current.doc.id) ? current : undefined);
+      setCopy((current) => current && documents.find((doc) => doc.id === current.id && doc.canShare));
     } catch (error) {
       setDocs([]);
+      setFolders([]);
+      setFolder('');
+      setPreview(undefined);
+      setCopy(undefined);
       setStatus(String(error));
     } finally {
       setLoading(false);
@@ -75,7 +85,6 @@ export function ArchiveTouchScreen({ onBack, onLaunchTest, onLaunchCustomDice }:
     }
   };
 
-  const folders = [...new Set(docs.map((doc) => doc.folderLabel).filter(Boolean))];
   const searched = docs.filter((doc) =>
     (!folder || doc.folderLabel === folder) &&
     `${doc.title} ${doc.description || ''}`.toLowerCase().includes(search.trim().toLowerCase())
@@ -142,7 +151,7 @@ export function ArchiveTouchScreen({ onBack, onLaunchTest, onLaunchCustomDice }:
           </label>
           <select aria-label="Cartella" className="max-w-full rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5 text-slate-200" value={folder} onChange={(e) => setFolder(e.target.value)}>
             <option value="">Tutte le cartelle</option>
-            {folders.map((label) => <option key={label} value={label ?? ''}>{label}</option>)}
+            {folders.map((label) => <option key={label} value={label}>{label}</option>)}
           </select>
         </div>
         <div className="flex flex-wrap gap-1.5" aria-label="Tipi di documento">

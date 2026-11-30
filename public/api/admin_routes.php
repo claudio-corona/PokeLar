@@ -332,9 +332,6 @@ function pokelar_replace_archive_assignments(PDO $pdo, int $documentId, array $t
     foreach ($ids as $id) {
         $insert->execute([$documentId, $id]);
     }
-    if ($ids) {
-        $pdo->prepare("UPDATE archive_documents SET visibility = 'restricted' WHERE id = ?")->execute([$documentId]);
-    }
 }
 
 function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string $method, string $route): bool
@@ -1837,9 +1834,8 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
     // 11. ARCHIVE DOCUMENTI & ASSEGNAZIONI
     // =========================================================================
     if ($method === 'GET' && $route === '/admin/archive') {
-        $visibility = pokelar_archive_document_visibility_sql();
         $rows = $pdo->query(
-            "SELECT ad.*, ($visibility) AS effective_visibility, t.name AS owner_name, t.trnr_code AS owner_code, af.label AS resolved_folder_label,
+            "SELECT ad.*, t.name AS owner_name, t.trnr_code AS owner_code, af.label AS resolved_folder_label,
                     (SELECT GROUP_CONCAT(ada.trainer_id) FROM archive_document_assignments ada WHERE ada.document_id = ad.id) AS assigned_trainer_ids
              FROM archive_documents ad
              LEFT JOIN trainers t ON t.id = ad.owner_trainer_id
@@ -1847,12 +1843,13 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
              ORDER BY ad.id DESC"
         )->fetchAll();
         $docs = array_map(static fn(array $row): array => pokelar_archive_document_payload($row, true), $rows);
-        $folderRows = $pdo->query('SELECT label, visibility FROM archive_folders ORDER BY label')->fetchAll();
+        $folderRows = $pdo->query('SELECT label FROM archive_folders ORDER BY label')->fetchAll();
         $assignments = [];
         foreach ($pdo->query('SELECT folder_label, trainer_id FROM archive_folder_assignments') as $row) {
             $assignments[$row['folder_label']][] = (int) $row['trainer_id'];
         }
         $settings = array_map(static fn(array $folder): array => $folder + [
+            'visibility' => 'restricted',
             'assignedTrainerIds' => $assignments[$folder['label']] ?? [],
         ], $folderRows);
         pokelar_json(200, ['ok' => true, 'documents' => $docs, 'folders' => array_column($folderRows, 'label'),
@@ -1885,21 +1882,22 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
         if ($label === '' || mb_strlen($label) > 120) {
             pokelar_json(400, ['ok' => false, 'error' => 'Indica un nome cartella fino a 120 caratteri.']);
         }
-        $visibility = $body['visibility'] ?? ($method === 'POST' ? 'campaign' : null);
         $ids = $body['assignedTrainerIds'] ?? [];
-        if (!in_array($visibility, ['restricted', 'campaign'], true) || !is_array($ids) || !array_is_list($ids) ||
-            array_filter($ids, static fn($id): bool => !is_int($id) || $id < 1) || ($visibility === 'campaign' && $ids)) {
+        if (($body['visibility'] ?? 'restricted') !== 'restricted' || !is_array($ids) || !array_is_list($ids) ||
+            array_filter($ids, static fn($id): bool => !is_int($id) || $id < 1)) {
             pokelar_json(400, ['ok' => false, 'error' => 'Visibilità o allenatori assegnati non validi.']);
         }
         $ids = array_values(array_unique($ids));
         $pdo->beginTransaction();
         try {
             if ($method === 'POST') {
-                $insert = $pdo->prepare('INSERT INTO archive_folders (label, visibility) VALUES (?, ?) ON DUPLICATE KEY UPDATE label = label');
-                $insert->execute([$label, $visibility]);
+                $insert = $pdo->prepare("INSERT INTO archive_folders (label, visibility) VALUES (?, 'restricted') ON DUPLICATE KEY UPDATE label = label");
+                $insert->execute([$label]);
                 if (!$insert->rowCount()) {
                     $pdo->rollBack();
-                    if (!array_key_exists('visibility', $body)) pokelar_json(200, ['ok' => true]);
+                    if (!array_key_exists('visibility', $body) && !array_key_exists('assignedTrainerIds', $body)) {
+                        pokelar_json(200, ['ok' => true]);
+                    }
                     pokelar_json(409, ['ok' => false, 'error' => 'Esiste già una cartella con questo nome.']);
                 }
             } else {
@@ -1910,7 +1908,7 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
                     $pdo->rollBack();
                     pokelar_json(404, ['ok' => false, 'error' => 'Cartella ARCHIVE non trovata.']);
                 }
-                $pdo->prepare('UPDATE archive_folders SET visibility = ? WHERE label = ?')->execute([$visibility, $label]);
+                $pdo->prepare("UPDATE archive_folders SET visibility = 'restricted' WHERE label = ?")->execute([$label]);
             }
             $pdo->prepare('DELETE FROM archive_folder_assignments WHERE folder_label = ?')->execute([$label]);
             $insert = $pdo->prepare('INSERT INTO archive_folder_assignments (folder_label, trainer_id) SELECT ?, id FROM trainers WHERE id = ?');
@@ -1934,11 +1932,10 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
         $body = pokelar_read_json_body();
         $docId = $isArchiveUpdate ? (int) $archiveMatch[1] : null;
         $title = trim((string) ($body['title'] ?? ''));
-        $visibility = $body['visibility'] ?? 'restricted';
         $category = $body['category'] ?? 'doc';
         $folder = trim((string) ($body['folderLabel'] ?? ''));
         if ($title === '' || mb_strlen($title) > 255 || mb_strlen($folder) > 120
-            || !in_array($visibility, ['campaign', 'restricted'], true)
+            || ($body['visibility'] ?? 'restricted') !== 'restricted'
             || !in_array($category, ['pdf', 'image', 'doc', 'other'], true)) {
             pokelar_json(400, ['ok' => false, 'error' => 'Metadati del documento non validi.']);
         }
@@ -1968,12 +1965,13 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
             }
 
             if ($folder !== '') {
-                $pdo->prepare('INSERT INTO archive_folders (label) VALUES (?) ON DUPLICATE KEY UPDATE label = label')->execute([$folder]);
+                $pdo->prepare("INSERT INTO archive_folders (label, visibility) VALUES (?, 'restricted') ON DUPLICATE KEY UPDATE label = label")
+                    ->execute([$folder]);
             }
 
             $fields = [
                 'title' => $title, 'category' => $category, 'folder_label' => $folder ?: null,
-                'visibility' => $visibility, 'description' => $body['description'] ?? null,
+                'visibility' => 'restricted', 'description' => $body['description'] ?? null,
                 'content_text' => $body['contentText'] ?? ($previous['content_text'] ?? null),
                 'content_type' => $asset['mime_type'] ?? ($previous['content_type'] ?? null),
                 'storage_path' => $asset['storage_path'] ?? ($previous['storage_path'] ?? null),
@@ -1991,11 +1989,7 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
                     ->execute([...array_values($fields), $docId]);
             }
             if (is_array($body['assignedTrainerIds'] ?? null)) {
-                if ($visibility === 'campaign' && $body['assignedTrainerIds'] === []) {
-                    $pdo->prepare('DELETE FROM archive_document_assignments WHERE document_id = ? AND can_copy = 1')->execute([$docId]);
-                } else {
-                    pokelar_replace_archive_assignments($pdo, $docId, $body['assignedTrainerIds']);
-                }
+                pokelar_replace_archive_assignments($pdo, $docId, $body['assignedTrainerIds']);
             }
             $pdo->commit();
         } catch (Throwable $error) {
@@ -2019,6 +2013,7 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
                 pokelar_json(404, ['ok' => false, 'error' => 'Documento ARCHIVE non trovato.']);
             }
             pokelar_replace_archive_assignments($pdo, $docId, $trainerIds);
+            $pdo->prepare("UPDATE archive_documents SET visibility = 'restricted' WHERE id = ?")->execute([$docId]);
             $pdo->commit();
         } catch (Throwable $error) {
             $pdo->rollBack();

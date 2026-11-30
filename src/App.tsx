@@ -187,6 +187,9 @@ export default function App() {
   };
 
   const handleSetSlot = (slotNum: 1 | 2 | 3, moduleId: string | null) => {
+    if (pokelarConfig && moduleId && (moduleId === 'NERO'
+      ? !hasSecretBlackModule(pokelarConfig, borsaItems)
+      : !pokelarConfig.installableModuleIds.includes(moduleId))) return;
     let next1 = slot1;
     let next2 = slot2;
     let next3 = slot3;
@@ -245,7 +248,8 @@ export default function App() {
     const ownsBlack = hasSecretBlackModule(pokelarConfig, borsaItems);
     if (moduleId === 'NERO') {
       if (!ownsBlack) return;
-    } else if (pokelarConfig?.installableModuleIds && pokelarConfig.installableModuleIds.length > 0) {
+    } else if (pokelarConfig?.installableModuleIds &&
+      !['ARCHIVE', 'COM', 'ACCESS', 'STATUS', 'INTERFACE', 'BORSA', 'BAG'].includes(moduleId)) {
       if (!pokelarConfig.installableModuleIds.includes(moduleId)) {
         return;
       }
@@ -323,12 +327,13 @@ export default function App() {
   const openDefaultDiceModal = () => {
     const isAllowed = (modId: string | null) => {
       if (!modId) return false;
-      if (!pokelarConfig?.installableModuleIds || pokelarConfig.installableModuleIds.length === 0) {
+      if (modId === 'NERO') return hasSecretBlackModule(pokelarConfig, borsaItems);
+      if (!pokelarConfig?.installableModuleIds) {
         return true;
       }
       return pokelarConfig.installableModuleIds.includes(modId);
     };
-    const fallback = pokelarConfig?.installableModuleIds?.[0] || 'DEX';
+    const fallback = pokelarConfig ? pokelarConfig.installableModuleIds[0] || 'BORSA' : 'DEX';
     const target =
       (isAllowed(slot1) ? slot1 : null) ||
       (isAllowed(slot2) ? slot2 : null) ||

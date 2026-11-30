@@ -383,7 +383,7 @@ export function AddToBagConfirmModal({
                       : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-slate-200'
                   }`}
                 >
-                  Borsa Principale
+                  Zaino
                 </button>
                 <button
                   type="button"

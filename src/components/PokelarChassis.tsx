@@ -3146,7 +3146,7 @@ export function PokelarChassis({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {[
                 ...INSTALLABLE_MODULES.filter((m) => {
-                  if (!pokelarConfig?.installableModuleIds || pokelarConfig.installableModuleIds.length === 0) {
+                  if (!pokelarConfig?.installableModuleIds) {
                     return pokelarConfig?.hasBlackModule ? false : true;
                   }
                   return pokelarConfig.installableModuleIds.includes(m.id);

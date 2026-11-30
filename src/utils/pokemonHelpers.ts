@@ -22,6 +22,7 @@ export function hasSecretBlackModule(
   if (config?.installableModuleIds?.some((id) => ['NERO', 'ROCKET'].includes(id.toUpperCase()))) {
     return true;
   }
+  if (config?.hasBlackModule === false) return false;
   if (
     borsaItems?.some((item) => {
       const n = (item.name || '').toLowerCase();

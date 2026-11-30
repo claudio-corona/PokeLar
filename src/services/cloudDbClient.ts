@@ -344,9 +344,25 @@ export async function fetchDiceRollLogsFromDb(): Promise<any[]> {
   return res.logs || [];
 }
 
-export async function fetchMyArchiveDocumentsFromDb(): Promise<ArchiveDocumentEntry[]> {
-  const res = await apiRequest<{ ok: boolean; documents: ArchiveDocumentEntry[] }>('/api/archive/my');
-  return res.documents || [];
+export interface OwnedPokelarModule {
+  id: number;
+  moduleId: string;
+  name: string;
+  level: number;
+  equippedSlot: number | null;
+}
+
+export async function fetchMyPokelarModules(): Promise<OwnedPokelarModule[]> {
+  return (await apiRequest<{ modules: OwnedPokelarModule[] }>('/api/trainers/me/modules')).modules ?? [];
+}
+
+export async function transferMyPokelarModule(id: number, targetTrainerId: number): Promise<void> {
+  await apiRequest(`/api/trainers/me/modules/${id}/transfer`, { method: 'POST', body: { targetTrainerId } });
+}
+
+export async function fetchMyArchiveFromDb(): Promise<{ documents: ArchiveDocumentEntry[]; folders: string[] }> {
+  const res = await apiRequest<{ documents: ArchiveDocumentEntry[]; folders: string[] }>('/api/archive/my');
+  return { documents: res.documents ?? [], folders: res.folders ?? [] };
 }
 
 export async function copyArchiveDocumentInDb(docId: number, recipientTrainerId: number): Promise<number> {
@@ -940,7 +956,7 @@ export async function saveAdminArchiveFolder(folder: ArchiveFolderEntry, editing
 }
 
 export async function saveAdminArchiveDocument(
-  payload: Pick<ArchiveDocumentEntry, 'title' | 'category' | 'folderLabel' | 'description' | 'visibility' | 'assignedTrainerIds'>
+  payload: Pick<ArchiveDocumentEntry, 'title' | 'category' | 'folderLabel' | 'description' | 'assignedTrainerIds'>
     & { id?: number; assetId?: number }
 ): Promise<number> {
   assertMasterSession();

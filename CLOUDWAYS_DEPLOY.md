@@ -54,8 +54,8 @@ Restano da verificare la variante PS per la modalità Separata (p. 27), risoluzi
 
 Crea una directory privata adiacente a `public_html`, per esempio `/home/<app>/pokelar-media`, scrivibile dall’utente PHP della tua applicazione. In `public_html/pokelar-config.php` imposta `UPLOADS_DIR` al percorso assoluto. Conserva nella directory privata il contenuto dell’eventuale directory upload precedente, con gli stessi percorsi relativi. Lascia la webroot su `public_html/dist` e la directory media fuori dal checkout usato per Git.
 
-Carica i documenti tramite **Console Master → ARCHIVE**. Seleziona la cartella, la visibilità e gli allenatori assegnati. Per Rocket, crea una cartella `PC-nomePNG` e selezionala in **PC scansionabile da Rocket**.
-Imposta i documenti come riservati per farli apparire nell’ARCHIVE del giocatore dopo l’acquisizione.
+Carica i documenti tramite **Console Master → ARCHIVE**. Seleziona gli allenatori assegnati al documento e, se serve, la cartella. Per mostrare il nome della cartella agli stessi allenatori, assegnali anche alla cartella.
+Per Rocket, crea una cartella `PC-nomePNG` e selezionala in **PC scansionabile da Rocket**. L’acquisizione assegna il singolo documento al giocatore.
 Quando cambi il PC attivo, i documenti già acquisiti restano assegnati. Scarica, sostituisci o elimina i documenti dalla stessa schermata. Condividi il documento per aggiungere un destinatario al record originale. La sostituzione del file aggiorna il documento per gli allenatori assegnati.
 
 ## Pubblicazione

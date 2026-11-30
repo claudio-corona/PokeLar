@@ -296,7 +296,7 @@ export function SlotManager({
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
             {PRESET_LOADOUTS.map((preset) => {
               const isModAvailable = (modId: string) => {
-                if (!pokelarConfig?.installableModuleIds || pokelarConfig.installableModuleIds.length === 0) {
+                if (!pokelarConfig?.installableModuleIds) {
                   return true;
                 }
                 return pokelarConfig.installableModuleIds.includes(modId);
@@ -402,7 +402,7 @@ export function SlotManager({
             const isExpanded = expandedModuleId === module.id;
 
             // Check the trainer’s module configuration
-            const isAllowed = !pokelarConfig?.installableModuleIds?.length || pokelarConfig.installableModuleIds.includes(module.id);
+            const isAllowed = !pokelarConfig?.installableModuleIds || pokelarConfig.installableModuleIds.includes(module.id);
             const playerLevel = pokelarConfig?.moduleLevels?.[module.id] || (module.id === 'DEX' ? pokelarConfig?.dexLevel : undefined);
 
             const canInstallSlot1 = isInstalledInSlot1 || (isAllowed && !isInstalledInSlot2 && !isInstalledInSlot3);

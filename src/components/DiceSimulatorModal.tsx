@@ -98,7 +98,7 @@ export function DiceSimulatorModal({
     if (['ARCHIVE', 'COM', 'ACCESS', 'STATUS', 'INTERFACE', 'BORSA', 'BAG'].includes(modId)) {
       return true;
     }
-    if (!pokelarConfig?.installableModuleIds || pokelarConfig.installableModuleIds.length === 0) {
+    if (!pokelarConfig?.installableModuleIds) {
       return pokelarConfig?.hasBlackModule ? false : true;
     }
     return pokelarConfig.installableModuleIds.includes(modId);

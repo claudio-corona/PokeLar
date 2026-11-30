@@ -289,7 +289,6 @@ export interface BorsaItem {
 
 export interface ArchiveFolderEntry {
   label: string;
-  visibility: 'restricted' | 'campaign';
   assignedTrainerIds: number[];
 }
 
@@ -301,7 +300,6 @@ export interface ArchiveDocumentEntry {
   title: string;
   category: 'pdf' | 'image' | 'doc' | 'other' | string;
   folderLabel?: string | null;
-  visibility?: 'restricted' | 'campaign';
   description?: string | null;
   contentType?: string | null;
   contentText?: string | null;

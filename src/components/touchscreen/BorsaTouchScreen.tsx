@@ -29,11 +29,12 @@ import {
   X,
   ArrowRightLeft,
   Users,
-  Archive
+  Archive,
+  Cpu
 } from 'lucide-react';
 import { pokelarAudio } from '../../utils/audio';
 import type { BorsaItem, PotionUnit, TrainerStatus, ItemCatalogEntry } from '../../types/pokelar';
-import { fetchTrainerPeersFromDb, moveMyInventoryItem, transferMyInventoryItem } from '../../services/cloudDbClient';
+import { fetchMyPokelarModules, fetchTrainerPeersFromDb, moveMyInventoryItem, transferMyInventoryItem, transferMyPokelarModule, type OwnedPokelarModule } from '../../services/cloudDbClient';
 import type { PeerTrainerSummary } from '../../types/pokelar';
 import {
   buildUnifiedEncyclopediaItems,
@@ -64,7 +65,7 @@ interface BorsaTouchScreenProps {
   user?: any;
 }
 
-type SectionTab = 'TUTTI' | 'BORSA' | 'HEALING' | 'TASCA';
+type SectionTab = 'TUTTI' | 'BORSA' | 'HEALING' | 'TASCA' | 'MODULI';
 type EnrichedBorsaItem = BorsaItem & { masterEffect?: string; isFromEncyclopedia?: boolean };
 
 export function BorsaTouchScreen({
@@ -104,7 +105,19 @@ export function BorsaTouchScreen({
   const [addModalItem, setAddModalItem] = useState<ItalianItemEntry | null>(null);
 
   // Transfer item to another TRNR (from ARCHIVE folders)
-  const [transferModalItem, setTransferModalItem] = useState<BorsaItem | null>(null);
+  const [transferModalItem, setTransferModalItem] = useState<BorsaItem | OwnedPokelarModule | null>(null);
+  const [modules, setModules] = useState<OwnedPokelarModule[]>([]);
+  const [moduleError, setModuleError] = useState('');
+  useEffect(() => {
+    let current = true;
+    setModules([]);
+    setModuleError('');
+    if (connected && trainerStatus?.id) {
+      void fetchMyPokelarModules().then((rows) => { if (current) setModules(rows); })
+        .catch((error) => { if (current) setModuleError(String(error)); });
+    }
+    return () => { current = false; };
+  }, [connected, trainerStatus?.id]);
   const [trnrTargets, setTrnrTargets] = useState<PeerTrainerSummary[]>([]);
   const [isLoadingTrnrTargets, setIsLoadingTrnrTargets] = useState(false);
   const [trnrTargetsError, setTrnrTargetsError] = useState<string | null>(null);
@@ -229,6 +242,7 @@ export function BorsaTouchScreen({
       try {
         await Promise.all([
           onRefreshBorsa(),
+          trainerStatus?.id ? fetchMyPokelarModules().then((rows) => { setModules(rows); setModuleError(''); }) : Promise.resolve(),
           onRefreshMasterEncyclopedias ? Promise.resolve(onRefreshMasterEncyclopedias()).catch(() => {}) : Promise.resolve()
         ]);
         pokelarAudio.playSuccessChirp();
@@ -405,16 +419,30 @@ export function BorsaTouchScreen({
     finally { setIsLoadingTrnrTargets(false); }
   };
 
-  const handleOpenTransferModal = (item: BorsaItem) => {
+  const handleOpenTransferModal = (item: BorsaItem | OwnedPokelarModule) => {
     setTransferModalItem(item);
     setTransferQty(1);
     setTransferError(null);
-    setSelectedTargetFolderId(item.section === 'HEALING' ? MAGAZZINO_SILPH_TARGET_ID : 'pocket');
+    setSelectedTargetFolderId('moduleId' in item ? '' : item.section === 'HEALING' ? MAGAZZINO_SILPH_TARGET_ID : 'pocket');
     void loadTrnrTargets();
   };
 
   const handleConfirmTransfer = async () => {
-    if (!transferModalItem?.dbId) return;
+    if (!transferModalItem || isTransferring) return;
+    if ('moduleId' in transferModalItem) {
+      setIsTransferring(true);
+      setTransferError(null);
+      try {
+        await transferMyPokelarModule(transferModalItem.id, Number(selectedTargetFolderId));
+        setModules((current) => current.filter((entry) => entry.id !== transferModalItem.id));
+        setTransferModalItem(null);
+        setRefreshSuccess('Modulo trasferito.');
+        await onRefreshBorsa?.();
+      } catch (error) { setTransferError(String(error)); }
+      finally { setIsTransferring(false); }
+      return;
+    }
+    if (!transferModalItem.dbId) return;
     setIsTransferring(true);
     setTransferError(null);
     try {
@@ -500,6 +528,7 @@ export function BorsaTouchScreen({
       if (item.section === 'HEALING' && item.units && item.units.length === 0) return false;
 
       // Tab filter
+      if (activeTab === 'MODULI') return false;
       if (activeTab === 'BORSA' && item.section !== 'BORSA') return false;
       if (activeTab === 'HEALING' && item.section !== 'HEALING') return false;
       if (activeTab === 'TASCA' && item.section !== 'TASCA') return false;
@@ -522,7 +551,9 @@ export function BorsaTouchScreen({
   const countHeld = enrichedItems.filter((it) => it.section === 'BORSA' && !isZeroQty(it)).length;
   const countHealing = enrichedItems.filter((it) => it.section === 'HEALING' && !isZeroQty(it) && (!it.units || it.units.length > 0)).length;
   const countTasca = enrichedItems.filter((it) => it.section === 'TASCA' && !isZeroQty(it)).length;
-  const totalCount = countHeld + countHealing + countTasca;
+  const totalCount = countHeld + countHealing + countTasca + modules.length;
+  const visibleModules = (activeTab === 'TUTTI' || activeTab === 'MODULI')
+    ? modules.filter((entry) => `${entry.moduleId} ${entry.name}`.toLowerCase().includes(searchQuery.trim().toLowerCase())) : [];
 
   return (
     <div className="space-y-3">
@@ -742,7 +773,7 @@ export function BorsaTouchScreen({
       </div>
 
       {/* Section Tabs: TUTTI, OGGETTI TENUTI (AY4:BO12), HEALING (AX16:BF26), TASCA (BI16:BO26) */}
-      <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800 text-[10px] font-mono">
+      <div className="grid grid-cols-3 gap-1 p-1 rounded-xl sm:grid-cols-5 bg-slate-950 border border-slate-800 text-[10px] font-mono">
         <button
           onClick={() => {
             pokelarAudio.playClick();
@@ -770,7 +801,7 @@ export function BorsaTouchScreen({
           }`}
         >
           <Backpack className="w-3 h-3" />
-          <span>Oggetti ({countHeld})</span>
+          <span>Zaino ({countHeld})</span>
         </button>
 
         <button
@@ -802,15 +833,31 @@ export function BorsaTouchScreen({
           <Package className="w-3 h-3" />
           <span>Tasca ({countTasca})</span>
         </button>
+        <button type="button" aria-pressed={activeTab === 'MODULI'} onClick={() => setActiveTab('MODULI')}
+          className={`flex items-center justify-center gap-1 rounded-lg px-1 py-1.5 ${activeTab === 'MODULI'
+            ? 'bg-cyan-600 font-bold text-slate-950' : 'text-cyan-400 hover:bg-slate-900'}`}>
+          <Cpu className="size-3" /> Moduli ({modules.length})
+        </button>
       </div>
 
+      {moduleError && activeTab === 'MODULI' && <p role="alert" className="text-xs text-rose-300">{moduleError}</p>}
+      {visibleModules.map((entry) => <article key={entry.id} className={`${silphTransferSummary} flex flex-wrap items-center gap-2`}>
+        <Cpu className="size-5 text-cyan-400" />
+        <div className="min-w-0 flex-1">
+          <h3 className="text-xs font-bold text-slate-100">{entry.name}</h3>
+          <p className="font-mono text-[10px] text-slate-400">{entry.moduleId} · Livello {entry.level}
+            {entry.equippedSlot != null && ` · Installato nello slot ${entry.equippedSlot}`}</p>
+        </div>
+        <button type="button" className={silphRadioAction} aria-label={`Trasferisci ${entry.name}`}
+          onClick={() => handleOpenTransferModal(entry)}><ArrowRightLeft size={13} /> Trasferisci</button>
+      </article>)}
       {/* Items List */}
       <div className="space-y-2">
-        {filteredItems.length === 0 ? (
+        {filteredItems.length === 0 ? visibleModules.length === 0 && (
           <div className="p-6 text-center rounded-xl bg-slate-900/60 border border-slate-800 space-y-2">
             <Backpack className="w-8 h-8 text-slate-600 mx-auto" />
             <div className="text-xs font-semibold text-slate-300">
-              Nessun oggetto trovato
+              {activeTab === 'MODULI' ? 'Nessun modulo trovato' : 'Nessun oggetto trovato'}
             </div>
             <p className="text-[10px] text-slate-500 max-w-sm mx-auto">
               {searchQuery
@@ -825,7 +872,7 @@ export function BorsaTouchScreen({
                 }}
                 className="text-[11px] text-emerald-400 hover:underline font-mono cursor-pointer"
               >
-                Mostra tutti gli strumenti
+                Mostra tutti
               </button>
             )}
           </div>
@@ -1278,41 +1325,43 @@ export function BorsaTouchScreen({
 
       {transferModalItem && (() => {
         const item = transferModalItem;
-        const available = Number(item.quantity);
-        const internal = selectedTargetFolderId === 'pocket';
-        const maximum = internal && item.isStackable === false ? 1 : available;
+        const module = 'moduleId' in item ? item : undefined;
+        const inventory = 'moduleId' in item ? undefined : item;
+        const available = inventory ? Number(inventory.quantity) : 1;
+        const internal = Boolean(inventory) && selectedTargetFolderId === 'pocket';
+        const maximum = internal && inventory?.isStackable === false ? 1 : available;
         const remaining = available - transferQty;
-        const section = item.section === 'BORSA' ? 'Borsa principale' : item.section === 'TASCA' ? 'Tasca rapida' : 'Cura';
-        const pocket = item.section === 'BORSA' ? 'Tasca rapida' : 'Borsa principale';
+        const section = module ? 'Moduli' : inventory?.section === 'BORSA' ? 'Zaino' : inventory?.section === 'TASCA' ? 'Tasca rapida' : 'Cura';
+        const pocket = inventory?.section === 'BORSA' ? 'Tasca rapida' : 'Zaino';
         const target = internal ? pocket : selectedTargetFolderId === MAGAZZINO_SILPH_TARGET_ID ? 'Magazzino Silph' :
           trnrTargets.find((trainer) => String(trainer.id) === selectedTargetFolderId)?.name;
         const choose = (id: string) => {
           pokelarAudio.playClick();
           setSelectedTargetFolderId(id);
           setTransferError(null);
-          if (id === 'pocket' && item.isStackable === false) setTransferQty(1);
+          if (id === 'pocket' && inventory?.isStackable === false) setTransferQty(1);
         };
-        return <SilphTransferDialog icon={ArrowRightLeft} title="Trasferisci Oggetto" subtitle="TRNR, tasche della Borsa o Magazzino Silph · MariaDB"
+        return <SilphTransferDialog icon={ArrowRightLeft} title={module ? "Trasferisci Modulo" : "Trasferisci Oggetto"} subtitle={module ? "Allenatori PG e PNG" : "TRNR, Zaino, Tasca rapida o Magazzino Silph · MariaDB"}
           confirmLabel="Conferma Trasferimento" busyLabel="Trasferimento…" busy={isTransferring}
-          canConfirm={Boolean(item.dbId && target && transferQty >= 1 && transferQty <= maximum)}
+          canConfirm={Boolean((module || inventory?.dbId) && target && transferQty >= 1 && transferQty <= maximum)}
           onClose={() => setTransferModalItem(null)} onConfirm={handleConfirmTransfer} summary={target && <>
-            <p>Confermando verranno aggiornate le destinazioni in MariaDB:</p>
+            {module?.equippedSlot != null && <p>Il modulo sarà rimosso dallo slot {module.equippedSlot}.</p>}
             <p className="text-emerald-300">+ Aggiunge {item.name} x{transferQty} a <strong>{target}</strong></p>
             <p className="text-amber-300">− {remaining <= 0 ? `Rimuove ${item.name} dalla sezione di origine` : `Aggiorna la quantità di origine a x${remaining}`}</p>
           </>}>
           <div className={`${silphTransferSummary} flex items-center gap-3`}>
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 p-1">
-              {item.imageUrl ? <img src={item.imageUrl} alt="" className="h-full w-full object-contain" /> : getCategoryIcon(item)}
+              {inventory ? inventory.imageUrl ? <img src={inventory.imageUrl} alt="" className="h-full w-full object-contain" /> : getCategoryIcon(inventory) : <Cpu className="size-5 text-cyan-400" />}
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="text-xs font-bold text-slate-100">{item.name}</span>
-                <span className="rounded border border-emerald-500/30 bg-emerald-950 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">Disponibili: x{available}</span>
+                <span className="rounded border border-emerald-500/30 bg-emerald-950 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">{module ? `Livello ${module.level}` : `Disponibili: x${available}`}</span>
               </div>
               <p className="mt-0.5 font-mono text-[10px] text-slate-400">Da: <strong className="text-slate-200">{trainerStatus?.name || section}</strong>{trainerStatus?.name && ` · ${section}`}</p>
             </div>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/70 p-3">
+          {inventory && <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/70 p-3">
             <div>
               <label htmlFor="inventory-transfer-qty" className="font-mono text-[11px] font-bold text-slate-200">Quantità da trasferire</label>
               <p className="mt-0.5 font-mono text-[10px] text-slate-400">{remaining <= 0 ? 'Verrà rimosso dalla sezione di origine' : `Nella sezione di origine resterà: x${remaining}`}</p>
@@ -1328,7 +1377,7 @@ export function BorsaTouchScreen({
               <button type="button" aria-label="Aumenta quantità" disabled={transferQty >= maximum || isTransferring} onClick={() => setTransferQty((q) => Math.min(maximum, q + 1))}
                 className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800 disabled:opacity-40"><Plus className="h-3.5 w-3.5" /></button>
             </div>
-          </div>
+          </div>}
           <fieldset className="space-y-2">
             <legend className="w-full">
               <span className="flex flex-wrap items-center justify-between gap-2">
@@ -1338,9 +1387,9 @@ export function BorsaTouchScreen({
                 </button>
               </span>
             </legend>
-            <SilphTransferChoice group="inventory-destination" value={MAGAZZINO_SILPH_TARGET_ID} name="Magazzino Silph" description="Deposita nel Campo Base · Aggiorna la scorta"
-              badge="Campo Base" icon={Archive} warehouse selected={selectedTargetFolderId === MAGAZZINO_SILPH_TARGET_ID} disabled={isTransferring} onSelect={() => choose(MAGAZZINO_SILPH_TARGET_ID)} />
-            {item.section !== 'HEALING' && <SilphTransferChoice group="inventory-destination" value="pocket" name={pocket} description="Sposta all’interno della tua Borsa"
+            {inventory && <SilphTransferChoice group="inventory-destination" value={MAGAZZINO_SILPH_TARGET_ID} name="Magazzino Silph" description="Deposita nel Campo Base · Aggiorna la scorta"
+              badge="Campo Base" icon={Archive} warehouse selected={selectedTargetFolderId === MAGAZZINO_SILPH_TARGET_ID} disabled={isTransferring} onSelect={() => choose(MAGAZZINO_SILPH_TARGET_ID)} />}
+            {inventory && inventory.section !== 'HEALING' && <SilphTransferChoice group="inventory-destination" value="pocket" name={pocket} description={inventory.section === 'TASCA' ? 'Sposta all’interno del tuo Zaino' : 'Sposta nella tua Tasca rapida'}
               icon={Backpack} selected={internal} disabled={isTransferring} onSelect={() => choose('pocket')} />}
             <div className="max-h-40 space-y-2 overflow-y-auto pr-1">
               {(['PG','PNG'] as const).map((type) => {

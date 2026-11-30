@@ -293,8 +293,7 @@ export function MobileSlotsView({
               {[
                 ...INSTALLABLE_MODULES.filter((m) => {
                   if (
-                    !pokelarConfig?.installableModuleIds ||
-                    pokelarConfig.installableModuleIds.length === 0
+                    !pokelarConfig?.installableModuleIds
                   ) {
                     return pokelarConfig?.hasBlackModule ? false : true;
                   }
