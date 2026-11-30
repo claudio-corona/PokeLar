@@ -115,19 +115,18 @@ function pokelar_handle_media_upload(PDO $pdo, array $cfg, array $actor, string 
     ];
 }
 
-function pokelar_accessible_archive_documents(PDO $pdo, int $trainerId, bool $master = false, ?int $documentId = null): array
+function pokelar_accessible_archive_documents(PDO $pdo, int $trainerId, ?int $documentId = null): array
 {
-    if (!$master && $trainerId <= 0) return [];
+    if ($trainerId <= 0) return [];
     $sql = "SELECT ad.*, t.name AS owner_name, af.label AS resolved_folder_label,
-                   afa.trainer_id IS NOT NULL AS can_open_folder,
-                   (? = 1 OR COALESCE(ada.can_copy, 0)) AS can_share
-            FROM archive_documents ad
+                   afa.trainer_id IS NOT NULL AS can_open_folder, ada.can_copy AS can_share
+            FROM archive_document_assignments ada
+            JOIN archive_documents ad ON ad.id = ada.document_id
             LEFT JOIN trainers t ON t.id = ad.owner_trainer_id
-            LEFT JOIN archive_document_assignments ada ON ada.document_id = ad.id AND ada.trainer_id = ?
             LEFT JOIN archive_folders af ON af.label = ad.folder_label
-            LEFT JOIN archive_folder_assignments afa ON afa.folder_label = af.label AND afa.trainer_id = ?
-            WHERE (? = 1 OR ada.trainer_id IS NOT NULL)";
-    $args = [(int) $master, $trainerId, $trainerId, (int) $master];
+            LEFT JOIN archive_folder_assignments afa ON afa.folder_label = af.label AND afa.trainer_id = ada.trainer_id
+            WHERE ada.trainer_id = ?";
+    $args = [$trainerId];
     if ($documentId !== null) {
         $sql .= ' AND ad.id = ?';
         $args[] = $documentId;
@@ -137,24 +136,16 @@ function pokelar_accessible_archive_documents(PDO $pdo, int $trainerId, bool $ma
     return $query->fetchAll();
 }
 
-function pokelar_accessible_archive_folders(PDO $pdo, int $trainerId, bool $master): array
+function pokelar_accessible_archive_folders(PDO $pdo, int $trainerId): array
 {
-    if (!$master && $trainerId <= 0) return [];
+    if ($trainerId <= 0) return [];
     $query = $pdo->prepare(
-        'SELECT af.label FROM archive_folders af
-         LEFT JOIN archive_folder_assignments afa ON afa.folder_label = af.label AND afa.trainer_id = ?
-         WHERE (? = 1 OR afa.trainer_id IS NOT NULL) ORDER BY af.label'
+        'SELECT af.label FROM archive_folder_assignments afa
+         JOIN archive_folders af ON af.label = afa.folder_label
+         WHERE afa.trainer_id = ? ORDER BY af.label'
     );
-    $query->execute([$trainerId, (int) $master]);
+    $query->execute([$trainerId]);
     return $query->fetchAll(PDO::FETCH_COLUMN);
-}
-
-function pokelar_can_access_archive(PDO $pdo, array $user, array $doc, bool $copy = false): bool
-{
-    $rows = pokelar_accessible_archive_documents(
-        $pdo, (int) ($user['trainer_id'] ?? 0), $user['role'] === 'master', (int) $doc['id']
-    );
-    return isset($rows[0]) && (!$copy || (bool) $rows[0]['can_share']);
 }
 
 function pokelar_archive_document_payload(array $row, bool $master = false): array
@@ -171,7 +162,7 @@ function pokelar_archive_document_payload(array $row, bool $master = false): arr
         'description' => $row['description'],
         'contentType' => $row['content_type'],
         'contentText' => $row['content_text'],
-        'fileUrl' => $row['storage_path'] ? ('/api/media/archive/' . $row['id']) : null,
+        'fileUrl' => $row['storage_path'] ? (($master ? '/api/media/admin/archive/' : '/api/media/archive/') . $row['id']) : null,
         'originalFilename' => $row['original_filename'],
         'fileSizeBytes' => isset($row['file_size_bytes']) ? (int) $row['file_size_bytes'] : null,
         'assignedTrainerIds' => $master && !empty($row['assigned_trainer_ids'])
@@ -214,19 +205,26 @@ function pokelar_handle_media_routes(PDO $pdo, array $cfg, string $method, strin
         exit;
     }
 
-    // GET /api/media/archive/{docId} — Streaming protetto da Bearer JWT per file ARCHIVE
-    if ($method === 'GET' && preg_match('#^/media/archive/(\d+)$#', $route, $m)) {
+    if ($method === 'GET' && preg_match('#^/media/(admin/)?archive/(\d+)$#', $route, $m)) {
         $user = pokelar_require_auth($pdo, $cfg);
-        $docId = (int) $m[1];
-        $st = $pdo->prepare('SELECT * FROM archive_documents WHERE id = ? LIMIT 1');
-        $st->execute([$docId]);
-        $doc = $st->fetch();
+        header('Cache-Control: private, no-store');
+        header('Vary: Authorization');
+        $docId = (int) $m[2];
+        if ($m[1] !== '') {
+            if ($user['role'] !== 'master') {
+                pokelar_json(403, ['ok' => false, 'error' => 'Accesso riservato al Master.']);
+            }
+            $st = $pdo->prepare('SELECT * FROM archive_documents WHERE id = ? LIMIT 1');
+            $st->execute([$docId]);
+            $doc = $st->fetch();
+        } else {
+            $doc = pokelar_accessible_archive_documents($pdo, (int) ($user['trainer_id'] ?? 0), $docId)[0] ?? null;
+            if (!$doc) {
+                pokelar_json(403, ['ok' => false, 'error' => 'Accesso negato al documento ARCHIVE.']);
+            }
+        }
         if (!$doc) {
             pokelar_json(404, ['ok' => false, 'error' => 'Documento ARCHIVE non trovato.']);
-        }
-
-        if (!pokelar_can_access_archive($pdo, $user, $doc)) {
-            pokelar_json(403, ['ok' => false, 'error' => 'Accesso negato al documento ARCHIVE.']);
         }
 
         if (empty($doc['storage_path'])) {

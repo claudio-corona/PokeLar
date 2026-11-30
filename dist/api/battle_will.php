@@ -26,7 +26,7 @@ function pokelar_battle_vitals(PDO $pdo, array $participant, bool $lock = false)
 function pokelar_battle_pain(array $vitals): int
 {
     $hp = $vitals['hpCurrent'];
-    return $hp <= 1 ? 2 : (2 * $hp <= $vitals['hpMax'] ? 1 : 0);
+    return $hp <= 1 ? 3 : (2 * $hp <= $vitals['hpMax'] ? 1 : 0);
 }
 
 function pokelar_battle_will_state(array $state, string $key): array
@@ -86,7 +86,8 @@ function pokelar_battle_will_event(array $participant, array $spend): array
 
 function pokelar_battle_effective_successes(array $roll): int
 {
-    return max(0, $roll['successes'] + $roll['automatic'] - ($roll['painPenalty'] ?? 0));
+    $protected = (int) !empty($roll['willFate']);
+    return max(0, $roll['successes'] + $roll['automatic'] - $protected - ($roll['painPenalty'] ?? 0) - ($roll['accuracyPenalty'] ?? 0)) + $protected;
 }
 
 function pokelar_battle_combat_roll(array $input, array $state, ?array $participant, ?array $vitals, bool $damage = false): array
