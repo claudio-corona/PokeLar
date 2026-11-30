@@ -129,6 +129,7 @@ export function RollLine({ roll }: { roll: Roll }) {
     <span>{roll.mode === 'digital' ? 'Digitale' : roll.mode === 'physical' ? 'Dadi fisici' : 'Manuale'}</span>
     {roll.willReroll && <span className="text-cyan-300">Dado ritirato {roll.willReroll.from} → {roll.willReroll.to}</span>}
     {roll.willFate && <span className="text-cyan-300">Destino forzato</span>}
+    {Boolean(roll.accuracyPenalty) && <span className="text-amber-300">Bassa Precisione −{roll.accuracyPenalty}</span>}
     {roll.chanceDie && <span className="text-amber-300">Chance Die</span>}
   </div>;
 }
@@ -143,6 +144,17 @@ export function BattleLog({ battle }: { battle: Battle }) {
         {event.roll && <RollLine roll={event.roll} />}
         {Boolean(event.details?.damageRoll) && <RollLine roll={event.details?.damageRoll as Roll} />}
         {event.details && 'effect' in event.details && <p>Efficacia · {event.details.effect === null ? 'immune' : String(event.details.effect)}</p>}
+        {Boolean(event.details?.sealRoll) && <RollLine roll={event.details?.sealRoll as Roll} />}
+        {Array.isArray(event.details?.roundEffects) && event.details.roundEffects.map((entry) => <p key={entry.key}>
+          {entry.name} · PS {entry.applied.before} → {entry.applied.after}
+        </p>)}
+        {Array.isArray(event.details?.exhausted) && <p>Svenimento per Volontà esaurita · {event.details.exhausted.join(', ')}</p>}
+        {event.details?.additionalStatus != null && typeof event.details.additionalStatus === 'object' && 'condition' in event.details.additionalStatus &&
+          <p>Effetto · {String(event.details.additionalStatus.condition)}
+            {'opportunity' in event.details.additionalStatus && Array.isArray(event.details.additionalStatus.opportunity) && event.details.additionalStatus.opportunity.length > 0 &&
+              ` · Dadi Opportunità ${event.details.additionalStatus.opportunity.join(', ')}`}
+            {'applied' in event.details.additionalStatus && (event.details.additionalStatus.applied ? ' · applicato' : ' · fallito')}
+          </p>}
         {event.applied && <p>PS {event.applied.before} → {event.applied.after}</p>}
         {event.will && <p className="font-mono text-cyan-200">Volontà {event.will.before} → {event.will.after}
           {event.will.after === 0 && <span className="text-amber-200"> · Svenimento a fine scena</span>}</p>}

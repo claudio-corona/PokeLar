@@ -8,14 +8,14 @@ import { fetchAdminTrainerDetail, fetchMasterBootstrapFromCloudDb, type CloudMas
 import type { BorsaItem } from '../../types/pokelar';
 import { BattleWillControls, WillFateButton } from './BattleWill';
 
-export function RollEditor({ roll, onChange, title = 'Lancio', fixedPool = false, fixedDifficulty, minimumDifficulty, damage = false, requireSuccesses = false, willReroll = false, allowWill = false }: {
-  roll: Roll; onChange: (roll: Roll) => void; title?: string; fixedPool?: boolean; fixedDifficulty?: number; minimumDifficulty?: number;
+export function RollEditor({ roll, onChange, title = 'Lancio', fixedPool = false, fixedMode = false, fixedDifficulty, minimumDifficulty, damage = false, requireSuccesses = false, willReroll = false, allowWill = false }: {
+  roll: Roll; onChange: (roll: Roll) => void; title?: string; fixedPool?: boolean; fixedMode?: boolean; fixedDifficulty?: number; minimumDifficulty?: number;
   damage?: boolean; requireSuccesses?: boolean; willReroll?: boolean; allowWill?: boolean;
 }) {
   return <fieldset className="space-y-2 rounded-xl border border-slate-800 bg-slate-950 p-2">
     <legend className="px-1 font-mono text-xs text-cyan-300"><Dices size={14} className="inline" /> {title}</legend>
     <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
-      <label>Metodo<select className={masterField} value={roll.mode} onChange={(e) => onChange({ ...roll, mode: e.target.value as Roll['mode'] })}>
+      <label>Metodo<select className={masterField} value={roll.mode} disabled={fixedMode} onChange={(e) => onChange({ ...roll, mode: e.target.value as Roll['mode'] })}>
         <option value="digital">Digitale</option><option value="physical">Dadi fisici</option><option value="successes">Successi manuali</option></select></label>
       {([['pool','Riserva'],['difficulty','Soglia'],['automatic','Automatici']] as const).filter(([key]) => !damage || key === 'pool').map(([key,label]) =>
         <label key={key}>{label}<input type="number" min={key === 'difficulty' ? minimumDifficulty ?? 0 : 0} max={100} className={masterField}
@@ -108,7 +108,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
   const targetsAvailable = battle.state.participants.filter((target) => kind === 'switch'
     ? !target.active && target.own && Boolean(target.pokemon) : target.active && (kind !== 'move' || target.isPokemon || Boolean(target.pokemon)));
   const purpose = initialReaction
-    ? pokemonActions.filter(([action]) => action === 'react' || (defenseOptions ?? ['evade','clash','specialClash']).includes(action))
+    ? pokemonActions.filter(([action]) => action === 'move' || action === 'react' || (defenseOptions ?? ['evade','clash','specialClash']).includes(action))
     : [...(combatant.pokemon ? pokemonActions : []), ...trainerActions];
   const changeKind = (next: string) => {
     const defense = defenseSettings(next);
@@ -131,14 +131,17 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
   const defenseDifficulty = defensive && incomingAccuracy != null ? Math.max(1, incomingAccuracy) : undefined;
   const eligibleMoves = moves.filter((entry) => {
     const category = entry.category?.toLowerCase() ?? '';
-    if (priorityOnly) {
+    if (priorityOnly || kind === 'move' && reaction) {
       const catalogMove = findMatchingMoveInEncyclopedia(entry.name,catalog?.moves ?? []);
-      return (catalogMove?.priority ?? 0) > 0 || /priorit[àa]|priority/i.test(catalogMove?.properties ?? '');
+      return Boolean(catalogMove?.reaction) || (catalogMove?.priority ?? 0) > 0 || /priorit[àa]|priority/i.test(catalogMove?.properties ?? '');
     }
     return kind === 'clash' ? ['physical','fisica','fisico'].includes(category)
       : kind === 'specialClash' ? ['special','speciale'].includes(category) : true;
   });
-  const canSend = (!isTrainerSkill || Boolean(trainerSkill)) && (!defensive || Boolean(reaction) && withRoll) && (!movePick || moveId > 0) && (!itemPick || inventory > 0) && (kind !== 'capture' || targets.length === 1)
+  const launch = kind === 'capture' ? combatant.trainerSkills?.throw : undefined;
+  const launchRoll = launch ? {...roll,pool:launch.pool,formula:'Forza o Destrezza + Lancio'} : null;
+  const waitingForRound = (combatant.readyRound ?? 0) > battle.state.round;
+  const canSend = (!priorityOnly || combatant.key === battle.state.activeKey || Boolean(reaction)) && (!isTrainerSkill || Boolean(trainerSkill)) && (!defensive || Boolean(reaction) && withRoll) && (!movePick || moveId > 0) && (!itemPick || inventory > 0) && (kind !== 'capture' || targets.length === 1 && launchRoll != null && isRollReady(launchRoll,willReroll))
     && (kind !== 'move' || targets.some((key) => targetsAvailable.some((target) => target.key === key)) && isRollReady(accuracy, willReroll))
     && (kind === 'move' || !withRoll || isRollReady(roll, willReroll));
   const notes = new Map((catalog?.movePropertyNotes ?? []).map((item) => [normalizeMoveProperty(item.label),item.comment]));
@@ -146,7 +149,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
     e.preventDefault();
     if (!canSend || busy) return;
     const ok = await execute('submit',{kind,key:combatant.key,moveId,note,targets,inventoryId:inventory,quantity:kind === 'capture' ? 1 : qty,
-      reactionTo:reaction || undefined,skill:isTrainerSkill ? skillId : undefined,roll:kind === 'move' ? accuracy : withRoll ? roll : undefined});
+      reactionTo:reaction || undefined,skill:isTrainerSkill ? skillId : undefined,roll:kind === 'move' ? accuracy : launchRoll ?? (withRoll ? roll : undefined)});
     if (ok) {
       setNote(''); setTargets([]);
       setWithRoll(defensive || isTrainerSkill);
@@ -208,18 +211,21 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
         <input type="checkbox" checked={targets.includes(target.key)} onChange={(e) => setTargets(e.target.checked ? [...targets,target.key] : targets.filter((key) => key!==target.key))} /> {master || target.own ? target.name : target.publicName}
       </label>)}</div>
     </fieldset>}
-    {!initialReaction && ['evade','clash','specialClash','react'].includes(kind) && <label className="block text-xs">Azione in risposta
-      <select className={masterField} value={reaction} onChange={(e) => setReaction(e.target.value)}><option value="">Seleziona l’azione in arrivo</option>
+    {!initialReaction && (priorityOnly || ['evade','clash','specialClash','react'].includes(kind)) && <label className="block text-xs">Azione in risposta
+      <select className={masterField} value={reaction} onChange={(e) => { setReaction(e.target.value); setMove(0); }}><option value="">{priorityOnly ? 'Mossa nel proprio turno' : 'Seleziona l’azione in arrivo'}</option>
         {reactionOptions.map((action) => <option key={action.id} value={action.id}>{action.label}</option>)}
       </select></label>}
     <label className="block text-xs">Nota per il Master<input className={masterField} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} /></label>
-    {kind === 'move' ? move && targets.length > 0 && <RollEditor title="1 · Tiro di precisione obbligatorio" roll={accuracy} onChange={setAccuracy}
+    {kind === 'capture' ? launchRoll && <RollEditor title="1 · Lancio della Poké Ball" roll={launchRoll} onChange={setRoll} fixedPool
+      minimumDifficulty={minimumAccuracy} requireSuccesses willReroll={willReroll} allowWill={Boolean(combatant.will)} /> :
+      kind === 'move' ? move && targets.length > 0 && <RollEditor title="1 · Tiro di precisione obbligatorio" roll={accuracy} onChange={setAccuracy}
       minimumDifficulty={minimumAccuracy} requireSuccesses willReroll={willReroll} allowWill={Boolean(combatant.will)} /> :
       <>{!defensive && !isTrainerSkill && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={withRoll}
         onChange={(e) => setWithRoll(e.target.checked)} /> Aggiungi un lancio</label>}
       {withRoll && (!isTrainerSkill || trainerSkill) && <RollEditor roll={roll} onChange={setRoll} fixedPool={defensive || isTrainerSkill}
         fixedDifficulty={defenseDifficulty} requireSuccesses={defensive || isTrainerSkill} willReroll={willReroll} allowWill={Boolean(combatant.will)} />}</>}
-    <button type="submit" className={tacticalButton} disabled={!canSend || busy || battle.status !== 'active'}>
+    {waitingForRound && <p className="text-xs text-amber-200">Il Pokémon potrà agire dal prossimo round.</p>}
+    <button type="submit" className={tacticalButton} disabled={!canSend || busy || waitingForRound || battle.status !== 'active'}>
       {kind === 'move' ? <Dices size={15} /> : <Send size={15} />}
       {kind === 'move' ? accuracy.mode === 'digital' ? 'Tira precisione e registra mossa' : 'Registra precisione e mossa' : 'Invia al Master'}
     </button>

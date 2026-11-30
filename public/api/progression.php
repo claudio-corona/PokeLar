@@ -27,8 +27,8 @@ const POKELAR_SKILLS = [
     'clash'=>['Contrasto','FIGHT','Scontro'], 'alert'=>['Allerta','SURVIVE'],
     'athletic'=>['Atletica','SURVIVE','Athletics'], 'nature'=>['Natura','SURVIVE'], 'stealth'=>['Furtività','SURVIVE'],
     'empathy'=>['Empatia','SOCIAL'], 'charm'=>['Fascino','SOCIAL','Allure'], 'etiquette'=>['Etichetta','SOCIAL','Galateo'],
-    'intimidate'=>['Intimidire','SOCIAL'], 'perform'=>['Esibizione','SOCIAL','Intrattenere'],
-    'crafts'=>['Artigianato','KNOW','Craft'], 'lore'=>['Conoscenza Pokémon','KNOW'], 'medicine'=>['Medicina','KNOW'],
+    'intimidate'=>['Intimidire','SOCIAL'], 'perform'=>['Esibizione','SOCIAL','Intrattenere','Esibire'],
+    'crafts'=>['Artigianato','KNOW','Craft'], 'lore'=>['Conoscenza Pokémon','KNOW','Storia','Conoscenza'], 'medicine'=>['Medicina','KNOW'],
     'science'=>['Scienza','KNOW'], 'cooking'=>['Cucina','EXTRA'],
 ];
 
@@ -36,7 +36,7 @@ function pokelar_rank_index(?string $name): ?int
 {
     $key = pokelar_slug(trim((string) $name));
     $aliases = [
-        'principiante'=>0, 'dilettante'=>1, 'esordiente'=>1, 'debuttante'=>1, 'intermedio'=>2,
+        'iniziale'=>0, 'principiante'=>0, 'asso'=>5, 'dilettante'=>1, 'esordiente'=>1, 'debuttante'=>1, 'intermedio'=>2,
         'esperto'=>4, 'avanzato'=>3, 'maestro'=>6, 'campione'=>7,
     ];
     foreach (POKELAR_RANKS as $i => $rank) {
@@ -68,7 +68,8 @@ function pokelar_relationship(mixed $value): ?int
 function pokelar_defense_mode(PDO $pdo): string
 {
     $raw = $pdo->query("SELECT settings_json FROM campaign_config WHERE id='master'")->fetchColumn();
-    return (pokelar_json_decode_array($raw ?: null)['defenseMode'] ?? '') === 'separate' ? 'separate' : 'tabletop';
+    $mode = pokelar_json_decode_array($raw ?: null)['defenseMode'] ?? 'tabletop';
+    return in_array($mode,['separate','separate_hp_limit'],true) ? $mode : 'tabletop';
 }
 
 function pokelar_derived(array $attributes, array $skills, ?string $rank, ?int $baseHp, string $mode): array
@@ -85,7 +86,7 @@ function pokelar_derived(array $attributes, array $skills, ?string $rank, ?int $
     $ins = isset($attributes['ins']) ? (int) $attributes['ins'] : null;
     $plus = static fn(?int $value, int $amount): ?int => $value === null ? null : $value + $amount;
     return [
-        'defense'=>$plus($vit, $bonus), 'specialDefense'=>$plus($mode === 'separate' ? $ins : $vit, $bonus),
+        'defense'=>$plus($vit, $bonus), 'specialDefense'=>$plus($mode !== 'tabletop' ? $ins : $vit, $bonus),
         'evasion'=>$plus($attributes['dex'] ?? null, ($normalized['evasion'] ?? 0) + $skillBonus),
         'physicalClash'=>$plus($attributes['str'] ?? null, ($normalized['clash'] ?? 0) + $skillBonus),
         'specialClash'=>$plus($attributes['spe'] ?? null, ($normalized['clash'] ?? 0) + $skillBonus),
@@ -503,6 +504,14 @@ function pokelar_pokemon_derived(array $pokemon, array $species, string $mode): 
     $traits = pokelar_pokemon_traits($pokemon, $species);
     $baseHp = $species['base_hp'] ?? $pokemon['hp_base'] ?? null;
     $derived = pokelar_derived($traits['attributes'],$traits['skills'],$pokemon['rank_label'], $baseHp === null ? null : (int) $baseHp,$mode);
+    if ($mode === 'separate_hp_limit' && $derived['maxHp'] !== null) {
+        $limits = pokelar_json_decode_array($pokemon['attr_limits_json'] ?? null) + pokelar_json_decode_array($species['attr_limits_json'] ?? null);
+        $vit = $traits['attributes']['vit'] ?? null;
+        $ins = $traits['attributes']['ins'] ?? null;
+        if ($vit !== null && $ins !== null && ($limits['ins'] ?? 0) > ($limits['vit'] ?? 0)) {
+            $derived['maxHp'] += $ins - $vit;
+        }
+    }
     $bonus = pokelar_alpha_hp_bonus(pokelar_json_decode_array($pokemon['battle_profile_json'] ?? null));
     if ($derived['maxHp'] !== null && $bonus) $derived['maxHp'] = max(1,$derived['maxHp']) + $bonus;
     return $derived;
@@ -638,12 +647,14 @@ function pokelar_roll_pool(int $pool): array
     return ['dice'=>$dice,'successes'=>count(array_filter($dice,static fn(int $d): bool => $d>=4))];
 }
 
-function pokelar_training_pool(array $traits, ?int $rank, mixed $attribute, mixed $skill): int
+function pokelar_training_pool(array $traits, ?int $rank, mixed $attribute, mixed $skill, bool $pokemon): int
 {
-    if (!is_string($attribute) || !isset($traits['attributes'][$attribute]) || !is_string($skill) || !isset(POKELAR_SKILLS[$skill])) {
+    $stats = $traits['attributes'] + $traits['social'];
+    if (!is_string($attribute) || !isset($stats[$attribute]) || !is_string($skill) ||
+        !in_array($skill, pokelar_progression_skill_keys($pokemon), true)) {
         throw new DomainException('Scegli l’attributo e la Skill previsti per la prova.');
     }
-    return (int) $traits['attributes'][$attribute] + ($traits['skills'][$skill] ?? 0) + ($rank !== null && $rank>=6 ? 2 : 0);
+    return (int) $stats[$attribute] + ($traits['skills'][$skill] ?? 0) + ($rank !== null && $rank>=6 ? 2 : 0);
 }
 
 function pokelar_evolve(PDO $pdo, array &$state, array $pokemon, array $species, array $target): void
@@ -660,6 +671,7 @@ function pokelar_evolve(PDO $pdo, array &$state, array $pokemon, array $species,
     $derived = pokelar_pokemon_derived(array_replace($pokemon, [
         'stats_json'=>pokelar_json_encode_nullable($before['attributes']),
         'hp_base'=>$target['base_hp'] ?? null,
+        'attr_limits_json'=>pokelar_json_encode_nullable($limits),
     ]),$target,pokelar_defense_mode($pdo));
     pokelar_write_traits($pdo,(int) $pokemon['trainer_id'],$pokemon,$before);
     $hp = $derived['maxHp'] ?? (int) $pokemon['hp_max'];
@@ -681,7 +693,7 @@ function pokelar_handle_progression(PDO $pdo, array $cfg, string $method, string
         if ($method === 'PUT') {
             $body = pokelar_read_json_body();
             $mode = $body['defenseMode'] ?? null;
-            if (!in_array($mode,['tabletop','separate'],true)) pokelar_json(400,['ok'=>false,'error'=>'Modalità difese non valida.']);
+            if (!in_array($mode,['tabletop','separate','separate_hp_limit'],true)) pokelar_json(400,['ok'=>false,'error'=>'Modalità difese non valida.']);
             $technical = $body['technicalMoves'] ?? null;
             if ($technical !== null) {
                 if (!is_array($technical) || count($technical)>1000) pokelar_json(400,['ok'=>false,'error'=>'Compatibilità MT/TR non valida.']);
@@ -922,31 +934,52 @@ function pokelar_handle_progression(PDO $pdo, array $cfg, string $method, string
                 if (in_array($state['training']['phase'] ?? null,['pokemon','trainer'],true)) throw new DomainException('Completa la sessione in corso.');
                 $activity = mb_substr(trim((string) ($body['activity'] ?? '')),0,160);
                 $difficulty = $body['difficulty'] ?? null;
+                $day = $body['gameDay'] ?? null;
                 if ($activity==='' || !is_int($difficulty) || $difficulty<1 || $difficulty>50) throw new DomainException('Indica attività e difficoltà.');
-                if ($payload['disobedience'] !== 'none' && empty($body['conditionsConfirmed'])) throw new DomainException('Il Master deve risolvere la disobbedienza prima della prova.');
-                $state['training'] = ['phase'=>'pokemon','activity'=>$activity,'difficulty'=>$difficulty,'rolls'=>[],'durationHours'=>2];
+                if (!is_int($day) || $day < 1 || $day > 100000) throw new DomainException('Indica il giorno di gioco.');
+                if ($day <= ($state['training']['gameDay'] ?? 0)) throw new DomainException('Il Pokémon si è già allenato in quel giorno di gioco.');
+                $obedience = $payload['disobedience'];
+                if ($obedience === 'high') throw new DomainException('Il Pokémon rifiuta l’allenamento per disobbedienza estrema.');
+                $state['training'] = ['phase'=>'pokemon','activity'=>$activity,'difficulty'=>$difficulty,'rolls'=>[],'durationHours'=>2,
+                    'gameDay'=>$day,'reducedAward'=>$obedience === 'low'];
                 break;
             case 'train_roll':
                 $training = $state['training'] ?? [];
                 $phase = $training['phase'] ?? '';
                 if ($phase!==($body['phase'] ?? null) || count($training['rolls'] ?? [])!==($body['attempt'] ?? null)) throw new DomainException('Aggiorna lo stato della sessione.');
+                $attribute = $body['attribute'] ?? null;
+                $skill = $body['skill'] ?? null;
                 if ($phase==='pokemon') {
-                    $roll = pokelar_roll_pool(pokelar_training_pool($payload['values'],$rank,$body['attribute'] ?? null,$body['skill'] ?? null));
+                    if (isset($training['pokemonTest']) && $training['pokemonTest'] !== [$attribute,$skill]) {
+                        throw new DomainException('Ripeti la stessa prova del primo tentativo.');
+                    }
+                    $roll = pokelar_roll_pool(pokelar_training_pool($payload['values'],$rank,$attribute,$skill,true));
+                    $training['pokemonTest'] = [$attribute,$skill];
                     $training['rolls'][] = $roll;
                     if ($roll['successes'] >= $training['difficulty']) $training['phase'] = 'trainer';
                     elseif (count($training['rolls'])>=2) $training['phase'] = 'failed';
                 } elseif ($phase==='trainer') {
                     $traits = pokelar_trainer_traits($trainer,pokelar_own_skills($pdo,$trainerId));
-                    $roll = pokelar_roll_pool(pokelar_training_pool($traits,pokelar_rank_index($trainer['rank_label']),$body['attribute'] ?? null,$body['skill'] ?? null));
+                    $roll = pokelar_roll_pool(pokelar_training_pool($traits,pokelar_rank_index($trainer['rank_label']),$attribute,$skill,false));
                     $training['rolls'][] = $roll + ['bonus'=>$training['difficulty']];
                     $delta = $roll['successes']+$training['difficulty'];
+                    if (!empty($training['reducedAward']) || (!isset($training['reducedAward']) && $payload['disobedience'] === 'low')) {
+                        $delta = intdiv($delta,2);
+                    }
                     $training['phase'] = 'complete';
                     $training['earned'] = $delta;
-                } else throw new DomainException('La sessione è terminata.');
-                if (in_array($training['phase'],['complete','failed'],true)) {
                     $max = $payload['derived']['maxWill'] ?? (int) $pokemon['will_max'];
-                    $pdo->prepare('UPDATE trainer_pokemon SET will_current=LEAST(will_current+2,?) WHERE id=?')->execute([$max,$id]);
-                }
+                    $pdo->prepare('UPDATE trainer_pokemon SET will_current=LEAST(COALESCE(will_current,0)+2,?) WHERE id=?')->execute([$max,$id]);
+                    $trainerState = pokelar_progression_state($trainer);
+                    $day = $training['gameDay'] ?? null;
+                    if ($day === null || $day > ($trainerState['lastTrainingRecoveryDay'] ?? 0)) {
+                        if ($day !== null) $trainerState['lastTrainingRecoveryDay'] = $day;
+                        $max = pokelar_derived($traits['attributes'],$traits['skills'],$trainer['rank_label'],null,pokelar_defense_mode($pdo))['maxWill']
+                            ?? (int) $trainer['will_max'];
+                        $pdo->prepare('UPDATE trainers SET will_current=LEAST(COALESCE(will_current,0)+2,?),progression_json=? WHERE id=?')
+                            ->execute([$max,pokelar_json_encode_nullable($trainerState),$trainerId]);
+                    }
+                } else throw new DomainException('La sessione è terminata.');
                 $state['training'] = $training;
                 $detail = $training;
                 break;

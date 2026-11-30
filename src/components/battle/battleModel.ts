@@ -3,19 +3,19 @@ import { ApiError, apiRequest } from '../../services/apiClient';
 import { useEffect, useRef, useState } from 'react';
 
 export type Roll = { mode: 'digital' | 'physical' | 'successes'; pool: number; difficulty: number; automatic: number; faces: number[];
-  successes?: number; formula: string; passed?: boolean; beforeDefense?: number; painPenalty?: number;
+  successes?: number; formula: string; passed?: boolean; beforeDefense?: number; painPenalty?: number; accuracyPenalty?: number;
   willRerollFace?: number; willReroll?: { from: number; to: number }; willFate?: boolean; chanceDie?: boolean };
 export type BattleWill = { current: number; max: number; pain: number; painIgnored: number; spentLast: boolean; able: boolean;
   roundMode: 'reroll' | 'fate' | null };
-export type Combatant = { key: string; team: string; trainerId?: number; pokemonId?: number; isPokemon?: boolean; active: boolean; initiative: number | null; turnOrder?: number;
+export type Combatant = { key: string; team: string; trainerId?: number; pokemonId?: number; isPokemon?: boolean; active: boolean; initiative: number | null; turnOrder?: number; inArena?: boolean; obedience?: 'none' | 'low' | 'high' | null; obeying?: boolean | null; readyRound?: number;
   publicName: string; owner?: string; photo?: string; appearance?: string; visible?: boolean; own: boolean; name?: string;
   pokemon?: PokemonMember; hp?: { current: number; max: number }; roundActions?: number;
   trainerSkills?: Record<string, { name: string; formula: string; pool: number }>; modifiers?: string[]; will?: BattleWill };
 export const isSupportMove = (category?: string) => ['support','supporto','status','stato'].includes(category?.trim().toLowerCase() ?? '');
 
 export type Pending = { id: string; key: string; trainerId: number; kind: string; label: string; note: string; targets: string[];
-  roll?: Roll; damageByTarget?: Record<string, { damage: number; details: { damageRoll: Roll; effect: number | null } }>; move?: NonNullable<PokemonMember['moves']>[number]; module?: string; reactionTo?: string; inventoryId?: number; deployPokemonId?: number;
-  accuracyLocked?: boolean; counted?: boolean; defenseOptions?: string[]; abilityDice?: number;
+  roll?: Roll; damageByTarget?: Record<string, { damage: number; details: { damageRoll?: Roll; fixedDamage?: number; effect: number | null } }>; move?: NonNullable<PokemonMember['moves']>[number]; module?: string; reactionTo?: string; inventoryId?: number; deployPokemonId?: number;
+  accuracyLocked?: boolean; counted?: boolean; defenseOptions?: string[]; abilityDice?: number; damageBase?: number | null; accuracyBase?: number | null; fixedDamage?: number | null; healingAmount?: number | null; fieldByTarget?: Record<string, { dice: number; defense: number; reduction: number }>; highestDefense?: number | null; damageLadder?: { before: number; modifiers: Record<string, number>; roll: Roll }; damageBonuses?: { stab: number; critical: number }; capture?: { pool: number | null; difficulty: number | null; bonus: number; knockedOut: boolean };
   responsesByTarget?: Record<string, { kind: string; passed: boolean; roll?: Roll }> };
 export type BattleRosterMember = Pick<PokemonMember, 'name' | 'species' | 'dexNumber' | 'spriteUrl' | 'isReserve' | 'hpCurrent' | 'hpMax'> & { dbId: number };
 export type IncomingAttack = { id: string; label: string; targetKey?: string; attacker?: string; accuracy?: number; options?: string[] };
@@ -26,14 +26,17 @@ export type BattleEvent = { round: number; kind: string; label: string; key?: st
 export type BattleHeader = { id: number; name: string; status: 'draft' | 'active' | 'paused' | 'ended' };
 export type Battle = BattleHeader & { revision: number; events: BattleEvent[]; state: {
   round: number; participants: Combatant[]; effects: FieldEffect[] | Record<string, FieldEffect>; pending: Pending[];
-  activeKey: string | null; allowNormal: boolean; description: string; notes?: string; registerDex?: boolean; location: string; outcome: string;
+  activeKey: string | null; official?: boolean; sceneEnded?: boolean; allowNormal: boolean; description: string; notes?: string; registerDex?: boolean; location: string; outcome: string;
   moduleRules: Record<string, string>; awards?: Record<string, number>; moduleGrants?: string[]; reactable?: IncomingAttack[]; inventory?: BorsaItem[];
   roster?: BattleRosterMember[];
 } };
 export const statuses = { draft: 'Preparato', active: 'Attivo', paused: 'In pausa', ended: 'Concluso' };
 export const emptyRoll: Roll = { mode: 'successes', pool: 0, difficulty: 1, automatic: 0, faces: [], successes: 0, formula: '' };
 export const nextBattleActionDifficulty = (combatant?: Combatant) => Math.min(100, (combatant?.roundActions ?? 0) + 1);
-export const effectiveBattleSuccesses = (roll: Roll) => Math.max(0, (roll.successes ?? 0) + roll.automatic - (roll.painPenalty ?? 0));
+export const effectiveBattleSuccesses = (roll: Roll) => {
+  const protectedSuccess = roll.willFate ? 1 : 0;
+  return Math.max(0, (roll.successes ?? 0) + roll.automatic - protectedSuccess - (roll.painPenalty ?? 0) - (roll.accuracyPenalty ?? 0)) + protectedSuccess;
+};
 
 export const battleEndpoint = (id: number) => `/api/battle/${id}`;
 export async function sendBattle(id: number, action: string, body: Record<string, unknown> = {}, requestId: string = crypto.randomUUID()) {

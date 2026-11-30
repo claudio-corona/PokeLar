@@ -35,7 +35,7 @@ type Progression = {
   evolutions?: Array<Option & { items: { id: number; name: string }[]; requiresMaster: boolean; conditions: string }>;
   readyEvolution?: number | null;
   history?: Array<{ action: string; delta: number; balance: number; createdAt: string }>;
-  training?: { phase: string; activity: string; difficulty: number; earned?: number; rolls: Array<{ dice: number[]; successes: number; bonus?: number }> };
+  training?: { gameDay?: number; pokemonTest?: [string, string]; phase: string; activity: string; difficulty: number; earned?: number; rolls: Array<{ dice: number[]; successes: number; bonus?: number }> };
 };
 
 const labels: Record<string, string> = {
@@ -75,6 +75,7 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
   const [item,setItem] = useState(0);
   const [confirmed,setConfirmed] = useState(false);
   const [activity,setActivity] = useState('');
+  const [gameDay,setGameDay] = useState(1);
   const [difficulty,setDifficulty] = useState(1);
   const [attribute,setAttribute] = useState('dex');
   const [skill,setSkill] = useState('alert');
@@ -86,6 +87,7 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
   const load = async () => {
     const response = await apiRequest<{progression:Progression}>(endpoint);
     setData(response.progression);
+    if (response.progression.training?.gameDay) setGameDay(response.progression.training.gameDay);
     setHappy(String(response.progression.happiness ?? ''));
     setLoyal(String(response.progression.loyalty ?? ''));
     setLimits(response.progression.limits);
@@ -315,19 +317,21 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
               {!activeTraining && <div className="flex flex-wrap items-center gap-2">
                 <input className={field} aria-label="Attività" placeholder="Attività" value={activity} onChange={(e) => setActivity(e.target.value)} />
                 <label>Difficoltà <input className={`w-20 ${field}`} type="number" min={1} max={50} value={difficulty} onChange={(e) => setDifficulty(Number(e.target.value))} /></label>
-                {data.disobedience!=='none' && <label><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} /> Disobbedienza risolta</label>}
-                <button type="button" className={secondary} disabled={busy || !activity.trim()} onClick={() => void act('train_start',{activity,difficulty,conditionsConfirmed:confirmed})}>Avvia sessione</button>
+                <label>Giorno di gioco <input className={`w-24 ${field}`} type="number" min={1} max={100000} value={gameDay} onChange={(e) => setGameDay(Number(e.target.value))} /></label>
+                {data.disobedience === 'low' && <p className="text-sm text-amber-200">Scarsa Obbedienza · TP dimezzati</p>}
+                {data.disobedience === 'high' && <p className="text-sm text-amber-200">Disobbedienza estrema · il Pokémon rifiuta l’allenamento</p>}
+                <button type="button" className={secondary} disabled={busy || !activity.trim() || gameDay <= (data.training?.gameDay ?? 0) || data.disobedience === 'high'} onClick={() => void act('train_start',{activity,difficulty,gameDay})}>Avvia sessione</button>
               </div>}
               {activeTraining && <div className="flex flex-wrap items-center gap-2">
                 <p>{data.training?.activity} · Prova {data.training?.phase==='trainer' ? 'allenatore' : 'Pokémon'} · Difficoltà {data.training?.difficulty}</p>
-                <select className={field} aria-label="Attributo di allenamento" value={attribute} onChange={(e) => setAttribute(e.target.value)}>
-                  {Object.entries(labels).slice(0,5).filter(([key]) => data.training?.phase!=='trainer' || key!=='spe').map(([key,label]) => <option key={key} value={key}>{label}</option>)}
+                <select className={field} aria-label="Attributo di allenamento" disabled={data.training?.phase === 'pokemon' && Boolean(data.training.pokemonTest)} value={data.training?.phase==='pokemon' ? data.training.pokemonTest?.[0] ?? attribute : attribute} onChange={(e) => setAttribute(e.target.value)}>
+                  {Object.entries(labels).filter(([key]) => data.training?.phase!=='trainer' || key!=='spe').map(([key,label]) => <option key={key} value={key}>{label}</option>)}
                 </select>
-                <select className={field} aria-label="Skill di allenamento" value={skill} onChange={(e) => setSkill(e.target.value)}>
+                <select className={field} aria-label="Skill di allenamento" disabled={data.training?.phase === 'pokemon' && Boolean(data.training.pokemonTest)} value={data.training?.phase==='pokemon' ? data.training.pokemonTest?.[1] ?? skill : skill} onChange={(e) => setSkill(e.target.value)}>
                   {(data.training?.phase==='trainer' ? trainerSkillGroups : pokemonSkillGroups).flatMap((group) => group.keys).map((key) => <option key={key} value={key}>{skillLabel(key)}</option>)}
                 </select>
                 <button type="button" className={silphAction} disabled={busy}
-                  onClick={() => void act('train_roll',{phase:data.training?.phase,attempt:data.training?.rolls.length,attribute,skill})}>Tira la prova</button>
+                  onClick={() => void act('train_roll',{phase:data.training?.phase,attempt:data.training?.rolls.length,attribute:data.training?.phase==='pokemon' ? data.training.pokemonTest?.[0] ?? attribute : attribute,skill:data.training?.phase==='pokemon' ? data.training.pokemonTest?.[1] ?? skill : skill})}>Tira la prova</button>
               </div>}
               {data.training?.rolls.map((entry,index) => <p key={index} className="font-mono text-sm">Prova {index+1} · {entry.dice.join(', ')} · {entry.successes} successi {entry.bonus ? `+ ${entry.bonus} bonus` : ''}</p>)}
               {data.training?.phase==='complete' && <p>Sessione conclusa · {data.training.earned} TP</p>}
@@ -372,6 +376,7 @@ export function ProgressionRulesPanel() {
   return <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-950 p-4">
     <label className="block">Difese della campagna <select className={field} value={mode} onChange={(e) => setMode(e.target.value)}>
       <option value="tabletop">Tabletop · entrambe da Vitalità</option><option value="separate">Separata · Difesa speciale da Intuizione</option>
+      <option value="separate_hp_limit">Separata · PS Pokémon dall’attributo col limite più alto</option>
     </select></label>
     <details className={`${silphPanel} p-3`}>
       <summary className="cursor-pointer">Compatibilità MT e TR verificata dal Master</summary>

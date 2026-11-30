@@ -1826,7 +1826,7 @@ function lookupPokeroleTokenValue(
   if (norm === 'spe' || norm === 'speciale' || norm === 'special' || norm === 'spatk' || norm === 'attaccospeciale') {
     return stats?.spe ?? null;
   }
-  if (norm === 'ins' || norm === 'intuito' || norm === 'insight' || norm === 'int') {
+  if (norm === 'ins' || norm === 'intuito' || norm === 'percezione' || norm === 'insight' || norm === 'int') {
     return stats?.ins ?? null;
   }
   if (norm === 'acc' || norm === 'precisione' || norm === 'accuracy') return stats?.acc ?? null;
@@ -1873,7 +1873,7 @@ export function explainPokeroleMoveDicePool(params: {
   const hints = [statHint, skillHint || power].filter((value) => value && !/^[-—]+$/.test(value.trim()));
   const source = formula?.trim() || hints.join(' + ');
   if (!source) return null;
-  const tokens = source.split(/(\b(?:o|or|oppure)\b|[()+−–-])/iu).map((part) => part.trim()).filter(Boolean);
+  const tokens = source.split(/(\b(?:o|or|oppure)\b|[()\/+−–-])/iu).map((part) => part.trim()).filter(Boolean);
   let cursor = 0;
 
   type Term = DicePoolResult & { label: string };
@@ -1896,7 +1896,7 @@ export function explainPokeroleMoveDicePool(params: {
     let best = atom();
     if (!best) return null;
     let hasChoice = false;
-    while (/^(o|or)$/i.test(tokens[cursor] ?? '')) {
+    while (/^(o|or|\/)$/i.test(tokens[cursor] ?? '')) {
       cursor++;
       const next = atom();
       if (!next) return null;

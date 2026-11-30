@@ -3,7 +3,7 @@ export type DerivedStats = Partial<{
   defense: number | null; specialDefense: number | null; evasion: number | null;
   physicalClash: number | null; specialClash: number | null; initiative: number | null;
   maxWill: number | null; maxHp: number | null; moveLimit: number | null; targetLimit: number | null;
-  skillBonus: number; defenseMode: 'separate' | 'tabletop';
+  skillBonus: number; defenseMode: 'separate' | 'separate_hp_limit' | 'tabletop';
 }>;
 export type UserRole = 'master' | 'trainer';
 export type UserAccountStatus = 'active' | 'pending' | 'disabled' | 'revoked';

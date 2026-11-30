@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/battle_will.php';
+require_once __DIR__ . '/battle_rules.php';
 
 function pokelar_battle_int(mixed $value, int $min, int $max): int
 {
@@ -40,14 +41,14 @@ function pokelar_battle_count_resolution(array &$counts, array $event): void
     $key = $event['key'] ?? '';
     if ($key !== '' && ($event['kind'] ?? '') === 'resolve' && !empty($event['countsAction']) &&
         !in_array($event['decision'] ?? '', ['','cancel'], true)) {
-        $counts[$key] = ($counts[$key] ?? 0) + 1;
+        $counts[$key] = ($counts[$key] ?? 0) + ($event['actionCost'] ?? 1);
     }
 }
 
 function pokelar_battle_count_pending_actions(array $state, array $counts): array
 {
     foreach ($state['pending'] ?? [] as $action) {
-        if (!empty($action['counted']) || ($action['kind'] === 'move' && !isset($action['roll'])) ||
+        if (!empty($action['counted']) || $action['kind'] === 'deploy' || ($action['kind'] === 'move' && !isset($action['roll'])) ||
             $action['kind'] === 'pass' || ($action['kind'] === 'module' &&
                 ($state['moduleRules'][$action['module']] ?? 'approval') !== 'action')) continue;
         $key = $action['key'];
@@ -56,16 +57,72 @@ function pokelar_battle_count_pending_actions(array $state, array $counts): arra
     return $counts;
 }
 
+function pokelar_battle_round_events(PDO $pdo, int $battleId, array $state): array
+{
+    $query = $pdo->prepare('SELECT data_json FROM battle_events WHERE battle_id=? AND round_number=? ORDER BY id');
+    $query->execute([$battleId,$state['round']]);
+    return array_map('pokelar_json_decode_array',$query->fetchAll(PDO::FETCH_COLUMN));
+}
+
 function pokelar_battle_accuracy_minimum(PDO $pdo, int $battleId, array $state, string $key): int
 {
-    $events = $pdo->prepare('SELECT data_json FROM battle_events WHERE battle_id=? AND round_number=?');
-    $events->execute([$battleId,$state['round']]);
     $resolved = [];
-    foreach ($events as $event) {
-        pokelar_battle_count_resolution($resolved,pokelar_json_decode_array($event['data_json']));
+    foreach (pokelar_battle_round_events($pdo,$battleId,$state) as $event) {
+        pokelar_battle_count_resolution($resolved,$event);
     }
     $counts = pokelar_battle_count_pending_actions($state,$resolved);
-    return min(100,($counts[$key] ?? 0) + 1);
+    return ($counts[$key] ?? 0) + 1;
+}
+
+function pokelar_battle_check_move_usage(PDO $pdo, int $battleId, array $state, string $key, string $kind, ?array $move, ?string $reactionTo = null, array $targets = []): void
+{
+    $turn = (int) ($state['turnSequence'] ?? 0);
+    $rules = $move ? pokelar_battle_move_rules($pdo,$move) : [];
+    $properties = pokelar_slug((string) ($rules['properties_text'] ?? ''));
+    $maxRepeats = match (true) {
+        str_contains($properties,'azione-doppia') => 2,
+        str_contains($properties,'azione-tripla') => 3,
+        (bool) preg_match('/azioni-successive|successive-actions/',$properties) => 5,
+        default => 1,
+    };
+    $successive = $kind === 'move' && $reactionTo === null && $maxRepeats > 1;
+    $moveId = $move['id'] ?? null;
+    $used = [];
+    foreach (pokelar_battle_round_events($pdo,$battleId,$state) as $event) {
+        if (($event['key'] ?? '') === $key && !empty($event['countsAction']) && ($event['decision'] ?? '') !== 'cancel') {
+            $used[] = $event;
+        }
+    }
+    foreach ($state['pending'] as $entry) {
+        if ($entry['key'] !== $key || !in_array($entry['kind'],['move','evade','clash','specialClash','react'],true)) continue;
+        if ($reactionTo !== null && empty($entry['reactionTo'])) continue;
+        throw new DomainException('Attendi la risoluzione dell’azione già in coda.');
+    }
+    $latestMove = null;
+    $usedMove = 0;
+    foreach ($used as $event) {
+        if (($event['actionKind'] ?? '') === 'move' && empty($event['actionReaction'])) $latestMove = $event;
+        if ($reactionTo !== null && ($event['actionTurn'] ?? null) === $turn && !empty($event['actionReaction'])) {
+            throw new DomainException('Il Pokémon ha già reagito in questo turno.');
+        }
+        if ($kind === 'evade' && ($event['actionKind'] ?? '') === 'evade') {
+            throw new DomainException('Il Pokémon ha già usato Schivata in questo round.');
+        }
+        if ($moveId === null || ($event['actionMoveId'] ?? null) !== $moveId) continue;
+        $usedMove++;
+        if (!$successive || $usedMove >= $maxRepeats || ($event['actionTurn'] ?? null) !== $turn ||
+            ($event['actionKind'] ?? '') !== 'move' || !empty($event['actionReaction']) ||
+            ($event['actionTargets'] ?? $targets) !== $targets) {
+            throw new DomainException('Questa mossa è già stata usata nel round.');
+        }
+    }
+    if ($kind === 'move' && $reactionTo === null && ($latestMove['actionTurn'] ?? null) === $turn &&
+        (!$successive || ($latestMove['actionMoveId'] ?? null) !== $moveId)) {
+        throw new DomainException('Il Pokémon ha già agito in questo turno.');
+    }
+    if (pokelar_battle_accuracy_minimum($pdo,$battleId,$state,$key) > 5) {
+        throw new DomainException('Il combattente ha esaurito le cinque azioni del round.');
+    }
 }
 
 function pokelar_battle_projection(PDO $pdo, array $row, bool $master, int $trainer): array
@@ -83,7 +140,7 @@ function pokelar_battle_projection(PDO $pdo, array $row, bool $master, int $trai
         if ((int) $event['round_number'] === (int) $state['round']) pokelar_battle_count_resolution($resolved,$data);
         if (!$master && empty($data['public']) && ($data['trainerId'] ?? null) !== $trainer) continue;
         if (!$master) {
-            unset($data['details'], $data['applied']);
+            unset($data['details'], $data['applied'], $data['actionMoveId'], $data['actionTurn'], $data['actionReaction'], $data['actionTargets']);
             if (($data['trainerId'] ?? null) !== $trainer) unset($data['roll']);
         }
         $journal[] = $data + ['round' => (int) $event['round_number'], 'time' => $event['created_at']];
@@ -101,7 +158,7 @@ function pokelar_battle_projection(PDO $pdo, array $row, bool $master, int $trai
         } elseif ($entry['pokemonId'] ?? null) {
             $pokemon = $entry['pokemon'] ?? pokelar_admin_fetch_single_pokemon($pdo, $entry['pokemonId']);
             if ($pokemon && !isset($entry['pokemon'])) {
-                $entry['pokemon'] = array_intersect_key($pokemon, array_flip([
+                $entry['pokemon'] = array_intersect_key(pokelar_battle_effective_pokemon($pokemon), array_flip([
                     'name','species','spriteUrl','dexNumber','types','rank','hpCurrent','hpMax','willCurrent','willMax',
                     'statusCondition','heldItemName','stats','skills','moves','abilities','derived','trainingPoints',
                 ]));
@@ -114,6 +171,10 @@ function pokelar_battle_projection(PDO $pdo, array $row, bool $master, int $trai
                 $uses = pokelar_battle_will_state($state, $entry['key']);
                 $entry['will'] = $uses + ['current'=>$vitals['willCurrent'], 'max'=>$vitals['willMax'],
                     'pain'=>pokelar_battle_pain($vitals), 'able'=>$vitals['hpCurrent'] > 0];
+                if (!empty($entry['pokemon']) && empty($state['outcome']) && $master) {
+                    $entry['obedience'] = pokelar_battle_obedience($pdo,$entry,$entry['pokemon']);
+                    $entry['obeying'] = $state['obedience'][$entry['key']] ?? null;
+                }
                 $entry['will']['spentLast'] = $uses['spentLast'] && $vitals['willCurrent'] === 0;
                 if (empty($entry['pokemonId'])) {
                     $entry['hp'] = ['current'=>$vitals['hpCurrent'], 'max'=>$vitals['hpMax']];
@@ -130,10 +191,33 @@ function pokelar_battle_projection(PDO $pdo, array $row, bool $master, int $trai
     if ($master) {
         $byKey = array_column($participants,null,'key');
         foreach ($state['pending'] ?? [] as $id => $action) {
+            if ($action['kind'] === 'capture') {
+                $target = $byKey[$action['targets'][0] ?? '']['pokemon'] ?? null;
+                if ($target) {
+                    $state['pending'][$id]['capture'] = pokelar_battle_capture_preview($target) +
+                        ['pool'=>pokelar_battle_capture_seal($action['captureBall'] ?? '')];
+                }
+            }
             if ($action['kind'] !== 'move') continue;
             $move = $action['move'] ?? [];
             $state['pending'][$id]['defenseOptions'] = pokelar_battle_defense_options($pdo,$move);
-            $state['pending'][$id]['abilityDice'] = pokelar_battle_technician_dice($pdo,$move,$byKey[$action['key']]['pokemon'] ?? []);
+            $attacker = $byKey[$action['key']]['pokemon'] ?? [];
+            $rules = pokelar_battle_move_rules($pdo,$move);
+            $state['pending'][$id]['abilityDice'] = pokelar_battle_technician_dice($pdo,$move,$attacker);
+            $state['pending'][$id]['damageBonuses'] = pokelar_battle_damage_bonuses($move,$rules,$attacker,$action['roll'] ?? []);
+            $state['pending'][$id]['damageBase'] = pokelar_battle_formula_pool($move['damageFormula'] ?? null,$attacker,$rules['power'] ?? null);
+            $state['pending'][$id]['accuracyBase'] = pokelar_battle_formula_pool($move['accuracyFormula'] ?? null,$attacker,$rules['power'] ?? null);
+            $state['pending'][$id]['fixedDamage'] = pokelar_battle_fixed_damage($rules);
+            $state['pending'][$id]['healingAmount'] = pokelar_battle_move_healing($state,$rules);
+            $highest = null;
+            foreach ($action['targets'] as $targetKey) {
+                $target = $byKey[$targetKey]['pokemon'] ?? [];
+                $field = pokelar_battle_damage_defense($state,$move,$rules,$target);
+                $state['pending'][$id]['fieldByTarget'][$targetKey] = $field;
+                if (isset($action['damageByTarget'][$targetKey]) || !empty($action['responsesByTarget'][$targetKey]['passed'])) continue;
+                $highest = max($highest ?? 0,$field['defense']);
+            }
+            $state['pending'][$id]['highestDefense'] = $highest;
             foreach ($action['damageByTarget'] ?? [] as $target => $staged) {
                 $state['pending'][$id]['damageByTarget'][$target] = pokelar_battle_normalize_staged_damage($staged);
             }
@@ -141,7 +225,7 @@ function pokelar_battle_projection(PDO $pdo, array $row, bool $master, int $trai
     }
     if (!$master) {
         $state['moduleGrants'] = $state['moduleGrants'][$trainer] ?? [];
-        unset($state['notes'], $state['awards'], $state['will']);
+        unset($state['notes'], $state['awards'], $state['will'], $state['recoverableBalls'], $state['conditions'], $state['obedience'], $state['lineupChanges'], $state['healing']);
         $state['effects'] = array_values(array_filter($state['effects'] ?? [], static fn($effect) => empty($effect['secret'])));
         $state['reactable'] = [];
         $ownerKeys = array_column(array_filter($participants, static fn(array $entry): bool => $entry['own'] && $entry['active']), 'key');
@@ -163,7 +247,7 @@ function pokelar_battle_projection(PDO $pdo, array $row, bool $master, int $trai
             }
         }
         $state['pending'] = array_values(array_map(static function (array $action): array {
-            unset($action['damageByTarget'], $action['responsesByTarget'], $action['clashDamageApplied']);
+            unset($action['damageByTarget'], $action['responsesByTarget'], $action['clashDamageApplied'], $action['damageLadder']);
             return $action;
         }, array_filter($state['pending'] ?? [], static fn(array $action) => $action['trainerId'] === $trainer)));
         $bundle = pokelar_fetch_trainer_bundle($pdo, $trainer);
@@ -182,7 +266,7 @@ function pokelar_battle_resolve_inventory(PDO $pdo, int $trainer, int $inventory
     $query = $pdo->prepare('SELECT ti.*, i.is_consumable FROM trainer_inventory ti LEFT JOIN items i ON i.id=ti.item_id WHERE ti.trainer_id=? AND ti.id=? FOR UPDATE');
     $query->execute([$trainer, $inventory]);
     $item = $query->fetch();
-    if (!$item || (int) $item['quantity'] < $quantity || !in_array($item['section'], ['TASCA','BORSA','HEALING'], true)) {
+    if (!$item || (int) $item['quantity'] < 1 || !in_array($item['section'], ['TASCA','BORSA','HEALING'], true)) {
         throw new DomainException('Strumento non disponibile.');
     }
     $maxUses = (int) ($item['max_uses'] ?? 0);
@@ -203,6 +287,7 @@ function pokelar_battle_resolve_inventory(PDO $pdo, int $trainer, int $inventory
         if ($used + $quantity > $maxUses) throw new DomainException('Utilizzi insufficienti.');
         $pdo->prepare('UPDATE trainer_inventory SET used_count=? WHERE id=?')->execute([$used+$quantity,$inventory]);
     } elseif ($item['is_consumable'] === null || !empty($item['is_consumable'])) {
+        if ((int) $item['quantity'] < $quantity) throw new DomainException('Quantità dello strumento insufficiente.');
         $pdo->prepare('UPDATE trainer_inventory SET quantity=quantity-? WHERE id=?')->execute([$quantity,$inventory]);
     }
     return (string) ($item['item_name'] ?? 'Strumento');
@@ -366,6 +451,8 @@ function pokelar_handle_battle(PDO $pdo, array $cfg, string $method, string $rou
         if ($deleting) {
             if ($row) {
                 if ($row['status'] !== 'ended') throw new DomainException('Puoi eliminare solo i combattimenti conclusi.');
+                $ended = pokelar_json_decode_array($row['state_json']);
+                if (($ended['sceneEnded'] ?? true) === false) throw new DomainException('Chiudi la scena prima di eliminare questo combattimento.');
                 $pdo->prepare('DELETE FROM battle_encounters WHERE id=?')->execute([$id]);
                 pokelar_log_operation($pdo,$actor,'delete_battle','battle_encounters',(string) $id);
             }
@@ -387,7 +474,7 @@ function pokelar_handle_battle(PDO $pdo, array $cfg, string $method, string $rou
             $pdo->commit();
             pokelar_json(200,['ok'=>true,'duplicate'=>true]);
         }
-        if ($row['status'] === 'ended' && $action !== 'award') throw new DomainException('Combattimento concluso.');
+        if ($row['status'] === 'ended' && !in_array($action,['award','close_scene'],true)) throw new DomainException('Combattimento concluso.');
         $state = pokelar_json_decode_array($row['state_json']);
         $status = $row['status'];
         $round = $state['round'];
@@ -402,6 +489,10 @@ function pokelar_handle_battle(PDO $pdo, array $cfg, string $method, string $rou
                     if (isset($body[$field])) $state[$field] = pokelar_battle_text($body[$field],$max);
                 }
                 if (isset($body['registerDex'])) $state['registerDex'] = $body['registerDex'] === true;
+                if (isset($body['official'])) {
+                    $state['official'] = $body['official'] === true;
+                    if ($status !== 'draft') pokelar_battle_validate_official_lineup($state);
+                }
                 break;
             case 'add':
                 $kind = $body['kind'] ?? '';
@@ -418,6 +509,7 @@ function pokelar_handle_battle(PDO $pdo, array $cfg, string $method, string $rou
                 $source = $find->fetch();
                 if (!$source) throw new DomainException('Partecipante non disponibile.');
                 $state['participants'][$key] = pokelar_battle_participant($key,$source,$kind,$team,!empty($body['visible']),empty($body['reserve']));
+                if ($status !== 'draft') pokelar_battle_validate_official_lineup($state);
                 $entry['label'] = 'Nuovo partecipante sul campo';
                 $entry['public'] = $status !== 'draft';
                 break;
@@ -426,9 +518,15 @@ function pokelar_handle_battle(PDO $pdo, array $cfg, string $method, string $rou
                 foreach (['publicName'=>120,'appearance'=>120] as $field=>$max) {
                     if (isset($body[$field])) $state['participants'][$key][$field] = pokelar_battle_text($body[$field],$max);
                 }
+                if (!$participant['pokemonId'] && isset($body['inArena'])) {
+                    $state['participants'][$key]['inArena'] = $body['inArena'] === true;
+                }
                 foreach (['visible','active'] as $field) if (isset($body[$field])) $state['participants'][$key][$field] = $body[$field] === true;
+                if ($status !== 'draft') pokelar_battle_validate_official_lineup($state);
                 if (!empty($body['focus'])) {
                     if (!$state['participants'][$key]['active']) throw new DomainException('Il combattente deve essere in campo.');
+                    if ($state['pending']) throw new DomainException('Risolvi le azioni in attesa prima di cambiare turno.');
+                    if (($state['activeKey'] ?? null) !== $key) $state['turnSequence'] = ($state['turnSequence'] ?? 0) + 1;
                     $state['activeKey'] = $key;
                 }
                 if (isset($body['initiative'])) $state['participants'][$key]['initiative'] = pokelar_battle_int($body['initiative'],-99,999);
@@ -439,6 +537,7 @@ function pokelar_handle_battle(PDO $pdo, array $cfg, string $method, string $rou
                     if ($base === null) throw new DomainException('Iniziativa base mancante. Inserisci il risultato del tavolo.');
                     $face = random_int(1,6);
                     $state['participants'][$key]['initiative'] = $base + $face;
+                    $state['participants'][$key]['initiativeBase'] = $base;
                     $entry['details'] = ['initiativeBase'=>$base,'die'=>$face,'initiative'=>$base+$face,'mode'=>'digital'];
                     $entry['label'] = 'Iniziativa registrata';
                 }
@@ -470,8 +569,12 @@ function pokelar_handle_battle(PDO $pdo, array $cfg, string $method, string $rou
                     $hp = isset($body['hp']) ? pokelar_battle_int($body['hp'],0,$pokemon['hpMax']) : null;
                     $will = isset($body['will']) ? pokelar_battle_int($body['will'],0,$pokemon['willMax']) : null;
                     $condition = isset($body['condition']) ? pokelar_battle_text($body['condition'],64) ?: 'Sano' : null;
-                    $pdo->prepare('UPDATE trainer_pokemon SET hp_current=COALESCE(?,hp_current),will_current=COALESCE(?,will_current),status_condition=COALESCE(?,status_condition) WHERE id=?')
-                        ->execute([$hp,$will,$condition,$participant['pokemonId']]);
+                    $pdo->prepare('UPDATE trainer_pokemon SET hp_current=COALESCE(?,hp_current),will_current=COALESCE(?,will_current) WHERE id=?')
+                        ->execute([$hp,$will,$participant['pokemonId']]);
+                    if ($condition !== null) {
+                        $effect = pokelar_battle_apply_status($pdo,$state,$key,$pokemon,$condition);
+                        if ($effect) $entry['details']['conditionDamage'] = $effect;
+                    }
                 }
                 break;
             case 'reorder':
@@ -500,25 +603,31 @@ function pokelar_handle_battle(PDO $pdo, array $cfg, string $method, string $rou
                 $allowed = ['start'=>['draft'],'resume'=>['paused'],'pause'=>['active'],'end'=>['active','paused']];
                 if (!in_array($status,$allowed[$action],true)) throw new DomainException('Transizione del combattimento non valida.');
                 if ($action === 'start' && !$state['participants']) throw new DomainException('Aggiungi almeno un partecipante.');
+                if ($action === 'start') pokelar_battle_validate_official_lineup($state);
                 if ($action === 'end') {
                     if ($state['pending']) throw new DomainException('Risolvi o annulla le azioni ancora in attesa.');
                     $state['outcome'] = pokelar_battle_text($body['outcome'] ?? '',1000);
-                    foreach ($state['participants'] as &$finished) {
-                        $finished['modifiers'] = [];
-                        if (!$finished['pokemonId']) continue;
-                        $pokemon = pokelar_admin_fetch_single_pokemon($pdo,$finished['pokemonId']);
-                        if ($pokemon) $finished['pokemon'] = array_intersect_key($pokemon,array_flip([
-                            'name','species','spriteUrl','dexNumber','types','rank','hpCurrent','hpMax','willCurrent','willMax',
-                            'statusCondition','heldItemName','stats','skills','moves','abilities','derived','trainingPoints',
-                        ]));
+                    $state['sceneEnded'] = ($body['endScene'] ?? true) === true;
+                    if ($state['sceneEnded']) {
+                        pokelar_battle_restore_balls($pdo,$state);
+                        $exhausted = pokelar_battle_end_scene_will($pdo,$state);
                     }
-                    unset($finished);
+                    pokelar_battle_snapshot_final($pdo,$state);
                     $state['effects'] = [];
                 }
                 $status = match ($action) {'start','resume'=>'active','pause'=>'paused','end'=>'ended'};
                 $state['allowNormal'] = $action === 'pause' && !empty($body['allowNormal']);
                 $entry = ['kind'=>$action,'label'=>match ($action) {'start'=>'Combattimento avviato','resume'=>'Combattimento ripreso',
                     'pause'=>'Combattimento in pausa','end'=>'Combattimento concluso'},'public'=>true];
+                if (!empty($exhausted)) $entry['details']['exhausted'] = $exhausted;
+                break;
+            case 'close_scene':
+                if ($status !== 'ended' || ($state['sceneEnded'] ?? true)) throw new DomainException('La scena è già conclusa o la lotta è ancora in corso.');
+                pokelar_battle_restore_balls($pdo,$state);
+                $exhausted = pokelar_battle_end_scene_will($pdo,$state);
+                pokelar_battle_snapshot_final($pdo,$state);
+                $state['sceneEnded'] = true;
+                $entry = ['kind'=>$action,'label'=>'Scena conclusa','public'=>true,'details'=>['exhausted'=>$exhausted]];
                 break;
             case 'field':
                 $effectName = pokelar_battle_text($body['name'] ?? '',120);
@@ -537,6 +646,7 @@ function pokelar_handle_battle(PDO $pdo, array $cfg, string $method, string $rou
                 break;
             case 'next':
                 if ($status !== 'active' || $state['pending']) throw new DomainException('Risolvi le azioni pendenti prima di avanzare.');
+                $entry['details']['roundEffects'] = pokelar_battle_end_round_effects($pdo,$state);
                 foreach ($state['effects'] as $effectKey=>&$effect) {
                     if ($effect['rounds'] !== null && --$effect['rounds'] <= 0) unset($state['effects'][$effectKey]);
                 }
@@ -544,10 +654,32 @@ function pokelar_handle_battle(PDO $pdo, array $cfg, string $method, string $rou
                 foreach ($state['participants'] as &$member) $member['modifiers'] = [];
                 unset($member);
                 $state['moduleGrants'] = [];
+                $state['lineupChanges'] = [];
+                $state['obedience'] = [];
+                $state['healing'] = [];
                 $state['round']++;
+                $state['turnSequence'] = 0;
                 $state['activeKey'] = pokelar_battle_turn_order($state['participants'])[0] ?? null;
                 $entry['label'] = 'Fine round ' . $round;
                 $entry['public'] = true;
+                break;
+            case 'obedience':
+                if ($status !== 'active' || !$participant || empty($participant['active']) || empty($participant['pokemonId'])) {
+                    throw new DomainException('Prova di Lealtà non disponibile.');
+                }
+                $pokemon = pokelar_admin_fetch_single_pokemon($pdo,$participant['pokemonId']);
+                if (!$pokemon || pokelar_battle_obedience($pdo,$participant,$pokemon) !== 'low' || isset($state['obedience'][$key])) {
+                    throw new DomainException('La prova di Lealtà non è richiesta o è già stata effettuata.');
+                }
+                $roll = pokelar_battle_roll(['mode'=>'digital','pool'=>(int) ($pokemon['loyalty'] ?? 0),'difficulty'=>3,'formula'=>'Lealtà']);
+                $state['obedience'][$key] = $roll['passed'];
+                $entry['roll'] = $roll;
+                $entry['key'] = $key;
+                $entry['label'] = $roll['passed'] ? 'Il Pokémon obbedisce per il round' : 'Il Pokémon agisce secondo natura';
+                break;
+            case 'condition_check':
+                if ($status !== 'active') throw new DomainException('Il combattimento non è in corso.');
+                $entry = pokelar_battle_recover_status($pdo,$id,$state,$participant,$body);
                 break;
             case 'module_rules':
                 $module = strtoupper(pokelar_battle_text($body['module'] ?? '',32));
@@ -557,6 +689,7 @@ function pokelar_handle_battle(PDO $pdo, array $cfg, string $method, string $rou
                 $entry['label'] = 'Autorizzazione modulo aggiornata';
                 break;
             case 'submit':
+                if ($status !== 'active') throw new DomainException('Il combattimento non è in corso.');
                 $entry = ($body['kind'] ?? '') === 'deploy'
                     ? pokelar_battle_request_deploy($pdo,$state,$trainer,$body,$request)
                     : pokelar_battle_submit($pdo,$id,$state,$participant,$actor,$master,$body,$request);
@@ -596,11 +729,12 @@ function pokelar_handle_battle(PDO $pdo, array $cfg, string $method, string $rou
                 if ($status !== 'active' || $state['pending']) throw new DomainException('Risolvi le azioni in attesa prima di cambiare turno.');
                 $order = pokelar_battle_turn_order($state['participants']);
                 $position = array_search($state['activeKey'], $order, true);
-                $state['activeKey'] = $order[$position === false ? 0 : ($position + 1) % count($order)] ?? null;
+                $state['turnSequence'] = ($state['turnSequence'] ?? 0) + 1;
+                $state['activeKey'] = $order[$position === false || !$order ? 0 : ($position + 1) % count($order)] ?? null;
                 $entry['label'] = 'Turno successivo';
                 break;
             case 'resolve':
-                $entry = pokelar_battle_resolve($pdo,$state,$body,$status);
+                $entry = pokelar_battle_resolve($pdo,$state,$body,$status,$id);
                 break;
             default:
                 throw new DomainException('Comando non riconosciuto.');
@@ -655,7 +789,7 @@ function pokelar_battle_trainer_skills(PDO $pdo, int $trainer): array
     if (!$traits) return [];
     $stats = $traits['attributes'] + $traits['social'];
     $choices = [
-        'brawl'=>['str'], 'evasion'=>['dex'], 'throw'=>['dex'], 'weapon'=>['str'], 'alert'=>['ins'],
+        'brawl'=>['str'], 'evasion'=>['dex'], 'throw'=>['dex','str'], 'weapon'=>['str'], 'alert'=>['ins'],
         'athletic'=>['str','dex'], 'stealth'=>['dex'], 'intimidate'=>['str','tough'], 'perform'=>['beauty'],
     ];
     $labels = ['str'=>'Forza','dex'=>'Destrezza','ins'=>'Intuito','tough'=>'Grinta','beauty'=>'Bellezza'];
@@ -675,7 +809,7 @@ function pokelar_battle_trainer_skills(PDO $pdo, int $trainer): array
 
 function pokelar_battle_move_rules(PDO $pdo, array $move): array
 {
-    $query = $pdo->prepare('SELECT properties_text,target,move_group,power FROM moves WHERE id=?');
+    $query = $pdo->prepare('SELECT slug,properties_text,target,move_group,power,accuracy_penalty,reaction FROM moves WHERE id=?');
     $query->execute([$move['moveId'] ?? 0]);
     return $query->fetch() ?: [];
 }
@@ -687,7 +821,7 @@ function pokelar_battle_defense_options(PDO $pdo, array $move): array
     $target = pokelar_slug($rules['target'] ?? '');
     $formula = pokelar_slug($move['accuracyFormula'] ?? '');
     $social = preg_match('/(?:^|-)(tou|coo|bea|cut|cle|tough|cool|beauty|cute|clever|grinta|classe|bellezza|grazia|acume)(?:-|$)/', $formula);
-    $field = in_array($target,['campo-di-battaglia','campo','battlefield','the-battlefield'],true);
+    $field = in_array($target,['campo-di-battaglia','campo','campo-di-lotta','intero-campo','lato-alleato-del-campo','lato-avversario-del-campo','battlefield','the-battlefield'],true);
     $available = [];
     if (!$social && !$field && !preg_match('/infallibile|never-miss|non-schivabile|cannot-be-evaded/',$properties)) $available[] = 'evade';
     if (!$social && !$field && !pokelar_battle_is_support($move) &&
@@ -741,7 +875,26 @@ function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $p
     $label = $kinds[$kind];
     $move = null;
     $pokemon = $participant['pokemonId'] ? pokelar_admin_fetch_single_pokemon($pdo,$participant['pokemonId']) : null;
+    if ($pokemon) $pokemon = pokelar_battle_effective_pokemon($pokemon);
+    if (!in_array($kind,['noDefense','pass','withdraw'],true)) {
+        $vitals = $pokemon ?? pokelar_battle_vitals($pdo,$participant);
+        if ($vitals !== null && $vitals['hpCurrent'] <= 0) throw new DomainException('Un combattente svenuto non può agire.');
+    }
+    if ($pokemon && !in_array($kind,['noDefense','pass','withdraw'],true)) {
+        if (($participant['readyRound'] ?? 0) > $state['round']) throw new DomainException('Il Pokémon potrà agire dal prossimo round.');
+        if (!$master) {
+            $obedience = pokelar_battle_obedience($pdo,$participant,$pokemon);
+            if ($obedience === 'high' || ($obedience === 'low' && empty($state['obedience'][$participant['key']]))) {
+                throw new DomainException('Il Pokémon non segue l’ordine. Serve la gestione del Master.');
+            }
+        }
+        $statuses = array_map('pokelar_battle_status_key',pokelar_battle_statuses((string) $pokemon['statusCondition']));
+        if (in_array('sleep',$statuses,true) || in_array('freeze',$statuses,true)) {
+            throw new DomainException('Il Pokémon deve svegliarsi o essere liberato dal ghiaccio prima di agire.');
+        }
+    }
     $rollInput = is_array($body['roll'] ?? null) ? $body['roll'] : null;
+    if (!$master && $rollInput !== null) $rollInput['automatic'] = 0;
     if ($kind === 'skill' && array_key_exists('skill',$body)) {
         $skillId = is_string($body['skill']) ? pokelar_skill_key($body['skill']) : null;
         $skills = $participant['pokemonId'] ? [] : pokelar_battle_trainer_skills($pdo,$owner);
@@ -757,7 +910,7 @@ function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $p
         }
         if (!$move) throw new DomainException('Seleziona una mossa appresa.');
         $label .= ' · ' . $move['name'];
-        if ($kind === 'move' && isset($pokemon['derived']['targetLimit']) && count($targets)>$pokemon['derived']['targetLimit'] && !$master) {
+        if ($kind === 'move' && isset($pokemon['derived']['targetLimit']) && count($targets)>$pokemon['derived']['targetLimit']) {
             throw new DomainException('Limite di bersagli del Pokémon superato.');
         }
     }
@@ -782,21 +935,62 @@ function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $p
     if (in_array($kind,['item','capture'],true)) {
         $inventory = pokelar_battle_int($body['inventoryId'] ?? null,1,PHP_INT_MAX);
         $quantity = pokelar_battle_int($body['quantity'] ?? 1,1,99);
-        $entry = $pdo->prepare('SELECT item_name,quantity,section FROM trainer_inventory WHERE id=? AND trainer_id=?');
+        $entry = $pdo->prepare('SELECT item_name,quantity,section,max_uses,units_json FROM trainer_inventory WHERE id=? AND trainer_id=?');
         $entry->execute([$inventory,$owner]);
         $item = $entry->fetch();
-        if (!$item || $quantity > (int) $item['quantity'] || (!$master && $item['section'] !== 'TASCA')) {
+        if (!$item || (int) $item['quantity'] < 1 || (!$master && $item['section'] !== 'TASCA') ||
+            (empty($item['max_uses']) && empty($item['units_json']) && $quantity > (int) $item['quantity'])) {
             throw new DomainException('Strumento non disponibile nella Tasca Rapida.');
         }
         if ($kind === 'capture' && !preg_match('/ball|sfera/iu',(string) $item['item_name'])) throw new DomainException('Seleziona una Poké Ball.');
         if ($kind === 'capture' && (count($targets)!==1 || !empty($state['participants'][$targets[0]]['trainerId'])
             || empty($state['participants'][$targets[0]]['pokemonId']))) throw new DomainException('Seleziona un solo Pokémon selvatico.');
         $label .= ' · '.$item['item_name'];
+        if ($kind === 'capture') {
+            if (!$rollInput || !$participant['trainerId'] || $participant['pokemonId'] || $quantity !== 1) {
+                throw new DomainException('Indica il tiro di lancio dell’Allenatore e una sola Poké Ball.');
+            }
+            $stats = pokelar_battle_trainer_traits($pdo,$owner);
+            $rollInput['pool'] = max($stats['attributes']['str'] ?? 0,$stats['attributes']['dex'] ?? 0) + ($stats['skills']['throw'] ?? 0);
+            $rollInput['formula'] = 'Forza o Destrezza + Lancio';
+            $minimum = pokelar_battle_accuracy_minimum($pdo,$battleId,$state,$participant['key']);
+            if ($minimum > 5) {
+                throw new DomainException('L’Allenatore ha esaurito le cinque azioni del round.');
+            }
+            $rollInput['difficulty'] = max($minimum,pokelar_battle_int($rollInput['difficulty'] ?? 1,1,100));
+            if (($rollInput['mode'] ?? '') === 'successes' && !isset($rollInput['successes'])) {
+                throw new DomainException('Indica i successi del tiro di lancio.');
+            }
+        }
     }
     $reactionTo = $body['reactionTo'] ?? null;
     if ($reactionTo !== null && (!is_string($reactionTo) || !isset($state['pending'][$reactionTo]) ||
-        (!$master && !in_array($participant['key'],$state['pending'][$reactionTo]['targets'],true)))) {
+        (!$master && $kind !== 'move' && !in_array($participant['key'],$state['pending'][$reactionTo]['targets'],true)))) {
         throw new DomainException('L’azione da contrastare non è più in attesa.');
+    }
+    $moveRules = $move ? pokelar_battle_move_rules($pdo,$move) : [];
+    $reactionRule = $kind === 'move' && $reactionTo !== null ? pokelar_battle_reaction_rule($moveRules) : null;
+    if (in_array($kind,['evade','clash','specialClash'],true)) $reactionRule = ['timing'=>'early','number'=>6];
+    if ($kind === 'move' && $reactionTo !== null) {
+        if (!$reactionRule) throw new DomainException('La mossa non è una Reazione di catalogo.');
+        $parent = $state['pending'][$reactionTo];
+        if ($parent['key'] !== $participant['key'] && !in_array($participant['key'],$parent['targets'],true)) {
+            $involved = [$parent['key'],...$parent['targets']];
+            $isAlly = array_filter($involved,static fn(string $key): bool =>
+                ($state['participants'][$key]['team'] ?? null) === $participant['team']);
+            if (!$isAlly || !pokelar_battle_is_support($move)) {
+                throw new DomainException('Solo chi partecipa all’azione o un alleato di supporto può reagire.');
+            }
+        }
+        if (!empty($parent['reactionRule']) && ($parent['reactionRule']['timing'] !== $reactionRule['timing'] ||
+            $reactionRule['number'] <= $parent['reactionRule']['number'])) {
+            throw new DomainException('Per controreagire serve un numero di Reazione più alto della stessa fase.');
+        }
+    }
+    if ($kind === 'react' && $reactionTo !== null &&
+        (isset($state['pending'][$reactionTo]['responsesByTarget'][$participant['key']]) ||
+            pokelar_battle_pending_responses($state,$reactionTo,$participant['key']))) {
+        throw new DomainException('Il Pokémon ha già risposto a questa azione.');
     }
     if (in_array($kind,['evade','clash','specialClash','noDefense'],true)) {
         $incoming = $state['pending'][$reactionTo] ?? null;
@@ -828,18 +1022,25 @@ function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $p
     }
     if ($reactionTo !== null) $state['pending'][$reactionTo]['accuracyLocked'] = true;
     $vitals = $rollInput ? $pokemon ?? pokelar_battle_vitals($pdo, $participant) : null;
+    if (in_array($kind,['move','evade','clash','specialClash','react'],true)) {
+        pokelar_battle_check_move_usage($pdo,$battleId,$state,$participant['key'],$kind,$move,$reactionTo,$targets);
+    }
     if ($kind === 'move') {
+        if ($reactionRule === null && ($state['activeKey'] ?? null) && $state['activeKey'] !== $participant['key']) {
+            throw new DomainException('Attendi il turno del Pokémon.');
+        }
         if (!$targets || array_filter($targets, static fn(string $target): bool => empty($state['participants'][$target]['pokemonId']))) {
             throw new DomainException('Seleziona almeno un Pokémon come bersaglio.');
         }
+        pokelar_battle_validate_move_targets($state,$participant,$targets,(string) ($moveRules['target'] ?? ''));
         $minimum = pokelar_battle_accuracy_minimum($pdo,$battleId,$state,$participant['key']);
-        $roll = pokelar_battle_accuracy($rollInput,$minimum,$state,$participant,$vitals);
+        $roll = pokelar_battle_accuracy($rollInput,$minimum,$state,$participant,$vitals,$moveRules,$move);
     } else {
         $roll = $rollInput ? pokelar_battle_combat_roll($rollInput, $state, $participant, $vitals) : null;
     }
     $state['pending'][$request] = ['id'=>$request,'key'=>$participant['key'],'trainerId'=>$owner,
         'kind'=>$kind,'label'=>$label,'note'=>pokelar_battle_text($body['note'] ?? '',500),'targets'=>$targets,
-        'roll'=>$roll,'move'=>$move,'module'=>$module,'inventoryId'=>$inventory,'quantity'=>$quantity,'reactionTo'=>$reactionTo];
+        'roll'=>$roll,'move'=>$move,'module'=>$module,'inventoryId'=>$inventory,'quantity'=>$quantity,'reactionTo'=>$reactionTo, 'reactionRule'=>$reactionRule, 'originalTargets'=>$targets, 'captureBall'=>$kind === 'capture' ? $item['item_name'] : null];
     return ['kind'=>'submit','label'=>$label,'trainerId'=>$owner,'public'=>false,'key'=>$participant['key'],'roll'=>$roll];
 }
 
@@ -871,44 +1072,67 @@ function pokelar_battle_normalize_staged_damage(array $staged): array
 {
     $details = $staged['details'] ?? [];
     if (isset($details['damageRoll']) && array_key_exists('effect',$details)) {
-        $staged['damage'] = pokelar_battle_damage_on_hit($details['damageRoll'],$details['effect']);
+        $damage = pokelar_battle_damage_on_hit($details['damageRoll'],$details['effect']);
+        $staged['damage'] = $damage > 0 ? max(1,$damage - ($details['weatherReduction'] ?? 0)) : 0;
     }
     return $staged;
 }
 
-function pokelar_battle_damage(PDO $pdo, array $victim, array $move, array $rollInput, array $body, array $state, ?array $source): array
+function pokelar_battle_damage(PDO $pdo, array $victim, array $move, array $rollInput, array $body, array $state, ?array $source, array $accuracy = [], ?array $ladder = null): array
 {
     $details = [];
-    $category = pokelar_slug((string) ($move['category'] ?? ''));
     $support = pokelar_battle_is_support($move);
     $pokemon = pokelar_admin_fetch_single_pokemon($pdo,$victim['pokemonId']);
     if (!$pokemon) throw new DomainException('Bersaglio non disponibile.');
-    $physical = !in_array($category,['special','speciale'],true);
-    $defense = $pokemon['derived'][$physical ? 'defense' : 'specialDefense'] ?? 0;
-    if (isset($rollInput['beforeDefense'])) {
-        $before = pokelar_battle_int($rollInput['beforeDefense'],0,100);
-        $modifiers = [];
-        foreach (['situational','stab','critical'] as $modifier) {
-            $modifiers[$modifier] = pokelar_battle_int($rollInput[$modifier] ?? 0,-50,50);
-        }
-        $attacker = !empty($source['pokemonId']) ? pokelar_admin_fetch_single_pokemon($pdo,$source['pokemonId']) : null;
+    $rules = pokelar_battle_move_rules($pdo,$move);
+    $field = pokelar_battle_damage_defense($state,$move,$rules,$pokemon);
+    $defense = $field['defense'];
+    $attacker = !empty($source['pokemonId']) ? pokelar_admin_fetch_single_pokemon($pdo,$source['pokemonId']) : null;
+    $base = pokelar_battle_formula_pool($move['damageFormula'] ?? null,pokelar_battle_effective_pokemon($attacker ?? []),$rules['power'] ?? null);
+    $fixed = pokelar_battle_fixed_damage($rules);
+    if ($fixed !== null && !$support) {
+        $effect = ($rules['slug'] ?? '') === 'sonic-boom' ? 0 :
+            pokelar_type_modifier((string) $move['type'],(string) $pokemon['types'],$pokemon['battleProfile']['typeOverrides'] ?? []);
+        $details = ['fixedDamage'=>$fixed,'effect'=>$effect];
+        return ['damage'=>$effect === null ? 0 : max(1,$fixed + $effect),'details'=>$details];
+    }
+    if ($base !== null || isset($rollInput['beforeDefense'])) {
+        $before = $ladder['before'] ?? (isset($rollInput['beforeDefense']) ? pokelar_battle_int($rollInput['beforeDefense'],0,100) : $base);
+        $modifiers = pokelar_battle_damage_bonuses($move,$rules,$attacker ?? [],$accuracy);
+        if ($field['dice']) $modifiers['meteo'] = $field['dice'];
+        $modifiers['situational'] = pokelar_battle_int($rollInput['situational'] ?? 0,-50,50);
         $technician = pokelar_battle_technician_dice($pdo,$move,$attacker ?? []);
         if ($technician) $modifiers['tecnico'] = $technician;
-        $pool = $before + array_sum($modifiers) - $defense;
-        if ($pool <= 0 && ($rollInput['mode'] ?? '') === 'digital') {
-            throw new DomainException('Riserva esaurita: registra i dadi o i successi dopo aver risolto l’eventuale Chance Die al tavolo.');
+        $modifiers = $ladder['modifiers'] ?? $modifiers;
+        $fullPool = min(100,max(1,$before + array_sum($modifiers) - $defense));
+        $rollInput['pool'] = max(0,$fullPool - ($ladder['roll']['pool'] ?? 0));
+        if ($ladder !== null) {
+            if ($rollInput['mode'] !== $ladder['roll']['mode']) throw new DomainException('Usa lo stesso metodo di tiro per tutti i bersagli.');
+            if ($rollInput['pool'] === 0) {
+                $rollInput['faces'] = [];
+                $rollInput['successes'] = 0;
+            }
         }
-        if ($pool > 0 || ($rollInput['mode'] ?? '') !== 'physical') $rollInput['pool'] = max(0,$pool);
+        $details['beforeDefense'] = $before;
         $details['defense'] = $defense;
         $details['poolModifiers'] = $modifiers;
     }
-    $result = pokelar_battle_combat_roll($rollInput, $state, $source, $source ? pokelar_battle_vitals($pdo, $source) : null, true);
+    $result = pokelar_battle_combat_roll($rollInput,$state,$source,$source ? pokelar_battle_vitals($pdo,$source) : null,true);
+    if ($ladder !== null) {
+        if ($result['successes'] > $result['pool']) throw new DomainException('I successi aggiuntivi superano i dadi da tirare.');
+        $details['additionalDice'] = $result['pool'];
+        $result['pool'] += $ladder['roll']['pool'];
+        $result['successes'] += $ladder['roll']['successes'];
+        $result['faces'] = array_merge($ladder['roll']['faces'],$result['faces']);
+    }
     $effect = pokelar_type_modifier((string) ($move['type'] ?? $body['attackType'] ?? ''),(string) $pokemon['types'],
         $pokemon['battleProfile']['typeOverrides'] ?? [],!$support);
     if (array_key_exists('effectOverride',$body)) {
         $effect = $body['effectOverride'] === 'immune' ? null : pokelar_battle_int($body['effectOverride'],-2,2);
     }
     $damage = $support ? 0 : pokelar_battle_damage_on_hit($result,$effect);
+    if ($damage > 0) $damage = max(1,$damage - $field['reduction']);
+    $details['weatherReduction'] = $field['reduction'];
     $details['damageRoll'] = $result;
     $details['effect'] = $effect;
     return ['damage'=>$damage, 'details'=>$details];
@@ -918,7 +1142,8 @@ function pokelar_battle_turn_order(array $participants): array
 {
     $active = array_filter($participants, static fn(array $entry): bool => !empty($entry['active']));
     uasort($active, static fn(array $a, array $b): int => (($a['turnOrder'] ?? PHP_INT_MAX) <=> ($b['turnOrder'] ?? PHP_INT_MAX))
-        ?: (($b['initiative'] ?? -100) <=> ($a['initiative'] ?? -100)));
+        ?: (($b['initiative'] ?? -100) <=> ($a['initiative'] ?? -100))
+        ?: (($b['initiativeBase'] ?? -100) <=> ($a['initiativeBase'] ?? -100)));
     return array_keys($active);
 }
 
@@ -938,7 +1163,10 @@ function pokelar_battle_stage_move_roll(PDO $pdo, int $battleId, array &$state, 
         if (isset($move['roll']) && $move['targets']) throw new DomainException('Precisione già registrata.');
         if (!isset($move['roll'])) {
             $minimum = pokelar_battle_accuracy_minimum($pdo,$battleId,$state,$move['key']);
-            $roll = pokelar_battle_accuracy($body['roll'] ?? null,$minimum,$state,$source,$source ? pokelar_battle_vitals($pdo,$source) : null);
+            $attacker = !empty($source['pokemonId']) ? pokelar_admin_fetch_single_pokemon($pdo,$source['pokemonId']) : null;
+            $catalogMove = $move['move'] ?? [];
+            $roll = pokelar_battle_accuracy($body['roll'] ?? null,$minimum,$state,$source,$attacker ? pokelar_battle_effective_pokemon($attacker) : null,
+                pokelar_battle_move_rules($pdo,$catalogMove),$catalogMove);
             $state['pending'][$id]['roll'] = $roll;
             $entry['roll'] = $roll;
             $entry['trainerId'] = $move['trainerId'];
@@ -946,35 +1174,86 @@ function pokelar_battle_stage_move_roll(PDO $pdo, int $battleId, array &$state, 
         if (!$move['targets']) $state['pending'][$id]['targets'] = [$target];
         return $entry + ['label'=>'Precisione · '.$move['label']];
     }
+    pokelar_battle_check_reaction_order($state,$move);
+    if (array_filter($state['pending'],static fn(array $item): bool => ($item['reactionTo'] ?? null) === $id &&
+        ($item['reactionRule']['timing'] ?? '') === 'early')) {
+        throw new DomainException('Risolvi prima le Reazioni all’azione.');
+    }
     if (empty($move['roll']['passed'])) throw new DomainException('Serve un tiro di precisione riuscito prima del danno.');
     if (pokelar_battle_pending_responses($state,$id,$target)) throw new DomainException('Risolvi prima la difesa di questo bersaglio.');
     if (!empty($move['responsesByTarget'][$target]['passed'])) throw new DomainException('La risposta riuscita sostituisce il tiro di danno.');
     if (pokelar_battle_is_support($move['move'] ?? [])) throw new DomainException('Questa mossa di supporto non infligge danno.');
     if (isset($move['damageByTarget'][$target])) throw new DomainException('Danno già registrato per questo bersaglio.');
+    $catalog = $move['move'] ?? [];
+    $rules = pokelar_battle_move_rules($pdo,$catalog);
+    $fixed = pokelar_battle_fixed_damage($rules);
+    $ladder = $move['damageLadder'] ?? null;
+    $progressive = $fixed === null && (count($move['targets']) > 1 || $ladder !== null);
+    if ($progressive) {
+        $victim = pokelar_admin_fetch_single_pokemon($pdo,$state['participants'][$target]['pokemonId']) ?? [];
+        $targetDefense = pokelar_battle_damage_defense($state,$catalog,$rules,$victim)['defense'];
+        foreach ($move['targets'] as $other) {
+            if ($other === $target || isset($move['damageByTarget'][$other]) || !empty($move['responsesByTarget'][$other]['passed'])) continue;
+            $otherId = $state['participants'][$other]['pokemonId'] ?? null;
+            $otherPokemon = $otherId ? pokelar_admin_fetch_single_pokemon($pdo,$otherId) : null;
+            if ($otherPokemon && pokelar_battle_damage_defense($state,$catalog,$rules,$otherPokemon)['defense'] > $targetDefense) {
+                throw new DomainException('Risolvi prima i bersagli con la Difesa più alta.');
+            }
+        }
+    }
     $input = $body['roll'] ?? null;
-    if (!is_array($input) || !isset($input['mode']) ||
+    if ($fixed === null && (!is_array($input) || !isset($input['mode']) ||
         ($input['mode'] === 'successes' ? !isset($input['successes']) :
-            !isset($input['beforeDefense']) && ($input['pool'] ?? 0) <= 0)) {
+            $ladder === null && !isset($input['beforeDefense']) && ($input['pool'] ?? 0) <= 0))) {
         throw new DomainException('Registra un tiro di danno.');
     }
-    $damage = pokelar_battle_damage($pdo, $state['participants'][$target], $move['move'] ?? [], $input, $body, $state, $source);
+    $damage = pokelar_battle_damage($pdo,$state['participants'][$target],$catalog,$input ?? [],$body,$state,$source,$move['roll'],$ladder);
+    if ($progressive) {
+        $details = $damage['details'];
+        if (!isset($details['beforeDefense'])) throw new DomainException('Indica la riserva prima della Difesa per il danno ad area.');
+        $state['pending'][$id]['damageLadder'] = ['before'=>$details['beforeDefense'],'modifiers'=>$details['poolModifiers'],'roll'=>$details['damageRoll']];
+    }
     $state['pending'][$id]['damageByTarget'][$target] = $damage;
     return $entry + ['label'=>'Danno · '.$move['label'], 'details'=>$damage['details'] + ['damage'=>$damage['damage']]];
 }
 
-function pokelar_battle_accuracy(mixed $input, int $minimum, array $state, ?array $participant, ?array $vitals): array
+function pokelar_battle_accuracy(mixed $input, int $minimum, array $state, ?array $participant, ?array $vitals, array $rules = [], array $move = []): array
 {
     if (!is_array($input) || !isset($input['mode']) || ($input['mode'] === 'successes' && !isset($input['successes']))) {
         throw new DomainException('Registra il tiro di precisione dopo aver scelto mossa e bersaglio.');
+    }
+    $formula = $move['accuracyFormula'] ?? null;
+    $base = pokelar_battle_formula_pool($formula,$vitals ?? [],$rules['power'] ?? null);
+    if ($base !== null) {
+        $input['pool'] = min(100,$base);
+        $input['formula'] = $formula;
     }
     $input['difficulty'] = max($minimum,pokelar_battle_int($input['difficulty'] ?? $minimum,1,100));
     if (($input['mode'] === 'digital' || $input['mode'] === 'physical') && ($input['pool'] ?? 0) <= 0) {
         throw new DomainException('Indica una riserva di precisione o registra i successi ottenuti al tavolo.');
     }
-    return pokelar_battle_combat_roll($input, $state, $participant, $vitals);
+    $roll = pokelar_battle_combat_roll($input,$state,$participant,$vitals);
+    $penalty = trim((string) ($rules['accuracy_penalty'] ?? ''));
+    $weather = pokelar_battle_weather($state);
+    switch ($rules['slug'] ?? '') {
+        case 'thunder':
+        case 'hurricane':
+            if ($weather === 'pioggia') $penalty = '0';
+            if ($weather === 'sole-cocente') $penalty = '4';
+            break;
+        case 'blizzard':
+            if (in_array($weather,['neve','bufera'],true)) $penalty = '0';
+            if ($weather === 'sole-cocente') $penalty = '4';
+            break;
+    }
+    if (preg_match('/^[−-]?(\d+)$/u',$penalty,$match) && empty($roll['chanceDie'])) {
+        $roll['accuracyPenalty'] = min(100,(int) $match[1]);
+        $roll['passed'] = pokelar_battle_effective_successes($roll) >= $roll['difficulty'];
+    }
+    return $roll;
 }
 
-function pokelar_battle_resolve(PDO $pdo, array &$state, array $body, string $status): array
+function pokelar_battle_resolve(PDO $pdo, array &$state, array $body, string $status, int $battleId): array
 {
     $id = $body['pendingId'] ?? '';
     $pending = is_string($id) ? ($state['pending'][$id] ?? null) : null;
@@ -985,9 +1264,10 @@ function pokelar_battle_resolve(PDO $pdo, array &$state, array $body, string $st
     if (!in_array($decision,['confirm','cancel','fail'],true)) throw new DomainException('Esito non valido.');
     $target = $body['targetKey'] ?? ($pending['targets'][0] ?? '');
     $move = ($pending['kind'] ?? '') === 'move';
-    $countsAction = $decision !== 'cancel' && ($move || !empty($body['countsAction']));
+    $countsAction = $decision !== 'cancel' && ($move || ($pending['kind'] ?? '') === 'capture' || !empty($body['countsAction']));
     $defended = false;
     $stagedDamage = null;
+    if ($pending && $decision !== 'cancel') pokelar_battle_check_reaction_order($state,$pending);
     if ($move && $decision !== 'cancel') {
         if (!is_string($target) || !in_array($target, $pending['targets'], true)) throw new DomainException('Seleziona un bersaglio della mossa.');
         if (!isset($pending['roll'])) throw new DomainException('Registra prima il tiro di precisione.');
@@ -1005,7 +1285,9 @@ function pokelar_battle_resolve(PDO $pdo, array &$state, array $body, string $st
     }
     if ($pending) {
         if (array_filter($state['pending'],static fn(array $item) =>
-            ($item['reactionTo'] ?? null) === $id && ($decision === 'cancel' || !$move || $item['key'] === $target))) {
+            ($item['reactionTo'] ?? null) === $id &&
+            ($decision === 'cancel' || ($item['reactionRule']['timing'] ?? '') === 'early' ||
+                (($item['reactionRule']['timing'] ?? '') !== 'late' && (!$move || $item['key'] === $target))))) {
             throw new DomainException('Risolvi prima le risposte difensive in attesa.');
         }
         $remaining = array_values(array_diff($pending['targets'], is_string($target) ? [$target] : []));
@@ -1022,6 +1304,9 @@ function pokelar_battle_resolve(PDO $pdo, array &$state, array $body, string $st
     $name = pokelar_battle_text($body['label'] ?? '',120) ?: ($pending['label'] ?? 'Azione al tavolo');
     $entry = ['kind'=>'resolve','label'=>$name,'trainerId'=>$source['trainerId'] ?? null,'key'=>$key,'public'=>!empty($body['public']),
         'decision'=>$decision,'countsAction'=>$countsAction && empty($pending['counted']),'actionKind'=>$pending['kind'] ?? 'other',
+        'actionMoveId'=>$pending['move']['id'] ?? null,
+        'actionReaction'=>$pending['reactionTo'] ?? null,'actionTargets'=>$pending['originalTargets'] ?? $pending['targets'] ?? [],
+        'actionTurn'=>(int) ($state['turnSequence'] ?? 0),
         'note'=>pokelar_battle_text($body['note'] ?? '',1000),'roll'=>$pending['roll'] ?? null];
     if (empty($body['public'])) $entry['public'] = false;
     if ($decision === 'cancel') return $entry;
@@ -1047,19 +1332,46 @@ function pokelar_battle_resolve(PDO $pdo, array &$state, array $body, string $st
         if (!is_array($body['roll'])) throw new DomainException('Tiro non valido.');
         $entry['roll'] = pokelar_battle_combat_roll($body['roll'], $state, $source, $source ? pokelar_battle_vitals($pdo, $source) : null);
     }
-    if (!empty($body['consume']) && isset($pending['inventoryId'])) {
-        $entry['details']['usedItem'] = pokelar_battle_resolve_inventory($pdo,$pending['trainerId'],$pending['inventoryId'],$pending['quantity']);
+    if (($pending['kind'] ?? '') === 'capture') {
+        if ($decision === 'confirm') {
+            $entry['details'] = pokelar_battle_resolve_capture($pdo,$state,$pending,$body);
+            $entry['label'] .= ' · '.$entry['details']['captureResult'];
+        }
+        return $entry;
     }
     if ($decision === 'fail') return $entry;
+    $usedRule = [];
+    if (($pending['kind'] ?? '') === 'item' && isset($pending['inventoryId'])) {
+        $item = $pdo->prepare('SELECT item_name FROM trainer_inventory WHERE id=? AND trainer_id=?');
+        $item->execute([$pending['inventoryId'],$pending['trainerId']]);
+        $usedRule = pokelar_battle_healing_rule((string) $item->fetchColumn());
+        if (!empty($usedRule['unofficial']) && !empty($state['official'])) {
+            throw new DomainException('Questo strumento non è consentito nelle lotte ufficiali.');
+        }
+    }
+    if ((!empty($body['consume']) || ($decision === 'confirm' && $usedRule)) && isset($pending['inventoryId'])) {
+        $units = $usedRule && empty($usedRule['healingUnits']) ? 1 : $pending['quantity'];
+        $entry['details']['usedItem'] = pokelar_battle_resolve_inventory($pdo,$pending['trainerId'],$pending['inventoryId'],$units);
+    }
     if (($pending['kind'] ?? '') === 'deploy') {
         if (!$source || $source['trainerId'] !== $pending['trainerId']) throw new DomainException('Schieramento non disponibile.');
         [$pokemon,$existing] = pokelar_battle_deploy_candidate($pdo,$state['participants'],$pending['trainerId'],$pending['deployPokemonId']);
-        if ($existing !== null) {
-            $state['participants'][$existing]['active'] = true;
-        } else {
-            $newKey = bin2hex(random_bytes(8));
-            $state['participants'][$newKey] = pokelar_battle_participant($newKey,$pokemon,'pokemon',$source['team'],false,true);
+        $entering = $existing ?? bin2hex(random_bytes(8));
+        if ($existing === null) {
+            $state['participants'][$entering] = pokelar_battle_participant($entering,$pokemon,'pokemon',$source['team'],false,true);
         }
+        $state['participants'][$entering]['active'] = true;
+        $state['participants'][$entering]['readyRound'] = $state['round'] + 1;
+        pokelar_battle_validate_official_lineup($state);
+        $cost = pokelar_battle_lineup_cost($state,(int) $source['trainerId'],1);
+        if ($cost) {
+            $entry['key'] = pokelar_battle_trainer_action_key($state,$source);
+            if (pokelar_battle_accuracy_minimum($pdo,$battleId,$state,$entry['key']) + $cost - 1 > 5) {
+                throw new DomainException('L’Allenatore ha esaurito le azioni per schierare il Pokémon.');
+            }
+        }
+        $entry['actionCost'] = $cost;
+        $entry['countsAction'] = $cost > 0;
         return $entry;
     }
     if (!empty($pending['module']) && ($state['moduleRules'][$pending['module']] ?? 'approval') !== 'blocked') {
@@ -1084,17 +1396,13 @@ function pokelar_battle_resolve(PDO $pdo, array &$state, array $body, string $st
         }
         return $entry;
     }
-    if (!empty($body['captured']) && ($pending['kind'] ?? '') === 'capture' && $victim && $victim['pokemonId']) {
-        pokelar_battle_capture($pdo,$victim['pokemonId'],$pending['trainerId'],!empty($body['reserve']),
-            isset($body['happiness']) ? pokelar_battle_int($body['happiness'],0,5) : null,
-            isset($body['loyalty']) ? pokelar_battle_int($body['loyalty'],0,5) : null);
-        $state['participants'][$target]['active'] = false;
-        $entry['details']['captured'] = true;
-    }
-    if ((!$victim || !$victim['pokemonId']) && ($stagedDamage || isset($body['damageRoll']) || isset($body['damage']) || isset($body['heal']))) {
+    $moveRules = $move ? pokelar_battle_move_rules($pdo,$pending['move'] ?? []) : [];
+    $moveHealing = $move ? pokelar_battle_move_healing($state,$moveRules) : null;
+    $activateHeal = $moveHealing !== null && !empty($body['activateHealing']);
+    if ((!$victim || !$victim['pokemonId']) && ($stagedDamage || $usedRule || $activateHeal || isset($body['damageRoll']) || isset($body['damage']) || isset($body['heal']))) {
         throw new DomainException('Seleziona il Pokémon che riceve il danno o la cura.');
     }
-    if ($victim && $victim['pokemonId'] && ($stagedDamage || isset($body['damageRoll']) || isset($body['damage']) || isset($body['heal']))) {
+    if ($victim && $victim['pokemonId'] && ($stagedDamage || $usedRule || $activateHeal || isset($body['damageRoll']) || isset($body['damage']) || isset($body['heal']))) {
         $damage = isset($body['damage']) ? pokelar_battle_int($body['damage'],0,999) : 0;
         if (isset($body['damageRoll'])) {
             if (!is_array($body['damageRoll'])) throw new DomainException('Tiro di danno non valido.');
@@ -1108,12 +1416,66 @@ function pokelar_battle_resolve(PDO $pdo, array &$state, array $body, string $st
             $entry['details'] = array_merge($entry['details'] ?? [], $stagedDamage['details']);
         }
         $heal = isset($body['heal']) ? pokelar_battle_int($body['heal'],0,999) : 0;
+        $targetCard = pokelar_admin_fetch_single_pokemon($pdo,$victim['pokemonId']);
+        if (!$targetCard) throw new DomainException('Bersaglio non disponibile.');
+        if (!empty($body['holdBackDamage'])) $damage = intdiv($damage,2);
+        if (!empty($usedRule['healingUnits'])) $heal = $pending['quantity'];
+        $conditions = $targetCard ? pokelar_battle_statuses((string) $targetCard['statusCondition']) : [];
+        if (!empty($usedRule['revive'])) {
+            if (($targetCard['hpCurrent'] ?? 0) !== 0) throw new DomainException('Il Revitalizzante serve a un Pokémon svenuto.');
+            $heal = 1;
+        }
+        if (!empty($usedRule['full'])) $heal = max(0,$targetCard['hpMax'] - $targetCard['hpCurrent']);
+        if (!$move && $heal && ($pending['kind'] ?? '') === 'item' && !$usedRule && empty($body['consume'])) {
+            throw new DomainException('Registra le unità dello strumento curativo.');
+        }
+        if (!empty($usedRule['conditions']) || !empty($usedRule['allConditions'])) {
+            $remaining = array_filter($conditions,static fn(string $condition): bool =>
+                empty($usedRule['allConditions']) && !in_array(pokelar_battle_status_key($condition),$usedRule['conditions'] ?? [],true));
+            pokelar_battle_apply_status($pdo,$state,$victim['key'],$targetCard,implode(', ',$remaining));
+        }
+        if ($moveHealing !== null) {
+            $heal = $activateHeal ? $moveHealing : 0;
+            if ($activateHeal && $source) {
+                $vitals = pokelar_battle_vitals($pdo,$source,true);
+                if (!$vitals || $vitals['willCurrent'] < 1) throw new DomainException('La mossa richiede 1 punto Volontà per curare.');
+                $will = $vitals['willCurrent'] - 1;
+                $pdo->prepare('UPDATE trainer_pokemon SET will_current=? WHERE id=?')->execute([$will,$source['pokemonId']]);
+                $state['will'][$source['key']]['spentLast'] = $will === 0;
+                $entry['details']['healingWill'] = 1;
+                if ($heal === 5) $usedRule['full'] = true;
+            }
+        }
+        if ($heal > 0 && empty($usedRule['full'])) {
+            $prior = $state['healing'][$victim['key']] ?? 0;
+            $heal = min($heal,max(0,3-$prior),max(0,($targetCard['hpMax'] ?? 0)-($targetCard['hpCurrent'] ?? 0)));
+            $state['healing'][$victim['key']] = $prior+$heal;
+        }
         $entry['details']['damage'] = $damage;
         $entry['details']['healing'] = $heal;
         $entry['applied'] = pokelar_battle_apply_hp($pdo,$victim['pokemonId'],$heal-$damage);
     }
+    if ($move && !empty($pending['move']['moveId']) && $victim && !empty($victim['pokemonId']) &&
+        (!$stagedDamage || ($stagedDamage['details']['effect'] ?? null) !== null) && (empty($body['skipAdditionalEffects']) || ($moveRules['slug'] ?? '') === 'rest') &&
+        (($moveRules['slug'] ?? '') !== 'rest' || $activateHeal)) {
+        $effect = pokelar_battle_extra_status($pdo,$state,$pending['move'],$victim);
+        if ($effect) $entry['details']['additionalStatus'] = $effect;
+    }
     if (!empty($body['withdraw']) && $source) $state['participants'][$key]['active'] = false;
-    if (!empty($body['activate']) && $victim && $victim['trainerId'] === ($source['trainerId'] ?? null)) $state['participants'][$target]['active'] = true;
+    if (!empty($body['activate']) && $victim && $victim['trainerId'] === ($source['trainerId'] ?? null)) {
+        $state['participants'][$target]['active'] = true;
+        $state['participants'][$target]['readyRound'] = $state['round'] + 1;
+    }
+    if ($source && $source['trainerId'] && in_array($pending['kind'] ?? '',['switch','withdraw'],true)) {
+        $cost = pokelar_battle_lineup_cost($state,(int) $source['trainerId'],$pending['kind'] === 'switch' ? 2 : 1);
+        $entry['key'] = pokelar_battle_trainer_action_key($state,$source);
+        if ($cost && pokelar_battle_accuracy_minimum($pdo,$battleId,$state,$entry['key']) + $cost - 1 > 5) {
+            throw new DomainException('L’Allenatore ha esaurito le azioni per il cambio.');
+        }
+        $entry['actionCost'] = $cost;
+        $entry['countsAction'] = $cost > 0;
+    }
+    pokelar_battle_validate_official_lineup($state);
     return $entry;
 }
 

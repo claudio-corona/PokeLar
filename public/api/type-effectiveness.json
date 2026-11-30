@@ -15,6 +15,6 @@
   "ghost":    {"name":"Spettro","weak":["ghost","dark"],"resist":["poison","bug"],"immune":["normal","fighting"]},
   "dragon":   {"name":"Drago","weak":["ice","dragon","fairy"],"resist":["fire","water","electric","grass"],"immune":[]},
   "dark":     {"name":"Buio","weak":["fighting","bug","fairy"],"resist":["ghost","dark"],"immune":["psychic"]},
-  "steel":    {"name":"Acciaio","weak":["fire","fighting","ground"],"resist":["normal","grass","ice","flying","psychic","bug","rock","dragon","steel","fairy"],"immune":["poison"]},
+  "steel":    {"name":"Acciaio","weak":["fire","fighting","ground"],"resist":["normal","grass","ice","bug","rock","dragon","steel","fairy"],"immune":["poison"]},
   "fairy":    {"name":"Folletto","weak":["poison","steel"],"resist":["fighting","bug","dark"],"immune":["dragon"]}
 }
