@@ -763,14 +763,12 @@ if ($route === '/dice/logs') {
 // GET /api/archive/my & POST /api/archive/{id}/copy
 if ($method === 'GET' && $route === '/archive/my') {
     $user = pokelar_require_auth($pdo, $cfg);
-    $master = $user['role'] === 'master';
+    header('Cache-Control: private, no-store');
+    header('Vary: Authorization');
     $trainerId = (int) ($user['trainer_id'] ?? 0);
-    $rows = pokelar_accessible_archive_documents($pdo, $trainerId, $master);
-    $docs = array_map(
-        static fn(array $row): array => pokelar_archive_document_payload($row, $master),
-        $rows
-    );
-    $folders = pokelar_accessible_archive_folders($pdo, $trainerId, $master);
+    $rows = pokelar_accessible_archive_documents($pdo, $trainerId);
+    $docs = array_map('pokelar_archive_document_payload', $rows);
+    $folders = pokelar_accessible_archive_folders($pdo, $trainerId);
     pokelar_json(200, ['ok' => true, 'documents' => $docs, 'folders' => $folders]);
 }
 
@@ -792,7 +790,7 @@ if ($method === 'POST' && preg_match('#^/archive/(\d+)/copy$#', $route, $m)) {
             $pdo->rollBack();
             pokelar_json(404, ['ok' => false, 'error' => 'Documento sorgente non trovato.']);
         }
-        if (!pokelar_can_access_archive($pdo, $user, $src, true)) {
+        if (empty(pokelar_accessible_archive_documents($pdo, $callerTid, $srcId)[0]['can_share'])) {
             $pdo->rollBack();
             pokelar_json(403, ['ok' => false, 'error' => 'Condivisione del documento ARCHIVE non autorizzata.']);
         }
