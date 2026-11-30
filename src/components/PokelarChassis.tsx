@@ -566,8 +566,20 @@ export function PokelarChassis({
     finally { setIsTransferringPkmn(false); }
   };
 
-  return (
-    <div className={frameless ? "w-full flex-1 flex flex-col" : "w-full max-w-5xl mx-auto py-1 sm:py-4"}>
+  const battleBoard = battle && <div hidden={Boolean(visibleScreen)}>
+    <BattlePlayer battle={battle} suspended={Boolean(visibleScreen)} installed={installedModuleIds.map((id) => id === 'NERO' ? 'ROCKET' : id)
+      .filter((id) => mapModuleIdToScreenApp(id) !== 'home')}
+      onModule={(id, target) => {
+        const screen = mapModuleIdToScreenApp(id);
+        setBattleModule({ screen, target });
+        setScreenApp(screen);
+      }} />
+  </div>;
+  return (<>
+    {battleBoard}
+    {(!battle || visibleScreen) && <div className={frameless ? "w-full flex-1 flex flex-col" : "w-full max-w-5xl mx-auto py-1 sm:py-4"}>
+      {battle && <button type="button" onClick={() => { setBattleModule(undefined); setScreenApp('home'); }}
+        className="mb-3 rounded-lg border border-cyan-500/40 bg-slate-900 px-3 py-2 font-mono text-sm text-cyan-200">← Torna al combattimento</button>}
       {/* Top action row: Enlarge/Minimize Screen toggle & Flip PokéLar (Desktop only) */}
       {!frameless && (
         <div className="flex items-center justify-between mb-4 px-1">
@@ -916,13 +928,6 @@ export function PokelarChassis({
 
               {/* Dynamic Screen App Content */}
               <div className={`relative z-10 flex-1 py-3 ${frameless ? '' : battle ? 'overflow-y-auto max-h-[67dvh]' : isScreenExpanded ? 'overflow-y-auto min-h-[460px]' : 'overflow-y-auto max-h-[340px]'}`}>
-                {battle && !visibleScreen && <BattlePlayer battle={battle} installed={installedModuleIds
-                  .map((id) => id === 'NERO' ? 'ROCKET' : id).filter((id) => mapModuleIdToScreenApp(id) !== 'home')}
-                  onModule={(id,target) => {
-                    const screen = mapModuleIdToScreenApp(id);
-                    setBattleModule({screen,target});
-                    setScreenApp(screen);
-                  }} />}
                 {visibleScreen === 'home' && (
                   <div className="space-y-2.5">
                     {/* ALLARME SICUREZZA WILD (DEX + RADAR) SE ATTIVO */}
@@ -3305,6 +3310,6 @@ export function PokelarChassis({
       )}
       {progression && <ProgressionPanel title={`Progressione · ${progression.name}`} pokemonId={progression.id}
         onClose={() => setProgression(undefined)} onChanged={onRefreshTrainerStatus} />}
-    </div>
-  );
+    </div>}
+  </>);
 }

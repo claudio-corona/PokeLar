@@ -7,15 +7,18 @@ export type Roll = { mode: 'digital' | 'physical' | 'successes'; pool: number; d
   willRerollFace?: number; willReroll?: { from: number; to: number }; willFate?: boolean; chanceDie?: boolean };
 export type BattleWill = { current: number; max: number; pain: number; painIgnored: number; spentLast: boolean; able: boolean;
   roundMode: 'reroll' | 'fate' | null };
-export type Combatant = { key: string; team: string; trainerId?: number; pokemonId?: number; isPokemon?: boolean; active: boolean; initiative: number | null;
+export type Combatant = { key: string; team: string; trainerId?: number; pokemonId?: number; isPokemon?: boolean; active: boolean; initiative: number | null; turnOrder?: number;
   publicName: string; owner?: string; photo?: string; appearance?: string; visible?: boolean; own: boolean; name?: string;
-  pokemon?: PokemonMember; modifiers?: string[]; will?: BattleWill };
+  pokemon?: PokemonMember; hp?: { current: number; max: number };
+  trainerSkills?: Record<string, { name: string; formula: string; pool: number }>; modifiers?: string[]; will?: BattleWill };
 export const isSupportMove = (category?: string) => ['support','supporto','status','stato'].includes(category?.trim().toLowerCase() ?? '');
 
 export type Pending = { id: string; key: string; trainerId: number; kind: string; label: string; note: string; targets: string[];
   roll?: Roll; damageByTarget?: Record<string, { damage: number; details: { damageRoll: Roll; effect: number | null } }>; move?: NonNullable<PokemonMember['moves']>[number]; module?: string; reactionTo?: string; inventoryId?: number; deployPokemonId?: number;
-  accuracyLocked?: boolean; counted?: boolean };
+  accuracyLocked?: boolean; counted?: boolean; defenseOptions?: string[]; abilityDice?: number;
+  responsesByTarget?: Record<string, { kind: string; passed: boolean; roll?: Roll }> };
 export type BattleRosterMember = Pick<PokemonMember, 'name' | 'species' | 'dexNumber' | 'spriteUrl' | 'isReserve' | 'hpCurrent' | 'hpMax'> & { dbId: number };
+export type IncomingAttack = { id: string; label: string; targetKey?: string; attacker?: string; accuracy?: number; options?: string[] };
 export type FieldEffect = { key: string; name: string; kind: string; rounds: number | null; team: string; secret: boolean };
 export type BattleEvent = { round: number; kind: string; label: string; key?: string; time: string; note?: string; roll?: Roll;
   decision?: string; countsAction?: boolean; applied?: { before: number; after: number; delta: number }; details?: Record<string, unknown>;
@@ -24,7 +27,7 @@ export type BattleHeader = { id: number; name: string; status: 'draft' | 'active
 export type Battle = BattleHeader & { revision: number; events: BattleEvent[]; state: {
   round: number; participants: Combatant[]; effects: FieldEffect[] | Record<string, FieldEffect>; pending: Pending[];
   activeKey: string | null; allowNormal: boolean; description: string; notes?: string; registerDex?: boolean; location: string; outcome: string;
-  moduleRules: Record<string, string>; awards?: Record<string, number>; moduleGrants?: string[]; reactable?: {id: string; label: string}[]; inventory?: BorsaItem[];
+  moduleRules: Record<string, string>; awards?: Record<string, number>; moduleGrants?: string[]; reactable?: IncomingAttack[]; inventory?: BorsaItem[];
   roster?: BattleRosterMember[];
 } };
 export const statuses = { draft: 'Preparato', active: 'Attivo', paused: 'In pausa', ended: 'Concluso' };

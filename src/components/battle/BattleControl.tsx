@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Check, Crosshair, Dices, Flag, Play, Plus, Shield, Swords, Trash2 } from 'lucide-react';
+import { Check, Dices, Flag, Minus, Play, Plus, Shield, Swords, Trash2, Zap } from 'lucide-react';
 import { apiRequest } from '../../services/apiClient';
 import { fetchAdminAllPokemon, fetchAdminLocations } from '../../services/cloudDbClient';
 import type { AdminTrainerListRow } from '../../types/pokelar';
@@ -8,8 +8,10 @@ import { explainPokeroleMoveDicePool } from '../../data/encyclopediaData';
 import { getPokemonSpriteUrl } from '../../utils/pokemonHelpers';
 import { BattleActions, isRollReady, RollEditor } from './BattleActions';
 import { WillFateButton } from './BattleWill';
-import { BattleField, BattleHeaderCard, BattleLog, CombatantCard, CombatantDetails, RollLine, tacticalButton, tacticalPanel, tacticTitle } from './BattleView';
+import { BattleField, BattleHeaderCard, BattleLog, RollLine, tacticalButton, tacticalPanel, tacticTitle } from './BattleView';
 import { battleEndpoint, emptyRoll, isSupportMove, sendBattle, statuses, type Battle, type BattleHeader, type Combatant, type Pending, type Roll } from './battleModel';
+
+import { BattleBoard, BattleDialog, BattleTabs, battleParticipants } from './BattleBoard';
 
 type Run = (action: string, data?: Record<string, unknown>) => Promise<boolean>;
 
@@ -19,6 +21,10 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
   const [id,setId] = useState(0);
   const [name,setName] = useState('');
   const [selected,setSelected] = useState('');
+  const [side,setSide] = useState<'Partecipanti' | 'Campo' | 'Registro'>('Partecipanti');
+  const [overlay,setOverlay] = useState<'action' | 'manage' | 'round' | 'resolve' | 'table' | 'priority'>();
+  const [pendingId,setPendingId] = useState('');
+  const [actionKind,setActionKind] = useState<string>();
   const [error,setError] = useState('');
   const [notice,setNotice] = useState('');
   const [busy,setBusy] = useState(false);
@@ -72,10 +78,11 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
     finally { running.current=false; setBusy(false); }
   };
   const combatant = battle?.state.participants.find((entry) => entry.key === (selected || battle.state.activeKey));
-  const changeId = (next: number) => { setBattle(undefined); setSelected(''); setId(next); setError(''); setNotice(''); };
+  const availablePokemon = battle?.state.participants.filter((entry) => entry.active && entry.pokemon) ?? [];
+  const changeId = (next: number) => { setBattle(undefined); setSelected(''); setOverlay(undefined); setId(next); setError(''); setNotice(''); };
   const remove = async () => {
     if (running.current || battle?.id !== id || battle.status !== 'ended') return;
-    if (!window.confirm(`Eliminare definitivamente il combattimento «${battle.name}» e il suo registro?`)) return;
+    if (!globalThis.confirm(`Eliminare definitivamente il combattimento «${battle.name}» e il suo registro?`)) return;
     running.current = true; setBusy(true); setError(''); setNotice('');
     try {
       await apiRequest(battleEndpoint(id), { method: 'DELETE' });
@@ -97,35 +104,65 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
     {notice && <p role="status" className="text-sm text-emerald-300">{notice}</p>}
     {battle?.id === id && <div key={battle.id} className="space-y-3">
       <BattleHeaderCard battle={battle} master />
-      <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.2fr)_minmax(0,1fr)]">
-        <aside className="space-y-3">
-          <BattleLifecycle battle={battle} busy={busy} run={execute} onRemove={remove} />
-          <BattleField battle={battle} />
-          {battle.status !== 'ended' && <><BattleSettings battle={battle} run={execute} busy={busy} /><FieldControls battle={battle} run={execute} busy={busy} /></>}
-          <section className={tacticalPanel}><h4 className={tacticTitle}><Flag size={15} /> Iniziativa</h4>
-            {battle.status === 'active' && <button type="button" className={tacticalButton}
-              disabled={busy || Object.values(battle.state.pending).length > 0 || !battle.state.participants.some((entry) => entry.active)}
-              onClick={async () => { if (await execute('advance_turn')) setSelected(''); }}>Turno successivo</button>}
-            {battle.state.participants.filter((entry) => entry.active).slice().sort((a,b) => (b.initiative ?? -999)-(a.initiative ?? -999)).map((entry) =>
-              <button key={entry.key} type="button" aria-pressed={entry.key === battle.state.activeKey} className={`${tacticalButton} w-full justify-between aria-pressed:border-amber-500/60 aria-pressed:bg-amber-950/40 aria-pressed:text-amber-200`} disabled={busy} onClick={() => {
-                setSelected(entry.key);
-                if (battle.status==='active') void execute('participant',{key:entry.key,focus:true});
-              }}><span>{entry.name}{entry.key === battle.state.activeKey && ' · In turno'}</span><strong className="font-mono">{entry.initiative ?? '—'}</strong></button>)}
-          </section>
-        </aside>
-        <div className="space-y-3">
-          <section className={tacticalPanel}><h4 className={tacticTitle}><Crosshair size={16} /> Campo di battaglia</h4>
-            {[...new Set(battle.state.participants.map((entry) => entry.team))].map((team) => <div key={team} className="space-y-1">
-              <h5 className="font-mono text-xs font-bold text-violet-300">{team}</h5>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">{battle.state.participants.filter((entry) => entry.team===team).map((entry) =>
-                <CombatantCard key={entry.key} combatant={entry} master battle={battle} selected={selected===entry.key} onSelect={() => setSelected(entry.key)} />)}</div>
-            </div>)}
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/65 p-2">
+        <BattleLifecycle battle={battle} busy={busy} run={execute} onRemove={remove} />
+        {battle.status === 'active' && <>
+          <button type="button" className={tacticalButton} disabled={busy || Object.values(battle.state.pending).length > 0 || !battle.state.activeKey}
+            onClick={async () => { if (await execute('advance_turn')) setSelected(''); }}><Flag size={14} /> Turno successivo</button>
+          <button type="button" className={tacticalButton} onClick={() => setOverlay('round')}>Fine round</button>
+          <button type="button" className={tacticalButton} disabled={!availablePokemon.length} onClick={() => {
+            setSelected(combatant?.active && combatant.pokemon ? combatant.key : availablePokemon[0].key); setOverlay('priority');
+          }}><Zap size={14} /> Mosse prioritarie</button>
+          <button type="button" className={tacticalButton} onClick={() => setOverlay('table')}>Azione al tavolo</button>
+        </>}
+        {battle.status !== 'ended' && <button type="button" className={tacticalButton} disabled={busy || !battle.state.participants.some((entry) => entry.turnOrder != null)}
+          onClick={() => void execute('reorder',{automatic:true})}>Ordina per iniziativa</button>}
+      </div>
+      <div className="grid items-start gap-3 lg:grid-cols-[15rem_minmax(0,1fr)]">
+        <aside className={`${tacticalPanel} order-2 lg:order-none`}>
+          <BattleTabs label="Pannello tattico" values={['Partecipanti','Campo','Registro']} current={side} onChange={setSide} />
+          {side === 'Partecipanti' && <>
             {battle.status !== 'ended' && <AddCombatant trainers={trainers} run={execute} busy={busy} />}
+            <div className="space-y-1">
+              {battleParticipants(battle).filter((entry) => entry.active).map((entry) =>
+                <button key={entry.key} type="button" className={`${tacticalButton} w-full justify-between`} aria-pressed={entry.key === combatant?.key}
+                  onClick={() => setSelected(entry.key)}><span className="truncate">{entry.name}</span><strong className="font-mono">{entry.initiative ?? '—'}</strong></button>)}
+            </div>
+          </>}
+          {side === 'Campo' && <>
+            <BattleField battle={battle} />
+            {battle.status !== 'ended' && <><FieldControls battle={battle} run={execute} busy={busy} /><BattleSettings battle={battle} run={execute} busy={busy} /></>}
+          </>}
+          {side === 'Registro' && <BattleLog battle={battle} />}
+        </aside>
+        <div className="order-1 min-w-0 space-y-3 lg:order-none">
+          <section className={tacticalPanel}>
+            <h2 className={tacticTitle}><Swords size={16} /> Azioni in attesa <span className="rounded bg-amber-950 px-1.5 text-amber-200">{Object.values(battle.state.pending).length}</span></h2>
+            {!Object.values(battle.state.pending).length && <p className="text-xs text-slate-400">Nessuna richiesta.</p>}
+            <div className="flex flex-wrap gap-2">
+              {Object.values(battle.state.pending).filter((action) => !action.reactionTo ||
+                !Object.values(battle.state.pending).some((entry) => entry.id === action.reactionTo)).map((action) => {
+                const reactions = Object.values(battle.state.pending).filter((entry) => entry.reactionTo === action.id).length;
+                return <button type="button" key={action.id} className={tacticalButton} onClick={() => { setPendingId(action.id); setOverlay('resolve'); }}>
+                  <Swords size={14} /> {action.label}{reactions > 0 && <span className="text-amber-200"> · {reactions} {reactions === 1 ? 'risposta' : 'risposte'}</span>}
+                </button>;
+              })}
+            </div>
           </section>
-          {combatant && <div key={combatant.key} className="space-y-2"><CombatantDetails combatant={combatant} />
-            <ParticipantControls combatant={combatant} run={execute} busy={busy || battle.status==='ended'} />
-            {battle.status==='active' && combatant.active && <div className={tacticalPanel}><BattleActions battle={battle} combatant={combatant} execute={execute} busy={busy} /></div>}
-          </div>}
+          <BattleBoard battle={battle} master selected={combatant?.key} onSelect={(entry) => setSelected(entry.key)} busy={busy}
+            onReorder={battle.status !== 'ended' ? (keys) => void execute('reorder',{keys}) : undefined}
+            quickControls={(entry) => battle.status === 'ended' ? null : <>
+              <QuickControls combatant={entry} run={execute} busy={busy} />
+              <div className="flex flex-wrap gap-1">
+                {battle.status === 'active' && entry.active && <button type="button" className={tacticalButton} onClick={() => {
+                  setSelected(entry.key); setActionKind(undefined); setOverlay('action');
+                }}>{entry.pokemon ? 'Mosse e azioni' : 'Azioni allenatore'}</button>}
+                {battle.status === 'active' && entry.active && !entry.pokemon && <button type="button" className={tacticalButton} onClick={() => {
+                  setSelected(entry.key); setActionKind('skill'); setOverlay('action');
+                }}>Skill</button>}
+                <button type="button" className={tacticalButton} onClick={() => { setSelected(entry.key); setOverlay('manage'); }}>Controlli</button>
+              </div>
+            </>} />
           {battle.status==='ended' && <section className={tacticalPanel}><h4 className={tacticTitle}>Riepilogo</h4>
             <p>{battle.state.outcome || 'Esito non specificato'} · Round {battle.state.round}</p>
             <p>{battle.events.filter((event) => event.decision==='confirm').length} azioni risolte · {battle.state.participants.filter((entry) => entry.pokemon?.hpCurrent===0).length} KO</p>
@@ -133,49 +170,93 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
             {battle.state.participants.filter((entry) => entry.pokemonId).map((entry) => <Award key={entry.key} combatant={entry} points={battle.state.awards?.[entry.key]} run={execute} busy={busy} />)}
           </section>}
         </div>
-        <div className="space-y-3">
-          <section className={tacticalPanel}><h4 className={tacticTitle}><Swords size={16} /> Azioni in attesa</h4>
-            {!Object.values(battle.state.pending).length && <p className="text-xs text-slate-400">Nessuna richiesta.</p>}
-            {Object.values(battle.state.pending).map((action) => <ResolveForm key={`${action.id}-${action.targets.join('-')}`} action={action} battle={battle} run={execute} busy={busy} />)}
-            {['active','paused'].includes(battle.status) && <ResolveForm battle={battle} run={execute} busy={busy} />}
-          </section>
-          <BattleLog battle={battle} />
-        </div>
       </div>
+      {overlay && <BattleDialog title={overlay === 'round' ? `Fine round · ${battle.state.round}` :
+        overlay === 'action' ? `Azioni · ${combatant?.name ?? ''}` : overlay === 'manage' ? `Controlli · ${combatant?.name ?? ''}` :
+          overlay === 'resolve' ? 'Risolvi azione' : overlay === 'priority' ? 'Mosse prioritarie' : 'Azione al tavolo'} onClose={() => setOverlay(undefined)}>
+        {error && <p role="alert" className="text-sm text-rose-200">{error}</p>}
+        {overlay === 'round' && <EndRound battle={battle} run={execute} busy={busy} onClose={() => setOverlay(undefined)} />}
+        {overlay === 'action' && combatant && <BattleActions key={combatant.key} battle={battle} combatant={combatant} initialKind={actionKind} master execute={execute} busy={busy} />}
+        {overlay === 'priority' && <>
+          <label className="block text-sm">Pokémon in campo<select className={masterField} value={combatant?.key ?? ''} onChange={(event) => setSelected(event.target.value)}>
+            {availablePokemon.map((entry) => <option value={entry.key} key={entry.key}>{entry.name}</option>)}
+          </select></label>
+          {combatant && <BattleActions key={combatant.key} battle={battle} combatant={combatant} priorityOnly master initialKind="move" execute={execute} busy={busy} />}
+        </>}
+        {overlay === 'manage' && combatant && <ParticipantControls key={combatant.key} combatant={combatant} run={execute} busy={busy || battle.status==='ended'} />}
+        {overlay === 'table' && <ResolveForm battle={battle} run={execute} busy={busy} />}
+        {overlay === 'resolve' && (() => {
+          const pending = Object.values(battle.state.pending).find((entry) => entry.id === pendingId);
+          return pending ? <AttackResolution key={pending.id} action={pending} battle={battle} run={execute} busy={busy} />
+            : <p role="status" className="text-sm text-emerald-300">Azione registrata.</p>;
+        })()}
+      </BattleDialog>}
     </div>}
+  </div>;
+}
+
+function QuickControls({ combatant, run, busy }: { combatant: Combatant; run: Run; busy: boolean }) {
+  const stats = combatant.pokemon;
+  const hp = stats ? {current:stats.hpCurrent,max:stats.hpMax} : combatant.hp;
+  const will = stats?.willCurrent ?? combatant.will?.current;
+  const maxWill = stats?.willMax ?? combatant.will?.max;
+  return <div className="flex flex-wrap gap-2">
+    {hp && <QuickVital label="PS" current={hp.current} max={hp.max} busy={busy}
+      onStep={(hpDelta) => void run('participant',{key:combatant.key,hpDelta})} />}
+    {will != null && maxWill != null && <QuickVital label="Volontà" current={will} max={maxWill} busy={busy}
+      onStep={(willDelta) => void run('participant',{key:combatant.key,willDelta})} />}
+    <button type="button" className={tacticalButton} disabled={busy} title="Tira iniziativa"
+      aria-label={`Tira iniziativa di ${combatant.name}`} onClick={() => void run('participant',{key:combatant.key,rollInitiative:true})}><Dices size={14} /> INI</button>
+  </div>;
+}
+
+function QuickVital({ label, current, max, busy, onStep }: {
+  label: string; current: number; max: number; busy: boolean; onStep: (delta: number) => void;
+}) {
+  return <div className="flex items-center gap-1 rounded-lg border border-slate-800 px-1.5">
+    <button type="button" aria-label={`Riduci ${label}`} disabled={busy || current <= 0} onClick={() => onStep(-1)}
+      className="rounded p-1 text-slate-300 hover:bg-cyan-950 disabled:opacity-30"><Minus size={14} /></button>
+    <span className="font-mono text-[10px] text-slate-300">{label}</span>
+    <button type="button" aria-label={`Aumenta ${label}`} disabled={busy || current >= max} onClick={() => onStep(1)}
+      className="rounded p-1 text-cyan-300 hover:bg-cyan-950 disabled:opacity-30"><Plus size={14} /></button>
   </div>;
 }
 
 function BattleLifecycle({ battle, run, busy, onRemove }: { battle: Battle; run: Run; busy: boolean; onRemove: () => void }) {
   const [allow,setAllow] = useState(false);
   const [outcome,setOutcome] = useState('');
-  const [endRound,setEndRound] = useState(false);
-  const conditions = battle.state.participants.filter((entry) => entry.active && entry.pokemon?.statusCondition && entry.pokemon.statusCondition !== 'Sano');
-  return <section className={tacticalPanel}>
-    <h4 className={tacticTitle}><Shield size={16} /> Battle Control</h4>
+  return <div className="contents">
     {battle.status === 'ended' && <button type="button" className={`${tacticalButton} border-rose-500/40 bg-rose-950/50 text-rose-200 hover:border-rose-400`}
       disabled={busy} onClick={onRemove}><Trash2 size={15} /> Elimina combattimento</button>}
     {battle.status==='draft' && <button className={tacticalButton} type="button" disabled={busy || !battle.state.participants.length} onClick={() => void run('start')}><Play size={15} /> Avvia combattimento</button>}
     {battle.status==='paused' && <button className={tacticalButton} type="button" disabled={busy} onClick={() => void run('resume')}>Riprendi</button>}
-    {battle.status==='active' && <>
-      <label className="flex gap-2 text-xs"><input type="checkbox" checked={allow} onChange={(e) => setAllow(e.target.checked)} /> Menu normale durante la pausa</label>
-      <div className="flex flex-wrap gap-2">
-        <button type="button" className={tacticalButton} disabled={busy} onClick={() => void run('pause',{allowNormal:allow})}>Pausa</button>
-        <button type="button" className={tacticalButton} disabled={busy} onClick={() => setEndRound(!endRound)}>Fine round</button>
+    {battle.status==='active' && <details className="relative">
+      <summary className={`${tacticalButton} cursor-pointer`}>Pausa</summary>
+      <div className={`${tacticalPanel} absolute left-0 top-full z-10 mt-1 w-52`}>
+        <label className="flex gap-2 text-xs"><input type="checkbox" checked={allow} onChange={(e) => setAllow(e.target.checked)} /> Menu normale in pausa</label>
+        <button type="button" className={tacticalButton} disabled={busy} onClick={() => void run('pause',{allowNormal:allow})}>Metti in pausa</button>
       </div>
-      {endRound && <div className="space-y-2 rounded-lg border border-amber-500/30 bg-amber-950/20 p-2 text-xs">
-        <p>Controlla condizioni, danni periodici e cure prima di azzerare le azioni del round.</p>
-        {conditions.map((entry) => <p key={entry.key}>{entry.name} · {entry.pokemon?.statusCondition}</p>)}
-        {Object.values(battle.state.effects).filter((effect) => effect.rounds!=null).map((effect) => <p key={effect.key}>{effect.name} · {effect.rounds} → {(effect.rounds ?? 1)-1}</p>)}
-        <button type="button" className={tacticalButton} disabled={busy || Object.values(battle.state.pending).length>0}
-          onClick={async () => { if (await run('next')) setEndRound(false); }}>Conferma nuovo round</button>
-      </div>}
-    </>}
-    {['active','paused'].includes(battle.status) && <details><summary className="cursor-pointer text-sm text-rose-300">Concludi incontro</summary>
-      <input className={masterField} aria-label="Esito" placeholder="Esito" value={outcome} onChange={(e) => setOutcome(e.target.value)} />
-      <button type="button" className={`${tacticalButton} mt-2`} disabled={busy} onClick={() => { if (window.confirm('Concludere il combattimento?')) void run('end',{outcome}); }}>Termina</button>
     </details>}
-  </section>;
+    {['active','paused'].includes(battle.status) && <details className="relative"><summary className={`${tacticalButton} cursor-pointer text-rose-200`}>Concludi</summary>
+      <div className={`${tacticalPanel} absolute left-0 top-full z-10 mt-1 w-48`}>
+        <input className={masterField} aria-label="Esito" placeholder="Esito" value={outcome} onChange={(e) => setOutcome(e.target.value)} />
+        <button type="button" className={tacticalButton} disabled={busy} onClick={() => { if (globalThis.confirm('Concludere il combattimento?')) void run('end',{outcome}); }}>Termina</button>
+      </div>
+    </details>}
+  </div>;
+}
+
+function EndRound({ battle, run, busy, onClose }: { battle: Battle; run: Run; busy: boolean; onClose: () => void }) {
+  const conditions = battle.state.participants.filter((entry) => entry.active && entry.pokemon?.statusCondition && entry.pokemon.statusCondition !== 'Sano');
+  return <div className="space-y-3">
+    {conditions.map((entry) => <div className={tacticalPanel} key={entry.key}>
+      <p className="text-sm">{entry.name} · {entry.pokemon?.statusCondition}</p>
+      <QuickControls combatant={entry} run={run} busy={busy} />
+    </div>)}
+    <BattleField battle={battle} />
+    <button type="button" className={tacticalButton} disabled={busy || Object.values(battle.state.pending).length>0}
+      onClick={async () => { if (await run('next')) onClose(); }}>Conferma nuovo round</button>
+  </div>;
 }
 
 function BattleSettings({ battle, run, busy }: { battle: Battle; run: Run; busy: boolean }) {
@@ -241,9 +322,13 @@ function AddCombatant({ trainers, run, busy }: { trainers: AdminTrainerListRow[]
   const rows = kind==='pokemon' ? pokemon.map((row) => ({id:Number(row.dbId),name:String(row.name),detail:`${row.species ?? ''} · ${row.trainerName ?? 'Selvatico'}`,
     photo:getPokemonSpriteUrl(row.dexNumber,row.species,row.spriteUrl)})) : trainers.filter((row) => !Number(row.is_archived)).map((row) => ({
       id:row.id,name:row.name,detail:row.trainer_type,photo:row.image_url}));
-  return <details className="rounded-xl border border-cyan-700/40 p-2" onToggle={(event) => {
-    if (event.currentTarget.open) void fetchAdminAllPokemon().then(setPokemon).catch((reason) => setError(String(reason)));
-  }}>
+  useEffect(() => {
+    let current = true;
+    void fetchAdminAllPokemon().then((rows) => { if (current) setPokemon(rows); })
+      .catch((reason) => { if (current) setError(String(reason)); });
+    return () => { current = false; };
+  }, []);
+  return <details open className="rounded-xl border border-cyan-700/40 p-2">
     <summary className="cursor-pointer font-mono text-xs text-cyan-200">Aggiungi partecipante o rinforzo</summary>
     <div className="grid grid-cols-2 gap-2 text-xs">
       <label>Schieramento<input className={masterField} value={team} onChange={(e) => setTeam(e.target.value)} /></label>
@@ -269,18 +354,19 @@ function ParticipantControls({ combatant, run, busy }: { combatant: Combatant; r
   const [hp,setHp] = useState(combatant.pokemon?.hpCurrent ?? 0);
   const [will,setWill] = useState(combatant.pokemon?.willCurrent ?? 0);
   const [condition,setCondition] = useState(combatant.pokemon?.statusCondition ?? 'Sano');
-  const [initiative,setInitiative] = useState(combatant.initiative ?? 0);
+  const [initiative,setInitiative] = useState(combatant.initiative?.toString() ?? '');
   const [description,setDescription] = useState(combatant.appearance ?? '');
   const [identity,setIdentity] = useState(combatant.publicName);
   const [visible,setVisible] = useState(combatant.visible ?? false);
-  const [modifier,setModifier] = useState(combatant.modifiers?.[0] ?? '');
+  const [modifier,setModifier] = useState('');
+  const [source,setSource] = useState('');
   useEffect(() => { setHp(combatant.pokemon?.hpCurrent ?? 0); setWill(combatant.pokemon?.willCurrent ?? 0); setCondition(combatant.pokemon?.statusCondition ?? 'Sano'); },
     [combatant.pokemon?.hpCurrent,combatant.pokemon?.willCurrent,combatant.pokemon?.statusCondition]);
-  useEffect(() => { setInitiative(combatant.initiative ?? 0); }, [combatant.initiative]);
+  useEffect(() => { setInitiative(combatant.initiative?.toString() ?? ''); }, [combatant.initiative]);
   return <details open className={tacticalPanel}><summary className="cursor-pointer font-mono text-xs text-cyan-200">Controlli · {combatant.name}</summary>
     <form className="space-y-2" onSubmit={(event) => {
       event.preventDefault();
-      void run('participant',{key:combatant.key,initiative,appearance:description,publicName:identity,visible,modifier,
+      void run('participant',{key:combatant.key,initiative:initiative === '' ? undefined : Number(initiative),appearance:description,publicName:identity,visible,
         ...(combatant.pokemon ? {
           hp: hp !== combatant.pokemon.hpCurrent ? hp : undefined,
           will: will !== combatant.pokemon.willCurrent ? will : undefined,
@@ -293,10 +379,10 @@ function ParticipantControls({ combatant, run, busy }: { combatant: Combatant; r
           <label>Volontà<input className={masterField} type="number" min={0} max={combatant.pokemon.willMax} value={will} onChange={(e) => setWill(Number(e.target.value))} /></label>
           <label>Condizione<input className={masterField} value={condition} onChange={(e) => setCondition(e.target.value)} /></label>
         </>}
-        <label>Iniziativa<input className={masterField} type="number" value={initiative} onChange={(e) => setInitiative(Number(e.target.value))} /></label>
+        <label>Iniziativa<input className={masterField} type="number" value={initiative} onChange={(e) => setInitiative(e.target.value)} /></label>
         <label>Identità pubblica<input className={masterField} value={identity} onChange={(e) => setIdentity(e.target.value)} /></label>
         <label>Stato pubblico<input className={masterField} value={description} onChange={(e) => setDescription(e.target.value)} /></label>
-        <label>Modificatore temporaneo<input className={masterField} value={modifier} onChange={(e) => setModifier(e.target.value)} /></label>
+
         <label className="flex items-center gap-2"><input type="checkbox" checked={visible} onChange={(e) => setVisible(e.target.checked)} /> Mostra immagine</label>
       </div>
       <div className="flex flex-wrap gap-1">
@@ -306,7 +392,88 @@ function ParticipantControls({ combatant, run, busy }: { combatant: Combatant; r
           {combatant.active ? 'Ritira' : 'Manda in campo'}</button>
       </div>
     </form>
+    <form className="space-y-2 border-t border-slate-800 pt-2" onSubmit={async (event) => {
+      event.preventDefault();
+      if (await run('participant',{key:combatant.key,modifiers:[...combatant.modifiers ?? [],`${modifier.trim()} · ${source.trim()}`]})) {
+        setModifier(''); setSource('');
+      }
+    }}>
+      <h4 className={tacticTitle}>Modificatori temporanei</h4>
+      <div className="grid grid-cols-2 gap-2 text-xs">
+        <label>Modificatore<input className={masterField} maxLength={80} required value={modifier} onChange={(e) => setModifier(e.target.value)} /></label>
+        <label>Fonte<input className={masterField} maxLength={60} required value={source} onChange={(e) => setSource(e.target.value)} /></label>
+      </div>
+      <button className={tacticalButton} disabled={busy || !modifier.trim() || !source.trim()}>Aggiungi modificatore</button>
+      {combatant.modifiers?.map((value,index) => <div className="flex items-center justify-between gap-2 rounded-lg bg-slate-900 p-2 text-sm" key={`${value}-${index}`}>
+        <span>{value}</span><button className={tacticalButton} type="button" disabled={busy}
+          onClick={() => void run('participant',{key:combatant.key,modifiers:combatant.modifiers!.filter((_, position) => position !== index)})}
+          aria-label={`Rimuovi ${value}`}><Trash2 size={14} /></button>
+      </div>)}
+    </form>
   </details>;
+}
+
+function AttackResolution({ action, battle, run, busy }: { action: Pending; battle: Battle; run: Run; busy: boolean }) {
+  const [defender, setDefender] = useState('');
+  const [response, setResponse] = useState('');
+  const pending = Object.values(battle.state.pending);
+  const attacking = battle.state.participants.find((entry) => entry.key === action.key);
+  const subject = battle.state.participants.find((entry) => entry.key === defender);
+  const selectedResponse = pending.find((entry) => entry.id === response);
+  const nameOf = (key: string) => battle.state.participants.find((entry) => entry.key === key)?.name ?? key;
+  if (action.kind !== 'move') {
+    const replies = pending.filter((entry) => entry.reactionTo === action.id);
+    return <div className="space-y-2">
+      {selectedResponse ? <>
+        <button type="button" className={tacticalButton} onClick={() => setResponse('')}>Torna alla reazione</button>
+        <AttackResolution key={selectedResponse.id} action={selectedResponse} battle={battle} run={run} busy={busy} />
+      </> : <>
+        {replies.map((reply) => <button type="button" className={tacticalButton} key={reply.id} onClick={() => setResponse(reply.id)}>
+          <Shield size={14} /> {reply.label}
+        </button>)}
+        <ResolveForm action={action} battle={battle} run={run} busy={busy || replies.length > 0} />
+      </>}
+    </div>;
+  }
+  return <div className="space-y-3">
+    <div className={tacticalPanel}>
+      <h4 className={tacticTitle}><Swords size={16} /> {action.move?.name || action.label}</h4>
+      <p className="text-sm text-slate-300">{attacking?.name} → {action.targets.map(nameOf).join(', ')}</p>
+      {action.roll?.passed && <ul className="grid gap-1.5">
+        {action.targets.map((key) => {
+          const linked = pending.filter((item) => item.reactionTo === action.id && item.key === key);
+          const outcome = action.responsesByTarget?.[key];
+          return <li key={key} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 p-2 text-sm">
+            <span>{nameOf(key)}</span>
+            {linked.map((entry) => <button type="button" className={tacticalButton} key={entry.id}
+              onClick={() => { setDefender(''); setResponse(entry.id); }}><Shield size={14} /> {entry.label}</button>)}
+            {outcome && <span className="text-xs text-cyan-200">{outcome.kind === 'noDefense' ? 'Nessuna risposta'
+              : outcome.kind === 'evade' ? (outcome.passed ? 'Evasione riuscita' : 'Evasione fallita')
+                : (outcome.passed ? 'Contrasto riuscito' : 'Contrasto fallito')}</span>}
+            {!linked.length && !outcome && !action.damageByTarget?.[key] && <button type="button" className={tacticalButton}
+              onClick={() => { setResponse(''); setDefender(key); }}>Decidi risposta</button>}
+          </li>;
+        })}
+      </ul>}
+    </div>
+    {selectedResponse && <AttackResolution key={selectedResponse.id} action={selectedResponse} battle={battle} run={run} busy={busy} />}
+    {subject && action.targets.includes(subject.key) && !action.responsesByTarget?.[subject.key] && <div className={tacticalPanel}>
+      <div className="flex flex-wrap gap-1.5">
+        <button type="button" className={tacticalButton} disabled={busy} onClick={async () => {
+          if (await run('submit',{kind:'noDefense',key:subject.key,reactionTo:action.id})) setDefender('');
+        }}>Nessuna risposta</button>
+        <button type="button" className={tacticalButton} onClick={() => setDefender('')}>Torna alla mossa</button>
+      </div>
+      <BattleActions key={subject.key} master battle={battle} combatant={subject} initialKind={action.defenseOptions?.[0] ?? (action.defenseOptions ? 'react' : 'evade')} initialReaction={action.id} defenseOptions={action.defenseOptions}
+        execute={async (kind, data) => {
+          const ok = await run(kind,data);
+          if (ok && kind === 'submit') setDefender('');
+          return ok;
+        }} busy={busy} />
+    </div>}
+    {!selectedResponse && !subject && <ResolveForm key={action.targets.join('-')} action={action} battle={battle} run={run} busy={busy} />}
+    {selectedResponse && <button type="button" className={tacticalButton} onClick={() => setResponse('')}>Torna alla mossa</button>}
+  </div>;
 }
 
 function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: Battle; run: Run; busy: boolean }) {
@@ -339,13 +506,17 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
   const [effect,setEffect] = useState('');
   const [poolModifiers,setPoolModifiers] = useState({situational:0,stab:0,critical:0});
   const staged = action?.damageByTarget?.[target];
+  const response = action?.responsesByTarget?.[target];
+  const awaitingDefense = !!action && Object.values(battle.state.pending).some((entry) => entry.reactionTo === action.id && entry.key === target);
+  const defensive = action && ['evade','clash','specialClash'].includes(action.kind);
   const needsPrecision = isMove && (!action.roll || !action.targets.length);
   const passed = action?.roll?.passed === true;
-  const canConfirm = !isMove || Boolean(target) && !needsPrecision && passed && (support || Boolean(staged));
+  const canConfirm = !isMove || Boolean(target) && !needsPrecision && passed && !awaitingDefense && (support || response?.passed || Boolean(staged));
   const victim = battle.state.participants.find((entry) => entry.key === target)?.pokemon;
   const special = ['special','speciale'].includes(action?.move?.category?.toLowerCase() ?? '');
   const defense = (special ? victim?.derived?.specialDefense : victim?.derived?.defense) ?? 0;
-  const calculatedPool = beforeDefense === '' ? null : Number(beforeDefense) + Object.values(poolModifiers).reduce((sum, value) => sum + value, 0) - defense;
+  const abilityDice = action?.abilityDice ?? 0;
+  const calculatedPool = beforeDefense === '' ? null : Number(beforeDefense) + abilityDice + Object.values(poolModifiers).reduce((sum, value) => sum + value, 0) - defense;
   const useCalculatedPool = calculatedPool !== null && (calculatedPool > 0 || damageRoll.mode !== 'physical');
   const damageInput = {...damageRoll,pool:useCalculatedPool ? Math.max(0,calculatedPool) : damageRoll.pool};
   const stage = (step: 'roll_accuracy' | 'roll_damage') => run(step, {
@@ -361,7 +532,7 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
     damage:isMove || damage==='' ? undefined : Number(damage),heal:heal==='' ? undefined : Number(heal),
     decision,
     withdraw:action?.kind==='withdraw' || action?.kind==='switch' || action?.kind==='flee',activate:action?.kind==='switch'});
-  return <details open={isMove || undefined} className="rounded-xl border border-amber-500/30 bg-slate-900 p-2">
+  return <details open className="rounded-xl border border-amber-500/30 bg-slate-900 p-2">
     <summary className="cursor-pointer font-mono text-xs text-amber-200">{action?.label ?? 'Registra azione al tavolo'}</summary>
     <form className="mt-2 space-y-2" onSubmit={async (event) => { event.preventDefault(); if (canConfirm && await resolve('confirm') && !action) {
       setLabel(''); setNote(''); setDamage(''); setHeal('');
@@ -372,7 +543,7 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
       {action?.note && <p className="text-xs text-slate-300">{action.note}</p>}
       {!action && <label className="block text-xs">Combattente<select className={masterField} value={source} onChange={(e) => setSource(e.target.value)}>
         <option value="">Evento di campo</option>{battle.state.participants.map((entry) => <option key={entry.key} value={entry.key}>{entry.name}</option>)}</select></label>}
-      {!isDeployment && <label className="block text-xs">Bersaglio<select className={masterField} value={target} onChange={(e) => setTarget(e.target.value)}>
+      {!isDeployment && !defensive && <label className="block text-xs">Bersaglio<select className={masterField} value={target} onChange={(e) => setTarget(e.target.value)}>
         <option value="">Nessun bersaglio</option>{battle.state.participants.filter((entry) => entry.pokemonId && (!isMove || !action.targets.length || action.targets.includes(entry.key))).map((entry) =>
           <option key={entry.key} value={entry.key}>{entry.name}</option>)}</select></label>}
       {isDeployment && <p className="text-xs text-cyan-200">Il Pokémon si aggiunge allo schieramento dell’allenatore.</p>}
@@ -392,6 +563,9 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
           <h5 className="font-mono font-bold text-rose-300">2 · Danno</h5>
           {needsPrecision ? <p className="text-xs text-slate-400">Completa la precisione per accedere al danno.</p>
             : !passed ? <p className="text-xs text-slate-400">La mossa non ha colpito.</p>
+            : awaitingDefense ? <p className="text-sm text-amber-200">Risolvi prima la risposta difensiva di questo bersaglio.</p>
+            : response?.passed ? <p className="text-sm text-cyan-200">{response.kind === 'evade'
+              ? 'Evasione riuscita · danno ed effetti annullati.' : 'Contrasto riuscito · si applica il danno da Contrasto a entrambi.'}</p>
             : support ? <p className="text-xs text-slate-400">Mossa di supporto · puoi confermare l’effetto.</p>
             : staged ? <>
               <RollLine roll={staged.details.damageRoll} />
@@ -405,6 +579,7 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
                 <label className="block text-xs">Riserva prima della difesa (difesa {defense})
                   <input className={masterField} type="number" min={0} value={beforeDefense} onChange={(event) => setBeforeDefense(event.target.value)} />
                 </label>
+                {abilityDice > 0 && <p className="font-mono text-xs text-cyan-300">Tecnico · +{abilityDice}d6 con la riserva prima della difesa</p>}
                 <div className="grid grid-cols-3 gap-1 text-xs">
                   {([['situational','Situazione'],['stab','STAB'],['critical','Critico']] as const).map(([key,label]) => <label key={key}>{label}
                     <input type="number" min={-50} max={50} className={masterField} value={poolModifiers[key]} onChange={(e) => setPoolModifiers({...poolModifiers,[key]:Number(e.target.value)})} /></label>)}
@@ -412,6 +587,7 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
                 <label className="block text-xs">Efficacia<select className={masterField} value={effect} onChange={(e) => setEffect(e.target.value)}>
                   <option value="">Dai tipi del bersaglio</option><option value="immune">Immune</option>{[-2,-1,0,1,2].map((item) => <option key={item}>{item}</option>)}</select></label>
               </details>
+              {abilityDice > 0 && beforeDefense !== '' && <p className="text-xs text-cyan-300">Tecnico · +{abilityDice}d6</p>}
               {damageInput.mode === 'digital' && damageInput.pool === 0 && <p className="text-xs text-amber-200">Riserva a zero. Registra i dadi fisici o i successi del tiro al tavolo.</p>}
               <button type="button" className={`${tacticalButton} border-rose-500/60 bg-rose-950 text-rose-200`}
                 disabled={busy || !isRollReady(damageInput)} onClick={() => void stage('roll_damage')}>
@@ -420,7 +596,7 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
             </>}
         </section>
       </>}
-      {!isDeployment && <div className="grid grid-cols-2 gap-1 text-xs">
+      {!isDeployment && !defensive && !response?.passed && <div className="grid grid-cols-2 gap-1 text-xs">
         {!isMove && <label>Danno finale<input className={masterField} type="number" min={0} value={damage} onChange={(e) => setDamage(e.target.value)} /></label>}
         <label>Cure<input className={masterField} type="number" min={0} value={heal} onChange={(e) => setHeal(e.target.value)} /></label>
       </div>}
@@ -440,7 +616,7 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
         <label><input type="checkbox" checked={publicEvent} onChange={(e) => setPublic(e.target.checked)} /> Pubblica nel registro</label>
       </div>
       <div className="flex flex-wrap gap-1">
-        <button className={tacticalButton} type="submit" disabled={busy || !canConfirm}><Check size={15} /> {isMove ? 'Conferma mossa' : isDeployment ? 'Conferma ingresso' : 'Conferma'}</button>
+        <button className={tacticalButton} type="submit" disabled={busy || !canConfirm}><Check size={15} /> {isMove ? 'Conferma mossa' : isDeployment ? 'Conferma ingresso' : defensive ? 'Risolvi risposta' : 'Conferma'}</button>
         {action && <><button className={tacticalButton} type="button" disabled={busy || Boolean(isMove && (!target || needsPrecision))} onClick={() => void resolve('fail')}>{isMove ? 'Segna mossa fallita' : 'Fallita'}</button>
           <button className={tacticalButton} type="button" disabled={busy} onClick={() => void resolve('cancel')}>Annulla</button></>}
       </div>

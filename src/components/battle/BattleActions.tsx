@@ -4,7 +4,8 @@ import { explainPokeroleMoveDicePool, findMatchingMoveInEncyclopedia, moveProper
 import { masterField } from '../MasterRecordFields';
 import { emptyRoll, isSupportMove, type Battle, type Combatant, type Roll } from './battleModel';
 import { RollLine, tacticalButton, tacticTitle, TypeBadge } from './BattleView';
-import { fetchMasterBootstrapFromCloudDb, type CloudMasterBootstrap } from '../../services/cloudDbClient';
+import { fetchAdminTrainerDetail, fetchMasterBootstrapFromCloudDb, type CloudMasterBootstrap } from '../../services/cloudDbClient';
+import type { BorsaItem } from '../../types/pokelar';
 import { BattleWillControls, WillFateButton } from './BattleWill';
 
 export function RollEditor({ roll, onChange, title = 'Lancio', fixedPool = false, damage = false, requireSuccesses = false, willReroll = false, allowWill = false }: {
@@ -53,17 +54,31 @@ export function isRollReady(roll: Roll, willReroll = false) {
   return roll.pool > 0;
 }
 
-export function BattleActions({ battle, combatant, execute, busy }: { battle: Battle; combatant: Combatant;
+export function BattleActions({ battle, combatant, execute, busy, initialKind, initialTarget, initialReaction, defenseOptions, master, priorityOnly }: {
+  battle: Battle; combatant: Combatant; initialKind?: string; initialTarget?: string; initialReaction?: string; defenseOptions?: string[]; master?: boolean; priorityOnly?: boolean;
   execute: (action: string, body: Record<string, unknown>) => Promise<boolean>; busy: boolean }) {
-  const [kind,setKind] = useState(combatant.pokemon ? 'move' : 'command');
+  const defenseSettings = (kind: string, stats = combatant.pokemon?.derived) => {
+    if (kind === 'evade') return {pool:stats?.evasion,formula:'Destrezza + Evasione'};
+    if (kind === 'clash') return {pool:stats?.physicalClash,formula:'Forza + Contrasto'};
+    if (kind === 'specialClash') return {pool:stats?.specialClash,formula:'Speciale + Contrasto'};
+    return null;
+  };
+  const initialDefense = defenseSettings(initialKind ?? '');
+  const [kind,setKind] = useState(initialKind ?? (combatant.pokemon ? 'move' : 'command'));
+  const [moveSearch,setMoveSearch] = useState('');
+  const [skillId,setSkill] = useState('');
+  const [masterInventory,setMasterInventory] = useState<BorsaItem[]>([]);
+  const [inventoryError,setInventoryError] = useState('');
   const [moveId,setMove] = useState(0);
-  const [targets,setTargets] = useState<string[]>([]);
+  const [targets,setTargets] = useState<string[]>(initialTarget ? [initialTarget] : []);
   const [inventory,setInventory] = useState(0);
   const [qty,setQty] = useState(1);
   const [note,setNote] = useState('');
-  const [reaction,setReaction] = useState('');
-  const [withRoll,setWithRoll] = useState(false);
-  const [roll,setRoll] = useState<Roll>(emptyRoll);
+  const [reaction,setReaction] = useState(initialReaction ?? '');
+  const [withRoll,setWithRoll] = useState(Boolean(initialDefense) || initialKind === 'skill');
+  const [roll,setRoll] = useState<Roll>(initialDefense
+    ? {...emptyRoll,mode:'digital',successes:undefined,pool:initialDefense.pool ?? 0,formula:initialDefense.formula}
+    : emptyRoll);
   const [accuracy,setAccuracy] = useState<Roll>({...emptyRoll,mode:'digital',successes:undefined});
   const [catalog,setCatalog] = useState<CloudMasterBootstrap['encyclopedias']>();
   useEffect(() => { void fetchMasterBootstrapFromCloudDb().then((response) => setCatalog(response?.encyclopedias)); }, []);
@@ -72,16 +87,30 @@ export function BattleActions({ battle, combatant, execute, busy }: { battle: Ba
   const book = move ? findMatchingMoveInEncyclopedia(move.name,catalog?.moves ?? []) : undefined;
   const movePick = ['move','clash','specialClash'].includes(kind);
   const itemPick = kind === 'item' || kind === 'capture';
+  useEffect(() => {
+    const trainerId = combatant.trainerId;
+    if (!master || !itemPick || !trainerId) return;
+    let current = true;
+    setInventoryError('');
+    void fetchAdminTrainerDetail(trainerId).then((bundle) => { if (current) setMasterInventory(bundle.borsaItems); })
+      .catch((error) => { if (current) setInventoryError(String(error)); });
+    return () => { current = false; };
+  }, [master,itemPick,combatant.trainerId]);
+  const isTrainerSkill = kind === 'skill' && Boolean(combatant.trainerSkills);
+  const trainerSkill = combatant.trainerSkills?.[skillId];
+  const itemRows = (master ? masterInventory : battle.state.inventory ?? []).filter((item) => item.dbId && item.quantity > 0 &&
+    (kind !== 'capture' || /ball|sfera/i.test(item.name)));
   const willReroll = combatant.will?.roundMode === 'reroll';
   const targetsAvailable = battle.state.participants.filter((target) => kind === 'switch'
     ? !target.active && target.own && Boolean(target.pokemon) : target.active && (kind !== 'move' || target.isPokemon || Boolean(target.pokemon)));
-  const purpose = [ ...(combatant.pokemon ? pokemonActions : []), ...trainerActions ];
+  const purpose = initialReaction
+    ? pokemonActions.filter(([action]) => action === 'react' || (defenseOptions ?? ['evade','clash','specialClash']).includes(action))
+    : [...(combatant.pokemon ? pokemonActions : []), ...trainerActions];
   const changeKind = (next: string) => {
-    const derived = combatant.pokemon?.derived;
-    const defense = next === 'evade' ? { pool: derived?.evasion, formula: 'Destrezza + Evasione' }
-      : next === 'clash' ? { pool: derived?.physicalClash, formula: 'Forza + Contrasto' }
-        : next === 'specialClash' ? { pool: derived?.specialClash, formula: 'Speciale + Contrasto' } : null;
-    setKind(next); setTargets([]); setNote(''); setWithRoll(Boolean(defense)); setReaction('');
+    const defense = defenseSettings(next);
+    setKind(next); setTargets([]); setNote(''); setWithRoll(Boolean(defense) || next === 'skill'); setSkill('');
+    setMove(0); setMoveSearch(''); setInventory(0);
+    setReaction(initialReaction ?? '');
     setRoll(defense ? {...emptyRoll, mode:'digital', pool:defense.pool ?? 0, formula:defense.formula, successes:undefined} : emptyRoll);
   };
   const pools = move && combatant.pokemon ? [
@@ -89,38 +118,58 @@ export function BattleActions({ battle, combatant, execute, busy }: { battle: Ba
     explainPokeroleMoveDicePool({formula: move.damageFormula ?? book?.damageFormula, stats:combatant.pokemon.stats, skills:combatant.pokemon.skills,
       powerHint: book?.power}),
   ] : [];
-  const canSend = (!movePick || moveId > 0) && (!itemPick || inventory > 0) && (kind !== 'capture' || targets.length === 1)
+  const defensive = ['evade','clash','specialClash'].includes(kind);
+  const eligibleMoves = moves.filter((entry) => {
+    const category = entry.category?.toLowerCase() ?? '';
+    if (priorityOnly) {
+      const catalogMove = findMatchingMoveInEncyclopedia(entry.name,catalog?.moves ?? []);
+      return (catalogMove?.priority ?? 0) > 0 || /priorit[àa]|priority/i.test(catalogMove?.properties ?? '');
+    }
+    return kind === 'clash' ? ['physical','fisica','fisico'].includes(category)
+      : kind === 'specialClash' ? ['special','speciale'].includes(category) : true;
+  });
+  const canSend = (!isTrainerSkill || Boolean(trainerSkill)) && (!defensive || Boolean(reaction) && withRoll) && (!movePick || moveId > 0) && (!itemPick || inventory > 0) && (kind !== 'capture' || targets.length === 1)
     && (kind !== 'move' || targets.some((key) => targetsAvailable.some((target) => target.key === key)) && isRollReady(accuracy, willReroll))
     && (kind === 'move' || !withRoll || isRollReady(roll, willReroll));
   const notes = new Map((catalog?.movePropertyNotes ?? []).map((item) => [normalizeMoveProperty(item.label),item.comment]));
   return <form className="space-y-2" onSubmit={async (e) => {
     e.preventDefault();
     if (!canSend || busy) return;
-    const ok = await execute('submit',{kind,key:combatant.key,moveId,note,targets,inventoryId:inventory,quantity:qty,
-      reactionTo:reaction || undefined,roll:kind === 'move' ? accuracy : withRoll ? roll : undefined});
+    const ok = await execute('submit',{kind,key:combatant.key,moveId,note,targets,inventoryId:inventory,quantity:kind === 'capture' ? 1 : qty,
+      reactionTo:reaction || undefined,skill:isTrainerSkill ? skillId : undefined,roll:kind === 'move' ? accuracy : withRoll ? roll : undefined});
     if (ok) {
       setNote(''); setTargets([]);
-      setWithRoll(['evade','clash','specialClash'].includes(kind));
+      setWithRoll(defensive || isTrainerSkill);
       setRoll((current) => ({ ...current, faces: [], willRerollFace: undefined, chanceDie: undefined }));
       setAccuracy((current) => ({ ...current, faces: [], successes: undefined, willRerollFace: undefined, chanceDie: undefined }));
     }
   }}>
     <h4 className={tacticTitle}><Swords size={16} /> Azioni · {combatant.name}</h4>
     <BattleWillControls combatant={combatant} execute={execute} busy={busy} />
-    <div className="flex flex-wrap gap-1">{purpose.map(([value,label]) => <button key={value} type="button"
-      className={`${tacticalButton} ${value===kind?'border-cyan-300 bg-cyan-900':''}`} aria-pressed={value===kind} onClick={() => changeKind(value)}>{label}</button>)}</div>
-    {movePick && <label className="block text-xs">Mossa appresa
-      <select className={masterField} value={moveId} onChange={(e) => {
-        const id = Number(e.target.value);
-        setMove(id);
-        setTargets([]);
-        const chosen = moves.find((candidate) => candidate.id === id);
-        const catalogMove = chosen && findMatchingMoveInEncyclopedia(chosen.name,catalog?.moves ?? []);
-        const formula = chosen?.accuracyFormula || catalogMove?.accuracyFormula || '';
-        const result = explainPokeroleMoveDicePool({formula,stats:combatant.pokemon?.stats,skills:combatant.pokemon?.skills});
-        setAccuracy({...emptyRoll,mode:'digital',successes:undefined,pool:Math.max(0,result?.total ?? chosen?.accuracyDice ?? 0),formula});
-      }}><option value={0}>Seleziona mossa</option>{moves.map((choice) => <option key={choice.id} value={choice.id}>{choice.name}</option>)}</select>
-    </label>}
+    {!priorityOnly && <div className="flex flex-wrap gap-1">{purpose.map(([value,label]) => <button key={value} type="button"
+      className={`${tacticalButton} ${value===kind?'border-cyan-300 bg-cyan-900':''}`} aria-pressed={value===kind} onClick={() => changeKind(value)}>{label}</button>)}</div>}
+    {movePick && <div className="space-y-2">
+      <input type="search" aria-label="Cerca mossa appresa" placeholder="Cerca mossa appresa…" className={masterField} value={moveSearch}
+        onChange={(event) => setMoveSearch(event.target.value)} />
+      <div className="flex max-h-32 flex-wrap gap-1 overflow-auto" aria-label="Mosse apprese">
+        {eligibleMoves.filter((choice) => choice.name.toLowerCase().includes(moveSearch.trim().toLowerCase())).map((choice) =>
+          <button key={choice.id} type="button" aria-pressed={choice.id === moveId} className={`${tacticalButton} aria-pressed:border-cyan-400 aria-pressed:bg-cyan-900`} onClick={() => {
+            setMove(choice.id ?? 0);
+            const catalogMove = findMatchingMoveInEncyclopedia(choice.name,catalog?.moves ?? []);
+            const formula = choice.accuracyFormula || catalogMove?.accuracyFormula || '';
+            const result = explainPokeroleMoveDicePool({formula,stats:combatant.pokemon?.stats,skills:combatant.pokemon?.skills});
+            setAccuracy({...emptyRoll,mode:'digital',successes:undefined,pool:Math.max(0,result?.total ?? choice.accuracyDice ?? 0),formula});
+          }}>{choice.name} {choice.type && <TypeBadge type={choice.type} />}</button>)}
+      </div>
+      {!eligibleMoves.length && <p className="text-xs text-slate-400">{priorityOnly ? 'Nessuna mossa prioritaria nel catalogo per questo Pokémon.' : 'Nessuna mossa utilizzabile.'}</p>}
+    </div>}
+    {isTrainerSkill && <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+      {Object.entries(combatant.trainerSkills ?? {}).map(([id, skill]) => <button key={id} type="button" aria-pressed={id === skillId}
+        className={`${tacticalButton} flex-col items-start aria-pressed:border-cyan-400`} onClick={() => {
+          setSkill(id); setWithRoll(true);
+          setRoll({...emptyRoll,mode:'digital',successes:undefined,pool:skill.pool,formula:skill.formula});
+        }}><span>{skill.name} · {skill.pool}d6</span><span className="text-xs text-slate-400">{skill.formula}</span></button>)}
+    </div>}
     {movePick && move && <div className="space-y-1 rounded-xl border border-slate-700 bg-slate-900 p-3 text-xs">
       <p className="flex flex-wrap items-center gap-2"><strong>{move.name}</strong>{book?.nameEn} <TypeBadge type={move.type || 'Senza tipo'} /> {move.category}</p>
       <div className="grid gap-2 border-b border-slate-800 py-2 sm:grid-cols-2">
@@ -139,23 +188,26 @@ export function BattleActions({ battle, combatant, execute, busy }: { battle: Ba
     </div>}
     {itemPick && <div className="grid grid-cols-2 gap-2 text-xs">
       <label>Strumento<select className={masterField} value={inventory} onChange={(e) => setInventory(Number(e.target.value))}>
-        <option value={0}>Tasca Rapida</option>{battle.state.inventory?.filter((item) => item.dbId && item.quantity>0).map((item) => <option key={item.id} value={item.dbId}>{item.name} ×{item.quantity}</option>)}
-      </select></label><label>Quantità<input className={masterField} type="number" min={1} max={99} value={qty} onChange={(e) => setQty(Number(e.target.value))} /></label>
+        <option value={0}>Tasca Rapida</option>{itemRows.map((item) => <option key={item.id} value={item.dbId}>{item.name} ×{item.quantity}</option>)}
+      </select></label>{kind !== 'capture' && <label>Quantità<input className={masterField} type="number" min={1} max={99} value={qty} onChange={(e) => setQty(Number(e.target.value))} /></label>}
     </div>}
+    {inventoryError && <p role="alert" className="text-sm text-rose-200">{inventoryError}</p>}
     {(movePick || itemPick || ['switch','skill','react','other'].includes(kind)) && <fieldset className="space-y-1">
       <legend className="font-mono text-xs text-cyan-200">Bersagli</legend>
       <div className="flex max-h-24 flex-wrap gap-1 overflow-auto">{targetsAvailable.map((target) => <label key={target.key} className="rounded-lg border border-slate-800 bg-slate-900 px-2 py-1 text-xs">
-        <input type="checkbox" checked={targets.includes(target.key)} onChange={(e) => setTargets(e.target.checked ? [...targets,target.key] : targets.filter((key) => key!==target.key))} /> {target.own ? target.name : target.publicName}
+        <input type="checkbox" checked={targets.includes(target.key)} onChange={(e) => setTargets(e.target.checked ? [...targets,target.key] : targets.filter((key) => key!==target.key))} /> {master || target.own ? target.name : target.publicName}
       </label>)}</div>
     </fieldset>}
-    {['evade','clash','specialClash','react'].includes(kind) && <label className="block text-xs">Azione in risposta
-      <select className={masterField} value={reaction} onChange={(e) => setReaction(e.target.value)}><option value="">Indica nel registro al tavolo</option>
-        {(battle.state.reactable ?? Object.values(battle.state.pending).filter((action) => action.key !== combatant.key)).map((action) => <option key={action.id} value={action.id}>{action.label}</option>)}
+    {!initialReaction && ['evade','clash','specialClash','react'].includes(kind) && <label className="block text-xs">Azione in risposta
+      <select className={masterField} value={reaction} onChange={(e) => setReaction(e.target.value)}><option value="">Seleziona l’azione in arrivo</option>
+        {(battle.state.reactable?.filter((action) => !action.targetKey || action.targetKey === combatant.key) ?? Object.values(battle.state.pending).filter((action) => action.key !== combatant.key && action.targets.includes(combatant.key))).map((action) => <option key={action.id} value={action.id}>{action.label}</option>)}
       </select></label>}
     <label className="block text-xs">Nota per il Master<input className={masterField} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} /></label>
     {kind === 'move' ? move && targets.length > 0 && <RollEditor title="1 · Tiro di precisione obbligatorio" roll={accuracy} onChange={setAccuracy} requireSuccesses willReroll={willReroll} allowWill={Boolean(combatant.will)} /> :
-      <><label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={withRoll} onChange={(e) => setWithRoll(e.target.checked)} /> Aggiungi un lancio</label>
-      {withRoll && <RollEditor roll={roll} onChange={setRoll} willReroll={willReroll} allowWill={Boolean(combatant.will)} />}</>}
+      <>{!defensive && !isTrainerSkill && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={withRoll}
+        onChange={(e) => setWithRoll(e.target.checked)} /> Aggiungi un lancio</label>}
+      {withRoll && (!isTrainerSkill || trainerSkill) && <RollEditor roll={roll} onChange={setRoll} fixedPool={defensive || isTrainerSkill}
+        requireSuccesses={defensive || isTrainerSkill} willReroll={willReroll} allowWill={Boolean(combatant.will)} />}</>}
     <button type="submit" className={tacticalButton} disabled={!canSend || busy || battle.status !== 'active'}>
       {kind === 'move' ? <Dices size={15} /> : <Send size={15} />}
       {kind === 'move' ? accuracy.mode === 'digital' ? 'Tira precisione e registra mossa' : 'Registra precisione e mossa' : 'Invia al Master'}

@@ -6,7 +6,7 @@ import { ProgressionPanel, ProgressionRulesPanel } from './ProgressionPanel';
 import { silphAction, silphClose, silphDialogSurface, silphSecondary } from './silphTheme';
 import { SilphDialogHeader } from './SilphTransferDialog';
 import { useEffect, useState, type ReactNode } from 'react';
-import { ArrowRightLeft, BookOpen, Database, FolderArchive, Plus, Search, X } from 'lucide-react';
+import { ArrowLeft, ArrowRightLeft, BookOpen, Database, FolderArchive, Plus, Search, Swords, X } from 'lucide-react';
 import * as db from '../services/cloudDbClient';
 import type { AdminTrainerListRow, ArchiveDocumentEntry, ArchiveFolderEntry, BorsaItem, CloudTrainerBundle, ModuleDefinitionEntry, PokelarConfig, TrainerSkillEntry, TrainerStatus } from '../types/pokelar';
 
@@ -973,6 +973,16 @@ export function MasterAdminModal({ isOpen, onClose, onEncyclopediasUpdated, onAc
     if (isOpen) void reload().catch((error) => setError(String(error)));
   }, [isOpen]);
   if (!isOpen) return null;
+  if (page === 'Combattimenti') return <div className="fixed inset-0 z-50 flex flex-col bg-slate-950 text-slate-100" role="dialog" aria-modal="true" aria-label="Combattimenti">
+    <div className="flex items-center gap-2 border-b border-slate-800 px-3 sm:px-5">
+      <button type="button" className={button} onClick={() => setPage('Allenatori')}><ArrowLeft size={16} /> Console Master</button>
+      <div className="min-w-0 flex-1"><SilphDialogHeader icon={Swords} title="Combattimenti" onClose={onClose} /></div>
+    </div>
+    <main className="min-h-0 min-w-0 flex-1 overflow-auto px-3 py-3 sm:px-5">
+      {error && <p role="alert" className="text-amber-200">{error}</p>}
+      <BattleControl trainers={trainers} />
+    </main>
+  </div>;
   const resource = resources.find((item) => item.label === page);
   return <div className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-3" role="dialog" aria-modal="true" aria-label="Console Master">
     <div className={`${silphDialogSurface} flex h-[96dvh] w-full max-w-[100rem] flex-col`}>
@@ -999,7 +1009,6 @@ export function MasterAdminModal({ isOpen, onClose, onEncyclopediasUpdated, onAc
             {error && <p role="alert" className="text-amber-200">{error}</p>}
             {page === 'Allenatori' && <TrainerEditor trainers={trainers} reload={reload} onAccountChanged={onAccountChanged} />}
             {page === 'Regole' && <ProgressionRulesPanel />}
-            {page === 'Combattimenti' && <BattleControl trainers={trainers} />}
             {page === 'Pokémon Selvatici' && <ResourceEditor key="wild" wild resource={resources.find((item) => item.label === 'Pokémon')!} trainers={trainers} onSaved={onEncyclopediasUpdated} />}
             {page === 'COM' && <MasterComEditor trainers={trainers.filter((trainer) => !Number(trainer.is_archived))} />}
             {page === 'ARCHIVE' && <ArchiveEditor trainers={trainers} />}

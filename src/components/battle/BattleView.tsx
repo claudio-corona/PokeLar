@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Binary, CloudSun, Crosshair, Heart, RadioTower, Shield, Swords, Zap } from 'lucide-react';
 import { POKEMON_TYPE_CONFIG, translatePokemonTypeToItalian } from '../../data/encyclopediaData';
 import { getPokemonSpriteUrl } from '../../utils/pokemonHelpers';
@@ -47,34 +48,45 @@ function VitalBar({ label, value, total, will = false }: { label: string; value:
   </div>;
 }
 
-export function CombatantCard({ combatant, battle, selected, master, onSelect }: {
-  combatant: Combatant; battle: Battle; selected: boolean; master?: boolean; onSelect: () => void;
+export function CombatantCard({ combatant, battle, selected, master, onSelect, quickControls }: {
+  combatant: Combatant; battle: Battle; selected: boolean; master?: boolean; onSelect: () => void; quickControls?: ReactNode;
 }) {
   const p = combatant.pokemon;
   const photo = p ? getPokemonSpriteUrl(p.dexNumber, p.species, p.spriteUrl) : combatant.photo;
+  const active = combatant.key === battle.state.activeKey;
   const count = battle.events.filter((event) => event.round === battle.state.round && event.key === combatant.key && event.kind === 'resolve' && event.countsAction && event.decision !== 'cancel').length;
-  return <button type="button" aria-pressed={selected} onClick={onSelect}
-    className={`min-w-0 rounded-2xl border p-2.5 text-left transition ${selected ? 'border-cyan-400/70 bg-cyan-950/40' : combatant.own ? 'border-emerald-600/40 bg-emerald-950/25' : 'border-slate-800 bg-slate-900'}`}>
-    <div className="flex items-center gap-2">
-      <span className="grid size-14 shrink-0 place-items-center rounded-xl border border-slate-800 bg-slate-950">
-        {photo ? <img src={photo} alt="" className="size-12 object-contain" onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = '/Silph.png'; }} /> : <Crosshair size={22} className="text-slate-500" />}
+  const name = (master || combatant.own ? combatant.name : combatant.publicName) || 'Soggetto non identificato';
+  return <article className={`space-y-2 rounded-xl border p-2.5 text-left ${active ? 'border-amber-500/60 bg-amber-950/15' : selected ? 'border-cyan-400/60 bg-cyan-950/30' : 'border-transparent'}`}>
+    <button type="button" aria-pressed={selected} onClick={onSelect} className="flex w-full items-center gap-2 rounded-lg text-left hover:bg-cyan-950/40">
+      <span className="grid size-10 shrink-0 place-items-center rounded-lg border border-slate-800 bg-slate-950">
+        {photo ? <img src={photo} alt="" className="size-9 object-contain" onError={(event) => {
+          if (!event.currentTarget.src.endsWith('/Silph.png')) event.currentTarget.src = '/Silph.png';
+        }} /> : <Crosshair size={18} className="text-slate-500" />}
       </span>
       <span className="min-w-0 flex-1">
-        <strong className="block break-words font-display text-sm">{master || combatant.own ? combatant.name : combatant.publicName}</strong>
+        <strong className="block break-words font-display text-sm">{name}</strong>
         <span className="block text-xs text-slate-400">{p?.species ? [p.species, combatant.owner].filter(Boolean).join(' · ') : combatant.appearance || combatant.owner || combatant.team}</span>
-        <span className="mt-1 flex flex-wrap gap-1">{p?.types?.split(/[/|,]/).map((type) => <TypeBadge key={type} type={type.trim()} />)}
-          {combatant.key === battle.state.activeKey && <span className="rounded bg-amber-950 px-1 font-mono text-[10px] text-amber-200">ATTIVO</span>}
-          {!combatant.active && <span className="rounded bg-slate-800 px-1 font-mono text-[10px]">RISERVA</span>}
-        </span>
       </span>
-    </div>
-    {p && <div className="mt-2 grid grid-cols-2 gap-2"><VitalBar label="PS" value={p.hpCurrent ?? 0} total={p.hpMax ?? 0} />
+      {active && <span className="rounded bg-amber-950 px-1.5 py-0.5 font-mono text-[10px] text-amber-200">IN TURNO</span>}
+      {!combatant.active && <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px]">RISERVA</span>}
+    </button>
+    {p && <div className="grid grid-cols-2 gap-3"><VitalBar label="PS" value={p.hpCurrent ?? 0} total={p.hpMax ?? 0} />
       <VitalBar label="VOL" value={p.willCurrent ?? 0} total={p.willMax ?? 0} will /></div>}
-    {!p && combatant.will && <div className="mt-2"><VitalBar label="VOL" value={combatant.will.current} total={combatant.will.max} will /></div>}
-    <div className="mt-2 flex flex-wrap items-center gap-2 font-mono text-[10px] text-slate-400">
-      <span>INI {combatant.initiative ?? '—'}</span>{p && <><span>{p.rank}</span><span>{p.statusCondition}</span><span>Azioni {count}</span></>}
+    {!p && (combatant.hp || combatant.will) && <div className="grid grid-cols-2 gap-3">
+      {combatant.hp && <VitalBar label="PS" value={combatant.hp.current} total={combatant.hp.max} />}
+      {combatant.will && <VitalBar label="VOL" value={combatant.will.current} total={combatant.will.max} will />}
+    </div>}
+    <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-slate-400">
+      <span className="rounded bg-slate-800 px-1.5 py-0.5 text-cyan-200">INI {combatant.initiative ?? '—'}</span>
+      {p?.types?.split(/[/|,]/).filter(Boolean).map((type) => <TypeBadge key={type} type={type.trim()} />)}
+      {p && <><span>{p.rank}</span><span className={p.statusCondition !== 'Sano' ? 'text-amber-300' : ''}>{p.statusCondition}</span><span>Azioni {count}</span></>}
     </div>
-  </button>;
+    {quickControls}
+    {p && <details className="group border-t border-slate-800 pt-2">
+      <summary className="cursor-pointer font-mono text-xs text-cyan-200">Scheda Pokémon</summary>
+      <div className="mt-2"><CombatantDetails combatant={combatant} /></div>
+    </details>}
+  </article>;
 }
 
 export function BattleField({ battle }: { battle: Battle }) {

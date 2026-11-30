@@ -346,7 +346,7 @@ export default function App() {
   return (
     <div
       className={`min-h-dvh text-slate-100 flex flex-col font-sans selection:bg-cyan-500 selection:text-slate-950 ${
-        isFramelessMobile ? 'bg-slate-950' : 'bg-[#3a427d]'
+        tactical || isFramelessMobile ? 'bg-slate-950' : 'bg-[#3a427d]'
       }`}
     >
       {!tactical ? <TopNav
@@ -374,7 +374,7 @@ export default function App() {
       {/* Main View Area */}
       <main
         className={
-          isFramelessMobile
+          tactical ? 'min-w-0 flex-1 w-full bg-slate-950 px-3 py-3 sm:px-5' : isFramelessMobile
             ? activeTab === 'interface'
               ? 'flex-1 w-full flex flex-col bg-slate-950 pb-20'
               : 'flex-1 w-full max-w-2xl mx-auto px-3.5 py-4 pb-24 bg-slate-950'
