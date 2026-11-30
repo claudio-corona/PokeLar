@@ -386,14 +386,14 @@ function AddCombatant({ trainers, run, busy }: { trainers: AdminTrainerListRow[]
 }
 
 function ParticipantControls({ combatant, run, busy, official, activeTurn }: { combatant: Combatant; run: Run; busy: boolean; official?: boolean; activeTurn: boolean }) {
-  const pokemonName = combatant.pokemon?.name || (combatant.isPokemon ? combatant.name : undefined);
+  const identityName = combatant.pokemon?.name || combatant.name;
   const unidentified = 'Soggetto non identificato';
   const [hp,setHp] = useState(combatant.pokemon?.hpCurrent ?? 0);
   const [will,setWill] = useState(combatant.pokemon?.willCurrent ?? 0);
   const [condition,setCondition] = useState(combatant.pokemon?.statusCondition ?? 'Sano');
   const [initiative,setInitiative] = useState(combatant.initiative?.toString() ?? '');
   const [description,setDescription] = useState(combatant.appearance ?? '');
-  const [identity,setIdentity] = useState(combatant.publicName || (pokemonName ? unidentified : ''));
+  const [identity,setIdentity] = useState(combatant.publicName || (identityName ? unidentified : ''));
   const [visible,setVisible] = useState(combatant.visible ?? false);
   const [modifier,setModifier] = useState('');
   const recoveryConditions = Object.entries({sleep:/sonno|addormentat/i,burn:/bruciat|ustion/i,
@@ -423,11 +423,11 @@ function ParticipantControls({ combatant, run, busy, official, activeTurn }: { c
           </label>
         </>}
         <label>Iniziativa<input className={masterField} type="number" value={initiative} onChange={(e) => setInitiative(e.target.value)} /></label>
-        <label>Identità pubblica{pokemonName
+        <label>Identità pubblica{identityName
           ? <select className={masterField} value={identity} onChange={(e) => setIdentity(e.target.value)}>
-            {identity !== unidentified && identity !== pokemonName && <option value={identity} disabled>{identity}</option>}
+            {identity !== unidentified && identity !== identityName && <option value={identity} disabled>{identity}</option>}
             <option value={unidentified}>{unidentified}</option>
-            <option value={pokemonName}>{pokemonName}</option>
+            <option value={identityName}>{identityName}</option>
           </select>
           : <input className={masterField} value={identity} onChange={(e) => setIdentity(e.target.value)} />}
         </label>

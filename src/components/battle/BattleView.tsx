@@ -155,6 +155,8 @@ export function BattleLog({ battle }: { battle: Battle }) {
               ` · Dadi Opportunità ${event.details.additionalStatus.opportunity.join(', ')}`}
             {'applied' in event.details.additionalStatus && (event.details.additionalStatus.applied ? ' · applicato' : ' · fallito')}
           </p>}
+        {event.details?.statChange != null && typeof event.details.statChange === 'object' && 'trait' in event.details.statChange &&
+          <p>{String(event.details.statChange.trait)} · {'amount' in event.details.statChange ? Number(event.details.statChange.amount).toLocaleString('it-IT', { signDisplay: 'always' }) : ''}</p>}
         {event.applied && <p>PS {event.applied.before} → {event.applied.after}</p>}
         {event.will && <p className="font-mono text-cyan-200">Volontà {event.will.before} → {event.will.after}
           {event.will.after === 0 && <span className="text-amber-200"> · Svenimento a fine scena</span>}</p>}

@@ -551,8 +551,9 @@ export function BorsaTouchScreen({
   const countHeld = enrichedItems.filter((it) => it.section === 'BORSA' && !isZeroQty(it)).length;
   const countHealing = enrichedItems.filter((it) => it.section === 'HEALING' && !isZeroQty(it) && (!it.units || it.units.length > 0)).length;
   const countTasca = enrichedItems.filter((it) => it.section === 'TASCA' && !isZeroQty(it)).length;
-  const totalCount = countHeld + countHealing + countTasca + modules.length;
-  const visibleModules = (activeTab === 'TUTTI' || activeTab === 'MODULI')
+  const [showModulesInAll, setShowModulesInAll] = useState(false);
+  const totalCount = countHeld + countHealing + countTasca + (showModulesInAll ? modules.length : 0);
+  const visibleModules = (activeTab === 'MODULI' || (activeTab === 'TUTTI' && showModulesInAll))
     ? modules.filter((entry) => `${entry.moduleId} ${entry.name}`.toLowerCase().includes(searchQuery.trim().toLowerCase())) : [];
 
   return (
@@ -584,6 +585,10 @@ export function BorsaTouchScreen({
         </div>
 
         <div className="flex items-center gap-2">
+          <label className="flex items-center gap-1 font-mono text-[10px] text-slate-300">
+            <input type="checkbox" checked={showModulesInAll} onChange={(event) => setShowModulesInAll(event.target.checked)} />
+            Moduli in Tutti
+          </label>
           <button
             onClick={handleManualRefresh}
             disabled={isRefreshing}
