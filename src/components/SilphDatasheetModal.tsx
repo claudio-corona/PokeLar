@@ -57,6 +57,7 @@ import {
 import type { BorsaItem, ItemCatalogEntry } from '../types/pokelar';
 import { normalizeItemKey } from '../services/pokeApiItemService';
 import { AddToBagConfirmModal } from './AddToBagConfirmModal';
+import { AbilityDetails } from './AbilityDetails';
 
 function ItemSpriteIcon({ src, alt }: { src?: string; alt: string }) {
   const [failed, setFailed] = useState(false);
@@ -372,7 +373,7 @@ export function SilphDatasheetModal({
 
   // Abilità filtrate (ricerca bilingue IT/EN, tipo, trigger e descrizione, senza sensitività agli accenti)
   const filteredAbilities = useMemo(() => {
-    const normStr = (s?: string) =>
+    const normStr = (s?: string | null) =>
       (s || '')
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
@@ -389,7 +390,8 @@ export function SilphDatasheetModal({
         const matchDesc = normStr(ability.description).includes(q);
         const matchTrigger = normStr(ability.trigger).includes(q);
         const matchType = normStr(ability.type).includes(q);
-        if (!matchName && !matchEn && !matchDesc && !matchTrigger && !matchType) return false;
+        const matchEffects = normStr(ability.mechanicalEffects).includes(q);
+        if (!matchName && !matchEn && !matchDesc && !matchTrigger && !matchType && !matchEffects) return false;
       }
       return true;
     });
@@ -2012,35 +2014,8 @@ export function SilphDatasheetModal({
                     </span>
                   </div>
 
-                  {/* Trigger Box (mostrato se disponibile) */}
-                  {ab.trigger && ab.trigger.trim() && ab.trigger.trim() !== '-' && (
-                    <div className="mt-2.5 p-2 rounded-lg bg-slate-900 border border-slate-800 text-[10px] font-mono space-y-0.5">
-                      <span className="text-slate-400 uppercase text-[9px] block">
-                        Innesco / Trigger:
-                      </span>
-                      <span className="text-cyan-300 font-medium">
-                        {ab.trigger}
-                      </span>
-                    </div>
-                  )}
-
-                  {ab.mechanicalEffects && (
-                    <p className="text-[11px] text-slate-300 mt-2.5 leading-relaxed whitespace-pre-line">
-                      {ab.mechanicalEffects}
-                    </p>
-                  )}
+                  <div className="mt-2.5"><AbilityDetails {...ab} /></div>
                   {ab.sourcePage && <span className="text-[10px] text-slate-400">p. {ab.sourcePage}</span>}
-
-                  {/* Description */}
-                  {ab.description && ab.description.trim() ? (
-                    <p className="text-[11px] text-slate-300 mt-2.5 leading-relaxed whitespace-pre-line">
-                      {ab.description}
-                    </p>
-                  ) : (
-                    <p className="text-[10px] text-slate-500 italic mt-2.5 font-mono">
-                      Nessuna descrizione disponibile.
-                    </p>
-                  )}
                 </div>
               </div>
             ))}

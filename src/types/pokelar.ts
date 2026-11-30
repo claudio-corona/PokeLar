@@ -50,6 +50,12 @@ export interface PokemonAbility {
   name: string;
   description: string;
   isActive?: boolean;
+  catalogName?: string | null;
+  nameEn?: string | null;
+  type?: string | null;
+  trigger?: string | null;
+  mechanicalEffects?: string | null;
+  catalogDescription?: string | null;
 }
 
 export interface PokemonStats {
@@ -279,6 +285,12 @@ export interface BorsaItem {
   imageUrl?: string | null;
   spriteUrl?: string | null;
   isFromItemCatalog?: boolean;
+}
+
+export interface ArchiveFolderEntry {
+  label: string;
+  visibility: 'restricted' | 'campaign';
+  assignedTrainerIds: number[];
 }
 
 export interface ArchiveDocumentEntry {

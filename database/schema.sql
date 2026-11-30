@@ -443,7 +443,16 @@ CREATE TABLE IF NOT EXISTS `master_dex_target` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `archive_folders` (
-  `label` VARCHAR(120) NOT NULL PRIMARY KEY
+  `label` VARCHAR(120) NOT NULL PRIMARY KEY,
+  `visibility` ENUM('restricted','campaign') NOT NULL DEFAULT 'campaign'
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `archive_folder_assignments` (
+  `folder_label` VARCHAR(120) NOT NULL,
+  `trainer_id` BIGINT UNSIGNED NOT NULL,
+  PRIMARY KEY (`folder_label`, `trainer_id`),
+  CONSTRAINT `fk_afa_folder` FOREIGN KEY (`folder_label`) REFERENCES `archive_folders` (`label`) ON DELETE CASCADE,
+  CONSTRAINT `fk_afa_trainer` FOREIGN KEY (`trainer_id`) REFERENCES `trainers` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `archive_documents` (

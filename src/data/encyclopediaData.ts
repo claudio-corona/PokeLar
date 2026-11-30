@@ -49,6 +49,7 @@ export interface ItalianMoveEntry {
 
 export interface ItalianAbilityEntry {
   id: string;
+  dbId?: number;
   name: string;
   nameEn?: string;
   type: 'Passiva' | 'Attiva' | 'Reazione' | 'Comune' | 'Unica';

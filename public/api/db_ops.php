@@ -931,6 +931,40 @@ function pokelar_fetch_trainer_inventory(PDO $pdo, int $trainerId): array
     ], $invStmt->fetchAll());
 }
 
+function pokelar_prepare_pokemon_abilities(PDO $pdo): PDOStatement
+{
+    return $pdo->prepare(
+        'SELECT pa.id, pa.ability_id, pa.ability_name, pa.description, pa.is_active,
+                a.name_it AS catalog_name, a.name_en, a.ability_type, a.trigger_text, a.mechanical_effects,
+                a.description AS catalog_description
+         FROM trainer_pokemon_abilities pa
+         LEFT JOIN abilities a ON a.id = COALESCE(pa.ability_id, (
+             SELECT candidate.id FROM abilities candidate
+             WHERE candidate.name_it = pa.ability_name OR candidate.name_en = pa.ability_name
+             ORDER BY candidate.name_it = pa.ability_name DESC, candidate.id LIMIT 1
+         ))
+         WHERE pa.trainer_pokemon_id = ? ORDER BY pa.id'
+    );
+}
+
+function pokelar_fetch_pokemon_abilities(PDOStatement $query, int $pokemonId): array
+{
+    $query->execute([$pokemonId]);
+    return array_map(static fn(array $a): array => [
+        'id' => (int) $a['id'],
+        'abilityId' => $a['ability_id'] !== null ? (int) $a['ability_id'] : null,
+        'name' => (string) $a['ability_name'],
+        'description' => (string) ($a['description'] ?? ''),
+        'isActive' => (bool) $a['is_active'],
+        'catalogName' => $a['catalog_name'],
+        'nameEn' => $a['name_en'],
+        'type' => $a['ability_type'],
+        'trigger' => $a['trigger_text'],
+        'mechanicalEffects' => $a['mechanical_effects'],
+        'catalogDescription' => $a['catalog_description'],
+    ], $query->fetchAll());
+}
+
 function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMasterNotes = false): ?array
 {
     $tStmt = $pdo->prepare('SELECT * FROM trainers WHERE id = ? LIMIT 1');
@@ -1010,7 +1044,7 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMas
     $pkRows = $pkStmt->fetchAll();
 
     $mvQ = $pdo->prepare('SELECT * FROM trainer_pokemon_moves WHERE trainer_pokemon_id = ? ORDER BY slot_order ASC, id ASC');
-    $abQ = $pdo->prepare('SELECT * FROM trainer_pokemon_abilities WHERE trainer_pokemon_id = ? ORDER BY id ASC');
+    $abQ = pokelar_prepare_pokemon_abilities($pdo);
     $members = [];
     foreach ($pkRows as $pr) {
         $mvQ->execute([$pr['id']]);
@@ -1029,14 +1063,7 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMas
             'isPrepared' => (bool) $m['is_prepared'],
         ], $mvQ->fetchAll());
 
-        $abQ->execute([$pr['id']]);
-        $abilities = array_map(static fn(array $a): array => [
-            'id' => (int) $a['id'],
-            'abilityId' => $a['ability_id'] !== null ? (int) $a['ability_id'] : null,
-            'name' => (string) $a['ability_name'],
-            'description' => (string) ($a['description'] ?? ''),
-            'isActive' => (bool) $a['is_active'],
-        ], $abQ->fetchAll());
+        $abilities = pokelar_fetch_pokemon_abilities($abQ, (int) $pr['id']);
 
         $species = pokelar_progression_species($pdo, isset($pr['species_id']) ? (int) $pr['species_id'] : null);
         $derived = pokelar_pokemon_derived($pr, $species, $defenseMode);
@@ -1152,32 +1179,13 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMas
         'notes' => $r['notes'] ?: null,
     ], $dxStmt->fetchAll());
 
-    // Documenti Archive (propri + assegnati/condivisi)
-    $arStmt = $pdo->prepare(
-        'SELECT DISTINCT ad.*
-         FROM archive_documents ad
-         LEFT JOIN archive_document_assignments ada ON ada.document_id = ad.id AND ada.trainer_id = ?
-         WHERE ad.owner_trainer_id = ? OR ada.trainer_id = ?
-         ORDER BY ad.id DESC'
-    );
-    $arStmt->execute([$trainerId, $trainerId, $trainerId]);
-    $archiveDocs = array_map(static fn(array $r): array => [
-        'id' => (int) $r['id'],
-        'ownerTrainerId' => $r['owner_trainer_id'] !== null ? (int) $r['owner_trainer_id'] : null,
-        'title' => (string) $r['title'],
-        'category' => (string) $r['category'],
-        'folderLabel' => $r['folder_label'] ?: null,
-        'contentType' => $r['content_type'] ?: null,
-        'contentText' => $r['content_text'] ?: null,
-        'externalUrl' => $r['external_url'] ?: null,
-        'hasLocalFile' => !empty($r['storage_path']),
-        'fileUrl' => !empty($r['storage_path']) ? ('/api/media/archive/' . $r['id']) : ($r['external_url'] ?: null),
-        'originalFilename' => $r['original_filename'] ?: null,
-        'fileSizeBytes' => $r['file_size_bytes'] !== null ? (int) $r['file_size_bytes'] : null,
-        'copiedFromDocId' => $r['copied_from_doc_id'] !== null ? (int) $r['copied_from_doc_id'] : null,
-        'masterNotes' => $includeMasterNotes ? ($r['master_notes'] ?: null) : null,
-        'createdAt' => (string) $r['created_at'],
-    ], $arStmt->fetchAll());
+    $archiveDocs = array_map(static function (array $row) use ($includeMasterNotes): array {
+        $doc = pokelar_archive_document_payload($row, $includeMasterNotes);
+        $doc['externalUrl'] = $row['external_url'] ?: null;
+        $doc['hasLocalFile'] = !empty($row['storage_path']);
+        $doc['fileUrl'] ??= $doc['externalUrl'];
+        return $doc;
+    }, pokelar_accessible_archive_documents($pdo, $trainerId));
 
     return [
         'trainerId' => (int) $t['id'],

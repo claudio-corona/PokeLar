@@ -4,6 +4,7 @@ import type {
   AdminTrainerListRow,
   AdminUserRow,
   ArchiveDocumentEntry,
+  ArchiveFolderEntry,
   BorsaItem,
   CampaignConfigEntry,
   CloudTrainerBundle,
@@ -217,22 +218,14 @@ export async function updateMyTrainerVitalsInDb(payload: {
   await apiRequest('/api/trainers/me/vitals', { method: 'PATCH', body: payload });
 }
 
-export async function updateMyPokemonVitalsInDb(
+export function adjustMyPokemonVitalInDb(
   pokemonDbId: number,
-  payload: {
-    hpCurrent?: number;
-    willCurrent?: number;
-    statusCondition?: string;
-    hungerPercent?: number | null;
-    happinessPercent?: number | null;
-    heldItemName?: string | null;
-    heldInventoryId?: number | null;
-    notes?: string | null;
-  }
-): Promise<void> {
-  await apiRequest(`/api/trainers/me/pokemon/${pokemonDbId}/vitals`, {
+  field: 'hp' | 'will',
+  delta: -1 | 1,
+) {
+  return apiRequest<{ hpCurrent: number; hpMax: number; willCurrent: number; willMax: number }>(`/api/trainers/me/pokemon/${pokemonDbId}/vitals`, {
     method: 'PATCH',
-    body: payload
+    body: field === 'hp' ? { hpDelta: delta } : { willDelta: delta },
   });
 }
 
@@ -323,6 +316,10 @@ export async function sendAdminComMessage(payload: {
   recipientTrainerIds: number[];
 }): Promise<{ ids: number[] }> {
   return apiRequest('/api/admin/com/messages', { method: 'POST', body: payload });
+}
+
+export async function deleteAdminComMessage(id: number): Promise<void> {
+  await apiRequest(`/api/admin/com/messages/${id}`, { method: 'DELETE' });
 }
 
 export async function logDiceRollToCloudDb(payload: {
@@ -672,7 +669,7 @@ export async function fetchAdminAllPokemon(): Promise<PokemonMember[]> {
 
 export async function createAdminTrainerPokemon(
   trainerId: number | null,
-  payload: Partial<PokemonMember>
+  payload: Partial<PokemonMember> & { autoGenerate?: boolean }
 ): Promise<PokemonMember> {
   assertMasterSession();
   const res = await apiRequest<{ ok: boolean; pokemon: PokemonMember }>(
@@ -922,7 +919,12 @@ export async function fetchAdminDexLogs(): Promise<any[]> {
 }
 
 // ARCHIVE & Locations
-export async function fetchAdminArchiveDocuments(): Promise<{ documents: ArchiveDocumentEntry[]; folders: string[]; rocketFolder: string | null }> {
+export async function fetchAdminArchiveDocuments(): Promise<{
+  documents: ArchiveDocumentEntry[];
+  folders: string[];
+  folderSettings?: ArchiveFolderEntry[];
+  rocketFolder: string | null;
+}> {
   assertMasterSession();
   return apiRequest('/api/admin/archive');
 }
@@ -932,9 +934,9 @@ export async function selectAdminRocketFolder(folder: string | null) {
   return apiRequest<{ folder: string | null }>('/api/admin/archive/rocket-folder', { method: 'PUT', body: { folder } });
 }
 
-export async function createAdminArchiveFolder(label: string): Promise<void> {
+export async function saveAdminArchiveFolder(folder: ArchiveFolderEntry, editing: boolean): Promise<void> {
   assertMasterSession();
-  await apiRequest('/api/admin/archive/folders', { method: 'POST', body: { label } });
+  await apiRequest('/api/admin/archive/folders', { method: editing ? 'PUT' : 'POST', body: folder });
 }
 
 export async function saveAdminArchiveDocument(

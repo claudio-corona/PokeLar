@@ -7,7 +7,8 @@ import { fetchMasterBootstrapFromCloudDb, type CloudMasterBootstrap } from '../s
 import { findPokemonNature } from '../services/pokeroleEngine';
 import type { PokemonAbility, PokemonMove } from '../types/pokelar';
 import { canonicalSkill, pokemonSkillGroups, skillLabel, skillValue } from '../data/pokeroleSkills';
-import { EditorTabs, FieldGroup, masterField, NumberStepper, RecordFields } from './MasterRecordFields';
+import { EditorTabs, FieldGroup, masterField, NumberStepper, PointBudget, RecordFields } from './MasterRecordFields';
+import { AbilityDetails, pokemonAbilityDetails } from './AbilityDetails';
 
 type Data = Record<string, unknown>;
 type InitialMove = Pick<PokemonMove, 'name' | 'type' | 'category' | 'accuracyFormula' | 'damageFormula' | 'effects'> & {
@@ -71,6 +72,31 @@ export function CatalogPicker<T>({ label, rows, name, choose, disabled = false, 
         onClick={() => setLimit(limit + 24)}>Mostra altre voci ({matches.length - limit})</button>}
     </>}
   </div>;
+}
+
+export function MasterPokemonAutoFields({ data, onChange, ownerField }: {
+  data: Data; onChange: (data: Data) => void; ownerField: ReactNode;
+}) {
+  const [catalog, setCatalog] = useState<CloudMasterBootstrap['encyclopedias']['species'] | null>();
+  useEffect(() => {
+    let active = true;
+    void fetchMasterBootstrapFromCloudDb().then((result) => {
+      if (active) setCatalog(result?.encyclopedias.species ?? null);
+    });
+    return () => { active = false; };
+  }, []);
+  const label = (entry: NonNullable<typeof catalog>[number]) => `${entry.dexNumber} · ${entry.formName || entry.catalogName || entry.name}`;
+  const selected = catalog?.find((entry) => entry.id === data.speciesId);
+  return <FieldGroup title="Generazione Pokémon">
+    <RecordFields data={{ name: data.name ?? '' }} onChange={(value) => onChange({ ...data, ...value })} />
+    {catalog === undefined && <p role="status" className="text-sm text-slate-400">Caricamento del catalogo specie…</p>}
+    {catalog === null && <p role="alert" className="text-sm text-rose-300">Catalogo specie non disponibile.</p>}
+    {catalog && <CatalogPicker label="Cerca specie o numero Pokédex" rows={catalog} name={label}
+      choose={(entry) => onChange({ ...data, speciesId: entry.id })} />}
+    {selected && <p role="status" className="text-sm text-cyan-200">Specie selezionata · {label(selected)}</p>}
+    <RecordFields data={{ rank: data.rank ?? null }} onChange={(value) => onChange({ ...data, ...value })} />
+    {ownerField}
+  </FieldGroup>;
 }
 
 export function MasterPokemonFields({ data, onChange, ownerField, spriteField }: {
@@ -164,9 +190,6 @@ export function MasterPokemonFields({ data, onChange, ownerField, spriteField }:
   const socialStatKeys = Object.keys(socialLabels) as (keyof typeof socialLabels)[];
   const spentSocial = socialStatKeys.reduce((sum, key) => sum + Math.max(0, socialValue(key) - socialMinimum(key)), 0);
   const spentSkills = pokemonSkillGroups.flatMap((group) => group.keys).reduce((sum, key) => sum + skillValue(skills, key), 0);
-  const counter = (spent: number, total: number) => <p role="status" className={`font-mono text-sm ${spent > total ? 'text-rose-300' : 'text-cyan-200'}`}>
-    {spent} / {total} punti assegnati · {Math.max(0, total - spent)} disponibili{spent > total && ` · eccedenza ${spent - total}`}
-  </p>;
   const rank = String(data.rank ?? '').trim().toLowerCase();
   const rankBonus = ['master', 'champion', 'maestro', 'campione'].includes(rank) ? 3 : 0;
   const hpBase = numberOrNull(selectedSpecies?.baseHp ?? data.hpBase);
@@ -235,7 +258,7 @@ export function MasterPokemonFields({ data, onChange, ownerField, spriteField }:
                   const key = name.trim().toLowerCase();
                   const match = catalog?.abilities.find((ability) =>
                     [ability.name, ability.nameEn].some((label) => label?.trim().toLowerCase() === key));
-                  return { abilityId: (match as (typeof match & { dbId?: number }))?.dbId,
+                  return { abilityId: match?.dbId,
                     name: match?.name ?? name, description: match?.mechanicalEffects ?? match?.description ?? '', isActive: true };
                 }),
               });
@@ -276,7 +299,7 @@ export function MasterPokemonFields({ data, onChange, ownerField, spriteField }:
     </FieldGroup>}
     {tab === 'Attributi' && <>
       <FieldGroup title="Attributi">
-        {rankLimits && counter(spentAttributes, rankLimits.attributes)}
+        {rankLimits && <PointBudget spent={spentAttributes} total={rankLimits.attributes} />}
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {Object.entries(attributeLabels).map(([key, label]) => <NumberStepper key={key} label={label}
             min={attributeMinimum(key) ?? 0} value={attr(key)}
@@ -284,7 +307,7 @@ export function MasterPokemonFields({ data, onChange, ownerField, spriteField }:
         </div>
       </FieldGroup>
       <FieldGroup title="Statistiche sociali">
-        {rankLimits && counter(spentSocial, rankLimits.social)}
+        {rankLimits && <PointBudget spent={spentSocial} total={rankLimits.social} />}
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {socialStatKeys.map((key) =>
             <NumberStepper key={key} label={socialLabels[key]} min={socialMinimum(key)} value={socialValue(key)}
@@ -300,7 +323,7 @@ export function MasterPokemonFields({ data, onChange, ownerField, spriteField }:
       </FieldGroup>
     </>}
     {tab === 'Skill' && <FieldGroup title="Skill Pokémon">
-      {rankLimits && counter(spentSkills, rankLimits.skills)}
+      {rankLimits && <PointBudget spent={spentSkills} total={rankLimits.skills} />}
       {pokemonSkillGroups.map((group) => <div key={group.label}>
         <h3 className="mb-1 text-sm text-slate-300">{group.label}</h3>
         <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
@@ -370,20 +393,24 @@ export function MasterPokemonFields({ data, onChange, ownerField, spriteField }:
       <CatalogPicker label="Cerca abilità per nome italiano o inglese" rows={catalog?.abilities ?? []}
         name={(entry) => `${entry.name}${entry.nameEn ? ` · ${entry.nameEn}` : ''} — ${entry.type}`}
         choose={(entry) => {
-          const abilityId = (entry as typeof entry & { dbId?: number }).dbId;
+          const abilityId = entry.dbId;
           if (abilities.some((ability) => ability.name === entry.name || (abilityId != null && ability.abilityId === abilityId))) return;
           write({ abilities: [...abilities, { abilityId, name: entry.name,
             description: entry.mechanicalEffects || entry.description, isActive: true }] });
         }} />
       <button type="button" className="text-sm text-cyan-200"
         onClick={() => write({ abilities: [...abilities, { name: '', description: '', isActive: true }] })}>Aggiungi abilità manuale</button>
-      {abilities.map((ability, index) => <details key={ability.id ?? `ability-${index}`} className="space-y-2 rounded-xl border border-slate-800 p-2.5">
-        <summary className="cursor-pointer text-sm text-cyan-200">{ability.name || `Abilità ${index + 1}`}</summary>
-        <RecordFields data={pick({ ...ability }, { name: '', description: '', isActive: true })}
-          onChange={(value) => write({ abilities: abilities.map((item, i) => i === index ? { ...item, ...value } : item) })} />
-        <button type="button" className="text-sm text-rose-200"
-          onClick={() => { if (window.confirm('Rimuovere l’abilità dalla scheda?')) write({ abilities: abilities.filter((_, i) => i !== index) }); }}>Rimuovi abilità</button>
-      </details>)}
+      {abilities.map((ability, index) => {
+        const { name, trigger, mechanicalEffects } = pokemonAbilityDetails(ability, catalog?.abilities);
+        return <details key={ability.id ?? `ability-${index}`} className="space-y-2 rounded-xl border border-slate-800 p-2.5">
+          <summary className="cursor-pointer text-sm text-cyan-200">{name || `Abilità ${index + 1}`}</summary>
+          {(trigger || mechanicalEffects) && <AbilityDetails trigger={trigger} mechanicalEffects={mechanicalEffects} />}
+          <RecordFields data={pick({ ...ability }, { name: '', description: '', isActive: true })}
+            onChange={(value) => write({ abilities: abilities.map((item, i) => i === index ? { ...item, ...value } : item) })} />
+          <button type="button" className="text-sm text-rose-200"
+            onClick={() => { if (window.confirm('Rimuovere l’abilità dalla scheda?')) write({ abilities: abilities.filter((_, i) => i !== index) }); }}>Rimuovi abilità</button>
+        </details>;
+      })}
     </FieldGroup>}
     {tab === 'Strumenti' && <FieldGroup title="Strumento assegnato">
       <div className="flex items-center justify-between">

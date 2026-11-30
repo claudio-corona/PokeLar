@@ -1,8 +1,9 @@
 import { SilphTransferChoice, SilphTransferDialog } from './SilphTransferDialog';
 import { BattlePlayer } from './battle/BattlePlayer';
+import { AbilityDetails, pokemonAbilityDetails } from './AbilityDetails';
 import type { Battle } from './battle/battleModel';
 import { apiRequest } from '../services/apiClient';
-import { silphAction, silphDialogSurface, silphOverlay, silphRadioAction, silphSecondary, silphTransferSummary } from './silphTheme';
+import { silphDialogSurface, silphOverlay, silphRadioAction, silphTransferSummary } from './silphTheme';
 import { ProgressionPanel } from './ProgressionPanel';
 import { canonicalSkill, pokemonSkillGroups, skillBaseAttributes, skillLabel, skillValue } from '../data/pokeroleSkills';
 import { useState, useEffect, useRef, useCallback } from 'react';
@@ -16,7 +17,6 @@ import {
   ItalianAbilityEntry,
   POKEMON_TYPE_CONFIG,
   POKEROLE_MOVE_PROPERTY_GLOSSARY,
-  findMatchingAbilityInEncyclopedia,
   findMatchingMoveInEncyclopedia,
   translatePokemonTypeToItalian,
   translateMoveCategoryToItalian,
@@ -41,7 +41,6 @@ import {
   ScanLine, 
   Plus, 
   Minus,
-  Save,
   X, 
   RotateCw, 
   Dices, 
@@ -94,7 +93,7 @@ import { RocketTouchScreen } from './touchscreen/RocketTouchScreen';
 import { saveModuleRoll, mapModuleIdToScreenApp } from '../utils/moduleRollStore';
 
 import {
-  updateMyPokemonVitalsInDb, fetchTrainerPeersFromDb, fetchPeerAvailableSlots,
+  adjustMyPokemonVitalInDb, fetchTrainerPeersFromDb, fetchPeerAvailableSlots,
   transferMyPokemonToTrainer, syncMyTrainerToCloudDb, uploadPlayerScreensaver, fetchComUnreadFromDb
 } from '../services/cloudDbClient';
 import { getBackendSessionToken } from '../services/googleAuth';
@@ -367,11 +366,8 @@ export function PokelarChassis({
   const [pokemonCardTab, setPokemonCardTab] = useState<Record<string, 'moves' | 'stats' | 'abilities' | 'vitals'>>({});
   // Track live inline dice roll results for moves
   const [lastInlineRoll, setLastInlineRoll] = useState<Record<string, { dice: number[]; successes: number; label: string }>>({});
-  // Modifiche ai PS e alla Volontà in attesa di conferma
-  const [stagedVitals, setStagedVitals] = useState<Record<string, { hp?: number; will?: number }>>({});
-  const [confirmOverwritePkmn, setConfirmOverwritePkmn] = useState<PokemonMember | null>(null);
-  const [savingVitalsId, setSavingVitalsId] = useState<string | null>(null);
-  const [vitalsFeedback, setVitalsFeedback] = useState<Record<string, { type: 'ok' | 'err'; text: string }>>({});
+  const savingVitals = useRef(new Set<number>());
+  const [vitalsFeedback, setVitalsFeedback] = useState<Record<string, { type: 'saving' | 'ok' | 'err'; text: string }>>({});
 
   // Pokémon Transfer to another TRNR (ARCHIVE folders)
   const [transferPkmn, setTransferPkmn] = useState<PokemonMember | null>(null);
@@ -485,119 +481,33 @@ export function PokelarChassis({
     void saveHosted(inPokelarIds.filter((current) => current !== id));
   };
 
-  const handleStagePokemonVital = (pkmn: PokemonMember, field: 'hp' | 'will', delta: number) => {
+  const savePokemonVital = async (pokemon: PokemonMember, field: 'hp' | 'will', delta: -1 | 1) => {
+    const dbId = pokemon.dbId;
+    if (!dbId || !getBackendSessionToken() || savingVitals.current.has(dbId)) return;
     pokelarAudio.playClick();
-    const effectiveWillMax = pkmn.willMax ?? Math.max(5, pkmn.willCurrent ?? 3);
-    const origVal = field === 'hp' ? pkmn.hpCurrent : (pkmn.willCurrent ?? effectiveWillMax);
-    const upperLimit =
-      field === 'hp'
-        ? Math.max(pkmn.hpMax || 1, origVal)
-        : Math.max(effectiveWillMax, origVal);
-
-    setStagedVitals((prev) => {
-      const entry = prev[pkmn.id] || {};
-      const curVal = entry[field] ?? origVal;
-      const nextVal = Math.max(0, Math.min(upperLimit, curVal + delta));
-      const updated = { ...entry, [field]: nextVal };
-      if (updated.hp === pkmn.hpCurrent) delete updated.hp;
-      if (updated.will === (pkmn.willCurrent ?? effectiveWillMax)) delete updated.will;
-      if (updated.hp === undefined && updated.will === undefined) {
-        const clone = { ...prev };
-        delete clone[pkmn.id];
-        return clone;
-      }
-      return { ...prev, [pkmn.id]: updated };
-    });
-  };
-
-  const handleDiscardStagedVital = (pokemonId: string) => {
-    pokelarAudio.playClick();
-    setStagedVitals((prev) => {
-      const clone = { ...prev };
-      delete clone[pokemonId];
-      return clone;
-    });
-  };
-
-  const handleConfirmOverwritePokemonVitals = async () => {
-    const pkmn = confirmOverwritePkmn;
-    if (!pkmn) return;
-    const staged = stagedVitals[pkmn.id];
-    if (!staged) {
-      setConfirmOverwritePkmn(null);
-      return;
-    }
-
-    const effectiveWillMax = pkmn.willMax ?? Math.max(5, pkmn.willCurrent ?? 3);
-    const updates: { hpCurrent?: number; willCurrent?: number } = {};
-    if (staged.hp !== undefined && staged.hp !== pkmn.hpCurrent) {
-      updates.hpCurrent = staged.hp;
-    }
-    if (staged.will !== undefined && staged.will !== (pkmn.willCurrent ?? effectiveWillMax)) {
-      updates.willCurrent = staged.will;
-    }
-
-    if (updates.hpCurrent === undefined && updates.willCurrent === undefined) {
-      setConfirmOverwritePkmn(null);
-      return;
-    }
-
-    setSavingVitalsId(pkmn.id);
+    savingVitals.current.add(dbId);
+    setVitalsFeedback((current) => ({ ...current, [pokemon.id]: { type: 'saving', text: 'Salvataggio…' } }));
     try {
-      if (!pkmn.dbId) throw new Error('Pokémon senza identificativo MariaDB.');
-      await updateMyPokemonVitalsInDb(pkmn.dbId, updates);
-      const res = { success: true, message: 'Valori salvati.' };
-      if (res.success) {
-        const nextHp = updates.hpCurrent ?? pkmn.hpCurrent;
-        const nextWill = updates.willCurrent ?? pkmn.willCurrent;
-        const nextHpPct =
-          pkmn.hpMax > 0
-            ? Math.min(100, Math.max(0, Math.round((nextHp / pkmn.hpMax) * 100)))
-            : 100;
-
-        if (onUpdatePokemonVitals) {
-          onUpdatePokemonVitals(pkmn.id, {
-            hpCurrent: nextHp,
-            hpPercent: nextHpPct,
-            willCurrent: nextWill
-          });
-        }
-
-        setStagedVitals((prev) => {
-          const clone = { ...prev };
-          delete clone[pkmn.id];
-          return clone;
-        });
-        setVitalsFeedback((prev) => ({
-          ...prev,
-          [pkmn.id]: { type: 'ok', text: res.message }
-        }));
-        setTimeout(() => {
-          setVitalsFeedback((prev) => {
-            const clone = { ...prev };
-            delete clone[pkmn.id];
-            return clone;
-          });
-        }, 4500);
-        pokelarAudio.playSuccess();
-        setConfirmOverwritePkmn(null);
-      } else {
-        setVitalsFeedback((prev) => ({
-          ...prev,
-          [pkmn.id]: { type: 'err', text: res.message }
-        }));
-        pokelarAudio.playFailBeep();
-        setConfirmOverwritePkmn(null);
-      }
-    } catch (err: any) {
-      setVitalsFeedback((prev) => ({
-        ...prev,
-        [pkmn.id]: { type: 'err', text: err?.message || 'Errore di salvataggio della squadra' }
-      }));
+      const { hpCurrent, hpMax, willCurrent, willMax } = await adjustMyPokemonVitalInDb(dbId, field, delta);
+      const isHp = field === 'hp';
+      onUpdatePokemonVitals?.(pokemon.id, isHp
+        ? { hpCurrent, hpMax, hpPercent: hpMax > 0 ? Math.round(hpCurrent / hpMax * 100) : 0 }
+        : { willCurrent, willMax });
+      const feedback = { type: 'ok' as const, text: isHp
+        ? `Salute aggiornata: ${hpCurrent}/${hpMax}` : `Volontà aggiornata: ${willCurrent}/${willMax}` };
+      setVitalsFeedback((current) => ({ ...current, [pokemon.id]: feedback }));
+      window.setTimeout(() => setVitalsFeedback((current) => {
+        if (current[pokemon.id] !== feedback) return current;
+        const next = { ...current };
+        delete next[pokemon.id];
+        return next;
+      }), 3000);
+    } catch (error) {
+      const text = error instanceof Error ? error.message : 'Salvataggio dei parametri vitali non riuscito.';
+      setVitalsFeedback((current) => ({ ...current, [pokemon.id]: { type: 'err', text } }));
       pokelarAudio.playFailBeep();
-      setConfirmOverwritePkmn(null);
     } finally {
-      setSavingVitalsId(null);
+      savingVitals.current.delete(dbId);
     }
   };
 
@@ -1674,24 +1584,15 @@ export function PokelarChassis({
 
                                   {/* Parametri vitali e salvataggio */}
                                   {(() => {
-                                    const staged = stagedVitals[pkmn.id];
-                                    const displayedHp = staged?.hp ?? pkmn.hpCurrent;
-                                    const displayedHpPct =
-                                      pkmn.hpMax > 0
-                                        ? Math.min(100, Math.max(0, Math.round((displayedHp / pkmn.hpMax) * 100)))
-                                        : hpPercent;
+                                    const displayedHp = pkmn.hpCurrent;
+                                    const displayedHpPct = hpPercent;
                                     const effectiveWillMax = pkmn.willMax ?? Math.max(5, pkmn.willCurrent ?? 3);
-                                    const origWill = pkmn.willCurrent ?? effectiveWillMax;
-                                    const displayedWill = staged?.will ?? origWill;
-                                    const displayedWillPct =
-                                      effectiveWillMax > 0
-                                        ? Math.min(100, Math.max(0, Math.round((displayedWill / effectiveWillMax) * 100)))
-                                        : 100;
-                                    const hasPendingHp = staged?.hp !== undefined && staged.hp !== pkmn.hpCurrent;
-                                    const hasPendingWill = staged?.will !== undefined && staged.will !== origWill;
-                                    const hasPending = hasPendingHp || hasPendingWill;
+                                    const displayedWill = pkmn.willCurrent ?? effectiveWillMax;
+                                    const displayedWillPct = effectiveWillMax > 0
+                                      ? Math.min(100, Math.max(0, Math.round(displayedWill / effectiveWillMax * 100)))
+                                      : 100;
                                     const feedback = vitalsFeedback[pkmn.id];
-                                    const isSavingThis = savingVitalsId === pkmn.id;
+                                    const controlsDisabled = feedback?.type === 'saving' || !pkmn.dbId || !getBackendSessionToken();
 
                                     return (
                                       <div className="space-y-2 text-[10px] font-mono bg-slate-950/70 p-2 rounded-lg border border-slate-850">
@@ -1702,8 +1603,8 @@ export function PokelarChassis({
                                             <div className="flex items-center gap-1.5">
                                               <button
                                                 type="button"
-                                                onClick={() => handleStagePokemonVital(pkmn, 'hp', -1)}
-                                                disabled={displayedHp <= 0 || isSavingThis}
+                                                onClick={() => savePokemonVital(pkmn, 'hp', -1)}
+                                                disabled={displayedHp <= 0 || controlsDisabled}
                                                 className="w-6 h-6 rounded bg-slate-900 hover:bg-slate-800 text-rose-300 border border-slate-700 flex items-center justify-center cursor-pointer disabled:opacity-35 transition-colors active:scale-95"
                                                 title="Diminuisci HP di 1"
                                               >
@@ -1711,9 +1612,7 @@ export function PokelarChassis({
                                               </button>
                                               <span
                                                 className={`min-w-[68px] text-center ${
-                                                  hasPendingHp
-                                                    ? 'text-amber-300 font-extrabold'
-                                                    : displayedHpPct > 50
+                                                  displayedHpPct > 50
                                                     ? 'text-emerald-400 font-bold'
                                                     : displayedHpPct > 20
                                                     ? 'text-amber-400 font-bold'
@@ -1724,8 +1623,8 @@ export function PokelarChassis({
                                               </span>
                                               <button
                                                 type="button"
-                                                onClick={() => handleStagePokemonVital(pkmn, 'hp', 1)}
-                                                disabled={displayedHp >= Math.max(pkmn.hpMax || 1, pkmn.hpCurrent) || isSavingThis}
+                                                onClick={() => savePokemonVital(pkmn, 'hp', 1)}
+                                                disabled={displayedHp >= pkmn.hpMax || controlsDisabled}
                                                 className="w-6 h-6 rounded bg-slate-900 hover:bg-slate-800 text-emerald-300 border border-slate-700 flex items-center justify-center cursor-pointer disabled:opacity-35 transition-colors active:scale-95"
                                                 title="Aumenta HP di 1"
                                               >
@@ -1754,24 +1653,22 @@ export function PokelarChassis({
                                             <div className="flex items-center gap-1.5">
                                               <button
                                                 type="button"
-                                                onClick={() => handleStagePokemonVital(pkmn, 'will', -1)}
-                                                disabled={displayedWill <= 0 || isSavingThis}
+                                                onClick={() => savePokemonVital(pkmn, 'will', -1)}
+                                                disabled={displayedWill <= 0 || controlsDisabled}
                                                 className="w-6 h-6 rounded bg-slate-900 hover:bg-slate-800 text-purple-300 border border-slate-700 flex items-center justify-center cursor-pointer disabled:opacity-35 transition-colors active:scale-95"
                                                 title="Diminuisci WILL di 1"
                                               >
                                                 <Minus className="w-3 h-3" />
                                               </button>
                                               <span
-                                                className={`min-w-[68px] text-center font-bold ${
-                                                  hasPendingWill ? 'text-amber-300' : 'text-cyan-300'
-                                                }`}
+                                                className="min-w-[68px] text-center font-bold text-cyan-300"
                                               >
                                                 {displayedWill} / {effectiveWillMax}
                                               </span>
                                               <button
                                                 type="button"
-                                                onClick={() => handleStagePokemonVital(pkmn, 'will', 1)}
-                                                disabled={displayedWill >= Math.max(effectiveWillMax, origWill) || isSavingThis}
+                                                onClick={() => savePokemonVital(pkmn, 'will', 1)}
+                                                disabled={displayedWill >= effectiveWillMax || controlsDisabled}
                                                 className="w-6 h-6 rounded bg-slate-900 hover:bg-slate-800 text-cyan-300 border border-slate-700 flex items-center justify-center cursor-pointer disabled:opacity-35 transition-colors active:scale-95"
                                                 title="Aumenta WILL di 1"
                                               >
@@ -1787,57 +1684,13 @@ export function PokelarChassis({
                                           </div>
                                         </div>
 
-                                        {/* Staged Changes Action Bar (Explicit Save Confirmation Trigger) */}
-                                        {hasPending && (
-                                          <div className="pt-1.5 border-t border-amber-500/30 flex flex-wrap items-center justify-between gap-2">
-                                            <div className="text-[9px] text-amber-300 flex items-center gap-1.5 flex-wrap">
-                                              <span className="font-bold uppercase">Da sovrascrivere:</span>
-                                              {hasPendingHp && (
-                                                <span className="px-1.5 py-0.5 rounded bg-amber-950/70 border border-amber-500/30">
-                                                  HP {pkmn.hpCurrent} → {staged!.hp}
-                                                </span>
-                                              )}
-                                              {hasPendingWill && (
-                                                <span className="px-1.5 py-0.5 rounded bg-amber-950/70 border border-amber-500/30">
-                                                  WILL {origWill} → {staged!.will}
-                                                </span>
-                                              )}
-                                            </div>
-                                            <div className="flex items-center gap-1.5">
-                                              <button
-                                                type="button"
-                                                onClick={() => handleDiscardStagedVital(pkmn.id)}
-                                                disabled={isSavingThis}
-                                                className="px-2 py-1 rounded bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 text-[9px] cursor-pointer"
-                                              >
-                                                Annulla
-                                              </button>
-                                              {pkmn.dbId && getBackendSessionToken() ? (
-                                                <button
-                                                  type="button"
-                                                  onClick={() => {
-                                                    pokelarAudio.playClick();
-                                                    setConfirmOverwritePkmn(pkmn);
-                                                  }}
-                                                  disabled={isSavingThis}
-                                                  className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold text-[9px] flex items-center gap-1 cursor-pointer shadow-sm"
-                                                >
-                                                  <Save className="w-3 h-3" />
-                                                  <span>Salva valori</span>
-                                                </button>
-                                              ) : (
-                                                <span className="text-[9px] text-slate-400">Allenatore non disponibile</span>
-                                              )}
-                                            </div>
-                                          </div>
-                                        )}
-
                                         {feedback && (
                                           <div
+                                            role={feedback.type === 'err' ? 'alert' : 'status'}
                                             className={`p-1.5 rounded text-[9px] border ${
-                                              feedback.type === 'ok'
-                                                ? 'bg-emerald-950/60 text-emerald-300 border-emerald-500/40'
-                                                : 'bg-rose-950/60 text-rose-300 border-rose-500/40'
+                                              feedback.type === 'ok' ? 'bg-emerald-950/60 text-emerald-300 border-emerald-500/40'
+                                                : feedback.type === 'err' ? 'bg-rose-950/60 text-rose-300 border-rose-500/40'
+                                                  : 'bg-slate-900 text-slate-300 border-slate-700'
                                             }`}
                                           >
                                             {feedback.text}
@@ -2481,27 +2334,12 @@ export function PokelarChassis({
                                         )}
                                       </div>
                                       {pkmn.abilities.map((ab, abIdx) => {
-                                        const abilitiesCatalog =
-                                          masterAbilities && masterAbilities.length > 0
-                                            ? masterAbilities
-                                            : [];
-                                        const matched = findMatchingAbilityInEncyclopedia(ab.name, abilitiesCatalog);
-                                        const displayName = matched?.name || ab.name;
-                                        const displayEn =
-                                          matched?.nameEn ||
-                                          (matched && matched.name.toLowerCase() !== ab.name.toLowerCase()
-                                            ? ab.name
-                                            : undefined);
-                                        const abilityType = matched?.type;
-                                        const abilityTrigger = matched?.trigger;
-                                        const abilityDesc =
-                                          matched?.description && matched.description.trim()
-                                            ? matched.description
-                                            : ab.description;
+                                        const ability = pokemonAbilityDetails(ab, masterAbilities);
+                                        const abilityType = ability.type;
 
                                         return (
                                           <div
-                                            key={abIdx}
+                                            key={ab.id ?? abIdx}
                                             className={`p-3 rounded-xl bg-slate-950/90 border transition-all space-y-2 ${
                                               ab.isActive
                                                 ? 'border-purple-500/45 shadow-[0_0_10px_rgba(168,85,247,0.12)]'
@@ -2511,16 +2349,16 @@ export function PokelarChassis({
                                             <div className="flex items-start justify-between gap-2">
                                               <div>
                                                 <h4 className="text-xs font-bold text-slate-100 font-mono flex items-center gap-1.5 flex-wrap">
-                                                  <span>{displayName}</span>
+                                                  <span>{ability.name}</span>
                                                   {ab.isActive && (
                                                     <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-emerald-950/80 text-emerald-300 border border-emerald-500/40">
                                                       ✓ Attiva
                                                     </span>
                                                   )}
                                                 </h4>
-                                                {displayEn && (
+                                                {ability.nameEn && (
                                                   <span className="text-[10px] text-slate-400 font-mono italic">
-                                                    en: {displayEn}
+                                                    en: {ability.nameEn}
                                                   </span>
                                                 )}
                                               </div>
@@ -2540,26 +2378,7 @@ export function PokelarChassis({
                                               )}
                                             </div>
 
-                                            {abilityTrigger && abilityTrigger.trim() && abilityTrigger.trim() !== '-' && (
-                                              <div className="p-2 rounded-lg bg-slate-900 border border-slate-800 text-[10px] font-mono space-y-0.5">
-                                                <span className="text-slate-400 uppercase text-[9px] block">
-                                                  Innesco / Trigger:
-                                                </span>
-                                                <span className="text-cyan-300 font-medium">
-                                                  {abilityTrigger}
-                                                </span>
-                                              </div>
-                                            )}
-
-                                            {abilityDesc && abilityDesc.trim() ? (
-                                              <p className="text-[11px] text-slate-300 leading-relaxed whitespace-pre-line">
-                                                {abilityDesc}
-                                              </p>
-                                            ) : (
-                                              <p className="text-[10px] text-slate-500 italic font-mono">
-                                                Nessuna descrizione disponibile.
-                                              </p>
-                                            )}
+                                            <AbilityDetails {...ability} />
                                           </div>
                                         );
                                       })}
@@ -2699,94 +2518,6 @@ export function PokelarChassis({
                       </div>
                     )}
 
-                    {/* Conferma salvataggio dei parametri vitali */}
-                    {confirmOverwritePkmn && (() => {
-                      const staged = stagedVitals[confirmOverwritePkmn.id] || {};
-                      const effWillMax = confirmOverwritePkmn.willMax ?? Math.max(5, confirmOverwritePkmn.willCurrent ?? 3);
-                      const origWill = confirmOverwritePkmn.willCurrent ?? effWillMax;
-                      const hasHpDiff = staged.hp !== undefined && staged.hp !== confirmOverwritePkmn.hpCurrent;
-                      const hasWillDiff = staged.will !== undefined && staged.will !== origWill;
-                      const isSaving = savingVitalsId === confirmOverwritePkmn.id;
-
-                      return (
-                        <div className={`${silphOverlay} z-50`}>
-                          <div role="dialog" aria-modal="true" aria-label="Conferma aggiornamento squadra" className={`${silphDialogSurface} w-full max-w-md space-y-3.5 p-4 text-left sm:p-5`}>
-                            <div className="flex items-start justify-between gap-2 border-b border-slate-800 pb-2.5">
-                              <div className="flex items-center gap-2">
-                                <div className="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shrink-0">
-                                  <FileSpreadsheet className="w-4 h-4" />
-                                </div>
-                                <div>
-                                  <h3 className="text-sm font-bold text-slate-100">
-                                    Conferma aggiornamento squadra
-                                  </h3>
-                                  <p className="text-[11px] font-mono text-emerald-300">
-                                    {confirmOverwritePkmn.name}
-                                  </p>
-                                </div>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => setConfirmOverwritePkmn(null)}
-                                disabled={isSaving}
-                                className="p-1 text-slate-400 hover:text-slate-100 rounded-lg cursor-pointer"
-                              >
-                                <X className="w-4 h-4" />
-                              </button>
-                            </div>
-
-                            <div className="text-xs text-slate-300 space-y-2 leading-relaxed">
-                              <p>Conferma i nuovi valori della scheda Pokémon.</p>
-                              <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 font-mono text-[11px] space-y-1.5">
-                                {hasHpDiff && (
-                                  <div className="flex items-center justify-between">
-                                    <span className="text-slate-400">
-                                      PS attuali
-                                    </span>
-                                    <span className="text-amber-300 font-bold">
-                                      {confirmOverwritePkmn.hpCurrent} → {staged.hp}
-                                    </span>
-                                  </div>
-                                )}
-                                {hasWillDiff && (
-                                  <div className="flex items-center justify-between">
-                                    <span className="text-slate-400">
-                                      Volontà attuale
-                                    </span>
-                                    <span className="text-cyan-300 font-bold">
-                                      {origWill} → {staged.will}
-                                    </span>
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-
-                            <div className="flex items-center justify-end gap-2 pt-1">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  pokelarAudio.playClick();
-                                  setConfirmOverwritePkmn(null);
-                                }}
-                                disabled={isSaving}
-                                className={silphSecondary}
-                              >
-                                Annulla
-                              </button>
-                              <button
-                                type="button"
-                                onClick={handleConfirmOverwritePokemonVitals}
-                                disabled={isSaving}
-                                className={`${silphAction} flex items-center gap-1.5`}
-                              >
-                                <Save className="w-3.5 h-3.5" />
-                                <span>{isSaving ? 'Salvataggio…' : 'Salva modifiche'}</span>
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })()}
 
                     {transferPkmn && <SilphTransferDialog icon={ArrowRightLeft} title="Trasferisci Pokémon a TRNR"
                       subtitle="Squadra Pokémon · MariaDB" confirmLabel="Conferma Trasferimento" busyLabel="Trasferimento…" busy={isTransferringPkmn}

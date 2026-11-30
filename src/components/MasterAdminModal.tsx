@@ -8,11 +8,11 @@ import { SilphDialogHeader } from './SilphTransferDialog';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowRightLeft, BookOpen, Database, FolderArchive, Plus, Search, X } from 'lucide-react';
 import * as db from '../services/cloudDbClient';
-import type { AdminTrainerListRow, ArchiveDocumentEntry, BorsaItem, CloudTrainerBundle, ModuleDefinitionEntry, PokelarConfig, TrainerSkillEntry, TrainerStatus } from '../types/pokelar';
+import type { AdminTrainerListRow, ArchiveDocumentEntry, ArchiveFolderEntry, BorsaItem, CloudTrainerBundle, ModuleDefinitionEntry, PokelarConfig, TrainerSkillEntry, TrainerStatus } from '../types/pokelar';
 
-import { EditorTabs, FieldGroup, NumberStepper, RecordFields, localizeNature } from './MasterRecordFields';
+import { EditorTabs, FieldGroup, NumberStepper, PointBudget, RecordFields, localizeNature } from './MasterRecordFields';
 import { canonicalSkill, trainerSkillEntries, trainerSkillGroups } from '../data/pokeroleSkills';
-import { CatalogPicker, MasterPokemonFields } from './MasterPokemonFields';
+import { CatalogPicker, MasterPokemonAutoFields, MasterPokemonFields } from './MasterPokemonFields';
 
 const field = 'w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-sm text-slate-100 focus:border-cyan-500 focus:outline-none';
 const button = silphSecondary;
@@ -71,26 +71,73 @@ const emptyArchive: ArchiveDraft = {
   title: '', category: 'doc', folderLabel: null, description: '', visibility: 'restricted', assignedTrainerIds: []
 };
 
+function ArchiveVisibilityFields({ value, trainers, description, onChange }: {
+  value: Pick<ArchiveDocumentEntry, 'visibility' | 'assignedTrainerIds'>;
+  trainers: AdminTrainerListRow[];
+  description: string;
+  onChange: (value: Pick<ArchiveFolderEntry, 'visibility' | 'assignedTrainerIds'>) => void;
+}) {
+  const [query, setQuery] = useState('');
+  const visibility = value.visibility ?? 'restricted';
+  const assignedTrainerIds = value.assignedTrainerIds ?? [];
+  const matchingTrainers = trainers.filter((trainer) =>
+    `${trainer.name} ${trainer.trnr_code}`.toLowerCase().includes(query.trim().toLowerCase())
+  );
+  return <div className="space-y-3">
+    <label className="block">Visibilità
+      <select className={field} value={visibility} onChange={(event) => onChange({
+        visibility: event.target.value === 'campaign' ? 'campaign' : 'restricted', assignedTrainerIds
+      })}>
+        <option value="restricted">Allenatori assegnati</option>
+        <option value="campaign">Campagna</option>
+      </select>
+    </label>
+    <p className="text-sm text-slate-400">{description}</p>
+    {visibility === 'restricted' && <FieldGroup title="Allenatori assegnati">
+      <div className="w-full space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <input type="search" aria-label="Cerca allenatori" placeholder="Cerca per nome o codice…" value={query}
+            onChange={(event) => setQuery(event.target.value)} className={field + ' min-w-36 flex-1'} />
+          <span className="font-mono text-xs text-cyan-300">{assignedTrainerIds.length} selezionati</span>
+        </div>
+        <div className="min-h-48 max-h-80 space-y-1 overflow-y-auto rounded-lg border border-slate-800 bg-slate-950 p-1">
+          {matchingTrainers.map((trainer) => <label key={trainer.id} className="flex cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-sm text-slate-100 hover:bg-cyan-950/40">
+            <input type="checkbox" className="size-4 shrink-0 accent-cyan-500" checked={assignedTrainerIds.includes(trainer.id)}
+              onChange={(event) => onChange({ visibility, assignedTrainerIds: event.target.checked
+                ? [...assignedTrainerIds, trainer.id] : assignedTrainerIds.filter((id) => id !== trainer.id) })} />
+            <span>{trainer.name} <span className="font-mono text-xs text-slate-400">{trainer.trnr_code}</span></span>
+          </label>)}
+          {!matchingTrainers.length && <p className="p-3 text-sm text-slate-400">Nessun allenatore trovato.</p>}
+        </div>
+      </div>
+    </FieldGroup>}
+  </div>;
+}
+
 function ArchiveEditor({ trainers, trainerId }: { trainers: AdminTrainerListRow[]; trainerId?: number }) {
   const [documents, setDocuments] = useState<ArchiveDocumentEntry[]>([]);
-  const [folders, setFolders] = useState<string[]>([]);
+  const [folders, setFolders] = useState<ArchiveFolderEntry[]>([]);
   const [rocketFolder, setRocketFolder] = useState('');
   const [savedRocketFolder, setSavedRocketFolder] = useState('');
   const newDocument = { ...emptyArchive, assignedTrainerIds: trainerId ? [trainerId] : [] };
   const [draft, setDraft] = useState<ArchiveDraft>(newDocument);
   const [file, setFile] = useState<File>();
   const [fileInputKey, setFileInputKey] = useState(0);
-  const [newFolder, setNewFolder] = useState('');
+  const [folderDraft, setFolderDraft] = useState<{ folder: ArchiveFolderEntry; editing: boolean }>();
   const [query, setQuery] = useState('');
   const [folderFilter, setFolderFilter] = useState('');
   const [descending, setDescending] = useState(false);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const reload = async () => {
+  const refreshDocuments = async () => {
     const result = await db.fetchAdminArchiveDocuments();
     setDocuments(result.documents);
-    setFolders(result.folders);
+    setFolders(result.folderSettings ?? result.folders.map((label) => ({ label, visibility: 'campaign', assignedTrainerIds: [] })));
+    return result;
+  };
+  const reload = async () => {
+    const result = await refreshDocuments();
     setRocketFolder(result.rocketFolder ?? '');
     setSavedRocketFolder(result.rocketFolder ?? '');
   };
@@ -106,17 +153,23 @@ function ArchiveEditor({ trainers, trainerId }: { trainers: AdminTrainerListRow[
   };
   useEffect(() => { void run(reload); }, []);
 
-  const visible = documents.filter((doc) =>
-    (!trainerId || doc.ownerTrainerId === trainerId || doc.visibility === 'campaign' || doc.assignedTrainerIds?.includes(trainerId)) &&
-    (!folderFilter || doc.folderLabel === folderFilter) &&
-    [doc.title, doc.description, doc.folderLabel].join(' ').toLowerCase().includes(query.toLowerCase()))
+  const folderByLabel = new Map(folders.map((folder) => [folder.label, folder]));
+  const selectedFolder = folderByLabel.get(folderFilter);
+  const visible = documents.filter((doc) => {
+    const folder = folderByLabel.get(doc.folderLabel ?? '');
+    const campaignAccess = doc.visibility === 'campaign' &&
+      (folder?.visibility !== 'restricted' || (trainerId && folder.assignedTrainerIds.includes(trainerId)));
+    return (!trainerId || doc.ownerTrainerId === trainerId || campaignAccess || doc.assignedTrainerIds?.includes(trainerId)) &&
+      (!folderFilter || doc.folderLabel === folderFilter) &&
+      [doc.title, doc.description, doc.folderLabel].join(' ').toLowerCase().includes(query.toLowerCase());
+  })
     .sort((a, b) => (descending ? -1 : 1) * a.title.localeCompare(b.title, 'it'));
   return <div className="space-y-3">
     {!trainerId && <div className="flex flex-wrap items-end gap-2 rounded-xl border border-slate-800 bg-slate-950 p-3">
       <label className="min-w-48 flex-1 text-sm text-slate-200">PC scansionabile da Rocket
         <select className={field} value={rocketFolder} onChange={(event) => setRocketFolder(event.target.value)}>
           <option value="">Nessun PC attivo</option>
-          {folders.filter((name) => /^PC-\S/i.test(name)).map((name) => <option key={name}>{name}</option>)}
+          {folders.filter(({ label }) => /^PC-\S/i.test(label)).map(({ label }) => <option key={label}>{label}</option>)}
         </select>
       </label>
       <button type="button" className={button} disabled={busy || rocketFolder === savedRocketFolder} onClick={() => void run(async () => {
@@ -128,18 +181,28 @@ function ArchiveEditor({ trainers, trainerId }: { trainers: AdminTrainerListRow[
     <ListTools query={query} setQuery={setQuery} descending={descending} setDescending={setDescending}>
       <select aria-label="Filtra cartella" className={field + ' max-w-44'} value={folderFilter} onChange={(event) => setFolderFilter(event.target.value)}>
         <option value="">Tutte le cartelle</option>
-        {folders.map((label) => <option key={label}>{label}</option>)}
+        {folders.map(({ label }) => <option key={label}>{label}</option>)}
       </select>
       <button disabled={busy} className={primary} onClick={() => {
         edit({ ...newDocument, folderLabel: folderFilter || null });
+        setMessage('');
         setEditing(true);
       }}><Plus className="mr-1 inline" size={15} />Nuovo documento</button>
+      <button type="button" disabled={busy} className={button} onClick={() => {
+        setMessage('');
+        setFolderDraft({ folder: { label: '', visibility: 'restricted', assignedTrainerIds: trainerId ? [trainerId] : [] }, editing: false });
+      }}><Plus className="mr-1 inline" size={15} />Nuova cartella</button>
+      {selectedFolder && <button type="button" disabled={busy} className={button} onClick={() => {
+        setMessage('');
+        setFolderDraft({ folder: selectedFolder, editing: true });
+      }}>Modifica visibilità cartella</button>}
     </ListTools>
     <CompactTable headings={['Documento', 'Cartella', 'Visibilità', '']}>
       {visible.map((doc) => <tr key={doc.id} className="hover:bg-cyan-950/35">
         <td className="px-3 py-1.5 font-medium">{doc.title}</td>
         <td className="px-3 py-1.5 text-slate-400">{doc.folderLabel || '—'}</td>
-        <td className="px-3 py-1.5 text-slate-400">{doc.visibility === 'campaign' ? 'Campagna' : 'Assegnato'}</td>
+        <td className="px-3 py-1.5 text-slate-400">{doc.visibility !== 'campaign' ? 'Assegnato'
+          : folderByLabel.get(doc.folderLabel ?? '')?.visibility === 'restricted' ? 'Limitato dalla cartella' : 'Campagna'}</td>
         <td className="px-3 py-1.5 text-right">
           <div className="flex justify-end gap-1">
             <button className={button} disabled={busy} onClick={() => { edit(doc); setMessage(''); setEditing(true); }}>Apri</button>
@@ -156,30 +219,44 @@ function ArchiveEditor({ trainers, trainerId }: { trainers: AdminTrainerListRow[
       </tr>)}
       {!visible.length && <tr><td colSpan={4} className="p-4 text-slate-400">{busy ? 'Caricamento…' : 'Nessun documento'}</td></tr>}
     </CompactTable>
-    <form className="flex max-w-xl gap-2" onSubmit={(event) => {
-      event.preventDefault();
-      void run(async () => {
-        await db.createAdminArchiveFolder(newFolder);
-        setNewFolder('');
-        await reload();
-        setMessage('Cartella creata.');
-      });
-    }}>
-      <input aria-label="Nome nuova cartella" placeholder="Nome nuova cartella" className={field} maxLength={120} required value={newFolder}
-        onChange={(event) => setNewFolder(event.target.value)} />
-      <button disabled={busy} className={button + ' shrink-0'}>Crea cartella</button>
-    </form>
-    {!editing && message && <p role="status" className={message.startsWith('Error') ? 'text-amber-200' : 'text-emerald-300'}>{message}</p>}
+    {!editing && !folderDraft && message && <p role="status" className={message.startsWith('Error') ? 'text-amber-200' : 'text-emerald-300'}>{message}</p>}
+    {folderDraft && <RecordPanel title={folderDraft.editing ? `Visibilità · ${folderDraft.folder.label}` : 'Nuova cartella'}
+      close={() => { if (!busy) setFolderDraft(undefined); }}>
+      <form className="space-y-3" onSubmit={(event) => {
+        event.preventDefault();
+        void run(async () => {
+          const { folder, editing: updating } = folderDraft;
+          const label = folder.label.trim();
+          await db.saveAdminArchiveFolder({ ...folder, label, assignedTrainerIds: folder.visibility === 'campaign' ? [] : folder.assignedTrainerIds }, updating);
+          await refreshDocuments();
+          setFolderFilter(label);
+          setFolderDraft(undefined);
+          setMessage(updating ? 'Visibilità della cartella salvata.' : 'Cartella creata.');
+        });
+      }}>
+        {!folderDraft.editing && <label className="block">Nome cartella
+          <input className={field} maxLength={120} required value={folderDraft.folder.label}
+            onChange={(event) => setFolderDraft({ ...folderDraft, folder: { ...folderDraft.folder, label: event.target.value } })} />
+        </label>}
+        <ArchiveVisibilityFields value={folderDraft.folder} trainers={trainers}
+          description="La visibilità della cartella si applica ai documenti con visibilità Campagna."
+          onChange={(value) => setFolderDraft({ ...folderDraft, folder: { ...folderDraft.folder, ...value } })} />
+        <div className="sticky bottom-0 border-t border-slate-800 bg-slate-900 py-3">
+          <button disabled={busy || !folderDraft.folder.label.trim()} className={primary}>{busy ? 'Salvataggio…' : 'Salva cartella'}</button>
+        </div>
+        {message && <p role="status" className="text-amber-200">{message}</p>}
+      </form>
+    </RecordPanel>}
     {editing && <RecordPanel title={draft.title || 'Nuovo documento'} close={() => { if (!busy) setEditing(false); }}>
     <form className="space-y-3" onSubmit={(e) => {
       e.preventDefault();
       void run(async () => {
         const asset = file ? await db.uploadAdminMedia(file, 'archive_doc') : undefined;
         const category = asset?.mimeType.startsWith('image/') ? 'image' : asset?.mimeType === 'application/pdf' ? 'pdf' : draft.category;
-        const id = await db.saveAdminArchiveDocument({ ...draft, category, assetId: asset?.id });
-        const result = await db.fetchAdminArchiveDocuments();
-        setDocuments(result.documents);
-        setFolders(result.folders);
+        const id = await db.saveAdminArchiveDocument({
+          ...draft, category, assetId: asset?.id, assignedTrainerIds: draft.visibility === 'campaign' ? [] : draft.assignedTrainerIds
+        });
+        const result = await refreshDocuments();
         edit(result.documents.find((doc) => doc.id === id) ?? emptyArchive);
         setMessage('Documento salvato.');
       });
@@ -187,14 +264,11 @@ function ArchiveEditor({ trainers, trainerId }: { trainers: AdminTrainerListRow[
       <label className="block">Titolo<input className={field} maxLength={255} required value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} /></label>
       <label className="block">Descrizione<textarea className={field} value={draft.description ?? ''} onChange={(e) => setDraft({ ...draft, description: e.target.value })} /></label>
       <label className="block">Cartella<select className={field} value={draft.folderLabel ?? ''} onChange={(e) => setDraft({ ...draft, folderLabel: e.target.value || null })}>
-        <option value="">Nessuna cartella</option>{folders.map((label) => <option key={label}>{label}</option>)}
+        <option value="">Nessuna cartella</option>{folders.map(({ label }) => <option key={label}>{label}</option>)}
       </select></label>
-      <label className="block">Visibilità<select className={field} value={draft.visibility ?? 'restricted'} onChange={(e) => setDraft({ ...draft, visibility: e.target.value === 'campaign' ? 'campaign' : 'restricted' })}>
-        <option value="restricted">Allenatori assegnati</option><option value="campaign">Campagna</option>
-      </select></label>
-      <label className="block">Allenatori assegnati<select multiple className={field} value={(draft.assignedTrainerIds ?? []).map(String)} onChange={(e) => setDraft({ ...draft, assignedTrainerIds: Array.from(e.target.selectedOptions, (option) => Number(option.value)) })}>
-        {trainers.map((trainer) => <option key={trainer.id} value={trainer.id}>{trainer.name} · {trainer.trnr_code}</option>)}
-      </select></label>
+      <ArchiveVisibilityFields key={draft.id ?? 'new'} value={draft} trainers={trainers}
+        description="La visibilità Campagna segue l’accesso alla cartella. Le assegnazioni danno accesso al singolo documento."
+        onChange={(value) => setDraft({ ...draft, ...value })} />
       <label className="block">{draft.originalFilename ? `Sostituisci ${draft.originalFilename}` : 'File'}
         <input key={fileInputKey} className={field} type="file" accept=".pdf,.txt,.png,.jpg,.jpeg,.webp,.gif" required={!draft.id} onChange={(e) => setFile(e.target.files?.[0])} />
       </label>
@@ -335,6 +409,7 @@ function ResourceEditor({ resource, trainers, onSaved, trainerId, openRecord, wi
   const [draft, setDraft] = useState(() => recordDraft(resource, openRecord ?? (trainerId ? { trainerId } : undefined)));
   const [selected, setSelected] = useState<RecordData | undefined>(openRecord);
   const [editing, setEditing] = useState(Boolean(openRecord));
+  const [automatic, setAutomatic] = useState(false);
   const [descending, setDescending] = useState(false);
   const [filter, setFilter] = useState('');
   const [query, setQuery] = useState('');
@@ -357,11 +432,12 @@ function ResourceEditor({ resource, trainers, onSaved, trainerId, openRecord, wi
   const shown = rows.filter((row) => !wild || !row.trainerId).filter((row) => !trainerId || row.trainerId === trainerId)
     .filter((row) => (!filter || detail(row) === filter) && [label(row), row.nameEn, detail(row), row.species, row.dexNumber].join(' ').toLowerCase().includes(query.toLowerCase()))
     .sort((a, b) => (descending ? -1 : 1) * label(a).localeCompare(label(b), 'it', { numeric: true }));
-  const ownerField = <label className="block text-sm">Allenatore
+  const ownerField = <label className="block text-sm">{automatic ? 'Allenatore associato' : 'Allenatore'}
         <select className={field} value={draft.trainerId || ''} disabled={busy}
           onChange={(event) => setDraft({ ...draft, trainerId: event.target.value ? Number(event.target.value) : null })}>
-          <option value="">Nessun allenatore</option>
-          {trainers.map((trainer) => <option key={trainer.id} value={trainer.id}>{trainer.name} · {trainer.trnr_code}</option>)}
+          <option value="">{automatic ? 'Nessun allenatore · Selvatico' : 'Nessun allenatore'}</option>
+          {trainers.filter((trainer) => !automatic || !Number(trainer.is_archived))
+            .map((trainer) => <option key={trainer.id} value={trainer.id}>{trainer.name} · {trainer.trnr_code}</option>)}
         </select>
       </label>;
   const uploadFields = resource.upload?.map((media) => <label key={media.field} className="block">{media.label}
@@ -374,40 +450,60 @@ function ResourceEditor({ resource, trainers, onSaved, trainerId, openRecord, wi
           });
         }} />
       </label>);
+  const startCreation = (generate = false) => {
+    setStatus('');
+    setSelected(undefined);
+    setDraft(recordDraft(resource, { ...(trainerId ? { trainerId } : {}), ...(generate ? { rank: 'Starter' } : {}) }));
+    setAutomatic(generate);
+    setEditing(true);
+  };
+  const autoReady = Boolean(String(draft.name ?? '').trim() && draft.speciesId && draft.rank);
   return <div className="space-y-3">
     <ListTools query={query} setQuery={setQuery} descending={descending} setDescending={setDescending}>
       {filterOptions.length > 1 && <select className={field + ' max-w-44'} aria-label="Filtra record" value={filter} onChange={(event) => setFilter(event.target.value)}>
         <option value="">Tutti</option>{filterOptions.map((option) => <option key={option}>{option}</option>)}
       </select>}
-      <button className={primary} disabled={busy} onClick={() => {
-        setStatus(''); setSelected(undefined); setDraft(recordDraft(resource, trainerId ? { trainerId } : {})); setEditing(true);
-      }}><Plus className="mr-1 inline" size={15} />Nuovo</button>
+      <button type="button" className={primary} disabled={busy} onClick={() => startCreation()}><Plus className="mr-1 inline" size={15} />Nuovo</button>
+      {resource.label === 'Pokémon' && <button type="button" className={button} disabled={busy} onClick={() => startCreation(true)}>
+        <Plus className="mr-1 inline" size={15} />Auto</button>}
     </ListTools>
     <CompactTable headings={['Nome', 'Dettagli', '']}>
       {shown.map((row, index) => <tr key={String(row.dbId ?? row.id ?? index)} className="hover:bg-cyan-950/35">
         <td className="px-3 py-1.5 font-medium">{label(row)}</td><td className="px-3 py-1.5 text-slate-400">{detail(row)}</td>
         <td className="px-3 py-1.5 text-right"><button className={button} disabled={busy} onClick={() => {
-          setStatus(''); setSelected(row); setDraft(recordDraft(resource, row)); setEditing(true);
+          setStatus(''); setSelected(row); setDraft(recordDraft(resource, row)); setAutomatic(false); setEditing(true);
         }}>Apri</button></td>
       </tr>)}
       {!shown.length && <tr><td colSpan={3} className="p-4 text-slate-400">{busy ? 'Caricamento…' : 'Nessun record'}</td></tr>}
     </CompactTable>
     {!editing && status && <p role="status" className={status.startsWith('Salvat') ? 'text-emerald-300' : 'text-amber-200'}>{status}</p>}
-    {editing && <RecordPanel title={selected ? label(selected) : `Nuovo · ${resource.label}`} close={() => { if (!busy) setEditing(false); }}>
+    {editing && <RecordPanel title={selected ? label(selected) : `${automatic ? 'Auto' : 'Nuovo'} · ${resource.label}`} close={() => { if (!busy) setEditing(false); }}>
     <form className="space-y-2" onKeyDown={(event) => {
       if (resource.label === 'Pokémon' && !draft.dbId && event.key === 'Enter' &&
           event.target instanceof HTMLInputElement && ['text', 'search', 'number'].includes(event.target.type)) {
         event.preventDefault();
       }
-    }} onSubmit={(e) => { e.preventDefault(); void run(async () => {
-      const saved = await resource.save(draft);
+    }} onSubmit={(e) => { e.preventDefault(); if (busy || (automatic && !autoReady)) return; void run(async () => {
+      const generated = automatic
+        ? await db.createAdminTrainerPokemon(draft.trainerId ?? null, { name: draft.name, speciesId: draft.speciesId, rank: draft.rank, autoGenerate: true })
+        : null;
+      const saved = automatic ? generated : await resource.save(draft);
       if (resource.label === 'Pokémon' && saved && typeof saved === 'object') {
         setSelected(saved);
         setDraft(recordDraft(resource, saved));
+        setAutomatic(false);
       }
       await reload();
       await onSaved();
-      setStatus('Salvato.');
+      if (generated) {
+        const pending = generated.pendingProgression;
+        const points = (pending?.attributes ?? 0) + (pending?.social ?? 0) + (pending?.skills ?? 0);
+        setStatus([
+          generated.isReserve ? 'Salvato in riserva. La squadra è al completo.' : 'Salvato.',
+          points > 0 && `${points} ${points === 1 ? 'punto resta' : 'punti restano'} da distribuire entro i limiti della specie.`,
+          !generated.moves?.length && 'Nessuna mossa documentata per questa specie o forma al rango scelto.',
+        ].filter(Boolean).join(' '));
+      } else setStatus('Salvato.');
     }); }}>
       {['Account', 'Risposte Master'].includes(resource.label) && ownerField}
       {(linksItems || linksPokemon) && <FieldGroup title={linksItems ? 'Strumento di catalogo' : 'Pokémon individuale del DEX'}>
@@ -461,7 +557,9 @@ function ResourceEditor({ resource, trainers, onSaved, trainerId, openRecord, wi
         onClick={() => { setProgression(true); void catalog('moves').then((rows) => setTutorMoves(rows.filter((row) => row.dbId).map((row) => ({id:row.dbId,name:row.name})))).catch(() => setTutorMoves([])); }}>
         Allenamento e progressione · {selected.trainingPoints ?? 0} TP</button>}
       {resource.label === 'Pokémon'
-        ? <MasterPokemonFields data={draft} onChange={setDraft} ownerField={wild ? null : ownerField} spriteField={uploadFields} />
+        ? automatic
+          ? <MasterPokemonAutoFields data={draft} onChange={setDraft} ownerField={wild ? null : ownerField} />
+          : <MasterPokemonFields data={draft} onChange={setDraft} ownerField={wild ? null : ownerField} spriteField={uploadFields} />
         : <FieldGroup title={resource.label}>
             <RecordFields data={Object.fromEntries(Object.entries(draft).filter(([key]) => linksPokemon && draft.pokemonId
                 ? ['dexLevel', 'contextNotes', 'levelStatus'].includes(key)
@@ -497,7 +595,7 @@ function ResourceEditor({ resource, trainers, onSaved, trainerId, openRecord, wi
         }}>Aggiungi oggetto</button>
       </div>}
       <div className="sticky bottom-0 flex gap-2 border-t border-slate-700 bg-slate-950 py-3">
-        <button className={primary} disabled={busy}>{busy ? 'Salvataggio…' : 'Salva'}</button>
+        <button className={primary} disabled={busy || (automatic && !autoReady)}>{busy ? 'Salvataggio…' : automatic ? 'Genera Pokémon' : 'Salva'}</button>
         {selected && resource.remove && <button type="button" className={button} disabled={busy} onClick={() => {
           if (!window.confirm(`Eliminare «${label(selected)}»?`)) return;
           void run(async () => {
@@ -529,9 +627,27 @@ const trainerDefaults: TrainerStatus = {
   socialStats: { tough: 1, cool: 1, beauty: 1, cute: 1, clever: 1 }, skills: {},
 };
 
-function TrainerFields({ value, onChange, tab }: { value: TrainerStatus; onChange: (value: TrainerStatus) => void; tab: string }) {
+type TrainerCreationRules = {
+  ranks: { name: string; attributes: number; social: number; skills: number; skillCap: number }[];
+  trainerAgeBonuses: Record<string, { attributes: number; social: number }>;
+};
+
+function TrainerFields({ value, onChange, tab, creating, rules }: {
+  value: TrainerStatus; onChange: (value: TrainerStatus) => void; tab: string;
+  creating: boolean; rules?: TrainerCreationRules | null;
+}) {
   const write = (patch: Record<string, unknown>) => onChange({ ...value, ...patch });
   const skills = trainerSkillEntries(value);
+  const rank = rules?.ranks.find((row) => row.name === value.rank);
+  const ageBonus = typeof value.age === 'string' ? rules?.trainerAgeBonuses?.[value.age] : undefined;
+  const counter = (bucket: 'attributes' | 'social' | 'skills', spent: number) => {
+    if (!creating) return null;
+    if (!rank) return <p role="status" className="text-sm text-slate-400">
+      {rules === null ? 'Regole di creazione non disponibili.' : rules ? 'Seleziona il rango in Generali.' : 'Caricamento dei punti disponibili…'}
+    </p>;
+    const bonus = bucket === 'skills' ? 0 : ageBonus?.[bucket] ?? 0;
+    return <PointBudget spent={spent} total={rank[bucket] + bonus} />;
+  };
   if (tab === 'Generali') return <div className="space-y-3">
     <FieldGroup title="Identità">
       <RecordFields data={{ name: value.name, trnrCode: value.trnrCode ?? '', trainerType: value.trainerType ?? 'PG',
@@ -545,16 +661,25 @@ function TrainerFields({ value, onChange, tab }: { value: TrainerStatus; onChang
   </div>;
   if (tab === 'Attributi') {
     const { special, ...visible } = { ...trainerDefaults.stats, ...value.stats };
+    const socialStats = { ...trainerDefaults.socialStats, ...value.socialStats };
+    const spent = (values: unknown[]) => values.reduce<number>((total, current) => {
+      const value = Number(current);
+      return Number.isFinite(value) ? total + Math.max(0, value - 1) : total;
+    }, 0);
     return <div className="grid gap-3 xl:grid-cols-2">
       <FieldGroup title="Attributi">
+        {counter('attributes', spent([visible.strength, visible.dexterity, visible.vitality, visible.insight]))}
         <RecordFields data={special > 1 ? { ...visible, special } : visible} onChange={(stats) => write({ stats: { special, ...stats } })} />
       </FieldGroup>
       <FieldGroup title="Statistiche sociali">
-        <RecordFields data={{ ...trainerDefaults.socialStats, ...value.socialStats }} onChange={(socialStats) => write({ socialStats })} />
+        {counter('social', spent(Object.values(socialStats)))}
+        <RecordFields data={socialStats} onChange={(socialStats) => write({ socialStats })} />
       </FieldGroup>
     </div>;
   }
   return <FieldGroup title="Skill allenatore">
+    {counter('skills', skills.reduce((total, entry) => total + Math.max(0, entry.value), 0))}
+    {creating && rank && <p className="text-xs text-slate-400">Massimo {rank.skillCap} {rank.skillCap === 1 ? 'punto' : 'punti'} per skill al rango {rank.name}.</p>}
     {trainerSkillGroups.map((group) => <div key={group.category}>
       <h4 className="text-sm font-medium text-slate-300">{group.label}</h4>
       <div className="mt-1 grid grid-cols-2 gap-2 xl:grid-cols-4">
@@ -636,6 +761,15 @@ function TrainerEditor({ trainers, reload, onAccountChanged }: { trainers: Admin
   const [inventoryTransfer, setInventoryTransfer] = useState<{ item: BorsaItem; quantity: number }>();
   const [inventorySection, setInventorySection] = useState<'BORSA' | 'TASCA' | 'HEALING'>('BORSA');
   const [trainerCatalog, setTrainerCatalog] = useState<db.CloudMasterBootstrap | null>();
+  const [creationRules, setCreationRules] = useState<TrainerCreationRules | null>();
+  useEffect(() => {
+    if (!editing || bundle) return;
+    let active = true;
+    void apiRequest<TrainerCreationRules>('/api/progression/rules')
+      .then((rules) => { if (active) setCreationRules(rules); })
+      .catch(() => { if (active) setCreationRules(null); });
+    return () => { active = false; };
+  }, [editing, bundle]);
   useEffect(() => {
     if (!['Borsa', 'DEX', 'Moduli'].includes(tab)) return;
     void db.fetchMasterBootstrapFromCloudDb().then(setTrainerCatalog);
@@ -705,7 +839,8 @@ function TrainerEditor({ trainers, reload, onAccountChanged }: { trainers: Admin
       await reload();
       setStatus('Allenatore salvato.');
     }); }}>
-      {['Generali', 'Attributi', 'Skill'].includes(tab) && <TrainerFields value={form} onChange={setForm} tab={tab} />}
+      {['Generali', 'Attributi', 'Skill'].includes(tab) && <TrainerFields value={form} onChange={setForm} tab={tab}
+        creating={!bundle} rules={creationRules} />}
       {bundle && tab === 'Generali' && <FieldGroup title="Account Google">
         {bundle.linkedUsers?.length ? bundle.linkedUsers.map((user) => <p key={user.id} className="text-sm">{user.email} · {user.status}</p>) : <p className="text-sm text-slate-400">Nessun account associato</p>}
         <button type="button" className={button} onClick={() => setNested({ label: 'Account' })}>Gestisci account</button>

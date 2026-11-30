@@ -1,4 +1,5 @@
 import { TypeMatchupSummary } from '../TypeMatchupSummary';
+import { PokemonAbilityList } from '../AbilityDetails';
 import { silphDialogSurface, silphOverlay, silphSurface } from '../silphTheme';
 import { pokemonSkillGroups, skillLabel, skillValue } from '../../data/pokeroleSkills';
 import { findMatchingMoveInEncyclopedia, movePropertyMeaning, normalizeMoveProperty, POKEROLE_MOVE_PROPERTY_GLOSSARY, splitMoveProperties } from '../../data/encyclopediaData';
@@ -989,9 +990,9 @@ function DexScanCard({ species, target, level, encyclopedias, audioPlaying, onPl
         </dl>}
         {!member && Boolean(target?.sheetStats?.length) && <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">{target?.sheetStats?.map((stat) =>
           <div key={stat.key} className="rounded-xl border border-slate-800 bg-slate-950 p-3"><dt>{stat.label}</dt><dd className="font-mono text-purple-200">{stat.value}</dd></div>)}</dl>}
-        <div className="space-y-1 rounded-xl border border-slate-800 bg-slate-950 p-3 text-sm">
+        <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-950 p-3 text-sm">
           <h4 className="font-mono font-bold text-purple-200">Abilità individuali</h4>
-          {abilities.length ? abilities.map((ability, i) => <p key={ability.id ?? i}><strong>{ability.name}</strong>{ability.description && ` · ${ability.description}`}</p>) : <p className="text-slate-400">Nessuna abilità individuale registrata.</p>}
+          {abilities.length ? <PokemonAbilityList abilities={abilities} catalog={encyclopedias?.abilities} /> : <p className="text-slate-400">Nessuna abilità individuale registrata.</p>}
         </div>
       </>}
     </DexSection>

@@ -306,7 +306,6 @@ function ParticipantControls({ combatant, run, busy }: { combatant: Combatant; r
           {combatant.active ? 'Ritira' : 'Manda in campo'}</button>
       </div>
     </form>
-    {combatant.pokemon?.abilities?.length ? <div className="text-xs"><strong>Abilità</strong><p>{combatant.pokemon.abilities.map((ability) => ability.name).join(', ')}</p></div> : null}
   </details>;
 }
 

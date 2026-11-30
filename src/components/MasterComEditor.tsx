@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Radio, RefreshCw, Send } from 'lucide-react';
-import { fetchComMessagesFromDb, sendAdminComMessage } from '../services/cloudDbClient';
+import { deleteAdminComMessage, fetchComMessagesFromDb, sendAdminComMessage } from '../services/cloudDbClient';
 import type { AdminTrainerListRow, ComMessageEntry } from '../types/pokelar';
 import { ComMessageList } from './ComMessageList';
 import { masterField } from './MasterRecordFields';
@@ -15,8 +15,10 @@ export function MasterComEditor({ trainers }: { trainers: AdminTrainerListRow[] 
   const [filter, setFilter] = useState<'Tutti' | 'Per Campo Base'>('Tutti');
   const [sending, setSending] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
+  const busy = sending || loading || deleting;
 
   async function refresh() {
     setLoading(true);
@@ -30,6 +32,21 @@ export function MasterComEditor({ trainers }: { trainers: AdminTrainerListRow[] 
   }
 
   useEffect(() => { void refresh(); }, []);
+  async function remove(entry: ComMessageEntry, recipient: string) {
+    if (busy || !window.confirm(`Eliminare definitivamente il messaggio da ${entry.sender_name} a ${recipient}?`)) return;
+    setDeleting(true);
+    setError('');
+    setStatus('');
+    try {
+      await deleteAdminComMessage(entry.id);
+      setMessages((current) => current.filter((item) => item.id !== entry.id));
+      setStatus('Messaggio eliminato.');
+    } catch (error) {
+      setError(String(error));
+    } finally {
+      setDeleting(false);
+    }
+  }
   const sorted = [...trainers].sort((first, second) => first.name.localeCompare(second.name, 'it'));
   const visibleRecipients = sorted.filter((trainer) => trainer.trainer_type === 'PG' &&
     `${trainer.name} ${trainer.trnr_code}`.toLowerCase().includes(query.trim().toLowerCase()));
@@ -38,7 +55,7 @@ export function MasterComEditor({ trainers }: { trainers: AdminTrainerListRow[] 
   return <div className="grid gap-4 xl:grid-cols-2">
     <form className={`${silphPanel} self-start space-y-3 p-4`} onSubmit={async (event) => {
       event.preventDefault();
-      if (!recipients.length || !message.trim() || sending) return;
+      if (!recipients.length || !message.trim() || busy) return;
       setSending(true);
       setError('');
       setStatus('');
@@ -79,21 +96,21 @@ export function MasterComEditor({ trainers }: { trainers: AdminTrainerListRow[] 
       <label className="block text-sm">Messaggio
         <textarea className={masterField} rows={4} maxLength={4000} value={message} onChange={(event) => setMessage(event.target.value)} disabled={sending} />
       </label>
-      <button type="submit" className={silphAction} disabled={sending || !message.trim() || !recipients.length}>
+      <button type="submit" className={silphAction} disabled={busy || !message.trim() || !recipients.length}>
         <Send size={15} className="mr-1 inline" /> Invia messaggio
       </button>
-      {status && <p role="status" className="text-sm text-emerald-300">{status}</p>}
-      {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
     </form>
     <section className="min-w-0 space-y-2">
       <div className="flex flex-wrap gap-2">
         {(['Tutti', 'Per Campo Base'] as const).map((tab) => <button type="button" className={silphSecondary} key={tab}
           aria-pressed={tab === filter} onClick={() => setFilter(tab)}>{tab}</button>)}
-        <button type="button" className={silphSecondary} disabled={loading} onClick={() => { setError(''); void refresh(); }}>
+        <button type="button" className={silphSecondary} disabled={busy} onClick={() => { setError(''); void refresh(); }}>
           <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> Aggiorna
         </button>
       </div>
-      <div className="max-h-[65vh] overflow-auto"><ComMessageList messages={shown} /></div>
+      {status && <p role="status" className="text-sm text-emerald-300">{status}</p>}
+      {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
+      <div className="max-h-[65vh] overflow-auto"><ComMessageList messages={shown} busy={busy} onDelete={remove} /></div>
     </section>
   </div>;
 }

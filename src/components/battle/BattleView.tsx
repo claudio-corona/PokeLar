@@ -2,6 +2,7 @@ import { Binary, CloudSun, Crosshair, Heart, RadioTower, Shield, Swords, Zap } f
 import { POKEMON_TYPE_CONFIG, translatePokemonTypeToItalian } from '../../data/encyclopediaData';
 import { getPokemonSpriteUrl } from '../../utils/pokemonHelpers';
 import { silphPanel } from '../silphTheme';
+import { PokemonAbilityList } from '../AbilityDetails';
 import { type Battle, type Combatant, type Roll, statuses } from './battleModel';
 
 export const tacticalPanel = `${silphPanel} p-3 space-y-3`;
@@ -99,6 +100,10 @@ export function CombatantDetails({ combatant }: { combatant: Combatant }) {
     <p className="flex flex-wrap gap-2 font-mono text-xs"><span><Heart size={12} className="inline" /> Dif {member.derived?.defense ?? '—'} / {member.derived?.specialDefense ?? '—'}</span>
       <span><Zap size={12} className="inline" /> Eva {member.derived?.evasion ?? '—'}</span><span>Contrasto {member.derived?.physicalClash ?? '—'} / {member.derived?.specialClash ?? '—'}</span></p>
     {member.heldItemName && <p className="text-xs text-slate-300">Strumento · {member.heldItemName}</p>}
+    {!!member.abilities?.length && <details className="space-y-2">
+      <summary className="cursor-pointer font-mono text-xs text-cyan-200">Abilità</summary>
+      <PokemonAbilityList abilities={member.abilities} />
+    </details>}
     {combatant.modifiers?.length ? <p className="text-xs text-amber-300">{combatant.modifiers.join(' · ')}</p> : null}
   </section>;
 }

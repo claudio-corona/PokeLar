@@ -3,6 +3,16 @@ declare(strict_types=1);
 
 function pokelar_handle_com(PDO $pdo, array $cfg, string $method, string $route): void
 {
+    if ($method === 'DELETE' && preg_match('#^/admin/com/messages/([1-9][0-9]*)$#D', $route, $match)) {
+        $actor = pokelar_require_master($pdo, $cfg);
+        $delete = $pdo->prepare('DELETE FROM com_messages WHERE id = ?');
+        $delete->execute([$match[1]]);
+        if ($delete->rowCount() > 0) {
+            pokelar_log_operation($pdo, $actor, 'delete_com_message', 'com_messages', $match[1]);
+        }
+        pokelar_json(200, ['ok' => true]);
+    }
+
     $master = $route === '/admin/com/messages';
     $messagesRoute = ($master || $route === '/com/messages') && in_array($method, ['GET', 'POST'], true);
     $unread = $route === '/com/unread' && $method === 'GET';

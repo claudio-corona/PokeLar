@@ -27,6 +27,7 @@ const labels: Record<string, string> = {
   modifiers: 'Modificatori', typeMatchups: 'Efficacia dei tipi', evolutionLine: 'Linea evolutiva',
   learnsetSummary: 'Apprendimento mosse', moves: 'Mosse', abilities: 'Abilità', category: 'Categoria',
   type: 'Tipo', description: 'Descrizione', effect: 'Effetto', effects: 'Effetti', notes: 'Note',
+  trigger: 'Innesco', mechanicalEffects: 'Effetto meccanico',
   accuracyFormula: 'Formula precisione', accuracyDice: 'Dadi precisione', accuracyPenalty: 'Penalità precisione',
   damageFormula: 'Formula danno', damageDice: 'Dadi danno', isLearned: 'Appresa', isPrepared: 'Preparata',
   isActive: 'Attiva', label: 'Etichetta', title: 'Titolo', strength: 'Forza', dexterity: 'Destrezza',
@@ -58,6 +59,12 @@ export function FieldGroup({ title, children }: { title: string; children: React
     <legend className="px-2 text-sm font-semibold text-cyan-200">{title}</legend>
     {children}
   </fieldset>;
+}
+
+export function PointBudget({ spent, total }: { spent: number; total: number }) {
+  return <p role="status" className={`font-mono text-sm ${spent > total ? 'text-rose-300' : 'text-cyan-200'}`}>
+    {spent} / {total} punti assegnati · {Math.max(0, total - spent)} disponibili{spent > total && ` · eccedenza ${spent - total}`}
+  </p>;
 }
 
 export function RecordFields({ data, onChange }: {
