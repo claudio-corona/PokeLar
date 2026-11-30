@@ -1180,7 +1180,8 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMas
     ], $dxStmt->fetchAll());
 
     $archiveDocs = array_map(static function (array $row) use ($includeMasterNotes): array {
-        $doc = pokelar_archive_document_payload($row, $includeMasterNotes);
+        $doc = pokelar_archive_document_payload($row);
+        if ($includeMasterNotes) $doc['masterNotes'] = $row['master_notes'] ?? null;
         $doc['externalUrl'] = $row['external_url'] ?: null;
         $doc['hasLocalFile'] = !empty($row['storage_path']);
         $doc['fileUrl'] ??= $doc['externalUrl'];
