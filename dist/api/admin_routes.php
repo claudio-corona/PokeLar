@@ -253,15 +253,7 @@ function pokelar_admin_fetch_single_pokemon(PDO $pdo, int $tpId): ?array
         'isPrepared' => (bool) $m['is_prepared'],
     ], $mvQ->fetchAll());
 
-    $abQ = $pdo->prepare('SELECT * FROM trainer_pokemon_abilities WHERE trainer_pokemon_id = ? ORDER BY id ASC');
-    $abQ->execute([$tpId]);
-    $abilities = array_map(static fn(array $a): array => [
-        'id' => (int) $a['id'],
-        'abilityId' => $a['ability_id'] !== null ? (int) $a['ability_id'] : null,
-        'name' => (string) $a['ability_name'],
-        'description' => (string) ($a['description'] ?? ''),
-        'isActive' => (bool) $a['is_active'],
-    ], $abQ->fetchAll());
+    $abilities = pokelar_fetch_pokemon_abilities(pokelar_prepare_pokemon_abilities($pdo), $tpId);
 
     $species = pokelar_progression_species($pdo, isset($pr['species_id']) ? (int) $pr['species_id'] : null);
     $derived = pokelar_pokemon_derived($pr, $species, pokelar_defense_mode($pdo));
@@ -310,6 +302,7 @@ function pokelar_admin_fetch_single_pokemon(PDO $pdo, int $tpId): ?array
         'skills' => pokelar_json_decode_array($pr['skills_json'], []),
         'trainingPoints' => (int) $pr['training_points'],
         'progressionVersion' => pokelar_progression_version($pr),
+        'pendingProgression' => pokelar_progression_state($pr)['pending'],
         'modifiers' => pokelar_json_decode_array($pr['modifiers_json'] ?? null, []),
         'typeMatchups' => pokelar_type_matchups((string) $pr['types'], pokelar_json_decode_array($pr['battle_profile_json'] ?? null)['typeOverrides'] ?? []),
         'battleProfile' => pokelar_json_decode_array($pr['battle_profile_json'] ?? null),
@@ -338,6 +331,9 @@ function pokelar_replace_archive_assignments(PDO $pdo, int $documentId, array $t
     );
     foreach ($ids as $id) {
         $insert->execute([$documentId, $id]);
+    }
+    if ($ids) {
+        $pdo->prepare("UPDATE archive_documents SET visibility = 'restricted' WHERE id = ?")->execute([$documentId]);
     }
 }
 
@@ -993,10 +989,31 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
 
     if ($method === 'POST' && ($route === '/admin/pokemon' || preg_match('#^/admin/trainers/(\d+)/pokemon$#', $route, $m))) {
         $body = pokelar_read_json_body();
+        $automatic = ($body['autoGenerate'] ?? false) === true;
+        if ($automatic && $route === '/admin/pokemon' && isset($body['trainerId']) &&
+            (!is_int($body['trainerId']) || $body['trainerId'] < 1)) {
+            pokelar_json(400, ['ok'=>false, 'error'=>'Allenatore non valido.']);
+        }
         $tid = $route === '/admin/pokemon' ? ((int) ($body['trainerId'] ?? 0) ?: null) : (int) $m[1];
         $speciesId = isset($body['speciesId']) && is_numeric($body['speciesId'])
             ? (int) $body['speciesId']
             : pokelar_resolve_species_id($pdo, $body['dexNumber'] ?? null, (string) ($body['species'] ?? $body['name'] ?? ''));
+
+        $species = pokelar_progression_species($pdo, $speciesId);
+        $rank = $automatic && !is_string($body['rank'] ?? null) ? '' : (string) ($body['rank'] ?? 'Starter');
+        $rankIndex = pokelar_rank_index($rank);
+        if ($automatic) {
+            $name = is_string($body['name'] ?? null) ? trim($body['name']) : '';
+            if ($name === '' || !is_int($body['speciesId'] ?? null) || !$species || $rankIndex === null) {
+                pokelar_json(400, ['ok'=>false, 'error'=>'Indica il nome e scegli una specie o forma dal catalogo e un rango valido.']);
+            }
+            $rank = POKELAR_RANKS[$rankIndex]['name'];
+            try {
+                $body = ['name'=>$name, 'rank'=>$rank] + pokelar_generate_initial_pokemon($pdo, $species, $rankIndex);
+            } catch (DomainException $error) {
+                pokelar_json(400, ['ok'=>false, 'error'=>$error->getMessage()]);
+            }
+        }
 
         if ($speciesId !== null) {
             $body = pokelar_admin_inherit_species($pdo, $body, $speciesId);
@@ -1009,8 +1026,6 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
             $social[$key] = $social[$key] ?? $social[$short] ?? $rawStats[$short] ?? 1;
         }
         $body['socialStats'] = $social;
-        $rank = (string) ($body['rank'] ?? 'Starter');
-        $species = pokelar_progression_species($pdo, $speciesId);
         $profile = is_array($body['battleProfile'] ?? null) ? $body['battleProfile'] : [];
         $derived = pokelar_pokemon_derived([
             'stats_json' => pokelar_json_encode_nullable($body['stats']),
@@ -1021,7 +1036,14 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
             'battle_profile_json' => pokelar_json_encode_nullable($profile),
         ], $species, pokelar_defense_mode($pdo));
         try {
-            $body['moves'] = pokelar_initial_moves($pdo, $species, pokelar_rank_index($rank), $derived['moveLimit'], $body['moves'] ?? []);
+            $pool = null;
+            if ($automatic) {
+                $pool = pokelar_species_move_pool($pdo, $species);
+                $eligible = array_keys(array_filter($pool, static fn(array $move): bool => $move['rank'] !== null && $move['rank'] <= $rankIndex));
+                shuffle($eligible);
+                $body['moves'] = array_map(static fn(int $id): array => ['moveId'=>$id], array_slice($eligible, 0, $derived['moveLimit']));
+            }
+            $body['moves'] = pokelar_initial_moves($pdo, $species, $rankIndex, $derived['moveLimit'], $body['moves'] ?? [], $pool);
         } catch (DomainException $error) {
             pokelar_json(400, ['ok'=>false, 'error'=>$error->getMessage()]);
         }
@@ -1032,14 +1054,29 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
             pokelar_json(400, ['ok' => false, 'error' => 'Nome o specie Pokémon obbligatorio.']);
         }
         $isReserve = !empty($body['isReserve']) ? 1 : 0;
-        $slotQ = $pdo->prepare('SELECT COALESCE(MAX(slot_number), 0) + 1 FROM trainer_pokemon WHERE trainer_id <=> ? AND is_reserve = ?');
-        $slotQ->execute([$tid, $isReserve]);
-        $slotNumber = isset($body['slotNumber']) && (int) $body['slotNumber'] > 0
-            ? (int) $body['slotNumber']
-            : (int) $slotQ->fetchColumn();
+        $slotNumber = (int) ($body['slotNumber'] ?? 0);
 
         $pdo->beginTransaction();
         try {
+            if ($automatic && $tid !== null) {
+                $owner = $pdo->prepare('SELECT id FROM trainers WHERE id = ? AND is_archived = 0 FOR UPDATE');
+                $owner->execute([$tid]);
+                if (!$owner->fetchColumn()) {
+                    $pdo->rollBack();
+                    pokelar_json(400, ['ok'=>false, 'error'=>'Allenatore non disponibile.']);
+                }
+                $slots = $pdo->prepare('SELECT slot_number FROM trainer_pokemon WHERE trainer_id = ? AND is_reserve = 0 FOR UPDATE');
+                $slots->execute([$tid]);
+                $occupied = $slots->fetchAll(PDO::FETCH_COLUMN);
+                $free = array_diff(range(1, 6), $occupied);
+                $isReserve = (int) (count($occupied) >= 6 || !$free);
+                if (!$isReserve) $slotNumber = min($free);
+            }
+            if ($slotNumber <= 0) {
+                $slotQ = $pdo->prepare('SELECT COALESCE(MAX(slot_number), 0) + 1 FROM trainer_pokemon WHERE trainer_id <=> ? AND is_reserve = ?');
+                $slotQ->execute([$tid, $isReserve]);
+                $slotNumber = (int) $slotQ->fetchColumn();
+            }
             $ins = $pdo->prepare(
                 'INSERT INTO trainer_pokemon (
                    trainer_id, species_id, slot_number, is_reserve, name, nickname, species_name, form_name, dex_number, gender,
@@ -1048,8 +1085,8 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
                    status_condition, happiness, loyalty, hunger_percent, happiness_percent,
                    held_item_id, held_item_name, held_inventory_id,
                    stats_json, attr_limits_json, social_stats_json, skills_json, modifiers_json, type_matchups_json,
-                   evolution_line, learnset_summary, sprite_url, notes, master_notes, training_points
-                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                   evolution_line, learnset_summary, sprite_url, notes, master_notes, training_points, progression_json
+                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
             );
             $ins->execute([
                 $tid,
@@ -1093,6 +1130,7 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
                 isset($body['notes']) ? (string) $body['notes'] : null,
                 isset($body['masterNotes']) ? (string) $body['masterNotes'] : null,
                 min(4294967295, max(0, (int) ($body['trainingPoints'] ?? 0))),
+                pokelar_json_encode_nullable($automatic ? $body['progression'] : null),
             ]);
             $tpId = (int) $pdo->lastInsertId();
             pokelar_admin_save_pokemon_children($pdo, $tpId, $body);
@@ -1799,16 +1837,26 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
     // 11. ARCHIVE DOCUMENTI & ASSEGNAZIONI
     // =========================================================================
     if ($method === 'GET' && $route === '/admin/archive') {
+        $visibility = pokelar_archive_document_visibility_sql();
         $rows = $pdo->query(
-            'SELECT ad.*, t.name AS owner_name, t.trnr_code AS owner_code,
+            "SELECT ad.*, ($visibility) AS effective_visibility, t.name AS owner_name, t.trnr_code AS owner_code, af.label AS resolved_folder_label,
                     (SELECT GROUP_CONCAT(ada.trainer_id) FROM archive_document_assignments ada WHERE ada.document_id = ad.id) AS assigned_trainer_ids
              FROM archive_documents ad
              LEFT JOIN trainers t ON t.id = ad.owner_trainer_id
-             ORDER BY ad.id DESC'
+             LEFT JOIN archive_folders af ON af.label = ad.folder_label
+             ORDER BY ad.id DESC"
         )->fetchAll();
         $docs = array_map(static fn(array $row): array => pokelar_archive_document_payload($row, true), $rows);
-        $folders = $pdo->query('SELECT label FROM archive_folders ORDER BY label')->fetchAll(PDO::FETCH_COLUMN);
-        pokelar_json(200, ['ok' => true, 'documents' => $docs, 'folders' => $folders, 'rocketFolder' => pokelar_rocket_folder($pdo)]);
+        $folderRows = $pdo->query('SELECT label, visibility FROM archive_folders ORDER BY label')->fetchAll();
+        $assignments = [];
+        foreach ($pdo->query('SELECT folder_label, trainer_id FROM archive_folder_assignments') as $row) {
+            $assignments[$row['folder_label']][] = (int) $row['trainer_id'];
+        }
+        $settings = array_map(static fn(array $folder): array => $folder + [
+            'assignedTrainerIds' => $assignments[$folder['label']] ?? [],
+        ], $folderRows);
+        pokelar_json(200, ['ok' => true, 'documents' => $docs, 'folders' => array_column($folderRows, 'label'),
+            'folderSettings' => $settings, 'rocketFolder' => pokelar_rocket_folder($pdo)]);
     }
 
     if ($method === 'PUT' && $route === '/admin/archive/rocket-folder') {
@@ -1831,13 +1879,52 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
         pokelar_json(200, ['ok' => true, 'folder' => $folder]);
     }
 
-    if ($method === 'POST' && $route === '/admin/archive/folders') {
+    if (in_array($method, ['POST', 'PUT'], true) && $route === '/admin/archive/folders') {
         $body = pokelar_read_json_body();
-        $label = trim((string) ($body['label'] ?? ''));
+        $label = is_string($body['label'] ?? null) ? trim($body['label']) : '';
         if ($label === '' || mb_strlen($label) > 120) {
             pokelar_json(400, ['ok' => false, 'error' => 'Indica un nome cartella fino a 120 caratteri.']);
         }
-        $pdo->prepare('INSERT INTO archive_folders (label) VALUES (?) ON DUPLICATE KEY UPDATE label = label')->execute([$label]);
+        $visibility = $body['visibility'] ?? ($method === 'POST' ? 'campaign' : null);
+        $ids = $body['assignedTrainerIds'] ?? [];
+        if (!in_array($visibility, ['restricted', 'campaign'], true) || !is_array($ids) || !array_is_list($ids) ||
+            array_filter($ids, static fn($id): bool => !is_int($id) || $id < 1) || ($visibility === 'campaign' && $ids)) {
+            pokelar_json(400, ['ok' => false, 'error' => 'Visibilità o allenatori assegnati non validi.']);
+        }
+        $ids = array_values(array_unique($ids));
+        $pdo->beginTransaction();
+        try {
+            if ($method === 'POST') {
+                $insert = $pdo->prepare('INSERT INTO archive_folders (label, visibility) VALUES (?, ?) ON DUPLICATE KEY UPDATE label = label');
+                $insert->execute([$label, $visibility]);
+                if (!$insert->rowCount()) {
+                    $pdo->rollBack();
+                    if (!array_key_exists('visibility', $body)) pokelar_json(200, ['ok' => true]);
+                    pokelar_json(409, ['ok' => false, 'error' => 'Esiste già una cartella con questo nome.']);
+                }
+            } else {
+                $query = $pdo->prepare('SELECT label FROM archive_folders WHERE label = ? FOR UPDATE');
+                $query->execute([$label]);
+                $label = $query->fetchColumn();
+                if ($label === false) {
+                    $pdo->rollBack();
+                    pokelar_json(404, ['ok' => false, 'error' => 'Cartella ARCHIVE non trovata.']);
+                }
+                $pdo->prepare('UPDATE archive_folders SET visibility = ? WHERE label = ?')->execute([$visibility, $label]);
+            }
+            $pdo->prepare('DELETE FROM archive_folder_assignments WHERE folder_label = ?')->execute([$label]);
+            $insert = $pdo->prepare('INSERT INTO archive_folder_assignments (folder_label, trainer_id) SELECT ?, id FROM trainers WHERE id = ?');
+            foreach ($ids as $id) {
+                $insert->execute([$label, $id]);
+                if (!$insert->rowCount()) throw new DomainException('Uno degli allenatori assegnati non esiste.');
+            }
+            $pdo->commit();
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            if ($error instanceof DomainException) pokelar_json(400, ['ok' => false, 'error' => $error->getMessage()]);
+            throw $error;
+        }
+        pokelar_log_operation($pdo, $actor, 'save_archive_folder', 'archive_folders', $label);
         pokelar_json(200, ['ok' => true]);
     }
 
@@ -1904,7 +1991,11 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
                     ->execute([...array_values($fields), $docId]);
             }
             if (is_array($body['assignedTrainerIds'] ?? null)) {
-                pokelar_replace_archive_assignments($pdo, $docId, $body['assignedTrainerIds']);
+                if ($visibility === 'campaign' && $body['assignedTrainerIds'] === []) {
+                    $pdo->prepare('DELETE FROM archive_document_assignments WHERE document_id = ? AND can_copy = 1')->execute([$docId]);
+                } else {
+                    pokelar_replace_archive_assignments($pdo, $docId, $body['assignedTrainerIds']);
+                }
             }
             $pdo->commit();
         } catch (Throwable $error) {

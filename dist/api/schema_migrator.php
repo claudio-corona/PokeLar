@@ -157,11 +157,24 @@ function pokelar_run_additive_migrations(PDO $pdo): array
     pokelar_add_col_if_missing($pdo, 'archive_documents', 'original_filename', 'VARCHAR(255) NULL AFTER `storage_path`', $applied);
     pokelar_add_col_if_missing($pdo, 'archive_documents', 'file_size_bytes', 'BIGINT UNSIGNED NULL AFTER `original_filename`', $applied);
     pokelar_add_col_if_missing($pdo, 'archive_documents', 'master_notes', 'TEXT NULL AFTER `copied_from_doc_id`', $applied);
+    pokelar_add_col_if_missing($pdo, 'archive_folders', 'visibility', "ENUM('restricted','campaign') NOT NULL DEFAULT 'campaign'", $applied);
 
     pokelar_add_col_if_missing($pdo, 'campaign_config', 'settings_json', 'LONGTEXT NULL AFTER `migration_completed_at`', $applied);
 
     // 2. Nuove tabelle operative
     $newTables = [
+        'archive_folders' => "CREATE TABLE IF NOT EXISTS `archive_folders` (
+          `label` VARCHAR(120) NOT NULL PRIMARY KEY,
+          `visibility` ENUM('restricted','campaign') NOT NULL DEFAULT 'campaign'
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        'archive_folder_assignments' => "CREATE TABLE IF NOT EXISTS `archive_folder_assignments` (
+          `folder_label` VARCHAR(120) NOT NULL,
+          `trainer_id` BIGINT UNSIGNED NOT NULL,
+          PRIMARY KEY (`folder_label`, `trainer_id`),
+          CONSTRAINT `fk_afa_folder` FOREIGN KEY (`folder_label`) REFERENCES `archive_folders` (`label`) ON DELETE CASCADE,
+          CONSTRAINT `fk_afa_trainer` FOREIGN KEY (`trainer_id`) REFERENCES `trainers` (`id`) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
         'archive_document_assignments' => "CREATE TABLE IF NOT EXISTS `archive_document_assignments` (
           `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
           `document_id` BIGINT UNSIGNED NOT NULL,
@@ -307,6 +320,22 @@ function pokelar_run_additive_migrations(PDO $pdo): array
         }
     }
 
+    $pdo->exec(
+        "INSERT INTO archive_folders (label)
+         SELECT DISTINCT folder_label FROM archive_documents
+         WHERE folder_label IS NOT NULL AND TRIM(folder_label) <> ''
+         ON DUPLICATE KEY UPDATE label = archive_folders.label"
+    );
+    if (pokelar_col_exists($pdo, 'archive_documents', 'visibility')) {
+        $pdo->exec(
+            "UPDATE archive_documents ad
+             SET ad.visibility = 'restricted'
+             WHERE ad.visibility = 'campaign' AND EXISTS (
+                 SELECT 1 FROM archive_document_assignments ada WHERE ada.document_id = ad.id AND ada.can_copy = 1
+             )"
+        );
+    }
+
     // Seed definizioni moduli base se vuote o mancanti
     if (pokelar_table_exists($pdo, 'module_definitions')) {
         $baseMods = [
@@ -350,7 +379,8 @@ function pokelar_ensure_schema_upgraded(PDO $pdo): void
     $checked = true;
     try {
         if (!pokelar_col_exists($pdo, 'app_users', 'status') || !pokelar_table_exists($pdo, 'operation_logs') ||
-            !pokelar_col_exists($pdo, 'com_messages', 'recipient_has_read')) {
+            !pokelar_col_exists($pdo, 'com_messages', 'recipient_has_read') ||
+            !pokelar_col_exists($pdo, 'archive_folders', 'visibility') || !pokelar_table_exists($pdo, 'archive_folder_assignments')) {
             pokelar_run_additive_migrations($pdo);
         }
     } catch (Throwable) {

@@ -45,7 +45,8 @@ if ($method === 'GET' && $route === '/health') {
         if ($check !== false) {
             $schemaReady = pokelar_col_exists($pdo, 'pokemon_species', 'catalog_form_key')
                 && pokelar_col_exists($pdo, 'archive_documents', 'visibility')
-                && pokelar_table_exists($pdo, 'archive_folders')
+                && pokelar_col_exists($pdo, 'archive_folders', 'visibility')
+                && pokelar_table_exists($pdo, 'archive_folder_assignments')
                 && pokelar_table_exists($pdo, 'media_assets')
                 && pokelar_col_exists($pdo, 'com_messages', 'recipient_is_base')
                 && pokelar_col_exists($pdo, 'com_messages', 'recipient_has_read');
@@ -392,35 +393,59 @@ if ($method === 'PATCH' && preg_match('#^/trainers/me/pokemon/(\d+)/vitals$#', $
     $tid = (int) $user['trainer_id'];
     $tpId = (int) $m[1];
     $b = pokelar_read_json_body();
-
-    $chk = $pdo->prepare('SELECT * FROM trainer_pokemon WHERE id = ? AND trainer_id = ? LIMIT 1');
-    $chk->execute([$tpId, $tid]);
-    $row = $chk->fetch();
-    if (!$row) {
-        pokelar_json(404, ['ok' => false, 'error' => 'Pokémon non trovato nella tua squadra.']);
+    foreach (['hpDelta' => 'hpCurrent', 'willDelta' => 'willCurrent'] as $delta => $absolute) {
+        if (array_key_exists($delta, $b) && (!in_array($b[$delta], [-1, 1], true) || array_key_exists($absolute, $b))) {
+            pokelar_json(400, ['ok' => false, 'error' => 'Variazione dei parametri vitali non valida.']);
+        }
     }
 
-    $species = pokelar_progression_species($pdo, isset($row['species_id']) ? (int) $row['species_id'] : null);
-    $derived = pokelar_pokemon_derived($row, $species, pokelar_defense_mode($pdo));
-    $pdo->prepare(
-        'UPDATE trainer_pokemon SET
-           hp_current = ?, will_current = ?, status_condition = ?,
-           hunger_percent = ?, happiness_percent = ?,
-           held_item_name = ?, held_inventory_id = ?, notes = ?
-         WHERE id = ? AND trainer_id = ?'
-    )->execute([
-        array_key_exists('hpCurrent', $b) ? max(0, min($derived['maxHp'] ?? (int) $row['hp_max'], (int) $b['hpCurrent'])) : (int) $row['hp_current'],
-        array_key_exists('willCurrent', $b) ? max(0, min($derived['maxWill'] ?? (int) $row['will_max'], (int) $b['willCurrent'])) : (int) $row['will_current'],
-        array_key_exists('statusCondition', $b) ? (string) $b['statusCondition'] : (string) $row['status_condition'],
-        array_key_exists('hungerPercent', $b) ? ($b['hungerPercent'] !== null ? max(0, min(100, (int) $b['hungerPercent'])) : null) : $row['hunger_percent'],
-        array_key_exists('happinessPercent', $b) ? ($b['happinessPercent'] !== null ? max(0, min(100, (int) $b['happinessPercent'])) : null) : $row['happiness_percent'],
-        array_key_exists('heldItemName', $b) ? ($b['heldItemName'] ?: null) : $row['held_item_name'],
-        array_key_exists('heldInventoryId', $b) ? (is_numeric($b['heldInventoryId']) ? (int) $b['heldInventoryId'] : null) : $row['held_inventory_id'],
-        array_key_exists('notes', $b) ? ($b['notes'] ?: null) : $row['notes'],
-        $tpId,
-        $tid,
-    ]);
-    pokelar_json(200, ['ok' => true]);
+    $pdo->beginTransaction();
+    try {
+        $chk = $pdo->prepare('SELECT * FROM trainer_pokemon WHERE id = ? AND trainer_id = ? FOR UPDATE');
+        $chk->execute([$tpId, $tid]);
+        $row = $chk->fetch();
+        if (!$row) {
+            $pdo->rollBack();
+            pokelar_json(404, ['ok' => false, 'error' => 'Pokémon non trovato nella tua squadra.']);
+        }
+
+        $species = pokelar_progression_species($pdo, isset($row['species_id']) ? (int) $row['species_id'] : null);
+        $derived = pokelar_pokemon_derived($row, $species, pokelar_defense_mode($pdo));
+        $hpMax = $derived['maxHp'] ?? (int) $row['hp_max'];
+        $willMax = $derived['maxWill'] ?? (int) $row['will_max'];
+        $hp = (int) $row['hp_current'];
+        $will = (int) $row['will_current'];
+        if (array_key_exists('hpCurrent', $b) || isset($b['hpDelta'])) {
+            $hp = max(0, min($hpMax, isset($b['hpDelta']) ? min($hp, $hpMax) + $b['hpDelta'] : (int) $b['hpCurrent']));
+        }
+        if (array_key_exists('willCurrent', $b) || isset($b['willDelta'])) {
+            $will = max(0, min($willMax, isset($b['willDelta']) ? min($will, $willMax) + $b['willDelta'] : (int) $b['willCurrent']));
+        }
+        $pdo->prepare(
+            'UPDATE trainer_pokemon SET
+               hp_current = ?, will_current = ?, status_condition = ?,
+               hunger_percent = ?, happiness_percent = ?,
+               held_item_name = ?, held_inventory_id = ?, notes = ?
+             WHERE id = ? AND trainer_id = ?'
+        )->execute([
+            $hp,
+            $will,
+            array_key_exists('statusCondition', $b) ? (string) $b['statusCondition'] : (string) $row['status_condition'],
+            array_key_exists('hungerPercent', $b) ? ($b['hungerPercent'] !== null ? max(0, min(100, (int) $b['hungerPercent'])) : null) : $row['hunger_percent'],
+            array_key_exists('happinessPercent', $b) ? ($b['happinessPercent'] !== null ? max(0, min(100, (int) $b['happinessPercent'])) : null) : $row['happiness_percent'],
+            array_key_exists('heldItemName', $b) ? ($b['heldItemName'] ?: null) : $row['held_item_name'],
+            array_key_exists('heldInventoryId', $b) ? (is_numeric($b['heldInventoryId']) ? (int) $b['heldInventoryId'] : null) : $row['held_inventory_id'],
+            array_key_exists('notes', $b) ? ($b['notes'] ?: null) : $row['notes'],
+            $tpId,
+            $tid,
+        ]);
+        $pdo->commit();
+        pokelar_json(200, ['ok' => true, 'hpCurrent' => max(0, min($hpMax, $hp)), 'hpMax' => $hpMax,
+            'willCurrent' => max(0, min($willMax, $will)), 'willMax' => $willMax]);
+    } catch (Throwable $error) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $error;
+    }
 }
 
 // POST /api/trainers/me/pokemon/{id}/transfer (sposta Pokémon Squadra <-> Box/Riserva)
@@ -681,25 +706,11 @@ if ($route === '/dice/logs') {
 // GET /api/archive/my & POST /api/archive/{id}/copy
 if ($method === 'GET' && $route === '/archive/my') {
     $user = pokelar_require_auth($pdo, $cfg);
-    $tid = $user['trainer_id'] !== null ? (int) $user['trainer_id'] : 0;
-    $st = $pdo->prepare(
-        "SELECT ad.*, t.name AS owner_name,
-                (? = 'master' OR ad.owner_trainer_id = ? OR
-                    COALESCE((SELECT ada.can_copy FROM archive_document_assignments ada
-                              WHERE ada.document_id = ad.id AND ada.trainer_id = ?), ad.visibility = 'campaign')) AS can_share
-         FROM archive_documents ad
-         LEFT JOIN trainers t ON t.id = ad.owner_trainer_id
-         WHERE ? = 'master' OR (? > 0 AND (
-           ad.visibility = 'campaign' OR ad.owner_trainer_id = ? OR EXISTS (
-             SELECT 1 FROM archive_document_assignments ada WHERE ada.document_id = ad.id AND ada.trainer_id = ?
-           )
-         ))
-         ORDER BY ad.id DESC"
-    );
-    $st->execute([$user['role'], $tid, $tid, $user['role'], $tid, $tid, $tid]);
+    $master = $user['role'] === 'master';
+    $rows = pokelar_accessible_archive_documents($pdo, (int) ($user['trainer_id'] ?? 0), $master);
     $docs = array_map(
-        static fn(array $row): array => pokelar_archive_document_payload($row, $user['role'] === 'master'),
-        $st->fetchAll()
+        static fn(array $row): array => pokelar_archive_document_payload($row, $master),
+        $rows
     );
     pokelar_json(200, ['ok' => true, 'documents' => $docs]);
 }

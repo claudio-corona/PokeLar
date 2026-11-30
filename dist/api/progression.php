@@ -13,6 +13,12 @@ const POKELAR_RANKS = [
 ];
 
 const POKELAR_TRAINER_ATTRIBUTE_LIMIT = 5;
+const POKELAR_TRAINER_AGE_BONUSES = [
+    'Child' => ['attributes'=>0, 'social'=>0],
+    'Teen' => ['attributes'=>2, 'social'=>2],
+    'Adult' => ['attributes'=>4, 'social'=>4],
+    'Senior' => ['attributes'=>3, 'social'=>6],
+];
 const POKELAR_ATTRIBUTES = ['str'=>'strength','dex'=>'dexterity','vit'=>'vitality','spe'=>'special','ins'=>'insight'];
 const POKELAR_SOCIAL = ['tough','cool','beauty','cute','clever'];
 const POKELAR_SKILLS = [
@@ -46,6 +52,12 @@ function pokelar_skill_key(string $name): ?string
         if ($key === $id || $key === pokelar_slug($definition[0]) || in_array($key, array_map('pokelar_slug', array_slice($definition, 2)), true)) return $id;
     }
     return null;
+}
+
+function pokelar_progression_skill_keys(bool $pokemon): array
+{
+    $excluded = $pokemon ? ['throw','weapon','crafts','lore','science','cooking'] : ['channel','charm','clash'];
+    return array_diff(array_keys(POKELAR_SKILLS), $excluded);
 }
 
 function pokelar_relationship(mixed $value): ?int
@@ -177,9 +189,7 @@ function pokelar_apply_distribution(array &$state, array $traits, array $limits,
             $pending += array_sum($previous);
             $state['allocated'][$bucket] = [];
         }
-        $allowedSkills = $pokemon ? array_diff(array_keys(POKELAR_SKILLS), ['throw','weapon','crafts','lore','science','cooking']) :
-            array_diff(array_keys(POKELAR_SKILLS), ['channel','charm','clash']);
-        $allowed = $bucket === 'skills' ? $allowedSkills : ($bucket === 'social' ? POKELAR_SOCIAL : array_keys($traits['attributes']));
+        $allowed = $bucket === 'skills' ? pokelar_progression_skill_keys($pokemon) : ($bucket === 'social' ? POKELAR_SOCIAL : array_keys($traits['attributes']));
         foreach ($changes as $key => $amount) {
             if (!is_int($amount) || $amount < 0 || !in_array($key, $allowed, true) || $amount > $pending) {
                 throw new DomainException('Punti disponibili o campo non validi.');
@@ -301,14 +311,14 @@ function pokelar_species_move_pool(PDO $pdo, array $species): array
     return $pool;
 }
 
-function pokelar_initial_moves(PDO $pdo, array $species, ?int $rank, ?int $limit, mixed $requested): array
+function pokelar_initial_moves(PDO $pdo, array $species, ?int $rank, ?int $limit, mixed $requested, ?array $pool = null): array
 {
     if (!is_array($requested) || !array_is_list($requested)) throw new DomainException('Selezione delle mosse iniziali non valida.');
     if (!$requested) return [];
     if ($rank === null || $limit === null || count($requested) > $limit) {
         throw new DomainException('Verifica il rango e il limite di mosse iniziali (Intuizione + 3).');
     }
-    $pool = pokelar_species_move_pool($pdo, $species);
+    $pool ??= pokelar_species_move_pool($pdo, $species);
     $selected = [];
     foreach ($requested as $entry) {
         $id = is_array($entry) ? ($entry['moveId'] ?? null) : null;
@@ -326,6 +336,41 @@ function pokelar_initial_moves(PDO $pdo, array $species, ?int $rank, ?int $limit
         ];
     }
     return array_values($selected);
+}
+
+function pokelar_generate_initial_pokemon(PDO $pdo, array $species, int $rank): array
+{
+    $traits = pokelar_pokemon_traits(['stats_json'=>null, 'social_stats_json'=>null, 'skills_json'=>null], $species);
+    if (count($traits['attributes']) !== count(POKELAR_ATTRIBUTES) || min($traits['attributes']) < 1) {
+        throw new DomainException('Completa gli attributi base della specie o forma prima di generare il Pokémon.');
+    }
+    $traits['social'] += array_fill_keys(POKELAR_SOCIAL, 1);
+    $traits['skills'] = array_fill_keys(pokelar_progression_skill_keys(true), 0);
+    $limits = [
+        'attributes'=>pokelar_progression_limits([], $traits, $species, ['attr_limits_json'=>null], $rank),
+        'social'=>array_fill_keys(POKELAR_SOCIAL, 5),
+        'skills'=>array_fill_keys(array_keys($traits['skills']), POKELAR_RANKS[$rank]['skillCap']),
+    ];
+    $progression = ['pending'=>[], 'allocated'=>[]];
+    foreach ($traits as $bucket => &$values) {
+        $remaining = POKELAR_RANKS[$rank][$bucket];
+        $allocated = [];
+        while ($remaining > 0) {
+            $choices = array_filter($values, static fn(int $value, string $key): bool => $value < ($limits[$bucket][$key] ?? $value), ARRAY_FILTER_USE_BOTH);
+            if (!$choices) break;
+            $key = array_rand($choices);
+            $values[$key]++;
+            $allocated[$key] = ($allocated[$key] ?? 0) + 1;
+            $remaining--;
+        }
+        $progression['pending'][$bucket] = $remaining;
+        $progression['allocated'][$bucket] = $allocated;
+    }
+    unset($values);
+    $natures = $pdo->query("SELECT name_en FROM pokemon_natures WHERE TRIM(name_en) <> ''")->fetchAll(PDO::FETCH_COLUMN);
+    if (!$natures) throw new DomainException('L’enciclopedia Nature è vuota.');
+    return ['stats'=>$traits['attributes'], 'socialStats'=>$traits['social'], 'skills'=>$traits['skills'],
+        'nature'=>$natures[array_rand($natures)], 'progression'=>$progression];
 }
 
 function pokelar_move_options(PDO $pdo, array $species, array $state, ?int $rank, array $known, ?int $bond): array
@@ -671,6 +716,7 @@ function pokelar_handle_progression(PDO $pdo, array $cfg, string $method, string
         $raw = $pdo->query("SELECT settings_json FROM campaign_config WHERE id='master'")->fetchColumn();
         $settings = pokelar_json_decode_array($raw ?: null);
         pokelar_json(200,['ok'=>true,'defenseMode'=>pokelar_defense_mode($pdo),'ranks'=>POKELAR_RANKS,
+            'trainerAgeBonuses'=>POKELAR_TRAINER_AGE_BONUSES,
             'technicalMoves'=>$actor['role']==='master' ? ($settings['technicalMoves'] ?? []) : []]);
     }
     if (!in_array($method,['GET','POST'],true) ||

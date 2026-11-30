@@ -115,25 +115,46 @@ function pokelar_handle_media_upload(PDO $pdo, array $cfg, array $actor, string 
     ];
 }
 
+function pokelar_archive_document_visibility_sql(): string
+{
+    // Historical Master assignments grant copying. Copies received from a player or Rocket do not.
+    return "CASE WHEN ad.visibility = 'campaign' AND EXISTS (
+                  SELECT 1 FROM archive_document_assignments a WHERE a.document_id = ad.id AND a.can_copy = 1
+              ) THEN 'restricted' ELSE ad.visibility END";
+}
+
+function pokelar_accessible_archive_documents(PDO $pdo, int $trainerId, bool $master = false, ?int $documentId = null): array
+{
+    $visibility = pokelar_archive_document_visibility_sql();
+    $folderAccess = "(COALESCE(af.visibility, 'campaign') = 'campaign' OR afa.trainer_id IS NOT NULL)";
+    $audience = "(($visibility) = 'campaign' AND $folderAccess)";
+    $sql = "SELECT ad.*, ($visibility) AS effective_visibility, t.name AS owner_name, af.label AS resolved_folder_label,
+                   $folderAccess AS can_open_folder,
+                   (? = 1 OR COALESCE(ad.owner_trainer_id = ?, 0) OR COALESCE(ada.can_copy, $audience)) AS can_share
+            FROM archive_documents ad
+            LEFT JOIN trainers t ON t.id = ad.owner_trainer_id
+            LEFT JOIN archive_document_assignments ada ON ada.document_id = ad.id AND ada.trainer_id = ?
+            LEFT JOIN archive_folders af ON af.label = ad.folder_label
+            LEFT JOIN archive_folder_assignments afa ON afa.folder_label = af.label AND afa.trainer_id = ?
+            WHERE (? = 1 OR (? > 0 AND (
+                ad.owner_trainer_id = ? OR ada.trainer_id IS NOT NULL OR $audience
+            )))";
+    $args = [(int) $master, $trainerId, $trainerId, $trainerId, (int) $master, $trainerId, $trainerId];
+    if ($documentId !== null) {
+        $sql .= ' AND ad.id = ?';
+        $args[] = $documentId;
+    }
+    $query = $pdo->prepare($sql . ' ORDER BY ad.id DESC');
+    $query->execute($args);
+    return $query->fetchAll();
+}
+
 function pokelar_can_access_archive(PDO $pdo, array $user, array $doc, bool $copy = false): bool
 {
-    if ($user['role'] === 'master') {
-        return true;
-    }
-    $trainerId = (int) ($user['trainer_id'] ?? 0);
-    if ($trainerId <= 0) {
-        return false;
-    }
-    if ((int) $doc['owner_trainer_id'] === $trainerId || (!$copy && $doc['visibility'] === 'campaign')) {
-        return true;
-    }
-    $query = $pdo->prepare(
-        'SELECT can_copy FROM archive_document_assignments WHERE document_id = ? AND trainer_id = ?'
+    $rows = pokelar_accessible_archive_documents(
+        $pdo, (int) ($user['trainer_id'] ?? 0), $user['role'] === 'master', (int) $doc['id']
     );
-    $query->execute([$doc['id'], $trainerId]);
-    $permission = $query->fetchColumn();
-    if ($permission !== false) return !$copy || (bool) $permission;
-    return $doc['visibility'] === 'campaign';
+    return isset($rows[0]) && (!$copy || (bool) $rows[0]['can_share']);
 }
 
 function pokelar_archive_document_payload(array $row, bool $master = false): array
@@ -145,8 +166,8 @@ function pokelar_archive_document_payload(array $row, bool $master = false): arr
         'canShare' => $master || (bool) ($row['can_share'] ?? false),
         'title' => $row['title'],
         'category' => $row['category'],
-        'folderLabel' => $row['folder_label'],
-        'visibility' => $row['visibility'],
+        'folderLabel' => !$master && !(bool) ($row['can_open_folder'] ?? true) ? null : ($row['resolved_folder_label'] ?? $row['folder_label']),
+        'visibility' => $row['effective_visibility'] ?? $row['visibility'],
         'description' => $row['description'],
         'contentType' => $row['content_type'],
         'contentText' => $row['content_text'],
