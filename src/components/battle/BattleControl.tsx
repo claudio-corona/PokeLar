@@ -537,6 +537,9 @@ function AttackResolution({ action, battle, run, busy }: { action: Pending; batt
   const pending = Object.values(battle.state.pending);
   const attacking = battle.state.participants.find((entry) => entry.key === action.key);
   const subject = battle.state.participants.find((entry) => entry.key === defender);
+  const defenseOptions = action.move?.abilityCannotEvadeTargets?.includes(defender)
+    ? action.defenseOptions?.filter((option) => option !== 'evade')
+    : action.defenseOptions;
   const selectedResponse = pending.find((entry) => entry.id === response);
   const nameOf = (key: string) => battle.state.participants.find((entry) => entry.key === key)?.name ?? key;
   if (action.kind !== 'move') {
@@ -582,7 +585,7 @@ function AttackResolution({ action, battle, run, busy }: { action: Pending; batt
         }}>Nessuna risposta</button>
         <button type="button" className={tacticalButton} onClick={() => setDefender('')}>Torna alla mossa</button>
       </div>
-      <BattleActions key={subject.key} master battle={battle} combatant={subject} initialKind={action.defenseOptions?.[0] ?? (action.defenseOptions ? 'react' : 'evade')} initialReaction={action.id} defenseOptions={action.defenseOptions}
+      <BattleActions key={subject.key} master battle={battle} combatant={subject} initialKind={defenseOptions?.[0] ?? (defenseOptions ? 'react' : 'evade')} initialReaction={action.id} defenseOptions={defenseOptions}
         execute={async (kind, data) => {
           const ok = await run(kind,data);
           if (ok && kind === 'submit') setDefender('');

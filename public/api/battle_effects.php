@@ -44,9 +44,13 @@ function pokelar_battle_attack_effect(array $move, array $target, array $attacke
         $target['battleProfile']['typeOverrides'] ?? []);
     if ($modifier === null && in_array($type,['normal','fighting'],true) &&
         pokelar_battle_has_ability($attacker,'scrappy','nervisaldi','mind-s-eye','occhio-interiore') && pokelar_battle_has_type($target,'ghost')) {
-        $types = preg_split('/[\s\/,;|]+/u',(string) $target['types'],-1,PREG_SPLIT_NO_EMPTY);
-        $other = array_filter($types,static fn(string $name): bool => pokelar_type_key($name) !== 'ghost');
-        $modifier = pokelar_type_modifier($type,implode('/',$other),$target['battleProfile']['typeOverrides'] ?? []);
+        if (pokelar_battle_has_ability($attacker,'mind-s-eye','occhio-interiore')) {
+            $modifier = 0;
+        } else {
+            $types = preg_split('/[\s\/,;|]+/u',(string) $target['types'],-1,PREG_SPLIT_NO_EMPTY);
+            $other = array_filter($types,static fn(string $name): bool => pokelar_type_key($name) !== 'ghost');
+            $modifier = pokelar_type_modifier($type,implode('/',$other),$target['battleProfile']['typeOverrides'] ?? []);
+        }
     }
     if ($modifier === null && $type === 'poison' && pokelar_battle_has_ability($attacker,'corrosion','corrosione')) $modifier = 0;
     if ($modifier !== null && $modifier < 0 && pokelar_battle_has_ability($attacker,'tinted-lens','lentifume')) $modifier++;
@@ -1321,4 +1325,26 @@ function pokelar_battle_target_accuracy(array $action, string $target): int
     $successes = pokelar_battle_effective_successes($action['roll']);
     if (count($action['originalTargets'] ?? $action['targets']) <= 1) return $successes;
     return max(0,$successes-($action['move']['targetAccuracyPenalties'][$target] ?? 0));
+}
+
+function pokelar_battle_is_night(array $state): bool
+{
+    foreach ($state['effects'] ?? [] as $effect) {
+        if (in_array(pokelar_slug((string) ($effect['name'] ?? '')),['notte','night'],true)) return true;
+    }
+    return false;
+}
+
+function pokelar_battle_stakeout(array $state, array $source, array $victim, array $attacker): bool
+{
+    if ($source['team'] === $victim['team'] || !pokelar_battle_has_ability($attacker,'stakeout','sorveglianza')) return false;
+    $version = $state['combatEffects'][$victim['key']]['switchGeneration'] ?? 0;
+    $used = $state['combatEffects'][$source['key']]['stakeoutUsed'][$victim['key']] ?? 0;
+    return $version > $used;
+}
+
+function pokelar_battle_target_defense_options(array $move, string $target, array $options): array
+{
+    return in_array($target,$move['abilityCannotEvadeTargets'] ?? [],true) ?
+        array_values(array_diff($options,['evade'])) : $options;
 }

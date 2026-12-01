@@ -306,7 +306,7 @@ function pokelar_battle_projection(PDO $pdo, array $row, bool $master, int $trai
                 $index = array_search($attack['key'],array_column($participants,'key'),true);
                 $attacker = ($index === false ? null : $participants[$index]['publicName']) ?? 'Soggetto non identificato';
                 $state['reactable'][] = ['id'=>$attack['id'],'targetKey'=>$defender,'attacker'=>$attacker,
-                    'label'=>$attack['label'],'accuracy'=>pokelar_battle_target_accuracy($attack,$defender),'options'=>$options];
+                    'label'=>$attack['label'],'accuracy'=>pokelar_battle_target_accuracy($attack,$defender),'options'=>pokelar_battle_target_defense_options($attack['move'] ?? [],$defender,$options)];
             }
         }
         $state['pending'] = array_values(array_map(static function (array $action): array {
@@ -1150,7 +1150,8 @@ function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $p
             $state['pending'][$reactionTo]['accuracyLocked'] = true;
             return ['kind'=>'submit','label'=>$label,'trainerId'=>$owner,'public'=>false,'key'=>$defender];
         }
-        if (!$rollInput || !in_array($kind,pokelar_battle_defense_options($pdo,$incoming['move'] ?? []),true)) {
+        if (!$rollInput || !in_array($kind,pokelar_battle_target_defense_options($incoming['move'] ?? [],$participant['key'],
+            pokelar_battle_defense_options($pdo,$incoming['move'] ?? [])),true)) {
             throw new DomainException('Risposta difensiva non valida per questa mossa.');
         }
         if ($kind !== 'evade') {
@@ -1202,6 +1203,9 @@ function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $p
             isset($pokemon['alliedAbilities']['victory-star']) || isset($pokemon['alliedAbilities']['vittorstella']))) {
             $move['abilityCannotEvade'] = true;
         }
+        if (pokelar_battle_has_ability($pokemon ?? [],'mind-s-eye','occhio-interiore') && pokelar_battle_is_night($state)) {
+            $move['abilityCannotEvade'] = true;
+        }
         $typeMove = pokelar_battle_effective_move($state,$move,$moveRules,$pokemon ?? []);
         $type = pokelar_type_key((string) ($typeMove['type'] ?? ''));
         if ($type && (pokelar_battle_has_ability($pokemon ?? [],'libero') ||
@@ -1220,6 +1224,11 @@ function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $p
             }
         }
         pokelar_battle_reaction_target($pdo,$state,$participant,$moveRules,$typeMove,$targets);
+        if (pokelar_battle_has_ability($pokemon ?? [],'supersweet-syrup','sciroppo-sublime')) {
+            foreach ($targets as $targetKey) {
+                if ($state['participants'][$targetKey]['team'] !== $participant['team']) $move['abilityCannotEvadeTargets'][] = $targetKey;
+            }
+        }
         if (!pokelar_battle_has_ability($pokemon ?? [],'keen-eye','sguardofermo')) {
             foreach ($targets as $targetKey) {
                 $recipient = $state['participants'][$targetKey];
@@ -1338,8 +1347,11 @@ function pokelar_battle_damage(PDO $pdo, array $victim, array $move, array $roll
     $adjustments = pokelar_battle_damage_ability_adjustment($move,$rules,$pokemon,$effect,$source !== null && $source['team'] !== $victim['team']);
     $reductions['abilityDamageAdjustments'] = ($rules['slug'] ?? '') === 'sonic-boom' ?
         array_intersect_key($adjustments,['Spettroguardia'=>true]) : $adjustments;
-    if ($effect !== null && $effect > 0 && $source && $source['team'] !== $victim['team'] &&
+    if (!$support && $effect !== null && $effect > 0 && $enemy &&
         pokelar_battle_has_ability($attacker ?? [],'neuroforce','cerebroforza')) $reductions['abilityDamageAdjustments']['Cerebroforza'] = 1;
+    if (!$support && !$shield && $effect !== null && $source && pokelar_battle_stakeout($state,$source,$victim,$attacker ?? [])) {
+        $reductions['abilityDamageAdjustments']['Sorveglianza'] = 1;
+    }
     if ($fixed !== null && !$support) {
         $damage = $effect === null ? 0 : max(1,$fixed + $effect);
         return ['damage'=>$allyProtection ? 0 : max(0,$damage-$reductions['shieldReduction']-$reductions['screenReduction']+array_sum($reductions['abilityDamageAdjustments'])),
@@ -1786,6 +1798,9 @@ function pokelar_battle_resolve(PDO $pdo, array &$state, array $body, string $st
                 $entry['details']['ability'] = 'Vigore · resta a 1 PS';
             }
         }
+        if (!empty($entry['details']['abilityDamageAdjustments']['Sorveglianza']) && $source) {
+            $state['combatEffects'][$source['key']]['stakeoutUsed'][$victim['key']] = $state['combatEffects'][$victim['key']]['switchGeneration'];
+        }
         $entry['details']['damage'] = $damage;
         $entry['details']['healing'] = $heal;
         $entry['applied'] = pokelar_battle_apply_hp($pdo,$victim['pokemonId'],$heal-$damage);
@@ -1866,6 +1881,9 @@ function pokelar_battle_resolve(PDO $pdo, array &$state, array $body, string $st
     if (!empty($body['activate']) && $victim && $victim['trainerId'] === ($source['trainerId'] ?? null)) {
         $state['participants'][$target]['active'] = true;
         $state['participants'][$target]['readyRound'] = $state['round'] + 1;
+        if (($pending['kind'] ?? '') === 'switch' && $source['pokemonId'] && $victim['pokemonId']) {
+            $state['combatEffects'][$target]['switchGeneration'] = ($state['combatEffects'][$target]['switchGeneration'] ?? 0)+1;
+        }
     }
     if ($source && $source['trainerId'] && in_array($pending['kind'] ?? '',['switch','withdraw'],true)) {
         $cost = pokelar_battle_lineup_cost($state,(int) $source['trainerId'],$pending['kind'] === 'switch' ? 2 : 1);
@@ -1891,6 +1909,12 @@ function pokelar_battle_clash_impact(PDO $pdo, array &$state, array $source, arr
     $immunity = null;
     $modifier = pokelar_battle_attack_effect($move,$target,$attacker,$immunity,$rules);
     $damage = pokelar_damage_after_type(1,$modifier);
+    if ($modifier !== null && $modifier > 0 && $source['team'] !== $victim['team'] &&
+        pokelar_battle_has_ability($attacker,'neuroforce','cerebroforza')) $damage++;
+    if ($modifier !== null && pokelar_battle_stakeout($state,$source,$victim,$attacker)) {
+        $state['combatEffects'][$source['key']]['stakeoutUsed'][$victim['key']] = $state['combatEffects'][$victim['key']]['switchGeneration'];
+        $damage++;
+    }
     $lost = max(0,$damage-$alreadyApplied);
     if ($source['team'] === $victim['team'] && pokelar_battle_has_ability($target,'friend-guard','amicoscudo')) $lost = 0;
     $healing = 0;
