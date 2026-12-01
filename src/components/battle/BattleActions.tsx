@@ -141,7 +141,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
       const flying = ['flying','volante'].includes((entry.type ?? '').toLowerCase());
       if ((support && has('prankster','burla','mycelium might','micoforza')) || (flying && has('gale wings','aliraffica')) ||
         (support && has('triage','primacura') && /cura base|guarigione degli stati|guarisce stato|basic heal|status heal/i.test(catalogMove?.properties ?? ''))) return true;
-      return Boolean(catalogMove?.reaction) || (catalogMove?.priority ?? 0) > 0 || /priorit[àa]|priority/i.test(catalogMove?.properties ?? '');
+      return Boolean(entry.battleReaction || catalogMove?.reaction) || (catalogMove?.priority ?? 0) > 0 || /priorit[àa]|priority/i.test(catalogMove?.properties ?? '');
     }
     return kind === 'clash' ? ['physical','fisica','fisico'].includes(category)
       : kind === 'specialClash' ? ['special','speciale'].includes(category) : true;

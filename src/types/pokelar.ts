@@ -35,6 +35,7 @@ export interface PokemonMove {
   name: string;
   type: string;
   category: string;
+  battleReaction?: string;
   accuracyFormula?: string | null;
   accuracyDice?: number | null;
   damageFormula?: string | null;
