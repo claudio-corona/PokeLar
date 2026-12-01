@@ -1577,33 +1577,50 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
         }
         $dbId = isset($b['dbId']) && is_numeric($b['dbId']) ? (int) $b['dbId'] : null;
         $slug = pokelar_slug((string) ($b['id'] ?? $name), 'item', 0);
-        if ($dbId) {
-            $pdo->prepare(
-                'UPDATE items SET name=?, category=?, description=?, effect=?, cost=?, image_url=?, is_healing_item=?, default_max_uses=?, is_consumable=?, is_stackable=?, healing_units=?, special_properties=?, is_custom=? WHERE id=?'
-            )->execute([
-                $name, (string) ($b['category'] ?? 'Strumento Base'), (string) ($b['description'] ?? ''), (string) ($b['effect'] ?? ''),
-                $b['cost'] ?? null, $b['imageUrl'] ?? null, !empty($b['isHealingItem']) ? 1 : 0,
-                isset($b['defaultMaxUses']) && $b['defaultMaxUses'] !== '' ? (int) $b['defaultMaxUses'] : null,
-                !isset($b['isConsumable']) || $b['isConsumable'] ? 1 : 0,
-                !isset($b['isStackable']) || $b['isStackable'] ? 1 : 0,
-                isset($b['healingUnits']) && $b['healingUnits'] !== '' ? (int) $b['healingUnits'] : null,
-                $b['specialProperties'] ?? null, !empty($b['isCustom']) ? 1 : 0, $dbId,
-            ]);
-        } else {
-            $pdo->prepare(
-                'INSERT INTO items (slug, name, category, description, effect, cost, image_url, is_healing_item, default_max_uses, is_consumable, is_stackable, healing_units, special_properties, is_custom)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                 ON DUPLICATE KEY UPDATE name=VALUES(name), category=VALUES(category), description=VALUES(description), effect=VALUES(effect), cost=VALUES(cost), image_url=VALUES(image_url), is_healing_item=VALUES(is_healing_item), default_max_uses=VALUES(default_max_uses), is_consumable=VALUES(is_consumable), is_stackable=VALUES(is_stackable), healing_units=VALUES(healing_units), special_properties=VALUES(special_properties), is_custom=VALUES(is_custom)'
-            )->execute([
-                $slug, $name, (string) ($b['category'] ?? 'Strumento Base'), (string) ($b['description'] ?? ''), (string) ($b['effect'] ?? ''),
-                $b['cost'] ?? null, $b['imageUrl'] ?? null, !empty($b['isHealingItem']) ? 1 : 0,
-                isset($b['defaultMaxUses']) && $b['defaultMaxUses'] !== '' ? (int) $b['defaultMaxUses'] : null,
-                !isset($b['isConsumable']) || $b['isConsumable'] ? 1 : 0,
-                !isset($b['isStackable']) || $b['isStackable'] ? 1 : 0,
-                isset($b['healingUnits']) && $b['healingUnits'] !== '' ? (int) $b['healingUnits'] : null,
-                $b['specialProperties'] ?? null, !empty($b['isCustom']) ? 1 : 0,
-            ]);
-            $dbId = (int) $pdo->lastInsertId();
+        try {
+            $profile = pokelar_item_profile($b['useProfile'] ?? null);
+            if ($profile && pokelar_item_medicine($name)) throw new DomainException('Questo medicinale usa gli effetti ufficiali Pokérole.');
+        } catch (DomainException $e) {
+            pokelar_json(422, ['ok'=>false,'error'=>$e->getMessage()]);
+        }
+        $pdo->beginTransaction();
+        try {
+            if ($dbId) {
+                $pdo->prepare(
+                    'UPDATE items SET name=?, category=?, description=?, effect=?, cost=?, image_url=?, is_healing_item=?, default_max_uses=?, is_consumable=?, is_stackable=?, healing_units=?, special_properties=?, is_custom=? WHERE id=?'
+                )->execute([
+                    $name, (string) ($b['category'] ?? 'Strumento Base'), (string) ($b['description'] ?? ''), (string) ($b['effect'] ?? ''),
+                    $b['cost'] ?? null, $b['imageUrl'] ?? null, !empty($b['isHealingItem']) ? 1 : 0,
+                    isset($b['defaultMaxUses']) && $b['defaultMaxUses'] !== '' ? (int) $b['defaultMaxUses'] : null,
+                    !isset($b['isConsumable']) || $b['isConsumable'] ? 1 : 0,
+                    !isset($b['isStackable']) || $b['isStackable'] ? 1 : 0,
+                    isset($b['healingUnits']) && $b['healingUnits'] !== '' ? (int) $b['healingUnits'] : null,
+                    $b['specialProperties'] ?? null, !empty($b['isCustom']) ? 1 : 0, $dbId,
+                ]);
+            } else {
+                $pdo->prepare(
+                    'INSERT INTO items (slug, name, category, description, effect, cost, image_url, is_healing_item, default_max_uses, is_consumable, is_stackable, healing_units, special_properties, is_custom)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id), name=VALUES(name), category=VALUES(category), description=VALUES(description), effect=VALUES(effect), cost=VALUES(cost), image_url=VALUES(image_url), is_healing_item=VALUES(is_healing_item), default_max_uses=VALUES(default_max_uses), is_consumable=VALUES(is_consumable), is_stackable=VALUES(is_stackable), healing_units=VALUES(healing_units), special_properties=VALUES(special_properties), is_custom=VALUES(is_custom)'
+                )->execute([
+                    $slug, $name, (string) ($b['category'] ?? 'Strumento Base'), (string) ($b['description'] ?? ''), (string) ($b['effect'] ?? ''),
+                    $b['cost'] ?? null, $b['imageUrl'] ?? null, !empty($b['isHealingItem']) ? 1 : 0,
+                    isset($b['defaultMaxUses']) && $b['defaultMaxUses'] !== '' ? (int) $b['defaultMaxUses'] : null,
+                    !isset($b['isConsumable']) || $b['isConsumable'] ? 1 : 0,
+                    !isset($b['isStackable']) || $b['isStackable'] ? 1 : 0,
+                    isset($b['healingUnits']) && $b['healingUnits'] !== '' ? (int) $b['healingUnits'] : null,
+                    $b['specialProperties'] ?? null, !empty($b['isCustom']) ? 1 : 0,
+                ]);
+                $dbId = (int) $pdo->lastInsertId();
+            }
+            if (array_key_exists('useProfile', $b) && ($profile || pokelar_col_exists($pdo,'items','use_profile_json'))) {
+                $pdo->prepare('UPDATE items SET use_profile_json=? WHERE id=?')
+                    ->execute([pokelar_json_encode_nullable($profile), $dbId]);
+            }
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $e;
         }
         pokelar_log_operation($pdo, $actor, 'save_item', 'items', (string) $dbId, ['name' => $name]);
         pokelar_json(200, ['ok' => true, 'dbId' => $dbId]);

@@ -736,13 +736,13 @@ function pokelar_battle_healing_rule(string $itemName): array
         'antidoto' => ['conditions'=>['poison','toxic']],
         'antigelo' => ['conditions'=>['freeze']],
         'antiparalisi' => ['conditions'=>['paralysis']],
-        'antisoporifero', 'risveglio' => ['conditions'=>['sleep']],
+        'sveglia','antisoporifero', 'risveglio' => ['conditions'=>['sleep']],
         'antiscottatura', 'antiscottature' => ['conditions'=>['burn','majorBurn','severeBurn']],
         'cura-totale', 'polvocura' => ['allConditions'=>true],
         'pozione-max', 'ricarica-totale' => ['full'=>true,'allConditions'=>pokelar_slug($itemName) === 'ricarica-totale','unofficial'=>true],
         'revitalizzante' => ['revive'=>true],
         'revitalizzante-max' => ['revive'=>true,'full'=>true],
-        'pozione', 'super-pozione', 'iper-pozione', 'radicenergia', 'preparato' => ['healingUnits'=>true],
+        'pozione', 'superpozione','iperpozione','super-pozione', 'iper-pozione', 'radicenergia', 'preparato' => ['healingUnits'=>true],
         default => [],
     };
 }

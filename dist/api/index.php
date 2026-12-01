@@ -586,6 +586,16 @@ if ($method === 'POST' && preg_match('#^/trainers/me/pokemon/(\d+)/gift$#', $rou
     }
 }
 
+if ($method === 'POST' && $route === '/items/use') {
+    $actor = pokelar_require_auth($pdo, $cfg);
+    try {
+        $changes = pokelar_use_item($pdo, $actor, pokelar_read_json_body());
+        pokelar_json(200, ['ok'=>true,'changes'=>$changes,'items'=>pokelar_fetch_trainer_inventory($pdo,(int) $actor['trainer_id'])]);
+    } catch (DomainException $e) {
+        pokelar_json(409, ['ok'=>false,'error'=>$e->getMessage()]);
+    }
+}
+
 // POST /api/trainers/me/inventory/adjust
 if ($method === 'POST' && $route === '/trainers/me/inventory/adjust') {
     $user = pokelar_require_auth($pdo, $cfg);
@@ -955,7 +965,7 @@ if ($method === 'POST' && preg_match('#^/(trainers/me|admin/trainers/(\d+))/inve
         );
         $get->execute([(int) $match[3], $trainerId]);
         $item = $get->fetch();
-        if (!$item || $quantity > (int) $item['quantity'] || $item['section'] === $section || $item['section'] === 'HEALING') {
+        if (!$item || $quantity > (int) $item['quantity'] || $item['section'] === $section) {
             $pdo->rollBack();
             pokelar_json(409, ['ok' => false, 'error' => 'Disponibilità in Borsa insufficiente o sezione già aggiornata.']);
         }
@@ -1042,7 +1052,7 @@ if ($method === 'POST' && preg_match('#^/trainers/me/inventory/(\d+)/transfer$#'
         if ($targetId > 0) {
             pokelar_append_inventory($pdo, $targetId, $item, $quantity, $item['section'], $selected ?: null);
         } else {
-            if (((int) $item['used_count'] > 0) || array_filter($selected, static fn(array $unit): bool => (int) ($unit['usedCount'] ?? 0) > 0)) {
+            if ((!$selected && (int) $item['used_count'] > 0) || array_filter($selected, static fn(array $unit): bool => (int) ($unit['usedCount'] ?? 0) > 0)) {
                 $pdo->rollBack();
                 pokelar_json(409, ['ok' => false, 'error' => 'Deposita solo unità integre in Magazzino.']);
             }
@@ -1065,8 +1075,8 @@ if ($method === 'POST' && preg_match('#^/trainers/me/inventory/(\d+)/transfer$#'
             $pdo->prepare('UPDATE trainer_pokemon SET held_inventory_id = NULL, held_item_id = NULL, held_item_name = NULL WHERE trainer_id = ? AND held_inventory_id = ?')->execute([$sourceId, $item['id']]);
             $pdo->prepare('DELETE FROM trainer_inventory WHERE id = ?')->execute([$item['id']]);
         } else {
-            $pdo->prepare('UPDATE trainer_inventory SET quantity = ?, units_json = ? WHERE id = ?')
-                ->execute([$remaining, pokelar_json_encode_nullable($units ?: null), $item['id']]);
+            $pdo->prepare('UPDATE trainer_inventory SET quantity = ?, used_count = ?, units_json = ? WHERE id = ?')
+                ->execute([$remaining,array_sum(array_column($units,'usedCount')), pokelar_json_encode_nullable($units ?: null), $item['id']]);
         }
 
         $pdo->commit();
@@ -1138,7 +1148,7 @@ if ($method === 'POST' && in_array($route, ['/warehouse/withdraw', '/mensa/purch
         $catalog->execute([$item['item_id'] ?? 0, $item['item_name'], $item['item_id'] ?? 0]);
         $details = $catalog->fetch() ?: [];
         $item['item_id'] = $details['id'] ?? null;
-        $item['max_uses'] = $details['default_max_uses'] ?? $details['healing_units'] ?? null;
+        $item['max_uses'] = pokelar_potion_capacity($item['item_name']) ?: ($details['default_max_uses'] ?? $details['healing_units'] ?? null);
         $units = null;
         if ($section === 'HEALING' && (int) $item['max_uses'] > 0) {
             $units = array_map(static fn(int $unit): array => [

@@ -159,7 +159,12 @@ function pokelar_battle_apply_berry(PDO $pdo, array &$state, array $participant,
         $pokemon = pokelar_battle_card($pdo,$state,$pokemon['dbId']);
     }
     $missing = max(0,$pokemon['hpMax']-$pokemon['hpCurrent']);
-    return $healing ? pokelar_battle_apply_hp($pdo,$pokemon['dbId'],min($missing,$healing),$state) : [];
+    if (!$healing) return [];
+    $key = $participant['key'];
+    $amount = min($missing,$healing,max(0,3-($state['healing'][$key] ?? 0)));
+    $applied = pokelar_battle_apply_hp($pdo,$pokemon['dbId'],$amount,$state);
+    $state['healing'][$key] = ($state['healing'][$key] ?? 0) + $applied['delta'];
+    return $applied;
 }
 
 function pokelar_battle_harvest(PDO $pdo, array &$state): void
