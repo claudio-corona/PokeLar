@@ -174,7 +174,15 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
             const skillLink = combatant.pokemon?.abilities?.some((ability) => ability.isActive &&
               /^(skill link|abillegame)$/i.test(ability.nameEn || ability.catalogName || ability.name));
             const multi = /azione doppia|azione tripla|azioni successive|successive actions/i.test(catalogMove?.properties ?? '');
-            const bonus = result ? (combatant.helpAccuracy ? 2 : 0) + (skillLink && multi ? 2 : 0) : 0;
+            const eyes = combatant.pokemon?.abilities?.some((ability) => ability.isActive &&
+              /^(compound eyes|insettocchi)$/i.test(ability.nameEn || ability.catalogName || ability.name));
+            const weather = Object.values(battle.state.effects).filter((effect) => effect.kind === 'Meteo').at(-1)?.name.toLowerCase();
+            const slug = catalogMove?.nameEn?.toLowerCase();
+            const reduced = slug === 'thunder' || slug === 'hurricane'
+              ? weather === 'sole cocente' || (weather !== 'pioggia' && Number(catalogMove?.accuracyPenalty) > 0)
+              : slug === 'blizzard' ? weather === 'sole cocente' || (!['neve','bufera'].includes(weather ?? '') && Number(catalogMove?.accuracyPenalty) > 0)
+              : Math.abs(Number(catalogMove?.accuracyPenalty)) > 0;
+            const bonus = result ? (combatant.helpAccuracy ? 2 : 0) + (skillLink && multi ? 2 : 0) + (eyes && reduced ? 2 : 0) : 0;
             setAccuracy({...emptyRoll,mode:'digital',successes:undefined,pool:Math.min(100,Math.max(0,(result?.total ?? choice.accuracyDice ?? 0) + bonus)),formula});
           }}>{choice.name} {choice.type && <TypeBadge type={choice.type} />}</button>)}
       </div>

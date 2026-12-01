@@ -610,7 +610,7 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
   const [effect,setEffect] = useState('');
   const [situational,setSituational] = useState(0);
   const stab = action?.damageBonuses?.stab ?? 0;
-  const critical = action?.damageBonuses?.critical ?? 0;
+  const baseCritical = action?.damageBonuses?.critical ?? 0;
   const fixedDamage = action?.fixedDamage;
   const staged = action?.damageByTarget?.[target];
   const response = action?.responsesByTarget?.[target];
@@ -626,16 +626,17 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
   const victim = battle.state.participants.find((entry) => entry.key === target)?.pokemon;
   const special = ['special','speciale'].includes(action?.move?.category?.toLowerCase() ?? '');
   const field = action?.fieldByTarget?.[target];
+  const critical = field?.criticalBlocked ? 0 : baseCritical;
   const defense = field?.defense ?? (special ? victim?.derived?.specialDefense : victim?.derived?.defense) ?? 0;
   const abilityDice = action?.abilityDice ?? 0;
   const conditionalDice = Object.entries(action?.conditionalDamageDice ?? {});
   const extraDice = conditionalDice.reduce((sum,[,amount]) => sum + amount,0);
   const ladder = action?.damageLadder;
-  const repeatPool = ladder && Math.min(100, Math.max(1, ladder.before + Object.values(ladder.modifiers).reduce((sum,value) => sum + value,0) - defense));
+  const repeatPool = ladder && Math.min(100, Math.max(1, ladder.before + Object.values(ladder.modifiers).reduce((sum,value) => sum + value,0) - (ladder.modifiers.critical ?? 0) + critical - defense));
   const calculatedPool = repeatPool != null ? Math.max(0,repeatPool - (ladder?.roll.pool ?? 0)) :
     beforeDefense === '' ? null : Math.min(100, Math.max(1,Number(beforeDefense) + abilityDice + extraDice + (field?.dice ?? 0) + situational + stab + critical - defense));
   const damageInput = {...damageRoll,mode:ladder?.roll.mode ?? damageRoll.mode,pool:calculatedPool ?? damageRoll.pool};
-  const strongerTarget = fixedDamage == null && (action?.highestDefense ?? defense) > defense;
+  const strongerTarget = fixedDamage == null && (action?.highestDefense ?? defense) > defense + (field?.criticalBlocked ? baseCritical : 0);
   const stage = (step: 'roll_accuracy' | 'roll_damage') => run(step, {
     pendingId:action?.id,targetKey:target,
     roll:step === 'roll_accuracy' ? action?.roll ? undefined : precision : fixedDamage != null ? undefined : {
