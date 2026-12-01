@@ -1955,7 +1955,7 @@ function pokelar_battle_clash_impact(PDO $pdo, array &$state, array $source, arr
         $damage++;
     }
     $lost = max(0,$damage-$alreadyApplied);
-    if ($source['team'] === $victim['team'] && pokelar_battle_has_ability($target,'friend-guard','amicoscudo')) $lost = 0;
+    if ($source['team'] === $victim['team'] && pokelar_battle_has_ability($target,'friend-guard','amicoscudo','telepathy','telepatia')) $lost = 0;
     $healing = 0;
     if ($absorbHealing && pokelar_battle_absorbs_damage($immunity) && $target['hpCurrent'] > 0 &&
         $target['hpCurrent'] < $target['hpMax'] && ($state['healing'][$victim['key']] ?? 0) < 3) {
