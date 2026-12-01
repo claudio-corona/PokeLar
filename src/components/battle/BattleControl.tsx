@@ -339,6 +339,9 @@ function BattleSettings({ battle, run, busy }: { battle: Battle; run: Run; busy:
 
 function FieldControls({ battle, run, busy }: { battle: Battle; run: Run; busy: boolean }) {
   const [kind,setKind] = useState('Meteo');
+  const [penalty,setPenalty] = useState(1);
+  const [protectedKey,setProtectedKey] = useState('');
+  const [protectionStage,setProtectionStage] = useState('');
   const [name,setName] = useState('');
   const [rounds,setRounds] = useState('');
   const [team,setTeam] = useState('');
@@ -346,11 +349,29 @@ function FieldControls({ battle, run, busy }: { battle: Battle; run: Run; busy: 
   return <details className={tacticalPanel}><summary className="cursor-pointer font-mono text-xs text-cyan-200">Gestisci effetti del campo</summary>
     <form className="space-y-2" onSubmit={async (event) => {
       event.preventDefault();
-      if (await run('field',{kind,name,rounds:rounds ? Number(rounds) : undefined,team,secret})) setName('');
+      if (await run('field',{kind,name,rounds:rounds ? Number(rounds) : undefined,team,secret,protectedKey,protectionStage,penalty:kind === 'Visibilità' ? penalty : undefined})) setName('');
     }}>
       <div className="grid grid-cols-2 gap-1 text-xs"><label>Categoria<select className={masterField} value={kind} onChange={(e) => setKind(e.target.value)}>
-        {['Meteo','Terreno','Barriera','Copertura','Pericolo','Altro'].map((item) => <option key={item}>{item}</option>)}</select></label>
+        {['Meteo','Terreno','Barriera','Copertura','Sostituto','Blocco','Protezione','Pericolo','Visibilità','Altro'].map((item) => <option key={item}>{item}</option>)}</select></label>
         <label>Round<input className={masterField} type="number" min={1} max={100} value={rounds} onChange={(e) => setRounds(e.target.value)} /></label></div>
+      {kind === 'Visibilità' && <label className="block text-xs">Penalità ai tiri
+        <input className={masterField} type="number" min={1} max={6} required value={penalty}
+          onChange={(e) => setPenalty(Number(e.target.value))} />
+      </label>}
+      {['Barriera','Copertura','Sostituto','Blocco','Protezione'].includes(kind) && <label className="block text-xs">Pokémon interessato
+        <select className={masterField} value={protectedKey} onChange={(e) => setProtectedKey(e.target.value)}>
+          <option value="">Intero schieramento</option>
+          {battle.state.participants.filter((member) => member.active && member.pokemonId).map((member) =>
+            <option key={member.key} value={member.key}>{member.name || member.publicName}</option>)}
+        </select>
+      </label>}
+      {['Barriera','Copertura','Protezione'].includes(kind) && <label className="block text-xs">Impedimento
+        <select className={masterField} value={protectionStage} onChange={(e) => setProtectionStage(e.target.value)}>
+          <option value="">Solo annotazione</option>
+          <option value="target">Impedisce di selezionare il bersaglio</option>
+          <option value="effect">Impedisce di applicare l’effetto</option>
+        </select>
+      </label>}
       <label className="block text-xs">Effetto<input className={masterField} value={name} onChange={(e) => setName(e.target.value)} /></label>
       <label className="block text-xs">Schieramento<input className={masterField} value={team} onChange={(e) => setTeam(e.target.value)} /></label>
       <label className="flex gap-2 text-xs"><input type="checkbox" checked={secret} onChange={(e) => setSecret(e.target.checked)} /> Segreto</label>
@@ -455,7 +476,7 @@ function ParticipantControls({ battle, combatant, run, busy, official, activeTur
     </form>
     {Object.entries(combatant.abilityChoices ?? {}).map(([ability,entry]) =>
       <CombatAbilityChoice key={ability} combatantKey={combatant.key} ability={ability} label={entry.label}
-        options={Object.entries(entry.options)} run={run} busy={busy} />)}
+        options={Object.entries(entry.options)} numeric={entry.numeric} run={run} busy={busy} />)}
     {combatant.obedience === 'high' && <p className="text-xs text-amber-200">Disobbedienza estrema · il Master decide in base alla natura.</p>}
     {combatant.obedience === 'low' && (combatant.obeying == null ?
       <button type="button" className={tacticalButton} disabled={busy || !combatant.active} onClick={() => void run('obedience',{key:combatant.key})}>
@@ -513,8 +534,8 @@ function ParticipantControls({ battle, combatant, run, busy, official, activeTur
   </details>;
 }
 
-function CombatAbilityChoice({ combatantKey, ability, label, options, run, busy }: {
-  combatantKey: string; ability: string; label: string; options: Array<[string,string]>; run: Run; busy: boolean;
+function CombatAbilityChoice({ combatantKey, ability, label, options, numeric, run, busy }: {
+  combatantKey: string; ability: string; label: string; options: Array<[string,string]>; numeric?: boolean; run: Run; busy: boolean;
 }) {
   const [choice,setChoice] = useState('');
   return <form className="flex flex-wrap items-end gap-2 text-xs" onSubmit={(event) => {
@@ -525,8 +546,10 @@ function CombatAbilityChoice({ combatantKey, ability, label, options, run, busy 
       <option value="">Scegli</option>
       {options.map(([value,name]) => <option key={value} value={value}>{name}</option>)}
     </select></label>}
-    <button className={tacticalButton} disabled={busy || (options.length > 0 && !choice)}>
-      {options.length ? 'Applica' : label}
+    {numeric && <label>{label}<input className={masterField} type="number" step="any" min={0} required
+      value={choice} onChange={(event) => setChoice(event.target.value)} /></label>}
+    <button className={tacticalButton} disabled={busy || ((numeric || options.length > 0) && !choice)}>
+      {numeric || options.length ? 'Applica' : label}
     </button>
   </form>;
 }
@@ -603,6 +626,7 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
   const [label,setLabel] = useState('');
   const [note,setNote] = useState('');
   const [damage,setDamage] = useState('');
+  const [damageSource,setDamageSource] = useState('');
   const [heal,setHeal] = useState('');
   const [publicEvent,setPublic] = useState(false);
   const [counts,setCounts] = useState(action?.kind !== 'pass' &&
@@ -616,6 +640,9 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
   const [holdBackDamage,setHoldBackDamage] = useState(false);
   const [skipAdditionalEffects,setSkipAdditionalEffects] = useState(false);
   const [captureDefended,setCaptureDefended] = useState(false);
+  const [captureEscape,setCaptureEscape] = useState(false);
+  const [captureEscapePool,setCaptureEscapePool] = useState(0);
+  const [captureEscapeDifficulty,setCaptureEscapeDifficulty] = useState(1);
   const [captureBroken,setCaptureBroken] = useState(false);
   const [capturePool,setCapturePool] = useState(4);
   const [captureDifficulty,setCaptureDifficulty] = useState(1);
@@ -637,6 +664,10 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
   const [beforeDefense,setBeforeDefense] = useState(baseDamagePool == null ? '' : String(Math.max(0,baseDamagePool)));
   const [effect,setEffect] = useState('');
   const [situational,setSituational] = useState(0);
+  const [sheerForce,setSheerForce] = useState(false);
+  const [drainTarget,setDrainTarget] = useState(false);
+  const [applyOblivious,setApplyOblivious] = useState(false);
+  const [forceWithdraw,setForceWithdraw] = useState(false);
   const stab = action?.damageBonuses?.stab ?? 0;
   const baseCritical = action?.damageBonuses?.critical ?? 0;
   const fixedDamage = action?.fixedDamage;
@@ -661,24 +692,24 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
   const defense = field?.defense ?? (special ? victim?.derived?.specialDefense : victim?.derived?.defense) ?? 0;
   const abilityDice = action?.abilityDice ?? 0;
   const conditionalDice = Object.entries(action?.conditionalDamageDice ?? {});
-  const extraDice = conditionalDice.reduce((sum,[,amount]) => sum + amount,0);
+  const extraDice = conditionalDice.reduce((sum,[,amount]) => sum + amount,0) + (sheerForce && (action?.sheerForceAvailable || action?.sheerForceItemAvailable) && !action.sheerForce ? 2 : 0);
   const ladder = action?.damageLadder;
-  const repeatPool = ladder && Math.min(100, Math.max(1, ladder.before + Object.values(ladder.modifiers).reduce((sum,value) => sum + value,0) - (ladder.modifiers.critical ?? 0) - (ladder.modifiers.Ponderazione ?? 0) + critical + analytic - defense));
+  const repeatPool = ladder && Math.min(100, Math.max(1, ladder.before + Object.values(ladder.modifiers).reduce((sum,value) => sum + value,0) - (ladder.modifiers.critical ?? 0) - (ladder.modifiers.Ponderazione ?? 0) - (ladder.modifiers.Peso ?? 0) - (ladder.modifiers.Antagonismo ?? 0) - (ladder.modifiers.Imprudenza ?? 0) - (ladder.modifiers.Maturazione ?? 0) + (field?.abilityDice ?? 0) + (field?.rivalryDice ?? 0) + (field?.unawareDice ?? 0) + (field?.ripenDice ?? 0) + critical + analytic - defense));
   const calculatedPool = repeatPool != null ? Math.max(0,repeatPool - (ladder?.roll.pool ?? 0)) :
-    beforeDefense === '' ? null : Math.min(100, Math.max(1,Number(beforeDefense) + abilityDice + extraDice + (field?.dice ?? 0) + situational + stab + critical + analytic - defense));
-  const damageInput = {...damageRoll,mode:ladder?.roll.mode ?? damageRoll.mode,pool:calculatedPool ?? damageRoll.pool};
+    beforeDefense === '' ? null : Math.min(100, Math.max(1,Number(beforeDefense) + abilityDice + extraDice + (field?.abilityDice ?? 0) + (field?.rivalryDice ?? 0) + (field?.unawareDice ?? 0) + (field?.ripenDice ?? 0) + (field?.dice ?? 0) + situational + stab + critical + analytic - defense));
+  const damageInput = {...damageRoll,mode:ladder?.parental?.[0].mode ?? ladder?.roll.mode ?? damageRoll.mode,pool:calculatedPool ?? damageRoll.pool};
   const strongerTarget = fixedDamage == null && (action?.highestDefense ?? defense) > defense + baseCritical - critical - analytic;
   const stage = (step: 'roll_accuracy' | 'roll_damage') => run(step, {
-    pendingId:action?.id,targetKey:target,
+    pendingId:action?.id,targetKey:target,sheerForce:step === 'roll_damage' && sheerForce,sheerForceFromItem:sheerForce && action?.sheerForceItemAvailable,
     roll:step === 'roll_accuracy' ? action?.roll ? undefined : precision : fixedDamage != null ? undefined : {
       ...damageInput,successes:calculatedPool === 0 ? 0 : damageInput.successes,situational,beforeDefense:beforeDefense === '' ? undefined : Number(beforeDefense),
     },
     effectOverride:effect === '' ? undefined : effect === 'immune' ? effect : Number(effect),
   });
   const resolve = (decision: string) => run('resolve',{pendingId:action?.id,key:source,label,note,targetKey:target,
-    public:publicEvent,countsAction:counts,consume,reserve,activateHealing,absorbHealing,counterAbsorbHealing,contactDice,counterContactDice,holdBackDamage,skipAdditionalEffects,captureDefended,captureBroken,capturePool,captureDifficulty,
+    public:publicEvent,countsAction:counts,consume,reserve,activateHealing,absorbHealing,counterAbsorbHealing,contactDice,counterContactDice,holdBackDamage,skipAdditionalEffects,forceWithdraw,drainTarget,applyOblivious:field?.oblivious && applyOblivious,captureDefended,captureBroken,capturePool,captureDifficulty,captureEscape,captureEscapePool,captureEscapeDifficulty,
     captureRoll:needsSeal ? sealRoll : undefined,
-    damage:isMove || damage==='' ? undefined : Number(damage),heal:heal==='' ? undefined : Number(heal),
+    damage:isMove || damage==='' ? undefined : Number(damage),damageSource:damageSource || undefined,heal:heal==='' ? undefined : Number(heal),
     decision,
     withdraw:action?.kind==='withdraw' || action?.kind==='switch' || action?.kind==='flee',activate:action?.kind==='switch'});
   return <details open className="rounded-xl border border-amber-500/30 bg-slate-900 p-2">
@@ -724,14 +755,21 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
               ? 'Evasione riuscita · danno ed effetti annullati.' : 'Contrasto riuscito · si applica il danno da Contrasto a entrambi.'}</p>
             : support ? <p className="text-xs text-slate-400">Mossa di supporto · puoi confermare l’effetto.</p>
             : staged ? <>
+              {staged.details.parentalBondRolls && <div className="space-y-1">
+                <p>Amorefiliale · due tiri</p>
+                {staged.details.parentalBondRolls.map((roll,index) => <RollLine key={index} roll={roll} />)}
+              </div>}
               {staged.details.damageRoll ? <RollLine roll={staged.details.damageRoll} /> : <p className="text-sm">Danno fisso · {staged.details.fixedDamage} PS prima dell’efficacia</p>}
               <p className="text-xs text-slate-400">Efficacia · {staged.details.effect === null ? 'Immunità' : staged.details.effect}</p>
               <label className="block text-xs font-bold text-rose-200">Danno finale
                 <input className={masterField} type="number" value={holdBackDamage ? Math.floor(staged.damage / 2) : staged.damage} readOnly />
               </label>
-            </> : target && (strongerTarget ? <p className="text-sm text-amber-200">Risolvi prima i bersagli con la Difesa più alta ({action.highestDefense}).</p> : fixedDamage != null ? <button type="button" className={tacticalButton} disabled={busy}
+            </> : target && (field?.abilityRequired ? <p className="text-sm text-amber-200">{field.abilityRequired}</p> : strongerTarget ? <p className="text-sm text-amber-200">Risolvi prima i bersagli con la Difesa più alta ({action.highestDefense}).</p> : fixedDamage != null ? <button type="button" className={tacticalButton} disabled={busy}
               onClick={() => void stage('roll_damage')}>Calcola il danno fisso · {fixedDamage} PS</button> : <>
               {ladder && <p className="text-xs text-cyan-200">Danno ad area · {ladder.roll.pool} dadi già registrati{calculatedPool === 0 ? ' · Riusa il tiro' : ` · Tira solo ${calculatedPool} dadi aggiuntivi`}</p>}
+              {(action?.sheerForceAvailable || action?.sheerForceItemAvailable) && !ladder && <label className="flex items-center gap-2 text-xs">
+                <input type="checkbox" checked={sheerForce} onChange={(event) => setSheerForce(event.target.checked)} /> {action.sheerForceItemAvailable ? 'Forzabruta · rinuncia all’effetto aggiunto dallo strumento per +2 dadi' : 'Forzabruta · +2 dadi senza effetti aggiuntivi'}
+              </label>}
               {calculatedPool !== 0 && <RollEditor roll={damageInput} fixedPool={calculatedPool !== null} fixedMode={Boolean(ladder)} onChange={setDamageRoll} damage requireSuccesses />}
               <details><summary className="cursor-pointer text-xs text-rose-200">Difesa, modificatori ed efficacia</summary>
                 <label className="block text-xs">Riserva prima della difesa (difesa {defense})
@@ -757,8 +795,20 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
       </>}
       {!isDeployment && !defensive && !isCapture && !response?.passed && <div className="grid grid-cols-2 gap-1 text-xs">
         {!isMove && <label>Danno finale<input className={masterField} type="number" min={0} value={damage} onChange={(e) => setDamage(e.target.value)} /></label>}
+        {!isMove && Number(damage) > 0 && <label>Fonte del danno
+          <select className={masterField} value={damageSource} onChange={(e) => setDamageSource(e.target.value)}>
+            <option value="">Scegli per Magicscudo o Magidifesa</option>
+            <option value="direct">Mossa fisica o speciale</option>
+            <option value="super-effective">Mossa superefficace</option>
+            <option value="ongoing">Danno continuato da mossa</option>
+            <option value="confusion">Confusione</option>
+            <option value="status">Problema o condizione di stato</option>
+            <option value="exception">Malcomune, Destinobbligato, Ultimocanto o mossa autolesiva</option>
+            <option value="indirect">Abilità, meteo, strumento tenuto, trappola o contraccolpo</option>
+          </select>
+        </label>}
         {action?.healingAmount != null ? <label className="flex items-center gap-2">
-          <input type="checkbox" checked={activateHealing} onChange={(e) => setActivateHealing(e.target.checked)} /> Cura fino a {action.healingAmount} PS · 1 Will
+          <input type="checkbox" checked={activateHealing} onChange={(e) => setActivateHealing(e.target.checked)} /> {action.healingAmount < 0 ? 'Megalancio · cura completa' : `Cura fino a ${action.healingAmount} PS`} · 1 Will
         </label> : <label>Cure<input className={masterField} type="number" min={0} value={heal} onChange={(e) => setHeal(e.target.value)} /></label>}
       </div>}
       {isMove && passed && canAbsorb && response?.kind !== 'evade' && <label className="flex items-center gap-2 text-xs">
@@ -774,6 +824,15 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
         <input type="checkbox" checked={counterContactDice} onChange={(e) => setCounterContactDice(e.target.checked)} /> {field.counterContactDamage} sul Contrasto · Tira 2 dadi invece di 1 danno
       </label>}
       {isMove && passed && !response?.passed && <div className="flex flex-wrap gap-3 text-xs">
+        {action?.canChooseDrainTarget && <label className="flex items-center gap-2">
+          <input type="checkbox" checked={drainTarget} onChange={(event) => setDrainTarget(event.target.checked)} /> Assorbi energia da questo bersaglio
+        </label>}
+        {action?.canForceWithdraw && <label className="flex items-center gap-2">
+          <input type="checkbox" checked={forceWithdraw} onChange={(event) => setForceWithdraw(event.target.checked)} /> Applica il cambio del bersaglio
+        </label>}
+        {field?.oblivious && <label className="flex items-center gap-2">
+          <input type="checkbox" checked={applyOblivious} onChange={(event) => setApplyOblivious(event.target.checked)} /> Indifferenza · annulla l’effetto sui sentimenti
+        </label>}
         {!support && <label className="flex items-center gap-2"><input type="checkbox" checked={holdBackDamage} onChange={(e) => setHoldBackDamage(e.target.checked)} /> Trattieniti · metà danno</label>}
         <label className="flex items-center gap-2"><input type="checkbox" checked={skipAdditionalEffects} onChange={(e) => setSkipAdditionalEffects(e.target.checked)} /> Rinuncia agli effetti sul bersaglio</label>
       </div>}
@@ -791,6 +850,17 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
           {capture?.pool == null && <label className="text-xs">Dadi della Ball personalizzata<input className={masterField} type="number" min={1} max={9} value={capturePool} onChange={(e) => setCapturePool(Number(e.target.value))} /></label>}
           {capture?.difficulty == null && <label className="text-xs">Soglia di cattura scelta dal Master<input className={masterField} type="number" min={1} max={100} value={captureDifficulty} onChange={(e) => setCaptureDifficulty(Number(e.target.value))} /></label>}
           <RollEditor title="2 · Tiro del sigillo" roll={sealRoll} onChange={setSeal} fixedPool fixedDifficulty={sealRoll.difficulty} requireSuccesses damage />
+          {capture?.runAway && !capture.knockedOut && <>
+            <label className="flex items-center gap-2 text-xs">
+              <input type="checkbox" checked={captureEscape} onChange={(e) => setCaptureEscape(e.target.checked)} /> Fugafacile · prova di fuga dopo il sigillo
+            </label>
+            {captureEscape && <>
+              <label className="text-xs">Riserva base di fuga<input className={masterField} type="number" min={0} max={100}
+                value={captureEscapePool} onChange={(e) => setCaptureEscapePool(Number(e.target.value))} /></label>
+              <label className="text-xs">Successi richiesti<input className={masterField} type="number" min={1} max={100}
+                value={captureEscapeDifficulty} onChange={(e) => setCaptureEscapeDifficulty(Number(e.target.value))} /></label>
+            </>}
+          </>}
           <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={reserve} onChange={(e) => setReserve(e.target.checked)} /> Manda in riserva se catturato</label>
         </>}
       </section>}

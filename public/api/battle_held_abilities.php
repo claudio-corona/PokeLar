@@ -1,0 +1,330 @@
+<?php
+declare(strict_types=1);
+
+function pokelar_battle_held_item(array $pokemon): ?array
+{
+    if (empty($pokemon['heldItemName']) && empty($pokemon['heldItemId'])) return null;
+    return [
+        'heldItemName'=>$pokemon['heldItemName'],
+        'heldItemId'=>$pokemon['heldItemId'],
+        'heldInventoryId'=>$pokemon['heldInventoryId'],
+        'inventoryOwner'=>$pokemon['inventoryOwner'] ?? $pokemon['trainerId'],
+        'originalHolder'=>$pokemon['originalHolder'] ?? $pokemon['dbId'],
+    ];
+}
+
+function pokelar_battle_berry_rule(?string $name): array
+{
+    return match (pokelar_slug((string) $name)) {
+        'baccarancia'=>['hp'=>1], 'baccacedro'=>['hp'=>3],
+        'baccafrangia'=>['conditions'=>['freeze']], 'baccaliegia'=>['conditions'=>['paralysis']],
+        'baccacastagna'=>['conditions'=>['sleep']], 'baccapesca'=>['conditions'=>['poison']],
+        'baccakaki'=>['conditions'=>['confusion']], 'baccapera'=>['conditions'=>['burn','majorBurn']],
+        'baccalum'=>['conditions'=>['burn','majorBurn','severeBurn','freeze','paralysis','poison','toxic','sleep']],
+        default=>[],
+    };
+}
+
+function pokelar_battle_held_hit(array &$state, array $source, array $victim, array $attacker, array $target,
+    array $move, array $rules): ?string
+{
+    $item = pokelar_battle_held_item($target);
+    if (!$item || pokelar_battle_has_ability($target,'sticky-hold','antifurto')) return null;
+    $magician = pokelar_battle_has_ability($attacker,'magician','prestigiatore');
+    $pickpocket = pokelar_battle_has_ability($attacker,'pickpocket','arraffalesto') &&
+        pokelar_battle_is_close_physical($move,$rules,$attacker);
+    if (!$magician && !$pickpocket) return null;
+    $own = pokelar_battle_held_item($attacker);
+    if ($own) {
+        if ($magician) $state['combatEffects'][$source['key']]['magicianChoices'][$victim['key']] = $victim['name'];
+        return null;
+    }
+    $state['heldOverrides'][$attacker['dbId']] = $item;
+    $state['heldOverrides'][$target['dbId']] = [];
+    return ($magician ? 'Prestigiatore' : 'Arraffalesto') . ' · ' . $item['heldItemName'];
+}
+
+function pokelar_battle_held_berry_blocked(PDO $pdo, array $state, array $participant): bool
+{
+    foreach (pokelar_battle_roster_abilities($pdo,$state,$state['participants']) as $key=>$slugs) {
+        if ($state['participants'][$key]['team'] !== $participant['team'] && array_intersect(['unnerve','agitazione'],$slugs)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function pokelar_battle_use_held_berry(PDO $pdo, array &$state, array $participant, array $pokemon, ?int $extraBerry = null): array
+{
+    $item = $extraBerry === null ? pokelar_battle_held_item($pokemon) :
+        ($state['combatEffects'][$participant['key']]['gluttonyBerries'][$extraBerry] ?? null);
+    if ($extraBerry !== null && !pokelar_battle_has_ability($pokemon,'gluttony','voracita')) {
+        throw new DomainException('Voracità non è attiva.');
+    }
+    $name = $item['heldItemName'] ?? null;
+    $rule = pokelar_battle_berry_rule($name);
+    if (!$rule) throw new DomainException('Il Pokémon non tiene una Bacca con un effetto registrato.');
+    if (pokelar_battle_held_berry_blocked($pdo,$state,$participant)) {
+        throw new DomainException('Agitazione impedisce di consumare la Bacca tenuta.');
+    }
+    if (pokelar_battle_has_ability($pokemon,'klutz','impaccio')) throw new DomainException('Impaccio impedisce l’uso della Bacca tenuta.');
+    $key = $participant['key'];
+    $state['combatEffects'][$key]['gluttonyLocked'] = true;
+    $id = $pokemon['dbId'];
+    $healing = $rule['hp'] ?? 0;
+    $originalHealing = $healing;
+    if ($healing && pokelar_battle_has_ability($pokemon,'ripen','maturazione')) {
+        $ripening = $state['combatEffects'][$key]['ripenHealing'] ?? null;
+        if ($ripening === null || $ripening < $healing) throw new DomainException('Il Master deve indicare la cura della Bacca con Maturazione.');
+        $healing = $ripening;
+        unset($state['combatEffects'][$key]['ripenHealing']);
+    }
+    pokelar_battle_consume_equipped_berry($pdo,$state,$participant,$pokemon,$item,$extraBerry);
+    return pokelar_battle_eat_berry($pdo,$state,$participant,$pokemon,$name,$rule,$healing,$originalHealing);
+}
+
+function pokelar_battle_consume_equipped_berry(PDO $pdo, array &$state, array $participant, array $pokemon, array $item,
+    ?int $extraBerry = null): void
+{
+    $name = $item['heldItemName'];
+    if (!empty($item['heldInventoryId']) && !empty($item['inventoryOwner'])) {
+        pokelar_lock_trainer_inventory($pdo,$item['inventoryOwner']);
+        $decrement = $pdo->prepare('UPDATE trainer_inventory SET quantity=quantity-1 WHERE id=? AND trainer_id=? AND quantity>0');
+        $decrement->execute([$item['heldInventoryId'],$item['inventoryOwner']]);
+        if (!$decrement->rowCount()) throw new DomainException('La Bacca tenuta non è più disponibile.');
+    }
+    if ($extraBerry !== null) {
+        unset($state['combatEffects'][$participant['key']]['gluttonyBerries'][$extraBerry]);
+    } else {
+        $pdo->prepare('UPDATE trainer_pokemon SET held_item_id=NULL,held_inventory_id=NULL,held_item_name=NULL
+            WHERE id=? AND held_item_name <=> ? AND held_inventory_id <=> ?')
+            ->execute([$item['originalHolder'],$name,$item['heldInventoryId']]);
+        $state['heldOverrides'][$pokemon['dbId']] = [];
+    }
+    if (pokelar_battle_has_ability($pokemon,'harvest','coglibacche')) $state['combatEffects'][$participant['key']]['harvestedBerries'][] = $item;
+}
+
+function pokelar_battle_berry_move_abilities(PDO $pdo, array &$state, array $source, array $victim, array $rules): ?array
+{
+    $slug = $rules['slug'] ?? '';
+    if (!in_array($slug,['natural-gift','fling','bug-bite','pluck'],true) || $source['key'] === $victim['key']) return null;
+    if ($slug === 'natural-gift') {
+        $card = pokelar_battle_card($pdo,$state,$source['pokemonId']);
+        $item = $card ? pokelar_battle_held_item($card) : null;
+        if ($item && pokelar_battle_has_ability($card,'ripen','maturazione') && pokelar_battle_berry_rule($item['heldItemName']) &&
+            !pokelar_battle_has_ability($card,'sticky-hold','antifurto')) {
+            pokelar_battle_consume_equipped_berry($pdo,$state,$source,$card,$item);
+            return ['usedItem'=>$item['heldItemName']];
+        }
+        return null;
+    }
+    $fling = $slug === 'fling';
+    [$holder,$recipient] = $fling ? [$source,$victim] : [$victim,$source];
+    $consumer = pokelar_battle_card($pdo,$state,$recipient['pokemonId']);
+    if (($consumer['hpCurrent'] ?? 0) <= 0 ||
+        !pokelar_battle_has_ability($consumer,'cud-chew','ruminante',...($fling ? [] : ['cheek-pouch','guancegonfie','ripen','maturazione']))) return null;
+    $card = pokelar_battle_card($pdo,$state,$holder['pokemonId']);
+    if (!$card || pokelar_battle_has_ability($card,'sticky-hold','antifurto')) return null;
+    $item = pokelar_battle_held_item($card);
+    $name = $item['heldItemName'] ?? null;
+    $rule = pokelar_battle_berry_rule($name);
+    if (!$rule) return null;
+    $hp = $rule['hp'] ?? 0;
+    $healing = $hp;
+    if ($hp && pokelar_battle_has_ability($consumer,'ripen','maturazione')) {
+        $healing = $state['combatEffects'][$recipient['key']]['ripenHealing'] ?? 0;
+        if ($healing < $hp) throw new DomainException('Indica la cura stabilita per la Bacca con Maturazione.');
+        unset($state['combatEffects'][$recipient['key']]['ripenHealing']);
+    }
+    pokelar_battle_consume_equipped_berry($pdo,$state,$holder,$card,$item);
+    return pokelar_battle_eat_berry($pdo,$state,$recipient,$consumer,$name,$rule,$healing,$hp);
+}
+
+function pokelar_battle_eat_berry(PDO $pdo, array &$state, array $participant, array $pokemon, string $name, array $rule,
+    int $healing, int $originalHealing): array
+{
+    $state['usedBerries'][pokelar_slug($name)] = compact('name','rule');
+    if (pokelar_battle_has_ability($pokemon,'cud-chew','ruminante')) {
+        $state['combatEffects'][$participant['key']]['cudChew'][] = compact('name','rule','healing');
+    }
+    if ($originalHealing === 0 && pokelar_battle_has_ability($pokemon,'cheek-pouch','guancegonfie')) $healing += 2;
+    $applied = pokelar_battle_apply_berry($pdo,$state,$participant,$pokemon,$rule,$healing);
+    return ['usedItem'=>$name,'applied'=>$applied,'healing'=>$applied['delta'] ?? 0];
+}
+
+function pokelar_battle_apply_berry(PDO $pdo, array &$state, array $participant, array $pokemon, array $rule, int $healing): array
+{
+    foreach ($rule['conditions'] ?? [] as $condition) {
+        pokelar_battle_remove_condition($pdo,$state,$participant,$pokemon,$condition);
+        $pokemon = pokelar_battle_card($pdo,$state,$pokemon['dbId']);
+    }
+    $missing = max(0,$pokemon['hpMax']-$pokemon['hpCurrent']);
+    return $healing ? pokelar_battle_apply_hp($pdo,$pokemon['dbId'],min($missing,$healing),$state) : [];
+}
+
+function pokelar_battle_harvest(PDO $pdo, array &$state): void
+{
+    $equip = $pdo->prepare('UPDATE trainer_pokemon SET held_item_id=?,held_item_name=?,held_inventory_id=?
+        WHERE id=? AND held_item_id IS NULL AND (held_item_name IS NULL OR held_item_name=\'\') AND trainer_id <=> ?');
+    foreach ($state['participants'] as $key=>$participant) {
+        foreach ($state['combatEffects'][$key]['harvestedBerries'] ?? [] as $item) {
+            if ($item['heldInventoryId'] && $item['inventoryOwner']) {
+                pokelar_lock_trainer_inventory($pdo,$item['inventoryOwner']);
+                $pdo->prepare('UPDATE trainer_inventory SET quantity=quantity+1 WHERE id=? AND trainer_id=?')
+                    ->execute([$item['heldInventoryId'],$item['inventoryOwner']]);
+            }
+            $equip->execute([$item['heldItemId'],$item['heldItemName'],$item['heldInventoryId'],$item['originalHolder'],$item['inventoryOwner']]);
+        }
+    }
+}
+
+function pokelar_battle_held_effects_allowed(PDO $pdo, array $pokemon): bool
+{
+    if (!pokelar_battle_has_ability($pokemon,'klutz','impaccio')) return true;
+    $name = pokelar_slug((string) ($pokemon['heldItemName'] ?? ''));
+    if (str_starts_with($name,'lastra-') || str_starts_with($name,'maschera-') || str_ends_with($name,'-rom')) return true;
+    $query = $pdo->prepare('SELECT category FROM items WHERE id=? OR slug=?');
+    $query->execute([$pokemon['heldItemId'] ?? null,$name]);
+    foreach ($query as $item) {
+        if (in_array(pokelar_slug($item['category']),['mega-stones','mega-stone','z-crystals','z-crystal','dynamax','gigantamax'],true)) return true;
+    }
+    return false;
+}
+
+function pokelar_battle_symbiosis(PDO $pdo, array &$state): array
+{
+    if (pokelar_battle_field_has_ability($pdo,$state,'dark-aura','auratetra')) return [];
+    $messages = [];
+    $roster = pokelar_battle_roster_abilities($pdo,$state,$state['participants']);
+    foreach ($roster as $key=>$slugs) {
+        if (!array_intersect(['symbiosis','simbiosi'],$slugs)) continue;
+        $giver = $state['participants'][$key];
+        $card = pokelar_battle_card($pdo,$state,$giver['pokemonId']);
+        $item = pokelar_battle_held_item($card);
+        if (!$item || pokelar_battle_has_ability($card,'sticky-hold','antifurto')) continue;
+        $options = [];
+        foreach ($state['participants'] as $allyKey=>$ally) {
+            if ($allyKey === $key || $ally['team'] !== $giver['team'] || empty($ally['active']) || empty($ally['pokemonId']) ||
+                empty($state['combatEffects'][$allyKey]['heldItemObserved'])) continue;
+            $recipient = pokelar_battle_card($pdo,$state,$ally['pokemonId']);
+            if (($recipient['hpCurrent'] ?? 0) <= 0 || pokelar_battle_held_item($recipient)) continue;
+            $options[$allyKey] = $ally['name'];
+        }
+        if (count($options) === 1) {
+            $allyKey = array_key_first($options);
+            pokelar_battle_transfer_symbiosis($state,$giver,$item,$allyKey);
+            $messages[] = $giver['name'] . ' · Simbiosi · ' . $options[$allyKey];
+        } elseif ($options) {
+            $state['combatEffects'][$key]['symbiosisOptions'] = $options;
+        }
+    }
+    return $messages;
+}
+
+function pokelar_battle_transfer_symbiosis(array &$state, array $giver, array $item, string $allyKey): void
+{
+    $recipient = $state['participants'][$allyKey];
+    $state['heldOverrides'][$giver['pokemonId']] = [];
+    $state['heldOverrides'][$recipient['pokemonId']] = $item;
+    unset($state['combatEffects'][$giver['key']]['symbiosisOptions']);
+}
+
+function pokelar_battle_gluttony_options(PDO $pdo, array $state, array $participant, array $pokemon): array
+{
+    if (empty($participant['trainerId']) || !pokelar_battle_has_ability($pokemon,'gluttony','voracita')) return [];
+    $existing = $state['combatEffects'][$participant['key']]['gluttonyBerries'] ?? [];
+    $primary = pokelar_battle_held_item($pokemon);
+    if (count($existing) + (int) ($primary !== null) >= 3 || ($primary && !pokelar_battle_berry_rule($primary['heldItemName']))) return [];
+    $query = $pdo->prepare('SELECT id,item_id,item_name FROM trainer_inventory WHERE trainer_id=? AND quantity>0 ORDER BY item_name,id');
+    $query->execute([$participant['trainerId']]);
+    $options = [];
+    $effects = array_map(static fn(array $item): array => pokelar_battle_berry_rule($item['heldItemName']),$existing);
+    if ($primary) $effects[] = pokelar_battle_berry_rule($primary['heldItemName']);
+    foreach ($query as $item) {
+        $rule = pokelar_battle_berry_rule($item['item_name']);
+        if (!$rule || in_array($rule,$effects,true)) continue;
+        $options[$item['id']] = $item;
+    }
+    return $options;
+}
+
+function pokelar_battle_add_gluttony_berry(PDO $pdo, array &$state, array $participant, array $pokemon, string $choice): void
+{
+    $item = pokelar_battle_gluttony_options($pdo,$state,$participant,$pokemon)[$choice] ?? null;
+    if (!$item) throw new DomainException('La Bacca non è disponibile o il suo effetto è già presente.');
+    $state['combatEffects'][$participant['key']]['gluttonyBerries'][$choice] = [
+        'heldInventoryId'=>(int) $item['id'],'heldItemId'=>$item['item_id'] ? (int) $item['item_id'] : null,
+        'heldItemName'=>$item['item_name'],'inventoryOwner'=>$participant['trainerId'],'originalHolder'=>$pokemon['dbId'],
+    ];
+}
+
+function pokelar_battle_finalize_held_transfers(PDO $pdo, array $state): void
+{
+    $placements = array_filter($state['heldOverrides'] ?? []);
+    if (!$placements) return;
+
+    $ids = array_unique([...array_keys($placements),...array_column($placements,'originalHolder')]);
+    sort($ids,SORT_NUMERIC);
+    $find = $pdo->prepare('SELECT trainer_id,held_item_id,held_item_name,held_inventory_id FROM trainer_pokemon WHERE id=? FOR UPDATE');
+    $rows = [];
+    foreach ($ids as $id) {
+        $find->execute([$id]);
+        $rows[$id] = $find->fetch();
+        if (!$rows[$id]) throw new DomainException('Un Pokémon coinvolto nello scambio non è più disponibile.');
+    }
+    $trainers = array_values(array_unique(array_filter(array_map('intval',array_column($rows,'trainer_id')))));
+    sort($trainers,SORT_NUMERIC);
+    foreach ($trainers as $trainer) pokelar_lock_trainer_inventory($pdo,$trainer);
+
+    $originalHolders = array_column($placements,'originalHolder');
+    foreach ($placements as $id=>$item) {
+        if (!in_array($id,$originalHolders,true) && ($rows[$id]['held_item_name'] !== null || $rows[$id]['held_item_id'] !== null)) {
+            throw new DomainException('Il Pokémon destinatario tiene già un altro strumento nella scheda.');
+        }
+    }
+    $clear = $pdo->prepare('UPDATE trainer_pokemon SET held_item_id=NULL,held_item_name=NULL,held_inventory_id=NULL WHERE id=?');
+    foreach ($placements as $item) {
+        $original = $item['originalHolder'];
+        $row = $rows[$original];
+        if ($row['held_item_name'] !== $item['heldItemName'] || $row['held_item_id'] != $item['heldItemId'] ||
+            $row['held_inventory_id'] != $item['heldInventoryId']) {
+            throw new DomainException('Uno strumento scambiato è stato modificato nella scheda durante la lotta.');
+        }
+        $clear->execute([$original]);
+    }
+    $equip = $pdo->prepare('UPDATE trainer_pokemon SET held_item_id=?,held_item_name=?,held_inventory_id=? WHERE id=?');
+    foreach ($placements as $id=>$item) {
+        $owner = isset($rows[$id]['trainer_id']) ? (int) $rows[$id]['trainer_id'] : null;
+        $inventory = pokelar_battle_transfer_held_inventory($pdo,$item,$owner);
+        $equip->execute([$item['heldItemId'],$item['heldItemName'],$inventory,$id]);
+    }
+}
+
+function pokelar_battle_transfer_held_inventory(PDO $pdo, array $item, ?int $owner): ?int
+{
+    $inventory = $item['heldInventoryId'];
+    if ($owner === $item['inventoryOwner']) return $inventory;
+    $entry = ['item_id'=>$item['heldItemId'],'item_name'=>$item['heldItemName']];
+    $unit = null;
+    if ($inventory !== null) {
+        $query = $pdo->prepare('SELECT * FROM trainer_inventory WHERE id=? AND trainer_id=? AND quantity>0 FOR UPDATE');
+        $query->execute([$inventory,$item['inventoryOwner']]);
+        $entry = $query->fetch();
+        if (!$entry) throw new DomainException('Lo strumento scambiato non è più disponibile nella borsa di origine.');
+        $units = pokelar_json_decode_array($entry['units_json']);
+        if ($units) $unit = [array_shift($units)];
+        $pdo->prepare('UPDATE trainer_inventory SET quantity=quantity-1,units_json=? WHERE id=?')
+            ->execute([pokelar_json_encode_nullable($units ?: null),$inventory]);
+    } elseif ($item['heldItemId'] !== null) {
+        $query = $pdo->prepare('SELECT category,description,image_url FROM items WHERE id=?');
+        $query->execute([$item['heldItemId']]);
+        $entry += $query->fetch() ?: [];
+    }
+    if ($owner === null) return null;
+    pokelar_append_inventory($pdo,$owner,$entry,1,'BORSA',$unit);
+    $new = (int) $pdo->lastInsertId();
+    if ($unit === null && !empty($entry['used_count'])) {
+        $pdo->prepare('UPDATE trainer_inventory SET used_count=? WHERE id=?')->execute([$entry['used_count'],$new]);
+    }
+    return $new;
+}

@@ -76,6 +76,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
   const [moveId,setMove] = useState(0);
   const [targets,setTargets] = useState<string[]>(initialTarget ? [initialTarget] : []);
   const [inventory,setInventory] = useState(0);
+  const [heldBerry,setHeldBerry] = useState(0);
   const [qty,setQty] = useState(1);
   const [note,setNote] = useState('');
   const [reaction,setReaction] = useState(initialReaction ?? '');
@@ -156,7 +157,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
   return <form className="space-y-2" onSubmit={async (e) => {
     e.preventDefault();
     if (!canSend || busy) return;
-    const ok = await execute('submit',{kind,key:combatant.key,moveId,note,targets,inventoryId:inventory,quantity:kind === 'capture' ? 1 : qty,
+    const ok = await execute('submit',{kind,key:combatant.key,moveId,note,targets,inventoryId:inventory,heldBerry:kind === 'held' && heldBerry > 0 ? heldBerry : undefined,quantity:kind === 'capture' ? 1 : qty,
       reactionTo:reaction || undefined,skill:isTrainerSkill ? skillId : undefined,roll:kind === 'move' ? accuracy : launchRoll ?? (withRoll ? roll : undefined)});
     if (ok) {
       setNote(''); setTargets([]);
@@ -235,6 +236,12 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
       <select className={masterField} value={reaction} onChange={(e) => { setReaction(e.target.value); setMove(0); }}><option value="">{priorityOnly ? 'Mossa nel proprio turno' : 'Seleziona l’azione in arrivo'}</option>
         {reactionOptions.map((action) => <option key={action.id} value={action.id}>{action.label}</option>)}
       </select></label>}
+    {kind === 'held' && combatant.heldBerries && <label className="block text-xs">Bacca tenuta
+      <select className={masterField} value={heldBerry} onChange={(e) => setHeldBerry(Number(e.target.value))}>
+        <option value={0}>{combatant.pokemon?.heldItemName ?? 'Scegli una Bacca'}</option>
+        {Object.entries(combatant.heldBerries).map(([id,name]) => <option key={id} value={id}>{name}</option>)}
+      </select>
+    </label>}
     <label className="block text-xs">Nota per il Master<input className={masterField} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} /></label>
     {kind === 'capture' ? launchRoll && <RollEditor title="1 · Lancio della Poké Ball" roll={launchRoll} onChange={setRoll} fixedPool
       minimumDifficulty={minimumAccuracy} requireSuccesses willReroll={willReroll} allowWill={Boolean(combatant.will)} /> :
