@@ -585,6 +585,8 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
     (action?.kind !== 'module' || battle.state.moduleRules[action.module ?? ''] === 'action'));
   const [consume,setConsume] = useState(false);
   const [activateHealing,setActivateHealing] = useState(true);
+  const [absorbHealing,setAbsorbHealing] = useState(true);
+  const [counterAbsorbHealing,setCounterAbsorbHealing] = useState(true);
   const [holdBackDamage,setHoldBackDamage] = useState(false);
   const [skipAdditionalEffects,setSkipAdditionalEffects] = useState(false);
   const [captureDefended,setCaptureDefended] = useState(false);
@@ -626,6 +628,8 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
   const victim = battle.state.participants.find((entry) => entry.key === target)?.pokemon;
   const special = ['special','speciale'].includes(action?.move?.category?.toLowerCase() ?? '');
   const field = action?.fieldByTarget?.[target];
+  const absorption = staged ? staged.details.abilityImmunity : field?.absorption;
+  const canAbsorb = ['Assorbacqua','Assorbivolt','Pellearsa','Mangiaterra'].includes(absorption ?? '');
   const critical = field?.criticalBlocked ? 0 : baseCritical;
   const defense = field?.defense ?? (special ? victim?.derived?.specialDefense : victim?.derived?.defense) ?? 0;
   const abilityDice = action?.abilityDice ?? 0;
@@ -645,7 +649,7 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
     effectOverride:effect === '' ? undefined : effect === 'immune' ? effect : Number(effect),
   });
   const resolve = (decision: string) => run('resolve',{pendingId:action?.id,key:source,label,note,targetKey:target,
-    public:publicEvent,countsAction:counts,consume,reserve,activateHealing,holdBackDamage,skipAdditionalEffects,captureDefended,captureBroken,capturePool,captureDifficulty,
+    public:publicEvent,countsAction:counts,consume,reserve,activateHealing,absorbHealing,counterAbsorbHealing,holdBackDamage,skipAdditionalEffects,captureDefended,captureBroken,capturePool,captureDifficulty,
     captureRoll:needsSeal ? sealRoll : undefined,
     damage:isMove || damage==='' ? undefined : Number(damage),heal:heal==='' ? undefined : Number(heal),
     decision,
@@ -730,6 +734,12 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
           <input type="checkbox" checked={activateHealing} onChange={(e) => setActivateHealing(e.target.checked)} /> Cura fino a {action.healingAmount} PS · 1 Will
         </label> : <label>Cure<input className={masterField} type="number" min={0} value={heal} onChange={(e) => setHeal(e.target.value)} /></label>}
       </div>}
+      {isMove && passed && canAbsorb && response?.kind !== 'evade' && <label className="flex items-center gap-2 text-xs">
+        <input type="checkbox" checked={absorbHealing} onChange={(e) => setAbsorbHealing(e.target.checked)} /> {absorption} · Recupera 1 PS
+      </label>}
+      {isMove && passed && field?.counterAbsorption && <label className="flex items-center gap-2 text-xs">
+        <input type="checkbox" checked={counterAbsorbHealing} onChange={(e) => setCounterAbsorbHealing(e.target.checked)} /> {field.counterAbsorption} · L’attaccante recupera 1 PS
+      </label>}
       {isMove && passed && !response?.passed && <div className="flex flex-wrap gap-3 text-xs">
         {!support && <label className="flex items-center gap-2"><input type="checkbox" checked={holdBackDamage} onChange={(e) => setHoldBackDamage(e.target.checked)} /> Trattieniti · metà danno</label>}
         <label className="flex items-center gap-2"><input type="checkbox" checked={skipAdditionalEffects} onChange={(e) => setSkipAdditionalEffects(e.target.checked)} /> Rinuncia agli effetti sul bersaglio</label>

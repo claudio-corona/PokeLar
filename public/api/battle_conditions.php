@@ -13,6 +13,8 @@ const POKELAR_BATTLE_CONDITIONS = [
 function pokelar_battle_new_condition_blocked(array $state, array $pokemon, string $kind): bool
 {
     if (pokelar_battle_status_immune($pokemon,$kind)) return true;
+    $terrain = pokelar_battle_terrain_type($state);
+    if ($terrain === 'fairy' && !pokelar_battle_has_ability($pokemon,'levitate','levitazione')) return true;
     if (pokelar_battle_weather($state) === 'sole-cocente' &&
         pokelar_battle_has_ability($pokemon,'leaf-guard','fogliamanto')) return true;
     return (POKELAR_BATTLE_CONDITIONS[$kind][1] ?? 'volatile') !== 'volatile' &&
@@ -40,6 +42,7 @@ function pokelar_battle_edit_condition(PDO $pdo, array &$state, array $participa
     if (!is_string($kind) || !isset(POKELAR_BATTLE_CONDITIONS[$kind])) throw new DomainException('Condizione non valida.');
     $pokemon = pokelar_admin_fetch_single_pokemon($pdo,$participant['pokemonId']);
     if (!$pokemon) throw new DomainException('Pokémon non disponibile.');
+    $pokemon = pokelar_battle_combat_type($state,$key,$pokemon);
     $labels = pokelar_battle_statuses((string) $pokemon['statusCondition']);
     if (!empty($body['remove'])) {
         $labels = array_filter($labels,static fn(string $label): bool => pokelar_battle_status_key($label) !== $kind);
@@ -58,11 +61,14 @@ function pokelar_battle_edit_condition(PDO $pdo, array &$state, array $participa
         if (!is_int($moveId) || !array_filter($pokemon['moves'],static fn(array $move): bool => $move['id'] === $moveId && $move['isLearned'])) {
             throw new DomainException('Seleziona una mossa appresa da inibire.');
         }
+        $prior = !empty($body['retainDisabledMoves']) && $origin === 'Corpofunesto' ?
+            ($state['conditions'][$key][$kind]['moveIds'] ?? []) : [];
+        $params['moveIds'] = array_values(array_unique([...$prior,$moveId]));
         $params['moveId'] = $moveId;
     }
     if ($kind === 'flinch') {
         if (($state['flinchRound'][$key] ?? null) === $state['round']) throw new DomainException('Il Pokémon ha già tentennato in questo round.');
-        $state['flinchRound'][$key] = $state['round'];
+        pokelar_battle_register_flinch($state,$key,$pokemon);
     }
     foreach ([['burn','majorBurn','severeBurn'],['poison','toxic']] as $family) {
         if (!in_array($kind,$family,true)) continue;
@@ -162,5 +168,13 @@ function pokelar_battle_save_conditions(PDO $pdo, array $state, array $before): 
         foreach ($persistent as &$record) unset($record['lastTest'],$record['lastAttempt']);
         unset($record);
         $update->execute([pokelar_json_encode_nullable($persistent),$id]);
+    }
+}
+
+function pokelar_battle_register_flinch(array &$state, string $key, array $pokemon): void
+{
+    $state['flinchRound'][$key] = $state['round'];
+    if (pokelar_battle_has_ability($pokemon,'steadfast','cuordeciso')) {
+        $state['combatEffects'][$key]['abilityStats']['steadfast'] = ['dex'=>1];
     }
 }

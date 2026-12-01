@@ -133,6 +133,14 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
     const category = entry.category?.toLowerCase() ?? '';
     if (priorityOnly || kind === 'move' && reaction) {
       const catalogMove = findMatchingMoveInEncyclopedia(entry.name,catalog?.moves ?? []);
+      const abilityNames = (combatant.pokemon?.abilities ?? []).filter((ability) => ability.isActive)
+        .flatMap((ability) => [ability.name, ability.nameEn, ability.catalogName])
+        .map((name) => name?.toLowerCase());
+      const has = (...names: string[]) => names.some((name) => abilityNames.includes(name));
+      const support = ['support','supporto','status','stato'].includes(category);
+      const flying = ['flying','volante'].includes((entry.type ?? '').toLowerCase());
+      if ((support && has('prankster','burla','mycelium might','micoforza')) || (flying && has('gale wings','aliraffica')) ||
+        (support && has('triage','primacura') && /cura base|guarigione degli stati|guarisce stato|basic heal|status heal/i.test(catalogMove?.properties ?? ''))) return true;
       return Boolean(catalogMove?.reaction) || (catalogMove?.priority ?? 0) > 0 || /priorit[àa]|priority/i.test(catalogMove?.properties ?? '');
     }
     return kind === 'clash' ? ['physical','fisica','fisico'].includes(category)
