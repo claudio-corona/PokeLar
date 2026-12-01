@@ -76,6 +76,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
   const [moveId,setMove] = useState(0);
   const [targets,setTargets] = useState<string[]>(initialTarget ? [initialTarget] : []);
   const [inventory,setInventory] = useState(0);
+  const [heldBerry,setHeldBerry] = useState(0);
   const [qty,setQty] = useState(1);
   const [note,setNote] = useState('');
   const [reaction,setReaction] = useState(initialReaction ?? '');
@@ -103,7 +104,11 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
   const isTrainerSkill = kind === 'skill' && Boolean(combatant.trainerSkills);
   const trainerSkill = combatant.trainerSkills?.[skillId];
   const itemRows = (master ? masterInventory : battle.state.inventory ?? []).filter((item) => item.dbId && item.quantity > 0 &&
-    (kind !== 'capture' || /ball|sfera/i.test(item.name)));
+    (kind !== 'item' || item.section === 'TASCA') && (kind !== 'capture' || /ball|sfera/i.test(item.name)));
+  const selectedItem = itemRows.find(item => item.dbId === inventory);
+  const usesMedicine = kind === 'item' && ['potion','full'].includes(selectedItem?.medicine?.kind ?? '');
+  const medicineSkill = combatant.trainerSkills?.medicine;
+  const medicineRoll = usesMedicine && medicineSkill ? {...roll,pool:medicineSkill.pool,formula:medicineSkill.formula} : null;
   const willReroll = combatant.will?.roundMode === 'reroll';
   const targetsAvailable = battle.state.participants.filter((target) => kind === 'switch'
     ? !target.active && target.own && Boolean(target.pokemon) : target.active && (kind !== 'move' || target.isPokemon || Boolean(target.pokemon)));
@@ -141,7 +146,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
       const flying = ['flying','volante'].includes((entry.type ?? '').toLowerCase());
       if ((support && has('prankster','burla','mycelium might','micoforza')) || (flying && has('gale wings','aliraffica')) ||
         (support && has('triage','primacura') && /cura base|guarigione degli stati|guarisce stato|basic heal|status heal/i.test(catalogMove?.properties ?? ''))) return true;
-      return Boolean(catalogMove?.reaction) || (catalogMove?.priority ?? 0) > 0 || /priorit[àa]|priority/i.test(catalogMove?.properties ?? '');
+      return Boolean(entry.battleReaction || catalogMove?.reaction) || (catalogMove?.priority ?? 0) > 0 || /priorit[àa]|priority/i.test(catalogMove?.properties ?? '');
     }
     return kind === 'clash' ? ['physical','fisica','fisico'].includes(category)
       : kind === 'specialClash' ? ['special','speciale'].includes(category) : true;
@@ -149,15 +154,15 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
   const launch = kind === 'capture' ? combatant.trainerSkills?.throw : undefined;
   const launchRoll = launch ? {...roll,pool:launch.pool,formula:'Forza o Destrezza + Lancio'} : null;
   const waitingForRound = (combatant.readyRound ?? 0) > battle.state.round;
-  const canSend = (!priorityOnly || combatant.key === battle.state.activeKey || Boolean(reaction)) && (!isTrainerSkill || Boolean(trainerSkill)) && (!defensive || Boolean(reaction) && withRoll) && (!movePick || moveId > 0) && (!itemPick || inventory > 0) && (kind !== 'capture' || targets.length === 1 && launchRoll != null && isRollReady(launchRoll,willReroll))
+  const canSend = (!usesMedicine || targets.length === 1 && medicineRoll && isRollReady(medicineRoll,willReroll)) && (!priorityOnly || combatant.key === battle.state.activeKey || Boolean(reaction)) && (!isTrainerSkill || Boolean(trainerSkill)) && (!defensive || Boolean(reaction) && withRoll) && (!movePick || moveId > 0) && (!itemPick || inventory > 0) && (kind !== 'capture' || targets.length === 1 && launchRoll != null && isRollReady(launchRoll,willReroll))
     && (kind !== 'move' || targets.some((key) => targetsAvailable.some((target) => target.key === key)) && isRollReady(accuracy, willReroll))
     && (kind === 'move' || !withRoll || isRollReady(roll, willReroll));
   const notes = new Map((catalog?.movePropertyNotes ?? []).map((item) => [normalizeMoveProperty(item.label),item.comment]));
   return <form className="space-y-2" onSubmit={async (e) => {
     e.preventDefault();
     if (!canSend || busy) return;
-    const ok = await execute('submit',{kind,key:combatant.key,moveId,note,targets,inventoryId:inventory,quantity:kind === 'capture' ? 1 : qty,
-      reactionTo:reaction || undefined,skill:isTrainerSkill ? skillId : undefined,roll:kind === 'move' ? accuracy : launchRoll ?? (withRoll ? roll : undefined)});
+    const ok = await execute('submit',{kind,key:combatant.key,moveId,note,targets,inventoryId:inventory,heldBerry:kind === 'held' && heldBerry > 0 ? heldBerry : undefined,quantity:kind === 'capture' ? 1 : qty,
+      reactionTo:reaction || undefined,skill:isTrainerSkill ? skillId : undefined,roll:kind === 'move' ? accuracy : medicineRoll ?? launchRoll ?? (withRoll ? roll : undefined)});
     if (ok) {
       setNote(''); setTargets([]);
       setWithRoll(defensive || isTrainerSkill);
@@ -228,15 +233,21 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
     {(movePick || itemPick || ['switch','skill','react','other'].includes(kind)) && <fieldset className="space-y-1">
       <legend className="font-mono text-xs text-cyan-200">Bersagli</legend>
       <div className="flex max-h-24 flex-wrap gap-1 overflow-auto">{targetsAvailable.map((target) => <label key={target.key} className="rounded-lg border border-slate-800 bg-slate-900 px-2 py-1 text-xs">
-        <input type="checkbox" checked={targets.includes(target.key)} onChange={(e) => setTargets(e.target.checked ? [...targets,target.key] : targets.filter((key) => key!==target.key))} /> {master || target.own ? target.name : target.publicName}
+        <input type="checkbox" checked={targets.includes(target.key)} onChange={(e) => setTargets(e.target.checked ? [...targets,target.key] : targets.filter((key) => key!==target.key))} /> {master || target.own ? target.name : target.publicName}{kind === 'item' && target.healingRoom != null && ` · ${target.healingRoom} HP curabili nel round`}
       </label>)}</div>
     </fieldset>}
     {!initialReaction && (priorityOnly || ['evade','clash','specialClash','react'].includes(kind)) && <label className="block text-xs">Azione in risposta
       <select className={masterField} value={reaction} onChange={(e) => { setReaction(e.target.value); setMove(0); }}><option value="">{priorityOnly ? 'Mossa nel proprio turno' : 'Seleziona l’azione in arrivo'}</option>
         {reactionOptions.map((action) => <option key={action.id} value={action.id}>{action.label}</option>)}
       </select></label>}
+    {kind === 'held' && combatant.heldBerries && <label className="block text-xs">Bacca tenuta
+      <select className={masterField} value={heldBerry} onChange={(e) => setHeldBerry(Number(e.target.value))}>
+        <option value={0}>{combatant.pokemon?.heldItemName ?? 'Scegli una Bacca'}</option>
+        {Object.entries(combatant.heldBerries).map(([id,name]) => <option key={id} value={id}>{name}</option>)}
+      </select>
+    </label>}
     <label className="block text-xs">Nota per il Master<input className={masterField} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} /></label>
-    {kind === 'capture' ? launchRoll && <RollEditor title="1 · Lancio della Poké Ball" roll={launchRoll} onChange={setRoll} fixedPool
+    {usesMedicine ? medicineRoll && <RollEditor title="Acume + Medicina" roll={medicineRoll} onChange={setRoll} fixedPool minimumDifficulty={minimumAccuracy} requireSuccesses willReroll={willReroll} /> : kind === 'capture' ? launchRoll && <RollEditor title="1 · Lancio della Poké Ball" roll={launchRoll} onChange={setRoll} fixedPool
       minimumDifficulty={minimumAccuracy} requireSuccesses willReroll={willReroll} allowWill={Boolean(combatant.will)} /> :
       kind === 'move' ? move && targets.length > 0 && <RollEditor title="1 · Tiro di precisione obbligatorio" roll={accuracy} onChange={setAccuracy}
       minimumDifficulty={minimumAccuracy} requireSuccesses willReroll={willReroll} allowWill={Boolean(combatant.will)} /> :

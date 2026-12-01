@@ -1,3 +1,4 @@
+import { UseInventoryItem } from '../ItemEffects';
 import { SilphTransferChoice, SilphTransferDialog } from '../SilphTransferDialog';
 import { silphDialogSurface, silphOverlay, silphRadioAction, silphTransferSummary } from '../silphTheme';
 import { useState, useEffect, useMemo, useRef } from 'react';
@@ -54,6 +55,7 @@ interface BorsaTouchScreenProps {
   onLaunchCustomDice?: (actionName: string, diceCount: number, moduleId?: string) => void;
 
   trainerStatus?: TrainerStatus | null;
+  pokemon?: {dbId?:number; name:string}[];
   items?: BorsaItem[];
   itemCatalog?: ItemCatalogEntry[];
   masterEncyclopediaItems?: ItalianItemEntry[];
@@ -73,6 +75,7 @@ export function BorsaTouchScreen({
 
   trainerStatus,
   items: initialItems,
+  pokemon = [],
   itemCatalog = [],
   masterEncyclopediaItems,
   onRefreshMasterEncyclopedias,
@@ -271,17 +274,17 @@ export function BorsaTouchScreen({
     let targetNewQty = 0;
     let updatedTargetItem: BorsaItem;
 
-    if (target.section === 'HEALING') {
-      const maxU = target.maxUses || 2;
+    if (target.section === 'HEALING' || target.medicine?.kind === 'potion') {
+      const maxU = target.medicine?.capacity || target.maxUses || 2;
       const currentUnits = target.units && target.units.length > 0
         ? target.units
-        : [{ unitIndex: 1, maxUses: maxU, usedCount: target.usedCount || 0 }];
+        : Array.from({length:target.quantity}, (_,i) => ({unitIndex:i+1,maxUses:maxU,usedCount:i === 0 ? target.usedCount || 0 : 0}));
 
       let newUnits: PotionUnit[];
       if (delta > 0) {
         newUnits = [
           ...currentUnits,
-          { unitIndex: currentUnits.length + 1, maxUses: maxU, usedCount: 0 }
+          { unitIndex: (currentUnits.at(-1)?.unitIndex ?? 0) + 1, maxUses: maxU, usedCount: 0 }
         ];
       } else {
         newUnits = currentUnits.slice(0, -1);
@@ -423,7 +426,7 @@ export function BorsaTouchScreen({
     setTransferModalItem(item);
     setTransferQty(1);
     setTransferError(null);
-    setSelectedTargetFolderId('moduleId' in item ? '' : item.section === 'HEALING' ? MAGAZZINO_SILPH_TARGET_ID : 'pocket');
+    setSelectedTargetFolderId('moduleId' in item ? '' : 'pocket');
     void loadTrnrTargets();
   };
 
@@ -450,7 +453,7 @@ export function BorsaTouchScreen({
       const internal = selectedTargetFolderId === 'pocket';
       const warehouse = selectedTargetFolderId === MAGAZZINO_SILPH_TARGET_ID;
       if (internal) {
-        const moved = await moveMyInventoryItem(transferModalItem.dbId, transferQty, transferModalItem.section === 'BORSA' ? 'TASCA' : 'BORSA');
+        const moved = await moveMyInventoryItem(transferModalItem.dbId, transferQty, transferModalItem.section === 'TASCA' ? 'BORSA' : 'TASCA');
         setItems(moved.items);
         await onItemsChange?.(moved.items, true, moved.trainerId);
       } else {
@@ -525,7 +528,7 @@ export function BorsaTouchScreen({
     return enrichedItems.filter((item) => {
       // Regola: Pozioni, Super Pozioni, Iper Pozioni (e in generale strumenti a q.tà 0 / x0) non devono comparire
       if (isZeroQty(item)) return false;
-      if (item.section === 'HEALING' && item.units && item.units.length === 0) return false;
+      if (item.section === 'HEALING' && item.units && item.units.length === 0 && !item.medicine) return false;
 
       // Tab filter
       if (activeTab === 'MODULI') return false;
@@ -549,7 +552,7 @@ export function BorsaTouchScreen({
 
   // Counts by section (excluding items with x0 / 0 quantity)
   const countHeld = enrichedItems.filter((it) => it.section === 'BORSA' && !isZeroQty(it)).length;
-  const countHealing = enrichedItems.filter((it) => it.section === 'HEALING' && !isZeroQty(it) && (!it.units || it.units.length > 0)).length;
+  const countHealing = enrichedItems.filter((it) => it.section === 'HEALING' && !isZeroQty(it) && (it.medicine || !it.units || it.units.length > 0)).length;
   const countTasca = enrichedItems.filter((it) => it.section === 'TASCA' && !isZeroQty(it)).length;
   const [showModulesInAll, setShowModulesInAll] = useState(false);
   const totalCount = countHeld + countHealing + countTasca + (showModulesInAll ? modules.length : 0);
@@ -885,8 +888,8 @@ export function BorsaTouchScreen({
           <div className="space-y-2">
             {filteredItems.map((item) => {
               const badge = getCategoryBadge(item);
-              const isHealing = item.section === 'HEALING' || item.category === 'Healing';
-              const maxUsesPerBottle = item.maxUses || (item.name.toLowerCase().includes('iper') ? 14 : item.name.toLowerCase().includes('super') ? 4 : 2);
+              const isHealing = item.medicine?.kind === 'potion' || item.section === 'HEALING' || item.category === 'Healing';
+              const maxUsesPerBottle = item.medicine?.capacity || item.maxUses || (item.name.toLowerCase().includes('iper') ? 14 : item.name.toLowerCase().includes('super') ? 4 : 2);
 
               // Bottle units: if item has multiple bottles, each bottle has its own dedicated spunte
               const units: PotionUnit[] = isHealing
@@ -917,6 +920,13 @@ export function BorsaTouchScreen({
                       : 'bg-slate-900/90 hover:bg-slate-850 border-slate-800 hover:border-emerald-500/40'
                   }`}
                 >
+                  <UseInventoryItem item={item} pokemon={pokemon} beforeUse={() => inventoryWrite.current}
+                    saved={async (rows,changes) => {
+                      setRefreshSuccess(changes.join(' · '));
+                      setItems(rows);
+                      await onItemsChange?.(rows,true,trainerStatus?.id);
+                      await onRefreshBorsa?.();
+                    }} />
                   {/* Item Main Row */}
                   <div className="flex items-start justify-between gap-2.5">
                     <div className="flex items-start gap-2.5">
@@ -1044,13 +1054,14 @@ export function BorsaTouchScreen({
                         <div className="flex items-center gap-1.5">
                           <button
                             onClick={() => handleUseSingleDose(item.id)}
-                            disabled={totalRemainingDoses === 0}
+                            disabled={Boolean(item.medicine) || totalRemainingDoses === 0}
                             className="px-2 py-0.5 rounded bg-rose-950/80 hover:bg-rose-900 text-rose-300 border border-rose-500/40 text-[9px] font-mono transition-colors disabled:opacity-40 cursor-pointer"
                             title="Consuma 1 dose dal primo flacone disponibile"
                           >
                             -1 Dose
                           </button>
                           <button
+                            disabled={Boolean(item.medicine)}
                             onClick={() => handleResetAllDoses(item.id)}
                             className="px-1.5 py-0.5 rounded bg-slate-950 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-800 text-[9px] font-mono transition-colors cursor-pointer"
                             title="Ripristina tutte le dosi"
@@ -1111,6 +1122,7 @@ export function BorsaTouchScreen({
                                   return (
                                     <button
                                       key={cIdx}
+                                      disabled={Boolean(item.medicine)}
                                       onClick={() => handleToggleUnitSpunta(item.id, unit.unitIndex, cIdx)}
                                       className={`h-7 rounded-lg border flex items-center justify-center transition-all cursor-pointer ${
                                         isChecked
@@ -1337,7 +1349,7 @@ export function BorsaTouchScreen({
         const maximum = internal && inventory?.isStackable === false ? 1 : available;
         const remaining = available - transferQty;
         const section = module ? 'Moduli' : inventory?.section === 'BORSA' ? 'Zaino' : inventory?.section === 'TASCA' ? 'Tasca rapida' : 'Cura';
-        const pocket = inventory?.section === 'BORSA' ? 'Tasca rapida' : 'Zaino';
+        const pocket = inventory?.section === 'TASCA' ? 'Zaino' : 'Tasca rapida';
         const target = internal ? pocket : selectedTargetFolderId === MAGAZZINO_SILPH_TARGET_ID ? 'Magazzino Silph' :
           trnrTargets.find((trainer) => String(trainer.id) === selectedTargetFolderId)?.name;
         const choose = (id: string) => {
@@ -1394,7 +1406,7 @@ export function BorsaTouchScreen({
             </legend>
             {inventory && <SilphTransferChoice group="inventory-destination" value={MAGAZZINO_SILPH_TARGET_ID} name="Magazzino Silph" description="Deposita nel Campo Base · Aggiorna la scorta"
               badge="Campo Base" icon={Archive} warehouse selected={selectedTargetFolderId === MAGAZZINO_SILPH_TARGET_ID} disabled={isTransferring} onSelect={() => choose(MAGAZZINO_SILPH_TARGET_ID)} />}
-            {inventory && inventory.section !== 'HEALING' && <SilphTransferChoice group="inventory-destination" value="pocket" name={pocket} description={inventory.section === 'TASCA' ? 'Sposta all’interno del tuo Zaino' : 'Sposta nella tua Tasca rapida'}
+            {inventory && <SilphTransferChoice group="inventory-destination" value="pocket" name={pocket} description={inventory.section === 'TASCA' ? 'Sposta all’interno del tuo Zaino' : 'Sposta nella tua Tasca rapida'}
               icon={Backpack} selected={internal} disabled={isTransferring} onSelect={() => choose('pocket')} />}
             <div className="max-h-40 space-y-2 overflow-y-auto pr-1">
               {(['PG','PNG'] as const).map((type) => {

@@ -1,84 +1,27 @@
-# Pokelar Item Effects System
+# Strumenti e consumabili
 
-## Overview
+In **Console Master → Strumenti**, aprire un articolo, scegliere **Aggiungi effetto**, indicare il bersaglio e salvare. Ogni riga configura un effetto applicato allo stesso bersaglio. La rimozione di tutte le righe ripristina la gestione manuale. Un articolo della Mensa collegato a uno strumento eredita la configurazione del catalogo. Per le vecchie voci senza collegamento il sistema riconosce il nome solo quando identifica un unico articolo.
 
-This document describes the enhanced item effects system implemented in Pokelar. The system provides a structured approach to defining and applying item effects, making it easier to implement complex item behaviors while maintaining backward compatibility with existing items.
+In **Borsa**, scegliere il bersaglio e premere **Usa**. Il server ricava l’allenatore dalla sessione, verifica la proprietà dell’inventario e del Pokémon e registra gli effetti effettivi. Una richiesta ripetuta restituisce la ricevuta dell’utilizzo. Un errore annulla consumo, modifiche e registrazione.
 
-## Database Schema Changes
+## Medicinali e alimenti
 
-### `items` table
-- Added `effect_definitions_json`: JSON field containing structured effect definitions
-- Added `effect_type`: Enum field specifying the type of effect (healing, stat_modification, etc.)
-- Added `usage_requirements_json`: JSON field for defining usage conditions
+Pozione, Superpozione e Iperpozione hanno rispettivamente 2, 4 e 14 unità. Fuori lotta il giocatore sceglie quante usarne. I flaconi esauriti vengono rimossi. Per ferite letali fuori lotta selezionare **Solo consumo** e affidare al Master l’aggiornamento della scheda. Una pozione normale non risveglia un bersaglio svenuto.
 
-### `trainer_inventory` table  
-- Added `effect_application_type`: Enum field indicating how effects are applied (single_use, reusable, consumable)
-- Added `effect_history_json`: JSON field to track effect usage history
+In lotta gli strumenti provengono dalla Tasca. La prova per le pozioni usa Acume + Medicina. Il Battle Organizer mostra gli HP ancora curabili nel round per i bersagli visibili al proprietario o al Master. Le cure ordinarie condividono il limite di 3 HP. Il motore conserva le eccezioni Complete Heal. Per le pozioni vengono trattate prima le ferite normali e poi quelle letali, a due unità ciascuna. Le unità in eccesso sono rifiutate in lotta.
 
-## Implementation Details
+Pozione Max e Ricarica Totale sono monouso. Il Master tiene traccia del divieto di ulteriori cure fino al giorno di gioco successivo. Per le bevande energetiche l’uso in Borsa registra il consumo. Il Master applica la cura di soli danni normali dopo circa un’ora di riposo in gioco. Succo di Bacca, Acqua Fresca, Gassosa, Lemonsucco e Latte Mumu curano rispettivamente fino a 2, 4, 5, 6 e 8 HP. Il catalogo chiama le ultime due bevande anche Lemonsoda e Latte Momu. Bevande energetiche e dolci sono esclusi dalla lotta.
 
-### ItemEffectHandler Class
-The `ItemEffectHandler` class provides the core functionality for applying item effects:
+Riferimento per le regole dei medicinali e degli alimenti: Pokérole 3.0, pp. 63, 65, 73 e 118–121.
 
-```php
-// Apply an item effect
-$result = ItemEffectHandler::applyItemEffect($pdo, $trainerId, $itemData, [
-    'inventory_id' => $inventoryId,
-    'target' => 'trainer' // or 'pokemon'
-]);
-```
+## Aggiornamento MariaDB tramite HeidiSQL
 
-### Effect Types Supported
+Sul database PokéLar già aggiornato alle migrazioni di main eseguire `database/02_item_effects_upgrade.sql`, quindi `database/migrations/item_effects_verify.sql`. Lo schema aggiunge una configurazione facoltativa agli strumenti e le ricevute degli utilizzi. Gli effetti standard sono risolti dal codice. Non occorre popolare il catalogo con valori di esempio.
 
-1. **Healing**: Restores HP to trainer or pokemon
-2. **Stat Modification**: Modifies trainer/pokemon stats 
-3. **Status Condition**: Applies/removes status conditions
-4. **Basic**: Default behavior for simple items
+Per rimuovere questa versione, ripristinare prima il codice precedente, salvare configurazioni e ricevute, poi eseguire `database/migrations/item_effects_rollback.sql`. Lo script rimuove i dati specifici della nuova funzione. Le variazioni di HP e gli utilizzi già avvenuti restano parte della campagna.
 
-### API Endpoint
+Se i vecchi script sperimentali sono già stati eseguiti, la nuova API ignora le vecchie definizioni. L’eventuale ripristino dei valori precedenti di catalogo richiede il confronto con un backup dell’installazione interessata.
 
-**POST /api/items/use**
+## Test
 
-Parameters:
-- `trainerId`: ID of the trainer using the item
-- `inventoryId`: ID of the inventory item being used  
-- `target`: Optional - 'trainer' or 'pokemon'
-
-Response:
-```json
-{
-  "ok": true,
-  "message": "Item used successfully",
-  "result": {
-    "success": true,
-    "effect": "heal",
-    "healed_amount": 10
-  }
-}
-```
-
-## Usage Examples
-
-### Creating Structured Effect Definitions
-
-```php
-$effectData = [
-    'type' => 'healing',
-    'description' => 'Restores 10 HP to the user',
-    'parameters' => ['heal_amount' => 10],
-    'target' => 'trainer'
-];
-
-$definitionJson = ItemEffectHandler::createEffectDefinition($effectData);
-```
-
-### Database Migration
-
-Run `database/02_item_effects_upgrade.sql` to add new columns to existing tables.
-
-## Backward Compatibility
-
-The system maintains full backward compatibility:
-- Existing items without structured effects continue to work as before
-- The `effect` field is still used for simple text descriptions
-- All existing inventory and operation logging continues to function
+Eseguire `php tests/item_effects_unit_test.php`, `python tests/item_effects_integration.py` e `python tests/item_effects_ui.py`. L’integrazione Linux richiede MariaDB server e client, PHP con PDO MySQL e strace. Il test UI richiede le dipendenze npm installate, Playwright Python e Chromium. La suite MariaDB crea e rimuove una propria istanza temporanea con socket privato. Il browser intercetta tutte le richieste su un’origine sintetica.

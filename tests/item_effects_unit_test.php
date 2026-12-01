@@ -1,42 +1,20 @@
 <?php
-// Unit test for the ItemEffectHandler class
-require_once __DIR__ . '/../public/api/item_effects.php';
+declare(strict_types=1);
+require __DIR__.'/../public/api/item_effects.php';
+require __DIR__.'/../public/api/battle_conditions.php';
 
-class ItemEffectHandlerTest 
-{
-    public function runTests()
-    {
-        echo "Running ItemEffectHandler tests...\n";
-        
-        // Test 1: Test effect type retrieval
-        $types = ItemEffectHandler::getAvailableEffectTypes();
-        if (count($types) > 0) {
-            echo "✓ Effect types retrieved successfully\n";
-        } else {
-            echo "✗ Failed to retrieve effect types\n";
-        }
-        
-        // Test 2: Test creating effect definition
-        $testEffect = [
-            'type' => 'healing',
-            'description' => 'Test healing effect',
-            'parameters' => ['heal_amount' => 5],
-            'target' => 'trainer'
-        ];
-        
-        $definition = ItemEffectHandler::createEffectDefinition($testEffect);
-        if ($definition && strpos($definition, 'healing') !== false) {
-            echo "✓ Effect definition created successfully\n";
-        } else {
-            echo "✗ Failed to create effect definition\n";
-        }
-        
-        echo "ItemEffectHandler tests completed.\n";
-    }
+$profiles = [
+    null, ['target'=>'trainer','effects'=>[['type'=>'will','amount'=>-1]]],
+    ['target'=>'pokemon','effects'=>[['type'=>'cure','condition'=>'poison'],['type'=>'trait','stat'=>'dex','amount'=>2]]],
+];
+foreach ($profiles as $profile) {
+    if (pokelar_item_profile($profile) !== $profile) throw new RuntimeException('Profilo valido alterato.');
 }
-
-// Run the test
-if (php_sapi_name() === 'cli') {
-    $test = new ItemEffectHandlerTest();
-    $test->runTests();
+foreach ([['type'=>'bogus'],['type'=>'healing','amount'=>-2],['type'=>'will','amount'=>'2'],
+    ['type'=>'cure','condition'=>'inventata'],['type'=>'trait','stat'=>'inventata','amount'=>1]] as $bad) {
+    try {
+        pokelar_item_profile(['target'=>'pokemon','effects'=>[$bad]]);
+    } catch (DomainException) { continue; }
+    throw new RuntimeException('Profilo invalido accettato.');
 }
+echo "Validazione profili OK\n";

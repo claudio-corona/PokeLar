@@ -1,3 +1,4 @@
+import { ItemEffectEditor } from './ItemEffects';
 import { TypeMatchupSummary } from './TypeMatchupSummary';
 import { apiRequest } from '../services/apiClient';
 import { BattleControl } from './battle/BattleControl';
@@ -543,9 +544,11 @@ function ResourceEditor({ resource, trainers, onSaved, trainerId, openRecord, wi
         : <FieldGroup title={resource.label}>
             <RecordFields data={Object.fromEntries(Object.entries(draft).filter(([key]) => linksPokemon && draft.pokemonId
                 ? ['dexLevel', 'contextNotes', 'levelStatus'].includes(key)
-                : !['id', 'dbId', 'trainerId', 'loot', 'lastUpdated', 'itemId', 'pokemonId', 'pokemon', 'key'].includes(key)))}
+                : !['id', 'dbId', 'trainerId', 'loot', 'lastUpdated', 'itemId', 'pokemonId', 'pokemon', 'key', 'useProfile', 'medicine'].includes(key)))}
               onChange={(value) => setDraft({ ...draft, ...value })} />
           </FieldGroup>}
+      {resource.label === 'Strumenti' && draft.medicine && <p className="text-sm">Medicinale regolamentato · {draft.medicine.note ?? (draft.medicine.capacity ? draft.medicine.capacity+' unità per flacone' : 'Cura delle condizioni previste dal regolamento')}</p>}
+      {resource.label === 'Strumenti' && !draft.medicine && <ItemEffectEditor value={draft.useProfile} change={useProfile => setDraft({...draft,useProfile})} />}
       {resource.label !== 'Pokémon' && uploadFields}
       {resource.label === 'Luoghi' && selected?.id && <div className="space-y-2">
         <h3>Oggetti raccoglibili</h3>
@@ -892,8 +895,8 @@ function TrainerEditor({ trainers, reload, onAccountChanged }: { trainers: Admin
                 setStatus('Inventario salvato.');
               });
             }}>{delta < 0 ? '−' : '+'}</button>)}
-          {item.section !== 'HEALING' && <button type="button" className={button} disabled={busy || !item.dbId || !item.quantity}
-            onClick={() => setInventoryTransfer({ item, quantity: 1 })}><ArrowRightLeft className="mr-1 inline" size={14} />Sposta</button>}
+          <button type="button" className={button} disabled={busy || !item.dbId || !item.quantity}
+            onClick={() => setInventoryTransfer({ item, quantity: 1 })}><ArrowRightLeft className="mr-1 inline" size={14} />Sposta</button>
           <button type="button" className={button} disabled={busy || !item.dbId} onClick={() => {
             if (!window.confirm(`Eliminare «${item.name}»?`)) return;
             void run(async () => {
@@ -902,14 +905,14 @@ function TrainerEditor({ trainers, reload, onAccountChanged }: { trainers: Admin
             });
           }}>Elimina</button>
         </div>)}
-        {inventoryTransfer && <FieldGroup title={`Sposta ${inventoryTransfer.item.name} in ${inventoryTransfer.item.section === 'BORSA' ? 'Tasca rapida' : 'Zaino'}`}>
+        {inventoryTransfer && <FieldGroup title={`Sposta ${inventoryTransfer.item.name} in ${inventoryTransfer.item.section === 'TASCA' ? 'Zaino' : 'Tasca rapida'}`}>
           <div className="flex flex-wrap items-end gap-2">
             <NumberStepper label="Quantità da trasferire" min={1} max={inventoryTransfer.item.isStackable === false ? 1 : inventoryTransfer.item.quantity}
               value={inventoryTransfer.quantity} onChange={(quantity) => setInventoryTransfer({ ...inventoryTransfer, quantity: quantity ?? 1 })} />
             <button type="button" className={button} disabled={busy} onClick={() => setInventoryTransfer(undefined)}>Annulla</button>
             <button type="button" className={primary} disabled={busy} onClick={() => {
               const { item, quantity } = inventoryTransfer;
-              const section = item.section === 'BORSA' ? 'TASCA' : 'BORSA';
+              const section = item.section === 'TASCA' ? 'BORSA' : 'TASCA';
               void run(async () => {
                 const result = await db.moveAdminInventoryItem(bundle.trainerId, item.dbId!, quantity, section);
                 setBundle({ ...bundle, borsaItems: result.items });

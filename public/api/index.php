@@ -10,61 +10,91 @@ require_once __DIR__ . '/progression.php';
 require_once __DIR__ . '/type_effectiveness.php';
 require_once __DIR__ . '/battle_routes.php';
 require_once __DIR__ . '/com_routes.php';
-require_once __DIR__ . '/item_effects.php';
 
-// POST /api/items/use - Use an item from inventory
-if ($method === 'POST' && $route === '/items/use') {
-    $body = pokelar_read_json_body();
-    $trainerId = (int) ($body['trainerId'] ?? 0);
-    $inventoryId = (int) ($body['inventoryId'] ?? 0);
-    
-    if ($trainerId <= 0 || $inventoryId <= 0) {
-        pokelar_json(400, ['ok' => false, 'error' => 'Trainer ID and Inventory ID required.']);
-        exit;
-    }
-    
+set_exception_handler(static function (Throwable $error): void {
+    error_log($error->__toString());
+    pokelar_json(500, ['ok' => false, 'error' => 'Operazione MariaDB non completata.']);
+});
+
+$cfg = pokelar_load_config();
+$method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
+
+if ($method === 'OPTIONS') {
+    pokelar_json(204, []);
+}
+
+$requestPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+$apiPos = strpos($requestPath, '/api/');
+$route = $apiPos !== false ? substr($requestPath, $apiPos + 4) : $requestPath;
+$route = '/' . ltrim($route, '/');
+
+// GET /api/health
+if ($method === 'GET' && $route === '/health') {
+    $dbConnected = false;
+    $schemaReady = false;
+    $counts = [];
+    $dataMode = 'db_only';
+    $migrationCompletedAt = null;
+    $errorMsg = null;
+
     try {
-        // Get item info from inventory
-        $stmt = $pdo->prepare('SELECT i.*, ti.item_name, ti.quantity, ti.max_uses, ti.used_count 
-                              FROM trainer_inventory ti 
-                              JOIN items i ON ti.item_id = i.id 
-                              WHERE ti.id = ? AND ti.trainer_id = ? FOR UPDATE');
-        $stmt->execute([$inventoryId, $trainerId]);
-        $item = $stmt->fetch();
-        
-        if (!$item) {
-            pokelar_json(404, ['ok' => false, 'error' => 'Item not found in inventory.']);
-            exit;
+        $pdo = pokelar_get_pdo($cfg);
+        $dbConnected = true;
+
+        $check = $pdo->query("SHOW TABLES LIKE 'campaign_config'")->fetchColumn();
+        if ($check !== false) {
+            $schemaReady = pokelar_col_exists($pdo, 'pokemon_species', 'catalog_form_key')
+                && pokelar_col_exists($pdo, 'archive_documents', 'visibility')
+                && pokelar_col_exists($pdo, 'archive_folders', 'visibility')
+                && pokelar_table_exists($pdo, 'archive_folder_assignments')
+                && pokelar_table_exists($pdo, 'media_assets')
+                && pokelar_col_exists($pdo, 'com_messages', 'recipient_is_base')
+                && pokelar_col_exists($pdo, 'com_messages', 'recipient_has_read');
+            if (!$schemaReady) {
+                $errorMsg = 'Schema da aggiornare con 01_upgrade_database.sql.';
+            }
+            $cRow = $pdo->query("SELECT data_mode, migration_completed_at FROM campaign_config WHERE id = 'master' LIMIT 1")->fetch();
+            if ($cRow) {
+                $dataMode = (string) $cRow['data_mode'];
+                $migrationCompletedAt = $cRow['migration_completed_at'];
+            }
+            foreach (['pokemon_species', 'items', 'warehouse_items', 'mensa_items', 'moves', 'abilities', 'master_module_responses', 'trainers', 'app_users'] as $tbl) {
+                $counts[$tbl] = (int) $pdo->query("SELECT COUNT(*) FROM `{$tbl}`")->fetchColumn();
+            }
         }
-        
-        // Apply the item effect
-        $result = ItemEffectHandler::applyItemEffect($pdo, $trainerId, $item, [
-            'inventory_id' => $inventoryId,
-            'target' => $body['target'] ?? 'trainer'
-        ]);
-        
-        if ($result['success']) {
-            pokelar_json(200, [
-                'ok' => true,
-                'message' => 'Item used successfully',
-                'result' => $result
-            ]);
-        } else {
-            pokelar_json(400, [
-                'ok' => false,
-                'error' => $result['error'] ?? 'Failed to use item'
-            ]);
-        }
-        
     } catch (Throwable $e) {
-        error_log('Item use error: ' . $e->getMessage());
-        pokelar_json(500, ['ok' => false, 'error' => 'Failed to use item.']);
+        $errorMsg = $e->getMessage();
     }
-    
+
+    pokelar_json(200, [
+        'ok' => true,
+        'backend' => 'cloudways-php',
+        'dbConnected' => $dbConnected,
+        'schemaReady' => $schemaReady,
+        'dataMode' => $dataMode,
+        'migrationCompletedAt' => $migrationCompletedAt,
+        'counts' => $counts,
+        'error' => $errorMsg,
+    ]);
+}
+
+// Tutte le rotte successive richiedono DB pronto
+try {
+    $pdo = pokelar_get_pdo($cfg);
+    pokelar_ensure_schema_upgraded($pdo);
+} catch (Throwable $e) {
+    pokelar_json(503, [
+        'ok' => false,
+        'error' => 'Database MariaDB non raggiungibile: ' . $e->getMessage(),
+    ]);
+}
+
+// Rotte Media (/api/media/asset/{id}, /api/media/archive/{docId}, /api/player/screensaver-upload)
+if (pokelar_handle_media_routes($pdo, $cfg, $method, $route)) {
     exit;
 }
 
-// ... (rest of the existing code remains the same)
+// POST /api/auth/google — verifica Google Access Token ed emette sessione server firmata (con coda pending per sconosciuti)
 if ($method === 'POST' && $route === '/auth/google') {
     $body = pokelar_read_json_body();
     $accessToken = trim((string) ($body['accessToken'] ?? ''));
@@ -556,6 +586,16 @@ if ($method === 'POST' && preg_match('#^/trainers/me/pokemon/(\d+)/gift$#', $rou
     }
 }
 
+if ($method === 'POST' && $route === '/items/use') {
+    $actor = pokelar_require_auth($pdo, $cfg);
+    try {
+        $changes = pokelar_use_item($pdo, $actor, pokelar_read_json_body());
+        pokelar_json(200, ['ok'=>true,'changes'=>$changes,'items'=>pokelar_fetch_trainer_inventory($pdo,(int) $actor['trainer_id'])]);
+    } catch (DomainException $e) {
+        pokelar_json(409, ['ok'=>false,'error'=>$e->getMessage()]);
+    }
+}
+
 // POST /api/trainers/me/inventory/adjust
 if ($method === 'POST' && $route === '/trainers/me/inventory/adjust') {
     $user = pokelar_require_auth($pdo, $cfg);
@@ -925,7 +965,7 @@ if ($method === 'POST' && preg_match('#^/(trainers/me|admin/trainers/(\d+))/inve
         );
         $get->execute([(int) $match[3], $trainerId]);
         $item = $get->fetch();
-        if (!$item || $quantity > (int) $item['quantity'] || $item['section'] === $section || $item['section'] === 'HEALING') {
+        if (!$item || $quantity > (int) $item['quantity'] || $item['section'] === $section) {
             $pdo->rollBack();
             pokelar_json(409, ['ok' => false, 'error' => 'Disponibilità in Borsa insufficiente o sezione già aggiornata.']);
         }
@@ -1012,7 +1052,7 @@ if ($method === 'POST' && preg_match('#^/trainers/me/inventory/(\d+)/transfer$#'
         if ($targetId > 0) {
             pokelar_append_inventory($pdo, $targetId, $item, $quantity, $item['section'], $selected ?: null);
         } else {
-            if (((int) $item['used_count'] > 0) || array_filter($selected, static fn(array $unit): bool => (int) ($unit['usedCount'] ?? 0) > 0)) {
+            if ((!$selected && (int) $item['used_count'] > 0) || array_filter($selected, static fn(array $unit): bool => (int) ($unit['usedCount'] ?? 0) > 0)) {
                 $pdo->rollBack();
                 pokelar_json(409, ['ok' => false, 'error' => 'Deposita solo unità integre in Magazzino.']);
             }
@@ -1035,8 +1075,8 @@ if ($method === 'POST' && preg_match('#^/trainers/me/inventory/(\d+)/transfer$#'
             $pdo->prepare('UPDATE trainer_pokemon SET held_inventory_id = NULL, held_item_id = NULL, held_item_name = NULL WHERE trainer_id = ? AND held_inventory_id = ?')->execute([$sourceId, $item['id']]);
             $pdo->prepare('DELETE FROM trainer_inventory WHERE id = ?')->execute([$item['id']]);
         } else {
-            $pdo->prepare('UPDATE trainer_inventory SET quantity = ?, units_json = ? WHERE id = ?')
-                ->execute([$remaining, pokelar_json_encode_nullable($units ?: null), $item['id']]);
+            $pdo->prepare('UPDATE trainer_inventory SET quantity = ?, used_count = ?, units_json = ? WHERE id = ?')
+                ->execute([$remaining,array_sum(array_column($units,'usedCount')), pokelar_json_encode_nullable($units ?: null), $item['id']]);
         }
 
         $pdo->commit();
@@ -1108,7 +1148,7 @@ if ($method === 'POST' && in_array($route, ['/warehouse/withdraw', '/mensa/purch
         $catalog->execute([$item['item_id'] ?? 0, $item['item_name'], $item['item_id'] ?? 0]);
         $details = $catalog->fetch() ?: [];
         $item['item_id'] = $details['id'] ?? null;
-        $item['max_uses'] = $details['default_max_uses'] ?? $details['healing_units'] ?? null;
+        $item['max_uses'] = pokelar_potion_capacity($item['item_name']) ?: ($details['default_max_uses'] ?? $details['healing_units'] ?? null);
         $units = null;
         if ($section === 'HEALING' && (int) $item['max_uses'] > 0) {
             $units = array_map(static fn(int $unit): array => [

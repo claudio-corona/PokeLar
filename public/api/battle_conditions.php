@@ -12,10 +12,18 @@ const POKELAR_BATTLE_CONDITIONS = [
 
 function pokelar_battle_new_condition_blocked(array $state, array $pokemon, string $kind): bool
 {
+    if (!empty($pokemon['ignoreStatusImmunity'])) return false;
+    if (str_contains(pokelar_slug($pokemon['species'] ?? ''),'core') &&
+        pokelar_battle_has_ability($pokemon,'shields-down','scudosoglia') &&
+        (POKELAR_BATTLE_CONDITIONS[$kind][1] ?? 'volatile') !== 'volatile') return true;
     if (pokelar_battle_status_immune($pokemon,$kind)) return true;
+    if ($kind === 'sleep' && pokelar_battle_has_ability($pokemon,'sweet-veil','dolcevelo')) return true;
+    $weather = pokelar_battle_weather($state,$pokemon);
+    if (($weather === 'temporale' && in_array($kind,['burn','majorBurn','severeBurn'],true)) ||
+        ($weather === 'desertico' && $kind === 'freeze')) return true;
     $terrain = pokelar_battle_terrain_type($state);
     if ($terrain === 'fairy' && !pokelar_battle_has_ability($pokemon,'levitate','levitazione')) return true;
-    if (pokelar_battle_weather($state) === 'sole-cocente' &&
+    if ($weather === 'sole-cocente' &&
         pokelar_battle_has_ability($pokemon,'leaf-guard','fogliamanto')) return true;
     return (POKELAR_BATTLE_CONDITIONS[$kind][1] ?? 'volatile') !== 'volatile' &&
         pokelar_battle_has_ability($pokemon,'purifying-salt','sale-purificante');
@@ -24,6 +32,10 @@ function pokelar_battle_new_condition_blocked(array $state, array $pokemon, stri
 function pokelar_battle_condition_cards(array $state, string $key, array $pokemon): array
 {
     $cards = [];
+    if (pokelar_battle_has_ability($pokemon,'comatose','sonno-assoluto')) {
+        return [['id'=>'comatose','label'=>'Sonno Assoluto','category'=>'fissa','grade'=>1,
+            'damage'=>0,'growth'=>0,'recovery'=>0,'origin'=>'Sonno Assoluto','round'=>null,'successes'=>0,'iceHp'=>null]];
+    }
     foreach (array_unique(array_map('pokelar_battle_status_key',pokelar_battle_statuses((string) $pokemon['statusCondition']))) as $kind) {
         if (!isset(POKELAR_BATTLE_CONDITIONS[$kind])) continue;
         [$label,$category,$grade,$damage,$growth,$recovery] = POKELAR_BATTLE_CONDITIONS[$kind];
@@ -35,21 +47,23 @@ function pokelar_battle_condition_cards(array $state, string $key, array $pokemo
     return $cards;
 }
 
-function pokelar_battle_edit_condition(PDO $pdo, array &$state, array $participant, array $body, string $origin = 'Master', ?string $applier = null): array
+function pokelar_battle_edit_condition(PDO $pdo, array &$state, array $participant, array $body, string $origin = 'Master', ?string $applier = null, bool $bypass = false): array
 {
     $key = $participant['key'];
     $kind = $body['condition'] ?? null;
     if (!is_string($kind) || !isset(POKELAR_BATTLE_CONDITIONS[$kind])) throw new DomainException('Condizione non valida.');
-    $pokemon = pokelar_admin_fetch_single_pokemon($pdo,$participant['pokemonId']);
+    $pokemon = pokelar_battle_card($pdo,$state,$participant['pokemonId']);
     if (!$pokemon) throw new DomainException('Pokémon non disponibile.');
     $pokemon = pokelar_battle_combat_type($state,$key,$pokemon);
+    if ($bypass) $pokemon['ignoreStatusImmunity'] = true;
     $labels = pokelar_battle_statuses((string) $pokemon['statusCondition']);
     if (!empty($body['remove'])) {
         $labels = array_filter($labels,static fn(string $label): bool => pokelar_battle_status_key($label) !== $kind);
         pokelar_battle_apply_status($pdo,$state,$key,$pokemon,implode(', ',$labels));
         return ['label'=>'Rimossa · '.POKELAR_BATTLE_CONDITIONS[$kind][0]];
     }
-    if ($pokemon['hpCurrent'] <= 0 || pokelar_battle_new_condition_blocked($state,$pokemon,$kind)) throw new DomainException('Il Pokémon non può ricevere questa condizione.');
+    if ($pokemon['hpCurrent'] <= 0 || pokelar_battle_new_condition_blocked($state,$pokemon,$kind) ||
+        (!$bypass && $kind === 'sleep' && pokelar_battle_team_protected($pdo,$state,$participant,'sweet-veil','dolcevelo'))) throw new DomainException('Il Pokémon non può ricevere questa condizione.');
     $params = [];
     if ($kind === 'attraction') {
         $loved = is_string($body['loved'] ?? null) ? ($state['participants'][$body['loved']] ?? null) : null;
@@ -81,8 +95,11 @@ function pokelar_battle_edit_condition(PDO $pdo, array &$state, array $participa
     $label = POKELAR_BATTLE_CONDITIONS[$kind][0];
     $labels = array_filter($labels,static fn(string $value): bool => pokelar_slug($value) !== 'sano' && pokelar_battle_status_key($value) !== $kind);
     $labels[] = $label;
-    pokelar_battle_apply_status($pdo,$state,$key,$pokemon,implode(', ',$labels),$params + ['origin'=>$origin,'applier'=>$applier]);
+    pokelar_battle_apply_status($pdo,$state,$key,$pokemon,implode(', ',$labels),$params + ['origin'=>$origin,'applier'=>$applier,'bypassedImmunity'=>$bypass]);
     if ($params) $state['conditions'][$key][$kind] = array_replace($state['conditions'][$key][$kind] ?? [],$params);
+    if ($applier !== null && isset($state['participants'][$applier])) {
+        pokelar_battle_synchronize($pdo,$state,$state['participants'][$applier],$participant,['applied'=>true,'condition'=>$label]);
+    }
     return ['label'=>'Applicata · '.$label];
 }
 
@@ -115,7 +132,7 @@ function pokelar_battle_round_confusion(PDO $pdo, array &$state): array
     $entries = [];
     foreach ($state['participants'] as $participant) {
         if (empty($participant['active']) || empty($participant['pokemonId'])) continue;
-        $pokemon = pokelar_admin_fetch_single_pokemon($pdo,$participant['pokemonId']);
+        $pokemon = pokelar_battle_card($pdo,$state,$participant['pokemonId']);
         $penalty = $pokemon ? pokelar_battle_confusion_penalty($state,$participant['key'],$pokemon) : 0;
         if (!$penalty || $pokemon['hpCurrent'] <= 0) continue;
         $roll = pokelar_battle_roll(['mode'=>'digital','pool'=>(int)($pokemon['stats']['ins'] ?? 0),'difficulty'=>2]);
@@ -128,7 +145,7 @@ function pokelar_battle_round_confusion(PDO $pdo, array &$state): array
 
 function pokelar_battle_ice_break(PDO $pdo, array &$state, array $participant, array $body): array
 {
-    $pokemon = pokelar_admin_fetch_single_pokemon($pdo,$participant['pokemonId']);
+    $pokemon = pokelar_battle_card($pdo,$state,$participant['pokemonId']);
     if (!$pokemon || !in_array('freeze',array_map('pokelar_battle_status_key',pokelar_battle_statuses($pokemon['statusCondition'])),true)) {
         throw new DomainException('Il Pokémon non è congelato.');
     }

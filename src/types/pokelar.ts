@@ -35,6 +35,7 @@ export interface PokemonMove {
   name: string;
   type: string;
   category: string;
+  battleReaction?: string;
   accuracyFormula?: string | null;
   accuracyDice?: number | null;
   damageFormula?: string | null;
@@ -268,6 +269,9 @@ export interface ItemCatalogEntry {
 }
 
 export interface BorsaItem {
+  medicine?: {kind:'drink'|'potion'|'full'|'cure'; capacity?:number; target:'either'|'pokemon'; note?:string} | null;
+  useProfile?: import('../components/ItemEffects').ItemProfile | null;
+  useRevision?: string | null;
   id: string;
   dbId?: number;
   itemId?: number | null;

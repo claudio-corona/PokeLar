@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/item_effects.php';
+
 /**
  * Helper di lettura/scrittura relazionale per tutte le 21 tabelle MySQL/MariaDB di PokéLar.
  * Tutte le query usano esclusivamente prepared statements PDO.
@@ -336,6 +338,8 @@ function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, 
         'isConsumable' => (bool) ($r['is_consumable'] ?? 1),
         'isStackable' => (bool) ($r['is_stackable'] ?? 1),
         'healingUnits' => $r['healing_units'] !== null ? (int) $r['healing_units'] : null,
+        'medicine' => pokelar_item_medicine($r['name']),
+        'useProfile' => isset($r['use_profile_json']) ? json_decode($r['use_profile_json'], true) : null,
         'specialProperties' => $r['special_properties'] ?: null,
         'isCustom' => (bool) ($r['is_custom'] ?? 0),
         'isFromCatalog' => true,
@@ -799,12 +803,12 @@ function pokelar_append_inventory(PDO $pdo, int $trainerId, array $item, int $qu
     $slot = $pdo->prepare('SELECT COALESCE(MAX(slot_index), 0) + 1 FROM trainer_inventory WHERE trainer_id = ? AND section = ?');
     $slot->execute([$trainerId, $section]);
     $pdo->prepare(
-        'INSERT INTO trainer_inventory (trainer_id, item_id, section, slot_index, item_name, category, description, quantity, image_url, max_uses, units_json)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        'INSERT INTO trainer_inventory (trainer_id, item_id, section, slot_index, item_name, category, description, quantity, image_url, max_uses, used_count, units_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
     )->execute([
         $trainerId, $item['item_id'] ?? null, $section, (int) $slot->fetchColumn(), $item['item_name'],
         $item['category'] ?? null, $item['description'] ?? null, $quantity, $item['image_url'] ?? null,
-        $item['max_uses'] ?? null, pokelar_json_encode_nullable($units),
+        $item['max_uses'] ?? null, $units ? array_sum(array_column($units,'usedCount')) : (int) ($item['used_count'] ?? 0), pokelar_json_encode_nullable($units),
     ]);
 }
 
@@ -905,14 +909,18 @@ function pokelar_sync_trainer_vitals(PDO $pdo, int $trainerId, array $ts): void
 
 function pokelar_fetch_trainer_inventory(PDO $pdo, int $trainerId): array
 {
+    $profile = pokelar_col_exists($pdo,'items','use_profile_json') ? 'i.use_profile_json' : 'NULL';
     $invStmt = $pdo->prepare(
-        'SELECT ti.*, COALESCE(i.is_stackable, 1) AS is_stackable
-         FROM trainer_inventory ti LEFT JOIN items i ON i.id = ti.item_id
+        "SELECT ti.*, $profile AS use_profile_json, i.is_consumable, COALESCE(i.default_max_uses,i.healing_units) AS catalog_uses,
+         COALESCE(i.is_stackable, 1) AS is_stackable FROM trainer_inventory ti".pokelar_item_catalog_join().'
          WHERE ti.trainer_id = ? ORDER BY ti.section ASC, ti.slot_index ASC'
     );
     $invStmt->execute([$trainerId]);
     return array_map(static fn(array $r): array => [
         'id' => 'db-inv-' . $r['id'],
+        'useProfile' => $r['use_profile_json'] ? json_decode($r['use_profile_json'], true) : null,
+        'medicine' => $profile !== 'NULL' ? pokelar_item_medicine($r['item_name']) : null,
+        'useRevision' => $profile !== 'NULL' ? pokelar_item_revision($r) : null,
         'dbId' => (int) $r['id'],
         'itemId' => $r['item_id'] !== null ? (int) $r['item_id'] : null,
         'name' => (string) $r['item_name'],

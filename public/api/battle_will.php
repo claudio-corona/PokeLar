@@ -87,7 +87,7 @@ function pokelar_battle_will_event(array $participant, array $spend): array
 function pokelar_battle_effective_successes(array $roll): int
 {
     $protected = (int) !empty($roll['willFate']);
-    return max(0, $roll['successes'] + $roll['automatic'] - $protected - ($roll['painPenalty'] ?? 0) - ($roll['accuracyPenalty'] ?? 0) - ($roll['conditionPenalty'] ?? 0)) + $protected;
+    return max(0, $roll['successes'] + $roll['automatic'] - $protected - ($roll['painPenalty'] ?? 0) - ($roll['accuracyPenalty'] ?? 0) - ($roll['conditionPenalty'] ?? 0) - ($roll['visibilityPenalty'] ?? 0)) + $protected;
 }
 
 function pokelar_battle_combat_roll(array $input, array $state, ?array $participant, ?array $vitals, bool $damage = false): array
@@ -95,6 +95,12 @@ function pokelar_battle_combat_roll(array $input, array $state, ?array $particip
     $roll = pokelar_battle_roll($input);
     if ($roll['mode'] === 'successes' && ($input['chanceDie'] ?? false) === true) return $roll + ['chanceDie'=>true];
     if (!$participant || !$vitals) return $roll;
+    if (!$damage && empty($state['terrainSuppressed']) && empty($state['illuminatedTeams'][$participant['team']])) {
+        foreach ($state['effects'] ?? [] as $effect) {
+            if ($effect['kind'] !== 'Visibilità' || ($effect['team'] !== '' && $effect['team'] !== $participant['team'])) continue;
+            $roll['visibilityPenalty'] = max($roll['visibilityPenalty'] ?? 0,$effect['penalty']);
+        }
+    }
     $roll['conditionPenalty'] = pokelar_battle_confusion_penalty($state,$participant['key'],$vitals);
     if ($roll['mode'] === 'successes') {
         $roll['passed'] = pokelar_battle_effective_successes($roll) >= $roll['difficulty'];

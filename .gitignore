@@ -2,7 +2,12 @@ node_modules/
 build/
 dist/
 coverage/
-docs/
+docs/pokerole/
+*.pdf
+*.PDF
+*.sql.gz
+*.sql.bak
+*dump*.sql
 .DS_Store
 *.log
 .env*

@@ -2616,6 +2616,7 @@ export function PokelarChassis({
                 {/* Sub-view: Modulo BORSA (Sempre Presente come COM e ARCHIVE) */}
                 {visibleScreen === 'borsa' && (
                   <BorsaTouchScreen
+                    pokemon={pokemonSquad ?? []}
                     onBack={() => setScreenApp('home')}
                     onLaunchTest={onLaunchTest}
                     onLaunchCustomDice={onLaunchCustomDice}

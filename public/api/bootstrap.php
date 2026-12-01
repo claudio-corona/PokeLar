@@ -263,7 +263,8 @@ function pokelar_log_operation(
     string $action,
     string $entityType,
     ?string $entityId = null,
-    ?array $details = null
+    ?array $details = null,
+    bool $required = false
 ): void {
     try {
         $st = $pdo->prepare(
@@ -279,8 +280,8 @@ function pokelar_log_operation(
             $entityId !== null ? substr($entityId, 0, 64) : null,
             $details !== null ? json_encode($details, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null,
         ]);
-    } catch (Throwable) {
-        // Il fallimento del log non deve interrompere l'operazione principale
+    } catch (Throwable $error) {
+        if ($required) throw $error;
     }
 }
 

@@ -1,0 +1,46 @@
+"""Runs the actual React controls in Chromium with a synthetic HTTP response."""
+import json
+from pathlib import Path
+import tempfile
+import subprocess
+from playwright.sync_api import sync_playwright, expect
+
+root = Path(__file__).resolve().parents[1]
+with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
+    bundle = Path(tmp)/"ui.js"
+    subprocess.run([str(root/"node_modules/.bin/esbuild"),str(root/"tests/item_effects_ui.tsx"),
+                    "--bundle","--jsx=automatic","--format=iife","--define:import.meta.env={}","--outfile="+str(bundle)],check=True)
+    browser = pw.chromium.launch(executable_path="/usr/bin/chromium", args=["--no-sandbox","--disable-background-networking"])
+    page = browser.new_page()
+    received = []
+    def fixture(route):
+        path = route.request.url
+        if path == "https://pokelar.test/":
+            route.fulfill(content_type="text/html", body='<main id="root"></main><script src="/ui.js"></script>')
+        elif path == "https://pokelar.test/ui.js":
+            route.fulfill(content_type="application/javascript",body=bundle.read_bytes())
+        elif path == "https://pokelar.test/api/items/use":
+            received.append(route.request.post_data_json)
+            route.fulfill(content_type="application/json",body=json.dumps({"changes":["HP: 1 → 3"],"items":[]}))
+        else:
+            route.abort()
+    page.route("**/*", fixture)
+    page.goto("https://pokelar.test/")
+    add = page.get_by_role("button",name="Aggiungi effetto")
+    expect(page.get_by_role("button",name="Usa Bevanda di prova")).to_have_count(0)
+    add.click()
+    page.get_by_label("Bersaglio",exact=True).select_option("pokemon")
+    add.click()
+    page.get_by_label("Effetto 2").select_option("cure")
+    page.get_by_label("Condizione").select_option("burn")
+    use = page.get_by_role("button",name="Usa Bevanda di prova")
+    expect(use).to_be_disabled()
+    page.get_by_label("Bersaglio dello strumento").select_option("11")
+    use.evaluate("(b) => {b.click(); b.click();}")
+    expect(page.locator("output")).to_contain_text("HP: 1 → 3")
+    assert len(received) == 1 and received[0]["pokemonId"] == 11 and received[0]["requestId"]
+    page.get_by_role("button",name="Rimuovi",exact=True).last.click()
+    page.get_by_role("button",name="Rimuovi",exact=True).click()
+    expect(use).to_have_count(0)
+    browser.close()
+    print("Chromium: configurazione multipla, bersaglio, doppio clic, esito e rimozione OK")
