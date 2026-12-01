@@ -10,6 +10,15 @@ const POKELAR_BATTLE_CONDITIONS = [
     'attraction'=>['Innamoramento','volatile',1,0,0,3], 'disable'=>['Inibizione','volatile',1,0,0,0],
 ];
 
+function pokelar_battle_new_condition_blocked(array $state, array $pokemon, string $kind): bool
+{
+    if (pokelar_battle_status_immune($pokemon,$kind)) return true;
+    if (pokelar_battle_weather($state) === 'sole-cocente' &&
+        pokelar_battle_has_ability($pokemon,'leaf-guard','fogliamanto')) return true;
+    return (POKELAR_BATTLE_CONDITIONS[$kind][1] ?? 'volatile') !== 'volatile' &&
+        pokelar_battle_has_ability($pokemon,'purifying-salt','sale-purificante');
+}
+
 function pokelar_battle_condition_cards(array $state, string $key, array $pokemon): array
 {
     $cards = [];
@@ -37,7 +46,7 @@ function pokelar_battle_edit_condition(PDO $pdo, array &$state, array $participa
         pokelar_battle_apply_status($pdo,$state,$key,$pokemon,implode(', ',$labels));
         return ['label'=>'Rimossa · '.POKELAR_BATTLE_CONDITIONS[$kind][0]];
     }
-    if ($pokemon['hpCurrent'] <= 0 || pokelar_battle_status_immune($pokemon,$kind)) throw new DomainException('Il Pokémon non può ricevere questa condizione.');
+    if ($pokemon['hpCurrent'] <= 0 || pokelar_battle_new_condition_blocked($state,$pokemon,$kind)) throw new DomainException('Il Pokémon non può ricevere questa condizione.');
     $params = [];
     if ($kind === 'attraction') {
         $loved = is_string($body['loved'] ?? null) ? ($state['participants'][$body['loved']] ?? null) : null;
