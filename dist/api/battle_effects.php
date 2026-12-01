@@ -146,6 +146,9 @@ function pokelar_battle_apply_move_effect(array &$state, array $pending, array $
         }
     }
     if ($slug === 'feint') unset($state['combatEffects'][$target['key']]['shield']);
+    if (!empty($state['terrainSuppressed']) && in_array($slug,['reflect','light-screen','spikes','toxic-spikes','trick-room'],true)) {
+        return 'Zeroformazione · effetto sul campo annullato';
+    }
     if (in_array($slug,['reflect','light-screen'],true)) {
         $key = $slug . ':' . $source['team'];
         $state['effects'][$key] = ['key'=>$key,'kind'=>'Barriera','name'=>$rules['name_it'],'rounds'=>4,
@@ -277,7 +280,7 @@ function pokelar_battle_entry_hazards(PDO $pdo, array &$state, array $previousPa
 
 function pokelar_battle_set_weather(array &$state, string $weather, ?int $rounds, ?string $owner): bool
 {
-    if (!empty($state['airLock'])) return false;
+    if (!empty($state['airLock']) || !empty($state['terrainSuppressed'])) return false;
     $current = pokelar_battle_weather($state);
     $next = pokelar_slug($weather);
     $extreme = ['temporale','desertico','vento-misterioso'];
@@ -307,7 +310,7 @@ function pokelar_battle_ability_weather(PDO $pdo, array &$state, array $previous
         $ownerActive = $vitals && $vitals['hpCurrent'] > 0;
     }
     if ($owner !== null && !$ownerActive) unset($state['effects']['managed-weather']);
-    if ($state['airLock'] || (!$entrants && ($owner === null || $ownerActive))) return [];
+    if ($state['airLock'] || !empty($state['terrainSuppressed']) || (!$entrants && ($owner === null || $ownerActive))) return [];
     $candidates = [];
     foreach ($state['participants'] as $key => $entry) {
         if (empty($entry['active']) || empty($entry['pokemonId'])) continue;
@@ -448,6 +451,16 @@ function pokelar_battle_passive_ability_stats(array $state, array $pokemon): arr
     if (pokelar_battle_has_ability($pokemon,'huge-power','macroforza','pure-power','forzapura')) {
         $deltas['str'] = max($deltas['str'] ?? 0,(pokelar_rank_index($pokemon['rank'] ?? null) ?? 0) >= 4 ? 2 : 1);
     }
+    if (pokelar_battle_has_ability($pokemon,'embody-aspect','albergamemorie')) {
+        $mask = pokelar_slug((string) ($pokemon['heldItemName'] ?? ''));
+        $stat = match ($mask) {
+            'maschera-turchese','maschera-del-pozzo','maschera-pozzo','teal-mask','wellspring-mask'=>'dex',
+            'maschera-del-focolare','maschera-focolare','maschera-delle-fondamenta','maschera-fondamenta',
+            'hearthflame-mask','cornerstone-mask'=>'str',
+            default=>null,
+        };
+        if ($stat) $deltas[$stat] = max(2,$deltas[$stat] ?? 0);
+    }
     if ($weather === 'sole-cocente' && pokelar_battle_has_ability($pokemon,'flower-gift','regalfiore')) {
         foreach (['str','specialDefense'] as $stat) $deltas[$stat] = max(2,$deltas[$stat] ?? 0);
     }
@@ -514,7 +527,7 @@ function pokelar_battle_on_hit_abilities(PDO $pdo, array &$state, array $source,
             $state['combatEffects'][$victim['key']]['battleType'] = $type;
             $messages[] = 'Cambiacolore';
         }
-        if ($contact && pokelar_battle_has_ability($target,'toxic-debris','mantossina')) {
+        if ($contact && empty($state['terrainSuppressed']) && pokelar_battle_has_ability($target,'toxic-debris','mantossina')) {
             $key = 'toxic-spikes:' . $source['team'];
             $state['effects'][$key] = ['key'=>$key,'kind'=>'Pericolo','name'=>'Fielepunte','rounds'=>null,
                 'team'=>$source['team'],'secret'=>false];
@@ -756,6 +769,7 @@ function pokelar_battle_ability_condition(PDO $pdo, array &$state, array $origin
 
 function pokelar_battle_set_terrain(array &$state, string $name, ?int $rounds, string $team = '', ?string $owner = null): void
 {
+    if (!empty($state['terrainSuppressed'])) return;
     foreach ($state['effects'] ?? [] as $key=>$effect) {
         if (($effect['kind'] ?? '') === 'Terreno') unset($state['effects'][$key]);
     }
@@ -1347,4 +1361,45 @@ function pokelar_battle_target_defense_options(array $move, string $target, arra
 {
     return in_array($target,$move['abilityCannotEvadeTargets'] ?? [],true) ?
         array_values(array_diff($options,['evade'])) : $options;
+}
+
+function pokelar_battle_sync_teraform_zero(PDO $pdo, array &$state): bool
+{
+    $state['terrainSuppressed'] = false;
+    foreach (pokelar_battle_roster_abilities($pdo,$state,$state['participants']) as $key=>$abilities) {
+        if (!array_intersect(['teraform-zero','zeroformazione'],$abilities)) continue;
+        $pokemon = pokelar_battle_card($pdo,$state,$state['participants'][$key]['pokemonId']);
+        if ((int) ltrim((string) ($pokemon['dexNumber'] ?? ''),'#') !== 1024) continue;
+        $state['terrainSuppressed'] = true;
+        break;
+    }
+    if (!$state['terrainSuppressed'] || empty($state['effects'])) return false;
+    $state['effects'] = [];
+    return true;
+}
+
+function pokelar_battle_defeatist_stats(array $pokemon): array
+{
+    foreach (['str','spe'] as $stat) {
+        if (!isset($pokemon['stats'][$stat])) continue;
+        $before = $pokemon['stats'][$stat];
+        $pokemon['stats'][$stat] = max(1,$before-2);
+        $clash = $stat === 'str' ? 'physicalClash' : 'specialClash';
+        if (isset($pokemon['derived'][$clash])) $pokemon['derived'][$clash] = max(0,$pokemon['derived'][$clash]+$pokemon['stats'][$stat]-$before);
+    }
+    return $pokemon;
+}
+
+function pokelar_battle_draw_in_boost(array &$state, array $victim, array $pokemon, array $move): ?string
+{
+    if (($pokemon['hpCurrent'] ?? 0) <= 0) return null;
+    [$ability,$alias,$label] = match (pokelar_type_key((string) ($move['type'] ?? ''))) {
+        'electric'=>['lightning-rod','parafulmine','Parafulmine'],
+        'water'=>['storm-drain','acquascolo','Acquascolo'],
+        default=>[null,null,null],
+    };
+    if (!$ability || !pokelar_battle_has_ability($pokemon,$ability,$alias) ||
+        isset($state['combatEffects'][$victim['key']]['abilityStats'][$ability])) return null;
+    $state['combatEffects'][$victim['key']]['abilityStats'][$ability] = ['spe'=>1];
+    return $label;
 }
