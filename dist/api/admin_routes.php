@@ -222,7 +222,7 @@ function pokelar_admin_save_pokemon_children(PDO $pdo, int $tpId, array $body): 
     }
 }
 
-function pokelar_admin_fetch_single_pokemon(PDO $pdo, int $tpId): ?array
+function pokelar_admin_fetch_single_pokemon(PDO $pdo, int $tpId, array $battleForm = []): ?array
 {
     $st = $pdo->prepare(
         'SELECT tp.*, t.name AS trainer_name, t.trnr_code
@@ -256,8 +256,33 @@ function pokelar_admin_fetch_single_pokemon(PDO $pdo, int $tpId): ?array
     $abilities = pokelar_fetch_pokemon_abilities(pokelar_prepare_pokemon_abilities($pdo), $tpId);
 
     $species = pokelar_progression_species($pdo, isset($pr['species_id']) ? (int) $pr['species_id'] : null);
+    $persistentForm = pokelar_json_decode_array($pr['battle_profile_json'] ?? null)['battlePersistentForm'] ?? [];
+    if (!$battleForm && $persistentForm && ($persistentForm['expiresAt'] ?? PHP_INT_MAX) > time()) {
+        $battleForm = $persistentForm;
+    }
+    if ($battleForm) {
+        $form = pokelar_progression_species($pdo,(int) $battleForm['speciesId']);
+        if ($form) {
+            $attributes = pokelar_pokemon_traits($pr,$species)['attributes'];
+            $oldBase = pokelar_json_decode_array($species['base_stats_json'] ?? null);
+            $newBase = pokelar_json_decode_array($form['base_stats_json']);
+            $limits = pokelar_json_decode_array($form['attr_limits_json']);
+            foreach ($attributes as $stat=>$value) {
+                if (!isset($oldBase[$stat],$newBase[$stat])) continue;
+                $adjusted = max((int) $newBase[$stat],(int) $newBase[$stat] + $value - (int) $oldBase[$stat]);
+                $attributes[$stat] = min($adjusted,(int) ($limits[$stat] ?? $adjusted));
+            }
+            $pr = array_replace($pr,[
+                'species_id'=>$form['id'],'species_name'=>$form['name'],'form_name'=>$form['form_name'],
+                'stats_json'=>json_encode($attributes),'attr_limits_json'=>$form['attr_limits_json'],
+                'rank_label'=>$battleForm['rank'] ?? $pr['rank_label'],
+                'types'=>implode(' / ',pokelar_json_decode_array($form['types_json'])),'sprite_url'=>$form['sprite_url'],
+            ]);
+            $species = $form;
+        }
+    }
     $derived = pokelar_pokemon_derived($pr, $species, pokelar_defense_mode($pdo));
-    $hpMax = max(1, $derived['maxHp'] ?? (int) $pr['hp_max']);
+    $hpMax = max(1, $battleForm['sharedHp'] ?? $derived['maxHp'] ?? (int) $pr['hp_max']);
     $hpCur = min($hpMax, max(0, (int) $pr['hp_current']));
     $willMax = max(1, $derived['maxWill'] ?? (int) $pr['will_max']);
     return [
@@ -267,6 +292,7 @@ function pokelar_admin_fetch_single_pokemon(PDO $pdo, int $tpId): ?array
         'trainerName' => $pr['trainer_name'],
         'trnrCode' => $pr['trnr_code'],
         'speciesId' => $pr['species_id'] !== null ? (int) $pr['species_id'] : null,
+        'weightKg' => isset($species['weight_kg']) ? (float) $species['weight_kg'] : null,
         'name' => (string) $pr['name'],
         'nickname' => $pr['nickname'] ?: null,
         'species' => $pr['species_name'] ?: null,
@@ -1182,7 +1208,7 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
             $oldProfile = pokelar_json_decode_array($row['battle_profile_json'] ?? null);
             $profile = $oldProfile;
             if (is_array($body['battleProfile'] ?? null)) {
-                $profile = $body['battleProfile'] + ['alpha'=>$oldProfile['alpha'] ?? false];
+                $profile = $body['battleProfile'] + $oldProfile;
                 $body['battleProfile'] = $profile;
             }
             $projected = array_replace($row, [
