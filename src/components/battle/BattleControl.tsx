@@ -453,6 +453,9 @@ function ParticipantControls({ battle, combatant, run, busy, official, activeTur
           {combatant.active ? 'Ritira' : 'Manda in campo'}</button>
       </div>
     </form>
+    {Object.entries(combatant.abilityChoices ?? {}).map(([ability,entry]) =>
+      <CombatAbilityChoice key={ability} combatantKey={combatant.key} ability={ability} label={entry.label}
+        options={Object.entries(entry.options)} run={run} busy={busy} />)}
     {combatant.obedience === 'high' && <p className="text-xs text-amber-200">Disobbedienza estrema · il Master decide in base alla natura.</p>}
     {combatant.obedience === 'low' && (combatant.obeying == null ?
       <button type="button" className={tacticalButton} disabled={busy || !combatant.active} onClick={() => void run('obedience',{key:combatant.key})}>
@@ -508,6 +511,24 @@ function ParticipantControls({ battle, combatant, run, busy, official, activeTur
       </div>)}
     </form>
   </details>;
+}
+
+function CombatAbilityChoice({ combatantKey, ability, label, options, run, busy }: {
+  combatantKey: string; ability: string; label: string; options: Array<[string,string]>; run: Run; busy: boolean;
+}) {
+  const [choice,setChoice] = useState('');
+  return <form className="flex flex-wrap items-end gap-2 text-xs" onSubmit={(event) => {
+    event.preventDefault();
+    void run('ability_choice',{key:combatantKey,ability,choice});
+  }}>
+    {options.length > 0 && <label>{label}<select className={masterField} value={choice} onChange={(event) => setChoice(event.target.value)}>
+      <option value="">Scegli</option>
+      {options.map(([value,name]) => <option key={value} value={value}>{name}</option>)}
+    </select></label>}
+    <button className={tacticalButton} disabled={busy || (options.length > 0 && !choice)}>
+      {options.length ? 'Applica' : label}
+    </button>
+  </form>;
 }
 
 function AttackResolution({ action, battle, run, busy }: { action: Pending; battle: Battle; run: Run; busy: boolean }) {
@@ -587,6 +608,8 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
   const [activateHealing,setActivateHealing] = useState(true);
   const [absorbHealing,setAbsorbHealing] = useState(true);
   const [counterAbsorbHealing,setCounterAbsorbHealing] = useState(true);
+  const [contactDice,setContactDice] = useState(false);
+  const [counterContactDice,setCounterContactDice] = useState(false);
   const [holdBackDamage,setHoldBackDamage] = useState(false);
   const [skipAdditionalEffects,setSkipAdditionalEffects] = useState(false);
   const [captureDefended,setCaptureDefended] = useState(false);
@@ -619,7 +642,7 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
   const awaitingDefense = !!action && Object.values(battle.state.pending).some((entry) => entry.reactionTo === action.id && entry.key === target);
   const defensive = action && ['evade','clash','specialClash'].includes(action.kind);
   const needsPrecision = isMove && (!action.roll || !action.targets.length);
-  const passed = action?.roll?.passed === true;
+  const passed = action?.roll?.passed === true && !action.fieldByTarget?.[target]?.missed;
   const capture = action?.capture;
   const isCapture = action?.kind === 'capture';
   const sealRoll = {...seal,pool:capture?.pool ?? capturePool,difficulty:capture?.difficulty ?? captureDifficulty,automatic:capture?.bonus ?? 0};
@@ -630,17 +653,18 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
   const field = action?.fieldByTarget?.[target];
   const absorption = staged ? staged.details.abilityImmunity : field?.absorption;
   const canAbsorb = ['Assorbacqua','Assorbivolt','Pellearsa','Mangiaterra'].includes(absorption ?? '');
-  const critical = field?.criticalBlocked ? 0 : baseCritical;
+  const critical = field?.criticalBlocked ? 0 : Math.max(baseCritical,field?.forcedCritical ?? 0);
+  const analytic = field?.analytic ?? 0;
   const defense = field?.defense ?? (special ? victim?.derived?.specialDefense : victim?.derived?.defense) ?? 0;
   const abilityDice = action?.abilityDice ?? 0;
   const conditionalDice = Object.entries(action?.conditionalDamageDice ?? {});
   const extraDice = conditionalDice.reduce((sum,[,amount]) => sum + amount,0);
   const ladder = action?.damageLadder;
-  const repeatPool = ladder && Math.min(100, Math.max(1, ladder.before + Object.values(ladder.modifiers).reduce((sum,value) => sum + value,0) - (ladder.modifiers.critical ?? 0) + critical - defense));
+  const repeatPool = ladder && Math.min(100, Math.max(1, ladder.before + Object.values(ladder.modifiers).reduce((sum,value) => sum + value,0) - (ladder.modifiers.critical ?? 0) - (ladder.modifiers.Ponderazione ?? 0) + critical + analytic - defense));
   const calculatedPool = repeatPool != null ? Math.max(0,repeatPool - (ladder?.roll.pool ?? 0)) :
-    beforeDefense === '' ? null : Math.min(100, Math.max(1,Number(beforeDefense) + abilityDice + extraDice + (field?.dice ?? 0) + situational + stab + critical - defense));
+    beforeDefense === '' ? null : Math.min(100, Math.max(1,Number(beforeDefense) + abilityDice + extraDice + (field?.dice ?? 0) + situational + stab + critical + analytic - defense));
   const damageInput = {...damageRoll,mode:ladder?.roll.mode ?? damageRoll.mode,pool:calculatedPool ?? damageRoll.pool};
-  const strongerTarget = fixedDamage == null && (action?.highestDefense ?? defense) > defense + (field?.criticalBlocked ? baseCritical : 0);
+  const strongerTarget = fixedDamage == null && (action?.highestDefense ?? defense) > defense + baseCritical - critical - analytic;
   const stage = (step: 'roll_accuracy' | 'roll_damage') => run(step, {
     pendingId:action?.id,targetKey:target,
     roll:step === 'roll_accuracy' ? action?.roll ? undefined : precision : fixedDamage != null ? undefined : {
@@ -649,7 +673,7 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
     effectOverride:effect === '' ? undefined : effect === 'immune' ? effect : Number(effect),
   });
   const resolve = (decision: string) => run('resolve',{pendingId:action?.id,key:source,label,note,targetKey:target,
-    public:publicEvent,countsAction:counts,consume,reserve,activateHealing,absorbHealing,counterAbsorbHealing,holdBackDamage,skipAdditionalEffects,captureDefended,captureBroken,capturePool,captureDifficulty,
+    public:publicEvent,countsAction:counts,consume,reserve,activateHealing,absorbHealing,counterAbsorbHealing,contactDice,counterContactDice,holdBackDamage,skipAdditionalEffects,captureDefended,captureBroken,capturePool,captureDifficulty,
     captureRoll:needsSeal ? sealRoll : undefined,
     damage:isMove || damage==='' ? undefined : Number(damage),heal:heal==='' ? undefined : Number(heal),
     decision,
@@ -739,6 +763,12 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
       </label>}
       {isMove && passed && field?.counterAbsorption && <label className="flex items-center gap-2 text-xs">
         <input type="checkbox" checked={counterAbsorbHealing} onChange={(e) => setCounterAbsorbHealing(e.target.checked)} /> {field.counterAbsorption} · L’attaccante recupera 1 PS
+      </label>}
+      {isMove && passed && response?.kind !== 'evade' && field?.contactDamage && <label className="flex items-center gap-2 text-xs">
+        <input type="checkbox" checked={contactDice} onChange={(e) => setContactDice(e.target.checked)} /> {field.contactDamage} · Tira 2 dadi invece di 1 danno
+      </label>}
+      {isMove && passed && field?.counterContactDamage && <label className="flex items-center gap-2 text-xs">
+        <input type="checkbox" checked={counterContactDice} onChange={(e) => setCounterContactDice(e.target.checked)} /> {field.counterContactDamage} sul Contrasto · Tira 2 dadi invece di 1 danno
       </label>}
       {isMove && passed && !response?.passed && <div className="flex flex-wrap gap-3 text-xs">
         {!support && <label className="flex items-center gap-2"><input type="checkbox" checked={holdBackDamage} onChange={(e) => setHoldBackDamage(e.target.checked)} /> Trattieniti · metà danno</label>}
