@@ -6,10 +6,13 @@ import { CombatantCard, tacticalButton, tacticTitle } from './BattleView';
 import type { Battle, Combatant } from './battleModel';
 
 export function battleParticipants(battle: Battle) {
+  const direction = Object.values(battle.state.effects).some((effect) => effect.key === 'trick-room') ? -1 : 1;
   return battle.state.participants.slice().sort((a, b) =>
     Number(b.active) - Number(a.active) ||
     (a.turnOrder ?? Infinity) - (b.turnOrder ?? Infinity) ||
-    (b.initiative ?? -100) - (a.initiative ?? -100));
+    Number(b.initiative != null) - Number(a.initiative != null) ||
+    direction * ((b.initiative ?? -100) - (a.initiative ?? -100)) ||
+    (b.initiativeBase ?? -100) - (a.initiativeBase ?? -100));
 }
 
 export function BattleBoard({ battle, selected, target, onSelect, master = false, onReorder, busy, quickControls }: {

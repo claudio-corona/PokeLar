@@ -87,14 +87,19 @@ function pokelar_battle_will_event(array $participant, array $spend): array
 function pokelar_battle_effective_successes(array $roll): int
 {
     $protected = (int) !empty($roll['willFate']);
-    return max(0, $roll['successes'] + $roll['automatic'] - $protected - ($roll['painPenalty'] ?? 0) - ($roll['accuracyPenalty'] ?? 0)) + $protected;
+    return max(0, $roll['successes'] + $roll['automatic'] - $protected - ($roll['painPenalty'] ?? 0) - ($roll['accuracyPenalty'] ?? 0) - ($roll['conditionPenalty'] ?? 0)) + $protected;
 }
 
 function pokelar_battle_combat_roll(array $input, array $state, ?array $participant, ?array $vitals, bool $damage = false): array
 {
     $roll = pokelar_battle_roll($input);
     if ($roll['mode'] === 'successes' && ($input['chanceDie'] ?? false) === true) return $roll + ['chanceDie'=>true];
-    if (!$participant || !$vitals || $roll['mode'] === 'successes') return $roll;
+    if (!$participant || !$vitals) return $roll;
+    $roll['conditionPenalty'] = pokelar_battle_confusion_penalty($state,$participant['key'],$vitals);
+    if ($roll['mode'] === 'successes') {
+        $roll['passed'] = pokelar_battle_effective_successes($roll) >= $roll['difficulty'];
+        return $roll;
+    }
     $uses = pokelar_battle_will_state($state, $participant['key']);
     $failed = array_search(true, array_map(static fn(int $face): bool => $face < 4, $roll['faces']), true);
     if (!$damage && $uses['roundMode'] === 'reroll' && $failed !== false) {
@@ -107,7 +112,7 @@ function pokelar_battle_combat_roll(array $input, array $state, ?array $particip
         if ($face >= 4) $roll['successes']++;
     }
     $formula = pokelar_slug($roll['formula']);
-    if (!preg_match('/(?:^|-)(vit|vitalita|vitality|vol|will|willpower|volonta)(?:-|$)/', $formula)) {
+    if (empty($input['ignorePain']) && !preg_match('/(?:^|-)(vit|vitalita|vitality|vol|will|willpower|volonta)(?:-|$)/', $formula)) {
         $roll['painPenalty'] = max(0, pokelar_battle_pain($vitals) - $uses['painIgnored']);
     }
     $roll['passed'] = pokelar_battle_effective_successes($roll) >= $roll['difficulty'];

@@ -4,11 +4,11 @@ import { ApiError, apiRequest } from '../../services/apiClient';
 import { fetchAdminAllPokemon, fetchAdminLocations } from '../../services/cloudDbClient';
 import type { AdminTrainerListRow } from '../../types/pokelar';
 import { masterField } from '../MasterRecordFields';
-import { explainPokeroleMoveDicePool } from '../../data/encyclopediaData';
+import { explainPokeroleMoveDicePool, POKEMON_TYPE_CONFIG } from '../../data/encyclopediaData';
 import { getPokemonSpriteUrl } from '../../utils/pokemonHelpers';
 import { BattleActions, isRollReady, RollEditor } from './BattleActions';
 import { WillFateButton } from './BattleWill';
-import { BattleField, BattleHeaderCard, BattleLog, RollLine, tacticalButton, tacticalPanel, tacticTitle } from './BattleView';
+import { BattleField, BattleHeaderCard, BattleLog, ConditionBadge, RollLine, TypeBadge, tacticalButton, tacticalPanel, tacticTitle } from './BattleView';
 import { battleEndpoint, emptyRoll, isSupportMove, nextBattleActionDifficulty, sendBattle, statuses, type Battle, type BattleHeader, type Combatant, type Pending, type Roll } from './battleModel';
 
 import { BattleBoard, BattleDialog, BattleTabs, battleParticipants } from './BattleBoard';
@@ -213,7 +213,7 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
           </select></label>
           {combatant && <BattleActions key={combatant.key} battle={battle} combatant={combatant} priorityOnly master initialKind="move" execute={execute} busy={busy} />}
         </>}
-        {overlay === 'manage' && combatant && <ParticipantControls key={combatant.key} combatant={combatant} run={execute} official={battle.state.official} activeTurn={battle.state.activeKey === combatant.key && battle.status === 'active'} busy={busy || battle.status==='ended'} />}
+        {overlay === 'manage' && combatant && <ParticipantControls key={combatant.key} battle={battle} combatant={combatant} run={execute} official={battle.state.official} activeTurn={battle.state.activeKey === combatant.key && battle.status === 'active'} busy={busy || battle.status==='ended'} />}
         {overlay === 'table' && <ResolveForm battle={battle} run={execute} busy={busy} />}
         {overlay === 'resolve' && (() => {
           const pending = Object.values(battle.state.pending).find((entry) => entry.id === pendingId);
@@ -286,11 +286,26 @@ function EndRound({ battle, run, busy, onClose }: { battle: Battle; run: Run; bu
     {conditions.map((entry) => <div className={tacticalPanel} key={entry.key}>
       <p className="text-sm">{entry.name} · {entry.pokemon?.statusCondition}</p>
       <QuickControls combatant={entry} run={run} busy={busy} />
+      {entry.conditions?.some((condition) => condition.id === 'freeze') && <IceBreak combatant={entry} run={run} busy={busy} />}
     </div>)}
     <BattleField battle={battle} />
     <button type="button" className={tacticalButton} disabled={busy || Object.values(battle.state.pending).length>0}
       onClick={async () => { if (await run('next')) onClose(); }}>Conferma nuovo round</button>
   </div>;
+}
+
+function IceBreak({ combatant, run, busy }: { combatant: Combatant; run: Run; busy: boolean }) {
+  const [attackType,setAttackType] = useState('');
+  const [damage,setDamage] = useState(0);
+  const frost = combatant.conditions?.find((status) => status.id === 'freeze');
+  return <details className="space-y-1 text-xs"><summary>Blocco di ghiaccio · {frost?.iceHp == null ? 'integro' : `${frost.iceHp} PS`}</summary>
+    <p>Registra il danno al ghiaccio dopo le difese. Una mossa superefficace contro Ghiaccio spezza il blocco subito.</p>
+    <label>Tipo della mossa<select className={masterField} value={attackType} onChange={(e) => setAttackType(e.target.value)}>
+      <option value="">Senza tipo</option>{Object.keys(POKEMON_TYPE_CONFIG).map((type) => <option key={type}>{type}</option>)}
+    </select></label>
+    <label>Danno al ghiaccio<input className={masterField} type="number" min={0} value={damage} onChange={(e) => setDamage(Number(e.target.value))} /></label>
+    <button type="button" className={tacticalButton} disabled={busy} onClick={() => void run('ice_break',{key:combatant.key,attackType,damage})}>Registra tentativo</button>
+  </details>;
 }
 
 function BattleSettings({ battle, run, busy }: { battle: Battle; run: Run; busy: boolean }) {
@@ -385,23 +400,21 @@ function AddCombatant({ trainers, run, busy }: { trainers: AdminTrainerListRow[]
   </details>;
 }
 
-function ParticipantControls({ combatant, run, busy, official, activeTurn }: { combatant: Combatant; run: Run; busy: boolean; official?: boolean; activeTurn: boolean }) {
+function ParticipantControls({ battle, combatant, run, busy, official, activeTurn }: { battle: Battle; combatant: Combatant; run: Run; busy: boolean; official?: boolean; activeTurn: boolean }) {
   const identityName = combatant.pokemon?.name || combatant.name;
   const unidentified = 'Soggetto non identificato';
   const [hp,setHp] = useState(combatant.pokemon?.hpCurrent ?? 0);
   const [will,setWill] = useState(combatant.pokemon?.willCurrent ?? 0);
-  const [condition,setCondition] = useState(combatant.pokemon?.statusCondition ?? 'Sano');
+  const [condition,setCondition] = useState('');
+  const [loved,setLoved] = useState('');
+  const [disabledMove,setDisabledMove] = useState(0);
   const [initiative,setInitiative] = useState(combatant.initiative?.toString() ?? '');
   const [description,setDescription] = useState(combatant.appearance ?? '');
   const [identity,setIdentity] = useState(combatant.publicName || (identityName ? unidentified : ''));
   const [visible,setVisible] = useState(combatant.visible ?? false);
   const [modifier,setModifier] = useState('');
-  const recoveryConditions = Object.entries({sleep:/sonno|addormentat/i,burn:/bruciat|ustion/i,
-    majorBurn:/(2[°º]?|secondo) grado/i,severeBurn:/(3[°º]?|terzo) grado/i})
-    .filter(([key,pattern]) => (combatant.pokemon?.statusCondition ?? '').split(/[,;|]/).some((label) =>
-      pattern.test(label) && (key !== 'burn' || !/(2|3|secondo|terzo)/i.test(label))));
   const [source,setSource] = useState('');
-  useEffect(() => { setHp(combatant.pokemon?.hpCurrent ?? 0); setWill(combatant.pokemon?.willCurrent ?? 0); setCondition(combatant.pokemon?.statusCondition ?? 'Sano'); },
+  useEffect(() => { setHp(combatant.pokemon?.hpCurrent ?? 0); setWill(combatant.pokemon?.willCurrent ?? 0); },
     [combatant.pokemon?.hpCurrent,combatant.pokemon?.willCurrent,combatant.pokemon?.statusCondition]);
   useEffect(() => { setInitiative(combatant.initiative?.toString() ?? ''); }, [combatant.initiative]);
   return <details open className={tacticalPanel}><summary className="cursor-pointer font-mono text-xs text-cyan-200">Controlli · {combatant.name}</summary>
@@ -411,16 +424,12 @@ function ParticipantControls({ combatant, run, busy, official, activeTurn }: { c
         ...(combatant.pokemon ? {
           hp: hp !== combatant.pokemon.hpCurrent ? hp : undefined,
           will: will !== combatant.pokemon.willCurrent ? will : undefined,
-          condition: condition !== (combatant.pokemon.statusCondition ?? 'Sano') ? condition : undefined,
         } : {})});
     }}>
       <div className="grid grid-cols-2 gap-2 text-xs">
         {combatant.pokemon && <>
           <label>PS<input className={masterField} type="number" min={0} max={combatant.pokemon.hpMax} value={hp} onChange={(e) => setHp(Number(e.target.value))} /></label>
           <label>Volontà<input className={masterField} type="number" min={0} max={combatant.pokemon.willMax} value={will} onChange={(e) => setWill(Number(e.target.value))} /></label>
-          <label>Condizione<input className={masterField} value={condition} list={`battle-status-${combatant.key}`} onChange={(e) => setCondition(e.target.value)} />
-            <datalist id={`battle-status-${combatant.key}`}>{['Sano','Avvelenamento','Intossicazione','Paralisi','Sonno','Congelamento','Bruciatura','Bruciatura di 2° grado','Bruciatura di 3° grado'].map((state) => <option key={state} value={state} />)}</datalist>
-          </label>
         </>}
         <label>Iniziativa<input className={masterField} type="number" value={initiative} onChange={(e) => setInitiative(e.target.value)} /></label>
         <label>Identità pubblica{identityName
@@ -449,12 +458,37 @@ function ParticipantControls({ combatant, run, busy, official, activeTurn }: { c
       <button type="button" className={tacticalButton} disabled={busy || !combatant.active} onClick={() => void run('obedience',{key:combatant.key})}>
         <Dices size={14} /> Prova di Lealtà · 3 successi
       </button> : <p className="text-xs text-cyan-200">{combatant.obeying ? 'Obbedisce per il round' : 'Agisce secondo natura'}</p>)}
-    {recoveryConditions.length > 0 && <div className="flex flex-wrap gap-1">
-      {recoveryConditions.map(([key]) => <button key={key} type="button" className={tacticalButton} disabled={busy || !activeTurn}
-        onClick={() => void run('condition_check',{key:combatant.key,condition:key})}>
-        <Dices size={14} /> {key === 'sleep' ? 'Tira per svegliarsi' : 'Tira contro la bruciatura'}
-      </button>)}
-    </div>}
+    {combatant.pokemon && <section className="space-y-2 border-t border-slate-800 pt-2">
+      <h4 className={tacticTitle}>Condizioni</h4>
+      {!combatant.conditions?.length && <p className="text-xs text-slate-400">Nessuna condizione attiva</p>}
+      {combatant.conditions?.map((status) => <div key={status.id} className="space-y-1 text-xs">
+        <ConditionBadge condition={status} />
+        <p>{status.origin} · {status.category}{status.round != null && ` · dal round ${status.round}`}
+          {status.damage > 0 && ` · ${status.damage} danni a fine round`}{status.growth > 0 && ` · +${status.growth} per round`}
+        </p>
+        <div className="flex flex-wrap gap-1">
+          {['sleep','burn','majorBurn','severeBurn','attraction'].includes(status.id) &&
+            <button type="button" className={tacticalButton} disabled={busy || !activeTurn}
+              onClick={() => void run('condition_check',{key:combatant.key,condition:status.id})}>
+              <Dices size={14} /> Recupero · {status.successes}/{status.recovery}
+            </button>}
+          <button type="button" className={tacticalButton} disabled={busy}
+            onClick={() => void run('condition_edit',{key:combatant.key,condition:status.id,remove:true})}>Rimuovi {status.label}</button>
+        </div>
+      </div>)}
+      <label className="block text-xs">Aggiungi condizione<select className={masterField} value={condition} onChange={(e) => setCondition(e.target.value)}>
+        <option value="">Scegli condizione</option>
+        {Object.entries(battle.state.conditionCatalog ?? {}).map(([id,label]) => <option value={id} key={id}>{label}</option>)}
+      </select></label>
+      {condition === 'attraction' && <label className="block text-xs">Soggetto amato<select className={masterField} value={loved} onChange={(e) => setLoved(e.target.value)}>
+        <option value="">Scegli combattente</option>{battle.state.participants.filter((entry) => entry.key !== combatant.key).map((entry) => <option key={entry.key} value={entry.key}>{entry.name}</option>)}
+      </select></label>}
+      {condition === 'disable' && <label className="block text-xs">Mossa inibita<select className={masterField} value={disabledMove} onChange={(e) => setDisabledMove(Number(e.target.value))}>
+        <option value={0}>Scegli mossa</option>{combatant.pokemon.moves?.filter((move) => move.isLearned).map((move) => <option key={move.id} value={move.id}>{move.name}</option>)}
+      </select></label>}
+      <button type="button" className={tacticalButton} disabled={busy || !condition || (condition==='attraction' && !loved) || (condition==='disable' && !disabledMove)}
+        onClick={() => void run('condition_edit',{key:combatant.key,condition,loved,moveId:disabledMove})}>Applica condizione</button>
+    </section>}
     <form className="space-y-2 border-t border-slate-800 pt-2" onSubmit={async (event) => {
       event.preventDefault();
       if (await run('participant',{key:combatant.key,modifiers:[...combatant.modifiers ?? [],`${modifier.trim()} · ${source.trim()}`]})) {
@@ -594,10 +628,12 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
   const field = action?.fieldByTarget?.[target];
   const defense = field?.defense ?? (special ? victim?.derived?.specialDefense : victim?.derived?.defense) ?? 0;
   const abilityDice = action?.abilityDice ?? 0;
+  const conditionalDice = Object.entries(action?.conditionalDamageDice ?? {});
+  const extraDice = conditionalDice.reduce((sum,[,amount]) => sum + amount,0);
   const ladder = action?.damageLadder;
   const repeatPool = ladder && Math.min(100, Math.max(1, ladder.before + Object.values(ladder.modifiers).reduce((sum,value) => sum + value,0) - defense));
   const calculatedPool = repeatPool != null ? Math.max(0,repeatPool - (ladder?.roll.pool ?? 0)) :
-    beforeDefense === '' ? null : Math.min(100, Math.max(1,Number(beforeDefense) + abilityDice + (field?.dice ?? 0) + situational + stab + critical - defense));
+    beforeDefense === '' ? null : Math.min(100, Math.max(1,Number(beforeDefense) + abilityDice + extraDice + (field?.dice ?? 0) + situational + stab + critical - defense));
   const damageInput = {...damageRoll,mode:ladder?.roll.mode ?? damageRoll.mode,pool:calculatedPool ?? damageRoll.pool};
   const strongerTarget = fixedDamage == null && (action?.highestDefense ?? defense) > defense;
   const stage = (step: 'roll_accuracy' | 'roll_damage') => run(step, {
@@ -621,6 +657,9 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
       {!isMove && action?.roll && <RollLine roll={action.roll} />}
       {!isMove && <WillFateButton action={action} combatant={actingCombatant} execute={run} busy={busy} />}
       {action?.reactionTo && <p className="text-xs text-amber-300">Risposta difensiva · {Object.values(battle.state.pending).find((entry) => entry.id === action.reactionTo)?.label ?? 'azione registrata'}</p>}
+      {action?.catalogEffect && <details className="text-xs"><summary className="cursor-pointer text-cyan-200">Regola della mossa</summary>
+        <p>{action.catalogEffect}</p>
+      </details>}
       {action?.note && <p className="text-xs text-slate-300">{action.note}</p>}
       {!action && <label className="block text-xs">Combattente<select className={masterField} value={source} onChange={(e) => setSource(e.target.value)}>
         <option value="">Evento di campo</option>{battle.state.participants.map((entry) => <option key={entry.key} value={entry.key}>{entry.name}</option>)}</select></label>}
@@ -642,7 +681,10 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
           </>}
         </section>
         <section className="space-y-2 rounded-xl border border-rose-900 bg-slate-950 p-3">
-          <h5 className="font-mono font-bold text-rose-300">2 · Danno</h5>
+          <h5 className="font-mono font-bold text-rose-300">2 · Danno {action.effectiveType && action.effectiveType !== action.move?.type && <TypeBadge type={action.effectiveType} />}</h5>
+          {conditionalDice.map(([effect,amount]) => <p key={effect} className="text-xs text-cyan-300">
+            {({pallaClima:'Palla Clima',fuocardore:'Fuocardore',altruismo:'Altruismo'} as Record<string,string>)[effect] ?? effect} · +{amount}d6
+          </p>)}
           {needsPrecision ? <p className="text-xs text-slate-400">Completa la precisione per accedere al danno.</p>
             : !passed ? <p className="text-xs text-slate-400">La mossa non ha colpito.</p>
             : awaitingDefense ? <p className="text-sm text-amber-200">Risolvi prima la risposta difensiva di questo bersaglio.</p>

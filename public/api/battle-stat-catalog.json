@@ -1,0 +1,681 @@
+{
+  "acid": [
+    "specialDefense",
+    -1,
+    false,
+    "Difesa speciale",
+    1
+  ],
+  "acid-armor": [
+    "defense",
+    2,
+    true,
+    "Difesa",
+    0
+  ],
+  "acid-spray": [
+    "specialDefense",
+    -2,
+    false,
+    "Difesa speciale",
+    0
+  ],
+  "agility": [
+    "dex",
+    2,
+    true,
+    "Destrezza",
+    0
+  ],
+  "amnesia": [
+    "specialDefense",
+    2,
+    true,
+    "Difesa speciale",
+    0
+  ],
+  "apple-acid": [
+    "specialDefense",
+    -1,
+    false,
+    "Difesa speciale",
+    0
+  ],
+  "aqua-step": [
+    "dex",
+    1,
+    true,
+    "Destrezza",
+    0
+  ],
+  "aurora-beam": [
+    "str",
+    -1,
+    false,
+    "Forza",
+    1
+  ],
+  "baby-doll-eyes": [
+    "str",
+    -1,
+    false,
+    "Forza",
+    0
+  ],
+  "barrier": [
+    "defense",
+    2,
+    true,
+    "Difesa",
+    0
+  ],
+  "breaking-swipe": [
+    "str",
+    -1,
+    false,
+    "Forza",
+    0
+  ],
+  "bubble": [
+    "dex",
+    -1,
+    false,
+    "Destrezza",
+    1
+  ],
+  "bubble-beam": [
+    "dex",
+    -1,
+    false,
+    "Destrezza",
+    1
+  ],
+  "bug-buzz": [
+    "specialDefense",
+    -1,
+    false,
+    "Difesa speciale",
+    1
+  ],
+  "bulldoze": [
+    "dex",
+    -1,
+    false,
+    "Destrezza",
+    0
+  ],
+  "captivate": [
+    "spe",
+    -2,
+    false,
+    "Speciale",
+    0
+  ],
+  "charge-beam": [
+    "spe",
+    1,
+    true,
+    "Speciale",
+    5
+  ],
+  "charm": [
+    "str",
+    -2,
+    false,
+    "Forza",
+    0
+  ],
+  "chilling-water": [
+    "str",
+    -1,
+    false,
+    "Forza",
+    0
+  ],
+  "clanging-scales": [
+    "defense",
+    -1,
+    true,
+    "Difesa",
+    0
+  ],
+  "confide": [
+    "spe",
+    -1,
+    false,
+    "Speciale",
+    0
+  ],
+  "cotton-guard": [
+    "defense",
+    3,
+    true,
+    "Difesa",
+    0
+  ],
+  "cotton-spore": [
+    "dex",
+    -2,
+    false,
+    "Destrezza",
+    0
+  ],
+  "crunch": [
+    "defense",
+    -1,
+    false,
+    "Difesa",
+    1
+  ],
+  "crush-claw": [
+    "defense",
+    -2,
+    false,
+    "Difesa",
+    5
+  ],
+  "draco-meteor": [
+    "spe",
+    -2,
+    true,
+    "Speciale",
+    0
+  ],
+  "drum-beating": [
+    "dex",
+    -1,
+    false,
+    "Destrezza",
+    0
+  ],
+  "eerie-impulse": [
+    "spe",
+    -2,
+    false,
+    "Speciale",
+    0
+  ],
+  "electroweb": [
+    "dex",
+    -1,
+    false,
+    "Destrezza",
+    0
+  ],
+  "energy-ball": [
+    "specialDefense",
+    -1,
+    false,
+    "Difesa speciale",
+    1
+  ],
+  "esper-wing": [
+    "dex",
+    1,
+    true,
+    "Destrezza",
+    0
+  ],
+  "fake-tears": [
+    "specialDefense",
+    -2,
+    false,
+    "Difesa speciale",
+    0
+  ],
+  "feather-dance": [
+    "str",
+    -2,
+    false,
+    "Forza",
+    0
+  ],
+  "fiery-dance": [
+    "spe",
+    1,
+    true,
+    "Speciale",
+    5
+  ],
+  "fire-lash": [
+    "defense",
+    -1,
+    false,
+    "Difesa",
+    0
+  ],
+  "flame-charge": [
+    "dex",
+    1,
+    true,
+    "Destrezza",
+    0
+  ],
+  "flash-cannon": [
+    "specialDefense",
+    -1,
+    false,
+    "Difesa speciale",
+    1
+  ],
+  "fleur-cannon": [
+    "spe",
+    -2,
+    true,
+    "Speciale",
+    0
+  ],
+  "focus-blast": [
+    "specialDefense",
+    -1,
+    false,
+    "Difesa speciale",
+    1
+  ],
+  "grav-apple": [
+    "defense",
+    -1,
+    false,
+    "Difesa",
+    0
+  ],
+  "growl": [
+    "str",
+    -1,
+    false,
+    "Forza",
+    0
+  ],
+  "hammer-arm": [
+    "dex",
+    -1,
+    true,
+    "Destrezza",
+    0
+  ],
+  "harden": [
+    "defense",
+    1,
+    true,
+    "Difesa",
+    0
+  ],
+  "howl": [
+    "str",
+    1,
+    false,
+    "Forza",
+    0
+  ],
+  "ice-hammer": [
+    "dex",
+    -1,
+    true,
+    "Destrezza",
+    0
+  ],
+  "icy-wind": [
+    "dex",
+    -1,
+    false,
+    "Destrezza",
+    0
+  ],
+  "iron-defense": [
+    "defense",
+    2,
+    true,
+    "Difesa",
+    0
+  ],
+  "iron-tail": [
+    "defense",
+    -1,
+    false,
+    "Difesa",
+    3
+  ],
+  "leaf-storm": [
+    "spe",
+    -2,
+    true,
+    "Speciale",
+    0
+  ],
+  "leer": [
+    "defense",
+    -1,
+    false,
+    "Difesa",
+    0
+  ],
+  "liquidation": [
+    "defense",
+    -1,
+    false,
+    "Difesa",
+    2
+  ],
+  "low-sweep": [
+    "dex",
+    -2,
+    false,
+    "Destrezza",
+    0
+  ],
+  "lumina-crash": [
+    "specialDefense",
+    -2,
+    false,
+    "Difesa speciale",
+    0
+  ],
+  "lunge": [
+    "str",
+    -1,
+    false,
+    "Forza",
+    0
+  ],
+  "max-darkness": [
+    "spe",
+    -1,
+    false,
+    "Speciale",
+    0
+  ],
+  "max-flutterby": [
+    "spe",
+    -1,
+    false,
+    "Speciale",
+    0
+  ],
+  "max-phantasm": [
+    "defense",
+    -1,
+    false,
+    "Difesa",
+    0
+  ],
+  "max-strike": [
+    "dex",
+    -1,
+    false,
+    "Destrezza",
+    0
+  ],
+  "max-wyrmwind": [
+    "str",
+    -1,
+    false,
+    "Forza",
+    0
+  ],
+  "metal-claw": [
+    "str",
+    1,
+    true,
+    "Forza",
+    1
+  ],
+  "metal-sound": [
+    "specialDefense",
+    -2,
+    false,
+    "Difesa speciale",
+    0
+  ],
+  "meteor-mash": [
+    "str",
+    1,
+    true,
+    "Forza",
+    2
+  ],
+  "moonblast": [
+    "spe",
+    -1,
+    false,
+    "Speciale",
+    3
+  ],
+  "mud-shot": [
+    "dex",
+    -1,
+    false,
+    "Destrezza",
+    0
+  ],
+  "mystical-fire": [
+    "spe",
+    -1,
+    false,
+    "Speciale",
+    0
+  ],
+  "nasty-plot": [
+    "spe",
+    2,
+    true,
+    "Speciale",
+    0
+  ],
+  "overheat": [
+    "spe",
+    -2,
+    true,
+    "Speciale",
+    0
+  ],
+  "play-nice": [
+    "str",
+    -1,
+    false,
+    "Forza",
+    0
+  ],
+  "play-rough": [
+    "str",
+    -1,
+    false,
+    "Forza",
+    1
+  ],
+  "pounce": [
+    "dex",
+    -1,
+    false,
+    "Destrezza",
+    0
+  ],
+  "power-up-punch": [
+    "str",
+    1,
+    true,
+    "Forza",
+    0
+  ],
+  "psychic": [
+    "specialDefense",
+    -1,
+    false,
+    "Difesa speciale",
+    1
+  ],
+  "psycho-boost": [
+    "spe",
+    -2,
+    true,
+    "Speciale",
+    0
+  ],
+  "razor-shell": [
+    "defense",
+    -1,
+    false,
+    "Difesa",
+    1
+  ],
+  "rock-polish": [
+    "dex",
+    2,
+    true,
+    "Destrezza",
+    0
+  ],
+  "rock-smash": [
+    "defense",
+    -1,
+    false,
+    "Difesa",
+    5
+  ],
+  "rock-tomb": [
+    "dex",
+    -1,
+    false,
+    "Destrezza",
+    0
+  ],
+  "scary-face": [
+    "dex",
+    -2,
+    false,
+    "Destrezza",
+    0
+  ],
+  "screech": [
+    "defense",
+    -2,
+    false,
+    "Difesa",
+    0
+  ],
+  "seed-flare": [
+    "specialDefense",
+    -2,
+    false,
+    "Difesa speciale",
+    4
+  ],
+  "shadow-ball": [
+    "specialDefense",
+    -1,
+    false,
+    "Difesa speciale",
+    1
+  ],
+  "shadow-bone": [
+    "defense",
+    -1,
+    false,
+    "Difesa",
+    2
+  ],
+  "skitter-smack": [
+    "spe",
+    -1,
+    false,
+    "Speciale",
+    0
+  ],
+  "snarl": [
+    "spe",
+    -1,
+    false,
+    "Speciale",
+    0
+  ],
+  "spin-out": [
+    "dex",
+    -2,
+    true,
+    "Destrezza",
+    0
+  ],
+  "spirit-break": [
+    "spe",
+    -1,
+    false,
+    "Speciale",
+    0
+  ],
+  "steel-wing": [
+    "defense",
+    1,
+    true,
+    "Difesa",
+    1
+  ],
+  "string-shot": [
+    "dex",
+    -1,
+    false,
+    "Destrezza",
+    0
+  ],
+  "struggle-bug": [
+    "spe",
+    -1,
+    false,
+    "Speciale",
+    0
+  ],
+  "swords-dance": [
+    "str",
+    2,
+    true,
+    "Forza",
+    0
+  ],
+  "tail-glow": [
+    "spe",
+    3,
+    true,
+    "Speciale",
+    0
+  ],
+  "tail-whip": [
+    "defense",
+    -1,
+    false,
+    "Difesa",
+    0
+  ],
+  "thunderous-kick": [
+    "defense",
+    -1,
+    false,
+    "Difesa",
+    0
+  ],
+  "trailblaze": [
+    "dex",
+    1,
+    true,
+    "Destrezza",
+    0
+  ],
+  "trop-kick": [
+    "str",
+    -1,
+    false,
+    "Forza",
+    0
+  ],
+  "wave-crash": [
+    "dex",
+    -1,
+    true,
+    "Destrezza",
+    0
+  ],
+  "withdraw": [
+    "defense",
+    1,
+    true,
+    "Difesa",
+    0
+  ]
+}

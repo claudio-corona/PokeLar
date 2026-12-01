@@ -171,7 +171,11 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
             const catalogMove = findMatchingMoveInEncyclopedia(choice.name,catalog?.moves ?? []);
             const formula = choice.accuracyFormula || catalogMove?.accuracyFormula || '';
             const result = explainPokeroleMoveDicePool({formula,stats:combatant.pokemon?.stats,skills:combatant.pokemon?.skills});
-            setAccuracy({...emptyRoll,mode:'digital',successes:undefined,pool:Math.max(0,result?.total ?? choice.accuracyDice ?? 0),formula});
+            const skillLink = combatant.pokemon?.abilities?.some((ability) => ability.isActive &&
+              /^(skill link|abillegame)$/i.test(ability.nameEn || ability.catalogName || ability.name));
+            const multi = /azione doppia|azione tripla|azioni successive|successive actions/i.test(catalogMove?.properties ?? '');
+            const bonus = result ? (combatant.helpAccuracy ? 2 : 0) + (skillLink && multi ? 2 : 0) : 0;
+            setAccuracy({...emptyRoll,mode:'digital',successes:undefined,pool:Math.min(100,Math.max(0,(result?.total ?? choice.accuracyDice ?? 0) + bonus)),formula});
           }}>{choice.name} {choice.type && <TypeBadge type={choice.type} />}</button>)}
       </div>
       {!eligibleMoves.length && <p className="text-xs text-slate-400">{priorityOnly ? 'Nessuna mossa prioritaria nel catalogo per questo Pokémon.' : 'Nessuna mossa utilizzabile.'}</p>}
@@ -180,7 +184,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
       {Object.entries(combatant.trainerSkills ?? {}).map(([id, skill]) => <button key={id} type="button" aria-pressed={id === skillId}
         className={`${tacticalButton} flex-col items-start aria-pressed:border-cyan-400`} onClick={() => {
           setSkill(id); setWithRoll(true);
-          setRoll({...emptyRoll,mode:'digital',successes:undefined,pool:skill.pool,formula:skill.formula});
+          setRoll({...emptyRoll,mode:'digital',successes:undefined,pool:skill.pool + (combatant.helpAccuracy ? 2 : 0),formula:skill.formula});
         }}><span>{skill.name} · {skill.pool}d6</span><span className="text-xs text-slate-400">{skill.formula}</span></button>)}
     </div>}
     {movePick && move && <div className="space-y-1 rounded-xl border border-slate-700 bg-slate-900 p-3 text-xs">

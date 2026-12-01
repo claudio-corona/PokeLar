@@ -4,7 +4,7 @@ import { POKEMON_TYPE_CONFIG, translatePokemonTypeToItalian } from '../../data/e
 import { getPokemonSpriteUrl } from '../../utils/pokemonHelpers';
 import { silphPanel } from '../silphTheme';
 import { PokemonAbilityList } from '../AbilityDetails';
-import { type Battle, type Combatant, type Roll, statuses } from './battleModel';
+import { type Battle, type BattleCondition, type Combatant, type Roll, statuses } from './battleModel';
 
 export const tacticalPanel = `${silphPanel} p-3 space-y-3`;
 export const tacticalButton = 'inline-flex items-center justify-center gap-1.5 rounded-lg border border-cyan-500/35 bg-cyan-950/60 px-3 py-1.5 text-sm text-cyan-100 hover:border-cyan-400 disabled:opacity-40';
@@ -117,8 +117,21 @@ export function CombatantDetails({ combatant }: { combatant: Combatant }) {
       <summary className="cursor-pointer font-mono text-xs text-cyan-200">Abilità</summary>
       <PokemonAbilityList abilities={member.abilities} />
     </details>}
+    {Boolean(combatant.conditions?.length) && <div className="flex flex-wrap gap-1">
+      {combatant.conditions?.map((condition) => <ConditionBadge key={condition.id} condition={condition} />)}
+    </div>}
+    {combatant.temporaryEffects?.length ? <p className="text-xs text-cyan-300">{combatant.temporaryEffects.join(' · ')}</p> : null}
     {combatant.modifiers?.length ? <p className="text-xs text-amber-300">{combatant.modifiers.join(' · ')}</p> : null}
   </section>;
+}
+
+export function ConditionBadge({ condition }: { condition: BattleCondition }) {
+  const tone = condition.category === 'aggravante' ? 'text-rose-300 border-rose-800' :
+    condition.category === 'volatile' ? 'text-amber-300 border-amber-800' : 'text-cyan-300 border-cyan-800';
+  return <span className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-xs ${tone}`}
+    title={`${condition.category} · ${condition.origin}`}>
+    <Crosshair size={12} /> {condition.label}
+  </span>;
 }
 
 export function RollLine({ roll }: { roll: Roll }) {
@@ -130,6 +143,7 @@ export function RollLine({ roll }: { roll: Roll }) {
     {roll.willReroll && <span className="text-cyan-300">Dado ritirato {roll.willReroll.from} → {roll.willReroll.to}</span>}
     {roll.willFate && <span className="text-cyan-300">Destino forzato</span>}
     {Boolean(roll.accuracyPenalty) && <span className="text-amber-300">Bassa Precisione −{roll.accuracyPenalty}</span>}
+    {Boolean(roll.conditionPenalty) && <span className="text-amber-300">Confusione −{roll.conditionPenalty}</span>}
     {roll.chanceDie && <span className="text-amber-300">Chance Die</span>}
   </div>;
 }
@@ -157,6 +171,9 @@ export function BattleLog({ battle }: { battle: Battle }) {
           </p>}
         {event.details?.statChange != null && typeof event.details.statChange === 'object' && 'trait' in event.details.statChange &&
           <p>{String(event.details.statChange.trait)} · {'amount' in event.details.statChange ? Number(event.details.statChange.amount).toLocaleString('it-IT', { signDisplay: 'always' }) : ''}</p>}
+        {['moveEffect','ability','abilityImmunity','shield'].map((key) => typeof event.details?.[key] === 'string' &&
+          <p key={key} className="text-cyan-200">{String(event.details[key])}</p>)}
+        {Array.isArray(event.details?.effectMessages) && event.details.effectMessages.map((message,index) => <p key={index}>{String(message)}</p>)}
         {event.applied && <p>PS {event.applied.before} → {event.applied.after}</p>}
         {event.will && <p className="font-mono text-cyan-200">Volontà {event.will.before} → {event.will.after}
           {event.will.after === 0 && <span className="text-amber-200"> · Svenimento a fine scena</span>}</p>}
