@@ -1,7 +1,7 @@
 <?php
 // Test script for item effects system
 require_once __DIR__ . '/bootstrap.php';
-require_once __DIR__ . '/item_effects.php';
+require_once __DIR__ . '/../public/api/item_effects.php';
 
 // Test the ItemEffectHandler class
 echo "Testing ItemEffectHandler...\n";

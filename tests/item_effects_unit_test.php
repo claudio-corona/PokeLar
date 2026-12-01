@@ -1,5 +1,7 @@
 <?php
 // Unit test for the ItemEffectHandler class
+require_once __DIR__ . '/../public/api/item_effects.php';
+
 class ItemEffectHandlerTest 
 {
     public function runTests()

@@ -12,3 +12,8 @@ pokelar-config.php
 *.local.php
 pokelar_migrazione_*.sql
 
+# Database privato
+Full-DB.sql
+
+# Manuale di riferimento locale
+docs/POKEROLE COREBOOK 3.0.pdf

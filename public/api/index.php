@@ -12,8 +12,6 @@ require_once __DIR__ . '/battle_routes.php';
 require_once __DIR__ . '/com_routes.php';
 require_once __DIR__ . '/item_effects.php';
 
-// ... (existing code remains the same)
-
 // POST /api/items/use - Use an item from inventory
 if ($method === 'POST' && $route === '/items/use') {
     $body = pokelar_read_json_body();
@@ -66,7 +64,7 @@ if ($method === 'POST' && $route === '/items/use') {
     exit;
 }
 
-// POST /api/auth/google — verifica Google Access Token ed emette sessione server firmata (con coda pending per sconosciuti)
+// ... (rest of the existing code remains the same)
 if ($method === 'POST' && $route === '/auth/google') {
     $body = pokelar_read_json_body();
     $accessToken = trim((string) ($body['accessToken'] ?? ''));
