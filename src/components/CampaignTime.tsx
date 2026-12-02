@@ -3,19 +3,19 @@ import {apiRequest} from '../services/apiClient';
 
 const phases=['Mattina','Pomeriggio','Sera'];
 export const campaignDeadline=(hour:number) => `Giorno ${Math.floor(hour/24)} · ${phases[Math.floor(hour%24/8)]} · ora ${hour%24}`;
-export type CampaignEffect={id:number;item:string;expires:number;effect:{type:string;stat?:string;amount?:number}};
-const names:Record<string,string>={str:'Forza',dex:'Destrezza',vit:'Vitalità',spe:'Speciale',ins:'Intuito',tough:'Grinta',cool:'Classe',beauty:'Bellezza',cute:'Grazia',clever:'Acume'};
+export type CampaignEffect={id:number;item:string;expires:number|null;effect:{type:string;stat?:string;amount?:number;flag?:string}};
+const names:Record<string,string>={str:'Forza',dex:'Destrezza',vit:'Vitalità',spe:'Speciale',ins:'Intuito',tough:'Grinta',cool:'Classe',beauty:'Bellezza',cute:'Grazia',clever:'Acume',defense:'Difesa',specialDefense:'Difesa speciale',baseHp:'PS base',willMax:'Volontà massima'};
 export function CampaignEffects({effects=[],hunger}: {effects?:CampaignEffect[];hunger?:number|null}) {
   return <div className="space-y-1 text-[10px] text-cyan-200">
     {hunger!=null && <p>Fame · {hunger}% sazio</p>}
-    {effects.map(row=><p key={row.id}>{row.effect.type==='satiety' ? 'Sazietà' : `${names[row.effect.stat!] ?? row.effect.stat} ${row.effect.amount!>0 ? '+' : ''}${row.effect.amount}`}
-      {' · '}{row.item}{' · fino a '}{campaignDeadline(row.expires)}</p>)}
+    {effects.map(row=><p key={row.id}>{row.effect.type==='satiety' ? 'Sazietà' : row.effect.type==='campaignFlag' ? 'Repellente · promemoria Master' : row.effect.type==='restHealing' ? 'Cura in attesa di riposo confermato' : `${names[row.effect.stat!] ?? row.effect.stat} ${row.effect.amount!>0 ? '+' : ''}${row.effect.amount}`}
+      {' · '}{row.item}{row.expires===null ? (row.effect.type==='restHealing' ? ' · in attesa di conferma' : ' · permanente') : ' · fino a '+campaignDeadline(row.expires)}</p>)}
   </div>;
 }
 type Clock={campaign_hour:number|null;campaign_time_revision:number};
 export function CampaignTimePanel() {
   const [clock,setClock]=useState<Clock>();
-  const [effects,setEffects]=useState<{id:number;item_name:string;target_name?:string;state:string;activate_hour:number;expire_hour:number|null}[]>([]);
+  const [effects,setEffects]=useState<{id:number;item_name:string;target_name?:string;state:string;activate_hour:number;expire_hour:number|null;effect_json?:string}[]>([]);
   const [day,setDay]=useState(0),[phase,setPhase]=useState(0),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
   async function load() {
     const data=await apiRequest<{campaign:Clock|null;effects:typeof effects}>('/api/admin/campaign');
@@ -49,6 +49,7 @@ export function CampaignTimePanel() {
     {message && <p role="status">{message}</p>}
     <ul className="space-y-2">{effects.map(row=><li key={row.id} className="rounded border border-slate-700 p-2 text-sm">{row.item_name} · {row.target_name} · {row.state==='active' ? 'Attivo' : 'In attesa'}
       {' · attivazione '}{campaignDeadline(Number(row.activate_hour))}
-      {row.expire_hour!=null && <> · scadenza {campaignDeadline(Number(row.expire_hour))}</>}</li>)}</ul>
+      {row.expire_hour!=null && <> · scadenza {campaignDeadline(Number(row.expire_hour))}</>}
+      {row.effect_json && JSON.parse(row.effect_json).type==='restHealing' && <button className="ml-2 rounded border border-cyan-500/40 px-2 py-1" disabled={busy} onClick={async()=>{setBusy(true);try {await apiRequest('/api/admin/campaign/rest/'+row.id,{method:'PUT'});await load();}catch(e){setMessage(String(e));}finally{setBusy(false);}}}>Conferma almeno un’ora di riposo e ferite normali</button>}</li>)}</ul>
   </div>;
 }

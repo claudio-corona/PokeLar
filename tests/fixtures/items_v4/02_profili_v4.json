@@ -1,0 +1,1519 @@
+{
+  "version": 1,
+  "status": "proposal_requires_support",
+  "items": [
+    {
+      "id": 97,
+      "slug": "palloncino",
+      "name": "Palloncino",
+      "originalEffect": "Il portatore è immune alle mosse di tipo Terra finché non subisce danni.",
+      "source": "Corebook p. 127",
+      "group": "tenuti_eventi",
+      "column": "effect_definitions_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "version": 1,
+        "trigger": "held",
+        "effects": [
+          {
+            "kind": "typeImmunity",
+            "moveType": "ground"
+          },
+          {
+            "kind": "consumeHeld",
+            "event": "damage_received",
+            "minDamage": 1
+          }
+        ]
+      },
+      "notes": "Immunità Terra mentre tenuto; scoppia al primo danno effettivo subito. Non scoppia per un attacco immune o danno zero. Consumare esemplare effettivo, non l’intera pila."
+    },
+    {
+      "id": 98,
+      "slug": "monetamuleto",
+      "name": "Monetamuleto",
+      "originalEffect": "Raddoppia il premio in denaro ottenuto in lotta.",
+      "source": "Corebook p. 127",
+      "group": "tenuti_eventi",
+      "column": "effect_definitions_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "version": 1,
+        "trigger": "held",
+        "effects": [
+          {
+            "kind": "battleMoneyMultiplier",
+            "multiplier": 2
+          }
+        ]
+      },
+      "notes": "Solo premio monetario da lotta. Applicare una sola volta al premio; non raddoppiare l’intero saldo. Se più portatori, politica di cumulo da esplicitare; proposta prudenziale moltiplicatore unico x2."
+    },
+    {
+      "id": 100,
+      "slug": "bendascelta",
+      "name": "Bendascelta",
+      "originalEffect": "Una mossa fisica a scelta ottiene +3 alla potenza. Tutte le altre hanno −3 alla potenza.",
+      "source": "Corebook p. 128",
+      "group": "tenuti_eventi",
+      "column": "effect_definitions_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "version": 1,
+        "trigger": "held",
+        "effects": [
+          {
+            "kind": "chosenMovePower",
+            "choiceCategory": "physical",
+            "chosenAmount": 3,
+            "otherAmount": -3
+          }
+        ]
+      },
+      "notes": "Scelta esplicita di una mossa conosciuta compatibile, salvata per il portatore e oggetto effettivo. Non bloccare le altre mosse come nei videogiochi. Non trasformare il malus in potenza negativa o danno per mosse Supporto; se il minimo di Potenza non è definito, usare risoluzione Master per il caso limite."
+    },
+    {
+      "id": 101,
+      "slug": "lentiscelta",
+      "name": "Lentiscelta",
+      "originalEffect": "Una mossa speciale a scelta ottiene +3 alla potenza. Tutte le altre hanno −3 alla potenza.",
+      "source": "Corebook p. 128",
+      "group": "tenuti_eventi",
+      "column": "effect_definitions_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "version": 1,
+        "trigger": "held",
+        "effects": [
+          {
+            "kind": "chosenMovePower",
+            "choiceCategory": "special",
+            "chosenAmount": 3,
+            "otherAmount": -3
+          }
+        ]
+      },
+      "notes": "Scelta esplicita di una mossa conosciuta compatibile, salvata per il portatore e oggetto effettivo. Non bloccare le altre mosse come nei videogiochi. Non trasformare il malus in potenza negativa o danno per mosse Supporto; se il minimo di Potenza non è definito, usare risoluzione Master per il caso limite."
+    },
+    {
+      "id": 102,
+      "slug": "stolascelta",
+      "name": "Stolascelta",
+      "originalEffect": "+3 all’iniziativa. Una mossa a scelta ottiene Reazione 5. Tutte le altre hanno −3 alla potenza.",
+      "source": "Corebook p. 128",
+      "group": "tenuti_eventi",
+      "column": "effect_definitions_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "version": 1,
+        "trigger": "held",
+        "effects": [
+          {
+            "kind": "initiative",
+            "amount": 3
+          },
+          {
+            "kind": "chosenMoveReaction",
+            "reaction": 5,
+            "otherPowerAmount": -3
+          }
+        ]
+      },
+      "notes": "Scelta esplicita della mossa; Reazione 5 solo su quella. Le altre perdono 3 Potenza, non diventano inutilizzabili. Non sovrapporre reazioni incompatibili senza conferma."
+    },
+    {
+      "id": 103,
+      "slug": "amuleto-chiaro",
+      "name": "Amuleto Chiaro",
+      "originalEffect": "Gli altri Pokémon non possono ridurre gli attributi o i tratti del portatore.",
+      "source": "Corebook p. 128",
+      "group": "tenuti_eventi",
+      "column": "effect_definitions_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "version": 1,
+        "trigger": "held",
+        "effects": [
+          {
+            "kind": "preventExternalStatReduction"
+          }
+        ]
+      },
+      "notes": "Blocca riduzioni di attributi/tratti causate da altri Pokémon, non quelle proprie, né il danno. Riutilizzare controllo immunità e origine; non cancellare altri modificatori."
+    },
+    {
+      "id": 104,
+      "slug": "destincomune",
+      "name": "Destincomune",
+      "originalEffect": "Se il portatore si innamora dell’avversario, anche l’avversario si innamora di lui.",
+      "source": "Corebook p. 128",
+      "group": "tenuti_eventi",
+      "column": "effect_definitions_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "version": 1,
+        "trigger": "held",
+        "effects": [
+          {
+            "kind": "reflectCondition",
+            "condition": "attraction",
+            "event": "condition_applied",
+            "recipient": "origin"
+          }
+        ]
+      },
+      "notes": "Quando il portatore si innamora, applica innamoramento alla fonte. Rispettare immunità e impedire ricorsione Destincomune↔Destincomune."
+    },
+    {
+      "id": 105,
+      "slug": "pulsantefuga",
+      "name": "Pulsantefuga",
+      "originalEffect": "Una volta per round, dopo aver subito danni, il portatore viene sostituito da un alleato.",
+      "source": "Corebook p. 128",
+      "group": "tenuti_eventi",
+      "column": "effect_definitions_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "version": 1,
+        "trigger": "held",
+        "effects": [
+          {
+            "kind": "switcher",
+            "event": "damage_received",
+            "recipient": "holder",
+            "maxPerRound": 1
+          }
+        ]
+      },
+      "notes": "Dopo danno effettivo, richiede sostituto valido. Una volta per round; non consumare. Riutilizzare cambio e restrizioni esistenti."
+    },
+    {
+      "id": 107,
+      "slug": "cintura-esperta",
+      "name": "Cintura Esperta",
+      "originalEffect": "Le mosse superefficaci del portatore infliggono 1 danno aggiuntivo.",
+      "source": "Corebook p. 128",
+      "group": "tenuti_eventi",
+      "column": "effect_definitions_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "version": 1,
+        "trigger": "held",
+        "effects": [
+          {
+            "kind": "damageFlat",
+            "amount": 1,
+            "requiresSuperEffective": true
+          }
+        ]
+      },
+      "notes": "1 danno aggiuntivo, NON un dado. Solo mossa che colpisce ed è superefficace; non creare danno da supporto/immune. Non duplicare il bonus in risoluzioni ripetute."
+    },
+    {
+      "id": 108,
+      "slug": "fiammasfera",
+      "name": "Fiammasfera",
+      "originalEffect": "All’inizio del round il portatore subisce una scottatura.",
+      "source": "Corebook p. 128",
+      "group": "tenuti_eventi",
+      "column": "effect_definitions_json",
+      "status": "decision_required",
+      "profile": {
+        "version": 1,
+        "trigger": "held",
+        "effects": [
+          {
+            "kind": "inflictHeldCondition",
+            "condition": "burn"
+          }
+        ]
+      },
+      "notes": "Scottatura I. Il manuale non specifica il momento preciso; il dump dice inizio round. Definire momento e riattivazione prima dell’import; non applicare ad ogni round aggravando gratuitamente le scottature."
+    },
+    {
+      "id": 109,
+      "slug": "tossicsfera",
+      "name": "Tossicsfera",
+      "originalEffect": "All’inizio del round il portatore viene avvelenato.",
+      "source": "Corebook p. 129",
+      "group": "tenuti_eventi",
+      "column": "effect_definitions_json",
+      "status": "decision_required",
+      "profile": {
+        "version": 1,
+        "trigger": "held",
+        "effects": [
+          {
+            "kind": "inflictHeldCondition",
+            "condition": "poison"
+          }
+        ]
+      },
+      "notes": "Avvelenamento semplice. Il manuale non specifica il momento; il dump dice inizio round. Non trasformare automaticamente in iperavvelenamento per ripetizione. Confermare trigger."
+    },
+    {
+      "id": 110,
+      "slug": "focalnastro",
+      "name": "Focalnastro",
+      "originalEffect": "La prima volta che il danno di una mossa manderebbe KO il portatore, questi rimane a 1 PS.",
+      "source": "Corebook p. 128",
+      "group": "tenuti_eventi",
+      "column": "effect_definitions_json",
+      "status": "decision_required",
+      "profile": {
+        "version": 1,
+        "trigger": "held",
+        "effects": [
+          {
+            "kind": "preventFaintFromMove",
+            "remainingHp": 1,
+            "firstOnly": true
+          }
+        ]
+      },
+      "notes": "Prima volta in cui danno da mossa manderebbe KO. Il testo non dichiara consumo fisico né reset; definire portata e consumabilità prima dell’import. Non confondere con Vigore."
+    },
+    {
+      "id": 112,
+      "slug": "scarponi-robusti",
+      "name": "Scarponi Robusti",
+      "originalEffect": "Il portatore è immune alle trappole d’ingresso.",
+      "source": "Corebook p. 128",
+      "group": "tenuti_eventi",
+      "column": "effect_definitions_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "version": 1,
+        "trigger": "held",
+        "effects": [
+          {
+            "kind": "entryHazardImmunity"
+          }
+        ]
+      },
+      "notes": "Blocca trappole di ingresso che interessano il portatore. Non immunità globale alle mosse o effetti del campo."
+    },
+    {
+      "id": 113,
+      "slug": "ferropalla",
+      "name": "Ferropalla",
+      "originalEffect": "Riduce di 1 la Destrezza del portatore e gli toglie l’immunità alle mosse di tipo Terra.",
+      "source": "Corebook p. 128",
+      "group": "tenuti_eventi",
+      "column": "effect_definitions_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "version": 1,
+        "trigger": "held",
+        "effects": [
+          {
+            "kind": "stat",
+            "stat": "dex",
+            "amount": -1
+          },
+          {
+            "kind": "removeTypeImmunity",
+            "moveType": "ground"
+          }
+        ]
+      },
+      "notes": "Destrezza −1; rimuovere immunità Terra, non cambiare tipi o resistenze. Applicare minimo 1 e cumulo pp. 74–75,126."
+    },
+    {
+      "id": 114,
+      "slug": "roccia-di-re",
+      "name": "Roccia di Re",
+      "originalEffect": "Aggiunge 1 dado effetto alle mosse speciali per far tentennare il bersaglio.",
+      "source": "Corebook p. 128",
+      "group": "tenuti_eventi",
+      "column": "effect_definitions_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "version": 1,
+        "trigger": "held",
+        "effects": [
+          {
+            "kind": "addedConditionChance",
+            "condition": "flinch",
+            "chanceDice": 1,
+            "moveCategories": [
+              "special"
+            ]
+          }
+        ]
+      },
+      "notes": "Aggiunge 1 dado opportunità Tentennamento alle mosse speciali. Se esiste già gruppo Tentennamento, aumentare quel tiro, non duplicare condizione. Non usa evoluzione."
+    },
+    {
+      "id": 116,
+      "slug": "avanzi",
+      "name": "Avanzi",
+      "originalEffect": "A fine round cura 1 punto di danno del portatore. Si consuma dopo averne curati 3 in totale.",
+      "source": "Corebook p. 128",
+      "group": "tenuti_eventi",
+      "column": "effect_definitions_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "version": 1,
+        "trigger": "held",
+        "effects": [
+          {
+            "kind": "roundEndHeal",
+            "amount": 1,
+            "lifetimeHealedLimit": 3
+          }
+        ]
+      },
+      "notes": "Cura effettiva 1 PS a fine round, si consuma dopo 3 danni curati in totale. Tracciare sul singolo esemplare persistente anche tra lotte, scambi e ricaricamenti. Nessun uso speso per cura zero; non resuscita, rispettare regole cura del round e ferite."
+    },
+    {
+      "id": 117,
+      "slug": "assorbisfera",
+      "name": "Assorbisfera",
+      "originalEffect": "Le mosse fisiche e speciali del portatore ottengono Contraccolpo e 2 dadi di danno aggiuntivi.",
+      "source": "Corebook p. 128",
+      "group": "tenuti_eventi",
+      "column": "effect_definitions_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "version": 1,
+        "trigger": "held",
+        "effects": [
+          {
+            "kind": "damageDice",
+            "amount": 2,
+            "moveCategories": [
+              "physical",
+              "special"
+            ]
+          },
+          {
+            "kind": "grantMoveProperty",
+            "property": "recoil",
+            "moveCategories": [
+              "physical",
+              "special"
+            ]
+          }
+        ]
+      },
+      "notes": "Aggiunge 2 dadi danno e Contraccolpo. Usare il gestore Contraccolpo già presente, una sola volta anche se mossa già lo possiede; mantenere immunità, no supporto."
+    },
+    {
+      "id": 119,
+      "slug": "dado-truccato",
+      "name": "Dado Truccato",
+      "originalEffect": "Quando una mossa prevede un tiro di dadi effetto, aggiungi 2 dadi a quel tiro.",
+      "source": "Corebook p. 128",
+      "group": "tenuti_eventi",
+      "column": "effect_definitions_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "version": 1,
+        "trigger": "held",
+        "effects": [
+          {
+            "kind": "chanceDiceBonus",
+            "amount": 2,
+            "existingChanceOnly": true
+          }
+        ]
+      },
+      "notes": "Solo gruppi con dadi opportunità >0. Aumentare di 2 ogni tiro effettivo di gruppo, non ripetere tiro per ciascun effetto condiviso. Rispettare Leggiadro/Polvoscudo, tiri per destinatario e condizioni già approvate."
+    },
+    {
+      "id": 123,
+      "slug": "vigorerba",
+      "name": "Vigorerba",
+      "originalEffect": "Permette di usare una mossa con la proprietà Carica saltando l’azione di carica. Monouso.",
+      "source": "Corebook p. 129",
+      "group": "tenuti_eventi",
+      "column": "effect_definitions_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "version": 1,
+        "trigger": "held",
+        "effects": [
+          {
+            "kind": "skipCharge",
+            "consumeOnTrigger": true
+          }
+        ]
+      },
+      "notes": "Salta azione di carica quando realmente utilizzata, monouso. Non consumare per una mossa che non richiede carica o quando il salto è già garantito da altro effetto."
+    },
+    {
+      "id": 124,
+      "slug": "pesi-allenamento",
+      "name": "Pesi Allenamento",
+      "originalEffect": "Riduce di 1 la Destrezza e aumenta di 2 un altro attributo o tratto a scelta.",
+      "source": "Corebook p. 129",
+      "group": "tenuti_eventi",
+      "column": "effect_definitions_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "version": 1,
+        "trigger": "held",
+        "effects": [
+          {
+            "kind": "stat",
+            "stat": "dex",
+            "amount": -1
+          },
+          {
+            "kind": "chosenStat",
+            "amount": 2,
+            "excludeStats": [
+              "dex"
+            ]
+          }
+        ]
+      },
+      "notes": "Scegli un altro attributo/tratto valido secondo Corebook; salvare scelta per esemplare/portatore; non accettare parametro arbitrario. Se il tratto non è ancora supportato, gestione manuale, non sostituirlo con altro."
+    },
+    {
+      "id": 125,
+      "slug": "smorzacolpi",
+      "name": "Smorzacolpi",
+      "originalEffect": "Le mosse fisiche da vicino del portatore non attivano mosse o abilità basate sul contatto.",
+      "source": "Corebook p. 129",
+      "group": "tenuti_eventi",
+      "column": "effect_definitions_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "version": 1,
+        "trigger": "held",
+        "effects": [
+          {
+            "kind": "suppressContactTriggers",
+            "moveCategories": [
+              "physical"
+            ],
+            "requiresNonRanged": true
+          }
+        ]
+      },
+      "notes": "Solo effetti di mosse/abilità innescati da contatto fisico ravvicinato per il portatore. Non cancellare danno o aggiunti non da contatto. Non estendere automaticamente a oggetti se non previsto."
+    },
+    {
+      "id": 128,
+      "slug": "affilodente",
+      "name": "Affilodente",
+      "originalEffect": "Aggiunge 1 dado effetto alle mosse fisiche per far tentennare il bersaglio.",
+      "source": "Corebook p. 129",
+      "group": "tenuti_eventi",
+      "column": "effect_definitions_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "version": 1,
+        "trigger": "held",
+        "effects": [
+          {
+            "kind": "addedConditionChance",
+            "condition": "flinch",
+            "chanceDice": 1,
+            "moveCategories": [
+              "physical"
+            ]
+          }
+        ]
+      },
+      "notes": "Come Roccia di Re, ma mosse fisiche. Nessuna evoluzione automatizzata."
+    },
+    {
+      "id": 129,
+      "slug": "cartellino-rosso",
+      "name": "Cartellino Rosso",
+      "originalEffect": "Una volta per round, se il portatore subisce danni, si attiva il cambio forzato dell’avversario.",
+      "source": "Corebook p. 129",
+      "group": "tenuti_eventi",
+      "column": "effect_definitions_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "version": 1,
+        "trigger": "held",
+        "effects": [
+          {
+            "kind": "switcher",
+            "event": "damage_received",
+            "recipient": "attacker",
+            "maxPerRound": 1
+          }
+        ]
+      },
+      "notes": "Dopo danno subito, cambio forzato della fonte avversaria se valido. Una volta per round; non consumare."
+    },
+    {
+      "id": 130,
+      "slug": "facilsaglio",
+      "name": "Facilsaglio",
+      "originalEffect": "Il portatore perde tutte le sue immunità.",
+      "source": "Corebook p. 129",
+      "group": "tenuti_eventi",
+      "column": "effect_definitions_json",
+      "status": "decision_required",
+      "profile": {
+        "version": 1,
+        "trigger": "held",
+        "effects": [
+          {
+            "kind": "removeImmunities",
+            "scope": "unresolved_all"
+          }
+        ]
+      },
+      "notes": "Testo: rimuove tutte le immunità del portatore. Ambito (tipo/abilità/condizioni) non dettagliato: non usare un bypass globale prima della decisione Master."
+    },
+    {
+      "id": 131,
+      "slug": "bitorzolelmo",
+      "name": "Bitorzolelmo",
+      "originalEffect": "Se il portatore viene colpito da una mossa fisica da vicino, chi lo attacca subisce 1 danno.",
+      "source": "Corebook p. 129",
+      "group": "tenuti_eventi",
+      "column": "effect_definitions_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "version": 1,
+        "trigger": "held",
+        "effects": [
+          {
+            "kind": "reactiveDamage",
+            "event": "hit_received",
+            "recipient": "attacker",
+            "amount": 1,
+            "moveCategories": [
+              "physical"
+            ],
+            "requiresNonRanged": true
+          }
+        ]
+      },
+      "notes": "1 danno a chi colpisce con mossa fisica ravvicinata. Niente trigger per attacco mancato; rispettare le protezioni applicabili al danno indiretto."
+    },
+    {
+      "id": 132,
+      "slug": "visieraprotettiva",
+      "name": "Visieraprotettiva",
+      "originalEffect": "Il portatore è immune agli effetti aggiuntivi delle mosse che usano spore, polveri o polline.",
+      "source": "Corebook p. 129",
+      "group": "tenuti_eventi",
+      "column": "effect_definitions_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "version": 1,
+        "trigger": "held",
+        "effects": [
+          {
+            "kind": "addedEffectImmunity",
+            "propertyWords": [
+              "spore",
+              "powder",
+              "pollen"
+            ]
+          }
+        ]
+      },
+      "notes": "Immunità agli EFFETTI AGGIUNTIVI delle mosse indicate; non al danno base. Match proprietà o nomenclatura controllata bilingue, non testo libero arbitrario."
+    },
+    {
+      "id": 133,
+      "slug": "viscospina",
+      "name": "Viscospina",
+      "originalEffect": "A fine round il portatore subisce 1 danno.",
+      "source": "Corebook p. 129",
+      "group": "tenuti_eventi",
+      "column": "effect_definitions_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "version": 1,
+        "trigger": "held",
+        "effects": [
+          {
+            "kind": "roundEndDamage",
+            "amount": 1
+          },
+          {
+            "kind": "transferHeldOnHit",
+            "recipient": "attacker",
+            "moveCategories": [
+              "physical"
+            ],
+            "requiresNonRanged": true
+          }
+        ]
+      },
+      "notes": "1 danno a fine round e trasferimento al nemico che colpisce da vicino. Il dump omette il trasferimento. Non sovrascrivere uno slot occupato: se impossibile, mostra decisione Master. Rispettare regole di scambio/furto e persistenza."
+    },
+    {
+      "id": 135,
+      "slug": "golaspray",
+      "name": "Golaspray",
+      "originalEffect": "Dopo aver usato una mossa sonora, il portatore aumenta di 1 il proprio Speciale.",
+      "source": "Corebook p. 129",
+      "group": "tenuti_eventi",
+      "column": "effect_definitions_json",
+      "status": "decision_required",
+      "profile": {
+        "version": 1,
+        "trigger": "held",
+        "effects": [
+          {
+            "kind": "statOnEvent",
+            "event": "sound_move_used",
+            "stat": "spe",
+            "amount": 1
+          }
+        ]
+      },
+      "notes": "Speciale +1 dopo uso di mossa sonora. Il manuale non esplicita consumo; il catalogo precedente lo lasciava indeciso. Confermare consumo e durata del bonus prima dell’import."
+    },
+    {
+      "id": 136,
+      "slug": "ombrello",
+      "name": "Ombrello",
+      "originalEffect": "Il portatore ignora gli effetti del sole, della pioggia e della grandine.",
+      "source": "Corebook p. 129",
+      "group": "tenuti_eventi",
+      "column": "effect_definitions_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "version": 1,
+        "trigger": "held",
+        "effects": [
+          {
+            "kind": "ignoreWeatherEffects",
+            "weathers": [
+              "sunny",
+              "rain",
+              "hail"
+            ]
+          }
+        ]
+      },
+      "notes": "Sole, Pioggia, Grandine. Non spegnere meteo globale; solo effetti sul portatore. Non aggiungere Neve automaticamente se distinta nel codice."
+    },
+    {
+      "id": 137,
+      "slug": "vulneropolizza",
+      "name": "Vulneropolizza",
+      "originalEffect": "Quando una mossa superefficace colpisce il portatore, la sua Forza e il suo Speciale aumentano di 1.",
+      "source": "Corebook p. 129",
+      "group": "tenuti_eventi",
+      "column": "effect_definitions_json",
+      "status": "decision_required",
+      "profile": {
+        "version": 1,
+        "trigger": "held",
+        "effects": [
+          {
+            "kind": "statOnEvent",
+            "event": "super_effective_hit_received",
+            "stat": "str",
+            "amount": 1
+          },
+          {
+            "kind": "statOnEvent",
+            "event": "super_effective_hit_received",
+            "stat": "spe",
+            "amount": 1
+          }
+        ]
+      },
+      "notes": "Forza e Speciale +1 dopo colpo superefficace. Non +2 come nei videogiochi. Consumo/durata non esplicitati; confermare prima dell’import."
+    },
+    {
+      "id": 138,
+      "slug": "erbachiara",
+      "name": "Erbachiara",
+      "originalEffect": "Riporta al valore originario gli attributi o i tratti che hanno subito riduzioni. Monouso.",
+      "source": "Corebook p. 129",
+      "group": "tenuti_eventi",
+      "column": "effect_definitions_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "version": 1,
+        "trigger": "held",
+        "effects": [
+          {
+            "kind": "restoreLoweredTraits",
+            "consumeOnTrigger": true
+          }
+        ]
+      },
+      "notes": "Rimuovere riduzioni applicabili, non alterare punteggi base né bonus positivi. Consumare solo quando avviene il ripristino; non riscrivere gli attributi base."
+    },
+    {
+      "id": 4,
+      "slug": "master-ball",
+      "name": "Master Ball",
+      "originalEffect": "La cattura è garantita.",
+      "source": "Corebook pp. 98–99,122",
+      "group": "cattura",
+      "column": "effect_definitions_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "version": 1,
+        "trigger": "capture",
+        "effects": [
+          {
+            "kind": "guaranteedSeal"
+          }
+        ]
+      },
+      "notes": "Master Ball: cattura garantita per il sigillo; preservare lancio, bersaglio valido e difese secondo procedura di cattura. Non aggirare autorizzazione o consumo."
+    },
+    {
+      "id": 5,
+      "slug": "antica-poke-ball",
+      "name": "Antica Poké Ball",
+      "originalEffect": "Tira 3 dadi per la cattura.",
+      "source": "Corebook pp. 98–99,122",
+      "group": "cattura",
+      "column": "effect_definitions_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "version": 1,
+        "trigger": "capture",
+        "effects": [
+          {
+            "kind": "sealDice",
+            "amount": 3
+          }
+        ]
+      },
+      "notes": "Sigillo fisso 3 dadi."
+    },
+    {
+      "id": 6,
+      "slug": "rapid-ball",
+      "name": "Rapid Ball",
+      "originalEffect": "Tira un numero di dadi di cattura pari alla Destrezza del bersaglio, fino a 9 dadi.",
+      "source": "Corebook pp. 98–99,122",
+      "group": "cattura",
+      "column": "effect_definitions_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "version": 1,
+        "trigger": "capture",
+        "effects": [
+          {
+            "kind": "sealDiceFromTargetStat",
+            "stat": "dex",
+            "maxDice": 9
+          }
+        ]
+      },
+      "notes": "Usa punteggio Destrezza del bersaglio fino a 9; non inventare bonus automatici."
+    },
+    {
+      "id": 7,
+      "slug": "peso-ball",
+      "name": "Peso Ball",
+      "originalEffect": "Tira 4 dadi di cattura, più 1 ogni 50 libbre di peso del bersaglio (25 kg nel manuale), fino a 5 dadi extra.",
+      "source": "Corebook pp. 98–99,122",
+      "group": "cattura",
+      "column": "effect_definitions_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "version": 1,
+        "trigger": "capture",
+        "effects": [
+          {
+            "kind": "sealDice",
+            "amount": 4
+          },
+          {
+            "kind": "sealDiceByWeight",
+            "unit": "kg",
+            "per": 25,
+            "amount": 1,
+            "maxBonus": 5
+          }
+        ]
+      },
+      "notes": "Il manuale usa 50 lb/25 kg; conversione tecnica adottata dal dump: 25 kg, non cumulare unità. Se peso non disponibile, richiedere valore Master."
+    },
+    {
+      "id": 8,
+      "slug": "scuro-ball",
+      "name": "Scuro Ball",
+      "originalEffect": "Tira 4 dadi per la cattura. Aggiungi 4 dadi in una grotta e 5 di notte.",
+      "source": "Corebook pp. 98–99,122",
+      "group": "cattura",
+      "column": "effect_definitions_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "version": 1,
+        "trigger": "capture",
+        "effects": [
+          {
+            "kind": "sealDice",
+            "amount": 4
+          },
+          {
+            "kind": "sealDiceIfContext",
+            "context": "cave",
+            "amount": 4
+          },
+          {
+            "kind": "sealDiceIfContext",
+            "context": "night",
+            "amount": 5
+          }
+        ]
+      },
+      "notes": "Caverna e notte possono cumularsi come nel manuale. Notte richiede contesto confermato dal Master, non dedurla da tutta la fase Sera. Non introdurre geolocalizzazione."
+    },
+    {
+      "id": 9,
+      "slug": "velox-ball",
+      "name": "Velox Ball",
+      "originalEffect": "Tira 9 dadi di cattura nel primo round. Sottrai 2 dadi per ogni round successivo.",
+      "source": "Corebook pp. 98–99,122",
+      "group": "cattura",
+      "column": "effect_definitions_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "version": 1,
+        "trigger": "capture",
+        "effects": [
+          {
+            "kind": "sealDiceByRound",
+            "firstRound": 9,
+            "step": -2
+          }
+        ]
+      },
+      "notes": "9 al primo round, −2 per round successivo. Floor tecnico a 0; se 0 il Master gestisce impossibilità di sigillo, nessun dado negativo. Non cambiare tiro lancio."
+    },
+    {
+      "id": 10,
+      "slug": "chic-ball",
+      "name": "Chic Ball",
+      "originalEffect": "Tira 4 dadi per la cattura. Dopo la cattura, la Felicità del Pokémon aumenta di 1.",
+      "source": "Corebook pp. 98–99,122",
+      "group": "cattura",
+      "column": "effect_definitions_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "version": 1,
+        "trigger": "capture",
+        "effects": [
+          {
+            "kind": "sealDice",
+            "amount": 4
+          },
+          {
+            "kind": "captureHappiness",
+            "amount": 1
+          }
+        ]
+      },
+      "notes": "Dopo cattura riuscita +1 al punteggio Felicità ufficiale 0–5, non alla percentuale. Usare valore iniziale valido dalla risoluzione cattura, non inventarlo."
+    },
+    {
+      "id": 320,
+      "slug": "voltmodulo",
+      "name": "Voltmodulo",
+      "originalEffect": "La mossa Tecnobotto diventa di tipo Elettro.",
+      "source": "Corebook p. 504, Tecnobotto",
+      "group": "tecnobotto",
+      "column": "effect_definitions_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "version": 1,
+        "trigger": "held",
+        "effects": [
+          {
+            "kind": "changeMoveType",
+            "moveSlug": "techno-blast",
+            "moveType": "electric",
+            "speciesDex": [
+              649
+            ]
+          }
+        ]
+      },
+      "notes": "Solo Genesect che usa Tecnobotto: cambia il tipo effettivo della mossa, non del Pokémon; rimuovere quando il modulo non è più tenuto. Rispettare ordine di interazione con conversioni di tipo già implementate."
+    },
+    {
+      "id": 321,
+      "slug": "piromodulo",
+      "name": "Piromodulo",
+      "originalEffect": "La mossa Tecnobotto diventa di tipo Fuoco.",
+      "source": "Corebook p. 504, Tecnobotto",
+      "group": "tecnobotto",
+      "column": "effect_definitions_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "version": 1,
+        "trigger": "held",
+        "effects": [
+          {
+            "kind": "changeMoveType",
+            "moveSlug": "techno-blast",
+            "moveType": "fire",
+            "speciesDex": [
+              649
+            ]
+          }
+        ]
+      },
+      "notes": "Solo Genesect che usa Tecnobotto: cambia il tipo effettivo della mossa, non del Pokémon; rimuovere quando il modulo non è più tenuto. Rispettare ordine di interazione con conversioni di tipo già implementate."
+    },
+    {
+      "id": 322,
+      "slug": "gelomodulo",
+      "name": "Gelomodulo",
+      "originalEffect": "La mossa Tecnobotto diventa di tipo Ghiaccio.",
+      "source": "Corebook p. 504, Tecnobotto",
+      "group": "tecnobotto",
+      "column": "effect_definitions_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "version": 1,
+        "trigger": "held",
+        "effects": [
+          {
+            "kind": "changeMoveType",
+            "moveSlug": "techno-blast",
+            "moveType": "ice",
+            "speciesDex": [
+              649
+            ]
+          }
+        ]
+      },
+      "notes": "Solo Genesect che usa Tecnobotto: cambia il tipo effettivo della mossa, non del Pokémon; rimuovere quando il modulo non è più tenuto. Rispettare ordine di interazione con conversioni di tipo già implementate."
+    },
+    {
+      "id": 323,
+      "slug": "idromodulo",
+      "name": "Idromodulo",
+      "originalEffect": "La mossa Tecnobotto diventa di tipo Acqua.",
+      "source": "Corebook p. 504, Tecnobotto",
+      "group": "tecnobotto",
+      "column": "effect_definitions_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "version": 1,
+        "trigger": "held",
+        "effects": [
+          {
+            "kind": "changeMoveType",
+            "moveSlug": "techno-blast",
+            "moveType": "water",
+            "speciesDex": [
+              649
+            ]
+          }
+        ]
+      },
+      "notes": "Solo Genesect che usa Tecnobotto: cambia il tipo effettivo della mossa, non del Pokémon; rimuovere quando il modulo non è più tenuto. Rispettare ordine di interazione con conversioni di tipo già implementate."
+    },
+    {
+      "id": 171,
+      "slug": "mt-base",
+      "name": "MT – Base Move",
+      "originalEffect": "Insegna una mossa di potenza da 1 a 3.",
+      "source": "Corebook p. 126",
+      "group": "insegnamento",
+      "column": "effect_definitions_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "version": 1,
+        "trigger": "teach",
+        "effects": [
+          {
+            "kind": "teachMove",
+            "medium": "tm",
+            "consumeOnLearn": false,
+            "requiresMasterMoveChoice": true,
+            "moveCategories": [
+              "physical",
+              "special"
+            ],
+            "minPower": 1,
+            "maxPower": 3
+          }
+        ]
+      },
+      "notes": "Il manuale lascia al Master quali mosse siano insegnabili. L’oggetto generico non sblocca tutte le mosse della fascia: scegliere/associare una mossa precisa, verificare compatibilità e limite mosse, consumo DT solo a successo. MT riutilizzabile. Non aggiungere un sistema parallelo di apprendimento."
+    },
+    {
+      "id": 172,
+      "slug": "mt-alta-potenza",
+      "name": "MT - Alta Potenza",
+      "originalEffect": "Insegna una mossa di potenza 4 o superiore.",
+      "source": "Corebook p. 126",
+      "group": "insegnamento",
+      "column": "effect_definitions_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "version": 1,
+        "trigger": "teach",
+        "effects": [
+          {
+            "kind": "teachMove",
+            "medium": "tm",
+            "consumeOnLearn": false,
+            "requiresMasterMoveChoice": true,
+            "moveCategories": [
+              "physical",
+              "special"
+            ],
+            "minPower": 4
+          }
+        ]
+      },
+      "notes": "Il manuale lascia al Master quali mosse siano insegnabili. L’oggetto generico non sblocca tutte le mosse della fascia: scegliere/associare una mossa precisa, verificare compatibilità e limite mosse, consumo DT solo a successo. MT riutilizzabile. Non aggiungere un sistema parallelo di apprendimento."
+    },
+    {
+      "id": 173,
+      "slug": "mt-supporto",
+      "name": "MT - Supporto",
+      "originalEffect": "Insegna una mossa di supporto.",
+      "source": "Corebook p. 126",
+      "group": "insegnamento",
+      "column": "effect_definitions_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "version": 1,
+        "trigger": "teach",
+        "effects": [
+          {
+            "kind": "teachMove",
+            "medium": "tm",
+            "consumeOnLearn": false,
+            "requiresMasterMoveChoice": true,
+            "moveCategories": [
+              "support"
+            ]
+          }
+        ]
+      },
+      "notes": "Il manuale lascia al Master quali mosse siano insegnabili. L’oggetto generico non sblocca tutte le mosse della fascia: scegliere/associare una mossa precisa, verificare compatibilità e limite mosse, consumo DT solo a successo. MT riutilizzabile. Non aggiungere un sistema parallelo di apprendimento."
+    },
+    {
+      "id": 174,
+      "slug": "dt-base",
+      "name": "DT – Base Move",
+      "originalEffect": "Insegna una mossa di potenza da 1 a 3. Monouso.",
+      "source": "Corebook p. 126",
+      "group": "insegnamento",
+      "column": "effect_definitions_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "version": 1,
+        "trigger": "teach",
+        "effects": [
+          {
+            "kind": "teachMove",
+            "medium": "tr",
+            "consumeOnLearn": true,
+            "requiresMasterMoveChoice": true,
+            "moveCategories": [
+              "physical",
+              "special"
+            ],
+            "minPower": 1,
+            "maxPower": 3
+          }
+        ]
+      },
+      "notes": "Il manuale lascia al Master quali mosse siano insegnabili. L’oggetto generico non sblocca tutte le mosse della fascia: scegliere/associare una mossa precisa, verificare compatibilità e limite mosse, consumo DT solo a successo. MT riutilizzabile. Non aggiungere un sistema parallelo di apprendimento."
+    },
+    {
+      "id": 175,
+      "slug": "dt-alta-potenza",
+      "name": "DT - Alta Potenza",
+      "originalEffect": "Insegna una mossa di potenza 4 o superiore. Monouso.",
+      "source": "Corebook p. 126",
+      "group": "insegnamento",
+      "column": "effect_definitions_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "version": 1,
+        "trigger": "teach",
+        "effects": [
+          {
+            "kind": "teachMove",
+            "medium": "tr",
+            "consumeOnLearn": true,
+            "requiresMasterMoveChoice": true,
+            "moveCategories": [
+              "physical",
+              "special"
+            ],
+            "minPower": 4
+          }
+        ]
+      },
+      "notes": "Il manuale lascia al Master quali mosse siano insegnabili. L’oggetto generico non sblocca tutte le mosse della fascia: scegliere/associare una mossa precisa, verificare compatibilità e limite mosse, consumo DT solo a successo. MT riutilizzabile. Non aggiungere un sistema parallelo di apprendimento."
+    },
+    {
+      "id": 176,
+      "slug": "dt-supporto",
+      "name": "DT - Supporto",
+      "originalEffect": "Insegna una mossa di supporto. Monouso.",
+      "source": "Corebook p. 126",
+      "group": "insegnamento",
+      "column": "effect_definitions_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "version": 1,
+        "trigger": "teach",
+        "effects": [
+          {
+            "kind": "teachMove",
+            "medium": "tr",
+            "consumeOnLearn": true,
+            "requiresMasterMoveChoice": true,
+            "moveCategories": [
+              "support"
+            ]
+          }
+        ]
+      },
+      "notes": "Il manuale lascia al Master quali mosse siano insegnabili. L’oggetto generico non sblocca tutte le mosse della fascia: scegliere/associare una mossa precisa, verificare compatibilità e limite mosse, consumo DT solo a successo. MT riutilizzabile. Non aggiungere un sistema parallelo di apprendimento."
+    },
+    {
+      "id": 35,
+      "slug": "acqua-fresca",
+      "name": "Acqua Fresca",
+      "originalEffect": "Ripristina fino a 4 PS.",
+      "source": "Corebook p. 121",
+      "group": "bevande",
+      "column": "use_profile_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "target": "either",
+        "effects": [
+          {
+            "type": "healing",
+            "amount": 4,
+            "delayHours": 1,
+            "requiresRest": true,
+            "normalDamageOnly": true,
+            "outsideBattleOnly": true,
+            "requireConscious": true
+          }
+        ]
+      },
+      "notes": "Contratto proposto, non quello già pubblicato. Riposo confermato dal Master, niente cura automatica per semplice avanzamento; niente risveglio, danni letali esclusi, monouso. Il vecchio ramo drink deve fare fallback esclusivo."
+    },
+    {
+      "id": 36,
+      "slug": "gassosa",
+      "name": "Gassosa",
+      "originalEffect": "Ripristina fino a 5 PS.",
+      "source": "Corebook p. 121",
+      "group": "bevande",
+      "column": "use_profile_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "target": "either",
+        "effects": [
+          {
+            "type": "healing",
+            "amount": 5,
+            "delayHours": 1,
+            "requiresRest": true,
+            "normalDamageOnly": true,
+            "outsideBattleOnly": true,
+            "requireConscious": true
+          }
+        ]
+      },
+      "notes": "Contratto proposto, non quello già pubblicato. Riposo confermato dal Master, niente cura automatica per semplice avanzamento; niente risveglio, danni letali esclusi, monouso. Il vecchio ramo drink deve fare fallback esclusivo."
+    },
+    {
+      "id": 37,
+      "slug": "lemonsoda",
+      "name": "Lemonsoda",
+      "originalEffect": "Ripristina fino a 6 PS.",
+      "source": "Corebook p. 121",
+      "group": "bevande",
+      "column": "use_profile_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "target": "either",
+        "effects": [
+          {
+            "type": "healing",
+            "amount": 6,
+            "delayHours": 1,
+            "requiresRest": true,
+            "normalDamageOnly": true,
+            "outsideBattleOnly": true,
+            "requireConscious": true
+          }
+        ]
+      },
+      "notes": "Contratto proposto, non quello già pubblicato. Riposo confermato dal Master, niente cura automatica per semplice avanzamento; niente risveglio, danni letali esclusi, monouso. Il vecchio ramo drink deve fare fallback esclusivo."
+    },
+    {
+      "id": 38,
+      "slug": "latte-momu",
+      "name": "Latte Momu",
+      "originalEffect": "Ripristina fino a 8 PS.",
+      "source": "Corebook p. 121",
+      "group": "bevande",
+      "column": "use_profile_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "target": "either",
+        "effects": [
+          {
+            "type": "healing",
+            "amount": 8,
+            "delayHours": 1,
+            "requiresRest": true,
+            "normalDamageOnly": true,
+            "outsideBattleOnly": true,
+            "requireConscious": true
+          }
+        ]
+      },
+      "notes": "Contratto proposto, non quello già pubblicato. Riposo confermato dal Master, niente cura automatica per semplice avanzamento; niente risveglio, danni letali esclusi, monouso. Il vecchio ramo drink deve fare fallback esclusivo."
+    },
+    {
+      "id": 39,
+      "slug": "succo-di-bacca",
+      "name": "Succo di Bacca",
+      "originalEffect": "Ripristina fino a 2 PS.",
+      "source": "Corebook p. 121",
+      "group": "bevande",
+      "column": "use_profile_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "target": "either",
+        "effects": [
+          {
+            "type": "healing",
+            "amount": 2,
+            "delayHours": 1,
+            "requiresRest": true,
+            "normalDamageOnly": true,
+            "outsideBattleOnly": true,
+            "requireConscious": true
+          }
+        ]
+      },
+      "notes": "Contratto proposto, non quello già pubblicato. Riposo confermato dal Master, niente cura automatica per semplice avanzamento; niente risveglio, danni letali esclusi, monouso. Il vecchio ramo drink deve fare fallback esclusivo."
+    },
+    {
+      "id": 45,
+      "slug": "cioccolato",
+      "name": "Cioccolato",
+      "originalEffect": "Ripristina fino a 1 PS.",
+      "source": "Corebook p. 121",
+      "group": "cure_ps",
+      "column": "use_profile_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "target": "either",
+        "effects": [
+          {
+            "type": "healing",
+            "amount": 1,
+            "outsideBattleOnly": true,
+            "requireConscious": true
+          }
+        ]
+      },
+      "notes": "Fino a 1 PS. Il manuale non specifica esplicitamente ferite letali in questa sezione per il cioccolato: in assenza di supporto lasciarle al Master. Consumo come dolce possibile anche da sano; non garantire +1 Felicità."
+    },
+    {
+      "id": 55,
+      "slug": "baccarancia",
+      "name": "Baccarancia",
+      "originalEffect": "Cura 1 punto di danno.",
+      "source": "Corebook p. 119",
+      "group": "cure_ps",
+      "column": "use_profile_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "target": "pokemon",
+        "effects": [
+          {
+            "type": "healing",
+            "amount": 1,
+            "requireConscious": true,
+            "normalDamageOnly": true
+          }
+        ]
+      },
+      "notes": "Cura 1 danno. Mantieni ramo bacche in lotta; quando tenuta si attiva sotto metà PS arrotondata per difetto; un solo consumo. Possibile consumo come premio anche da sano."
+    },
+    {
+      "id": 56,
+      "slug": "baccacedro",
+      "name": "Baccacedro",
+      "originalEffect": "Cura 3 punti di danno.",
+      "source": "Corebook p. 119",
+      "group": "cure_ps",
+      "column": "use_profile_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "target": "pokemon",
+        "effects": [
+          {
+            "type": "healing",
+            "amount": 3,
+            "maxLethalDamageHealed": 1,
+            "requireConscious": true
+          }
+        ]
+      },
+      "notes": "Cura 3 danni, incluso al massimo 1 letale. Il motore deve conoscere ferite normali/letali o richiedere scelta Master; non assumere che 3 PS equivalgano a 3 ferite letali. Mantieni ramo bacche in lotta e soglia."
+    },
+    {
+      "id": 32,
+      "slug": "revitalizzante",
+      "name": "Revitalizzante",
+      "originalEffect": "Il Pokémon riprende conoscenza e recupera 1 PS.",
+      "source": "Corebook p. 120",
+      "group": "risveglio",
+      "column": "use_profile_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "target": "either",
+        "effects": [
+          {
+            "type": "revive",
+            "mode": "oneHp",
+            "outsideBattleOnly": false
+          }
+        ]
+      },
+      "notes": "Ripristina coscienza di un bersaglio svenuto e PS secondo modalità. Distinto da healing e pozioni; preservare gestione ferite e regole round/lotta. Vitalerba e Miele Max non sono una semplice pozione. Non consumare due volte; mantenere eventuale ramo esistente come fallback esclusivo."
+    },
+    {
+      "id": 33,
+      "slug": "revitalizzante-max",
+      "name": "Revitalizzante Max",
+      "originalEffect": "Il Pokémon riprende conoscenza e recupera tutti i PS.",
+      "source": "Corebook p. 120",
+      "group": "risveglio",
+      "column": "use_profile_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "target": "either",
+        "effects": [
+          {
+            "type": "revive",
+            "mode": "fullHp",
+            "outsideBattleOnly": false
+          }
+        ]
+      },
+      "notes": "Ripristina coscienza di un bersaglio svenuto e PS secondo modalità. Distinto da healing e pozioni; preservare gestione ferite e regole round/lotta. Vitalerba e Miele Max non sono una semplice pozione. Non consumare due volte; mantenere eventuale ramo esistente come fallback esclusivo."
+    },
+    {
+      "id": 34,
+      "slug": "vitalerba",
+      "name": "Vitalerba",
+      "originalEffect": "Il Pokémon riprende conoscenza e recupera tutti i PS.",
+      "source": "Corebook p. 120",
+      "group": "risveglio",
+      "column": "use_profile_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "target": "either",
+        "effects": [
+          {
+            "type": "revive",
+            "mode": "fullHp",
+            "outsideBattleOnly": false
+          }
+        ]
+      },
+      "notes": "Ripristina coscienza di un bersaglio svenuto e PS secondo modalità. Distinto da healing e pozioni; preservare gestione ferite e regole round/lotta. Vitalerba e Miele Max non sono una semplice pozione. Non consumare due volte; mantenere eventuale ramo esistente come fallback esclusivo."
+    },
+    {
+      "id": 44,
+      "slug": "miele-max",
+      "name": "Miele Max",
+      "originalEffect": "Il Pokémon riprende conoscenza e recupera tutti i PS.",
+      "source": "Corebook p. 121",
+      "group": "risveglio",
+      "column": "use_profile_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "target": "pokemon",
+        "effects": [
+          {
+            "type": "revive",
+            "mode": "fullHp",
+            "outsideBattleOnly": true
+          }
+        ]
+      },
+      "notes": "Ripristina coscienza di un bersaglio svenuto e PS secondo modalità. Distinto da healing e pozioni; preservare gestione ferite e regole round/lotta. Vitalerba e Miele Max non sono una semplice pozione. Non consumare due volte; mantenere eventuale ramo esistente come fallback esclusivo."
+    },
+    {
+      "id": 41,
+      "slug": "radicenergia",
+      "name": "Radicenergia",
+      "originalEffect": "Contiene 14 unità curative.",
+      "source": "Corebook p. 120",
+      "group": "erbe_a_dosi",
+      "column": "use_profile_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "target": "either",
+        "effects": [
+          {
+            "type": "healingUnits",
+            "capacity": 14
+          }
+        ]
+      },
+      "notes": "Proposta tecnica per unità curative; utilizzare il gestore a dosi già presente, non duplicarlo. Radicenergia può essere mangiata intera o lavorata con Medicina; nessun nuovo crafting. Gusto sgradito: Felicità valutata dal Master, non malus automatico."
+    },
+    {
+      "id": 42,
+      "slug": "rimedio",
+      "name": "Rimedio",
+      "originalEffect": "Contiene 4 unità curative.",
+      "source": "Corebook p. 120",
+      "group": "erbe_a_dosi",
+      "column": "use_profile_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "target": "either",
+        "effects": [
+          {
+            "type": "healingUnits",
+            "capacity": 4
+          }
+        ]
+      },
+      "notes": "Proposta tecnica per unità curative; utilizzare il gestore a dosi già presente, non duplicarlo. Radicenergia può essere mangiata intera o lavorata con Medicina; nessun nuovo crafting. Gusto sgradito: Felicità valutata dal Master, non malus automatico."
+    },
+    {
+      "id": 191,
+      "slug": "repellente-pokemon",
+      "name": "Repellente Pokémon",
+      "originalEffect": "Tiene lontani i Pokémon per 8 ore.",
+      "source": "Corebook p. 117",
+      "group": "esplorazione",
+      "column": "use_profile_json",
+      "status": "requires_engine_support",
+      "profile": {
+        "target": "trainer",
+        "effects": [
+          {
+            "type": "campaignFlag",
+            "flag": "repelWildPokemon",
+            "delayHours": 0,
+            "durationHours": 8
+          }
+        ]
+      },
+      "notes": "La maggior parte dei selvatici evita il repellente per circa 8 ore. Mostrare al Master flag e scadenza, non garantire immunità da incontri né introdurre un motore di esplorazione."
+    }
+  ]
+}

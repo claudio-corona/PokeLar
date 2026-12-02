@@ -1,5 +1,5 @@
 import {CampaignTimePanel} from './CampaignTime';
-import { ItemEffectEditor } from './ItemEffects';
+import { ItemEffectEditor, HeldEffectEditor } from './ItemEffects';
 import { TypeMatchupSummary } from './TypeMatchupSummary';
 import { apiRequest } from '../services/apiClient';
 import { BattleControl } from './battle/BattleControl';
@@ -547,10 +547,11 @@ function ResourceEditor({ resource, trainers, onSaved, trainerId, openRecord, wi
         : <FieldGroup title={resource.label}>
             <RecordFields data={Object.fromEntries(Object.entries(draft).filter(([key]) => linksPokemon && draft.pokemonId
                 ? ['dexLevel', 'contextNotes', 'levelStatus'].includes(key)
-                : !['id', 'dbId', 'trainerId', 'loot', 'lastUpdated', 'itemId', 'pokemonId', 'pokemon', 'key', 'useProfile', 'medicine', 'campaignEffects'].includes(key)))}
+                : !['id', 'dbId', 'trainerId', 'loot', 'lastUpdated', 'itemId', 'pokemonId', 'pokemon', 'key', 'useProfile', 'effectDefinitions', 'medicine', 'campaignEffects'].includes(key)))}
               onChange={(value) => setDraft({ ...draft, ...value })} />
           </FieldGroup>}
       {resource.label === 'Strumenti' && draft.medicine && <p className="text-sm">Medicinale regolamentato · {draft.medicine.note ?? (draft.medicine.capacity ? draft.medicine.capacity+' unità per flacone' : 'Cura delle condizioni previste dal regolamento')}</p>}
+      {resource.label === 'Strumenti' && <HeldEffectEditor value={draft.effectDefinitions} change={effectDefinitions=>setDraft({...draft,effectDefinitions})}/>}
       {resource.label === 'Strumenti' && !draft.medicine && <ItemEffectEditor value={draft.useProfile} change={useProfile => setDraft({...draft,useProfile})} />}
       {resource.label !== 'Pokémon' && uploadFields}
       {resource.label === 'Luoghi' && selected?.id && <div className="space-y-2">

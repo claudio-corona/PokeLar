@@ -379,10 +379,10 @@ export function ProgressionRulesPanel() {
       <option value="separate_hp_limit">Separata · PS Pokémon dall’attributo col limite più alto</option>
     </select></label>
     <details className={`${silphPanel} p-3`}>
-      <summary className="cursor-pointer">Compatibilità MT e TR verificata dal Master</summary>
+      <summary className="cursor-pointer">Compatibilità MT e DT (TR) verificata dal Master</summary>
       <div className="mt-2 flex flex-wrap gap-2">
         <select className={field} aria-label="Supporto" value={draft.type} onChange={(e) => setDraft({...draft,type:e.target.value as TechnicalRule['type']})}>
-          <option>MT</option><option>TR</option>
+          <option>MT</option><option value="TR">DT (TR)</option>
         </select>
         {([['speciesId','Specie'],['itemId','Strumento'],['moveId','Mossa']] as const).map(([key,label]) => <select key={key} className={field}
           aria-label={label} value={draft[key]} onChange={(e) => setDraft({...draft,[key]:Number(e.target.value)})}>

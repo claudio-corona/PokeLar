@@ -1,0 +1,136 @@
+{
+  "capture": {
+    "guaranteedSeal": [
+      {
+        "kind": "guaranteedSeal"
+      }
+    ],
+    "sealDice": [
+      {
+        "kind": "sealDice",
+        "amount": 3
+      },
+      {
+        "kind": "sealDice",
+        "amount": 4
+      },
+      {
+        "kind": "sealDice",
+        "amount": 4
+      },
+      {
+        "kind": "sealDice",
+        "amount": 4
+      }
+    ],
+    "sealDiceFromTargetStat": [
+      {
+        "kind": "sealDiceFromTargetStat",
+        "stat": "dex",
+        "maxDice": 9
+      }
+    ],
+    "sealDiceByWeight": [
+      {
+        "kind": "sealDiceByWeight",
+        "unit": "kg",
+        "per": 25,
+        "amount": 1,
+        "maxBonus": 5
+      }
+    ],
+    "sealDiceIfContext": [
+      {
+        "kind": "sealDiceIfContext",
+        "context": "cave",
+        "amount": 4
+      },
+      {
+        "kind": "sealDiceIfContext",
+        "context": "night",
+        "amount": 5
+      }
+    ],
+    "sealDiceByRound": [
+      {
+        "kind": "sealDiceByRound",
+        "firstRound": 9,
+        "step": -2
+      }
+    ],
+    "captureHappiness": [
+      {
+        "kind": "captureHappiness",
+        "amount": 1
+      }
+    ]
+  },
+  "teach": {
+    "teachMove": [
+      {
+        "kind": "teachMove",
+        "medium": "tm",
+        "consumeOnLearn": false,
+        "requiresMasterMoveChoice": true,
+        "moveCategories": [
+          "physical",
+          "special"
+        ],
+        "minPower": 1,
+        "maxPower": 3
+      },
+      {
+        "kind": "teachMove",
+        "medium": "tm",
+        "consumeOnLearn": false,
+        "requiresMasterMoveChoice": true,
+        "moveCategories": [
+          "physical",
+          "special"
+        ],
+        "minPower": 4
+      },
+      {
+        "kind": "teachMove",
+        "medium": "tm",
+        "consumeOnLearn": false,
+        "requiresMasterMoveChoice": true,
+        "moveCategories": [
+          "support"
+        ]
+      },
+      {
+        "kind": "teachMove",
+        "medium": "tr",
+        "consumeOnLearn": true,
+        "requiresMasterMoveChoice": true,
+        "moveCategories": [
+          "physical",
+          "special"
+        ],
+        "minPower": 1,
+        "maxPower": 3
+      },
+      {
+        "kind": "teachMove",
+        "medium": "tr",
+        "consumeOnLearn": true,
+        "requiresMasterMoveChoice": true,
+        "moveCategories": [
+          "physical",
+          "special"
+        ],
+        "minPower": 4
+      },
+      {
+        "kind": "teachMove",
+        "medium": "tr",
+        "consumeOnLearn": true,
+        "requiresMasterMoveChoice": true,
+        "moveCategories": [
+          "support"
+        ]
+      }
+    ]
+  }
+}

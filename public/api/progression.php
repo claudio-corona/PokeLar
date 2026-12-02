@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/item_triggers.php';
 
 const POKELAR_RANKS = [
     ['name'=>'Starter',  'attributes'=>0,  'social'=>0,  'skills'=>5,  'skillCap'=>1, 'targets'=>1,  'rankCost'=>null, 'retrainCost'=>1],
@@ -503,6 +504,7 @@ function pokelar_pokemon_derived(array $pokemon, array $species, string $mode): 
 {
     $traits = pokelar_pokemon_traits($pokemon, $species);
     $baseHp = $species['base_hp'] ?? $pokemon['hp_base'] ?? null;
+    if ($baseHp!==null) $baseHp+=(int)($pokemon['_campaignDerived']['baseHp'] ?? 0);
     $derived = pokelar_derived($traits['attributes'],$traits['skills'],$pokemon['rank_label'], $baseHp === null ? null : (int) $baseHp,$mode);
     if ($mode === 'separate_hp_limit' && $derived['maxHp'] !== null) {
         $limits = pokelar_json_decode_array($pokemon['attr_limits_json'] ?? null) + pokelar_json_decode_array($species['attr_limits_json'] ?? null);
@@ -514,6 +516,10 @@ function pokelar_pokemon_derived(array $pokemon, array $species, string $mode): 
     }
     $bonus = pokelar_alpha_hp_bonus(pokelar_json_decode_array($pokemon['battle_profile_json'] ?? null));
     if ($derived['maxHp'] !== null && $bonus) $derived['maxHp'] = max(1,$derived['maxHp']) + $bonus;
+    foreach (['defense','specialDefense'] as $stat) {
+        if ($derived[$stat]!==null) $derived[$stat]+=(int)($pokemon['_campaignDerived'][$stat] ?? 0);
+    }
+    if ($derived['maxWill']!==null) $derived['maxWill']+=(int)($pokemon['_campaignDerived']['willMax'] ?? 0);
     return $derived;
 }
 
@@ -629,12 +635,16 @@ function pokelar_technical_moves(PDO $pdo, array $pokemon): array
     foreach ($settings['technicalMoves'] ?? [] as $entry) {
         if (!is_array($entry) || (int) ($entry['speciesId'] ?? 0) !== (int) $pokemon['species_id'] ||
              !in_array($entry['type'] ?? null,['MT','TR'],true)) continue;
-        $q = $pdo->prepare('SELECT i.id,i.item_name,m.name_it FROM trainer_inventory i JOIN moves m ON m.id=?
+        $q = $pdo->prepare('SELECT i.id,i.item_id,i.item_name,m.name_it,m.category,m.power FROM trainer_inventory i JOIN moves m ON m.id=?
             WHERE i.trainer_id=? AND i.item_id=? AND i.quantity>0');
         $q->execute([(int) ($entry['moveId'] ?? 0),$pokemon['trainer_id'],(int) ($entry['itemId'] ?? 0)]);
-        foreach ($q->fetchAll() as $row) $result[] = [
+        foreach ($q->fetchAll() as $row) {
+            $profile=pokelar_item_trigger_profile($pdo,$row['item_id']!==null ? (int)$row['item_id'] : null,'teach');
+            if (!pokelar_item_teach_allowed($profile,$row,$entry['type'])) continue;
+            $result[] = [
             'id'=>(int) $row['id'],'moveId'=>(int) $entry['moveId'],'name'=>$row['name_it'],'itemName'=>$row['item_name'],'type'=>$entry['type'],'cost'=>5,
         ];
+        }
     }
     return $result;
 }
@@ -707,6 +717,11 @@ function pokelar_handle_progression(PDO $pdo, array $cfg, string $method, string
                     $verify->execute([$entry['itemId'],$entry['moveId'],$entry['speciesId']]);
                     $key = implode(':',[$entry['speciesId'],$entry['itemId'],$entry['moveId']]);
                     if (!$verify->fetchColumn() || isset($seen[$key])) pokelar_json(400,['ok'=>false,'error'=>'Compatibilità duplicata o voce di catalogo assente.']);
+                    $profile=pokelar_item_trigger_profile($pdo,$entry['itemId'],'teach');
+                    if ($profile) {
+                        $moveCheck=$pdo->prepare('SELECT category,power FROM moves WHERE id=?');$moveCheck->execute([$entry['moveId']]);
+                        if (!pokelar_item_teach_allowed($profile,$moveCheck->fetch(),$entry['type'])) pokelar_json(400,['ok'=>false,'error'=>'Categoria, Potenza o supporto non compatibile con il profilo MT/DT.']);
+                    }
                     $seen[$key] = true;
                 }
             }

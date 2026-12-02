@@ -645,6 +645,7 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
   const [captureEscapeDifficulty,setCaptureEscapeDifficulty] = useState(1);
   const [captureBroken,setCaptureBroken] = useState(false);
   const [capturePool,setCapturePool] = useState(4);
+  const [captureNight,setCaptureNight]=useState(false),[captureCave,setCaptureCave]=useState(false),[captureWeightKg,setCaptureWeightKg]=useState(0);
   const [captureDifficulty,setCaptureDifficulty] = useState(1);
   const [seal,setSeal] = useState<Roll>({...emptyRoll,mode:'digital',successes:undefined,formula:'Efficacia del sigillo'});
   const [reserve,setReserve] = useState(true);
@@ -679,9 +680,18 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
   const passed = action?.roll?.passed === true && !action.fieldByTarget?.[target]?.missed;
   const capture = action?.capture;
   const isCapture = action?.kind === 'capture';
-  const sealRoll = {...seal,pool:capture?.pool ?? capturePool,difficulty:capture?.difficulty ?? captureDifficulty,automatic:capture?.bonus ?? 0};
+  const structuredPool=capture?.itemProfile?.effects.reduce((pool,e)=>{
+    if(e.kind==='sealDice') return pool+(e.amount ?? 0);
+    if(e.kind==='sealDiceFromTargetStat') return pool+Math.min(e.maxDice ?? 9,capture.targetDex ?? 0);
+    if(e.kind==='sealDiceByWeight') return pool+Math.min(e.maxBonus ?? 5,Math.floor((capture.targetWeightKg ?? captureWeightKg)/(e.per ?? 25))*(e.amount ?? 1));
+    if(e.kind==='sealDiceIfContext') return pool+((e.context==='night' ? captureNight : captureCave) ? e.amount ?? 0 : 0);
+    if(e.kind==='sealDiceByRound') return pool+Math.max(0,(e.firstRound ?? 9)+((capture.round ?? 1)-1)*(e.step ?? -2));
+    return pool;
+  },0);
+  const guaranteedSeal=capture?.itemProfile?.effects.some(e=>e.kind==='guaranteedSeal');
+  const sealRoll = {...seal,pool:structuredPool ?? capture?.pool ?? capturePool,difficulty:capture?.difficulty ?? captureDifficulty,automatic:capture?.bonus ?? 0};
   const needsSeal = isCapture && action.roll?.passed && !captureDefended;
-  const canConfirm = isCapture ? Boolean(action.roll) && (!needsSeal || isRollReady(sealRoll)) : !isMove || Boolean(target) && !needsPrecision && passed && !awaitingDefense && (support || response?.passed || Boolean(staged));
+  const canConfirm = isCapture ? Boolean(action.roll) && (!needsSeal || guaranteedSeal || isRollReady(sealRoll)) : !isMove || Boolean(target) && !needsPrecision && passed && !awaitingDefense && (support || response?.passed || Boolean(staged));
   const victim = battle.state.participants.find((entry) => entry.key === target)?.pokemon;
   const special = ['special','speciale'].includes(action?.move?.category?.toLowerCase() ?? '');
   const field = action?.fieldByTarget?.[target];
@@ -707,7 +717,7 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
     effectOverride:effect === '' ? undefined : effect === 'immune' ? effect : Number(effect),
   });
   const resolve = (decision: string) => run('resolve',{pendingId:action?.id,key:source,label,note,targetKey:target,
-    public:publicEvent,countsAction:counts,consume,reserve,activateHealing,absorbHealing,counterAbsorbHealing,contactDice,counterContactDice,holdBackDamage,skipAdditionalEffects,forceWithdraw,drainTarget,applyOblivious:field?.oblivious && applyOblivious,captureDefended,captureBroken,capturePool,captureDifficulty,captureEscape,captureEscapePool,captureEscapeDifficulty,
+    public:publicEvent,countsAction:counts,consume,reserve,activateHealing,absorbHealing,counterAbsorbHealing,contactDice,counterContactDice,holdBackDamage,skipAdditionalEffects,forceWithdraw,drainTarget,applyOblivious:field?.oblivious && applyOblivious,captureDefended,captureBroken,capturePool,captureDifficulty,captureNight,captureCave,captureWeightKg,captureEscape,captureEscapePool,captureEscapeDifficulty,
     captureRoll:needsSeal ? sealRoll : undefined,
     damage:isMove || damage==='' ? undefined : Number(damage),damageSource:damageSource || undefined,heal:heal==='' ? undefined : Number(heal),
     decision,
@@ -726,6 +736,7 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
       {action?.note && <p className="text-xs text-slate-300">{action.note}</p>}
       {!action && <label className="block text-xs">Combattente<select className={masterField} value={source} onChange={(e) => setSource(e.target.value)}>
         <option value="">Evento di campo</option>{battle.state.participants.map((entry) => <option key={entry.key} value={entry.key}>{entry.name}</option>)}</select></label>}
+      {action?.heldResolutionNote && <p className="text-xs text-amber-200">{action.heldResolutionNote}</p>}
       {!isDeployment && !defensive && !isCapture && <label className="block text-xs">Bersaglio<select className={masterField} value={target} onChange={(e) => setTarget(e.target.value)}>
         <option value="">Nessun bersaglio</option>{battle.state.participants.filter((entry) => entry.pokemonId && (!isMove || !action.targets.length || action.targets.includes(entry.key))).map((entry) =>
           <option key={entry.key} value={entry.key}>{entry.name}</option>)}</select></label>}
@@ -847,9 +858,11 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
         </label>}
         {needsSeal && <>
           <p className="text-xs text-slate-300">{capture?.knockedOut ? 'Bersaglio svenuto · nessun bonus' : `Bonus per PS e stati · +${capture?.bonus ?? 0} successi`}</p>
-          {capture?.pool == null && <label className="text-xs">Dadi della Ball personalizzata<input className={masterField} type="number" min={1} max={9} value={capturePool} onChange={(e) => setCapturePool(Number(e.target.value))} /></label>}
+          {!capture?.itemProfile && capture?.pool == null && <label className="text-xs">Dadi della Ball personalizzata<input className={masterField} type="number" min={1} max={9} value={capturePool} onChange={(e) => setCapturePool(Number(e.target.value))} /></label>}
           {capture?.difficulty == null && <label className="text-xs">Soglia di cattura scelta dal Master<input className={masterField} type="number" min={1} max={100} value={captureDifficulty} onChange={(e) => setCaptureDifficulty(Number(e.target.value))} /></label>}
-          <RollEditor title="2 · Tiro del sigillo" roll={sealRoll} onChange={setSeal} fixedPool fixedDifficulty={sealRoll.difficulty} requireSuccesses damage />
+          {capture?.itemProfile?.effects.some(e=>e.kind==='sealDiceIfContext') && <div className="flex gap-3 text-xs"><label><input type="checkbox" checked={captureNight} onChange={e=>setCaptureNight(e.target.checked)}/> Notte confermata dal Master</label><label><input type="checkbox" checked={captureCave} onChange={e=>setCaptureCave(e.target.checked)}/> Caverna confermata dal Master</label></div>}
+          {capture?.itemProfile?.effects.some(e=>e.kind==='sealDiceByWeight') && capture.targetWeightKg==null && <label>Peso confermato dal Master (kg)<input className={masterField} type="number" min={0} value={captureWeightKg} onChange={e=>setCaptureWeightKg(Number(e.target.value))}/></label>}
+          {guaranteedSeal ? <p>Master Ball · sigillo garantito dopo un lancio valido.</p> : <RollEditor title="2 · Tiro del sigillo" roll={sealRoll} onChange={setSeal} fixedPool fixedDifficulty={sealRoll.difficulty} requireSuccesses damage />}
           {capture?.runAway && !capture.knockedOut && <>
             <label className="flex items-center gap-2 text-xs">
               <input type="checkbox" checked={captureEscape} onChange={(e) => setCaptureEscape(e.target.checked)} /> Fugafacile · prova di fuga dopo il sigillo

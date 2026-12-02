@@ -2,6 +2,8 @@
 declare(strict_types=1);
 require_once __DIR__.'/item_medicine.php';
 require_once __DIR__.'/campaign_time.php';
+require_once __DIR__.'/item_vitamins.php';
+require_once __DIR__.'/item_use_rules.php';
 
 // The profile belongs to the catalog entry. Inventory copies only hold stock and doses.
 function pokelar_item_profile_core(mixed $profile): ?array
@@ -44,10 +46,18 @@ function pokelar_item_profile_core(mixed $profile): ?array
 function pokelar_item_profile(mixed $profile): ?array
 {
     if ($profile===null) return null;
+    if (($profile['rule'] ?? null)==='rareCandy') {
+        $expected=['target'=>'pokemon','rule'=>'rareCandy','choose'=>'one_attribute_or_trait','amount'=>1,
+            'duration'=>'permanent','replacePrevious'=>true,'allowBeyondLimit'=>true,'stackWithVitamins'=>true,'progressionCost'=>0];
+        foreach ($expected as $key=>$value) if (($profile[$key] ?? null)!==$value) throw new DomainException('Profilo Caramella Rara non supportato.');
+        return $expected;
+    }
     if (!is_array($profile) || !in_array($profile['target'] ?? '',['trainer','pokemon','either'],true) ||
         !is_array($profile['effects'] ?? null) || !array_is_list($profile['effects']) || !$profile['effects']) throw new DomainException('Profilo non valido.');
     $effects=[];
     foreach ($profile['effects'] as $effect) {
+        if (!is_array($effect)) throw new DomainException('Effetto non valido.');
+        if ($guarded=pokelar_item_guarded_effect($effect)) {$effects[]=$guarded;continue;}
         $delay=$effect['delayHours'] ?? 0;
         $duration=$effect['durationHours'] ?? null;
         if (!is_int($delay) || $delay<0 || ($duration!==null && (!is_int($duration) || $duration<1))) throw new DomainException('Ritardo o durata non validi.');
@@ -57,13 +67,20 @@ function pokelar_item_profile(mixed $profile): ?array
             if ($type==='permanentTrait' && $duration!==null) throw new DomainException('Un incremento permanente non ha scadenza.');
             $value=['type'=>$type];
             if ($type!=='satiety') {
-                if (!in_array($effect['stat'] ?? '',['str','dex','vit','spe','ins','tough','cool','beauty','cute','clever'],true) ||
+                if (!in_array($effect['stat'] ?? '',['str','dex','vit','spe','ins','tough','cool','beauty','cute','clever',...($type==='campaignTrait' ? POKELAR_VITAMIN_TRAITS : [])],true) ||
                     !is_int($effect['amount'] ?? null) || !$effect['amount'] || ($type==='permanentTrait' && $effect['amount']<1)) throw new DomainException('Parametro o quantità non validi.');
                 $value+=['stat'=>$effect['stat'],'amount'=>$effect['amount']];
             }
         } else {
             if ($duration!==null || ($type==='trait' && $delay>0)) throw new DomainException('Durata non supportata per questo effetto. Usa un modificatore di campagna.');
             $value=pokelar_item_profile_core(['target'=>$profile['target'],'effects'=>[$effect]])['effects'][0];
+        }
+        if (array_key_exists('respectAttributeLimit',$effect)) {
+            if ($type!=='campaignTrait' || !is_bool($effect['respectAttributeLimit'])) throw new DomainException('Limite attributo non valido.');
+            $value['respectAttributeLimit']=$effect['respectAttributeLimit'];
+        }
+        if ($type==='campaignTrait' && in_array($value['stat'],POKELAR_VITAMIN_TRAITS,true) && $profile['target']!=='pokemon') {
+            throw new DomainException('Questo parametro è disponibile soltanto sui Pokémon.');
         }
         if ($delay || array_key_exists('delayHours',$effect)) $value['delayHours']=$delay;
         if ($duration!==null || array_key_exists('durationHours',$effect)) $value['durationHours']=$duration;
@@ -74,7 +91,7 @@ function pokelar_item_profile(mixed $profile): ?array
 
 function pokelar_item_temporal(array $effect): bool
 {
-    return ($effect['delayHours'] ?? 0)>0 || in_array($effect['type'],['campaignTrait','satiety'],true);
+    return ($effect['delayHours'] ?? 0)>0 || in_array($effect['type'],['campaignTrait','satiety','rareCandy','campaignFlag','restHealing'],true);
 }
 
 function pokelar_item_catalog_join(): string
@@ -105,6 +122,27 @@ function pokelar_apply_item_effects(PDO $pdo, array $profile, array $row, bool $
     $updates = [];
     $manual = [];
     foreach ($profile['effects'] as $effect) {
+        if ($effect['type']==='revive') {
+            if ((int)$row['hp_current']!==0) throw new DomainException('Il destinatario deve essere svenuto.');
+            if ($battle!==null && !empty($effect['outsideBattleOnly'])) throw new DomainException('Questo risveglio si usa fuori lotta.');
+            $max=(int)($limits['maxHp'] ?? $row['hp_max']);
+            $value=$effect['mode']==='fullHp' ? $max : 1;
+            $updates['hp_current']=$row['hp_current']=$value;
+            $changes[]='Risveglio · HP 0 → '.$value;
+            continue;
+        }
+        if ($effect['type']==='healing' && (!empty($effect['requireConscious']) || !empty($effect['normalDamageOnly']) || isset($effect['maxLethalDamageHealed']))) {
+            if (!empty($effect['requireConscious']) && (int)$row['hp_current']<=0) throw new DomainException('Lo strumento non risveglia un bersaglio svenuto.');
+            if ($battle!==null && !empty($effect['outsideBattleOnly'])) throw new DomainException('Questo alimento si usa fuori lotta.');
+            if ($battle!==null && $participant) {
+                $missing=max(0,($limits['maxHp'] ?? $row['hp_max'])-(int)$row['hp_current']);
+                $lethal=min($missing,$battle['combatEffects'][$participant['key']]['lethalHp'] ?? 0);
+                $normal=$missing-$lethal;
+                $allowed=min($lethal,$effect['maxLethalDamageHealed'] ?? 0);
+                $effect['amount']=min($effect['amount'],$normal+$allowed);
+            }
+            if ((int)$row['hp_current']>=($limits['maxHp'] ?? $row['hp_max'])) { $manual[]='Consumo come premio · nessuna cura necessaria';continue; }
+        }
         if ($effect['type'] === 'permanentTrait') {
             pokelar_campaign_permanent($pdo,$row,$pokemon,$effect);
             $changes[]='Incremento permanente validato dalla progressione';
@@ -215,14 +253,27 @@ function pokelar_use_item(PDO $pdo, array $actor, array $body): array
             if ((bool) $old['manual_wounds'] !== $manual || (int) $old['units'] !== $count || (int) $old['inventory_id'] !== $inventory || (int) $old['pokemon_id'] !== (int) $pokemon) {
                 throw new DomainException('Richiesta già utilizzata per un altro bersaglio o strumento.');
             }
+            if (pokelar_campaign_ready($pdo)) {
+                $choice=$pdo->prepare("SELECT effect_json FROM campaign_item_effects WHERE trainer_id=? AND request_id=? AND JSON_UNQUOTE(JSON_EXTRACT(effect_json,'$.type'))='rareCandy'");
+                $choice->execute([$trainer,$key]);
+                if ($snapshot=$choice->fetchColumn()) {
+                    if ((json_decode($snapshot,true)['stat'] ?? null)!==($body['rareStat'] ?? null)) throw new DomainException('La scelta della richiesta è cambiata.');
+                }
+            }
             $result = json_decode($old['result_json'], true, 512, JSON_THROW_ON_ERROR);
         } else {
             $item = pokelar_locked_use_item($pdo,$trainer,$inventory);
-            $medicine = $item ? pokelar_item_medicine($item['item_name']) : null;
             $configured = $item ? pokelar_item_use_profile($item) : null;
+            $medicine = pokelar_item_dose_medicine($configured) ?? ($item ? pokelar_item_medicine($item['item_name']) : null);
+            if ($configured && array_filter($configured['effects'] ?? [],static fn($e)=>!empty($e['requiresRest']))) $medicine=null;
             if (!$item || (!$medicine && !$configured)) throw new DomainException('Strumento configurato non disponibile.');
             if (pokelar_item_revision($item) !== ($body['revision'] ?? null)) throw new DomainException('Inventario cambiato. Aggiorna la Borsa.');
             $profile = $medicine ?? $configured;
+            if (($profile['rule'] ?? null)==='rareCandy') {
+                $stat=$body['rareStat'] ?? null;
+                if (!in_array($stat,['str','dex','vit','spe','ins','tough','cool','beauty','cute','clever','defense','specialDefense'],true)) throw new DomainException('Scegli un attributo o tratto per la Caramella Rara.');
+                $profile=['target'=>'pokemon','effects'=>[['type'=>'rareCandy','stat'=>$stat,'amount'=>1]]];
+            }
             if ($profile && !$pokemon && pokelar_item_action((string) ($item['catalog_category'] ?? $item['category']))) {
                 $profile['target'] = 'either';
                 $profile['effects'] = array_map(static fn(array $effect): array =>
@@ -255,10 +306,12 @@ function pokelar_use_item(PDO $pdo, array $actor, array $body): array
                 $ordinary=[];
                 $result=[];
                 foreach ($profile['effects'] as $index=>$effect) {
+                    if ($manual && ($effect['type']==='healing' || $effect['type']==='revive')) { $result[]='Il Master risolve le ferite letali e la cura manualmente.';continue; }
+                    if (!empty($effect['requiresRest'])) $effect['type']='restHealing';
                     if (pokelar_item_temporal($effect)) {
                         if ($clock===null || $clock['campaign_hour']===null) throw new DomainException('Il Master deve prima impostare il tempo della campagna.');
                         pokelar_campaign_schedule($pdo,$trainer,$pokemon,$item,$effect,$key,$index,(int)$clock['campaign_hour']);
-                        $result[]='Effetto registrato: '.$effect['type'];
+                        $result[]=match($effect['type']) {'restHealing'=>'Cura in attesa di un’ora di riposo confermata dal Master','campaignFlag'=>'Repellente attivo per 8 ore · promemoria del Master',default=>'Effetto registrato: '.$effect['type']};
                     } else $ordinary[]=$effect;
                 }
                 if ($ordinary) $result=[...$result,...pokelar_apply_item_effects($pdo,['effects'=>$ordinary],$row,(bool)$pokemon)];
