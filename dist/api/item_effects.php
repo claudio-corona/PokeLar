@@ -179,6 +179,13 @@ function pokelar_use_item(PDO $pdo, array $actor, array $body): array
             if (!$item || (!$medicine && !$configured)) throw new DomainException('Strumento configurato non disponibile.');
             if (pokelar_item_revision($item) !== ($body['revision'] ?? null)) throw new DomainException('Inventario cambiato. Aggiorna la Borsa.');
             $profile = $medicine ?? $configured;
+            if ($profile && !$pokemon && pokelar_item_action((string) ($item['catalog_category'] ?? $item['category']))) {
+                $profile['target'] = 'either';
+                $profile['effects'] = array_map(static fn(array $effect): array =>
+                    in_array($effect['type'],['healing','will','manual'],true) ? $effect :
+                    ['type'=>'manual','note'=>'Effetto specifico dei Pokémon. Il Master risolve l’utilizzo sull’Allenatore.'],
+                    $profile['effects'] ?? []);
+            }
             if (!$profile || !in_array($profile['target'], ['either',$pokemon ? 'pokemon' : 'trainer'], true)) {
                 throw new DomainException('Bersaglio incompatibile.');
             }
