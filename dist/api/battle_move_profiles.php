@@ -60,7 +60,9 @@ function pokelar_battle_resolve_profile(PDO $pdo, array &$state, array &$pending
     array $source, array $target, ?callable $roller = null): array
 {
     $journal = [];
-    foreach ($rules['addedProfile']['groups'] as $group) {
+    $holder=!empty($source['pokemonId']) ? (pokelar_battle_card($pdo,$state,$source['pokemonId']) ?? []) : [];
+    $groups=pokelar_item_added_groups($rules['addedProfile']['groups'],$holder,$pending['move']);
+    foreach ($groups as $group) {
         $self = $group['recipient'] === 'user';
         $recipient = $self ? $source : $target;
         $token = $group['id'].':'.($self ? 'user' : $recipient['key']);
@@ -69,7 +71,7 @@ function pokelar_battle_resolve_profile(PDO $pdo, array &$state, array &$pending
         $faces = null;
         $roll = static function (int $dice, array $attacker, array $defender, bool $enemy) use (&$faces,$roller): array {
             if ($dice === 0) return [];
-            return $faces ??= ($roller ? $roller($dice,$attacker,$defender,$enemy) :
+            return $faces ??= ($roller ? $roller(pokelar_item_chance_dice($dice,$attacker),$attacker,$defender,$enemy) :
                 pokelar_battle_opportunity($dice,$attacker,$defender,$enemy,true));
         };
         $results = [];

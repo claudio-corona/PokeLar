@@ -20,7 +20,7 @@ function pokelar_campaign_effects(PDO $pdo,int $trainer,?int $pokemon): array
     $query->execute([$pokemon ?? $trainer]);
     return array_map(static function(array $row): array {
         return ['id'=>(int)$row['id'],'item'=>$row['item_name'],'effect'=>json_decode($row['effect_json'],true,512,JSON_THROW_ON_ERROR),
-            'expires'=>(int)$row['expire_hour']];
+            'expires'=>$row['expire_hour']===null ? null : (int)$row['expire_hour']];
     },$query->fetchAll());
 }
 
@@ -31,11 +31,17 @@ function pokelar_campaign_project(PDO $pdo,array $row,bool $pokemon): array
     $row['_campaignEffects']=$effects;
     $row['_baseStats']=$pokemon ? pokelar_json_decode_array($row['stats_json']) : array_map('intval',array_intersect_key($row,array_flip([...array_values(POKELAR_ATTRIBUTES),'accuracy'])));
     $row['_baseSocial']=$pokemon ? pokelar_json_decode_array($row['social_stats_json']) : array_map('intval',array_intersect_key($row,array_flip(POKELAR_SOCIAL)));
+    $row['_campaignDerived']=[];
+    $restricted=[];
     $deltas=[];
     foreach ($effects as $record) {
         $effect=$record['effect'];
-        if ($effect['type']==='campaignTrait') $deltas[$effect['stat']]=($deltas[$effect['stat']] ?? 0)+$effect['amount'];
+        if (!in_array($effect['type'],['campaignTrait','rareCandy'],true)) continue;
+        if ($pokemon && in_array($effect['stat'],POKELAR_VITAMIN_TRAITS,true)) continue;
+        if ($pokemon && !empty($effect['respectAttributeLimit'])) $restricted[$effect['stat']]=($restricted[$effect['stat']] ?? 0)+$effect['amount'];
+        else $deltas[$effect['stat']]=($deltas[$effect['stat']] ?? 0)+$effect['amount'];
     }
+    foreach ($restricted as $stat=>$amount) $deltas[$stat]=$deltas[$stat] ?? 0;
     foreach ($deltas as $stat=>$amount) {
         if ($pokemon) {
             $field=in_array($stat,POKELAR_SOCIAL,true) ? 'social_stats_json' : 'stats_json';
@@ -50,7 +56,12 @@ function pokelar_campaign_project(PDO $pdo,array $row,bool $pokemon): array
                 $value=pokelar_pokemon_traits($row,$species)[in_array($stat,POKELAR_SOCIAL,true) ? 'social' : 'attributes'][$stat] ?? null;
             }
             if (!is_numeric($value)) continue;
-            $stats[$stat]=max(1,(int)$value+$amount);
+            $limited=$restricted[$stat] ?? 0;
+            if ($limited) {
+                $limit=pokelar_vitamin_limit($pdo,$row,$stat);
+                $limited=$limit===null ? 0 : min($limited,max(0,$limit-(int)$value));
+            }
+            $stats[$stat]=max(1,(int)$value+$limited+$amount);
             $row[$field]=json_encode($stats,JSON_THROW_ON_ERROR);
         } else {
             $field=POKELAR_ATTRIBUTES[$stat] ?? $stat;
@@ -58,7 +69,7 @@ function pokelar_campaign_project(PDO $pdo,array $row,bool $pokemon): array
             $row[$field]=max(1,(int)$row[$field]+$amount);
         }
     }
-    return $row;
+    return $pokemon ? pokelar_vitamin_project($pdo,$row,$effects) : $row;
 }
 
 function pokelar_campaign_activate(PDO $pdo,array $record,int $hour,bool $strict=false): void
@@ -72,12 +83,14 @@ function pokelar_campaign_activate(PDO $pdo,array $record,int $hour,bool $strict
     $state='resolved';
     try {
         if (!$row) throw new DomainException('Destinatario non più disponibile.');
-        if ($effect['type']==='campaignTrait' || $effect['type']==='satiety') {
-            if ($effect['type']==='campaignTrait') {
+        if (in_array($effect['type'],['campaignTrait','rareCandy','satiety','campaignFlag','restHealing'],true)) {
+            if (in_array($effect['type'],['campaignTrait','rareCandy'],true)) {
                 $stat=$effect['stat'];
                 $traits=$pokemon ? pokelar_pokemon_traits($row,pokelar_progression_species($pdo,(int)$row['species_id'])) : pokelar_trainer_traits($row,[]);
-                if (!isset(($traits['attributes']+$traits['social'])[$stat])) throw new DomainException('Parametro non supportato dal destinatario.');
-            } else {
+                if ($pokemon && (in_array($stat,POKELAR_VITAMIN_TRAITS,true) || !empty($effect['respectAttributeLimit']))) {
+                    pokelar_vitamin_validate($pdo,$row,$effect);
+                } elseif (!isset(($traits['attributes']+$traits['social'])[$stat])) throw new DomainException('Parametro non supportato dal destinatario.');
+            } elseif ($effect['type']==='satiety') {
                 $same=$pdo->prepare("SELECT id,expire_hour FROM campaign_item_effects WHERE state='active' AND id<>? AND ".
                     ($pokemon ? 'pokemon_id=?' : 'trainer_id=? AND pokemon_id IS NULL')." AND JSON_UNQUOTE(JSON_EXTRACT(effect_json,'$.type'))='satiety' ORDER BY expire_hour DESC LIMIT 1 FOR UPDATE");
                 $same->execute([$record['id'],$pokemon ? $record['pokemon_id'] : $record['trainer_id']]);
@@ -87,6 +100,10 @@ function pokelar_campaign_activate(PDO $pdo,array $record,int $hour,bool $strict
                         ->execute([$hour,json_encode(['Sazietà prolungata']),$record['id']]);
                     return;
                 }
+            }
+            if ($effect['type']==='rareCandy') {
+                $pdo->prepare("UPDATE campaign_item_effects SET state='cancelled',ended_hour=? WHERE pokemon_id=? AND id<>? AND state='active' AND JSON_UNQUOTE(JSON_EXTRACT(effect_json,'$.type'))='rareCandy'")
+                    ->execute([$hour,$record['pokemon_id'],$record['id']]);
             }
             $state='active';
             $result=['Effetto attivo'];
@@ -107,9 +124,9 @@ function pokelar_campaign_schedule(PDO $pdo,int $trainer,?int $pokemon,array $it
     $activate=$hour+($effect['delayHours'] ?? 0);
     $expire=isset($effect['durationHours']) ? $activate+$effect['durationHours'] : null;
     if ($effect['type']==='campaignTrait') {
-        $query=$pdo->prepare("SELECT effect_json FROM campaign_item_effects WHERE state IN ('pending','active') AND item_name=? AND ".
+        $query=$pdo->prepare("SELECT effect_json FROM campaign_item_effects WHERE state IN ('pending','active') AND (item_id=? OR item_name=?) AND ".
             ($pokemon ? 'pokemon_id=?' : 'trainer_id=? AND pokemon_id IS NULL')." AND activate_hour<? AND expire_hour>?");
-        $query->execute([$item['item_name'],$pokemon ?? $trainer,$expire,$activate]);
+        $query->execute([$item['item_id'] ?? null,$item['item_name'],$pokemon ?? $trainer,$expire,$activate]);
         foreach ($query as $row) {
             $old=json_decode($row['effect_json'],true,512,JSON_THROW_ON_ERROR);
             if (($old['stat'] ?? null)===$effect['stat']) throw new DomainException('Bonus della stessa fonte e parametro già presente. Serve la decisione del Master prima di consumarne un altro.');
@@ -185,7 +202,7 @@ function pokelar_campaign_change(PDO $pdo,array $body,bool $feed=false): array
                     if (!$event) break;
                     $hour=(int)$event['event_hour'];
                     if ($event['state']==='active') {
-                        $pdo->prepare("UPDATE campaign_item_effects SET state='expired',ended_hour=? WHERE id=?")->execute([$hour,$event['id']]);
+                        pokelar_vitamin_expire($pdo,$event,$hour);
                     } else pokelar_campaign_activate($pdo,$event,$hour);
                 }
             }

@@ -40,6 +40,8 @@ function pokelar_battle_imposter(PDO $pdo, array &$state, array $participant, ar
     $opponent = $state['participants'][$target];
     $card = pokelar_battle_card($pdo,$state,$opponent['pokemonId']);
     if (empty($opponent['active']) || ($card['hpCurrent'] ?? 0) <= 0) throw new DomainException('Il Pokémon da copiare non è più in campo.');
+    $card=pokelar_item_unproject_held($card);
+    $card['_heldEffects']=array_values(array_filter($card['_heldEffects'] ?? [],static fn($e)=>!in_array($e['kind'],['stat','chosenStat'],true)));
     $card = pokelar_battle_live_pokemon($pdo,$state,$opponent,$card);
     $learned = array_filter($card['moves'],static fn(array $move): bool => !empty($move['isLearned']));
     foreach ($pokemon['moves'] as $ownMove) {
@@ -49,6 +51,10 @@ function pokelar_battle_imposter(PDO $pdo, array &$state, array $participant, ar
         }
     }
     $id = $pokemon['dbId'];
+    // A copied statistic must not retain the opponent's equipment bonus.
+    foreach ($card['_heldStatBonuses'] ?? [] as $stat=>$amount) {
+        if (isset($card['stats'][$stat])) $card['stats'][$stat]-=$amount;
+    }
     $state['combatEffects'][$participant['key']]['imposterUsed'] = true;
     $state['transformations'][$id] = [
         'species'=>$card['species'],'formName'=>$card['formName'],'spriteUrl'=>$card['spriteUrl'],'types'=>$card['types'],

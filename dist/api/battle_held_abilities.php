@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/item_passives.php';
 
 function pokelar_battle_held_item(array $pokemon): ?array
 {
@@ -101,7 +102,7 @@ function pokelar_battle_consume_equipped_berry(PDO $pdo, array &$state, array $p
             ->execute([$item['originalHolder'],$name,$item['heldInventoryId']]);
         $state['heldOverrides'][$pokemon['dbId']] = [];
     }
-    if (pokelar_battle_has_ability($pokemon,'harvest','coglibacche')) $state['combatEffects'][$participant['key']]['harvestedBerries'][] = $item;
+    if (pokelar_battle_berry_rule($name) && pokelar_battle_has_ability($pokemon,'harvest','coglibacche')) $state['combatEffects'][$participant['key']]['harvestedBerries'][] = $item;
 }
 
 function pokelar_battle_berry_move_abilities(PDO $pdo, array &$state, array $source, array $victim, array $rules): ?array
@@ -148,17 +149,19 @@ function pokelar_battle_eat_berry(PDO $pdo, array &$state, array $participant, a
         $state['combatEffects'][$participant['key']]['cudChew'][] = compact('name','rule','healing');
     }
     if ($originalHealing === 0 && pokelar_battle_has_ability($pokemon,'cheek-pouch','guancegonfie')) $healing += 2;
-    $applied = pokelar_battle_apply_berry($pdo,$state,$participant,$pokemon,$rule,$healing);
+    $applied = pokelar_battle_apply_berry($pdo,$state,$participant,$pokemon,$rule,$healing,$name);
     return ['usedItem'=>$name,'applied'=>$applied,'healing'=>$applied['delta'] ?? 0];
 }
 
-function pokelar_battle_apply_berry(PDO $pdo, array &$state, array $participant, array $pokemon, array $rule, int $healing): array
+function pokelar_battle_apply_berry(PDO $pdo, array &$state, array $participant, array $pokemon, array $rule, int $healing,string $name=''): array
 {
     foreach ($rule['conditions'] ?? [] as $condition) {
         pokelar_battle_remove_condition($pdo,$state,$participant,$pokemon,$condition);
         $pokemon = pokelar_battle_card($pdo,$state,$pokemon['dbId']);
     }
     $missing = max(0,$pokemon['hpMax']-$pokemon['hpCurrent']);
+    $lethal=min($missing,$state['combatEffects'][$participant['key']]['lethalHp'] ?? 0);
+    $healing=min($healing,$missing-$lethal+(pokelar_slug($name)==='baccacedro' ? min(1,$lethal) : 0));
     if (!$healing) return [];
     $key = $participant['key'];
     $amount = min($missing,$healing,max(0,3-($state['healing'][$key] ?? 0)));

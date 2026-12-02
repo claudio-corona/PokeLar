@@ -1582,7 +1582,8 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
         $slug = pokelar_slug((string) ($b['id'] ?? $name), 'item', 0);
         try {
             $profile = pokelar_item_profile($b['useProfile'] ?? null);
-            if ($profile && pokelar_item_medicine($name)) throw new DomainException('Questo medicinale usa gli effetti ufficiali Pokérole.');
+            $definition=array_key_exists('effectDefinitions',$b) ? pokelar_item_validate_definition($b['effectDefinitions']) : null;
+            if ($profile && in_array(pokelar_item_medicine($name)['kind'] ?? '',['potion','full','cure'],true)) throw new DomainException('Questo medicinale usa gli effetti ufficiali Pokérole.');
         } catch (DomainException $e) {
             pokelar_json(422, ['ok'=>false,'error'=>$e->getMessage()]);
         }
@@ -1619,6 +1620,10 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
             if (array_key_exists('useProfile', $b) && ($profile || pokelar_col_exists($pdo,'items','use_profile_json'))) {
                 $pdo->prepare('UPDATE items SET use_profile_json=? WHERE id=?')
                     ->execute([pokelar_json_encode_nullable($profile), $dbId]);
+            }
+            if (array_key_exists('effectDefinitions',$b)) {
+                if (!pokelar_col_exists($pdo,'items','effect_definitions_json')) throw new DomainException('Applicare prima la migrazione della colonna effetti strutturati.');
+                $pdo->prepare('UPDATE items SET effect_definitions_json=? WHERE id=?')->execute([pokelar_json_encode_nullable($definition),$dbId]);
             }
             $pdo->commit();
         } catch (Throwable $e) {
@@ -2163,6 +2168,11 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
     // =========================================================================
     // 13. CONFIGURAZIONE CAMPAGNA, AUDIT LOGS & DIAGNOSTICA DATABASE
     // =========================================================================
+    if ($method==='PUT' && preg_match('#^/admin/campaign/rest/(\d+)$#D',$route,$rest)) {
+        $result=pokelar_item_confirm_rest($pdo,(int)$rest[1]);
+        pokelar_log_operation($pdo,$actor,'confirm_rest','campaign_item_effects',$rest[1],$result);
+        pokelar_json(200,['ok'=>true,'changes'=>$result]);
+    }
     if ($method==='PUT' && in_array($route,['/admin/campaign/time','/admin/campaign/feed'],true)) {
         try {
             $result=pokelar_campaign_change($pdo,pokelar_read_json_body(),$route==='/admin/campaign/feed');

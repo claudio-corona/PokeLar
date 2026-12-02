@@ -1,0 +1,241 @@
+{
+  "typeImmunity": [
+    {
+      "kind": "typeImmunity",
+      "moveType": "ground"
+    }
+  ],
+  "consumeHeld": [
+    {
+      "kind": "consumeHeld",
+      "event": "damage_received",
+      "minDamage": 1
+    }
+  ],
+  "battleMoneyMultiplier": [
+    {
+      "kind": "battleMoneyMultiplier",
+      "multiplier": 2
+    }
+  ],
+  "chosenMovePower": [
+    {
+      "kind": "chosenMovePower",
+      "choiceCategory": "physical",
+      "chosenAmount": 3,
+      "otherAmount": -3
+    },
+    {
+      "kind": "chosenMovePower",
+      "choiceCategory": "special",
+      "chosenAmount": 3,
+      "otherAmount": -3
+    }
+  ],
+  "chosenMoveReaction": [
+    {
+      "kind": "chosenMoveReaction",
+      "reaction": 5,
+      "otherPowerAmount": -3
+    }
+  ],
+  "preventExternalStatReduction": [
+    {
+      "kind": "preventExternalStatReduction"
+    }
+  ],
+  "reflectCondition": [
+    {
+      "kind": "reflectCondition",
+      "condition": "attraction",
+      "event": "condition_applied",
+      "recipient": "origin"
+    }
+  ],
+  "switcher": [
+    {
+      "kind": "switcher",
+      "event": "damage_received",
+      "recipient": "holder",
+      "maxPerRound": 1
+    },
+    {
+      "kind": "switcher",
+      "event": "damage_received",
+      "recipient": "attacker",
+      "maxPerRound": 1
+    }
+  ],
+  "damageFlat": [
+    {
+      "kind": "damageFlat",
+      "amount": 1,
+      "requiresSuperEffective": true
+    }
+  ],
+  "entryHazardImmunity": [
+    {
+      "kind": "entryHazardImmunity"
+    }
+  ],
+  "removeTypeImmunity": [
+    {
+      "kind": "removeTypeImmunity",
+      "moveType": "ground"
+    }
+  ],
+  "addedConditionChance": [
+    {
+      "kind": "addedConditionChance",
+      "condition": "flinch",
+      "chanceDice": 1,
+      "moveCategories": [
+        "special"
+      ]
+    },
+    {
+      "kind": "addedConditionChance",
+      "condition": "flinch",
+      "chanceDice": 1,
+      "moveCategories": [
+        "physical"
+      ]
+    }
+  ],
+  "roundEndHeal": [
+    {
+      "kind": "roundEndHeal",
+      "amount": 1,
+      "lifetimeHealedLimit": 3
+    }
+  ],
+  "grantMoveProperty": [
+    {
+      "kind": "grantMoveProperty",
+      "property": "recoil",
+      "moveCategories": [
+        "physical",
+        "special"
+      ]
+    }
+  ],
+  "chanceDiceBonus": [
+    {
+      "kind": "chanceDiceBonus",
+      "amount": 2,
+      "existingChanceOnly": true
+    }
+  ],
+  "skipCharge": [
+    {
+      "kind": "skipCharge",
+      "consumeOnTrigger": true
+    }
+  ],
+  "chosenStat": [
+    {
+      "kind": "chosenStat",
+      "amount": 2,
+      "excludeStats": [
+        "dex"
+      ]
+    }
+  ],
+  "suppressContactTriggers": [
+    {
+      "kind": "suppressContactTriggers",
+      "moveCategories": [
+        "physical"
+      ],
+      "requiresNonRanged": true
+    }
+  ],
+  "reactiveDamage": [
+    {
+      "kind": "reactiveDamage",
+      "event": "hit_received",
+      "recipient": "attacker",
+      "amount": 1,
+      "moveCategories": [
+        "physical"
+      ],
+      "requiresNonRanged": true
+    }
+  ],
+  "addedEffectImmunity": [
+    {
+      "kind": "addedEffectImmunity",
+      "propertyWords": [
+        "spore",
+        "powder",
+        "pollen"
+      ]
+    }
+  ],
+  "roundEndDamage": [
+    {
+      "kind": "roundEndDamage",
+      "amount": 1
+    }
+  ],
+  "transferHeldOnHit": [
+    {
+      "kind": "transferHeldOnHit",
+      "recipient": "attacker",
+      "moveCategories": [
+        "physical"
+      ],
+      "requiresNonRanged": true
+    }
+  ],
+  "ignoreWeatherEffects": [
+    {
+      "kind": "ignoreWeatherEffects",
+      "weathers": [
+        "sunny",
+        "rain",
+        "hail"
+      ]
+    }
+  ],
+  "restoreLoweredTraits": [
+    {
+      "kind": "restoreLoweredTraits",
+      "consumeOnTrigger": true
+    }
+  ],
+  "changeMoveType": [
+    {
+      "kind": "changeMoveType",
+      "moveSlug": "techno-blast",
+      "moveType": "electric",
+      "speciesDex": [
+        649
+      ]
+    },
+    {
+      "kind": "changeMoveType",
+      "moveSlug": "techno-blast",
+      "moveType": "fire",
+      "speciesDex": [
+        649
+      ]
+    },
+    {
+      "kind": "changeMoveType",
+      "moveSlug": "techno-blast",
+      "moveType": "ice",
+      "speciesDex": [
+        649
+      ]
+    },
+    {
+      "kind": "changeMoveType",
+      "moveSlug": "techno-blast",
+      "moveType": "water",
+      "speciesDex": [
+        649
+      ]
+    }
+  ]
+}
