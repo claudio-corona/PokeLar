@@ -911,14 +911,15 @@ function pokelar_fetch_trainer_inventory(PDO $pdo, int $trainerId): array
 {
     $profile = pokelar_col_exists($pdo,'items','use_profile_json') ? 'i.use_profile_json' : 'NULL';
     $invStmt = $pdo->prepare(
-        "SELECT ti.*, $profile AS use_profile_json, i.is_consumable, COALESCE(i.default_max_uses,i.healing_units) AS catalog_uses,
+        "SELECT ti.*, $profile AS use_profile_json, i.is_consumable,i.category AS catalog_category,i.effect AS catalog_effect, COALESCE(i.default_max_uses,i.healing_units) AS catalog_uses,
          COALESCE(i.is_stackable, 1) AS is_stackable FROM trainer_inventory ti".pokelar_item_catalog_join().'
          WHERE ti.trainer_id = ? ORDER BY ti.section ASC, ti.slot_index ASC'
     );
     $invStmt->execute([$trainerId]);
     return array_map(static fn(array $r): array => [
         'id' => 'db-inv-' . $r['id'],
-        'useProfile' => $r['use_profile_json'] ? json_decode($r['use_profile_json'], true) : null,
+        'useProfile' => pokelar_item_use_profile($r),
+        'useAction' => pokelar_item_action((string) ($r['catalog_category'] ?? $r['category'])) ?? 'Usa',
         'medicine' => $profile !== 'NULL' ? pokelar_item_medicine($r['item_name']) : null,
         'useRevision' => $profile !== 'NULL' ? pokelar_item_revision($r) : null,
         'dbId' => (int) $r['id'],
@@ -927,7 +928,7 @@ function pokelar_fetch_trainer_inventory(PDO $pdo, int $trainerId): array
         'quantity' => (int) $r['quantity'],
         'section' => (string) $r['section'],
         'isStackable' => (bool) $r['is_stackable'],
-        'category' => (string) ($r['category'] ?? 'Strumento'),
+        'category' => (string) ($r['catalog_category'] ?? $r['category'] ?? 'Strumento'),
         'description' => (string) ($r['description'] ?? ''),
         'slotIndex' => (int) $r['slot_index'],
         'cellLocation' => 'DB #' . $r['slot_index'],

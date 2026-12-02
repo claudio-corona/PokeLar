@@ -88,3 +88,23 @@ function pokelar_use_medicine(PDO $pdo, array $stock, array $medicine, array $ro
     if (isset($medicine['note'])) $changes[] = $medicine['note'];
     return $changes;
 }
+
+// Category aliases preserve old inventories while the catalog uses Italian labels.
+function pokelar_item_action(string $category): ?string
+{
+    return match (pokelar_slug($category)) {
+        'sweets','dolci','food','alimenti','berries','bacche' => 'Mangia',
+        'energy-drinks','bevande-energetiche' => 'Bevi',
+        default => null,
+    };
+}
+
+function pokelar_item_use_profile(array $item): ?array
+{
+    if (!empty($item['use_profile_json'])) {
+        return pokelar_item_profile(json_decode($item['use_profile_json'],true,512,JSON_THROW_ON_ERROR));
+    }
+    if (!pokelar_item_action((string) ($item['catalog_category'] ?? $item['category'] ?? ''))) return null;
+    return ['target'=>'pokemon','effects'=>[['type'=>'manual','note'=>
+        trim((string) ($item['catalog_effect'] ?? '')) ?: 'Effetto da risolvere con il Master.']]];
+}
