@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/item_effects.php';
+require_once __DIR__ . '/battle_move_profiles.php';
 
 /**
  * Helper di lettura/scrittura relazionale per tutte le 21 tabelle MySQL/MariaDB di PokéLar.
@@ -408,6 +409,7 @@ function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, 
         'damageStat' => $r['damage_stat'] ?: null,
         'damageFormula' => $r['damage_formula'] ?: null,
         'target' => $r['target'] ?: null,
+        'effectsJson' => pokelar_battle_move_profile($r['effects_json'] ?? null),
         'effect' => (string) ($r['effect_description'] ?? ''),
         'description' => $r['short_description'] ?: null,
         'properties' => $r['properties_text'] ?: null,
@@ -898,7 +900,7 @@ function pokelar_sync_trainer_vitals(PDO $pdo, int $trainerId, array $ts): void
     $q->execute([$trainerId]);
     $row = $q->fetch();
     if (!$row) return;
-    $traits = pokelar_trainer_traits($row, []);
+    $traits = pokelar_trainer_traits(pokelar_campaign_project($pdo,$row,false), []);
     $derived = pokelar_derived($traits['attributes'], [], $row['rank_label'], 4, pokelar_defense_mode($pdo));
     $pdo->prepare('UPDATE trainers SET hp_current=COALESCE(?,hp_current),will_current=COALESCE(?,will_current) WHERE id=?')->execute([
         isset($ts['hpCurrent']) ? max(0,min($derived['maxHp'],(int) $ts['hpCurrent'])) : null,
@@ -1001,6 +1003,7 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMas
     }
 
     $defenseMode = pokelar_defense_mode($pdo);
+    $t=pokelar_campaign_project($pdo,$t,false);
     $trainerTraits = pokelar_trainer_traits($t,$skillsObj);
     $trainerDerived = pokelar_derived($trainerTraits['attributes'],$trainerTraits['skills'],$t['rank_label'],4,$defenseMode);
     $trainerDerived['physicalClash'] = null;
@@ -1019,6 +1022,9 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMas
         'willCurrent' => min((int) $t['will_current'], $trainerDerived['maxWill']),
         'willMax' => $trainerDerived['maxWill'],
         'derived' => $trainerDerived,
+        'campaignEffects'=>$t['_campaignEffects'] ?? [],
+        'baseStats'=>$t['_baseStats'] ?? null,'baseSocialStats'=>$t['_baseSocial'] ?? null,
+        'hungerPercent'=>isset($t['hunger_percent']) ? (int)$t['hunger_percent'] : null,
         'pendingProgression' => pokelar_progression_state($t)['pending'],
         'pokedollars' => (int) ($t['pokedollars'] ?? 0),
         'stats' => [
@@ -1075,6 +1081,7 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMas
         $abilities = pokelar_fetch_pokemon_abilities($abQ, (int) $pr['id']);
 
         $species = pokelar_progression_species($pdo, isset($pr['species_id']) ? (int) $pr['species_id'] : null);
+        $pr=pokelar_campaign_project($pdo,$pr,true);
         $derived = pokelar_pokemon_derived($pr, $species, $defenseMode);
         $hpMax = max(1, $derived['maxHp'] ?? (int) $pr['hp_max']);
         $hpCur = min($hpMax, max(0, (int) $pr['hp_current']));
@@ -1098,6 +1105,8 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMas
             'hpCurrent' => $hpCur,
             'hpMax' => $hpMax,
             'derived' => $derived,
+            'campaignEffects'=>$pr['_campaignEffects'] ?? [],
+            'baseStats'=>$pr['_baseStats'] ?? null,'baseSocialStats'=>$pr['_baseSocial'] ?? null,
             'pendingProgression' => pokelar_progression_state($pr)['pending'],
             'hpBase' => $pr['hp_base'] !== null ? (int) $pr['hp_base'] : null,
             'hpPercent' => (int) round(($hpCur / $hpMax) * 100),

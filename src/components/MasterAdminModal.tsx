@@ -1,3 +1,4 @@
+import {CampaignTimePanel} from './CampaignTime';
 import { ItemEffectEditor } from './ItemEffects';
 import { TypeMatchupSummary } from './TypeMatchupSummary';
 import { apiRequest } from '../services/apiClient';
@@ -365,6 +366,8 @@ const extraFields: Record<string, RecordData> = {
 const recordDraft = (resource: Resource, row: RecordData = {}) => {
   const defaults = { ...resource.initial, ...extraFields[resource.label] };
   const result = { ...defaults, ...row };
+  if (resource.label==='Pokémon' && result.baseStats) result.stats=result.baseStats;
+  if (resource.label==='Pokémon' && result.baseSocialStats) result.socialStats=result.baseSocialStats;
   if (result.nature && resource.label !== 'Pokémon') result.nature = localizeNature(result.nature);
   return result;
 };
@@ -544,7 +547,7 @@ function ResourceEditor({ resource, trainers, onSaved, trainerId, openRecord, wi
         : <FieldGroup title={resource.label}>
             <RecordFields data={Object.fromEntries(Object.entries(draft).filter(([key]) => linksPokemon && draft.pokemonId
                 ? ['dexLevel', 'contextNotes', 'levelStatus'].includes(key)
-                : !['id', 'dbId', 'trainerId', 'loot', 'lastUpdated', 'itemId', 'pokemonId', 'pokemon', 'key', 'useProfile', 'medicine'].includes(key)))}
+                : !['id', 'dbId', 'trainerId', 'loot', 'lastUpdated', 'itemId', 'pokemonId', 'pokemon', 'key', 'useProfile', 'medicine', 'campaignEffects'].includes(key)))}
               onChange={(value) => setDraft({ ...draft, ...value })} />
           </FieldGroup>}
       {resource.label === 'Strumenti' && draft.medicine && <p className="text-sm">Medicinale regolamentato · {draft.medicine.note ?? (draft.medicine.capacity ? draft.medicine.capacity+' unità per flacone' : 'Cura delle condizioni previste dal regolamento')}</p>}
@@ -764,7 +767,7 @@ function TrainerEditor({ trainers, reload, onAccountChanged }: { trainers: Admin
   };
   const edit = (trainer?: CloudTrainerBundle, type: TrainerStatus['trainerType'] = 'PG') => {
     setBundle(trainer);
-    setForm(trainer ? { ...trainer.trainerStatus, nature: localizeNature(trainer.trainerStatus.nature) as TrainerStatus['nature'] } : { ...trainerDefaults, trainerType: type });
+    setForm(trainer ? { ...trainer.trainerStatus, stats:trainer.trainerStatus.baseStats ?? trainer.trainerStatus.stats, socialStats:trainer.trainerStatus.baseSocialStats ?? trainer.trainerStatus.socialStats, nature: localizeNature(trainer.trainerStatus.nature) as TrainerStatus['nature'] } : { ...trainerDefaults, trainerType: type });
     setAdvanced(trainer ? { pokelarConfig: trainer.pokelarConfig ?? defaultTrainerModules, pokedex: trainer.pokedexUpdates ?? [] } : { pokelarConfig: defaultTrainerModules });
 
   };
@@ -973,7 +976,7 @@ export function MasterAdminModal({ isOpen, onClose, onEncyclopediasUpdated, onAc
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <nav aria-label="Sezioni Console Master" className="flex shrink-0 gap-2 overflow-auto border-b border-slate-800 bg-slate-950 p-2 md:w-48 md:flex-col md:border-b-0 md:border-r md:p-3">
           {[
-            { title: 'Campagna', labels: ['Allenatori', 'Pokémon', 'Regole', 'Pokémon Selvatici', 'Combattimenti', 'COM', 'ARCHIVE', 'DEX', 'Moduli', 'Risposte Master', 'Luoghi', 'Magazzino', 'Mensa', 'Account'] },
+            { title: 'Campagna', labels: ['Campagna', 'Allenatori', 'Pokémon', 'Regole', 'Pokémon Selvatici', 'Combattimenti', 'COM', 'ARCHIVE', 'DEX', 'Moduli', 'Risposte Master', 'Luoghi', 'Magazzino', 'Mensa', 'Account'] },
             { title: 'Enciclopedie', labels: ['Specie', 'Nature', 'Mosse', 'Abilità', 'Strumenti', 'Legenda mosse'] },
           ].map((group) => <div key={group.title} className="flex gap-1 md:grid">
             <h3 className="hidden items-center gap-1 px-2 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-slate-400 md:flex">
@@ -991,6 +994,7 @@ export function MasterAdminModal({ isOpen, onClose, onEncyclopediasUpdated, onAc
             <h3 className="mb-3 text-lg font-semibold text-slate-100">{page}</h3>
             {error && <p role="alert" className="text-amber-200">{error}</p>}
             {page === 'Allenatori' && <TrainerEditor trainers={trainers} reload={reload} onAccountChanged={onAccountChanged} />}
+            {page === 'Campagna' && <CampaignTimePanel />}
             {page === 'Regole' && <ProgressionRulesPanel />}
             {page === 'Pokémon Selvatici' && <ResourceEditor key="wild" wild resource={resources.find((item) => item.label === 'Pokémon')!} trainers={trainers} onSaved={onEncyclopediasUpdated} />}
             {page === 'COM' && <MasterComEditor trainers={trainers.filter((trainer) => !Number(trainer.is_archived))} />}

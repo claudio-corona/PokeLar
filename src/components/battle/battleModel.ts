@@ -3,7 +3,7 @@ import { ApiError, apiRequest } from '../../services/apiClient';
 import { useEffect, useRef, useState } from 'react';
 
 export type Roll = { mode: 'digital' | 'physical' | 'successes'; pool: number; difficulty: number; automatic: number; faces: number[];
-  successes?: number; formula: string; passed?: boolean; beforeDefense?: number; painPenalty?: number; conditionPenalty?: number; accuracyPenalty?: number;
+  successes?: number; formula: string; passed?: boolean; beforeDefense?: number; painPenalty?: number; conditionPenalty?: number; accuracyPenalty?: number; accuracyModifier?: number;
   willRerollFace?: number; willReroll?: { from: number; to: number }; willFate?: boolean; chanceDie?: boolean };
 export type BattleWill = { current: number; max: number; pain: number; painIgnored: number; spentLast: boolean; able: boolean;
   roundMode: 'reroll' | 'fate' | null };
@@ -38,7 +38,7 @@ export const emptyRoll: Roll = { mode: 'successes', pool: 0, difficulty: 1, auto
 export const nextBattleActionDifficulty = (combatant?: Combatant) => Math.min(100, (combatant?.roundActions ?? 0) + 1);
 export const effectiveBattleSuccesses = (roll: Roll) => {
   const protectedSuccess = roll.willFate ? 1 : 0;
-  return Math.max(0, (roll.successes ?? 0) + roll.automatic - protectedSuccess - (roll.painPenalty ?? 0) - (roll.accuracyPenalty ?? 0) - (roll.conditionPenalty ?? 0)) + protectedSuccess;
+  return Math.max(0, (roll.successes ?? 0) + roll.automatic + (roll.accuracyModifier ?? 0) - protectedSuccess - (roll.painPenalty ?? 0) - (roll.accuracyPenalty ?? 0) - (roll.conditionPenalty ?? 0)) + protectedSuccess;
 };
 
 export const battleEndpoint = (id: number) => `/api/battle/${id}`;

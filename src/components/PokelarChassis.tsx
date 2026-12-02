@@ -1,3 +1,4 @@
+import {CampaignEffects} from './CampaignTime';
 import { SilphTransferChoice, SilphTransferDialog } from './SilphTransferDialog';
 import { BattlePlayer } from './battle/BattlePlayer';
 import { AbilityDetails, pokemonAbilityDetails } from './AbilityDetails';
@@ -2438,7 +2439,7 @@ export function PokelarChassis({
                                   <div className="grid grid-cols-2 gap-2">
                                     <div className="p-2 bg-slate-950 rounded border border-slate-800">
                                       <div className="text-slate-400">Fame / Nutrizione</div>
-                                      <div className="text-cyan-400 font-bold text-xs">{pkmn.hungerPercent ?? 88}%</div>
+                                      <div className="text-cyan-400 font-bold text-xs">{pkmn.hungerPercent ?? '—'}%</div><CampaignEffects effects={pkmn.campaignEffects}/>
                                     </div>
                                     <div className="p-2 bg-slate-950 rounded border border-slate-800">
                                       <div className="text-slate-400">Felicità / Affiatamento</div>

@@ -78,10 +78,10 @@ def run_fixture(tmp, stack):
     start(["strace","-f","-qq","-s","256","-e","trace=connect","-o",str(trace),*php,"-S",f"127.0.0.1:{port}",str(api/"index.php")])
     host = f"http://127.0.0.1:{port}/api"
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    def req(path, body=None, actor="player", status=200):
+    def req(path, body=None, actor="player", status=200, method=None):
         headers = {"Content-Type":"application/json"}
         if actor: headers["Authorization"] = "Bearer "+tokens[actor]
-        request = urllib.request.Request(host+path, None if body is None else json.dumps(body).encode(),headers)
+        request = urllib.request.Request(host+path, None if body is None else json.dumps(body).encode(),headers,method=method)
         try:
             response = opener.open(request,timeout=10)
         except urllib.error.HTTPError as error:
@@ -116,7 +116,7 @@ def run_fixture(tmp, stack):
     def command(row, pokemon=11):
         return {"inventoryId":row["dbId"],"revision":row["useRevision"],"requestId":str(uuid.uuid4()),"pokemonId":pokemon}
     body = command(stock)
-    def use(b, actor="player", status=200):
+    def use(b, actor="player", status=200, method=None):
         return req("/items/use",b,actor,status)
     use(dict(body,trainerId=2),status=409)
     use(body,"other",409)
@@ -235,6 +235,22 @@ def run_fixture(tmp, stack):
     assert sql("SELECT happiness,happiness_percent FROM trainer_pokemon WHERE id=11") == "3\t64"
     print("Categorie italiane, vecchie copie senza ID, Mangia, cura, SQL idempotente e Felicità distinta OK")
     sp.run([*php,str(ROOT/"tests/item_medicine_battle.php"),str(sock)],env=env,check=True)
+    req("/admin/campaign/time",{"day":0,"phase":0,"expectedRevision":0},status=403)
+    req("/admin/campaign/feed",{"expectedRevision":0},None,401)
+    req("/admin/campaign/time",{"day":0,"phase":0,"expectedRevision":0},"master",method="PUT")
+    configure("Snack temporale",[{"type":"campaignTrait","stat":"str","amount":1,"delayHours":0,"durationHours":24}],"either")
+    sql("INSERT INTO trainer_inventory(trainer_id,section,slot_index,item_name,quantity) VALUES(1,'BORSA',25,'Snack temporale',2)")
+    use(command(inventory("Snack temporale"),None))
+    trainer = req("/trainers/me")["trainer"]["trainerStatus"]
+    assert trainer["stats"]["strength"] == trainer["baseStats"]["strength"] + 1
+    assert trainer["campaignEffects"][0]["effect"]["durationHours"] == 24
+    req("/admin/campaign/feed",{"expectedRevision":1},"master",method="PUT")
+    assert inventory("Snack temporale")["quantity"] == 1
+    req("/admin/campaign/time",{"day":0,"phase":1,"expectedRevision":2},"master",method="PUT")
+    saved = req("/master/bootstrap",actor="master")["encyclopedias"]["items"]
+    profile = next(row["useProfile"] for row in saved if row["name"]=="Snack temporale")
+    assert profile["effects"][0]["durationHours"] == 24 and profile["effects"][0]["delayHours"] == 0
+    print("API Master protette, salvataggio/rilettura timing, consumo e proiezione della scheda OK")
     lines = [line for line in trace.read_text().splitlines() if "connect(" in line]
     assert lines and all("AF_UNIX" in line and (str(sock) in line or ("/var/run/nscd/socket" in line and "ENOENT" in line)) for line in lines), lines
     print("Connessioni PHP verificate: esclusivamente il socket MariaDB privato.")

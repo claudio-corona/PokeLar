@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Pokelar move added effects v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "groups"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "groups": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "recipient",
+          "chanceDice",
+          "rollScope",
+          "effects"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^g[1-9][0-9]*$"
+          },
+          "recipient": {
+            "enum": [
+              "user",
+              "resolved_target"
+            ]
+          },
+          "chanceDice": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 5
+          },
+          "rollScope": {
+            "enum": [
+              "per_action",
+              "per_recipient"
+            ]
+          },
+          "effects": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 16,
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind",
+                    "stat",
+                    "amount"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "const": "stat"
+                    },
+                    "stat": {
+                      "enum": [
+                        "str",
+                        "dex",
+                        "vit",
+                        "spe",
+                        "ins",
+                        "defense",
+                        "specialDefense"
+                      ]
+                    },
+                    "amount": {
+                      "type": "integer",
+                      "minimum": -3,
+                      "maximum": 3,
+                      "not": {
+                        "const": 0
+                      }
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind",
+                    "condition"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "const": "condition"
+                    },
+                    "condition": {
+                      "enum": [
+                        "burn",
+                        "majorBurn",
+                        "severeBurn",
+                        "paralysis",
+                        "poison",
+                        "toxic",
+                        "freeze",
+                        "confusion",
+                        "flinch",
+                        "sleep"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind",
+                    "amount"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "enum": [
+                        "accuracy_dice",
+                        "accuracy_successes"
+                      ]
+                    },
+                    "amount": {
+                      "type": "integer",
+                      "minimum": -3,
+                      "maximum": 3,
+                      "not": {
+                        "const": 0
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "recipient": {
+                  "const": "user"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "rollScope": {
+                  "const": "per_action"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "recipient": {
+                  "const": "resolved_target"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "rollScope": {
+                  "const": "per_recipient"
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

@@ -4,13 +4,21 @@ import { useRef, useState } from 'react';
 import { apiRequest } from '../services/apiClient';
 import type { BorsaItem } from '../types/pokelar';
 
-const labels = { manual: 'Risoluzione del Master', happinessScore: 'Varia Felicità (0–5)', healing: 'Recupera HP', will: 'Varia Volontà', hunger: 'Varia Fame (%)', happiness: 'Varia Felicità (%)', trait: 'Modifica attributo in lotta', cure: 'Rimuovi condizione' };
+const labels = { campaignTrait:'Modifica temporanea di campagna',satiety:'Sazietà',permanentTrait:'Incremento permanente (progressione)', manual: 'Risoluzione del Master', happinessScore: 'Varia Felicità (0–5)', healing: 'Recupera HP', will: 'Varia Volontà', hunger: 'Varia Fame (%)', happiness: 'Varia Felicità (%)', trait: 'Modifica attributo in lotta', cure: 'Rimuovi condizione' };
 const conditions = { poison: 'Avvelenamento', toxic: 'Avvelenamento grave', sleep: 'Sonno', paralysis: 'Paralisi', freeze: 'Congelamento', burn: 'Scottatura I', majorBurn: 'Scottatura II', severeBurn: 'Scottatura III', confusion: 'Confusione', flinch: 'Tentennamento', attraction: 'Innamoramento', disable: 'Inibizione' };
 type Kind = keyof typeof labels;
-const traits = {str:"Forza",dex:"Destrezza",vit:"Vitalità",spe:"Speciale",ins:"Intuito"};
-type Effect = { note?:string; stat?: keyof typeof traits; type: Kind; amount?: number; condition?: keyof typeof conditions };
+const traits = {str:"Forza",dex:"Destrezza",vit:"Vitalità",spe:"Speciale",ins:"Intuito",tough:"Grinta",cool:"Classe",beauty:"Bellezza",cute:"Grazia",clever:"Acume"};
+type Effect = { delayHours?:number; durationHours?:number|null; note?:string; stat?: keyof typeof traits; type: Kind; amount?: number; condition?: keyof typeof conditions };
+const effectDefaults: Partial<Record<Kind,Effect>> = {
+  campaignTrait:{type:'campaignTrait',stat:'str',amount:1,delayHours:0,durationHours:24},
+  satiety:{type:'satiety',delayHours:0,durationHours:24},
+  permanentTrait:{type:'permanentTrait',stat:'str',amount:1},
+  manual:{type:'manual',note:'Effetto da risolvere con il Master.'},
+  cure:{type:'cure',condition:'poison'},
+  trait:{type:'trait',stat:'str',amount:1},
+};
 export type ItemProfile = { target: 'trainer' | 'pokemon' | 'either'; effects: Effect[] };
-const pokemonOnly = (e: Effect) => ['hunger','happiness','happinessScore','cure','trait'].includes(e.type);
+const pokemonOnly = (e: Effect) => ['happiness','happinessScore','cure','trait'].includes(e.type);
 
 export function ItemEffectEditor({ value, change }: { value?: ItemProfile | null; change: (p: ItemProfile | null) => void }) {
   const effects = value?.effects ?? [];
@@ -24,17 +32,20 @@ export function ItemEffectEditor({ value, change }: { value?: ItemProfile | null
     {effects.map((effect, i) => <div key={i} className="flex flex-wrap gap-2">
       <select aria-label={'Effetto ' + (i+1)} value={effect.type} onChange={e => {
         const type = e.target.value as Kind;
-        replace(i, type === 'manual' ? {type,note:'Effetto da risolvere con il Master.'} : type === 'cure' ? { type, condition: 'poison' } : type === 'trait' ? {type, stat:'str', amount:1} : { type, amount: 1 });
+        replace(i,{...(effectDefaults[type] ?? {type,amount:1})});
       }}>{Object.entries(labels).map(([type, label]) => <option key={type} value={type} disabled={target !== 'pokemon' && pokemonOnly({type:type as Kind})}>{label}</option>)}</select>
-      {effect.type === 'trait' && <select aria-label="Attributo" value={effect.stat} onChange={e => replace(i,{...effect,stat:e.target.value as Effect['stat']})}>
-        {Object.entries(traits).map(([k,v]) => <option key={k} value={k}>{v}</option>)}</select>}
+      {['trait','campaignTrait','permanentTrait'].includes(effect.type) && <select aria-label="Attributo" value={effect.stat} onChange={e => replace(i,{...effect,stat:e.target.value as Effect['stat']})}>
+        {Object.entries(traits).filter(([k])=>effect.type!=='trait'||['str','dex','vit','spe','ins'].includes(k)).map(([k,v]) => <option key={k} value={k}>{v}</option>)}</select>}
       {effect.type === 'manual' ? <label>Indicazioni <input value={effect.note ?? ''} required onChange={e => replace(i,{...effect,note:e.target.value})}/></label> : effect.type === 'cure' ? <select aria-label="Condizione" value={effect.condition} onChange={e => replace(i, {...effect, condition:e.target.value as Effect['condition']})}>
         {Object.entries(conditions).map(([k,v]) => <option key={k} value={k}>{v}</option>)}</select>
-        : <label>Quantità <input className="w-20" type="number" step="1" required min={effect.type === 'healing' ? 1 : undefined}
+        : effect.type==='satiety' ? null : <label>Quantità <input className="w-20" type="number" step="1" required min={effect.type === 'healing' ? 1 : undefined}
           value={effect.amount ?? ''} onChange={e => replace(i,{...effect, amount:e.target.value === '' ? undefined : Number(e.target.value)})}/></label>}
+      {effect.type!=='trait' && effect.type!=='manual' && <label>Ritardo (ore)<input className="w-20" type="number" min={0} step={1} value={effect.delayHours ?? 0} onChange={e=>replace(i,{...effect,delayHours:Number(e.target.value)})}/></label>}
+      {['campaignTrait','satiety'].includes(effect.type) && <label>Durata (ore)<input className="w-20" type="number" min={1} step={1} required value={effect.durationHours ?? 24} onChange={e=>replace(i,{...effect,durationHours:Number(e.target.value)})}/></label>}
+      {effect.type==='permanentTrait' && <p className="text-xs">Richiede punti disponibili e limiti validi nella progressione.</p>}
       <button type="button" onClick={() => update(effects.filter((_, n) => n !== i))}>Rimuovi</button>
     </div>)}
-    <button type="button" onClick={() => update([...effects,{type:'healing',amount:1}])}>Aggiungi effetto</button>
+    <button type="button" onClick={() => update([...effects,{type:'manual',note:'Effetto da configurare con il Master.'}])}>Aggiungi effetto</button>
   </fieldset>;
 }
 
@@ -95,7 +106,7 @@ export function UseInventoryItem({ item, pokemon, saved, beforeUse }: { item: Bo
           <SilphTransferChoice key={p.dbId} group={'use-'+item.id} value={String(p.dbId)} name={p.name}
             selected={choice === String(p.dbId)} disabled={busy} onSelect={() => setTarget(String(p.dbId))}/>)}
       </fieldset>
-      {choice === 'trainer' && profile.target === 'pokemon' && profile.effects.some(e => !['healing','will','manual'].includes(e.type)) &&
+      {choice === 'trainer' && profile.target === 'pokemon' && profile.effects.some(e => !['healing','will','manual','hunger','campaignTrait','permanentTrait','satiety'].includes(e.type)) &&
         <p className="text-xs text-amber-200">Gli effetti specifici dei Pokémon saranno risolti dal Master.</p>}
       {message && <p role="status" className="text-xs text-amber-200">{message}</p>}
     </SilphTransferDialog>}

@@ -1,3 +1,4 @@
+import {CampaignEffects} from '../CampaignTime';
 import { silphDialogSurface, silphOverlay, silphSecondary } from '../silphTheme';
 import { trainerSkillEntries } from '../../data/pokeroleSkills';
 import { useState, useEffect } from 'react';
@@ -200,6 +201,7 @@ export function StatusTouchScreen({
 
   return (
     <div className="space-y-4 font-sans text-slate-100">
+      <CampaignEffects effects={trainerStatus?.campaignEffects} hunger={trainerStatus?.hungerPercent}/>
       {onOpenProgression && <button type="button" className={silphSecondary}
         onClick={onOpenProgression}>Progressione{Object.values(trainerStatus?.pendingProgression ?? {}).some(Boolean) && ' · Punti da distribuire'}</button>}
       {/* Top Header with Navigation, Sync & Diagnostic */}

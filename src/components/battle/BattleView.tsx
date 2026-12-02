@@ -143,6 +143,7 @@ export function RollLine({ roll }: { roll: Roll }) {
     {roll.willReroll && <span className="text-cyan-300">Dado ritirato {roll.willReroll.from} → {roll.willReroll.to}</span>}
     {roll.willFate && <span className="text-cyan-300">Destino forzato</span>}
     {Boolean(roll.accuracyPenalty) && <span className="text-amber-300">Bassa Precisione −{roll.accuracyPenalty}</span>}
+    {Boolean(roll.accuracyModifier) && <span className="text-cyan-300">Precisione {roll.accuracyModifier! > 0 ? '+' : ''}{roll.accuracyModifier} successi</span>}
     {Boolean(roll.conditionPenalty) && <span className="text-amber-300">Confusione −{roll.conditionPenalty}</span>}
     {roll.chanceDie && <span className="text-amber-300">Chance Die</span>}
   </div>;
@@ -169,6 +170,14 @@ export function BattleLog({ battle }: { battle: Battle }) {
               ` · Dadi Opportunità ${event.details.additionalStatus.opportunity.join(', ')}`}
             {'applied' in event.details.additionalStatus && (event.details.additionalStatus.applied ? ' · applicato' : ' · fallito')}
           </p>}
+        {Array.isArray(event.details?.addedEffects) && event.details.addedEffects.map((group,index) => <div key={index}>
+          {Array.isArray(group.opportunity) && group.opportunity.length > 0 &&
+            <p>Dadi Opportunità · {group.opportunity.join(', ')}</p>}
+          {Array.isArray(group.effects) && group.effects.map((effect: string | {condition?:string; applied?:boolean; recipient?:string; trait?:string; amount?:number}, effectIndex:number) =>
+            <p key={effectIndex}>{typeof effect === 'string' ? effect :
+              'condition' in effect ? `${effect.condition} · ${effect.applied ? 'applicato' : 'fallito'}` :
+              `${effect.recipient} · ${effect.trait} ${Number(effect.amount).toLocaleString('it-IT',{signDisplay:'always'})}`}</p>)}
+        </div>)}
         {event.details?.statChange != null && typeof event.details.statChange === 'object' && 'trait' in event.details.statChange &&
           <p>{String(event.details.statChange.trait)} · {'amount' in event.details.statChange ? Number(event.details.statChange.amount).toLocaleString('it-IT', { signDisplay: 'always' }) : ''}</p>}
         {['moveEffect','ability','abilityImmunity','shield'].map((key) => typeof event.details?.[key] === 'string' &&

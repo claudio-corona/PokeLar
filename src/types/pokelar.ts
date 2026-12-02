@@ -104,6 +104,10 @@ export interface PokemonSkills {
 }
 
 export interface PokemonMember {
+  campaignEffects?: import('../components/CampaignTime').CampaignEffect[];
+  baseStats?: Record<string,number>;
+  baseSocialStats?: Record<string,number>;
+
   progressionVersion?: string;
   disobedience?: 'none' | 'low' | 'high' | null;
   derived?: DerivedStats;
@@ -212,6 +216,11 @@ export interface TrainerSkillEntry {
 }
 
 export interface TrainerStatus {
+  hungerPercent?:number|null;
+  campaignEffects?: import('../components/CampaignTime').CampaignEffect[];
+  baseStats?: TrainerStatus['stats'];
+  baseSocialStats?: TrainerStatus['socialStats'];
+
   derived?: DerivedStats;
   pendingProgression?: ProgressionPending;
   id?: number;

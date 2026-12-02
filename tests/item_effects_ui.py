@@ -29,6 +29,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     add = page.get_by_role("button",name="Aggiungi effetto")
     expect(page.get_by_role("button",name="Usa Bevanda di prova")).to_have_count(0)
     add.click()
+    page.get_by_label('Effetto 1').select_option('healing')
     page.get_by_label("Bersaglio",exact=True).select_option("pokemon")
     add.click()
     page.get_by_label("Effetto 2").select_option("cure")

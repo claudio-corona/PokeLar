@@ -638,12 +638,12 @@ function pokelar_battle_obedience(PDO $pdo, array $participant, array $pokemon):
     return pokelar_disobedience($pokemon['rank'] ?? null,$owner->fetchColumn() ?: null);
 }
 
-function pokelar_battle_extra_status(PDO $pdo, array &$state, array $move, array $victim, array $source = []): array
+function pokelar_battle_extra_status(PDO $pdo, array &$state, array $move, array $victim, array $source = [], ?array $override = null, ?callable $roller = null, ?array $resolvedRules = null): array
 {
-    $rules = pokelar_battle_move_rules($pdo,$move);
+    $rules = $resolvedRules ?? pokelar_battle_move_rules($pdo,$move);
     static $catalog;
-    $catalog ??= json_decode(file_get_contents(__DIR__ . '/battle-status-catalog.json'),true,flags:JSON_THROW_ON_ERROR);
-    [$status,$dice] = $catalog[$rules['slug'] ?? ''] ?? match ($rules['slug'] ?? '') {
+    if ($override === null) $catalog ??= json_decode(file_get_contents(__DIR__ . '/battle-status-catalog.json'),true,flags:JSON_THROW_ON_ERROR);
+    [$status,$dice] = $override ?? $catalog[$rules['slug'] ?? ''] ?? match ($rules['slug'] ?? '') {
         'poison-powder' => ['Avvelenamento',0],
         'toxic' => ['Intossicazione',0],
         'sleep-powder', 'sing', 'hypnosis', 'spore', 'rest' => ['Sonno',0],
@@ -675,8 +675,9 @@ function pokelar_battle_extra_status(PDO $pdo, array &$state, array $move, array
         (!$bypass && $source && pokelar_battle_ally_status_blocked($pdo,$state,$victim,$source,$kind)) ||
         (!$bypass && $kind === 'freeze' && $weather === 'sole-cocente') ||
         (!$bypass && in_array($kind,['majorBurn','severeBurn'],true) && $weather === 'pioggia')) return [];
-    if ($kind === 'freeze' && in_array($weather,['neve','bufera'],true)) $dice++;
-    $faces = pokelar_battle_opportunity($dice,$attacker,$pokemon,($source['team'] ?? $victim['team']) !== $victim['team'],true);
+    if ($kind === 'freeze' && ($override === null || $dice > 0) && in_array($weather,['neve','bufera'],true)) $dice++;
+    $enemy = ($source['team'] ?? $victim['team']) !== $victim['team'];
+    $faces = $roller ? $roller($dice,$attacker,$pokemon,$enemy) : pokelar_battle_opportunity($dice,$attacker,$pokemon,$enemy,true);
     $result = ['condition'=>$status,'opportunity'=>$faces,'applied'=>false];
     if ($dice && !in_array(6,$faces,true)) return $result;
     $statuses = pokelar_battle_statuses((string) $pokemon['statusCondition']);
@@ -771,11 +772,11 @@ function pokelar_battle_stat_change(array $pokemon, string $stat, int $amount, b
     return $amount;
 }
 
-function pokelar_battle_stat_move(PDO $pdo, array &$state, array $rules, array $source, array $target): ?array
+function pokelar_battle_stat_move(PDO $pdo, array &$state, array $rules, array $source, array $target, ?array $override = null, ?callable $roller = null): ?array
 {
     static $catalog;
-    $catalog ??= json_decode(file_get_contents(__DIR__ . '/battle-stat-catalog.json'),true,flags:JSON_THROW_ON_ERROR);
-    $rule = $catalog[$rules['slug'] ?? ''] ?? null;
+    if ($override === null) $catalog ??= json_decode(file_get_contents(__DIR__ . '/battle-stat-catalog.json'),true,flags:JSON_THROW_ON_ERROR);
+    $rule = $override ?? $catalog[$rules['slug'] ?? ''] ?? null;
     if (!$rule) return null;
     [$stat,$amount,$self,$trait,$dice] = $rule;
     $recipient = $self ? $source : $target;
@@ -783,7 +784,8 @@ function pokelar_battle_stat_move(PDO $pdo, array &$state, array $rules, array $
     $pokemon = pokelar_battle_card($pdo,$state,$recipient['pokemonId']);
     if (!$pokemon) return null;
     $attacker = empty($source['pokemonId']) ? [] : (pokelar_battle_card($pdo,$state,$source['pokemonId']) ?? []);
-    $faces = pokelar_battle_opportunity($dice,$attacker,$pokemon,$source['team'] !== $recipient['team'],true);
+    $faces = $roller ? $roller($dice,$attacker,$pokemon,$source['team'] !== $recipient['team']) :
+        pokelar_battle_opportunity($dice,$attacker,$pokemon,$source['team'] !== $recipient['team'],true);
     if ($dice && !in_array(6,$faces,true)) return ['trait'=>$trait,'amount'=>0,'source'=>$rules['name_it'],'opportunity'=>$faces];
     if ($amount < 0 && $source['team'] !== $recipient['team'] &&
         pokelar_battle_team_protected($pdo,$state,$recipient,'flower-veil','fiorvelo')) return null;

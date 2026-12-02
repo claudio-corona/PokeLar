@@ -7,7 +7,7 @@ function pokelar_battle_vitals(PDO $pdo, array $participant, bool $lock = false)
     $sourceId = $pokemonId ?? $participant['trainerId'] ?? null;
     if (!$sourceId) return null;
     $table = $pokemonId ? 'trainer_pokemon' : 'trainers';
-    $select = $pokemonId ? 'will_current, trainer_id' : 'hp_current, will_current, vitality, insight, rank_label';
+    $select = $pokemonId ? 'will_current, trainer_id' : 'id, hp_current, will_current, vitality, insight, rank_label';
     $query = $pdo->prepare("SELECT {$select} FROM {$table} WHERE id=?" . ($lock ? ' FOR UPDATE' : ''));
     $query->execute([$sourceId]);
     $row = $query->fetch();
@@ -18,6 +18,7 @@ function pokelar_battle_vitals(PDO $pdo, array $participant, bool $lock = false)
         return ['hpCurrent'=>$card['hpCurrent'], 'hpMax'=>$card['hpMax'], 'willMax'=>$card['willMax'], 'trainerId'=>(int) $row['trainer_id'],
             'willCurrent'=>min($card['willMax'], max(0, (int) $row['will_current']))];
     }
+    $row=pokelar_campaign_project($pdo,$row,false);
     $derived = pokelar_derived(['vit'=>(int) $row['vitality'], 'ins'=>(int) $row['insight']], [], $row['rank_label'], 4, 'tabletop');
     return ['hpCurrent'=>min($derived['maxHp'], (int) $row['hp_current']), 'hpMax'=>$derived['maxHp'],
         'willCurrent'=>max(0,min($derived['maxWill'], (int) $row['will_current'])), 'willMax'=>$derived['maxWill'], 'trainerId'=>$sourceId];
@@ -87,7 +88,7 @@ function pokelar_battle_will_event(array $participant, array $spend): array
 function pokelar_battle_effective_successes(array $roll): int
 {
     $protected = (int) !empty($roll['willFate']);
-    return max(0, $roll['successes'] + $roll['automatic'] - $protected - ($roll['painPenalty'] ?? 0) - ($roll['accuracyPenalty'] ?? 0) - ($roll['conditionPenalty'] ?? 0) - ($roll['visibilityPenalty'] ?? 0)) + $protected;
+    return max(0, $roll['successes'] + $roll['automatic'] + ($roll['accuracyModifier'] ?? 0) - $protected - ($roll['painPenalty'] ?? 0) - ($roll['accuracyPenalty'] ?? 0) - ($roll['conditionPenalty'] ?? 0) - ($roll['visibilityPenalty'] ?? 0)) + $protected;
 }
 
 function pokelar_battle_combat_roll(array $input, array $state, ?array $participant, ?array $vitals, bool $damage = false): array
