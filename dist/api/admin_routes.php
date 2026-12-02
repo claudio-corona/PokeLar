@@ -281,6 +281,7 @@ function pokelar_admin_fetch_single_pokemon(PDO $pdo, int $tpId, array $battleFo
             $species = $form;
         }
     }
+    $pr=pokelar_campaign_project($pdo,$pr,true);
     $derived = pokelar_pokemon_derived($pr, $species, pokelar_defense_mode($pdo));
     $hpMax = max(1, $battleForm['sharedHp'] ?? $derived['maxHp'] ?? (int) $pr['hp_max']);
     $hpCur = min($hpMax, max(0, (int) $pr['hp_current']));
@@ -309,6 +310,8 @@ function pokelar_admin_fetch_single_pokemon(PDO $pdo, int $tpId, array $battleFo
         'hpCurrent' => $hpCur,
         'hpMax' => $hpMax,
         'derived' => $derived,
+        'campaignEffects'=>$pr['_campaignEffects'] ?? [],
+        'baseStats'=>$pr['_baseStats'] ?? null,'baseSocialStats'=>$pr['_baseSocial'] ?? null,
         'hpBase' => $pr['hp_base'] !== null ? (int) $pr['hp_base'] : null,
         'hpPercent' => (int) round(($hpCur / $hpMax) * 100),
         'willCurrent' => min($willMax, max(0, (int) $pr['will_current'])),
@@ -2160,9 +2163,17 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
     // =========================================================================
     // 13. CONFIGURAZIONE CAMPAGNA, AUDIT LOGS & DIAGNOSTICA DATABASE
     // =========================================================================
+    if ($method==='PUT' && in_array($route,['/admin/campaign/time','/admin/campaign/feed'],true)) {
+        try {
+            $result=pokelar_campaign_change($pdo,pokelar_read_json_body(),$route==='/admin/campaign/feed');
+            pokelar_log_operation($pdo,$actor,'campaign_time','campaign_config','master',$result);
+            pokelar_json(200,['ok'=>true]+$result);
+        } catch (DomainException $e) { pokelar_json(409,['ok'=>false,'error'=>$e->getMessage()]); }
+    }
     if ($method === 'GET' && $route === '/admin/campaign') {
         $row = $pdo->query("SELECT * FROM campaign_config WHERE id = 'master' LIMIT 1")->fetch();
-        pokelar_json(200, ['ok' => true, 'campaign' => $row]);
+        $effects=pokelar_campaign_ready($pdo) ? $pdo->query("SELECT e.*,COALESCE(p.name,t.name) AS target_name FROM campaign_item_effects e LEFT JOIN trainers t ON t.id=e.trainer_id LEFT JOIN trainer_pokemon p ON p.id=e.pokemon_id WHERE e.state IN ('pending','active') ORDER BY e.activate_hour,e.id")->fetchAll() : [];
+        pokelar_json(200, ['ok' => true, 'campaign' => $row,'effects'=>$effects]);
     }
 
     if ($method === 'PUT' && $route === '/admin/campaign') {

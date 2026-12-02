@@ -953,13 +953,13 @@ function pokelar_handle_progression(PDO $pdo, array $cfg, string $method, string
                     if (isset($training['pokemonTest']) && $training['pokemonTest'] !== [$attribute,$skill]) {
                         throw new DomainException('Ripeti la stessa prova del primo tentativo.');
                     }
-                    $roll = pokelar_roll_pool(pokelar_training_pool($payload['values'],$rank,$attribute,$skill,true));
+                    $roll = pokelar_roll_pool(pokelar_training_pool(pokelar_pokemon_traits(pokelar_campaign_project($pdo,$pokemon,true),$species),$rank,$attribute,$skill,true));
                     $training['pokemonTest'] = [$attribute,$skill];
                     $training['rolls'][] = $roll;
                     if ($roll['successes'] >= $training['difficulty']) $training['phase'] = 'trainer';
                     elseif (count($training['rolls'])>=2) $training['phase'] = 'failed';
                 } elseif ($phase==='trainer') {
-                    $traits = pokelar_trainer_traits($trainer,pokelar_own_skills($pdo,$trainerId));
+                    $traits = pokelar_trainer_traits(pokelar_campaign_project($pdo,$trainer,false),pokelar_own_skills($pdo,$trainerId));
                     $roll = pokelar_roll_pool(pokelar_training_pool($traits,pokelar_rank_index($trainer['rank_label']),$attribute,$skill,false));
                     $training['rolls'][] = $roll + ['bonus'=>$training['difficulty']];
                     $delta = $roll['successes']+$training['difficulty'];

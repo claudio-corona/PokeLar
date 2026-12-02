@@ -218,7 +218,7 @@ function pokelar_battle_accuracy_effect_dice(array $state, string $key, array $r
     $eyes = pokelar_battle_printed_accuracy_penalty($state,$rules,$pokemon) > 0 &&
         pokelar_battle_has_ability($pokemon,'compound-eyes','insettocchi');
     $multi = preg_match('/azione-doppia|azione-tripla|azioni-successive|successive-actions/',$properties);
-    return 2 * (int) $eyes + 2 * (int) !empty($state['combatEffects'][$key]['helpAccuracy']) +
+    return pokelar_battle_accuracy_trait($state,$key,'accuracyDice') + 2 * (int) $eyes + 2 * (int) !empty($state['combatEffects'][$key]['helpAccuracy']) +
         2 * (int) ($multi && pokelar_battle_has_ability($pokemon,'skill-link','abillegame'));
 }
 

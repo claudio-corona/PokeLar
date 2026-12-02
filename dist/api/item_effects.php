@@ -1,9 +1,10 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/item_medicine.php';
+require_once __DIR__.'/campaign_time.php';
 
 // The profile belongs to the catalog entry. Inventory copies only hold stock and doses.
-function pokelar_item_profile(mixed $profile): ?array
+function pokelar_item_profile_core(mixed $profile): ?array
 {
     if ($profile === null) return null;
     $target = $profile['target'] ?? '';
@@ -31,13 +32,49 @@ function pokelar_item_profile(mixed $profile): ?array
         $amount = $effect['amount'] ?? null;
         if (!is_int($amount) || $amount === 0 || !in_array($type, ['healing','will','hunger','happiness','happinessScore'], true) ||
             ($type === 'healing' && $amount < 1) ||
-            (in_array($type, ['hunger','happiness','happinessScore'], true) && ($target !== 'pokemon' || abs($amount) > 100)) ||
+            (in_array($type, ['happiness','happinessScore'], true) && ($target !== 'pokemon' || abs($amount) > 100)) ||
             abs($amount) > 2147483647) {
             throw new DomainException('Effetto, quantità o bersaglio non valido.');
         }
         $validated[] = ['type'=>$type,'amount'=>$amount];
     }
     return ['target'=>$target,'effects'=>$validated];
+}
+
+function pokelar_item_profile(mixed $profile): ?array
+{
+    if ($profile===null) return null;
+    if (!is_array($profile) || !in_array($profile['target'] ?? '',['trainer','pokemon','either'],true) ||
+        !is_array($profile['effects'] ?? null) || !array_is_list($profile['effects']) || !$profile['effects']) throw new DomainException('Profilo non valido.');
+    $effects=[];
+    foreach ($profile['effects'] as $effect) {
+        $delay=$effect['delayHours'] ?? 0;
+        $duration=$effect['durationHours'] ?? null;
+        if (!is_int($delay) || $delay<0 || ($duration!==null && (!is_int($duration) || $duration<1))) throw new DomainException('Ritardo o durata non validi.');
+        $type=$effect['type'] ?? '';
+        if (in_array($type,['campaignTrait','satiety','permanentTrait'],true)) {
+            if ($type!=='permanentTrait' && $duration===null) throw new DomainException('Indica la durata in ore di campagna.');
+            if ($type==='permanentTrait' && $duration!==null) throw new DomainException('Un incremento permanente non ha scadenza.');
+            $value=['type'=>$type];
+            if ($type!=='satiety') {
+                if (!in_array($effect['stat'] ?? '',['str','dex','vit','spe','ins','tough','cool','beauty','cute','clever'],true) ||
+                    !is_int($effect['amount'] ?? null) || !$effect['amount'] || ($type==='permanentTrait' && $effect['amount']<1)) throw new DomainException('Parametro o quantità non validi.');
+                $value+=['stat'=>$effect['stat'],'amount'=>$effect['amount']];
+            }
+        } else {
+            if ($duration!==null || ($type==='trait' && $delay>0)) throw new DomainException('Durata non supportata per questo effetto. Usa un modificatore di campagna.');
+            $value=pokelar_item_profile_core(['target'=>$profile['target'],'effects'=>[$effect]])['effects'][0];
+        }
+        if ($delay || array_key_exists('delayHours',$effect)) $value['delayHours']=$delay;
+        if ($duration!==null || array_key_exists('durationHours',$effect)) $value['durationHours']=$duration;
+        $effects[]=$value;
+    }
+    return ['target'=>$profile['target'],'effects'=>$effects];
+}
+
+function pokelar_item_temporal(array $effect): bool
+{
+    return ($effect['delayHours'] ?? 0)>0 || in_array($effect['type'],['campaignTrait','satiety'],true);
 }
 
 function pokelar_item_catalog_join(): string
@@ -56,9 +93,10 @@ function pokelar_item_revision(array $row): string
 function pokelar_apply_item_effects(PDO $pdo, array $profile, array $row, bool $pokemon, ?array &$battle = null, ?array $participant = null, string $source = ''): array
 {
     $mode = pokelar_defense_mode($pdo);
+    $effective=pokelar_campaign_project($pdo,$row,$pokemon);
     $limits = $pokemon
-        ? pokelar_pokemon_derived($row, pokelar_progression_species($pdo, (int) $row['species_id']), $mode)
-        : pokelar_derived(pokelar_trainer_traits($row, [])['attributes'], [], $row['rank_label'], 4, $mode);
+        ? pokelar_pokemon_derived($effective, pokelar_progression_species($pdo, (int) $row['species_id']), $mode)
+        : pokelar_derived(pokelar_trainer_traits($effective, [])['attributes'], [], $row['rank_label'], 4, $mode);
     $fields = ['healing'=>['hp_current',$limits['maxHp'] ?? $row['hp_max'],'HP'],
         'will'=>['will_current',$limits['maxWill'] ?? $row['will_max'],'Volontà'],
         'happinessScore'=>['happiness',5,'Felicità'],
@@ -67,6 +105,11 @@ function pokelar_apply_item_effects(PDO $pdo, array $profile, array $row, bool $
     $updates = [];
     $manual = [];
     foreach ($profile['effects'] as $effect) {
+        if ($effect['type'] === 'permanentTrait') {
+            pokelar_campaign_permanent($pdo,$row,$pokemon,$effect);
+            $changes[]='Incremento permanente validato dalla progressione';
+            continue;
+        }
         if ($effect['type'] === 'manual') {
             $manual[] = 'Consumo registrato. Risoluzione del Master: '.$effect['note'];
             continue;
@@ -93,7 +136,7 @@ function pokelar_apply_item_effects(PDO $pdo, array $profile, array $row, bool $
         } else {
             [$field,$max,$label] = $fields[$effect['type']];
             if ($effect['type'] === 'happinessScore' && !is_numeric($row[$field])) throw new DomainException('Felicità non impostata come valore numerico sulla scheda.');
-            if ($row[$field] === null) throw new DomainException("$label non impostata sulla scheda.");
+            if (!isset($row[$field])) throw new DomainException("$label non impostata sulla scheda.");
             $current = min((int) $max, max(0, (int) $row[$field]));
             $amount = $effect['amount'];
             if ($battle !== null && $effect['type'] === 'healing') {
@@ -164,6 +207,7 @@ function pokelar_use_item(PDO $pdo, array $actor, array $body): array
     }
     $pdo->beginTransaction();
     try {
+        $clock=pokelar_campaign_lock($pdo);
         pokelar_lock_trainer_inventory($pdo, $trainer);
         $receipt = $pdo->prepare('SELECT * FROM item_use_receipts WHERE trainer_id=? AND request_id=?');
         $receipt->execute([$trainer,$key]);
@@ -182,7 +226,7 @@ function pokelar_use_item(PDO $pdo, array $actor, array $body): array
             if ($profile && !$pokemon && pokelar_item_action((string) ($item['catalog_category'] ?? $item['category']))) {
                 $profile['target'] = 'either';
                 $profile['effects'] = array_map(static fn(array $effect): array =>
-                    in_array($effect['type'],['healing','will','manual'],true) ? $effect :
+                    in_array($effect['type'],['healing','will','manual','campaignTrait','permanentTrait','satiety','hunger'],true) ? $effect :
                     ['type'=>'manual','note'=>'Effetto specifico dei Pokémon. Il Master risolve l’utilizzo sull’Allenatore.'],
                     $profile['effects'] ?? []);
             }
@@ -208,7 +252,16 @@ function pokelar_use_item(PDO $pdo, array $actor, array $body): array
             } else {
                 if ($count !== 1) throw new DomainException('Seleziona un solo utilizzo.');
                 pokelar_consume_item($pdo, $item);
-                $result = pokelar_apply_item_effects($pdo, $profile, $row, (bool) $pokemon);
+                $ordinary=[];
+                $result=[];
+                foreach ($profile['effects'] as $index=>$effect) {
+                    if (pokelar_item_temporal($effect)) {
+                        if ($clock===null || $clock['campaign_hour']===null) throw new DomainException('Il Master deve prima impostare il tempo della campagna.');
+                        pokelar_campaign_schedule($pdo,$trainer,$pokemon,$item,$effect,$key,$index,(int)$clock['campaign_hour']);
+                        $result[]='Effetto registrato: '.$effect['type'];
+                    } else $ordinary[]=$effect;
+                }
+                if ($ordinary) $result=[...$result,...pokelar_apply_item_effects($pdo,['effects'=>$ordinary],$row,(bool)$pokemon)];
             }
             $receipt = $pdo->prepare('INSERT INTO item_use_receipts (trainer_id,request_id,inventory_id,pokemon_id,units,manual_wounds,result_json) VALUES (?,?,?,?,?,?,?)');
             $receipt->execute([$trainer,$key,$inventory,$pokemon,$count,(int) $manual,json_encode($result, JSON_THROW_ON_ERROR)]);
