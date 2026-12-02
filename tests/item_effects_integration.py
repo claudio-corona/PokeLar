@@ -219,6 +219,11 @@ def run_fixture(tmp, stack):
     use(command(chocolate))
     assert inventory("Cioccolato")["quantity"] == 1
     assert sql("SELECT hp_current FROM trainer_pokemon WHERE id=11") == "2"
+    sql("UPDATE trainers SET hp_current=1 WHERE id=1")
+    use(command(inventory("Cioccolato"),None))
+    assert inventory("Cioccolato")["quantity"] == 0
+    assert sql("SELECT hp_current FROM trainers WHERE id=1") == "2"
+    sql("UPDATE trainers SET hp_current=7 WHERE id=1")
     assert sql("SELECT COUNT(*) FROM mensa_items WHERE slug='cioccolato' AND item_id IS NOT NULL") == "1"
     manual = inventory("Esamiele")
     use(command(manual))

@@ -1,3 +1,5 @@
+import { Apple, CupSoda, Package } from 'lucide-react';
+import { SilphTransferChoice, SilphTransferDialog } from './SilphTransferDialog';
 import { useRef, useState } from 'react';
 import { apiRequest } from '../services/apiClient';
 import type { BorsaItem } from '../types/pokelar';
@@ -38,6 +40,7 @@ export function ItemEffectEditor({ value, change }: { value?: ItemProfile | null
 
 export function UseInventoryItem({ item, pokemon, saved, beforeUse }: { item: BorsaItem; pokemon: { dbId?:number; name:string }[];
   saved: (items:BorsaItem[], changes:string[]) => Promise<void>; beforeUse: () => Promise<void> }) {
+  const [open,setOpen] = useState(false);
   const [manualWounds,setManualWounds] = useState(false);
   const [units,setUnits] = useState(1);
   const [target,setTarget] = useState('');
@@ -48,6 +51,9 @@ export function UseInventoryItem({ item, pokemon, saved, beforeUse }: { item: Bo
   const profile = item.medicine ? {target:item.medicine.target,effects:[]} : item.useProfile;
   if (!profile || !item.dbId) return null;
   if (profile.effects.some(e => e.type === 'trait')) return <p className="text-xs">Utilizzabile nel Battle Organizer.</p>;
+  const action = item.useAction ?? 'Usa';
+  const Icon = action === 'Mangia' ? Apple : action === 'Bevi' ? CupSoda : Package;
+  const canSelf = profile.target !== 'pokemon' || action === 'Mangia' || action === 'Bevi';
   const choice = profile.target === 'trainer' ? 'trainer' : target;
   async function use() {
     if (pending.current || !choice) return;
@@ -62,19 +68,37 @@ export function UseInventoryItem({ item, pokemon, saved, beforeUse }: { item: Bo
         body:{units,manualWounds,inventoryId:item.dbId,pokemonId:choice === 'trainer' ? null : Number(choice),revision:item.useRevision,requestId:attempt.current.key}});
       await saved(result.items,result.changes);
       setMessage(result.changes.join(' · '));
+      setOpen(false);
       attempt.current.intent = '';
     } catch (e) { setMessage(String(e)); }
     finally { pending.current = false; setBusy(false); }
   }
-  return <div className="space-x-2 py-2 text-xs">
-    {profile.effects.filter(e => e.type === 'manual').map((e,i) => <p key={i}>Gestione del Master · {e.note}</p>)}
-    {item.medicine?.note && <p>{item.medicine.note}</p>}
-    {item.medicine?.kind === 'potion' && <label><input type="checkbox" checked={manualWounds} onChange={e => setManualWounds(e.target.checked)}/> Solo consumo · ferite gestite dal Master</label>}
-    {item.medicine?.kind === 'potion' && <label>Unità <input className="w-16" type="number" min={1} value={units} onChange={e => setUnits(Number(e.target.value))}/></label>}
-    {profile.target !== 'trainer' && <select aria-label="Bersaglio dello strumento" disabled={busy} value={target} onChange={e => setTarget(e.target.value)}>
-      <option value="">Scegli bersaglio</option>{profile.target === 'either' && <option value="trainer">Allenatore</option>}
-      {pokemon.filter(p => p.dbId).map(p => <option key={p.dbId} value={p.dbId}>{p.name}</option>)}</select>}
-    <button type="button" disabled={busy || !choice} onClick={use}>{item.useAction ?? 'Usa'} {item.name}</button>
-    {message && <span role="status">{message}</span>}
-  </div>;
+  return <>
+    <button type="button" aria-label={action+' '+item.name} onClick={() => {setMessage('');setTarget('');setOpen(true);}}
+      className="px-2 py-0.5 rounded-md bg-cyan-950/70 hover:bg-cyan-900/80 text-cyan-300 border border-cyan-500/40 hover:border-cyan-400 text-[9px] font-mono font-bold flex items-center gap-1 cursor-pointer transition-colors">
+      <Icon className="w-2.5 h-2.5" /><span>{action}</span>
+    </button>
+    {open && <SilphTransferDialog icon={Icon} title={action+' · '+item.name} subtitle="Scegli il destinatario"
+      confirmLabel={action === 'Mangia' ? 'Conferma consumo' : action === 'Bevi' ? 'Conferma bevanda' : 'Conferma utilizzo'}
+      busyLabel="Salvataggio…" busy={busy} canConfirm={Boolean(choice)} onClose={() => setOpen(false)} onConfirm={use}>
+      {item.medicine?.note && <p className="text-xs text-cyan-200">{item.medicine.note}</p>}
+      {profile.effects.filter(e => e.type === 'manual').map((e,i) => <p key={i} className="text-xs text-slate-300">Gestione del Master · {e.note}</p>)}
+      {item.medicine?.kind === 'potion' && <div className="space-y-2 text-xs">
+        <label className="flex items-center gap-2"><input type="checkbox" checked={manualWounds} onChange={e => setManualWounds(e.target.checked)}/> Solo consumo · ferite gestite dal Master</label>
+        <label>Unità <input className="w-16 rounded border border-slate-700 bg-slate-950 p-1" type="number" min={1} value={units} onChange={e => setUnits(Number(e.target.value))}/></label>
+      </div>}
+      <fieldset className="space-y-2"><legend className="mb-2 text-xs text-slate-400">Destinatario</legend>
+        {canSelf && <SilphTransferChoice group={'use-'+item.id} value="trainer" name="Me stesso"
+          description="L’allenatore di questa Borsa" selected={choice === 'trainer'} disabled={busy}
+          onSelect={() => setTarget('trainer')} />}
+        {profile.target !== 'trainer' && pokemon.filter(p => p.dbId).map(p =>
+          <SilphTransferChoice key={p.dbId} group={'use-'+item.id} value={String(p.dbId)} name={p.name}
+            selected={choice === String(p.dbId)} disabled={busy} onSelect={() => setTarget(String(p.dbId))}/>)}
+      </fieldset>
+      {choice === 'trainer' && profile.target === 'pokemon' && profile.effects.some(e => !['healing','will','manual'].includes(e.type)) &&
+        <p className="text-xs text-amber-200">Gli effetti specifici dei Pokémon saranno risolti dal Master.</p>}
+      {message && <p role="status" className="text-xs text-amber-200">{message}</p>}
+    </SilphTransferDialog>}
+    {!open && message && <span role="status" className="text-xs text-cyan-200">{message}</span>}
+  </>;
 }

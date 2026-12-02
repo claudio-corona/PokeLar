@@ -920,13 +920,6 @@ export function BorsaTouchScreen({
                       : 'bg-slate-900/90 hover:bg-slate-850 border-slate-800 hover:border-emerald-500/40'
                   }`}
                 >
-                  <UseInventoryItem item={item} pokemon={pokemon} beforeUse={() => inventoryWrite.current}
-                    saved={async (rows,changes) => {
-                      setRefreshSuccess(changes.join(' · '));
-                      setItems(rows);
-                      await onItemsChange?.(rows,true,trainerStatus?.id);
-                      await onRefreshBorsa?.();
-                    }} />
                   {/* Item Main Row */}
                   <div className="flex items-start justify-between gap-2.5">
                     <div className="flex items-start gap-2.5">
@@ -1030,6 +1023,13 @@ export function BorsaTouchScreen({
                           </button>
                         </div>
 
+                  <UseInventoryItem item={item} pokemon={pokemon} beforeUse={() => inventoryWrite.current}
+                    saved={async (rows,changes) => {
+                      setRefreshSuccess(changes.join(' · '));
+                      setItems(rows);
+                      await onItemsChange?.(rows,true,trainerStatus?.id);
+                      await onRefreshBorsa?.();
+                    }} />
                         {/* Transfer button to another TRNR */}
                         <button
                           type="button"
