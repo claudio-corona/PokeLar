@@ -528,7 +528,7 @@ export function BorsaTouchScreen({
     return enrichedItems.filter((item) => {
       // Regola: Pozioni, Super Pozioni, Iper Pozioni (e in generale strumenti a q.tà 0 / x0) non devono comparire
       if (isZeroQty(item)) return false;
-      if (item.section === 'HEALING' && item.units && item.units.length === 0 && !item.medicine) return false;
+      if (item.section === 'HEALING' && item.units && item.units.length === 0 && !item.medicine && !/pozione/i.test(item.name)) return false;
 
       // Tab filter
       if (activeTab === 'MODULI') return false;

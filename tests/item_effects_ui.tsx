@@ -11,6 +11,10 @@ function Fixture() {
   return <><ItemEffectEditor value={profile} change={setProfile}/>
     <UseInventoryItem item={item} pokemon={[{dbId:11,name:'Alpha'}]} beforeUse={async()=>{}}
       saved={async (_,changes)=>setMessage(changes.join(' · '))}/>
+    {(['Mangia','Bevi','Usa'] as const).map((action,i) => <UseInventoryItem key={action}
+      item={{...item,dbId:i+10,name:action+' test',useAction:action,useProfile:{target:'pokemon',effects:[{type:'healing',amount:1}]}}}
+      pokemon={[{dbId:11,name:'Alpha'}]} beforeUse={async()=>{}}
+      saved={async (rows,changes)=>setMessage(action+' '+rows[0]?.quantity+' '+changes.join(' · '))}/>)}
     <output>{message}</output></>;
 }
 createRoot(document.getElementById('root')!).render(<Fixture/>);

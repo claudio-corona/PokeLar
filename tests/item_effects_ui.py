@@ -21,7 +21,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
             route.fulfill(content_type="application/javascript",body=bundle.read_bytes())
         elif path == "https://pokelar.test/api/items/use":
             received.append(route.request.post_data_json)
-            route.fulfill(content_type="application/json",body=json.dumps({"changes":["HP: 1 → 3"],"items":[]}))
+            route.fulfill(content_type="application/json",body=json.dumps({"changes":["HP: 1 → 3"],"items":[{"quantity":1}]}))
         else:
             route.abort()
     page.route("**/*", fixture)
@@ -35,12 +35,19 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     page.get_by_label("Condizione").select_option("burn")
     use = page.get_by_role("button",name="Usa Bevanda di prova")
     expect(use).to_be_disabled()
-    page.get_by_label("Bersaglio dello strumento").select_option("11")
+    page.get_by_label("Bersaglio dello strumento").first.select_option("11")
     use.evaluate("(b) => {b.click(); b.click();}")
     expect(page.locator("output")).to_contain_text("HP: 1 → 3")
     assert len(received) == 1 and received[0]["pokemonId"] == 11 and received[0]["requestId"]
     page.get_by_role("button",name="Rimuovi",exact=True).last.click()
     page.get_by_role("button",name="Rimuovi",exact=True).click()
     expect(use).to_have_count(0)
+    for action in ("Mangia","Bevi","Usa"):
+        button = page.get_by_role("button",name=action+" "+action+" test",exact=True)
+        expect(button).to_be_disabled()
+        button.locator("..").get_by_label("Bersaglio dello strumento").select_option("11")
+        button.click()
+        expect(page.locator("output")).to_contain_text(action+" 1 HP")
+    assert len(received) == 4
     browser.close()
     print("Chromium: configurazione multipla, bersaglio, doppio clic, esito e rimozione OK")

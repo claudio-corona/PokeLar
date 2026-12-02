@@ -25,3 +25,11 @@ Se i vecchi script sperimentali sono già stati eseguiti, la nuova API ignora le
 ## Test
 
 Eseguire `php tests/item_effects_unit_test.php`, `python tests/item_effects_integration.py` e `python tests/item_effects_ui.py`. L’integrazione Linux richiede MariaDB server e client, PHP con PDO MySQL e strace. Il test UI richiede le dipendenze npm installate, Playwright Python e Chromium. La suite MariaDB crea e rimuove una propria istanza temporanea con socket privato. Il browser intercetta tutte le richieste su un’origine sintetica.
+
+## Compatibilità delle categorie italiane
+
+La Borsa riconosce Dolci, Alimenti, Bacche e Bevande energetiche insieme alle categorie inglesi precedenti. I comandi diventano Mangia, Bevi o Usa. Le copie già possedute leggono categoria ed effetti dal catalogo collegato, oppure dalla corrispondenza univoca per nome. La presenza dei pulsanti alimentari dipende dalla categoria e rimane disponibile anche quando il profilo meccanico è assente. In quel caso il consumo mostra le indicazioni dell’enciclopedia e il Master risolve l’effetto.
+
+Il selettore del Master distingue Felicità (0–5) da Felicità (%). La prima modifica il campo happiness, la seconda happiness_percent. Per un effetto facoltativo come quello dei DittoFrutti la decisione resta al Master. I bonus degli snack con durata di un giorno, il prossimo tiro di allenamento e gli effetti narrativi richiedono gestione manuale.
+
+Dopo le riclassificazioni già eseguite, applicare soltanto database/migrations/2026_12_02_item_use_data.sql. Collega la Mensa per slug, corregge Pozione Max e Ricarica Totale e aggiunge profili immediati verificati per alcune bacche e dolci. Le definizioni già configurate vengono conservate. I vecchi campi sperimentali di Qwen restano ignorati dall’API.

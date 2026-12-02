@@ -2,13 +2,13 @@ import { useRef, useState } from 'react';
 import { apiRequest } from '../services/apiClient';
 import type { BorsaItem } from '../types/pokelar';
 
-const labels = { healing: 'Recupera HP', will: 'Varia Volontà', hunger: 'Varia Fame (%)', happiness: 'Varia Felicità (%)', trait: 'Modifica attributo in lotta', cure: 'Rimuovi condizione' };
+const labels = { manual: 'Risoluzione del Master', happinessScore: 'Varia Felicità (0–5)', healing: 'Recupera HP', will: 'Varia Volontà', hunger: 'Varia Fame (%)', happiness: 'Varia Felicità (%)', trait: 'Modifica attributo in lotta', cure: 'Rimuovi condizione' };
 const conditions = { poison: 'Avvelenamento', toxic: 'Avvelenamento grave', sleep: 'Sonno', paralysis: 'Paralisi', freeze: 'Congelamento', burn: 'Scottatura I', majorBurn: 'Scottatura II', severeBurn: 'Scottatura III', confusion: 'Confusione', flinch: 'Tentennamento', attraction: 'Innamoramento', disable: 'Inibizione' };
 type Kind = keyof typeof labels;
 const traits = {str:"Forza",dex:"Destrezza",vit:"Vitalità",spe:"Speciale",ins:"Intuito"};
-type Effect = { stat?: keyof typeof traits; type: Kind; amount?: number; condition?: keyof typeof conditions };
+type Effect = { note?:string; stat?: keyof typeof traits; type: Kind; amount?: number; condition?: keyof typeof conditions };
 export type ItemProfile = { target: 'trainer' | 'pokemon' | 'either'; effects: Effect[] };
-const pokemonOnly = (e: Effect) => ['hunger','happiness','cure','trait'].includes(e.type);
+const pokemonOnly = (e: Effect) => ['hunger','happiness','happinessScore','cure','trait'].includes(e.type);
 
 export function ItemEffectEditor({ value, change }: { value?: ItemProfile | null; change: (p: ItemProfile | null) => void }) {
   const effects = value?.effects ?? [];
@@ -22,11 +22,11 @@ export function ItemEffectEditor({ value, change }: { value?: ItemProfile | null
     {effects.map((effect, i) => <div key={i} className="flex flex-wrap gap-2">
       <select aria-label={'Effetto ' + (i+1)} value={effect.type} onChange={e => {
         const type = e.target.value as Kind;
-        replace(i, type === 'cure' ? { type, condition: 'poison' } : type === 'trait' ? {type, stat:'str', amount:1} : { type, amount: 1 });
+        replace(i, type === 'manual' ? {type,note:'Effetto da risolvere con il Master.'} : type === 'cure' ? { type, condition: 'poison' } : type === 'trait' ? {type, stat:'str', amount:1} : { type, amount: 1 });
       }}>{Object.entries(labels).map(([type, label]) => <option key={type} value={type} disabled={target !== 'pokemon' && pokemonOnly({type:type as Kind})}>{label}</option>)}</select>
       {effect.type === 'trait' && <select aria-label="Attributo" value={effect.stat} onChange={e => replace(i,{...effect,stat:e.target.value as Effect['stat']})}>
         {Object.entries(traits).map(([k,v]) => <option key={k} value={k}>{v}</option>)}</select>}
-      {effect.type === 'cure' ? <select aria-label="Condizione" value={effect.condition} onChange={e => replace(i, {...effect, condition:e.target.value as Effect['condition']})}>
+      {effect.type === 'manual' ? <label>Indicazioni <input value={effect.note ?? ''} required onChange={e => replace(i,{...effect,note:e.target.value})}/></label> : effect.type === 'cure' ? <select aria-label="Condizione" value={effect.condition} onChange={e => replace(i, {...effect, condition:e.target.value as Effect['condition']})}>
         {Object.entries(conditions).map(([k,v]) => <option key={k} value={k}>{v}</option>)}</select>
         : <label>Quantità <input className="w-20" type="number" step="1" required min={effect.type === 'healing' ? 1 : undefined}
           value={effect.amount ?? ''} onChange={e => replace(i,{...effect, amount:e.target.value === '' ? undefined : Number(e.target.value)})}/></label>}
@@ -67,13 +67,14 @@ export function UseInventoryItem({ item, pokemon, saved, beforeUse }: { item: Bo
     finally { pending.current = false; setBusy(false); }
   }
   return <div className="space-x-2 py-2 text-xs">
+    {profile.effects.filter(e => e.type === 'manual').map((e,i) => <p key={i}>Gestione del Master · {e.note}</p>)}
     {item.medicine?.note && <p>{item.medicine.note}</p>}
     {item.medicine?.kind === 'potion' && <label><input type="checkbox" checked={manualWounds} onChange={e => setManualWounds(e.target.checked)}/> Solo consumo · ferite gestite dal Master</label>}
     {item.medicine?.kind === 'potion' && <label>Unità <input className="w-16" type="number" min={1} value={units} onChange={e => setUnits(Number(e.target.value))}/></label>}
     {profile.target !== 'trainer' && <select aria-label="Bersaglio dello strumento" disabled={busy} value={target} onChange={e => setTarget(e.target.value)}>
       <option value="">Scegli bersaglio</option>{profile.target === 'either' && <option value="trainer">Allenatore</option>}
       {pokemon.filter(p => p.dbId).map(p => <option key={p.dbId} value={p.dbId}>{p.name}</option>)}</select>}
-    <button type="button" disabled={busy || !choice} onClick={use}>Usa {item.name}</button>
+    <button type="button" disabled={busy || !choice} onClick={use}>{item.useAction ?? 'Usa'} {item.name}</button>
     {message && <span role="status">{message}</span>}
   </div>;
 }

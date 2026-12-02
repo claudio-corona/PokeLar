@@ -269,6 +269,7 @@ export interface ItemCatalogEntry {
 }
 
 export interface BorsaItem {
+  useAction?: 'Mangia'|'Bevi'|'Usa';
   medicine?: {kind:'drink'|'potion'|'full'|'cure'; capacity?:number; target:'either'|'pokemon'; note?:string} | null;
   useProfile?: import('../components/ItemEffects').ItemProfile | null;
   useRevision?: string | null;

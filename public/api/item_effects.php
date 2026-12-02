@@ -15,6 +15,10 @@ function pokelar_item_profile(mixed $profile): ?array
     $validated = [];
     foreach ($effects as $effect) {
         $type = $effect['type'] ?? '';
+        if ($type === 'manual' && is_string($effect['note'] ?? null) && trim($effect['note']) !== '') {
+            $validated[] = ['type'=>'manual','note'=>mb_substr(trim($effect['note']),0,2000)];
+            continue;
+        }
         if ($type === 'trait' && $target === 'pokemon' && in_array($effect['stat'] ?? '', ['str','dex','vit','spe','ins'], true)
             && is_int($effect['amount'] ?? null) && $effect['amount'] !== 0 && abs($effect['amount']) <= 10) {
             $validated[] = ['type'=>$type,'stat'=>$effect['stat'],'amount'=>$effect['amount']];
@@ -25,9 +29,9 @@ function pokelar_item_profile(mixed $profile): ?array
             continue;
         }
         $amount = $effect['amount'] ?? null;
-        if (!is_int($amount) || $amount === 0 || !in_array($type, ['healing','will','hunger','happiness'], true) ||
+        if (!is_int($amount) || $amount === 0 || !in_array($type, ['healing','will','hunger','happiness','happinessScore'], true) ||
             ($type === 'healing' && $amount < 1) ||
-            (in_array($type, ['hunger','happiness'], true) && ($target !== 'pokemon' || abs($amount) > 100)) ||
+            (in_array($type, ['hunger','happiness','happinessScore'], true) && ($target !== 'pokemon' || abs($amount) > 100)) ||
             abs($amount) > 2147483647) {
             throw new DomainException('Effetto, quantità o bersaglio non valido.');
         }
@@ -46,7 +50,7 @@ function pokelar_item_catalog_join(): string
 function pokelar_item_revision(array $row): string
 {
     return hash('sha256', json_encode(array_map(static fn($k) => (string) ($row[$k] ?? ''),
-        ['id','quantity','max_uses','used_count','units_json','use_profile_json','catalog_uses','is_consumable']), JSON_THROW_ON_ERROR));
+        ['catalog_category','catalog_effect','id','quantity','max_uses','used_count','units_json','use_profile_json','catalog_uses','is_consumable']), JSON_THROW_ON_ERROR));
 }
 
 function pokelar_apply_item_effects(PDO $pdo, array $profile, array $row, bool $pokemon, ?array &$battle = null, ?array $participant = null, string $source = ''): array
@@ -57,10 +61,16 @@ function pokelar_apply_item_effects(PDO $pdo, array $profile, array $row, bool $
         : pokelar_derived(pokelar_trainer_traits($row, [])['attributes'], [], $row['rank_label'], 4, $mode);
     $fields = ['healing'=>['hp_current',$limits['maxHp'] ?? $row['hp_max'],'HP'],
         'will'=>['will_current',$limits['maxWill'] ?? $row['will_max'],'Volontà'],
+        'happinessScore'=>['happiness',5,'Felicità'],
         'hunger'=>['hunger_percent',100,'Fame (%)'],'happiness'=>['happiness_percent',100,'Felicità (%)']];
     $changes = [];
     $updates = [];
+    $manual = [];
     foreach ($profile['effects'] as $effect) {
+        if ($effect['type'] === 'manual') {
+            $manual[] = 'Consumo registrato. Risoluzione del Master: '.$effect['note'];
+            continue;
+        }
         if ($effect['type'] === 'trait') {
             if (!$participant || $battle === null) throw new DomainException('Usa questo strumento nel Battle Organizer.');
             $card = pokelar_battle_card($pdo,$battle,(int) $row['id']);
@@ -82,6 +92,7 @@ function pokelar_apply_item_effects(PDO $pdo, array $profile, array $row, bool $
             $changes[] = 'Rimossa: '.POKELAR_BATTLE_CONDITIONS[$effect['condition']][0];
         } else {
             [$field,$max,$label] = $fields[$effect['type']];
+            if ($effect['type'] === 'happinessScore' && !is_numeric($row[$field])) throw new DomainException('Felicità non impostata come valore numerico sulla scheda.');
             if ($row[$field] === null) throw new DomainException("$label non impostata sulla scheda.");
             $current = min((int) $max, max(0, (int) $row[$field]));
             $amount = $effect['amount'];
@@ -96,12 +107,12 @@ function pokelar_apply_item_effects(PDO $pdo, array $profile, array $row, bool $
         }
         $updates[$field] = $row[$field] = $value;
     }
-    if (!$changes) throw new DomainException('Nessun effetto applicabile alla scheda.');
-    if (!$updates) return $changes;
+    if (!$changes && !$manual) throw new DomainException('Nessun effetto applicabile alla scheda.');
+    if (!$updates) return [...$changes,...$manual];
     $table = $pokemon ? 'trainer_pokemon' : 'trainers';
     $set = implode(', ', array_map(static fn($f) => "$f=?", array_keys($updates)));
     $pdo->prepare("UPDATE $table SET $set WHERE id=?")->execute([...array_values($updates), $row['id']]);
-    return $changes;
+    return [...$changes,...$manual];
 }
 
 function pokelar_consume_item(PDO $pdo, array $item): void
@@ -123,14 +134,14 @@ function pokelar_consume_item(PDO $pdo, array $item): void
         }
         throw new DomainException('Dosi esaurite.');
     }
-    if ($item['is_consumable']) {
+    if ($item['is_consumable'] || ($item['is_consumable'] === null && pokelar_item_action((string) $item['category']))) {
         $pdo->prepare('UPDATE trainer_inventory SET quantity=quantity-1 WHERE id=?')->execute([$item['id']]);
     }
 }
 
 function pokelar_locked_use_item(PDO $pdo, int $trainer, int $inventory): ?array
 {
-    $query = $pdo->prepare('SELECT ti.*, i.use_profile_json,i.is_consumable,
+    $query = $pdo->prepare('SELECT ti.*, i.use_profile_json,i.is_consumable,i.category AS catalog_category,i.effect AS catalog_effect,
         COALESCE(i.default_max_uses,i.healing_units) AS catalog_uses FROM trainer_inventory ti'.
         pokelar_item_catalog_join().' WHERE ti.trainer_id=? AND ti.id=? FOR UPDATE');
     $query->execute([$trainer,$inventory]);
@@ -164,9 +175,10 @@ function pokelar_use_item(PDO $pdo, array $actor, array $body): array
         } else {
             $item = pokelar_locked_use_item($pdo,$trainer,$inventory);
             $medicine = $item ? pokelar_item_medicine($item['item_name']) : null;
-            if (!$item || (!$medicine && empty($item['use_profile_json']))) throw new DomainException('Strumento configurato non disponibile.');
+            $configured = $item ? pokelar_item_use_profile($item) : null;
+            if (!$item || (!$medicine && !$configured)) throw new DomainException('Strumento configurato non disponibile.');
             if (pokelar_item_revision($item) !== ($body['revision'] ?? null)) throw new DomainException('Inventario cambiato. Aggiorna la Borsa.');
-            $profile = $medicine ?? pokelar_item_profile(json_decode($item['use_profile_json'], true, 512, JSON_THROW_ON_ERROR));
+            $profile = $medicine ?? $configured;
             if (!$profile || !in_array($profile['target'], ['either',$pokemon ? 'pokemon' : 'trainer'], true)) {
                 throw new DomainException('Bersaglio incompatibile.');
             }

@@ -55,7 +55,7 @@ def run_fixture(tmp, stack):
         time.sleep(.05)
     sp.run([*client,"-e","CREATE DATABASE "+DB+" CHARACTER SET utf8mb4"], env=env, check=True)
     for path in [ROOT/"database/schema.sql",ROOT/"database/01_upgrade_database.sql",
-                 *sorted((ROOT/"database/migrations").glob("20*.sql")),ROOT/"database/02_item_effects_upgrade.sql"]:
+                 *[p for p in sorted((ROOT/"database/migrations").glob("20*.sql")) if p.name != "2026_12_02_item_use_data.sql"],ROOT/"database/02_item_effects_upgrade.sql"]:
         sql(path.read_text())
     # Retry schema changes and reverse them before creating any test profiles.
     for path in ("02_item_effects_upgrade.sql","migrations/item_effects_verify.sql","migrations/item_effects_rollback.sql","02_item_effects_upgrade.sql"):
@@ -203,6 +203,32 @@ def run_fixture(tmp, stack):
     assert "6 HP" in result["changes"][0] and inventory("Lemonsoda")["quantity"] == 0
     assert sql("SELECT hp_current FROM trainer_pokemon WHERE id=11") == original
     print("Svenimento, flaconi multipli, antidoto selettivo e ora di riposo manuale OK")
+    # New category names on old inventory copies inherit catalog actions and profiles.
+    sql("""INSERT INTO items(slug,name,category,effect,is_consumable) VALUES
+        ('cioccolato','Cioccolato','Dolci','Ripristina fino a 1 PS.',1),
+        ('esamiele','Esamiele','Dolci','Aumenta di 1 la Vitalità per un giorno.',1);
+        INSERT INTO mensa_items(slug,item_name,available) VALUES ('cioccolato','Cioccolato',1);
+        INSERT INTO trainer_inventory(trainer_id,section,slot_index,item_name,quantity,category)
+        VALUES (1,'BORSA',15,'Cioccolato',2,'Sweets'),(1,'BORSA',16,'Esamiele',1,'Sweets');
+        UPDATE trainer_pokemon SET hp_current=1,happiness='2',happiness_percent=64 WHERE id=11""")
+    migration = (ROOT/"database/migrations/2026_12_02_item_use_data.sql").read_text()
+    sql(migration)
+    sql(migration)
+    chocolate = inventory("Cioccolato")
+    assert chocolate["category"] == "Dolci" and chocolate["useAction"] == "Mangia"
+    use(command(chocolate))
+    assert inventory("Cioccolato")["quantity"] == 1
+    assert sql("SELECT hp_current FROM trainer_pokemon WHERE id=11") == "2"
+    assert sql("SELECT COUNT(*) FROM mensa_items WHERE slug='cioccolato' AND item_id IS NOT NULL") == "1"
+    manual = inventory("Esamiele")
+    use(command(manual))
+    assert inventory("Esamiele")["quantity"] == 0
+    assert sql("SELECT stats_json FROM trainer_pokemon WHERE id=11") == '{"vit":3,"ins":2}'
+    configure("Premio",[{"type":"happinessScore","amount":1}])
+    sql("INSERT INTO trainer_inventory(trainer_id,section,slot_index,item_name,quantity) VALUES(1,'BORSA',17,'Premio',1)")
+    use(command(inventory("Premio")))
+    assert sql("SELECT happiness,happiness_percent FROM trainer_pokemon WHERE id=11") == "3\t64"
+    print("Categorie italiane, vecchie copie senza ID, Mangia, cura, SQL idempotente e Felicità distinta OK")
     sp.run([*php,str(ROOT/"tests/item_medicine_battle.php"),str(sock)],env=env,check=True)
     lines = [line for line in trace.read_text().splitlines() if "connect(" in line]
     assert lines and all("AF_UNIX" in line and (str(sock) in line or ("/var/run/nscd/socket" in line and "ENOENT" in line)) for line in lines), lines
