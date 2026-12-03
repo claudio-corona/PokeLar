@@ -17,7 +17,7 @@ PHP = os.environ.get("TEST_PHP", "php")
 DB = "pokelar_item_test"
 
 
-def run(tmp, stack, family):
+def run(tmp, stack, family, verify=None):
     sock = tmp / "maria.sock"
     api = tmp / "web/public/api"
     shutil.copytree(ROOT / "public/api", api, ignore=shutil.ignore_patterns("*.local.php"))
@@ -99,6 +99,9 @@ def run(tmp, stack, family):
     sql(apply);assert sql("SELECT id,SHA2(mechanics_json,256) FROM moves ORDER BY id")==profiles
     assert sql(fingerprint)==before
     print("PASS seed: preview, both gates, conflicts, 33 inserts and idempotence; previous profiles preserved",flush=True)
+    if verify is not None:
+        verify(sql, quote, sock, env, index)
+        return
     for group in (["switcher","transfer","berry","history"] if family=="all" else [family]):
         sql("DELETE FROM battle_events; DELETE FROM battle_encounters; DELETE FROM trainer_inventory; DELETE FROM trainer_pokemon; DELETE FROM trainers;")
         sp.run([PHP,str(ROOT / "tests/move_items_v5.php"),str(sock),group],env=env,check=True)

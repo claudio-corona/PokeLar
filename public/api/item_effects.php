@@ -122,11 +122,15 @@ function pokelar_apply_item_effects(PDO $pdo, array $profile, array $row, bool $
     $updates = [];
     $manual = [];
     foreach ($profile['effects'] as $effect) {
+        $hpRoom=$pokemon && in_array($effect['type'],['healing','revive'],true) ?
+            pokelar_battle_hp_room($pdo,$battle ?? [],($participant ?? [])+['pokemonId'=>(int)$row['id']],
+                ['hpCurrent'=>(int)$row['hp_current'],'hpMax'=>(int)$fields['healing'][1]]) : null;
         if ($effect['type']==='revive') {
             if ((int)$row['hp_current']!==0) throw new DomainException('Il destinatario deve essere svenuto.');
             if ($battle!==null && !empty($effect['outsideBattleOnly'])) throw new DomainException('Questo risveglio si usa fuori lotta.');
             $max=(int)($limits['maxHp'] ?? $row['hp_max']);
-            $value=$effect['mode']==='fullHp' ? $max : 1;
+            $value=min($effect['mode']==='fullHp' ? $max : 1,$hpRoom ?? $max);
+            if ($value===0) {$manual[]='Recupero PS impedito dalle ferite o da Anticura.';continue;}
             $updates['hp_current']=$row['hp_current']=$value;
             $changes[]='Risveglio · HP 0 → '.$value;
             continue;
@@ -177,6 +181,10 @@ function pokelar_apply_item_effects(PDO $pdo, array $profile, array $row, bool $
             if (!isset($row[$field])) throw new DomainException("$label non impostata sulla scheda.");
             $current = min((int) $max, max(0, (int) $row[$field]));
             $amount = $effect['amount'];
+            if ($hpRoom!==null && $amount>0) {
+                if ($hpRoom===0 && $max>$current) {$manual[]='Recupero PS impedito dalle ferite o da Anticura.';continue;}
+                $amount=min($amount,$hpRoom);
+            }
             if ($battle !== null && $effect['type'] === 'healing') {
                 $k = $participant['key'];
                 $amount = min($amount,max(0,3-($battle['healing'][$k] ?? 0)));

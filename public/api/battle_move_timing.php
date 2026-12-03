@@ -73,9 +73,18 @@ function pokelar_battle_charge_actions(array $rules,array $state): int
 function pokelar_battle_charge_access(array $state,array $target,array $rules): bool
 {
     $charge=$state['combatEffects'][$target['key']]['charge'] ?? null;
+    $carrier=$target['key'];
+    if (!$charge) foreach ($state['combatEffects'] ?? [] as $key=>$effects) {
+        $other=$effects['charge'] ?? [];
+        if (($other['slug'] ?? null)==='sky-drop' && in_array($target['key'],$other['targets'],true)) {
+            $charge=$other;
+            $carrier=$key;
+            break;
+        }
+    }
     $range=$charge['rule']['outOfRange'] ?? null;
     if (!$range) return false;
-    foreach($state['pending'] ?? [] as $action) if(($action['key'] ?? null)===$target['key'] && ($action['kind'] ?? '')==='move' &&
+    foreach($state['pending'] ?? [] as $action) if(($action['key'] ?? null)===$carrier && ($action['kind'] ?? '')==='move' &&
         !empty($action['chargeRelease']) && ($action['move']['id'] ?? null)===($charge['moveId'] ?? null)) return false;
     if (!in_array($rules['slug'] ?? '',$range['allowedMoves'],true)) throw new DomainException('Il bersaglio è fuori portata durante la carica.');
     return !empty($range['vulnerable']);
@@ -92,10 +101,17 @@ function pokelar_battle_charge_prepare(PDO $pdo,array &$state,array $pending,arr
         'lastOpportunity'=>$state['round'].':'.($state['turnSequence'] ?? 0),'rule'=>$rule];
     $messages=['Carica · precisione conservata'];
     if (!$previous && !empty($rule['onChargeStart'])) {
-        $profile=['version'=>1,'groups'=>[['id'=>'g1','recipient'=>'user','chanceDice'=>0,'rollScope'=>'per_action','effects'=>$rule['onChargeStart']['effects']]]];
-        $temp=['move'=>$pending['move']];$messages[]=pokelar_battle_resolve_profile($pdo,$state,$temp,['addedProfile'=>$profile]+$rules,$source,$source);
+        $messages[]=pokelar_battle_charge_start_effects($pdo,$state,$pending['move'],$source,$rules,$rule);
     }
     return $messages;
+}
+
+function pokelar_battle_charge_start_effects(PDO $pdo,array &$state,array $move,array $source,array $rules,array $rule): array
+{
+    $profile=['version'=>1,'groups'=>[['id'=>'g1','recipient'=>'user','chanceDice'=>0,'rollScope'=>'per_action',
+        'effects'=>$rule['onChargeStart']['effects']]]];
+    $pending=['move'=>$move];
+    return pokelar_battle_resolve_profile($pdo,$state,$pending,['addedProfile'=>$profile]+$rules,$source,$source);
 }
 
 function pokelar_battle_charge_on_hit(PDO $pdo,array &$state,array $attacker,array $target,array $move,array $rules): array
@@ -123,7 +139,7 @@ function pokelar_battle_timing_cleanup(PDO $pdo,array &$state): void
     if($ended) unset($state['rechargeDebts']);
     foreach($state['participants'] as $key=>$participant) {
         $card=!empty($participant['pokemonId']) ? pokelar_battle_card($pdo,$state,$participant['pokemonId']) : null;
-        if($ended || empty($participant['active']) || ($card['hpCurrent'] ?? 0)<=0) {
+        if($ended || empty($participant['active']) || (empty($participant['pokemonId']) ? (pokelar_battle_vitals($pdo,$participant)['hpCurrent'] ?? 0) : ($card['hpCurrent'] ?? 0))<=0) {
             $inactive[$key]=true;
             unset($state['combatEffects'][$key]['charge'],$state['combatEffects'][$key]['ongoingDamage']);
         }
@@ -134,6 +150,7 @@ function pokelar_battle_timing_cleanup(PDO $pdo,array &$state): void
     }
     foreach($state['effects'] ?? [] as $id=>$effect) if(!empty($effect['timingBlock']) &&
         ($ended || ($effect['untilRound'] ?? PHP_INT_MAX)<$state['round'] || isset($inactive[$effect['linkedTarget']]) || isset($inactive[$effect['protectedKey']]))) unset($state['effects'][$id]);
+    pokelar_battle_v6_cleanup($pdo,$state);
 }
 
 function pokelar_battle_recharge_due(array $state,array $participant): int

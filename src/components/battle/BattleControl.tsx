@@ -7,7 +7,7 @@ import type { AdminTrainerListRow } from '../../types/pokelar';
 import { masterField } from '../MasterRecordFields';
 import { explainPokeroleMoveDicePool, POKEMON_TYPE_CONFIG } from '../../data/encyclopediaData';
 import { getPokemonSpriteUrl } from '../../utils/pokemonHelpers';
-import { BattleActions, isRollReady, RollEditor } from './BattleActions';
+import { BattleActions, isRollReady, RollEditor, v6Environments } from './BattleActions';
 import { WillFateButton } from './BattleWill';
 import { BattleField, BattleHeaderCard, BattleLog, ConditionBadge, RollLine, TypeBadge, tacticalButton, tacticalPanel, tacticTitle } from './BattleView';
 import { battleEndpoint, emptyRoll, isSupportMove, nextBattleActionDifficulty, sendBattle, statuses, type Battle, type BattleHeader, type Combatant, type Pending, type Roll } from './battleModel';
@@ -187,9 +187,9 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
             quickControls={(entry) => battle.status === 'ended' ? null : <>
               <QuickControls combatant={entry} run={execute} busy={busy} />
               <div className="flex flex-wrap gap-1">
-                {battle.status === 'active' && entry.active && <button type="button" className={tacticalButton} onClick={() => {
+                {['active','draft'].includes(battle.status) && entry.active && <button type="button" className={tacticalButton} onClick={() => {
                   setSelected(entry.key); setActionKind(undefined); setOverlay('action');
-                }}>{entry.pokemon ? 'Mosse e azioni' : 'Azioni allenatore'}</button>}
+                }}>{battle.status==='draft' ? 'Manovre' : entry.pokemon ? 'Mosse e azioni' : 'Azioni allenatore'}</button>}
                 {battle.status === 'active' && entry.active && !entry.pokemon && <button type="button" className={tacticalButton} onClick={() => {
                   setSelected(entry.key); setActionKind('skill'); setOverlay('action');
                 }}>Skill</button>}
@@ -313,7 +313,7 @@ function IceBreak({ combatant, run, busy }: { combatant: Combatant; run: Run; bu
 }
 
 function BattleSettings({ battle, run, busy }: { battle: Battle; run: Run; busy: boolean }) {
-  const [settings,setSettings] = useState({name:battle.name,location:battle.state.location,description:battle.state.description,notes:battle.state.notes ?? '',registerDex:battle.state.registerDex ?? false,official:battle.state.official ?? false});
+  const [settings,setSettings] = useState({name:battle.name,location:battle.state.location,description:battle.state.description,notes:battle.state.notes ?? '',registerDex:battle.state.registerDex ?? false,official:battle.state.official ?? false,environmentsV6:battle.state.environment?.v6 ?? [],nightV6:battle.state.environment?.v6Night ?? false});
   const [locations,setLocations] = useState<string[]>([]);
   const [module,setModule] = useState('DEX');
   const [rule,setRule] = useState('approval');
@@ -326,6 +326,13 @@ function BattleSettings({ battle, run, busy }: { battle: Battle; run: Run; busy:
       <datalist id="battle-locations">{locations.map((location) => <option key={location}>{location}</option>)}</datalist>
       <label className="flex gap-2 text-xs"><input type="checkbox" checked={settings.registerDex} onChange={(e) => setSettings({...settings,registerDex:e.target.checked})} /> Registra scansioni nel Pokédex</label>
       <label className="flex gap-2 text-xs"><input type="checkbox" checked={settings.official} onChange={(e) => setSettings({...settings,official:e.target.checked})} /> Lotta ufficiale</label>
+      <details className="space-y-1 text-xs"><summary>Ambiente per le mosse</summary>
+        <label className="flex gap-2"><input type="checkbox" checked={settings.nightV6} onChange={event=>setSettings({...settings,nightV6:event.target.checked})} /> Notte confermata</label>
+        <div className="grid gap-1 sm:grid-cols-2">{Object.entries(v6Environments).slice(0,12).map(([id,label])=><label key={id} className="flex gap-2">
+          <input type="checkbox" checked={settings.environmentsV6.includes(id)} onChange={event=>setSettings({...settings,
+            environmentsV6:event.target.checked ? [...settings.environmentsV6,id] : settings.environmentsV6.filter(value=>value!==id)})} />{label}
+        </label>)}</div>
+      </details>
       <button type="submit" className={tacticalButton} disabled={busy}>Salva</button>
     </form>
     <div className="grid grid-cols-2 gap-1">
@@ -639,7 +646,7 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
   const [fieldChoices,setFieldChoices] = useState<Record<string,boolean>>({});
   const [jumpFly,setJumpFly] = useState('');
   useEffect(() => { setFieldChoices({}); setJumpFly(''); }, [action?.id]);
-  const [activateHealing,setActivateHealing] = useState(true);
+  const [activateHealing,setActivateHealing] = useState(!action?.mechanismV6);
   const [absorbHealing,setAbsorbHealing] = useState(true);
   const [counterAbsorbHealing,setCounterAbsorbHealing] = useState(true);
   const [contactDice,setContactDice] = useState(false);
@@ -658,14 +665,16 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
   const [reserve,setReserve] = useState(true);
   const isDeployment = action?.kind === 'deploy';
   const isMove = action?.kind === 'move';
-  const support = isMove && isSupportMove(action.move?.category);
+  const support = isMove && (isSupportMove(action.move?.category) || action.chargePreparation);
   const actingCombatant = battle.state.participants.find((item) => item.key === action?.key);
   const minimumAccuracy = nextBattleActionDifficulty(actingCombatant);
   const attacker = actingCombatant?.pokemon;
   const willReroll = actingCombatant?.will?.roundMode === 'reroll';
   const estimateAccuracy = explainPokeroleMoveDicePool({formula:action?.move?.accuracyFormula ?? undefined,stats:attacker?.stats,skills:attacker?.skills});
-  const [precision,setPrecision] = useState<Roll>({...emptyRoll,mode:'digital',pool:Math.max(0,action?.accuracyBase ?? estimateAccuracy?.total ?? action?.move?.accuracyDice ?? 0),
-    successes:undefined,formula:action?.move?.accuracyFormula ?? ''});
+  const skillPool=action?.deferredSkill ? (actingCombatant?.trainerSkills?.[action.deferredSkill.id]?.pool ?? 0) +
+    Math.min(6,Object.values(action.maneuverHelp ?? {}).reduce((sum,dice)=>sum+dice,0)) : undefined;
+  const [precision,setPrecision] = useState<Roll>({...emptyRoll,mode:'digital',pool:Math.max(0,action?.accuracyBase ?? skillPool ?? estimateAccuracy?.total ?? action?.move?.accuracyDice ?? 0),
+    successes:undefined,formula:action?.move?.accuracyFormula ?? action?.deferredSkill?.formula ?? ''});
   const estimate = explainPokeroleMoveDicePool({formula:action?.move?.damageFormula ?? undefined,stats:attacker?.stats,skills:attacker?.skills});
   const [damageRoll,setDamageRoll] = useState<Roll>({...emptyRoll,mode:'digital',successes:undefined,formula:action?.move?.damageFormula ?? ''});
   const baseDamagePool = action?.damageBase ?? estimate?.total ?? action?.move?.damageDice;
@@ -712,7 +721,7 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
   const guaranteedSeal=capture?.itemProfile?.effects.some(e=>e.kind==='guaranteedSeal');
   const sealRoll = {...seal,pool:structuredPool ?? capture?.pool ?? capturePool,difficulty:capture?.difficulty ?? captureDifficulty,automatic:capture?.bonus ?? 0};
   const needsSeal = isCapture && action.roll?.passed && !captureDefended;
-  const canConfirm = isCapture ? Boolean(action.roll) && (!needsSeal || guaranteedSeal || isRollReady(sealRoll)) : !isMove || Boolean(target) && !needsPrecision && passed && !awaitingDefense && (support || response?.passed || Boolean(staged));
+  const canConfirm = isCapture ? Boolean(action.roll) && (!needsSeal || guaranteedSeal || isRollReady(sealRoll)) : !isMove && (!action?.deferredSkill || Boolean(action.roll)) || Boolean(target) && !needsPrecision && passed && !awaitingDefense && (support || response?.passed || Boolean(staged));
   const victim = battle.state.participants.find((entry) => entry.key === target)?.pokemon;
   const special = ['special','speciale'].includes(action?.move?.category?.toLowerCase() ?? '');
   const field = action?.fieldByTarget?.[target];
@@ -737,8 +746,30 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
     },
     effectOverride:effect === '' ? undefined : effect === 'immune' ? effect : Number(effect),
   });
+  const [opposition,setOpposition] = useState<Record<string,string>>({});
+  const [resistAttribute,setResistAttribute] = useState('str');
+  const [lethalWounds,setLethalWounds] = useState('');
+  const [fleeOutcome,setFleeOutcome] = useState('');
+  const [v6Target,setV6Target] = useState('');
+  const [confirmSacrifice,setConfirmSacrifice] = useState(false);
+  const [v6Amount,setV6Amount] = useState('1');
+  const [v6Condition,setV6Condition] = useState('');
+  const [v6Allies,setV6Allies] = useState<string[]>([]);
+  const [v6SacrificeRoll,setV6SacrificeRoll] = useState<Roll>({...emptyRoll,mode:'digital',formula:'Lunardanza'});
+  const v6=action?.mechanismV6 ?? '';
+  const sacrifice=['healing-wish','lunar-dance'].includes(v6);
+  const optionalV6=['wish','strength-sap','pain-split','swallow','aqua-ring','ingrain','jungle-healing','lunar-blessing','purify','sappy-seed'].includes(v6);
+  const v6AllyList=battle.state.participants.filter(member=>member.pokemonId && member.team===actingCombatant?.team &&
+      (member.active || sacrifice && member.trainerId===actingCombatant?.trainerId));
+  const sacrificeRoll={...v6SacrificeRoll,pool:attacker?.hpCurrent ?? 0};
+  const opponents = action?.maneuver && ['grapple','ambush','flee'].includes(action.kind)
+    ? battle.state.participants.filter(member=>member.active && (action.kind==='flee'
+      ? member.team!==actingCombatant?.team : action.targets.includes(member.key))) : [];
   const resolve = (decision: string) => run('resolve',{pendingId:action?.id,key:source,label,note,targetKey:target,
-    fieldChoices,recycleEvent,recycleTarget:recycleTarget || undefined,repeatRecycle,teaToken,teaQuantities,manualBerry,throwOnFailure,lostItemOnField,switcherChoice,switcherDecoyException,public:publicEvent,countsAction:counts,consume,reserve,activateHealing,absorbHealing,counterAbsorbHealing,contactDice,counterContactDice,holdBackDamage,skipAdditionalEffects,drainTarget,applyOblivious:field?.oblivious && applyOblivious,captureDefended,captureBroken,capturePool,captureDifficulty,captureNight,captureCave,captureWeightKg,captureEscape,captureEscapePool,captureEscapeDifficulty,
+    opposition:Object.fromEntries(opponents.map(member=>[member.key,opposition[member.key]==='pass' ? 'pass' :
+      opposition[member.key]==='digital' ? {mode:'digital'} : opposition[member.key] ? {mode:'successes',successes:Number(opposition[member.key]),attribute:resistAttribute} : undefined])),
+    lethalWounds:lethalWounds==='' ? undefined : Number(lethalWounds),fleeOutcome,v6Target,v6Amount:Number(v6Amount),v6Condition,v6Allies,v6SacrificeRoll:v6==='lunar-dance' ? sacrificeRoll : undefined,
+    fieldChoices,recycleEvent,recycleTarget:recycleTarget || undefined,repeatRecycle,teaToken,teaQuantities,manualBerry,throwOnFailure,lostItemOnField,switcherChoice,switcherDecoyException,public:publicEvent,countsAction:counts,consume,reserve,activateHealing:sacrifice ? confirmSacrifice : activateHealing,absorbHealing,counterAbsorbHealing,contactDice,counterContactDice,holdBackDamage,skipAdditionalEffects,drainTarget,applyOblivious:field?.oblivious && applyOblivious,captureDefended,captureBroken,capturePool,captureDifficulty,captureNight,captureCave,captureWeightKg,captureEscape,captureEscapePool,captureEscapeDifficulty,
     captureRoll:needsSeal ? sealRoll : undefined,
     damage:isMove || damage==='' ? undefined : Number(damage),damageSource:damageSource || undefined,heal:heal==='' ? undefined : Number(heal),
     decision,
@@ -748,6 +779,19 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
     <form className="mt-2 space-y-2" onSubmit={async (event) => { event.preventDefault(); if (canConfirm && await resolve('confirm') && !action) {
       setLabel(''); setNote(''); setDamage(''); setHeal('');
     } }}>
+      {opponents.map(member=><label key={member.key} className="block text-xs">Resistenza di {member.name}
+        <select className={masterField} value={opposition[member.key] ?? ''} onChange={event=>setOpposition(current=>({...current,[member.key]:event.target.value}))}>
+          <option value="">Registra la prova</option><option value="digital">Tira i dadi</option>{action?.kind==='flee' && <option value="pass">Rinuncia a opporsi</option>}
+          {Array.from({length:31},(_,value)=><option key={value} value={value}>{value} successi</option>)}
+        </select>
+      </label>)}
+      {action?.kind==='grapple' && <label>Attributo della resistenza<select className={masterField} value={resistAttribute} onChange={event=>setResistAttribute(event.target.value)}><option value="str">Forza</option><option value="dex">Destrezza</option></select></label>}
+      {action?.kind==='flee' && action.maneuver && <label>Esito in uno scontro con più partecipanti<select className={masterField} value={fleeOutcome} onChange={event=>setFleeOutcome(event.target.value)}><option value="">Scegli un esito</option><option value="withdraw">Ritira il combattente</option><option value="end">Concludi lo scontro</option></select></label>}
+      {action?.kind==='stabilize-an-ally' && <label>Ferite letali, se manca il conteggio verificato<input className={masterField} type="number" min={0} value={lethalWounds} onChange={event=>setLethalWounds(event.target.value)} /></label>}
+      {action?.deferredSkill && !action.roll && <section className="space-y-2">
+        <RollEditor roll={precision} onChange={setPrecision} requireSuccesses luckyChant={actingCombatant?.luckyChant} />
+        <button type="button" className={tacticalButton} disabled={busy || !isRollReady(precision)} onClick={()=>void stage('roll_accuracy')}>Registra la prova di Skill</button>
+      </section>}
       {!isMove && action?.roll && <RollLine roll={action.roll} />}
       {!isMove && <WillFateButton action={action} combatant={actingCombatant} execute={run} busy={busy} />}
       {action?.reactionTo && <p className="text-xs text-amber-300">Risposta difensiva · {Object.values(battle.state.pending).find((entry) => entry.id === action.reactionTo)?.label ?? 'azione registrata'}</p>}
@@ -761,7 +805,7 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
         <option value="">Evento di campo</option>{battle.state.participants.map((entry) => <option key={entry.key} value={entry.key}>{entry.name}</option>)}</select></label>}
       {action?.heldResolutionNote && <p className="text-xs text-amber-200">{action.heldResolutionNote}</p>}
       {!isDeployment && !defensive && !isCapture && <label className="block text-xs">Bersaglio<select className={masterField} value={target} onChange={(e) => setTarget(e.target.value)}>
-        <option value="">Nessun bersaglio</option>{battle.state.participants.filter((entry) => entry.pokemonId && (!isMove || !action.targets.length || action.targets.includes(entry.key))).map((entry) =>
+        <option value="">Nessun bersaglio</option>{battle.state.participants.filter((entry) => (entry.pokemonId || action?.move?.typelessManeuver || action?.maneuver || Boolean(action?.targets.includes(entry.key))) && (!isMove || !action.targets.length || action.targets.includes(entry.key))).map((entry) =>
           <option key={entry.key} value={entry.key}>{entry.name}</option>)}</select></label>}
       {isDeployment && <p className="text-xs text-cyan-200">Il Pokémon si aggiunge allo schieramento dell’allenatore.</p>}
       {isMove && <>
@@ -771,7 +815,7 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
             {passed ? 'Precisione riuscita' : 'Precisione fallita'}</p></>}
           <WillFateButton action={action} combatant={actingCombatant} execute={run} busy={busy} />
           {needsPrecision && <>
-            {!action.roll && <RollEditor roll={precision} onChange={setPrecision} minimumDifficulty={minimumAccuracy}
+            {!action.roll && <RollEditor roll={precision} onChange={setPrecision} luckyChant={actingCombatant?.luckyChant} minimumDifficulty={minimumAccuracy}
               requireSuccesses willReroll={willReroll} allowWill={Boolean(actingCombatant?.will)} />}
             <button type="button" className={tacticalButton} disabled={busy || !target || (!action.roll && !isRollReady(precision, willReroll))}
               onClick={() => void stage('roll_accuracy')}><Dices size={15} /> {action.roll ? 'Associa bersaglio' : precision.mode === 'digital' ? 'Tira precisione' : 'Registra precisione'}</button>
@@ -787,6 +831,7 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
             : awaitingDefense ? <p className="text-sm text-amber-200">Risolvi prima la risposta difensiva di questo bersaglio.</p>
             : response?.passed ? <p className="text-sm text-cyan-200">{response.kind === 'evade'
               ? 'Evasione riuscita · danno ed effetti annullati.' : 'Contrasto riuscito · si applica il danno da Contrasto a entrambi.'}</p>
+            : action.chargePreparation ? <p className="text-xs text-slate-400">Conferma la preparazione e conserva il tiro di precisione.</p>
             : support ? <p className="text-xs text-slate-400">Mossa di supporto · puoi confermare l’effetto.</p>
             : staged ? <>
               {staged.details.parentalBondRolls && <div className="space-y-1">
@@ -804,7 +849,7 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
               {(action?.sheerForceAvailable || action?.sheerForceItemAvailable) && !ladder && <label className="flex items-center gap-2 text-xs">
                 <input type="checkbox" checked={sheerForce} onChange={(event) => setSheerForce(event.target.checked)} /> {action.sheerForceItemAvailable ? 'Forzabruta · rinuncia all’effetto aggiunto dallo strumento per +2 dadi' : 'Forzabruta · +2 dadi senza effetti aggiuntivi'}
               </label>}
-              {calculatedPool !== 0 && <RollEditor roll={damageInput} fixedPool={calculatedPool !== null} fixedMode={Boolean(ladder)} onChange={setDamageRoll} damage requireSuccesses />}
+              {calculatedPool !== 0 && <RollEditor roll={damageInput} luckyChant={actingCombatant?.luckyChant} fixedPool={calculatedPool !== null} fixedMode={Boolean(ladder)} onChange={setDamageRoll} damage requireSuccesses />}
               <details><summary className="cursor-pointer text-xs text-rose-200">Difesa, modificatori ed efficacia</summary>
                 <label className="block text-xs">Riserva prima della difesa (difesa {defense})
                   <input className={masterField} type="number" min={0} disabled={Boolean(ladder)} value={ladder?.before ?? beforeDefense} onChange={(event) => setBeforeDefense(event.target.value)} />
@@ -858,6 +903,26 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
         <input type="checkbox" checked={counterContactDice} onChange={(e) => setCounterContactDice(e.target.checked)} /> {field.counterContactDamage} sul Contrasto · Tira 2 dadi invece di 1 danno
       </label>}
       {isMove && passed && !response?.passed && <div className="flex flex-wrap gap-3 text-xs">
+        {(optionalV6 || sacrifice) && <label className="flex gap-2 text-xs">
+          <input type="checkbox" checked={sacrifice ? confirmSacrifice : activateHealing} onChange={event=>sacrifice ? setConfirmSacrifice(event.target.checked) : setActivateHealing(event.target.checked)} />
+          {sacrifice ? 'Conferma il sacrificio' : v6==='sappy-seed' ? 'Attiva il danno di fine round · 1 Volontà' : 'Attiva l’effetto curativo · 1 Volontà'}
+        </label>}
+        {(v6==='lunar-blessing' && activateHealing || sacrifice && confirmSacrifice) && <label>Pokémon da curare
+          <select className={masterField} value={v6Target} onChange={event=>setV6Target(event.target.value)}>
+            <option value="">Scegli il destinatario</option>{v6AllyList.filter(member=>!sacrifice || member.key!==action.key).map(member=><option key={member.key} value={member.key}>{member.name}</option>)}
+          </select>
+        </label>}
+        {v6==='lunar-dance' && confirmSacrifice && <RollEditor roll={sacrificeRoll} onChange={setV6SacrificeRoll} fixedPool requireSuccesses />}
+        {v6==='pain-split' && activateHealing && <label>Danni da trasferire<select className={masterField} value={v6Amount} onChange={event=>setV6Amount(event.target.value)}>{[1,2,3].map(amount=><option key={amount}>{amount}</option>)}</select></label>}
+        {['purify','secret-power'].includes(v6) && <label>{v6==='purify' ? 'Stato da purificare' : 'Grado della Scottatura se l’ambiente è Deserto o vulcano'}
+          <select className={masterField} value={v6Condition} onChange={event=>setV6Condition(event.target.value)}><option value="">Scegli quando necessario</option>
+            {Object.entries({burn:'Scottatura I',majorBurn:'Scottatura II',severeBurn:'Scottatura III',
+              ...(v6==='purify' ? {freeze:'Congelamento',paralysis:'Paralisi',poison:'Avvelenamento',toxic:'Avvelenamento grave',sleep:'Sonno'} : {})}).map(([id,label])=><option key={id} value={id}>{label}</option>)}
+          </select>
+        </label>}
+        {v6==='sparkly-swirl' && v6AllyList.filter(member=>member.key!==action.key).map(member=><label key={member.key} className="flex gap-2">
+          <input type="checkbox" checked={v6Allies.includes(member.key)} onChange={event=>setV6Allies(list=>event.target.checked ? [...list,member.key] : list.filter(key=>key!==member.key))} /> Cura {member.name}
+        </label>)}
         {action?.canChooseDrainTarget && <label className="flex items-center gap-2">
           <input type="checkbox" checked={drainTarget} onChange={(event) => setDrainTarget(event.target.checked)} /> Assorbi energia da questo bersaglio
         </label>}

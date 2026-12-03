@@ -87,6 +87,7 @@ function pokelar_battle_escape_replacement(PDO $pdo, array &$state, array $parti
         }
     }
     $state['participants'][$entering]['active'] = true;
+    pokelar_battle_v6_inherit_wish($state,$key,$entering);
     $state['combatEffects'][$entering]['switchGeneration'] = ($state['combatEffects'][$entering]['switchGeneration'] ?? 0)+1;
     pokelar_battle_validate_official_lineup($state);
     return $entering;

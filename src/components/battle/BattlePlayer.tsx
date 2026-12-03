@@ -75,10 +75,10 @@ export function BattlePlayer({ battle, installed, onModule, suspended }: { battl
       </aside>
       <div className="order-1 min-w-0 space-y-3 lg:order-none">
         <BattleBoard battle={battle} selected={selected?.key} target={target} onSelect={(entry) => entry.own && entry.active ? setSelection(entry.key) : setTarget(entry.key)}
-          quickControls={(entry) => entry.own && entry.active && battle.status === 'active' && <div className="flex flex-wrap gap-1">
+          quickControls={(entry) => entry.own && entry.active && ['draft','active'].includes(battle.status) && <div className="flex flex-wrap gap-1">
             <button className={tacticalButton} type="button" onClick={() => {
               setSelection(entry.key); setIncomingAttack(undefined); setActionKind(undefined); setPanel('action');
-            }}><Swords size={14} /> {entry.pokemon ? 'Mosse e azioni' : 'Azioni allenatore'}</button>
+            }}><Swords size={14} /> {battle.status==='draft' ? 'Manovre' : entry.pokemon ? 'Mosse e azioni' : 'Azioni allenatore'}</button>
             {!entry.pokemon && <button className={tacticalButton} type="button" onClick={() => {
               setSelection(entry.key); setIncomingAttack(undefined); setActionKind('skill'); setPanel('action');
             }}>Skill</button>}
@@ -89,7 +89,7 @@ export function BattlePlayer({ battle, installed, onModule, suspended }: { battl
         </section>}
       </div>
     </div>
-    {panel && selected && battle.status === 'active' && <BattleDialog title={panel === 'incoming' || panel === 'action' && incomingAttack ? 'Attacco in arrivo'
+    {panel && selected && ['draft','active'].includes(battle.status) && <BattleDialog title={panel === 'incoming' || panel === 'action' && incomingAttack ? 'Attacco in arrivo'
       : panel === 'module' ? 'Moduli Silph' : `Azioni · ${selected.name}`}
       onClose={() => setPanel(undefined)}>
       {incomingAttack && (panel === 'incoming' || panel === 'action') &&

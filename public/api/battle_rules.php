@@ -338,7 +338,7 @@ function pokelar_battle_damage_defense(array $state, array $move, array $rules, 
 {
     $physical = !in_array(pokelar_slug((string) ($move['category'] ?? '')),['special','speciale'],true);
     $field = pokelar_battle_environment($state,$move,$target,$physical,$attacker);
-    $ignores = preg_match('/ignora.*difesa|ignore.*defen[cs]e/',pokelar_slug((string) ($rules['properties_text'] ?? '')));
+    $ignores = pokelar_battle_v6_move($rules)==='shadow-force' || preg_match('/ignora.*difesa|ignore.*defen[cs]e/',pokelar_slug((string) ($rules['properties_text'] ?? '')));
     $field['defense'] = $ignores ? 0 : ($target['derived'][$physical ? 'defense' : 'specialDefense'] ?? 0) + $field['defense'];
     return $field;
 }
@@ -488,7 +488,7 @@ function pokelar_battle_end_round_effects(PDO $pdo, array &$state, ?callable $on
             $state['combatEffects'][$key]['healerOptions'] = $options;
         }
     }
-    return [...$results,...pokelar_battle_field_tick($pdo,$state,$ongoingRoller)];
+    return [...$results,...pokelar_battle_field_tick($pdo,$state,$ongoingRoller),...pokelar_battle_v6_round($pdo,$state,$ongoingRoller)];
 }
 
 function pokelar_battle_recover_status(PDO $pdo, int $battleId, array &$state, ?array $participant, array $body): array
@@ -752,6 +752,10 @@ function pokelar_battle_move_healing(array $state, array $rules, array $pokemon 
     if (in_array($slug,['recover','milk-drink','heal-order','soft-boiled','heal-pulse','slack-off','roost'],true)) return 3;
     if ($slug === 'rest') return 5;
     $weather = pokelar_battle_weather($state);
+    if (pokelar_battle_v6_move($rules)==='moonlight') {
+        if (in_array($weather,['pioggia','temporale','tempesta-di-sabbia','grandine','bufera'],true)) return 1;
+        return in_array($weather,['sole-cocente','desertico'],true) || ($state['environment']['v6Night'] ?? pokelar_battle_is_night($state)) ? 5 : 3;
+    }
     if ($slug === 'shore-up') return $weather === 'tempesta-di-sabbia' ? 5 : 3;
     if (in_array($slug,['synthesis','morning-sun','moonlight'],true)) {
         if ($weather === 'sole-cocente') return 5;
@@ -856,8 +860,8 @@ function pokelar_battle_live_pokemon(PDO $pdo, array $state, array $participant,
     $pokemon = pokelar_battle_effective_pokemon($pokemon);
     $pokemon = pokelar_battle_combat_type($state,$participant['key'],$pokemon);
     if (pokelar_battle_field_has($state,'gravity')) {
-        if (!pokelar_battle_has_ability($pokemon,'earth-eater','mangiaterra')) $pokemon['_battleGroundVulnerable']=true;
-        else $pokemon['_battleGravityNeedsDecision']=true;
+        $pokemon['_battleGravity']=true;
+        $pokemon['_battleGroundVulnerable']=true;
     }
     $positive = pokelar_battle_passive_ability_stats($state,$pokemon);
     unset($pokemon['alliedAbilities'],$pokemon['fieldAbilities']);

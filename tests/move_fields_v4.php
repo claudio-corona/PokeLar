@@ -188,13 +188,19 @@ $s=fresh();$boots=array_values(array_filter(json_decode(file_get_contents(__DIR_
 $pdo->prepare('INSERT INTO items(id,slug,name,effect_definitions_json) VALUES(112,?,?,?)')->execute([$boots['slug'],$boots['name'],json_encode($boots['profile'])]);
 $pdo->exec("UPDATE trainer_pokemon SET held_item_id=112,held_item_name='Scarponi Robusti' WHERE id=22");
 foreach(['spikes','toxic-spikes','stealth-rock','sticky-web'] as $slug)cast($s,$slug,'a');enter($s,'a',6);check(hp($s,22)===12 && card($s,'a')['statusCondition']==='Sano' && live($s,'a')['stats']['dex']===3,'boots all four hazards');
-$s=fresh();cast($s,'gravity');ability($s,22,'Earth Eater');check(card($s,'a')!==null,'gravity ambiguity never prevents reading card');
-$immunity=null;refused(fn()=>pokelar_battle_damage($pdo,$s['participants']['a'],move('ground'),['mode'=>'successes','successes'=>3],[],$s,$s['participants']['u']),'unresolved gravity eater explicit refusal');
-$s=fresh();cast($s,'ion-deluge');ability($s,11,'Normalize');check(pokelar_battle_effective_move($s,move(),[],card($s))['fieldTypeNeedsMaster'],'conversion ambiguity read-only marker');
-refused(fn()=>pokelar_battle_accuracy(['mode'=>'successes','successes'=>5],1,$s,$s['participants']['u'],card($s),[],move()),'conversion unresolved explicit refusal');
+$s=fresh();cast($s,'gravity');ability($s,22,'Earth Eater');
+$impact=pokelar_battle_damage($pdo,$s['participants']['a'],move('ground'),['mode'=>'successes','successes'=>3],[],$s,$s['participants']['u']);
+check($impact['details']['abilityImmunity']==='Mangiaterra','I01 Earth Eater absorbs under Gravity');
+$s=fresh();cast($s,'ion-deluge');ability($s,11,'Normalize');
+check(pokelar_battle_effective_move($s,move('fire'),[],card($s))['type']==='electric','I02 Normalize before field conversion');
+ability($s,11,'Pixilate');check(pokelar_battle_effective_move($s,move('normal'),[],card($s))['type']==='fairy','I02 Fairy remains Fairy');
+$s=fresh();cast($s,'leech-seed','a',['seed'=>true]);$seed=$s['effects']['leech-seed:a'];
+$second=$s['participants']['b'];$second['team']=$s['participants']['u']['team'];$s['participants']['b']=$second;
+pokelar_battle_field_apply($pdo,$s,['id'=>'second-seed'],rules('leech-seed'),$second,$s['participants']['a'],['seed'=>true]);
+check($s['effects']['leech-seed:a']===$seed,'I03 first source retained');
 $s=fresh();cast($s,'fire-pledge','a');cast($s,'leech-seed','a',['seed'=>true]);$s['sceneEnded']=true;pokelar_battle_timing_cleanup($pdo,$s);check(!$s['effects'],'scene close removes all v4 records');
 $s=fresh();health(11,4);ability($s,11,'Magic Guard');ability($s,22,'Liquid Ooze');cast($s,'leech-seed','a',['seed'=>true]);tick($s);check(hp($s)===4 && hp($s,22)===10,'seed uses common Melma immunity replacement');
-echo "PASS additional V4 boundaries: real barrier damage preview/confirmation, Boots, ambiguity guards, scene cleanup, Melma immunities\n";
+echo "PASS additional V4 boundaries: real barrier damage preview/confirmation, Boots, approved V4 interactions, scene cleanup, Melma immunities\n";
 
 $s=fresh();$pdo->exec('UPDATE trainer_pokemon SET will_current=0 WHERE id=11');refused(fn()=>cast($s,'leech-seed','a',['seed'=>true]),'seed insufficient WP');check(!$s['effects'],'no unpaid seed');
 $s=fresh();pokelar_battle_create_substitute($pdo,$s,$s['participants']['a'],$s['participants']['a']);$before=hp($s,22);queue($s,'mortal-spin',1);resolve($s);check(hp($s,22)===$before && card($s,'a')['statusCondition']==='Sano','decoy absorbs move and certain added poison');

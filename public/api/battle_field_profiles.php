@@ -59,6 +59,9 @@ function pokelar_battle_field_apply(PDO $pdo, array &$state, array $pending, arr
                 'entryHazard'=>($rule['hazard']).($team!=='' ? ':'.$team : ''),
                 'initiativeReverse'=>'trick-room',default=>($rules['slug'].($team!=='' ? ':'.$team : '').($personal ? ':'.$target['key'] : '')),
             };
+            if (in_array(pokelar_battle_v6_move($rules),['baddy-bad','glitzy-glow'],true)) {
+                $key=(($rule['categories'][0] ?? '')==='physical' ? 'reflect:' : 'light-screen:').$team;
+            }
             // Identical effects, including natural permanent weather, never renew.
             $existing=$state['effects'][$key] ?? [];
             $same=$existing && (($existing['fieldRule'] ?? null)===$rule ||
@@ -130,7 +133,6 @@ function pokelar_battle_field_apply(PDO $pdo, array &$state, array $pending, arr
             $card=pokelar_battle_card($pdo,$state,$target['pokemonId']);
             if (($card['hpCurrent'] ?? 0)<=0 || pokelar_battle_has_type($card,'grass')) { $state['fieldActions'][$token]=true;continue; }
             $key='leech-seed:'.$target['key'];
-            if (isset($state['effects'][$key]) && ($state['effects'][$key]['sourcePokemonId'] ?? null)!==$source['pokemonId']) throw new DomainException('Parassiseme di fonti diverse: decisione Master necessaria, meccanica non pronta.');
             if (!isset($state['effects'][$key]) && ($choices['seed'] ?? false)===true) {
                 pokelar_battle_field_spend($pdo,$state,$source);
                 unset($state['combatEffects'][$target['key']]['oozeSeed']);
@@ -220,7 +222,7 @@ function pokelar_battle_field_heal(PDO $pdo, array &$state, array $member, int $
     $card=pokelar_battle_card($pdo,$state,$member['pokemonId']) ?? [];
     $missing=max(0,($card['hpMax'] ?? 0)-($card['hpCurrent'] ?? 0));
     $normal=$missing-min($missing,$state['combatEffects'][$member['key']]['lethalHp'] ?? 0);
-    $amount=($card['hpCurrent'] ?? 0)<=0 ? 0 : min($amount,$normal,max(0,3-($state['healing'][$member['key']] ?? 0)));
+    $amount=($card['hpCurrent'] ?? 0)<=0 ? 0 : min($amount,$normal,pokelar_battle_hp_room($pdo,$state,$member,$card),max(0,3-($state['healing'][$member['key']] ?? 0)));
     $applied=pokelar_battle_apply_hp($pdo,$member['pokemonId'],$amount,$state);
     $state['healing'][$member['key']]=($state['healing'][$member['key']] ?? 0)+max(0,$applied['delta']);
     return $applied;

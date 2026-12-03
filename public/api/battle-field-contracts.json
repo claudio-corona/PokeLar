@@ -446,6 +446,11 @@
       "scope": "resolved_target",
       "hostileOnly": true,
       "legalTargetsOnly": true
+    },
+    {
+      "kind": "resetBattleModifiers",
+      "scope": "resolved_target",
+      "stats": "attributesAndTraits"
     }
   ]
 }
