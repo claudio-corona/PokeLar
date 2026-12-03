@@ -1,6 +1,13 @@
 <?php
 declare(strict_types=1);
 
+function pokelar_battle_switcher_rule(array $rules): ?array
+{
+    return pokelar_battle_mechanics($rules,'switcher')[0] ??
+        (pokelar_battle_has_move_property($rules,'cambio-del-nemico','cambio-forzato','forced-switch')
+            ? ['recipient'=>'resolved_target','wildEndAllowed'=>false] : null);
+}
+
 function pokelar_battle_switcher_options(PDO $pdo,array $state,array $member,bool $forced,bool $breaker): array
 {
     $key = $member['key'];
@@ -37,7 +44,7 @@ function pokelar_battle_switcher_hit(PDO $pdo,array &$state,array $pending,array
     if (pokelar_battle_mechanics($rules,'pursuitMark') && ($victim['pokemonId'] ?? null)) {
         $state['pursuitMarks'][$victim['pokemonId']] = true;
     }
-    $rule = pokelar_battle_mechanics($rules,'switcher')[0] ?? null;
+    $rule = pokelar_battle_switcher_rule($rules);
     if (!$rule) return;
 
     $forced = $rule['recipient']==='resolved_target';
@@ -53,18 +60,31 @@ function pokelar_battle_switcher_hit(PDO $pdo,array &$state,array $pending,array
     }
 
     if (!$forced && isset($state['pending'][$id])) return;
+    if ($forced && $source['pokemonId']!==$member['pokemonId']) {
+        $pursuit = pokelar_battle_pursuit_event($pdo,$state,$source,$id);
+        if ($pursuit !== null) $entry['details']['pursuitUser'] = $pursuit;
+    }
     $state['switcherActions'][$id][$key] = true;
+    $pursuit = pokelar_battle_pursuit_event($pdo,$state,$member,$id);
+    if ($pursuit !== null) {
+        $entry['details']['pursuit'] = $pursuit;
+        if ($pursuit['after']<=0) return;
+    }
     $choice = $body['switcherChoice'] ?? '';
     $options = pokelar_battle_switcher_options($pdo,$state,$member,$forced,$breaker);
     if ($choice==='end-wild' && !$options && pokelar_battle_switcher_wild_end($pdo,$state,$member,$rule) && !$state['pending']) {
-        $pursuit = pokelar_battle_pursuit_event($pdo,$state,$member,$id);
-        if ($pursuit !== null) $entry['details']['pursuit'] = $pursuit;
-        if ($pursuit === null || $pursuit['after']>0) $entry['details']['switcherEnd'] = true;
+        $entry['details']['switcherEnd'] = true;
         return;
     }
     if (!is_string($choice) || $choice==='' || !array_key_exists($choice,$options)) {
         $entry['details']['effectMessages'][] = 'Nessuna sostituzione applicata.';
         return;
+    }
+    if (!empty($member['trainerId'])) {
+        $candidate = $pdo->prepare('SELECT p.id FROM trainer_pokemon p JOIN trainers t ON t.id=p.trainer_id
+            WHERE p.id=? AND p.trainer_id=? AND p.hp_current>0 AND p.is_reserve=0 AND t.is_archived=0 FOR UPDATE');
+        $candidate->execute([(int)$choice,$member['trainerId']]);
+        if (!$candidate->fetchColumn()) return;
     }
     $pokemonId = $member['pokemonId'];
     $card = pokelar_battle_card($pdo,$state,$pokemonId) ?? [];
@@ -74,11 +94,6 @@ function pokelar_battle_switcher_hit(PDO $pdo,array &$state,array $pending,array
         $entry['details']['effectMessages'][] = 'Tagliacoda richiede la conferma del Master per il costo che causa KO.';
         return;
     }
-    $pursuit = pokelar_battle_pursuit_event($pdo,$state,$member,$id);
-    if ($pursuit !== null) {
-        $entry['details']['pursuit'] = $pursuit;
-        if ($pursuit['after']<=0) return;
-    }
 
     $entering = pokelar_battle_escape_replacement($pdo,$state,$member,$choice);
     foreach (['initiative','initiativeBase','turnOrder','abilityInitiative'] as $field) {
@@ -87,6 +102,19 @@ function pokelar_battle_switcher_hit(PDO $pdo,array &$state,array $pending,array
     }
     $state['participants'][$entering]['readyRound'] = $state['round'];
     if (($state['activeKey'] ?? null)===$key) $state['activeKey'] = $entering;
+
+    $parentId = $pending['reactionTo'] ?? null;
+    if (!empty($rule['allowEntryReaction']) && $parentId && isset($state['pending'][$parentId])) {
+        $parent = &$state['pending'][$parentId];
+        if (in_array($key,$parent['targets'],true) && !isset($parent['damageByTarget'][$key])) {
+            foreach (['targets','originalTargets'] as $list) {
+                if (isset($parent[$list])) $parent[$list] = array_values(array_unique(array_map(
+                    static fn(string $target): string=>$target===$key ? $entering : $target,$parent[$list])));
+            }
+            unset($parent['responsesByTarget'][$key],$parent['shields'][$key],$parent['move']['targetAccuracyPenalties'][$key]);
+        }
+        unset($parent);
+    }
 
     $round = $state['round'];
     $budgets = ($state['switcherBudgets']['round'] ?? null)===$round ? $state['switcherBudgets']['groups'] : [];

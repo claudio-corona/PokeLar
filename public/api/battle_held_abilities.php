@@ -6,11 +6,11 @@ function pokelar_battle_held_item(array $pokemon): ?array
 {
     if (empty($pokemon['heldItemName']) && empty($pokemon['heldItemId'])) return null;
     return [
-        'heldItemName'=>$pokemon['heldItemName'],
-        'heldItemId'=>$pokemon['heldItemId'],
-        'heldInventoryId'=>$pokemon['heldInventoryId'],
-        'inventoryOwner'=>$pokemon['inventoryOwner'] ?? $pokemon['trainerId'],
-        'originalHolder'=>$pokemon['originalHolder'] ?? $pokemon['dbId'],
+        'heldItemName'=>$pokemon['heldItemName'] ?? null,
+        'heldItemId'=>$pokemon['heldItemId'] ?? null,
+        'heldInventoryId'=>$pokemon['heldInventoryId'] ?? null,
+        'inventoryOwner'=>$pokemon['inventoryOwner'] ?? $pokemon['trainerId'] ?? null,
+        'originalHolder'=>$pokemon['originalHolder'] ?? $pokemon['dbId'] ?? null,
     ];
 }
 
@@ -91,9 +91,7 @@ function pokelar_battle_consume_equipped_berry(PDO $pdo, array &$state, array $p
     $name = $item['heldItemName'];
     if (!empty($item['heldInventoryId']) && !empty($item['inventoryOwner'])) {
         pokelar_lock_trainer_inventory($pdo,$item['inventoryOwner']);
-        $decrement = $pdo->prepare('UPDATE trainer_inventory SET quantity=quantity-1 WHERE id=? AND trainer_id=? AND quantity>0');
-        $decrement->execute([$item['heldInventoryId'],$item['inventoryOwner']]);
-        if (!$decrement->rowCount()) throw new DomainException('La Bacca tenuta non è più disponibile.');
+        pokelar_battle_transfer_held_inventory($pdo,$item,null);
     }
     if ($extraBerry !== null) {
         unset($state['combatEffects'][$participant['key']]['gluttonyBerries'][$extraBerry]);
@@ -148,7 +146,7 @@ function pokelar_battle_eat_berry(PDO $pdo, array &$state, array $participant, a
 {
     if ($record) pokelar_battle_item_event($state,$participant,$participant,$name,'eaten',1,$consumed ? ['berryRule'=>$rule] : []);
     $state['usedBerries'][pokelar_slug($name)] = compact('name','rule');
-    if (pokelar_battle_has_ability($pokemon,'cud-chew','ruminante')) {
+    if ($record && pokelar_battle_has_ability($pokemon,'cud-chew','ruminante')) {
         $state['combatEffects'][$participant['key']]['cudChew'][] = compact('name','rule','healing');
     }
     if ($originalHealing === 0 && pokelar_battle_has_ability($pokemon,'cheek-pouch','guancegonfie')) $healing += 2;

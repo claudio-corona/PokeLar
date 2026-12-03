@@ -676,16 +676,20 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
   const [drainTarget,setDrainTarget] = useState(false);
   const [applyOblivious,setApplyOblivious] = useState(false);
   const [recycleEvent,setRecycleEvent] = useState('');
+  const [recycleTarget,setRecycleTarget] = useState('');
   const [repeatRecycle,setRepeatRecycle] = useState(false);
   const [teaToken,setTeaToken] = useState('');
-  useEffect(() => { setRecycleEvent(''); setRepeatRecycle(false); setTeaToken(''); }, [action?.id,target]);
+  const [teaQuantities,setTeaQuantities] = useState<Record<number,number>>({});
+  const teaPreview = action?.teaByTarget?.[target];
+  useEffect(() => { setRecycleEvent(''); setRecycleTarget(''); setRepeatRecycle(false); setTeaToken(''); setTeaQuantities({}); }, [action?.id,target]);
   const [manualBerry,setManualBerry] = useState(false);
   const [throwOnFailure,setThrowOnFailure] = useState(false);
+  const [lostItemOnField,setLostItemOnField] = useState(false);
+  useEffect(() => { setManualBerry(false); setThrowOnFailure(false); setLostItemOnField(false); }, [action?.id,target]);
   const [switcherChoice,setSwitcherChoice] = useState('');
   const [switcherDecoyException,setSwitcherDecoyException] = useState(false);
   const switcher = action?.switcherByTarget?.[target];
   useEffect(() => { setSwitcherChoice(''); setSwitcherDecoyException(false); }, [action?.id,target]);
-  const [forceWithdraw,setForceWithdraw] = useState(false);
   const stab = action?.damageBonuses?.stab ?? 0;
   const baseCritical = action?.damageBonuses?.critical ?? 0;
   const fixedDamage = action?.fixedDamage;
@@ -721,9 +725,9 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
   const conditionalDice = Object.entries(action?.conditionalDamageDice ?? {});
   const extraDice = conditionalDice.reduce((sum,[,amount]) => sum + amount,0) + (sheerForce && (action?.sheerForceAvailable || action?.sheerForceItemAvailable) && !action.sheerForce ? 2 : 0);
   const ladder = action?.damageLadder;
-  const repeatPool = ladder && Math.min(100, Math.max(1, ladder.before + Object.values(ladder.modifiers).reduce((sum,value) => sum + value,0) - (ladder.modifiers.critical ?? 0) - (ladder.modifiers.Ponderazione ?? 0) - (ladder.modifiers.Peso ?? 0) - (ladder.modifiers.Antagonismo ?? 0) - (ladder.modifiers.Imprudenza ?? 0) - (ladder.modifiers.Maturazione ?? 0) + (field?.abilityDice ?? 0) + (field?.rivalryDice ?? 0) + (field?.unawareDice ?? 0) + (field?.ripenDice ?? 0) + critical + analytic - defense));
+  const repeatPool = ladder && Math.min(100, Math.max(1, ladder.before + Object.values(ladder.modifiers).reduce((sum,value) => sum + value,0) - (ladder.modifiers.critical ?? 0) - (ladder.modifiers.Ponderazione ?? 0) - (ladder.modifiers.Peso ?? 0) - (ladder.modifiers.Antagonismo ?? 0) - (ladder.modifiers.Imprudenza ?? 0) - (ladder.modifiers.Maturazione ?? 0) - (ladder.modifiers['Mossa e strumento tenuto'] ?? 0) + (field?.itemMoveDice ?? 0) + (field?.abilityDice ?? 0) + (field?.rivalryDice ?? 0) + (field?.unawareDice ?? 0) + (field?.ripenDice ?? 0) + critical + analytic - defense));
   const calculatedPool = repeatPool != null ? Math.max(0,repeatPool - (ladder?.roll.pool ?? 0)) :
-    beforeDefense === '' ? null : Math.min(100, Math.max(1,Number(beforeDefense) + abilityDice + extraDice + (field?.abilityDice ?? 0) + (field?.rivalryDice ?? 0) + (field?.unawareDice ?? 0) + (field?.ripenDice ?? 0) + (field?.dice ?? 0) + situational + stab + critical + analytic - defense));
+    beforeDefense === '' ? null : Math.min(100, Math.max(1,Number(beforeDefense) + abilityDice + extraDice + (field?.itemMoveDice ?? 0) + (field?.abilityDice ?? 0) + (field?.rivalryDice ?? 0) + (field?.unawareDice ?? 0) + (field?.ripenDice ?? 0) + (field?.dice ?? 0) + situational + stab + critical + analytic - defense));
   const damageInput = {...damageRoll,mode:ladder?.parental?.[0].mode ?? ladder?.roll.mode ?? damageRoll.mode,pool:calculatedPool ?? damageRoll.pool};
   const strongerTarget = fixedDamage == null && (action?.highestDefense ?? defense) > defense + baseCritical - critical - analytic;
   const stage = (step: 'roll_accuracy' | 'roll_damage') => run(step, {
@@ -734,7 +738,7 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
     effectOverride:effect === '' ? undefined : effect === 'immune' ? effect : Number(effect),
   });
   const resolve = (decision: string) => run('resolve',{pendingId:action?.id,key:source,label,note,targetKey:target,
-    fieldChoices,recycleEvent,repeatRecycle,teaToken,manualBerry,throwOnFailure,switcherChoice,switcherDecoyException,public:publicEvent,countsAction:counts,consume,reserve,activateHealing,absorbHealing,counterAbsorbHealing,contactDice,counterContactDice,holdBackDamage,skipAdditionalEffects,forceWithdraw,drainTarget,applyOblivious:field?.oblivious && applyOblivious,captureDefended,captureBroken,capturePool,captureDifficulty,captureNight,captureCave,captureWeightKg,captureEscape,captureEscapePool,captureEscapeDifficulty,
+    fieldChoices,recycleEvent,recycleTarget:recycleTarget || undefined,repeatRecycle,teaToken,teaQuantities,manualBerry,throwOnFailure,lostItemOnField,switcherChoice,switcherDecoyException,public:publicEvent,countsAction:counts,consume,reserve,activateHealing,absorbHealing,counterAbsorbHealing,contactDice,counterContactDice,holdBackDamage,skipAdditionalEffects,drainTarget,applyOblivious:field?.oblivious && applyOblivious,captureDefended,captureBroken,capturePool,captureDifficulty,captureNight,captureCave,captureWeightKg,captureEscape,captureEscapePool,captureEscapeDifficulty,
     captureRoll:needsSeal ? sealRoll : undefined,
     damage:isMove || damage==='' ? undefined : Number(damage),damageSource:damageSource || undefined,heal:heal==='' ? undefined : Number(heal),
     decision,
@@ -861,14 +865,22 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
           <label className="block text-xs">Utilizzo da ripetere<select className={masterField} value={recycleEvent} onChange={event=>setRecycleEvent(event.target.value)}>
             <option value="">Nessun riuso</option>{Object.entries(action.recycleOptions).map(([id,name])=><option key={id} value={id}>{name}</option>)}
           </select></label>
+          {recycleEvent && <label className="block text-xs">Destinatario dell’effetto<select className={masterField} value={recycleTarget} onChange={event=>setRecycleTarget(event.target.value)}>
+            <option value="">Chi usa Riciclo</option>{Object.entries(action.recycleTargets ?? {}).filter(([key])=>key!==action.key).map(([key,name])=><option key={key} value={key}>{name}</option>)}
+          </select></label>}
           {recycleEvent && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={repeatRecycle} onChange={event=>setRepeatRecycle(event.target.checked)} /> Autorizza il riuso dello stesso episodio se già riciclato</label>}
         </div>}
-        {action?.teaPreview && <div className="space-y-1 text-xs">
-          <p>Ora del Tè · quantità da rimuovere</p>
-          <ul>{action.teaPreview.items.map((item,index)=><li key={index}>{item}</li>)}</ul>
-          {!!action.teaPreview.items.length && <label className="flex items-center gap-2"><input type="checkbox" checked={teaToken===action.teaPreview.token} onChange={event=>setTeaToken(event.target.checked ? action.teaPreview?.token ?? '' : '')} /> Conferma la rimozione delle Bacche elencate</label>}
+        {teaPreview && <div className="space-y-2 text-xs">
+          <p>Ora del Tè · Bacche del bersaglio</p>
+          {teaPreview.held.map(name=><p key={name}>{name} · 1 tenuta</p>)}
+          {teaPreview.bag.map(item=><label key={item.id} className="block">{item.name} · {item.quantity} in Borsa
+            <input className={masterField} type="number" min={0} max={item.quantity} step={1} value={teaQuantities[item.id] ?? 0}
+              onChange={event=>{ setTeaToken(''); setTeaQuantities(current=>({...current,[item.id]:Number(event.target.value)})); }} />
+          </label>)}
+          {(teaPreview.held.length>0 || teaPreview.bag.length>0) && <label className="flex items-center gap-2"><input type="checkbox" checked={teaToken===teaPreview.token} onChange={event=>setTeaToken(event.target.checked ? teaPreview.token : '')} /> Conferma la Bacca tenuta e le quantità selezionate dalla Borsa</label>}
         </div>}
         {action?.manualBerryAvailable && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={manualBerry} onChange={event=>setManualBerry(event.target.checked)} /> Conferma risoluzione manuale di una Bacca senza effetti registrati</label>}
+        {action?.lostItemChoice && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={lostItemOnField} onChange={event=>setLostItemOnField(event.target.checked)} /> Lascia sul campo lo strumento perso, recuperabile con un’azione</label>}
         {action?.throwOnFailureAvailable && !passed && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={throwOnFailure} onChange={event=>setThrowOnFailure(event.target.checked)} /> Lo strumento cade sul campo anche se il tiro fallisce</label>}
         {switcher && <label className="block text-xs">Sostituto<select className={masterField} value={switcherChoice} onChange={event=>setSwitcherChoice(event.target.value)}>
           <option value="">{Object.keys(switcher.options).length ? 'Prosegui senza sostituzione' : 'Nessun sostituto valido'}</option>
@@ -877,9 +889,6 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
         </select></label>}
         {switcher?.decoy && switcherChoice && <label className="flex items-center gap-2 text-xs">
           <input type="checkbox" checked={switcherDecoyException} onChange={event=>setSwitcherDecoyException(event.target.checked)} /> Conferma il costo anche se causa KO o sostituisce un’esca
-        </label>}
-        {action?.canForceWithdraw && <label className="flex items-center gap-2">
-          <input type="checkbox" checked={forceWithdraw} onChange={(event) => setForceWithdraw(event.target.checked)} /> Applica il cambio del bersaglio
         </label>}
         {field?.oblivious && <label className="flex items-center gap-2">
           <input type="checkbox" checked={applyOblivious} onChange={(event) => setApplyOblivious(event.target.checked)} /> Indifferenza · annulla l’effetto sui sentimenti

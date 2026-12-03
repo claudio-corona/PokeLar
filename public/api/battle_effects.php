@@ -1352,7 +1352,7 @@ function pokelar_battle_ability_choices(array $state, array $participant, array 
         $options['recycle-berry'] = ['label'=>'Riciclo · scegli la Bacca per Ruminante','options'=>[]];
         foreach ($state['usedBerries'] as $slug=>$berry) $options['recycle-berry']['options'][$slug] = $berry['name'];
     }
-    if (!empty($record['cudChew']) && pokelar_battle_has_ability($pokemon,'cud-chew','ruminante')) {
+    if (!pokelar_battle_item_restricted($state,$participant) && !empty($record['cudChew']) && pokelar_battle_has_ability($pokemon,'cud-chew','ruminante')) {
         $choices = [];
         foreach ($record['cudChew'] as $index=>$berry) $choices[$index] = $berry['name'];
         $options['cud-chew'] = ['label'=>'Ruminante · riattiva l’effetto della Bacca','options'=>$choices];

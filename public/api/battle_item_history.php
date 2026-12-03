@@ -40,7 +40,7 @@ function pokelar_battle_recycle_options(array $state,array $source): array
     if (($state['recycleUses'][$source['pokemonId']] ?? 0)>=3 || pokelar_battle_item_restricted($state,$source)) return [];
     $options = [];
     foreach ($state['itemHistory'] ?? [] as $event) {
-        if (isset($event['berryRule']) || isset($event['potionUnits'])) {
+        if (isset($event['berryRule']) || isset($event['potionUnits']) || isset($event['medicineRule']) || isset($event['useProfile'])) {
             $options[$event['id']] = $event['name'].' · round '.$event['round'].(!empty($event['recycled']) ? ' · già riutilizzato' : '');
         }
     }
@@ -53,24 +53,49 @@ function pokelar_battle_recycle_event(PDO $pdo,array &$state,array $source,array
     if (!is_string($id) || !array_key_exists($id,pokelar_battle_recycle_options($state,$source))) return null;
     $event = $state['itemHistory'][$id];
     if (!empty($event['recycled']) && ($body['repeatRecycle'] ?? false)!==true) return null;
-    $card = pokelar_battle_card($pdo,$state,$source['pokemonId']) ?? [];
+    $key = $body['recycleTarget'] ?? $source['key'];
+    $recipient = is_string($key) ? ($state['participants'][$key] ?? []) : [];
+    if (empty($recipient['active']) || empty($recipient['pokemonId']) || $recipient['team']!==$source['team']) return null;
+    $card = pokelar_battle_card($pdo,$state,$recipient['pokemonId']) ?? [];
     if (($card['hpCurrent'] ?? 0)<=0) return null;
     if (isset($event['berryRule'])) {
-        if (pokelar_battle_held_berry_blocked($pdo,$state,$source) || !pokelar_battle_held_effects_allowed($pdo,$card)) return null;
+        if (pokelar_battle_held_berry_blocked($pdo,$state,$recipient) || !pokelar_battle_held_effects_allowed($pdo,$card)) return null;
         $hp = $event['berryRule']['hp'] ?? 0;
         $healing = $hp;
         if ($hp && pokelar_battle_has_ability($card,'ripen','maturazione')) {
-            $healing = $state['combatEffects'][$source['key']]['ripenHealing'] ?? 0;
+            $healing = $state['combatEffects'][$recipient['key']]['ripenHealing'] ?? 0;
             if ($healing<$hp) throw new DomainException('Indica la cura della Bacca con Maturazione.');
-            unset($state['combatEffects'][$source['key']]['ripenHealing']);
+            unset($state['combatEffects'][$recipient['key']]['ripenHealing']);
         }
-        pokelar_battle_eat_berry($pdo,$state,$source,$card,$event['name'],$event['berryRule'],$healing,$hp,false);
+        pokelar_battle_eat_berry($pdo,$state,$recipient,$card,$event['name'],$event['berryRule'],$healing,$hp,false);
+    } elseif (isset($event['potionUnits'])) {
+        pokelar_battle_field_heal($pdo,$state,$recipient,$event['potionUnits']);
+    } elseif (isset($event['medicineRule'])) {
+        $medicine = $event['medicineRule'];
+        if (!empty($medicine['full'])) {
+            $missing = max(0,$card['hpMax']-$card['hpCurrent']);
+            if ($missing) pokelar_battle_apply_hp($pdo,$recipient['pokemonId'],$missing,$state);
+            $state['healing'][$recipient['key']] = max(3,$state['healing'][$recipient['key']] ?? 0);
+        }
+        foreach (pokelar_battle_statuses($card['statusCondition']) as $condition) {
+            $kind = pokelar_battle_status_key($condition);
+            if (!empty($medicine['allConditions']) || in_array($kind,$medicine['conditions'] ?? [],true)) {
+                pokelar_battle_remove_condition($pdo,$state,$recipient,$card,$kind);
+                $card = pokelar_battle_card($pdo,$state,$recipient['pokemonId']);
+            }
+        }
     } else {
-        pokelar_battle_field_heal($pdo,$state,$source,$event['potionUnits']);
+        $profile = $event['useProfile'];
+        if (!in_array($profile['target'],['pokemon','either'],true)) return null;
+        $query = $pdo->prepare('SELECT * FROM trainer_pokemon WHERE id=? FOR UPDATE');
+        $query->execute([$recipient['pokemonId']]);
+        $row = $query->fetch();
+        if (!$row) return null;
+        pokelar_apply_item_effects($pdo,$profile,$row,true,$state,$recipient,$event['name']);
     }
     $state['itemHistory'][$id]['recycled'] = true;
     $state['recycleUses'][$source['pokemonId']] = ($state['recycleUses'][$source['pokemonId']] ?? 0)+1;
-    pokelar_battle_item_event($state,$source,$source,$event['name'],'reused',$event['quantity'],['originalEvent'=>$event['id']]);
+    pokelar_battle_item_event($state,$source,$recipient,$event['name'],'reused',$event['quantity'],['originalEvent'=>$event['id']]);
     return 'Riciclo · '.$event['name'];
 }
 
@@ -112,29 +137,36 @@ function pokelar_battle_tea_token(array $preview): string
     return hash('sha256',json_encode($preview,JSON_THROW_ON_ERROR));
 }
 
-function pokelar_battle_tea_use(PDO $pdo,array &$state,array $pending,array $source,array $body): ?string
+function pokelar_battle_tea_use(PDO $pdo,array &$state,array $pending,array $source,array $victim,array $body): ?string
 {
-    if (isset($state['teaActions'][$pending['id']]) || pokelar_battle_item_restricted($state,$source)) return null;
-    $targets = array_keys($state['participants']);
-    $owners = [];
-    foreach ($targets as $key) {
-        $id = $state['participants'][$key]['trainerId'] ?? null;
-        if ($id) $owners[$id] = $id;
-    }
-    sort($owners,SORT_NUMERIC);
-    foreach ($owners as $id) pokelar_lock_trainer_inventory($pdo,$id);
-    $preview = pokelar_battle_tea_preview($pdo,$state,$targets);
+    $action = $pending['id'];
+    $key = $victim['key'];
+    $owner = $victim['trainerId'] ?? null;
+    if (isset($state['teaActions'][$action]['targets'][$key]) || pokelar_battle_item_restricted($state,$source)) return null;
+    if ($owner) pokelar_lock_trainer_inventory($pdo,(int)$owner);
+    $preview = pokelar_battle_tea_preview($pdo,$state,[$key]);
+    if ($owner && isset($state['teaActions'][$action]['owners'][$owner])) $preview['bag'] = [];
     if (($body['teaToken'] ?? '')!==pokelar_battle_tea_token($preview)) return null;
-    $state['teaActions'][$pending['id']] = true;
-    foreach ($preview['held'] as $key=>$item) {
-        $member = $state['participants'][$key];
+    $quantities = $body['teaQuantities'] ?? [];
+    if (!is_array($quantities)) throw new DomainException('Quantità delle Bacche non valide.');
+    foreach ($quantities as $inventory=>$quantity) {
+        if (!is_int($quantity) || $quantity<0 || $quantity>($preview['bag'][$inventory]['quantity'] ?? 0)) {
+            throw new DomainException('Le quantità confermate superano le Bacche disponibili.');
+        }
+    }
+    $state['teaActions'][$action]['targets'][$key] = true;
+    if ($owner) $state['teaActions'][$action]['owners'][$owner] = true;
+    foreach ($preview['held'] as $memberKey=>$item) {
+        $member = $state['participants'][$memberKey];
         $card = pokelar_battle_card($pdo,$state,$member['pokemonId']);
         pokelar_battle_consume_equipped_berry($pdo,$state,$member,$card,$item,null,false);
         pokelar_battle_item_event($state,$member,$member,$item['heldItemName'],'discarded');
     }
     foreach ($preview['bag'] as $row) {
-        pokelar_battle_resolve_inventory($pdo,(int)$row['trainer_id'],(int)$row['id'],(int)$row['quantity']);
-        pokelar_battle_item_event($state,$source,$source,$row['item_name'],'discarded',(int)$row['quantity']);
+        $quantity = $quantities[$row['id']] ?? 0;
+        if (!$quantity) continue;
+        pokelar_battle_resolve_inventory($pdo,(int)$row['trainer_id'],(int)$row['id'],$quantity);
+        pokelar_battle_item_event($state,$source,$victim,$row['item_name'],'discarded',$quantity);
     }
     return 'Ora del Tè · Bacche confermate rimosse senza effetti alimentari';
 }
@@ -152,7 +184,7 @@ function pokelar_battle_history_move_hit(PDO $pdo,array &$state,array $pending,a
         if ($victim['trainerId']) $state['itemEmbargo']['trainer'][$victim['trainerId']] = true;
         return 'Divieto · utilizzo di strumenti impedito per la scena';
     }
-    if (pokelar_battle_mechanics($rules,'teaTime')) return pokelar_battle_tea_use($pdo,$state,$pending,$source,$body);
+    if (pokelar_battle_mechanics($rules,'teaTime')) return pokelar_battle_tea_use($pdo,$state,$pending,$source,$victim,$body);
     if (pokelar_battle_mechanics($rules,'reuseSpentItem')) return pokelar_battle_recycle_event($pdo,$state,$source,$body);
     return null;
 }

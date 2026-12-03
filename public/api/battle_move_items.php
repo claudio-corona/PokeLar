@@ -84,8 +84,12 @@ function pokelar_battle_item_move_hit(PDO $pdo,array &$state,array $pending,arra
         return $rules['name_it'].' · strumenti tenuti trasferiti';
     }
     if (!$other || pokelar_battle_item_move_protected($pdo,$target,$other,$breaker)) return null;
-    pokelar_battle_displace_item($pdo,$state,$victim,$other,$loss['disposition'],$pending['id'].':'.$victim['key']);
-    return $other['heldItemName'].($loss['disposition']==='destroyed' ? ' · distrutto' : ' · perso, unità conservata');
+    $disposition = $loss['disposition'];
+    if ($disposition==='lost' && ($body['lostItemOnField'] ?? false)===true) $disposition = 'field';
+    pokelar_battle_displace_item($pdo,$state,$victim,$other,$disposition,$pending['id'].':'.$victim['key']);
+    return $other['heldItemName'].match ($disposition) {
+        'destroyed'=>' · distrutto','field'=>' · recuperabile sul campo',default=>' · perso, unità conservata',
+    };
 }
 
 function pokelar_battle_prepare_item_move(array $move,array $rules,array $card,array $choice): array

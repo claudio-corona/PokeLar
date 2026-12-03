@@ -8,7 +8,6 @@ function check(bool $ok,string $label): void { if (!$ok) throw new RuntimeExcept
 check((int)$pdo->query('SELECT @@skip_networking')->fetchColumn()===1,'Isolated MariaDB only');
 $records=json_decode(file_get_contents(__DIR__.'/../packages/mosse-v2-v3/v5/02_profili_v5.json'),true);
 $bySlug=array_column($records,null,'slug');
-$cases=json_decode(file_get_contents(__DIR__.'/../packages/mosse-v2-v3/v5/05_test_accettazione.json'),true);
 $pdo->exec("INSERT INTO trainers(id,trnr_code,name,trainer_type) VALUES(1,'T','Test','PG'),(2,'T2','Test 2','PG')");
 $stats='{"str":4,"dex":3,"vit":3,"spe":4,"ins":5}';
 foreach ([11,22,33,44,55,66] as $id) $pdo->prepare('INSERT INTO trainer_pokemon(id,trainer_id,name,hp_current,hp_base,will_current,stats_json) VALUES(?,?,?,3,9,4,?)')->execute([$id,in_array($id,[11,55],true)?1:2,'Mon '.$id,$stats]);
@@ -37,7 +36,6 @@ function queue(array &$state,string $slug,int $damage=4,array $targets=['a']): v
     global $pdo,$bySlug;
     $id=1000+$bySlug[$slug]['id'];$card=pokelar_battle_card($pdo,$state,11);
     $move=array_values(array_filter($card['moves'],static fn(array $m): bool => $m['id']===$id))[0];
-    if ($slug==='dream-eater') $move['category']='Speciale'; // same runtime normalization as submit
     $actionId=bin2hex(random_bytes(6));
     $state['pending']['action']=['id'=>$actionId,'key'=>'u','trainerId'=>1,'kind'=>'move','label'=>$slug,'move'=>$move,
         'targets'=>$targets,'originalTargets'=>$targets,'roll'=>['passed'=>true,'successes'=>1,'automatic'=>0,'difficulty'=>1],
@@ -160,11 +158,53 @@ if ($argv[2]==='history') {
     check(pokelar_battle_item_restricted($s,$u) && $s['effects']['magic-room']['rounds']===1,'Magic Room does not renew');
     unset($s['effects']['magic-room']);check(!pokelar_battle_item_restricted($s,$u),'Magic Room expires');
     $s=fresh();$id=give_item(22,2,'Baccarancia');$pdo->exec("UPDATE trainer_inventory SET quantity=3 WHERE id=$id");
-    $preview=pokelar_battle_tea_preview($pdo,$s,array_keys($s['participants']));
+    $preview=pokelar_battle_tea_preview($pdo,$s,['a','b']);
     check(count($preview['held'])===1 && $preview['bag'][$id]['quantity']===2,'Tea Time preview does not count a trainer or held unit twice');
-    use_move($s,'teatime','u');check(item_on($s,22)!==null,'Tea Time requires confirmation');
-    use_move($s,'teatime','u',['teaToken'=>pokelar_battle_tea_token($preview)]);
+    use_move($s,'teatime','a');check(item_on($s,22)!==null,'Tea Time requires confirmation');
+    use_move($s,'teatime','a',['teaToken'=>pokelar_battle_tea_token($preview),'teaQuantities'=>[$id=>2]]);
     check(!item_on($s,22) && (int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$id")->fetchColumn()===0,'Tea Time confirmed');
     check(pokelar_battle_food_event($s,$a)===null,'Tea Time is not eaten food');
     echo "PASS item history, Belch, Recycle, Poltergeist, Embargo, Magic Room and Tea Time\n";
+}
+
+if ($argv[2]==='switcher') {
+    $s=fresh();$pdo->exec('UPDATE trainer_pokemon SET is_reserve=1 WHERE id=55');
+    use_move($s,'u-turn','a',['switcherChoice'=>'55']);check($s['participants']['u']['active'],'Excluded reserve cannot enter');
+    $s=fresh();$s['effects']['blocked']=['kind'=>'Blocco','team'=>'A','name'=>'Blocco','rounds'=>1];
+    use_move($s,'u-turn','a',['switcherChoice'=>'55']);check(hp($s,22)===10 && $s['participants']['u']['active'],'Blocked switch leaves hit');
+    $s=fresh();ability($s,22,'Suction Cups');use_move($s,'roar','a',['switcherChoice'=>'66']);check($s['participants']['a']['active'],'Suction Cups');
+    $s=fresh();queue($s,'dragon-tail',2);$s['pending']['action']['responsesByTarget']['a']=['kind'=>'evade','passed'=>true];
+    resolve($s,['switcherChoice'=>'66']);check(hp($s,22)===12 && $s['participants']['a']['active'],'Evaded switcher');
+    $s=fresh();queue($s,'dragon-tail',2);$s['pending']['action']['damageByTarget']['a']['details']['effect']=null;
+    resolve($s,['switcherChoice'=>'66']);check($s['participants']['a']['active'],'Immune switcher');
+    $s=fresh();$pdo->exec('UPDATE trainer_pokemon SET hp_current=1 WHERE id=22');use_move($s,'dragon-tail','a',['switcherChoice'=>'66']);
+    check(hp($s,22)===0 && empty($s['switcherRound']),'KO has no extra switch');
+    $s=fresh();$s['statEffects']['u']=['str'=>['up'=>['amount'=>2,'source'=>'test']],'defense'=>['down'=>['amount'=>-1,'source'=>'test']]];
+    $event=use_move($s,'baton-pass','u',['switcherChoice'=>'55']);$key=$event['details']['switcher']['in'];
+    check(($s['statEffects'][$key]['str']['up']['amount'] ?? 0)===2 && !isset($s['statEffects'][$key]['defense']) && $s['batonLocks'][11]===55,'Baton Pass carries only eligible buffs');
+    $pdo->exec('UPDATE trainer_pokemon SET hp_current=0 WHERE id=55');pokelar_battle_timing_cleanup($pdo,$s);check(empty($s['batonLocks']),'KO releases donor');
+    $s=fresh();$pdo->exec('UPDATE trainer_pokemon SET hp_current=0 WHERE id=55');
+    $event=use_move($s,'ally-switch','u',['switcherChoice'=>'55']);check($event['countsAction'],'No refund without a switch');
+    use_move($s,'shed-tail','u',['switcherChoice'=>'55']);check(hp($s)===12 && !$s['effects'],'No decoy and no cost without a reserve');
+    $s=fresh();$s['participants']['a']['trainerId']=null;unset($s['participants']['b'],$s['participants']['c']);
+    $event=use_move($s,'roar','a',['switcherChoice'=>'end-wild']);check(!empty($event['details']['switcherEnd']) && $s['participants']['a']['active'],'Wild closure explicit, no forced withdrawal');
+    echo "PASS switcher guards, Baton Pass and wild confirmation\n";
+}
+if ($argv[2]==='transfer') {
+    $s=fresh();$id=give_item(22,2);use_move($s,'covet');use_move($s,'incinerate','u');pokelar_battle_finalize_held_transfers($pdo,$s);
+    check(!item_on($s,11) && !item_on($s,22) && (int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$id")->fetchColumn()===0,'Transferred then destroyed exactly once');
+    $s=fresh();$id=give_item(22,2);pokelar_battle_create_substitute($pdo,$s,$s['participants']['a'],$s['participants']['a']);
+    use_move($s,'thief');check(item_on($s,22)['heldInventoryId']===$id,'Decoy blocks theft');
+    $s=fresh();give_item(22,2);use_move($s,'switcheroo');check(item_on($s,11) && !item_on($s,22),'Swap one object');
+    echo "PASS moved-then-destroyed, decoy, single-item swap\n";
+}
+if ($argv[2]==='history') {
+    $s=fresh();$u=$s['participants']['u'];$a=$s['participants']['a'];
+    $pdo->exec('UPDATE trainer_pokemon SET hp_current=2 WHERE id=11');
+    pokelar_battle_item_event($s,$a,$a,'Cura Totale','used',1,['medicineRule'=>['full'=>true]]);
+    use_move($s,'recycle','u',['recycleEvent'=>'0']);check(hp($s)===12 && $s['healing']['u']===3,'Recycled full heal');
+    $s=fresh();ability($s,11,'Cud Chew');
+    pokelar_battle_item_event($s,$a,$a,'Baccarancia','eaten',1,['berryRule'=>['hp'=>1]]);
+    use_move($s,'recycle','u',['recycleEvent'=>'0']);check(empty($s['combatEffects']['u']['cudChew']),'Reused episode cannot spawn another Ruminante');
+    echo "PASS full medicine and Ruminante replay guard\n";
 }
