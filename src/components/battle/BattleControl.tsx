@@ -675,6 +675,10 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
   const [sheerForce,setSheerForce] = useState(false);
   const [drainTarget,setDrainTarget] = useState(false);
   const [applyOblivious,setApplyOblivious] = useState(false);
+  const [recycleEvent,setRecycleEvent] = useState('');
+  const [repeatRecycle,setRepeatRecycle] = useState(false);
+  const [teaToken,setTeaToken] = useState('');
+  useEffect(() => { setRecycleEvent(''); setRepeatRecycle(false); setTeaToken(''); }, [action?.id,target]);
   const [manualBerry,setManualBerry] = useState(false);
   const [throwOnFailure,setThrowOnFailure] = useState(false);
   const [switcherChoice,setSwitcherChoice] = useState('');
@@ -730,7 +734,7 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
     effectOverride:effect === '' ? undefined : effect === 'immune' ? effect : Number(effect),
   });
   const resolve = (decision: string) => run('resolve',{pendingId:action?.id,key:source,label,note,targetKey:target,
-    fieldChoices,manualBerry,throwOnFailure,switcherChoice,switcherDecoyException,public:publicEvent,countsAction:counts,consume,reserve,activateHealing,absorbHealing,counterAbsorbHealing,contactDice,counterContactDice,holdBackDamage,skipAdditionalEffects,forceWithdraw,drainTarget,applyOblivious:field?.oblivious && applyOblivious,captureDefended,captureBroken,capturePool,captureDifficulty,captureNight,captureCave,captureWeightKg,captureEscape,captureEscapePool,captureEscapeDifficulty,
+    fieldChoices,recycleEvent,repeatRecycle,teaToken,manualBerry,throwOnFailure,switcherChoice,switcherDecoyException,public:publicEvent,countsAction:counts,consume,reserve,activateHealing,absorbHealing,counterAbsorbHealing,contactDice,counterContactDice,holdBackDamage,skipAdditionalEffects,forceWithdraw,drainTarget,applyOblivious:field?.oblivious && applyOblivious,captureDefended,captureBroken,capturePool,captureDifficulty,captureNight,captureCave,captureWeightKg,captureEscape,captureEscapePool,captureEscapeDifficulty,
     captureRoll:needsSeal ? sealRoll : undefined,
     damage:isMove || damage==='' ? undefined : Number(damage),damageSource:damageSource || undefined,heal:heal==='' ? undefined : Number(heal),
     decision,
@@ -853,6 +857,17 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
         {action?.canChooseDrainTarget && <label className="flex items-center gap-2">
           <input type="checkbox" checked={drainTarget} onChange={(event) => setDrainTarget(event.target.checked)} /> Assorbi energia da questo bersaglio
         </label>}
+        {action?.recycleOptions && <div className="space-y-2">
+          <label className="block text-xs">Utilizzo da ripetere<select className={masterField} value={recycleEvent} onChange={event=>setRecycleEvent(event.target.value)}>
+            <option value="">Nessun riuso</option>{Object.entries(action.recycleOptions).map(([id,name])=><option key={id} value={id}>{name}</option>)}
+          </select></label>
+          {recycleEvent && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={repeatRecycle} onChange={event=>setRepeatRecycle(event.target.checked)} /> Autorizza il riuso dello stesso episodio se già riciclato</label>}
+        </div>}
+        {action?.teaPreview && <div className="space-y-1 text-xs">
+          <p>Ora del Tè · quantità da rimuovere</p>
+          <ul>{action.teaPreview.items.map((item,index)=><li key={index}>{item}</li>)}</ul>
+          {!!action.teaPreview.items.length && <label className="flex items-center gap-2"><input type="checkbox" checked={teaToken===action.teaPreview.token} onChange={event=>setTeaToken(event.target.checked ? action.teaPreview?.token ?? '' : '')} /> Conferma la rimozione delle Bacche elencate</label>}
+        </div>}
         {action?.manualBerryAvailable && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={manualBerry} onChange={event=>setManualBerry(event.target.checked)} /> Conferma risoluzione manuale di una Bacca senza effetti registrati</label>}
         {action?.throwOnFailureAvailable && !passed && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={throwOnFailure} onChange={event=>setThrowOnFailure(event.target.checked)} /> Lo strumento cade sul campo anche se il tiro fallisce</label>}
         {switcher && <label className="block text-xs">Sostituto<select className={masterField} value={switcherChoice} onChange={event=>setSwitcherChoice(event.target.value)}>

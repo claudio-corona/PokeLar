@@ -1980,6 +1980,7 @@ function pokelar_battle_card(PDO $pdo, array $state, int $id): ?array
     }
     $pokemon['_battleGrassTerrain']=pokelar_battle_terrain_type($state)==='grass';
     $pokemon['_battleChanceDice']=pokelar_battle_field_has($state,'chanceDice') ? 2 : 0;
+    $pokemon['_battleMagicRoom'] = pokelar_battle_field_has($state,'itemRestriction');
     return pokelar_item_held_card($pdo,$pokemon,$state);
 }
 

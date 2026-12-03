@@ -150,7 +150,7 @@ function pokelar_battle_berry_move_hit(PDO $pdo,array &$state,array $pending,arr
     $eat = pokelar_battle_mechanics($rules,'eatHeldBerry')[0] ?? null;
     $throw = pokelar_battle_mechanics($rules,'heldThrow')[0] ?? null;
     $gift = pokelar_battle_mechanics($rules,'naturalGift')[0] ?? null;
-    if (!$eat && !$throw && !$gift) return null;
+    if (!$eat && !$throw && !$gift || pokelar_battle_item_restricted($state,$source)) return null;
     $holder = ($eat['holder'] ?? '')==='resolved_target' ? $victim : $source;
     $consumer = $throw ? $victim : $source;
     $card = pokelar_battle_card($pdo,$state,$holder['pokemonId']) ?? [];
@@ -180,7 +180,7 @@ function pokelar_battle_berry_move_hit(PDO $pdo,array &$state,array $pending,arr
     }
     if ($gift || $eatThrown || !empty($eat['consume'])) pokelar_battle_consume_equipped_berry($pdo,$state,$holder,$card,$item);
     if ($gift) return ['usedItem'=>$name,'disposition'=>'spent'];
-    $result = $berryRule ? pokelar_battle_eat_berry($pdo,$state,$consumer,$receiver,$name,$berryRule,$healing,$originalHealing) : ['usedItem'=>$name,'manual'=>true];
+    $result = $berryRule ? pokelar_battle_eat_berry($pdo,$state,$consumer,$receiver,$name,$berryRule,$healing,$originalHealing,true,$eatThrown || !empty($eat['consume'])) : ['usedItem'=>$name,'manual'=>true];
     if (isset($eat['afterStat'])) {
         $stat = $eat['afterStat'];
         pokelar_battle_apply_trait($state,$consumer,$receiver,$stat['stat'],$stat['amount'],$rules['name_it'],false);

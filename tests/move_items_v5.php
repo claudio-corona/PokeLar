@@ -132,3 +132,39 @@ if ($argv[2]==='berry') {
     check((int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$id")->fetchColumn()===1,'Unit recovered');
     echo "PASS ordinary berry effects, Stuff Cheeks, Natural Gift choices, Fling classes and recovery\n";
 }
+
+if ($argv[2]==='history') {
+    foreach ($records as $record) check(rules($record['slug'])['mechanicsProfile']===$record['profile'],$record['slug']);
+    $s=fresh();$u=$s['participants']['u'];$a=$s['participants']['a'];
+    $berry=['hp'=>1];
+    pokelar_battle_item_event($s,$a,$a,'Baccarancia','eaten',1,['berryRule'=>$berry]);
+    check(pokelar_battle_food_event($s,$u)===null,'Belch requires own food');
+    pokelar_battle_item_event($s,$u,$u,'Baccarancia','eaten',1,['berryRule'=>$berry]);
+    queue($s,'belch',2);resolve($s,['decision'=>'cancel']);
+    check(pokelar_battle_food_event($s,$u)===1,'Cancellation does not spend food');
+    use_move($s,'belch');check(pokelar_battle_food_event($s,$u)===null,'Belch consumes authorization once');
+    $s['round']++;check(pokelar_battle_food_event($s,$a)===null,'Food expires for Belch');
+    $pdo->exec('UPDATE trainer_pokemon SET hp_current=5 WHERE id=11');
+    use_move($s,'recycle','u',['recycleEvent'=>'0']);
+    check(hp($s)===6 && $s['recycleUses'][11]===1,'Recycle from opposing side');
+    use_move($s,'recycle','u',['recycleEvent'=>'0']);check(hp($s)===6,'Repeat episode requires decision');
+    use_move($s,'recycle','u',['recycleEvent'=>'0','repeatRecycle'=>true]);check(hp($s)===7,'Confirmed repeat');
+    pokelar_battle_item_event($s,$a,$a,'Pozione','used',2,['potionUnits'=>2]);
+    $id=(string)array_key_last($s['itemHistory']);
+    use_move($s,'recycle','u',['recycleEvent'=>$id]);
+    check(hp($s)===8 && pokelar_battle_recycle_options($s,$u)===[],'Potion keeps shared cap, three uses');
+    $s=fresh();check(!pokelar_battle_item_presence($s,$a,pokelar_battle_card($pdo,$s,22)),'Poltergeist without presence');
+    pokelar_battle_item_event($s,$a,$a,'Pozione','used',1);check(pokelar_battle_item_presence($s,$a,pokelar_battle_card($pdo,$s,22)),'Poltergeist with side history');
+    use_move($s,'embargo');check(pokelar_battle_item_restricted($s,$a) && !pokelar_battle_item_restricted($s,$s['participants']['b']),'Embargo without held item');
+    use_move($s,'magic-room','u');$s['effects']['magic-room']['rounds']=1;use_move($s,'magic-room','u');
+    check(pokelar_battle_item_restricted($s,$u) && $s['effects']['magic-room']['rounds']===1,'Magic Room does not renew');
+    unset($s['effects']['magic-room']);check(!pokelar_battle_item_restricted($s,$u),'Magic Room expires');
+    $s=fresh();$id=give_item(22,2,'Baccarancia');$pdo->exec("UPDATE trainer_inventory SET quantity=3 WHERE id=$id");
+    $preview=pokelar_battle_tea_preview($pdo,$s,array_keys($s['participants']));
+    check(count($preview['held'])===1 && $preview['bag'][$id]['quantity']===2,'Tea Time preview does not count a trainer or held unit twice');
+    use_move($s,'teatime','u');check(item_on($s,22)!==null,'Tea Time requires confirmation');
+    use_move($s,'teatime','u',['teaToken'=>pokelar_battle_tea_token($preview)]);
+    check(!item_on($s,22) && (int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$id")->fetchColumn()===0,'Tea Time confirmed');
+    check(pokelar_battle_food_event($s,$a)===null,'Tea Time is not eaten food');
+    echo "PASS item history, Belch, Recycle, Poltergeist, Embargo, Magic Room and Tea Time\n";
+}

@@ -182,5 +182,47 @@
       },
       "consume": true
     }
+  ],
+  "reuseSpentItem": [
+    {
+      "kind": "reuseSpentItem",
+      "scope": "battleBothSides",
+      "maxUsesPerUser": 3
+    }
+  ],
+  "itemUseRestriction": [
+    {
+      "kind": "itemUseRestriction",
+      "scope": "targetTrainerAndPartners",
+      "duration": "scene"
+    },
+    {
+      "kind": "itemUseRestriction",
+      "scope": "battlefield",
+      "durationRounds": 4,
+      "suppressHeldEffects": true
+    }
+  ],
+  "teaTime": [
+    {
+      "kind": "teaTime",
+      "includeHeld": true,
+      "includeTrainerBag": true,
+      "grantEffects": false
+    }
+  ],
+  "requiresFoodEvent": [
+    {
+      "kind": "requiresFoodEvent",
+      "window": "currentRoundBeforeMove",
+      "usesPerEvent": 1
+    }
+  ],
+  "requiresItemPresence": [
+    {
+      "kind": "requiresItemPresence",
+      "holder": "resolved_target",
+      "orSideUsedItem": true
+    }
   ]
 }
