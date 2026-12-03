@@ -96,12 +96,7 @@ function pokelar_battle_switcher_hit(PDO $pdo,array &$state,array $pending,array
     }
 
     $entering = pokelar_battle_escape_replacement($pdo,$state,$member,$choice);
-    foreach (['initiative','initiativeBase','turnOrder','abilityInitiative'] as $field) {
-        if (array_key_exists($field,$member)) $state['participants'][$entering][$field] = $member[$field];
-        else unset($state['participants'][$entering][$field]);
-    }
-    $state['participants'][$entering]['readyRound'] = $state['round'];
-    if (($state['activeKey'] ?? null)===$key) $state['activeKey'] = $entering;
+    pokelar_battle_switcher_inherit($state,$member,$entering);
 
     $parentId = $pending['reactionTo'] ?? null;
     if (!empty($rule['allowEntryReaction']) && $parentId && isset($state['pending'][$parentId])) {
@@ -116,15 +111,8 @@ function pokelar_battle_switcher_hit(PDO $pdo,array &$state,array $pending,array
         unset($parent);
     }
 
-    $round = $state['round'];
-    $budgets = ($state['switcherBudgets']['round'] ?? null)===$round ? $state['switcherBudgets']['groups'] : [];
-    $group = $budgets[$key] ?? $key;
-    $previous = $budgets[$entering] ?? $entering;
-    foreach ($budgets as $slot=>$current) if ($current===$previous) $budgets[$slot] = $group;
-    $budgets[$key] = $budgets[$entering] = $group;
-    $state['switcherBudgets'] = ['round'=>$round,'groups'=>$budgets];
     $owner = empty($member['trainerId']) ? 'pokemon:'.$pokemonId : 'trainer:'.$member['trainerId'];
-    $state['switcherRound'][$owner] = $round;
+    $state['switcherRound'][$owner] = $state['round'];
 
     if (!empty($rule['refundAction'])) {
         if (!empty($entry['countsAction'])) $entry['countsAction'] = false;
@@ -145,4 +133,23 @@ function pokelar_battle_switcher_hit(PDO $pdo,array &$state,array $pending,array
     }
     if ($cost) pokelar_battle_create_substitute($pdo,$state,$member,$state['participants'][$entering],$cost,$rule['decoyHp'],$exception);
     $entry['details']['switcher'] = ['out'=>$key,'in'=>$entering];
+}
+
+function pokelar_battle_switcher_inherit(array &$state,array $member,string $entering): void
+{
+    $key=$member['key'];
+    foreach (['initiative','initiativeBase','turnOrder','abilityInitiative'] as $field) {
+        if (array_key_exists($field,$member)) $state['participants'][$entering][$field] = $member[$field];
+        else unset($state['participants'][$entering][$field]);
+    }
+    $state['participants'][$entering]['readyRound'] = $state['round'];
+    if (($state['activeKey'] ?? null)===$key) $state['activeKey'] = $entering;
+
+    $round = $state['round'];
+    $budgets = ($state['switcherBudgets']['round'] ?? null)===$round ? $state['switcherBudgets']['groups'] : [];
+    $group = $budgets[$key] ?? $key;
+    $previous = $budgets[$entering] ?? $entering;
+    foreach ($budgets as $slot=>$current) if ($current===$previous) $budgets[$slot] = $group;
+    $budgets[$key] = $budgets[$entering] = $group;
+    $state['switcherBudgets'] = ['round'=>$round,'groups'=>$budgets];
 }

@@ -307,6 +307,35 @@
     {
       "kind": "recordMoveSuccess",
       "duration": "round"
+    },
+    {
+      "kind": "charge",
+      "chargeActions": 1,
+      "releaseActions": 1,
+      "weatherOverrides": {
+        "rain": 0
+      },
+      "onChargeStart": {
+        "kind": "statGroup",
+        "recipient": "user",
+        "effects": [
+          {
+            "kind": "stat",
+            "stat": "spe",
+            "amount": 1
+          }
+        ]
+      }
+    },
+    {
+      "kind": "charge",
+      "chargeActions": 1,
+      "releaseActions": 1,
+      "outOfRange": {
+        "mode": "vanished",
+        "allowedMoves": []
+      },
+      "ignoreProtection": true
     }
   ]
 }

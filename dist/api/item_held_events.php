@@ -215,6 +215,7 @@ function pokelar_item_leftovers(PDO $pdo,array &$state,array $member,array &$car
     if (!$rules) return null;
     $e=$rules[0];$missing=max(0,$card['hpMax']-$card['hpCurrent']);
     $amount=min($e['amount'],$missing-($state['combatEffects'][$member['key']]['lethalHp'] ?? 0),max(0,3-($state['healing'][$member['key']] ?? 0)));
+    $amount=min($amount,pokelar_battle_hp_room($pdo,$state,$member,$card));
     if ($amount<=0 || $card['hpCurrent']<=0) return null;
     $item=pokelar_battle_held_item($card);
     if (empty($item['heldInventoryId']) || empty($item['inventoryOwner'])) return $member['name'].' · Avanzi: collega l’esemplare all’inventario; contatore manuale Master';
@@ -260,7 +261,7 @@ function pokelar_item_auto_berry(PDO $pdo,array &$state,array $member,bool $cond
     $rule=pokelar_battle_berry_rule($card['heldItemName']);
     if (!$rule) return;
     if (!empty($rule['hp'])) {
-        if ($condition || $card['hpCurrent']>=intdiv($card['hpMax'],2)) return;
+        if ($condition || $card['hpCurrent']>=intdiv($card['hpMax'],2) || pokelar_battle_hp_room($pdo,$state,$member,$card)<=0) return;
         if (min(3-($state['healing'][$member['key']] ?? 0),$card['hpMax']-$card['hpCurrent']-($state['combatEffects'][$member['key']]['lethalHp'] ?? 0)+(pokelar_slug($card['heldItemName'])==='baccacedro' ? min(1,$state['combatEffects'][$member['key']]['lethalHp'] ?? 0) : 0))<=0) return;
     } else {
         if (!$condition) return;

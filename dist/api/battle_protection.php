@@ -44,3 +44,19 @@ function pokelar_battle_damage_substitute(array &$state, string $key, int $damag
     else $state['effects'][$key]['hp'] = $after;
     return ['before'=>$before,'after'=>$after,'delta'=>$after-$before];
 }
+
+function pokelar_battle_transfer_substitute(PDO $pdo,array &$state,array $from,array $to): void
+{
+    $previous=pokelar_battle_substitute_key($state,$from);
+    if ($previous===null) return;
+    $record=$state['effects'][$previous];
+    $replaced=pokelar_battle_substitute_key($state,$to);
+    unset($state['effects'][$previous]);
+    if ($replaced!==null) unset($state['effects'][$replaced]);
+    $key='substitute:'.$to['key'];
+    $live=pokelar_battle_maneuver_card($pdo,$state,$to);
+    $state['effects'][$key]=array_replace($record,[
+        'key'=>$key,'protectedKey'=>$to['key'],'targetPokemonId'=>$to['pokemonId'],'team'=>$to['team'],
+        'defenses'=>array_intersect_key($live['derived'] ?? [],['defense'=>true,'specialDefense'=>true]),
+    ]);
+}

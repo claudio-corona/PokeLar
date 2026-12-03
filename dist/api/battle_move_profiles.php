@@ -68,13 +68,18 @@ function pokelar_battle_move_mechanics(?string $json): ?array
             'requiresCondition','cureCondition','charge','recharge','ongoingDamage','repeatModifiers',
             'powerOverride','repeatHitEffect','actionWillCost','repeatConditionLimit','chainReward','recordMoveSuccess',
             'fieldEffect','fieldRemove','fieldSwap','resetBattleModifiers','shieldProfile','substituteDecoy',
-            'weatherAccuracy','terrainMoveType','terrainReaction','damageReceivedThisTurn','initiativePlacement','leechSeed','redirectToAlly'];
+            'weatherAccuracy','terrainMoveType','terrainReaction','damageReceivedThisTurn','initiativePlacement','leechSeed','redirectToAlly','phaseSix'];
         static $v5;
         $v5 ??= json_decode(file_get_contents(__DIR__.'/battle-v5-contracts.json'),true,flags:JSON_THROW_ON_ERROR);
         $kinds = [...$kinds,...array_keys($v5)];
+        static $v6;
+        $v6 ??= json_decode(file_get_contents(__DIR__.'/battle-v6-contracts.json'),true,flags:JSON_THROW_ON_ERROR);
         $seenV5 = [];
         foreach ($profile['mechanics'] as $rule) {
             if (!is_array($rule) || !in_array($rule['kind'] ?? null, $kinds, true)) throw new DomainException('Meccanica sconosciuta.');
+            if ($rule['kind']==='phaseSix' && (array_diff(array_keys($rule),['kind','move']) || !in_array($rule['move'] ?? null,$v6,true))) {
+                throw new DomainException('Profilo V6 non valido.');
+            }
             if (isset($v5[$rule['kind']])) {
                 $kind = $rule['kind'];
                 if (isset($seenV5[$kind]) || !array_filter($v5[$kind],static fn(array $expected): bool => pokelar_battle_contract_equals($expected,$rule))) {
@@ -106,7 +111,7 @@ function pokelar_battle_move_mechanics(?string $json): ?array
             if ($rule['kind'] === 'damageDiceScaled' &&
                 (array_diff(array_keys($rule),['kind','source','amountPerUnit','maxMagnitude']) ||
                 !in_array($rule['source'] ?? null,['userMissingHp','targetMissingHp','userDexAboveTarget','targetDexAboveUser',
-                    'userMissingHappiness','targetHpAboveFour','targetWeight50kg','userWeightAboveTarget50kg'],true) ||
+                    'userMissingHappiness','userHappiness','targetHpAboveFour','targetWeight50kg','userWeightAboveTarget50kg'],true) ||
                 !is_int($rule['amountPerUnit'] ?? null) || !$rule['amountPerUnit'] || abs($rule['amountPerUnit']) > 100 ||
                 !is_int($rule['maxMagnitude'] ?? null) || $rule['maxMagnitude'] < 1 || $rule['maxMagnitude'] > 100)) {
                 throw new DomainException('Modificatore scalabile non valido.');
@@ -138,7 +143,7 @@ function pokelar_battle_move_mechanics(?string $json): ?array
         }
         $heals = array_filter($profile['mechanics'],static fn(array $rule): bool => $rule['kind'] === 'heal');
         foreach (['drain','requiresCondition','cureCondition','charge','recharge','ongoingDamage','repeatModifiers','powerOverride',
-            'repeatHitEffect','actionWillCost','repeatConditionLimit','chainReward','recordMoveSuccess','forcedCritical','fieldEffect','fieldRemove','fieldSwap','resetBattleModifiers','shieldProfile','substituteDecoy','weatherAccuracy','terrainMoveType','terrainReaction','damageReceivedThisTurn','initiativePlacement','leechSeed','redirectToAlly'] as $unique) {
+            'repeatHitEffect','actionWillCost','repeatConditionLimit','chainReward','recordMoveSuccess','forcedCritical','fieldEffect','fieldRemove','fieldSwap','resetBattleModifiers','shieldProfile','substituteDecoy','weatherAccuracy','terrainMoveType','terrainReaction','damageReceivedThisTurn','initiativePlacement','leechSeed','redirectToAlly','phaseSix'] as $unique) {
             if (count(array_filter($profile['mechanics'],static fn(array $rule): bool => $rule['kind'] === $unique)) > 1) {
                 throw new DomainException('Meccanica duplicata.');
             }
@@ -293,7 +298,7 @@ function pokelar_battle_mechanic_damage_dice(array $rules, array $state, array $
         }
         if (($rule['kind'] ?? '') === 'damageDiceScaled') {
             $source = $rule['source'] ?? '';
-            if ($source === 'userMissingHappiness' && (!is_numeric($user['happiness'] ?? null) || $user['happiness'] < 0 || $user['happiness'] > 5)) {
+            if (in_array($source,['userMissingHappiness','userHappiness'],true) && (!is_numeric($user['happiness'] ?? null) || $user['happiness'] < 0 || $user['happiness'] > 5)) {
                 throw new DomainException('Manca il valore Felicità richiesto dalla mossa; il Master deve indicarlo.');
             }
             $value = match ($source) {
@@ -301,6 +306,7 @@ function pokelar_battle_mechanic_damage_dice(array $rules, array $state, array $
                 'targetMissingHp' => max(0,($target['hpMax'] ?? 0)-($target['hpCurrent'] ?? 0)),
                 'userDexAboveTarget' => max(0,($user['stats']['dex'] ?? 0)-($target['stats']['dex'] ?? 0)),
                 'targetDexAboveUser' => max(0,($target['stats']['dex'] ?? 0)-($user['stats']['dex'] ?? 0)),
+                'userHappiness' => (int)$user['happiness'],
                 'userMissingHappiness' => max(0,5-(int)$user['happiness']),
                 'targetHpAboveFour' => max(0,($target['hpCurrent'] ?? 0)-4),
                 'targetWeight50kg' => (int)floor(pokelar_battle_mechanic_weight($target)/50),

@@ -70,6 +70,12 @@ function pokelar_use_medicine(PDO $pdo, array $stock, array $medicine, array $ro
     if ((int) $stock['quantity'] < 1) throw new DomainException('Strumento esaurito.');
     if ($medicine['kind'] === 'potion') {
         if (!$manual && (int) $row['hp_current'] <= 0) throw new DomainException('Una pozione non risveglia un bersaglio svenuto.');
+        if ($pokemon && !$manual) {
+            $effective=pokelar_campaign_project($pdo,$row,true);
+            $derived=pokelar_pokemon_derived($effective,pokelar_progression_species($pdo,(int)$row['species_id']),pokelar_defense_mode($pdo));
+            $locked=pokelar_battle_locked_wounds($pdo,(int)$row['id']);
+            if ($locked && $count>max(0,$derived['maxHp']-(int)$row['hp_current']-$locked)) throw new DomainException('Adegua la dose ai PS curabili.');
+        }
         pokelar_spend_potion($pdo,$stock,$count,$medicine['capacity']);
         if ($manual) return ["$count unità consumate. Il Master registra la cura delle ferite sulla scheda."];
         $effects = [['type'=>'healing','amount'=>$count]];

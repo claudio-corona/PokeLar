@@ -94,6 +94,17 @@ function pokelar_battle_effective_successes(array $roll): int
 function pokelar_battle_combat_roll(array $input, array $state, ?array $participant, ?array $vitals, bool $damage = false): array
 {
     $roll = pokelar_battle_roll($input);
+    $lucky=!empty($state['combatEffects'][$participant['key'] ?? '']['v6LuckyChant']);
+    if ($lucky && $roll['mode']!=='successes') {
+        $failed=array_search(true,array_map(static fn(int $face): bool=>$face<4,$roll['faces']),true);
+        if ($failed!==false && ($roll['mode']==='digital' || isset($input['luckyRerollFace']))) {
+            $face=$roll['mode']==='digital' ? random_int(1,6) : pokelar_battle_int($input['luckyRerollFace'],1,6);
+            $roll['luckyReroll']=['from'=>$roll['faces'][$failed],'to'=>$face];
+            $roll['faces'][$failed]=$face;
+            $roll['successes']+=(int)($face>=4);
+            $roll['passed']=$roll['successes']+$roll['automatic'] >= $roll['difficulty'];
+        }
+    }
     if ($roll['mode'] === 'successes' && ($input['chanceDie'] ?? false) === true) return $roll + ['chanceDie'=>true];
     if (!$participant || !$vitals) return $roll;
     if (!$damage && empty($state['terrainSuppressed']) && empty($state['illuminatedTeams'][$participant['team']])) {
