@@ -326,7 +326,7 @@ function pokelar_battle_projection(PDO $pdo, array $row, bool $master, int $trai
                 $infatuated = pokelar_battle_infatuated($state,$action['key'],$targetKey);
                 $field['criticalBlocked'] = pokelar_battle_critical_blocked($target) || $infatuated;
                 $field['analytic'] = pokelar_battle_analytic($attacker,$byKey[$action['key']] ?? [],$byKey[$targetKey] ?? [],$move);
-                $field['forcedCritical'] = $infatuated ? 0 : pokelar_battle_forced_critical($attacker,$target,$byKey[$action['key']] ?? [],$byKey[$targetKey] ?? [],$move);
+                $field['forcedCritical'] = $infatuated ? 0 : pokelar_battle_forced_critical($attacker,$target,$byKey[$action['key']] ?? [],$byKey[$targetKey] ?? [],$move,$rules);
                 try {
                     $field['abilityDice'] = pokelar_battle_weight_ability_dice($rules,$attacker,$target);
                     $field['abilityDice'] += array_sum(pokelar_battle_mechanic_damage_dice($rules,$state,$attacker,$target));
@@ -1741,6 +1741,7 @@ function pokelar_battle_accumulate_damage_roll(array $roll, array $prior): array
 function pokelar_battle_damage(PDO $pdo, array $victim, array $move, array $rollInput, array $body, array $state, ?array $source, array $accuracy = [], ?array $ladder = null): array
 {
     $details = [];
+    if (($body['declineCritical'] ?? false) === true) $move['declineCritical'] = true;
     $support = pokelar_battle_is_support($move);
     $pokemon = pokelar_battle_card($pdo,$state,$victim['pokemonId']);
     if (!$pokemon) throw new DomainException('Bersaglio non disponibile.');
@@ -1826,11 +1827,8 @@ function pokelar_battle_damage(PDO $pdo, array $victim, array $move, array $roll
         $modifiers['situational'] = pokelar_battle_int($rollInput['situational'] ?? 0,-50,50);
         $technician = pokelar_battle_technician_dice($pdo,$move,$attacker ?? []);
         if ($technician) $modifiers['tecnico'] = $technician;
-        $mechanicCritical = pokelar_battle_mechanics($rules,'forcedCritical') ?
-            (pokelar_battle_has_ability($attacker ?? [],'sniper','cecchino') ? 3 : 2) : 0;
         $forcedCritical = $source && pokelar_battle_infatuated($state,$source['key'],$victim['key']) ? 0 :
-            pokelar_battle_forced_critical($attacker ?? [],$pokemon,$source ?? [],$victim,$move);
-        $forcedCritical = max($forcedCritical,$mechanicCritical);
+            pokelar_battle_forced_critical($attacker ?? [],$pokemon,$source ?? [],$victim,$move,$rules);
         $analytic = pokelar_battle_analytic($attacker ?? [],$source ?? [],$victim,$move);
         $critical = pokelar_battle_critical_blocked($pokemon) ? 0 : max($modifiers['critical'],$forcedCritical);
         $modifiers = $ladder['modifiers'] ?? $modifiers;
@@ -1960,6 +1958,14 @@ function pokelar_battle_stage_move_roll(PDO $pdo, int $battleId, array &$state, 
     if (pokelar_battle_is_support($move['move'] ?? [])) throw new DomainException('Questa mossa di supporto non infligge danno.');
     if (isset($move['damageByTarget'][$target])) throw new DomainException('Danno già registrato per questo bersaglio.');
     $catalog = $move['move'] ?? [];
+    if (array_key_exists('declineCritical',$body)) {
+        if (!is_bool($body['declineCritical'])) throw new DomainException('Rinuncia al critico non valida.');
+        if ($body['declineCritical']) {
+            if (!empty($move['damageLadder'])) throw new DomainException('Rinuncia al critico prima del primo tiro di danno.');
+            $catalog['declineCritical'] = true;
+            $state['pending'][$id]['move']['declineCritical'] = true;
+        }
+    }
     $rules = pokelar_battle_move_rules($pdo,$catalog);
     $fixed = pokelar_battle_fixed_damage($rules);
     $ladder = $move['damageLadder'] ?? null;

@@ -223,3 +223,42 @@ if (in_array($argv[2],['damage','all'],true)) {
     }
     echo "PASS: all 28 live damage pools, printed data, weights, statuses, caps, missing data and per-recipient incremental dice\n";
 }
+
+if (in_array($argv[2],['critical','all'],true)) {
+    $criticals=array_filter($records,static fn(array $r): bool=>$r['family']==='critico automatico');
+    check(count($criticals)===3,'Three forced criticals');
+    foreach ($cases as $case) {
+        if (!str_starts_with($case['id'],'C')) continue;
+        $state=fresh();$pdo->exec('UPDATE trainer_pokemon SET hp_current=12 WHERE id=11');
+        if (isset($case['scenario']['userAbility'])) ability($state,11,$case['scenario']['userAbility']);
+        if (isset($case['scenario']['targetAbility'])) ability($state,22,$case['scenario']['targetAbility']);
+        queue($state,$case['slug'],1);$move=$state['pending']['action']['move'];
+        $damage=pokelar_battle_damage($pdo,$state['participants']['a'],$move,['mode'=>'successes','successes'=>0],[],$state,$state['participants']['u'],['successes'=>1,'automatic'=>0,'difficulty'=>1]);
+        check($damage['details']['poolModifiers']['critical']===$case['expected']['criticalBonusDice'],'Acceptance critical '.$case['id']);
+        echo 'PASS '.$case['id']."\n";
+    }
+    foreach ($criticals as $r) {
+        check(pokelar_battle_move_mechanics(json_encode($r['profile']))===$r['profile'],'Valid critical profile');
+        foreach ([['Pressure','Pressure',2],['Sniper','Pressure',3],['Pressure','Battle Armor',0],['Pressure','Shell Armor',0],['Merciless','Pressure',2]] as [$attack,$defend,$expected]) {
+            $state=fresh();$pdo->exec('UPDATE trainer_pokemon SET hp_current=12 WHERE id=11');ability($state,11,$attack);ability($state,22,$defend);
+            $pdo->exec("UPDATE trainer_pokemon SET status_condition='Avvelenamento' WHERE id=22");queue($state,$r['slug'],1);$move=$state['pending']['action']['move'];
+            $damage=pokelar_battle_damage($pdo,$state['participants']['a'],$move,['mode'=>'successes','successes'=>0],[],$state,$state['participants']['u'],['successes'=>6,'automatic'=>0,'difficulty'=>1]);
+            check($damage['details']['poolModifiers']['critical']===$expected,'One critical bonus: '.$r['slug'].' '.$attack.' '.$defend);
+            $waived=pokelar_battle_damage($pdo,$state['participants']['a'],$move,['mode'=>'successes','successes'=>0],['declineCritical'=>true],$state,$state['participants']['u'],['successes'=>6,'automatic'=>0,'difficulty'=>1]);
+            check($waived['details']['poolModifiers']['critical']===0,'Critical can be declined');
+        }
+        $state=fresh();queue($state,$r['slug'],1);$state['pending']['action']['roll']['passed']=false;
+        refused(function() use (&$state) {stage_damage($state,'a');},'Forced critical still requires successful accuracy');
+        refused(function() use (&$state) {resolve($state);},'No automatic accuracy');
+        $state=fresh();$pdo->exec('UPDATE trainer_pokemon SET hp_current=12 WHERE id=11');queue($state,$r['slug'],0);unset($state['pending']['action']['damageByTarget']);
+        pokelar_battle_stage_move_roll($pdo,1,$state,['pendingId'=>'action','targetKey'=>'a','declineCritical'=>true,'roll'=>['mode'=>'successes','successes'=>0]],'roll_damage');
+        check($state['pending']['action']['move']['declineCritical']===true && $state['pending']['action']['damageByTarget']['a']['details']['poolModifiers']['critical']===0,'Decline persists in pending action');
+        $state=json_decode(json_encode($state),true);resolve($state);check(!isset($state['pending']['action']),'Declined move resolves and persists normally');
+    }
+    $bad=['version'=>1,'mechanics'=>[['kind'=>'forcedCritical','amount'=>99]]];check(pokelar_battle_move_mechanics(json_encode($bad))===null,'Unknown critical field rejected');
+    $state=fresh();$state['abilityOverrides'][11]=[['nameEn'=>'Merciless','isActive'=>true],['nameEn'=>'Sniper','isActive'=>true]];
+    $pdo->exec("UPDATE trainer_pokemon SET hp_current=12 WHERE id=11");$pdo->exec("UPDATE trainer_pokemon SET status_condition='Avvelenamento' WHERE id=22");queue($state,'frost-breath',1);
+    $damage=pokelar_battle_damage($pdo,$state['participants']['a'],$state['pending']['action']['move'],['mode'=>'successes','successes'=>0],[],$state,$state['participants']['u'],['successes'=>9,'automatic'=>0,'difficulty'=>1]);
+    check($damage['details']['poolModifiers']['critical']===3,'Normal + intrinsic + Merciless + Sniper use a single maximum');
+    echo "PASS: all 3 criticals, Sniper, armor, Merciless/max, decline persistence and failed accuracy\n";
+}

@@ -1658,11 +1658,14 @@ function pokelar_battle_analytic(array $attacker, array $source, array $victim, 
         $source['initiative'] < $victim['initiative'] && pokelar_battle_has_ability($attacker,'analytic','ponderazione'));
 }
 
-function pokelar_battle_forced_critical(array $attacker, array $target, array $source, array $victim, array $move): int
+function pokelar_battle_forced_critical(array $attacker, array $target, array $source, array $victim, array $move, array $rules = []): int
 {
-    if (pokelar_battle_is_support($move) || ($source['team'] ?? null) === ($victim['team'] ?? null) ||
-        !pokelar_battle_has_ability($attacker,'merciless','spietatezza') || pokelar_battle_critical_blocked($target) ||
-        !array_intersect(['poison','toxic'],array_map('pokelar_battle_status_key',pokelar_battle_statuses($target['statusCondition'] ?? '')))) return 0;
+    if (pokelar_battle_is_support($move) || !empty($move['declineCritical']) || pokelar_battle_critical_blocked($target)) return 0;
+    $intrinsic = (bool)pokelar_battle_mechanics($rules,'forcedCritical');
+    $merciless = ($source['team'] ?? null) !== ($victim['team'] ?? null) &&
+        pokelar_battle_has_ability($attacker,'merciless','spietatezza') &&
+        array_intersect(['poison','toxic'],array_map('pokelar_battle_status_key',pokelar_battle_statuses($target['statusCondition'] ?? '')));
+    if (!$intrinsic && !$merciless) return 0;
     return pokelar_battle_has_ability($attacker,'sniper','cecchino') ? 3 : 2;
 }
 
@@ -1692,7 +1695,7 @@ function pokelar_battle_damage_order_defense(PDO $pdo, array $state, array $sour
     if (pokelar_battle_critical_blocked($target) || pokelar_battle_infatuated($state,$source['key'] ?? '',$victim['key'])) {
         return $defense + $critical;
     }
-    return $defense - max(0,pokelar_battle_forced_critical($attacker,$target,$source,$victim,$move)-$critical);
+    return $defense - max(0,pokelar_battle_forced_critical($attacker,$target,$source,$victim,$move,$rules)-$critical);
 }
 
 function pokelar_battle_form_id(PDO $pdo, string $dex, string $form): ?int

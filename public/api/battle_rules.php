@@ -108,7 +108,7 @@ function pokelar_battle_damage_bonuses(array $move, array $rules, array $pokemon
     if (pokelar_battle_is_support($move) || !isset($accuracy['successes'])) return ['stab'=>0,'critical'=>0];
     return [
         'stab' => (int) ($type !== null && pokelar_battle_has_type($pokemon, $type)),
-        'critical' => pokelar_battle_effective_successes($accuracy) >= (int) ($accuracy['difficulty'] ?? 1) + $margin ?
+        'critical' => empty($move['declineCritical']) && pokelar_battle_effective_successes($accuracy) >= (int) ($accuracy['difficulty'] ?? 1) + $margin ?
             (pokelar_battle_has_ability($pokemon,'sniper','cecchino') ? 3 : 2) : 0,
     ];
 }

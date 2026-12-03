@@ -70,6 +70,9 @@ function pokelar_battle_move_mechanics(?string $json): ?array
         foreach ($profile['mechanics'] as $rule) {
             if (!is_array($rule) || !in_array($rule['kind'] ?? null, $kinds, true)) throw new DomainException('Meccanica sconosciuta.');
             if ($rule['kind'] === 'heal') pokelar_battle_validate_heal_mechanic($rule);
+            if ($rule['kind'] === 'forcedCritical' && array_diff(array_keys($rule),['kind'])) {
+                throw new DomainException('Profilo critico automatico non valido.');
+            }
             if ($rule['kind'] === 'damageDice') {
                 if (array_diff(array_keys($rule),['kind','amount','when','overrides']) || !is_int($rule['amount'] ?? null) ||
                     !$rule['amount'] || abs($rule['amount']) > 100) throw new DomainException('Modificatore danno non valido.');

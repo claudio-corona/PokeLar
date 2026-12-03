@@ -23,3 +23,11 @@ Scelta terminologica esplicita: `userHasStatusAilment` considera solo gli otto s
 Le riserve e l'ordine di risoluzione si calcolano per destinatario. Se la riserva successiva si riduce dopo un cambiamento di stato, i dadi fisici/digitali conservano solo il prefisso legale. Con successi aggregati quel prefisso non è ricostruibile: il valore inserito è il risultato completo del destinatario corrente, entro la sua riserva, senza sommare successi precedenti. Nessuna modifica al generatore casuale.
 
 Verifica: `python3 tests/move_mechanics_v2.py damage`; M01–M17, tutte le 28 riserve live, dati stampati invariati, valori limite, Forzabruta e dadi incrementali per destinatario.
+
+## Critici automatici (3 mosse)
+
+Alitogelido, Prestigiafiore e Tempestretta usano `pokelar_battle_forced_critical`, lo stesso gestore di Spietatezza. Il bonus è il massimo tra critico ordinario e automatico (2 dadi, 3 con Cecchino), senza somme duplicate; Lottascudo e Guscioscudo lo annullano. Il tiro di precisione resta necessario.
+
+Il comando backend `roll_damage` può specificare `declineCritical: true` prima del primo tiro di danno. La rinuncia è salvata nell'azione, vale anche per i destinatari successivi e non viene annullata da una nuova conferma. Non sono stati aggiunti controlli all'interfaccia.
+
+Verifica: `python3 tests/move_mechanics_v2.py critical`; C01–C03 e matrice delle tre mosse con Cecchino, Spietatezza, protezioni, rinuncia persistente e precisione fallita.
