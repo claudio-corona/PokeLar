@@ -66,12 +66,15 @@ function pokelar_battle_move_mechanics(?string $json): ?array
         }
         $kinds = ['heal','drain','groundVulnerability','damageDice','damageDiceScaled','forcedCritical',
             'requiresCondition','cureCondition','charge','recharge','ongoingDamage','repeatModifiers',
-            'powerOverride','repeatHitEffect','actionWillCost','repeatConditionLimit','chainReward','recordMoveSuccess'];
+            'powerOverride','repeatHitEffect','actionWillCost','repeatConditionLimit','chainReward','recordMoveSuccess',
+            'fieldEffect','fieldRemove','fieldSwap','resetBattleModifiers','shieldProfile','substituteDecoy',
+            'weatherAccuracy','terrainMoveType','terrainReaction','damageReceivedThisTurn','initiativePlacement','leechSeed','redirectToAlly'];
         foreach ($profile['mechanics'] as $rule) {
             if (!is_array($rule) || !in_array($rule['kind'] ?? null, $kinds, true)) throw new DomainException('Meccanica sconosciuta.');
             if (in_array($rule['kind'],['repeatModifiers','powerOverride','repeatHitEffect','repeatConditionLimit','chainReward','charge','recharge','actionWillCost','ongoingDamage','recordMoveSuccess'],true)) {
                 pokelar_battle_validate_timing_rule($rule);
             }
+            if (in_array($rule['kind'],['fieldEffect','fieldRemove','fieldSwap','resetBattleModifiers','shieldProfile','substituteDecoy','weatherAccuracy','terrainMoveType','terrainReaction','damageReceivedThisTurn','initiativePlacement','leechSeed','redirectToAlly'],true)) pokelar_battle_validate_field_rule($rule);
             if ($rule['kind'] === 'heal') pokelar_battle_validate_heal_mechanic($rule);
             if ($rule['kind'] === 'forcedCritical' && array_diff(array_keys($rule),['kind'])) {
                 throw new DomainException('Profilo critico automatico non valido.');
@@ -124,7 +127,7 @@ function pokelar_battle_move_mechanics(?string $json): ?array
         }
         $heals = array_filter($profile['mechanics'],static fn(array $rule): bool => $rule['kind'] === 'heal');
         foreach (['drain','requiresCondition','cureCondition','charge','recharge','ongoingDamage','repeatModifiers','powerOverride',
-            'repeatHitEffect','actionWillCost','repeatConditionLimit','chainReward','recordMoveSuccess','forcedCritical'] as $unique) {
+            'repeatHitEffect','actionWillCost','repeatConditionLimit','chainReward','recordMoveSuccess','forcedCritical','fieldEffect','fieldRemove','fieldSwap','resetBattleModifiers','shieldProfile','substituteDecoy','weatherAccuracy','terrainMoveType','terrainReaction','damageReceivedThisTurn','initiativePlacement','leechSeed','redirectToAlly'] as $unique) {
             if (count(array_filter($profile['mechanics'],static fn(array $rule): bool => $rule['kind'] === $unique)) > 1) {
                 throw new DomainException('Meccanica duplicata.');
             }
@@ -150,6 +153,18 @@ function pokelar_battle_validate_timing_rule(array $rule): void
     };
     $contracts ??= array_map($normalize,json_decode(file_get_contents(__DIR__.'/battle-timing-contracts.json'),true,flags:JSON_THROW_ON_ERROR)['rules']);
     if (!in_array($normalize($rule),$contracts,true)) throw new DomainException('Contratto temporale non supportato o incompleto.');
+}
+
+function pokelar_battle_validate_field_rule(array $rule): void
+{
+    static $contracts;
+    $normalize = static function(mixed $value) use (&$normalize): mixed {
+        if (!is_array($value)) return $value;
+        if (!array_is_list($value)) ksort($value);
+        return array_map($normalize,$value);
+    };
+    $contracts ??= array_map($normalize,json_decode(file_get_contents(__DIR__.'/battle-field-contracts.json'),true,flags:JSON_THROW_ON_ERROR)['rules']);
+    if (!in_array($normalize($rule),$contracts,true)) throw new DomainException('Contratto di campo non supportato.');
 }
 
 function pokelar_battle_validate_heal_mechanic(array $rule): void
@@ -201,6 +216,7 @@ function pokelar_battle_validate_damage_when(mixed $when): void
     if (!is_array($when) || !$when || count($when) > 4) throw new DomainException('Condizione danno mancante.');
     foreach ($when as $key=>$value) {
         $valid = match ($key) {
+            'weather'=>in_array($value,['snow'],true),
             'terrain'=>in_array($value,['electric','grass','fairy','psychic'],true),
             'userHasHeldItem','targetHasStatusCondition','userHasStatusAilment'=>is_bool($value),
             'userWillEquals'=>is_int($value) && $value >= 0 && $value <= 100,
@@ -258,6 +274,11 @@ function pokelar_battle_mechanic_damage_dice(array $rules, array $state, array $
             $amount = $rule['amount'] ?? 0;
             foreach ($rule['overrides'] ?? [] as $override) if (pokelar_battle_mechanic_condition($override['when'] ?? [], $state, $user, $target)) $amount = $override['amount'] ?? $amount;
             $dice['Meccanica mossa'] = ($dice['Meccanica mossa'] ?? 0) + $amount;
+        }
+        if (($rule['kind'] ?? '')==='damageReceivedThisTurn') foreach ($state['participants'] as $member) {
+            if (($member['pokemonId'] ?? null)!==($user['dbId'] ?? null)) continue;
+            $received=$state['combatEffects'][$member['key']]['damageThisTurn'][$target['dbId'] ?? 0] ?? [];
+            if (($received['round'] ?? null)===$state['round'] && ($received['turn'] ?? null)===($state['turnSequence'] ?? 0)) $dice['Meccanica mossa']=($dice['Meccanica mossa'] ?? 0)+$rule['amount'];
         }
         if (($rule['kind'] ?? '') === 'damageDiceScaled') {
             $source = $rule['source'] ?? '';
