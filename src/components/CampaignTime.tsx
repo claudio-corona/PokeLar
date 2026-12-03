@@ -1,11 +1,60 @@
 import {useEffect,useState} from 'react';
 import {apiRequest} from '../services/apiClient';
 import {invalidateCloudMasterCache} from '../services/cloudDbClient';
+import {ConditionTile} from './ConditionTile';
 
 const phases=['Mattina','Pomeriggio','Sera'];
 export const campaignDeadline=(hour:number) => `Giorno ${Math.floor(hour/24)} · ${phases[Math.floor(hour%24/8)]} · ora ${hour%24}`;
 export type CampaignEffect={id:number;item:string;expires:number|null;effect:{type:string;stat?:string;amount?:number;flag?:string}};
 const names:Record<string,string>={str:'Forza',dex:'Destrezza',vit:'Vitalità',spe:'Speciale',ins:'Intuito',tough:'Grinta',cool:'Classe',beauty:'Bellezza',cute:'Grazia',clever:'Acume',defense:'Difesa',specialDefense:'Difesa speciale',baseHp:'PS base',willMax:'Volontà massima'};
+
+function conditionLabel({type,stat,amount,flag}: CampaignEffect['effect']): string {
+  if (type === 'satiety') return 'Protezione dalla fame';
+  if (type === 'restHealing') return 'Cura in attesa di riposo confermato';
+  if (type === 'campaignFlag' && flag === 'repelWildPokemon') return 'Repellente';
+  if ((type === 'campaignTrait' || type === 'rareCandy') && stat && amount != null) {
+    const sign = amount < 0 ? '−' : '+';
+    return `${names[stat] ?? 'Attributo'} ${sign}${Math.abs(amount)}`;
+  }
+  return 'Effetto di campagna';
+}
+
+export function TrainerCampaignConditions({effects = [], hunger, campaignHour}: {
+  effects?: CampaignEffect[];
+  hunger?: number | null;
+  campaignHour?: number | null;
+}) {
+  const satiety = hunger == null ? null : Math.max(0, Math.min(100, hunger));
+
+  return <section aria-labelledby="trainer-conditions" className="space-y-2 text-[10px] font-mono">
+    <div className="flex items-center gap-1 border-b border-slate-800 pb-1">
+      <h3 id="trainer-conditions" className="px-2 py-0.5 rounded bg-cyan-950 text-cyan-300 font-bold border border-cyan-500/40">Condizioni</h3>
+    </div>
+    <ConditionTile label="Sazietà">
+      <div className="text-cyan-400 font-bold text-xs">{satiety === null ? '—' : `${satiety}%`}</div>
+      {satiety !== null && <div role="progressbar" aria-label="Sazietà" aria-valuenow={satiety}
+        className="mt-1 h-2.5 w-full bg-slate-900 rounded-full overflow-hidden border border-slate-800/80">
+        <div className="h-full bg-cyan-500" style={{width: `${satiety}%`}} />
+      </div>}
+    </ConditionTile>
+    {effects.length === 0 ? <p className="text-slate-400">Nessuna condizione attiva</p> :
+      <ul className="grid gap-2 sm:grid-cols-2">
+        {effects.map(row => {
+          const hours = row.expires !== null && campaignHour != null ? Math.max(0, row.expires - campaignHour) : null;
+          return <li key={row.id}><ConditionTile label={conditionLabel(row.effect)}>
+            <div className="mt-1 space-y-0.5 text-cyan-200">
+              <p>Origine · {row.item}</p>
+              {row.expires === null ? <p>{row.effect.type === 'restHealing' ? 'Scadenza legata alla conferma del riposo' : 'Senza scadenza'}</p> : <>
+                <p>Durata residua · {hours === null ? 'Non disponibile' : hours === 1 ? '1 ora' : `${hours} ore`}</p>
+                <p>Scadenza · {campaignDeadline(row.expires)}</p>
+              </>}
+            </div>
+          </ConditionTile></li>;
+        })}
+      </ul>}
+  </section>;
+}
+
 export function CampaignEffects({effects=[],hunger}: {effects?:CampaignEffect[];hunger?:number|null}) {
   return <div className="space-y-1 text-[10px] text-cyan-200">
     {hunger!=null && <p>Fame · {hunger}% sazio</p>}

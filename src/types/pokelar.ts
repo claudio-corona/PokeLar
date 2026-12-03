@@ -217,6 +217,7 @@ export interface TrainerSkillEntry {
 
 export interface TrainerStatus {
   hungerPercent?:number|null;
+  campaignHour?: number | null;
   campaignEffects?: import('../components/CampaignTime').CampaignEffect[];
   baseStats?: TrainerStatus['stats'];
   baseSocialStats?: TrainerStatus['socialStats'];

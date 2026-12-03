@@ -1,4 +1,5 @@
 import {CampaignEffects} from './CampaignTime';
+import {ConditionTile} from './ConditionTile';
 import { SilphTransferChoice, SilphTransferDialog } from './SilphTransferDialog';
 import { BattlePlayer } from './battle/BattlePlayer';
 import { AbilityDetails, pokemonAbilityDetails } from './AbilityDetails';
@@ -2437,14 +2438,12 @@ export function PokelarChassis({
                               {currentTab === 'vitals' && (
                                 <div className="space-y-2 text-[10px] font-mono">
                                   <div className="grid grid-cols-2 gap-2">
-                                    <div className="p-2 bg-slate-950 rounded border border-slate-800">
-                                      <div className="text-slate-400">Fame / Nutrizione</div>
+                                    <ConditionTile label="Fame / Nutrizione">
                                       <div className="text-cyan-400 font-bold text-xs">{pkmn.hungerPercent ?? '—'}%</div><CampaignEffects effects={pkmn.campaignEffects}/>
-                                    </div>
-                                    <div className="p-2 bg-slate-950 rounded border border-slate-800">
-                                      <div className="text-slate-400">Felicità / Affiatamento</div>
+                                    </ConditionTile>
+                                    <ConditionTile label="Felicità / Affiatamento">
                                       <div className="text-amber-400 font-bold text-xs">{pkmn.happinessPercent ?? 92}%</div>
-                                    </div>
+                                    </ConditionTile>
                                   </div>
                                   {pkmn.notes && (
                                     <div className="p-2 bg-slate-950 rounded border border-slate-800 text-slate-300 text-[10px] leading-relaxed">
