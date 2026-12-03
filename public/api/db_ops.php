@@ -947,7 +947,7 @@ function pokelar_prepare_pokemon_abilities(PDO $pdo): PDOStatement
 {
     return $pdo->prepare(
         'SELECT pa.id, pa.ability_id, pa.ability_name, pa.description, pa.is_active,
-                a.name_it AS catalog_name, a.name_en, a.ability_type, a.trigger_text, a.mechanical_effects,
+                a.name_it AS catalog_name, a.name_en, a.slug AS catalog_slug, a.ability_type, a.trigger_text, a.mechanical_effects,
                 a.description AS catalog_description
          FROM trainer_pokemon_abilities pa
          LEFT JOIN abilities a ON a.id = COALESCE(pa.ability_id, (
@@ -969,6 +969,7 @@ function pokelar_fetch_pokemon_abilities(PDOStatement $query, int $pokemonId): a
         'description' => (string) ($a['description'] ?? ''),
         'isActive' => (bool) $a['is_active'],
         'catalogName' => $a['catalog_name'],
+        'slug' => $a['catalog_slug'] ?? null,
         'nameEn' => $a['name_en'],
         'type' => $a['ability_type'],
         'trigger' => $a['trigger_text'],

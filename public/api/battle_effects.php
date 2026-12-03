@@ -1034,6 +1034,7 @@ function pokelar_battle_entry_abilities(PDO $pdo, array &$state, array $previous
 
 function pokelar_battle_ground_immune(array $pokemon): bool
 {
+    if (!empty($pokemon['_battleGroundVulnerable'])) return false;
     if (pokelar_item_held_bonus($pokemon,'removeTypeImmunity',['type'=>'ground'])) return false;
     if (pokelar_item_held_bonus($pokemon,'typeImmunity',['type'=>'ground'])) return true;
     if (pokelar_battle_has_ability($pokemon,'levitate','levitazione','earth-eater','mangiaterra')) return true;
@@ -1875,6 +1876,7 @@ function pokelar_battle_card(PDO $pdo, array $state, int $id): ?array
     $form = $state['battleForms'][$id] ?? [];
     $pokemon = pokelar_admin_fetch_single_pokemon($pdo,$id,$form);
     if (!$pokemon) return null;
+    $pokemon['abilities']=pokelar_battle_selected_abilities($state,$id);
     if (str_starts_with($form['slug'] ?? '','terapagos-terastal') &&
         pokelar_battle_has_ability($pokemon,'tera-shift','teramorfosi')) {
         $pokemon['abilities'] = [['name'=>'Teraguscio','nameEn'=>'Tera Shell','isActive'=>true]];
@@ -1883,6 +1885,7 @@ function pokelar_battle_card(PDO $pdo, array $state, int $id): ?array
         if (($participant['pokemonId'] ?? null) !== $id) continue;
         $weight = $state['combatEffects'][$key]['abilityWeight'] ?? null;
         if ($weight) $pokemon['abilityWeight'] = $weight['kg'];
+        if (($state['combatEffects'][$key]['groundVulnerableUntil'] ?? -1) >= ($state['round'] ?? 0)) $pokemon['_battleGroundVulnerable'] = true;
         break;
     }
     if (isset($state['transformations'][$id])) {
@@ -1975,35 +1978,17 @@ function pokelar_battle_ally_status_blocked(PDO $pdo, array $state, array $recip
 
 function pokelar_battle_roster_abilities(PDO $pdo, array $state, array $members): array
 {
-    $active = [];
+    $result=[];
     foreach ($members as $member) {
-        if (!empty($member['pokemonId']) && !empty($member['active'])) $active[$member['pokemonId']] = $member;
-    }
-    if (!$active) return [];
-    $params = implode(',',array_fill(0,count($active),'?'));
-    $query = $pdo->prepare("SELECT tp.id,tp.battle_profile_json,a.slug,a.name_en,a.name_it,pa.ability_name
-        FROM trainer_pokemon tp LEFT JOIN trainer_pokemon_abilities pa ON pa.trainer_pokemon_id=tp.id AND pa.is_active=1
-        LEFT JOIN abilities a ON a.id=pa.ability_id WHERE tp.hp_current>0 AND tp.id IN ($params)");
-    $query->execute(array_keys($active));
-    $result = [];
-    foreach ($query as $row) {
-        $id = (int) $row['id'];
-        $member = $active[$id];
-        $base = pokelar_battle_apply_inherited(['battleProfile'=>pokelar_json_decode_array($row['battle_profile_json'])]);
-        $custom = $state['abilityOverrides'][$id] ?? ($base['abilities'] ?? null);
-        $names = [$row['slug'],$row['name_en'],$row['name_it'],$row['ability_name']];
-        if ($custom !== null) {
-            $names = [];
-            foreach ($custom as $ability) {
-                if (!empty($ability['isActive'])) $names = [...$names,$ability['nameEn'] ?? null,$ability['name'] ?? null,$ability['catalogName'] ?? null];
-            }
+        if (empty($member['active']) || empty($member['pokemonId'])) continue;
+        // Same selected/replaced/suppressed abilities as every combat card.
+        $card=pokelar_battle_card($pdo,$state,(int)$member['pokemonId']);
+        if (!$card || $card['hpCurrent']<=0) continue;
+        $names=[];
+        foreach ($card['abilities'] ?? [] as $ability) if (!empty($ability['isActive'])) {
+            $names=[...$names,$ability['slug'] ?? null,$ability['nameEn'] ?? null,$ability['name'] ?? null,$ability['catalogName'] ?? null];
         }
-        $key = $member['key'];
-        $result[$key] = array_values(array_unique([...($result[$key] ?? []),...array_filter(array_map('pokelar_slug',array_filter($names)))]));
-    }
-    foreach ($result as $key=>$slugs) {
-        $member = $state['participants'][$key];
-        if (array_diff($state['gasTeams'] ?? [],[$member['team']]) && !array_intersect(['multitype','multitipo'],$slugs)) unset($result[$key]);
+        $result[$member['key']]=array_values(array_unique(array_map('pokelar_slug',array_filter($names))));
     }
     return $result;
 }

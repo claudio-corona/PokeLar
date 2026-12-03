@@ -27,8 +27,9 @@ export type BattleEvent = { round: number; kind: string; label: string; key?: st
   decision?: string; countsAction?: boolean; applied?: { before: number; after: number; delta: number }; details?: Record<string, unknown>;
   will?: { before: number; after: number } };
 export type BattleHeader = { id: number; name: string; status: 'draft' | 'active' | 'paused' | 'ended' };
+export type BattleAbilitySelectionRow={pokemonId:number;name:string;required:boolean;canSelect:boolean;locked:boolean;selectedId:number|null;selectedName:string|null;options:{id:number;name:string}[]};
 export type Battle = BattleHeader & { revision: number; events: BattleEvent[]; state: {
-  conditionCatalog?: Record<string,string>; round: number; participants: Combatant[]; effects: FieldEffect[] | Record<string, FieldEffect>; pending: Pending[];
+  abilitySelection?:BattleAbilitySelectionRow[];abilitySelectionReady?:boolean;conditionCatalog?: Record<string,string>; round: number; participants: Combatant[]; effects: FieldEffect[] | Record<string, FieldEffect>; pending: Pending[];
   activeKey: string | null; official?: boolean; sceneEnded?: boolean; allowNormal: boolean; description: string; notes?: string; registerDex?: boolean; location: string; outcome: string;
   moduleRules: Record<string, string>; awards?: Record<string, number>; moduleGrants?: string[]; reactable?: IncomingAttack[]; inventory?: BorsaItem[];
   roster?: BattleRosterMember[];

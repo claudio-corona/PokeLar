@@ -49,6 +49,128 @@ function pokelar_battle_move_profile(?string $json): ?array
     }
 }
 
+/*
+ * mechanics_json is deliberately independent from effects_json.  A malformed
+ * mechanics profile is ignored, so the pre-existing move path remains the
+ * exclusive fallback instead of partially applying an untrusted profile.
+ */
+function pokelar_battle_move_mechanics(?string $json): ?array
+{
+    if ($json === null || $json === '') return null;
+    try {
+        $profile = json_decode($json, true, 64, JSON_THROW_ON_ERROR);
+        if (!is_array($profile) || array_diff(array_keys($profile), ['version','mechanics']) ||
+            ($profile['version'] ?? null) !== 1 || !is_array($profile['mechanics'] ?? null) ||
+            !array_is_list($profile['mechanics']) || !$profile['mechanics'] || count($profile['mechanics']) > 12) {
+            throw new DomainException('Profilo meccaniche non valido.');
+        }
+        $kinds = ['heal','drain','groundVulnerability','damageDice','damageDiceScaled','forcedCritical',
+            'requiresCondition','cureCondition','charge','recharge','ongoingDamage','repeatModifiers',
+            'powerOverride','repeatHitEffect','actionWillCost','repeatConditionLimit','chainReward','recordMoveSuccess'];
+        foreach ($profile['mechanics'] as $rule) {
+            if (!is_array($rule) || !in_array($rule['kind'] ?? null, $kinds, true)) throw new DomainException('Meccanica sconosciuta.');
+            foreach (['amount','numerator','denominator','willCost','rounds','chargeActions','releaseActions','durationRounds','dice','maxMagnitude','amountPerUnit','actions'] as $key) {
+                if (isset($rule[$key]) && (!is_int($rule[$key]) || abs($rule[$key]) > 100)) throw new DomainException('Valore meccanica non valido.');
+            }
+        }
+        return $profile;
+    } catch (Throwable $e) {
+        error_log('Pokelar mechanics_json: '.$e->getMessage().' Fallback legacy.');
+        return null;
+    }
+}
+
+function pokelar_battle_mechanics(array $rules, string $kind = ''): array
+{
+    $all = $rules['mechanicsProfile']['mechanics'] ?? [];
+    return $kind === '' ? $all : array_values(array_filter($all, static fn(array $rule): bool => ($rule['kind'] ?? '') === $kind));
+}
+
+function pokelar_battle_mechanic_condition(array $when, array $state, array $user, array $target): bool
+{
+    $weather = pokelar_battle_weather($state);
+    $terrain = pokelar_battle_terrain_type($state);
+    foreach ($when as $key=>$value) {
+        $ok = match ($key) {
+            'weather' => $weather === $value || ($value === 'sun' && $weather === 'sole-cocente'),
+            'weatherIn' => in_array($weather, array_map(static fn($v) => match ($v) {'rain'=>'pioggia','sandstorm'=>'tempesta-di-sabbia','hail'=>'grandine','snow'=>'neve','sun'=>'sole-cocente',default=>$v}, $value), true),
+            'terrain' => $terrain === $value,
+            'userAbility' => pokelar_battle_has_ability($user, (string)$value),
+            'userHasHeldItem' => !empty($user['heldItemName']) === (bool)$value,
+            'userWillEquals' => (int)($user['willCurrent'] ?? -1) === $value,
+            'userWillAtMostFraction' => (int)($user['willCurrent'] ?? PHP_INT_MAX) * (int)$value[1] <= (int)($user['willMax'] ?? 0) * (int)$value[0],
+            'targetHpAtMostFraction' => (int)($target['hpCurrent'] ?? PHP_INT_MAX) * (int)$value[1] <= (int)($target['hpMax'] ?? 0) * (int)$value[0],
+            'targetConditionIn' => (bool)array_intersect($value, array_map('pokelar_battle_status_key', pokelar_battle_statuses((string)($target['statusCondition'] ?? '')))),
+            'targetHasStatusCondition' => (bool)array_filter(array_map('pokelar_battle_status_key', pokelar_battle_statuses((string)($target['statusCondition'] ?? ''))), static fn($s) => isset(POKELAR_BATTLE_CONDITIONS[$s])),
+            'userHasStatusAilment' => (bool)array_intersect(['burn','majorBurn','severeBurn','paralysis','poison','toxic','freeze','sleep'], array_map('pokelar_battle_status_key', pokelar_battle_statuses((string)($user['statusCondition'] ?? '')))),
+            'targetWeakToType' => pokelar_type_modifier((string)$value, (string)($target['types'] ?? ''), $target['battleProfile']['typeOverrides'] ?? []) > 0,
+            default => false,
+        };
+        if (!$ok) return false;
+    }
+    return true;
+}
+
+function pokelar_battle_mechanic_damage_dice(array $rules, array $state, array $user, array $target): array
+{
+    $dice = [];
+    foreach (pokelar_battle_mechanics($rules) as $rule) {
+        if (($rule['kind'] ?? '') === 'damageDice') {
+            if (!pokelar_battle_mechanic_condition($rule['when'] ?? [], $state, $user, $target)) continue;
+            $amount = $rule['amount'] ?? 0;
+            foreach ($rule['overrides'] ?? [] as $override) if (pokelar_battle_mechanic_condition($override['when'] ?? [], $state, $user, $target)) $amount = $override['amount'] ?? $amount;
+            $dice['Meccanica mossa'] = ($dice['Meccanica mossa'] ?? 0) + $amount;
+        }
+        if (($rule['kind'] ?? '') === 'damageDiceScaled') {
+            $source = $rule['source'] ?? '';
+            if ($source === 'userMissingHappiness' && !array_key_exists('happiness',$user)) {
+                throw new DomainException('Manca il valore Felicità richiesto dalla mossa; il Master deve indicarlo.');
+            }
+            if (in_array($source,['targetWeight50kg','userWeightAboveTarget50kg'],true) &&
+                (!is_numeric($target['weightKg'] ?? null) || ($source==='userWeightAboveTarget50kg' && !is_numeric($user['weightKg'] ?? null)))) {
+                throw new DomainException('Manca il peso effettivo richiesto dalla mossa; il Master deve indicarlo.');
+            }
+            $value = match ($source) {
+                'userMissingHp' => max(0,($user['hpMax'] ?? 0)-($user['hpCurrent'] ?? 0)),
+                'targetMissingHp' => max(0,($target['hpMax'] ?? 0)-($target['hpCurrent'] ?? 0)),
+                'userDexAboveTarget' => max(0,($user['stats']['dex'] ?? 0)-($target['stats']['dex'] ?? 0)),
+                'targetDexAboveUser' => max(0,($target['stats']['dex'] ?? 0)-($user['stats']['dex'] ?? 0)),
+                'userMissingHappiness' => max(0,5-(int)$user['happiness']),
+                'targetHpAboveFour' => max(0,($target['hpCurrent'] ?? 0)-4),
+                'targetWeight50kg' => (int)floor(max(0,(float)($target['weightKg'] ?? 0))/50),
+                'userWeightAboveTarget50kg' => (int)floor(max(0,(float)($user['weightKg'] ?? 0)-(float)($target['weightKg'] ?? 0))/50),
+                default => 0,
+            };
+            $amount = min((int)($rule['maxMagnitude'] ?? 0), $value * abs((int)($rule['amountPerUnit'] ?? 0))) * ((int)($rule['amountPerUnit'] ?? 0) < 0 ? -1 : 1);
+            $dice['Meccanica mossa'] = ($dice['Meccanica mossa'] ?? 0) + $amount;
+        }
+    }
+    return $dice;
+}
+
+function pokelar_battle_mechanic_heal(array $rules, array $state, array $user): ?array
+{
+    $heal = pokelar_battle_mechanics($rules, 'heal')[0] ?? null;
+    if (!$heal) return null;
+    foreach ($heal['overrides'] ?? [] as $override) {
+        if (pokelar_battle_mechanic_condition($override['when'] ?? [], $state, $user, $user)) {
+            $heal = array_replace($heal, array_intersect_key($override, ['amount'=>true,'healClass'=>true]));
+        }
+    }
+    return $heal;
+}
+
+function pokelar_battle_mechanic_requires_condition(array $rules, array $target): bool
+{
+    foreach (pokelar_battle_mechanics($rules, 'requiresCondition') as $rule) {
+        $condition = $rule['condition'] ?? '';
+        $known = array_map('pokelar_battle_status_key', pokelar_battle_statuses((string)($target['statusCondition'] ?? '')));
+        if ($condition === 'sleep' && pokelar_battle_has_ability($target,'comatose','sonno-assoluto')) continue;
+        if (!in_array($condition,$known,true)) return false;
+    }
+    return true;
+}
+
 function pokelar_battle_accuracy_trait(array $state, string $key, string $stat): int
 {
     $directions = $state['statEffects'][$key][$stat] ?? [];

@@ -1,3 +1,4 @@
+import {BattleAbilitySelection} from './BattleAbilitySelection';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Check, Dices, Flag, Minus, Play, Plus, Shield, Swords, Trash2, Zap } from 'lucide-react';
 import { ApiError, apiRequest } from '../../services/apiClient';
@@ -133,6 +134,7 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
     {notice && <p role="status" className="text-sm text-emerald-300">{notice}</p>}
     {battle?.id === id && <div key={battle.id} className="space-y-3">
       <BattleHeaderCard battle={battle} master />
+      <BattleAbilitySelection battle={battle} busy={busy} execute={execute}/>
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/65 p-2">
         <BattleLifecycle battle={battle} busy={busy} run={execute} onRemove={remove} />
         {battle.status === 'active' && <>
@@ -261,7 +263,7 @@ function BattleLifecycle({ battle, run, busy, onRemove }: { battle: Battle; run:
       disabled={busy} onClick={() => void run('close_scene')}>Concludi scena</button>}
     {battle.status === 'ended' && <button type="button" className={`${tacticalButton} border-rose-500/40 bg-rose-950/50 text-rose-200 hover:border-rose-400`}
       disabled={busy || battle.state.sceneEnded === false} onClick={onRemove}><Trash2 size={15} /> Elimina combattimento</button>}
-    {battle.status==='draft' && <button className={tacticalButton} type="button" disabled={busy || !battle.state.participants.length} onClick={() => void run('start')}><Play size={15} /> Avvia combattimento</button>}
+    {battle.status==='draft' && <button className={tacticalButton} type="button" disabled={busy || !battle.state.participants.length || battle.state.abilitySelectionReady===false} onClick={() => void run('start')}><Play size={15} /> Avvia combattimento</button>}
     {battle.status==='paused' && <button className={tacticalButton} type="button" disabled={busy} onClick={() => void run('resume')}>Riprendi</button>}
     {battle.status==='active' && <details className="relative">
       <summary className={`${tacticalButton} cursor-pointer`}>Pausa</summary>

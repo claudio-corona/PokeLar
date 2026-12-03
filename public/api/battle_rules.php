@@ -400,6 +400,19 @@ function pokelar_battle_end_round_effects(PDO $pdo, array &$state): array
         $damage = [];
         $healing = 0;
         $cures = [];
+        $ongoing = $state['combatEffects'][$key]['ongoingDamage'] ?? null;
+        if ($ongoing && (int)($ongoing['remaining'] ?? 0) > 0) {
+            if (pokelar_battle_manual_damage_allowed($pokemon,'ongoing')) {
+                $roll = pokelar_battle_roll(['mode'=>'digital','pool'=>max(0,(int)($ongoing['dice'] ?? 2)), 'formula'=>'Danno continuato']);
+                $amount = $roll['successes'];
+                $types = $ongoing['extraFlatDamage']['types'] ?? [];
+                if ($types && array_intersect($types, array_map('pokelar_type_key',preg_split('/[\s\/,;|]+/u',(string)($pokemon['types'] ?? ''),-1,PREG_SPLIT_NO_EMPTY)))) {
+                    $amount += (int)($ongoing['extraFlatDamage']['amount'] ?? 0);
+                }
+                if ($amount) $damage['Danno continuato'] = $amount;
+            }
+            if (--$state['combatEffects'][$key]['ongoingDamage']['remaining'] <= 0) unset($state['combatEffects'][$key]['ongoingDamage']);
+        }
         $poisonHeal = pokelar_battle_has_ability($pokemon,'poison-heal','velencura');
         foreach (array_unique(array_map('pokelar_battle_status_key',pokelar_battle_statuses((string) $pokemon['statusCondition']))) as $kind) {
             if ($poisonHeal && in_array($kind,['poison','toxic'],true)) {
@@ -743,6 +756,7 @@ function pokelar_battle_extra_status(PDO $pdo, array &$state, array $move, array
 
 function pokelar_battle_move_healing(array $state, array $rules, array $pokemon = []): ?int
 {
+    if (($heal = pokelar_battle_mechanic_heal($rules,$state,$pokemon)) !== null) return (int)$heal['amount'];
     $slug = $rules['slug'] ?? '';
     if ($slug === 'heal-pulse' && pokelar_battle_has_ability($pokemon,'mega-launcher','megalancio')) return -1;
     if (in_array($slug,['recover','milk-drink','heal-order','soft-boiled','heal-pulse','slack-off','roost'],true)) return 3;

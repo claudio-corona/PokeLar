@@ -161,8 +161,8 @@ function pokelar_battle_inheritance(PDO $pdo, array &$state): array
         $state['combatEffects'][$key]['inheritanceHandled'] = true;
         foreach ($state['participants'] as $ally) {
             if ($ally['key'] === $key || $ally['team'] !== $participant['team'] || empty($ally['active']) || empty($ally['pokemonId'])) continue;
-            $recipient = pokelar_admin_fetch_single_pokemon($pdo,$ally['pokemonId']);
             $onField = pokelar_battle_card($pdo,$state,$ally['pokemonId']);
+            $recipient = $onField;
             if (($recipient['hpCurrent'] ?? 0) <= 0 || !empty($onField['abilitiesSuppressed'])) continue;
             $receiver = pokelar_battle_has_ability($recipient,'receiver','ricezione');
             if (!$receiver && !pokelar_battle_has_ability($recipient,'power-of-alchemy','forza-chimica')) continue;
