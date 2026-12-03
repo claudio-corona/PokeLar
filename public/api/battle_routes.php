@@ -14,6 +14,7 @@ require_once __DIR__ . '/battle_followup_abilities.php';
 require_once __DIR__ . '/battle_protection.php';
 require_once __DIR__ . '/battle_field_profiles.php';
 require_once __DIR__ . '/battle_move_switcher.php';
+require_once __DIR__ . '/battle_move_items.php';
 
 function pokelar_battle_int(mixed $value, int $min, int $max): int
 {
@@ -286,7 +287,10 @@ function pokelar_battle_projection(PDO $pdo, array $row, bool $master, int $trai
             if (!empty($rules['heldPowerNeedsMaster'])) $state['pending'][$id]['heldResolutionNote']='Strumento Scelta: il Master indica la riserva prima della Difesa, senza presumere un minimo di Potenza.';
             $state['pending'][$id]['abilityDice'] = pokelar_battle_technician_dice($pdo,$move,$attacker);
             $move = pokelar_battle_effective_move($state,$move,$rules,$attacker);
-            $state['pending'][$id]['catalogEffect'] = $rules['effect_description'] ?? null;
+            $give = pokelar_battle_mechanics($rules,'heldTransfer')[0] ?? [];
+            $state['pending'][$id]['catalogEffect'] = ($give['mode'] ?? '')==='give'
+                ? 'Cede lo strumento tenuto a un bersaglio privo di strumento.'
+                : ($rules['effect_description'] ?? null);
             if (!empty($move['fieldTypeNeedsMaster'])) $state['pending'][$id]['heldResolutionNote']='Pioggiaplasma e conversione dell’abilità: interazione non pronta, serve decisione Master.';
             $state['pending'][$id]['effectiveType'] = $move['type'] ?? null;
             $state['pending'][$id]['canChooseDrainTarget'] = ($rules['slug'] ?? '') === 'parabolic-charge' && empty($action['drainTarget']);
@@ -1927,6 +1931,8 @@ function pokelar_battle_damage(PDO $pdo, array $victim, array $move, array $roll
         $critical = pokelar_battle_critical_blocked($pokemon) ? 0 : max($modifiers['critical'],$forcedCritical);
         $modifiers = $ladder['modifiers'] ?? $modifiers;
         $modifiers['Meccanica mossa'] = array_sum(pokelar_battle_mechanic_damage_dice($rules,$state,$attacker ?? [],$pokemon));
+        $itemMoveDice = pokelar_battle_held_move_dice($rules,$pokemon);
+        if ($itemMoveDice) $modifiers['Mossa e strumento tenuto'] = $itemMoveDice;
         $heldDice=$effect===null ? 0 : pokelar_item_held_damage_dice($pdo,$attacker ?? [],$move,$rules);
         if ($heldDice) $modifiers['Strumento tenuto']=$heldDice;
         else unset($modifiers['Strumento tenuto']);
@@ -2502,7 +2508,7 @@ function pokelar_battle_resolve(PDO $pdo, array &$state, array $body, string $st
         if ($boost) $entry['details']['effectMessages'][] = $boost;
     }
     if (!empty($pending['move']['sheerForce'])) $body['skipAdditionalEffects'] = true;
-    if ($move && $source && $victim) {
+    if ($move && $source && $victim && !pokelar_battle_item_move_managed($moveRules)) {
         $itemMove = $moveRules['slug'] ?? '';
         $againstVictim = in_array($itemMove,['covet','thief','knock-off','trick','switcheroo','corrosive-gas','bug-bite','pluck'],true);
         $againstSource = in_array($itemMove,['trick','switcheroo','bestow','fling'],true);
@@ -2815,6 +2821,8 @@ function pokelar_battle_resolve(PDO $pdo, array &$state, array $body, string $st
     }
     if ($move && !$shield && $source && $victim && empty($body['skipAdditionalEffects']) &&
         (!$stagedDamage || ($stagedDamage['details']['effect'] ?? null)!==null && empty($stagedDamage['details']['allyProtection']))) {
+        $itemMessage = pokelar_battle_item_move_hit($pdo,$state,$pending,$moveRules,$source,$victim,$body,$breaker);
+        if ($itemMessage !== null) $entry['details']['effectMessages'][] = $itemMessage;
         pokelar_battle_switcher_hit($pdo,$state,$pending,$moveRules,$source,$victim,$body,$entry,$breaker);
     }
     if (!empty($body['forceWithdraw']) && $move && !pokelar_battle_mechanics($moveRules,'switcher') && !$shield && $source && $victim && $source['team'] !== $victim['team'] &&

@@ -81,5 +81,44 @@
       "stackable": false,
       "repeat": "oncePerEvent"
     }
+  ],
+  "heldTransfer": [
+    {
+      "kind": "heldTransfer",
+      "mode": "steal",
+      "recipient": "user",
+      "requireEmptyRecipient": true
+    },
+    {
+      "kind": "heldTransfer",
+      "mode": "swap",
+      "recipient": "both"
+    },
+    {
+      "kind": "heldTransfer",
+      "mode": "give",
+      "recipient": "resolved_target",
+      "requireEmptyRecipient": true
+    }
+  ],
+  "heldDamageDice": [
+    {
+      "kind": "heldDamageDice",
+      "holder": "resolved_target",
+      "itemFilter": "any",
+      "amount": 2
+    }
+  ],
+  "heldLoss": [
+    {
+      "kind": "heldLoss",
+      "holder": "resolved_target",
+      "disposition": "lost"
+    },
+    {
+      "kind": "heldLoss",
+      "holder": "resolved_target",
+      "disposition": "destroyed"
+    }
   ]
 }

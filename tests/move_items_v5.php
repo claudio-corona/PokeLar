@@ -27,6 +27,7 @@ function fresh(): array {
     $pdo->prepare("UPDATE trainer_pokemon SET is_reserve=0,species_id=NULL,hp_current=12,hp_base=9,will_current=4,status_condition='Sano',types='Normale',held_item_name=NULL,held_item_id=NULL,held_inventory_id=NULL,stats_json=?,happiness=3,battle_profile_json=NULL")->execute([$stats]);
     $pdo->exec('UPDATE trainer_pokemon SET hp_current=3 WHERE id=11');
     $pdo->exec('DELETE FROM battle_events');
+    $pdo->exec('DELETE FROM trainer_inventory');
     $state=$base;$state['activeKey']='u';$state['turnSequence']=0;
     $pdo->exec('UPDATE trainer_pokemon SET hp_current=12');
     return $state;
@@ -78,4 +79,34 @@ if ($argv[2]==='switcher') {
     pokelar_battle_pursuit_event($pdo,$s,$s['participants']['a'],'first');pokelar_battle_pursuit_event($pdo,$s,$s['participants']['a'],'first');
     check(hp($s,22)===$before-2,'One tick per event');
     echo "PASS switcher contracts and targeted battle resolutions\n";
+}
+
+function give_item(int $pokemon,int $owner,string $name='Pietra di prova'): int {
+    global $pdo;
+    $pdo->prepare("INSERT INTO trainer_inventory(trainer_id,item_name,quantity,section) VALUES(?,?,1,'BORSA')")->execute([$owner,$name]);
+    $id=(int)$pdo->lastInsertId();
+    $pdo->prepare('UPDATE trainer_pokemon SET held_item_name=?,held_inventory_id=? WHERE id=?')->execute([$name,$id,$pokemon]);
+    return $id;
+}
+function item_on(array $state,int $id): ?array {
+    global $pdo;
+    return pokelar_battle_held_item(pokelar_battle_card($pdo,$state+['participants'=>[]],$id));
+}
+if ($argv[2]==='transfer') {
+    $s=fresh();$id=give_item(22,2);use_move($s,'thief');
+    check(item_on($s,11)['heldInventoryId']===$id && !item_on($s,22),'Thief moves single identity');
+    pokelar_battle_finalize_held_transfers($pdo,$s);
+    check(!item_on([],22) && item_on([],11)['heldItemName']==='Pietra di prova','Finalized transfer');
+    $s=fresh();$a=give_item(11,1,'Primo');$b=give_item(22,2,'Secondo');use_move($s,'trick');
+    check(item_on($s,11)['heldInventoryId']===$b && item_on($s,22)['heldInventoryId']===$a,'Swap both identities');
+    $s=fresh();$id=give_item(11,1);use_move($s,'bestow');
+    check(item_on($s,22)['heldInventoryId']===$id && !item_on($s,11),'Bestow empty recipient');
+    $s=fresh();give_item(11,1);$id=give_item(22,2);use_move($s,'bestow');check(item_on($s,22)['heldInventoryId']===$id,'Bestow occupied recipient');
+    ability($s,22,'Sticky Hold');use_move($s,'knock-off');check(item_on($s,22)['heldInventoryId']===$id,'Sticky Hold');
+    check(pokelar_battle_held_move_dice(rules('knock-off'),pokelar_battle_card($pdo,$s,22))===2,'Knock Off dice');
+    $s=fresh();$id=give_item(22,2);use_move($s,'knock-off');check(!item_on($s,22),'Knock Off unequips');
+    check((int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$id")->fetchColumn()===1,'Lost object remains intact');
+    $s=fresh();$id=give_item(22,2);use_move($s,'incinerate');
+    check(!item_on($s,22) && (int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$id")->fetchColumn()===0,'Incinerate destroys one unit');
+    echo "PASS held transfer, protection, loss and destruction\n";
 }
