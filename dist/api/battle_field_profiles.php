@@ -126,7 +126,10 @@ function pokelar_battle_field_apply(PDO $pdo, array &$state, array $pending, arr
                 foreach (['abilityStats','competitive','defiant','speedBoost'] as $field) unset($state['combatEffects'][$key][$field]);
             }
         } elseif ($kind==='shieldProfile') {
-            $state['combatEffects'][$target['key']]['profileShield']=['round'=>$state['round'],'rule'=>$rule,'name'=>$rules['name_it']];
+            $shield=['round'=>$state['round'],'rule'=>$rule,'name'=>$rules['name_it']];
+            $contact=pokelar_battle_mechanics($rules,'shieldContact')[0] ?? null;
+            if ($contact) $shield+=['contact'=>$contact,'move'=>$pending['move'],'contactId'=>$pending['id']];
+            $state['combatEffects'][$target['key']]['profileShield']=$shield;
         } elseif ($kind==='substituteDecoy') {
             pokelar_battle_create_substitute($pdo,$state,$source,$source,2,2,($choices['replaceDecoy'] ?? false)===true);
         } elseif ($kind==='leechSeed') {
@@ -271,13 +274,14 @@ function pokelar_battle_field_tick(PDO $pdo, array &$state, ?callable $roller=nu
 
 function pokelar_battle_profile_shield(array $state, string $key, array $move, array $rules): array
 {
-    if (!empty($state['terrainSuppressed']) || in_array($rules['slug'] ?? '',['feint','sonic-boom'],true)) return ['reduction'=>0,'negate'=>false];
+    if (!empty($state['terrainSuppressed']) || pokelar_battle_pierces_layer($rules,'shield') || in_array($rules['slug'] ?? '',['feint','sonic-boom'],true)) return ['reduction'=>0,'negate'=>false];
     $record=$state['combatEffects'][$key]['profileShield'] ?? [];
     if (($record['round'] ?? null)!==$state['round']) return ['reduction'=>0,'negate'=>false];
     $rule=$record['rule'];
     $priority=pokelar_battle_has_move_property($rules,'precedenza','priority');
     return ['reduction'=>!empty($rule['damageRequiresPriority']) && !$priority ? 0 : $rule['reduction'],
-        'negate'=>!empty($rule['negateAdded']) && (empty($rule['addedRequiresReaction']) || pokelar_battle_reaction_rule($rules)!==null)];
+        'negate'=>!empty($rule['negateAdded']) && (empty($rule['addedRequiresReaction']) || pokelar_battle_reaction_rule($rules)!==null)] +
+        (isset($record['contactId']) ? ['contactId'=>$record['contactId']] : []);
 }
 
 function pokelar_battle_create_substitute(PDO $pdo, array &$state, array $payer, array $recipient, int $cost=2, int $hp=2, bool $masterExceptional=false): string

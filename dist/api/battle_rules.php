@@ -337,9 +337,14 @@ function pokelar_battle_environment(array $state, array $move, array $target, bo
 function pokelar_battle_damage_defense(array $state, array $move, array $rules, array $target, array $attacker = []): array
 {
     $physical = !in_array(pokelar_slug((string) ($move['category'] ?? '')),['special','speciale'],true);
-    $field = pokelar_battle_environment($state,$move,$target,$physical,$attacker);
+    $defense=pokelar_battle_mechanics($rules,'damageDefense')[0]['defense'] ?? ($physical ? 'physical' : 'special');
+    $field = pokelar_battle_environment($state,$move,$target,$defense==='physical',$attacker);
     $ignores = pokelar_battle_v6_move($rules)==='shadow-force' || preg_match('/ignora.*difesa|ignore.*defen[cs]e/',pokelar_slug((string) ($rules['properties_text'] ?? '')));
-    $field['defense'] = $ignores ? 0 : ($target['derived'][$physical ? 'defense' : 'specialDefense'] ?? 0) + $field['defense'];
+    $field['defense'] = $ignores ? 0 : ($target['derived'][$defense==='physical' ? 'defense' : 'specialDefense'] ?? 0) + $field['defense'];
+    if (pokelar_battle_mechanics($rules,'sunWaterDamage') && pokelar_battle_weather($state,$attacker)==='sole-cocente') {
+        $field['reduction']=0;
+        $field['dice']+=2;
+    }
     return $field;
 }
 
@@ -806,7 +811,7 @@ function pokelar_battle_stat_change(array $pokemon, string $stat, int $amount, b
     return $amount;
 }
 
-function pokelar_battle_stat_move(PDO $pdo, array &$state, array $rules, array $source, array $target, ?array $override = null, ?callable $roller = null): ?array
+function pokelar_battle_stat_move(PDO $pdo, array &$state, array $rules, array $source, array $target, ?array $override = null, ?callable $roller = null, ?int $stackLimit = null): ?array
 {
     static $catalog;
     if ($override === null) $catalog ??= json_decode(file_get_contents(__DIR__ . '/battle-stat-catalog.json'),true,flags:JSON_THROW_ON_ERROR);
@@ -848,7 +853,7 @@ function pokelar_battle_stat_move(PDO $pdo, array &$state, array $rules, array $
     if ($bypass) $pokemon['abilities'] = [];
     $amount = pokelar_battle_apply_trait($state,$recipient,$pokemon,$stat,$amount,$rules['name_it'],
         $source['key'] !== $recipient['key'] || !$self,
-        $recipient['key'] === $source['key'] ? $target : $source);
+        $recipient['key'] === $source['key'] ? $target : $source,$stackLimit);
     if ($amount<0) pokelar_item_restore_lowered($pdo,$state,$recipient);
     if ($amount > 0) pokelar_battle_copy_opportunist($pdo,$state,$recipient,$stat,$amount);
     return ['trait'=>$trait,'amount'=>$amount,'source'=>$rules['name_it'],'recipient'=>$recipient['name'],'opportunity'=>$faces];
@@ -974,12 +979,14 @@ function pokelar_battle_live_pokemon(PDO $pdo, array $state, array $participant,
         }
     }
     $defenseBasis=pokelar_battle_field_has($state,'defenseBasis') ? ['vit'=>$pokemon['stats']['vit'] ?? 1,'ins'=>$pokemon['stats']['ins'] ?? 1] : null;
+    $pokemon['_battleRaisedAttributes']=0;
     foreach ($deltas as $stat => $delta) {
         if ($delta === 0) continue;
         if (isset($pokemon['stats'][$stat])) {
             $before = (int) $pokemon['stats'][$stat];
             $after = $delta > 0 ? max($before,min(10,$before+$delta)) : max(1,$before+$delta);
             $pokemon['stats'][$stat] = $after;
+            if (isset(POKELAR_ATTRIBUTES[$stat])) $pokemon['_battleRaisedAttributes']+=max(0,$after-$before);
             $affected = match ($stat) {
                 'str'=>['physicalClash'], 'dex'=>['evasion','initiative'], 'spe'=>['specialClash'],
                 default=>[],
@@ -1018,7 +1025,7 @@ function pokelar_battle_apply_ability_trait(PDO $pdo, array &$state, array $reci
     return pokelar_battle_apply_trait($state,$recipient,$pokemon,$stat,$amount,$label,true,$origin);
 }
 
-function pokelar_battle_apply_trait(array &$state, array $recipient, array $pokemon, string $stat, int $amount, string $label, bool $external, ?array $origin = null): int
+function pokelar_battle_apply_trait(array &$state, array $recipient, array $pokemon, string $stat, int $amount, string $label, bool $external, ?array $origin = null, ?int $stackLimit = null): int
 {
     if ($amount>0 && isset($state['batonLocks'][$recipient['pokemonId'] ?? 0]) && isset(POKELAR_ATTRIBUTES[$stat])) return 0;
     if ($amount<0 && pokelar_battle_field_has($state,'preventStatReduction',$recipient)) return 0;
@@ -1032,9 +1039,18 @@ function pokelar_battle_apply_trait(array &$state, array $recipient, array $poke
     if ($amount === 0) return 0;
     $key = $recipient['key'];
     $direction = $amount > 0 ? 'up' : 'down';
-    $current = $state['statEffects'][$key][$stat][$direction]['amount'] ?? 0;
-    if (abs($amount) > abs($current)) {
-        $state['statEffects'][$key][$stat][$direction] = ['amount'=>$amount,'source'=>$label];
+    $record = $state['statEffects'][$key][$stat][$direction] ?? [];
+    $current = $record['amount'] ?? 0;
+    $total = $amount;
+    if ($stackLimit!==null) {
+        $stack = $record['stacks'][$label] ?? ['count'=>0,'amount'=>0];
+        if ($stack['count'] >= $stackLimit) return 0;
+        $total = $stack['amount']+$amount;
+        $record['stacks'][$label]=['count'=>$stack['count']+1,'amount'=>$total];
+        $state['statEffects'][$key][$stat][$direction]=$record;
+    }
+    if (abs($total) > abs($current)) {
+        $state['statEffects'][$key][$stat][$direction] = array_replace($record,['amount'=>$total,'source'=>$label]);
     }
     if ($amount < 0 && in_array($stat,['str','dex','vit','spe','ins'],true)) {
         if (pokelar_battle_has_ability($pokemon,'defiant','agonismo')) $state['combatEffects'][$key]['defiant'] = true;
@@ -1045,7 +1061,7 @@ function pokelar_battle_apply_trait(array &$state, array $recipient, array $poke
 
 function pokelar_battle_combat_type(array $state, string $key, array $pokemon): array
 {
-    $newType = $state['combatEffects'][$key]['battleType'] ?? null;
+    $newType = $state['combatEffects'][$key]['battleType'] ?? $state['moveTypeChanges'][$pokemon['dbId'] ?? 0]['replace'] ?? null;
     if (pokelar_battle_has_ability($pokemon,'forecast','previsioni')) {
         $newType = match (pokelar_battle_weather($state,$pokemon)) {
             'sole-cocente'=>'fire','pioggia'=>'water','neve','grandine','bufera'=>'ice',
@@ -1070,7 +1086,7 @@ function pokelar_battle_combat_type(array $state, string $key, array $pokemon): 
         $types[0] = $terrainType;
         $pokemon['types'] = implode(' / ',array_unique($types));
     }
-    return $pokemon;
+    return pokelar_battle_add_battle_type($state,$pokemon);
 }
 
 function pokelar_battle_copy_opportunist(PDO $pdo, array &$state, array $recipient, string $stat, int $amount): void
