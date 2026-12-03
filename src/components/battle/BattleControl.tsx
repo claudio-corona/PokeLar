@@ -162,6 +162,8 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
           </>}
           {side === 'Campo' && <>
             <BattleField battle={battle} />
+            {battle.status==='active' && combatant?.key===battle.state.activeKey && Object.entries(battle.state.fieldItemOptions ?? {}).filter(([,item])=>item.team===combatant?.team).map(([id,item])=>
+              <button key={id} type="button" className={tacticalButton} disabled={busy} onClick={()=>void execute('recover_field_item',{key:combatant?.key,fieldItemId:id})}>Recupera {item.name} · 1 azione</button>)}
             {battle.status !== 'ended' && <><FieldControls battle={battle} run={execute} busy={busy} /><BattleSettings battle={battle} run={execute} busy={busy} /></>}
           </>}
           {side === 'Registro' && <BattleLog battle={battle} />}
@@ -673,6 +675,8 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
   const [sheerForce,setSheerForce] = useState(false);
   const [drainTarget,setDrainTarget] = useState(false);
   const [applyOblivious,setApplyOblivious] = useState(false);
+  const [manualBerry,setManualBerry] = useState(false);
+  const [throwOnFailure,setThrowOnFailure] = useState(false);
   const [switcherChoice,setSwitcherChoice] = useState('');
   const [switcherDecoyException,setSwitcherDecoyException] = useState(false);
   const switcher = action?.switcherByTarget?.[target];
@@ -726,7 +730,7 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
     effectOverride:effect === '' ? undefined : effect === 'immune' ? effect : Number(effect),
   });
   const resolve = (decision: string) => run('resolve',{pendingId:action?.id,key:source,label,note,targetKey:target,
-    fieldChoices,switcherChoice,switcherDecoyException,public:publicEvent,countsAction:counts,consume,reserve,activateHealing,absorbHealing,counterAbsorbHealing,contactDice,counterContactDice,holdBackDamage,skipAdditionalEffects,forceWithdraw,drainTarget,applyOblivious:field?.oblivious && applyOblivious,captureDefended,captureBroken,capturePool,captureDifficulty,captureNight,captureCave,captureWeightKg,captureEscape,captureEscapePool,captureEscapeDifficulty,
+    fieldChoices,manualBerry,throwOnFailure,switcherChoice,switcherDecoyException,public:publicEvent,countsAction:counts,consume,reserve,activateHealing,absorbHealing,counterAbsorbHealing,contactDice,counterContactDice,holdBackDamage,skipAdditionalEffects,forceWithdraw,drainTarget,applyOblivious:field?.oblivious && applyOblivious,captureDefended,captureBroken,capturePool,captureDifficulty,captureNight,captureCave,captureWeightKg,captureEscape,captureEscapePool,captureEscapeDifficulty,
     captureRoll:needsSeal ? sealRoll : undefined,
     damage:isMove || damage==='' ? undefined : Number(damage),damageSource:damageSource || undefined,heal:heal==='' ? undefined : Number(heal),
     decision,
@@ -849,6 +853,8 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
         {action?.canChooseDrainTarget && <label className="flex items-center gap-2">
           <input type="checkbox" checked={drainTarget} onChange={(event) => setDrainTarget(event.target.checked)} /> Assorbi energia da questo bersaglio
         </label>}
+        {action?.manualBerryAvailable && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={manualBerry} onChange={event=>setManualBerry(event.target.checked)} /> Conferma risoluzione manuale di una Bacca senza effetti registrati</label>}
+        {action?.throwOnFailureAvailable && !passed && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={throwOnFailure} onChange={event=>setThrowOnFailure(event.target.checked)} /> Lo strumento cade sul campo anche se il tiro fallisce</label>}
         {switcher && <label className="block text-xs">Sostituto<select className={masterField} value={switcherChoice} onChange={event=>setSwitcherChoice(event.target.value)}>
           <option value="">{Object.keys(switcher.options).length ? 'Prosegui senza sostituzione' : 'Nessun sostituto valido'}</option>
           {switcher.wildEnd && <option value="end-wild">Concludi la lotta selvatica</option>}

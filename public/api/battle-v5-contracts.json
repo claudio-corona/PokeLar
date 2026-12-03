@@ -107,6 +107,12 @@
       "holder": "resolved_target",
       "itemFilter": "any",
       "amount": 2
+    },
+    {
+      "kind": "heldDamageDice",
+      "holder": "resolved_target",
+      "itemFilter": "berry",
+      "amount": 1
     }
   ],
   "heldLoss": [
@@ -119,6 +125,62 @@
       "kind": "heldLoss",
       "holder": "resolved_target",
       "disposition": "destroyed"
+    }
+  ],
+  "eatHeldBerry": [
+    {
+      "kind": "eatHeldBerry",
+      "holder": "resolved_target",
+      "consumer": "user",
+      "consume": true
+    },
+    {
+      "kind": "eatHeldBerry",
+      "holder": "user",
+      "consumer": "user",
+      "consume": false,
+      "afterStat": {
+        "stat": "defense",
+        "amount": 2
+      }
+    }
+  ],
+  "heldThrow": [
+    {
+      "kind": "heldThrow",
+      "damageDiceByClass": {
+        "commonBerry": 1,
+        "uncommonBerry": 2,
+        "rareBerry": 3,
+        "heldItem": 4
+      },
+      "disposition": "field",
+      "allowRetrieveAction": true
+    }
+  ],
+  "naturalGift": [
+    {
+      "kind": "naturalGift",
+      "flavorTypes": {
+        "bitter": "dark",
+        "dry": "ground",
+        "effervescent": "flying",
+        "fresh": "grass",
+        "frozen": "ice",
+        "half-eaten": "bug",
+        "juicy": "water",
+        "numbing": "psychic",
+        "oily": "fighting",
+        "rotten": "poison",
+        "salty": "steel",
+        "spicy": "fire",
+        "sour": "electric",
+        "sugary": "fairy",
+        "tough": "rock",
+        "uneatable": "dragon",
+        "withered": "ghost"
+      },
+      "consume": true
     }
   ]
 }

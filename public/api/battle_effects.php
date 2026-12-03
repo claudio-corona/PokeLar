@@ -9,6 +9,7 @@ function pokelar_battle_effective_move(array $state, array $move, array $rules, 
         if (pokelar_battle_has_ability($attacker,'normalize','normalita','aerilate','pellecielo','pixilate','pellefolletto','refrigerate','pellegelo','galvanize','pellelettro')) $move['fieldTypeNeedsMaster']=true;
         else $move['type']='electric';
     }
+    if (isset($move['naturalGiftType'])) $move['type']=$move['naturalGiftType'];
     if (($rules['slug'] ?? '') === 'weather-ball') {
         $move['type'] = match (pokelar_battle_weather($state,$attacker)) {
             'sole-cocente','desertico'=>'fire', 'pioggia','temporale'=>'water', 'bufera','grandine','neve'=>'ice',

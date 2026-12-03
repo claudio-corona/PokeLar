@@ -71,6 +71,8 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
   const [kind,setKind] = useState(initialKind ?? (combatant.pokemon ? 'move' : 'command'));
   const [jumpFly,setJumpFly] = useState('');
   const gravity = Object.values(battle.state.effects).some(effect => effect.name === 'Gravità');
+  const [berryClass,setBerryClass] = useState('');
+  const [flavor,setFlavor] = useState('');
   const [moveSearch,setMoveSearch] = useState('');
   const [skillId,setSkill] = useState('');
   const [masterInventory,setMasterInventory] = useState<BorsaItem[]>([]);
@@ -163,7 +165,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
   return <form className="space-y-2" onSubmit={async (e) => {
     e.preventDefault();
     if (!canSend || busy) return;
-    const ok = await execute('submit',{kind,key:combatant.key,moveId,note,targets,inventoryId:inventory,heldBerry:kind === 'held' && heldBerry > 0 ? heldBerry : undefined,quantity:kind === 'capture' ? 1 : qty,
+    const ok = await execute('submit',{moveItemChoices:{berryClass,flavor},kind,key:combatant.key,moveId,note,targets,inventoryId:inventory,heldBerry:kind === 'held' && heldBerry > 0 ? heldBerry : undefined,quantity:kind === 'capture' ? 1 : qty,
       reactionTo:reaction || undefined,skill:isTrainerSkill ? skillId : undefined,roll:kind === 'move' ? {...accuracy,jumpFly:jumpFly === '' ? undefined : jumpFly === 'yes'} : medicineRoll ?? launchRoll ?? (withRoll ? roll : undefined)});
     if (ok) {
       setNote(''); setTargets([]); setJumpFly('');
@@ -175,6 +177,18 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
     <h4 className={tacticTitle}><Swords size={16} /> Azioni · {combatant.name}</h4>
     {gravity && movePick && <label className="flex items-center gap-2 text-xs"><span>Gravità · richiede salto o volo (confermato dal Master)</span><select className={masterField} value={jumpFly} onChange={event => setJumpFly(event.target.value)}><option value="">Da classificare</option><option value="yes">Sì</option><option value="no">No</option></select></label>}
     <BattleWillControls combatant={combatant} execute={execute} busy={busy} />
+    {master && kind==='move' && /^(lancio|fling)$/i.test(move?.name ?? '') && <label className="block text-xs">Rarità della Bacca lanciata
+      <select className={masterField} value={berryClass} onChange={event=>setBerryClass(event.target.value)}>
+        <option value="">Scegli per una Bacca</option><option value="commonBerry">Comune</option>
+        <option value="uncommonBerry">Non comune</option><option value="rareBerry">Rara</option>
+      </select>
+    </label>}
+    {master && kind==='move' && /^(dononaturale|natural gift)$/i.test(move?.name ?? '') && <label className="block text-xs">Sapore della Bacca
+      <select className={masterField} value={flavor} onChange={event=>setFlavor(event.target.value)}>
+        <option value="">Scegli il sapore verificato</option>
+        {Object.entries({bitter:'Amaro',dry:'Secco',effervescent:'Effervescente',fresh:'Fresco',frozen:'Congelato','half-eaten':'Mangiato a metà',juicy:'Succoso',numbing:'Intorpidente',oily:'Oleoso',rotten:'Marcio',salty:'Salato',spicy:'Piccante',sour:'Aspro',sugary:'Zuccherino',tough:'Duro',uneatable:'Immangiabile',withered:'Appassito'}).map(([id,name])=><option key={id} value={id}>{name}</option>)}
+      </select>
+    </label>}
     {!priorityOnly && <div className="flex flex-wrap gap-1">{purpose.map(([value,label]) => <button key={value} type="button"
       className={`${tacticalButton} ${value===kind?'border-cyan-300 bg-cyan-900':''}`} aria-pressed={value===kind} onClick={() => changeKind(value)}>{label}</button>)}</div>}
     {movePick && <div className="space-y-2">
@@ -183,7 +197,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
       <div className="flex max-h-32 flex-wrap gap-1 overflow-auto" aria-label="Mosse apprese">
         {eligibleMoves.filter((choice) => choice.name.toLowerCase().includes(moveSearch.trim().toLowerCase())).map((choice) =>
           <button key={choice.id} type="button" aria-pressed={choice.id === moveId} className={`${tacticalButton} aria-pressed:border-cyan-400 aria-pressed:bg-cyan-900`} onClick={() => {
-            setMove(choice.id ?? 0); setJumpFly('');
+            setMove(choice.id ?? 0); setBerryClass(''); setFlavor(''); setJumpFly('');
             const catalogMove = findMatchingMoveInEncyclopedia(choice.name,catalog?.moves ?? []);
             const formula = choice.accuracyFormula || catalogMove?.accuracyFormula || '';
             const result = explainPokeroleMoveDicePool({formula,stats:combatant.pokemon?.stats,skills:combatant.pokemon?.skills});

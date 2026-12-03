@@ -110,3 +110,25 @@ if ($argv[2]==='transfer') {
     check(!item_on($s,22) && (int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$id")->fetchColumn()===0,'Incinerate destroys one unit');
     echo "PASS held transfer, protection, loss and destruction\n";
 }
+
+if ($argv[2]==='berry') {
+    $s=fresh();$id=give_item(22,2,'Baccarancia');$pdo->exec('UPDATE trainer_pokemon SET hp_current=6 WHERE id=11');
+    use_move($s,'bug-bite');check(hp($s)===7 && !item_on($s,22),'Bug Bite works without an ability');
+    check((int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$id")->fetchColumn()===0,'Berry consumed exactly once');
+    $s=fresh();$id=give_item(11,1,'Baccarancia');use_move($s,'stuff-cheeks','u');
+    check(item_on($s,11)['heldInventoryId']===$id && ($s['statEffects']['u']['defense']['up']['amount'] ?? 0)===2,'Stuff Cheeks preserves berry');
+    $s=fresh();$id=give_item(11,1,'Baccarancia');
+    $card=pokelar_battle_card($pdo,$s,11);
+    refused(fn()=>pokelar_battle_prepare_item_move([],rules('natural-gift'),$card,[]),'Natural Gift requires flavor');
+    $m=pokelar_battle_prepare_item_move([],rules('natural-gift'),$card,['flavor'=>'spicy']);
+    check($m['naturalGiftType']==='fire','Natural Gift explicit type');
+    foreach (['commonBerry'=>1,'uncommonBerry'=>2,'rareBerry'=>3] as $class=>$dice) {
+        check(pokelar_battle_prepare_item_move([],rules('fling'),$card,['berryClass'=>$class])['throwDice']===$dice,'Fling class');
+    }
+    queue($s,'fling',2);$s['pending']['action']['move'] += pokelar_battle_prepare_item_move([],rules('fling'),$card,['berryClass'=>'commonBerry']);
+    resolve($s);check(!item_on($s,11) && (int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$id")->fetchColumn()===0,'Fling item off inventory');
+    $field=array_key_first($s['displacedHeld']);
+    check(pokelar_battle_recover_field_item($pdo,$s,$field)==='Baccarancia' && pokelar_battle_recover_field_item($pdo,$s,$field)===null,'Recover once');
+    check((int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$id")->fetchColumn()===1,'Unit recovered');
+    echo "PASS ordinary berry effects, Stuff Cheeks, Natural Gift choices, Fling classes and recovery\n";
+}
