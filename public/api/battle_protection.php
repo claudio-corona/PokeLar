@@ -20,7 +20,8 @@ function pokelar_battle_field_protection(array $state, array $target, array $att
     foreach ($state['effects'] ?? [] as $effect) {
         if (($effect['protectionStage'] ?? null) !== $stage || $effect['team'] !== $target['team'] ||
             (!empty($effect['protectedKey']) && $effect['protectedKey'] !== $target['key'])) continue;
-        if ($bypass && in_array($effect['kind'],['Barriera','Copertura','Sostituto'],true)) continue;
+        if (($bypass && in_array($effect['kind'],['Barriera','Copertura','Sostituto'],true)) ||
+            ($effect['kind']==='Barriera' && pokelar_battle_pierces_layer($rules,'forceField'))) continue;
         return $effect['name'];
     }
     return null;

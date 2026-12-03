@@ -136,15 +136,17 @@ function pokelar_battle_timing_cleanup(PDO $pdo,array &$state): void
         if ((pokelar_battle_card($pdo,$state,$receiver)['hpCurrent'] ?? 0)<=0) unset($state['batonLocks'][$donor]);
     }
     $ended=!empty($state['sceneEnded']);$inactive=[];
-    if($ended) unset($state['rechargeDebts']);
+    if($ended) unset($state['rechargeDebts'],$state['moveTypeChanges'],$state['moveSoundLocks'],
+        $state['catalogMoveRounds'],$state['catalogDelayedConditions'],$state['firstPokemonRound']);
     foreach($state['participants'] as $key=>$participant) {
         $card=!empty($participant['pokemonId']) ? pokelar_battle_card($pdo,$state,$participant['pokemonId']) : null;
         if($ended || empty($participant['active']) || (empty($participant['pokemonId']) ? (pokelar_battle_vitals($pdo,$participant)['hpCurrent'] ?? 0) : ($card['hpCurrent'] ?? 0))<=0) {
             $inactive[$key]=true;
-            unset($state['combatEffects'][$key]['charge'],$state['combatEffects'][$key]['ongoingDamage']);
+            unset($state['combatEffects'][$key]['charge'],$state['combatEffects'][$key]['ongoingDamage'],$state['catalogDelayedConditions'][$key]);
         }
         if($ended) unset($state['combatEffects'][$key]['moveChains'],$state['combatEffects'][$key]['recordedMoves'],
-            $state['combatEffects'][$key]['highCriticalScene'],$state['combatEffects'][$key]['actionWillCost']);
+            $state['combatEffects'][$key]['highCriticalScene'],$state['combatEffects'][$key]['actionWillCost'],
+            $state['combatEffects'][$key]['closePhysicalDice']);
         if(($state['combatEffects'][$key]['actionWillCost']['untilRound'] ?? PHP_INT_MAX)<$state['round']) unset($state['combatEffects'][$key]['actionWillCost']);
         foreach($state['combatEffects'][$key]['moveChains'] ?? [] as $token=>$chain) if(!str_starts_with($token,$state['round'].':')) unset($state['combatEffects'][$key]['moveChains'][$token]);
     }

@@ -1,0 +1,1466 @@
+[
+  {
+    "id": 36,
+    "slug": "bulk-up",
+    "name": "Granfisico",
+    "family": "attributi",
+    "target": "Chi la usa",
+    "sourcePage": 459,
+    "rule": "Aumenta di 1 la Forza e Difesa di chi la usa.",
+    "effects": {
+      "version": 1,
+      "groups": [
+        {
+          "id": "g1",
+          "recipient": "user",
+          "chanceDice": 0,
+          "rollScope": "per_action",
+          "effects": [
+            {
+              "kind": "stat",
+              "stat": "str",
+              "amount": 1
+            },
+            {
+              "kind": "stat",
+              "stat": "defense",
+              "amount": 1
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 177,
+    "slug": "shift-gear",
+    "name": "Cambiomarcia",
+    "family": "attributi",
+    "target": "Chi la usa",
+    "sourcePage": 522,
+    "rule": "Aumenta di 1 la propria Forza e di 2 la propria Destrezza.",
+    "effects": {
+      "version": 1,
+      "groups": [
+        {
+          "id": "g1",
+          "recipient": "user",
+          "chanceDice": 0,
+          "rollScope": "per_action",
+          "effects": [
+            {
+              "kind": "stat",
+              "stat": "str",
+              "amount": 1
+            },
+            {
+              "kind": "stat",
+              "stat": "dex",
+              "amount": 2
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 139,
+    "slug": "psyshield-bash",
+    "name": "Barrierassalto",
+    "family": "attributi",
+    "target": "Un bersaglio",
+    "sourcePage": 516,
+    "rule": "Tira 3 dadi effetto. Con almeno un 6, aumenta di 1 la Difesa e Difesa speciale di chi la usa.",
+    "effects": {
+      "version": 1,
+      "groups": [
+        {
+          "id": "g1",
+          "recipient": "user",
+          "chanceDice": 3,
+          "rollScope": "per_action",
+          "effects": [
+            {
+              "kind": "stat",
+              "stat": "defense",
+              "amount": 1
+            },
+            {
+              "kind": "stat",
+              "stat": "specialDefense",
+              "amount": 1
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 201,
+    "slug": "coaching",
+    "name": "Coaching",
+    "family": "attributi",
+    "target": "Alleati a portata",
+    "sourcePage": 459,
+    "rule": "Aumenta di 1 la Forza e Difesa degli alleati bersagliati. Chi la usa non può scegliere se stesso.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "otherAllies"
+        }
+      ]
+    },
+    "effects": {
+      "version": 1,
+      "groups": [
+        {
+          "id": "g1",
+          "recipient": "resolved_target",
+          "chanceDice": 0,
+          "rollScope": "per_recipient",
+          "effects": [
+            {
+              "kind": "stat",
+              "stat": "str",
+              "amount": 1
+            },
+            {
+              "kind": "stat",
+              "stat": "defense",
+              "amount": 1
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 131,
+    "slug": "take-heart",
+    "name": "Baldimpulso",
+    "family": "attributi",
+    "target": "Chi la usa",
+    "sourcePage": 515,
+    "rule": "Cura tutti i problemi di stato di chi la usa e aumenta di 1 il suo Speciale e la sua Difesa speciale.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "clearAilments"
+        }
+      ]
+    },
+    "effects": {
+      "version": 1,
+      "groups": [
+        {
+          "id": "g1",
+          "recipient": "user",
+          "chanceDice": 0,
+          "rollScope": "per_action",
+          "effects": [
+            {
+              "kind": "stat",
+              "stat": "spe",
+              "amount": 1
+            },
+            {
+              "kind": "stat",
+              "stat": "specialDefense",
+              "amount": 1
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 228,
+    "slug": "magnetic-flux",
+    "name": "Controllo Polare",
+    "family": "attributi",
+    "target": "Chi la usa e gli alleati a portata",
+    "sourcePage": 453,
+    "rule": "Aumenta di 1 la Difesa e Difesa speciale dei bersagli di tipo Elettro o Acciaio.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "recipientTypes",
+          "types": [
+            "electric",
+            "steel"
+          ],
+          "includeUser": true
+        }
+      ]
+    },
+    "effects": {
+      "version": 1,
+      "groups": [
+        {
+          "id": "g1",
+          "recipient": "resolved_target",
+          "chanceDice": 0,
+          "rollScope": "per_recipient",
+          "effects": [
+            {
+              "kind": "stat",
+              "stat": "defense",
+              "amount": 1
+            },
+            {
+              "kind": "stat",
+              "stat": "specialDefense",
+              "amount": 1
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 508,
+    "slug": "gear-up",
+    "name": "Marciainpiù",
+    "family": "attributi",
+    "target": "Un alleato",
+    "sourcePage": 521,
+    "rule": "Aumenta di 1 la Forza e Speciale di un alleato Acciaio o Elettro.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "recipientTypes",
+          "types": [
+            "electric",
+            "steel"
+          ]
+        }
+      ]
+    },
+    "effects": {
+      "version": 1,
+      "groups": [
+        {
+          "id": "g1",
+          "recipient": "resolved_target",
+          "chanceDice": 0,
+          "rollScope": "per_recipient",
+          "effects": [
+            {
+              "kind": "stat",
+              "stat": "str",
+              "amount": 1
+            },
+            {
+              "kind": "stat",
+              "stat": "spe",
+              "amount": 1
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 109,
+    "slug": "rototiller",
+    "name": "Aracampo",
+    "family": "attributi",
+    "target": "Intero campo",
+    "sourcePage": 483,
+    "rule": "Aumenta di 1 la Forza e Speciale di tutti i Pokémon Erba.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "recipientTypes",
+          "types": [
+            "grass"
+          ],
+          "allActive": true
+        }
+      ]
+    },
+    "effects": {
+      "version": 1,
+      "groups": [
+        {
+          "id": "g1",
+          "recipient": "resolved_target",
+          "chanceDice": 0,
+          "rollScope": "per_recipient",
+          "effects": [
+            {
+              "kind": "stat",
+              "stat": "str",
+              "amount": 1
+            },
+            {
+              "kind": "stat",
+              "stat": "spe",
+              "amount": 1
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 353,
+    "slug": "flower-shield",
+    "name": "Fiordifesa",
+    "family": "attributi",
+    "target": "Intero campo",
+    "sourcePage": 457,
+    "rule": "Aumenta di 1 la Difesa di tutti i Pokémon Erba.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "recipientTypes",
+          "types": [
+            "grass"
+          ],
+          "allActive": true
+        }
+      ]
+    },
+    "effects": {
+      "version": 1,
+      "groups": [
+        {
+          "id": "g1",
+          "recipient": "resolved_target",
+          "chanceDice": 0,
+          "rollScope": "per_recipient",
+          "effects": [
+            {
+              "kind": "stat",
+              "stat": "defense",
+              "amount": 1
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 101,
+    "slug": "fillet-away",
+    "name": "Alleggerimento",
+    "family": "attributi",
+    "target": "Chi la usa",
+    "sourcePage": 492,
+    "rule": "Chi la usa subisce 2 danni. Aumenta di 2 la Forza e Destrezza e Speciale di chi la usa.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "moveSelfDamage",
+          "amount": 2
+        }
+      ]
+    },
+    "effects": {
+      "version": 1,
+      "groups": [
+        {
+          "id": "g1",
+          "recipient": "user",
+          "chanceDice": 0,
+          "rollScope": "per_action",
+          "effects": [
+            {
+              "kind": "stat",
+              "stat": "str",
+              "amount": 2
+            },
+            {
+              "kind": "stat",
+              "stat": "dex",
+              "amount": 2
+            },
+            {
+              "kind": "stat",
+              "stat": "spe",
+              "amount": 2
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 501,
+    "slug": "curse-non-ghost-user",
+    "name": "Maledizione (utilizzatore non Spettro)",
+    "family": "attributi",
+    "target": "Chi la usa",
+    "sourcePage": 472,
+    "rule": "Funziona solo se chi la usa non è di tipo Spettro. Aumenta di 1 la propria Forza e Difesa e riduce di 1 la propria Destrezza.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "forbidUserType",
+          "type": "ghost"
+        }
+      ]
+    },
+    "effects": {
+      "version": 1,
+      "groups": [
+        {
+          "id": "g1",
+          "recipient": "user",
+          "chanceDice": 0,
+          "rollScope": "per_action",
+          "effects": [
+            {
+              "kind": "stat",
+              "stat": "str",
+              "amount": 1
+            },
+            {
+              "kind": "stat",
+              "stat": "defense",
+              "amount": 1
+            },
+            {
+              "kind": "stat",
+              "stat": "dex",
+              "amount": -1
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 93,
+    "slug": "sharpen",
+    "name": "Affilatore",
+    "family": "attributi",
+    "target": "Chi la usa",
+    "sourcePage": 500,
+    "rule": "Aumenta di 1 la propria Forza. L’effetto si accumula fino a 3 volte.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "stackStat",
+          "limit": 3
+        }
+      ]
+    },
+    "effects": {
+      "version": 1,
+      "groups": [
+        {
+          "id": "g1",
+          "recipient": "user",
+          "chanceDice": 0,
+          "rollScope": "per_action",
+          "effects": [
+            {
+              "kind": "stat",
+              "stat": "str",
+              "amount": 1
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 153,
+    "slug": "syrup-bomb",
+    "name": "Bomba Sciroppata",
+    "family": "attributi",
+    "target": "Un bersaglio",
+    "sourcePage": 480,
+    "rule": "Riduce di 1 la Destrezza del bersaglio. L’effetto si può accumulare fino a 3 volte.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "stackStat",
+          "limit": 3
+        }
+      ]
+    },
+    "effects": {
+      "version": 1,
+      "groups": [
+        {
+          "id": "g1",
+          "recipient": "resolved_target",
+          "chanceDice": 0,
+          "rollScope": "per_recipient",
+          "effects": [
+            {
+              "kind": "stat",
+              "stat": "dex",
+              "amount": -1
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 72,
+    "slug": "luster-purge",
+    "name": "Abbagliante",
+    "family": "attributi",
+    "target": "Un bersaglio",
+    "sourcePage": 513,
+    "rule": "Tira 5 dadi effetto. Con almeno un 6 riduce di 1 la Difesa speciale del bersaglio. Si accumula fino a 3 volte per bersaglio.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "stackStat",
+          "limit": 3
+        }
+      ]
+    },
+    "effects": {
+      "version": 1,
+      "groups": [
+        {
+          "id": "g1",
+          "recipient": "resolved_target",
+          "chanceDice": 5,
+          "rollScope": "per_recipient",
+          "effects": [
+            {
+              "kind": "stat",
+              "stat": "specialDefense",
+              "amount": -1
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 373,
+    "slug": "mist-ball",
+    "name": "Foschisfera",
+    "family": "attributi",
+    "target": "Un bersaglio",
+    "sourcePage": 514,
+    "rule": "Tira 5 dadi effetto. Con almeno un 6 riduce di 1 lo Speciale del bersaglio. Si accumula fino a 3 volte per bersaglio.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "stackStat",
+          "limit": 3
+        }
+      ]
+    },
+    "effects": {
+      "version": 1,
+      "groups": [
+        {
+          "id": "g1",
+          "recipient": "resolved_target",
+          "chanceDice": 5,
+          "rollScope": "per_recipient",
+          "effects": [
+            {
+              "kind": "stat",
+              "stat": "spe",
+              "amount": -1
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 421,
+    "slug": "dragon-cheer",
+    "name": "Grido del Drago",
+    "family": "attributi",
+    "target": "Alleati a portata",
+    "sourcePage": 449,
+    "rule": "Le mosse fisiche e speciali degli alleati acquisiscono Critico facilitato. Gli alleati di tipo Drago aumentano anche Forza e Speciale di 1.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "otherAllies"
+        },
+        {
+          "kind": "sceneMoveBoost",
+          "effect": "highCritical"
+        },
+        {
+          "kind": "recipientTypes",
+          "types": [
+            "dragon"
+          ]
+        }
+      ]
+    },
+    "effects": {
+      "version": 1,
+      "groups": [
+        {
+          "id": "g1",
+          "recipient": "resolved_target",
+          "chanceDice": 0,
+          "rollScope": "per_recipient",
+          "effects": [
+            {
+              "kind": "stat",
+              "stat": "str",
+              "amount": 1
+            },
+            {
+              "kind": "stat",
+              "stat": "spe",
+              "amount": 1
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 255,
+    "slug": "victory-dance",
+    "name": "Danzavittoria",
+    "family": "attributi",
+    "target": "Chi la usa",
+    "sourcePage": 464,
+    "rule": "Aumenta di 1 la Forza e Difesa di chi la usa. Le sue mosse fisiche non a distanza ottengono 1 dado di danno aggiuntivo.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "sceneMoveBoost",
+          "effect": "closePhysicalDice"
+        }
+      ]
+    },
+    "effects": {
+      "version": 1,
+      "groups": [
+        {
+          "id": "g1",
+          "recipient": "user",
+          "chanceDice": 0,
+          "rollScope": "per_action",
+          "effects": [
+            {
+              "kind": "stat",
+              "stat": "str",
+              "amount": 1
+            },
+            {
+              "kind": "stat",
+              "stat": "defense",
+              "amount": 1
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 359,
+    "slug": "focus-energy",
+    "name": "Focalenergia",
+    "family": "attributi",
+    "target": "Chi la usa",
+    "sourcePage": 492,
+    "rule": "Per la scena tutte le mosse fisiche e speciali di chi la usa ottengono critico facilitato.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "sceneMoveBoost",
+          "effect": "highCritical"
+        }
+      ]
+    }
+  },
+  {
+    "id": 864,
+    "slug": "toxic-thread",
+    "name": "Velenotela",
+    "family": "condizioni",
+    "target": "Un bersaglio",
+    "sourcePage": 509,
+    "rule": "Riduce di 1 la Destrezza del bersaglio. Avvelena il bersaglio.",
+    "effects": {
+      "version": 1,
+      "groups": [
+        {
+          "id": "g1",
+          "recipient": "resolved_target",
+          "chanceDice": 0,
+          "rollScope": "per_recipient",
+          "effects": [
+            {
+              "kind": "stat",
+              "stat": "dex",
+              "amount": -1
+            },
+            {
+              "kind": "condition",
+              "condition": "poison"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 113,
+    "slug": "dire-claw",
+    "name": "Artigli Fatali",
+    "family": "condizioni",
+    "target": "Un bersaglio",
+    "sourcePage": 507,
+    "rule": "Tira separatamente 2 dadi effetto per ciascuno dei tre esiti. Almeno un 6 nel rispettivo tiro avvelena, paralizza o addormenta il bersaglio.",
+    "effects": {
+      "version": 1,
+      "groups": [
+        {
+          "id": "g1",
+          "recipient": "resolved_target",
+          "chanceDice": 2,
+          "rollScope": "per_recipient",
+          "effects": [
+            {
+              "kind": "condition",
+              "condition": "poison"
+            }
+          ]
+        },
+        {
+          "id": "g2",
+          "recipient": "resolved_target",
+          "chanceDice": 2,
+          "rollScope": "per_recipient",
+          "effects": [
+            {
+              "kind": "condition",
+              "condition": "paralysis"
+            }
+          ]
+        },
+        {
+          "id": "g3",
+          "recipient": "resolved_target",
+          "chanceDice": 2,
+          "rollScope": "per_recipient",
+          "effects": [
+            {
+              "kind": "condition",
+              "condition": "sleep"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 819,
+    "slug": "twister",
+    "name": "Tornado",
+    "family": "condizioni",
+    "target": "Tutti i nemici a portata",
+    "sourcePage": 451,
+    "rule": "Tira 2 dadi effetto per far tentennare chi viene colpito. Raggiunge anche bersagli fuori portata grazie a Volo, Rimbalzo o Cadutalibera.",
+    "effects": {
+      "version": 1,
+      "groups": [
+        {
+          "id": "g1",
+          "recipient": "resolved_target",
+          "chanceDice": 2,
+          "rollScope": "per_recipient",
+          "effects": [
+            {
+              "kind": "condition",
+              "condition": "flinch"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 213,
+    "slug": "throat-chop",
+    "name": "Colpo Infernale",
+    "family": "condizioni",
+    "target": "Un bersaglio",
+    "sourcePage": 447,
+    "rule": "Per tutta la scena il bersaglio non può usare mosse sonore. Ritirarlo dal campo non interrompe l’effetto.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "sceneMoveBoost",
+          "effect": "soundLock"
+        }
+      ]
+    }
+  },
+  {
+    "id": 794,
+    "slug": "wake-up-slap",
+    "name": "Svegliopacca",
+    "family": "condizioni",
+    "target": "Un bersaglio",
+    "sourcePage": 464,
+    "rule": "Contro un nemico addormentato aggiunge 2 dadi al danno e lo sveglia dopo il colpo.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "damageDice",
+          "amount": 2,
+          "when": {
+            "targetConditionIn": [
+              "sleep"
+            ]
+          }
+        },
+        {
+          "kind": "cureTargetOnHit",
+          "condition": "sleep"
+        }
+      ]
+    }
+  },
+  {
+    "id": 504,
+    "slug": "smelling-salts",
+    "name": "Maniereforti",
+    "family": "condizioni",
+    "target": "Un bersaglio",
+    "sourcePage": 501,
+    "rule": "Contro un bersaglio paralizzato aggiungi 2 dadi al danno, poi cura la sua paralisi.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "damageDice",
+          "amount": 2,
+          "when": {
+            "targetConditionIn": [
+              "paralysis"
+            ]
+          }
+        },
+        {
+          "kind": "cureTargetOnHit",
+          "condition": "paralysis"
+        }
+      ]
+    }
+  },
+  {
+    "id": 610,
+    "slug": "psystrike",
+    "name": "Psicobotta",
+    "family": "danno",
+    "target": "Un bersaglio",
+    "sourcePage": 516,
+    "rule": "Il bersaglio resiste usando la Difesa fisica.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "damageDefense",
+          "defense": "physical"
+        }
+      ]
+    }
+  },
+  {
+    "id": 615,
+    "slug": "psyshock",
+    "name": "Psicoshock",
+    "family": "danno",
+    "target": "Un bersaglio",
+    "sourcePage": 516,
+    "rule": "Il bersaglio resiste usando la Difesa fisica.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "damageDefense",
+          "defense": "physical"
+        }
+      ]
+    }
+  },
+  {
+    "id": 759,
+    "slug": "secret-sword",
+    "name": "Spadamistica",
+    "family": "danno",
+    "target": "Un bersaglio",
+    "sourcePage": 462,
+    "rule": "Il bersaglio resiste al danno con Difesa anziché Difesa speciale.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "damageDefense",
+          "defense": "physical"
+        }
+      ]
+    }
+  },
+  {
+    "id": 676,
+    "slug": "return",
+    "name": "Ritorno",
+    "family": "danno",
+    "target": "Un bersaglio",
+    "sourcePage": 499,
+    "rule": "Aggiungi al danno 1 dado per ogni punto Felicità di chi la usa, fino a 5 dadi.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "damageDiceScaled",
+          "source": "userHappiness",
+          "amountPerUnit": 1,
+          "maxMagnitude": 5
+        }
+      ]
+    }
+  },
+  {
+    "id": 857,
+    "slug": "stored-power",
+    "name": "Veicolaforza",
+    "family": "danno",
+    "target": "Un bersaglio",
+    "sourcePage": 515,
+    "rule": "Aggiungi 1 dado al danno per ogni punto di aumento degli attributi di chi la usa, fino a un massimo di 7 dadi complessivi.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "damageDiceScaled",
+          "source": "userRaisedAttributes",
+          "amountPerUnit": 1,
+          "maxMagnitude": 7
+        }
+      ]
+    }
+  },
+  {
+    "id": 820,
+    "slug": "power-trip",
+    "name": "Tracotanza",
+    "family": "danno",
+    "target": "Un bersaglio",
+    "sourcePage": 446,
+    "rule": "Aggiunge 1 dado al danno per ogni punto di aumento dei propri attributi, fino a 7 dadi.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "damageDiceScaled",
+          "source": "userRaisedAttributes",
+          "amountPerUnit": 1,
+          "maxMagnitude": 7
+        }
+      ]
+    }
+  },
+  {
+    "id": 633,
+    "slug": "punishment",
+    "name": "Punizione",
+    "family": "danno",
+    "target": "Un bersaglio",
+    "sourcePage": 446,
+    "rule": "Aggiunge 1 dado al danno per ogni punto di aumento degli attributi del bersaglio, fino a 7 dadi.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "damageDiceScaled",
+          "source": "targetRaisedAttributes",
+          "amountPerUnit": 1,
+          "maxMagnitude": 7
+        }
+      ]
+    }
+  },
+  {
+    "id": 334,
+    "slug": "false-swipe",
+    "name": "Falsofinale",
+    "family": "danno",
+    "target": "Un bersaglio",
+    "sourcePage": 492,
+    "rule": "Il danno della mossa lascia al bersaglio almeno 1 PS.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "damageHpFloor",
+          "minimum": 1
+        }
+      ]
+    }
+  },
+  {
+    "id": 432,
+    "slug": "hydro-steam",
+    "name": "Idrovapore",
+    "family": "danno",
+    "target": "Un bersaglio",
+    "sourcePage": 525,
+    "rule": "Tira 3 dadi effetto. Con almeno un 6 infligge una scottatura di 1º grado. Con il sole ignora la consueta riduzione del danno e aggiunge 2 dadi al danno.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "sunWaterDamage"
+        }
+      ]
+    },
+    "effects": {
+      "version": 1,
+      "groups": [
+        {
+          "id": "g1",
+          "recipient": "resolved_target",
+          "chanceDice": 3,
+          "rollScope": "per_recipient",
+          "effects": [
+            {
+              "kind": "condition",
+              "condition": "burn"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 479,
+    "slug": "constrict",
+    "name": "Limitazione",
+    "family": "danno",
+    "target": "Un bersaglio",
+    "sourcePage": 489,
+    "rule": "Infligge danno senza tipo. Tira 1 dado effetto. Con un 6 riduce di 1 la Destrezza del bersaglio.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "damageMoveType",
+          "source": "typeless"
+        }
+      ]
+    },
+    "effects": {
+      "version": 1,
+      "groups": [
+        {
+          "id": "g1",
+          "recipient": "resolved_target",
+          "chanceDice": 1,
+          "rollScope": "per_recipient",
+          "effects": [
+            {
+              "kind": "stat",
+              "stat": "dex",
+              "amount": -1
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 539,
+    "slug": "multi-attack",
+    "name": "Multiattacco",
+    "family": "tipi",
+    "target": "Un bersaglio",
+    "sourcePage": 496,
+    "rule": "Il tipo della mossa coincide con il tipo principale di chi la usa.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "damageMoveType",
+          "source": "primary"
+        }
+      ]
+    }
+  },
+  {
+    "id": 541,
+    "slug": "revelation-dance",
+    "name": "Mutadanza",
+    "family": "tipi",
+    "target": "Un bersaglio",
+    "sourcePage": 499,
+    "rule": "Assume il tipo principale di chi la usa. Applica le corrispondenti debolezze, resistenze e bonus di tipo.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "damageMoveType",
+          "source": "primary"
+        }
+      ]
+    }
+  },
+  {
+    "id": 199,
+    "slug": "ivy-cudgel",
+    "name": "Clava di Liane",
+    "family": "tipi",
+    "target": "Un bersaglio",
+    "sourcePage": 477,
+    "rule": "Assume il tipo secondario di chi la usa o, se assente, il primario. Applica quel tipo per debolezze, resistenze e bonus di tipo.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "damageMoveType",
+          "source": "secondary"
+        }
+      ]
+    }
+  },
+  {
+    "id": 709,
+    "slug": "raging-bull",
+    "name": "Scatenatoro",
+    "family": "tipi",
+    "target": "Un bersaglio",
+    "sourcePage": 498,
+    "rule": "Assume il tipo secondario di chi la usa, oppure il principale se ne ha uno solo. Applica di conseguenza debolezze, resistenze e bonus di tipo.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "damageMoveType",
+          "source": "secondary"
+        }
+      ]
+    }
+  },
+  {
+    "id": 451,
+    "slug": "soak",
+    "name": "Inondazione",
+    "family": "tipi",
+    "target": "Un bersaglio",
+    "sourcePage": 526,
+    "rule": "Per la scena il bersaglio diventa di solo tipo Acqua. L’effetto persiste anche dopo il suo ritiro.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "sceneType",
+          "mode": "replace",
+          "type": "water"
+        }
+      ]
+    }
+  },
+  {
+    "id": 494,
+    "slug": "magic-powder",
+    "name": "Magipolvere",
+    "family": "tipi",
+    "target": "Un bersaglio",
+    "sourcePage": 513,
+    "rule": "Cambia il tipo del bersaglio in Psico.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "sceneType",
+          "mode": "replace",
+          "type": "psychic"
+        }
+      ]
+    }
+  },
+  {
+    "id": 154,
+    "slug": "forest-s-curse",
+    "name": "Boscomalocchio",
+    "family": "tipi",
+    "target": "Un bersaglio",
+    "sourcePage": 476,
+    "rule": "Aggiunge Erba ai tipi del bersaglio. Sostituisce un eventuale terzo tipo già aggiunto.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "sceneType",
+          "mode": "add",
+          "type": "grass"
+        }
+      ]
+    }
+  },
+  {
+    "id": 424,
+    "slug": "trick-or-treat",
+    "name": "Halloween",
+    "family": "tipi",
+    "target": "Un bersaglio",
+    "sourcePage": 474,
+    "rule": "Aggiunge Spettro ai tipi del bersaglio. Sostituisce un eventuale terzo tipo già aggiunto.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "sceneType",
+          "mode": "add",
+          "type": "ghost"
+        }
+      ]
+    }
+  },
+  {
+    "id": 210,
+    "slug": "anchor-shot",
+    "name": "Colpo d'Ancora",
+    "family": "blocco",
+    "target": "Un bersaglio",
+    "sourcePage": 520,
+    "rule": "Dura per tutta la scena.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "sceneBlock",
+          "recipients": [
+            "resolved_target"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 247,
+    "slug": "spirit-shackle",
+    "name": "Cucitura d'Ombra",
+    "family": "blocco",
+    "target": "Un bersaglio",
+    "sourcePage": 474,
+    "rule": "Dura per tutta la scena.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "sceneBlock",
+          "recipients": [
+            "resolved_target"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 502,
+    "slug": "mean-look",
+    "name": "Malosguardo",
+    "family": "blocco",
+    "target": "Un bersaglio",
+    "sourcePage": 495,
+    "rule": "Dura per tutta la scena.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "sceneBlock",
+          "recipients": [
+            "resolved_target"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 528,
+    "slug": "thousand-waves",
+    "name": "Mille Onde",
+    "family": "blocco",
+    "target": "Tutti i nemici a portata",
+    "sourcePage": 483,
+    "rule": "Dura per tutta la scena.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "sceneBlock",
+          "recipients": [
+            "resolved_target"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 799,
+    "slug": "snap-trap",
+    "name": "Tagliola",
+    "family": "blocco",
+    "target": "Un bersaglio",
+    "sourcePage": 479,
+    "rule": "Dura per tutta la scena.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "sceneBlock",
+          "recipients": [
+            "resolved_target"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 535,
+    "slug": "jaw-lock",
+    "name": "Morostretto",
+    "family": "blocco",
+    "target": "Un bersaglio",
+    "sourcePage": 445,
+    "rule": "Blocca sia chi la usa sia il bersaglio. Dura per tutta la scena.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "sceneBlock",
+          "recipients": [
+            "user",
+            "resolved_target"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 813,
+    "slug": "octolock",
+    "name": "Tentacolock",
+    "family": "blocco",
+    "target": "Un bersaglio",
+    "sourcePage": 462,
+    "rule": "Riduce di 1 la Difesa e Difesa speciale del bersaglio.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "sceneBlock",
+          "recipients": [
+            "resolved_target"
+          ]
+        }
+      ]
+    },
+    "effects": {
+      "version": 1,
+      "groups": [
+        {
+          "id": "g1",
+          "recipient": "resolved_target",
+          "chanceDice": 0,
+          "rollScope": "per_recipient",
+          "effects": [
+            {
+              "kind": "stat",
+              "stat": "defense",
+              "amount": -1
+            },
+            {
+              "kind": "stat",
+              "stat": "specialDefense",
+              "amount": -1
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 763,
+    "slug": "no-retreat",
+    "name": "Spalle al Muro",
+    "family": "blocco",
+    "target": "Chi la usa",
+    "sourcePage": 462,
+    "rule": "Aumenta di 1 la Forza e Destrezza e Speciale e Difesa e Difesa speciale di chi la usa. Dura per tutta la scena.",
+    "mechanics": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "sceneBlock",
+          "recipients": [
+            "user"
+          ]
+        }
+      ]
+    },
+    "effects": {
+      "version": 1,
+      "groups": [
+        {
+          "id": "g1",
+          "recipient": "user",
+          "chanceDice": 0,
+          "rollScope": "per_action",
+          "effects": [
+            {
+              "kind": "stat",
+              "stat": "str",
+              "amount": 1
+            },
+            {
+              "kind": "stat",
+              "stat": "dex",
+              "amount": 1
+            },
+            {
+              "kind": "stat",
+              "stat": "spe",
+              "amount": 1
+            },
+            {
+              "kind": "stat",
+              "stat": "defense",
+              "amount": 1
+            },
+            {
+              "kind": "stat",
+              "stat": "specialDefense",
+              "amount": 1
+            }
+          ]
+        }
+      ]
+    }
+  }
+]
