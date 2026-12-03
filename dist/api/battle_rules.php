@@ -102,13 +102,13 @@ function pokelar_battle_damage_bonuses(array $move, array $rules, array $pokemon
 {
     $type = pokelar_type_key((string) ($move['type'] ?? ''));
     $properties = pokelar_slug((string) ($rules['properties_text'] ?? ''));
-    $highCritical = preg_match('/critico-(elevato|facilitato)|high-critical/', $properties) ||
+    $highCritical = !empty($pokemon['_battleHighCritical']) || preg_match('/critico-(elevato|facilitato)|high-critical/', $properties) ||
         pokelar_item_held_bonus($pokemon,'highCritical',$move,$rules)>0;
     $margin = ($highCritical ? 2 : 3) - (int) pokelar_battle_has_ability($pokemon,'super-luck','supersorte');
     if (pokelar_battle_is_support($move) || !isset($accuracy['successes'])) return ['stab'=>0,'critical'=>0];
     return [
         'stab' => (int) ($type !== null && pokelar_battle_has_type($pokemon, $type)),
-        'critical' => pokelar_battle_effective_successes($accuracy) >= (int) ($accuracy['difficulty'] ?? 1) + $margin ?
+        'critical' => empty($move['declineCritical']) && pokelar_battle_effective_successes($accuracy) >= (int) ($accuracy['difficulty'] ?? 1) + $margin ?
             (pokelar_battle_has_ability($pokemon,'sniper','cecchino') ? 3 : 2) : 0,
     ];
 }
@@ -387,9 +387,10 @@ function pokelar_battle_apply_status(PDO $pdo, array &$state, string $key, array
     return $applied;
 }
 
-function pokelar_battle_end_round_effects(PDO $pdo, array &$state): array
+function pokelar_battle_end_round_effects(PDO $pdo, array &$state, ?callable $ongoingRoller = null): array
 {
     $results = [];
+    pokelar_battle_timing_cleanup($pdo,$state);
     $badDreams = pokelar_battle_field_has_ability($pdo,$state,'bad-dreams','sogniamari');
     foreach ($state['participants'] as $key => $participant) {
         if (empty($participant['active']) || empty($participant['pokemonId'])) continue;
@@ -400,6 +401,8 @@ function pokelar_battle_end_round_effects(PDO $pdo, array &$state): array
         $damage = [];
         $healing = 0;
         $cures = [];
+        $ongoingRoll=pokelar_battle_ongoing_tick($state,$participant,$pokemon,$ongoingRoller);
+        if($ongoingRoll && $ongoingRoll['amount']) $damage['Danno continuato']=$ongoingRoll['amount'];
         $poisonHeal = pokelar_battle_has_ability($pokemon,'poison-heal','velencura');
         foreach (array_unique(array_map('pokelar_battle_status_key',pokelar_battle_statuses((string) $pokemon['statusCondition']))) as $kind) {
             if ($poisonHeal && in_array($kind,['poison','toxic'],true)) {
@@ -461,8 +464,8 @@ function pokelar_battle_end_round_effects(PDO $pdo, array &$state): array
                 !in_array(pokelar_battle_status_key($label),$cures,true));
             pokelar_battle_apply_status($pdo,$state,$key,$pokemon,implode(', ',$labels));
         }
-        if ($damage || $healing || $cures) $results[] = [
-            'key'=>$key, 'name'=>$participant['name'], 'effects'=>$damage,'healing'=>$healing,'cures'=>$cures,
+        if ($damage || $healing || $cures || $ongoingRoll) $results[] = [
+            'key'=>$key, 'name'=>$participant['name'], 'effects'=>$damage,'healing'=>$healing,'cures'=>$cures,'ongoingRoll'=>$ongoingRoll['roll'] ?? null,
             'applied'=>pokelar_battle_apply_hp($pdo,$participant['pokemonId'],(isset($damage['Ultimotocco']) ? 0 : $healing)-array_sum($damage),$state),
         ];
     }
@@ -743,8 +746,9 @@ function pokelar_battle_extra_status(PDO $pdo, array &$state, array $move, array
 
 function pokelar_battle_move_healing(array $state, array $rules, array $pokemon = []): ?int
 {
+    if (($heal = pokelar_battle_mechanic_heal($rules,$state,$pokemon)) !== null) return (int)$heal['amount'];
     $slug = $rules['slug'] ?? '';
-    if ($slug === 'heal-pulse' && pokelar_battle_has_ability($pokemon,'mega-launcher','megalancio')) return -1;
+    if ($slug === 'heal-pulse' && pokelar_battle_has_ability($pokemon,'mega-launcher','megalancio')) return 5;
     if (in_array($slug,['recover','milk-drink','heal-order','soft-boiled','heal-pulse','slack-off','roost'],true)) return 3;
     if ($slug === 'rest') return 5;
     $weather = pokelar_battle_weather($state);
@@ -868,6 +872,8 @@ function pokelar_battle_live_pokemon(PDO $pdo, array $state, array $participant,
     }
     foreach ($negative as $stat=>$amount) $deltas[$stat] = ($deltas[$stat] ?? 0) + $amount;
     $itemTraits=pokelar_item_held_traits($pokemon);
+    $charging=$state['combatEffects'][$participant['key']]['charge']['rule']['whileCharging'] ?? [];
+    if (($charging['kind'] ?? '')==='temporaryStat') $itemTraits[$charging['stat']]['up']['amount']=max($charging['amount'],$itemTraits[$charging['stat']]['up']['amount'] ?? 0);
     foreach ($state['statEffects'][$participant['key']] ?? [] as $stat=>$directions) {
         foreach ($directions as $direction=>$effect) {
             if (abs($effect['amount'])>abs($itemTraits[$stat][$direction]['amount'] ?? 0)) $itemTraits[$stat][$direction]=$effect;
