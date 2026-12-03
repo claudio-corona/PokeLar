@@ -1151,6 +1151,9 @@ function pokelar_battle_cannot_switch(PDO $pdo, array $state, array $participant
 
 function pokelar_battle_weight_ability_dice(array $rules, array $attacker, array $target): int
 {
+    foreach (pokelar_battle_mechanics($rules,'damageDiceScaled') as $rule) {
+        if (in_array($rule['source'],['targetWeight50kg','userWeightAboveTarget50kg'],true)) return 0;
+    }
     $slug = $rules['slug'] ?? '';
     $relative = in_array($slug,['heat-crash','heavy-slam'],true);
     if (!$relative && !in_array($slug,['grass-knot','low-kick'],true)) return 0;
@@ -1683,6 +1686,8 @@ function pokelar_battle_damage_order_defense(PDO $pdo, array $state, array $sour
         $live = pokelar_battle_unaware_target($live,pokelar_battle_effective_pokemon($target));
     }
     $defense = pokelar_battle_damage_defense($state,$move,$rules,$live,$attacker)['defense'];
+    $liveAttacker = !empty($source['pokemonId']) ? pokelar_battle_live_pokemon($pdo,$state,$source,$attacker) : $attacker;
+    $defense -= array_sum(pokelar_battle_mechanic_damage_dice($rules,$state,$liveAttacker,$live));
     $defense -= pokelar_battle_analytic($attacker,$source,$victim,$move);
     if (pokelar_battle_critical_blocked($target) || pokelar_battle_infatuated($state,$source['key'] ?? '',$victim['key'])) {
         return $defense + $critical;

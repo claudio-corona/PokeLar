@@ -70,6 +70,27 @@ function pokelar_battle_move_mechanics(?string $json): ?array
         foreach ($profile['mechanics'] as $rule) {
             if (!is_array($rule) || !in_array($rule['kind'] ?? null, $kinds, true)) throw new DomainException('Meccanica sconosciuta.');
             if ($rule['kind'] === 'heal') pokelar_battle_validate_heal_mechanic($rule);
+            if ($rule['kind'] === 'damageDice') {
+                if (array_diff(array_keys($rule),['kind','amount','when','overrides']) || !is_int($rule['amount'] ?? null) ||
+                    !$rule['amount'] || abs($rule['amount']) > 100) throw new DomainException('Modificatore danno non valido.');
+                pokelar_battle_validate_damage_when($rule['when'] ?? null);
+                if (array_key_exists('overrides',$rule)) {
+                    if (!is_array($rule['overrides']) || !array_is_list($rule['overrides']) || count($rule['overrides']) > 4) throw new DomainException('Varianti danno non valide.');
+                    foreach ($rule['overrides'] as $override) {
+                        if (!is_array($override) || array_diff(array_keys($override),['when','amount']) ||
+                            !is_int($override['amount'] ?? null) || abs($override['amount']) > 100) throw new DomainException('Variante danno non valida.');
+                        pokelar_battle_validate_damage_when($override['when'] ?? null);
+                    }
+                }
+            }
+            if ($rule['kind'] === 'damageDiceScaled' &&
+                (array_diff(array_keys($rule),['kind','source','amountPerUnit','maxMagnitude']) ||
+                !in_array($rule['source'] ?? null,['userMissingHp','targetMissingHp','userDexAboveTarget','targetDexAboveUser',
+                    'userMissingHappiness','targetHpAboveFour','targetWeight50kg','userWeightAboveTarget50kg'],true) ||
+                !is_int($rule['amountPerUnit'] ?? null) || !$rule['amountPerUnit'] || abs($rule['amountPerUnit']) > 100 ||
+                !is_int($rule['maxMagnitude'] ?? null) || $rule['maxMagnitude'] < 1 || $rule['maxMagnitude'] > 100)) {
+                throw new DomainException('Modificatore scalabile non valido.');
+            }
             if ($rule['kind'] === 'drain' &&
                 (array_diff(array_keys($rule),['kind','recipient','numerator','denominator','rounding','source','willCost','targetSelection']) ||
                 ($rule['recipient'] ?? null) !== 'user' || ($rule['numerator'] ?? null) !== 1 ||
@@ -155,6 +176,34 @@ function pokelar_battle_mechanics(array $rules, string $kind = ''): array
     return $kind === '' ? $all : array_values(array_filter($all, static fn(array $rule): bool => ($rule['kind'] ?? '') === $kind));
 }
 
+function pokelar_battle_validate_damage_when(mixed $when): void
+{
+    if (!is_array($when) || !$when || count($when) > 4) throw new DomainException('Condizione danno mancante.');
+    foreach ($when as $key=>$value) {
+        $valid = match ($key) {
+            'terrain'=>in_array($value,['electric','grass','fairy','psychic'],true),
+            'userHasHeldItem','targetHasStatusCondition','userHasStatusAilment'=>is_bool($value),
+            'userWillEquals'=>is_int($value) && $value >= 0 && $value <= 100,
+            'userWillAtMostFraction','targetHpAtMostFraction'=>is_array($value) && array_is_list($value) && count($value)===2 &&
+                is_int($value[0]) && is_int($value[1]) && $value[0]>=0 && $value[1]>0 && $value[0]<=$value[1] && $value[1]<=100,
+            'targetConditionIn'=>is_array($value) && array_is_list($value) && count($value)>0 && count($value)<=12 &&
+                count(array_filter($value,'is_string'))===count($value) &&
+                !array_diff($value,['burn','majorBurn','severeBurn','paralysis','poison','toxic','freeze','sleep','confusion','flinch','attraction','disable']),
+            'targetWeakToType'=>in_array($value,['electric','fighting'],true),
+            default=>false,
+        };
+        if (!$valid) throw new DomainException('Condizione danno non valida.');
+    }
+}
+
+function pokelar_battle_mechanic_weight(array $pokemon): float
+{
+    $weight = pokelar_battle_has_ability($pokemon,'heavy-metal','metalpesante','light-metal','metalleggero') ?
+        ($pokemon['abilityWeight'] ?? null) : ($pokemon['weightKg'] ?? null);
+    if (!is_numeric($weight) || (float)$weight < 0) throw new DomainException('Manca il peso effettivo richiesto dalla mossa; il Master deve indicarlo.');
+    return (float)$weight;
+}
+
 function pokelar_battle_mechanic_condition(array $when, array $state, array $user, array $target): bool
 {
     $weather = pokelar_battle_weather($state);
@@ -170,8 +219,8 @@ function pokelar_battle_mechanic_condition(array $when, array $state, array $use
             'userWillAtMostFraction' => (int)($user['willCurrent'] ?? PHP_INT_MAX) * (int)$value[1] <= (int)($user['willMax'] ?? 0) * (int)$value[0],
             'targetHpAtMostFraction' => (int)($target['hpCurrent'] ?? PHP_INT_MAX) * (int)$value[1] <= (int)($target['hpMax'] ?? 0) * (int)$value[0],
             'targetConditionIn' => (bool)array_intersect($value, array_map('pokelar_battle_status_key', pokelar_battle_statuses((string)($target['statusCondition'] ?? '')))),
-            'targetHasStatusCondition' => (bool)array_filter(array_map('pokelar_battle_status_key', pokelar_battle_statuses((string)($target['statusCondition'] ?? ''))), static fn($s) => isset(POKELAR_BATTLE_CONDITIONS[$s])),
-            'userHasStatusAilment' => (bool)array_intersect(['burn','majorBurn','severeBurn','paralysis','poison','toxic','freeze','sleep'], array_map('pokelar_battle_status_key', pokelar_battle_statuses((string)($user['statusCondition'] ?? '')))),
+            'targetHasStatusCondition' => ((bool)array_filter(array_map('pokelar_battle_status_key', pokelar_battle_statuses((string)($target['statusCondition'] ?? ''))), static fn($s) => isset(POKELAR_BATTLE_CONDITIONS[$s]))) === $value,
+            'userHasStatusAilment' => ((bool)array_intersect(['burn','majorBurn','severeBurn','paralysis','poison','toxic','freeze','sleep'], array_map('pokelar_battle_status_key', pokelar_battle_statuses((string)($user['statusCondition'] ?? ''))))) === $value,
             'targetWeakToType' => pokelar_type_modifier((string)$value, (string)($target['types'] ?? ''), $target['battleProfile']['typeOverrides'] ?? []) > 0,
             default => false,
         };
@@ -192,12 +241,8 @@ function pokelar_battle_mechanic_damage_dice(array $rules, array $state, array $
         }
         if (($rule['kind'] ?? '') === 'damageDiceScaled') {
             $source = $rule['source'] ?? '';
-            if ($source === 'userMissingHappiness' && !array_key_exists('happiness',$user)) {
+            if ($source === 'userMissingHappiness' && (!is_numeric($user['happiness'] ?? null) || $user['happiness'] < 0 || $user['happiness'] > 5)) {
                 throw new DomainException('Manca il valore Felicità richiesto dalla mossa; il Master deve indicarlo.');
-            }
-            if (in_array($source,['targetWeight50kg','userWeightAboveTarget50kg'],true) &&
-                (!is_numeric($target['weightKg'] ?? null) || ($source==='userWeightAboveTarget50kg' && !is_numeric($user['weightKg'] ?? null)))) {
-                throw new DomainException('Manca il peso effettivo richiesto dalla mossa; il Master deve indicarlo.');
             }
             $value = match ($source) {
                 'userMissingHp' => max(0,($user['hpMax'] ?? 0)-($user['hpCurrent'] ?? 0)),
@@ -206,8 +251,8 @@ function pokelar_battle_mechanic_damage_dice(array $rules, array $state, array $
                 'targetDexAboveUser' => max(0,($target['stats']['dex'] ?? 0)-($user['stats']['dex'] ?? 0)),
                 'userMissingHappiness' => max(0,5-(int)$user['happiness']),
                 'targetHpAboveFour' => max(0,($target['hpCurrent'] ?? 0)-4),
-                'targetWeight50kg' => (int)floor(max(0,(float)($target['weightKg'] ?? 0))/50),
-                'userWeightAboveTarget50kg' => (int)floor(max(0,(float)($user['weightKg'] ?? 0)-(float)($target['weightKg'] ?? 0))/50),
+                'targetWeight50kg' => (int)floor(pokelar_battle_mechanic_weight($target)/50),
+                'userWeightAboveTarget50kg' => (int)floor(max(0,pokelar_battle_mechanic_weight($user)-pokelar_battle_mechanic_weight($target))/50),
                 default => 0,
             };
             $amount = min((int)($rule['maxMagnitude'] ?? 0), $value * abs((int)($rule['amountPerUnit'] ?? 0))) * ((int)($rule['amountPerUnit'] ?? 0) < 0 ? -1 : 1);

@@ -329,6 +329,7 @@ function pokelar_battle_projection(PDO $pdo, array $row, bool $master, int $trai
                 $field['forcedCritical'] = $infatuated ? 0 : pokelar_battle_forced_critical($attacker,$target,$byKey[$action['key']] ?? [],$byKey[$targetKey] ?? [],$move);
                 try {
                     $field['abilityDice'] = pokelar_battle_weight_ability_dice($rules,$attacker,$target);
+                    $field['abilityDice'] += array_sum(pokelar_battle_mechanic_damage_dice($rules,$state,$attacker,$target));
                 } catch (DomainException $error) {
                     $field['abilityRequired'] = $error->getMessage();
                 }
@@ -343,7 +344,7 @@ function pokelar_battle_projection(PDO $pdo, array $row, bool $master, int $trai
                 $state['pending'][$id]['fieldByTarget'][$targetKey] = $field;
                 if ($field['criticalBlocked']) $field['defense'] += $critical;
                 if ($field['missed'] || isset($action['damageByTarget'][$targetKey]) || !empty($action['responsesByTarget'][$targetKey]['passed'])) continue;
-                $highest = max($highest ?? PHP_INT_MIN,$field['defense']-$field['analytic']-max(0,$field['forcedCritical']-$critical));
+                $highest = max($highest ?? PHP_INT_MIN,$field['defense']-($field['abilityDice'] ?? 0)-$field['analytic']-max(0,$field['forcedCritical']-$critical));
             }
             $state['pending'][$id]['highestDefense'] = $highest;
             foreach ($action['damageByTarget'] ?? [] as $target => $staged) {
@@ -1833,6 +1834,7 @@ function pokelar_battle_damage(PDO $pdo, array $victim, array $move, array $roll
         $analytic = pokelar_battle_analytic($attacker ?? [],$source ?? [],$victim,$move);
         $critical = pokelar_battle_critical_blocked($pokemon) ? 0 : max($modifiers['critical'],$forcedCritical);
         $modifiers = $ladder['modifiers'] ?? $modifiers;
+        $modifiers['Meccanica mossa'] = array_sum(pokelar_battle_mechanic_damage_dice($rules,$state,$attacker ?? [],$pokemon));
         $heldDice=$effect===null ? 0 : pokelar_item_held_damage_dice($pdo,$attacker ?? [],$move,$rules);
         if ($heldDice) $modifiers['Strumento tenuto']=$heldDice;
         else unset($modifiers['Strumento tenuto']);
@@ -1850,6 +1852,22 @@ function pokelar_battle_damage(PDO $pdo, array $victim, array $move, array $roll
         if ($weightDice) $modifiers['Peso'] = $weightDice;
         else unset($modifiers['Peso']);
         $fullPool = min(100,max(1,$before + array_sum($modifiers) - $defense));
+        if ($ladder !== null && $fullPool < $ladder['roll']['pool']) {
+            if ($ladder['roll']['mode'] === 'successes') {
+                // Aggregate successes cannot identify the successes of a smaller subset.
+                $details['independentTargetRoll'] = true;
+                $ladder = null;
+            } else {
+                $trim = static function(array $prior) use ($fullPool): array {
+                    $prior['faces'] = array_slice($prior['faces'],0,$fullPool);
+                    $prior['pool'] = $fullPool;
+                    $prior['successes'] = count(array_filter($prior['faces'],static fn(int $face): bool => $face >= 4));
+                    return $prior;
+                };
+                $ladder['roll'] = $trim($ladder['roll']);
+                if (!empty($ladder['parental'])) $ladder['parental'] = array_map($trim,$ladder['parental']);
+            }
+        }
         $rollInput['pool'] = max(0,$fullPool - ($ladder['roll']['pool'] ?? 0));
         if ($ladder !== null) {
             if ($rollInput['mode'] !== ($ladder['parental'][0]['mode'] ?? $ladder['roll']['mode'])) throw new DomainException('Usa lo stesso metodo di tiro per tutti i bersagli.');
@@ -1866,6 +1884,9 @@ function pokelar_battle_damage(PDO $pdo, array $victim, array $move, array $roll
     $vitals = $attacker ?? ($source ? pokelar_battle_vitals($pdo,$source) : null);
     $parental = !$support && pokelar_battle_has_ability($attacker ?? [],'parental-bond','amorefiliale');
     $result = pokelar_battle_combat_roll($rollInput,$state,$source,$vitals,true);
+    if (!empty($details['independentTargetRoll']) && $result['successes'] > $result['pool']) {
+        throw new DomainException('I successi del bersaglio superano la sua riserva di danno.');
+    }
     $second = $parental ? pokelar_battle_combat_roll(array_replace($rollInput,['mode'=>'digital']),$state,$source,$vitals,true) : null;
     if ($ladder !== null) {
         $details['additionalDice'] = $result['pool'];

@@ -21,7 +21,7 @@ $base=['round'=>1,'participants'=>['u'=>member('u',11,'A'),'a'=>member('a',22,'B
 foreach ([11,22,33,44] as $id) $base['abilitySelections'][$id]=['ability'=>['nameEn'=>'Pressure']];
 function fresh(): array {
     global $pdo,$base,$stats;
-    $pdo->prepare("UPDATE trainer_pokemon SET hp_current=12,hp_base=9,will_current=4,status_condition='Sano',types='Normale',held_item_name=NULL,stats_json=?,happiness=3,battle_profile_json=NULL")->execute([$stats]);
+    $pdo->prepare("UPDATE trainer_pokemon SET species_id=NULL,hp_current=12,hp_base=9,will_current=4,status_condition='Sano',types='Normale',held_item_name=NULL,stats_json=?,happiness=3,battle_profile_json=NULL")->execute([$stats]);
     $pdo->exec('UPDATE trainer_pokemon SET hp_current=3 WHERE id=11');
     return $base;
 }
@@ -111,4 +111,115 @@ if (in_array($argv[2],['drain','all'],true)) {
     check(isset($state['pending']['thaw']),'Frozen user can submit learned Matcha Gotcha');
     foreach (['denominator'=>0,'willCost'=>1,'source'=>'manual','extra'=>true] as $key=>$value) {$bad=$bySlug['giga-drain']['profile'];$bad['mechanics'][0][$key]=$value;check(pokelar_battle_move_mechanics(json_encode($bad))===null,'Invalid drain rejected');}
     echo "PASS: all 11 drains, caps/KO/overkill, Melma/bypass, Parabolic selection, Matcha thaw and strict contract\n";
+}
+
+function scenario_cards(array $s): array {
+    $user=['hpCurrent'=>$s['userHp'] ?? 12,'hpMax'=>$s['userMaxHp'] ?? 12,'willCurrent'=>$s['userWill'] ?? 4,'willMax'=>$s['userMaxWill'] ?? 8,
+        'stats'=>['str'=>4,'dex'=>$s['userDex'] ?? 3,'vit'=>3,'spe'=>4,'ins'=>5],'happiness'=>$s['happiness'] ?? 3,
+        'weightKg'=>$s['userWeightKg'] ?? 250,'heldItemName'=>!empty($s['userHasHeldItem']) ? 'Fixture' : null,
+        'statusCondition'=>$s['userCondition'] ?? 'Sano','types'=>'Normale'];
+    $target=['hpCurrent'=>$s['targetHp'] ?? 12,'hpMax'=>$s['targetMaxHp'] ?? 12,'stats'=>['str'=>4,'dex'=>$s['targetDex'] ?? 3,'vit'=>3,'spe'=>4,'ins'=>5],
+        'weightKg'=>$s['targetWeightKg'] ?? 100,'statusCondition'=>$s['targetCondition'] ?? 'Sano','types'=>$s['targetTypes'] ?? 'Normale'];
+    $state=['effects'=>isset($s['terrain']) ? [['kind'=>'Terreno','name'=>['electric'=>'Campo Elettrico','grass'=>'Campo Erboso'][$s['terrain']]]] : []];
+    return [$user,$target,$state];
+}
+function stage_damage(array &$state,string $target,array $input=[]): array {
+    global $pdo;
+    return pokelar_battle_stage_move_roll($pdo,1,$state,['pendingId'=>'action','targetKey'=>$target,'roll'=>$input+['mode'=>'successes','successes'=>0,'pool'=>count($input['faces'] ?? [])]],'roll_damage');
+}
+if (in_array($argv[2],['damage','all'],true)) {
+    $samples=[
+        'venoshock'=>[2,['targetCondition'=>'poison']], 'brine'=>[3,['targetHp'=>4,'targetMaxHp'=>8]],
+        'acrobatics'=>[-2,['userHasHeldItem'=>true]], 'trump-card'=>[8,['userWill'=>0]],
+        'low-kick'=>[2,['targetWeightKg'=>149]], 'reversal'=>[5,['userHp'=>3]],
+        'infernal-parade'=>[2,['targetCondition'=>'burn']], 'dragon-energy'=>[-5,['userHp'=>3]],
+        'rising-voltage'=>[3,['terrain'=>'electric']], 'electro-ball'=>[3,['userDex'=>5,'targetDex'=>2]],
+        'eruption'=>[-5,['userHp'=>3]], 'facade'=>[3,['userCondition'=>'poison']], 'flail'=>[5,['userHp'=>3]],
+        'frustration'=>[2,['happiness'=>3]], 'electro-drift'=>[4,['targetTypes'=>'Acqua']], 'grass-knot'=>[2,['targetWeightKg'=>149]],
+        'bitter-malice'=>[2,['targetCondition'=>'poison']], 'barb-barrage'=>[2,['targetCondition'=>'burn']],
+        'heavy-slam'=>[3,[]], 'heat-crash'=>[3,[]], 'hard-press'=>[-5,['userHp'=>3]], 'psyblade'=>[2,['terrain'=>'electric']],
+        'crush-grip'=>[8,[]], 'hex'=>[2,['targetCondition'=>'poison']], 'wring-out'=>[-4,['targetHp'=>3]],
+        'collision-course'=>[4,[]], 'gyro-ball'=>[2,['targetDex'=>5]], 'water-spout'=>[-5,['userHp'=>3]],
+    ];
+    check(count($samples)===28,'Twenty-eight conditional moves');
+    foreach ($cases as $case) {
+        if (!str_starts_with($case['id'],'M')) continue;
+        [$user,$target,$context]=scenario_cards($case['scenario']);
+        $bonus=array_sum(pokelar_battle_mechanic_damage_dice(rules($case['slug']),$context,$user,$target));
+        check($bonus===$case['expected']['damageDice'],'Acceptance modifier '.$case['id']);
+        if (isset($case['scenario']['chanceFaces'])) {
+            $state=fresh();queue($state,$case['slug'],1);
+            $pdo->prepare('UPDATE trainer_pokemon SET status_condition=? WHERE id=22')->execute([$target['statusCondition']]);
+            $before=hp($state,22);resolve($state,[],deterministic($case['scenario']['chanceFaces']));
+            $statuses=array_map('pokelar_battle_status_key',pokelar_battle_statuses(pokelar_battle_card($pdo,$state,22)['statusCondition']));
+            check(in_array('poison',$statuses,true)===($case['id']==='M15'),'Added status roll after hit '.$case['id']);
+            check(hp($state,22)<=$before-1,'Hit and status affect only post-hit state');
+        }
+        echo 'PASS '.$case['id']."\n";
+    }
+    $pdo->exec("INSERT INTO pokemon_species(id,dex_number,name,weight_kg) VALUES(9901,'#001','Fixture U',250),(9902,'#002','Fixture T',100)");
+    $catalog=$pdo->query('SELECT id,power,damage_formula FROM moves ORDER BY id')->fetchAll();
+    foreach ($samples as $slug=>[$expected,$s]) {
+        $r=rules($slug);check(pokelar_battle_move_mechanics(json_encode($bySlug[$slug]['profile']))===$bySlug[$slug]['profile'],'Valid damage profile '.$slug);
+        [$user,$target,$context]=scenario_cards($s);$state=fresh();$state['effects']=$context['effects'];
+        foreach ([11=>$user,22=>$target] as $id=>$card) {
+            $pdo->prepare('UPDATE trainer_pokemon SET hp_current=?,hp_base=?,stats_json=?,status_condition=?,types=?,species_id=? WHERE id=?')->execute([
+                $card['hpCurrent'],$card['hpMax']-3,json_encode($card['stats']),$card['statusCondition'],$card['types'],$id===11 ? 9901 : 9902,$id]);
+        }
+        $pdo->prepare('UPDATE trainer_pokemon SET will_current=?,happiness=?,held_item_name=? WHERE id=11')->execute([$user['willCurrent'],$user['happiness'],$user['heldItemName']]);
+        $pdo->prepare('UPDATE pokemon_species SET weight_kg=? WHERE id=9902')->execute([$target['weightKg']]);
+        queue($state,$slug,1);$move=$state['pending']['action']['move'];
+        $result=pokelar_battle_damage($pdo,$state['participants']['a'],$move,['mode'=>'successes','successes'=>0],[],$state,$state['participants']['u'],['successes'=>1,'automatic'=>0,'difficulty'=>1]);
+        $details=$result['details'];check(($details['poolModifiers']['Meccanica mossa'] ?? 0)===$expected,'Live pool modifier '.$slug.' '.json_encode($details));
+        check(!isset($details['poolModifiers']['Peso']),'No duplicate legacy weight');
+        check($details['damageRoll']['pool']===min(100,max(1,$details['beforeDefense']+array_sum($details['poolModifiers'])-$details['defense'])),'Modifier applies to dice before defense '.$slug);
+    }
+    check($pdo->query('SELECT id,power,damage_formula FROM moves ORDER BY id')->fetchAll()===$catalog,'Printed Power and formulas never changed');
+    [$user,$target,$context]=scenario_cards(['targetCondition'=>'toxic']);check(array_sum(pokelar_battle_mechanic_damage_dice(rules('venoshock'),$context,$user,$target))===2,'Toxic and poison both count');
+    foreach (['Confusione','Innamoramento','Inibizione','Tentennamento','Sano','KO'] as $status) {
+        [$user,$target,$context]=scenario_cards(['userCondition'=>$status]);check(array_sum(pokelar_battle_mechanic_damage_dice(rules('facade'),$context,$user,$target))===0,'Facade excludes volatile/unrecognized states');
+    }
+    [$user,$target,$context]=scenario_cards([]);$context['combatEffects']['a']['shield']=true;check(array_sum(pokelar_battle_mechanic_damage_dice(rules('hex'),$context,$user,$target))===0,'Field flags are not status conditions');
+    unset($user['happiness']);refused(fn()=>pokelar_battle_mechanic_damage_dice(rules('frustration'),$context,$user,$target),'Missing Happiness needs Master');
+    $user['happiness']=null;refused(fn()=>pokelar_battle_mechanic_damage_dice(rules('frustration'),$context,$user,$target),'Null Happiness needs Master');
+    unset($target['weightKg']);refused(fn()=>pokelar_battle_mechanic_damage_dice(rules('low-kick'),$context,$user,$target),'Missing weight needs Master');
+    $target['weightKg']=149;$target['abilityWeight']=300;$target['abilities']=[['nameEn'=>'Heavy Metal','isActive'=>true]];
+    check(array_sum(pokelar_battle_mechanic_damage_dice(rules('low-kick'),$context,$user,$target))===4,'Effective Heavy Metal weight');
+    unset($target['abilityWeight']);refused(fn()=>pokelar_battle_mechanic_damage_dice(rules('low-kick'),$context,$user,$target),'Ability weight must be provided');
+    // Live Dex buffs must feed scalable dice, while the species/base attributes remain untouched.
+    $state=fresh();$pdo->exec('UPDATE trainer_pokemon SET hp_current=12 WHERE id=11');queue($state,'electro-ball',1);
+    $state['statEffects']['u']['dex']['up']=['amount'=>2];
+    $result=pokelar_battle_damage($pdo,$state['participants']['a'],$state['pending']['action']['move'],['mode'=>'successes','successes'=>0],[],$state,$state['participants']['u']);
+    check($result['details']['poolModifiers']['Meccanica mossa']===2,'Live Dex above target');
+    // Successive recipients recalculate intrinsic bonuses and never reuse successes outside the current pool.
+    $state=fresh();$pdo->exec('UPDATE trainer_pokemon SET hp_current=12 WHERE id=11');queue($state,'brine',0,['a','b']);unset($state['pending']['action']['damageByTarget']);
+    $pdo->exec('UPDATE trainer_pokemon SET hp_current=6 WHERE id=33');
+    refused(function() use (&$state) {stage_damage($state,'b');},'Smaller effective pool must be resolved first');
+    stage_damage($state,'a',['mode'=>'physical','faces'=>[6,6,6]]);
+    stage_damage($state,'b',['mode'=>'physical','faces'=>[1,1,1]]);
+    check($state['pending']['action']['damageByTarget']['a']['details']['poolModifiers']['Meccanica mossa']===0 &&
+        $state['pending']['action']['damageByTarget']['b']['details']['poolModifiers']['Meccanica mossa']===3,'Distinct per-target bonuses');
+    // A changed target condition can shrink a previously rolled pool: retain only the legal face prefix.
+    $state=fresh();$pdo->exec('UPDATE trainer_pokemon SET hp_current=12 WHERE id=11');queue($state,'brine',0,['a','b']);unset($state['pending']['action']['damageByTarget']);
+    $pdo->exec('UPDATE trainer_pokemon SET hp_current=6 WHERE id IN (22,33)');
+    stage_damage($state,'a',['mode'=>'physical','faces'=>[6,6,6,6,6,6]]);
+    $pdo->exec('UPDATE trainer_pokemon SET hp_current=12 WHERE id=33');
+    stage_damage($state,'b',['mode'=>'physical','faces'=>[]]);
+    $roll=$state['pending']['action']['damageByTarget']['b']['details']['damageRoll'];
+    check($roll['pool']===3 && $roll['successes']===3 && count($roll['faces'])===3,'Shrinking pool trims shared dice and successes');
+    $state=fresh();$pdo->exec('UPDATE trainer_pokemon SET hp_current=12 WHERE id=11');queue($state,'brine',0,['a','b']);unset($state['pending']['action']['damageByTarget']);
+    $pdo->exec('UPDATE trainer_pokemon SET hp_current=6 WHERE id IN (22,33)');stage_damage($state,'a',['successes'=>5]);
+    $pdo->exec('UPDATE trainer_pokemon SET hp_current=12 WHERE id=33');
+    refused(function() use (&$state) {stage_damage($state,'b',['successes'=>4]);},'No aggregate successes outside smaller pool');
+    stage_damage($state,'b',['successes'=>1]);$details=$state['pending']['action']['damageByTarget']['b']['details'];
+    check($details['independentTargetRoll'] && $details['damageRoll']['pool']===3 && $details['damageRoll']['successes']===1,'Smaller aggregate pool uses explicit recipient successes');
+    $state=fresh();$pdo->exec('UPDATE trainer_pokemon SET hp_current=12 WHERE id=11');$pdo->exec("UPDATE trainer_pokemon SET status_condition='Avvelenamento' WHERE id=22");
+    queue($state,'infernal-parade',1);unset($state['pending']['action']['damageByTarget']);$state['pending']['action']['move']['sheerForce']=true;
+    stage_damage($state,'a');check($state['pending']['action']['damageByTarget']['a']['details']['poolModifiers']['Meccanica mossa']===2,'Sheer Force retains intrinsic conditional bonus');
+    resolve($state);check(!str_contains(pokelar_battle_card($pdo,$state,22)['statusCondition'],'Scottatura'),'Sheer Force removes only additional target effects');
+    foreach ([['kind'=>'damageDice','amount'=>2,'when'=>['unknown'=>true]],['kind'=>'damageDice','amount'=>2,'when'=>['targetHpAtMostFraction'=>[1,0]]],
+        ['kind'=>'damageDiceScaled','source'=>'arbitrary','amountPerUnit'=>1,'maxMagnitude'=>5],['kind'=>'damageDiceScaled','source'=>'userMissingHp','amountPerUnit'=>1,'maxMagnitude'=>-1]] as $bad) {
+        check(pokelar_battle_move_mechanics(json_encode(['version'=>1,'mechanics'=>[$bad]]))===null,'Malformed damage contract rejected');
+    }
+    echo "PASS: all 28 live damage pools, printed data, weights, statuses, caps, missing data and per-recipient incremental dice\n";
 }

@@ -13,3 +13,13 @@ Spruzzatè può essere dichiarata da un utilizzatore congelato. Dopo una risoluz
 Ambiguità circoscritta: il pacchetto non specifica l'assorbimento del danno del Contrasto difensivo. Il resolver attuale usa un percorso distinto dal colpo diretto: si conserva tale comportamento, senza aggiungere una seconda cura o dedurre una nuova regola. Gli impatti su Sostituto, le evasioni e gli scudi non alimentano l'assorbimento. Anche l'auto-scongelamento conserva il requisito del resolver di una risoluzione non bloccata.
 
 Verifica: `python3 tests/move_mechanics_v2.py drain` su MariaDB temporaneo, solo socket; include D01–D08, R02 e tutte le 11 mosse.
+
+## Danno condizionale e scalabile (28 mosse)
+
+I bonus si applicano ai dadi prima della difesa, usando carte effettive e lo stato antecedente al colpo. Gli override sostituiscono il valore. Le quattro mosse basate sul peso usano il peso effettivo scelto con Metalleggero/Metalpesante, se attivi, e sostituiscono il precedente bonus Peso. Peso o Felicità mancanti richiedono un valore del Master, senza default inventati.
+
+Scelta terminologica esplicita: `userHasStatusAilment` considera solo gli otto stati non volatili del gestore; `targetHasStatusCondition` considera le condizioni riconosciute nelle carte del medesimo gestore, incluse quelle volatili, escludendo KO, testo sconosciuto e flag di campo. Venoshock riconosce sia poison sia toxic. Nessun problema di stato viene dedotto da scudi o altri effetti temporanei di combattimento.
+
+Le riserve e l'ordine di risoluzione si calcolano per destinatario. Se la riserva successiva si riduce dopo un cambiamento di stato, i dadi fisici/digitali conservano solo il prefisso legale. Con successi aggregati quel prefisso non è ricostruibile: il valore inserito è il risultato completo del destinatario corrente, entro la sua riserva, senza sommare successi precedenti. Nessuna modifica al generatore casuale.
+
+Verifica: `python3 tests/move_mechanics_v2.py damage`; M01–M17, tutte le 28 riserve live, dati stampati invariati, valori limite, Forzabruta e dadi incrementali per destinatario.
