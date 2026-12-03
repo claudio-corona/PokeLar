@@ -70,6 +70,21 @@ function pokelar_battle_move_mechanics(?string $json): ?array
         foreach ($profile['mechanics'] as $rule) {
             if (!is_array($rule) || !in_array($rule['kind'] ?? null, $kinds, true)) throw new DomainException('Meccanica sconosciuta.');
             if ($rule['kind'] === 'heal') pokelar_battle_validate_heal_mechanic($rule);
+            if ($rule['kind'] === 'drain' &&
+                (array_diff(array_keys($rule),['kind','recipient','numerator','denominator','rounding','source','willCost','targetSelection']) ||
+                ($rule['recipient'] ?? null) !== 'user' || ($rule['numerator'] ?? null) !== 1 ||
+                ($rule['denominator'] ?? null) !== 2 || ($rule['rounding'] ?? null) !== 'floor' ||
+                ($rule['source'] ?? null) !== 'directDamageApplied' || ($rule['willCost'] ?? null) !== 0 ||
+                (array_key_exists('targetSelection',$rule) && $rule['targetSelection'] !== 'one_resolved_target'))) {
+                throw new DomainException('Profilo assorbimento non valido.');
+            }
+            if (in_array($rule['kind'],['requiresCondition','cureCondition'],true) &&
+                (array_diff(array_keys($rule),$rule['kind'] === 'requiresCondition' ? ['kind','recipient','condition'] : ['kind','recipient','condition','timing']) ||
+                ($rule['condition'] ?? null) !== ($rule['kind'] === 'requiresCondition' ? 'sleep' : 'freeze') ||
+                ($rule['recipient'] ?? null) !== ($rule['kind'] === 'requiresCondition' ? 'resolved_target' : 'user') ||
+                ($rule['kind'] === 'cureCondition' && ($rule['timing'] ?? null) !== 'afterSuccessfulMove'))) {
+                throw new DomainException('Condizione assorbimento non valida.');
+            }
             if ($rule['kind'] === 'groundVulnerability' &&
                 (array_diff(array_keys($rule),['kind','recipient','rounds','requiresHealingActivation']) ||
                 ($rule['recipient'] ?? null) !== 'user' || ($rule['rounds'] ?? null) !== 1 ||
@@ -81,6 +96,11 @@ function pokelar_battle_move_mechanics(?string $json): ?array
             }
         }
         $heals = array_filter($profile['mechanics'],static fn(array $rule): bool => $rule['kind'] === 'heal');
+        foreach (['drain','requiresCondition','cureCondition'] as $unique) {
+            if (count(array_filter($profile['mechanics'],static fn(array $rule): bool => $rule['kind'] === $unique)) > 1) {
+                throw new DomainException('Meccanica assorbimento duplicata.');
+            }
+        }
         if (count($heals) > 1 || (!$heals && array_filter($profile['mechanics'],static fn(array $rule): bool => $rule['kind'] === 'groundVulnerability'))) {
             throw new DomainException('Attivazione curativa non valida.');
         }
