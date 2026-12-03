@@ -69,6 +69,9 @@ function pokelar_battle_move_mechanics(?string $json): ?array
             'powerOverride','repeatHitEffect','actionWillCost','repeatConditionLimit','chainReward','recordMoveSuccess'];
         foreach ($profile['mechanics'] as $rule) {
             if (!is_array($rule) || !in_array($rule['kind'] ?? null, $kinds, true)) throw new DomainException('Meccanica sconosciuta.');
+            if (in_array($rule['kind'],['repeatModifiers','powerOverride','repeatHitEffect','repeatConditionLimit','chainReward'],true)) {
+                pokelar_battle_validate_timing_rule($rule);
+            }
             if ($rule['kind'] === 'heal') pokelar_battle_validate_heal_mechanic($rule);
             if ($rule['kind'] === 'forcedCritical' && array_diff(array_keys($rule),['kind'])) {
                 throw new DomainException('Profilo critico automatico non valido.');
@@ -133,6 +136,19 @@ function pokelar_battle_move_mechanics(?string $json): ?array
         error_log('Pokelar mechanics_json: '.$e->getMessage().' Fallback legacy.');
         return null;
     }
+}
+
+function pokelar_battle_validate_timing_rule(array $rule): void
+{
+    static $contracts;
+    // Closed, typed contracts from the approved package. Object key order is immaterial.
+    $normalize = static function(mixed $value) use (&$normalize): mixed {
+        if (!is_array($value)) return $value;
+        if (!array_is_list($value)) ksort($value);
+        return array_map($normalize,$value);
+    };
+    $contracts ??= array_map($normalize,json_decode(file_get_contents(__DIR__.'/battle-timing-contracts.json'),true,flags:JSON_THROW_ON_ERROR)['rules']);
+    if (!in_array($normalize($rule),$contracts,true)) throw new DomainException('Contratto temporale non supportato o incompleto.');
 }
 
 function pokelar_battle_validate_heal_mechanic(array $rule): void

@@ -1,0 +1,89 @@
+{
+  "rules": [
+    {
+      "kind": "repeatHitEffect",
+      "scope": "each_hit"
+    },
+    {
+      "kind": "repeatModifiers",
+      "hits": [
+        {
+          "attempt": 5,
+          "priorSuccessfulHits": 4,
+          "damageDice": 1
+        }
+      ]
+    },
+    {
+      "kind": "powerOverride",
+      "power": 2,
+      "condition": {
+        "kind": "moveUsedThisRound",
+        "slug": "defense-curl"
+      }
+    },
+    {
+      "kind": "repeatConditionLimit",
+      "condition": "flinch",
+      "chanceDice": 3,
+      "maxAppliedPerChain": 1
+    },
+    {
+      "kind": "chainReward",
+      "successfulHits": 5,
+      "effect": {
+        "kind": "statGroup",
+        "recipient": "user",
+        "effects": [
+          {
+            "kind": "stat",
+            "stat": "dex",
+            "amount": 1
+          },
+          {
+            "kind": "stat",
+            "stat": "defense",
+            "amount": -1
+          }
+        ]
+      }
+    },
+    {
+      "kind": "repeatModifiers",
+      "hits": [
+        {
+          "attempt": 2,
+          "damageDice": 1,
+          "accuracyPenalty": 1
+        },
+        {
+          "attempt": 3,
+          "damageDice": 2,
+          "accuracyPenalty": 2
+        }
+      ]
+    },
+    {
+      "kind": "repeatModifiers",
+      "hits": [
+        {
+          "attempt": 3,
+          "damageDice": 1
+        }
+      ]
+    },
+    {
+      "kind": "chainReward",
+      "successfulHits": 3,
+      "effect": {
+        "kind": "grantMoveProperty",
+        "property": "highCritical",
+        "categories": [
+          "physical",
+          "special"
+        ],
+        "duration": "scene"
+      }
+    }
+  ]
+}

@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/battle_will.php';
 require_once __DIR__ . '/battle_move_profiles.php';
+require_once __DIR__ . '/battle_move_timing.php';
 require_once __DIR__ . '/battle_ability_selection.php';
 require_once __DIR__ . '/battle_rules.php';
 require_once __DIR__ . '/battle_effects.php';
@@ -1397,6 +1398,7 @@ function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $p
         throw new DomainException('L’azione da contrastare non è più in attesa.');
     }
     $moveRules = $move ? pokelar_item_move_rules(pokelar_battle_move_rules($pdo,$move),$move,$pokemon ?? []) : [];
+    if ($move && $kind==='move') $move += pokelar_battle_chain_context($state,$participant['key'],$move,$targets);
     if ($move) $moveRules = pokelar_battle_reaction_with_ability($moveRules,
         pokelar_battle_effective_move($state,$move,$moveRules,$pokemon ?? []),$pokemon ?? []);
     $chargeState = $state['combatEffects'][$participant['key']]['charge'] ?? null;
@@ -1823,6 +1825,7 @@ function pokelar_battle_damage(PDO $pdo, array $victim, array $move, array $roll
         $modifiers += pokelar_battle_damage_effect_dice($state,$source ?? [],$move,$rules,
             $attacker ?? []);
         $modifiers += pokelar_battle_mechanic_damage_dice($rules,$state,$attacker ?? [],$pokemon);
+        $modifiers['Sequenza'] = pokelar_battle_repeat_modifier($rules,$move)['damageDice'];
         if ($source && pokelar_battle_infatuated($state,$source['key'],$victim['key'])) $modifiers['critical'] = 0;
         $modifiers['situational'] = pokelar_battle_int($rollInput['situational'] ?? 0,-50,50);
         $technician = pokelar_battle_technician_dice($pdo,$move,$attacker ?? []);
@@ -2046,6 +2049,7 @@ function pokelar_battle_accuracy(mixed $input, int $minimum, array &$state, ?arr
         pokelar_battle_has_ability($vitals ?? [],'hustle','tuttafretta');
     $printedPenalty = ($state['combatEffects'][$participant['key'] ?? '']['noGuardRound'] ?? null) === $state['round'] ?
         0 : pokelar_battle_printed_accuracy_penalty($state,$rules,$vitals ?? []);
+    $printedPenalty += pokelar_battle_repeat_modifier($rules,$move)['accuracyPenalty'];
     $penalty = $shieldPenalty + (int) $hustle + $printedPenalty + ($move['targetAccuracyPenalty'] ?? 0);
     if (pokelar_battle_has_ability($vitals ?? [],'keen-eye','sguardofermo')) $penalty = 0;
     if ($penalty && empty($roll['chanceDie'])) {
@@ -2133,6 +2137,7 @@ function pokelar_battle_resolve(PDO $pdo, array &$state, array $body, string $st
         'note'=>pokelar_battle_text($body['note'] ?? '',1000),'roll'=>$pending['roll'] ?? null];
     if (empty($body['public'])) $entry['public'] = false;
     if ($decision === 'cancel') return $entry;
+    if ($move) pokelar_battle_chain_attempt($state,$pending,pokelar_battle_move_rules($pdo,$pending['move']));
     if ($chargeStart) {
         if (empty($pending['roll']['passed'])) return $entry;
         $actions = (int)($chargeRule['chargeActions'] ?? 1);
@@ -2659,7 +2664,7 @@ function pokelar_battle_resolve(PDO $pdo, array &$state, array $body, string $st
             $entry['details']['addedEffects'] = pokelar_battle_resolve_profile($pdo,$state,$pending,$moveRules,$source,$victim,$profileRoller);
             if (isset($state['pending'][$id])) $state['pending'][$id]['profileResolved'] = $pending['profileResolved'];
         }
-        $effect = empty($moveRules['addedProfile']) ? pokelar_battle_extra_status($pdo,$state,$pending['move'],$victim,$source ?? [],null,$profileRoller) : [];
+        $effect = empty($moveRules['addedProfile']) && !pokelar_battle_mechanics($moveRules,'repeatConditionLimit') ? pokelar_battle_extra_status($pdo,$state,$pending['move'],$victim,$source ?? [],null,$profileRoller) : [];
         if (empty($moveRules['addedProfile']) && $source && pokelar_battle_status_key($effect['condition'] ?? '')!=='flinch') {
             $holder=pokelar_battle_card($pdo,$state,$source['pokemonId']);
             $groups=pokelar_item_added_groups([],$holder ?? [],$pending['move']);
@@ -2751,6 +2756,10 @@ function pokelar_battle_resolve(PDO $pdo, array &$state, array $body, string $st
         }
         $entry['actionCost'] = $cost;
         $entry['countsAction'] = $cost > 0;
+    }
+    if ($move && !$shield && $source && $victim &&
+        (pokelar_battle_is_support($pending['move']) || ($entry['applied']['delta'] ?? 0)<0)) {
+        $entry['details']['chain']=pokelar_battle_chain_hit($pdo,$state,$pending,$moveRules,$source,$victim,$profileRoller);
     }
     pokelar_battle_validate_official_lineup($state);
     return $entry;

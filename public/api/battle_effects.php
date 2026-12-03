@@ -1185,6 +1185,13 @@ function pokelar_battle_damage_base(array $state, array $move, array $rules, arr
         $power = 0;
     }
     $base=pokelar_battle_formula_pool($formula,$attacker,$power);
+    foreach (pokelar_battle_mechanics($rules,'powerOverride') as $override) {
+        foreach ($state['participants'] as $key=>$participant) if (($participant['pokemonId'] ?? null)===($attacker['dbId'] ?? null) &&
+            ($state['combatEffects'][$key]['recordedMoves'][$override['condition']['slug']] ?? null)===$state['round']) {
+            if ($base!==null && is_numeric($power)) $base+=$override['power']-(int)$power;
+            break;
+        }
+    }
     if ($base!==null && !str_contains(pokelar_slug((string)$formula),'potenza') && !str_contains(pokelar_slug((string)$formula),'power')) $base+=($rules['heldPowerDelta'] ?? 0);
     return $base;
 }
@@ -1892,6 +1899,7 @@ function pokelar_battle_card(PDO $pdo, array $state, int $id): ?array
     }
     foreach ($state['participants'] as $key=>$participant) {
         if (($participant['pokemonId'] ?? null) !== $id) continue;
+        if (!empty($state['combatEffects'][$key]['highCriticalScene'])) $pokemon['_battleHighCritical']=true;
         $weight = $state['combatEffects'][$key]['abilityWeight'] ?? null;
         if ($weight) $pokemon['abilityWeight'] = $weight['kg'];
         if (($state['combatEffects'][$key]['groundVulnerableUntil'] ?? -1) >= ($state['round'] ?? 0)) $pokemon['_battleGroundVulnerable'] = true;

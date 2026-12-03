@@ -102,7 +102,7 @@ function pokelar_battle_damage_bonuses(array $move, array $rules, array $pokemon
 {
     $type = pokelar_type_key((string) ($move['type'] ?? ''));
     $properties = pokelar_slug((string) ($rules['properties_text'] ?? ''));
-    $highCritical = preg_match('/critico-(elevato|facilitato)|high-critical/', $properties) ||
+    $highCritical = !empty($pokemon['_battleHighCritical']) || preg_match('/critico-(elevato|facilitato)|high-critical/', $properties) ||
         pokelar_item_held_bonus($pokemon,'highCritical',$move,$rules)>0;
     $margin = ($highCritical ? 2 : 3) - (int) pokelar_battle_has_ability($pokemon,'super-luck','supersorte');
     if (pokelar_battle_is_support($move) || !isset($accuracy['successes'])) return ['stab'=>0,'critical'=>0];
