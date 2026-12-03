@@ -2597,26 +2597,10 @@ function pokelar_battle_resolve(PDO $pdo, array &$state, array $body, string $st
             $state['healing'][$victim['key']] = empty($usedRule['full']) ? $total : max(3,$total);
             $entry['details']['healing'] = $actual;
         }
-        if ($move && !$shield && $source && $damage > 0 && ($ongoing = pokelar_battle_mechanics($moveRules,'ongoingDamage')[0] ?? null)) {
-            // Only profiles whose stacking policy is deterministic are automatic.  Magmaclisma
-            // remains a Master decision, exactly as declared by its profile.
-            $record = $state['combatEffects'][$victim['key']]['ongoingDamage'] ?? null;
-            if (($ongoing['stackPolicy'] ?? '') === 'first_source' && !$record) {
-                $state['combatEffects'][$victim['key']]['ongoingDamage'] = [
-                    'sourceKey'=>$source['key'],'move'=>$moveRules['slug'] ?? '', 'dice'=>(int)($ongoing['dice'] ?? 2),
-                    'remaining'=>(int)($ongoing['durationRounds'] ?? 4),'damageType'=>$ongoing['damageType'] ?? 'typeless',
-                    'extraFlatDamage'=>$ongoing['extraFlatDamage'] ?? null,
-                ];
-                foreach (($ongoing['block']['recipients'] ?? []) as $recipient) {
-                    $blocked = $recipient === 'user' ? $source : $victim;
-                    $blockKey = 'ongoing-block:'.$blocked['key'].':'.$source['key'].':'.($moveRules['slug'] ?? '');
-                    $state['effects'][$blockKey] = ['key'=>$blockKey,'kind'=>'Blocco','name'=>$moveRules['name_it'] ?? 'Blocco',
-                        'rounds'=>(int)($ongoing['block']['durationRounds'] ?? 4),'team'=>$blocked['team'],'protectedKey'=>$blocked['key'],'secret'=>false];
-                }
-                $entry['details']['ongoingDamage'] = 'Danno continuato · '.($ongoing['durationRounds'] ?? 4).' round';
-            } elseif (($ongoing['stackPolicy'] ?? '') === 'master_decision') {
-                $entry['details']['ongoingDamage'] = 'Il Master decide l’interazione con il Danno continuato esistente.';
-            }
+        if($move && !$shield && $source && empty($body['skipAdditionalEffects']) &&
+            ($stagedDamage['details']['effect'] ?? null)!==null && empty($stagedDamage['details']['allyProtection'])) {
+            $ongoingMessage=pokelar_battle_ongoing_hit($state,$moveRules,$source,$victim);
+            if($ongoingMessage!=='') $entry['details']['ongoingDamage']=$ongoingMessage;
         }
         if ($move && !$shield && $source && $source['key'] !== $victim['key'] && !empty($source['pokemonId']) &&
             (!$stagedDamage || $stagedDamage['details']['effect'] !== null || $hitImmunity !== null)) {

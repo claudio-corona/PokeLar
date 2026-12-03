@@ -238,6 +238,75 @@
       "recipient": "resolved_target",
       "amount": 1,
       "durationRounds": 1
+    },
+    {
+      "kind": "ongoingDamage",
+      "dice": 2,
+      "damageType": "typeless",
+      "durationRounds": 4,
+      "ignoreDefense": true,
+      "stackPolicy": "first_source",
+      "tick": "end_round",
+      "block": {
+        "recipients": [
+          "resolved_target"
+        ],
+        "durationRounds": 4
+      },
+      "evadeDifficulty": "master_choice"
+    },
+    {
+      "kind": "ongoingDamage",
+      "dice": 2,
+      "damageType": "typeless",
+      "durationRounds": 4,
+      "ignoreDefense": true,
+      "stackPolicy": "first_source",
+      "tick": "end_round"
+    },
+    {
+      "kind": "ongoingDamage",
+      "dice": 2,
+      "damageType": "typeless",
+      "durationRounds": 4,
+      "ignoreDefense": true,
+      "stackPolicy": "first_source",
+      "tick": "end_round",
+      "extraFlatDamage": {
+        "types": [
+          "steel",
+          "water"
+        ],
+        "amount": 1
+      },
+      "directTypeRule": {
+        "types": [
+          "steel",
+          "water"
+        ],
+        "effect": "super_effective"
+      }
+    },
+    {
+      "kind": "ongoingDamage",
+      "dice": 2,
+      "damageType": "typeless",
+      "durationRounds": 4,
+      "ignoreDefense": true,
+      "stackPolicy": "first_source",
+      "tick": "end_round",
+      "block": {
+        "recipients": [
+          "user",
+          "resolved_target"
+        ],
+        "durationRounds": 4
+      },
+      "evadeDifficulty": "master_choice"
+    },
+    {
+      "kind": "recordMoveSuccess",
+      "duration": "round"
     }
   ]
 }

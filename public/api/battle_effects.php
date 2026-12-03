@@ -54,6 +54,9 @@ function pokelar_battle_attack_effect(array $move, array $target, array $attacke
     if (!$roostGround && pokelar_item_held_bonus($target,'typeImmunity',$move,$rules)) { $immunity='Strumento tenuto'; return null; }
     $modifier = pokelar_type_modifier((string) ($move['type'] ?? ''),(string) ($target['types'] ?? ''),
         $target['battleProfile']['typeOverrides'] ?? []);
+    foreach(pokelar_battle_mechanics($rules,'ongoingDamage') as $timed) if($modifier!==null && !empty($timed['directTypeRule'])) {
+        foreach($timed['directTypeRule']['types'] as $targetType) if(pokelar_battle_has_type($target,$targetType)) {$modifier=1;break;}
+    }
     if ($modifier === null && in_array($type,['normal','fighting'],true) &&
         pokelar_battle_has_ability($attacker,'scrappy','nervisaldi','mind-s-eye','occhio-interiore') && pokelar_battle_has_type($target,'ghost')) {
         if (pokelar_battle_has_ability($attacker,'mind-s-eye','occhio-interiore')) {

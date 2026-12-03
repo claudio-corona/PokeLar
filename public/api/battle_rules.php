@@ -387,9 +387,10 @@ function pokelar_battle_apply_status(PDO $pdo, array &$state, string $key, array
     return $applied;
 }
 
-function pokelar_battle_end_round_effects(PDO $pdo, array &$state): array
+function pokelar_battle_end_round_effects(PDO $pdo, array &$state, ?callable $ongoingRoller = null): array
 {
     $results = [];
+    pokelar_battle_timing_cleanup($pdo,$state);
     $badDreams = pokelar_battle_field_has_ability($pdo,$state,'bad-dreams','sogniamari');
     foreach ($state['participants'] as $key => $participant) {
         if (empty($participant['active']) || empty($participant['pokemonId'])) continue;
@@ -400,19 +401,8 @@ function pokelar_battle_end_round_effects(PDO $pdo, array &$state): array
         $damage = [];
         $healing = 0;
         $cures = [];
-        $ongoing = $state['combatEffects'][$key]['ongoingDamage'] ?? null;
-        if ($ongoing && (int)($ongoing['remaining'] ?? 0) > 0) {
-            if (pokelar_battle_manual_damage_allowed($pokemon,'ongoing')) {
-                $roll = pokelar_battle_roll(['mode'=>'digital','pool'=>max(0,(int)($ongoing['dice'] ?? 2)), 'formula'=>'Danno continuato']);
-                $amount = $roll['successes'];
-                $types = $ongoing['extraFlatDamage']['types'] ?? [];
-                if ($types && array_intersect($types, array_map('pokelar_type_key',preg_split('/[\s\/,;|]+/u',(string)($pokemon['types'] ?? ''),-1,PREG_SPLIT_NO_EMPTY)))) {
-                    $amount += (int)($ongoing['extraFlatDamage']['amount'] ?? 0);
-                }
-                if ($amount) $damage['Danno continuato'] = $amount;
-            }
-            if (--$state['combatEffects'][$key]['ongoingDamage']['remaining'] <= 0) unset($state['combatEffects'][$key]['ongoingDamage']);
-        }
+        $ongoingRoll=pokelar_battle_ongoing_tick($state,$participant,$pokemon,$ongoingRoller);
+        if($ongoingRoll && $ongoingRoll['amount']) $damage['Danno continuato']=$ongoingRoll['amount'];
         $poisonHeal = pokelar_battle_has_ability($pokemon,'poison-heal','velencura');
         foreach (array_unique(array_map('pokelar_battle_status_key',pokelar_battle_statuses((string) $pokemon['statusCondition']))) as $kind) {
             if ($poisonHeal && in_array($kind,['poison','toxic'],true)) {
@@ -474,8 +464,8 @@ function pokelar_battle_end_round_effects(PDO $pdo, array &$state): array
                 !in_array(pokelar_battle_status_key($label),$cures,true));
             pokelar_battle_apply_status($pdo,$state,$key,$pokemon,implode(', ',$labels));
         }
-        if ($damage || $healing || $cures) $results[] = [
-            'key'=>$key, 'name'=>$participant['name'], 'effects'=>$damage,'healing'=>$healing,'cures'=>$cures,
+        if ($damage || $healing || $cures || $ongoingRoll) $results[] = [
+            'key'=>$key, 'name'=>$participant['name'], 'effects'=>$damage,'healing'=>$healing,'cures'=>$cures,'ongoingRoll'=>$ongoingRoll['roll'] ?? null,
             'applied'=>pokelar_battle_apply_hp($pdo,$participant['pokemonId'],(isset($damage['Ultimotocco']) ? 0 : $healing)-array_sum($damage),$state),
         ];
     }

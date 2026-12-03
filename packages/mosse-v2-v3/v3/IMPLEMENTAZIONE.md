@@ -27,3 +27,13 @@ Scelta esplicita sul colpo: un contatto con effetto valido genera debito anche a
 Fragortempo addebita 1 Volontà alla dichiarazione valida di ogni azione tentata, anche se il tiro fallisce. Con Volontà insufficiente il tentativo è rifiutato. La durata di un round include quello di applicazione, come i campi con durata del resolver: il costo scade al successivo round, senza modificare il massimo Volontà. Una dichiarazione annullata dopo il tentativo non rimborsa il costo.
 
 Verifica: `python3 tests/move_timing_v3.py recharge`, tutti i dieci profili e R01–R05, inclusi accumulo, sostituzione con nuova chiave, costo prima dell'esito e scadenza.
+
+## Danno continuato, Blocco e Ricciolscudo
+
+Dieci profili installano Danno continuato; Ricciolscudo usa il gestore v1 e la registrazione di successo. Il tick usa due dadi senza tipo e nessuna Difesa, una volta per round anche dopo ricaricamento dello stato. Il round di applicazione conta come primo dei quattro: il quarto tick conclude l'effetto. La prima fonte non viene sommata, sostituita o rinnovata. Un Blocco di una seconda mossa resta indipendente; Tenaglia collega entrambi i partecipanti, Pietrattacco non blocca nessuno. La difficoltà di Schivata non viene aumentata senza scelta Master.
+
+Salt Cure rende il colpo diretto superefficace contro Acqua o Acciaio, una sola volta anche per il doppio tipo; il tick aggiunge un danno, non un dado. Rimangono attive le immunità e le regole del motore: Magicscudo permette il Danno continuato; Magidifesa conserva il trattamento della fonte senza tipo.
+
+KO o ritiro del destinatario e fine scena rimuovono l'effetto e i Blocchi collegati. Il richiamo della sola fonte non ha una regola completa nel pacchetto: si conserva la durata della prima fonte già registrata, senza rinnovi o trasferimenti; eventuale interruzione per quel caso resta una decisione Master. Il ritorno del destinatario non ricrea un effetto rimosso. I debiti di ricarica, distinti da questi effetti, restano invece dovuti al rientro e si cancellano a fine scena.
+
+Verifica: `python3 tests/move_timing_v3.py ongoing`, tutti gli undici profili della famiglia e D01–D08.

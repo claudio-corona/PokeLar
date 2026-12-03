@@ -69,7 +69,7 @@ function pokelar_battle_move_mechanics(?string $json): ?array
             'powerOverride','repeatHitEffect','actionWillCost','repeatConditionLimit','chainReward','recordMoveSuccess'];
         foreach ($profile['mechanics'] as $rule) {
             if (!is_array($rule) || !in_array($rule['kind'] ?? null, $kinds, true)) throw new DomainException('Meccanica sconosciuta.');
-            if (in_array($rule['kind'],['repeatModifiers','powerOverride','repeatHitEffect','repeatConditionLimit','chainReward','charge','recharge','actionWillCost'],true)) {
+            if (in_array($rule['kind'],['repeatModifiers','powerOverride','repeatHitEffect','repeatConditionLimit','chainReward','charge','recharge','actionWillCost','ongoingDamage','recordMoveSuccess'],true)) {
                 pokelar_battle_validate_timing_rule($rule);
             }
             if ($rule['kind'] === 'heal') pokelar_battle_validate_heal_mechanic($rule);
@@ -123,9 +123,10 @@ function pokelar_battle_move_mechanics(?string $json): ?array
             }
         }
         $heals = array_filter($profile['mechanics'],static fn(array $rule): bool => $rule['kind'] === 'heal');
-        foreach (['drain','requiresCondition','cureCondition'] as $unique) {
+        foreach (['drain','requiresCondition','cureCondition','charge','recharge','ongoingDamage','repeatModifiers','powerOverride',
+            'repeatHitEffect','actionWillCost','repeatConditionLimit','chainReward','recordMoveSuccess','forcedCritical'] as $unique) {
             if (count(array_filter($profile['mechanics'],static fn(array $rule): bool => $rule['kind'] === $unique)) > 1) {
-                throw new DomainException('Meccanica assorbimento duplicata.');
+                throw new DomainException('Meccanica duplicata.');
             }
         }
         if (count($heals) > 1 || (!$heals && array_filter($profile['mechanics'],static fn(array $rule): bool => $rule['kind'] === 'groundVulnerability'))) {

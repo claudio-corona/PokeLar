@@ -112,11 +112,21 @@ function pokelar_battle_charge_on_hit(PDO $pdo,array &$state,array $attacker,arr
 
 function pokelar_battle_timing_cleanup(PDO $pdo,array &$state): void
 {
-    foreach ($state['participants'] as $key=>$participant) {
-        if (empty($state['combatEffects'][$key]['charge'])) continue;
+    $ended=!empty($state['sceneEnded']);$inactive=[];
+    if($ended) unset($state['rechargeDebts']);
+    foreach($state['participants'] as $key=>$participant) {
         $card=!empty($participant['pokemonId']) ? pokelar_battle_card($pdo,$state,$participant['pokemonId']) : null;
-        if (empty($participant['active']) || ($card['hpCurrent'] ?? 0)<=0) unset($state['combatEffects'][$key]['charge']);
+        if($ended || empty($participant['active']) || ($card['hpCurrent'] ?? 0)<=0) {
+            $inactive[$key]=true;
+            unset($state['combatEffects'][$key]['charge'],$state['combatEffects'][$key]['ongoingDamage']);
+        }
+        if($ended) unset($state['combatEffects'][$key]['moveChains'],$state['combatEffects'][$key]['recordedMoves'],
+            $state['combatEffects'][$key]['highCriticalScene'],$state['combatEffects'][$key]['actionWillCost']);
+        if(($state['combatEffects'][$key]['actionWillCost']['untilRound'] ?? PHP_INT_MAX)<$state['round']) unset($state['combatEffects'][$key]['actionWillCost']);
+        foreach($state['combatEffects'][$key]['moveChains'] ?? [] as $token=>$chain) if(!str_starts_with($token,$state['round'].':')) unset($state['combatEffects'][$key]['moveChains'][$token]);
     }
+    foreach($state['effects'] ?? [] as $id=>$effect) if(!empty($effect['timingBlock']) &&
+        ($ended || ($effect['untilRound'] ?? PHP_INT_MAX)<$state['round'] || isset($inactive[$effect['linkedTarget']]) || isset($inactive[$effect['protectedKey']]))) unset($state['effects'][$id]);
 }
 
 function pokelar_battle_recharge_due(array $state,array $participant): int
@@ -155,4 +165,37 @@ function pokelar_battle_action_will_cost(PDO $pdo,array &$state,array $participa
     $will=$vitals['willCurrent']-$cost['amount'];
     $pdo->prepare('UPDATE trainer_pokemon SET will_current=? WHERE id=?')->execute([$will,$participant['pokemonId']]);
     $state['will'][$participant['key']]['spentLast']=$will===0;
+}
+
+function pokelar_battle_ongoing_hit(array &$state,array $rules,array $source,array $target): string
+{
+    $rule=pokelar_battle_mechanics($rules,'ongoingDamage')[0] ?? null;if(!$rule) return '';
+    if(empty($state['combatEffects'][$target['key']]['ongoingDamage'])) $state['combatEffects'][$target['key']]['ongoingDamage']=[
+        'sourceKey'=>$source['key'],'move'=>$rules['slug'],'dice'=>$rule['dice'],'remaining'=>$rule['durationRounds'],
+        'damageType'=>$rule['damageType'],'extraFlatDamage'=>$rule['extraFlatDamage'] ?? null];
+    // Blocking is independent of the first-source policy for periodic damage.
+    foreach($rule['block']['recipients'] ?? [] as $recipient) {
+        $blocked=$recipient==='user' ? $source : $target;
+        $id='ongoing-block:'.$blocked['key'].':'.$source['key'].':'.$rules['slug'];
+        $state['effects'][$id] ??= ['key'=>$id,'kind'=>'Blocco','name'=>$rules['name_it'],'rounds'=>$rule['block']['durationRounds'],
+            'team'=>$blocked['team'],'protectedKey'=>$blocked['key'],'linkedTarget'=>$target['key'],'timingBlock'=>true,
+            'untilRound'=>$state['round']+$rule['block']['durationRounds']-1,'secret'=>false];
+    }
+    return 'Danno continuato · prima fonte conservata; Blocco indipendente';
+}
+
+function pokelar_battle_ongoing_tick(array &$state,array $participant,array $pokemon,?callable $roller=null): ?array
+{
+    $key=$participant['key'];$record=$state['combatEffects'][$key]['ongoingDamage'] ?? null;
+    if(!$record || $record['remaining']<=0 || ($record['lastTickRound'] ?? null)===$state['round']) return null;
+    $state['combatEffects'][$key]['ongoingDamage']['lastTickRound']=$state['round'];
+    $input=['mode'=>'digital','pool'=>$record['dice'],'formula'=>'Danno continuato'];
+    if($roller) {$input['mode']='physical';$input['faces']=$roller($record['dice']);}
+    $roll=pokelar_battle_roll($input);$amount=0;
+    if(pokelar_battle_manual_damage_allowed($pokemon,'ongoing')) {
+        $amount=$roll['successes'];
+        foreach($record['extraFlatDamage']['types'] ?? [] as $type) if(pokelar_battle_has_type($pokemon,$type)) {$amount+=$record['extraFlatDamage']['amount'];break;}
+    }
+    if(--$state['combatEffects'][$key]['ongoingDamage']['remaining']===0) unset($state['combatEffects'][$key]['ongoingDamage']);
+    return ['amount'=>$amount,'roll'=>$roll];
 }
