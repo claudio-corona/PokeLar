@@ -31,3 +31,11 @@ Alitogelido, Prestigiafiore e Tempestretta usano `pokelar_battle_forced_critical
 Il comando backend `roll_damage` può specificare `declineCritical: true` prima del primo tiro di danno. La rinuncia è salvata nell'azione, vale anche per i destinatari successivi e non viene annullata da una nuova conferma. Non sono stati aggiunti controlli all'interfaccia.
 
 Verifica: `python3 tests/move_mechanics_v2.py critical`; C01–C03 e matrice delle tre mosse con Cecchino, Spietatezza, protezioni, rinuncia persistente e precisione fallita.
+
+## Verifica finale e SQL
+
+`python3 tests/move_mechanics_v2.py all` esegue e verifica l'elenco completo dei 40 ID di accettazione: H01–H09, D01–D08, M01–M17, C01–C03, R01–R03. Richiama i test di regressione delle cure e i relativi flussi HTTP, sempre con MariaDB temporaneo configurato con `--skip-networking`. Il regressore R01 conserva Contraccolpo e la Scottatura III preesistenti di Fuococarica; R02 verifica che l'assorbimento non possa essere risolto due volte.
+
+Gli SQL del pacchetto v2 sono compatibili con il contratto definitivo `mechanics_json` version 1 e non richiedono modifiche dei dati. Sul database isolato sono verificati: schema additivo ripetibile, anteprima senza scritture, doppio flag di compatibilità, 54 profili meccaniche e 4 gruppi v1 aggiuntivi, riesecuzione senza modifiche, blocco globale per identità incongruente o profilo differente, vincolo JSON e conservazione dei 211 profili v1 originali. I flag dei file SQL restano a zero. Il seed v3 non viene applicato.
+
+Build locale verificata con `npm run build`. Nessun SQL su produzione, merge su main o deploy eseguito. Selezione abilità e interfaccia preservate.

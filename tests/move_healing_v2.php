@@ -88,11 +88,21 @@ foreach (json_decode(file_get_contents(__DIR__.'/../packages/mosse-v2-v3/v2/05_t
     if (isset($s['userAbility'])) $state['abilitySelections'][11]['ability']=['nameEn'=>$s['userAbility']];
     if (isset($s['weather'])) $state['effects'][]=['kind'=>'Meteo','name'=>['sun'=>'Sole cocente','rain'=>'Pioggia'][$s['weather']]];
     if (isset($s['terrain'])) $state['effects'][]=['kind'=>'Terreno','name'=>'Campo Erboso'];
-    if ($case['id']==='H08') { rejected($state); continue; }
+    $pdo->prepare('UPDATE trainer_pokemon SET hp_current=?,hp_base=?,will_current=? WHERE id=11')->execute([$s['hp'] ?? 2,($s['maxHp'] ?? 14)-3,$s['will'] ?? 4]);
+    $pdo->prepare('UPDATE trainer_pokemon SET hp_current=?,hp_base=? WHERE id=22')->execute([$s['targetHp'] ?? 2,($s['targetMaxHp'] ?? 14)-3]);
+    if ($case['id']==='H08') { rejected($state); echo 'PASS '.$case['id']."\n"; continue; }
+    if (!empty($s['groundImmune'])) $pdo->exec("UPDATE trainer_pokemon SET types='Volante' WHERE id=11");
     $entry=resolve_heal($state,empty($s['accuracyPassed']) ? ['decision'=>'fail'] : []);
     $hp=$expected['targetHp'] ?? $expected['hp'] ?? (2+($expected['ordinaryHeal'] ?? 0));
     check(pokelar_battle_card($pdo,$state,$state['participants'][$target]['pokemonId'])['hpCurrent']===$hp,'Acceptance '.$case['id']);
     check(pokelar_battle_card($pdo,$state,11)['willCurrent']===($expected['will'] ?? 3),'Acceptance Will '.$case['id']);
+    if (isset($expected['healedRound'])) check(($state['healing'][$target] ?? 0)===$expected['healedRound'],'Acceptance round counter '.$case['id']);
+    if ($case['id']==='H09') {
+        check(pokelar_battle_ground_immune(pokelar_battle_card($pdo,$state,11))===$expected['groundImmuneDuringEffect'],'Acceptance Roost immunity during effect');
+        $state['round']++;
+        check(pokelar_battle_ground_immune(pokelar_battle_card($pdo,$state,11))===$expected['groundImmuneAfterExpiry'],'Acceptance Roost immunity after expiry');
+    }
+    echo 'PASS '.$case['id']."\n";
     if (isset($expected['ordinaryHealRemaining'])) check(max(0,3-($state['healing'][$target] ?? 0))===$expected['ordinaryHealRemaining'],'Complete closes allowance');
 }
 echo "PASS: acceptance H01-H09, R03\n";

@@ -2592,8 +2592,12 @@ function pokelar_battle_resolve(PDO $pdo, array &$state, array $body, string $st
             if ($hitAbilities) $entry['details']['effectMessages'] = [...($entry['details']['effectMessages'] ?? []),...$hitAbilities];
             $damageDealt = max(0,-$entry['applied']['delta']);
             $drain = pokelar_battle_mechanics($moveRules,'drain')[0] ?? null;
-            $drainsTarget = !$drain || ($drain['targetSelection'] ?? '') !== 'one_resolved_target' ||
-                (($pending['drainTarget'] ?? null) === $victim['key'] && empty($pending['drainApplied']));
+            $drainsTarget = $drain ? (($drain['targetSelection'] ?? '') !== 'one_resolved_target' ||
+                (($pending['drainTarget'] ?? null) === $victim['key'] && empty($pending['drainApplied']))) :
+                (($moveRules['slug'] ?? '') !== 'parabolic-charge' || (!empty($body['drainTarget']) && empty($pending['drainTarget'])));
+            if (!$drain && ($moveRules['slug'] ?? '') === 'parabolic-charge' && $drainsTarget && isset($state['pending'][$id])) {
+                $state['pending'][$id]['drainTarget'] = $victim['key'];
+            }
             $ooze = $drainsTarget && $source['team'] !== $victim['team'] ?
                 pokelar_battle_liquid_ooze($pdo,$state,$source,$targetCard,$moveRules,$damageDealt) : null;
             if ($drain && $drainsTarget && $damageDealt > 0 && $source['pokemonId']) {
@@ -2655,7 +2659,7 @@ function pokelar_battle_resolve(PDO $pdo, array &$state, array $body, string $st
             $entry['details']['addedEffects'] = pokelar_battle_resolve_profile($pdo,$state,$pending,$moveRules,$source,$victim,$profileRoller);
             if (isset($state['pending'][$id])) $state['pending'][$id]['profileResolved'] = $pending['profileResolved'];
         }
-        $effect = empty($moveRules['addedProfile']) ? pokelar_battle_extra_status($pdo,$state,$pending['move'],$victim,$source ?? []) : [];
+        $effect = empty($moveRules['addedProfile']) ? pokelar_battle_extra_status($pdo,$state,$pending['move'],$victim,$source ?? [],null,$profileRoller) : [];
         if (empty($moveRules['addedProfile']) && $source && pokelar_battle_status_key($effect['condition'] ?? '')!=='flinch') {
             $holder=pokelar_battle_card($pdo,$state,$source['pokemonId']);
             $groups=pokelar_item_added_groups([],$holder ?? [],$pending['move']);

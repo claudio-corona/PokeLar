@@ -106,6 +106,11 @@ if (in_array($argv[2],['drain','all'],true)) {
     $state=fresh();queue($state,'giga-drain',4);$state['combatEffects']['a']['shield']=['name'=>'Protezione','round'=>1];resolve($state);check(hp($state)===3,'No drain through shield');
     $state=fresh();queue($state,'matcha-gotcha',4);$pdo->exec("UPDATE trainer_pokemon SET status_condition='Congelamento, Paralisi' WHERE id=11");resolve($state,['skipAdditionalEffects'=>true]);
     check(pokelar_battle_card($pdo,$state,11)['statusCondition']==='Paralisi','Own thaw survives waived target effects');
+    $state=fresh();$pdo->exec('UPDATE moves SET mechanics_json=NULL WHERE id=192');$pdo->exec('UPDATE trainer_pokemon SET hp_current=8 WHERE id=11');
+    ability($state,22,'Liquid Ooze');ability($state,33,'Liquid Ooze');queue($state,'parabolic-charge',4,['a','b']);
+    resolve($state,['targetKey'=>'a']);check(hp($state)===8,'Unselected legacy Parabolic target does not trigger Ooze');
+    resolve($state,['targetKey'=>'b','drainTarget'=>true]);check(hp($state)===6,'Selected legacy Parabolic target still triggers Ooze once');
+    $pdo->prepare('UPDATE moves SET mechanics_json=? WHERE id=192')->execute([json_encode($bySlug['parabolic-charge']['profile'])]);
     $state=fresh();$pdo->exec("UPDATE trainer_pokemon SET status_condition='Congelamento' WHERE id=11");
     pokelar_battle_submit($pdo,1,$state,$state['participants']['u'],['trainer_id'=>1],true,['kind'=>'move','moveId'=>1777,'targets'=>['a'],'roll'=>['mode'=>'successes','successes'=>10]],'thaw');
     check(isset($state['pending']['thaw']),'Frozen user can submit learned Matcha Gotcha');
@@ -261,4 +266,15 @@ if (in_array($argv[2],['critical','all'],true)) {
     $damage=pokelar_battle_damage($pdo,$state['participants']['a'],$state['pending']['action']['move'],['mode'=>'successes','successes'=>0],[],$state,$state['participants']['u'],['successes'=>9,'automatic'=>0,'difficulty'=>1]);
     check($damage['details']['poolModifiers']['critical']===3,'Normal + intrinsic + Merciless + Sniper use a single maximum');
     echo "PASS: all 3 criticals, Sniper, armor, Merciless/max, decline persistence and failed accuracy\n";
+}
+
+if ($argv[2]==='all') {
+    $state=fresh();ability($state,11,'Rock Head');
+    $id=(int)$pdo->query("SELECT id FROM moves WHERE slug='flare-blitz'")->fetchColumn();$bySlug['flare-blitz']=['id'=>$id];
+    $pdo->prepare('INSERT INTO trainer_pokemon_moves(id,trainer_pokemon_id,move_id,slot_order,move_name,category,move_type,damage_formula,is_learned,is_prepared) SELECT ?,11,id,99,name_it,category,move_type,damage_formula,1,1 FROM moves WHERE id=?')->execute([1000+$id,$id]);
+    queue($state,'flare-blitz',4);$before=hp($state);$entry=resolve($state,[],deterministic([6]));
+    check(hp($state)===$before && empty($entry['details']['recoilDamage']),'R01 Rock Head preserves recoil immunity');
+    $statuses=array_map('pokelar_battle_status_key',pokelar_battle_statuses(pokelar_battle_card($pdo,$state,22)['statusCondition']));
+    check(in_array('severeBurn',$statuses,true),'R01 existing severe burn still applies via legacy status catalogue');
+    echo "PASS R01\n";
 }
