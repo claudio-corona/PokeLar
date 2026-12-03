@@ -118,3 +118,41 @@ function pokelar_battle_timing_cleanup(PDO $pdo,array &$state): void
         if (empty($participant['active']) || ($card['hpCurrent'] ?? 0)<=0) unset($state['combatEffects'][$key]['charge']);
     }
 }
+
+function pokelar_battle_recharge_due(array $state,array $participant): int
+{
+    $total=0;foreach($state['rechargeDebts'][$participant['pokemonId'] ?? 0] ?? [] as $round=>$count) if($round<=$state['round']) $total+=$count;
+    return $total;
+}
+
+function pokelar_battle_recharge_consume(array &$state,array $participant): int
+{
+    $id=$participant['pokemonId'];$debts=$state['rechargeDebts'][$id] ?? [];ksort($debts);
+    foreach($debts as $round=>$count) if($round<=$state['round'] && $count>0) {
+        if(--$state['rechargeDebts'][$id][$round]===0) unset($state['rechargeDebts'][$id][$round]);
+        return pokelar_battle_recharge_due($state,$participant);
+    }
+    throw new DomainException('Nessuna ricarica dovuta in questo round.');
+}
+
+function pokelar_battle_recharge_hit(array &$state,array &$pending,array $rules,array $source,array $target): void
+{
+    if(pokelar_battle_mechanics($rules,'recharge') && empty($pending['rechargeRecorded'])) {
+        $id=$source['pokemonId'];$due=$state['round']+1;
+        $state['rechargeDebts'][$id][$due]=($state['rechargeDebts'][$id][$due] ?? 0)+1;
+        $pending['rechargeRecorded']=true;
+    }
+    foreach(pokelar_battle_mechanics($rules,'actionWillCost') as $cost) $state['combatEffects'][$target['key']]['actionWillCost']=[
+        'amount'=>$cost['amount'],'untilRound'=>$state['round']+$cost['durationRounds']-1,'origin'=>$rules['name_it']];
+}
+
+function pokelar_battle_action_will_cost(PDO $pdo,array &$state,array $participant,string $kind): void
+{
+    $cost=$state['combatEffects'][$participant['key']]['actionWillCost'] ?? null;
+    if(!$cost || $cost['untilRound']<$state['round'] || in_array($kind,['noDefense','pass'],true) || empty($participant['pokemonId'])) return;
+    $vitals=pokelar_battle_vitals($pdo,$participant,true);
+    if(!$vitals || $vitals['willCurrent']<$cost['amount']) throw new DomainException('Volontà insufficiente per il costo di Fragortempo.');
+    $will=$vitals['willCurrent']-$cost['amount'];
+    $pdo->prepare('UPDATE trainer_pokemon SET will_current=? WHERE id=?')->execute([$will,$participant['pokemonId']]);
+    $state['will'][$participant['key']]['spentLast']=$will===0;
+}

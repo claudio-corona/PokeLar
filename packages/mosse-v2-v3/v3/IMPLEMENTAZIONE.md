@@ -17,3 +17,13 @@ Fuori portata e vulnerabilità usano le whitelist del pacchetto; +2 è danno fin
 Verifica: `python3 tests/move_timing_v3.py charge`, tutte le 16 preparazioni/rilasci e C01–C18, inclusa Vigorerba.
 
 I quattro record `decision_required` restano esclusi dal seed e dall'automazione completa.
+
+## Ricarica e debiti
+
+I dieci profili accodano un debito per uso connesso, non per destinatario. Il debito è salvato per ID del Pokémon e round dovuto; resta esigibile se il Pokémon è assente, viene richiamato o rientra con una nuova chiave di partecipante. Non si estingue fuori campo: viene pagato alla successiva occasione disponibile. Le azioni obbligatorie usano il registro e il tetto di cinque azioni esistenti, una per occasione ordinaria; non sono penalità di precisione. Il comando Passa già disponibile viene interpretato come ricarica quando vi sono debiti, senza nuovi controlli grafici. Gli altri tentativi di azione o reazione sono bloccati fino al pagamento.
+
+Scelta esplicita sul colpo: un contatto con effetto valido genera debito anche a danno zero; immunità di tipo, Schivata, Contrasto e uso come Contrasto non lo generano. Un Sostituto conserva il percorso separato preesistente, senza inferire un colpo sul Pokémon protetto.
+
+Fragortempo addebita 1 Volontà alla dichiarazione valida di ogni azione tentata, anche se il tiro fallisce. Con Volontà insufficiente il tentativo è rifiutato. La durata di un round include quello di applicazione, come i campi con durata del resolver: il costo scade al successivo round, senza modificare il massimo Volontà. Una dichiarazione annullata dopo il tentativo non rimborsa il costo.
+
+Verifica: `python3 tests/move_timing_v3.py recharge`, tutti i dieci profili e R01–R05, inclusi accumulo, sostituzione con nuova chiave, costo prima dell'esito e scadenza.

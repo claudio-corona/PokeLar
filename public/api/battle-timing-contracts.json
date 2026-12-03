@@ -225,6 +225,19 @@
           "ignoreCover": true
         }
       }
+    },
+    {
+      "kind": "recharge",
+      "actions": 1,
+      "due": "next_round",
+      "trigger": "successful_direct_hit",
+      "persistsOnRecall": true
+    },
+    {
+      "kind": "actionWillCost",
+      "recipient": "resolved_target",
+      "amount": 1,
+      "durationRounds": 1
     }
   ]
 }
