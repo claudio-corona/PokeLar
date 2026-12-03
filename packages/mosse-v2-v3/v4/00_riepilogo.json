@@ -1,0 +1,24 @@
+{
+  "profiles": 55,
+  "added_profiles": 7,
+  "families": {
+    "meteo": 5,
+    "terreni": 4,
+    "trappole": 4,
+    "campi_di_forza": 4,
+    "effetti_campo": 11,
+    "rimozione": 11,
+    "scudi": 4,
+    "esche": 1,
+    "patti": 3,
+    "mosse_condizionate": 6,
+    "iniziativa": 2
+  },
+  "acceptance_cases": 89,
+  "decision_required": 0,
+  "deferred_v6": 8,
+  "legacy_regressions": 7,
+  "main": "1ef277668d1b33e4b6e2398b817f5b545366e9b8",
+  "status": "prepared_not_implemented",
+  "approved_decisions": 3
+}

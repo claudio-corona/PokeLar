@@ -12,6 +12,7 @@ require_once __DIR__ . '/battle_held_abilities.php';
 require_once __DIR__ . '/battle_identity_abilities.php';
 require_once __DIR__ . '/battle_followup_abilities.php';
 require_once __DIR__ . '/battle_protection.php';
+require_once __DIR__ . '/battle_field_profiles.php';
 
 function pokelar_battle_int(mixed $value, int $min, int $max): int
 {
@@ -199,13 +200,12 @@ function pokelar_battle_projection(PDO $pdo, array $row, bool $master, int $trai
             $entry['photo'] = $illusion['sprite_url'];
             $entry['appearance'] = $illusion['species_name'];
         }
-        if (($master || $own) && !empty($entry['pokemon']) &&
-            pokelar_battle_has_ability($entry['pokemon'],'triage','primacura')) {
+        if (($master || $own) && !empty($entry['pokemon'])) {
             foreach ($entry['pokemon']['moves'] as &$knownMove) {
                 if (empty($knownMove['isLearned'])) continue;
                 $rules = pokelar_battle_move_rules($pdo,$knownMove);
                 $reaction = pokelar_battle_reaction_with_ability($rules,$knownMove,$entry['pokemon']);
-                if (!empty($reaction['reaction'])) $knownMove['battleReaction'] = $reaction['reaction'];
+                if (!empty($reaction['reaction']) || pokelar_battle_mechanics($rules,'terrainReaction')) $knownMove['battleReaction'] = $reaction['reaction'] ?? '';
             }
             unset($knownMove);
         }
@@ -280,6 +280,7 @@ function pokelar_battle_projection(PDO $pdo, array $row, bool $master, int $trai
             $state['pending'][$id]['abilityDice'] = pokelar_battle_technician_dice($pdo,$move,$attacker);
             $move = pokelar_battle_effective_move($state,$move,$rules,$attacker);
             $state['pending'][$id]['catalogEffect'] = $rules['effect_description'] ?? null;
+            if (!empty($move['fieldTypeNeedsMaster'])) $state['pending'][$id]['heldResolutionNote']='Pioggiaplasma e conversione dell’abilità: interazione non pronta, serve decisione Master.';
             $state['pending'][$id]['effectiveType'] = $move['type'] ?? null;
             $state['pending'][$id]['canChooseDrainTarget'] = ($rules['slug'] ?? '') === 'parabolic-charge' && empty($action['drainTarget']);
             $state['pending'][$id]['canForceWithdraw'] = pokelar_battle_has_move_property($rules,'cambio-del-nemico','cambio-forzato','forced-switch');
@@ -296,6 +297,8 @@ function pokelar_battle_projection(PDO $pdo, array $row, bool $master, int $trai
                 $state['pending'][$id]['accuracyBase'] += pokelar_battle_accuracy_effect_dice($state,$action['key'],$rules,$attacker);
             }
             $state['pending'][$id]['fixedDamage'] = pokelar_battle_fixed_damage($rules);
+            $state['pending'][$id]['gravity'] = pokelar_battle_field_has($state,'gravity');
+            $state['pending'][$id]['fieldChoices'] = pokelar_battle_field_choices($rules);
             $state['pending'][$id]['healingAmount'] = pokelar_battle_move_healing($state,$rules,$attacker);
             $highest = null;
             foreach ($action['targets'] as $targetKey) {
@@ -876,6 +879,7 @@ function pokelar_handle_battle(PDO $pdo, array $cfg, string $method, string $rou
                 $state['lineupChanges'] = [];
                 $state['obedience'] = [];
                 $state['healing'] = [];
+                $state['fieldActions'] = [];
                 $state['round']++;
                 pokelar_battle_round_ability_order($pdo,$state);
                 $entry['details']['effectMessages'] = [...($entry['details']['effectMessages'] ?? []),...pokelar_battle_round_confusion($pdo,$state),...pokelar_battle_extreme_weather_damage($pdo,$state)];
@@ -1433,6 +1437,7 @@ function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $p
         throw new DomainException('Durante la carica puoi contrastare solo con la mossa caricata.');
     }
     $chargeActions=$chargeRelease ? $chargeState['remaining'] : pokelar_battle_charge_actions($moveRules,$state);
+    foreach (pokelar_battle_mechanics($moveRules,'fieldRemove') as $fieldRule) if (!empty($fieldRule['requiresTerrain']) && pokelar_battle_terrain_type($state)===null) throw new DomainException('Ferrorullo richiede un terreno speciale attivo.');
     $skipCharge=$kind==='move' && !$chargeRelease && $chargeActions>0 && pokelar_item_held_bonus($pokemon ?? [],'skipCharge') &&
         (int)($pokemon['_heldChoice']['chargeMove'] ?? 0)===(int)($move['id'] ?? -1) ? pokelar_item_held_identity($pokemon) : null;
     if ($skipCharge && $chargeActions>1) throw new DomainException('Vigorerba con due preparazioni richiede una decisione del Master; nessun consumo automatico.');
@@ -1544,6 +1549,7 @@ function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $p
             $move['abilityCannotEvade'] = true;
         }
         $typeMove = pokelar_battle_effective_move($state,$move,$moveRules,$pokemon ?? []);
+        if (!empty($typeMove['weatherNeverMiss'])) $move['abilityCannotEvade']=true;
         $type = pokelar_type_key((string) ($typeMove['type'] ?? ''));
         if ($type && (pokelar_battle_has_ability($pokemon ?? [],'libero') ||
             (!pokelar_battle_is_support($move) && pokelar_battle_has_ability($pokemon ?? [],'protean','mutatipo')))) {
@@ -1788,6 +1794,8 @@ function pokelar_battle_damage(PDO $pdo, array $victim, array $move, array $roll
     $attacker = !empty($source['pokemonId']) ? pokelar_battle_card($pdo,$state,$source['pokemonId']) : null;
     $rules=pokelar_item_move_rules($rules,$move,$attacker ?? []);
     $move = pokelar_battle_effective_move($state,$move,$rules,$attacker ?? []);
+    if (pokelar_type_key((string)($move['type'] ?? ''))==='ground' && !empty($pokemon['_battleGravityNeedsDecision'])) throw new DomainException('Gravità e Mangiaterra: decisione Master necessaria, meccanica non pronta.');
+    if (!empty($move['fieldTypeNeedsMaster'])) throw new DomainException('Pioggiaplasma e conversione dell’abilità: decisione Master necessaria, meccanica non pronta.');
     if ($attacker) $attacker = pokelar_battle_live_pokemon($pdo,$state,$source,$attacker);
     $baseTarget = $pokemon;
     $pokemon = pokelar_battle_live_pokemon($pdo,$state,$victim,$pokemon);
@@ -1808,6 +1816,12 @@ function pokelar_battle_damage(PDO $pdo, array $victim, array $move, array $roll
     if ($attacker && !empty($move['defeatist']) && !($enemy && pokelar_battle_has_ability($pokemon,'unaware','imprudenza'))) {
         $attacker = pokelar_battle_defeatist_stats($attacker);
     }
+    foreach (pokelar_battle_mechanics($rules,'fieldRemove') as $removal) if (($removal['phase'] ?? '')==='beforeDamage') {
+        if (pokelar_battle_screen_reduction($state,$move,$victim)>0 || pokelar_battle_field_has($state,'forceField',$victim)) $move['fieldBreakDice']=$removal['damageDiceIfPresent'] ?? 0;
+        pokelar_battle_field_remove($state,$removal,$source ?? [],$victim);
+    }
+    $decoy=pokelar_battle_substitute_key($state,$victim);
+    if ($decoy!==null && !pokelar_battle_has_move_property($rules,'sonora','sound','sound-based') && !pokelar_battle_bypasses_protection($attacker ?? [],$move,$rules,$enemy)) $pokemon['derived']=array_merge($pokemon['derived'],$state['effects'][$decoy]['defenses'] ?? []);
     $field = pokelar_battle_damage_defense($state,$move,$rules,$pokemon,$attacker ?? []);
     $defense = $field['defense'];
     $base = pokelar_battle_damage_base($state,$move,$rules,$attacker ?? []);
@@ -1828,12 +1842,14 @@ function pokelar_battle_damage(PDO $pdo, array $victim, array $move, array $roll
     }
     if ($effect !== null && $effect > 0 && pokelar_battle_weather($state) === 'vento-misterioso' &&
         pokelar_battle_has_type($pokemon,'flying') && !pokelar_battle_has_ability($pokemon,'cloud-nine','antimeteo')) $effect = 0;
+    foreach (pokelar_battle_field_records($state,'typePowerSuppression') as $record) if (($record['fieldRule']['moveType'] ?? '')===pokelar_type_key((string)($move['type'] ?? '')) && $effect!==null && $effect>0) $effect=0;
     $vulnerable=pokelar_battle_charge_access($state,$victim,$rules);
     $ignoreBarriers = $vulnerable || pokelar_battle_bypasses_protection($attacker ?? [],$move,$rules,$enemy);
     $allyProtection = !$support && $source && $source['team'] === $victim['team'] &&
         $source['key'] !== $victim['key'] && pokelar_battle_has_ability($pokemon,'friend-guard','amicoscudo','telepathy','telepatia');
     $shield = !$ignoreBarriers && ($rules['slug'] ?? '') !== 'feint' && !empty($body['activeShield']);
-    $reductions = ['effect'=>$effect,'abilityImmunity'=>$immunity,'shieldReduction'=>$shield ? 3 : 0,
+    $profileShield=$ignoreBarriers ? ['reduction'=>0,'negate'=>false] : pokelar_battle_profile_shield($state,$victim['key'],$move,$rules);
+    $reductions = ['effect'=>$effect,'abilityImmunity'=>$immunity,'shieldReduction'=>max($shield ? 3 : 0,$profileShield['reduction']),
         'allyProtection'=>$allyProtection, 'moldBreaker'=>$enemy && (pokelar_battle_has_ability($attacker ?? [],'mold-breaker','rompiforma') ||
             pokelar_battle_breaks_effects($attacker ?? [])),
         'screenReduction'=>$ignoreBarriers || ($rules['slug'] ?? '') === 'sonic-boom' ? 0 : pokelar_battle_screen_reduction($state,$move,$victim)];
@@ -2073,10 +2089,15 @@ function pokelar_battle_accuracy(mixed $input, int $minimum, array &$state, ?arr
     if (($input['mode'] === 'digital' || $input['mode'] === 'physical') && ($input['pool'] ?? 0) <= 0) {
         throw new DomainException('Indica una riserva di precisione o registra i successi ottenuti al tavolo.');
     }
+    if (pokelar_battle_field_has($state,'gravity')) {
+        if (!is_bool($input['jumpFly'] ?? null)) throw new DomainException('Gravità: il Master deve classificare se la mossa richiede salto o volo.');
+        if ($input['jumpFly']) $input['difficulty']=min(100,$input['difficulty']+2);
+    }
     $typeMove = pokelar_battle_effective_move($state,$move,$rules,$vitals ?? []);
+    if (!empty($typeMove['fieldTypeNeedsMaster'])) throw new DomainException('Pioggiaplasma e conversione dell’abilità: decisione Master necessaria, meccanica non pronta.');
     $input['ignorePain'] = pokelar_battle_low_hp_ability($vitals ?? [],$typeMove) !== null;
     $roll = pokelar_battle_combat_roll($input,$state,$participant,$vitals);
-    $weather = pokelar_battle_weather($state);
+    $weather = pokelar_battle_weather($state,$vitals ?? []);
     $type = pokelar_type_key((string) ($typeMove['type'] ?? ''));
     if (($weather === 'temporale' && $type === 'fire' || $weather === 'desertico' && $type === 'water') &&
         !pokelar_battle_has_ability($vitals ?? [],'cloud-nine','antimeteo')) {
@@ -2099,6 +2120,9 @@ function pokelar_battle_accuracy(mixed $input, int $minimum, array &$state, ?arr
     $roll['accuracyModifier'] = pokelar_battle_accuracy_trait($state,$participant['key'] ?? '','accuracySuccesses');
     if ($roll['accuracyModifier'] < 0 && pokelar_battle_has_ability($vitals ?? [],'keen-eye','sguardofermo')) $roll['accuracyModifier'] = 0;
     $roll['passed'] = pokelar_battle_effective_successes($roll) >= $roll['difficulty'];
+    foreach (pokelar_battle_mechanics($rules,'weatherAccuracy') as $weatherRule) if (in_array($weather,array_map('pokelar_battle_field_weather',$weatherRule['neverMissWeather'] ?? []),true)) {
+        $roll['automatic']+=max(0,$roll['difficulty']-pokelar_battle_effective_successes($roll));$roll['passed']=true;
+    }
     return $roll;
 }
 
@@ -2408,6 +2432,7 @@ function pokelar_battle_resolve(PDO $pdo, array &$state, array $body, string $st
         }
     }
     $shield = $move ? pokelar_battle_active_shield($state,$pending,$target,$moveRules) : null;
+    if ($move && $victim && !$ignores && pokelar_battle_profile_shield($state,$victim['key'],$pending['move'],$moveRules)['negate']) $body['skipAdditionalEffects']=true;
     if ($ignores) $shield = null;
     if ($move && !$breaker && pokelar_battle_is_support($pending['move']) && !empty($victim['pokemonId']) &&
         pokelar_battle_has_move_property($moveRules,'sonora','sound','sound-based')) {
@@ -2592,6 +2617,7 @@ function pokelar_battle_resolve(PDO $pdo, array &$state, array $body, string $st
         $entry['details']['healing'] = $heal;
         $lethal = $move && empty($body['holdBackDamage']) && pokelar_battle_has_move_property($moveRules,'letale','lethal');
         $entry['applied'] = pokelar_battle_apply_hp($pdo,$victim['pokemonId'],$heal-$damage,$state,true,$lethal);
+        if ($move && $source && ($entry['applied']['delta'] ?? 0)<0) $state['combatEffects'][$victim['key']]['damageThisTurn'][$source['pokemonId']]=['round'=>$state['round'],'turn'=>$state['turnSequence'] ?? 0];
         if ($move && $source && ($entry['applied']['delta'] ?? 0)<0) $entry['details']['chargingTarget']=pokelar_battle_charge_on_hit($pdo,$state,$source,$victim,$pending['move'],$moveRules);
         if ($directHeal && $activateHeal) {
             $actual = max(0,$entry['applied']['delta']);
@@ -2661,7 +2687,9 @@ function pokelar_battle_resolve(PDO $pdo, array &$state, array $body, string $st
     }
     if ($move && $source && $victim && !$shield && empty($body['skipAdditionalEffects']) &&
         (!$stagedDamage || ($stagedDamage['details']['effect'] ?? null) !== null)) {
-        $effect = pokelar_battle_apply_move_effect($state,$pending,$moveRules,$source,$victim);
+        $effect = pokelar_battle_field_apply($pdo,$state,$pending,$moveRules,$source,$victim,$body['fieldChoices'] ?? []);
+        $legacyEffect = pokelar_battle_apply_move_effect($state,$pending,$moveRules,$source,$victim);
+        $effect ??= $legacyEffect;
         if ($effect !== null) $entry['details']['moveEffect'] = $effect;
         if ($source['key'] !== $victim['key'] && in_array($moveRules['slug'] ?? '',['attract','disable'],true)) {
             $card = pokelar_battle_card($pdo,$state,$victim['pokemonId']);
@@ -2732,7 +2760,7 @@ function pokelar_battle_resolve(PDO $pdo, array &$state, array $body, string $st
         }
     }
     if ($move && !$shield && $source && !empty($source['pokemonId']) && $victim && !empty($victim['pokemonId']) &&
-        empty($body['skipAdditionalEffects']) && ($moveRules['slug'] ?? '') === 'leech-seed') {
+        empty($body['skipAdditionalEffects']) && ($moveRules['slug'] ?? '') === 'leech-seed' && !pokelar_battle_mechanics($moveRules,'leechSeed')) {
         pokelar_battle_liquid_ooze_seed($pdo,$state,$source,$victim);
     }
     if ($move && !$shield && $source && $victim && empty($body['skipAdditionalEffects']) &&

@@ -634,6 +634,9 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
   const [counts,setCounts] = useState(action?.kind !== 'pass' &&
     (action?.kind !== 'module' || battle.state.moduleRules[action.module ?? ''] === 'action'));
   const [consume,setConsume] = useState(false);
+  const [fieldChoices,setFieldChoices] = useState<Record<string,boolean>>({});
+  const [jumpFly,setJumpFly] = useState('');
+  useEffect(() => { setFieldChoices({}); setJumpFly(''); }, [action?.id]);
   const [activateHealing,setActivateHealing] = useState(true);
   const [absorbHealing,setAbsorbHealing] = useState(true);
   const [counterAbsorbHealing,setCounterAbsorbHealing] = useState(true);
@@ -713,13 +716,13 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
   const strongerTarget = fixedDamage == null && (action?.highestDefense ?? defense) > defense + baseCritical - critical - analytic;
   const stage = (step: 'roll_accuracy' | 'roll_damage') => run(step, {
     pendingId:action?.id,targetKey:target,sheerForce:step === 'roll_damage' && sheerForce,sheerForceFromItem:sheerForce && action?.sheerForceItemAvailable,
-    roll:step === 'roll_accuracy' ? action?.roll ? undefined : precision : fixedDamage != null ? undefined : {
+    roll:step === 'roll_accuracy' ? action?.roll ? undefined : {...precision,jumpFly:jumpFly === '' ? undefined : jumpFly === 'yes'} : fixedDamage != null ? undefined : {
       ...damageInput,successes:calculatedPool === 0 ? 0 : damageInput.successes,situational,beforeDefense:beforeDefense === '' ? undefined : Number(beforeDefense),
     },
     effectOverride:effect === '' ? undefined : effect === 'immune' ? effect : Number(effect),
   });
   const resolve = (decision: string) => run('resolve',{pendingId:action?.id,key:source,label,note,targetKey:target,
-    public:publicEvent,countsAction:counts,consume,reserve,activateHealing,absorbHealing,counterAbsorbHealing,contactDice,counterContactDice,holdBackDamage,skipAdditionalEffects,forceWithdraw,drainTarget,applyOblivious:field?.oblivious && applyOblivious,captureDefended,captureBroken,capturePool,captureDifficulty,captureNight,captureCave,captureWeightKg,captureEscape,captureEscapePool,captureEscapeDifficulty,
+    fieldChoices,public:publicEvent,countsAction:counts,consume,reserve,activateHealing,absorbHealing,counterAbsorbHealing,contactDice,counterContactDice,holdBackDamage,skipAdditionalEffects,forceWithdraw,drainTarget,applyOblivious:field?.oblivious && applyOblivious,captureDefended,captureBroken,capturePool,captureDifficulty,captureNight,captureCave,captureWeightKg,captureEscape,captureEscapePool,captureEscapeDifficulty,
     captureRoll:needsSeal ? sealRoll : undefined,
     damage:isMove || damage==='' ? undefined : Number(damage),damageSource:damageSource || undefined,heal:heal==='' ? undefined : Number(heal),
     decision,
@@ -736,6 +739,8 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
         <p>{action.catalogEffect}</p>
       </details>}
       {action?.note && <p className="text-xs text-slate-300">{action.note}</p>}
+      {action?.fieldChoices && Object.entries(action.fieldChoices).map(([key,title]) => <label key={key} className="flex items-center gap-2 text-xs"><input type="checkbox" checked={fieldChoices[key] ?? false} onChange={event => setFieldChoices(current => ({...current,[key]:event.target.checked}))} />{title}</label>)}
+      {action?.gravity && <label className="flex items-center gap-2 text-xs"><span>Gravità · richiede salto o volo (confermato dal Master)</span><select className={masterField} value={jumpFly} onChange={event => setJumpFly(event.target.value)}><option value="">Da classificare</option><option value="yes">Sì</option><option value="no">No</option></select></label>}
       {!action && <label className="block text-xs">Combattente<select className={masterField} value={source} onChange={(e) => setSource(e.target.value)}>
         <option value="">Evento di campo</option>{battle.state.participants.map((entry) => <option key={entry.key} value={entry.key}>{entry.name}</option>)}</select></label>}
       {action?.heldResolutionNote && <p className="text-xs text-amber-200">{action.heldResolutionNote}</p>}

@@ -69,6 +69,8 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
   };
   const initialDefense = defenseSettings(initialKind ?? '');
   const [kind,setKind] = useState(initialKind ?? (combatant.pokemon ? 'move' : 'command'));
+  const [jumpFly,setJumpFly] = useState('');
+  const gravity = Object.values(battle.state.effects).some(effect => effect.name === 'Gravità');
   const [moveSearch,setMoveSearch] = useState('');
   const [skillId,setSkill] = useState('');
   const [masterInventory,setMasterInventory] = useState<BorsaItem[]>([]);
@@ -146,7 +148,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
       const flying = ['flying','volante'].includes((entry.type ?? '').toLowerCase());
       if ((support && has('prankster','burla','mycelium might','micoforza')) || (flying && has('gale wings','aliraffica')) ||
         (support && has('triage','primacura') && /cura base|guarigione degli stati|guarisce stato|basic heal|status heal/i.test(catalogMove?.properties ?? ''))) return true;
-      return Boolean(entry.battleReaction || catalogMove?.reaction) || (catalogMove?.priority ?? 0) > 0 || /priorit[àa]|priority/i.test(catalogMove?.properties ?? '');
+      return ('battleReaction' in entry ? Boolean(entry.battleReaction) : Boolean(catalogMove?.reaction)) || (catalogMove?.priority ?? 0) > 0 || /priorit[àa]|priority/i.test(catalogMove?.properties ?? '');
     }
     return kind === 'clash' ? ['physical','fisica','fisico'].includes(category)
       : kind === 'specialClash' ? ['special','speciale'].includes(category) : true;
@@ -162,15 +164,16 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
     e.preventDefault();
     if (!canSend || busy) return;
     const ok = await execute('submit',{kind,key:combatant.key,moveId,note,targets,inventoryId:inventory,heldBerry:kind === 'held' && heldBerry > 0 ? heldBerry : undefined,quantity:kind === 'capture' ? 1 : qty,
-      reactionTo:reaction || undefined,skill:isTrainerSkill ? skillId : undefined,roll:kind === 'move' ? accuracy : medicineRoll ?? launchRoll ?? (withRoll ? roll : undefined)});
+      reactionTo:reaction || undefined,skill:isTrainerSkill ? skillId : undefined,roll:kind === 'move' ? {...accuracy,jumpFly:jumpFly === '' ? undefined : jumpFly === 'yes'} : medicineRoll ?? launchRoll ?? (withRoll ? roll : undefined)});
     if (ok) {
-      setNote(''); setTargets([]);
+      setNote(''); setTargets([]); setJumpFly('');
       setWithRoll(defensive || isTrainerSkill);
       setRoll((current) => ({ ...current, faces: [], willRerollFace: undefined, chanceDie: undefined }));
       setAccuracy((current) => ({ ...current, faces: [], successes: undefined, willRerollFace: undefined, chanceDie: undefined }));
     }
   }}>
     <h4 className={tacticTitle}><Swords size={16} /> Azioni · {combatant.name}</h4>
+    {gravity && movePick && <label className="flex items-center gap-2 text-xs"><span>Gravità · richiede salto o volo (confermato dal Master)</span><select className={masterField} value={jumpFly} onChange={event => setJumpFly(event.target.value)}><option value="">Da classificare</option><option value="yes">Sì</option><option value="no">No</option></select></label>}
     <BattleWillControls combatant={combatant} execute={execute} busy={busy} />
     {!priorityOnly && <div className="flex flex-wrap gap-1">{purpose.map(([value,label]) => <button key={value} type="button"
       className={`${tacticalButton} ${value===kind?'border-cyan-300 bg-cyan-900':''}`} aria-pressed={value===kind} onClick={() => changeKind(value)}>{label}</button>)}</div>}
@@ -180,7 +183,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
       <div className="flex max-h-32 flex-wrap gap-1 overflow-auto" aria-label="Mosse apprese">
         {eligibleMoves.filter((choice) => choice.name.toLowerCase().includes(moveSearch.trim().toLowerCase())).map((choice) =>
           <button key={choice.id} type="button" aria-pressed={choice.id === moveId} className={`${tacticalButton} aria-pressed:border-cyan-400 aria-pressed:bg-cyan-900`} onClick={() => {
-            setMove(choice.id ?? 0);
+            setMove(choice.id ?? 0); setJumpFly('');
             const catalogMove = findMatchingMoveInEncyclopedia(choice.name,catalog?.moves ?? []);
             const formula = choice.accuracyFormula || catalogMove?.accuracyFormula || '';
             const result = explainPokeroleMoveDicePool({formula,stats:combatant.pokemon?.stats,skills:combatant.pokemon?.skills});

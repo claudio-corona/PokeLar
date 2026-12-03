@@ -1,0 +1,447 @@
+[
+  {
+    "id": "W01",
+    "setup": "Pioggiadanza valida all’aperto; round 1",
+    "expected": "Pioggia 4 round; +1 dado Acqua, −1 danno Fuoco; nuove Scottature II/III bloccate, vecchie restano."
+  },
+  {
+    "id": "W02",
+    "setup": "Giornodisole in ambiente privo di luce/notte",
+    "expected": "Non attiva meteo; nessun default inventato se ambiente sconosciuto."
+  },
+  {
+    "id": "W03",
+    "setup": "Giornodisole valido; bersagli con e senza Congelamento",
+    "expected": "+1 dado Fuoco, −1 danno Acqua; vieta nuovo congelamento, conserva quello precedente."
+  },
+  {
+    "id": "W04",
+    "setup": "Terrempesta e Grandine al chiuso",
+    "expected": "Rifiuta attivazione; neve non eredita automaticamente il vincolo."
+  },
+  {
+    "id": "W05",
+    "setup": "Tempesta di sabbia, Roccia/Terra/Acciaio e altri con o senza riparo",
+    "expected": "1 danno senza tipo ai non esenti, +1 Difesa speciale Roccia."
+  },
+  {
+    "id": "W06",
+    "setup": "Grandine vs Neve",
+    "expected": "Grandine: 1 danno senza tipo ai non Ghiaccio non riparati; neve: +1 dado Ghiaccio e +1 Difesa Ghiaccio; entrambe +1 chance congelamento; neve blocco ghiaccio 7/3."
+  },
+  {
+    "id": "W07",
+    "setup": "Rilancia stesso meteo a 2 round residui; poi meteo diverso",
+    "expected": "Resta 2 round; meteo diverso prevale dove permesso."
+  },
+  {
+    "id": "W08",
+    "setup": "Mare Primordiale/Terra Estrema/Flusso Delta/Riparo",
+    "expected": "Preservate precedenze e immunità/soppressioni esistenti, nessuna duplicazione."
+  },
+  {
+    "id": "W09",
+    "setup": "Freddura V5 (test contratto setter, non implementare mossa)",
+    "expected": "Il setter neve è unico, nessuna dipendenza da profilo V5 presente."
+  },
+  {
+    "id": "T01",
+    "setup": "Campo Elettrico, dormienti con immunità Terra e senza",
+    "expected": "Cura solo chi non è immune; +1 dado Elettro fisico/speciale anche per utilizzatore volante."
+  },
+  {
+    "id": "T02",
+    "setup": "Campo Erboso, precisione riuscita e attivazione cura confermata",
+    "expected": "1 Will totale; +1 dado Erba globale; 1 PS a fine round proprio lato incluso volante."
+  },
+  {
+    "id": "T03",
+    "setup": "Campo Erboso, 3 PS già curati o Complete Heal; KO; ferite solo letali",
+    "expected": "Nessuna cura oltre limite, nessun risveglio, nessuna ferita letale curata."
+  },
+  {
+    "id": "T04",
+    "setup": "Campo Erboso, fallimento/annullamento o mancato pagamento",
+    "expected": "Nessun Will addebitato per attivazione fallita; se pagamento rifiutato parte cura non attiva, scelta guidata per parte non curativa."
+  },
+  {
+    "id": "T05",
+    "setup": "Campo Nebbioso, Pokémon con Levitazione, più condizioni",
+    "expected": "Cura condizioni riconosciute su tutti e blocca nuove; non cura KO."
+  },
+  {
+    "id": "T06",
+    "setup": "Campo Nebbioso, attaccante volante Drago potenza 5",
+    "expected": "Potenza 0, non azzerare tutta riserva; nessun requisito di terra inventato."
+  },
+  {
+    "id": "T07",
+    "setup": "Campo Psichico e due utilizzatori, uno immune Terra",
+    "expected": "Reazione e tardiva vietate a non immune, non vietare Schivata generica; +1 dado Psico."
+  },
+  {
+    "id": "T08",
+    "setup": "Terreno già attivo, rilancio stesso e poi diverso",
+    "expected": "Non rinnova stesso effetto; sostituzione terreno diverso segue contratto esistente con eventuale decisione Master."
+  },
+  {
+    "id": "T09",
+    "setup": "Campo Erboso scade dopo tick finale",
+    "expected": "Rimuove bonus e cura; nessun tick dopo scadenza."
+  },
+  {
+    "id": "H01",
+    "setup": "Punte posate con avversario già attivo",
+    "expected": "Nessun danno immediato; 1 senza tipo alla nuova entrata non immune."
+  },
+  {
+    "id": "H02",
+    "setup": "Punte con Levitazione/Volante/Scarponi Robusti",
+    "expected": "Nessun danno se esente; non raddoppiare trappola rilanciata."
+  },
+  {
+    "id": "H03",
+    "setup": "Fielepunte, tiro fissato 6 oppure 1–5",
+    "expected": "Iperavvelenamento o avvelenamento, rispettare immunità e protezioni."
+  },
+  {
+    "id": "H04",
+    "setup": "Fielepunte da Mantossina e mossa",
+    "expected": "Un solo effetto per lato, nessuna doppia applicazione."
+  },
+  {
+    "id": "H05",
+    "setup": "Levitoroccia, bersaglio Volante o Levitazione",
+    "expected": "Non esente solo per immunità Terra; danno Roccia secondo tabella tipo."
+  },
+  {
+    "id": "H06",
+    "setup": "Rete Vischiosa, bersaglio immune Terra e non immune",
+    "expected": "−1 Destrezza solo non immune, applicazione tramite gestore comune."
+  },
+  {
+    "id": "H07",
+    "setup": "Più trappole, prima manda KO",
+    "expected": "Fermare effetti successivi sul KO."
+  },
+  {
+    "id": "H08",
+    "setup": "Entrata tramite deploy, cambio normale o ability/held switch; refresh",
+    "expected": "Una volta per ingresso reale; rientro genera nuova attivazione; refresh non la ripete."
+  },
+  {
+    "id": "H09",
+    "setup": "Erbapatto attivo su due lati",
+    "expected": "Destrezza −1 entranti non immuni Terra di entrambi i lati; nessun accumulo automatico con Rete."
+  },
+  {
+    "id": "F01",
+    "setup": "Riflesso e Schermoluce, danni fisico/speciale",
+    "expected": "−1 per categoria prevista; non cambiare difesa base."
+  },
+  {
+    "id": "F02",
+    "setup": "Velaurora senza neve/grandine",
+    "expected": "Non crea barriera."
+  },
+  {
+    "id": "F03",
+    "setup": "Velaurora con neve e Riflesso preesistente",
+    "expected": "Massimo riduzione 1 per categoria; Velaurora resta dopo cambio meteo."
+  },
+  {
+    "id": "F04",
+    "setup": "Rilancio Riflesso con 1 round residuo",
+    "expected": "Non rinnova; scade normalmente."
+  },
+  {
+    "id": "F05",
+    "setup": "Salvaguardia, condizioni già presenti e nuovi tentativi",
+    "expected": "Conserva preesistenti, impedisce nuove sul lato protetto."
+  },
+  {
+    "id": "F06",
+    "setup": "Mossa Sonora contro Sostituto/campo forza/copertura",
+    "expected": "Bypass secondo p.82; non bypassare immunità Antisuono."
+  },
+  {
+    "id": "F07",
+    "setup": "Zeroformazione, Intrapasso e abilità di bypass pertinenti",
+    "expected": "Non applicare protezioni annullate; regressione selezione abilità."
+  },
+  {
+    "id": "E01",
+    "setup": "Gravità, Volante/Levitazione e mossa con salto confermato",
+    "expected": "Immunità Terra rimossa; +2 successi richiesti per salto; conservare altre interazioni, caso Mangiaterra guidato."
+  },
+  {
+    "id": "E02",
+    "setup": "Gravità, mossa tipo Volante che non richiede volo",
+    "expected": "Nessuna penalità per il solo tipo; classificazione ignota guidata."
+  },
+  {
+    "id": "E03",
+    "setup": "Distortozona",
+    "expected": "Ordine inverso, punteggi originali conservati; non rinnovare."
+  },
+  {
+    "id": "E04",
+    "setup": "Mirabilzona, Vit 4, Ins 2, bonus difesa +1",
+    "expected": "Base Intuito e bonus conservato; in regola opzionale scambia Vit/Ins; ripristino alla scadenza."
+  },
+  {
+    "id": "E05",
+    "setup": "Ventoincoda e Agilità +2, abilità Destrezza +2",
+    "expected": "Non sommare due mosse +2; abilità cumulabile secondo p.75; nuove entrate beneficiano."
+  },
+  {
+    "id": "E06",
+    "setup": "Ventoincoda scade con altro buff Destrezza attivo",
+    "expected": "Rimuove solo overlay del campo, conserva buff personale."
+  },
+  {
+    "id": "E07",
+    "setup": "Nebbia, debuff precedente e nuovo −2",
+    "expected": "Precedente resta; nuovo impedito solo su destinatari protetti."
+  },
+  {
+    "id": "E08",
+    "setup": "Blocco Fatato e Blocco V3 già presenti",
+    "expected": "Blocca tutti per round, rimuove solo propria fonte a scadenza; V5 condividerà check."
+  },
+  {
+    "id": "E09",
+    "setup": "Pioggiaplasma, mossa Normale danno e Supporto",
+    "expected": "Solo danno considerato Elettro; conflitto conversione abilità guidato."
+  },
+  {
+    "id": "E10",
+    "setup": "Fangata/Docciascudo, mossa tipo corrispondente potenza 4",
+    "expected": "Potenza 0 e nessun bonus superefficace, non elimina immunità/resistenze."
+  },
+  {
+    "id": "E11",
+    "setup": "Acquapatto, tiro chance 3 con bonus/abilità",
+    "expected": "+2 una volta; Leggiadro/Polvoscudo e altri modificatori rispettati; effetto certo non diventa casuale."
+  },
+  {
+    "id": "E12",
+    "setup": "Prima Tu e Rimandaincoda usati nuovamente",
+    "expected": "Sposta posizione e ripristina precedente; Quash persiste nel cambio; conflitto Distortozona guidato."
+  },
+  {
+    "id": "C01",
+    "setup": "Scacciabruma, campi forza/trappole/terreni/meteo/debiti",
+    "expected": "Rimuove solo categorie stampate, conserva meteo e debiti."
+  },
+  {
+    "id": "C02",
+    "setup": "Rapigiro a segno, danno continuato con Blocco collegato e altro Blocco",
+    "expected": "+1 Destrezza una volta; rimuove danno continuato e relativo Blocco, non altro Blocco."
+  },
+  {
+    "id": "C03",
+    "setup": "Glitturbine multi-bersaglio",
+    "expected": "Avvelena ciascun colpito, pulisce lato una sola volta, non azzera effetti V3 indipendenti."
+  },
+  {
+    "id": "C04",
+    "setup": "Pulizie con esche e trappole sui due lati",
+    "expected": "Elimina esche e trappole; +1 Forza e Destrezza una volta; lascia barriere."
+  },
+  {
+    "id": "C05",
+    "setup": "Vortighiaccio e Ferrorullo",
+    "expected": "Rimuovono terreno su successo; Ferrorullo non utilizzabile senza terreno."
+  },
+  {
+    "id": "C06",
+    "setup": "Breccia con Velaurora e Salvaguardia",
+    "expected": "+2 dadi una volta; rimuove campi forza dopo colpo valido; nessuna riduzione della barriera rotta sul colpo."
+  },
+  {
+    "id": "C07",
+    "setup": "Breccia/Psicozanna mancata, schivata o annullata; preview",
+    "expected": "Nessuna scrittura o rimozione anticipata."
+  },
+  {
+    "id": "C08",
+    "setup": "Psicozanna a segno con barriere e scudo",
+    "expected": "Rimuove campi di forza, non Scudo o copertura/esca; nessun +2 inventato."
+  },
+  {
+    "id": "C09",
+    "setup": "Cambiocampo con durate 1 e 3, trappole e cura Campo Erboso",
+    "expected": "Scambia simultaneamente i record di lato e durata; niente meteo/condizioni personali."
+  },
+  {
+    "id": "C10",
+    "setup": "Nube su tutti; Pulifumo su un bersaglio",
+    "expected": "Azzera modificatori previsti, non schede base, condizioni o effetti di campagna."
+  },
+  {
+    "id": "C11",
+    "setup": "Pulizia terreni globali/lati non determinabile",
+    "expected": "Richiede conferma Master, non cancellazione arbitraria di stato intero."
+  },
+  {
+    "id": "S01",
+    "setup": "Bodyguard e attacco su più protetti",
+    "expected": "−3 danni e nega effetti su destinatari validi; nessun secondo conteggio."
+  },
+  {
+    "id": "S02",
+    "setup": "Anticipo: attacco con e senza precedenza; mosse Reazione/tardiva",
+    "expected": "Predicati distinti per riduzione danno e negazione aggiunte."
+  },
+  {
+    "id": "S03",
+    "setup": "Truccodifesa",
+    "expected": "Nega aggiunte ma conserva danno."
+  },
+  {
+    "id": "S04",
+    "setup": "Ribaltappeto",
+    "expected": "Riduce 3 danni ma non nega aggiunte."
+  },
+  {
+    "id": "S05",
+    "setup": "Scudo già usato nel round, round consecutivi e pausa",
+    "expected": "Tetto uno per round, penalità 2/4/... secondo regola esistente, reset dopo pausa."
+  },
+  {
+    "id": "S06",
+    "setup": "Sostituto con difese modificate, HP 6",
+    "expected": "Costo 2 PS, esca 2 PS e snapshot difese; nessun cambio massimo."
+  },
+  {
+    "id": "S07",
+    "setup": "Supporto/added effects su esca; condizioni e meteo",
+    "expected": "Esclusi dall’esca e utente per mosse, ma condizioni precedenti e meteo colpiscono utente."
+  },
+  {
+    "id": "S08",
+    "setup": "Cura e buff sull’esca, attacco sonoro, scudo su esca",
+    "expected": "Non può guarire/aumentare difese; bypass Sonoro; scudo può ridurre danno."
+  },
+  {
+    "id": "S09",
+    "setup": "Costo esca causerebbe KO o esca già attiva",
+    "expected": "Risoluzione Master; nessuna creazione gratuita o duplicazione."
+  },
+  {
+    "id": "M01",
+    "setup": "Tuono e Tifone: pioggia, sole, neutro",
+    "expected": "Penalità 0,4,2; non Never Miss per pioggia; 3 dadi chance stato, una sola risoluzione."
+  },
+  {
+    "id": "M02",
+    "setup": "Bora: neve/grandine, sole, neutro",
+    "expected": "Never Miss solo neve/grandine, penalità 0/4/2; congelamento 1 chance base +1 meteo pertinente."
+  },
+  {
+    "id": "M03",
+    "setup": "Tuono/Tifone contro Volo/Rimbalzo",
+    "expected": "Usa vulnerabilità V3 compatibile, non doppia applicazione."
+  },
+  {
+    "id": "M04",
+    "setup": "Ondacampo con Campo Elettrico, poi senza terreno",
+    "expected": "Tipo Elettro e +2 dadi oltre bonus terreno ordinario; senza campo tipo/riserva normale."
+  },
+  {
+    "id": "M05",
+    "setup": "Erboscivolata con e senza Campo Erboso",
+    "expected": "Reazione 1 solo terreno attivo; verifiche reazione applicate."
+  },
+  {
+    "id": "M06",
+    "setup": "Valanga: danno da bersaglio nel turno + neve",
+    "expected": "+4 dadi se entrambe condizioni, +2 una sola; danno round precedente non vale."
+  },
+  {
+    "id": "M07",
+    "setup": "Palla Clima, Protezione/Individua, Fintoattacco, Sonoqui/Polverabbia, Altruismo",
+    "expected": "Regressione dei 7 gestori legacy, non duplicati."
+  },
+  {
+    "id": "G01",
+    "setup": "Tutte le 55 mosse, precisione riuscita o fallita, richieste duplicate",
+    "expected": "Identità profili valide; effetti solo al momento previsto, una sola risoluzione per azione/destinatario; no effetti doppi."
+  },
+  {
+    "id": "G02",
+    "setup": "Round, ricaricamento, chiusura scena, cambio normale",
+    "expected": "Nessun tick duplicato; scadenza regolare; nessuna modifica permanente a schede."
+  },
+  {
+    "id": "G03",
+    "setup": "MariaDB isolato seed flag 0, poi entrambi 1 e riesecuzione",
+    "expected": "0 scritture preview; 55 mechanics e 7 effects aggiuntivi; rerun 0; profili V1–V3 invariati."
+  },
+  {
+    "id": "G04",
+    "setup": "Un’identità o profilo in conflitto",
+    "expected": "Blocco globale; nessuna sovrascrittura."
+  },
+  {
+    "id": "G05",
+    "setup": "Rinvii V6, V5 non installata",
+    "expected": "Nessun seed su record esclusi; V4 funziona senza V5; regressioni V1/V2/V3 e abilità/strumenti."
+  },
+  {
+    "id": "G06",
+    "setup": "Richiesta decisione Master senza valore disponibile",
+    "expected": "Scelta effettivamente utilizzabile oppure segnalazione esplicita di meccanica non pronta; nessun valore inventato."
+  },
+  {
+    "id": "AP01",
+    "setup": "Fiammapatto riuscito, campo con due lati, bersagli a terra e immuni a Terra",
+    "expected": "Installa un effetto globale; tick 2 dadi Fuoco per ciascun presente valido, senza difesa; immuni Terra esenti."
+  },
+  {
+    "id": "AP02",
+    "setup": "Fiammapatto con resistenze/immunità Fuoco e più bersagli",
+    "expected": "Usa modificatori e immunità del tipo Fuoco e gestore danni; non moltiplica installazioni per bersaglio."
+  },
+  {
+    "id": "AP03",
+    "setup": "Rilancio Fiammapatto, Cambiocampo, quattro fine round e reload",
+    "expected": "Nessun rinnovo o spostamento; un tick per destinatario per round; scade al quarto."
+  },
+  {
+    "id": "AP04",
+    "setup": "Parassiseme riuscito, fallito, immune Erba, Volontà insufficiente",
+    "expected": "Solo attivazione valida spende 1 WP e registra il seme. Nessun doppio effetto con legacy."
+  },
+  {
+    "id": "AP05",
+    "setup": "Parassiseme: fine round, due danni effettivi, cura già utilizzata, Melma",
+    "expected": "Cura pari al danno effettivo entro i limiti ordinari; Melma inverte tramite gestore comune, nessun doppio tick."
+  },
+  {
+    "id": "AP06",
+    "setup": "Fonte di Parassiseme ritirata o KO, poi rientra in campo",
+    "expected": "Danno sul bersaglio continua; nessuna cura della fonte assente o KO; riprende se fonte attiva e cosciente."
+  },
+  {
+    "id": "AP07",
+    "setup": "Parassiseme: ritiro/KO bersaglio, Rapigiro, fine scena, reload",
+    "expected": "Rimuove il seme nei casi pertinenti, nessun ripristino al rientro e nessun tick duplicato."
+  },
+  {
+    "id": "AP08",
+    "setup": "Riflettore: Reazione 3 valida su alleato, nemico dichiara mossa a bersaglio singolo",
+    "expected": "Devia verso alleato scelto solo se bersaglio legale; usa Reazione 3 già nel catalogo."
+  },
+  {
+    "id": "AP09",
+    "setup": "Riflettore con portata incompatibile, area, bersaglio ritirato o KO",
+    "expected": "Non forza bersagli illegali; conserva portata e bersagli obbligatori; non devia su assente."
+  },
+  {
+    "id": "AP10",
+    "setup": "Riflettore fallito, annullato, contrastato; scadenza round; richieste ripetute",
+    "expected": "Non installa su fallimento; effetto unico con scadenza a fine round; riutilizza deviazione senza alterare iniziativa."
+  }
+]

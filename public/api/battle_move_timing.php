@@ -114,6 +114,7 @@ function pokelar_battle_charge_on_hit(PDO $pdo,array &$state,array $attacker,arr
 
 function pokelar_battle_timing_cleanup(PDO $pdo,array &$state): void
 {
+    pokelar_battle_field_cleanup($pdo,$state);
     $ended=!empty($state['sceneEnded']);$inactive=[];
     if($ended) unset($state['rechargeDebts']);
     foreach($state['participants'] as $key=>$participant) {
