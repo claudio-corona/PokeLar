@@ -71,6 +71,12 @@ def run(tmp, stack, family):
         fields.update(mechanics_json=json.dumps(r["profile"]) if r["state"]=="proposto" else None,
                       effects_json=json.dumps(r["added_profile"]) if r["added_profile"] else None)
         sql("INSERT INTO moves("+",".join(fields)+") VALUES("+",".join(quote(v) for v in fields.values())+")")
+    index={r["slug"]:r for r in csv.DictReader((ROOT / "packages/mosse-v2-v3/v2/01_indice_890_mosse.csv").open(encoding="utf-8-sig"),delimiter=";")}
+    for slug in ["tackle","thunder","earthquake","surf"]:
+        if any(r["slug"]==slug for r in records): continue
+        row=index[slug]
+        fields=dict(id=row["id"],slug=slug,name_it=row["nome"],name_en=row["nome_en"],category=row["categoria"],move_type=row["tipo"],target=row["bersaglio"],power=row["potenza"],accuracy_formula=row["precisione_formula"],damage_formula=row["danno_formula"],properties_text=row["proprieta"],effect_description=row["effetto"])
+        sql("INSERT INTO moves("+",".join(fields)+") VALUES("+",".join(quote(v) for v in fields.values())+")")
     result=sp.run([PHP,str(ROOT / "tests/move_timing_v3.php"),str(sock),family],env=env,text=True,capture_output=True)
     print(result.stdout,end="")
     if result.stderr: print(result.stderr,file=sys.stderr,end="")

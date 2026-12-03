@@ -69,7 +69,7 @@ function pokelar_battle_move_mechanics(?string $json): ?array
             'powerOverride','repeatHitEffect','actionWillCost','repeatConditionLimit','chainReward','recordMoveSuccess'];
         foreach ($profile['mechanics'] as $rule) {
             if (!is_array($rule) || !in_array($rule['kind'] ?? null, $kinds, true)) throw new DomainException('Meccanica sconosciuta.');
-            if (in_array($rule['kind'],['repeatModifiers','powerOverride','repeatHitEffect','repeatConditionLimit','chainReward'],true)) {
+            if (in_array($rule['kind'],['repeatModifiers','powerOverride','repeatHitEffect','repeatConditionLimit','chainReward','charge'],true)) {
                 pokelar_battle_validate_timing_rule($rule);
             }
             if ($rule['kind'] === 'heal') pokelar_battle_validate_heal_mechanic($rule);

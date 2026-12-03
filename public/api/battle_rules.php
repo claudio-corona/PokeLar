@@ -882,6 +882,8 @@ function pokelar_battle_live_pokemon(PDO $pdo, array $state, array $participant,
     }
     foreach ($negative as $stat=>$amount) $deltas[$stat] = ($deltas[$stat] ?? 0) + $amount;
     $itemTraits=pokelar_item_held_traits($pokemon);
+    $charging=$state['combatEffects'][$participant['key']]['charge']['rule']['whileCharging'] ?? [];
+    if (($charging['kind'] ?? '')==='temporaryStat') $itemTraits[$charging['stat']]['up']['amount']=max($charging['amount'],$itemTraits[$charging['stat']]['up']['amount'] ?? 0);
     foreach ($state['statEffects'][$participant['key']] ?? [] as $stat=>$directions) {
         foreach ($directions as $direction=>$effect) {
             if (abs($effect['amount'])>abs($itemTraits[$stat][$direction]['amount'] ?? 0)) $itemTraits[$stat][$direction]=$effect;

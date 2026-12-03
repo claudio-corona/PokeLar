@@ -84,6 +84,147 @@
         ],
         "duration": "scene"
       }
+    },
+    {
+      "kind": "charge",
+      "chargeActions": 1,
+      "releaseActions": 1,
+      "weatherOverrides": {
+        "sun": 0,
+        "rain": 2,
+        "sandstorm": 2,
+        "hail": 2,
+        "snow": 2
+      }
+    },
+    {
+      "kind": "charge",
+      "chargeActions": 1,
+      "releaseActions": 1
+    },
+    {
+      "kind": "charge",
+      "chargeActions": 1,
+      "releaseActions": 1,
+      "whileCharging": {
+        "kind": "contactRetaliation",
+        "condition": "majorBurn",
+        "chanceDice": 0
+      }
+    },
+    {
+      "kind": "charge",
+      "chargeActions": 1,
+      "releaseActions": 1,
+      "whileCharging": {
+        "kind": "temporaryStat",
+        "stat": "defense",
+        "amount": 1
+      }
+    },
+    {
+      "kind": "charge",
+      "chargeActions": 1,
+      "releaseActions": 1,
+      "whileCharging": {
+        "kind": "onHitCondition",
+        "recipient": "user",
+        "condition": "flinch"
+      }
+    },
+    {
+      "kind": "charge",
+      "chargeActions": 1,
+      "releaseActions": 1,
+      "outOfRange": {
+        "mode": "underground",
+        "allowedMoves": [
+          "earth-power",
+          "earthquake",
+          "fissure",
+          "magnitude",
+          "stomping-tantrum"
+        ],
+        "vulnerable": {
+          "extraDamage": 2,
+          "noReactions": true,
+          "ignoreForceFields": true,
+          "ignoreCover": true
+        }
+      }
+    },
+    {
+      "kind": "charge",
+      "chargeActions": 1,
+      "releaseActions": 1,
+      "onChargeStart": {
+        "kind": "statGroup",
+        "recipient": "user",
+        "effects": [
+          {
+            "kind": "stat",
+            "stat": "spe",
+            "amount": 1
+          }
+        ]
+      }
+    },
+    {
+      "kind": "charge",
+      "chargeActions": 1,
+      "releaseActions": 1,
+      "outOfRange": {
+        "mode": "air",
+        "allowedMoves": [
+          "thunder",
+          "twister",
+          "sky-uppercut",
+          "gust",
+          "hurricane",
+          "smack-down"
+        ],
+        "vulnerable": {
+          "extraDamage": 2,
+          "noReactions": true,
+          "ignoreForceFields": true,
+          "ignoreCover": true
+        }
+      }
+    },
+    {
+      "kind": "charge",
+      "chargeActions": 1,
+      "releaseActions": 1,
+      "outOfRange": {
+        "mode": "vanish",
+        "allowedMoves": []
+      },
+      "ignoreProtection": [
+        "shield",
+        "forceField",
+        "cover"
+      ]
+    },
+    {
+      "kind": "charge",
+      "chargeActions": 1,
+      "releaseActions": 1,
+      "outOfRange": {
+        "mode": "underwater",
+        "allowedMoves": [
+          "scald",
+          "surf",
+          "whirlpool",
+          "freeze-dry",
+          "sheer-cold"
+        ],
+        "vulnerable": {
+          "extraDamage": 2,
+          "noReactions": true,
+          "ignoreForceFields": true,
+          "ignoreCover": true
+        }
+      }
     }
   ]
 }
