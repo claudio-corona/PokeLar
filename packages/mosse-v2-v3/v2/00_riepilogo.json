@@ -1,0 +1,24 @@
+{
+  "total": 890,
+  "v1_approved_match": 211,
+  "new_moves": 54,
+  "new_added_profiles": 4,
+  "families": {
+    "assorbimento": 11,
+    "cura diretta": 12,
+    "danno condizionale": 28,
+    "critico automatico": 3
+  },
+  "states": {
+    "v1_presente": 211,
+    "legacy_contraccolpo": 15,
+    "da_classificare_meccanicamente": 519,
+    "danno_base_da_regressione": 24,
+    "v2_proposto": 54,
+    "da_completare": 18,
+    "sistema_speciale": 46,
+    "legacy_da_regressione": 3
+  },
+  "prepared_new_unique": 5,
+  "prepared_new_instances": 8
+}

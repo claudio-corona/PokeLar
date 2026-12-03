@@ -1,3 +1,4 @@
+import {BattleAbilitySelection} from './BattleAbilitySelection';
 import { useEffect, useRef, useState } from 'react';
 import { Plus, RadioTower, Shield, Swords } from 'lucide-react';
 import { BattleActions, isRollReady, RollEditor } from './BattleActions';
@@ -55,6 +56,7 @@ export function BattlePlayer({ battle, installed, onModule, suspended }: { battl
   };
   return <div className="space-y-3 text-left">
     <BattleHeaderCard battle={battle} />
+    <BattleAbilitySelection battle={battle} busy={busy || Boolean(suspended)} execute={execute}/>
     {battle.status==='paused' && <p className="rounded-xl border border-amber-500/30 bg-amber-950/40 p-3 text-sm">In pausa. Attendi che il Master riprenda il combattimento.</p>}
     {battle.status === 'active' && <div className="flex flex-wrap gap-2 rounded-xl border border-slate-800 bg-slate-900/65 p-2">
       {incoming && <button className={`${tacticalButton} border-amber-600/50 text-amber-200`} type="button" disabled={!selected}

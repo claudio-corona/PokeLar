@@ -1,0 +1,85 @@
+{
+  "switcher": [
+    {
+      "kind": "switcher",
+      "recipient": "user",
+      "wildEndAllowed": false
+    },
+    {
+      "kind": "switcher",
+      "recipient": "user",
+      "wildEndAllowed": true
+    },
+    {
+      "kind": "switcher",
+      "recipient": "resolved_target",
+      "wildEndAllowed": true
+    },
+    {
+      "kind": "switcher",
+      "recipient": "resolved_target",
+      "wildEndAllowed": false
+    },
+    {
+      "kind": "switcher",
+      "recipient": "user",
+      "wildEndAllowed": false,
+      "refundAction": true,
+      "allowEntryReaction": true
+    },
+    {
+      "kind": "switcher",
+      "recipient": "user",
+      "wildEndAllowed": false,
+      "transferAttributeIncreases": true,
+      "lockDonorIncreases": true
+    },
+    {
+      "kind": "switcher",
+      "recipient": "user",
+      "wildEndAllowed": false,
+      "selfDamage": 2,
+      "decoyHp": 2,
+      "snapshotDefenses": true
+    }
+  ],
+  "switcherIndependentStat": [
+    {
+      "kind": "switcherIndependentStat",
+      "recipient": "resolved_target",
+      "stats": [
+        {
+          "stat": "str",
+          "amount": -1
+        },
+        {
+          "stat": "spe",
+          "amount": -1
+        }
+      ]
+    }
+  ],
+  "switcherWeather": [
+    {
+      "kind": "switcherWeather",
+      "weather": "snow",
+      "durationRounds": 4
+    }
+  ],
+  "pursuitMark": [
+    {
+      "kind": "pursuitMark",
+      "damage": 2,
+      "damageType": "typeless",
+      "events": [
+        "recall",
+        "fleeAttempt",
+        "usesSwitcher",
+        "targetOfSwitcher"
+      ],
+      "duration": "scene",
+      "stackable": false,
+      "repeat": "oncePerEvent"
+    }
+  ]
+}

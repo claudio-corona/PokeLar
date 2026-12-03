@@ -1,0 +1,296 @@
+[
+  {
+    "id": "A01",
+    "move": "Doppiocalcio",
+    "scenario": "2 azioni nello stesso turno, stesso bersaglio",
+    "expected": "3ª rifiutata; ciascuna usa difficoltà ordinale del round"
+  },
+  {
+    "id": "A02",
+    "move": "Triplo Axel",
+    "scenario": "prima azione del round, tre tentativi",
+    "expected": "penalità aggiuntive 0,1,2; danno +0,+1,+2; verificare fallimento intermedio"
+  },
+  {
+    "id": "A03",
+    "move": "Triplocalcio",
+    "scenario": "tre colpi",
+    "expected": "solo terzo +1 dado"
+  },
+  {
+    "id": "A04",
+    "move": "Sfuriate",
+    "scenario": "5 tentativi, poi 6°",
+    "expected": "5 ammessi se nessun altro costo; 6° rifiutato"
+  },
+  {
+    "id": "A05",
+    "move": "Sfuriate",
+    "scenario": "2 azioni già spese nel round",
+    "expected": "massimo 3 ripetizioni rimanenti"
+  },
+  {
+    "id": "A06",
+    "move": "Sfuriate",
+    "scenario": "cambio bersaglio o nuovo turno",
+    "expected": "ripetizione illegale nella stessa catena"
+  },
+  {
+    "id": "A07",
+    "move": "Doppio Ago",
+    "scenario": "due colpi, dadi opportunità distinti",
+    "expected": "due tiri indipendenti di 2 dadi, modificate dalle abilità attive"
+  },
+  {
+    "id": "A08",
+    "move": "Pugni Corazzati",
+    "scenario": "entrambi i colpi con almeno un 6",
+    "expected": "massimo un Tentennamento applicato"
+  },
+  {
+    "id": "A09",
+    "move": "Squamacolpo",
+    "scenario": "4 colpi riusciti e uno fallito",
+    "expected": "nessun premio; 5 riusciti -> +1 dex e -1 defense una volta"
+  },
+  {
+    "id": "A10",
+    "move": "Triple Arrows",
+    "scenario": "3 colpi riusciti",
+    "expected": "difesa nemico ridotta via v1; Critico facilitato per scena; non dopo soli 2"
+  },
+  {
+    "id": "A11",
+    "move": "Rotolamento",
+    "scenario": "4 colpi riusciti, quinto in tiro",
+    "expected": "+1 dado al quinto; nessun bonus se precedente fallito"
+  },
+  {
+    "id": "A12",
+    "move": "Palla Gelo",
+    "scenario": "Ricciolscudo riuscito nel round",
+    "expected": "Potenza 2; round seguente ritorna base, Difesa resta secondo regola v1"
+  },
+  {
+    "id": "A13",
+    "move": "Idroraffica",
+    "scenario": "successo di precisione di ciascun colpo",
+    "expected": "critico per ciascuno, protezioni e Cecchino rispettate"
+  },
+  {
+    "id": "A14",
+    "move": "Azioni successive",
+    "scenario": "Abillegame e Metronomo attivi",
+    "expected": "bonus esistenti una volta, non duplicati"
+  },
+  {
+    "id": "C01",
+    "move": "Carica",
+    "scenario": "precisione fallisce",
+    "expected": "azione consumata, nessuna carica, nessun rilascio"
+  },
+  {
+    "id": "C02",
+    "move": "Carica",
+    "scenario": "precisione riuscita; prossimo turno utente",
+    "expected": "niente danno in carica; rilascio usa successi salvati e altra azione"
+  },
+  {
+    "id": "C03",
+    "move": "Carica",
+    "scenario": "bersaglio tenta schivare durante preparazione",
+    "expected": "schivata contro rilascio, non preparazione"
+  },
+  {
+    "id": "C04",
+    "move": "Carica",
+    "scenario": "Contrasto con mossa a carica senza preparazione",
+    "expected": "nessuna preparazione richiesta"
+  },
+  {
+    "id": "C05",
+    "move": "Carica",
+    "scenario": "già in carica, tenta Contrasto con altra mossa",
+    "expected": "rifiuto; Contrasto con mossa caricata consuma carica"
+  },
+  {
+    "id": "C06",
+    "move": "Solarraggio",
+    "scenario": "sole, pioggia, neutro",
+    "expected": "0,2,1 azioni di preparazione; sempre rilascio"
+  },
+  {
+    "id": "C07",
+    "move": "Vigorerba",
+    "scenario": "Solarraggio al sole",
+    "expected": "non consumare erba; nessuna carica necessaria"
+  },
+  {
+    "id": "C08",
+    "move": "Vigorerba",
+    "scenario": "carica normale con erba scelta, annulla",
+    "expected": "nessun consumo; conferma valida -> consumo unico"
+  },
+  {
+    "id": "C09",
+    "move": "Volo",
+    "scenario": "mossa non autorizzata contro utente durante carica",
+    "expected": "non selezionabile"
+  },
+  {
+    "id": "C10",
+    "move": "Volo",
+    "scenario": "Tuono colpisce durante carica",
+    "expected": "bersaglio raggiungibile; +2 danni, no reazione/campo di forza/copertura"
+  },
+  {
+    "id": "C11",
+    "move": "Fossa e Sub",
+    "scenario": "Terremoto contro Fossa, Surf contro Sub",
+    "expected": "raggiungibili con vulnerabilità p.83; altre mosse escluse"
+  },
+  {
+    "id": "C12",
+    "move": "Capocciata",
+    "scenario": "inizio e fine carica",
+    "expected": "+1 difesa solo in carica, nessuna scrittura base"
+  },
+  {
+    "id": "C13",
+    "move": "Cannonbecco",
+    "scenario": "colpo fisico ravvicinato durante carica",
+    "expected": "Scottatura II se consentita; no su colpo a distanza"
+  },
+  {
+    "id": "C14",
+    "move": "Centripugno",
+    "scenario": "colpito durante carica",
+    "expected": "Tentennamento via gestore esistente"
+  },
+  {
+    "id": "C15",
+    "move": "Raggiometeora",
+    "scenario": "inizio e rilascio",
+    "expected": "+1 Speciale all’inizio, una volta"
+  },
+  {
+    "id": "C16",
+    "move": "Geocontrollo",
+    "scenario": "preparazione e rilascio riuscito",
+    "expected": "+2 dex/spe/specialDefense soltanto al rilascio"
+  },
+  {
+    "id": "C17",
+    "move": "Spettrotuffo",
+    "scenario": "rilascio contro scudo e copertura",
+    "expected": "ignora scudi, campi, copertura; Difesa ordinaria resta"
+  },
+  {
+    "id": "C18",
+    "move": "Carica",
+    "scenario": "reload e doppia conferma",
+    "expected": "stato e successi persistono, nessun doppio costo/danno"
+  },
+  {
+    "id": "R01",
+    "move": "Iper Raggio",
+    "scenario": "colpo riuscito",
+    "expected": "1 azione obbligatoria di ricarica nel round seguente"
+  },
+  {
+    "id": "R02",
+    "move": "Iper Raggio",
+    "scenario": "fallimento, Schivata, Contrasto, uso come Contrasto",
+    "expected": "nessun debito"
+  },
+  {
+    "id": "R03",
+    "move": "Ricarica",
+    "scenario": "tre usi riusciti nello stesso round",
+    "expected": "3 azioni obbligatorie nel successivo"
+  },
+  {
+    "id": "R04",
+    "move": "Ricarica",
+    "scenario": "ritiro e rientro",
+    "expected": "debito conservato; impossibile aggirarlo con cambio"
+  },
+  {
+    "id": "R05",
+    "move": "Fragortempo",
+    "scenario": "bersaglio con 2 Volontà e 3 tentativi",
+    "expected": "2 azioni pagate, terza bloccata; anche fallimento consuma costo"
+  },
+  {
+    "id": "D01",
+    "move": "Turbofuoco",
+    "scenario": "colpisce, fine di quattro round",
+    "expected": "2 dadi senza tipo per round; poi scadenza"
+  },
+  {
+    "id": "D02",
+    "move": "Danno continuato",
+    "scenario": "seconda fonte su bersaglio già affetto",
+    "expected": "prima fonte continua; nessun accumulo o rinnovo"
+  },
+  {
+    "id": "D03",
+    "move": "Pietrattacco",
+    "scenario": "colpisce",
+    "expected": "danno continuato, nessun Blocco"
+  },
+  {
+    "id": "D04",
+    "move": "Clamp",
+    "scenario": "colpisce",
+    "expected": "entrambi bloccati per durata; costo di schivata solo Master"
+  },
+  {
+    "id": "D05",
+    "move": "Salt Cure",
+    "scenario": "bersaglio Acqua/Acciaio",
+    "expected": "danno superefficace diretto, +1 danno periodico una volta, non due"
+  },
+  {
+    "id": "D06",
+    "move": "Danno continuato",
+    "scenario": "KO o fine scena",
+    "expected": "effetti rimossi, nessun tick ulteriore"
+  },
+  {
+    "id": "D07",
+    "move": "Danno continuato",
+    "scenario": "Magicscudo",
+    "expected": "non blocca automaticamente danno continuato"
+  },
+  {
+    "id": "D08",
+    "move": "Danno continuato",
+    "scenario": "conferma fine round duplicata",
+    "expected": "nessun secondo tick o scadenza duplicata"
+  },
+  {
+    "id": "G01",
+    "move": "Seed",
+    "scenario": "profilo già presente identico",
+    "expected": "0 aggiornamenti di quella riga, conteggio atteso confermato"
+  },
+  {
+    "id": "G02",
+    "move": "Seed",
+    "scenario": "profilo differente o identità alterata",
+    "expected": "scrittura bloccata, nessuna sovrascrittura"
+  },
+  {
+    "id": "G03",
+    "move": "Regressione",
+    "scenario": "211 v1 e 54 v2, strumenti e abilità",
+    "expected": "nessuna modifica dei profili preesistenti; test mirati interazioni"
+  },
+  {
+    "id": "G04",
+    "move": "Casi esclusi",
+    "scenario": "quattro decision_required",
+    "expected": "nessun seed per questi ID; risoluzione guidata, non dichiarare automatici"
+  }
+]

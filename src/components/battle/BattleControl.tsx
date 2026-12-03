@@ -1,3 +1,4 @@
+import {BattleAbilitySelection} from './BattleAbilitySelection';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Check, Dices, Flag, Minus, Play, Plus, Shield, Swords, Trash2, Zap } from 'lucide-react';
 import { ApiError, apiRequest } from '../../services/apiClient';
@@ -133,6 +134,7 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
     {notice && <p role="status" className="text-sm text-emerald-300">{notice}</p>}
     {battle?.id === id && <div key={battle.id} className="space-y-3">
       <BattleHeaderCard battle={battle} master />
+      <BattleAbilitySelection battle={battle} busy={busy} execute={execute}/>
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/65 p-2">
         <BattleLifecycle battle={battle} busy={busy} run={execute} onRemove={remove} />
         {battle.status === 'active' && <>
@@ -261,7 +263,7 @@ function BattleLifecycle({ battle, run, busy, onRemove }: { battle: Battle; run:
       disabled={busy} onClick={() => void run('close_scene')}>Concludi scena</button>}
     {battle.status === 'ended' && <button type="button" className={`${tacticalButton} border-rose-500/40 bg-rose-950/50 text-rose-200 hover:border-rose-400`}
       disabled={busy || battle.state.sceneEnded === false} onClick={onRemove}><Trash2 size={15} /> Elimina combattimento</button>}
-    {battle.status==='draft' && <button className={tacticalButton} type="button" disabled={busy || !battle.state.participants.length} onClick={() => void run('start')}><Play size={15} /> Avvia combattimento</button>}
+    {battle.status==='draft' && <button className={tacticalButton} type="button" disabled={busy || !battle.state.participants.length || battle.state.abilitySelectionReady===false} onClick={() => void run('start')}><Play size={15} /> Avvia combattimento</button>}
     {battle.status==='paused' && <button className={tacticalButton} type="button" disabled={busy} onClick={() => void run('resume')}>Riprendi</button>}
     {battle.status==='active' && <details className="relative">
       <summary className={`${tacticalButton} cursor-pointer`}>Pausa</summary>
@@ -632,6 +634,9 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
   const [counts,setCounts] = useState(action?.kind !== 'pass' &&
     (action?.kind !== 'module' || battle.state.moduleRules[action.module ?? ''] === 'action'));
   const [consume,setConsume] = useState(false);
+  const [fieldChoices,setFieldChoices] = useState<Record<string,boolean>>({});
+  const [jumpFly,setJumpFly] = useState('');
+  useEffect(() => { setFieldChoices({}); setJumpFly(''); }, [action?.id]);
   const [activateHealing,setActivateHealing] = useState(true);
   const [absorbHealing,setAbsorbHealing] = useState(true);
   const [counterAbsorbHealing,setCounterAbsorbHealing] = useState(true);
@@ -668,6 +673,10 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
   const [sheerForce,setSheerForce] = useState(false);
   const [drainTarget,setDrainTarget] = useState(false);
   const [applyOblivious,setApplyOblivious] = useState(false);
+  const [switcherChoice,setSwitcherChoice] = useState('');
+  const [switcherDecoyException,setSwitcherDecoyException] = useState(false);
+  const switcher = action?.switcherByTarget?.[target];
+  useEffect(() => { setSwitcherChoice(''); setSwitcherDecoyException(false); }, [action?.id,target]);
   const [forceWithdraw,setForceWithdraw] = useState(false);
   const stab = action?.damageBonuses?.stab ?? 0;
   const baseCritical = action?.damageBonuses?.critical ?? 0;
@@ -711,13 +720,13 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
   const strongerTarget = fixedDamage == null && (action?.highestDefense ?? defense) > defense + baseCritical - critical - analytic;
   const stage = (step: 'roll_accuracy' | 'roll_damage') => run(step, {
     pendingId:action?.id,targetKey:target,sheerForce:step === 'roll_damage' && sheerForce,sheerForceFromItem:sheerForce && action?.sheerForceItemAvailable,
-    roll:step === 'roll_accuracy' ? action?.roll ? undefined : precision : fixedDamage != null ? undefined : {
+    roll:step === 'roll_accuracy' ? action?.roll ? undefined : {...precision,jumpFly:jumpFly === '' ? undefined : jumpFly === 'yes'} : fixedDamage != null ? undefined : {
       ...damageInput,successes:calculatedPool === 0 ? 0 : damageInput.successes,situational,beforeDefense:beforeDefense === '' ? undefined : Number(beforeDefense),
     },
     effectOverride:effect === '' ? undefined : effect === 'immune' ? effect : Number(effect),
   });
   const resolve = (decision: string) => run('resolve',{pendingId:action?.id,key:source,label,note,targetKey:target,
-    public:publicEvent,countsAction:counts,consume,reserve,activateHealing,absorbHealing,counterAbsorbHealing,contactDice,counterContactDice,holdBackDamage,skipAdditionalEffects,forceWithdraw,drainTarget,applyOblivious:field?.oblivious && applyOblivious,captureDefended,captureBroken,capturePool,captureDifficulty,captureNight,captureCave,captureWeightKg,captureEscape,captureEscapePool,captureEscapeDifficulty,
+    fieldChoices,switcherChoice,switcherDecoyException,public:publicEvent,countsAction:counts,consume,reserve,activateHealing,absorbHealing,counterAbsorbHealing,contactDice,counterContactDice,holdBackDamage,skipAdditionalEffects,forceWithdraw,drainTarget,applyOblivious:field?.oblivious && applyOblivious,captureDefended,captureBroken,capturePool,captureDifficulty,captureNight,captureCave,captureWeightKg,captureEscape,captureEscapePool,captureEscapeDifficulty,
     captureRoll:needsSeal ? sealRoll : undefined,
     damage:isMove || damage==='' ? undefined : Number(damage),damageSource:damageSource || undefined,heal:heal==='' ? undefined : Number(heal),
     decision,
@@ -734,6 +743,8 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
         <p>{action.catalogEffect}</p>
       </details>}
       {action?.note && <p className="text-xs text-slate-300">{action.note}</p>}
+      {action?.fieldChoices && Object.entries(action.fieldChoices).map(([key,title]) => <label key={key} className="flex items-center gap-2 text-xs"><input type="checkbox" checked={fieldChoices[key] ?? false} onChange={event => setFieldChoices(current => ({...current,[key]:event.target.checked}))} />{title}</label>)}
+      {action?.gravity && <label className="flex items-center gap-2 text-xs"><span>Gravità · richiede salto o volo (confermato dal Master)</span><select className={masterField} value={jumpFly} onChange={event => setJumpFly(event.target.value)}><option value="">Da classificare</option><option value="yes">Sì</option><option value="no">No</option></select></label>}
       {!action && <label className="block text-xs">Combattente<select className={masterField} value={source} onChange={(e) => setSource(e.target.value)}>
         <option value="">Evento di campo</option>{battle.state.participants.map((entry) => <option key={entry.key} value={entry.key}>{entry.name}</option>)}</select></label>}
       {action?.heldResolutionNote && <p className="text-xs text-amber-200">{action.heldResolutionNote}</p>}
@@ -837,6 +848,14 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
       {isMove && passed && !response?.passed && <div className="flex flex-wrap gap-3 text-xs">
         {action?.canChooseDrainTarget && <label className="flex items-center gap-2">
           <input type="checkbox" checked={drainTarget} onChange={(event) => setDrainTarget(event.target.checked)} /> Assorbi energia da questo bersaglio
+        </label>}
+        {switcher && <label className="block text-xs">Sostituto<select className={masterField} value={switcherChoice} onChange={event=>setSwitcherChoice(event.target.value)}>
+          <option value="">{Object.keys(switcher.options).length ? 'Prosegui senza sostituzione' : 'Nessun sostituto valido'}</option>
+          {switcher.wildEnd && <option value="end-wild">Concludi la lotta selvatica</option>}
+          {Object.entries(switcher.options).map(([id,name])=><option key={id} value={id}>{name}</option>)}
+        </select></label>}
+        {switcher?.decoy && switcherChoice && <label className="flex items-center gap-2 text-xs">
+          <input type="checkbox" checked={switcherDecoyException} onChange={event=>setSwitcherDecoyException(event.target.checked)} /> Conferma il costo anche se causa KO o sostituisce un’esca
         </label>}
         {action?.canForceWithdraw && <label className="flex items-center gap-2">
           <input type="checkbox" checked={forceWithdraw} onChange={(event) => setForceWithdraw(event.target.checked)} /> Applica il cambio del bersaglio

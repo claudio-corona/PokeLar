@@ -66,12 +66,12 @@ function pokelar_battle_imposter(PDO $pdo, array &$state, array $participant, ar
     unset($state['combatEffects'][$participant['key']]['abilityStats']);
 }
 
-function pokelar_battle_escape_replacement(PDO $pdo, array &$state, array $participant, string $choice): void
+function pokelar_battle_escape_replacement(PDO $pdo, array &$state, array $participant, string $choice): ?string
 {
     $key = $participant['key'];
     $state['participants'][$key]['active'] = false;
     unset($state['combatEffects'][$key]['escapeOptions']);
-    if ($choice === 'none') return;
+    if ($choice === 'none') return null;
     if (!empty($participant['trainerId'])) {
         [$pokemon,$existing] = pokelar_battle_deploy_candidate($pdo,$state['participants'],$participant['trainerId'],(int) $choice);
         $entering = $existing ?? bin2hex(random_bytes(8));
@@ -89,6 +89,7 @@ function pokelar_battle_escape_replacement(PDO $pdo, array &$state, array $parti
     $state['participants'][$entering]['active'] = true;
     $state['combatEffects'][$entering]['switchGeneration'] = ($state['combatEffects'][$entering]['switchGeneration'] ?? 0)+1;
     pokelar_battle_validate_official_lineup($state);
+    return $entering;
 }
 
 function pokelar_battle_escape_abilities(PDO $pdo, array &$state, array $previousParticipants): array
@@ -161,8 +162,8 @@ function pokelar_battle_inheritance(PDO $pdo, array &$state): array
         $state['combatEffects'][$key]['inheritanceHandled'] = true;
         foreach ($state['participants'] as $ally) {
             if ($ally['key'] === $key || $ally['team'] !== $participant['team'] || empty($ally['active']) || empty($ally['pokemonId'])) continue;
-            $recipient = pokelar_admin_fetch_single_pokemon($pdo,$ally['pokemonId']);
             $onField = pokelar_battle_card($pdo,$state,$ally['pokemonId']);
+            $recipient = $onField;
             if (($recipient['hpCurrent'] ?? 0) <= 0 || !empty($onField['abilitiesSuppressed'])) continue;
             $receiver = pokelar_battle_has_ability($recipient,'receiver','ricezione');
             if (!$receiver && !pokelar_battle_has_ability($recipient,'power-of-alchemy','forza-chimica')) continue;

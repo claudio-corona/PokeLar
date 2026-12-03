@@ -3,6 +3,9 @@ declare(strict_types=1);
 
 function pokelar_battle_bypasses_protection(array $attacker, array $move, array $rules, bool $hostile): bool
 {
+    if (pokelar_battle_has_move_property($rules,'sonora','sound','sound-based')) return true;
+    $charge=pokelar_battle_mechanics($rules,'charge')[0] ?? [];
+    if (!empty($move['chargeRelease']) && !empty($charge['ignoreProtection'])) return true;
     return $hostile && (pokelar_battle_breaks_effects($attacker) ||
         pokelar_battle_has_ability($attacker,'infiltrator','intrapasso') ||
         (pokelar_battle_has_ability($attacker,'unseen-fist','pugni-invisibili') &&

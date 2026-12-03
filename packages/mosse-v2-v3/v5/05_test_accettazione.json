@@ -1,0 +1,307 @@
+[
+  {
+    "id": "S01",
+    "case": "Boato in lotta con allenatore, nessuna riserva viva",
+    "expected": "bersaglio resta attivo; nessuna scelta pendente; mossa spende azione"
+  },
+  {
+    "id": "S02",
+    "case": "Codadrago colpisce senza riserve",
+    "expected": "danno resta, nessun cambio"
+  },
+  {
+    "id": "S03",
+    "case": "Retromarcia con una riserva viva",
+    "expected": "cambio dopo danno, iniziativa e azioni residue conservate; Retromarcia consuma la sua azione"
+  },
+  {
+    "id": "S04",
+    "case": "2 riserve, una già schierata e una KO",
+    "expected": "nessuna scelta valida; nessuna disattivazione"
+  },
+  {
+    "id": "S05",
+    "case": "due Pokémon dello stesso allenatore tentano switcher nello stesso round",
+    "expected": "massimo un cambio riuscito per allenatore"
+  },
+  {
+    "id": "S06",
+    "case": "round successivo",
+    "expected": "limite ripristinato; non azzerare debiti di ricarica"
+  },
+  {
+    "id": "S07",
+    "case": "Blocco o abilità di intrappolamento applicabile",
+    "expected": "cambio impedito; danno/malus indipendenti restano"
+  },
+  {
+    "id": "S08",
+    "case": "Ventose/Cane da Guardia/Torre di Comando",
+    "expected": "rispettare protezioni esistenti e regola di bypass già supportata, non disattivare bersaglio"
+  },
+  {
+    "id": "S09",
+    "case": "mossa di cambio usata come Contrasto o contrastata",
+    "expected": "nessun effetto switcher"
+  },
+  {
+    "id": "S10",
+    "case": "mossa fallita, schivata o immunità",
+    "expected": "nessun cambio"
+  },
+  {
+    "id": "S11",
+    "case": "ritiro forzato con sostituto disponibile ma poi non più valido",
+    "expected": "rivalidare nel lock, nessuna perdita del combattente"
+  },
+  {
+    "id": "S12",
+    "case": "Boato su selvatico senza riserve",
+    "expected": "opzione Master fine lotta; nessuna vittoria o cattura automatica"
+  },
+  {
+    "id": "S13",
+    "case": "Monito senza riserva",
+    "expected": "malus una volta, nessun cambio"
+  },
+  {
+    "id": "S14",
+    "case": "Cambiaposto riuscito",
+    "expected": "restituisce solo l’azione spesa, reazione entrante possibile"
+  },
+  {
+    "id": "S15",
+    "case": "Cambiaposto senza riserva",
+    "expected": "nessun rimborso"
+  },
+  {
+    "id": "S16",
+    "case": "Staffetta con +2 Forza, -1 Difesa e bonus strumento",
+    "expected": "trasferisce soltanto aumenti ammissibili; blocco donatore fino a fine scena/KO ricevente; niente duplicati"
+  },
+  {
+    "id": "S17",
+    "case": "Tagliacoda riuscito",
+    "expected": "2 danni a sé, esca 2PS e difese snapshot; riuso gestore esca"
+  },
+  {
+    "id": "S18",
+    "case": "Tagliacoda senza riserva",
+    "expected": "nessun costo/esca secondo proposta; confermare interpretazione"
+  },
+  {
+    "id": "S19",
+    "case": "Freddura senza riserva",
+    "expected": "neve quattro round, nessun cambio; nessuna perdita Classe automatica"
+  },
+  {
+    "id": "S20",
+    "case": "rientro di un Pokémon uscito nello stesso round",
+    "expected": "no recupero arbitrario delle azioni; ricarica e effetti specifici conservati"
+  },
+  {
+    "id": "S21",
+    "case": "Retromarcia con proprietà testuale mancante",
+    "expected": "profilo attiva cambio; niente doppio fallback"
+  },
+  {
+    "id": "S22",
+    "case": "bersaglio KO dal colpo",
+    "expected": "nessun cambio forzato extra; sostituzione KO normale"
+  },
+  {
+    "id": "S23",
+    "case": "scelta abilità in ingresso",
+    "expected": "selezione precedente conservata, nuova scelta prima di effetti ingresso"
+  },
+  {
+    "id": "S24",
+    "case": "duplicazione richiesta di cambio",
+    "expected": "una sola transizione e un solo conteggio"
+  },
+  {
+    "id": "I01",
+    "case": "Furto con utilizzatore senza strumento",
+    "expected": "trasferisce unità unica e bonus effettivi"
+  },
+  {
+    "id": "I02",
+    "case": "Supplica con utilizzatore equipaggiato",
+    "expected": "danno resta, nessun furto"
+  },
+  {
+    "id": "I03",
+    "case": "Raggiro due strumenti",
+    "expected": "scambio atomico, provenienza e usi residui conservati"
+  },
+  {
+    "id": "I04",
+    "case": "Rapidscambio con un solo strumento",
+    "expected": "passa all’altro, nessun clone"
+  },
+  {
+    "id": "I05",
+    "case": "Antifurto contro Furto/Privazione",
+    "expected": "nessuna perdita, bonus Privazione valutato da presenza al colpo"
+  },
+  {
+    "id": "I06",
+    "case": "Privazione bersaglio con/senza strumento",
+    "expected": "+2/0 dadi; perdita non equiparata a distruzione"
+  },
+  {
+    "id": "I07",
+    "case": "Bruciatutto con due bersagli equipaggiati",
+    "expected": "distruzione per colpito, inventario decrementato di una unità ciascuno"
+  },
+  {
+    "id": "I08",
+    "case": "Gas Corrosivo area",
+    "expected": "perdita per colpito; destino guidato"
+  },
+  {
+    "id": "I09",
+    "case": "strumento spostato e poi consumato/distrutto",
+    "expected": "non ricompare a fine battaglia; nessun doppio decremento"
+  },
+  {
+    "id": "I10",
+    "case": "Coleomorso utente senza abilità speciale",
+    "expected": "consuma bacca del bersaglio e applica effetti una volta"
+  },
+  {
+    "id": "I11",
+    "case": "Spennata con bacca non curativa",
+    "expected": "+1 dado e consumo; se effetto non noto, scelta Master"
+  },
+  {
+    "id": "I12",
+    "case": "Agitazione / Maturazione / Guancegonfie / Ruminante",
+    "expected": "rispettare regole e non chiamare due volte hook bacca"
+  },
+  {
+    "id": "I13",
+    "case": "Riempiguance",
+    "expected": "effetti bacca e +2 Difesa, bacca resta disponibile"
+  },
+  {
+    "id": "I14",
+    "case": "Lancio quattro categorie p530",
+    "expected": "bonus 1/2/3/4; oggetto sul campo, non distrutto"
+  },
+  {
+    "id": "I15",
+    "case": "Lancio e recupero",
+    "expected": "recupero a costo azione o fine lotta, nessuna duplicazione"
+  },
+  {
+    "id": "I16",
+    "case": "Dononaturale sapore sconosciuto",
+    "expected": "richiedere Master; nessun default tipo; consumo una volta"
+  },
+  {
+    "id": "I17",
+    "case": "Riciclo bacca o pozione già spesa sul lato opposto",
+    "expected": "riuso effetto/dose; nessuna nuova unità, max 3 per Pokémon"
+  },
+  {
+    "id": "I18",
+    "case": "Riciclo con Ruminante",
+    "expected": "niente doppio consumo/effetto"
+  },
+  {
+    "id": "I19",
+    "case": "Divieto bersaglio senza strumento",
+    "expected": "restrizione scena resta, altri membri possono essere curati"
+  },
+  {
+    "id": "I20",
+    "case": "Magicozona",
+    "expected": "bonus e trigger sospesi, nessun uso strumenti, ripristino dopo 4 round"
+  },
+  {
+    "id": "I21",
+    "case": "Ora del Tè 2 Pokémon stesso allenatore",
+    "expected": "anteprima Master e conferma; borsa deduplicata, nessun effetto alimentare"
+  },
+  {
+    "id": "I22",
+    "case": "Poltergeist senza strumento e senza storia uso sul lato",
+    "expected": "fallisce; valido se una delle condizioni è vera"
+  },
+  {
+    "id": "I23",
+    "case": "Sostituto, immunità, fallimento e bersaglio non valido",
+    "expected": "nessun effetto sugli strumenti del Pokémon protetto; rispettare eccezioni sonore"
+  },
+  {
+    "id": "I24",
+    "case": "richiesta duplicata o errore DB durante trasferimento",
+    "expected": "atomicità, rollback, nessun doppio consumo"
+  },
+  {
+    "id": "I25",
+    "case": "oggetto evolutivo o unico",
+    "expected": "non introdurre nuove trasformazioni; preservare regole e protezioni documentate"
+  },
+  {
+    "id": "R01",
+    "case": "seed v5 dopo v1-v3",
+    "expected": "nessuna sovrascrittura profili preesistenti; idempotenza e conflitto bloccante"
+  },
+  {
+    "id": "R02",
+    "case": "strumenti usati da abilità o normale borsa",
+    "expected": "flusso esistente invariato e registro eventi condiviso"
+  },
+  {
+    "id": "R03",
+    "case": "v1-v3 e selezione abilità",
+    "expected": "test esistenti superati, build finale"
+  },
+  {
+    "id": "A01",
+    "case": "Cediregalo con strumento e destinatario libero",
+    "expected": "trasferimento atomico di una sola unità, usi residui preservati"
+  },
+  {
+    "id": "A02",
+    "case": "Cediregalo: destinatario già equipaggiato oppure utilizzatore senza strumento",
+    "expected": "nessun trasferimento, nessuno strumento perso o sovrascritto"
+  },
+  {
+    "id": "A03",
+    "case": "Cediregalo: protezione/Antifurto, richiesta duplicata, fine battaglia",
+    "expected": "regole esistenti rispettate; nessuna duplicazione o perdita"
+  },
+  {
+    "id": "A04",
+    "case": "Rutto: alimento valido mangiato dallo stesso Pokémon prima della mossa nello stesso round",
+    "expected": "mossa consentita; evento associato a un solo utilizzo"
+  },
+  {
+    "id": "A05",
+    "case": "Rutto: alimento del round precedente, di un alleato, non ancora mangiato o già usato",
+    "expected": "requisito non soddisfatto; nessun danno"
+  },
+  {
+    "id": "A06",
+    "case": "Rutto: annullamento, nuovo tentativo e richieste duplicate",
+    "expected": "nessun evento consumato da annullamento, nessun secondo utilizzo dopo azione spesa"
+  },
+  {
+    "id": "A07",
+    "case": "Inseguimento: marchio e secondo colpo di Inseguimento",
+    "expected": "marchio non cumulabile; ogni richiamo, tentativo fuga o evento switcher valido successivo causa 2 danni senza tipo"
+  },
+  {
+    "id": "A08",
+    "case": "Inseguimento: cambio con più hook, rientro e cambio round",
+    "expected": "una sola applicazione per evento, marchio persiste per scena"
+  },
+  {
+    "id": "A09",
+    "case": "Inseguimento: fine scena, KO per danno, annullamento",
+    "expected": "marchio rimosso a fine scena, KO gestito normalmente, nessun danno da richiesta annullata"
+  }
+]

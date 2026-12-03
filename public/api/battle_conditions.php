@@ -22,7 +22,11 @@ function pokelar_battle_new_condition_blocked(array $state, array $pokemon, stri
     if (($weather === 'temporale' && in_array($kind,['burn','majorBurn','severeBurn'],true)) ||
         ($weather === 'desertico' && $kind === 'freeze')) return true;
     $terrain = pokelar_battle_terrain_type($state);
-    if ($terrain === 'fairy' && !pokelar_battle_has_ability($pokemon,'levitate','levitazione')) return true;
+    if ($terrain === 'fairy') return true;
+    if ($weather==='sole-cocente' && $kind==='freeze' || $weather==='pioggia' && in_array($kind,['majorBurn','severeBurn'],true)) return true;
+    foreach ($state['participants'] as $member) if (($member['pokemonId'] ?? null)===($pokemon['dbId'] ?? null)) {
+        foreach (pokelar_battle_field_records($state,'forceField',$member) as $record) if (!empty($record['fieldRule']['preventNewConditions']) && empty($pokemon['_battleIgnoreForceFields'])) return true;
+    }
     if ($weather === 'sole-cocente' &&
         pokelar_battle_has_ability($pokemon,'leaf-guard','fogliamanto')) return true;
     return (POKELAR_BATTLE_CONDITIONS[$kind][1] ?? 'volatile') !== 'volatile' &&

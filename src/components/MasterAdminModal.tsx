@@ -66,6 +66,7 @@ interface MasterAdminModalProps {
   onClose: () => void;
   onEncyclopediasUpdated: () => Promise<void> | void;
   onAccountChanged?: () => Promise<void> | void;
+  onCampaignChanged?: () => Promise<void> | void;
 }
 
 type ArchiveDraft = Omit<ArchiveDocumentEntry, 'id' | 'createdAt'> & { id?: number };
@@ -951,7 +952,7 @@ function TrainerEditor({ trainers, reload, onAccountChanged }: { trainers: Admin
   </div>;
 }
 
-export function MasterAdminModal({ isOpen, onClose, onEncyclopediasUpdated, onAccountChanged }: MasterAdminModalProps) {
+export function MasterAdminModal({ isOpen, onClose, onEncyclopediasUpdated, onAccountChanged, onCampaignChanged }: MasterAdminModalProps) {
   const [page, setPage] = useState('Allenatori');
   const [trainers, setTrainers] = useState<AdminTrainerListRow[]>([]);
   const [error, setError] = useState('');
@@ -995,7 +996,7 @@ export function MasterAdminModal({ isOpen, onClose, onEncyclopediasUpdated, onAc
             <h3 className="mb-3 text-lg font-semibold text-slate-100">{page}</h3>
             {error && <p role="alert" className="text-amber-200">{error}</p>}
             {page === 'Allenatori' && <TrainerEditor trainers={trainers} reload={reload} onAccountChanged={onAccountChanged} />}
-            {page === 'Campagna' && <CampaignTimePanel />}
+            {page === 'Campagna' && <CampaignTimePanel onChanged={async () => { await reload(); await onCampaignChanged?.(); }} />}
             {page === 'Regole' && <ProgressionRulesPanel />}
             {page === 'Pokémon Selvatici' && <ResourceEditor key="wild" wild resource={resources.find((item) => item.label === 'Pokémon')!} trainers={trainers} onSaved={onEncyclopediasUpdated} />}
             {page === 'COM' && <MasterComEditor trainers={trainers.filter((trainer) => !Number(trainer.is_archived))} />}

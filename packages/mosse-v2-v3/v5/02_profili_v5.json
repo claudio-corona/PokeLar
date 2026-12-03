@@ -1,0 +1,915 @@
+[
+  {
+    "id": 390,
+    "slug": "thief",
+    "name_it": "Furto",
+    "name_en": "Thief",
+    "source_page": 447,
+    "family": "held_transfer",
+    "target": "Un bersaglio",
+    "effect_description": "Ruba lo strumento tenuto dal bersaglio. Il furto fallisce se chi usa la mossa tiene già uno strumento.",
+    "properties_text": "",
+    "reaction": "",
+    "profile": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "heldTransfer",
+          "mode": "steal",
+          "recipient": "user",
+          "requireEmptyRecipient": true
+        }
+      ]
+    },
+    "rule": "Dopo il colpo, trasferisce lo strumento del bersaglio all’utilizzatore se non ne tiene già uno.",
+    "note": "Se impossibile, il danno resta. Antifurto e interazioni già esistenti.",
+    "status": "proposed"
+  },
+  {
+    "id": 791,
+    "slug": "covet",
+    "name_it": "Supplica",
+    "name_en": "Covet",
+    "source_page": 489,
+    "family": "held_transfer",
+    "target": "Un bersaglio",
+    "effect_description": "Ruba lo strumento tenuto dal bersaglio. Il furto fallisce se chi usa la mossa tiene già uno strumento.",
+    "properties_text": "",
+    "reaction": "",
+    "profile": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "heldTransfer",
+          "mode": "steal",
+          "recipient": "user",
+          "requireEmptyRecipient": true
+        }
+      ]
+    },
+    "rule": "Dopo il colpo, trasferisce lo strumento del bersaglio all’utilizzatore se non ne tiene già uno.",
+    "note": "Se impossibile, il danno resta. Antifurto e interazioni già esistenti.",
+    "status": "proposed"
+  },
+  {
+    "id": 648,
+    "slug": "trick",
+    "name_it": "Raggiro",
+    "name_en": "Trick",
+    "source_page": 516,
+    "family": "held_transfer",
+    "target": "Un bersaglio",
+    "effect_description": "Chi la usa e il bersaglio si scambiano lo strumento tenuto. Se solo uno tiene uno strumento, lo cede all’altro.",
+    "properties_text": "",
+    "reaction": "",
+    "profile": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "heldTransfer",
+          "mode": "swap",
+          "recipient": "both"
+        }
+      ]
+    },
+    "rule": "Scambia gli strumenti; se uno solo è equipaggiato lo cede all’altro.",
+    "note": "Entrambi senza strumenti: nessun effetto. Transazione atomica.",
+    "status": "proposed"
+  },
+  {
+    "id": 652,
+    "slug": "switcheroo",
+    "name_it": "Rapidscambio",
+    "name_en": "Switcheroo",
+    "source_page": 447,
+    "family": "held_transfer",
+    "target": "Un bersaglio",
+    "effect_description": "Chi la usa e il bersaglio si scambiano lo strumento tenuto. Se solo uno tiene uno strumento, lo cede all’altro.",
+    "properties_text": "",
+    "reaction": "",
+    "profile": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "heldTransfer",
+          "mode": "swap",
+          "recipient": "both"
+        }
+      ]
+    },
+    "rule": "Scambia gli strumenti; se uno solo è equipaggiato lo cede all’altro.",
+    "note": "Entrambi senza strumenti: nessun effetto. Transazione atomica.",
+    "status": "proposed"
+  },
+  {
+    "id": 70,
+    "slug": "knock-off",
+    "name_it": "Privazione",
+    "name_en": "Knock Off",
+    "source_page": 445,
+    "family": "held_loss",
+    "target": "Un bersaglio",
+    "effect_description": "Se il bersaglio tiene uno strumento aggiungi 2 dadi al danno. Dopo il colpo il bersaglio perde lo strumento.",
+    "properties_text": "",
+    "reaction": "",
+    "profile": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "heldDamageDice",
+          "holder": "resolved_target",
+          "itemFilter": "any",
+          "amount": 2
+        },
+        {
+          "kind": "heldLoss",
+          "holder": "resolved_target",
+          "disposition": "lost"
+        }
+      ]
+    },
+    "rule": "+2 dadi al danno se il bersaglio tiene uno strumento; dopo il colpo lo perde.",
+    "note": "Non equiparare perdita a distruzione; risoluzione Master per destino dopo la battaglia.",
+    "status": "proposed"
+  },
+  {
+    "id": 392,
+    "slug": "corrosive-gas",
+    "name_it": "Gas Corrosivo",
+    "name_en": "Corrosive Gas",
+    "source_page": 507,
+    "family": "held_loss",
+    "target": "Area",
+    "effect_description": "Chi viene colpito perde lo strumento che tiene.",
+    "properties_text": "",
+    "reaction": "",
+    "profile": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "heldLoss",
+          "holder": "resolved_target",
+          "disposition": "lost"
+        }
+      ]
+    },
+    "rule": "I bersagli colpiti perdono lo strumento tenuto.",
+    "note": "Area, una risoluzione per bersaglio; destinazione oggetto da confermare.",
+    "status": "proposed"
+  },
+  {
+    "id": 162,
+    "slug": "incinerate",
+    "name_it": "Bruciatutto",
+    "name_en": "Incinerate",
+    "source_page": 467,
+    "family": "held_loss",
+    "target": "Tutti i nemici a portata",
+    "effect_description": "Distrugge gli strumenti tenuti dai bersagli colpiti.",
+    "properties_text": "",
+    "reaction": "",
+    "profile": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "heldLoss",
+          "holder": "resolved_target",
+          "disposition": "destroyed"
+        }
+      ]
+    },
+    "rule": "Distrugge lo strumento tenuto da ogni nemico colpito.",
+    "note": "Non solo bacche. Una sola unità; nessun recupero automatico.",
+    "status": "proposed"
+  },
+  {
+    "id": 205,
+    "slug": "bug-bite",
+    "name_it": "Coleomorso",
+    "name_en": "Bug Bite",
+    "source_page": 440,
+    "family": "berry",
+    "target": "Un bersaglio",
+    "effect_description": "Se il bersaglio tiene una Bacca, chi usa la mossa la mangia e ne ottiene gli effetti.",
+    "properties_text": "Morso",
+    "reaction": "",
+    "profile": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "eatHeldBerry",
+          "holder": "resolved_target",
+          "consumer": "user",
+          "consume": true
+        }
+      ]
+    },
+    "rule": "Mangia la bacca del bersaglio ottenendone gli effetti.",
+    "note": "Estendere il gestore esistente, non invocarlo due volte. Agitazione, Maturazione, Guancegonfie, Ruminante. Bacca senza effetto strutturato: Master conferma, nessun effetto inventato.",
+    "status": "proposed"
+  },
+  {
+    "id": 769,
+    "slug": "pluck",
+    "name_it": "Spennata",
+    "name_en": "Pluck",
+    "source_page": 471,
+    "family": "berry",
+    "target": "Un bersaglio",
+    "effect_description": "Se il bersaglio tiene una Bacca, aggiungi 1 dado al danno. Chi la usa mangia la Bacca e ne ottiene gli effetti.",
+    "properties_text": "",
+    "reaction": "",
+    "profile": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "heldDamageDice",
+          "holder": "resolved_target",
+          "itemFilter": "berry",
+          "amount": 1
+        },
+        {
+          "kind": "eatHeldBerry",
+          "holder": "resolved_target",
+          "consumer": "user",
+          "consume": true
+        }
+      ]
+    },
+    "rule": "Mangia la bacca del bersaglio ottenendone gli effetti. +1 dado danno se il bersaglio tiene una bacca.",
+    "note": "Estendere il gestore esistente, non invocarlo due volte. Agitazione, Maturazione, Guancegonfie, Ruminante. Bacca senza effetto strutturato: Master conferma, nessun effetto inventato.",
+    "status": "proposed"
+  },
+  {
+    "id": 664,
+    "slug": "stuff-cheeks",
+    "name_it": "Riempiguance",
+    "name_en": "Stuff Cheeks",
+    "source_page": 502,
+    "family": "berry",
+    "target": "Chi la usa",
+    "effect_description": "Se tiene una bacca, ne riceve gli effetti e aumenta di 2 la propria Difesa. La bacca rimane utilizzabile normalmente.",
+    "properties_text": "",
+    "reaction": "",
+    "profile": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "eatHeldBerry",
+          "holder": "user",
+          "consumer": "user",
+          "consume": false,
+          "afterStat": {
+            "stat": "defense",
+            "amount": 2
+          }
+        }
+      ]
+    },
+    "rule": "Se tiene una bacca ne ottiene gli effetti, poi Difesa +2; la bacca rimane utilizzabile.",
+    "note": "Non aggiungere automaticamente a registro consumati se la bacca non è stata spesa; interazioni con abilità da verificare. Nessuna bacca = nessun effetto.",
+    "status": "proposed"
+  },
+  {
+    "id": 473,
+    "slug": "fling",
+    "name_it": "Lancio",
+    "name_en": "Fling",
+    "source_page": 445,
+    "family": "held_loss",
+    "target": "Un bersaglio",
+    "effect_description": "Perde lo strumento lanciato. Aggiunge fino a 4 dadi al danno secondo lo strumento. Per le categorie e gli effetti specifici vedi p. 530.",
+    "properties_text": "A distanza",
+    "reaction": "",
+    "profile": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "heldThrow",
+          "damageDiceByClass": {
+            "commonBerry": 1,
+            "uncommonBerry": 2,
+            "rareBerry": 3,
+            "heldItem": 4
+          },
+          "disposition": "field",
+          "allowRetrieveAction": true
+        }
+      ]
+    },
+    "rule": "Lancia lo strumento tenuto, +1/2/3/4 dadi secondo la categoria (p.530); rimane sul campo e può essere recuperato con un’azione o a fine lotta.",
+    "note": "Classificazione della rarità da confermare quando mancante; non inventare valori. No oggetto = Master segnala requisito mancante; tempo di perdita su tiro fallito non esplicito, non consumare automaticamente in caso ambiguo. Conservare interazione Ruminante.",
+    "status": "proposed"
+  },
+  {
+    "id": 270,
+    "slug": "natural-gift",
+    "name_it": "Dononaturale",
+    "name_en": "Natural Gift",
+    "source_page": 496,
+    "family": "berry",
+    "target": "Un bersaglio",
+    "effect_description": "Consuma la bacca tenuta. Il tipo della mossa dipende dalla bacca, secondo la tabella a pag. 530.",
+    "properties_text": "A distanza",
+    "reaction": "",
+    "profile": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "naturalGift",
+          "flavorTypes": {
+            "bitter": "dark",
+            "dry": "ground",
+            "effervescent": "flying",
+            "fresh": "grass",
+            "frozen": "ice",
+            "half-eaten": "bug",
+            "juicy": "water",
+            "numbing": "psychic",
+            "oily": "fighting",
+            "rotten": "poison",
+            "salty": "steel",
+            "spicy": "fire",
+            "sour": "electric",
+            "sugary": "fairy",
+            "tough": "rock",
+            "uneatable": "dragon",
+            "withered": "ghost"
+          },
+          "consume": true
+        }
+      ]
+    },
+    "rule": "Perde la bacca tenuta; tipo determinato dal sapore secondo p.530.",
+    "note": "Master sceglie sapore se manca; risolvere tipo prima di immunità/danno, non cambiare catalogo. Non inventare sapore da nome. Consumo su fallimento da risolvere esplicitamente.",
+    "status": "proposed"
+  },
+  {
+    "id": 662,
+    "slug": "recycle",
+    "name_it": "Riciclo",
+    "name_en": "Recycle",
+    "source_page": 498,
+    "family": "item_history",
+    "target": "Chi la usa",
+    "effect_description": "Riutilizza uno strumento già consumato in questa lotta da una qualsiasi delle parti, come una bacca, una pozione o una Cura Totale. Massimo 3 utilizzi per Pokémon per lotta.",
+    "properties_text": "",
+    "reaction": "",
+    "profile": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "reuseSpentItem",
+          "scope": "battleBothSides",
+          "maxUsesPerUser": 3
+        }
+      ]
+    },
+    "rule": "Riutilizza uno strumento già speso in questa lotta su qualunque lato; massimo tre volte per utilizzatore.",
+    "note": "Riusa effetto/dose già spesa, senza creare un nuovo oggetto in borsa. Master sceglie episodio e destinatario valido. Proposta: non registrare il riuso come nuova spesa riciclabile; evitare duplicazione con Ruminante. Non assumere che la stessa spesa sia riutilizzabile illimitatamente: decisione Master se necessario.",
+    "status": "proposed"
+  },
+  {
+    "id": 265,
+    "slug": "embargo",
+    "name_it": "Divieto",
+    "name_en": "Embargo",
+    "source_page": 444,
+    "family": "item_restriction",
+    "target": "Un bersaglio",
+    "effect_description": "Il bersaglio perde lo strumento tenuto. Per tutta la scena il suo Allenatore e i compagni non possono usare strumenti su di lui.",
+    "properties_text": "",
+    "reaction": "",
+    "profile": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "heldLoss",
+          "holder": "resolved_target",
+          "disposition": "lost"
+        },
+        {
+          "kind": "itemUseRestriction",
+          "scope": "targetTrainerAndPartners",
+          "duration": "scene"
+        }
+      ]
+    },
+    "rule": "Il bersaglio perde lo strumento; per tutta la scena allenatore e compagni non possono usare strumenti su di lui.",
+    "note": "Non bloccare implicitamente tutta la borsa o i suoi compagni; Antifurto non deve cancellare automaticamente la restrizione indipendente. Destino dello strumento perso guidato.",
+    "status": "proposed"
+  },
+  {
+    "id": 491,
+    "slug": "magic-room",
+    "name_it": "Magicozona",
+    "name_en": "Magic Room",
+    "source_page": 513,
+    "family": "item_restriction",
+    "target": "Intero campo",
+    "effect_description": "Per 4 round gli strumenti tenuti perdono i loro effetti e non si possono usare strumenti.",
+    "properties_text": "",
+    "reaction": "",
+    "profile": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "itemUseRestriction",
+          "scope": "battlefield",
+          "durationRounds": 4,
+          "suppressHeldEffects": true
+        }
+      ]
+    },
+    "rule": "Per quattro round gli strumenti tenuti perdono gli effetti e non possono essere usati strumenti.",
+    "note": "Un solo effetto campo; coordinare con v4, niente secondo gestore meteo/zone. Equipaggiamento non rimosso; ripristino effetti allo scadere, non doppia applicazione.",
+    "status": "proposed"
+  },
+  {
+    "id": 565,
+    "slug": "teatime",
+    "name_it": "Ora del Tè",
+    "name_en": "Teatime",
+    "source_page": 504,
+    "family": "berry",
+    "target": "Area",
+    "effect_description": "Chi è colpito mangia le bacche che tiene e quelle nella borsa del proprio allenatore senza ottenerne gli effetti. Fuori dalla lotta placa per qualche minuto le intenzioni violente.",
+    "properties_text": "",
+    "reaction": "",
+    "profile": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "teaTime",
+          "includeHeld": true,
+          "includeTrainerBag": true,
+          "grantEffects": false
+        }
+      ]
+    },
+    "rule": "Chi è colpito mangia bacche tenute e nella borsa del proprio allenatore senza ottenerne gli effetti.",
+    "note": "Risoluzione guidata Master obbligatoria con anteprima delle unità esatte e deduplicazione per allenatore. Non cancellare indiscriminatamente l’intera borsa. Quantità non esplicita: decisione Master. Niente effetti Ruminante/Guancegonfie automatici che contraddicano «senza effetti».",
+    "status": "proposed"
+  },
+  {
+    "id": 689,
+    "slug": "belch",
+    "name_it": "Rutto",
+    "name_en": "Belch",
+    "source_page": 507,
+    "family": "item_history",
+    "target": "Un bersaglio",
+    "effect_description": "Richiede che chi la usa abbia mangiato una bacca o un alimento simile nello stesso round. Ogni alimento permette un solo utilizzo.",
+    "properties_text": "Sonora",
+    "reaction": "",
+    "profile": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "requiresFoodEvent",
+          "window": "currentRoundBeforeMove",
+          "usesPerEvent": 1
+        }
+      ]
+    },
+    "rule": "Richiede una bacca o alimento simile mangiato prima della mossa durante il round; un solo utilizzo per alimento.",
+    "note": "Interpretazione approvata dal Master: alimento mangiato dallo stesso utilizzatore nello stesso round e prima della mossa; un solo utilizzo per evento. Collegare un evento valido all’azione effettivamente spesa; nessun riuso, nessuna prenotazione residua dopo annullamento, nessun alimento sottratto di nuovo.",
+    "status": "proposed"
+  },
+  {
+    "id": 596,
+    "slug": "poltergeist",
+    "name_it": "Poltergeist",
+    "name_en": "Poltergeist",
+    "source_page": 473,
+    "family": "item_history",
+    "target": "Un bersaglio",
+    "effect_description": "Funziona solo se il bersaglio tiene uno strumento oppure se sono stati usati strumenti sul suo lato del campo.",
+    "properties_text": "",
+    "reaction": "",
+    "profile": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "requiresItemPresence",
+          "holder": "resolved_target",
+          "orSideUsedItem": true
+        }
+      ]
+    },
+    "rule": "Funziona se bersaglio tiene uno strumento oppure sul suo lato sono stati usati strumenti.",
+    "note": "Usare registro battaglia, non presenza generica in borsa. Verifica prima di risolvere danno.",
+    "status": "proposed"
+  },
+  {
+    "id": 59,
+    "slug": "u-turn",
+    "name_it": "Retromarcia",
+    "name_en": "U-Turn",
+    "source_page": 443,
+    "family": "switcher",
+    "target": "Un bersaglio",
+    "effect_description": "Dopo il colpo chi la usa effettua un cambio.",
+    "properties_text": "",
+    "reaction": "",
+    "profile": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "switcher",
+          "recipient": "user",
+          "wildEndAllowed": false
+        }
+      ]
+    },
+    "rule": "Cambio del proprio Pokémon secondo p.83.",
+    "note": "Retromarcia: proprietà di cambio assente nel dump, profilo esplicito.",
+    "status": "proposed"
+  },
+  {
+    "id": 22,
+    "slug": "volt-switch",
+    "name_it": "Invertivolt",
+    "name_en": "Volt Switch",
+    "source_page": 455,
+    "family": "switcher",
+    "target": "Un bersaglio",
+    "effect_description": "Infligge danno con la riserva indicata.",
+    "properties_text": "Cambio di chi la usa",
+    "reaction": "",
+    "profile": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "switcher",
+          "recipient": "user",
+          "wildEndAllowed": false
+        }
+      ]
+    },
+    "rule": "Cambio del proprio Pokémon secondo p.83.",
+    "note": "",
+    "status": "proposed"
+  },
+  {
+    "id": 876,
+    "slug": "flip-turn",
+    "name_it": "Virata",
+    "name_en": "Flip Turn",
+    "source_page": 525,
+    "family": "switcher",
+    "target": "Un bersaglio",
+    "effect_description": "Infligge danno con la riserva indicata.",
+    "properties_text": "Cambio di chi la usa",
+    "reaction": "",
+    "profile": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "switcher",
+          "recipient": "user",
+          "wildEndAllowed": false
+        }
+      ]
+    },
+    "rule": "Cambio del proprio Pokémon secondo p.83.",
+    "note": "",
+    "status": "proposed"
+  },
+  {
+    "id": 806,
+    "slug": "teleport",
+    "name_it": "Teletrasporto",
+    "name_en": "Teleport",
+    "source_page": 515,
+    "family": "switcher",
+    "target": "Chi la usa",
+    "effect_description": "Contro Pokémon selvatici la lotta può terminare. Fuori dalla lotta, distanza e limiti dipendono dallo Speciale di chi la usa e dal giudizio del Master.",
+    "properties_text": "Cambio di chi la usa",
+    "reaction": "",
+    "profile": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "switcher",
+          "recipient": "user",
+          "wildEndAllowed": true
+        }
+      ]
+    },
+    "rule": "Cambio del proprio Pokémon secondo p.83. Possibile fine lotta selvatica a giudizio Master.",
+    "note": "",
+    "status": "proposed"
+  },
+  {
+    "id": 146,
+    "slug": "roar",
+    "name_it": "Boato",
+    "name_en": "Roar",
+    "source_page": 499,
+    "family": "switcher",
+    "target": "Un bersaglio",
+    "effect_description": "Contro un Pokémon selvatico la lotta può terminare.",
+    "properties_text": "Cambio del nemico",
+    "reaction": "Reazione tardiva 6",
+    "profile": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "switcher",
+          "recipient": "resolved_target",
+          "wildEndAllowed": true
+        }
+      ]
+    },
+    "rule": "Cambio del nemico secondo p.83. Possibile fine lotta selvatica a giudizio Master.",
+    "note": "",
+    "status": "proposed"
+  },
+  {
+    "id": 833,
+    "slug": "whirlwind",
+    "name_it": "Turbine",
+    "name_en": "Whirlwind",
+    "source_page": 505,
+    "family": "switcher",
+    "target": "Un bersaglio",
+    "effect_description": "Contro un Pokémon selvatico la lotta può terminare.",
+    "properties_text": "Vento, Cambio del nemico",
+    "reaction": "Reazione tardiva 6",
+    "profile": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "switcher",
+          "recipient": "resolved_target",
+          "wildEndAllowed": true
+        }
+      ]
+    },
+    "rule": "Cambio del nemico secondo p.83. Possibile fine lotta selvatica a giudizio Master.",
+    "note": "",
+    "status": "proposed"
+  },
+  {
+    "id": 204,
+    "slug": "dragon-tail",
+    "name_it": "Codadrago",
+    "name_en": "Dragon Tail",
+    "source_page": 450,
+    "family": "switcher",
+    "target": "Un bersaglio",
+    "effect_description": "Contro un Pokémon selvatico la lotta può terminare.",
+    "properties_text": "Cambio del nemico",
+    "reaction": "Reazione tardiva 6",
+    "profile": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "switcher",
+          "recipient": "resolved_target",
+          "wildEndAllowed": true
+        }
+      ]
+    },
+    "rule": "Cambio del nemico secondo p.83. Possibile fine lotta selvatica a giudizio Master.",
+    "note": "",
+    "status": "proposed"
+  },
+  {
+    "id": 658,
+    "slug": "circle-throw",
+    "name_it": "Ribaltiro",
+    "name_en": "Circle Throw",
+    "source_page": 459,
+    "family": "switcher",
+    "target": "Un bersaglio",
+    "effect_description": "Il colpo scaraventa via il bersaglio secondo la proprietà di cambio.",
+    "properties_text": "Cambio del nemico",
+    "reaction": "Reazione tardiva 1",
+    "profile": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "switcher",
+          "recipient": "resolved_target",
+          "wildEndAllowed": false
+        }
+      ]
+    },
+    "rule": "Cambio del nemico secondo p.83.",
+    "note": "",
+    "status": "proposed"
+  },
+  {
+    "id": 534,
+    "slug": "parting-shot",
+    "name_it": "Monito",
+    "name_en": "Parting Shot",
+    "source_page": 446,
+    "family": "switcher",
+    "target": "Un bersaglio",
+    "effect_description": "Riduce di 1 la Forza e Speciale del nemico.",
+    "properties_text": "Cambio di chi la usa",
+    "reaction": "",
+    "profile": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "switcherIndependentStat",
+          "recipient": "resolved_target",
+          "stats": [
+            {
+              "stat": "str",
+              "amount": -1
+            },
+            {
+              "stat": "spe",
+              "amount": -1
+            }
+          ]
+        },
+        {
+          "kind": "switcher",
+          "recipient": "user",
+          "wildEndAllowed": false
+        }
+      ]
+    },
+    "rule": "Cambio del proprio Pokémon secondo p.83.",
+    "note": "Malus indipendenti dal cambio. Evitare doppio catalogo stat.",
+    "status": "proposed"
+  },
+  {
+    "id": 378,
+    "slug": "chilly-reception",
+    "name_it": "Freddura",
+    "name_en": "Chilly Reception",
+    "source_page": 484,
+    "family": "switcher",
+    "target": "Intero campo",
+    "effect_description": "Attiva la neve per 4 round. Chi conosce questa mossa può rinunciare a tutto il proprio punteggio di Classe. Se la dimentica, recupera 1 punto Classe.",
+    "properties_text": "Cambio di chi la usa",
+    "reaction": "",
+    "profile": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "switcherWeather",
+          "weather": "snow",
+          "durationRounds": 4
+        },
+        {
+          "kind": "switcher",
+          "recipient": "user",
+          "wildEndAllowed": false
+        }
+      ]
+    },
+    "rule": "Cambio del proprio Pokémon secondo p.83.",
+    "note": "Neve anche senza cambio (interpretazione). Riutilizzare v4. Nessuna modifica automatica del punteggio Classe nell’apprendimento.",
+    "status": "proposed"
+  },
+  {
+    "id": 175,
+    "slug": "ally-switch",
+    "name_it": "Cambiaposto",
+    "name_en": "Ally Switch",
+    "source_page": 510,
+    "family": "switcher",
+    "target": "Chi la usa",
+    "effect_description": "Se riesce, recupera l’azione spesa. L’alleato che entra può usare una reazione appena scende in campo.",
+    "properties_text": "Cambio di chi la usa",
+    "reaction": "Reazione 3",
+    "profile": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "switcher",
+          "recipient": "user",
+          "wildEndAllowed": false,
+          "refundAction": true,
+          "allowEntryReaction": true
+        }
+      ]
+    },
+    "rule": "Cambio del proprio Pokémon secondo p.83.",
+    "note": "Restituisce azione spesa solo su cambio riuscito; reazione in ingresso. Riutilizzare contatori e azioni pendenti.",
+    "status": "proposed"
+  },
+  {
+    "id": 780,
+    "slug": "baton-pass",
+    "name_it": "Staffetta",
+    "name_en": "Baton Pass",
+    "source_page": 487,
+    "family": "switcher",
+    "target": "Chi la usa",
+    "effect_description": "Trasferisce al sostituto gli aumenti dei propri attributi. Chi la usa potrà di nuovo aumentare i propri attributi a fine scena o quando il sostituto va KO.",
+    "properties_text": "Cambio di chi la usa",
+    "reaction": "",
+    "profile": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "switcher",
+          "recipient": "user",
+          "wildEndAllowed": false,
+          "transferAttributeIncreases": true,
+          "lockDonorIncreases": true
+        }
+      ]
+    },
+    "rule": "Cambio del proprio Pokémon secondo p.83.",
+    "note": "Solo aumenti degli attributi, non malus, status o strumenti. Donatore non aumenta attributi fino a fine scena o KO del ricevente. Distinguere buff da valori base/passivi e rispettare regole di stacking.",
+    "status": "proposed"
+  },
+  {
+    "id": 796,
+    "slug": "shed-tail",
+    "name_it": "Tagliacoda",
+    "name_en": "Shed Tail",
+    "source_page": 500,
+    "family": "switcher",
+    "target": "Chi la usa",
+    "effect_description": "Chi la usa subisce 2 danni e lascia un’esca con 2 PS e le sue stesse difese. Vedi pag. 531.",
+    "properties_text": "Cambio di chi la usa",
+    "reaction": "",
+    "profile": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "switcher",
+          "recipient": "user",
+          "wildEndAllowed": false,
+          "selfDamage": 2,
+          "decoyHp": 2,
+          "snapshotDefenses": true
+        }
+      ]
+    },
+    "rule": "Cambio del proprio Pokémon secondo p.83.",
+    "note": "2 danni all’utilizzatore, esca 2 PS con difese al lancio. Proposta: se non può cambiare, nessun costo/esca; se costo porta a KO usare risoluzione guidata (non definito). Non confondere con normale ingresso.",
+    "status": "proposed"
+  },
+  {
+    "id": 453,
+    "slug": "pursuit",
+    "name_it": "Inseguimento",
+    "name_en": "Pursuit",
+    "source_page": 446,
+    "family": "switcher",
+    "target": "Un bersaglio",
+    "effect_description": "Il bersaglio colpito subisce 2 danni senza tipo se è richiamato, tenta la fuga, usa una mossa di cambio o ne è bersaglio. Fuori lotta aiuta a raggiungere chi fugge.",
+    "properties_text": "",
+    "reaction": "",
+    "profile": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "pursuitMark",
+          "damage": 2,
+          "damageType": "typeless",
+          "events": [
+            "recall",
+            "fleeAttempt",
+            "usesSwitcher",
+            "targetOfSwitcher"
+          ],
+          "duration": "scene",
+          "stackable": false,
+          "repeat": "oncePerEvent"
+        }
+      ]
+    },
+    "rule": "Bersaglio colpito subisce 2 danni senza tipo quando richiamato, tenta fuga, usa mossa di cambio o ne è bersaglio.",
+    "note": "Interpretazione approvata dal Master: marchio non cumulabile fino a fine scena, persiste attraverso richiami e rientri; 2 danni senza tipo per ogni evento valido successivo. Deduplicare il medesimo evento anche quando attraversa più hook; non generare eventi da richieste annullate. Se il danno causa KO, applicare il normale flusso KO. Nessuna nuova regola sulla priorità temporale nei casi non definiti: risoluzione guidata.",
+    "status": "proposed"
+  },
+  {
+    "id": 195,
+    "slug": "bestow",
+    "name_it": "Cediregalo",
+    "name_en": "Bestow",
+    "source_page": 488,
+    "family": "held_transfer",
+    "target": "Un bersaglio",
+    "effect_description": "Chi la usa cede al bersaglio lo strumento che tiene. La scheda richiede che anche il bersaglio tenga già uno strumento.",
+    "properties_text": "",
+    "reaction": "",
+    "profile": {
+      "version": 1,
+      "mechanics": [
+        {
+          "kind": "heldTransfer",
+          "mode": "give",
+          "recipient": "resolved_target",
+          "requireEmptyRecipient": true
+        }
+      ]
+    },
+    "rule": "Cede lo strumento tenuto al bersaglio solo se questi non ne tiene già uno.",
+    "note": "House rule correttiva approvata dal Master: il testo p.488 richiede il contrario. Se utilizzatore senza strumento o destinatario occupato, nessun trasferimento. Antifurto e persistenza delle unità come negli altri trasferimenti. Nessuna sovrascrittura della descrizione DB in questo seed.",
+    "status": "proposed"
+  }
+]
