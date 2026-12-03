@@ -1,5 +1,6 @@
 import {useEffect,useState} from 'react';
 import {apiRequest} from '../services/apiClient';
+import {invalidateCloudMasterCache} from '../services/cloudDbClient';
 
 const phases=['Mattina','Pomeriggio','Sera'];
 export const campaignDeadline=(hour:number) => `Giorno ${Math.floor(hour/24)} · ${phases[Math.floor(hour%24/8)]} · ora ${hour%24}`;
@@ -13,7 +14,7 @@ export function CampaignEffects({effects=[],hunger}: {effects?:CampaignEffect[];
   </div>;
 }
 type Clock={campaign_hour:number|null;campaign_time_revision:number};
-export function CampaignTimePanel() {
+export function CampaignTimePanel({onChanged}: {onChanged?: () => Promise<void> | void}) {
   const [clock,setClock]=useState<Clock>();
   const [effects,setEffects]=useState<{id:number;item_name:string;target_name?:string;state:string;activate_hour:number;expire_hour:number|null;effect_json?:string}[]>([]);
   const [day,setDay]=useState(0),[phase,setPhase]=useState(0),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
@@ -34,7 +35,12 @@ export function CampaignTimePanel() {
       await apiRequest('/api/admin/campaign/'+(feed ? 'feed' : 'time'),{method:'PUT',body:{
         expectedRevision:Number(clock.campaign_time_revision),
         day:advance ? Math.floor(hour/24) : day,phase:advance ? Math.floor(hour%24/8) : phase}});
+      if (feed) {
+        invalidateCloudMasterCache();
+        await onChanged?.();
+      }
       await load();
+      if (feed) setMessage('Pasto collettivo registrato: sazietà al 100% per tutti i PG non archiviati e i loro Pokémon, con protezione dalla fame per 24 ore.');
     } catch(e) {setMessage(String(e));} finally {setBusy(false);}
   }
   return <div className="space-y-3">

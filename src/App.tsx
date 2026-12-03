@@ -583,6 +583,7 @@ export default function App() {
         onClose={() => setMasterModalOpen(false)}
         onEncyclopediasUpdated={() => handleRefreshMasterEncyclopedias(true)}
         onAccountChanged={async () => { await refreshSessionMe(); }}
+        onCampaignChanged={refreshTrainer}
       />}
 
       {/* Offline Connectivity Toast */}

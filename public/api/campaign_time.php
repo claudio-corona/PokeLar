@@ -167,6 +167,8 @@ function pokelar_campaign_change(PDO $pdo,array $body,bool $feed=false): array
             $trainers=$pdo->query("SELECT id FROM trainers WHERE trainer_type='PG' AND is_archived=0 ORDER BY id")->fetchAll(PDO::FETCH_COLUMN);
             foreach ($trainers as $trainer) {
                 pokelar_lock_trainer_inventory($pdo,(int)$trainer);
+                $pdo->prepare('UPDATE trainers SET hunger_percent=100 WHERE id=?')->execute([$trainer]);
+                $pdo->prepare('UPDATE trainer_pokemon SET hunger_percent=100 WHERE trainer_id=?')->execute([$trainer]);
                 $q=$pdo->prepare('SELECT id FROM trainer_pokemon WHERE trainer_id=? ORDER BY id');
                 $q->execute([$trainer]);
                 $targets=[null,...array_map('intval',$q->fetchAll(PDO::FETCH_COLUMN))];

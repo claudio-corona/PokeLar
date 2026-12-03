@@ -1,11 +1,13 @@
-import { Apple, CupSoda, Package } from 'lucide-react';
+import { Apple, CupSoda, Package, Plus, Trash2 } from 'lucide-react';
 import { SilphTransferChoice, SilphTransferDialog } from './SilphTransferDialog';
-import { useRef, useState } from 'react';
+import { useRef, useState, cloneElement, isValidElement, type ReactNode } from 'react';
 import { apiRequest } from '../services/apiClient';
+import {masterField} from './MasterRecordFields';
+import {silphPanel, silphSecondary} from './silphTheme';
 import heldContracts from '../../public/api/item-held-contracts.json';
 import type { BorsaItem } from '../types/pokelar';
 
-const labels = {campaignFlag:'Repellente · promemoria Master',revive:'Risveglio',healingUnits:'Unità curative', campaignTrait:'Modifica temporanea di campagna',satiety:'Sazietà',permanentTrait:'Incremento permanente (progressione)', manual: 'Risoluzione del Master', happinessScore: 'Varia Felicità (0–5)', healing: 'Recupera HP', will: 'Varia Volontà', hunger: 'Varia Fame (%)', happiness: 'Varia Felicità (%)', trait: 'Modifica attributo in lotta', cure: 'Rimuovi condizione' };
+const labels = {campaignFlag:'Repellente · promemoria Master',revive:'Rianima Pokémon KO',healingUnits:'Unità curative',campaignTrait:'Modifica attributo a tempo',satiety:'Protezione dalla fame',permanentTrait:'Modifica attributo permanente',manual:'Effetto manuale',happinessScore:'Modifica punti Felicità',healing:'Recupera PS',will:'Recupera o riduci Volontà',hunger:'Modifica Sazietà (%)',happiness:'Modifica Felicità (%)',trait:'Modifica attributo in combattimento',cure:'Rimuovi condizione'};
 const conditions = { poison: 'Avvelenamento', toxic: 'Avvelenamento grave', sleep: 'Sonno', paralysis: 'Paralisi', freeze: 'Congelamento', burn: 'Scottatura I', majorBurn: 'Scottatura II', severeBurn: 'Scottatura III', confusion: 'Confusione', flinch: 'Tentennamento', attraction: 'Innamoramento', disable: 'Inibizione' };
 type Kind = keyof typeof labels;
 const traits = {str:"Forza",dex:"Destrezza",vit:"Vitalità",spe:"Speciale",ins:"Intuito",tough:"Grinta",cool:"Classe",beauty:"Bellezza",cute:"Grazia",clever:"Acume",defense:"Difesa",specialDefense:"Difesa speciale",baseHp:"PS base",willMax:"Volontà massima"};
@@ -24,44 +26,84 @@ const effectDefaults: Partial<Record<Kind,Effect>> = {
 export type ItemProfile = { target: 'trainer' | 'pokemon' | 'either'; effects: Effect[]; rule?:'rareCandy'; choose?:string; amount?:number; duration?:string; replacePrevious?:boolean; allowBeyondLimit?:boolean; stackWithVitamins?:boolean; progressionCost?:number };
 const pokemonOnly = (e: Effect) => (e.type==='campaignTrait' && ['defense','specialDefense','baseHp','willMax'].includes(e.stat ?? '')) || ['happiness','happinessScore','cure','trait'].includes(e.type);
 
+const editorField = masterField + ' min-w-0 [color-scheme:dark] [&_option]:bg-slate-950 [&_option]:text-slate-100 [&_option:disabled]:text-slate-400 [&_optgroup]:bg-slate-950 [&_optgroup]:text-cyan-200';
+const editorCheck = '[color-scheme:dark] h-4 w-4 shrink-0 rounded border-slate-600 bg-slate-950 accent-cyan-400 focus:ring-2 focus:ring-cyan-400';
+const editorRemove = silphSecondary + ' shrink-0 text-rose-200 hover:border-rose-400/60 hover:text-rose-100';
+const effectGroups: {label:string; kinds:Kind[]}[] = [
+  {label:'Cure',kinds:['healing','healingUnits','will','revive']},
+  {label:'Attributi',kinds:['campaignTrait','permanentTrait']},
+  {label:'Condizioni',kinds:['cure']},
+  {label:'Campagna',kinds:['hunger','satiety','happinessScore','happiness','campaignFlag']},
+  {label:'Combattimento',kinds:['trait']},
+  {label:'Altri effetti',kinds:['manual']},
+];
+function EditorField({label,children}: {label:string;children:ReactNode}) {
+  return <label className="block min-w-0 text-xs font-medium text-slate-200"><span className="block">{label}</span>{isValidElement<{'aria-label'?:string}>(children) ? cloneElement(children,{'aria-label':label}) : children}</label>;
+}
+function EditorCheck({label,checked,change}: {label:string;checked:boolean;change:(value:boolean)=>void}) {
+  return <label className="flex items-start gap-2 text-xs leading-5 text-slate-200"><input className={editorCheck} type="checkbox" checked={checked} onChange={event=>change(event.target.checked)} />{label}</label>;
+}
 export function ItemEffectEditor({ value, change }: { value?: ItemProfile | null; change: (p: ItemProfile | null) => void }) {
   const effects = value?.effects ?? [];
   const target = value?.target ?? 'either';
-  const update = (rows: Effect[]) => change(rows.length ? { target, effects: rows } : null);
+  const update = (rows: Effect[]) => change(rows.length ? { ...value, target, effects: rows } : null);
   const replace = (i: number, row: Effect) => update(effects.map((e, n) => n === i ? row : e));
   const rare=value?.rule==='rareCandy';
-  return <fieldset className="space-y-2 rounded border border-slate-700 p-3"><legend>Effetti all’utilizzo</legend>
-    <label className="flex items-center gap-2"><input type="checkbox" checked={rare} onChange={event=>change(event.target.checked ? {
+  function mode(next:string) {
+    if ((next==='rareCandy')===rare) return;
+    if (value && !window.confirm('Cambiare modalità sostituirà il profilo di utilizzo esistente. Vuoi continuare?')) return;
+    change(next==='rareCandy' ? {
       target:'pokemon',rule:'rareCandy',choose:'one_attribute_or_trait',amount:1,duration:'permanent',
       replacePrevious:true,allowBeyondLimit:true,stackWithVitamins:true,progressionCost:0,effects:[],
-    } : null)}/> Caramella Rara · scelta al consumo</label>
-    {rare && <p className="text-xs">+1 a un attributo o tratto scelto al consumo. Sostituisce il bonus della Caramella Rara precedente e non usa punti progressione.</p>}
-    {!rare && value && <label>Bersaglio <select aria-label="Bersaglio" value={target} onChange={e => change({ ...value, target: e.target.value as ItemProfile['target'] })}>
-      <option disabled={effects.some(pokemonOnly)} value="either">Allenatore o Pokémon</option>
-      <option disabled={effects.some(pokemonOnly)} value="trainer">Allenatore</option><option value="pokemon">Pokémon</option></select></label>}
-    {effects.map((effect, i) => <div key={i} className="flex flex-wrap gap-2">
-      <select aria-label={'Effetto ' + (i+1)} value={effect.type} onChange={e => {
-        const type = e.target.value as Kind;
-        replace(i,{...(effectDefaults[type] ?? {type,amount:1})});
-      }}>{Object.entries(labels).map(([type, label]) => <option key={type} value={type} disabled={target !== 'pokemon' && pokemonOnly({type:type as Kind})}>{label}</option>)}</select>
-      {['trait','campaignTrait','permanentTrait'].includes(effect.type) && <select aria-label="Attributo" value={effect.stat} onChange={e => replace(i,{...effect,stat:e.target.value as Effect['stat']})}>
-        {Object.entries(traits).filter(([k])=>effect.type==='trait' ? ['str','dex','vit','spe','ins'].includes(k) : effect.type==='campaignTrait' ? (target==='pokemon'||!['defense','specialDefense','baseHp','willMax'].includes(k)) : !['defense','specialDefense','baseHp','willMax'].includes(k)).map(([k,v]) => <option key={k} value={k}>{v}</option>)}</select>}
-      {effect.type === 'manual' ? <label>Indicazioni <input value={effect.note ?? ''} required onChange={e => replace(i,{...effect,note:e.target.value})}/></label> : effect.type === 'cure' ? <select aria-label="Condizione" value={effect.condition} onChange={e => replace(i, {...effect, condition:e.target.value as Effect['condition']})}>
-        {Object.entries(conditions).map(([k,v]) => <option key={k} value={k}>{v}</option>)}</select>
-        : ['satiety','campaignFlag','revive','healingUnits'].includes(effect.type) ? null : <label>Quantità <input className="w-20" type="number" step="1" required min={effect.type === 'healing' ? 1 : undefined}
-          value={effect.amount ?? ''} onChange={e => replace(i,{...effect, amount:e.target.value === '' ? undefined : Number(e.target.value)})}/></label>}
-      {effect.type==='revive' && <label>Risveglio<select value={effect.mode} onChange={e=>replace(i,{...effect,mode:e.target.value as Effect['mode']})}><option value="oneHp">1 HP</option><option value="fullHp">Tutti gli HP</option></select></label>}
-      {effect.type==='healingUnits' && <label>Capacità<select value={effect.capacity} onChange={e=>replace(i,{...effect,capacity:Number(e.target.value)})}><option value={4}>4 unità</option><option value={14}>14 unità</option></select></label>}
-      {effect.type==='healing' && <label><input type="checkbox" checked={effect.requiresRest ?? false} onChange={e=>replace(i,{...effect,requiresRest:e.target.checked,delayHours:e.target.checked ? 1 : 0,...(e.target.checked ? {normalDamageOnly:true,outsideBattleOnly:true,requireConscious:true} : {})})}/> Richiede un’ora di riposo confermata dal Master</label>}
-      {['healing','revive'].includes(effect.type) && <label><input type="checkbox" checked={effect.outsideBattleOnly ?? false} onChange={e=>replace(i,{...effect,outsideBattleOnly:e.target.checked})}/> Solo fuori lotta</label>}
-      {effect.type==='healing' && <><label><input type="checkbox" checked={effect.requireConscious ?? false} onChange={e=>replace(i,{...effect,requireConscious:e.target.checked})}/> Richiede coscienza</label><label><input type="checkbox" checked={effect.normalDamageOnly ?? false} onChange={e=>replace(i,{...effect,normalDamageOnly:e.target.checked})}/> Solo danni normali</label></>}
-      {!['trait','manual','revive','healingUnits','campaignFlag'].includes(effect.type) && <label>Ritardo (ore)<input className="w-20" type="number" min={0} step={1} value={effect.delayHours ?? 0} onChange={e=>replace(i,{...effect,delayHours:Number(e.target.value)})}/></label>}
-      {['campaignTrait','satiety'].includes(effect.type) && <label>Durata (ore)<input className="w-20" type="number" min={1} step={1} required value={effect.durationHours ?? 24} onChange={e=>replace(i,{...effect,durationHours:Number(e.target.value)})}/></label>}
-      {effect.type==='campaignTrait' && target==='pokemon' && <label><input type="checkbox" checked={effect.respectAttributeLimit ?? false} onChange={e=>replace(i,{...effect,respectAttributeLimit:e.target.checked})}/> Rispetta il limite dell’attributo</label>}
-      {effect.type==='permanentTrait' && <p className="text-xs">Richiede punti disponibili e limiti validi nella progressione.</p>}
-      <button type="button" onClick={() => update(effects.filter((_, n) => n !== i))}>Rimuovi</button>
-    </div>)}
-    {!rare && <button type="button" onClick={() => update([...effects,{type:'manual',note:'Effetto da configurare con il Master.'}])}>Aggiungi effetto</button>}
+    } : null);
+  }
+  return <fieldset className={silphPanel + ' min-w-0 space-y-4 p-3 sm:p-4'}>
+    <legend className="px-2 font-mono text-sm font-bold text-cyan-200">Effetti all’utilizzo</legend>
+    <div className="grid gap-3 sm:grid-cols-2">
+      <EditorField label="Modalità di utilizzo"><select className={editorField} value={rare ? 'rareCandy' : 'standard'} onChange={event=>mode(event.target.value)}>
+        <option value="standard">Effetti configurabili</option><option value="rareCandy">Caramella Rara · bonus scelto al consumo</option>
+      </select></EditorField>
+      {!rare && value && <EditorField label="Bersaglio"><select className={editorField} value={target} onChange={event=>change({...value,target:event.target.value as ItemProfile['target']})}>
+        <option disabled={effects.some(pokemonOnly)} value="either">Allenatore o Pokémon</option>
+        <option disabled={effects.some(pokemonOnly)} value="trainer">Allenatore</option><option value="pokemon">Pokémon</option>
+      </select></EditorField>}
+    </div>
+    {rare ? <p className="rounded-lg border border-cyan-500/30 bg-cyan-950/30 p-3 text-xs leading-5 text-cyan-100">+1 a un attributo o tratto scelto al consumo. Sostituisce il bonus della Caramella Rara precedente e non usa punti progressione.</p> : <>
+      {effects.map((effect,i)=><section key={i} aria-label={`Effetto all’utilizzo ${i+1}`} className="min-w-0 rounded-xl border border-slate-700 bg-slate-900 p-3 sm:p-4">
+        <header className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h4 className="text-sm font-bold text-cyan-200">{i+1} · {labels[effect.type] ?? 'Effetto esistente'}</h4>
+          <button type="button" className={editorRemove} aria-label={`Rimuovi effetto all’utilizzo ${i+1}`} onClick={()=>{
+            if (effects.length===1 && !window.confirm('Rimuovere l’ultimo effetto ed eliminare il profilo di utilizzo?')) return;
+            update(effects.filter((_,n)=>n!==i));
+          }}><Trash2 size={14} /> Rimuovi</button>
+        </header>
+        <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <EditorField label={`Effetto ${i+1}`}><select className={editorField} value={effect.type} onChange={event=>{
+            const type=event.target.value as Kind;replace(i,{...(effectDefaults[type] ?? {type,amount:1})});
+          }}>{effectGroups.map(group=><optgroup key={group.label} label={group.label}>{group.kinds.map(type=><option key={type} value={type} disabled={target!=='pokemon' && pokemonOnly({type})}>{labels[type]}</option>)}</optgroup>)}</select></EditorField>
+          {['trait','campaignTrait','permanentTrait'].includes(effect.type) && <EditorField label="Attributo"><select className={editorField} value={effect.stat} onChange={event=>replace(i,{...effect,stat:event.target.value as Effect['stat']})}>
+            {Object.entries(traits).filter(([key])=>effect.type==='trait' ? ['str','dex','vit','spe','ins'].includes(key) : effect.type==='campaignTrait' ? (target==='pokemon'||!['defense','specialDefense','baseHp','willMax'].includes(key)) : !['defense','specialDefense','baseHp','willMax'].includes(key)).map(([key,title])=><option key={key} value={key}>{title}</option>)}
+          </select></EditorField>}
+          {effect.type==='manual' ? <div className="sm:col-span-2"><EditorField label="Indicazioni per il Master"><textarea className={editorField} rows={2} required value={effect.note ?? ''} onChange={event=>replace(i,{...effect,note:event.target.value})} /></EditorField></div> : effect.type==='cure' ?
+            <EditorField label="Condizione"><select className={editorField} value={effect.condition} onChange={event=>replace(i,{...effect,condition:event.target.value as Effect['condition']})}>{Object.entries(conditions).map(([key,title])=><option key={key} value={key}>{title}</option>)}</select></EditorField> :
+            !['satiety','campaignFlag','revive','healingUnits'].includes(effect.type) && <EditorField label={effect.type==='hunger' || effect.type==='happiness' ? 'Variazione (%)' : effect.type==='happinessScore' ? 'Punti Felicità' : effect.type==='will' ? 'Punti Volontà (anche negativi)' : 'Quantità'}><input className={editorField} type="number" step={1} required min={effect.type==='healing' ? 1 : undefined} value={effect.amount ?? ''} onChange={event=>replace(i,{...effect,amount:event.target.value==='' ? undefined : Number(event.target.value)})} /></EditorField>}
+          {effect.type==='revive' && <EditorField label="PS dopo il risveglio"><select className={editorField} value={effect.mode} onChange={event=>replace(i,{...effect,mode:event.target.value as Effect['mode']})}><option value="oneHp">1 PS</option><option value="fullHp">Tutti i PS</option></select></EditorField>}
+          {effect.type==='healingUnits' && <EditorField label="Capacità"><select className={editorField} value={effect.capacity} onChange={event=>replace(i,{...effect,capacity:Number(event.target.value)})}><option value={4}>4 unità</option><option value={14}>14 unità</option></select></EditorField>}
+          {!['trait','manual','revive','healingUnits','campaignFlag'].includes(effect.type) && <EditorField label="Ritardo (ore)"><input className={editorField} type="number" min={0} step={1} value={effect.delayHours ?? 0} onChange={event=>replace(i,{...effect,delayHours:Number(event.target.value)})} /></EditorField>}
+          {['campaignTrait','satiety'].includes(effect.type) && <EditorField label="Durata (ore)"><input className={editorField} type="number" min={1} step={1} required value={effect.durationHours ?? 24} onChange={event=>replace(i,{...effect,durationHours:Number(event.target.value)})} /></EditorField>}
+        </div>
+        {['healing','revive','campaignTrait'].includes(effect.type) && <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          {effect.type==='healing' && <EditorCheck label="Richiede un’ora di riposo confermata dal Master" checked={effect.requiresRest ?? false} change={checked=>replace(i,{...effect,requiresRest:checked,delayHours:checked ? 1 : 0,...(checked ? {normalDamageOnly:true,outsideBattleOnly:true,requireConscious:true} : {})})} />}
+          {['healing','revive'].includes(effect.type) && <EditorCheck label="Solo fuori lotta" checked={effect.outsideBattleOnly ?? false} change={checked=>replace(i,{...effect,outsideBattleOnly:checked})} />}
+          {effect.type==='healing' && <><EditorCheck label="Richiede coscienza" checked={effect.requireConscious ?? false} change={checked=>replace(i,{...effect,requireConscious:checked})} /><EditorCheck label="Solo danni normali" checked={effect.normalDamageOnly ?? false} change={checked=>replace(i,{...effect,normalDamageOnly:checked})} /></>}
+          {effect.type==='campaignTrait' && target==='pokemon' && <EditorCheck label="Rispetta il limite dell’attributo" checked={effect.respectAttributeLimit ?? false} change={checked=>replace(i,{...effect,respectAttributeLimit:checked})} />}
+        </div>}
+        {effect.maxLethalDamageHealed!=null && <p className="mt-2 text-xs text-slate-300">Ferite letali curabili: massimo {effect.maxLethalDamageHealed} PS.</p>}
+        {effect.type==='permanentTrait' && <p className="mt-2 text-xs text-slate-300">Richiede punti disponibili e limiti validi nella progressione.</p>}
+        {effect.type==='campaignFlag' && <p className="mt-2 text-xs text-slate-300">Promemoria per il Master: allontana i Pokémon selvatici per 8 ore di campagna.</p>}
+      </section>)}
+      <button type="button" className={silphSecondary} onClick={()=>update([...effects,{type:'manual',note:'Effetto da configurare con il Master.'}])}><Plus size={14} /> Aggiungi effetto</button>
+    </>}
   </fieldset>;
 }
 
@@ -140,21 +182,61 @@ export function UseInventoryItem({ item, pokemon, saved, beforeUse }: { item: Bo
 // Same Master item form, with controls only for implemented contracts.
 type HeldEffect=Record<string,string|number|boolean|string[]|number[]> & {kind:string};
 type Definition={version:1;trigger:'held'|'capture'|'teach';effects:HeldEffect[]};
-const heldNames:Record<string,string>={damageDice:'Dadi danno',stat:'Attributo o tratto',initiative:'Iniziativa',incomingLowAccuracy:'Penalità precisione di chi attacca',highCritical:'Critico facilitato',accuracyDice:'Dadi precisione',lowAccuracyReduction:'Riduzione Low Accuracy',typeImmunity:'Immunità di tipo',consumeHeld:'Consumo al danno subito',battleMoneyMultiplier:'Promemoria premio monetario',chosenMovePower:'Potenza della mossa scelta',chosenMoveReaction:'Reazione della mossa scelta',preventExternalStatReduction:'Protezione riduzioni esterne',reflectCondition:'Rifletti innamoramento',switcher:'Sostituzione dopo danno',damageFlat:'Danno effettivo aggiuntivo',entryHazardImmunity:'Immunità trappole ingresso',removeTypeImmunity:'Rimozione immunità Terra',addedConditionChance:'Opportunità Tentennamento',grantMoveProperty:'Proprietà Contraccolpo',chanceDiceBonus:'Dadi opportunità esistenti',chosenStat:'Parametro scelto dal portatore',suppressContactTriggers:'Protezione inneschi da contatto',reactiveDamage:'Danno a chi colpisce',addedEffectImmunity:'Protezione effetti polveri',roundEndDamage:'Danno fine round',transferHeldOnHit:'Trasferimento al contatto',ignoreWeatherEffects:'Ignora meteo sul portatore',restoreLoweredTraits:'Ripristino dei malus',skipCharge:'Salto Carica guidato (monouso)',roundEndHeal:'Cura fine round con contatore',changeMoveType:'Tipo di Tecnobotto'};
+const heldNames:Record<string,string>={damageDice:'Dadi danno',stat:'Attributo o tratto',initiative:'Iniziativa',incomingLowAccuracy:'Penalità precisione di chi attacca',highCritical:'Critico facilitato',accuracyDice:'Dadi precisione',lowAccuracyReduction:'Riduzione della penalità di precisione',typeImmunity:'Immunità di tipo',consumeHeld:'Consumo al danno subito',battleMoneyMultiplier:'Promemoria premio monetario',chosenMovePower:'Potenza della mossa scelta',chosenMoveReaction:'Reazione della mossa scelta',preventExternalStatReduction:'Protezione riduzioni esterne',reflectCondition:'Rifletti innamoramento',switcher:'Sostituzione dopo danno',damageFlat:'Danno effettivo aggiuntivo',entryHazardImmunity:'Immunità trappole ingresso',removeTypeImmunity:'Rimozione immunità Terra',addedConditionChance:'Opportunità Tentennamento',grantMoveProperty:'Proprietà Contraccolpo',chanceDiceBonus:'Dadi opportunità esistenti',chosenStat:'Parametro scelto dal portatore',suppressContactTriggers:'Protezione inneschi da contatto',reactiveDamage:'Danno a chi colpisce',addedEffectImmunity:'Protezione effetti polveri',roundEndDamage:'Danno fine round',transferHeldOnHit:'Trasferimento al contatto',ignoreWeatherEffects:'Ignora meteo sul portatore',restoreLoweredTraits:'Ripristino dei malus',skipCharge:'Salto Carica guidato (monouso)',roundEndHeal:'Cura fine round con contatore',changeMoveType:'Tipo di Tecnobotto'};
 const heldDefaults:Record<string,HeldEffect>={...Object.fromEntries(Object.entries(heldContracts).filter(([kind])=>kind in heldNames).map(([kind,rows])=>[kind,rows[0] as HeldEffect])),damageDice:{kind:'damageDice',moveType:'fire',amount:1},stat:{kind:'stat',stat:'str',amount:1},initiative:{kind:'initiative',amount:2},incomingLowAccuracy:{kind:'incomingLowAccuracy',amount:1},highCritical:{kind:'highCritical',moveCategories:['physical','special']},accuracyDice:{kind:'accuracyDice',amount:2},lowAccuracyReduction:{kind:'lowAccuracyReduction',amount:2}};
+const heldGroups = [
+  {label:'Cure',kinds:['roundEndHeal']},
+  {label:'Attributi',kinds:['stat','chosenStat','restoreLoweredTraits','preventExternalStatReduction']},
+  {label:'Condizioni',kinds:['reflectCondition','addedConditionChance','addedEffectImmunity']},
+  {label:'Campagna',kinds:['battleMoneyMultiplier']},
+  {label:'Combattimento',kinds:['damageDice','initiative','incomingLowAccuracy','highCritical','accuracyDice','lowAccuracyReduction','typeImmunity','chosenMovePower','chosenMoveReaction','switcher','damageFlat','entryHazardImmunity','removeTypeImmunity','grantMoveProperty','chanceDiceBonus','suppressContactTriggers','reactiveDamage','roundEndDamage','ignoreWeatherEffects','skipCharge','changeMoveType']},
+  {label:'Altri effetti',kinds:['consumeHeld','transferHeldOnHit']},
+];
+const typeNames:Record<string,string>={normal:'Normale',fire:'Fuoco',water:'Acqua',grass:'Erba',electric:'Elettro',ice:'Ghiaccio',fighting:'Lotta',poison:'Veleno',ground:'Terra',flying:'Volante',psychic:'Psico',bug:'Coleottero',rock:'Roccia',ghost:'Spettro',dragon:'Drago',dark:'Buio',steel:'Acciaio',fairy:'Folletto'};
+const heldParameterNames:Record<string,string>={amount:'Quantità',chosenAmount:'Bonus alla mossa scelta',otherAmount:'Modificatore alle altre mosse',otherPowerAmount:'Potenza delle altre mosse',chanceDice:'Dadi opportunità',reaction:'Reazione',multiplier:'Moltiplicatore',maxPerRound:'Massimo per round',minDamage:'Danno minimo',lifetimeHealedLimit:'Limite totale di PS curati',speciesDex:'Specie ammesse (Pokédex)',evolutionStages:'Stadi evolutivi ammessi',moveCategories:'Categorie delle mosse',existingChanceOnly:'Solo opportunità già previste',event:'Quando si attiva',recipient:'Destinatario',consumeOnTrigger:'Consuma lo strumento all’attivazione',requiresNonRanged:'Solo mosse ravvicinate',requiresMultiAction:'Solo mosse ad azioni multiple',excludeStats:'Parametri esclusi',weathers:'Condizioni meteo ignorate',propertyWords:'Proprietà delle mosse',moveSlug:'Mossa interessata',property:'Proprietà aggiunta',condition:'Condizione',choiceCategory:'Categoria della mossa scelta',requiresSuperEffective:'Solo colpi superefficaci',moveType:'Tipo',stat:'Parametro'};
+function heldValue(key:string,value:string|number|boolean|string[]|number[]): string {
+  if (typeof value==='boolean') return value ? 'Sì' : 'No';
+  if (typeof value==='number') return String(value);
+  if (Array.isArray(value)) return value.map(entry=>key==='speciesDex' ? `N. ${entry}` : key==='evolutionStages' ? `${entry}° stadio` : heldValue(key,entry)).join(', ');
+  const values:Record<string,Record<string,string>>={
+    moveCategories:{physical:'Fisiche',special:'Speciali'},choiceCategory:{physical:'Fisica',special:'Speciale'},
+    event:{damage_received:'Danno subito',hit_received:'Colpo ricevuto',condition_applied:'Condizione ricevuta'},
+    recipient:{origin:'Chi ha causato la condizione',holder:'Portatore',attacker:'Attaccante'},
+    property:{recoil:'Contraccolpo'},propertyWords:{spore:'Spore',powder:'Polveri',pollen:'Pollini'},
+    weathers:{sunny:'Sole cocente',rain:'Pioggia',hail:'Grandine'},moveSlug:{'techno-blast':'Tecnobotto'},
+  };
+  if (key==='excludeStats' || key==='stat') return traits[value as keyof typeof traits] ?? 'Parametro esistente';
+  if (key==='condition') return conditions[value as keyof typeof conditions] ?? 'Condizione esistente';
+  if (key==='moveType') return typeNames[value] ?? 'Tipo esistente';
+  return values[key]?.[value] ?? 'Valore esistente preservato';
+}
 export function HeldEffectEditor({value,change}:{value?:Definition|null;change:(p:Definition|null)=>void}) {
   const [kind,setKind]=useState('damageDice');
-  if(value && value.trigger!=='held') return <p className="text-xs">Profilo {value.trigger==='teach' ? 'MT/DT · compatibilità nella progressione' : 'Poké Ball · sigillo strutturato'} preservato.</p>;
+  if(value && value.trigger!=='held') return <p className="text-xs text-slate-300">Profilo {value.trigger==='teach' ? 'MT/DT · compatibilità nella progressione' : 'Poké Ball · sigillo strutturato'} preservato.</p>;
   const rows=value?.effects ?? [];
-  const update=(effects:HeldEffect[])=>change(effects.length ? {version:1,trigger:'held',effects} : null);
-  return <fieldset className="space-y-2 rounded border border-slate-700 p-3"><legend>Effetti mentre tenuto</legend>
-    {rows.map((effect,i)=><div key={i} className="flex flex-wrap gap-2 text-xs"><span>{heldNames[effect.kind] ?? effect.kind}</span>
-      {Object.entries(effect).filter(([key])=>key!=='kind').map(([key,v])=>typeof v==='number' && !['maxPerRound','minDamage'].includes(key) ? <label key={key}>{({amount:'Quantità',chosenAmount:'Bonus scelto',otherAmount:'Altre mosse',otherPowerAmount:'Potenza altre mosse',chanceDice:'Dadi opportunità',reaction:'Reazione',multiplier:'Moltiplicatore',maxPerRound:'Massimo per round',minDamage:'Danno minimo'} as Record<string,string>)[key] ?? key}<input className="w-16" type="number" step={1} value={v} onChange={e=>update(rows.map((r,n)=>n===i ? {...r,[key]:Number(e.target.value)} : r))}/></label> :
-        key==='moveType' ? <label key={key}>Tipo<select value={String(v)} onChange={e=>update(rows.map((r,n)=>n===i ? {...r,moveType:e.target.value} : r))}>{['normal','fire','water','grass','electric','ice','fighting','poison','ground','flying','psychic','bug','rock','ghost','dragon','dark','steel','fairy'].map(t=><option key={t}>{t}</option>)}</select></label> :
-        key==='stat' ? <label key={key}>Parametro<select value={String(v)} onChange={e=>update(rows.map((r,n)=>n===i ? {...r,stat:e.target.value} : r))}>{Object.entries(traits).filter(([t])=>!['baseHp','willMax'].includes(t)).map(([t,label])=><option key={t} value={t}>{label}</option>)}</select></label> : <span key={key} className="text-slate-400">{({speciesDex:'Specie (Pokédex)',evolutionStages:'Stadi evolutivi',moveCategories:'Categorie',existingChanceOnly:'Solo opportunità già previste',event:'Evento',recipient:'Destinatario',consumeOnTrigger:'Consumo all’attivazione',requiresNonRanged:'Solo ravvicinate',excludeStats:'Parametri esclusi',weathers:'Meteo ignorato',propertyWords:'Proprietà della mossa',moveSlug:'Mossa',property:'Proprietà aggiunta',condition:'Condizione',choiceCategory:'Categoria della scelta',maxPerRound:'Massimo per round',minDamage:'Danno minimo'} as Record<string,string>)[key] ?? key}: {Array.isArray(v) ? v.join(', ') : typeof v==='boolean' ? (v ? 'Sì' : 'No') : String(v)}</span>)}
-      <button type="button" onClick={()=>update(rows.filter((_,n)=>n!==i))}>Rimuovi</button></div>)}
-    <select aria-label="Effetto mentre tenuto" value={kind} onChange={e=>setKind(e.target.value)}>{Object.entries(heldNames).map(([k,label])=><option key={k} value={k}>{label}</option>)}</select>
-    <button type="button" onClick={()=>update([...rows,{...heldDefaults[kind]}])}>Aggiungi effetto tenuto</button>
-    <p className="text-xs text-slate-400">Le scelte di mossa e parametro si risolvono sul portatore nel Battle Organizer. Nessun consumo per i bonus passivi.</p>
+  const update=(effects:HeldEffect[])=>change(effects.length ? {...value,version:1,trigger:'held',effects} : null);
+  const parameter=(index:number,key:string,v:string|number|boolean|string[]|number[])=>{
+    const title=heldParameterNames[key] ?? 'Vincolo esistente';
+    const replace=(next:string|number)=>update(rows.map((row,n)=>n===index ? {...row,[key]:next} : row));
+    if (typeof v==='number' && !['maxPerRound','minDamage'].includes(key)) return <EditorField key={key} label={title}><input className={editorField} type="number" step={1} value={v} onChange={event=>replace(Number(event.target.value))} /></EditorField>;
+    if (key==='moveType') return <EditorField key={key} label={title}><select className={editorField} value={String(v)} onChange={event=>replace(event.target.value)}>{Object.entries(typeNames).map(([type,name])=><option key={type} value={type}>{name}</option>)}</select></EditorField>;
+    if (key==='stat') return <EditorField key={key} label={title}><select className={editorField} value={String(v)} onChange={event=>replace(event.target.value)}>{Object.entries(traits).filter(([stat])=>!['baseHp','willMax'].includes(stat)).map(([stat,name])=><option key={stat} value={stat}>{name}</option>)}</select></EditorField>;
+    return <EditorField key={key} label={title}>{typeof v==='boolean' ? <span className="mt-1 flex min-h-9 items-center gap-2 rounded-lg border border-slate-700 bg-slate-950 px-2.5"><input type="checkbox" aria-label={title} className={editorCheck} checked={v} disabled readOnly />{heldValue(key,v)}</span> : <input className={editorField+' text-slate-300'} readOnly value={heldValue(key,v)} />}</EditorField>;
+  };
+  return <fieldset className={silphPanel+' min-w-0 space-y-4 p-3 sm:p-4'}>
+    <legend className="px-2 font-mono text-sm font-bold text-cyan-200">Effetti mentre tenuto</legend>
+    {rows.map((effect,i)=><section key={i} aria-label={`Effetto tenuto ${i+1}`} className="min-w-0 rounded-xl border border-slate-700 bg-slate-900 p-3 sm:p-4">
+      <header className="mb-3 flex flex-wrap items-center justify-between gap-2"><h4 className="text-sm font-bold text-cyan-200">{i+1} · {heldNames[effect.kind] ?? 'Effetto esistente'}</h4>
+        <button type="button" className={editorRemove} aria-label={`Rimuovi effetto tenuto ${i+1}`} onClick={()=>{
+          if (rows.length===1 && !window.confirm('Rimuovere l’ultimo effetto ed eliminare il profilo mentre tenuto?')) return;
+          update(rows.filter((_,n)=>n!==i));
+        }}><Trash2 size={14} /> Rimuovi</button></header>
+      {Object.keys(effect).some(key=>key!=='kind') ? <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-3">{Object.entries(effect).filter(([key])=>key!=='kind').map(([key,v])=>parameter(i,key,v))}</div> : <p className="text-xs text-slate-300">Questo effetto non richiede altri parametri.</p>}
+    </section>)}
+    <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+      <EditorField label="Effetto mentre tenuto"><select className={editorField} value={kind} onChange={event=>setKind(event.target.value)}>{heldGroups.map(group=><optgroup key={group.label} label={group.label}>{group.kinds.map(key=><option key={key} value={key}>{heldNames[key]}</option>)}</optgroup>)}</select></EditorField>
+      <button type="button" className={silphSecondary} onClick={()=>update([...rows,{...heldDefaults[kind]}])}><Plus size={14} /> Aggiungi effetto tenuto</button>
+    </div>
+    <p className="text-xs leading-5 text-slate-300">Le scelte di mossa e parametro si risolvono sul portatore nel pannello Combattimenti. Nessun consumo per i bonus passivi. I vincoli non modificabili sono preservati.</p>
   </fieldset>;
 }
