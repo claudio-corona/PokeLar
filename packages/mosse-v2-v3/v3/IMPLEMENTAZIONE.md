@@ -37,3 +37,12 @@ Salt Cure rende il colpo diretto superefficace contro Acqua o Acciaio, una sola 
 KO o ritiro del destinatario e fine scena rimuovono l'effetto e i Blocchi collegati. Il richiamo della sola fonte non ha una regola completa nel pacchetto: si conserva la durata della prima fonte già registrata, senza rinnovi o trasferimenti; eventuale interruzione per quel caso resta una decisione Master. Il ritorno del destinatario non ricrea un effetto rimosso. I debiti di ricarica, distinti da questi effetti, restano invece dovuti al rientro e si cancellano a fine scena.
 
 Verifica: `python3 tests/move_timing_v3.py ongoing`, tutti gli undici profili della famiglia e D01–D08.
+
+## Verifica conclusiva
+
+- `python3 tests/move_timing_v3.py all`: tutti i 49 ID di accettazione verificati, con PHP reale e MariaDB temporaneo solo socket. Include G01–G04 e i percorsi dei 46 profili proposti. Il database usa una propria directory per i file temporanei.
+- SQL v3 verificato senza modificare il seed: anteprima predefinita e doppio flag, 46 meccaniche e 5 gruppi v1 aggiuntivi, riesecuzione idempotente, rifiuto globale per conflitto o identità alterata. Hash dei 211 profili v1 e dei 54 v2 invariati sia dopo il seed sia dopo i test funzionali. I quattro `decision_required` restano NULL; i flag SQL su disco restano a zero.
+- `python3 tests/move_mechanics_v2.py all`: regressione dei 40 casi v2, inclusi gli HTTP delle cure e l'idempotenza delle richieste.
+- `python3 tests/battle_ability_selection.py`: test funzionali e HTTP della selezione, autorizzazioni, lock, rientro, sostituzioni legali, Gas Reagente e conservazione della scheda.
+- Verificati anche gli effetti per colpo con Leggiadro/Polvoscudo, la rinuncia con Forzabruta e il singolo dado di Metronomo, oltre a Vigorerba. Un attaccante fuori portata torna raggiungibile per Contrasto al rilascio; le manovre generiche non aggirano la preparazione.
+- `npm run build`, sintassi PHP/Python e controllo del diff superati. Nessun merge, deploy o SQL su produzione.

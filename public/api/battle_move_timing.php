@@ -75,6 +75,8 @@ function pokelar_battle_charge_access(array $state,array $target,array $rules): 
     $charge=$state['combatEffects'][$target['key']]['charge'] ?? null;
     $range=$charge['rule']['outOfRange'] ?? null;
     if (!$range) return false;
+    foreach($state['pending'] ?? [] as $action) if(($action['key'] ?? null)===$target['key'] && ($action['kind'] ?? '')==='move' &&
+        !empty($action['chargeRelease']) && ($action['move']['id'] ?? null)===($charge['moveId'] ?? null)) return false;
     if (!in_array($rules['slug'] ?? '',$range['allowedMoves'],true)) throw new DomainException('Il bersaglio è fuori portata durante la carica.');
     return !empty($range['vulnerable']);
 }

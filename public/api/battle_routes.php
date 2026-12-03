@@ -1417,6 +1417,9 @@ function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $p
         throw new DomainException('L’azione da contrastare non è più in attesa.');
     }
     $moveRules = $move ? pokelar_item_move_rules(pokelar_battle_move_rules($pdo,$move),$move,$pokemon ?? []) : [];
+    if(in_array($kind,['capture','clash','specialClash','react'],true)) foreach($targets as $targetKey) if($targetKey!==$participant['key']) {
+        pokelar_battle_charge_access($state,$state['participants'][$targetKey],$moveRules);
+    }
     if ($move && $kind==='move') $move += pokelar_battle_chain_context($state,$participant['key'],$move,$targets);
     if ($move) $moveRules = pokelar_battle_reaction_with_ability($moveRules,
         pokelar_battle_effective_move($state,$move,$moveRules,$pokemon ?? []),$pokemon ?? []);
