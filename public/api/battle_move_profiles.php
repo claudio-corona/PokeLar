@@ -69,14 +69,63 @@ function pokelar_battle_move_mechanics(?string $json): ?array
             'powerOverride','repeatHitEffect','actionWillCost','repeatConditionLimit','chainReward','recordMoveSuccess'];
         foreach ($profile['mechanics'] as $rule) {
             if (!is_array($rule) || !in_array($rule['kind'] ?? null, $kinds, true)) throw new DomainException('Meccanica sconosciuta.');
+            if ($rule['kind'] === 'heal') pokelar_battle_validate_heal_mechanic($rule);
+            if ($rule['kind'] === 'groundVulnerability' &&
+                (array_diff(array_keys($rule),['kind','recipient','rounds','requiresHealingActivation']) ||
+                ($rule['recipient'] ?? null) !== 'user' || ($rule['rounds'] ?? null) !== 1 ||
+                ($rule['requiresHealingActivation'] ?? null) !== true)) {
+                throw new DomainException('Vulnerabilità Terra non valida.');
+            }
             foreach (['amount','numerator','denominator','willCost','rounds','chargeActions','releaseActions','durationRounds','dice','maxMagnitude','amountPerUnit','actions'] as $key) {
                 if (isset($rule[$key]) && (!is_int($rule[$key]) || abs($rule[$key]) > 100)) throw new DomainException('Valore meccanica non valido.');
             }
+        }
+        $heals = array_filter($profile['mechanics'],static fn(array $rule): bool => $rule['kind'] === 'heal');
+        if (count($heals) > 1 || (!$heals && array_filter($profile['mechanics'],static fn(array $rule): bool => $rule['kind'] === 'groundVulnerability'))) {
+            throw new DomainException('Attivazione curativa non valida.');
         }
         return $profile;
     } catch (Throwable $e) {
         error_log('Pokelar mechanics_json: '.$e->getMessage().' Fallback legacy.');
         return null;
+    }
+}
+
+function pokelar_battle_validate_heal_mechanic(array $rule): void
+{
+    $validAmount = static fn(array $value): bool => is_int($value['amount'] ?? null) && match ($value['healClass'] ?? '') {
+        'basic' => $value['amount'] === 3,
+        'complete' => $value['amount'] === 5,
+        'minor' => $value['amount'] === 1,
+        default => false,
+    };
+    if (array_diff(array_keys($rule),['kind','recipient','amount','willCost','healClass','overrides','onActivationCondition']) ||
+        ($rule['recipient'] ?? null) !== 'resolved_target' || ($rule['willCost'] ?? null) !== 1 || !$validAmount($rule) ||
+        (array_key_exists('onActivationCondition',$rule) && $rule['onActivationCondition'] !== 'sleep')) {
+        throw new DomainException('Profilo cura non valido.');
+    }
+    if (!array_key_exists('overrides',$rule)) return;
+    if (!is_array($rule['overrides']) || !array_is_list($rule['overrides']) || count($rule['overrides']) > 4) {
+        throw new DomainException('Varianti cura non valide.');
+    }
+    foreach ($rule['overrides'] as $override) {
+        if (!is_array($override) || array_diff(array_keys($override),['when','amount','healClass']) || !$validAmount($override) ||
+            !is_array($override['when'] ?? null) || count($override['when']) !== 1) {
+            throw new DomainException('Variante cura incompleta.');
+        }
+        $when = $override['when'];
+        $key = array_key_first($when);
+        $value = $when[$key];
+        $valid = match ($key) {
+            'weather' => in_array($value,['sun','rain','sandstorm','hail','snow'],true),
+            'weatherIn' => is_array($value) && array_is_list($value) && count($value) > 0 && count($value) <= 5 &&
+                count(array_filter($value,'is_string')) === count($value) &&
+                !array_diff($value,['sun','rain','sandstorm','hail','snow']),
+            'terrain' => $value === 'grass',
+            'userAbility' => $value === 'mega-launcher',
+            default => false,
+        };
+        if (!$valid) throw new DomainException('Condizione cura non valida.');
     }
 }
 
@@ -92,7 +141,7 @@ function pokelar_battle_mechanic_condition(array $when, array $state, array $use
     $terrain = pokelar_battle_terrain_type($state);
     foreach ($when as $key=>$value) {
         $ok = match ($key) {
-            'weather' => $weather === $value || ($value === 'sun' && $weather === 'sole-cocente'),
+            'weather' => $weather === match ($value) {'sun'=>'sole-cocente','rain'=>'pioggia','sandstorm'=>'tempesta-di-sabbia','hail'=>'grandine','snow'=>'neve',default=>$value},
             'weatherIn' => in_array($weather, array_map(static fn($v) => match ($v) {'rain'=>'pioggia','sandstorm'=>'tempesta-di-sabbia','hail'=>'grandine','snow'=>'neve','sun'=>'sole-cocente',default=>$v}, $value), true),
             'terrain' => $terrain === $value,
             'userAbility' => pokelar_battle_has_ability($user, (string)$value),

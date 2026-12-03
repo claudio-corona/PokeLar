@@ -758,7 +758,7 @@ function pokelar_battle_move_healing(array $state, array $rules, array $pokemon 
 {
     if (($heal = pokelar_battle_mechanic_heal($rules,$state,$pokemon)) !== null) return (int)$heal['amount'];
     $slug = $rules['slug'] ?? '';
-    if ($slug === 'heal-pulse' && pokelar_battle_has_ability($pokemon,'mega-launcher','megalancio')) return -1;
+    if ($slug === 'heal-pulse' && pokelar_battle_has_ability($pokemon,'mega-launcher','megalancio')) return 5;
     if (in_array($slug,['recover','milk-drink','heal-order','soft-boiled','heal-pulse','slack-off','roost'],true)) return 3;
     if ($slug === 'rest') return 5;
     $weather = pokelar_battle_weather($state);

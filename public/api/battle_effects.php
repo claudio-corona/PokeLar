@@ -50,7 +50,8 @@ function pokelar_battle_attack_effect(array $move, array $target, array $attacke
     }
     if (pokelar_battle_is_support($move)) return 0;
     $type = pokelar_type_key((string) ($move['type'] ?? ''));
-    if (pokelar_item_held_bonus($target,'typeImmunity',$move,$rules)) { $immunity='Strumento tenuto'; return null; }
+    $roostGround = $type === 'ground' && !empty($target['_battleGroundVulnerable']);
+    if (!$roostGround && pokelar_item_held_bonus($target,'typeImmunity',$move,$rules)) { $immunity='Strumento tenuto'; return null; }
     $modifier = pokelar_type_modifier((string) ($move['type'] ?? ''),(string) ($target['types'] ?? ''),
         $target['battleProfile']['typeOverrides'] ?? []);
     if ($modifier === null && in_array($type,['normal','fighting'],true) &&
@@ -63,7 +64,7 @@ function pokelar_battle_attack_effect(array $move, array $target, array $attacke
             $modifier = pokelar_type_modifier($type,implode('/',$other),$target['battleProfile']['typeOverrides'] ?? []);
         }
     }
-    $remove=pokelar_item_held_bonus($target,'removeTypeImmunity',$move,$rules)>0;
+    $remove=$roostGround || pokelar_item_held_bonus($target,'removeTypeImmunity',$move,$rules)>0;
     if ($remove && $modifier===null) $modifier=0;
     if ($modifier === null && $type === 'poison' && pokelar_battle_has_ability($attacker,'corrosion','corrosione')) $modifier = 0;
     if ($modifier !== null && $modifier < 0 && pokelar_battle_has_ability($attacker,'tinted-lens','lentifume')) $modifier++;

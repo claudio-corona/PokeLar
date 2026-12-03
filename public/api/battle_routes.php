@@ -2377,6 +2377,7 @@ function pokelar_battle_resolve(PDO $pdo, array &$state, array $body, string $st
         $body['skipAdditionalEffects'] = true;
     }
     $healer = $move && !empty($source['pokemonId']) ? (pokelar_battle_card($pdo,$state,$source['pokemonId']) ?? []) : [];
+    $directHeal = $move && !$shield ? pokelar_battle_mechanic_heal($moveRules,$state,$healer) : null;
     $moveHealing = $move && !$shield ? pokelar_battle_move_healing($state,$moveRules,$healer) : null;
     $activateHeal = $moveHealing !== null && !empty($body['activateHealing']);
     if ((!$victim || !$victim['pokemonId']) && ($stagedDamage || $usedRule || $activateHeal || isset($body['damageRoll']) || isset($body['damage']) || isset($body['heal']))) {
@@ -2438,6 +2439,17 @@ function pokelar_battle_resolve(PDO $pdo, array &$state, array $body, string $st
         if ($moveHealing !== null) {
             $heal = $activateHeal ? $moveHealing : 0;
             if ($activateHeal && $source) {
+                if ($directHeal) {
+                    pokelar_battle_validate_move_targets($state,$source,$pending['originalTargets'] ?? $pending['targets'],(string)($moveRules['target'] ?? ''));
+                    if ($targetCard['hpCurrent'] <= 0 || ($healer['hpCurrent'] ?? 0) <= 0) {
+                        throw new DomainException('Una mossa di cura non risveglia un Pokémon svenuto.');
+                    }
+                    if (($directHeal['onActivationCondition'] ?? '') === 'sleep' &&
+                        (pokelar_battle_new_condition_blocked($state,$healer,'sleep') ||
+                        pokelar_battle_team_protected($pdo,$state,$source,'sweet-veil','dolcevelo'))) {
+                        throw new DomainException('La mossa richiede che il Pokémon possa addormentarsi.');
+                    }
+                }
                 $vitals = pokelar_battle_vitals($pdo,$source,true);
                 if (!$vitals || $vitals['willCurrent'] < 1) throw new DomainException('La mossa richiede 1 punto Volontà per curare.');
                 $will = $vitals['willCurrent'] - 1;
@@ -2445,9 +2457,19 @@ function pokelar_battle_resolve(PDO $pdo, array &$state, array $body, string $st
                 $state['will'][$source['key']]['spentLast'] = $will === 0;
                 $entry['details']['healingWill'] = 1;
                 if ($heal === -1) $heal = max(0,$targetCard['hpMax']-$targetCard['hpCurrent']);
-                if ($moveHealing === -1 || $heal === 5) $usedRule['full'] = true;
+                if ($directHeal ? $directHeal['healClass'] === 'complete' : ($moveHealing === -1 || $heal === 5)) $usedRule['full'] = true;
+                if ($directHeal) {
+                    $missing = max(0,$targetCard['hpMax']-$targetCard['hpCurrent']);
+                    $lethalHp = min($missing,$state['combatEffects'][$victim['key']]['lethalHp'] ?? 0);
+                    // Basic/minor heals restore regular wounds; complete heals also restore lethal wounds.
+                    $heal = min($heal,$missing-(empty($usedRule['full']) ? $lethalHp : 0));
+                    if (($directHeal['onActivationCondition'] ?? '') === 'sleep') {
+                        $entry['details']['additionalStatus'] = pokelar_battle_edit_condition($pdo,$state,$source,
+                            ['condition'=>'sleep'],(string)$moveRules['name_it'],$source['key']);
+                    }
+                }
                 foreach (pokelar_battle_mechanics($moveRules,'groundVulnerability') as $ground) {
-                    if (empty($ground['requiresHealingActivation']) || $heal > 0) {
+                    if ($directHeal || empty($ground['requiresHealingActivation']) || $heal > 0) {
                         $state['combatEffects'][$source['key']]['groundVulnerableUntil'] = $state['round'] + max(0,(int)($ground['rounds'] ?? 1)) - 1;
                     }
                 }
@@ -2465,7 +2487,7 @@ function pokelar_battle_resolve(PDO $pdo, array &$state, array $body, string $st
         if ($heal > 0 && empty($usedRule['full'])) {
             $prior = $state['healing'][$victim['key']] ?? 0;
             $heal = min($heal,max(0,3-$prior),max(0,($targetCard['hpMax'] ?? 0)-($targetCard['hpCurrent'] ?? 0)));
-            $state['healing'][$victim['key']] = $prior+$heal;
+            if (!$directHeal) $state['healing'][$victim['key']] = $prior+$heal;
         }
         if ($move && $source && $source['key'] !== $victim['key'] && $damage > 0 &&
             empty($state['combatEffects'][$victim['key']]['sturdy']) &&
@@ -2484,6 +2506,13 @@ function pokelar_battle_resolve(PDO $pdo, array &$state, array $body, string $st
         $entry['details']['healing'] = $heal;
         $lethal = $move && empty($body['holdBackDamage']) && pokelar_battle_has_move_property($moveRules,'letale','lethal');
         $entry['applied'] = pokelar_battle_apply_hp($pdo,$victim['pokemonId'],$heal-$damage,$state,true,$lethal);
+        if ($directHeal && $activateHeal) {
+            $actual = max(0,$entry['applied']['delta']);
+            $total = ($state['healing'][$victim['key']] ?? 0)+$actual;
+            // A complete activation consumes the ordinary allowance even when fewer than 3 HP were missing.
+            $state['healing'][$victim['key']] = empty($usedRule['full']) ? $total : max(3,$total);
+            $entry['details']['healing'] = $actual;
+        }
         if ($move && !$shield && $source && $damage > 0 && ($ongoing = pokelar_battle_mechanics($moveRules,'ongoingDamage')[0] ?? null)) {
             // Only profiles whose stacking policy is deterministic are automatic.  Magmaclisma
             // remains a Master decision, exactly as declared by its profile.
@@ -2581,7 +2610,7 @@ function pokelar_battle_resolve(PDO $pdo, array &$state, array $body, string $st
     }
     if ($move && !$shield && !empty($pending['move']['moveId']) && $victim && !empty($victim['pokemonId']) &&
         (!$stagedDamage || ($stagedDamage['details']['effect'] ?? null) !== null) && (empty($body['skipAdditionalEffects']) || ($moveRules['slug'] ?? '') === 'rest') &&
-        (($moveRules['slug'] ?? '') !== 'rest' || $activateHeal)) {
+        (($moveRules['slug'] ?? '') !== 'rest' || ($activateHeal && !$directHeal))) {
         if (!empty($moveRules['addedProfile']) && $source) {
             $entry['details']['addedEffects'] = pokelar_battle_resolve_profile($pdo,$state,$pending,$moveRules,$source,$victim);
             if (isset($state['pending'][$id])) $state['pending'][$id]['profileResolved'] = $pending['profileResolved'];
