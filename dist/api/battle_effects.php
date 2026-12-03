@@ -9,6 +9,7 @@ function pokelar_battle_effective_move(array $state, array $move, array $rules, 
         if (pokelar_battle_has_ability($attacker,'normalize','normalita','aerilate','pellecielo','pixilate','pellefolletto','refrigerate','pellegelo','galvanize','pellelettro')) $move['fieldTypeNeedsMaster']=true;
         else $move['type']='electric';
     }
+    if (isset($move['naturalGiftType'])) $move['type']=$move['naturalGiftType'];
     if (($rules['slug'] ?? '') === 'weather-ball') {
         $move['type'] = match (pokelar_battle_weather($state,$attacker)) {
             'sole-cocente','desertico'=>'fire', 'pioggia','temporale'=>'water', 'bufera','grandine','neve'=>'ice',
@@ -1351,7 +1352,7 @@ function pokelar_battle_ability_choices(array $state, array $participant, array 
         $options['recycle-berry'] = ['label'=>'Riciclo · scegli la Bacca per Ruminante','options'=>[]];
         foreach ($state['usedBerries'] as $slug=>$berry) $options['recycle-berry']['options'][$slug] = $berry['name'];
     }
-    if (!empty($record['cudChew']) && pokelar_battle_has_ability($pokemon,'cud-chew','ruminante')) {
+    if (!pokelar_battle_item_restricted($state,$participant) && !empty($record['cudChew']) && pokelar_battle_has_ability($pokemon,'cud-chew','ruminante')) {
         $choices = [];
         foreach ($record['cudChew'] as $index=>$berry) $choices[$index] = $berry['name'];
         $options['cud-chew'] = ['label'=>'Ruminante · riattiva l’effetto della Bacca','options'=>$choices];
@@ -1979,6 +1980,7 @@ function pokelar_battle_card(PDO $pdo, array $state, int $id): ?array
     }
     $pokemon['_battleGrassTerrain']=pokelar_battle_terrain_type($state)==='grass';
     $pokemon['_battleChanceDice']=pokelar_battle_field_has($state,'chanceDice') ? 2 : 0;
+    $pokemon['_battleMagicRoom'] = pokelar_battle_field_has($state,'itemRestriction');
     return pokelar_item_held_card($pdo,$pokemon,$state);
 }
 

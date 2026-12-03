@@ -66,12 +66,12 @@ function pokelar_battle_imposter(PDO $pdo, array &$state, array $participant, ar
     unset($state['combatEffects'][$participant['key']]['abilityStats']);
 }
 
-function pokelar_battle_escape_replacement(PDO $pdo, array &$state, array $participant, string $choice): void
+function pokelar_battle_escape_replacement(PDO $pdo, array &$state, array $participant, string $choice): ?string
 {
     $key = $participant['key'];
     $state['participants'][$key]['active'] = false;
     unset($state['combatEffects'][$key]['escapeOptions']);
-    if ($choice === 'none') return;
+    if ($choice === 'none') return null;
     if (!empty($participant['trainerId'])) {
         [$pokemon,$existing] = pokelar_battle_deploy_candidate($pdo,$state['participants'],$participant['trainerId'],(int) $choice);
         $entering = $existing ?? bin2hex(random_bytes(8));
@@ -89,6 +89,7 @@ function pokelar_battle_escape_replacement(PDO $pdo, array &$state, array $parti
     $state['participants'][$entering]['active'] = true;
     $state['combatEffects'][$entering]['switchGeneration'] = ($state['combatEffects'][$entering]['switchGeneration'] ?? 0)+1;
     pokelar_battle_validate_official_lineup($state);
+    return $entering;
 }
 
 function pokelar_battle_escape_abilities(PDO $pdo, array &$state, array $previousParticipants): array

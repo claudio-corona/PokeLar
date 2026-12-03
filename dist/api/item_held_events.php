@@ -254,6 +254,7 @@ function pokelar_item_leftovers(PDO $pdo,array &$state,array $member,array &$car
 
 function pokelar_item_auto_berry(PDO $pdo,array &$state,array $member,bool $condition=false): void
 {
+    if (pokelar_battle_item_restricted($state,$member)) return;
     $card=pokelar_battle_card($pdo,$state,$member['pokemonId']);
     if (!$card || $card['hpCurrent']<=0 || pokelar_battle_held_berry_blocked($pdo,$state,$member) || !pokelar_battle_held_effects_allowed($pdo,$card)) return;
     $rule=pokelar_battle_berry_rule($card['heldItemName']);

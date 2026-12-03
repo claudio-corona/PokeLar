@@ -69,8 +69,19 @@ function pokelar_battle_move_mechanics(?string $json): ?array
             'powerOverride','repeatHitEffect','actionWillCost','repeatConditionLimit','chainReward','recordMoveSuccess',
             'fieldEffect','fieldRemove','fieldSwap','resetBattleModifiers','shieldProfile','substituteDecoy',
             'weatherAccuracy','terrainMoveType','terrainReaction','damageReceivedThisTurn','initiativePlacement','leechSeed','redirectToAlly'];
+        static $v5;
+        $v5 ??= json_decode(file_get_contents(__DIR__.'/battle-v5-contracts.json'),true,flags:JSON_THROW_ON_ERROR);
+        $kinds = [...$kinds,...array_keys($v5)];
+        $seenV5 = [];
         foreach ($profile['mechanics'] as $rule) {
             if (!is_array($rule) || !in_array($rule['kind'] ?? null, $kinds, true)) throw new DomainException('Meccanica sconosciuta.');
+            if (isset($v5[$rule['kind']])) {
+                $kind = $rule['kind'];
+                if (isset($seenV5[$kind]) || !array_filter($v5[$kind],static fn(array $expected): bool => pokelar_battle_contract_equals($expected,$rule))) {
+                    throw new DomainException('Contratto della fase 5 non valido o duplicato.');
+                }
+                $seenV5[$kind] = true;
+            }
             if (in_array($rule['kind'],['repeatModifiers','powerOverride','repeatHitEffect','repeatConditionLimit','chainReward','charge','recharge','actionWillCost','ongoingDamage','recordMoveSuccess'],true)) {
                 pokelar_battle_validate_timing_rule($rule);
             }
@@ -394,4 +405,16 @@ function pokelar_battle_status_followup(PDO $pdo, array &$state, array $source, 
     if (pokelar_battle_synchronize($pdo,$state,$source,$victim,$effect)) {
         $messages[] = 'Sincronismo · stato propagato all’attaccante';
     }
+}
+
+function pokelar_battle_contract_equals(array $expected,array $value): bool
+{
+    if (count($expected)!==count($value) || array_is_list($expected)!==array_is_list($value)) return false;
+    foreach ($expected as $key=>$part) {
+        if (!array_key_exists($key,$value)) return false;
+        if (is_array($part) && is_array($value[$key])) {
+            if (!pokelar_battle_contract_equals($part,$value[$key])) return false;
+        } elseif ($value[$key]!==$part) return false;
+    }
+    return true;
 }

@@ -6,11 +6,11 @@ function pokelar_battle_held_item(array $pokemon): ?array
 {
     if (empty($pokemon['heldItemName']) && empty($pokemon['heldItemId'])) return null;
     return [
-        'heldItemName'=>$pokemon['heldItemName'],
-        'heldItemId'=>$pokemon['heldItemId'],
-        'heldInventoryId'=>$pokemon['heldInventoryId'],
-        'inventoryOwner'=>$pokemon['inventoryOwner'] ?? $pokemon['trainerId'],
-        'originalHolder'=>$pokemon['originalHolder'] ?? $pokemon['dbId'],
+        'heldItemName'=>$pokemon['heldItemName'] ?? null,
+        'heldItemId'=>$pokemon['heldItemId'] ?? null,
+        'heldInventoryId'=>$pokemon['heldInventoryId'] ?? null,
+        'inventoryOwner'=>$pokemon['inventoryOwner'] ?? $pokemon['trainerId'] ?? null,
+        'originalHolder'=>$pokemon['originalHolder'] ?? $pokemon['dbId'] ?? null,
     ];
 }
 
@@ -29,6 +29,7 @@ function pokelar_battle_berry_rule(?string $name): array
 function pokelar_battle_held_hit(array &$state, array $source, array $victim, array $attacker, array $target,
     array $move, array $rules): ?string
 {
+    if (pokelar_battle_field_has($state,'itemRestriction')) return null;
     $item = pokelar_battle_held_item($target);
     if (!$item || pokelar_battle_has_ability($target,'sticky-hold','antifurto')) return null;
     $magician = pokelar_battle_has_ability($attacker,'magician','prestigiatore');
@@ -85,14 +86,12 @@ function pokelar_battle_use_held_berry(PDO $pdo, array &$state, array $participa
 }
 
 function pokelar_battle_consume_equipped_berry(PDO $pdo, array &$state, array $participant, array $pokemon, array $item,
-    ?int $extraBerry = null): void
+    ?int $extraBerry = null, bool $record = true): void
 {
     $name = $item['heldItemName'];
     if (!empty($item['heldInventoryId']) && !empty($item['inventoryOwner'])) {
         pokelar_lock_trainer_inventory($pdo,$item['inventoryOwner']);
-        $decrement = $pdo->prepare('UPDATE trainer_inventory SET quantity=quantity-1 WHERE id=? AND trainer_id=? AND quantity>0');
-        $decrement->execute([$item['heldInventoryId'],$item['inventoryOwner']]);
-        if (!$decrement->rowCount()) throw new DomainException('La Bacca tenuta non è più disponibile.');
+        pokelar_battle_transfer_held_inventory($pdo,$item,null);
     }
     if ($extraBerry !== null) {
         unset($state['combatEffects'][$participant['key']]['gluttonyBerries'][$extraBerry]);
@@ -102,7 +101,8 @@ function pokelar_battle_consume_equipped_berry(PDO $pdo, array &$state, array $p
             ->execute([$item['originalHolder'],$name,$item['heldInventoryId']]);
         $state['heldOverrides'][$pokemon['dbId']] = [];
     }
-    if (pokelar_battle_berry_rule($name) && pokelar_battle_has_ability($pokemon,'harvest','coglibacche')) $state['combatEffects'][$participant['key']]['harvestedBerries'][] = $item;
+    if ($record) pokelar_battle_item_event($state,$participant,$participant,$name,'spent',1,['item'=>$item]);
+    if ($record && pokelar_battle_berry_rule($name) && pokelar_battle_has_ability($pokemon,'harvest','coglibacche')) $state['combatEffects'][$participant['key']]['harvestedBerries'][] = $item;
 }
 
 function pokelar_battle_berry_move_abilities(PDO $pdo, array &$state, array $source, array $victim, array $rules): ?array
@@ -142,10 +142,11 @@ function pokelar_battle_berry_move_abilities(PDO $pdo, array &$state, array $sou
 }
 
 function pokelar_battle_eat_berry(PDO $pdo, array &$state, array $participant, array $pokemon, string $name, array $rule,
-    int $healing, int $originalHealing): array
+    int $healing, int $originalHealing, bool $record = true, bool $consumed = true): array
 {
+    if ($record) pokelar_battle_item_event($state,$participant,$participant,$name,'eaten',1,$consumed ? ['berryRule'=>$rule] : []);
     $state['usedBerries'][pokelar_slug($name)] = compact('name','rule');
-    if (pokelar_battle_has_ability($pokemon,'cud-chew','ruminante')) {
+    if ($record && pokelar_battle_has_ability($pokemon,'cud-chew','ruminante')) {
         $state['combatEffects'][$participant['key']]['cudChew'][] = compact('name','rule','healing');
     }
     if ($originalHealing === 0 && pokelar_battle_has_ability($pokemon,'cheek-pouch','guancegonfie')) $healing += 2;
@@ -188,6 +189,7 @@ function pokelar_battle_harvest(PDO $pdo, array &$state): void
 
 function pokelar_battle_held_effects_allowed(PDO $pdo, array $pokemon): bool
 {
+    if (!empty($pokemon['_battleMagicRoom'])) return false;
     if (!pokelar_battle_has_ability($pokemon,'klutz','impaccio')) return true;
     $name = pokelar_slug((string) ($pokemon['heldItemName'] ?? ''));
     if (str_starts_with($name,'lastra-') || str_starts_with($name,'maschera-') || str_ends_with($name,'-rom')) return true;
@@ -201,7 +203,7 @@ function pokelar_battle_held_effects_allowed(PDO $pdo, array $pokemon): bool
 
 function pokelar_battle_symbiosis(PDO $pdo, array &$state): array
 {
-    if (pokelar_battle_field_has_ability($pdo,$state,'dark-aura','auratetra')) return [];
+    if (pokelar_battle_field_has($state,'itemRestriction') || pokelar_battle_field_has_ability($pdo,$state,'dark-aura','auratetra')) return [];
     $messages = [];
     $roster = pokelar_battle_roster_abilities($pdo,$state,$state['participants']);
     foreach ($roster as $key=>$slugs) {

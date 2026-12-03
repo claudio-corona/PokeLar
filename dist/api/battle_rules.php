@@ -1016,6 +1016,7 @@ function pokelar_battle_apply_ability_trait(PDO $pdo, array &$state, array $reci
 
 function pokelar_battle_apply_trait(array &$state, array $recipient, array $pokemon, string $stat, int $amount, string $label, bool $external, ?array $origin = null): int
 {
+    if ($amount>0 && isset($state['batonLocks'][$recipient['pokemonId'] ?? 0]) && isset(POKELAR_ATTRIBUTES[$stat])) return 0;
     if ($amount<0 && pokelar_battle_field_has($state,'preventStatReduction',$recipient)) return 0;
     if ($external && $amount<0 && pokelar_item_held_bonus($pokemon,'preventExternalStatReduction')) return 0;
     $hostile = $origin && $origin['team'] !== $recipient['team'];

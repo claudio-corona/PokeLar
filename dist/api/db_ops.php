@@ -1006,6 +1006,14 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMas
 
     $defenseMode = pokelar_defense_mode($pdo);
     $t=pokelar_campaign_project($pdo,$t,false);
+    $campaignHour = null;
+    foreach ($t['_campaignEffects'] ?? [] as $effect) {
+        if ($effect['expires'] === null) continue;
+        // Use the campaign clock from the same refresh as the effect list.
+        $hour = $pdo->query("SELECT campaign_hour FROM campaign_config WHERE id='master'")->fetchColumn();
+        $campaignHour = is_numeric($hour) ? (int) $hour : null;
+        break;
+    }
     $trainerTraits = pokelar_trainer_traits($t,$skillsObj);
     $trainerDerived = pokelar_derived($trainerTraits['attributes'],$trainerTraits['skills'],$t['rank_label'],4,$defenseMode);
     $trainerDerived['physicalClash'] = null;
@@ -1025,6 +1033,7 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMas
         'willMax' => $trainerDerived['maxWill'],
         'derived' => $trainerDerived,
         'campaignEffects'=>$t['_campaignEffects'] ?? [],
+        'campaignHour'=>$campaignHour,
         'baseStats'=>$t['_baseStats'] ?? null,'baseSocialStats'=>$t['_baseSocial'] ?? null,
         'hungerPercent'=>isset($t['hunger_percent']) ? (int)$t['hunger_percent'] : null,
         'pendingProgression' => pokelar_progression_state($t)['pending'],
