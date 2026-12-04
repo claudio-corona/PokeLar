@@ -86,20 +86,7 @@ function pokelar_admin_inherit_species(PDO $pdo, array $body, int $speciesId): a
         'learnsetSummary' => $learnset ? implode("\n", $learnset) : null,
     ];
     if (!array_key_exists('abilities', $body)) {
-        $find = $pdo->prepare('SELECT id, name_it, mechanical_effects, description FROM abilities
-                              WHERE name_en = ? OR name_it = ? ORDER BY id LIMIT 1');
-        $defaults['abilities'] = [];
-        foreach (pokelar_json_decode_array($species['abilities_json']) as $name) {
-            if (!is_string($name) || trim($name) === '') continue;
-            $find->execute([$name, $name]);
-            $ability = $find->fetch();
-            $defaults['abilities'][] = [
-                'abilityId' => $ability ? (int) $ability['id'] : null,
-                'name' => $ability['name_it'] ?? $name,
-                'description' => $ability['mechanical_effects'] ?? $ability['description'] ?? '',
-                'isActive' => true,
-            ];
-        }
+        $defaults['abilities'] = pokelar_species_abilities($pdo,$species);
     }
     foreach (['stats', 'socialStats', 'attrLimits'] as $field) {
         if (is_array($body[$field] ?? null)) {
