@@ -1,9 +1,9 @@
 import { Apple, CupSoda, Package, Plus, Trash2 } from 'lucide-react';
-import { SilphTransferChoice, SilphTransferDialog } from './SilphTransferDialog';
+import { SilphDialog, SilphTransferChoice, SilphTransferDialog } from './SilphTransferDialog';
 import { useRef, useState, cloneElement, isValidElement, type ReactNode } from 'react';
 import { apiRequest } from '../services/apiClient';
 import {masterField} from './MasterRecordFields';
-import {silphPanel, silphSecondary} from './silphTheme';
+import {silphCompactAction, silphPanel, silphSecondary} from './silphTheme';
 import heldContracts from '../../public/api/item-held-contracts.json';
 import type { BorsaItem, HeldEquipment } from '../types/pokelar';
 import { resolveMergedItemImageUrl } from '../services/pokeApiItemService';
@@ -132,7 +132,7 @@ export function UseInventoryItem({ item, pokemon, saved, beforeUse }: { item: Bo
   const profile = rare ? {target:'pokemon',effects:[]} : item.medicine ? {target:item.medicine.target,effects:[]} : item.useProfile;
   if (!profile || !item.dbId || item.equipmentKind === 'trainerMega' || item.equipmentKind === 'megaStone') return null;
   if ((item.availableQuantity ?? item.quantity) < 1) return <p className="text-xs text-slate-400">Tutti gli esemplari sono assegnati.</p>;
-  if (profile.effects.some(e => e.type === 'trait')) return <p className="text-xs">Utilizzabile nel Battle Organizer.</p>;
+  if (profile.effects.some(e => e.type === 'trait')) return null;
   const action = item.useAction ?? 'Usa';
   const Icon = action === 'Mangia' ? Apple : action === 'Bevi' ? CupSoda : Package;
   const canSelf = profile.target !== 'pokemon' || action === 'Mangia' || action === 'Bevi';
@@ -157,7 +157,7 @@ export function UseInventoryItem({ item, pokemon, saved, beforeUse }: { item: Bo
   }
   return <>
     <button type="button" aria-label={action+' '+item.name} onClick={() => {setMessage('');setTarget('');setOpen(true);}}
-      className="px-2 py-0.5 rounded-md bg-cyan-950/70 hover:bg-cyan-900/80 text-cyan-300 border border-cyan-500/40 hover:border-cyan-400 text-[9px] font-mono font-bold flex items-center gap-1 cursor-pointer transition-colors">
+      className={silphCompactAction}>
       <Icon className="w-2.5 h-2.5" /><span>{action}</span>
     </button>
     {open && <SilphTransferDialog icon={Icon} title={action+' · '+item.name} subtitle="Scegli il destinatario"
@@ -225,7 +225,10 @@ export function ItemEffectDetails({ heldEffects = [], profile, berryRule, specia
   heldEffects?: HeldEffect[]; profile?: ItemProfile | null; berryRule?: HeldEquipment['berryRule']; special?: boolean; consumable?: boolean | null;
 }) {
   const berry = Boolean(berryRule?.hp || berryRule?.conditions?.length);
-  if (special) return <p>Equipaggiamento speciale · si usa tramite la Megaevoluzione.</p>;
+  if (special) return <div>
+    <p>Equipaggiamento speciale · si usa tramite la Megaevoluzione.</p>
+    {consumable === false && <p>Non consumabile.</p>}
+  </div>;
   return <div className="space-y-2 text-xs text-slate-300">
     {heldEffects.map((effect, index) => {
       const mode = ['battleMoneyMultiplier','chosenStat','chosenMovePower','chosenMoveReaction','skipCharge'].includes(effect.kind) ? 'Prevede una scelta o conferma' :
@@ -255,11 +258,57 @@ export function ItemEffectDetails({ heldEffects = [], profile, berryRule, specia
         {effect.amount != null && ' · ' + effect.amount}
         {Boolean(effect.delayHours) && ` · dopo ${effect.delayHours} ore`}{Boolean(effect.durationHours) && ` · per ${effect.durationHours} ore`}
         {effect.requiresRest && ' · richiede riposo'}{effect.outsideBattleOnly && ' · fuori lotta'}{effect.requireConscious && ' · destinatario cosciente'}
+        {effect.normalDamageOnly && ' · solo danni normali'}{effect.respectAttributeLimit && ' · entro il limite dell’attributo'}
+        {effect.maxLethalDamageHealed != null && ` · fino a ${effect.maxLethalDamageHealed} PS di danno letale`}
+        {effect.capacity != null && ` · capacità ${effect.capacity} unità`}
         {effect.note && ' · ' + effect.note}
       </p>)}
     </div>}
     {!heldEffects.length && !berry && !profile && <p>Effetto non automatizzato · gestito dal Master.</p>}
   </div>;
+}
+
+export function InventoryItemSummary({item, effectText, detailed = false}: {item: BorsaItem; effectText?: string; detailed?: boolean}) {
+  const special = item.equipmentKind === 'trainerMega' || item.equipmentKind === 'megaStone';
+  const effects = item.useProfile?.effects ?? [];
+  const profileLabels = [
+    ...(item.heldEffects ?? []).map(effect => heldNames[effect.kind]).filter(Boolean),
+    ...effects.map(effect => labels[effect.type]).filter(Boolean),
+    ...(item.useProfile?.rule === 'rareCandy' ? ['Bonus Caramella Rara'] : []),
+  ];
+  const effect = effectText?.trim() || item.medicine?.note?.trim() || (!detailed ? [...new Set(profileLabels)].join(' · ') : '');
+  const usages = [
+    ...(special ? ['Equipaggiamento per la Megaevoluzione'] : item.equipmentKind === 'held' ? ['Strumento tenuto'] : []),
+    ...(!special && (item.useProfile || item.medicine) ?
+      [effects.some(effect => effect.type === 'trait') ? 'Battle Organizer' : `Dalla Borsa · ${item.useAction ?? 'Usa'}`] : []),
+  ];
+  return <div className="space-y-0.5 text-[11px] leading-relaxed text-slate-300">
+    {item.description && <p>{item.description}</p>}
+    {effect && effect !== item.description?.trim() && <p><span className="font-semibold text-cyan-300">Effetto</span> · {effect}</p>}
+    {!detailed && usages.length > 0 && <p><span className="font-semibold text-cyan-300">Utilizzo</span> · {usages.join(' / ')}</p>}
+    {Boolean(item.equippedTo?.length) && <p className="text-slate-400">Equipaggiato da {item.equippedTo?.map(entry => entry.name).join(' · ')}</p>}
+  </div>;
+}
+
+export function InventoryItemDetails({item, effectText, onClose}: {item: BorsaItem; effectText?: string; onClose: () => void}) {
+  const special = item.equipmentKind === 'trainerMega' || item.equipmentKind === 'megaStone';
+  const image = resolveMergedItemImageUrl(item.name,item.imageUrl);
+  return <SilphDialog icon={Package} title={item.name} subtitle={item.category} onClose={onClose}>
+    <div className="flex items-start gap-3">
+      {image && <img src={image} alt="" className="size-12 shrink-0 rounded-lg border border-slate-800 bg-slate-950 object-contain" />}
+      <InventoryItemSummary item={item} effectText={effectText} detailed />
+    </div>
+    {(special || Boolean(item.heldEffects?.length) || item.useProfile || !item.medicine) &&
+      <section aria-label="Meccanica dello strumento" className={`${silphPanel} space-y-2 p-2.5 text-xs text-slate-300`}>
+        <h4 className="font-mono text-[10px] font-bold uppercase text-cyan-300">Meccanica</h4>
+        <ItemEffectDetails heldEffects={item.heldEffects} profile={item.useProfile} consumable={item.consumable} special={special} />
+      </section>}
+    {item.medicine && <dl className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-300">
+      <div className="flex gap-1"><dt className="text-slate-400">Destinatario</dt><dd>{item.medicine.target === 'pokemon' ? 'Pokémon' : 'Allenatore o Pokémon'}</dd></div>
+      {item.medicine.capacity != null && <div className="flex gap-1"><dt className="text-slate-400">Capacità</dt><dd>{item.medicine.capacity} unità</dd></div>}
+      {!item.useProfile && item.consumable != null && <div className="flex gap-1"><dt className="text-slate-400">Consumabile</dt><dd>{item.consumable ? 'Sì' : 'No'}</dd></div>}
+    </dl>}
+  </SilphDialog>;
 }
 
 export function HeldEquipmentDetails({ equipment, compact = false }: {equipment?: HeldEquipment | null; compact?: boolean}) {

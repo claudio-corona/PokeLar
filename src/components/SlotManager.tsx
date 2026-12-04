@@ -1,3 +1,4 @@
+import { silphCompactAction } from './silphTheme';
 import { useState } from 'react';
 import { 
   INSTALLABLE_MODULES, 
@@ -132,7 +133,7 @@ export function SlotManager({
                   )}
                   <button
                     onClick={() => onLaunchTest(mod1.id)}
-                    className="flex-1 py-1.5 bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                    className={silphCompactAction}
                   >
                     <Dices className="w-3.5 h-3.5" />
                     Lancia D6
@@ -197,7 +198,7 @@ export function SlotManager({
                   )}
                   <button
                     onClick={() => onLaunchTest(mod2.id)}
-                    className="flex-1 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                    className={silphCompactAction}
                   >
                     <Dices className="w-3.5 h-3.5" />
                     Lancia D6
@@ -262,7 +263,7 @@ export function SlotManager({
                   )}
                   <button
                     onClick={() => onLaunchTest(mod3.id)}
-                    className="flex-1 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                    className={silphCompactAction}
                   >
                     <Dices className="w-3.5 h-3.5" />
                     Lancia D6

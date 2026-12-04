@@ -1,3 +1,4 @@
+import { silphCompactAction } from './silphTheme';
 import React, { useState } from 'react';
 import { Download, Smartphone, X, WifiOff, MoreVertical, Share } from 'lucide-react';
 import { usePWAInstall, useOnlineStatus } from '../hooks/useMobilePlatform';
@@ -114,7 +115,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
 
               <button
                 onClick={() => setShowGuide(false)}
-                className="w-full min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-semibold transition-colors cursor-pointer"
+                className={silphCompactAction}
               >
                 Chiudi
               </button>

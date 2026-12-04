@@ -27,20 +27,33 @@ export function SilphDialogHeader({ icon: Icon, title, titleId, subtitle, busy, 
   </header>;
 }
 
-// Header, body, footer and selection states from the original AI Studio transfer dialogs.
-export function SilphTransferDialog({ icon: Icon, title, subtitle, confirmLabel, busyLabel, busy, canConfirm, onClose, onConfirm, summary, children }: {
+type SilphDialogProps = {
   icon: LucideIcon;
   title: string;
-  subtitle: string;
+  subtitle?: string;
+  onClose: () => void;
+  children: ReactNode;
+};
+
+type Confirmation = {
   confirmLabel: string;
   busyLabel: string;
   busy: boolean;
   canConfirm: boolean;
-  onClose: () => void;
   onConfirm: () => void | Promise<void>;
-  summary?: ReactNode;
-  children: ReactNode;
-}) {
+};
+
+export function SilphTransferDialog({ icon, title, subtitle, onClose, summary, children, ...confirmation }:
+  SilphDialogProps & Confirmation & {summary?: ReactNode}) {
+  return <SilphDialog icon={icon} title={title} subtitle={subtitle} onClose={onClose} summary={summary} confirmation={confirmation}>
+    {children}
+  </SilphDialog>;
+}
+
+// Header, body, footer and focus behavior shared by Silph dialogs.
+export function SilphDialog({ icon: Icon, title, subtitle, onClose, summary, children, confirmation }:
+  SilphDialogProps & {summary?: ReactNode; confirmation?: Confirmation}) {
+  const busy = confirmation?.busy ?? false;
   const titleId = useId();
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
@@ -77,20 +90,17 @@ export function SilphTransferDialog({ icon: Icon, title, subtitle, confirmLabel,
           }
         }
       }}
-      onSubmit={(event) => { event.preventDefault(); if (canConfirm && !busy) void onConfirm(); }}>
+      onSubmit={(event) => { event.preventDefault(); if (confirmation?.canConfirm && !busy) void confirmation.onConfirm(); }}>
       <SilphDialogHeader icon={Icon} title={title} titleId={titleId} subtitle={subtitle} busy={busy} onClose={close} />
       <div className="min-h-0 space-y-3.5 overflow-y-auto p-4">{children}</div>
       {summary && <div className={`${silphTransferNotice} mx-4 mb-4 shrink-0`}>{summary}</div>}
-      <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-800 bg-slate-950 p-3.5">
-        <button type="button" disabled={busy} onClick={close}
-          className="cursor-pointer rounded-lg bg-slate-800 px-3.5 py-2 font-mono text-xs font-bold text-slate-200 transition-colors hover:bg-slate-700 disabled:opacity-50">
-          Annulla
+      {confirmation && <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-800 bg-slate-950 p-3.5">
+        <button type="button" disabled={busy} onClick={close} className={silphAction}>Annulla</button>
+        <button type="submit" disabled={busy || !confirmation.canConfirm} className={silphAction}>
+          {busy ? <RefreshCw className="animate-spin" /> : <Icon />}
+          {busy ? confirmation.busyLabel : confirmation.confirmLabel}
         </button>
-        <button type="submit" disabled={busy || !canConfirm} className={silphAction}>
-          {busy ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <Icon className="h-3.5 w-3.5" />}
-          {busy ? busyLabel : confirmLabel}
-        </button>
-      </footer>
+      </footer>}
     </form>
   </div>, document.body);
 }

@@ -1,3 +1,4 @@
+import { silphCompactAction } from './silphTheme';
 import { useState } from 'react';
 import { 
   INSTALLABLE_MODULES, 
@@ -168,7 +169,7 @@ export function SynergiesView({
                       </span>
                       <button
                         onClick={() => onLaunchTest(modA.id)}
-                        className="px-2.5 py-1 text-xs font-semibold bg-cyan-500 hover:bg-cyan-400 text-slate-950 rounded flex items-center gap-1.5 transition-colors"
+                        className={silphCompactAction}
                       >
                         <Dices className="w-3.5 h-3.5" />
                         Lancia Prova (D6)

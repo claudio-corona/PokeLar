@@ -1,3 +1,4 @@
+import { silphCompactAction } from './silphTheme';
 import {
   ChevronRight,
   Cpu,
@@ -316,7 +317,7 @@ export function MobileMoreView({
               pokelarAudio.playClick();
               onSignIn();
             }}
-            className="w-full min-h-[48px] px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            className={silphCompactAction}
           >
             <Lock className="w-4 h-4" />
             <span>Accedi con Google</span>

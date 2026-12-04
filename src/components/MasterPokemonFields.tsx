@@ -1,3 +1,4 @@
+import { silphCompactAction } from './silphTheme';
 import { PokeballIcon } from './PokeballIcon';
 import { pokemonTypes, typeEffectiveness, type TypeOverride, type PokemonType } from '../data/typeEffectiveness';
 import { TypeMatchupSummary } from './TypeMatchupSummary';
@@ -418,7 +419,7 @@ export function MasterPokemonFields({ data, onChange, ownerField, spriteField }:
         <RecordFields data={pick({ ...move }, { name: '', type: '', category: '', accuracyFormula: null,
           accuracyDice: null, damageFormula: null, damageDice: null, effects: null, isLearned: true, isPrepared: true })}
           onChange={(value) => write({ moves: moves.map((item, i) => i === index ? { ...item, ...value } : item) })} />
-        <button type="button" className="text-sm text-rose-200"
+        <button type="button" className={silphCompactAction}
           onClick={() => { if (window.confirm('Rimuovere la mossa dalla scheda?')) write({ moves: moves.filter((_, i) => i !== index) }); }}>Rimuovi mossa</button>
       </details>)}
     </FieldGroup>}
@@ -440,7 +441,7 @@ export function MasterPokemonFields({ data, onChange, ownerField, spriteField }:
           {(trigger || mechanicalEffects) && <AbilityDetails trigger={trigger} mechanicalEffects={mechanicalEffects} />}
           <RecordFields data={pick({ ...ability }, { name: '', description: '', isActive: true })}
             onChange={(value) => write({ abilities: abilities.map((item, i) => i === index ? { ...item, ...value } : item) })} />
-          <button type="button" className="text-sm text-rose-200"
+          <button type="button" className={silphCompactAction}
             onClick={() => { if (window.confirm('Rimuovere l’abilità dalla scheda?')) write({ abilities: abilities.filter((_, i) => i !== index) }); }}>Rimuovi abilità</button>
         </details>;
       })}
@@ -449,7 +450,7 @@ export function MasterPokemonFields({ data, onChange, ownerField, spriteField }:
       <p className="text-xs text-slate-400">La Borsa assegna esemplari di proprietà. Il catalogo permette al Master un’assegnazione diretta senza creare un esemplare.</p>
       <div className="flex items-center justify-between">
         <p>{String(data.heldItemName || 'Nessuno strumento')} {Boolean(data.heldItemName) && <small className="text-slate-400">· {data.heldInventoryId ? 'Collegato alla Borsa' : 'Assegnazione diretta'}</small>}</p>
-        {Boolean(data.heldItemName) && <button type="button" className="text-sm text-rose-200"
+        {Boolean(data.heldItemName) && <button type="button" className={silphCompactAction}
           onClick={() => write({ heldItemName: null, heldItemId: null, heldInventoryId: null })}>Rimuovi assegnazione</button>}
       </div>
       <CatalogPicker label="Assegna direttamente dal catalogo" rows={catalog?.items ?? []} name={(entry) => entry.name}

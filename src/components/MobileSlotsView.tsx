@@ -1,3 +1,4 @@
+import { silphCompactAction } from './silphTheme';
 import { useState } from 'react';
 import { Dices, Layers, Maximize2, Plus, RotateCcw, Sparkles, X } from 'lucide-react';
 import { INSTALLABLE_MODULES, ModuleInfo, SECRET_BLACK_MODULE, getModuleByIdWithSecret } from '../data/modulesData';
@@ -172,7 +173,7 @@ export function MobileSlotsView({
                       pokelarAudio.playEjectModule();
                       onSetSlot(num, null);
                     }}
-                    className="min-h-[36px] px-2.5 py-1 rounded-lg text-xs text-slate-400 hover:text-rose-300 hover:bg-slate-800 flex items-center gap-1 transition-colors cursor-pointer"
+                    className={silphCompactAction}
                     title="Rimuovi modulo"
                   >
                     <X className="w-3.5 h-3.5" />

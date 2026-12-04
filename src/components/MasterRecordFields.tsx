@@ -1,3 +1,4 @@
+import { silphCompactAction } from './silphTheme';
 import { useState, type ReactNode } from 'react';
 import { POKEROLE_NATURES } from '../services/pokeroleEngine';
 
@@ -86,7 +87,7 @@ function ValueField({ name, value, onChange }: { name: string; value: unknown; o
           <div className="min-w-0 flex-1"><ValueField name={`Voce ${index + 1}`} value={element} onChange={(next) => onChange(value.map((item, i) => i === index ? next : item))} /></div>
           <button type="button" aria-label={`Rimuovi ${label} ${index + 1}`} onClick={() => onChange(value.filter((_, i) => i !== index))} className="mt-5 rounded border border-rose-500/40 px-2 py-1 text-rose-200">×</button>
         </div>)}
-        <button type="button" className="text-sm text-cyan-200" onClick={() => {
+        <button type="button" className={silphCompactAction} onClick={() => {
           const sample = value[0];
           const blank = typeof sample === 'object' && sample !== null && !Array.isArray(sample)
             ? Object.fromEntries(Object.keys(sample).map((key) => [key, null])) : '';
@@ -137,13 +138,13 @@ export function NumberStepper({ label, value, min, max, step = 1, disabled = fal
   const clamp = (next: number) => Math.min(max ?? Infinity, Math.max(min ?? -Infinity, next));
   return <div className="min-w-0 text-sm text-slate-200">
     {!hideLabel && <span className="block">{label}</span>}
-      <div className="mt-1 grid grid-cols-[2rem_minmax(0,1fr)_2rem] overflow-hidden rounded-lg border border-slate-700 bg-slate-950 focus-within:border-cyan-500">
+      <div className="mt-1 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 px-1 focus-within:border-cyan-500">
         <button type="button" aria-label={`Diminuisci ${label}`} disabled={disabled || value != null && min != null && value <= min}
-          className="bg-slate-800 text-cyan-300 hover:bg-cyan-950 disabled:opacity-40" onClick={() => onChange(clamp((value ?? 0) - step))}>−</button>
+          className={silphCompactAction} onClick={() => onChange(clamp((value ?? 0) - step))}>−</button>
         <input type="number" aria-label={label} className="min-w-0 bg-transparent px-1.5 py-1.5 text-center font-mono [appearance:textfield] focus:outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
           min={min} max={max} step={step} disabled={disabled} value={value ?? ''} onChange={(event) => onChange(event.target.value === '' ? null : clamp(event.target.valueAsNumber))} />
         <button type="button" aria-label={`Aumenta ${label}`} disabled={disabled || value != null && max != null && value >= max}
-          className="bg-slate-800 text-cyan-300 hover:bg-cyan-950 disabled:opacity-40" onClick={() => onChange(clamp((value ?? 0) + step))}>+</button>
+          className={silphCompactAction} onClick={() => onChange(clamp((value ?? 0) + step))}>+</button>
       </div>
   </div>;
 }
@@ -160,7 +161,7 @@ function AddProperty({ label, onAdd }: { label: string; onAdd: (key: string) => 
   return <div className="flex items-center gap-2">
     <input className={masterField} placeholder="Nome campo aggiuntivo" aria-label={`Nuovo campo in ${label}`}
       value={key} onChange={(event) => setKey(event.target.value)} />
-    <button type="button" className="text-sm text-cyan-200" disabled={!key.trim()} onClick={() => {
+    <button type="button" className={silphCompactAction} disabled={!key.trim()} onClick={() => {
       onAdd(key.trim());
       setKey('');
     }}>Aggiungi</button>
