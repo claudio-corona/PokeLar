@@ -22,6 +22,15 @@ export interface ItalianItemEntry {
   isFromCatalog?: boolean;
 }
 
+export type MoveEffectGroup = {
+  id: string;
+  recipient: 'user' | 'resolved_target';
+  chanceDice: number;
+  rollScope: 'per_action' | 'per_recipient';
+  effects: {kind: string; stat?: string; condition?: string; amount?: number}[];
+};
+export type MoveMechanic = {kind: string} & Record<string, unknown>;
+
 export interface ItalianMoveEntry {
   id: string;
   name: string;
@@ -42,6 +51,9 @@ export interface ItalianMoveEntry {
   reaction?: string | null;
   moveGroup?: string | null;
   sourcePage?: string | null;
+  effectsJson?: {version: number; groups: MoveEffectGroup[]} | null;
+  mechanicsJson?: {version: number; mechanics: MoveMechanic[]} | null;
+  fixedDamage?: number | null;
   damageStat?: string;
   damageFormula?: string;
   properties?: string;
@@ -58,6 +70,9 @@ export interface ItalianAbilityEntry {
   description: string;
   mechanicalEffects?: string | null;
   sourcePage?: string | null;
+  effectsJson?: {version: number; groups: MoveEffectGroup[]} | null;
+  mechanicsJson?: {version: number; mechanics: MoveMechanic[]} | null;
+  fixedDamage?: number | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -1754,6 +1769,11 @@ const movePropertyAliases = new Map([
   ["Unique", "Unica"],
   ["Wind", "Vento"],
 ].map(([alias, canonical]) => [normalizeMoveProperty(alias), normalizeMoveProperty(canonical)]));
+
+export function canonicalMoveProperty(label: string): string {
+  const key = normalizeMoveProperty(label);
+  return movePropertyAliases.get(key) ?? key;
+}
 
 export function movePropertyMeaning(label: string, definitions: Map<string, string>): string {
   const key = normalizeMoveProperty(label);

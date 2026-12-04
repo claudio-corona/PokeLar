@@ -41,7 +41,6 @@ function pokelar_mega_devices(PDO $pdo,int $trainer): array
 function pokelar_mega_catalog(PDO $pdo,array $species): array
 {
     $metadata = pokelar_json_decode_array($species['evolution_json'] ?? null);
-    $stone = $pdo->prepare('SELECT id,name,category FROM items WHERE id=? OR name=? OR slug=?');
     $links = [];
     if (isset($metadata['mega']) && is_array($metadata['mega'])) {
         foreach ($metadata['mega'] as $entry) {
@@ -56,6 +55,8 @@ function pokelar_mega_catalog(PDO $pdo,array $species): array
             $links[] = [pokelar_evolution_species($pdo,trim($match[1])),0,trim($match[2])];
         }
     }
+    if (!$links) return [];
+    $stone = $pdo->prepare('SELECT id,name,category FROM items WHERE id=? OR name=? OR slug=?');
     $result = [];
     foreach ($links as [$form,$itemId,$itemName]) {
         if (!$form || !pokelar_mega_species($form) || empty($species['dex_number']) ||
@@ -68,12 +69,12 @@ function pokelar_mega_catalog(PDO $pdo,array $species): array
     return $result;
 }
 
-function pokelar_mega_options(PDO $pdo,array $pokemon,array $species,array $state): array
+function pokelar_mega_options(PDO $pdo,array $pokemon,array $species,array $state,?array $catalog = null): array
 {
     $rank = pokelar_rank_index($pokemon['rank_label']);
     if ($rank===null) return [];
     $result = [];
-    foreach (pokelar_mega_catalog($pdo,$species) as $id=>$option) {
+    foreach (($catalog ?? pokelar_mega_catalog($pdo,$species)) as $id=>$option) {
         $form = $option['species'];
         $base = pokelar_pokemon_traits(['stats_json'=>null,'social_stats_json'=>null,'skills_json'=>null],$form);
         $base['social'] += array_fill_keys(POKELAR_SOCIAL,1);
@@ -130,6 +131,40 @@ function pokelar_mega_profile(PDO $pdo,array $option,array $draft): array
     foreach ($moves as &$move) $move['id'] = -10000-$move['moveId'];
     unset($move);
     return ['allocation'=>$allocation,'abilityId'=>$ability,'moveIds'=>$moveIds,'traits'=>$traits,'moves'=>$moves,'rank'=>$option['rank']];
+}
+
+function pokelar_mega_sheet_summary(PDO $pdo,array $pokemon,array $species,array $trainer): ?array
+{
+    $catalog = pokelar_mega_catalog($pdo,$species);
+    if (!$catalog) return null;
+    $trainerId = (int)$trainer['id'];
+    $devices = pokelar_mega_devices($pdo,$trainerId);
+    $device = pokelar_progression_state($trainer)['megaDevice'] ?? null;
+    $held = $pdo->prepare('SELECT item_id FROM trainer_inventory WHERE id=? AND trainer_id=? AND quantity>0');
+    $held->execute([$pokemon['held_inventory_id'],$trainerId]);
+    $equipped = (int)$held->fetchColumn();
+    $options = pokelar_mega_options($pdo,$pokemon,$species,pokelar_progression_state($pokemon),$catalog);
+    $forms = [];
+    foreach ($catalog as $id=>$link) {
+        $option = $options[$id] ?? [];
+        $status = 'Scheda Mega da configurare';
+        if (!empty($option['saved'])) {
+            if (($option['saved']['rank'] ?? null)!==$pokemon['rank_label']) $status = 'Riconfigura la scheda per il rango attuale';
+            else {
+                try {
+                    pokelar_mega_profile($pdo,$option,$option['saved']);
+                    $status = 'Scheda Mega valida';
+                } catch (DomainException $error) {
+                    $status = 'Scheda Mega da correggere · '.$error->getMessage();
+                }
+            }
+        }
+        $form = $link['species'];
+        $forms[] = ['id'=>$id,'name'=>$form['catalog_name'] ?: $form['name'],'stoneName'=>$link['stoneName'],
+            'stoneEquipped'=>$equipped===$link['stoneId'] && (int)$pokemon['held_item_id']===$link['stoneId'],
+            'profileStatus'=>$option['reason'] ?? $status];
+    }
+    return ['deviceName'=>$devices[$device]['name'] ?? null,'invalidDevice'=>$device && !isset($devices[$device]),'forms'=>$forms];
 }
 
 function pokelar_mega_save(PDO $pdo,array &$state,array $pokemon,array $species,array $body): array
@@ -198,4 +233,19 @@ function pokelar_mega_active(PDO $pdo,int $trainer,int $pokemon): bool
         if (isset(pokelar_json_decode_array($json)['battleForms'][$pokemon]['mega'])) return true;
     }
     return false;
+}
+
+
+function pokelar_mega_build_preview(PDO $pdo,int $pokemonId,array $option,array $draft): ?array
+{
+    $profile = pokelar_mega_profile($pdo,$option,$draft);
+    $ability = array_values(array_filter($option['abilities'],static fn(array $a): bool => $a['id']===$profile['abilityId']));
+    $profile += ['abilities'=>$ability,'vitals'=>['status'=>'Sano']];
+    $card = pokelar_admin_fetch_single_pokemon($pdo,$pokemonId,['speciesId'=>$option['id'],'mega'=>$profile]);
+    return $card ? pokelar_mega_preview_card($card) : null;
+}
+
+function pokelar_mega_preview_card(array $card): array
+{
+    return array_intersect_key($card,array_flip(['name','species','dexNumber','spriteUrl','types','stats','socialStats','skills','hpMax','willMax','abilities','moves']));
 }

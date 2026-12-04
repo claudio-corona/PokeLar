@@ -1,8 +1,9 @@
+import { MoveLegend } from '../MoveLegend';
 import { TypeMatchupSummary } from '../TypeMatchupSummary';
 import { PokemonAbilityList } from '../AbilityDetails';
 import { silphDialogSurface, silphOverlay, silphSurface } from '../silphTheme';
 import { pokemonSkillGroups, skillLabel, skillValue } from '../../data/pokeroleSkills';
-import { findMatchingMoveInEncyclopedia, movePropertyMeaning, normalizeMoveProperty, POKEROLE_MOVE_PROPERTY_GLOSSARY, splitMoveProperties } from '../../data/encyclopediaData';
+import { findMatchingMoveInEncyclopedia, normalizeMoveProperty, POKEROLE_MOVE_PROPERTY_GLOSSARY } from '../../data/encyclopediaData';
 import { useState, useEffect } from 'react';
 import type { PokedexEntry, PokemonSpeciesEntry } from '../../types/pokelar';
 import { fetchMasterBootstrapFromCloudDb, logDexScanInDb } from '../../services/cloudDbClient';
@@ -1011,11 +1012,7 @@ function DexScanCard({ species, target, level, encyclopedias, audioPlaying, onPl
               <p><strong>{move.name}</strong> <span className="text-slate-400">{[move.type, move.category].filter(Boolean).join(' · ')}</span></p>
               <p className="font-mono text-xs text-amber-200">Precisione {accuracy || details?.accuracyFormula || '—'} · Danno {damage || details?.damageFormula || '—'}</p>
               {(effect || details?.effect) && <p className="text-slate-300">{effect || details?.effect}</p>}
-              {splitMoveProperties(details?.properties).map((prop) => <details key={prop} className="inline-block align-top">
-                <summary className="mr-1 cursor-pointer rounded border border-amber-500/40 px-1.5 text-xs text-amber-200"
-                  title={movePropertyMeaning(prop, propertyNotes)}>{prop}</summary>
-                <p className="p-1 text-xs">{movePropertyMeaning(prop, propertyNotes)}</p>
-              </details>)}
+              <MoveLegend move={details} category={move.category} definitions={propertyNotes} targetLimit={member?.derived?.targetLimit} />
             </div>;
           })}
         </div>

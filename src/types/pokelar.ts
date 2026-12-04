@@ -33,6 +33,10 @@ export type BattleTargetMode = '' | 'self' | 'ally' | 'allies' | 'single' | 'sin
   'area' | 'enemies' | 'selfOrAlly' | 'selfAndAllies' | 'field' | 'alliedSide' | 'enemySide';
 
 export interface PokemonMove {
+  previewAccuracyPenalty?: number;
+  previewAccuracyPool?: number;
+  previewAccuracyDice?: number;
+  previewDamagePool?: number | null;
   targetMode?: BattleTargetMode;
   targetCandidates?: string[];
   chargeTargets?: string[];
@@ -109,7 +113,12 @@ export interface PokemonSkills {
   [key: string]: number | undefined;
 }
 
+export type MegaSummary = {deviceName: string | null; invalidDevice: boolean; forms: {
+  id: number; name: string; stoneName: string; stoneEquipped: boolean; profileStatus: string;
+}[]};
+
 export interface PokemonMember {
+  megaSummary?: MegaSummary | null;
   campaignEffects?: import('../components/CampaignTime').CampaignEffect[];
   baseStats?: Record<string,number>;
   baseSocialStats?: Record<string,number>;

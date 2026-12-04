@@ -473,6 +473,23 @@ function pokelar_progression_payload(PDO $pdo, array $trainer, ?array $pokemon, 
     $happiness = pokelar_relationship($pokemon['happiness']);
     $loyalty = pokelar_relationship($pokemon['loyalty']);
     $bond = $happiness === null || $loyalty === null ? null : $happiness+$loyalty;
+    $megaForms = [];
+    $megaNormal = null;
+    if ($full) {
+        foreach (pokelar_mega_options($pdo,$pokemon,$species,$state) as $form) {
+            $form['preview'] = null;
+            if (($form['saved']['rank'] ?? null)===$form['rank']) {
+                try {
+                    $form['preview'] = pokelar_mega_build_preview($pdo,(int)$pokemon['id'],$form,$form['saved']);
+                } catch (DomainException $error) {
+                    $form['profileError'] = $error->getMessage();
+                }
+            }
+            unset($form['_species'],$form['rankIndex']);
+            $megaForms[] = $form;
+        }
+        if ($megaForms && ($card = pokelar_admin_fetch_single_pokemon($pdo,(int)$pokemon['id']))) $megaNormal = pokelar_mega_preview_card($card);
+    }
     return $payload + [
         'points'=>(int) $pokemon['training_points'], 'freeMoveRank'=>$state['freeMoveRank'], 'ownerRank'=>$ownerRank === null ? null : POKELAR_RANKS[$ownerRank]['name'],
         'canRankUp'=>$rank !== null && $ownerRank !== null && $rank < $ownerRank,
@@ -489,10 +506,9 @@ function pokelar_progression_payload(PDO $pdo, array $trainer, ?array $pokemon, 
         'megaDevices'=>$full ? array_values(pokelar_mega_devices($pdo,(int)$trainer['id'])) : [],
         'megaDevice'=>pokelar_progression_state($trainer)['megaDevice'] ?? null,
         'megaTrainerId'=>(int)$trainer['id'],
-        'megaForms'=>$full ? array_values(array_map(static function (array $form): array {
-            unset($form['_species'],$form['rankIndex']);
-            return $form;
-        },pokelar_mega_options($pdo,$pokemon,$species,$state))) : [],
+        'megaForms'=>$megaForms,'megaNormal'=>$megaNormal,
+        'megaSaveBlock'=>$megaForms ? pokelar_evolution_battle_block($pdo,$pokemon) : null,
+        'megaSummary'=>$full ? pokelar_mega_sheet_summary($pdo,$pokemon,$species,$trainer) : null,
         'training'=>$state['training'] ?? null,
     ];
 }
@@ -701,6 +717,14 @@ function pokelar_handle_progression(PDO $pdo, array $cfg, string $method, string
         $rank = pokelar_rank_index($row['rank_label']);
         $state = pokelar_progression_state($row);
         $action = $body['action'] ?? null;
+        if ($action === 'preview_mega') {
+            if (!$pokemon || !is_int($body['speciesId'] ?? null)) throw new DomainException('Seleziona una forma Mega.');
+            $option = pokelar_mega_options($pdo,$pokemon,$species,$state)[$body['speciesId']] ?? null;
+            if (!$option) throw new DomainException('Forma Mega priva di associazione verificata.');
+            $preview = pokelar_mega_build_preview($pdo,$id,$option,$body);
+            $pdo->rollBack();
+            pokelar_json(200,['ok'=>true,'preview'=>$preview]);
+        }
         $masterActions = ['trainer_promote','limits','document_traits','award','bonds','train_start','train_roll','evolve','tutor'];
         if (in_array($action,$masterActions,true) && !$master) throw new DomainException('Operazione riservata al Master.',403);
         if (!$pokemon && !in_array($action,['trainer_promote','limits','allocate','document_traits','equip_mega_device'],true)) throw new DomainException('Operazione allenatore non valida.');

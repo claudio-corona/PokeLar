@@ -442,6 +442,8 @@ function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, 
         'damageFormula' => $r['damage_formula'] ?: null,
         'target' => $r['target'] ?: null,
         'effectsJson' => pokelar_battle_move_profile($r['effects_json'] ?? null),
+        'mechanicsJson' => pokelar_battle_move_mechanics($r['mechanics_json'] ?? null),
+        'fixedDamage' => pokelar_battle_fixed_damage($r),
         'effect' => (string) ($r['effect_description'] ?? ''),
         'description' => $r['short_description'] ?: null,
         'properties' => $r['properties_text'] ?: null,
@@ -1023,7 +1025,7 @@ function pokelar_fetch_pokemon_abilities(PDOStatement $query, int $pokemonId): a
     ], $query->fetchAll());
 }
 
-function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMasterNotes = false): ?array
+function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMasterNotes = false, bool $includeMegaSummary = true): ?array
 {
     $tStmt = $pdo->prepare('SELECT * FROM trainers WHERE id = ? LIMIT 1');
     $tStmt->execute([$trainerId]);
@@ -1161,6 +1163,7 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMas
             'hpCurrent' => $hpCur,
             'hpMax' => $hpMax,
             'derived' => $derived,
+            'megaSummary'=>$includeMegaSummary ? pokelar_mega_sheet_summary($pdo,$pr,$species,$t) : null,
             'campaignEffects'=>$pr['_campaignEffects'] ?? [],
             'baseStats'=>$pr['_baseStats'] ?? null,'baseSocialStats'=>$pr['_baseSocial'] ?? null,
             'pendingProgression' => pokelar_progression_state($pr)['pending'],
