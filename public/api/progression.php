@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/item_triggers.php';
+require_once __DIR__.'/pokemon_evolution.php';
 
 const POKELAR_RANKS = [
     ['name'=>'Starter',  'attributes'=>0,  'social'=>0,  'skills'=>5,  'skillCap'=>1, 'targets'=>1,  'rankCost'=>null, 'retrainCost'=>1],
@@ -215,43 +216,11 @@ function pokelar_apply_distribution(array &$state, array $traits, array $limits,
     return $traits;
 }
 
-function pokelar_species_evolution(array $row): array
-{
-    $data = pokelar_json_decode_array($row['evolution_json'] ?? null);
-    $links = ['from'=>[], 'to'=>[], 'stage'=>$data['stage'] ?? null];
-    foreach (preg_split('/\R/u', (string) ($data['description'] ?? '')) as $line) {
-        if (!preg_match('/^(From|To):\s*([^,]+)(?:,\s*(.*))?$/iu', trim($line), $parts)) continue;
-        $name = trim($parts[2]);
-        if (preg_match('/\b(mega|gigantamax|dynamax|terastal)\b/i', $name)) continue;
-        $conditions = [];
-        foreach (preg_split('/,\s*/u', $parts[3] ?? '') as $clause) {
-            $pair = explode(':', $clause, 2);
-            if (count($pair) === 2) $conditions[strtolower(trim($pair[0]))] = trim($pair[1]);
-        }
-        $links[strtolower($parts[1])][] = ['name'=>$name, 'conditions'=>$conditions, 'text'=>$parts[3] ?? ''];
-    }
-    if (!in_array($links['stage'], [1,2,3], true)) {
-        $formKey = (string) ($row['catalog_form_key'] ?? '');
-        $links['stage'] = !$links['from'] && !$links['to'] || preg_match('/mega|gigantamax|terastal/', $formKey) ? null :
-            ($links['from'] ? ($links['to'] ? 2 : 3) : 1);
-    }
-    return $links;
-}
-
 function pokelar_progression_species(PDO $pdo, ?int $id): array
 {
     $query = $pdo->prepare('SELECT * FROM pokemon_species WHERE id=?');
     $query->execute([$id]);
     return $query->fetch() ?: [];
-}
-
-function pokelar_evolution_species(PDO $pdo, string $name): array
-{
-    $form = preg_replace('/\s*\(([^()]+?)\s+Form\)$/i', '-$1', $name);
-    $query = $pdo->prepare('SELECT * FROM pokemon_species WHERE name IN (?, ?) OR form_name=? OR catalog_name IN (?, ?)');
-    $query->execute([$name, $form, $name, $name, $form]);
-    $rows = $query->fetchAll();
-    return count($rows) === 1 ? $rows[0] : [];
 }
 
 function pokelar_own_skills(PDO $pdo, int $trainerId): array
@@ -388,7 +357,7 @@ function pokelar_move_options(PDO $pdo, array $species, array $state, ?int $rank
     for ($depth = 0; $depth < 2; $depth++) {
         $next = [];
         foreach ($frontier as $pre) {
-            $origin = pokelar_evolution_species($pdo, $pre['name']);
+            $origin = pokelar_evolution_link_species($pdo,$pre);
             if (!$origin || isset($seen[$origin['id']])) continue;
             $seen[$origin['id']] = true;
             $next = [...$next, ...pokelar_species_evolution($origin)['from']];
@@ -435,48 +404,6 @@ function pokelar_move_options(PDO $pdo, array $species, array $state, ?int $rank
             'reason'=>'Rango di apprendimento non documentato per questa forma.'];
     }
     return $options;
-}
-
-function pokelar_evolution_options(PDO $pdo, array $species, array $pokemon): array
-{
-    $result = [];
-    foreach (pokelar_species_evolution($species)['to'] as $entry) {
-        $target = pokelar_evolution_species($pdo, $entry['name']);
-        if (!$target || $target['dex_number'] === $species['dex_number']) continue;
-        $conditions = $entry['conditions'];
-        $cost = ['fast'=>10,'medium'=>30,'slow'=>50][strtolower($conditions['speed'] ?? '')] ?? null;
-        $items = [];
-        if (isset($conditions['item']) && $pokemon['trainer_id']) {
-            $catalog = $pdo->prepare('SELECT id,name FROM items WHERE name=? OR name=? OR slug=?');
-            $english = $conditions['item'];
-            $localized = [
-                'Fire Stone'=>'Pietrafocaia', 'Water Stone'=>'Pietraidrica', 'Thunder Stone'=>'Pietratuono',
-                'Leaf Stone'=>'Pietrafoglia', 'Moon Stone'=>'Pietralunare', 'Sun Stone'=>'Pietrasolare',
-                'Shiny Stone'=>'Pietrabrillo', 'Dusk Stone'=>'Neropietra', 'Dawn Stone'=>'Pietralbore', 'Ice Stone'=>'Pietragelo',
-            ][$english] ?? $english;
-            $catalog->execute([$english,$localized,pokelar_slug($english)]);
-            $ids = array_map('intval', array_column($catalog->fetchAll(), 'id'));
-            if ($ids) {
-                $marks = implode(',', array_fill(0,count($ids),'?'));
-                $q = $pdo->prepare("SELECT id,item_name FROM trainer_inventory WHERE trainer_id=? AND item_id IN ($marks) AND quantity>0");
-                $q->execute([(int) $pokemon['trainer_id'], ...$ids]);
-                $items = array_map(static fn(array $row): array => ['id'=>(int) $row['id'],'name'=>$row['item_name']], $q->fetchAll());
-            }
-        }
-        $stat = ['happiness'=>'happiness','loyalty'=>'loyalty'][strtolower($conditions['stat'] ?? '')] ?? null;
-        $reason = match (true) {
-            isset($conditions['speed']) && $cost === null => 'Velocità di evoluzione non verificata.',
-            isset($conditions['item']) && !$items => 'Serve lo strumento evolutivo compatibile in Borsa.',
-            isset($conditions['stat']) && (!$stat || !preg_match('/^[0-5]$/', $conditions['value'] ?? '')) => 'Requisito della scheda da verificare.',
-            $stat !== null && (pokelar_relationship($pokemon[$stat]) ?? -1) < (int) $conditions['value'] => 'Legame insufficiente.',
-            $entry['text'] === '' => 'Condizioni evolutive assenti dal catalogo.',
-            default => null,
-        };
-        $result[(int) $target['id']] = ['id'=>(int) $target['id'],'name'=>$target['name'],
-            'cost'=>$cost ?? 0,'requiresMaster'=>(bool) array_diff(array_keys($conditions), ['speed','stat','value','item']),
-            'conditions'=>$entry['text'],'items'=>$items,'reason'=>$reason];
-    }
-    return $result;
 }
 
 function pokelar_inventory_consume(PDO $pdo, int $trainerId, int $rowId): void
@@ -552,7 +479,10 @@ function pokelar_progression_payload(PDO $pdo, array $trainer, ?array $pokemon, 
         'stage'=>pokelar_species_evolution($species)['stage'],
         'moves'=>$full ? array_values(pokelar_move_options($pdo,$species,
             (!empty($state['pending']['attributes']) || count($known) < ($derived['moveLimit'] ?? 0)) ? $state : array_replace($state,['freeMoveRank'=>null]),$rank,$known,$bond)) : [],
-        'evolutions'=>array_values(pokelar_evolution_options($pdo,$species,$pokemon)),
+        'evolutions'=>$full ? array_values(array_map(static function (array $candidate): array {
+            unset($candidate['_record'],$candidate['_abilities'],$candidate['_itemName']);
+            return $candidate;
+        },pokelar_evolution_options($pdo,$species,$pokemon,$state))) : [],
         'readyEvolution'=>$state['readyEvolution'],
         'training'=>$state['training'] ?? null,
     ];
@@ -665,35 +595,6 @@ function pokelar_training_pool(array $traits, ?int $rank, mixed $attribute, mixe
         throw new DomainException('Scegli l’attributo e la Skill previsti per la prova.');
     }
     return (int) $stats[$attribute] + ($traits['skills'][$skill] ?? 0) + ($rank !== null && $rank>=6 ? 2 : 0);
-}
-
-function pokelar_evolve(PDO $pdo, array &$state, array $pokemon, array $species, array $target): void
-{
-    $before = pokelar_pokemon_traits($pokemon,$species);
-    $oldBase = pokelar_json_decode_array($species['base_stats_json'] ?? null);
-    $newBase = pokelar_json_decode_array($target['base_stats_json']);
-    $limits = pokelar_json_decode_array($target['attr_limits_json']);
-    foreach ($before['attributes'] as $key => $value) {
-        if (isset($oldBase[$key],$newBase[$key])) {
-            $before['attributes'][$key] = (int) $newBase[$key] + $value - (int) $oldBase[$key];
-        }
-    }
-    $derived = pokelar_pokemon_derived(array_replace($pokemon, [
-        'stats_json'=>pokelar_json_encode_nullable($before['attributes']),
-        'hp_base'=>$target['base_hp'] ?? null,
-        'attr_limits_json'=>pokelar_json_encode_nullable($limits),
-    ]),$target,pokelar_defense_mode($pdo));
-    pokelar_write_traits($pdo,(int) $pokemon['trainer_id'],$pokemon,$before);
-    $hp = $derived['maxHp'] ?? (int) $pokemon['hp_max'];
-    $will = $derived['maxWill'] ?? (int) $pokemon['will_max'];
-    $types = implode(' / ', pokelar_json_decode_array($target['types_json']));
-    $pdo->prepare('UPDATE trainer_pokemon SET species_id=?,species_name=?,form_name=?,dex_number=?,types=?,hp_base=?,sprite_url=?,
-        type_matchups_json=?,attr_limits_json=?,evolution_line=?,learnset_summary=?,hp_max=?,will_max=?,hp_current=LEAST(hp_current,?),will_current=LEAST(will_current,?) WHERE id=?')
-        ->execute([$target['id'],$target['name'],$target['form_name'],$target['dex_number'],$types,
-            $target['base_hp'],$target['sprite_url'],pokelar_json_encode_nullable(pokelar_type_matchups($types, pokelar_json_decode_array($pokemon['battle_profile_json'] ?? null)['typeOverrides'] ?? [])),pokelar_json_encode_nullable($limits),
-            pokelar_json_decode_array($target['evolution_json'])['description'] ?? null,null,
-            $hp,$will,$hp,$will,$pokemon['id']]);
-    $state['readyEvolution'] = null;
 }
 
 function pokelar_handle_progression(PDO $pdo, array $cfg, string $method, string $route): void
@@ -924,26 +825,9 @@ function pokelar_handle_progression(PDO $pdo, array $cfg, string $method, string
                 $detail = ['moveId'=>$moveId,'source'=>$source];
                 break;
             case 'prepare_evolution':
+            case 'cancel_evolution':
             case 'evolve':
-                $targetId = $body['speciesId'] ?? 0;
-                if (!is_int($targetId)) throw new DomainException('Specie evolutiva non valida.');
-                $candidate = pokelar_evolution_options($pdo,$species,$pokemon)[$targetId] ?? null;
-                if (!$candidate || $candidate['reason']) throw new DomainException($candidate['reason'] ?? 'Requisiti evolutivi non verificati.');
-                if ($action==='prepare_evolution') {
-                    if ($state['readyEvolution'] !== null) throw new DomainException('La preparazione di un’evoluzione è già registrata.');
-                    $spend($candidate['cost']);
-                    $state['readyEvolution'] = $targetId;
-                } else {
-                    if ($state['readyEvolution'] !== $targetId) throw new DomainException('Prima prepara l’evoluzione.');
-                    if ($candidate['requiresMaster'] && empty($body['conditionsConfirmed'])) throw new DomainException('Conferma le condizioni narrative, regionali o di scambio.');
-                    if ($candidate['items']) {
-                        $itemId = $body['inventoryId'] ?? null;
-                        if (!in_array($itemId,array_column($candidate['items'],'id'),true)) throw new DomainException('Seleziona lo strumento evolutivo in Borsa.');
-                        pokelar_inventory_consume($pdo,$trainerId,$itemId);
-                    }
-                    pokelar_evolve($pdo,$state,$pokemon,$species,pokelar_progression_species($pdo,$targetId));
-                }
-                $detail = ['speciesId'=>$targetId];
+                [$delta,$detail] = pokelar_evolution_action($pdo,$state,$pokemon,$species,$action,$body,$master);
                 break;
             case 'train_start':
                 if (in_array($state['training']['phase'] ?? null,['pokemon','trainer'],true)) throw new DomainException('Completa la sessione in corso.');

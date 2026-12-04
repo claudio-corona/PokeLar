@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { TrendingUp } from 'lucide-react';
-import { apiRequest } from '../services/apiClient';
+import { ApiError, apiRequest } from '../services/apiClient';
 import { fetchMasterBootstrapFromCloudDb } from '../services/cloudDbClient';
 import { pokemonSkillGroups, skillLabel, trainerSkillGroups } from '../data/pokeroleSkills';
 import { silphAction, silphDialogSurface, silphOverlay, silphPanel, silphSecondary } from './silphTheme';
@@ -13,6 +13,18 @@ type PointSources = Record<string, Record<string, {rank?: number; age?: number; 
 type Traits = Record<keyof ProgressionPending, Record<string, number>>;
 type Rank = ProgressionPending & { name: string; skillCap: number; targets: number; rankCost: number | null; retrainCost: number };
 type Option = { id: number; name: string; cost: number | null; reason: string | null };
+type EvolutionPreview = {
+  from: string; to: string; form: string | null; typesBefore: string; typesAfter: string;
+  attributes: Record<string, { before: number | null; after: number; beforeLimit: number | null; afterLimit: number | null }>;
+  vitals: Record<'hp' | 'will', { before: number; beforeMax: number; after: number; afterMax: number }>;
+  abilities: { retained: string[]; added: string[]; removed: string[] };
+  knownMoves: string[]; moveLimitBefore: number | null; moveLimitAfter: number | null; newLearnset: string[];
+};
+type EvolutionOption = Option & {
+  items: { id: number; name: string }[]; requiresMaster: boolean; conditions: string; checks: string[]; masterChecks: string[];
+  branch: string; form: string | null; ready: boolean; costPaid: boolean; consumeItem: boolean; itemMode: 'bag' | 'held' | null;
+  preview: EvolutionPreview; previewToken: string;
+};
 type Progression = {
   rank: Rank | null;
   promotion: { current: string; next: Rank; gains: ProgressionPending } | null;
@@ -32,7 +44,7 @@ type Progression = {
   knownMoves?: Array<{ id: number; move_name: string; learning_source?: string }>;
   moves?: Array<Option & { rank: string | null; source: string }>;
   technicalMoves?: Array<Option & { moveId: number; itemName: string; type: 'MT' | 'TR' }>;
-  evolutions?: Array<Option & { items: { id: number; name: string }[]; requiresMaster: boolean; conditions: string }>;
+  evolutions?: EvolutionOption[];
   readyEvolution?: number | null;
   history?: Array<{ action: string; delta: number; balance: number; createdAt: string }>;
   training?: { gameDay?: number; pokemonTest?: [string, string]; phase: string; activity: string; difficulty: number; earned?: number; rolls: Array<{ dice: number[]; successes: number; bonus?: number }> };
@@ -43,8 +55,35 @@ const labels: Record<string, string> = {
   tough: 'Grinta', cool: 'Classe', beauty: 'Bellezza', cute: 'Grazia', clever: 'Acume',
 };
 const buckets = { attributes: 'Attributi', social: 'Sociali', skills: 'Skill' } as const;
+const evolutionHistory: Record<string, string> = {
+  prepare_evolution: 'Richiesta di evoluzione', evolve: 'Evoluzione autorizzata', cancel_evolution: 'Richiesta di evoluzione chiusa',
+};
 const field = masterField.replace('w-full ', '');
 const secondary = silphSecondary;
+
+function EvolutionChanges({ preview }: { preview: EvolutionPreview }) {
+  const format = (value: number | null) => value ?? '—';
+  return <section aria-label="Anteprima evoluzione" className="space-y-2 rounded-lg border border-cyan-500/30 p-2 text-sm">
+    <h4 className="font-bold text-cyan-200">Anteprima · {preview.from} → {preview.to}</h4>
+    <p>Tipo · {preview.typesBefore} → {preview.typesAfter || '—'}</p>
+    <div className="grid gap-1 sm:grid-cols-2">
+      {Object.entries(preview.vitals).map(([key,value]) => <p key={key}>{key==='hp' ? 'PS' : 'Volontà'} · {value.before}/{value.beforeMax} → {value.after}/{value.afterMax}</p>)}
+      {Object.entries(preview.attributes).map(([key,value]) => <p key={key}>
+        {labels[key]} · {format(value.before)} → {value.after} · limite {format(value.beforeLimit)} → {format(value.afterLimit)}
+        {value.afterLimit != null && value.after>value.afterLimit && <span className="block text-amber-200">Valore acquisito sopra il nuovo limite</span>}
+      </p>)}
+    </div>
+    {preview.abilities.retained.length>0 && <p>Abilità mantenute · {preview.abilities.retained.join(', ')}</p>}
+    {preview.abilities.added.length>0 && <p>Abilità ottenute · {preview.abilities.added.join(', ')}</p>}
+    {preview.abilities.removed.length>0 && <p>Abilità sostituite · {preview.abilities.removed.join(', ')}</p>}
+    <p>Mosse conosciute ({preview.knownMoves.length}) · {preview.knownMoves.join(', ') || 'Nessuna'}</p>
+    <p>Limite mosse · {format(preview.moveLimitBefore)} → {format(preview.moveLimitAfter)}</p>
+    {preview.newLearnset.length>0 && <details>
+      <summary className="cursor-pointer text-cyan-200">Nuove mosse nel repertorio della specie</summary>
+      <p>{preview.newLearnset.join(', ')}</p>
+    </details>}
+  </section>;
+}
 
 interface ProgressionProps {
   title: string;
@@ -71,7 +110,7 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
   const [moveMode,setMoveMode] = useState<'learn'|'over'>('learn');
   const [moveId,setMoveId] = useState(0);
   const [technical,setTechnical] = useState('');
-  const [evolution,setEvolution] = useState(0);
+  const [evolution,setEvolution] = useState('');
   const [item,setItem] = useState(0);
   const [confirmed,setConfirmed] = useState(false);
   const [activity,setActivity] = useState('');
@@ -111,16 +150,24 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
       setAllocation({ attributes:{},social:{},skills:{} }); setPreview(false); setRetrain(false);
       await load();
       await onChanged?.();
-      setStatus('Modifica salvata.');
+      if (['prepare_evolution','evolve','cancel_evolution'].includes(action)) {
+        setEvolution(''); setItem(0); setConfirmed(false);
+      }
+      setStatus(evolutionHistory[action] ? `${evolutionHistory[action]} registrata.` : 'Modifica salvata.');
     } catch (error) {
-      setStatus(String(error));
+      if (error instanceof ApiError && error.status===409 && ['prepare_evolution','evolve','cancel_evolution'].includes(action)) {
+        setConfirmed(false);
+        await load().catch(() => undefined);
+      }
+      setStatus(error instanceof Error ? error.message : String(error));
     } finally { inFlight.current = false; setBusy(false); }
   };
   const skills = (pokemonId ? pokemonSkillGroups : trainerSkillGroups).flatMap((g) => g.keys);
   const selectableMoves = data?.moves?.filter((move) => (move.source === 'over_rank') === (moveMode === 'over')) ?? [];
   const selectedMove = selectableMoves.find((move) => move.id === moveId);
   const selectedTech = data?.technicalMoves?.find((choice) => `${choice.id}/${choice.moveId}` === technical);
-  const selectedEvolution = data?.evolutions?.find((choice) => choice.id === evolution);
+  const selectedEvolution = data?.evolutions?.find((choice) => choice.branch === evolution)
+    ?? data?.evolutions?.find((choice) => choice.ready);
   const balance = (cost: number | null | undefined) => cost == null ? 'Costo da verificare' : `${cost} TP · saldo ${data?.points ?? 0} → ${Math.max(0,(data?.points ?? 0)-cost)}`;
   const missing = (option: Option | undefined) => !option ? 'Seleziona una voce.' : option.reason ??
     (option.cost == null ? 'Costo non verificato.' : option.cost > (data?.points ?? 0) ? 'TP insufficienti.' : null);
@@ -283,25 +330,43 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
             </section>
             <section className={`${silphPanel} space-y-2 p-3`}>
               <h3 className="font-bold text-cyan-200">Evoluzione</h3>
-              {data.evolutions?.length ? <select className={field} aria-label="Evoluzione disponibile" value={evolution || data.readyEvolution || 0}
-                onChange={(e) => {setEvolution(Number(e.target.value));setItem(0);setConfirmed(false);}}>
-                <option value={0}>Seleziona evoluzione</option>{data.evolutions.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+              {data.evolutions?.length ? <select className={field} aria-label="Ramo evolutivo" value={selectedEvolution?.branch ?? ''}
+                onChange={(e) => {setEvolution(e.target.value);setItem(0);setConfirmed(false);}}>
+                <option value="">Seleziona evoluzione</option>{data.evolutions.map((entry) => <option key={entry.branch} value={entry.branch}>
+                  {entry.name}{entry.form && entry.form!==entry.name ? ` · ${entry.form}` : ''}
+                  {data.evolutions?.some((other) => other.id===entry.id && other.branch!==entry.branch) ? ` · ${entry.conditions}` : ''}
+                </option>)}
               </select> : <p className="text-slate-400">Nessuna evoluzione verificata nel catalogo.</p>}
-              {(selectedEvolution ?? data.evolutions?.find((entry) => entry.id===data.readyEvolution)) && (() => {
-                const option = (selectedEvolution ?? data.evolutions?.find((entry) => entry.id===data.readyEvolution))!;
-                const ready = data.readyEvolution === option.id;
+              {data.readyEvolution != null && <div className="flex flex-wrap items-center gap-2 text-sm">
+                <span>Richiesta in attesa del Master</span>
+                <button type="button" className={secondary} disabled={busy} onClick={() => void act('cancel_evolution')}>
+                  {master ? 'Rifiuta richiesta' : 'Ritira richiesta'}
+                </button>
+              </div>}
+              {selectedEvolution && (() => {
+                const option = selectedEvolution;
+                const change = { branch:option.branch,previewToken:option.previewToken };
+                const reason = option.costPaid ? option.reason : missing(option);
                 return <>
-                  <p className="text-sm">{option.conditions} · {ready ? 'Pronto per l’autorizzazione Master' : balance(option.cost)} {option.reason}</p>
-                  {!ready && <button type="button" className={secondary} disabled={busy || Boolean(missing(option)) || Boolean(data.readyEvolution)}
-                    onClick={() => void act('prepare_evolution',{speciesId:option.id})}>Prepara evoluzione</button>}
-                  {ready && master && <>
+                  <EvolutionChanges preview={option.preview} />
+                  <p className="text-sm">{option.costPaid ? 'TP già registrati' : balance(option.cost)}</p>
+                  {option.checks.length>0 && <p className="text-sm text-slate-300">{option.checks.join(' · ')}</p>}
+                  {option.itemMode && <p className="text-sm text-slate-300">{option.consumeItem ? 'Consuma 1 unità dello strumento alla conferma.' : 'Conserva lo strumento dopo la conferma.'}</p>}
+                  {option.requiresMaster && <p className="text-sm text-amber-200">Da verificare al tavolo · {option.masterChecks.join(' · ')}</p>}
+                  {reason && <p className="text-sm text-amber-200">{reason}</p>}
+                  {!option.ready && <button type="button" className={secondary} disabled={busy || Boolean(reason) || data.readyEvolution != null}
+                    onClick={() => void act('prepare_evolution',change)}>Richiedi evoluzione</button>}
+                  {option.ready && master && <div className="flex flex-wrap items-center gap-2">
                     {option.items.length>0 && <select className={field} aria-label="Strumento evolutivo" value={item} onChange={(e) => setItem(Number(e.target.value))}>
                       <option value={0}>Seleziona strumento</option>{option.items.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
                     </select>}
-                    <label className="ml-2 text-sm"><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} /> Condizioni narrative verificate</label>
-                    <button type="button" className={silphAction} disabled={busy || !confirmed || option.items.length>0 && !item || Boolean(option.reason)}
-                      onClick={() => void act('evolve',{speciesId:option.id,inventoryId:item,conditionsConfirmed:true})}>Autorizza evoluzione</button>
-                  </>}
+                    {option.requiresMaster && <label className="text-sm">
+                      <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} /> Condizioni al tavolo verificate
+                    </label>}
+                    <button type="button" className={silphAction}
+                      disabled={busy || Boolean(reason) || option.requiresMaster && !confirmed || option.items.length>0 && !option.items.some((entry) => entry.id===item)}
+                      onClick={() => void act('evolve',{...change,inventoryId:item,conditionsConfirmed:confirmed})}>Autorizza evoluzione</button>
+                  </div>}
                 </>;
               })()}
             </section>
@@ -339,7 +404,7 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
             </section>}
             {Boolean(data.history?.length) && <details className={`${silphPanel} p-3`}>
               <summary className="cursor-pointer">Storico TP</summary>
-              {data.history?.map((entry,index) => <p key={index} className="py-1 text-sm">{entry.createdAt} · {entry.action} · {entry.delta} TP · saldo {entry.balance}</p>)}
+              {data.history?.map((entry,index) => <p key={index} className="py-1 text-sm">{entry.createdAt} · {evolutionHistory[entry.action] ?? entry.action} · {entry.delta} TP · saldo {entry.balance}</p>)}
             </details>}
           </>}
         </>}
