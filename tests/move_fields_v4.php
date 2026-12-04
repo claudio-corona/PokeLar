@@ -143,7 +143,7 @@ $before=$s['effects'][$key]['defenses'];apply_stat($s,'u','defense',3);check($s[
 $s=fresh();health(11,2);refused(fn()=>cast($s,'substitute'),'no free KO decoy');health(11,8);cast($s,'substitute');refused(fn()=>cast($s,'substitute'),'existing decoy guided');check(hp($s)===6,'no second charge');done('S09');
 
 foreach(['thunder','hurricane'] as $slug) {$s=fresh();$r=rules($slug);check(pokelar_battle_printed_accuracy_penalty($s,$r)===2,'neutral2');pokelar_battle_set_weather($s,'Pioggia',4,null);check(pokelar_battle_printed_accuracy_penalty($s,$r)===0,'rain0');pokelar_battle_set_weather($s,'Sole Cocente',4,null);check(pokelar_battle_printed_accuracy_penalty($s,$r)===4,'sun4');}done('M01');
-$s=fresh();cast($s,'snowscape');$r=rules('blizzard');$roll=pokelar_battle_accuracy(['mode'=>'successes','successes'=>0],3,$s,$s['participants']['u'],card($s),$r,move('ice','special'));check($roll['passed'],'blizzard never miss');done('M02');
+$s=fresh();cast($s,'snowscape');$r=rules('blizzard');$roll=pokelar_battle_accuracy(['mode'=>'successes','successes'=>0],3,$s,$s['participants']['u'],card($s),$r,move('ice','special'));check(!$roll['passed'] && $roll['automatic']===0,'Blizzard still needs accuracy successes');done('M02');
 $charge=json_decode(file_get_contents(__DIR__.'/../packages/mosse-v2-v3/v3/02_profili_meccaniche_v3.json'),true)['records'];$fly=array_values(array_filter($charge,static fn($r)=>$r['slug']==='fly'))[0];$s['combatEffects']['a']['charge']=['rule'=>$fly['profile']['mechanics'][0],'slug'=>'fly'];check(pokelar_battle_charge_access($s,$s['participants']['a'],rules('thunder')),'v3 airborne vulnerability');done('M03');
 $s=fresh();cast($s,'electric-terrain');$r=rules('terrain-pulse');$m=pokelar_battle_effective_move($s,move(),$r,card($s));$dice=pokelar_battle_damage_effect_dice($s,$s['participants']['u'],$m,$r,card($s));check($m['type']==='electric' && $dice['Ondacampo']===2 && $dice['Terreno']===1,'pulse plus ordinary');$s['effects']=[];check(pokelar_battle_effective_move($s,move(),$r,card($s))['type']==='normal','pulse no terrain');done('M04');
 $s=fresh();cast($s,'grassy-terrain');check(pokelar_battle_reaction_with_ability(rules('grassy-glide'),move('grass'),card($s))['reaction']==='Reazione 1','glide terrain reaction');$s['effects']=[];check(empty(pokelar_battle_reaction_with_ability(rules('grassy-glide'),move('grass'),card($s))['reaction']),'glide no reaction');done('M05');
@@ -208,6 +208,36 @@ queue($s,'leech-seed',0);$wp=card($s)['willCurrent'];resolve($s,['fieldChoices'=
 $s=fresh();$s['participants']['a']['team']='A';cast($s,'spotlight','a');$s['combatEffects']['u']['redirect']=['round'=>1,'slug'=>'follow-me'];$enemy=$s['participants']['b'];check(pokelar_battle_redirect_targets($pdo,$s,$enemy,move(),['target'=>'Un bersaglio'],['a'])===['a'],'Master selects a legal concurrent redirect using existing target control');
 echo "PASS additional V4 activation guards: seed WP, substitute support/added effects, selectable concurrent redirection\n";
 
-$s=fresh();cast($s,'snowscape');health(11,1);$r=rules('blizzard');$m=move('ice','special');$roll=pokelar_battle_accuracy(['mode'=>'successes','successes'=>0],3,$s,$s['participants']['u'],card($s),$r,$m);check($roll['passed'] && pokelar_battle_effective_successes($roll)>=3,'never miss survives pain in actual resolution threshold');
+$s=fresh();cast($s,'snowscape');health(11,1);$r=rules('blizzard');$m=move('ice','special');$roll=pokelar_battle_accuracy(['mode'=>'successes','successes'=>0],3,$s,$s['participants']['u'],card($s),$r,$m);check(!$roll['passed'] && $roll['automatic']===0,'Never Miss preserves pain and accuracy threshold');
 $s=fresh();cast($s,'grassy-terrain','u',['healing'=>true]);$s['effects']['managed-terrain']['team']='B';refused(fn()=>cast($s,'rapid-spin','a'),'global grass cleanup requires Master even when heal belongs to other side');cast($s,'rapid-spin','a',['removeGlobalTerrain'=>true]);check(!$s['effects'],'confirmed cleanup global grass');
 echo "PASS additional V4 weather/terrain boundaries: Never Miss with pain, global terrain cleanup across healing sides\n";
+
+foreach (['water-sport'=>['fire','Speciale + 2',3], 'mud-sport'=>['electric','Speciale + 4',6],
+    'misty-terrain'=>['dragon','Forza + 4',3]] as $fieldSlug=>[$type,$formula,$power]) {
+    $s=fresh();cast($s,$fieldSlug);
+    $m=move($type);$m['damageFormula']=$formula;
+    check(pokelar_battle_damage_base($s,$m,['power'=>$power],card($s))===4,'Power suppression uses formula constant, not catalogue column '.$fieldSlug);
+    $m['damageFormula']='Speciale + Potenza';
+    check(pokelar_battle_damage_base($s,$m,['power'=>$power],card($s))===4,'Power suppression handles symbolic power '.$fieldSlug);
+}
+echo "PASS BUG-03 mismatched formula power and symbolic power in Water Sport, Mud Sport and Misty Terrain\n";
+foreach (['grandine','neve'] as $weather) {
+    $s=fresh();pokelar_battle_set_weather($s,$weather,4,'u');$r=rules('blizzard');
+    $m=pokelar_battle_effective_move($s,move('ice','special'),$r,card($s));
+    check(!empty($m['weatherNeverMiss']) && pokelar_battle_printed_accuracy_penalty($s,$r)===0,'Blizzard weather removes printed penalty');
+    $m['moveId']=$bySlug['blizzard']['id'];
+    $m['abilityCannotEvade']=$m['weatherNeverMiss'];
+    $options=pokelar_battle_defense_options($pdo,$m);
+    check(!in_array('evade',$options,true) && in_array('specialClash',$options,true),'Never Miss forbids dodge and preserves clash');
+    $roll=pokelar_battle_accuracy(['mode'=>'successes','successes'=>3],3,$s,$s['participants']['u'],card($s),$r,$m);
+    check($roll['passed'] && $roll['automatic']===0,'Blizzard passes only with actual successes');
+}
+foreach (['water-sport'=>['heat-wave','temper-flare'],'mud-sport'=>['electro-shot']] as $field=>$slugs) {
+    foreach ($slugs as $slug) {
+        $row=$pdo->query("SELECT * FROM moves WHERE slug='$slug'")->fetch();
+        $s=fresh();cast($s,$field);
+        $m=['type'=>$row['move_type'],'damageFormula'=>$row['damage_formula']];
+        check(pokelar_battle_damage_base($s,$m,['power'=>$row['power']],card($s))===4,'Power zero preserves attribute for catalogue '.$slug);
+    }
+}
+echo "PASS BUG-01 snow/hail precision, no dodge, clash preserved; BUG-03 actual Heat Wave, Electro Shot, Temper Flare catalogue\n";

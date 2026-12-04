@@ -105,6 +105,12 @@ def run(tmp, stack):
     sql(f"UPDATE moves SET power={quote(a['power'])} WHERE id={a['id']}");sql(apply)
     assert sql(fingerprint)==original
     print("PASS G04")
+    for slug in ("heat-wave", "electro-shot", "temper-flare"):
+        row=index[slug]
+        fields=dict(id=int(row["id"]),slug=slug,name_it=row["nome"],name_en=row["nome_en"],
+                    move_type=row["tipo"],category=row["categoria"],power=row["potenza"],damage_formula=row["danno_formula"])
+        sql("INSERT INTO moves ("+",".join(fields)+") VALUES ("+",".join(quote(v) for v in fields.values())+
+            ") ON DUPLICATE KEY UPDATE "+",".join(key+"=VALUES("+key+")" for key in fields if key!="id"))
     result=sp.run([PHP,str(ROOT / "tests/move_fields_v4.php"),str(sock)],env=env,text=True,capture_output=True)
     print(result.stdout,end="")
     if result.stderr:print(result.stderr,file=sys.stderr,end="")

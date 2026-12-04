@@ -58,7 +58,7 @@ function rules(string $slug): array
     global $pdo;
     return pokelar_battle_move_rules($pdo,move($slug));
 }
-function action(array &$state,string $slug,string $target='a',int $damage=2,?callable $roller=null,string $actor='u'): array
+function action(array &$state,string $slug,string $target='a',int $damage=2,?callable $roller=null,string $actor='u',array $damageDetails=[]): array
 {
     global $pdo;
     $catalog=move($slug);
@@ -66,7 +66,7 @@ function action(array &$state,string $slug,string $target='a',int $damage=2,?cal
     $state['pending'][$id]=['id'=>$id,'key'=>$actor,'trainerId'=>$state['participants'][$actor]['trainerId'],'kind'=>'move','label'=>$slug,'move'=>$catalog,
         'targets'=>[$target],'originalTargets'=>[$target],
         'roll'=>['mode'=>'successes','automatic'=>0,'successes'=>4,'difficulty'=>1,'passed'=>true],
-        'damageByTarget'=>pokelar_battle_is_support($catalog) ? [] : [$target=>['damage'=>$damage,'details'=>['effect'=>0]]]];
+        'damageByTarget'=>pokelar_battle_is_support($catalog) ? [] : [$target=>['damage'=>$damage,'details'=>['effect'=>0]+$damageDetails]]];
     $pdo->beginTransaction();
     try {
         $event=pokelar_battle_resolve($pdo,$state,['pendingId'=>$id,'decision'=>'confirm','targetKey'=>$target],'active',1,

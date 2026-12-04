@@ -50,6 +50,15 @@ def verify(sql, quote, sock, env, catalog):
     assert sql(apply).splitlines()[-1] == "0\t0" and sql(selection) == after
     assert sql(f"{fingerprint} WHERE id NOT IN ({ids}) ORDER BY id") == untouched
     print(f"PASS 844 index rows, {len(profiles)} profiles, preview, atomic conflicts and idempotence", flush=True)
+    # Load verified catalogue values needed by the four scoped regression cases.
+    for slug in ("sonic-boom", "dragon-rage", "flare-blitz", "heat-wave", "electro-shot", "temper-flare"):
+        move = catalog[slug]
+        fields = dict(id=int(move["id"]), slug=slug, name_it=move["nome"], name_en=move["nome_en"],
+                      category=move["categoria"], move_type=move["tipo"], power=move["potenza"],
+                      accuracy_formula=move["precisione_formula"], damage_formula=move["danno_formula"],
+                      target=move["bersaglio"], properties_text=move["proprieta"])
+        sql("INSERT INTO moves ("+",".join(fields)+") VALUES ("+",".join(quote(v) for v in fields.values())+
+            ") ON DUPLICATE KEY UPDATE "+",".join(key+"=VALUES("+key+")" for key in fields if key != "id"))
     sp.run([PHP, str(ROOT / "tests/moves_closeout.php"), str(sock)], env=env, check=True)
 
 

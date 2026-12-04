@@ -176,3 +176,52 @@ $choice=$s['pending']['declared']['sleepTalkChoice'];
 expect($choice['move']!==$records['sleep-talk']['name'] && in_array($choice['target'],['a','b'],true),
     'Sleep Talk draws a different learned move and an enemy');
 echo "PASS prepared attacks, synchronization, previous actions and guided random selection\n";
+
+// Four scoped corrections: use real catalogue rows without rewriting their profiles.
+foreach (['sonic-boom','dragon-rage','flare-blitz','heat-wave','electro-shot','temper-flare'] as $slug) {
+    $records[$slug]=['id'=>(int)$pdo->query("SELECT id FROM moves WHERE slug='$slug'")->fetchColumn()];
+}
+function audited_attack(array &$s,string $slug,array $details=[],string $target='a'): array {
+    global $pdo;
+    $m=move($slug);
+    $hit=pokelar_battle_damage($pdo,$s['participants'][$target],$m,['mode'=>'successes','successes'=>6],[],
+        $s,$s['participants']['u'],['successes'=>1,'automatic'=>0,'difficulty'=>1]);
+    $hit['details']=array_replace($hit['details'],$details);
+    $s['pending']['bug-test']=['id'=>'bug-test','key'=>'u','trainerId'=>1,'kind'=>'move','label'=>$slug,'move'=>$m,
+        'targets'=>[$target],'originalTargets'=>[$target],'roll'=>['passed'=>true,'mode'=>'successes','successes'=>1,'automatic'=>0,'difficulty'=>1],
+        'damageByTarget'=>[$target=>$hit]];
+    return pokelar_battle_resolve($pdo,$s,['pendingId'=>'bug-test','decision'=>'confirm','targetKey'=>$target],'active',1,
+        static fn(int $pool): array=>array_fill(0,$pool,1));
+}
+foreach (['Wonder Guard','Shadow Shield','Telepathy','Disguise','Sturdy'] as $ability) {
+    $s=fresh();$s['abilitySelections'][22]['ability']=['nameEn'=>$ability];
+    patch('types',22,'Ghost');patch('hp_current',22,1);
+    $s['combatEffects']['a']['charge']=['rule'=>['outOfRange'=>['allowedMoves'=>[],'vulnerable'=>true]]];
+    $s['effects']['cover']=['kind'=>'Copertura','name'=>'Copertura','team'=>'B','protectionStage'=>'damage'];
+    $s['effects']['barrier']=['kind'=>'Barriera','name'=>'Barriera','team'=>'B','protectionStage'=>'damage'];
+    $s['effects']['shield']=['kind'=>'Sostituto','name'=>'Sostituto','team'=>'B','protectedKey'=>'a','hp'=>5,'protectionStage'=>'damage'];
+    expect(pokelar_battle_field_protection($s,$s['participants']['a'],card($s),move('sonic-boom'),rules('sonic-boom'),'damage')===null,'Sonic Boom bypasses cover and barriers');
+    $event=audited_attack($s,'sonic-boom');
+    expect($event['applied']['delta']===-1 && $event['details']['damage']===1,'Sonic Boom fixed untyped damage through '.$ability);
+    expect($s['effects']['shield']['hp']===5,'Sonic Boom bypasses substitute');
+}
+$s=fresh();$s['abilitySelections'][33]['ability']=['nameEn'=>'Telepathy'];
+expect(audited_attack($s,'sonic-boom',[],'ally')['applied']['delta']===-1,'Sonic Boom bypasses allied Telepathy');
+$s=fresh();patch('types',22,'Fairy');expect(damage($s,'dragon-rage')['damage']===0,'Other fixed moves retain type immunity');
+echo "PASS BUG-02 Sonic Boom abilities, cover, barriers, substitute, charge reach, ally and fixed-damage isolation\n";
+
+foreach ([['normal',12,0,null],['grass',1,0,null],['water',12,0,null],['normal',12,3,null],['normal',12,9,null],['normal',1,0,'Sturdy'],
+    ['normal',12,0,'Rock Head'],['normal',12,0,'Magic Guard'],['normal',12,0,'Wonder Guard']] as [$type,$hp,$shield,$ability]) {
+    $s=fresh();patch('types',22,$type);patch('hp_current',22,$hp);
+    if ($ability==='Sturdy') $s['abilitySelections'][22]['ability']=['nameEn'=>$ability];
+    elseif ($ability) $s['abilitySelections'][11]['ability']=['nameEn'=>$ability];
+    if ($shield) $s['combatEffects']['a']['shield']=['round'=>1,'name'=>'Protezione'];
+    $event=audited_attack($s,'flare-blitz',['shieldReduction'=>$shield]);
+    if ($shield===9) expect($event['applied']['delta']===0,'Full shield reduction removes HP loss but not recoil dice');
+    if ($ability==='Sturdy') expect($event['applied']['delta']===0,'Sturdy at one HP removes HP loss but not recoil dice');
+    if ($type==='grass') expect($event['details']['damage']===7 && $event['applied']['delta']===-1,'Type-adjusted damage and actual loss stay distinct');
+    if ($ability && $ability!=='Sturdy') expect(empty($event['details']['recoil']),'Recoil immunity '.$ability);
+    else expect($event['details']['recoil']['pool']===$event['details']['damageRoll']['successes'] &&
+        $event['details']['recoil']['pool']===6,'Recoil uses roll successes independently of type, shield, overkill and Sturdy');
+}
+echo "PASS BUG-04 recoil successes, overkill, type effectiveness, shield, Sturdy and recoil immunities\n";

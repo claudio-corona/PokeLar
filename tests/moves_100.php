@@ -34,8 +34,8 @@ foreach ($records as $slug=>$record) {
         expect(!$roll['passed'],$slug.' still requires successful precision');
     }
     if ($record['family']==='contraccolpo') {
-        $event=action($s,$slug);
-        expect($event['details']['recoil']['pool']===2,$slug.' recoil uses actual damage dealt');
+        $event=action($s,$slug,damageDetails:['damageRoll'=>['successes'=>2,'automatic'=>0,'pool'=>2]]);
+        expect($event['details']['recoil']['pool']===2,$slug.' recoil uses damage roll successes');
     }
     if (isset($record['effects'])) {
         $s=fresh();
