@@ -798,6 +798,7 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
       {action?.catalogEffect && <details className="text-xs"><summary className="cursor-pointer text-cyan-200">Regola della mossa</summary>
         <p>{action.catalogEffect}</p>
       </details>}
+      {action?.masterMove && <p className="text-xs text-amber-200">Decisione del Master · {action.masterMove}</p>}
       {action?.note && <p className="text-xs text-slate-300">{action.note}</p>}
       {action?.fieldChoices && Object.entries(action.fieldChoices).map(([key,title]) => <label key={key} className="flex items-center gap-2 text-xs"><input type="checkbox" checked={fieldChoices[key] ?? false} onChange={event => setFieldChoices(current => ({...current,[key]:event.target.checked}))} />{title}</label>)}
       {action?.gravity && <label className="flex items-center gap-2 text-xs"><span>Gravità · richiede salto o volo (confermato dal Master)</span><select className={masterField} value={jumpFly} onChange={event => setJumpFly(event.target.value)}><option value="">Da classificare</option><option value="yes">Sì</option><option value="no">No</option></select></label>}

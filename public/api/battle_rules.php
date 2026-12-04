@@ -533,10 +533,14 @@ function pokelar_battle_recover_status(PDO $pdo, int $battleId, array &$state, ?
         return ['kind'=>'condition_check','key'=>$key,'public'=>false,'roll'=>$roll,'label'=>'Innamoramento superato per il turno'];
     }
     if ($total >= $target) {
+        if ($kind==='sleep') unset($state['closeout'][$participant['pokemonId']]['nightmare']);
         $statuses = array_filter($statuses,static fn(string $status): bool => pokelar_battle_status_key($status) !== $kind);
         pokelar_battle_apply_status($pdo,$state,$key,$pokemon,implode(', ',$statuses));
     } else {
         $state['conditions'][$key][$kind] = array_replace($condition,['successes'=>$total,'lastTest'=>$turnId]);
+        if ($kind==='sleep' && !empty($state['closeout'][$participant['pokemonId']]['nightmare'])) {
+            pokelar_battle_apply_hp($pdo,$participant['pokemonId'],-1,$state,false);
+        }
     }
     return ['kind'=>'resolve','key'=>$key,'trainerId'=>$participant['trainerId'],'decision'=>'confirm','public'=>false,
         'countsAction'=>$kind === 'sleep','actionKind'=>$kind === 'sleep' ? 'move' : 'condition_check','actionTurn'=>$turn,'roll'=>$roll,
@@ -1010,7 +1014,7 @@ function pokelar_battle_live_pokemon(PDO $pdo, array $state, array $participant,
         $pokemon['derived']['defense']+=($pokemon['stats']['ins'] ?? 1)-$defenseBasis['vit'];
         $pokemon['derived']['specialDefense']+=($optional ? ($pokemon['stats']['vit'] ?? 1)-$defenseBasis['ins'] : ($pokemon['stats']['ins'] ?? 1)-$defenseBasis['vit']);
     }
-    return $pokemon;
+    return pokelar_battle_closeout_stats($state,$pokemon);
 }
 
 function pokelar_battle_apply_ability_trait(PDO $pdo, array &$state, array $recipient, array $pokemon, string $stat,
@@ -1052,6 +1056,9 @@ function pokelar_battle_apply_trait(array &$state, array $recipient, array $poke
     if (abs($total) > abs($current)) {
         $state['statEffects'][$key][$stat][$direction] = array_replace($record,['amount'=>$total,'source'=>$label]);
     }
+    if ($amount<0 && abs($total)>abs($current) && !empty($recipient['pokemonId'])) {
+        $state['closeout'][$recipient['pokemonId']]['loweredRound']=$state['round'] ?? 0;
+    }
     if ($amount < 0 && in_array($stat,['str','dex','vit','spe','ins'],true)) {
         if (pokelar_battle_has_ability($pokemon,'defiant','agonismo')) $state['combatEffects'][$key]['defiant'] = true;
         if ($hostile && pokelar_battle_has_ability($pokemon,'competitive','tenacia')) $state['combatEffects'][$key]['competitive'] = true;
@@ -1079,7 +1086,7 @@ function pokelar_battle_combat_type(array $state, string $key, array $pokemon): 
             }
         }
     }
-    if ($newType) $pokemon['types'] = $newType;
+    if ($newType || ($newType==='' && !empty($state['moveTypeChanges'][$pokemon['dbId'] ?? 0]['allowTypeless']))) $pokemon['types'] = $newType;
     $terrainType = pokelar_battle_terrain_type($state);
     if ($terrainType && pokelar_battle_has_ability($pokemon,'mimicry','mimetismo')) {
         $types = preg_split('/[\s\/,;|]+/u',(string) ($pokemon['types'] ?? ''),-1,PREG_SPLIT_NO_EMPTY);

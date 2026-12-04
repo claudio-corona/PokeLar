@@ -71,7 +71,7 @@ function pokelar_battle_move_mechanics(?string $json): ?array
             'weatherAccuracy','terrainMoveType','terrainReaction','damageReceivedThisTurn','initiativePlacement','leechSeed','redirectToAlly','phaseSix'];
         static $v5;
         $v5 ??= json_decode(file_get_contents(__DIR__.'/battle-v5-contracts.json'),true,flags:JSON_THROW_ON_ERROR);
-        $kinds = [...$kinds,...array_keys($v5),...POKELAR_MOVE_EXTENSION_KINDS,...POKELAR_CATALOG_MOVE_KINDS];
+        $kinds = [...$kinds,...array_keys($v5),...POKELAR_MOVE_EXTENSION_KINDS,...POKELAR_CATALOG_MOVE_KINDS,...POKELAR_CLOSEOUT_MOVE_KINDS];
         $extensionKinds=[];
         static $v6;
         $v6 ??= json_decode(file_get_contents(__DIR__.'/battle-v6-contracts.json'),true,flags:JSON_THROW_ON_ERROR);
@@ -89,6 +89,11 @@ function pokelar_battle_move_mechanics(?string $json): ?array
             if (in_array($rule['kind'],POKELAR_CATALOG_MOVE_KINDS,true)) {
                 if (isset($extensionKinds[$rule['kind']])) throw new DomainException('Meccanica del catalogo duplicata.');
                 pokelar_battle_validate_catalog_move($rule);
+                $extensionKinds[$rule['kind']]=true;
+            }
+            if (in_array($rule['kind'],POKELAR_CLOSEOUT_MOVE_KINDS,true)) {
+                if (isset($extensionKinds[$rule['kind']])) throw new DomainException('Meccanica del completamento duplicata.');
+                pokelar_battle_validate_closeout($rule);
                 $extensionKinds[$rule['kind']]=true;
             }
             if (isset($v5[$rule['kind']])) {

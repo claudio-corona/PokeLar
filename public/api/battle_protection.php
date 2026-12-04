@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 function pokelar_battle_bypasses_protection(array $attacker, array $move, array $rules, bool $hostile): bool
 {
+    if (pokelar_battle_closeout_mode($rules,'immunityBypass')==='all' || pokelar_battle_closeout_mode($rules,'closeoutHit')==='futureSight') return true;
     if (pokelar_battle_has_move_property($rules,'sonora','sound','sound-based')) return true;
     $charge=pokelar_battle_mechanics($rules,'charge')[0] ?? [];
     if (!empty($move['chargeRelease']) && !empty($charge['ignoreProtection'])) return true;
