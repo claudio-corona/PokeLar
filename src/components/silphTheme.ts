@@ -11,3 +11,4 @@ export const silphRadioAction = 'inline-flex cursor-pointer items-center justify
 export const silphTransferSummary = 'rounded-xl border border-slate-800 bg-slate-950/80 p-2.5';
 export const silphTransferNotice = 'space-y-1 rounded-xl border border-cyan-500/30 bg-cyan-950/30 p-2.5 font-mono text-[11px] text-cyan-200';
 export const silphClose = 'flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-slate-800 text-slate-400 transition-colors hover:bg-slate-700 hover:text-slate-100 disabled:opacity-50';
+export const silphCompactAction = 'inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-md border border-cyan-500/40 bg-cyan-950/70 px-2 py-0.5 font-mono text-[9px] font-bold text-cyan-300 transition-colors hover:border-cyan-400 hover:bg-cyan-900/80 disabled:cursor-not-allowed disabled:opacity-50';

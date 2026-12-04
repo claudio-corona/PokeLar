@@ -91,7 +91,7 @@ import { CameraTouchScreen } from './touchscreen/CameraTouchScreen';
 import { SpettrosondaTouchScreen } from './touchscreen/SpettrosondaTouchScreen';
 import { ComTouchScreen } from './touchscreen/ComTouchScreen';
 import { ArchiveTouchScreen } from './touchscreen/ArchiveTouchScreen';
-import { PokemonHeldSlot } from './HeldInventory';
+import { PokemonHeldShortcut, PokemonHeldSlot } from './HeldInventory';
 import { BorsaTouchScreen } from './touchscreen/BorsaTouchScreen';
 import { StatusTouchScreen } from './touchscreen/StatusTouchScreen';
 import { RocketTouchScreen } from './touchscreen/RocketTouchScreen';
@@ -367,7 +367,7 @@ export function PokelarChassis({
   // Selected tab for Pokémon card in view ('vitals' | 'moves' | 'stats' | 'abilities')
   const [progression, setProgression] = useState<{ name: string; id?: number; megaForm?: number }>();
   const [opposingDefense,setOpposingDefense] = useState<{ physical: string; special: string }>({physical:'',special:''});
-  const [pokemonCardTab, setPokemonCardTab] = useState<Record<string, 'moves' | 'stats' | 'abilities' | 'vitals'>>({});
+  const [pokemonCardTab, setPokemonCardTab] = useState<Record<string, 'moves' | 'stats' | 'abilities' | 'vitals' | 'held'>>({});
   // Track live inline dice roll results for moves
   const [lastInlineRoll, setLastInlineRoll] = useState<Record<string, { dice: number[]; successes: number; label: string }>>({});
   const savingVitals = useRef(new Set<number>());
@@ -1467,6 +1467,7 @@ export function PokelarChassis({
                           };
                           const knownMoves = (pkmn.moves ?? []).filter((move) => move.isLearned !== false);
                           const currentTab = pokemonCardTab[pkmn.id] || 'stats';
+                          const openHeldTab = () => setPokemonCardTab((prev) => ({ ...prev, [pkmn.id]: 'held' }));
                           const hpPercent = pkmn.hpPercent ?? 100;
                           const spriteUrl = getPokemonSpriteUrl(pkmn.dexNumber || pkmn.species || pkmn.name);
                           const canEnterPokelar = isPorygonEvolution(pkmn);
@@ -1550,22 +1551,25 @@ export function PokelarChassis({
                                           </span>
                                         )}
                                       </div>
-                                      <div className="text-[10px] text-slate-400 font-mono mt-0.5 truncate">
-                                        <span>{pkmn.species}</span>
-                                        <span className="mx-1">·</span>
-                                        <span className="text-cyan-400">{pkmn.types}</span>
-                                        {pkmn.nature && (
-                                          <>
-                                            <span className="mx-1">·</span>
-                                            <span className="text-amber-300">{findPokemonNature(pkmn.nature, masterNatures)?.name ?? pkmn.nature}</span>
-                                          </>
-                                        )}
-                                        {isInsidePokelar && (
-                                          <>
-                                            <span className="mx-1">·</span>
-                                            <span className="text-cyan-300 font-semibold">Nel PokéLar</span>
-                                          </>
-                                        )}
+                                      <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[10px] font-mono text-slate-400">
+                                        <div className="min-w-0 truncate">
+                                          <span>{pkmn.species}</span>
+                                          <span className="mx-1">·</span>
+                                          <span className="text-cyan-400">{pkmn.types}</span>
+                                          {pkmn.nature && (
+                                            <>
+                                              <span className="mx-1">·</span>
+                                              <span className="text-amber-300">{findPokemonNature(pkmn.nature, masterNatures)?.name ?? pkmn.nature}</span>
+                                            </>
+                                          )}
+                                          {isInsidePokelar && (
+                                            <>
+                                              <span className="mx-1">·</span>
+                                              <span className="text-cyan-300 font-semibold">Nel PokéLar</span>
+                                            </>
+                                          )}
+                                        </div>
+                                        <PokemonHeldShortcut pokemon={pkmn} onOpen={openHeldTab} />
                                       </div>
                                     </div>
 
@@ -1590,8 +1594,6 @@ export function PokelarChassis({
                                         </button>
                                       </div>
                                     </div>
-
-                                  <PokemonHeldSlot pokemon={pkmn} items={borsaItems ?? []} onChanged={() => (onRefreshTrainerStatus ?? onRefreshBorsa)?.()} />
 
                                   {/* Parametri vitali e salvataggio */}
                                   {(() => {
@@ -1714,7 +1716,7 @@ export function PokelarChassis({
                               </div>
 
                               {/* Card Tabs: Statistiche | Mosse (D6) | Abilità | Vitals */}
-                              <div className="flex items-center gap-1 border-b border-slate-800 pb-1 text-[10px] font-mono overflow-x-auto">
+                              <div className="flex flex-wrap items-center gap-1 border-b border-slate-800 pb-1 font-mono text-[10px]">
                                 <button
                                   onClick={() => setPokemonCardTab((prev) => ({ ...prev, [pkmn.id]: 'stats' }))}
                                   className={`px-2 py-0.5 rounded transition-colors whitespace-nowrap ${
@@ -1759,6 +1761,10 @@ export function PokelarChassis({
                                   onClick={() => setProgression({name:pkmn.nickname || pkmn.name,id:pkmn.dbId})}>
                                   Allenamento · {pkmn.trainingPoints ?? 0} TP{Object.values(pkmn.pendingProgression ?? {}).some(Boolean) && ' · Punti da distribuire'}
                                 </button>}
+                                <button type="button" aria-pressed={currentTab === 'held'} onClick={openHeldTab}
+                                  className="whitespace-nowrap rounded border border-transparent px-2 py-0.5 text-slate-400 transition-colors hover:text-slate-200 aria-pressed:border-cyan-500/40 aria-pressed:bg-cyan-950 aria-pressed:font-bold aria-pressed:text-cyan-300">
+                                  Strumento tenuto
+                                </button>
                               </div>
 
                               {pkmn.megaSummary && <MegaSheetRequirements summary={pkmn.megaSummary}
@@ -1767,6 +1773,9 @@ export function PokelarChassis({
                               {pkmn.disobedience && pkmn.disobedience !== 'none' && <p className="rounded-lg border border-amber-500/30 bg-amber-950/40 p-2 text-xs text-amber-200">
                                 Disobbedienza {pkmn.disobedience === 'low' ? 'bassa' : 'alta'} · da risolvere con il Master prima dell’azione.
                               </p>}
+
+                              {currentTab === 'held' && <PokemonHeldSlot pokemon={pkmn} items={borsaItems ?? []}
+                                onChanged={() => (onRefreshTrainerStatus ?? onRefreshBorsa)?.()} />}
 
                               {/* TAB 1: MOVES & DIRECT D6 ROLLS (Collegato a Enciclopedia Mosse IT) */}
                               {currentTab === 'moves' && (() => {
