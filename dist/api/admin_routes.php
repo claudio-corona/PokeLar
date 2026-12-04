@@ -326,6 +326,7 @@ function pokelar_admin_fetch_single_pokemon(PDO $pdo, int $tpId, array $battleFo
         'loyalty' => $pr['loyalty'] === '' ? null : $pr['loyalty'],
         'hungerPercent' => $pr['hunger_percent'] !== null ? (int) $pr['hunger_percent'] : null,
         'happinessPercent' => $pr['happiness_percent'] !== null ? (int) $pr['happiness_percent'] : null,
+        ...pokelar_pokeball_fields($pdo,$pr),
         'heldItemId' => $pr['held_item_id'] !== null ? (int) $pr['held_item_id'] : null,
         'heldItemName' => $pr['held_item_name'] ?: null,
         'heldInventoryId' => $pr['held_inventory_id'] !== null ? (int) $pr['held_inventory_id'] : null,
@@ -1170,6 +1171,10 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
                 pokelar_json_encode_nullable($automatic ? $body['progression'] : null),
             ]);
             $tpId = (int) $pdo->lastInsertId();
+            if (array_key_exists('pokeballItemId',$body)) {
+                $ball = pokelar_pokeball_catalog_item($pdo,$body['pokeballItemId']);
+                $pdo->prepare('UPDATE trainer_pokemon SET pokeball_item_id=? WHERE id=?')->execute([$ball['id'] ?? null,$tpId]);
+            }
             pokelar_admin_save_pokemon_children($pdo, $tpId, $body);
             pokelar_battle_save_profile($pdo, $tpId, $body);
             $pdo->commit();
@@ -1295,6 +1300,10 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
                 array_key_exists('masterNotes', $body) ? ($body['masterNotes'] ?: null) : $row['master_notes'],
                 $tpId,
             ]);
+            if (array_key_exists('pokeballItemId',$body)) {
+                $ball = pokelar_pokeball_catalog_item($pdo,$body['pokeballItemId']);
+                $pdo->prepare('UPDATE trainer_pokemon SET pokeball_item_id=? WHERE id=?')->execute([$ball['id'] ?? null,$tpId]);
+            }
             pokelar_admin_save_pokemon_children($pdo, $tpId, $body);
             pokelar_battle_save_profile($pdo, $tpId, $body);
             $pdo->commit();

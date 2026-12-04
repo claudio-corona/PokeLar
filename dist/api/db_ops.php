@@ -9,6 +9,36 @@ require_once __DIR__ . '/battle_move_profiles.php';
  * Tutte le query usano esclusivamente prepared statements PDO.
  */
 
+function pokelar_is_pokeball(array $item): bool
+{
+    return in_array(pokelar_slug((string)($item['category'] ?? '')),['pokeballs','poke-balls','poke-ball','pokeball','sfere-poke'],true) ||
+        (pokelar_slug((string)($item['category'] ?? '')) === 'customized' &&
+            preg_match('/(?:^|-)ball$/D',(string)($item['slug'] ?? '')) === 1);
+}
+
+function pokelar_pokeball_catalog_item(PDO $pdo, mixed $id): ?array
+{
+    if ($id === null) return null;
+    if (!is_int($id) || $id <= 0) throw new DomainException('Seleziona una Poké Ball del catalogo.');
+    $query = $pdo->prepare('SELECT id,name,slug,category,image_url FROM items WHERE id=?');
+    $query->execute([$id]);
+    $item = $query->fetch();
+    if (!$item || !pokelar_is_pokeball($item)) throw new DomainException('Seleziona una Poké Ball del catalogo.');
+    return $item;
+}
+
+function pokelar_pokeball_fields(PDO $pdo, array $pokemon): array
+{
+    $id = isset($pokemon['pokeball_item_id']) ? (int)$pokemon['pokeball_item_id'] : null;
+    $item = null;
+    if ($id !== null) {
+        $query = $pdo->prepare('SELECT name,image_url FROM items WHERE id=?');
+        $query->execute([$id]);
+        $item = $query->fetch();
+    }
+    return ['pokeballItemId'=>$id,'pokeballName'=>$item['name'] ?? null,'pokeballImageUrl'=>$item['image_url'] ?? null];
+}
+
 function pokelar_json_encode_nullable(mixed $val): ?string
 {
     if ($val === null) {
@@ -330,6 +360,7 @@ function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, 
         'dbId' => (int) $r['id'],
         'name' => (string) $r['name'],
         'category' => (string) $r['category'],
+        'isPokeball' => pokelar_is_pokeball($r),
         'description' => (string) ($r['description'] ?? ''),
         'effect' => (string) ($r['effect'] ?? ''),
         'cost' => $r['cost'] ?: null,
@@ -1143,6 +1174,7 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMas
             'loyalty' => $pr['loyalty'] === null ? null : ($pr['loyalty'] === '' ? null : $pr['loyalty']),
             'hungerPercent' => $pr['hunger_percent'] !== null ? (int) $pr['hunger_percent'] : null,
             'happinessPercent' => $pr['happiness_percent'] !== null ? (int) $pr['happiness_percent'] : null,
+            ...pokelar_pokeball_fields($pdo,$pr),
             'heldItemId' => $pr['held_item_id'] !== null ? (int) $pr['held_item_id'] : null,
             'heldItemName' => $pr['held_item_name'] ?: null,
             'heldInventoryId' => $pr['held_inventory_id'] !== null ? (int) $pr['held_inventory_id'] : null,

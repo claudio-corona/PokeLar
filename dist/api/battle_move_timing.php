@@ -4,7 +4,7 @@ declare(strict_types=1);
 // These helpers extend the existing action ledger; they do not advance turns.
 function pokelar_battle_chain_context(array $state,string $key,array $move,array $targets): array
 {
-    $token = implode(':',[$state['round'],$state['turnSequence'] ?? 0,$move['id'],implode(',',$targets)]);
+    $token = implode(':',[$state['round'],$state['turnSequence'] ?? 0,$move['id'],empty($move['randomEnemyTarget']) ? implode(',',$targets) : '']);
     $chain = $state['combatEffects'][$key]['moveChains'][$token] ?? [];
     return ['chainKey'=>$token,'repeatAttempt'=>($chain['attempts'] ?? 0)+1,'priorSuccessfulHits'=>$chain['hits'] ?? 0];
 }

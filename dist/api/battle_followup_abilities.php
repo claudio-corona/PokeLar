@@ -11,28 +11,18 @@ function pokelar_battle_offer_dance(PDO $pdo, array &$state, array $pending): vo
             ($state['combatEffects'][$key]['danceRound'] ?? null) === $state['round']) continue;
         $participant = $state['participants'][$key];
         $options = ['skip'=>'Rinuncia'];
-        $targets = [];
-        foreach ($state['participants'] as $candidate) {
-            if (empty($candidate['active']) || empty($candidate['pokemonId'])) continue;
-            $pokemon = pokelar_battle_card($pdo,$state,$candidate['pokemonId']);
-            if (($pokemon['hpCurrent'] ?? 0) <= 0) continue;
-            try {
-                pokelar_battle_validate_move_targets($state,$participant,[$candidate['key']],(string) ($rules['target'] ?? ''));
-            } catch (DomainException) {
-                continue;
-            }
-            $targets[] = $candidate['key'];
-            $options[$candidate['key']] = $candidate['name'];
-        }
+        $mode = pokelar_battle_target_mode((string)($rules['target'] ?? ''),(string)($rules['slug'] ?? ''));
+        $targets = pokelar_battle_target_candidates($pdo,$state,$participant,$rules,$mode);
+        $targets = array_values(array_filter($targets,static fn(string $target): bool =>
+            (pokelar_battle_vitals($pdo,$state['participants'][$target],false,$state)['hpCurrent'] ?? 0) > 0));
         if (!$targets) continue;
-        $targetRule = pokelar_slug((string) ($rules['target'] ?? ''));
-        if (str_starts_with($targetRule,'un-nemico-casuale')) {
-            $options = ['skip'=>'Rinuncia','random'=>'Scegli un nemico casuale'];
+        if ($mode === 'area') {
+            $card = pokelar_battle_card($pdo,$state,$participant['pokemonId']);
+            $targets = pokelar_battle_area_targets($state,$participant,$targets,(int)($card['derived']['targetLimit'] ?? 1));
         }
-        if (count($targets) > 1 && (str_starts_with($targetRule,'tutti-') ||
-            in_array($targetRule,['chi-la-usa-e-gli-alleati-a-portata','alleati-a-portata','area'],true))) {
-            $options = ['skip'=>'Rinuncia','all'=>'Tutti i bersagli a portata'];
-        }
+        if ($mode === 'randomEnemy') $options['random'] = 'Sorteggia un nemico';
+        elseif (in_array($mode,['area','enemies','allies','selfAndAllies'],true)) $options['all'] = 'Bersagli a portata';
+        else foreach ($targets as $target) $options[$target] = $state['participants'][$target]['name'];
         $state['combatEffects'][$key]['danceRound'] = $state['round'];
         $state['combatEffects'][$key]['dance'] = [
             'options'=>$options,'targets'=>$targets,'move'=>$move,'roll'=>$pending['roll'],'name'=>$rules['name_it'],
