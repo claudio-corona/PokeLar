@@ -1619,7 +1619,7 @@ function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $p
                     $targets = [$draw];
                     $move['randomEnemyTarget'] = true;
                 } elseif ($targetMode === 'enemies') {
-                    $targets = $candidates;
+                    if (array_diff($targets,$candidates)) throw new DomainException('Seleziona solo nemici a portata.');
                 } else {
                     $required = pokelar_battle_area_targets($state,$participant,$candidates,$limit);
                     $enemyCount = static fn(array $keys): int => count(array_filter($keys,static fn(string $id): bool => $state['participants'][$id]['team'] !== $participant['team']));
@@ -1648,7 +1648,7 @@ function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $p
             }
         }
         $label .= ' · ' . $move['name'];
-        if ($kind === 'move' && $targetMode !== 'enemies' && isset($pokemon['derived']['targetLimit']) && count($targets)>$pokemon['derived']['targetLimit']) {
+        if ($kind === 'move' && isset($pokemon['derived']['targetLimit']) && count($targets)>$pokemon['derived']['targetLimit']) {
             throw new DomainException('Limite di bersagli del Pokémon superato.');
         }
     }

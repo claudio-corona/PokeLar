@@ -40,6 +40,10 @@ function pokelar_battle_apply_dance(PDO $pdo, array &$state, array $participant,
     }
     if ($choice === 'random') $choice = $dance['targets'][array_rand($dance['targets'])];
     $targets = $choice === 'all' ? $dance['targets'] : [$choice];
+    $rules = pokelar_battle_move_rules($pdo,$dance['move']);
+    if (pokelar_battle_target_mode((string)($rules['target'] ?? ''),(string)($rules['slug'] ?? '')) === 'enemies') {
+        $targets = array_slice($targets,0,(int)($pokemon['derived']['targetLimit'] ?? 1));
+    }
     foreach ($targets as $target) {
         $member = $state['participants'][$target];
         $card = pokelar_battle_card($pdo,$state,$member['pokemonId']);
@@ -49,7 +53,6 @@ function pokelar_battle_apply_dance(PDO $pdo, array &$state, array $participant,
     foreach (['sheerForce','defeatist','abilityCannotEvade','abilityCannotEvadeTargets','targetAccuracyPenalties','chargedAbility'] as $effect) {
         unset($move[$effect]);
     }
-    $rules = pokelar_battle_move_rules($pdo,$move);
     $effective = pokelar_battle_effective_move($state,$move,$rules,$pokemon);
     $targets = pokelar_battle_redirect_targets($pdo,$state,$participant,$effective,$rules,$targets,$pokemon);
     $roll = pokelar_battle_roll(['mode'=>'successes','successes'=>pokelar_battle_effective_successes($dance['roll']),
