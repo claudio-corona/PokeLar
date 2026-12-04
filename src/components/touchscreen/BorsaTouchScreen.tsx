@@ -600,7 +600,7 @@ export function BorsaTouchScreen({
             onClick={handleManualRefresh}
             disabled={isRefreshing}
             title="Ricarica inventario"
-            className={silphCompactAction}
+            className="p-1 rounded bg-slate-900 text-emerald-400 hover:text-emerald-300 border border-slate-800 hover:border-emerald-500/40 text-[10px] flex items-center gap-1 font-mono transition-colors disabled:opacity-50 cursor-pointer"
           >
             <RefreshCw className={`w-3 h-3 ${isRefreshing ? 'animate-spin' : ''}`} />
             <span className="hidden sm:inline">Aggiorna</span>
@@ -611,7 +611,7 @@ export function BorsaTouchScreen({
               pokelarAudio.playClick();
               onBack();
             }}
-            className={silphCompactAction}
+            className="p-1 rounded bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-800 text-[10px] flex items-center gap-1 font-mono transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-3 h-3" />
             <span>Indietro</span>
@@ -669,7 +669,7 @@ export function BorsaTouchScreen({
                 pokelarAudio.playClick();
                 void onSignIn?.();
               }}
-              className={silphCompactAction}
+              className="px-4 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-bold text-xs rounded-lg shadow-md flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer font-mono"
             >
               <Lock className="w-3.5 h-3.5" />
               <span>Accedi con Google</span>
@@ -731,7 +731,7 @@ export function BorsaTouchScreen({
               pokelarAudio.playClick();
               setCatalogModalOpen(true);
             }}
-            className={silphCompactAction}
+            className="text-[10px] text-cyan-300 hover:text-cyan-200 bg-cyan-950/50 hover:bg-cyan-900/50 border border-cyan-500/40 hover:border-cyan-400 px-2 py-0.5 rounded flex items-center gap-1 font-mono cursor-pointer transition-colors"
             title="Visualizza l'Enciclopedia degli Strumenti in italiano"
           >
             <BookOpen className="w-3 h-3 text-cyan-400" />
@@ -994,14 +994,14 @@ export function BorsaTouchScreen({
                           <button
                             disabled={(item.availableQuantity ?? item.quantity) < 1}
                             onClick={() => handleAdjustQuantity(item.id, -1)}
-                            className={silphCompactAction}
+                            className="flex size-5 cursor-pointer items-center justify-center rounded border border-slate-800 bg-slate-950 text-slate-400 transition-colors hover:bg-slate-800 hover:text-slate-200 disabled:opacity-50"
                             title={isHealing ? 'Rimuovi 1 flacone' : 'Consuma 1 unità'}
                           >
                             <Minus className="size-3" />
                           </button>
                           <button
                             onClick={() => handleAdjustQuantity(item.id, 1)}
-                            className={silphCompactAction}
+                            className="flex size-5 cursor-pointer items-center justify-center rounded border border-slate-800 bg-slate-950 text-slate-400 transition-colors hover:bg-slate-800 hover:text-slate-200"
                             title={isHealing ? 'Aggiungi 1 flacone' : 'Aggiungi 1 unità'}
                           >
                             <Plus className="size-3" />
@@ -1164,7 +1164,7 @@ export function BorsaTouchScreen({
                   pokelarAudio.playClick();
                   setCatalogModalOpen(false);
                 }}
-                className={silphCompactAction}
+                className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-slate-100 flex items-center justify-center cursor-pointer transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1250,7 +1250,7 @@ export function BorsaTouchScreen({
                               pokelarAudio.playClick();
                               setAddModalItem(entry);
                             }}
-                            className={`${silphCompactAction} border-emerald-500/40 bg-emerald-600/20 text-emerald-300 hover:border-emerald-400 hover:bg-emerald-600/35`}
+                            className="min-h-[36px] px-2.5 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-300 border border-emerald-500/40 text-[11px] font-mono font-bold flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap shrink-0"
                             title="Aggiungi in Borsa e salva su MariaDB"
                           >
                             <Plus className="w-3.5 h-3.5" />
@@ -1293,7 +1293,7 @@ export function BorsaTouchScreen({
                   pokelarAudio.playClick();
                   setCatalogModalOpen(false);
                 }}
-                className={silphCompactAction}
+                className="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-bold cursor-pointer transition-colors"
               >
                 Chiudi
               </button>
@@ -1369,14 +1369,14 @@ export function BorsaTouchScreen({
             </div>
             <div className="flex items-center gap-2">
               <button type="button" aria-label="Diminuisci quantità" disabled={transferQty <= 1 || isTransferring} onClick={() => setTransferQty((q) => Math.max(1, q - 1))}
-                className={silphCompactAction}><Minus className="h-3.5 w-3.5" /></button>
+                className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800 disabled:opacity-40"><Minus className="h-3.5 w-3.5" /></button>
               <div className="flex items-center font-mono text-sm font-bold text-cyan-300">
                 <span aria-hidden="true">x</span><input id="inventory-transfer-qty" type="number" min={1} max={maximum} value={transferQty}
                   className="w-9 bg-transparent text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
                   disabled={isTransferring} onChange={(event) => setTransferQty(Math.min(maximum, Math.max(1, Math.trunc(Number(event.target.value)))))} />
               </div>
               <button type="button" aria-label="Aumenta quantità" disabled={transferQty >= maximum || isTransferring} onClick={() => setTransferQty((q) => Math.min(maximum, q + 1))}
-                className={silphCompactAction}><Plus className="h-3.5 w-3.5" /></button>
+                className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800 disabled:opacity-40"><Plus className="h-3.5 w-3.5" /></button>
             </div>
           </div>}
           <fieldset className="space-y-2">

@@ -1,4 +1,3 @@
-import { silphCompactAction } from './silphTheme';
 import { Sparkles } from 'lucide-react';
 import type { MegaSummary } from '../types/pokelar';
 
@@ -11,7 +10,7 @@ export function MegaSheetRequirements({summary, configure}: {summary: MegaSummar
       <strong>{form.name}</strong>
       <p>{form.stoneName} · {form.stoneEquipped ? 'Equipaggiata' : 'Da equipaggiare dall’inventario'}</p>
       <p>{form.profileStatus}</p>
-      {configure && <button type="button" className={silphCompactAction}
+      {configure && <button type="button" className="rounded border border-cyan-500/40 px-2 py-1 text-cyan-200"
         onClick={() => configure(form.id)}>Configura {form.name}</button>}
     </li>)}</ul>
   </section>;

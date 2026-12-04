@@ -3,7 +3,7 @@ import { SilphDialog, SilphTransferChoice, SilphTransferDialog } from './SilphTr
 import { useRef, useState, cloneElement, isValidElement, type ReactNode } from 'react';
 import { apiRequest } from '../services/apiClient';
 import {masterField} from './MasterRecordFields';
-import {silphCompactAction, silphPanel, silphSecondary} from './silphTheme';
+import {silphCompactAction, silphMasterAction, silphPanel} from './silphTheme';
 import heldContracts from '../../public/api/item-held-contracts.json';
 import type { BorsaItem, HeldEquipment } from '../types/pokelar';
 import { resolveMergedItemImageUrl } from '../services/pokeApiItemService';
@@ -29,7 +29,7 @@ const pokemonOnly = (e: Effect) => (e.type==='campaignTrait' && ['defense','spec
 
 const editorField = masterField + ' min-w-0 [color-scheme:dark] [&_option]:bg-slate-950 [&_option]:text-slate-100 [&_option:disabled]:text-slate-400 [&_optgroup]:bg-slate-950 [&_optgroup]:text-cyan-200';
 const editorCheck = '[color-scheme:dark] h-4 w-4 shrink-0 rounded border-slate-600 bg-slate-950 accent-cyan-400 focus:ring-2 focus:ring-cyan-400';
-const editorRemove = silphSecondary + ' shrink-0 text-rose-200 hover:border-rose-400/60 hover:text-rose-100';
+const editorRemove = silphMasterAction + ' shrink-0 text-rose-200 hover:border-rose-400/60 hover:text-rose-100';
 const effectGroups: {label:string; kinds:Kind[]}[] = [
   {label:'Cure',kinds:['healing','healingUnits','will','revive']},
   {label:'Attributi',kinds:['campaignTrait','permanentTrait']},
@@ -112,7 +112,7 @@ export function ItemEffectEditor({ value, change }: { value?: ItemProfile | null
         {effect.type==='permanentTrait' && <p className="mt-2 text-xs text-slate-300">Richiede punti disponibili e limiti validi nella progressione.</p>}
         {effect.type==='campaignFlag' && <p className="mt-2 text-xs text-slate-300">Promemoria per il Master: allontana i Pokémon selvatici per 8 ore di campagna.</p>}
       </section>)}
-      <button type="button" className={silphSecondary} onClick={()=>update([...effects,{type:'manual',note:'Effetto da configurare con il Master.'}])}><Plus size={14} /> Aggiungi effetto</button>
+      <button type="button" className={silphMasterAction} onClick={()=>update([...effects,{type:'manual',note:'Effetto da configurare con il Master.'}])}><Plus size={14} /> Aggiungi effetto</button>
     </>}
   </fieldset>;
 }
@@ -277,15 +277,21 @@ export function InventoryItemSummary({item, effectText, detailed = false}: {item
     ...(item.useProfile?.rule === 'rareCandy' ? ['Bonus Caramella Rara'] : []),
   ];
   const effect = effectText?.trim() || item.medicine?.note?.trim() || (!detailed ? [...new Set(profileLabels)].join(' · ') : '');
+  const normalize = (text?: string) => text?.trim().toLocaleLowerCase('it').replace(/[.!?]+$/, '').replace(/\s+/g,' ') ?? '';
+  const description = normalize(item.description);
+  const rest = effects.find(entry => entry.requiresRest);
+  const usesMaster = effects.some(entry => entry.type === 'manual' || entry.type === 'campaignFlag');
   const usages = [
-    ...(special ? ['Equipaggiamento per la Megaevoluzione'] : item.equipmentKind === 'held' ? ['Strumento tenuto'] : []),
-    ...(!special && (item.useProfile || item.medicine) ?
-      [effects.some(effect => effect.type === 'trait') ? 'Battle Organizer' : `Dalla Borsa · ${item.useAction ?? 'Usa'}`] : []),
-  ];
+    ...(special ? ['Equipaggiamento per la Megaevoluzione'] : []),
+    ...((item.heldEffects ?? []).length ? ['Si attiva mentre è tenuto'] : []),
+    ...(effects.some(entry => entry.type === 'trait') ? ['Utilizzabile soltanto in combattimento'] : []),
+    ...(rest ? [rest.delayHours === 1 ? 'Richiede un’ora di riposo' : 'Richiede riposo'] : []),
+    ...(usesMaster ? ['Richiede una decisione del Master'] : []),
+  ].filter(note => ![description, normalize(effect)].some(text => text.includes(normalize(note))));
   return <div className="space-y-0.5 text-[11px] leading-relaxed text-slate-300">
     {item.description && <p>{item.description}</p>}
-    {effect && effect !== item.description?.trim() && <p><span className="font-semibold text-cyan-300">Effetto</span> · {effect}</p>}
-    {!detailed && usages.length > 0 && <p><span className="font-semibold text-cyan-300">Utilizzo</span> · {usages.join(' / ')}</p>}
+    {effect && !description.includes(normalize(effect)) && <p><span className="font-semibold text-cyan-300">Effetto</span> · {effect}</p>}
+    {!detailed && usages.length > 0 && <p className="text-slate-400">{usages.join(' · ')}</p>}
     {Boolean(item.equippedTo?.length) && <p className="text-slate-400">Equipaggiato da {item.equippedTo?.map(entry => entry.name).join(' · ')}</p>}
   </div>;
 }
@@ -359,7 +365,7 @@ export function HeldEffectEditor({value,change}:{value?:Definition|null;change:(
     </section>)}
     <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
       <EditorField label="Effetto mentre tenuto"><select className={editorField} value={kind} onChange={event=>setKind(event.target.value)}>{heldGroups.map(group=><optgroup key={group.label} label={group.label}>{group.kinds.map(key=><option key={key} value={key}>{heldNames[key]}</option>)}</optgroup>)}</select></EditorField>
-      <button type="button" className={silphSecondary} onClick={()=>update([...rows,{...heldDefaults[kind]}])}><Plus size={14} /> Aggiungi effetto tenuto</button>
+      <button type="button" className={silphMasterAction} onClick={()=>update([...rows,{...heldDefaults[kind]}])}><Plus size={14} /> Aggiungi effetto tenuto</button>
     </div>
     <p className="text-xs leading-5 text-slate-300">Le scelte di mossa e parametro si risolvono sul portatore nel pannello Combattimenti. Nessun consumo per i bonus passivi. I vincoli non modificabili sono preservati.</p>
   </fieldset>;

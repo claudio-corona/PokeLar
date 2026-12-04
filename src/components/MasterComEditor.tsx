@@ -4,7 +4,7 @@ import { deleteAdminComMessage, fetchComMessagesFromDb, sendAdminComMessage } fr
 import type { AdminTrainerListRow, ComMessageEntry } from '../types/pokelar';
 import { ComMessageList } from './ComMessageList';
 import { masterField } from './MasterRecordFields';
-import { silphPanel, silphAction, silphSecondary } from './silphTheme';
+import { silphMasterAction, silphPanel } from './silphTheme';
 
 export function MasterComEditor({ trainers }: { trainers: AdminTrainerListRow[] }) {
   const [sender, setSender] = useState('');
@@ -96,15 +96,15 @@ export function MasterComEditor({ trainers }: { trainers: AdminTrainerListRow[] 
       <label className="block text-sm">Messaggio
         <textarea className={masterField} rows={4} maxLength={4000} value={message} onChange={(event) => setMessage(event.target.value)} disabled={sending} />
       </label>
-      <button type="submit" className={silphAction} disabled={busy || !message.trim() || !recipients.length}>
+      <button type="submit" className={silphMasterAction} disabled={busy || !message.trim() || !recipients.length}>
         <Send size={15} className="mr-1 inline" /> Invia messaggio
       </button>
     </form>
     <section className="min-w-0 space-y-2">
       <div className="flex flex-wrap gap-2">
-        {(['Tutti', 'Per Campo Base'] as const).map((tab) => <button type="button" className={silphSecondary} key={tab}
+        {(['Tutti', 'Per Campo Base'] as const).map((tab) => <button type="button" className={silphMasterAction} key={tab}
           aria-pressed={tab === filter} onClick={() => setFilter(tab)}>{tab}</button>)}
-        <button type="button" className={silphSecondary} disabled={busy} onClick={() => { setError(''); void refresh(); }}>
+        <button type="button" className={silphMasterAction} disabled={busy} onClick={() => { setError(''); void refresh(); }}>
           <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> Aggiorna
         </button>
       </div>

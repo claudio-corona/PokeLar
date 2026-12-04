@@ -1,4 +1,3 @@
-import { silphCompactAction } from '../silphTheme';
 import { useState, useEffect } from 'react';
 import {
   MapPin,
@@ -414,7 +413,7 @@ export function MapRadarTouchScreen({
                         pokelarAudio.playClick();
                         onSignIn();
                       }}
-                      className={silphCompactAction}
+                      className="px-3.5 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold text-xs rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1.5 shadow"
                     >
                       <Lock className="w-3.5 h-3.5" />
                       <span>Accedi con Google</span>

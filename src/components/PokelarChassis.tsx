@@ -8,7 +8,7 @@ import { BattlePlayer } from './battle/BattlePlayer';
 import { AbilityDetails, pokemonAbilityDetails } from './AbilityDetails';
 import type { Battle } from './battle/battleModel';
 import { apiRequest } from '../services/apiClient';
-import { silphCompactAction, silphDialogSurface, silphOverlay, silphRadioAction, silphTransferSummary } from './silphTheme';
+import { silphDialogSurface, silphOverlay, silphRadioAction, silphTransferSummary } from './silphTheme';
 import { ProgressionPanel } from './ProgressionPanel';
 import { canonicalSkill, pokemonSkillGroups, skillBaseAttributes, skillLabel, skillValue } from '../data/pokeroleSkills';
 import { useState, useEffect, useRef, useCallback } from 'react';
@@ -103,6 +103,8 @@ import {
 } from '../services/cloudDbClient';
 import { getBackendSessionToken } from '../services/googleAuth';
 import type { ComUnreadCounts, PeerTrainerSummary } from '../types/pokelar';
+
+const pokemonSkillCell = 'flex h-full w-full min-w-0 items-center justify-between gap-1 rounded border border-slate-800 bg-slate-950 p-1.5 text-left';
 
 function isPorygonEvolution(pkmn: PokemonMember): boolean {
   const dexDigits = String(pkmn.dexNumber || '').replace(/[^0-9]/g, '').replace(/^0+/, '');
@@ -1425,7 +1427,7 @@ export function PokelarChassis({
                               onRefreshTrainer();
                             }}
                             title="Ricarica squadra da MariaDB"
-                            className={silphCompactAction}
+                            className="p-1 rounded bg-slate-900 text-cyan-400 hover:text-cyan-300 border border-slate-800 hover:border-cyan-500/40 text-[10px] flex items-center gap-1 font-mono transition-colors cursor-pointer"
                           >
                             <RefreshCw className="w-3 h-3" />
                             <span className="hidden sm:inline">Aggiorna</span>
@@ -1436,7 +1438,7 @@ export function PokelarChassis({
                             pokelarAudio.playClick();
                             setScreenApp('home');
                           }}
-                          className={silphCompactAction}
+                          className="p-1 rounded bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-800 text-[10px] flex items-center gap-1 font-mono transition-colors cursor-pointer"
                         >
                           <ArrowLeft className="w-3 h-3" />
                           <span>Indietro</span>
@@ -1521,7 +1523,11 @@ export function PokelarChassis({
                                                 ? handleExitPokelar(pkmn.id)
                                                 : handleEnterPokelar(pkmn)
                                             }
-                                            className={`${silphCompactAction} ${isInsidePokelar ? 'border-rose-500/50 bg-rose-950/90 text-rose-200 hover:border-rose-400 hover:bg-rose-900' : ''}`}
+                                            className={`min-h-[30px] px-2.5 py-1 rounded-lg text-[10px] font-semibold flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer border ${
+                                              isInsidePokelar
+                                                ? 'bg-rose-950/90 hover:bg-rose-900 text-rose-200 border-rose-500/50'
+                                                : 'bg-cyan-950/90 hover:bg-cyan-900 text-cyan-200 border-cyan-500/50'
+                                            }`}
                                           >
                                             {isInsidePokelar ? (
                                               <>
@@ -1582,7 +1588,7 @@ export function PokelarChassis({
                                         <button
                                           type="button"
                                           onClick={() => handleOpenTransferPokemonModal(pkmn)}
-                                          className={silphCompactAction}
+                                          className="px-2 py-0.5 rounded-md bg-cyan-950/70 hover:bg-cyan-900/80 text-cyan-300 border border-cyan-500/40 hover:border-cyan-400 text-[9px] font-mono font-bold flex items-center gap-1 cursor-pointer transition-colors"
                                           title="Trasferisci questo Pokémon alla squadra di un altro allenatore"
                                         >
                                           <ArrowRightLeft className="w-2.5 h-2.5" />
@@ -1614,7 +1620,7 @@ export function PokelarChassis({
                                                 type="button"
                                                 onClick={() => savePokemonVital(pkmn, 'hp', -1)}
                                                 disabled={displayedHp <= 0 || controlsDisabled}
-                                                className={`${silphCompactAction} text-rose-300`}
+                                                className="w-6 h-6 rounded bg-slate-900 hover:bg-slate-800 text-rose-300 border border-slate-700 flex items-center justify-center cursor-pointer disabled:opacity-35 transition-colors active:scale-95"
                                                 title="Diminuisci HP di 1"
                                               >
                                                 <Minus className="w-3 h-3" />
@@ -1634,7 +1640,7 @@ export function PokelarChassis({
                                                 type="button"
                                                 onClick={() => savePokemonVital(pkmn, 'hp', 1)}
                                                 disabled={displayedHp >= pkmn.hpMax || controlsDisabled}
-                                                className={`${silphCompactAction} text-emerald-300`}
+                                                className="w-6 h-6 rounded bg-slate-900 hover:bg-slate-800 text-emerald-300 border border-slate-700 flex items-center justify-center cursor-pointer disabled:opacity-35 transition-colors active:scale-95"
                                                 title="Aumenta HP di 1"
                                               >
                                                 <Plus className="w-3 h-3" />
@@ -1664,7 +1670,7 @@ export function PokelarChassis({
                                                 type="button"
                                                 onClick={() => savePokemonVital(pkmn, 'will', -1)}
                                                 disabled={displayedWill <= 0 || controlsDisabled}
-                                                className={`${silphCompactAction} text-purple-300`}
+                                                className="w-6 h-6 rounded bg-slate-900 hover:bg-slate-800 text-purple-300 border border-slate-700 flex items-center justify-center cursor-pointer disabled:opacity-35 transition-colors active:scale-95"
                                                 title="Diminuisci WILL di 1"
                                               >
                                                 <Minus className="w-3 h-3" />
@@ -1678,7 +1684,7 @@ export function PokelarChassis({
                                                 type="button"
                                                 onClick={() => savePokemonVital(pkmn, 'will', 1)}
                                                 disabled={displayedWill >= effectiveWillMax || controlsDisabled}
-                                                className={silphCompactAction}
+                                                className="w-6 h-6 rounded bg-slate-900 hover:bg-slate-800 text-cyan-300 border border-slate-700 flex items-center justify-center cursor-pointer disabled:opacity-35 transition-colors active:scale-95"
                                                 title="Aumenta WILL di 1"
                                               >
                                                 <Plus className="w-3 h-3" />
@@ -1753,7 +1759,7 @@ export function PokelarChassis({
                                 >
                                   Condizioni
                                 </button>
-                                {pkmn.dbId && <button type="button" className={`${silphCompactAction} border-rose-500/40 bg-rose-950 text-rose-200 hover:border-rose-400 hover:bg-rose-900`}
+                                {pkmn.dbId && <button type="button" className="whitespace-nowrap rounded border border-rose-500/40 bg-rose-950 px-2 py-0.5 text-rose-200"
                                   onClick={() => setProgression({name:pkmn.nickname || pkmn.name,id:pkmn.dbId})}>
                                   Allenamento · {pkmn.trainingPoints ?? 0} TP{Object.values(pkmn.pendingProgression ?? {}).some(Boolean) && ' · Punti da distribuire'}
                                 </button>}
@@ -1816,7 +1822,12 @@ export function PokelarChassis({
                                             pokelarAudio.playClick();
                                             setShowPokemonMoveLegend((prev) => !prev);
                                           }}
-                                          aria-pressed={showPokemonMoveLegend} className={`${silphCompactAction} aria-pressed:border-amber-500/50 aria-pressed:bg-amber-950/60 aria-pressed:text-amber-200`}
+                                          aria-pressed={showPokemonMoveLegend}
+                                          className={`text-[9px] font-mono px-1.5 py-0.5 rounded border inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                                            showPokemonMoveLegend
+                                              ? 'bg-amber-950/60 text-amber-200 border-amber-500/50'
+                                              : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-amber-500/40'
+                                          }`}
                                           title="Mostra significati delle proprietà delle mosse"
                                         >
                                           <MessageSquare className="w-2.5 h-2.5 text-amber-400" />
@@ -1829,7 +1840,7 @@ export function PokelarChassis({
                                               pokelarAudio.playClick();
                                               onRefreshMasterEncyclopedias();
                                             }}
-                                            className={silphCompactAction}
+                                            className="text-[9px] font-mono text-cyan-400 hover:text-cyan-300 flex items-center gap-1 cursor-pointer"
                                             title="Aggiorna le mosse da MariaDB"
                                           >
                                             <RefreshCw className="w-2.5 h-2.5" />
@@ -2077,7 +2088,7 @@ export function PokelarChassis({
                                                         );
                                                       }
                                                     }}
-                                                    className={silphCompactAction}
+                                                    className="px-2 py-0.5 rounded bg-cyan-950 hover:bg-cyan-900 text-cyan-300 border border-cyan-500/40 flex items-center gap-1 transition-all active:scale-95 cursor-pointer"
                                                     title="Lancia dadi D6 di Accuratezza"
                                                   >
                                                     <Dices className="w-3 h-3 text-cyan-400" />
@@ -2108,7 +2119,7 @@ export function PokelarChassis({
                                                         );
                                                       }
                                                     }}
-                                                    className={`${silphCompactAction} border-rose-500/40 bg-rose-950 text-rose-300 hover:border-rose-400 hover:bg-rose-900`}
+                                                    className="px-2 py-0.5 rounded bg-rose-950 hover:bg-rose-900 text-rose-300 border border-rose-500/40 flex items-center gap-1 transition-all active:scale-95 cursor-pointer"
                                                     title="Lancia dadi D6 di Danno"
                                                   >
                                                     <Dices className="w-3 h-3 text-rose-400" />
@@ -2235,14 +2246,14 @@ export function PokelarChassis({
                                       <div className="text-[10px] font-mono text-slate-400 uppercase">
                                         Competenze (Clicca per lanciare D6):
                                       </div>
-                                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-[10px] font-mono">
+                                      <div className="grid auto-rows-fr grid-cols-2 gap-1.5 font-mono text-[10px] sm:grid-cols-3">
                                         {pokemonSkillGroups.flatMap((group) => group.keys).map((key) => {
                                           const skillName = skillLabel(key);
                                           const skillRank = skillValue({ ...pkmn.skills }, key);
                                           if (key === 'evasion' || key === 'clash') {
-                                            return <div key={key} className="flex items-center justify-between rounded border border-slate-800 bg-slate-950 p-1.5">
+                                            return <div key={key} className={pokemonSkillCell}>
                                               <span className="text-slate-300">{skillName}</span>
-                                              <span className="font-bold text-cyan-400">{skillRank}</span>
+                                              <span className="shrink-0 whitespace-nowrap text-right font-bold text-cyan-400">{skillRank}</span>
                                             </div>;
                                           }
 
@@ -2260,10 +2271,10 @@ export function PokelarChassis({
                                               onClick={() => {
                                                 if (pool) onLaunchCustomDice?.(`${pkmn.name} · ${attrName} ${attrVal} + ${skillName} ${skillRank}`, pool, 'DEX');
                                               }}
-                                              className={silphCompactAction}
+                                              className={`${pokemonSkillCell} transition-colors hover:border-cyan-500/40 hover:bg-slate-850`}
                                             >
                                               <span className="capitalize text-slate-300">{skillName}</span>
-                                              <span className="text-cyan-400 font-bold" title={pool == null ? 'Attributo da compilare' : `${attrName} ${attrVal} + ${skillName} ${skillRank} = ${pool}d6`}>
+                                              <span className="shrink-0 whitespace-nowrap text-right font-bold text-cyan-400" title={pool == null ? 'Attributo da compilare' : `${attrName} ${attrVal} + ${skillName} ${skillRank} = ${pool}d6`}>
                                                 {skillRank} · {pool == null ? '—' : `${pool}d6`}
                                               </span>
                                             </button>
@@ -2291,7 +2302,7 @@ export function PokelarChassis({
                                               pokelarAudio.playClick();
                                               onRefreshMasterEncyclopedias();
                                             }}
-                                            className={silphCompactAction}
+                                            className="text-[9px] font-mono text-cyan-400 hover:text-cyan-300 flex items-center gap-1 cursor-pointer"
                                             title="Aggiorna le abilità da MariaDB"
                                           >
                                             <RefreshCw className="w-2.5 h-2.5" />
@@ -2458,7 +2469,7 @@ export function PokelarChassis({
                                 pokelarAudio.playClick();
                                 void onSignIn?.();
                               }}
-                              className={silphCompactAction}
+                              className="px-4 py-2 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-bold text-xs rounded-lg shadow-md flex items-center justify-center gap-2 transition-all active:scale-95"
                             >
                               <Lock className="w-3.5 h-3.5" />
                               <span>Accedi con Google</span>
@@ -3261,7 +3272,7 @@ export function PokelarChassis({
             <button
               disabled={isPromptRolling}
               onClick={handleExecuteChassisRoll}
-              className={silphCompactAction}
+              className="w-full py-3.5 rounded-xl font-bold font-display text-xs tracking-wider flex items-center justify-center gap-2 bg-gradient-to-r from-cyan-600 via-cyan-500 to-blue-500 hover:from-cyan-500 hover:to-blue-400 text-slate-950 shadow-lg shadow-cyan-950/50 transition-all active:scale-[0.98] cursor-pointer disabled:opacity-50"
             >
               <Dices className={`w-4 h-4 ${isPromptRolling ? 'animate-spin' : ''}`} />
               <span>

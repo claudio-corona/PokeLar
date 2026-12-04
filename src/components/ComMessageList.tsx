@@ -1,6 +1,6 @@
 import { Trash2 } from 'lucide-react';
 import type { ComMessageEntry } from '../types/pokelar';
-import { silphPanel, silphRadioAction } from './silphTheme';
+import { silphPanel, silphMasterAction } from './silphTheme';
 
 export function ComMessageList({ messages, onDelete, busy }: {
   messages: ComMessageEntry[];
@@ -17,7 +17,7 @@ export function ComMessageList({ messages, onDelete, busy }: {
           <span className="min-w-0 break-words text-slate-300"><strong className="text-cyan-300">{message.sender_name}</strong> → {recipient}</span>
           <div className="flex items-center gap-2">
             <time className="text-slate-400" dateTime={message.created_at.replace(' ', 'T')}>{message.created_at.slice(0, 16)}</time>
-            <button type="button" className={`${silphRadioAction} text-rose-300 hover:border-rose-500/50 hover:text-rose-100`}
+            <button type="button" className={`${silphMasterAction} text-rose-300 hover:border-rose-500/50 hover:text-rose-100`}
               title="Elimina messaggio" aria-label={`Elimina messaggio da ${message.sender_name} a ${recipient}`} disabled={busy}
               onClick={() => onDelete(message, recipient)}><Trash2 size={14} /></button>
           </div>

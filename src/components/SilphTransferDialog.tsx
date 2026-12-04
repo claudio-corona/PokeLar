@@ -2,14 +2,15 @@ import { RefreshCw, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { pokelarAudio } from '../utils/audio';
-import { silphAction, silphClose, silphDialogSurface, silphHeader, silphTransferNotice } from './silphTheme';
+import { silphAction, silphClose, silphDialogSurface, silphHeader, silphMasterAction, silphTransferNotice } from './silphTheme';
 
-export function SilphDialogHeader({ icon: Icon, title, titleId, subtitle, busy, onClose }: {
+export function SilphDialogHeader({ icon: Icon, title, titleId, subtitle, busy, master, onClose }: {
   icon: LucideIcon;
   title: string;
   titleId?: string;
   subtitle?: string;
   busy?: boolean;
+  master?: boolean;
   onClose: () => void;
 }) {
   return <header className={`${silphHeader} flex items-center justify-between gap-2 p-3.5`}>
@@ -21,7 +22,7 @@ export function SilphDialogHeader({ icon: Icon, title, titleId, subtitle, busy, 
       </div>
     </div>
     <button type="button" aria-label="Chiudi" disabled={busy} onClick={onClose}
-      className={silphClose}>
+      className={master ? silphMasterAction : silphClose}>
       <X className="h-4 w-4" />
     </button>
   </header>;
@@ -95,9 +96,12 @@ export function SilphDialog({ icon: Icon, title, subtitle, onClose, summary, chi
       <div className="min-h-0 space-y-3.5 overflow-y-auto p-4">{children}</div>
       {summary && <div className={`${silphTransferNotice} mx-4 mb-4 shrink-0`}>{summary}</div>}
       {confirmation && <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-800 bg-slate-950 p-3.5">
-        <button type="button" disabled={busy} onClick={close} className={silphAction}>Annulla</button>
+        <button type="button" disabled={busy} onClick={close}
+          className="cursor-pointer rounded-lg bg-slate-800 px-3.5 py-2 font-mono text-xs font-bold text-slate-200 transition-colors hover:bg-slate-700 disabled:opacity-50">
+          Annulla
+        </button>
         <button type="submit" disabled={busy || !confirmation.canConfirm} className={silphAction}>
-          {busy ? <RefreshCw className="animate-spin" /> : <Icon />}
+          {busy ? <RefreshCw className="size-3.5 animate-spin" /> : <Icon className="size-3.5" />}
           {busy ? confirmation.busyLabel : confirmation.confirmLabel}
         </button>
       </footer>}

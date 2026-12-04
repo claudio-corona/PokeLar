@@ -1,7 +1,7 @@
 import { MoveLegend } from '../MoveLegend';
 import { TypeMatchupSummary } from '../TypeMatchupSummary';
 import { PokemonAbilityList } from '../AbilityDetails';
-import { silphDialogSurface, silphOverlay, silphPanel, silphSurface } from '../silphTheme';
+import { silphDialogSurface, silphOverlay, silphSurface } from '../silphTheme';
 import { pokemonSkillGroups, skillLabel, skillValue } from '../../data/pokeroleSkills';
 import { findMatchingMoveInEncyclopedia, normalizeMoveProperty, POKEROLE_MOVE_PROPERTY_GLOSSARY } from '../../data/encyclopediaData';
 import { useState, useEffect } from 'react';
@@ -944,14 +944,14 @@ function DexScanCard({ species, target, level, encyclopedias, audioPlaying, onPl
 
     <DexSection number={1} level={level} title="Dati biologici e natura della specie">
       <div className="grid gap-3 sm:grid-cols-3">
-        <div className={`${silphPanel} p-4 sm:col-span-2`}>
+        <div className="rounded-2xl border border-slate-800 bg-slate-950/80 p-4 sm:col-span-2">
           <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-sm font-bold">
             <span className="uppercase text-slate-400">Natura del soggetto</span>
             <span className="rounded border border-blue-500/40 bg-blue-950 px-2 py-1 text-blue-300">{nature ? `${nature.name} (${nature.nameEn})` : natureName || 'Non impostata'}</span>
           </div>
           {nature && <><p className="mt-2 italic text-amber-200">{nature.temperament}</p><p className="mt-1 text-sm text-slate-400">{nature.description}</p></>}
         </div>
-        <dl className={`${silphPanel} divide-y divide-slate-800 px-4 py-2 font-mono`}>
+        <dl className="divide-y divide-slate-800 rounded-2xl border border-slate-800 bg-slate-950/80 px-4 py-2 font-mono">
           <div className="py-2"><dt className="text-xs uppercase text-slate-400">Altezza media</dt><dd className="font-bold">{species?.heightM != null ? `${species.heightM} m` : '—'}</dd></div>
           <div className="py-2"><dt className="text-xs uppercase text-slate-400">Peso medio</dt><dd className="font-bold">{species?.weightKg != null ? `${species.weightKg} kg` : '—'}</dd></div>
         </dl>

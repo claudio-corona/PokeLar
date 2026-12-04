@@ -1,4 +1,4 @@
-import { silphCompactAction, silphAction, silphClose, silphDialogSurface, silphHeader, silphOverlay, silphPanel } from './silphTheme';
+import { silphAction, silphClose, silphDialogSurface, silphHeader, silphOverlay, silphPanel } from './silphTheme';
 import { useState, useEffect } from 'react';
 import {
   Package,
@@ -328,7 +328,7 @@ export function AddToBagConfirmModal({
                   setQuantity((q) => Math.max(1, q - 1));
                 }}
                 disabled={clampedQuantity <= 1 || isSaving || isOutOfStock}
-                className={silphCompactAction}
+                className="min-w-[44px] min-h-[44px] rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-100 border border-slate-700 flex items-center justify-center cursor-pointer transition-colors"
               >
                 <Minus className="w-4 h-4" />
               </button>
@@ -342,7 +342,7 @@ export function AddToBagConfirmModal({
                   setQuantity((q) => Math.min(Math.max(1, maxSelectableQty), q + 1));
                 }}
                 disabled={isSaving || isOutOfStock || clampedQuantity >= Math.max(1, maxSelectableQty)}
-                className={silphCompactAction}
+                className="min-w-[44px] min-h-[44px] rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-100 border border-slate-700 flex items-center justify-center cursor-pointer transition-colors"
               >
                 <Plus className="w-4 h-4" />
               </button>
@@ -434,7 +434,7 @@ export function AddToBagConfirmModal({
               onClose();
             }}
             disabled={isSaving}
-            className={silphCompactAction}
+            className="min-h-[44px] px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-mono font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0"
           >
             Annulla
           </button>
@@ -442,7 +442,7 @@ export function AddToBagConfirmModal({
             type="button"
             onClick={handleConfirm}
             disabled={isSaving || isOutOfStock}
-            className={silphAction}
+            className={`${silphAction} flex min-h-[44px] shrink-0 items-center gap-2 whitespace-nowrap text-xs`}
           >
             {isSaving ? (
               <>

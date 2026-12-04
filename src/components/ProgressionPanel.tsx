@@ -5,7 +5,7 @@ import { TrendingUp } from 'lucide-react';
 import { ApiError, apiRequest } from '../services/apiClient';
 import { fetchMasterBootstrapFromCloudDb } from '../services/cloudDbClient';
 import { pokemonSkillGroups, skillLabel, trainerSkillGroups } from '../data/pokeroleSkills';
-import { silphAction, silphDialogSurface, silphOverlay, silphPanel, silphSecondary } from './silphTheme';
+import { silphAction, silphDialogSurface, silphMasterAction, silphOverlay, silphPanel, silphSecondary } from './silphTheme';
 import { SilphDialogHeader } from './SilphTransferDialog';
 import { NumberStepper, masterField } from './MasterRecordFields';
 
@@ -78,7 +78,6 @@ const evolutionHistory: Record<string, string> = {
   prepare_evolution: 'Richiesta di evoluzione', evolve: 'Evoluzione autorizzata', cancel_evolution: 'Richiesta di evoluzione chiusa',
 };
 const field = masterField.replace('w-full ', '');
-const secondary = silphSecondary;
 
 function EvolutionChanges({ preview }: { preview: EvolutionPreview }) {
   const format = (value: number | null) => value ?? '—';
@@ -122,9 +121,11 @@ function MegaPreviewCard({ title, profile }: {title: string; profile: MegaPrevie
   </div>;
 }
 
-function MegaProgression({ data, busy, act, initialForm, endpoint }: {
-  data: Progression; initialForm?: number; endpoint: string; busy: boolean; act: (action: string, body: Record<string, unknown>) => Promise<void>;
+function MegaProgression({ data, busy, act, initialForm, endpoint, master }: {
+  data: Progression; initialForm?: number; master?: boolean; endpoint: string; busy: boolean; act: (action: string, body: Record<string, unknown>) => Promise<void>;
 }) {
+  const primary = master ? silphMasterAction : silphAction;
+  const secondary = master ? silphMasterAction : silphSecondary;
   const first = data.megaForms?.find(form=>form.id===initialForm);
   const [formId,setFormId] = useState(initialForm ?? 0);
   const [draft,setDraft] = useState<Traits>(first?.saved?.allocation ?? { attributes:{},social:{},skills:{} });
@@ -228,7 +229,7 @@ function MegaProgression({ data, busy, act, initialForm, endpoint }: {
         </div> : <p className="text-xs text-slate-300">{form.profileError ?? 'Completa la configurazione per confrontare le forme.'}</p>}
         {saveIssues.length>0 && <ul className="space-y-1 text-xs text-amber-200">{saveIssues.map(issue=><li key={issue}>{issue}</li>)}</ul>}
         {data.megaSaveBlock && <p className="text-xs text-amber-200">{data.megaSaveBlock}</p>}
-        <button type="button" className={silphAction}
+        <button type="button" className={primary}
           disabled={busy || Boolean(data.megaSaveBlock) || saveIssues.length>0}
           onClick={() => void act('configure_mega',{speciesId:form.id,allocation:draft,abilityId:ability,moveIds:moves})}>Salva scheda Mega</button>
       </>}
@@ -248,6 +249,8 @@ interface ProgressionProps {
 }
 
 export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMoves = [], initialMegaForm, onClose, onChanged }: ProgressionProps) {
+  const primary = master ? silphMasterAction : silphAction;
+  const secondary = master ? silphMasterAction : silphSecondary;
   const endpoint = pokemonId ? `/api/progression/pokemon/${pokemonId}` : trainerId ? `/api/progression/trainer/${trainerId}` : '/api/progression/me';
   const [data,setData] = useState<Progression>();
   const [busy,setBusy] = useState(false);
@@ -336,7 +339,7 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
   return <div className={`${silphOverlay} z-[65]`}>
     <section role="dialog" aria-modal="true" aria-label={title} className={`${silphDialogSurface} flex max-h-[92dvh] w-full max-w-4xl flex-col`}
       onKeyDown={(event) => { if (event.key === 'Escape' && !busy) { event.stopPropagation(); onClose(); } }}>
-      <SilphDialogHeader icon={TrendingUp} title={title} busy={busy} onClose={onClose} />
+      <SilphDialogHeader master={master} icon={TrendingUp} title={title} busy={busy} onClose={onClose} />
       <div className="min-h-0 space-y-3 overflow-y-auto p-3 sm:p-4">
         {status && <p role="status" className="rounded-lg bg-slate-950 p-2 text-amber-200">{status}</p>}
         {data && <>
@@ -345,7 +348,7 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
             {pokemonId && <><span>TP <strong>{data.points}</strong></span><span>Rango allenatore <strong>{data.ownerRank ?? '—'}</strong></span>
               <span>Mosse <strong>{known.length}/{data.derived.moveLimit ?? '—'}</strong></span></>}
           </div>
-          <MegaProgression key={endpoint} data={data} busy={busy} act={act} initialForm={initialMegaForm} endpoint={endpoint} />
+          <MegaProgression master={master} key={endpoint} data={data} busy={busy} act={act} initialForm={initialMegaForm} endpoint={endpoint} />
           {pokemonId && <p className="text-sm text-slate-300">Felicità {data.happiness ?? '—'}/5 · Lealtà {data.loyalty ?? '—'}/5 · Disobbedienza {{
             none:'nessuna',low:'bassa',high:'alta',
           }[data.disobedience ?? 'none']}{data.disobedience == null ? ' (rango da verificare)' : ''} · Battle Bond in verifica</p>}
@@ -359,7 +362,7 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
                 {data.promotion.next.name === 'Champion' && ' · +2 ai limiti degli attributi'}</p>
               {pokemonId && <p>{balance(data.promotion.next.rankCost)}</p>}
             </>}
-            <button type="button" disabled={busy || Boolean(rankReason)} className={silphAction}
+            <button type="button" disabled={busy || Boolean(rankReason)} className={primary}
               onClick={() => { if (window.confirm(`Confermi la salita a ${data.promotion?.next.name}?`)) void act(pokemonId ? 'rank_up' : 'trainer_promote',{fromRank:data.rank?.name}); }}>Salita di rango</button>
             {rankReason && <p className="text-sm text-slate-400">{rankReason}</p>}
           </section>}
@@ -421,7 +424,7 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
                         <span className="break-words text-slate-300">{fieldLabel}</span>
                         <span className="text-cyan-200">{added ? `${start} → ${start + added}` : start}{cap != null && ` / ${cap}`}</span>
                       </div>
-                      <NumberStepper hideLabel label={`Punti per ${fieldLabel}`} value={added} min={0} max={limit}
+                      <NumberStepper master={Boolean(master)} hideLabel label={`Punti per ${fieldLabel}`} value={added} min={0} max={limit}
                         disabled={busy || preview || (bucket === 'attributes' && cap == null)}
                         onChange={(value) => setAllocation({ ...allocation, [bucket]: { ...allocation[bucket], [key]: Math.trunc(value ?? 0) } })} />
                     </div>;
@@ -430,7 +433,7 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
               })}
               {retrain && !preview ? <button type="button" className={secondary} onClick={() => setPreview(true)}>Anteprima Re-Training</button> :
                 <button type="button" disabled={busy || !Object.values(allocation).some((values) => Object.values(values).some(Boolean))}
-                  className={silphAction} onClick={() => void act(retrain ? 'retrain' : 'allocate',{allocation})}>{retrain ? 'Conferma Re-Training' : 'Assegna punti'}</button>}
+                  className={primary} onClick={() => void act(retrain ? 'retrain' : 'allocate',{allocation})}>{retrain ? 'Conferma Re-Training' : 'Assegna punti'}</button>}
             </>}
           </section>
           {pokemonId && <>
@@ -465,7 +468,7 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
                 {missing(selectedMove) ? 'Bloccata' : 'Apprendibile'} · {selectedMove.rank ?? 'Rango non documentato'} · {balance(selectedMove.cost)}
                 {missing(selectedMove) && ` · ${missing(selectedMove)}`}
               </p>}
-              <button type="button" className={silphAction} disabled={busy || Boolean(missing(selectedMove)) || needsForget && !forget && !(moveMode==='over' && previousOver)}
+              <button type="button" className={primary} disabled={busy || Boolean(missing(selectedMove)) || needsForget && !forget && !(moveMode==='over' && previousOver)}
                 onClick={() => void act('learn',{moveId,forgetMoveId:freeMove ? 0 : forget,expectedCost:selectedMove?.cost})}>{moveMode==='over' ? 'Conferma Over-Ranking' : 'Impara mossa'}</button>
               {needsForget && !forget && !(moveMode==='over' && previousOver) && <p className="text-sm text-slate-400">Al limite delle mosse occorre liberare un posto.</p>}
               {Boolean(data.technicalMoves?.length) && <div className="flex flex-wrap gap-2">
@@ -519,7 +522,7 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
                     {option.requiresMaster && <label className="text-sm">
                       <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} /> Condizioni al tavolo verificate
                     </label>}
-                    <button type="button" className={silphAction}
+                    <button type="button" className={primary}
                       disabled={busy || Boolean(reason) || option.requiresMaster && !confirmed || option.items.length>0 && !option.items.some((entry) => entry.id===item)}
                       onClick={() => void act('evolve',{...change,inventoryId:item,conditionsConfirmed:confirmed})}>Autorizza evoluzione</button>
                   </div>}
@@ -551,7 +554,7 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
                 <select className={field} aria-label="Skill di allenamento" disabled={data.training?.phase === 'pokemon' && Boolean(data.training.pokemonTest)} value={data.training?.phase==='pokemon' ? data.training.pokemonTest?.[1] ?? skill : skill} onChange={(e) => setSkill(e.target.value)}>
                   {(data.training?.phase==='trainer' ? trainerSkillGroups : pokemonSkillGroups).flatMap((group) => group.keys).map((key) => <option key={key} value={key}>{skillLabel(key)}</option>)}
                 </select>
-                <button type="button" className={silphAction} disabled={busy}
+                <button type="button" className={primary} disabled={busy}
                   onClick={() => void act('train_roll',{phase:data.training?.phase,attempt:data.training?.rolls.length,attribute:data.training?.phase==='pokemon' ? data.training.pokemonTest?.[0] ?? attribute : attribute,skill:data.training?.phase==='pokemon' ? data.training.pokemonTest?.[1] ?? skill : skill})}>Tira la prova</button>
               </div>}
               {data.training?.rolls.map((entry,index) => <p key={index} className="font-mono text-sm">Prova {index+1} · {entry.dice.join(', ')} · {entry.successes} successi {entry.bonus ? `+ ${entry.bonus} bonus` : ''}</p>)}
@@ -609,14 +612,14 @@ export function ProgressionRulesPanel() {
           aria-label={label} value={draft[key]} onChange={(e) => setDraft({...draft,[key]:Number(e.target.value)})}>
           <option value={0}>{label}</option>{options[key].map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
         </select>)}
-        <button type="button" className={secondary} disabled={!draft.speciesId || !draft.moveId || !draft.itemId ||
+        <button type="button" className={silphMasterAction} disabled={!draft.speciesId || !draft.moveId || !draft.itemId ||
           technical.some((rule) => rule.speciesId===draft.speciesId && rule.moveId===draft.moveId && rule.itemId===draft.itemId)}
           onClick={() => {setTechnical([...technical,draft]);setDraft(emptyRule);}}>Aggiungi compatibilità</button>
       </div>
-      {technical.map((rule,index) => <p key={index} className="mt-2 text-sm">{describe(rule)} <button type="button" className={secondary}
+      {technical.map((rule,index) => <p key={index} className="mt-2 text-sm">{describe(rule)} <button type="button" className={silphMasterAction}
         onClick={() => setTechnical(technical.filter((_,i) => i!==index))}>Rimuovi</button></p>)}
     </details>
-    <button type="button" className={silphAction} disabled={busy} onClick={async () => {
+    <button type="button" className={silphMasterAction} disabled={busy} onClick={async () => {
       setBusy(true);
       try { await apiRequest('/api/progression/rules',{method:'PUT',body:{defenseMode:mode,technicalMoves:technical}});setStatus('Regole salvate.'); }
       catch (error) {setStatus(String(error));} finally {setBusy(false);}
