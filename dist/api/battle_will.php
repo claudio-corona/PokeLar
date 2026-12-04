@@ -113,6 +113,9 @@ function pokelar_battle_combat_roll(array $input, array $state, ?array $particip
             $roll['visibilityPenalty'] = max($roll['visibilityPenalty'] ?? 0,$effect['penalty']);
         }
     }
+    if (!empty($state['closeout'][$participant['pokemonId'] ?? 0]['curse'])) {
+        $roll['visibilityPenalty']=($roll['visibilityPenalty'] ?? 0)+1;
+    }
     $roll['conditionPenalty'] = pokelar_battle_confusion_penalty($state,$participant['key'],$vitals);
     if ($roll['mode'] === 'successes') {
         $roll['passed'] = pokelar_battle_effective_successes($roll) >= $roll['difficulty'];

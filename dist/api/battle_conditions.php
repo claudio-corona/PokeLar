@@ -17,6 +17,7 @@ function pokelar_battle_new_condition_blocked(array $state, array $pokemon, stri
         pokelar_battle_has_ability($pokemon,'shields-down','scudosoglia') &&
         (POKELAR_BATTLE_CONDITIONS[$kind][1] ?? 'volatile') !== 'volatile') return true;
     if (pokelar_battle_status_immune($pokemon,$kind)) return true;
+    if ($kind==='sleep' && isset($state['round']) && ($state['closeoutField']['uproar'] ?? 0)===$state['round']) return true;
     if ($kind === 'sleep' && pokelar_battle_has_ability($pokemon,'sweet-veil','dolcevelo')) return true;
     $weather = pokelar_battle_weather($state,$pokemon);
     if (($weather === 'temporale' && in_array($kind,['burn','majorBurn','severeBurn'],true)) ||

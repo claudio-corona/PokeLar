@@ -13,8 +13,8 @@ function pokelar_battle_validate_catalog_move(array $rule): void
             is_string($rule['accuracy'] ?? null) && preg_match('/^[\pL\pM\d +()\/-]{1,120}$/uD',$rule['accuracy']) &&
             is_string($rule['damage'] ?? null) && preg_match('/^[\pL\pM\d +()\/—-]{1,120}$/uD',$rule['damage']) &&
             is_string($rule['properties'] ?? null) && mb_strlen($rule['properties'])<=200 &&
-            in_array($rule['power'] ?? null,['2','3','4','5','6','Variabile','—'],true) &&
-            in_array($rule['penalty'] ?? null,[0,1,2,3],true) &&
+            in_array($rule['power'] ?? null,['0','1','2','3','4','5','6','7','8','9','10','Variabile','—'],true) &&
+            in_array($rule['penalty'] ?? null,[0,1,2,3,4,5],true) &&
             is_string($rule['reaction'] ?? null) && preg_match('/^(?:Reazione(?: tardiva)? [1-6])?$/uD',$rule['reaction']),
         'dynamicDamagePool' => !array_diff(array_keys($rule),['kind','source','requiresTwoHp']) &&
             in_array($rule['source'] ?? null,['halfTargetHp','userRank'],true) &&
@@ -42,6 +42,12 @@ function pokelar_battle_catalog_move(array $move, array $rules): array
 {
     $profile=pokelar_battle_mechanics($rules,'catalogMove')[0] ?? null;
     if (!$profile) return $move;
+    if (!empty($move['closeoutPollenHeal']) || !empty($move['closeoutPreparation'])) $profile['category']='Supporto';
+    if (!empty($move['closeoutPhysicalShell'])) {
+        $profile['category']='Fisica';
+        $profile['accuracy']='Forza + Rissa';
+        $profile['damage']='Forza + '.$profile['power'];
+    }
     return array_replace($move,['category'=>$profile['category'],'type'=>$profile['moveType'],
         'accuracyFormula'=>$profile['accuracy'],'damageFormula'=>$profile['damage']]);
 }
@@ -116,8 +122,7 @@ function pokelar_battle_catalog_apply(PDO $pdo,array &$state,array $pending,arra
         $caster=$state['participants'][$pending['key']] ?? $source;
         $vitals=pokelar_battle_vitals($pdo,$caster,true);
         if (($vitals['hpCurrent'] ?? 0)>0) {
-            $hp=pokelar_battle_card($pdo,$state,$caster['pokemonId'])['hpCurrent'] ?? $vitals['hpCurrent'];
-            pokelar_battle_apply_hp($pdo,$caster['pokemonId'],-$hp,$state,false);
+            pokelar_battle_closeout_sacrifice($pdo,$state,$caster);
         }
         $notes[]='L’utilizzatore va KO';
     }

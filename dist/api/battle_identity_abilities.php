@@ -35,7 +35,7 @@ function pokelar_battle_entry_identity_choices(PDO $pdo, array &$state, array $p
     }
 }
 
-function pokelar_battle_imposter(PDO $pdo, array &$state, array $participant, array $pokemon, string $target): void
+function pokelar_battle_imposter(PDO $pdo, array &$state, array $participant, array $pokemon, string $target, bool $fromAbility=true): void
 {
     $opponent = $state['participants'][$target];
     $card = pokelar_battle_card($pdo,$state,$opponent['pokemonId']);
@@ -55,7 +55,7 @@ function pokelar_battle_imposter(PDO $pdo, array &$state, array $participant, ar
     foreach ($card['_heldStatBonuses'] ?? [] as $stat=>$amount) {
         if (isset($card['stats'][$stat])) $card['stats'][$stat]-=$amount;
     }
-    $state['combatEffects'][$participant['key']]['imposterUsed'] = true;
+    if ($fromAbility) $state['combatEffects'][$participant['key']]['imposterUsed'] = true;
     $state['transformations'][$id] = [
         'species'=>$card['species'],'formName'=>$card['formName'],'spriteUrl'=>$card['spriteUrl'],'types'=>$card['types'],
         'stats'=>array_intersect_key($card['stats'],POKELAR_ATTRIBUTES) + $pokemon['stats'],
