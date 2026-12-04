@@ -2,7 +2,6 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Radio,
   Send,
-  Dices,
   MessageSquare,
   RefreshCw,
   FileSpreadsheet,
@@ -14,8 +13,6 @@ import type { ComMessageEntry, ComUnreadCounts, PeerTrainerSummary } from '../..
 import { silphRadioAction } from '../silphTheme';
 
 interface ComTouchScreenProps {
-  onLaunchTest: (moduleId: string) => void;
-  onLaunchCustomDice?: (actionName: string, diceCount: number, moduleId?: string) => void;
   onBack: () => void;
   trainerId?: number;
   unreadCounts?: ComUnreadCounts;
@@ -30,8 +27,6 @@ const inboxes = [
 type Inbox = (typeof inboxes)[number]['id'];
 
 export function ComTouchScreen({
-  onLaunchTest,
-  onLaunchCustomDice,
   onBack,
   trainerId,
   unreadCounts,
@@ -347,20 +342,6 @@ export function ComTouchScreen({
             <span>Invia</span>
           </button>
         </div>
-
-        <button
-          onClick={() => {
-            if (onLaunchCustomDice) {
-              onLaunchCustomDice('Prova collegamento COM', 4, 'COM');
-            } else {
-              onLaunchTest('COM');
-            }
-          }}
-          className="w-full py-1.5 bg-slate-900 hover:bg-slate-850 text-cyan-400 font-bold text-xs rounded-xl border border-cyan-500/30 flex items-center justify-center gap-1.5"
-        >
-          <Dices className="w-3.5 h-3.5" />
-          <span>Lancia Prova Collegamento COM (D6)</span>
-        </button>
       </div>
     </div>
   );

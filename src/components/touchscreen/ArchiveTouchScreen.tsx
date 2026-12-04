@@ -1,7 +1,7 @@
 import { SilphTransferChoice, SilphTransferDialog } from '../SilphTransferDialog';
 import { silphRadioAction, silphTransferSummary } from '../silphTheme';
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Dices, Download, Eye, File, FileText, FolderArchive, Image as ImageIcon, RefreshCw, Search, Share2, Users, X } from 'lucide-react';
+import { ArrowLeft, Download, Eye, File, FileText, FolderArchive, Image as ImageIcon, RefreshCw, Search, Share2, Users, X } from 'lucide-react';
 import {
   copyArchiveDocumentInDb, fetchAuthorizedMediaBlobUrl, fetchMyArchiveFromDb, fetchMyTrainerFromCloudDb, fetchTrainerPeersFromDb
 } from '../../services/cloudDbClient';
@@ -22,11 +22,9 @@ function fileCategory(doc: ArchiveDocumentEntry) {
 
 interface ArchiveTouchScreenProps {
   onBack: () => void;
-  onLaunchTest?: (moduleId: string) => void;
-  onLaunchCustomDice?: (title: string, count: number, moduleId: string) => void;
 }
 
-export function ArchiveTouchScreen({ onBack, onLaunchTest, onLaunchCustomDice }: ArchiveTouchScreenProps) {
+export function ArchiveTouchScreen({ onBack }: ArchiveTouchScreenProps) {
   const [docs, setDocs] = useState<ArchiveDocumentEntry[]>([]);
   const [folders, setFolders] = useState<string[]>([]);
   const [peers, setPeers] = useState<PeerTrainerSummary[]>([]);
@@ -223,10 +221,6 @@ export function ArchiveTouchScreen({ onBack, onLaunchTest, onLaunchCustomDice }:
         </fieldset>
         {status && <p role="status" className="font-mono text-[11px] text-amber-300">{status}</p>}
       </SilphTransferDialog>}
-      {(onLaunchTest || onLaunchCustomDice) && <button className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-amber-500/30 bg-slate-900 py-1.5 text-xs font-semibold text-amber-300 hover:bg-amber-950/30" onClick={() => {
-        if (onLaunchCustomDice) onLaunchCustomDice('Consultazione Memoria ARCHIVE & Documenti', 4, 'ARCHIVE');
-        else onLaunchTest?.('ARCHIVE');
-      }}><Dices className="h-3.5 w-3.5" /> Test modulo ARCHIVE (4d6)</button>}
     </section>
   );
 }

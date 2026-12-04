@@ -1,5 +1,5 @@
 import {TrainerCampaignConditions} from '../CampaignTime';
-import { silphDialogSurface, silphOverlay, silphSecondary } from '../silphTheme';
+import { silphDialogSurface, silphOverlay, silphCompactAction } from '../silphTheme';
 import { trainerSkillEntries } from '../../data/pokeroleSkills';
 import { useState, useEffect } from 'react';
 import { 
@@ -201,10 +201,8 @@ export function StatusTouchScreen({
 
   return (
     <div className="space-y-4 font-sans text-slate-100">
-      {onOpenProgression && <button type="button" className={silphSecondary}
-        onClick={onOpenProgression}>Progressione{Object.values(trainerStatus?.pendingProgression ?? {}).some(Boolean) && ' · Punti da distribuire'}</button>}
       {/* Top Header with Navigation, Sync & Diagnostic */}
-      <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+      <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-2">
         <div className="flex items-center gap-2">
           <div className="w-5 h-5 rounded-full bg-cyan-600/20 border border-cyan-500/40 flex items-center justify-center text-cyan-400">
             <User className="w-3.5 h-3.5" />
@@ -215,7 +213,9 @@ export function StatusTouchScreen({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+          {onOpenProgression && <button type="button" className={silphCompactAction}
+            onClick={onOpenProgression}>Progressione{Object.values(trainerStatus?.pendingProgression ?? {}).some(Boolean) && ' · Punti da distribuire'}</button>}
           {/* Riepilogo Button */}
           <button
             onClick={() => {

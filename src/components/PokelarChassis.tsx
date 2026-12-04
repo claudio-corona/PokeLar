@@ -1610,7 +1610,7 @@ export function PokelarChassis({
                                     const controlsDisabled = feedback?.type === 'saving' || !pkmn.dbId || !getBackendSessionToken();
 
                                     return (
-                                      <div className="space-y-2 text-[10px] font-mono bg-slate-950/70 p-2 rounded-lg border border-slate-850">
+                                      <div className="space-y-2 text-[10px] font-mono bg-slate-950/70 p-2 rounded-lg border border-slate-800">
                                         {/* HP Row + Controls */}
                                         <div>
                                           <div className="flex items-center justify-between gap-2 text-slate-400 mb-1">
@@ -2558,8 +2558,6 @@ export function PokelarChassis({
                   <ComTouchScreen
                     key={comTrainerId}
                     onBack={() => setScreenApp('home')}
-                    onLaunchTest={onLaunchTest}
-                    onLaunchCustomDice={onLaunchCustomDice}
                     trainerId={comTrainerId}
                     unreadCounts={comUnreadCounts}
                     onMessagesRead={onComMessagesRead}
@@ -2570,8 +2568,6 @@ export function PokelarChassis({
                 {visibleScreen === 'archive' && (
                   <ArchiveTouchScreen
                     onBack={() => setScreenApp('home')}
-                    onLaunchTest={onLaunchTest}
-                    onLaunchCustomDice={onLaunchCustomDice}
                   />
                 )}
 

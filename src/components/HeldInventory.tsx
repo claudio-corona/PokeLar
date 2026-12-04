@@ -5,7 +5,7 @@ import { resolveMergedItemImageUrl } from '../services/pokeApiItemService';
 import type { BorsaItem, PokemonMember } from '../types/pokelar';
 import { HeldEquipmentDetails } from './ItemEffects';
 import { SilphTransferChoice, SilphTransferDialog } from './SilphTransferDialog';
-import { silphCompactAction, silphPanel, silphSecondary } from './silphTheme';
+import { silphCompactAction, silphPanel } from './silphTheme';
 
 export function isPokemonEquipment(item: BorsaItem) {
   return item.equipmentKind === 'held' || item.equipmentKind === 'megaStone';
@@ -45,10 +45,10 @@ export function HeldInventory({ pokemon, items, fromItem, onChanged, beforeChang
   const open = (mode: 'assign' | 'remove') => {setError(''); setChoice(undefined); setDialog(mode);};
   const candidates = pokemon.filter(entry => entry.dbId && entry.heldInventoryId !== fromItem?.dbId);
   return <>
-    <button type="button" className={fromItem ? silphCompactAction : silphSecondary} disabled={fromItem ? !candidates.length || (fromItem.availableQuantity ?? fromItem.quantity) < 1 : !options.length}
+    <button type="button" className={silphCompactAction} disabled={fromItem ? !candidates.length || (fromItem.availableQuantity ?? fromItem.quantity) < 1 : !options.length}
       title={!fromItem && !options.length ? 'Nessuno strumento compatibile libero in Borsa' : undefined}
-      onClick={() => open('assign')}><ShieldPlus className={fromItem ? 'size-2.5' : 'size-3.5'} /> {current ? 'Cambia' : 'Equipaggia'}</button>
-    {!fromItem && Boolean(current) && <button type="button" className={silphSecondary} onClick={() => open('remove')}>Rimuovi</button>}
+      onClick={() => open('assign')}><ShieldPlus className="size-2.5" /> {current ? 'Cambia' : 'Equipaggia'}</button>
+    {!fromItem && Boolean(current) && <button type="button" className={silphCompactAction} onClick={() => open('remove')}>Rimuovi</button>}
     {dialog && <SilphTransferDialog icon={Package} title={dialog === 'remove' ? 'Rimuovi strumento' : 'Assegna strumento tenuto'}
       subtitle={fromItem?.name ?? member?.name ?? ''} confirmLabel={dialog === 'remove' ? 'Rimuovi' : 'Conferma assegnazione'}
       busyLabel="Salvataggio…" busy={busy} canConfirm={dialog === 'remove' || Boolean(choice)}

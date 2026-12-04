@@ -69,6 +69,10 @@ interface BorsaTouchScreenProps {
 }
 
 type SectionTab = 'TUTTI' | 'BORSA' | 'HEALING' | 'TASCA' | 'MODULI';
+const displayCategory = (category: string) => category.toLowerCase() === 'healing' ? 'Medicinali' : category;
+const hasBottleDoses = (item: BorsaItem) => item.medicine?.kind === 'potion' ||
+  (!item.medicine && (item.section === 'HEALING' || item.category.toLowerCase() === 'healing'));
+
 type EnrichedBorsaItem = BorsaItem & { masterEffect?: string; isFromEncyclopedia?: boolean };
 
 export function BorsaTouchScreen({
@@ -273,40 +277,11 @@ export function BorsaTouchScreen({
   const handleAdjustQuantity = async (itemId: string, delta: number) => {
     pokelarAudio.playClick();
     const target = items.find((it) => it.id === itemId);
-    if (!target) return;
+    if (!target || hasBottleDoses(target)) return;
 
-    let targetNewQty = 0;
-    let updatedTargetItem: BorsaItem;
-
-    if (target.section === 'HEALING' || target.medicine?.kind === 'potion') {
-      const maxU = target.medicine?.capacity || target.maxUses || 2;
-      const currentUnits = target.units && target.units.length > 0
-        ? target.units
-        : Array.from({length:target.quantity}, (_,i) => ({unitIndex:i+1,maxUses:maxU,usedCount:i === 0 ? target.usedCount || 0 : 0}));
-
-      let newUnits: PotionUnit[];
-      if (delta > 0) {
-        newUnits = [
-          ...currentUnits,
-          { unitIndex: (currentUnits.at(-1)?.unitIndex ?? 0) + 1, maxUses: maxU, usedCount: 0 }
-        ];
-      } else {
-        newUnits = currentUnits.slice(0, -1);
-      }
-
-      const totalUsed = newUnits.reduce((acc, u) => acc + u.usedCount, 0);
-      updatedTargetItem = {
-        ...target,
-        quantity: newUnits.length,
-        units: newUnits,
-        usedCount: totalUsed
-      };
-      targetNewQty = newUnits.length;
-    } else {
-      const currentQty = typeof target.quantity === 'number' ? target.quantity : parseInt(String(target.quantity).replace(/\D/g, ''), 10) || 1;
-      targetNewQty = Math.max(0, currentQty + delta);
-      updatedTargetItem = { ...target, quantity: targetNewQty };
-    }
+    const currentQty = typeof target.quantity === 'number' ? target.quantity : parseInt(String(target.quantity).replace(/\D/g, ''), 10) || 1;
+    const targetNewQty = Math.max(0, currentQty + delta);
+    const updatedTargetItem = { ...target, quantity: targetNewQty };
 
     const nextItems =
       targetNewQty <= 0
@@ -314,107 +289,6 @@ export function BorsaTouchScreen({
         : items.map((it) => (it.id === itemId ? updatedTargetItem : it));
     setItems(nextItems);
     scheduleInventorySave(nextItems);
-  };
-
-  // Toggle checkbox / spunta on a specific potion bottle (unit)
-  const handleToggleUnitSpunta = (itemId: string, unitIndex: number, checkIndex: number) => {
-    pokelarAudio.playClick();
-    setItems((prev) => {
-      const next = prev.map((it) => {
-        if (it.id === itemId) {
-          const maxU = it.maxUses || 2;
-          const currentUnits: PotionUnit[] = it.units && it.units.length > 0
-            ? [...it.units]
-            : [{ unitIndex: 1, maxUses: maxU, usedCount: it.usedCount || 0 }];
-
-          const nextUnits = currentUnits.map((u) => {
-            if (u.unitIndex === unitIndex) {
-              const currentUsed = u.usedCount;
-              let nextUsed: number;
-              if (checkIndex < currentUsed) {
-                nextUsed = checkIndex;
-              } else {
-                nextUsed = checkIndex + 1;
-              }
-              return {
-                ...u,
-                usedCount: Math.min(Math.max(0, nextUsed), u.maxUses)
-              };
-            }
-            return u;
-          });
-
-          const totalUsed = nextUnits.reduce((acc, u) => acc + u.usedCount, 0);
-          return {
-            ...it,
-            units: nextUnits,
-            usedCount: totalUsed
-          };
-        }
-        return it;
-      });
-      scheduleInventorySave(next);
-      return next;
-    });
-  };
-
-  // Consume 1 dose on the first available bottle
-  const handleUseSingleDose = (itemId: string) => {
-    pokelarAudio.playSuccessChirp();
-    setItems((prev) => {
-      const next = prev.map((it) => {
-        if (it.id === itemId) {
-          const maxU = it.maxUses || 2;
-          const currentUnits: PotionUnit[] = it.units && it.units.length > 0
-            ? [...it.units]
-            : [{ unitIndex: 1, maxUses: maxU, usedCount: it.usedCount || 0 }];
-
-          let doseConsumed = false;
-          const nextUnits = currentUnits.map((u) => {
-            if (!doseConsumed && u.usedCount < u.maxUses) {
-              doseConsumed = true;
-              return { ...u, usedCount: u.usedCount + 1 };
-            }
-            return u;
-          });
-
-          const totalUsed = nextUnits.reduce((acc, u) => acc + u.usedCount, 0);
-          return {
-            ...it,
-            units: nextUnits,
-            usedCount: totalUsed
-          };
-        }
-        return it;
-      });
-      scheduleInventorySave(next);
-      return next;
-    });
-  };
-
-  // Reset all doses for all bottles of this potion
-  const handleResetAllDoses = (itemId: string) => {
-    pokelarAudio.playClick();
-    setItems((prev) => {
-      const next = prev.map((it) => {
-        if (it.id === itemId) {
-          const maxU = it.maxUses || 2;
-          const currentUnits: PotionUnit[] = it.units && it.units.length > 0
-            ? [...it.units]
-            : [{ unitIndex: 1, maxUses: maxU, usedCount: 0 }];
-
-          const nextUnits = currentUnits.map((u) => ({ ...u, usedCount: 0 }));
-          return {
-            ...it,
-            units: nextUnits,
-            usedCount: 0
-          };
-        }
-        return it;
-      });
-      scheduleInventorySave(next);
-      return next;
-    });
   };
 
   // Quantity formatter: ensures "x1", "x2", etc.
@@ -498,7 +372,7 @@ export function BorsaTouchScreen({
   const getCategoryBadge = (item: BorsaItem) => {
     if (item.section === 'HEALING' || item.category.toLowerCase() === 'healing') {
       return {
-        label: 'Healing',
+        label: 'Medicinali',
         cls: 'bg-rose-950/80 text-rose-300 border-rose-500/40'
       };
     }
@@ -546,7 +420,7 @@ export function BorsaTouchScreen({
         const matchesName = item.name.toLowerCase().includes(q);
         const matchesDesc = (item.description || '').toLowerCase().includes(q);
         const matchesEffect = (item.masterEffect || '').toLowerCase().includes(q);
-        const matchesCat = (item.category || '').toLowerCase().includes(q);
+        const matchesCat = displayCategory(item.category || '').toLowerCase().includes(q);
         if (!matchesName && !matchesDesc && !matchesEffect && !matchesCat) return false;
       }
 
@@ -651,7 +525,7 @@ export function BorsaTouchScreen({
             </div>
             <div className="flex items-center gap-2 text-slate-300">
               <span className="text-emerald-400">✓</span>
-              <span><strong>Flaconi e Pozioni di cura:</strong> Monitoraggio dosi per flacone con spunte di utilizzo</span>
+              <span><strong>Flaconi e Pozioni di cura:</strong> Dosi residue per flacone · consumo tramite Usa</span>
             </div>
             <div className="flex items-center gap-2 text-slate-300">
               <span className="text-emerald-400">✓</span>
@@ -828,7 +702,7 @@ export function BorsaTouchScreen({
           }`}
         >
           <HeartPulse className="w-3 h-3" />
-          <span>Healing ({countHealing})</span>
+          <span>Medicinali ({countHealing})</span>
         </button>
 
         <button
@@ -892,11 +766,12 @@ export function BorsaTouchScreen({
           <div className="space-y-2">
             {filteredItems.map((item) => {
               const badge = getCategoryBadge(item);
-              const isHealing = item.medicine?.kind === 'potion' || item.section === 'HEALING' || item.category === 'Healing';
+              const doseMedicine = hasBottleDoses(item);
+              const isHealing = doseMedicine || item.section === 'HEALING' || item.category.toLowerCase() === 'healing';
               const maxUsesPerBottle = item.medicine?.capacity || item.maxUses || (item.name.toLowerCase().includes('iper') ? 14 : item.name.toLowerCase().includes('super') ? 4 : 2);
 
               // Bottle units: if item has multiple bottles, each bottle has its own dedicated spunte
-              const units: PotionUnit[] = isHealing
+              const units: PotionUnit[] = doseMedicine
                 ? (item.units && item.units.length > 0
                     ? item.units
                     : Array.from({
@@ -908,11 +783,7 @@ export function BorsaTouchScreen({
                       })))
                 : [];
 
-              const totalBottles = isHealing ? units.length : (typeof item.quantity === 'number' ? item.quantity : 1);
-              const totalUsedDoses = units.reduce((acc, u) => acc + u.usedCount, 0);
-              const totalPossibleDoses = units.reduce((acc, u) => acc + u.maxUses, 0);
-              const totalRemainingDoses = Math.max(0, totalPossibleDoses - totalUsedDoses);
-
+              const totalBottles = doseMedicine ? units.length : (typeof item.quantity === 'number' ? item.quantity : 1);
               return (
                 <div
                   key={item.id}
@@ -976,11 +847,6 @@ export function BorsaTouchScreen({
                             <span>Catalogo strumenti</span>
                           </span>
                         ) : null}
-                        {isHealing && (
-                          <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-slate-950 text-rose-300 border border-rose-500/30">
-                            {maxUsesPerBottle} utilizzi/flacone
-                          </span>
-                        )}
                       </div>
                       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                         {isPokemonEquipment(item) ? <p className="whitespace-nowrap font-mono text-[10px] text-cyan-100">
@@ -991,21 +857,23 @@ export function BorsaTouchScreen({
                           {formatQty(totalBottles)}
                         </span>}
                         <div className="flex flex-wrap items-center gap-1">
-                          <button
-                            disabled={(item.availableQuantity ?? item.quantity) < 1}
-                            onClick={() => handleAdjustQuantity(item.id, -1)}
-                            className="flex size-5 cursor-pointer items-center justify-center rounded border border-slate-800 bg-slate-950 text-slate-400 transition-colors hover:bg-slate-800 hover:text-slate-200 disabled:opacity-50"
-                            title={isHealing ? 'Rimuovi 1 flacone' : 'Consuma 1 unità'}
-                          >
-                            <Minus className="size-3" />
-                          </button>
-                          <button
-                            onClick={() => handleAdjustQuantity(item.id, 1)}
-                            className="flex size-5 cursor-pointer items-center justify-center rounded border border-slate-800 bg-slate-950 text-slate-400 transition-colors hover:bg-slate-800 hover:text-slate-200"
-                            title={isHealing ? 'Aggiungi 1 flacone' : 'Aggiungi 1 unità'}
-                          >
-                            <Plus className="size-3" />
-                          </button>
+                          {!doseMedicine && <>
+                            <button
+                              disabled={(item.availableQuantity ?? item.quantity) < 1}
+                              onClick={() => handleAdjustQuantity(item.id, -1)}
+                              className="flex size-5 cursor-pointer items-center justify-center rounded border border-slate-800 bg-slate-950 text-slate-400 transition-colors hover:bg-slate-800 hover:text-slate-200 disabled:opacity-50"
+                              title="Consuma 1 unità"
+                            >
+                              <Minus className="size-3" />
+                            </button>
+                            <button
+                              onClick={() => handleAdjustQuantity(item.id, 1)}
+                              className="flex size-5 cursor-pointer items-center justify-center rounded border border-slate-800 bg-slate-950 text-slate-400 transition-colors hover:bg-slate-800 hover:text-slate-200"
+                              title="Aggiungi 1 unità"
+                            >
+                              <Plus className="size-3" />
+                            </button>
+                          </>}
                           {connected && isPokemonEquipment(item) && <HeldInventory fromItem={item} items={items} pokemon={pokemon}
                             beforeChange={() => inventoryWrite.current} onChanged={() => onRefreshBorsa?.()} />}
                           <UseInventoryItem item={item} pokemon={pokemon} beforeUse={() => inventoryWrite.current}
@@ -1025,34 +893,8 @@ export function BorsaTouchScreen({
                     </div>
                   </div>
 
-                  {/* Healing Potion Multi-Bottle Section with Spunte */}
-                  {isHealing && (
-                    <div className="mt-3 pt-2.5 border-t border-rose-900/30 space-y-2">
-                      <div className="flex items-center justify-between text-[10px] font-mono">
-                        <span className="text-slate-400">
-                          {totalBottles === 1 ? '1 flacone a disposizione' : `${totalBottles} flaconi a disposizione`} · <strong className="text-rose-300">{totalRemainingDoses}/{totalPossibleDoses}</strong> dosi rimaste
-                        </span>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            onClick={() => handleUseSingleDose(item.id)}
-                            disabled={Boolean(item.medicine) || totalRemainingDoses === 0}
-                            className="px-2 py-0.5 rounded bg-rose-950/80 hover:bg-rose-900 text-rose-300 border border-rose-500/40 text-[9px] font-mono transition-colors disabled:opacity-40 cursor-pointer"
-                            title="Consuma 1 dose dal primo flacone disponibile"
-                          >
-                            -1 Dose
-                          </button>
-                          <button
-                            disabled={Boolean(item.medicine)}
-                            onClick={() => handleResetAllDoses(item.id)}
-                            className="px-1.5 py-0.5 rounded bg-slate-950 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-800 text-[9px] font-mono transition-colors cursor-pointer"
-                            title="Ripristina tutte le dosi"
-                          >
-                            Reset
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* Individual Potion Bottles Breakdown (User requirement: se ho 2 pozioni avrò 2 spunte per la prima e 2 per la seconda) */}
+                  {doseMedicine && (
+                    <div className="mt-2 border-t border-rose-900/30 pt-2">
                       <div className="space-y-1.5">
                         {units.map((unit) => {
                           const uMax = unit.maxUses;
@@ -1072,25 +914,12 @@ export function BorsaTouchScreen({
                               <div className="flex items-center justify-between text-[10px] font-mono mb-1.5">
                                 <div className="flex items-center gap-1.5">
                                   <span className={`w-1.5 h-1.5 rounded-full ${isDepleted ? 'bg-slate-600' : 'bg-rose-400'}`} />
-                                  <span className="font-bold text-slate-200">
-                                    {totalBottles > 1 ? `Flacone #${unit.unitIndex}` : 'Utilizzi Flacone'}
-                                  </span>
-                                  <span className="text-slate-400">
-                                    ({uRemaining}/{uMax} rimasti)
-                                  </span>
+                                  <span className="font-bold text-slate-200">Flacone {unit.unitIndex}</span>
                                 </div>
-                                {isDepleted ? (
-                                  <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-slate-900 text-slate-400 border border-slate-800">
-                                    Esausto
-                                  </span>
-                                ) : (
-                                  <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-rose-950 text-rose-300 border border-rose-500/30">
-                                    {uRemaining === uMax ? 'Pieno' : `${uRemaining} ${uRemaining === 1 ? 'dose' : 'dosi'}`}
-                                  </span>
-                                )}
+                                <span className="text-slate-400">{uRemaining}/{uMax} dosi rimaste</span>
                               </div>
 
-                              {/* Interactive checkmark boxes (spunte) for this bottle */}
+                              {/* Read-only dose indicators for this bottle */}
                               <div className={`grid gap-1.5 ${
                                 uMax === 14
                                   ? 'grid-cols-7 sm:grid-cols-14'
@@ -1101,23 +930,21 @@ export function BorsaTouchScreen({
                                 {Array.from({ length: uMax }).map((_, cIdx) => {
                                   const isChecked = cIdx < uUsed;
                                   return (
-                                    <button
+                                    <span
                                       key={cIdx}
-                                      disabled={Boolean(item.medicine)}
-                                      onClick={() => handleToggleUnitSpunta(item.id, unit.unitIndex, cIdx)}
-                                      className={`h-7 rounded-lg border flex items-center justify-center transition-all cursor-pointer ${
+                                      className={`h-7 rounded-lg border flex items-center justify-center transition-all ${
                                         isChecked
                                           ? 'bg-rose-950/90 border-rose-500/60 text-rose-400 shadow-sm shadow-rose-950'
-                                          : 'bg-slate-950/80 border-slate-700/80 hover:border-rose-400/50 text-slate-600 hover:text-rose-300'
+                                          : 'bg-slate-950/80 border-slate-700/80 text-slate-600'
                                       }`}
-                                      title={`Dose ${cIdx + 1}: ${isChecked ? 'Utilizzata (clicca per deselezionare)' : 'Disponibile (clicca per spuntare)'}`}
+                                      title={`Dose ${cIdx + 1}: ${isChecked ? 'Utilizzata' : 'Disponibile'}`}
                                     >
                                       {isChecked ? (
                                         <CheckSquare className="w-3.5 h-3.5" />
                                       ) : (
                                         <Square className="w-3.5 h-3.5" />
                                       )}
-                                    </button>
+                                    </span>
                                   );
                                 })}
                               </div>
@@ -1195,7 +1022,7 @@ export function BorsaTouchScreen({
                     entry.name.toLowerCase().includes(q) ||
                     entry.description.toLowerCase().includes(q) ||
                     (entry.effect && entry.effect.toLowerCase().includes(q)) ||
-                    (entry.category && entry.category.toLowerCase().includes(q))
+                    (entry.category && displayCategory(entry.category).toLowerCase().includes(q))
                   );
                 })
                 .map((entry, idx) => {
@@ -1230,7 +1057,7 @@ export function BorsaTouchScreen({
                             </span>
                             {entry.category && (
                               <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-slate-900 text-slate-400 border border-slate-700">
-                                {entry.category}
+                                {displayCategory(entry.category)}
                               </span>
                             )}
                             {entry.cost && (
@@ -1321,7 +1148,7 @@ export function BorsaTouchScreen({
         }}
       />
 
-      {detailItem && <InventoryItemDetails item={detailItem} effectText={detailItem.masterEffect} onClose={() => setDetailItemId(undefined)} />}
+      {detailItem && <InventoryItemDetails item={{...detailItem, category: displayCategory(detailItem.category)}} effectText={detailItem.masterEffect} onClose={() => setDetailItemId(undefined)} />}
 
       {transferModalItem && (() => {
         const item = transferModalItem;
