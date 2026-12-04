@@ -1,3 +1,4 @@
+import { HeldEquipmentDetails } from '../ItemEffects';
 import { PokeballIcon } from '../PokeballIcon';
 import type { ReactNode } from 'react';
 import { Binary, CloudSun, Crosshair, Heart, RadioTower, Shield, Swords, Zap } from 'lucide-react';
@@ -83,6 +84,7 @@ export function CombatantCard({ combatant, battle, selected, master, onSelect, q
       {p?.types?.split(/[/|,]/).filter(Boolean).map((type) => <TypeBadge key={type} type={type.trim()} />)}
       {p && <><span>{p.rank}</span><span className={p.statusCondition !== 'Sano' ? 'text-amber-300' : ''}>{p.statusCondition}</span><span>Azioni {count}</span></>}
     </div>
+    {combatant.heldEquipment && <HeldEquipmentDetails equipment={combatant.heldEquipment} compact />}
     {quickControls}
     {p && <details className="group border-t border-slate-800 pt-2">
       <summary className="cursor-pointer font-mono text-xs text-cyan-200">Scheda Pokémon</summary>
@@ -152,6 +154,7 @@ export function MegaBattleCommand({entry, busy, master, run}: {
 export function RollLine({ roll }: { roll: Roll }) {
   return <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-300">
     {roll.formula && <span>{roll.formula}</span>}
+    {roll.heldBonusSource && <span className="text-cyan-300">Strumento · {roll.heldBonusSource}</span>}
     <span className="font-mono text-cyan-200">{roll.pool}d6 · {roll.successes} successi iniziali</span>
     {Boolean(roll.automatic) && <span>Bonus · +{roll.automatic} successi automatici</span>}
     {Boolean(roll.painPenalty) && <span className="text-amber-300">Dolore −{roll.painPenalty}</span>}

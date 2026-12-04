@@ -2,7 +2,7 @@ import { MegaBattleCommand } from './BattleView';
 import { PokeballIcon } from '../PokeballIcon';
 import {BattleAbilitySelection} from './BattleAbilitySelection';
 import { useEffect, useRef, useState } from 'react';
-import { Plus, RadioTower, Shield, Swords } from 'lucide-react';
+import { Plus, Shield, Swords } from 'lucide-react';
 import { BattleActions, isRollReady, RollEditor } from './BattleActions';
 import { BattleField, BattleHeaderCard, BattleLog, tacticalButton, tacticalPanel, tacticTitle } from './BattleView';
 import { emptyRoll, sendBattle, type Battle, type IncomingAttack, type Roll } from './battleModel';
@@ -63,8 +63,6 @@ export function BattlePlayer({ battle, installed, onModule, suspended }: { battl
     {battle.status === 'active' && <div className="flex flex-wrap gap-2 rounded-xl border border-slate-800 bg-slate-900/65 p-2">
       {incoming && <button className={`${tacticalButton} border-amber-600/50 text-amber-200`} type="button" disabled={!selected}
         onClick={() => openIncoming(incoming)}><Shield size={15} /> Risposte e reazioni</button>}
-      {!!available.length && <button className={tacticalButton} type="button" disabled={!selected}
-        onClick={() => setPanel('module')}><RadioTower size={15} /> Moduli Silph</button>}
     </div>}
     <div className="grid items-start gap-3 lg:grid-cols-[15rem_minmax(0,1fr)]">
       <aside className="order-2 space-y-2 lg:order-none">
@@ -103,20 +101,19 @@ export function BattlePlayer({ battle, installed, onModule, suspended }: { battl
           <p className="text-sm">{incomingAttack.attacker} → {selected.name}</p>
           {incomingAttack.accuracy != null && <p className="font-mono text-sm text-amber-200">Precisione avversaria · {incomingAttack.accuracy} successi</p>}
         </div>}
-      {panel === 'incoming' && incomingAttack && <div className="flex flex-wrap gap-2">
-        {([['evade','Evasione'],['clash','Contrasto fisico'],['specialClash','Contrasto speciale'],['react','Altra reazione']] as const)
-          .filter(([kind]) => kind === 'react' || (incomingAttack.options ?? []).includes(kind))
-          .map(([kind,label]) => <button className={tacticalButton} type="button" key={kind}
-            onClick={() => { setActionKind(kind); setPanel('action'); }}>{label}</button>)}
+      {incomingAttack && (panel === 'incoming' || panel === 'action') && <div className="flex flex-wrap gap-2">
         <button className={tacticalButton} type="button" disabled={busy} onClick={async () => {
           if (await execute('submit',{key:selected.key,kind:'noDefense',reactionTo:incomingAttack.id})) {
             setIncomingAttack(undefined); setPanel(undefined);
           }
         }}>Non reagire</button>
       </div>}
-      {panel === 'action' && <BattleActions key={`${selected.key}:${actionKind ?? ''}`} battle={battle} combatant={selected}
-        initialKind={actionKind} initialTarget={incomingAttack ? undefined : target} initialReaction={incomingAttack?.id}
-        defenseOptions={incomingAttack?.options} execute={async (action, data) => {
+      {(panel === 'action' || panel === 'incoming') && <BattleActions
+        key={`${selected.key}:${incomingAttack?.id ?? actionKind ?? ''}`} battle={battle} combatant={selected}
+        initialKind={incomingAttack ? incomingAttack.options?.[0] ?? (selected.pokemon ? 'react' : '') : actionKind}
+        initialTarget={incomingAttack ? undefined : target} initialReaction={incomingAttack?.id}
+        defenseOptions={incomingAttack?.options} onModules={available.length ? () => setPanel('module') : undefined}
+        execute={async (action, data) => {
           const ok = await execute(action,data);
           if (ok && incomingAttack && action === 'submit') { setIncomingAttack(undefined); setPanel(undefined); }
           return ok;

@@ -91,6 +91,7 @@ import { CameraTouchScreen } from './touchscreen/CameraTouchScreen';
 import { SpettrosondaTouchScreen } from './touchscreen/SpettrosondaTouchScreen';
 import { ComTouchScreen } from './touchscreen/ComTouchScreen';
 import { ArchiveTouchScreen } from './touchscreen/ArchiveTouchScreen';
+import { PokemonHeldSlot } from './HeldInventory';
 import { BorsaTouchScreen } from './touchscreen/BorsaTouchScreen';
 import { StatusTouchScreen } from './touchscreen/StatusTouchScreen';
 import { RocketTouchScreen } from './touchscreen/RocketTouchScreen';
@@ -1589,6 +1590,8 @@ export function PokelarChassis({
                                         </button>
                                       </div>
                                     </div>
+
+                                  <PokemonHeldSlot pokemon={pkmn} items={borsaItems ?? []} onChanged={() => (onRefreshTrainerStatus ?? onRefreshBorsa)?.()} />
 
                                   {/* Parametri vitali e salvataggio */}
                                   {(() => {

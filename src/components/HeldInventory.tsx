@@ -1,0 +1,75 @@
+import { useState } from 'react';
+import { Package, ShieldPlus } from 'lucide-react';
+import { apiRequest } from '../services/apiClient';
+import { resolveMergedItemImageUrl } from '../services/pokeApiItemService';
+import type { BorsaItem, PokemonMember } from '../types/pokelar';
+import { HeldEquipmentDetails } from './ItemEffects';
+import { SilphTransferChoice, SilphTransferDialog } from './SilphTransferDialog';
+import { silphPanel, silphSecondary } from './silphTheme';
+
+export function isPokemonEquipment(item: BorsaItem) {
+  return item.equipmentKind === 'held' || item.equipmentKind === 'megaStone';
+}
+
+type Candidate = Pick<PokemonMember, 'dbId' | 'name' | 'heldInventoryId' | 'isReserve'>;
+
+export function HeldInventory({ pokemon, items, fromItem, onChanged, beforeChange }: {
+  pokemon: Candidate[]; items: BorsaItem[]; fromItem?: BorsaItem;
+  onChanged: () => void | Promise<void>; beforeChange?: () => Promise<void>;
+}) {
+  const [dialog,setDialog] = useState<'assign' | 'remove'>();
+  const [choice,setChoice] = useState<number>();
+  const [busy,setBusy] = useState(false);
+  const [error,setError] = useState('');
+  const member = pokemon[0];
+  const options = items.filter(item => item.dbId && isPokemonEquipment(item) &&
+    item.dbId !== member?.heldInventoryId && (item.availableQuantity ?? item.quantity) > 0);
+  const current = fromItem ? undefined : member?.heldInventoryId;
+  async function save() {
+    const pokemonId = fromItem ? choice : member?.dbId;
+    const inventoryId = dialog === 'remove' ? null : fromItem?.dbId ?? choice;
+    if (!pokemonId || inventoryId === undefined || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await beforeChange?.();
+      await apiRequest(`/api/trainers/me/pokemon/${pokemonId}/vitals`, {method:'PATCH', body:{heldInventoryId:inventoryId}});
+      await onChanged();
+      setDialog(undefined);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const open = (mode: 'assign' | 'remove') => {setError(''); setChoice(undefined); setDialog(mode);};
+  const candidates = pokemon.filter(entry => entry.dbId && entry.heldInventoryId !== fromItem?.dbId);
+  return <>
+    <button type="button" className={silphSecondary} disabled={fromItem ? !candidates.length || (fromItem.availableQuantity ?? fromItem.quantity) < 1 : !options.length}
+      title={!fromItem && !options.length ? 'Nessuno strumento compatibile libero in Borsa' : undefined}
+      onClick={() => open('assign')}><ShieldPlus size={14} /> {fromItem ? 'Assegna a Pokémon' : current ? 'Cambia' : 'Equipaggia'}</button>
+    {!fromItem && Boolean(current) && <button type="button" className={silphSecondary} onClick={() => open('remove')}>Rimuovi</button>}
+    {dialog && <SilphTransferDialog icon={Package} title={dialog === 'remove' ? 'Rimuovi strumento' : 'Assegna strumento tenuto'}
+      subtitle={fromItem?.name ?? member?.name ?? ''} confirmLabel={dialog === 'remove' ? 'Rimuovi' : 'Conferma assegnazione'}
+      busyLabel="Salvataggio…" busy={busy} canConfirm={dialog === 'remove' || Boolean(choice)}
+      onClose={() => setDialog(undefined)} onConfirm={save}>
+      {error && <p role="alert" className="text-sm text-rose-200">{error}</p>}
+      {dialog === 'remove' ? <p className="text-sm text-slate-300">L’esemplare tornerà disponibile in Borsa.</p> :
+        <div className="grid gap-2 sm:grid-cols-2">
+          {fromItem ? candidates.map(entry => <SilphTransferChoice key={entry.dbId} group="equip-pokemon" value={String(entry.dbId)} name={entry.name}
+            description={entry.isReserve ? 'Riserva' : 'Squadra'} selected={choice === entry.dbId} onSelect={() => setChoice(entry.dbId)} />) :
+            options.map(item => <SilphTransferChoice key={item.dbId} group="equip-item" value={String(item.dbId)} name={item.name}
+              description={`${item.availableQuantity ?? item.quantity} disponibili`} imageUrl={resolveMergedItemImageUrl(item.name,item.imageUrl)}
+              selected={choice === item.dbId} onSelect={() => setChoice(item.dbId)} />)}
+        </div>}
+    </SilphTransferDialog>}
+  </>;
+}
+
+export function PokemonHeldSlot({ pokemon, items, onChanged }: {pokemon: PokemonMember; items: BorsaItem[]; onChanged: () => void | Promise<void>}) {
+  return <section className={`${silphPanel} space-y-2 p-2.5`}>
+    <h4 className="flex items-center gap-2 font-mono text-xs font-bold uppercase text-cyan-300"><Package size={14} /> Strumento tenuto</h4>
+    <HeldEquipmentDetails equipment={pokemon.heldEquipment} />
+    {pokemon.dbId && <div className="flex flex-wrap gap-2"><HeldInventory pokemon={[pokemon]} items={items} onChanged={onChanged} /></div>}
+  </section>;
+}

@@ -2,13 +2,14 @@ import { MoveLegend } from '../MoveLegend';
 import { getPokemonSpriteUrl } from '../../utils/pokemonHelpers';
 import { PokeballIcon } from '../PokeballIcon';
 import { useEffect, useState } from 'react';
-import { Dices, Send, Swords } from 'lucide-react';
+import { Backpack, Dices, Ellipsis, Footprints, Send, Shield, SkipForward, Swords, UserRound } from 'lucide-react';
 import { explainPokeroleMoveDicePool, findMatchingMoveInEncyclopedia, normalizeMoveProperty } from '../../data/encyclopediaData';
 import { masterField } from '../MasterRecordFields';
 import { effectiveBattleSuccesses, emptyRoll, isSupportMove, nextBattleActionDifficulty, type Battle, type Combatant, type Roll } from './battleModel';
 import { RollLine, tacticalButton, tacticTitle, TypeBadge } from './BattleView';
 import { fetchAdminTrainerDetail, fetchMasterBootstrapFromCloudDb, type CloudMasterBootstrap } from '../../services/cloudDbClient';
 import type { BorsaItem } from '../../types/pokelar';
+import { HeldEquipmentDetails } from '../ItemEffects';
 import { BattleWillControls, WillFateButton } from './BattleWill';
 
 export function RollEditor({ roll, onChange, title = 'Lancio', fixedPool = false, fixedMode = false, fixedDifficulty, minimumDifficulty, damage = false, requireSuccesses = false, willReroll = false, allowWill = false, luckyChant = false }: {
@@ -56,8 +57,7 @@ export function RollEditor({ roll, onChange, title = 'Lancio', fixedPool = false
   </fieldset>;
 }
 
-const pokemonActions = [['move','Mossa'],['evade','Evasione'],['clash','Contrasto fisico'],['specialClash','Contrasto speciale'],['react','Reazione'],['held','Strumento tenuto'],['pass','Passa']];
-const trainerActions = [['command','Comando'],['item','Strumento'],['capture','Cattura'],['switch','Cambio'],['withdraw','Ritiro'],['skill','Skill'],['other','Altra azione']];
+const defenses = [['evade','Schivata'],['clash','Contrasto fisico'],['specialClash','Contrasto speciale']] as const;
 
 const v6EvolutionMoves = new Set([150,776,151,127,889,319,590,307,346,593,724,703,793]);
 export const v6Environments = {city:'Città · Elettro','city-steel':'Città · Acciaio',plain:'Pianura',forest:'Foresta · Coleottero','forest-poison':'Foresta · Veleno',water:'Acqua',mountain:'Montagna · Lotta','mountain-rock':'Montagna · Roccia',desert:'Deserto · Fuoco','desert-ground':'Deserto · Terra',snow:'Ghiaccio o neve',electric:'Campo Elettrico',grass:'Campo Erboso',fairy:'Campo Nebbioso',psychic:'Campo Psichico'};
@@ -75,8 +75,8 @@ export function isRollReady(roll: Roll, willReroll = false) {
   return roll.pool > 0;
 }
 
-export function BattleActions({ battle, combatant, execute, busy, initialKind, initialTarget, initialReaction, defenseOptions, master, priorityOnly }: {
-  battle: Battle; combatant: Combatant; initialKind?: string; initialTarget?: string; initialReaction?: string; defenseOptions?: string[]; master?: boolean; priorityOnly?: boolean;
+export function BattleActions({ battle, combatant, execute, busy, initialKind, initialTarget, initialReaction, defenseOptions, master, priorityOnly, onModules }: {
+  battle: Battle; combatant: Combatant; initialKind?: string; initialTarget?: string; initialReaction?: string; defenseOptions?: string[]; master?: boolean; priorityOnly?: boolean; onModules?: () => void;
   execute: (action: string, body: Record<string, unknown>) => Promise<boolean>; busy: boolean }) {
   const defenseSettings = (kind: string, stats = combatant.pokemon?.derived) => {
     if (kind === 'evade') return {pool:stats?.evasion,formula:'Destrezza + Evasione'};
@@ -85,8 +85,9 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
     return null;
   };
   const initialDefense = defenseSettings(initialKind ?? '');
-  const [kind,setKind] = useState(initialKind ?? (combatant.pokemon ? 'move' : 'command'));
-  const [maneuverMenu,setManeuverMenu] = useState(battle.status==='draft');
+  const [kind,setKind] = useState(initialKind ?? (battle.status === 'draft' ? 'ambush' : combatant.pokemon ? 'move' : 'command'));
+  const [category,setCategory] = useState(initialReaction || defenses.some(([value]) => value === initialKind) || initialKind === 'react' ? 'defense' : battle.status === 'draft' ? 'maneuvers' :
+    initialKind === 'skill' || !combatant.pokemon ? 'trainer' : 'attack');
   const [maneuverAction,setManeuverAction] = useState('');
   const [struggleCategory,setStruggleCategory] = useState('Fisica');
   const [struggleSkill,setStruggleSkill] = useState('Lotta');
@@ -135,7 +136,8 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
   }, [master,itemPick,combatant.trainerId]);
   const isTrainerSkill = kind === 'skill' && Boolean(combatant.trainerSkills);
   const trainerSkill = combatant.trainerSkills?.[skillId];
-  const itemRows = (master ? masterInventory : battle.state.inventory ?? []).filter((item) => item.dbId && item.quantity > 0 &&
+  const itemRows = (master ? masterInventory : battle.state.inventory ?? []).filter((item) => item.dbId && (item.availableQuantity ?? item.quantity) > 0 &&
+    !['trainerMega','megaStone'].includes(item.equipmentKind ?? '') &&
     (kind !== 'item' || item.section === 'TASCA') && (kind !== 'capture' || /ball|sfera/i.test(item.name)));
   const selectedItem = itemRows.find(item => item.dbId === inventory);
   const usesMedicine = kind === 'item' && ['potion','full'].includes(selectedItem?.medicine?.kind ?? '');
@@ -184,15 +186,13 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
   const targetCount = targetMode === 'randomEnemy' ? Number(candidateKeys.length > 0) : targets.length;
   const allowedCount = singleTarget || ['self','field','alliedSide'].includes(targetMode ?? '') ? 1 :
     kind === 'move' ? targetLimit : targetsAvailable.length;
-  const purpose = initialReaction
-    ? pokemonActions.filter(([action]) => action === 'move' || action === 'react' || (defenseOptions ?? ['evade','clash','specialClash']).includes(action))
-    : [...(combatant.pokemon ? pokemonActions : []), ...trainerActions];
   const changeKind = (next: string) => {
     const defense = defenseSettings(next);
     setKind(next); setTargets([]); setNote(''); setManeuverAction(''); setDeferAccuracy(false); setWithRoll(Boolean(defense) || next === 'skill'); setSkill('');
-    setMove(0); setMoveSearch(''); setInventory(0);
+    setMove(0); setMoveSearch(''); setInventory(0); setHeldBerry(0);
     setReaction(initialReaction ?? '');
-    setRoll(defense ? {...emptyRoll, mode:'digital', pool:defense.pool ?? 0, formula:defense.formula, successes:undefined} : emptyRoll);
+    const manualRoll = maneuvers.some(([id]) => id === next);
+    setRoll(defense || manualRoll ? {...emptyRoll, mode:'digital', pool:defense?.pool ?? (manualRoll ? 1 : 0), formula:defense?.formula ?? '', successes:undefined} : emptyRoll);
   };
   const pools = move && combatant.pokemon ? [
     explainPokeroleMoveDicePool({formula: move.accuracyFormula ?? book?.accuracyFormula, stats:combatant.pokemon.stats, skills:combatant.pokemon.skills}),
@@ -210,6 +210,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
     const category = entry.category?.toLowerCase() ?? '';
     if (priorityOnly || kind === 'move' && reaction) {
       const catalogMove = findMatchingMoveInEncyclopedia(entry.name,catalog?.moves ?? []);
+      if (initialReaction) return 'battleReaction' in entry ? Boolean(entry.battleReaction) : Boolean(catalogMove?.reaction);
       const abilityNames = (combatant.pokemon?.abilities ?? []).filter((ability) => ability.isActive)
         .flatMap((ability) => [ability.name, ability.nameEn, ability.catalogName])
         .map((name) => name?.toLowerCase());
@@ -223,7 +224,43 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
     return kind === 'clash' ? ['physical','fisica','fisico'].includes(category)
       : kind === 'specialClash' ? ['special','speciale'].includes(category) : true;
   });
-  const launch = kind === 'capture' ? combatant.trainerSkills?.throw : undefined;
+  const selectedTurn = battle.state.participants.find(member => member.key === battle.state.activeKey);
+  const ownsTurn = selectedTurn?.key === combatant.key;
+  const itemTurn = combatant.inArena ? ownsTurn : Boolean(selectedTurn?.pokemonId && selectedTurn.trainerId === combatant.trainerId);
+  const held = combatant.heldEquipment;
+  const extraBerries = Object.entries(held?.extraBerries ?? {});
+  const canActivateHeld = held?.manualAvailable || extraBerries.length > 0;
+  const hasReactionMoves = moves.some(entry => Boolean(entry.battleReaction)) ||
+    Boolean(moves.some(entry => findMatchingMoveInEncyclopedia(entry.name,catalog?.moves ?? [])?.reaction));
+  type Choice = [value: string, label: string, disabledReason?: string];
+  const defenseChoices: Choice[] = defenses.filter(([value]) => !initialReaction || (defenseOptions ?? []).includes(value))
+    .filter(([value]) => value === 'evade' || Boolean(combatant.pokemon)).map(([value,label]) =>
+      [value,label,!initialReaction && !reactionOptions.length ? 'Seleziona un attacco in arrivo.' : undefined]);
+  if (combatant.pokemon) {
+    if (initialReaction) {
+      if (hasReactionMoves) defenseChoices.push(['move','Reazione con mossa']);
+      defenseChoices.push(['react','Reazione al tavolo']);
+    } else {
+      defenseChoices.push(['react','Reazione',!reactionOptions.length ? 'Nessun attacco in arrivo.' : undefined]);
+    }
+  }
+  const categories: {id:string; label:string; icon:typeof Swords; actions:Choice[]}[] = [
+    {id:'attack',label:'Attacco',icon:Swords,actions:combatant.pokemon ? [['move','Mossa'],['struggle','Scontro']] : [['struggle','Scontro']]},
+    {id:'defense',label:'Difesa',icon:Shield,actions:defenseChoices},
+    {id:'items',label:'Strumenti',icon:Backpack,actions:combatant.pokemon ?
+      [['held','Attiva strumento tenuto',canActivateHeld ? undefined : held?.manualReason ?? 'Nessuno strumento da attivare.']] :
+      [['item','Usa dalla Borsa',itemTurn ? undefined : combatant.inArena ? 'Attendi il turno dell’Allenatore.' : 'Attendi il turno di un tuo Pokémon.']]},
+    {id:'maneuvers',label:'Manovre',icon:Footprints,actions:maneuvers.filter(([id]) => battle.status === 'draft' ?
+      ['ambush','stabilize-an-ally'].includes(id) : !['ambush','struggle'].includes(id)).map(([id,label]) => [id,label])},
+    {id:'trainer',label:'Allenatore',icon:UserRound,actions:combatant.pokemon ? [['switch','Cambio Pokémon'],['withdraw','Ritiro']] :
+      [['command','Comando'],['capture','Cattura'],['switch','Cambio Pokémon'],['withdraw','Ritiro'],['skill','Skill']]},
+    {id:'other',label:'Altro',icon:Ellipsis,actions:[['other','Altra azione'],...(onModules ? [['modules','Moduli Silph'] as Choice] : [])]},
+  ];
+  const visibleCategories = categories.filter(group => initialReaction ? group.id === 'defense' : battle.status === 'draft' ? group.id === 'maneuvers' : group.actions.length > 0);
+  const activeCategory = visibleCategories.find(group => group.id === category);
+  const actionDisabledReason = activeCategory?.actions.find(([value]) => value === kind)?.[2];
+  const heldReady = kind !== 'held' || (heldBerry ? extraBerries.some(([id]) => Number(id) === heldBerry) : held?.manualAvailable);
+  const launch = kind === 'capture'  ? combatant.trainerSkills?.throw : undefined;
   const launchRoll = launch ? {...roll,pool:launch.pool,formula:'Forza o Destrezza + Lancio'} : null;
   const waitingForRound = (combatant.readyRound ?? 0) > battle.state.round;
   const maneuverOptions = master ? Object.values(battle.state.pending).filter(action=>action.kind==='move' || action.deferredSkill).map(action=>({
@@ -238,7 +275,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
   })?.total;
   const maneuverDifficulty = kind === 'ambush' || kind === 'help-another' ? 1 : minimumAccuracy;
   const maneuverRoll = {...roll,formula:maneuverFormula,pool:maneuverPool ?? roll.pool,difficulty:maneuverDifficulty};
-  const canSend = (!maneuver || ((kind==='flee' || kind==='help-another' || targets.length===1) &&
+  const canSend = !actionDisabledReason && heldReady && (priorityOnly || Boolean(activeCategory?.actions.some(([value]) => value === kind))) && (!maneuver || ((kind==='flee' || kind==='help-another' || targets.length===1) &&
     (!['help-another','cover-an-ally'].includes(kind) || Boolean(maneuverAction)) &&
     (kind!=='help-another' || roll.mode!=='successes') && isRollReady(maneuverRoll,willReroll))) && (!usesMedicine || targets.length === 1 && medicineRoll && isRollReady(medicineRoll,willReroll)) && (!priorityOnly || combatant.key === battle.state.activeKey || Boolean(reaction)) && (!isTrainerSkill || Boolean(trainerSkill)) && (!defensive || Boolean(reaction) && withRoll) && (!movePick || Boolean(move)) && (!itemPick || inventory > 0) && (kind !== 'capture' || targets.length === 1 && launchRoll != null && isRollReady(launchRoll,willReroll))
     && (kind !== 'move' || (targetMode === 'randomEnemy' ? candidateKeys.length > 0 :
@@ -263,7 +300,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
   }}>
     <h4 className={tacticTitle}><Swords size={16} /> Azioni · {combatant.name}</h4>
     {gravity && movePick && <label className="flex items-center gap-2 text-xs"><span>Gravità · richiede salto o volo (confermato dal Master)</span><select className={masterField} value={jumpFly} onChange={event => setJumpFly(event.target.value)}><option value="">Da classificare</option><option value="yes">Sì</option><option value="no">No</option></select></label>}
-    <BattleWillControls combatant={combatant} execute={execute} busy={busy} />
+    <BattleWillControls combatant={combatant} execute={execute} busy={busy} active={battle.status === 'active'} />
     {master && kind==='move' && /^(lancio|fling)$/i.test(move?.name ?? '') && <label className="block text-xs">Rarità della Bacca lanciata
       <select className={masterField} value={berryClass} onChange={event=>setBerryClass(event.target.value)}>
         <option value="">Scegli per una Bacca</option><option value="commonBerry">Comune</option>
@@ -276,15 +313,32 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
         {Object.entries({bitter:'Amaro',dry:'Secco',effervescent:'Effervescente',fresh:'Fresco',frozen:'Congelato','half-eaten':'Mangiato a metà',juicy:'Succoso',numbing:'Intorpidente',oily:'Oleoso',rotten:'Marcio',salty:'Salato',spicy:'Piccante',sour:'Aspro',sugary:'Zuccherino',tough:'Duro',uneatable:'Immangiabile',withered:'Appassito'}).map(([id,name])=><option key={id} value={id}>{name}</option>)}
       </select>
     </label>}
-    {!priorityOnly && <div className="flex flex-wrap gap-1">{purpose.map(([value,label]) => <button key={value} type="button"
-      className={`${tacticalButton} ${value===kind?'border-cyan-300 bg-cyan-900':''}`} aria-pressed={value===kind} onClick={() => changeKind(value)}>{label}</button>)}</div>}
-    {!initialReaction && (!priorityOnly || battle.status==='draft') && <div className="space-y-2">
-      <button type="button" className={tacticalButton} aria-expanded={maneuverMenu} onClick={()=>setManeuverMenu(value=>!value)}>Manovre</button>
-      {combatant.grappling && <button type="button" className={tacticalButton} onClick={()=>void execute('release_grapple',{key:combatant.key})}>Libera la presa</button>}
-      {maneuverMenu && <div className="flex flex-wrap gap-1">{maneuvers.filter(([id])=> battle.status==='draft' ? ['ambush','stabilize-an-ally'].includes(id) : id!=='ambush').map(([id,label])=>
-        <button type="button" className={tacticalButton} aria-pressed={kind===id} key={id} onClick={()=>{
-          changeKind(id); setRoll({...emptyRoll,mode:'digital',pool:1,successes:undefined});
-        }}>{label}</button>)}</div>}
+    {!priorityOnly && <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/65 p-2">
+      <p className="font-mono text-xs text-cyan-200">{combatant.pokemon ? 'Pokémon' : combatant.inArena ? 'Allenatore · in mischia' : 'Allenatore · Area Allenatori'}
+        {ownsTurn && ' · In turno'}{!ownsTurn && itemTurn && !combatant.pokemon && ' · Turno del Pokémon'}</p>
+      <div className="flex flex-wrap gap-1.5" aria-label="Categorie azioni">
+        {visibleCategories.map(({id,label,icon:Icon,actions}) => <button key={id} type="button" aria-expanded={category === id}
+          className={`${tacticalButton} ${category === id ? 'border-cyan-400 bg-cyan-950 text-cyan-100' : ''}`}
+          onClick={() => {
+            if (category !== id) { setCategory(id); changeKind(actions.find(([, ,reason]) => !reason)?.[0] ?? actions[0]?.[0] ?? ''); }
+          }}><Icon size={15} /> {label}</button>)}
+        {!initialReaction && battle.status === 'active' && combatant.pokemon && <button type="button" className={tacticalButton}
+          disabled={busy || waitingForRound} onClick={() => void execute('submit',{kind:'pass',key:combatant.key,targets:[]})}>
+          <SkipForward size={15} /> Passa turno</button>}
+      </div>
+      <div className="flex flex-wrap gap-1.5" aria-label={activeCategory?.label ?? 'Azioni'}>
+        {activeCategory?.actions.map(([value,label,reason]) => <button key={value} type="button"
+          className={`${tacticalButton} ${value===kind ? 'border-cyan-300 bg-cyan-900' : ''}`} aria-pressed={value===kind}
+          disabled={Boolean(reason)} title={reason} onClick={() => value === 'modules' ? onModules?.() : changeKind(value)}>{label}</button>)}
+        {category === 'maneuvers' && combatant.grappling && <button type="button" className={tacticalButton}
+          onClick={() => void execute('release_grapple',{key:combatant.key})}>Libera la presa</button>}
+      </div>
+      {activeCategory?.actions.filter(([, ,reason]) => reason).map(([value,,reason]) => <p key={value} className="text-xs text-slate-400">{reason}</p>)}
+      {initialReaction && !defenseChoices.length && <p className="text-xs text-amber-200">Nessuna risposta disponibile per questo attacco.</p>}
+      {category === 'trainer' && ['switch','withdraw'].includes(kind) && <p className="text-xs text-slate-300">Il costo del cambio o ritiro è registrato a nome dell’Allenatore secondo le regole della lotta.</p>}
+      {category === 'attack' && !ownsTurn && <p className="text-xs text-slate-300">Le mosse ordinarie si dichiarano nel proprio turno. Le eccezioni sono verificate dal motore.</p>}
+      {category === 'items' && !combatant.pokemon && <p className="text-xs text-slate-300">Usa la Tasca rapida. L’azione è registrata a nome dell’Allenatore.</p>}
+      {category === 'items' && combatant.pokemon && <HeldEquipmentDetails equipment={held} />}
     </div>}
     {maneuver && kind==='struggle' && <div className="grid gap-2 sm:grid-cols-2">
       <label>Categoria<select className={masterField} value={struggleCategory} onChange={event=>setStruggleCategory(event.target.value)}><option>Fisica</option><option>Speciale</option></select></label>
@@ -328,7 +382,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
           Formula · {move.accuracyFormula || book?.accuracyFormula || '—'}
           {(move.previewAccuracyPool != null || pools[0]) &&
             <p>Riserva di precisione · {move.previewAccuracyPool ?? pools[0]?.total}d6</p>}
-          {Boolean(move.previewAccuracyDice) && <p>Modificatori alla riserva · {move.previewAccuracyDice! > 0 ? '+' : ''}{move.previewAccuracyDice}d6</p>}
+          {Boolean(move.previewAccuracyDice) && <p>Modificatori alla riserva · {move.previewAccuracyDice! > 0 ? '+' : ''}{move.previewAccuracyDice}d6{move.previewAccuracyItem && ' · ' + move.previewAccuracyItem}</p>}
         </div>
         <div className="rounded-lg border border-rose-900 bg-slate-950 p-2 font-mono text-rose-200">
           <strong className="block uppercase text-rose-400">2 · Danno</strong>
@@ -343,8 +397,8 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
     </div>}
     {itemPick && <div className="grid grid-cols-2 gap-2 text-xs">
       <label>Strumento<select className={masterField} value={inventory} onChange={(e) => setInventory(Number(e.target.value))}>
-        <option value={0}>Tasca Rapida</option>{itemRows.map((item) => <option key={item.id} value={item.dbId}>{item.name} ×{item.quantity}</option>)}
-      </select></label>{kind !== 'capture' && <label>Quantità<input className={masterField} type="number" min={1} max={99} value={qty} onChange={(e) => setQty(Number(e.target.value))} /></label>}
+        <option value={0}>Tasca Rapida</option>{itemRows.map((item) => <option key={item.id} value={item.dbId}>{item.name} ×{item.availableQuantity ?? item.quantity}</option>)}
+      </select></label>{kind !== 'capture' && <label>Quantità<input className={masterField} type="number" min={1} max={usesMedicine || selectedItem?.maxUses || selectedItem?.units?.length ? 99 : Math.min(99,selectedItem?.availableQuantity ?? selectedItem?.quantity ?? 99)} value={qty} onChange={(e) => setQty(Number(e.target.value))} /></label>}
     </div>}
     {inventoryError && <p role="alert" className="text-sm text-rose-200">{inventoryError}</p>}
     {(movePick || itemPick || (maneuver && !['flee','help-another'].includes(kind)) || ['switch','skill','react','other'].includes(kind)) && <fieldset className="space-y-1">
@@ -383,10 +437,10 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
       <select className={masterField} value={reaction} onChange={(e) => { setReaction(e.target.value); setMove(0); }}><option value="">{priorityOnly ? 'Mossa nel proprio turno' : 'Seleziona l’azione in arrivo'}</option>
         {reactionOptions.map((action) => <option key={action.id} value={action.id}>{action.label}</option>)}
       </select></label>}
-    {kind === 'held' && combatant.heldBerries && <label className="block text-xs">Bacca tenuta
+    {kind === 'held' && extraBerries.length > 0 && <label className="block text-xs">Bacca tenuta
       <select className={masterField} value={heldBerry} onChange={(e) => setHeldBerry(Number(e.target.value))}>
-        <option value={0}>{combatant.pokemon?.heldItemName ?? 'Scegli una Bacca'}</option>
-        {Object.entries(combatant.heldBerries).map(([id,name]) => <option key={id} value={id}>{name}</option>)}
+        <option value={0} disabled={!held?.manualAvailable}>{held?.manualAvailable ? held.name : 'Scegli una Bacca'}</option>
+        {extraBerries.map(([id,name]) => <option key={id} value={id}>{name}</option>)}
       </select>
     </label>}
     <label className="block text-xs">Nota per il Master<input className={masterField} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} /></label>
