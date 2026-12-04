@@ -29,7 +29,13 @@ export interface AuthGateState {
   displayName?: string | null;
 }
 
+export type BattleTargetMode = '' | 'self' | 'ally' | 'allies' | 'single' | 'singleEnemy' | 'randomEnemy' |
+  'area' | 'enemies' | 'selfOrAlly' | 'selfAndAllies' | 'field' | 'alliedSide' | 'enemySide';
+
 export interface PokemonMove {
+  targetMode?: BattleTargetMode;
+  targetCandidates?: string[];
+  chargeTargets?: string[];
   id?: number;
   moveId?: number | null;
   name: string;
@@ -144,6 +150,9 @@ export interface PokemonMember {
   loyalty?: string | null;
   hungerPercent?: number | null;
   happinessPercent?: number | null;
+  pokeballItemId?: number | null;
+  pokeballName?: string | null;
+  pokeballImageUrl?: string | null;
   heldItemId?: number | null;
   heldItemName?: string | null;
   heldInventoryId?: number | null;

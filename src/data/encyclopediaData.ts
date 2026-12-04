@@ -10,6 +10,7 @@ import { canonicalSkill, skillLabel, skillValue } from './pokeroleSkills';
 import { POKEROLE_FALLBACK_ENCYCLOPEDIA_ITEMS } from './pokeroleItemsDatabase';
 
 export interface ItalianItemEntry {
+  isPokeball?: boolean;
   dbId?: number;
   id: string;
   name: string;

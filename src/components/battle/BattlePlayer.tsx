@@ -1,3 +1,4 @@
+import { PokeballIcon } from '../PokeballIcon';
 import {BattleAbilitySelection} from './BattleAbilitySelection';
 import { useEffect, useRef, useState } from 'react';
 import { Plus, RadioTower, Shield, Swords } from 'lucide-react';
@@ -160,7 +161,7 @@ function BattleRoster({ battle, busy, onDeploy }: { battle: Battle; busy: boolea
           <img src={getPokemonSpriteUrl(member.dexNumber, member.species, member.spriteUrl)} alt=""
             className="size-10 shrink-0 rounded-lg border border-slate-800 bg-slate-950 object-contain" />
           <div className="min-w-0 flex-1">
-            <strong className="block break-words text-sm">{member.name}</strong>
+            <strong className="block break-words text-sm">{member.name}<PokeballIcon pokemon={member} /></strong>
             <p className="font-mono text-[10px] text-slate-400">{member.isReserve ? 'Riserva' : 'Squadra'} · PS {member.hpCurrent}/{member.hpMax}</p>
           </div>
           {available ? <button type="button" className={`${tacticalButton} ml-auto`} disabled={busy || battle.status !== 'active'}

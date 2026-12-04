@@ -1,3 +1,4 @@
+import { PokeballIcon } from './PokeballIcon';
 import {CampaignEffects} from './CampaignTime';
 import {ConditionTile} from './ConditionTile';
 import { SilphTransferChoice, SilphTransferDialog } from './SilphTransferDialog';
@@ -1509,7 +1510,7 @@ export function PokelarChassis({
                                   <div className="flex items-start justify-between gap-1.5 border-b border-slate-800 pb-1.5">
                                     <div className="min-w-0">
                                       <div className="flex items-center gap-1.5 flex-wrap">
-                                        <span className="text-xs font-bold text-slate-100 truncate">{pkmn.name}</span>
+                                        <span className="text-xs font-bold text-slate-100 truncate">{pkmn.name}</span><PokeballIcon pokemon={pkmn} />
                                         {canEnterPokelar && (
                                           <button
                                             type="button"
@@ -2536,6 +2537,7 @@ export function PokelarChassis({
                       <div className={`${silphTransferSummary} flex items-center gap-3`}>
                         <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 p-1">
                           <img className="h-full w-full object-contain [image-rendering:pixelated]" src={getPokemonSpriteUrl(transferPkmn.dexNumber, transferPkmn.species, transferPkmn.spriteUrl)} alt="" />
+                          <PokeballIcon pokemon={transferPkmn} />
                         </div>
                         <div className="min-w-0">
                           <strong className="text-xs text-slate-100">{transferPkmn.name}</strong>

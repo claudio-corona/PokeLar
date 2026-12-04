@@ -202,6 +202,8 @@ function pokelar_battle_resolve_capture(PDO $pdo, array &$state, array $pending,
     if (!$ball || !preg_match('/ball|sfera/iu',(string) $ball['item_name'])) {
         throw new DomainException('La Poké Ball selezionata non è più disponibile.');
     }
+    $catalogBall = pokelar_pokeball_catalog_item($pdo,isset($ball['item_id']) ? (int)$ball['item_id'] : null);
+    if (!$catalogBall) throw new DomainException('La Poké Ball nell’inventario non è collegata al catalogo.');
     $throw = $pending['roll'] ?? null;
     if (!$throw) throw new DomainException('Registra prima il tiro di lancio della Poké Ball.');
     if (empty($throw['passed']) || !empty($body['captureDefended'])) {
@@ -240,7 +242,7 @@ function pokelar_battle_resolve_capture(PDO $pdo, array &$state, array $pending,
     }
     if ($roll['passed']) {
         $ko = $capture['knockedOut'];
-        pokelar_battle_capture($pdo,$victim['pokemonId'],$trainerId,!empty($body['reserve']),min(5,($ko ? 0 : 2)+($seal['happinessBonus'] ?? 0)),$ko ? 0 : 1);
+        pokelar_battle_capture($pdo,$victim['pokemonId'],$trainerId,!empty($body['reserve']),min(5,($ko ? 0 : 2)+($seal['happinessBonus'] ?? 0)),$ko ? 0 : 1,(int)$catalogBall['id']);
         $state['participants'][$victimKey]['active'] = false;
         $result = 'Pokémon catturato';
     } elseif (pokelar_battle_fetch_ball($pdo,$state,$pending,$ball)) {
@@ -551,39 +553,102 @@ function pokelar_battle_recover_status(PDO $pdo, int $battleId, array &$state, ?
         'label'=>$participant['name'] . ' · Recupero ' . min($total,$target) . '/' . $target];
 }
 
-function pokelar_battle_validate_move_targets(array $state, array $source, array $targets, string $catalogTarget): void
+function pokelar_battle_target_mode(string $catalogTarget, string $slug = ''): string
 {
-    $targetRule = pokelar_slug($catalogTarget);
-    $mode = match (true) {
-        $targetRule === 'chi-la-usa' || str_starts_with($targetRule,'chi-la-usa-in-forma') => 'self',
-        $targetRule === 'un-alleato' => 'ally',
-        $targetRule === 'lato-alleato-del-campo' => 'alliedSide',
-        $targetRule === 'lato-avversario-del-campo' => 'singleEnemy',
-        $targetRule === 'intero-campo' => 'single',
-        str_starts_with($targetRule,'un-nemico-casuale') => 'singleEnemy',
-        str_starts_with($targetRule,'tutti-i-nemici') => 'enemies',
-        in_array($targetRule,['chi-la-usa-o-un-alleato','chi-la-usa-e-gli-alleati-a-portata','alleati-a-portata'],true) => 'ownTeam',
-        str_starts_with($targetRule,'un-') => 'single',
+    if ($slug === 'lunar-blessing') return 'singleEnemy';
+    if (in_array($slug,['healing-wish','lunar-dance'],true)) return 'self';
+    if (in_array($slug,['dark-pulse','uproar','thrash','raging-fury','outrage','petal-dance'],true)) return 'randomEnemy';
+    $target = pokelar_slug($catalogTarget);
+    return match (true) {
+        $target === 'area' => 'area',
+        $target === 'chi-la-usa' || str_starts_with($target,'chi-la-usa-in-forma') => 'self',
+        $target === 'un-alleato' => 'ally',
+        $target === 'alleati-a-portata' => 'allies',
+        $target === 'chi-la-usa-o-un-alleato' => 'selfOrAlly',
+        str_starts_with($target,'chi-la-usa-e-gli-alleati') => 'selfAndAllies',
+        $target === 'lato-alleato-del-campo' => 'alliedSide',
+        $target === 'lato-avversario-del-campo' => 'enemySide',
+        in_array($target,['intero-campo','campo-di-battaglia','battlefield'],true) => 'field',
+        str_starts_with($target,'un-nemico-casuale') => 'randomEnemy',
+        str_starts_with($target,'tutti-i-nemici') => 'enemies',
+        $target === 'un-nemico-o-un-alleato' => 'single',
+        str_starts_with($target,'un-nemico') => 'singleEnemy',
+        str_starts_with($target,'un-') || $target === 'single-target' => 'single',
         default => '',
     };
-    if (in_array($mode,['self','ally','singleEnemy','single','alliedSide'],true) && count($targets) !== 1) {
+}
+
+function pokelar_battle_target_allowed(array $source, array $candidate, string $mode): bool
+{
+    $self = $candidate['key'] === $source['key'];
+    $ally = $candidate['team'] === $source['team'];
+    return match ($mode) {
+        'self', 'field' => $self,
+        'ally', 'allies' => $ally && !$self,
+        'singleEnemy', 'randomEnemy', 'enemies', 'enemySide' => !$ally,
+        'selfOrAlly', 'selfAndAllies', 'alliedSide' => $ally,
+        'single', 'area' => !$self,
+        default => true,
+    };
+}
+
+function pokelar_battle_validate_move_targets(array $state, array $source, array $targets, string $catalogTarget, string $slug = ''): void
+{
+    $mode = pokelar_battle_target_mode($catalogTarget,$slug);
+    if (in_array($mode,['self','ally','singleEnemy','randomEnemy','single','alliedSide','enemySide','field','selfOrAlly'],true) && count($targets) !== 1) {
         throw new DomainException('Questa mossa richiede un solo bersaglio.');
     }
-    if ($targetRule === 'chi-la-usa-o-un-alleato' && count($targets) !== 1) {
-        throw new DomainException('Scegli chi usa la mossa oppure un alleato.');
+    if ($mode === 'selfAndAllies' && !in_array($source['key'],$targets,true)) {
+        throw new DomainException('Includi chi usa la mossa.');
     }
     foreach ($targets as $key) {
-        $sameTeam = $state['participants'][$key]['team'] === $source['team'];
-        $self = $key === $source['key'];
-        $valid = match ($mode) {
-            'self' => $self,
-            'ally' => $sameTeam && !$self,
-            'singleEnemy', 'enemies' => !$sameTeam,
-            'ownTeam', 'alliedSide' => $sameTeam,
-            default => true,
-        };
-        if (!$valid) throw new DomainException('Il bersaglio non rispetta la portata della mossa.');
+        $candidate = $state['participants'][$key] ?? null;
+        if (!$candidate || !pokelar_battle_target_allowed($source,$candidate,$mode)) {
+            throw new DomainException('Il bersaglio non rispetta la portata della mossa.');
+        }
     }
+}
+
+function pokelar_battle_target_candidates(PDO $pdo, array $state, array $source, array $rules, string $mode, bool $release = false): array
+{
+    $candidates = [];
+    $hpQuery = null;
+    foreach ($state['participants'] as $key=>$candidate) {
+        if (empty($candidate['active']) || empty($candidate['pokemonId']) || !pokelar_battle_target_allowed($source,$candidate,$mode)) continue;
+        if ($key !== $source['key']) {
+            if (in_array($key,$source['outOfRange'] ?? [],true)) continue;
+            try {
+                if (!$release) pokelar_battle_charge_access($state,$candidate,$rules);
+            } catch (DomainException $error) {
+                continue;
+            }
+        }
+        if (in_array($mode,['area','enemies','randomEnemy'],true)) {
+            $id = $candidate['pokemonId'];
+            $query = $hpQuery ??= $pdo->prepare('SELECT hp_current FROM trainer_pokemon WHERE id=?');
+            $query->execute([$id]);
+            if ((int)($state['battleForms'][$id]['mega']['vitals']['hp'] ?? $query->fetchColumn()) <= 0) continue;
+        }
+        $candidates[] = $key;
+    }
+    return $candidates;
+}
+
+function pokelar_battle_area_targets(array $state, array $source, array $candidates, int $limit): array
+{
+    $enemies = array_values(array_filter($candidates,static fn(string $key): bool => $state['participants'][$key]['team'] !== $source['team']));
+    return array_slice(array_values(array_unique([...$enemies,...$candidates])),0,$limit);
+}
+
+function pokelar_battle_clash_scope(string $incoming, string $response): bool
+{
+    $incomingMode = pokelar_battle_target_mode($incoming);
+    $responseMode = pokelar_battle_target_mode($response);
+    return match ($incomingMode) {
+        'area' => $responseMode === 'area',
+        'enemies' => $responseMode === 'enemies',
+        default => true,
+    };
 }
 
 function pokelar_battle_effective_pokemon(array $pokemon): array
@@ -606,7 +671,7 @@ function pokelar_battle_effective_pokemon(array $pokemon): array
 function pokelar_battle_snapshot_final(PDO $pdo, array &$state): void
 {
     $fields = array_flip(['name','species','spriteUrl','dexNumber','types','rank','hpCurrent','hpMax','willCurrent','willMax',
-        'statusCondition','heldItemName','stats','skills','moves','abilities','derived','trainingPoints']);
+        'statusCondition','pokeballItemId','pokeballName','pokeballImageUrl','heldItemName','stats','skills','moves','abilities','derived','trainingPoints']);
     foreach ($state['participants'] as &$member) {
         $member['modifiers'] = [];
         if (!$member['pokemonId']) continue;

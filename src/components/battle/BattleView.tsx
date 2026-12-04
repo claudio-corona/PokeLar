@@ -1,3 +1,4 @@
+import { PokeballIcon } from '../PokeballIcon';
 import type { ReactNode } from 'react';
 import { Binary, CloudSun, Crosshair, Heart, RadioTower, Shield, Swords, Zap } from 'lucide-react';
 import { POKEMON_TYPE_CONFIG, translatePokemonTypeToItalian } from '../../data/encyclopediaData';
@@ -65,7 +66,7 @@ export function CombatantCard({ combatant, battle, selected, master, onSelect, q
         }} /> : <Crosshair size={18} className="text-slate-500" />}
       </span>
       <span className="min-w-0 flex-1">
-        <strong className="block break-words font-display text-sm">{name}</strong>
+        <strong className="block break-words font-display text-sm">{name}<PokeballIcon pokemon={p} /></strong>
         <span className="block text-xs text-slate-400">{p?.species ? [p.species, combatant.owner].filter(Boolean).join(' · ') : combatant.appearance || combatant.owner || combatant.team}</span>
       </span>
       {active && <span className="rounded bg-amber-950 px-1.5 py-0.5 font-mono text-[10px] text-amber-200">IN TURNO</span>}
@@ -105,7 +106,7 @@ export function CombatantDetails({ combatant }: { combatant: Combatant }) {
   const member = combatant.pokemon;
   if (!member) return null;
   return <section className={tacticalPanel}>
-    <h4 className={tacticTitle}><Shield size={16} /> {member.name} · Statistiche</h4>
+    <h4 className={tacticTitle}><Shield size={16} /> {member.name}<PokeballIcon pokemon={member} /> · Statistiche</h4>
     <div className="grid grid-cols-3 gap-1 text-xs sm:grid-cols-5">{Object.entries(member.stats ?? {}).filter(([key]) => ['str','dex','vit','spe','ins'].includes(key)).map(([key,value]) =>
       <div key={key} className="rounded-lg border border-slate-800 bg-slate-900 p-2 font-mono"><strong className="uppercase text-cyan-200">{key} {value}</strong>
         <div className="mt-1.5 flex flex-wrap gap-0.5">{Array.from({length: Math.max(6, Math.min(10, Number(value)))}, (_,index) => <i key={index}

@@ -894,14 +894,14 @@ function pokelar_battle_redirect_targets(PDO $pdo, array $state, array $source, 
     };
     $redirect = [];
     foreach ($state['participants'] as $key=>$member) {
-        if ($key === $source['key'] || empty($member['active']) || empty($member['pokemonId'])) continue;
+        if ($key === $source['key'] || in_array($key,$source['outOfRange'] ?? [],true) || empty($member['active']) || empty($member['pokemonId'])) continue;
         $card = pokelar_battle_card($pdo,$state,$member['pokemonId']);
         if (!$card || $card['hpCurrent'] <= 0) continue;
         $redirectEffect = $state['combatEffects'][$key]['redirect'] ?? [];
         $attracts = $member['team'] !== $source['team'] && ($redirectEffect['round'] ?? null) === $state['round'] &&
             (in_array($redirectEffect['slug'] ?? '',['follow-me','spotlight'],true) || (!pokelar_battle_is_support($move) && !pokelar_battle_has_type($attacker,'grass')));
         if ($attracts || ($ability && pokelar_battle_has_ability($card,...$ability))) {
-            try { pokelar_battle_validate_move_targets($state,$source,[$key],(string)($rules['target'] ?? '')); pokelar_battle_charge_access($state,$member,$rules); } catch (DomainException $e) { continue; }
+            try { pokelar_battle_validate_move_targets($state,$source,[$key],(string)($rules['target'] ?? ''),(string)($rules['slug'] ?? '')); pokelar_battle_charge_access($state,$member,$rules); } catch (DomainException $e) { continue; }
             $redirect[]=$key;
         }
     }

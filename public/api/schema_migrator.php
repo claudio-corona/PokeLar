@@ -92,6 +92,7 @@ function pokelar_run_additive_migrations(PDO $pdo): array
     pokelar_add_col_if_missing($pdo, 'trainer_pokemon', 'is_reserve', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER `slot_number`', $applied);
     pokelar_add_col_if_missing($pdo, 'trainer_pokemon', 'form_name', 'VARCHAR(120) NULL AFTER `species_name`', $applied);
     pokelar_add_col_if_missing($pdo, 'trainer_pokemon', 'gender', 'VARCHAR(32) NULL AFTER `dex_number`', $applied);
+    pokelar_add_col_if_missing($pdo, 'trainer_pokemon', 'pokeball_item_id', 'BIGINT UNSIGNED NULL', $applied);
     pokelar_add_col_if_missing($pdo, 'trainer_pokemon', 'held_item_id', 'BIGINT UNSIGNED NULL AFTER `happiness_percent`', $applied);
     pokelar_add_col_if_missing($pdo, 'trainer_pokemon', 'held_item_name', 'VARCHAR(150) NULL AFTER `held_item_id`', $applied);
     pokelar_add_col_if_missing($pdo, 'trainer_pokemon', 'held_inventory_id', 'BIGINT UNSIGNED NULL AFTER `held_item_name`', $applied);
@@ -378,7 +379,7 @@ function pokelar_ensure_schema_upgraded(PDO $pdo): void
     }
     $checked = true;
     try {
-        if (!pokelar_col_exists($pdo, 'app_users', 'status') || !pokelar_table_exists($pdo, 'operation_logs') ||
+        if (!pokelar_col_exists($pdo, 'trainer_pokemon', 'pokeball_item_id') || !pokelar_col_exists($pdo, 'app_users', 'status') || !pokelar_table_exists($pdo, 'operation_logs') ||
             !pokelar_col_exists($pdo, 'com_messages', 'recipient_has_read') ||
             !pokelar_col_exists($pdo, 'archive_folders', 'visibility') || !pokelar_table_exists($pdo, 'archive_folder_assignments')) {
             pokelar_run_additive_migrations($pdo);

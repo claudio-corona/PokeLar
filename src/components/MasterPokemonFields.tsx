@@ -1,3 +1,4 @@
+import { PokeballIcon } from './PokeballIcon';
 import { pokemonTypes, typeEffectiveness, type TypeOverride, type PokemonType } from '../data/typeEffectiveness';
 import { TypeMatchupSummary } from './TypeMatchupSummary';
 import { apiRequest } from '../services/apiClient';
@@ -96,7 +97,37 @@ export function MasterPokemonAutoFields({ data, onChange, ownerField }: {
     {selected && <p role="status" className="text-sm text-cyan-200">Specie selezionata · {label(selected)}</p>}
     <RecordFields data={{ rank: data.rank ?? null }} onChange={(value) => onChange({ ...data, ...value })} />
     {ownerField}
+    <PokeballPicker value={typeof data.pokeballItemId === 'number' ? data.pokeballItemId : null}
+      change={pokeballItemId=>onChange({...data,pokeballItemId})} />
   </FieldGroup>;
+}
+
+export function PokeballPicker({ value, change, items }: {
+  value: number | null;
+  change: (id: number | null) => void;
+  items?: CloudMasterBootstrap['encyclopedias']['items'];
+}) {
+  const [catalog, setCatalog] = useState<CloudMasterBootstrap['encyclopedias']['items']>([]);
+  useEffect(() => {
+    if (items) return;
+    let active = true;
+    void fetchMasterBootstrapFromCloudDb().then(data => {
+      if (active) setCatalog(data?.encyclopedias.items ?? []);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  },[items]);
+  const balls = (items ?? catalog).filter(item=>item.isPokeball && item.dbId);
+  const selected = balls.find(item=>item.dbId===value);
+  return <details className="rounded-lg border border-slate-700 px-3 py-2 text-sm">
+    <summary className="cursor-pointer">Poké Ball · {selected?.name ?? (value ? 'Assegnata' : 'Non assegnata')}
+      <PokeballIcon pokemon={{pokeballName:selected?.name,pokeballImageUrl:selected?.imageUrl}} /></summary>
+    <div className="mt-2 grid max-h-48 gap-1 overflow-auto sm:grid-cols-2">
+      <button type="button" className={masterField + ' text-left'} aria-pressed={value===null} onClick={()=>change(null)}>Non assegnata</button>
+      {balls.map(item=><button type="button" key={item.dbId} className={masterField + ' text-left'} aria-pressed={value===item.dbId} onClick={()=>change(item.dbId ?? null)}>
+        <PokeballIcon pokemon={{pokeballName:item.name,pokeballImageUrl:item.imageUrl}} /> {item.name}
+      </button>)}
+    </div>
+  </details>;
 }
 
 export function MasterPokemonFields({ data, onChange, ownerField, spriteField }: {
@@ -200,6 +231,8 @@ export function MasterPokemonFields({ data, onChange, ownerField, spriteField }:
 
   return <div className="space-y-3">
     <EditorTabs tabs={['Generali', 'Attributi', 'Skill', 'Salute e TP', 'Mosse', 'Abilità', 'Strumenti', 'Note']} active={tab} onSelect={setTab} />
+    {tab === 'Generali' && <PokeballPicker value={typeof data.pokeballItemId === 'number' ? data.pokeballItemId : null}
+      items={catalog?.items} change={pokeballItemId=>write({pokeballItemId})} />}
     {tab === 'Generali' && <FieldGroup title="Natura del soggetto">
       {(() => {
         const options = catalog?.natures ?? [];

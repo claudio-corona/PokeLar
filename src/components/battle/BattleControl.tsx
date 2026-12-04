@@ -451,6 +451,7 @@ function ParticipantControls({ battle, combatant, run, busy, official, activeTur
   const [disabledMove,setDisabledMove] = useState(0);
   const [initiative,setInitiative] = useState(combatant.initiative?.toString() ?? '');
   const [description,setDescription] = useState(combatant.appearance ?? '');
+  const [outOfRange,setOutOfRange] = useState(combatant.outOfRange ?? []);
   const [identity,setIdentity] = useState(combatant.publicName || (identityName ? unidentified : ''));
   const [visible,setVisible] = useState(combatant.visible ?? false);
   const [modifier,setModifier] = useState('');
@@ -461,12 +462,22 @@ function ParticipantControls({ battle, combatant, run, busy, official, activeTur
   return <details open className={tacticalPanel}><summary className="cursor-pointer font-mono text-xs text-cyan-200">Controlli · {combatant.name}</summary>
     <form className="space-y-2" onSubmit={(event) => {
       event.preventDefault();
-      void run('participant',{key:combatant.key,initiative:initiative === '' ? undefined : Number(initiative),appearance:description,publicName:identity,visible,
+      void run('participant',{key:combatant.key,initiative:initiative === '' ? undefined : Number(initiative),appearance:description,publicName:identity,visible,outOfRange,
         ...(combatant.pokemon ? {
           hp: hp !== combatant.pokemon.hpCurrent ? hp : undefined,
           will: will !== combatant.pokemon.willCurrent ? will : undefined,
         } : {})});
     }}>
+      {combatant.pokemon && <details className="text-xs">
+        <summary className="cursor-pointer text-cyan-200">Pokémon fuori portata per questo utilizzatore</summary>
+        <div className="grid max-h-32 gap-1 overflow-auto sm:grid-cols-2">
+          {battle.state.participants.filter(member=>member.key!==combatant.key && member.isPokemon).map(member=>
+            <label key={member.key} className="flex items-center gap-1">
+              <input type="checkbox" checked={outOfRange.includes(member.key)} onChange={event=>setOutOfRange(event.target.checked ?
+                [...outOfRange,member.key] : outOfRange.filter(key=>key!==member.key))} /> {member.name || member.publicName}
+            </label>)}
+        </div>
+      </details>}
       <div className="grid grid-cols-2 gap-2 text-xs">
         {combatant.pokemon && <>
           <label>PS<input className={masterField} type="number" min={0} max={combatant.pokemon.hpMax} value={hp} onChange={(e) => setHp(Number(e.target.value))} /></label>

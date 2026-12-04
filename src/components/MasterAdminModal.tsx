@@ -14,7 +14,7 @@ import type { AdminTrainerListRow, ArchiveDocumentEntry, ArchiveFolderEntry, Bor
 
 import { EditorTabs, FieldGroup, NumberStepper, PointBudget, RecordFields, localizeNature } from './MasterRecordFields';
 import { canonicalSkill, trainerSkillEntries, trainerSkillGroups } from '../data/pokeroleSkills';
-import { CatalogPicker, MasterPokemonAutoFields, MasterPokemonFields } from './MasterPokemonFields';
+import { CatalogPicker, MasterPokemonAutoFields, MasterPokemonFields, PokeballPicker } from './MasterPokemonFields';
 
 const field = 'w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-sm text-slate-100 focus:border-cyan-500 focus:outline-none';
 const button = silphSecondary;
@@ -383,6 +383,7 @@ function ResourceEditor({ resource, trainers, onSaved, trainerId, openRecord, wi
 }) {
   const [captureTrainer,setCaptureTrainer] = useState(0);
   const [captureReserve,setCaptureReserve] = useState(true);
+  const [captureBall,setCaptureBall] = useState<number | null>(null);
   const [captureHappiness,setCaptureHappiness] = useState('');
   const [captureLoyalty,setCaptureLoyalty] = useState('');
   const [progression,setProgression] = useState(false);
@@ -522,11 +523,12 @@ function ResourceEditor({ resource, trainers, onSaved, trainerId, openRecord, wi
             <label>Felicità<input className={field} type="number" min={0} max={5} value={captureHappiness} onChange={(e) => setCaptureHappiness(e.target.value)} /></label>
             <label>Lealtà<input className={field} type="number" min={0} max={5} value={captureLoyalty} onChange={(e) => setCaptureLoyalty(e.target.value)} /></label>
           </div>
+          <PokeballPicker value={captureBall} change={setCaptureBall} />
           <label className="flex gap-2 py-2 text-sm"><input type="checkbox" checked={captureReserve} onChange={(e) => setCaptureReserve(e.target.checked)} /> In riserva</label>
           <button type="button" className={primary} disabled={busy || !captureTrainer || selected.battleProfile?.capturable === false} onClick={() => {
             if (!window.confirm(`Confermi la cattura di ${label(selected)}?`)) return;
             void run(async () => {
-              await apiRequest('/api/battle/capture',{method:'POST',body:{pokemonId:selected.dbId,trainerId:captureTrainer,reserve:captureReserve,
+              await apiRequest('/api/battle/capture',{method:'POST',body:{pokemonId:selected.dbId,trainerId:captureTrainer,reserve:captureReserve,pokeballItemId:captureBall,
                 happiness:captureHappiness==='' ? undefined : Number(captureHappiness),loyalty:captureLoyalty==='' ? undefined : Number(captureLoyalty)}});
               setEditing(false);
               await reload();

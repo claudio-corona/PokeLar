@@ -1,3 +1,5 @@
+import { getPokemonSpriteUrl } from '../../utils/pokemonHelpers';
+import { PokeballIcon } from '../PokeballIcon';
 import { useEffect, useState } from 'react';
 import { Dices, Send, Swords } from 'lucide-react';
 import { explainPokeroleMoveDicePool, findMatchingMoveInEncyclopedia, movePropertyMeaning, splitMoveProperties, normalizeMoveProperty } from '../../data/encyclopediaData';
@@ -101,6 +103,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
   const [masterInventory,setMasterInventory] = useState<BorsaItem[]>([]);
   const [inventoryError,setInventoryError] = useState('');
   const [moveId,setMove] = useState(0);
+  const [tableTarget,setTableTarget] = useState('');
   const [targets,setTargets] = useState<string[]>(initialTarget ? [initialTarget] : []);
   const [inventory,setInventory] = useState(0);
   const [heldBerry,setHeldBerry] = useState(0);
@@ -139,6 +142,45 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
   const willReroll = combatant.will?.roundMode === 'reroll';
   const targetsAvailable = battle.state.participants.filter((target) => kind === 'switch'
     ? !target.active && target.own && Boolean(target.pokemon) : target.active && (kind !== 'move' || target.isPokemon || Boolean(target.pokemon)));
+  const targetMode = kind === 'move' ? move?.targetMode : undefined;
+  const targetLimit = combatant.pokemon?.derived?.targetLimit ?? 1;
+  const candidateKeys = move?.targetCandidates ?? [];
+  const sortedArea = [...candidateKeys].sort((a,b) =>
+    Number(targetsAvailable.find(target => target.key === a)?.team === combatant.team) -
+    Number(targetsAvailable.find(target => target.key === b)?.team === combatant.team)).slice(0,targetLimit);
+  const automaticTargets = move?.chargeTargets ?? (targetMode === 'self' || targetMode === 'field' || targetMode === 'alliedSide'
+    ? [combatant.key] : targetMode === 'area' ? sortedArea : targetMode === 'enemies' ? candidateKeys :
+      targetMode === 'selfAndAllies' ? [combatant.key,...candidateKeys.filter(key=>key!==combatant.key)].slice(0,targetLimit) : null);
+  const selectionSignature = automaticTargets?.join(',') ?? '';
+  useEffect(() => {
+    if (kind !== 'move') return;
+    if (automaticTargets) setTargets(automaticTargets);
+    setTableTarget('');
+  }, [kind,moveId,targetMode,selectionSignature]);
+  const singleTarget = ['single','singleEnemy','ally','selfOrAlly','enemySide','randomEnemy'].includes(targetMode ?? '');
+  const canChooseTarget = (target: Combatant) => {
+    if (kind !== 'move' || !targetMode) return true;
+    if (move?.chargeTargets || ['self','field','alliedSide','enemies'].includes(targetMode)) return false;
+    if (targetMode === 'randomEnemy' && !master) return false;
+    if (targetMode === 'selfAndAllies' && target.key === combatant.key) return false;
+    if (targetMode === 'area' && target.team === combatant.team &&
+      sortedArea.every(key => targetsAvailable.find(member=>member.key===key)?.team !== combatant.team)) return false;
+    return candidateKeys.includes(target.key);
+  };
+  const toggleTarget = (target: Combatant) => {
+    if (targetMode === 'randomEnemy') { setTableTarget(tableTarget === target.key ? '' : target.key); return; }
+    if (singleTarget) { setTargets([target.key]); return; }
+    if (targetMode === 'area' && !targets.includes(target.key) && targets.length === sortedArea.length) {
+      const replacement = targets.find(key => (targetsAvailable.find(member=>member.key===key)?.team === combatant.team) === (target.team === combatant.team));
+      if (replacement) setTargets(targets.map(key=>key===replacement ? target.key : key));
+      return;
+    }
+    setTargets(targets.includes(target.key) ? targets.filter(key => key !== target.key) :
+      kind === 'move' && targetMode !== 'enemies' && targets.length >= targetLimit ? targets : [...targets,target.key]);
+  };
+  const targetCount = targetMode === 'randomEnemy' ? Number(candidateKeys.length > 0) : targets.length;
+  const allowedCount = singleTarget || ['self','field','alliedSide'].includes(targetMode ?? '') ? 1 :
+    targetMode === 'enemies' ? candidateKeys.length : kind === 'move' ? targetLimit : targetsAvailable.length;
   const purpose = initialReaction
     ? pokemonActions.filter(([action]) => action === 'move' || action === 'react' || (defenseOptions ?? ['evade','clash','specialClash']).includes(action))
     : [...(combatant.pokemon ? pokemonActions : []), ...trainerActions];
@@ -195,13 +237,17 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
   const canSend = (!maneuver || ((kind==='flee' || kind==='help-another' || targets.length===1) &&
     (!['help-another','cover-an-ally'].includes(kind) || Boolean(maneuverAction)) &&
     (kind!=='help-another' || roll.mode!=='successes') && isRollReady(maneuverRoll,willReroll))) && (!usesMedicine || targets.length === 1 && medicineRoll && isRollReady(medicineRoll,willReroll)) && (!priorityOnly || combatant.key === battle.state.activeKey || Boolean(reaction)) && (!isTrainerSkill || Boolean(trainerSkill)) && (!defensive || Boolean(reaction) && withRoll) && (!movePick || Boolean(move)) && (!itemPick || inventory > 0) && (kind !== 'capture' || targets.length === 1 && launchRoll != null && isRollReady(launchRoll,willReroll))
-    && (kind !== 'move' || targets.some((key) => targetsAvailable.some((target) => target.key === key)) && (deferAccuracy || isRollReady(accuracy, willReroll)))
+    && (kind !== 'move' || (targetMode === 'randomEnemy' ? candidateKeys.length > 0 :
+      targetMode === 'area' && !move?.chargeTargets ? targets.length === sortedArea.length && targets.length > 0 &&
+        targets.filter(key => targetsAvailable.find(target => target.key === key)?.team !== combatant.team).length ===
+        sortedArea.filter(key => targetsAvailable.find(target => target.key === key)?.team !== combatant.team).length :
+        targets.some((key) => targetsAvailable.some((target) => target.key === key))) && (deferAccuracy || isRollReady(accuracy, willReroll)))
     && (kind === 'move' || !withRoll || isTrainerSkill && deferAccuracy || isRollReady(roll, willReroll));
   const notes = new Map((catalog?.movePropertyNotes ?? []).map((item) => [normalizeMoveProperty(item.label),item.comment]));
   return <form className="space-y-2" onSubmit={async (e) => {
     e.preventDefault();
     if (!canSend || busy) return;
-    const ok = await execute('submit',{maneuverAction,struggleCategory,struggleSkill,deferAccuracy:(kind==='move' || isTrainerSkill) && deferAccuracy,evolutionStage,environment,carryAllowed:carryAllowed || undefined,moveItemChoices:{berryClass,flavor},kind,key:combatant.key,moveId,note,targets,inventoryId:inventory,heldBerry:kind === 'held' && heldBerry > 0 ? heldBerry : undefined,quantity:kind === 'capture' ? 1 : qty,
+    const ok = await execute('submit',{maneuverAction,struggleCategory,struggleSkill,deferAccuracy:(kind==='move' || isTrainerSkill) && deferAccuracy,evolutionStage,environment,carryAllowed:carryAllowed || undefined,moveItemChoices:{berryClass,flavor},kind,key:combatant.key,moveId,note,targets,tableTarget:master && targetMode === 'randomEnemy' ? tableTarget || undefined : undefined,inventoryId:inventory,heldBerry:kind === 'held' && heldBerry > 0 ? heldBerry : undefined,quantity:kind === 'capture' ? 1 : qty,
       reactionTo:reaction || undefined,skill:isTrainerSkill ? skillId : undefined,roll:maneuver ? {...maneuverRoll,jumpFly:false} : kind === 'move' ? {...accuracy,jumpFly:jumpFly === '' ? undefined : jumpFly === 'yes'} : medicineRoll ?? launchRoll ?? (withRoll ? roll : undefined)});
     if (ok) {
       setNote(''); setTargets([]); setJumpFly('');
@@ -251,7 +297,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
       <div className="flex max-h-32 flex-wrap gap-1 overflow-auto" aria-label="Mosse apprese">
         {eligibleMoves.filter((choice) => choice.name.toLowerCase().includes(moveSearch.trim().toLowerCase())).map((choice) =>
           <button key={choice.id} type="button" aria-pressed={choice.id === moveId} className={`${tacticalButton} aria-pressed:border-cyan-400 aria-pressed:bg-cyan-900`} onClick={() => {
-            setMove(choice.id ?? 0); setEvolutionStage(''); setEnvironment(''); setCarryAllowed(false); setBerryClass(''); setFlavor(''); setJumpFly('');
+            setTargets([]); setMove(choice.id ?? 0); setEvolutionStage(''); setEnvironment(''); setCarryAllowed(false); setBerryClass(''); setFlavor(''); setJumpFly('');
             const catalogMove = findMatchingMoveInEncyclopedia(choice.name,catalog?.moves ?? []);
             const formula = choice.accuracyFormula || catalogMove?.accuracyFormula || '';
             const result = explainPokeroleMoveDicePool({formula,stats:combatant.pokemon?.stats,skills:combatant.pokemon?.skills});
@@ -302,10 +348,36 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
     </div>}
     {inventoryError && <p role="alert" className="text-sm text-rose-200">{inventoryError}</p>}
     {(movePick || itemPick || (maneuver && !['flee','help-another'].includes(kind)) || ['switch','skill','react','other'].includes(kind)) && <fieldset className="space-y-1">
-      <legend className="font-mono text-xs text-cyan-200">Bersagli</legend>
-      <div className="flex max-h-24 flex-wrap gap-1 overflow-auto">{targetsAvailable.map((target) => <label key={target.key} className="rounded-lg border border-slate-800 bg-slate-900 px-2 py-1 text-xs">
-        <input type="checkbox" checked={targets.includes(target.key)} onChange={(e) => setTargets(e.target.checked ? [...targets,target.key] : targets.filter((key) => key!==target.key))} /> {master || target.own ? target.name : target.publicName}{kind === 'item' && target.healingRoom != null && ` · ${target.healingRoom} HP curabili nel round`}
-      </label>)}</div>
+      <legend className="font-mono text-xs text-cyan-200">Bersagli · {targetCount}/{allowedCount}</legend>
+      {targetMode === 'field' ? <p className="text-xs text-cyan-200">Intero campo</p> :
+        targetMode === 'alliedSide' ? <p className="text-xs text-emerald-200">Lato alleato selezionato</p> :
+        targetMode === 'enemySide' ? <div className="flex flex-wrap gap-1">{[...new Set(targetsAvailable.filter(canChooseTarget).map(target=>target.team))].map(team => {
+          const member = targetsAvailable.find(target=>target.team===team && canChooseTarget(target))!;
+          return <button type="button" className={tacticalButton} key={team} aria-pressed={targets.some(key=>targetsAvailable.find(target=>target.key===key)?.team===team)}
+            onClick={()=>setTargets([member.key])}>Lato {team}</button>;
+        })}</div> :
+        targetMode === 'randomEnemy' && !master ? <p className="text-xs text-slate-300">{candidateKeys.length} nemici a portata</p> :
+        ([['UTILIZZATORE','text-amber-300 border-amber-600'],['ALLEATI','text-emerald-300 border-emerald-600'],['NEMICI','text-rose-300 border-rose-600']] as const).map(([label,color],index) => {
+          const group = targetsAvailable.filter(target => index === 0 ? target.key === combatant.key : target.key !== combatant.key && (index === 1) === (target.team === combatant.team));
+          if (!group.length) return null;
+          return <div key={label} className="space-y-1">
+            <h5 className={`font-mono text-[10px] ${color}`}>{label}</h5>
+            <div className="flex max-h-32 flex-wrap gap-1 overflow-auto">{group.map(target => {
+              const pokemon = master || target.own ? target.pokemon : undefined;
+              const photo = pokemon ? getPokemonSpriteUrl(pokemon.dexNumber,pokemon.species,pokemon.spriteUrl) : target.photo;
+              const name = (master || target.own ? target.name : target.publicName) || 'Soggetto non identificato';
+              const selected = targetMode === 'randomEnemy' ? tableTarget === target.key : targets.includes(target.key);
+              return <button key={target.key} type="button" aria-pressed={selected} disabled={!canChooseTarget(target)} onClick={()=>toggleTarget(target)}
+                className={`flex min-w-24 items-center gap-1 rounded-lg border bg-slate-900 px-2 py-1 text-left text-xs disabled:opacity-50 ${selected ? color : 'border-slate-700'}`}>
+                {photo && <img src={photo} alt="" className="size-8 object-contain" />}
+                <span>{name}<PokeballIcon pokemon={pokemon} />{pokemon?.hpCurrent != null && <small className="block text-slate-400">PS {pokemon.hpCurrent}/{pokemon.hpMax}</small>}
+                  {kind === 'item' && target.healingRoom != null && <small className="block">{target.healingRoom} PS curabili</small>}</span>
+                {selected && <span aria-hidden="true">✓</span>}
+              </button>;
+            })}</div>
+          </div>;
+        })}
+      {targetMode === 'randomEnemy' && master && <p className="text-xs text-slate-300">Seleziona il risultato del sorteggio al tavolo oppure usa il sorteggio digitale.</p>}
     </fieldset>}
     {!initialReaction && (priorityOnly || ['evade','clash','specialClash','react'].includes(kind)) && <label className="block text-xs">Azione in risposta
       <select className={masterField} value={reaction} onChange={(e) => { setReaction(e.target.value); setMove(0); }}><option value="">{priorityOnly ? 'Mossa nel proprio turno' : 'Seleziona l’azione in arrivo'}</option>
@@ -333,7 +405,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
     {((kind==='move' && move && !reaction) || isTrainerSkill && trainerSkill) && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={deferAccuracy} onChange={event=>setDeferAccuracy(event.target.checked)} /> Registra l’azione prima del tiro per consentire Aiuto</label>}
     {maneuver ? <RollEditor roll={maneuverRoll} onChange={setRoll} fixedPool={maneuverPool!=null} requireSuccesses willReroll={willReroll} /> : usesMedicine ? medicineRoll && <RollEditor title="Acume + Medicina" roll={medicineRoll} onChange={setRoll} fixedPool minimumDifficulty={minimumAccuracy} requireSuccesses willReroll={willReroll} /> : kind === 'capture' ? launchRoll && <RollEditor title="1 · Lancio della Poké Ball" roll={launchRoll} onChange={setRoll} fixedPool
       minimumDifficulty={minimumAccuracy} requireSuccesses luckyChant={combatant.luckyChant} willReroll={willReroll} allowWill={Boolean(combatant.will)} /> :
-      kind === 'move' ? !deferAccuracy && move && targets.length > 0 && <RollEditor title="1 · Tiro di precisione obbligatorio" roll={accuracy} onChange={setAccuracy}
+      kind === 'move' ? !deferAccuracy && move && targetCount > 0 && <RollEditor title="1 · Tiro di precisione obbligatorio" roll={accuracy} onChange={setAccuracy}
       minimumDifficulty={minimumAccuracy} requireSuccesses luckyChant={combatant.luckyChant} willReroll={willReroll} allowWill={Boolean(combatant.will)} /> :
       <>{!defensive && !isTrainerSkill && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={withRoll}
         onChange={(e) => setWithRoll(e.target.checked)} /> Aggiungi un lancio</label>}
@@ -342,7 +414,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
     {waitingForRound && <p className="text-xs text-amber-200">Il Pokémon potrà agire dal prossimo round.</p>}
     <button type="submit" className={tacticalButton} disabled={!canSend || busy || waitingForRound || (battle.status !== 'active' && !(battle.status==='draft' && ['ambush','stabilize-an-ally'].includes(kind)))}>
       {kind === 'move' ? <Dices size={15} /> : <Send size={15} />}
-      {kind === 'move' ? accuracy.mode === 'digital' ? 'Tira precisione e registra mossa' : 'Registra precisione e mossa' : 'Invia al Master'}
+      {targetMode === 'randomEnemy' ? tableTarget ? 'Registra sorteggio al tavolo e mossa' : 'Sorteggia e registra mossa' : kind === 'move' ? accuracy.mode === 'digital' ? 'Tira precisione e registra mossa' : 'Registra precisione e mossa' : 'Invia al Master'}
     </button>
     {Object.values(battle.state.pending).filter((action) => action.key === combatant.key).map((action) => <div key={action.id} className="rounded-lg border border-amber-500/30 bg-amber-950/30 p-2 text-xs">
       {action.label} · {action.kind === 'move' && action.roll
