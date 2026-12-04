@@ -1269,16 +1269,19 @@ function pokelar_battle_damage_base(array $state, array $move, array $rules, arr
     if (!empty($rules['heldPowerNeedsMaster'])) return null;
     $formula = $move['damageFormula'] ?? null;
     $power = $rules['power'] ?? null;
-    foreach (pokelar_battle_field_records($state,'typePowerSuppression') as $record) if (pokelar_type_key((string)($move['type'] ?? ''))===$record['fieldRule']['moveType'] && is_numeric($power) && $formula) {
-        $formula=preg_replace('/(\+\s*)'.preg_quote((string)$power,'/').'(?!\d)/u','${1}0',$formula,1);$power=0;
+    $suppressPower = pokelar_battle_terrain_type($state) === 'fairy' &&
+        pokelar_type_key((string) ($move['type'] ?? '')) === 'dragon';
+    foreach (pokelar_battle_field_records($state,'typePowerSuppression') as $record) {
+        if (pokelar_type_key((string) ($move['type'] ?? '')) === $record['fieldRule']['moveType']) $suppressPower = true;
     }
-    if (pokelar_battle_terrain_type($state) === 'fairy' && pokelar_type_key((string) ($move['type'] ?? '')) === 'dragon' &&
-        is_numeric($power) && $formula) {
-        $formula = preg_replace('/(\+\s*)'.preg_quote((string) $power,'/').'(?!\d)/u','${1}0',$formula,1);
+    if ($suppressPower && $formula) {
+        // Constants in the catalogue damage expression are its base power, even
+        // when they differ from the separate power column. Attribute tokens stay intact.
+        $formula = preg_replace('/(?<![\p{L}\p{N}])\d+(?![\p{L}\p{N}])/u','0',$formula);
         $power = 0;
     }
     $base=pokelar_battle_formula_pool($formula,$attacker,$power);
-    foreach (pokelar_battle_mechanics($rules,'powerOverride') as $override) {
+    foreach ($suppressPower ? [] : pokelar_battle_mechanics($rules,'powerOverride') as $override) {
         foreach ($state['participants'] as $key=>$participant) if (($participant['pokemonId'] ?? null)===($attacker['dbId'] ?? null) &&
             ($state['combatEffects'][$key]['recordedMoves'][$override['condition']['slug']] ?? null)===$state['round']) {
             if ($base!==null && is_numeric($power)) $base+=$override['power']-(int)$power;
