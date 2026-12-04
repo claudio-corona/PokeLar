@@ -236,7 +236,8 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
     formula:maneuverFormula,stats:combatant.pokemon?.stats ?? combatant.maneuverStats,
     skills:combatant.pokemon?.skills ?? combatant.maneuverSkills,
   })?.total;
-  const maneuverRoll = {...roll,formula:maneuverFormula,pool:maneuverPool ?? roll.pool};
+  const maneuverDifficulty = kind === 'ambush' || kind === 'help-another' ? 1 : minimumAccuracy;
+  const maneuverRoll = {...roll,formula:maneuverFormula,pool:maneuverPool ?? roll.pool,difficulty:maneuverDifficulty};
   const canSend = (!maneuver || ((kind==='flee' || kind==='help-another' || targets.length===1) &&
     (!['help-another','cover-an-ally'].includes(kind) || Boolean(maneuverAction)) &&
     (kind!=='help-another' || roll.mode!=='successes') && isRollReady(maneuverRoll,willReroll))) && (!usesMedicine || targets.length === 1 && medicineRoll && isRollReady(medicineRoll,willReroll)) && (!priorityOnly || combatant.key === battle.state.activeKey || Boolean(reaction)) && (!isTrainerSkill || Boolean(trainerSkill)) && (!defensive || Boolean(reaction) && withRoll) && (!movePick || Boolean(move)) && (!itemPick || inventory > 0) && (kind !== 'capture' || targets.length === 1 && launchRoll != null && isRollReady(launchRoll,willReroll))
@@ -402,7 +403,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
     </label>}
     {master && move?.moveId===166 && <label className="flex gap-2 text-xs"><input type="checkbox" checked={carryAllowed} onChange={event=>setCarryAllowed(event.target.checked)} /> Conferma la capacità di trasporto se i dati richiedono una decisione</label>}
     {((kind==='move' && move && !reaction) || isTrainerSkill && trainerSkill) && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={deferAccuracy} onChange={event=>setDeferAccuracy(event.target.checked)} /> Registra l’azione prima del tiro per consentire Aiuto</label>}
-    {maneuver ? <RollEditor roll={maneuverRoll} onChange={setRoll} fixedPool={maneuverPool!=null} requireSuccesses willReroll={willReroll} /> : usesMedicine ? medicineRoll && <RollEditor title="Acume + Medicina" roll={medicineRoll} onChange={setRoll} fixedPool minimumDifficulty={minimumAccuracy} requireSuccesses willReroll={willReroll} /> : kind === 'capture' ? launchRoll && <RollEditor title="1 · Lancio della Poké Ball" roll={launchRoll} onChange={setRoll} fixedPool
+    {maneuver ? <RollEditor roll={maneuverRoll} onChange={setRoll} fixedDifficulty={maneuverDifficulty} fixedPool={maneuverPool!=null} requireSuccesses willReroll={willReroll} /> : usesMedicine ? medicineRoll && <RollEditor title="Acume + Medicina" roll={medicineRoll} onChange={setRoll} fixedPool minimumDifficulty={minimumAccuracy} requireSuccesses willReroll={willReroll} /> : kind === 'capture' ? launchRoll && <RollEditor title="1 · Lancio della Poké Ball" roll={launchRoll} onChange={setRoll} fixedPool
       minimumDifficulty={minimumAccuracy} requireSuccesses luckyChant={combatant.luckyChant} willReroll={willReroll} allowWill={Boolean(combatant.will)} /> :
       kind === 'move' ? !deferAccuracy && move && targetCount > 0 && <RollEditor title="1 · Tiro di precisione obbligatorio" roll={accuracy} onChange={setAccuracy}
       minimumDifficulty={minimumAccuracy} requireSuccesses luckyChant={combatant.luckyChant} willReroll={willReroll} allowWill={Boolean(combatant.will)} /> :

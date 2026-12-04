@@ -45,16 +45,21 @@ function pokelar_battle_maneuver_input(PDO $pdo, int $battleId, array &$state, a
     if ($kind==='cover-an-ally' && !empty($source['pokemonId']) && ($card['loyalty'] ?? 0)<=2) throw new DomainException('Lealtà insufficiente per proteggere un alleato.');
     if (!in_array($kind,['flee','help-another'],true)) {
         $target = $state['participants'][$targets[0] ?? ''] ?? [];
-        if (count($targets)!==1 || $target['key']===$key ||
+        if (count($targets)!==1 || !$target || $target['key']===$key ||
             ($target['team']===$source['team']) !== in_array($kind,['cover-an-ally','stabilize-an-ally'],true)) {
             throw new DomainException('Scegli un bersaglio valido per la manovra.');
         }
+        pokelar_battle_target_access($state,$source,$target);
     }
     $parentId = $body['maneuverAction'] ?? '';
     $parent = is_string($parentId) ? ($state['pending'][$parentId] ?? []) : [];
     if ($reaction) {
         $ally = $kind==='help-another' ? ($parent['key'] ?? '') : ($targets[0] ?? '');
         if (!$parent || $ally===$key || ($state['participants'][$ally]['team'] ?? null)!==$source['team']) throw new DomainException('Scegli l’azione e l’alleato coinvolto.');
+        if ($kind==='help-another') pokelar_battle_target_access($state,$source,$state['participants'][$ally]);
+        if (($parent['reactionRule']['timing'] ?? null)==='late') {
+            throw new DomainException('Una manovra di Reazione normale non può rispondere a una Reazione tardiva.');
+        }
         if ($kind==='help-another' && (isset($parent['roll']) || (($parent['kind'] ?? '')!=='move' && empty($parent['deferredSkill'])) ||
             isset($parent['maneuverHelp'][$key]) || count($parent['maneuverHelp'] ?? [])>=3 ||
             empty($parent['move']['accuracyFormula'] ?? $parent['deferredSkill']['formula'] ?? ''))) throw new DomainException('Il tiro dell’alleato non può ricevere altro Aiuto.');
@@ -77,11 +82,11 @@ function pokelar_battle_maneuver_input(PDO $pdo, int $battleId, array &$state, a
         unset($state['combatEffects'][$key]['runAwayDice']);
     }
     $input = array_replace($input,['pool'=>min(100,$pool),'automatic'=>0,'formula'=>$formula,
-        'difficulty'=>$reaction || $kind==='ambush' ? 1 : pokelar_battle_accuracy_minimum($pdo,$battleId,$state,$key)]);
+        'difficulty'=>in_array($kind,['ambush','help-another'],true) ? 1 : pokelar_battle_accuracy_minimum($pdo,$battleId,$state,$key)]);
     if ($kind==='help-another' && ($input['mode'] ?? '')==='successes') throw new DomainException('Indica le facce dei dadi per Aiutare un alleato.');
     $roll = $kind==='help-another' ? pokelar_battle_roll($input) : pokelar_battle_combat_roll($input,$state,$source,$card);
     return ['roll'=>$roll,'maneuverParent'=>$reaction ? $parentId : null,'maneuverHour'=>$hour]+($reaction ?
-        ['reactionTo'=>$parentId,'reactionRule'=>['timing'=>'early','number'=>1]] : []);
+        ['reactionTo'=>$parentId,'reactionRoot'=>pokelar_battle_reaction_root($state,$parentId),'reactionRule'=>['timing'=>'early','number'=>1]] : []);
 }
 
 function pokelar_battle_maneuver_resolve(PDO $pdo, array &$state, array $source, array $pending, array $body, array $entry): array
@@ -92,6 +97,11 @@ function pokelar_battle_maneuver_resolve(PDO $pdo, array &$state, array $source,
     $target = $state['participants'][$targetKey] ?? [];
     $successes = pokelar_battle_effective_successes($pending['roll']);
     $passed = $entry['decision']==='confirm' && $pending['roll']['passed'];
+    if ($passed && $kind!=='flee') {
+        $recipient = $kind==='help-another' ? ($state['pending'][$pending['maneuverParent']]['key'] ?? '') : $targetKey;
+        if (empty($state['participants'][$recipient]['active'])) throw new DomainException('Il bersaglio della manovra non è più in campo.');
+        pokelar_battle_target_access($state,$source,$state['participants'][$recipient]);
+    }
     if ($passed && in_array($kind,['ambush','grapple','flee'],true)) {
         $opponents = $kind==='flee' ? array_filter($state['participants'],static fn(array $p): bool => !empty($p['active']) && $p['team']!==$source['team']) : [$targetKey=>$target];
         foreach ($opponents as $opponentKey=>$opponent) {
