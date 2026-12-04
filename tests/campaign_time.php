@@ -73,8 +73,15 @@ check((int)$pdo->query('SELECT hunger_percent FROM trainers WHERE id=1')->fetchC
 $r=clock_row($pdo);
 pokelar_campaign_change($pdo,['expectedRevision'=>(int)$r['campaign_time_revision']],true); // expires exactly at 144
 move_clock($pdo,144);
-check((int)$pdo->query('SELECT hunger_percent FROM trainers WHERE id=1')->fetchColumn()===67,'Protection immediately before expiry at midnight');
+check((int)$pdo->query('SELECT hunger_percent FROM trainers WHERE id=1')->fetchColumn()===100,'Protection immediately before expiry at midnight');
+check((int)$pdo->query('SELECT hunger_percent FROM trainer_pokemon WHERE id=11')->fetchColumn()===100,'Pokemon protected immediately before expiry at midnight');
+check((int)$pdo->query("SELECT COUNT(*) FROM campaign_item_effects WHERE state='active' AND JSON_UNQUOTE(JSON_EXTRACT(effect_json,'$.type'))='satiety'")->fetchColumn()===0,'Protection expires after midnight decrement');
+move_clock($pdo,168);
+check((int)$pdo->query('SELECT hunger_percent FROM trainers WHERE id=1')->fetchColumn()===67,'First midnight after protection expires');
+check((int)$pdo->query('SELECT hunger_percent FROM trainer_pokemon WHERE id=11')->fetchColumn()===67,'Pokemon first unprotected midnight');
 move_clock($pdo,216);
+check((int)$pdo->query('SELECT hunger_percent FROM trainers WHERE id=1')->fetchColumn()===1,'Three unprotected midnights subtract exactly 99 points');
+move_clock($pdo,240);
 check((int)$pdo->query('SELECT hunger_percent FROM trainers WHERE id=1')->fetchColumn()===0,'Multiple day jump floor zero');
 check((int)$pdo->query("SELECT COUNT(*) FROM campaign_item_effects WHERE state='active'")->fetchColumn()===0,'No stale active effects');
 $long=grant($pdo,'Pasto',[['type'=>'satiety','durationHours'=>48]]);
@@ -82,9 +89,9 @@ pokelar_use_item($pdo,$actor,use_body($pdo,$long,null));
 $short=grant($pdo,'Spuntino',[['type'=>'satiety','durationHours'=>8]]);
 pokelar_use_item($pdo,$actor,use_body($pdo,$short,null));
 $active=pokelar_campaign_effects($pdo,1,null);
-check(count($active)===1 && $active[0]['expires']===264,'Satiety nonstacking no shortening');
+check(count($active)===1 && $active[0]['expires']===288,'Satiety nonstacking no shortening');
 $pdo->exec("INSERT INTO battle_encounters(name,status,state_json) VALUES('Fixture','active','{}')");
-rejected(fn()=>move_clock($pdo,224),'No advancing during combat');
+rejected(fn()=>move_clock($pdo,248),'No advancing during combat');
 $pdo->exec("DELETE FROM battle_encounters");
 rejected(fn()=>pokelar_item_profile(['target'=>'either','effects'=>[['type'=>'healing','amount'=>1,'durationHours'=>24]]]),'Invalid healing duration');
 
