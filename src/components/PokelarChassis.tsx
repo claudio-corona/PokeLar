@@ -1,8 +1,8 @@
 import { MegaSheetRequirements } from './MegaRequirements';
 import { MoveLegend } from './MoveLegend';
 import { PokeballIcon } from './PokeballIcon';
-import {CampaignEffects,SatietyBar} from './CampaignTime';
-import {ConditionTile} from './ConditionTile';
+import { TrainerCampaignConditions } from './CampaignTime';
+import { PokemonCardStats } from './PokemonCardStats';
 import { SilphTransferChoice, SilphTransferDialog } from './SilphTransferDialog';
 import { BattlePlayer } from './battle/BattlePlayer';
 import { AbilityDetails, pokemonAbilityDetails } from './AbilityDetails';
@@ -10,8 +10,8 @@ import type { Battle } from './battle/battleModel';
 import { apiRequest } from '../services/apiClient';
 import { silphDialogSurface, silphOverlay, silphRadioAction, silphTransferSummary } from './silphTheme';
 import { ProgressionPanel } from './ProgressionPanel';
-import { canonicalSkill, pokemonSkillGroups, skillBaseAttributes, skillLabel, skillValue } from '../data/pokeroleSkills';
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { canonicalSkill } from '../data/pokeroleSkills';
+import { useState, useEffect, useRef, useCallback, useId } from 'react';
 import { ModuleInfo, INSTALLABLE_MODULES, SECRET_BLACK_MODULE, getModuleByIdWithSecret } from '../data/modulesData';
 import { findPokemonNature } from '../services/pokeroleEngine';
 import type { PokemonMember, PokemonNatureEntry, PokedexEntry, PokelarConfig, BorsaItem, ItemCatalogEntry, TrainerStatus } from '../types/pokelar';
@@ -79,7 +79,7 @@ import {
   Users,
   AlertCircle,
   Tag,
-  MessageSquare
+  MessageSquare, ChartNoAxesColumn, Swords, Shield, Sparkles, Package, TrendingUp
 } from 'lucide-react';
 import { pokelarAudio } from '../utils/audio';
 import { DexTouchScreen } from './touchscreen/DexTouchScreen';
@@ -104,7 +104,7 @@ import {
 import { getBackendSessionToken } from '../services/googleAuth';
 import type { ComUnreadCounts, PeerTrainerSummary } from '../types/pokelar';
 
-const pokemonSkillCell = 'flex h-full w-full min-w-0 items-center justify-between gap-1 rounded border border-slate-800 bg-slate-950 p-1.5 text-left';
+type PokemonCardTab = 'stats' | 'moves' | 'abilities' | 'vitals' | 'held' | 'progression';
 
 function isPorygonEvolution(pkmn: PokemonMember): boolean {
   const dexDigits = String(pkmn.dexNumber || '').replace(/[^0-9]/g, '').replace(/^0+/, '');
@@ -367,9 +367,10 @@ export function PokelarChassis({
   // Slot selection modal state
   const [editingSlot, setEditingSlot] = useState<1 | 2 | 3 | null>(null);
   // Selected tab for Pokémon card in view ('vitals' | 'moves' | 'stats' | 'abilities')
-  const [progression, setProgression] = useState<{ name: string; id?: number; megaForm?: number }>();
+  const pokemonTabsId = useId();
+  const [pokemonProgression, setPokemonProgression] = useState<Record<string, { megaForm?: number; revision: number }>>({});
   const [opposingDefense,setOpposingDefense] = useState<{ physical: string; special: string }>({physical:'',special:''});
-  const [pokemonCardTab, setPokemonCardTab] = useState<Record<string, 'moves' | 'stats' | 'abilities' | 'vitals' | 'held'>>({});
+  const [pokemonCardTab, setPokemonCardTab] = useState<Record<string, PokemonCardTab>>({});
   // Track live inline dice roll results for moves
   const [lastInlineRoll, setLastInlineRoll] = useState<Record<string, { dice: number[]; successes: number; label: string }>>({});
   const savingVitals = useRef(new Set<number>());
@@ -1427,7 +1428,8 @@ export function PokelarChassis({
                               onRefreshTrainer();
                             }}
                             title="Ricarica squadra da MariaDB"
-                            className="p-1 rounded bg-slate-900 text-cyan-400 hover:text-cyan-300 border border-slate-800 hover:border-cyan-500/40 text-[10px] flex items-center gap-1 font-mono transition-colors cursor-pointer"
+                            aria-label="Aggiorna"
+                            className="silph-tasto-menu"
                           >
                             <RefreshCw className="w-3 h-3" />
                             <span className="hidden sm:inline">Aggiorna</span>
@@ -1438,7 +1440,7 @@ export function PokelarChassis({
                             pokelarAudio.playClick();
                             setScreenApp('home');
                           }}
-                          className="p-1 rounded bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-800 text-[10px] flex items-center gap-1 font-mono transition-colors cursor-pointer"
+                          className="silph-tasto-menu"
                         >
                           <ArrowLeft className="w-3 h-3" />
                           <span>Indietro</span>
@@ -1470,6 +1472,30 @@ export function PokelarChassis({
                           const knownMoves = (pkmn.moves ?? []).filter((move) => move.isLearned !== false);
                           const currentTab = pokemonCardTab[pkmn.id] || 'stats';
                           const openHeldTab = () => setPokemonCardTab((prev) => ({ ...prev, [pkmn.id]: 'held' }));
+                          const tabId = `${pokemonTabsId}-pokemon-${encodeURIComponent(pkmn.id)}`;
+                          const tabs = [
+                            { id: 'stats', label: 'Statistiche', icon: ChartNoAxesColumn },
+                            { id: 'moves', label: `Mosse (${knownMoves.length})`, icon: Swords },
+                            { id: 'abilities', label: 'Abilità & Resistenze', icon: Shield },
+                            { id: 'vitals', label: 'Condizioni', icon: HeartPulse },
+                            { id: 'held', label: 'Strumento tenuto', icon: Package },
+                            { id: 'progression', label: `Progressione · ${pkmn.trainingPoints ?? 0} TP`, icon: TrendingUp },
+                          ] as const;
+                          const progression = pokemonProgression[pkmn.id];
+                          const selectTab = (tab: PokemonCardTab) => {
+                            pokelarAudio.playClick();
+                            setPokemonCardTab(prev => ({ ...prev, [pkmn.id]: tab }));
+                            if (tab === 'progression' && pkmn.dbId) {
+                              setPokemonProgression(prev => prev[pkmn.id] ? prev : { ...prev, [pkmn.id]: { revision: 0 } });
+                            }
+                          };
+                          const configureMega = (megaForm: number) => {
+                            if (!pkmn.dbId) return;
+                            selectTab('progression');
+                            setPokemonProgression(prev => ({
+                              ...prev, [pkmn.id]: { megaForm, revision: (prev[pkmn.id]?.revision ?? 0) + 1 },
+                            }));
+                          };
                           const hpPercent = pkmn.hpPercent ?? 100;
                           const spriteUrl = getPokemonSpriteUrl(pkmn.dexNumber || pkmn.species || pkmn.name);
                           const canEnterPokelar = isPorygonEvolution(pkmn);
@@ -1717,65 +1743,53 @@ export function PokelarChassis({
                                 </div>
                               </div>
 
-                              {/* Card Tabs: Statistiche | Mosse (D6) | Abilità | Vitals */}
-                              <div className="flex flex-wrap items-center gap-1 border-b border-slate-800 pb-1 font-mono text-[10px]">
-                                <button
-                                  onClick={() => setPokemonCardTab((prev) => ({ ...prev, [pkmn.id]: 'stats' }))}
-                                  className={`px-2 py-0.5 rounded transition-colors whitespace-nowrap ${
-                                    currentTab === 'stats'
-                                      ? 'bg-cyan-950 text-cyan-300 font-bold border border-cyan-500/40'
-                                      : 'text-slate-400 hover:text-slate-200'
-                                  }`}
-                                >
-                                  Statistiche & Skill
-                                </button>
-                                <button
-                                  onClick={() => setPokemonCardTab((prev) => ({ ...prev, [pkmn.id]: 'moves' }))}
-                                  className={`px-2 py-0.5 rounded transition-colors whitespace-nowrap ${
-                                    currentTab === 'moves'
-                                      ? 'bg-cyan-950 text-cyan-300 font-bold border border-cyan-500/40'
-                                      : 'text-slate-400 hover:text-slate-200'
-                                  }`}
-                                >
-                                  Mosse ({knownMoves.length})
-                                </button>
-                                <button
-                                  onClick={() => setPokemonCardTab((prev) => ({ ...prev, [pkmn.id]: 'abilities' }))}
-                                  className={`px-2 py-0.5 rounded transition-colors whitespace-nowrap ${
-                                    currentTab === 'abilities'
-                                      ? 'bg-cyan-950 text-cyan-300 font-bold border border-cyan-500/40'
-                                      : 'text-slate-400 hover:text-slate-200'
-                                  }`}
-                                >
-                                  Abilità & Resistenze
-                                </button>
-                                <button
-                                  onClick={() => setPokemonCardTab((prev) => ({ ...prev, [pkmn.id]: 'vitals' }))}
-                                  className={`px-2 py-0.5 rounded transition-colors whitespace-nowrap ${
-                                    currentTab === 'vitals'
-                                      ? 'bg-cyan-950 text-cyan-300 font-bold border border-cyan-500/40'
-                                      : 'text-slate-400 hover:text-slate-200'
-                                  }`}
-                                >
-                                  Condizioni
-                                </button>
-                                {pkmn.dbId && <button type="button" className="whitespace-nowrap rounded border border-rose-500/40 bg-rose-950 px-2 py-0.5 text-rose-200"
-                                  onClick={() => setProgression({name:pkmn.nickname || pkmn.name,id:pkmn.dbId})}>
-                                  Allenamento · {pkmn.trainingPoints ?? 0} TP{Object.values(pkmn.pendingProgression ?? {}).some(Boolean) && ' · Punti da distribuire'}
-                                </button>}
-                                <button type="button" aria-pressed={currentTab === 'held'} onClick={openHeldTab}
-                                  className="whitespace-nowrap rounded border border-transparent px-2 py-0.5 text-slate-400 transition-colors hover:text-slate-200 aria-pressed:border-cyan-500/40 aria-pressed:bg-cyan-950 aria-pressed:font-bold aria-pressed:text-cyan-300">
-                                  Strumento tenuto
-                                </button>
+                              <div role="tablist" aria-label={`Schede di ${pkmn.nickname || pkmn.name}`}
+                                className="grid w-fit max-w-[95%] grid-cols-2 gap-1 sm:grid-cols-3">
+                                {tabs.map(({ id, label, icon: Icon }, index) => (
+                                  <button key={id} type="button" role="tab" id={`${tabId}-tab-${id}`}
+                                    aria-controls={`${tabId}-panel-${id}`} aria-selected={currentTab === id}
+                                    tabIndex={currentTab === id ? 0 : -1}
+                                    className={`silph-tasto-menu justify-center text-center${currentTab === id ? ' silph-tasto-menu-attivo' : ''}`}
+                                    onClick={() => selectTab(id)}
+                                    onKeyDown={event => {
+                                      const last = tabs.length - 1;
+                                      const destinations: Record<string, number> = {
+                                        ArrowLeft: index === 0 ? last : index - 1,
+                                        ArrowRight: index === last ? 0 : index + 1,
+                                        Home: 0,
+                                        End: last,
+                                      };
+                                      const nextIndex = destinations[event.key];
+                                      const next = tabs[nextIndex];
+                                      if (!next) return;
+                                      event.preventDefault();
+                                      selectTab(next.id);
+                                      event.currentTarget.parentElement?.querySelectorAll('button')[nextIndex]?.focus();
+                                    }}>
+                                    <Icon className="w-3 h-3 shrink-0" />
+                                    <span>{label}</span>
+                                  </button>
+                                ))}
                               </div>
 
                               {pkmn.megaSummary && <MegaSheetRequirements summary={pkmn.megaSummary}
-                                configure={formId => setProgression({name:pkmn.nickname || pkmn.name,id:pkmn.dbId,megaForm:formId})} />}
+                                configure={pkmn.dbId ? configureMega : undefined} />}
 
                               {pkmn.disobedience && pkmn.disobedience !== 'none' && <p className="rounded-lg border border-amber-500/30 bg-amber-950/40 p-2 text-xs text-amber-200">
                                 Disobbedienza {pkmn.disobedience === 'low' ? 'bassa' : 'alta'} · da risolvere con il Master prima dell’azione.
                               </p>}
 
+                              {tabs.filter(tab => tab.id !== currentTab && tab.id !== 'progression').map(({ id }) =>
+                                <div key={id} hidden role="tabpanel" id={`${tabId}-panel-${id}`} aria-labelledby={`${tabId}-tab-${id}`} />)}
+                              <div hidden={currentTab !== 'progression'} tabIndex={0} role="tabpanel"
+                                id={`${tabId}-panel-progression`} aria-labelledby={`${tabId}-tab-progression`}>
+                                {progression && pkmn.dbId && <ProgressionPanel key={progression.revision}
+                                  title={`Progressione · ${pkmn.nickname || pkmn.name}`} pokemonId={pkmn.dbId}
+                                  initialMegaForm={progression.megaForm} onChanged={onRefreshTrainerStatus} />}
+                                {!pkmn.dbId && <p className="silph-container text-xs text-slate-400">Progressione non disponibile.</p>}
+                              </div>
+                              {currentTab !== 'progression' && <div role="tabpanel" tabIndex={0} id={`${tabId}-panel-${currentTab}`}
+                                aria-labelledby={`${tabId}-tab-${currentTab}`}>
                               {currentTab === 'held' && <PokemonHeldSlot pokemon={pkmn} items={borsaItems ?? []}
                                 onChanged={() => (onRefreshTrainerStatus ?? onRefreshBorsa)?.()} />}
 
@@ -1810,11 +1824,12 @@ export function PokelarChassis({
                                 });
 
                                 return (
-                                  <div className="space-y-2">
-                                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                                      <span className="text-[10px] font-mono text-rose-300 uppercase font-semibold">
-                                        Mosse ({masterMoves && masterMoves.length > 0 ? 'Enciclopedia Master' : 'Enciclopedia IT'}):
-                                      </span>
+                                  <div className="silph-container">
+                                    <div className="silph-titolo-container flex-wrap gap-2">
+                                      <h3 className="text-xs font-mono font-bold uppercase text-rose-400 flex items-center gap-2">
+                                        <Swords className="w-4 h-4 text-rose-400" />
+                                        Mosse ({masterMoves && masterMoves.length > 0 ? 'Enciclopedia Master' : 'Enciclopedia IT'})
+                                      </h3>
                                       <div className="flex items-center gap-2">
                                         <button
                                           type="button"
@@ -1840,7 +1855,7 @@ export function PokelarChassis({
                                               pokelarAudio.playClick();
                                               onRefreshMasterEncyclopedias();
                                             }}
-                                            className="text-[9px] font-mono text-cyan-400 hover:text-cyan-300 flex items-center gap-1 cursor-pointer"
+                                            className="silph-tasto-menu"
                                             title="Aggiorna le mosse da MariaDB"
                                           >
                                             <RefreshCw className="w-2.5 h-2.5" />
@@ -2197,104 +2212,19 @@ export function PokelarChassis({
                                 );
                               })()}
 
-                              {/* TAB 2: STATS & SKILLS (Click to roll any skill!) */}
-                              {currentTab === 'stats' && (
-                                <div className="space-y-2.5">
-                                  {pkmn.stats && (
-                                    <div className="grid grid-cols-3 gap-1.5 text-[10px] font-mono">
-                                      <div className="p-1.5 rounded bg-slate-950 border border-slate-800 text-center">
-                                        <div className="text-slate-400">STR</div>
-                                        <div className="text-xs font-bold text-slate-100">{pkmn.stats.str}</div>
-                                      </div>
-                                      <div className="p-1.5 rounded bg-slate-950 border border-slate-800 text-center">
-                                        <div className="text-slate-400">DEX</div>
-                                        <div className="text-xs font-bold text-cyan-300">{pkmn.stats.dex}</div>
-                                      </div>
-                                      <div className="p-1.5 rounded bg-slate-950 border border-slate-800 text-center">
-                                        <div className="text-slate-400">VIT</div>
-                                        <div className="text-xs font-bold text-slate-100">{pkmn.stats.vit}</div>
-                                      </div>
-                                      <div className="p-1.5 rounded bg-slate-950 border border-slate-800 text-center">
-                                        <div className="text-slate-400">SPE</div>
-                                        <div className="text-xs font-bold text-slate-100">{pkmn.stats.spe}</div>
-                                      </div>
-                                      <div className="p-1.5 rounded bg-slate-950 border border-slate-800 text-center">
-                                        <div className="text-slate-400">INS</div>
-                                        <div className="text-xs font-bold text-slate-100">{pkmn.stats.ins}</div>
-                                      </div>
-                                      <div className="p-1.5 rounded bg-slate-950 border border-slate-800 text-center">
-                                        <div className="text-slate-400">ACC</div>
-                                        <div className="text-xs font-bold text-slate-100">{pkmn.stats.acc}</div>
-                                      </div>
-                                    </div>
-                                  )}
-
-                                  {pkmn.derived && <dl className="grid grid-cols-2 gap-1.5 text-[10px] font-mono sm:grid-cols-3">
-                                    {([
-                                      ['Difesa', pkmn.derived.defense], ['Difesa speciale', pkmn.derived.specialDefense],
-                                      ['Evasione', pkmn.derived.evasion], ['Contrasto fisico', pkmn.derived.physicalClash],
-                                      ['Contrasto speciale', pkmn.derived.specialClash], ['Iniziativa base', pkmn.derived.initiative],
-                                    ] as const).map(([label, value]) => value == null ? null :
-                                      <div key={label} className="rounded border border-slate-800 bg-slate-950 p-1.5 text-center">
-                                        <dt className="text-slate-400">{label}</dt><dd className="text-xs font-bold text-slate-100">{value}</dd>
-                                      </div>)}
-                                  </dl>}
-
-                                  {/* Skills Table with Clickable Roll D6 */}
-                                  {(
-                                    <div className="space-y-1">
-                                      <div className="text-[10px] font-mono text-slate-400 uppercase">
-                                        Competenze (Clicca per lanciare D6):
-                                      </div>
-                                      <div className="grid auto-rows-fr grid-cols-2 gap-1.5 font-mono text-[10px] sm:grid-cols-3">
-                                        {pokemonSkillGroups.flatMap((group) => group.keys).map((key) => {
-                                          const skillName = skillLabel(key);
-                                          const skillRank = skillValue({ ...pkmn.skills }, key);
-                                          if (key === 'evasion' || key === 'clash') {
-                                            return <div key={key} className={pokemonSkillCell}>
-                                              <span className="text-slate-300">{skillName}</span>
-                                              <span className="shrink-0 whitespace-nowrap text-right font-bold text-cyan-400">{skillRank}</span>
-                                            </div>;
-                                          }
-
-                                          const attribute = explainPokeroleMoveDicePool({
-                                            formula: skillBaseAttributes(key).replace('/', ' o '), stats: currentStats,
-                                          });
-                                          const attrVal = attribute?.total;
-                                          const attrName = attribute?.choices[0]?.replace(/ \(.*\)$/, '') ?? translatePokeroleFormulaToItalian(skillBaseAttributes(key));
-                                          const pool = attrVal == null ? null : attrVal + skillRank + (pkmn.derived?.skillBonus ?? 0);
-
-                                          return (
-                                            <button
-                                              key={key}
-                                              disabled={!pool}
-                                              onClick={() => {
-                                                if (pool) onLaunchCustomDice?.(`${pkmn.name} · ${attrName} ${attrVal} + ${skillName} ${skillRank}`, pool, 'DEX');
-                                              }}
-                                              className={`${pokemonSkillCell} transition-colors hover:border-cyan-500/40 hover:bg-slate-850`}
-                                            >
-                                              <span className="capitalize text-slate-300">{skillName}</span>
-                                              <span className="shrink-0 whitespace-nowrap text-right font-bold text-cyan-400" title={pool == null ? 'Attributo da compilare' : `${attrName} ${attrVal} + ${skillName} ${skillRank} = ${pool}d6`}>
-                                                {skillRank} · {pool == null ? '—' : `${pool}d6`}
-                                              </span>
-                                            </button>
-                                          );
-                                        })}
-                                      </div>
-                                    </div>
-                                  )}
-                                </div>
-                              )}
+                              {currentTab === 'stats' && <PokemonCardStats pokemon={pkmn}
+                                currentStats={currentStats} onLaunchCustomDice={onLaunchCustomDice} />}
 
                               {/* TAB 3: ABILITIES & TYPE MATCHUPS (Italiano collegato a Enciclopedia Abilità) */}
                               {currentTab === 'abilities' && (
                                 <div className="space-y-2.5 text-xs">
                                   {pkmn.abilities && pkmn.abilities.length > 0 && (
-                                    <div className="space-y-2">
-                                      <div className="flex items-center justify-between gap-2">
-                                        <span className="text-[10px] font-mono text-purple-300 uppercase font-semibold">
-                                          Abilità Speciali ({masterAbilities && masterAbilities.length > 0 ? 'Enciclopedia Master' : 'Enciclopedia IT'}):
-                                        </span>
+                                    <div className="silph-container">
+                                      <div className="silph-titolo-container flex-wrap gap-2">
+                                        <h3 className="text-xs font-mono font-bold uppercase text-purple-400 flex items-center gap-2">
+                                          <Sparkles className="w-4 h-4 text-purple-400" />
+                                          Abilità speciali ({masterAbilities && masterAbilities.length > 0 ? 'Enciclopedia Master' : 'Enciclopedia IT'})
+                                        </h3>
                                         {onRefreshMasterEncyclopedias && (
                                           <button
                                             type="button"
@@ -2302,7 +2232,7 @@ export function PokelarChassis({
                                               pokelarAudio.playClick();
                                               onRefreshMasterEncyclopedias();
                                             }}
-                                            className="text-[9px] font-mono text-cyan-400 hover:text-cyan-300 flex items-center gap-1 cursor-pointer"
+                                            className="silph-tasto-menu"
                                             title="Aggiorna le abilità da MariaDB"
                                           >
                                             <RefreshCw className="w-2.5 h-2.5" />
@@ -2364,7 +2294,13 @@ export function PokelarChassis({
 
                                   {/* Type Matchups (Debolezze & Resistenze in Italiano) */}
                                   {pkmn.typeMatchups && (
-                                    <div className="p-2.5 bg-slate-950 rounded-xl border border-slate-800 text-[10px] font-mono space-y-1.5">
+                                    <div className="silph-container">
+                                      <div className="silph-titolo-container">
+                                        <h3 className="text-xs font-mono font-bold uppercase text-cyan-400 flex items-center gap-2">
+                                          <Shield className="w-4 h-4 text-cyan-400" /> Debolezze, resistenze e immunità
+                                        </h3>
+                                      </div>
+                                      <div className="text-[10px] font-mono space-y-1.5">
                                       <div className="text-rose-400 uppercase font-semibold">Debolezze:</div>
                                       <div className="text-slate-300">
                                         {pkmn.typeMatchups.veryWeak && pkmn.typeMatchups.veryWeak.length > 0 && (
@@ -2393,37 +2329,26 @@ export function PokelarChassis({
                                           {translateTypeListToItalian(pkmn.typeMatchups.immune).join(', ') || 'Nessuna'}
                                         </div>
                                       </div>
+                                      </div>
                                     </div>
                                   )}
 
                                   {pkmn.evolutionLine && (
-                                    <div className="p-2 bg-slate-950 rounded-lg border border-slate-800 text-[10px] font-mono text-slate-400">
-                                      Evoluzione: {pkmn.evolutionLine}
+                                    <div className="silph-container">
+                                      <div className="silph-titolo-container">
+                                        <h3 className="text-xs font-mono font-bold uppercase text-cyan-400 flex items-center gap-2">
+                                          <TrendingUp className="w-4 h-4 text-cyan-400" /> Evoluzione
+                                        </h3>
+                                      </div>
+                                      <p className="text-[10px] font-mono text-slate-400">{pkmn.evolutionLine}</p>
                                     </div>
                                   )}
                                 </div>
                               )}
 
-                              {/* TAB 4: GENERAL VITALS & NOTES */}
-                              {currentTab === 'vitals' && (
-                                <div className="space-y-2 text-[10px] font-mono">
-                                  <div className="grid grid-cols-2 gap-2">
-                                    <ConditionTile label="Sazietà">
-                                      <SatietyBar hunger={pkmn.hungerPercent} />
-                                    </ConditionTile>
-                                    <ConditionTile label="Felicità / Affiatamento">
-                                      <div className="text-amber-400 font-bold text-xs">{pkmn.happinessPercent ?? 92}%</div>
-                                    </ConditionTile>
-                                  </div>
-                                  {Boolean(pkmn.campaignEffects?.length) &&
-                                    <CampaignEffects effects={pkmn.campaignEffects} campaignHour={trainerStatus?.campaignHour} />}
-                                  {pkmn.notes && (
-                                    <div className="p-2 bg-slate-950 rounded border border-slate-800 text-slate-300 text-[10px] leading-relaxed">
-                                      {pkmn.notes}
-                                    </div>
-                                  )}
-                                </div>
-                              )}
+                              {currentTab === 'vitals' && <TrainerCampaignConditions pokemon={pkmn}
+                                hunger={pkmn.hungerPercent} effects={pkmn.campaignEffects} campaignHour={trainerStatus?.campaignHour} />}
+                              </div>}
                             </div>
                           );
                         })}
@@ -3277,8 +3202,7 @@ export function PokelarChassis({
           </div>
         </div>
       )}
-      {progression && <ProgressionPanel title={`Progressione · ${progression.name}`} pokemonId={progression.id} initialMegaForm={progression.megaForm}
-        onClose={() => setProgression(undefined)} onChanged={onRefreshTrainerStatus} />}
+
     </div>}
   </>);
 }

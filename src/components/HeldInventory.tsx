@@ -5,7 +5,7 @@ import { resolveMergedItemImageUrl } from '../services/pokeApiItemService';
 import type { BorsaItem, PokemonMember } from '../types/pokelar';
 import { HeldEquipmentDetails } from './ItemEffects';
 import { SilphTransferChoice, SilphTransferDialog } from './SilphTransferDialog';
-import { silphCompactAction, silphPanel } from './silphTheme';
+import { silphCompactAction } from './silphTheme';
 
 export function isPokemonEquipment(item: BorsaItem) {
   return item.equipmentKind === 'held' || item.equipmentKind === 'megaStone';
@@ -13,9 +13,9 @@ export function isPokemonEquipment(item: BorsaItem) {
 
 type Candidate = Pick<PokemonMember, 'dbId' | 'name' | 'heldInventoryId' | 'isReserve'>;
 
-export function HeldInventory({ pokemon, items, fromItem, onChanged, beforeChange }: {
+export function HeldInventory({ pokemon, items, fromItem, onChanged, beforeChange, actionClass = silphCompactAction }: {
   pokemon: Candidate[]; items: BorsaItem[]; fromItem?: BorsaItem;
-  onChanged: () => void | Promise<void>; beforeChange?: () => Promise<void>;
+  onChanged: () => void | Promise<void>; beforeChange?: () => Promise<void>; actionClass?: string;
 }) {
   const [dialog,setDialog] = useState<'assign' | 'remove'>();
   const [choice,setChoice] = useState<number>();
@@ -45,10 +45,10 @@ export function HeldInventory({ pokemon, items, fromItem, onChanged, beforeChang
   const open = (mode: 'assign' | 'remove') => {setError(''); setChoice(undefined); setDialog(mode);};
   const candidates = pokemon.filter(entry => entry.dbId && entry.heldInventoryId !== fromItem?.dbId);
   return <>
-    <button type="button" className={silphCompactAction} disabled={fromItem ? !candidates.length || (fromItem.availableQuantity ?? fromItem.quantity) < 1 : !options.length}
+    <button type="button" className={actionClass} disabled={fromItem ? !candidates.length || (fromItem.availableQuantity ?? fromItem.quantity) < 1 : !options.length}
       title={!fromItem && !options.length ? 'Nessuno strumento compatibile libero in Borsa' : undefined}
       onClick={() => open('assign')}><ShieldPlus className="size-2.5" /> {current ? 'Cambia' : 'Equipaggia'}</button>
-    {!fromItem && Boolean(current) && <button type="button" className={silphCompactAction} onClick={() => open('remove')}>Rimuovi</button>}
+    {!fromItem && Boolean(current) && <button type="button" className={actionClass} onClick={() => open('remove')}>Rimuovi</button>}
     {dialog && <SilphTransferDialog icon={Package} title={dialog === 'remove' ? 'Rimuovi strumento' : 'Assegna strumento tenuto'}
       subtitle={fromItem?.name ?? member?.name ?? ''} confirmLabel={dialog === 'remove' ? 'Rimuovi' : 'Conferma assegnazione'}
       busyLabel="Salvataggio…" busy={busy} canConfirm={dialog === 'remove' || Boolean(choice)}
@@ -78,9 +78,14 @@ export function PokemonHeldShortcut({ pokemon, onOpen }: {pokemon: PokemonMember
 }
 
 export function PokemonHeldSlot({ pokemon, items, onChanged }: {pokemon: PokemonMember; items: BorsaItem[]; onChanged: () => void | Promise<void>}) {
-  return <section className={`${silphPanel} space-y-2 p-2.5`}>
-    <h4 className="flex items-center gap-2 font-mono text-xs font-bold uppercase text-cyan-300"><Package size={14} /> Strumento tenuto</h4>
-    <HeldEquipmentDetails equipment={pokemon.heldEquipment} />
-    {pokemon.dbId && <div className="flex flex-wrap gap-2"><HeldInventory pokemon={[pokemon]} items={items} onChanged={onChanged} /></div>}
+  return <section className="silph-container">
+    <div className="silph-titolo-container">
+      <h4 className="text-xs font-mono font-bold uppercase text-cyan-400 flex items-center gap-2">
+        <Package className="w-4 h-4 text-cyan-400" /> Strumento tenuto
+      </h4>
+    </div>
+    <HeldEquipmentDetails equipment={pokemon.heldEquipment ?? (pokemon.heldItemName
+      ? { name: pokemon.heldItemName, status: 'unverified' } : undefined)} />
+    {pokemon.dbId && <div className="flex flex-wrap gap-2"><HeldInventory pokemon={[pokemon]} items={items} onChanged={onChanged} actionClass="silph-tasto-menu" /></div>}
   </section>;
 }

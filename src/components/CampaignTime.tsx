@@ -1,8 +1,9 @@
-import { Utensils, ShieldCheck, HeartPulse, Clock } from 'lucide-react';
+import { Utensils, ShieldCheck, HeartPulse, Clock, Heart, FileText } from 'lucide-react';
 import { silphCompactAction } from './silphTheme';
-import {useEffect,useState} from 'react';
+import {useEffect,useId,useState} from 'react';
 import {apiRequest} from '../services/apiClient';
 import {invalidateCloudMasterCache} from '../services/cloudDbClient';
+import type { PokemonMember } from '../types/pokelar';
 import {ConditionTile} from './ConditionTile';
 
 const phases=['Mattina','Pomeriggio','Sera'];
@@ -35,25 +36,30 @@ function TrainerCampaignEffectDetails({ row, campaignHour }: { row: CampaignEffe
   </div>;
 }
 
-export function TrainerCampaignConditions({ effects = [], hunger, campaignHour }: {
+export function TrainerCampaignConditions({ effects = [], hunger, campaignHour, pokemon }: {
   effects?: CampaignEffect[];
   hunger?: number | null;
   campaignHour?: number | null;
+  pokemon?: PokemonMember;
 }) {
+  const generatedId = useId();
+  const idPrefix = pokemon ? generatedId : 'trainer';
   const protection = effects.filter(row => row.effect.type === 'satiety');
   const otherEffects = effects.filter(row => row.effect.type !== 'satiety');
   const sections = [
     {
-      id: 'trainer-conditions',
+      id: `${idPrefix}-conditions`,
       title: 'Condizioni attive',
+      status: pokemon?.statusCondition,
       icon: HeartPulse,
       color: 'text-rose-400',
       empty: 'Nessuna condizione attiva',
       rows: otherEffects.filter(row => row.expires === null),
     },
     {
-      id: 'trainer-temporary-effects',
+      id: `${idPrefix}-temporary-effects`,
       title: 'Effetti temporanei',
+      status: undefined,
       icon: Clock,
       color: 'text-purple-400',
       empty: 'Nessun effetto temporaneo',
@@ -61,10 +67,10 @@ export function TrainerCampaignConditions({ effects = [], hunger, campaignHour }
     },
   ];
 
-  return <div className="space-y-4 font-mono text-[10px]">
-    <section aria-labelledby="trainer-satiety" className="silph-container">
+  const satietyId = `${idPrefix}-satiety`;
+  const satiety = <section aria-labelledby={satietyId} className="silph-container">
       <div className="silph-titolo-container">
-        <h3 id="trainer-satiety" className="text-xs font-mono font-bold uppercase text-emerald-400 flex items-center gap-2">
+        <h3 id={satietyId} className="text-xs font-mono font-bold uppercase text-emerald-400 flex items-center gap-2">
           <Utensils className="w-4 h-4 text-emerald-400" />Sazietà
         </h3>
       </div>
@@ -77,20 +83,48 @@ export function TrainerCampaignConditions({ effects = [], hunger, campaignHour }
           {protection.map(row => <li key={row.id}><TrainerCampaignEffectDetails row={row} campaignHour={campaignHour} /></li>)}
         </ul>
       </div>}
-    </section>
-    {sections.map(({ id, title, icon: Icon, color, empty, rows }) => <section key={id} aria-labelledby={id} className="silph-container">
+    </section>;
+
+  return <div className="space-y-4 font-mono text-[10px]">
+    {pokemon ? <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+      {satiety}
+      <section className="silph-container">
+        <div className="silph-titolo-container">
+          <h3 className="text-xs font-mono font-bold uppercase text-amber-400 flex items-center gap-2">
+            <Heart className="w-4 h-4 text-amber-400" /> Felicità e Affiatamento
+          </h3>
+        </div>
+        <div className="text-amber-400 font-bold text-xs">
+          <p>Felicità · {pokemon.happiness ?? (pokemon.happinessPercent == null ? '—' : `${pokemon.happinessPercent}%`)}</p>
+          {pokemon.happiness != null && pokemon.happinessPercent != null && <p>Felicità percentuale · {pokemon.happinessPercent}%</p>}
+          <p>Affiatamento · {pokemon.loyalty ?? '—'}</p>
+        </div>
+      </section>
+    </div> : satiety}
+    {sections.map(({ id, title, icon: Icon, color, empty, rows, status }) => <section key={id} aria-labelledby={id} className="silph-container">
       <div className="silph-titolo-container">
         <h3 id={id} className={`text-xs font-mono font-bold uppercase ${color} flex items-center gap-2`}>
           <Icon className={`w-4 h-4 ${color}`} />{title}
         </h3>
       </div>
-      {rows.length === 0 ? <p className="text-slate-400">{empty}</p> :
+      {status && <ConditionTile label="Stato">
+        <p className="mt-1 text-cyan-200">{status}</p>
+      </ConditionTile>}
+      {rows.length === 0 ? !status && <p className="text-slate-400">{empty}</p> :
         <ul className="grid gap-2 sm:grid-cols-2">
           {rows.map(row => <li key={row.id}><ConditionTile label={conditionLabel(row.effect)}>
             <div className="mt-1"><TrainerCampaignEffectDetails row={row} campaignHour={campaignHour} /></div>
           </ConditionTile></li>)}
         </ul>}
     </section>)}
+    {pokemon?.notes && <section className="silph-container">
+      <div className="silph-titolo-container">
+        <h3 className="text-xs font-mono font-bold uppercase text-cyan-400 flex items-center gap-2">
+          <FileText className="w-4 h-4 text-cyan-400" /> Note
+        </h3>
+      </div>
+      <p className="text-slate-300 text-[10px] leading-relaxed">{pokemon.notes}</p>
+    </section>}
   </div>;
 }
 
