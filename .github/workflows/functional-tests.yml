@@ -1,0 +1,94 @@
+name: Functional tests (isolated MariaDB)
+
+on:
+  push:
+    branches: [main, master, 'ci/**']
+    paths:
+      - 'public/api/**'
+      - 'database/**'
+      - 'packages/**'
+      - 'tests/**'
+      - '.github/workflows/functional-tests.yml'
+  pull_request:
+    branches: [main, master]
+    paths:
+      - 'public/api/**'
+      - 'database/**'
+      - 'packages/**'
+      - 'tests/**'
+      - '.github/workflows/functional-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: functional-tests-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mariadb-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - suite: moves-v1
+            command: python3 tests/move_effects_v1.py
+          - suite: moves-v2
+            command: python3 tests/move_mechanics_v2.py all
+          - suite: moves-v3
+            command: python3 tests/move_timing_v3.py all
+          - suite: moves-v4
+            command: python3 tests/move_fields_v4.py
+          - suite: moves-v5
+            command: python3 tests/move_items_v5.py all
+          - suite: moves-v6
+            command: python3 tests/moves_v6.py
+          - suite: moves-50
+            command: python3 tests/moves_50.py
+          - suite: moves-100
+            command: python3 tests/moves_100.py
+          - suite: moves-closeout
+            command: python3 tests/moves_closeout.py
+          - suite: battle-targets-balls
+            command: python3 tests/battle_targets_balls.py
+          - suite: items-v2
+            command: python3 tests/items_v2.py
+          - suite: items-v3
+            command: python3 tests/items_v3.py
+          - suite: items-v4
+            command: python3 tests/items_v4.py
+          - suite: campaign-time
+            command: python3 tests/campaign_time.py
+          - suite: pokemon-evolution
+            command: python3 tests/pokemon_evolution.py
+          - suite: pokemon-mega
+            command: python3 tests/pokemon_mega.py
+    name: ${{ matrix.suite }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install local test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mariadb-server mariadb-client php-cli php-mysql php-mbstring php-xml php-curl
+          sudo systemctl stop mariadb
+          php --version
+          php -r 'if (!in_array("mysql", PDO::getAvailableDrivers(), true)) exit(1);'
+          mariadbd --version
+          python3 --version
+      - name: Run existing socket-only fixture
+        shell: bash
+        env:
+          TEST_COMMAND: ${{ matrix.command }}
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          # Each existing harness creates its own temporary datadir, schema and
+          # private Unix socket with --skip-networking; no production credentials.
+          read -r -a command <<< "$TEST_COMMAND"
+          "${command[@]}"
