@@ -1,5 +1,5 @@
 import { PokeballIcon } from './PokeballIcon';
-import {CampaignEffects} from './CampaignTime';
+import {CampaignEffects,SatietyBar} from './CampaignTime';
 import {ConditionTile} from './ConditionTile';
 import { SilphTransferChoice, SilphTransferDialog } from './SilphTransferDialog';
 import { BattlePlayer } from './battle/BattlePlayer';
@@ -2439,13 +2439,15 @@ export function PokelarChassis({
                               {currentTab === 'vitals' && (
                                 <div className="space-y-2 text-[10px] font-mono">
                                   <div className="grid grid-cols-2 gap-2">
-                                    <ConditionTile label="Fame / Nutrizione">
-                                      <div className="text-cyan-400 font-bold text-xs">{pkmn.hungerPercent ?? '—'}%</div><CampaignEffects effects={pkmn.campaignEffects}/>
+                                    <ConditionTile label="Sazietà">
+                                      <SatietyBar hunger={pkmn.hungerPercent} />
                                     </ConditionTile>
                                     <ConditionTile label="Felicità / Affiatamento">
                                       <div className="text-amber-400 font-bold text-xs">{pkmn.happinessPercent ?? 92}%</div>
                                     </ConditionTile>
                                   </div>
+                                  {Boolean(pkmn.campaignEffects?.length) &&
+                                    <CampaignEffects effects={pkmn.campaignEffects} campaignHour={trainerStatus?.campaignHour} />}
                                   {pkmn.notes && (
                                     <div className="p-2 bg-slate-950 rounded border border-slate-800 text-slate-300 text-[10px] leading-relaxed">
                                       {pkmn.notes}

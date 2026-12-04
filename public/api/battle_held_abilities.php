@@ -155,6 +155,16 @@ function pokelar_battle_eat_berry(PDO $pdo, array &$state, array $participant, a
     }
     if ($originalHealing === 0 && pokelar_battle_has_ability($pokemon,'cheek-pouch','guancegonfie')) $healing += 2;
     $applied = pokelar_battle_apply_berry($pdo,$state,$participant,$pokemon,$rule,$healing,$name);
+    if ($consumed && pokelar_col_exists($pdo,'items','use_profile_json')) {
+        $query = $pdo->prepare('SELECT use_profile_json FROM items WHERE name=? OR slug=? ORDER BY name=? DESC,id LIMIT 1');
+        $query->execute([$name,pokelar_slug($name),$name]);
+        $profile = pokelar_json_decode_array($query->fetchColumn() ?: null);
+        foreach ($profile['effects'] ?? [] as $effect) {
+            if (($effect['type'] ?? null)!=='hunger' || !empty($effect['delayHours']) || !is_int($effect['amount'] ?? null)) continue;
+            $pdo->prepare('UPDATE trainer_pokemon SET hunger_percent=GREATEST(0,LEAST(100,CAST(hunger_percent AS SIGNED)+?)) WHERE id=?')
+                ->execute([$effect['amount'],$pokemon['dbId']]);
+        }
+    }
     return ['usedItem'=>$name,'applied'=>$applied,'healing'=>$applied['delta'] ?? 0];
 }
 
