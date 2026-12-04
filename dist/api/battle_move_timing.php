@@ -141,7 +141,7 @@ function pokelar_battle_timing_cleanup(PDO $pdo,array &$state): void
         $state['catalogMoveRounds'],$state['catalogDelayedConditions'],$state['firstPokemonRound']);
     foreach($state['participants'] as $key=>$participant) {
         $card=!empty($participant['pokemonId']) ? pokelar_battle_card($pdo,$state,$participant['pokemonId']) : null;
-        if($ended || empty($participant['active']) || (empty($participant['pokemonId']) ? (pokelar_battle_vitals($pdo,$participant)['hpCurrent'] ?? 0) : ($card['hpCurrent'] ?? 0))<=0) {
+        if($ended || empty($participant['active']) || (empty($participant['pokemonId']) ? (pokelar_battle_vitals($pdo,$participant,false,$state)['hpCurrent'] ?? 0) : ($card['hpCurrent'] ?? 0))<=0) {
             $inactive[$key]=true;
             unset($state['combatEffects'][$key]['charge'],$state['combatEffects'][$key]['ongoingDamage'],$state['catalogDelayedConditions'][$key]);
         }
@@ -187,10 +187,10 @@ function pokelar_battle_action_will_cost(PDO $pdo,array &$state,array $participa
 {
     $cost=$state['combatEffects'][$participant['key']]['actionWillCost'] ?? null;
     if(!$cost || $cost['untilRound']<$state['round'] || in_array($kind,['noDefense','pass'],true) || empty($participant['pokemonId'])) return;
-    $vitals=pokelar_battle_vitals($pdo,$participant,true);
+    $vitals=pokelar_battle_vitals($pdo,$participant,true,$state);
     if(!$vitals || $vitals['willCurrent']<$cost['amount']) throw new DomainException('Volontà insufficiente per il costo di Fragortempo.');
     $will=$vitals['willCurrent']-$cost['amount'];
-    $pdo->prepare('UPDATE trainer_pokemon SET will_current=? WHERE id=?')->execute([$will,$participant['pokemonId']]);
+    pokelar_battle_write_vitals($pdo,$state,$participant,null,$will);
     $state['will'][$participant['key']]['spentLast']=$will===0;
 }
 

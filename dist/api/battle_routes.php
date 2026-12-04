@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__.'/battle_mega.php';
 require_once __DIR__ . '/battle_will.php';
 require_once __DIR__ . '/battle_move_profiles.php';
 require_once __DIR__ . '/battle_move_extensions.php';
@@ -212,6 +213,20 @@ function pokelar_battle_projection(PDO $pdo, array $row, bool $master, int $trai
                 ]));
             }
         }
+        $member = $state['participants'][$entry['key']];
+        $mega = $state['battleForms'][$member['pokemonId'] ?? 0]['mega'] ?? null;
+        if ($mega && ($own || $master || !empty($entry['visible']))) {
+            $entry['megaForm'] = $mega['name'];
+            if (!empty($entry['visible']) && !$own && !$master) {
+                $appearance = pokelar_battle_card($pdo,$state,$member['pokemonId']);
+                $entry['appearance'] = $mega['name'];
+                $entry['photo'] = $appearance['spriteUrl'] ?? $entry['photo'] ?? null;
+            }
+        }
+        if ($row['status']==='active' && ($master || $own) && !empty($member['pokemonId'])) {
+            $entry['megaReady'] = pokelar_battle_mega_options($pdo,$state,$member)['name'] ?? null;
+            $entry['megaRequested'] = ($state['megaRequests'][$entry['key']] ?? null)===[$state['round'],$state['turnSequence'] ?? 0];
+        }
         $illusion = $state['illusions'][$entry['key']] ?? null;
         if (($master || $own) && !empty($entry['pokemon']['spriteUrl']) &&
             (isset($state['battleForms'][$entry['pokemonId'] ?? 0]) || isset($state['transformations'][$entry['pokemonId'] ?? 0]))) {
@@ -254,7 +269,7 @@ function pokelar_battle_projection(PDO $pdo, array $row, bool $master, int $trai
             $berries = $state['combatEffects'][$entry['key']]['gluttonyBerries'] ?? [];
             if ($berries) $entry['heldBerries'] = array_column($berries,'heldItemName','heldInventoryId');
             $entry['roundActions'] = $roundActions[$entry['key']] ?? 0;
-            $vitals = $entry['pokemon'] ?? pokelar_battle_vitals($pdo, $entry);
+            $vitals = $entry['pokemon'] ?? pokelar_battle_vitals($pdo,$entry,false,$state);
             if ($vitals) {
                 $uses = pokelar_battle_will_state($state, $entry['key']);
                 $entry['will'] = $uses + ['current'=>$vitals['willCurrent'], 'max'=>$vitals['willMax'],
@@ -453,6 +468,8 @@ function pokelar_battle_projection(PDO $pdo, array $row, bool $master, int $trai
             }
         }
     }
+    foreach ($state['battleForms'] ?? [] as $id=>$form) if (isset($form['mega'])) unset($state['battleForms'][$id]);
+    unset($state['megaRequests'],$state['megaUsed'],$state['megaRestored']);
     unset($state['itemHistory'],$state['itemEmbargo'],$state['teaActions']);
     if (!$master) {
         $state['moduleGrants'] = $state['moduleGrants'][$trainer] ?? [];
@@ -518,7 +535,14 @@ function pokelar_battle_projection(PDO $pdo, array $row, bool $master, int $trai
         $state['inventory'] = array_values(array_filter($bundle['borsaItems'] ?? [],
             static fn($item) => ($item['section'] ?? '') === 'TASCA'));
         $rosterFields = array_fill_keys(['dbId','name','species','dexNumber','spriteUrl','isReserve','hpCurrent','hpMax'], true);
-        $state['roster'] = array_map(static fn(array $member) => array_intersect_key($member, $rosterFields), $bundle['members'] ?? []);
+        $megaRoster = [];
+        foreach ($participants as $entry) {
+            if (!empty($entry['own']) && !empty($entry['megaForm']) && !empty($entry['pokemon'])) {
+                $megaRoster[$entry['pokemonId']] = array_intersect_key($entry['pokemon'],$rosterFields);
+            }
+        }
+        $state['roster'] = array_map(static fn(array $member) => array_replace(array_intersect_key($member,$rosterFields),
+            $megaRoster[$member['dbId']] ?? []), $bundle['members'] ?? []);
     }
     return ['id'=>(int) $row['id'], 'name'=>$row['name'], 'status'=>$row['status'], 'revision'=>(int) $row['revision'],
         'state'=>$state, 'events'=>array_reverse($journal)];
@@ -532,6 +556,9 @@ function pokelar_battle_resolve_inventory(PDO $pdo, int $trainer, int $inventory
     $item = $query->fetch();
     if (!$item || (int) $item['quantity'] < 1 || !in_array($item['section'], ['TASCA','BORSA','HEALING'], true)) {
         throw new DomainException('Strumento non disponibile.');
+    }
+    if (pokelar_catalog_mega_equipment($pdo,(int)$item['item_id'],$item['item_name'])) {
+        throw new DomainException('L’equipaggiamento Mega non è consumabile.');
     }
     $maxUses = (int) ($item['max_uses'] ?? 0);
     $units = pokelar_json_decode_array($item['units_json']);
@@ -615,14 +642,17 @@ function pokelar_battle_participant(string $key, array $source, string $kind, st
         'initiative'=>null,'active'=>$active,'appearance'=>'','modifiers'=>[]];
 }
 
-function pokelar_battle_deploy_candidate(PDO $pdo, array $participants, int $trainer, int $pokemonId): array
+function pokelar_battle_deploy_candidate(PDO $pdo, array $participants, int $trainer, int $pokemonId,array $state=[]): array
 {
     $find = $pdo->prepare('SELECT p.id,p.trainer_id,p.name,p.sprite_url,t.trainer_type,t.name AS owner_name
         FROM trainer_pokemon p JOIN trainers t ON t.id=p.trainer_id
         WHERE p.id=? AND p.trainer_id=? AND p.hp_current>0 AND t.is_archived=0 FOR UPDATE');
     $find->execute([$pokemonId,$trainer]);
     $pokemon = $find->fetch();
-    if (!$pokemon) throw new DomainException('Il Pokémon non appartiene alla tua squadra o non può entrare in campo.');
+    if (!$pokemon || (isset($state['battleForms'][$pokemonId]['mega']) &&
+        (pokelar_battle_card($pdo,$state,$pokemonId)['hpCurrent'] ?? 0)<=0)) {
+        throw new DomainException('Il Pokémon non appartiene alla tua squadra o non può entrare in campo.');
+    }
     foreach ($participants as $entry) {
         if (($entry['pokemonId'] ?? null) !== $pokemonId) continue;
         if ($entry['trainerId'] !== $trainer || $entry['active']) throw new DomainException('Il Pokémon è già schierato o appartiene a un altro partecipante.');
@@ -644,7 +674,7 @@ function pokelar_battle_request_deploy(PDO $pdo, array &$state, int $trainer, ar
         if (($pending['deployPokemonId'] ?? null) === $pokemonId) throw new DomainException('C’è già una richiesta di ingresso per questo Pokémon.');
     }
     pokelar_battle_require_ability($state,$pokemonId);
-    [$pokemon] = pokelar_battle_deploy_candidate($pdo,$state['participants'],$trainer,$pokemonId);
+    [$pokemon] = pokelar_battle_deploy_candidate($pdo,$state['participants'],$trainer,$pokemonId,$state);
     $label = 'Metti in campo · '.$pokemon['name'];
     $state['pending'][$request] = ['id'=>$request,'key'=>$source['key'],'trainerId'=>$trainer,'kind'=>'deploy',
         'label'=>$label,'note'=>'','targets'=>[],'deployPokemonId'=>$pokemonId];
@@ -653,17 +683,17 @@ function pokelar_battle_request_deploy(PDO $pdo, array &$state, int $trainer, ar
 
 function pokelar_battle_finish_encounter(PDO $pdo,array &$state,int $id,array $body): array
 {
-    $exhausted = [];
+    $exhausted = pokelar_battle_end_mega($pdo,$state);
     $state['outcome'] = pokelar_battle_text($body['outcome'] ?? '',1000);
     $state['sceneEnded'] = ($body['endScene'] ?? true) === true;
     if ($state['sceneEnded']) {
         pokelar_battle_restore_balls($pdo,$state);
         pokelar_battle_restore_balls($pdo,$state,'roundBalls');
-        $exhausted = pokelar_battle_end_scene_will($pdo,$state);
+        $exhausted = [...$exhausted,...pokelar_battle_end_scene_will($pdo,$state)];
         pokelar_battle_release_commander($pdo,$state,$id);
     }
     foreach ($state['participants'] as $member) {
-        if (empty($member['pokemonId'])) continue;
+        if (empty($member['pokemonId']) || !empty($state['megaRestored'][$member['pokemonId']])) continue;
         $pokemon = pokelar_battle_card($pdo,$state,$member['pokemonId']);
         if (!$pokemon) continue;
         $labels = pokelar_battle_statuses($pokemon['statusCondition']);
@@ -767,7 +797,7 @@ function pokelar_handle_battle(PDO $pdo, array $cfg, string $method, string $rou
         if (!$master) {
             $belongs = $pdo->prepare('SELECT 1 FROM battle_memberships WHERE battle_id=? AND trainer_id=?');
             $belongs->execute([$id,$trainer]);
-            if (!$belongs->fetchColumn() || !in_array($action, ['submit','spend_will','push_fate','select_ability','release_grapple'], true) ||
+            if (!$belongs->fetchColumn() || !in_array($action, ['submit','spend_will','push_fate','select_ability','release_grapple','request_mega'], true) ||
                 ($action==='select_ability' ? !in_array($row['status'],['draft','active','paused'],true) :
                     ($row['status']!=='active' && !($action==='submit' && $row['status']==='draft' && in_array($body['kind'] ?? '',['ambush','stabilize-an-ally'],true))))) {
                 pokelar_json(403, ['error'=>'Azione non disponibile in questo combattimento.']);
@@ -800,6 +830,13 @@ function pokelar_handle_battle(PDO $pdo, array $cfg, string $method, string $rou
             throw new DomainException('Completa prima la scelta delle abilità per tutti i Pokémon della lotta.');
         }
         switch ($action) {
+            case 'request_mega':
+                if (!$master && ($participant['trainerId'] ?? null)!==$trainer) throw new DomainException('Pokémon di un altro Allenatore.',403);
+                $entry = pokelar_battle_mega($pdo,$state,$participant,$status,$master,$body,true);
+                break;
+            case 'activate_mega':
+                $entry = pokelar_battle_mega($pdo,$state,$participant,$status,$master,$body,false);
+                break;
             case 'select_ability':
                 $entry=pokelar_battle_select_ability($pdo,$state,$actor,$status,$body);
                 break;
@@ -885,13 +922,11 @@ function pokelar_handle_battle(PDO $pdo, array $cfg, string $method, string $rou
                     $state['participants'][$key]['modifiers'] = array_map(static fn(string $item): string => pokelar_battle_text($item,150),$modifiers);
                 }
                 if (isset($body['hpDelta']) || isset($body['willDelta'])) {
-                    $vitals = pokelar_battle_vitals($pdo,$participant,true);
+                    $vitals = pokelar_battle_vitals($pdo,$participant,true,$state);
                     if (!$vitals || isset($body['hp']) || isset($body['will'])) throw new DomainException('Variazione dei parametri vitali non valida.');
                     $hp = isset($body['hpDelta']) ? max(0,min($vitals['hpMax'],$vitals['hpCurrent'] + pokelar_battle_int($body['hpDelta'],-1,1))) : null;
                     $will = isset($body['willDelta']) ? max(0,min($vitals['willMax'],$vitals['willCurrent'] + pokelar_battle_int($body['willDelta'],-1,1))) : null;
-                    $table = $participant['pokemonId'] ? 'trainer_pokemon' : 'trainers';
-                    $pdo->prepare("UPDATE {$table} SET hp_current=COALESCE(?,hp_current),will_current=COALESCE(?,will_current) WHERE id=?")
-                        ->execute([$hp,$will,$participant['sourceId']]);
+                    pokelar_battle_write_vitals($pdo,$state,$participant,$hp,$will);
                     $entry['label'] = 'Parametri vitali aggiornati';
                 }
                 if ($participant['pokemonId'] && (isset($body['hp']) || isset($body['will']) || isset($body['condition']))) {
@@ -900,8 +935,7 @@ function pokelar_handle_battle(PDO $pdo, array $cfg, string $method, string $rou
                     $hp = isset($body['hp']) ? pokelar_battle_int($body['hp'],0,$pokemon['hpMax']) : null;
                     $will = isset($body['will']) ? pokelar_battle_int($body['will'],0,$pokemon['willMax']) : null;
                     $condition = isset($body['condition']) ? pokelar_battle_text($body['condition'],255) ?: 'Sano' : null;
-                    $pdo->prepare('UPDATE trainer_pokemon SET hp_current=COALESCE(?,hp_current),will_current=COALESCE(?,will_current) WHERE id=?')
-                        ->execute([$hp,$will,$participant['pokemonId']]);
+                    pokelar_battle_write_vitals($pdo,$state,$participant,$hp,$will);
                     if ($condition !== null) {
                         $effect = pokelar_battle_apply_status($pdo,$state,$key,$pokemon,$condition);
                         if ($effect) $entry['details']['conditionDamage'] = $effect;
@@ -1455,7 +1489,7 @@ function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $p
         if (!$loyaltyCheck['passed']) $pokemon = pokelar_battle_defeatist_stats($pokemon);
     }
     if (!in_array($kind,['noDefense','pass','withdraw'],true)) {
-        $vitals = $pokemon ?? pokelar_battle_vitals($pdo,$participant);
+        $vitals = $pokemon ?? pokelar_battle_vitals($pdo,$participant,false,$state);
         if ($vitals !== null && $vitals['hpCurrent'] <= 0) throw new DomainException('Un combattente svenuto non può agire.');
     }
     if ($pokemon && !in_array($kind,['noDefense','pass','withdraw','recharge'],true)) {
@@ -1796,7 +1830,7 @@ function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $p
         $rollInput['difficulty'] = max(1,pokelar_battle_target_accuracy($incoming,$participant['key']));
     }
     if ($reactionTo !== null) $state['pending'][$reactionTo]['accuracyLocked'] = true;
-    $vitals = $struggle ? ($pokemon ?? pokelar_battle_maneuver_card($pdo,$state,$participant)) : ($rollInput ? $pokemon ?? pokelar_battle_vitals($pdo, $participant) : null);
+    $vitals = $struggle ? ($pokemon ?? pokelar_battle_maneuver_card($pdo,$state,$participant)) : ($rollInput ? $pokemon ?? pokelar_battle_vitals($pdo,$participant,false,$state) : null);
     if (in_array($kind,['move','evade','clash','specialClash','react'],true)) {
         pokelar_battle_check_move_usage($pdo,$battleId,$state,$participant['key'],$kind,$move,$reactionTo,$targets);
     }
@@ -1874,7 +1908,7 @@ function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $p
             $cover=$state['combatEffects'][$targetKey]['maneuverCover'] ?? null;
             $protector=$state['participants'][$cover ?? ''] ?? [];
             if (($moveRules['slug'] ?? '')!=='snipe-shot' && $cover && !pokelar_battle_is_support($move) && !empty($protector['active']) &&
-                (pokelar_battle_vitals($pdo,$protector)['hpCurrent'] ?? 0)>0) $targetKey=$cover;
+                (pokelar_battle_vitals($pdo,$protector,false,$state)['hpCurrent'] ?? 0)>0) $targetKey=$cover;
         }
         unset($targetKey);
         $targets=array_values(array_unique($targets));
@@ -2052,14 +2086,15 @@ function pokelar_battle_apply_hp(PDO $pdo, int $id, int $delta, array &$state, b
     }
     $new = max($delta<0 ? min($bodyHp,$floor) : 0,min($bodyMax,$bodyHp+$delta));
 
-    $shadowWounds=$shadow ? max(0,$priorBodyHp-$new) : 0;
+    $isMega = pokelar_battle_has_mega($state,$id);
+    $shadowWounds=$shadow && !$isMega ? max(0,$priorBodyHp-$new) : 0;
     if ($shadowWounds) {
         $hour=pokelar_battle_campaign_hour($pdo);
         if ($hour===null || !pokelar_table_exists($pdo,'battle_shadow_wounds')) throw new DomainException('Archivio o tempo di campagna non disponibile.');
         $pdo->prepare('INSERT INTO battle_shadow_wounds(pokemon_id,amount,expires_at_hour) VALUES (?,?,?)')
             ->execute([$id,$shadowWounds,$hour+24]);
     }
-    $pdo->prepare('UPDATE trainer_pokemon SET hp_current=? WHERE id=?')->execute([$new,$id]);
+    pokelar_battle_write_vitals($pdo,$state,['pokemonId'=>$id],$new,null);
     if ($new > 0) $new += $ice;
     foreach ($state['participants'] ?? [] as $key=>$participant) {
         if (($participant['pokemonId'] ?? null) !== $id || empty($participant['active'])) continue;
@@ -2067,7 +2102,7 @@ function pokelar_battle_apply_hp(PDO $pdo, int $id, int $delta, array &$state, b
         if ($shadowWounds) {
             $priorLethal+=$shadowWounds;
             $state['combatEffects'][$key]['shadowLethalHp']=($state['combatEffects'][$key]['shadowLethalHp'] ?? 0)+$shadowWounds;
-        } elseif ($lethal && $new < $old) $priorLethal += $old-$new;
+        } elseif (($lethal || $shadow && $isMega) && $new < $old) $priorLethal += $old-$new;
         if ($new<$old) {
             $round=$state['round'] ?? 0;
             $prior=$state['combatEffects'][$key]['damageTaken'] ?? [];
@@ -2357,7 +2392,7 @@ function pokelar_battle_damage(PDO $pdo, array $victim, array $move, array $roll
         $details['poolModifiers'] = $modifiers;
     }
     $rollInput['ignorePain'] = pokelar_battle_low_hp_ability($attacker ?? [],$move) !== null;
-    $vitals = $attacker ?? ($source ? pokelar_battle_vitals($pdo,$source) : null);
+    $vitals = $attacker ?? ($source ? pokelar_battle_vitals($pdo,$source,false,$state) : null);
     $parental = !$support && pokelar_battle_has_ability($attacker ?? [],'parental-bond','amorefiliale');
     $result = pokelar_battle_combat_roll($rollInput,$state,$source,$vitals,true);
     if (!empty($details['independentTargetRoll']) && $result['successes'] > $result['pool']) {
@@ -2801,7 +2836,7 @@ function pokelar_battle_resolve(PDO $pdo, array &$state, array $body, string $st
     }
     if (isset($body['roll'])) {
         if (!is_array($body['roll'])) throw new DomainException('Tiro non valido.');
-        $entry['roll'] = pokelar_battle_combat_roll($body['roll'], $state, $source, $source ? pokelar_battle_vitals($pdo, $source) : null);
+        $entry['roll'] = pokelar_battle_combat_roll($body['roll'], $state, $source, $source ? pokelar_battle_vitals($pdo,$source,false,$state) : null);
     }
     if (($pending['kind'] ?? '') === 'capture') {
         if ($decision === 'confirm') {
@@ -2874,7 +2909,7 @@ function pokelar_battle_resolve(PDO $pdo, array &$state, array $body, string $st
             }
             $entry['countsAction'] = true;
             if ($medicine['kind'] === 'potion' && empty($victim['pokemonId'])) {
-                $vitals = pokelar_battle_vitals($pdo,$victim,true);
+                $vitals = pokelar_battle_vitals($pdo,$victim,true,$state);
                 $units = $pending['quantity'];
                 $room = max(0,3-($state['healing'][$target] ?? 0));
                 if (!$vitals || $vitals['hpCurrent'] <= 0 || $units > min($room,$vitals['hpMax']-$vitals['hpCurrent'])) {
@@ -2958,7 +2993,7 @@ function pokelar_battle_resolve(PDO $pdo, array &$state, array $body, string $st
     }
     if (($pending['kind'] ?? '') === 'deploy') {
         if (!$source || $source['trainerId'] !== $pending['trainerId']) throw new DomainException('Schieramento non disponibile.');
-        [$pokemon,$existing] = pokelar_battle_deploy_candidate($pdo,$state['participants'],$pending['trainerId'],$pending['deployPokemonId']);
+        [$pokemon,$existing] = pokelar_battle_deploy_candidate($pdo,$state['participants'],$pending['trainerId'],$pending['deployPokemonId'],$state);
         $entering = $existing ?? bin2hex(random_bytes(8));
         if ($existing === null) {
             $state['participants'][$entering] = pokelar_battle_participant($entering,$pokemon,'pokemon',$source['team'],false,true);
@@ -3135,7 +3170,7 @@ function pokelar_battle_resolve(PDO $pdo, array &$state, array $body, string $st
     $moveHealing = $move && !$shield ? pokelar_battle_move_healing($state,$moveRules,$healer) : null;
     $activateHeal = $moveHealing !== null && !empty($body['activateHealing']);
     if ($victim && empty($victim['pokemonId']) && $stagedDamage && $move) {
-        $vitals=pokelar_battle_vitals($pdo,$victim,true);
+        $vitals=pokelar_battle_vitals($pdo,$victim,true,$state);
         $damage=pokelar_battle_normalize_staged_damage($stagedDamage)['damage'];
         $after=max(0,$vitals['hpCurrent']-$damage);
         $pdo->prepare('UPDATE trainers SET hp_current=? WHERE id=?')->execute([$after,$victim['trainerId']]);
@@ -3217,10 +3252,10 @@ function pokelar_battle_resolve(PDO $pdo, array &$state, array $body, string $st
                         throw new DomainException('La mossa richiede che il Pokémon possa addormentarsi.');
                     }
                 }
-                $vitals = pokelar_battle_vitals($pdo,$source,true);
+                $vitals = pokelar_battle_vitals($pdo,$source,true,$state);
                 if (!$vitals || $vitals['willCurrent'] < 1) throw new DomainException('La mossa richiede 1 punto Volontà per curare.');
                 $will = $vitals['willCurrent'] - 1;
-                $pdo->prepare('UPDATE trainer_pokemon SET will_current=? WHERE id=?')->execute([$will,$source['pokemonId']]);
+                pokelar_battle_write_vitals($pdo,$state,$source,null,$will);
                 $state['will'][$source['key']]['spentLast'] = $will === 0;
                 $entry['details']['healingWill'] = 1;
                 if ($heal === -1) $heal = max(0,$targetCard['hpMax']-$targetCard['hpCurrent']);
@@ -3262,7 +3297,7 @@ function pokelar_battle_resolve(PDO $pdo, array &$state, array $body, string $st
         if ($move && $source && $source['key'] !== $victim['key'] && $damage > 0 &&
             empty($state['combatEffects'][$victim['key']]['sturdy']) &&
             pokelar_battle_has_ability($targetCard,'sturdy','vigore')) {
-            $vitals = pokelar_battle_vitals($pdo,$victim,true);
+            $vitals = pokelar_battle_vitals($pdo,$victim,true,$state);
             if ($vitals && $vitals['hpCurrent'] > 0 && $damage - $heal >= $vitals['hpCurrent']) {
                 $damage = $vitals['hpCurrent'] + $heal - 1;
                 $state['combatEffects'][$victim['key']]['sturdy'] = true;

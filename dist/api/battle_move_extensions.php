@@ -129,7 +129,7 @@ function pokelar_battle_extension_apply(PDO $pdo, array &$state, array $rules, a
             case 'sceneMoveBoost':
                 $effect=$rule['effect'];
                 if ($effect==='soundLock') {
-                    if ((pokelar_battle_vitals($pdo,$target)['hpCurrent'] ?? 0)<=0) break;
+                    if ((pokelar_battle_vitals($pdo,$target,false,$state)['hpCurrent'] ?? 0)<=0) break;
                     $state['moveSoundLocks'][$target['pokemonId']]=true;
                     $messages[]='Mosse sonore inibite per la scena';
                 } else {
@@ -158,7 +158,7 @@ function pokelar_battle_extension_apply(PDO $pdo, array &$state, array $rules, a
             case 'sceneBlock':
                 foreach ($rule['recipients'] as $recipient) {
                     $member=$recipient==='user' ? $source : $target;
-                    if ((pokelar_battle_vitals($pdo,$member)['hpCurrent'] ?? 0)<=0) continue;
+                    if ((pokelar_battle_vitals($pdo,$member,false,$state)['hpCurrent'] ?? 0)<=0) continue;
                     $key=$member['key'];
                     $id='scene-block:'.$rules['slug'].':'.$key;
                     $state['effects'][$id] ??= ['key'=>$id,'kind'=>'Blocco','name'=>$rules['name_it'],'team'=>$member['team'],

@@ -148,7 +148,8 @@ function pokelar_item_held_on_hit(PDO $pdo,array &$state,array $source,array $vi
                 break;
             case 'transferHeldOnHit':
                 if ($source['team']===$victim['team']) break;
-                if (pokelar_battle_held_item($attacker) || pokelar_battle_has_ability($target,'sticky-hold','antifurto')) {
+                if (pokelar_battle_held_item($attacker) || pokelar_battle_has_ability($target,'sticky-hold','antifurto') ||
+                    pokelar_catalog_mega_equipment($pdo,(int)$target['heldItemId'],(string)$target['heldItemName'])) {
                     $messages[]=$target['heldItemName'].' · trasferimento non possibile, risoluzione Master';break;
                 }
                 $state['heldOverrides'][$attacker['dbId']]=pokelar_battle_held_item($target);

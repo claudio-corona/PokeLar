@@ -375,8 +375,12 @@ function pokelar_battle_apply_status(PDO $pdo, array &$state, string $key, array
         if (!isset($current[$kind])) unset($state['conditions'][$key][$kind]);
     }
 
-    $pdo->prepare('UPDATE trainer_pokemon SET status_condition=? WHERE id=?')
-        ->execute([implode(', ',array_values($current)) ?: 'Sano',$pokemon['dbId']]);
+    $status = implode(', ',array_values($current)) ?: 'Sano';
+    if (isset($state['battleForms'][$pokemon['dbId']]['mega'])) {
+        $state['battleForms'][$pokemon['dbId']]['mega']['vitals']['status'] = $status;
+    } else {
+        $pdo->prepare('UPDATE trainer_pokemon SET status_condition=? WHERE id=?')->execute([$status,$pokemon['dbId']]);
+    }
     if (isset($current['attraction']) && !in_array('attraction',$old,true) && empty($origin['heldReflection']) &&
         pokelar_item_held_bonus($pokemon,'reflectCondition') && isset($state['participants'][$origin['sourceKey'] ?? ''])) {
         $other=$state['participants'][$origin['sourceKey']];
@@ -617,7 +621,7 @@ function pokelar_battle_end_scene_will(PDO $pdo, array $state): array
     $knockedOut = [];
     foreach ($state['participants'] as $participant) {
         if (empty($state['will'][$participant['key']]['spentLast'])) continue;
-        $vitals = pokelar_battle_vitals($pdo,$participant,true);
+        $vitals = pokelar_battle_vitals($pdo,$participant,true,$state);
         if (!$vitals || $vitals['hpCurrent'] <= 0 || $vitals['willCurrent'] > 0) continue;
         $table = $participant['pokemonId'] ? 'trainer_pokemon' : 'trainers';
         $pdo->prepare("UPDATE {$table} SET hp_current=0 WHERE id=?")->execute([$participant['sourceId']]);
@@ -988,7 +992,7 @@ function pokelar_battle_live_pokemon(PDO $pdo, array $state, array $participant,
         if ($delta === 0) continue;
         if (isset($pokemon['stats'][$stat])) {
             $before = (int) $pokemon['stats'][$stat];
-            $after = $delta > 0 ? max($before,min(10,$before+$delta)) : max(1,$before+$delta);
+            $after = $delta > 0 && empty($pokemon['_battleMega']) ? max($before,min(10,$before+$delta)) : max(1,$before+$delta);
             $pokemon['stats'][$stat] = $after;
             if (isset(POKELAR_ATTRIBUTES[$stat])) $pokemon['_battleRaisedAttributes']+=max(0,$after-$before);
             $affected = match ($stat) {
@@ -1003,7 +1007,7 @@ function pokelar_battle_live_pokemon(PDO $pdo, array $state, array $participant,
             $pokemon['derived'][$stat] = $delta > 0 ? max($before,min(10,$before+$delta)) : max(1,$before+$delta);
         } elseif (isset($pokemon['socialStats'][$stat])) {
             $before=$pokemon['socialStats'][$stat];
-            $value=$delta>0 ? max($before,min(10,$before+$delta)) : max(1,$before+$delta);
+            $value=$delta>0 && empty($pokemon['_battleMega']) ? max($before,min(10,$before+$delta)) : max(1,$before+$delta);
             $pokemon['socialStats'][$stat]=$value;
             $short=['tough'=>'tou','cool'=>'coo','beauty'=>'bea','cute'=>'cut','clever'=>'cle'][$stat] ?? null;
             if ($short) $pokemon['stats'][$short]=$value;

@@ -417,6 +417,7 @@ if ($method === 'POST' && $route === '/trainers/me/sync') {
         pokelar_json(200, ['ok' => true, 'trainerId' => $trainerId]);
     } catch (Throwable $e) {
         $pdo->rollBack();
+        if ($e instanceof DomainException && $e->getCode()===409) pokelar_json(409,['ok'=>false,'error'=>$e->getMessage()]);
         pokelar_json(500, ['ok' => false, 'error' => 'Errore salvataggio TRNR: ' . $e->getMessage()]);
     }
 }
@@ -464,6 +465,15 @@ if ($method === 'PATCH' && preg_match('#^/trainers/me/pokemon/(\d+)/vitals$#', $
         if (!$row) {
             $pdo->rollBack();
             pokelar_json(404, ['ok' => false, 'error' => 'Pokémon non trovato nella tua squadra.']);
+        }
+
+        $heldChanges = (array_key_exists('heldInventoryId',$b) && (int)$b['heldInventoryId']!==(int)$row['held_inventory_id']) ||
+            (array_key_exists('heldItemName',$b) && (string)$b['heldItemName']!==(string)$row['held_item_name']);
+        if (($heldChanges && pokelar_mega_equipped_locked($pdo,$tpId)) ||
+            (array_intersect(['hpCurrent','hpDelta','willCurrent','willDelta','statusCondition'],array_keys($b)) &&
+                pokelar_mega_active($pdo,$tid,$tpId))) {
+            $pdo->rollBack();
+            pokelar_json(409,['ok'=>false,'error'=>'Per la Megaevoluzione usa i controlli del Battle Organizer.']);
         }
 
         $species = pokelar_progression_species($pdo, isset($row['species_id']) ? (int) $row['species_id'] : null);
@@ -567,6 +577,10 @@ if ($method === 'POST' && preg_match('#^/trainers/me/pokemon/(\d+)/gift$#', $rou
         if (!$recipient->fetchColumn() || $occupied->fetchColumn()) {
             $pdo->rollBack();
             pokelar_json(409, ['ok' => false, 'error' => 'Allenatore o slot non disponibile.']);
+        }
+        if (pokelar_mega_equipped_locked($pdo,(int)$match[1])) {
+            $pdo->rollBack();
+            pokelar_json(409,['ok'=>false,'error'=>'La Megapietra resta equipaggiata durante la lotta.']);
         }
         $update = $pdo->prepare(
             'UPDATE trainer_pokemon SET trainer_id = ?, slot_number = ?, is_reserve = 0, held_item_id = NULL,
@@ -1046,6 +1060,10 @@ if ($method === 'POST' && preg_match('#^/trainers/me/inventory/(\d+)/transfer$#'
         if (!$item || (int) $item['quantity'] < $quantity) {
             $pdo->rollBack();
             pokelar_json(409, ['ok' => false, 'error' => 'Disponibilità in Borsa insufficiente.']);
+        }
+        if ($quantity===(int)$item['quantity'] && pokelar_mega_inventory_locked($pdo,(int)$item['id'])) {
+            $pdo->rollBack();
+            pokelar_json(409,['ok'=>false,'error'=>'La Megapietra resta equipaggiata durante la lotta.']);
         }
         $units = pokelar_json_decode_array($item['units_json']);
         $selected = array_splice($units, 0, $quantity);

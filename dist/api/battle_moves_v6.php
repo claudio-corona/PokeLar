@@ -376,7 +376,7 @@ function pokelar_battle_v6_sacrifice(PDO $pdo,array &$state,array $source,array 
     if (!$card || ($card['hpCurrent']<=0 && $slug==='healing-wish') ||
         (empty($ally['active']) && ($ally['trainerId']!==$source['trainerId'] || !empty($card['isReserve']))) ||
         ($card['hpCurrent']<=0 && pokelar_battle_hp_room($pdo,$state,$ally,$card)<1)) throw new DomainException('L’alleato scelto non può ricevere la cura.');
-    $current=pokelar_battle_vitals($pdo,$source,true)['hpCurrent'];
+    $current=pokelar_battle_vitals($pdo,$source,true,$state)['hpCurrent'];
     $loss=$current;
     if ($slug==='lunar-dance') {
         $roll=$body['v6SacrificeRoll'] ?? ['mode'=>'digital'];

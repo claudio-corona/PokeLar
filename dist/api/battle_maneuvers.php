@@ -12,7 +12,7 @@ function pokelar_battle_maneuver_card(PDO $pdo, array $state, array $member): ar
     foreach (['tough'=>'tou','cool'=>'coo','beauty'=>'bea','cute'=>'cut','clever'=>'cle'] as $name=>$key) {
         if (isset($traits['social'][$name])) $social[$key]=$traits['social'][$name];
     }
-    return (pokelar_battle_vitals($pdo,$member) ?? []) + [
+    return (pokelar_battle_vitals($pdo,$member,false,$state) ?? []) + [
         'stats'=>($traits['attributes'] ?? []) + $social + ['spe'=>$traits['maneuverSpecial'] ?? null],
         'skills'=>$traits['skills'] ?? [],'derived'=>$traits['maneuverDerived'] ?? [],'statusCondition'=>'Sano',
     ];
@@ -23,7 +23,7 @@ function pokelar_battle_maneuver_guard(PDO $pdo, array $state, array $member): ?
     foreach ($state['effects'] ?? [] as $effect) {
         if (empty($effect['grapple']) || $effect['owner'] !== $member['key']) continue;
         $target = $state['participants'][$effect['protectedKey']] ?? [];
-        if (!empty($target['active']) && (pokelar_battle_vitals($pdo,$target)['hpCurrent'] ?? 0)>0) return $effect['name'];
+        if (!empty($target['active']) && (pokelar_battle_vitals($pdo,$target,false,$state)['hpCurrent'] ?? 0)>0) return $effect['name'];
     }
     return null;
 }

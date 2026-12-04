@@ -114,6 +114,13 @@ function pokelar_apply_item_effects(PDO $pdo, array $profile, array $row, bool $
     $limits = $pokemon
         ? pokelar_pokemon_derived($effective, pokelar_progression_species($pdo, (int) $row['species_id']), $mode)
         : pokelar_derived(pokelar_trainer_traits($effective, [])['attributes'], [], $row['rank_label'], 4, $mode);
+    $mega = $pokemon && $battle!==null && isset($battle['battleForms'][$row['id']]['mega']);
+    if ($mega) {
+        $card = pokelar_battle_card($pdo,$battle,(int)$row['id']);
+        $limits = $card['derived'];
+        $row = array_replace($row,['hp_current'=>$card['hpCurrent'],'will_current'=>$card['willCurrent'],
+            'status_condition'=>$card['statusCondition'],'battle_conditions_json'=>null]);
+    }
     $fields = ['healing'=>['hp_current',$limits['maxHp'] ?? $row['hp_max'],'HP'],
         'will'=>['will_current',$limits['maxWill'] ?? $row['will_max'],'Volontà'],
         'happinessScore'=>['happiness',5,'Felicità'],
@@ -197,6 +204,11 @@ function pokelar_apply_item_effects(PDO $pdo, array $profile, array $row, bool $
         $updates[$field] = $row[$field] = $value;
     }
     if (!$changes && !$manual) throw new DomainException('Nessun effetto applicabile alla scheda.');
+    if ($mega) {
+        pokelar_battle_write_vitals($pdo,$battle,['pokemonId'=>(int)$row['id']],$updates['hp_current'] ?? null,$updates['will_current'] ?? null);
+        if (isset($updates['status_condition'])) $battle['battleForms'][$row['id']]['mega']['vitals']['status'] = $updates['status_condition'];
+        unset($updates['hp_current'],$updates['will_current'],$updates['status_condition'],$updates['battle_conditions_json']);
+    }
     if (!$updates) return [...$changes,...$manual];
     $table = $pokemon ? 'trainer_pokemon' : 'trainers';
     $set = implode(', ', array_map(static fn($f) => "$f=?", array_keys($updates)));
@@ -206,6 +218,9 @@ function pokelar_apply_item_effects(PDO $pdo, array $profile, array $row, bool $
 
 function pokelar_consume_item(PDO $pdo, array $item): void
 {
+    if (pokelar_catalog_mega_equipment($pdo,(int)($item['item_id'] ?? 0),(string)($item['item_name'] ?? ''))) {
+        throw new DomainException('L’equipaggiamento Mega non è consumabile.');
+    }
     if ((int) $item['quantity'] < 1) throw new DomainException('Quantità insufficiente.');
     $units = $item['units_json'] === null ? [] : json_decode($item['units_json'], true, 512, JSON_THROW_ON_ERROR);
     $max = (int) ($item['max_uses'] ?? $item['catalog_uses']);

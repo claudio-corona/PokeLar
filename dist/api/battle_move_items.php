@@ -11,6 +11,7 @@ function pokelar_battle_item_move_managed(array $rules): bool
 
 function pokelar_battle_item_move_protected(PDO $pdo,array $card,array $item,bool $breaker): bool
 {
+    if (pokelar_catalog_mega_equipment($pdo,(int)$item['heldItemId'],(string)$item['heldItemName'])) return true;
     if (!$breaker && pokelar_battle_has_ability($card,'sticky-hold','antifurto')) return true;
     $name = pokelar_slug((string)$item['heldItemName']);
     if (str_starts_with($name,'lastra-') || str_starts_with($name,'maschera-') || str_ends_with($name,'-rom')) return true;
@@ -40,6 +41,9 @@ function pokelar_battle_is_berry(array $item): bool
 
 function pokelar_battle_displace_item(PDO $pdo,array &$state,array $holder,array $item,string $disposition,string $event): void
 {
+    if (pokelar_catalog_mega_equipment($pdo,(int)$item['heldItemId'],(string)$item['heldItemName'])) {
+        throw new DomainException('L’equipaggiamento Mega non può lasciare il portatore.');
+    }
     if (!empty($item['inventoryOwner'])) pokelar_lock_trainer_inventory($pdo,(int)$item['inventoryOwner']);
     $lock = $pdo->prepare('SELECT held_item_name,held_inventory_id,held_item_id FROM trainer_pokemon WHERE id=? FOR UPDATE');
     $lock->execute([$item['originalHolder']]);

@@ -73,7 +73,7 @@ function pokelar_battle_escape_replacement(PDO $pdo, array &$state, array $parti
     unset($state['combatEffects'][$key]['escapeOptions']);
     if ($choice === 'none') return null;
     if (!empty($participant['trainerId'])) {
-        [$pokemon,$existing] = pokelar_battle_deploy_candidate($pdo,$state['participants'],$participant['trainerId'],(int) $choice);
+        [$pokemon,$existing] = pokelar_battle_deploy_candidate($pdo,$state['participants'],$participant['trainerId'],(int)$choice,$state);
         $entering = $existing ?? bin2hex(random_bytes(8));
         if ($existing === null) {
             $state['participants'][$entering] = pokelar_battle_participant($entering,$pokemon,'pokemon',$participant['team'],false,true);

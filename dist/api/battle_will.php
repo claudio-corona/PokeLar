@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-function pokelar_battle_vitals(PDO $pdo, array $participant, bool $lock = false): ?array
+function pokelar_battle_vitals(PDO $pdo, array $participant, bool $lock = false,array $state=[]): ?array
 {
     $pokemonId = $participant['pokemonId'] ?? null;
     $sourceId = $pokemonId ?? $participant['trainerId'] ?? null;
@@ -13,7 +13,9 @@ function pokelar_battle_vitals(PDO $pdo, array $participant, bool $lock = false)
     $row = $query->fetch();
     if (!$row) return null;
     if ($pokemonId) {
-        $card = pokelar_admin_fetch_single_pokemon($pdo, $pokemonId);
+        $mega = $state['battleForms'][$pokemonId] ?? [];
+        $card = pokelar_admin_fetch_single_pokemon($pdo,$pokemonId,isset($mega['mega']) ? $mega : []);
+        if (isset($mega['mega'])) $row['will_current']=$card['willCurrent'] ?? 0;
         if (!$card) return null;
         return ['hpCurrent'=>$card['hpCurrent'], 'hpMax'=>$card['hpMax'], 'willMax'=>$card['willMax'], 'trainerId'=>(int) $row['trainer_id'],
             'willCurrent'=>min($card['willMax'], max(0, (int) $row['will_current']))];
@@ -22,6 +24,20 @@ function pokelar_battle_vitals(PDO $pdo, array $participant, bool $lock = false)
     $derived = pokelar_derived(['vit'=>(int) $row['vitality'], 'ins'=>(int) $row['insight']], [], $row['rank_label'], 4, 'tabletop');
     return ['hpCurrent'=>min($derived['maxHp'], (int) $row['hp_current']), 'hpMax'=>$derived['maxHp'],
         'willCurrent'=>max(0,min($derived['maxWill'], (int) $row['will_current'])), 'willMax'=>$derived['maxWill'], 'trainerId'=>$sourceId];
+}
+
+function pokelar_battle_write_vitals(PDO $pdo,array &$state,array $member,?int $hp,?int $will): void
+{
+    $id = (int)($member['pokemonId'] ?? 0);
+    if ($id && isset($state['battleForms'][$id]['mega'])) {
+        $vitals = &$state['battleForms'][$id]['mega']['vitals'];
+        if ($hp!==null) $vitals['hp'] = $hp;
+        if ($will!==null) $vitals['will'] = $will;
+        return;
+    }
+    $table = $id ? 'trainer_pokemon' : 'trainers';
+    $pdo->prepare("UPDATE $table SET hp_current=COALESCE(?,hp_current),will_current=COALESCE(?,will_current) WHERE id=?")
+        ->execute([$hp,$will,$id ?: $member['trainerId']]);
 }
 
 function pokelar_battle_pain(array $vitals): int
@@ -42,7 +58,7 @@ function pokelar_battle_spend_will(PDO $pdo, array &$state, ?array $participant,
     if (!$participant || empty($participant['active']) || (!$master && $participant['trainerId'] !== (int) $actor['trainer_id'])) {
         throw new DomainException('Puoi usare la Volontà soltanto per un tuo partecipante in campo.');
     }
-    $vitals = pokelar_battle_vitals($pdo, $participant, true);
+    $vitals = pokelar_battle_vitals($pdo,$participant,true,$state);
     if (!$vitals || (!$master && $vitals['trainerId'] !== (int) $actor['trainer_id'])) {
         throw new DomainException('Partecipante non più disponibile.');
     }
@@ -68,9 +84,7 @@ function pokelar_battle_spend_will(PDO $pdo, array &$state, ?array $participant,
     $after = $before - 1;
     $uses['spentLast'] = $after === 0;
     $state['will'][$key] = $uses + ['round'=>$state['round']];
-    $table = empty($participant['pokemonId']) ? 'trainers' : 'trainer_pokemon';
-    $pdo->prepare("UPDATE {$table} SET will_current=? WHERE id=?")
-        ->execute([$after, $participant['pokemonId'] ?? $participant['trainerId']]);
+    pokelar_battle_write_vitals($pdo,$state,$participant,null,$after);
     return ['purpose'=>$purpose, 'before'=>$before, 'after'=>$after];
 }
 

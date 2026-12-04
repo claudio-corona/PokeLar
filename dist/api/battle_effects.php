@@ -394,7 +394,7 @@ function pokelar_battle_ability_weather(PDO $pdo, array &$state, array $previous
     }
     $ownerActive = false;
     if ($owner !== null && !empty($state['participants'][$owner]['active'])) {
-        $vitals = pokelar_battle_vitals($pdo,$state['participants'][$owner]);
+        $vitals = pokelar_battle_vitals($pdo,$state['participants'][$owner],false,$state);
         $ownerActive = $vitals && $vitals['hpCurrent'] > 0;
     }
     if ($owner !== null && !$ownerActive) unset($state['effects']['managed-weather']);
@@ -655,7 +655,7 @@ function pokelar_battle_on_hit_abilities(PDO $pdo, array &$state, array $source,
             }
         }
         if ($enemy) {
-            $heldAbility = pokelar_battle_held_hit($state,$source,$victim,$attacker,$target,$move,$rules);
+            $heldAbility = pokelar_battle_held_hit($pdo,$state,$source,$victim,$attacker,$target,$move,$rules);
             if ($heldAbility !== null) $messages[] = $heldAbility;
         }
         if ($contact && $enemy) {
@@ -980,7 +980,7 @@ function pokelar_battle_entry_abilities(PDO $pdo, array &$state, array $previous
     }
     $terrainOwner = $state['effects']['managed-terrain']['owner'] ?? null;
     $bestWill = $terrainOwner && isset($state['participants'][$terrainOwner]) ?
-        (pokelar_battle_vitals($pdo,$state['participants'][$terrainOwner])['willMax'] ?? -1) : -1;
+        (pokelar_battle_vitals($pdo,$state['participants'][$terrainOwner],false,$state)['willMax'] ?? -1) : -1;
     foreach ($state['participants'] as $key=>$participant) {
         if (empty($participant['active']) || empty($participant['pokemonId'])) continue;
         $pokemon = pokelar_battle_card($pdo,$state,$participant['pokemonId']);
@@ -1031,7 +1031,7 @@ function pokelar_battle_entry_abilities(PDO $pdo, array &$state, array $previous
             foreach ($state['participants'] as $ally) {
                 if ($ally['key'] === $key || $ally['team'] !== $participant['team'] || empty($ally['pokemonId'])) continue;
                 if (empty($ally['active']) && !isset($state['combatEffects'][$ally['key']]['hasEntered'])) continue;
-                if ((pokelar_battle_vitals($pdo,$ally)['hpCurrent'] ?? -1) === 0) $ko++;
+                if ((pokelar_battle_vitals($pdo,$ally,false,$state)['hpCurrent'] ?? -1) === 0) $ko++;
             }
             if ($ko) {
                 $state['combatEffects'][$key]['abilityStats']['supreme-overlord'] = ['str'=>min(3,$ko),'spe'=>min(3,$ko)];
@@ -1099,15 +1099,13 @@ function pokelar_battle_entry_abilities(PDO $pdo, array &$state, array $previous
         foreach ($state['participants'] as $enemyKey=>$enemy) {
             if (empty($enemy['active']) || $enemy['team'] === $participant['team'] ||
                 !empty($state['combatEffects'][$enemyKey]['pressure'])) continue;
-            $vitals = pokelar_battle_vitals($pdo,$enemy,true);
+            $vitals = pokelar_battle_vitals($pdo,$enemy,true,$state);
             if (!$vitals || $vitals['hpCurrent'] <= 0) continue;
             $state['combatEffects'][$enemyKey]['pressure'] = true;
             $before = $vitals['willCurrent'];
             if (!$before) continue;
             $after = intdiv($before,2);
-            $table = empty($enemy['pokemonId']) ? 'trainers' : 'trainer_pokemon';
-            $pdo->prepare("UPDATE {$table} SET will_current=? WHERE id=?")
-                ->execute([$after,$enemy['pokemonId'] ?? $enemy['trainerId']]);
+            pokelar_battle_write_vitals($pdo,$state,$enemy,null,$after);
             if ($after === 0) $state['will'][$enemyKey]['spentLast'] = true;
             $results[] = $enemy['name'] . " · Pressione · Volontà $before → $after";
         }
@@ -1209,7 +1207,7 @@ function pokelar_battle_cannot_switch(PDO $pdo, array $state, array $participant
     foreach ($state['effects'] ?? [] as $effect) {
         if (empty($effect['grapple']) || ($effect['protectedKey'] ?? null)!==$participant['key']) continue;
         $owner=$state['participants'][$effect['owner']] ?? [];
-        if (!empty($owner['active']) && (pokelar_battle_vitals($pdo,$owner)['hpCurrent'] ?? 0)>0) {
+        if (!empty($owner['active']) && (pokelar_battle_vitals($pdo,$owner,false,$state)['hpCurrent'] ?? 0)>0) {
             $card=empty($participant['pokemonId']) ? [] : pokelar_battle_card($pdo,$state,$participant['pokemonId']);
             if (!pokelar_battle_has_ability($card ?? [],'run-away','fugafacile')) return $effect['name'];
         }
@@ -1321,7 +1319,7 @@ function pokelar_battle_extreme_weather_damage(PDO $pdo, array &$state): array
         if (empty($participant['active'])) continue;
         if (empty($participant['pokemonId'])) {
             if (empty($participant['inArena']) || empty($participant['trainerId'])) continue;
-            $trainer = pokelar_battle_vitals($pdo,$participant,true);
+            $trainer = pokelar_battle_vitals($pdo,$participant,true,$state);
             if (($trainer['hpCurrent'] ?? 0) <= 0) continue;
             $traits = pokelar_battle_trainer_traits($pdo,(int) $participant['trainerId']);
             $pool = $traits['attributes'][$stat] ?? 0;
@@ -1535,13 +1533,13 @@ function pokelar_battle_choose_ability(PDO $pdo, array &$state, array $participa
             [$allyKey,$amount] = explode('|',$value,2);
             $ally = $state['participants'][$allyKey];
             $card = pokelar_battle_card($pdo,$state,$ally['pokemonId']);
-            $vitals = pokelar_battle_vitals($pdo,$participant,true);
+            $vitals = pokelar_battle_vitals($pdo,$participant,true,$state);
             if (empty($ally['active']) || $ally['team'] !== $participant['team'] || ($card['hpCurrent'] ?? 0) <= 0 ||
                 $card['hpMax'] - $card['hpCurrent'] - ($state['combatEffects'][$allyKey]['lethalHp'] ?? 0) < (int) $amount || ($vitals['willCurrent'] ?? 0) < 1) {
                 throw new DomainException('L’alleato, i PS mancanti o la Volontà non sono più disponibili.');
             }
             $will = $vitals['willCurrent']-1;
-            $pdo->prepare('UPDATE trainer_pokemon SET will_current=? WHERE id=?')->execute([$will,$pokemon['dbId']]);
+            pokelar_battle_write_vitals($pdo,$state,$participant,null,$will);
             $state['will'][$key]['spentLast'] = $will === 0;
             $record['hospitalityUsed'] = true;
             $heal = pokelar_battle_apply_hp($pdo,$ally['pokemonId'],(int) $amount,$state);
@@ -1618,13 +1616,20 @@ function pokelar_battle_choose_ability(PDO $pdo, array &$state, array $participa
             $recipient = pokelar_battle_card($pdo,$state,$ally['pokemonId']);
             if (empty($ally['active']) || $ally['team'] !== $participant['team'] || ($recipient['hpCurrent'] ?? 0) <= 0 ||
                 pokelar_battle_held_item($recipient)) throw new DomainException('L’alleato non può ricevere lo strumento.');
-            pokelar_battle_transfer_symbiosis($state,$participant,pokelar_battle_held_item($pokemon),$value);
+            $item = pokelar_battle_held_item($pokemon);
+            if (!$item || pokelar_catalog_mega_equipment($pdo,(int)$item['heldItemId'],(string)$item['heldItemName'])) {
+                throw new DomainException('Lo strumento non può essere trasferito.');
+            }
+            pokelar_battle_transfer_symbiosis($state,$participant,$item,$value);
             break;
         case 'magician':
             $opponent = $state['participants'][$value];
             $card = pokelar_battle_card($pdo,$state,$opponent['pokemonId']);
             $item = $card ? pokelar_battle_held_item($card) : null;
+            $own = pokelar_battle_held_item($pokemon);
             if (empty($opponent['active']) || !$item ||
+                pokelar_catalog_mega_equipment($pdo,(int)$item['heldItemId'],(string)$item['heldItemName']) ||
+                ($own && pokelar_catalog_mega_equipment($pdo,(int)$own['heldItemId'],(string)$own['heldItemName'])) ||
                 pokelar_battle_has_ability($card,'sticky-hold','antifurto')) {
                 throw new DomainException('Lo strumento non può essere scambiato.');
             }
@@ -1811,6 +1816,7 @@ function pokelar_battle_form_id(PDO $pdo, string $dex, string $form): ?int
 function pokelar_battle_set_form(PDO $pdo, array &$state, array $participant, array $pokemon, string $form, bool $restore = false, ?string $rank = null): bool
 {
     $id = $pokemon['dbId'];
+    if (isset($state['battleForms'][$id]['mega'])) return false;
     $species = pokelar_battle_form_id($pdo,'#' . ltrim((string) $pokemon['dexNumber'],'#'),$form);
     if ($species === null) return false;
     $override = ['speciesId'=>$species,'slug'=>$form,'rank'=>$rank];
@@ -1987,7 +1993,7 @@ function pokelar_battle_card(PDO $pdo, array $state, int $id): ?array
     $form = $state['battleForms'][$id] ?? [];
     $pokemon = pokelar_admin_fetch_single_pokemon($pdo,$id,$form);
     if (!$pokemon) return null;
-    $pokemon['abilities']=pokelar_battle_selected_abilities($state,$id);
+    $pokemon['abilities']=$form['mega']['abilities'] ?? pokelar_battle_selected_abilities($state,$id);
     if (str_starts_with($form['slug'] ?? '','terapagos-terastal') &&
         pokelar_battle_has_ability($pokemon,'tera-shift','teramorfosi')) {
         $pokemon['abilities'] = [['name'=>'Teraguscio','nameEn'=>'Tera Shell','isActive'=>true]];
@@ -2002,7 +2008,7 @@ function pokelar_battle_card(PDO $pdo, array $state, int $id): ?array
         if (($state['combatEffects'][$key]['groundVulnerableUntil'] ?? -1) >= ($state['round'] ?? 0)) $pokemon['_battleGroundVulnerable'] = true;
         break;
     }
-    if (isset($state['transformations'][$id])) {
+    if (isset($state['transformations'][$id]) && empty($form['mega'])) {
         $pokemon = array_replace($pokemon,$state['transformations'][$id]);
         $derived = pokelar_derived($pokemon['stats'],$pokemon['skills'],$pokemon['rank'],null,$pokemon['derived']['defenseMode']);
         unset($derived['maxHp'],$derived['maxWill']);
