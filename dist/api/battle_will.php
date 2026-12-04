@@ -29,6 +29,14 @@ function pokelar_battle_vitals(PDO $pdo, array $participant, bool $lock = false,
 function pokelar_battle_write_vitals(PDO $pdo,array &$state,array $member,?int $hp,?int $will): void
 {
     $id = (int)($member['pokemonId'] ?? 0);
+    if ($id && $hp===0 && (!empty($state['closeout'][$id]['furyAttempts']) || !empty($state['closeout'][$id]['fury']))) {
+        foreach ($state['participants'] ?? [] as $participant) {
+            if (($participant['pokemonId'] ?? null)===$id) {
+                pokelar_battle_closeout_end_fury($pdo,$state,$participant);
+                break;
+            }
+        }
+    }
     if ($id && isset($state['battleForms'][$id]['mega'])) {
         $vitals = &$state['battleForms'][$id]['mega']['vitals'];
         if ($hp!==null) $vitals['hp'] = $hp;

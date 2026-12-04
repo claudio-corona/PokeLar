@@ -69,6 +69,7 @@ function pokelar_battle_imposter(PDO $pdo, array &$state, array $participant, ar
 function pokelar_battle_escape_replacement(PDO $pdo, array &$state, array $participant, string $choice): ?string
 {
     $key = $participant['key'];
+    pokelar_battle_closeout_end_fury($pdo,$state,$participant);
     $state['participants'][$key]['active'] = false;
     unset($state['combatEffects'][$key]['escapeOptions']);
     if ($choice === 'none') return null;
