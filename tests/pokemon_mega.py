@@ -63,6 +63,19 @@ def verify(sql, quote, sock, env, _catalog):
             p=req('/progression/pokemon/42')['progression']
             assert {form['id'] for form in p['megaForms']}=={751,752}
             assert p['megaDevice']==31
+            saved = next(form for form in p['megaForms'] if form['id']==752)
+            assert saved['preview']['types']=='Volante' and saved['preview']['hpMax']>0
+            assert p['megaNormal']['species']=='Fixture'
+            before = sql('SELECT progression_json FROM trainer_pokemon WHERE id=42')
+            draft = dict(action='preview_mega',speciesId=752,**saved['saved'])
+            preview = req('/progression/pokemon/42',draft)['preview']
+            assert preview==saved['preview'] and sql('SELECT progression_json FROM trainer_pokemon WHERE id=42')==before
+            req('/progression/pokemon/42',draft,actor='other',status=403)
+            projected = req('/battle/me')['battle']['state']['participants']
+            assert projected[0]['megaRequirements']==[]
+            assert 'megaRequirements' not in projected[1] and 'pokemon' not in projected[1]
+            master_view = req('/battle/95',actor='master')['battle']['state']['participants']
+            assert master_view[1]['megaRequirements'] and master_view[1]['megaReady'] is None
             req('/progression/trainer/21',dict(action='equip_mega_device',inventoryId=31))
             req('/battle/95',dict(action='request_mega',key='b'),actor='other',status=403)
             req('/battle/95',dict(action='activate_mega',key='b',bondConfirmed=True),status=403)

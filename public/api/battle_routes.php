@@ -167,6 +167,16 @@ function pokelar_battle_check_move_usage(PDO $pdo, int $battleId, array $state, 
     }
 }
 
+function pokelar_battle_roll_projection(array $data): array
+{
+    if (isset($data['mode'],$data['successes'],$data['automatic'],$data['difficulty'],$data['faces'])) {
+        $data['effectiveSuccesses'] = pokelar_battle_effective_successes($data);
+        return $data;
+    }
+    foreach ($data as $key=>$value) if (is_array($value)) $data[$key] = pokelar_battle_roll_projection($value);
+    return $data;
+}
+
 function pokelar_battle_projection(PDO $pdo, array $row, bool $master, int $trainer): array
 {
     $state = pokelar_json_decode_array($row['state_json']);
@@ -223,9 +233,14 @@ function pokelar_battle_projection(PDO $pdo, array $row, bool $master, int $trai
                 $entry['photo'] = $appearance['spriteUrl'] ?? $entry['photo'] ?? null;
             }
         }
-        if ($row['status']==='active' && ($master || $own) && !empty($member['pokemonId'])) {
-            $entry['megaReady'] = pokelar_battle_mega_options($pdo,$state,$member)['name'] ?? null;
-            $entry['megaRequested'] = ($state['megaRequests'][$entry['key']] ?? null)===[$state['round'],$state['turnSequence'] ?? 0];
+        if ($row['status']!=='ended' && ($master || $own) && !empty($member['pokemonId'])) {
+            $megaCheck = pokelar_battle_mega_check($pdo,$state,$member);
+            if ($megaCheck !== null) {
+                $entry['megaRequirements'] = $megaCheck['reasons'];
+                if ($row['status']!=='active') $entry['megaRequirements'][] = 'La lotta non è attiva.';
+                $entry['megaReady'] = $row['status']==='active' ? ($megaCheck['profile']['name'] ?? null) : null;
+                $entry['megaRequested'] = ($state['megaRequests'][$entry['key']] ?? null)===[$state['round'],$state['turnSequence'] ?? 0];
+            }
         }
         $illusion = $state['illusions'][$entry['key']] ?? null;
         if (($master || $own) && !empty($entry['pokemon']['spriteUrl']) &&
@@ -238,10 +253,24 @@ function pokelar_battle_projection(PDO $pdo, array $row, bool $master, int $trai
             $entry['appearance'] = $illusion['species_name'];
         }
         if (($master || $own) && !empty($entry['pokemon'])) {
+            $card = pokelar_battle_live_pokemon($pdo,$state,$member,$pokemon ?? $entry['pokemon']);
             foreach ($entry['pokemon']['moves'] as &$knownMove) {
                 if (empty($knownMove['isLearned'])) continue;
                 $rules = pokelar_battle_move_rules($pdo,$knownMove);
                 $knownMove=pokelar_battle_catalog_move($knownMove,$rules);
+                $precisionDisabled = ($state['combatEffects'][$member['key']]['noGuardRound'] ?? null) === $state['round'] ||
+                    !empty($state['closeout'][$member['pokemonId']]['miracleEye']) ||
+                    pokelar_battle_has_ability($card,'keen-eye','sguardofermo');
+                $knownMove['previewAccuracyPenalty'] = $precisionDisabled ? 0 : pokelar_battle_printed_accuracy_penalty($state,$rules,$card);
+                $accuracyBase = pokelar_battle_formula_pool($knownMove['accuracyFormula'] ?? null,$card,$rules['power'] ?? null);
+                if ($accuracyBase !== null) {
+                    $knownMove['previewAccuracyDice'] = pokelar_battle_accuracy_effect_dice($state,$member['key'],$rules,$card);
+                    $knownMove['previewAccuracyPool'] = max(0,min(100,$accuracyBase+$knownMove['previewAccuracyDice']));
+                }
+                if (!pokelar_battle_is_support($knownMove)) {
+                    $effective = pokelar_battle_effective_move($state,$knownMove,$rules,$card);
+                    $knownMove['previewDamagePool'] = pokelar_battle_damage_base($state,$effective,pokelar_item_move_rules($rules,$effective,$card),$card);
+                }
                 $charge = $state['combatEffects'][$member['key']]['charge'] ?? [];
                 if (($charge['moveId'] ?? null) === ($knownMove['id'] ?? 0)) $knownMove['chargeTargets'] = $charge['targets'];
                 $knownMove['targetMode'] = pokelar_battle_target_mode((string)($rules['target'] ?? ''),(string)($rules['slug'] ?? ''));
@@ -538,7 +567,7 @@ function pokelar_battle_projection(PDO $pdo, array $row, bool $master, int $trai
             unset($action['damageByTarget'], $action['responsesByTarget'], $action['clashDamageApplied'], $action['damageLadder'], $action['shields']);
             return $action;
         }, array_filter($state['pending'] ?? [], static fn(array $action) => $action['trainerId'] === $trainer)));
-        $bundle = pokelar_fetch_trainer_bundle($pdo, $trainer);
+        $bundle = pokelar_fetch_trainer_bundle($pdo, $trainer, includeMegaSummary:false);
         $state['inventory'] = array_values(array_filter($bundle['borsaItems'] ?? [],
             static fn($item) => ($item['section'] ?? '') === 'TASCA'));
         $rosterFields = array_fill_keys(['dbId','name','species','dexNumber','spriteUrl','isReserve','hpCurrent','hpMax','pokeballItemId','pokeballName','pokeballImageUrl'], true);
@@ -551,8 +580,9 @@ function pokelar_battle_projection(PDO $pdo, array $row, bool $master, int $trai
         $state['roster'] = array_map(static fn(array $member) => array_replace(array_intersect_key($member,$rosterFields),
             $megaRoster[$member['dbId']] ?? []), $bundle['members'] ?? []);
     }
+    $state['pending'] = pokelar_battle_roll_projection($state['pending'] ?? []);
     return ['id'=>(int) $row['id'], 'name'=>$row['name'], 'status'=>$row['status'], 'revision'=>(int) $row['revision'],
-        'state'=>$state, 'events'=>array_reverse($journal)];
+        'state'=>$state, 'events'=>array_reverse(pokelar_battle_roll_projection($journal))];
 }
 
 function pokelar_battle_resolve_inventory(PDO $pdo, int $trainer, int $inventory, int $quantity): string

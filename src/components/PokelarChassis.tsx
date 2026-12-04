@@ -1,3 +1,5 @@
+import { MegaSheetRequirements } from './MegaRequirements';
+import { MoveLegend } from './MoveLegend';
 import { PokeballIcon } from './PokeballIcon';
 import {CampaignEffects,SatietyBar} from './CampaignTime';
 import {ConditionTile} from './ConditionTile';
@@ -27,7 +29,6 @@ import {
   translateTypeListToItalian,
   splitMoveProperties,
   normalizeMoveProperty,
-  movePropertyMeaning,
   explainPokeroleMoveDicePool
 } from '../data/encyclopediaData';
 import {
@@ -198,7 +199,6 @@ export function PokelarChassis({
   // Device view mode: 'front' (Touch Display) or 'back' (The 3 slots from PokeLar.png)
   const [deviceSide, setDeviceSide] = useState<'front' | 'back'>(activeSide);
   const [showPokemonMoveLegend, setShowPokemonMoveLegend] = useState(false);
-  const [expandedPokemonMovePropKey, setExpandedPokemonMovePropKey] = useState<string | null>(null);
   // Fullscreen / screen-only enlarged mode to make reading and rolling comfortable
   const [isScreenExpanded, setIsScreenExpanded] = useState<boolean>(false);
   const effectiveSide = frameless || battle ? 'front' : deviceSide;
@@ -364,7 +364,7 @@ export function PokelarChassis({
   // Slot selection modal state
   const [editingSlot, setEditingSlot] = useState<1 | 2 | 3 | null>(null);
   // Selected tab for Pokémon card in view ('vitals' | 'moves' | 'stats' | 'abilities')
-  const [progression, setProgression] = useState<{ name: string; id?: number }>();
+  const [progression, setProgression] = useState<{ name: string; id?: number; megaForm?: number }>();
   const [opposingDefense,setOpposingDefense] = useState<{ physical: string; special: string }>({physical:'',special:''});
   const [pokemonCardTab, setPokemonCardTab] = useState<Record<string, 'moves' | 'stats' | 'abilities' | 'vitals'>>({});
   // Track live inline dice roll results for moves
@@ -1758,6 +1758,9 @@ export function PokelarChassis({
                                 </button>}
                               </div>
 
+                              {pkmn.megaSummary && <MegaSheetRequirements summary={pkmn.megaSummary}
+                                configure={formId => setProgression({name:pkmn.nickname || pkmn.name,id:pkmn.dbId,megaForm:formId})} />}
+
                               {pkmn.disobedience && pkmn.disobedience !== 'none' && <p className="rounded-lg border border-amber-500/30 bg-amber-950/40 p-2 text-xs text-amber-200">
                                 Disobbedienza {pkmn.disobedience === 'low' ? 'bassa' : 'alta'} · da risolvere con il Master prima dell’azione.
                               </p>}
@@ -1927,7 +1930,6 @@ export function PokelarChassis({
                                         const appliedDefense = ignoresDefense || !Number.isSafeInteger(enteredDefense) ? 0 : Math.max(0,enteredDefense);
                                         const resolvedDmgDice = rawDamage == null ? null : Math.max(0,rawDamage - appliedDefense);
 
-                                        const propTokens = splitMoveProperties(matched?.properties);
                                         const displayDescription = matched?.description;
                                         const displayEffect =
                                           matched?.effect && matched.effect.trim()
@@ -2034,55 +2036,7 @@ export function PokelarChassis({
                                               </div>
                                             </div>
 
-                                            {/* Proprietà Mossa */}
-                                            {propTokens.length > 0 && (
-                                              <div className="space-y-1">
-                                                <div className="flex flex-wrap items-center gap-1">
-                                                  {propTokens.map((prop, pIdx) => {
-                                                    const meaning = movePropertyMeaning(prop, propMeaningMap);
-                                                    const propKey = `${pkmn.id}::${mIdx}::${prop}::${pIdx}`;
-                                                    const isExpanded = expandedPokemonMovePropKey === propKey;
-                                                    return (
-                                                      <button
-                                                        key={propKey}
-                                                        type="button"
-                                                        onClick={() => {
-                                                          if (!meaning) return;
-                                                          pokelarAudio.playClick();
-                                                          setExpandedPokemonMovePropKey((prev) => (prev === propKey ? null : propKey));
-                                                        }}
-                                                        title={meaning ? `${meaning} (clicca per espandere)` : prop}
-                                                        className={`text-[9px] font-mono px-1.5 py-0.5 rounded border inline-flex items-center gap-1 transition-colors ${
-                                                          meaning
-                                                            ? isExpanded
-                                                              ? 'bg-amber-500/25 text-amber-100 border-amber-400 cursor-pointer'
-                                                              : 'bg-amber-950/45 text-amber-200 border-amber-500/40 hover:border-amber-400 cursor-pointer'
-                                                            : 'bg-slate-900 text-slate-300 border-slate-700 cursor-default'
-                                                        }`}
-                                                      >
-                                                        <Tag className="w-2.5 h-2.5 text-amber-400/80" />
-                                                        <span>{prop}</span>
-                                                      </button>
-                                                    );
-                                                  })}
-                                                </div>
-                                                {propTokens.map((prop, pIdx) => {
-                                                  const propKey = `${pkmn.id}::${mIdx}::${prop}::${pIdx}`;
-                                                  if (expandedPokemonMovePropKey !== propKey) return null;
-                                                  const meaning = movePropertyMeaning(prop, propMeaningMap);
-                                                  if (!meaning) return null;
-                                                  return (
-                                                    <div
-                                                      key={`exp-${propKey}`}
-                                                      className="p-1.5 rounded-lg bg-amber-950/35 border border-amber-500/40 text-[9px] text-amber-100 leading-snug"
-                                                    >
-                                                      <span className="font-mono font-bold text-amber-300">{prop}: </span>
-                                                      <span>{meaning}</span>
-                                                    </div>
-                                                  );
-                                                })}
-                                              </div>
-                                            )}
+                                            <MoveLegend move={matched} category={displayCategory} definitions={propMeaningMap} targetLimit={pkmn.derived?.targetLimit} />
 
                                             {(accuracyFormula && !precision || damageFormula && !damage && displayCategory !== 'Stato' && displayCategory !== 'Supporto') && (
                                               <p className="text-[10px] text-amber-200">
@@ -3313,7 +3267,7 @@ export function PokelarChassis({
           </div>
         </div>
       )}
-      {progression && <ProgressionPanel title={`Progressione · ${progression.name}`} pokemonId={progression.id}
+      {progression && <ProgressionPanel title={`Progressione · ${progression.name}`} pokemonId={progression.id} initialMegaForm={progression.megaForm}
         onClose={() => setProgression(undefined)} onChanged={onRefreshTrainerStatus} />}
     </div>}
   </>);

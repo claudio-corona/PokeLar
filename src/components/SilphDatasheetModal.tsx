@@ -1,3 +1,4 @@
+import { MoveLegend } from './MoveLegend';
 import { TypeEffectivenessChart } from './TypeEffectivenessChart';
 import { useState, useMemo } from 'react';
 import { SilphLogo } from './SilphLogo';
@@ -37,9 +38,7 @@ import { pokelarAudio } from '../utils/audio';
 import { 
   POKEMON_TYPE_CONFIG,
   POKEROLE_MOVE_PROPERTY_GLOSSARY,
-  splitMoveProperties,
   normalizeMoveProperty,
-  movePropertyMeaning,
   ItalianItemEntry,
   ItalianMoveEntry,
   ItalianAbilityEntry 
@@ -137,7 +136,6 @@ export function SilphDatasheetModal({
   const [selectedMoveType, setSelectedMoveType] = useState<string>('Tutti');
   const [selectedMoveCategory, setSelectedMoveCategory] = useState<string>('Tutte');
   const [showMovePropertyLegend, setShowMovePropertyLegend] = useState(false);
-  const [expandedMovePropKey, setExpandedMovePropKey] = useState<string | null>(null);
 
   // --- FILTRI ABILITÀ ---
   const [abilitySearch, setAbilitySearch] = useState('');
@@ -1694,7 +1692,6 @@ export function SilphDatasheetModal({
                 text: 'text-slate-200',
                 border: 'border-slate-700'
               };
-              const propTokens = splitMoveProperties(move.properties);
               const accRollDisplay =
                 move.accuracyFormula ||
                 [move.accuracyStat, move.accuracySkill].filter(Boolean).join(' + ') ||
@@ -1738,11 +1735,6 @@ export function SilphDatasheetModal({
                               en: {move.nameEn}
                             </span>
                           )}
-                          {move.target && (
-                            <span className="text-[9px] text-cyan-300/90 font-mono">
-                              · Bersaglio: {move.target}
-                            </span>
-                          )}
                         </div>
                       </div>
 
@@ -1784,11 +1776,6 @@ export function SilphDatasheetModal({
                         <div className="font-bold text-slate-100 mt-0.5 leading-snug">
                           {accRollDisplay}
                         </div>
-                        {move.accuracyPenalty && (
-                          <div className="text-[9px] text-slate-400 mt-0.5">
-                            Penalità: {move.accuracyPenalty}
-                          </div>
-                        )}
                         {(move.accuracyStat || move.accuracySkill) && (
                           <div className="text-[9px] text-slate-400 mt-0.5">
                             {[move.accuracyStat, move.accuracySkill].filter(Boolean).join(' · ')}
@@ -1810,62 +1797,8 @@ export function SilphDatasheetModal({
                       </div>
                     </div>
 
-                    {(move.reaction || move.moveGroup || move.sourcePage) && (
-                      <div className="text-[10px] text-slate-400">
-                        {[move.reaction && `Reazione: ${move.reaction}`, move.moveGroup,
-                          move.sourcePage && `p. ${move.sourcePage}`].filter(Boolean).join(' · ')}
-                      </div>
-                    )}
-
-                    {/* Proprietà Mossa con significato (da glossario o note del catalogo) */}
-                    {propTokens.length > 0 && (
-                      <div className="space-y-1.5">
-                        <div className="flex flex-wrap items-center gap-1">
-                          {propTokens.map((prop, pIdx) => {
-                            const meaning = movePropertyMeaning(prop, movePropertyCommentLookup);
-                            const propKey = `${move.id}::${prop}::${pIdx}`;
-                            const isExpanded = expandedMovePropKey === propKey;
-                            return (
-                              <button
-                                key={propKey}
-                                type="button"
-                                onClick={() => {
-                                  if (!meaning) return;
-                                  pokelarAudio.playClick();
-                                  setExpandedMovePropKey((prev) => (prev === propKey ? null : propKey));
-                                }}
-                                title={meaning ? `${meaning} (clicca per fissare)` : prop}
-                                className={`text-[9px] font-mono px-1.5 py-0.5 rounded border inline-flex items-center gap-1 transition-colors ${
-                                  meaning
-                                    ? isExpanded
-                                      ? 'bg-amber-500/25 text-amber-100 border-amber-400 cursor-pointer'
-                                      : 'bg-amber-950/45 text-amber-200 border-amber-500/40 hover:border-amber-400 cursor-pointer'
-                                    : 'bg-slate-900 text-slate-300 border-slate-700 cursor-default'
-                                }`}
-                              >
-                                <Tag className="w-2.5 h-2.5 text-amber-400/80" />
-                                <span>{prop}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                        {propTokens.map((prop, pIdx) => {
-                          const propKey = `${move.id}::${prop}::${pIdx}`;
-                          if (expandedMovePropKey !== propKey) return null;
-                          const meaning = movePropertyMeaning(prop, movePropertyCommentLookup);
-                          if (!meaning) return null;
-                          return (
-                            <div
-                              key={`exp-${propKey}`}
-                              className="p-2 rounded-lg bg-amber-950/35 border border-amber-500/40 text-[10px] text-amber-100 leading-snug"
-                            >
-                              <span className="font-mono font-bold text-amber-300">{prop}: </span>
-                              <span>{meaning}</span>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
+                    {move.moveGroup && <p className="text-[10px] text-slate-400">{move.moveGroup}</p>}
+                    <MoveLegend move={move} definitions={movePropertyCommentLookup} />
 
                     {/* Description & Effect */}
                     {move.description && (

@@ -1,3 +1,5 @@
+import { MegaSheetRequirements } from './MegaRequirements';
+import { getPokemonSpriteUrl } from '../utils/pokemonHelpers';
 import { useEffect, useRef, useState } from 'react';
 import { TrendingUp } from 'lucide-react';
 import { ApiError, apiRequest } from '../services/apiClient';
@@ -7,7 +9,7 @@ import { silphAction, silphDialogSurface, silphOverlay, silphPanel, silphSeconda
 import { SilphDialogHeader } from './SilphTransferDialog';
 import { NumberStepper, masterField } from './MasterRecordFields';
 
-import type { DerivedStats, ProgressionPending } from '../types/pokelar';
+import type { DerivedStats, MegaSummary, PokemonMember, ProgressionPending } from '../types/pokelar';
 
 type PointSources = Record<string, Record<string, {rank?: number; age?: number; master?: number}>>;
 type Traits = Record<keyof ProgressionPending, Record<string, number>>;
@@ -25,10 +27,14 @@ type EvolutionOption = Option & {
   branch: string; form: string | null; ready: boolean; costPaid: boolean; consumeItem: boolean; itemMode: 'bag' | 'held' | 'possess' | null;
   preview: EvolutionPreview; previewToken: string;
 };
+type MegaPreview = Pick<PokemonMember,'name'|'species'|'dexNumber'|'spriteUrl'|'types'|'stats'|'socialStats'|'skills'|'hpMax'|'willMax'|'abilities'|'moves'>;
+
 type MegaForm = {
   id: number; name: string; rank: string; stoneName: string; types: string[];
   base: Traits; limits: Traits; budget: ProgressionPending; reason: string | null;
   abilities: { id: number; name: string }[]; moves: { id: number; name: string }[];
+  preview?: MegaPreview | null;
+  profileError?: string;
   saved?: { allocation: Traits; abilityId: number; moveIds: number[]; rank: string } | null;
 };
 type Progression = {
@@ -53,6 +59,9 @@ type Progression = {
   evolutions?: EvolutionOption[];
   readyEvolution?: number | null;
   megaForms?: MegaForm[];
+  megaNormal?: MegaPreview | null;
+  megaSaveBlock?: string | null;
+  megaSummary?: MegaSummary | null;
   megaDevices?: { id: number; name: string }[];
   megaDevice?: number | null;
   megaTrainerId?: number;
@@ -95,21 +104,64 @@ function EvolutionChanges({ preview }: { preview: EvolutionPreview }) {
   </section>;
 }
 
-function MegaProgression({ data, busy, act }: {
-  data: Progression; busy: boolean; act: (action: string, body: Record<string, unknown>) => Promise<void>;
+function MegaPreviewCard({ title, profile }: {title: string; profile: MegaPreview}) {
+  const sprite = getPokemonSpriteUrl(profile.dexNumber,profile.species,profile.spriteUrl);
+  return <div className="space-y-1 rounded border border-slate-700 bg-slate-950 p-2">
+    <div className="flex items-center gap-2">
+      {sprite && <img src={sprite} alt="" className="size-14 object-contain" />}
+      <div><h5 className="font-bold text-cyan-200">{title}</h5><p>{profile.species ?? profile.name} · {profile.types}</p></div>
+    </div>
+    <p>PS massimi · {profile.hpMax ?? '—'} · Volontà massima · {profile.willMax ?? '—'}</p>
+    <p>Abilità · {profile.abilities?.filter(a=>a.isActive!==false).map(a=>a.name).join(', ') || '—'}</p>
+    <p>Mosse · {profile.moves?.filter(m=>m.isLearned!==false).map(m=>m.name).join(', ') || '—'}</p>
+    <dl className="grid grid-cols-2 gap-1">
+      {Object.entries({...profile.stats,...profile.socialStats}).map(([key,value]) => <div key={key}><dt className="inline">{labels[key] ?? key} </dt><dd className="inline">{value}</dd></div>)}
+    </dl>
+    <details><summary className="cursor-pointer">Skill</summary><p>{Object.entries(profile.skills ?? {}).map(([key,value])=>
+      `${skillLabel(key as Parameters<typeof skillLabel>[0])} ${value}`).join(' · ') || '—'}</p></details>
+  </div>;
+}
+
+function MegaProgression({ data, busy, act, initialForm, endpoint }: {
+  data: Progression; initialForm?: number; endpoint: string; busy: boolean; act: (action: string, body: Record<string, unknown>) => Promise<void>;
 }) {
-  const [formId,setFormId] = useState(0);
-  const [draft,setDraft] = useState<Traits>({ attributes:{},social:{},skills:{} });
-  const [ability,setAbility] = useState(0);
-  const [moves,setMoves] = useState<number[]>([]);
+  const first = data.megaForms?.find(form=>form.id===initialForm);
+  const [formId,setFormId] = useState(initialForm ?? 0);
+  const [draft,setDraft] = useState<Traits>(first?.saved?.allocation ?? { attributes:{},social:{},skills:{} });
+  const [ability,setAbility] = useState(first?.saved?.abilityId ?? 0);
+  const [moves,setMoves] = useState<number[]>(first?.saved?.moveIds ?? []);
   const [device,setDevice] = useState<number>();
+  const [preview,setMegaPreview] = useState<{key: string; card?: MegaPreview | null; error?: string}>();
+  const [previewBusy,setPreviewBusy] = useState(false);
   const form = data.megaForms?.find((entry) => entry.id===formId);
   const remaining = (bucket: keyof Traits) => (form?.budget[bucket] ?? 0)-Object.values(draft[bucket]).reduce((a,b) => a+b,0);
   const moveLimit = (form?.base.attributes.ins ?? 0)+(draft.attributes.ins ?? 0)+3;
   const equipped = device ?? data.megaDevice ?? 0;
+  const saveIssues = form ? [
+    ...(Object.keys(buckets) as Array<keyof Traits>).filter(bucket => remaining(bucket)!==0).map(bucket =>
+      `${buckets[bucket]} · ${remaining(bucket)>0 ? `${remaining(bucket)} punti da distribuire` : `${-remaining(bucket)} punti da rimuovere`}`),
+    ...(form.abilities.some(entry=>entry.id===ability) ? [] : ['Scegli un’abilità disponibile']),
+    ...(!moves.length || moves.some(id=>!form.moves.some(move=>move.id===id)) ? ['Scegli le mosse disponibili'] : []),
+    ...(moves.length>moveLimit ? [`Riduci le mosse a ${moveLimit}`] : []),
+    ...(Object.entries(draft).some(([bucket,values]) => Object.entries(values).some(([key,amount]) =>
+      amount>0 && (form.base[bucket as keyof Traits][key] ?? Infinity)+amount>(form.limits[bucket as keyof Traits][key] ?? 0))) ? ['Correggi i valori sopra i limiti'] : []),
+  ] : [];
+  const previewDraft = {speciesId:formId,allocation:draft,abilityId:ability,moveIds:moves};
+  const previewKey = JSON.stringify(previewDraft);
+  const draftPreview = preview?.key===previewKey ? preview : undefined;
+  async function loadMegaPreview() {
+    setPreviewBusy(true);
+    try {
+      const result = await apiRequest<{preview: MegaPreview | null}>(endpoint,{method:'POST',body:{...previewDraft,action:'preview_mega'}});
+      setMegaPreview({key:previewKey,card:result.preview});
+    } catch (error) {
+      setMegaPreview({key:previewKey,error:String(error)});
+    } finally { setPreviewBusy(false); }
+  }
   if (!data.megaForms?.length && !data.megaDevices?.length && !data.megaDevice) return null;
   return <section className={`${silphPanel} space-y-2 p-3`}>
-    <h3 className="font-bold text-cyan-200">Megaevoluzione</h3>
+    {!data.megaSummary && <h3 className="font-bold text-cyan-200">Megaevoluzione</h3>}
+    {data.megaSummary && <MegaSheetRequirements summary={data.megaSummary} />}
     {(Boolean(data.megaDevices?.length) || Boolean(data.megaDevice)) && <div className="flex flex-wrap gap-2">
       <select className={field} aria-label="Dispositivo Mega dell’Allenatore" value={equipped}
         onChange={(event) => setDevice(Number(event.target.value))}>
@@ -127,13 +179,15 @@ function MegaProgression({ data, busy, act }: {
       setAbility(selected?.saved?.abilityId ?? 0);
       setMoves(selected?.saved?.moveIds ?? []);
     }}>
-      <option value={0}>Configura la scheda Mega</option>
+      <option value={0}>1 · Scegli la forma Mega</option>
       {data.megaForms.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}{entry.saved ? ' · scheda salvata' : ''}</option>)}
     </select>}
     {form && <>
       <p className="text-sm">{form.name} · {form.types.join(' / ')} · Rango {form.rank} · {form.stoneName}</p>
+      <p className="text-sm font-semibold">2 · Equipaggiamento richiesto</p>
       {form.reason ? <p className="text-amber-200">{form.reason}</p> : <>
         {form.saved && form.saved.rank!==form.rank && <p className="text-amber-200">Redistribuisci i punti per il nuovo Rango.</p>}
+        <p className="text-sm font-semibold">3 · Distribuzione dei punti</p>
         {(Object.keys(buckets) as Array<keyof Traits>).map((bucket) => <details key={bucket} open={bucket==='attributes'}>
           <summary className="cursor-pointer text-cyan-200">{buckets[bucket]} · {remaining(bucket)} punti da distribuire</summary>
           <div className="mt-2 grid gap-2 sm:grid-cols-2 md:grid-cols-3">
@@ -152,10 +206,10 @@ function MegaProgression({ data, busy, act }: {
           </div>
         </details>)}
         <select className={field} aria-label="Abilità Mega" value={ability} onChange={(event) => setAbility(Number(event.target.value))}>
-          <option value={0}>Scegli abilità Mega</option>{form.abilities.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+          <option value={0}>4 · Scegli abilità Mega</option>{form.abilities.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
         </select>
         <details>
-          <summary className="cursor-pointer text-cyan-200">Mosse Mega · {moves.length}/{moveLimit}</summary>
+          <summary className="cursor-pointer text-cyan-200">5 · Mosse Mega · {moves.length}/{moveLimit}</summary>
           <div className="grid gap-1 py-2 sm:grid-cols-2">
             {form.moves.map((move) => <label key={move.id} className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={moves.includes(move.id)} disabled={busy || moves.length>=moveLimit && !moves.includes(move.id)}
@@ -164,8 +218,18 @@ function MegaProgression({ data, busy, act }: {
             </label>)}
           </div>
         </details>
+        <h4 className="text-sm font-semibold">6 · Riepilogo e salvataggio</h4>
+        <button type="button" className={secondary} disabled={busy || previewBusy || saveIssues.length>0}
+          onClick={() => void loadMegaPreview()}>{previewBusy ? 'Caricamento anteprima…' : 'Confronta la configurazione'}</button>
+        {draftPreview?.error && <p role="status" className="text-xs text-amber-200">{draftPreview.error}</p>}
+        {(draftPreview?.card || form.preview) && data.megaNormal ? <div className="grid gap-2 text-xs sm:grid-cols-2">
+          <MegaPreviewCard title="Forma normale" profile={data.megaNormal} />
+          <MegaPreviewCard title={draftPreview?.card ? "Anteprima forma Mega" : "Forma Mega salvata"} profile={(draftPreview?.card ?? form.preview)!} />
+        </div> : <p className="text-xs text-slate-300">{form.profileError ?? 'Completa la configurazione per confrontare le forme.'}</p>}
+        {saveIssues.length>0 && <ul className="space-y-1 text-xs text-amber-200">{saveIssues.map(issue=><li key={issue}>{issue}</li>)}</ul>}
+        {data.megaSaveBlock && <p className="text-xs text-amber-200">{data.megaSaveBlock}</p>}
         <button type="button" className={silphAction}
-          disabled={busy || !ability || !moves.length || moves.length>moveLimit || (Object.keys(buckets) as Array<keyof Traits>).some((bucket) => remaining(bucket)!==0)}
+          disabled={busy || Boolean(data.megaSaveBlock) || saveIssues.length>0}
           onClick={() => void act('configure_mega',{speciesId:form.id,allocation:draft,abilityId:ability,moveIds:moves})}>Salva scheda Mega</button>
       </>}
     </>}
@@ -178,11 +242,12 @@ interface ProgressionProps {
   trainerId?: number;
   master?: boolean;
   tutorMoves?: { id: number; name: string }[];
+  initialMegaForm?: number;
   onClose: () => void;
   onChanged?: () => void | Promise<void>;
 }
 
-export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMoves = [], onClose, onChanged }: ProgressionProps) {
+export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMoves = [], initialMegaForm, onClose, onChanged }: ProgressionProps) {
   const endpoint = pokemonId ? `/api/progression/pokemon/${pokemonId}` : trainerId ? `/api/progression/trainer/${trainerId}` : '/api/progression/me';
   const [data,setData] = useState<Progression>();
   const [busy,setBusy] = useState(false);
@@ -280,7 +345,7 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
             {pokemonId && <><span>TP <strong>{data.points}</strong></span><span>Rango allenatore <strong>{data.ownerRank ?? '—'}</strong></span>
               <span>Mosse <strong>{known.length}/{data.derived.moveLimit ?? '—'}</strong></span></>}
           </div>
-          <MegaProgression key={endpoint} data={data} busy={busy} act={act} />
+          <MegaProgression key={endpoint} data={data} busy={busy} act={act} initialForm={initialMegaForm} endpoint={endpoint} />
           {pokemonId && <p className="text-sm text-slate-300">Felicità {data.happiness ?? '—'}/5 · Lealtà {data.loyalty ?? '—'}/5 · Disobbedienza {{
             none:'nessuna',low:'bassa',high:'alta',
           }[data.disobedience ?? 'none']}{data.disobedience == null ? ' (rango da verificare)' : ''} · Battle Bond in verifica</p>}

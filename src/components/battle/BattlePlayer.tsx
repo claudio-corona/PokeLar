@@ -1,3 +1,4 @@
+import { MegaBattleCommand } from './BattleView';
 import { PokeballIcon } from '../PokeballIcon';
 import {BattleAbilitySelection} from './BattleAbilitySelection';
 import { useEffect, useRef, useState } from 'react';
@@ -76,14 +77,14 @@ export function BattlePlayer({ battle, installed, onModule, suspended }: { battl
       </aside>
       <div className="order-1 min-w-0 space-y-3 lg:order-none">
         <BattleBoard battle={battle} selected={selected?.key} target={target} onSelect={(entry) => entry.own && entry.active ? setSelection(entry.key) : setTarget(entry.key)}
-          quickControls={(entry) => entry.own && entry.active && ['draft','active'].includes(battle.status) && <div className="flex flex-wrap gap-1">
-            <button className={tacticalButton} type="button" onClick={() => {
+          quickControls={(entry) => entry.own && battle.status!=='ended' && <div className="flex flex-wrap gap-1">
+            {entry.active && ['draft','active'].includes(battle.status) && <button className={tacticalButton} type="button" onClick={() => {
               setSelection(entry.key); setIncomingAttack(undefined); setActionKind(undefined); setPanel('action');
-            }}><Swords size={14} /> {battle.status==='draft' ? 'Manovre' : entry.pokemon ? 'Mosse e azioni' : 'Azioni allenatore'}</button>
-            {entry.megaReady && <button className={tacticalButton} type="button" disabled={busy || Boolean(suspended) || entry.megaRequested}
-              onClick={() => void execute('request_mega',{key:entry.key})}>{entry.megaRequested ? 'Megaevoluzione richiesta' : `Richiedi ${entry.megaReady}`}</button>}
+            }}><Swords size={14} /> {battle.status==='draft' ? 'Manovre' : entry.pokemon ? 'Mosse e azioni' : 'Azioni allenatore'}</button>}
+            <MegaBattleCommand entry={entry} busy={busy || Boolean(suspended)}
+              run={() => void execute('request_mega',{key:entry.key})} />
             {entry.megaForm && <span className="self-center text-xs text-cyan-200">{entry.megaForm}</span>}
-            {!entry.pokemon && <button className={tacticalButton} type="button" onClick={() => {
+            {entry.active && ['draft','active'].includes(battle.status) && !entry.pokemon && <button className={tacticalButton} type="button" onClick={() => {
               setSelection(entry.key); setIncomingAttack(undefined); setActionKind('skill'); setPanel('action');
             }}>Skill</button>}
           </div>} />

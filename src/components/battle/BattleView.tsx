@@ -135,17 +135,37 @@ export function ConditionBadge({ condition }: { condition: BattleCondition }) {
   </span>;
 }
 
+export function MegaBattleCommand({entry, busy, master, run}: {
+  entry: Combatant; busy: boolean; master?: boolean; run: () => void;
+}) {
+  if (!entry.megaRequirements && !entry.megaReady) return null;
+  const label = master ? 'Megaevolvi · 1 Volontà' : entry.megaRequested ? 'Megaevoluzione richiesta' : 'Richiedi Megaevoluzione';
+  return <div className="space-y-1">
+    <button className={tacticalButton} type="button" disabled={busy || !entry.megaReady || !master && entry.megaRequested} onClick={run}>{label}</button>
+    {master && entry.megaRequested && <p className="text-xs text-cyan-200">Richiesta del giocatore</p>}
+    {entry.megaRequirements?.length ? <ul className="space-y-0.5 text-xs text-amber-200">
+      {entry.megaRequirements.map(reason=><li key={reason}>{reason}</li>)}
+    </ul> : entry.megaReady && <p className="text-xs text-cyan-200">{entry.megaReady}</p>}
+  </div>;
+}
+
 export function RollLine({ roll }: { roll: Roll }) {
   return <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-300">
-    {roll.formula && <span>{roll.formula}</span>} <span className="font-mono text-cyan-200">{roll.pool}d6 · {roll.successes} successi
-      {roll.automatic ? ` + ${roll.automatic} automatici` : ''}{roll.painPenalty ? ` − ${roll.painPenalty} dolore` : ''} · soglia {roll.difficulty}</span>
+    {roll.formula && <span>{roll.formula}</span>}
+    <span className="font-mono text-cyan-200">{roll.pool}d6 · {roll.successes} successi iniziali</span>
+    {Boolean(roll.automatic) && <span>Bonus · +{roll.automatic} successi automatici</span>}
+    {Boolean(roll.painPenalty) && <span className="text-amber-300">Dolore −{roll.painPenalty}</span>}
+    {Boolean(roll.visibilityPenalty) && <span className="text-amber-300">Visibilità −{roll.visibilityPenalty}</span>}
     {roll.faces.map((die,index) => <span key={index} className={`grid size-6 place-items-center rounded border font-mono ${die >= 4 ? 'border-emerald-500/40 bg-emerald-950 text-emerald-200' : 'border-slate-700 bg-slate-800'}`}>{die}</span>)}
     <span>{roll.mode === 'digital' ? 'Digitale' : roll.mode === 'physical' ? 'Dadi fisici' : 'Manuale'}</span>
     {roll.willReroll && <span className="text-cyan-300">Dado ritirato {roll.willReroll.from} → {roll.willReroll.to}</span>}
     {roll.willFate && <span className="text-cyan-300">Destino forzato</span>}
-    {Boolean(roll.accuracyPenalty) && <span className="text-amber-300">Bassa Precisione −{roll.accuracyPenalty}</span>}
+    {Boolean(roll.accuracyPenalty) && <span className="text-amber-300">Bassa precisione −{roll.accuracyPenalty} successi</span>}
     {Boolean(roll.accuracyModifier) && <span className="text-cyan-300">Precisione {roll.accuracyModifier! > 0 ? '+' : ''}{roll.accuracyModifier} successi</span>}
-    {Boolean(roll.conditionPenalty) && <span className="text-amber-300">Confusione −{roll.conditionPenalty}</span>}
+    {Boolean(roll.conditionPenalty) && <span className="text-amber-300">Condizioni −{roll.conditionPenalty} successi</span>}
+    {roll.effectiveSuccesses != null && <strong className="text-cyan-200">{roll.effectiveSuccesses} successi effettivi</strong>}
+    <span>Difficoltà {roll.difficulty}</span>
+    {roll.passed != null && <strong className={roll.passed ? 'text-emerald-300' : 'text-rose-300'}>{roll.passed ? 'Riuscito' : 'Fallito'}</strong>}
     {roll.chanceDie && <span className="text-amber-300">Chance Die</span>}
   </div>;
 }

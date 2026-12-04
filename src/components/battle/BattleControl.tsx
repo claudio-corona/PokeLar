@@ -1,3 +1,4 @@
+import { MegaBattleCommand } from './BattleView';
 import {BattleAbilitySelection} from './BattleAbilitySelection';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Check, Dices, Flag, Minus, Play, Plus, Shield, Swords, Trash2, Zap } from 'lucide-react';
@@ -169,15 +170,6 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
           {side === 'Registro' && <BattleLog battle={battle} />}
         </aside>
         <div className="order-1 min-w-0 space-y-3 lg:order-none">
-          {battle.status==='active' && availablePokemon.filter((entry) => entry.megaReady).map((entry) =>
-            <div key={entry.key} className={tacticalPanel}>
-              <p className="text-sm">{entry.name} · {entry.megaReady}{entry.megaRequested ? ' · Richiesta del giocatore' : ''}</p>
-              <button type="button" className={tacticalButton} disabled={busy} onClick={() => {
-                if (globalThis.confirm('Confermi il legame e la valutazione del controllo della forma Mega?')) {
-                  void execute('activate_mega',{key:entry.key,bondConfirmed:true});
-                }
-              }}>Megaevolvi · 1 Volontà</button>
-            </div>)}
           <section className={tacticalPanel}>
             <h2 className={tacticTitle}><Swords size={16} /> Azioni in attesa <span className="rounded bg-amber-950 px-1.5 text-amber-200">{Object.values(battle.state.pending).length}</span></h2>
             {!Object.values(battle.state.pending).length && <p className="text-xs text-slate-400">Nessuna richiesta.</p>}
@@ -202,6 +194,11 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
                 {battle.status === 'active' && entry.active && !entry.pokemon && <button type="button" className={tacticalButton} onClick={() => {
                   setSelected(entry.key); setActionKind('skill'); setOverlay('action');
                 }}>Skill</button>}
+                <MegaBattleCommand entry={entry} busy={busy} master run={() => {
+                  if (globalThis.confirm('Confermi il legame e la valutazione del controllo della forma Mega?')) {
+                    void execute('activate_mega',{key:entry.key,bondConfirmed:true});
+                  }
+                }} />
                 <button type="button" className={tacticalButton} onClick={() => { setSelected(entry.key); setOverlay('manage'); }}>Controlli</button>
               </div>
             </>} />
@@ -859,6 +856,13 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
                 <p>Amorefiliale · due tiri</p>
                 {staged.details.parentalBondRolls.map((roll,index) => <RollLine key={index} roll={roll} />)}
               </div>}
+              {staged.details.beforeDefense != null && <p className="text-xs">Riserva prima delle difese · {staged.details.beforeDefense}d6
+                {staged.details.defense != null && ` · Difesa −${staged.details.defense}d6`}</p>}
+              {staged.details.poolModifiers && <ul className="flex flex-wrap gap-2 text-xs text-cyan-200">
+                {Object.entries(staged.details.poolModifiers).filter(([,amount])=>amount!==0).map(([label,amount])=><li key={label}>
+                  {({stab:'STAB',critical:'Critico',situational:'Situazione',meteo:'Meteo',tecnico:'Tecnico'} as Record<string,string>)[label] ?? label} · {amount>0?'+':''}{amount}d6
+                </li>)}
+              </ul>}
               {staged.details.damageRoll ? <RollLine roll={staged.details.damageRoll} /> : <p className="text-sm">Danno fisso · {staged.details.fixedDamage} PS prima dell’efficacia</p>}
               <p className="text-xs text-slate-400">Efficacia · {staged.details.effect === null ? 'Immunità' : staged.details.effect}</p>
               <label className="block text-xs font-bold text-rose-200">Danno finale

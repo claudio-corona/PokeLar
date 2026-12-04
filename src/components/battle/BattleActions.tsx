@@ -1,8 +1,9 @@
+import { MoveLegend } from '../MoveLegend';
 import { getPokemonSpriteUrl } from '../../utils/pokemonHelpers';
 import { PokeballIcon } from '../PokeballIcon';
 import { useEffect, useState } from 'react';
 import { Dices, Send, Swords } from 'lucide-react';
-import { explainPokeroleMoveDicePool, findMatchingMoveInEncyclopedia, movePropertyMeaning, splitMoveProperties, normalizeMoveProperty } from '../../data/encyclopediaData';
+import { explainPokeroleMoveDicePool, findMatchingMoveInEncyclopedia, normalizeMoveProperty } from '../../data/encyclopediaData';
 import { masterField } from '../MasterRecordFields';
 import { effectiveBattleSuccesses, emptyRoll, isSupportMove, nextBattleActionDifficulty, type Battle, type Combatant, type Roll } from './battleModel';
 import { RollLine, tacticalButton, tacticTitle, TypeBadge } from './BattleView';
@@ -305,19 +306,8 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
             const catalogMove = findMatchingMoveInEncyclopedia(choice.name,catalog?.moves ?? []);
             const formula = choice.accuracyFormula || catalogMove?.accuracyFormula || '';
             const result = explainPokeroleMoveDicePool({formula,stats:combatant.pokemon?.stats,skills:combatant.pokemon?.skills});
-            const skillLink = combatant.pokemon?.abilities?.some((ability) => ability.isActive &&
-              /^(skill link|abillegame)$/i.test(ability.nameEn || ability.catalogName || ability.name));
-            const multi = /azione doppia|azione tripla|azioni successive|successive actions/i.test(catalogMove?.properties ?? '');
-            const eyes = combatant.pokemon?.abilities?.some((ability) => ability.isActive &&
-              /^(compound eyes|insettocchi)$/i.test(ability.nameEn || ability.catalogName || ability.name));
-            const weather = Object.values(battle.state.effects).filter((effect) => effect.kind === 'Meteo').at(-1)?.name.toLowerCase();
-            const slug = catalogMove?.nameEn?.toLowerCase();
-            const reduced = slug === 'thunder' || slug === 'hurricane'
-              ? weather === 'sole cocente' || (weather !== 'pioggia' && Number(catalogMove?.accuracyPenalty) > 0)
-              : slug === 'blizzard' ? weather === 'sole cocente' || (!['neve','bufera'].includes(weather ?? '') && Number(catalogMove?.accuracyPenalty) > 0)
-              : Math.abs(Number(catalogMove?.accuracyPenalty)) > 0;
-            const bonus = result ? (combatant.helpAccuracy ? 2 : 0) + (skillLink && multi ? 2 : 0) + (eyes && reduced ? 2 : 0) : 0;
-            setAccuracy({...emptyRoll,mode:'digital',successes:undefined,pool:Math.min(100,Math.max(0,(result?.total ?? choice.accuracyDice ?? 0) + bonus)),formula});
+            setAccuracy({...emptyRoll,mode:'digital',successes:undefined,
+              pool:choice.previewAccuracyPool ?? result?.total ?? choice.accuracyDice ?? 0,formula});
           }}>{choice.name} {choice.type && <TypeBadge type={choice.type} />}</button>)}
       </div>
       {!eligibleMoves.length && <p className="text-xs text-slate-400">{priorityOnly ? 'Nessuna mossa prioritaria nel catalogo per questo Pokémon.' : 'Nessuna mossa utilizzabile.'}</p>}
@@ -334,16 +324,21 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
       <div className="grid gap-2 border-b border-slate-800 py-2 sm:grid-cols-2">
         <div className="rounded-lg border border-cyan-800 bg-slate-950 p-2 font-mono text-cyan-200">
           <strong className="block uppercase text-cyan-400">1 · Precisione</strong>
-          {move.accuracyFormula || book?.accuracyFormula || '—'}{pools[0] && ` · ${pools[0].total}d6 ${pools[0].choices.join(', ')}`}
+          Formula · {move.accuracyFormula || book?.accuracyFormula || '—'}
+          {(move.previewAccuracyPool != null || pools[0]) &&
+            <p>Riserva di precisione · {move.previewAccuracyPool ?? pools[0]?.total}d6</p>}
+          {Boolean(move.previewAccuracyDice) && <p>Modificatori alla riserva · {move.previewAccuracyDice! > 0 ? '+' : ''}{move.previewAccuracyDice}d6</p>}
         </div>
         <div className="rounded-lg border border-rose-900 bg-slate-950 p-2 font-mono text-rose-200">
           <strong className="block uppercase text-rose-400">2 · Danno</strong>
-          {isSupportMove(move.category) ? 'Mossa di supporto' : <>{move.damageFormula || book?.damageFormula || '—'}{pools[1] && ` · ${pools[1].total}d6 prima della difesa`}</>}
+          {isSupportMove(move.category) ? 'Mossa di supporto' : <>Formula · {move.damageFormula || book?.damageFormula || '—'}
+            {book?.fixedDamage == null && (move.previewDamagePool != null || pools[1]) && <p>Riserva prima delle difese · {move.previewDamagePool ?? pools[1]?.total}d6</p>}</>}
         </div>
       </div>
-      <p>{[book?.power && `Potenza ${book.power}`,book?.target,book?.reaction,book?.accuracyPenalty].filter(Boolean).join(' · ')}</p>
+      {book?.power != null && <p>Potenza · {book.power}</p>}
+      <MoveLegend move={book} category={move.category} definitions={notes} targetLimit={combatant.pokemon?.derived?.targetLimit}
+        effectivePenalty={move.previewAccuracyPenalty} />
       <p>{move.effects || book?.effect}</p>{book?.description && <p className="text-slate-400">{book.description}</p>}
-      {splitMoveProperties(book?.properties).map((property) => <details key={property}><summary className="text-cyan-300">{property}</summary>{movePropertyMeaning(property,notes)}</details>)}
     </div>}
     {itemPick && <div className="grid grid-cols-2 gap-2 text-xs">
       <label>Strumento<select className={masterField} value={inventory} onChange={(e) => setInventory(Number(e.target.value))}>
