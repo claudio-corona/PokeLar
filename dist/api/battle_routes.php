@@ -2995,6 +2995,11 @@ function pokelar_battle_resolve(PDO $pdo, array &$state, array $body, string $st
             if (!empty($stock['use_profile_json'])) {
                 $profile = pokelar_item_profile(json_decode($stock['use_profile_json'],true,512,JSON_THROW_ON_ERROR));
                 if (($profile['rule'] ?? null)==='rareCandy') throw new DomainException('La Caramella Rara si usa fuori combattimento.');
+                if ((pokelar_item_action((string)$stockRow['effect_category']) ||
+                    in_array(pokelar_slug((string)$stockRow['effect_category']),['cibo','bevande','drinks'],true)) && array_filter($profile['effects'],
+                    static fn(array $effect): bool => in_array($effect['type'],['hunger','satiety'],true))) {
+                    throw new DomainException('I pasti si consumano fuori combattimento.');
+                }
                 if (array_filter($profile['effects'],'pokelar_item_temporal') || array_filter($profile['effects'],static fn($e)=>$e['type']==='permanentTrait')) throw new DomainException('Gli effetti di campagna si usano fuori combattimento.');
                 if (!$victim || empty($victim['active']) || $pending['quantity'] !== 1 ||
                     !in_array($profile['target'], ['either',empty($victim['pokemonId']) ? 'trainer' : 'pokemon'],true)) {
