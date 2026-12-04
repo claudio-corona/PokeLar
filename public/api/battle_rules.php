@@ -646,7 +646,6 @@ function pokelar_battle_clash_scope(string $incoming, string $response): bool
     $responseMode = pokelar_battle_target_mode($response);
     return match ($incomingMode) {
         'area' => $responseMode === 'area',
-        'enemies' => $responseMode === 'enemies',
         default => true,
     };
 }

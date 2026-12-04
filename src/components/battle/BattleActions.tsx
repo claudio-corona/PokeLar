@@ -105,6 +105,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
   const [moveId,setMove] = useState(0);
   const [tableTarget,setTableTarget] = useState('');
   const [targets,setTargets] = useState<string[]>(initialTarget ? [initialTarget] : []);
+  const [targetReset,setTargetReset] = useState(0);
   const [inventory,setInventory] = useState(0);
   const [heldBerry,setHeldBerry] = useState(0);
   const [qty,setQty] = useState(1);
@@ -149,22 +150,23 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
     Number(targetsAvailable.find(target => target.key === a)?.team === combatant.team) -
     Number(targetsAvailable.find(target => target.key === b)?.team === combatant.team)).slice(0,targetLimit);
   const automaticTargets = move?.chargeTargets ?? (targetMode === 'self' || targetMode === 'field' || targetMode === 'alliedSide'
-    ? [combatant.key] : targetMode === 'area' ? sortedArea : targetMode === 'enemies' ? candidateKeys :
+    ? [combatant.key] : targetMode === 'area' ? sortedArea : targetMode === 'enemies' ? candidateKeys.slice(0,targetLimit) :
       targetMode === 'selfAndAllies' ? [combatant.key,...candidateKeys.filter(key=>key!==combatant.key)].slice(0,targetLimit) : null);
   const selectionSignature = automaticTargets?.join(',') ?? '';
   useEffect(() => {
     if (kind !== 'move') return;
     if (automaticTargets) setTargets(automaticTargets);
     setTableTarget('');
-  }, [kind,moveId,targetMode,selectionSignature]);
+  }, [kind,moveId,targetMode,selectionSignature,targetReset]);
   const singleTarget = ['single','singleEnemy','ally','selfOrAlly','enemySide','randomEnemy'].includes(targetMode ?? '');
   const canChooseTarget = (target: Combatant) => {
     if (kind !== 'move' || !targetMode) return true;
-    if (move?.chargeTargets || ['self','field','alliedSide','enemies'].includes(targetMode)) return false;
+    if (move?.chargeTargets || ['self','field','alliedSide'].includes(targetMode)) return false;
     if (targetMode === 'randomEnemy' && !master) return false;
     if (targetMode === 'selfAndAllies' && target.key === combatant.key) return false;
     if (targetMode === 'area' && target.team === combatant.team &&
       sortedArea.every(key => targetsAvailable.find(member=>member.key===key)?.team !== combatant.team)) return false;
+    if (targetMode === 'enemies' && targets.length >= targetLimit && !targets.includes(target.key)) return false;
     return candidateKeys.includes(target.key);
   };
   const toggleTarget = (target: Combatant) => {
@@ -176,11 +178,11 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
       return;
     }
     setTargets(targets.includes(target.key) ? targets.filter(key => key !== target.key) :
-      kind === 'move' && targetMode !== 'enemies' && targets.length >= targetLimit ? targets : [...targets,target.key]);
+      kind === 'move' && targets.length >= targetLimit ? targets : [...targets,target.key]);
   };
   const targetCount = targetMode === 'randomEnemy' ? Number(candidateKeys.length > 0) : targets.length;
   const allowedCount = singleTarget || ['self','field','alliedSide'].includes(targetMode ?? '') ? 1 :
-    targetMode === 'enemies' ? candidateKeys.length : kind === 'move' ? targetLimit : targetsAvailable.length;
+    kind === 'move' ? targetLimit : targetsAvailable.length;
   const purpose = initialReaction
     ? pokemonActions.filter(([action]) => action === 'move' || action === 'react' || (defenseOptions ?? ['evade','clash','specialClash']).includes(action))
     : [...(combatant.pokemon ? pokemonActions : []), ...trainerActions];
@@ -250,7 +252,8 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
     const ok = await execute('submit',{maneuverAction,struggleCategory,struggleSkill,deferAccuracy:(kind==='move' || isTrainerSkill) && deferAccuracy,evolutionStage,environment,carryAllowed:carryAllowed || undefined,moveItemChoices:{berryClass,flavor},kind,key:combatant.key,moveId,note,targets,tableTarget:master && targetMode === 'randomEnemy' ? tableTarget || undefined : undefined,inventoryId:inventory,heldBerry:kind === 'held' && heldBerry > 0 ? heldBerry : undefined,quantity:kind === 'capture' ? 1 : qty,
       reactionTo:reaction || undefined,skill:isTrainerSkill ? skillId : undefined,roll:maneuver ? {...maneuverRoll,jumpFly:false} : kind === 'move' ? {...accuracy,jumpFly:jumpFly === '' ? undefined : jumpFly === 'yes'} : medicineRoll ?? launchRoll ?? (withRoll ? roll : undefined)});
     if (ok) {
-      setNote(''); setTargets([]); setJumpFly('');
+      setNote(''); setTargets([]); setTableTarget(''); setJumpFly('');
+      setTargetReset(reset => reset + 1);
       setWithRoll(defensive || isTrainerSkill);
       setRoll((current) => ({ ...current, faces: [], willRerollFace: undefined, chanceDie: undefined }));
       setAccuracy((current) => ({ ...current, faces: [], successes: undefined, willRerollFace: undefined, chanceDie: undefined }));
@@ -297,7 +300,8 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
       <div className="flex max-h-32 flex-wrap gap-1 overflow-auto" aria-label="Mosse apprese">
         {eligibleMoves.filter((choice) => choice.name.toLowerCase().includes(moveSearch.trim().toLowerCase())).map((choice) =>
           <button key={choice.id} type="button" aria-pressed={choice.id === moveId} className={`${tacticalButton} aria-pressed:border-cyan-400 aria-pressed:bg-cyan-900`} onClick={() => {
-            setTargets([]); setMove(choice.id ?? 0); setEvolutionStage(''); setEnvironment(''); setCarryAllowed(false); setBerryClass(''); setFlavor(''); setJumpFly('');
+            setTargets([]); setTargetReset(reset => reset + 1);
+            setTableTarget(''); setMove(choice.id ?? 0); setEvolutionStage(''); setEnvironment(''); setCarryAllowed(false); setBerryClass(''); setFlavor(''); setJumpFly('');
             const catalogMove = findMatchingMoveInEncyclopedia(choice.name,catalog?.moves ?? []);
             const formula = choice.accuracyFormula || catalogMove?.accuracyFormula || '';
             const result = explainPokeroleMoveDicePool({formula,stats:combatant.pokemon?.stats,skills:combatant.pokemon?.skills});
