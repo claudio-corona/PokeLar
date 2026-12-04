@@ -445,13 +445,14 @@ export function MasterPokemonFields({ data, onChange, ownerField, spriteField }:
         </details>;
       })}
     </FieldGroup>}
-    {tab === 'Strumenti' && <FieldGroup title="Strumento assegnato">
+    {tab === 'Strumenti' && <FieldGroup title="Strumento tenuto">
+      <p className="text-xs text-slate-400">La Borsa assegna esemplari di proprietà. Il catalogo permette al Master un’assegnazione diretta senza creare un esemplare.</p>
       <div className="flex items-center justify-between">
-        <p>{String(data.heldItemName || 'Nessuno strumento')}</p>
+        <p>{String(data.heldItemName || 'Nessuno strumento')} {Boolean(data.heldItemName) && <small className="text-slate-400">· {data.heldInventoryId ? 'Collegato alla Borsa' : 'Assegnazione diretta'}</small>}</p>
         {Boolean(data.heldItemName) && <button type="button" className="text-sm text-rose-200"
           onClick={() => write({ heldItemName: null, heldItemId: null, heldInventoryId: null })}>Rimuovi assegnazione</button>}
       </div>
-      <CatalogPicker label="Cerca strumento" rows={catalog?.items ?? []} name={(entry) => entry.name}
+      <CatalogPicker label="Assegna direttamente dal catalogo" rows={catalog?.items ?? []} name={(entry) => entry.name}
         choose={(entry) => write({ heldItemName: entry.name, heldItemId: entry.dbId ?? null, heldInventoryId: null })} />
     </FieldGroup>}
     {tab === 'Note' && <FieldGroup title={pokemonGroups[2].title}>

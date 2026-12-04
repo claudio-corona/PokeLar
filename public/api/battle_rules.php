@@ -125,12 +125,34 @@ function pokelar_battle_reaction_rule(array $rules): ?array
     return null;
 }
 
+function pokelar_battle_reaction_root(array $state,string $parentId): string
+{
+    while ($parent = $state['pending'][$parentId] ?? null) {
+        if (!empty($parent['reactionRoot'])) return $parent['reactionRoot'];
+        if (empty($parent['reactionTo'])) break;
+        $parentId = $parent['reactionTo'];
+    }
+    return $parentId;
+}
+
+function pokelar_battle_check_reaction_rule(array $rule, ?array $parent): void
+{
+    if (!$parent) return;
+    if ($rule['timing']==='early' && $parent['timing']==='late') {
+        throw new DomainException('Una Reazione normale non può rispondere a una Reazione tardiva.');
+    }
+    if ($rule['timing']===$parent['timing'] && $rule['number'] <= $parent['number']) {
+        throw new DomainException('Per controreagire nella stessa fase serve un numero di Reazione più alto.');
+    }
+}
+
 function pokelar_battle_check_reaction_order(array $state, array $action): void
 {
     $reactsTo = $action['reactionTo'] ?? null;
     $rule = $action['reactionRule'] ?? null;
     if (!$reactsTo || !$rule) return;
-    if ($rule['timing'] === 'late' && isset($state['pending'][$reactsTo])) {
+    if ($rule['timing'] === 'late' && (isset($state['pending'][$reactsTo]) ||
+        isset($state['pending'][$action['reactionRoot'] ?? pokelar_battle_reaction_root($state,$reactsTo)]))) {
         throw new DomainException('Risolvi prima l’azione a cui risponde la Reazione Tardiva.');
     }
     foreach ($state['pending'] as $other) {
@@ -202,6 +224,7 @@ function pokelar_battle_resolve_capture(PDO $pdo, array &$state, array $pending,
     if (!$ball || !preg_match('/ball|sfera/iu',(string) $ball['item_name'])) {
         throw new DomainException('La Poké Ball selezionata non è più disponibile.');
     }
+    pokelar_inventory_require_free($pdo,$ball);
     $catalogBall = pokelar_pokeball_catalog_item($pdo,isset($ball['item_id']) ? (int)$ball['item_id'] : null);
     if (!$catalogBall) throw new DomainException('La Poké Ball nell’inventario non è collegata al catalogo.');
     $throw = $pending['roll'] ?? null;
@@ -616,9 +639,9 @@ function pokelar_battle_target_candidates(PDO $pdo, array $state, array $source,
     foreach ($state['participants'] as $key=>$candidate) {
         if (empty($candidate['active']) || empty($candidate['pokemonId']) || !pokelar_battle_target_allowed($source,$candidate,$mode)) continue;
         if ($key !== $source['key']) {
-            if (in_array($key,$source['outOfRange'] ?? [],true)) continue;
             try {
-                if (!$release) pokelar_battle_charge_access($state,$candidate,$rules);
+                if (!$release) pokelar_battle_target_access($state,$source,$candidate,$rules);
+                elseif (in_array($key,$source['outOfRange'] ?? [],true)) continue;
             } catch (DomainException $error) {
                 continue;
             }

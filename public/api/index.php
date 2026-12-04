@@ -457,8 +457,16 @@ if ($method === 'PATCH' && preg_match('#^/trainers/me/pokemon/(\d+)/vitals$#', $
         }
     }
 
+    $changingEquipment = array_key_exists('heldInventoryId',$b);
+    if (!$changingEquipment && array_intersect(['heldItemId','heldItemName'],array_keys($b))) {
+        pokelar_json(400,['ok'=>false,'error'=>'Seleziona uno strumento dalla Borsa.']);
+    }
+    if ($changingEquipment && $b['heldInventoryId'] !== null && (!is_int($b['heldInventoryId']) || $b['heldInventoryId']<1)) {
+        pokelar_json(400,['ok'=>false,'error'=>'Riga della Borsa non valida.']);
+    }
     $pdo->beginTransaction();
     try {
+        if ($changingEquipment) pokelar_set_held_inventory($pdo,$tid,$tpId,$b['heldInventoryId']);
         $chk = $pdo->prepare('SELECT * FROM trainer_pokemon WHERE id = ? AND trainer_id = ? FOR UPDATE');
         $chk->execute([$tpId, $tid]);
         $row = $chk->fetch();
@@ -467,11 +475,8 @@ if ($method === 'PATCH' && preg_match('#^/trainers/me/pokemon/(\d+)/vitals$#', $
             pokelar_json(404, ['ok' => false, 'error' => 'Pokémon non trovato nella tua squadra.']);
         }
 
-        $heldChanges = (array_key_exists('heldInventoryId',$b) && (int)$b['heldInventoryId']!==(int)$row['held_inventory_id']) ||
-            (array_key_exists('heldItemName',$b) && (string)$b['heldItemName']!==(string)$row['held_item_name']);
-        if (($heldChanges && pokelar_mega_equipped_locked($pdo,$tpId)) ||
-            (array_intersect(['hpCurrent','hpDelta','willCurrent','willDelta','statusCondition'],array_keys($b)) &&
-                pokelar_mega_active($pdo,$tid,$tpId))) {
+        if (array_intersect(['hpCurrent','hpDelta','willCurrent','willDelta','statusCondition'],array_keys($b)) &&
+            pokelar_mega_active($pdo,$tid,$tpId)) {
             $pdo->rollBack();
             pokelar_json(409,['ok'=>false,'error'=>'Per la Megaevoluzione usa i controlli del Battle Organizer.']);
         }
@@ -492,7 +497,7 @@ if ($method === 'PATCH' && preg_match('#^/trainers/me/pokemon/(\d+)/vitals$#', $
             'UPDATE trainer_pokemon SET
                hp_current = ?, will_current = ?, status_condition = ?,
                hunger_percent = ?, happiness_percent = ?,
-               held_item_name = ?, held_inventory_id = ?, notes = ?
+               notes = ?
              WHERE id = ? AND trainer_id = ?'
         )->execute([
             $hp,
@@ -500,8 +505,6 @@ if ($method === 'PATCH' && preg_match('#^/trainers/me/pokemon/(\d+)/vitals$#', $
             array_key_exists('statusCondition', $b) ? (string) $b['statusCondition'] : (string) $row['status_condition'],
             array_key_exists('hungerPercent', $b) ? ($b['hungerPercent'] !== null ? max(0, min(100, (int) $b['hungerPercent'])) : null) : $row['hunger_percent'],
             array_key_exists('happinessPercent', $b) ? ($b['happinessPercent'] !== null ? max(0, min(100, (int) $b['happinessPercent'])) : null) : $row['happiness_percent'],
-            array_key_exists('heldItemName', $b) ? ($b['heldItemName'] ?: null) : $row['held_item_name'],
-            array_key_exists('heldInventoryId', $b) ? (is_numeric($b['heldInventoryId']) ? (int) $b['heldInventoryId'] : null) : $row['held_inventory_id'],
             array_key_exists('notes', $b) ? ($b['notes'] ?: null) : $row['notes'],
             $tpId,
             $tid,
@@ -509,6 +512,9 @@ if ($method === 'PATCH' && preg_match('#^/trainers/me/pokemon/(\d+)/vitals$#', $
         $pdo->commit();
         pokelar_json(200, ['ok' => true, 'hpCurrent' => max(0, min($hpMax, $hp)), 'hpMax' => $hpMax,
             'willCurrent' => max(0, min($willMax, $will)), 'willMax' => $willMax]);
+    } catch (DomainException $error) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        pokelar_json(in_array($error->getCode(),[400,404,409],true) ? $error->getCode() : 400,['ok'=>false,'error'=>$error->getMessage()]);
     } catch (Throwable $error) {
         if ($pdo->inTransaction()) $pdo->rollBack();
         throw $error;
@@ -620,23 +626,34 @@ if ($method === 'POST' && $route === '/trainers/me/inventory/adjust') {
     $b = pokelar_read_json_body();
     $action = (string) ($b['action'] ?? 'upsert');
 
-    if ($action === 'delete' && !empty($b['dbId'])) {
-        $pdo->prepare('DELETE FROM trainer_inventory WHERE id = ? AND trainer_id = ?')->execute([(int) $b['dbId'], $tid]);
-        pokelar_json(200, ['ok' => true]);
-    }
     if (!empty($b['dbId'])) {
-        $invId = (int) $b['dbId'];
-        $pdo->prepare(
-            'UPDATE trainer_inventory SET quantity = ?, used_count = ?, units_json = ?, section = COALESCE(?, section) WHERE id = ? AND trainer_id = ?'
-        )->execute([
-            max(0, (int) ($b['quantity'] ?? 1)),
-            max(0, (int) ($b['usedCount'] ?? 0)),
-            pokelar_json_encode_nullable($b['units'] ?? null),
-            isset($b['section']) ? strtoupper((string) $b['section']) : null,
-            $invId,
-            $tid,
-        ]);
-        pokelar_json(200, ['ok' => true]);
+        $invId = (int)$b['dbId'];
+        $quantity = max(0,(int)($b['quantity'] ?? 1));
+        $pdo->beginTransaction();
+        try {
+            pokelar_lock_trainer_inventory($pdo,$tid);
+            $assigned = pokelar_inventory_reserved($pdo,$invId);
+            if ($assigned && ($action === 'delete' || $quantity <$assigned)) {
+                throw new DomainException('Rimuovi l’assegnazione prima di ridurre gli esemplari equipaggiati.',409);
+            }
+            if ($action === 'delete') {
+                $pdo->prepare('DELETE FROM trainer_inventory WHERE id=? AND trainer_id=?')->execute([$invId,$tid]);
+            } else {
+                $pdo->prepare('UPDATE trainer_inventory SET quantity=?,used_count=?,units_json=?,section=COALESCE(?,section)
+                    WHERE id=? AND trainer_id=?')->execute([
+                    $quantity,max(0,(int)($b['usedCount'] ?? 0)),pokelar_json_encode_nullable($b['units'] ?? null),
+                    isset($b['section']) ? strtoupper((string)$b['section']) : null,$invId,$tid,
+                ]);
+            }
+            $pdo->commit();
+        } catch (DomainException $error) {
+            $pdo->rollBack();
+            pokelar_json(409,['ok'=>false,'error'=>$error->getMessage()]);
+        } catch (Throwable $error) {
+            $pdo->rollBack();
+            throw $error;
+        }
+        pokelar_json(200,['ok'=>true]);
     }
     $name = trim((string) ($b['name'] ?? ''));
     if ($name === '') {
@@ -992,6 +1009,10 @@ if ($method === 'POST' && preg_match('#^/(trainers/me|admin/trainers/(\d+))/inve
         $slot->execute([$trainerId, $section]);
         $nextSlot = (int) $slot->fetchColumn();
         $remaining = (int) $item['quantity'] - $quantity;
+        if ($remaining > 0 && $remaining < pokelar_inventory_reserved($pdo,(int)$item['id'])) {
+            $pdo->rollBack();
+            pokelar_json(409,['ok'=>false,'error'=>'Puoi spostare l’intera riga oppure soltanto gli esemplari liberi.']);
+        }
         if ($remaining === 0) {
             // Keep the same ID so an equipped item remains linked to its Pokémon.
             $pdo->prepare('UPDATE trainer_inventory SET section = ?, slot_index = ? WHERE id = ?')
@@ -1057,7 +1078,7 @@ if ($method === 'POST' && preg_match('#^/trainers/me/inventory/(\d+)/transfer$#'
         $query = $pdo->prepare('SELECT * FROM trainer_inventory WHERE id = ? AND trainer_id = ? FOR UPDATE');
         $query->execute([(int) $match[1], $sourceId]);
         $item = $query->fetch();
-        if (!$item || (int) $item['quantity'] < $quantity) {
+        if (!$item || (int)$item['quantity'] - pokelar_inventory_reserved($pdo,(int)$item['id']) < $quantity) {
             $pdo->rollBack();
             pokelar_json(409, ['ok' => false, 'error' => 'Disponibilità in Borsa insufficiente.']);
         }

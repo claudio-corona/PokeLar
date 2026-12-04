@@ -95,7 +95,7 @@ export function SilphTransferDialog({ icon: Icon, title, subtitle, confirmLabel,
   </div>, document.body);
 }
 
-export function SilphTransferChoice({ group, value, selected, onSelect, name, description, icon: Icon, badge, warehouse, disabled }: {
+export function SilphTransferChoice({ group, value, selected, onSelect, name, description, icon: Icon, imageUrl, badge, warehouse, disabled }: {
   group: string;
   value: string;
   selected: boolean;
@@ -103,6 +103,7 @@ export function SilphTransferChoice({ group, value, selected, onSelect, name, de
   name: string;
   description?: string;
   icon?: LucideIcon;
+  imageUrl?: string;
   badge?: string;
   warehouse?: boolean;
   disabled?: boolean;
@@ -113,6 +114,7 @@ export function SilphTransferChoice({ group, value, selected, onSelect, name, de
     : selected ? 'border-cyan-400 bg-cyan-950/60 text-slate-100 shadow-sm' : 'border-slate-800 bg-slate-950/70 text-slate-300 hover:border-slate-700'}`}>
     <input className="sr-only" type="radio" name={group} value={value} checked={selected} disabled={disabled} onChange={onSelect} />
     <div className="flex min-w-0 items-center gap-2.5">
+      {imageUrl && <img src={imageUrl} alt="" className="size-7 shrink-0 rounded-lg bg-slate-900 object-contain" />}
       {Icon && <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border ${warehouse ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-400' : 'border-cyan-500/40 bg-cyan-500/15 text-cyan-400'}`}><Icon className="h-3.5 w-3.5" /></span>}
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold">

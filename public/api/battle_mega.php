@@ -40,7 +40,8 @@ function pokelar_battle_mega_check(PDO $pdo,array $state,array $member): ?array
     $matching = array_keys(array_filter($links,static fn(array $link): bool => $link['stoneId']===$stone));
     if (!$stone && empty($pokemon['held_item_name'])) $reasons[] = 'Equipaggia la Megapietra richiesta.';
     elseif (!$matching) $reasons[] = 'La Megapietra equipaggiata è errata o priva di collegamento al catalogo.';
-    elseif (empty($pokemon['equipped_slot']) || $stone!==(int)$pokemon['equipped_catalog'] || isset($state['heldOverrides'][$id])) {
+    elseif (empty($pokemon['equipped_slot']) || $stone!==(int)$pokemon['equipped_catalog'] || isset($state['heldOverrides'][$id]) ||
+        (pokelar_held_equipment($pdo,$card ?? [])['status'] ?? null)!=='linked') {
         $reasons[] = 'La Megapietra deve essere collegata a uno strumento disponibile nell’inventario.';
     }
     $profile = null;

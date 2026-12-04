@@ -57,6 +57,48 @@ function pokelar_battle_held_berry_blocked(PDO $pdo, array $state, array $partic
     return false;
 }
 
+function pokelar_battle_held_activation_reason(PDO $pdo,array $state,array $member,array $card,?int $extraBerry=null): ?string
+{
+    if (empty($member['active']) || ($card['hpCurrent'] ?? 0)<=0) return 'Il Pokémon deve essere in campo e cosciente.';
+    if (pokelar_battle_item_restricted($state,$member)) return 'Un effetto di lotta impedisce l’uso degli strumenti.';
+    if (!pokelar_battle_held_effects_allowed($pdo,$card)) return 'Impaccio impedisce l’uso dello strumento tenuto.';
+    if ($extraBerry !== null && !pokelar_battle_has_ability($card,'gluttony','voracita')) return 'Voracità non è attiva.';
+    $item = $extraBerry === null ? pokelar_battle_held_item($card) :
+        ($state['combatEffects'][$member['key']]['gluttonyBerries'][$extraBerry] ?? null);
+    if (!$item) return 'Nessuno strumento da attivare.';
+    if ($extraBerry !== null) {
+        $stock = $pdo->prepare('SELECT quantity FROM trainer_inventory WHERE id=? AND trainer_id=?');
+        $stock->execute([$item['heldInventoryId'],$item['inventoryOwner']]);
+        if ((int)$stock->fetchColumn()<=pokelar_inventory_reserved($pdo,(int)$item['heldInventoryId'])) return 'La Bacca non è più disponibile.';
+    }
+    if (pokelar_catalog_mega_equipment($pdo,(int)$item['heldItemId'],(string)$item['heldItemName'])) {
+        return 'L’equipaggiamento Mega ha un comando dedicato.';
+    }
+    $rule = pokelar_battle_berry_rule($item['heldItemName']);
+    if (!$rule) return 'Per questo strumento non è prevista un’attivazione manuale.';
+    if (pokelar_battle_held_berry_blocked($pdo,$state,$member)) return 'Agitazione impedisce di consumare la Bacca.';
+    if (isset($rule['hp']) && pokelar_battle_has_ability($card,'ripen','maturazione') &&
+        ($state['combatEffects'][$member['key']]['ripenHealing'] ?? 0)<$rule['hp']) {
+        return 'Il Master deve indicare la cura della Bacca con Maturazione.';
+    }
+    return null;
+}
+
+function pokelar_battle_held_equipment(PDO $pdo,array $state,array $member,array $card): ?array
+{
+    $equipment = pokelar_held_equipment($pdo,$card);
+    if (!$equipment && !array_key_exists($member['pokemonId'],$state['heldOverrides'] ?? [])) return null;
+    $reason = pokelar_battle_held_activation_reason($pdo,$state,$member,$card);
+    $restricted = pokelar_battle_item_restricted($state,$member) || !pokelar_battle_held_effects_allowed($pdo,$card);
+    $extra = [];
+    foreach ($state['combatEffects'][$member['key']]['gluttonyBerries'] ?? [] as $id=>$item) {
+        if (pokelar_battle_held_activation_reason($pdo,$state,$member,$card,(int)$id)===null) $extra[$id]=$item['heldItemName'];
+    }
+    $temporary = array_key_exists($member['pokemonId'],$state['heldOverrides'] ?? []);
+    return ($equipment ?? ['status'=>'removed']) + ['temporary'=>$temporary,'manualAvailable'=>$reason===null,'manualReason'=>$reason,
+        'blocked'=>$equipment && $restricted,'extraBerries'=>$extra];
+}
+
 function pokelar_battle_use_held_berry(PDO $pdo, array &$state, array $participant, array $pokemon, ?int $extraBerry = null): array
 {
     $item = $extraBerry === null ? pokelar_battle_held_item($pokemon) :
@@ -95,6 +137,11 @@ function pokelar_battle_consume_equipped_berry(PDO $pdo, array &$state, array $p
     }
     if (!empty($item['heldInventoryId']) && !empty($item['inventoryOwner'])) {
         pokelar_lock_trainer_inventory($pdo,$item['inventoryOwner']);
+        if ($extraBerry !== null) {
+            $stock = pokelar_locked_use_item($pdo,(int)$item['inventoryOwner'],(int)$item['heldInventoryId']);
+            if (!$stock) throw new DomainException('La Bacca non è più disponibile.');
+            pokelar_inventory_require_free($pdo,$stock);
+        }
         pokelar_battle_transfer_held_inventory($pdo,$item,null);
     }
     if ($extraBerry !== null) {
@@ -260,14 +307,14 @@ function pokelar_battle_gluttony_options(PDO $pdo, array $state, array $particip
     $existing = $state['combatEffects'][$participant['key']]['gluttonyBerries'] ?? [];
     $primary = pokelar_battle_held_item($pokemon);
     if (count($existing) + (int) ($primary !== null) >= 3 || ($primary && !pokelar_battle_berry_rule($primary['heldItemName']))) return [];
-    $query = $pdo->prepare('SELECT id,item_id,item_name FROM trainer_inventory WHERE trainer_id=? AND quantity>0 ORDER BY item_name,id');
+    $query = $pdo->prepare('SELECT id,item_id,item_name,quantity FROM trainer_inventory WHERE trainer_id=? AND quantity>0 ORDER BY item_name,id');
     $query->execute([$participant['trainerId']]);
     $options = [];
     $effects = array_map(static fn(array $item): array => pokelar_battle_berry_rule($item['heldItemName']),$existing);
     if ($primary) $effects[] = pokelar_battle_berry_rule($primary['heldItemName']);
     foreach ($query as $item) {
         $rule = pokelar_battle_berry_rule($item['item_name']);
-        if (!$rule || in_array($rule,$effects,true)) continue;
+        if (!$rule || in_array($rule,$effects,true) || (int)$item['quantity']<=pokelar_inventory_reserved($pdo,(int)$item['id'])) continue;
         $options[$item['id']] = $item;
     }
     return $options;

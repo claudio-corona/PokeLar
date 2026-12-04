@@ -1,4 +1,5 @@
-import { UseInventoryItem } from '../ItemEffects';
+import { ItemEffectDetails, UseInventoryItem } from '../ItemEffects';
+import { HeldInventory, isPokemonEquipment } from '../HeldInventory';
 import { SilphTransferChoice, SilphTransferDialog } from '../SilphTransferDialog';
 import { silphDialogSurface, silphOverlay, silphRadioAction, silphTransferSummary } from '../silphTheme';
 import { useState, useEffect, useMemo, useRef } from 'react';
@@ -55,7 +56,7 @@ interface BorsaTouchScreenProps {
   onLaunchCustomDice?: (actionName: string, diceCount: number, moduleId?: string) => void;
 
   trainerStatus?: TrainerStatus | null;
-  pokemon?: {dbId?:number; name:string}[];
+  pokemon?: Pick<import('../../types/pokelar').PokemonMember, 'dbId' | 'name' | 'heldInventoryId' | 'isReserve'>[];
   items?: BorsaItem[];
   itemCatalog?: ItemCatalogEntry[];
   masterEncyclopediaItems?: ItalianItemEntry[];
@@ -1008,6 +1009,7 @@ export function BorsaTouchScreen({
                         {/* Adjust quantity (+ / -) */}
                         <div className="flex items-center gap-1">
                           <button
+                            disabled={(item.availableQuantity ?? item.quantity) < 1}
                             onClick={() => handleAdjustQuantity(item.id, -1)}
                             className="w-5 h-5 rounded bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-slate-200 flex items-center justify-center cursor-pointer transition-colors"
                             title={isHealing ? 'Rimuovi 1 flacone' : 'Consuma 1 unità'}
@@ -1023,6 +1025,8 @@ export function BorsaTouchScreen({
                           </button>
                         </div>
 
+                  {connected && isPokemonEquipment(item) && <HeldInventory fromItem={item} items={items} pokemon={pokemon}
+                    beforeChange={() => inventoryWrite.current} onChanged={() => onRefreshBorsa?.()} />}
                   <UseInventoryItem item={item} pokemon={pokemon} beforeUse={() => inventoryWrite.current}
                     saved={async (rows,changes) => {
                       setRefreshSuccess(changes.join(' · '));
@@ -1043,6 +1047,16 @@ export function BorsaTouchScreen({
                       </div>
                     </div>
                   </div>
+
+                  {isPokemonEquipment(item) && <div className="mt-2 text-xs text-cyan-100">
+                    <p className="font-mono">Totali {item.quantity} · Equipaggiati {item.equippedTo?.length ?? 0} · Liberi {item.availableQuantity ?? item.quantity}</p>
+                    {Boolean(item.equippedTo?.length) && <p className="text-slate-400">{item.equippedTo?.map(entry => entry.name).join(' · ')}</p>}
+                  </div>}
+                  {(item.heldEffects?.length || item.useProfile || item.equipmentKind) && <details className="mt-2 space-y-1">
+                    <summary className="cursor-pointer font-mono text-xs text-cyan-300">Effetti e utilizzo</summary>
+                    <ItemEffectDetails heldEffects={item.heldEffects} profile={item.useProfile} consumable={item.consumable}
+                      special={item.equipmentKind === 'trainerMega' || item.equipmentKind === 'megaStone'} />
+                  </details>}
 
                   {/* Healing Potion Multi-Bottle Section with Spunte */}
                   {isHealing && (
@@ -1346,7 +1360,8 @@ export function BorsaTouchScreen({
         const inventory = 'moduleId' in item ? undefined : item;
         const available = inventory ? Number(inventory.quantity) : 1;
         const internal = Boolean(inventory) && selectedTargetFolderId === 'pocket';
-        const maximum = internal && inventory?.isStackable === false ? 1 : available;
+        const maximum = internal ? (inventory?.isStackable === false ? 1 : available) :
+          inventory?.availableQuantity ?? available;
         const remaining = available - transferQty;
         const section = module ? 'Moduli' : inventory?.section === 'BORSA' ? 'Zaino' : inventory?.section === 'TASCA' ? 'Tasca rapida' : 'Cura';
         const pocket = inventory?.section === 'TASCA' ? 'Zaino' : 'Tasca rapida';

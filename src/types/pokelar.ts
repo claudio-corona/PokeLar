@@ -36,6 +36,7 @@ export interface PokemonMove {
   previewAccuracyPenalty?: number;
   previewAccuracyPool?: number;
   previewAccuracyDice?: number;
+  previewAccuracyItem?: string | null;
   previewDamagePool?: number | null;
   targetMode?: BattleTargetMode;
   targetCandidates?: string[];
@@ -165,6 +166,7 @@ export interface PokemonMember {
   heldItemId?: number | null;
   heldItemName?: string | null;
   heldInventoryId?: number | null;
+  heldEquipment?: HeldEquipment | null;
   stats?: PokemonStats;
   attrLimits?: PokemonAttrLimits;
   socialStats?: {
@@ -296,7 +298,32 @@ export interface ItemCatalogEntry {
   cost?: string;
 }
 
+export type EquipmentKind = 'held' | 'megaStone' | 'trainerMega';
+
+export interface HeldEquipment {
+  name?: string;
+  imageUrl?: string | null;
+  description?: string | null;
+  effectText?: string | null;
+  kind?: EquipmentKind | null;
+  status: 'linked' | 'direct' | 'unverified' | 'removed';
+  heldEffects?: import('../components/ItemEffects').HeldEffect[];
+  useProfile?: import('../components/ItemEffects').ItemProfile | null;
+  berryRule?: {hp?: number; conditions?: string[]};
+  manualAvailable?: boolean;
+  manualReason?: string | null;
+  blocked?: boolean;
+  temporary?: boolean;
+  consumable?: boolean | null;
+  extraBerries?: Record<string, string>;
+}
+
 export interface BorsaItem {
+  equipmentKind?: EquipmentKind | null;
+  consumable?: boolean | null;
+  equippedTo?: {pokemonId: number; name: string}[];
+  availableQuantity?: number;
+  heldEffects?: import('../components/ItemEffects').HeldEffect[];
   useAction?: 'Mangia'|'Bevi'|'Usa';
   medicine?: {kind:'drink'|'potion'|'full'|'cure'; capacity?:number; target:'either'|'pokemon'; note?:string} | null;
   useProfile?: import('../components/ItemEffects').ItemProfile | null;

@@ -5,7 +5,8 @@ import { apiRequest } from '../services/apiClient';
 import {masterField} from './MasterRecordFields';
 import {silphPanel, silphSecondary} from './silphTheme';
 import heldContracts from '../../public/api/item-held-contracts.json';
-import type { BorsaItem } from '../types/pokelar';
+import type { BorsaItem, HeldEquipment } from '../types/pokelar';
+import { resolveMergedItemImageUrl } from '../services/pokeApiItemService';
 
 const labels = {campaignFlag:'Repellente · promemoria Master',revive:'Rianima Pokémon KO',healingUnits:'Unità curative',campaignTrait:'Modifica attributo a tempo',satiety:'Protezione dalla fame',permanentTrait:'Modifica attributo permanente',manual:'Effetto manuale',happinessScore:'Modifica punti Felicità',healing:'Recupera PS',will:'Recupera o riduci Volontà',hunger:'Modifica Sazietà (%)',happiness:'Modifica Felicità (%)',trait:'Modifica attributo in combattimento',cure:'Rimuovi condizione'};
 const conditions = { poison: 'Avvelenamento', toxic: 'Avvelenamento grave', sleep: 'Sonno', paralysis: 'Paralisi', freeze: 'Congelamento', burn: 'Scottatura I', majorBurn: 'Scottatura II', severeBurn: 'Scottatura III', confusion: 'Confusione', flinch: 'Tentennamento', attraction: 'Innamoramento', disable: 'Inibizione' };
@@ -129,7 +130,8 @@ export function UseInventoryItem({ item, pokemon, saved, beforeUse }: { item: Bo
   const attempt = useRef({intent:'', key:''});
   const rare=item.useProfile?.rule==='rareCandy';
   const profile = rare ? {target:'pokemon',effects:[]} : item.medicine ? {target:item.medicine.target,effects:[]} : item.useProfile;
-  if (!profile || !item.dbId) return null;
+  if (!profile || !item.dbId || item.equipmentKind === 'trainerMega' || item.equipmentKind === 'megaStone') return null;
+  if ((item.availableQuantity ?? item.quantity) < 1) return <p className="text-xs text-slate-400">Tutti gli esemplari sono assegnati.</p>;
   if (profile.effects.some(e => e.type === 'trait')) return <p className="text-xs">Utilizzabile nel Battle Organizer.</p>;
   const action = item.useAction ?? 'Usa';
   const Icon = action === 'Mangia' ? Apple : action === 'Bevi' ? CupSoda : Package;
@@ -189,7 +191,7 @@ export function UseInventoryItem({ item, pokemon, saved, beforeUse }: { item: Bo
 }
 
 // Same Master item form, with controls only for implemented contracts.
-type HeldEffect=Record<string,string|number|boolean|string[]|number[]> & {kind:string};
+export type HeldEffect=Record<string,string|number|boolean|string[]|number[]> & {kind:string};
 type Definition={version:1;trigger:'held'|'capture'|'teach';effects:HeldEffect[]};
 const heldNames:Record<string,string>={damageDice:'Dadi danno',stat:'Attributo o tratto',initiative:'Iniziativa',incomingLowAccuracy:'Penalità precisione di chi attacca',highCritical:'Critico facilitato',accuracyDice:'Dadi precisione',lowAccuracyReduction:'Riduzione della penalità di precisione',typeImmunity:'Immunità di tipo',consumeHeld:'Consumo al danno subito',battleMoneyMultiplier:'Promemoria premio monetario',chosenMovePower:'Potenza della mossa scelta',chosenMoveReaction:'Reazione della mossa scelta',preventExternalStatReduction:'Protezione riduzioni esterne',reflectCondition:'Rifletti innamoramento',switcher:'Sostituzione dopo danno',damageFlat:'Danno effettivo aggiuntivo',entryHazardImmunity:'Immunità trappole ingresso',removeTypeImmunity:'Rimozione immunità Terra',addedConditionChance:'Opportunità Tentennamento',grantMoveProperty:'Proprietà Contraccolpo',chanceDiceBonus:'Dadi opportunità esistenti',chosenStat:'Parametro scelto dal portatore',suppressContactTriggers:'Protezione inneschi da contatto',reactiveDamage:'Danno a chi colpisce',addedEffectImmunity:'Protezione effetti polveri',roundEndDamage:'Danno fine round',transferHeldOnHit:'Trasferimento al contatto',ignoreWeatherEffects:'Ignora meteo sul portatore',restoreLoweredTraits:'Ripristino dei malus',skipCharge:'Salto Carica guidato (monouso)',roundEndHeal:'Cura fine round con contatore',changeMoveType:'Tipo di Tecnobotto'};
 const heldDefaults:Record<string,HeldEffect>={...Object.fromEntries(Object.entries(heldContracts).filter(([kind])=>kind in heldNames).map(([kind,rows])=>[kind,rows[0] as HeldEffect])),damageDice:{kind:'damageDice',moveType:'fire',amount:1},stat:{kind:'stat',stat:'str',amount:1},initiative:{kind:'initiative',amount:2},incomingLowAccuracy:{kind:'incomingLowAccuracy',amount:1},highCritical:{kind:'highCritical',moveCategories:['physical','special']},accuracyDice:{kind:'accuracyDice',amount:2},lowAccuracyReduction:{kind:'lowAccuracyReduction',amount:2}};
@@ -219,6 +221,70 @@ function heldValue(key:string,value:string|number|boolean|string[]|number[]): st
   if (key==='moveType') return typeNames[value] ?? 'Tipo esistente';
   return values[key]?.[value] ?? 'Valore esistente preservato';
 }
+export function ItemEffectDetails({ heldEffects = [], profile, berryRule, special, consumable }: {
+  heldEffects?: HeldEffect[]; profile?: ItemProfile | null; berryRule?: HeldEquipment['berryRule']; special?: boolean; consumable?: boolean | null;
+}) {
+  const berry = Boolean(berryRule?.hp || berryRule?.conditions?.length);
+  if (special) return <p>Equipaggiamento speciale · si usa tramite la Megaevoluzione.</p>;
+  return <div className="space-y-2 text-xs text-slate-300">
+    {heldEffects.map((effect, index) => {
+      const mode = ['battleMoneyMultiplier','chosenStat','chosenMovePower','chosenMoveReaction','skipCharge'].includes(effect.kind) ? 'Prevede una scelta o conferma' :
+        effect.event || ['roundEndHeal','roundEndDamage','restoreLoweredTraits'].includes(effect.kind) ? 'Automatico al verificarsi della condizione' : 'Passivo mentre è tenuto';
+      return <div key={index}>
+        <strong className="text-cyan-100">{heldNames[effect.kind] ?? 'Gestito dal Master'}</strong>
+        <p>{mode}</p>
+        <dl className="flex flex-wrap gap-x-3 gap-y-0.5">
+          {Object.entries(effect).filter(([key]) => key in heldParameterNames).map(([key,value]) =>
+            <div key={key} className="flex gap-1"><dt className="text-slate-400">{heldParameterNames[key]}</dt><dd>{heldValue(key,value)}</dd></div>)}
+        </dl>
+      </div>;
+    })}
+    {berry && <div><strong className="text-cyan-100">Bacca tenuta</strong>
+      <p>Portatore · attivazione manuale o automatica quando prevista · si consuma.</p>
+      {berryRule?.hp && <p>Recupera {berryRule.hp} PS.</p>}
+      {berryRule?.conditions?.length ? <p>Cura {berryRule.conditions.map(condition => conditions[condition as keyof typeof conditions] ?? 'una condizione prevista').join(', ')}.</p> : null}
+    </div>}
+    {profile && <div>
+      <strong className="text-cyan-100">Quando si usa dalla Borsa</strong>
+      <p>Destinatario · {profile.target === 'pokemon' ? 'Pokémon' : profile.target === 'trainer' ? 'Allenatore' : 'Allenatore o Pokémon'}</p>
+      {consumable != null && <p>{consumable ? 'Lo strumento si consuma con l’uso.' : 'Lo strumento resta in inventario.'}</p>}
+      {profile.rule === 'rareCandy' && <p>Bonus Caramella Rara · richiede la scelta di un attributo.</p>}
+      {profile.effects.map((effect,index) => <p key={index}>
+        {effect.type === 'manual' ? 'Gestito dal Master' : labels[effect.type]}
+        {effect.stat && ' · ' + traits[effect.stat]}{effect.condition && ' · ' + conditions[effect.condition]}
+        {effect.amount != null && ' · ' + effect.amount}
+        {Boolean(effect.delayHours) && ` · dopo ${effect.delayHours} ore`}{Boolean(effect.durationHours) && ` · per ${effect.durationHours} ore`}
+        {effect.requiresRest && ' · richiede riposo'}{effect.outsideBattleOnly && ' · fuori lotta'}{effect.requireConscious && ' · destinatario cosciente'}
+        {effect.note && ' · ' + effect.note}
+      </p>)}
+    </div>}
+    {!heldEffects.length && !berry && !profile && <p>Effetto non automatizzato · gestito dal Master.</p>}
+  </div>;
+}
+
+export function HeldEquipmentDetails({ equipment, compact = false }: {equipment?: HeldEquipment | null; compact?: boolean}) {
+  if (!equipment || equipment.status === 'removed') {
+    return <p className="text-xs text-slate-400">{equipment ? 'Strumento consumato o rimosso' : 'Nessuno strumento equipaggiato'}</p>;
+  }
+  const image = resolveMergedItemImageUrl(equipment.name ?? '', equipment.imageUrl);
+  const special = equipment.kind === 'megaStone' || equipment.kind === 'trainerMega';
+  const status = equipment.status === 'linked' ? 'Dalla Borsa' : equipment.status === 'direct' ? 'Assegnazione diretta del Master' : 'Collegamento alla Borsa da verificare';
+  return <div className="min-w-0 space-y-2 text-xs">
+    <div className="flex items-center gap-2">
+      {image ? <img src={image} alt="" className="size-7 shrink-0 rounded bg-slate-950 object-contain" /> : <Package size={17} className="shrink-0 text-cyan-400" />}
+      <div className="min-w-0"><strong className="block break-words text-cyan-100">{equipment.name}</strong>
+        <span className="text-slate-400">{equipment.temporary ? 'Dotazione temporanea · ' : ''}{status}{special && ' · Equipaggiamento Mega'}</span>
+      </div>
+      {equipment.blocked && <span className="rounded border border-amber-700 px-1.5 py-0.5 text-amber-200">Effetto impedito</span>}
+    </div>
+    {!compact && <>
+      {equipment.description && <p className="text-slate-300">{equipment.description}</p>}
+      {equipment.effectText && <p className="text-slate-300">{equipment.effectText}</p>}
+      <ItemEffectDetails heldEffects={equipment.heldEffects} profile={equipment.useProfile} berryRule={equipment.berryRule} special={special} consumable={equipment.consumable} />
+    </>}
+  </div>;
+}
+
 export function HeldEffectEditor({value,change}:{value?:Definition|null;change:(p:Definition|null)=>void}) {
   const [kind,setKind]=useState('damageDice');
   if(value && value.trigger!=='held') return <p className="text-xs text-slate-300">Profilo {value.trigger==='teach' ? 'MT/DT · compatibilità nella progressione' : 'Poké Ball · sigillo strutturato'} preservato.</p>;

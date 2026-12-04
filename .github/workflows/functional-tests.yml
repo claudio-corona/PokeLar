@@ -71,6 +71,8 @@ jobs:
             command: python3 tests/pokemon_evolution.py
           - suite: pokemon-mega
             command: python3 tests/pokemon_mega.py
+          - suite: battle-organizer-equipment
+            command: python3 tests/battle_organizer_equipment.py
     name: ${{ matrix.suite }}
     steps:
       - uses: actions/checkout@v4

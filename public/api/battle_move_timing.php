@@ -70,6 +70,12 @@ function pokelar_battle_charge_actions(array $rules,array $state): int
     return $charge['chargeActions'];
 }
 
+function pokelar_battle_target_access(array $state,array $source,array $target,array $rules = []): bool
+{
+    if (in_array($target['key'],$source['outOfRange'] ?? [],true)) throw new DomainException('Bersaglio fuori portata.');
+    return pokelar_battle_charge_access($state,$target,$rules);
+}
+
 function pokelar_battle_charge_access(array $state,array $target,array $rules): bool
 {
     $charge=$state['combatEffects'][$target['key']]['charge'] ?? null;

@@ -860,7 +860,7 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
                 {staged.details.defense != null && ` · Difesa −${staged.details.defense}d6`}</p>}
               {staged.details.poolModifiers && <ul className="flex flex-wrap gap-2 text-xs text-cyan-200">
                 {Object.entries(staged.details.poolModifiers).filter(([,amount])=>amount!==0).map(([label,amount])=><li key={label}>
-                  {({stab:'STAB',critical:'Critico',situational:'Situazione',meteo:'Meteo',tecnico:'Tecnico'} as Record<string,string>)[label] ?? label} · {amount>0?'+':''}{amount}d6
+                  {({stab:'STAB',critical:'Critico',situational:'Situazione',meteo:'Meteo',tecnico:'Tecnico'} as Record<string,string>)[label] ?? label}{label === 'Strumento tenuto' && staged.details.heldBonusSource ? ' · ' + staged.details.heldBonusSource : ''} · {amount>0?'+':''}{amount}d6
                 </li>)}
               </ul>}
               {staged.details.damageRoll ? <RollLine roll={staged.details.damageRoll} /> : <p className="text-sm">Danno fisso · {staged.details.fixedDamage} PS prima dell’efficacia</p>}
