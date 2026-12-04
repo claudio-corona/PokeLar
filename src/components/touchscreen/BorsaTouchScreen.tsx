@@ -1,7 +1,7 @@
-import { ItemEffectDetails, UseInventoryItem } from '../ItemEffects';
+import { InventoryItemDetails, InventoryItemSummary, UseInventoryItem } from '../ItemEffects';
 import { HeldInventory, isPokemonEquipment } from '../HeldInventory';
 import { SilphTransferChoice, SilphTransferDialog } from '../SilphTransferDialog';
-import { silphDialogSurface, silphOverlay, silphRadioAction, silphTransferSummary } from '../silphTheme';
+import { silphCompactAction, silphDialogSurface, silphOverlay, silphRadioAction, silphTransferSummary } from '../silphTheme';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Backpack,
@@ -105,6 +105,7 @@ export function BorsaTouchScreen({
 
   const [catalog, setCatalog] = useState<ItemCatalogEntry[]>(itemCatalog || []);
   const [catalogModalOpen, setCatalogModalOpen] = useState(false);
+  const [detailItemId, setDetailItemId] = useState<string>();
   const [catalogSearch, setCatalogSearch] = useState('');
   const [addModalItem, setAddModalItem] = useState<ItalianItemEntry | null>(null);
 
@@ -202,6 +203,8 @@ export function BorsaTouchScreen({
       };
     });
   }, [items, masterEncByKey]);
+
+  const detailItem = enrichedItems.find(item => item.id === detailItemId);
 
   // Load the latest encyclopedia when opening Borsa
   useEffect(() => {
@@ -597,7 +600,7 @@ export function BorsaTouchScreen({
             onClick={handleManualRefresh}
             disabled={isRefreshing}
             title="Ricarica inventario"
-            className="p-1 rounded bg-slate-900 text-emerald-400 hover:text-emerald-300 border border-slate-800 hover:border-emerald-500/40 text-[10px] flex items-center gap-1 font-mono transition-colors disabled:opacity-50 cursor-pointer"
+            className={silphCompactAction}
           >
             <RefreshCw className={`w-3 h-3 ${isRefreshing ? 'animate-spin' : ''}`} />
             <span className="hidden sm:inline">Aggiorna</span>
@@ -608,7 +611,7 @@ export function BorsaTouchScreen({
               pokelarAudio.playClick();
               onBack();
             }}
-            className="p-1 rounded bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-800 text-[10px] flex items-center gap-1 font-mono transition-colors cursor-pointer"
+            className={silphCompactAction}
           >
             <ArrowLeft className="w-3 h-3" />
             <span>Indietro</span>
@@ -666,7 +669,7 @@ export function BorsaTouchScreen({
                 pokelarAudio.playClick();
                 void onSignIn?.();
               }}
-              className="px-4 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-bold text-xs rounded-lg shadow-md flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer font-mono"
+              className={silphCompactAction}
             >
               <Lock className="w-3.5 h-3.5" />
               <span>Accedi con Google</span>
@@ -728,7 +731,7 @@ export function BorsaTouchScreen({
               pokelarAudio.playClick();
               setCatalogModalOpen(true);
             }}
-            className="text-[10px] text-cyan-300 hover:text-cyan-200 bg-cyan-950/50 hover:bg-cyan-900/50 border border-cyan-500/40 hover:border-cyan-400 px-2 py-0.5 rounded flex items-center gap-1 font-mono cursor-pointer transition-colors"
+            className={silphCompactAction}
             title="Visualizza l'Enciclopedia degli Strumenti in italiano"
           >
             <BookOpen className="w-3 h-3 text-cyan-400" />
@@ -913,7 +916,7 @@ export function BorsaTouchScreen({
               return (
                 <div
                   key={item.id}
-                  className={`p-3 rounded-xl border transition-all ${
+                  className={`p-2 rounded-xl border transition-all ${
                     isHealing
                       ? 'bg-slate-900/90 hover:bg-slate-850 border-rose-900/40 hover:border-rose-500/40'
                       : item.section === 'TASCA'
@@ -921,142 +924,106 @@ export function BorsaTouchScreen({
                       : 'bg-slate-900/90 hover:bg-slate-850 border-slate-800 hover:border-emerald-500/40'
                   }`}
                 >
-                  {/* Item Main Row */}
-                  <div className="flex items-start justify-between gap-2.5">
-                    <div className="flex items-start gap-2.5">
-                      <div className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 mt-0.5 overflow-hidden p-0.5 relative ${
-                        isHealing
-                          ? 'bg-rose-950/60 border-rose-800/40'
-                          : item.section === 'TASCA'
-                          ? 'bg-cyan-950/60 border-cyan-800/40'
-                          : 'bg-slate-950 border-slate-800'
-                      }`}>
-                        {item.imageUrl ? (
-                          <img
-                            src={item.imageUrl}
-                            alt={item.name}
-                            className="w-full h-full object-contain filter drop-shadow-[0_2px_4px_rgba(0,0,0,0.7)]"
-                            style={{ imageRendering: item.imageUrl.startsWith('/assets/aistudio/') ? 'auto' : 'pixelated' }}
-                            loading="lazy"
-                            onError={(e) => {
-                              (e.currentTarget as HTMLElement).style.display = 'none';
-                              const fallback = (e.currentTarget.parentElement?.querySelector('.category-fallback') as HTMLElement);
-                              if (fallback) fallback.style.display = 'flex';
-                            }}
-                          />
-                        ) : null}
-                        <div className={`category-fallback ${item.imageUrl ? 'hidden' : 'flex'} items-center justify-center w-full h-full`}>
-                          {getCategoryIcon(item)}
-                        </div>
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-xs font-bold text-slate-100">
-                            {item.name}
-                          </span>
-                          <span className={`text-[9px] font-mono px-1.5 py-0.2 rounded border ${badge.cls}`}>
-                            {badge.label}
-                          </span>
-                          {item.isFromEncyclopedia ? (
-                            <span
-                              className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-cyan-950/80 text-cyan-300 border border-cyan-500/40 flex items-center gap-0.5"
-                              title="Descrizione e immagine dall’Enciclopedia Strumenti"
-                            >
-                              <Sparkles className="w-2.5 h-2.5 text-cyan-400" />
-                              <span>Enciclopedia</span>
-                            </span>
-                          ) : item.isFromItemCatalog ? (
-                            <span
-                              className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-amber-950/80 text-amber-300 border border-amber-500/40 flex items-center gap-0.5"
-                              title="Descrizione e dettagli del catalogo"
-                            >
-                              <Sparkles className="w-2.5 h-2.5 text-amber-400" />
-                              <span>Catalogo strumenti</span>
-                            </span>
-                          ) : null}
-                          {isHealing && (
-                            <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-slate-950 text-rose-300 border border-rose-500/30">
-                              {maxUsesPerBottle} utilizzi/flacone
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-[11px] text-slate-300 mt-1 leading-relaxed">
-                          {item.description}
-                        </p>
-                        {item.masterEffect && (
-                          <p className="text-[10px] text-cyan-300/90 mt-1 leading-snug">
-                            <span className="font-mono uppercase font-semibold text-[9px] text-cyan-400 mr-1">
-                              Effetto:
-                            </span>
-                            {item.masterEffect}
-                          </p>
-                        )}
+                  <div className="flex items-start gap-2">
+                    <div className={`size-8 rounded-lg border flex items-center justify-center shrink-0 overflow-hidden p-0.5 relative ${
+                      isHealing
+                        ? 'bg-rose-950/60 border-rose-800/40'
+                        : item.section === 'TASCA'
+                        ? 'bg-cyan-950/60 border-cyan-800/40'
+                        : 'bg-slate-950 border-slate-800'
+                    }`}>
+                      {item.imageUrl ? (
+                        <img
+                          src={item.imageUrl}
+                          alt={item.name}
+                          className="w-full h-full object-contain filter drop-shadow-[0_2px_4px_rgba(0,0,0,0.7)]"
+                          style={{ imageRendering: item.imageUrl.startsWith('/assets/aistudio/') ? 'auto' : 'pixelated' }}
+                          loading="lazy"
+                          onError={(e) => {
+                            (e.currentTarget as HTMLElement).style.display = 'none';
+                            const fallback = (e.currentTarget.parentElement?.querySelector('.category-fallback') as HTMLElement);
+                            if (fallback) fallback.style.display = 'flex';
+                          }}
+                        />
+                      ) : null}
+                      <div className={`category-fallback ${item.imageUrl ? 'hidden' : 'flex'} items-center justify-center w-full h-full`}>
+                        {getCategoryIcon(item)}
                       </div>
                     </div>
-
-                    {/* Quantity Badge & Controls */}
-                    <div className="flex flex-col items-end gap-1.5 shrink-0">
-                      <div className="flex flex-col items-end gap-1">
-                        {/* Quantity badge (always formatted with x1, x2, etc.) */}
-                        <span className={`text-xs font-mono font-bold px-2 py-0.5 rounded-lg border ${
-                          isHealing
-                            ? 'text-rose-300 bg-rose-950/90 border-rose-500/40'
-                            : 'text-emerald-300 bg-emerald-950 border border-emerald-500/40'
-                        }`}>
-                          {formatQty(totalBottles)}
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center gap-x-1.5 gap-y-0.5 flex-wrap">
+                        <button type="button" className="cursor-pointer rounded text-left text-xs font-bold text-slate-100 hover:text-cyan-300 focus-visible:outline-2 focus-visible:outline-cyan-400"
+                          onClick={() => setDetailItemId(item.id)} title="Apri scheda dello strumento">
+                          {item.name}
+                        </button>
+                        <span className={`text-[9px] font-mono px-1.5 py-0.2 rounded border ${badge.cls}`}>
+                          {badge.label}
                         </span>
-
-                        {/* Adjust quantity (+ / -) */}
-                        <div className="flex items-center gap-1">
+                        {item.isFromEncyclopedia ? (
+                          <span
+                            className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-cyan-950/80 text-cyan-300 border border-cyan-500/40 flex items-center gap-0.5"
+                            title="Descrizione e immagine dall’Enciclopedia Strumenti"
+                          >
+                            <Sparkles className="w-2.5 h-2.5 text-cyan-400" />
+                            <span>Enciclopedia</span>
+                          </span>
+                        ) : item.isFromItemCatalog ? (
+                          <span
+                            className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-amber-950/80 text-amber-300 border border-amber-500/40 flex items-center gap-0.5"
+                            title="Descrizione e dettagli del catalogo"
+                          >
+                            <Sparkles className="w-2.5 h-2.5 text-amber-400" />
+                            <span>Catalogo strumenti</span>
+                          </span>
+                        ) : null}
+                        {isHealing && (
+                          <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-slate-950 text-rose-300 border border-rose-500/30">
+                            {maxUsesPerBottle} utilizzi/flacone
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                        {isPokemonEquipment(item) ? <p className="whitespace-nowrap font-mono text-[10px] text-cyan-100">
+                          Totali {item.quantity} · Liberi {item.availableQuantity ?? item.quantity} · Equipaggiati {item.equippedTo?.length ?? 0}
+                        </p> : <span className={`rounded border px-1.5 font-mono text-[10px] font-bold ${isHealing
+                          ? 'border-rose-500/40 bg-rose-950/90 text-rose-300'
+                          : 'border-emerald-500/40 bg-emerald-950 text-emerald-300'}`}>
+                          {formatQty(totalBottles)}
+                        </span>}
+                        <div className="flex flex-wrap items-center gap-1">
                           <button
                             disabled={(item.availableQuantity ?? item.quantity) < 1}
                             onClick={() => handleAdjustQuantity(item.id, -1)}
-                            className="w-5 h-5 rounded bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-slate-200 flex items-center justify-center cursor-pointer transition-colors"
+                            className={silphCompactAction}
                             title={isHealing ? 'Rimuovi 1 flacone' : 'Consuma 1 unità'}
                           >
-                            <Minus className="w-3 h-3" />
+                            <Minus className="size-3" />
                           </button>
                           <button
                             onClick={() => handleAdjustQuantity(item.id, 1)}
-                            className="w-5 h-5 rounded bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-slate-200 flex items-center justify-center cursor-pointer transition-colors"
+                            className={silphCompactAction}
                             title={isHealing ? 'Aggiungi 1 flacone' : 'Aggiungi 1 unità'}
                           >
-                            <Plus className="w-3 h-3" />
+                            <Plus className="size-3" />
+                          </button>
+                          {connected && isPokemonEquipment(item) && <HeldInventory fromItem={item} items={items} pokemon={pokemon}
+                            beforeChange={() => inventoryWrite.current} onChanged={() => onRefreshBorsa?.()} />}
+                          <UseInventoryItem item={item} pokemon={pokemon} beforeUse={() => inventoryWrite.current}
+                            saved={async (rows,changes) => {
+                              setRefreshSuccess(changes.join(' · '));
+                              setItems(rows);
+                              await onItemsChange?.(rows,true,trainerStatus?.id);
+                              await onRefreshBorsa?.();
+                            }} />
+                          <button type="button" className={silphCompactAction}
+                            onClick={() => handleOpenTransferModal(item)} title="Trasferisci questo oggetto a un altro TRNR (cartelle ARCHIVE)">
+                            <ArrowRightLeft className="size-2.5" /> Trasferisci
                           </button>
                         </div>
-
-                  {connected && isPokemonEquipment(item) && <HeldInventory fromItem={item} items={items} pokemon={pokemon}
-                    beforeChange={() => inventoryWrite.current} onChanged={() => onRefreshBorsa?.()} />}
-                  <UseInventoryItem item={item} pokemon={pokemon} beforeUse={() => inventoryWrite.current}
-                    saved={async (rows,changes) => {
-                      setRefreshSuccess(changes.join(' · '));
-                      setItems(rows);
-                      await onItemsChange?.(rows,true,trainerStatus?.id);
-                      await onRefreshBorsa?.();
-                    }} />
-                        {/* Transfer button to another TRNR */}
-                        <button
-                          type="button"
-                          onClick={() => handleOpenTransferModal(item)}
-                          className="px-2 py-0.5 rounded-md bg-cyan-950/70 hover:bg-cyan-900/80 text-cyan-300 border border-cyan-500/40 hover:border-cyan-400 text-[9px] font-mono font-bold flex items-center gap-1 cursor-pointer transition-colors"
-                          title="Trasferisci questo oggetto a un altro TRNR (cartelle ARCHIVE)"
-                        >
-                          <ArrowRightLeft className="w-2.5 h-2.5" />
-                          <span>Trasferisci</span>
-                        </button>
                       </div>
+                      <InventoryItemSummary item={item} effectText={item.masterEffect} />
                     </div>
                   </div>
-
-                  {isPokemonEquipment(item) && <div className="mt-2 text-xs text-cyan-100">
-                    <p className="font-mono">Totali {item.quantity} · Equipaggiati {item.equippedTo?.length ?? 0} · Liberi {item.availableQuantity ?? item.quantity}</p>
-                    {Boolean(item.equippedTo?.length) && <p className="text-slate-400">{item.equippedTo?.map(entry => entry.name).join(' · ')}</p>}
-                  </div>}
-                  {(item.heldEffects?.length || item.useProfile || item.equipmentKind) && <details className="mt-2 space-y-1">
-                    <summary className="cursor-pointer font-mono text-xs text-cyan-300">Effetti e utilizzo</summary>
-                    <ItemEffectDetails heldEffects={item.heldEffects} profile={item.useProfile} consumable={item.consumable}
-                      special={item.equipmentKind === 'trainerMega' || item.equipmentKind === 'megaStone'} />
-                  </details>}
 
                   {/* Healing Potion Multi-Bottle Section with Spunte */}
                   {isHealing && (
@@ -1197,7 +1164,7 @@ export function BorsaTouchScreen({
                   pokelarAudio.playClick();
                   setCatalogModalOpen(false);
                 }}
-                className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-slate-100 flex items-center justify-center cursor-pointer transition-colors"
+                className={silphCompactAction}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1283,7 +1250,7 @@ export function BorsaTouchScreen({
                               pokelarAudio.playClick();
                               setAddModalItem(entry);
                             }}
-                            className="min-h-[36px] px-2.5 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-300 border border-emerald-500/40 text-[11px] font-mono font-bold flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                            className={`${silphCompactAction} border-emerald-500/40 bg-emerald-600/20 text-emerald-300 hover:border-emerald-400 hover:bg-emerald-600/35`}
                             title="Aggiungi in Borsa e salva su MariaDB"
                           >
                             <Plus className="w-3.5 h-3.5" />
@@ -1326,7 +1293,7 @@ export function BorsaTouchScreen({
                   pokelarAudio.playClick();
                   setCatalogModalOpen(false);
                 }}
-                className="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-bold cursor-pointer transition-colors"
+                className={silphCompactAction}
               >
                 Chiudi
               </button>
@@ -1353,6 +1320,8 @@ export function BorsaTouchScreen({
           setTimeout(() => setRefreshSuccess(null), 4000);
         }}
       />
+
+      {detailItem && <InventoryItemDetails item={detailItem} effectText={detailItem.masterEffect} onClose={() => setDetailItemId(undefined)} />}
 
       {transferModalItem && (() => {
         const item = transferModalItem;
@@ -1400,14 +1369,14 @@ export function BorsaTouchScreen({
             </div>
             <div className="flex items-center gap-2">
               <button type="button" aria-label="Diminuisci quantità" disabled={transferQty <= 1 || isTransferring} onClick={() => setTransferQty((q) => Math.max(1, q - 1))}
-                className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800 disabled:opacity-40"><Minus className="h-3.5 w-3.5" /></button>
+                className={silphCompactAction}><Minus className="h-3.5 w-3.5" /></button>
               <div className="flex items-center font-mono text-sm font-bold text-cyan-300">
                 <span aria-hidden="true">x</span><input id="inventory-transfer-qty" type="number" min={1} max={maximum} value={transferQty}
                   className="w-9 bg-transparent text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
                   disabled={isTransferring} onChange={(event) => setTransferQty(Math.min(maximum, Math.max(1, Math.trunc(Number(event.target.value)))))} />
               </div>
               <button type="button" aria-label="Aumenta quantità" disabled={transferQty >= maximum || isTransferring} onClick={() => setTransferQty((q) => Math.min(maximum, q + 1))}
-                className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800 disabled:opacity-40"><Plus className="h-3.5 w-3.5" /></button>
+                className={silphCompactAction}><Plus className="h-3.5 w-3.5" /></button>
             </div>
           </div>}
           <fieldset className="space-y-2">

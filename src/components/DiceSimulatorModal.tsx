@@ -1,3 +1,4 @@
+import { silphCompactAction } from './silphTheme';
 import { useState, useEffect } from 'react';
 import { 
   INSTALLABLE_MODULES, 
@@ -329,7 +330,7 @@ export function DiceSimulatorModal({
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-slate-100 rounded-lg hover:bg-slate-800"
+            className={silphCompactAction}
           >
             <X className="w-5 h-5" />
           </button>
@@ -629,7 +630,7 @@ export function DiceSimulatorModal({
                       onClose();
                       onReturnToModuleScreen(currentModule.id);
                     }}
-                    className="w-full py-3 px-4 rounded-xl font-bold font-display text-xs tracking-wider flex items-center justify-center gap-2 bg-gradient-to-r from-cyan-600 via-cyan-500 to-blue-500 hover:from-cyan-500 hover:to-blue-400 text-slate-950 shadow-lg shadow-cyan-950/50 transition-all active:scale-[0.98] cursor-pointer"
+                    className={silphCompactAction}
                   >
                     <span>➡️ TORNA ALLA SCHERMATA {currentModule.id} CON LA RISPOSTA ({totalSuccesses} {totalSuccesses === 1 ? 'SUCCESSO' : 'SUCCESSI'})</span>
                   </button>

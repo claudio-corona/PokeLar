@@ -11,7 +11,7 @@ import {
 import { pokelarAudio } from '../../utils/audio';
 import { fetchComMessagesFromDb, fetchTrainerPeersFromDb, markComMessagesReadInDb, sendComMessageToDb } from '../../services/cloudDbClient';
 import type { ComMessageEntry, ComUnreadCounts, PeerTrainerSummary } from '../../types/pokelar';
-import { silphRadioAction } from '../silphTheme';
+import { silphCompactAction, silphRadioAction } from '../silphTheme';
 
 interface ComTouchScreenProps {
   onLaunchTest: (moduleId: string) => void;
@@ -341,7 +341,7 @@ export function ComTouchScreen({
           <button
             onClick={handleSendMessage}
             disabled={sending || !trainerId || !customMsg.trim() || (!isBase && !recipient)}
-            className={`px-3 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold text-xs rounded-lg flex items-center justify-center gap-1 transition-all disabled:opacity-50 disabled:cursor-not-allowed`}
+            className={silphCompactAction}
           >
             <Send className="w-3.5 h-3.5" />
             <span>Invia</span>
@@ -356,7 +356,7 @@ export function ComTouchScreen({
               onLaunchTest('COM');
             }
           }}
-          className="w-full py-1.5 bg-slate-900 hover:bg-slate-850 text-cyan-400 font-bold text-xs rounded-xl border border-cyan-500/30 flex items-center justify-center gap-1.5"
+          className={silphCompactAction}
         >
           <Dices className="w-3.5 h-3.5" />
           <span>Lancia Prova Collegamento COM (D6)</span>

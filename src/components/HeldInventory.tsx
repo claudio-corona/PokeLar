@@ -5,7 +5,7 @@ import { resolveMergedItemImageUrl } from '../services/pokeApiItemService';
 import type { BorsaItem, PokemonMember } from '../types/pokelar';
 import { HeldEquipmentDetails } from './ItemEffects';
 import { SilphTransferChoice, SilphTransferDialog } from './SilphTransferDialog';
-import { silphPanel, silphSecondary } from './silphTheme';
+import { silphCompactAction, silphPanel } from './silphTheme';
 
 export function isPokemonEquipment(item: BorsaItem) {
   return item.equipmentKind === 'held' || item.equipmentKind === 'megaStone';
@@ -45,10 +45,10 @@ export function HeldInventory({ pokemon, items, fromItem, onChanged, beforeChang
   const open = (mode: 'assign' | 'remove') => {setError(''); setChoice(undefined); setDialog(mode);};
   const candidates = pokemon.filter(entry => entry.dbId && entry.heldInventoryId !== fromItem?.dbId);
   return <>
-    <button type="button" className={silphSecondary} disabled={fromItem ? !candidates.length || (fromItem.availableQuantity ?? fromItem.quantity) < 1 : !options.length}
+    <button type="button" className={silphCompactAction} disabled={fromItem ? !candidates.length || (fromItem.availableQuantity ?? fromItem.quantity) < 1 : !options.length}
       title={!fromItem && !options.length ? 'Nessuno strumento compatibile libero in Borsa' : undefined}
-      onClick={() => open('assign')}><ShieldPlus size={14} /> {fromItem ? 'Assegna a Pokémon' : current ? 'Cambia' : 'Equipaggia'}</button>
-    {!fromItem && Boolean(current) && <button type="button" className={silphSecondary} onClick={() => open('remove')}>Rimuovi</button>}
+      onClick={() => open('assign')}><ShieldPlus size={10} /> {current ? 'Cambia' : 'Equipaggia'}</button>
+    {!fromItem && Boolean(current) && <button type="button" className={silphCompactAction} onClick={() => open('remove')}>Rimuovi</button>}
     {dialog && <SilphTransferDialog icon={Package} title={dialog === 'remove' ? 'Rimuovi strumento' : 'Assegna strumento tenuto'}
       subtitle={fromItem?.name ?? member?.name ?? ''} confirmLabel={dialog === 'remove' ? 'Rimuovi' : 'Conferma assegnazione'}
       busyLabel="Salvataggio…" busy={busy} canConfirm={dialog === 'remove' || Boolean(choice)}
@@ -64,6 +64,17 @@ export function HeldInventory({ pokemon, items, fromItem, onChanged, beforeChang
         </div>}
     </SilphTransferDialog>}
   </>;
+}
+
+export function PokemonHeldShortcut({ pokemon, onOpen }: {pokemon: PokemonMember; onOpen: () => void}) {
+  const name = pokemon.heldEquipment?.name ?? pokemon.heldItemName;
+  if (!name) return null;
+  const image = resolveMergedItemImageUrl(name, pokemon.heldEquipment?.imageUrl);
+  return <button type="button" className="inline-flex min-w-0 max-w-[65%] shrink-0 items-center gap-1 rounded px-1 font-mono text-[10px] leading-none text-cyan-300 hover:bg-cyan-950 hover:text-cyan-100"
+    aria-label={`Apri Strumento tenuto · ${name}`} title={name} onClick={onOpen}>
+    {image ? <img src={image} alt="" className="size-3.5 shrink-0 object-contain" /> : <Package className="size-3 shrink-0" />}
+    <span className="truncate">{name}</span>
+  </button>;
 }
 
 export function PokemonHeldSlot({ pokemon, items, onChanged }: {pokemon: PokemonMember; items: BorsaItem[]; onChanged: () => void | Promise<void>}) {

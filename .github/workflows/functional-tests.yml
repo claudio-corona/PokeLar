@@ -73,6 +73,8 @@ jobs:
             command: python3 tests/pokemon_mega.py
           - suite: battle-organizer-equipment
             command: python3 tests/battle_organizer_equipment.py
+          - suite: battle-action-corrections
+            command: python3 tests/battle_action_corrections.py
     name: ${{ matrix.suite }}
     steps:
       - uses: actions/checkout@v4

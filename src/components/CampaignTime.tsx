@@ -1,3 +1,4 @@
+import { silphCompactAction } from './silphTheme';
 import {useEffect,useState} from 'react';
 import {apiRequest} from '../services/apiClient';
 import {invalidateCloudMasterCache} from '../services/cloudDbClient';
@@ -106,7 +107,7 @@ export function CampaignTimePanel({onChanged}: {onChanged?: () => Promise<void> 
     <div className="flex flex-wrap gap-2">
       <label>Giorno <input aria-label="Giorno" className="w-24 rounded bg-slate-950 p-2" type="number" min={0} step={1} value={day} onChange={e=>setDay(Number(e.target.value))}/></label>
       <label>Fase <select aria-label="Fase" className="rounded bg-slate-950 p-2" value={phase} onChange={e=>setPhase(Number(e.target.value))}>{phases.map((p,i)=><option key={p} value={i}>{p}</option>)}</select></label>
-      <button disabled={busy||!clock} onClick={()=>change()} className="rounded border border-cyan-500/40 px-3 py-2">Salva</button>
+      <button disabled={busy||!clock} onClick={()=>change()} className={silphCompactAction}>Salva</button>
       <button disabled={busy||clock?.campaign_hour==null} onClick={()=>change(false,true)} className="rounded border border-cyan-500/40 px-3 py-2">Avanza 8 ore</button>
     </div>
     <button disabled={busy||clock?.campaign_hour==null} onClick={()=>change(true)} className="rounded border border-emerald-500/40 px-3 py-2">Pasto collettivo · PG e Pokémon (8 ore di protezione)</button>
@@ -114,6 +115,6 @@ export function CampaignTimePanel({onChanged}: {onChanged?: () => Promise<void> 
     <ul className="space-y-2">{effects.map(row=><li key={row.id} className="rounded border border-slate-700 p-2 text-sm">{row.item_name} · {row.target_name} · {row.state==='active' ? 'Attivo' : 'In attesa'}
       {' · attivazione '}{campaignDeadline(Number(row.activate_hour))}
       {row.expire_hour!=null && <> · scadenza {campaignDeadline(Number(row.expire_hour))}</>}
-      {row.effect_json && JSON.parse(row.effect_json).type==='restHealing' && <button className="ml-2 rounded border border-cyan-500/40 px-2 py-1" disabled={busy} onClick={async()=>{setBusy(true);try {await apiRequest('/api/admin/campaign/rest/'+row.id,{method:'PUT'});await load();}catch(e){setMessage(String(e));}finally{setBusy(false);}}}>Conferma almeno un’ora di riposo e ferite normali</button>}</li>)}</ul>
+      {row.effect_json && JSON.parse(row.effect_json).type==='restHealing' && <button className={silphCompactAction} disabled={busy} onClick={async()=>{setBusy(true);try {await apiRequest('/api/admin/campaign/rest/'+row.id,{method:'PUT'});await load();}catch(e){setMessage(String(e));}finally{setBusy(false);}}}>Conferma almeno un’ora di riposo e ferite normali</button>}</li>)}</ul>
   </div>;
 }

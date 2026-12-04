@@ -1,5 +1,5 @@
 import {TrainerCampaignConditions} from '../CampaignTime';
-import { silphDialogSurface, silphOverlay, silphSecondary } from '../silphTheme';
+import { silphDialogSurface, silphOverlay, silphStatusAction } from '../silphTheme';
 import { trainerSkillEntries } from '../../data/pokeroleSkills';
 import { useState, useEffect } from 'react';
 import { 
@@ -201,7 +201,7 @@ export function StatusTouchScreen({
 
   return (
     <div className="space-y-4 font-sans text-slate-100">
-      {onOpenProgression && <button type="button" className={silphSecondary}
+      {onOpenProgression && <button type="button" className={silphStatusAction}
         onClick={onOpenProgression}>Progressione{Object.values(trainerStatus?.pendingProgression ?? {}).some(Boolean) && ' · Punti da distribuire'}</button>}
       {/* Top Header with Navigation, Sync & Diagnostic */}
       <div className="flex items-center justify-between border-b border-slate-800 pb-2">

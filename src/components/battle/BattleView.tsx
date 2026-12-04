@@ -1,15 +1,16 @@
+
 import { HeldEquipmentDetails } from '../ItemEffects';
 import { PokeballIcon } from '../PokeballIcon';
 import type { ReactNode } from 'react';
 import { Binary, CloudSun, Crosshair, Heart, RadioTower, Shield, Swords, Zap } from 'lucide-react';
 import { POKEMON_TYPE_CONFIG, translatePokemonTypeToItalian } from '../../data/encyclopediaData';
 import { getPokemonSpriteUrl } from '../../utils/pokemonHelpers';
-import { silphPanel } from '../silphTheme';
+import { silphCompactAction, silphPanel } from '../silphTheme';
 import { PokemonAbilityList } from '../AbilityDetails';
 import { type Battle, type BattleCondition, type Combatant, type Roll, statuses } from './battleModel';
 
 export const tacticalPanel = `${silphPanel} p-3 space-y-3`;
-export const tacticalButton = 'inline-flex items-center justify-center gap-1.5 rounded-lg border border-cyan-500/35 bg-cyan-950/60 px-3 py-1.5 text-sm text-cyan-100 hover:border-cyan-400 disabled:opacity-40';
+export const tacticalButton = silphCompactAction;
 export const tacticTitle = 'flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-wider text-cyan-300';
 
 export function BattleHeaderCard({ battle, master }: { battle: Battle; master?: boolean }) {
