@@ -1,3 +1,4 @@
+import { Utensils, ShieldCheck, HeartPulse, Clock } from 'lucide-react';
 import { silphCompactAction } from './silphTheme';
 import {useEffect,useState} from 'react';
 import {apiRequest} from '../services/apiClient';
@@ -45,12 +46,16 @@ export function TrainerCampaignConditions({ effects = [], hunger, campaignHour }
     {
       id: 'trainer-conditions',
       title: 'Condizioni attive',
+      icon: HeartPulse,
+      color: 'text-rose-400',
       empty: 'Nessuna condizione attiva',
       rows: otherEffects.filter(row => row.expires === null),
     },
     {
       id: 'trainer-temporary-effects',
       title: 'Effetti temporanei',
+      icon: Clock,
+      color: 'text-purple-400',
       empty: 'Nessun effetto temporaneo',
       rows: otherEffects.filter(row => row.expires !== null),
     },
@@ -59,19 +64,25 @@ export function TrainerCampaignConditions({ effects = [], hunger, campaignHour }
   return <div className="space-y-4 font-mono text-[10px]">
     <section aria-labelledby="trainer-satiety" className="silph-container">
       <div className="silph-titolo-container">
-        <h3 id="trainer-satiety" className="text-xs font-bold uppercase text-cyan-300">Sazietà</h3>
+        <h3 id="trainer-satiety" className="text-xs font-mono font-bold uppercase text-emerald-400 flex items-center gap-2">
+          <Utensils className="w-4 h-4 text-emerald-400" />Sazietà
+        </h3>
       </div>
       <div><SatietyBar hunger={hunger} /></div>
       {protection.length > 0 && <div>
-        <h4 className="mb-1 font-bold text-slate-300">{conditionLabel(protection[0].effect)}</h4>
+        <h4 className="mb-1 font-bold text-slate-300 flex items-center gap-2">
+          <ShieldCheck className="w-4 h-4 text-cyan-400" />{conditionLabel(protection[0].effect)}
+        </h4>
         <ul className="space-y-2">
           {protection.map(row => <li key={row.id}><TrainerCampaignEffectDetails row={row} campaignHour={campaignHour} /></li>)}
         </ul>
       </div>}
     </section>
-    {sections.map(({ id, title, empty, rows }) => <section key={id} aria-labelledby={id} className="silph-container">
+    {sections.map(({ id, title, icon: Icon, color, empty, rows }) => <section key={id} aria-labelledby={id} className="silph-container">
       <div className="silph-titolo-container">
-        <h3 id={id} className="text-xs font-bold uppercase text-cyan-300">{title}</h3>
+        <h3 id={id} className={`text-xs font-mono font-bold uppercase ${color} flex items-center gap-2`}>
+          <Icon className={`w-4 h-4 ${color}`} />{title}
+        </h3>
       </div>
       {rows.length === 0 ? <p className="text-slate-400">{empty}</p> :
         <ul className="grid gap-2 sm:grid-cols-2">

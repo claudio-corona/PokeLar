@@ -4,7 +4,10 @@ import { silphDialogSurface, silphOverlay } from '../silphTheme';
 import { trainerSkillEntries } from '../../data/pokeroleSkills';
 import { useState, useEffect, useRef } from 'react';
 import { 
-  Heart, 
+  Heart,
+  ChartNoAxesColumn,
+  HeartPulse,
+  TrendingUp,
   Sparkles, 
   ArrowLeft, 
   RotateCw, 
@@ -38,9 +41,9 @@ interface StatusTouchScreenProps {
 }
 
 const statusTabs = [
-  { id: 'stats', label: 'Statistiche & Skill' },
-  { id: 'conditions', label: 'Condizioni' },
-  { id: 'progression', label: 'Progressione' },
+  { id: 'stats', label: 'Statistiche', icon: ChartNoAxesColumn },
+  { id: 'conditions', label: 'Condizioni', icon: HeartPulse },
+  { id: 'progression', label: 'Progressione', icon: TrendingUp },
 ] as const;
 
 type StatusTab = typeof statusTabs[number]['id'];
@@ -516,8 +519,8 @@ export function StatusTouchScreen({
         </div>
       </div>
 
-      <div ref={tabList} role="tablist" aria-label="Schede Status Allenatore" className="grid w-fit max-w-[min(95%,18rem)] grid-cols-3 gap-1 sm:max-w-[min(95%,21rem)]">
-        {statusTabs.map(({ id, label }, index) => (
+      <div ref={tabList} role="tablist" aria-label="Schede Status Allenatore" className="grid w-fit max-w-[min(95%,21rem)] grid-cols-3 gap-1">
+        {statusTabs.map(({ id, label, icon: Icon }, index) => (
           <button
             key={id}
             type="button"
@@ -544,7 +547,8 @@ export function StatusTouchScreen({
               tabList.current?.querySelectorAll('button')[nextIndex]?.focus();
             }}
           >
-            {label}
+            <Icon className="w-3 h-3 shrink-0" />
+            <span>{label}</span>
           </button>
         ))}
       </div>
