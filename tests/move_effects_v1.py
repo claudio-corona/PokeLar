@@ -47,7 +47,7 @@ def run(tmp,stack):
         sql(insert)
     records = json.loads((ROOT/"tests/fixtures/move_effects_v1/move_effects_v1.json").read_text())["records"]
     def quote(s):
-        return "CONVERT(0x"+s.encode().hex()+" USING utf8mb4)" if s else "''"
+        return "CONVERT(0x"+s.encode().hex()+" USING utf8mb4) COLLATE utf8mb4_unicode_ci" if s else "''"
     for r in records:
         sql(f"INSERT INTO moves(id,slug,name_it,name_en,target,effect_description,move_type,category) SELECT {r['id']},slug,name_it,name_en,{quote(r['target'])},effect_description,move_type,category FROM incoming_moves WHERE slug={quote(r['slug'])}")
     assert sql("SELECT COUNT(*) FROM moves") == "211"

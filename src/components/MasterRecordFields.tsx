@@ -22,7 +22,7 @@ const labels: Record<string, string> = {
   species: 'Specie', formName: 'Forma', dexNumber: 'Numero Pokédex', gender: 'Genere', level: 'Livello',
   types: 'Tipi', size: 'Taglia', slotNumber: 'Slot', isReserve: 'In riserva', statusCondition: 'Condizione',
   trainingPoints: 'Training Points (TP)', quantity: 'Quantità', comment: 'Definizione',
-  happiness: 'Felicità', loyalty: 'Lealtà', hungerPercent: 'Fame (%)', happinessPercent: 'Felicità (%)',
+  happiness: 'Felicità', loyalty: 'Lealtà', hungerPercent: 'Sazietà (%)', happinessPercent: 'Felicità (%)',
   heldItemName: 'Strumento tenuto', heldItemId: 'ID strumento', heldInventoryId: 'ID inventario',
   modifiers: 'Modificatori', typeMatchups: 'Efficacia dei tipi', evolutionLine: 'Linea evolutiva',
   learnsetSummary: 'Apprendimento mosse', moves: 'Mosse', abilities: 'Abilità', category: 'Categoria',

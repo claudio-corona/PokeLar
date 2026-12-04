@@ -21,7 +21,7 @@ check($pdo->query('SELECT id,hunger_percent FROM trainers ORDER BY id')->fetchAl
 check($pdo->query('SELECT id,hunger_percent FROM trainer_pokemon ORDER BY id')->fetchAll(PDO::FETCH_KEY_PAIR)===[11=>100,12=>100,22=>45,33=>33,44=>66,55=>100],'Only their owned Pokémon refill, including reserves and zero satiety');
 $active="SELECT COUNT(*) FROM campaign_item_effects WHERE state='active' AND JSON_UNQUOTE(JSON_EXTRACT(effect_json,'$.type'))='satiety'";
 check((int)$pdo->query($active)->fetchColumn()===5,'Five eligible recipients protected');
-check((int)$pdo->query("SELECT MIN(expire_hour) FROM campaign_item_effects WHERE state='active'")->fetchColumn()===$hour+24,'24 hours retained');
+check((int)$pdo->query("SELECT MIN(expire_hour) FROM campaign_item_effects WHERE state='active'")->fetchColumn()===$hour+8,'8 hours of protection');
 pokelar_campaign_change($pdo,['expectedRevision'=>$revision+1],true);
 check((int)$pdo->query($active)->fetchColumn()===5,'Protection does not stack on repeated collective meal');
 $after=$pdo->query("SELECT campaign_hour,campaign_time_revision FROM campaign_config WHERE id='master'")->fetch();
@@ -29,4 +29,4 @@ check((int)$after['campaign_hour']===$hour && (int)$after['campaign_time_revisio
 check($pdo->query('SELECT * FROM trainer_inventory')->fetchAll()===$inventory,'No inventory resources consumed');
 try {pokelar_campaign_change($pdo,['expectedRevision'=>$revision],true);throw new RuntimeException('Stale revision accepted');} catch (DomainException) {}
 check(!$pdo->inTransaction(),'Transaction closed');
-echo "PASS targeted collective meal: satiety below 100→100, eligible PG and owned Pokémon only, 24-hour non-stacking protection, revision and inventory preserved\n";
+echo "PASS targeted collective meal: satiety below 100→100, eligible PG and owned Pokémon only, 8-hour non-stacking protection, revision and inventory preserved\n";

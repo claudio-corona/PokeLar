@@ -48,7 +48,7 @@ $delayed=grant($pdo,'Effetto ritardato',[['type'=>'hunger','amount'=>10,'delayHo
 $pdo->exec('UPDATE trainers SET hunger_percent=30 WHERE id=1');
 pokelar_use_item($pdo,$actor,use_body($pdo,$delayed,null));
 move_clock($pdo,64);
-check((int)$pdo->query('SELECT hunger_percent FROM trainers WHERE id=1')->fetchColumn()===40,'Delayed hunger');
+check((int)$pdo->query('SELECT hunger_percent FROM trainers WHERE id=1')->fetchColumn()===10,'Delayed satiety recovery runs after the phase decrease');
 $stale=(int)clock_row($pdo)['campaign_time_revision']-1;
 rejected(fn()=>pokelar_campaign_change($pdo,['day'=>3,'phase'=>0,'expectedRevision'=>$stale]),'Stale clock rejected');
 rejected(fn()=>move_clock($pdo,56),'No rewind');
@@ -63,35 +63,35 @@ check((int)$pdo->query("SELECT ended_hour FROM campaign_item_effects WHERE item_
 $pdo->exec('UPDATE trainers SET hunger_percent=100; UPDATE trainer_pokemon SET hunger_percent=100');
 $r=clock_row($pdo);
 pokelar_campaign_change($pdo,['expectedRevision'=>(int)$r['campaign_time_revision']],true);
-move_clock($pdo,104); // includes midnight 96, protection from 80 through 104
-check((int)$pdo->query('SELECT hunger_percent FROM trainers WHERE id=1')->fetchColumn()===100,'Protected PG');
-check((int)$pdo->query('SELECT hunger_percent FROM trainer_pokemon WHERE id=11')->fetchColumn()===100,'Protected Pokemon');
+move_clock($pdo,88); // First phase boundary at the exact end of protection.
+check((int)$pdo->query('SELECT hunger_percent FROM trainers WHERE id=1')->fetchColumn()===100,'Protected PG at exact expiry');
+check((int)$pdo->query('SELECT hunger_percent FROM trainer_pokemon WHERE id=11')->fetchColumn()===100,'Protected Pokemon at exact expiry');
 check((int)$pdo->query('SELECT hunger_percent FROM trainers WHERE id=2')->fetchColumn()===67,'PNG excluded from collective');
 check((int)$pdo->query('SELECT hunger_percent FROM trainer_pokemon WHERE id=33')->fetchColumn()===67,'Wild excluded');
-move_clock($pdo,120);
-check((int)$pdo->query('SELECT hunger_percent FROM trainers WHERE id=1')->fetchColumn()===67,'Unprotected midnight');
-$r=clock_row($pdo);
-pokelar_campaign_change($pdo,['expectedRevision'=>(int)$r['campaign_time_revision']],true); // expires exactly at 144
+check((int)$pdo->query("SELECT COUNT(*) FROM campaign_item_effects WHERE state='active' AND JSON_UNQUOTE(JSON_EXTRACT(effect_json,'$.type'))='satiety'")->fetchColumn()===0,'Protection expires after phase decrease');
+move_clock($pdo,96);
+check((int)$pdo->query('SELECT hunger_percent FROM trainers WHERE id=1')->fetchColumn()===67,'First phase after protection expires');
+check((int)$pdo->query('SELECT hunger_percent FROM trainer_pokemon WHERE id=11')->fetchColumn()===67,'Pokemon first unprotected phase');
+move_clock($pdo,112);
+check((int)$pdo->query('SELECT hunger_percent FROM trainers WHERE id=1')->fetchColumn()===1,'Three unprotected phases subtract exactly 99 points');
 move_clock($pdo,144);
-check((int)$pdo->query('SELECT hunger_percent FROM trainers WHERE id=1')->fetchColumn()===100,'Protection immediately before expiry at midnight');
-check((int)$pdo->query('SELECT hunger_percent FROM trainer_pokemon WHERE id=11')->fetchColumn()===100,'Pokemon protected immediately before expiry at midnight');
-check((int)$pdo->query("SELECT COUNT(*) FROM campaign_item_effects WHERE state='active' AND JSON_UNQUOTE(JSON_EXTRACT(effect_json,'$.type'))='satiety'")->fetchColumn()===0,'Protection expires after midnight decrement');
-move_clock($pdo,168);
-check((int)$pdo->query('SELECT hunger_percent FROM trainers WHERE id=1')->fetchColumn()===67,'First midnight after protection expires');
-check((int)$pdo->query('SELECT hunger_percent FROM trainer_pokemon WHERE id=11')->fetchColumn()===67,'Pokemon first unprotected midnight');
-move_clock($pdo,216);
-check((int)$pdo->query('SELECT hunger_percent FROM trainers WHERE id=1')->fetchColumn()===1,'Three unprotected midnights subtract exactly 99 points');
-move_clock($pdo,240);
-check((int)$pdo->query('SELECT hunger_percent FROM trainers WHERE id=1')->fetchColumn()===0,'Multiple day jump floor zero');
+check((int)$pdo->query('SELECT hunger_percent FROM trainers WHERE id=1')->fetchColumn()===0,'Multiple phase and day jump floors at zero');
 check((int)$pdo->query("SELECT COUNT(*) FROM campaign_item_effects WHERE state='active'")->fetchColumn()===0,'No stale active effects');
+$delayedProtection=grant($pdo,'Protezione ritardata',[['type'=>'satiety','durationHours'=>8,'delayHours'=>8]]);
+$pdo->exec('UPDATE trainers SET hunger_percent=100 WHERE id=1');
+pokelar_use_item($pdo,$actor,use_body($pdo,$delayedProtection,null));
+move_clock($pdo,152);
+check((int)$pdo->query('SELECT hunger_percent FROM trainers WHERE id=1')->fetchColumn()===67,'Activation at the boundary is not retroactive');
+move_clock($pdo,160);
+check((int)$pdo->query('SELECT hunger_percent FROM trainers WHERE id=1')->fetchColumn()===67,'Following phase is protected through expiry');
 $long=grant($pdo,'Pasto',[['type'=>'satiety','durationHours'=>48]]);
 pokelar_use_item($pdo,$actor,use_body($pdo,$long,null));
 $short=grant($pdo,'Spuntino',[['type'=>'satiety','durationHours'=>8]]);
 pokelar_use_item($pdo,$actor,use_body($pdo,$short,null));
 $active=pokelar_campaign_effects($pdo,1,null);
-check(count($active)===1 && $active[0]['expires']===288,'Satiety nonstacking no shortening');
+check(count($active)===1 && $active[0]['expires']===208,'Satiety nonstacking no shortening');
 $pdo->exec("INSERT INTO battle_encounters(name,status,state_json) VALUES('Fixture','active','{}')");
-rejected(fn()=>move_clock($pdo,248),'No advancing during combat');
+rejected(fn()=>move_clock($pdo,168),'No advancing during combat');
 $pdo->exec("DELETE FROM battle_encounters");
 rejected(fn()=>pokelar_item_profile(['target'=>'either','effects'=>[['type'=>'healing','amount'=>1,'durationHours'=>24]]]),'Invalid healing duration');
 

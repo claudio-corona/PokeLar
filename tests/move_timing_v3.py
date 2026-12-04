@@ -64,7 +64,7 @@ def run(tmp, stack, family):
     records = json.loads((ROOT / "packages/mosse-v2-v3/v3/02_profili_meccaniche_v3.json").read_text())["records"]
     def quote(value):
         if value is None: return "NULL"
-        return "CONVERT(0x"+str(value).encode().hex()+" USING utf8mb4)" if str(value) else "''"
+        return "CONVERT(0x"+str(value).encode().hex()+" USING utf8mb4) COLLATE utf8mb4_unicode_ci" if str(value) else "''"
     columns = ["id","slug","name_it","name_en","source_page","category","move_type","target","power","accuracy_formula","accuracy_penalty","damage_formula","properties_text","reaction","effect_description"]
     for r in records:
         fields = {k:r[k] for k in columns}

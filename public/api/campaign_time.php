@@ -145,7 +145,7 @@ function pokelar_campaign_hunger(PDO $pdo,int $boundary): void
 {
     foreach (['trainers','trainer_pokemon'] as $table) {
         $target=$table==='trainers' ? 'e.trainer_id=t.id AND e.pokemon_id IS NULL' : 'e.pokemon_id=t.id';
-        $pdo->prepare("UPDATE $table t SET hunger_percent=GREATEST(0,CAST(hunger_percent AS SIGNED)-33)
+        $pdo->prepare("UPDATE $table t SET hunger_percent=GREATEST(0,LEAST(100,CAST(hunger_percent AS SIGNED))-33)
             WHERE hunger_percent IS NOT NULL AND NOT EXISTS(SELECT 1 FROM campaign_item_effects e
                 WHERE $target AND e.state='active' AND e.activate_hour<? AND e.expire_hour>=?
                 AND JSON_UNQUOTE(JSON_EXTRACT(e.effect_json,'$.type'))='satiety')")
@@ -176,7 +176,7 @@ function pokelar_campaign_change(PDO $pdo,array $body,bool $feed=false): array
                     $uuid=bin2hex(random_bytes(16));
                     $request=substr($uuid,0,8).'-'.substr($uuid,8,4).'-'.substr($uuid,12,4).'-'.substr($uuid,16,4).'-'.substr($uuid,20);
                     pokelar_campaign_schedule($pdo,(int)$trainer,$pokemon,['item_name'=>'Pasto collettivo del Master'],
-                        ['type'=>'satiety','durationHours'=>24,'delayHours'=>0],$request,0,$old);
+                        ['type'=>'satiety','durationHours'=>8,'delayHours'=>0],$request,0,$old);
                 }
             }
             $new=$old;
@@ -187,7 +187,7 @@ function pokelar_campaign_change(PDO $pdo,array $body,bool $feed=false): array
             if ($old!==null && $new<$old) throw new DomainException('Il tempo non può arretrare.');
             if ($pdo->query("SELECT 1 FROM battle_encounters WHERE status IN ('active','paused') LIMIT 1")->fetchColumn()) throw new DomainException('Concludi le lotte attive o sospese prima di cambiare il tempo.');
             if ($old!==null && $new>$old) {
-                $boundary=(intdiv($old,24)+1)*24;
+                $boundary=(intdiv($old,8)+1)*8;
                 while (true) {
                     // Query the next event again because Sazietà can extend an existing expiry.
                     $q=$pdo->prepare("SELECT *,CASE WHEN state='pending' THEN activate_hour ELSE expire_hour END AS event_hour
@@ -198,7 +198,7 @@ function pokelar_campaign_change(PDO $pdo,array $body,bool $feed=false): array
                     $event=$q->fetch();
                     if ($boundary<=$new && (!$event || $boundary<=(int)$event['event_hour'])) {
                         pokelar_campaign_hunger($pdo,$boundary);
-                        $boundary+=24;
+                        $boundary+=8;
                         continue;
                     }
                     if (!$event) break;

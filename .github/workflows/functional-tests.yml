@@ -63,6 +63,10 @@ jobs:
             command: python3 tests/items_v4.py
           - suite: campaign-time
             command: python3 tests/campaign_time.py
+          - suite: collective-meal
+            command: python3 tests/campaign_time.py collective_meal.php
+          - suite: food-profiles
+            command: python3 tests/campaign_time.py food_profiles.php
           - suite: pokemon-evolution
             command: python3 tests/pokemon_evolution.py
           - suite: pokemon-mega
