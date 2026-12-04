@@ -826,6 +826,12 @@ function pokelar_sync_trainer_inventory(PDO $pdo, int $trainerId, array $borsaIt
     foreach ($rows as $row) {
         $bySlot[$row['section'] . ':' . $row['slot_index']] = $row;
     }
+    $linked = $pdo->prepare('SELECT DISTINCT held_inventory_id FROM trainer_pokemon WHERE trainer_id=? AND held_inventory_id IS NOT NULL');
+    $linked->execute([$trainerId]);
+    $locked = [];
+    foreach ($linked->fetchAll(PDO::FETCH_COLUMN) as $inventory) {
+        if (pokelar_mega_inventory_locked($pdo,(int)$inventory)) $locked[(int)$inventory] = true;
+    }
     $kept = [];
     $moveAside = $pdo->prepare('UPDATE trainer_inventory SET slot_index = ? WHERE id = ? AND trainer_id = ?');
     foreach ($rows as $index => $row) {
@@ -869,6 +875,13 @@ function pokelar_sync_trainer_inventory(PDO $pdo, int $trainerId, array $borsaIt
         $id = (int) ($bi['dbId'] ?? ($bySlot[$sec . ':' . $slotIndex]['id'] ?? 0));
         $id = isset($byId[$id]) && !isset($kept[$id]) ? $id : null;
         if ($id !== null) {
+            if (isset($locked[$id])) {
+                $original = $pdo->prepare('SELECT item_id FROM trainer_inventory WHERE id=?');
+                $original->execute([$id]);
+                if ($qty<1 || (int)$original->fetchColumn()!==(int)$itemId) {
+                    throw new DomainException('La Megapietra resta equipaggiata durante la lotta.',409);
+                }
+            }
             $kept[$id] = true;
         }
         $invStmt->execute([
@@ -887,6 +900,7 @@ function pokelar_sync_trainer_inventory(PDO $pdo, int $trainerId, array $borsaIt
             isset($bi['imageUrl']) ? (string) $bi['imageUrl'] : (isset($bi['spriteUrl']) ? (string) $bi['spriteUrl'] : null),
         ]);
     }
+    if (array_diff_key($locked,$kept)) throw new DomainException('La Megapietra resta equipaggiata durante la lotta.',409);
     $pdo->prepare(
         'UPDATE trainer_pokemon p JOIN trainer_inventory i ON i.id = p.held_inventory_id
          SET p.held_inventory_id = NULL, p.held_item_id = NULL, p.held_item_name = NULL

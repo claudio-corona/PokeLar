@@ -247,7 +247,24 @@ function pokelar_admin_fetch_single_pokemon(PDO $pdo, int $tpId, array $battleFo
     if (!$battleForm && $persistentForm && ($persistentForm['expiresAt'] ?? PHP_INT_MAX) > time()) {
         $battleForm = $persistentForm;
     }
-    if ($battleForm) {
+    $mega = $battleForm['mega'] ?? null;
+    if ($mega) {
+        $species = pokelar_progression_species($pdo,(int)$battleForm['speciesId']);
+        if (!$species) return null;
+        $pr = array_replace($pr,[
+            'species_id'=>$species['id'],'species_name'=>$species['catalog_name'] ?: $species['name'],
+            'form_name'=>$species['form_name'],'types'=>implode(' / ',pokelar_json_decode_array($species['types_json'])),
+            'rank_label'=>$mega['rank'],
+            'stats_json'=>pokelar_json_encode_nullable($mega['traits']['attributes']),
+            'social_stats_json'=>pokelar_json_encode_nullable($mega['traits']['social']),
+            'skills_json'=>pokelar_json_encode_nullable($mega['traits']['skills']),
+            'attr_limits_json'=>$species['attr_limits_json'],'hp_base'=>$species['base_hp'],'sprite_url'=>$species['sprite_url'],
+            'hp_current'=>$mega['vitals']['hp'] ?? PHP_INT_MAX,'will_current'=>$mega['vitals']['will'] ?? PHP_INT_MAX,
+            'status_condition'=>$mega['vitals']['status'],'_battleMega'=>true,
+        ]);
+        $moves = $mega['moves'];
+        $abilities = $mega['abilities'];
+    } elseif ($battleForm) {
         $form = pokelar_progression_species($pdo,(int) $battleForm['speciesId']);
         if ($form) {
             $attributes = pokelar_pokemon_traits($pr,$species)['attributes'];
@@ -322,6 +339,7 @@ function pokelar_admin_fetch_single_pokemon(PDO $pdo, int $tpId, array $battleFo
         'modifiers' => pokelar_json_decode_array($pr['modifiers_json'] ?? null, []),
         'typeMatchups' => pokelar_type_matchups((string) $pr['types'], pokelar_json_decode_array($pr['battle_profile_json'] ?? null)['typeOverrides'] ?? []),
         'battleProfile' => pokelar_json_decode_array($pr['battle_profile_json'] ?? null),
+        '_battleMega' => (bool)$mega,
         'moves' => $moves,
         'abilities' => $abilities,
         'evolutionLine' => $pr['evolution_line'] ?: null,
@@ -889,6 +907,9 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
             pokelar_log_operation($pdo, $actor, 'update_inventory', 'trainer_inventory', (string) $invId);
             pokelar_json(200, ['ok' => true, 'trainer' => pokelar_fetch_trainer_bundle($pdo, (int) $row['trainer_id'], true)]);
         }
+        if (array_key_exists('quantity',$body) && (int)$body['quantity']<1 && pokelar_mega_inventory_locked($pdo,$invId)) {
+            pokelar_json(409,['ok'=>false,'error'=>'La Megapietra resta equipaggiata durante la lotta.']);
+        }
         $sec = array_key_exists('section', $body) && in_array(strtoupper((string) $body['section']), ['BORSA', 'HEALING', 'TASCA'], true)
             ? strtoupper((string) $body['section'])
             : (string) $row['section'];
@@ -919,6 +940,7 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
         $cur = $pdo->prepare('SELECT trainer_id FROM trainer_inventory WHERE id = ? LIMIT 1');
         $cur->execute([$invId]);
         $tid = $cur->fetchColumn();
+        if (pokelar_mega_inventory_locked($pdo,$invId)) pokelar_json(409,['ok'=>false,'error'=>'La Megapietra resta equipaggiata durante la lotta.']);
         $pdo->prepare('DELETE FROM trainer_inventory WHERE id = ?')->execute([$invId]);
         pokelar_log_operation($pdo, $actor, 'delete_inventory', 'trainer_inventory', (string) $invId);
         pokelar_json(200, ['ok' => true, 'trainer' => $tid ? pokelar_fetch_trainer_bundle($pdo, (int) $tid, true) : null]);
@@ -941,6 +963,7 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
         $maxSlotSt->execute([$targetTrainerId, $row['section']]);
         $nextSlot = (int) $maxSlotSt->fetchColumn();
 
+        if (pokelar_mega_inventory_locked($pdo,$invId)) pokelar_json(409,['ok'=>false,'error'=>'La Megapietra resta equipaggiata durante la lotta.']);
         $pdo->prepare('UPDATE trainer_inventory SET trainer_id = ?, slot_index = ? WHERE id = ?')
             ->execute([$targetTrainerId, $nextSlot, $invId]);
         pokelar_log_operation($pdo, $actor, 'transfer_inventory', 'trainer_inventory', (string) $invId, [
@@ -963,6 +986,7 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
         if (!$inv) {
             pokelar_json(404, ['ok' => false, 'error' => 'Oggetto non trovato.']);
         }
+        if (pokelar_mega_equipped_locked($pdo,$tpId)) pokelar_json(409,['ok'=>false,'error'=>'La Megapietra resta equipaggiata durante la lotta.']);
         $pdo->prepare('UPDATE trainer_pokemon SET held_item_id = ?, held_item_name = ?, held_inventory_id = ? WHERE id = ? AND trainer_id = ?')
             ->execute([$inv['item_id'], $inv['item_name'], $invId, $tpId, $inv['trainer_id']]);
         pokelar_log_operation($pdo, $actor, 'equip_held_item', 'trainer_pokemon', (string) $tpId, ['itemName' => $inv['item_name']]);
@@ -1183,6 +1207,14 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
             if (!$current || (isset($body['progressionVersion']) && $body['progressionVersion'] !== pokelar_progression_version($current))) {
                 $pdo->rollBack();
                 pokelar_json(409, ['ok'=>false,'error'=>'La progressione è cambiata. Riapri la scheda prima di salvare.']);
+            }
+            $heldChanges = $reassigned || (array_key_exists('heldItemId',$body) && (int)$body['heldItemId']!==(int)$row['held_item_id']) ||
+                (array_key_exists('heldInventoryId',$body) && (int)$body['heldInventoryId']!==(int)$row['held_inventory_id']) ||
+                (array_key_exists('heldItemName',$body) && (string)$body['heldItemName']!==(string)$row['held_item_name']);
+            if (($heldChanges && pokelar_mega_equipped_locked($pdo,$tpId)) ||
+                ($previousTrainer && pokelar_mega_active($pdo,$previousTrainer,$tpId))) {
+                $pdo->rollBack();
+                pokelar_json(409,['ok'=>false,'error'=>'Per la Megaevoluzione usa i controlli del Battle Organizer.']);
             }
             $row = array_replace($row,$current);
             $slot = (int) ($body['slotNumber'] ?? $row['slot_number']);

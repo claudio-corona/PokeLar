@@ -89,34 +89,42 @@ function pokelar_evolution_item_names(string $name): array
     $aliases = [
         'fire-stone'=>'Pietrafocaia','water-stone'=>'Pietraidrica','thunder-stone'=>'Pietratuono',
         'leaf-stone'=>'Pietrafoglia','moon-stone'=>'Pietralunare','sun-stone'=>'Pietrasolare',
-        'shiny-stone'=>'Pietrabrillo','dusk-stone'=>'Neropietra','dawn-stone'=>'Pietralbore','ice-stone'=>'Pietragelo',
-        'king-s-rock'=>'Roccia di Re','kings-rock'=>'Roccia di Re','metal-coat'=>'Metalcoperta','protector'=>'Protettore',
-        'dragon-scale'=>'Squama Drago','dragon-fang'=>'Dentedidrago','electirizer'=>'Elettritore',
-        'magmarizer'=>'Magmatore','upgrade'=>'Upgrade','dubious-disc'=>'Dubbiodisco','reaper-cloth'=>'Terrorpanno',
+        'shiny-stone'=>'Pietrabrillo','dusk-stone'=>'Pietranera','black-augurite'=>'Neropietra','dawn-stone'=>'Pietralbore','ice-stone'=>'Pietragelo',
+        'king-s-rock'=>'Roccia di Re','kings-rock'=>'Roccia di Re','metal-coat'=>'Metalcoperta','protector'=>'Copertura',
+        'dragon-scale'=>'Squamadrago','dragon-fang'=>'Dentedidrago','electirizer'=>'Elettrotore',
+        'magmarizer'=>'Magmatore','upgrade'=>'Upgrade','dubious-disc'=>'Discodubbio','reaper-cloth'=>'Terrorpanno',
         'sachet'=>'Bustina aromi','whipped-dream'=>'Dolcespuma','razor-claw'=>'Affilartigli',
         'auspicious-armor'=>'Armatura fausta','malicious-armor'=>'Armatura infausta',
-        'peat-moss'=>'Blocco di torba','everstone'=>'Pietrastante',
+        'peat-moss'=>'Peat Moss','everstone'=>'Pietrastante','razor-fang'=>'Affilodente','oval-stone'=>'Pietraovale',
+        'sweet-apple'=>'Dolcemela','syrupy-apple'=>'Melamelassa','tart-apple'=>'Aspramela','gracidea-flower'=>'Gracidea',
     ];
     $slug = pokelar_slug($name);
     return array_unique([$name,$slug,$aliases[$slug] ?? $name,pokelar_slug($aliases[$slug] ?? $name)]);
 }
 
-function pokelar_evolution_items(PDO $pdo,array $pokemon,string $name,string $mode,bool $consume,?int $selected=null): array
+function pokelar_evolution_items(PDO $pdo,array $pokemon,string $name,string $mode,?bool $consume,?int $selected=null): array
 {
     $names = array_values(pokelar_evolution_item_names($name));
     $marks = implode(',',array_fill(0,count($names),'?'));
-    $wearing = $mode==='held' ? ' AND i.id=?' : ' AND NOT EXISTS
-        (SELECT 1 FROM trainer_pokemon holder WHERE holder.held_inventory_id=i.id)';
+    $wearing = match($mode) {
+        'held'=>' AND i.id=?',
+        'bag'=>' AND NOT EXISTS (SELECT 1 FROM trainer_pokemon holder WHERE holder.held_inventory_id=i.id)',
+        default=>'',
+    };
     $chosen = $selected===null ? ' ORDER BY i.id' : ' AND i.id=? FOR UPDATE';
-    $q = $pdo->prepare("SELECT i.id,i.item_name,i.used_count,i.units_json FROM trainer_inventory i
+    $q = $pdo->prepare("SELECT i.id,i.item_name,i.used_count,i.units_json,c.name,c.slug,c.category,c.is_consumable,c.effect FROM trainer_inventory i
         JOIN items c ON i.item_id=c.id WHERE i.trainer_id=? AND i.quantity>0
         AND (c.name IN ($marks) OR c.slug IN ($marks)) $wearing $chosen");
     $q->execute([(int)$pokemon['trainer_id'],...$names,...$names,...($mode==='held' ? [(int)($pokemon['held_inventory_id'] ?? 0)] : []),
         ...($selected===null ? [] : [$selected])]);
     $items = [];
     foreach ($q->fetchAll() as $row) {
-        if ($consume && (!empty($row['used_count']) || pokelar_json_decode_array($row['units_json']))) continue;
-        $items[] = ['id'=>(int)$row['id'],'name'=>$row['item_name']];
+        $equipment = pokelar_mega_item_category($row['category']) || pokelar_mega_device_name($row['name']) ||
+            pokelar_mega_device_name($row['slug']);
+        $used = !$equipment && ($consume ?? ($mode==='bag' &&
+            (int)$row['is_consumable']!==0 && preg_match('/\b(?:monouso|single-use)\b/iu',$row['effect'] ?? '')));
+        if ($used && (!empty($row['used_count']) || pokelar_json_decode_array($row['units_json']))) continue;
+        $items[] = ['id'=>(int)$row['id'],'name'=>$row['item_name'],'consume'=>$used];
     }
     return $items;
 }
@@ -146,14 +154,16 @@ function pokelar_evolution_requirements(PDO $pdo,array $entry,array $species,arr
         $item = $match[1];
         $mode = 'held';
     }
-    $consume = $conditions['consumeitem'] ?? ($mode==='bag');
-    if (!in_array($mode,['bag','held'],true) || !is_bool($consume) || (!$item && array_intersect(['item','stone','itemmode','consumeitem'],array_keys($conditions)))) {
+    $consume = $conditions['consumeitem'] ?? null;
+    if (!in_array($mode,['bag','held','possess'],true) || ($mode==='possess' && $consume===true) || (array_key_exists('consumeitem',$conditions) && !is_bool($consume)) || (!$item && array_intersect(['item','stone','itemmode','consumeitem'],array_keys($conditions)))) {
         $reason ??= 'Requisito dello strumento incompleto.';
     }
     $items = $item && !$reason ? pokelar_evolution_items($pdo,$pokemon,$item,$mode,$consume) : [];
     if ($item && !$items) $reason ??= $mode==='held' ?
         'Il Pokémon deve tenere lo strumento compatibile collegato all’inventario.' : 'Serve uno strumento compatibile disponibile in Borsa.';
-    if ($item) $checks[] = ($mode==='held' ? 'Strumento tenuto: ' : 'Strumento in Borsa: ').$item;
+    if ($item) $checks[] = match($mode) {
+        'held'=>'Strumento tenuto: ', 'possess'=>'Strumento posseduto: ', default=>'Strumento in Borsa: ',
+    }.$item;
 
     $stat = strtolower($label('stat'));
     $value = $label('value');
@@ -203,13 +213,14 @@ function pokelar_evolution_requirements(PDO $pdo,array $entry,array $species,arr
     }
 
     return ['cost'=>$cost ?? (isset($conditions['speed']) ? null : 0),'items'=>$items,'requiresMaster'=>(bool)$master,
-        'checks'=>$checks,'masterChecks'=>$master,'itemMode'=>$item ? $mode : null,'_itemName'=>$item,'consumeItem'=>(bool)($item && $consume),'reason'=>$reason];
+        'checks'=>$checks,'masterChecks'=>$master,'itemMode'=>$item ? $mode : null,'_itemName'=>$item,'_consume'=>$consume,
+        'consumeItem'=>(bool)array_filter($items,static fn(array $i): bool => $i['consume']),'reason'=>$reason];
 }
 
-function pokelar_evolution_battle_block(PDO $pdo,array $pokemon): ?string
+function pokelar_evolution_battle_block(PDO $pdo,array $pokemon,bool $includeForm=true): ?string
 {
     $form = pokelar_json_decode_array($pokemon['battle_profile_json'] ?? null)['battlePersistentForm'] ?? [];
-    if ($form && ($form['expiresAt'] ?? PHP_INT_MAX)>time()) return 'Attendi la fine della trasformazione temporanea.';
+    if ($includeForm && $form && ($form['expiresAt'] ?? PHP_INT_MAX)>time()) return 'Attendi la fine della trasformazione temporanea.';
     if (!pokelar_table_exists($pdo,'battle_encounters')) return null;
     $q = $pdo->prepare("SELECT b.state_json FROM battle_encounters b JOIN battle_memberships m ON b.id=m.battle_id
         WHERE m.trainer_id=? AND b.status IN ('draft','active','paused')");
@@ -419,23 +430,25 @@ function pokelar_evolution_action(PDO $pdo,array &$state,array $pokemon,array $s
         throw new DomainException('Conferma le condizioni evolutive che richiedono una verifica del Master.');
     }
     $itemId = $body['inventoryId'] ?? null;
+    $consumed = false;
     if ($candidate['items']) {
-        if (!in_array($itemId,array_column($candidate['items'],'id'),true)) throw new DomainException('Seleziona lo strumento evolutivo indicato.');
-        if (!pokelar_evolution_items($pdo,$pokemon,$candidate['_itemName'],$candidate['itemMode'],$candidate['consumeItem'],$itemId)) {
-            throw new DomainException('Strumento evolutivo non più disponibile.');
-        }
-    }
-    if ($candidate['consumeItem']) {
-        pokelar_inventory_consume($pdo,(int)$pokemon['trainer_id'],$itemId);
-        if ($candidate['itemMode']==='held') {
-            $pdo->prepare('UPDATE trainer_pokemon SET held_inventory_id=NULL,held_item_id=NULL,held_item_name=NULL
-                WHERE id=? AND held_inventory_id=?')->execute([$pokemon['id'],$itemId]);
+        $items = array_column($candidate['items'],null,'id');
+        if (!is_int($itemId) || !isset($items[$itemId])) throw new DomainException('Seleziona lo strumento evolutivo indicato.');
+        $locked = pokelar_evolution_items($pdo,$pokemon,$candidate['_itemName'],$candidate['itemMode'],$candidate['_consume'],$itemId);
+        if (!$locked || $locked[0]!==$items[$itemId]) throw new DomainException('Strumento evolutivo cambiato o non più disponibile.');
+        $consumed = $locked[0]['consume'];
+        if ($consumed) {
+            pokelar_inventory_consume($pdo,(int)$pokemon['trainer_id'],$itemId);
+            if ($candidate['itemMode']==='held') {
+                $pdo->prepare('UPDATE trainer_pokemon SET held_inventory_id=NULL,held_item_id=NULL,held_item_name=NULL
+                    WHERE id=? AND held_inventory_id=?')->execute([$pokemon['id'],$itemId]);
+            }
         }
     }
     pokelar_apply_evolution($pdo,$candidate);
     $state['readyEvolution'] = null;
     unset($state['evolutionRequest']);
     return [-$cost,['speciesId'=>$candidate['id'],'previousSpeciesId'=>(int)$species['id'],'branch'=>$branch,
-        'inventoryId'=>$candidate['items'] ? $itemId : null,'itemConsumed'=>$candidate['consumeItem'],
+        'inventoryId'=>$candidate['items'] ? $itemId : null,'itemConsumed'=>$consumed,
         'conditionsConfirmed'=>($body['conditionsConfirmed'] ?? false)===true,'changes'=>$candidate['preview']]];
 }

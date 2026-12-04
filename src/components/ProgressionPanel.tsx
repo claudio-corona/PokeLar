@@ -21,9 +21,15 @@ type EvolutionPreview = {
   knownMoves: string[]; moveLimitBefore: number | null; moveLimitAfter: number | null; newLearnset: string[];
 };
 type EvolutionOption = Option & {
-  items: { id: number; name: string }[]; requiresMaster: boolean; conditions: string; checks: string[]; masterChecks: string[];
-  branch: string; form: string | null; ready: boolean; costPaid: boolean; consumeItem: boolean; itemMode: 'bag' | 'held' | null;
+  items: { id: number; name: string; consume: boolean }[]; requiresMaster: boolean; conditions: string; checks: string[]; masterChecks: string[];
+  branch: string; form: string | null; ready: boolean; costPaid: boolean; consumeItem: boolean; itemMode: 'bag' | 'held' | 'possess' | null;
   preview: EvolutionPreview; previewToken: string;
+};
+type MegaForm = {
+  id: number; name: string; rank: string; stoneName: string; types: string[];
+  base: Traits; limits: Traits; budget: ProgressionPending; reason: string | null;
+  abilities: { id: number; name: string }[]; moves: { id: number; name: string }[];
+  saved?: { allocation: Traits; abilityId: number; moveIds: number[]; rank: string } | null;
 };
 type Progression = {
   rank: Rank | null;
@@ -46,6 +52,10 @@ type Progression = {
   technicalMoves?: Array<Option & { moveId: number; itemName: string; type: 'MT' | 'TR' }>;
   evolutions?: EvolutionOption[];
   readyEvolution?: number | null;
+  megaForms?: MegaForm[];
+  megaDevices?: { id: number; name: string }[];
+  megaDevice?: number | null;
+  megaTrainerId?: number;
   history?: Array<{ action: string; delta: number; balance: number; createdAt: string }>;
   training?: { gameDay?: number; pokemonTest?: [string, string]; phase: string; activity: string; difficulty: number; earned?: number; rolls: Array<{ dice: number[]; successes: number; bonus?: number }> };
 };
@@ -82,6 +92,83 @@ function EvolutionChanges({ preview }: { preview: EvolutionPreview }) {
       <summary className="cursor-pointer text-cyan-200">Nuove mosse nel repertorio della specie</summary>
       <p>{preview.newLearnset.join(', ')}</p>
     </details>}
+  </section>;
+}
+
+function MegaProgression({ data, busy, act }: {
+  data: Progression; busy: boolean; act: (action: string, body: Record<string, unknown>) => Promise<void>;
+}) {
+  const [formId,setFormId] = useState(0);
+  const [draft,setDraft] = useState<Traits>({ attributes:{},social:{},skills:{} });
+  const [ability,setAbility] = useState(0);
+  const [moves,setMoves] = useState<number[]>([]);
+  const [device,setDevice] = useState<number>();
+  const form = data.megaForms?.find((entry) => entry.id===formId);
+  const remaining = (bucket: keyof Traits) => (form?.budget[bucket] ?? 0)-Object.values(draft[bucket]).reduce((a,b) => a+b,0);
+  const moveLimit = (form?.base.attributes.ins ?? 0)+(draft.attributes.ins ?? 0)+3;
+  const equipped = device ?? data.megaDevice ?? 0;
+  if (!data.megaForms?.length && !data.megaDevices?.length && !data.megaDevice) return null;
+  return <section className={`${silphPanel} space-y-2 p-3`}>
+    <h3 className="font-bold text-cyan-200">Megaevoluzione</h3>
+    {(Boolean(data.megaDevices?.length) || Boolean(data.megaDevice)) && <div className="flex flex-wrap gap-2">
+      <select className={field} aria-label="Dispositivo Mega dell’Allenatore" value={equipped}
+        onChange={(event) => setDevice(Number(event.target.value))}>
+        <option value={0}>Nessun dispositivo indossato</option>
+        {data.megaDevices?.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+      </select>
+      <button type="button" disabled={busy || equipped===(data.megaDevice ?? 0)} className={secondary}
+        onClick={() => void act('equip_mega_device',{inventoryId:equipped || null})}>Salva equipaggiamento</button>
+    </div>}
+    {!!data.megaForms?.length && <select className={field} aria-label="Forma Mega" value={formId} onChange={(event) => {
+      const id = Number(event.target.value);
+      const selected = data.megaForms?.find((entry) => entry.id===id);
+      setFormId(id);
+      setDraft(selected?.saved?.allocation ?? {attributes:{},social:{},skills:{}});
+      setAbility(selected?.saved?.abilityId ?? 0);
+      setMoves(selected?.saved?.moveIds ?? []);
+    }}>
+      <option value={0}>Configura la scheda Mega</option>
+      {data.megaForms.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}{entry.saved ? ' · scheda salvata' : ''}</option>)}
+    </select>}
+    {form && <>
+      <p className="text-sm">{form.name} · {form.types.join(' / ')} · Rango {form.rank} · {form.stoneName}</p>
+      {form.reason ? <p className="text-amber-200">{form.reason}</p> : <>
+        {form.saved && form.saved.rank!==form.rank && <p className="text-amber-200">Redistribuisci i punti per il nuovo Rango.</p>}
+        {(Object.keys(buckets) as Array<keyof Traits>).map((bucket) => <details key={bucket} open={bucket==='attributes'}>
+          <summary className="cursor-pointer text-cyan-200">{buckets[bucket]} · {remaining(bucket)} punti da distribuire</summary>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2 md:grid-cols-3">
+            {Object.entries(form.base[bucket]).map(([key,base]) => {
+              const amount = draft[bucket][key] ?? 0;
+              const cap = form.limits[bucket][key];
+              const max = Math.max(0,Math.min(cap-base,remaining(bucket)+amount));
+              return <label className="text-xs" key={key}>{labels[key] ?? skillLabel(key as Parameters<typeof skillLabel>[0])} · {base+amount}/{cap}
+                <input type="number" className={masterField} value={amount} min={0} max={max} disabled={busy}
+                  onChange={(event) => {
+                    const value=Math.max(0,Math.min(max,Math.trunc(Number(event.target.value))));
+                    setDraft((current) => ({...current,[bucket]:{...current[bucket],[key]:value}}));
+                  }} />
+              </label>;
+            })}
+          </div>
+        </details>)}
+        <select className={field} aria-label="Abilità Mega" value={ability} onChange={(event) => setAbility(Number(event.target.value))}>
+          <option value={0}>Scegli abilità Mega</option>{form.abilities.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+        </select>
+        <details>
+          <summary className="cursor-pointer text-cyan-200">Mosse Mega · {moves.length}/{moveLimit}</summary>
+          <div className="grid gap-1 py-2 sm:grid-cols-2">
+            {form.moves.map((move) => <label key={move.id} className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={moves.includes(move.id)} disabled={busy || moves.length>=moveLimit && !moves.includes(move.id)}
+                onChange={(event) => setMoves((current) => event.target.checked ? [...current,move.id] : current.filter((id) => id!==move.id))} />
+              {move.name}
+            </label>)}
+          </div>
+        </details>
+        <button type="button" className={silphAction}
+          disabled={busy || !ability || !moves.length || moves.length>moveLimit || (Object.keys(buckets) as Array<keyof Traits>).some((bucket) => remaining(bucket)!==0)}
+          onClick={() => void act('configure_mega',{speciesId:form.id,allocation:draft,abilityId:ability,moveIds:moves})}>Salva scheda Mega</button>
+      </>}
+    </>}
   </section>;
 }
 
@@ -145,7 +232,8 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
     const key = JSON.stringify([endpoint,action,body]);
     if (request.current?.key !== key) request.current = {key,id:crypto.randomUUID()};
     try {
-      await apiRequest(endpoint, {method:'POST',body:{...body,action,requestId:request.current.id}});
+      const actionEndpoint = action==='equip_mega_device' && data?.megaTrainerId ? `/api/progression/trainer/${data.megaTrainerId}` : endpoint;
+      await apiRequest(actionEndpoint, {method:'POST',body:{...body,action,requestId:request.current.id}});
       request.current = undefined;
       setAllocation({ attributes:{},social:{},skills:{} }); setPreview(false); setRetrain(false);
       await load();
@@ -192,6 +280,7 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
             {pokemonId && <><span>TP <strong>{data.points}</strong></span><span>Rango allenatore <strong>{data.ownerRank ?? '—'}</strong></span>
               <span>Mosse <strong>{known.length}/{data.derived.moveLimit ?? '—'}</strong></span></>}
           </div>
+          <MegaProgression key={endpoint} data={data} busy={busy} act={act} />
           {pokemonId && <p className="text-sm text-slate-300">Felicità {data.happiness ?? '—'}/5 · Lealtà {data.loyalty ?? '—'}/5 · Disobbedienza {{
             none:'nessuna',low:'bassa',high:'alta',
           }[data.disobedience ?? 'none']}{data.disobedience == null ? ' (rango da verificare)' : ''} · Battle Bond in verifica</p>}
@@ -351,14 +440,16 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
                   <EvolutionChanges preview={option.preview} />
                   <p className="text-sm">{option.costPaid ? 'TP già registrati' : balance(option.cost)}</p>
                   {option.checks.length>0 && <p className="text-sm text-slate-300">{option.checks.join(' · ')}</p>}
-                  {option.itemMode && <p className="text-sm text-slate-300">{option.consumeItem ? 'Consuma 1 unità dello strumento alla conferma.' : 'Conserva lo strumento dopo la conferma.'}</p>}
+                  {option.itemMode && <p className="text-sm text-slate-300">{new Set(option.items.map((entry) => entry.consume)).size>1
+                    ? 'L’uso dipende dallo strumento selezionato.'
+                    : option.consumeItem ? 'Consuma 1 unità dello strumento alla conferma.' : 'Conserva lo strumento dopo la conferma.'}</p>}
                   {option.requiresMaster && <p className="text-sm text-amber-200">Da verificare al tavolo · {option.masterChecks.join(' · ')}</p>}
                   {reason && <p className="text-sm text-amber-200">{reason}</p>}
                   {!option.ready && <button type="button" className={secondary} disabled={busy || Boolean(reason) || data.readyEvolution != null}
                     onClick={() => void act('prepare_evolution',change)}>Richiedi evoluzione</button>}
                   {option.ready && master && <div className="flex flex-wrap items-center gap-2">
                     {option.items.length>0 && <select className={field} aria-label="Strumento evolutivo" value={item} onChange={(e) => setItem(Number(e.target.value))}>
-                      <option value={0}>Seleziona strumento</option>{option.items.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+                      <option value={0}>Seleziona strumento</option>{option.items.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}{entry.consume ? ' · monouso' : ''}</option>)}
                     </select>}
                     {option.requiresMaster && <label className="text-sm">
                       <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} /> Condizioni al tavolo verificate

@@ -184,7 +184,8 @@ function pokelar_battle_save_conditions(PDO $pdo, array $state, array $before): 
     $update = $pdo->prepare('UPDATE trainer_pokemon SET battle_conditions_json=? WHERE id=?');
     foreach ($state['conditions'] ?? [] as $key => $byKind) {
         $id = $state['participants'][$key]['pokemonId'] ?? null;
-        if (!$id || $byKind === ($before[$key] ?? [])) continue;
+        if (!$id || isset($state['battleForms'][$id]['mega']) || !empty($state['megaRestored'][$id]) ||
+            $byKind === ($before[$key] ?? [])) continue;
         $persistent = array_filter($byKind,static fn(string $kind): bool =>
             isset(POKELAR_BATTLE_CONDITIONS[$kind]) && POKELAR_BATTLE_CONDITIONS[$kind][1] !== 'volatile',ARRAY_FILTER_USE_KEY);
         foreach ($persistent as &$record) unset($record['lastTest'],$record['lastAttempt']);

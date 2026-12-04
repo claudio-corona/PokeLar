@@ -120,7 +120,7 @@ function pokelar_battle_catalog_apply(PDO $pdo,array &$state,array $pending,arra
     }
     if (pokelar_battle_mechanics($rules,'sacrificeUser')) {
         $caster=$state['participants'][$pending['key']] ?? $source;
-        $vitals=pokelar_battle_vitals($pdo,$caster,true);
+        $vitals=pokelar_battle_vitals($pdo,$caster,true,$state);
         if (($vitals['hpCurrent'] ?? 0)>0) {
             pokelar_battle_closeout_sacrifice($pdo,$state,$caster);
         }

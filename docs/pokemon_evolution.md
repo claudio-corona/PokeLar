@@ -11,7 +11,17 @@ Il motore legge le linee `To:` e `From:` di `pokemon_species.evolution_json.desc
 - `speed` usa le velocità già previste dal motore, `Fast`, `Medium` e `Slow`.
 - `stat` con `value` verifica le soglie documentate di Felicità, Lealtà e Bellezza. I confronti privi di soglia interpretabile richiedono il Master.
 - `gender` e `move` verificano genere e mossa appresa sulla scheda.
-- `item` o `stone` identificano uno strumento di catalogo. `itemMode` distingue `bag` da `held`. Il booleano `consumeItem` permette di documentare esplicitamente il consumo. Gli strumenti di Borsa sono consumati per impostazione predefinita. Il requisito di tenere uno strumento verifica l’equipaggiamento e lo conserva se il consumo non è documentato.
+- `item` o `stone` identificano uno strumento di catalogo. `itemMode` distingue lo strumento disponibile in Borsa (`bag`), il possesso (`possess`) e il requisito di equipaggiamento (`held`). Il booleano `consumeItem` documenta il consumo. Per i rami testuali di Borsa il consumo avviene solo se il catalogo documenta il monouso. Le condizioni che richiedono possesso o equipaggiamento conservano l’esemplare salvo consumo esplicito. Pietrachiave, Megabracciale e Megapietre restano in inventario.
 - Condizioni quali luogo, rito, scambio o uso di una mossa in lotta richiedono verifica del Master. Una specie di arrivo ambigua o un profilo privo dei dati essenziali deve essere completato nel catalogo. `temporary: true` esclude una specie o un ramo dalle evoluzioni permanenti.
 
 I dati sono archiviati nelle colonne esistenti. La modifica non richiede una migrazione SQL.
+
+## Megaevoluzione
+
+La scheda Mega si configura nella stessa sezione Progressione. Usa i punti del Rango attuale e il catalogo della forma per basi, limiti, tipi, abilità e repertorio. La scheda è indipendente e va riconvalidata dopo un cambio di Rango. L’Allenatore sceglie in Progressione una Pietrachiave o un Megabracciale posseduti da indossare. Eventuali altri dispositivi verificati si identificano in `campaign_config.settings_json.megaDeviceItemIds` con i loro ID di catalogo.
+
+L’associazione usa `evolution_json.mega` della specie originale, come elenco di coppie `speciesId` e `itemId`. Sono accettate anche le righe già documentate `To: … (Mega … Form), Item: …` quando specie, forma e Megapietra risolvono univocamente nel catalogo. Non si generano statistiche, schede o associazioni mancanti.
+
+Nel Battle Organizer il giocatore può richiedere la Megaevoluzione. Il Master valuta legame e controllo senza soglie automatiche e autorizza nel turno del Pokémon. L’attivazione addebita 1 Volontà alla forma originale. Il costo è distinto dalla riserva Mega e l’attivazione non aggiunge una mossa alla coda. La Mega conserva vitamine e modificatori degli attributi, anche oltre 10. PS, Volontà, condizioni e ferite Mega sono registrati nell’incontro. A fine lotta o scena l’esemplare originale conserva i propri valori con il costo di attivazione già applicato. Se la Mega termina a 0 PS o 0 Volontà, l’originale è KO. Le ferite letali contratte in forma Mega non vengono archiviate sull’originale.
+
+Il controllo degli alias sul catalogo disponibile ha trovato riscontro per le pietre e gli strumenti documentati, inclusi Pietranera e Neropietra come articoli distinti. Le voci Auspicious Armor e Malicious Armor richiedono verifica nel catalogo della campagna se non risolvono con un nome o slug già registrato. Nessuna associazione a uno strumento diverso viene inferita.

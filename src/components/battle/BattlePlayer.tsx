@@ -79,6 +79,9 @@ export function BattlePlayer({ battle, installed, onModule, suspended }: { battl
             <button className={tacticalButton} type="button" onClick={() => {
               setSelection(entry.key); setIncomingAttack(undefined); setActionKind(undefined); setPanel('action');
             }}><Swords size={14} /> {battle.status==='draft' ? 'Manovre' : entry.pokemon ? 'Mosse e azioni' : 'Azioni allenatore'}</button>
+            {entry.megaReady && <button className={tacticalButton} type="button" disabled={busy || Boolean(suspended) || entry.megaRequested}
+              onClick={() => void execute('request_mega',{key:entry.key})}>{entry.megaRequested ? 'Megaevoluzione richiesta' : `Richiedi ${entry.megaReady}`}</button>}
+            {entry.megaForm && <span className="self-center text-xs text-cyan-200">{entry.megaForm}</span>}
             {!entry.pokemon && <button className={tacticalButton} type="button" onClick={() => {
               setSelection(entry.key); setIncomingAttack(undefined); setActionKind('skill'); setPanel('action');
             }}>Skill</button>}

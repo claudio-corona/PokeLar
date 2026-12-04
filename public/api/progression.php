@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__.'/item_triggers.php';
 require_once __DIR__.'/pokemon_evolution.php';
+require_once __DIR__.'/pokemon_mega.php';
 
 const POKELAR_RANKS = [
     ['name'=>'Starter',  'attributes'=>0,  'social'=>0,  'skills'=>5,  'skillCap'=>1, 'targets'=>1,  'rankCost'=>null, 'retrainCost'=>1],
@@ -466,7 +467,8 @@ function pokelar_progression_payload(PDO $pdo, array $trainer, ?array $pokemon, 
         'pending'=>$state['pending'], 'allocated'=>$state['allocated'], 'baseBreakdown'=>$state['baseBreakdown'] ?? [], 'limits'=>pokelar_progression_limits($state,$traits,$species,$pokemon,$rank),
         'values'=>$traits,'derived'=>$derived,
     ];
-    if (!$pokemon) return $payload;
+    if (!$pokemon) return $payload + ($full ? ['megaDevices'=>array_values(pokelar_mega_devices($pdo,(int)$trainer['id'])),
+        'megaDevice'=>$state['megaDevice'] ?? null] : []);
     $known = pokelar_known_moves($pdo,(int) $pokemon['id']);
     $happiness = pokelar_relationship($pokemon['happiness']);
     $loyalty = pokelar_relationship($pokemon['loyalty']);
@@ -480,10 +482,17 @@ function pokelar_progression_payload(PDO $pdo, array $trainer, ?array $pokemon, 
         'moves'=>$full ? array_values(pokelar_move_options($pdo,$species,
             (!empty($state['pending']['attributes']) || count($known) < ($derived['moveLimit'] ?? 0)) ? $state : array_replace($state,['freeMoveRank'=>null]),$rank,$known,$bond)) : [],
         'evolutions'=>$full ? array_values(array_map(static function (array $candidate): array {
-            unset($candidate['_record'],$candidate['_abilities'],$candidate['_itemName']);
+            unset($candidate['_record'],$candidate['_abilities'],$candidate['_itemName'],$candidate['_consume']);
             return $candidate;
         },pokelar_evolution_options($pdo,$species,$pokemon,$state))) : [],
         'readyEvolution'=>$state['readyEvolution'],
+        'megaDevices'=>$full ? array_values(pokelar_mega_devices($pdo,(int)$trainer['id'])) : [],
+        'megaDevice'=>pokelar_progression_state($trainer)['megaDevice'] ?? null,
+        'megaTrainerId'=>(int)$trainer['id'],
+        'megaForms'=>$full ? array_values(array_map(static function (array $form): array {
+            unset($form['_species'],$form['rankIndex']);
+            return $form;
+        },pokelar_mega_options($pdo,$pokemon,$species,$state))) : [],
         'training'=>$state['training'] ?? null,
     ];
 }
@@ -694,8 +703,8 @@ function pokelar_handle_progression(PDO $pdo, array $cfg, string $method, string
         $action = $body['action'] ?? null;
         $masterActions = ['trainer_promote','limits','document_traits','award','bonds','train_start','train_roll','evolve','tutor'];
         if (in_array($action,$masterActions,true) && !$master) throw new DomainException('Operazione riservata al Master.',403);
-        if (!$pokemon && !in_array($action,['trainer_promote','limits','allocate','document_traits'],true)) throw new DomainException('Operazione allenatore non valida.');
-        if ($pokemon && in_array($action,['trainer_promote','limits'],true)) throw new DomainException('Operazione Pokémon non valida.');
+        if (!$pokemon && !in_array($action,['trainer_promote','limits','allocate','document_traits','equip_mega_device'],true)) throw new DomainException('Operazione allenatore non valida.');
+        if ($pokemon && in_array($action,['trainer_promote','limits','equip_mega_device'],true)) throw new DomainException('Operazione Pokémon non valida.');
         $request = $body['requestId'] ?? '';
         if (!is_string($request) || !preg_match('/^[a-zA-Z0-9_-]{12,64}$/D',$request)) throw new DomainException('Richiesta priva di identificativo.');
         if (!$pokemon && in_array($request,$state['requests'] ?? [],true)) {
@@ -823,6 +832,12 @@ function pokelar_handle_progression(PDO $pdo, array $cfg, string $method, string
                 }
                 pokelar_teach_move($pdo,$pokemon,$payload['knownMoves'],$move,$source,$body['forgetMoveId'] ?? null,$payload['derived']['moveLimit']);
                 $detail = ['moveId'=>$moveId,'source'=>$source];
+                break;
+            case 'equip_mega_device':
+                pokelar_mega_device_save($pdo,$state,$trainerId,$body['inventoryId'] ?? null);
+                break;
+            case 'configure_mega':
+                $detail = pokelar_mega_save($pdo,$state,$pokemon,$species,$body);
                 break;
             case 'prepare_evolution':
             case 'cancel_evolution':

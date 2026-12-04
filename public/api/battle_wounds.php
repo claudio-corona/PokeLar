@@ -20,10 +20,10 @@ function pokelar_battle_locked_wounds(PDO $pdo, int $pokemonId, ?int $hour=null)
 function pokelar_battle_wounds(PDO $pdo, array $state, array $member): array
 {
     $record=$state['combatEffects'][$member['key']]['lethalHp'] ?? null;
-    $locked=empty($member['pokemonId']) ? 0 : pokelar_battle_locked_wounds($pdo,$member['pokemonId']);
+    $locked=empty($member['pokemonId']) || isset($state['battleForms'][$member['pokemonId']]['mega']) ? 0 : pokelar_battle_locked_wounds($pdo,$member['pokemonId']);
     $overlap=min($locked,$record ?? 0,$state['combatEffects'][$member['key']]['shadowLethalHp'] ?? 0);
     $reported=($record ?? 0)+$locked-$overlap;
-    $vitals=pokelar_battle_vitals($pdo,$member);
+    $vitals=pokelar_battle_vitals($pdo,$member,false,$state);
     return ['lethal'=>min($reported,max(0,($vitals['hpMax'] ?? 0)-($vitals['hpCurrent'] ?? 0))),'verified'=>$record!==null];
 }
 
@@ -35,7 +35,9 @@ function pokelar_battle_stabilize(array &$state, array $member, ?int $hour): voi
 function pokelar_battle_hp_room(PDO $pdo, array $state, array $member, array $card): int
 {
     if (($state['combatEffects'][$member['key'] ?? '']['healBlockedUntil'] ?? 0)>=($state['round'] ?? PHP_INT_MAX)) return 0;
-    return max(0,$card['hpMax']-$card['hpCurrent']-pokelar_battle_locked_wounds($pdo,(int)($member['pokemonId'] ?? $card['dbId'] ?? 0)));
+    $id = (int)($member['pokemonId'] ?? $card['dbId'] ?? 0);
+    $locked = isset($state['battleForms'][$id]['mega']) ? 0 : pokelar_battle_locked_wounds($pdo,$id);
+    return max(0,$card['hpMax']-$card['hpCurrent']-$locked);
 }
 
 function pokelar_battle_stabilization_attempt(PDO $pdo, array $source, array $target, ?int $hour, bool $passed): void

@@ -133,7 +133,7 @@ function pokelar_item_held_card(PDO $pdo,array $pokemon,array $state=[]): array
         $field=isset($pokemon['stats'][$stat]) ? 'stats' : (isset($pokemon['socialStats'][$stat]) ? 'socialStats' : 'derived');
         if (!isset($pokemon[$field][$stat])) continue;
         $before=$pokemon[$field][$stat];
-        $after=$amount>0 ? max($before,min(10,$before+$amount)) : min($before,max(1,$before+$amount));
+        $after=$amount>0 ? (!empty($pokemon['_battleMega']) ? $before+$amount : max($before,min(10,$before+$amount))) : min($before,max(1,$before+$amount));
         $pokemon[$field][$stat]=$after;
         $pokemon['_heldStatBonuses'][$stat]=$after-$before;
         foreach (match($stat) {'str'=>['physicalClash'],'spe'=>['specialClash'],'dex'=>['evasion','initiative'],default=>[]} as $key) {

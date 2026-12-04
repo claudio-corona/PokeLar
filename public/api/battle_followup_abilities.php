@@ -90,10 +90,10 @@ function pokelar_battle_liquid_ooze_strength_sap(PDO $pdo, array &$state, array 
     $attacker = pokelar_battle_card($pdo,$state,$source['pokemonId']);
     if (($target['hpCurrent'] ?? 0) <= 0 || !$attacker || !pokelar_battle_has_ability($target,'liquid-ooze','melma') ||
         pokelar_battle_breaks_effects($attacker)) return null;
-    $vitals = pokelar_battle_vitals($pdo,$source,true);
+    $vitals = pokelar_battle_vitals($pdo,$source,true,$state);
     if (($vitals['willCurrent'] ?? 0) < 1) throw new DomainException('Assorbiforza richiede un punto Volontà.');
     $will = $vitals['willCurrent']-1;
-    $pdo->prepare('UPDATE trainer_pokemon SET will_current=? WHERE id=?')->execute([$will,$source['pokemonId']]);
+    pokelar_battle_write_vitals($pdo,$state,$source,null,$will);
     $state['will'][$source['key']]['spentLast'] = $will === 0;
     $damage = pokelar_battle_has_ability($attacker,'magic-guard','magicscudo','wonder-guard','magidifesa') ? 0 : 1;
     return ['amount'=>$damage,'applied'=>$damage ? pokelar_battle_apply_hp($pdo,$source['pokemonId'],-1,$state) : []];
@@ -105,10 +105,10 @@ function pokelar_battle_liquid_ooze_seed(PDO $pdo, array &$state, array $source,
     if (($card['hpCurrent'] ?? 0) <= 0 || !pokelar_battle_has_ability($card,'liquid-ooze','melma') ||
         pokelar_battle_has_type($card,'grass')) return;
     if (isset($state['combatEffects'][$victim['key']]['oozeSeed'][$source['key']])) return;
-    $vitals = pokelar_battle_vitals($pdo,$source,true);
+    $vitals = pokelar_battle_vitals($pdo,$source,true,$state);
     if (($vitals['willCurrent'] ?? 0) < 1) throw new DomainException('Parassiseme richiede un punto Volontà.');
     $will = $vitals['willCurrent']-1;
-    $pdo->prepare('UPDATE trainer_pokemon SET will_current=? WHERE id=?')->execute([$will,$source['pokemonId']]);
+    pokelar_battle_write_vitals($pdo,$state,$source,null,$will);
     $state['will'][$source['key']]['spentLast'] = $will === 0;
     $state['combatEffects'][$victim['key']]['oozeSeed'][$source['key']] = true;
 }

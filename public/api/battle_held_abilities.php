@@ -26,12 +26,13 @@ function pokelar_battle_berry_rule(?string $name): array
     };
 }
 
-function pokelar_battle_held_hit(array &$state, array $source, array $victim, array $attacker, array $target,
+function pokelar_battle_held_hit(PDO $pdo,array &$state, array $source, array $victim, array $attacker, array $target,
     array $move, array $rules): ?string
 {
     if (pokelar_battle_field_has($state,'itemRestriction')) return null;
     $item = pokelar_battle_held_item($target);
-    if (!$item || pokelar_battle_has_ability($target,'sticky-hold','antifurto')) return null;
+    if (!$item || pokelar_battle_has_ability($target,'sticky-hold','antifurto') ||
+        pokelar_catalog_mega_equipment($pdo,(int)$item['heldItemId'],(string)$item['heldItemName'])) return null;
     $magician = pokelar_battle_has_ability($attacker,'magician','prestigiatore');
     $pickpocket = pokelar_battle_has_ability($attacker,'pickpocket','arraffalesto') &&
         pokelar_battle_is_close_physical($move,$rules,$attacker);
@@ -89,6 +90,9 @@ function pokelar_battle_consume_equipped_berry(PDO $pdo, array &$state, array $p
     ?int $extraBerry = null, bool $record = true): void
 {
     $name = $item['heldItemName'];
+    if (pokelar_catalog_mega_equipment($pdo,(int)$item['heldItemId'],$name)) {
+        throw new DomainException('L’equipaggiamento Mega non è consumabile.');
+    }
     if (!empty($item['heldInventoryId']) && !empty($item['inventoryOwner'])) {
         pokelar_lock_trainer_inventory($pdo,$item['inventoryOwner']);
         pokelar_battle_transfer_held_inventory($pdo,$item,null);
@@ -211,7 +215,8 @@ function pokelar_battle_symbiosis(PDO $pdo, array &$state): array
         $giver = $state['participants'][$key];
         $card = pokelar_battle_card($pdo,$state,$giver['pokemonId']);
         $item = pokelar_battle_held_item($card);
-        if (!$item || pokelar_battle_has_ability($card,'sticky-hold','antifurto')) continue;
+        if (!$item || pokelar_battle_has_ability($card,'sticky-hold','antifurto') ||
+            pokelar_catalog_mega_equipment($pdo,(int)$item['heldItemId'],(string)$item['heldItemName'])) continue;
         $options = [];
         foreach ($state['participants'] as $allyKey=>$ally) {
             if ($allyKey === $key || $ally['team'] !== $giver['team'] || empty($ally['active']) || empty($ally['pokemonId']) ||
@@ -314,6 +319,9 @@ function pokelar_battle_transfer_held_inventory(PDO $pdo, array $item, ?int $own
 {
     $inventory = $item['heldInventoryId'];
     if ($owner === $item['inventoryOwner']) return $inventory;
+    if (pokelar_catalog_mega_equipment($pdo,(int)$item['heldItemId'],(string)$item['heldItemName'])) {
+        throw new DomainException('L’equipaggiamento Mega non può lasciare il portatore.');
+    }
     $entry = ['item_id'=>$item['heldItemId'],'item_name'=>$item['heldItemName']];
     $unit = null;
     if ($inventory !== null) {

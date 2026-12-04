@@ -57,7 +57,7 @@ function pokelar_campaign_project(PDO $pdo,array $row,bool $pokemon): array
             }
             if (!is_numeric($value)) continue;
             $limited=$restricted[$stat] ?? 0;
-            if ($limited) {
+            if ($limited && empty($row['_battleMega'])) {
                 $limit=pokelar_vitamin_limit($pdo,$row,$stat);
                 $limited=$limit===null ? 0 : min($limited,max(0,$limit-(int)$value));
             }

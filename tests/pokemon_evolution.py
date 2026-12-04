@@ -78,7 +78,7 @@ To: Unverified, Speed: Unknown"""}, abilities=('Pressure', 'Fixture Old'))
     insert('pokemon_training_history', pokemon_id=11,request_id='original-history-11',
            actor_email='master@example.test',action='award',points_delta=9,points_after=60)
     for id,name,slug in [(811,'Pietrafocaia','pietrafocaia'),(812,'Metalcoperta','metalcoperta'),(813,'Esempio','esempio'),(814,'Pietrastante','pietrastante')]:
-        insert('items',id=id,name=name,slug=slug,category='Evoluzione')
+        insert('items',id=id,name=name,slug=slug,category='Evoluzione',effect='Monouso.' if id==811 else None,is_consumable=int(id==811))
     for id,item,owner,qty in [(911,811,1,1),(912,812,1,1),(913,813,1,2),(914,811,2,1),(915,812,1,2),(916,814,1,1)]:
         names={811:'Pietrafocaia',812:'Metalcoperta',813:'Esempio',814:'Pietrastante'}
         insert('trainer_inventory',id=id,item_id=item,trainer_id=owner,quantity=qty,item_name=names[item],slot_index=id)
@@ -174,7 +174,7 @@ To: Unverified, Speed: Unknown"""}, abilities=('Pressure', 'Fixture Old'))
             assert sql("SELECT COUNT(*) FROM pokemon_training_history WHERE pokemon_id=11")=="3"
 
             stone=candidate(12,603)
-            assert stone['items']==[dict(id=911,name='Pietrafocaia')] and stone['requiresMaster']
+            assert stone['items']==[dict(id=911,name='Pietrafocaia',consume=True)] and stone['requiresMaster']
             req(12,choose(stone,'prepare_evolution'))
             req(12,choose(candidate(12,603),'evolve',inventoryId=911),actor='master',status=409)
             req(12,choose(candidate(12,603),'evolve',inventoryId=914,conditionsConfirmed=True),actor='master',status=409)

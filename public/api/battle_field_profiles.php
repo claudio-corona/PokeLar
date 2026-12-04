@@ -33,9 +33,9 @@ function pokelar_battle_field_choices(array $rules): array
 
 function pokelar_battle_field_spend(PDO $pdo, array &$state, array $source): void
 {
-    $card=pokelar_battle_vitals($pdo,$source,true);
+    $card=pokelar_battle_vitals($pdo,$source,true,$state);
     if (($card['hpCurrent'] ?? 0)<=0 || ($card['willCurrent'] ?? 0)<1) throw new DomainException('Attivazione di campo: serve 1 punto Volontà e un Pokémon cosciente.');
-    $pdo->prepare('UPDATE trainer_pokemon SET will_current=will_current-1 WHERE id=?')->execute([$source['pokemonId']]);
+    pokelar_battle_write_vitals($pdo,$state,$source,null,$card['willCurrent']-1);
     $state['will'][$source['key']]['spentLast']=$card['willCurrent']===1;
 }
 

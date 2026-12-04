@@ -52,7 +52,7 @@ function pokelar_vitamin_project(PDO $pdo,array $row,array $effects): array
     }
     foreach ($limited as $stat=>$amount) {
         $limit=pokelar_vitamin_limit($pdo,$row,$stat);
-        $amount=$limit===null ? 0 : min($amount,max(0,$limit-($derived[$stat] ?? 0)));
+        if (empty($row['_battleMega'])) $amount=$limit===null ? 0 : min($amount,max(0,$limit-($derived[$stat] ?? 0)));
         $bonuses[$stat]=($bonuses[$stat] ?? 0)+$amount;
     }
     $row['_campaignDerived']=$bonuses;

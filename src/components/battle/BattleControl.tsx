@@ -169,6 +169,15 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
           {side === 'Registro' && <BattleLog battle={battle} />}
         </aside>
         <div className="order-1 min-w-0 space-y-3 lg:order-none">
+          {battle.status==='active' && availablePokemon.filter((entry) => entry.megaReady).map((entry) =>
+            <div key={entry.key} className={tacticalPanel}>
+              <p className="text-sm">{entry.name} · {entry.megaReady}{entry.megaRequested ? ' · Richiesta del giocatore' : ''}</p>
+              <button type="button" className={tacticalButton} disabled={busy} onClick={() => {
+                if (globalThis.confirm('Confermi il legame e la valutazione del controllo della forma Mega?')) {
+                  void execute('activate_mega',{key:entry.key,bondConfirmed:true});
+                }
+              }}>Megaevolvi · 1 Volontà</button>
+            </div>)}
           <section className={tacticalPanel}>
             <h2 className={tacticTitle}><Swords size={16} /> Azioni in attesa <span className="rounded bg-amber-950 px-1.5 text-amber-200">{Object.values(battle.state.pending).length}</span></h2>
             {!Object.values(battle.state.pending).length && <p className="text-xs text-slate-400">Nessuna richiesta.</p>}
