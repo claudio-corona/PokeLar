@@ -834,6 +834,140 @@ function pokelar_lock_trainer_inventory(PDO $pdo, int $trainerId): void
     }
 }
 
+function pokelar_inventory_assignments(PDO $pdo, int $trainerId): array
+{
+    $query = $pdo->prepare('SELECT p.id,p.name,p.held_inventory_id FROM trainer_pokemon p
+        JOIN trainer_inventory i ON i.id=p.held_inventory_id AND i.trainer_id=p.trainer_id
+        WHERE p.trainer_id=? ORDER BY p.is_reserve,p.slot_number,p.id');
+    $query->execute([$trainerId]);
+    $assigned = [];
+    foreach ($query as $row) {
+        $assigned[(int)$row['held_inventory_id']][] = ['pokemonId'=>(int)$row['id'],'name'=>$row['name']];
+    }
+    return $assigned;
+}
+
+function pokelar_inventory_reserved(PDO $pdo, int $inventoryId, int $exceptPokemon = 0): int
+{
+    $query = $pdo->prepare('SELECT COUNT(*) FROM trainer_pokemon p JOIN trainer_inventory i
+        ON i.id=p.held_inventory_id AND i.trainer_id=p.trainer_id WHERE i.id=? AND p.id<>?');
+    $query->execute([$inventoryId,$exceptPokemon]);
+    return (int)$query->fetchColumn();
+}
+
+function pokelar_inventory_require_free(PDO $pdo, array $item, int $quantity = 1): void
+{
+    if ((int)$item['quantity'] - pokelar_inventory_reserved($pdo,(int)$item['id']) < $quantity) {
+        throw new DomainException('Quantità libera insufficiente: gli esemplari assegnati ai Pokémon restano equipaggiati.',409);
+    }
+}
+
+function pokelar_held_catalog_kind(array $item, array $megaDevices): ?string
+{
+    if (pokelar_mega_device_name((string)$item['name']) ||
+        pokelar_mega_device_name((string)$item['slug']) || in_array((int)$item['id'],$megaDevices,true)) return 'trainerMega';
+    if (pokelar_mega_item_category((string)$item['category'])) return 'megaStone';
+    if (pokelar_is_pokeball($item)) return null;
+    if (pokelar_item_held_profile($item['effect_definitions_json'] ?? null) ||
+        pokelar_battle_berry_rule((string)$item['name']) ||
+        in_array(pokelar_slug((string)$item['category']),['held','held-items','in-battle-held','strumenti-tenuti',
+            'strumenti-da-tenere','type-boosting','berries','bacche','choice','plates','incense'],true)) return 'held';
+    // These base catalog entries are held gear filed under Miscellaneous, including effects handled at the table.
+    if (in_array(pokelar_slug((string)$item['slug']),[
+        'everstone','pietrastante','palloncino','monetamuleto','polverelucente','bendascelta','stolascelta','lentiscelta',
+        'amuleto-chiaro','destincomune','pulsantefuga','evolcondensa','cintura-esperta','fiammasfera','focalnastro',
+        'scarponi-robusti','ferropalla','roccia-di-re','porro','avanzi','assorbisfera','elettropalla','dado-truccato',
+        'fortupugno','metronomo','vigorerba','pesi-allenamento','smorzacolpi','rapidartigli','affilartigli','affilodente',
+        'cartellino-rosso','facilsaglio','bitorzolelmo','visieraprotettiva','viscospina','ossospesso','golaspray',
+        'tossicsfera','ombrello','vulneropolizza','erbachiara','grandelente','zoomlente',
+    ],true)) return 'held';
+    return null;
+}
+
+function pokelar_held_inventory_catalog(PDO $pdo, int $trainerId, int $inventoryId): ?array
+{
+    $held = pokelar_col_exists($pdo,'items','effect_definitions_json') ? 'i.effect_definitions_json' : 'NULL';
+    $query = $pdo->prepare("SELECT i.id,i.name,i.slug,i.category, $held AS effect_definitions_json,ti.quantity
+        FROM trainer_inventory ti".pokelar_item_catalog_join().' WHERE ti.trainer_id=? AND ti.id=? FOR UPDATE');
+    $query->execute([$trainerId,$inventoryId]);
+    $row = $query->fetch();
+    return !empty($row['id']) ? $row : null;
+}
+
+function pokelar_held_change_block(PDO $pdo,array $pokemon): ?string
+{
+    if (!pokelar_table_exists($pdo,'battle_encounters')) return null;
+    $states = $pdo->prepare("SELECT b.state_json FROM battle_encounters b
+        LEFT JOIN battle_memberships m ON b.id=m.battle_id AND m.trainer_id=?
+        WHERE b.status IN ('active','paused') AND (? IS NULL OR m.trainer_id IS NOT NULL)");
+    $states->execute([$pokemon['trainer_id'],$pokemon['trainer_id']]);
+    foreach ($states as $state) {
+        foreach (pokelar_json_decode_array($state['state_json'])['participants'] ?? [] as $member) {
+            if ((int)($member['pokemonId'] ?? 0)===(int)$pokemon['id']) return 'Rimuovi il Pokémon dall’incontro o attendi la fine della lotta.';
+        }
+    }
+    return null;
+}
+
+// Serialize equipment changes with the owner's stock mutations.
+function pokelar_set_held_inventory(PDO $pdo, int $trainerId, int $pokemonId, ?int $inventoryId): void
+{
+    pokelar_lock_trainer_inventory($pdo,$trainerId);
+    $query = $pdo->prepare('SELECT * FROM trainer_pokemon WHERE id=? AND trainer_id=? FOR UPDATE');
+    $query->execute([$pokemonId,$trainerId]);
+    $pokemon = $query->fetch();
+    if (!$pokemon) throw new DomainException('Pokémon non disponibile per questo Allenatore.',404);
+    $catalog = null;
+    if ($inventoryId !== null) {
+        $catalog = pokelar_held_inventory_catalog($pdo,$trainerId,$inventoryId);
+        if (!$catalog || !in_array(pokelar_held_catalog_kind($catalog,pokelar_mega_device_ids($pdo)),['held','megaStone'],true)) {
+            throw new DomainException('Scegli uno strumento tenuto compatibile dalla Borsa.',400);
+        }
+        if ((int)$catalog['quantity'] <= pokelar_inventory_reserved($pdo,$inventoryId,$pokemonId)) {
+            throw new DomainException('Non ci sono esemplari liberi di questo strumento.',409);
+        }
+    }
+    if ($inventoryId === ($pokemon['held_inventory_id'] === null ? null : (int)$pokemon['held_inventory_id']) &&
+        ($catalog['id'] ?? null) == $pokemon['held_item_id'] && ($catalog['name'] ?? null) === $pokemon['held_item_name']) return;
+    if ($reason = pokelar_held_change_block($pdo,$pokemon)) throw new DomainException($reason,409);
+    if ($inventoryId !== null) {
+        $pdo->prepare('UPDATE trainer_inventory SET item_id=? WHERE id=? AND item_id IS NULL')->execute([$catalog['id'],$inventoryId]);
+    }
+    $pdo->prepare('UPDATE trainer_pokemon SET held_item_id=?,held_item_name=?,held_inventory_id=? WHERE id=?')
+        ->execute([$catalog['id'] ?? null,$catalog['name'] ?? null,$inventoryId,$pokemonId]);
+}
+
+function pokelar_held_equipment(PDO $pdo, array $pokemon): ?array
+{
+    if (empty($pokemon['heldItemId']) && empty($pokemon['heldItemName'])) return null;
+    $held = pokelar_col_exists($pdo,'items','effect_definitions_json') ? 'effect_definitions_json' : 'NULL';
+    $use = pokelar_col_exists($pdo,'items','use_profile_json') ? 'use_profile_json' : 'NULL';
+    $query = $pdo->prepare("SELECT id,name,slug,category,description,effect,image_url,is_consumable,
+        $held AS effect_definitions_json,$use AS use_profile_json FROM items
+        WHERE id=? OR (? IS NULL AND name=?) ORDER BY id LIMIT 2");
+    $id = $pokemon['heldItemId'] ?? null;
+    $query->execute([$id,$id,$pokemon['heldItemName'] ?? '']);
+    $rows = $query->fetchAll();
+    $item = count($rows)===1 ? $rows[0] : null;
+    $inventoryId = $pokemon['heldInventoryId'] ?? null;
+    $linked = false;
+    if ($inventoryId !== null) {
+        $link = $pdo->prepare('SELECT quantity FROM trainer_inventory ti'.pokelar_item_catalog_join().'
+            WHERE ti.id=? AND ti.trainer_id=? AND i.id=?');
+        $link->execute([$inventoryId,$pokemon['inventoryOwner'] ?? $pokemon['trainerId'] ?? null,$item['id'] ?? null]);
+        $linked = (int)$link->fetchColumn() >= max(1,pokelar_inventory_reserved($pdo,(int)$inventoryId));
+    }
+    return ['name'=>$item['name'] ?? $pokemon['heldItemName'] ?? 'Strumento tenuto','imageUrl'=>$item['image_url'] ?? null,
+        'description'=>$item['description'] ?? null,'effectText'=>$item['effect'] ?? null,
+        'kind'=>$item ? pokelar_held_catalog_kind($item,pokelar_mega_device_ids($pdo)) : null,
+        'status'=>$inventoryId === null ? 'direct' : ($linked ? 'linked' : 'unverified'),
+        'heldEffects'=>pokelar_item_held_profile($item['effect_definitions_json'] ?? null)['effects'] ?? [],
+        'useProfile'=>$item ? pokelar_item_use_profile($item) : null,
+        'consumable'=>isset($item['is_consumable']) ? (bool)$item['is_consumable'] : null,
+        'berryRule'=>pokelar_battle_berry_rule($item['name'] ?? $pokemon['heldItemName'] ?? null),
+    ];
+}
+
 function pokelar_append_inventory(PDO $pdo, int $trainerId, array $item, int $quantity, string $section, ?array $units = null): void
 {
     $slot = $pdo->prepare('SELECT COALESCE(MAX(slot_index), 0) + 1 FROM trainer_inventory WHERE trainer_id = ? AND section = ?');
@@ -851,7 +985,7 @@ function pokelar_append_inventory(PDO $pdo, int $trainerId, array $item, int $qu
 function pokelar_sync_trainer_inventory(PDO $pdo, int $trainerId, array $borsaItems): void
 {
     pokelar_lock_trainer_inventory($pdo, $trainerId);
-    $existing = $pdo->prepare('SELECT id, section, slot_index FROM trainer_inventory WHERE trainer_id = ?');
+    $existing = $pdo->prepare('SELECT id, item_id, item_name, section, slot_index FROM trainer_inventory WHERE trainer_id = ?');
     $existing->execute([$trainerId]);
     $rows = $existing->fetchAll();
     $byId = array_column($rows, null, 'id');
@@ -859,12 +993,7 @@ function pokelar_sync_trainer_inventory(PDO $pdo, int $trainerId, array $borsaIt
     foreach ($rows as $row) {
         $bySlot[$row['section'] . ':' . $row['slot_index']] = $row;
     }
-    $linked = $pdo->prepare('SELECT DISTINCT held_inventory_id FROM trainer_pokemon WHERE trainer_id=? AND held_inventory_id IS NOT NULL');
-    $linked->execute([$trainerId]);
-    $locked = [];
-    foreach ($linked->fetchAll(PDO::FETCH_COLUMN) as $inventory) {
-        if (pokelar_mega_inventory_locked($pdo,(int)$inventory)) $locked[(int)$inventory] = true;
-    }
+    $assigned = pokelar_inventory_assignments($pdo,$trainerId);
     $kept = [];
     $moveAside = $pdo->prepare('UPDATE trainer_inventory SET slot_index = ? WHERE id = ? AND trainer_id = ?');
     foreach ($rows as $index => $row) {
@@ -908,12 +1037,8 @@ function pokelar_sync_trainer_inventory(PDO $pdo, int $trainerId, array $borsaIt
         $id = (int) ($bi['dbId'] ?? ($bySlot[$sec . ':' . $slotIndex]['id'] ?? 0));
         $id = isset($byId[$id]) && !isset($kept[$id]) ? $id : null;
         if ($id !== null) {
-            if (isset($locked[$id])) {
-                $original = $pdo->prepare('SELECT item_id FROM trainer_inventory WHERE id=?');
-                $original->execute([$id]);
-                if ($qty<1 || (int)$original->fetchColumn()!==(int)$itemId) {
-                    throw new DomainException('La Megapietra resta equipaggiata durante la lotta.',409);
-                }
+            if (isset($assigned[$id]) && ($qty<count($assigned[$id]) || (int)$byId[$id]['item_id']!==(int)$itemId || $byId[$id]['item_name']!==$itemName)) {
+                throw new DomainException('Rimuovi l’assegnazione ai Pokémon prima di ridurre o sostituire lo strumento.',409);
             }
             $kept[$id] = true;
         }
@@ -933,7 +1058,7 @@ function pokelar_sync_trainer_inventory(PDO $pdo, int $trainerId, array $borsaIt
             isset($bi['imageUrl']) ? (string) $bi['imageUrl'] : (isset($bi['spriteUrl']) ? (string) $bi['spriteUrl'] : null),
         ]);
     }
-    if (array_diff_key($locked,$kept)) throw new DomainException('La Megapietra resta equipaggiata durante la lotta.',409);
+    if (array_diff_key($assigned,$kept)) throw new DomainException('Rimuovi l’assegnazione ai Pokémon prima di eliminare lo strumento.',409);
     $pdo->prepare(
         'UPDATE trainer_pokemon p JOIN trainer_inventory i ON i.id = p.held_inventory_id
          SET p.held_inventory_id = NULL, p.held_item_id = NULL, p.held_item_name = NULL
@@ -960,34 +1085,46 @@ function pokelar_sync_trainer_vitals(PDO $pdo, int $trainerId, array $ts): void
 function pokelar_fetch_trainer_inventory(PDO $pdo, int $trainerId): array
 {
     $profile = pokelar_col_exists($pdo,'items','use_profile_json') ? 'i.use_profile_json' : 'NULL';
+    $held = pokelar_col_exists($pdo,'items','effect_definitions_json') ? 'i.effect_definitions_json' : 'NULL';
+    $assigned = pokelar_inventory_assignments($pdo,$trainerId);
+    $devices = pokelar_mega_device_ids($pdo);
     $invStmt = $pdo->prepare(
-        "SELECT ti.*, $profile AS use_profile_json, i.is_consumable,i.category AS catalog_category,i.effect AS catalog_effect, COALESCE(i.default_max_uses,i.healing_units) AS catalog_uses,
+        "SELECT ti.*, i.id AS catalog_id,i.slug AS catalog_slug,i.name AS catalog_name,
+         $held AS effect_definitions_json,$profile AS use_profile_json, i.is_consumable,i.category AS catalog_category,i.effect AS catalog_effect, COALESCE(i.default_max_uses,i.healing_units) AS catalog_uses,
          COALESCE(i.is_stackable, 1) AS is_stackable FROM trainer_inventory ti".pokelar_item_catalog_join().'
          WHERE ti.trainer_id = ? ORDER BY ti.section ASC, ti.slot_index ASC'
     );
     $invStmt->execute([$trainerId]);
-    return array_map(static fn(array $r): array => [
-        'id' => 'db-inv-' . $r['id'],
-        'useProfile' => pokelar_item_use_profile($r),
-        'useAction' => pokelar_item_action((string) ($r['catalog_category'] ?? $r['category'])) ?? 'Usa',
-        'medicine' => $profile !== 'NULL' ? (pokelar_item_dose_medicine(pokelar_item_use_profile($r)) ?? (array_filter(pokelar_item_use_profile($r)['effects'] ?? [],static fn($e)=>!empty($e['requiresRest'])) ? null : pokelar_item_medicine($r['item_name']))) : null,
-        'useRevision' => $profile !== 'NULL' ? pokelar_item_revision($r) : null,
-        'dbId' => (int) $r['id'],
-        'itemId' => $r['item_id'] !== null ? (int) $r['item_id'] : null,
-        'name' => (string) $r['item_name'],
-        'quantity' => (int) $r['quantity'],
-        'section' => (string) $r['section'],
-        'isStackable' => (bool) $r['is_stackable'],
-        'category' => (string) ($r['catalog_category'] ?? $r['category'] ?? 'Strumento'),
-        'description' => (string) ($r['description'] ?? ''),
-        'slotIndex' => (int) $r['slot_index'],
-        'cellLocation' => 'DB #' . $r['slot_index'],
-        'maxUses' => $r['max_uses'] !== null ? (int) $r['max_uses'] : null,
-        'usedCount' => (int) $r['used_count'],
-        'units' => pokelar_json_decode_array($r['units_json'], []),
-        'imageUrl' => $r['image_url'] ?: null,
-        'isFromItemCatalog' => true,
-    ], $invStmt->fetchAll());
+    return array_map(static function (array $r) use ($profile,$assigned,$devices): array {
+        $kind = $r['catalog_id'] ? pokelar_held_catalog_kind(['id'=>$r['catalog_id'],'slug'=>$r['catalog_slug'],
+            'name'=>$r['catalog_name'],'category'=>$r['catalog_category'],'effect_definitions_json'=>$r['effect_definitions_json']],$devices) : null;
+        $equipped = $assigned[$r['id']] ?? [];
+        return [
+            'id' => 'db-inv-' . $r['id'],
+            'equippedTo'=>$equipped,'availableQuantity'=>max(0,(int)$r['quantity']-count($equipped)),
+            'equipmentKind'=>$kind,'consumable'=>isset($r['is_consumable']) ? (bool)$r['is_consumable'] : null,
+            'heldEffects'=>pokelar_item_held_profile($r['effect_definitions_json'])['effects'] ?? [],
+            'useProfile' => pokelar_item_use_profile($r),
+            'useAction' => pokelar_item_action((string) ($r['catalog_category'] ?? $r['category'])) ?? 'Usa',
+            'medicine' => $profile !== 'NULL' ? (pokelar_item_dose_medicine(pokelar_item_use_profile($r)) ?? (array_filter(pokelar_item_use_profile($r)['effects'] ?? [],static fn($e)=>!empty($e['requiresRest'])) ? null : pokelar_item_medicine($r['item_name']))) : null,
+            'useRevision' => $profile !== 'NULL' ? pokelar_item_revision($r) : null,
+            'dbId' => (int) $r['id'],
+            'itemId' => $r['item_id'] !== null ? (int) $r['item_id'] : null,
+            'name' => (string) $r['item_name'],
+            'quantity' => (int) $r['quantity'],
+            'section' => (string) $r['section'],
+            'isStackable' => (bool) $r['is_stackable'],
+            'category' => (string) ($r['catalog_category'] ?? $r['category'] ?? 'Strumento'),
+            'description' => (string) ($r['description'] ?? ''),
+            'slotIndex' => (int) $r['slot_index'],
+            'cellLocation' => 'DB #' . $r['slot_index'],
+            'maxUses' => $r['max_uses'] !== null ? (int) $r['max_uses'] : null,
+            'usedCount' => (int) $r['used_count'],
+            'units' => pokelar_json_decode_array($r['units_json'], []),
+            'imageUrl' => $r['image_url'] ?: null,
+            'isFromItemCatalog' => true,
+        ];
+    }, $invStmt->fetchAll());
 }
 
 function pokelar_prepare_pokemon_abilities(PDO $pdo): PDOStatement
@@ -1181,6 +1318,8 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMas
             'heldItemId' => $pr['held_item_id'] !== null ? (int) $pr['held_item_id'] : null,
             'heldItemName' => $pr['held_item_name'] ?: null,
             'heldInventoryId' => $pr['held_inventory_id'] !== null ? (int) $pr['held_inventory_id'] : null,
+            'heldEquipment' => pokelar_held_equipment($pdo,['heldItemId'=>$pr['held_item_id'],'heldItemName'=>$pr['held_item_name'],
+                'heldInventoryId'=>$pr['held_inventory_id'],'trainerId'=>$trainerId]),
             'stats' => pokelar_json_decode_array($pr['stats_json'], []),
             'attrLimits' => pokelar_json_decode_array($pr['attr_limits_json'] ?? null, []),
             'socialStats' => pokelar_json_decode_array($pr['social_stats_json'] ?? null, []),

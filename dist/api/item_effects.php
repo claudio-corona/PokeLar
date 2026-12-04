@@ -302,6 +302,10 @@ function pokelar_use_item(PDO $pdo, array $actor, array $body): array
                 $medicine = null;
             }
             if (!$item || (!$medicine && !$configured)) throw new DomainException('Strumento configurato non disponibile.');
+            if (pokelar_catalog_mega_equipment($pdo,(int)$item['item_id'],$item['item_name'])) {
+                throw new DomainException('L’equipaggiamento Mega si usa tramite la Progressione e la Megaevoluzione.');
+            }
+            pokelar_inventory_require_free($pdo,$item,count(pokelar_json_decode_array($item['units_json'])) || $medicine ? 1 : $count);
             if (pokelar_item_revision($item) !== ($body['revision'] ?? null)) throw new DomainException('Inventario cambiato. Aggiorna la Borsa.');
             $profile = $medicine ?? $configured;
             if (!$medicine && $pokemon && array_filter($profile['effects'] ?? [],static fn(array $effect): bool => $effect['type']==='hunger')) {

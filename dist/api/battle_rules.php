@@ -224,6 +224,7 @@ function pokelar_battle_resolve_capture(PDO $pdo, array &$state, array $pending,
     if (!$ball || !preg_match('/ball|sfera/iu',(string) $ball['item_name'])) {
         throw new DomainException('La Poké Ball selezionata non è più disponibile.');
     }
+    pokelar_inventory_require_free($pdo,$ball);
     $catalogBall = pokelar_pokeball_catalog_item($pdo,isset($ball['item_id']) ? (int)$ball['item_id'] : null);
     if (!$catalogBall) throw new DomainException('La Poké Ball nell’inventario non è collegata al catalogo.');
     $throw = $pending['roll'] ?? null;
