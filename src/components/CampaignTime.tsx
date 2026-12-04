@@ -20,32 +20,67 @@ function conditionLabel({type,stat,amount,flag}: CampaignEffect['effect']): stri
   return 'Effetto di campagna';
 }
 
-export function TrainerCampaignConditions({effects = [], hunger, campaignHour}: {
+function TrainerCampaignEffectDetails({ row, campaignHour }: { row: CampaignEffect; campaignHour?: number | null }) {
+  const hours = row.expires !== null && campaignHour != null ? Math.max(0, row.expires - campaignHour) : null;
+  return <div className="space-y-0.5 text-cyan-200">
+    <p>Origine · {row.item}</p>
+    {row.effect.type === 'restHealing' && row.effect.amount != null && <p>Cura · {row.effect.amount} PS</p>}
+    {row.expires === null ? (
+      <p>{row.effect.type === 'restHealing' ? 'Scadenza legata alla conferma del riposo' : 'Senza scadenza'}</p>
+    ) : <>
+      {hours !== null && <p>Durata residua · {hours} {hours === 1 ? 'ora' : 'ore'}</p>}
+      <p>Scadenza · {campaignDeadline(row.expires)}</p>
+    </>}
+  </div>;
+}
+
+export function TrainerCampaignConditions({ effects = [], hunger, campaignHour }: {
   effects?: CampaignEffect[];
   hunger?: number | null;
   campaignHour?: number | null;
 }) {
-  return <section aria-labelledby="trainer-conditions" className="space-y-2 text-[10px] font-mono">
-    <div className="flex items-center gap-1 border-b border-slate-800 pb-1">
-      <h3 id="trainer-conditions" className="px-2 py-0.5 rounded bg-cyan-950 text-cyan-300 font-bold border border-cyan-500/40">Condizioni</h3>
-    </div>
-    <ConditionTile label="Sazietà"><SatietyBar hunger={hunger} /></ConditionTile>
-    {effects.length === 0 ? <p className="text-slate-400">Nessuna condizione attiva</p> :
-      <ul className="grid gap-2 sm:grid-cols-2">
-        {effects.map(row => {
-          const hours = row.expires !== null && campaignHour != null ? Math.max(0, row.expires - campaignHour) : null;
-          return <li key={row.id}><ConditionTile label={conditionLabel(row.effect)}>
-            <div className="mt-1 space-y-0.5 text-cyan-200">
-              <p>Origine · {row.item}</p>
-              {row.expires === null ? <p>{row.effect.type === 'restHealing' ? 'Scadenza legata alla conferma del riposo' : 'Senza scadenza'}</p> : <>
-                <p>Durata residua · {hours === null ? 'Non disponibile' : hours === 1 ? '1 ora' : `${hours} ore`}</p>
-                <p>Scadenza · {campaignDeadline(row.expires)}</p>
-              </>}
-            </div>
-          </ConditionTile></li>;
-        })}
-      </ul>}
-  </section>;
+  const protection = effects.filter(row => row.effect.type === 'satiety');
+  const otherEffects = effects.filter(row => row.effect.type !== 'satiety');
+  const sections = [
+    {
+      id: 'trainer-conditions',
+      title: 'Condizioni attive',
+      empty: 'Nessuna condizione attiva',
+      rows: otherEffects.filter(row => row.expires === null),
+    },
+    {
+      id: 'trainer-temporary-effects',
+      title: 'Effetti temporanei',
+      empty: 'Nessun effetto temporaneo',
+      rows: otherEffects.filter(row => row.expires !== null),
+    },
+  ];
+
+  return <div className="space-y-4 font-mono text-[10px]">
+    <section aria-labelledby="trainer-satiety" className="silph-container">
+      <div className="silph-titolo-container">
+        <h3 id="trainer-satiety" className="text-xs font-bold uppercase text-cyan-300">Sazietà</h3>
+      </div>
+      <div><SatietyBar hunger={hunger} /></div>
+      {protection.length > 0 && <div>
+        <h4 className="mb-1 font-bold text-slate-300">{conditionLabel(protection[0].effect)}</h4>
+        <ul className="space-y-2">
+          {protection.map(row => <li key={row.id}><TrainerCampaignEffectDetails row={row} campaignHour={campaignHour} /></li>)}
+        </ul>
+      </div>}
+    </section>
+    {sections.map(({ id, title, empty, rows }) => <section key={id} aria-labelledby={id} className="silph-container">
+      <div className="silph-titolo-container">
+        <h3 id={id} className="text-xs font-bold uppercase text-cyan-300">{title}</h3>
+      </div>
+      {rows.length === 0 ? <p className="text-slate-400">{empty}</p> :
+        <ul className="grid gap-2 sm:grid-cols-2">
+          {rows.map(row => <li key={row.id}><ConditionTile label={conditionLabel(row.effect)}>
+            <div className="mt-1"><TrainerCampaignEffectDetails row={row} campaignHour={campaignHour} /></div>
+          </ConditionTile></li>)}
+        </ul>}
+    </section>)}
+  </div>;
 }
 
 export function SatietyBar({hunger}: {hunger?:number|null}) {

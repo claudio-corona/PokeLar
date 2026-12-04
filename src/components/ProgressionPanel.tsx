@@ -244,7 +244,7 @@ interface ProgressionProps {
   master?: boolean;
   tutorMoves?: { id: number; name: string }[];
   initialMegaForm?: number;
-  onClose: () => void;
+  onClose?: () => void;
   onChanged?: () => void | Promise<void>;
 }
 
@@ -336,12 +336,9 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
   const needsForget = data?.derived.moveLimit == null || known.length >= data.derived.moveLimit;
   const previousOver = known.find((entry) => entry.learning_source === 'over_rank');
   const activeTraining = data?.training?.phase === 'pokemon' || data?.training?.phase === 'trainer';
-  return <div className={`${silphOverlay} z-[65]`}>
-    <section role="dialog" aria-modal="true" aria-label={title} className={`${silphDialogSurface} flex max-h-[92dvh] w-full max-w-4xl flex-col`}
-      onKeyDown={(event) => { if (event.key === 'Escape' && !busy) { event.stopPropagation(); onClose(); } }}>
-      <SilphDialogHeader master={master} icon={TrendingUp} title={title} busy={busy} onClose={onClose} />
-      <div className="min-h-0 space-y-3 overflow-y-auto p-3 sm:p-4">
+  const content = <div className={onClose ? 'min-h-0 space-y-3 overflow-y-auto p-3 sm:p-4' : 'space-y-3'}>
         {status && <p role="status" className="rounded-lg bg-slate-950 p-2 text-amber-200">{status}</p>}
+        {!onClose && !data && !status && <p role="status" className="text-xs text-slate-400">Caricamento…</p>}
         {data && <>
           <div className="flex flex-wrap gap-4 rounded-xl border border-cyan-500/30 bg-cyan-950/30 p-3 font-mono text-sm">
             <span>Rango <strong>{data.rank?.name ?? 'Da verificare'}</strong></span>
@@ -567,7 +564,22 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
             </details>}
           </>}
         </>}
-      </div>
+  </div>;
+
+  if (!onClose) return <section className="silph-container">
+    <div className="silph-titolo-container">
+      <h3 className="flex items-center gap-2 font-mono text-xs font-bold uppercase text-cyan-300">
+        <TrendingUp className="h-4 w-4" />{title}
+      </h3>
+    </div>
+    {content}
+  </section>;
+
+  return <div className={`${silphOverlay} z-[65]`}>
+    <section role="dialog" aria-modal="true" aria-label={title} className={`${silphDialogSurface} flex max-h-[92dvh] w-full max-w-4xl flex-col`}
+      onKeyDown={(event) => { if (event.key === 'Escape' && !busy) { event.stopPropagation(); onClose(); } }}>
+      <SilphDialogHeader master={master} icon={TrendingUp} title={title} busy={busy} onClose={onClose} />
+      {content}
     </section>
   </div>;
 }

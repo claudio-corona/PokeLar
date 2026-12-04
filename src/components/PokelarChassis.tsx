@@ -2574,7 +2574,6 @@ export function PokelarChassis({
                 {/* Sub-view: STATUS ALLENATORE  */}
                 {visibleScreen === 'status' && (
                   <StatusTouchScreen
-                    onOpenProgression={trainerStatus?.id ? () => setProgression({name:trainerStatus.name}) : undefined}
                     onBack={() => setScreenApp('home')}
                     trainerStatus={trainerStatus}
                     onRefresh={onRefreshTrainerStatus}

@@ -10,6 +10,8 @@ Mantieni i layout già approvati quando aggiungi funzionalità. Prima di cambiar
 
 Privilegia informazioni utili e dettagli accessibili al bisogno. Evita righe ridondanti, intestazioni superflue e spazi vuoti. Prima di pubblicare una modifica grafica, apri le viste interessate in un browser su desktop e mobile e confrontale con i riferimenti approvati. Conserva screenshot prima e dopo quando richiesti.
 
+Usa `silph-container` per i contenitori informativi standard e `silph-titolo-container` per le loro intestazioni. Usa `silph-tasto-menu` per i pulsanti dei menu e delle barre di navigazione interne e aggiungi `silph-tasto-menu-attivo` alla scheda selezionata. Usa `silph-tasto-pokelar` per i pulsanti della barra superiore del dispositivo. Ogni classe ha un ruolo specifico. Sceglila in base alla funzione del controllo e conserva la grafica specifica già approvata. Scegli la griglia Tailwind in base al contenuto e alla disposizione responsive richiesta.
+
 1. Usa come riferimento grafico obbligatorio il frontend originale di AI Studio nel commit `3d64c595685c7395dfc43054f5cea2b2e6c8044a`. Se una schermata differisce dal riferimento visivo disponibile, verifica lo storico Git prima di intervenire.
 2. Quando basta adattare il backend, conserva il componente originale e collegalo alle API PHP e a MariaDB.
 3. Mantieni JSX, classi CSS e Tailwind, icone, spaziature, proporzioni, layout, animazioni, navigazione e interazioni originali quando possibile.

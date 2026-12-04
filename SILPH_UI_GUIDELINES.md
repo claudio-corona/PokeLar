@@ -16,6 +16,20 @@ Console Master, PokéLar dei giocatori e Battle Organizer condividono l’identi
 | [Tema condiviso](src/components/silphTheme.ts) | Riusa le superfici, le intestazioni e i contenitori SILPH. `silphAction`, `silphSecondary`, `silphClose` e `silphRadioAction` mantengono le rispettive gerarchie. Usa `silphCompactAction` dove il controllo è già compatto e `silphMasterAction` per i comandi compatti della Console Master. |
 | [Dialoghi SILPH](src/components/SilphTransferDialog.tsx) | Riusa `SilphDialogHeader` e `SilphDialog` per intestazione, chiusura e gestione del focus. Per una conferma di trasferimento usa `SilphTransferDialog` e, per la scelta della destinazione, `SilphTransferChoice`. |
 
+## Classi CSS standard
+
+| Classe | Funzione |
+| --- | --- |
+| `silph-container` | Contenitore informativo standard. |
+| `silph-titolo-container` | Intestazione interna di un contenitore informativo. |
+| `silph-tasto-menu` | Pulsante dei menu, delle intestazioni e delle barre di navigazione interne. |
+| `silph-tasto-menu-attivo` | Variante da aggiungere a `silph-tasto-menu` per la scheda selezionata. Cambia sfondo, colore del testo e colore del bordo. |
+| `silph-tasto-pokelar` | Pulsante della barra superiore del dispositivo fisico PokéLar. |
+
+Usa ciascuna classe nel proprio ruolo. La funzione dell’elemento determina la classe da applicare. Conserva la grafica specifica già approvata, inclusi i pannelli HP e WILL. Estendi l’applicazione delle classi alle altre schermate quando richiesto.
+
+Scegli le griglie Tailwind in funzione del numero di elementi e della disposizione responsive. Per le categorie di skill, usa `grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 text-xs font-mono`. Per i pannelli degli attributi e delle statistiche sociali, usa `grid grid-cols-1 md:grid-cols-2 gap-3.5`.
+
 ## Riutilizzo e verifica
 
 1. Prima di introdurre un componente grafico, cerca un equivalente nel DEX, nello Status Allenatore, nella Borsa e nel tema condiviso. Se esiste già con la stessa funzione, riusalo. Se è locale, estrailo mantenendo aspetto, stati e interazioni nel modulo di origine.

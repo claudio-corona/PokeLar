@@ -1,7 +1,8 @@
-import {TrainerCampaignConditions} from '../CampaignTime';
-import { silphDialogSurface, silphOverlay, silphCompactAction } from '../silphTheme';
+import { TrainerCampaignConditions } from '../CampaignTime';
+import { ProgressionPanel } from '../ProgressionPanel';
+import { silphDialogSurface, silphOverlay } from '../silphTheme';
 import { trainerSkillEntries } from '../../data/pokeroleSkills';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { 
   Heart, 
   Sparkles, 
@@ -21,13 +22,12 @@ import {
   Compass,
   Users,
   BookOpen,
-  Lock,
-  ShieldAlert
+  Lock
 } from 'lucide-react';
 import { pokelarAudio } from '../../utils/audio';
 import { updateMyTrainerVitalsInDb, uploadPlayerAvatar, resetPlayerAvatar } from '../../services/cloudDbClient';
 import { getBackendSessionToken } from '../../services/googleAuth';
-import type { TrainerStatus, TrainerSkillEntry } from '../../types/pokelar';
+import type { TrainerStatus } from '../../types/pokelar';
 
 interface StatusTouchScreenProps {
   onBack: () => void;
@@ -35,9 +35,15 @@ interface StatusTouchScreenProps {
 
   onRefresh?: () => Promise<void> | void;
   onLaunchCustomDice?: (actionName: string, diceCount: number, moduleId?: string) => void;
-
-  onOpenProgression?: () => void;
 }
+
+const statusTabs = [
+  { id: 'stats', label: 'Statistiche & Skill' },
+  { id: 'conditions', label: 'Condizioni' },
+  { id: 'progression', label: 'Progressione' },
+] as const;
+
+type StatusTab = typeof statusTabs[number]['id'];
 
 const PRESET_AVATARS = [
   { name: 'Red', url: 'https://play.pokemonshowdown.com/sprites/trainers/red.png' },
@@ -59,10 +65,18 @@ export function StatusTouchScreen({
   trainerStatus,
 
   onRefresh,
-  onLaunchCustomDice,
-
-  onOpenProgression
+  onLaunchCustomDice
 }: StatusTouchScreenProps) {
+  const [activeTab, setActiveTab] = useState<StatusTab>('stats');
+  const [progressionOpened, setProgressionOpened] = useState(false);
+  const tabList = useRef<HTMLDivElement>(null);
+
+  const selectTab = (tab: StatusTab) => {
+    pokelarAudio.playClick();
+    setActiveTab(tab);
+    if (tab === 'progression') setProgressionOpened(true);
+  };
+
   // Local state for optimistic editing of HP and WILL
   const [hp, setHp] = useState<number>(trainerStatus?.hpCurrent ?? 0);
   const [hpMax, setHpMax] = useState<number>(trainerStatus?.hpMax ?? 0);
@@ -214,15 +228,14 @@ export function StatusTouchScreen({
         </div>
 
         <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-          {onOpenProgression && <button type="button" className={silphCompactAction}
-            onClick={onOpenProgression}>Progressione{Object.values(trainerStatus?.pendingProgression ?? {}).some(Boolean) && ' · Punti da distribuire'}</button>}
           {/* Riepilogo Button */}
           <button
             onClick={() => {
               pokelarAudio.playClick();
               setShowInspectorModal(true);
             }}
-            className="p-1 rounded bg-slate-900 text-cyan-300 hover:text-cyan-200 border border-slate-800 hover:border-cyan-500/40 text-[10px] flex items-center gap-1 font-mono transition-colors cursor-pointer"
+            className="silph-tasto-menu"
+            aria-label="Riepilogo"
             title="Visualizza riepilogo parametri TRNR"
           >
             <Search className="w-3 h-3 text-cyan-400" />
@@ -246,7 +259,8 @@ export function StatusTouchScreen({
                 }
               }}
               disabled={isSyncing}
-              className="p-1 rounded bg-slate-900 text-cyan-400 hover:text-cyan-300 border border-slate-800 hover:border-cyan-500/40 text-[10px] flex items-center gap-1 font-mono transition-colors disabled:opacity-50 cursor-pointer"
+              className="silph-tasto-menu disabled:opacity-50"
+              aria-label="Aggiorna"
               title="Ricarica da MariaDB"
             >
               <RotateCw className={`w-3 h-3 ${isSyncing ? 'animate-spin' : ''}`} />
@@ -259,7 +273,7 @@ export function StatusTouchScreen({
               pokelarAudio.playClick();
               onBack();
             }}
-            className="p-1 rounded bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-800 text-[10px] flex items-center gap-1 font-mono transition-colors cursor-pointer"
+            className="silph-tasto-menu"
           >
             <ArrowLeft className="w-3 h-3" />
             <span>Indietro</span>
@@ -502,14 +516,51 @@ export function StatusTouchScreen({
         </div>
       </div>
 
-      <TrainerCampaignConditions effects={trainerStatus?.campaignEffects} hunger={trainerStatus?.hungerPercent}
-        campaignHour={trainerStatus?.campaignHour} />
+      <div ref={tabList} role="tablist" aria-label="Schede Status Allenatore" className="grid w-fit max-w-[min(95%,18rem)] grid-cols-3 gap-1 sm:max-w-[min(95%,21rem)]">
+        {statusTabs.map(({ id, label }, index) => (
+          <button
+            key={id}
+            type="button"
+            id={`trainer-status-tab-${id}`}
+            role="tab"
+            aria-controls={`trainer-status-panel-${id}`}
+            aria-selected={activeTab === id}
+            tabIndex={activeTab === id ? 0 : -1}
+            className={`silph-tasto-menu justify-center text-center${activeTab === id ? ' silph-tasto-menu-attivo' : ''}`}
+            onClick={() => selectTab(id)}
+            onKeyDown={(event) => {
+              const last = statusTabs.length - 1;
+              const destinations: Record<string, number> = {
+                ArrowLeft: index === 0 ? last : index - 1,
+                ArrowRight: index === last ? 0 : index + 1,
+                Home: 0,
+                End: last,
+              };
+              const nextIndex = destinations[event.key];
+              const next = statusTabs[nextIndex];
+              if (!next) return;
+              event.preventDefault();
+              selectTab(next.id);
+              tabList.current?.querySelectorAll('button')[nextIndex]?.focus();
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
 
+      <div
+        id="trainer-status-panel-stats"
+        role="tabpanel"
+        aria-labelledby="trainer-status-tab-stats"
+        hidden={activeTab !== 'stats'}
+        className="space-y-4"
+      >
       {/* PRIMARY ATTRIBUTES & SOCIAL STATS */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
         {/* Attributi Primari (STR, DEX, VIT, INS) */}
-        <div className="p-3.5 rounded-xl bg-slate-950/90 border border-slate-800 space-y-2.5">
-          <div className="flex items-center justify-between border-b border-slate-800 pb-1.5">
+        <div className="silph-container">
+          <div className="silph-titolo-container">
             <span className="text-xs font-mono text-cyan-400 uppercase font-semibold flex items-center gap-1.5">
               <Zap className="w-3.5 h-3.5 text-cyan-400" />
               <span>Attributi Primari Allenatore</span>
@@ -553,8 +604,8 @@ export function StatusTouchScreen({
         </div>
 
         {/* Statistiche Sociali (TOU, COO, BEA, CUT, CLE) */}
-        <div className="p-3.5 rounded-xl bg-slate-950/90 border border-slate-800 space-y-2.5">
-          <div className="flex items-center justify-between border-b border-slate-800 pb-1.5">
+        <div className="silph-container">
+          <div className="silph-titolo-container">
             <span className="text-xs font-mono text-amber-400 uppercase font-semibold flex items-center gap-1.5">
               <Award className="w-3.5 h-3.5 text-amber-400" />
               <span>Statistiche Sociali (Contest)</span>
@@ -600,8 +651,8 @@ export function StatusTouchScreen({
       </div>
 
       {/* 5 CATEGORIE DI SKILL ALLENATORE: FIGHT, SURVIVE, SOCIAL, KNOW, EXTRA */}
-      <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-3.5 shadow-sm">
-        <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+      <div className="silph-container">
+        <div className="silph-titolo-container">
           <div className="flex items-center gap-2">
             <BrainCircuit className="w-4 h-4 text-emerald-400" />
             <h4 className="text-xs font-bold text-slate-100 font-mono uppercase tracking-wider flex items-center gap-2">
@@ -807,6 +858,30 @@ export function StatusTouchScreen({
             )}
           </div>
         </div>
+      </div>
+      </div>
+
+      <div
+        id="trainer-status-panel-conditions"
+        role="tabpanel"
+        aria-labelledby="trainer-status-tab-conditions"
+        hidden={activeTab !== 'conditions'}
+        tabIndex={0}
+      >
+        <TrainerCampaignConditions effects={trainerStatus?.campaignEffects} hunger={trainerStatus?.hungerPercent}
+          campaignHour={trainerStatus?.campaignHour} />
+      </div>
+
+      <div
+        id="trainer-status-panel-progression"
+        role="tabpanel"
+        aria-labelledby="trainer-status-tab-progression"
+        hidden={activeTab !== 'progression'}
+        tabIndex={0}
+      >
+        {progressionOpened && (trainerStatus?.id
+          ? <ProgressionPanel key={trainerStatus.id} title={`Progressione · ${trainerStatus.name}`} onChanged={onRefresh} />
+          : <p className="silph-container text-xs text-slate-400">Scheda allenatore non disponibile.</p>)}
       </div>
       </>
       )}
