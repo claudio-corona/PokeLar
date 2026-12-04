@@ -1,7 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import { BorsaTouchScreen } from '../src/components/touchscreen/BorsaTouchScreen';
 import { googleSignIn } from '../src/services/googleAuth';
-import type { BorsaItem, PotionUnit } from '../src/types/pokelar';
+import type { BorsaItem, ItemCatalogEntry, PotionUnit } from '../src/types/pokelar';
 
 function medicine(id: number, name: string, capacity: number, units?: PotionUnit[], usedCount = 0): BorsaItem {
   return {
@@ -11,7 +11,7 @@ function medicine(id: number, name: string, capacity: number, units?: PotionUnit
   };
 }
 
-const itemCatalog = [];
+const itemCatalog: ItemCatalogEntry[] = [];
 const items = [
   medicine(1, 'Pozione', 2, [{ unitIndex: 1, maxUses: 2, usedCount: 1 }, { unitIndex: 2, maxUses: 2, usedCount: 0 }]),
   medicine(2, 'Superpozione', 4, undefined, 2),
