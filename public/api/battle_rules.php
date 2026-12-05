@@ -874,7 +874,7 @@ function pokelar_battle_healing_rule(string $itemName): array
         'sveglia','antisoporifero', 'risveglio' => ['conditions'=>['sleep']],
         'antiscottatura', 'antiscottature' => ['conditions'=>['burn','majorBurn','severeBurn']],
         'cura-totale', 'polvocura' => ['conditions'=>POKELAR_V6_AILMENTS],
-        'pozione-max', 'ricarica-totale' => ['full'=>true,'conditions'=>pokelar_slug($itemName) === 'ricarica-totale' ? POKELAR_V6_AILMENTS : [],'unofficial'=>true],
+        'pozione-max', 'ricarica-totale' => ['full'=>true,'blocksCampaignHealing'=>true,'conditions'=>pokelar_slug($itemName) === 'ricarica-totale' ? POKELAR_V6_AILMENTS : [],'unofficial'=>true],
         'revitalizzante' => ['revive'=>true],
         'revitalizzante-max' => ['revive'=>true,'full'=>true],
         'pozione', 'superpozione','iperpozione','super-pozione', 'iper-pozione', 'radicenergia', 'rimedio', 'preparato' => ['healingUnits'=>true],

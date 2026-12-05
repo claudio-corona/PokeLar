@@ -58,6 +58,7 @@ function pokelar_battle_recycle_event(PDO $pdo,array &$state,array $source,array
     if (empty($recipient['active']) || empty($recipient['pokemonId']) || $recipient['team']!==$source['team']) return null;
     $card = pokelar_battle_card($pdo,$state,$recipient['pokemonId']) ?? [];
     if (($card['hpCurrent'] ?? 0)<=0) return null;
+    $block = null;
     if (isset($event['berryRule'])) {
         if (pokelar_battle_held_berry_blocked($pdo,$state,$recipient) || !pokelar_battle_held_effects_allowed($pdo,$card)) return null;
         $hp = $event['berryRule']['hp'] ?? 0;
@@ -73,13 +74,34 @@ function pokelar_battle_recycle_event(PDO $pdo,array &$state,array $source,array
     } elseif (isset($event['medicineRule'])) {
         $medicine = $event['medicineRule'];
         if (!empty($medicine['full'])) {
+            $locks = $medicine['blocksCampaignHealing'] ??
+                (pokelar_battle_healing_rule($event['name'])['blocksCampaignHealing'] ?? false);
+            if ($locks) {
+                $hour = pokelar_campaign_require_healing_day(pokelar_campaign_lock($pdo));
+                $trainer = $source['trainerId'] ?? $event['usingTrainerId'] ?? $recipient['trainerId'] ?? null;
+                if ($trainer === null && isset($event['inventoryId'])) {
+                    $owner = $pdo->prepare('SELECT trainer_id FROM trainer_inventory WHERE id=?');
+                    $owner->execute([$event['inventoryId']]);
+                    $trainer = $owner->fetchColumn() ?: null;
+                }
+                if ($trainer === null) throw new DomainException('Risolvi il riuso della cura completa con il Master.');
+            }
             $missing = max(0,$card['hpMax']-$card['hpCurrent']);
-            if ($missing) pokelar_battle_apply_hp($pdo,$recipient['pokemonId'],$missing,$state);
-            $state['healing'][$recipient['key']] = max(3,$state['healing'][$recipient['key']] ?? 0);
+            if ($missing) {
+                $applied = pokelar_battle_apply_hp($pdo,$recipient['pokemonId'],$missing,$state);
+                if ($applied['delta']>0) $state['healing'][$recipient['key']] = max(3,$state['healing'][$recipient['key']] ?? 0);
+            }
+            if ($locks) {
+                $request = substr(hash('sha256',implode(':',['recycle',$state['sceneBattleId'] ?? 0,$state['round'],
+                    $source['pokemonId'],$id,$state['recycleUses'][$source['pokemonId']] ?? 0])),0,36);
+                $block = pokelar_campaign_record_heal_block($pdo,(int)$trainer,$recipient['pokemonId'],
+                    ['item_id'=>$event['itemId'] ?? null,'item_name'=>$event['name']],$request,$hour);
+            }
         }
+        $cures = $medicine['conditions'] ?? (!empty($medicine['allConditions']) ? POKELAR_V6_AILMENTS : []);
         foreach (pokelar_battle_statuses($card['statusCondition']) as $condition) {
             $kind = pokelar_battle_status_key($condition);
-            if (!empty($medicine['allConditions']) || in_array($kind,$medicine['conditions'] ?? [],true)) {
+            if (in_array($kind,$cures,true)) {
                 pokelar_battle_remove_condition($pdo,$state,$recipient,$card,$kind);
                 $card = pokelar_battle_card($pdo,$state,$recipient['pokemonId']);
             }
@@ -96,7 +118,7 @@ function pokelar_battle_recycle_event(PDO $pdo,array &$state,array $source,array
     $state['itemHistory'][$id]['recycled'] = true;
     $state['recycleUses'][$source['pokemonId']] = ($state['recycleUses'][$source['pokemonId']] ?? 0)+1;
     pokelar_battle_item_event($state,$source,$recipient,$event['name'],'reused',$event['quantity'],['originalEvent'=>$event['id']]);
-    return 'Riciclo · '.$event['name'];
+    return 'Riciclo · '.$event['name'].($block === null ? '' : ' · '.pokelar_campaign_heal_block_message($block));
 }
 
 function pokelar_battle_tea_preview(PDO $pdo,array $state,array $targets): array

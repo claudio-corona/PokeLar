@@ -3221,7 +3221,7 @@ function pokelar_battle_resolve_action(PDO $pdo, array &$state, array $body, str
     if ((!empty($body['consume']) || ($decision === 'confirm' && $usedRule)) && isset($pending['inventoryId'])) {
         $units = $usedRule && empty($usedRule['healingUnits']) ? 1 : $pending['quantity'];
         if (($pending['kind'] ?? '')==='item' && $source && $victim) {
-            $extra = ['inventoryId'=>$stockRow['id']];
+            $extra = ['inventoryId'=>$stockRow['id'],'itemId'=>$stockRow['item_id'],'usingTrainerId'=>$pending['trainerId']];
             if (($medicine['kind'] ?? '')==='potion') $extra['potionUnits'] = $units;
             elseif (!empty($usedRule['full']) || !empty($usedRule['conditions']) || !empty($usedRule['allConditions'])) $extra['medicineRule'] = $usedRule;
             pokelar_battle_item_event($state,$source,$victim,$itemName,'used',$units,$extra);

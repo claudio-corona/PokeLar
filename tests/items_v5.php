@@ -351,3 +351,13 @@ expect(stock(315)===1,'Il colpo neutro non innesca Vulneropolizza');
 pokelar_battle_apply_hp($pdo,22,-1,$state,true,false,false,0,1);
 expect(stock(315)===0 && stock(316)===1,'Trasferimento temporaneo: consumo dell’esemplare di origine');
 echo "PASS Impaccio, efficacia neutra ed esemplare trasferito\n";
+
+$pdo->exec("UPDATE trainer_pokemon SET hp_current=1,status_condition='Avvelenamento, Confusione' WHERE id=22");
+$state = fresh();
+$state['sceneBattleId'] = 2;
+$state['itemHistory'][0] = ['id'=>0,'round'=>1,'team'=>'B','name'=>'Ricarica Totale','outcome'=>'used','quantity'=>1,
+    'medicineRule'=>['full'=>true,'allConditions'=>true],'usingTrainerId'=>2];
+$message = pokelar_battle_recycle_event($pdo,$state,$members['a'],['recycleEvent'=>'0']);
+expect(str_contains($message ?? '','Cure bloccate fino al giorno 2.') && pokelar_campaign_heal_block($pdo,22)===48,'Riciclo di cura completa registra lo stesso blocco');
+expect(in_array('confusion',status_keys($pdo,22),true) && !in_array('poison',status_keys($pdo,22),true),'Ricevuta pre-v5 non rimuove condizioni volatili');
+echo "PASS Riciclo di cure complete e ricevute pre-v5\n";
