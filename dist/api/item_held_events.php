@@ -10,7 +10,7 @@ function pokelar_item_extended_held_valid(array $effect): bool
         $valid=true;
         foreach ($template as $key=>$expected) {
             $value=$effect[$key];
-            if (in_array($key,['maxPerRound','minDamage'],true)) $valid=$valid && $value===$expected;
+            if (in_array($effect['kind'],['surviveMoveKO','afterSoundMoveStat','onSuperEffectiveHitStats'],true) || in_array($key,['maxPerRound','minDamage','remainingHp'],true)) $valid=$valid && $value===$expected;
             elseif (is_int($expected)) $valid=$valid && is_int($value) && abs($value)<=100 && ($expected<0 ? $value<0 : $value>0);
             else $valid=$valid && $value===$expected;
         }
@@ -287,4 +287,40 @@ function pokelar_item_queue_switch(PDO $pdo,array &$state,array $holder,array $c
     $state['heldTriggers'][$token]=$state['round'];
     $state['combatEffects'][$member['key']]['escapeOptions']=$options;
     return $card['heldItemName'].' · scegli il sostituto';
+}
+
+function pokelar_item_entry_condition(PDO $pdo,array &$state,array $member,array $card): ?string
+{
+    $statuses = array_map('pokelar_battle_status_key',pokelar_battle_statuses($card['statusCondition']));
+    foreach ($card['_heldEffects'] ?? [] as $effect) {
+        if ($effect['kind'] !== 'entryCondition') continue;
+        $condition = $effect['condition'];
+        $family = $condition === 'burn' ? ['burn','majorBurn','severeBurn'] : ['poison','toxic'];
+        // A later entry can restore a cured condition, but must never increase its severity.
+        if (array_intersect($statuses,$family) || pokelar_battle_team_protected($pdo,$state,$member,'flower-veil','fiorvelo')) continue;
+        if (pokelar_battle_ability_condition($pdo,$state,$member,$member,$card,0,[$condition],$card['heldItemName'])) {
+            $state['heldV5Activations'][$member['pokemonId']]['entryCondition'] = $card['heldItemName'];
+            return $card['heldItemName'].' · '.POKELAR_BATTLE_CONDITIONS[$condition][0];
+        }
+    }
+    return null;
+}
+
+function pokelar_item_v5_trigger(PDO $pdo,array &$state,array $member,array $card,string $kind): ?string
+{
+    $id = $member['pokemonId'];
+    if (isset($state['heldV5Activations'][$id][$kind])) return null;
+    foreach ($card['_heldEffects'] ?? [] as $effect) {
+        if ($effect['kind'] !== $kind) continue;
+        $item = pokelar_battle_held_item($card);
+        if (!$item) return null;
+        $stats = $effect['stats'] ?? (isset($effect['stat']) ? [$effect['stat']] : []);
+        foreach ($stats as $stat) {
+            pokelar_battle_apply_trait($state,$member,$card,$stat,$effect['amount'],$item['heldItemName'],false);
+        }
+        $state['heldV5Activations'][$id][$kind] = $item['heldItemName'];
+        pokelar_battle_consume_equipped_berry($pdo,$state,$member,$card,$item);
+        return $item['heldItemName'];
+    }
+    return null;
 }

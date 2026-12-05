@@ -86,13 +86,14 @@ function pokelar_battle_attack_effect(array $move, array $target, array $attacke
     if ($type==='ground' && (!empty($target['_battleGravity']) || !empty($target['_battleGrounded']) || $bypass==='type')) {
         $types=implode('/',array_filter(preg_split('/[\s\/,;|]+/u',$types),static fn(string $name): bool=>pokelar_type_key($name)!=='flying'));
     }
+    $ignoreChartImmunities = pokelar_item_held_bonus($target,'removeTypeImmunities',$move,$rules)>0;
     $modifier = pokelar_type_modifier((string) ($move['type'] ?? ''),$types,
-        $target['battleProfile']['typeOverrides'] ?? []);
+        $target['battleProfile']['typeOverrides'] ?? [],true,$ignoreChartImmunities);
     foreach(pokelar_battle_mechanics($rules,'ongoingDamage') as $timed) if($modifier!==null && !empty($timed['directTypeRule'])) {
         foreach($timed['directTypeRule']['types'] as $targetType) if(pokelar_battle_has_type($target,$targetType)) {$modifier=1;break;}
     }
     if (($rules['slug'] ?? '')==='flying-press') {
-        $second=pokelar_type_modifier('flying',$types,$target['battleProfile']['typeOverrides'] ?? []);
+        $second=pokelar_type_modifier('flying',$types,$target['battleProfile']['typeOverrides'] ?? [],true,$ignoreChartImmunities);
         $modifier=$modifier===null || $second===null ? null : max(-2,min(2,$modifier+$second));
     }
     if ($modifier===null && !empty($move['closeoutIdentified']) &&
@@ -111,14 +112,14 @@ function pokelar_battle_attack_effect(array $move, array $target, array $attacke
         } else {
             $types = preg_split('/[\s\/,;|]+/u',(string) $target['types'],-1,PREG_SPLIT_NO_EMPTY);
             $other = array_filter($types,static fn(string $name): bool => pokelar_type_key($name) !== 'ghost');
-            $modifier = pokelar_type_modifier($type,implode('/',$other),$target['battleProfile']['typeOverrides'] ?? []);
+            $modifier = pokelar_type_modifier($type,implode('/',$other),$target['battleProfile']['typeOverrides'] ?? [],true,$ignoreChartImmunities);
         }
     }
     if ($modifier===null && $bypass==='type') $modifier=0;
     if ($modifier!==null && $type==='fire' && !empty($target['_battleFireWeakness'])) $modifier=max(1,$modifier);
     if ($modifier!==null && pokelar_battle_closeout_mode($rules,'closeoutHit')==='freezeDry' && pokelar_battle_has_type($target,'water')) {
         $other=array_diff(pokelar_battle_type_list($types),['water']);
-        $modifier=min(2,1+(pokelar_type_modifier('ice',implode('/',$other)) ?? 0));
+        $modifier=min(2,1+(pokelar_type_modifier('ice',implode('/',$other),[],true,$ignoreChartImmunities) ?? 0));
     }
     if ($modifier!==null && pokelar_battle_closeout_mode($rules,'closeoutPool')==='superEffective') $modifier=max(1,$modifier);
     $remove=$roostGround || pokelar_item_held_bonus($target,'removeTypeImmunity',$move,$rules)>0;
@@ -1002,6 +1003,8 @@ function pokelar_battle_entry_abilities(PDO $pdo, array &$state, array $previous
         }
         unset($record);
         if (!empty($previousParticipants[$key]['active'])) continue;
+        $itemCondition = pokelar_item_entry_condition($pdo,$state,$participant,$pokemon);
+        if ($itemCondition !== null) $results[] = $participant['name'].' · '.$itemCondition;
         pokelar_battle_entry_identity_choices($pdo,$state,$participant,$pokemon);
         if (pokelar_battle_has_ability($pokemon,'gluttony','voracita')) {
             $state['combatEffects'][$key]['gluttonyOptions'] =
@@ -1568,7 +1571,7 @@ function pokelar_battle_choose_ability(PDO $pdo, array &$state, array $participa
             $profile['battlePersistentForm'] = $override;
             pokelar_battle_store_ability_profile($pdo,$pokemon['dbId'],$profile);
             $new = pokelar_battle_card($pdo,$state,$pokemon['dbId']);
-            $pdo->prepare('UPDATE trainer_pokemon SET hp_current=? WHERE id=?')->execute([$new['hpMax'],$pokemon['dbId']]);
+            $pdo->prepare('UPDATE trainer_pokemon SET hp_current=? WHERE id=?')->execute([pokelar_battle_form_restore_hp($pdo,$pokemon,$new),$pokemon['dbId']]);
             $record['coreApplied'] = true;
             break;
         case 'power-of-alchemy':
@@ -1842,7 +1845,7 @@ function pokelar_battle_set_form(PDO $pdo, array &$state, array $participant, ar
     if ($restore) {
         pokelar_battle_apply_status($pdo,$state,$participant['key'],$new,'Sano');
         $pdo->prepare('UPDATE trainer_pokemon SET hp_current=?,will_current=? WHERE id=?')
-            ->execute([$new['hpMax'],$new['willMax'],$id]);
+            ->execute([pokelar_battle_form_restore_hp($pdo,$pokemon,$new),$new['willMax'],$id]);
         $state['will'][$participant['key']]['spentLast'] = false;
     }
     return true;
@@ -1933,7 +1936,7 @@ function pokelar_battle_arrive_school(PDO $pdo, array &$state, array $participan
     $rank = pokelar_rank_index($pokemon['rank']);
     if ($rank === null || !pokelar_battle_set_form($pdo,$state,$participant,$pokemon,'wishiwashi-school',false,POKELAR_RANKS[min(7,$rank+2)]['name'])) return false;
     $new = pokelar_battle_card($pdo,$state,$pokemon['dbId']);
-    $pdo->prepare('UPDATE trainer_pokemon SET hp_current=? WHERE id=?')->execute([$new['hpMax'],$pokemon['dbId']]);
+    $pdo->prepare('UPDATE trainer_pokemon SET hp_current=? WHERE id=?')->execute([pokelar_battle_form_restore_hp($pdo,$pokemon,$new),$pokemon['dbId']]);
     unset($state['combatEffects'][$participant['key']]['schoolingDue'],$state['combatEffects'][$participant['key']]['schoolingCancelled']);
     return true;
 }
@@ -2050,7 +2053,7 @@ function pokelar_battle_card(PDO $pdo, array $state, int $id): ?array
     }
     $pokemon['_battleGrassTerrain']=pokelar_battle_terrain_type($state)==='grass';
     $pokemon['_battleChanceDice']=pokelar_battle_field_has($state,'chanceDice') ? 2 : 0;
-    $pokemon['_battleMagicRoom'] = pokelar_battle_field_has($state,'itemRestriction');
+    $pokemon['_battleMagicRoom'] = pokelar_battle_item_restricted($state,['pokemonId'=>$id]);
     if (isset($state['moveTypeChanges'][$id])) $pokemon=pokelar_battle_combat_type($state,$memberKey,$pokemon);
     return pokelar_item_held_card($pdo,pokelar_battle_closeout_card($state,$pokemon),$state);
 }

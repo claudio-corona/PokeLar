@@ -489,6 +489,15 @@ if ($method === 'PATCH' && preg_match('#^/trainers/me/pokemon/(\d+)/vitals$#', $
         $will = (int) $row['will_current'];
         if (array_key_exists('hpCurrent', $b) || isset($b['hpDelta'])) {
             $hp = max(0, min($hpMax, isset($b['hpDelta']) ? min($hp, $hpMax) + $b['hpDelta'] : (int) $b['hpCurrent']));
+            if ($hp > (int)$row['hp_current'] && ($block = pokelar_campaign_heal_block($pdo,$tpId)) !== null) {
+                if (($user['role'] ?? '') !== 'master') throw new DomainException(pokelar_campaign_heal_block_message($block),409);
+                $healingOverride = 'Forzatura del Master · '.pokelar_campaign_heal_block_message($block);
+            }
+
+        }
+        if (($hp > 0) !== ((int)$row['hp_current'] > 0) &&
+            isset(pokelar_json_decode_array($row['battle_profile_json'] ?? null)['potionStabilization'])) {
+            pokelar_clear_potion_stabilization($pdo,$tpId);
         }
         if (array_key_exists('willCurrent', $b) || isset($b['willDelta'])) {
             $will = max(0, min($willMax, isset($b['willDelta']) ? min($will, $willMax) + $b['willDelta'] : (int) $b['willCurrent']));
@@ -511,7 +520,7 @@ if ($method === 'PATCH' && preg_match('#^/trainers/me/pokemon/(\d+)/vitals$#', $
         ]);
         $pdo->commit();
         pokelar_json(200, ['ok' => true, 'hpCurrent' => max(0, min($hpMax, $hp)), 'hpMax' => $hpMax,
-            'willCurrent' => max(0, min($willMax, $will)), 'willMax' => $willMax]);
+            'willCurrent' => max(0, min($willMax, $will)), 'willMax' => $willMax, 'healingOverride' => $healingOverride ?? null]);
     } catch (DomainException $error) {
         if ($pdo->inTransaction()) $pdo->rollBack();
         pokelar_json(in_array($error->getCode(),[400,404,409],true) ? $error->getCode() : 400,['ok'=>false,'error'=>$error->getMessage()]);
