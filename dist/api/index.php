@@ -866,12 +866,7 @@ if ($method === 'POST' && preg_match('#^/archive/(\d+)/copy$#', $route, $m)) {
 if (in_array($method, ['GET', 'POST'], true) && $route === '/rocket/terminal') {
     $user = pokelar_require_auth($pdo, $cfg);
     $trainerId = (int) ($user['trainer_id'] ?? 0);
-    $accessSql = "SELECT 1 FROM trainer_modules tm JOIN trainers t ON t.id = tm.trainer_id
-         JOIN module_definitions md ON md.module_id = 'ROCKET' AND md.is_enabled = 1
-         WHERE tm.trainer_id = ? AND t.is_archived = 0 AND tm.module_id IN ('ROCKET', 'NERO') AND tm.is_unlocked = 1 LIMIT 1";
-    $access = $pdo->prepare($accessSql);
-    $access->execute([$trainerId]);
-    if (!$access->fetchColumn()) {
+    if (!pokelar_can_access_rocket($pdo,$trainerId)) {
         pokelar_json(403, ['ok' => false, 'error' => 'Il Modulo Nero non è disponibile per questo allenatore.']);
     }
     if ($method === 'GET') {
