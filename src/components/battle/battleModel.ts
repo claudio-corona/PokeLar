@@ -24,7 +24,7 @@ export type BattleRosterMember = Pick<PokemonMember, 'name' | 'species' | 'dexNu
 export type IncomingAttack = { id: string; label: string; targetKey?: string; attacker?: string; accuracy?: number; options?: string[] };
 export type FieldEffect = { key: string; name: string; kind: string; rounds: number | null; team: string; secret: boolean };
 export type BattleEvent = { round: number; kind: string; label: string; key?: string; time: string; note?: string; roll?: Roll;
-  decision?: string; countsAction?: boolean; applied?: { before: number; after: number; delta: number }; details?: Record<string, unknown>;
+  decision?: string; actionKey?: string; actionCost?: number; countsAction?: boolean; applied?: { before: number; after: number; delta: number }; details?: Record<string, unknown>;
   will?: { before: number; after: number } };
 export type BattleHeader = { id: number; name: string; status: 'draft' | 'active' | 'paused' | 'ended' };
 export type BattleAbilitySelectionRow={pokemonId:number;name:string;required:boolean;canSelect:boolean;locked:boolean;selectedId:number|null;selectedName:string|null;options:{id:number;name:string}[]};

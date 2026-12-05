@@ -152,6 +152,7 @@ export interface PokemonMember {
   hpMax: number;
   hpBase?: number | null;
   hpPercent: number;
+  potionStabilized?: boolean;
   willCurrent?: number;
   willMax?: number;
   willBase?: number | null;

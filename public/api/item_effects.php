@@ -138,6 +138,7 @@ function pokelar_apply_item_effects(PDO $pdo, array $profile, array $row, bool $
             $max=(int)($limits['maxHp'] ?? $row['hp_max']);
             $value=min($effect['mode']==='fullHp' ? $max : 1,$hpRoom ?? $max);
             if ($value===0) {$manual[]='Recupero PS impedito dalle ferite o da Anticura.';continue;}
+            if ($pokemon) pokelar_clear_potion_stabilization($pdo,(int)$row['id']);
             $updates['hp_current']=$row['hp_current']=$value;
             $changes[]='Risveglio · HP 0 → '.$value;
             continue;
@@ -348,7 +349,7 @@ function pokelar_use_item(PDO $pdo, array $actor, array $body): array
                 }
             }
             if ($medicine) {
-                $result = pokelar_use_medicine($pdo,$item,$medicine,$row,(bool) $pokemon,$count,$manual);
+                $result = pokelar_use_medicine($pdo,$item,$medicine,$row,(bool) $pokemon,$count,$manual,$key,$clock);
             } else {
                 if ($count !== 1) throw new DomainException('Seleziona un solo utilizzo.');
                 pokelar_consume_item($pdo, $item);

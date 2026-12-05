@@ -244,3 +244,41 @@ function pokelar_campaign_permanent(PDO $pdo,array &$row,bool $pokemon,array $ef
     $q->execute([$row['id']]);
     $row=$q->fetch();
 }
+
+function pokelar_campaign_heal_block(PDO $pdo,int $pokemon): ?int
+{
+    if ($pokemon <= 0 || !pokelar_campaign_ready($pdo)) return null;
+    $query = $pdo->prepare("SELECT MAX(e.expire_hour) FROM campaign_item_effects e
+        JOIN campaign_config c ON c.id='master'
+        WHERE e.pokemon_id=? AND e.state='active' AND (c.campaign_hour IS NULL OR e.expire_hour>c.campaign_hour)
+            AND JSON_UNQUOTE(JSON_EXTRACT(e.effect_json,'$.type'))='healingBlock'");
+    $query->execute([$pokemon]);
+    $hour = $query->fetchColumn();
+    return $hour === null || $hour === false ? null : (int)$hour;
+}
+
+function pokelar_campaign_heal_block_message(int $expiry): string
+{
+    return 'Cure bloccate fino al giorno '.intdiv($expiry,24).'.';
+}
+
+function pokelar_campaign_require_healing_day(?array $clock): int
+{
+    if (!isset($clock['campaign_hour'])) {
+        throw new DomainException('Imposta il tempo di campagna prima di consumare questo strumento.');
+    }
+    return (int)$clock['campaign_hour'];
+}
+
+function pokelar_campaign_record_heal_block(PDO $pdo,int $trainer,int $pokemon,array $item,string $request,int $hour): int
+{
+    $existing = pokelar_campaign_heal_block($pdo,$pokemon);
+    if ($existing !== null) return $existing;
+    $expiry = (intdiv($hour,24)+1)*24;
+    $pdo->prepare("INSERT INTO campaign_item_effects
+        (trainer_id,request_id,effect_index,pokemon_id,item_id,item_name,effect_json,used_hour,activate_hour,expire_hour,state,processed_hour)
+        VALUES (?,?,0,?,?,?,?,?,?,?,'active',?)")
+        ->execute([$trainer,$request,$pokemon,$item['item_id'],$item['item_name'],
+            json_encode(['type'=>'healingBlock'],JSON_THROW_ON_ERROR),$hour,$hour,$expiry,$hour]);
+    return $expiry;
+}

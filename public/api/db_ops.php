@@ -1306,6 +1306,7 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMas
             'pendingProgression' => pokelar_progression_state($pr)['pending'],
             'hpBase' => $pr['hp_base'] !== null ? (int) $pr['hp_base'] : null,
             'hpPercent' => (int) round(($hpCur / $hpMax) * 100),
+            'potionStabilized' => $hpCur === 0 && isset(pokelar_json_decode_array($pr['battle_profile_json'] ?? null)['potionStabilization']),
             'willCurrent' => min((int) $pr['will_current'], $derived['maxWill'] ?? (int) $pr['will_max']),
             'willMax' => $derived['maxWill'] ?? (int) $pr['will_max'],
             'willBase' => $pr['will_base'] !== null ? (int) $pr['will_base'] : null,

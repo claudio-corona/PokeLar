@@ -57,7 +57,7 @@ export function CombatantCard({ combatant, battle, selected, master, onSelect, q
   const photo = p ? getPokemonSpriteUrl(p.dexNumber, p.species, p.spriteUrl) : combatant.photo;
   const active = combatant.key === battle.state.activeKey;
   const count = combatant.roundActions ?? battle.events.filter((event) => event.round === battle.state.round &&
-    event.key === combatant.key && event.kind === 'resolve' && event.countsAction && event.decision !== 'cancel').length;
+    (event.actionKey ?? event.key) === combatant.key && event.kind === 'resolve' && event.countsAction && event.decision !== 'cancel').reduce((total, event) => total + (event.actionCost ?? 1), 0);
   const name = (master || combatant.own ? combatant.name : combatant.publicName) || 'Soggetto non identificato';
   return <article className={`space-y-2 rounded-xl border p-2.5 text-left ${active ? 'border-amber-500/60 bg-amber-950/15' : selected ? 'border-cyan-400/60 bg-cyan-950/30' : 'border-transparent'}`}>
     <button type="button" aria-pressed={selected} onClick={onSelect} className="flex w-full items-center gap-2 rounded-lg text-left hover:bg-cyan-950/40">

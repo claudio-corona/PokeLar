@@ -17,7 +17,7 @@ function pokelar_type_key(string $type): ?string
 }
 
 /** Null denotes a type immunity. An unknown or typeless attack is neutral. */
-function pokelar_type_modifier(string $attack, string $defense, array $overrides = [], bool $damaging = true): ?int
+function pokelar_type_modifier(string $attack, string $defense, array $overrides = [], bool $damaging = true, bool $ignoreChartImmunities = false): ?int
 {
     if (!$damaging || !($attack = pokelar_type_key($attack))) return 0;
     if (array_key_exists($attack, $overrides)) {
@@ -30,7 +30,10 @@ function pokelar_type_modifier(string $attack, string $defense, array $overrides
         preg_split('/[\s\/,;|]+/u', $defense, -1, PREG_SPLIT_NO_EMPTY))));
     $total = 0;
     foreach ($types as $type) {
-        if (in_array($attack, $chart[$type]['immune'], true)) return null;
+        if (in_array($attack, $chart[$type]['immune'], true)) {
+            if (!$ignoreChartImmunities) return null;
+            continue;
+        }
         $total += (int) in_array($attack, $chart[$type]['weak'], true) - (int) in_array($attack, $chart[$type]['resist'], true);
     }
     return $total;

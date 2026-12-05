@@ -21,7 +21,7 @@ function pokelar_battle_berry_rule(?string $name): array
         'baccafrangia'=>['conditions'=>['freeze']], 'baccaliegia'=>['conditions'=>['paralysis']],
         'baccacastagna'=>['conditions'=>['sleep']], 'baccapesca'=>['conditions'=>['poison']],
         'baccakaki'=>['conditions'=>['confusion']], 'baccapera'=>['conditions'=>['burn','majorBurn']],
-        'baccalum'=>['conditions'=>['burn','majorBurn','severeBurn','freeze','paralysis','poison','toxic','sleep']],
+        'baccalum'=>['conditions'=>POKELAR_V6_AILMENTS],
         default=>[],
     };
 }

@@ -237,5 +237,47 @@
         649
       ]
     }
+  ],
+  "entryCondition": [
+    {
+      "kind": "entryCondition",
+      "condition": "burn"
+    },
+    {
+      "kind": "entryCondition",
+      "condition": "poison"
+    }
+  ],
+  "surviveMoveKO": [
+    {
+      "kind": "surviveMoveKO",
+      "remainingHp": 1,
+      "oncePerBattle": true,
+      "consumeOnTrigger": true
+    }
+  ],
+  "removeTypeImmunities": [
+    {
+      "kind": "removeTypeImmunities"
+    }
+  ],
+  "afterSoundMoveStat": [
+    {
+      "kind": "afterSoundMoveStat",
+      "stat": "spe",
+      "amount": 1,
+      "consumeOnTrigger": true
+    }
+  ],
+  "onSuperEffectiveHitStats": [
+    {
+      "kind": "onSuperEffectiveHitStats",
+      "stats": [
+        "str",
+        "spe"
+      ],
+      "amount": 1,
+      "consumeOnTrigger": true
+    }
   ]
 }

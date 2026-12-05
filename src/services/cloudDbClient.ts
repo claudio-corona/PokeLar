@@ -223,7 +223,7 @@ export function adjustMyPokemonVitalInDb(
   field: 'hp' | 'will',
   delta: -1 | 1,
 ) {
-  return apiRequest<{ hpCurrent: number; hpMax: number; willCurrent: number; willMax: number }>(`/api/trainers/me/pokemon/${pokemonDbId}/vitals`, {
+  return apiRequest<{ hpCurrent: number; hpMax: number; willCurrent: number; willMax: number; healingOverride?: string | null }>(`/api/trainers/me/pokemon/${pokemonDbId}/vitals`, {
     method: 'PATCH',
     body: field === 'hp' ? { hpDelta: delta } : { willDelta: delta },
   });

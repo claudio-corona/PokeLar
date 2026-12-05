@@ -495,13 +495,13 @@ export function PokelarChassis({
     savingVitals.current.add(dbId);
     setVitalsFeedback((current) => ({ ...current, [pokemon.id]: { type: 'saving', text: 'Salvataggio…' } }));
     try {
-      const { hpCurrent, hpMax, willCurrent, willMax } = await adjustMyPokemonVitalInDb(dbId, field, delta);
+      const { hpCurrent, hpMax, willCurrent, willMax, healingOverride } = await adjustMyPokemonVitalInDb(dbId, field, delta);
       const isHp = field === 'hp';
       onUpdatePokemonVitals?.(pokemon.id, isHp
         ? { hpCurrent, hpMax, hpPercent: hpMax > 0 ? Math.round(hpCurrent / hpMax * 100) : 0 }
         : { willCurrent, willMax });
-      const feedback = { type: 'ok' as const, text: isHp
-        ? `Salute aggiornata: ${hpCurrent}/${hpMax}` : `Volontà aggiornata: ${willCurrent}/${willMax}` };
+      const feedback = { type: 'ok' as const, text: healingOverride ?? (isHp
+        ? `Salute aggiornata: ${hpCurrent}/${hpMax}` : `Volontà aggiornata: ${willCurrent}/${willMax}`) };
       setVitalsFeedback((current) => ({ ...current, [pokemon.id]: feedback }));
       window.setTimeout(() => setVitalsFeedback((current) => {
         if (current[pokemon.id] !== feedback) return current;

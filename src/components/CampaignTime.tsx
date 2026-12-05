@@ -11,6 +11,12 @@ export const campaignDeadline=(hour:number) => `Giorno ${Math.floor(hour/24)} ·
 export type CampaignEffect={id:number;item:string;expires:number|null;effect:{type:string;stat?:string;amount?:number;flag?:string}};
 const names:Record<string,string>={str:'Forza',dex:'Destrezza',vit:'Vitalità',spe:'Speciale',ins:'Intuito',tough:'Grinta',cool:'Classe',beauty:'Bellezza',cute:'Grazia',clever:'Acume',defense:'Difesa',specialDefense:'Difesa speciale',baseHp:'PS base',willMax:'Volontà massima'};
 
+function campaignEffectLabel(row: CampaignEffect): string {
+  return row.effect.type === 'healingBlock' && row.expires != null
+    ? `Cure bloccate fino al giorno ${Math.floor(row.expires / 24)}.`
+    : conditionLabel(row.effect);
+}
+
 function conditionLabel({type,stat,amount,flag}: CampaignEffect['effect']): string {
   if (type === 'satiety') return 'Protezione dalla fame';
   if (type === 'restHealing') return 'Cura in attesa di riposo confermato';
@@ -51,6 +57,7 @@ export function TrainerCampaignConditions({ effects = [], hunger, campaignHour, 
       id: `${idPrefix}-conditions`,
       title: 'Condizioni attive',
       status: pokemon?.statusCondition,
+      stabilized: pokemon?.potionStabilized,
       icon: HeartPulse,
       color: 'text-rose-400',
       empty: 'Nessuna condizione attiva',
@@ -60,6 +67,7 @@ export function TrainerCampaignConditions({ effects = [], hunger, campaignHour, 
       id: `${idPrefix}-temporary-effects`,
       title: 'Effetti temporanei',
       status: undefined,
+      stabilized: false,
       icon: Clock,
       color: 'text-purple-400',
       empty: 'Nessun effetto temporaneo',
@@ -101,7 +109,7 @@ export function TrainerCampaignConditions({ effects = [], hunger, campaignHour, 
         </div>
       </section>
     </div> : satiety}
-    {sections.map(({ id, title, icon: Icon, color, empty, rows, status }) => <section key={id} aria-labelledby={id} className="silph-container">
+    {sections.map(({ id, title, icon: Icon, color, empty, rows, status, stabilized }) => <section key={id} aria-labelledby={id} className="silph-container">
       <div className="silph-titolo-container">
         <h3 id={id} className={`text-xs font-mono font-bold uppercase ${color} flex items-center gap-2`}>
           <Icon className={`w-4 h-4 ${color}`} />{title}
@@ -110,9 +118,10 @@ export function TrainerCampaignConditions({ effects = [], hunger, campaignHour, 
       {status && <ConditionTile label="Stato">
         <p className="mt-1 text-cyan-200">{status}</p>
       </ConditionTile>}
-      {rows.length === 0 ? !status && <p className="text-slate-400">{empty}</p> :
+      {stabilized && <p className="text-cyan-200">Ferite stabilizzate – il Pokémon rimane svenuto.</p>}
+      {rows.length === 0 ? !status && !stabilized && <p className="text-slate-400">{empty}</p> :
         <ul className="grid gap-2 sm:grid-cols-2">
-          {rows.map(row => <li key={row.id}><ConditionTile label={conditionLabel(row.effect)}>
+          {rows.map(row => <li key={row.id}><ConditionTile label={campaignEffectLabel(row)}>
             <div className="mt-1"><TrainerCampaignEffectDetails row={row} campaignHour={campaignHour} /></div>
           </ConditionTile></li>)}
         </ul>}
@@ -149,7 +158,7 @@ export function CampaignEffects({effects=[],hunger,campaignHour}: {effects?:Camp
     {hunger!=null && <SatietyBar hunger={hunger} />}
     {effects.map(row=>{
       const remaining = row.expires !== null && campaignHour != null ? Math.max(0,row.expires-campaignHour) : null;
-      return <p key={row.id}>{conditionLabel(row.effect)} · {row.item}
+      return <p key={row.id}>{campaignEffectLabel(row)} · {row.item}
         {row.effect.type === 'satiety' && remaining !== null && ` · ${remaining} ${remaining === 1 ? 'ora residua' : 'ore residue'}`}
         {row.expires===null ? (row.effect.type==='restHealing' ? ' · in attesa di conferma' : ' · permanente') : ' · fino a '+campaignDeadline(row.expires)}</p>;
     })}
