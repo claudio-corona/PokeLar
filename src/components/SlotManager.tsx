@@ -57,7 +57,7 @@ export function SlotManager({
     return m.category === selectedCategory;
   });
 
-  const categories = ['Tutti', 'Esplorazione', 'Investigazione', 'Supporto', 'Anomalo'];
+  const categories = ['Tutti', 'Esplorazione', 'Investigazione', 'Supporto'];
 
   return (
     <div className="max-w-6xl mx-auto space-y-8 py-2">
@@ -82,10 +82,10 @@ export function SlotManager({
                 pokelarAudio.playClick();
                 onOpenSynergies();
               }}
-              className="px-3.5 py-2 bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 border border-cyan-500/40 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer shadow-sm"
+              className="px-3.5 py-2 bg-amber-500/15 hover:bg-amber-500/25 text-[#f59e0b] border border-amber-500/40 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer shadow-sm"
             >
-              <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
-              Effetti Combinati
+              <Sparkles className="w-3.5 h-3.5 text-[#f59e0b]" />
+              Catalogo sinergie
             </button>
           </div>
         </div>

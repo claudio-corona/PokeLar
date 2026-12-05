@@ -34,6 +34,11 @@ export default function App() {
   const { isFramelessMobile } = useMobilePlatform();
 
   const [activeTab, setActiveTab] = useState<AppNavTab>('interface');
+  const [synergyCatalogReturn, setSynergyCatalogReturn] = useState<AppNavTab>('interface');
+  const openSynergyCatalog = () => {
+    setSynergyCatalogReturn(activeTab);
+    setActiveTab('synergies');
+  };
 
   useEffect(() => {
     if (!isFramelessMobile && activeTab === 'more') {
@@ -418,7 +423,7 @@ export default function App() {
             slot3={slot3}
             onSetSlot={handleSetSlot}
             onLaunchTest={handleLaunchTest}
-            onOpenSynergies={() => setActiveTab('synergies')}
+            onOpenSynergies={openSynergyCatalog}
             pokemonSquad={pokemonSquad}
 
             onLaunchCustomDice={handleLaunchCustomDice}
@@ -468,7 +473,7 @@ export default function App() {
               setTargetScreenApp(mapModuleIdToScreenApp(moduleId));
               setActiveTab('interface');
             }}
-            onOpenSynergies={() => setActiveTab('synergies')}
+            onOpenSynergies={openSynergyCatalog}
             onOpenCatalog={() => setActiveTab('modules')}
             pokelarConfig={pokelarConfig}
             borsaItems={borsaItems}
@@ -499,7 +504,7 @@ export default function App() {
             slot3={slot3}
             onSetSlot={handleSetSlot}
             onLaunchTest={handleLaunchTest}
-            onOpenSynergies={() => setActiveTab('synergies')}
+            onOpenSynergies={openSynergyCatalog}
             pokelarConfig={pokelarConfig}
             onOpenTouchScreen={(moduleId) => {
               setTargetScreenApp(mapModuleIdToScreenApp(moduleId));
@@ -510,13 +515,7 @@ export default function App() {
 
         {/* VIEW 4: Combined Effects & Synergy Matrix */}
         {!tactical && activeTab === 'synergies' && (
-          <SynergiesView
-            slot1={slot1}
-            slot2={slot2}
-            slot3={slot3}
-            onLaunchTest={handleLaunchTest}
-            onGoToSlots={() => setActiveTab(isFramelessMobile ? 'chassis' : 'modules')}
-          />
+          <SynergiesView onGoToSlots={() => setActiveTab(synergyCatalogReturn)} />
         )}
 
         {/* VIEW 5: Items Catalog (Enciclopedia Strumenti & Magazzino Silph) */}

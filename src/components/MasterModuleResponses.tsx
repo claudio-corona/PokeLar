@@ -17,15 +17,19 @@ function responseContent(text: string) {
 }
 const tierName = (successes: number) => successes === 4 ? '4+' : String(successes);
 
-export function MasterModuleResponses({ moduleId, rows, trainers, refreshed }: {
+export function MasterModuleResponses({ moduleId, rows, trainers, refreshed, save = saveAdminModuleResponse, remove = deleteAdminModuleResponse, maxTier = 4 }: {
   moduleId: string; rows: AdminModuleResponse[]; trainers: AdminTrainerListRow[];
   refreshed: () => Promise<void>;
+  save?: typeof saveAdminModuleResponse;
+  remove?: typeof deleteAdminModuleResponse;
+  maxTier?: number;
 }) {
   type Draft = Parameters<typeof saveAdminModuleResponse>[0] & { effects: string };
   const [scope, setScope] = useState('');
   const [draft, setDraft] = useState<Draft>();
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
+  const [extraTier, setExtraTier] = useState(5);
   const orphanScopes = [...new Set(rows.map(responseScope))].filter(id => id > 0 && !trainers.some(trainer => Number(trainer.id) === id));
   const visible = rows.filter(row => responseScope(row) === Number(scope))
     .sort((a, b) => a.successes - b.successes);
@@ -43,22 +47,22 @@ export function MasterModuleResponses({ moduleId, rows, trainers, refreshed }: {
     setStatus('');
   }
 
-  async function mutate(remove: boolean) {
+  async function mutate(deleting: boolean) {
     if (!draft || busy) return;
-    if (remove && (!draft.id || !window.confirm('Eliminare questa risposta?'))) return;
+    if (deleting && (!draft.id || !window.confirm('Eliminare questa risposta?'))) return;
     setBusy(true);
     setStatus('');
     try {
-      if (remove && draft.id) await deleteAdminModuleResponse(draft.id);
+      if (deleting && draft.id) await remove(draft.id);
       else {
         const { effects, ...payload } = draft;
-        await saveAdminModuleResponse({
+        await save({
           ...payload, description: effects ? payload.description + effectsHeading + effects : payload.description,
         });
       }
       setDraft(undefined);
       await refreshed();
-      setStatus(remove ? 'Risposta eliminata.' : 'Risposta salvata.');
+      setStatus(deleting ? 'Risposta eliminata.' : 'Risposta salvata.');
     } catch (error) {
       setStatus(String(error));
     } finally {
@@ -123,6 +127,12 @@ export function MasterModuleResponses({ moduleId, rows, trainers, refreshed }: {
         </div>;
       })}
     </div>
+    {maxTier > 4 && <div className="flex flex-wrap items-end gap-2">
+      <label className="text-xs">Soglia aggiuntiva<input type="number" min={5} max={maxTier} className={masterField}
+        value={extraTier} onChange={event => setExtraTier(Number(event.target.value))} /></label>
+      <button type="button" className={silphMasterAction} disabled={busy || !Number.isInteger(extraTier) || extraTier < 5 || extraTier > maxTier || ordered.includes(extraTier)}
+        onClick={() => edit(extraTier)}>Aggiungi soglia</button>
+    </div>}
     {draft && <form className="space-y-3" aria-label={`Risposta a ${tierName(draft.successes)} successi`} onSubmit={event => {
       event.preventDefault(); void mutate(false);
     }}>

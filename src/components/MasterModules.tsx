@@ -5,6 +5,7 @@ import type { AdminTrainerListRow, ModuleDefinitionEntry, PokelarConfig } from '
 import * as db from '../services/cloudDbClient';
 import { MasterModuleResponses } from './MasterModuleResponses';
 import { MasterModuleSynergies } from './MasterModuleSynergies';
+import { MasterSynergyOperations } from './MasterSynergyOperations';
 import { masterField, NumberStepper, RecordFields } from './MasterRecordFields';
 import { canonicalModuleId, TrainerModules } from './TrainerModules';
 import { silphMasterAction } from './silphTheme';
@@ -315,8 +316,8 @@ export function MasterModules({ trainers, onChanged }: {
         <MasterModuleSynergies moduleId={canonicalModuleId(definition.moduleId)} />
       </div>}
     </div>}
-    {tab === 'Sinergie' && <MasterModuleSynergies />}
+    {tab === 'Sinergie' && <MasterModuleSynergies trainers={trainers} />}
     {tab === 'Dispositivi PG' && snapshot && <PlayerDevices devices={snapshot.devices} definitions={definitions} saved={saved} />}
-    {tab === 'Operazioni' && <ModuleOperations />}
+    {tab === 'Operazioni' && <><MasterSynergyOperations trainers={trainers} /><ModuleOperations /></>}
   </div>;
 }

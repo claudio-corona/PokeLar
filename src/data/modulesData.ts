@@ -25,13 +25,7 @@ export interface BaseModuleInfo {
   iconName: string;
 }
 
-export interface SynergyPair {
-  modA: string;
-  modB: string;
-  name: string;
-  effect: string;
-  isSpecial?: boolean;
-}
+export { SYNERGY_MATRIX, type SynergyPair } from './synergies';
 
 // Moduli interni base preinstallati nel PokéLar
 export const BASE_MODULES: BaseModuleInfo[] = [
@@ -336,12 +330,12 @@ export const INSTALLABLE_MODULES: ModuleInfo[] = [
     testPrompt: 'Ispeziona i circuiti danneggiati per identificare i componenti fusi e isolare il corto circuito.'
   },
 
-  // Moduli Anomali
+  // Spettrometria specializzata
   {
     id: 'SPETTROSONDA',
     name: 'Spettrosonda',
     shortCode: 'SPT',
-    category: 'Anomalo',
+    category: 'Investigazione',
     color: 'purple',
     accentHex: '#a855f7',
     iconName: 'Ghost',
@@ -359,281 +353,11 @@ export const INSTALLABLE_MODULES: ModuleInfo[] = [
     ],
     exampleOutput: 'SPETTROMETRIA PARANORMALE\\nFluttuazione eterica: 87.3 Hz (classe Gamma)\\nResiduo ectoplasmico: Positivo\\nPresenza non corporea rilevata nel perimetro',
     diceActionName: 'Rilevamento Spettrico & Frequenze Paranormali',
-    testPrompt: 'Sintonizza la sonda sulle frequenze spettrali per intercettare entità incorporee o brividi eterici.',
-    isAnomalous: true
+    testPrompt: 'Sintonizza la sonda sulle frequenze spettrali per intercettare entità incorporee o brividi eterici.'
   }
 ];
 
 // Matrice delle Sinergie Combinate tra coppie di moduli
-export const SYNERGY_MATRIX: SynergyPair[] = [
-  // DEX combos
-  {
-    modA: 'DEX',
-    modB: 'MED',
-    name: 'Profilo biologico Pokémon',
-    effect: 'DEX identifica il Pokémon, MED ne valuta le condizioni fisiche, collegando specie e stato attuale di salute.'
-  },
-  {
-    modA: 'DEX',
-    modB: 'CAMERA',
-    name: 'Identificazione visiva',
-    effect: 'L\'immagine acquisita viene associata in tempo reale ai dati biometrici e alla scheda del Pokémon identificato.'
-  },
-  {
-    modA: 'DEX',
-    modB: 'SCAN',
-    name: 'Analisi Pokémon approfondita',
-    effect: 'L\'identificazione della specie effettuata da DEX viene arricchita dai dati analitici fisici e chimici raccolti da SCAN.'
-  },
-  {
-    modA: 'DEX',
-    modB: 'MAP',
-    name: 'Mappatura Pokémon',
-    effect: 'I Pokémon identificati possono essere registrati e associati direttamente alle informazioni spaziali e cartografiche.'
-  },
-  {
-    modA: 'DEX',
-    modB: 'RADAR',
-    name: 'Identificazione a distanza',
-    effect: 'RADAR individua una presenza in avvicinamento, DEX permette di determinarne l\'identità quando il bersaglio è identificabile.'
-  },
-  {
-    modA: 'DEX',
-    modB: 'SONAR',
-    name: 'Identificazione tramite profilo spaziale',
-    effect: 'DEX confronta la sagoma e il volume rilevati dal SONAR con i dati fisici della specie per riconoscerla al buio.'
-  },
-  {
-    modA: 'DEX',
-    modB: 'TRACE',
-    name: 'Attribuzione delle tracce',
-    effect: 'Le tracce e i residui analizzati sul terreno vengono confrontati con il database Pokémon per determinarne con certezza la specie di origine.'
-  },
-  {
-    modA: 'DEX',
-    modB: 'REPAIR',
-    name: 'Supporto tecnologico separato',
-    effect: 'Nessuna sinergia diretta significativa: i due moduli mantengono le proprie funzioni operative distinte senza interferenze.'
-  },
-
-  // MED combos
-  {
-    modA: 'MED',
-    modB: 'CAMERA',
-    name: 'Documentazione medica',
-    effect: 'Immagini e registrazioni ottiche ad alta risoluzione vengono associate direttamente al referto clinico delle condizioni fisiche.'
-  },
-  {
-    modA: 'MED',
-    modB: 'SCAN',
-    name: 'Diagnostica approfondita',
-    effect: 'SCAN rileva e analizza sostanze ambientali, tossine o materiali, mentre MED ne valuta le conseguenze biologiche sul soggetto.'
-  },
-  {
-    modA: 'MED',
-    modB: 'MAP',
-    name: 'Mappatura sanitaria',
-    effect: 'Permette di registrare sulla mappa topografica la posizione esatta di soggetti feriti o focolai di condizioni critiche.'
-  },
-  {
-    modA: 'MED',
-    modB: 'RADAR',
-    name: 'Ricerca & Soccorso soggetti',
-    effect: 'RADAR localizza rapidamente le presenze biologiche disperse nell\'area, MED prepara subito la valutazione d\'urgenza.'
-  },
-  {
-    modA: 'MED',
-    modB: 'SONAR',
-    name: 'Valutazione in ambiente non visibile',
-    effect: 'SONAR permette di localizzare un soggetto intrappolato sotto macerie o nel buio profondo, MED ne supporta la prima valutazione vitale.'
-  },
-  {
-    modA: 'MED',
-    modB: 'TRACE',
-    name: 'Analisi forense delle cause',
-    effect: 'TRACE ricostruisce la dinamica degli eventi accaduti sul luogo, MED permette di collegarla alle lesioni fisiche osservate.'
-  },
-  {
-    modA: 'MED',
-    modB: 'REPAIR',
-    name: 'Pronto intervento tecnico-medico',
-    effect: 'Consente di distinguere istantaneamente tra problemi fisiologici del soggetto e guasti delle apparecchiature biomedicali o Poké Ball.'
-  },
-
-  // CAMERA combos
-  {
-    modA: 'CAMERA',
-    modB: 'SCAN',
-    name: 'Visualizzazione analitica HUD',
-    effect: 'I dati fisici, termici e spettrografici ottenuti da SCAN vengono sovrapposti come layer HUD aumentato sulle immagini della telecamera.'
-  },
-  {
-    modA: 'CAMERA',
-    modB: 'MAP',
-    name: 'Mappa documentata & Foto-Rilievo',
-    effect: 'Le immagini acquisite sul campo vengono georeferenziate e ancorate alle posizioni corrispondenti della mappa tridimensionale.'
-  },
-  {
-    modA: 'CAMERA',
-    modB: 'RADAR',
-    name: 'Localizzazione ottica mirata',
-    effect: 'RADAR aggancia le coordinate del bersaglio in avvicinamento e orienta la telecamera per documentarlo visivamente non appena a portata.'
-  },
-  {
-    modA: 'CAMERA',
-    modB: 'SONAR',
-    name: 'Rappresentazione visiva dello spazio percepito',
-    effect: 'I dati volumetrici ed ecoici del SONAR vengono renderizzati in wireframe visivo sovrapposto all\'inquadratura ottica.'
-  },
-  {
-    modA: 'CAMERA',
-    modB: 'TRACE',
-    name: 'Evidenza visiva delle tracce',
-    effect: 'Le tracce, impronte e residui microscopici evidenziati da TRACE vengono fotografati con marcatura metrica per l\'archivio.'
-  },
-  {
-    modA: 'CAMERA',
-    modB: 'REPAIR',
-    name: 'Diagnostica visiva guidata',
-    effect: 'La telecamera ingrandisce i circuiti danneggiati e sovrappone le indicazioni visive dei punti esatti su cui intervenire.'
-  },
-
-  // SCAN combos
-  {
-    modA: 'SCAN',
-    modB: 'MAP',
-    name: 'Mappatura analitica & Densità',
-    effect: 'I rilievi chimici, ambientali e termici raccolti da SCAN vengono proiettati come mappe termiche e di densità sul piano cartografico.'
-  },
-  {
-    modA: 'SCAN',
-    modB: 'RADAR',
-    name: 'Rilevamento analitico combinato',
-    effect: 'RADAR indica rapidamente le coordinate dove cercare, SCAN avvia la scansione focalizzata per determinare la composizione del bersaglio.'
-  },
-  {
-    modA: 'SCAN',
-    modB: 'SONAR',
-    name: 'Analisi dello spazio nascosto',
-    effect: 'SONAR rileva la struttura geometrica e le cavità cieche, SCAN esamina la composizione dei materiali e gas presenti all\'interno.'
-  },
-  {
-    modA: 'SCAN',
-    modB: 'TRACE',
-    name: 'Analisi molecolare delle evidenze',
-    effect: 'SCAN analizza la composizione chimico-fisica dei residui, TRACE li collega agli eventi temporali che possono averli prodotti.'
-  },
-  {
-    modA: 'SCAN',
-    modB: 'REPAIR',
-    name: 'Diagnostica tecnica non invasiva',
-    effect: 'SCAN analizza flussi energetici e surriscaldamenti, REPAIR individua immediatamente il componente difettoso che li genera.'
-  },
-
-  // MAP combos
-  {
-    modA: 'MAP',
-    modB: 'RADAR',
-    name: 'Mappa dinamica delle presenze in tempo reale',
-    effect: 'I bersagli rilevati dal RADAR vengono disegnati come marker mobili sulla mappa, tracciando vettori di spostamento e velocità.'
-  },
-  {
-    modA: 'MAP',
-    modB: 'SONAR',
-    name: 'Mappatura volumetrica ipogea',
-    effect: 'I rilievi acustici delle cavità e dei corridoi sotterranei rilevati dal SONAR vengono convertiti in mappe tridimensionali navigabili.'
-  },
-  {
-    modA: 'MAP',
-    modB: 'TRACE',
-    name: 'Mappa temporale degli eventi',
-    effect: 'Le tracce e gli eventi ricostruiti da TRACE vengono collocati lungo una linea cronologica spaziale direttamente sul piano della mappa.'
-  },
-  {
-    modA: 'MAP',
-    modB: 'REPAIR',
-    name: 'Mappa degli interventi infrastrutturali',
-    effect: 'Tutti i punti di una struttura tecnologica che richiedono riparazione vengono geolocalizzati e ordinati per priorità di manutenzione.'
-  },
-
-  // RADAR combos
-  {
-    modA: 'RADAR',
-    modB: 'SONAR',
-    name: 'Rilevamento strutturale omnidirezionale',
-    effect: 'RADAR segnala la presenza del bersaglio all\'aperto o a distanza, SONAR definisce la geometria solida degli ostacoli frapposti.'
-  },
-  {
-    modA: 'RADAR',
-    modB: 'TRACE',
-    name: 'Ricerca dinamica delle tracce',
-    effect: 'RADAR delimita le aree dove sono presenti o sono passate entità, TRACE concentra le indagini sul terreno in quei settori precisi.'
-  },
-  {
-    modA: 'RADAR',
-    modB: 'REPAIR',
-    name: 'Individuazione apparati attivi o guasti',
-    effect: 'RADAR capta emissioni radio o elettromagnetiche anomale di macchinari, REPAIR analizza se si tratta di segnali di malfunzionamento.'
-  },
-
-  // SONAR combos
-  {
-    modA: 'SONAR',
-    modB: 'TRACE',
-    name: 'Ricostruzione di spazi ed eventi ciechi',
-    effect: 'SONAR mappa la morfologia di aree inaccessibili o crollate, TRACE interpreta la dinamica dell\'evento avvenuto al loro interno.'
-  },
-  {
-    modA: 'SONAR',
-    modB: 'REPAIR',
-    name: 'Diagnostica strutturale non distruttiva',
-    effect: 'SONAR scansiona crepe interne, cavitazioni o fratture invisibili nei materiali, REPAIR valuta l\'integrità strutturale complessiva.'
-  },
-
-  // TRACE combos
-  {
-    modA: 'TRACE',
-    modB: 'REPAIR',
-    name: 'Ricostruzione dinamica del guasto meccanico',
-    effect: 'TRACE ricostruisce quale sollecitazione o incidente ha causato il danno, mentre REPAIR calcola le riparazioni necessarie al ripristino.'
-  },
-
-  // Anomalous combos
-  {
-    modA: 'SPETTROSONDA',
-    modB: 'CAMERA',
-    name: 'Fotografia Spiritica Spettrografica',
-    effect: 'Rende visibili e immortala su pellicola ottica digitale le manifestazioni ectoplasmiche rilevate dalla Spettrosonda.',
-    isSpecial: true
-  },
-  {
-    modA: 'SPETTROSONDA',
-    modB: 'DEX',
-    name: 'Censimento Pokémon Spettro Occulti',
-    effect: 'Permette di identificare le specie dei Pokémon di tipo Spettro che mantengono forme intangibili o occultate.',
-    isSpecial: true
-  },
-  {
-    modA: 'SPETTROSONDA',
-    modB: 'SONAR',
-    name: 'Eco-Risonanza Eterica',
-    effect: 'Usa il sonar per delimitare il perimetro tridimensionale di una cavità spettrale o di una distorsione dimensionale.',
-    isSpecial: true
-  }
-];
-
-// Helper per trovare una sinergia tra due moduli qualunque
-export function findSynergy(mod1: string, mod2: string): SynergyPair | null {
-  if (!mod1 || !mod2 || mod1 === mod2) return null;
-  return (
-    SYNERGY_MATRIX.find(
-      (s) =>
-        (s.modA === mod1 && s.modB === mod2) ||
-        (s.modA === mod2 && s.modB === mod1)
-    ) || null
-  );
-}
-
 // Preset loadout consigliati
 export interface PresetLoadout {
   name: string;

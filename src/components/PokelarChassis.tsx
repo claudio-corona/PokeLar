@@ -10,6 +10,8 @@ import type { Battle } from './battle/battleModel';
 import { apiRequest } from '../services/apiClient';
 import { silphDialogSurface, silphOverlay, silphRadioAction, silphTransferSummary } from './silphTheme';
 import { ProgressionPanel } from './ProgressionPanel';
+import { PlayerSynergies, synergyActionClass, usePlayerSynergies } from './PlayerSynergies';
+import { synergyAction } from '../services/synergyClient';
 import { canonicalSkill } from '../data/pokeroleSkills';
 import { useState, useEffect, useRef, useCallback, useId } from 'react';
 import { ModuleInfo, INSTALLABLE_MODULES, SECRET_BLACK_MODULE, getModuleByIdWithSecret } from '../data/modulesData';
@@ -269,7 +271,7 @@ export function PokelarChassis({
 
   // Internal screen app selected
   const [screenApp, setScreenApp] = useState<
-    'home' | 'pokemon' | 'status' | 'com' | 'archive' | 'borsa' | 'map' | 'scan' | 'dex' | 'repair' | 'med' | 'camera' | 'spettrosonda' | 'rocket' | 'danger'
+    'home' | 'pokemon' | 'status' | 'com' | 'archive' | 'borsa' | 'map' | 'scan' | 'dex' | 'repair' | 'med' | 'camera' | 'spettrosonda' | 'rocket' | 'synergies'
   >('home');
   const [battleModule, setBattleModule] = useState<{screen: typeof screenApp; target?: string}>();
   const visibleScreen = !battle ? screenApp : battle.status === 'active' && battleModule?.screen === screenApp ? screenApp : undefined;
@@ -442,8 +444,34 @@ export function PokelarChassis({
   const ownsBlackModule = hasSecretBlackModule(pokelarConfig, borsaItems);
   const hasRocketModule = installedModuleIds.includes('NERO') && ownsBlackModule;
 
-  // Allarme Sicurezza Wild is active only if BOTH DEX and RADAR modules are inserted in slots
-  const hasWildDangerAlarm = hasDex && hasRadar;
+  const synergyTrainer = !battle && getBackendSessionToken() ? comTrainerId : undefined;
+  const synergies = usePlayerSynergies(synergyTrainer, effectiveSide === 'front' && !isScreenOff,
+    installedModuleIds.join(','));
+  const playerPairs = (synergies.data?.available ?? []).filter(pair => pair.modules.every(id => installedModuleIds.includes(id)));
+  const [synergyFocus, setSynergyFocus] = useState<{ id?: string; back: typeof screenApp }>({ back:'home' });
+  const openSynergy = (id?: string) => {
+    pokelarAudio.playClick();
+    setSynergyFocus({ id, back:screenApp });
+    setScreenApp('synergies');
+  };
+  const screenModules: Partial<Record<typeof screenApp,string[]>> = {
+    dex:['DEX'], map:['RADAR'], med:['MED'], scan:['SCAN','TRACE'], repair:['REPAIR'], camera:['CAMERA'],
+  };
+  const modulePairs = playerPairs.filter(pair => pair.modules.some(id => (screenModules[screenApp] ?? []).includes(id)));
+  const detection = synergies.data?.detection;
+  const threat = playerPairs.some(pair => pair.id === 'DEX+RADAR') && detection?.result?.fields.detection === 'threat'
+    && !detection.acknowledged ? detection : undefined;
+  const lastAlarm = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (!threat || lastAlarm.current === threat.id || isScreenOff || effectiveSide !== 'front') return;
+    lastAlarm.current = threat.id;
+    try {
+      const storageKey = `pokelar:synergy-alarm:${synergyTrainer}`;
+      if (sessionStorage.getItem(storageKey) === String(threat.id)) return;
+      sessionStorage.setItem(storageKey,String(threat.id));
+    } catch { /* The in-memory guard also works when browser storage is unavailable. */ }
+    pokelarAudio.playDangerSiren();
+  }, [threat?.id, effectiveSide, isScreenOff, synergyTrainer]);
 
   // Auto return to home if active sub-app's required hardware module was detached
   useEffect(() => {
@@ -455,8 +483,7 @@ export function PokelarChassis({
     if (screenApp === 'camera' && !hasCamera) setScreenApp('home');
     if (screenApp === 'spettrosonda' && !hasSpettrosonda) setScreenApp('home');
     if (screenApp === 'rocket' && !hasRocketModule) setScreenApp('home');
-    if (screenApp === 'danger' && !hasWildDangerAlarm) setScreenApp('home');
-  }, [slot1, slot2, slot3, screenApp, hasMapOrRadar, hasScanOrTrace, hasDex, hasRepair, hasMed, hasCamera, hasSpettrosonda, hasRocketModule, hasWildDangerAlarm]);
+  }, [slot1, slot2, slot3, screenApp, hasMapOrRadar, hasScanOrTrace, hasDex, hasRepair, hasMed, hasCamera, hasSpettrosonda, hasRocketModule]);
 
   // Filter active Pokémon squad members to never show empty or placeholder slots
   const activeSquad = (pokemonSquad || []).filter((pkmn) => {
@@ -935,41 +962,30 @@ export function PokelarChassis({
 
               {/* Dynamic Screen App Content */}
               <div className={`relative z-10 flex-1 py-3 ${frameless ? '' : battle ? 'overflow-y-auto max-h-[67dvh]' : isScreenExpanded ? 'overflow-y-auto min-h-[460px]' : 'overflow-y-auto max-h-[340px]'}`}>
+                {threat && <button type="button" onClick={() => {
+                  openSynergy('DEX+RADAR');
+                  void synergyAction(false,threat.id,'ack').then(synergies.refresh).catch(() => {});
+                }} className="mb-2 flex w-full items-center gap-2 rounded-xl border border-rose-700 bg-rose-950/90 p-2.5 text-left text-rose-100 hover:bg-rose-900">
+                  <ShieldAlert className="size-5 shrink-0 text-rose-300" />
+                  <span className="min-w-0">
+                    <span className="block text-xs font-semibold">Allarme Sicurezza Wild</span>
+                    <span className="block break-words font-mono text-[10px] text-rose-200">Minaccia rilevata · {threat.target}</span>
+                  </span>
+                  <ChevronRight className="ml-auto size-4 shrink-0" />
+                </button>}
+                {!battle && modulePairs.length > 0 && <nav aria-label="Sinergie di questo modulo" className="mb-2 flex flex-wrap gap-1">
+                  {modulePairs.map(pair => <button key={pair.id} type="button" className={synergyActionClass}
+                    onClick={() => openSynergy(pair.id)}><Sparkles size={12} /> {pair.name}</button>)}
+                </nav>}
                 {visibleScreen === 'home' && (
                   <div className="space-y-2.5">
-                    {/* ALLARME SICUREZZA WILD (DEX + RADAR) SE ATTIVO */}
-                    {hasWildDangerAlarm && (
-                      <button
-                        onClick={() => {
-                          pokelarAudio.playDangerSiren();
-                          setScreenApp('danger');
-                        }}
-                        className="w-full flex items-center justify-between p-2.5 bg-rose-950/90 hover:bg-rose-900 hover:border-rose-500/70 rounded-xl border border-rose-800 transition-all text-left group animate-pulse cursor-pointer shadow-[0_0_15px_rgba(244,63,94,0.3)]"
-                      >
-                        <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-full bg-rose-600/20 border border-rose-500/40 flex items-center justify-center text-rose-400 shrink-0">
-                            <ShieldAlert className="w-4 h-4 text-rose-300 animate-bounce" />
-                          </div>
-                          <div>
-                            <div className="text-xs font-semibold text-rose-100 group-hover:text-rose-200 flex items-center gap-1.5">
-                              <span>Allarme Sicurezza Wild</span>
-                              <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-rose-900 text-rose-300 border border-rose-700 font-bold">
-                                DEX + RADAR
-                              </span>
-                            </div>
-                            <div className="text-[10px] text-rose-300 font-mono">
-                              Wild Pokémon ostile rilevato nel perimetro (&lt; 25m)
-                            </div>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-rose-900/80 text-rose-200 border border-rose-600/40">
-                            PERICOLO
-                          </span>
-                          <ChevronRight className="w-4 h-4 text-rose-400 group-hover:translate-x-0.5 transition-transform" />
-                        </div>
-                      </button>
-                    )}
+                    {synergyTrainer && <button type="button" onClick={() => openSynergy()}
+                      className="flex w-full items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-950/30 p-2.5 text-left text-[#f59e0b] hover:bg-amber-950/60">
+                      <Sparkles className="size-4 shrink-0" />
+                      <span className="text-xs font-semibold">Sinergie moduli</span>
+                      <span className="ml-auto font-mono text-[10px]">{playerPairs.length} {playerPairs.length === 1 ? 'operativa' : 'operative'}</span>
+                      <ChevronRight className="size-4 shrink-0" />
+                    </button>}
 
                     {/* MODULO DEX (SOLO SE INSTALLATO) */}
                     {hasDex && (
@@ -2599,53 +2615,10 @@ export function PokelarChassis({
                   />
                 )}
 
-                {/* Sub-view: Danger alert (Attivo tramite sinergia hardware DEX + RADAR) */}
-                {visibleScreen === 'danger' && hasWildDangerAlarm && (
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between border-b border-rose-900/50 pb-1.5">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-semibold text-rose-300">Allarme Sicurezza Wild</span>
-                        <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-rose-950 text-rose-400 border border-rose-800 font-bold">
-                          DEX + RADAR
-                        </span>
-                      </div>
-                      <button
-                        onClick={() => {
-                          pokelarAudio.playClick();
-                          setScreenApp('home');
-                        }}
-                        className="p-1 rounded bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-800 text-[10px] flex items-center gap-1 font-mono transition-colors cursor-pointer"
-                      >
-                        <ArrowLeft className="w-3 h-3" />
-                        <span>Indietro</span>
-                      </button>
-                    </div>
+                {visibleScreen === 'synergies' && <PlayerSynergies key={`${synergyTrainer}-${synergyFocus.id ?? ''}`}
+                  available={playerPairs} dashboard={synergies.data} selected={synergyFocus.id}
+                  onBack={() => setScreenApp(synergyFocus.back)} onCatalog={onOpenSynergies} refresh={synergies.refresh} error={synergies.error} />}
 
-                    <div className="p-3 bg-rose-950/80 rounded-xl border border-rose-600/50 text-center space-y-2 shadow-[0_0_20px_rgba(244,63,94,0.2)]">
-                      <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-rose-900 text-rose-200 text-xs font-bold uppercase tracking-wider">
-                        <ShieldAlert className="w-4 h-4 text-rose-300 animate-bounce" />
-                        Pericolo!
-                      </div>
-                      <div className="text-xs font-medium text-rose-100">
-                        Wild Pokémon ostile intercettato dal RADAR nel perimetro.
-                      </div>
-                      <div className="text-[10px] font-mono text-rose-300/80">
-                        Distanza stimata: &lt; 25 metri · Direzione: Nord-Est
-                      </div>
-                      <div className="pt-1">
-                        <button
-                          onClick={() => {
-                            setScreenApp('dex');
-                          }}
-                          className="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-500 text-slate-950 font-bold text-xs rounded-lg shadow-sm flex items-center justify-center gap-1.5 mx-auto transition-colors"
-                        >
-                          <Disc className="w-3.5 h-3.5" />
-                          <span>Identifica con Scanner DEX</span>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
               </div>
 
                 </>
