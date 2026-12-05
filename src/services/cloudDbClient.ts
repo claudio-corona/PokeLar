@@ -893,13 +893,64 @@ export async function saveAdminModuleDefinition(payload: Partial<ModuleDefinitio
   invalidateCloudMasterCache();
 }
 
-export async function fetchAdminModuleResponses(): Promise<any[]> {
+export interface AdminModuleResponse {
+  trainer_scope_id?: number;
+  id: number;
+  module_id: string;
+  trainer_id: number | null;
+  trainer_name: string | null;
+  trnr_code: string | null;
+  successes: number;
+  success_label: string;
+  title: string;
+  description: string | null;
+  telemetry: string | null;
+  notes: string | null;
+  is_secret: boolean | number;
+  is_active: boolean | number;
+}
+
+export interface AdminModuleDevice {
+  id: number;
+  name: string;
+  trnr_code: string;
+  config: PokelarConfig;
+}
+
+export interface AdminModuleOperation {
+  id: number;
+  trainer_id: number | null;
+  trainer_name: string | null;
+  trnr_code: string | null;
+  module_id: string;
+  action_name: string;
+  dice_count: number;
+  successes: number;
+  outcome: string | null;
+  created_at: string;
+}
+
+export async function fetchAdminModules() {
   assertMasterSession();
-  const res = await apiRequest<{ ok: boolean; responses: any[] }>('/api/admin/responses');
+  return apiRequest<{ definitions: ModuleDefinitionEntry[]; devices: AdminModuleDevice[]; owners: Record<string, number> }>('/api/admin/modules');
+}
+
+export async function fetchAdminModuleOperations(before?: number) {
+  assertMasterSession();
+  return apiRequest<{ operations: AdminModuleOperation[]; nextBefore: number | null }>(
+    before ? `/api/admin/modules/operations?before=${before}` : '/api/admin/modules/operations'
+  );
+}
+
+export async function fetchAdminModuleResponses(): Promise<AdminModuleResponse[]> {
+  assertMasterSession();
+  const res = await apiRequest<{ responses: AdminModuleResponse[] }>('/api/admin/responses');
   return res.responses || [];
 }
 
 export async function saveAdminModuleResponse(payload: {
+  id?: number;
+  createOnly?: boolean;
   moduleId: string;
   trainerId?: number | null;
   successes: number;

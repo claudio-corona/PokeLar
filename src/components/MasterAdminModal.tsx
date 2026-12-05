@@ -3,6 +3,8 @@ import { ItemEffectEditor, HeldEffectEditor } from './ItemEffects';
 import { TypeMatchupSummary } from './TypeMatchupSummary';
 import { apiRequest } from '../services/apiClient';
 import { BattleControl } from './battle/BattleControl';
+import { TrainerModules } from './TrainerModules';
+import { MasterModules } from './MasterModules';
 import { MasterComEditor } from './MasterComEditor';
 import { ProgressionPanel, ProgressionRulesPanel } from './ProgressionPanel';
 import { silphDialogSurface, silphMasterAction } from './silphTheme';
@@ -10,9 +12,9 @@ import { SilphDialogHeader } from './SilphTransferDialog';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRightLeft, BookOpen, Database, FolderArchive, Plus, Search, Swords, X } from 'lucide-react';
 import * as db from '../services/cloudDbClient';
-import type { AdminTrainerListRow, ArchiveDocumentEntry, ArchiveFolderEntry, BorsaItem, CloudTrainerBundle, ModuleDefinitionEntry, PokelarConfig, TrainerSkillEntry, TrainerStatus } from '../types/pokelar';
+import type { AdminTrainerListRow, ArchiveDocumentEntry, ArchiveFolderEntry, BorsaItem, CloudTrainerBundle, PokelarConfig, TrainerSkillEntry, TrainerStatus } from '../types/pokelar';
 
-import { EditorTabs, FieldGroup, NumberStepper, PointBudget, RecordFields, localizeNature } from './MasterRecordFields';
+import { CompactTable, EditorTabs, FieldGroup, NumberStepper, PointBudget, RecordFields, localizeNature } from './MasterRecordFields';
 import { canonicalSkill, trainerSkillEntries, trainerSkillGroups } from '../data/pokeroleSkills';
 import { CatalogPicker, MasterPokemonAutoFields, MasterPokemonFields, PokeballPicker } from './MasterPokemonFields';
 
@@ -47,17 +49,6 @@ function ListTools({ query, setQuery, descending, setDescending, children }: {
       <option value="asc">A–Z</option><option value="desc">Z–A</option>
     </select>
     {children}
-  </div>;
-}
-
-function CompactTable({ headings, children }: { headings: string[]; children: ReactNode }) {
-  return <div className="max-h-[72vh] overflow-auto rounded-xl border border-slate-800">
-    <table className="w-full text-left text-sm">
-      <thead className="sticky top-0 bg-slate-950 text-xs font-semibold text-slate-400">
-        <tr>{headings.map((heading, index) => <th key={index} scope="col" className="px-3 py-2">{heading}</th>)}</tr>
-      </thead>
-      <tbody className="divide-y divide-slate-800 bg-slate-900/70">{children}</tbody>
-    </table>
   </div>;
 }
 
@@ -318,16 +309,6 @@ const resources: Resource[] = [
     save: db.saveAdminWarehouseItem, remove: (row) => db.deleteAdminWarehouseItem(row.dbId) },
   { label: 'Mensa', initial: { name: '', scorta: 0 }, load: () => catalog('mensa'),
     save: db.saveAdminMensaItem, remove: (row) => db.deleteAdminMensaItem(row.dbId) },
-  { label: 'Moduli', initial: { moduleId: '', displayName: '', isEnabled: true },
-    load: async () => (await db.fetchMasterBootstrapFromCloudDb(true))?.moduleDefinitions ?? [], save: db.saveAdminModuleDefinition },
-  { label: 'Risposte Master', initial: { moduleId: '', trainerId: null, successes: 1, title: '', description: '' },
-    load: async () => (await db.fetchAdminModuleResponses()).map((row) => ({
-      id: row.id, moduleId: row.module_id, trainerId: row.trainer_id, successes: row.successes, successLabel: row.success_label,
-      title: row.title, description: row.description, effects: row.effects, telemetry: row.telemetry,
-      notes: row.notes, isSecret: Boolean(row.is_secret), isActive: Boolean(row.is_active)
-    })),
-    save: (row) => db.saveAdminModuleResponse(row as Parameters<typeof db.saveAdminModuleResponse>[0]),
-    remove: (row) => db.deleteAdminModuleResponse(row.id) },
   { label: 'DEX', initial: { pokemonName: '', dexNumber: '', dexLevel: 1 },
     load: async () => {
       const target = (await db.fetchMasterBootstrapFromCloudDb(true))?.dexTarget;
@@ -358,8 +339,6 @@ const extraFields: Record<string, RecordData> = {
   Magazzino: { category: '', reparto: '', impiego: '', description: '', effect: '', imageUrl: '', cost: '',
     isAvailable: true, maxLimitPerTrainer: null, notes: '' },
   Mensa: { category: '', description: '', effect: '', imageUrl: '', cost: '', available: true, dailyLimit: null, notes: '' },
-  Moduli: { description: '', iconName: '', category: '', behaviorType: '', config: {}, isSecret: false, sortOrder: 0 },
-  'Risposte Master': { successLabel: '', telemetry: '', notes: '', isSecret: false, isActive: true },
   DEX: { variant: '', contextNotes: '', rank: '', nature: '', rankNature: '', levelStatus: '',
     sheetStats: [], sheetHp: { current: '', max: '', willCurrent: '', willMax: '' }, sheetSkills: [], sheetMoves: [] },
   Luoghi: { regionLabel: '', description: '', radarNotes: '', mapImageUrl: '', cameraImageUrl: '', sortOrder: 0 },
@@ -491,7 +470,7 @@ function ResourceEditor({ resource, trainers, onSaved, trainerId, openRecord, wi
         ].filter(Boolean).join(' '));
       } else setStatus('Salvato.');
     }); }}>
-      {['Account', 'Risposte Master'].includes(resource.label) && ownerField}
+      {resource.label === 'Account' && ownerField}
       {(linksItems || linksPokemon) && <FieldGroup title={linksItems ? 'Strumento di catalogo' : 'Pokémon individuale del DEX'}>
         <p className="text-sm text-cyan-200">{linksItems ? draft.name : draft.pokemon?.name ?? draft.pokemonName}</p>
         <CatalogPicker label={linksItems ? 'Cerca strumento' : 'Cerca Pokémon o allenatore'} rows={sources}
@@ -690,50 +669,6 @@ function TrainerFields({ value, onChange, tab, creating, rules }: {
 }
 
 const defaultTrainerModules: PokelarConfig = { installableModuleIds: ['DEX'], moduleLevels: {}, dexLevel: 1, installedSlots: ['DEX', '', ''] };
-
-function TrainerModules({ config, definitions, onChange }: {
-  config: PokelarConfig; definitions: ModuleDefinitionEntry[]; onChange: (config: PokelarConfig) => void;
-}) {
-  // The player's device still uses the legacy alias NERO for the hardware slot.
-  const canonicalId = (id: string) => id === 'NERO' ? 'ROCKET' : id;
-  const slots = (config.installedSlots ?? ['', '', '']).map(canonicalId) as NonNullable<PokelarConfig['installedSlots']>;
-  const moduleIds = [...new Set([...definitions.map((entry) => entry.moduleId), ...config.installableModuleIds,
-    ...slots, ...(config.hasBlackModule ? ['ROCKET'] : [])].map(canonicalId))].filter(Boolean);
-  const isUnlocked = (id: string) => id === 'ROCKET' ? Boolean(config.hasBlackModule) : config.installableModuleIds.includes(id);
-  const level = (id: string) => id === 'ROCKET' ? config.blackModuleLevel : id === 'DEX' ? config.dexLevel : config.moduleLevels[id];
-  return <div className="space-y-3">
-    <FieldGroup title="Slot attivi">
-      <div className="grid gap-2 sm:grid-cols-3">
-        {slots.map((active, index) => <label key={index} className="text-sm">Slot {index + 1}
-          <select className={field} value={active} onChange={(event) => onChange({ ...config,
-            installedSlots: slots.map((id, slot) => slot === index ? event.target.value : id) as PokelarConfig['installedSlots'],
-          })}>
-            <option value="">Vuoto</option>
-            {moduleIds.filter((id) => id === active || (isUnlocked(id) && !slots.includes(id))).map((id) =>
-              <option key={id} value={id}>{id}</option>)}
-          </select>
-        </label>)}
-      </div>
-    </FieldGroup>
-    <CompactTable headings={['ID modulo', 'Sbloccato', 'Livello']}>
-      {moduleIds.map((id) => <tr key={id}>
-        <td className="px-3 py-2 font-mono font-medium text-cyan-200">{id}</td>
-        <td className="px-3 py-2"><input type="checkbox" aria-label={`Sblocca ${id}`} checked={isUnlocked(id)} onChange={(event) => {
-          const checked = event.target.checked;
-          onChange({ ...config,
-            ...(id === 'ROCKET' ? { hasBlackModule: checked } : { installableModuleIds: checked
-              ? [...config.installableModuleIds, id]
-              : config.installableModuleIds.filter((value) => value !== id) }),
-            installedSlots: checked ? slots : slots.map((value) => value === id ? '' : value) as PokelarConfig['installedSlots'],
-          });
-        }} /></td>
-        <td className="w-40 px-3 py-2">{isUnlocked(id) && <NumberStepper label={`Livello ${id}`} value={level(id) ?? 1} min={1} max={3}
-          onChange={(value) => onChange({ ...config, ...(id === 'ROCKET' ? { blackModuleLevel: value ?? 1 } : id === 'DEX'
-            ? { dexLevel: value ?? 1 } : { moduleLevels: { ...config.moduleLevels, [id]: value ?? 1 } }) })} />}</td>
-      </tr>)}
-    </CompactTable>
-  </div>;
-}
 
 function TrainerEditor({ trainers, reload, onAccountChanged }: { trainers: AdminTrainerListRow[]; reload: () => Promise<void>; onAccountChanged?: () => Promise<void> | void }) {
   const [trainerProgression,setTrainerProgression] = useState<AdminTrainerListRow>();
@@ -980,7 +915,7 @@ export function MasterAdminModal({ isOpen, onClose, onEncyclopediasUpdated, onAc
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <nav aria-label="Sezioni Console Master" className="flex shrink-0 gap-2 overflow-auto border-b border-slate-800 bg-slate-950 p-2 md:w-48 md:flex-col md:border-b-0 md:border-r md:p-3">
           {[
-            { title: 'Campagna', labels: ['Campagna', 'Allenatori', 'Pokémon', 'Regole', 'Pokémon Selvatici', 'Combattimenti', 'COM', 'ARCHIVE', 'DEX', 'Moduli', 'Risposte Master', 'Luoghi', 'Magazzino', 'Mensa', 'Account'] },
+            { title: 'Campagna', labels: ['Campagna', 'Allenatori', 'Pokémon', 'Regole', 'Pokémon Selvatici', 'Combattimenti', 'COM', 'ARCHIVE', 'DEX', 'Moduli', 'Luoghi', 'Magazzino', 'Mensa', 'Account'] },
             { title: 'Enciclopedie', labels: ['Specie', 'Nature', 'Mosse', 'Abilità', 'Strumenti', 'Legenda mosse'] },
           ].map((group) => <div key={group.title} className="flex gap-1 md:grid">
             <h3 className="hidden items-center gap-1 px-2 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-slate-400 md:flex">
@@ -1002,6 +937,7 @@ export function MasterAdminModal({ isOpen, onClose, onEncyclopediasUpdated, onAc
             {page === 'Regole' && <ProgressionRulesPanel />}
             {page === 'Pokémon Selvatici' && <ResourceEditor key="wild" wild resource={resources.find((item) => item.label === 'Pokémon')!} trainers={trainers} onSaved={onEncyclopediasUpdated} />}
             {page === 'COM' && <MasterComEditor trainers={trainers.filter((trainer) => !Number(trainer.is_archived))} />}
+            {page === 'Moduli' && <MasterModules trainers={trainers} onChanged={onEncyclopediasUpdated} />}
             {page === 'ARCHIVE' && <ArchiveEditor trainers={trainers} />}
             {resource && <ResourceEditor key={resource.label} resource={resource} trainers={trainers} onSaved={resource.label === 'Account' ? (onAccountChanged ?? onEncyclopediasUpdated) : onEncyclopediasUpdated} />}
           </main>

@@ -168,6 +168,76 @@ function pokelar_equipped_module_level(PDO $pdo, ?int $trainerId, string $module
     return $level === false ? 0 : max(1, min(3, (int) $level));
 }
 
+function pokelar_trainer_module_config(array $rows): array
+{
+    $installable = [];
+    $levels = [];
+    $slots = ['', '', ''];
+    $dexLevel = 1;
+    $hasBlack = false;
+    $blackLvl = 1;
+    foreach ($rows as $mr) {
+        $mId = strtoupper((string) $mr['module_id']);
+        $lvl = (int) $mr['level'];
+        if (empty($mr['is_unlocked'])) {
+            continue;
+        }
+        if ($mId === 'ROCKET' || $mId === 'NERO') {
+            $hasBlack = true;
+            $blackLvl = $lvl;
+            $eqRocket = $mr['equipped_slot'] !== null ? (int) $mr['equipped_slot'] : 0;
+            if ($eqRocket >= 1 && $eqRocket <= 3) {
+                $slots[$eqRocket - 1] = 'NERO';
+            }
+            continue;
+        }
+        $installable[] = $mId;
+        $levels[$mId] = $lvl;
+        if ($mId === 'DEX') {
+            $dexLevel = $lvl;
+        }
+        $eq = $mr['equipped_slot'] !== null ? (int) $mr['equipped_slot'] : 0;
+        if ($eq >= 1 && $eq <= 3) {
+            $slots[$eq - 1] = $mId;
+        }
+    }
+    return [
+        'installableModuleIds' => $installable,
+        'moduleLevels' => $levels,
+        'dexLevel' => $dexLevel,
+        'installedSlots' => $slots,
+        'hasBlackModule' => $hasBlack,
+        'blackModuleLevel' => $blackLvl,
+    ];
+}
+
+function pokelar_can_access_rocket(PDO $pdo,int $trainerId): bool
+{
+    if ($trainerId <= 0) return false;
+    $access = $pdo->prepare("SELECT 1 FROM trainer_modules tm JOIN trainers t ON t.id = tm.trainer_id
+        JOIN module_definitions md ON md.module_id = 'ROCKET' AND md.is_enabled = 1
+        WHERE tm.trainer_id = ? AND t.is_archived = 0 AND tm.module_id IN ('ROCKET', 'NERO') AND tm.is_unlocked = 1 LIMIT 1");
+    $access->execute([$trainerId]);
+    return (bool)$access->fetchColumn();
+}
+
+function pokelar_fetch_module_definitions(PDO $pdo, bool $includeSecrets = false): array
+{
+    return array_map(static fn(array $r): array => [
+        'moduleId' => (string) $r['module_id'],
+        'displayName' => (string) $r['display_name'],
+        'description' => (string) ($r['description'] ?? ''),
+        'iconName' => $r['icon_name'] ?: null,
+        'category' => $r['category'] ?: null,
+        'behaviorType' => $r['behavior_type'] ?: null,
+        'config' => $includeSecrets ? pokelar_json_decode_array($r['config_json'] ?? null, []) :
+            array_diff_key(pokelar_json_decode_array($r['config_json'] ?? null, []), ['scanFolder' => true]),
+        'isEnabled' => (bool) ($r['is_enabled'] ?? 1),
+        'isSecret' => (bool) ($r['is_secret'] ?? 0),
+        'sortOrder' => (int) ($r['sort_order'] ?? 0),
+    ], $pdo->query('SELECT * FROM module_definitions ORDER BY sort_order ASC, module_id ASC')->fetchAll());
+}
+
 function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, ?int $trainerId = null, bool $includeCatalog = true): array
 {
     // 1. Campaign Config
@@ -183,19 +253,17 @@ function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, 
     ] : null;
 
     // 2. Module Definitions
-    $modDefs = array_map(static fn(array $r): array => [
-        'moduleId' => (string) $r['module_id'],
-        'displayName' => (string) $r['display_name'],
-        'description' => (string) ($r['description'] ?? ''),
-        'iconName' => $r['icon_name'] ?: null,
-        'category' => $r['category'] ?: null,
-        'behaviorType' => $r['behavior_type'] ?: null,
-        'config' => $includeSecrets ? pokelar_json_decode_array($r['config_json'] ?? null, []) :
-            array_diff_key(pokelar_json_decode_array($r['config_json'] ?? null, []), ['scanFolder' => true]),
-        'isEnabled' => (bool) ($r['is_enabled'] ?? 1),
-        'isSecret' => (bool) ($r['is_secret'] ?? 0),
-        'sortOrder' => (int) ($r['sort_order'] ?? 0),
-    ], $pdo->query('SELECT * FROM module_definitions ORDER BY sort_order ASC, module_id ASC')->fetchAll());
+    $modDefs = pokelar_fetch_module_definitions($pdo,$includeSecrets);
+    $reserved = ['ROCKET'=>true,'NERO'=>true];
+    foreach ($modDefs as $definition) {
+        if ($definition['isSecret']) $reserved[$definition['moduleId']] = true;
+    }
+    if (!$includeSecrets && pokelar_can_access_rocket($pdo,$trainerId ?? 0)) {
+        unset($reserved['ROCKET'],$reserved['NERO']);
+    }
+    if (!$includeSecrets) {
+        $modDefs = array_values(array_filter($modDefs,static fn(array $definition): bool => !isset($reserved[$definition['moduleId']])));
+    }
 
     // 3. Module Responses (0..4+, con filtro is_secret e precedenza eventuale scope allenatore)
     $respSql = $includeSecrets
@@ -211,6 +279,7 @@ function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, 
     $moduleResponses = [];
     foreach ($respRows as $row) {
         $modId = strtoupper((string) $row['module_id']);
+        if (!$includeSecrets && isset($reserved[$modId])) continue;
         $scopeId = (int) ($row['trainer_scope_id'] ?? 0);
         // Se non master e esiste già una risposta specifica per questo trainer, non sovrascrivere col default globale
         if (!$includeSecrets && $scopeId === 0 && isset($moduleResponses[$modId]['tiers'][(string) $row['successes']])) {
@@ -230,7 +299,7 @@ function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, 
             'title' => (string) $row['title'],
             'description' => (string) ($row['description'] ?? ''),
             'telemetry' => $row['telemetry'] !== null && $row['telemetry'] !== '' ? (string) $row['telemetry'] : null,
-            'notes' => $row['notes'] !== null && $row['notes'] !== '' ? (string) $row['notes'] : null,
+            'notes' => $includeSecrets && $row['notes'] !== null && $row['notes'] !== '' ? (string) $row['notes'] : null,
             'trainerId' => $row['trainer_id'] !== null ? (int) $row['trainer_id'] : null,
             'isSecret' => (bool) ($row['is_secret'] ?? 0),
             'isActive' => (bool) ($row['is_active'] ?? 1),
@@ -1345,37 +1414,7 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMas
     // Moduli PokéLar
     $modStmt = $pdo->prepare('SELECT * FROM trainer_modules WHERE trainer_id = ? ORDER BY id ASC');
     $modStmt->execute([$trainerId]);
-    $installable = [];
-    $levels = [];
-    $slots = ['', '', ''];
-    $dexLevel = 1;
-    $hasBlack = false;
-    $blackLvl = 1;
-    foreach ($modStmt->fetchAll() as $mr) {
-        $mId = strtoupper((string) $mr['module_id']);
-        $lvl = (int) $mr['level'];
-        if (empty($mr['is_unlocked'])) {
-            continue;
-        }
-        if ($mId === 'ROCKET' || $mId === 'NERO') {
-            $hasBlack = true;
-            $blackLvl = $lvl;
-            $eqRocket = $mr['equipped_slot'] !== null ? (int) $mr['equipped_slot'] : 0;
-            if ($eqRocket >= 1 && $eqRocket <= 3) {
-                $slots[$eqRocket - 1] = 'NERO';
-            }
-            continue;
-        }
-        $installable[] = $mId;
-        $levels[$mId] = $lvl;
-        if ($mId === 'DEX') {
-            $dexLevel = $lvl;
-        }
-        $eq = $mr['equipped_slot'] !== null ? (int) $mr['equipped_slot'] : 0;
-        if ($eq >= 1 && $eq <= 3) {
-            $slots[$eq - 1] = $mId;
-        }
-    }
+    $moduleConfig = pokelar_trainer_module_config($modStmt->fetchAll());
 
     // Pokédex entries
     $dxStmt = $pdo->prepare(
@@ -1414,14 +1453,7 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMas
         'members' => $members,
         'borsaItems' => $inventory,
         'pokedexUpdates' => $pokedex,
-        'pokelarConfig' => [
-            'installableModuleIds' => $installable,
-            'moduleLevels' => $levels,
-            'dexLevel' => $dexLevel,
-            'installedSlots' => $slots,
-            'hasBlackModule' => $hasBlack,
-            'blackModuleLevel' => $blackLvl,
-        ],
+        'pokelarConfig' => $moduleConfig,
         'archiveDocuments' => $archiveDocs,
     ];
 }

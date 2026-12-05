@@ -1905,6 +1905,43 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
     // =========================================================================
     // 9. MODULI POKÉLAR & RISPOSTE MASTER
     // =========================================================================
+    if ($method === 'GET' && $route === '/admin/modules') {
+        $trainers = $pdo->query("SELECT id,name,trnr_code FROM trainers WHERE is_archived=0 AND trainer_type='PG' ORDER BY name,id")->fetchAll();
+        $modules = $pdo->query('SELECT tm.* FROM trainer_modules tm JOIN trainers t ON t.id=tm.trainer_id
+            WHERE t.is_archived=0 AND tm.is_unlocked=1 ORDER BY tm.id')->fetchAll();
+        $byTrainer = [];
+        $owners = [];
+        foreach ($modules as $row) {
+            $byTrainer[$row['trainer_id']][] = $row;
+            $code = strtoupper($row['module_id']);
+            $owners[$code === 'NERO' ? 'ROCKET' : $code][$row['trainer_id']] = true;
+        }
+        foreach ($trainers as &$trainer) {
+            $trainer['id'] = (int)$trainer['id'];
+            $trainer['config'] = pokelar_trainer_module_config($byTrainer[$trainer['id']] ?? []);
+        }
+        unset($trainer);
+        pokelar_json(200,['definitions'=>pokelar_fetch_module_definitions($pdo,true),'devices'=>$trainers,
+            'owners'=>(object)array_map('count',$owners)]);
+    }
+
+    if ($method === 'GET' && $route === '/admin/modules/operations') {
+        $before = filter_var($_GET['before'] ?? PHP_INT_MAX,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+        if ($before === false) pokelar_json(400,['error'=>'Cursore non valido.']);
+        $query = $pdo->prepare("SELECT l.id,l.trainer_id,t.name AS trainer_name,t.trnr_code,l.module_id,
+            l.action_name,l.dice_count,l.successes,l.outcome,l.created_at
+            FROM dice_roll_logs l LEFT JOIN trainers t ON t.id=l.trainer_id
+            WHERE l.id<? AND (UPPER(l.module_id) IN
+                ('ACCESS','STATUS','COM','ARCHIVE','INTERFACE','SCAN','MAP','RADAR','SONAR','TRACE','DEX','CAMERA','MED','REPAIR','SPETTROSONDA','ROCKET','NERO')
+                OR EXISTS (SELECT 1 FROM module_definitions m WHERE m.module_id=l.module_id))
+            ORDER BY l.id DESC LIMIT 51");
+        $query->execute([$before]);
+        $rows = $query->fetchAll();
+        $more = count($rows)>50;
+        if ($more) array_pop($rows);
+        pokelar_json(200,['operations'=>$rows,'nextBefore'=>$more ? (int)end($rows)['id'] : null]);
+    }
+
     if ($method === 'POST' && $route === '/admin/modules') {
         $b = pokelar_read_json_body();
         $modId = strtoupper(trim((string) ($b['moduleId'] ?? '')));
@@ -1949,24 +1986,38 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
         $trainerId = isset($b['trainerId']) && is_numeric($b['trainerId']) && (int) $b['trainerId'] > 0 ? (int) $b['trainerId'] : null;
         $scopeId = $trainerId ?? 0;
         $successes = max(0, min(10, (int) ($b['successes'] ?? 0)));
-        $pdo->prepare('INSERT IGNORE INTO module_definitions (module_id, display_name) VALUES (?, ?)')->execute([$modId, 'Modulo ' . $modId]);
-        $pdo->prepare(
-            'INSERT INTO master_module_responses (module_id, trainer_id, trainer_scope_id, successes, success_label, title, description, telemetry, notes, is_secret, is_active, updated_by_email)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-             ON DUPLICATE KEY UPDATE
-               trainer_id=VALUES(trainer_id), success_label=VALUES(success_label), title=VALUES(title), description=VALUES(description),
-               telemetry=VALUES(telemetry), notes=VALUES(notes), is_secret=VALUES(is_secret), is_active=VALUES(is_active), updated_by_email=VALUES(updated_by_email)'
-        )->execute([
-            $modId, $trainerId, $scopeId, $successes,
+        $contents = [
             (string) ($b['successLabel'] ?? ($successes === 4 ? '4+ Successi' : $successes . ' Successi')),
-            (string) ($b['title'] ?? ''),
-            (string) ($b['description'] ?? ''),
-            $b['telemetry'] ?? null,
-            $b['notes'] ?? null,
-            !empty($b['isSecret']) ? 1 : 0,
-            !isset($b['isActive']) || $b['isActive'] ? 1 : 0,
-            $email,
-        ]);
+            (string) ($b['title'] ?? ''), (string) ($b['description'] ?? ''),
+            $b['telemetry'] ?? null, $b['notes'] ?? null,
+            !empty($b['isSecret']) ? 1 : 0, !isset($b['isActive']) || $b['isActive'] ? 1 : 0, $email,
+        ];
+        if (isset($b['id'])) {
+            $id = (int)$b['id'];
+            $existing = $pdo->prepare('SELECT 1 FROM master_module_responses WHERE id=? AND module_id=? AND trainer_scope_id=? AND successes=?');
+            $existing->execute([$id,$modId,$scopeId,$successes]);
+            if (!$existing->fetchColumn()) pokelar_json(409,['error'=>'Risposta cambiata. Aggiorna il modulo.']);
+            $pdo->prepare('UPDATE master_module_responses SET success_label=?,title=?,description=?,telemetry=?,notes=?,is_secret=?,is_active=?,updated_by_email=?
+                WHERE id=? AND module_id=? AND trainer_scope_id=? AND successes=?')
+                ->execute([...$contents,$id,$modId,$scopeId,$successes]);
+        } else {
+            $pdo->prepare('INSERT IGNORE INTO module_definitions (module_id, display_name) VALUES (?, ?)')->execute([$modId, 'Modulo ' . $modId]);
+            $insert = 'INSERT INTO master_module_responses (module_id,trainer_id,trainer_scope_id,successes,success_label,title,description,telemetry,notes,is_secret,is_active,updated_by_email)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?)';
+            if (empty($b['createOnly'])) {
+                $insert .= ' ON DUPLICATE KEY UPDATE trainer_id=VALUES(trainer_id),success_label=VALUES(success_label),title=VALUES(title),
+                    description=VALUES(description),telemetry=VALUES(telemetry),notes=VALUES(notes),is_secret=VALUES(is_secret),
+                    is_active=VALUES(is_active),updated_by_email=VALUES(updated_by_email)';
+            }
+            try {
+                $pdo->prepare($insert)->execute([$modId,$trainerId,$scopeId,$successes,...$contents]);
+            } catch (PDOException $error) {
+                if (!empty($b['createOnly']) && (int)($error->errorInfo[1] ?? 0) === 1062) {
+                    pokelar_json(409,['error'=>'Esiste già una risposta per questa soglia e questo allenatore.']);
+                }
+                throw $error;
+            }
+        }
         pokelar_log_operation($pdo, $actor, 'save_module_response', 'master_module_responses', $modId . ':' . $scopeId . ':' . $successes);
         pokelar_json(200, ['ok' => true]);
     }

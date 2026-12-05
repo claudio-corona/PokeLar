@@ -55,6 +55,17 @@ const arrayTemplates: Record<string, unknown> = {
   pokedex: { speciesId: null, seen: false, caught: false, notes: '' },
 };
 
+export function CompactTable({ headings, children }: { headings: string[]; children: ReactNode }) {
+  return <div className="max-h-[72vh] overflow-auto rounded-xl border border-slate-800">
+    <table className="w-full text-left text-sm">
+      <thead className="sticky top-0 bg-slate-950 text-xs font-semibold text-slate-400">
+        <tr>{headings.map((heading, index) => <th key={index} scope="col" className="px-3 py-2">{heading}</th>)}</tr>
+      </thead>
+      <tbody className="divide-y divide-slate-800 bg-slate-900/70">{children}</tbody>
+    </table>
+  </div>;
+}
+
 export function FieldGroup({ title, children }: { title: string; children: ReactNode }) {
   return <fieldset className="min-w-0 space-y-2 rounded-2xl border border-slate-800 bg-slate-950/70 p-3">
     <legend className="px-2 text-sm font-semibold text-cyan-200">{title}</legend>
