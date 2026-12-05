@@ -6,6 +6,9 @@ foreach (['bootstrap','media_routes','schema_migrator','db_ops','progression','t
 $pdo=new PDO('mysql:unix_socket='.$argv[1].';dbname=pokelar_item_test;charset=utf8mb4','root','',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
 function check(bool $ok,string $label): void {if (!$ok) throw new RuntimeException($label);}
 function refused(callable $f,string $label): void {try {$f();} catch (DomainException $e) {return;} throw new RuntimeException($label);}
+check((int)$pdo->query('SELECT @@skip_networking')->fetchColumn()===1,'Only isolated MariaDB');
+pokelar_run_additive_migrations($pdo);
+check(pokelar_col_exists($pdo,'trainer_pokemon','pokeball_item_id'),'Capture schema upgraded');
 $pdo->exec("INSERT INTO trainers(id,trnr_code,name,rank_label,hp_current) VALUES(1,'T','Test','Rookie',5)");
 $pdo->exec("INSERT INTO pokemon_species(id,dex_number,name,evolution_json,weight_kg) VALUES(2649,'#649','Genesect','{\"stage\":1}',100)");
 $pdo->exec("INSERT INTO trainer_pokemon(id,trainer_id,species_id,species_name,name,hp_current,hp_base,rank_label,stats_json) VALUES
@@ -181,6 +184,7 @@ check((int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$id")->f
 $pending['roll']['passed']=true;
 $pdo->beginTransaction();$caught=pokelar_battle_resolve_capture($pdo,$state,$pending,['reserve'=>true]);$pdo->commit();
 check($caught['captured'] && (int)$pdo->query('SELECT trainer_id FROM trainer_pokemon WHERE id=55')->fetchColumn()===1,'Guaranteed seal assigned once');
+check((int)$pdo->query('SELECT pokeball_item_id FROM trainer_pokemon WHERE id=55')->fetchColumn()===4,'Master Ball catalog identity persisted');
 refused(fn()=>pokelar_battle_resolve_capture($pdo,$state,$pending,[]),'Capture retry accepted');
 check((int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$id")->fetchColumn()===1,'No double ball consumption');
 // Power Herb is spent on action use, never on a cancelled choice or replay.
