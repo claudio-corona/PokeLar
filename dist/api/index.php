@@ -10,6 +10,7 @@ require_once __DIR__ . '/progression.php';
 require_once __DIR__ . '/type_effectiveness.php';
 require_once __DIR__ . '/battle_routes.php';
 require_once __DIR__ . '/com_routes.php';
+require_once __DIR__ . '/synergy_routes.php';
 
 set_exception_handler(static function (Throwable $error): void {
     error_log($error->__toString());
@@ -228,6 +229,7 @@ if ($method === 'GET' && $route === '/auth/me') {
     ]);
 }
 
+pokelar_handle_synergies($pdo, $cfg, $method, $route);
 pokelar_handle_progression($pdo, $cfg, $method, $route);
 pokelar_handle_battle_dex($pdo, $cfg, $method, $route);
 pokelar_handle_battle($pdo, $cfg, $method, $route);
