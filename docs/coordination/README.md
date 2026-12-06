@@ -1,19 +1,21 @@
 # PokéLar — Regia delle implementazioni
-Versione 0.1 · 6 dicembre 2026
+Versione 0.2 · 6 dicembre 2026
+
+**Aggiornamento:** leggere [DECISIONS.md](DECISIONS.md) (decisioni approvate e questioni aperte) e [MASTER_ROADMAP.md](MASTER_ROADMAP.md) (revisione incrociata e sequenza proposta). Questi due documenti prevalgono sulle proposte anteriori incompatibili. Snapshot dei pacchetti revisionati: e06b575338ba1465be335ff32fb7364b5083b238.
 Branch di raccolta: docs/implementation-plans, derivato da docs/combat-rework.
 Baseline audit: main 3d1639b76ff0a2d1e677357e7620b6295a6f3456.
 Questo ramo raccoglie specifiche, fixture sintetiche e prototipi isolati sotto docs/. NON è un ramo di produzione. Non eseguire SQL, non modificare runtime o workflow, non fare merge/deploy. Il repository è pubblico: vietati credenziali, dump reali, dati personali, spoiler di campagna, media riservati e materiale non autorizzato.
 
 ## Registro dei pacchetti
-| Percorso | Stato alla creazione |
+| Percorso | Stato alla revisione |
 |---|---|
-| docs/combat-rework/ | presente, importato dalla storia del ramo |
-| docs/crafting-foraging/ | ZIP 2.0 ricevuto, verifica statica dati positiva; attende import documentale |
-| docs/luoghi/ | baseline funzionale 1.0 approvata; dossier disponibile in chat, attende import |
-| docs/entities/ | attende consegna Terminale Silph |
-| docs/modules/ | attende consegna con scope ridotto |
-| docs/synergies/ | progettazione; sinergie nuove rimandate |
-| docs/master-console/ | prototipi e specifiche; attende consegna |
+| docs/combat-rework/ | presente, V2, sei fasi e test isolati |
+| docs/crafting-foraging/ | presente, v2.2, 126 ricette attive; raccordare Attività Secondarie |
+| docs/luoghi/ | presente, v1.2, 20 decisioni approvate |
+| docs/entities/ | presente, v0.3 e audit incrementale Terminale-Silph; Q07–Q12 aperte |
+| docs/modules/ | presente, scope ridotto |
+| docs/synergies/ | presente, nuove sinergie rinviate |
+| docs/master-console/ | presente, v2, prototipi e specifiche |
 
 Ogni consegna: un commit coerente sul ramo comune, soltanto nella cartella di competenza, partendo dal suo HEAD aggiornato; usare percorsi espliciti, verificare diff e hash, non force-push. Se i file esistono, confrontare versioni e preservare il lavoro precedente. Segnalare audit baseline, decisioni approvate vs proposte, dipendenze, test effettivamente svolti e lacune. Il coordinatore risolve sovrapposizioni in docs/coordination/; nessuna chat tematica deve cambiare autonomamente i contratti degli altri domini.
 
@@ -26,16 +28,17 @@ Le decisioni funzionali approvate prevalgono su studi e prototipi. I nomi di fun
 | Entità | Identità dell'oggetto fisico interattivo, alimentazione, danno, operatività, azioni, stato porta; POI e postazione referenziano lo stesso oggetto |
 | Inventario | items e trainer_inventory, profili d'uso, dosi, stack, proprietà, riserve, assegnazioni; ogni prodotto o risorsa usa slug canonico e helper esistenti |
 | Tempo | campaign_config, campaign_hour e revision; Master controlla clock e confini di otto ore |
-| Crafting/Foraging | Ricette/versioni, capacità di produzione/raccolta, livelli, ledger UT separato, profili casuali, receipt; nessuna seconda mappa, borsa o fonte dello stato macchinario |
+| Attività Secondarie | Menu, disponibilità giornaliera UT e coordinamento di Crafting, Foraging, Riparazioni, Riposo Extra e Allenamento Pokémon; ledger distinto dal clock |
+| Crafting/Foraging | Ricette/versioni, capacità di produzione/raccolta, livelli, profili casuali; riuso ledger Attività Secondarie e inventario; nessuna seconda mappa, borsa o fonte dello stato macchinario |
 | Moduli | Capacità e accesso da slot realmente equipaggiati, risposte e operazioni esistenti; bonus di campagna solo nel contesto autorizzato |
 | Combattimento | Stato battaglia, partecipanti, turni, action ledger e consumo; nessuna griglia nuova; presenza narrativa non derivata da inArena |
 | Console Master | Navigazione e componenti live condivisi; niente dashboard duplicata |
 
 ### CF-INT-01: POI/postazioni e accessi (D04 Luoghi)
-Il pacchetto Luoghi propone location_pois e location_positions. Non creare entity_id o FK finché non è noto il contratto Entità. Una postazione fissa ha una sola associazione fisica canonica a POI/entità, da cui si ricavano luogo e operatività; specializzazioni e livelli sono capacità Crafting, non stato operativo duplicato. Una stazione senza entità interattiva può avere abilitazione locale, non un motore guasti parallelo. Le portatili derivano dall'inventario; usare item canonici. Accesso, visibilità, presenza e autorizzazione all'attività sono verificati sul server; la modalità di movimento non equivale automaticamente all'autorizzazione a produrre. Nessuna distanza metrica obbligatoria. Nessuna eredità di capacità per luogo padre. Il loot fisso non viene riutilizzato come stock random.
+Il pacchetto Luoghi propone location_pois e location_positions. Non creare entity_id o FK finché non è noto il contratto Entità. Una postazione fissa ha una sola associazione fisica canonica a POI/entità, da cui si ricavano luogo e operatività; specializzazioni e livelli sono capacità Crafting, non stato operativo duplicato. Una stazione senza entità interattiva può avere abilitazione locale, non un motore guasti parallelo. Le portatili derivano dall'inventario; usare item canonici. Accesso, visibilità, presenza e autorizzazione all'attività sono verificati sul server; la modalità di movimento non equivale automaticamente all'autorizzazione a produrre. Nessuna distanza metrica obbligatoria. Nessuna eredità di capacità per luogo padre. Il loot fisso non viene riutilizzato come stock random. AS-01/02: raccolta esplorativa E18 richiede autorizzazione esplicita Master per ciascun oggetto; Foraging è attività secondaria con UT e policy proprie, non passa dalla coda E18.
 
 ### CF-INT-02: UT/clock
-Confermata compatibilità tecnica tramite ledger separato: nessuna route attività modifica campaign_hour, fame, sazietà o eventi. Il clock attuale è Master-only, fasi 0/1/2 da 8 ore. Se clock non impostato, non inventare un giorno. Proposta ancora da approvare: 8 UT di gruppo per giorno, intervalli espliciti, durata parallela max e capacità locale somma dei partecipanti; reset logico su giorno canonico, non cancellazione dello storico. Non equiparare UT a ore. Durate 6/8 UT di tre ricette da convalidare (TEC-006, TEC-007, ART-012); attività mirata, quantità e rigenerazione restano scelte di gioco, non risolte dalla regia tecnica.
+Confermata compatibilità tecnica tramite ledger separato: nessuna route attività modifica campaign_hour, fame, sazietà o eventi. Il clock attuale è Master-only, fasi 0/1/2 da 8 ore. Se clock non impostato, non inventare un giorno. Base 8 UT giornaliere documentata in Crafting v2.2; budget individuale vs gruppo e parallelismo da confermare (AS-Q01). Ledger di Attività Secondarie, reset logico su giorno canonico, non cancellazione dello storico. Non equiparare UT a ore. Durate 6/8 UT di tre ricette da convalidare (TEC-006, TEC-007, ART-012); attività mirata, quantità e rigenerazione restano scelte di gioco, non risolte dalla regia tecnica.
 
 ### CF-INT-03: transazioni e inventario (D07/D09 Luoghi)
 Evidenza baseline: index.php 929–978 blocca trainers prima della riga location_loot; inserisce direttamente BORSA senza factory e non verifica presenza; GET published restituisce SELECT *. db_ops.php 897–929 fornisce lock trainer e verifica riserve; campaign_time.php 158–216 blocca clock prima dei trainer. L'ordine Crafting proposto (clock/group/day → luogo/station/entità → trainer → inventory) rischia inversione con legacy loot. Non cristallizzarlo. Prima fase Codex: inventario completo dei lock di battle/item/transfer/loot/clock/entità e piano unico compatibile. Preservare l'ordine clock→trainer quando coinvolti e trainer→loot nel percorso legacy finché tutti i consumer siano migrati insieme; eventuale mutex Luoghi va introdotto coerentemente in tutte le route coinvolte. Non attendere Master sotto lock. Transazione unica per receipt, UT, capacità, input e output. Revalidare versioni, disponibilità e ownership; stessa requestId e hash restituisce receipt, payload differente 409. Correggere insieme la raccolta legacy (accesso, proiezione sicura, factory) in Luoghi e inventario, non nel solo Crafting. Verificare anche la sync asincrona inventario: nessun snapshot obsoleto deve sovrascrivere un'assegnazione server. Mai riscrivere eventi storici, profili di strumenti o ID. Seed SQL solo dopo preflight schema/slug/duplicati e test di ripetizione su DB isolato. Se collisione nome/slug, bloccare e riconciliare esplicitamente.
@@ -46,7 +49,8 @@ inArena e copertura appartengono alla battaglia, non sono coordinate o stato di 
 ### CF-INT-05: Moduli
 La v2 Crafting distingue MED/REPAIR +2, SCAN +1 opzionale nel ricettario; Foraging prevede SCAN +2 pertinente e MAP/MED +1 indiretto. Sono bonus di campagna specifici, non un cambio globale di Moduli o Sinergie; non cumularli e non aggiungere sinergie nuove. Disponibilità server, slot e policy reali. Confermare i casi con la chat Moduli e con le regole del ricettario, non trasformare un referto in riparazione automatica.
 
-## Gate e sequenza provvisoria
+## Gate e sequenza provvisoria storica
+La sequenza sottostante resta riferimento storico; applicare la proposta aggiornata di MASTER_ROADMAP.md e le decisioni AS-01–04.
 1. Raccogliere pacchetti; audit diff e contratti globali; chiudere D04/D05/D07/D09 e le dipendenze.
 2. Combat Rework, sei fasi su un unico ramo feature con commit separati; test integrazione. Esclusi nuovo algoritmo iniziativa e griglia.
 3. Console Master: componenti condivisi, non rifacimento dei sistemi.
@@ -56,5 +60,6 @@ La v2 Crafting distingue MED/REPAIR +2, SCAN +1 opzionale nel ricettario; Foragi
 7. Sinergie ordinarie e MAP solo quando approvate.
 Ordine indicativo, da aggiornare a ogni consegna. Per qualsiasi ramo runtime: test PHP/MariaDB isolati, build/lint, verifiche desktop/mobile e regressioni esistenti, diff autorizzato, review prima del merge e deploy esplicito dalla regia. Nessun deploy dal ramo docs.
 
-## Verifica Crafting del 6 dicembre
+## Verifica Crafting del 6 dicembre — archivio v2.0
+Per i dati v2.2 usare MASTER_ROADMAP.md e docs/crafting-foraging/VERIFICA_DATI.json; tutti i sette pacchetti sono ora presenti.
 ZIP: 17 file (16 elencati nel manifest), 16 hash corretti; 126 recipe_id univoci; 144 slug catalogo univoci; nessun riferimento ingredienti diretti/gruppi/output o loot diretto mancante nel catalogo locale; soglie ordinate/univoche, nessun output a zero successi; 13 profili × 6 fasce × 10 slot = 780, quantità output/loot positive; conteggi livelli coincidono. Non è verifica del catalogo reale, SQL o runtime. Le specifiche Luoghi e Sinergie disponibili sono state consultate per le sezioni rilevanti; mancano i pacchetti completi Entità/Moduli/Console. Non dichiarare chiuse le decisioni aperte senza conferma.
