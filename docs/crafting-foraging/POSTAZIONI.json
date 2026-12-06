@@ -1,0 +1,142 @@
+{
+  "version": 1,
+  "specializations": [
+    {
+      "key": "cooking",
+      "levels": [
+        {
+          "level": 1,
+          "name": "Cucina da campo"
+        },
+        {
+          "level": 2,
+          "name": "Cucina attrezzata"
+        },
+        {
+          "level": 3,
+          "name": "Cucina professionale"
+        }
+      ],
+      "portable_level_1_item": "fornello-e-pentole-da-campeggio",
+      "portable_note": null
+    },
+    {
+      "key": "medicine",
+      "levels": [
+        {
+          "level": 1,
+          "name": "Kit di sopravvivenza"
+        },
+        {
+          "level": 2,
+          "name": "Postazione medica"
+        },
+        {
+          "level": 3,
+          "name": "Laboratorio farmaceutico"
+        }
+      ],
+      "portable_level_1_item": "kit-di-sopravvivenza",
+      "portable_note": null
+    },
+    {
+      "key": "crafts",
+      "levels": [
+        {
+          "level": 1,
+          "name": "Utensili manuali"
+        },
+        {
+          "level": 2,
+          "name": "Banco da lavoro"
+        },
+        {
+          "level": 3,
+          "name": "Officina attrezzata"
+        }
+      ],
+      "portable_level_1_item": null,
+      "portable_note": "Nessun oggetto portatile mappato automaticamente; Master può autorizzare capacità equivalente."
+    },
+    {
+      "key": "technology",
+      "levels": [
+        {
+          "level": 1,
+          "name": "Valigetta elettrica"
+        },
+        {
+          "level": 2,
+          "name": "Banco elettronico"
+        },
+        {
+          "level": 3,
+          "name": "Laboratorio tecnologico"
+        }
+      ],
+      "portable_level_1_item": "valigetta-elettrica",
+      "portable_note": null
+    },
+    {
+      "key": "balls",
+      "levels": [
+        {
+          "level": 1,
+          "name": "Banco da lavoro per sfere"
+        },
+        {
+          "level": 2,
+          "name": "Banco di precisione"
+        },
+        {
+          "level": 3,
+          "name": "Laboratorio Poké Ball"
+        }
+      ],
+      "portable_level_1_item": null,
+      "portable_note": "Nessun oggetto portatile mappato automaticamente; Master può autorizzare capacità equivalente."
+    },
+    {
+      "key": "chemistry",
+      "levels": [
+        {
+          "level": 1,
+          "name": "Kit chimico"
+        },
+        {
+          "level": 2,
+          "name": "Banco chimico"
+        },
+        {
+          "level": 3,
+          "name": "Laboratorio chimico"
+        }
+      ],
+      "portable_level_1_item": null,
+      "portable_note": "Nessun oggetto portatile mappato automaticamente; Master può autorizzare capacità equivalente."
+    }
+  ],
+  "level_zero": "Solo ricette esplicitamente prive di postazione.",
+  "fixed_station": "Reference to existing location and optional entity/POI; capability array, operational status delegated to entity",
+  "upgrade_costs_status": "deferred; not seed until approved",
+  "recipe_counts": {
+    "medicine:1": 5,
+    "medicine:2": 10,
+    "medicine:3": 4,
+    "cooking:1": 3,
+    "cooking:2": 7,
+    "cooking:3": 1,
+    "cooking:0": 2,
+    "crafts:1": 21,
+    "crafts:2": 23,
+    "crafts:3": 14,
+    "technology:2": 3,
+    "technology:1": 7,
+    "technology:3": 6,
+    "balls:1": 1,
+    "balls:2": 7,
+    "balls:3": 6,
+    "chemistry:2": 5,
+    "chemistry:1": 1
+  }
+}

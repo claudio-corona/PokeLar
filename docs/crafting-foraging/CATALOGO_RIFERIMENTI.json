@@ -1,0 +1,869 @@
+{
+  "source": "Riferimenti minimi di catalogo generico, ID diagnostici; risolvere slug e verificare sul DB di destinazione.",
+  "items": [
+    {
+      "item_id": 35,
+      "slug": "acqua-fresca",
+      "name": "Acqua Fresca",
+      "category": "Bevande energetiche"
+    },
+    {
+      "item_id": 155,
+      "slug": "acquamagica",
+      "name": "Acquamagica",
+      "category": "Potenziatori di tipo"
+    },
+    {
+      "item_id": 127,
+      "slug": "affilartigli",
+      "name": "Affilartigli",
+      "category": "Strumenti da lotta"
+    },
+    {
+      "item_id": 184,
+      "slug": "aggiornamento-pokedex",
+      "name": "Aggiornamento Modulo DEX",
+      "category": "Equipaggiamento"
+    },
+    {
+      "item_id": 48,
+      "slug": "antidoto",
+      "name": "Antidoto",
+      "category": "Cure di stato"
+    },
+    {
+      "item_id": 51,
+      "slug": "antigelo",
+      "name": "Antigelo",
+      "category": "Cure di stato"
+    },
+    {
+      "item_id": 52,
+      "slug": "antiparalisi",
+      "name": "Antiparalisi",
+      "category": "Cure di stato"
+    },
+    {
+      "item_id": 50,
+      "slug": "antiscottatura",
+      "name": "Antiscottatura",
+      "category": "Cure di stato"
+    },
+    {
+      "item_id": 116,
+      "slug": "avanzi",
+      "name": "Avanzi",
+      "category": "Strumenti da lotta"
+    },
+    {
+      "item_id": 58,
+      "slug": "baccacastagna",
+      "name": "Baccacastagna",
+      "category": "Bacche"
+    },
+    {
+      "item_id": 56,
+      "slug": "baccacedro",
+      "name": "Baccacedro",
+      "category": "Bacche"
+    },
+    {
+      "item_id": 61,
+      "slug": "baccafrangia",
+      "name": "Baccafrangia",
+      "category": "Bacche"
+    },
+    {
+      "item_id": 62,
+      "slug": "baccakaki",
+      "name": "Baccakaki",
+      "category": "Bacche"
+    },
+    {
+      "item_id": 57,
+      "slug": "baccaliegia",
+      "name": "Baccaliegia",
+      "category": "Bacche"
+    },
+    {
+      "item_id": 63,
+      "slug": "baccalum",
+      "name": "Baccalum",
+      "category": "Bacche"
+    },
+    {
+      "item_id": 64,
+      "slug": "baccamela",
+      "name": "Baccamela",
+      "category": "Bacche"
+    },
+    {
+      "item_id": 60,
+      "slug": "baccapera",
+      "name": "Baccapera",
+      "category": "Bacche"
+    },
+    {
+      "item_id": 59,
+      "slug": "baccapesca",
+      "name": "Baccapesca",
+      "category": "Bacche"
+    },
+    {
+      "item_id": 55,
+      "slug": "baccarancia",
+      "name": "Baccarancia",
+      "category": "Bacche"
+    },
+    {
+      "item_id": 111,
+      "slug": "bandana",
+      "name": "Bandana",
+      "category": "Strumenti da lotta"
+    },
+    {
+      "item_id": 218,
+      "slug": "barella-pieghevole",
+      "name": "Barella pieghevole",
+      "category": "Attrezzatura di reparto"
+    },
+    {
+      "item_id": 100,
+      "slug": "bendascelta",
+      "name": "Bendascelta",
+      "category": "Strumenti da lotta"
+    },
+    {
+      "item_id": 201,
+      "slug": "bevande-energetiche",
+      "name": "Bevande Energetiche",
+      "category": "Bevande energetiche"
+    },
+    {
+      "item_id": 14,
+      "slug": "bis-ball",
+      "name": "Bis Ball",
+      "category": "Poké Ball"
+    },
+    {
+      "item_id": 131,
+      "slug": "bitorzolelmo",
+      "name": "Bitorzolelmo",
+      "category": "Strumenti da lotta"
+    },
+    {
+      "item_id": 202,
+      "slug": "bomba-fumogena",
+      "name": "Bomba Fumogena",
+      "category": "Protezione e fuga"
+    },
+    {
+      "item_id": 215,
+      "slug": "borsa-da-tracciamento",
+      "name": "Borsa da tracciamento",
+      "category": "Attrezzatura di reparto"
+    },
+    {
+      "item_id": 181,
+      "slug": "bussola",
+      "name": "Bussola",
+      "category": "Equipaggiamento"
+    },
+    {
+      "item_id": 157,
+      "slug": "calamita",
+      "name": "Calamita",
+      "category": "Potenziatori di tipo"
+    },
+    {
+      "item_id": 147,
+      "slug": "calmanella",
+      "name": "Calmanella",
+      "category": "Strumenti da lotta"
+    },
+    {
+      "item_id": 186,
+      "slug": "canna-da-pesca",
+      "name": "Canna da Pesca",
+      "category": "Viaggio e trasporto"
+    },
+    {
+      "item_id": 154,
+      "slug": "carbonella",
+      "name": "Carbonella",
+      "category": "Potenziatori di tipo"
+    },
+    {
+      "item_id": 220,
+      "slug": "cella-di-energia",
+      "name": "Cella di Energia",
+      "category": "Attrezzatura di reparto"
+    },
+    {
+      "item_id": 10,
+      "slug": "chic-ball",
+      "name": "Chic Ball",
+      "category": "Poké Ball"
+    },
+    {
+      "item_id": 200,
+      "slug": "cibo-ad-alte-prestazioni",
+      "name": "Cibo ad Alte Prestazioni",
+      "category": "Alimenti"
+    },
+    {
+      "item_id": 199,
+      "slug": "cibo-gourmet",
+      "name": "Cibo Gourmet",
+      "category": "Alimenti"
+    },
+    {
+      "item_id": 198,
+      "slug": "cibo-secco-pokemon",
+      "name": "Cibo Secco Pokémon",
+      "category": "Alimenti"
+    },
+    {
+      "item_id": 107,
+      "slug": "cintura-esperta",
+      "name": "Cintura Esperta",
+      "category": "Strumenti da lotta"
+    },
+    {
+      "item_id": 159,
+      "slug": "cinturanera",
+      "name": "Cinturanera",
+      "category": "Potenziatori di tipo"
+    },
+    {
+      "item_id": 45,
+      "slug": "cioccolato",
+      "name": "Cioccolato",
+      "category": "Dolci"
+    },
+    {
+      "item_id": null,
+      "slug": "componenti-elettronici",
+      "name": "Componenti elettronici",
+      "category": "Materiali industriali"
+    },
+    {
+      "item_id": null,
+      "slug": "componenti-meccanici",
+      "name": "Componenti meccanici",
+      "category": "Materiali industriali"
+    },
+    {
+      "item_id": 148,
+      "slug": "condividi-esp",
+      "name": "Condividi Esp.",
+      "category": "Strumenti da lotta"
+    },
+    {
+      "item_id": 46,
+      "slug": "cono-gelato",
+      "name": "Cono Gelato",
+      "category": "Dolci"
+    },
+    {
+      "item_id": 203,
+      "slug": "corda-di-fuga",
+      "name": "Corda di Fuga",
+      "category": "Protezione e fuga"
+    },
+    {
+      "item_id": 142,
+      "slug": "corpetto-assalto",
+      "name": "Corpetto Assalto",
+      "category": "Strumenti da lotta"
+    },
+    {
+      "item_id": 163,
+      "slug": "cucchiaiotorto",
+      "name": "Cucchiaiotorto",
+      "category": "Potenziatori di tipo"
+    },
+    {
+      "item_id": 16,
+      "slug": "cura-ball",
+      "name": "Cura Ball",
+      "category": "Poké Ball"
+    },
+    {
+      "item_id": 53,
+      "slug": "cura-totale",
+      "name": "Cura Totale",
+      "category": "Cure di stato"
+    },
+    {
+      "item_id": 190,
+      "slug": "deltaplano",
+      "name": "Deltaplano",
+      "category": "Viaggio e trasporto"
+    },
+    {
+      "item_id": 104,
+      "slug": "destincomune",
+      "name": "Destincomune",
+      "category": "Strumenti da lotta"
+    },
+    {
+      "item_id": 86,
+      "slug": "discodubbio",
+      "name": "Discodubbio",
+      "category": "Strumenti evolutivi"
+    },
+    {
+      "item_id": 87,
+      "slug": "elettrotore",
+      "name": "Elettrotore",
+      "category": "Strumenti evolutivi"
+    },
+    {
+      "item_id": 22,
+      "slug": "esca-ball",
+      "name": "Esca Ball",
+      "category": "Poké Ball"
+    },
+    {
+      "item_id": 219,
+      "slug": "esplorokit",
+      "name": "Esplorokit",
+      "category": "Attrezzatura di reparto"
+    },
+    {
+      "item_id": 113,
+      "slug": "ferropalla",
+      "name": "Ferropalla",
+      "category": "Strumenti da lotta"
+    },
+    {
+      "item_id": null,
+      "slug": "fibre-vegetali",
+      "name": "Fibre vegetali",
+      "category": "Materiali organici"
+    },
+    {
+      "item_id": 110,
+      "slug": "focalnastro",
+      "name": "Focalnastro",
+      "category": "Strumenti da lotta"
+    },
+    {
+      "item_id": 180,
+      "slug": "fornello-e-pentole-da-campeggio",
+      "name": "Fornello e Pentole da Campeggio",
+      "category": "Equipaggiamento"
+    },
+    {
+      "item_id": 36,
+      "slug": "gassosa",
+      "name": "Gassosa",
+      "category": "Bevande energetiche"
+    },
+    {
+      "item_id": 158,
+      "slug": "gelomai",
+      "name": "Gelomai",
+      "category": "Potenziatori di tipo"
+    },
+    {
+      "item_id": 135,
+      "slug": "golaspray",
+      "name": "Golaspray",
+      "category": "Strumenti da lotta"
+    },
+    {
+      "item_id": 187,
+      "slug": "gommone-gonfiabile",
+      "name": "Gommone Gonfiabile",
+      "category": "Viaggio e trasporto"
+    },
+    {
+      "item_id": null,
+      "slug": "ingrediente-alimentare",
+      "name": "Ingrediente alimentare",
+      "category": "Ingredienti"
+    },
+    {
+      "item_id": null,
+      "slug": "ingrediente-gourmet",
+      "name": "Ingrediente gourmet",
+      "category": "Ingredienti"
+    },
+    {
+      "item_id": 29,
+      "slug": "iper-pozione",
+      "name": "Iper Pozione",
+      "category": "Pozioni"
+    },
+    {
+      "item_id": 217,
+      "slug": "kit-di-recupero",
+      "name": "Kit di recupero",
+      "category": "Attrezzatura di reparto"
+    },
+    {
+      "item_id": 433,
+      "slug": "kit-di-sopravvivenza",
+      "name": "Kit di sopravvivenza",
+      "category": "Attrezzatura di reparto"
+    },
+    {
+      "item_id": 194,
+      "slug": "kit-toelettatura",
+      "name": "Kit Toelettatura",
+      "category": "Toelettatura e accessori"
+    },
+    {
+      "item_id": 38,
+      "slug": "latte-momu",
+      "name": "Latte Momu",
+      "category": "Bevande energetiche"
+    },
+    {
+      "item_id": null,
+      "slug": "legno",
+      "name": "Legno",
+      "category": "Materiali organici"
+    },
+    {
+      "item_id": 37,
+      "slug": "lemonsoda",
+      "name": "Lemonsoda",
+      "category": "Bevande energetiche"
+    },
+    {
+      "item_id": 88,
+      "slug": "magmatore",
+      "name": "Magmatore",
+      "category": "Strumenti evolutivi"
+    },
+    {
+      "item_id": null,
+      "slug": "materiale-sintetico",
+      "name": "Materiale sintetico",
+      "category": "Materiali industriali"
+    },
+    {
+      "item_id": 2,
+      "slug": "mega-ball",
+      "name": "Mega Ball",
+      "category": "Poké Ball"
+    },
+    {
+      "item_id": 169,
+      "slug": "metalcoperta",
+      "name": "Metalcoperta",
+      "category": "Potenziatori di tipo"
+    },
+    {
+      "item_id": null,
+      "slug": "metallo",
+      "name": "Metallo",
+      "category": "Materiali minerali"
+    },
+    {
+      "item_id": 122,
+      "slug": "metronomo",
+      "name": "Metronomo",
+      "category": "Strumenti da lotta"
+    },
+    {
+      "item_id": 43,
+      "slug": "miele",
+      "name": "Miele",
+      "category": "Dolci"
+    },
+    {
+      "item_id": 156,
+      "slug": "miracolseme",
+      "name": "Miracolseme",
+      "category": "Potenziatori di tipo"
+    },
+    {
+      "item_id": 185,
+      "slug": "mountain-bike",
+      "name": "Mountain Bike",
+      "category": "Viaggio e trasporto"
+    },
+    {
+      "item_id": 206,
+      "slug": "mt-vuota",
+      "name": "MT Vuota",
+      "category": "MT e DT"
+    },
+    {
+      "item_id": 168,
+      "slug": "occhialineri",
+      "name": "Occhialineri",
+      "category": "Potenziatori di tipo"
+    },
+    {
+      "item_id": 136,
+      "slug": "ombrello",
+      "name": "Ombrello",
+      "category": "Strumenti da lotta"
+    },
+    {
+      "item_id": 143,
+      "slug": "pallafumo",
+      "name": "Pallafumo",
+      "category": "Strumenti da lotta"
+    },
+    {
+      "item_id": 97,
+      "slug": "palloncino",
+      "name": "Palloncino",
+      "category": "Strumenti da lotta"
+    },
+    {
+      "item_id": 124,
+      "slug": "pesi-allenamento",
+      "name": "Pesi Allenamento",
+      "category": "Strumenti da lotta"
+    },
+    {
+      "item_id": 7,
+      "slug": "peso-ball",
+      "name": "Peso Ball",
+      "category": "Poké Ball"
+    },
+    {
+      "item_id": null,
+      "slug": "pietra",
+      "name": "Pietra",
+      "category": "Materiali minerali"
+    },
+    {
+      "item_id": 79,
+      "slug": "pietrabrillo",
+      "name": "Pietrabrillo",
+      "category": "Pietre evolutive"
+    },
+    {
+      "item_id": 165,
+      "slug": "pietradura",
+      "name": "Pietradura",
+      "category": "Potenziatori di tipo"
+    },
+    {
+      "item_id": 73,
+      "slug": "pietrafocaia",
+      "name": "Pietrafocaia",
+      "category": "Pietre evolutive"
+    },
+    {
+      "item_id": 76,
+      "slug": "pietrafoglia",
+      "name": "Pietrafoglia",
+      "category": "Pietre evolutive"
+    },
+    {
+      "item_id": 82,
+      "slug": "pietragelo",
+      "name": "Pietragelo",
+      "category": "Pietre evolutive"
+    },
+    {
+      "item_id": 74,
+      "slug": "pietraidrica",
+      "name": "Pietraidrica",
+      "category": "Pietre evolutive"
+    },
+    {
+      "item_id": 81,
+      "slug": "pietralbore",
+      "name": "Pietralbore",
+      "category": "Pietre evolutive"
+    },
+    {
+      "item_id": 77,
+      "slug": "pietralunare",
+      "name": "Pietralunare",
+      "category": "Pietre evolutive"
+    },
+    {
+      "item_id": 80,
+      "slug": "pietranera",
+      "name": "Pietranera",
+      "category": "Pietre evolutive"
+    },
+    {
+      "item_id": 78,
+      "slug": "pietrasolare",
+      "name": "Pietrasolare",
+      "category": "Pietre evolutive"
+    },
+    {
+      "item_id": 75,
+      "slug": "pietratuono",
+      "name": "Pietratuono",
+      "category": "Pietre evolutive"
+    },
+    {
+      "item_id": 1,
+      "slug": "poke-ball",
+      "name": "Poké Ball",
+      "category": "Poké Ball"
+    },
+    {
+      "item_id": 193,
+      "slug": "pokebambola",
+      "name": "Pokébambola",
+      "category": "Protezione e fuga"
+    },
+    {
+      "item_id": 183,
+      "slug": "pokedex",
+      "name": "Pokédex",
+      "category": "Equipaggiamento"
+    },
+    {
+      "item_id": 40,
+      "slug": "polvenergia",
+      "name": "Polvenergia",
+      "category": "Erbe medicinali"
+    },
+    {
+      "item_id": 99,
+      "slug": "polverelucente",
+      "name": "Polverelucente",
+      "category": "Strumenti da lotta"
+    },
+    {
+      "item_id": 54,
+      "slug": "polvocura",
+      "name": "Polvocura",
+      "category": "Erbe medicinali"
+    },
+    {
+      "item_id": 27,
+      "slug": "pozione",
+      "name": "Pozione",
+      "category": "Pozioni"
+    },
+    {
+      "item_id": 30,
+      "slug": "pozione-max",
+      "name": "Pozione Max",
+      "category": "Pozioni"
+    },
+    {
+      "item_id": 47,
+      "slug": "prodotti-da-forno",
+      "name": "Prodotti da Forno",
+      "category": "Dolci"
+    },
+    {
+      "item_id": 41,
+      "slug": "radicenergia",
+      "name": "Radicenergia",
+      "category": "Erbe medicinali"
+    },
+    {
+      "item_id": 6,
+      "slug": "rapid-ball",
+      "name": "Rapid Ball",
+      "category": "Poké Ball"
+    },
+    {
+      "item_id": 126,
+      "slug": "rapidartigli",
+      "name": "Rapidartigli",
+      "category": "Strumenti da lotta"
+    },
+    {
+      "item_id": 197,
+      "slug": "razioni-da-viaggio",
+      "name": "Razioni da Viaggio",
+      "category": "Alimenti"
+    },
+    {
+      "item_id": null,
+      "slug": "reagenti-chimici",
+      "name": "Reagenti chimici",
+      "category": "Materiali industriali"
+    },
+    {
+      "item_id": 191,
+      "slug": "repellente-pokemon",
+      "name": "Repellente Pokémon",
+      "category": "Protezione e fuga"
+    },
+    {
+      "item_id": null,
+      "slug": "resina",
+      "name": "Resina",
+      "category": "Materiali organici"
+    },
+    {
+      "item_id": 12,
+      "slug": "rete-ball",
+      "name": "Rete Ball",
+      "category": "Poké Ball"
+    },
+    {
+      "item_id": 32,
+      "slug": "revitalizzante",
+      "name": "Revitalizzante",
+      "category": "Revitalizzanti"
+    },
+    {
+      "item_id": 33,
+      "slug": "revitalizzante-max",
+      "name": "Revitalizzante Max",
+      "category": "Revitalizzanti"
+    },
+    {
+      "item_id": 31,
+      "slug": "ricarica-totale",
+      "name": "Ricarica Totale",
+      "category": "Pozioni"
+    },
+    {
+      "item_id": 42,
+      "slug": "rimedio",
+      "name": "Rimedio",
+      "category": "Erbe medicinali"
+    },
+    {
+      "item_id": 179,
+      "slug": "sacco-a-pelo",
+      "name": "Sacco a Pelo",
+      "category": "Equipaggiamento"
+    },
+    {
+      "item_id": 112,
+      "slug": "scarponi-robusti",
+      "name": "Scarponi Robusti",
+      "category": "Strumenti da lotta"
+    },
+    {
+      "item_id": 153,
+      "slug": "sciarpaseta",
+      "name": "Sciarpaseta",
+      "category": "Potenziatori di tipo"
+    },
+    {
+      "item_id": 8,
+      "slug": "scuro-ball",
+      "name": "Scuro Ball",
+      "category": "Poké Ball"
+    },
+    {
+      "item_id": 188,
+      "slug": "sella",
+      "name": "Sella",
+      "category": "Viaggio e trasporto"
+    },
+    {
+      "item_id": 189,
+      "slug": "slitta",
+      "name": "Slitta",
+      "category": "Viaggio e trasporto"
+    },
+    {
+      "item_id": 125,
+      "slug": "smorzacolpi",
+      "name": "Smorzacolpi",
+      "category": "Strumenti da lotta"
+    },
+    {
+      "item_id": 192,
+      "slug": "spray-al-peperoncino",
+      "name": "Spray al Peperoncino",
+      "category": "Protezione e fuga"
+    },
+    {
+      "item_id": 102,
+      "slug": "stolascelta",
+      "name": "Stolascelta",
+      "category": "Strumenti da lotta"
+    },
+    {
+      "item_id": 11,
+      "slug": "sub-ball",
+      "name": "Sub Ball",
+      "category": "Poké Ball"
+    },
+    {
+      "item_id": 39,
+      "slug": "succo-di-bacca",
+      "name": "Succo di Bacca",
+      "category": "Bevande energetiche"
+    },
+    {
+      "item_id": 28,
+      "slug": "super-pozione",
+      "name": "Super Pozione",
+      "category": "Pozioni"
+    },
+    {
+      "item_id": 49,
+      "slug": "sveglia",
+      "name": "Sveglia",
+      "category": "Cure di stato"
+    },
+    {
+      "item_id": 177,
+      "slug": "tenda-da-campeggio-grande",
+      "name": "Tenda da Campeggio Grande",
+      "category": "Equipaggiamento"
+    },
+    {
+      "item_id": 178,
+      "slug": "tenda-da-campeggio-piccola",
+      "name": "Tenda da Campeggio Piccola",
+      "category": "Equipaggiamento"
+    },
+    {
+      "item_id": null,
+      "slug": "tessuto",
+      "name": "Tessuto",
+      "category": "Materiali industriali"
+    },
+    {
+      "item_id": 15,
+      "slug": "timer-ball",
+      "name": "Timer Ball",
+      "category": "Poké Ball"
+    },
+    {
+      "item_id": 3,
+      "slug": "ultra-ball",
+      "name": "Ultra Ball",
+      "category": "Poké Ball"
+    },
+    {
+      "item_id": 85,
+      "slug": "upgrade",
+      "name": "Upgrade",
+      "category": "Strumenti evolutivi"
+    },
+    {
+      "item_id": 216,
+      "slug": "valigetta-elettrica",
+      "name": "Valigetta elettrica",
+      "category": "Attrezzatura di reparto"
+    },
+    {
+      "item_id": 9,
+      "slug": "velox-ball",
+      "name": "Velox Ball",
+      "category": "Poké Ball"
+    },
+    {
+      "item_id": 132,
+      "slug": "visieraprotettiva",
+      "name": "Visieraprotettiva",
+      "category": "Strumenti da lotta"
+    },
+    {
+      "item_id": 34,
+      "slug": "vitalerba",
+      "name": "Vitalerba",
+      "category": "Erbe medicinali"
+    }
+  ]
+}
