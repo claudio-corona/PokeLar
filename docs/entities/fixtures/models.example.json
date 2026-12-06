@@ -1,0 +1,106 @@
+{
+  "status": "synthetic-proposals-not-seed",
+  "models": [
+    {
+      "id": "demo-terminal",
+      "category": "Terminale",
+      "name": "Terminale generico",
+      "initialState": {
+        "power": "on",
+        "access": "locked",
+        "integrity": "intact",
+        "alarm": "off"
+      },
+      "interactions": [
+        {
+          "type": "ACCESS",
+          "resolution": "simple"
+        },
+        {
+          "type": "NERO",
+          "resolution": "minigame",
+          "puzzleType": "cipher_decode"
+        }
+      ],
+      "proposalGates": [
+        "Q07",
+        "Q08",
+        "Q09"
+      ],
+      "documents": []
+    },
+    {
+      "id": "demo-machine",
+      "category": "Macchinario",
+      "name": "Macchinario generico",
+      "initialState": {
+        "power": "off",
+        "integrity": "damaged"
+      },
+      "interactions": [
+        {
+          "type": "ACCESS",
+          "resolution": "simple"
+        },
+        {
+          "type": "REPAIR",
+          "resolution": "minigame",
+          "puzzleType": "energy_circuit"
+        }
+      ],
+      "proposalGates": [
+        "Q10",
+        "Q11",
+        "Q12"
+      ]
+    },
+    {
+      "id": "demo-door",
+      "category": "Porta",
+      "name": "Varco generico",
+      "initialState": {
+        "access": "locked"
+      },
+      "interactions": [
+        {
+          "type": "ACCESS",
+          "resolution": "simple"
+        },
+        {
+          "type": "NERO",
+          "resolution": "minigame",
+          "puzzleType": "mastermind"
+        }
+      ]
+    },
+    {
+      "id": "demo-container",
+      "category": "Contenitore",
+      "name": "Contenitore generico",
+      "initialState": {
+        "access": "free"
+      },
+      "interactions": [
+        {
+          "type": "ACCESS",
+          "resolution": "simple"
+        }
+      ]
+    },
+    {
+      "id": "demo-other",
+      "category": "Altro",
+      "name": "Reperto generico",
+      "initialState": {
+        "integrity": "intact"
+      },
+      "interactions": [
+        {
+          "type": "SCAN",
+          "resolution": "roll"
+        }
+      ]
+    }
+  ],
+  "notes": "Modalità e ID illustrativi, nessun contenuto specifico o credential. Minigioco sostituisce tiro, conseguenze Master. Non rappresenta matrice estesa o config runtime."
+}

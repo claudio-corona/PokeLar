@@ -1,0 +1,1574 @@
+{
+  "status": "synthetic-reference-not-runtime",
+  "inventory": {
+    "demo-component": {
+      "catalogId": "demo-fuse",
+      "state": "intact",
+      "available": 1,
+      "tags": [
+        "demo-fuse"
+      ]
+    },
+    "demo-cell": {
+      "catalogId": "demo-cell",
+      "state": "intact",
+      "available": 1,
+      "tags": [
+        "demo-energy"
+      ],
+      "energyOutput": 90,
+      "energyType": "elettro"
+    }
+  },
+  "puzzleCases": [
+    {
+      "id": "memory-ok",
+      "kind": "memory_sequence",
+      "config": {
+        "expected": [
+          "A",
+          "B"
+        ]
+      },
+      "submission": {
+        "sequence": [
+          "A",
+          "B"
+        ]
+      },
+      "expected": true
+    },
+    {
+      "id": "memory-order",
+      "kind": "memory_sequence",
+      "config": {
+        "expected": [
+          "A",
+          "B"
+        ]
+      },
+      "submission": {
+        "sequence": [
+          "B",
+          "A"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "id": "memory-empty",
+      "kind": "memory_sequence",
+      "config": {
+        "expected": []
+      },
+      "submission": {
+        "sequence": []
+      },
+      "expected": false
+    },
+    {
+      "id": "cipher-ok",
+      "kind": "cipher_decode",
+      "config": {
+        "phrase": "DEMO TEST"
+      },
+      "submission": {
+        "decodedText": " demo test "
+      },
+      "expected": true
+    },
+    {
+      "id": "cipher-bad",
+      "kind": "cipher_decode",
+      "config": {
+        "phrase": "DEMO TEST"
+      },
+      "submission": {
+        "decodedText": "OTHER"
+      },
+      "expected": false
+    },
+    {
+      "id": "cipher-empty",
+      "kind": "cipher_decode",
+      "config": {
+        "phrase": ""
+      },
+      "submission": {
+        "decodedText": ""
+      },
+      "expected": false
+    },
+    {
+      "id": "mastermind-ok",
+      "kind": "mastermind",
+      "config": {
+        "solution": [
+          "A",
+          "A",
+          "B"
+        ],
+        "symbols": [
+          "A",
+          "B",
+          "C"
+        ]
+      },
+      "submission": {
+        "guess": [
+          "A",
+          "A",
+          "B"
+        ]
+      },
+      "expected": true
+    },
+    {
+      "id": "mastermind-duplicate",
+      "kind": "mastermind",
+      "config": {
+        "solution": [
+          "A",
+          "A",
+          "B"
+        ],
+        "symbols": [
+          "A",
+          "B",
+          "C"
+        ]
+      },
+      "submission": {
+        "guess": [
+          "A",
+          "B",
+          "B"
+        ]
+      },
+      "expected": false,
+      "feedback": {
+        "exact": 2,
+        "partial": 0
+      }
+    },
+    {
+      "id": "mastermind-symbol",
+      "kind": "mastermind",
+      "config": {
+        "solution": [
+          "A"
+        ],
+        "symbols": [
+          "A",
+          "B"
+        ]
+      },
+      "submission": {
+        "guess": [
+          "Z"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "id": "reconstruction-ok",
+      "kind": "data_reconstruction",
+      "config": {
+        "length": 3
+      },
+      "submission": {
+        "order": [
+          0,
+          1,
+          2
+        ]
+      },
+      "expected": true
+    },
+    {
+      "id": "reconstruction-duplicate",
+      "kind": "data_reconstruction",
+      "config": {
+        "length": 3
+      },
+      "submission": {
+        "order": [
+          0,
+          1,
+          1
+        ]
+      },
+      "expected": false
+    },
+    {
+      "id": "frequency-boundary",
+      "kind": "frequency_sync",
+      "config": {
+        "target": {
+          "frequency": 40,
+          "amplitude": 50,
+          "phase": 60
+        },
+        "tolerance": 5
+      },
+      "submission": {
+        "frequency": 45,
+        "amplitude": 45,
+        "phase": 60
+      },
+      "expected": true
+    },
+    {
+      "id": "frequency-outside",
+      "kind": "frequency_sync",
+      "config": {
+        "target": {
+          "frequency": 40,
+          "amplitude": 50,
+          "phase": 60
+        },
+        "tolerance": 5
+      },
+      "submission": {
+        "frequency": 46,
+        "amplitude": 45,
+        "phase": 60
+      },
+      "expected": false
+    },
+    {
+      "id": "frequency-string",
+      "kind": "frequency_sync",
+      "config": {
+        "target": {
+          "frequency": 40,
+          "amplitude": 50,
+          "phase": 60
+        },
+        "tolerance": 5
+      },
+      "submission": {
+        "frequency": "40",
+        "amplitude": 50,
+        "phase": 60
+      },
+      "expected": false
+    },
+    {
+      "id": "flow-ok",
+      "kind": "flow_balancing",
+      "config": {
+        "budget": 12,
+        "circuits": [
+          {
+            "id": "a",
+            "min": 4,
+            "max": 7
+          },
+          {
+            "id": "b",
+            "min": 4,
+            "max": 7
+          }
+        ]
+      },
+      "submission": {
+        "allocations": {
+          "a": 6,
+          "b": 6
+        }
+      },
+      "expected": true
+    },
+    {
+      "id": "flow-budget",
+      "kind": "flow_balancing",
+      "config": {
+        "budget": 12,
+        "circuits": [
+          {
+            "id": "a",
+            "min": 4,
+            "max": 7
+          },
+          {
+            "id": "b",
+            "min": 4,
+            "max": 7
+          }
+        ]
+      },
+      "submission": {
+        "allocations": {
+          "a": 7,
+          "b": 7
+        }
+      },
+      "expected": false
+    },
+    {
+      "id": "flow-invalid",
+      "kind": "flow_balancing",
+      "config": {
+        "budget": 12,
+        "circuits": [
+          {
+            "id": "a",
+            "min": 4,
+            "max": 7
+          }
+        ]
+      },
+      "submission": {
+        "allocations": {
+          "a": "NaN"
+        }
+      },
+      "expected": false
+    },
+    {
+      "id": "repair-ok",
+      "kind": "system_repair",
+      "config": {
+        "slots": [
+          {
+            "id": "a",
+            "damaged": true,
+            "catalogId": "demo-fuse"
+          }
+        ]
+      },
+      "submission": {
+        "installed": {
+          "a": "demo-component"
+        }
+      },
+      "expected": true
+    },
+    {
+      "id": "repair-missing",
+      "kind": "system_repair",
+      "config": {
+        "slots": [
+          {
+            "id": "a",
+            "damaged": true,
+            "catalogId": "demo-fuse"
+          }
+        ]
+      },
+      "submission": {
+        "installed": {
+          "a": "fake"
+        }
+      },
+      "expected": false
+    },
+    {
+      "id": "repair-double",
+      "kind": "system_repair",
+      "config": {
+        "slots": [
+          {
+            "id": "a",
+            "damaged": true,
+            "catalogId": "demo-fuse"
+          },
+          {
+            "id": "b",
+            "damaged": true,
+            "catalogId": "demo-fuse"
+          }
+        ]
+      },
+      "submission": {
+        "installed": {
+          "a": "demo-component",
+          "b": "demo-component"
+        }
+      },
+      "expected": false
+    },
+    {
+      "id": "genetic-ok",
+      "kind": "genetic_recomposition",
+      "config": {
+        "expected": [
+          "X",
+          "Y",
+          "X"
+        ]
+      },
+      "submission": {
+        "sequence": [
+          "X",
+          "Y",
+          "X"
+        ]
+      },
+      "expected": true
+    },
+    {
+      "id": "genetic-fail",
+      "kind": "genetic_recomposition",
+      "config": {
+        "expected": [
+          "X",
+          "Y",
+          "X"
+        ]
+      },
+      "submission": {
+        "sequence": [
+          "X",
+          "X",
+          "Y"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "id": "energy-client-counter",
+      "kind": "energy_stabilization",
+      "config": {},
+      "submission": {
+        "heldSeconds": 9999,
+        "values": {}
+      },
+      "expected": false
+    },
+    {
+      "id": "timing-client-counter",
+      "kind": "timing_precision",
+      "config": {},
+      "submission": {
+        "hits": 9999
+      },
+      "expected": false
+    }
+  ],
+  "circuitCases": [
+    {
+      "id": "rotate-ok",
+      "kind": "rotating_circuits",
+      "grid": {
+        "rows": 1,
+        "cols": 3,
+        "cells": [
+          {
+            "row": 0,
+            "col": 0,
+            "type": "source",
+            "rotation": 0,
+            "energyType": "elettro",
+            "energyAmount": 100,
+            "locked": true
+          },
+          {
+            "row": 0,
+            "col": 1,
+            "type": "conductor",
+            "rotation": 90,
+            "shape": "straight"
+          },
+          {
+            "row": 0,
+            "col": 2,
+            "type": "destination",
+            "rotation": 0,
+            "requiredAmount": 80,
+            "requiredType": "elettro"
+          }
+        ]
+      },
+      "overrides": {},
+      "expected": true
+    },
+    {
+      "id": "rotate-broken",
+      "kind": "rotating_circuits",
+      "grid": {
+        "rows": 1,
+        "cols": 3,
+        "cells": [
+          {
+            "row": 0,
+            "col": 0,
+            "type": "source",
+            "rotation": 0,
+            "energyType": "elettro",
+            "energyAmount": 100,
+            "locked": true
+          },
+          {
+            "row": 0,
+            "col": 1,
+            "type": "conductor",
+            "rotation": 0,
+            "shape": "straight"
+          },
+          {
+            "row": 0,
+            "col": 2,
+            "type": "destination",
+            "rotation": 0,
+            "requiredAmount": 80,
+            "requiredType": "elettro"
+          }
+        ]
+      },
+      "overrides": {},
+      "expected": false
+    },
+    {
+      "id": "rotate-fix",
+      "kind": "rotating_circuits",
+      "grid": {
+        "rows": 1,
+        "cols": 3,
+        "cells": [
+          {
+            "row": 0,
+            "col": 0,
+            "type": "source",
+            "rotation": 0,
+            "energyType": "elettro",
+            "energyAmount": 100,
+            "locked": true
+          },
+          {
+            "row": 0,
+            "col": 1,
+            "type": "conductor",
+            "rotation": 0,
+            "shape": "straight"
+          },
+          {
+            "row": 0,
+            "col": 2,
+            "type": "destination",
+            "rotation": 0,
+            "requiredAmount": 80,
+            "requiredType": "elettro"
+          }
+        ]
+      },
+      "overrides": {
+        "0,1": {
+          "rotation": 90
+        }
+      },
+      "expected": true
+    },
+    {
+      "id": "energy-type",
+      "kind": "energy_circuit",
+      "grid": {
+        "rows": 1,
+        "cols": 3,
+        "cells": [
+          {
+            "row": 0,
+            "col": 0,
+            "type": "source",
+            "rotation": 0,
+            "energyType": "elettro",
+            "energyAmount": 100,
+            "locked": true
+          },
+          {
+            "row": 0,
+            "col": 1,
+            "type": "conductor",
+            "rotation": 90,
+            "shape": "straight"
+          },
+          {
+            "row": 0,
+            "col": 2,
+            "type": "destination",
+            "rotation": 0,
+            "requiredAmount": 80,
+            "requiredType": "fuoco"
+          }
+        ]
+      },
+      "overrides": {},
+      "expected": false
+    },
+    {
+      "id": "energy-converter",
+      "kind": "energy_circuit",
+      "grid": {
+        "rows": 1,
+        "cols": 3,
+        "cells": [
+          {
+            "row": 0,
+            "col": 0,
+            "type": "source",
+            "rotation": 0,
+            "energyType": "elettro",
+            "energyAmount": 100,
+            "locked": true
+          },
+          {
+            "row": 0,
+            "col": 1,
+            "type": "converter",
+            "rotation": 90,
+            "shape": "straight",
+            "convertToType": "fuoco"
+          },
+          {
+            "row": 0,
+            "col": 2,
+            "type": "destination",
+            "rotation": 0,
+            "requiredAmount": 80,
+            "requiredType": "fuoco"
+          }
+        ]
+      },
+      "overrides": {},
+      "expected": true
+    },
+    {
+      "id": "energy-resistor",
+      "kind": "energy_circuit",
+      "grid": {
+        "rows": 1,
+        "cols": 3,
+        "cells": [
+          {
+            "row": 0,
+            "col": 0,
+            "type": "source",
+            "rotation": 0,
+            "energyType": "elettro",
+            "energyAmount": 100,
+            "locked": true
+          },
+          {
+            "row": 0,
+            "col": 1,
+            "type": "resistor",
+            "rotation": 90,
+            "shape": "straight"
+          },
+          {
+            "row": 0,
+            "col": 2,
+            "type": "destination",
+            "rotation": 0,
+            "requiredAmount": 81,
+            "requiredType": "elettro"
+          }
+        ]
+      },
+      "overrides": {},
+      "expected": false
+    },
+    {
+      "id": "energy-resistor-boundary",
+      "kind": "energy_circuit",
+      "grid": {
+        "rows": 1,
+        "cols": 3,
+        "cells": [
+          {
+            "row": 0,
+            "col": 0,
+            "type": "source",
+            "rotation": 0,
+            "energyType": "elettro",
+            "energyAmount": 100,
+            "locked": true
+          },
+          {
+            "row": 0,
+            "col": 1,
+            "type": "resistor",
+            "rotation": 90,
+            "shape": "straight"
+          },
+          {
+            "row": 0,
+            "col": 2,
+            "type": "destination",
+            "rotation": 0,
+            "requiredAmount": 80,
+            "requiredType": "elettro"
+          }
+        ]
+      },
+      "overrides": {},
+      "expected": true
+    },
+    {
+      "id": "energy-battery",
+      "kind": "energy_circuit",
+      "grid": {
+        "rows": 1,
+        "cols": 3,
+        "cells": [
+          {
+            "row": 0,
+            "col": 0,
+            "type": "source",
+            "rotation": 0,
+            "energyType": "elettro",
+            "energyAmount": 100,
+            "locked": true
+          },
+          {
+            "row": 0,
+            "col": 1,
+            "type": "battery",
+            "rotation": 90,
+            "shape": "straight"
+          },
+          {
+            "row": 0,
+            "col": 2,
+            "type": "destination",
+            "rotation": 0,
+            "requiredAmount": 125,
+            "requiredType": "elettro"
+          }
+        ]
+      },
+      "overrides": {},
+      "expected": true
+    },
+    {
+      "id": "switch-open",
+      "kind": "energy_circuit",
+      "grid": {
+        "rows": 1,
+        "cols": 3,
+        "cells": [
+          {
+            "row": 0,
+            "col": 0,
+            "type": "source",
+            "rotation": 0,
+            "energyType": "elettro",
+            "energyAmount": 100,
+            "locked": true
+          },
+          {
+            "row": 0,
+            "col": 1,
+            "type": "switch",
+            "rotation": 90,
+            "shape": "straight",
+            "switchClosed": false
+          },
+          {
+            "row": 0,
+            "col": 2,
+            "type": "destination",
+            "rotation": 0,
+            "requiredAmount": 80,
+            "requiredType": "elettro"
+          }
+        ]
+      },
+      "overrides": {},
+      "expected": false
+    },
+    {
+      "id": "switch-close",
+      "kind": "energy_circuit",
+      "grid": {
+        "rows": 1,
+        "cols": 3,
+        "cells": [
+          {
+            "row": 0,
+            "col": 0,
+            "type": "source",
+            "rotation": 0,
+            "energyType": "elettro",
+            "energyAmount": 100,
+            "locked": true
+          },
+          {
+            "row": 0,
+            "col": 1,
+            "type": "switch",
+            "rotation": 90,
+            "shape": "straight",
+            "switchClosed": false
+          },
+          {
+            "row": 0,
+            "col": 2,
+            "type": "destination",
+            "rotation": 0,
+            "requiredAmount": 80,
+            "requiredType": "elettro"
+          }
+        ]
+      },
+      "overrides": {
+        "0,1": {
+          "switchClosed": true
+        }
+      },
+      "expected": true
+    },
+    {
+      "id": "damaged",
+      "kind": "energy_circuit",
+      "grid": {
+        "rows": 1,
+        "cols": 3,
+        "cells": [
+          {
+            "row": 0,
+            "col": 0,
+            "type": "source",
+            "rotation": 0,
+            "energyType": "elettro",
+            "energyAmount": 100,
+            "locked": true
+          },
+          {
+            "row": 0,
+            "col": 1,
+            "type": "damaged",
+            "rotation": 90,
+            "shape": "straight"
+          },
+          {
+            "row": 0,
+            "col": 2,
+            "type": "destination",
+            "rotation": 0,
+            "requiredAmount": 80,
+            "requiredType": "elettro"
+          }
+        ]
+      },
+      "overrides": {},
+      "expected": false
+    },
+    {
+      "id": "locked",
+      "kind": "rotating_circuits",
+      "grid": {
+        "rows": 1,
+        "cols": 3,
+        "cells": [
+          {
+            "row": 0,
+            "col": 0,
+            "type": "source",
+            "rotation": 0,
+            "energyType": "elettro",
+            "energyAmount": 100,
+            "locked": true
+          },
+          {
+            "row": 0,
+            "col": 1,
+            "type": "conductor",
+            "rotation": 90,
+            "shape": "straight",
+            "locked": true
+          },
+          {
+            "row": 0,
+            "col": 2,
+            "type": "destination",
+            "rotation": 0,
+            "requiredAmount": 80,
+            "requiredType": "elettro"
+          }
+        ]
+      },
+      "overrides": {
+        "0,1": {
+          "rotation": 90
+        }
+      },
+      "expected": false
+    },
+    {
+      "id": "unknown-cell",
+      "kind": "energy_circuit",
+      "grid": {
+        "rows": 1,
+        "cols": 3,
+        "cells": [
+          {
+            "row": 0,
+            "col": 0,
+            "type": "source",
+            "rotation": 0,
+            "energyType": "elettro",
+            "energyAmount": 100,
+            "locked": true
+          },
+          {
+            "row": 0,
+            "col": 1,
+            "type": "conductor",
+            "rotation": 90,
+            "shape": "straight"
+          },
+          {
+            "row": 0,
+            "col": 2,
+            "type": "destination",
+            "rotation": 0,
+            "requiredAmount": 80,
+            "requiredType": "elettro"
+          }
+        ]
+      },
+      "overrides": {
+        "9,9": {
+          "rotation": 90
+        }
+      },
+      "expected": false
+    },
+    {
+      "id": "slot-valid",
+      "kind": "energy_circuit",
+      "grid": {
+        "rows": 1,
+        "cols": 2,
+        "cells": [
+          {
+            "row": 0,
+            "col": 0,
+            "type": "slot",
+            "rotation": 0,
+            "acceptedTag": "demo-energy"
+          },
+          {
+            "row": 0,
+            "col": 1,
+            "type": "destination",
+            "rotation": 0,
+            "requiredAmount": 80,
+            "requiredType": "elettro"
+          }
+        ]
+      },
+      "overrides": {
+        "0,0": {
+          "insertedItemId": "demo-cell"
+        }
+      },
+      "expected": true
+    },
+    {
+      "id": "slot-forged",
+      "kind": "energy_circuit",
+      "grid": {
+        "rows": 1,
+        "cols": 2,
+        "cells": [
+          {
+            "row": 0,
+            "col": 0,
+            "type": "slot",
+            "rotation": 0,
+            "acceptedTag": "demo-energy"
+          },
+          {
+            "row": 0,
+            "col": 1,
+            "type": "destination",
+            "rotation": 0,
+            "requiredAmount": 80,
+            "requiredType": "elettro"
+          }
+        ]
+      },
+      "overrides": {
+        "0,0": {
+          "insertedItemId": "fake"
+        }
+      },
+      "expected": false
+    },
+    {
+      "id": "no-target",
+      "kind": "energy_circuit",
+      "grid": {
+        "rows": 1,
+        "cols": 1,
+        "cells": [
+          {
+            "row": 0,
+            "col": 0,
+            "type": "source",
+            "rotation": 0
+          }
+        ]
+      },
+      "overrides": {},
+      "expected": false
+    },
+    {
+      "id": "cycle-not-supported",
+      "kind": "energy_circuit",
+      "grid": {
+        "rows": 2,
+        "cols": 3,
+        "cells": [
+          {
+            "row": 0,
+            "col": 0,
+            "type": "source",
+            "rotation": 0
+          },
+          {
+            "row": 0,
+            "col": 1,
+            "type": "conductor",
+            "shape": "cross",
+            "rotation": 0
+          },
+          {
+            "row": 0,
+            "col": 2,
+            "type": "destination",
+            "rotation": 0
+          },
+          {
+            "row": 1,
+            "col": 0,
+            "type": "conductor",
+            "shape": "cross",
+            "rotation": 0
+          },
+          {
+            "row": 1,
+            "col": 1,
+            "type": "conductor",
+            "shape": "cross",
+            "rotation": 0
+          }
+        ]
+      },
+      "overrides": {},
+      "expected": false
+    }
+  ],
+  "machineCases": [
+    {
+      "id": "machine-ok",
+      "config": {
+        "elements": [
+          {
+            "id": "k",
+            "type": "knob",
+            "min": 30,
+            "max": 60
+          },
+          {
+            "id": "g",
+            "type": "gauge",
+            "linkedKnobId": "k"
+          },
+          {
+            "id": "s",
+            "type": "slot",
+            "catalogId": "demo-fuse",
+            "requiredForStart": true
+          },
+          {
+            "id": "c",
+            "type": "circuit",
+            "requiredForStart": true
+          },
+          {
+            "id": "l",
+            "type": "lever",
+            "requiresElementIds": [
+              "g",
+              "s",
+              "c"
+            ],
+            "requiredForStart": true
+          }
+        ]
+      },
+      "attempt": {
+        "values": {
+          "k": 45,
+          "l": true
+        },
+        "slots": {
+          "s": "demo-component"
+        },
+        "circuitResults": {
+          "c": true
+        }
+      },
+      "expected": true
+    },
+    {
+      "id": "machine-knob",
+      "config": {
+        "elements": [
+          {
+            "id": "k",
+            "type": "knob",
+            "min": 30,
+            "max": 60
+          },
+          {
+            "id": "g",
+            "type": "gauge",
+            "linkedKnobId": "k"
+          },
+          {
+            "id": "s",
+            "type": "slot",
+            "catalogId": "demo-fuse",
+            "requiredForStart": true
+          },
+          {
+            "id": "c",
+            "type": "circuit",
+            "requiredForStart": true
+          },
+          {
+            "id": "l",
+            "type": "lever",
+            "requiresElementIds": [
+              "g",
+              "s",
+              "c"
+            ],
+            "requiredForStart": true
+          }
+        ]
+      },
+      "attempt": {
+        "values": {
+          "k": 90,
+          "l": true
+        },
+        "slots": {
+          "s": "demo-component"
+        },
+        "circuitResults": {
+          "c": true
+        }
+      },
+      "expected": false
+    },
+    {
+      "id": "machine-lever",
+      "config": {
+        "elements": [
+          {
+            "id": "k",
+            "type": "knob",
+            "min": 30,
+            "max": 60
+          },
+          {
+            "id": "g",
+            "type": "gauge",
+            "linkedKnobId": "k"
+          },
+          {
+            "id": "s",
+            "type": "slot",
+            "catalogId": "demo-fuse",
+            "requiredForStart": true
+          },
+          {
+            "id": "c",
+            "type": "circuit",
+            "requiredForStart": true
+          },
+          {
+            "id": "l",
+            "type": "lever",
+            "requiresElementIds": [
+              "g",
+              "s",
+              "c"
+            ],
+            "requiredForStart": true
+          }
+        ]
+      },
+      "attempt": {
+        "values": {
+          "k": 45,
+          "l": false
+        },
+        "slots": {
+          "s": "demo-component"
+        },
+        "circuitResults": {
+          "c": true
+        }
+      },
+      "expected": false
+    },
+    {
+      "id": "machine-slot",
+      "config": {
+        "elements": [
+          {
+            "id": "k",
+            "type": "knob",
+            "min": 30,
+            "max": 60
+          },
+          {
+            "id": "g",
+            "type": "gauge",
+            "linkedKnobId": "k"
+          },
+          {
+            "id": "s",
+            "type": "slot",
+            "catalogId": "demo-fuse",
+            "requiredForStart": true
+          },
+          {
+            "id": "c",
+            "type": "circuit",
+            "requiredForStart": true
+          },
+          {
+            "id": "l",
+            "type": "lever",
+            "requiresElementIds": [
+              "g",
+              "s",
+              "c"
+            ],
+            "requiredForStart": true
+          }
+        ]
+      },
+      "attempt": {
+        "values": {
+          "k": 45,
+          "l": true
+        },
+        "slots": {},
+        "circuitResults": {
+          "c": true
+        }
+      },
+      "expected": false
+    },
+    {
+      "id": "machine-circuit",
+      "config": {
+        "elements": [
+          {
+            "id": "k",
+            "type": "knob",
+            "min": 30,
+            "max": 60
+          },
+          {
+            "id": "g",
+            "type": "gauge",
+            "linkedKnobId": "k"
+          },
+          {
+            "id": "s",
+            "type": "slot",
+            "catalogId": "demo-fuse",
+            "requiredForStart": true
+          },
+          {
+            "id": "c",
+            "type": "circuit",
+            "requiredForStart": true
+          },
+          {
+            "id": "l",
+            "type": "lever",
+            "requiresElementIds": [
+              "g",
+              "s",
+              "c"
+            ],
+            "requiredForStart": true
+          }
+        ]
+      },
+      "attempt": {
+        "values": {
+          "k": 45,
+          "l": true
+        },
+        "slots": {
+          "s": "demo-component"
+        },
+        "circuitResults": {
+          "c": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "id": "machine-unknown",
+      "config": {
+        "elements": [
+          {
+            "id": "k",
+            "type": "knob",
+            "min": 30,
+            "max": 60
+          },
+          {
+            "id": "g",
+            "type": "gauge",
+            "linkedKnobId": "k"
+          },
+          {
+            "id": "s",
+            "type": "slot",
+            "catalogId": "demo-fuse",
+            "requiredForStart": true
+          },
+          {
+            "id": "c",
+            "type": "circuit",
+            "requiredForStart": true
+          },
+          {
+            "id": "l",
+            "type": "lever",
+            "requiresElementIds": [
+              "g",
+              "s",
+              "c"
+            ],
+            "requiredForStart": true
+          }
+        ]
+      },
+      "attempt": {
+        "values": {
+          "k": 45,
+          "l": true,
+          "fake": true
+        },
+        "slots": {
+          "s": "demo-component"
+        },
+        "circuitResults": {
+          "c": true
+        }
+      },
+      "expected": false
+    },
+    {
+      "id": "machine-cycle",
+      "config": {
+        "elements": [
+          {
+            "id": "a",
+            "type": "lever",
+            "requiresElementIds": [
+              "b"
+            ],
+            "requiredForStart": true
+          },
+          {
+            "id": "b",
+            "type": "lever",
+            "requiresElementIds": [
+              "a"
+            ]
+          }
+        ]
+      },
+      "attempt": {
+        "values": {
+          "a": true,
+          "b": true
+        }
+      },
+      "expected": false
+    },
+    {
+      "id": "machine-bad-link",
+      "config": {
+        "elements": [
+          {
+            "id": "g",
+            "type": "gauge",
+            "linkedKnobId": "unknown",
+            "requiredForStart": true
+          }
+        ]
+      },
+      "attempt": {},
+      "expected": false
+    }
+  ],
+  "documentCases": [
+    {
+      "id": "doc-read",
+      "ctx": {
+        "authenticated": true,
+        "sameRoom": true,
+        "entityAccess": true
+      },
+      "doc": {
+        "titleAuthorized": true,
+        "readAuthorized": true,
+        "copyAllowed": true,
+        "expiresAt": 200
+      },
+      "now": 100,
+      "expected": {
+        "visible": true,
+        "read": true,
+        "copyRequest": true,
+        "acquired": false
+      }
+    },
+    {
+      "id": "doc-read-only",
+      "ctx": {
+        "authenticated": true,
+        "sameRoom": true,
+        "entityAccess": true
+      },
+      "doc": {
+        "titleAuthorized": true,
+        "readAuthorized": true,
+        "copyAllowed": false,
+        "expiresAt": 200
+      },
+      "now": 100,
+      "expected": {
+        "visible": true,
+        "read": true,
+        "copyRequest": false,
+        "acquired": false
+      }
+    },
+    {
+      "id": "doc-hidden",
+      "ctx": {
+        "authenticated": true,
+        "sameRoom": true,
+        "entityAccess": true
+      },
+      "doc": {
+        "titleAuthorized": false,
+        "readAuthorized": true,
+        "copyAllowed": true,
+        "expiresAt": 200
+      },
+      "now": 100,
+      "expected": {
+        "visible": false,
+        "read": false,
+        "copyRequest": false,
+        "acquired": false
+      }
+    },
+    {
+      "id": "doc-expired",
+      "ctx": {
+        "authenticated": true,
+        "sameRoom": true,
+        "entityAccess": true
+      },
+      "doc": {
+        "titleAuthorized": true,
+        "readAuthorized": true,
+        "copyAllowed": true,
+        "expiresAt": 200
+      },
+      "now": 200,
+      "expected": {
+        "visible": true,
+        "read": false,
+        "copyRequest": false,
+        "acquired": false
+      }
+    },
+    {
+      "id": "doc-remote",
+      "ctx": {
+        "authenticated": true,
+        "sameRoom": false,
+        "entityAccess": true
+      },
+      "doc": {
+        "titleAuthorized": true,
+        "readAuthorized": true,
+        "copyAllowed": true,
+        "expiresAt": 200
+      },
+      "now": 100,
+      "expected": {
+        "visible": false,
+        "read": false,
+        "copyRequest": false,
+        "acquired": false
+      }
+    },
+    {
+      "id": "doc-revoked",
+      "ctx": {
+        "authenticated": true,
+        "sameRoom": true,
+        "entityAccess": true,
+        "revoked": true,
+        "archiveAssigned": true
+      },
+      "doc": {
+        "titleAuthorized": true,
+        "readAuthorized": true,
+        "copyAllowed": true,
+        "expiresAt": 200
+      },
+      "now": 100,
+      "expected": {
+        "visible": false,
+        "read": false,
+        "copyRequest": false,
+        "acquired": true
+      }
+    },
+    {
+      "id": "doc-battle",
+      "ctx": {
+        "authenticated": true,
+        "sameRoom": true,
+        "entityAccess": true,
+        "activeBattle": true
+      },
+      "doc": {
+        "titleAuthorized": true,
+        "readAuthorized": true,
+        "copyAllowed": true,
+        "expiresAt": 200
+      },
+      "now": 100,
+      "expected": {
+        "visible": false,
+        "read": false,
+        "copyRequest": false,
+        "acquired": false
+      }
+    }
+  ]
+}

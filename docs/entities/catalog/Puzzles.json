@@ -1,0 +1,288 @@
+{
+  "version": "0.3-technical-prep",
+  "status": "source-audit-not-runtime-contract",
+  "sourceCommit": "859f63e797f38d76a50d822fafdb5b042fc638cd",
+  "sourceType": "src/types/silph.ts",
+  "excluded": [
+    "node_connection"
+  ],
+  "difficulty": [
+    "molto_facile",
+    "facile",
+    "normale",
+    "difficile",
+    "estremo"
+  ],
+  "commonFields": [
+    "id",
+    "title",
+    "type",
+    "difficulty",
+    "description",
+    "timeLimitSeconds",
+    "maxErrors",
+    "hints",
+    "generationMode",
+    "accessibleMode",
+    "failureConsequence"
+  ],
+  "commonNotes": "maxErrors=0 e timeLimitSeconds=0 disabilitano limite nel sorgente. Applicazione conseguenze solo Master (Q06), no tiro aggiuntivo (Q04). Campi reward/unlock sono da adattare, non importare esecuzione automatica.",
+  "puzzles": [
+    {
+      "id": "rotating_circuits",
+      "name": "Circuiti rotanti",
+      "component": "src/components/puzzles/RotatingCircuitsGame.tsx",
+      "parameters": [
+        "gridSize",
+        "circuitGrid"
+      ],
+      "submissionFields": [
+        "overrides"
+      ],
+      "validator": "server/puzzleValidator.ts:89–111",
+      "generator": "server/puzzleValidator.ts:334–359",
+      "difficulty": "Griglia 4×4 identica nei cinque livelli; verifica raggiungibilità, tipo e soglia delle destinazioni.",
+      "notes": "Slot e rotazioni bloccate, griglia valida, ownership. Generazione da verificare.",
+      "dependencies": [
+        "types/silph",
+        "soundEngine",
+        "circuitEngine",
+        "inventory"
+      ]
+    },
+    {
+      "id": "memory_sequence",
+      "name": "Sequenza di memoria",
+      "component": "src/components/puzzles/MemorySequenceGame.tsx",
+      "parameters": [
+        "sequenceLength",
+        "sequenceSpeedMs",
+        "sequenceRounds",
+        "expectedSequence"
+      ],
+      "submissionFields": [
+        "sequence"
+      ],
+      "validator": "server/puzzleValidator.ts:113–123",
+      "generator": "server/puzzleValidator.ts:360–371",
+      "difficulty": "Lunghezza 4–8, velocità 790–350 ms, 2/3 round.",
+      "notes": "Challenge server legato ad attore/tentativo/round; niente soluzione anticipata.",
+      "dependencies": [
+        "types/silph",
+        "soundEngine",
+        "server challenge API"
+      ]
+    },
+    {
+      "id": "cipher_decode",
+      "name": "Decodifica cifrario",
+      "component": "src/components/puzzles/CipherDecodeGame.tsx",
+      "parameters": [
+        "cipherPhrase",
+        "cipherHintLetters"
+      ],
+      "submissionFields": [
+        "decodedText"
+      ],
+      "validator": "server/puzzleValidator.ts:125–133",
+      "generator": "server/puzzleValidator.ts:372–386",
+      "difficulty": "Frase predefinita per livello; non vera casualità.",
+      "notes": "Frasi generiche o private, non importare frasi predefinite. Validare stringa non vuota.",
+      "dependencies": [
+        "types/silph",
+        "soundEngine"
+      ]
+    },
+    {
+      "id": "mastermind",
+      "name": "Mastermind",
+      "component": "src/components/puzzles/MastermindGame.tsx",
+      "parameters": [
+        "mastermindLength",
+        "mastermindSymbols",
+        "mastermindSolution"
+      ],
+      "submissionFields": [
+        "guess"
+      ],
+      "validator": "server/puzzleValidator.ts:135–170",
+      "generator": "server/puzzleValidator.ts:387–397",
+      "difficulty": "4/5 posizioni, 4–6 simboli.",
+      "notes": "Contare duplicati una sola volta; tentativi server inclusi feedback; soluzione privata.",
+      "dependencies": [
+        "types/silph",
+        "soundEngine"
+      ]
+    },
+    {
+      "id": "data_reconstruction",
+      "name": "Ricostruzione dati",
+      "component": "src/components/puzzles/DataReconstructionGame.tsx",
+      "parameters": [
+        "gridSize",
+        "reconstructionImageUrl",
+        "reconstructionFragments"
+      ],
+      "submissionFields": [
+        "order"
+      ],
+      "validator": "server/puzzleValidator.ts:172–183",
+      "generator": "server/puzzleValidator.ts:398–404",
+      "difficulty": "3×3 oppure 4×4; sorgente immagine fissa.",
+      "notes": "Nessun media privato importato. Permutazione integra, ID frammenti opachi, proiezione autorizzata.",
+      "dependencies": [
+        "types/silph",
+        "soundEngine",
+        "authorized media"
+      ]
+    },
+    {
+      "id": "frequency_sync",
+      "name": "Sincronizzazione frequenze",
+      "component": "src/components/puzzles/FrequencySyncGame.tsx",
+      "parameters": [
+        "targetFrequency",
+        "targetAmplitude",
+        "targetPhase",
+        "tolerance"
+      ],
+      "submissionFields": [
+        "frequency",
+        "amplitude",
+        "phase"
+      ],
+      "validator": "server/puzzleValidator.ts:185–197",
+      "generator": "server/puzzleValidator.ts:405–413",
+      "difficulty": "Tolleranza 9–5 per i cinque livelli; target variabili.",
+      "notes": "Numeri finiti, range UI, target non espliciti in payload; feedback onda.",
+      "dependencies": [
+        "types/silph",
+        "soundEngine"
+      ]
+    },
+    {
+      "id": "energy_stabilization",
+      "name": "Stabilizzazione energetica",
+      "component": "src/components/puzzles/EnergyStabilizationGame.tsx",
+      "parameters": [
+        "stabilizationParams",
+        "stabilizationHoldSeconds"
+      ],
+      "submissionFields": [
+        "values",
+        "heldSeconds"
+      ],
+      "validator": "server/puzzleValidator.ts:199–217",
+      "generator": "server/puzzleValidator.ts:414–424",
+      "difficulty": "Tenuta 4–8 s, drift dipendente dal livello.",
+      "notes": "Non fidarsi di heldSeconds; osservazione server o valutazione esplicita Master. Timer verificabile.",
+      "dependencies": [
+        "types/silph",
+        "soundEngine"
+      ]
+    },
+    {
+      "id": "timing_precision",
+      "name": "Precisione temporale",
+      "component": "src/components/puzzles/TimingPrecisionGame.tsx",
+      "parameters": [
+        "timingSpeed",
+        "timingZoneWidth",
+        "timingRequiredHits"
+      ],
+      "submissionFields": [
+        "hits"
+      ],
+      "validator": "server/puzzleValidator.ts:219–226",
+      "generator": "server/puzzleValidator.ts:425–432",
+      "difficulty": "Velocità 1.4–3, zona 25–13, hit 2–4.",
+      "notes": "Non fidarsi di hits; challenge e input osservabili o valutazione Master; latenza/accessibilità.",
+      "dependencies": [
+        "types/silph",
+        "soundEngine"
+      ]
+    },
+    {
+      "id": "system_repair",
+      "name": "Riparazione sistema",
+      "component": "src/components/puzzles/SystemRepairGame.tsx",
+      "parameters": [
+        "repairDiagnostics"
+      ],
+      "submissionFields": [
+        "installed"
+      ],
+      "validator": "server/puzzleValidator.ts:228–249",
+      "generator": "server/puzzleValidator.ts:433–462",
+      "difficulty": "Tre slot (due guasti), nessuna variazione per livello nel generatore.",
+      "notes": "Verificare item esistente, proprietà, integrità, quantità, riserve, ID/tag anche nel match esatto.",
+      "dependencies": [
+        "types/silph",
+        "soundEngine",
+        "inventory"
+      ]
+    },
+    {
+      "id": "flow_balancing",
+      "name": "Bilanciamento flussi",
+      "component": "src/components/puzzles/FlowBalancingGame.tsx",
+      "parameters": [
+        "flowTotalPower",
+        "flowCircuits"
+      ],
+      "submissionFields": [
+        "allocations"
+      ],
+      "validator": "server/puzzleValidator.ts:251–273",
+      "generator": "server/puzzleValidator.ts:463–473",
+      "difficulty": "120 budget, tre circuiti, stesso layout a tutti i livelli.",
+      "notes": "Numeri finiti, nessuna chiave estranea, budget e range validi.",
+      "dependencies": [
+        "types/silph",
+        "soundEngine"
+      ]
+    },
+    {
+      "id": "genetic_recomposition",
+      "name": "Ricomposizione genetica",
+      "component": "src/components/puzzles/GeneticRecompositionGame.tsx",
+      "parameters": [
+        "geneticSequence",
+        "geneticAvailableFragments"
+      ],
+      "submissionFields": [
+        "sequence"
+      ],
+      "validator": "server/puzzleValidator.ts:275–290",
+      "generator": "server/puzzleValidator.ts:474–488",
+      "difficulty": "Lunghezza 5–8, frammenti a partire dalla soluzione.",
+      "notes": "Configurazione non vuota e frammenti realmente utilizzabili; target privato.",
+      "dependencies": [
+        "types/silph",
+        "soundEngine"
+      ]
+    },
+    {
+      "id": "energy_circuit",
+      "name": "Circuito energetico",
+      "component": "src/components/puzzles/RotatingCircuitsGame.tsx",
+      "parameters": [
+        "gridSize",
+        "circuitGrid"
+      ],
+      "submissionFields": [
+        "overrides"
+      ],
+      "validator": "server/puzzleValidator.ts:89–111",
+      "generator": "server/puzzleValidator.ts:default 490–491",
+      "difficulty": "Condivide componente e validatore; nessun case generatore dedicato.",
+      "notes": "Generazione mancante: richiede layout manuale valido o generatore condiviso verificato.",
+      "dependencies": [
+        "types/silph",
+        "soundEngine",
+        "circuitEngine",
+        "inventory"
+      ]
+    }
+  ]
+}

@@ -21,3 +21,10 @@ Verifica statica dei fixture: `node docs/entities/tests/validate-fixtures.mjs` d
 
 ## Aggiornamento audit e proposte successive alla v0.3
 Consultato Terminale-Silph main 859f63e797f38d76a50d822fafdb5b042fc638cd: [AUDIT.md](AUDIT.md), nuova sezione. [TERMINALI_MACCHINARI.md](TERMINALI_MACCHINARI.md) contiene proposte ENT-Q07–Q12 ancora da approvare, non un'estensione automatica della baseline. Nessun prototipo/porting o test runtime eseguito.
+
+## Dossier preparazione tecnica R04 (6 dicembre 2026)
+- [MINIGIOCHI.md](MINIGIOCHI.md), [catalog/Puzzles.json](catalog/Puzzles.json): audit dei 12 tipi/11 componenti e parametri sorgente.
+- [CONTRATTO_REGIA_DATI.md](CONTRATTO_REGIA_DATI.md): contratto logico, mappa porting e gate, nessun DDL.
+- [MODELLI_E_MATERIALI.md](MODELLI_E_MATERIALI.md), [fixtures/models.example.json](fixtures/models.example.json): cinque modelli sintetici e raccordo catalogo.
+- [tests/TECHNICAL.md](tests/TECHNICAL.md), [tests/TECHNICAL_RESULTS.json](tests/TECHNICAL_RESULTS.json): 67 controlli isolati PASS, 16 gate runtime non eseguiti. Runner e prototipo puro sotto tests/ e prototypes/, fixture technical-cases.json.
+Q07–Q12 restano proposte, preparazione richiesta dall'utente. Non importare codice privato o asset. Non è porting React/PHP, non è prova DB/API. Il coordinatore R04 decide schema e sequenza.
