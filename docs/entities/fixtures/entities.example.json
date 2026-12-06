@@ -1,0 +1,124 @@
+{
+  "version": "0.2",
+  "status": "synthetic-example-not-contract",
+  "categories": [
+    "Terminale",
+    "Macchinario",
+    "Porta",
+    "Contenitore",
+    "Altro"
+  ],
+  "interactionTypes": [
+    "ACCESS",
+    "REPAIR",
+    "SCAN",
+    "TRACE",
+    "NERO"
+  ],
+  "models": [
+    {
+      "id": "demo-model-terminal",
+      "category": "Terminale",
+      "name": "Terminale dimostrativo",
+      "initialState": {
+        "power": "on",
+        "integrity": "intact",
+        "access": "locked",
+        "alarm": "off"
+      },
+      "interactions": [
+        "ACCESS",
+        "NERO"
+      ]
+    },
+    {
+      "id": "demo-model-machine",
+      "category": "Macchinario",
+      "name": "Macchinario dimostrativo",
+      "initialState": {
+        "power": "off",
+        "integrity": "damaged"
+      },
+      "interactions": [
+        "ACCESS",
+        "REPAIR"
+      ]
+    },
+    {
+      "id": "demo-model-door",
+      "category": "Porta",
+      "name": "Porta dimostrativa",
+      "initialState": {
+        "access": "locked"
+      },
+      "interactions": [
+        "ACCESS",
+        "NERO"
+      ]
+    },
+    {
+      "id": "demo-model-box",
+      "category": "Contenitore",
+      "name": "Contenitore dimostrativo",
+      "initialState": {
+        "access": "free"
+      },
+      "interactions": [
+        "ACCESS"
+      ]
+    },
+    {
+      "id": "demo-model-other",
+      "category": "Altro",
+      "name": "Reperto dimostrativo",
+      "initialState": {
+        "integrity": "intact"
+      },
+      "interactions": [
+        "SCAN"
+      ]
+    }
+  ],
+  "instances": [
+    {
+      "id": "demo-machine-a",
+      "modelId": "demo-model-machine",
+      "name": "Macchinario A",
+      "locationRef": "demo-poi-a",
+      "state": {
+        "power": "on",
+        "integrity": "intact"
+      },
+      "interactions": [
+        "ACCESS",
+        "REPAIR"
+      ]
+    },
+    {
+      "id": "demo-machine-b",
+      "modelId": "demo-model-machine",
+      "name": "Macchinario B",
+      "locationRef": "demo-poi-b",
+      "state": {
+        "power": "off",
+        "integrity": "damaged"
+      },
+      "interactions": [
+        "ACCESS",
+        "REPAIR"
+      ]
+    },
+    {
+      "id": "demo-box-a",
+      "modelId": "demo-model-box",
+      "name": "Contenitore A",
+      "locationRef": "demo-poi-c",
+      "state": {
+        "access": "free"
+      },
+      "interactions": [
+        "ACCESS"
+      ]
+    }
+  ]
+}
