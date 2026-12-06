@@ -1,0 +1,27 @@
+# Moduli — dossier di coordinamento, scope ridotto
+Data: 6 dicembre 2026. Baseline audit main: 3d1639b76ff0a2d1e677357e7620b6295a6f3456.
+Stato: specifiche da sottoporre a revisione incrociata. Nessuna autorizzazione di implementazione o migrazione. Leggere prima ../coordination/README.md.
+
+## Decisioni approvate dal committente
+- Conservare l'interfaccia Console Master Moduli/Sinergie/Dispositivi PG/Operazioni approvata graficamente (c883cd4).
+- Prima collegare i moduli esistenti alle entità e ai luoghi; sospendere l'espansione delle sinergie. Non costruire un simulatore completo di sensori, né moltiplicare le categorie, i campi obbligatori o le prove.
+- Poche interazioni principali; TRACE sul terminale solo facoltativo; RADAR non va collegato indiscriminatamente alle entità.
+- Preparare l'elemento una volta nella gestione del mondo, riusare i record esistenti. Non obbligare il Master a compilare ripetutamente referti per ciascun uso.
+- SPETTROSONDA ordinaria; Modulo Nero riservato. Accento ambra dorato per la sezione Sinergie, già approvato. Le sinergie MAP restano rinviate.
+- Luoghi/editor e Entità sono competenza delle rispettive chat: nessun secondo catalogo, schema, stato o motore di movimento.
+
+## Proposte (non specifiche già approvate)
+Le sei famiglie ipotizzate nella prima discussione sono superate dalla baseline approvata Entità v0.2 (cinque categorie: Terminale, Macchinario, Porta, Contenitore, Altro; reperti inclusi in Altro). Non introdurre nuove categorie solo per Moduli. Prima versione consigliata: ACCESS su porte/terminali, REPAIR su macchinari, SCAN su reperti, TRACE solo se previsto, NERO su protezioni compatibili. Conservare il comportamento ordinario fuori contesto. Vedi SPECIFICHE.md.
+
+## Indice
+- AUDIT.md: evidenze codice/schema e MOD-01–07.
+- Raccordo già verificato con ../entities/ENTITA.md, ../entities/FUNZIONI_ENTITA.md, ../entities/INTEGRAZIONE.md, ../luoghi/DECISIONI.md e ../luoghi/INTEGRAZIONI.md, nella versione pubblicata sul branch al commit 6ffbbe08636fc88c00d1634e931ab02c4dd204d9. Le decisioni approvate di quei domini prevalgono sulle nostre ipotesi precedenti.
+- SPECIFICHE.md: contratto minimo, flussi, proposte e questioni aperte.
+- TESTS.json: scenari di accettazione sintetici (non eseguiti).
+- prototype/world_facts.php e prototype/test_world_facts.php: estratto isolato e facoltativo del precedente studio; non è il motore da integrare obbligatoriamente. Dieci controlli PHP locali superati; nessuna integrazione MariaDB.
+- ../synergies/README.md e catalogo-risposte.json: materiale progettuale precedente, congelato; non fa parte dello scope corrente.
+
+## Confini e consegna
+Il precedente studio geometrico e l'editor delle planimetrie appartengono a Luoghi, non a questo pacchetto. Non importare l'HTML o il catalogo locale derivato dai dati reali: contengono riferimenti non adatti al repository pubblico. Il prototipo qui incluso usa soltanto dati sintetici. Sono esclusi dump, screenshot con dati reali, nomi/record di campagna, contenuti di documenti riservati, credenziali, SQL operativo, codice applicativo e workflow. Audit di combattimento, strumenti e alimentazione non sono parte di questo dossier; la regia gestisce i relativi pacchetti separatamente.
+
+Ordine definitivo, eventuale migrazione e prompt di implementazione competono a Codex: Ordine e Prompt. Nessun merge/deploy. Nessuna decisione tecnica aperta va considerata approvata per il solo fatto che è documentata.

@@ -1,0 +1,194 @@
+{
+  "version": 1,
+  "baseline": "3d1639b76ff0a2d1e677357e7620b6295a6f3456",
+  "status": "proposed_not_executed",
+  "fixturePolicy": "Solo dati sintetici. Nessun dump, credenziale o dato reale. Adapt entity IDs/actions to final owner contract.",
+  "cases": [
+    {
+      "id": "M01",
+      "module": "REPAIR",
+      "setup": "Macchinario integro, senza diagnosi",
+      "expected": "Nessun guasto/valore dimostrativo inventato"
+    },
+    {
+      "id": "M02",
+      "module": "REPAIR",
+      "setup": "Macchinario con guasto configurato, 3 successi e prova superata",
+      "expected": "Mostra soltanto dettagli autorizzati; stato invariato dopo diagnosi"
+    },
+    {
+      "id": "M03",
+      "module": "REPAIR",
+      "setup": "Azione riparazione configurata e risolta",
+      "expected": "Mutazione via Entità, una sola volta; nuovo esame riflette stato"
+    },
+    {
+      "id": "M04",
+      "module": "SCAN",
+      "setup": "Reperto compatibile, dati mancanti, 4+",
+      "expected": "Nessuna proprietà inventata; esito incompleto"
+    },
+    {
+      "id": "M05",
+      "module": "TRACE",
+      "setup": "Terminale senza azione TRACE",
+      "expected": "Nessun comando TRACE; richiesta diretta negata senza rivelare dettagli"
+    },
+    {
+      "id": "M06",
+      "module": "TRACE",
+      "setup": "Terminale con indizio configurato",
+      "expected": "Mostra esclusivamente indizio autorizzato dopo esito valido"
+    },
+    {
+      "id": "M07",
+      "module": "ACCESS",
+      "setup": "Porta accessibile e credenziale riconosciuta",
+      "expected": "Azione consentita senza occupare slot o tiro superfluo"
+    },
+    {
+      "id": "M08",
+      "module": "ACCESS",
+      "setup": "Porta con credenziale insufficiente",
+      "expected": "Negato, stato immutato"
+    },
+    {
+      "id": "M09",
+      "module": "ACCESS",
+      "setup": "Terminale con due documenti, uno autorizzato",
+      "expected": "Solo documento accessibile; nessuna nota o titolo riservato"
+    },
+    {
+      "id": "M10",
+      "module": "NERO",
+      "setup": "Modulo non posseduto/disabilitato/non installato",
+      "expected": "Operazione negata secondo policy finale; nessun dato riservato"
+    },
+    {
+      "id": "M11",
+      "module": "NERO",
+      "setup": "Porta compatibile e modulo autorizzato, richiesta valida",
+      "expected": "Risoluzione attraverso Entità; nessun bypass per nome testuale"
+    },
+    {
+      "id": "M12",
+      "module": "NERO",
+      "setup": "Porta non compatibile, testo arbitrario",
+      "expected": "Negato, nessun cambio stato"
+    },
+    {
+      "id": "M13",
+      "module": "NERO",
+      "setup": "Due terminali con documenti diversi",
+      "expected": "Solo folder/documenti del terminale scelto; nessuna cartella globale"
+    },
+    {
+      "id": "M14",
+      "module": "NERO",
+      "setup": "Acquisizione autorizzata e revoca concorrente",
+      "expected": "MOD-06 corretto; controllo transazionale e rollback, nessun duplicato"
+    },
+    {
+      "id": "M15",
+      "module": "REPAIR",
+      "setup": "Modulo posseduto ma fuori slot, oppure disabilitato",
+      "expected": "Backend rifiuta azione contestuale"
+    },
+    {
+      "id": "M16",
+      "module": "SCAN",
+      "setup": "Entità non accessibile, nascosta o luogo diverso",
+      "expected": "Backend rifiuta senza enumerare dati nascosti"
+    },
+    {
+      "id": "M17",
+      "module": "SCAN",
+      "setup": "Tiro 2, difficoltà 3",
+      "expected": "Non concede dettagli o effetti da successo"
+    },
+    {
+      "id": "M18",
+      "module": "REPAIR",
+      "setup": "Tiro di A riusato per B o risultato client alterato",
+      "expected": "Rifiutato, nessuna mutazione"
+    },
+    {
+      "id": "M19",
+      "module": "ACCESS",
+      "setup": "Richiesta ripetuta/concorrenza sullo stesso oggetto",
+      "expected": "Nessun effetto/receipt duplicato; versione/stato rivalidati"
+    },
+    {
+      "id": "M20",
+      "module": "TRACE",
+      "setup": "Due trainer e note riservate",
+      "expected": "Risultato solo a chi è autorizzato; no raw entity/notes nei payload"
+    },
+    {
+      "id": "M21",
+      "module": "SCAN",
+      "setup": "Due target distinti stesso modulo",
+      "expected": "Risultati distinti; nessuna contaminazione da ultimo tiro"
+    },
+    {
+      "id": "M22",
+      "module": "REPAIR",
+      "setup": "Referto già acquisito e nuova riparazione",
+      "expected": "Storico immutabile; nuova lettura stato aggiornato"
+    },
+    {
+      "id": "M23",
+      "module": "GENERIC",
+      "setup": "Nessun luogo o bersaglio selezionato",
+      "expected": "Uso narrativo preesistente conservato, nessuna mutazione"
+    },
+    {
+      "id": "M24",
+      "module": "UI",
+      "setup": "Desktop/mobile, entità e modulo come ingressi",
+      "expected": "Stessa operazione, nessuna logica duplicata; stile approvato"
+    },
+    {
+      "id": "M25",
+      "module": "REGRESSION",
+      "setup": "DEX/MED, ARCHIVE, risposta generale/specifica, quattro sinergie esistenti",
+      "expected": "Nessuna regressione; nessuna nuova sinergia"
+    },
+    {
+      "id": "M26",
+      "module": "INTEGRATION",
+      "setup": "Clock/lotta/inventario e attività di dominio",
+      "expected": "Nessun avanzamento clock o consumo autonomo; seguire policy condivisa"
+    },
+    {
+      "id": "M27",
+      "module": "ACCESS/NERO",
+      "setup": "Terminale visibile in una stanza diversa da quella fisica più specifica del PG",
+      "expected": "Accesso a distanza negato; E16, nessuna soglia metrica"
+    },
+    {
+      "id": "M28",
+      "module": "ACCESS",
+      "setup": "PG e terminale nella stessa stanza, requisiti validi",
+      "expected": "Accesso consentito a distanza secondo E16 e policy Entità"
+    },
+    {
+      "id": "M29",
+      "module": "INTEGRATION",
+      "setup": "Pokémon proprio presente come soggetto fisico; PG in altra stanza",
+      "expected": "E17: azione secondo capacità/Master, nessuna trasmissione automatica e nessun aggiramento E16"
+    },
+    {
+      "id": "M30",
+      "module": "INTEGRATION",
+      "setup": "Interazione modulo che rende disponibile un oggetto",
+      "expected": "E18: raccolta soltanto dopo autorizzazione esplicita Master"
+    },
+    {
+      "id": "M31",
+      "module": "INTEGRATION",
+      "setup": "Partecipante a combattimento tenta azione esplorativa, altro PG non partecipante",
+      "expected": "D14: primo sospeso, secondo può proseguire"
+    }
+  ]
+}

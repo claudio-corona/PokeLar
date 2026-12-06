@@ -1,0 +1,1575 @@
+{
+  "version": 1,
+  "baseline": "3d1639b76ff0a2d1e677357e7620b6295a6f3456",
+  "status": "historical_design_deferred",
+  "notes": "Trasposizione strutturata dello studio del 5 dicembre: 30 coppie, 150 testi/soglie, dati e limiti sintetizzati. Non seed, non registro runtime, non approvazione di implementazione. Dati effettivi solo da fonti autorizzate. Nessun bonus.",
+  "pairs": [
+    {
+      "id": "DEX+MED",
+      "modules": [
+        "DEX",
+        "MED"
+      ],
+      "name": "Profilo biologico Pokémon",
+      "baselineState": "operational",
+      "baselineMode": "request",
+      "baselineResultType": "biological",
+      "baselineArchive": false,
+      "baselineFields": [
+        {
+          "key": "species",
+          "label": "Specie identificata"
+        },
+        {
+          "key": "dex",
+          "label": "Informazioni DEX autorizzate"
+        },
+        {
+          "key": "conditions",
+          "label": "Condizioni fisiche"
+        },
+        {
+          "key": "wounds",
+          "label": "Ferite osservabili"
+        },
+        {
+          "key": "consciousness",
+          "label": "Stato di coscienza"
+        },
+        {
+          "key": "medical",
+          "label": "Indicazioni mediche"
+        },
+        {
+          "key": "conclusion",
+          "label": "Conclusione"
+        }
+      ],
+      "designStatus": "preserve_existing_no_expansion",
+      "family": "diagnostica",
+      "complexity": "basso/medio",
+      "inputsAndLimits": "Scansione DEX e referto MED dello stesso soggetto; non mostrare PS o scheda non autorizzati.",
+      "tiers": [
+        {
+          "successes": "0",
+          "text": "Correlazione biologica non riuscita. Dati insufficienti per elaborare un referto.",
+          "possibleData": "Motivo dell'incompletezza, se noto"
+        },
+        {
+          "successes": "1",
+          "text": "Acquisizione biologica preliminare. Profilo incompleto.",
+          "possibleData": "Specie o identificazione provvisoria"
+        },
+        {
+          "successes": "2",
+          "text": "Profilo biologico di base elaborato. Disponibile una prima valutazione delle condizioni fisiche.",
+          "possibleData": "Dati DEX autorizzati, condizione generale, coscienza"
+        },
+        {
+          "successes": "3",
+          "text": "Analisi biologica approfondita. Disponibili dettagli clinici e indicazioni compatibili con le osservazioni.",
+          "possibleData": "Ferite, sintomi, indicazioni mediche"
+        },
+        {
+          "successes": "4+",
+          "text": "Correlazione completa delle informazioni biologiche disponibili. Referto consolidato entro i limiti diagnostici.",
+          "possibleData": "Conclusione, limiti o complicazioni confermate"
+        }
+      ]
+    },
+    {
+      "id": "CAMERA+DEX",
+      "modules": [
+        "DEX",
+        "CAMERA"
+      ],
+      "name": "Identificazione visiva",
+      "baselineState": "planned",
+      "baselineMode": "none",
+      "baselineResultType": "none",
+      "baselineArchive": false,
+      "baselineFields": [],
+      "designStatus": "deferred_not_approved",
+      "family": "visiva",
+      "complexity": "medio",
+      "inputsAndLimits": "Immagine autorizzata e specie/scansione DEX; niente riconoscimento automatico richiesto.",
+      "tiers": [
+        {
+          "successes": "0",
+          "text": "Immagine insufficiente per un'identificazione attendibile.",
+          "possibleData": "Limite visivo"
+        },
+        {
+          "successes": "1",
+          "text": "Acquisizione visiva preliminare disponibile.",
+          "possibleData": "Immagine autorizzata, sagoma"
+        },
+        {
+          "successes": "2",
+          "text": "Confronto visivo di base con i profili DEX disponibili.",
+          "possibleData": "Specie compatibili, dettagli visibili"
+        },
+        {
+          "successes": "3",
+          "text": "Identificazione visiva affinata tramite le caratteristiche distinguibili.",
+          "possibleData": "Specie/forma probabile, elementi distintivi"
+        },
+        {
+          "successes": "4+",
+          "text": "Associazione tra immagine e profilo DEX consolidata entro i limiti dell'evidenza visiva.",
+          "possibleData": "Identificazione confermata se giustificata, scheda autorizzata, alternative"
+        }
+      ]
+    },
+    {
+      "id": "DEX+SCAN",
+      "modules": [
+        "DEX",
+        "SCAN"
+      ],
+      "name": "Analisi Pokémon approfondita",
+      "baselineState": "planned",
+      "baselineMode": "none",
+      "baselineResultType": "none",
+      "baselineArchive": false,
+      "baselineFields": [],
+      "designStatus": "deferred_not_approved",
+      "family": "diagnostica",
+      "complexity": "basso/medio",
+      "inputsAndLimits": "Specie e scansione riferite allo stesso bersaglio; non diagnostica malattia da sola.",
+      "tiers": [
+        {
+          "successes": "0",
+          "text": "Impossibile correlare il profilo Pokémon con i dati analitici acquisiti.",
+          "possibleData": "Limite della scansione"
+        },
+        {
+          "successes": "1",
+          "text": "Profilo analitico preliminare disponibile. Caratterizzazione incompleta.",
+          "possibleData": "Specie o categoria del parametro"
+        },
+        {
+          "successes": "2",
+          "text": "Correlazione di base completata. I parametri acquisiti sono consultabili.",
+          "possibleData": "Caratteristiche e valori misurati"
+        },
+        {
+          "successes": "3",
+          "text": "Confronto approfondito con i riferimenti biologici disponibili.",
+          "possibleData": "Scostamento, anomalie o corrispondenze"
+        },
+        {
+          "successes": "4+",
+          "text": "Profilo analitico consolidato. Disponibile l'interpretazione dei parametri compatibili con il riferimento.",
+          "possibleData": "Conclusione, limiti del confronto"
+        }
+      ]
+    },
+    {
+      "id": "DEX+MAP",
+      "modules": [
+        "DEX",
+        "MAP"
+      ],
+      "name": "Mappatura Pokémon",
+      "baselineState": "deferred",
+      "baselineMode": "none",
+      "baselineResultType": "none",
+      "baselineArchive": false,
+      "baselineFields": [],
+      "designStatus": "map_deferred",
+      "tiers": []
+    },
+    {
+      "id": "DEX+RADAR",
+      "modules": [
+        "DEX",
+        "RADAR"
+      ],
+      "name": "Identificazione a distanza",
+      "baselineState": "operational",
+      "baselineMode": "monitoring",
+      "baselineResultType": "detection",
+      "baselineArchive": false,
+      "baselineFields": [
+        {
+          "key": "detection",
+          "label": "Stato della rilevazione"
+        },
+        {
+          "key": "presences",
+          "label": "Numero delle presenze"
+        },
+        {
+          "key": "distance",
+          "label": "Distanza stimata"
+        },
+        {
+          "key": "direction",
+          "label": "Direzione"
+        },
+        {
+          "key": "movement",
+          "label": "Movimento"
+        },
+        {
+          "key": "species",
+          "label": "Specie identificata"
+        },
+        {
+          "key": "threat",
+          "label": "Livello di minaccia"
+        }
+      ],
+      "designStatus": "preserve_existing_no_expansion",
+      "family": "radar",
+      "complexity": "alto per spazio",
+      "inputsAndLimits": "Segnale reale e DEX; allarme solo minaccia comunicata, non in funzione dei successi; monitoraggio può non richiedere tiro.",
+      "tiers": [
+        {
+          "successes": "0",
+          "text": "Identificazione combinata inconcludente. Nessuna nuova attribuzione attendibile.",
+          "possibleData": "Stato del monitoraggio, eventuale segnale già noto"
+        },
+        {
+          "successes": "1",
+          "text": "Acquisizione preliminare del segnale disponibile. Identità non determinata.",
+          "possibleData": "Presenza rilevabile"
+        },
+        {
+          "successes": "2",
+          "text": "Profilo del segnale elaborato. Disponibili i parametri di rilevamento acquisiti.",
+          "possibleData": "Numero, distanza/direzione/movimento reali, se noti"
+        },
+        {
+          "successes": "3",
+          "text": "Confronto approfondito con l'archivio DEX.",
+          "possibleData": "Specie compatibile o identificata, se supportata"
+        },
+        {
+          "successes": "4+",
+          "text": "Identificazione a distanza consolidata nei limiti del segnale acquisito.",
+          "possibleData": "Specie confermata se possibile, dati DEX autorizzati, minaccia solo se accertata"
+        }
+      ]
+    },
+    {
+      "id": "DEX+SONAR",
+      "modules": [
+        "DEX",
+        "SONAR"
+      ],
+      "name": "Identificazione tramite profilo spaziale",
+      "baselineState": "planned",
+      "baselineMode": "none",
+      "baselineResultType": "none",
+      "baselineArchive": false,
+      "baselineFields": [],
+      "designStatus": "deferred_not_approved",
+      "family": "spazio",
+      "complexity": "medio",
+      "inputsAndLimits": "Profilo SONAR e specie candidate; geometria avanzata rinviata.",
+      "tiers": [
+        {
+          "successes": "0",
+          "text": "Profilo spaziale insufficiente per l'identificazione.",
+          "possibleData": "Limite del rilievo"
+        },
+        {
+          "successes": "1",
+          "text": "Sagoma acquisita parzialmente. Identità non determinata.",
+          "possibleData": "Profilo generale"
+        },
+        {
+          "successes": "2",
+          "text": "Confronto morfologico di base disponibile.",
+          "possibleData": "Dimensioni e specie compatibili, se presenti"
+        },
+        {
+          "successes": "3",
+          "text": "Identificazione affinata mediante le caratteristiche distinguibili.",
+          "possibleData": "Caratteri distintivi, candidata principale"
+        },
+        {
+          "successes": "4+",
+          "text": "Identificazione consolidata nei limiti del profilo spaziale.",
+          "possibleData": "Specie confermata se distinguibile, altrimenti alternative"
+        }
+      ]
+    },
+    {
+      "id": "DEX+TRACE",
+      "modules": [
+        "DEX",
+        "TRACE"
+      ],
+      "name": "Attribuzione delle tracce",
+      "baselineState": "planned",
+      "baselineMode": "none",
+      "baselineResultType": "none",
+      "baselineArchive": false,
+      "baselineFields": [],
+      "designStatus": "deferred_not_approved",
+      "family": "diagnostica",
+      "complexity": "medio",
+      "inputsAndLimits": "Traccia esistente e specie candidate; certezza soltanto se evidenza diagnostica.",
+      "tiers": [
+        {
+          "successes": "0",
+          "text": "Nessuna attribuzione attendibile ottenuta dai dati disponibili.",
+          "possibleData": "Motivo della mancata attribuzione"
+        },
+        {
+          "successes": "1",
+          "text": "Caratterizzazione preliminare della traccia. Origine non determinata.",
+          "possibleData": "Tipologia, caratteristiche macroscopiche"
+        },
+        {
+          "successes": "2",
+          "text": "Confronto con l'archivio avviato. Disponibili compatibilità preliminari.",
+          "possibleData": "Specie o gruppi candidati, se noti"
+        },
+        {
+          "successes": "3",
+          "text": "Attribuzione affinata tramite gli elementi distintivi rilevati.",
+          "possibleData": "Origine più probabile, alternative residue"
+        },
+        {
+          "successes": "4+",
+          "text": "Attribuzione consolidata entro il potere discriminante delle evidenze.",
+          "possibleData": "Identificazione confermata se giustificata, altrimenti candidati e limite"
+        }
+      ]
+    },
+    {
+      "id": "DEX+REPAIR",
+      "modules": [
+        "DEX",
+        "REPAIR"
+      ],
+      "name": "Supporto tecnologico separato",
+      "baselineState": "none",
+      "baselineMode": "none",
+      "baselineResultType": "none",
+      "baselineArchive": false,
+      "baselineFields": [],
+      "designStatus": "no_direct_synergy",
+      "tiers": []
+    },
+    {
+      "id": "CAMERA+MED",
+      "modules": [
+        "MED",
+        "CAMERA"
+      ],
+      "name": "Documentazione medica",
+      "baselineState": "planned",
+      "baselineMode": "none",
+      "baselineResultType": "none",
+      "baselineArchive": false,
+      "baselineFields": [],
+      "designStatus": "deferred_not_approved",
+      "family": "visiva",
+      "complexity": "medio",
+      "inputsAndLimits": "Immagine e referto; non diagnosi automatica da fotografia.",
+      "tiers": [
+        {
+          "successes": "0",
+          "text": "Documentazione insufficiente per una correlazione clinica attendibile.",
+          "possibleData": "Limite visivo/medico"
+        },
+        {
+          "successes": "1",
+          "text": "Documentazione visiva preliminare acquisita.",
+          "possibleData": "Immagine e zona osservata"
+        },
+        {
+          "successes": "2",
+          "text": "Referto visivo di base disponibile.",
+          "possibleData": "Segni visibili e condizione associata"
+        },
+        {
+          "successes": "3",
+          "text": "Documentazione clinica approfondita delle evidenze osservabili.",
+          "possibleData": "Dettagli, annotazioni, eventuale confronto"
+        },
+        {
+          "successes": "4+",
+          "text": "Referto documentato consolidato entro i limiti dell'esame.",
+          "possibleData": "Conclusione, indicazioni, limiti delle immagini"
+        }
+      ]
+    },
+    {
+      "id": "MED+SCAN",
+      "modules": [
+        "MED",
+        "SCAN"
+      ],
+      "name": "Diagnostica approfondita",
+      "baselineState": "planned",
+      "baselineMode": "none",
+      "baselineResultType": "none",
+      "baselineArchive": false,
+      "baselineFields": [],
+      "designStatus": "deferred_not_approved",
+      "family": "diagnostica",
+      "complexity": "basso",
+      "inputsAndLimits": "Soggetto MED e parametro/campione SCAN; non presume contaminazione.",
+      "tiers": [
+        {
+          "successes": "0",
+          "text": "Correlazione medico-ambientale inconcludente.",
+          "possibleData": "Limite o interferenza confermati"
+        },
+        {
+          "successes": "1",
+          "text": "Valutazione preliminare dei parametri biologici e ambientali.",
+          "possibleData": "Parametro osservato e condizione generale"
+        },
+        {
+          "successes": "2",
+          "text": "Disponibile il confronto di base tra condizioni del soggetto e fattori esaminati.",
+          "possibleData": "Fattore rilevato, possibile relazione o assenza di correlazione"
+        },
+        {
+          "successes": "3",
+          "text": "Analisi della compatibilità biologica approfondita.",
+          "possibleData": "Effetti osservati, compatibilità con esposizione, precauzioni"
+        },
+        {
+          "successes": "4+",
+          "text": "Valutazione integrata consolidata. Disponibile la conclusione diagnostica entro le evidenze raccolte.",
+          "possibleData": "Fattore plausibile, alternative, intervento suggerito"
+        }
+      ]
+    },
+    {
+      "id": "MAP+MED",
+      "modules": [
+        "MED",
+        "MAP"
+      ],
+      "name": "Mappatura sanitaria",
+      "baselineState": "deferred",
+      "baselineMode": "none",
+      "baselineResultType": "none",
+      "baselineArchive": false,
+      "baselineFields": [],
+      "designStatus": "map_deferred",
+      "tiers": []
+    },
+    {
+      "id": "MED+RADAR",
+      "modules": [
+        "MED",
+        "RADAR"
+      ],
+      "name": "Ricerca & Soccorso soggetti",
+      "baselineState": "planned",
+      "baselineMode": "none",
+      "baselineResultType": "none",
+      "baselineArchive": false,
+      "baselineFields": [],
+      "designStatus": "deferred_not_approved",
+      "family": "radar",
+      "complexity": "alto per spazio",
+      "inputsAndLimits": "Segnale e parametri MED accessibili; RADAR non misura autonomamente condizioni mediche.",
+      "tiers": [
+        {
+          "successes": "0",
+          "text": "Dati insufficienti per una valutazione di ricerca e soccorso.",
+          "possibleData": "Limite di rilevamento"
+        },
+        {
+          "successes": "1",
+          "text": "Ricerca preliminare delle presenze compatibili avviata.",
+          "possibleData": "Segnali biologici acquisiti, se presenti"
+        },
+        {
+          "successes": "2",
+          "text": "Profilo di ricerca elaborato. Disponibili i parametri spaziali rilevati.",
+          "possibleData": "Numero, posizione relativa, movimento"
+        },
+        {
+          "successes": "3",
+          "text": "Correlazione approfondita con i dati medici disponibili.",
+          "possibleData": "Soggetto/condizione, accessibilità, urgenza se determinabili"
+        },
+        {
+          "successes": "4+",
+          "text": "Rapporto di ricerca e soccorso consolidato entro la portata operativa.",
+          "possibleData": "Priorità suggerite, condizioni confermate, precauzioni"
+        }
+      ]
+    },
+    {
+      "id": "MED+SONAR",
+      "modules": [
+        "MED",
+        "SONAR"
+      ],
+      "name": "Valutazione in ambiente non visibile",
+      "baselineState": "planned",
+      "baselineMode": "none",
+      "baselineResultType": "none",
+      "baselineArchive": false,
+      "baselineFields": [],
+      "designStatus": "deferred_not_approved",
+      "family": "spazio",
+      "complexity": "medio",
+      "inputsAndLimits": "Soggetto o sagoma e parametri MED accessibili; non garantisce dati vitali oltre ostacoli.",
+      "tiers": [
+        {
+          "successes": "0",
+          "text": "Rilievo insufficiente per una valutazione combinata.",
+          "possibleData": "Limite di accesso"
+        },
+        {
+          "successes": "1",
+          "text": "Profilo spaziale preliminare disponibile.",
+          "possibleData": "Presenza compatibile, se rilevata"
+        },
+        {
+          "successes": "2",
+          "text": "Valutazione di base dell'accessibilità e dei parametri osservabili.",
+          "possibleData": "Ostacoli e parametri MED disponibili"
+        },
+        {
+          "successes": "3",
+          "text": "Analisi approfondita delle condizioni di accesso e soccorso.",
+          "possibleData": "Condizione/urgenza se misurabile, precauzioni"
+        },
+        {
+          "successes": "4+",
+          "text": "Rapporto di soccorso consolidato entro la portata effettiva dei sensori.",
+          "possibleData": "Intervento consigliato, limiti, necessità di esame diretto"
+        }
+      ]
+    },
+    {
+      "id": "MED+TRACE",
+      "modules": [
+        "MED",
+        "TRACE"
+      ],
+      "name": "Analisi forense delle cause",
+      "baselineState": "planned",
+      "baselineMode": "none",
+      "baselineResultType": "none",
+      "baselineArchive": false,
+      "baselineFields": [],
+      "designStatus": "deferred_not_approved",
+      "family": "diagnostica",
+      "complexity": "basso/medio",
+      "inputsAndLimits": "Referto e tracce effettive; non ricostruisce eventi ignoti come fatti.",
+      "tiers": [
+        {
+          "successes": "0",
+          "text": "Evidenze insufficienti per stabilire una correlazione forense.",
+          "possibleData": "Limiti dell'esame"
+        },
+        {
+          "successes": "1",
+          "text": "Acquisizione preliminare di lesioni e tracce.",
+          "possibleData": "Caratteristiche osservabili"
+        },
+        {
+          "successes": "2",
+          "text": "Confronto di compatibilità completato per gli elementi acquisiti.",
+          "possibleData": "Compatibilità o incompatibilità delle evidenze"
+        },
+        {
+          "successes": "3",
+          "text": "Elaborazione di una possibile dinamica delle lesioni.",
+          "possibleData": "Meccanismo plausibile, ordine relativo se deducibile"
+        },
+        {
+          "successes": "4+",
+          "text": "Ricostruzione forense consolidata entro i limiti delle tracce.",
+          "possibleData": "Ipotesi principale, alternative, elementi a sostegno"
+        }
+      ]
+    },
+    {
+      "id": "MED+REPAIR",
+      "modules": [
+        "MED",
+        "REPAIR"
+      ],
+      "name": "Pronto intervento tecnico-medico",
+      "baselineState": "planned",
+      "baselineMode": "none",
+      "baselineResultType": "none",
+      "baselineArchive": false,
+      "baselineFields": [],
+      "designStatus": "deferred_not_approved",
+      "family": "diagnostica",
+      "complexity": "basso",
+      "inputsAndLimits": "Soggetto e dispositivo associato, referti noti; nessuna cura o riparazione automatica.",
+      "tiers": [
+        {
+          "successes": "0",
+          "text": "Impossibile distinguere le componenti biologiche e tecniche del problema.",
+          "possibleData": "Limite dell'analisi"
+        },
+        {
+          "successes": "1",
+          "text": "Verifica preliminare dei parametri biologici e del dispositivo.",
+          "possibleData": "Stato generale dei due elementi"
+        },
+        {
+          "successes": "2",
+          "text": "Disponibile una prima distinzione tra origine fisiologica e origine tecnica.",
+          "possibleData": "Categoria del problema, se determinabile"
+        },
+        {
+          "successes": "3",
+          "text": "Diagnosi combinata approfondita.",
+          "possibleData": "Anomalia specifica, relazione, priorità d'intervento"
+        },
+        {
+          "successes": "4+",
+          "text": "Protocollo di intervento combinato elaborato sulla base della diagnosi disponibile.",
+          "possibleData": "Interventi suggeriti e sequenza, limiti"
+        }
+      ]
+    },
+    {
+      "id": "CAMERA+SCAN",
+      "modules": [
+        "CAMERA",
+        "SCAN"
+      ],
+      "name": "Visualizzazione analitica HUD",
+      "baselineState": "planned",
+      "baselineMode": "none",
+      "baselineResultType": "none",
+      "baselineArchive": false,
+      "baselineFields": [],
+      "designStatus": "deferred_not_approved",
+      "family": "visiva",
+      "complexity": "medio; alto per HUD",
+      "inputsAndLimits": "Immagine e scansione con corrispondenza dichiarata; nessuna heatmap da dati inesistenti.",
+      "tiers": [
+        {
+          "successes": "0",
+          "text": "Dati ottici e analitici non correlabili con affidabilità sufficiente.",
+          "possibleData": "Limite di allineamento"
+        },
+        {
+          "successes": "1",
+          "text": "Visualizzazione combinata preliminare disponibile.",
+          "possibleData": "Immagine e categoria del parametro"
+        },
+        {
+          "successes": "2",
+          "text": "Associazione di base dei dati analitici alla porzione osservata.",
+          "possibleData": "Parametri e zona corrispondente"
+        },
+        {
+          "successes": "3",
+          "text": "Correlazione visiva approfondita delle misurazioni disponibili.",
+          "possibleData": "Annotazioni e confronto fra zone, se acquisiti"
+        },
+        {
+          "successes": "4+",
+          "text": "Visualizzazione analitica consolidata entro la copertura effettiva delle rilevazioni.",
+          "possibleData": "Interpretazione, evidenze e zone non misurate"
+        }
+      ]
+    },
+    {
+      "id": "CAMERA+MAP",
+      "modules": [
+        "CAMERA",
+        "MAP"
+      ],
+      "name": "Mappa documentata & Foto-Rilievo",
+      "baselineState": "deferred",
+      "baselineMode": "none",
+      "baselineResultType": "none",
+      "baselineArchive": false,
+      "baselineFields": [],
+      "designStatus": "map_deferred",
+      "tiers": []
+    },
+    {
+      "id": "CAMERA+RADAR",
+      "modules": [
+        "CAMERA",
+        "RADAR"
+      ],
+      "name": "Localizzazione ottica mirata",
+      "baselineState": "planned",
+      "baselineMode": "none",
+      "baselineResultType": "none",
+      "baselineArchive": false,
+      "baselineFields": [],
+      "designStatus": "deferred_not_approved",
+      "family": "radar",
+      "complexity": "alto per spazio; medio immagini",
+      "inputsAndLimits": "Segnale e immagine autorizzata dello stesso bersaglio; non produce foto dal solo segnale.",
+      "tiers": [
+        {
+          "successes": "0",
+          "text": "Correlazione ottica del segnale inconcludente.",
+          "possibleData": "Limite di visibilità/aggancio"
+        },
+        {
+          "successes": "1",
+          "text": "Acquisizione preliminare del segnale disponibile per orientare l'osservazione.",
+          "possibleData": "Direzione reale, se rilevabile"
+        },
+        {
+          "successes": "2",
+          "text": "Localizzazione ottica di base disponibile entro le condizioni di visibilità.",
+          "possibleData": "Distanza/movimento e immagine se effettivamente acquisita"
+        },
+        {
+          "successes": "3",
+          "text": "Associazione approfondita fra segnale e dettagli visivi osservabili.",
+          "possibleData": "Immagine, corrispondenza, caratteristiche visibili"
+        },
+        {
+          "successes": "4+",
+          "text": "Documentazione ottica mirata consolidata nei limiti della visibilità e dei dati acquisiti.",
+          "possibleData": "Dettagli verificati, annotazioni, ostacoli residui"
+        }
+      ]
+    },
+    {
+      "id": "CAMERA+SONAR",
+      "modules": [
+        "CAMERA",
+        "SONAR"
+      ],
+      "name": "Rappresentazione visiva dello spazio percepito",
+      "baselineState": "planned",
+      "baselineMode": "none",
+      "baselineResultType": "none",
+      "baselineArchive": false,
+      "baselineFields": [],
+      "designStatus": "deferred_not_approved",
+      "family": "visiva",
+      "complexity": "medio; alto per wireframe",
+      "inputsAndLimits": "Immagine e rilievo della stessa porzione; non disegna spazio ignoto.",
+      "tiers": [
+        {
+          "successes": "0",
+          "text": "Impossibile allineare i rilievi spaziali all'acquisizione ottica.",
+          "possibleData": "Limite di acquisizione"
+        },
+        {
+          "successes": "1",
+          "text": "Profilo visivo-spaziale preliminare disponibile.",
+          "possibleData": "Immagine e forma generale"
+        },
+        {
+          "successes": "2",
+          "text": "Correlazione di base dei contorni osservati e rilevati.",
+          "possibleData": "Sagome e ostacoli compatibili"
+        },
+        {
+          "successes": "3",
+          "text": "Profilo approfondito delle caratteristiche volumetriche disponibili.",
+          "possibleData": "Dimensioni, conformazione relativa, aree non visibili"
+        },
+        {
+          "successes": "4+",
+          "text": "Rappresentazione integrata consolidata entro la risoluzione dei rilievi acquisiti.",
+          "possibleData": "Dettagli verificati, porzioni non ricostruibili"
+        }
+      ]
+    },
+    {
+      "id": "CAMERA+TRACE",
+      "modules": [
+        "CAMERA",
+        "TRACE"
+      ],
+      "name": "Evidenza visiva delle tracce",
+      "baselineState": "operational",
+      "baselineMode": "request",
+      "baselineResultType": "evidence",
+      "baselineArchive": true,
+      "baselineFields": [
+        {
+          "key": "imageDocumentId",
+          "label": "Immagine autorizzata (ARCHIVE)"
+        },
+        {
+          "key": "trace",
+          "label": "Tipologia di traccia"
+        },
+        {
+          "key": "features",
+          "label": "Caratteristiche osservate"
+        },
+        {
+          "key": "origin",
+          "label": "Origine probabile"
+        },
+        {
+          "key": "timing",
+          "label": "Stima temporale"
+        },
+        {
+          "key": "reconstruction",
+          "label": "Ricostruzione basata sulle evidenze"
+        },
+        {
+          "key": "annotations",
+          "label": "Annotazioni per il giocatore"
+        }
+      ],
+      "designStatus": "preserve_existing_no_expansion",
+      "family": "visiva",
+      "complexity": "basso/medio",
+      "inputsAndLimits": "Immagine autorizzata ARCHIVE e traccia; archiviazione prevista, niente fotografie fittizie.",
+      "tiers": [
+        {
+          "successes": "0",
+          "text": "Evidenza visiva insufficiente per una correlazione forense attendibile.",
+          "possibleData": "Immagine già acquisita, limite"
+        },
+        {
+          "successes": "1",
+          "text": "Documentazione preliminare della traccia acquisita.",
+          "possibleData": "Immagine, tipo di traccia"
+        },
+        {
+          "successes": "2",
+          "text": "Scheda dell'evidenza visiva elaborata.",
+          "possibleData": "Caratteristiche e dettagli osservabili"
+        },
+        {
+          "successes": "3",
+          "text": "Analisi forense documentata disponibile.",
+          "possibleData": "Origine probabile, stima temporale, annotazioni"
+        },
+        {
+          "successes": "4+",
+          "text": "Documentazione forense consolidata. Disponibile una ricostruzione compatibile con le evidenze.",
+          "possibleData": "Ricostruzione, alternative, limiti"
+        }
+      ]
+    },
+    {
+      "id": "CAMERA+REPAIR",
+      "modules": [
+        "CAMERA",
+        "REPAIR"
+      ],
+      "name": "Diagnostica visiva guidata",
+      "baselineState": "planned",
+      "baselineMode": "none",
+      "baselineResultType": "none",
+      "baselineArchive": false,
+      "baselineFields": [],
+      "designStatus": "deferred_not_approved",
+      "family": "visiva",
+      "complexity": "medio",
+      "inputsAndLimits": "Immagine dispositivo e diagnosi; marker opzionali; non ripara.",
+      "tiers": [
+        {
+          "successes": "0",
+          "text": "Documentazione visiva insufficiente per guidare la diagnosi.",
+          "possibleData": "Limite della visuale"
+        },
+        {
+          "successes": "1",
+          "text": "Ispezione ottica preliminare disponibile.",
+          "possibleData": "Immagine, area osservata"
+        },
+        {
+          "successes": "2",
+          "text": "Correlazione visiva di base con i componenti esaminati.",
+          "possibleData": "Componente e caratteristica osservata"
+        },
+        {
+          "successes": "3",
+          "text": "Diagnostica visiva approfondita. Disponibili indicazioni sui punti d'intervento identificabili.",
+          "possibleData": "Danno, punto interessato, intervento consigliato"
+        },
+        {
+          "successes": "4+",
+          "text": "Guida visiva d'intervento consolidata entro la copertura dell'ispezione.",
+          "possibleData": "Procedura, materiali, precauzioni e parti non osservabili"
+        }
+      ]
+    },
+    {
+      "id": "MAP+SCAN",
+      "modules": [
+        "SCAN",
+        "MAP"
+      ],
+      "name": "Mappatura analitica & Densità",
+      "baselineState": "deferred",
+      "baselineMode": "none",
+      "baselineResultType": "none",
+      "baselineArchive": false,
+      "baselineFields": [],
+      "designStatus": "map_deferred",
+      "tiers": []
+    },
+    {
+      "id": "RADAR+SCAN",
+      "modules": [
+        "SCAN",
+        "RADAR"
+      ],
+      "name": "Rilevamento analitico combinato",
+      "baselineState": "planned",
+      "baselineMode": "none",
+      "baselineResultType": "none",
+      "baselineArchive": false,
+      "baselineFields": [],
+      "designStatus": "deferred_not_approved",
+      "family": "radar",
+      "complexity": "alto per spazio; medio referto",
+      "inputsAndLimits": "Segnale e scansione dello stesso bersaglio; no parametri inventati.",
+      "tiers": [
+        {
+          "successes": "0",
+          "text": "Segnale e dati analitici non correlabili con affidabilità sufficiente.",
+          "possibleData": "Limite del rilevamento"
+        },
+        {
+          "successes": "1",
+          "text": "Acquisizione preliminare del segnale.",
+          "possibleData": "Presenza e tipo generale di emissione, se noto"
+        },
+        {
+          "successes": "2",
+          "text": "Scansione focalizzata di base disponibile per il bersaglio rilevato.",
+          "possibleData": "Parametri spaziali e proprietà misurate"
+        },
+        {
+          "successes": "3",
+          "text": "Caratterizzazione approfondita del bersaglio mediante i dati acquisiti.",
+          "possibleData": "Composizione/parametri distintivi, origine plausibile"
+        },
+        {
+          "successes": "4+",
+          "text": "Profilo analitico del segnale consolidato entro la portata dei sensori.",
+          "possibleData": "Interpretazione, compatibilità, limiti"
+        }
+      ]
+    },
+    {
+      "id": "SCAN+SONAR",
+      "modules": [
+        "SCAN",
+        "SONAR"
+      ],
+      "name": "Analisi dello spazio nascosto",
+      "baselineState": "planned",
+      "baselineMode": "none",
+      "baselineResultType": "none",
+      "baselineArchive": false,
+      "baselineFields": [],
+      "designStatus": "deferred_not_approved",
+      "family": "spazio",
+      "complexity": "medio; alto per geometria",
+      "inputsAndLimits": "Struttura e segnali; nessuna misurazione attraverso barriera non attraversabile.",
+      "tiers": [
+        {
+          "successes": "0",
+          "text": "Rilievi non sufficienti per caratterizzare lo spazio esaminato.",
+          "possibleData": "Limite di acquisizione"
+        },
+        {
+          "successes": "1",
+          "text": "Risposta eco-spaziale preliminare acquisita.",
+          "possibleData": "Conformazione generale"
+        },
+        {
+          "successes": "2",
+          "text": "Profilo strutturale e analitico di base disponibile.",
+          "possibleData": "Cavità/ostacoli rilevati, materiale misurabile"
+        },
+        {
+          "successes": "3",
+          "text": "Correlazione approfondita tra struttura e parametri ambientali accessibili.",
+          "possibleData": "Dimensioni stimate, caratteristiche dei materiali/gas misurabili"
+        },
+        {
+          "successes": "4+",
+          "text": "Caratterizzazione integrata consolidata della porzione accessibile ai sensori.",
+          "possibleData": "Interpretazione, precauzioni, aree non analizzabili"
+        }
+      ]
+    },
+    {
+      "id": "SCAN+TRACE",
+      "modules": [
+        "SCAN",
+        "TRACE"
+      ],
+      "name": "Analisi molecolare delle evidenze",
+      "baselineState": "planned",
+      "baselineMode": "none",
+      "baselineResultType": "none",
+      "baselineArchive": false,
+      "baselineFields": [],
+      "designStatus": "deferred_not_approved",
+      "family": "diagnostica",
+      "complexity": "basso",
+      "inputsAndLimits": "Traccia/campione e scansione; non identifica automaticamente specie.",
+      "tiers": [
+        {
+          "successes": "0",
+          "text": "Campione non caratterizzabile con affidabilità sufficiente.",
+          "possibleData": "Limite di campionamento"
+        },
+        {
+          "successes": "1",
+          "text": "Classificazione preliminare del residuo disponibile.",
+          "possibleData": "Natura generale"
+        },
+        {
+          "successes": "2",
+          "text": "Profilo fisico-chimico di base acquisito.",
+          "possibleData": "Composizione o proprietà misurate"
+        },
+        {
+          "successes": "3",
+          "text": "Correlazione tra proprietà del campione e possibili processi di formazione.",
+          "possibleData": "Origine probabile, alterazioni, stima temporale se possibile"
+        },
+        {
+          "successes": "4+",
+          "text": "Analisi delle evidenze consolidata. Disponibili le ipotesi compatibili con i dati acquisiti.",
+          "possibleData": "Interpretazione, alternative, limiti"
+        }
+      ]
+    },
+    {
+      "id": "REPAIR+SCAN",
+      "modules": [
+        "SCAN",
+        "REPAIR"
+      ],
+      "name": "Diagnostica tecnica non invasiva",
+      "baselineState": "operational",
+      "baselineMode": "request",
+      "baselineResultType": "technical",
+      "baselineArchive": false,
+      "baselineFields": [
+        {
+          "key": "energy",
+          "label": "Anomalie energetiche"
+        },
+        {
+          "key": "thermal",
+          "label": "Anomalie termiche"
+        },
+        {
+          "key": "component",
+          "label": "Componente interessato"
+        },
+        {
+          "key": "fault",
+          "label": "Natura del guasto"
+        },
+        {
+          "key": "intervention",
+          "label": "Intervento consigliato"
+        },
+        {
+          "key": "materials",
+          "label": "Materiali necessari"
+        }
+      ],
+      "designStatus": "preserve_existing_no_expansion",
+      "family": "diagnostica",
+      "complexity": "basso",
+      "inputsAndLimits": "Macchinario, scansione, scheda tecnica se esiste; esito regolare/anomalo/ignoto; non ripara.",
+      "tiers": [
+        {
+          "successes": "0",
+          "text": "Diagnostica combinata inconcludente. Impossibile formulare una valutazione attendibile.",
+          "possibleData": "Motivo, se noto"
+        },
+        {
+          "successes": "1",
+          "text": "Controllo preliminare completato. Disponibili indicazioni generali sui parametri esaminati.",
+          "possibleData": "Esito generale, parametro interessato"
+        },
+        {
+          "successes": "2",
+          "text": "Correlazione tecnica di base disponibile.",
+          "possibleData": "Parametri energetici/termici, componente sospetto o esito regolare"
+        },
+        {
+          "successes": "3",
+          "text": "Diagnosi approfondita del sistema.",
+          "possibleData": "Componente, guasto se presente, intervento suggerito"
+        },
+        {
+          "successes": "4+",
+          "text": "Rapporto diagnostico consolidato. Disponibile il protocollo d'intervento compatibile con i dati acquisiti.",
+          "possibleData": "Materiali, priorità, limiti, eventuale funzionamento regolare"
+        }
+      ]
+    },
+    {
+      "id": "MAP+RADAR",
+      "modules": [
+        "MAP",
+        "RADAR"
+      ],
+      "name": "Mappa dinamica delle presenze in tempo reale",
+      "baselineState": "deferred",
+      "baselineMode": "none",
+      "baselineResultType": "none",
+      "baselineArchive": false,
+      "baselineFields": [],
+      "designStatus": "map_deferred",
+      "tiers": []
+    },
+    {
+      "id": "MAP+SONAR",
+      "modules": [
+        "MAP",
+        "SONAR"
+      ],
+      "name": "Mappatura volumetrica ipogea",
+      "baselineState": "deferred",
+      "baselineMode": "none",
+      "baselineResultType": "none",
+      "baselineArchive": false,
+      "baselineFields": [],
+      "designStatus": "map_deferred",
+      "tiers": []
+    },
+    {
+      "id": "MAP+TRACE",
+      "modules": [
+        "MAP",
+        "TRACE"
+      ],
+      "name": "Mappa temporale degli eventi",
+      "baselineState": "deferred",
+      "baselineMode": "none",
+      "baselineResultType": "none",
+      "baselineArchive": false,
+      "baselineFields": [],
+      "designStatus": "map_deferred",
+      "tiers": []
+    },
+    {
+      "id": "MAP+REPAIR",
+      "modules": [
+        "MAP",
+        "REPAIR"
+      ],
+      "name": "Mappa degli interventi infrastrutturali",
+      "baselineState": "deferred",
+      "baselineMode": "none",
+      "baselineResultType": "none",
+      "baselineArchive": false,
+      "baselineFields": [],
+      "designStatus": "map_deferred",
+      "tiers": []
+    },
+    {
+      "id": "RADAR+SONAR",
+      "modules": [
+        "RADAR",
+        "SONAR"
+      ],
+      "name": "Rilevamento strutturale omnidirezionale",
+      "baselineState": "planned",
+      "baselineMode": "none",
+      "baselineResultType": "none",
+      "baselineArchive": false,
+      "baselineFields": [],
+      "designStatus": "deferred_not_approved",
+      "family": "radar",
+      "complexity": "alto",
+      "inputsAndLimits": "Segnale e rilievo strutturale del luogo; nessuna mappa generata adesso.",
+      "tiers": [
+        {
+          "successes": "0",
+          "text": "Correlazione tra segnale e struttura non determinabile.",
+          "possibleData": "Limiti dei sensori"
+        },
+        {
+          "successes": "1",
+          "text": "Rilevamento preliminare disponibile.",
+          "possibleData": "Segnale e/o profilo strutturale parziale"
+        },
+        {
+          "successes": "2",
+          "text": "Correlazione spaziale di base elaborata.",
+          "possibleData": "Posizione relativa e ostacoli rilevati"
+        },
+        {
+          "successes": "3",
+          "text": "Analisi approfondita degli ostacoli frapposti al bersaglio.",
+          "possibleData": "Conformazione, movimento, accessibilità osservabile"
+        },
+        {
+          "successes": "4+",
+          "text": "Profilo strutturale del rilevamento consolidato entro la copertura effettiva.",
+          "possibleData": "Percorsi/ostacoli supportati dai dati, aree non osservabili"
+        }
+      ]
+    },
+    {
+      "id": "RADAR+TRACE",
+      "modules": [
+        "RADAR",
+        "TRACE"
+      ],
+      "name": "Ricerca dinamica delle tracce",
+      "baselineState": "planned",
+      "baselineMode": "none",
+      "baselineResultType": "none",
+      "baselineArchive": false,
+      "baselineFields": [],
+      "designStatus": "deferred_not_approved",
+      "family": "radar",
+      "complexity": "alto per spazio/cronologia",
+      "inputsAndLimits": "Rilevazioni registrate e tracce; niente tracciamento del passato privo di evidenze.",
+      "tiers": [
+        {
+          "successes": "0",
+          "text": "Rilevazioni e tracce non correlabili con affidabilità sufficiente.",
+          "possibleData": "Limite dell'indagine"
+        },
+        {
+          "successes": "1",
+          "text": "Settore d'indagine preliminare individuabile dai dati disponibili.",
+          "possibleData": "Zona relativa o traccia acquisita"
+        },
+        {
+          "successes": "2",
+          "text": "Confronto di base tra rilevazioni registrate e tracce osservate.",
+          "possibleData": "Orario/posizione disponibili, compatibilità"
+        },
+        {
+          "successes": "3",
+          "text": "Analisi approfondita delle possibili relazioni tra segnali e tracce.",
+          "possibleData": "Percorso plausibile, stima temporale"
+        },
+        {
+          "successes": "4+",
+          "text": "Ricostruzione dinamica consolidata entro le rilevazioni e le evidenze conservate.",
+          "possibleData": "Ipotesi, alternative, lacune temporali"
+        }
+      ]
+    },
+    {
+      "id": "RADAR+REPAIR",
+      "modules": [
+        "RADAR",
+        "REPAIR"
+      ],
+      "name": "Individuazione apparati attivi o guasti",
+      "baselineState": "planned",
+      "baselineMode": "none",
+      "baselineResultType": "none",
+      "baselineArchive": false,
+      "baselineFields": [],
+      "designStatus": "deferred_not_approved",
+      "family": "radar",
+      "complexity": "alto per spazio; basso referto",
+      "inputsAndLimits": "Segnale e apparato censito; apparato non emittente può sfuggire; NON requisito corrente delle entità.",
+      "tiers": [
+        {
+          "successes": "0",
+          "text": "Impossibile attribuire le emissioni a un apparato con sufficiente affidabilità.",
+          "possibleData": "Limite del segnale"
+        },
+        {
+          "successes": "1",
+          "text": "Classificazione preliminare delle emissioni rilevate.",
+          "possibleData": "Categoria del segnale"
+        },
+        {
+          "successes": "2",
+          "text": "Correlazione di base con gli apparati compatibili.",
+          "possibleData": "Posizione relativa, apparato candidato"
+        },
+        {
+          "successes": "3",
+          "text": "Valutazione tecnica approfondita dei segnali acquisiti.",
+          "possibleData": "Stato e anomalie, componente se distinguibile"
+        },
+        {
+          "successes": "4+",
+          "text": "Diagnostica delle emissioni consolidata entro le informazioni tecniche disponibili.",
+          "possibleData": "Causa probabile, intervento consigliato, necessità di verifica diretta"
+        }
+      ]
+    },
+    {
+      "id": "SONAR+TRACE",
+      "modules": [
+        "SONAR",
+        "TRACE"
+      ],
+      "name": "Ricostruzione di spazi ed eventi ciechi",
+      "baselineState": "planned",
+      "baselineMode": "none",
+      "baselineResultType": "none",
+      "baselineArchive": false,
+      "baselineFields": [],
+      "designStatus": "deferred_not_approved",
+      "family": "spazio",
+      "complexity": "medio",
+      "inputsAndLimits": "Rilievo e tracce osservate; ricostruzione geografica rimandata.",
+      "tiers": [
+        {
+          "successes": "0",
+          "text": "Impossibile collegare le evidenze alla conformazione rilevata.",
+          "possibleData": "Limite dell'analisi"
+        },
+        {
+          "successes": "1",
+          "text": "Rilievo preliminare dello spazio e delle tracce disponibili.",
+          "possibleData": "Caratteristiche generali"
+        },
+        {
+          "successes": "2",
+          "text": "Correlazione spaziale di base delle evidenze.",
+          "possibleData": "Relazioni relative fra tracce e ostacoli"
+        },
+        {
+          "successes": "3",
+          "text": "Elaborazione di una possibile dinamica compatibile con lo spazio esaminato.",
+          "possibleData": "Passaggi/ostacoli compatibili, sequenza plausibile"
+        },
+        {
+          "successes": "4+",
+          "text": "Ricostruzione integrata consolidata sulla base delle evidenze accessibili.",
+          "possibleData": "Ipotesi principale, alternative e porzioni non osservate"
+        }
+      ]
+    },
+    {
+      "id": "REPAIR+SONAR",
+      "modules": [
+        "SONAR",
+        "REPAIR"
+      ],
+      "name": "Diagnostica strutturale non distruttiva",
+      "baselineState": "planned",
+      "baselineMode": "none",
+      "baselineResultType": "none",
+      "baselineArchive": false,
+      "baselineFields": [],
+      "designStatus": "deferred_not_approved",
+      "family": "diagnostica",
+      "complexity": "basso/medio; alto per geometria",
+      "inputsAndLimits": "Struttura esaminabile e rilievo; nessuna sezione spaziale inventata.",
+      "tiers": [
+        {
+          "successes": "0",
+          "text": "Profilo interno non interpretabile con sufficiente affidabilità.",
+          "possibleData": "Limite della penetrazione"
+        },
+        {
+          "successes": "1",
+          "text": "Valutazione preliminare della risposta strutturale.",
+          "possibleData": "Continuità o discontinuità sospetta"
+        },
+        {
+          "successes": "2",
+          "text": "Profilo interno di base disponibile per la porzione esaminata.",
+          "possibleData": "Zona relativa, tipo di caratteristica rilevata"
+        },
+        {
+          "successes": "3",
+          "text": "Valutazione approfondita dell'integrità della porzione analizzata.",
+          "possibleData": "Estensione, criticità, effetti funzionali plausibili"
+        },
+        {
+          "successes": "4+",
+          "text": "Diagnostica strutturale consolidata. Disponibili indicazioni d'intervento entro i limiti del rilievo.",
+          "possibleData": "Priorità, intervento, limiti residui"
+        }
+      ]
+    },
+    {
+      "id": "REPAIR+TRACE",
+      "modules": [
+        "TRACE",
+        "REPAIR"
+      ],
+      "name": "Ricostruzione dinamica del guasto meccanico",
+      "baselineState": "planned",
+      "baselineMode": "none",
+      "baselineResultType": "none",
+      "baselineArchive": false,
+      "baselineFields": [],
+      "designStatus": "deferred_not_approved",
+      "family": "diagnostica",
+      "complexity": "basso",
+      "inputsAndLimits": "Macchina, tracce, diagnosi; non attribuisce automaticamente intenzione o colpevole.",
+      "tiers": [
+        {
+          "successes": "0",
+          "text": "Dinamica del guasto non ricostruibile dalle evidenze disponibili.",
+          "possibleData": "Limite dell'indagine"
+        },
+        {
+          "successes": "1",
+          "text": "Identificazione preliminare dei segni sul dispositivo.",
+          "possibleData": "Tipo di segno/danno"
+        },
+        {
+          "successes": "2",
+          "text": "Confronto di compatibilità tra segni e condizioni meccaniche.",
+          "possibleData": "Componenti interessati, processo compatibile"
+        },
+        {
+          "successes": "3",
+          "text": "Ricostruzione tecnica approfondita della possibile dinamica.",
+          "possibleData": "Sollecitazione, sequenza, causa probabile"
+        },
+        {
+          "successes": "4+",
+          "text": "Rapporto causale consolidato entro le evidenze disponibili.",
+          "possibleData": "Interventi suggeriti, alternative, elementi discriminanti"
+        }
+      ]
+    },
+    {
+      "id": "CAMERA+SPETTROSONDA",
+      "modules": [
+        "SPETTROSONDA",
+        "CAMERA"
+      ],
+      "name": "Fotografia Spiritica Spettrografica",
+      "baselineState": "planned",
+      "baselineMode": "none",
+      "baselineResultType": "none",
+      "baselineArchive": false,
+      "baselineFields": [],
+      "designStatus": "deferred_not_approved",
+      "family": "spettrale",
+      "complexity": "medio",
+      "inputsAndLimits": "Rilevazione e immagine autorizzata; non genera immagini né presume Pokémon.",
+      "tiers": [
+        {
+          "successes": "0",
+          "text": "Correlazione spettrale e ottica non riuscita.",
+          "possibleData": "Limite di acquisizione"
+        },
+        {
+          "successes": "1",
+          "text": "Tentativo di acquisizione spettrale preliminare completato.",
+          "possibleData": "Presenza/assenza di un segnale acquisibile"
+        },
+        {
+          "successes": "2",
+          "text": "Documentazione spettrale di base disponibile per il fenomeno osservato.",
+          "possibleData": "Immagine autorizzata, tipo di manifestazione"
+        },
+        {
+          "successes": "3",
+          "text": "Analisi visiva approfondita della manifestazione rilevata.",
+          "possibleData": "Caratteristiche, intensità o stabilità se misurate"
+        },
+        {
+          "successes": "4+",
+          "text": "Documentazione spettrografica consolidata entro la durata e la risoluzione della manifestazione.",
+          "possibleData": "Annotazioni, dettagli osservati, limiti"
+        }
+      ]
+    },
+    {
+      "id": "DEX+SPETTROSONDA",
+      "modules": [
+        "SPETTROSONDA",
+        "DEX"
+      ],
+      "name": "Censimento Pokémon Spettro Occulti",
+      "baselineState": "planned",
+      "baselineMode": "none",
+      "baselineResultType": "none",
+      "baselineArchive": false,
+      "baselineFields": [],
+      "designStatus": "deferred_not_approved",
+      "family": "spettrale",
+      "complexity": "medio",
+      "inputsAndLimits": "Rilevazione e specie candidate DEX; non ogni anomalia è un Pokémon.",
+      "tiers": [
+        {
+          "successes": "0",
+          "text": "Firma spettrale insufficiente per un confronto attendibile con l'archivio.",
+          "possibleData": "Limite del segnale"
+        },
+        {
+          "successes": "1",
+          "text": "Classificazione preliminare della manifestazione rilevata.",
+          "possibleData": "Tipo di segnale, caratteristiche generali"
+        },
+        {
+          "successes": "2",
+          "text": "Confronto di base con i profili Pokémon compatibili disponibili.",
+          "possibleData": "Eventuali specie candidate o nessuna corrispondenza"
+        },
+        {
+          "successes": "3",
+          "text": "Attribuzione affinata tramite gli elementi spettrali distinguibili.",
+          "possibleData": "Candidata principale, alternative"
+        },
+        {
+          "successes": "4+",
+          "text": "Identificazione consolidata nei limiti delle evidenze spettrali acquisite.",
+          "possibleData": "Specie confermata se supportata, dati DEX autorizzati, limite"
+        }
+      ]
+    },
+    {
+      "id": "SONAR+SPETTROSONDA",
+      "modules": [
+        "SPETTROSONDA",
+        "SONAR"
+      ],
+      "name": "Eco-Risonanza Eterica",
+      "baselineState": "planned",
+      "baselineMode": "none",
+      "baselineResultType": "none",
+      "baselineArchive": false,
+      "baselineFields": [],
+      "designStatus": "deferred_not_approved",
+      "family": "spettrale",
+      "complexity": "medio; alto per geometria",
+      "inputsAndLimits": "Fenomeno e rilievo SONAR acquisiti; non rende attraversabile una distorsione.",
+      "tiers": [
+        {
+          "successes": "0",
+          "text": "Correlazione eco-spettrale inconcludente.",
+          "possibleData": "Limite della rilevazione"
+        },
+        {
+          "successes": "1",
+          "text": "Profilo eco-spettrale preliminare acquisito.",
+          "possibleData": "Tipo di risposta rilevata"
+        },
+        {
+          "successes": "2",
+          "text": "Correlazione spaziale di base della manifestazione disponibile.",
+          "possibleData": "Conformazione relativa, relazione fra segnali"
+        },
+        {
+          "successes": "3",
+          "text": "Caratterizzazione approfondita dell'estensione rilevabile.",
+          "possibleData": "Dimensioni stimate, discontinuità, stabilità se misurata"
+        },
+        {
+          "successes": "4+",
+          "text": "Profilo eco-spettrale consolidato entro i limiti dei sensori.",
+          "possibleData": "Interpretazione, confini rilevabili, porzioni non determinate"
+        }
+      ]
+    }
+  ]
+}
