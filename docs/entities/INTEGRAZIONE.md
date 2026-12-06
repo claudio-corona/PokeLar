@@ -1,5 +1,5 @@
 # Entità — contratti di integrazione da consolidare
-v0.2 · riferimenti al coordinamento centrale, non modifica dei contratti degli altri domini.
+v0.3 · riferimenti al coordinamento centrale, non modifica dei contratti degli altri domini.
 
 ## Confini
 | Dominio proprietario | Raccordo Entità | Gate |
@@ -14,12 +14,12 @@ v0.2 · riferimenti al coordinamento centrale, non modifica dei contratti degli 
 | Combattimento | partecipazione/turni/consumi nel dominio Battle | CF-INT-04; non inferire presenza da inArena, coordinare attività concorrenti; eccezioni da approvare |
 | Console Master | navigazione, regia e componenti live condivisi | ENT-D08, nessuna dashboard parallela |
 
-La baseline Luoghi è già approvata nella rispettiva chat: non ridiscutere movimento o gerarchie. Riferimento LUOGHI.md v1.1 menzionato in chat; i pacchetti tematici non erano presenti nel tree iniziale controllato per questa consegna. Coordinamento verificherà le loro versioni effettive. Nessuna distanza metrica obbligatoria inventata.
+La baseline Luoghi è già approvata nella rispettiva chat: non ridiscutere movimento o gerarchie. Riferimento LUOGHI.md v1.1 menzionato in chat; Consultati docs/luoghi/INTEGRAZIONI.md e docs/modules/SPECIFICHE.md nel ramo comune al commit cbef4c6a1c00afe4fe45ad18b182cd07144b83f5. Le specifiche Moduli riportano ancora Q04–Q06 come aperte; ora risolte dalla v0.3 Entità. La matrice Moduli propone alcuni usi opzionali più ampi (REPAIR su porta/terminale, SCAN su macchinario/contenitore); non ampliare implicitamente lo scope Entità: portare la discrepanza alla revisione incrociata. Luoghi E18 richiede autorizzazione Master per ogni raccolta; Q06 è coerente. E16/E17: accesso a terminale a distanza nella stessa stanza secondo requisiti e Pokémon proprio presente per interazione fisica; non inventare trasmissione di informazioni. Il coordinatore allinea i documenti senza sovrascrittura reciproca. Nessuna distanza metrica obbligatoria inventata.
 
 ## Invarianti tecniche proposte
 - Identità/ruolo dal backend esistente; proiezioni autorizzate per letture e azioni. Verificare accesso/presenza, modulo equipaggiato, proprietà e stato effettivo al momento dell'azione. Non rivelare entità nascoste, soluzioni o note Master; non esporre NERO a utenti non autorizzati.
 - Un solo record fisico per POI/postazione. No stato duplicato fra Luoghi, Entità e Crafting. Il contratto esatto di cardinalità e FK rimane aperto.
-- Stato persistente e revisioni; nessun risultato stabilito dal client. Effetti e consumi atomici; richieste ripetute non duplicano ricompense. Eventuale conferma Master non mantiene transazioni/lock aperti.
+- Stato persistente e revisioni; nessun risultato stabilito dal client. Effetti e consumi atomici; richieste ripetute non duplicano ricompense. La conferma/intervento Master per le conseguenze è obbligatoria (Q06); non mantenere transazioni/lock aperti durante l'attesa.
 - CF-INT-03: audit completo dell'ordine dei lock prima di implementare: legacy trainer→loot, clock→trainer. Non introdurre ordine inverso ad hoc. Riutilizzare helper/factory inventario; coordinare sync obsoleta. Receipt e requestId/hash come proposta del coordinatore, non nuovo standard imposto qui.
 - Test di concorrenza, disconnessione, ricarica, revoca accesso e aggiornamenti multiutente. I timer e la collaborazione sono da approvare; niente WebSocket/secondo servizio obbligatorio.
 - Modelli/fixture generici separati dalle configurazioni reali. Nessun dato reale in branch pubblico.
@@ -27,9 +27,9 @@ La baseline Luoghi è già approvata nella rispettiva chat: non ridiscutere movi
 ## Questioni per revisione incrociata
 1. Luoghi: contratto POI→entità, presenza, eventuale interazione tramite Pokémon secondo baseline; niente schema prima dell'accordo.
 2. Crafting: definire operatività e stato porta senza aumentare inutilmente le proprietà minime; non ereditare capacità dal luogo padre; loot fisso resta al dominio Luoghi.
-3. Moduli: confermare matrice ristretta e pubblicazione dei risultati; eventuali prove prima di minigioco non cambiano la regola del modulo.
+3. Moduli: confermare matrice ristretta e pubblicazione dei risultati; minigioco e tiro sono alternativi per la stessa interazione (Q04). Non cambiare le prove generiche o il requisito di modulo equipaggiato; coordinare policy e pubblicazione.
 4. Inventario/ARCHIVE: definire ciclo installazione/rimozione e acquisizione documenti; atomicità e deduplicazione.
-5. Console: collocazione editor e regia, flusso richieste/conferma.
+5. Console: collocazione editor e regia, flusso richieste e intervento Master obbligatorio per conseguenze (Q06), senza coda duplicata.
 6. Coordinatore: allineare gate e ordine generale; risolvere conflitti tra contratti.
 
 Non modificare il README centrale da questa chat. Nessuna API, tabella o migrazione qui approvata.

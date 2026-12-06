@@ -34,7 +34,7 @@ Nel sorgente storico: React/TypeScript/Vite, backend Express/WebSocket, JSON per
 | server/storage.ts, server/auth.ts, InventoryManager.tsx, App.tsx | non importare: JSON, account, inventario e app paralleli |
 | server/seedData.ts, server/driveProxy.ts | non importare dati o token; integrare tramite sistemi autorizzati |
 
-Inventario storico dei 13 tipi di puzzle: node_connection, rotating_circuits, memory_sequence, cipher_decode, mastermind, data_reconstruction, frequency_sync, energy_stabilization, timing_precision, system_repair, flow_balancing, genetic_recomposition, energy_circuit (quest'ultimo riusa il componente dei circuiti rotanti). Non implica che tutti debbano essere portati.
+Inventario storico dei 13 tipi di puzzle: node_connection, rotating_circuits, memory_sequence, cipher_decode, mastermind, data_reconstruction, frequency_sync, energy_stabilization, timing_precision, system_repair, flow_balancing, genetic_recomposition, energy_circuit (quest'ultimo riusa il componente dei circuiti rotanti). Decisione successiva del 6 dicembre: mantenere tutti tranne node_connection (A. Connessione dei nodi). I 12 tipi ammessi sono rotating_circuits, memory_sequence, cipher_decode, mastermind, data_reconstruction, frequency_sync, energy_stabilization, timing_precision, system_repair, flow_balancing, genetic_recomposition, energy_circuit. L'utente riferisce di aver sistemato gli editor dei macchinari e circuiti; verifica tecnica ancora da eseguire sul nuovo push.
 
 ### Rischi storici da ricontrollare dopo il push
 | Priorità | Evidenza storica | Verifica richiesta |
