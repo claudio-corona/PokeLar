@@ -6,11 +6,11 @@ Nomi orientativi da allineare a Luoghi. Tutti gli endpoint autenticati; Master p
 | GET /api/crafting/recipes | ricette visibili, ingredienti, soglie, UT, disponibilità postazione/motivi blocco; non pubblicare private |
 | GET /api/locations/{id}/activities | solo contesto autorizzato: foraging abilitato, tipi, stato pubblico, postazioni accessibili; profili e loot segreti solo Master |
 | POST /api/activities/preview | tipo, recipeKey/version o activity/locationId, requestedUT, selectedInventory, stationRef, targetSlug opzionale, module/tool refs; server calcola pool/requisiti, restituisce revisions e disponibilità; nessun RNG o costo |
-| POST /api/activities/resolve | requestId UUID, preview hash/revisions, selection, rollMode, manualDice oppure manualSuccesses; approvazione Master se necessaria; revalidazione e commit atomico |
+| POST /api/activities/resolve | requestId UUID, preview hash/revisions, selection, rollMode (automatic D6, manual_dice, manual_successes, no_roll), manualDice oppure manualSuccesses; policy ricetta e approvazione Master se necessaria; revalidazione e commit atomico |
 | GET /api/activities/{id} | receipt visibile al proprietario o Master, roll, esiti, output, consumo e UT |
 | GET /api/activities/history | filtrato e paginato |
 | GET /api/activities/day | ledger pubblico limitato al gruppo autorizzato, remainingUT e revisione |
-| PUT /api/admin/locations/{id}/foraging | configurazione profili, capacità, attività, override, expectedRevision |
+| PUT /api/admin/locations/{id}/foraging | configurazione profili, capacità, attività, famiglie rare opt-in, override, expectedRevision |
 | POST /api/admin/locations/{id}/stations | create/link station, capacità, livello, reference fisico da CF-INT-01 |
 | PATCH /api/admin/crafting/stations/{id} | livello/capacità/abilitazione con revisione; stato effettivo da Entità |
 | PUT /api/admin/crafting/recipes/{key} | nuova revisione validata; no mutazione storico |
@@ -19,8 +19,8 @@ Nomi orientativi da allineare a Luoghi. Tutti gli endpoint autenticati; Master p
 
 ## Resolve server
 1. Auth; replay prima di RNG: stesso request e hash → receipt; diverso → 409. Validate auth/location/station/UT/capacity/inventory/active battle, versione seed e bonus. Se cambiato, 409 senza consumi né roll. Presenza/accesso da Luoghi; stato da Entità.
-2. D6 random_int(1,6) oppure input manuale validato; D10 random_int(1,10) per UT quando successi positivi, poi gruppi whitelist. Per esclusioni determinare slot effettivi prima del roll. Manual input Master ammesso con traccia.
+2. Per policy automatic/no_roll o situational autorizzata: nessun D6, successes null e soglia base esplicita; altrimenti D6 random_int(1,6) oppure input manuale validato; D10 random_int(1,10) per UT quando successi positivi, poi gruppi whitelist. Per famiglie rare, esclusioni e blocklist determinare slot e gruppi effettivi prima del roll; mirata non bypassa filtro. Nuclei mai random. Manual input Master ammesso con traccia.
 3. Consumo/output, addebito UT e decremento capacità (solo ambientale), append inventory tramite helper/profilo. Audit D6, D10, quantità/modificatori. Un'unica transazione e receipt. Restituire bundle/refresh token e revisioni, no segreti. Non modificare clock.
-4. Annullamento preview gratis; dopo resolve no reroll gratuito. Operazioni che richiedono regia Master pending senza svelare RNG finché non autorizzate; no lock durante attesa; revalidare al resolve. Override con log originale e nuovo; compensazione separata dopo commit.
+4. Annullamento preview gratis; dopo resolve no reroll gratuito. Operazioni che richiedono regia Master pending solo autorizzazione, senza consumo/riserve persistenti o RNG anticipato; no lock durante attesa; revalidare al resolve. Nessuna route per riprendere lavorazione incompleta, scadenze, produzione periodica o commercio. Override con log originale e nuovo; compensazione separata dopo commit.
 
 Codici: 400 input non valido, 401 auth, 403 permesso, 404 risorsa non visibile, 409 conflitto stato/revisione/capacità/replay, 422 ricetta/profilo dati non validi, 500 errore sanitizzato. Non esporre eccezioni SQL o note segrete. Test doppio click, retry dopo timeout, multi-device. Contratti e lock vanno chiusi con regia.

@@ -1,6 +1,6 @@
 {
-  "version": 1,
-  "status": "Proposta seed playtest; 1..6+ tiers, no outputs at 0; quantità e politica da convalidare.",
+  "version": 2,
+  "status": "Profili originali invariati; filtro famiglie rare opt-in approvato. Classificazione e valori numerici da validare in playtest.",
   "groups": {
     "evolution_stones": [
       "pietrafocaia",
@@ -5746,6 +5746,10 @@
       "collection": "grass_collect",
       "recovery": "settlement_recover",
       "recycling": "industrial_recycle"
+    },
+    "snow_exposed": {},
+    "cave_mining": {
+      "extraction": "cave_extract"
     }
   },
   "activity_rules": {
@@ -5788,7 +5792,71 @@
   "targeted": {
     "min_ut": 2,
     "max_ut": 4,
-    "rule": "Target must occur in effective profile after filtering; min tier is first tier containing target or group. At or above min tier, per UT use highest unlocked tier containing target; among matching entries draw uniformly; group target fixed. Below threshold zero. No rarity bypass."
+    "rule": "Target must occur in effective profile after filtering; min tier is first tier containing target or group. At or above min tier, per UT use highest unlocked tier containing target; among matching entries draw uniformly; group target fixed. Below threshold zero. No rarity bypass. Rare family opt-in and exclusions apply before finding first eligible tier; nuclei never random."
   },
-  "exclude_story_items": true
+  "exclude_story_items": true,
+  "rare_families": {
+    "evolution_stones": {
+      "groups": [
+        "evolution_stones"
+      ],
+      "slugs": [
+        "pietrafocaia",
+        "pietraidrica",
+        "pietratuono",
+        "pietrafoglia",
+        "pietralunare",
+        "pietrasolare",
+        "pietrabrillo",
+        "pietranera",
+        "pietralbore",
+        "pietragelo"
+      ]
+    },
+    "rare_medicinal_herbs": {
+      "groups": [],
+      "slugs": [
+        "radicenergia",
+        "vitalerba",
+        "polvocura"
+      ]
+    },
+    "rare_berries": {
+      "groups": [],
+      "slugs": [
+        "baccalum"
+      ]
+    },
+    "advanced_items": {
+      "groups": [],
+      "slugs": [
+        "iper-pozione",
+        "ultra-ball",
+        "valigetta-elettrica",
+        "revitalizzante",
+        "mt-vuota",
+        "pietradura"
+      ]
+    },
+    "precious_minerals": {
+      "groups": [],
+      "slugs": []
+    }
+  },
+  "rare_policy": {
+    "default_enabled": [],
+    "rule": "Master opts in by location and activity to rare families; filter rows and group members before drawing. A matching explicit rare family must be enabled; no generic access via group or targeted search. All exclusions and story/special blocklist take precedence. Draw uniformly among remaining original D10 slots in selected tier; no roll if effective profile has no possible entries. For a selected tier with zero eligible entries, zero loot for that draw, no free reroll. Record original slot. Unmapped item additions require explicit Master classification; no automatic rarity inference.",
+    "never_random_slugs": [
+      "nucleo-di-cattura-standard",
+      "nucleo-di-cattura-avanzato",
+      "nucleo-di-cattura-superiore"
+    ],
+    "zero_success_hint": "Optional narrative clue at Master discretion; no item or automated hint engine."
+  },
+  "biome_notes": {
+    "snow_exposed": "Nessuna raccolta automatica; abilitare profilo coerente soltanto se esiste una fonte concreta. Estrazione se geologia adeguata; recupero/riciclo se rottami realmente presenti.",
+    "cave": "Grotta temperata; raccolta solo se realmente plausibile.",
+    "cave_mining": "Grotta mineraria; estrazione predefinita.",
+    "settlement": "Accesso alle risorse di altri solo se autorizzato; niente raccolta libera implicita."
+  }
 }

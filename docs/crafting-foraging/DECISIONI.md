@@ -1,29 +1,36 @@
-# Registro delle decisioni — CF
-Rif. [regia](../coordination/README.md). Le decisioni generali approvate non rendono automaticamente definitivi tutti i valori delle fixture.
+# Registro delle decisioni — CF v2.2
+Rif. [regia](../coordination/README.md). Decisioni del 6 dicembre 2026 dopo confronto con supplemento di design del 3 novembre. Le regole approvate prevalgono sulla v2.1; valori numerici e dettagli tecnici non esplicitamente approvati rimangono proposte. Nessun link o dettaglio di campagna riservato.
 
 | ID | Stato | Decisione / criterio |
 |---|---|---|
-| A01 | Approvata | Un motore Crafting suddiviso per categorie; pochi materiali (10 + 2 ingredienti), riuso catalogo e inventario. |
-| A02 | Approvata | Baseline ricettario 126 ricette (compreso riciclo inventario), risultati secondo i successi; alternative separate. |
-| A03 | Approvata | Postazione sblocca ricette; niente apprendimento individuale. Livelli superiori includono inferiori della stessa specializzazione; livello 0 solo esplicito. |
-| A04 | Approvata | Foraging integrato nei Luoghi, quattro attività selezionabili; profili riutilizzabili ambientali, risultato casuale dipendente dal tempo e dal tiro, non stock per ogni oggetto. |
-| A05 | Approvata | D6 automatico, dadi manuali o successi manuali; esiti e assegnazione a Borsa. |
-| A06 | Approvata | Economia/vendita fuori scope; possibilità futura preservata. |
-| A07 | Regola di campagna di riferimento | 8 UT giornaliere di gruppo, raccolta 1–3, recupero 1–4, ricerca mirata 2–4; D10 per fasce successo. Traduzione applicativa ancora da approvare. |
-| P01 | Proposta | Sei specializzazioni e tre livelli; mapping dettagliato delle ricette, portatili e capacità cooling; costo/potenziamenti non inclusi nel seed. |
-| P02 | Proposta | Estrazione e riciclo ambientale 1–4 UT, formule INS+science / INS+alert, bonus tempo 0/1/2/2 e un D10 per UT; quantità e rarità da playtest. |
-| P03 | Proposta | Capacità aggregata per luogo 4/8/16/32 UT o illimitata, consumo individuale anche in fallimento, rigenerazione esplicita; niente rigenerazione industriale automatica. |
-| P04 | Proposta | Ricerca mirata con whitelist, soglia minima e fascia più alta contenente target; eventi ambientali solo regia Master. |
-| P05 | Proposta | Bonus di campagna per moduli e Pokémon, attrezzo +1, non cumulabilità; confermare con Moduli/Sinergie e strumenti reali. |
-| P06 | Proposta | Regola critica margine >=3, soglie fallback esplicite, consumo parziale in fallimento, riciclo distrugge sorgente, un batch per operazione. |
-| P07 | Proposta | Ledger UT a intervalli espliciti, giornaliero; parallelo max durata, capacità somma individuale; nessuna conversione 1 UT = 1 ora. |
+| A01 | Approvata | Un motore, 10 materiali + 2 ingredienti generici, riuso catalogo e inventario; 3 nuclei speciali distinti non sostituibili. |
+| A02 | Approvata | Ricettario ampio, risultati per ricetta/successi; 126 attive v2.2, due ID ritirati e due alternative nuove. |
+| A03 | Approvata | Postazioni sbloccano ricette, niente apprendimento individuale. Livello superiore include inferiori della stessa specializzazione; livello 0 solo esplicito. |
+| A04 | Approvata | Foraging integrato in Luoghi, quattro attività, profili ambientali riutilizzabili, tempo e tiro determinano bottino; nessuno stock per singolo oggetto obbligatorio. |
+| A05 | Approvata | Automatico senza tiro, tiro obbligatorio o situazionale per ricetta; per prove D6 automatico/manual dice/manual successes. |
+| A06 | Approvata | Nessuna economia, vendita o baratto nella fase corrente; non aggiungere strutture commerciali. |
+| A07 | Approvata | 8 UT giornaliere come base di riferimento; si svolgono attività, tempo residuo riposo extra; niente quota fissa 3 UT di riposo né conversione automatica in ore. Nessun recupero automatico aggiunto. |
+| A08 | Approvata | Nuclei standard/avanzato/superiore necessari per rispettivi modelli di sfera; non fabbricabili e mai Foraging casuale. Recupero di nucleo integro da sfera vuota; sfere specializzate da nucleo/sfera compatibile. |
+| A09 | Approvata / regolamento | Ritirare MED-008 e MED-009; Radicenergia → fino a 4 Rimedi (Corebook p.120); aggiungere alternative da reagenti. Effetti item invariati; critico con margine >=3 è regolamento p.35, non house rule. |
+| A10 | Approvata | Risoluzione immediata: niente lavorazioni incomplete, recupero lavori, prenotazioni persistenti di ingredienti o completamento con 1 UT extra. |
+| A11 | Approvata | Risorse comuni dal profilo, rare soltanto per famiglia abilitata dal Master, oggetti speciali/narrativi loot fisso; eventuale indizio narrativo manuale senza nuovo motore. |
+| A12 | Approvata | Cucina semplificata: resa fissa per lotto, no duplicazione effetti bacche, no scadenze/conservazione/deterioramento automatico. Master può modificare inventario con strumenti esistenti. |
+| A13 | Approvata | Nessuna fonte produttiva periodica o automatica, niente orti/produzione/rifornimenti programmati come feature. |
+| P01 | Proposta | Sei specializzazioni e tre livelli; mapping dettagliato e capacità cooling; costo/potenziamenti non inclusi. |
+| P02 | Proposta | Estrazione e riciclo 1–4 UT, formule INS+science / INS+alert, tempo +0/+1/+2/+2 e 1 D10/UT; quantità e rarità da playtest. |
+| P03 | Proposta | Capacità aggregata luogo 4/8/16/32 UT o illimitata, consumo individuale anche in fallimento; eventuale ripristino manuale Master, niente rigenerazione programmata. |
+| P04 | Proposta | Ricerca mirata con whitelist effettiva dopo filtro rare, soglia e fascia; niente bypass della rarità. |
+| P05 | Proposta | Bonus di campagna per moduli/Pokémon/attrezzi, non cumulabilità; confermare con domini competenti. |
+| P06 | Proposta | Soglie fallback esplicite solo non alimentari; consumo in fallimento per ricetta, riciclo distrugge sorgente, un batch per operazione; automatico usa soglia base senza successi fittizi. |
+| P07 | Proposta | Ledger UT separato dal clock, giornata canonica, durata parallela max e capacità somma individuale; implementazione minima, senza nuova agenda obbligatoria. |
+| P08 | Proposta | Mapping 3 nuovi slug nuclei, quantità/costi e UT delle sfere, resa fissa alimentare, classificazione famiglie rare e ricette auto/situazionali/obbligatorie come fixture v2.2. |
 | Q01 | Aperta — gate | CF-INT-01 / D04: POI/posizione/accesso e identità fisica Entità; niente FK autonoma finché contratto non chiuso. |
 | Q02 | Aperta — gate | CF-INT-02: mapping ledger con giornata canonica, clock nullo, revisione e cambio giorno; 6/8 UT di TEC-006, TEC-007, ART-012 da convalidare. |
 | Q03 | Aperta — gate | CF-INT-03 / D07/D09: audit completo lock order, factory inventario e sync stale, migrazione legacy loot coordinata. |
-| Q04 | Aperta — gate | CF-INT-04 / D05: presenza narrativa e battaglia; nessuna attività dei partecipanti in battaglia attiva/sospesa nella prima versione. Eccezioni solo con regia. |
+| Q04 | Aperta — gate | CF-INT-04 / D05: presenza narrativa e battaglia; nessuna attività dei partecipanti in battaglia attiva/sospesa nella prima versione. |
 | Q05 | Aperta — gate | CF-INT-05: bonus per slot reali, nessuna nuova sinergia, convalida policy moduli. |
 | Q06 | Aperta — gate | Preflight catalogo sul DB target, mapping slug/nome, collisioni, schema e seed idempotente; niente ID nuovi hardcoded. |
-| Q07 | Aperta — playtest | Verifica consumi/resa medica, ricette potenziatori, cicli indiretti, capacità e rarità; prezzi rinviati. |
+| Q07 | Aperta — playtest | Resa medica, ricette potenziatori, cicli indiretti, nuclei e compatibilità sfere speciali, quantità/rarità/capacità; prezzi rinviati. |
 | Q08 | Aperta — UX | Autorizzazione Master/manuale, pericolo, postazioni portatili non mappate, accesso mobile e integrazione Console. |
 
-Tutto ciò che è marcato proposta può essere sviluppato isolatamente ma non attivato prima della convalida. La chat di coordinamento decide ordine finale, contratti e risoluzione sovrapposizioni.
+Le scelte A10/A12/A13/A06 escludono volutamente le funzionalità proposte nel confronto. Non aggiungerle come prerequisito, tabella o servizio runtime. Per qualsiasi espansione futura serve una richiesta distinta. Il coordinatore risolve sovrapposizioni e gate, senza modificare le decisioni funzionali approvate.

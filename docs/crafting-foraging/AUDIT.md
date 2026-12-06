@@ -1,4 +1,4 @@
-# Audit statico v2.1
+# Audit statico — baseline v2.1, revisione funzionale v2.2
 Baseline main `3d1639b76ff0a2d1e677357e7620b6295a6f3456`. Lettura in sola lettura tramite GitHub. I riferimenti sono al commit indicato, non al futuro codice Luoghi. Nessuna esecuzione PHP/DB/browser. Consultare CF-INT-01..05 della regia prima di attivare.
 
 | ID | Priorità | Evidenza attuale | Impatto e azione |
@@ -15,7 +15,7 @@ Baseline main `3d1639b76ff0a2d1e677357e7620b6295a6f3456`. Lettura in sola lettur
 | CF-10 | P1 | pokeroleSkills.ts:12–25: alert/nature/crafts/medicine/science/cooking; types/pokelar.ts:275, db_ops.php:1307: clever. | Attributo esplicito per ricetta, non alterare skill globale. |
 | CF-11 | P1 | DiceSimulatorModal.tsx:31–65; index.php:787–797 log D6; docs/module-synergies.md:9–18 operazioni persistenti, replay, pool. | Riutilizzare UX e log; RNG e ricompense server-side, receipt idempotente, non log generico. |
 | CF-12 | P1 | AGENTS.md:3–24: Silph UI, desktop/mobile, distinzione Console/PokéLar/Battle. | Riuso componenti, nessun restyling. |
-| CF-13 | P1 | Catalogo di riferimento e 12 definizioni generiche; importazione reale non verificata. | Lookup per slug; preflight collisioni, schema e ID; mai importare dump. |
+| CF-13 | P1 | Catalogo di riferimento, 12 definizioni generiche e 3 nuclei speciali; importazione reale non verificata. | Lookup per slug; preflight collisioni, schema e ID; mai importare dump. |
 | CF-14 | P2 | index.php:232–241 dispatcher sinergie, progression, battle, com, admin. Nessun handler Crafting/Foraging nel tree baseline. | Nuovi handler modulari e controlli ruolo; separare calcolo puro dalle scritture. |
 
 ## Rischio lock cross-feature
@@ -23,3 +23,6 @@ Baseline: clock → trainer durante cambio tempo; trainer → location_loot nell
 
 ## Divergenze deliberate
 La precedente fonte di campagna contiene ricette e risultati che presuppongono oggetti non verificati nel catalogo corrente (es. ghicocche e funghi). Le fixture usano soltanto riferimenti generici verificati staticamente e 12 materiali proposti, senza introdurre nuovi risultati narrativi. Sostituzioni e valori dei profili sono proposte da playtest. Nessuna modifica degli effetti strumenti. Prezzi/vendita rinviati. L'audit baseline resta storico; rivalidare i file citati prima dell'implementazione dopo Luoghi/Entità/Moduli. I contratti degli altri domini non vengono modificati da questo pacchetto.
+
+## Riesame funzionale v2.2 (6 dicembre)
+Confrontato il supplemento di design del 3 novembre (fonte privata, link e dettagli narrativi esclusi). La v2.1 non lo aveva consultato direttamente. Correzioni: Corebook p.35 critico ufficiale; p.120 Revive e Max Revive non fabbricabili e Radicenergia fino a quattro Rimedi; nuclei per modello e riciclo integro; policy no_roll/situational; filtro rare e resa alimentare fissa. Decisioni utente escludono lavori incompleti, scadenze, produzione periodica e commercio. Non cambiano le evidenze di codice della baseline. Audit runtime non rieseguito. Riferimenti Corebook da verificare prima di attivare i seed e non ripubblicare il testo del manuale.

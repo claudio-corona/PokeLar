@@ -1,7 +1,7 @@
 -- BOZZA DOCUMENTALE. NON ESEGUIRE in questo ramo o in produzione.
 -- Prima: approvazione della regia, preflight schema/slug/nome, verifica AUTO_INCREMENT e
 -- compatibilità profili, collisioni da riconciliare esplicitamente, test ripetizione su DB isolato.
--- Solo 12 definizioni generiche (10 materiali + 2 ingredienti); nessun dato di gioco.
+-- 12 definizioni generiche (10 materiali + 2 ingredienti) e 3 nuclei speciali; nessun dato di gioco.
 -- Nessuna modifica di oggetti esistenti o di inventari. Prezzi futuri; non consumabili direttamente.
 SET NAMES utf8mb4;
 START TRANSACTION;
@@ -66,8 +66,23 @@ SELECT 'ingrediente-gourmet', 'Ingrediente gourmet', 'Ingredienti', 'Porzione di
 FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM `items` WHERE `slug` = 'ingrediente-gourmet' OR `name` = 'Ingrediente gourmet');
 
+INSERT INTO `items` (`slug`, `name`, `category`, `description`, `effect`, `cost`, `image_url`, `is_healing_item`, `default_max_uses`, `is_consumable`, `is_stackable`, `healing_units`, `special_properties`, `effect_definitions_json`, `effect_type`, `usage_requirements_json`, `is_custom`, `updated_at`, `use_profile_json`)
+SELECT 'nucleo-di-cattura-standard', 'Nucleo di cattura standard', 'Materiali speciali', 'Componente speciale per assemblaggio di sfere del modello compatibile. Non fabbricabile ordinariamente.', 'Materiale da crafting. Nessun effetto diretto.', '', NULL, 0, NULL, 0, 1, NULL, NULL, NULL, NULL, NULL, 1, CURRENT_TIMESTAMP, NULL
+FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `items` WHERE `slug` = 'nucleo-di-cattura-standard' OR `name` = 'Nucleo di cattura standard');
+
+INSERT INTO `items` (`slug`, `name`, `category`, `description`, `effect`, `cost`, `image_url`, `is_healing_item`, `default_max_uses`, `is_consumable`, `is_stackable`, `healing_units`, `special_properties`, `effect_definitions_json`, `effect_type`, `usage_requirements_json`, `is_custom`, `updated_at`, `use_profile_json`)
+SELECT 'nucleo-di-cattura-avanzato', 'Nucleo di cattura avanzato', 'Materiali speciali', 'Componente speciale per assemblaggio di sfere del modello compatibile. Non fabbricabile ordinariamente.', 'Materiale da crafting. Nessun effetto diretto.', '', NULL, 0, NULL, 0, 1, NULL, NULL, NULL, NULL, NULL, 1, CURRENT_TIMESTAMP, NULL
+FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `items` WHERE `slug` = 'nucleo-di-cattura-avanzato' OR `name` = 'Nucleo di cattura avanzato');
+
+INSERT INTO `items` (`slug`, `name`, `category`, `description`, `effect`, `cost`, `image_url`, `is_healing_item`, `default_max_uses`, `is_consumable`, `is_stackable`, `healing_units`, `special_properties`, `effect_definitions_json`, `effect_type`, `usage_requirements_json`, `is_custom`, `updated_at`, `use_profile_json`)
+SELECT 'nucleo-di-cattura-superiore', 'Nucleo di cattura superiore', 'Materiali speciali', 'Componente speciale per assemblaggio di sfere del modello compatibile. Non fabbricabile ordinariamente.', 'Materiale da crafting. Nessun effetto diretto.', '', NULL, 0, NULL, 0, 1, NULL, NULL, NULL, NULL, NULL, 1, CURRENT_TIMESTAMP, NULL
+FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `items` WHERE `slug` = 'nucleo-di-cattura-superiore' OR `name` = 'Nucleo di cattura superiore');
+
 COMMIT;
 
 -- Verifica diagnostica post-seed (solo DB isolato o dopo approvazione esplicita):
 SELECT `id`, `slug`, `name`, `category`, `is_stackable`, `is_consumable`, `is_custom`
-FROM `items` WHERE `slug` IN ('legno', 'fibre-vegetali', 'resina', 'pietra', 'metallo', 'tessuto', 'materiale-sintetico', 'componenti-meccanici', 'componenti-elettronici', 'reagenti-chimici', 'ingrediente-alimentare', 'ingrediente-gourmet') ORDER BY `slug`;
+FROM `items` WHERE `slug` IN ('legno', 'fibre-vegetali', 'resina', 'pietra', 'metallo', 'tessuto', 'materiale-sintetico', 'componenti-meccanici', 'componenti-elettronici', 'reagenti-chimici', 'ingrediente-alimentare', 'ingrediente-gourmet', 'nucleo-di-cattura-standard', 'nucleo-di-cattura-avanzato', 'nucleo-di-cattura-superiore') ORDER BY `slug`;

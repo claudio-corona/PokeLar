@@ -1,5 +1,5 @@
 {
-  "source": "Riferimenti minimi di catalogo generico, ID diagnostici; risolvere slug e verificare sul DB di destinazione.",
+  "source": "Riferimenti minimi di catalogo generico, ID diagnostici; risolvere slug sul DB target. 12 materiali/ingredienti generici e 3 nuclei speciali proposti come nuovi item. Nessun dato di campagna.",
   "items": [
     {
       "item_id": 35,
@@ -492,6 +492,24 @@
       "slug": "mt-vuota",
       "name": "MT Vuota",
       "category": "MT e DT"
+    },
+    {
+      "item_id": null,
+      "slug": "nucleo-di-cattura-avanzato",
+      "name": "Nucleo di cattura avanzato",
+      "category": "Materiali speciali"
+    },
+    {
+      "item_id": null,
+      "slug": "nucleo-di-cattura-standard",
+      "name": "Nucleo di cattura standard",
+      "category": "Materiali speciali"
+    },
+    {
+      "item_id": null,
+      "slug": "nucleo-di-cattura-superiore",
+      "name": "Nucleo di cattura superiore",
+      "category": "Materiali speciali"
     },
     {
       "item_id": 168,
