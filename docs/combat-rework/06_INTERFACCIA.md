@@ -12,10 +12,10 @@ Ordine: categoria → pulsanti → descrizione della scelta → costo/condizioni
 Dai comando | Cattura Pokémon | Schiera Pokémon | Richiama Pokémon | Cambia Pokémon | Prova di abilità. In mischia aggiungere Cerca copertura, Raggiungi copertura (disabilitato finché non trovata), Torna nella zona allenatori; se coperto Abbandona copertura. Ritiro non è fuga. Fuggire rimane manovra. Dal pannello Pokémon richiamo/cambio precompilano soggetto, sempre esplicito. Selettore schieramento usa roster; distinguere riserva/KO/richiesta pendente. Cambio mostra due sezioni, non `0/2` su elenco indistinto.
 
 ## Anteprima costi
-- `Comando gratuito — zona allenatori` oppure `Costo: 1 azione di Mogio`.
-- `Cura: 1 azione di Mogio + 1 azione di Scittino per avvicinarsi`. Mostra difficoltà Medicina del trainer, saldo entrambi.
-- `Cambio: 2 operazioni, 1 gratuita rimanente → 1 azione di Mogio`.
-- Se non disponibile: ragione testuale (`Scittino ha esaurito le azioni`, `Attendi il turno del Pokémon da curare`, `Seleziona un Pokémon da richiamare`).
+- `Comando gratuito — zona allenatori` oppure `Costo: 1 azione di Allenatore A`.
+- `Cura: 1 azione di Allenatore A + 1 azione di Pokémon A per avvicinarsi`. Mostra difficoltà Medicina del trainer, saldo entrambi.
+- `Cambio: 2 operazioni, 1 gratuita rimanente → 1 azione di Allenatore A`.
+- Se non disponibile: ragione testuale (`Pokémon A ha esaurito le azioni`, `Attendi il turno del Pokémon da curare`, `Seleziona un Pokémon da richiamare`).
 
 ## Bersagli
 Mostrare noti e compatibili; gli altri noti rimangono disabilitati con ragione. Gruppi self/alleati/nemici; non presentare roster non schierato come bersagli di mossa. Radio o bottoni aria-pressed per singolo; checkbox/multi per vero multi. Contatore esatto; nessun contatore ambiguo per self/field implicito. Separare motivi di portata, immunità, zona, restrizione mossa e KO. Eccezione Master su azione specifica, log e indicazione; non inviare info segrete. Sulla card `Fuori portata` manuale e `Fuori portata · [causa pubblica]` automatico possono coesistere. Usare nome pubblico per sconosciuti.
