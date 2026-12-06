@@ -53,3 +53,6 @@ F01: crea/modifica/duplica/elimina modello; estrai configurazione riusabile da i
 | Test integrazione e regressioni | Codex, DB isolato, frontend desktop/mobile, nessun deploy implicito |
 
 Nessun ordine globale imposto: il coordinatore gestisce i gate. Non importare automaticamente tutte le funzioni del sorgente. Nessun prompt in questa fase.
+
+## Avanzamento dopo v0.3
+Audit incrementale eseguito sul commit 859f63e797f38d76a50d822fafdb5b042fc638cd; D03 (selezione chiusa, porting/validazione aperti), D05 (editor presenti e dipendenze verificate staticamente, test aperti). D04/D06/D07/D08: proposte e sei nuove domande Q07–Q12 in TERMINALI_MACCHINARI.md. Q01–Q06 restano approvate. Nessun nuovo codice, SQL o test runtime.

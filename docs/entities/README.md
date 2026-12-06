@@ -18,3 +18,6 @@ Fonte funzionale: decisioni della chat Entità del 6 dicembre, documenti locali 
 La consegna NON comprende un prompt Codex, SQL, migrazioni, codice applicativo, porting di minigiochi o prototipi eseguibili degli editor: questi richiedono decisioni ulteriori e il nuovo audit. Le bozze grafiche mostrate in chat erano illustrative, non componenti pronti. Non eseguire SQL, non modificare runtime o workflow, non fare merge o deploy. Il branch è pubblico: non inserirvi segreti, media privati, soluzioni di campagna, credenziali o dati reali. L'ordine definitivo compete al coordinatore.
 
 Verifica statica dei fixture: `node docs/entities/tests/validate-fixtures.mjs` dalla radice del repository (nessuna dipendenza esterna). Non è un test runtime.
+
+## Aggiornamento audit e proposte successive alla v0.3
+Consultato Terminale-Silph main 859f63e797f38d76a50d822fafdb5b042fc638cd: [AUDIT.md](AUDIT.md), nuova sezione. [TERMINALI_MACCHINARI.md](TERMINALI_MACCHINARI.md) contiene proposte ENT-Q07–Q12 ancora da approvare, non un'estensione automatica della baseline. Nessun prototipo/porting o test runtime eseguito.
