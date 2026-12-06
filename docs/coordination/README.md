@@ -9,11 +9,14 @@ Questo ramo raccoglie specifiche, fixture sintetiche e prototipi isolati sotto d
 ## R00 — preflight in corso
 Specifiche e audit statico: [R00_PREFLIGHT.md](R00_PREFLIGHT.md). Handoff operativo: [R00_PROMPT_CODEX.md](R00_PROMPT_CODEX.md). Proposta ramo runtime unico work/r00-r01, creato da Codex se assente. R00 non ancora collaudato: nessuna patch runtime, nessun DB, nessun merge/deploy. Correzione INT-08: training esistente master-only, da preservare nella futura integrazione UT.
 
+## Preparazione senza Codex
+[PRE_CODEX_WORK.md](PRE_CODEX_WORK.md): verifica del delta v2.3, risultati statici, prototipo puro Crafting/Foraging e runner di consistenza trasversale. Eseguire i runner sotto `docs/coordination/prototypes/` dal checkout. Nessuna prova runtime o autorizzazione di rilascio.
+
 ## Registro dei pacchetti
 | Percorso | Stato alla revisione |
 |---|---|
 | docs/combat-rework/ | presente, V2, sei fasi e test isolati |
-| docs/crafting-foraging/ | presente, v2.2, 126 ricette attive; raccordare Attività Secondarie |
+| docs/crafting-foraging/ | presente, v2.3, 126 ricette attive; raccordo Attività Secondarie recepito, gate AS-Q01–06 ancora aperti |
 | docs/luoghi/ | presente, v1.2, 20 decisioni approvate |
 | docs/entities/ | presente, v0.3 e audit incrementale Terminale-Silph; Q07–Q12 aperte |
 | docs/modules/ | presente, scope ridotto |
