@@ -1,0 +1,175 @@
+{
+  "status": "planned",
+  "cases": [
+    {
+      "id": "UI01",
+      "expected": "Menu: tutte le 20 voci originarie + Dashboard, enciclopedie ultime, nessuna duplicazione",
+      "status": "planned"
+    },
+    {
+      "id": "UI02",
+      "expected": "Ricerca nome/specie/allenatore, ordine e filtro invariati",
+      "status": "planned"
+    },
+    {
+      "id": "UI03",
+      "expected": "Specie/forma corretta dopo evoluzione, null neutro, colspan vuoto",
+      "status": "planned"
+    },
+    {
+      "id": "UI04",
+      "expected": "Occhio/nome apre quick view; Modifica apre editor; chiusura conserva ricerca/focus",
+      "status": "planned"
+    },
+    {
+      "id": "UI05",
+      "expected": "PG, PNG, selvatico, squadra e riserva aprono stessa quick view per ID",
+      "status": "planned"
+    },
+    {
+      "id": "UI06",
+      "expected": "Riquadri ordinabili/nascondibili, preferiti add/remove, reload e ripristino",
+      "status": "planned"
+    },
+    {
+      "id": "UI07",
+      "expected": "Record eliminato o non accessibile: rimuovibile, nessuna fuga dati",
+      "status": "planned"
+    },
+    {
+      "id": "UI08",
+      "expected": "Ritorno da Combattimenti alla pagina origine, desktop/mobile/tastiera",
+      "status": "planned"
+    },
+    {
+      "id": "UI09",
+      "expected": "Documenti protetti tramite download autorizzato; no URL/token nello storage",
+      "status": "planned"
+    },
+    {
+      "id": "UI10",
+      "expected": "Account switch/logout/reload: nessun dato Master precedente in UI",
+      "status": "planned"
+    },
+    {
+      "id": "NOTE01",
+      "expected": "GET/PUT revisione; due tab in conflitto 409, preservare bozza",
+      "status": "planned"
+    },
+    {
+      "id": "NOTE02",
+      "expected": "Bozza non persa senza conferma nascondendo widget, navigando, chiudendo o cambiando account",
+      "status": "planned"
+    },
+    {
+      "id": "SEC01",
+      "expected": "Trainer/anonimo negati; due account Master isolati; no-store, niente note nei log/COM/bootstrap",
+      "status": "planned"
+    },
+    {
+      "id": "ROLL01",
+      "expected": "check faces [1,3,4,6], difficulty 2 -> 2, successo",
+      "status": "planned"
+    },
+    {
+      "id": "ROLL02",
+      "expected": "check faces [1,2,4], difficulty 3 -> 1, fallimento",
+      "status": "planned"
+    },
+    {
+      "id": "ROLL03",
+      "expected": "check faces [1,2,3], difficulty 3 -> 0, fallimento critico",
+      "status": "planned"
+    },
+    {
+      "id": "ROLL04",
+      "expected": "chance faces [4,5,6,6] -> attivazione unica; [4,5] -> no",
+      "status": "planned"
+    },
+    {
+      "id": "ROLL05",
+      "expected": "Pool 0,51,decimale, input invalido -> 400; validi 1 e 50",
+      "status": "planned"
+    },
+    {
+      "id": "ROLL06",
+      "expected": "Bonus/modificatori, alternative formula, skill assente; riserva spiegata e non inventata",
+      "status": "planned"
+    },
+    {
+      "id": "ROLL07",
+      "expected": "Danno base non sottrae PS; tiri non consumano azioni, moduli, oggetti o volontà",
+      "status": "planned"
+    },
+    {
+      "id": "ROLL08",
+      "expected": "Retry stessa requestId: receipt identico, nessun secondo tiro; payload diverso -> 409 (contratto da definire)",
+      "status": "planned"
+    },
+    {
+      "id": "BATTLE01",
+      "expected": "In battaglia card contestuale (forme, effetti), niente update persistente fuori ledger",
+      "status": "planned"
+    },
+    {
+      "id": "BATTLE02",
+      "expected": "PS/Will e pubblicazione tiro: solo via operazioni autorizzate dopo integrazione",
+      "status": "planned"
+    },
+    {
+      "id": "SK01",
+      "expected": "Alias uguali e allocazione coerente: refund 3 una volta, pending 4->7",
+      "status": "planned"
+    },
+    {
+      "id": "SK02",
+      "expected": "Secondo passaggio refund 0; valori zero rimossi senza rimborso",
+      "status": "planned"
+    },
+    {
+      "id": "SK03",
+      "expected": "Alias divergenti o allocazione > valore: warning e stop",
+      "status": "planned"
+    },
+    {
+      "id": "SK04",
+      "expected": "JSON invalido, non interi, negativi, allocazione senza valore: stop",
+      "status": "planned"
+    },
+    {
+      "id": "SK05",
+      "expected": "Trainer empathy/medicine conservati; Pokémon non assegnabili in Auto/manuale/progressione/Mega",
+      "status": "planned"
+    },
+    {
+      "id": "SK06",
+      "expected": "Profili/snapshot attivi obsoleti: blocco, report e rollback; no modifica storico, TP o rango",
+      "status": "planned"
+    },
+    {
+      "id": "SK07",
+      "expected": "Import/sync/legacy/API non reintroducono skill rimosse; punti totali preservati",
+      "status": "planned"
+    },
+    {
+      "id": "INTRO01",
+      "expected": "Sagoma Poké Ball -> sgancio/rotazione -> logo, ~3 s; verifica asset autorizzato",
+      "status": "planned"
+    },
+    {
+      "id": "INTRO02",
+      "expected": "Skip immediato, reduced motion, una volta/sessione, login sempre utilizzabile",
+      "status": "planned"
+    },
+    {
+      "id": "PERF01",
+      "expected": "Cataloghi grandi, fetch lazy, invalidazione dopo edit, errori/retry senza doppioni",
+      "status": "planned"
+    },
+    {
+      "id": "REG01",
+      "expected": "COM, ARCHIVE, DEX, Moduli, luoghi, Magazzino, Mensa, Account, regole, clock restano funzionanti",
+      "status": "planned"
+    }
+  ]
+}

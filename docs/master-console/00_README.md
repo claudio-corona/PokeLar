@@ -1,0 +1,25 @@
+# Console Master Live — pacchetto documentale
+Data: 2026-12-06. Fonte: chat Codex: grafica / Console Master, pacchetto v2. Baseline applicativa verificata: main 3d1639b76ff0a2d1e677357e7620b6295a6f3456. Branch di raccolta: docs/implementation-plans. Stato: **specifica e prototipi, non implementazione integrata**.
+
+## Perimetro
+- MC-01 schede rapide Allenatori/PG/PNG/Pokémon, tiri.
+- MC-02 rimozione Empatia e Medicina solo dai Pokémon, salvaguardia punti.
+- MC-03 intro Poké Ball → Silph, bonus separabile.
+- MC-04 riordino minimale del menu.
+- MC-05 colonna Specie/forma.
+- MC-06 dashboard live personalizzabile.
+MC-01/04/05/06 sono un unico pacchetto UX: un solo componente di consultazione, nessuna seconda dashboard. MC-02 è correzione trasversale regolamento; MC-03 non blocca il resto.
+
+## Indice
+- [Decisioni e specifiche](01_SPECIFICHE.md)
+- [Audit baseline e criticità](02_AUDIT.md)
+- [Contratti proposti e dipendenze](03_INTEGRAZIONE.md)
+- [Fixture sintetiche](04_CONTRATTI.json)
+- [Piano test](05_TEST.md) e [casi dati](05_TEST.json)
+- [Handoff Codex](06_PROMPT_CODEX.md)
+- [Prototipi isolati](prototypes/README.md), [test puro](tests/skill-cleanup.test.php).
+
+## Provenienza e limiti
+Il precedente ZIP completo della chat, pokelar-codex-completo.zip, SHA-256 de789cc95d7cdcd0ac446cb63acce158bb2b93691c20293ccd706288c243b9ef, è stato riaperto e ispezionato. Contiene i candidati React/TSX, PHP, SQL e script di integrazione. Questa consegna trasferisce la specifica consolidata, i contratti, gli audit, i casi test, il nucleo PHP puro con test e demo HTML autonome; non trasferisce lo ZIP binario né gli script che riscrivono il checkout o eseguono migrazioni. I candidati originali restano nel pacchetto della chat; non sono un rilascio, non applicarli alla cieca. Il prompt precedente che chiedeva push runtime è sostituito, per la raccolta documentale, dal presente handoff.
+
+Repository pubblico: esempi sintetici, nessun dato della campagna, nessuna credenziale, nessun dump, nessun media riservato. Nessuna modifica runtime, SQL, merge o deploy. Il coordinatore decide ordine definitivo e conflitti tra pacchetti; non modificare docs/coordination o gli altri domini in questo lavoro.

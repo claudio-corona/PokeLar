@@ -1,0 +1,176 @@
+{
+  "status": "proposal",
+  "baseline": "3d1639b76ff0a2d1e677357e7620b6295a6f3456",
+  "menu": [
+    {
+      "title": "Sessione live",
+      "labels": [
+        "Dashboard",
+        "Campagna",
+        "Allenatori",
+        "Pokémon",
+        "Pokémon Selvatici",
+        "Combattimenti",
+        "Moduli",
+        "COM",
+        "ARCHIVE",
+        "DEX",
+        "Luoghi",
+        "Magazzino",
+        "Mensa"
+      ]
+    },
+    {
+      "title": "Amministrazione",
+      "labels": [
+        "Regole",
+        "Account"
+      ]
+    },
+    {
+      "title": "Enciclopedie",
+      "labels": [
+        "Specie",
+        "Nature",
+        "Mosse",
+        "Abilità",
+        "Strumenti",
+        "Legenda mosse"
+      ]
+    }
+  ],
+  "widgets": [
+    "Tempo",
+    "Strumenti",
+    "Preferiti",
+    "Tiri",
+    "Appunti"
+  ],
+  "preferencesExample": {
+    "shortcuts": [
+      "Combattimenti",
+      "Moduli"
+    ],
+    "pins": [
+      {
+        "kind": "pokemon",
+        "id": 101
+      },
+      {
+        "kind": "trainer",
+        "id": 201
+      },
+      {
+        "kind": "archive",
+        "id": "301"
+      },
+      {
+        "kind": "location",
+        "id": "401"
+      }
+    ],
+    "order": [
+      "Tempo",
+      "Preferiti",
+      "Strumenti",
+      "Tiri",
+      "Appunti"
+    ],
+    "hidden": []
+  },
+  "pinKinds": [
+    "trainer",
+    "pokemon",
+    "archive",
+    "location",
+    "module",
+    "species",
+    "nature",
+    "move",
+    "ability",
+    "item",
+    "move-property"
+  ],
+  "notes": {
+    "get": {
+      "notes": "Promemoria sintetico",
+      "revision": 2
+    },
+    "put": {
+      "notes": "Promemoria sintetico aggiornato",
+      "revision": 2
+    },
+    "success": {
+      "revision": 3
+    },
+    "conflict": 409
+  },
+  "roll": {
+    "request": {
+      "label": "Prova sintetica",
+      "kind": "check",
+      "pool": 4,
+      "difficulty": 2
+    },
+    "result": {
+      "id": 1,
+      "label": "Prova sintetica",
+      "kind": "check",
+      "pool": 4,
+      "difficulty": 2,
+      "faces": [
+        1,
+        3,
+        4,
+        6
+      ],
+      "successes": 2
+    },
+    "kinds": [
+      "check",
+      "raw",
+      "chance"
+    ],
+    "private": true,
+    "mutatesBattle": false,
+    "idempotency": "open"
+  },
+  "migration": {
+    "before": {
+      "skills": {
+        "empathy": 2,
+        "Empatia": 2,
+        "medicine": 1,
+        "brawl": 3
+      },
+      "state": {
+        "pending": {
+          "skills": 4
+        },
+        "allocated": {
+          "skills": {
+            "empathy": 2,
+            "medicine": 1,
+            "brawl": 3
+          }
+        }
+      }
+    },
+    "after": {
+      "skills": {
+        "brawl": 3
+      },
+      "state": {
+        "pending": {
+          "skills": 7
+        },
+        "allocated": {
+          "skills": {
+            "brawl": 3
+          }
+        }
+      },
+      "refund": 3
+    }
+  }
+}
