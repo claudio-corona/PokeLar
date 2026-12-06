@@ -1,0 +1,277 @@
+{
+  "status": "proposta, non implementato in API attuale",
+  "note": "I body di esempio mantengono action, kind, key, requestId di sendBattle; i campi nuovi richiedono integrazione. Le cariche sono generate dal server, non inviate come autorità dal client. Tutte le chiavi sono sintetiche.",
+  "examples": [
+    {
+      "id": "E01",
+      "request": {
+        "action": "submit",
+        "kind": "command",
+        "key": "t",
+        "targets": [
+          "p"
+        ],
+        "note": "Difenditi",
+        "requestId": "req-command"
+      },
+      "serverQuote": {
+        "revision": 12,
+        "available": true,
+        "actionCharges": []
+      }
+    },
+    {
+      "id": "E04",
+      "request": {
+        "action": "submit",
+        "kind": "item",
+        "key": "t",
+        "inventoryId": 301,
+        "quantity": 1,
+        "targets": [
+          "p"
+        ],
+        "roll": {
+          "mode": "successes",
+          "successes": 3
+        },
+        "requestId": "req-medicine"
+      },
+      "serverQuote": {
+        "revision": 12,
+        "available": true,
+        "actionCharges": [
+          {
+            "key": "t",
+            "cost": 1
+          },
+          {
+            "key": "p",
+            "cost": 1
+          }
+        ],
+        "medicineDifficulty": 3
+      },
+      "resolvedEvent": {
+        "kind": "resolve",
+        "key": "t",
+        "actionKind": "item",
+        "decision": "confirm",
+        "actionCharges": [
+          {
+            "key": "t",
+            "cost": 1
+          },
+          {
+            "key": "p",
+            "cost": 1
+          }
+        ],
+        "actionKey": "t",
+        "actionCost": 1,
+        "countsAction": true,
+        "actionTurn": 4
+      }
+    },
+    {
+      "id": "E16",
+      "request": {
+        "action": "submit",
+        "kind": "withdraw",
+        "key": "t",
+        "recallKey": "p",
+        "requestId": "req-recall"
+      },
+      "serverQuote": {
+        "revision": 12,
+        "available": true,
+        "actionCharges": [],
+        "freeRemaining": 1
+      }
+    },
+    {
+      "id": "E17",
+      "request": {
+        "action": "submit",
+        "kind": "switch",
+        "key": "t",
+        "recallKey": "p",
+        "deployPokemonId": 99,
+        "requestId": "req-switch"
+      },
+      "serverQuote": {
+        "revision": 12,
+        "available": true,
+        "actionCharges": [
+          {
+            "key": "t",
+            "cost": 2
+          }
+        ],
+        "freeRemaining": 0
+      }
+    },
+    {
+      "id": "E12",
+      "request": {
+        "action": "submit",
+        "kind": "deploy",
+        "key": "t",
+        "pokemonId": 99,
+        "requestId": "req-deploy"
+      },
+      "serverQuote": {
+        "revision": 12,
+        "available": true,
+        "actionCharges": [],
+        "freeRemaining": 1
+      }
+    },
+    {
+      "id": "Z03",
+      "request": {
+        "action": "participant",
+        "key": "t",
+        "pendingArena": true,
+        "requestId": "req-enter"
+      },
+      "stateParticipant": {
+        "key": "t",
+        "active": true,
+        "inArena": false,
+        "pendingArena": true
+      }
+    },
+    {
+      "id": "C01",
+      "request": {
+        "action": "submit",
+        "kind": "search_cover",
+        "key": "t",
+        "targets": [],
+        "roll": {
+          "mode": "successes",
+          "successes": 3
+        },
+        "requestId": "req-search"
+      },
+      "masterResolution": {
+        "action": "resolve",
+        "pendingId": "req-search",
+        "decision": "confirm",
+        "coverId": "cover-rock",
+        "requestId": "req-resolve-search"
+      },
+      "stateParticipant": {
+        "key": "t",
+        "active": true,
+        "inArena": true,
+        "coverLocated": "cover-rock"
+      }
+    },
+    {
+      "id": "C04",
+      "request": {
+        "action": "submit",
+        "kind": "reach_cover",
+        "key": "t",
+        "coverId": "cover-rock",
+        "targets": [],
+        "requestId": "req-reach"
+      },
+      "stateAfterConfirm": {
+        "key": "t",
+        "active": true,
+        "inArena": false,
+        "coverRef": "cover-rock"
+      }
+    },
+    {
+      "id": "B01",
+      "request": {
+        "action": "submit",
+        "kind": "grapple",
+        "key": "p",
+        "targets": [
+          "a"
+        ],
+        "roll": {
+          "mode": "successes",
+          "successes": 3
+        },
+        "requestId": "req-grapple"
+      },
+      "targetOptions": [
+        {
+          "key": "a",
+          "eligible": true
+        },
+        {
+          "key": "b",
+          "eligible": true
+        },
+        {
+          "key": "enemyTrainer",
+          "eligible": false,
+          "reasonCode": "TRAINER_PROTECTED",
+          "reasonLabel": "Zona allenatori – protetto"
+        },
+        {
+          "key": "p",
+          "eligible": false,
+          "reasonCode": "SELF_NOT_ALLOWED",
+          "reasonLabel": "Non puoi scegliere te stesso"
+        }
+      ]
+    },
+    {
+      "id": "B14",
+      "request": {
+        "action": "participant",
+        "key": "a",
+        "manualOutOfRange": true,
+        "requestId": "req-range"
+      },
+      "authorization": "master"
+    },
+    {
+      "id": "B18",
+      "request": {
+        "action": "submit",
+        "kind": "move",
+        "key": "p",
+        "moveId": 123,
+        "targets": [
+          "a"
+        ],
+        "rangeOverride": {
+          "targetKey": "a",
+          "reason": "Situazione narrativa verificata"
+        },
+        "requestId": "req-move"
+      },
+      "authorization": "master",
+      "trustedPendingGrant": {
+        "requestId": "req-move",
+        "actorKey": "p",
+        "actionId": "move:123",
+        "targetKey": "a",
+        "reason": "Situazione narrativa verificata"
+      }
+    },
+    {
+      "id": "M03",
+      "request": {
+        "action": "release_grapple",
+        "key": "p",
+        "requestId": "req-release"
+      },
+      "authorization": "owner or master",
+      "serverQuote": {
+        "revision": 12,
+        "available": true,
+        "actionCharges": []
+      }
+    }
+  ]
+}

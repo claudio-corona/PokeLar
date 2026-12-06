@@ -1,0 +1,21 @@
+# Prompt per Codex — eseguire uno alla volta
+
+Premessa da allegare a ogni prompt: sei nel checkout PokeLar. Leggi `docs/combat-rework/00_README.md` e i file pertinenti. Analizza HEAD e confrontalo con i blob dell'audit; se il codice è cambiato adegua il piano senza sovrascrivere cambiamenti. Riusa funzioni esistenti, niente regole casalinghe, nessuna griglia o nuovo sistema di iniziativa. Mantieni compatibilità API/stato/storico e ruoli Master/player. Usa test locali con dati sintetici. Esegui i test pertinenti e build/typecheck effettivi del repo; riporta comandi/esiti e lacune. Non fare deploy; restituisci file modificati, spiegazione, test, rischi residui e un commit separato se richiesto dal workflow.
+
+## 1 — Campo e allenatori (COM-01,02,03)
+Leggi audit e fase 1 delle specifiche, UI 06, test Z*. Riusa inArena, separa active e posizione, presenta gruppi di campo e card trainer, consenti stato iniziale in mischia non ufficiale, programma ingresso/uscita al confine round. Non creare un nuovo calcolo iniziativa: integra i turni esistenti, evita turni ordinari per trainer protetti e conserva loro opportunità nel turno Pokémon e prima della fine round. Verifica focus/start/next, round e pending. Non toccare ancora costi o targeting salvo compatibilità indispensabile. Test Z01–Z08.
+
+## 2 — Costi e formazione (COM-05A/B/C,16–19)
+Leggi fase 2, catalogo 04 e matrice 05, test E*. Correggi comandi gratuiti/protetti e a pagamento in mischia; cure mediche con due pagatori in zona protetta e uno in mischia; difficoltà Clever + Medicine del trainer. Generalizza ledger server-authoritative multi-pagatore conservando eventi vecchi, pending e budget Switcher. Correggi attribuzione lineup actionKey, quote e prenotazioni. Menu con schieramento, richiamo esplicito del Pokémon e cambio a due ruoli, roster completo e anteprima costi. Mai ritirare trainer. Riusa deploy, pursuit, readyRound e regole ufficiali; non modificare Switcher Moves. Verifica test items_v5.php e aggiorna solo aspettative deliberate. Test E01–E20.
+
+## 3 — Coperture (COM-06)
+Leggi fase 3 e UI, test C*. Aggiungi Cerca copertura (Insight + Alert; Master imposta difficoltà; 1 azione), Raggiungi (1 azione, riparo valido), Abbandona copertura. Dopo raggiungimento set protetto automatico con vantaggi zona allenatori; Master può invalidare immediatamente riparo distrutto. Preserva Cover an Ally, copertura generica e partial cover esistenti. Non introdurre griglia o HP ripari arbitrari. Riusa ledger della fase 2. Test C01–C07.
+
+## 4 — Portata e bersagli (COM-07,08,09,14,15)
+Leggi fase 4, matrice 05, test B*. Crea controllo generale Master distinto da outOfRange per attaccante e charge; preserva eccezioni allowedMoves e Vulnerable. Override solo per singola azione/bersaglio autorizzata e loggata. Centralizza candidati, cardinalità, ragioni e validazione UI/API. Usa dati dinamici di mossa/strumento/skill, non default illimitato. Verifica e abilita attacchi ordinari e area contro allenatori esposti (tre filtri confermati nell'audit); completa tutta la pipeline di danno, HP umani, difese e status compatibili senza assumere pokemonId. Non modificare meccaniche esclusivamente Pokémon o loro immunità. Test B01–B20.
+
+## 5 — Descrizioni e usabilità (COM-10,12,13)
+Integra catalogo 04 e UI 06 in entrambi i ruoli. Ogni azione/manovra deve spiegare cosa fa prima dell'invio, costo, prova, effetto, durata, condizioni, riferimento ove presente; per regole dinamiche usa dati reali. Icona/label contatto, distanza, supporto da metadati effettivi senza alterare meccanica. Rendere accessibile su telefono e tastiera. Verifica che tutti i kind realmente visibili abbiano una descrizione o fallback specifico. Test U01–U05.
+
+## 6 — Manovre e rilascio (COM-20)
+Leggi pagine 528–529 riassunte in 02, catalogo 04, audit, test M*. Riusare release_grapple e grappling esistenti, non duplicare endpoint. Rendi evidente la presa e il rilascio gratuito; verifica blocchi, autorizzazioni e pulizia su ritiro/KO/fine scena. Audit delle altre manovre e loro corrispondenza a formula, opposizione, timing, limite ed effetti; correzioni entro specifiche approvate, segnala altro senza implementarlo. Esegui test finali di regressione integrata e riporta tutte le modifiche COM con esito.

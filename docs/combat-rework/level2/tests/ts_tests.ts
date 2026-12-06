@@ -1,0 +1,31 @@
+import { fixedSelection, manual, toggleSelection, pruneSelection, selectionReady, formationReady, unresolved, type TargetOption } from '../ts/targetSelection';
+import { actionDescription, chargeLabels, moveReachLabel } from '../ts/actionPreview';
+let count=0;
+function eq(actual:unknown,expected:unknown) { if(JSON.stringify(actual)!==JSON.stringify(expected)) throw new Error(`expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`); }
+function test(id:string,fn:()=>void) { fn(); count++; console.log('PASS '+id); }
+const options:TargetOption[]=[{key:'a',eligible:true},{key:'b',eligible:true},{key:'p',eligible:false,reasonCode:'SELF_NOT_ALLOWED'},{key:'t',eligible:false,reasonCode:'WRONG_TEAM'},{key:'f',eligible:false,reasonCode:'OUT_OF_RANGE'}];
+const rule=fixedSelection('grapple')!;
+test('B01 cardinality',()=>{eq(rule.max,1);eq(selectionReady([],rule,options),false);eq(selectionReady(['a'],rule,options),true);});
+test('B02 replace',()=>eq(toggleSelection(['a'],'b',rule,options),['b']));
+test('B03 reject two',()=>eq(selectionReady(['a','b'],rule,options),false));
+test('B04 disabled self/ally',()=>{for(const k of ['p','t'])eq(toggleSelection([],k,rule,options),[]);});
+test('B05 disabled range',()=>eq(toggleSelection([],'f',rule,options),[]));
+test('B05 stale selected',()=>eq(pruneSelection(['a'],rule,options.map(o=>o.key==='a'?{...o,eligible:false}:o)),[]));
+test('B07 help context',()=>{const r=fixedSelection('help-another')!;eq(selectionReady([],r,options),false);eq(selectionReady([],r,options,true),true);eq(selectionReady(['a'],r,options,true),false);});
+test('B08 implicit',()=>{const r=fixedSelection('flee')!;eq(r.max,0);eq(selectionReady([],r,options),true);});
+test('B09 capture 1',()=>eq(fixedSelection('capture')!.max,1));
+test('dynamic must be explicit',()=>{eq(fixedSelection('move'),undefined);eq(selectionReady([],unresolved,options),false);});
+test('multiple capped',()=>eq(toggleSelection(['a','b'],'c',manual(1,2),[...options,{key:'c',eligible:true}]),['a','b']));
+test('duplicates rejected',()=>eq(selectionReady(['a','a'],manual(1,2),options),false));
+test('toggle off',()=>eq(toggleSelection(['a'],'a',rule,options),[]));
+test('E16 recall separate',()=>{eq(formationReady('withdraw',{recallKey:'a'},options,[]),true);eq(formationReady('withdraw',{recallKey:'p'},options,[]),false);});
+test('E17 switch separate roles',()=>{const roster=[{dbId:1,eligible:true},{dbId:2,eligible:false}];eq(formationReady('switch',{recallKey:'a',deployPokemonId:1},options,roster),true);eq(formationReady('switch',{recallKey:'a'},options,roster),false);eq(formationReady('switch',{recallKey:'a',deployPokemonId:2},options,roster),false);});
+test('E04 preview two costs',()=>eq(chargeLabels({actionCharges:[{key:'t',cost:1},{key:'p',cost:1}],available:true,revision:1},k=>k),['t: 1 azione','p: 1 azione']));
+test('E01 preview free',()=>eq(chargeLabels({actionCharges:[],available:true,revision:1},k=>k),['Gratuita']));
+test('U02 grapple description',()=>{eq(actionDescription('grapple')?.formula,'Forza + Atletica/Lotta');eq(actionDescription('grapple')?.sourcePages,[528]);});
+test('U03 contact',()=>eq(moveReachLabel({category:'Fisica',effectiveContact:true}),'A contatto'));
+test('U03 ranged',()=>eq(moveReachLabel({category:'Fisica',effectiveContact:false}),'A distanza / senza contatto'));
+test('U04 special',()=>eq(moveReachLabel({category:'Speciale'}),'A distanza'));
+test('U04 support',()=>eq(moveReachLabel({category:'Supporto'}),'Supporto'));
+test('unknown contact not guessed',()=>eq(moveReachLabel({category:'Fisica'}),'Contatto da verificare'));
+console.log(`TS: ${count} tests passed`);

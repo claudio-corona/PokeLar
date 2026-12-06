@@ -1,0 +1,86 @@
+<?php
+declare(strict_types=1);
+use Pokelar\CombatRework\{ActionLedger as L, TrainerPosition as P, TargetPolicy as T, IntegrationBridge as I};
+foreach (['ActionLedger','TrainerPosition','TargetPolicy','IntegrationBridge'] as $name) require_once __DIR__.'/../php/'.$name.'.php';
+set_error_handler(static function(int $severity,string $message,string $file,int $line): never {throw new ErrorException($message,0,$severity,$file,$line);});
+$count=0;
+function test(string $id,callable $fn): void { global $count; $fn(); ++$count; echo "PASS $id\n"; }
+function eq(mixed $actual,mixed $expected): void {if ($actual!==$expected) throw new RuntimeException('Expected '.json_encode($expected).' got '.json_encode($actual));}
+function reject(callable $fn): void {try {$fn();} catch (DomainException) {return;} throw new RuntimeException('Expected DomainException');}
+function charges(string $key,int $cost=1): array {return [['key'=>$key,'cost'=>$cost]];}
+$t=['key'=>'t','trainerId'=>1,'pokemonId'=>null,'active'=>true,'team'=>'A'];
+$arena=$t+['inArena'=>true];
+$p=['key'=>'p','trainerId'=>1,'pokemonId'=>11,'active'=>true,'team'=>'A'];
+$a=['key'=>'a','trainerId'=>2,'pokemonId'=>22,'active'=>true,'team'=>'B'];
+$b=['key'=>'b','trainerId'=>2,'pokemonId'=>33,'active'=>true,'team'=>'B'];
+$wild=['key'=>'w','trainerId'=>null,'pokemonId'=>44,'active'=>true,'team'=>'B'];
+$enemy=['key'=>'e','trainerId'=>2,'pokemonId'=>null,'active'=>true,'team'=>'B'];
+$exposed=$enemy+['inArena'=>true];
+$all=compact('t','p','a','b','wild','enemy'); $all['w']=$wild; $all['e']=$enemy;
+$ok=static fn(array $source,array $target,string $mode): ?string=>null;
+$normal=static fn(array $target):array=>['allowed'=>true,'vulnerable'=>false];
+$legacy=static fn(array $row):array=>charges($row['actionKey']??$row['key']);
+test('E01 command protected',function()use($t){eq(L::command($t),[]); L::check(['t'=>5],[]);});
+test('E02 command arena',fn()=>eq(L::command($arena),charges('t')));
+test('E03 exhausted',fn()=>reject(fn()=>L::check(['t'=>5],L::command($arena))));
+test('E04 two payers',fn()=>eq(L::pokemonMedicine($t,$p,'p'),[...charges('t'),...charges('p')]));
+test('E05 arena medicine',fn()=>eq(L::pokemonMedicine($arena,$p,'t'),charges('t')));
+test('E07 both budgets',function()use($t,$p){foreach(['t','p'] as $k)reject(fn()=>L::check([$k=>5],L::pokemonMedicine($t,$p,'p')));});
+test('E08 failure counts both',function()use($t,$p){$row=['actionCharges'=>L::pokemonMedicine($t,$p,'p')];$counts=[]; L::resolved($counts,['kind'=>'resolve','decision'=>'fail','actionCharges'=>L::resolutionCharges($row,'fail')]);eq($counts,['t'=>1,'p'=>1]);});
+test('E09 cancel',function()use($t,$p,$legacy){$row=['id'=>'x','actionCharges'=>L::pokemonMedicine($t,$p,'p')];$state=['pending'=>['x'=>$row]];eq(L::pending($state,[],$legacy),['t'=>1,'p'=>1]);eq(L::pending($state,[],$legacy,'x'),[]);eq(L::resolutionCharges($row,'cancel'),[]);});
+test('E10 wrong turn',fn()=>reject(fn()=>L::pokemonMedicine($t,$p,'a')));
+test('E12 quota',function()use($t){eq(L::lineup($t,0,0,2)['actionCharges'],[]);eq(L::lineup($t,0,0,2)['freeRemaining'],0);});
+test('E13 partial quota',fn()=>eq(L::lineup($t,1,0,2)['actionCharges'],charges('t')));
+test('E14 arena switch',fn()=>eq(L::lineup($arena,0,0,2)['actionCharges'],charges('t',2)));
+test('E15 two action limit',fn()=>reject(fn()=>L::check(['t'=>4],L::lineup($arena,0,0,2)['actionCharges'])));
+test('E18 recall own/block',function()use($t,$p,$a){T::recall($t,$p,fn()=>null);reject(fn()=>T::recall($t,$a,fn()=>null));reject(fn()=>T::recall($t,$t,fn()=>null));reject(fn()=>T::recall($t,$p,fn()=>'Bloccato'));});
+test('E19 quota reservation',fn()=>eq(L::lineup($t,1,1,1)['actionCharges'],charges('t')));
+test('E20 legacy, free, multi-target',function(){$c=[];L::resolved($c,['kind'=>'resolve','decision'=>'confirm','key'=>'p','countsAction'=>true,'actionCost'=>2]);L::resolved($c,['kind'=>'resolve','decision'=>'confirm','key'=>'t','countsAction'=>true,'actionCharges'=>[]]);$row=['actionCharges'=>charges('t'),'counted'=>true];L::resolved($c,['kind'=>'resolve','decision'=>'confirm','actionCharges'=>L::resolutionCharges($row,'confirm')]);eq($c,['p'=>2]);});
+test('ledger normalize',fn()=>eq(L::normalize([...charges('p'),...charges('p',2)]),charges('p',3)));
+test('ledger rejects bad cost',fn()=>reject(fn()=>L::normalize([['key'=>'p','cost'=>-1]])));
+test('ledger Switcher pooled limit',fn()=>reject(fn()=>L::check(['p'=>3,'a'=>1],[...charges('p'),...charges('a')],['p'=>'g','a'=>'g'])));
+test('ledger counted pending excluded',fn()=>eq(L::pending(['pending'=>[['counted'=>true,'actionCharges'=>charges('p')]]],[],$legacy),[]));
+test('Z01 legacy zone',fn()=>eq(P::label($t),'trainer_area'));
+test('Z02 draft arena',fn()=>eq(P::label(P::request($t,true,false,true)),'arena'));
+test('Z03 enter boundary',function()use($t){$q=P::request($t,true,false,false);eq(P::label($q),'trainer_area');eq(P::label(P::boundary($q,false,true)),'arena');});
+test('Z04 exit boundary',function()use($arena){$q=P::request($arena,false,false,false,true);eq(P::label($q),'arena');eq(P::label(P::boundary($q,false,true)),'trainer_area');});
+test('Z05 cancel',fn()=>eq(P::cancel(P::request($t,true,false,false)),$t));
+test('Z06 official',fn()=>reject(fn()=>P::request($t,true,true,false)));
+test('Z07 safe confirmation',fn()=>reject(fn()=>P::request($arena,false,false,false,false)));
+test('Z07 cover lost before boundary',function()use($arena){$q=P::request($arena,false,false,false,true);eq(P::boundary($q,false,false),$arena);});
+test('C01 locate',function()use($arena){$q=P::search($arena,'confirm','rock');eq($q['coverLocated'],'rock');eq(P::label($q),'arena');});
+test('C02 failure',fn()=>eq(P::search($arena,'fail'),$arena));
+test('C03 invalid reach',function()use($arena){reject(fn()=>P::reach($arena,'rock',true));reject(fn()=>P::reach(P::search($arena,'confirm','rock'),'rock',false));});
+test('C04 reach',function()use($arena){$q=P::reach(P::search($arena,'confirm','rock'),'rock',true);eq(P::label($q),'cover');eq(L::command($q),[]);});
+test('C05 leave',function()use($arena){$q=P::reach(P::search($arena,'confirm','rock'),'rock',true);$q=P::request($q,true,false,false);eq(P::label($q),'cover');eq(P::label(P::boundary($q,false,true)),'arena');});
+test('C06 destroy',function()use($arena){$q=P::reach(P::search($arena,'confirm','rock'),'rock',true);eq(P::invalidate($q,'rock'),$arena);});
+test('B01 grapple valid',fn()=>T::validate('grapple',$p,['a'],$all,$ok));
+test('B03 multiple',fn()=>reject(fn()=>T::validate('grapple',$p,['a','b'],$all,$ok)));
+test('B04 self and ally',function()use($p,$t,$all,$ok){foreach(['p','t']as $key)reject(fn()=>T::validate('grapple',$p,[$key],$all,$ok));});
+test('B05 domain range',fn()=>reject(fn()=>T::validate('grapple',$p,['a'],$all,fn()=> 'OUT_OF_RANGE')));
+test('B06 cover pending',fn()=>reject(fn()=>T::validate('cover-an-ally',$p,['t'],$all,fn()=> 'NO_PENDING_ACTION')));
+test('B08 implicit',function()use($p,$all,$ok){T::validate('flee',$p,[],$all,$ok);reject(fn()=>T::validate('flee',$p,['a'],$all,$ok));});
+test('B09 capture wild only',function()use($p,$t,$all,$ok){T::validate('capture',$t,['w'],$all,$ok);reject(fn()=>T::validate('capture',$t,['p'],$all,$ok));});
+test('B10/B13 exposed vs protected fixed action',function()use($p,$enemy,$exposed,$ok){eq(T::reason('enemy',$p,$enemy,$ok),'TRAINER_PROTECTED');eq(T::reason('enemy',$p,$exposed,$ok),null);});
+test('B14 manual global',function()use($p,$a,$normal){eq(T::reach($p,$a+['manualOutOfRange'=>true],$normal,null,'req','scratch')['allowed'],false);eq(T::reach($p,$p+['manualOutOfRange'=>true],$normal,null,'req','scratch')['allowed'],true);});
+test('B15 charge independent',fn()=>eq(T::reach($p,$a,fn()=>['allowed'=>false,'vulnerable'=>false],null,'req','scratch')['allowed'],false));
+test('B16 vulnerability preserved',fn()=>eq(T::reach($p,$a,fn()=>['allowed'=>true,'vulnerable'=>true],null,'req','thunder')['vulnerable'],true));
+test('B18 scoped override',function()use($p,$a,$normal){$g=T::grant(true,'req','p','scratch','a','Master');$target=$a+['manualOutOfRange'=>true];eq(T::reach($p,$target,$normal,$g,'req','scratch')['overridden'],true);eq(T::reach($p,$target,$normal,$g,'other','scratch')['allowed'],false);eq(T::reach($p,$target,$normal,$g,'req','other')['allowed'],false);});
+test('B19 player forbidden',fn()=>reject(fn()=>T::grant(false,'req','p','scratch','a','fake')));
+test('override never creates vulnerable',function()use($p,$a){$g=T::grant(true,'req','p','scratch','a','Master');$r=T::reach($p,$a,fn()=>['allowed'=>false,'vulnerable'=>false],$g,'req','scratch');eq($r['allowed'],true);eq($r['vulnerable'],false);});
+test('dynamic policy fails closed',fn()=>reject(fn()=>T::validate('move',$p,['a'],$all,$ok)));
+test('E19 reserve quota by trainer and ignore own pending',function(){
+    $state=['pending'=>['x'=>['id'=>'x','trainerId'=>1,'kind'=>'withdraw','lineupOperations'=>1],'y'=>['id'=>'y','trainerId'=>2,'kind'=>'switch','lineupOperations'=>2]]];
+    eq(L::lineupReserved($state,1),1);eq(L::lineupReserved($state,1,'x'),0);
+});
+test('E19 reject ambiguous legacy request',fn()=>reject(fn()=>L::lineupReserved(['pending'=>[['trainerId'=>1,'kind'=>'switch']]],1)));
+test('E19 FIFO and cancellation',function(){
+    $state=['pending'=>['x'=>['id'=>'x','trainerId'=>1,'kind'=>'withdraw','lineupOperations'=>1],'y'=>['id'=>'y','trainerId'=>1,'kind'=>'switch','lineupOperations'=>2]]];
+    L::assertLineupFirst($state,1,'x');reject(fn()=>L::assertLineupFirst($state,1,'y'));unset($state['pending']['x']); L::assertLineupFirst($state,1,'y');
+});
+test('B03 malformed duplicate keys',function()use($p,$all,$ok){reject(fn()=>T::validate('grapple',$p,['a','a'],$all,$ok));reject(fn()=>T::validate('grapple',$p,['bad'],$all,$ok));});
+test('bridge legacy exclusions',function()use($t){$s=['moduleRules'=>['m'=>'approval']];foreach(['pass','deploy','held','ambush','noDefense','module','move'] as $kind)eq(I::legacyPending($s,['kind'=>$kind,'key'=>'t','module'=>'m'],fn()=>null),[]);});
+test('bridge old and new ledger together',function()use($t,$p){$s=['round'=>1,'participants'=>['t'=>$t,'p'=>$p],'pending'=>['x'=>['id'=>'x','kind'=>'item','key'=>'t','actionCharges'=>[...charges('t'),...charges('p')]]]];$e=[['kind'=>'resolve','decision'=>'confirm','key'=>'p','countsAction'=>true]];eq(I::rawCounts($e,$s,fn()=>null),['p'=>2,'t'=>1]);eq(I::nextDifficulty($e,$s,'t',fn()=>null,'x'),1);});
+test('bridge legacy item payer',fn()=>eq(I::legacyPending(['participants'=>['t'=>$t]],['kind'=>'item','key'=>'t'],fn()=> 'p'),charges('p')));
+test('bridge projections do not double count',function(){$e=I::eventCharges(['kind'=>'resolve','decision'=>'confirm','key'=>'t'],[...charges('t'),...charges('p')],'t');$c=[];L::resolved($c,$e);eq($c,['t'=>1,'p'=>1]);});
+echo "PHP: $count tests passed\n";

@@ -1,0 +1,88 @@
+No syntax errors detected in php/ActionLedger.php
+No syntax errors detected in php/IntegrationBridge.php
+No syntax errors detected in php/TargetPolicy.php
+No syntax errors detected in php/TrainerPosition.php
+No syntax errors detected in tests/php_tests.php
+PASS E01 command protected
+PASS E02 command arena
+PASS E03 exhausted
+PASS E04 two payers
+PASS E05 arena medicine
+PASS E07 both budgets
+PASS E08 failure counts both
+PASS E09 cancel
+PASS E10 wrong turn
+PASS E12 quota
+PASS E13 partial quota
+PASS E14 arena switch
+PASS E15 two action limit
+PASS E18 recall own/block
+PASS E19 quota reservation
+PASS E20 legacy, free, multi-target
+PASS ledger normalize
+PASS ledger rejects bad cost
+PASS ledger Switcher pooled limit
+PASS ledger counted pending excluded
+PASS Z01 legacy zone
+PASS Z02 draft arena
+PASS Z03 enter boundary
+PASS Z04 exit boundary
+PASS Z05 cancel
+PASS Z06 official
+PASS Z07 safe confirmation
+PASS Z07 cover lost before boundary
+PASS C01 locate
+PASS C02 failure
+PASS C03 invalid reach
+PASS C04 reach
+PASS C05 leave
+PASS C06 destroy
+PASS B01 grapple valid
+PASS B03 multiple
+PASS B04 self and ally
+PASS B05 domain range
+PASS B06 cover pending
+PASS B08 implicit
+PASS B09 capture wild only
+PASS B10/B13 exposed vs protected fixed action
+PASS B14 manual global
+PASS B15 charge independent
+PASS B16 vulnerability preserved
+PASS B18 scoped override
+PASS B19 player forbidden
+PASS override never creates vulnerable
+PASS dynamic policy fails closed
+PASS E19 reserve quota by trainer and ignore own pending
+PASS E19 reject ambiguous legacy request
+PASS E19 FIFO and cancellation
+PASS B03 malformed duplicate keys
+PASS bridge legacy exclusions
+PASS bridge old and new ledger together
+PASS bridge legacy item payer
+PASS bridge projections do not double count
+PHP: 57 tests passed
+PASS B01 cardinality
+PASS B02 replace
+PASS B03 reject two
+PASS B04 disabled self/ally
+PASS B05 disabled range
+PASS B05 stale selected
+PASS B07 help context
+PASS B08 implicit
+PASS B09 capture 1
+PASS dynamic must be explicit
+PASS multiple capped
+PASS duplicates rejected
+PASS toggle off
+PASS E16 recall separate
+PASS E17 switch separate roles
+PASS E04 preview two costs
+PASS E01 preview free
+PASS U02 grapple description
+PASS U03 contact
+PASS U03 ranged
+PASS U04 special
+PASS U04 support
+PASS unknown contact not guessed
+TS: 23 tests passed
+TSX: transpilation syntax check PASS (not React typecheck/runtime)

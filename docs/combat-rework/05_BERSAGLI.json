@@ -1,0 +1,250 @@
+{
+  "schemaVersion": 1,
+  "status": "proposed_contract_not_runtime",
+  "modes": {
+    "enemy": "Un altro partecipante avversario in arena, a portata e compatibile; no self.",
+    "ally_under_attack": "Un alleato diverso da sé che è bersaglio di attacco pendente deviabile.",
+    "ally_action": "Azione pendente aiutabile; ricava il suo attore come unico alleato.",
+    "ally": "Un alleato diverso da sé, compatibile e a portata; non imporre HP > 0 al soccorso senza regola.",
+    "self_implicit": "Utilizzatore implicito; nessun selettore.",
+    "single_other": "Un partecipante diverso da sé, compatibile e a portata.",
+    "incoming_self": "Attacco pendente diretto all’utilizzatore; self implicito.",
+    "incoming_context": "Delega alle regole reazione/attacco pendente.",
+    "move_catalog": "Usa targetMode, candidati, limiti Rank e profilo mossa.",
+    "own_command": "Propri Pokémon; cardinalità da verificare col flusso esistente; non consentire comandi a Pokémon altrui.",
+    "wild_pokemon": "Un Pokémon selvatico, attivo e catturabile, a portata.",
+    "own_roster_available": "Un Pokémon del roster di proprietà, non già attivo, idoneo allo schieramento.",
+    "own_fielded_pokemon": "Un proprio Pokémon attivo; precompila dalla card Pokémon; vieta ritirare trainer.",
+    "recall_and_deploy": "Due ruoli distinti: recallKey proprio attivo, deployPokemonId proprio idoneo non attivo; verifica atomica.",
+    "item_profile": "Delega a profilo item, bersaglio, stato e proprietà; medicina un destinatario.",
+    "skill_context": "Selezione secondo abilità e contesto, Master.",
+    "module_rules": "Regole e autorizzazioni del modulo Silph.",
+    "master_context": "Master decide esplicitamente; non assumere tutti i bersagli.",
+    "located_cover": "Riparo già individuato e valido, non partecipante.",
+    "none": "Nessun selettore bersagli."
+  },
+  "actions": [
+    {
+      "id": "grapple",
+      "mode": "enemy",
+      "minManualTargets": 1,
+      "maxManualTargets": 1
+    },
+    {
+      "id": "cover-an-ally",
+      "mode": "ally_under_attack",
+      "minManualTargets": 1,
+      "maxManualTargets": 1
+    },
+    {
+      "id": "help-another",
+      "mode": "ally_action",
+      "minManualTargets": 0,
+      "maxManualTargets": 0
+    },
+    {
+      "id": "stabilize-an-ally",
+      "mode": "ally",
+      "minManualTargets": 1,
+      "maxManualTargets": 1
+    },
+    {
+      "id": "ambush",
+      "mode": "enemy",
+      "minManualTargets": 1,
+      "maxManualTargets": 1
+    },
+    {
+      "id": "flee",
+      "mode": "self_implicit",
+      "minManualTargets": 0,
+      "maxManualTargets": 0
+    },
+    {
+      "id": "struggle",
+      "mode": "single_other",
+      "minManualTargets": 1,
+      "maxManualTargets": 1
+    },
+    {
+      "id": "evade",
+      "mode": "incoming_self",
+      "minManualTargets": 0,
+      "maxManualTargets": 0
+    },
+    {
+      "id": "clash",
+      "mode": "incoming_self",
+      "minManualTargets": 0,
+      "maxManualTargets": 0
+    },
+    {
+      "id": "specialClash",
+      "mode": "incoming_self",
+      "minManualTargets": 0,
+      "maxManualTargets": 0
+    },
+    {
+      "id": "move",
+      "mode": "move_catalog",
+      "minManualTargets": null,
+      "maxManualTargets": null
+    },
+    {
+      "id": "react",
+      "mode": "incoming_context",
+      "minManualTargets": null,
+      "maxManualTargets": null
+    },
+    {
+      "id": "noDefense",
+      "mode": "incoming_self",
+      "minManualTargets": 0,
+      "maxManualTargets": 0
+    },
+    {
+      "id": "command",
+      "mode": "own_command",
+      "minManualTargets": null,
+      "maxManualTargets": null
+    },
+    {
+      "id": "item",
+      "mode": "item_profile",
+      "minManualTargets": null,
+      "maxManualTargets": null
+    },
+    {
+      "id": "held",
+      "mode": "item_profile",
+      "minManualTargets": null,
+      "maxManualTargets": null
+    },
+    {
+      "id": "capture",
+      "mode": "wild_pokemon",
+      "minManualTargets": 1,
+      "maxManualTargets": 1
+    },
+    {
+      "id": "deploy",
+      "mode": "own_roster_available",
+      "minManualTargets": 1,
+      "maxManualTargets": 1
+    },
+    {
+      "id": "withdraw",
+      "mode": "own_fielded_pokemon",
+      "minManualTargets": 1,
+      "maxManualTargets": 1
+    },
+    {
+      "id": "switch",
+      "mode": "recall_and_deploy",
+      "minManualTargets": 2,
+      "maxManualTargets": 2
+    },
+    {
+      "id": "skill",
+      "mode": "skill_context",
+      "minManualTargets": null,
+      "maxManualTargets": null
+    },
+    {
+      "id": "module",
+      "mode": "module_rules",
+      "minManualTargets": null,
+      "maxManualTargets": null
+    },
+    {
+      "id": "other",
+      "mode": "master_context",
+      "minManualTargets": null,
+      "maxManualTargets": null
+    },
+    {
+      "id": "pass",
+      "mode": "none",
+      "minManualTargets": 0,
+      "maxManualTargets": 0
+    },
+    {
+      "id": "recharge",
+      "mode": "none",
+      "minManualTargets": 0,
+      "maxManualTargets": 0
+    },
+    {
+      "id": "search_cover",
+      "mode": "none",
+      "minManualTargets": 0,
+      "maxManualTargets": 0
+    },
+    {
+      "id": "reach_cover",
+      "mode": "located_cover",
+      "minManualTargets": 0,
+      "maxManualTargets": 0
+    },
+    {
+      "id": "leave_cover",
+      "mode": "none",
+      "minManualTargets": 0,
+      "maxManualTargets": 0
+    },
+    {
+      "id": "enter_arena",
+      "mode": "none",
+      "minManualTargets": 0,
+      "maxManualTargets": 0
+    },
+    {
+      "id": "exit_arena",
+      "mode": "none",
+      "minManualTargets": 0,
+      "maxManualTargets": 0
+    },
+    {
+      "id": "release_grapple",
+      "mode": "none",
+      "minManualTargets": 0,
+      "maxManualTargets": 0
+    }
+  ],
+  "moveModes": {
+    "single": "1 altro compatibile",
+    "singleEnemy": "1 nemico",
+    "ally": "1 alleato diverso da sé",
+    "self": "self implicito",
+    "selfOrAlly": "1 self o alleato",
+    "allies": "1..Rank alleati",
+    "selfAndAllies": "self incluso nel limite Rank",
+    "area": "max Rank disponibili, priorità nemici, non ridurre arbitrariamente",
+    "enemies": "1..Rank nemici secondo mossa",
+    "randomEnemy": "sorteggio server tra candidati; Master può registrare esito",
+    "field": "campo, nessun bersaglio manuale",
+    "alliedSide": "lato alleato implicito",
+    "enemySide": "lato nemico, non selezione individuale"
+  },
+  "reasonCodes": {
+    "OUT_OF_RANGE": "Fuori portata",
+    "TRAINER_PROTECTED": "Zona allenatori – protetto",
+    "WRONG_TEAM": "Schieramento non compatibile",
+    "SELF_NOT_ALLOWED": "Non puoi scegliere te stesso",
+    "NOT_OWNED": "Non appartiene alla tua squadra",
+    "NOT_ACTIVE": "Non in campo",
+    "ALREADY_ACTIVE": "Già in campo",
+    "KO": "Non disponibile per questa azione",
+    "NO_PENDING_ACTION": "Nessuna azione compatibile in attesa",
+    "LIMIT": "Limite di bersagli raggiunto",
+    "BLOCKED": "Impedito da un effetto attivo",
+    "NOT_COMPATIBLE": "Bersaglio non compatibile"
+  },
+  "rules": [
+    "Il server decide candidati e motivi; non mostrare segreti.",
+    "Nessuna selezione di partecipanti se il target è implicito.",
+    "Singola selezione sostituisce la precedente.",
+    "Il numero manuale non coincide necessariamente con il numero di destinatari reali.",
+    "I limiti dinamici null vanno risolti esplicitamente, non trattati come illimitati."
+  ]
+}

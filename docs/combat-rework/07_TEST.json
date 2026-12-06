@@ -1,0 +1,425 @@
+{
+  "status": "acceptance_cases_not_executed",
+  "cases": [
+    {
+      "id": "Z01",
+      "scenario": "Trainer legacy senza inArena",
+      "expected": "Zona protetta, resta active, non turno ordinario",
+      "status": "not_run"
+    },
+    {
+      "id": "Z02",
+      "scenario": "Trainer in mischia in draft non ufficiale",
+      "expected": "Esposto dall’avvio; iniziativa Master preservata",
+      "status": "not_run"
+    },
+    {
+      "id": "Z03",
+      "scenario": "Entrata richiesta a metà round",
+      "expected": "Rimane protetto fino al prossimo round",
+      "status": "not_run"
+    },
+    {
+      "id": "Z04",
+      "scenario": "Uscita richiesta a metà round",
+      "expected": "Esposto fino alla fine round, poi protetto",
+      "status": "not_run"
+    },
+    {
+      "id": "Z05",
+      "scenario": "Annulla transizione",
+      "expected": "Stato originale invariato",
+      "status": "not_run"
+    },
+    {
+      "id": "Z06",
+      "scenario": "Match ufficiale",
+      "expected": "Ingresso mischia rifiutato server",
+      "status": "not_run"
+    },
+    {
+      "id": "Z07",
+      "scenario": "Nessuna zona sicura",
+      "expected": "Master può iniziare tutti in mischia; uscita non consentita senza conferma",
+      "status": "not_run"
+    },
+    {
+      "id": "Z08",
+      "scenario": "Finestra trainer protetto",
+      "expected": "Agisce nel turno proprio Pokémon e prima di fine round, non duplica turno",
+      "status": "not_run"
+    },
+    {
+      "id": "E01",
+      "scenario": "Comando protetto con 5 azioni già spese",
+      "expected": "Gratuito, contatori invariati; pending non riserva",
+      "status": "not_run"
+    },
+    {
+      "id": "E02",
+      "scenario": "Comando in mischia",
+      "expected": "1 azione trainer anche se client countsAction=false",
+      "status": "not_run"
+    },
+    {
+      "id": "E03",
+      "scenario": "Comando in mischia a budget esaurito",
+      "expected": "Rifiutato senza mutazioni",
+      "status": "not_run"
+    },
+    {
+      "id": "E04",
+      "scenario": "Cura protetta: entrambi a 0 azioni",
+      "expected": "+1 trainer, +1 Pokémon curato",
+      "status": "not_run"
+    },
+    {
+      "id": "E05",
+      "scenario": "Cura in mischia",
+      "expected": "+1 trainer, +0 destinatario",
+      "status": "not_run"
+    },
+    {
+      "id": "E06",
+      "scenario": "Cura protetta: trainer 2 spese, Pokémon 0",
+      "expected": "Difficoltà Medicina almeno 3; entrambi +1",
+      "status": "not_run"
+    },
+    {
+      "id": "E07",
+      "scenario": "Cura protetta: trainer o Pokémon a 5",
+      "expected": "Rifiuto; inventario immutato",
+      "status": "not_run"
+    },
+    {
+      "id": "E08",
+      "scenario": "Cura fallita dopo tiro",
+      "expected": "Consuma azioni del tentativo, non dose se regola esistente non la consuma",
+      "status": "not_run"
+    },
+    {
+      "id": "E09",
+      "scenario": "Cura annullata",
+      "expected": "Libera entrambe prenotazioni; nessun consumo",
+      "status": "not_run"
+    },
+    {
+      "id": "E10",
+      "scenario": "Cura protetta: Pokémon ha già agito nella stessa opportunità",
+      "expected": "Impedire seconda azione ordinaria",
+      "status": "not_run"
+    },
+    {
+      "id": "E11",
+      "scenario": "Strumento tenuto curativo",
+      "expected": "Nessuna azione secondo profilo",
+      "status": "not_run"
+    },
+    {
+      "id": "E12",
+      "scenario": "Richiamo + schieramento protetti, quota 0 usata",
+      "expected": "2 operazioni gratuite, trainer resta attivo",
+      "status": "not_run"
+    },
+    {
+      "id": "E13",
+      "scenario": "Cambio protetto dopo 1 operazione",
+      "expected": "1 azione trainer",
+      "status": "not_run"
+    },
+    {
+      "id": "E14",
+      "scenario": "Cambio in mischia",
+      "expected": "2 azioni trainer, nessun addebito al Pokémon",
+      "status": "not_run"
+    },
+    {
+      "id": "E15",
+      "scenario": "Cambio in mischia con 4 azioni già spese",
+      "expected": "Rifiutato senza modificare roster",
+      "status": "not_run"
+    },
+    {
+      "id": "E16",
+      "scenario": "Richiamo dalla scheda allenatore con due Pokémon",
+      "expected": "Solo recallKey disattivato, trainer e altro Pokémon attivi",
+      "status": "not_run"
+    },
+    {
+      "id": "E17",
+      "scenario": "Cambio con membro del roster mai partecipante",
+      "expected": "Creato/attivato entrante, readyRound successivo se a metà round",
+      "status": "not_run"
+    },
+    {
+      "id": "E18",
+      "scenario": "Richiamo altrui o bloccato",
+      "expected": "Rifiutato; risorse e stato intatti",
+      "status": "not_run"
+    },
+    {
+      "id": "E19",
+      "scenario": "Due richieste simultanee per ultima quota gratuita",
+      "expected": "Nessuna doppia prenotazione; costo coerente",
+      "status": "not_run"
+    },
+    {
+      "id": "E20",
+      "scenario": "Evento legacy e azione risolta multi-target",
+      "expected": "Conteggio storico invariato e nessuna doppia azione",
+      "status": "not_run"
+    },
+    {
+      "id": "C01",
+      "scenario": "Ricerca riuscita",
+      "expected": "1 azione, riparo individuato, ancora in mischia",
+      "status": "not_run"
+    },
+    {
+      "id": "C02",
+      "scenario": "Ricerca fallita",
+      "expected": "1 azione, niente riparo",
+      "status": "not_run"
+    },
+    {
+      "id": "C03",
+      "scenario": "Raggiungi senza ricerca valida",
+      "expected": "Rifiutato",
+      "status": "not_run"
+    },
+    {
+      "id": "C04",
+      "scenario": "Raggiungi riparo valido",
+      "expected": "1 azione, inArena=false, vantaggi zona allenatori",
+      "status": "not_run"
+    },
+    {
+      "id": "C05",
+      "scenario": "Abbandona riparo",
+      "expected": "Transizione al confine round",
+      "status": "not_run"
+    },
+    {
+      "id": "C06",
+      "scenario": "Master distrugge riparo",
+      "expected": "Immediato ritorno in mischia, costo comandi cambia",
+      "status": "not_run"
+    },
+    {
+      "id": "C07",
+      "scenario": "Copertura alleato esistente",
+      "expected": "Non cambia inArena o quota trainer; nessuna regressione",
+      "status": "not_run"
+    },
+    {
+      "id": "B01",
+      "scenario": "Grapple con un nemico valido",
+      "expected": "0/1 poi 1/1; submit consentito se tiro pronto",
+      "status": "not_run"
+    },
+    {
+      "id": "B02",
+      "scenario": "Grapple seleziona secondo nemico",
+      "expected": "Sostituisce primo",
+      "status": "not_run"
+    },
+    {
+      "id": "B03",
+      "scenario": "Grapple payload due bersagli",
+      "expected": "Server rifiuta",
+      "status": "not_run"
+    },
+    {
+      "id": "B04",
+      "scenario": "Grapple self/alleato",
+      "expected": "Disabilitato e rifiutato server",
+      "status": "not_run"
+    },
+    {
+      "id": "B05",
+      "scenario": "Grapple target fuori portata",
+      "expected": "Ragione visibile, rifiuto",
+      "status": "not_run"
+    },
+    {
+      "id": "B06",
+      "scenario": "Proteggi un alleato senza attacco pendente",
+      "expected": "Non selezionabile",
+      "status": "not_run"
+    },
+    {
+      "id": "B07",
+      "scenario": "Aiuto con azione pendente idonea",
+      "expected": "Alleato derivato, niente selezione libera",
+      "status": "not_run"
+    },
+    {
+      "id": "B08",
+      "scenario": "Fuga/Evasione",
+      "expected": "Nessun selettore manuale bersagli",
+      "status": "not_run"
+    },
+    {
+      "id": "B09",
+      "scenario": "Cattura di Pokémon altrui",
+      "expected": "Rifiuto anche via API",
+      "status": "not_run"
+    },
+    {
+      "id": "B10",
+      "scenario": "Mossa fisica singola su trainer in mischia",
+      "expected": "Candidato e risoluzione danno su HP trainer",
+      "status": "not_run"
+    },
+    {
+      "id": "B11",
+      "scenario": "Mossa speciale su trainer in mischia",
+      "expected": "Difesa speciale umana; nessuna scrittura Pokémon nulla",
+      "status": "not_run"
+    },
+    {
+      "id": "B12",
+      "scenario": "Mossa area con trainer esposto",
+      "expected": "Conta come bersaglio compatibile nel limite Rank, danno progressivo coerente",
+      "status": "not_run"
+    },
+    {
+      "id": "B13",
+      "scenario": "Attacco trainer protetto",
+      "expected": "Escluso con motivo",
+      "status": "not_run"
+    },
+    {
+      "id": "B14",
+      "scenario": "Toggle fuori portata globale",
+      "expected": "Tutti gli attaccanti ordinari esclusi; self resta compatibile",
+      "status": "not_run"
+    },
+    {
+      "id": "B15",
+      "scenario": "Toggle off durante Volo",
+      "expected": "Charge continua a escludere bersaglio ordinario",
+      "status": "not_run"
+    },
+    {
+      "id": "B16",
+      "scenario": "Tuono contro Volo",
+      "expected": "Eccezione automatica e vulnerabilità secondo profilo",
+      "status": "not_run"
+    },
+    {
+      "id": "B17",
+      "scenario": "Terremoto contro Fossa",
+      "expected": "Eccezione automatica secondo profilo",
+      "status": "not_run"
+    },
+    {
+      "id": "B18",
+      "scenario": "Override Master singolo bersaglio",
+      "expected": "Valido solo per azione autorizzata; non rimuove flag",
+      "status": "not_run"
+    },
+    {
+      "id": "B19",
+      "scenario": "Override giocatore o riuso request",
+      "expected": "Non autorizzato / no doppia applicazione",
+      "status": "not_run"
+    },
+    {
+      "id": "B20",
+      "scenario": "Mossa field/side/random/self e target segreto",
+      "expected": "Modalità preesistenti e visibilità preservate",
+      "status": "not_run"
+    },
+    {
+      "id": "U01",
+      "scenario": "Ogni kind visibile lato Master/player",
+      "expected": "Descrizione specifica presente o fallback esplicito, non vuoto",
+      "status": "not_run"
+    },
+    {
+      "id": "U02",
+      "scenario": "Seleziona Grapple",
+      "expected": "Mostra prova, opposizione, costo, blocco, limite, durata e 0/1",
+      "status": "not_run"
+    },
+    {
+      "id": "U03",
+      "scenario": "Mossa fisica Ranged e non Ranged",
+      "expected": "Etichette distinte coerenti con motore",
+      "status": "not_run"
+    },
+    {
+      "id": "U04",
+      "scenario": "Mossa speciale e supporto",
+      "expected": "Etichette distanza/supporto corrette",
+      "status": "not_run"
+    },
+    {
+      "id": "U05",
+      "scenario": "Mobile/tastiera e combattente non identificato",
+      "expected": "Spiegazioni senza hover, accessibili, nessun nome segreto",
+      "status": "not_run"
+    },
+    {
+      "id": "M01",
+      "scenario": "Presa vinta vs opposizione",
+      "expected": "Effetto Blocco, chi trattiene non può agire",
+      "status": "not_run"
+    },
+    {
+      "id": "M02",
+      "scenario": "Presa in parità",
+      "expected": "Resistenza vince, nessun effetto",
+      "status": "not_run"
+    },
+    {
+      "id": "M03",
+      "scenario": "Libera la presa come owner",
+      "expected": "Gratuito, rimuove solo il proprio blocco",
+      "status": "not_run"
+    },
+    {
+      "id": "M04",
+      "scenario": "Libera presa altrui come player",
+      "expected": "Rifiutato",
+      "status": "not_run"
+    },
+    {
+      "id": "M05",
+      "scenario": "KO/ritiro/scena del trattenente",
+      "expected": "Nessuna presa residua ingiustificata",
+      "status": "not_run"
+    },
+    {
+      "id": "M06",
+      "scenario": "Aiuto tre soggetti e sei dadi",
+      "expected": "Cap e conteggio soli 6",
+      "status": "not_run"
+    },
+    {
+      "id": "M07",
+      "scenario": "Stabilizzazione con ferite letali",
+      "expected": "Sottrai successi, non guarisce PS, limite orario",
+      "status": "not_run"
+    },
+    {
+      "id": "M08",
+      "scenario": "Imboscata dopo iniziativa",
+      "expected": "Rifiutata",
+      "status": "not_run"
+    },
+    {
+      "id": "M09",
+      "scenario": "Fuga da bloccato",
+      "expected": "Rifiutata",
+      "status": "not_run"
+    },
+    {
+      "id": "M10",
+      "scenario": "Protezione con Lealtà 2",
+      "expected": "Rifiutata, durata e redirezione testate per Lealtà >2",
+      "status": "not_run"
+    }
+  ]
+}

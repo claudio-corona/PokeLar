@@ -1,0 +1,11 @@
+# Prompt iniziale per Codex — usare dopo aver estratto il pacchetto
+
+Sei nel repository Pokélar. Leggi `docs/combat-rework/00_README.md`, `03_SPECIFICHE.md`, `09_PROMPT_CODEX.md` e `level2/README.md`, `level2/INTEGRAZIONE.md` nella stessa directory. Il pacchetto contiene 4 moduli PHP, 2 moduli TS e 2 componenti React candidati; non sono file di produzione già integrati. Contiene inoltre catalogo e matrice JSON, 70 scenari di accettazione e una suite unitaria di 80 test già eseguiti offline. Non riscrivere il motore: riusa i moduli dopo aver verificato compatibilità con HEAD, e riusa i percorsi esistenti per regole dinamiche, cariche, Switcher, abilità e inventario.
+
+1. Verifica HEAD e i blob dell'audit, esegui `bash docs/combat-rework/level2/tests/run.sh`, identifica regressioni e dipendenze. Non usare dati di produzione.
+2. Implementa i sei interventi del file `09_PROMPT_CODEX.md` nell'ordine, in modifiche isolate. Per ogni fase usa `level2/INTEGRAZIONE.md` come mappa tecnica e `examples/API_CONTRACT.json` come esempio, non come contratto preesistente. I nuovi campi sono proposte di implementazione; mantieni compatibilità con i vecchi combattimenti.
+3. Per ledger e targeting non accettare dal client autorità sui costi o sui permessi. Conserva transazioni, requestId, revision, eventi legacy e proiezioni filtrate. Non saltare i percorsi speciali. Non scambiare `actorKey`, `recallKey`, `actionKey` e bersaglio. Non introdurre griglie/distanze, nuovi sistemi iniziativa o regole casalinghe.
+4. Aggiungi test di integrazione API/DB e UI sui 70 scenari: i test puri non sostituiscono il collaudo. Esegui `npm run lint`, `npm run build`, suite PHP/MariaDB locali esistenti e nuove, documentando cosa è davvero passato. Non fare deploy. Se scopri discrepanze normative fuori COM approvati, riportale senza introdurle di nascosto.
+5. Restituisci per ogni fase: file modificati, COM coperti, test e risultati effettivi, compatibilità, lacune rimaste. Chiedi conferma solo per scelte di gioco non approvate o incompatibilità che non si possono risolvere mantenendo le specifiche. Non dichiarare conclusa una fase se rimangono test di accettazione non verificati.
+
+Per cominciare ora, esegui il Prompt 1 di `09_PROMPT_CODEX.md` e prepara le basi per i successivi. Non eseguire tutte le fasi in parallelo su `battle_routes.php` o `BattleActions.tsx`.
