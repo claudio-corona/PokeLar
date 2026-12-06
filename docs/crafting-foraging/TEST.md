@@ -1,5 +1,5 @@
-# Test di accettazione e regressione — v2.2
-Specifiche non eseguite runtime in questa chat. Usare suite PHP/MariaDB temporanea come tests/campaign_time.py, tests/module_synergies.py e UI tests/campaign_time_ui.py; migrazione due volte e fresh install. Fixture sintetiche senza dati utenti reali. Casi che dipendono da proposte richiedono convalida delle regole prima dell'attivazione.
+# Test di accettazione e regressione — v2.3
+Specifiche non eseguite runtime in questa chat. Usare suite PHP/MariaDB temporanea come tests/campaign_time.py, tests/module_synergies.py e UI tests/campaign_time_ui.py; migrazione due volte e fresh install. Fixture sintetiche senza dati utenti reali. Casi che dipendono da proposte richiedono convalida delle regole prima dell'attivazione. I test CF presuppongono finestra/contesto autorizzati e ledger unico Attività Secondarie; non assumono budget individuale o gruppo definitivo.
 
 | ID | Caso | Atteso |
 |---|---|---|
@@ -19,11 +19,11 @@ Specifiche non eseguite runtime in questa chat. Usare suite PHP/MariaDB temporan
 | F04 | Riciclo 4 UT, 6+ successi | cap fascia 6, 4 D10, niente quinto |
 | F05 | Luogo senza attività / secret / remoto | blocco server anche con request forgiata |
 | F06 | Capacità 2 UT, richiesta 3 | 409; nessun costo/roll |
-| F07 | Due PG contemporanei 2 UT ciascuno, stessa finestra | 2 UT tempo gruppo, 4 capacità luogo |
+| F07 | Due PG contemporanei 2 UT ciascuno, stessa finestra (AS-Q01/P03 aperte) | Addebito secondo scope e parallelismo approvati dalla regia; ipotesi precedente gruppo 2 UT e capacità locale 4 non vincolante. Nessun doppio addebito. |
 | F08 | Ricerca mirata item non nel profilo o fascia non raggiunta | rifiuto prima del tiro / zero output dopo tiro |
 | F09 | Ricerca mirata Pietralunare, grotta tier 5, 2 UT, famiglia pietre evolutive abilitata | due estrazioni target compatibili, non scegliere item extra |
 | F10 | Escludi tutti gli slot validi | attività non disponibile, nessuna estrazione arbitraria |
-| F11 | Loot fisso raccolto e Foraging stessa stanza | loot fisso immutato dal foraging; no duplicate |
+| F11 | Loot fisso E18 e Foraging stessa stanza | E18 richiede Master per ciascuna raccolta, nessuna UT implicita; loot fisso immutato dal Foraging, no duplicate |
 | F12 | Profilo con slug ignoto, quantità 0, tier mancante, gruppo vuoto | seed/admin validation reject |
 | X01 | Dadi manuali count errato, faccia 7, successi >pool | 400, nessun consumo |
 | X02 | retry stesso UUID, payload diverso | receipt identico/409; no roll doppio |
@@ -51,10 +51,24 @@ Specifiche non eseguite runtime in questa chat. Usare suite PHP/MariaDB temporan
 | V11 | Nucleo aggiunto a override random o target mirato | rifiuto anche con rare abilitate; loot fisso resta disponibile |
 | V12 | Gruppo raro filtrato e tutti gli slot di fascia esclusi | nessuna estrazione fuori whitelist; niente reroll gratuito |
 | V13 | Quota esposta non configurata | raccolta non disponibile; nessuna fonte alimentare implicita |
-| V14 | 5 UT spese su 8 alla fine del giorno | 3 UT di riposo extra narrativo; niente recupero automatico o clock alterato |
+| V14 | 5 UT spese su budget 8 alla fine del giorno | 3 UT residue, riposo extra narrativo; voce Riposo Extra esplicita, costo/effetti AS-Q02 aperti; niente recupero automatico o clock alterato |
 | V15 | Cambio giorno, oggetto alimentare in borsa | nessuna scadenza, rimozione o deterioramento automatico |
 | V16 | Cambio giorno, risorsa locale esaurita | niente produzione o ripristino automatico; reset solo Master |
 | V17 | D3 con 2 successi in ricetta senza fallback | fallimento risolto subito, niente prenotazione/attività incompleta |
+
+## Raccordo Attività Secondarie — casi di accettazione aggiuntivi (non eseguiti)
+| ID | Caso | Atteso |
+|---|---|---|
+| AS-T01 | Menu PG desktop/mobile nel momento dedicato | Un solo menu Attività Secondarie con cinque voci, Crafting include cucina; budget unico, niente menu Crafting autonomo |
+| AS-T02 | Tentativo di raccogliere oggetto fisico dal POI | Nessun trasferimento prima dell'approvazione esplicita Master E18, nessun costo UT implicito; rifiuto lascia inventario intatto |
+| AS-T03 | Foraging autorizzato con risultato casuale | Risoluzione secondo propria policy senza coda E18 per ciascun oggetto; location_loot intatto; una ricevuta e un addebito |
+| AS-T04 | Finestra chiusa o giorno/posizione cambiati dopo preview; scorciatoia o chiamata diretta | Server respinge nuove operazioni non autorizzate senza RNG o mutazioni; replay storico immutato; dettagli finestra AS-Q01/06 |
+| AS-T05 | Crafting e Foraging successivi, poi altra attività | Tutti consumano lo stesso ledger secondo costi approvati, niente contatori duplicati; scope AS-Q01 aperto |
+| AS-T06 | Riparazione di Entità tramite attività secondaria | Un solo minigioco o tiro; conseguenza applicata dal Master, un solo addebito secondo AS-Q04, nessun lock in attesa; interazione esplorativa non costa automaticamente UT |
+| AS-T07 | Allenamento Pokémon dal nuovo menu | Riuso sessione train_start/train_roll master-only, nessuna autorità PG aggiunta; giorno canonico incluso 0, costo/addebito/legacy da convalidare AS-Q03, nessuna conversione 2h→2UT |
+| AS-T08 | Riposo Extra e tempo residuo | Voce esplicita; niente effetti automatici su PS, Volontà, fame o clock senza regole AS-Q02 |
+| AS-T09 | Cambio giorno/fine finestra/battaglia durante autorizzazione | Rivalidare prima di risolvere, transazione unica, rollback e receipt idempotente; AS-Q06 |
+| AS-T10 | Foraging mirato o override di nucleo collocato nel POI | Niente bypass del loot fisso E18 o delle whitelist, nessun nucleo casuale |
 
 ## Controlli supplementari di integrazione (non eseguiti)
 - Clock nullo non crea giornata; accesso movimento libero non equivale a permesso attività; POI padre non eredita automaticamente capacità.

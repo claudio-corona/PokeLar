@@ -1,4 +1,4 @@
-# Registro delle decisioni — CF v2.2
+# Registro delle decisioni — CF v2.3
 Rif. [regia](../coordination/README.md). Decisioni del 6 dicembre 2026 dopo confronto con supplemento di design del 3 novembre. Le regole approvate prevalgono sulla v2.1; valori numerici e dettagli tecnici non esplicitamente approvati rimangono proposte. Nessun link o dettaglio di campagna riservato.
 
 | ID | Stato | Decisione / criterio |
@@ -6,26 +6,28 @@ Rif. [regia](../coordination/README.md). Decisioni del 6 dicembre 2026 dopo conf
 | A01 | Approvata | Un motore, 10 materiali + 2 ingredienti generici, riuso catalogo e inventario; 3 nuclei speciali distinti non sostituibili. |
 | A02 | Approvata | Ricettario ampio, risultati per ricetta/successi; 126 attive v2.2, due ID ritirati e due alternative nuove. |
 | A03 | Approvata | Postazioni sbloccano ricette, niente apprendimento individuale. Livello superiore include inferiori della stessa specializzazione; livello 0 solo esplicito. |
-| A04 | Approvata | Foraging integrato in Luoghi, quattro attività, profili ambientali riutilizzabili, tempo e tiro determinano bottino; nessuno stock per singolo oggetto obbligatorio. |
+| A04 | Approvata | Foraging nelle Attività Secondarie, dipendente dal contesto Luoghi, quattro attività, profili ambientali riutilizzabili, tempo e tiro determinano bottino; nessuno stock per singolo oggetto obbligatorio. |
 | A05 | Approvata | Automatico senza tiro, tiro obbligatorio o situazionale per ricetta; per prove D6 automatico/manual dice/manual successes. |
 | A06 | Approvata | Nessuna economia, vendita o baratto nella fase corrente; non aggiungere strutture commerciali. |
-| A07 | Approvata | 8 UT giornaliere come base di riferimento; si svolgono attività, tempo residuo riposo extra; niente quota fissa 3 UT di riposo né conversione automatica in ore. Nessun recupero automatico aggiunto. |
+| A07 | Approvata | 8 UT base giornaliera documentata; menu Riposo Extra esplicito, residuo come riposo narrativo, niente quota fissa o conversione automatica in ore. Budget individuale/gruppo e costo/effetti del riposo aperti (AS-Q01/02); nessun recupero automatico. |
 | A08 | Approvata | Nuclei standard/avanzato/superiore necessari per rispettivi modelli di sfera; non fabbricabili e mai Foraging casuale. Recupero di nucleo integro da sfera vuota; sfere specializzate da nucleo/sfera compatibile. |
 | A09 | Approvata / regolamento | Ritirare MED-008 e MED-009; Radicenergia → fino a 4 Rimedi (Corebook p.120); aggiungere alternative da reagenti. Effetti item invariati; critico con margine >=3 è regolamento p.35, non house rule. |
 | A10 | Approvata | Risoluzione immediata: niente lavorazioni incomplete, recupero lavori, prenotazioni persistenti di ingredienti o completamento con 1 UT extra. |
-| A11 | Approvata | Risorse comuni dal profilo, rare soltanto per famiglia abilitata dal Master, oggetti speciali/narrativi loot fisso; eventuale indizio narrativo manuale senza nuovo motore. |
+| A11 | Approvata | Risorse comuni dal profilo, rare soltanto per famiglia abilitata dal Master, oggetti speciali/narrativi loot fisso con approvazione Master E18 per ciascuna raccolta; eventuale indizio narrativo manuale senza nuovo motore. |
 | A12 | Approvata | Cucina semplificata: resa fissa per lotto, no duplicazione effetti bacche, no scadenze/conservazione/deterioramento automatico. Master può modificare inventario con strumenti esistenti. |
 | A13 | Approvata | Nessuna fonte produttiva periodica o automatica, niente orti/produzione/rifornimenti programmati come feature. |
+| A14 | Approvata — AS-01/02 | Raccolta fisica Luoghi/POI separata: E18 richiede autorizzazione esplicita Master per ogni raccolta, nessun trasferimento prima; nessun costo UT implicito. Foraging non passa dalla coda E18; approvazione solo se prescritta dalla propria policy. |
+| A15 | Approvata — AS-03/04 | Un solo menu Attività Secondarie, disponibile nel momento dedicato: Crafting (cucina inclusa), Foraging, Riparazioni, Riposo Extra, Allenamento Pokémon. Budget UT condiviso fra le cinque attività, nessun nuovo inventario/orologio/progressione. |
 | P01 | Proposta | Sei specializzazioni e tre livelli; mapping dettagliato e capacità cooling; costo/potenziamenti non inclusi. |
 | P02 | Proposta | Estrazione e riciclo 1–4 UT, formule INS+science / INS+alert, tempo +0/+1/+2/+2 e 1 D10/UT; quantità e rarità da playtest. |
 | P03 | Proposta | Capacità aggregata luogo 4/8/16/32 UT o illimitata, consumo individuale anche in fallimento; eventuale ripristino manuale Master, niente rigenerazione programmata. |
 | P04 | Proposta | Ricerca mirata con whitelist effettiva dopo filtro rare, soglia e fascia; niente bypass della rarità. |
 | P05 | Proposta | Bonus di campagna per moduli/Pokémon/attrezzi, non cumulabilità; confermare con domini competenti. |
 | P06 | Proposta | Soglie fallback esplicite solo non alimentari; consumo in fallimento per ricetta, riciclo distrugge sorgente, un batch per operazione; automatico usa soglia base senza successi fittizi. |
-| P07 | Proposta | Ledger UT separato dal clock, giornata canonica, durata parallela max e capacità somma individuale; implementazione minima, senza nuova agenda obbligatoria. |
+| P07 | Proposta | Ledger di proprietà Attività Secondarie, separato dal clock. Proposta 8 UT per PG/giorno, finestra Master aperta/chiusa, nessun planner obbligatorio. Scelta individuale/gruppo, parallelismo, eccezioni e finestra da chiudere AS-Q01; capacità locale distinta dal budget. |
 | P08 | Proposta | Mapping 3 nuovi slug nuclei, quantità/costi e UT delle sfere, resa fissa alimentare, classificazione famiglie rare e ricette auto/situazionali/obbligatorie come fixture v2.2. |
 | Q01 | Aperta — gate | CF-INT-01 / D04: POI/posizione/accesso e identità fisica Entità; niente FK autonoma finché contratto non chiuso. |
-| Q02 | Aperta — gate | CF-INT-02: mapping ledger con giornata canonica, clock nullo, revisione e cambio giorno; 6/8 UT di TEC-006, TEC-007, ART-012 da convalidare. |
+| Q02 | Aperta — gate | CF-INT-02 / AS-Q01/02/06: contratto ledger Attività Secondarie con giorno canonico, scope, finestra, clock nullo, revisione e cambio giorno; 6/8 UT di TEC-006, TEC-007, ART-012 da convalidare. |
 | Q03 | Aperta — gate | CF-INT-03 / D07/D09: audit completo lock order, factory inventario e sync stale, migrazione legacy loot coordinata. |
 | Q04 | Aperta — gate | CF-INT-04 / D05: presenza narrativa e battaglia; nessuna attività dei partecipanti in battaglia attiva/sospesa nella prima versione. |
 | Q05 | Aperta — gate | CF-INT-05: bonus per slot reali, nessuna nuova sinergia, convalida policy moduli. |
@@ -34,3 +36,6 @@ Rif. [regia](../coordination/README.md). Decisioni del 6 dicembre 2026 dopo conf
 | Q08 | Aperta — UX | Autorizzazione Master/manuale, pericolo, postazioni portatili non mappate, accesso mobile e integrazione Console. |
 
 Le scelte A10/A12/A13/A06 escludono volutamente le funzionalità proposte nel confronto. Non aggiungerle come prerequisito, tabella o servizio runtime. Per qualsiasi espansione futura serve una richiesta distinta. Il coordinatore risolve sovrapposizioni e gate, senza modificare le decisioni funzionali approvate.
+
+## Raccordi aperti della regia
+AS-Q01 budget/scope/parallelismo/finestra; AS-Q02 riposo extra costo/effetti/residuo; AS-Q03 training costo UT, sessioni e giorno canonico; AS-Q04 riparazioni costo, bersagli, esito Master e addebito; AS-Q05 policy attività e playtest; AS-Q06 concorrenza/coda/fine finestra. Non definire qui le regole degli altri domini. Il training rimane master-only (R00_PREFLIGHT.md corregge INT-08), nessuna inferenza 2 ore = 2 UT. La riparazione di Entità usa tiro oppure minigioco, mai entrambi, conseguenze Master; niente doppio addebito. Queste decisioni non modificano le 126 ricette e 780 slot.

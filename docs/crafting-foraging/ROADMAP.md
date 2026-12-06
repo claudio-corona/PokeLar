@@ -1,8 +1,8 @@
-# Roadmap indicativa
-L'ordine definitivo spetta alla chat Codex: Ordine e Prompt. Non implementare automaticamente dopo la pubblicazione.
-1. Raccogliere pacchetti e verificare contratti cross-domain (Luoghi, Entità, Moduli, Combattimento, Console, inventario e tempo). Chiudere gate D04/D05/D07/D09, Q01–Q06 del registro.
-2. Preflight inventario/dati/tempo; convalidare UT e mapping postazioni, nuclei e compatibilità sfere, profili/mirata e filtro famiglie rare. Piano lock unico; seed 12 materiali + 3 nuclei solo dopo test isolati.
-3. Migrazioni additive e validatori dati. Integrazione con Luoghi (editor/API accesso), postazioni e stato Entità. Test schema/autorizzazioni.
-4. Motore puro craft/foraging: D6/D10/no_roll, outcome immediato, filtro rare, consumo, ledger, receipt; API idempotente/atomica. Possibile sviluppo isolato prima dei prerequisiti, non attivazione.
-5. UI Master e giocatore, Crafting e accesso contestuale Foraging. Test desktop/mobile, regressioni Borsa/MAP/Moduli/Battle/clock. Feature flag se Luoghi non pronta.
-6. Playtest quantità/progressione; economia/costi potenziamento rimandati; niente lavori incompleti, scadenze, fonti produttive, commercio o baratto. Attivazione dopo approvazione della regia, niente deploy automatico.
+# Roadmap indicativa — v2.3
+Prevale [MASTER_ROADMAP.md](../coordination/MASTER_ROADMAP.md). R00 preflight non attiva UT; R01–R04 competono ai rispettivi domini. Crafting/Foraging è parte di R05 Attività Secondarie, non un ramo funzionale autonomo. Nessun prompt esecutivo o attivazione da questo dossier.
+1. Chiudere prerequisiti pertinenti (Luoghi R03/E18, Entità/Moduli R04, skill/training, inventario/clock, combattimento), R00 preflight e gate CF-Q01–08, AS-Q01–06. Non bloccare R01 su dettagli R05.
+2. Fondazione R05 unica: menu Attività Secondarie, ledger UT e finestra autorizzata, preview/receipt, autorizzazioni e concorrenza condivise. Scope e costi da confermare; no planner obbligatorio. Nessuna modifica clock o duplicazione inventario/progressione.
+3. Adattatori CF: preflight catalogo e seed 12 materiali + 3 nuclei solo dopo test isolati; schema capacità postazioni e profili, accesso/presenza da Luoghi, operatività da Entità; D6/D10/no_roll, esito immediato, filtro rare, consumo/output atomici via ledger condiviso. Possibile motore puro isolato prima dei prerequisiti, non attivazione.
+4. UI Crafting (cucina inclusa) e Foraging dentro Attività Secondarie, eventuali scorciatoie autorizzate. E18 raccolta fisica separata e sempre approvata Master. Test desktop/mobile, regressioni Borsa/MAP/Moduli/Battle/clock.
+5. R05 integra Riparazioni con Entità, Riposo Extra e Allenamento Pokémon con le regole AS-Q02–04 approvate dalla regia; preservare training master-only, niente costo dedotto da ore, niente doppio tiro/costo riparazioni. Nessun percorso parziale con bypass.
+6. Playtest quantità/progressione; economia/costi potenziamento rimandati; niente lavori incompleti, scadenze, produzione periodica, commercio o baratto. Attivazione dopo review e collaudo, niente deploy automatico.
