@@ -6,6 +6,9 @@ Branch di raccolta: docs/implementation-plans, derivato da docs/combat-rework.
 Baseline audit: main 3d1639b76ff0a2d1e677357e7620b6295a6f3456.
 Questo ramo raccoglie specifiche, fixture sintetiche e prototipi isolati sotto docs/. NON è un ramo di produzione. Non eseguire SQL, non modificare runtime o workflow, non fare merge/deploy. Il repository è pubblico: vietati credenziali, dump reali, dati personali, spoiler di campagna, media riservati e materiale non autorizzato.
 
+## R00 — preflight in corso
+Specifiche e audit statico: [R00_PREFLIGHT.md](R00_PREFLIGHT.md). Handoff operativo: [R00_PROMPT_CODEX.md](R00_PROMPT_CODEX.md). Proposta ramo runtime unico work/r00-r01, creato da Codex se assente. R00 non ancora collaudato: nessuna patch runtime, nessun DB, nessun merge/deploy. Correzione INT-08: training esistente master-only, da preservare nella futura integrazione UT.
+
 ## Registro dei pacchetti
 | Percorso | Stato alla revisione |
 |---|---|
