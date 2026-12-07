@@ -1,5 +1,5 @@
-# Entità — specifica funzionale v0.3
-6 dicembre 2026. **Approvato** = decisione esplicita nella chat; **proposta** = da confermare; **aperto** = non deciso. Non è uno schema DB/API.
+# Entità — specifica funzionale v0.4
+7 dicembre 2026. **Approvato** = decisione esplicita nella chat; **proposta** = da confermare; **aperto** = non deciso. Non è uno schema DB/API.
 
 ## A. Baseline approvata
 1. Unica applicazione PokéLar: Luoghi → Luogo/POI → singola Entità → schermata specifica (eventualmente minigioco). Console Master come regia, PHP e MariaDB esistenti; Terminale-Silph come sorgente selettiva di funzionalità, non seconda app. Poche categorie, proprietà e interazioni. Complessità nel singolo minigioco o macchinario, non nel framework.
@@ -31,7 +31,7 @@
 Operazioni proposte: crea/modifica/duplica modello, elimina se non referenziato; crea istanza da modello; duplica istanza; salva configurazione di istanza come modello. Approvato: modello obbligatorio (creabile contestualmente), copia iniziale e indipendenza senza propagazione dinamica; duplicazione di configurazione con stato iniziale. Nessun versionamento obbligatorio. Mai copiare implicitamente segreti, autorizzazioni personali, tentativi, sessioni o ricompense riscosse. Confermare i contenuti specifici da duplicare.
 
 ## C. D02 — interazioni (proposta di dettaglio)
-Configurazione minima: tipo, modalità (semplice/prova/minigioco), eventuali requisiti (modulo, oggetto, condizione pertinente), configurazione del minigioco se presente, risultato di successo/fallimento, ripetibilità. Nessun editor di script. Requisiti verificati server-side usando domini esistenti. Esempi di effetti da validare: aprire/sbloccare, modificare uno stato pertinente, mostrare informazioni, acquisire un documento tramite ARCHIVE, acquisire un oggetto tramite inventario. Non fissare ancora un catalogo di effetti, sequenze o timer. Il Master interviene sempre per applicare le conseguenze: successo/fallimento rilevato dal minigioco non produce da solo mutazioni operative, ricompense o sblocchi. Il flusso di conferma e la regia restano da progettare; non introdurre un'attesa per la semplice lettura di contenuti già autorizzati senza conseguenze, salvo diversa decisione.
+Configurazione minima: tipo, modalità (semplice/prova/minigioco), eventuali requisiti (modulo, oggetto, condizione pertinente), configurazione del minigioco se presente, risultato di successo/fallimento, ripetibilità. Nessun editor di script. Requisiti verificati server-side usando domini esistenti. Esempi di effetti da validare: aprire/sbloccare, modificare uno stato pertinente, mostrare informazioni, acquisire un documento tramite ARCHIVE, acquisire un oggetto tramite inventario. Q11–Q12 approvano conseguenze su più entità e sequenze interne, controlli timer e regia; catalogo effetti e formato tecnico da definire, nessuna propagazione automatica. Il Master interviene sempre per applicare le conseguenze: successo/fallimento rilevato dal minigioco non produce da solo mutazioni operative, ricompense o sblocchi. La regia recupera i controlli esistenti (Q12); il flusso tecnico di conferma resta da definire. La semplice lettura di contenuti già autorizzati senza conseguenze non richiede una nuova conferma a ogni click (Q07).
 
 ## D. Sei decisioni approvate (6 dicembre 2026)
 | ID | Questione | Decisione |
@@ -44,7 +44,21 @@ Configurazione minima: tipo, modalità (semplice/prova/minigioco), eventuali req
 | ENT-Q06 | Conseguenze | Il Master interviene sempre per applicare le conseguenze. Nessuna mutazione automatica del mondo dal risultato del minigioco. |
 
 ## D.1 Selezione minigiochi approvata
-Mantenere 12 dei 13 tipi storici. Escludere soltanto A. Connessione dei nodi (node_connection). Non eliminare rotating_circuits o energy_circuit. L'utente riferisce di aver sistemato gli editor macchinari/circuiti nel sorgente; verificare la revisione aggiornata dopo il nuovo push. Non è approvazione del porting tecnico.
+Mantenere 12 dei 13 tipi storici. Escludere soltanto A. Connessione dei nodi (node_connection). Non eliminare rotating_circuits o energy_circuit. Gli editor macchinari/circuiti sono stati verificati staticamente nell'audit incrementale del commit 859f63e797f38d76a50d822fafdb5b042fc638cd; il collaudo runtime resta da fare. Non è approvazione del porting tecnico.
 
-## E. Ancora da progettare
-Dettaglio minigiochi (difficoltà, validazione e porting; selezione già approvata), terminali (accessi, documenti, rivelazioni), macchinari (controlli, circuiti, guasti), componenti/consumo, stati porta e operatività per Crafting, eventuali collegamenti tra entità, effetti, regia, contratti finali. Nessun SQL, API, editor o minigioco definitivo approvato. Vedi FUNZIONI_ENTITA.md.
+## D.2 Ulteriori sei decisioni approvate (7 dicembre 2026)
+Conferma esplicita dell'utente: Q07, Q08, Q09, Q10, Q11, Q12 tutte approvate; nessuna da rivedere.
+
+| ID | Questione | Decisione |
+|---|---|---|
+| ENT-Q07 | Terminali | Mantenere otto temi e nove modalità di accesso del sorgente, integrate con Modulo Nero e inventario reale. Consultazione già autorizzata senza nuova conferma per ogni click; nuovi sblocchi e conseguenze Master. |
+| ENT-Q08 | Documenti | Master configura per documento nascosto, protetto, consultabile e acquisibile (lettura e possibilità di copia distinte). Riuso ARCHIVE, nessun secondo archivio; copia richiesta/autorizzata, non premio automatico. |
+| ENT-Q09 | Rivelazioni | Mantenere tutte le sette modalità, durata e replay configurabili dal Master, scadenza verificata server. |
+| ENT-Q10 | Componenti | Solo inventario reale; inserimenti provvisori nel tentativo, Master decide consumo/installazione definitiva/restituzione. Nessun inventario parallelo. |
+| ENT-Q11 | Collegamenti | Più conseguenze anche su entità differenti, predisposte e applicate esplicitamente dal Master; niente automazioni autonome o rete globale complessa. |
+| ENT-Q12 | Regia e sequenze | Recuperare timer, suggerimenti, messaggi, esiti forzati, reset, sblocchi, allarmi, blackout, guasti simulati, audio e sequenze di più minigiochi/interazioni nella Console Master esistente. |
+
+Dettagli e limiti: [TERMINALI_MACCHINARI.md](TERMINALI_MACCHINARI.md).
+
+## E. Gate tecnici rimanenti
+Tutte le 12 decisioni funzionali principali sono approvate. Restano porting/validazione/difficoltà, formato dei parametri e delle sequenze, catalogo effetti e compatibilità item, stati porta e operatività Crafting, contratti POI/ACL/moduli/inventario/ARCHIVE/regia, lock, replay e test runtime. Nessun DDL, API o rilascio approvato da questa conferma. Vedi FUNZIONI_ENTITA.md e CONTRATTO_REGIA_DATI.md.

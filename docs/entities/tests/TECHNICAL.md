@@ -16,9 +16,9 @@ Eseguire da checkout: node docs/entities/tests/run-technical.mjs (Node moderno, 
 | R04-T10 | Revoca accesso/presenza, cambio revisione, due PG, battaglia | rifiuto/stale gestiti, no deadlock/doppio consumo |
 | R04-T11 | Lettura/archiviazione/ACL per documento, URL diretto, titoli nascosti, NERO | nessuna fuga, copia solo autorizzata |
 | R04-T12 | Reveal, scadenza, replay, perdita alimentazione | backend blocca nuove letture; nessuna cancellazione non approvata |
-| R04-T13 | Modelli/istanze duplicate con note/credenziali | stato iniziale, niente storico/permessi/segretto implicito |
+| R04-T13 | Modelli/istanze duplicate con note/credenziali | stato iniziale, niente storico/permessi/segreto implicito |
 | R04-T14 | POI, porta, postazione, UT, clock, loot E18 | stato unico e autorizzazione, niente doppio tiro/UT/clock |
 | R04-T15 | UI desktop/mobile, due dispositivi, touch e tastiera | preservare stili e interazione, regressioni dei moduli e ARCHIVE |
 | R04-T16 | PHP syntax, build/lint, DB isolato fresh/upgrade, re-run migrazione | esiti registrati prima di release; nessun deploy implicito |
 
-Dipendenze Q07–Q12 ancora aperte; i test relativi sono candidati. Test originali del Terminale-Silph e PokéLar non eseguiti. Per circuiti multi-source, cicli, energia esatta e tempi, completare specifica prima del porting. Per prove statiche e modelli non utilizzare ID fixture come reali. 
+Q07–Q12 approvate il 7 dicembre 2026; i test runtime restano da eseguire. La conferma non cambia l'esito dei 67 controlli isolati, non rieseguiti in v0.4. Test originali del Terminale-Silph e PokéLar non eseguiti. Per circuiti multi-source, cicli, energia esatta e tempi, completare specifica prima del porting. Per prove statiche e modelli non utilizzare ID fixture come reali. 

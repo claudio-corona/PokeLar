@@ -22,12 +22,12 @@
           "puzzleType": "cipher_decode"
         }
       ],
-      "proposalGates": [
+      "documents": [],
+      "approvedDecisionRefs": [
         "Q07",
         "Q08",
         "Q09"
-      ],
-      "documents": []
+      ]
     },
     {
       "id": "demo-machine",
@@ -48,7 +48,7 @@
           "puzzleType": "energy_circuit"
         }
       ],
-      "proposalGates": [
+      "approvedDecisionRefs": [
         "Q10",
         "Q11",
         "Q12"
@@ -102,5 +102,5 @@
       ]
     }
   ],
-  "notes": "Modalità e ID illustrativi, nessun contenuto specifico o credential. Minigioco sostituisce tiro, conseguenze Master. Non rappresenta matrice estesa o config runtime."
+  "notes": "Modalità e ID illustrativi, nessun contenuto specifico o credential. Minigioco sostituisce tiro, conseguenze Master. Non rappresenta matrice estesa o config runtime. Q01–Q12 approvate; configurazioni specifiche qui restano esempi non seed."
 }
