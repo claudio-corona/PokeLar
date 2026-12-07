@@ -32,6 +32,28 @@ jobs:
           node --input-type=module -e 'import fs from "node:fs";const a=JSON.parse(fs.readFileSync("/tmp/r00-npm-audit.json","utf8"));if(a.error){console.log("Audit unavailable:",a.error.code);process.exit(1)};console.log(JSON.stringify(a.metadata?.vulnerabilities));for(const [name,v] of Object.entries(a.vulnerabilities??{})){console.log(JSON.stringify({name,severity:v.severity,isDirect:v.isDirect,range:v.range,fixAvailable:v.fixAvailable,via:v.via.map(x=>typeof x==="string"?x:{title:x.title,url:x.url})}))}'
         continue-on-error: true
       - run: node --experimental-vm-modules tests/r00_location_media.mjs "$PWD"
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Install Chromium fixture
+        run: |
+          python3 -m venv /tmp/r00-browser
+          /tmp/r00-browser/bin/pip install playwright
+          /tmp/r00-browser/bin/python -m playwright install --with-deps chromium
+      - run: /tmp/r00-browser/bin/python tests/r00_pwa_browser.py
+      - run: /tmp/r00-browser/bin/python tests/borsa_medicinali_ui.py
+        env:
+          R00_USE_PLAYWRIGHT_CHROMIUM: '1'
   backend:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -79,6 +101,8 @@ jobs:
               test -z "$(ip route show default)"
               exec runuser -u "$1" -- python3 "$2"
             ' bash "$(id -un)" "tests/${TEST_SUITE}.py"
+          elif [ "$TEST_SUITE" = move_items_v5 ]; then
+            python3 "tests/${TEST_SUITE}.py" all
           else
             python3 "tests/${TEST_SUITE}.py"
           fi

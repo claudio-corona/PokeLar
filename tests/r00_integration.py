@@ -186,6 +186,9 @@ def run(tmp, stack):
     req('/rocket/terminal',status=403); req('/rocket/terminal',selection,status=403)
     assert sql('SELECT COUNT(*) FROM archive_document_assignments WHERE trainer_id=1 AND document_id=1')=='1'
     print('R00 T07: possession/slot, disabled module, assignment replay and preservation')
+    # Two real PDO connections: closeout must wait on trainer before touching
+    # a Pokemon row held by a concurrent inventory/ownership writer.
+    sp.run([*php,str(ROOT/'tests/r00_closeout_concurrency.php'),str(sock)],env=env,check=True)
     # Deliberately incomplete isolated schema: connection alone is not readiness.
     sql('ALTER TABLE locations DROP COLUMN radar_notes')
     incomplete = req('/health')[1]

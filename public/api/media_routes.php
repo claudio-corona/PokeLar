@@ -265,6 +265,11 @@ function pokelar_handle_media_routes(PDO $pdo, array $cfg, string $method, strin
         if (!$row) {
             pokelar_json(404, ['ok' => false, 'error' => 'Asset multimediale non trovato.']);
         }
+        // Preserve the ARCHIVE route boundary even for a missing file.
+        if ($row['asset_type'] === 'archive_doc') {
+            header('Cache-Control: private, no-store');
+            pokelar_json(403,['ok'=>false,'error'=>'Usa la rotta autenticata /api/media/archive per i documenti ARCHIVE.']);
+        }
         // Never expose noncanonical paths or aliases under a weaker asset type.
         $fullPath = pokelar_resolve_safe_upload_path($cfg, (string)$row['storage_path']);
         $base = realpath($cfg['UPLOADS_DIR']);
