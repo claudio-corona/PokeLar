@@ -1,0 +1,11 @@
+PHP 8.4.24 (cli) (built: Jul 31 2026 05:11:11) (NTS)
+v22.16.0
+Version 5.8.3
+No syntax errors detected in php/EnvironmentPolicy.php
+No syntax errors detected in php/FieldInput.php
+No syntax errors detected in tests/php_tests.php
+PHP: 1088 assertions passed
+TS: 1089 assertions passed
+TSX: transpile syntax check passed (no React typecheck/render)
+Field preview: 1296 assertions passed
+FieldEffectPreview TSX: transpile syntax check passed (no React typecheck/render)
