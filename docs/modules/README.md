@@ -8,6 +8,9 @@ Consultare [AGGIORNAMENTO_2026-12-07.md](AGGIORNAMENTO_2026-12-07.md) per audit 
 ## Audit individuale — 7 dicembre 2026, seconda revisione
 Leggere [AUDIT_INDIVIDUALE.md](AUDIT_INDIVIDUALE.md) e [REGRESSION_MODULI.json](REGRESSION_MODULI.json). Decisioni esplicite nuove: Modulo Nero non installato non utilizzabile; DEX in combattimento autorizzato per singolo bersaglio. Prevalgono sulle precedenti questioni aperte relative a queste due policy. R00-04 mantiene la correzione candidata della regia distinta dalla nuova policy; quest'ultima va pianificata prima del rilascio coerente. Audit statico di 16 moduli (12 già in scope + 4 base); fixture e scenari di regressione non eseguiti end-to-end. Nessuna espansione delle sinergie.
 
+## STATUS e ACCESS — estensione approvata il 7 dicembre 2026
+Leggere [STATUS_ACCESS.md](STATUS_ACCESS.md). Nuovi requisiti: batteria PG decrescente col tempo narrativo, regolabile dal Master per PG; ACCESS preinstallato sempre presente nel pannello individuale, livello di sicurezza 1–3. Sostituiscono le precedenti note di batteria puramente decorativa e ACCESS privo di livello individuale. Consumo candidato 8 punti percentuali/fase, carica iniziale 100%, livello iniziale ACCESS 1 e comportamento a zero ancora proposte, non valori approvati. Prototipo device_rules.php con 33 controlli isolati superati. Nessuna patch runtime.
+
 ## Decisioni approvate dal committente
 - Conservare l'interfaccia Console Master Moduli/Sinergie/Dispositivi PG/Operazioni approvata graficamente (c883cd4).
 - Prima collegare i moduli esistenti alle entità e ai luoghi; sospendere l'espansione delle sinergie. Non costruire un simulatore completo di sensori, né moltiplicare le categorie, i campi obbligatori o le prove.
