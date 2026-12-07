@@ -1,7 +1,7 @@
 # PokéLar — Regia delle implementazioni
 Versione 0.4 · 7 dicembre 2026
 
-**Aggiornamento:** leggere [DECISIONS.md](DECISIONS.md) (decisioni approvate e questioni aperte) e [MASTER_ROADMAP.md](MASTER_ROADMAP.md) (revisione incrociata e sequenza proposta). Questi due documenti prevalgono sulle proposte anteriori incompatibili. Snapshot dei pacchetti revisionati: 1e377714b0206ca3d3c5a5fa9818447856cca269.
+**Aggiornamento:** leggere [DECISIONS.md](DECISIONS.md) (decisioni approvate e questioni aperte) e [MASTER_ROADMAP.md](MASTER_ROADMAP.md) (revisione incrociata e sequenza proposta). Questi due documenti prevalgono sulle proposte anteriori incompatibili. Snapshot dei pacchetti revisionati: 6a70c0dd17327a88780b72dcfa7f9b4aa045a4e6.
 Branch di raccolta: docs/implementation-plans, derivato da docs/combat-rework.
 Baseline audit: main 3d1639b76ff0a2d1e677357e7620b6295a6f3456.
 Questo ramo raccoglie specifiche, fixture sintetiche e prototipi isolati sotto docs/. NON è un ramo di produzione. Non eseguire SQL, non modificare runtime o workflow, non fare merge/deploy. Il repository è pubblico: vietati credenziali, dump reali, dati personali, spoiler di campagna, media riservati e materiale non autorizzato.
@@ -24,6 +24,9 @@ Specifiche e audit statico: [R00_PREFLIGHT.md](R00_PREFLIGHT.md). Handoff operat
 ## Verifica delle fasi R00–R06
 [PHASE_REVIEW_2026-12-07.md](PHASE_REVIEW_2026-12-07.md): 14 comandi locali rieseguiti con esito positivo, 251 nuove asserzioni AS in JS, regola training verificata sul manuale, gate e dipendenze per ogni fase, proposta B3 NERO e DEX per target in R01. Nessun collaudo DB/browser/build, nessun runtime pubblicato. Prevalgono decisioni aggiornate R04/R05 rispetto alle ipotesi storiche.
 
+## Aggiornamento MOD-19/20
+[DEVICE_REVIEW_2026-12-07.md](DEVICE_REVIEW_2026-12-07.md): batteria PG con rate configurabile Master nel menu Campagna, ACCESS preinstallato LV1–3 fuori slot; 33 test originali e 70.700 controlli di saturazione rieseguiti localmente. Proposta sottofase R04 dispositivo, gate Tempo/writer/ACL; valori iniziali e comportamento a 0 da confermare. Nessuna patch runtime.
+
 ## Registro dei pacchetti
 | Percorso | Stato alla revisione |
 |---|---|
@@ -31,7 +34,7 @@ Specifiche e audit statico: [R00_PREFLIGHT.md](R00_PREFLIGHT.md). Handoff operat
 | docs/crafting-foraging/ | presente, AS v3.0, 126 ricette attive; AS01–AS13 approvate, 251 assert nuovo riferimento verificati; raccordi tecnici residui |
 | docs/luoghi/ | presente, v1.2 + G1–G4, 24 decisioni; prototipi v0.4 testati offline |
 | docs/entities/ | presente, v0.4, Q01–Q12 approvate; 67 controlli tecnici isolati superati |
-| docs/modules/ | presente, audit individuale, NERO slot e DEX mirato approvati; 51 nuovi scenari pianificati |
+| docs/modules/ | presente, audit individuale, NERO slot, DEX mirato e MOD-19/20 approvati; 51 MI +21 BA/AC pianificati |
 | docs/synergies/ | presente, nuove sinergie rinviate |
 | docs/master-console/ | presente, MC01–09 + gate SILPH, MC07/09 presentazione condivisa, MC08 v2 rimozione parametro |
 
