@@ -1,7 +1,7 @@
 # PokéLar — Regia delle implementazioni
-Versione 0.5 · 7 dicembre 2026
+Versione 0.6 · 7 dicembre 2026
 
-**Aggiornamento:** leggere [DECISIONS.md](DECISIONS.md) (decisioni approvate e questioni aperte) e [MASTER_ROADMAP.md](MASTER_ROADMAP.md) (revisione incrociata e sequenza proposta). Questi due documenti prevalgono sulle proposte anteriori incompatibili. Snapshot dei pacchetti revisionati: d56b1efc5fd88f3efc12b935f63c244360debcd4.
+**Aggiornamento:** leggere [DECISIONS.md](DECISIONS.md) (decisioni approvate e questioni aperte) e [MASTER_ROADMAP.md](MASTER_ROADMAP.md) (revisione incrociata e sequenza proposta). Questi due documenti prevalgono sulle proposte anteriori incompatibili. Snapshot dei pacchetti revisionati: 94dfa4aecd71e7635e962e3168f48bcc3ba78c6b.
 Branch di raccolta: docs/implementation-plans, derivato da docs/combat-rework.
 Baseline audit: main 3d1639b76ff0a2d1e677357e7620b6295a6f3456.
 Questo ramo raccoglie specifiche, fixture sintetiche e prototipi isolati sotto docs/. NON è un ramo di produzione. Non eseguire SQL, non modificare runtime o workflow, non fare merge/deploy. Il repository è pubblico: vietati credenziali, dump reali, dati personali, spoiler di campagna, media riservati e materiale non autorizzato.
@@ -30,14 +30,18 @@ Specifiche e audit statico: [R00_PREFLIGHT.md](R00_PREFLIGHT.md). Handoff operat
 ## Delta MOD-19 e AS v3.1
 [DEVICE_TRAINING_DELTA_2026-12-07.md](DEVICE_TRAINING_DELTA_2026-12-07.md): batteria 100% iniziale, 0% spegne il PokéLar (non l'app), ricarica relativa multi-PG nel menu Campagna; AS14/15 recupero Will e scarto sessioni test senza azzerare altri dati. 974 assert AS verificati in JS, 63 scenari AS e 25 BA/AC pianificati, nessuna migrazione o collaudo runtime. Prevale sui rapporti precedenti incompatibili. Macro-roadmap invariata.
 
+## Consolidamento CAM, Distribuzione e M1–8
+[REVIEW_CAM_DISTRIBUTION_M1_M8.md](REVIEW_CAM_DISTRIBUTION_M1_M8.md): 21 CAM, 16 H e 8 M approvate. Fondazione predisposta multicampagna con una sola operativa; proposta fase CAM dopo R00, preferibilmente prima R01, comunque prima nuovi schemi R03–05, da approvare. Distribuzione sesta categoria Entità e servizio R04-Dist; M6 grant DEX per tutta la lotta, M8 risposte attuali preservate. 40 CAM scenari pianificati, 171+77 assert Distribuzione riportati, non rieseguiti in questa revisione. Nessun runtime/SQL/deploy. Prevale sui rapporti anteriori incompatibili.
+
 ## Registro dei pacchetti
 | Percorso | Stato alla revisione |
 |---|---|
+| docs/campaigns/ | v0.3, CAM-Q01–21 approvate, 46 definizioni censite, 40 scenari pianificati; fondazione e migrazione da validare |
 | docs/combat-rework/ | presente, livello 3, COM-01–30 (04/11 escluse, 25 differita), test isolati |
 | docs/crafting-foraging/ | presente, AS v3.1, 126 ricette attive; AS01–AS15 approvate, 974 assert verificati; cutover training selettivo e raccordi tecnici |
-| docs/luoghi/ | presente, v1.2 + G1–G4, 24 decisioni; prototipi v0.4 testati offline |
-| docs/entities/ | presente, v0.4, Q01–Q12 approvate; 67 controlli tecnici isolati superati |
-| docs/modules/ | presente, audit individuale, NERO slot, DEX mirato e MOD-19/20 approvati; 51 MI +25 BA/AC pianificati; spegnimento 0% e delta multiplo approvati |
+| docs/luoghi/ | presente, v1.2 + G1–G4, 24 decisioni, H1–16 Distribuzione; prototipi v0.4 e Distribuzione v0.1/v0.2 |
+| docs/entities/ | presente, v0.4, Q01–Q12 approvate + estensione H1 sesta categoria; 67 controlli tecnici isolati superati |
+| docs/modules/ | presente, audit individuale, NERO slot, DEX mirato e MOD-19/20 approvati; M1–M8 approvate, 29 BA/AC pianificati, DEX intera lotta, CAMERA ARCHIVE, risposte conservate |
 | docs/synergies/ | presente, nuove sinergie rinviate |
 | docs/master-console/ | presente, MC01–09 + gate SILPH, MC07/09 presentazione condivisa, MC08 v2 rimozione parametro |
 
