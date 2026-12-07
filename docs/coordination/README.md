@@ -103,3 +103,6 @@ ZIP: 17 file (16 elencati nel manifest), 16 hash corretti; 126 recipe_id univoci
 
 ## R00 avviata — esecuzione 01
 [Registro R00](R00_EXECUTION_01.md) e [diagramma dipendenze](EXECUTION_DEPENDENCIES.md). Ramo `work/r00-r01`, commit applicativo `1c238453c5c93eecbc575b75fce7315db33bd424`: B1/B2/B3/C1 committati, 34 test NERO; C2/D0/D1 candidato cumulativo verificato localmente, non committato; R00-E e DB/HTTP/browser/lock completi ancora aperti. R00 in implementazione, nessun merge/deploy. Per proseguire usare SHA runtime verificato, non ricreare o resettare ramo e non riapplicare le patch già presenti.
+
+## R00 — esecuzione 02 (stato corrente)
+[Registro R00-02](R00_EXECUTION_02.md): D0/D1/C2 committati, E sanitizzazione parziale; runtime `7940abdd2df9e5aaf42606f14c46d4614a7d3650` (6 commit da main). Workflow CI isolato senza deploy in coda, gate R00 ancora aperto. Questo aggiornamento prevale sugli stati storici precedenti. Nessuna autorizzazione a CAM, merge o deploy.
