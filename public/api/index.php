@@ -675,23 +675,32 @@ if ($method === 'POST' && $route === '/trainers/me/inventory/adjust') {
     if (!in_array($sec, ['BORSA', 'HEALING', 'TASCA'], true)) {
         $sec = 'BORSA';
     }
-    $maxSlot = $pdo->prepare('SELECT COALESCE(MAX(slot_index), 0) + 1 FROM trainer_inventory WHERE trainer_id = ? AND section = ?');
-    $maxSlot->execute([$tid, $sec]);
-    $slotIdx = (int) $maxSlot->fetchColumn();
-    $pdo->prepare(
-        'INSERT INTO trainer_inventory (trainer_id, section, slot_index, item_name, category, description, quantity, max_uses, used_count, units_json, image_url)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-    )->execute([
-        $tid, $sec, $slotIdx, $name,
-        (string) ($b['category'] ?? 'Strumento Base'),
-        (string) ($b['description'] ?? ''),
-        max(1, (int) ($b['quantity'] ?? 1)),
-        isset($b['maxUses']) ? (int) $b['maxUses'] : null,
-        (int) ($b['usedCount'] ?? 0),
-        pokelar_json_encode_nullable($b['units'] ?? null),
-        $b['imageUrl'] ?? null,
-    ]);
-    pokelar_json(201, ['ok' => true, 'dbId' => (int) $pdo->lastInsertId()]);
+    $pdo->beginTransaction();
+    try {
+        pokelar_lock_trainer_inventory($pdo, $tid);
+        $maxSlot = $pdo->prepare('SELECT COALESCE(MAX(slot_index), 0) + 1 FROM trainer_inventory WHERE trainer_id = ? AND section = ?');
+        $maxSlot->execute([$tid, $sec]);
+        $slotIdx = (int) $maxSlot->fetchColumn();
+        $pdo->prepare(
+            'INSERT INTO trainer_inventory (trainer_id, section, slot_index, item_name, category, description, quantity, max_uses, used_count, units_json, image_url)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        )->execute([
+            $tid, $sec, $slotIdx, $name,
+            (string) ($b['category'] ?? 'Strumento Base'),
+            (string) ($b['description'] ?? ''),
+            max(1, (int) ($b['quantity'] ?? 1)),
+            isset($b['maxUses']) ? (int) $b['maxUses'] : null,
+            (int) ($b['usedCount'] ?? 0),
+            pokelar_json_encode_nullable($b['units'] ?? null),
+            $b['imageUrl'] ?? null,
+        ]);
+        $newId = (int) $pdo->lastInsertId();
+        $pdo->commit();
+    } catch (Throwable $error) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $error;
+    }
+    pokelar_json(201, ['ok' => true, 'dbId' => $newId]);
 }
 
 // POST /api/trainers/me/pokedex

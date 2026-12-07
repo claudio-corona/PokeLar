@@ -845,38 +845,46 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
         if (!in_array($sec, ['BORSA', 'HEALING', 'TASCA'], true)) {
             $sec = 'BORSA';
         }
-        $maxSlotSt = $pdo->prepare('SELECT COALESCE(MAX(slot_index), 0) + 1 FROM trainer_inventory WHERE trainer_id = ? AND section = ?');
-        $maxSlotSt->execute([$tid, $sec]);
-        $slotIndex = isset($body['slotIndex']) && (int) $body['slotIndex'] > 0
-            ? (int) $body['slotIndex']
-            : (int) $maxSlotSt->fetchColumn();
+        $pdo->beginTransaction();
+        try {
+            pokelar_lock_trainer_inventory($pdo, $tid);
+            $maxSlotSt = $pdo->prepare('SELECT COALESCE(MAX(slot_index), 0) + 1 FROM trainer_inventory WHERE trainer_id = ? AND section = ?');
+            $maxSlotSt->execute([$tid, $sec]);
+            $slotIndex = isset($body['slotIndex']) && (int) $body['slotIndex'] > 0
+                ? (int) $body['slotIndex']
+                : (int) $maxSlotSt->fetchColumn();
 
-        $itemId = isset($body['itemId']) && is_numeric($body['itemId']) ? (int) $body['itemId'] : null;
-        $fi = $pdo->prepare('SELECT id, name, category, description, image_url, default_max_uses FROM items WHERE id = ? OR LOWER(name) = LOWER(?) ORDER BY id = ? DESC LIMIT 1');
-        $fi->execute([$itemId, $itemName, $itemId]);
-        $foundItem = $fi->fetch() ?: [];
-        $itemId = isset($foundItem['id']) ? (int) $foundItem['id'] : null;
+            $itemId = isset($body['itemId']) && is_numeric($body['itemId']) ? (int) $body['itemId'] : null;
+            $fi = $pdo->prepare('SELECT id, name, category, description, image_url, default_max_uses FROM items WHERE id = ? OR LOWER(name) = LOWER(?) ORDER BY id = ? DESC LIMIT 1');
+            $fi->execute([$itemId, $itemName, $itemId]);
+            $foundItem = $fi->fetch() ?: [];
+            $itemId = isset($foundItem['id']) ? (int) $foundItem['id'] : null;
 
-        $ins = $pdo->prepare(
-            'INSERT INTO trainer_inventory (trainer_id, item_id, section, slot_index, item_name, category, description, quantity, max_uses, used_count, units_json, image_url)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-        );
-        $ins->execute([
-            $tid,
-            $itemId,
-            $sec,
-            $slotIndex,
-            $itemName,
-            $body['category'] ?? $foundItem['category'] ?? 'Strumento Base',
-            $body['description'] ?? $foundItem['description'] ?? '',
-            max(0, (int) ($body['quantity'] ?? 1)),
-            isset($body['maxUses']) && $body['maxUses'] !== '' ? (int) $body['maxUses'] : ($foundItem['default_max_uses'] ?? null),
-            max(0, (int) ($body['usedCount'] ?? 0)),
-            pokelar_json_encode_nullable($body['units'] ?? null),
-            $body['imageUrl'] ?? $foundItem['image_url'] ?? null,
-        ]);
-        $invId = (int) $pdo->lastInsertId();
-        pokelar_log_operation($pdo, $actor, 'add_trainer_inventory', 'trainer_inventory', (string) $invId, ['trainerId' => $tid, 'itemName' => $itemName]);
+            $ins = $pdo->prepare(
+                'INSERT INTO trainer_inventory (trainer_id, item_id, section, slot_index, item_name, category, description, quantity, max_uses, used_count, units_json, image_url)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            );
+            $ins->execute([
+                $tid,
+                $itemId,
+                $sec,
+                $slotIndex,
+                $itemName,
+                $body['category'] ?? $foundItem['category'] ?? 'Strumento Base',
+                $body['description'] ?? $foundItem['description'] ?? '',
+                max(0, (int) ($body['quantity'] ?? 1)),
+                isset($body['maxUses']) && $body['maxUses'] !== '' ? (int) $body['maxUses'] : ($foundItem['default_max_uses'] ?? null),
+                max(0, (int) ($body['usedCount'] ?? 0)),
+                pokelar_json_encode_nullable($body['units'] ?? null),
+                $body['imageUrl'] ?? $foundItem['image_url'] ?? null,
+            ]);
+            $invId = (int) $pdo->lastInsertId();
+            pokelar_log_operation($pdo, $actor, 'add_trainer_inventory', 'trainer_inventory', (string) $invId, ['trainerId' => $tid, 'itemName' => $itemName]);
+            $pdo->commit();
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $error;
+        }
         pokelar_json(201, ['ok' => true, 'inventoryId' => $invId, 'trainer' => pokelar_fetch_trainer_bundle($pdo, $tid, true)]);
     }
 
@@ -1002,7 +1010,9 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
         }
         $pdo->beginTransaction();
         try {
-            pokelar_lock_trainer_inventory($pdo,(int)$row['trainer_id']);
+            $owners = array_values(array_unique([(int)$row['trainer_id'], $targetTrainerId]));
+            sort($owners, SORT_NUMERIC);
+            foreach ($owners as $owner) pokelar_lock_trainer_inventory($pdo, $owner);
             $locked = $pdo->prepare('SELECT * FROM trainer_inventory WHERE id=? AND trainer_id=? FOR UPDATE');
             $locked->execute([$invId,(int)$row['trainer_id']]);
             $row = $locked->fetch();
