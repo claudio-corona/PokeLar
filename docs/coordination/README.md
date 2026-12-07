@@ -1,10 +1,13 @@
 # PokéLar — Regia delle implementazioni
-Versione 0.6 · 7 dicembre 2026
+Versione 1.0 · 7 dicembre 2026
 
-**Aggiornamento:** leggere [DECISIONS.md](DECISIONS.md) (decisioni approvate e questioni aperte) e [MASTER_ROADMAP.md](MASTER_ROADMAP.md) (revisione incrociata e sequenza proposta). Questi due documenti prevalgono sulle proposte anteriori incompatibili. Snapshot dei pacchetti revisionati: 94dfa4aecd71e7635e962e3168f48bcc3ba78c6b.
+**Aggiornamento:** leggere [DECISIONS.md](DECISIONS.md) (decisioni approvate e questioni aperte) e [MASTER_ROADMAP.md](MASTER_ROADMAP.md) (revisione incrociata e sequenza proposta). Questi due documenti prevalgono sulle proposte anteriori incompatibili. Snapshot dei pacchetti revisionati e congelati: ddec7d2b8918e47f374749181d0d6bc0e508890a.
 Branch di raccolta: docs/implementation-plans, derivato da docs/combat-rework.
 Baseline audit: main 3d1639b76ff0a2d1e677357e7620b6295a6f3456.
 Questo ramo raccoglie specifiche, fixture sintetiche e prototipi isolati sotto docs/. NON è un ramo di produzione. Non eseguire SQL, non modificare runtime o workflow, non fare merge/deploy. Il repository è pubblico: vietati credenziali, dump reali, dati personali, spoiler di campagna, media riservati e materiale non autorizzato.
+
+## Consegna esecutiva definitiva v1.0
+**Punto di ingresso per Codex:** [EXECUTIVE_PLAN.md](EXECUTIVE_PLAN.md), [EXECUTION_CONTRACTS.md](EXECUTION_CONTRACTS.md), [EXECUTIVE_PROMPTS_CODEX.md](EXECUTIVE_PROMPTS_CODEX.md). Ordine adottato R00 → CAM → R01 → R02 → R03 → R04 → R04-D → R05; R06 sospesa. Otto prompt sequenziali, una macrorelease runtime per volta, nessun branch per sottofase. Questi documenti prevalgono su sequenze e proposte tecniche anteriori incompatibili; DECISIONS.md e dossier approvati governano le regole funzionali. Campagne v0.4 e Distribuzione v0.3/v0.4 recepite; 114/114 assert JS CAM rieseguiti dalla regia, Distribuzione 649 asserzioni dichiarate fra versioni (non rieseguite qui). Nessun runtime iniziato, nessun DB/migrazione/deploy. Iniziare solo Prompt 01 su istruzione dell'utente; successivi dopo verifica della regia. Gate tecnici non certificati da questa consegna.
 
 ## Preparazione R00 v2
 [R00_OFFLINE_V2.md](R00_OFFLINE_V2.md): nuove patch candidate D1 snapshot inventario e C2 ACL location_image; diagnostica E read-only. Sei patch R00 applicabili alla baseline in ordine documentato, 34+21+12 nuovi controlli isolati superati. Archivio cumulativo consegnato in chat. R00 non chiusa: DB, migrazioni, browser e collaudo concorrenza ancora necessari. Moduli R04 aggiornato al commit 4ef4b2c con nucleo PHP/TS e 69 controlli isolati riportati dal dossier. Nessuna pubblicazione runtime.
@@ -36,10 +39,10 @@ Specifiche e audit statico: [R00_PREFLIGHT.md](R00_PREFLIGHT.md). Handoff operat
 ## Registro dei pacchetti
 | Percorso | Stato alla revisione |
 |---|---|
-| docs/campaigns/ | v0.3, CAM-Q01–21 approvate, 46 definizioni censite, 40 scenari pianificati; fondazione e migrazione da validare |
+| docs/campaigns/ | v0.4, CAM-Q01–21 approvate, 46 definizioni censite, 40 scenari pianificati, 114 assert JS verificati; fondazione e migrazione da collaudare |
 | docs/combat-rework/ | presente, livello 3, COM-01–30 (04/11 escluse, 25 differita), test isolati |
 | docs/crafting-foraging/ | presente, AS v3.1, 126 ricette attive; AS01–AS15 approvate, 974 assert verificati; cutover training selettivo e raccordi tecnici |
-| docs/luoghi/ | presente, v1.2 + G1–G4, 24 decisioni, H1–16 Distribuzione; prototipi v0.4 e Distribuzione v0.1/v0.2 |
+| docs/luoghi/ | presente, v1.2 + G1–G4, 24 decisioni, H1–16 Distribuzione; prototipi v0.4 e Distribuzione v0.2 planner/v0.3 service/v0.4 UI; v0.1 storico |
 | docs/entities/ | presente, v0.4, Q01–Q12 approvate + estensione H1 sesta categoria; 67 controlli tecnici isolati superati |
 | docs/modules/ | presente, audit individuale, NERO slot, DEX mirato e MOD-19/20 approvati; M1–M8 approvate, 29 BA/AC pianificati, DEX intera lotta, CAMERA ARCHIVE, risposte conservate |
 | docs/synergies/ | presente, nuove sinergie rinviate |
