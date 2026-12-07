@@ -1,0 +1,10 @@
+{
+  "version": "3.0",
+  "checks": 251,
+  "result": "pass",
+  "engine": "same reference functions and runChecks executed in connector JS; Node checkout not executed",
+  "runtime": "not run",
+  "acceptance_scenarios": 47,
+  "limitations": "Pure synthetic transitions, trusted normalized inputs only; no auth, RNG, persistence, real locks, inventory, progressione, DB or runtime; trainer recovery daily guard is existing app behavior, not a new official rule.",
+  "source": "synthetic only"
+}

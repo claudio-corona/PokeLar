@@ -1,4 +1,4 @@
-# Registro delle decisioni — CF v2.3
+# Registro delle decisioni — AS v3.0
 Rif. [regia](../coordination/README.md). Decisioni del 6 dicembre 2026 dopo confronto con supplemento di design del 3 novembre. Le regole approvate prevalgono sulla v2.1; valori numerici e dettagli tecnici non esplicitamente approvati rimangono proposte. Nessun link o dettaglio di campagna riservato.
 
 | ID | Stato | Decisione / criterio |
@@ -9,7 +9,7 @@ Rif. [regia](../coordination/README.md). Decisioni del 6 dicembre 2026 dopo conf
 | A04 | Approvata | Foraging nelle Attività Secondarie, dipendente dal contesto Luoghi, quattro attività, profili ambientali riutilizzabili, tempo e tiro determinano bottino; nessuno stock per singolo oggetto obbligatorio. |
 | A05 | Approvata | Automatico senza tiro, tiro obbligatorio o situazionale per ricetta; per prove D6 automatico/manual dice/manual successes. |
 | A06 | Approvata | Nessuna economia, vendita o baratto nella fase corrente; non aggiungere strutture commerciali. |
-| A07 | Approvata | 8 UT base giornaliera documentata; menu Riposo Extra esplicito, residuo come riposo narrativo, niente quota fissa o conversione automatica in ore. Budget individuale/gruppo e costo/effetti del riposo aperti (AS-Q01/02); nessun recupero automatico. |
+| A07 | Approvata — AS01/02/03/08 | 8 UT individuali/giorno, modificabili dal Master, finestra globale/individuale; residuo riposo narrativo, nessun recupero automatico o conversione UT/ore. |
 | A08 | Approvata | Nuclei standard/avanzato/superiore necessari per rispettivi modelli di sfera; non fabbricabili e mai Foraging casuale. Recupero di nucleo integro da sfera vuota; sfere specializzate da nucleo/sfera compatibile. |
 | A09 | Approvata / regolamento | Ritirare MED-008 e MED-009; Radicenergia → fino a 4 Rimedi (Corebook p.120); aggiungere alternative da reagenti. Effetti item invariati; critico con margine >=3 è regolamento p.35, non house rule. |
 | A10 | Approvata | Risoluzione immediata: niente lavorazioni incomplete, recupero lavori, prenotazioni persistenti di ingredienti o completamento con 1 UT extra. |
@@ -24,10 +24,10 @@ Rif. [regia](../coordination/README.md). Decisioni del 6 dicembre 2026 dopo conf
 | P04 | Proposta | Ricerca mirata con whitelist effettiva dopo filtro rare, soglia e fascia; niente bypass della rarità. |
 | P05 | Proposta | Bonus di campagna per moduli/Pokémon/attrezzi, non cumulabilità; confermare con domini competenti. |
 | P06 | Proposta | Soglie fallback esplicite solo non alimentari; consumo in fallimento per ricetta, riciclo distrugge sorgente, un batch per operazione; automatico usa soglia base senza successi fittizi. |
-| P07 | Proposta | Ledger di proprietà Attività Secondarie, separato dal clock. Proposta 8 UT per PG/giorno, finestra Master aperta/chiusa, nessun planner obbligatorio. Scelta individuale/gruppo, parallelismo, eccezioni e finestra da chiudere AS-Q01; capacità locale distinta dal budget. |
+| P07 | Proposta tecnica | Ledger individuale per PG/giorno, finestra/revisioni, reset logico senza planner, capacità locale distinta dal budget. Scope individuale, default e controllo Master approvati in AS01–03; mapping/atomicità da convalidare. |
 | P08 | Proposta | Mapping 3 nuovi slug nuclei, quantità/costi e UT delle sfere, resa fissa alimentare, classificazione famiglie rare e ricette auto/situazionali/obbligatorie come fixture v2.2. |
 | Q01 | Aperta — gate | CF-INT-01 / D04: POI/posizione/accesso e identità fisica Entità; niente FK autonoma finché contratto non chiuso. |
-| Q02 | Aperta — gate | CF-INT-02 / AS-Q01/02/06: contratto ledger Attività Secondarie con giorno canonico, scope, finestra, clock nullo, revisione e cambio giorno; 6/8 UT di TEC-006, TEC-007, ART-012 da convalidare. |
+| Q02 | Aperta — gate | CF-INT-02 / AS-Q06: contratto ledger individuale Attività Secondarie, giorno canonico incluso 0, finestra, clock nullo, revisione/cambio giorno; 6/8 UT di TEC-006, TEC-007, ART-012 da convalidare. |
 | Q03 | Aperta — gate | CF-INT-03 / D07/D09: audit completo lock order, factory inventario e sync stale, migrazione legacy loot coordinata. |
 | Q04 | Aperta — gate | CF-INT-04 / D05: presenza narrativa e battaglia; nessuna attività dei partecipanti in battaglia attiva/sospesa nella prima versione. |
 | Q05 | Aperta — gate | CF-INT-05: bonus per slot reali, nessuna nuova sinergia, convalida policy moduli. |
@@ -37,5 +37,5 @@ Rif. [regia](../coordination/README.md). Decisioni del 6 dicembre 2026 dopo conf
 
 Le scelte A10/A12/A13/A06 escludono volutamente le funzionalità proposte nel confronto. Non aggiungerle come prerequisito, tabella o servizio runtime. Per qualsiasi espansione futura serve una richiesta distinta. Il coordinatore risolve sovrapposizioni e gate, senza modificare le decisioni funzionali approvate.
 
-## Raccordi aperti della regia
-AS-Q01 budget/scope/parallelismo/finestra; AS-Q02 riposo extra costo/effetti/residuo; AS-Q03 training costo UT, sessioni e giorno canonico; AS-Q04 riparazioni costo, bersagli, esito Master e addebito; AS-Q05 policy attività e playtest; AS-Q06 concorrenza/coda/fine finestra. Non definire qui le regole degli altri domini. Il training rimane master-only (R00_PREFLIGHT.md corregge INT-08), nessuna inferenza 2 ore = 2 UT. La riparazione di Entità usa tiro oppure minigioco, mai entrambi, conseguenze Master; niente doppio addebito. Queste decisioni non modificano le 126 ricette e 780 slot.
+## Decisioni AS01–AS13 del 7 dicembre
+Registro completo in [ATTIVITA_SECONDARIE.md](ATTIVITA_SECONDARIE.md). AS-Q01: scope/default/finestra chiusi funzionalmente; AS-Q02: riposo narrativo senza effetti automatici; AS-Q03: 2 UT per Pokémon, uno al giorno, selezione multipla, prove ufficiali con Master configura e PG lancia (autorizzazione circoscritta, non rimuovere guardia globale legacy). AS-Q04: configurazione e durata da Entità/Master, esiti Master. AS-Q05: collaborazione +1 dado allenatore con costo uguale, Pokémon +1 o requisito, niente doppio bonus, approvazione solo dove prevista; parametri CF da playtest. AS-Q06: fallimento consuma, pre-avvio gratuito; dettagli concorrenza, sospensione e migrazione tecnici aperti. Il coordinatore recepisce queste approvazioni in DECISIONS.md centrale; non modificarlo da questa cartella. Corebook pp.104–106 prevale sulla formula training semplificata ritirata. Nessuna modifica fixture.

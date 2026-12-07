@@ -1,0 +1,91 @@
+{
+  "version": "3.0",
+  "status": "approved_game_design; technical proposals pending integration",
+  "local_decisions": "AS01-AS13; see ATTIVITA_SECONDARIE.md",
+  "central_contracts": [
+    "AS-01",
+    "AS-02",
+    "AS-03",
+    "AS-04",
+    "CF-INT-01",
+    "CF-INT-02",
+    "CF-INT-03",
+    "CF-INT-04",
+    "CF-INT-05"
+  ],
+  "activities": [
+    "crafting",
+    "foraging",
+    "repair",
+    "extra_rest",
+    "pokemon_training"
+  ],
+  "budget": {
+    "scope": "trainer",
+    "default_ut": 8,
+    "master_configurable": true,
+    "unit": "UT",
+    "clock_mutation": false,
+    "canonical_day": "server day including zero",
+    "window": "master global and individual enable",
+    "reopen_resets": false,
+    "day_reset": "new logical record",
+    "unused": "narrative rest"
+  },
+  "roll_modes": [
+    "digital",
+    "manual_dice",
+    "manual_successes"
+  ],
+  "crafting_no_roll_policy": "as existing recipe roll_policy",
+  "training": {
+    "ut_per_pokemon": 2,
+    "max_sessions_per_pokemon_per_day": 1,
+    "pokemon_attempts": 2,
+    "trainer_roll_after_pokemon_success": true,
+    "training_points": "trainer roll successes + challenge difficulty; floor half for low disobedience; high refuses",
+    "source": "Corebook 3.0 pp.104-106",
+    "master_defines_tests": true,
+    "player_submits_authorized_rolls": true,
+    "will_recovery": "official +2 on success capped; preserve existing trainer daily guard pending reconciliation"
+  },
+  "collaboration": {
+    "max_trainer_bonus_dice": 1,
+    "helper_full_ut": true,
+    "max_pokemon_bonus_dice": 1,
+    "pokemon_bonus_or_requirement": true,
+    "pokemon_ut_ledger": false
+  },
+  "rest": {
+    "automatic_recovery": false,
+    "roll": false,
+    "narrative_master": true
+  },
+  "repair": {
+    "duration": "master configured",
+    "target": "canonical entity/action",
+    "resolution": [
+      "simple",
+      "roll",
+      "minigame"
+    ],
+    "mutations": "master applies",
+    "extra_roll": false
+  },
+  "fixed_loot": {
+    "owner": "locations",
+    "explicit_master_approval_each": true,
+    "implicit_ut": false,
+    "random_profile_stock": false
+  },
+  "technical_proposals": {
+    "training_charge": "once per pokemon at actual authorized start",
+    "repair_charge": "once per actual authorized attempt",
+    "pending_charge": false,
+    "close_window": "block new operations; master reconcile in-flight sessions",
+    "budget_below_spent": "reject unless explicit audited correction",
+    "no_group_planner": true,
+    "parallel_scope": "individual",
+    "legacy_cutover": "no retroactive UT; preserve started sessions and historic records"
+  }
+}
