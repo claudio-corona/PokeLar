@@ -983,6 +983,9 @@ if ($method === 'GET' && $route === '/locations/published') {
     $locs = $pdo->query($sql)->fetchAll();
     $lootQ = $pdo->prepare('SELECT id,item_id,item_name,quantity,rarity,' . ($master ? 'notes' : 'NULL AS notes') . ',is_collected FROM location_loot WHERE location_id=? ORDER BY id ASC');
     foreach ($locs as &$l) {
+        if (!$master) foreach (['map_image_url','camera_image_url'] as $field) {
+            if (pokelar_location_reference_id($l[$field]) === null) $l[$field]=null;
+        }
         $lootQ->execute([$l['id']]);
         $l['loot'] = $lootQ->fetchAll();
     }

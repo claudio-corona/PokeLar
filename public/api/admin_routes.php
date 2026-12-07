@@ -2282,6 +2282,11 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
             pokelar_json(400, ['ok' => false, 'error' => 'Nome luogo obbligatorio.']);
         }
         $slug = pokelar_slug((string) ($b['slug'] ?? $name), 'loc', 0);
+        $prior=$pdo->prepare('SELECT map_image_url,camera_image_url FROM locations WHERE slug=?');
+        $prior->execute([$slug]);
+        $old=$prior->fetch(PDO::FETCH_ASSOC) ?: [];
+        pokelar_validate_location_media_change($pdo,$b['mapImageUrl'] ?? null,$old['map_image_url'] ?? null);
+        pokelar_validate_location_media_change($pdo,$b['cameraImageUrl'] ?? null,$old['camera_image_url'] ?? null);
         $pdo->prepare(
             'INSERT INTO locations (slug, name, region_label, description, map_image_url, camera_image_url, radar_notes, is_published, is_secret, sort_order)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -2301,6 +2306,11 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
     if ($method === 'PUT' && preg_match('#^/admin/locations/(\d+)$#', $route, $m)) {
         $id = (int) $m[1];
         $b = pokelar_read_json_body();
+        $prior=$pdo->prepare('SELECT map_image_url,camera_image_url FROM locations WHERE id=?');
+        $prior->execute([$id]);
+        $old=$prior->fetch(PDO::FETCH_ASSOC) ?: [];
+        pokelar_validate_location_media_change($pdo,$b['mapImageUrl'] ?? null,$old['map_image_url'] ?? null);
+        pokelar_validate_location_media_change($pdo,$b['cameraImageUrl'] ?? null,$old['camera_image_url'] ?? null);
         $pdo->prepare(
             'UPDATE locations SET name=?, region_label=?, description=?, map_image_url=?, camera_image_url=?, radar_notes=?, is_published=?, is_secret=?, sort_order=? WHERE id=?'
         )->execute([

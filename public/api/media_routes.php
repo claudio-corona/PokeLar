@@ -186,6 +186,74 @@ function pokelar_location_media_allowed(string $role, array $references): bool
     return true;
 }
 
+// Canonical player-facing location URLs are local assets. Legacy absolute
+// URLs and aliases still participate in authorization, even though they are
+// not exposed to a player until the Master reconciles the reference.
+function pokelar_location_reference_id(mixed $value): ?int
+{
+    if (!is_string($value) || !preg_match('~^/api/media/asset/([1-9][0-9]*)$~D',$value,$m)) return null;
+    $id=filter_var($m[1],FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+    return $id === false ? null : $id;
+}
+
+function pokelar_location_reference_matches_asset(mixed $value,array $ids,string $storagePath): bool
+{
+    if (!is_string($value) || trim($value)==='') return false;
+    $path=parse_url(trim($value),PHP_URL_PATH);
+    if (!is_string($path)) return false;
+    $path=rawurldecode($path);
+    if (preg_match('~(?:^|/)api/media/asset/([0-9]+)$~D',$path,$m) &&
+        in_array((int)$m[1],$ids,true)) return true;
+    return ltrim($path,'/')===$storagePath || str_ends_with($path,'/uploads/'.$storagePath);
+}
+
+function pokelar_asset_location_context(PDO $pdo,int $id,array $asset): array
+{
+    $storage=(string)$asset['storage_path'];
+    // File aliases must not weaken the privacy of another record.
+    $aliases=$pdo->prepare('SELECT id,asset_type FROM media_assets WHERE BINARY storage_path=?');
+    $aliases->execute([$storage]);
+    $rows=$aliases->fetchAll(PDO::FETCH_ASSOC);
+    $ids=array_values(array_unique([$id,...array_map('intval',array_column($rows,'id'))]));
+    $types=array_column($rows,'asset_type');
+    $privateArchive=$asset['asset_type']==='archive_doc' || in_array('archive_doc',$types,true) || str_starts_with($storage,'archive/');
+    if (!$privateArchive && pokelar_table_exists($pdo,'archive_documents')) {
+        $docs=$pdo->prepare('SELECT 1 FROM archive_documents WHERE BINARY storage_path=? LIMIT 1');
+        $docs->execute([$storage]);
+        $privateArchive=(bool)$docs->fetchColumn();
+    }
+    $references=[];
+    $privateLocation=$asset['asset_type']==='location_image' || in_array('location_image',$types,true) || str_starts_with($storage,'locations/');
+    if (!pokelar_table_exists($pdo,'locations')) throw new RuntimeException('Location references unavailable.');
+    {
+        $locations=$pdo->query('SELECT is_published,is_secret,map_image_url,camera_image_url FROM locations WHERE map_image_url IS NOT NULL OR camera_image_url IS NOT NULL');
+        foreach ($locations as $row) {
+            if (pokelar_location_reference_matches_asset($row['map_image_url'],$ids,$storage) ||
+                pokelar_location_reference_matches_asset($row['camera_image_url'],$ids,$storage)) {
+                $privateLocation=true;
+                $references[]=$row;
+            }
+        }
+    }
+    return ['archive'=>$privateArchive,'location'=>$privateLocation,'references'=>$references];
+}
+
+// New links must not turn a previously public asset into a private image.
+// Preserve unmodified legacy values for Master review; never rewrite them.
+function pokelar_validate_location_media_change(PDO $pdo,mixed $value,mixed $previous): void
+{
+    if ($value === $previous || $value === null || $value === '') return;
+    $id=pokelar_location_reference_id($value);
+    if ($id === null) pokelar_json(422,['ok'=>false,'error'=>'Carica una nuova immagine del luogo con PokéLar.']);
+    $q=$pdo->prepare("SELECT asset_type,storage_path FROM media_assets WHERE id=? AND asset_type='location_image'");
+    $q->execute([$id]);
+    $asset=$q->fetch(PDO::FETCH_ASSOC);
+    if (!$asset || !str_starts_with((string)$asset['storage_path'],'locations/') ||
+        pokelar_asset_location_context($pdo,$id,$asset)['archive']) {
+        pokelar_json(422,['ok'=>false,'error'=>'Usa un’immagine caricata per i Luoghi, non un asset pubblico o ARCHIVE.']);
+    }
+}
+
 function pokelar_handle_media_routes(PDO $pdo, array $cfg, string $method, string $route): bool
 {
     // GET /api/media/asset/{id} — Streaming sicuro per immagini (avatar, sprite, strumenti, luoghi, screensaver)
@@ -197,20 +265,31 @@ function pokelar_handle_media_routes(PDO $pdo, array $cfg, string $method, strin
         if (!$row) {
             pokelar_json(404, ['ok' => false, 'error' => 'Asset multimediale non trovato.']);
         }
-        // I documenti ARCHIVE privati non sono servibili pubblicamente da /media/asset
-        if ($row['asset_type'] === 'archive_doc') {
+        // Never expose noncanonical paths or aliases under a weaker asset type.
+        $fullPath = pokelar_resolve_safe_upload_path($cfg, (string)$row['storage_path']);
+        $base = realpath($cfg['UPLOADS_DIR']);
+        if ($fullPath === null || $base === false ||
+            substr($fullPath,strlen($base)+1) !== $row['storage_path']) {
+            pokelar_json(404,['ok'=>false,'error'=>'File non disponibile.']);
+        }
+        // ARCHIVE remains on its own authenticated document route.
+        try {
+            $context = pokelar_asset_location_context($pdo,$assetId,$row);
+        } catch (Throwable $e) {
+            error_log('Pokelar asset reference check failed: '.get_class($e));
+            pokelar_json(503,['ok'=>false,'error'=>'Immagine temporaneamente non disponibile.']);
+        }
+        if ($context['archive']) {
+            header('Cache-Control: private, no-store');
             pokelar_json(403, ['ok' => false, 'error' => 'Usa la rotta autenticata /api/media/archive per i documenti ARCHIVE.']);
         }
-        $privateLocation = $row['asset_type'] === 'location_image';
+        $privateLocation = $context['location'];
         if ($privateLocation) {
             header('Cache-Control: private, no-store');
             header('Vary: Authorization');
             $user = pokelar_require_auth($pdo, $cfg);
             pokelar_require_feature_schema($pdo,'locationMedia');
-            $url = '/api/media/asset/' . $assetId;
-            $references = $pdo->prepare('SELECT is_published, is_secret FROM locations WHERE BINARY map_image_url=? OR BINARY camera_image_url=?');
-            $references->execute([$url, $url]);
-            if (!pokelar_location_media_allowed((string)$user['role'], $references->fetchAll())) {
+            if (!pokelar_location_media_allowed((string)$user['role'], $context['references'])) {
                 pokelar_json(404, ['ok'=>false,'error'=>'Immagine non disponibile.']);
             }
         }
@@ -218,11 +297,6 @@ function pokelar_handle_media_routes(PDO $pdo, array $cfg, string $method, strin
         if (!in_array($safeMime, ['image/png', 'image/jpeg', 'image/webp', 'image/gif'], true)) {
             pokelar_json(403, ['ok' => false, 'error' => 'Tipo media non erogabile.']);
         }
-        $fullPath = pokelar_resolve_safe_upload_path($cfg, (string) $row['storage_path']);
-        if ($fullPath === null) {
-            pokelar_json(404, ['ok' => false, 'error' => 'File su disco non trovato.']);
-        }
-
         header('Content-Type: ' . $safeMime);
         header('Content-Length: ' . (string) filesize($fullPath));
         if (!$privateLocation) header('Cache-Control: public, max-age=604800');

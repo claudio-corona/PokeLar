@@ -149,7 +149,33 @@ def run(tmp, stack):
     _, image, headers=req('/media/asset/1'); assert image==PNG and 'no-store' in headers['Cache-Control'] and 'Authorization' in headers['Vary']
     for i in (2,3,4,5): req('/media/asset/'+str(i),status=404)
     assert req('/media/asset/2',actor='master')[1]==PNG
-    print('R00 T04/T06: published media, secret/orphan/mixed denial, no private notes, direct loot denial')
+    # Legacy cross-type, absolute reference, alias and direct-path cases.
+    sql("""INSERT INTO media_assets(id,asset_type,original_filename,mime_type,size_bytes,storage_path) VALUES
+        (6,'general','alias.png','image/png',1,'locations/2.png'),
+        (7,'general','legacy.png','image/png',1,'misc/7.png'),
+        (8,'general','public.png','image/png',1,'misc/8.png'),
+        (9,'general','alias-archive.png','image/png',1,'archive/9.png');
+        UPDATE locations SET camera_image_url='https://fixture.invalid/api/media/asset/7?legacy=1' WHERE id=2;
+        UPDATE locations SET map_image_url='https://external.invalid/map.png' WHERE id=3;
+        INSERT INTO locations(slug,name,map_image_url,is_published,is_secret) VALUES
+        ('legacy','Legacy','https://external.invalid/map.png',1,0)""")
+    for folder,i in [('misc',7),('misc',8),('archive',9)]:
+        dest=tmp/'uploads'/folder
+        dest.mkdir(exist_ok=True)
+        (dest/f'{i}.png').write_bytes(PNG)
+    req('/media/asset/6',actor=None,status=401)
+    req('/media/asset/6',status=404)
+    req('/media/asset/7',actor=None,status=401)
+    req('/media/asset/7',status=404)
+    assert req('/media/asset/8',actor=None)[1]==PNG
+    req('/media/asset/9',actor=None,status=403)
+    assert next(l for l in req('/locations/published')[1]['locations'] if l['slug']=='legacy')['map_image_url'] is None
+    req('/admin/locations',{'name':'Invalid new location','mapImageUrl':'/api/media/asset/8'},'master',422)
+    req('/admin/locations',{'name':'Invalid external location','mapImageUrl':'https://external.invalid/map.png'},'master',422)
+    req('/admin/locations',{'name':'Valid new location','mapImageUrl':'/api/media/asset/1'},'master')
+    # Preserve the old mixed camera reference for the schema failure tests.
+    sql("UPDATE locations SET camera_image_url='/api/media/asset/4' WHERE id=2")
+    print('R00 T04/T05/T06: published media, cross-type/legacy/alias denial, private notes and loot')
     selection={'folder':'PC-Fixture','documentIds':[1]}
     req('/rocket/terminal',status=403); req('/rocket/terminal',selection,status=403)
     req('/trainers/me/sync',{'installedSlots':['NERO',None,None]})
