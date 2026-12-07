@@ -7,7 +7,7 @@ Data 7 dicembre 2026. Specifiche tematiche congelate per questa consegna al comm
 - MC-01–09: MC02 skill solo Pokémon; MC08 v2 rimuove parametro percentuale e riconcilia profili legacy; MC07/09 presentazione inline condivisa. SILPH gate trasversale. 
 - Luoghi A1–F20 + G1–G4; H1–16 Distribuzione estende Entità a sei categorie; E18 loot fisso sempre Master; Foraging separato.
 - ENT-Q01–12; 12 minigiochi, escluso node_connection; modello obbligatorio e istanza indipendente; nuove conseguenze Master. Distribuzione sesta categoria, regole H approvate; non introdurre altre.
-- Moduli: NERO installato in slot reale; tre modalità prova, ingresso unico logico; M1–8 definitive, batteria 100 iniziale, zero spento e annulla tentativi non conclusi, rate minimo 1 per 8h Master, delta signed multi-PG Campagna, ACCESS LV1, CAMERA ARCHIVE, risposte attuali conservate, nessun seed testi neutri. Quattro sinergie esistenti preservate.
+- Moduli: NERO installato in slot reale; tre modalità prova, ingresso unico logico; M1–8 definitive, batteria 100 iniziale, zero spento e annulla tentativi non conclusi, rate iniziale 11 per 8h, minimo 1 Master, delta signed multi-PG Campagna, ACCESS LV1, CAMERA ARCHIVE, risposte attuali conservate, nessun seed testi neutri. Quattro sinergie esistenti preservate.
 - AS01–15 v3.1: ledger per PG, 8 UT configurabili, finestra globale/PG, training 2 UT/Pokémon/giorno, AS14 recupero Will, AS15 scarto vecchie sessioni test senza reset altri dati; ricette/profili CF v2.2/v2.3 126/13/780; niente nuovo clock, economia CF o riposo automatico.
 - I testi storici incompatibili non sono da implementare (R00 vecchia policy NERO, grant DEX a round, 5 categorie, limiti mensa/magazzino, rate zero, sostituzione risposte, mapping sessioni test, percentuale Felicità, no ownership). Non riaprire decisioni funzionali. Se una fonte nuova cambia requisiti, segnalarla alla regia, non incorporarla automaticamente.
 
@@ -67,10 +67,13 @@ Matrice esatta delle 46 definizioni nel dossier campaigns/ARCHITETTURA_CAMPAGNE.
 | Root, namespace, FK, membership e primo Admin | CAM-A/B | Preferire soluzione minima dossier v0.4; convalidare, chiedere scelta solo se conflitto materiale. Primo Admin reale esplicitamente designato fuori repo. Nessuna auto-nomina. |
 | Archiviata read-only Master e ultimo Admin/Master, purge/retention | CAM-E/G | Candidato fail-closed, revisione regia prima attivazione; backup/restore e journal, nessuna cancellazione reale. |
 | Contesto ambiente snapshot e POI/Entità/cardinalità/porta | R03/R04 | Una fonte, validazione schema e hook, niente teletrasporto o nuovi effetti. |
-| Rate iniziale batteria | R04.1 | M2 minimo 1, mai default 8 o rate 0; Master configura prima attivazione, gestione assente fail-closed per funzionalità non pronta; non bloccare clock con default inventato. |
+| Rate iniziale batteria | R04.1 | REG-A: 11% ogni 8 ore, configurabile 1..100, preservare valori validi esistenti, inizializzare solo se assente; test clock/upgrade. |
 | Sorgente minigiochi/asset privati | R04 | Accesso autorizzato a Terminale-Silph, porting selettivo, nessuna pubblicazione riservata. |
-| Writer consumo H13, prezzo/null/righe ambigue, vendita usato/unlisted | R04-D | Riconciliare dati, riuso motore atomico; vendita integra e solo listata candidato conservativo, chiedere decisione se cambia regola. |
-| Interruzioni, costo riparazione/portatili, profili/rari/D10/quantità | R05 | Regole AS approvate, timing addebito all'avvio candidato; bilanciamento e conflitti da playtest, non inventare. |
+| Writer consumo H13, prezzo/null/righe ambigue, vendita usato/unlisted | R04-D | Riconciliare dati, riuso motore atomico; REG-D vendita solo integra e prezzo esplicito, non valutare usato. |
+| Interruzioni, costo riparazione/portatili, profili/rari/D10/quantità | R05 | REG-B no abbandono volontario dopo start, timing addebito all'avvio, REG-C Foraging parametri approvati; bilanciamento e policy manual D10 da playtest, non inventare. |
 | Gate SILPH, screenshot e release | Tutte | AGENTS, SILPH_UI_GUIDELINES, MC08 gate grafico file 08_SILPH_STYLE_GATE; browser desktop/mobile, nessun redesign non approvato. |
 
 Queste scelte riducono le ambiguità di integrazione; i gate non sono passati per il solo fatto che sono qui documentati. Se un prerequisito non è disponibile, eseguire lavoro indipendente e riportare NOT_RUN/blocco. Nessuna azione distruttiva, produzione o rilascio autorizzato.
+
+## Conferme A–D v1.2
+[FINAL_FUNCTIONAL_DECISIONS.md](FINAL_FUNCTIONAL_DECISIONS.md) prevale: rate 11%, nessun abbandono volontario AS dopo avvio effettivo, Foraging con capacità 4/8/16/32 o illimitata e D10 per UT del cercatore, vendita solo integra. Verificare UI/API, persistente tentativo e revoca, no doppio addebito; no nuove regole. Riferimenti a proposte anteriori incompatibili sono storici.
