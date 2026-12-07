@@ -98,6 +98,11 @@ def run_fixture(tmp, stack):
         except urllib.error.URLError:
             time.sleep(.05)
     assert health["dbConnected"] and health["schemaReady"], health
+    # Capture startup before exercising any gameplay requests. A Linux
+    # loopback-only network namespace may have libc address-selection probes
+    # to port 0 on localhost; they do not contact an external service.
+    startup_lines = [line for line in trace.read_text().splitlines() if "connect(" in line]
+    loopback_only = {name for _, name in socket.if_nameindex()} == {"lo"}
     assert "Asset" in req("/media/asset/999",status=404)["error"]
     req("/items/use",{},None,401)
     req("/items/use",{},"blocked",403)
@@ -266,8 +271,19 @@ def run_fixture(tmp, stack):
     assert profile["effects"][0]["durationHours"] == 24 and profile["effects"][0]["delayHours"] == 0
     print("API Master protette, salvataggio/rilettura timing, consumo e proiezione della scheda OK")
     lines = [line for line in trace.read_text().splitlines() if "connect(" in line]
-    assert lines and all("AF_UNIX" in line and (str(sock) in line or ("/var/run/nscd/socket" in line and "ENOENT" in line)) for line in lines), lines
-    print("Connessioni PHP verificate: esclusivamente il socket MariaDB privato.")
+    assert lines[:len(startup_lines)] == startup_lines, "startup trace changed"
+    def private_socket(line):
+        return "AF_UNIX" in line and (str(sock) in line or ("/var/run/nscd/socket" in line and "ENOENT" in line))
+    def startup_loopback_probe(line):
+        return loopback_only and (
+            'sa_family=AF_INET, sin_port=htons(0), sin_addr=inet_addr("127.0.0.1")' in line or
+            'sa_family=AF_INET6, sin6_port=htons(0)' in line and 'inet_pton(AF_INET6, "::1"' in line
+        )
+    unexpected = [line for i,line in enumerate(lines) if not private_socket(line) and
+                  not (i < len(startup_lines) and startup_loopback_probe(line))]
+    assert lines and any(str(sock) in line for line in lines), "missing MariaDB socket trace"
+    assert not unexpected, unexpected
+    print("Connessioni PHP verificate: esclusivamente il socket MariaDB privato durante le operazioni; eventuali probe localhost porta 0 solo all’avvio in namespace isolato.")
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="pokelar-items-") as directory, contextlib.ExitStack() as stack:
