@@ -1,5 +1,7 @@
 # Distribuzione — decisioni H4–H16
 
+> **Aggiornamento tecnico v0.4:** [interfacce React e controller TypeScript per giocatore e Master](distribution/v04/README.md), 143 asserzioni TS e transpilazione di due TSX superate. Riuso contratti v0.3 e scope CAM; port reali, CAS delle scorte, writer, coda unica, persistenza e test DOM/browser restano gate. Nessun runtime attivato.
+
 > **Aggiornamento tecnico v0.3:** [servizio H1–H16 integrato e testato](distribution/v03/README.md), con [piano cutover](distribution/v03/MIGRATION.md). Il prototipo v0.3 sostituisce il servizio e client storici per il nuovo perimetro, riusando le regole pure v0.2. Writer reali, DB e browser restano gate. Nessun runtime attivato.
 
 > 7 dicembre 2026. Risposte esplicite dell'utente dopo [H1–H3](DISTRIBUZIONE.md). Prevalgono sulle proposte anteriori incompatibili. H1–H3 restano valide. 16 decisioni Distribuzione complessive; non autorizzano runtime, migrazione o deploy.
