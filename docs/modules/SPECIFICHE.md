@@ -1,5 +1,5 @@
 # Specifica funzionale minima (proposta per review)
-La direzione ridotta è approvata; i dettagli seguenti sono proposte da allineare a Luoghi/Entità e alla regia. Non è un prompt né uno schema definitivo.
+La direzione ridotta è approvata; i dettagli seguenti sono proposte da allineare a Luoghi/Entità e alla regia. Non è un prompt né uno schema definitivo. Per decisioni approvate prevalgono [DECISIONI_FINALI_M1_M8.md](DECISIONI_FINALI_M1_M8.md) e i dossier aggiornati.
 
 ## MVP: una sola entità, una sola fonte dello stato
 Luoghi definisce presenza, accessibilità, POI, visibilità/proiezioni; Entità definisce oggetto fisico, stato, alimentazione, danno, operatività, azioni, accesso alla porta o terminale. Moduli usa queste informazioni e fornisce capacità/risposte/prove, non un duplicato dello stato. Non serve posizione metrica né simulazione di linea di vista. Nessuna nuova tabella entità, nessuna FK inventata prima del contratto definitivo.
@@ -20,7 +20,7 @@ Riferimenti: ../entities/ENTITA.md (A1–A9 e ENT-Q01–Q06), ../entities/FUNZIO
 - E18: qualsiasi raccolta richiede approvazione esplicita Master, anche se visibile e accessibile. Nessuna assegnazione automatica tramite il risultato di un modulo.
 - D14: sospendere le azioni esplorative dei partecipanti al combattimento; gli altri PG continuano.
 - F19: MAP installato permette consultazione delle planimetrie precedenti conosciute/autorizzate, senza presenze remote live; Luoghi mostra la pianta corrente. Non usare ARCHIVE al suo posto.
-- Entità prevede risoluzione semplice, prova esistente oppure minigioco. Il rapporto prova/minigioco, la ripetibilità e l'eventuale conferma Master sono ancora aperti (ENT-Q04–Q06); Moduli non li decide autonomamente.
+- Entità prevede risoluzione semplice, prova esistente oppure minigioco. ENT-Q04–Q06 approvate: semplice/prova/minigioco alternativi, limite tentativi configurabile, Master applica conseguenze.
 
 ## Interfaccia minima
 Console Master Entità: nome, tipo/stato già previsti; riusare le azioni compatibili. Un controllo opzionale per modulo/azione e risposta specifica quando necessaria. Nessun referto obbligatorio per ogni modulo; nessun duplicato di guasto o di descrizione. Una porta normale può avere solo ACCESS. Un terminale senza indizi non presenta TRACE. Una macchina integra non deve presentare un guasto fittizio. Master configura una volta la scena.
@@ -62,6 +62,6 @@ CF-INT-05: bonus MED/REPAIR +2 e SCAN +1 opzionale nel ricettario, SCAN +2 e MAP
 3. Quali azioni necessitano tiro, formula/difficoltà e intervento Master? Riusare il motore comune, nessun valore nuovo presunto.
 4. Quali risultati devono persistere oltre la sessione/slot? Riusare ARCHIVE o storico Entità se già sufficienti.
 5. Serve davvero migrazione per collegare storico al target, oppure ID operazione Entità basta? Preflight su schema attuale; nessun SQL predisposto.
-6. Regola di compatibilità con il Modulo Nero posseduto ma non installato; UI richiede installazione, API attuale no. Confermare politica e transizione legacy.
-7. Come preservare risposte preesistenti e neutralizzare dimostrazioni senza sovrascrivere personalizzazioni? Approvare template solo dopo inventario.
+6. Slot NERO obbligatorio per uso operativo già approvato; resta transizione tecnica legacy.
+7. M8: preservare integralmente risposte standard e personalizzate; niente sostituzione template. M7: selezione soglia più alta raggiunta, dopo filtro ACL; nessun bypass di difficoltà. Separare visuali dimostrative dalle risposte.
 8. Test con la struttura finale di Luoghi/Entità e con lo storico, autorizzazioni e transazioni. Ordine finale dalla regia.

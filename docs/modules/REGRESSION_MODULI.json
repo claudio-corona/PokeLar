@@ -114,7 +114,7 @@
       "module": "DEX",
       "issue": "MOD-09",
       "setup": "Grant A; new round, end encounter, blocked mode",
-      "expected": "No stale new acquisition; maintain existing round expiration"
+      "expected": "Grant for A survives round change in same battle; end encounter, revocation or blocked mode disallows use; B never inherits A grant"
     },
     {
       "id": "MI-06",
@@ -295,8 +295,8 @@
       "id": "MI-31",
       "module": "CAMERA",
       "issue": "MOD-16",
-      "setup": "Acquisition then reload/change device",
-      "expected": "If persistence implemented, authorized reference persists once; otherwise explicit local preview, no archive claim"
+      "setup": "Authorized acquisition then reload/change device, replay",
+      "expected": "Authorized image reference persists in ARCHIVE once; no premature success claim or duplicate acquisition"
     },
     {
       "id": "MI-32",
@@ -401,7 +401,7 @@
       "module": "ALL",
       "issue": "MOD-02",
       "setup": "Customized response and global default template",
-      "expected": "Only approved defaults replaced, scope/notes/custom telemetry preserved"
+      "expected": "Both standard and customized responses preserved unchanged; no neutral template import or reset"
     },
     {
       "id": "MI-47",
@@ -437,6 +437,27 @@
       "issue": "MOD-03",
       "setup": "Free narrative roll without entity",
       "expected": "Log only; no world mutation, no new entity required"
+    },
+    {
+      "id": "MI-52",
+      "module": "DEX",
+      "issue": "MOD-09 / M6",
+      "setup": "Grant A in round 1; round 2 A active, B active; finish encounter and start another",
+      "expected": "A remains authorized during same encounter only; B and new encounter require separate authorization; existing action policy still applies"
+    },
+    {
+      "id": "MI-53",
+      "module": "CAMERA",
+      "issue": "MOD-16 / M5",
+      "setup": "Acquire authorized image; try hidden image id; replay and reload",
+      "expected": "Only authorized image saved in ARCHIVE once; ACL preserved; hidden image not revealed"
+    },
+    {
+      "id": "MI-54",
+      "module": "ALL",
+      "issue": "MOD-08 / M7-M8",
+      "setup": "Configured authorized tiers 0,2,4,7,10; successes 6,7,10; failure and re-run migration",
+      "expected": "4,7,10 respectively on successful trials; failure no unauthorized reveal; all original response contents preserved"
     }
   ]
 }

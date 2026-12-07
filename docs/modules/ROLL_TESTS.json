@@ -71,7 +71,7 @@
     {
       "id": "MR10",
       "setup": "Tier configured 5, successes 6; tier 4 fallback",
-      "expected": "Proposed MOD-08 behavior selects 5 if authorized else compatible lower tier; no proof bypass"
+      "expected": "Approved M7 selects highest configured authorized tier <= successes on passed trial; fallback to eligible lower tier, no proof bypass; M8 preserves template content"
     },
     {
       "id": "MR11",
