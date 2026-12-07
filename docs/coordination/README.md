@@ -6,6 +6,9 @@ Branch di raccolta: docs/implementation-plans, derivato da docs/combat-rework.
 Baseline audit: main 3d1639b76ff0a2d1e677357e7620b6295a6f3456.
 Questo ramo raccoglie specifiche, fixture sintetiche e prototipi isolati sotto docs/. NON è un ramo di produzione. Non eseguire SQL, non modificare runtime o workflow, non fare merge/deploy. Il repository è pubblico: vietati credenziali, dump reali, dati personali, spoiler di campagna, media riservati e materiale non autorizzato.
 
+## Preparazione R00 v2
+[R00_OFFLINE_V2.md](R00_OFFLINE_V2.md): nuove patch candidate D1 snapshot inventario e C2 ACL location_image; diagnostica E read-only. Sei patch R00 applicabili alla baseline in ordine documentato, 34+21+12 nuovi controlli isolati superati. Archivio cumulativo consegnato in chat. R00 non chiusa: DB, migrazioni, browser e collaudo concorrenza ancora necessari. Moduli R04 aggiornato al commit 4ef4b2c con nucleo PHP/TS e 69 controlli isolati riportati dal dossier. Nessuna pubblicazione runtime.
+
 ## Collaudo offline del 7 dicembre
 [OFFLINE_VALIDATION_2026-12-07.md](OFFLINE_VALIDATION_2026-12-07.md) contiene i risultati delle suite eseguite sui due ZIP, il registro delle cinque patch candidate locali e i gate residui. Le decisioni approvate aggiornate sono consolidate in DECISIONS.md. Nessun runtime applicato su GitHub. L'archivio delle patch e dei log è consegnato in chat; non è incluso nel repository.
 
