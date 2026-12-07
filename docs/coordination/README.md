@@ -18,10 +18,13 @@ Specifiche e audit statico: [R00_PREFLIGHT.md](R00_PREFLIGHT.md). Handoff operat
 ## Preparazione senza Codex
 [PRE_CODEX_WORK.md](PRE_CODEX_WORK.md): verifica del delta v2.3, risultati statici, prototipo puro Crafting/Foraging e runner di consistenza trasversale. Eseguire i runner sotto `docs/coordination/prototypes/` dal checkout. Nessuna prova runtime o autorizzazione di rilascio.
 
+## Perimetro R01 aggiornato
+[R01_SCOPE_UPDATE_2026-12-07.md](R01_SCOPE_UPDATE_2026-12-07.md): COM-21–30 approvate, livello 3 e verifica di coerenza dei cataloghi; COM-25 differita a R03, Q1–Q3 vincolanti. Il prompt originale COM-01–20 non è più sufficiente; la regia propone due fasi aggiuntive sul medesimo ramo. Nessun runtime collaudato. MC-07/09 condividono la presentazione giocatore.
+
 ## Registro dei pacchetti
 | Percorso | Stato alla revisione |
 |---|---|
-| docs/combat-rework/ | presente, V2, sei fasi e test isolati |
+| docs/combat-rework/ | presente, livello 3, COM-01–30 (04/11 escluse, 25 differita), test isolati |
 | docs/crafting-foraging/ | presente, v2.3, 126 ricette attive; raccordo Attività Secondarie recepito, gate AS-Q01–06 ancora aperti |
 | docs/luoghi/ | presente, v1.2 + G1–G4, 24 decisioni; prototipi v0.4 testati offline |
 | docs/entities/ | presente, v0.4, Q01–Q12 approvate; 67 controlli tecnici isolati superati |
