@@ -37,16 +37,23 @@ function runRace(PDO $pdo,string $sock,bool $changeOwner): string {
         fclose($pipes[0]);stream_set_timeout($pipes[1],10);
         $worker=(int)trim((string)fgets($pipes[1]));
         ck($worker>0,'worker ID');
-        // Wait for the worker to block on our trainer lock, not a sleep guess.
-        $q=$pdo->prepare('SELECT COUNT(*) FROM information_schema.INNODB_LOCK_WAITS w
-            JOIN information_schema.INNODB_TRX a ON a.trx_id=w.requesting_trx_id
-            JOIN information_schema.INNODB_TRX b ON b.trx_id=w.blocking_trx_id
-            WHERE a.trx_mysql_thread_id=? AND b.trx_mysql_thread_id=?');
+        // Inspect from an independent autocommit connection: the parent
+        // transaction must not observe its own earlier metadata snapshot.
+        $observer=new PDO('mysql:unix_socket='.$sock.';dbname=pokelar_r00_test;charset=utf8mb4','root','',
+            [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
+        $q=$observer->prepare('SELECT trx_state,trx_query FROM information_schema.INNODB_TRX WHERE trx_mysql_thread_id=?');
         $waiting=false;
+        $last=[];
         for($i=0;$i<100;$i++){
-            $q->execute([$worker,$me]);if((int)$q->fetchColumn()>0){$waiting=true;break;}usleep(50000);
+            $q->execute([$worker]);$last=$q->fetch() ?: [];
+            if(($last['trx_state']??'')==='LOCK WAIT' && str_contains($last['trx_query']??'','FROM trainers WHERE id')){$waiting=true;break;}
+            if(!proc_get_status($proc)['running']){
+                $err=stream_get_contents($pipes[2]);$out=stream_get_contents($pipes[1]);
+                throw new RuntimeException('worker exited before owner lock: '.$err.' '.$out);
+            }
+            usleep(100000);
         }
-        ck($waiting,'worker must wait on owner');
+        ck($waiting,'worker must wait on owner; observed '.json_encode($last));
         // If the worker locked this Pokemon first, this would create a cycle.
         $pdo->query('SELECT id FROM trainer_pokemon WHERE id=10 FOR UPDATE')->fetchColumn();
         if($changeOwner)$pdo->exec('UPDATE trainer_pokemon SET trainer_id=2 WHERE id=10');
