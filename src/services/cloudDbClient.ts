@@ -198,6 +198,7 @@ export async function syncMyTrainerToCloudDb(payload: {
   installedSlots?: [string | null, string | null, string | null];
   borsaItems?: BorsaItem[];
   expectedTrainerId?: number;
+  expectedInventoryToken?: string;
   trainerStatus?: Partial<TrainerStatus>;
   porygonInsideIds?: string[];
   screensaverUrl?: string | null;

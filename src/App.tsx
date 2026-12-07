@@ -55,7 +55,8 @@ export default function App() {
   const [species, setSpecies] = useState<PokedexEntry[]>([]);
   const [pokedexUpdates, setPokedexUpdates] = useState<CloudTrainerBundle['pokedexUpdates']>([]);
   const [pokelarConfig, setPokelarConfig] = useState<PokelarConfig>();
-  const [borsaItems, setBorsaItems] = useState<BorsaItem[]>([]);
+  const [inventorySnapshot, setInventorySnapshot] = useState<{items: BorsaItem[]; token?: string}>({items: []});
+  const borsaItems = inventorySnapshot.items;
   const [trainerStatus, setTrainerStatus] = useState<TrainerStatus | null>(null);
   const [masterEncyclopedias, setMasterEncyclopedias] = useState<MasterEncyclopediasData | null>(null);
   const [masterModalOpen, setMasterModalOpen] = useState(false);
@@ -78,7 +79,8 @@ export default function App() {
     setSlot1(null);
     setSlot2(null);
     setSlot3(null);
-    setBorsaItems([]);
+    ++inventoryRevision.current;
+    setInventorySnapshot({items: []});
     setTrainerStatus(null);
     setPokelarConfig(undefined);
     setMasterEncyclopedias(null);
@@ -91,7 +93,7 @@ export default function App() {
   const applyCloudTrainerBundle = (bundle: CloudTrainerBundle | null) => {
     setPokemonSquad(bundle?.members ?? []);
     setTrainerStatus(bundle?.trainerStatus ?? null);
-    setBorsaItems(bundle?.borsaItems ?? []);
+    setInventorySnapshot({items: bundle?.borsaItems ?? [], token: bundle?.inventorySnapshotToken});
     setPokedexUpdates(bundle?.pokedexUpdates ?? []);
     setPokelarConfig(bundle?.pokelarConfig ?? undefined);
     const slots = bundle?.pokelarConfig?.installedSlots;
@@ -102,14 +104,18 @@ export default function App() {
 
   const refreshTrainer = async () => {
     const session = getBackendSessionToken();
+    const revision = ++inventoryRevision.current;
     try {
       const bundle = await fetchMyTrainerFromCloudDb();
-      if (!session || session !== getBackendSessionToken()) return;
+      if (!session || session !== getBackendSessionToken() || revision !== inventoryRevision.current) return;
       applyCloudTrainerBundle(bundle);
       const trainerId = bundle?.trainerId ?? null;
       setUser((current) => current && (current.trainerId ?? null) !== trainerId ? { ...current, trainerId } : current);
     } catch (error) {
-      if (session === getBackendSessionToken()) setDataError(String(error));
+      if (session === getBackendSessionToken() && revision === inventoryRevision.current) {
+        setInventorySnapshot(current => ({items: current.items}));
+        setDataError(String(error));
+      }
     }
   };
 
@@ -219,33 +225,35 @@ export default function App() {
     }
   };
 
-  const handleBorsaItemsChange = (items: BorsaItem[], alreadySaved = false, trainerId = trainerStatus?.id) => {
+  const handleBorsaItemsChange = (items: BorsaItem[], alreadySaved = false, trainerId = trainerStatus?.id,
+      expectedToken = inventorySnapshot.token) => {
     const session = getBackendSessionToken();
     if (!session) return Promise.reject(new Error('Accedi per modificare la Borsa.'));
-    const revision = ++inventoryRevision.current;
-    if (alreadySaved) {
-      setBorsaItems(items);
-      if (trainerId && trainerId !== trainerStatus?.id) return refreshTrainer();
-      return Promise.resolve();
-    }
+    // Capture the token from the snapshot that produced this edit, never from a later ref.
+    // Server operations may return rows without a token; refresh rather than pairing them with an old token.
     const save = inventorySave.current.then(async () => {
-      if (session !== getBackendSessionToken()) return;
-      if (trainerId == null) {
-        await refreshTrainer();
-        throw new Error('Aggiorna la Borsa dell’allenatore prima di modificarla.');
-      }
-      await syncMyTrainerToCloudDb({ borsaItems: items, expectedTrainerId: trainerId });
-      if (revision !== inventoryRevision.current) return;
-      const bundle = await fetchMyTrainerFromCloudDb();
-      if (session === getBackendSessionToken() && revision === inventoryRevision.current) {
-        if (bundle && bundle.trainerId !== trainerStatus?.id) {
-          applyCloudTrainerBundle(bundle);
-          setUser((current) => current && current.trainerId !== bundle.trainerId ? { ...current, trainerId: bundle.trainerId } : current);
+      if (session !== getBackendSessionToken()) throw new Error('Sessione cambiata.');
+      if (!alreadySaved) {
+        if (trainerId == null || !expectedToken) {
+          await refreshTrainer();
+          throw new Error('Aggiorna la Borsa prima di modificarla.');
         }
-        else setBorsaItems(bundle?.borsaItems ?? items);
+        try {
+          await syncMyTrainerToCloudDb({borsaItems: items, expectedTrainerId: trainerId, expectedInventoryToken: expectedToken});
+        } catch (error) {
+          // No automatic resubmission: the user must review the new state.
+          if (session === getBackendSessionToken()) {
+            setInventorySnapshot(current => ({items: current.items}));
+            await refreshTrainer();
+          }
+          throw error;
+        }
       }
+      if (session !== getBackendSessionToken()) throw new Error('Sessione cambiata.');
+      setInventorySnapshot(current => ({items: current.items}));
+      await refreshTrainer();
     });
-    inventorySave.current = save.catch((error) => setDataError(String(error)));
+    inventorySave.current = save.catch((error) => {if (session === getBackendSessionToken()) setDataError(String(error));});
     return save;
   };
 

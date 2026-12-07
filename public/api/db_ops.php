@@ -1060,6 +1060,21 @@ function pokelar_append_inventory(PDO $pdo, int $trainerId, array $item, int $qu
     ]);
 }
 
+// This is an optimistic-concurrency token, not an authorization credential.
+// Derive it from exactly the projection delivered with the bundle, with stable order.
+function pokelar_inventory_snapshot_token(int $trainerId, array $inventory): string
+{
+    return hash('sha256', json_encode([$trainerId, $inventory], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION));
+}
+
+function pokelar_require_inventory_snapshot(int $trainerId, array $inventory, mixed $expected): void
+{
+    if (!is_string($expected) || !preg_match('/^[a-f0-9]{64}$/D', $expected) ||
+        !hash_equals(pokelar_inventory_snapshot_token($trainerId, $inventory), $expected)) {
+        throw new DomainException('La Borsa è cambiata. Aggiornala prima di ripetere la modifica.', 409);
+    }
+}
+
 function pokelar_sync_trainer_inventory(PDO $pdo, int $trainerId, array $borsaItems): void
 {
     pokelar_lock_trainer_inventory($pdo, $trainerId);
@@ -1170,7 +1185,7 @@ function pokelar_fetch_trainer_inventory(PDO $pdo, int $trainerId): array
         "SELECT ti.*, i.id AS catalog_id,i.slug AS catalog_slug,i.name AS catalog_name,
          $held AS effect_definitions_json,$profile AS use_profile_json, i.is_consumable,i.category AS catalog_category,i.effect AS catalog_effect, COALESCE(i.default_max_uses,i.healing_units) AS catalog_uses,
          COALESCE(i.is_stackable, 1) AS is_stackable FROM trainer_inventory ti".pokelar_item_catalog_join().'
-         WHERE ti.trainer_id = ? ORDER BY ti.section ASC, ti.slot_index ASC'
+         WHERE ti.trainer_id = ? ORDER BY ti.section ASC, ti.slot_index ASC, ti.id ASC'
     );
     $invStmt->execute([$trainerId]);
     return array_map(static function (array $r) use ($profile,$assigned,$devices): array {
@@ -1461,6 +1476,7 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMas
         'trainerStatus' => $trainerStatus,
         'members' => $members,
         'borsaItems' => $inventory,
+        'inventorySnapshotToken' => pokelar_inventory_snapshot_token($trainerId, $inventory),
         'pokedexUpdates' => $pokedex,
         'pokelarConfig' => $moduleConfig,
         'archiveDocuments' => $archiveDocs,

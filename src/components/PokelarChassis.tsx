@@ -152,7 +152,7 @@ interface PokelarChassisProps {
   masterAbilities?: ItalianAbilityEntry[];
   onRefreshMasterEncyclopedias?: () => Promise<void> | void;
   onRefreshBorsa?: () => Promise<void>;
-  onBorsaItemsChange?: (items: BorsaItem[], alreadySaved?: boolean, trainerId?: number) => void | Promise<void>;
+  onBorsaItemsChange?: (items: BorsaItem[], alreadySaved?: boolean, trainerId?: number, expectedToken?: string) => void | Promise<void>;
   trainerStatus?: TrainerStatus | null;
   onRefreshTrainerStatus?: () => Promise<void> | void;
 

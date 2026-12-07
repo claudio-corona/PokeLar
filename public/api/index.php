@@ -377,8 +377,20 @@ if ($method === 'POST' && $route === '/trainers/me/sync') {
         pokelar_json(409, ['ok' => false, 'error' => 'L’allenatore collegato è cambiato. Aggiorna la Borsa e riprova.']);
     }
 
+    if (array_key_exists('borsaItems', $body) && (!is_array($body['borsaItems']) ||
+        !isset($body['expectedTrainerId']) || !array_key_exists('expectedInventoryToken', $body))) {
+        pokelar_json(409, ['ok' => false, 'error' => 'Aggiorna la Borsa e riprova con la versione corrente di PokéLar.']);
+    }
     $pdo->beginTransaction();
     try {
+        // First read in this transaction: serialize with inventory writers BEFORE the snapshot.
+        if (array_key_exists('borsaItems', $body)) {
+            pokelar_lock_trainer_inventory($pdo, $trainerId);
+            $inventoryRows = $pdo->prepare('SELECT id FROM trainer_inventory WHERE trainer_id=? ORDER BY id FOR UPDATE');
+            $inventoryRows->execute([$trainerId]);
+            $inventoryRows->fetchAll();
+            pokelar_require_inventory_snapshot($trainerId, pokelar_fetch_trainer_inventory($pdo, $trainerId), $body['expectedInventoryToken']);
+        }
         if (!empty($body['installedSlots']) && is_array($body['installedSlots'])) {
             pokelar_lock_trainer_inventory($pdo, $trainerId);
             $pdo->prepare('UPDATE trainer_modules SET equipped_slot = NULL WHERE trainer_id = ?')->execute([$trainerId]);
@@ -421,7 +433,8 @@ if ($method === 'POST' && $route === '/trainers/me/sync') {
     } catch (Throwable $e) {
         $pdo->rollBack();
         if ($e instanceof DomainException && $e->getCode()===409) pokelar_json(409,['ok'=>false,'error'=>$e->getMessage()]);
-        pokelar_json(500, ['ok' => false, 'error' => 'Errore salvataggio TRNR: ' . $e->getMessage()]);
+        error_log('Pokelar trainer sync failed: ' . get_class($e));
+        pokelar_json(500, ['ok' => false, 'error' => 'Salvataggio TRNR non completato.']);
     }
 }
 

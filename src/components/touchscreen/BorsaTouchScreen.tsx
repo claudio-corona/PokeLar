@@ -63,7 +63,7 @@ interface BorsaTouchScreenProps {
   onRefreshMasterEncyclopedias?: () => Promise<void> | void;
   onRefreshBorsa?: () => Promise<void>;
 
-  onItemsChange?: (items: BorsaItem[], alreadySaved?: boolean, trainerId?: number) => void | Promise<void>;
+  onItemsChange?: (items: BorsaItem[], alreadySaved?: boolean, trainerId?: number, expectedToken?: string) => void | Promise<void>;
   onSignIn?: () => Promise<void> | void;
   user?: any;
 }
@@ -90,10 +90,8 @@ export function BorsaTouchScreen({
   onSignIn
 }: BorsaTouchScreenProps) {
   const connected = Boolean(getBackendSessionToken());
-  const [items, setItems] = useState<BorsaItem[]>(() => {
-    if (!connected) return [];
-    return initialItems && initialItems.length > 0 ? initialItems : [];
-  });
+  // Keep the editable base identical to the parent snapshot. No optimistic full-list copies.
+  const items = connected ? initialItems ?? [] : [];
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState<SectionTab>('TUTTI');
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -102,7 +100,7 @@ export function BorsaTouchScreen({
 
   // Persist inventory changes in MariaDB
   const inventoryWrite = useRef<Promise<void>>(Promise.resolve());
-  const syncTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const inventoryPending = useRef(false);
   const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
   const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
@@ -220,10 +218,8 @@ export function BorsaTouchScreen({
   // Refresh inventory when the parent receives newer data
   useEffect(() => {
     if (!connected) {
-      setItems([]);
       setCatalog([]);
     } else {
-      setItems(initialItems && initialItems.length > 0 ? initialItems : []);
       if (itemCatalog && itemCatalog.length > 0) {
         setCatalog(itemCatalog);
       }
@@ -231,17 +227,26 @@ export function BorsaTouchScreen({
   }, [connected, initialItems, itemCatalog]);
 
   const scheduleInventorySave = (updatedItems: BorsaItem[]) => {
-    inventoryWrite.current = inventoryWrite.current.catch(() => {}).then(async () => {
-      await onItemsChange?.(updatedItems);
+    if (inventoryPending.current) return;
+    inventoryPending.current = true;
+    setSyncStatus('syncing');
+    setSyncError(null);
+    // Invoke the handler bound to the current render now, not a later optimistic base.
+    inventoryWrite.current = Promise.resolve(onItemsChange?.(updatedItems)).then(() => {
       setSyncStatus('synced');
-    });
-    void inventoryWrite.current.catch((error) => {
+    }).catch((error) => {
       setSyncStatus('error');
       setSyncError(String(error));
-    });
+      throw error;
+    }).finally(() => {inventoryPending.current = false;});
+    void inventoryWrite.current.catch(() => {});
   };
 
-  const retryInventorySave = () => scheduleInventorySave(items);
+  const retryInventorySave = () => {
+    // Refresh only; never retry the rejected full-list write.
+    inventoryWrite.current = Promise.resolve();
+    void handleManualRefresh();
+  };
 
   const handleManualRefresh = async () => {
     pokelarAudio.playClick();
@@ -277,7 +282,7 @@ export function BorsaTouchScreen({
   const handleAdjustQuantity = async (itemId: string, delta: number) => {
     pokelarAudio.playClick();
     const target = items.find((it) => it.id === itemId);
-    if (!target || hasBottleDoses(target)) return;
+    if (inventoryPending.current || !target || hasBottleDoses(target)) return;
 
     const currentQty = typeof target.quantity === 'number' ? target.quantity : parseInt(String(target.quantity).replace(/\D/g, ''), 10) || 1;
     const targetNewQty = Math.max(0, currentQty + delta);
@@ -287,7 +292,6 @@ export function BorsaTouchScreen({
       targetNewQty <= 0
         ? items.filter((it) => it.id !== itemId)
         : items.map((it) => (it.id === itemId ? updatedTargetItem : it));
-    setItems(nextItems);
     scheduleInventorySave(nextItems);
   };
 
@@ -332,7 +336,6 @@ export function BorsaTouchScreen({
       const warehouse = selectedTargetFolderId === MAGAZZINO_SILPH_TARGET_ID;
       if (internal) {
         const moved = await moveMyInventoryItem(transferModalItem.dbId, transferQty, transferModalItem.section === 'TASCA' ? 'BORSA' : 'TASCA');
-        setItems(moved.items);
         await onItemsChange?.(moved.items, true, moved.trainerId);
       } else {
         await transferMyInventoryItem(transferModalItem.dbId, transferQty, warehouse ? undefined : Number(selectedTargetFolderId));
@@ -574,7 +577,7 @@ export function BorsaTouchScreen({
                 onClick={retryInventorySave}
                 className="text-cyan-300 underline text-[10px] cursor-pointer font-bold"
               >
-                Riprova
+                Aggiorna
               </button>
             </div>
           ) : trainerStatus ? (
@@ -859,7 +862,7 @@ export function BorsaTouchScreen({
                         <div className="flex flex-wrap items-center gap-1">
                           {!doseMedicine && <>
                             <button
-                              disabled={(item.availableQuantity ?? item.quantity) < 1}
+                              disabled={syncStatus === 'syncing' || (item.availableQuantity ?? item.quantity) < 1}
                               onClick={() => handleAdjustQuantity(item.id, -1)}
                               className="flex size-5 cursor-pointer items-center justify-center rounded border border-slate-800 bg-slate-950 text-slate-400 transition-colors hover:bg-slate-800 hover:text-slate-200 disabled:opacity-50"
                               title="Consuma 1 unità"
@@ -867,6 +870,7 @@ export function BorsaTouchScreen({
                               <Minus className="size-3" />
                             </button>
                             <button
+                              disabled={syncStatus === 'syncing'}
                               onClick={() => handleAdjustQuantity(item.id, 1)}
                               className="flex size-5 cursor-pointer items-center justify-center rounded border border-slate-800 bg-slate-950 text-slate-400 transition-colors hover:bg-slate-800 hover:text-slate-200"
                               title="Aggiungi 1 unità"
@@ -879,7 +883,6 @@ export function BorsaTouchScreen({
                           <UseInventoryItem item={item} pokemon={pokemon} beforeUse={() => inventoryWrite.current}
                             saved={async (rows,changes) => {
                               setRefreshSuccess(changes.join(' · '));
-                              setItems(rows);
                               await onItemsChange?.(rows,true,trainerStatus?.id);
                               await onRefreshBorsa?.();
                             }} />
@@ -1135,9 +1138,8 @@ export function BorsaTouchScreen({
         isOpen={Boolean(addModalItem)}
         onClose={() => setAddModalItem(null)}
         currentItems={items}
-        onItemsUpdated={async (nextItems, msg, alreadySaved, trainerId) => {
-          await onItemsChange?.(nextItems, alreadySaved, trainerId);
-          if (alreadySaved) setItems(nextItems);
+        onItemsUpdated={async (nextItems, msg, alreadySaved, trainerId, expectedToken) => {
+          await onItemsChange?.(nextItems, alreadySaved, trainerId, expectedToken);
           setRefreshSuccess(msg);
           setSyncStatus('synced');
           const now = new Date();
