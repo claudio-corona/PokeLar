@@ -100,3 +100,6 @@ ZIP: 17 file (16 elencati nel manifest), 16 hash corretti; 126 recipe_id univoci
 
 ## Conferme funzionali A–D v1.2
 [FINAL_FUNCTIONAL_DECISIONS.md](FINAL_FUNCTIONAL_DECISIONS.md): 4/4 confermate, rate batteria 11%, niente abbandono volontario dopo avvio AS, parametri Foraging approvati, vendita solo integra. Prompt esecutivi aggiornati; precedenti proposte incompatibili superate. Rimangono gate tecnici e playtest. Nessun runtime/migrazione/deploy.
+
+## R00 avviata — esecuzione 01
+[Registro R00](R00_EXECUTION_01.md) e [diagramma dipendenze](EXECUTION_DEPENDENCIES.md). Ramo `work/r00-r01`, commit applicativo `1c238453c5c93eecbc575b75fce7315db33bd424`: B1/B2/B3/C1 committati, 34 test NERO; C2/D0/D1 candidato cumulativo verificato localmente, non committato; R00-E e DB/HTTP/browser/lock completi ancora aperti. R00 in implementazione, nessun merge/deploy. Per proseguire usare SHA runtime verificato, non ricreare o resettare ramo e non riapplicare le patch già presenti.
