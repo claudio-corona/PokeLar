@@ -44,3 +44,6 @@ Snapshot documentale allegato e verificato c048a37633117d3eb32e91467ef642ef02ebe
 - R02/MC-07: correggere Progressione inline Allenatore seguendo Status, nessuna modifica meccanica o grafica collaterale; layout da approvare. Gate SILPH 08 e catalogo classi 10/11 obbligatori per tutte le fasi.
 - R02/MC-08 v2: rimuovere parametro duplicato happinessPercent dai Pokémon, conservando happiness 0–5, zero, null, Affiatamento e Sazietà. Non convertire percentuali in punti. Effetto legacy JSON happiness distinto da happinessScore; strategia di compatibilità e riconciliazione da validare con Inventario, prima del drop fisico della colonna e di nuovi profili R05. Nessun drop o conversione autorizzati in questo documento.
 - AS-Q01–06 e CF-Q01–08 invariati. Sinergie nuove rinviate.
+
+## Aggiornamento R01 — 7 dicembre, livello 3
+Si applicano le decisioni Q1–Q3 e COM-21–30 approvate, come riportate in combat-rework/12_DECISIONI_E_CAMPO.md e 13_INTERFACCIA_GIOCATORE.md. COM-25 differita al raccordo R03; nessuna griglia o nuova iniziativa. MC-07 e MC-09: uniformazione grafica condivisa delle due viste Progressione giocatore approvata; resa runtime da verificare. Vedere [R01_SCOPE_UPDATE_2026-12-07.md](R01_SCOPE_UPDATE_2026-12-07.md) per audit e proposta di sequenza, non autorizzazione di rilascio.
