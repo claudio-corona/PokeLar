@@ -31,3 +31,6 @@ Q07–Q12 sono approvate. Fixture, funzioni isolate e contratti restano esempi/p
 
 ## Handoff al coordinatore (7 dicembre 2026)
 Aggiornare alla prossima revisione il registro centrale DECISIONS.md, il gate R04 e INT-13: Q07–Q12 non sono più aperte funzionalmente. Non modificati i file degli altri domini. Restano D04/D07/D09 (POI, operatività/porta, concorrenza), policy NERO, raccordo AS-Q04, compatibilità item, schema/ACL/tempi/validazione e collaudo. Nessun nuovo test runtime eseguito con v0.4; 67 controlli isolati restano l'ultimo esito registrato.
+
+## Revisione raccordi R04
+[R04_RACCORDI.md](R04_RACCORDI.md): confronto con i pacchetti tematici e la regia al commit fed78a67832dca2f58bbd3e30fa99d6b26a201b8; dieci proposte di raccordo, otto gate residui con proprietari, dodici scenari di integrazione da collaudare. Nessuna nuova decisione funzionale o test runtime; sottoporre al coordinatore senza alterare i contratti degli altri domini.
