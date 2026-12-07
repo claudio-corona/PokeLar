@@ -1,5 +1,5 @@
 # PokéLar — Regia delle implementazioni
-Versione 1.0 · 7 dicembre 2026
+Versione 1.1 · 7 dicembre 2026
 
 **Aggiornamento:** leggere [DECISIONS.md](DECISIONS.md) (decisioni approvate e questioni aperte) e [MASTER_ROADMAP.md](MASTER_ROADMAP.md) (revisione incrociata e sequenza proposta). Questi due documenti prevalgono sulle proposte anteriori incompatibili. Snapshot dei pacchetti revisionati e congelati: ddec7d2b8918e47f374749181d0d6bc0e508890a.
 Branch di raccolta: docs/implementation-plans, derivato da docs/combat-rework.
@@ -94,3 +94,6 @@ Ordine indicativo, da aggiornare a ogni consegna. Per qualsiasi ramo runtime: te
 ## Verifica Crafting del 6 dicembre — archivio v2.0
 Per i dati v2.2 usare MASTER_ROADMAP.md e docs/crafting-foraging/VERIFICA_DATI.json; tutti i sette pacchetti sono ora presenti.
 ZIP: 17 file (16 elencati nel manifest), 16 hash corretti; 126 recipe_id univoci; 144 slug catalogo univoci; nessun riferimento ingredienti diretti/gruppi/output o loot diretto mancante nel catalogo locale; soglie ordinate/univoche, nessun output a zero successi; 13 profili × 6 fasce × 10 slot = 780, quantità output/loot positive; conteggi livelli coincidono. Non è verifica del catalogo reale, SQL o runtime. Le specifiche Luoghi e Sinergie disponibili sono state consultate per le sezioni rilevanti; mancano i pacchetti completi Entità/Moduli/Console. Non dichiarare chiuse le decisioni aperte senza conferma.
+
+## Quesiti residui v1.1
+[EXECUTION_RESIDUALS.md](EXECUTION_RESIDUALS.md): primo Admin designato in chat privata, bootstrap una tantum senza PII nel repo; audit import strumenti e mapping is_custom, sorgente minigiochi accessibile alla regia, contratti tecnici lifecycle/Distribuzione/AS, proposte gioco rate batteria, Foraging e vendita integra da confermare. Nessun DB/runtime/deploy; ordine v1.0 invariato.
