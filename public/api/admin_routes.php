@@ -800,8 +800,9 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
             pokelar_log_operation($pdo, $actor, 'update_trainer_modules', 'trainers', (string) $tid);
             pokelar_json(200, ['ok' => true, 'trainer' => pokelar_fetch_trainer_bundle($pdo, $tid, true)]);
         } catch (Throwable $e) {
-            $pdo->rollBack();
-            pokelar_json(500, ['ok' => false, 'error' => $e->getMessage()]);
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            error_log('Pokelar module update failed: ' . get_class($e));
+            pokelar_json(500, ['ok' => false, 'error' => 'Aggiornamento moduli non completato.']);
         }
     }
 
@@ -1411,8 +1412,9 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
             pokelar_log_operation($pdo, $actor, 'update_pokemon', 'trainer_pokemon', (string) $tpId);
             pokelar_json(200, ['ok' => true, 'pokemon' => pokelar_admin_fetch_single_pokemon($pdo, $tpId)]);
         } catch (Throwable $e) {
-            $pdo->rollBack();
-            pokelar_json(500, ['ok' => false, 'error' => 'Aggiornamento Pokémon fallito: ' . $e->getMessage()]);
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            error_log('Pokelar Pokemon update failed: ' . get_class($e));
+            pokelar_json(500, ['ok' => false, 'error' => 'Aggiornamento Pokémon non completato.']);
         }
     }
 

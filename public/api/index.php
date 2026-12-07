@@ -13,7 +13,7 @@ require_once __DIR__ . '/com_routes.php';
 require_once __DIR__ . '/synergy_routes.php';
 
 set_exception_handler(static function (Throwable $error): void {
-    error_log($error->__toString());
+    error_log('Pokelar API failure: ' . get_class($error));
     pokelar_json(500, ['ok' => false, 'error' => 'Operazione MariaDB non completata.']);
 });
 
@@ -64,7 +64,9 @@ if ($method === 'GET' && $route === '/health') {
             }
         }
     } catch (Throwable $e) {
-        $errorMsg = $e->getMessage();
+        $schemaReady = false;
+        error_log('Pokelar health check failed: ' . get_class($e));
+        $errorMsg = 'Verifica database non completata.';
     }
 
     pokelar_json(200, [
@@ -84,9 +86,10 @@ try {
     $pdo = pokelar_get_pdo($cfg);
     pokelar_ensure_schema_upgraded($pdo);
 } catch (Throwable $e) {
+    error_log('Pokelar database unavailable: ' . get_class($e));
     pokelar_json(503, [
         'ok' => false,
-        'error' => 'Database MariaDB non raggiungibile: ' . $e->getMessage(),
+        'error' => 'Database MariaDB non disponibile.',
     ]);
 }
 
@@ -1021,8 +1024,9 @@ if ($method === 'POST' && preg_match('#^/locations/loot/(\d+)/collect$#', $route
         pokelar_log_operation($pdo, $user, 'collect_loot', 'location_loot', (string) $lootId, ['trainerId' => $tid, 'itemName' => $loot['item_name']]);
         pokelar_json(200, ['ok' => true, 'itemName' => $loot['item_name']]);
     } catch (Throwable $e) {
-        $pdo->rollBack();
-        pokelar_json(500, ['ok' => false, 'error' => $e->getMessage()]);
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        error_log('Pokelar loot collection failed: ' . get_class($e));
+        pokelar_json(500, ['ok' => false, 'error' => 'Raccolta non completata.']);
     }
 }
 

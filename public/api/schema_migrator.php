@@ -384,7 +384,8 @@ function pokelar_ensure_schema_upgraded(PDO $pdo): void
             !pokelar_col_exists($pdo, 'archive_folders', 'visibility') || !pokelar_table_exists($pdo, 'archive_folder_assignments')) {
             pokelar_run_additive_migrations($pdo);
         }
-    } catch (Throwable) {
-        // Non bloccare il bootstrap se le informazioni schema hanno permessi limitati
+    } catch (Throwable $error) {
+        // Preserve legacy bootstrap behavior until the feature readiness gate is validated.
+        error_log('Pokelar schema upgrade check failed: ' . get_class($error));
     }
 }
