@@ -1,5 +1,5 @@
 # PokéLar — Regia delle implementazioni
-Versione 1.1 · 7 dicembre 2026
+Versione 1.2 · 7 dicembre 2026
 
 **Aggiornamento:** leggere [DECISIONS.md](DECISIONS.md) (decisioni approvate e questioni aperte) e [MASTER_ROADMAP.md](MASTER_ROADMAP.md) (revisione incrociata e sequenza proposta). Questi due documenti prevalgono sulle proposte anteriori incompatibili. Snapshot dei pacchetti revisionati e congelati: ddec7d2b8918e47f374749181d0d6bc0e508890a.
 Branch di raccolta: docs/implementation-plans, derivato da docs/combat-rework.
@@ -97,3 +97,6 @@ ZIP: 17 file (16 elencati nel manifest), 16 hash corretti; 126 recipe_id univoci
 
 ## Quesiti residui v1.1
 [EXECUTION_RESIDUALS.md](EXECUTION_RESIDUALS.md): primo Admin designato in chat privata, bootstrap una tantum senza PII nel repo; audit import strumenti e mapping is_custom, sorgente minigiochi accessibile alla regia, contratti tecnici lifecycle/Distribuzione/AS, proposte gioco rate batteria, Foraging e vendita integra da confermare. Nessun DB/runtime/deploy; ordine v1.0 invariato.
+
+## Conferme funzionali A–D v1.2
+[FINAL_FUNCTIONAL_DECISIONS.md](FINAL_FUNCTIONAL_DECISIONS.md): 4/4 confermate, rate batteria 11%, niente abbandono volontario dopo avvio AS, parametri Foraging approvati, vendita solo integra. Prompt esecutivi aggiornati; precedenti proposte incompatibili superate. Rimangono gate tecnici e playtest. Nessun runtime/migrazione/deploy.
