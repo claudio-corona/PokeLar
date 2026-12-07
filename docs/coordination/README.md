@@ -109,3 +109,6 @@ ZIP: 17 file (16 elencati nel manifest), 16 hash corretti; 126 recipe_id univoci
 
 ## R00 — esecuzione 03
 [Registro R00-03](R00_EXECUTION_03.md): collaudo MariaDB reale e build/lint riusciti, test media e Pozioni adeguati al runtime esistente, diagnostica feature schema e guardie 503 verificate. Runtime `f2e7f8338e9d321dba12ab0634bc479f965cb387`, nuovo CI 47935729414 pending; rimangono isolamento strace, audit npm, lock graph/held, media legacy e browser. R00 non chiusa, nessuna autorizzazione CAM/deploy.
+
+## R00 — esecuzione 04
+[Registro R00-04](R00_EXECUTION_04.md): baseline 6/6 CI, dipendenze npm aggiornate (12→4, zero high/critical; CI 6/6), lock closeout parent-first, media legacy e PWA protetti, test Chromium SW desktop/mobile PASS, nuove suite mosse/Mega PASS. Race e fixture Borsa da rivalidare sulla CI estesa `ab50200a`, run 47938339994. R00 ancora in collaudo, nessun merge/deploy.
