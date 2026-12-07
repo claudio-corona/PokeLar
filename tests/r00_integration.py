@@ -121,7 +121,8 @@ def run(tmp, stack):
             health=req('/health')[1]; break
         except URLError: time.sleep(.05)
     else: raise RuntimeError('fixture API unavailable')
-    assert health['dbConnected'] and health['schemaReady'], health
+    assert health['dbConnected'] and health['schemaReady'] and health['r00Ready'], health
+    assert all(health['featureReadiness'].values()), health['featureReadiness']
     def bundle(actor='player'): return req('/trainers/me',actor=actor)[1]['trainer']
     def snap(b): return dict(borsaItems=copy.deepcopy(b['borsaItems']),expectedTrainerId=b['trainerId'],expectedInventoryToken=b['inventorySnapshotToken'])
     old=snap(bundle())
@@ -159,6 +160,17 @@ def run(tmp, stack):
     req('/rocket/terminal',status=403); req('/rocket/terminal',selection,status=403)
     assert sql('SELECT COUNT(*) FROM archive_document_assignments WHERE trainer_id=1 AND document_id=1')=='1'
     print('R00 T07: possession/slot, disabled module, assignment replay and preservation')
+    # Deliberately incomplete isolated schema: connection alone is not readiness.
+    sql('ALTER TABLE locations DROP COLUMN radar_notes')
+    incomplete = req('/health')[1]
+    assert incomplete['dbConnected'] and not incomplete['r00Ready']
+    assert not incomplete['featureReadiness']['locationMedia'] and incomplete['featureReadiness']['inventorySnapshot']
+    _, denied, _ = req('/locations/published',status=503)
+    assert 'radar_notes' not in json.dumps(denied) and 'SQLSTATE' not in json.dumps(denied)
+    req('/media/asset/1',status=503)
+    sql('ALTER TABLE locations ADD COLUMN radar_notes TEXT NULL')
+    assert req('/health')[1]['r00Ready']
+    print('R00 T09/T11: incomplete schema flagged and affected routes fail closed, restored fixture ready')
 
 
 if __name__ == '__main__':

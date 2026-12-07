@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/bootstrap.php';
 require_once __DIR__ . '/schema_migrator.php';
+require_once __DIR__ . '/schema_readiness.php';
 require_once __DIR__ . '/media_routes.php';
 require_once __DIR__ . '/db_ops.php';
 require_once __DIR__ . '/admin_routes.php';
@@ -33,6 +34,7 @@ $route = '/' . ltrim($route, '/');
 if ($method === 'GET' && $route === '/health') {
     $dbConnected = false;
     $schemaReady = false;
+    $featureReadiness = array_fill_keys(array_keys(pokelar_feature_schema_contracts()),false);
     $counts = [];
     $dataMode = 'db_only';
     $migrationCompletedAt = null;
@@ -41,6 +43,7 @@ if ($method === 'GET' && $route === '/health') {
     try {
         $pdo = pokelar_get_pdo($cfg);
         $dbConnected = true;
+        $featureReadiness = pokelar_feature_readiness($pdo);
 
         $check = $pdo->query("SHOW TABLES LIKE 'campaign_config'")->fetchColumn();
         if ($check !== false) {
@@ -73,7 +76,9 @@ if ($method === 'GET' && $route === '/health') {
         'ok' => true,
         'backend' => 'cloudways-php',
         'dbConnected' => $dbConnected,
-        'schemaReady' => $schemaReady,
+        'schemaReady' => $schemaReady, // Legacy bootstrap readiness, retained for compatibility.
+        'featureReadiness' => $featureReadiness,
+        'r00Ready' => $schemaReady && $featureReadiness['inventorySnapshot'] && $featureReadiness['locationMedia'] && $featureReadiness['rocketTerminal'],
         'dataMode' => $dataMode,
         'migrationCompletedAt' => $migrationCompletedAt,
         'counts' => $counts,
@@ -384,6 +389,7 @@ if ($method === 'POST' && $route === '/trainers/me/sync') {
         !isset($body['expectedTrainerId']) || !array_key_exists('expectedInventoryToken', $body))) {
         pokelar_json(409, ['ok' => false, 'error' => 'Aggiorna la Borsa e riprova con la versione corrente di PokéLar.']);
     }
+    if (array_key_exists('borsaItems', $body)) pokelar_require_feature_schema($pdo,'inventorySnapshot');
     $pdo->beginTransaction();
     try {
         // First read in this transaction: serialize with inventory writers BEFORE the snapshot.
@@ -434,7 +440,7 @@ if ($method === 'POST' && $route === '/trainers/me/sync') {
         $pdo->commit();
         pokelar_json(200, ['ok' => true, 'trainerId' => $trainerId]);
     } catch (Throwable $e) {
-        $pdo->rollBack();
+        if ($pdo->inTransaction()) $pdo->rollBack();
         if ($e instanceof DomainException && $e->getCode()===409) pokelar_json(409,['ok'=>false,'error'=>$e->getMessage()]);
         error_log('Pokelar trainer sync failed: ' . get_class($e));
         pokelar_json(500, ['ok' => false, 'error' => 'Salvataggio TRNR non completato.']);
@@ -893,6 +899,7 @@ if ($method === 'POST' && preg_match('#^/archive/(\d+)/copy$#', $route, $m)) {
 
 if (in_array($method, ['GET', 'POST'], true) && $route === '/rocket/terminal') {
     $user = pokelar_require_auth($pdo, $cfg);
+    pokelar_require_feature_schema($pdo,'rocketTerminal');
     $trainerId = (int) ($user['trainer_id'] ?? 0);
     if (!pokelar_can_use_rocket($pdo,$trainerId)) {
         pokelar_json(403, ['ok' => false, 'error' => 'Il Modulo Nero non è disponibile per questo allenatore.']);
@@ -967,6 +974,7 @@ if (in_array($method, ['GET', 'POST'], true) && $route === '/rocket/terminal') {
 // GET /api/locations/published & POST /api/locations/loot/{lootId}/collect
 if ($method === 'GET' && $route === '/locations/published') {
     $user = pokelar_require_auth($pdo, $cfg);
+    pokelar_require_feature_schema($pdo,'locationMedia');
     $master = $user['role'] === 'master';
     // Explicit projection; never expose future columns by SELECT *.
     $columns = 'id,slug,name,region_label,description,map_image_url,camera_image_url,is_published,is_secret,sort_order,' .

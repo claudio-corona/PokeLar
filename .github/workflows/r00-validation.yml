@@ -46,6 +46,9 @@ jobs:
           sudo systemctl stop mariadb
           php -r 'if (!in_array("mysql", PDO::getAvailableDrivers(), true)) exit(1);'
           test "$(id -u)" -ne 0
+          # PHP's built-in server resolves its own hostname at startup. Keep that
+          # resolution local on this disposable runner, without relaxing strace.
+          printf '127.0.1.1 %s\n' "$(hostname)" | sudo tee -a /etc/hosts >/dev/null
       - name: Syntax and isolated helper tests
         run: |
           set -euo pipefail
@@ -53,6 +56,7 @@ jobs:
           php tests/r00_nero_access.php
           php tests/r00_inventory_snapshot.php
           php tests/r00_location_media.php
+          php tests/r00_schema_readiness.php
           php tests/item_effects_unit_test.php
       - name: Run existing or targeted private socket fixture
         env:

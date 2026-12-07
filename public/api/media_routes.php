@@ -206,6 +206,7 @@ function pokelar_handle_media_routes(PDO $pdo, array $cfg, string $method, strin
             header('Cache-Control: private, no-store');
             header('Vary: Authorization');
             $user = pokelar_require_auth($pdo, $cfg);
+            pokelar_require_feature_schema($pdo,'locationMedia');
             $url = '/api/media/asset/' . $assetId;
             $references = $pdo->prepare('SELECT is_published, is_secret FROM locations WHERE BINARY map_image_url=? OR BINARY camera_image_url=?');
             $references->execute([$url, $url]);
