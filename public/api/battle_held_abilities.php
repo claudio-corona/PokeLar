@@ -330,11 +330,75 @@ function pokelar_battle_add_gluttony_berry(PDO $pdo, array &$state, array $parti
     ];
 }
 
+// Closeout may mutate vitals, held items, recovered balls and harvested berries.
+// Lock owner rows in the same order as administrative transfers, before any
+// Pokemon row is locked. The initial owner read is only a plan: validate it
+// against the current locking read, and roll back rather than acquiring a
+// previously unknown owner after a child row.
+function pokelar_battle_lock_closeout_owners(PDO $pdo,array $state): void
+{
+    if (!$pdo->inTransaction()) return; // Runtime encounter handlers own the transaction.
+    $pokemonIds = [];
+    $trainerIds = [];
+    $add = static function(array &$ids,mixed $id): void {
+        if (is_numeric($id) && (int)$id > 0) $ids[(int)$id] = (int)$id;
+    };
+    $itemOwners = static function(array $item) use (&$pokemonIds,&$trainerIds,$add): void {
+        $add($trainerIds,$item['inventoryOwner'] ?? null);
+        $add($pokemonIds,$item['originalHolder'] ?? null);
+    };
+    foreach ($state['participants'] ?? [] as $member) {
+        $add($pokemonIds,$member['pokemonId'] ?? null);
+        $add($trainerIds,$member['trainerId'] ?? null);
+        if (($member['kind'] ?? '') === 'trainer') $add($trainerIds,$member['sourceId'] ?? null);
+    }
+    foreach ($state['pending'] ?? [] as $pending) {
+        $add($trainerIds,$pending['trainerId'] ?? null);
+        $add($pokemonIds,$pending['deployPokemonId'] ?? null);
+    }
+    foreach (array_keys($state['battleForms'] ?? []) as $id) $add($pokemonIds,$id);
+    foreach ($state['heldOverrides'] ?? [] as $id=>$item) {
+        $add($pokemonIds,$id);
+        $itemOwners($item);
+    }
+    foreach ($state['displacedHeld'] ?? [] as $record) {
+        $add($pokemonIds,$record['holder'] ?? null);
+        $itemOwners($record['item'] ?? []);
+    }
+    foreach ($state['combatEffects'] ?? [] as $effects) {
+        foreach (['harvestedBerries','gluttonyBerries'] as $list) {
+            foreach ($effects[$list] ?? [] as $item) $itemOwners($item);
+        }
+    }
+    foreach (['recoverableBalls','roundBalls'] as $queue) {
+        foreach ($state[$queue] ?? [] as $ball) $add($trainerIds,$ball['trainer_id'] ?? null);
+    }
+    sort($pokemonIds,SORT_NUMERIC);
+    $read = $pdo->prepare('SELECT trainer_id FROM trainer_pokemon WHERE id=?');
+    $planned = [];
+    foreach ($pokemonIds as $id) {
+        $read->execute([$id]);
+        $row = $read->fetch(PDO::FETCH_ASSOC);
+        $planned[$id] = $row === false ? false : ($row['trainer_id'] === null ? null : (int)$row['trainer_id']);
+        if ($row !== false) $add($trainerIds,$row['trainer_id']);
+    }
+    sort($trainerIds,SORT_NUMERIC);
+    foreach ($trainerIds as $id) pokelar_lock_trainer_inventory($pdo,$id);
+    $locked = $pdo->prepare('SELECT trainer_id FROM trainer_pokemon WHERE id=? FOR UPDATE');
+    foreach ($pokemonIds as $id) {
+        $locked->execute([$id]);
+        $row = $locked->fetch(PDO::FETCH_ASSOC);
+        $current = $row === false ? false : ($row['trainer_id'] === null ? null : (int)$row['trainer_id']);
+        if ($current !== $planned[$id]) throw new DomainException('La squadra è cambiata durante l’operazione. Aggiorna il combattimento.',409);
+    }
+}
+
 function pokelar_battle_finalize_held_transfers(PDO $pdo, array $state): void
 {
     $placements = array_filter($state['heldOverrides'] ?? []);
     if (!$placements) return;
 
+    pokelar_battle_lock_closeout_owners($pdo,$state);
     $ids = array_unique([...array_keys($placements),...array_column($placements,'originalHolder')]);
     sort($ids,SORT_NUMERIC);
     $find = $pdo->prepare('SELECT trainer_id,held_item_id,held_item_name,held_inventory_id FROM trainer_pokemon WHERE id=? FOR UPDATE');
@@ -344,9 +408,7 @@ function pokelar_battle_finalize_held_transfers(PDO $pdo, array $state): void
         $rows[$id] = $find->fetch();
         if (!$rows[$id]) throw new DomainException('Un Pokémon coinvolto nello scambio non è più disponibile.');
     }
-    $trainers = array_values(array_unique(array_filter(array_map('intval',array_column($rows,'trainer_id')))));
-    sort($trainers,SORT_NUMERIC);
-    foreach ($trainers as $trainer) pokelar_lock_trainer_inventory($pdo,$trainer);
+    // Owner locks were acquired before the Pokemon locks above.
 
     $originalHolders = array_column($placements,'originalHolder');
     foreach ($placements as $id=>$item) {

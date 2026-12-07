@@ -761,6 +761,7 @@ function pokelar_battle_request_deploy(PDO $pdo, array &$state, int $trainer, ar
 
 function pokelar_battle_finish_encounter(PDO $pdo,array &$state,int $id,array $body): array
 {
+    pokelar_battle_lock_closeout_owners($pdo,$state);
     foreach ($state['participants'] as $member) pokelar_battle_closeout_end_fury($pdo,$state,$member);
     $exhausted = pokelar_battle_end_mega($pdo,$state);
     $state['outcome'] = pokelar_battle_text($body['outcome'] ?? '',1000);
@@ -896,6 +897,9 @@ function pokelar_handle_battle(PDO $pdo, array $cfg, string $method, string $rou
         $state = pokelar_json_decode_array($row['state_json']);
         $status = $row['status'];
         $state['sceneBattleId'] = $id;
+        // resolve can end an encounter after applying damage or held-item effects.
+        // Prelock before either explicit or implicit closeout mutates any child.
+        if (in_array($action,['end','close_scene','resolve'],true)) pokelar_battle_lock_closeout_owners($pdo,$state);
         pokelar_battle_sync_gas($pdo,$state);
         pokelar_battle_load_conditions($pdo,$state);
         $conditionsBefore = $state['conditions'] ?? [];
