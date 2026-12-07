@@ -26,6 +26,11 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
+      - name: Record dependency audit (no automatic upgrade)
+        run: |
+          npm audit --json > /tmp/r00-npm-audit.json || true
+          node --input-type=module -e 'import fs from "node:fs";const a=JSON.parse(fs.readFileSync("/tmp/r00-npm-audit.json","utf8"));if(a.error){console.log("Audit unavailable:",a.error.code);process.exit(1)};console.log(JSON.stringify(a.metadata?.vulnerabilities));for(const [name,v] of Object.entries(a.vulnerabilities??{})){console.log(JSON.stringify({name,severity:v.severity,isDirect:v.isDirect,range:v.range,fixAvailable:v.fixAvailable,via:v.via.map(x=>typeof x==="string"?x:{title:x.title,url:x.url})}))}'
+        continue-on-error: true
       - run: node --experimental-vm-modules tests/r00_location_media.mjs "$PWD"
   backend:
     runs-on: ubuntu-24.04
@@ -46,9 +51,7 @@ jobs:
           sudo systemctl stop mariadb
           php -r 'if (!in_array("mysql", PDO::getAvailableDrivers(), true)) exit(1);'
           test "$(id -u)" -ne 0
-          # PHP's built-in server resolves its own hostname at startup. Keep that
-          # resolution local on this disposable runner, without relaxing strace.
-          printf '127.0.1.1 %s\n' "$(hostname)" | sudo tee -a /etc/hosts >/dev/null
+
       - name: Syntax and isolated helper tests
         run: |
           set -euo pipefail
@@ -61,4 +64,20 @@ jobs:
       - name: Run existing or targeted private socket fixture
         env:
           TEST_SUITE: ${{ matrix.suite }}
-        run: python3 "tests/${TEST_SUITE}.py"
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$TEST_SUITE" = item_effects_integration ]; then
+            # Private UTS and network namespaces: no external interface or DNS
+            # route. Keep the runner hostname and /etc/hosts unchanged.
+            sudo unshare --uts --net --fork bash -c '
+              set -euo pipefail
+              hostname localhost
+              ip link set lo up
+              test "$(ip -o link show | wc -l)" -eq 1
+              test -z "$(ip route show default)"
+              exec runuser -u "$1" -- python3 "$2"
+            ' bash "$(id -un)" "tests/${TEST_SUITE}.py"
+          else
+            python3 "tests/${TEST_SUITE}.py"
+          fi
