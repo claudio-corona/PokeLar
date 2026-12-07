@@ -42,3 +42,6 @@ Leggere [EXECUTION_CONTRACTS.md](EXECUTION_CONTRACTS.md), [EXECUTIVE_PROMPTS_COD
 
 ## Addendum v1.1 — quesiti residui
 [EXECUTION_RESIDUALS.md](EXECUTION_RESIDUALS.md) prevale per bootstrap e precisazioni tecniche. Primo Admin designato in privato; nessun indirizzo nel repo; non ancora assegnato. Catalogo legacy: is_custom non è prova di provenienza, import contiene tre definizioni narrative; manifest privato, review e mapping per ID. Sorgente minigiochi verificata accessibile alla regia, porting resta R04. Proposte rate 5%, Foraging e vendita integra da confermare, non decisioni approvate. DB reale/schema/lock/restore e test restano gate. Nessun cambio ordine.
+
+## Addendum v1.2 — conferme A–D
+[FINAL_FUNCTIONAL_DECISIONS.md](FINAL_FUNCTIONAL_DECISIONS.md) chiude i quattro punti. R04 rate default 11%, R05 nessun abbandono volontario dopo start e parametri Foraging approvati, R04-D vendita solo integra. Le proposte rate 5% e abbandono non sono più applicabili. Restano test, migrazioni, integrazione e playtest; ordine invariato. Eseguire i prompt aggiornati v1.2, non snapshot precedente della regia. Nessun runtime/deploy.
