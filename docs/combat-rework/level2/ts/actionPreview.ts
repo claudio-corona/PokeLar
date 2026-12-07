@@ -15,7 +15,7 @@ export function actionDescription(kind: string): ActionDescription | undefined {
 }
 /** Costs always come from authoritative quote; labels from filtered projection. */
 export function chargeLabels(quote: ActionQuote, labelFor: (key:string)=>string): string[] {
-  return quote.actionCharges.length ? quote.actionCharges.map(c=>`${labelFor(c.key)}: ${c.cost} ${c.cost===1?'azione':'azioni'}`) : ['Gratuita'];
+  return quote.actionCharges.length ? quote.actionCharges.map(c=>`${labelFor(c.key)}: ${c.cost} ${c.cost===1?'azione':'azioni'}`) : [quote.available ? 'Gratuita' : 'Costo non disponibile'];
 }
 export function moveReachLabel(input: { category: string; effectiveContact?: boolean; effectiveRanged?: boolean }): string {
   const category=input.category.trim().toLowerCase();
