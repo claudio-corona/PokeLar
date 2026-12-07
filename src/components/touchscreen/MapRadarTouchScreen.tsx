@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { pokelarAudio } from '../../utils/audio';
 import { MasterResponseCard } from './MasterResponseCard';
-import { fetchPublishedLocationsFromDb, collectLocationLootInDb } from '../../services/cloudDbClient';
+import { fetchPublishedLocationsFromDb } from '../../services/cloudDbClient';
 import { getBackendSessionToken } from '../../services/googleAuth';
 
 import type { LocationEntry } from '../../types/pokelar';
@@ -53,7 +53,6 @@ export function MapRadarTouchScreen({
 
   // Stato della mappa
   const [locations, setLocations] = useState<LocationEntry[]>([]);
-  const [lootStatus, setLootStatus] = useState('');
   const [mapImages, setMapImages] = useState<LocationImage[]>([]);
   const [selectedMapIndex, setSelectedMapIndex] = useState<number>(0);
   const [activeMapBlobUrl, setActiveMapBlobUrl] = useState<string | null>(null);
@@ -462,17 +461,11 @@ export function MapRadarTouchScreen({
 
       {activeTab === 'map' && locations.some((location) => location.loot.some((item) => !Number(item.is_collected))) && <section className="space-y-2 rounded border border-cyan-500/30 p-3">
         <h3 className="text-cyan-300">Oggetti raccoglibili</h3>
+        <p className="text-slate-400 text-xs">La raccolta richiede l’approvazione del Master.</p>
         {locations.flatMap((location) => location.loot.filter((item) => !Number(item.is_collected)).map((item) =>
-          <button key={item.id} className="block text-slate-200" onClick={async () => {
-            try {
-              await collectLocationLootInDb(item.id);
-              setLootStatus(`${item.item_name} aggiunto alla Borsa.`);
-              await loadMapImages();
-            } catch (error) { setLootStatus(String(error)); }
-          }}>{location.name} · Raccogli {item.item_name} ×{item.quantity}</button>
+          <p key={item.id} className="block text-slate-200">{location.name} · {item.item_name} ×{item.quantity}</p>
         ))}
       </section>}
-      {lootStatus && <p role="status" className="text-cyan-200">{lootStatus}</p>}
       {/* VIEW: SONAR */}
       {activeTab === 'sonar' && hasSonar && (
         <div className="space-y-3">

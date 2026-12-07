@@ -380,6 +380,7 @@ if ($method === 'POST' && $route === '/trainers/me/sync') {
     $pdo->beginTransaction();
     try {
         if (!empty($body['installedSlots']) && is_array($body['installedSlots'])) {
+            pokelar_lock_trainer_inventory($pdo, $trainerId);
             $pdo->prepare('UPDATE trainer_modules SET equipped_slot = NULL WHERE trainer_id = ?')->execute([$trainerId]);
             $updSlot = $pdo->prepare(
                 'UPDATE trainer_modules tm JOIN module_definitions md ON md.module_id = tm.module_id
@@ -868,22 +869,34 @@ if ($method === 'POST' && preg_match('#^/archive/(\d+)/copy$#', $route, $m)) {
 if (in_array($method, ['GET', 'POST'], true) && $route === '/rocket/terminal') {
     $user = pokelar_require_auth($pdo, $cfg);
     $trainerId = (int) ($user['trainer_id'] ?? 0);
-    if (!pokelar_can_access_rocket($pdo,$trainerId)) {
+    if (!pokelar_can_use_rocket($pdo,$trainerId)) {
         pokelar_json(403, ['ok' => false, 'error' => 'Il Modulo Nero non è disponibile per questo allenatore.']);
     }
     if ($method === 'GET') {
-        $folder = pokelar_rocket_folder($pdo);
-        $query = $pdo->prepare(
-            "SELECT ad.id, ad.title, ad.category, ada.trainer_id IS NOT NULL AS available
-             FROM archive_documents ad
-             LEFT JOIN archive_document_assignments ada ON ada.document_id = ad.id AND ada.trainer_id = ?
-             WHERE ad.folder_label = ? ORDER BY ad.title, ad.id"
-        );
-        $query->execute([$trainerId, $folder]);
-        $documents = array_map(static fn(array $row): array => [
-            'id' => (int) $row['id'], 'title' => $row['title'], 'category' => $row['category'], 'available' => (bool) $row['available'],
-        ], $query->fetchAll());
-        pokelar_json(200, ['ok' => true, 'folder' => $folder, 'documents' => $documents]);
+        $pdo->beginTransaction();
+        try {
+            pokelar_lock_trainer_inventory($pdo, $trainerId);
+            if (!pokelar_can_use_rocket($pdo,$trainerId,true)) {
+                $pdo->rollBack();
+                pokelar_json(403, ['ok' => false, 'error' => 'Il Modulo Nero non è disponibile per questo allenatore.']);
+            }
+            $folder = pokelar_rocket_folder($pdo, true);
+            $query = $pdo->prepare(
+                "SELECT ad.id, ad.title, ad.category, ada.trainer_id IS NOT NULL AS available
+                 FROM archive_documents ad
+                 LEFT JOIN archive_document_assignments ada ON ada.document_id = ad.id AND ada.trainer_id = ?
+                 WHERE ad.folder_label = ? ORDER BY ad.title, ad.id"
+            );
+            $query->execute([$trainerId, $folder]);
+            $documents = array_map(static fn(array $row): array => [
+                'id' => (int) $row['id'], 'title' => $row['title'], 'category' => $row['category'], 'available' => (bool) $row['available'],
+            ], $query->fetchAll());
+            $pdo->commit();
+            pokelar_json(200, ['ok' => true, 'folder' => $folder, 'documents' => $documents]);
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $error;
+        }
     }
     $body = pokelar_read_json_body();
     $ids = $body['documentIds'] ?? [];
@@ -893,13 +906,13 @@ if (in_array($method, ['GET', 'POST'], true) && $route === '/rocket/terminal') {
     $ids = array_values(array_unique($ids));
     $pdo->beginTransaction();
     try {
-        $folder = pokelar_rocket_folder($pdo, true);
-        $lockedAccess = $pdo->prepare($accessSql . ' LOCK IN SHARE MODE');
-        $lockedAccess->execute([$trainerId]);
-        if (!$lockedAccess->fetchColumn()) {
+        // Serialize with module transfers before rechecking authorization and folder.
+        pokelar_lock_trainer_inventory($pdo, $trainerId);
+        if (!pokelar_can_use_rocket($pdo, $trainerId, true)) {
             $pdo->rollBack();
             pokelar_json(403, ['ok' => false, 'error' => 'Il Modulo Nero non è disponibile per questo allenatore.']);
         }
+        $folder = pokelar_rocket_folder($pdo, true);
         if ($folder === null || $folder !== ($body['folder'] ?? null)) {
             $pdo->rollBack();
             pokelar_json(409, ['ok' => false, 'error' => 'Il terminale è cambiato. Scansiona il PC di nuovo.']);
@@ -943,6 +956,10 @@ if ($method === 'GET' && $route === '/locations/published') {
 
 if ($method === 'POST' && preg_match('#^/locations/loot/(\d+)/collect$#', $route, $m)) {
     $user = pokelar_require_auth($pdo, $cfg);
+    // E18: the legacy route cannot grant loot to a player without explicit Master approval.
+    if ($user['role'] !== 'master') {
+        pokelar_json(403, ['ok' => false, 'error' => 'La raccolta richiede l’approvazione del Master.']);
+    }
     if ($user['trainer_id'] === null) {
         pokelar_json(400, ['ok' => false, 'error' => 'Nessun allenatore collegato per raccogliere l\'oggetto.']);
     }

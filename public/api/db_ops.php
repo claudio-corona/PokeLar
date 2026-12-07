@@ -211,14 +211,23 @@ function pokelar_trainer_module_config(array $rows): array
     ];
 }
 
-function pokelar_can_access_rocket(PDO $pdo,int $trainerId): bool
+function pokelar_can_access_rocket(PDO $pdo,int $trainerId,bool $lock = false,bool $requireEquipped = false): bool
 {
     if ($trainerId <= 0) return false;
+    if ($lock && !$pdo->inTransaction()) throw new LogicException('La verifica bloccante richiede una transazione.');
+    // Discovery is based on possession; terminal operation additionally requires an enabled equipped module.
+    $ownedDefinition = $requireEquipped ? ' JOIN module_definitions owned ON owned.module_id = tm.module_id AND owned.is_enabled = 1' : '';
+    $slot = $requireEquipped ? ' AND tm.equipped_slot BETWEEN 1 AND 3' : '';
     $access = $pdo->prepare("SELECT 1 FROM trainer_modules tm JOIN trainers t ON t.id = tm.trainer_id
-        JOIN module_definitions md ON md.module_id = 'ROCKET' AND md.is_enabled = 1
-        WHERE tm.trainer_id = ? AND t.is_archived = 0 AND tm.module_id IN ('ROCKET', 'NERO') AND tm.is_unlocked = 1 LIMIT 1");
+        JOIN module_definitions md ON md.module_id = 'ROCKET' AND md.is_enabled = 1" . $ownedDefinition . "
+        WHERE tm.trainer_id = ? AND t.is_archived = 0 AND tm.module_id IN ('ROCKET', 'NERO') AND tm.is_unlocked = 1" . $slot . ' LIMIT 1' . ($lock ? ' LOCK IN SHARE MODE' : ''));
     $access->execute([$trainerId]);
     return (bool)$access->fetchColumn();
+}
+
+function pokelar_can_use_rocket(PDO $pdo,int $trainerId,bool $lock = false): bool
+{
+    return pokelar_can_access_rocket($pdo,$trainerId,$lock,true);
 }
 
 function pokelar_fetch_module_definitions(PDO $pdo, bool $includeSecrets = false): array

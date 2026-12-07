@@ -794,6 +794,7 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
         $cfgMod = is_array($body['pokelarConfig'] ?? null) ? $body['pokelarConfig'] : $body;
         $pdo->beginTransaction();
         try {
+            pokelar_lock_trainer_inventory($pdo, $tid);
             pokelar_admin_store_trainer_modules($pdo, $tid, $cfgMod);
             $pdo->commit();
             pokelar_log_operation($pdo, $actor, 'update_trainer_modules', 'trainers', (string) $tid);
@@ -1272,11 +1273,16 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
 
         $pdo->beginTransaction();
         try {
-            if ($previousTrainer) pokelar_lock_trainer_inventory($pdo,$previousTrainer);
+            // Match transfer routes: lock every involved trainer in ascending ID order,
+            // then the Pokemon. Never lock the destination after the child row.
+            $owners = array_values(array_unique(array_filter([$previousTrainer, $trainerId], static fn($id) => $id !== null)));
+            sort($owners, SORT_NUMERIC);
+            foreach ($owners as $owner) pokelar_lock_trainer_inventory($pdo, $owner);
             $verify = $pdo->prepare('SELECT * FROM trainer_pokemon WHERE id=? FOR UPDATE');
             $verify->execute([$tpId]);
             $current = $verify->fetch();
-            if (!$current || (isset($body['progressionVersion']) && $body['progressionVersion'] !== pokelar_progression_version($current))) {
+            if (!$current || (isset($current['trainer_id']) ? (int)$current['trainer_id'] : null) !== $previousTrainer ||
+                (isset($body['progressionVersion']) && $body['progressionVersion'] !== pokelar_progression_version($current))) {
                 $pdo->rollBack();
                 pokelar_json(409, ['ok'=>false,'error'=>'La progressione è cambiata. Riapri la scheda prima di salvare.']);
             }
@@ -1310,7 +1316,6 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
             $row = array_replace($row,$current);
             $slot = (int) ($body['slotNumber'] ?? $row['slot_number']);
             if ($reassigned) {
-                if ($trainerId !== null) pokelar_lock_trainer_inventory($pdo, $trainerId);
                 $next = $pdo->prepare('SELECT COALESCE(MAX(slot_number), 0) + 1 FROM trainer_pokemon WHERE trainer_id <=> ? AND is_reserve = ?');
                 $next->execute([$trainerId, $isReserve]);
                 $slot = (int) $next->fetchColumn();
