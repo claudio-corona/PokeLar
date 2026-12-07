@@ -1,7 +1,7 @@
 # PokéLar — Regia delle implementazioni
-Versione 0.3 · 7 dicembre 2026
+Versione 0.4 · 7 dicembre 2026
 
-**Aggiornamento:** leggere [DECISIONS.md](DECISIONS.md) (decisioni approvate e questioni aperte) e [MASTER_ROADMAP.md](MASTER_ROADMAP.md) (revisione incrociata e sequenza proposta). Questi due documenti prevalgono sulle proposte anteriori incompatibili. Snapshot dei pacchetti revisionati: e06b575338ba1465be335ff32fb7364b5083b238.
+**Aggiornamento:** leggere [DECISIONS.md](DECISIONS.md) (decisioni approvate e questioni aperte) e [MASTER_ROADMAP.md](MASTER_ROADMAP.md) (revisione incrociata e sequenza proposta). Questi due documenti prevalgono sulle proposte anteriori incompatibili. Snapshot dei pacchetti revisionati: 1e377714b0206ca3d3c5a5fa9818447856cca269.
 Branch di raccolta: docs/implementation-plans, derivato da docs/combat-rework.
 Baseline audit: main 3d1639b76ff0a2d1e677357e7620b6295a6f3456.
 Questo ramo raccoglie specifiche, fixture sintetiche e prototipi isolati sotto docs/. NON è un ramo di produzione. Non eseguire SQL, non modificare runtime o workflow, non fare merge/deploy. Il repository è pubblico: vietati credenziali, dump reali, dati personali, spoiler di campagna, media riservati e materiale non autorizzato.
@@ -13,7 +13,7 @@ Questo ramo raccoglie specifiche, fixture sintetiche e prototipi isolati sotto d
 [OFFLINE_VALIDATION_2026-12-07.md](OFFLINE_VALIDATION_2026-12-07.md) contiene i risultati delle suite eseguite sui due ZIP, il registro delle cinque patch candidate locali e i gate residui. Le decisioni approvate aggiornate sono consolidate in DECISIONS.md. Nessun runtime applicato su GitHub. L'archivio delle patch e dei log è consegnato in chat; non è incluso nel repository.
 
 ## R00 — preflight in corso
-Specifiche e audit statico: [R00_PREFLIGHT.md](R00_PREFLIGHT.md). Handoff operativo: [R00_PROMPT_CODEX.md](R00_PROMPT_CODEX.md). Proposta ramo runtime unico work/r00-r01, creato da Codex se assente. R00 non ancora collaudato: quattro patch candidate R00 preparate su copia locale, nessuna patch applicata al runtime GitHub, nessun DB, nessun merge/deploy. Correzione INT-08: training esistente master-only, da preservare nella futura integrazione UT.
+Specifiche e audit statico: [R00_PREFLIGHT.md](R00_PREFLIGHT.md). Handoff operativo: [R00_PROMPT_CODEX.md](R00_PROMPT_CODEX.md). Proposta ramo runtime unico work/r00-r01, creato da Codex se assente. R00 non ancora collaudato: sei patch candidate R00 preparate e riapplicate su copia locale, nessuna patch applicata al runtime GitHub, nessun DB, nessun merge/deploy. Correzione INT-08: training legacy master-only, da preservare; AS v3.0 autorizza submit PG circoscritto alla sessione configurata dal Master.
 
 ## Preparazione senza Codex
 [PRE_CODEX_WORK.md](PRE_CODEX_WORK.md): verifica del delta v2.3, risultati statici, prototipo puro Crafting/Foraging e runner di consistenza trasversale. Eseguire i runner sotto `docs/coordination/prototypes/` dal checkout. Nessuna prova runtime o autorizzazione di rilascio.
@@ -21,16 +21,19 @@ Specifiche e audit statico: [R00_PREFLIGHT.md](R00_PREFLIGHT.md). Handoff operat
 ## Perimetro R01 aggiornato
 [R01_SCOPE_UPDATE_2026-12-07.md](R01_SCOPE_UPDATE_2026-12-07.md): COM-21–30 approvate, livello 3 e verifica di coerenza dei cataloghi; COM-25 differita a R03, Q1–Q3 vincolanti. Il prompt originale COM-01–20 non è più sufficiente; la regia propone due fasi aggiuntive sul medesimo ramo. Nessun runtime collaudato. MC-07/09 condividono la presentazione giocatore.
 
+## Verifica delle fasi R00–R06
+[PHASE_REVIEW_2026-12-07.md](PHASE_REVIEW_2026-12-07.md): 14 comandi locali rieseguiti con esito positivo, 251 nuove asserzioni AS in JS, regola training verificata sul manuale, gate e dipendenze per ogni fase, proposta B3 NERO e DEX per target in R01. Nessun collaudo DB/browser/build, nessun runtime pubblicato. Prevalgono decisioni aggiornate R04/R05 rispetto alle ipotesi storiche.
+
 ## Registro dei pacchetti
 | Percorso | Stato alla revisione |
 |---|---|
 | docs/combat-rework/ | presente, livello 3, COM-01–30 (04/11 escluse, 25 differita), test isolati |
-| docs/crafting-foraging/ | presente, v2.3, 126 ricette attive; raccordo Attività Secondarie recepito, gate AS-Q01–06 ancora aperti |
+| docs/crafting-foraging/ | presente, AS v3.0, 126 ricette attive; AS01–AS13 approvate, 251 assert nuovo riferimento verificati; raccordi tecnici residui |
 | docs/luoghi/ | presente, v1.2 + G1–G4, 24 decisioni; prototipi v0.4 testati offline |
 | docs/entities/ | presente, v0.4, Q01–Q12 approvate; 67 controlli tecnici isolati superati |
-| docs/modules/ | presente, scope ridotto, tre modalità prove e doppio ingresso approvati |
+| docs/modules/ | presente, audit individuale, NERO slot e DEX mirato approvati; 51 nuovi scenari pianificati |
 | docs/synergies/ | presente, nuove sinergie rinviate |
-| docs/master-console/ | presente, v2 + gate SILPH, MC-07 e MC-08 v2 (rimozione parametro percentuale) |
+| docs/master-console/ | presente, MC01–09 + gate SILPH, MC07/09 presentazione condivisa, MC08 v2 rimozione parametro |
 
 Ogni consegna: un commit coerente sul ramo comune, soltanto nella cartella di competenza, partendo dal suo HEAD aggiornato; usare percorsi espliciti, verificare diff e hash, non force-push. Se i file esistono, confrontare versioni e preservare il lavoro precedente. Segnalare audit baseline, decisioni approvate vs proposte, dipendenze, test effettivamente svolti e lacune. Il coordinatore risolve sovrapposizioni in docs/coordination/; nessuna chat tematica deve cambiare autonomamente i contratti degli altri domini.
 
@@ -53,7 +56,7 @@ Le decisioni funzionali approvate prevalgono su studi e prototipi. I nomi di fun
 Il pacchetto Luoghi propone location_pois e location_positions. Non creare entity_id o FK finché non è noto il contratto Entità. Una postazione fissa ha una sola associazione fisica canonica a POI/entità, da cui si ricavano luogo e operatività; specializzazioni e livelli sono capacità Crafting, non stato operativo duplicato. Una stazione senza entità interattiva può avere abilitazione locale, non un motore guasti parallelo. Le portatili derivano dall'inventario; usare item canonici. Accesso, visibilità, presenza e autorizzazione all'attività sono verificati sul server; la modalità di movimento non equivale automaticamente all'autorizzazione a produrre. Nessuna distanza metrica obbligatoria. Nessuna eredità di capacità per luogo padre. Il loot fisso non viene riutilizzato come stock random. AS-01/02: raccolta esplorativa E18 richiede autorizzazione esplicita Master per ciascun oggetto; Foraging è attività secondaria con UT e policy proprie, non passa dalla coda E18.
 
 ### CF-INT-02: UT/clock
-Confermata compatibilità tecnica tramite ledger separato: nessuna route attività modifica campaign_hour, fame, sazietà o eventi. Il clock attuale è Master-only, fasi 0/1/2 da 8 ore. Se clock non impostato, non inventare un giorno. Base 8 UT giornaliere documentata in Crafting v2.2; budget individuale vs gruppo e parallelismo da confermare (AS-Q01). Ledger di Attività Secondarie, reset logico su giorno canonico, non cancellazione dello storico. Non equiparare UT a ore. Durate 6/8 UT di tre ricette da convalidare (TEC-006, TEC-007, ART-012); attività mirata, quantità e rigenerazione restano scelte di gioco, non risolte dalla regia tecnica.
+Confermata compatibilità tecnica tramite ledger separato: nessuna route attività modifica campaign_hour, fame, sazietà o eventi. Il clock attuale è Master-only, fasi 0/1/2 da 8 ore. Se clock non impostato, non inventare un giorno. Base 8 UT giornaliere documentata in Crafting v2.2; budget individuale e parallelismo approvati (AS v3.0); 8 UT default modificabili, apertura globale e per PG. Ledger di Attività Secondarie, reset logico su giorno canonico, non cancellazione dello storico. Non equiparare UT a ore. Durate 6/8 UT di tre ricette da convalidare (TEC-006, TEC-007, ART-012); attività mirata, quantità e rigenerazione restano scelte di gioco, non risolte dalla regia tecnica.
 
 ### CF-INT-03: transazioni e inventario (D07/D09 Luoghi)
 Evidenza baseline: index.php 929–978 blocca trainers prima della riga location_loot; inserisce direttamente BORSA senza factory e non verifica presenza; GET published restituisce SELECT *. db_ops.php 897–929 fornisce lock trainer e verifica riserve; campaign_time.php 158–216 blocca clock prima dei trainer. L'ordine Crafting proposto (clock/group/day → luogo/station/entità → trainer → inventory) rischia inversione con legacy loot. Non cristallizzarlo. Prima fase Codex: inventario completo dei lock di battle/item/transfer/loot/clock/entità e piano unico compatibile. Preservare l'ordine clock→trainer quando coinvolti e trainer→loot nel percorso legacy finché tutti i consumer siano migrati insieme; eventuale mutex Luoghi va introdotto coerentemente in tutte le route coinvolte. Non attendere Master sotto lock. Transazione unica per receipt, UT, capacità, input e output. Revalidare versioni, disponibilità e ownership; stessa requestId e hash restituisce receipt, payload differente 409. Correggere insieme la raccolta legacy (accesso, proiezione sicura, factory) in Luoghi e inventario, non nel solo Crafting. Verificare anche la sync asincrona inventario: nessun snapshot obsoleto deve sovrascrivere un'assegnazione server. Mai riscrivere eventi storici, profili di strumenti o ID. Seed SQL solo dopo preflight schema/slug/duplicati e test di ripetizione su DB isolato. Se collisione nome/slug, bloccare e riconciliare esplicitamente.
