@@ -1,0 +1,166 @@
+"""R00 HTTP/concurrency regression; private disposable MariaDB and synthetic assets only."""
+import base64
+import concurrent.futures
+import contextlib
+import copy
+import json
+import os
+from pathlib import Path
+import secrets
+import shutil
+import signal
+import socket
+import subprocess as sp
+import tempfile
+import time
+from urllib.error import HTTPError, URLError
+from urllib.request import build_opener, ProxyHandler, Request
+
+ROOT = Path(__file__).resolve().parents[1]
+DB = 'pokelar_r00_test'
+PNG = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==')
+
+
+def run(tmp, stack):
+    api, data, sock = tmp/'web/public/api', tmp/'db', tmp/'maria.sock'
+    shutil.copytree(ROOT/'public/api', api, ignore=shutil.ignore_patterns('*.local.php'))
+    env = {k: os.environ[k] for k in ('PATH', 'LD_LIBRARY_PATH') if k in os.environ}
+    env.update(HOME=str(tmp), DB_HOST='localhost', DB_NAME=DB, DB_USER='root',
+               SESSION_SECRET=secrets.token_hex(32), MASTER_EMAILS='master@fixture.test',
+               UPLOADS_DIR=str(tmp/'uploads'), PHP_CLI_SERVER_WORKERS='4')
+    (tmp/'web/pokelar-config.php').write_text("<?php return ['DB_HOST'=>'localhost','DB_NAME'=>'pokelar_r00_test','DB_USER'=>'root'];")
+    log = stack.enter_context((tmp/'fixture.log').open('w+'))
+    def start(args):
+        proc = sp.Popen(args, env=env, stdout=log, stderr=log, start_new_session=True)
+        def stop():
+            if proc.poll() is None:
+                os.killpg(proc.pid, signal.SIGTERM)
+                proc.wait(timeout=15)
+        stack.callback(stop)
+        return proc
+    base = ['--basedir='+os.environ['TEST_MARIA_BASE']] if 'TEST_MARIA_BASE' in os.environ else []
+    sp.run(['mariadb-install-db','--no-defaults',*base,'--datadir='+str(data),
+            '--auth-root-authentication-method=normal','--skip-test-db'], env=env, check=True, stdout=log, stderr=log)
+    server = start(['mariadbd','--no-defaults',*base,*(['--user=root'] if os.getuid()==0 else []),
+                    '--datadir='+str(data),'--socket='+str(sock),'--skip-networking','--pid-file='+str(tmp/'db.pid')])
+    client = ['mariadb','--no-defaults','--protocol=SOCKET','--socket='+str(sock),'-uroot','-NB']
+    for _ in range(200):
+        if sock.exists() and sp.run([*client,'-e','SELECT 1'],env=env,capture_output=True).returncode == 0: break
+        assert server.poll() is None, 'fixture server exited'
+        time.sleep(.05)
+    else: raise RuntimeError('private database socket unavailable')
+    sp.run([*client,'-e','CREATE DATABASE '+DB+' CHARACTER SET utf8mb4'],env=env,check=True)
+    def sql(statement):
+        return sp.check_output([*client,DB],input=statement,text=True,env=env).strip()
+    assert sql('SELECT @@skip_networking')=='1' and sql('SELECT DATABASE()')==DB
+    migrations = [ROOT/'database/schema.sql', ROOT/'database/01_upgrade_database.sql',
+        *[p for p in sorted((ROOT/'database/migrations').glob('20*.sql')) if p.name!='2026_12_02_item_use_data.sql'],
+        ROOT/'database/02_item_effects_upgrade.sql', ROOT/'database/migrations/items_v2/00_schema.sql']
+    for _ in range(2):
+        for p in migrations: sql(p.read_text())
+    # Minimum schema checks for existing features, no DDL against production.
+    required = {'trainer_inventory':['units_json','slot_index'], 'items':['use_profile_json','effect_definitions_json'],
+        'item_use_receipts':['request_id','result_json'], 'trainer_pokemon':['held_inventory_id','progression_json','battle_conditions_json'],
+        'campaign_config':['campaign_hour','campaign_time_revision'], 'campaign_item_effects':['request_id','effect_index'],
+        'battle_encounters':['revision','state_json'], 'battle_events':['request_id','actor_user_id'],
+        'pokemon_training_history':['request_id','points_after'], 'locations':['is_secret','map_image_url','camera_image_url'],
+        'media_assets':['asset_type','storage_path'], 'archive_document_assignments':['document_id','can_copy'],
+        'trainer_modules':['is_unlocked','equipped_slot'], 'module_definitions':['config_json','is_enabled'],
+        'synergy_operations':['request_key','open_key'], 'synergy_request_replays':['request_key','operation_id']}
+    columns = set(sql('SELECT CONCAT(TABLE_NAME,".",COLUMN_NAME) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE()').splitlines())
+    missing = [t+'.'+c for t, cs in required.items() for c in cs if t+'.'+c not in columns]
+    assert not missing, missing
+    engines = dict(x.split('\t') for x in sql("SELECT TABLE_NAME,ENGINE FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'").splitlines())
+    assert all(engines.get(t)=='InnoDB' for t in required), 'nontransactional required table'
+    expected_indexes = {'trainer_inventory.uq_trainer_inv_slot':'trainer_id,section,slot_index',
+        'item_use_receipts.PRIMARY':'trainer_id,request_id', 'battle_events.uq_battle_request':'battle_id,actor_user_id,request_id',
+        'campaign_item_effects.uq_campaign_item_use_effect':'trainer_id,request_id,effect_index',
+        'archive_document_assignments.uq_archive_assign':'document_id,trainer_id',
+        'pokemon_training_history.uq_pokemon_training_request':'pokemon_id,request_id',
+        'synergy_request_replays.PRIMARY':'trainer_id,request_key'}
+    indexes = dict(x.split('\t') for x in sql("SELECT CONCAT(TABLE_NAME,'.',INDEX_NAME),GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND NON_UNIQUE=0 GROUP BY TABLE_NAME,INDEX_NAME HAVING SUM(SUB_PART IS NOT NULL)=0").splitlines())
+    assert all(indexes.get(k)==v for k,v in expected_indexes.items()), 'required unique index missing or mismatched'
+    print('R00 schema minimum: fresh DDL sequence and repeat, columns/engines/indexes present')
+    sql("""INSERT IGNORE INTO campaign_config(id,campaign_name,data_mode) VALUES ('master','Fixture','db_only');
+      INSERT INTO trainers(id,trnr_code,name,trainer_type) VALUES (1,'A','Fixture A','PG'),(2,'B','Fixture B','PG');
+      INSERT INTO app_users(email,role,status,trainer_id) VALUES ('player@fixture.test','trainer','active',1),('other@fixture.test','trainer','active',2),('master@fixture.test','master','active',NULL);
+      INSERT INTO items(id,slug,name,category) VALUES (1,'fixture-a','Fixture A','Strumento Base'),(2,'fixture-b','Fixture B','Strumento Base');
+      INSERT INTO trainer_inventory(id,trainer_id,item_id,section,slot_index,item_name,quantity) VALUES (1,1,1,'BORSA',1,'Fixture A',3),(2,2,2,'BORSA',1,'Fixture B',2);
+      INSERT INTO module_definitions(module_id,display_name,config_json,is_enabled,is_secret) VALUES ('ROCKET','Fixture NERO','{"scanFolder":"PC-Fixture"}',1,1) ON DUPLICATE KEY UPDATE config_json=VALUES(config_json),is_enabled=1;
+      INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,equipped_slot) VALUES (1,'ROCKET',1,NULL);
+      INSERT INTO archive_folders(label,visibility) VALUES ('PC-Fixture','restricted');
+      INSERT INTO archive_documents(id,title,folder_label,visibility) VALUES (1,'Fixture doc','PC-Fixture','restricted');
+      INSERT INTO locations(id,slug,name,map_image_url,camera_image_url,is_published,is_secret,radar_notes) VALUES
+      (1,'pub','Public','/api/media/asset/1','/api/media/asset/4',1,0,'PRIVATE'),
+      (2,'secret','Secret','/api/media/asset/2','/api/media/asset/4',1,1,'PRIVATE'),
+      (3,'unpublished','Unpublished','/api/media/asset/5',NULL,0,0,'PRIVATE');
+      INSERT INTO location_loot(id,location_id,item_name,quantity,notes) VALUES (1,1,'Fixture A',1,'PRIVATE');
+    """)
+    assets = tmp/'uploads/locations'; assets.mkdir(parents=True)
+    for i in range(1,6):
+        (assets/f'{i}.png').write_bytes(PNG)
+        sql(f"INSERT INTO media_assets(id,asset_type,original_filename,mime_type,size_bytes,storage_path) VALUES ({i},'location_image','{i}.png','image/png',{len(PNG)},'locations/{i}.png')")
+    php = [os.getenv('TEST_PHP','php'),'-d','pdo_mysql.default_socket='+str(sock)]
+    tokens = {x:sp.check_output([*php,'-r',"require $argv[1]; echo pokelar_sign_session(pokelar_load_config(),['email'=>$argv[2]]);",str(api/'bootstrap.php'),x+'@fixture.test'],env=env,text=True) for x in ('player','other','master')}
+    with socket.socket() as listener:
+        listener.bind(('127.0.0.1',0)); port=listener.getsockname()[1]
+    start([*php,'-S',f'127.0.0.1:{port}',str(api/'index.php')])
+    host=f'http://127.0.0.1:{port}/api'
+    def req(path,body=None,actor='player',status=200,method=None):
+        headers={'Content-Type':'application/json'}
+        if actor: headers['Authorization']='Bearer '+tokens[actor]
+        request=Request(host+path,None if body is None else json.dumps(body).encode(),headers,method=method)
+        try: response=build_opener(ProxyHandler({})).open(request,timeout=10)
+        except HTTPError as error: response=error
+        with response:
+            result=json.load(response) if 'application/json' in response.headers.get('Content-Type','') else response.read()
+            assert response.status in (status if isinstance(status,tuple) else (status,)), (path,response.status,status,result)
+            return response.status,result,response.headers
+    for _ in range(100):
+        try:
+            health=req('/health')[1]; break
+        except URLError: time.sleep(.05)
+    else: raise RuntimeError('fixture API unavailable')
+    assert health['dbConnected'] and health['schemaReady'], health
+    def bundle(actor='player'): return req('/trainers/me',actor=actor)[1]['trainer']
+    def snap(b): return dict(borsaItems=copy.deepcopy(b['borsaItems']),expectedTrainerId=b['trainerId'],expectedInventoryToken=b['inventorySnapshotToken'])
+    old=snap(bundle())
+    req('/admin/trainers/1/inventory',{'name':'Fixture B','itemId':2,'quantity':1},'master',201)
+    req('/trainers/me/sync',old,status=409)
+    assert len(bundle()['borsaItems'])==2 and sql('SELECT SUM(quantity) FROM trainer_inventory WHERE trainer_id=1')=='4'
+    req('/trainers/me/sync',{'borsaItems':[],'expectedTrainerId':1},status=409)
+    req('/trainers/me/sync',old,actor='other',status=409)
+    current=snap(bundle())
+    def save(delta):
+        b=copy.deepcopy(current); b['borsaItems'][0]['quantity']+=delta
+        return req('/trainers/me/sync',b,status=(200,409))[0]
+    with concurrent.futures.ThreadPoolExecutor(2) as pool: assert sorted(pool.map(save,(1,2)))==[200,409]
+    assert sql('SELECT quantity FROM trainer_inventory WHERE id=1') in ('4','5')
+    assert sql('SELECT COUNT(*) FROM trainer_inventory WHERE trainer_id=1')=='2'
+    print('R00 T01/T02: stale/missing/wrong-trainer snapshot denied, concurrent saves single winner')
+    def transfer(args): return req('/admin/inventory/'+str(args[0])+'/transfer',{'targetTrainerId':args[1]},'master')[0]
+    with concurrent.futures.ThreadPoolExecutor(2) as pool: assert list(pool.map(transfer,[(1,2),(2,1)]))==[200,200]
+    assert sql('SELECT trainer_id FROM trainer_inventory WHERE id=1')=='2' and sql('SELECT trainer_id FROM trainer_inventory WHERE id=2')=='1'
+    req('/locations/loot/1/collect',{},status=403)
+    assert sql('SELECT is_collected FROM location_loot WHERE id=1')=='0'
+    locations=req('/locations/published')[1]['locations']; assert len(locations)==1 and locations[0]['radar_notes'] is None and locations[0]['loot'][0]['notes'] is None
+    req('/media/asset/1',actor=None,status=401)
+    _, image, headers=req('/media/asset/1'); assert image==PNG and 'no-store' in headers['Cache-Control'] and 'Authorization' in headers['Vary']
+    for i in (2,3,4,5): req('/media/asset/'+str(i),status=404)
+    assert req('/media/asset/2',actor='master')[1]==PNG
+    print('R00 T04/T06: published media, secret/orphan/mixed denial, no private notes, direct loot denial')
+    selection={'folder':'PC-Fixture','documentIds':[1]}
+    req('/rocket/terminal',status=403); req('/rocket/terminal',selection,status=403)
+    req('/trainers/me/sync',{'installedSlots':['NERO',None,None]})
+    assert req('/rocket/terminal')[1]['folder']=='PC-Fixture'
+    req('/rocket/terminal',selection); req('/rocket/terminal',selection)
+    assert sql('SELECT COUNT(*) FROM archive_document_assignments WHERE trainer_id=1 AND document_id=1 AND can_copy=0')=='1'
+    sql("UPDATE module_definitions SET is_enabled=0 WHERE module_id='ROCKET'")
+    req('/rocket/terminal',status=403); req('/rocket/terminal',selection,status=403)
+    assert sql('SELECT COUNT(*) FROM archive_document_assignments WHERE trainer_id=1 AND document_id=1')=='1'
+    print('R00 T07: possession/slot, disabled module, assignment replay and preservation')
+
+
+if __name__ == '__main__':
+    with tempfile.TemporaryDirectory(prefix='pokelar-r00-') as directory, contextlib.ExitStack() as stack:
+        run(Path(directory),stack)

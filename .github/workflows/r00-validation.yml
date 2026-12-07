@@ -1,0 +1,60 @@
+name: R00 validation (no deployment)
+
+"on":
+  push:
+    branches: ['work/r00-r01']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: r00-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - run: node --experimental-vm-modules tests/r00_location_media.mjs "$PWD"
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        suite: [r00_integration, campaign_time, module_synergies, items_v5, item_effects_integration]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install disposable fixture dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mariadb-server mariadb-client php-cli php-mysql php-mbstring php-xml php-curl php-gd strace
+          sudo systemctl stop mariadb
+          php -r 'if (!in_array("mysql", PDO::getAvailableDrivers(), true)) exit(1);'
+          test "$(id -u)" -ne 0
+      - name: Syntax and isolated helper tests
+        run: |
+          set -euo pipefail
+          find public/api -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+          php tests/r00_nero_access.php
+          php tests/r00_inventory_snapshot.php
+          php tests/r00_location_media.php
+          php tests/item_effects_unit_test.php
+      - name: Run existing or targeted private socket fixture
+        env:
+          TEST_SUITE: ${{ matrix.suite }}
+        run: python3 "tests/${TEST_SUITE}.py"
