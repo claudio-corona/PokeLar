@@ -1,5 +1,7 @@
 # Distribuzione — decisioni H4–H16
 
+> **Aggiornamento tecnico v0.3:** [servizio H1–H16 integrato e testato](distribution/v03/README.md), con [piano cutover](distribution/v03/MIGRATION.md). Il prototipo v0.3 sostituisce il servizio e client storici per il nuovo perimetro, riusando le regole pure v0.2. Writer reali, DB e browser restano gate. Nessun runtime attivato.
+
 > 7 dicembre 2026. Risposte esplicite dell'utente dopo [H1–H3](DISTRIBUZIONE.md). Prevalgono sulle proposte anteriori incompatibili. H1–H3 restano valide. 16 decisioni Distribuzione complessive; non autorizzano runtime, migrazione o deploy.
 
 | ID | Decisione |
