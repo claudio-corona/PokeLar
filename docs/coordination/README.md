@@ -106,3 +106,6 @@ ZIP: 17 file (16 elencati nel manifest), 16 hash corretti; 126 recipe_id univoci
 
 ## R00 — esecuzione 02 (stato corrente)
 [Registro R00-02](R00_EXECUTION_02.md): D0/D1/C2 committati, E sanitizzazione parziale; runtime `7940abdd2df9e5aaf42606f14c46d4614a7d3650` (6 commit da main). Workflow CI isolato senza deploy in coda, gate R00 ancora aperto. Questo aggiornamento prevale sugli stati storici precedenti. Nessuna autorizzazione a CAM, merge o deploy.
+
+## R00 — esecuzione 03
+[Registro R00-03](R00_EXECUTION_03.md): collaudo MariaDB reale e build/lint riusciti, test media e Pozioni adeguati al runtime esistente, diagnostica feature schema e guardie 503 verificate. Runtime `f2e7f8338e9d321dba12ab0634bc479f965cb387`, nuovo CI 47935729414 pending; rimangono isolamento strace, audit npm, lock graph/held, media legacy e browser. R00 non chiusa, nessuna autorizzazione CAM/deploy.
