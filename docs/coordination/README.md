@@ -1,13 +1,16 @@
 # PokéLar — Regia delle implementazioni
-Versione 0.2 · 6 dicembre 2026
+Versione 0.3 · 7 dicembre 2026
 
 **Aggiornamento:** leggere [DECISIONS.md](DECISIONS.md) (decisioni approvate e questioni aperte) e [MASTER_ROADMAP.md](MASTER_ROADMAP.md) (revisione incrociata e sequenza proposta). Questi due documenti prevalgono sulle proposte anteriori incompatibili. Snapshot dei pacchetti revisionati: e06b575338ba1465be335ff32fb7364b5083b238.
 Branch di raccolta: docs/implementation-plans, derivato da docs/combat-rework.
 Baseline audit: main 3d1639b76ff0a2d1e677357e7620b6295a6f3456.
 Questo ramo raccoglie specifiche, fixture sintetiche e prototipi isolati sotto docs/. NON è un ramo di produzione. Non eseguire SQL, non modificare runtime o workflow, non fare merge/deploy. Il repository è pubblico: vietati credenziali, dump reali, dati personali, spoiler di campagna, media riservati e materiale non autorizzato.
 
+## Collaudo offline del 7 dicembre
+[OFFLINE_VALIDATION_2026-12-07.md](OFFLINE_VALIDATION_2026-12-07.md) contiene i risultati delle suite eseguite sui due ZIP, il registro delle cinque patch candidate locali e i gate residui. Le decisioni approvate aggiornate sono consolidate in DECISIONS.md. Nessun runtime applicato su GitHub. L'archivio delle patch e dei log è consegnato in chat; non è incluso nel repository.
+
 ## R00 — preflight in corso
-Specifiche e audit statico: [R00_PREFLIGHT.md](R00_PREFLIGHT.md). Handoff operativo: [R00_PROMPT_CODEX.md](R00_PROMPT_CODEX.md). Proposta ramo runtime unico work/r00-r01, creato da Codex se assente. R00 non ancora collaudato: nessuna patch runtime, nessun DB, nessun merge/deploy. Correzione INT-08: training esistente master-only, da preservare nella futura integrazione UT.
+Specifiche e audit statico: [R00_PREFLIGHT.md](R00_PREFLIGHT.md). Handoff operativo: [R00_PROMPT_CODEX.md](R00_PROMPT_CODEX.md). Proposta ramo runtime unico work/r00-r01, creato da Codex se assente. R00 non ancora collaudato: quattro patch candidate R00 preparate su copia locale, nessuna patch applicata al runtime GitHub, nessun DB, nessun merge/deploy. Correzione INT-08: training esistente master-only, da preservare nella futura integrazione UT.
 
 ## Preparazione senza Codex
 [PRE_CODEX_WORK.md](PRE_CODEX_WORK.md): verifica del delta v2.3, risultati statici, prototipo puro Crafting/Foraging e runner di consistenza trasversale. Eseguire i runner sotto `docs/coordination/prototypes/` dal checkout. Nessuna prova runtime o autorizzazione di rilascio.
@@ -17,11 +20,11 @@ Specifiche e audit statico: [R00_PREFLIGHT.md](R00_PREFLIGHT.md). Handoff operat
 |---|---|
 | docs/combat-rework/ | presente, V2, sei fasi e test isolati |
 | docs/crafting-foraging/ | presente, v2.3, 126 ricette attive; raccordo Attività Secondarie recepito, gate AS-Q01–06 ancora aperti |
-| docs/luoghi/ | presente, v1.2, 20 decisioni approvate |
-| docs/entities/ | presente, v0.3 e audit incrementale Terminale-Silph; Q07–Q12 aperte |
-| docs/modules/ | presente, scope ridotto |
+| docs/luoghi/ | presente, v1.2 + G1–G4, 24 decisioni; prototipi v0.4 testati offline |
+| docs/entities/ | presente, v0.4, Q01–Q12 approvate; 67 controlli tecnici isolati superati |
+| docs/modules/ | presente, scope ridotto, tre modalità prove e doppio ingresso approvati |
 | docs/synergies/ | presente, nuove sinergie rinviate |
-| docs/master-console/ | presente, v2, prototipi e specifiche |
+| docs/master-console/ | presente, v2 + gate SILPH, MC-07 e MC-08 v2 (rimozione parametro percentuale) |
 
 Ogni consegna: un commit coerente sul ramo comune, soltanto nella cartella di competenza, partendo dal suo HEAD aggiornato; usare percorsi espliciti, verificare diff e hash, non force-push. Se i file esistono, confrontare versioni e preservare il lavoro precedente. Segnalare audit baseline, decisioni approvate vs proposte, dipendenze, test effettivamente svolti e lacune. Il coordinatore risolve sovrapposizioni in docs/coordination/; nessuna chat tematica deve cambiare autonomamente i contratti degli altri domini.
 
