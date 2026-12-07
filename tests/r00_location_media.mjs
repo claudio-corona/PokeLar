@@ -1,12 +1,12 @@
 // Exercise actual TypeScript service in a mocked VM, without browser, React, network or real credentials.
-// NODE_PATH=$(npm root -g) node --experimental-vm-modules r00-location-media.mjs /path/to/checkout
+// Node 24 (or >=22.13): node --experimental-vm-modules tests/r00_location_media.mjs "$PWD"
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
-import {createRequire} from 'node:module';
-const require=createRequire(import.meta.url),ts=require('typescript');
+import {stripTypeScriptTypes} from 'node:module';
 const src=fs.readFileSync(path.join(process.argv[2],'src/services/locationMedia.ts'),'utf8');
-const compiled=ts.transpileModule(src,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText;
+// The service uses erasable TypeScript annotations; do not depend on the removed TS compiler JS API.
+const compiled=stripTypeScriptTypes(src,{mode:'strip'});
 let session='fixture-session-A',calls=[],response={},blobs=0;
 const okResponse=()=>({ok:true,status:200,headers:{get:()=> 'image/png'},blob:async()=>({fixture:true})});
 response=okResponse();

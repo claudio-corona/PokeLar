@@ -185,10 +185,24 @@ def run_fixture(tmp, stack):
         (1,'HEALING',1,'Superpozione',2,'[{"unitIndex":1,"usedCount":3,"maxUses":4},{"unitIndex":2,"usedCount":0,"maxUses":4}]'),
         (1,'HEALING',2,'Antidoto',1,NULL),(1,'BORSA',9,'Lemonsoda',1,NULL);
         UPDATE trainer_pokemon SET hp_current=0,status_condition='Avvelenato, Iperavvelenamento, Paralisi' WHERE id=11""")
+    # Baseline medicine engine permits stabilization at 0 HP, not awakening.
+    # Check that this consumes doses once and records treatment, then reset only
+    # the synthetic fixture for the separate conscious multi-bottle scenario.
     body = dict(command(inventory("Superpozione")),units=3)
-    use(body,status=409)
-    sql("UPDATE trainer_pokemon SET hp_current=1 WHERE id=11")
+    result = use(body)
+    assert any("rimane svenuto" in change for change in result["changes"])
+    assert sql("SELECT hp_current FROM trainer_pokemon WHERE id=11") == "0"
+    assert sql("SELECT JSON_CONTAINS_PATH(battle_profile_json,'one','$.potionStabilization') FROM trainer_pokemon WHERE id=11") == "1"
+    stock = inventory("Superpozione")
+    assert stock["quantity"] == 1 and stock["units"] == [{"unitIndex":2,"usedCount":2,"maxUses":4}]
     use(body)
+    assert inventory("Superpozione")["units"] == stock["units"]
+    assert sql("SELECT hp_current FROM trainer_pokemon WHERE id=11") == "0"
+    sql("""UPDATE trainer_inventory SET quantity=2,used_count=3,max_uses=4,
+        units_json='[{"unitIndex":1,"usedCount":3,"maxUses":4},{"unitIndex":2,"usedCount":0,"maxUses":4}]'
+        WHERE trainer_id=1 AND item_name='Superpozione';
+        UPDATE trainer_pokemon SET hp_current=1,battle_profile_json=JSON_REMOVE(battle_profile_json,'$.potionStabilization') WHERE id=11""")
+    use(dict(command(inventory("Superpozione")),units=3))
     stock = inventory("Superpozione")
     assert stock["quantity"] == 1 and stock["units"] == [{"unitIndex":2,"usedCount":2,"maxUses":4}]
     moved = req(f"/trainers/me/inventory/{stock['dbId']}/pocket",{"section":"TASCA","quantity":1})
