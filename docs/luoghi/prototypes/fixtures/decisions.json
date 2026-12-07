@@ -1,0 +1,25 @@
+{
+  "description": "Synthetic inputs only. Facts are server-resolved; no real records.",
+  "dispositions": [
+    {"id":"A2-free", "args":["pokemon_command","free",true,false,false],"expected":"apply"},
+    {"id":"A2-request", "args":["pokemon_command","request",true,false,false],"expected":"pending"},
+    {"id":"A2-locked", "args":["pokemon_command","locked",true,false,false],"expected":"denied"},
+    {"id":"C11-remote", "args":["pokemon_command","free",true,false,true],"expected":"pending"},
+    {"id":"D14-participant", "args":["move","free",true,true,false],"expected":"denied"},
+    {"id":"D14-other", "args":["move","free",true,false,false],"expected":"apply"},
+    {"id":"E18-free", "args":["collect_loot","free",true,false,false],"expected":"pending"},
+    {"id":"E18-locked", "args":["collect_loot","locked",true,false,false],"expected":"pending"},
+    {"id":"E18-ineligible", "args":["collect_loot","free",false,false,false],"expected":"denied"}
+  ],
+  "visibility": [
+    {"id":"B8-hidden", "args":["hidden",null,true,false,true],"expected":"hidden"},
+    {"id":"B8-known", "args":["unknown",null,true,false,true],"expected":"identified"},
+    {"id":"B8-mask", "args":["identified",null,true,true,true],"expected":"unknown"},
+    {"id":"B8-unknown", "args":["unknown",null,false,false,true],"expected":"unknown"},
+    {"id":"B8-remote", "args":["identified",null,true,false,false],"expected":"hidden"}
+  ],
+  "owner":{"locationId":12,"mapId":31,"x":0.4,"y":0.5},
+  "remotePokemon":{"locationId":13,"mapId":32,"x":0.2,"y":0.2},
+  "polygon":[{"x":0.1,"y":0.1},{"x":0.8,"y":0.1},{"x":0.8,"y":0.8},{"x":0.1,"y":0.8}],
+  "action":{"requestKey":"demo-001","type":"move","expectedPositionRevision":8,"target":{"mapId":31,"x":0.42,"y":0.67}}
+}

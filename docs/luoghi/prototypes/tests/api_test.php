@@ -1,0 +1,31 @@
+<?php
+declare(strict_types=1);
+foreach(['Geometry','LocationRules','ActionInput','ActionService','ActionRoutes','SceneProjection'] as $f)require __DIR__.'/../php/'.$f.'.php';
+require __DIR__.'/MemoryActionStore.php';
+use Pokelar\Docs\Locations\{ActionService,ActionRoutes,SceneProjection};
+use Pokelar\Docs\Locations\Tests\MemoryActionStore;
+$n=0;
+function eq(mixed $a,mixed $b,string $label):void{global $n;if($a!==$b)throw new RuntimeException($label.' '.json_encode([$a,$b]));$n++;}
+$s=new MemoryActionStore();$r=new ActionRoutes(new ActionService($s));
+$a=['role'=>'trainer','status'=>'active','trainer_id'=>1];$b=['role'=>'trainer','status'=>'active','trainer_id'=>2];$m=['role'=>'master','status'=>'active','id'=>9];
+$move=['type'=>'move','requestKey'=>'k1','expectedPositionRevision'=>8,'target'=>['mapId'=>31,'x'=>0.5,'y'=>0.5]];
+$submit=fn($actor,$body)=>$r->dispatch('POST','/locations/me/actions',$actor,$body);
+$resolve=fn($actor,$id,$decision)=>$r->dispatch('PATCH','/admin/locations/live/requests/'.$id,$actor,['decision'=>$decision]);
+eq($submit(null,$move)['http'],401,'anonymous');eq($submit(array_replace($a,['status'=>'revoked']),$move)['http'],403,'revoked');
+eq($submit($a,$move+['trainerId'=>2])['http'],422,'spoof');eq($submit($a,$move)['body']['status'],'applied','free');
+eq($s->effects,1,'effect');eq($submit($a,$move)['body']['requestId'],1,'replay after revision');eq($s->effects,1,'no repeat');
+eq($submit($a,array_replace($move,['target'=>['mapId'=>31,'x'=>0.6,'y'=>0.5]]))['http'],409,'different hash');
+eq($submit($a,array_replace($move,['requestKey'=>'stale']))['http'],409,'stale');
+eq($submit($b,$move)['http'],202,'scope and request mode');eq($s->effects,1,'pending no effect');eq($resolve($a,2,'approve')['http'],403,'not master');
+eq($resolve($m,2,'approve')['body']['status'],'applied','approved');eq($s->effects,2,'approved exactly once');eq($resolve($m,2,'approve')['body']['status'],'applied','terminal replay');eq($s->effects,2,'no repeated approval');
+$pending=array_replace($move,['requestKey'=>'k2','expectedPositionRevision'=>9]);eq($submit($b,$pending)['http'],202,'second pending');$s->actors[2]['revision']=10;eq($resolve($m,3,'approve')['body']['status'],'cancelled','obsolete');
+$loot=['type'=>'collect_loot','requestKey'=>'loot','expectedPositionRevision'=>9,'lootId'=>41];
+eq($submit($a,$loot)['http'],202,'free loot always pending');eq($resolve($m,4,'approve')['http'],409,'inventory unavailable');eq($s->effects,2,'no fake inventory transfer');$s->lootReady=true;eq($resolve($m,4,'approve')['body']['status'],'applied','synthetic approval');eq($s->effects,3,'synthetic inventory effect');
+$s->failAfterEffect=true;eq($submit($a,array_replace($pending,['requestKey'=>'fail']))['http'],503,'atomic failure');eq($s->effects,3,'rolled back');eq(count($s->requests),4,'request rolled back');$s->failAfterEffect=false;
+$s->actors[1]['battle']=true;eq($submit($a,array_replace($pending,['requestKey'=>'battle']))['http'],403,'battle');$s->actors[1]['battle']=false;
+$s->actors[1]['mode']='locked';eq($submit($a,array_replace($pending,['requestKey'=>'lock']))['http'],403,'locked');
+$base=['locationId'=>12,'mapId'=>31,'x'=>0.2,'y'=>0.3,'mode'=>'stay','publicKey'=>'123e4567-e89b-42d3-a456-426614174000','defaultVisibility'=>'unknown','contextAllowed'=>true,'trainerId'=>111,'masterNotes'=>'synthetic-secret','authorizedLabel'=>'Demo','authorizedAvatar'=>'private-url'];
+$visible=SceneProjection::presences([$base,array_replace($base,['contextAllowed'=>false]),array_replace($base,['mapId'=>32])],31);eq(count($visible),1,'hidden and remote');eq(array_keys($visible[0]),['publicKey','visibility','x','y','anonymousKind','label'],'allowlist');eq(str_contains(json_encode($visible),'private-url'),false,'no image leak');
+$known=SceneProjection::presences([array_replace($base,['known'=>true,'masked'=>true])],31);eq($known[0]['visibility'],'unknown','mask persists');
+$key=str_repeat('t',32);eq(SceneProjection::version(1,['presences'=>$visible],$key),SceneProjection::version(1,['presences'=>$visible,'version'=>'old'],$key),'opaque stable token');eq(SceneProjection::version(1,['presences'=>$visible],$key)===SceneProjection::version(2,['presences'=>$visible],$key),false,'viewer scoped');
+echo "API/projection: $n assertions passed\n";

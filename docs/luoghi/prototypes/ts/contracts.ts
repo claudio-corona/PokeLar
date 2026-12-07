@@ -1,0 +1,41 @@
+/** Candidate DTOs for docs/luoghi/API.md, not wired to runtime. IDs/revisions
+ * must be safe JS integers; coordinate values are normalized [0,1]. */
+export type Id = number;
+export type MovementMode = 'free' | 'request' | 'locked';
+export type PokemonMode = 'ball' | 'follow' | 'stay';
+export type AnonymousKind = 'person' | 'pokemon' | 'presence';
+export type Visibility = 'hidden' | 'unknown' | 'identified';
+export type RequestStatus = 'pending' | 'applied' | 'rejected' | 'cancelled';
+export interface Point { x: number; y: number }
+export interface Position { locationId: Id; mapId: Id | null; x: number | null; y: number | null; positionRevision: number }
+export interface MapTarget extends Point { mapId: Id }
+interface ActionBase { requestKey: string; expectedPositionRevision: number }
+export type PokemonCommand = 'release' | 'recall' | 'follow' | 'stay' | 'goto';
+export type LocationAction = ActionBase & (
+  | { type: 'move'; target: MapTarget }
+  | { type: 'transfer'; linkId: Id }
+  | { type: 'collect_loot'; lootId: Id }
+  | { type: 'pokemon_command'; pokemonId: Id; command: Exclude<PokemonCommand, 'goto'>; target?: never }
+  | { type: 'pokemon_command'; pokemonId: Id; command: 'goto'; target: MapTarget }
+);
+export type ActionReceipt = { ok: true; status: RequestStatus; requestId: Id };
+export interface PublicRequest { id: Id; type: LocationAction['type']; status: RequestStatus; publicMessage?: string }
+interface MarkerBase { publicKey: string; x: number | null; y: number | null; label: string }
+export type PublicPresence = MarkerBase & (
+  | { visibility: 'unknown'; anonymousKind: AnonymousKind; avatarUrl?: never }
+  | { visibility: 'identified'; avatarUrl?: string; anonymousKind?: never }
+);
+export interface PublicLocation { id: Id; name: string; description?: string | null }
+export interface PublicMap { id: Id; name: string; width: number; height: number; imageUrl: string }
+export interface PublicPoi { id: Id; name: string; x: number | null; y: number | null; actions: ('examine'|'interact'|'use_module')[] }
+export interface PublicLink { id: Id; name: string; accessState: 'available'|'blocked'; x: number | null; y: number | null; destination?: PublicLocation }
+export interface SquadPresence { pokemonId: Id; mode: PokemonMode | null; positionRevision: number | null }
+export interface PlayerScene {
+  ok: true; version: string; current: Position | null; movementMode: MovementMode;
+  location: PublicLocation | null; map: PublicMap | null; presences: PublicPresence[];
+  pois: PublicPoi[]; links: PublicLink[]; squad: SquadPresence[]; requests: PublicRequest[];
+}
+export type SceneRead = PlayerScene | { ok: true; unchanged: true };
+export interface KnownMapRead { ok: true; map: PublicMap; location: PublicLocation; /* no live markers */ }
+export interface ApiFailure { ok: false; code: string; error: string }
+// Types do not validate or sanitize HTTP data; server projections remain authoritative.
