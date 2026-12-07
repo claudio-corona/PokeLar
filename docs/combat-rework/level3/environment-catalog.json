@@ -1,0 +1,107 @@
+[
+  {
+    "id": "city",
+    "group": "Città",
+    "type": "electric",
+    "secretPower": "Paralisi",
+    "source": "natural"
+  },
+  {
+    "id": "city-steel",
+    "group": "Città",
+    "type": "steel",
+    "secretPower": "Paralisi",
+    "source": "natural"
+  },
+  {
+    "id": "plain",
+    "group": "Pianura",
+    "type": "grass",
+    "secretPower": "Sonno",
+    "source": "natural"
+  },
+  {
+    "id": "forest",
+    "group": "Foresta",
+    "type": "bug",
+    "secretPower": "Avvelenamento",
+    "source": "natural"
+  },
+  {
+    "id": "forest-poison",
+    "group": "Foresta",
+    "type": "poison",
+    "secretPower": "Avvelenamento",
+    "source": "natural"
+  },
+  {
+    "id": "water",
+    "group": "Acqua",
+    "type": "water",
+    "secretPower": "Forza −2",
+    "source": "natural"
+  },
+  {
+    "id": "mountain",
+    "group": "Montagna",
+    "type": "fighting",
+    "secretPower": "Tentennamento",
+    "source": "natural"
+  },
+  {
+    "id": "mountain-rock",
+    "group": "Montagna",
+    "type": "rock",
+    "secretPower": "Tentennamento",
+    "source": "natural"
+  },
+  {
+    "id": "desert",
+    "group": "Deserto",
+    "type": "fire",
+    "secretPower": "Scottatura (grado da scegliere)",
+    "source": "natural"
+  },
+  {
+    "id": "desert-ground",
+    "group": "Deserto",
+    "type": "ground",
+    "secretPower": "Scottatura (grado da scegliere)",
+    "source": "natural"
+  },
+  {
+    "id": "snow",
+    "group": "Ghiaccio o neve",
+    "type": "ice",
+    "secretPower": "Congelamento",
+    "source": "natural"
+  },
+  {
+    "id": "electric",
+    "group": "Campo Elettrico",
+    "type": "electric",
+    "secretPower": "Paralisi",
+    "source": "terrain"
+  },
+  {
+    "id": "grass",
+    "group": "Campo Erboso",
+    "type": "grass",
+    "secretPower": "Sonno",
+    "source": "terrain"
+  },
+  {
+    "id": "fairy",
+    "group": "Campo Nebbioso",
+    "type": "fairy",
+    "secretPower": "Innamoramento",
+    "source": "terrain"
+  },
+  {
+    "id": "psychic",
+    "group": "Campo Psichico",
+    "type": "psychic",
+    "secretPower": "Confusione",
+    "source": "terrain"
+  }
+]

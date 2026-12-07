@@ -1,0 +1,371 @@
+[
+  {
+    "id": "sole-cocente",
+    "category": "Meteo",
+    "label": "Sole cocente",
+    "scopes": [
+      "global"
+    ],
+    "adapter": "weather",
+    "description": "Fuoco +1 dado danno; Acqua −1 danno. Interazioni con congelamento, mosse e abilità.",
+    "aliases": [],
+    "baselineSupport": "partial"
+  },
+  {
+    "id": "pioggia",
+    "category": "Meteo",
+    "label": "Pioggia",
+    "scopes": [
+      "global"
+    ],
+    "adapter": "weather",
+    "description": "Acqua +1 dado danno; Fuoco −1 danno. Interazioni con scottature, mosse e abilità.",
+    "aliases": [],
+    "baselineSupport": "partial"
+  },
+  {
+    "id": "neve",
+    "category": "Meteo",
+    "label": "Neve",
+    "scopes": [
+      "global"
+    ],
+    "adapter": "weather",
+    "description": "Ghiaccio +1 dado danno; Pokémon Ghiaccio +1 Difesa. Interazioni con congelamento.",
+    "aliases": [],
+    "baselineSupport": "partial"
+  },
+  {
+    "id": "grandine",
+    "category": "Meteo",
+    "label": "Grandine",
+    "scopes": [
+      "global"
+    ],
+    "adapter": "weather",
+    "description": "Danno periodico ai Pokémon non Ghiaccio, salvo immunità e ripari; interazioni con congelamento.",
+    "aliases": [
+      "bufera"
+    ],
+    "baselineSupport": "partial"
+  },
+  {
+    "id": "tempesta-di-sabbia",
+    "category": "Meteo",
+    "label": "Tempesta di sabbia",
+    "scopes": [
+      "global"
+    ],
+    "adapter": "weather",
+    "description": "Danno periodico salvo immunità e ripari; Roccia +1 Difesa Speciale.",
+    "aliases": [],
+    "baselineSupport": "partial"
+  },
+  {
+    "id": "desertico",
+    "category": "Meteo",
+    "label": "Desertico",
+    "scopes": [
+      "global"
+    ],
+    "adapter": "weather",
+    "description": "Fuoco +2 dadi danno; mosse Acqua falliscono. Regole estreme da verificare.",
+    "aliases": [],
+    "baselineSupport": "partial"
+  },
+  {
+    "id": "temporale",
+    "category": "Meteo",
+    "label": "Temporale",
+    "scopes": [
+      "global"
+    ],
+    "adapter": "weather",
+    "description": "Acqua +2 dadi danno; mosse Fuoco falliscono. Regole estreme da verificare.",
+    "aliases": [],
+    "baselineSupport": "partial"
+  },
+  {
+    "id": "vento-misterioso",
+    "category": "Meteo",
+    "label": "Vento misterioso",
+    "scopes": [
+      "global"
+    ],
+    "adapter": "weather",
+    "description": "Volante +2 dadi danno; interazioni con superefficacia e condizioni estreme.",
+    "aliases": [],
+    "baselineSupport": "partial"
+  },
+  {
+    "id": "terrain-electric",
+    "category": "Terreno",
+    "label": "Campo Elettrico",
+    "scopes": [
+      "global"
+    ],
+    "adapter": "terrain",
+    "description": "Terreno speciale: usare il profilo canonico della mossa/abilità, incluse interazioni con Naturforza e Forzasegreta.",
+    "aliases": [],
+    "baselineSupport": "partial"
+  },
+  {
+    "id": "terrain-grass",
+    "category": "Terreno",
+    "label": "Campo Erboso",
+    "scopes": [
+      "global"
+    ],
+    "adapter": "terrain",
+    "description": "Terreno speciale: usare il profilo canonico della mossa/abilità, incluse interazioni con Naturforza e Forzasegreta.",
+    "aliases": [],
+    "baselineSupport": "partial"
+  },
+  {
+    "id": "terrain-fairy",
+    "category": "Terreno",
+    "label": "Campo Nebbioso",
+    "scopes": [
+      "global"
+    ],
+    "adapter": "terrain",
+    "description": "Terreno speciale: usare il profilo canonico della mossa/abilità, incluse interazioni con Naturforza e Forzasegreta.",
+    "aliases": [],
+    "baselineSupport": "partial"
+  },
+  {
+    "id": "terrain-psychic",
+    "category": "Terreno",
+    "label": "Campo Psichico",
+    "scopes": [
+      "global"
+    ],
+    "adapter": "terrain",
+    "description": "Terreno speciale: usare il profilo canonico della mossa/abilità, incluse interazioni con Naturforza e Forzasegreta.",
+    "aliases": [],
+    "baselineSupport": "partial"
+  },
+  {
+    "id": "reflect",
+    "category": "Barriera",
+    "label": "Riflesso",
+    "scopes": [
+      "team"
+    ],
+    "adapter": "screen",
+    "description": "Riduzione danni fisici secondo profilo.",
+    "aliases": [],
+    "baselineSupport": "partial"
+  },
+  {
+    "id": "light-screen",
+    "category": "Barriera",
+    "label": "Schermoluce",
+    "scopes": [
+      "team"
+    ],
+    "adapter": "screen",
+    "description": "Riduzione danni speciali secondo profilo.",
+    "aliases": [],
+    "baselineSupport": "partial"
+  },
+  {
+    "id": "cover-quarter",
+    "category": "Copertura",
+    "label": "Copertura 1/4",
+    "scopes": [
+      "participant"
+    ],
+    "adapter": "cover",
+    "description": "Usare regole COM-06 e profilo verificato; nessun bonus automatico aggiunto dal catalogo.",
+    "aliases": [],
+    "baselineSupport": "manual"
+  },
+  {
+    "id": "cover-half",
+    "category": "Copertura",
+    "label": "Copertura 1/2",
+    "scopes": [
+      "participant"
+    ],
+    "adapter": "cover",
+    "description": "Usare regole COM-06 e profilo verificato; nessun bonus automatico aggiunto dal catalogo.",
+    "aliases": [],
+    "baselineSupport": "manual"
+  },
+  {
+    "id": "cover-three-quarter",
+    "category": "Copertura",
+    "label": "Copertura 3/4",
+    "scopes": [
+      "participant"
+    ],
+    "adapter": "cover",
+    "description": "Usare regole COM-06 e profilo verificato; nessun bonus automatico aggiunto dal catalogo.",
+    "aliases": [],
+    "baselineSupport": "manual"
+  },
+  {
+    "id": "cover-full",
+    "category": "Copertura",
+    "label": "Copertura integrale",
+    "scopes": [
+      "participant"
+    ],
+    "adapter": "cover",
+    "description": "Usare regole COM-06 e profilo verificato; nessun bonus automatico aggiunto dal catalogo.",
+    "aliases": [],
+    "baselineSupport": "partial"
+  },
+  {
+    "id": "substitute",
+    "category": "Sostituto",
+    "label": "Sostituto",
+    "scopes": [
+      "participant"
+    ],
+    "adapter": "substitute",
+    "description": "Richiede Pokémon attivo e nessun sostituto già presente; riusare validatore esistente.",
+    "aliases": [],
+    "baselineSupport": "partial"
+  },
+  {
+    "id": "block-switch",
+    "category": "Blocco",
+    "label": "Impedisci ritiro",
+    "scopes": [
+      "participant",
+      "team"
+    ],
+    "adapter": "block",
+    "description": "Blocco generico, distinto dalla Lotta in presa.",
+    "aliases": [],
+    "baselineSupport": "partial"
+  },
+  {
+    "id": "protect-target",
+    "category": "Protezione",
+    "label": "Impedisci selezione",
+    "scopes": [
+      "participant",
+      "team"
+    ],
+    "adapter": "protection",
+    "description": "Protezione generica nella fase di selezione.",
+    "aliases": [],
+    "baselineSupport": "partial"
+  },
+  {
+    "id": "protect-effect",
+    "category": "Protezione",
+    "label": "Impedisci effetto",
+    "scopes": [
+      "participant",
+      "team"
+    ],
+    "adapter": "protection",
+    "description": "Protezione generica nella fase di applicazione.",
+    "aliases": [],
+    "baselineSupport": "partial"
+  },
+  {
+    "id": "spikes",
+    "category": "Pericolo",
+    "label": "Punte",
+    "scopes": [
+      "team"
+    ],
+    "adapter": "hazard",
+    "description": "Effetto all’ingresso: usare il profilo canonico, non il nome libero.",
+    "aliases": [],
+    "baselineSupport": "partial"
+  },
+  {
+    "id": "toxic-spikes",
+    "category": "Pericolo",
+    "label": "Fielepunte",
+    "scopes": [
+      "team"
+    ],
+    "adapter": "hazard",
+    "description": "Effetto all’ingresso: usare il profilo canonico, non il nome libero.",
+    "aliases": [],
+    "baselineSupport": "partial"
+  },
+  {
+    "id": "stealth-rock",
+    "category": "Pericolo",
+    "label": "Levitoroccia",
+    "scopes": [
+      "team"
+    ],
+    "adapter": "hazard",
+    "description": "Effetto all’ingresso: usare il profilo canonico, non il nome libero.",
+    "aliases": [],
+    "baselineSupport": "partial"
+  },
+  {
+    "id": "sticky-web",
+    "category": "Pericolo",
+    "label": "Rete Vischiosa",
+    "scopes": [
+      "team"
+    ],
+    "adapter": "hazard",
+    "description": "Effetto all’ingresso: usare il profilo canonico, non il nome libero.",
+    "aliases": [],
+    "baselineSupport": "partial"
+  },
+  {
+    "id": "fog",
+    "category": "Visibilità",
+    "label": "Nebbia",
+    "scopes": [
+      "global",
+      "team"
+    ],
+    "adapter": "visibility",
+    "description": "Penalità ai tiri secondo configurazione esistente.",
+    "aliases": [],
+    "baselineSupport": "partial"
+  },
+  {
+    "id": "darkness",
+    "category": "Visibilità",
+    "label": "Buio",
+    "scopes": [
+      "global",
+      "team"
+    ],
+    "adapter": "visibility",
+    "description": "Penalità ai tiri secondo configurazione esistente.",
+    "aliases": [],
+    "baselineSupport": "partial"
+  },
+  {
+    "id": "trick-room",
+    "category": "Altro",
+    "label": "Distortozona",
+    "scopes": [
+      "global"
+    ],
+    "adapter": "trick-room",
+    "description": "Inversione iniziativa secondo motore esistente.",
+    "aliases": [],
+    "baselineSupport": "partial"
+  },
+  {
+    "id": "annotation",
+    "category": "Altro",
+    "label": "Annotazione personalizzata",
+    "scopes": [
+      "global",
+      "team",
+      "participant"
+    ],
+    "adapter": "annotation",
+    "description": "Solo annotazione, nessun effetto meccanico.",
+    "aliases": [],
+    "baselineSupport": "manual"
+  }
+]

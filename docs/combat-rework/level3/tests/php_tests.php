@@ -1,0 +1,16 @@
+<?php
+declare(strict_types=1);
+require __DIR__.'/../php/FieldInput.php';require __DIR__.'/../php/EnvironmentPolicy.php';
+use Pokelar\CombatPreparation\FieldInput as F;
+use Pokelar\CombatPreparation\EnvironmentPolicy as E;
+$n=0;function check(bool $ok,string $label):void{global $n;if(!$ok)throw new RuntimeException($label);$n++;}
+function reject(callable $fn,string $label):void{try{$fn();}catch(DomainException $e){check(true,$label);return;}check(false,$label);}
+$members=['p'=>['active'=>true,'team'=>'A','pokemonId'=>1],'t'=>['active'=>true,'team'=>'A'],'r'=>['active'=>false,'team'=>'B','pokemonId'=>2],'d'=>['active'=>true,'team'=>'B','pokemonId'=>3,'hasSubstitute'=>true]];
+$rows=F::catalog();check(count(array_unique(array_column($rows,'id')))===count($rows),'unique');check(count(array_unique(array_column($rows,'category')))===10,'categories');
+foreach($rows as $row){foreach($row['scopes'] as $scope){$in=['presetId'=>$row['id'],'scope'=>$scope,'team'=>'A','participantKey'=>'p','penalty'=>2,'annotation'=>'Nota sintetica','rounds'=>4,'secret'=>true];$plan=F::plan($in,['A','B'],$members,true);check($plan['presetId']===$row['id']&&$plan['rounds']===4&&$plan['secret'],'plan '.$row['id']);check(($plan['participantKey']!==null)===($scope==='participant'),'scope');check(isset($plan['penalty'])===($row['adapter']==='visibility'),'penalty');check(isset($plan['annotation'])===($row['adapter']==='annotation'),'annotation');reject(fn()=>F::plan($in,['A','B'],$members,false),'ACL');}}
+$base=['presetId'=>'pioggia','scope'=>'global'];foreach([0,-1,101,1.5,'4',true] as $v)reject(fn()=>F::plan($base+['rounds'=>$v],[],[],true),'duration');foreach([1,100,null] as $v)check(F::plan($base+['rounds'=>$v],[],[],true)['rounds']===$v,'valid duration');
+check(F::plan(['presetId'=>'bufera','scope'=>'global'],[],[],true)['presetId']==='grandine','alias');reject(fn()=>F::plan(['presetId'=>'unknown','scope'=>'global'],[],[],true),'unknown');reject(fn()=>F::plan(['presetId'=>'reflect','scope'=>'team','team'=>'C'],['A','B'],$members,true),'unknown team');foreach(['t','r','d','missing'] as $id)reject(fn()=>F::plan(['presetId'=>'substitute','scope'=>'participant','participantKey'=>$id],['A','B'],$members,true),'substitute invalid');
+check(F::clear('Meteo',true)['adapter']==='clear-singleton','clear');reject(fn()=>F::clear('Altro',true),'clear invalid');reject(fn()=>F::clear('Terreno',false),'clear acl');
+$legacy=E::splitLegacy(['mountain-rock','electric','mountain-rock','bogus']);check($legacy===['natural'=>['mountain-rock'],'legacyTerrain'=>['electric'],'unknown'=>['bogus']],'legacy preserved');
+$natural=array_column(array_filter(E::rows(),fn($r)=>$r['source']==='natural'),'id');$terrain=['electric','grass','fairy','psychic'];foreach([null,...$terrain] as $active){foreach($natural as $id){$allowed=E::allowed([$id,'grass'],$active);check($allowed===($active===null?[$id]:[$id,$active]),'environment allowed');foreach(E::rows() as $row){if(in_array($row['id'],$allowed,true))check(E::choose($row['id'],[$id,'grass'],$active,false)['id']===$row['id'],'choose');else reject(fn()=>E::choose($row['id'],[$id,'grass'],$active,false),'reject inactive');}}}
+check(count(E::allowed([],null,true))===15,'master options');echo "PHP: $n assertions passed\n";
