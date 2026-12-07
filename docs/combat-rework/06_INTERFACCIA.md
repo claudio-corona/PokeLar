@@ -22,3 +22,7 @@ Mostrare noti e compatibili; gli altri noti rimangono disabilitati con ragione. 
 
 ## Contatto
 Indicatore `A contatto` (fisica non Ranged), `A distanza` (fisica Ranged o speciale), `Supporto` se categoria supporto. Per abilità che cambiano contatto, rendere visibile il risultato effettivo quando pubblico. Nessun numero in metri. Non cambiare risoluzione delle abilità per un indicatore grafico.
+
+
+## Aggiornamento approvato COM-26–30
+Per la vista giocatore, applicare le specifiche integrative in [13_INTERFACCIA_GIOCATORE.md](13_INTERFACCIA_GIOCATORE.md): card compatte, unico pannello inferiore e gestione selezione/reazioni/abilità. Questo documento conserva le specifiche dei contenuti delle azioni; la loro collocazione nella vista giocatore è aggiornata dal nuovo documento.
