@@ -1,5 +1,7 @@
 # Luoghi × Entità — Distribuzione (H1–H3)
 
+> **Aggiornamento H4–H16:** [decisioni definitive e delta v0.2](DISTRIBUZIONE_H4_H16.md). Le nuove risposte prevalgono su limiti, rifornimento, operazioni e altre proposte anteriori incompatibili. Il codice v0.1 resta riferimento storico, non implementazione completa delle nuove regole.
+
 > 7 dicembre 2026. Addendum funzionale approvato nella chat Luoghi. Estende le decisioni A1–F20 e G1–G4; non modifica il runtime, non autorizza SQL o deploy.
 > Raccordo da consolidare dalla regia con Entità, Inventario, Moduli e Console Master. Baseline audit runtime: 3d1639b76ff0a2d1e677357e7620b6295a6f3456.
 
