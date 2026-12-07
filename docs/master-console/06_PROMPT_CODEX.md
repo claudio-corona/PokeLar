@@ -9,5 +9,7 @@ Questo è un piano, non un comando di deploy o di esecuzione immediata. Leggere 
 
 Il pacchetto completo v2 della chat è un riferimento concreto, non prova di compilazione. Prototipi sotto docs sono isolati. Nuovi modelli/tabelle/route sono proposte da riconciliare, non obblighi. Nessuna informazione riservata nelle fixture.
 
+Leggere [10_SILPH_CLASS_CATALOG.md](10_SILPH_CLASS_CATALOG.md) e [JSON](10_SILPH_CLASS_CATALOG.json); mappare ogni nuovo elemento al ruolo/classe esatto, non inventare stili; per MC-07 applicare [11_MC07_CLASS_MAP.md](11_MC07_CLASS_MAP.md). Le estrazioni sono proposte, non runtime già presente.
+
 ## Aggiornamento 7 dicembre — gate visivo e MC-07
 Includere [08_SILPH_STYLE_GATE.md](08_SILPH_STYLE_GATE.md) in ogni prompt runtime, dalla prima fase, e usare la [checklist](08_SILPH_STYLE_GATE.json). Prima leggere AGENTS.md e SILPH_UI_GUIDELINES.md. Lo stile raggiunto non è da ridisegnare. Screenshot prima/dopo desktop/mobile, consumer condivisi e regressioni visuali sono gate obbligatorio; se non eseguiti, NOT_RUN e review, non PASS. [MC-07](09_MC07_PROGRESSIONE.md): l'utente segnala Progressione nello Status Allenatore come non conforme; correggere presentazione inline secondo Status/DEX senza cambiare meccaniche e senza restyling Pokémon/Master. Regia decide collocazione, utente valida la resa. Nessun runtime in questa consegna.

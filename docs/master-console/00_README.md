@@ -21,6 +21,8 @@ MC-01/04/05/06 sono un unico pacchetto UX: un solo componente di consultazione, 
 - [Handoff Codex](06_PROMPT_CODEX.md)
 - [Gate grafico SILPH-UI](08_SILPH_STYLE_GATE.md) e [checklist/report](08_SILPH_STYLE_GATE.json)
 - [MC-07 Progressione Allenatore](09_MC07_PROGRESSIONE.md)
+- [Catalogo classi Silph](10_SILPH_CLASS_CATALOG.md) · [Definizioni JSON](10_SILPH_CLASS_CATALOG.json)
+- [MC-07 mappatura grafica puntuale](11_MC07_CLASS_MAP.md)
 - [Prototipi isolati](prototypes/README.md), [test puro](tests/skill-cleanup.test.php).
 
 ## Provenienza e limiti

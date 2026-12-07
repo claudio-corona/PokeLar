@@ -67,5 +67,8 @@ Dopo:
 
 Criterio di accettazione: funzionalità corretta + conformità grafica verificata + assenza di regressioni visuali non autorizzate. Nessuna approvazione automatica della chat. La regia applica gate a ogni fase e conserva la revisione finale.
 
+### Catalogo vincolante per il riuso
+Leggere anche [10_SILPH_CLASS_CATALOG.md](10_SILPH_CLASS_CATALOG.md) e [10_SILPH_CLASS_CATALOG.json](10_SILPH_CLASS_CATALOG.json): ogni elemento deve dichiarare ruolo e classe/componente riutilizzato. Nuovi nomi di estrazione sono proposte, non classi già disponibili. Per MC-07 seguire [11_MC07_CLASS_MAP.md](11_MC07_CLASS_MAP.md).
+
 ## 5. Audit e limiti
 Ispezionati via GitHub: AGENTS.md, SILPH_UI_GUIDELINES.md, src/index.css, silphTheme.ts, SilphTransferDialog.tsx, MasterRecordFields.tsx, ConditionTile.tsx, TopNav.tsx, MobileBottomNav.tsx, DEX/Status/Borsa, MasterAdminModal, BattleView, ProgressionPanel. Audit statico al commit sopra, nessuna ispezione browser in questa consegna. L'utente ha esplicitamente segnalato Progressione non conforme; non si dichiara approvata ogni altra vista per inferenza. Il gate è una policy richiesta dall'utente; risoluzioni minime, formato report e collocazione MC-07 sono proposte tecniche. Nessun codice applicativo, tema globale, workflow, SQL o deploy modificato.
