@@ -1,13 +1,28 @@
 # PokéLar — Dossier Campagne: ownership, database e ruoli
-v0.1 · 7 dicembre 2026 · proposta tecnica da approvare. Non è un prompt Codex, né DDL, né autorizzazione a implementare. Sostituisce come consegna di questa chat il precedente mandato CAM-SCOPE; il suo file rimane un riferimento storico già citato dalla regia. Nessuna modifica alle decisioni funzionali approvate degli altri domini.
+v0.2 · 7 dicembre 2026 · sei decisioni funzionali approvate; specifica tecnica da validare. Non è un prompt Codex, né DDL, né autorizzazione a implementare. Sostituisce come consegna di questa chat il precedente mandato CAM-SCOPE; il suo file rimane un riferimento storico già citato dalla regia. Nessuna modifica alle decisioni funzionali approvate degli altri domini.
 
-## 1. Esito e raccomandazione
-**Proposta CAM-01:** predisporre l'applicazione per una campagna identificabile, inizialmente una sola, senza obbligo di selector o multicampagna operativa. Introdurre l'ownership nelle radici, ereditarla nei figli con padre obbligatorio e stabile, esplicitarla nelle operazioni storiche, nei singleton e quando non è ricostruibile. Non aggiungere campaign_id indiscriminatamente a ogni record.
-**CAM-02:** account e ruolo amministratore di piattaforma globali, ruolo Master/giocatore per campagna. Admin non è automaticamente Master di tutte le campagne. Ruoli indipendenti e cumulabili tramite membership, non un enum gerarchico admin > master > trainer. La gestione globale non conferisce accesso ai segreti di gioco. Proposta, da confermare.
-**CAM-03:** riuso dei cataloghi ufficiali globali; i modelli di oggetti personalizzati appartengono alla campagna, con eventuale copia esplicita da libreria in futuro. Non trasformare oggetti ordinari in Entità. Le istanze fisiche e le quantità appartengono alla campagna. Configurazioni dei moduli e ricette locali isolate.
-**CAM-04:** una sola fonte di configurazione e orologio. Riutilizzare la PK VARCHAR(32) di campaign_config come identità della campagna nella soluzione minima (id legacy 'master' invariato), rinominare semanticamente tramite helper/contratto, non cambiare gli ID a mano. Alternativa futura: tabella campaigns con PK propria e campaign_config 1:1, dopo giustificazione e migrazione esplicita; non creare due orologi.
-**CAM-05:** non implementare multi-campagna live con ruoli, API, cache e media ancora parzialmente isolati. Prima della possibilità di creare una seconda campagna serve collaudo di isolamento. Stato archiviato in luogo di cancellazione fisica; cancellazione/trasferimento tra campagne fuori scope.
-Approvato dall'utente: fare questa analisi e valutare anche Admin. Non ancora approvati: colonne, ruoli dettagliati, modalità di migrazione, UI, tempistiche.
+## 1. Decisioni funzionali approvate e raccordi tecnici
+Fonte: conferma esplicita dell'utente nella chat Campagne, 7 dicembre 2026. La numerazione Q1–Q6 di seguito corrisponde al questionario effettivamente approvato; sostituisce la numerazione delle domande aperte della v0.1.
+
+| ID decisione | Approvazione |
+|---|---|
+| CAM-Q01 | Predisposizione multicampagna, inizialmente una sola. |
+| CAM-Q02 | Admin separato dal Master. |
+| CAM-Q03 | Master invita e gestisce i giocatori della propria campagna. |
+| CAM-Q04 | Enciclopedie ufficiali globali, modelli personalizzati locali. |
+| CAM-Q05 | Solo Admin crea campagne. |
+| CAM-Q06 | Copia indipendente dei modelli tra campagne. |
+
+Queste sei scelte sono definitive per la progettazione corrente; non autorizzano autonomamente modifiche runtime, SQL, merge o deploy. La soluzione A (nessuna predisposizione) non è la direzione scelta; C (multicampagna operativa da subito) non è approvata. B è la baseline funzionale.
+
+### Raccordi tecnici proposti (non ulteriori decisioni approvate)
+**CAM-01:** ownership nelle radici, derivata nei figli con padre obbligatorio e stabile, esplicita nelle operazioni storiche, nei singleton e quando non ricostruibile. Nessun campaign_id indiscriminato. Una sola campagna attiva iniziale, senza obbligo di selector.
+**CAM-02:** account e ruolo amministratore di piattaforma globali, ruolo Master/giocatore per campagna mediante membership. Separazione dei ruoli approvata; proposta tecnica di ruoli indipendenti e cumulabili, senza accesso narrativo automatico per Admin. Limiti dettagliati e nomina Master da convalidare.
+**CAM-03:** cataloghi ufficiali globali, modelli custom locali e copia indipendente approvati. Nuovi ID per le copie, nessuna propagazione automatica; eventuale libreria globale custom distinta non approvata. Non trasformare oggetti ordinari in Entità. Configurazioni dei moduli e ricette locali come proposto nella matrice.
+**CAM-04:** una sola fonte di configurazione e orologio. Riutilizzare la PK VARCHAR(32) di campaign_config come identità della campagna nella soluzione minima (id legacy 'master' invariato), rinominare semanticamente tramite helper/contratto. Alternativa: tabella campaigns con PK propria e campaign_config 1:1, dopo giustificazione e migrazione esplicita. Scelta fisica ancora aperta.
+**CAM-05:** solo Admin crea campagne (approvato); non rendere operativa una seconda campagna prima del collaudo di isolamento (gate tecnico proposto). Archiviazione in luogo di cancellazione fisica e trasferimenti tra campagne fuori scope, da convalidare.
+
+Restano da validare colonne e vincoli, policy dettagliate, migrazione, UI e collocazione nella roadmap. La matrice delle 46 tabelle è una proposta tecnica coerente con le sei decisioni, non DDL approvato.
 
 ## 2. Fonti ed evidenze
 Runtime main SHA 3d1639b76ff0a2d1e677357e7620b6295a6f3456. Snapshot documentale 80a3eb4432f31e844313fea7de8aa990ca5bc198 (HEAD letto durante audit; altri lavori in parallelo). Consultati i dossier e la regia, in particolare:
@@ -141,7 +156,7 @@ Struttura candidata:
 - Media: scope al momento creazione, servizio autorizzato lato server, asset riservati fuori percorso statico, revoca e cache; R00-C non viene sostituita dal nuovo campo. ARCHIVE, MAP, CAMERA e DEX mantengono le loro ACL distinte.
 
 ## 9. Alternative e roadmap
-A (solo confini logici): minimo rischio immediato, rischio retrofit alto su nuove radici. B (fondazione single-campaign con campagna esplicita e membership): raccomandata, costo medio/alto su autenticazione e query condivise; nessuna UI multi, compatibilità e test obbligatori. C (multi operativa): dipendenza da B, costi e superficie di sicurezza maggiori; non autorizzata. Evitare approccio ibrido che fa apparire supporto multi con scope incompleto.
+A (solo confini logici): minimo rischio immediato, rischio retrofit alto su nuove radici. B (fondazione single-campaign con campagna esplicita e membership): direzione funzionale approvata CAM-Q01, costo medio/alto su autenticazione e query condivise; nessuna UI multi, compatibilità e test obbligatori. C (multi operativa): dipendenza da B, costi e superficie di sicurezza maggiori; non autorizzata. Evitare approccio ibrido che fa apparire supporto multi con scope incompleto.
 - R00: continuare correzioni legacy e mappa lock, non includere refactor non autorizzato. Registrare CAM-SCOPE e potenziali conflict con writer/ACL. R01: mantenere Combat Rework e gate; definire ownership battle e context prima di migrare, non riscrivere resolver.
 - Proposta per la regia: gate CAM-01–05 dopo R00/R01 o in fondazione separata al punto meno invasivo, prima dei nuovi schemi R03–R05; non cambiare ordine unilateralmente. R02 raccorda separazione Console Master / Admin e skill. R03 ownership Luoghi, R04 modelli/istanze e dispositivi, R05 ricette/profili/ledger; R06 sinergie restano rinviate.
 - E18, AS01–AS15, ENT-Q01–Q12, COM, MOD, MC e UI Silph invariati. Nessun nuovo motore, nuovo clock, nuovo inventario, copia non autorizzata di media/permessi. Nessun aggiornamento autonomo a dossier tematici.
@@ -154,7 +169,7 @@ A (solo confini logici): minimo rischio immediato, rischio retrofit alto su nuov
 | CAM-T03 | Fresh install vs upgrade | schema, default e readiness coerenti |
 | CAM-T04 | Account Master A, giocatore B | stesso login, capability diversa; negato Master B |
 | CAM-T05 | Admin senza membership | gestisce piattaforma, nessuna lettura segreta gioco |
-| CAM-T06 | Master invita/promuove | solo membership locale; non concede Admin né ruolo in B |
+| CAM-T06 | Master invita e gestisce giocatori | solo membership locale; non concede Admin né ruolo in B; nomina Master non compresa nell'approvazione |
 | CAM-T07 | Revoca membership e account | revoca locale non tocca B; globale blocca tutte; allowlist non riattiva |
 | CAM-T08 | Ultimo Admin/Master e concorrenza | protezione policy e audit |
 | CAM-T09 | ID trainer/PKMN di B in A, anche bulk/sync | nessuna mutazione né fuga |
@@ -179,9 +194,17 @@ A (solo confini logici): minimo rischio immediato, rischio retrofit alto su nuov
 | CAM-T28 | Schema incompleto/record ambiguo | fail closed, diagnosi e nessuna distruzione |
 T01–T28 sono specifiche, non risultati. La prova A/B può usare fixture sintetiche anche se UI single-campaign; non rendere operativa una seconda campagna prima del gate.
 
-## 11. Decisioni richieste al committente
-Q1 confermare B vs A/C; Q2 Admin separato da Master e nessun accesso narrativo implicito? Q3 Master può invitare utenti, ma non gestire account globali né nominare altri Master? Q4 cataloghi ufficiali Admin-only, custom locali Master, futura libreria via copia? Q5 una membership per account/campagna con un PG principale inizialmente, mantenendo assegnazioni legacy? Q6 campagna nuova solo Admin, archiviazione e nessun trasferimento live intercampagna? Q7 conservare campaign_config come radice iniziale o tabella campaigns separata? Q8 identità univoca degli oggetti speciali: quali casi richiedono un record fuori borsa, prima di introdurre un nuovo modello?
-Il dossier distingue proposte e fatti verificati; nessuna approvazione implicita. Non serve implementare tutto insieme. Passo successivo: regia valuta matrice e scelte, poi colloca l'eventuale fondazione nella roadmap.
+## 11. Decisioni chiuse e dettagli ancora aperti
+CAM-Q01–Q06 chiuse come da sezione 1; non riproporre le stesse domande. Il coordinatore può recepire la baseline funzionale nelle specifiche trasversali, mantenendo distinti i gate tecnici. I seguenti punti non erano inclusi nel questionario approvato:
+- CAM-OPEN01: riuso di campaign_config come radice o tabella campaigns separata, tipo PK e strategia di compatibilità.
+- CAM-OPEN02: una membership per account/campagna e un PG principale iniziale, co-gestione PG e eventuali PG multipli; preservare assegnazioni legacy.
+- CAM-OPEN03: bootstrap/nomina/revoca Admin e Master, protezione ultimo amministratore, eventuale accesso narrativo esplicito, portata della gestione account globale; il Master gestisce giocatori locali, non altri ruoli per implicazione.
+- CAM-OPEN04: chi può autorizzare la copia indipendente fra campagne e come verificare accesso alla sorgente e alla destinazione, dipendenze, conflitti, dati esclusi; libreria custom globale eventuale. Nessuna propagazione tra copie.
+- CAM-OPEN05: archiviazione/riapertura/eliminazione campagne, eventuale duplicazione di campagne e ambiente test. Creazione riservata all'Admin già approvata.
+- CAM-OPEN06: necessità di un record di oggetto univoco fuori borsa per casi concreti, senza duplicare inventario o sistema Entità.
+- CAM-OPEN07: sequenza di implementazione, migrazione e collaudo con la regia; nessuna modifica unilaterale a R00–R06.
+
+Non sono nuove domande da risolvere tutte subito: i dettagli tecnici possono essere sviluppati nel dossier prima di richiedere approvazioni mirate. Nessun cambio al runtime da questa conferma.
 
 ## 12. Verifica e limiti
 Audit statico GitHub, lettura schemi/DDL strutturali, codice campagna, autenticazione, asset, e dossier collegati. 46 definizioni distinte censite, 28 scenari proposti. Non verificati DB installato, tutti i consumer/seed, tutte le query frontend/backend o esecuzione dei test; nessun test runtime o migrazione. Non dichiarare multicampagna funzionante. Nessun dato riservato, codice applicativo, branch runtime, SQL, merge o deploy. La regia mantiene il controllo delle decisioni trasversali e dei prompt operativi.
