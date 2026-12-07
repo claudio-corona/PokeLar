@@ -13,3 +13,6 @@ Leggere [10_SILPH_CLASS_CATALOG.md](10_SILPH_CLASS_CATALOG.md) e [JSON](10_SILPH
 
 ## Aggiornamento 7 dicembre — gate visivo e MC-07
 Includere [08_SILPH_STYLE_GATE.md](08_SILPH_STYLE_GATE.md) in ogni prompt runtime, dalla prima fase, e usare la [checklist](08_SILPH_STYLE_GATE.json). Prima leggere AGENTS.md e SILPH_UI_GUIDELINES.md. Lo stile raggiunto non è da ridisegnare. Screenshot prima/dopo desktop/mobile, consumer condivisi e regressioni visuali sono gate obbligatorio; se non eseguiti, NOT_RUN e review, non PASS. [MC-07](09_MC07_PROGRESSIONE.md): l'utente segnala Progressione nello Status Allenatore come non conforme; correggere presentazione inline secondo Status/DEX senza cambiare meccaniche e senza restyling Pokémon/Master. Regia decide collocazione, utente valida la resa. Nessun runtime in questa consegna.
+
+## MC-08 — Condizioni Pokémon
+Applicare la correzione circoscritta descritta in [12_MC08_FELICITA_PERCENTUALE.md](12_MC08_FELICITA_PERCENTUALE.md): rimuovere riga percentuale e fallback percentuale da TrainerCampaignConditions, conservare Felicità/Affiatamento, sazietà, classi e dati. Nessuna modifica DB/API. Testare null/zero, consumer e resa grafica.
