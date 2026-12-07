@@ -5,6 +5,9 @@ Stato: specifiche da sottoporre a revisione incrociata. Nessuna autorizzazione d
 ## Aggiornamento del 7 dicembre 2026 (prevale sulle proposte anteriori)
 Consultare [AGGIORNAMENTO_2026-12-07.md](AGGIORNAMENTO_2026-12-07.md) per audit delle nove funzioni, decisioni Entità Q01–Q12, doppio ingresso Luoghi/PokéLar, tre modalità di tiro approvate e MOD-06 confermato dall'utente. [risposte-neutre.json](risposte-neutre.json) contiene 45 modelli proposti, non seed; [ROLL_TESTS.json](ROLL_TESTS.json) registra i controlli isolati e i casi ancora da eseguire. Non riaprire Q04–Q06: minigioco alternativo al tiro, conseguenze Master. Le categorie sono cinque e le associazioni non sono automatiche; REPAIR solo Macchinario nello scope iniziale, SCAN reperti Altro, NERO Porta/Terminale, TRACE facoltativo. R00-04 della regia è proprietario della correzione legacy NERO; non creare patch concorrenti. Nessuna nuova sinergia.
 
+## Audit individuale — 7 dicembre 2026, seconda revisione
+Leggere [AUDIT_INDIVIDUALE.md](AUDIT_INDIVIDUALE.md) e [REGRESSION_MODULI.json](REGRESSION_MODULI.json). Decisioni esplicite nuove: Modulo Nero non installato non utilizzabile; DEX in combattimento autorizzato per singolo bersaglio. Prevalgono sulle precedenti questioni aperte relative a queste due policy. R00-04 mantiene la correzione candidata della regia distinta dalla nuova policy; quest'ultima va pianificata prima del rilascio coerente. Audit statico di 16 moduli (12 già in scope + 4 base); fixture e scenari di regressione non eseguiti end-to-end. Nessuna espansione delle sinergie.
+
 ## Decisioni approvate dal committente
 - Conservare l'interfaccia Console Master Moduli/Sinergie/Dispositivi PG/Operazioni approvata graficamente (c883cd4).
 - Prima collegare i moduli esistenti alle entità e ai luoghi; sospendere l'espansione delle sinergie. Non costruire un simulatore completo di sensori, né moltiplicare le categorie, i campi obbligatori o le prove.

@@ -1,0 +1,442 @@
+{
+  "version": 1,
+  "baseline": "3d1639b76ff0a2d1e677357e7620b6295a6f3456",
+  "status": "proposed_regression_not_executed",
+  "scope": "Supplement existing TESTS and ROLL_TESTS; no new runtime features. Synthetic fixture IDs not actual DB rows. MOD-09 and NERO slot policies approved; implementation details and remaining cases are candidate acceptance criteria.",
+  "fixtures": {
+    "trainers": [
+      {
+        "id": "trainer-a"
+      },
+      {
+        "id": "trainer-b"
+      }
+    ],
+    "battle": {
+      "id": "battle-demo",
+      "round": 1,
+      "masterTarget": "species-x",
+      "participants": [
+        {
+          "key": "a",
+          "pokemonId": "pokemon-a",
+          "active": true
+        },
+        {
+          "key": "b",
+          "pokemonId": "pokemon-b",
+          "active": true
+        }
+      ],
+      "registerDex": false
+    },
+    "places": [
+      {
+        "id": "room-a",
+        "known": true,
+        "current": true
+      },
+      {
+        "id": "room-b",
+        "known": true,
+        "current": false
+      },
+      {
+        "id": "room-c",
+        "known": false,
+        "current": false
+      }
+    ],
+    "entities": [
+      {
+        "id": "machine-a",
+        "type": "Macchinario",
+        "actions": [
+          "REPAIR"
+        ]
+      },
+      {
+        "id": "terminal-a",
+        "type": "Terminale",
+        "actions": [
+          "ACCESS",
+          "NERO"
+        ]
+      },
+      {
+        "id": "terminal-b",
+        "type": "Terminale",
+        "actions": [
+          "ACCESS",
+          "TRACE"
+        ]
+      },
+      {
+        "id": "sample-a",
+        "type": "Altro",
+        "actions": [
+          "SCAN"
+        ]
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "MI-01",
+      "module": "DEX",
+      "issue": "MOD-09",
+      "setup": "Master target X; active participants A and B; grant A",
+      "expected": "Scan A shows real A, never X; request B without its grant denied"
+    },
+    {
+      "id": "MI-02",
+      "module": "DEX",
+      "issue": "MOD-09",
+      "setup": "Free policy, targets A then B",
+      "expected": "Independent target grants, no unnecessary action or roll"
+    },
+    {
+      "id": "MI-03",
+      "module": "DEX",
+      "issue": "MOD-09",
+      "setup": "Action policy with granted A",
+      "expected": "B requires independent authorized action, existing action budget unchanged"
+    },
+    {
+      "id": "MI-04",
+      "module": "DEX",
+      "issue": "MOD-09",
+      "setup": "Check/approval denied or failed without Master override",
+      "expected": "No grant for A; no scan as result of rejected request"
+    },
+    {
+      "id": "MI-05",
+      "module": "DEX",
+      "issue": "MOD-09",
+      "setup": "Grant A; new round, end encounter, blocked mode",
+      "expected": "No stale new acquisition; maintain existing round expiration"
+    },
+    {
+      "id": "MI-06",
+      "module": "DEX",
+      "issue": "MOD-09",
+      "setup": "A withdraws or target key reused for different Pokemon",
+      "expected": "Reject stale grant after revalidation"
+    },
+    {
+      "id": "MI-07",
+      "module": "DEX",
+      "issue": "MOD-09",
+      "setup": "Trainer 1 has grant A, trainer 2 does not",
+      "expected": "Trainer 2 cannot use grant"
+    },
+    {
+      "id": "MI-08",
+      "module": "DEX",
+      "issue": "MOD-10",
+      "setup": "Change A to B while response A is in flight",
+      "expected": "Old A response cannot overwrite B; UI identifies field target"
+    },
+    {
+      "id": "MI-09",
+      "module": "DEX",
+      "issue": "MOD-10",
+      "setup": "Refresh valid target A during battle",
+      "expected": "Refresh only A by battle path; no global Master target"
+    },
+    {
+      "id": "MI-10",
+      "module": "DEX",
+      "issue": "MOD-11",
+      "setup": "Player in battle calls normal scan without authorized target",
+      "expected": "No new global target acquisition bypass; already known Pokedex consult remains available"
+    },
+    {
+      "id": "MI-11",
+      "module": "DEX",
+      "issue": "MOD-11",
+      "setup": "Levels 1/2/3, MED off and on, HP 0",
+      "expected": "Only existing allowed fields, currentHp only with MED; zero preserved"
+    },
+    {
+      "id": "MI-12",
+      "module": "DEX",
+      "issue": "MOD-11",
+      "setup": "Battle registerDex false then true; previously caught record",
+      "expected": "False does not register; true sets seen without clearing caught; scan log preserved"
+    },
+    {
+      "id": "MI-13",
+      "module": "MED",
+      "issue": "MOD-12",
+      "setup": "No subject configured; actual subject injured",
+      "expected": "No stable status or fixed vital readings; only authorized known data"
+    },
+    {
+      "id": "MI-14",
+      "module": "MED",
+      "issue": "MOD-12",
+      "setup": "Manual zero successes; no valid subject",
+      "expected": "No automatic treatment, HP/conditions unchanged"
+    },
+    {
+      "id": "MI-15",
+      "module": "REPAIR",
+      "issue": "MOD-01",
+      "setup": "Intact machine; unknown fault; configured fault",
+      "expected": "No universal fault or fixed voltage/procedure; only authorized data"
+    },
+    {
+      "id": "MI-16",
+      "module": "REPAIR",
+      "issue": "MOD-03",
+      "setup": "Successful diagnosis then Master rejects repair",
+      "expected": "No repair/material/UT change from diagnosis or rejection"
+    },
+    {
+      "id": "MI-17",
+      "module": "SCAN",
+      "issue": "MOD-02",
+      "setup": "Compatible sample with no configured result, high successes",
+      "expected": "No invented composition, radiation, distance or certainty"
+    },
+    {
+      "id": "MI-18",
+      "module": "TRACE",
+      "issue": "MOD-03",
+      "setup": "Terminal with TRACE disabled; one enabled with clue",
+      "expected": "No automatic TRACE on first; only authorized clue for second"
+    },
+    {
+      "id": "MI-19",
+      "module": "SCAN",
+      "issue": "MOD-13",
+      "setup": "SCAN and TRACE installed; battle grants SCAN only",
+      "expected": "TRACE tab/route cannot execute unauthorized operation"
+    },
+    {
+      "id": "MI-20",
+      "module": "MAP",
+      "issue": "MOD-14",
+      "setup": "Current place and known former place; unknown published place",
+      "expected": "Current from Luoghi; MAP displays authorized known maps only; no remote live presence"
+    },
+    {
+      "id": "MI-21",
+      "module": "MAP",
+      "issue": "MOD-14",
+      "setup": "Fixed loot visible in other room or unapproved",
+      "expected": "No direct collection via MAP; E18 Master confirmation required"
+    },
+    {
+      "id": "MI-22",
+      "module": "MAP",
+      "issue": "MOD-14",
+      "setup": "No GPS calibration data",
+      "expected": "No static geographic coordinates presented as actual"
+    },
+    {
+      "id": "MI-23",
+      "module": "RADAR",
+      "issue": "MOD-15",
+      "setup": "No real signal provided",
+      "expected": "Standby/unknown, no fixed blips, distances or species"
+    },
+    {
+      "id": "MI-24",
+      "module": "RADAR",
+      "issue": "MOD-15",
+      "setup": "Change range with no spatial source",
+      "expected": "No implied filtering or new detections"
+    },
+    {
+      "id": "MI-25",
+      "module": "RADAR",
+      "issue": "MOD-15",
+      "setup": "Existing DEX+RADAR publishes detection threat / no threat",
+      "expected": "Only actual published threat alarms; no false alarm from ordinary radar UI"
+    },
+    {
+      "id": "MI-26",
+      "module": "SONAR",
+      "issue": "MOD-02",
+      "setup": "Generic roll, no structural data",
+      "expected": "Neutral report; no invented geometry/cavity"
+    },
+    {
+      "id": "MI-27",
+      "module": "SONAR",
+      "issue": "MOD-13",
+      "setup": "MAP and RADAR and SONAR installed, only MAP granted in battle",
+      "expected": "Other tabs cannot execute without own authorization"
+    },
+    {
+      "id": "MI-28",
+      "module": "CAMERA",
+      "issue": "MOD-16",
+      "setup": "Fresh install, no authorized image",
+      "expected": "Empty gallery, no sample photos; no invented frame or persistent claim"
+    },
+    {
+      "id": "MI-29",
+      "module": "CAMERA",
+      "issue": "MOD-16",
+      "setup": "Authorized image then access revoked",
+      "expected": "Cannot fetch new unauthorized media; no stale raw URL leak; follow independent ARCHIVE ACL"
+    },
+    {
+      "id": "MI-30",
+      "module": "CAMERA",
+      "issue": "MOD-16",
+      "setup": "Image selected and filter/zoom toggled",
+      "expected": "Visual-only filter; no thermal values or actual 4K claim"
+    },
+    {
+      "id": "MI-31",
+      "module": "CAMERA",
+      "issue": "MOD-16",
+      "setup": "Acquisition then reload/change device",
+      "expected": "If persistence implemented, authorized reference persists once; otherwise explicit local preview, no archive claim"
+    },
+    {
+      "id": "MI-32",
+      "module": "SPETTROSONDA",
+      "issue": "MOD-17",
+      "setup": "No spectral event configured; pulse pressed",
+      "expected": "Animation allowed; no detected activity, type or distance claim"
+    },
+    {
+      "id": "MI-33",
+      "module": "SPETTROSONDA",
+      "issue": "MOD-17",
+      "setup": "Unlocked installed ordinary module",
+      "expected": "Ordinary category and UI, no special secrecy; no new synergies"
+    },
+    {
+      "id": "MI-34",
+      "module": "ACCESS",
+      "issue": "MOD-07",
+      "setup": "Compatible authorized door / insufficient credentials",
+      "expected": "Base capability no slot; only configured action and policy; no universal bypass"
+    },
+    {
+      "id": "MI-35",
+      "module": "ACCESS",
+      "issue": "MOD-03",
+      "setup": "Terminal in same room vs different physical room",
+      "expected": "E16; allowed read only same room and permissions, no arbitrary meter rule"
+    },
+    {
+      "id": "MI-36",
+      "module": "NERO",
+      "issue": "MOD-07",
+      "setup": "Possessed unlocked but slot null / disabled / archived trainer",
+      "expected": "All new operations denied; discovery/installability distinct"
+    },
+    {
+      "id": "MI-37",
+      "module": "NERO",
+      "issue": "MOD-07",
+      "setup": "ROCKET and NERO alias input with valid slot",
+      "expected": "One canonical capability, no duplicate slots or grants"
+    },
+    {
+      "id": "MI-38",
+      "module": "NERO",
+      "issue": "MOD-06",
+      "setup": "Valid terminal acquisition, repeated request",
+      "expected": "Fix undefined variable; no duplicate assignment, existing receipt/ACL"
+    },
+    {
+      "id": "MI-39",
+      "module": "NERO",
+      "issue": "MOD-07",
+      "setup": "Slot removed after listing documents and before copy",
+      "expected": "Server revalidates inside transaction; denied, no partial copy"
+    },
+    {
+      "id": "MI-40",
+      "module": "NERO",
+      "issue": "MOD-04",
+      "setup": "Two terminals, document belonging to different target",
+      "expected": "Reject wrong document, actual terminal identity not arbitrary folder"
+    },
+    {
+      "id": "MI-41",
+      "module": "NERO",
+      "issue": "MOD-05",
+      "setup": "Arbitrary typed door label, no corresponding authorized entity",
+      "expected": "No automatic opening; no special hardcoded bypass"
+    },
+    {
+      "id": "MI-42",
+      "module": "NERO",
+      "issue": "MOD-07",
+      "setup": "Previously legitimately acquired ARCHIVE document; module removed",
+      "expected": "No new NERO usage; independent archive authorization remains"
+    },
+    {
+      "id": "MI-43",
+      "module": "ALL",
+      "issue": "MOD-18",
+      "setup": "Manual faces and declared successes, including 0; minigame and simple",
+      "expected": "Shared resolver for roll only; no synthetic faces, no double roll"
+    },
+    {
+      "id": "MI-44",
+      "module": "ALL",
+      "issue": "MOD-18",
+      "setup": "Change trainer/target/room or reload while operation pending",
+      "expected": "No old result applied to new context; repeat request uses existing receipt"
+    },
+    {
+      "id": "MI-45",
+      "module": "ALL",
+      "issue": "MOD-08",
+      "setup": "4+ fallback, configured tier 5 and 8, insufficient difficulty",
+      "expected": "Respect authorized explicit tiers, no above-threshold result for failure"
+    },
+    {
+      "id": "MI-46",
+      "module": "ALL",
+      "issue": "MOD-02",
+      "setup": "Customized response and global default template",
+      "expected": "Only approved defaults replaced, scope/notes/custom telemetry preserved"
+    },
+    {
+      "id": "MI-47",
+      "module": "STATUS",
+      "issue": "MOD-18",
+      "setup": "Existing own trainer vital display, battery decorative",
+      "expected": "No fake live diagnostic or battery game mechanic; preserve real status"
+    },
+    {
+      "id": "MI-48",
+      "module": "COM",
+      "issue": "MOD-18",
+      "setup": "Send between two synthetic trainers and base; another trainer reads",
+      "expected": "Existing authorized feed and receipts; no new distance restriction"
+    },
+    {
+      "id": "MI-49",
+      "module": "ARCHIVE",
+      "issue": "MOD-07",
+      "setup": "Already authorized read; unassigned document; copy with/without permission",
+      "expected": "Read independent of NERO; existing ACL enforced, no new Master confirmation for known read"
+    },
+    {
+      "id": "MI-50",
+      "module": "INTERFACE",
+      "issue": "MOD-13",
+      "setup": "Remove active module, change shared tab, three occupied slots",
+      "expected": "Correct screen gating, no bypass, no fourth slot"
+    },
+    {
+      "id": "MI-51",
+      "module": "ALL",
+      "issue": "MOD-03",
+      "setup": "Free narrative roll without entity",
+      "expected": "Log only; no world mutation, no new entity required"
+    }
+  ]
+}
