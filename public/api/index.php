@@ -964,15 +964,20 @@ if (in_array($method, ['GET', 'POST'], true) && $route === '/rocket/terminal') {
 // GET /api/locations/published & POST /api/locations/loot/{lootId}/collect
 if ($method === 'GET' && $route === '/locations/published') {
     $user = pokelar_require_auth($pdo, $cfg);
-    $sql = $user['role'] === 'master'
-        ? 'SELECT * FROM locations ORDER BY sort_order ASC, id DESC'
-        : 'SELECT * FROM locations WHERE is_published = 1 AND is_secret = 0 ORDER BY sort_order ASC, id DESC';
+    $master = $user['role'] === 'master';
+    // Explicit projection; never expose future columns by SELECT *.
+    $columns = 'id,slug,name,region_label,description,map_image_url,camera_image_url,is_published,is_secret,sort_order,' .
+        ($master ? 'radar_notes' : 'NULL AS radar_notes');
+    $sql = 'SELECT ' . $columns . ' FROM locations' . ($master ? '' : ' WHERE is_published=1 AND is_secret=0') . ' ORDER BY sort_order ASC,id DESC';
     $locs = $pdo->query($sql)->fetchAll();
-    $lootQ = $pdo->prepare('SELECT id, item_id, item_name, quantity, rarity, notes, is_collected FROM location_loot WHERE location_id = ? ORDER BY id ASC');
+    $lootQ = $pdo->prepare('SELECT id,item_id,item_name,quantity,rarity,' . ($master ? 'notes' : 'NULL AS notes') . ',is_collected FROM location_loot WHERE location_id=? ORDER BY id ASC');
     foreach ($locs as &$l) {
         $lootQ->execute([$l['id']]);
         $l['loot'] = $lootQ->fetchAll();
     }
+    unset($l);
+    header('Cache-Control: private, no-store');
+    header('Vary: Authorization');
     pokelar_json(200, ['ok' => true, 'locations' => $locs]);
 }
 

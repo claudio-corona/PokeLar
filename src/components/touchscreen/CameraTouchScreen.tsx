@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { useLocationMedia } from './useLocationMedia';
 import {
   Camera,
   Aperture,
@@ -41,9 +42,11 @@ export function CameraTouchScreen({
   const [isFlashing, setIsFlashing] = useState(false);
 
   // Stato immagini della fotocamera
-  const [cameraImages, setCameraImages] = useState<LocationImage[]>([]);
+  const [storedCameraImages, setCameraImages] = useState<LocationImage[]>([]);
   const [selectedImageIndex, setSelectedImageIndex] = useState<number>(0);
-  const [activeImageBlobUrl, setActiveImageBlobUrl] = useState<string | null>(null);
+  const [mediaRevision,setMediaRevision] = useState(0);
+  const listGeneration = useRef(0);
+  const [loadedSession,setLoadedSession] = useState<string|null>(null);
   const [isLoadingPhotos, setIsLoadingPhotos] = useState<boolean>(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
 
@@ -53,58 +56,64 @@ export function CameraTouchScreen({
     zoom: string;
     filter: string;
     imageName?: string;
-    blobUrl?: string;
   }>>([
     { id: 1, time: '14:22:10', zoom: '1x', filter: 'standard', imageName: 'Sensore_Silph_CALIB.raw' },
     { id: 2, time: '14:28:45', zoom: '5x', filter: 'macro', imageName: 'Macro_Polvere_Spore.raw' }
   ]);
 
-  const connected = Boolean(getBackendSessionToken());
+  const session = getBackendSessionToken();
+  const connected = Boolean(session);
+  const cameraImages = connected && loadedSession === session ? storedCameraImages : [];
   const loadCameraImages = async () => {
+    const generation = ++listGeneration.current;
+    setLoadedSession(null);
     if (!connected) {
       setCameraImages([]);
-      setActiveImageBlobUrl(null);
+      setIsLoadingPhotos(false);
+      setMediaRevision(value=>value+1);
       return;
     }
 
     setIsLoadingPhotos(true);
     setPhotoError(null);
+    setCameraImages([]);
 
     try {
       const locations = await fetchPublishedLocationsFromDb();
+      if (generation !== listGeneration.current || session !== getBackendSessionToken()) return;
       const images = locations.flatMap((location) => location.camera_image_url
-        ? [{ id: String(location.id), name: location.name, url: location.camera_image_url, webViewLink: location.camera_image_url }] : []);
+        ? [{ id: String(location.id), name: location.name, url: location.camera_image_url }] : []);
       setCameraImages(images);
       const index = selectedImageIndex < images.length ? selectedImageIndex : 0;
       setSelectedImageIndex(index);
-      setActiveImageBlobUrl(images[index]?.url ?? null);
+      setLoadedSession(session);
+      setMediaRevision(value=>value+1);
     } catch (err: any) {
+      if (generation !== listGeneration.current || session !== getBackendSessionToken()) return;
       console.warn('Error loading camera images:', err);
       setPhotoError(err.message || 'Errore durante la lettura delle immagini della campagna');
     } finally {
-      setIsLoadingPhotos(false);
+      if(generation === listGeneration.current) setIsLoadingPhotos(false);
     }
   };
 
+  const lastCameraSession = useRef(session);
   useEffect(() => {
+    if (lastCameraSession.current !== session) {setCapturedPhotos([]);lastCameraSession.current = session;}
     loadCameraImages();
-  }, [connected]);
+    return () => {++listGeneration.current;};
+  }, [session]);
 
   // When selected image changes, download blob URL
   const handleSelectImageIndex = async (index: number) => {
     if (index < 0 || index >= cameraImages.length || !connected) return;
     pokelarAudio.playClick();
     setSelectedImageIndex(index);
-    const targetFile = cameraImages[index];
-    try {
-      const url = targetFile.url;
-      setActiveImageBlobUrl(url);
-    } catch (err) {
-      console.warn('Failed to switch image blob:', err);
-    }
   };
 
   const currentImage = cameraImages[selectedImageIndex] || null;
+  const media = useLocationMedia(!isLoadingPhotos ? currentImage?.url ?? null : null,session,mediaRevision);
+  const activeImageBlobUrl = media.url;
 
   const handleCapturePhoto = () => {
     pokelarAudio.playCameraShutter();
@@ -120,8 +129,7 @@ export function CameraTouchScreen({
         time: timeStr,
         zoom: zoomLevel,
         filter: filterMode,
-        imageName: currentImage ? currentImage.name : `FRAME_${timeStr.replace(/:/g, '')}`,
-        blobUrl: activeImageBlobUrl || undefined
+        imageName: currentImage ? currentImage.name : `FRAME_${timeStr.replace(/:/g, '')}`
       },
       ...prev.slice(0, 5)
     ]);
@@ -268,7 +276,7 @@ export function CameraTouchScreen({
                     </button>
                   )}
                 </div>
-              ) : isLoadingPhotos ? (
+              ) : (isLoadingPhotos || media.loading) ? (
                 <div className="space-y-1.5 bg-slate-950/85 p-3 rounded-lg border border-cyan-500/30 font-mono text-[10px]">
                   <RefreshCw className="w-4 h-4 text-cyan-400 animate-spin mx-auto" />
                   <span className="text-cyan-300">Ricerca immagini in Pokelar/CAMERA...</span>
@@ -277,10 +285,10 @@ export function CameraTouchScreen({
                 <div className="space-y-1.5 max-w-xs bg-slate-950/85 p-2.5 rounded-lg border border-blue-500/30 font-mono text-[10px]">
                   <div className="text-cyan-400 font-bold flex items-center justify-center gap-1">
                     <FolderOpen className="w-3.5 h-3.5" />
-                    <span>Nessuna foto in Pokelar/CAMERA</span>
+                    <span>{photoError || media.error ? 'Immagine non disponibile' : 'Nessuna foto in Pokelar/CAMERA'}</span>
                   </div>
                   <p className="text-slate-400 text-[9px] leading-tight">
-                    Le immagini dei luoghi vengono pubblicate dalla Console Master.
+                    {photoError || media.error || 'Le immagini dei luoghi vengono pubblicate dalla Console Master.'}
                   </p>
 
                 </div>

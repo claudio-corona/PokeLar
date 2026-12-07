@@ -173,6 +173,19 @@ function pokelar_archive_document_payload(array $row, bool $master = false): arr
     ];
 }
 
+// Policy for legacy full-location media only; R03 owns future per-person redaction.
+// A file shared with a secret/unpublished location is never served to a PG.
+function pokelar_location_media_allowed(string $role, array $references): bool
+{
+    if ($role === 'master') return true;
+    if ($role !== 'trainer') return false;
+    if (!$references) return false;
+    foreach ($references as $row) {
+        if ((int)($row['is_published'] ?? 0) !== 1 || (int)($row['is_secret'] ?? 1) !== 0) return false;
+    }
+    return true;
+}
+
 function pokelar_handle_media_routes(PDO $pdo, array $cfg, string $method, string $route): bool
 {
     // GET /api/media/asset/{id} — Streaming sicuro per immagini (avatar, sprite, strumenti, luoghi, screensaver)
@@ -188,6 +201,18 @@ function pokelar_handle_media_routes(PDO $pdo, array $cfg, string $method, strin
         if ($row['asset_type'] === 'archive_doc') {
             pokelar_json(403, ['ok' => false, 'error' => 'Usa la rotta autenticata /api/media/archive per i documenti ARCHIVE.']);
         }
+        $privateLocation = $row['asset_type'] === 'location_image';
+        if ($privateLocation) {
+            header('Cache-Control: private, no-store');
+            header('Vary: Authorization');
+            $user = pokelar_require_auth($pdo, $cfg);
+            $url = '/api/media/asset/' . $assetId;
+            $references = $pdo->prepare('SELECT is_published, is_secret FROM locations WHERE BINARY map_image_url=? OR BINARY camera_image_url=?');
+            $references->execute([$url, $url]);
+            if (!pokelar_location_media_allowed((string)$user['role'], $references->fetchAll())) {
+                pokelar_json(404, ['ok'=>false,'error'=>'Immagine non disponibile.']);
+            }
+        }
         $safeMime = (string) $row['mime_type'];
         if (!in_array($safeMime, ['image/png', 'image/jpeg', 'image/webp', 'image/gif'], true)) {
             pokelar_json(403, ['ok' => false, 'error' => 'Tipo media non erogabile.']);
@@ -199,7 +224,7 @@ function pokelar_handle_media_routes(PDO $pdo, array $cfg, string $method, strin
 
         header('Content-Type: ' . $safeMime);
         header('Content-Length: ' . (string) filesize($fullPath));
-        header('Cache-Control: public, max-age=604800');
+        if (!$privateLocation) header('Cache-Control: public, max-age=604800');
         header('Content-Disposition: inline; filename="' . rawurlencode((string) $row['original_filename']) . '"');
         readfile($fullPath);
         exit;
