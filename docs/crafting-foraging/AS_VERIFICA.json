@@ -1,10 +1,21 @@
 {
-  "version": "3.0",
-  "checks": 251,
+  "version": "3.1",
+  "checks": 974,
   "result": "pass",
-  "engine": "same reference functions and runChecks executed in connector JS; Node checkout not executed",
+  "engine": "251 previous pure reference assertions; 723 additional exact supplemental reference assertions executed in connector JS; Node checkout not executed in this chat",
   "runtime": "not run",
-  "acceptance_scenarios": 47,
-  "limitations": "Pure synthetic transitions, trusted normalized inputs only; no auth, RNG, persistence, real locks, inventory, progressione, DB or runtime; trainer recovery daily guard is existing app behavior, not a new official rule.",
-  "source": "synthetic only"
+  "acceptance_scenarios": 63,
+  "limitations": "Synthetic pure transitions only, no database, production reset, real SQL, PHP, browser, RNG, authorization or actual lock test; simulate atomic start/finish and cutover with immutable copies, scoped replay, global revision candidate. Daily trainer Will cap approved AS14; no legacy sessions migrated AS15.",
+  "source": "synthetic only",
+  "prior_v3_checks": 251,
+  "supplemental_v3_1_checks": 723,
+  "exhaustive_four_session_patterns": 96,
+  "new_checks": [
+    "targeted one-time clearing of training/lastTrainingRecoveryDay without touching other progression or TP/Will",
+    "idempotent cutover after new sessions",
+    "day zero and first-success daily cap, failure and maximum",
+    "atomic start+debit+daily unique Pokemon slot; transfer denial",
+    "atomic completion+TP+Will+receipt, replay/semantic mismatch/actor scope, simulated rollback",
+    "96 exhaustive four-session patterns"
+  ]
 }

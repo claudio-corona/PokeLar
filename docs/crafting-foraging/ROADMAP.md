@@ -1,8 +1,8 @@
-# Roadmap indicativa — Attività Secondarie v3.0
-R05 è la fase proprietaria; prevale l'ordine macro della regia [MASTER_ROADMAP.md](../coordination/MASTER_ROADMAP.md). AS01–AS13 funzionalmente approvate il 7 dicembre, dettagli tecnici e playtest aperti. Non anticipare runtime in R00.
+# Roadmap indicativa — Attività Secondarie v3.1
+R05 è la fase proprietaria; prevale l'ordine macro della regia [MASTER_ROADMAP.md](../coordination/MASTER_ROADMAP.md). AS01–AS15 funzionalmente approvate il 7 dicembre, dettagli tecnici e playtest aperti. Non anticipare runtime in R00.
 1. R00 readiness/CAS/lock, R01 combattimento, R02 Console/MC-02 skill/MC-08 compatibilità effetti, R03 Luoghi/E18/G1–4, R04 Entità/Moduli Q01–12. Motori puri e test sintetici preparabili prima, non attivare.
 2. Fondazione R05: giorno canonico, ledger individuale 8 UT default, finestra Master, revisioni/receipt/consensi, guardie presenza e partecipazione, nessun planner. Test doppio addebito, rollback, cambio giorno, multi-client.
 3. CF: preflight catalogo e seed 12+3 solo autorizzato su DB isolato, postazioni/luoghi, motori e profili esistenti, adapter inventory e ledger, policy no_roll e rare, E18 separato. Collaborazione.
-4. Training: audit e migrazione sessioni/day mapping, riuso progresso ufficiale, Master configura e PG roll autorizzato con tre modalità, addebito 2 UT per Pokémon una volta, no bypass legacy, test TP/Will/obbedienza.
+4. Training: cutover una tantum scarta sessioni test e marker legacy AS15 (backup, preflight JSON, preservare altri dati), niente import/day mapping; riuso progresso ufficiale, Master configura e PG roll autorizzato con tre modalità, start+slot+2 UT atomici, completion+TP/Will+marker atomici, AS14 trainer +2 una volta al giorno al primo successo, giorno 0 valido, no bypass legacy. Test TP/Will/obbedienza, ripetizione cutover, concorrenza.
 5. Repair: adapter Entità e Inventario, costo Master, minigioco alternativo al tiro, regia conseguenze; riposo narrativo senza effetti. UI unica Player/Console Master, test desktop/mobile e SILPH.
 6. Suite AS_TEST.md + TEST.md, regressioni Borsa/MAP/Battle/clock/progressione/Entità/Moduli, DB/HTTP/browser/build reali, review regia prima del merge/deploy. Nessun sistema commercio, scadenze, fonti produttive, lavori incompleti o nuova sinergia. Non attivare percorsi incompleti con bypass.

@@ -1,7 +1,7 @@
 {
-  "version": "3.0",
+  "version": "3.1",
   "status": "approved_game_design; technical proposals pending integration",
-  "local_decisions": "AS01-AS13; see ATTIVITA_SECONDARIE.md",
+  "local_decisions": "AS01-AS15; see ATTIVITA_SECONDARIE.md",
   "central_contracts": [
     "AS-01",
     "AS-02",
@@ -47,7 +47,10 @@
     "source": "Corebook 3.0 pp.104-106",
     "master_defines_tests": true,
     "player_submits_authorized_rolls": true,
-    "will_recovery": "official +2 on success capped; preserve existing trainer daily guard pending reconciliation"
+    "will_recovery": "Pokemon +2 per successful session, capped; trainer +2 at most once per canonical day on first successful training, capped (AS14 approved); no extra recovery after cap; day 0 valid",
+    "trainer_daily_will_recovery_limit": 2,
+    "trainer_recovery_first_success_only": true,
+    "legacy_test_sessions": "discard at R05 cutover (AS15 approved); no restore or retroactive UT"
   },
   "collaboration": {
     "max_trainer_bonus_dice": 1,
@@ -86,6 +89,6 @@
     "budget_below_spent": "reject unless explicit audited correction",
     "no_group_planner": true,
     "parallel_scope": "individual",
-    "legacy_cutover": "no retroactive UT; preserve started sessions and historic records"
+    "legacy_cutover": "one-time guarded removal of training and lastTrainingRecoveryDay keys only, preserve TP/Will/other progression and history audit; reject legacy tokens; no day-offset migration of discarded sessions"
   }
 }

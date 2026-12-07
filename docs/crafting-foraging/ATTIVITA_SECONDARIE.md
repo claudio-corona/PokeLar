@@ -1,7 +1,7 @@
-# Attività Secondarie — dossier R05 v3.0
+# Attività Secondarie — dossier R05 v3.1
 Decisioni utente del 7 dicembre 2026 in chat tematica. Baseline documentale precedente CF v2.3, commit 8cec5f73536c138d8b5054145f68b5cf9778c1a4; coordinamento consultato al commit fd744cee40c0c31318e39effe1276448c3c3cb14. Questo dossier estende la cartella di competenza, non sposta gli altri pacchetti. Le nuove approvazioni tematiche sono da recepire nel registro centrale dalla regia. Nessun runtime, SQL, merge o deploy autorizzato.
 
-## Decisioni approvate (AS01–AS13, numerazione locale)
+## Decisioni approvate (AS01–AS15, numerazione locale)
 | ID | Decisione |
 |---|---|
 | AS01 | Budget UT individuale per allenatore; i PG possono agire in parallelo senza planner orario. |
@@ -17,8 +17,10 @@ Decisioni utente del 7 dicembre 2026 in chat tematica. Baseline documentale prec
 | AS11 | Attività svolta consuma UT anche in fallimento/critico; consultazione, preview, rifiuto o annullamento prima di iniziare non consumano. |
 | AS12 | Master approva solo dove richiesto dalla policy; Crafting/Foraging ordinari non richiedono approvazione di ogni output. |
 | AS13 | Clock della campagna separato; nessun avanzamento automatico, effetti di fame/sazietà/sonno invariati. |
+| AS14 | Approvata: l'allenatore recupera al massimo 2 punti Volontà tramite allenamento al giorno, anche con più Pokémon. Conservare guardia primo successo entro cap; Pokémon riusciti +2 ciascuno entro cap. |
+| AS15 | Approvata: vecchie sessioni di allenamento sono test, eliminarle al cutover R05, non migrarle o riprenderle. Pulizia mirata stato training e marker giornaliero; non azzerare TP, Will o altri dati, preservare audit contabile. |
 
-AS-01–04 del registro centrale (E18, menu unico, domini) rimangono in vigore: non confondere quella numerazione con AS01–AS13 locali. Le decisioni locali aggiornano funzionalmente le AS-Q della versione 0.3 del coordinamento; rimane il lavoro tecnico di riconciliazione.
+AS-01–04 del registro centrale (E18, menu unico, domini) rimangono in vigore: non confondere quella numerazione con AS01–AS15 locali. Le decisioni locali aggiornano funzionalmente le AS-Q della versione 0.3 del coordinamento; rimane il lavoro tecnico di riconciliazione.
 
 ## Struttura giocatore
 Un menu unico «Attività Secondarie», cinque voci: Crafting (cucina inclusa), Foraging, Riparazioni, Riposo Extra, Allenamento Pokémon. Disponibilità server, non semplice flag UI. Mostrare giorno narrativo, UT disponibili/spese, attività e storico. Luoghi/POI sono sorgente del contesto, eventuali scorciatoie aprono la stessa operazione. Nessuna nuova mappa, inventario, orologio, progressione o Console. E18 raccolta specifica resta Luoghi, sempre autorizzazione esplicita per ogni raccolta, niente UT implicite, mai stock casuale.
@@ -46,3 +48,6 @@ Sezione nella Console live condivisa: stato giorno/finestra, abilita tutti/singo
 
 ## Confini
 Crafting/Foraging: REGOLE.md e fixture v2.2 invariate; 126 ricette, 13 profili/780 slot. Allenamento: ALLENAMENTO.md. Riparazioni: RIPARAZIONI.md. Conservare scelte di semplificazione v2.2 (niente lavori incompleti, scadenze, produzione periodica, commercio). Regole approvate non riaprire; proposte tecniche e playtest non sono decisioni implicite. Nessun prompt esecutivo in questo dossier; la regia gestisce R05.
+
+## Delta v3.1
+AS14/15 chiudono i due residui funzionali del training. Cutover una tantum idempotente, no vecchie sessioni attive, niente addebiti retroattivi. Nuovo start e debit 2 UT e occupazione slot Pokémon/giorno atomici; completion e TP, Will e marker trainer/giorno atomici. Vedere ALLENAMENTO.md. Supplemento di riferimento e 723 verifiche eseguite, 96 pattern di quattro allenamenti; non sono test DB/runtime. Non eseguire SQL ora.

@@ -1,4 +1,4 @@
-# Regole di campagna — v3.0
+# Regole di campagna — v3.1
 Vedere DECISIONI.md. Supplemento di design del 3 novembre confrontato con la v2.1; scelte aggiornate del 6 dicembre. D6 4–6 successo e fallimento critico con almeno 3 successi mancanti: Corebook 3.0 p.35. Durate e rese delle ricette, soglie di difficoltà specifiche e UT sono house rules/proposte, non norme universali del manuale.
 
 ## Consolidate
@@ -27,10 +27,10 @@ Vedere DECISIONI.md. Supplemento di design del 3 novembre confrontato con la v2.
 - Mirata: 2–4 UT, target presente nel profilo effettivo dopo tutti i filtri. Soglia minima prima fascia contenente target o gruppo; sopra soglia scegliere fra righe contenenti target nella fascia più alta <= successi che lo contiene. Se gruppo scegliere target; sotto soglia zero. Nessuna deroga di rarità.
 - Moduli: SCAN +2 ricerca materiali pertinente, REPAIR +2 tecnico, MAP/MED +1 indiretto; no nuova sinergia. Esplorokit/Kit recupero/Valigetta +1 quando pertinenti, da verificare.
 
-## UT e clock — decisioni AS01–AS13
+## UT e clock — decisioni AS01–AS15
 Budget individuale 8 UT per allenatore/giorno (default, Master può variare), attivazione globale e individuale Master, stessa giornata chiusura/riapertura non resetta. Un solo ledger e nessun planner di gruppo. Clock separato; nessuna conversione ore/UT; giorno canonico lato server incluso zero, clock nullo blocca nuove operazioni. Nessuna route attività modifica campaign_hour, fame, sazietà o eventi. Durate 1–8 UT CF restano proposte e ART-012/TEC-006/TEC-007 da tarare. Capacità locale Foraging distinta, aggregazione impegno effettivo da playtest.
 Preview/richieste rifiutate/annullate prima inizio gratis; tentativo iniziato anche fallito consuma UT. Collaborazione: un aiutante allenatore +1 dado, stesso costo UT, consenso/presenza/budget verificati, unico output/lotto, massimo un bonus allenatore. Pokémon +1 dado oppure soddisfa requisito pertinente e autorizzato, non entrambi, nessun contatore Pokémon. Nessuna deroga a requisiti essenziali o regole training. Riposo Extra narrativo, UT residue riposo, nessun effetto automatico.
-Allenamento: 2 UT per Pokémon, uno al giorno, richiesta multipla PG, prove Master, PG effettua Digitali/Manuali/Successi. Regole ufficiali Pokémon fino a due tentativi, poi prova allenatore; TP=successi allenatore+difficoltà, disobbedienza/Will invariati. Vedi ALLENAMENTO.md. Riparazioni: costo configurato nell'Entità, modalità semplice/prova/minigioco alternativa, Master applica conseguenze, niente doppio tiro/costo, interazione esplorativa senza UT implicite. Vedi RIPARAZIONI.md.
+Allenamento: 2 UT per Pokémon, uno al giorno, richiesta multipla PG, prove Master, PG effettua Digitali/Manuali/Successi. Regole ufficiali Pokémon fino a due tentativi, poi prova allenatore; TP=successi allenatore+difficoltà, disobbedienza invariata; trainer +2 Will massimo una volta/giorno al primo successo, Pokémon riusciti +2 ciascuno entro cap (AS14). Sessioni test preesistenti eliminate al cutover R05 (AS15), nessuna migrazione, nessun reset TP/Will o progressione. Vedi ALLENAMENTO.md. Riparazioni: costo configurato nell'Entità, modalità semplice/prova/minigioco alternativa, Master applica conseguenze, niente doppio tiro/costo, interazione esplorativa senza UT implicite. Vedi RIPARAZIONI.md.
 Proposte tecniche (addebito training/repair all'avvio autorizzato, sospensioni, revisioni e concorrenza) in ATTIVITA_SECONDARIE.md. Nessun nuovo sistema di lavori incompleti.
 
 ## Esclusioni e gate

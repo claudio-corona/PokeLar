@@ -1,4 +1,4 @@
-# Test di accettazione e regressione CF — v3.0
+# Test di accettazione e regressione CF — v3.1
 Specifiche non eseguite runtime in questa chat. Usare suite PHP/MariaDB temporanea come tests/campaign_time.py, tests/module_synergies.py e UI tests/campaign_time_ui.py; migrazione due volte e fresh install. Fixture sintetiche senza dati utenti reali. Casi che dipendono da proposte richiedono convalida delle regole prima dell'attivazione. I test CF presuppongono finestra/contesto autorizzati e ledger unico Attività Secondarie; usano il budget individuale approvato AS01–03, default 8.
 
 | ID | Caso | Atteso |
@@ -65,7 +65,7 @@ Specifiche non eseguite runtime in questa chat. Usare suite PHP/MariaDB temporan
 | AS-T04 | Finestra chiusa o giorno/posizione cambiati dopo preview; scorciatoia o chiamata diretta | Server respinge nuove operazioni non autorizzate senza RNG o mutazioni; replay storico immutato; dettagli concorrenza AS-Q06 |
 | AS-T05 | Crafting e Foraging successivi, poi altra attività | Tutti consumano lo stesso ledger secondo costi approvati, niente contatori duplicati; scope individuale AS01 |
 | AS-T06 | Riparazione di Entità tramite attività secondaria | Un solo minigioco o tiro; conseguenza applicata dal Master, un solo addebito secondo costo Master e policy tecnica, nessun lock in attesa; interazione esplorativa non costa automaticamente UT |
-| AS-T07 | Allenamento Pokémon dal nuovo menu | Riuso training ufficiale, guardie legacy Master-only preservate, PG lancia solo prove autorizzate; 2 UT/Pokémon una volta, giorno canonico incluso 0, cutover da convalidare; nessuna equivalenza ore/UT |
+| AS-T07 | Allenamento Pokémon dal nuovo menu | Riuso training ufficiale, guardie legacy Master-only preservate, PG lancia solo prove autorizzate; 2 UT/Pokémon una volta, giorno canonico incluso 0, AS14 trainer +2 Will una volta/giorno, AS15 scarto sessioni test al cutover senza azzerare altre progressioni; nessuna equivalenza ore/UT |
 | AS-T08 | Riposo Extra e tempo residuo | Voce esplicita; niente effetti automatici su PS, Volontà, fame o clock (AS08 approvata) |
 | AS-T09 | Cambio giorno/fine finestra/battaglia durante autorizzazione | Rivalidare prima di risolvere, transazione unica, rollback e receipt idempotente; AS-Q06 |
 | AS-T10 | Foraging mirato o override di nucleo collocato nel POI | Niente bypass del loot fisso E18 o delle whitelist, nessun nucleo casuale |
@@ -78,3 +78,5 @@ Specifiche non eseguite runtime in questa chat. Usare suite PHP/MariaDB temporan
 - Test UI desktop/mobile secondo AGENTS: screenshot locali, focus, overflow, touch, annullamento, doppio tap, navigazione More/tattica. Non dichiarare pass finché realmente eseguiti.
 
 I casi estesi dell'intero R05 sono in [AS_TEST.md](AS_TEST.md). I test di integrazione sono specifiche, non risultati di esecuzione.
+
+Per AS14/15 e nuovi scenari T19–T34 consultare AS_TEST.md e AS_VERIFICA.json: 723 assert supplementari in modello puro, 63 scenari AS runtime da eseguire. Nessuna modifica dei dati CF.
