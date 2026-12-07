@@ -32,32 +32,6 @@ jobs:
           node --input-type=module -e 'import fs from "node:fs";const a=JSON.parse(fs.readFileSync("/tmp/r00-npm-audit.json","utf8"));if(a.error){console.log("Audit unavailable:",a.error.code);process.exit(1)};console.log(JSON.stringify(a.metadata?.vulnerabilities));for(const [name,v] of Object.entries(a.vulnerabilities??{})){console.log(JSON.stringify({name,severity:v.severity,isDirect:v.isDirect,range:v.range,fixAvailable:v.fixAvailable,via:v.via.map(x=>typeof x==="string"?x:{title:x.title,url:x.url})}))}'
         continue-on-error: true
       - run: node --experimental-vm-modules tests/r00_location_media.mjs "$PWD"
-  dependency-candidate:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: npm
-      - name: Generate compatible lockfile candidate
-        run: |
-          set -euo pipefail
-          cp package-lock.json /tmp/r00-before-lock.json
-          npm update cross-spawn body-parser ws vite qs eslint terser minimatch glob --package-lock-only --ignore-scripts --no-fund --no-audit
-          git diff --exit-code -- package.json
-          node --input-type=module -e 'import fs from "node:fs";import crypto from "node:crypto";const a=JSON.parse(fs.readFileSync("/tmp/r00-before-lock.json")),b=JSON.parse(fs.readFileSync("package-lock.json"));const changes=Object.fromEntries([...new Set([...Object.keys(a.packages),...Object.keys(b.packages)])].filter(k=>JSON.stringify(a.packages[k])!==JSON.stringify(b.packages[k])).map(k=>[k,b.packages[k]??null]));console.log("R00_LOCK_DELTA "+JSON.stringify(changes));console.log("R00_LOCK_SHA256 "+crypto.createHash("sha256").update(fs.readFileSync("package-lock.json")).digest("hex"));console.log("R00_LOCK_REPRODUCIBLE "+(fs.readFileSync("package-lock.json","utf8")===JSON.stringify(b,null,2)+"\\n"));'
-      - run: npm ci
-      - run: npm run lint
-      - run: npm run build
-      - name: Candidate audit
-        run: |
-          npm audit --json > /tmp/r00-candidate-audit.json || true
-          node --input-type=module -e 'import fs from "node:fs";const a=JSON.parse(fs.readFileSync("/tmp/r00-candidate-audit.json"));if(a.error||!a.metadata)process.exit(1);console.log("R00_CANDIDATE_AUDIT "+JSON.stringify(a.metadata.vulnerabilities));for(const [name,v] of Object.entries(a.vulnerabilities??{}))console.log(JSON.stringify({name,severity:v.severity,range:v.range,fixAvailable:v.fixAvailable}));'
-      - run: node --experimental-vm-modules tests/r00_location_media.mjs "$PWD"
   backend:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
