@@ -8,7 +8,8 @@ Data: 2026-12-06. Fonte: chat Codex: grafica / Console Master, pacchetto v2. Bas
 - MC-04 riordino minimale del menu.
 - MC-05 colonna Specie/forma.
 - MC-06 dashboard live personalizzabile.
-- MC-07 correzione grafica Status Allenatore / Progressione (richiesta 7 dicembre).
+- MC-07 correzione grafica Status Allenatore / Progressione (impostazione approvata 7 dicembre).
+- MC-09 uniformazione grafica Progressione Pokémon, coordinata con MC-07.
 - Gate SILPH-UI trasversale: rispetto obbligatorio delle regole grafiche esistenti, per tutte le fasi.
 MC-01/04/05/06 sono un unico pacchetto UX: un solo componente di consultazione, nessuna seconda dashboard. MC-02 è correzione trasversale regolamento; MC-03 non blocca il resto.
 
@@ -23,6 +24,7 @@ MC-01/04/05/06 sono un unico pacchetto UX: un solo componente di consultazione, 
 - [MC-07 Progressione Allenatore](09_MC07_PROGRESSIONE.md)
 - [Catalogo classi Silph](10_SILPH_CLASS_CATALOG.md) · [Definizioni JSON](10_SILPH_CLASS_CATALOG.json)
 - [MC-07 mappatura grafica puntuale](11_MC07_CLASS_MAP.md)
+- [MC-09 Progressione Pokémon](13_MC09_PROGRESSIONE_POKEMON.md) · [test](13_MC09_TEST.json)
 - [Prototipi isolati](prototypes/README.md), [test puro](tests/skill-cleanup.test.php).
 
 ## Provenienza e limiti

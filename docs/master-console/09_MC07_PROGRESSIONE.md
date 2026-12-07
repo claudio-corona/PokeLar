@@ -31,3 +31,6 @@ Conservare header Status, HP/WILL, tab e schede restanti. Nel tab Progressione:
 - PRG08: nessun cambiamento a API/schema/regole o nuovi permessi, nessuna alterazione del tema condiviso non autorizzata.
 
 Stato: tutti i casi pianificati, nessun browser/test applicativo eseguito. La regia può collocare MC-07 vicino a R02 o in correzione grafica separata; non blocca automaticamente il preflight R00. Il gate grafico vale comunque da R00 in avanti.
+
+## Aggiornamento decisionale successivo
+L'utente approva l'impostazione grafica proposta per Progressione Allenatore («ottimo quel progressione allenatore») e chiede esplicitamente la stessa correzione per Progressione Pokémon: [MC-09](13_MC09_PROGRESSIONE_POKEMON.md). Sostituisce il precedente limite di ambito per il solo Pokémon giocatore. Non equivale ad approvazione di screenshot runtime non ancora prodotti. Master resta protetto. Coordinare le due viste condividendo presentazione e motore esistente.

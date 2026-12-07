@@ -34,3 +34,6 @@ Usare `@container` sul wrapper della griglia e per la riga sulla singola card ca
 
 ## Verifica specifica
 Controllare presenza degli stessi valori e controlli, budget invariato, disabilitazione a cap, errore API/409, salvataggio, focus, touch, no tiri involontari. Screenshot comparabili con Status/Attributi/Skill, e regressioni dei caller condivisi Pokémon/Master/Mega. Nessun pass visivo dedotto da queste classi; regole 08/09.
+
+## Aggiornamento
+Impostazione grafica approvata dall'utente, resa reale ancora da collaudare. Riutilizzare queste varianti anche per [MC-09 Progressione Pokémon](13_MC09_PROGRESSIONE_POKEMON.md) dove il ruolo coincide; non duplicarle. Nessuna estensione Master automatica.

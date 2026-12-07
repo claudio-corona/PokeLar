@@ -1,0 +1,52 @@
+{
+  "status": "planned",
+  "scope": "player-pokemon",
+  "baseline": "3d1639b76ff0a2d1e677357e7620b6295a6f3456",
+  "cases": [
+    {
+      "id": "PP01",
+      "expected": "Confronto grafico con PokemonCardStats e MC-07, desktop/mobile",
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PP02",
+      "expected": "Rango, TP, budget, 0/null, legami, niente percentuale",
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PP03",
+      "expected": "Allocazione e retrain con limiti, categorie MC-02, no tiro",
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PP04",
+      "expected": "Rank up, learn, over, forget, MT/TR e costi invariati; no tutor player",
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PP05",
+      "expected": "Evoluzione preview/request/cancel/409 e autorizzazione",
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PP06",
+      "expected": "Mega requisiti, configurazione, anteprima, salvataggio, callback",
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PP07",
+      "expected": "Storico, refresh, requestId e inFlight invariati",
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PP08",
+      "expected": "Regressioni altri caller e permessi",
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PP09",
+      "expected": "Build/lint e gate SILPH-UI",
+      "status": "NOT_RUN"
+    }
+  ]
+}
