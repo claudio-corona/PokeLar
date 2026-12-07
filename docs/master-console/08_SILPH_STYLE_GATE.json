@@ -1,0 +1,96 @@
+{
+  "version": "1.0",
+  "baseline": "3d1639b76ff0a2d1e677357e7620b6295a6f3456",
+  "policy": "SILPH-UI",
+  "status": "planned",
+  "report": {
+    "baselineSha": "",
+    "resultSha": "",
+    "scope": [],
+    "referenceViews": [],
+    "sharedConsumers": [],
+    "intentionalVisualChanges": [],
+    "evidence": [],
+    "build": "NOT_RUN",
+    "lint": "NOT_RUN",
+    "visual": "NOT_RUN",
+    "userApproval": "PENDING"
+  },
+  "cases": [
+    {
+      "id": "UI-G01",
+      "expect": "Read rules and approved reference, inventory shared consumers",
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "UI-G02",
+      "expect": "No new theme, fonts, UI dependencies or unapproved shared styles",
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "UI-G03",
+      "expect": "Reuse role-appropriate Silph primitives; preserve semantic accents",
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "UI-G04",
+      "expect": "Desktop/mobile before-after same synthetic fixture; no collateral visual drift",
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "UI-G05",
+      "expect": "Normal, selected, focus, busy, disabled, error, empty, scroll, touch, modal states",
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "UI-G06",
+      "expect": "Build/lint and runtime tests; visual NOT_RUN if no browser",
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "UI-G07",
+      "expect": "All screenshots free of secrets; approved scope and review before release",
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PRG01",
+      "expect": "Compare inline trainer progression with Status reference and obtain visual approval",
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PRG02",
+      "expect": "Same rank and budgets, zero state, no invented TP",
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PRG03",
+      "expect": "Allocation/caps/busy/error/409 unchanged",
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PRG04",
+      "expect": "Trainer categories and colors; empathy/medicine preserved; no accidental dice",
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PRG05",
+      "expect": "Mega device state and saving unchanged",
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PRG06",
+      "expect": "Status tabs and vitals unchanged; responsive and keyboard",
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PRG07",
+      "expect": "All shared progression callers unchanged; build/lint",
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PRG08",
+      "expect": "No gameplay API, database or theme changes",
+      "status": "NOT_RUN"
+    }
+  ]
+}

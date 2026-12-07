@@ -8,6 +8,8 @@ Data: 2026-12-06. Fonte: chat Codex: grafica / Console Master, pacchetto v2. Bas
 - MC-04 riordino minimale del menu.
 - MC-05 colonna Specie/forma.
 - MC-06 dashboard live personalizzabile.
+- MC-07 correzione grafica Status Allenatore / Progressione (richiesta 7 dicembre).
+- Gate SILPH-UI trasversale: rispetto obbligatorio delle regole grafiche esistenti, per tutte le fasi.
 MC-01/04/05/06 sono un unico pacchetto UX: un solo componente di consultazione, nessuna seconda dashboard. MC-02 è correzione trasversale regolamento; MC-03 non blocca il resto.
 
 ## Indice
@@ -17,6 +19,8 @@ MC-01/04/05/06 sono un unico pacchetto UX: un solo componente di consultazione, 
 - [Fixture sintetiche](04_CONTRATTI.json)
 - [Piano test](05_TEST.md) e [casi dati](05_TEST.json)
 - [Handoff Codex](06_PROMPT_CODEX.md)
+- [Gate grafico SILPH-UI](08_SILPH_STYLE_GATE.md) e [checklist/report](08_SILPH_STYLE_GATE.json)
+- [MC-07 Progressione Allenatore](09_MC07_PROGRESSIONE.md)
 - [Prototipi isolati](prototypes/README.md), [test puro](tests/skill-cleanup.test.php).
 
 ## Provenienza e limiti
