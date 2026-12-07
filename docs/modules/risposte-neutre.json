@@ -1,0 +1,369 @@
+{
+  "version": 1,
+  "baseline": "3d1639b76ff0a2d1e677357e7620b6295a6f3456",
+  "status": "proposal_not_seed",
+  "scope": "9 moduli ordinari, 0-4+; DEX identificazione esistente, ACCESS/NERO esito reale; no sinergie nuove",
+  "policy": "Testi descrivono qualità dell'elaborazione, non dati del mondo. Nessuna importazione automatica. Preservare risposte personalizzate, note, telemetria, scope, stati e valori già autorizzati. Titoli e descrizioni da approvare.",
+  "responses": [
+    {
+      "moduleId": "SCAN",
+      "successes": 0,
+      "successLabel": "0 successi",
+      "title": "Analisi inconcludente",
+      "description": "Dati insufficienti per elaborare un risultato attendibile.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "SCAN",
+      "successes": 1,
+      "successLabel": "1 successo",
+      "title": "Analisi preliminare",
+      "description": "Acquisizione preliminare completata nei limiti dei dati disponibili.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "SCAN",
+      "successes": 2,
+      "successLabel": "2 successi",
+      "title": "Profilo analitico",
+      "description": "Elaborazione di base completata per le informazioni acquisibili.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "SCAN",
+      "successes": 3,
+      "successLabel": "3 successi",
+      "title": "Analisi approfondita",
+      "description": "Elaborazione approfondita delle informazioni disponibili.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "SCAN",
+      "successes": 4,
+      "successLabel": "4+ successi",
+      "title": "Analisi consolidata",
+      "description": "Rapporto consolidato entro i limiti delle informazioni disponibili.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "TRACE",
+      "successes": 0,
+      "successLabel": "0 successi",
+      "title": "Evidenze insufficienti",
+      "description": "Dati insufficienti per elaborare un risultato attendibile.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "TRACE",
+      "successes": 1,
+      "successLabel": "1 successo",
+      "title": "Ispezione preliminare",
+      "description": "Acquisizione preliminare completata nei limiti dei dati disponibili.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "TRACE",
+      "successes": 2,
+      "successLabel": "2 successi",
+      "title": "Caratterizzazione di base",
+      "description": "Elaborazione di base completata per le informazioni acquisibili.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "TRACE",
+      "successes": 3,
+      "successLabel": "3 successi",
+      "title": "Analisi delle evidenze",
+      "description": "Elaborazione approfondita delle informazioni disponibili.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "TRACE",
+      "successes": 4,
+      "successLabel": "4+ successi",
+      "title": "Rapporto forense",
+      "description": "Rapporto consolidato entro i limiti delle informazioni disponibili.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "REPAIR",
+      "successes": 0,
+      "successLabel": "0 successi",
+      "title": "Diagnosi inconcludente",
+      "description": "Dati insufficienti per elaborare un risultato attendibile.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "REPAIR",
+      "successes": 1,
+      "successLabel": "1 successo",
+      "title": "Diagnosi preliminare",
+      "description": "Acquisizione preliminare completata nei limiti dei dati disponibili.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "REPAIR",
+      "successes": 2,
+      "successLabel": "2 successi",
+      "title": "Diagnosi di base",
+      "description": "Elaborazione di base completata per le informazioni acquisibili.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "REPAIR",
+      "successes": 3,
+      "successLabel": "3 successi",
+      "title": "Diagnosi approfondita",
+      "description": "Elaborazione approfondita delle informazioni disponibili.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "REPAIR",
+      "successes": 4,
+      "successLabel": "4+ successi",
+      "title": "Diagnosi consolidata",
+      "description": "Rapporto consolidato entro i limiti delle informazioni disponibili.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "MED",
+      "successes": 0,
+      "successLabel": "0 successi",
+      "title": "Valutazione inconcludente",
+      "description": "Dati insufficienti per elaborare un risultato attendibile.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "MED",
+      "successes": 1,
+      "successLabel": "1 successo",
+      "title": "Valutazione preliminare",
+      "description": "Acquisizione preliminare completata nei limiti dei dati disponibili.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "MED",
+      "successes": 2,
+      "successLabel": "2 successi",
+      "title": "Profilo clinico",
+      "description": "Elaborazione di base completata per le informazioni acquisibili.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "MED",
+      "successes": 3,
+      "successLabel": "3 successi",
+      "title": "Analisi clinica approfondita",
+      "description": "Elaborazione approfondita delle informazioni disponibili.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "MED",
+      "successes": 4,
+      "successLabel": "4+ successi",
+      "title": "Referto consolidato",
+      "description": "Rapporto consolidato entro i limiti delle informazioni disponibili.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "MAP",
+      "successes": 0,
+      "successLabel": "0 successi",
+      "title": "Rilievo inconcludente",
+      "description": "Dati insufficienti per elaborare un risultato attendibile.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "MAP",
+      "successes": 1,
+      "successLabel": "1 successo",
+      "title": "Rilievo preliminare",
+      "description": "Acquisizione preliminare completata nei limiti dei dati disponibili.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "MAP",
+      "successes": 2,
+      "successLabel": "2 successi",
+      "title": "Rilievo di base",
+      "description": "Elaborazione di base completata per le informazioni acquisibili.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "MAP",
+      "successes": 3,
+      "successLabel": "3 successi",
+      "title": "Rilievo dettagliato",
+      "description": "Elaborazione approfondita delle informazioni disponibili.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "MAP",
+      "successes": 4,
+      "successLabel": "4+ successi",
+      "title": "Rilievo consolidato",
+      "description": "Rapporto consolidato entro i limiti delle informazioni disponibili.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "RADAR",
+      "successes": 0,
+      "successLabel": "0 successi",
+      "title": "Rilevamento inconcludente",
+      "description": "Dati insufficienti per elaborare un risultato attendibile.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "RADAR",
+      "successes": 1,
+      "successLabel": "1 successo",
+      "title": "Rilevamento preliminare",
+      "description": "Acquisizione preliminare completata nei limiti dei dati disponibili.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "RADAR",
+      "successes": 2,
+      "successLabel": "2 successi",
+      "title": "Rilevamento di base",
+      "description": "Elaborazione di base completata per le informazioni acquisibili.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "RADAR",
+      "successes": 3,
+      "successLabel": "3 successi",
+      "title": "Rilevamento approfondito",
+      "description": "Elaborazione approfondita delle informazioni disponibili.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "RADAR",
+      "successes": 4,
+      "successLabel": "4+ successi",
+      "title": "Rapporto radar",
+      "description": "Rapporto consolidato entro i limiti delle informazioni disponibili.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "SONAR",
+      "successes": 0,
+      "successLabel": "0 successi",
+      "title": "Rilievo inconcludente",
+      "description": "Dati insufficienti per elaborare un risultato attendibile.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "SONAR",
+      "successes": 1,
+      "successLabel": "1 successo",
+      "title": "Rilievo acustico preliminare",
+      "description": "Acquisizione preliminare completata nei limiti dei dati disponibili.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "SONAR",
+      "successes": 2,
+      "successLabel": "2 successi",
+      "title": "Profilo spaziale",
+      "description": "Elaborazione di base completata per le informazioni acquisibili.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "SONAR",
+      "successes": 3,
+      "successLabel": "3 successi",
+      "title": "Rilievo acustico dettagliato",
+      "description": "Elaborazione approfondita delle informazioni disponibili.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "SONAR",
+      "successes": 4,
+      "successLabel": "4+ successi",
+      "title": "Profilo consolidato",
+      "description": "Rapporto consolidato entro i limiti delle informazioni disponibili.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "CAMERA",
+      "successes": 0,
+      "successLabel": "0 successi",
+      "title": "Acquisizione inconcludente",
+      "description": "Dati insufficienti per elaborare un risultato attendibile.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "CAMERA",
+      "successes": 1,
+      "successLabel": "1 successo",
+      "title": "Acquisizione preliminare",
+      "description": "Acquisizione preliminare completata nei limiti dei dati disponibili.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "CAMERA",
+      "successes": 2,
+      "successLabel": "2 successi",
+      "title": "Acquisizione di base",
+      "description": "Elaborazione di base completata per le informazioni acquisibili.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "CAMERA",
+      "successes": 3,
+      "successLabel": "3 successi",
+      "title": "Acquisizione dettagliata",
+      "description": "Elaborazione approfondita delle informazioni disponibili.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "CAMERA",
+      "successes": 4,
+      "successLabel": "4+ successi",
+      "title": "Documentazione ottica",
+      "description": "Rapporto consolidato entro i limiti delle informazioni disponibili.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "SPETTROSONDA",
+      "successes": 0,
+      "successLabel": "0 successi",
+      "title": "Analisi inconcludente",
+      "description": "Dati insufficienti per elaborare un risultato attendibile.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "SPETTROSONDA",
+      "successes": 1,
+      "successLabel": "1 successo",
+      "title": "Analisi spettrale preliminare",
+      "description": "Acquisizione preliminare completata nei limiti dei dati disponibili.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "SPETTROSONDA",
+      "successes": 2,
+      "successLabel": "2 successi",
+      "title": "Profilo spettrale",
+      "description": "Elaborazione di base completata per le informazioni acquisibili.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "SPETTROSONDA",
+      "successes": 3,
+      "successLabel": "3 successi",
+      "title": "Analisi spettrale approfondita",
+      "description": "Elaborazione approfondita delle informazioni disponibili.",
+      "telemetry": null
+    },
+    {
+      "moduleId": "SPETTROSONDA",
+      "successes": 4,
+      "successLabel": "4+ successi",
+      "title": "Rapporto spettrale",
+      "description": "Rapporto consolidato entro i limiti delle informazioni disponibili.",
+      "telemetry": null
+    }
+  ]
+}

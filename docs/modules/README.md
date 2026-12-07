@@ -2,6 +2,9 @@
 Data: 6 dicembre 2026. Baseline audit main: 3d1639b76ff0a2d1e677357e7620b6295a6f3456.
 Stato: specifiche da sottoporre a revisione incrociata. Nessuna autorizzazione di implementazione o migrazione. Leggere prima ../coordination/README.md.
 
+## Aggiornamento del 7 dicembre 2026 (prevale sulle proposte anteriori)
+Consultare [AGGIORNAMENTO_2026-12-07.md](AGGIORNAMENTO_2026-12-07.md) per audit delle nove funzioni, decisioni Entità Q01–Q12, doppio ingresso Luoghi/PokéLar, tre modalità di tiro approvate e MOD-06 confermato dall'utente. [risposte-neutre.json](risposte-neutre.json) contiene 45 modelli proposti, non seed; [ROLL_TESTS.json](ROLL_TESTS.json) registra i controlli isolati e i casi ancora da eseguire. Non riaprire Q04–Q06: minigioco alternativo al tiro, conseguenze Master. Le categorie sono cinque e le associazioni non sono automatiche; REPAIR solo Macchinario nello scope iniziale, SCAN reperti Altro, NERO Porta/Terminale, TRACE facoltativo. R00-04 della regia è proprietario della correzione legacy NERO; non creare patch concorrenti. Nessuna nuova sinergia.
+
 ## Decisioni approvate dal committente
 - Conservare l'interfaccia Console Master Moduli/Sinergie/Dispositivi PG/Operazioni approvata graficamente (c883cd4).
 - Prima collegare i moduli esistenti alle entità e ai luoghi; sospendere l'espansione delle sinergie. Non costruire un simulatore completo di sensori, né moltiplicare le categorie, i campi obbligatori o le prove.
