@@ -7,3 +7,6 @@ Esecuzione locale (solo PHP CLI):
 - php test_world_facts.php
 
 Risultato 6 dicembre 2026: sintassi OK per entrambi, 10/10 controlli superati (fallimento, difficoltà, modulo mancante, soglie, valore zero, dati riservati/non osservabili, modulo estraneo, esito diretto, parametri incompleti, ambiguità). Nessun DB o test runtime. I due blob pubblicati devono coincidere con gli hash Git dei file testati: a93ae9152a0c48575b5b2dc80749e7594311a819 e 5c39a2530bd015ffa28bdcddb49ad9b8cd570f0a.
+
+## Nuovo nucleo candidato R04 — 7 dicembre 2026
+Vedi [IMPLEMENTAZIONE.md](IMPLEMENTAZIONE.md). Contiene due helper backend/frontend con test CLI (47 PHP + 22 TypeScript/Node), integrabili senza nuovo motore dei dadi o schema Entità parallelo. Il precedente world_facts resta facoltativo. Nessuna patch runtime.
