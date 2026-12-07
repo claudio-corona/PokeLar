@@ -1,0 +1,6 @@
+{
+  "trainers": {"1":{"active":true,"type":"PG","locationId":11,"inBattle":false,"money":100},"2":{"active":true,"type":"PG","locationId":11,"inBattle":false,"money":100}},
+  "users": {"101":1,"102":2},
+  "stations": {"21":{"id":21,"kind":"distribution","locationId":11,"available":true,"allowed":[1,2],"mode":"free","policyRevision":1,"masterNotes":"synthetic private note"},"22":{"id":22,"kind":"distribution","locationId":12,"available":true,"allowed":[1,2],"mode":"request","policyRevision":1}},
+  "rows": {"21":{"31":{"id":31,"stationId":21,"itemId":41,"name":"Articolo demo","stock":3,"limit":3,"unitPrice":0,"available":true,"allowedSections":["BORSA","HEALING"],"used":{},"masterNotes":"synthetic private note"}},"22":{"31":{"id":31,"stationId":22,"itemId":41,"name":"Articolo demo","stock":5,"limit":2,"unitPrice":10,"available":true,"allowedSections":["BORSA"],"used":{}}}}
+}
