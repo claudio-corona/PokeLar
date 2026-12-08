@@ -19,18 +19,21 @@
     "data/details/236.json"
   ],
   "counts": {
+    "locations": 295,
     "maps": 253,
     "links": 993,
     "link_review": 29,
     "pois": 527,
-    "npc_candidates": 883,
-    "entity_candidates": 57,
+    "npc_candidates": 888,
+    "character_candidates": 377,
+    "entity_candidates": 155,
     "loot_candidates": 266,
     "narrative_triggers": 159,
     "distribution_candidates": 19,
+    "distribution_offers": 97,
     "encounter_tables": 360,
-    "named_character_candidates": 17,
-    "distribution_offers": 97
+    "adapted_encounter_tables": 360,
+    "encounter_species": 91
   },
   "sourceWarps": 938,
   "sourceConnections": 84,
@@ -191,13 +194,45 @@
     "all candidates match map/locations; E18 and inactive defaults preserved",
     "all 360 encounter table weights sum to 100",
     "19 distribution candidates; 97 source offers and 5 non-standard services disabled",
-    "synthetic Python renderer tests passed (5 tests), actual source render not executed"
+    "synthetic Python renderer tests passed (5 tests), actual source render not executed",
+    "295 unique Italian hierarchical names",
+    "identity references checked both directions; all candidates inactive",
+    "all POIs classified; 98 physical obstacles added; person and healing service not independent machines",
+    "97 offers checked; manual prices and Revive limited-stock review",
+    "360 adapted encounter tables preserve source species weights; ranks referenced to Corebook"
   ],
   "graphicSourceInventory": {
     "maps": 253,
     "tilesetSymbols": 51,
     "sharedGraphics": "gTileset_SilphCo uses gTilesetTiles_Condominiums and gTilesetPalettes_Condominiums, verified headers.h",
-    "imagesRendered": 0
+    "imagesRendered": 0,
+    "pilotBinaryCheck": [
+      {
+        "map": "PalletTown",
+        "expectedBytes": 960,
+        "receivedBytes": 1419
+      },
+      {
+        "map": "Route1",
+        "expectedBytes": 1920,
+        "receivedBytes": 2288
+      },
+      {
+        "map": "PalletTown_ProfessorOaksLab",
+        "expectedBytes": 364,
+        "receivedBytes": 613
+      }
+    ],
+    "pilotStatus": "blocked: direct GitHub DNS unavailable; connector bytes differ from expected layout size"
   },
-  "assertionCount": 13706
+  "previousAuditAssertionCount": 13706,
+  "latestReview": {
+    "checkedBy": "JS cross-file audit against current branch data",
+    "assertionCount": 7223,
+    "problems": [],
+    "imagesRendered": 0,
+    "pythonValidatorExecuted": false,
+    "stagingExportExecuted": false,
+    "notes": "Local checkout unavailable; the data audit is not a Python/runtime test."
+  }
 }
