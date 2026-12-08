@@ -8,7 +8,7 @@ import type { AdminTrainerListRow } from '../../types/pokelar';
 import { masterField } from '../MasterRecordFields';
 import { explainPokeroleMoveDicePool, POKEMON_TYPE_CONFIG } from '../../data/encyclopediaData';
 import { getPokemonSpriteUrl } from '../../utils/pokemonHelpers';
-import { BattleActions, isRollReady, RollEditor, v6Environments } from './BattleActions';
+import { BattleActions, isRollReady, RollEditor, v6Environments, v6TerrainIds, environmentPreview } from './BattleActions';
 import { WillFateButton } from './BattleWill';
 import { BattleField, BattleHeaderCard, BattleLog, ConditionBadge, RollLine, TypeBadge, tacticalButton, tacticalPanel, tacticTitle } from './BattleView';
 import { battleEndpoint, emptyRoll, isSupportMove, nextBattleActionDifficulty, sendBattle, statuses, type Battle, type BattleHeader, type Combatant, type Pending, type Roll } from './battleModel';
@@ -334,10 +334,14 @@ function BattleSettings({ battle, run, busy }: { battle: Battle; run: Run; busy:
       <label className="flex gap-2 text-xs"><input type="checkbox" checked={settings.official} onChange={(e) => setSettings({...settings,official:e.target.checked})} /> Lotta ufficiale</label>
       <details className="space-y-1 text-xs"><summary>Ambiente per le mosse</summary>
         <label className="flex gap-2"><input type="checkbox" checked={settings.nightV6} onChange={event=>setSettings({...settings,nightV6:event.target.checked})} /> Notte confermata</label>
-        <div className="grid gap-1 sm:grid-cols-2">{Object.entries(v6Environments).slice(0,12).map(([id,label])=><label key={id} className="flex gap-2">
+        <p>Ambienti naturali (selezione multipla). Nessun bonus generale al tipo.</p>
+        <div className="grid gap-1 sm:grid-cols-2">{Object.entries(v6Environments).filter(([id])=>!v6TerrainIds.includes(id)).map(([id,label])=><label key={id} className="flex items-start gap-2">
           <input type="checkbox" checked={settings.environmentsV6.includes(id)} onChange={event=>setSettings({...settings,
-            environmentsV6:event.target.checked ? [...settings.environmentsV6,id] : settings.environmentsV6.filter(value=>value!==id)})} />{label}
+            environmentsV6:event.target.checked ? [...settings.environmentsV6,id] : settings.environmentsV6.filter(value=>value!==id)})} /><span>{label}{settings.environmentsV6.includes(id)&&<span className="block text-slate-400">{environmentPreview(battle.state.environment?.variantsV6?.[id])}</span>}</span>
         </label>)}</div>
+        <p className="text-cyan-200">Terreno speciale attivo: {Object.entries(v6Environments).find(([id])=>id===battle.state.environment?.activeTerrainV6)?.[1]??'Nessuno'}. Modificabile dagli effetti del campo.</p>
+        {!!battle.state.environment?.legacyTerrainV6?.length&&<p className="text-amber-200">Vecchie selezioni terreno conservate per verifica: {Object.entries(v6Environments).filter(([id])=>battle.state.environment?.legacyTerrainV6?.includes(id)).map(([,label])=>label).join(', ')}. Non attivano un terreno.</p>}
+        <p className="text-slate-400">La notte influisce su Lucelunare secondo le regole del meteo già implementate.</p>
       </details>
       <button type="submit" className={tacticalButton} disabled={busy}>Salva</button>
     </form>
