@@ -58,6 +58,9 @@ jobs:
       - run: /tmp/r00-browser/bin/python tests/borsa_medicinali_ui.py
         env:
           R00_USE_PLAYWRIGHT_CHROMIUM: '1'
+      - run: /tmp/r00-browser/bin/python tests/battle_player_dock_ui.py
+        env:
+          R00_USE_PLAYWRIGHT_CHROMIUM: '1'
   backend:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
