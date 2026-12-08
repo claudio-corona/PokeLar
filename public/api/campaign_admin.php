@@ -129,3 +129,89 @@ function pokelar_cam_platform_mutation_gate(PDO $pdo,array $claims,string $opera
     if(!in_array($operation,['create','purge','copy_model'],true))pokelar_cam_deny(422,'PLATFORM_OPERATION_INVALID');
     pokelar_cam_deny(409,'CAMPAIGN_ACTIVATION_GATE');
 }
+
+ 
+// CAM-E2 HTTP adapter. Each mutation reuses the service-owned transaction.
+// Pre-authorization avoids exposing resource existence to non-Admins before
+// the locked authorization check in the writer.
+function pokelar_cam_admin_http_id(mixed $v):string{
+    $id=pokelar_cam_uint($v);if($id===null||$id==='0')pokelar_cam_deny(422,'ACCOUNT_ID_INVALID');
+    return $id;
+}
+function pokelar_cam_admin_http_revision(array $body,string $key,bool $nullable=false):?string{
+    if(!array_key_exists($key,$body))pokelar_cam_deny(422,'REVISION_REQUIRED');
+    if($nullable&&$body[$key]===null)return null;
+    $rev=pokelar_cam_uint($body[$key]);if($rev===null) pokelar_cam_deny(422,'REVISION_INVALID');
+    return $rev;
+}
+function pokelar_cam_admin_http_fields(array $body,array $allowed):void{
+    if(array_diff(array_keys($body),$allowed))pokelar_cam_deny(422,'UNSUPPORTED_ADMIN_FIELD');
+}
+function pokelar_cam_admin_http_string(array $body,string $key):string{
+    if(!is_string($body[$key]??null))pokelar_cam_deny(422,'ADMIN_FIELD_INVALID');
+    return $body[$key];
+}
+function pokelar_cam_platform_user_projection(array $r):array{
+    return ['userId'=>(string)$r['id'],'email'=>$r['email'],'displayName'=>$r['display_name'],
+        'status'=>$r['status'],'platformRole'=>$r['platform_role'],'authRevision'=>(string)$r['auth_revision'],
+        'verified'=>is_string($r['google_sub'])&&$r['google_sub']!==''];
+}
+function pokelar_cam_platform_http(PDO $pdo,array $claims,string $method,string $route,array $body):?array{
+    if($method==='GET'&&($route==='/platform/users'||preg_match('~^/platform/users/([1-9][0-9]*)$~D',$route,$m))){
+        return pokelar_cam_admin_tx($pdo,function()use($pdo,$claims,$route,$m){
+            pokelar_cam_platform($pdo,$claims,true);
+            $sql='SELECT id,email,display_name,status,platform_role,auth_revision,google_sub FROM app_users';
+            if($route==='/platform/users'){
+                $rows=$pdo->query($sql.' ORDER BY id LIMIT 200')->fetchAll(PDO::FETCH_ASSOC);
+                return ['ok'=>true,'users'=>array_map('pokelar_cam_platform_user_projection',$rows)];
+            }
+            $q=$pdo->prepare($sql.' WHERE id=?');$q->execute([pokelar_cam_admin_http_id($m[1])]);$r=$q->fetch(PDO::FETCH_ASSOC);
+            if(!$r)pokelar_cam_deny(404,'ACCOUNT_NOT_AVAILABLE');
+            return ['ok'=>true,'user'=>pokelar_cam_platform_user_projection($r)];
+        });
+    }
+    if($method==='GET'&&preg_match('~^/platform/campaigns/(master|[a-f0-9]{32})/masters$~D',$route,$m)){
+        return pokelar_cam_admin_tx($pdo,function()use($pdo,$claims,$m){
+            pokelar_cam_platform($pdo,$claims);
+            pokelar_cam_admin_root($pdo,$m[1]);pokelar_cam_platform($pdo,$claims,true);
+            $q=$pdo->prepare("SELECT m.user_id,m.campaign_role,m.status,m.revision,u.email,u.display_name
+                FROM campaign_memberships m JOIN app_users u ON u.id=m.user_id WHERE m.campaign_id=? ORDER BY m.user_id");
+            $q->execute([$m[1]]);$rows=$q->fetchAll(PDO::FETCH_ASSOC);
+            // Platform membership metadata never includes the linked PG or notes.
+            return ['ok'=>true,'members'=>array_map(static fn($r)=>['userId'=>(string)$r['user_id'],'role'=>$r['campaign_role'],
+                'status'=>$r['status'],'revision'=>(string)$r['revision'],'email'=>$r['email'],'displayName'=>$r['display_name']],$rows)];
+        });
+    }
+    if($method==='PATCH'&&preg_match('~^/platform/campaigns/(master|[a-f0-9]{32})/status$~D',$route,$m)){
+        pokelar_cam_platform($pdo,$claims);
+        pokelar_cam_admin_http_fields($body,['status','expectedLifecycleRevision']);
+        pokelar_cam_campaign_lifecycle($pdo,$claims,$m[1],pokelar_cam_admin_http_revision($body,'expectedLifecycleRevision'),pokelar_cam_admin_http_string($body,'status'));
+        return ['ok'=>true];
+    }
+    if(in_array($method,['PUT','DELETE'],true)&&preg_match('~^/platform/campaigns/(master|[a-f0-9]{32})/masters/([1-9][0-9]*)$~D',$route,$m)){
+        pokelar_cam_platform($pdo,$claims);
+        pokelar_cam_admin_http_fields($body,$method==='PUT'?['expectedMembershipRevision','replaceTrainer']:['expectedMembershipRevision']);
+        if(array_key_exists('replaceTrainer',$body)&&!is_bool($body['replaceTrainer']))pokelar_cam_deny(422,'ROLE_REPLACEMENT_INVALID');
+        pokelar_cam_set_master($pdo,$claims,$m[1],pokelar_cam_admin_http_id($m[2]),
+            pokelar_cam_admin_http_revision($body,'expectedMembershipRevision',$method==='PUT'),$method==='PUT',$body['replaceTrainer']??false);
+        return ['ok'=>true];
+    }
+    if($method==='PATCH'&&preg_match('~^/platform/users/([1-9][0-9]*)$~D',$route,$m)){
+        pokelar_cam_platform($pdo,$claims);
+        pokelar_cam_admin_http_fields($body,['status','platformRole','expectedAuthRevision']);
+        pokelar_cam_set_account($pdo,$claims,pokelar_cam_admin_http_id($m[1]),
+            pokelar_cam_admin_http_revision($body,'expectedAuthRevision'),pokelar_cam_admin_http_string($body,'status'),pokelar_cam_admin_http_string($body,'platformRole'));
+        return ['ok'=>true];
+    }
+    return null;
+}
+function pokelar_cam_local_users(PDO $pdo,array $ctx):array{
+    $q=$pdo->prepare("SELECT m.user_id,m.campaign_role,m.status,m.revision,t.id AS trainer_id,u.email,u.display_name
+        FROM campaign_memberships m JOIN app_users u ON u.id=m.user_id
+        LEFT JOIN trainers t ON t.id=m.trainer_id AND t.campaign_id=m.campaign_id
+        WHERE m.campaign_id=? ORDER BY m.user_id");
+    $q->execute([$ctx['campaignId']]);
+    return ['ok'=>true,'users'=>array_map(static fn($r)=>['userId'=>(string)$r['user_id'],'role'=>$r['campaign_role'],
+        'status'=>$r['status'],'revision'=>(string)$r['revision'],'email'=>$r['email'],'displayName'=>$r['display_name'],
+        'trainerId'=>$r['trainer_id']===null?null:(string)$r['trainer_id']],$q->fetchAll(PDO::FETCH_ASSOC))];
+}

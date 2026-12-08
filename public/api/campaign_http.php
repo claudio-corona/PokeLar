@@ -147,6 +147,25 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
             'status'=>$r['status'],'lifecycleRevision'=>(string)$r['lifecycle_revision']],$rows);
         pokelar_json(200,['ok'=>true,'campaigns'=>$campaigns]);
     }
+    if(str_starts_with($route,'/platform/')){
+        $body=in_array($method,['PATCH','PUT','DELETE'],true)?pokelar_read_json_body():[];
+        $result=pokelar_cam_platform_http($pdo,$claims,$method,$route,$body);
+        if($result!==null)pokelar_json(200,$result);
+        pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+    }
+    if($method==='GET'&&$route==='/admin/users'){
+        pokelar_json(200,pokelar_cam_http_read($pdo,$claims,'master_read',fn($ctx)=>pokelar_cam_local_users($pdo,$ctx)));
+    }
+    if(($method==='POST'&&$route==='/admin/users')||($method==='PATCH'&&preg_match('~^/admin/users/([1-9][0-9]*)$~D',$route,$m))){
+        $body=pokelar_read_json_body();
+        $ctx=pokelar_cam_http_read($pdo,$claims,'master_write',static fn($ctx)=>$ctx);
+        pokelar_cam_admin_http_fields($body,$method==='POST'?['userId','expectedMembershipRevision','trainerId','status']:['expectedMembershipRevision','trainerId','status']);
+        $uid=pokelar_cam_admin_http_id($method==='POST'?($body['userId']??null):$m[1]);
+        $trainer=isset($body['trainerId'])?pokelar_cam_admin_http_id($body['trainerId']):null;
+        pokelar_cam_set_player($pdo,$claims,$ctx['campaignId'],$ctx['revision'],$uid,
+            pokelar_cam_admin_http_revision($body,'expectedMembershipRevision',$method==='POST'),$trainer,pokelar_cam_admin_http_string($body,'status'));
+        pokelar_json(200,['ok'=>true]);
+    }
     if($method==='POST'&&$route==='/admin/upload'){
         $writtenPath=null;
         try{

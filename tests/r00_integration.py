@@ -1147,6 +1147,55 @@ def run(tmp, stack):
     assert req('/media/admin/archive/'+str(document),actor='master',extra_headers=headers)[1]==PNG
     req('/media/admin/archive/'+str(document),actor='master-b',status=404,extra_headers=bheaders)
     print('CAM-D7-E4: scoped multipart location and ARCHIVE upload, private bytes and foreign denial PASS',flush=True)
+    # CAM-E2: real HTTP admin mutations with synthetic independent identities.
+    sql("""INSERT INTO app_users(email,google_sub,role,status,platform_role) VALUES
+        ('cam-e2@fixture.test','fixture-google-e2','trainer','active','standard')""")
+    uid=sql("SELECT id FROM app_users WHERE email='cam-e2@fixture.test'")
+    mid=sql("SELECT id FROM app_users WHERE email='master@fixture.test'")
+    aid=sql("SELECT id FROM app_users WHERE email='platform@fixture.test'")
+    tokens['e2']=sp.check_output([*php,'-r',"require $argv[1]; echo pokelar_sign_session(pokelar_load_config(),['uid'=>$argv[2],'email'=>'cam-e2@fixture.test','googleSub'=>'fixture-google-e2','authRevision'=>'0']);",str(api/'bootstrap.php'),uid],env=env,text=True)
+    pu=req('/platform/users/'+uid,actor='platform')[1]['user']
+    assert pu['verified'] and set(pu)=={'userId','email','displayName','status','platformRole','authRevision','verified'}
+    req('/platform/users/'+uid,actor='master',status=403,extra_headers=headers)
+    assert 'cam-e2@fixture.test' not in json.dumps(req('/admin/users',actor='master',extra_headers=headers)[1])
+    req('/admin/users',status=403,extra_headers=headers)
+    req('/admin/users',actor='platform',status=404,extra_headers=headers)
+    grant={'userId':uid,'expectedMembershipRevision':None,'trainerId':'1','status':'active'}
+    req('/admin/users',{**grant,'trainerId':'2'},actor='master',status=422,extra_headers=headers)
+    req('/admin/users',{**grant,'platformRole':'admin'},actor='master',status=422,extra_headers=headers)
+    req('/admin/users',grant,actor='master',extra_headers=headers)
+    assert req('/auth/me',actor='e2')[1]['selectedCampaignId']=='master'
+    assert req('/trainers/me',actor='e2',extra_headers=headers)[1]['trainer']['trainerId']==1
+    assert 'cam-e2@fixture.test' not in json.dumps(req('/admin/users',actor='master-b',extra_headers=bheaders)[1])
+    path='/platform/campaigns/master/masters/'
+    req(path+uid,{'expectedMembershipRevision':'0'},actor='master',method='PUT',status=403,extra_headers=headers)
+    req(path+uid,{'expectedMembershipRevision':'0'},actor='platform',method='PUT',status=409)
+    req(path+uid,{'expectedMembershipRevision':'0','replaceTrainer':True},actor='platform',method='PUT')
+    e2h={**headers,'X-Pokelar-Context-Revision':'0:1:0'}
+    req('/admin/dashboard',actor='e2',extra_headers=e2h)
+    req('/admin/dashboard',actor='e2',status=409,extra_headers=headers)
+    req('/admin/users/'+uid,{'expectedMembershipRevision':'1','status':'revoked'},actor='master',method='PATCH',status=403,extra_headers=headers)
+    req(path+uid,{'expectedMembershipRevision':'1'},actor='platform',method='DELETE')
+    req('/admin/dashboard',actor='e2',status=404,extra_headers=e2h)
+    req(path+mid,{'expectedMembershipRevision':'0'},actor='platform',method='DELETE',status=409)
+    req('/platform/users/'+aid,{'expectedAuthRevision':'0','status':'disabled','platformRole':'admin'},actor='platform',method='PATCH',status=409)
+    req('/platform/users/'+uid,{'expectedAuthRevision':'0','status':'disabled','platformRole':'standard'},actor='platform',method='PATCH')
+    req('/auth/me',actor='e2',status=403)
+    # Use B for lifecycle after all B game assertions; do not activate any new root.
+    sql(f"UPDATE battle_encounters SET status='ended' WHERE campaign_id='{b}' AND status IN ('active','paused')")
+    sql("UPDATE synergy_operations SET status='cancelled' WHERE trainer_id=2 AND status IN ('pending','authorized','rolled')")
+    lifecycle='/platform/campaigns/'+b+'/status'
+    req(lifecycle,{'status':'archived','expectedLifecycleRevision':'0'},actor='master-b',method='PATCH',status=403,extra_headers=bheaders)
+    req(lifecycle,{'status':'archived','expectedLifecycleRevision':'0'},actor='platform',method='PATCH')
+    req('/trainers/peers',actor='other',status=404,extra_headers=bheaders)
+    req('/admin/dashboard',actor='master-b',status=409,extra_headers=bheaders)
+    archived={**bheaders,'X-Pokelar-Context-Revision':'0:0:1'}
+    req('/admin/dashboard',actor='master-b',extra_headers=archived)
+    req('/admin/locations',{'name':'Must remain read-only'},actor='master-b',status=403,extra_headers=archived)
+    req(lifecycle,{'status':'active','expectedLifecycleRevision':'0'},actor='platform',method='PATCH',status=409)
+    req(lifecycle,{'status':'active','expectedLifecycleRevision':'1'},actor='platform',method='PATCH')
+    req('/trainers/peers',actor='other',extra_headers={**bheaders,'X-Pokelar-Context-Revision':'0:0:2'})
+    print('CAM-E2: HTTP account security, local membership, explicit Master role, last Admin/Master, stale context and lifecycle PASS',flush=True)
     req('/com/messages',{'recipientTrainerId':2,'message':'fixture'},status=400,extra_headers=headers)
     sql("UPDATE campaign_memberships SET status='revoked',revision=revision+1 WHERE campaign_id='master' AND campaign_role='trainer'")
     req('/auth/me',status=404,extra_headers=headers)
