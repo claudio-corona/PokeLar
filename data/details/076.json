@@ -1,0 +1,2909 @@
+[
+ {
+  "name": "DiglettsCave_SouthEntrance",
+  "id": "MAP_DIGLETTS_CAVE_SOUTH_ENTRANCE",
+  "layoutId": "LAYOUT_DIGLETTS_CAVE_SOUTH_ENTRANCE",
+  "sourceBlob": "c1758eeaecabe04d9e28cb0b4ce2eb3896b5ed8d",
+  "mapType": "MAP_TYPE_UNDERGROUND",
+  "region": "MAPSEC_DIGLETTS_CAVE",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 10,
+  "height": 8,
+  "layoutFile": "data/layouts/DiglettsCave_SouthEntrance/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_DiglettsCave"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    4,
+    6,
+    "MAP_ROUTE11",
+    "0"
+   ],
+   [
+    6,
+    4,
+    "MAP_DIGLETTS_CAVE_B1F",
+    "1"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_OLD_MAN_1",
+    "x": 4,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "DiglettsCave_SouthEntrance_EventScript_OldMan",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "VictoryRoad_1F",
+  "id": "MAP_VICTORY_ROAD_1F",
+  "layoutId": "LAYOUT_VICTORY_ROAD_1F",
+  "sourceBlob": "24d4550f90b3920bd782b8b437ff837eb4f77385",
+  "mapType": "MAP_TYPE_UNDERGROUND",
+  "region": "MAPSEC_KANTO_VICTORY_ROAD",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 48,
+  "height": 22,
+  "layoutFile": "data/layouts/VictoryRoad_1F/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_Cave"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    3,
+    2,
+    "MAP_VICTORY_ROAD_2F",
+    "0"
+   ],
+   [
+    11,
+    20,
+    "MAP_ROUTE23",
+    "0"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_COOLTRAINER_M",
+    "x": 5,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "VictoryRoad_1F_EventScript_Rolando",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_COOLTRAINER_F",
+    "x": 14,
+    "y": 6,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "VictoryRoad_1F_EventScript_Naomi",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 12,
+    "y": 3,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "VictoryRoad_1F_EventScript_ItemRareCandy",
+    "condition": "FLAG_HIDE_VICTORY_ROAD_1F_RARE_CANDY",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 14,
+    "y": 1,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "VictoryRoad_1F_EventScript_ItemTM02",
+    "condition": "FLAG_HIDE_VICTORY_ROAD_1F_TM02",
+    "clone": null
+   },
+   {
+    "i": 4,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_PUSHABLE_BOULDER",
+    "x": 7,
+    "y": 18,
+    "localId": "LOCALID_VICTORY_ROAD_1F_BOULDER",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "EventScript_StrengthBoulder",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 5,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_PUSHABLE_BOULDER",
+    "x": 4,
+    "y": 12,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "EventScript_StrengthBoulder",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 6,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_PUSHABLE_BOULDER",
+    "x": 16,
+    "y": 3,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "EventScript_StrengthBoulder",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "hidden_item",
+    "x": 12,
+    "y": 12,
+    "event": null,
+    "item": "ITEM_ULTRA_BALL",
+    "condition": "FLAG_HIDDEN_ITEM_VICTORY_ROAD_1F_ULTRA_BALL"
+   },
+   {
+    "i": 1,
+    "type": "hidden_item",
+    "x": 16,
+    "y": 1,
+    "event": null,
+    "item": "ITEM_FULL_RESTORE",
+    "condition": "FLAG_HIDDEN_ITEM_VICTORY_ROAD_1F_FULL_RESTORE"
+   }
+  ],
+  "triggers": [
+   {
+    "i": 0,
+    "type": "trigger",
+    "x": 20,
+    "y": 16,
+    "event": "VictoryRoad_1F_EventScript_FloorSwitch"
+   }
+  ]
+ },
+ {
+  "name": "VictoryRoad_2F",
+  "id": "MAP_VICTORY_ROAD_2F",
+  "layoutId": "LAYOUT_VICTORY_ROAD_2F",
+  "sourceBlob": "753eb93bb6646774965387844a1737c9ce3de735",
+  "mapType": "MAP_TYPE_UNDERGROUND",
+  "region": "MAPSEC_KANTO_VICTORY_ROAD",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 51,
+  "height": 22,
+  "layoutFile": "data/layouts/VictoryRoad_2F/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_Cave"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    1,
+    9,
+    "MAP_VICTORY_ROAD_1F",
+    "0"
+   ],
+   [
+    3,
+    3,
+    "MAP_VICTORY_ROAD_3F",
+    "0"
+   ],
+   [
+    34,
+    9,
+    "MAP_VICTORY_ROAD_3F",
+    "1"
+   ],
+   [
+    38,
+    9,
+    "MAP_VICTORY_ROAD_3F",
+    "2"
+   ],
+   [
+    36,
+    17,
+    "MAP_VICTORY_ROAD_3F",
+    "3"
+   ],
+   [
+    49,
+    13,
+    "MAP_ROUTE23",
+    "1"
+   ],
+   [
+    48,
+    12,
+    "MAP_ROUTE23",
+    "1"
+   ],
+   [
+    47,
+    13,
+    "MAP_ROUTE23",
+    "1"
+   ],
+   [
+    34,
+    19,
+    "MAP_VICTORY_ROAD_3F",
+    "4"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_POKE_MANIAC",
+    "x": 7,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "VictoryRoad_2F_EventScript_Dawson",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_BLACK_BELT",
+    "x": 20,
+    "y": 11,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "VictoryRoad_2F_EventScript_Daisuke",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKER",
+    "x": 31,
+    "y": 16,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "VictoryRoad_2F_EventScript_Nelson",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_MAN",
+    "x": 26,
+    "y": 6,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "VictoryRoad_2F_EventScript_Vincent",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 4,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKER",
+    "x": 36,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "VictoryRoad_2F_EventScript_Gregory",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 5,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 17,
+    "y": 6,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "VictoryRoad_2F_EventScript_ItemGuardSpec",
+    "condition": "FLAG_HIDE_VICTORY_ROAD_2F_GUARD_SPEC",
+    "clone": null
+   },
+   {
+    "i": 6,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 40,
+    "y": 7,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "VictoryRoad_2F_EventScript_ItemTM07",
+    "condition": "FLAG_HIDE_VICTORY_ROAD_2F_TM07",
+    "clone": null
+   },
+   {
+    "i": 7,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 25,
+    "y": 13,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "VictoryRoad_2F_EventScript_ItemFullHeal",
+    "condition": "FLAG_HIDE_VICTORY_ROAD_2F_FULL_HEAL",
+    "clone": null
+   },
+   {
+    "i": 8,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 14,
+    "y": 13,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "VictoryRoad_2F_EventScript_ItemTM37",
+    "condition": "FLAG_HIDE_VICTORY_ROAD_2F_TM37",
+    "clone": null
+   },
+   {
+    "i": 9,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_PUSHABLE_BOULDER",
+    "x": 8,
+    "y": 7,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "EventScript_StrengthBoulder",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 10,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_PUSHABLE_BOULDER",
+    "x": 6,
+    "y": 17,
+    "localId": "LOCALID_VICTORY_ROAD_2F_BOULDER1",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "EventScript_StrengthBoulder",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 11,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_PUSHABLE_BOULDER",
+    "x": 33,
+    "y": 19,
+    "localId": "LOCALID_VICTORY_ROAD_2F_BOULDER2",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "EventScript_StrengthBoulder",
+    "condition": "FLAG_HIDE_VICTORY_ROAD_2F_BOULDER",
+    "clone": null
+   },
+   {
+    "i": 12,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_COOLTRAINER_M",
+    "x": 40,
+    "y": 9,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "VictoryRoad_2F_EventScript_DoubleEdgeTutor",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": [
+   {
+    "i": 0,
+    "type": "trigger",
+    "x": 2,
+    "y": 19,
+    "event": "VictoryRoad_2F_EventScript_FloorSwitch1"
+   },
+   {
+    "i": 1,
+    "type": "trigger",
+    "x": 14,
+    "y": 19,
+    "event": "VictoryRoad_2F_EventScript_FloorSwitch2"
+   }
+  ]
+ },
+ {
+  "name": "VictoryRoad_3F",
+  "id": "MAP_VICTORY_ROAD_3F",
+  "layoutId": "LAYOUT_VICTORY_ROAD_3F",
+  "sourceBlob": "982939220d41f0d5244d20565847919c89287814",
+  "mapType": "MAP_TYPE_UNDERGROUND",
+  "region": "MAPSEC_KANTO_VICTORY_ROAD",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 45,
+  "height": 22,
+  "layoutFile": "data/layouts/VictoryRoad_3F/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_Cave"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    5,
+    2,
+    "MAP_VICTORY_ROAD_2F",
+    "1"
+   ],
+   [
+    34,
+    9,
+    "MAP_VICTORY_ROAD_2F",
+    "2"
+   ],
+   [
+    37,
+    10,
+    "MAP_VICTORY_ROAD_2F",
+    "3"
+   ],
+   [
+    39,
+    17,
+    "MAP_VICTORY_ROAD_2F",
+    "4"
+   ],
+   [
+    34,
+    18,
+    "MAP_VICTORY_ROAD_2F",
+    "8"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_COOLTRAINER_M",
+    "x": 40,
+    "y": 7,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "VictoryRoad_3F_EventScript_George",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_COOLTRAINER_F",
+    "x": 21,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "VictoryRoad_3F_EventScript_Alexa",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_COOLTRAINER_M",
+    "x": 10,
+    "y": 17,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "VictoryRoad_3F_EventScript_Colby",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_COOLTRAINER_F",
+    "x": 11,
+    "y": 16,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "VictoryRoad_3F_EventScript_Caroline",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 4,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 38,
+    "y": 7,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "VictoryRoad_3F_EventScript_ItemMaxRevive",
+    "condition": "FLAG_HIDE_VICTORY_ROAD_3F_MAX_REVIVE",
+    "clone": null
+   },
+   {
+    "i": 5,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 12,
+    "y": 9,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "VictoryRoad_3F_EventScript_ItemTM50",
+    "condition": "FLAG_HIDE_VICTORY_ROAD_3F_TM50",
+    "clone": null
+   },
+   {
+    "i": 6,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_PUSHABLE_BOULDER",
+    "x": 19,
+    "y": 15,
+    "localId": "LOCALID_VICTORY_ROAD_3F_BOULDER1",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "EventScript_StrengthBoulder",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 7,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_PUSHABLE_BOULDER",
+    "x": 33,
+    "y": 18,
+    "localId": null,
+    "trainerType": "FLAG_HIDE_VICTORY_ROAD_2F_BOULDER",
+    "event": "EventScript_StrengthBoulder",
+    "condition": "FLAG_HIDE_VICTORY_ROAD_3F_BOULDER",
+    "clone": null
+   },
+   {
+    "i": 8,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_PUSHABLE_BOULDER",
+    "x": 35,
+    "y": 13,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "EventScript_StrengthBoulder",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 9,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_PUSHABLE_BOULDER",
+    "x": 32,
+    "y": 5,
+    "localId": "LOCALID_VICTORY_ROAD_3F_BOULDER2",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "EventScript_StrengthBoulder",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 10,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_COOLTRAINER_M",
+    "x": 38,
+    "y": 13,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "VictoryRoad_3F_EventScript_Ray",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 11,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_COOLTRAINER_F",
+    "x": 39,
+    "y": 13,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "VictoryRoad_3F_EventScript_Tyra",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": [
+   {
+    "i": 0,
+    "type": "trigger",
+    "x": 7,
+    "y": 7,
+    "event": "VictoryRoad_3F_EventScript_FloorSwitch"
+   }
+  ]
+ },
+ {
+  "name": "RocketHideout_B1F",
+  "id": "MAP_ROCKET_HIDEOUT_B1F",
+  "layoutId": "LAYOUT_ROCKET_HIDEOUT_B1F",
+  "sourceBlob": "86b9070542336505362e9d8aa82b0f4181b35377",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_ROCKET_HIDEOUT",
+  "floor": -1,
+  "requiresFlash": false,
+  "width": 28,
+  "height": 34,
+  "layoutFile": "data/layouts/RocketHideout_B1F/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_SilphCo"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    12,
+    2,
+    "MAP_CELADON_CITY_GAME_CORNER",
+    "3"
+   ],
+   [
+    17,
+    2,
+    "MAP_ROCKET_HIDEOUT_B2F",
+    "1"
+   ],
+   [
+    15,
+    30,
+    "MAP_ROCKET_HIDEOUT_B2F",
+    "2"
+   ],
+   [
+    23,
+    25,
+    "MAP_ROCKET_HIDEOUT_ELEVATOR",
+    "1"
+   ],
+   [
+    24,
+    25,
+    "MAP_ROCKET_HIDEOUT_ELEVATOR",
+    "1"
+   ],
+   [
+    25,
+    25,
+    "MAP_ROCKET_HIDEOUT_ELEVATOR",
+    "1"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKET_M",
+    "x": 4,
+    "y": 9,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "RocketHideout_B1F_EventScript_Grunt2",
+    "condition": "FLAG_HIDE_MISC_KANTO_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKET_M",
+    "x": 24,
+    "y": 12,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "RocketHideout_B1F_EventScript_Grunt1",
+    "condition": "FLAG_HIDE_MISC_KANTO_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKET_M",
+    "x": 6,
+    "y": 32,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "RocketHideout_B1F_EventScript_Grunt4",
+    "condition": "FLAG_HIDE_MISC_KANTO_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKET_M",
+    "x": 10,
+    "y": 22,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "RocketHideout_B1F_EventScript_Grunt3",
+    "condition": "FLAG_HIDE_MISC_KANTO_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 4,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKET_M",
+    "x": 21,
+    "y": 27,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "RocketHideout_B1F_EventScript_Grunt5",
+    "condition": "FLAG_HIDE_MISC_KANTO_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 5,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 5,
+    "y": 16,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "RocketHideout_B1F_EventScript_ItemEscapeRope",
+    "condition": "FLAG_HIDE_ROCKET_HIDEOUT_B1F_ESCAPE_ROPE",
+    "clone": null
+   },
+   {
+    "i": 6,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 1,
+    "y": 22,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "RocketHideout_B1F_EventScript_ItemHyperPotion",
+    "condition": "FLAG_HIDE_ROCKET_HIDEOUT_B1F_HYPER_POTION",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "hidden_item",
+    "x": 16,
+    "y": 17,
+    "event": null,
+    "item": "ITEM_PP_UP",
+    "condition": "FLAG_HIDDEN_ITEM_ROCKET_HIDEOUT_B1F_PP_UP"
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "RocketHideout_B2F",
+  "id": "MAP_ROCKET_HIDEOUT_B2F",
+  "layoutId": "LAYOUT_ROCKET_HIDEOUT_B2F",
+  "sourceBlob": "6b465505d50e4f67cd056f6c8285fd5c874b83c9",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_ROCKET_HIDEOUT",
+  "floor": -2,
+  "requiresFlash": false,
+  "width": 32,
+  "height": 22,
+  "layoutFile": "data/layouts/RocketHideout_B2F/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_SilphCo"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    21,
+    2,
+    "MAP_ROCKET_HIDEOUT_B3F",
+    "0"
+   ],
+   [
+    28,
+    2,
+    "MAP_ROCKET_HIDEOUT_B1F",
+    "1"
+   ],
+   [
+    23,
+    12,
+    "MAP_ROCKET_HIDEOUT_B1F",
+    "2"
+   ],
+   [
+    28,
+    16,
+    "MAP_ROCKET_HIDEOUT_ELEVATOR",
+    "1"
+   ],
+   [
+    29,
+    16,
+    "MAP_ROCKET_HIDEOUT_ELEVATOR",
+    "1"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKET_M",
+    "x": 20,
+    "y": 6,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "RocketHideout_B2F_EventScript_Grunt",
+    "condition": "FLAG_HIDE_MISC_KANTO_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 15,
+    "y": 3,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "RocketHideout_B2F_EventScript_ItemXSpeed",
+    "condition": "FLAG_HIDE_ROCKET_HIDEOUT_B2F_X_SPEED",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 2,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "RocketHideout_B2F_EventScript_ItemMoonStone",
+    "condition": "FLAG_HIDE_ROCKET_HIDEOUT_B2F_MOON_STONE",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 5,
+    "y": 7,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "RocketHideout_B2F_EventScript_ItemTM12",
+    "condition": "FLAG_HIDE_ROCKET_HIDEOUT_B2F_TM12",
+    "clone": null
+   },
+   {
+    "i": 4,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 0,
+    "y": 14,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "RocketHideout_B2F_EventScript_ItemSuperPotion",
+    "condition": "FLAG_HIDE_ROCKET_HIDEOUT_B2F_SUPER_POTION",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "RocketHideout_B3F",
+  "id": "MAP_ROCKET_HIDEOUT_B3F",
+  "layoutId": "LAYOUT_ROCKET_HIDEOUT_B3F",
+  "sourceBlob": "a606996ed3d26030cf42d85456a600c8f06750f8",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_ROCKET_HIDEOUT",
+  "floor": -3,
+  "requiresFlash": false,
+  "width": 22,
+  "height": 27,
+  "layoutFile": "data/layouts/RocketHideout_B3F/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_SilphCo"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    18,
+    2,
+    "MAP_ROCKET_HIDEOUT_B2F",
+    "0"
+   ],
+   [
+    15,
+    18,
+    "MAP_ROCKET_HIDEOUT_B4F",
+    "0"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKET_M",
+    "x": 19,
+    "y": 9,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "RocketHideout_B3F_EventScript_Grunt2",
+    "condition": "FLAG_HIDE_MISC_KANTO_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKET_M",
+    "x": 2,
+    "y": 20,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "RocketHideout_B3F_EventScript_Grunt1",
+    "condition": "FLAG_HIDE_MISC_KANTO_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 12,
+    "y": 12,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "RocketHideout_B3F_EventScript_ItemRareCandy",
+    "condition": "FLAG_HIDE_ROCKET_HIDEOUT_B3F_RARE_CANDY",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 19,
+    "y": 14,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "RocketHideout_B3F_EventScript_ItemTM21",
+    "condition": "FLAG_HIDE_ROCKET_HIDEOUT_B3F_TM21",
+    "clone": null
+   },
+   {
+    "i": 4,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 14,
+    "y": 24,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "RocketHideout_B3F_EventScript_ItemBlackGlasses",
+    "condition": "FLAG_HIDE_ROCKET_HIDEOUT_B3F_BLACK_GLASSES",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "hidden_item",
+    "x": 1,
+    "y": 3,
+    "event": null,
+    "item": "ITEM_NUGGET",
+    "condition": "FLAG_HIDDEN_ITEM_ROCKET_HIDEOUT_B3F_NUGGET"
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "RocketHideout_B4F",
+  "id": "MAP_ROCKET_HIDEOUT_B4F",
+  "layoutId": "LAYOUT_ROCKET_HIDEOUT_B4F",
+  "sourceBlob": "5c2631279e61f3049906dab71a92c51581d0a9f4",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_ROCKET_HIDEOUT",
+  "floor": -4,
+  "requiresFlash": false,
+  "width": 24,
+  "height": 26,
+  "layoutFile": "data/layouts/RocketHideout_B4F/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_SilphCo"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    11,
+    15,
+    "MAP_ROCKET_HIDEOUT_B3F",
+    "1"
+   ],
+   [
+    20,
+    23,
+    "MAP_ROCKET_HIDEOUT_ELEVATOR",
+    "1"
+   ],
+   [
+    21,
+    23,
+    "MAP_ROCKET_HIDEOUT_ELEVATOR",
+    "1"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_GIOVANNI",
+    "x": 19,
+    "y": 4,
+    "localId": "LOCALID_HIDEOUT_GIOVANNI",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "RocketHideout_B4F_EventScript_Giovanni",
+    "condition": "FLAG_HIDE_HIDEOUT_GIOVANNI",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 20,
+    "y": 5,
+    "localId": "LOCALID_SILPH_SCOPE",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "RocketHideout_B4F_EventScript_SilphScope",
+    "condition": "FLAG_HIDE_SILPH_SCOPE",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKET_M",
+    "x": 4,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "RocketHideout_B4F_EventScript_Grunt1",
+    "condition": "FLAG_HIDE_MISC_KANTO_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 3,
+    "y": 2,
+    "localId": "LOCALID_LIFT_KEY",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "RocketHideout_B4F_EventScript_LiftKey",
+    "condition": "FLAG_HIDE_LIFT_KEY",
+    "clone": null
+   },
+   {
+    "i": 4,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKET_M",
+    "x": 19,
+    "y": 14,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "RocketHideout_B4F_EventScript_Grunt3",
+    "condition": "FLAG_HIDE_MISC_KANTO_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 5,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKET_M",
+    "x": 16,
+    "y": 14,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "RocketHideout_B4F_EventScript_Grunt2",
+    "condition": "FLAG_HIDE_MISC_KANTO_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 6,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 1,
+    "y": 6,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "RocketHideout_B4F_EventScript_ItemTM49",
+    "condition": "FLAG_HIDE_ROCKET_HIDEOUT_B4F_TM49",
+    "clone": null
+   },
+   {
+    "i": 7,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 4,
+    "y": 14,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "RocketHideout_B4F_EventScript_ItemMaxEther",
+    "condition": "FLAG_HIDE_ROCKET_HIDEOUT_B4F_MAX_ETHER",
+    "clone": null
+   },
+   {
+    "i": 8,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 6,
+    "y": 23,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "RocketHideout_B4F_EventScript_ItemCalcium",
+    "condition": "FLAG_HIDE_ROCKET_HIDEOUT_B4F_CALCIUM",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "hidden_item",
+    "x": 22,
+    "y": 6,
+    "event": null,
+    "item": "ITEM_NEST_BALL",
+    "condition": "FLAG_HIDDEN_ITEM_ROCKET_HIDEOUT_B4F_NEST_BALL"
+   },
+   {
+    "i": 1,
+    "type": "hidden_item",
+    "x": 16,
+    "y": 6,
+    "event": null,
+    "item": "ITEM_NET_BALL",
+    "condition": "FLAG_HIDDEN_ITEM_ROCKET_HIDEOUT_B4F_NET_BALL"
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "RocketHideout_Elevator",
+  "id": "MAP_ROCKET_HIDEOUT_ELEVATOR",
+  "layoutId": "LAYOUT_ROCKET_HIDEOUT_ELEVATOR",
+  "sourceBlob": "223fa0497cba04a2cff458b02a70469a1c4052c7",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_ROCKET_HIDEOUT",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 5,
+  "height": 7,
+  "layoutFile": "data/layouts/RocketHideout_Elevator/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_SilphCo"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    1,
+    5,
+    "MAP_DYNAMIC",
+    "WARP_ID_DYNAMIC"
+   ],
+   [
+    2,
+    5,
+    "MAP_DYNAMIC",
+    "WARP_ID_DYNAMIC"
+   ]
+  ],
+  "objects": [],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 0,
+    "y": 2,
+    "event": "RocketHideout_Elevator_EventScript_FloorSelect",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "SilphCo_1F",
+  "id": "MAP_SILPH_CO_1F",
+  "layoutId": "LAYOUT_SILPH_CO_1F",
+  "sourceBlob": "60dcf04eef431fbd707a8da255719515475ad09a",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_SILPH_CO",
+  "floor": 1,
+  "requiresFlash": false,
+  "width": 36,
+  "height": 22,
+  "layoutFile": "data/layouts/SilphCo_1F/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_SilphCo"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    7,
+    21,
+    "MAP_SAFFRON_CITY",
+    "0"
+   ],
+   [
+    8,
+    20,
+    "MAP_SAFFRON_CITY",
+    "0"
+   ],
+   [
+    9,
+    20,
+    "MAP_SAFFRON_CITY",
+    "0"
+   ],
+   [
+    31,
+    2,
+    "MAP_SILPH_CO_2F",
+    "3"
+   ],
+   [
+    22,
+    3,
+    "MAP_SILPH_CO_ELEVATOR",
+    "0"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_WORKER_F",
+    "x": 3,
+    "y": 7,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SilphCo_1F_EventScript_Receptionist",
+    "condition": "FLAG_HIDE_SAFFRON_CIVILIANS",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 30,
+    "y": 1,
+    "event": "SilphCo_1F_EventScript_FloorSign",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "SilphCo_2F",
+  "id": "MAP_SILPH_CO_2F",
+  "layoutId": "LAYOUT_SILPH_CO_2F",
+  "sourceBlob": "f22ab8826e4753129fad7ff5815c22cf9434b953",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_SILPH_CO",
+  "floor": 2,
+  "requiresFlash": false,
+  "width": 36,
+  "height": 22,
+  "layoutFile": "data/layouts/SilphCo_2F/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_SilphCo"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    28,
+    2,
+    "MAP_SILPH_CO_3F",
+    "0"
+   ],
+   [
+    2,
+    6,
+    "MAP_SILPH_CO_3F",
+    "8"
+   ],
+   [
+    15,
+    6,
+    "MAP_SILPH_CO_8F",
+    "5"
+   ],
+   [
+    30,
+    2,
+    "MAP_SILPH_CO_1F",
+    "3"
+   ],
+   [
+    7,
+    19,
+    "MAP_SILPH_CO_6F",
+    "1"
+   ],
+   [
+    33,
+    19,
+    "MAP_SILPH_CO_8F",
+    "2"
+   ],
+   [
+    22,
+    3,
+    "MAP_SILPH_CO_ELEVATOR",
+    "0"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKET_M",
+    "x": 29,
+    "y": 12,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SilphCo_2F_EventScript_Grunt2",
+    "condition": "FLAG_HIDE_SILPH_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SCIENTIST",
+    "x": 28,
+    "y": 18,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SilphCo_2F_EventScript_Jerry",
+    "condition": "FLAG_HIDE_SILPH_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKET_M",
+    "x": 20,
+    "y": 14,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SilphCo_2F_EventScript_Grunt1",
+    "condition": "FLAG_HIDE_SILPH_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SCIENTIST",
+    "x": 5,
+    "y": 19,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SilphCo_2F_EventScript_Connor",
+    "condition": "FLAG_HIDE_SILPH_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 4,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_WOMAN_2",
+    "x": 10,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SilphCo_2F_EventScript_ThunderWaveTutor",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 5,
+    "y": 8,
+    "event": "SilphCo_2F_EventScript_Door1",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 1,
+    "type": "sign",
+    "x": 6,
+    "y": 8,
+    "event": "SilphCo_2F_EventScript_Door1",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 2,
+    "type": "sign",
+    "x": 5,
+    "y": 9,
+    "event": "SilphCo_2F_EventScript_Door1",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 3,
+    "type": "sign",
+    "x": 6,
+    "y": 9,
+    "event": "SilphCo_2F_EventScript_Door1",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 4,
+    "type": "sign",
+    "x": 5,
+    "y": 15,
+    "event": "SilphCo_2F_EventScript_Door2",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 5,
+    "type": "sign",
+    "x": 6,
+    "y": 15,
+    "event": "SilphCo_2F_EventScript_Door2",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 6,
+    "type": "sign",
+    "x": 5,
+    "y": 16,
+    "event": "SilphCo_2F_EventScript_Door2",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 7,
+    "type": "sign",
+    "x": 6,
+    "y": 16,
+    "event": "SilphCo_2F_EventScript_Door2",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 8,
+    "type": "hidden_item",
+    "x": 11,
+    "y": 21,
+    "event": null,
+    "item": "ITEM_ULTRA_BALL",
+    "condition": "FLAG_HIDDEN_ITEM_SILPH_CO_2F_ULTRA_BALL"
+   },
+   {
+    "i": 9,
+    "type": "sign",
+    "x": 29,
+    "y": 1,
+    "event": "SilphCo_2F_EventScript_FloorSign",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "SilphCo_3F",
+  "id": "MAP_SILPH_CO_3F",
+  "layoutId": "LAYOUT_SILPH_CO_3F",
+  "sourceBlob": "b5c5c6f61820d509dd8b42e9e9cb43205a8d4fb8",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_SILPH_CO",
+  "floor": 3,
+  "requiresFlash": false,
+  "width": 36,
+  "height": 22,
+  "layoutFile": "data/layouts/SilphCo_3F/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_SilphCo"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    28,
+    2,
+    "MAP_SILPH_CO_2F",
+    "0"
+   ],
+   [
+    4,
+    6,
+    "MAP_SILPH_CO_5F",
+    "1"
+   ],
+   [
+    13,
+    14,
+    "MAP_SILPH_CO_7F",
+    "4"
+   ],
+   [
+    30,
+    2,
+    "MAP_SILPH_CO_4F",
+    "2"
+   ],
+   [
+    2,
+    14,
+    "MAP_SILPH_CO_9F",
+    "2"
+   ],
+   [
+    3,
+    20,
+    "MAP_SILPH_CO_5F",
+    "4"
+   ],
+   [
+    29,
+    14,
+    "MAP_SILPH_CO_3F",
+    "7"
+   ],
+   [
+    32,
+    20,
+    "MAP_SILPH_CO_3F",
+    "6"
+   ],
+   [
+    33,
+    5,
+    "MAP_SILPH_CO_2F",
+    "1"
+   ],
+   [
+    22,
+    3,
+    "MAP_SILPH_CO_ELEVATOR",
+    "0"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKET_M",
+    "x": 25,
+    "y": 9,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SilphCo_3F_EventScript_Grunt",
+    "condition": "FLAG_HIDE_SILPH_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_WORKER_M",
+    "x": 31,
+    "y": 13,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SilphCo_3F_EventScript_WorkerM",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SCIENTIST",
+    "x": 4,
+    "y": 12,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SilphCo_3F_EventScript_Jose",
+    "condition": "FLAG_HIDE_SILPH_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 8,
+    "y": 10,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SilphCo_3F_EventScript_ItemHyperPotion",
+    "condition": "FLAG_HIDE_SILPH_CO_3F_HYPER_POTION",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 10,
+    "y": 12,
+    "event": "SilphCo_3F_EventScript_Door1",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 1,
+    "type": "sign",
+    "x": 10,
+    "y": 13,
+    "event": "SilphCo_3F_EventScript_Door1",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 2,
+    "type": "sign",
+    "x": 21,
+    "y": 12,
+    "event": "SilphCo_3F_EventScript_Door2",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 3,
+    "type": "sign",
+    "x": 21,
+    "y": 13,
+    "event": "SilphCo_3F_EventScript_Door2",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 4,
+    "type": "sign",
+    "x": 9,
+    "y": 12,
+    "event": "SilphCo_3F_EventScript_Door1",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 5,
+    "type": "sign",
+    "x": 9,
+    "y": 13,
+    "event": "SilphCo_3F_EventScript_Door1",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 6,
+    "type": "sign",
+    "x": 20,
+    "y": 12,
+    "event": "SilphCo_3F_EventScript_Door2",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 7,
+    "type": "sign",
+    "x": 20,
+    "y": 13,
+    "event": "SilphCo_3F_EventScript_Door2",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 8,
+    "type": "hidden_item",
+    "x": 34,
+    "y": 18,
+    "event": null,
+    "item": "ITEM_PROTEIN",
+    "condition": "FLAG_HIDDEN_ITEM_SILPH_CO_3F_PROTEIN"
+   },
+   {
+    "i": 9,
+    "type": "sign",
+    "x": 29,
+    "y": 1,
+    "event": "SilphCo_3F_EventScript_FloorSign",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "SilphCo_4F",
+  "id": "MAP_SILPH_CO_4F",
+  "layoutId": "LAYOUT_SILPH_CO_4F",
+  "sourceBlob": "89258bab95f327ee0fd118bbf363b3bbae7f1ec1",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_SILPH_CO",
+  "floor": 4,
+  "requiresFlash": false,
+  "width": 36,
+  "height": 22,
+  "layoutFile": "data/layouts/SilphCo_4F/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_SilphCo"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    28,
+    2,
+    "MAP_SILPH_CO_5F",
+    "0"
+   ],
+   [
+    18,
+    6,
+    "MAP_SILPH_CO_6F",
+    "3"
+   ],
+   [
+    30,
+    2,
+    "MAP_SILPH_CO_3F",
+    "3"
+   ],
+   [
+    12,
+    9,
+    "MAP_SILPH_CO_10F",
+    "1"
+   ],
+   [
+    2,
+    20,
+    "MAP_SILPH_CO_10F",
+    "4"
+   ],
+   [
+    18,
+    14,
+    "MAP_SILPH_CO_10F",
+    "2"
+   ],
+   [
+    22,
+    3,
+    "MAP_SILPH_CO_ELEVATOR",
+    "0"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKET_M",
+    "x": 33,
+    "y": 16,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SilphCo_4F_EventScript_Grunt2",
+    "condition": "FLAG_HIDE_SILPH_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKET_M",
+    "x": 10,
+    "y": 19,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SilphCo_4F_EventScript_Grunt1",
+    "condition": "FLAG_HIDE_SILPH_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SCIENTIST",
+    "x": 14,
+    "y": 8,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SilphCo_4F_EventScript_Rodney",
+    "condition": "FLAG_HIDE_SILPH_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_WORKER_M",
+    "x": 5,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SilphCo_4F_EventScript_WorkerM",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 4,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 3,
+    "y": 11,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SilphCo_4F_EventScript_ItemMaxRevive",
+    "condition": "FLAG_HIDE_SILPH_CO_4F_MAX_REVIVE",
+    "clone": null
+   },
+   {
+    "i": 5,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 4,
+    "y": 12,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SilphCo_4F_EventScript_ItemEscapeRope",
+    "condition": "FLAG_HIDE_SILPH_CO_4F_ESCAPE_ROPE",
+    "clone": null
+   },
+   {
+    "i": 6,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 2,
+    "y": 13,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SilphCo_4F_EventScript_ItemFullHeal",
+    "condition": "FLAG_HIDE_SILPH_CO_4F_FULL_HEAL",
+    "clone": null
+   },
+   {
+    "i": 7,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 30,
+    "y": 18,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SilphCo_4F_EventScript_ItemTM41",
+    "condition": "FLAG_HIDE_SILPH_CO_4F_TM41",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 3,
+    "y": 16,
+    "event": "SilphCo_4F_EventScript_Door1",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 1,
+    "type": "sign",
+    "x": 4,
+    "y": 16,
+    "event": "SilphCo_4F_EventScript_Door1",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 2,
+    "type": "sign",
+    "x": 3,
+    "y": 17,
+    "event": "SilphCo_4F_EventScript_Door1",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 3,
+    "type": "sign",
+    "x": 4,
+    "y": 17,
+    "event": "SilphCo_4F_EventScript_Door1",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 4,
+    "type": "sign",
+    "x": 15,
+    "y": 11,
+    "event": "SilphCo_4F_EventScript_Door2",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 5,
+    "type": "sign",
+    "x": 14,
+    "y": 11,
+    "event": "SilphCo_4F_EventScript_Door2",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 6,
+    "type": "sign",
+    "x": 14,
+    "y": 12,
+    "event": "SilphCo_4F_EventScript_Door2",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 7,
+    "type": "sign",
+    "x": 15,
+    "y": 12,
+    "event": "SilphCo_4F_EventScript_Door2",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 8,
+    "type": "hidden_item",
+    "x": 35,
+    "y": 20,
+    "event": null,
+    "item": "ITEM_IRON",
+    "condition": "FLAG_HIDDEN_ITEM_SILPH_CO_4F_IRON"
+   },
+   {
+    "i": 9,
+    "type": "sign",
+    "x": 29,
+    "y": 1,
+    "event": "SilphCo_4F_EventScript_FloorSign",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "SilphCo_5F",
+  "id": "MAP_SILPH_CO_5F",
+  "layoutId": "LAYOUT_SILPH_CO_5F",
+  "sourceBlob": "5d6c076649042bbbc106063e9bb257b90f515346",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_SILPH_CO",
+  "floor": 5,
+  "requiresFlash": false,
+  "width": 36,
+  "height": 22,
+  "layoutFile": "data/layouts/SilphCo_5F/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_SilphCo"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    28,
+    2,
+    "MAP_SILPH_CO_4F",
+    "0"
+   ],
+   [
+    15,
+    7,
+    "MAP_SILPH_CO_3F",
+    "1"
+   ],
+   [
+    30,
+    2,
+    "MAP_SILPH_CO_6F",
+    "2"
+   ],
+   [
+    10,
+    20,
+    "MAP_SILPH_CO_9F",
+    "1"
+   ],
+   [
+    2,
+    20,
+    "MAP_SILPH_CO_3F",
+    "5"
+   ],
+   [
+    33,
+    5,
+    "MAP_SILPH_CO_7F",
+    "2"
+   ],
+   [
+    22,
+    3,
+    "MAP_SILPH_CO_ELEVATOR",
+    "0"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKET_M",
+    "x": 35,
+    "y": 7,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SilphCo_5F_EventScript_Grunt2",
+    "condition": "FLAG_HIDE_SILPH_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKER",
+    "x": 23,
+    "y": 13,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SilphCo_5F_EventScript_Dalton",
+    "condition": "FLAG_HIDE_SILPH_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_WORKER_M",
+    "x": 16,
+    "y": 13,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SilphCo_5F_EventScript_WorkerM",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SCIENTIST",
+    "x": 11,
+    "y": 6,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SilphCo_5F_EventScript_Beau",
+    "condition": "FLAG_HIDE_SILPH_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 4,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKET_M",
+    "x": 9,
+    "y": 21,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SilphCo_5F_EventScript_Grunt1",
+    "condition": "FLAG_HIDE_SILPH_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 5,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 4,
+    "y": 9,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SilphCo_5F_EventScript_ItemProtein",
+    "condition": "FLAG_HIDE_SILPH_CO_5F_PROTEIN",
+    "clone": null
+   },
+   {
+    "i": 6,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 1,
+    "y": 18,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SilphCo_5F_EventScript_ItemTM01",
+    "condition": "FLAG_HIDE_SILPH_CO_5F_TM01",
+    "clone": null
+   },
+   {
+    "i": 7,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 22,
+    "y": 21,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SilphCo_5F_EventScript_ItemCardKey",
+    "condition": "FLAG_HIDE_SILPH_CO_5F_CARD_KEY",
+    "clone": null
+   },
+   {
+    "i": 8,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SCIENTIST",
+    "x": 2,
+    "y": 7,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SilphCo_5F_EventScript_Scientist",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "hidden_item",
+    "x": 13,
+    "y": 16,
+    "event": null,
+    "item": "ITEM_ELIXIR",
+    "condition": "FLAG_HIDDEN_ITEM_SILPH_CO_5F_ELIXIR"
+   },
+   {
+    "i": 1,
+    "type": "sign",
+    "x": 8,
+    "y": 9,
+    "event": "SilphCo_5F_EventScript_Door1",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 2,
+    "type": "sign",
+    "x": 8,
+    "y": 10,
+    "event": "SilphCo_5F_EventScript_Door1",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 3,
+    "type": "sign",
+    "x": 8,
+    "y": 18,
+    "event": "SilphCo_5F_EventScript_Door2",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 4,
+    "type": "sign",
+    "x": 8,
+    "y": 19,
+    "event": "SilphCo_5F_EventScript_Door2",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 5,
+    "type": "sign",
+    "x": 19,
+    "y": 13,
+    "event": "SilphCo_5F_EventScript_Door3",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 6,
+    "type": "sign",
+    "x": 19,
+    "y": 14,
+    "event": "SilphCo_5F_EventScript_Door3",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 7,
+    "type": "sign",
+    "x": 7,
+    "y": 9,
+    "event": "SilphCo_5F_EventScript_Door1",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 8,
+    "type": "sign",
+    "x": 7,
+    "y": 10,
+    "event": "SilphCo_5F_EventScript_Door1",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 9,
+    "type": "sign",
+    "x": 7,
+    "y": 19,
+    "event": "SilphCo_5F_EventScript_Door2",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 10,
+    "type": "sign",
+    "x": 7,
+    "y": 18,
+    "event": "SilphCo_5F_EventScript_Door2",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 11,
+    "type": "sign",
+    "x": 18,
+    "y": 13,
+    "event": "SilphCo_5F_EventScript_Door3",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 12,
+    "type": "sign",
+    "x": 18,
+    "y": 14,
+    "event": "SilphCo_5F_EventScript_Door3",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 13,
+    "type": "sign",
+    "x": 28,
+    "y": 11,
+    "event": "SilphCo_5F_EventScript_PokemonReport3",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 14,
+    "type": "sign",
+    "x": 30,
+    "y": 13,
+    "event": "SilphCo_5F_EventScript_PokemonReport2",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 15,
+    "type": "sign",
+    "x": 25,
+    "y": 15,
+    "event": "SilphCo_5F_EventScript_PokemonReport1",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 16,
+    "type": "hidden_item",
+    "x": 32,
+    "y": 9,
+    "event": null,
+    "item": "ITEM_PP_UP",
+    "condition": "FLAG_HIDDEN_ITEM_SILPH_CO_5F_PP_UP"
+   },
+   {
+    "i": 17,
+    "type": "sign",
+    "x": 29,
+    "y": 1,
+    "event": "SilphCo_5F_EventScript_FloorSign",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "SilphCo_6F",
+  "id": "MAP_SILPH_CO_6F",
+  "layoutId": "LAYOUT_SILPH_CO_6F",
+  "sourceBlob": "7fd6ee981eb88549c1c74dca3de0de8603e2f8bd",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_SILPH_CO",
+  "floor": 6,
+  "requiresFlash": false,
+  "width": 31,
+  "height": 19,
+  "layoutFile": "data/layouts/SilphCo_6F/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_SilphCo"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    14,
+    2,
+    "MAP_SILPH_CO_7F",
+    "0"
+   ],
+   [
+    29,
+    5,
+    "MAP_SILPH_CO_2F",
+    "4"
+   ],
+   [
+    26,
+    2,
+    "MAP_SILPH_CO_5F",
+    "2"
+   ],
+   [
+    2,
+    6,
+    "MAP_SILPH_CO_4F",
+    "1"
+   ],
+   [
+    20,
+    3,
+    "MAP_SILPH_CO_ELEVATOR",
+    "0"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKET_M",
+    "x": 21,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SilphCo_6F_EventScript_Grunt1",
+    "condition": "FLAG_HIDE_SILPH_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_WORKER_M",
+    "x": 23,
+    "y": 9,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SilphCo_6F_EventScript_WorkerM1",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_WORKER_F",
+    "x": 24,
+    "y": 9,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SilphCo_6F_EventScript_WorkerF1",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_WORKER_M",
+    "x": 22,
+    "y": 13,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SilphCo_6F_EventScript_WorkerM2",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 4,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_WORKER_M",
+    "x": 14,
+    "y": 9,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SilphCo_6F_EventScript_WorkerM3",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 5,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_WORKER_F",
+    "x": 16,
+    "y": 12,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SilphCo_6F_EventScript_WorkerF2",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 6,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SCIENTIST",
+    "x": 9,
+    "y": 11,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SilphCo_6F_EventScript_Taylor",
+    "condition": "FLAG_HIDE_SILPH_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 7,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 2,
+    "y": 14,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SilphCo_6F_EventScript_ItemHPUp",
+    "condition": "FLAG_HIDE_SILPH_CO_6F_HP_UP",
+    "clone": null
+   },
+   {
+    "i": 8,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 1,
+    "y": 17,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SilphCo_6F_EventScript_ItemXSpecial",
+    "condition": "FLAG_HIDE_SILPH_CO_6F_X_SPECIAL",
+    "clone": null
+   },
+   {
+    "i": 9,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKET_M",
+    "x": 18,
+    "y": 17,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SilphCo_6F_EventScript_Grunt2",
+    "condition": "FLAG_HIDE_SILPH_ROCKETS",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 6,
+    "y": 15,
+    "event": "SilphCo_6F_EventScript_Door",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 1,
+    "type": "sign",
+    "x": 6,
+    "y": 16,
+    "event": "SilphCo_6F_EventScript_Door",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 2,
+    "type": "sign",
+    "x": 5,
+    "y": 15,
+    "event": "SilphCo_6F_EventScript_Door",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 3,
+    "type": "sign",
+    "x": 5,
+    "y": 16,
+    "event": "SilphCo_6F_EventScript_Door",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 4,
+    "type": "hidden_item",
+    "x": 1,
+    "y": 8,
+    "event": null,
+    "item": "ITEM_CARBOS",
+    "condition": "FLAG_HIDDEN_ITEM_SILPH_CO_6F_CARBOS"
+   },
+   {
+    "i": 5,
+    "type": "sign",
+    "x": 25,
+    "y": 1,
+    "event": "SilphCo_6F_EventScript_FloorSign",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "SilphCo_7F",
+  "id": "MAP_SILPH_CO_7F",
+  "layoutId": "LAYOUT_SILPH_CO_7F",
+  "sourceBlob": "8c6929f7220896f9e0dd9739765134cdf9eb631e",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_SILPH_CO",
+  "floor": 7,
+  "requiresFlash": false,
+  "width": 31,
+  "height": 19,
+  "layoutFile": "data/layouts/SilphCo_7F/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_SilphCo"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    19,
+    2,
+    "MAP_SILPH_CO_6F",
+    "0"
+   ],
+   [
+    5,
+    8,
+    "MAP_SILPH_CO_11F",
+    "1"
+   ],
+   [
+    25,
+    17,
+    "MAP_SILPH_CO_5F",
+    "5"
+   ],
+   [
+    27,
+    2,
+    "MAP_SILPH_CO_8F",
+    "3"
+   ],
+   [
+    5,
+    4,
+    "MAP_SILPH_CO_3F",
+    "2"
+   ],
+   [
+    23,
+    3,
+    "MAP_SILPH_CO_ELEVATOR",
+    "0"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_BLUE",
+    "x": 2,
+    "y": 6,
+    "localId": "LOCALID_SILPH_CO_RIVAL",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "0x0",
+    "condition": "FLAG_HIDE_SILPH_RIVAL",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_WORKER_M",
+    "x": 0,
+    "y": 7,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SilphCo_7F_EventScript_LaprasGuy",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKET_M",
+    "x": 24,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SilphCo_7F_EventScript_Grunt1",
+    "condition": "FLAG_HIDE_SILPH_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKET_M",
+    "x": 24,
+    "y": 15,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SilphCo_7F_EventScript_Grunt2",
+    "condition": "FLAG_HIDE_SILPH_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 4,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKET_M",
+    "x": 13,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SilphCo_7F_EventScript_Grunt3",
+    "condition": "FLAG_HIDE_SILPH_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 5,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_WORKER_F",
+    "x": 10,
+    "y": 10,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SilphCo_7F_EventScript_WorkerF",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 6,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_WORKER_M",
+    "x": 13,
+    "y": 14,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SilphCo_7F_EventScript_WorkerM1",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 7,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_WORKER_M",
+    "x": 9,
+    "y": 14,
+    "localId": "LOCALID_SILPH_CO_7F_WORKER_M2",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SilphCo_7F_EventScript_WorkerM2",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 8,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SCIENTIST",
+    "x": 3,
+    "y": 13,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SilphCo_7F_EventScript_Joshua",
+    "condition": "FLAG_HIDE_SILPH_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 9,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 0,
+    "y": 12,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SilphCo_7F_EventScript_ItemCalcium",
+    "condition": "FLAG_HIDE_SILPH_CO_7F_CALCIUM",
+    "clone": null
+   },
+   {
+    "i": 10,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 30,
+    "y": 11,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SilphCo_7F_EventScript_ItemTM08",
+    "condition": "FLAG_HIDE_SILPH_CO_7F_TM08",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 11,
+    "y": 8,
+    "event": "SilphCo_7F_EventScript_Door1",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 1,
+    "type": "sign",
+    "x": 12,
+    "y": 8,
+    "event": "SilphCo_7F_EventScript_Door1",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 2,
+    "type": "sign",
+    "x": 11,
+    "y": 9,
+    "event": "SilphCo_7F_EventScript_Door1",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 3,
+    "type": "sign",
+    "x": 12,
+    "y": 9,
+    "event": "SilphCo_7F_EventScript_Door1",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 4,
+    "type": "sign",
+    "x": 24,
+    "y": 7,
+    "event": "SilphCo_7F_EventScript_Door2",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 5,
+    "type": "sign",
+    "x": 25,
+    "y": 7,
+    "event": "SilphCo_7F_EventScript_Door2",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 6,
+    "type": "sign",
+    "x": 25,
+    "y": 8,
+    "event": "SilphCo_7F_EventScript_Door2",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 7,
+    "type": "sign",
+    "x": 24,
+    "y": 8,
+    "event": "SilphCo_7F_EventScript_Door2",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 8,
+    "type": "sign",
+    "x": 25,
+    "y": 13,
+    "event": "SilphCo_7F_EventScript_Door3",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 9,
+    "type": "sign",
+    "x": 26,
+    "y": 13,
+    "event": "SilphCo_7F_EventScript_Door3",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 10,
+    "type": "sign",
+    "x": 25,
+    "y": 14,
+    "event": "SilphCo_7F_EventScript_Door3",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 11,
+    "type": "sign",
+    "x": 26,
+    "y": 14,
+    "event": "SilphCo_7F_EventScript_Door3",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 12,
+    "type": "hidden_item",
+    "x": 22,
+    "y": 11,
+    "event": null,
+    "item": "ITEM_ZINC",
+    "condition": "FLAG_HIDDEN_ITEM_SILPH_CO_7F_ZINC"
+   },
+   {
+    "i": 13,
+    "type": "sign",
+    "x": 20,
+    "y": 1,
+    "event": "SilphCo_7F_EventScript_FloorSign",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": [
+   {
+    "i": 0,
+    "type": "trigger",
+    "x": 2,
+    "y": 4,
+    "event": "SilphCo_7F_EventScript_RivalTriggerTop"
+   },
+   {
+    "i": 1,
+    "type": "trigger",
+    "x": 2,
+    "y": 5,
+    "event": "SilphCo_7F_EventScript_RivalTriggerBottom"
+   }
+  ]
+ }
+]

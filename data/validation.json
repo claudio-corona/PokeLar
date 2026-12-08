@@ -1,0 +1,203 @@
+{
+  "physicalMaps": 253,
+  "batches": [
+    "data/details/000.json",
+    "data/details/012.json",
+    "data/details/028.json",
+    "data/details/044.json",
+    "data/details/060.json",
+    "data/details/076.json",
+    "data/details/092.json",
+    "data/details/108.json",
+    "data/details/124.json",
+    "data/details/140.json",
+    "data/details/156.json",
+    "data/details/172.json",
+    "data/details/188.json",
+    "data/details/204.json",
+    "data/details/220.json",
+    "data/details/236.json"
+  ],
+  "counts": {
+    "maps": 253,
+    "links": 993,
+    "link_review": 29,
+    "pois": 527,
+    "npc_candidates": 883,
+    "entity_candidates": 57,
+    "loot_candidates": 266,
+    "narrative_triggers": 159,
+    "distribution_candidates": 19,
+    "encounter_tables": 360,
+    "named_character_candidates": 17,
+    "distribution_offers": 97
+  },
+  "sourceWarps": 938,
+  "sourceConnections": 84,
+  "invalidEventPositions": 7,
+  "externalOrDynamic": [
+    {
+      "id": "RocketHideout_Elevator:warp:0",
+      "destination": "MAP_DYNAMIC",
+      "reason": "destination_outside_scope_or_dynamic"
+    },
+    {
+      "id": "RocketHideout_Elevator:warp:1",
+      "destination": "MAP_DYNAMIC",
+      "reason": "destination_outside_scope_or_dynamic"
+    },
+    {
+      "id": "SilphCo_Elevator:warp:0",
+      "destination": "MAP_DYNAMIC",
+      "reason": "destination_outside_scope_or_dynamic"
+    },
+    {
+      "id": "ViridianCity_PokemonCenter_2F:warp:1",
+      "destination": "MAP_UNION_ROOM",
+      "reason": "destination_outside_scope_or_dynamic"
+    },
+    {
+      "id": "ViridianCity_PokemonCenter_2F:warp:2",
+      "destination": "MAP_TRADE_CENTER",
+      "reason": "destination_outside_scope_or_dynamic"
+    },
+    {
+      "id": "PewterCity_PokemonCenter_2F:warp:1",
+      "destination": "MAP_UNION_ROOM",
+      "reason": "destination_outside_scope_or_dynamic"
+    },
+    {
+      "id": "PewterCity_PokemonCenter_2F:warp:2",
+      "destination": "MAP_TRADE_CENTER",
+      "reason": "destination_outside_scope_or_dynamic"
+    },
+    {
+      "id": "CeruleanCity_PokemonCenter_2F:warp:1",
+      "destination": "MAP_UNION_ROOM",
+      "reason": "destination_outside_scope_or_dynamic"
+    },
+    {
+      "id": "CeruleanCity_PokemonCenter_2F:warp:2",
+      "destination": "MAP_TRADE_CENTER",
+      "reason": "destination_outside_scope_or_dynamic"
+    },
+    {
+      "id": "LavenderTown_PokemonCenter_2F:warp:1",
+      "destination": "MAP_UNION_ROOM",
+      "reason": "destination_outside_scope_or_dynamic"
+    },
+    {
+      "id": "LavenderTown_PokemonCenter_2F:warp:2",
+      "destination": "MAP_TRADE_CENTER",
+      "reason": "destination_outside_scope_or_dynamic"
+    },
+    {
+      "id": "VermilionCity_PokemonCenter_2F:warp:1",
+      "destination": "MAP_UNION_ROOM",
+      "reason": "destination_outside_scope_or_dynamic"
+    },
+    {
+      "id": "VermilionCity_PokemonCenter_2F:warp:2",
+      "destination": "MAP_TRADE_CENTER",
+      "reason": "destination_outside_scope_or_dynamic"
+    },
+    {
+      "id": "CeladonCity_DepartmentStore_Elevator:warp:0",
+      "destination": "MAP_DYNAMIC",
+      "reason": "destination_outside_scope_or_dynamic"
+    },
+    {
+      "id": "CeladonCity_DepartmentStore_Elevator:warp:1",
+      "destination": "MAP_DYNAMIC",
+      "reason": "destination_outside_scope_or_dynamic"
+    },
+    {
+      "id": "CeladonCity_PokemonCenter_2F:warp:1",
+      "destination": "MAP_UNION_ROOM",
+      "reason": "destination_outside_scope_or_dynamic"
+    },
+    {
+      "id": "CeladonCity_PokemonCenter_2F:warp:2",
+      "destination": "MAP_TRADE_CENTER",
+      "reason": "destination_outside_scope_or_dynamic"
+    },
+    {
+      "id": "FuchsiaCity_PokemonCenter_2F:warp:1",
+      "destination": "MAP_UNION_ROOM",
+      "reason": "destination_outside_scope_or_dynamic"
+    },
+    {
+      "id": "FuchsiaCity_PokemonCenter_2F:warp:2",
+      "destination": "MAP_TRADE_CENTER",
+      "reason": "destination_outside_scope_or_dynamic"
+    },
+    {
+      "id": "CinnabarIsland_PokemonCenter_2F:warp:1",
+      "destination": "MAP_UNION_ROOM",
+      "reason": "destination_outside_scope_or_dynamic"
+    },
+    {
+      "id": "CinnabarIsland_PokemonCenter_2F:warp:2",
+      "destination": "MAP_TRADE_CENTER",
+      "reason": "destination_outside_scope_or_dynamic"
+    },
+    {
+      "id": "IndigoPlateau_PokemonCenter_2F:warp:1",
+      "destination": "MAP_UNION_ROOM",
+      "reason": "destination_outside_scope_or_dynamic"
+    },
+    {
+      "id": "IndigoPlateau_PokemonCenter_2F:warp:2",
+      "destination": "MAP_TRADE_CENTER",
+      "reason": "destination_outside_scope_or_dynamic"
+    },
+    {
+      "id": "SaffronCity_PokemonCenter_2F:warp:1",
+      "destination": "MAP_UNION_ROOM",
+      "reason": "destination_outside_scope_or_dynamic"
+    },
+    {
+      "id": "SaffronCity_PokemonCenter_2F:warp:2",
+      "destination": "MAP_TRADE_CENTER",
+      "reason": "destination_outside_scope_or_dynamic"
+    },
+    {
+      "id": "Route4_PokemonCenter_2F:warp:1",
+      "destination": "MAP_UNION_ROOM",
+      "reason": "destination_outside_scope_or_dynamic"
+    },
+    {
+      "id": "Route4_PokemonCenter_2F:warp:2",
+      "destination": "MAP_TRADE_CENTER",
+      "reason": "destination_outside_scope_or_dynamic"
+    },
+    {
+      "id": "Route10_PokemonCenter_2F:warp:1",
+      "destination": "MAP_UNION_ROOM",
+      "reason": "destination_outside_scope_or_dynamic"
+    },
+    {
+      "id": "Route10_PokemonCenter_2F:warp:2",
+      "destination": "MAP_TRADE_CENTER",
+      "reason": "destination_outside_scope_or_dynamic"
+    }
+  ],
+  "checks": [
+    "253 unique map IDs and source names",
+    "all resolved links have valid normalized endpoints and destination",
+    "all source warp/connection records retained as resolved links or review",
+    "candidates not activated as runtime state",
+    "295 unique locations, acyclic hierarchy, valid map ownership and image paths",
+    "all candidates match map/locations; E18 and inactive defaults preserved",
+    "all 360 encounter table weights sum to 100",
+    "19 distribution candidates; 97 source offers and 5 non-standard services disabled",
+    "synthetic Python renderer tests passed (5 tests), actual source render not executed"
+  ],
+  "graphicSourceInventory": {
+    "maps": 253,
+    "tilesetSymbols": 51,
+    "sharedGraphics": "gTileset_SilphCo uses gTilesetTiles_Condominiums and gTilesetPalettes_Condominiums, verified headers.h",
+    "imagesRendered": 0
+  },
+  "assertionCount": 13706
+}

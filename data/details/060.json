@@ -1,0 +1,955 @@
+[
+ {
+  "name": "SSAnne_2F_Room5",
+  "id": "MAP_SSANNE_2F_ROOM5",
+  "layoutId": "LAYOUT_SSANNE_ROOM2",
+  "sourceBlob": "f982577f841666b58d09870e41986e049309a2a2",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_S_S_ANNE",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 6,
+  "height": 9,
+  "layoutFile": "data/layouts/SSAnne_Room2/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_SSAnne"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    4,
+    7,
+    "MAP_SSANNE_2F_CORRIDOR",
+    "7"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_GENTLEMAN",
+    "x": 5,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SSAnne_2F_Room5_EventScript_Gentleman",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_LITTLE_BOY",
+    "x": 3,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SSAnne_2F_Room5_EventScript_LittleBoy",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "SSAnne_2F_Room6",
+  "id": "MAP_SSANNE_2F_ROOM6",
+  "layoutId": "LAYOUT_SSANNE_ROOM2",
+  "sourceBlob": "9b199c30a90afa0722fdbfd15cffbfa8a6363a64",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_S_S_ANNE",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 6,
+  "height": 9,
+  "layoutFile": "data/layouts/SSAnne_Room2/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_SSAnne"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    4,
+    7,
+    "MAP_SSANNE_2F_CORRIDOR",
+    "8"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_WOMAN_3",
+    "x": 1,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SSAnne_2F_Room6_EventScript_Woman2",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_WOMAN_1",
+    "x": 4,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SSAnne_2F_Room6_EventScript_Woman1",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "SSAnne_B1F_Room1",
+  "id": "MAP_SSANNE_B1F_ROOM1",
+  "layoutId": "LAYOUT_SSANNE_ROOM2",
+  "sourceBlob": "254074b367b970cd39d43efb5aa54e1fb108666a",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_S_S_ANNE",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 6,
+  "height": 9,
+  "layoutFile": "data/layouts/SSAnne_Room2/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_SSAnne"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    4,
+    7,
+    "MAP_SSANNE_B1F_CORRIDOR",
+    "1"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_FISHER",
+    "x": 5,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SSAnne_B1F_Room1_EventScript_Barny",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SAILOR",
+    "x": 3,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SSAnne_B1F_Room1_EventScript_Phillip",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "SSAnne_B1F_Room2",
+  "id": "MAP_SSANNE_B1F_ROOM2",
+  "layoutId": "LAYOUT_SSANNE_ROOM2",
+  "sourceBlob": "edbedddbe7fb59130dc86bbdb70fcef844cc3380",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_S_S_ANNE",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 6,
+  "height": 9,
+  "layoutFile": "data/layouts/SSAnne_Room2/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_SSAnne"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    4,
+    7,
+    "MAP_SSANNE_B1F_CORRIDOR",
+    "2"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SAILOR",
+    "x": 3,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SSAnne_B1F_Room2_EventScript_Huey",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 3,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SSAnne_B1F_Room2_EventScript_ItemTM44",
+    "condition": "FLAG_HIDE_SSANNE_B1F_ROOM2_TM44",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "SSAnne_B1F_Room3",
+  "id": "MAP_SSANNE_B1F_ROOM3",
+  "layoutId": "LAYOUT_SSANNE_ROOM2",
+  "sourceBlob": "f46cc525a726bfffb3cade5271d3649c87e0dcb4",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_S_S_ANNE",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 6,
+  "height": 9,
+  "layoutFile": "data/layouts/SSAnne_Room2/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_SSAnne"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    4,
+    7,
+    "MAP_SSANNE_B1F_CORRIDOR",
+    "3"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SAILOR",
+    "x": 4,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SSAnne_B1F_Room3_EventScript_Dylan",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 1,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SSAnne_B1F_Room3_EventScript_ItemEther",
+    "condition": "FLAG_HIDE_SSANNE_B1F_ROOM3_ETHER",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "SSAnne_B1F_Room4",
+  "id": "MAP_SSANNE_B1F_ROOM4",
+  "layoutId": "LAYOUT_SSANNE_ROOM2",
+  "sourceBlob": "d57823eb43f80a5d0fcdecb951f3dac379edcf50",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_S_S_ANNE",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 6,
+  "height": 9,
+  "layoutFile": "data/layouts/SSAnne_Room2/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_SSAnne"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    4,
+    7,
+    "MAP_SSANNE_B1F_CORRIDOR",
+    "4"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SAILOR",
+    "x": 3,
+    "y": 3,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SSAnne_B1F_Room4_EventScript_Duncan",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SAILOR",
+    "x": 2,
+    "y": 6,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SSAnne_B1F_Room4_EventScript_Leonard",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "SSAnne_B1F_Room5",
+  "id": "MAP_SSANNE_B1F_ROOM5",
+  "layoutId": "LAYOUT_SSANNE_ROOM2",
+  "sourceBlob": "dce8aff5154979e17248ab4a24f9ab04a74b5f5f",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_S_S_ANNE",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 6,
+  "height": 9,
+  "layoutFile": "data/layouts/SSAnne_Room2/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_SSAnne"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    4,
+    7,
+    "MAP_SSANNE_B1F_CORRIDOR",
+    "5"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_BOY",
+    "x": 3,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SSAnne_B1F_Room5_EventScript_Boy",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_MACHOKE",
+    "x": 2,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SSAnne_B1F_Room5_EventScript_Machoke",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 2,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SSAnne_B1F_Room5_EventScript_ItemSuperPotion",
+    "condition": "FLAG_HIDE_SSANNE_B1F_ROOM5_SUPER_POTION",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "SSAnne_1F_Room6",
+  "id": "MAP_SSANNE_1F_ROOM6",
+  "layoutId": "LAYOUT_SSANNE_ROOM1",
+  "sourceBlob": "2b19578a05ebc32fda3ed713f9ca1ca77df51858",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_S_S_ANNE",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 6,
+  "height": 8,
+  "layoutFile": "data/layouts/SSAnne_Room1/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_SSAnne"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    2,
+    1,
+    "MAP_SSANNE_1F_CORRIDOR",
+    "12"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_WOMAN_2",
+    "x": 3,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SSAnne_1F_Room6_EventScript_Woman",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "UndergroundPath_NorthEntrance",
+  "id": "MAP_UNDERGROUND_PATH_NORTH_ENTRANCE",
+  "layoutId": "LAYOUT_UNDERGROUND_PATH_ENTRANCE",
+  "sourceBlob": "f3602bf1f5e57b2daec58b37be678abe0cf31992",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_UNDERGROUND_PATH",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 13,
+  "height": 10,
+  "layoutFile": "data/layouts/UndergroundPath_Entrance/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_GenericBuilding2"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    5,
+    8,
+    "MAP_ROUTE5",
+    "0"
+   ],
+   [
+    6,
+    8,
+    "MAP_ROUTE5",
+    "0"
+   ],
+   [
+    7,
+    8,
+    "MAP_ROUTE5",
+    "0"
+   ],
+   [
+    7,
+    4,
+    "MAP_UNDERGROUND_PATH_NORTH_SOUTH_TUNNEL",
+    "0"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_LITTLE_GIRL",
+    "x": 5,
+    "y": 6,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "UndergroundPath_NorthEntrance_EventScript_Saige",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "UndergroundPath_NorthSouthTunnel",
+  "id": "MAP_UNDERGROUND_PATH_NORTH_SOUTH_TUNNEL",
+  "layoutId": "LAYOUT_UNDERGROUND_PATH_NORTH_SOUTH_TUNNEL",
+  "sourceBlob": "95b3decabd25c6a25bfac445f5bae709ed002470",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_UNDERGROUND_PATH",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 8,
+  "height": 63,
+  "layoutFile": "data/layouts/UndergroundPath_NorthSouthTunnel/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_UndergroundPath"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    4,
+    3,
+    "MAP_UNDERGROUND_PATH_NORTH_ENTRANCE",
+    "3"
+   ],
+   [
+    3,
+    60,
+    "MAP_UNDERGROUND_PATH_SOUTH_ENTRANCE",
+    "3"
+   ]
+  ],
+  "objects": [],
+  "background": [
+   {
+    "i": 0,
+    "type": "hidden_item",
+    "x": 5,
+    "y": 30,
+    "event": null,
+    "item": "ITEM_POTION",
+    "condition": "FLAG_HIDDEN_ITEM_UNDERGROUND_PATH_NORTH_SOUTH_TUNNEL_POTION"
+   },
+   {
+    "i": 1,
+    "type": "hidden_item",
+    "x": 5,
+    "y": 6,
+    "event": null,
+    "item": "ITEM_ANTIDOTE",
+    "condition": "FLAG_HIDDEN_ITEM_UNDERGROUND_PATH_NORTH_SOUTH_TUNNEL_ANTIDOTE"
+   },
+   {
+    "i": 2,
+    "type": "hidden_item",
+    "x": 2,
+    "y": 57,
+    "event": null,
+    "item": "ITEM_BURN_HEAL",
+    "condition": "FLAG_HIDDEN_ITEM_UNDERGROUND_PATH_NORTH_SOUTH_TUNNEL_BURN_HEAL"
+   },
+   {
+    "i": 3,
+    "type": "hidden_item",
+    "x": 1,
+    "y": 24,
+    "event": null,
+    "item": "ITEM_AWAKENING",
+    "condition": "FLAG_HIDDEN_ITEM_UNDERGROUND_PATH_NORTH_SOUTH_TUNNEL_AWAKENING"
+   },
+   {
+    "i": 4,
+    "type": "hidden_item",
+    "x": 6,
+    "y": 53,
+    "event": null,
+    "item": "ITEM_ICE_HEAL",
+    "condition": "FLAG_HIDDEN_ITEM_UNDERGROUND_PATH_NORTH_SOUTH_TUNNEL_ICE_HEAL"
+   },
+   {
+    "i": 5,
+    "type": "hidden_item",
+    "x": 3,
+    "y": 15,
+    "event": null,
+    "item": "ITEM_PARALYZE_HEAL",
+    "condition": "FLAG_HIDDEN_ITEM_UNDERGROUND_PATH_NORTH_SOUTH_TUNNEL_PARALYZE_HEAL"
+   },
+   {
+    "i": 6,
+    "type": "hidden_item",
+    "x": 3,
+    "y": 39,
+    "event": null,
+    "item": "ITEM_ETHER",
+    "condition": "FLAG_HIDDEN_ITEM_UNDERGROUND_PATH_NORTH_SOUTH_TUNNEL_ETHER"
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "UndergroundPath_SouthEntrance",
+  "id": "MAP_UNDERGROUND_PATH_SOUTH_ENTRANCE",
+  "layoutId": "LAYOUT_UNDERGROUND_PATH_ENTRANCE",
+  "sourceBlob": "3b1d0c9b965192fa19a572c4c513532677243e0a",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_UNDERGROUND_PATH",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 13,
+  "height": 10,
+  "layoutFile": "data/layouts/UndergroundPath_Entrance/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_GenericBuilding2"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    5,
+    8,
+    "MAP_ROUTE6",
+    "0"
+   ],
+   [
+    6,
+    8,
+    "MAP_ROUTE6",
+    "0"
+   ],
+   [
+    7,
+    8,
+    "MAP_ROUTE6",
+    "0"
+   ],
+   [
+    7,
+    4,
+    "MAP_UNDERGROUND_PATH_NORTH_SOUTH_TUNNEL",
+    "1"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_WOMAN_2",
+    "x": 5,
+    "y": 6,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "UndergroundPath_SouthEntrance_EventScript_Woman",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "UndergroundPath_WestEntrance",
+  "id": "MAP_UNDERGROUND_PATH_WEST_ENTRANCE",
+  "layoutId": "LAYOUT_UNDERGROUND_PATH_ENTRANCE",
+  "sourceBlob": "92162da3ae4f5bd768acda1bdfd112435348e341",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_UNDERGROUND_PATH_2",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 13,
+  "height": 10,
+  "layoutFile": "data/layouts/UndergroundPath_Entrance/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_GenericBuilding2"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    5,
+    8,
+    "MAP_ROUTE7",
+    "0"
+   ],
+   [
+    6,
+    8,
+    "MAP_ROUTE7",
+    "0"
+   ],
+   [
+    7,
+    8,
+    "MAP_ROUTE7",
+    "0"
+   ],
+   [
+    7,
+    4,
+    "MAP_UNDERGROUND_PATH_EAST_WEST_TUNNEL",
+    "1"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_BALDING_MAN",
+    "x": 5,
+    "y": 6,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "UndergroundPath_WestEntrance_EventScript_BaldingMan",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "UndergroundPath_EastWestTunnel",
+  "id": "MAP_UNDERGROUND_PATH_EAST_WEST_TUNNEL",
+  "layoutId": "LAYOUT_UNDERGROUND_PATH_EAST_WEST_TUNNEL",
+  "sourceBlob": "30ca49913d8ae50174a059e59a920b5cd72da31f",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_UNDERGROUND_PATH_2",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 80,
+  "height": 7,
+  "layoutFile": "data/layouts/UndergroundPath_EastWestTunnel/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_UndergroundPath"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    76,
+    3,
+    "MAP_UNDERGROUND_PATH_EAST_ENTRANCE",
+    "3"
+   ],
+   [
+    3,
+    4,
+    "MAP_UNDERGROUND_PATH_WEST_ENTRANCE",
+    "3"
+   ]
+  ],
+  "objects": [],
+  "background": [
+   {
+    "i": 0,
+    "type": "hidden_item",
+    "x": 7,
+    "y": 3,
+    "event": null,
+    "item": "ITEM_POTION",
+    "condition": "FLAG_HIDDEN_ITEM_UNDERGROUND_PATH_EAST_WEST_TUNNEL_POTION"
+   },
+   {
+    "i": 1,
+    "type": "hidden_item",
+    "x": 17,
+    "y": 5,
+    "event": null,
+    "item": "ITEM_PARALYZE_HEAL",
+    "condition": "FLAG_HIDDEN_ITEM_UNDERGROUND_PATH_EAST_WEST_TUNNEL_PARALYZE_HEAL"
+   },
+   {
+    "i": 2,
+    "type": "hidden_item",
+    "x": 31,
+    "y": 4,
+    "event": null,
+    "item": "ITEM_AWAKENING",
+    "condition": "FLAG_HIDDEN_ITEM_UNDERGROUND_PATH_EAST_WEST_TUNNEL_AWAKENING"
+   },
+   {
+    "i": 3,
+    "type": "hidden_item",
+    "x": 45,
+    "y": 3,
+    "event": null,
+    "item": "ITEM_BURN_HEAL",
+    "condition": "FLAG_HIDDEN_ITEM_UNDERGROUND_PATH_EAST_WEST_TUNNEL_BURN_HEAL"
+   },
+   {
+    "i": 4,
+    "type": "hidden_item",
+    "x": 70,
+    "y": 3,
+    "event": null,
+    "item": "ITEM_ICE_HEAL",
+    "condition": "FLAG_HIDDEN_ITEM_UNDERGROUND_PATH_EAST_WEST_TUNNEL_ICE_HEAL"
+   },
+   {
+    "i": 5,
+    "type": "hidden_item",
+    "x": 55,
+    "y": 2,
+    "event": null,
+    "item": "ITEM_ETHER",
+    "condition": "FLAG_HIDDEN_ITEM_UNDERGROUND_PATH_EAST_WEST_TUNNEL_ETHER"
+   },
+   {
+    "i": 6,
+    "type": "hidden_item",
+    "x": 62,
+    "y": 5,
+    "event": null,
+    "item": "ITEM_ANTIDOTE",
+    "condition": "FLAG_HIDDEN_ITEM_UNDERGROUND_PATH_EAST_WEST_TUNNEL_ANTIDOTE"
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "UndergroundPath_EastEntrance",
+  "id": "MAP_UNDERGROUND_PATH_EAST_ENTRANCE",
+  "layoutId": "LAYOUT_UNDERGROUND_PATH_ENTRANCE",
+  "sourceBlob": "88777f77cc853b2f3c92811de6f1b1c2924f1118",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_UNDERGROUND_PATH_2",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 13,
+  "height": 10,
+  "layoutFile": "data/layouts/UndergroundPath_Entrance/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_GenericBuilding2"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    5,
+    8,
+    "MAP_ROUTE8",
+    "0"
+   ],
+   [
+    6,
+    8,
+    "MAP_ROUTE8",
+    "0"
+   ],
+   [
+    7,
+    8,
+    "MAP_ROUTE8",
+    "0"
+   ],
+   [
+    7,
+    4,
+    "MAP_UNDERGROUND_PATH_EAST_WEST_TUNNEL",
+    "0"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_WOMAN_2",
+    "x": 5,
+    "y": 6,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "UndergroundPath_EastEntrance_EventScript_Woman",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "DiglettsCave_NorthEntrance",
+  "id": "MAP_DIGLETTS_CAVE_NORTH_ENTRANCE",
+  "layoutId": "LAYOUT_DIGLETTS_CAVE_NORTH_ENTRANCE",
+  "sourceBlob": "8c3705955c8c272f2d8eda3fdda5e16d1f395ba4",
+  "mapType": "MAP_TYPE_UNDERGROUND",
+  "region": "MAPSEC_DIGLETTS_CAVE",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 10,
+  "height": 8,
+  "layoutFile": "data/layouts/DiglettsCave_NorthEntrance/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_DiglettsCave"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    6,
+    4,
+    "MAP_DIGLETTS_CAVE_B1F",
+    "0"
+   ],
+   [
+    4,
+    6,
+    "MAP_ROUTE2",
+    "3"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_HIKER",
+    "x": 4,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "DiglettsCave_NorthEntrance_EventScript_Hiker",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "DiglettsCave_B1F",
+  "id": "MAP_DIGLETTS_CAVE_B1F",
+  "layoutId": "LAYOUT_DIGLETTS_CAVE_B1F",
+  "sourceBlob": "081e09b457bc946d2045c311ea268f1036921b97",
+  "mapType": "MAP_TYPE_UNDERGROUND",
+  "region": "MAPSEC_DIGLETTS_CAVE",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 85,
+  "height": 80,
+  "layoutFile": "data/layouts/DiglettsCave_B1F/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_DiglettsCave"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    3,
+    3,
+    "MAP_DIGLETTS_CAVE_NORTH_ENTRANCE",
+    "0"
+   ],
+   [
+    82,
+    71,
+    "MAP_DIGLETTS_CAVE_SOUTH_ENTRANCE",
+    "1"
+   ]
+  ],
+  "objects": [],
+  "background": [],
+  "triggers": []
+ }
+]

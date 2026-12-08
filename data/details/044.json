@@ -1,0 +1,1109 @@
+[
+ {
+  "name": "SSAnne_2F_Corridor",
+  "id": "MAP_SSANNE_2F_CORRIDOR",
+  "layoutId": "LAYOUT_SSANNE_2F_CORRIDOR",
+  "sourceBlob": "56a20bb69da3418c9ebcc4e460eb189f1c821d16",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_S_S_ANNE",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 34,
+  "height": 16,
+  "layoutFile": "data/layouts/SSAnne_2F_Corridor/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_SSAnne"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    2,
+    2,
+    "MAP_SSANNE_1F_CORRIDOR",
+    "0"
+   ],
+   [
+    3,
+    12,
+    "MAP_SSANNE_3F_CORRIDOR",
+    "1"
+   ],
+   [
+    30,
+    2,
+    "MAP_SSANNE_CAPTAINS_OFFICE",
+    "0"
+   ],
+   [
+    6,
+    10,
+    "MAP_SSANNE_2F_ROOM1",
+    "0"
+   ],
+   [
+    10,
+    10,
+    "MAP_SSANNE_2F_ROOM2",
+    "0"
+   ],
+   [
+    14,
+    10,
+    "MAP_SSANNE_2F_ROOM3",
+    "0"
+   ],
+   [
+    18,
+    10,
+    "MAP_SSANNE_2F_ROOM4",
+    "0"
+   ],
+   [
+    22,
+    10,
+    "MAP_SSANNE_2F_ROOM5",
+    "0"
+   ],
+   [
+    26,
+    10,
+    "MAP_SSANNE_2F_ROOM6",
+    "0"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_BLUE",
+    "x": 30,
+    "y": 2,
+    "localId": "LOCALID_SS_ANNE_RIVAL",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "0x0",
+    "condition": "FLAG_HIDE_SS_ANNE_RIVAL",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SAILOR",
+    "x": 2,
+    "y": 7,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SSAnne_2F_Corridor_EventScript_Sailor",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": [
+   {
+    "i": 0,
+    "type": "trigger",
+    "x": 30,
+    "y": 6,
+    "event": "SSAnne_2F_Corridor_EventScript_RivalTriggerLeft"
+   },
+   {
+    "i": 1,
+    "type": "trigger",
+    "x": 31,
+    "y": 6,
+    "event": "SSAnne_2F_Corridor_EventScript_RivalTriggerMid"
+   },
+   {
+    "i": 2,
+    "type": "trigger",
+    "x": 32,
+    "y": 6,
+    "event": "SSAnne_2F_Corridor_EventScript_RivalTriggerRight"
+   }
+  ]
+ },
+ {
+  "name": "SSAnne_3F_Corridor",
+  "id": "MAP_SSANNE_3F_CORRIDOR",
+  "layoutId": "LAYOUT_SSANNE_3F_CORRIDOR",
+  "sourceBlob": "4c7259290f846a246045851a359efa51bf30e9ae",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_S_S_ANNE",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 22,
+  "height": 7,
+  "layoutFile": "data/layouts/SSAnne_3F_Corridor/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_SSAnne"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    1,
+    4,
+    "MAP_SSANNE_DECK",
+    "0"
+   ],
+   [
+    18,
+    2,
+    "MAP_SSANNE_2F_CORRIDOR",
+    "1"
+   ],
+   [
+    0,
+    5,
+    "MAP_SSANNE_DECK",
+    "0"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SAILOR",
+    "x": 10,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SSAnne_3F_Corridor_EventScript_Sailor",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "SSAnne_B1F_Corridor",
+  "id": "MAP_SSANNE_B1F_CORRIDOR",
+  "layoutId": "LAYOUT_SSANNE_B1F_CORRIDOR",
+  "sourceBlob": "fa64ecb132a33ddbca665440e22dc02019818427",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_S_S_ANNE",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 23,
+  "height": 7,
+  "layoutFile": "data/layouts/SSAnne_B1F_Corridor/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_SSAnne"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    19,
+    3,
+    "MAP_SSANNE_1F_CORRIDOR",
+    "5"
+   ],
+   [
+    2,
+    2,
+    "MAP_SSANNE_B1F_ROOM1",
+    "0"
+   ],
+   [
+    6,
+    2,
+    "MAP_SSANNE_B1F_ROOM2",
+    "0"
+   ],
+   [
+    10,
+    2,
+    "MAP_SSANNE_B1F_ROOM3",
+    "0"
+   ],
+   [
+    14,
+    2,
+    "MAP_SSANNE_B1F_ROOM4",
+    "0"
+   ],
+   [
+    18,
+    2,
+    "MAP_SSANNE_B1F_ROOM5",
+    "0"
+   ]
+  ],
+  "objects": [],
+  "background": [
+   {
+    "i": 0,
+    "type": "hidden_item",
+    "x": 21,
+    "y": 5,
+    "event": null,
+    "item": "ITEM_HYPER_POTION",
+    "condition": "FLAG_HIDDEN_ITEM_SSANNE_B1F_CORRIDOR_HYPER_POTION"
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "SSAnne_Deck",
+  "id": "MAP_SSANNE_DECK",
+  "layoutId": "LAYOUT_SSANNE_DECK",
+  "sourceBlob": "193652c1e4e3902b75cc750e3f3d31e2e306e96a",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_S_S_ANNE",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 24,
+  "height": 19,
+  "layoutFile": "data/layouts/SSAnne_Deck/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_SSAnne"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    16,
+    8,
+    "MAP_SSANNE_3F_CORRIDOR",
+    "0"
+   ],
+   [
+    16,
+    9,
+    "MAP_SSANNE_3F_CORRIDOR",
+    "0"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SAILOR",
+    "x": 12,
+    "y": 10,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SSAnne_Deck_EventScript_Trevor",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_BALDING_MAN",
+    "x": 14,
+    "y": 11,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SSAnne_Deck_EventScript_BaldingMan",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SAILOR",
+    "x": 13,
+    "y": 13,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SSAnne_Deck_EventScript_Sailor",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SAILOR",
+    "x": 6,
+    "y": 9,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SSAnne_Deck_EventScript_Edmond",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 4,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_YOUNGSTER",
+    "x": 11,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SSAnne_Deck_EventScript_Youngster",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "SSAnne_Kitchen",
+  "id": "MAP_SSANNE_KITCHEN",
+  "layoutId": "LAYOUT_SSANNE_KITCHEN",
+  "sourceBlob": "1566589d7c5aa66ee16b5c6684237f171d29b868",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_S_S_ANNE",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 16,
+  "height": 14,
+  "layoutFile": "data/layouts/SSAnne_Kitchen/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_SSAnne"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    7,
+    1,
+    "MAP_SSANNE_1F_CORRIDOR",
+    "1"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CHEF",
+    "x": 1,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SSAnne_Kitchen_EventScript_Chef1",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CHEF",
+    "x": 6,
+    "y": 6,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SSAnne_Kitchen_EventScript_Chef2",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CHEF",
+    "x": 10,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SSAnne_Kitchen_EventScript_Chef3",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CHEF",
+    "x": 8,
+    "y": 9,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SSAnne_Kitchen_EventScript_Chef4",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 4,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CHEF",
+    "x": 14,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SSAnne_Kitchen_EventScript_Chef5",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 5,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CHEF",
+    "x": 14,
+    "y": 7,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SSAnne_Kitchen_EventScript_Chef6",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 6,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CHEF",
+    "x": 14,
+    "y": 9,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SSAnne_Kitchen_EventScript_Chef7",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 7,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 1,
+    "y": 10,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SSAnne_Kitchen_EventScript_ItemGreatBall",
+    "condition": "FLAG_HIDE_SSANNE_KITCHEN_GREAT_BALL",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "hidden_item",
+    "x": 14,
+    "y": 8,
+    "event": null,
+    "item": "ITEM_CHESTO_BERRY",
+    "condition": "FLAG_HIDDEN_ITEM_SSANNE_KITCHEN_CHESTO_BERRY"
+   },
+   {
+    "i": 1,
+    "type": "hidden_item",
+    "x": 14,
+    "y": 4,
+    "event": null,
+    "item": "ITEM_PECHA_BERRY",
+    "condition": "FLAG_HIDDEN_ITEM_SSANNE_KITCHEN_PECHA_BERRY"
+   },
+   {
+    "i": 2,
+    "type": "hidden_item",
+    "x": 14,
+    "y": 6,
+    "event": null,
+    "item": "ITEM_CHERI_BERRY",
+    "condition": "FLAG_HIDDEN_ITEM_SSANNE_KITCHEN_CHERI_BERRY"
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "SSAnne_CaptainsOffice",
+  "id": "MAP_SSANNE_CAPTAINS_OFFICE",
+  "layoutId": "LAYOUT_SSANNE_CAPTAINS_OFFICE",
+  "sourceBlob": "9d7417e62ff0ce98f176d9bac632ecadb2aacbcc",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_S_S_ANNE",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 9,
+  "height": 10,
+  "layoutFile": "data/layouts/SSAnne_CaptainsOffice/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_SSAnne"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    3,
+    7,
+    "MAP_SSANNE_2F_CORRIDOR",
+    "2"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CAPTAIN",
+    "x": 5,
+    "y": 4,
+    "localId": "LOCALID_SS_ANNE_CAPTAIN",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SSAnne_CaptainsOffice_EventScript_Captain",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 2,
+    "y": 4,
+    "event": "SSAnne_CaptainsOffice_EventScript_Book",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 1,
+    "type": "sign",
+    "x": 5,
+    "y": 3,
+    "event": "SSAnne_CaptainsOffice_EventScript_TrashCan",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 2,
+    "type": "sign",
+    "x": 2,
+    "y": 3,
+    "event": "SSAnne_CaptainsOffice_EventScript_Book",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "SSAnne_1F_Room1",
+  "id": "MAP_SSANNE_1F_ROOM1",
+  "layoutId": "LAYOUT_SSANNE_ROOM1",
+  "sourceBlob": "a74f0215e1e2a5f59252b8ca5e7813cb7f15f473",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_S_S_ANNE",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 6,
+  "height": 8,
+  "layoutFile": "data/layouts/SSAnne_Room1/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_SSAnne"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    2,
+    1,
+    "MAP_SSANNE_1F_CORRIDOR",
+    "6"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_GENTLEMAN",
+    "x": 2,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SSAnne_1F_Room1_EventScript_Gentleman",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "SSAnne_1F_Room2",
+  "id": "MAP_SSANNE_1F_ROOM2",
+  "layoutId": "LAYOUT_SSANNE_ROOM1",
+  "sourceBlob": "3681c1b971d979984b1fa541534cfe294aff3759",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_S_S_ANNE",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 6,
+  "height": 8,
+  "layoutFile": "data/layouts/SSAnne_Room1/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_SSAnne"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    2,
+    1,
+    "MAP_SSANNE_1F_CORRIDOR",
+    "7"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_LASS",
+    "x": 5,
+    "y": 3,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SSAnne_1F_Room2_EventScript_Ann",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_YOUNGSTER",
+    "x": 0,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SSAnne_1F_Room2_EventScript_Tyler",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_WOMAN_2",
+    "x": 2,
+    "y": 6,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SSAnne_1F_Room2_EventScript_Woman",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 5,
+    "y": 7,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SSAnne_1F_Room2_EventScript_ItemTM31",
+    "condition": "FLAG_HIDE_SSANNE_1F_ROOM2_TM31",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "SSAnne_1F_Room3",
+  "id": "MAP_SSANNE_1F_ROOM3",
+  "layoutId": "LAYOUT_SSANNE_ROOM1",
+  "sourceBlob": "1523f12596911c53ec54eb5aa7b874107095038b",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_S_S_ANNE",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 6,
+  "height": 8,
+  "layoutFile": "data/layouts/SSAnne_Room1/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_SSAnne"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    2,
+    1,
+    "MAP_SSANNE_1F_CORRIDOR",
+    "8"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_LITTLE_GIRL",
+    "x": 3,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SSAnne_1F_Room3_EventScript_LittleGirl",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_WIGGLYTUFF",
+    "x": 4,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SSAnne_1F_Room3_EventScript_Wigglytuff",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_BALDING_MAN",
+    "x": 0,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SSAnne_1F_Room3_EventScript_BaldingMan",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "SSAnne_1F_Room4",
+  "id": "MAP_SSANNE_1F_ROOM4",
+  "layoutId": "LAYOUT_SSANNE_ROOM1",
+  "sourceBlob": "08de2fce80e31dd15a13323935a1e359d9dc4e26",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_S_S_ANNE",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 6,
+  "height": 8,
+  "layoutFile": "data/layouts/SSAnne_Room1/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_SSAnne"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    2,
+    1,
+    "MAP_SSANNE_1F_CORRIDOR",
+    "9"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_WOMAN_1",
+    "x": 2,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SSAnne_1F_Room4_EventScript_Woman",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "SSAnne_1F_Room5",
+  "id": "MAP_SSANNE_1F_ROOM5",
+  "layoutId": "LAYOUT_SSANNE_ROOM1",
+  "sourceBlob": "a796b3aa7949477922fca6ad1a2610e85fada24b",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_S_S_ANNE",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 6,
+  "height": 8,
+  "layoutFile": "data/layouts/SSAnne_Room1/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_SSAnne"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    2,
+    1,
+    "MAP_SSANNE_1F_CORRIDOR",
+    "10"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_GENTLEMAN",
+    "x": 2,
+    "y": 6,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SSAnne_1F_Room5_EventScript_Arthur",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "SSAnne_1F_Room7",
+  "id": "MAP_SSANNE_1F_ROOM7",
+  "layoutId": "LAYOUT_SSANNE_ROOM1",
+  "sourceBlob": "92dd20902647272fdd1683518a013adc7f7d7234",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_S_S_ANNE",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 6,
+  "height": 8,
+  "layoutFile": "data/layouts/SSAnne_Room1/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_SSAnne"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    2,
+    1,
+    "MAP_SSANNE_1F_CORRIDOR",
+    "11"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_GENTLEMAN",
+    "x": 4,
+    "y": 3,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SSAnne_1F_Room7_EventScript_Thomas",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "SSAnne_2F_Room1",
+  "id": "MAP_SSANNE_2F_ROOM1",
+  "layoutId": "LAYOUT_SSANNE_ROOM2",
+  "sourceBlob": "9bf965c753781bb52ede9ec948990f1d01e8df2c",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_S_S_ANNE",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 6,
+  "height": 9,
+  "layoutFile": "data/layouts/SSAnne_Room2/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_SSAnne"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    4,
+    7,
+    "MAP_SSANNE_2F_CORRIDOR",
+    "3"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_GENTLEMAN",
+    "x": 1,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SSAnne_2F_Room1_EventScript_Gentleman",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "SSAnne_2F_Room2",
+  "id": "MAP_SSANNE_2F_ROOM2",
+  "layoutId": "LAYOUT_SSANNE_ROOM2",
+  "sourceBlob": "0809ce8172a95f6e8d677af33980ff0ece9f97a6",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_S_S_ANNE",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 6,
+  "height": 9,
+  "layoutFile": "data/layouts/SSAnne_Room2/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_SSAnne"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    4,
+    7,
+    "MAP_SSANNE_2F_CORRIDOR",
+    "4"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_FISHER",
+    "x": 5,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SSAnne_2F_Room2_EventScript_Dale",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_GENTLEMAN",
+    "x": 1,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SSAnne_2F_Room2_EventScript_Brooks",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 3,
+    "y": 3,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SSAnne_2F_Room2_EventScript_ItemStardust",
+    "condition": "FLAG_HIDE_SSANNE_2F_ROOM2_STARDUST",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "SSAnne_2F_Room3",
+  "id": "MAP_SSANNE_2F_ROOM3",
+  "layoutId": "LAYOUT_SSANNE_ROOM2",
+  "sourceBlob": "c1dce2a6d1fdf252a329aa9e24f6ab0d6921e8d7",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_S_S_ANNE",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 6,
+  "height": 9,
+  "layoutFile": "data/layouts/SSAnne_Room2/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_SSAnne"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    4,
+    7,
+    "MAP_SSANNE_2F_CORRIDOR",
+    "5"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_GENTLEMAN",
+    "x": 2,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SSAnne_2F_Room3_EventScript_Gentleman",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_OLD_MAN_1",
+    "x": 3,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SSAnne_2F_Room3_EventScript_OldMan",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "SSAnne_2F_Room4",
+  "id": "MAP_SSANNE_2F_ROOM4",
+  "layoutId": "LAYOUT_SSANNE_ROOM2",
+  "sourceBlob": "ee878da6330b674c53abf80a4d27e4e164558385",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_S_S_ANNE",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 6,
+  "height": 9,
+  "layoutFile": "data/layouts/SSAnne_Room2/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_SSAnne"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    4,
+    7,
+    "MAP_SSANNE_2F_CORRIDOR",
+    "6"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_GENTLEMAN",
+    "x": 0,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SSAnne_2F_Room4_EventScript_Lamar",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_LASS",
+    "x": 3,
+    "y": 3,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SSAnne_2F_Room4_EventScript_Dawn",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 2,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SSAnne_2F_Room4_EventScript_ItemXAttack",
+    "condition": "FLAG_HIDE_SSANNE_2F_ROOM4_X_ATTACK",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ }
+]

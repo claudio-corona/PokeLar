@@ -1,0 +1,3014 @@
+[
+ {
+  "name": "Route17",
+  "id": "MAP_ROUTE17",
+  "layoutId": "LAYOUT_ROUTE17",
+  "sourceBlob": "5aeda1cdac36934625c518ca250e2dcab646ea32",
+  "mapType": "MAP_TYPE_ROUTE",
+  "region": "MAPSEC_ROUTE_17",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 24,
+  "height": 160,
+  "layoutFile": "data/layouts/Route17/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_CeladonCity"
+  ],
+  "connections": [
+   [
+    "MAP_ROUTE16",
+    "up",
+    0
+   ],
+   [
+    "MAP_ROUTE18",
+    "down",
+    0
+   ]
+  ],
+  "warps": [],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_BIKER",
+    "x": 4,
+    "y": 18,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route17_EventScript_Virgil",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_BIKER",
+    "x": 11,
+    "y": 15,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route17_EventScript_Isaiah",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_BIKER",
+    "x": 15,
+    "y": 24,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route17_EventScript_Raul",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_BIKER",
+    "x": 18,
+    "y": 41,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route17_EventScript_Nikolas",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 4,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_BIKER",
+    "x": 7,
+    "y": 38,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route17_EventScript_Billy",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 5,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_BIKER",
+    "x": 2,
+    "y": 61,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route17_EventScript_Jamal",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 6,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_BIKER",
+    "x": 21,
+    "y": 61,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route17_EventScript_Zeek",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 7,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_BIKER",
+    "x": 18,
+    "y": 94,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route17_EventScript_Corey",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 8,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_BIKER",
+    "x": 16,
+    "y": 134,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route17_EventScript_William",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 9,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_BIKER",
+    "x": 4,
+    "y": 116,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route17_EventScript_Jaxon",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 12,
+    "y": 97,
+    "event": "Route17_EventScript_RouteSign",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 1,
+    "type": "sign",
+    "x": 12,
+    "y": 83,
+    "event": "Route17_EventScript_TrainerTips2",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 2,
+    "type": "sign",
+    "x": 12,
+    "y": 68,
+    "event": "Route17_EventScript_TrainerTips1",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 3,
+    "type": "sign",
+    "x": 12,
+    "y": 53,
+    "event": "Route17_EventScript_ItemsNotice",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 4,
+    "type": "sign",
+    "x": 12,
+    "y": 125,
+    "event": "Route17_EventScript_BallsNotice",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 5,
+    "type": "sign",
+    "x": 11,
+    "y": 157,
+    "event": "Route17_EventScript_CyclingRoadSign",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 6,
+    "type": "hidden_item",
+    "x": 18,
+    "y": 83,
+    "event": null,
+    "item": "ITEM_RARE_CANDY",
+    "condition": "FLAG_HIDDEN_ITEM_ROUTE17_RARE_CANDY"
+   },
+   {
+    "i": 7,
+    "type": "hidden_item",
+    "x": 10,
+    "y": 53,
+    "event": null,
+    "item": "ITEM_FULL_RESTORE",
+    "condition": "FLAG_HIDDEN_ITEM_ROUTE17_FULL_RESTORE"
+   },
+   {
+    "i": 8,
+    "type": "hidden_item",
+    "x": 4,
+    "y": 68,
+    "event": null,
+    "item": "ITEM_PP_UP",
+    "condition": "FLAG_HIDDEN_ITEM_ROUTE17_PP_UP"
+   },
+   {
+    "i": 9,
+    "type": "hidden_item",
+    "x": 4,
+    "y": 125,
+    "event": null,
+    "item": "ITEM_MAX_REVIVE",
+    "condition": "FLAG_HIDDEN_ITEM_ROUTE17_MAX_REVIVE"
+   },
+   {
+    "i": 10,
+    "type": "hidden_item",
+    "x": 14,
+    "y": 157,
+    "event": null,
+    "item": "ITEM_MAX_ELIXIR",
+    "condition": "FLAG_HIDDEN_ITEM_ROUTE17_MAX_ELIXIR"
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "Route18",
+  "id": "MAP_ROUTE18",
+  "layoutId": "LAYOUT_ROUTE18",
+  "sourceBlob": "14f7aee1c1ab3494ebcc8fa68bac597e56ba96e1",
+  "mapType": "MAP_TYPE_ROUTE",
+  "region": "MAPSEC_ROUTE_18",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 60,
+  "height": 20,
+  "layoutFile": "data/layouts/Route18/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_CeladonCity"
+  ],
+  "connections": [
+   [
+    "MAP_ROUTE17",
+    "up",
+    0
+   ],
+   [
+    "MAP_FUCHSIA_CITY",
+    "right",
+    -10
+   ]
+  ],
+  "warps": [
+   [
+    41,
+    9,
+    "MAP_ROUTE18_EAST_ENTRANCE_1F",
+    "0"
+   ],
+   [
+    48,
+    9,
+    "MAP_ROUTE18_EAST_ENTRANCE_1F",
+    "1"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKER",
+    "x": 46,
+    "y": 14,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route18_EventScript_Jacob",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKER",
+    "x": 41,
+    "y": 15,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route18_EventScript_Ramiro",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKER",
+    "x": 39,
+    "y": 12,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route18_EventScript_Wilton",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 37,
+    "y": 7,
+    "event": "Route18_EventScript_CyclingRoadSign",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 1,
+    "type": "sign",
+    "x": 52,
+    "y": 7,
+    "event": "Route18_EventScript_RouteSign",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "Route19",
+  "id": "MAP_ROUTE19",
+  "layoutId": "LAYOUT_ROUTE19",
+  "sourceBlob": "fe9fe5c2917e686112bbfb8bf0e20305421310a4",
+  "mapType": "MAP_TYPE_ROUTE",
+  "region": "MAPSEC_ROUTE_19",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 24,
+  "height": 60,
+  "layoutFile": "data/layouts/Route19/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_FuchsiaCity"
+  ],
+  "connections": [
+   [
+    "MAP_FUCHSIA_CITY",
+    "up",
+    -12
+   ],
+   [
+    "MAP_ROUTE20",
+    "left",
+    40
+   ]
+  ],
+  "warps": [],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SWIMMER_M_LAND",
+    "x": 15,
+    "y": 10,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route19_EventScript_Reece",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SWIMMER_M_LAND",
+    "x": 10,
+    "y": 9,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route19_EventScript_Richard",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SWIMMER_M_WATER",
+    "x": 12,
+    "y": 17,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route19_EventScript_Tony",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SWIMMER_M_WATER",
+    "x": 18,
+    "y": 33,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route19_EventScript_Matthew",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 4,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SWIMMER_M_WATER",
+    "x": 8,
+    "y": 27,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route19_EventScript_Douglas",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 5,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SWIMMER_M_WATER",
+    "x": 16,
+    "y": 22,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route19_EventScript_David",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 6,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SWIMMER_M_WATER",
+    "x": 11,
+    "y": 47,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route19_EventScript_Axle",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 7,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SWIMMER_F_WATER",
+    "x": 14,
+    "y": 48,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route19_EventScript_Alice",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 8,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SWIMMER_F_WATER",
+    "x": 12,
+    "y": 49,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route19_EventScript_Connie",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 9,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SWIMMER_F_WATER",
+    "x": 9,
+    "y": 48,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route19_EventScript_Anya",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 10,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SWIMMER_F_WATER",
+    "x": 8,
+    "y": 41,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route19_EventScript_Lia",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 11,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_TUBER_M_WATER",
+    "x": 9,
+    "y": 41,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route19_EventScript_Luc",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 13,
+    "y": 12,
+    "event": "Route19_EventScript_RouteSign",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "Route20",
+  "id": "MAP_ROUTE20",
+  "layoutId": "LAYOUT_ROUTE20",
+  "sourceBlob": "5499ee68aa19e3f56fe9d8a5573adfca1eff3142",
+  "mapType": "MAP_TYPE_ROUTE",
+  "region": "MAPSEC_ROUTE_20",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 120,
+  "height": 20,
+  "layoutFile": "data/layouts/Route20/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_CinnabarIsland"
+  ],
+  "connections": [
+   [
+    "MAP_CINNABAR_ISLAND",
+    "left",
+    0
+   ],
+   [
+    "MAP_ROUTE19",
+    "right",
+    -40
+   ]
+  ],
+  "warps": [
+   [
+    60,
+    8,
+    "MAP_SEAFOAM_ISLANDS_1F",
+    "3"
+   ],
+   [
+    72,
+    14,
+    "MAP_SEAFOAM_ISLANDS_1F",
+    "4"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SWIMMER_F_WATER",
+    "x": 8,
+    "y": 11,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route20_EventScript_Melissa",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_PICNICKER",
+    "x": 16,
+    "y": 14,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route20_EventScript_Missy",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SWIMMER_F_WATER",
+    "x": 34,
+    "y": 7,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route20_EventScript_Nora",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKER",
+    "x": 43,
+    "y": 9,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route20_EventScript_Roger",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 4,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SWIMMER_M_WATER",
+    "x": 23,
+    "y": 10,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route20_EventScript_Dean",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 5,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_PICNICKER",
+    "x": 73,
+    "y": 16,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route20_EventScript_Irene",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 6,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SWIMMER_M_WATER",
+    "x": 111,
+    "y": 9,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route20_EventScript_Barry",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 7,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SWIMMER_M_WATER",
+    "x": 106,
+    "y": 11,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route20_EventScript_Darrin",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 8,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SWIMMER_F_WATER",
+    "x": 93,
+    "y": 10,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route20_EventScript_Shirley",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 9,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SWIMMER_F_WATER",
+    "x": 54,
+    "y": 11,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route20_EventScript_Tiffany",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 10,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CAMPER",
+    "x": 69,
+    "y": 3,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "Route20_EventScript_Camper",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 68,
+    "y": 14,
+    "event": "Route20_EventScript_SeafoamIslandsSign",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 1,
+    "type": "sign",
+    "x": 64,
+    "y": 8,
+    "event": "Route20_EventScript_SeafoamIslandsSign",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 2,
+    "type": "hidden_item",
+    "x": 23,
+    "y": 6,
+    "event": null,
+    "item": "ITEM_STARDUST",
+    "condition": "FLAG_HIDDEN_ITEM_ROUTE20_STARDUST"
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "Route21_North",
+  "id": "MAP_ROUTE21_NORTH",
+  "layoutId": "LAYOUT_ROUTE21_NORTH",
+  "sourceBlob": "7fdfa0dffca0ab108a4de5b6e8d732e1a3d2481a",
+  "mapType": "MAP_TYPE_ROUTE",
+  "region": "MAPSEC_ROUTE_21",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 24,
+  "height": 50,
+  "layoutFile": "data/layouts/Route21_North/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_PalletTown"
+  ],
+  "connections": [
+   [
+    "MAP_PALLET_TOWN",
+    "up",
+    0
+   ],
+   [
+    "MAP_ROUTE21_SOUTH",
+    "down",
+    0
+   ]
+  ],
+  "warps": [],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_FISHER",
+    "x": 7,
+    "y": 27,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route21_North_EventScript_Ronald",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_FISHER",
+    "x": 16,
+    "y": 26,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route21_North_EventScript_Wade",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SWIMMER_M_WATER",
+    "x": 12,
+    "y": 44,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route21_North_EventScript_Spencer",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SWIMMER_F_WATER",
+    "x": 14,
+    "y": 35,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route21_North_EventScript_Lil",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 4,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_TUBER_M_WATER",
+    "x": 15,
+    "y": 35,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route21_North_EventScript_Ian",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 5,
+    "type": "clone",
+    "gfx": "OBJ_EVENT_GFX_FAT_MAN",
+    "x": 13,
+    "y": -3,
+    "localId": null,
+    "trainerType": null,
+    "event": null,
+    "condition": null,
+    "clone": "MAP_PALLET_TOWN"
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "hidden_item",
+    "x": 17,
+    "y": 42,
+    "event": null,
+    "item": "ITEM_PEARL",
+    "condition": "FLAG_HIDDEN_ITEM_ROUTE21_NORTH_PEARL"
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "Route21_South",
+  "id": "MAP_ROUTE21_SOUTH",
+  "layoutId": "LAYOUT_ROUTE21_SOUTH",
+  "sourceBlob": "72b604725e595c20936fdf57ea40b57ddf11c190",
+  "mapType": "MAP_TYPE_ROUTE",
+  "region": "MAPSEC_ROUTE_21",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 24,
+  "height": 50,
+  "layoutFile": "data/layouts/Route21_South/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_CinnabarIsland"
+  ],
+  "connections": [
+   [
+    "MAP_ROUTE21_NORTH",
+    "up",
+    0
+   ],
+   [
+    "MAP_CINNABAR_ISLAND",
+    "down",
+    0
+   ]
+  ],
+  "warps": [],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_FISHER",
+    "x": 11,
+    "y": 8,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route21_South_EventScript_Claude",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_FISHER",
+    "x": 14,
+    "y": 15,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route21_South_EventScript_Nolan",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SWIMMER_M_WATER",
+    "x": 15,
+    "y": 24,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route21_South_EventScript_Jack",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SWIMMER_M_WATER",
+    "x": 15,
+    "y": 38,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route21_South_EventScript_Jerome",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 4,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SWIMMER_M_WATER",
+    "x": 10,
+    "y": 29,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route21_South_EventScript_Roland",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "Route22",
+  "id": "MAP_ROUTE22",
+  "layoutId": "LAYOUT_ROUTE22",
+  "sourceBlob": "6da244d40828807eb434d2ee06da15ac71ffdb78",
+  "mapType": "MAP_TYPE_ROUTE",
+  "region": "MAPSEC_ROUTE_22",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 48,
+  "height": 24,
+  "layoutFile": "data/layouts/Route22/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_ViridianCity"
+  ],
+  "connections": [
+   [
+    "MAP_ROUTE23",
+    "up",
+    0
+   ],
+   [
+    "MAP_VIRIDIAN_CITY",
+    "right",
+    -10
+   ]
+  ],
+  "warps": [
+   [
+    8,
+    5,
+    "MAP_ROUTE22_NORTH_ENTRANCE",
+    "2"
+   ],
+   [
+    9,
+    5,
+    "MAP_ROUTE22_NORTH_ENTRANCE",
+    "2"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_BLUE",
+    "x": 25,
+    "y": 4,
+    "localId": "LOCALID_ROUTE22_RIVAL",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "0x0",
+    "condition": "FLAG_HIDE_ROUTE_22_RIVAL",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 7,
+    "y": 12,
+    "event": "Route22_EventScript_LeagueGateSign",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": [
+   {
+    "i": 0,
+    "type": "trigger",
+    "x": 33,
+    "y": 4,
+    "event": "Route22_EventScript_EarlyRivalTriggerTop"
+   },
+   {
+    "i": 1,
+    "type": "trigger",
+    "x": 33,
+    "y": 5,
+    "event": "Route22_EventScript_EarlyRivalTriggerMid"
+   },
+   {
+    "i": 2,
+    "type": "trigger",
+    "x": 33,
+    "y": 6,
+    "event": "Route22_EventScript_EarlyRivalTriggerBottom"
+   },
+   {
+    "i": 3,
+    "type": "trigger",
+    "x": 33,
+    "y": 4,
+    "event": "Route22_EventScript_LateRivalTriggerTop"
+   },
+   {
+    "i": 4,
+    "type": "trigger",
+    "x": 33,
+    "y": 5,
+    "event": "Route22_EventScript_LateRivalTriggerMid"
+   },
+   {
+    "i": 5,
+    "type": "trigger",
+    "x": 33,
+    "y": 6,
+    "event": "Route22_EventScript_LateRivalTriggerBottom"
+   }
+  ]
+ },
+ {
+  "name": "Route23",
+  "id": "MAP_ROUTE23",
+  "layoutId": "LAYOUT_ROUTE23",
+  "sourceBlob": "9371d9ffa6f252637d65f9af788f885241e2aa2d",
+  "mapType": "MAP_TYPE_ROUTE",
+  "region": "MAPSEC_ROUTE_23",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 24,
+  "height": 160,
+  "layoutFile": "data/layouts/Route23/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_IndigoPlateau"
+  ],
+  "connections": [
+   [
+    "MAP_INDIGO_PLATEAU_EXTERIOR",
+    "up",
+    0
+   ],
+   [
+    "MAP_ROUTE22",
+    "down",
+    0
+   ]
+  ],
+  "warps": [
+   [
+    5,
+    28,
+    "MAP_VICTORY_ROAD_1F",
+    "1"
+   ],
+   [
+    18,
+    28,
+    "MAP_VICTORY_ROAD_2F",
+    "6"
+   ],
+   [
+    8,
+    153,
+    "MAP_ROUTE22_NORTH_ENTRANCE",
+    "0"
+   ],
+   [
+    9,
+    154,
+    "MAP_ROUTE22_NORTH_ENTRANCE",
+    "0"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_POLICEMAN",
+    "x": 15,
+    "y": 149,
+    "localId": "LOCALID_CASCADE_BADGE_GUARD",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "Route23_EventScript_CascadeBadgeGuard",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_POLICEMAN",
+    "x": 8,
+    "y": 140,
+    "localId": "LOCALID_THUNDER_BADGE_GUARD",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "Route23_EventScript_ThunderBadgeGuard",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_POLICEMAN",
+    "x": 14,
+    "y": 123,
+    "localId": "LOCALID_RAINBOW_BADGE_GUARD",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "Route23_EventScript_RainbowBadgeGuard",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_POLICEMAN",
+    "x": 16,
+    "y": 112,
+    "localId": "LOCALID_SOUL_BADGE_GUARD",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "Route23_EventScript_SoulBadgeGuard",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 4,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_POLICEMAN",
+    "x": 10,
+    "y": 94,
+    "localId": "LOCALID_MARSH_BADGE_GUARD",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "Route23_EventScript_MarshBadgeGuard",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 5,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_POLICEMAN",
+    "x": 14,
+    "y": 61,
+    "localId": "LOCALID_VOLCANO_BADGE_GUARD",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "Route23_EventScript_VolcanoBadgeGuard",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 6,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_POLICEMAN",
+    "x": 6,
+    "y": 35,
+    "localId": "LOCALID_EARTH_BADGE_GUARD",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "Route23_EventScript_EarthBadgeGuard",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "hidden_item",
+    "x": 19,
+    "y": 42,
+    "event": null,
+    "item": "ITEM_FULL_RESTORE",
+    "condition": "FLAG_HIDDEN_ITEM_ROUTE23_FULL_RESTORE"
+   },
+   {
+    "i": 1,
+    "type": "hidden_item",
+    "x": 20,
+    "y": 72,
+    "event": null,
+    "item": "ITEM_ULTRA_BALL",
+    "condition": "FLAG_HIDDEN_ITEM_ROUTE23_ULTRA_BALL"
+   },
+   {
+    "i": 2,
+    "type": "hidden_item",
+    "x": 11,
+    "y": 101,
+    "event": null,
+    "item": "ITEM_MAX_ETHER",
+    "condition": "FLAG_HIDDEN_ITEM_ROUTE23_MAX_ETHER"
+   },
+   {
+    "i": 3,
+    "type": "hidden_item",
+    "x": 3,
+    "y": 18,
+    "event": null,
+    "item": "ITEM_LUM_BERRY",
+    "condition": "FLAG_HIDDEN_ITEM_ROUTE23_LUM_BERRY"
+   },
+   {
+    "i": 4,
+    "type": "hidden_item",
+    "x": 2,
+    "y": 29,
+    "event": null,
+    "item": "ITEM_SITRUS_BERRY",
+    "condition": "FLAG_HIDDEN_ITEM_ROUTE23_SITRUS_BERRY"
+   },
+   {
+    "i": 5,
+    "type": "hidden_item",
+    "x": 10,
+    "y": 67,
+    "event": null,
+    "item": "ITEM_ASPEAR_BERRY",
+    "condition": "FLAG_HIDDEN_ITEM_ROUTE23_ASPEAR_BERRY"
+   },
+   {
+    "i": 6,
+    "type": "hidden_item",
+    "x": 3,
+    "y": 128,
+    "event": null,
+    "item": "ITEM_LEPPA_BERRY",
+    "condition": "FLAG_HIDDEN_ITEM_ROUTE23_LEPPA_BERRY"
+   },
+   {
+    "i": 7,
+    "type": "hidden_item",
+    "x": 9,
+    "y": 8,
+    "event": null,
+    "item": "ITEM_MAX_ELIXIR",
+    "condition": "FLAG_HIDDEN_ITEM_ROUTE23_MAX_ELIXIR"
+   },
+   {
+    "i": 8,
+    "type": "sign",
+    "x": 3,
+    "y": 31,
+    "event": "Route23_EventScript_VictoryRoadGateSign",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": [
+   {
+    "i": 0,
+    "type": "trigger",
+    "x": 13,
+    "y": 149,
+    "event": "Route23_EventScript_CascadeBadgeGuardTrigger"
+   },
+   {
+    "i": 1,
+    "type": "trigger",
+    "x": 7,
+    "y": 140,
+    "event": "Route23_EventScript_ThunderBadgeGuardTrigger"
+   },
+   {
+    "i": 2,
+    "type": "trigger",
+    "x": 12,
+    "y": 123,
+    "event": "Route23_EventScript_RainbowBadgeGuardTrigger"
+   },
+   {
+    "i": 3,
+    "type": "trigger",
+    "x": 11,
+    "y": 111,
+    "event": "Route23_EventScript_SoulBadgeGuardTrigger"
+   },
+   {
+    "i": 4,
+    "type": "trigger",
+    "x": 9,
+    "y": 94,
+    "event": "Route23_EventScript_MarshBadgeGuardTrigger"
+   },
+   {
+    "i": 5,
+    "type": "trigger",
+    "x": 12,
+    "y": 61,
+    "event": "Route23_EventScript_VolcanoBadgeGuardTrigger"
+   },
+   {
+    "i": 6,
+    "type": "trigger",
+    "x": 1,
+    "y": 35,
+    "event": "Route23_EventScript_EarthBadgeGuardTrigger"
+   },
+   {
+    "i": 7,
+    "type": "trigger",
+    "x": 1,
+    "y": 34,
+    "event": "Route23_EventScript_EarthBadgeGuardTrigger"
+   },
+   {
+    "i": 8,
+    "type": "trigger",
+    "x": 1,
+    "y": 32,
+    "event": "Route23_EventScript_EarthBadgeGuardTrigger"
+   },
+   {
+    "i": 9,
+    "type": "trigger",
+    "x": 1,
+    "y": 33,
+    "event": "Route23_EventScript_EarthBadgeGuardTrigger"
+   },
+   {
+    "i": 10,
+    "type": "trigger",
+    "x": 1,
+    "y": 31,
+    "event": "Route23_EventScript_EarthBadgeGuardTrigger"
+   },
+   {
+    "i": 11,
+    "type": "trigger",
+    "x": 1,
+    "y": 36,
+    "event": "Route23_EventScript_EarthBadgeGuardTrigger"
+   },
+   {
+    "i": 12,
+    "type": "trigger",
+    "x": 5,
+    "y": 35,
+    "event": "Route23_EventScript_EarthBadgeGuardTrigger"
+   },
+   {
+    "i": 13,
+    "type": "trigger",
+    "x": 4,
+    "y": 35,
+    "event": "Route23_EventScript_EarthBadgeGuardTrigger"
+   },
+   {
+    "i": 14,
+    "type": "trigger",
+    "x": 10,
+    "y": 60,
+    "event": "Route23_EventScript_VolcanoBadgeGuardTrigger"
+   },
+   {
+    "i": 15,
+    "type": "trigger",
+    "x": 13,
+    "y": 61,
+    "event": "Route23_EventScript_VolcanoBadgeGuardTrigger"
+   },
+   {
+    "i": 16,
+    "type": "trigger",
+    "x": 11,
+    "y": 60,
+    "event": "Route23_EventScript_VolcanoBadgeGuardTrigger"
+   },
+   {
+    "i": 17,
+    "type": "trigger",
+    "x": 8,
+    "y": 94,
+    "event": "Route23_EventScript_MarshBadgeGuardTrigger"
+   },
+   {
+    "i": 18,
+    "type": "trigger",
+    "x": 5,
+    "y": 92,
+    "event": "Route23_EventScript_MarshBadgeGuardTrigger"
+   },
+   {
+    "i": 19,
+    "type": "trigger",
+    "x": 7,
+    "y": 94,
+    "event": "Route23_EventScript_MarshBadgeGuardTrigger"
+   },
+   {
+    "i": 20,
+    "type": "trigger",
+    "x": 4,
+    "y": 92,
+    "event": "Route23_EventScript_MarshBadgeGuardTrigger"
+   },
+   {
+    "i": 21,
+    "type": "trigger",
+    "x": 3,
+    "y": 92,
+    "event": "Route23_EventScript_MarshBadgeGuardTrigger"
+   },
+   {
+    "i": 22,
+    "type": "trigger",
+    "x": 2,
+    "y": 92,
+    "event": "Route23_EventScript_MarshBadgeGuardTrigger"
+   },
+   {
+    "i": 23,
+    "type": "trigger",
+    "x": 4,
+    "y": 139,
+    "event": "Route23_EventScript_ThunderBadgeGuardTrigger"
+   },
+   {
+    "i": 24,
+    "type": "trigger",
+    "x": 5,
+    "y": 139,
+    "event": "Route23_EventScript_ThunderBadgeGuardTrigger"
+   },
+   {
+    "i": 25,
+    "type": "trigger",
+    "x": 6,
+    "y": 140,
+    "event": "Route23_EventScript_ThunderBadgeGuardTrigger"
+   },
+   {
+    "i": 26,
+    "type": "trigger",
+    "x": 10,
+    "y": 122,
+    "event": "Route23_EventScript_RainbowBadgeGuardTrigger"
+   },
+   {
+    "i": 27,
+    "type": "trigger",
+    "x": 11,
+    "y": 122,
+    "event": "Route23_EventScript_RainbowBadgeGuardTrigger"
+   },
+   {
+    "i": 28,
+    "type": "trigger",
+    "x": 13,
+    "y": 123,
+    "event": "Route23_EventScript_RainbowBadgeGuardTrigger"
+   },
+   {
+    "i": 29,
+    "type": "trigger",
+    "x": 8,
+    "y": 109,
+    "event": "Route23_EventScript_SoulBadgeGuardTrigger"
+   },
+   {
+    "i": 30,
+    "type": "trigger",
+    "x": 9,
+    "y": 109,
+    "event": "Route23_EventScript_SoulBadgeGuardTrigger"
+   },
+   {
+    "i": 31,
+    "type": "trigger",
+    "x": 10,
+    "y": 109,
+    "event": "Route23_EventScript_SoulBadgeGuardTrigger"
+   },
+   {
+    "i": 32,
+    "type": "trigger",
+    "x": 11,
+    "y": 109,
+    "event": "Route23_EventScript_SoulBadgeGuardTrigger"
+   },
+   {
+    "i": 33,
+    "type": "trigger",
+    "x": 12,
+    "y": 109,
+    "event": "Route23_EventScript_SoulBadgeGuardTrigger"
+   },
+   {
+    "i": 34,
+    "type": "trigger",
+    "x": 12,
+    "y": 111,
+    "event": "Route23_EventScript_SoulBadgeGuardTrigger"
+   },
+   {
+    "i": 35,
+    "type": "trigger",
+    "x": 14,
+    "y": 112,
+    "event": "Route23_EventScript_SoulBadgeGuardTrigger"
+   },
+   {
+    "i": 36,
+    "type": "trigger",
+    "x": 13,
+    "y": 112,
+    "event": "Route23_EventScript_SoulBadgeGuardTrigger"
+   },
+   {
+    "i": 37,
+    "type": "trigger",
+    "x": 15,
+    "y": 112,
+    "event": "Route23_EventScript_SoulBadgeGuardTrigger"
+   },
+   {
+    "i": 38,
+    "type": "trigger",
+    "x": 12,
+    "y": 148,
+    "event": "Route23_EventScript_CascadeBadgeGuardTrigger"
+   },
+   {
+    "i": 39,
+    "type": "trigger",
+    "x": 11,
+    "y": 148,
+    "event": "Route23_EventScript_CascadeBadgeGuardTrigger"
+   },
+   {
+    "i": 40,
+    "type": "trigger",
+    "x": 14,
+    "y": 149,
+    "event": "Route23_EventScript_CascadeBadgeGuardTrigger"
+   },
+   {
+    "i": 41,
+    "type": "trigger",
+    "x": 10,
+    "y": 148,
+    "event": "Route23_EventScript_CascadeBadgeGuardTrigger"
+   }
+  ]
+ },
+ {
+  "name": "Route24",
+  "id": "MAP_ROUTE24",
+  "layoutId": "LAYOUT_ROUTE24",
+  "sourceBlob": "83f1aefbb075752545893774bdf52ce5ef18cf98",
+  "mapType": "MAP_TYPE_ROUTE",
+  "region": "MAPSEC_ROUTE_24",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 24,
+  "height": 40,
+  "layoutFile": "data/layouts/Route24/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_CeruleanCity"
+  ],
+  "connections": [
+   [
+    "MAP_CERULEAN_CITY",
+    "down",
+    -12
+   ],
+   [
+    "MAP_ROUTE25",
+    "right",
+    0
+   ]
+  ],
+  "warps": [],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_MAN",
+    "x": 12,
+    "y": 15,
+    "localId": "LOCALID_ROUTE24_ROCKET",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "Route24_EventScript_Rocket",
+    "condition": "FLAG_HIDE_NUGGET_BRIDGE_ROCKET",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CAMPER",
+    "x": 12,
+    "y": 19,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route24_EventScript_Ethan",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_LASS",
+    "x": 10,
+    "y": 22,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route24_EventScript_Reli",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_YOUNGSTER",
+    "x": 12,
+    "y": 25,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route24_EventScript_Timmy",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 4,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_LASS",
+    "x": 10,
+    "y": 28,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route24_EventScript_Ali",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 5,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_BUG_CATCHER",
+    "x": 12,
+    "y": 31,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route24_EventScript_Cale",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 6,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CAMPER",
+    "x": 5,
+    "y": 21,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route24_EventScript_Shane",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 7,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 11,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "Route24_EventScript_ItemTM45",
+    "condition": "FLAG_HIDE_ROUTE24_TM45",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "hidden_item",
+    "x": 19,
+    "y": 4,
+    "event": null,
+    "item": "ITEM_PECHA_BERRY",
+    "condition": "FLAG_HIDDEN_ITEM_ROUTE24_PECHA_BERRY"
+   }
+  ],
+  "triggers": [
+   {
+    "i": 0,
+    "type": "trigger",
+    "x": 10,
+    "y": 15,
+    "event": "Route24_EventScript_RocketTriggerLeft"
+   },
+   {
+    "i": 1,
+    "type": "trigger",
+    "x": 11,
+    "y": 15,
+    "event": "Route24_EventScript_RocketTriggerRight"
+   }
+  ]
+ },
+ {
+  "name": "Route25",
+  "id": "MAP_ROUTE25",
+  "layoutId": "LAYOUT_ROUTE25",
+  "sourceBlob": "ab2cdf6cb3579d40f342b053bee430a9e1f33abc",
+  "mapType": "MAP_TYPE_ROUTE",
+  "region": "MAPSEC_ROUTE_25",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 72,
+  "height": 20,
+  "layoutFile": "data/layouts/Route25/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_CeruleanCity"
+  ],
+  "connections": [
+   [
+    "MAP_ROUTE24",
+    "left",
+    0
+   ]
+  ],
+  "warps": [
+   [
+    51,
+    4,
+    "MAP_ROUTE25_SEA_COTTAGE",
+    "1"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_HIKER",
+    "x": 11,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route25_EventScript_Franklin",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_YOUNGSTER",
+    "x": 18,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route25_EventScript_Joey",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_HIKER",
+    "x": 17,
+    "y": 7,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route25_EventScript_Wayne",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_YOUNGSTER",
+    "x": 22,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route25_EventScript_Dan",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 4,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_PICNICKER",
+    "x": 22,
+    "y": 8,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route25_EventScript_Kelsey",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 5,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_HIKER",
+    "x": 27,
+    "y": 9,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route25_EventScript_Nob",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 6,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CAMPER",
+    "x": 28,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route25_EventScript_Flint",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 7,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_YOUNGSTER",
+    "x": 36,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route25_EventScript_Chad",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 8,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_LASS",
+    "x": 42,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "Route25_EventScript_Haley",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 9,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 26,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "Route25_EventScript_ItemTM43",
+    "condition": "FLAG_HIDE_ROUTE25_TM43",
+    "clone": null
+   },
+   {
+    "i": 10,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CUT_TREE",
+    "x": 30,
+    "y": 3,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "EventScript_CutTree",
+    "condition": "FLAG_TEMP_12",
+    "clone": null
+   },
+   {
+    "i": 11,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_BEAUTY",
+    "x": 49,
+    "y": 10,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "Route25_EventScript_Beauty",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 12,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_MAN",
+    "x": 49,
+    "y": 11,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "Route25_EventScript_Man",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 48,
+    "y": 4,
+    "event": "Route25_EventScript_SeaCottageSign",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 1,
+    "type": "hidden_item",
+    "x": 14,
+    "y": 2,
+    "event": null,
+    "item": "ITEM_ELIXIR",
+    "condition": "FLAG_HIDDEN_ITEM_ROUTE25_ELIXIR"
+   },
+   {
+    "i": 2,
+    "type": "hidden_item",
+    "x": 58,
+    "y": 6,
+    "event": null,
+    "item": "ITEM_ETHER",
+    "condition": "FLAG_HIDDEN_ITEM_ROUTE25_ETHER"
+   },
+   {
+    "i": 3,
+    "type": "hidden_item",
+    "x": 33,
+    "y": 8,
+    "event": null,
+    "item": "ITEM_ORAN_BERRY",
+    "condition": "FLAG_HIDDEN_ITEM_ROUTE25_ORAN_BERRY"
+   },
+   {
+    "i": 4,
+    "type": "hidden_item",
+    "x": 40,
+    "y": 3,
+    "event": null,
+    "item": "ITEM_BLUK_BERRY",
+    "condition": "FLAG_HIDDEN_ITEM_ROUTE25_BLUK_BERRY"
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "ViridianForest",
+  "id": "MAP_VIRIDIAN_FOREST",
+  "layoutId": "LAYOUT_VIRIDIAN_FOREST",
+  "sourceBlob": "2d42aab09f10146a10d1ff02e8e30beb19407417",
+  "mapType": "MAP_TYPE_ROUTE",
+  "region": "MAPSEC_VIRIDIAN_FOREST",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 54,
+  "height": 69,
+  "layoutFile": "data/layouts/ViridianForest/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_ViridianForest"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    29,
+    62,
+    "MAP_ROUTE2_VIRIDIAN_FOREST_SOUTH_ENTRANCE",
+    "3"
+   ],
+   [
+    28,
+    62,
+    "MAP_ROUTE2_VIRIDIAN_FOREST_SOUTH_ENTRANCE",
+    "3"
+   ],
+   [
+    5,
+    9,
+    "MAP_ROUTE2_VIRIDIAN_FOREST_NORTH_ENTRANCE",
+    "1"
+   ],
+   [
+    6,
+    9,
+    "MAP_ROUTE2_VIRIDIAN_FOREST_NORTH_ENTRANCE",
+    "1"
+   ],
+   [
+    30,
+    62,
+    "MAP_ROUTE2_VIRIDIAN_FOREST_SOUTH_ENTRANCE",
+    "3"
+   ],
+   [
+    4,
+    9,
+    "MAP_ROUTE2_VIRIDIAN_FOREST_NORTH_ENTRANCE",
+    "1"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_YOUNGSTER",
+    "x": 29,
+    "y": 58,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "ViridianForest_EventScript_Youngster",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_BOY",
+    "x": 45,
+    "y": 58,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "ViridianForest_EventScript_Boy",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_BUG_CATCHER",
+    "x": 47,
+    "y": 45,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "ViridianForest_EventScript_Rick",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_BUG_CATCHER",
+    "x": 47,
+    "y": 29,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "ViridianForest_EventScript_Doug",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 4,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_BUG_CATCHER",
+    "x": 7,
+    "y": 22,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "ViridianForest_EventScript_Sammy",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 5,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 5,
+    "y": 41,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "ViridianForest_EventScript_ItemPokeBall",
+    "condition": "FLAG_HIDE_VIRIDIAN_FOREST_POKE_BALL",
+    "clone": null
+   },
+   {
+    "i": 6,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 40,
+    "y": 21,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "ViridianForest_EventScript_ItemAntidote",
+    "condition": "FLAG_HIDE_VIRIDIAN_FOREST_ANTIDOTE",
+    "clone": null
+   },
+   {
+    "i": 7,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 21,
+    "y": 34,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "ViridianForest_EventScript_ItemPotion",
+    "condition": "FLAG_HIDE_VIRIDIAN_FOREST_POTION",
+    "clone": null
+   },
+   {
+    "i": 8,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_BUG_CATCHER",
+    "x": 43,
+    "y": 6,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "ViridianForest_EventScript_Anthony",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 9,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_BUG_CATCHER",
+    "x": 16,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "ViridianForest_EventScript_Charlie",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 10,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 49,
+    "y": 60,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "ViridianForest_EventScript_ItemPotion2",
+    "condition": "FLAG_HIDE_VIRIDIAN_FOREST_POTION_2",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 39,
+    "y": 59,
+    "event": "ViridianForest_EventScript_TrainerTips1",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 1,
+    "type": "sign",
+    "x": 43,
+    "y": 26,
+    "event": "ViridianForest_EventScript_TrainerTips3",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 2,
+    "type": "sign",
+    "x": 9,
+    "y": 29,
+    "event": "ViridianForest_EventScript_TrainerTips4",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 3,
+    "type": "sign",
+    "x": 6,
+    "y": 12,
+    "event": "ViridianForest_EventScript_ExitSign",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 4,
+    "type": "sign",
+    "x": 28,
+    "y": 44,
+    "event": "ViridianForest_EventScript_TrainerTips2",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 5,
+    "type": "sign",
+    "x": 31,
+    "y": 60,
+    "event": "ViridianForest_EventScript_TrainerTips5",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 6,
+    "type": "hidden_item",
+    "x": 3,
+    "y": 22,
+    "event": null,
+    "item": "ITEM_POTION",
+    "condition": "FLAG_HIDDEN_ITEM_VIRIDIAN_FOREST_POTION"
+   },
+   {
+    "i": 7,
+    "type": "hidden_item",
+    "x": 28,
+    "y": 57,
+    "event": null,
+    "item": "ITEM_ANTIDOTE",
+    "condition": "FLAG_HIDDEN_ITEM_VIRIDIAN_FOREST_ANTIDOTE"
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "MtMoon_1F",
+  "id": "MAP_MT_MOON_1F",
+  "layoutId": "LAYOUT_MT_MOON_1F",
+  "sourceBlob": "500184fa2c0da6f95acc8985a82097ef70566ed1",
+  "mapType": "MAP_TYPE_UNDERGROUND",
+  "region": "MAPSEC_MT_MOON",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 48,
+  "height": 40,
+  "layoutFile": "data/layouts/MtMoon_1F/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_Cave"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    5,
+    6,
+    "MAP_MT_MOON_B1F",
+    "0"
+   ],
+   [
+    19,
+    14,
+    "MAP_MT_MOON_B1F",
+    "1"
+   ],
+   [
+    31,
+    16,
+    "MAP_MT_MOON_B1F",
+    "2"
+   ],
+   [
+    18,
+    37,
+    "MAP_ROUTE4",
+    "0"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_LASS",
+    "x": 20,
+    "y": 26,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "MtMoon_1F_EventScript_Iris",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_BUG_CATCHER",
+    "x": 36,
+    "y": 30,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "MtMoon_1F_EventScript_Robby",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SCIENTIST",
+    "x": 30,
+    "y": 35,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "MtMoon_1F_EventScript_Jovan",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_LASS",
+    "x": 33,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "MtMoon_1F_EventScript_Miriam",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 4,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_BUG_CATCHER",
+    "x": 7,
+    "y": 26,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "MtMoon_1F_EventScript_Kent",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 5,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_YOUNGSTER",
+    "x": 13,
+    "y": 17,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "MtMoon_1F_EventScript_Josh",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 6,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_HIKER",
+    "x": 7,
+    "y": 10,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "MtMoon_1F_EventScript_Marcos",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 7,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 2,
+    "y": 22,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "MtMoon_1F_EventScript_ItemParalyzeHeal",
+    "condition": "FLAG_HIDE_MT_MOON_1F_PARALYZE_HEAL",
+    "clone": null
+   },
+   {
+    "i": 8,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 11,
+    "y": 35,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "MtMoon_1F_EventScript_ItemTM09",
+    "condition": "FLAG_HIDE_MT_MOON_1F_TM09",
+    "clone": null
+   },
+   {
+    "i": 9,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 26,
+    "y": 32,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "MtMoon_1F_EventScript_ItemPotion",
+    "condition": "FLAG_HIDE_MT_MOON_1F_POTION",
+    "clone": null
+   },
+   {
+    "i": 10,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 42,
+    "y": 35,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "MtMoon_1F_EventScript_ItemRareCandy",
+    "condition": "FLAG_HIDE_MT_MOON_1F_RARE_CANDY",
+    "clone": null
+   },
+   {
+    "i": 11,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 44,
+    "y": 21,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "MtMoon_1F_EventScript_ItemEscapeRope",
+    "condition": "FLAG_HIDE_MT_MOON_1F_ESCAPE_ROPE",
+    "clone": null
+   },
+   {
+    "i": 12,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 3,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "MtMoon_1F_EventScript_ItemMoonStone",
+    "condition": "FLAG_HIDE_MT_MOON_1F_MOON_STONE",
+    "clone": null
+   },
+   {
+    "i": 13,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_BALDING_MAN",
+    "x": 42,
+    "y": 7,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "MtMoon_1F_EventScript_BaldingMan",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 19,
+    "y": 26,
+    "event": "MtMoon_1F_EventScript_ZubatSign",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "MtMoon_B1F",
+  "id": "MAP_MT_MOON_B1F",
+  "layoutId": "LAYOUT_MT_MOON_B1F",
+  "sourceBlob": "96472b9c287eab2a097f279c324299cfca3b97b1",
+  "mapType": "MAP_TYPE_UNDERGROUND",
+  "region": "MAPSEC_MT_MOON",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 49,
+  "height": 40,
+  "layoutFile": "data/layouts/MtMoon_B1F/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_Cave"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    3,
+    3,
+    "MAP_MT_MOON_1F",
+    "0"
+   ],
+   [
+    25,
+    4,
+    "MAP_MT_MOON_1F",
+    "1"
+   ],
+   [
+    43,
+    21,
+    "MAP_MT_MOON_1F",
+    "2"
+   ],
+   [
+    22,
+    18,
+    "MAP_MT_MOON_B2F",
+    "0"
+   ],
+   [
+    17,
+    5,
+    "MAP_MT_MOON_B2F",
+    "1"
+   ],
+   [
+    26,
+    36,
+    "MAP_MT_MOON_B2F",
+    "2"
+   ],
+   [
+    39,
+    4,
+    "MAP_MT_MOON_B2F",
+    "3"
+   ],
+   [
+    45,
+    4,
+    "MAP_ROUTE4",
+    "1"
+   ]
+  ],
+  "objects": [],
+  "background": [
+   {
+    "i": 0,
+    "type": "hidden_item",
+    "x": 46,
+    "y": 2,
+    "event": null,
+    "item": "ITEM_TINY_MUSHROOM",
+    "condition": "FLAG_HIDDEN_ITEM_MT_MOON_B1F_TINY_MUSHROOM"
+   },
+   {
+    "i": 1,
+    "type": "hidden_item",
+    "x": 26,
+    "y": 2,
+    "event": null,
+    "item": "ITEM_TINY_MUSHROOM",
+    "condition": "FLAG_HIDDEN_ITEM_MT_MOON_B1F_TINY_MUSHROOM_2"
+   },
+   {
+    "i": 2,
+    "type": "hidden_item",
+    "x": 39,
+    "y": 34,
+    "event": null,
+    "item": "ITEM_TINY_MUSHROOM",
+    "condition": "FLAG_HIDDEN_ITEM_MT_MOON_B1F_TINY_MUSHROOM_3"
+   },
+   {
+    "i": 3,
+    "type": "hidden_item",
+    "x": 24,
+    "y": 35,
+    "event": null,
+    "item": "ITEM_BIG_MUSHROOM",
+    "condition": "FLAG_HIDDEN_ITEM_MT_MOON_B1F_BIG_MUSHROOM"
+   },
+   {
+    "i": 4,
+    "type": "hidden_item",
+    "x": 6,
+    "y": 12,
+    "event": null,
+    "item": "ITEM_BIG_MUSHROOM",
+    "condition": "FLAG_HIDDEN_ITEM_MT_MOON_B1F_BIG_MUSHROOM_2"
+   },
+   {
+    "i": 5,
+    "type": "hidden_item",
+    "x": 25,
+    "y": 34,
+    "event": null,
+    "item": "ITEM_BIG_MUSHROOM",
+    "condition": "FLAG_HIDDEN_ITEM_MT_MOON_B1F_BIG_MUSHROOM_3"
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "MtMoon_B2F",
+  "id": "MAP_MT_MOON_B2F",
+  "layoutId": "LAYOUT_MT_MOON_B2F",
+  "sourceBlob": "f1e0129d27370f9fb7b34722e3e66a60ecb3c0c1",
+  "mapType": "MAP_TYPE_UNDERGROUND",
+  "region": "MAPSEC_MT_MOON",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 48,
+  "height": 40,
+  "layoutFile": "data/layouts/MtMoon_B2F/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_Cave"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    25,
+    21,
+    "MAP_MT_MOON_B1F",
+    "3"
+   ],
+   [
+    31,
+    11,
+    "MAP_MT_MOON_B1F",
+    "4"
+   ],
+   [
+    17,
+    31,
+    "MAP_MT_MOON_B1F",
+    "5"
+   ],
+   [
+    5,
+    10,
+    "MAP_MT_MOON_B1F",
+    "6"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_FOSSIL",
+    "x": 13,
+    "y": 7,
+    "localId": "LOCALID_DOME_FOSSIL",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "MtMoon_B2F_EventScript_DomeFossil",
+    "condition": "FLAG_HIDE_DOME_FOSSIL",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_FOSSIL",
+    "x": 14,
+    "y": 7,
+    "localId": "LOCALID_HELIX_FOSSIL",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "MtMoon_B2F_EventScript_HelixFossil",
+    "condition": "FLAG_HIDE_HELIX_FOSSIL",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SCIENTIST",
+    "x": 13,
+    "y": 11,
+    "localId": "LOCALID_MIGUEL",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "MtMoon_B2F_EventScript_Miguel",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKET_M",
+    "x": 37,
+    "y": 21,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "MtMoon_B2F_EventScript_Grunt4",
+    "condition": "FLAG_HIDE_MISC_KANTO_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 4,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKET_M",
+    "x": 12,
+    "y": 20,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "MtMoon_B2F_EventScript_Grunt1",
+    "condition": "FLAG_HIDE_MISC_KANTO_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 5,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKET_M",
+    "x": 35,
+    "y": 12,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "MtMoon_B2F_EventScript_Grunt3",
+    "condition": "FLAG_HIDE_MISC_KANTO_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 6,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKET_M",
+    "x": 18,
+    "y": 27,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "MtMoon_B2F_EventScript_Grunt2",
+    "condition": "FLAG_HIDE_MISC_KANTO_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 7,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 30,
+    "y": 26,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "MtMoon_B2F_EventScript_ItemStarPiece",
+    "condition": "FLAG_HIDE_MT_MOON_B2F_STAR_PIECE",
+    "clone": null
+   },
+   {
+    "i": 8,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 35,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "MtMoon_B2F_EventScript_ItemTM46",
+    "condition": "FLAG_HIDE_MT_MOON_B2F_TM46",
+    "clone": null
+   },
+   {
+    "i": 9,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 24,
+    "y": 6,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "MtMoon_B2F_EventScript_ItemRevive",
+    "condition": "FLAG_HIDE_MT_MOON_B2F_REVIVE",
+    "clone": null
+   },
+   {
+    "i": 10,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 3,
+    "y": 11,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "MtMoon_B2F_EventScript_ItemAntidote",
+    "condition": "FLAG_HIDE_MT_MOON_B2F_ANTIDOTE",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "hidden_item",
+    "x": 20,
+    "y": 16,
+    "event": null,
+    "item": "ITEM_MOON_STONE",
+    "condition": "FLAG_HIDDEN_ITEM_MT_MOON_B2F_MOON_STONE"
+   },
+   {
+    "i": 1,
+    "type": "hidden_item",
+    "x": 39,
+    "y": 11,
+    "event": null,
+    "item": "ITEM_ETHER",
+    "condition": "FLAG_HIDDEN_ITEM_MT_MOON_B2F_ETHER"
+   }
+  ],
+  "triggers": [
+   {
+    "i": 0,
+    "type": "trigger",
+    "x": 14,
+    "y": 11,
+    "event": "MtMoon_B2F_EventScript_MiguelTrigger"
+   }
+  ]
+ },
+ {
+  "name": "SSAnne_Exterior",
+  "id": "MAP_SSANNE_EXTERIOR",
+  "layoutId": "LAYOUT_SSANNE_EXTERIOR",
+  "sourceBlob": "1402b883371019e00e94973b267afaf7bf48a0fa",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_S_S_ANNE",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 70,
+  "height": 32,
+  "layoutFile": "data/layouts/SSAnne_Exterior/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_VermilionCity"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    31,
+    5,
+    "MAP_VERMILION_CITY",
+    "0"
+   ],
+   [
+    32,
+    5,
+    "MAP_VERMILION_CITY",
+    "1"
+   ],
+   [
+    32,
+    14,
+    "MAP_SSANNE_1F_CORRIDOR",
+    "2"
+   ],
+   [
+    33,
+    15,
+    "MAP_SSANNE_1F_CORRIDOR",
+    "3"
+   ],
+   [
+    33,
+    5,
+    "MAP_VERMILION_CITY",
+    "2"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SS_ANNE",
+    "x": 30,
+    "y": 16,
+    "localId": "LOCALID_SS_ANNE",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "0x0",
+    "condition": "FLAG_HIDE_SS_ANNE",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "hidden_item",
+    "x": 58,
+    "y": 28,
+    "event": null,
+    "item": "ITEM_LAVA_COOKIE",
+    "condition": "FLAG_HIDDEN_ITEM_SSANNE_EXTERIOR_LAVA_COOKIE"
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "SSAnne_1F_Corridor",
+  "id": "MAP_SSANNE_1F_CORRIDOR",
+  "layoutId": "LAYOUT_SSANNE_1F_CORRIDOR",
+  "sourceBlob": "45bd8e6063b352b0a7dea8421deec6f6d752d944",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_S_S_ANNE",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 31,
+  "height": 21,
+  "layoutFile": "data/layouts/SSAnne_1F_Corridor/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_SSAnne"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    3,
+    8,
+    "MAP_SSANNE_2F_CORRIDOR",
+    "0"
+   ],
+   [
+    2,
+    18,
+    "MAP_SSANNE_KITCHEN",
+    "0"
+   ],
+   [
+    19,
+    1,
+    "MAP_SSANNE_EXTERIOR",
+    "2"
+   ],
+   [
+    20,
+    0,
+    "MAP_SSANNE_EXTERIOR",
+    "3"
+   ],
+   [
+    3,
+    20,
+    "MAP_SSANNE_KITCHEN",
+    "0"
+   ],
+   [
+    28,
+    17,
+    "MAP_SSANNE_B1F_CORRIDOR",
+    "0"
+   ],
+   [
+    5,
+    10,
+    "MAP_SSANNE_1F_ROOM1",
+    "0"
+   ],
+   [
+    8,
+    10,
+    "MAP_SSANNE_1F_ROOM2",
+    "0"
+   ],
+   [
+    11,
+    10,
+    "MAP_SSANNE_1F_ROOM3",
+    "0"
+   ],
+   [
+    14,
+    10,
+    "MAP_SSANNE_1F_ROOM4",
+    "0"
+   ],
+   [
+    17,
+    10,
+    "MAP_SSANNE_1F_ROOM5",
+    "0"
+   ],
+   [
+    23,
+    10,
+    "MAP_SSANNE_1F_ROOM7",
+    "0"
+   ],
+   [
+    20,
+    10,
+    "MAP_SSANNE_1F_ROOM6",
+    "0"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SAILOR",
+    "x": 18,
+    "y": 8,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SSAnne_1F_Corridor_EventScript_Sailor",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_WORKER_M",
+    "x": 12,
+    "y": 9,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SSAnne_1F_Corridor_EventScript_WorkerM",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ }
+]

@@ -1,6 +1,0 @@
-{
-  "name": "PokéLar Silph — Terminale Modulare",
-  "description": "Interfaccia ufficiale Silph Corporation per il PokéLar: configurazione dei 3 slot modulari, sinergie combinate e simulatore di prove operative su dadi D6.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}

@@ -1,0 +1,1769 @@
+[
+ {
+  "name": "VermilionCity_House2",
+  "id": "MAP_VERMILION_CITY_HOUSE2",
+  "layoutId": "LAYOUT_HOUSE1",
+  "sourceBlob": "6e9117fa7b03998f3cee9dcdd26dacf4bf3c2872",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_VERMILION_CITY",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 11,
+  "height": 9,
+  "layoutFile": "data/layouts/House1/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_GenericBuilding1"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    3,
+    7,
+    "MAP_VERMILION_CITY",
+    "6"
+   ],
+   [
+    4,
+    7,
+    "MAP_VERMILION_CITY",
+    "6"
+   ],
+   [
+    5,
+    7,
+    "MAP_VERMILION_CITY",
+    "6"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_LITTLE_GIRL",
+    "x": 4,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "VermilionCity_House2_EventScript_Elyssa",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "VermilionCity_Mart",
+  "id": "MAP_VERMILION_CITY_MART",
+  "layoutId": "LAYOUT_MART",
+  "sourceBlob": "b62113ed5457753f52ea0a189da764e256563d86",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_VERMILION_CITY",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 11,
+  "height": 9,
+  "layoutFile": "data/layouts/Mart/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_Mart"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    3,
+    7,
+    "MAP_VERMILION_CITY",
+    "7"
+   ],
+   [
+    4,
+    7,
+    "MAP_VERMILION_CITY",
+    "7"
+   ],
+   [
+    5,
+    7,
+    "MAP_VERMILION_CITY",
+    "7"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CLERK",
+    "x": 2,
+    "y": 3,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "VermilionCity_Mart_EventScript_Clerk",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_COOLTRAINER_F",
+    "x": 4,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "VermilionCity_Mart_EventScript_CooltrainerF",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_BALDING_MAN",
+    "x": 9,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "VermilionCity_Mart_EventScript_BaldingMan",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "VermilionCity_Gym",
+  "id": "MAP_VERMILION_CITY_GYM",
+  "layoutId": "LAYOUT_VERMILION_CITY_GYM",
+  "sourceBlob": "62d686734e28b8a8ef165d34935547758093020e",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_VERMILION_CITY",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 11,
+  "height": 21,
+  "layoutFile": "data/layouts/VermilionCity_Gym/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_VermilionGym"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    4,
+    19,
+    "MAP_VERMILION_CITY",
+    "9"
+   ],
+   [
+    5,
+    19,
+    "MAP_VERMILION_CITY",
+    "9"
+   ],
+   [
+    6,
+    19,
+    "MAP_VERMILION_CITY",
+    "9"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_LT_SURGE",
+    "x": 5,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "VermilionCity_Gym_EventScript_LtSurge",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_BALDING_MAN",
+    "x": 2,
+    "y": 11,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "VermilionCity_Gym_EventScript_Baily",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SAILOR",
+    "x": 8,
+    "y": 13,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "VermilionCity_Gym_EventScript_Dwayne",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_GYM_GUY",
+    "x": 4,
+    "y": 17,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "VermilionCity_Gym_EventScript_GymGuy",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 4,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_GENTLEMAN",
+    "x": 7,
+    "y": 8,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "VermilionCity_Gym_EventScript_Tucker",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 3,
+    "y": 17,
+    "event": "VermilionCity_Gym_EventScript_GymStatue",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 1,
+    "type": "sign",
+    "x": 7,
+    "y": 17,
+    "event": "VermilionCity_Gym_EventScript_GymStatue",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 2,
+    "type": "sign",
+    "x": 1,
+    "y": 10,
+    "event": "VermilionCity_Gym_EventScript_TrashCan1",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 3,
+    "type": "sign",
+    "x": 3,
+    "y": 10,
+    "event": "VermilionCity_Gym_EventScript_TrashCan2",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 4,
+    "type": "sign",
+    "x": 5,
+    "y": 10,
+    "event": "VermilionCity_Gym_EventScript_TrashCan3",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 5,
+    "type": "sign",
+    "x": 7,
+    "y": 10,
+    "event": "VermilionCity_Gym_EventScript_TrashCan4",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 6,
+    "type": "sign",
+    "x": 9,
+    "y": 10,
+    "event": "VermilionCity_Gym_EventScript_TrashCan5",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 7,
+    "type": "sign",
+    "x": 1,
+    "y": 12,
+    "event": "VermilionCity_Gym_EventScript_TrashCan6",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 8,
+    "type": "sign",
+    "x": 3,
+    "y": 12,
+    "event": "VermilionCity_Gym_EventScript_TrashCan7",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 9,
+    "type": "sign",
+    "x": 5,
+    "y": 12,
+    "event": "VermilionCity_Gym_EventScript_TrashCan8",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 10,
+    "type": "sign",
+    "x": 7,
+    "y": 12,
+    "event": "VermilionCity_Gym_EventScript_TrashCan9",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 11,
+    "type": "sign",
+    "x": 9,
+    "y": 12,
+    "event": "VermilionCity_Gym_EventScript_TrashCan10",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 12,
+    "type": "sign",
+    "x": 1,
+    "y": 14,
+    "event": "VermilionCity_Gym_EventScript_TrashCan11",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 13,
+    "type": "sign",
+    "x": 3,
+    "y": 14,
+    "event": "VermilionCity_Gym_EventScript_TrashCan12",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 14,
+    "type": "sign",
+    "x": 5,
+    "y": 14,
+    "event": "VermilionCity_Gym_EventScript_TrashCan13",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 15,
+    "type": "sign",
+    "x": 7,
+    "y": 14,
+    "event": "VermilionCity_Gym_EventScript_TrashCan14",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 16,
+    "type": "sign",
+    "x": 9,
+    "y": 14,
+    "event": "VermilionCity_Gym_EventScript_TrashCan15",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "VermilionCity_House3",
+  "id": "MAP_VERMILION_CITY_HOUSE3",
+  "layoutId": "LAYOUT_HOUSE1",
+  "sourceBlob": "f9c6bc68a89bffc05b5d4ea96e2b4a1ba5910d6a",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_VERMILION_CITY",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 11,
+  "height": 9,
+  "layoutFile": "data/layouts/House1/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_GenericBuilding1"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    3,
+    7,
+    "MAP_VERMILION_CITY",
+    "8"
+   ],
+   [
+    4,
+    7,
+    "MAP_VERMILION_CITY",
+    "8"
+   ],
+   [
+    5,
+    7,
+    "MAP_VERMILION_CITY",
+    "8"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_BOY",
+    "x": 7,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "VermilionCity_House3_EventScript_Boy",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_PIDGEY",
+    "x": 2,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "VermilionCity_House3_EventScript_Pidgey",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CLIPBOARD",
+    "x": 6,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "0x0",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_LASS",
+    "x": 2,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "VermilionCity_House3_EventScript_Lass",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 6,
+    "y": 4,
+    "event": "VermilionCity_House3_EventScript_Letter",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "CeladonCity_DepartmentStore_1F",
+  "id": "MAP_CELADON_CITY_DEPARTMENT_STORE_1F",
+  "layoutId": "LAYOUT_CELADON_CITY_DEPARTMENT_STORE_1F",
+  "sourceBlob": "85e4641bfb32d4a69d727a78403856bb38563f18",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_CELADON_CITY",
+  "floor": 1,
+  "requiresFlash": false,
+  "width": 13,
+  "height": 16,
+  "layoutFile": "data/layouts/CeladonCity_DepartmentStore_1F/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_DepartmentStore"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    1,
+    15,
+    "MAP_CELADON_CITY",
+    "1"
+   ],
+   [
+    2,
+    14,
+    "MAP_CELADON_CITY",
+    "1"
+   ],
+   [
+    3,
+    15,
+    "MAP_CELADON_CITY",
+    "1"
+   ],
+   [
+    9,
+    15,
+    "MAP_CELADON_CITY",
+    "2"
+   ],
+   [
+    10,
+    14,
+    "MAP_CELADON_CITY",
+    "2"
+   ],
+   [
+    11,
+    15,
+    "MAP_CELADON_CITY",
+    "2"
+   ],
+   [
+    6,
+    1,
+    "MAP_CELADON_CITY_DEPARTMENT_STORE_ELEVATOR",
+    "0"
+   ],
+   [
+    4,
+    2,
+    "MAP_CELADON_CITY_DEPARTMENT_STORE_2F",
+    "1"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_WORKER_F",
+    "x": 6,
+    "y": 10,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeladonCity_DepartmentStore_1F_EventScript_Receptionist",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 9,
+    "y": 11,
+    "event": "CeladonCity_DepartmentStore_1F_EventScript_LayoutSign",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 1,
+    "type": "sign",
+    "x": 8,
+    "y": 1,
+    "event": "CeladonCity_DepartmentStore_1F_EventScript_FloorSign",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "CeladonCity_DepartmentStore_2F",
+  "id": "MAP_CELADON_CITY_DEPARTMENT_STORE_2F",
+  "layoutId": "LAYOUT_CELADON_CITY_DEPARTMENT_STORE_2F",
+  "sourceBlob": "f97e35bfd9f193e375588afdd4bdc61b5052615a",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_CELADON_CITY",
+  "floor": 2,
+  "requiresFlash": false,
+  "width": 13,
+  "height": 15,
+  "layoutFile": "data/layouts/CeladonCity_DepartmentStore_2F/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_DepartmentStore"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    6,
+    1,
+    "MAP_CELADON_CITY_DEPARTMENT_STORE_ELEVATOR",
+    "0"
+   ],
+   [
+    3,
+    2,
+    "MAP_CELADON_CITY_DEPARTMENT_STORE_1F",
+    "7"
+   ],
+   [
+    9,
+    2,
+    "MAP_CELADON_CITY_DEPARTMENT_STORE_3F",
+    "1"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_LASS",
+    "x": 5,
+    "y": 10,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeladonCity_DepartmentStore_2F_EventScript_Lass",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CLERK",
+    "x": 1,
+    "y": 8,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeladonCity_DepartmentStore_2F_EventScript_ClerkItems",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CLERK",
+    "x": 1,
+    "y": 6,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeladonCity_DepartmentStore_2F_EventScript_ClerkTMs",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_WOMAN_1",
+    "x": 11,
+    "y": 6,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeladonCity_DepartmentStore_2F_EventScript_Woman",
+    "condition": "FLAG_HIDE_POSTGAME_GOSSIPERS",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 4,
+    "y": 1,
+    "event": "CeladonCity_DepartmentStore_2F_EventScript_FloorSign",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "CeladonCity_DepartmentStore_3F",
+  "id": "MAP_CELADON_CITY_DEPARTMENT_STORE_3F",
+  "layoutId": "LAYOUT_CELADON_CITY_DEPARTMENT_STORE_3F",
+  "sourceBlob": "4fa3b75b3c981f7db0c7fe0a7b73596956e47dd0",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_CELADON_CITY",
+  "floor": 3,
+  "requiresFlash": false,
+  "width": 13,
+  "height": 15,
+  "layoutFile": "data/layouts/CeladonCity_DepartmentStore_3F/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_DepartmentStore"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    6,
+    1,
+    "MAP_CELADON_CITY_DEPARTMENT_STORE_ELEVATOR",
+    "0"
+   ],
+   [
+    9,
+    2,
+    "MAP_CELADON_CITY_DEPARTMENT_STORE_2F",
+    "2"
+   ],
+   [
+    3,
+    2,
+    "MAP_CELADON_CITY_DEPARTMENT_STORE_4F",
+    "1"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CLERK",
+    "x": 10,
+    "y": 9,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeladonCity_DepartmentStore_3F_EventScript_CounterTutor",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_GBA_KID",
+    "x": 11,
+    "y": 6,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeladonCity_DepartmentStore_3F_EventScript_GBAKid1",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_GBA_KID",
+    "x": 4,
+    "y": 9,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeladonCity_DepartmentStore_3F_EventScript_GBAKid3",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_GBA_KID",
+    "x": 1,
+    "y": 9,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeladonCity_DepartmentStore_3F_EventScript_GBAKid2",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 4,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_LITTLE_GIRL",
+    "x": 9,
+    "y": 14,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeladonCity_DepartmentStore_3F_EventScript_LittleGirl",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 8,
+    "y": 1,
+    "event": "CeladonCity_DepartmentStore_3F_EventScript_FloorSign",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 1,
+    "type": "sign",
+    "x": 2,
+    "y": 8,
+    "event": "CeladonCity_DepartmentStore_3F_EventScript_TV1",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 2,
+    "type": "sign",
+    "x": 5,
+    "y": 8,
+    "event": "CeladonCity_DepartmentStore_3F_EventScript_TV2",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 3,
+    "type": "sign",
+    "x": 2,
+    "y": 11,
+    "event": "CeladonCity_DepartmentStore_3F_EventScript_TV3",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 4,
+    "type": "sign",
+    "x": 5,
+    "y": 11,
+    "event": "CeladonCity_DepartmentStore_3F_EventScript_TV4",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 5,
+    "type": "sign",
+    "x": 1,
+    "y": 8,
+    "event": "CeladonCity_DepartmentStore_3F_EventScript_SuperNES",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 6,
+    "type": "sign",
+    "x": 1,
+    "y": 11,
+    "event": "CeladonCity_DepartmentStore_3F_EventScript_SuperNES",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 7,
+    "type": "sign",
+    "x": 4,
+    "y": 8,
+    "event": "CeladonCity_DepartmentStore_3F_EventScript_SuperNES",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 8,
+    "type": "sign",
+    "x": 4,
+    "y": 11,
+    "event": "CeladonCity_DepartmentStore_3F_EventScript_SuperNES",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 9,
+    "type": "sign",
+    "x": 2,
+    "y": 4,
+    "event": "CeladonCity_DepartmentStore_3F_EventScript_Poster",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 10,
+    "type": "sign",
+    "x": 0,
+    "y": 4,
+    "event": "CeladonCity_DepartmentStore_3F_EventScript_Poster",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "CeladonCity_DepartmentStore_4F",
+  "id": "MAP_CELADON_CITY_DEPARTMENT_STORE_4F",
+  "layoutId": "LAYOUT_CELADON_CITY_DEPARTMENT_STORE_4F",
+  "sourceBlob": "deedb24858476022a4e223f44bbc7f49cbf01810",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_CELADON_CITY",
+  "floor": 4,
+  "requiresFlash": false,
+  "width": 13,
+  "height": 15,
+  "layoutFile": "data/layouts/CeladonCity_DepartmentStore_4F/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_DepartmentStore"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    6,
+    1,
+    "MAP_CELADON_CITY_DEPARTMENT_STORE_ELEVATOR",
+    "0"
+   ],
+   [
+    3,
+    2,
+    "MAP_CELADON_CITY_DEPARTMENT_STORE_3F",
+    "2"
+   ],
+   [
+    9,
+    2,
+    "MAP_CELADON_CITY_DEPARTMENT_STORE_5F",
+    "1"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_MAN",
+    "x": 6,
+    "y": 6,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeladonCity_DepartmentStore_4F_EventScript_Man",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_YOUNGSTER",
+    "x": 10,
+    "y": 11,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeladonCity_DepartmentStore_4F_EventScript_Youngster",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CLERK",
+    "x": 3,
+    "y": 13,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeladonCity_DepartmentStore_4F_EventScript_Clerk",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 4,
+    "y": 1,
+    "event": "CeladonCity_DepartmentStore_4F_EventScript_FloorSign",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "CeladonCity_DepartmentStore_5F",
+  "id": "MAP_CELADON_CITY_DEPARTMENT_STORE_5F",
+  "layoutId": "LAYOUT_CELADON_CITY_DEPARTMENT_STORE_5F",
+  "sourceBlob": "27de2a5964d469bbcac6fb4f05580e6189a336a5",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_CELADON_CITY",
+  "floor": 5,
+  "requiresFlash": false,
+  "width": 13,
+  "height": 15,
+  "layoutFile": "data/layouts/CeladonCity_DepartmentStore_5F/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_DepartmentStore"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    6,
+    1,
+    "MAP_CELADON_CITY_DEPARTMENT_STORE_ELEVATOR",
+    "0"
+   ],
+   [
+    9,
+    2,
+    "MAP_CELADON_CITY_DEPARTMENT_STORE_4F",
+    "2"
+   ],
+   [
+    3,
+    2,
+    "MAP_CELADON_CITY_DEPARTMENT_STORE_ROOF",
+    "0"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_GENTLEMAN",
+    "x": 11,
+    "y": 6,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeladonCity_DepartmentStore_5F_EventScript_Gentleman",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SAILOR",
+    "x": 6,
+    "y": 8,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeladonCity_DepartmentStore_5F_EventScript_Sailor",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CLERK",
+    "x": 1,
+    "y": 7,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeladonCity_DepartmentStore_5F_EventScript_ClerkXItems",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CLERK",
+    "x": 1,
+    "y": 6,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeladonCity_DepartmentStore_5F_EventScript_ClerkVitamins",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 8,
+    "y": 1,
+    "event": "CeladonCity_DepartmentStore_5F_EventScript_FloorSign",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "CeladonCity_DepartmentStore_Roof",
+  "id": "MAP_CELADON_CITY_DEPARTMENT_STORE_ROOF",
+  "layoutId": "LAYOUT_CELADON_CITY_DEPARTMENT_STORE_ROOF",
+  "sourceBlob": "7d8881bce6258d6e689c1449819c7e0bd9b4cfeb",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_CELADON_CITY",
+  "floor": 127,
+  "requiresFlash": false,
+  "width": 19,
+  "height": 14,
+  "layoutFile": "data/layouts/CeladonCity_DepartmentStore_Roof/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_DepartmentStore"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    15,
+    6,
+    "MAP_CELADON_CITY_DEPARTMENT_STORE_5F",
+    "2"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_COOLTRAINER_M",
+    "x": 9,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeladonCity_DepartmentStore_Roof_EventScript_CooltrainerM",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_LITTLE_GIRL",
+    "x": 5,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeladonCity_DepartmentStore_Roof_EventScript_ThirstyGirl",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 14,
+    "y": 3,
+    "event": "CeladonCity_DepartmentStore_Roof_EventScript_FloorSign",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 1,
+    "type": "sign",
+    "x": 10,
+    "y": 3,
+    "event": "CeladonCity_DepartmentStore_Roof_EventScript_VendingMachine",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 2,
+    "type": "sign",
+    "x": 11,
+    "y": 3,
+    "event": "CeladonCity_DepartmentStore_Roof_EventScript_VendingMachine",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 3,
+    "type": "sign",
+    "x": 12,
+    "y": 3,
+    "event": "CeladonCity_DepartmentStore_Roof_EventScript_VendingMachine",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "CeladonCity_DepartmentStore_Elevator",
+  "id": "MAP_CELADON_CITY_DEPARTMENT_STORE_ELEVATOR",
+  "layoutId": "LAYOUT_CELADON_CITY_DEPARTMENT_STORE_ELEVATOR",
+  "sourceBlob": "7805bb3f1719a1280854905190cb52707efd90ba",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_CELADON_CITY",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 5,
+  "height": 7,
+  "layoutFile": "data/layouts/CeladonCity_DepartmentStore_Elevator/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_SilphCo"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    2,
+    5,
+    "MAP_DYNAMIC",
+    "WARP_ID_DYNAMIC"
+   ],
+   [
+    2,
+    6,
+    "MAP_DYNAMIC",
+    "WARP_ID_DYNAMIC"
+   ]
+  ],
+  "objects": [],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 0,
+    "y": 2,
+    "event": "CeladonCity_DepartmentStore_Elevator_EventScript_FloorSelect",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 1,
+    "type": "sign",
+    "x": 4,
+    "y": 1,
+    "event": "CeladonCity_DepartmentStore_Elevator_EventScript_FloorSelect",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "CeladonCity_Condominiums_1F",
+  "id": "MAP_CELADON_CITY_CONDOMINIUMS_1F",
+  "layoutId": "LAYOUT_CELADON_CITY_CONDOMINIUMS_1F",
+  "sourceBlob": "f85c9813586a9fb6f88f3af20d86057838d3ec74",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_CELADON_CITY",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 15,
+  "height": 20,
+  "layoutFile": "data/layouts/CeladonCity_Condominiums_1F/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_Condominiums"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    11,
+    19,
+    "MAP_CELADON_CITY",
+    "3"
+   ],
+   [
+    12,
+    18,
+    "MAP_CELADON_CITY",
+    "3"
+   ],
+   [
+    13,
+    19,
+    "MAP_CELADON_CITY",
+    "3"
+   ],
+   [
+    4,
+    2,
+    "MAP_CELADON_CITY_CONDOMINIUMS_2F",
+    "0"
+   ],
+   [
+    12,
+    2,
+    "MAP_CELADON_CITY_CONDOMINIUMS_2F",
+    "3"
+   ],
+   [
+    2,
+    1,
+    "MAP_CELADON_CITY",
+    "11"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_MEOWTH",
+    "x": 1,
+    "y": 9,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeladonCity_Condominiums_1F_EventScript_Meowth",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CLEFAIRY",
+    "x": 5,
+    "y": 13,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeladonCity_Condominiums_1F_EventScript_Clefairy",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_NIDORAN_F",
+    "x": 5,
+    "y": 8,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeladonCity_Condominiums_1F_EventScript_Nidoran",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_OLD_WOMAN",
+    "x": 2,
+    "y": 9,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeladonCity_Condominiums_1F_EventScript_TeaWoman",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 8,
+    "y": 12,
+    "event": "CeladonCity_Condominiums_1F_EventScript_SuiteSign",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 1,
+    "type": "sign",
+    "x": 7,
+    "y": 12,
+    "event": "CeladonCity_Condominiums_1F_EventScript_SuiteSign",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "CeladonCity_Condominiums_2F",
+  "id": "MAP_CELADON_CITY_CONDOMINIUMS_2F",
+  "layoutId": "LAYOUT_CELADON_CITY_CONDOMINIUMS_2F",
+  "sourceBlob": "30dbdcacd062ad54e95e167587d11d328c2e30ea",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_CELADON_CITY",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 15,
+  "height": 20,
+  "layoutFile": "data/layouts/CeladonCity_Condominiums_2F/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_Condominiums"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    4,
+    2,
+    "MAP_CELADON_CITY_CONDOMINIUMS_1F",
+    "3"
+   ],
+   [
+    2,
+    2,
+    "MAP_CELADON_CITY_CONDOMINIUMS_3F",
+    "0"
+   ],
+   [
+    11,
+    2,
+    "MAP_CELADON_CITY_CONDOMINIUMS_3F",
+    "3"
+   ],
+   [
+    12,
+    2,
+    "MAP_CELADON_CITY_CONDOMINIUMS_1F",
+    "4"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "0",
+    "x": 6,
+    "y": 6,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeladonCity_Condominiums_2F_EventScript_PokemonJournalErika",
+    "condition": "FLAG_HIDE_FAME_CHECKER_ERIKA_JOURNALS",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "0",
+    "x": 5,
+    "y": 6,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeladonCity_Condominiums_2F_EventScript_PokemonJournalErika",
+    "condition": "FLAG_HIDE_FAME_CHECKER_ERIKA_JOURNALS",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 8,
+    "y": 12,
+    "event": "CeladonCity_Condominiums_2F_EventScript_MeetingRoomSign",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 1,
+    "type": "sign",
+    "x": 7,
+    "y": 12,
+    "event": "CeladonCity_Condominiums_2F_EventScript_MeetingRoomSign",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "CeladonCity_Condominiums_3F",
+  "id": "MAP_CELADON_CITY_CONDOMINIUMS_3F",
+  "layoutId": "LAYOUT_CELADON_CITY_CONDOMINIUMS_3F",
+  "sourceBlob": "cf128ed840a1edccf5225809f30a9f8c6d549ddd",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_CELADON_CITY",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 15,
+  "height": 20,
+  "layoutFile": "data/layouts/CeladonCity_Condominiums_3F/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_Condominiums"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    2,
+    2,
+    "MAP_CELADON_CITY_CONDOMINIUMS_2F",
+    "1"
+   ],
+   [
+    4,
+    2,
+    "MAP_CELADON_CITY_CONDOMINIUMS_ROOF",
+    "0"
+   ],
+   [
+    12,
+    2,
+    "MAP_CELADON_CITY_CONDOMINIUMS_ROOF",
+    "1"
+   ],
+   [
+    11,
+    2,
+    "MAP_CELADON_CITY_CONDOMINIUMS_2F",
+    "2"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKER",
+    "x": 0,
+    "y": 10,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeladonCity_Condominiums_3F_EventScript_Programmer",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_MAN",
+    "x": 3,
+    "y": 8,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeladonCity_Condominiums_3F_EventScript_Designer",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_POKE_MANIAC",
+    "x": 4,
+    "y": 10,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeladonCity_Condominiums_3F_EventScript_GraphicArtist",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_FAT_MAN",
+    "x": 0,
+    "y": 13,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeladonCity_Condominiums_3F_EventScript_Writer",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 8,
+    "y": 12,
+    "event": "CeladonCity_Condominiums_3F_EventScript_DevelopmentRoomSign",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 1,
+    "type": "sign",
+    "x": 1,
+    "y": 9,
+    "event": "CeladonCity_Condominiums_3F_EventScript_Computer1",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 2,
+    "type": "sign",
+    "x": 5,
+    "y": 9,
+    "event": "CeladonCity_Condominiums_3F_EventScript_Computer2",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 3,
+    "type": "sign",
+    "x": 1,
+    "y": 12,
+    "event": "CeladonCity_Condominiums_3F_EventScript_Computer3",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 4,
+    "type": "sign",
+    "x": 7,
+    "y": 12,
+    "event": "CeladonCity_Condominiums_3F_EventScript_DevelopmentRoomSign",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 5,
+    "type": "sign",
+    "x": 0,
+    "y": 12,
+    "event": "CeladonCity_Condominiums_3F_EventScript_Computer3",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 6,
+    "type": "sign",
+    "x": 0,
+    "y": 9,
+    "event": "CeladonCity_Condominiums_3F_EventScript_Computer1",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 7,
+    "type": "sign",
+    "x": 4,
+    "y": 9,
+    "event": "CeladonCity_Condominiums_3F_EventScript_Computer2",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "CeladonCity_Condominiums_Roof",
+  "id": "MAP_CELADON_CITY_CONDOMINIUMS_ROOF",
+  "layoutId": "LAYOUT_CELADON_CITY_CONDOMINIUMS_ROOF",
+  "sourceBlob": "ab42bbd0ea455c15c5084931d0b23963a0ed273d",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_CELADON_CITY",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 14,
+  "height": 23,
+  "layoutFile": "data/layouts/CeladonCity_Condominiums_Roof/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_Condominiums"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    4,
+    2,
+    "MAP_CELADON_CITY_CONDOMINIUMS_3F",
+    "1"
+   ],
+   [
+    10,
+    2,
+    "MAP_CELADON_CITY_CONDOMINIUMS_3F",
+    "2"
+   ],
+   [
+    2,
+    12,
+    "MAP_CELADON_CITY_CONDOMINIUMS_ROOF_ROOM",
+    "1"
+   ]
+  ],
+  "objects": [],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 4,
+    "y": 12,
+    "event": "CeladonCity_Condominiums_Roof_EventScript_Sign",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 1,
+    "type": "sign",
+    "x": 3,
+    "y": 12,
+    "event": "CeladonCity_Condominiums_Roof_EventScript_Sign",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "CeladonCity_Condominiums_RoofRoom",
+  "id": "MAP_CELADON_CITY_CONDOMINIUMS_ROOF_ROOM",
+  "layoutId": "LAYOUT_CELADON_CITY_CONDOMINIUMS_ROOF_ROOM",
+  "sourceBlob": "f080da01d243549f8955cd7c8817638829543b81",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_CELADON_CITY",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 10,
+  "height": 9,
+  "layoutFile": "data/layouts/CeladonCity_Condominiums_RoofRoom/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_School"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    3,
+    8,
+    "MAP_CELADON_CITY_CONDOMINIUMS_ROOF",
+    "2"
+   ],
+   [
+    4,
+    7,
+    "MAP_CELADON_CITY_CONDOMINIUMS_ROOF",
+    "2"
+   ],
+   [
+    5,
+    8,
+    "MAP_CELADON_CITY_CONDOMINIUMS_ROOF",
+    "2"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_BLACK_BELT",
+    "x": 3,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeladonCity_Condominiums_RoofRoom_EventScript_BlackBelt",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 7,
+    "y": 3,
+    "localId": "LOCALID_EEVEE_POKEBALL",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeladonCity_Condominiums_RoofRoom_EventScript_EeveeBall",
+    "condition": "FLAG_HIDE_EEVEE_BALL",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 4,
+    "y": 1,
+    "event": "CeladonCity_Condominiums_RoofRoom_EventScript_Blackboard",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 1,
+    "type": "sign",
+    "x": 5,
+    "y": 1,
+    "event": "CeladonCity_Condominiums_RoofRoom_EventScript_Blackboard",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 2,
+    "type": "sign",
+    "x": 4,
+    "y": 4,
+    "event": "CeladonCity_Condominiums_RoofRoom_EventScript_TMsPamphlet",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": []
+ }
+]

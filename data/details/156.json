@@ -1,0 +1,1483 @@
+[
+ {
+  "name": "CeruleanCity_PokemonCenter_2F",
+  "id": "MAP_CERULEAN_CITY_POKEMON_CENTER_2F",
+  "layoutId": "LAYOUT_POKEMON_CENTER_2F",
+  "sourceBlob": "a8a570130e6dff5a1c5469836473e637cc4c7541",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_CERULEAN_CITY",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 15,
+  "height": 10,
+  "layoutFile": "data/layouts/PokemonCenter_2F/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_PokemonCenter"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    1,
+    6,
+    "MAP_CERULEAN_CITY_POKEMON_CENTER_1F",
+    "3"
+   ],
+   [
+    5,
+    1,
+    "MAP_UNION_ROOM",
+    "0"
+   ],
+   [
+    9,
+    1,
+    "MAP_TRADE_CENTER",
+    "0"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CABLE_CLUB_RECEPTIONIST",
+    "x": 6,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "Common_EventScript_UnionRoomAttendant",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CABLE_CLUB_RECEPTIONIST",
+    "x": 2,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "Common_EventScript_WirelessClubAttendant",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CABLE_CLUB_RECEPTIONIST",
+    "x": 10,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "Common_EventScript_DirectCornerAttendant",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_MG_DELIVERYMAN",
+    "x": 1,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CableClub_EventScript_MysteryGiftMan",
+    "condition": "FLAG_HIDE_MG_DELIVERYMEN",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "CeruleanCity_Gym",
+  "id": "MAP_CERULEAN_CITY_GYM",
+  "layoutId": "LAYOUT_CERULEAN_CITY_GYM",
+  "sourceBlob": "8bb783973cc2db86871ba14e65871ec26708452a",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_CERULEAN_CITY",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 17,
+  "height": 20,
+  "layoutFile": "data/layouts/CeruleanCity_Gym/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_CeruleanGym"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    7,
+    18,
+    "MAP_CERULEAN_CITY",
+    "4"
+   ],
+   [
+    8,
+    18,
+    "MAP_CERULEAN_CITY",
+    "4"
+   ],
+   [
+    9,
+    18,
+    "MAP_CERULEAN_CITY",
+    "4"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SWIMMER_M_WATER",
+    "x": 10,
+    "y": 12,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "CeruleanCity_Gym_EventScript_Luis",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_PICNICKER",
+    "x": 4,
+    "y": 7,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "CeruleanCity_Gym_EventScript_Diana",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_MISTY",
+    "x": 8,
+    "y": 6,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeruleanCity_Gym_EventScript_Misty",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_GYM_GUY",
+    "x": 7,
+    "y": 16,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeruleanCity_Gym_EventScript_GymGuy",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 6,
+    "y": 17,
+    "event": "CeruleanCity_Gym_EventScript_GymStatue",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 1,
+    "type": "sign",
+    "x": 10,
+    "y": 17,
+    "event": "CeruleanCity_Gym_EventScript_GymStatue",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "CeruleanCity_BikeShop",
+  "id": "MAP_CERULEAN_CITY_BIKE_SHOP",
+  "layoutId": "LAYOUT_CERULEAN_CITY_BIKE_SHOP",
+  "sourceBlob": "3cf55978fb96212b437a3d7bc190b8984b9a1577",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_CERULEAN_CITY",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 11,
+  "height": 10,
+  "layoutFile": "data/layouts/CeruleanCity_BikeShop/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_BikeShop"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    4,
+    9,
+    "MAP_CERULEAN_CITY",
+    "5"
+   ],
+   [
+    5,
+    8,
+    "MAP_CERULEAN_CITY",
+    "5"
+   ],
+   [
+    6,
+    9,
+    "MAP_CERULEAN_CITY",
+    "5"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_MAN",
+    "x": 9,
+    "y": 3,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeruleanCity_BikeShop_EventScript_Clerk",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_YOUNGSTER",
+    "x": 9,
+    "y": 7,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeruleanCity_BikeShop_EventScript_Youngster",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_WOMAN_2",
+    "x": 5,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeruleanCity_BikeShop_EventScript_Woman",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 4,
+    "y": 3,
+    "event": "CeruleanCity_BikeShop_EventScript_Bicycle",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 1,
+    "type": "sign",
+    "x": 4,
+    "y": 4,
+    "event": "CeruleanCity_BikeShop_EventScript_Bicycle",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 2,
+    "type": "sign",
+    "x": 4,
+    "y": 5,
+    "event": "CeruleanCity_BikeShop_EventScript_Bicycle",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 3,
+    "type": "sign",
+    "x": 2,
+    "y": 3,
+    "event": "CeruleanCity_BikeShop_EventScript_Bicycle",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 4,
+    "type": "sign",
+    "x": 1,
+    "y": 4,
+    "event": "CeruleanCity_BikeShop_EventScript_Bicycle",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 5,
+    "type": "sign",
+    "x": 2,
+    "y": 5,
+    "event": "CeruleanCity_BikeShop_EventScript_Bicycle",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 6,
+    "type": "sign",
+    "x": 2,
+    "y": 7,
+    "event": "CeruleanCity_BikeShop_EventScript_Bicycle",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 7,
+    "type": "sign",
+    "x": 2,
+    "y": 8,
+    "event": "CeruleanCity_BikeShop_EventScript_Bicycle",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "CeruleanCity_Mart",
+  "id": "MAP_CERULEAN_CITY_MART",
+  "layoutId": "LAYOUT_MART",
+  "sourceBlob": "62860b2bc95ae9bdb862c750fbef8b57d83cfde6",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_CERULEAN_CITY",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 11,
+  "height": 9,
+  "layoutFile": "data/layouts/Mart/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_Mart"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    3,
+    7,
+    "MAP_CERULEAN_CITY",
+    "6"
+   ],
+   [
+    4,
+    7,
+    "MAP_CERULEAN_CITY",
+    "6"
+   ],
+   [
+    5,
+    7,
+    "MAP_CERULEAN_CITY",
+    "6"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CLERK",
+    "x": 2,
+    "y": 3,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeruleanCity_Mart_EventScript_Clerk",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_WOMAN_1",
+    "x": 9,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeruleanCity_Mart_EventScript_Woman",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_YOUNGSTER",
+    "x": 1,
+    "y": 7,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeruleanCity_Mart_EventScript_Youngster",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "CeruleanCity_House4",
+  "id": "MAP_CERULEAN_CITY_HOUSE4",
+  "layoutId": "LAYOUT_HOUSE1",
+  "sourceBlob": "98ad025a6bae646f0911238b6f619ebece842bee",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_CERULEAN_CITY",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 11,
+  "height": 9,
+  "layoutFile": "data/layouts/House1/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_GenericBuilding1"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    4,
+    7,
+    "MAP_CERULEAN_CITY",
+    "12"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_OLD_MAN_1",
+    "x": 5,
+    "y": 3,
+    "localId": "LOCALID_WONDER_NEWS_BERRY_MAN",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeruleanCity_House4_EventScript_WonderNewsBerryMan",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "CeruleanCity_House5",
+  "id": "MAP_CERULEAN_CITY_HOUSE5",
+  "layoutId": "LAYOUT_CERULEAN_CITY_HOUSE5",
+  "sourceBlob": "b56b2de33d0e24bb80be3de36b568cc7c2080757",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_CERULEAN_CITY",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 11,
+  "height": 9,
+  "layoutFile": "data/layouts/CeruleanCity_House5/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_GenericBuilding2"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    4,
+    7,
+    "MAP_CERULEAN_CITY",
+    "13"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_OLD_MAN_2",
+    "x": 7,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeruleanCity_House5_EventScript_BerryPowderMan",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 3,
+    "y": 1,
+    "event": "CeruleanCity_House5_EventScript_BerryCrushRankings",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "LavenderTown_PokemonCenter_1F",
+  "id": "MAP_LAVENDER_TOWN_POKEMON_CENTER_1F",
+  "layoutId": "LAYOUT_POKEMON_CENTER_1F",
+  "sourceBlob": "1c1c56edc54ee52398a77b72a6f8f42ab06dea0c",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_LAVENDER_TOWN",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 15,
+  "height": 10,
+  "layoutFile": "data/layouts/PokemonCenter_1F/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_PokemonCenter"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    6,
+    8,
+    "MAP_LAVENDER_TOWN",
+    "1"
+   ],
+   [
+    7,
+    8,
+    "MAP_LAVENDER_TOWN",
+    "1"
+   ],
+   [
+    8,
+    8,
+    "MAP_LAVENDER_TOWN",
+    "1"
+   ],
+   [
+    1,
+    6,
+    "MAP_LAVENDER_TOWN_POKEMON_CENTER_2F",
+    "0"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_NURSE",
+    "x": 7,
+    "y": 2,
+    "localId": "LOCALID_LAVENDER_NURSE",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "LavenderTown_PokemonCenter_1F_EventScript_Nurse",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_GENTLEMAN",
+    "x": 9,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "LavenderTown_PokemonCenter_1F_EventScript_Gentleman",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_LASS",
+    "x": 5,
+    "y": 6,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "LavenderTown_PokemonCenter_1F_EventScript_Lass",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_YOUNGSTER",
+    "x": 2,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "LavenderTown_PokemonCenter_1F_EventScript_Youngster",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 4,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_BALDING_MAN",
+    "x": 14,
+    "y": 6,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "LavenderTown_PokemonCenter_1F_EventScript_BaldingMan",
+    "condition": "FLAG_HIDE_POSTGAME_GOSSIPERS",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "LavenderTown_PokemonCenter_2F",
+  "id": "MAP_LAVENDER_TOWN_POKEMON_CENTER_2F",
+  "layoutId": "LAYOUT_POKEMON_CENTER_2F",
+  "sourceBlob": "6fc2a434649d39cf49e8cf2b2809c78281ea5078",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_LAVENDER_TOWN",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 15,
+  "height": 10,
+  "layoutFile": "data/layouts/PokemonCenter_2F/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_PokemonCenter"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    1,
+    6,
+    "MAP_LAVENDER_TOWN_POKEMON_CENTER_1F",
+    "3"
+   ],
+   [
+    5,
+    1,
+    "MAP_UNION_ROOM",
+    "0"
+   ],
+   [
+    9,
+    1,
+    "MAP_TRADE_CENTER",
+    "0"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CABLE_CLUB_RECEPTIONIST",
+    "x": 6,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "Common_EventScript_UnionRoomAttendant",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CABLE_CLUB_RECEPTIONIST",
+    "x": 2,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "Common_EventScript_WirelessClubAttendant",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CABLE_CLUB_RECEPTIONIST",
+    "x": 10,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "Common_EventScript_DirectCornerAttendant",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_MG_DELIVERYMAN",
+    "x": 1,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CableClub_EventScript_MysteryGiftMan",
+    "condition": "FLAG_HIDE_MG_DELIVERYMEN",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "LavenderTown_VolunteerPokemonHouse",
+  "id": "MAP_LAVENDER_TOWN_VOLUNTEER_POKEMON_HOUSE",
+  "layoutId": "LAYOUT_LAVENDER_TOWN_VOLUNTEER_POKEMON_HOUSE",
+  "sourceBlob": "304d66005732e47ae45257daffc78db911cfb5e1",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_LAVENDER_TOWN",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 12,
+  "height": 9,
+  "layoutFile": "data/layouts/LavenderTown_VolunteerPokemonHouse/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_FanClubDaycare"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    3,
+    7,
+    "MAP_LAVENDER_TOWN",
+    "2"
+   ],
+   [
+    4,
+    7,
+    "MAP_LAVENDER_TOWN",
+    "2"
+   ],
+   [
+    5,
+    7,
+    "MAP_LAVENDER_TOWN",
+    "2"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_MR_FUJI",
+    "x": 3,
+    "y": 3,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "LavenderTown_VolunteerPokemonHouse_EventScript_MrFuji",
+    "condition": "FLAG_HIDE_POKEHOUSE_FUJI",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_NIDORINO",
+    "x": 1,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "LavenderTown_VolunteerPokemonHouse_EventScript_Nidorino",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_PSYDUCK",
+    "x": 9,
+    "y": 6,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "LavenderTown_VolunteerPokemonHouse_EventScript_Psyduck",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_LITTLE_BOY",
+    "x": 9,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "LavenderTown_VolunteerPokemonHouse_EventScript_LittleBoy",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 4,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_YOUNGSTER",
+    "x": 3,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "LavenderTown_VolunteerPokemonHouse_EventScript_Youngster",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 5,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_LITTLE_GIRL",
+    "x": 7,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "LavenderTown_VolunteerPokemonHouse_EventScript_LittleGirl",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 5,
+    "y": 4,
+    "event": "LavenderTown_VolunteerPokemonHouse_EventScript_PokemonFanMagazine",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 1,
+    "type": "sign",
+    "x": 3,
+    "y": 1,
+    "event": "LavenderTown_VolunteerPokemonHouse_EventScript_Bookshelf",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 2,
+    "type": "sign",
+    "x": 4,
+    "y": 1,
+    "event": "LavenderTown_VolunteerPokemonHouse_EventScript_Bookshelf",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "LavenderTown_House1",
+  "id": "MAP_LAVENDER_TOWN_HOUSE1",
+  "layoutId": "LAYOUT_HOUSE5",
+  "sourceBlob": "98f026fbfbbc0cd267b600d135854d2c47868527",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_LAVENDER_TOWN",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 11,
+  "height": 9,
+  "layoutFile": "data/layouts/House5/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_GenericBuilding1"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    3,
+    7,
+    "MAP_LAVENDER_TOWN",
+    "3"
+   ],
+   [
+    4,
+    7,
+    "MAP_LAVENDER_TOWN",
+    "3"
+   ],
+   [
+    5,
+    7,
+    "MAP_LAVENDER_TOWN",
+    "3"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_COOLTRAINER_F",
+    "x": 4,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "LavenderTown_House1_EventScript_CooltrainerF",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CUBONE",
+    "x": 8,
+    "y": 6,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "LavenderTown_House1_EventScript_Cubone",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "LavenderTown_House2",
+  "id": "MAP_LAVENDER_TOWN_HOUSE2",
+  "layoutId": "LAYOUT_HOUSE5",
+  "sourceBlob": "688eeddc9ef40bf3b9bf2d9e1d5a445503cbbfc0",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_LAVENDER_TOWN",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 11,
+  "height": 9,
+  "layoutFile": "data/layouts/House5/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_GenericBuilding1"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    3,
+    7,
+    "MAP_LAVENDER_TOWN",
+    "4"
+   ],
+   [
+    4,
+    7,
+    "MAP_LAVENDER_TOWN",
+    "4"
+   ],
+   [
+    5,
+    7,
+    "MAP_LAVENDER_TOWN",
+    "4"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_GENTLEMAN",
+    "x": 4,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "LavenderTown_House2_EventScript_NameRater",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "LavenderTown_Mart",
+  "id": "MAP_LAVENDER_TOWN_MART",
+  "layoutId": "LAYOUT_MART",
+  "sourceBlob": "6a7fbb2cad6c4105ad8cb4be117b7a0df44cf5d9",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_LAVENDER_TOWN",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 11,
+  "height": 9,
+  "layoutFile": "data/layouts/Mart/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_Mart"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    3,
+    7,
+    "MAP_LAVENDER_TOWN",
+    "5"
+   ],
+   [
+    4,
+    7,
+    "MAP_LAVENDER_TOWN",
+    "5"
+   ],
+   [
+    5,
+    7,
+    "MAP_LAVENDER_TOWN",
+    "5"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CLERK",
+    "x": 2,
+    "y": 3,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "LavenderTown_Mart_EventScript_Clerk",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_BALDING_MAN",
+    "x": 6,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "LavenderTown_Mart_EventScript_BaldingMan",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKER",
+    "x": 9,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "LavenderTown_Mart_EventScript_Rocker",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_YOUNGSTER",
+    "x": 9,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "LavenderTown_Mart_EventScript_Youngster",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "VermilionCity_House1",
+  "id": "MAP_VERMILION_CITY_HOUSE1",
+  "layoutId": "LAYOUT_HOUSE1",
+  "sourceBlob": "d2628a141eb6a07aa783f0533540e4b7cc2396b0",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_VERMILION_CITY",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 11,
+  "height": 9,
+  "layoutFile": "data/layouts/House1/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_GenericBuilding1"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    3,
+    7,
+    "MAP_VERMILION_CITY",
+    "3"
+   ],
+   [
+    4,
+    7,
+    "MAP_VERMILION_CITY",
+    "3"
+   ],
+   [
+    5,
+    7,
+    "MAP_VERMILION_CITY",
+    "3"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_FISHER",
+    "x": 4,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "VermilionCity_House1_EventScript_FishingGuru",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "VermilionCity_PokemonCenter_1F",
+  "id": "MAP_VERMILION_CITY_POKEMON_CENTER_1F",
+  "layoutId": "LAYOUT_POKEMON_CENTER_1F",
+  "sourceBlob": "e937f548e44524507a3d3f77c99e24af7f5a9b8b",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_VERMILION_CITY",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 15,
+  "height": 10,
+  "layoutFile": "data/layouts/PokemonCenter_1F/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_PokemonCenter"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    6,
+    8,
+    "MAP_VERMILION_CITY",
+    "4"
+   ],
+   [
+    7,
+    8,
+    "MAP_VERMILION_CITY",
+    "4"
+   ],
+   [
+    8,
+    8,
+    "MAP_VERMILION_CITY",
+    "4"
+   ],
+   [
+    1,
+    6,
+    "MAP_VERMILION_CITY_POKEMON_CENTER_2F",
+    "0"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_NURSE",
+    "x": 7,
+    "y": 2,
+    "localId": "LOCALID_VERMILION_NURSE",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "VermilionCity_PokemonCenter_1F_EventScript_Nurse",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_MAN",
+    "x": 4,
+    "y": 8,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "VermilionCity_PokemonCenter_1F_EventScript_Man",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_HIKER",
+    "x": 12,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "VermilionCity_PokemonCenter_1F_EventScript_Hiker",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_YOUNGSTER",
+    "x": 14,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "VermilionCity_PokemonCenter_1F_EventScript_Youngster",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 4,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_COOLTRAINER_F",
+    "x": 6,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "VermilionCity_PokemonCenter_1F_EventScript_VSSeekerWoman",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 5,
+    "type": "object",
+    "gfx": "0",
+    "x": 2,
+    "y": 1,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "VermilionCity_PokemonCenter_1F_EventScript_PokemonJournalLtSurge",
+    "condition": "FLAG_HIDE_FAME_CHECKER_LT_SURGE_JOURNAL",
+    "clone": null
+   },
+   {
+    "i": 6,
+    "type": "object",
+    "gfx": "0",
+    "x": 3,
+    "y": 1,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "VermilionCity_PokemonCenter_1F_EventScript_PokemonJournalLtSurge",
+    "condition": "FLAG_HIDE_FAME_CHECKER_LT_SURGE_JOURNAL",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "VermilionCity_PokemonCenter_2F",
+  "id": "MAP_VERMILION_CITY_POKEMON_CENTER_2F",
+  "layoutId": "LAYOUT_POKEMON_CENTER_2F",
+  "sourceBlob": "d9e4b1808c936159d3f0e8468385ef221aa27673",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_VERMILION_CITY",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 15,
+  "height": 10,
+  "layoutFile": "data/layouts/PokemonCenter_2F/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_PokemonCenter"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    1,
+    6,
+    "MAP_VERMILION_CITY_POKEMON_CENTER_1F",
+    "3"
+   ],
+   [
+    5,
+    1,
+    "MAP_UNION_ROOM",
+    "0"
+   ],
+   [
+    9,
+    1,
+    "MAP_TRADE_CENTER",
+    "0"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CABLE_CLUB_RECEPTIONIST",
+    "x": 6,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "Common_EventScript_UnionRoomAttendant",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CABLE_CLUB_RECEPTIONIST",
+    "x": 2,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "Common_EventScript_WirelessClubAttendant",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CABLE_CLUB_RECEPTIONIST",
+    "x": 10,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "Common_EventScript_DirectCornerAttendant",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_MG_DELIVERYMAN",
+    "x": 1,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CableClub_EventScript_MysteryGiftMan",
+    "condition": "FLAG_HIDE_MG_DELIVERYMEN",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "VermilionCity_PokemonFanClub",
+  "id": "MAP_VERMILION_CITY_POKEMON_FAN_CLUB",
+  "layoutId": "LAYOUT_VERMILION_CITY_POKEMON_FAN_CLUB",
+  "sourceBlob": "dd026da17dec82682834c1f2b67e874eaa92ea7d",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_VERMILION_CITY",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 12,
+  "height": 12,
+  "layoutFile": "data/layouts/VermilionCity_PokemonFanClub/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_FanClubDaycare"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    4,
+    10,
+    "MAP_VERMILION_CITY",
+    "5"
+   ],
+   [
+    5,
+    10,
+    "MAP_VERMILION_CITY",
+    "5"
+   ],
+   [
+    6,
+    10,
+    "MAP_VERMILION_CITY",
+    "5"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_GENTLEMAN",
+    "x": 5,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "VermilionCity_PokemonFanClub_EventScript_Chairman",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_WORKER_F",
+    "x": 6,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "VermilionCity_PokemonFanClub_EventScript_WorkerF",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_PIKACHU",
+    "x": 7,
+    "y": 6,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "VermilionCity_PokemonFanClub_EventScript_Pikachu",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SEEL",
+    "x": 4,
+    "y": 6,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "VermilionCity_PokemonFanClub_EventScript_Seel",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 4,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_WOMAN_1",
+    "x": 4,
+    "y": 5,
+    "localId": "LOCALID_POKEMON_FAN_CLUB_WOMAN",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "VermilionCity_PokemonFanClub_EventScript_Woman",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 5,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_FAT_MAN",
+    "x": 7,
+    "y": 5,
+    "localId": "LOCALID_POKEMON_FAN_CLUB_FAT_MAN",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "VermilionCity_PokemonFanClub_EventScript_FatMan",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 2,
+    "y": 1,
+    "event": "VermilionCity_PokemonFanClub_EventScript_RulesSign1",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 1,
+    "type": "sign",
+    "x": 9,
+    "y": 1,
+    "event": "VermilionCity_PokemonFanClub_EventScript_RulesSign2",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": []
+ }
+]

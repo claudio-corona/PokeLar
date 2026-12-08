@@ -1,0 +1,1613 @@
+[
+ {
+  "name": "ViridianCity_School",
+  "id": "MAP_VIRIDIAN_CITY_SCHOOL",
+  "layoutId": "LAYOUT_VIRIDIAN_CITY_SCHOOL",
+  "sourceBlob": "f9a6bac70607e26780f1e3c25c9af1288e49bf98",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_VIRIDIAN_CITY",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 10,
+  "height": 9,
+  "layoutFile": "data/layouts/ViridianCity_School/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_School"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    3,
+    7,
+    "MAP_VIRIDIAN_CITY",
+    "3"
+   ],
+   [
+    4,
+    7,
+    "MAP_VIRIDIAN_CITY",
+    "3"
+   ],
+   [
+    5,
+    7,
+    "MAP_VIRIDIAN_CITY",
+    "3"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_WOMAN_2",
+    "x": 6,
+    "y": 2,
+    "localId": "LOCALID_SCHOOL_WOMAN",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "ViridianCity_School_EventScript_Woman",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_LASS",
+    "x": 4,
+    "y": 5,
+    "localId": "LOCALID_SCHOOL_LASS",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "ViridianCity_School_EventScript_Lass",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 4,
+    "y": 4,
+    "event": "ViridianCity_School_EventScript_Notebook",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 1,
+    "type": "sign",
+    "x": 5,
+    "y": 1,
+    "event": "ViridianCity_School_EventScript_Blackboard",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 2,
+    "type": "sign",
+    "x": 4,
+    "y": 1,
+    "event": "ViridianCity_School_EventScript_Blackboard",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 3,
+    "type": "sign",
+    "x": 9,
+    "y": 2,
+    "event": "ViridianCity_School_EventScript_PokemonJournal",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 4,
+    "type": "sign",
+    "x": 8,
+    "y": 2,
+    "event": "ViridianCity_School_EventScript_PokemonJournal",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "ViridianCity_Mart",
+  "id": "MAP_VIRIDIAN_CITY_MART",
+  "layoutId": "LAYOUT_MART",
+  "sourceBlob": "e17af976592a9e35f19823648ae890d75704569b",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_VIRIDIAN_CITY",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 11,
+  "height": 9,
+  "layoutFile": "data/layouts/Mart/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_Mart"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    3,
+    7,
+    "MAP_VIRIDIAN_CITY",
+    "4"
+   ],
+   [
+    4,
+    7,
+    "MAP_VIRIDIAN_CITY",
+    "4"
+   ],
+   [
+    5,
+    7,
+    "MAP_VIRIDIAN_CITY",
+    "4"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CLERK",
+    "x": 2,
+    "y": 3,
+    "localId": "LOCALID_VIRIDIAN_MART_CLERK",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "ViridianCity_Mart_EventScript_Clerk",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_YOUNGSTER",
+    "x": 6,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "ViridianCity_Mart_EventScript_Youngster",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_WOMAN_1",
+    "x": 9,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "ViridianCity_Mart_EventScript_Woman",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "ViridianCity_PokemonCenter_1F",
+  "id": "MAP_VIRIDIAN_CITY_POKEMON_CENTER_1F",
+  "layoutId": "LAYOUT_POKEMON_CENTER_1F",
+  "sourceBlob": "3556932f9c257eae3b7c3188ff9fd139e59933e5",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_VIRIDIAN_CITY",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 15,
+  "height": 10,
+  "layoutFile": "data/layouts/PokemonCenter_1F/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_PokemonCenter"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    6,
+    8,
+    "MAP_VIRIDIAN_CITY",
+    "0"
+   ],
+   [
+    7,
+    8,
+    "MAP_VIRIDIAN_CITY",
+    "0"
+   ],
+   [
+    8,
+    8,
+    "MAP_VIRIDIAN_CITY",
+    "0"
+   ],
+   [
+    1,
+    6,
+    "MAP_VIRIDIAN_CITY_POKEMON_CENTER_2F",
+    "0"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_NURSE",
+    "x": 7,
+    "y": 2,
+    "localId": "LOCALID_VIRIDIAN_NURSE",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "ViridianCity_PokemonCenter_1F_EventScript_Nurse",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_GENTLEMAN",
+    "x": 12,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "ViridianCity_PokemonCenter_1F_EventScript_Gentleman",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_BOY",
+    "x": 4,
+    "y": 7,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "ViridianCity_PokemonCenter_1F_EventScript_Boy",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_YOUNGSTER",
+    "x": 2,
+    "y": 3,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "ViridianCity_PokemonCenter_1F_EventScript_Youngster",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "ViridianCity_PokemonCenter_2F",
+  "id": "MAP_VIRIDIAN_CITY_POKEMON_CENTER_2F",
+  "layoutId": "LAYOUT_POKEMON_CENTER_2F",
+  "sourceBlob": "6458e0f52e1945b42ccf49862a955d58e62792bc",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_VIRIDIAN_CITY",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 15,
+  "height": 10,
+  "layoutFile": "data/layouts/PokemonCenter_2F/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_PokemonCenter"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    1,
+    6,
+    "MAP_VIRIDIAN_CITY_POKEMON_CENTER_1F",
+    "3"
+   ],
+   [
+    5,
+    1,
+    "MAP_UNION_ROOM",
+    "0"
+   ],
+   [
+    9,
+    1,
+    "MAP_TRADE_CENTER",
+    "0"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CABLE_CLUB_RECEPTIONIST",
+    "x": 6,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "Common_EventScript_UnionRoomAttendant",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CABLE_CLUB_RECEPTIONIST",
+    "x": 2,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "Common_EventScript_WirelessClubAttendant",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CABLE_CLUB_RECEPTIONIST",
+    "x": 10,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "Common_EventScript_DirectCornerAttendant",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_MG_DELIVERYMAN",
+    "x": 1,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CableClub_EventScript_MysteryGiftMan",
+    "condition": "FLAG_HIDE_MG_DELIVERYMEN",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "PewterCity_Museum_1F",
+  "id": "MAP_PEWTER_CITY_MUSEUM_1F",
+  "layoutId": "LAYOUT_PEWTER_CITY_MUSEUM_1F",
+  "sourceBlob": "13d818f119d4f24974577ddbf2f196ffdc56a2b6",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_PEWTER_CITY",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 28,
+  "height": 11,
+  "layoutFile": "data/layouts/PewterCity_Museum_1F/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_Museum"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    13,
+    9,
+    "MAP_PEWTER_CITY",
+    "0"
+   ],
+   [
+    14,
+    9,
+    "MAP_PEWTER_CITY",
+    "0"
+   ],
+   [
+    15,
+    9,
+    "MAP_PEWTER_CITY",
+    "0"
+   ],
+   [
+    21,
+    9,
+    "MAP_PEWTER_CITY",
+    "1"
+   ],
+   [
+    22,
+    9,
+    "MAP_PEWTER_CITY",
+    "1"
+   ],
+   [
+    8,
+    8,
+    "MAP_PEWTER_CITY_MUSEUM_2F",
+    "0"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_WORKER_M",
+    "x": 16,
+    "y": 5,
+    "localId": "LOCALID_MUSEUM_SCIENTIST1",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "PewterCity_Museum_1F_EventScript_Scientist1",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_OLD_MAN_1",
+    "x": 2,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "PewterCity_Museum_1F_EventScript_OldMan",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SCIENTIST",
+    "x": 21,
+    "y": 3,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "PewterCity_Museum_1F_EventScript_OldAmberScientist",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_OLD_AMBER",
+    "x": 22,
+    "y": 3,
+    "localId": "LOCALID_OLD_AMBER",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "PewterCity_Museum_1F_EventScript_OldAmber",
+    "condition": "FLAG_HIDE_OLD_AMBER",
+    "clone": null
+   },
+   {
+    "i": 4,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SCIENTIST",
+    "x": 26,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "PewterCity_Museum_1F_EventScript_Scientist2",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 5,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SCIENTIST",
+    "x": 26,
+    "y": 7,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "PewterCity_Museum_1F_EventScript_SeismicTossTutor",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 4,
+    "y": 4,
+    "event": "PewterCity_Museum_1F_EventScript_AerodactylFossil",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 1,
+    "type": "sign",
+    "x": 4,
+    "y": 7,
+    "event": "PewterCity_Museum_1F_EventScript_KabutopsFossil",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 2,
+    "type": "sign",
+    "x": 27,
+    "y": 1,
+    "event": "PewterCity_Museum_1F_EventScript_PokemonJournalBrock",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 3,
+    "type": "sign",
+    "x": 26,
+    "y": 1,
+    "event": "PewterCity_Museum_1F_EventScript_PokemonJournalBrock",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": [
+   {
+    "i": 0,
+    "type": "trigger",
+    "x": 12,
+    "y": 5,
+    "event": "PewterCity_Museum_1F_EventScript_EntranceTriggerLeft"
+   },
+   {
+    "i": 1,
+    "type": "trigger",
+    "x": 13,
+    "y": 5,
+    "event": "PewterCity_Museum_1F_EventScript_EntranceTriggerMid"
+   },
+   {
+    "i": 2,
+    "type": "trigger",
+    "x": 14,
+    "y": 5,
+    "event": "PewterCity_Museum_1F_EventScript_EntranceTriggerRight"
+   }
+  ]
+ },
+ {
+  "name": "PewterCity_Museum_2F",
+  "id": "MAP_PEWTER_CITY_MUSEUM_2F",
+  "layoutId": "LAYOUT_PEWTER_CITY_MUSEUM_2F",
+  "sourceBlob": "4e10ce252fa7f86e5f9e5081d1d3d9480cffdc00",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_PEWTER_CITY",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 19,
+  "height": 10,
+  "layoutFile": "data/layouts/PewterCity_Museum_2F/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_Museum"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    11,
+    8,
+    "MAP_PEWTER_CITY_MUSEUM_1F",
+    "5"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SCIENTIST",
+    "x": 10,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "PewterCity_Museum_2F_EventScript_Scientist",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_MAN",
+    "x": 4,
+    "y": 9,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "PewterCity_Museum_2F_EventScript_Man",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_OLD_MAN_2",
+    "x": 0,
+    "y": 6,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "PewterCity_Museum_2F_EventScript_OldMan",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_LITTLE_GIRL",
+    "x": 15,
+    "y": 8,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "PewterCity_Museum_2F_EventScript_LittleGirl",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 4,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_BALDING_MAN",
+    "x": 16,
+    "y": 8,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "PewterCity_Museum_2F_EventScript_BaldingMan",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 3,
+    "y": 6,
+    "event": "PewterCity_Museum_2F_EventScript_MoonStone",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 1,
+    "type": "sign",
+    "x": 15,
+    "y": 5,
+    "event": "PewterCity_Museum_2F_EventScript_SpaceShuttle",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 2,
+    "type": "sign",
+    "x": 14,
+    "y": 5,
+    "event": "PewterCity_Museum_2F_EventScript_SpaceShuttle",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 3,
+    "type": "sign",
+    "x": 16,
+    "y": 5,
+    "event": "PewterCity_Museum_2F_EventScript_SpaceShuttle",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 4,
+    "type": "sign",
+    "x": 14,
+    "y": 4,
+    "event": "PewterCity_Museum_2F_EventScript_SpaceShuttle",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 5,
+    "type": "sign",
+    "x": 15,
+    "y": 4,
+    "event": "PewterCity_Museum_2F_EventScript_SpaceShuttle",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 6,
+    "type": "sign",
+    "x": 16,
+    "y": 4,
+    "event": "PewterCity_Museum_2F_EventScript_SpaceShuttle",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 7,
+    "type": "sign",
+    "x": 3,
+    "y": 5,
+    "event": "PewterCity_Museum_2F_EventScript_MoonStone",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "PewterCity_Gym",
+  "id": "MAP_PEWTER_CITY_GYM",
+  "layoutId": "LAYOUT_PEWTER_CITY_GYM",
+  "sourceBlob": "5ecb2eb7c74cf0a960a9fa748ce2e3b1a200d57a",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_PEWTER_CITY",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 13,
+  "height": 16,
+  "layoutFile": "data/layouts/PewterCity_Gym/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_PewterGym"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    5,
+    14,
+    "MAP_PEWTER_CITY",
+    "2"
+   ],
+   [
+    6,
+    14,
+    "MAP_PEWTER_CITY",
+    "2"
+   ],
+   [
+    7,
+    14,
+    "MAP_PEWTER_CITY",
+    "2"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_BROCK",
+    "x": 6,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "PewterCity_Gym_EventScript_Brock",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CAMPER",
+    "x": 3,
+    "y": 8,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "PewterCity_Gym_EventScript_Liam",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_GYM_GUY",
+    "x": 7,
+    "y": 12,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "PewterCity_Gym_EventScript_GymGuy",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 4,
+    "y": 12,
+    "event": "PewterCity_Gym_EventScript_GymStatue",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 1,
+    "type": "sign",
+    "x": 8,
+    "y": 12,
+    "event": "PewterCity_Gym_EventScript_GymStatue",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "PewterCity_Mart",
+  "id": "MAP_PEWTER_CITY_MART",
+  "layoutId": "LAYOUT_MART",
+  "sourceBlob": "c11a3939b6ceda828e6f5dab687412b1cb039713",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_PEWTER_CITY",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 11,
+  "height": 9,
+  "layoutFile": "data/layouts/Mart/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_Mart"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    3,
+    7,
+    "MAP_PEWTER_CITY",
+    "3"
+   ],
+   [
+    4,
+    7,
+    "MAP_PEWTER_CITY",
+    "3"
+   ],
+   [
+    5,
+    7,
+    "MAP_PEWTER_CITY",
+    "3"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_YOUNGSTER",
+    "x": 8,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "PewterCity_Mart_EventScript_Youngster",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_BOY",
+    "x": 6,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "PewterCity_Mart_EventScript_Boy",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CLERK",
+    "x": 2,
+    "y": 3,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "PewterCity_Mart_EventScript_Clerk",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "PewterCity_House1",
+  "id": "MAP_PEWTER_CITY_HOUSE1",
+  "layoutId": "LAYOUT_HOUSE2",
+  "sourceBlob": "c578a35411a86e99dab4b23fad30d0f0f65d7044",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_PEWTER_CITY",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 11,
+  "height": 9,
+  "layoutFile": "data/layouts/House2/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_GenericBuilding2"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    3,
+    7,
+    "MAP_PEWTER_CITY",
+    "4"
+   ],
+   [
+    4,
+    7,
+    "MAP_PEWTER_CITY",
+    "4"
+   ],
+   [
+    5,
+    7,
+    "MAP_PEWTER_CITY",
+    "4"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_BALDING_MAN",
+    "x": 1,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "PewterCity_House1_EventScript_BaldingMan",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_LITTLE_BOY",
+    "x": 5,
+    "y": 3,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "PewterCity_House1_EventScript_LittleBoy",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_NIDORAN_M",
+    "x": 6,
+    "y": 3,
+    "localId": "LOCALID_PEWTER_HOUSE_NIDORAN",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "PewterCity_House1_EventScript_Nidoran",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "PewterCity_PokemonCenter_1F",
+  "id": "MAP_PEWTER_CITY_POKEMON_CENTER_1F",
+  "layoutId": "LAYOUT_POKEMON_CENTER_1F",
+  "sourceBlob": "28789f97ba823cac507baac87af8308b7eaedd5b",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_PEWTER_CITY",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 15,
+  "height": 10,
+  "layoutFile": "data/layouts/PokemonCenter_1F/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_PokemonCenter"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    6,
+    8,
+    "MAP_PEWTER_CITY",
+    "5"
+   ],
+   [
+    7,
+    8,
+    "MAP_PEWTER_CITY",
+    "5"
+   ],
+   [
+    8,
+    8,
+    "MAP_PEWTER_CITY",
+    "5"
+   ],
+   [
+    1,
+    6,
+    "MAP_PEWTER_CITY_POKEMON_CENTER_2F",
+    "0"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_JIGGLYPUFF",
+    "x": 2,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "PewterCity_PokemonCenter_1F_EventScript_Jigglypuff",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_GENTLEMAN",
+    "x": 4,
+    "y": 8,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "PewterCity_PokemonCenter_1F_EventScript_Gentleman",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_NURSE",
+    "x": 7,
+    "y": 2,
+    "localId": "LOCALID_PEWTER_NURSE",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "PewterCity_PokemonCenter_1F_EventScript_Nurse",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_YOUNGSTER",
+    "x": 1,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "PewterCity_PokemonCenter_1F_EventScript_Youngster",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 4,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_WOMAN_1",
+    "x": 13,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "MysteryEventClub_EventScript_Woman",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 5,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_GBA_KID",
+    "x": 10,
+    "y": 7,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "PewterCity_PokemonCenter_1F_EventScript_GBAKid1",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 6,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_GBA_KID",
+    "x": 14,
+    "y": 6,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "PewterCity_PokemonCenter_1F_EventScript_GBAKid2",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "PewterCity_PokemonCenter_2F",
+  "id": "MAP_PEWTER_CITY_POKEMON_CENTER_2F",
+  "layoutId": "LAYOUT_POKEMON_CENTER_2F",
+  "sourceBlob": "756892072daceba91658f4a29e914bfcf0fbc803",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_PEWTER_CITY",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 15,
+  "height": 10,
+  "layoutFile": "data/layouts/PokemonCenter_2F/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_PokemonCenter"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    1,
+    6,
+    "MAP_PEWTER_CITY_POKEMON_CENTER_1F",
+    "3"
+   ],
+   [
+    5,
+    1,
+    "MAP_UNION_ROOM",
+    "0"
+   ],
+   [
+    9,
+    1,
+    "MAP_TRADE_CENTER",
+    "0"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CABLE_CLUB_RECEPTIONIST",
+    "x": 6,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "Common_EventScript_UnionRoomAttendant",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CABLE_CLUB_RECEPTIONIST",
+    "x": 2,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "Common_EventScript_WirelessClubAttendant",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_CABLE_CLUB_RECEPTIONIST",
+    "x": 10,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "Common_EventScript_DirectCornerAttendant",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_MG_DELIVERYMAN",
+    "x": 1,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CableClub_EventScript_MysteryGiftMan",
+    "condition": "FLAG_HIDE_MG_DELIVERYMEN",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "PewterCity_House2",
+  "id": "MAP_PEWTER_CITY_HOUSE2",
+  "layoutId": "LAYOUT_HOUSE2",
+  "sourceBlob": "b1c86a681932804c22e2d8d76ea1e653ce8b2fd3",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_PEWTER_CITY",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 11,
+  "height": 9,
+  "layoutFile": "data/layouts/House2/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_GenericBuilding2"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    3,
+    7,
+    "MAP_PEWTER_CITY",
+    "6"
+   ],
+   [
+    4,
+    7,
+    "MAP_PEWTER_CITY",
+    "6"
+   ],
+   [
+    5,
+    7,
+    "MAP_PEWTER_CITY",
+    "6"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_OLD_MAN_1",
+    "x": 3,
+    "y": 3,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "PewterCity_House2_EventScript_OldMan",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_LITTLE_BOY",
+    "x": 5,
+    "y": 3,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "PewterCity_House2_EventScript_LittleBoy",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "CeruleanCity_House1",
+  "id": "MAP_CERULEAN_CITY_HOUSE1",
+  "layoutId": "LAYOUT_CERULEAN_CITY_HOUSE1",
+  "sourceBlob": "7082d2aa180f8eff0c095363dcad67786648e0f4",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_CERULEAN_CITY",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 10,
+  "height": 10,
+  "layoutFile": "data/layouts/CeruleanCity_House1/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_GenericBuilding2"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    2,
+    9,
+    "MAP_CERULEAN_CITY",
+    "0"
+   ],
+   [
+    3,
+    8,
+    "MAP_CERULEAN_CITY",
+    "0"
+   ],
+   [
+    4,
+    9,
+    "MAP_CERULEAN_CITY",
+    "0"
+   ],
+   [
+    3,
+    1,
+    "MAP_CERULEAN_CITY",
+    "8"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_GENTLEMAN",
+    "x": 6,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeruleanCity_House1_EventScript_BadgeGuy",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "CeruleanCity_House2",
+  "id": "MAP_CERULEAN_CITY_HOUSE2",
+  "layoutId": "LAYOUT_CERULEAN_CITY_HOUSE2",
+  "sourceBlob": "ed5913862dff71fd9937d74f43f2e8b416cb4ceb",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_CERULEAN_CITY",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 10,
+  "height": 9,
+  "layoutFile": "data/layouts/CeruleanCity_House2/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_BurgledHouse"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    2,
+    7,
+    "MAP_CERULEAN_CITY",
+    "1"
+   ],
+   [
+    3,
+    7,
+    "MAP_CERULEAN_CITY",
+    "1"
+   ],
+   [
+    4,
+    7,
+    "MAP_CERULEAN_CITY",
+    "1"
+   ],
+   [
+    4,
+    1,
+    "MAP_CERULEAN_CITY",
+    "9"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_HIKER",
+    "x": 1,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeruleanCity_House2_EventScript_Hiker",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_LASS",
+    "x": 7,
+    "y": 6,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeruleanCity_House2_EventScript_Lass",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 4,
+    "y": 1,
+    "event": "CeruleanCity_House2_EventScript_WallHole",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "CeruleanCity_House3",
+  "id": "MAP_CERULEAN_CITY_HOUSE3",
+  "layoutId": "LAYOUT_HOUSE1",
+  "sourceBlob": "7e9abe77f4cfe7280c25fdce6505fd1cd576dc2b",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_CERULEAN_CITY",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 11,
+  "height": 9,
+  "layoutFile": "data/layouts/House1/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_GenericBuilding1"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    3,
+    7,
+    "MAP_CERULEAN_CITY",
+    "2"
+   ],
+   [
+    4,
+    7,
+    "MAP_CERULEAN_CITY",
+    "2"
+   ],
+   [
+    5,
+    7,
+    "MAP_CERULEAN_CITY",
+    "2"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_OLD_MAN_1",
+    "x": 2,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeruleanCity_House3_EventScript_Dontae",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_OLD_WOMAN",
+    "x": 7,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeruleanCity_House3_EventScript_OldWoman",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "CeruleanCity_PokemonCenter_1F",
+  "id": "MAP_CERULEAN_CITY_POKEMON_CENTER_1F",
+  "layoutId": "LAYOUT_POKEMON_CENTER_1F",
+  "sourceBlob": "98ef71cd01850512e8eb075c83c551ec48f5c3cd",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_CERULEAN_CITY",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 15,
+  "height": 10,
+  "layoutFile": "data/layouts/PokemonCenter_1F/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_PokemonCenter"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    6,
+    8,
+    "MAP_CERULEAN_CITY",
+    "3"
+   ],
+   [
+    7,
+    8,
+    "MAP_CERULEAN_CITY",
+    "3"
+   ],
+   [
+    8,
+    8,
+    "MAP_CERULEAN_CITY",
+    "3"
+   ],
+   [
+    1,
+    6,
+    "MAP_CERULEAN_CITY_POKEMON_CENTER_2F",
+    "0"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_NURSE",
+    "x": 7,
+    "y": 2,
+    "localId": "LOCALID_CERULEAN_NURSE",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeruleanCity_PokemonCenter_1F_EventScript_Nurse",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_GENTLEMAN",
+    "x": 12,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeruleanCity_PokemonCenter_1F_EventScript_Gentleman",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKER",
+    "x": 5,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeruleanCity_PokemonCenter_1F_EventScript_Rocker",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_YOUNGSTER",
+    "x": 4,
+    "y": 8,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeruleanCity_PokemonCenter_1F_EventScript_Youngster",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 4,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_LASS",
+    "x": 3,
+    "y": 3,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeruleanCity_PokemonCenter_1F_EventScript_Lass",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 5,
+    "type": "object",
+    "gfx": "0",
+    "x": 2,
+    "y": 1,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeruleanCity_PokemonCenter_1F_EventScript_PokemonJournalMisty",
+    "condition": "FLAG_HIDE_POSTGAME_GOSSIPERS",
+    "clone": null
+   },
+   {
+    "i": 6,
+    "type": "object",
+    "gfx": "0",
+    "x": 3,
+    "y": 1,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "CeruleanCity_PokemonCenter_1F_EventScript_PokemonJournalMisty",
+    "condition": "FLAG_HIDE_POSTGAME_GOSSIPERS",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ }
+]

@@ -1,0 +1,2354 @@
+[
+ {
+  "name": "SilphCo_8F",
+  "id": "MAP_SILPH_CO_8F",
+  "layoutId": "LAYOUT_SILPH_CO_8F",
+  "sourceBlob": "9e53639594dfbe8c53bafcb8e95791c471e785a8",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_SILPH_CO",
+  "floor": 8,
+  "requiresFlash": false,
+  "width": 31,
+  "height": 19,
+  "layoutFile": "data/layouts/SilphCo_8F/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_SilphCo"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    16,
+    2,
+    "MAP_SILPH_CO_9F",
+    "0"
+   ],
+   [
+    11,
+    10,
+    "MAP_SILPH_CO_8F",
+    "4"
+   ],
+   [
+    10,
+    6,
+    "MAP_SILPH_CO_2F",
+    "5"
+   ],
+   [
+    28,
+    2,
+    "MAP_SILPH_CO_7F",
+    "3"
+   ],
+   [
+    2,
+    12,
+    "MAP_SILPH_CO_8F",
+    "1"
+   ],
+   [
+    2,
+    17,
+    "MAP_SILPH_CO_2F",
+    "2"
+   ],
+   [
+    22,
+    3,
+    "MAP_SILPH_CO_ELEVATOR",
+    "0"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKET_M",
+    "x": 28,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SilphCo_8F_EventScript_Grunt1",
+    "condition": "FLAG_HIDE_SILPH_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKET_M",
+    "x": 10,
+    "y": 17,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SilphCo_8F_EventScript_Grunt2",
+    "condition": "FLAG_HIDE_SILPH_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SCIENTIST",
+    "x": 9,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SilphCo_8F_EventScript_Parker",
+    "condition": "FLAG_HIDE_SILPH_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_WORKER_M",
+    "x": 2,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SilphCo_8F_EventScript_WorkerM",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 4,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 24,
+    "y": 8,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SilphCo_8F_EventScript_ItemIron",
+    "condition": "FLAG_HIDE_SILPH_CO_8F_IRON",
+    "clone": null
+   },
+   {
+    "i": 5,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SCIENTIST",
+    "x": 29,
+    "y": 9,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SilphCo_8F_EventScript_Scientist",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 6,
+    "y": 10,
+    "event": "SilphCo_8F_EventScript_Door",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 1,
+    "type": "sign",
+    "x": 6,
+    "y": 11,
+    "event": "SilphCo_8F_EventScript_Door",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 2,
+    "type": "sign",
+    "x": 5,
+    "y": 11,
+    "event": "SilphCo_8F_EventScript_Door",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 3,
+    "type": "sign",
+    "x": 5,
+    "y": 10,
+    "event": "SilphCo_8F_EventScript_Door",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 4,
+    "type": "hidden_item",
+    "x": 29,
+    "y": 10,
+    "event": null,
+    "item": "ITEM_NUGGET",
+    "condition": "FLAG_HIDDEN_ITEM_SILPH_CO_8F_NUGGET"
+   },
+   {
+    "i": 5,
+    "type": "sign",
+    "x": 27,
+    "y": 1,
+    "event": "SilphCo_8F_EventScript_FloorSign",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "SilphCo_9F",
+  "id": "MAP_SILPH_CO_9F",
+  "layoutId": "LAYOUT_SILPH_CO_9F",
+  "sourceBlob": "5f108ad82d98572ab8864e39ec989513c92da408",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_SILPH_CO",
+  "floor": 9,
+  "requiresFlash": false,
+  "width": 31,
+  "height": 19,
+  "layoutFile": "data/layouts/SilphCo_9F/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_SilphCo"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    16,
+    2,
+    "MAP_SILPH_CO_8F",
+    "0"
+   ],
+   [
+    22,
+    18,
+    "MAP_SILPH_CO_5F",
+    "3"
+   ],
+   [
+    9,
+    4,
+    "MAP_SILPH_CO_3F",
+    "4"
+   ],
+   [
+    18,
+    2,
+    "MAP_SILPH_CO_10F",
+    "3"
+   ],
+   [
+    24,
+    3,
+    "MAP_SILPH_CO_ELEVATOR",
+    "0"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SCIENTIST",
+    "x": 26,
+    "y": 16,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SilphCo_9F_EventScript_Ed",
+    "condition": "FLAG_HIDE_SILPH_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKET_M",
+    "x": 15,
+    "y": 18,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SilphCo_9F_EventScript_Grunt2",
+    "condition": "FLAG_HIDE_SILPH_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_WOMAN_2",
+    "x": 2,
+    "y": 16,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SilphCo_9F_EventScript_HealWoman",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKET_M",
+    "x": 1,
+    "y": 6,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SilphCo_9F_EventScript_Grunt1",
+    "condition": "FLAG_HIDE_SILPH_ROCKETS",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "hidden_item",
+    "x": 11,
+    "y": 14,
+    "event": null,
+    "item": "ITEM_MAX_POTION",
+    "condition": "FLAG_HIDDEN_ITEM_SILPH_CO_9F_MAX_POTION"
+   },
+   {
+    "i": 1,
+    "type": "sign",
+    "x": 3,
+    "y": 10,
+    "event": "SilphCo_9F_EventScript_Door1",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 2,
+    "type": "sign",
+    "x": 3,
+    "y": 11,
+    "event": "SilphCo_9F_EventScript_Door1",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 3,
+    "type": "sign",
+    "x": 13,
+    "y": 16,
+    "event": "SilphCo_9F_EventScript_Door2",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 4,
+    "type": "sign",
+    "x": 13,
+    "y": 17,
+    "event": "SilphCo_9F_EventScript_Door2",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 5,
+    "type": "sign",
+    "x": 21,
+    "y": 6,
+    "event": "SilphCo_9F_EventScript_Door3",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 6,
+    "type": "sign",
+    "x": 22,
+    "y": 6,
+    "event": "SilphCo_9F_EventScript_Door3",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 7,
+    "type": "sign",
+    "x": 22,
+    "y": 7,
+    "event": "SilphCo_9F_EventScript_Door3",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 8,
+    "type": "sign",
+    "x": 21,
+    "y": 7,
+    "event": "SilphCo_9F_EventScript_Door3",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 9,
+    "type": "sign",
+    "x": 21,
+    "y": 13,
+    "event": "SilphCo_9F_EventScript_Door4",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 10,
+    "type": "sign",
+    "x": 21,
+    "y": 12,
+    "event": "SilphCo_9F_EventScript_Door4",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 11,
+    "type": "sign",
+    "x": 22,
+    "y": 12,
+    "event": "SilphCo_9F_EventScript_Door4",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 12,
+    "type": "sign",
+    "x": 22,
+    "y": 13,
+    "event": "SilphCo_9F_EventScript_Door4",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 13,
+    "type": "sign",
+    "x": 2,
+    "y": 11,
+    "event": "SilphCo_9F_EventScript_Door1",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 14,
+    "type": "sign",
+    "x": 2,
+    "y": 10,
+    "event": "SilphCo_9F_EventScript_Door1",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 15,
+    "type": "sign",
+    "x": 12,
+    "y": 16,
+    "event": "SilphCo_9F_EventScript_Door2",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 16,
+    "type": "sign",
+    "x": 12,
+    "y": 17,
+    "event": "SilphCo_9F_EventScript_Door2",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 17,
+    "type": "hidden_item",
+    "x": 5,
+    "y": 8,
+    "event": null,
+    "item": "ITEM_CALCIUM",
+    "condition": "FLAG_HIDDEN_ITEM_SILPH_CO_9F_CALCIUM"
+   },
+   {
+    "i": 18,
+    "type": "sign",
+    "x": 17,
+    "y": 1,
+    "event": "SilphCo_9F_EventScript_FloorSign",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "SilphCo_10F",
+  "id": "MAP_SILPH_CO_10F",
+  "layoutId": "LAYOUT_SILPH_CO_10F",
+  "sourceBlob": "ed9e17aa9d4d8f7881c89f2e081579b73dd20de7",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_SILPH_CO",
+  "floor": 10,
+  "requiresFlash": false,
+  "width": 17,
+  "height": 19,
+  "layoutFile": "data/layouts/SilphCo_10F/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_SilphCo"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    6,
+    2,
+    "MAP_SILPH_CO_11F",
+    "0"
+   ],
+   [
+    10,
+    14,
+    "MAP_SILPH_CO_4F",
+    "3"
+   ],
+   [
+    14,
+    9,
+    "MAP_SILPH_CO_4F",
+    "5"
+   ],
+   [
+    8,
+    2,
+    "MAP_SILPH_CO_9F",
+    "3"
+   ],
+   [
+    14,
+    17,
+    "MAP_SILPH_CO_4F",
+    "4"
+   ],
+   [
+    13,
+    3,
+    "MAP_SILPH_CO_ELEVATOR",
+    "0"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SCIENTIST",
+    "x": 2,
+    "y": 7,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SilphCo_10F_EventScript_Travis",
+    "condition": "FLAG_HIDE_SILPH_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_WORKER_F",
+    "x": 10,
+    "y": 17,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SilphCo_10F_EventScript_WorkerF",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKET_M",
+    "x": 0,
+    "y": 13,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SilphCo_10F_EventScript_Grunt",
+    "condition": "FLAG_HIDE_SILPH_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 5,
+    "y": 15,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SilphCo_10F_EventScript_ItemCarbos",
+    "condition": "FLAG_HIDE_SILPH_CO_10F_CARBOS",
+    "clone": null
+   },
+   {
+    "i": 4,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 2,
+    "y": 15,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SilphCo_10F_EventScript_ItemUltraBall",
+    "condition": "FLAG_HIDE_SILPH_CO_10F_ULTRA_BALL",
+    "clone": null
+   },
+   {
+    "i": 5,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 3,
+    "y": 17,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SilphCo_10F_EventScript_ItemRareCandy",
+    "condition": "FLAG_HIDE_SILPH_CO_10F_RARE_CANDY",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 12,
+    "y": 11,
+    "event": "SilphCo_10F_EventScript_Door",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 1,
+    "type": "sign",
+    "x": 13,
+    "y": 11,
+    "event": "SilphCo_10F_EventScript_Door",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 2,
+    "type": "sign",
+    "x": 12,
+    "y": 12,
+    "event": "SilphCo_10F_EventScript_Door",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 3,
+    "type": "sign",
+    "x": 13,
+    "y": 12,
+    "event": "SilphCo_10F_EventScript_Door",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 4,
+    "type": "hidden_item",
+    "x": 9,
+    "y": 9,
+    "event": null,
+    "item": "ITEM_HP_UP",
+    "condition": "FLAG_HIDDEN_ITEM_SILPH_CO_10F_HP_UP"
+   },
+   {
+    "i": 5,
+    "type": "sign",
+    "x": 7,
+    "y": 1,
+    "event": "SilphCo_10F_EventScript_FloorSign",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "SilphCo_11F",
+  "id": "MAP_SILPH_CO_11F",
+  "layoutId": "LAYOUT_SILPH_CO_11F",
+  "sourceBlob": "b9ecc70f524f02054a68581272267e8da6a26471",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_SILPH_CO",
+  "floor": 11,
+  "requiresFlash": false,
+  "width": 17,
+  "height": 20,
+  "layoutFile": "data/layouts/SilphCo_11F/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_SilphCo"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    7,
+    2,
+    "MAP_SILPH_CO_10F",
+    "0"
+   ],
+   [
+    2,
+    5,
+    "MAP_SILPH_CO_7F",
+    "1"
+   ],
+   [
+    13,
+    3,
+    "MAP_SILPH_CO_ELEVATOR",
+    "0"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_OLD_MAN_2",
+    "x": 9,
+    "y": 9,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SilphCo_11F_EventScript_President",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_WORKER_F",
+    "x": 11,
+    "y": 9,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SilphCo_11F_EventScript_Secretary",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_GIOVANNI",
+    "x": 6,
+    "y": 11,
+    "localId": "LOCALID_SILPH_CO_GIOVANNI",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "0x0",
+    "condition": "FLAG_HIDE_SILPH_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKET_M",
+    "x": 16,
+    "y": 12,
+    "localId": "LOCALID_SILPH_CO_11F_GRUNT1",
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SilphCo_11F_EventScript_Grunt1",
+    "condition": "FLAG_HIDE_SILPH_ROCKETS",
+    "clone": null
+   },
+   {
+    "i": 4,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 16,
+    "y": 18,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SilphCo_11F_EventScript_ItemZinc",
+    "condition": "FLAG_HIDE_SILPH_CO_11F_ZINC",
+    "clone": null
+   },
+   {
+    "i": 5,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKET_M",
+    "x": 2,
+    "y": 19,
+    "localId": "LOCALID_SILPH_CO_11F_GRUNT2",
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "SilphCo_11F_EventScript_Grunt2",
+    "condition": "FLAG_HIDE_SILPH_ROCKETS",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 5,
+    "y": 16,
+    "event": "SilphCo_11F_EventScript_Door",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 1,
+    "type": "sign",
+    "x": 5,
+    "y": 17,
+    "event": "SilphCo_11F_EventScript_Door",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 2,
+    "type": "sign",
+    "x": 6,
+    "y": 16,
+    "event": "SilphCo_11F_EventScript_Door",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 3,
+    "type": "sign",
+    "x": 6,
+    "y": 17,
+    "event": "SilphCo_11F_EventScript_Door",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 4,
+    "type": "hidden_item",
+    "x": 10,
+    "y": 18,
+    "event": null,
+    "item": "ITEM_REVIVE",
+    "condition": "FLAG_HIDDEN_ITEM_SILPH_CO_11F_REVIVE"
+   },
+   {
+    "i": 5,
+    "type": "sign",
+    "x": 8,
+    "y": 1,
+    "event": "SilphCo_11F_EventScript_FloorSign",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": [
+   {
+    "i": 0,
+    "type": "trigger",
+    "x": 5,
+    "y": 15,
+    "event": "SilphCo_11F_EventScript_GiovanniTriggerLeft"
+   },
+   {
+    "i": 1,
+    "type": "trigger",
+    "x": 6,
+    "y": 15,
+    "event": "SilphCo_11F_EventScript_GiovanniTriggerRight"
+   }
+  ]
+ },
+ {
+  "name": "SilphCo_Elevator",
+  "id": "MAP_SILPH_CO_ELEVATOR",
+  "layoutId": "LAYOUT_SILPH_CO_ELEVATOR",
+  "sourceBlob": "846cd8fcefb85fa5d0de5b462ff346d2c9a187ca",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_SILPH_CO",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 5,
+  "height": 7,
+  "layoutFile": "data/layouts/SilphCo_Elevator/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_SilphCo"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    2,
+    5,
+    "MAP_DYNAMIC",
+    "WARP_ID_DYNAMIC"
+   ]
+  ],
+  "objects": [],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 0,
+    "y": 2,
+    "event": "SilphCo_Elevator_EventScript_FloorSelect",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "PokemonMansion_1F",
+  "id": "MAP_POKEMON_MANSION_1F",
+  "layoutId": "LAYOUT_POKEMON_MANSION_1F",
+  "sourceBlob": "346a767b00259593e560414d694d03f3c45ed64c",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_POKEMON_MANSION",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 38,
+  "height": 35,
+  "layoutFile": "data/layouts/PokemonMansion_1F/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_PokemonMansion"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    7,
+    33,
+    "MAP_CINNABAR_ISLAND",
+    "0"
+   ],
+   [
+    8,
+    33,
+    "MAP_CINNABAR_ISLAND",
+    "0"
+   ],
+   [
+    9,
+    33,
+    "MAP_CINNABAR_ISLAND",
+    "0"
+   ],
+   [
+    10,
+    13,
+    "MAP_POKEMON_MANSION_2F",
+    "2"
+   ],
+   [
+    25,
+    27,
+    "MAP_POKEMON_MANSION_B1F",
+    "0"
+   ],
+   [
+    34,
+    33,
+    "MAP_CINNABAR_ISLAND",
+    "0"
+   ],
+   [
+    35,
+    34,
+    "MAP_CINNABAR_ISLAND",
+    "0"
+   ],
+   [
+    19,
+    22,
+    "MAP_POKEMON_MANSION_3F",
+    "3"
+   ],
+   [
+    20,
+    22,
+    "MAP_POKEMON_MANSION_3F",
+    "4"
+   ],
+   [
+    11,
+    13,
+    "MAP_POKEMON_MANSION_2F",
+    "2"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SCIENTIST",
+    "x": 22,
+    "y": 24,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "PokemonMansion_1F_EventScript_Ted",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 29,
+    "y": 32,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "PokemonMansion_1F_EventScript_ItemCarbos",
+    "condition": "FLAG_HIDE_POKEMON_MANSION_1F_CARBOS",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 22,
+    "y": 6,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "PokemonMansion_1F_EventScript_ItemEscapeRope",
+    "condition": "FLAG_HIDE_POKEMON_MANSION_1F_ESCAPE_ROPE",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 27,
+    "y": 15,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "PokemonMansion_1F_EventScript_ItemProtein",
+    "condition": "FLAG_HIDE_POKEMON_MANSION_1F_PROTEIN",
+    "clone": null
+   },
+   {
+    "i": 4,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_YOUNGSTER",
+    "x": 8,
+    "y": 8,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "PokemonMansion_1F_EventScript_Johnson",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 5,
+    "y": 5,
+    "event": "PokemonMansion_1F_EventScript_Statue",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 1,
+    "type": "hidden_item",
+    "x": 2,
+    "y": 21,
+    "event": null,
+    "item": "ITEM_MOON_STONE",
+    "condition": "FLAG_HIDDEN_ITEM_POKEMON_MANSION_1F_MOON_STONE"
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "PokemonMansion_2F",
+  "id": "MAP_POKEMON_MANSION_2F",
+  "layoutId": "LAYOUT_POKEMON_MANSION_2F",
+  "sourceBlob": "bf95cf2908829d0dd50c524435e30ec5d89a56bc",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_POKEMON_MANSION",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 38,
+  "height": 38,
+  "layoutFile": "data/layouts/PokemonMansion_2F/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_PokemonMansion"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    9,
+    3,
+    "MAP_POKEMON_MANSION_3F",
+    "0"
+   ],
+   [
+    34,
+    22,
+    "MAP_POKEMON_MANSION_3F",
+    "1"
+   ],
+   [
+    6,
+    14,
+    "MAP_POKEMON_MANSION_1F",
+    "3"
+   ],
+   [
+    9,
+    14,
+    "MAP_POKEMON_MANSION_3F",
+    "2"
+   ],
+   [
+    27,
+    17,
+    "MAP_POKEMON_MANSION_3F",
+    "5"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_POKE_MANIAC",
+    "x": 5,
+    "y": 23,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "PokemonMansion_2F_EventScript_Arnie",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 36,
+    "y": 8,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "PokemonMansion_2F_EventScript_ItemCalcium",
+    "condition": "FLAG_HIDE_POKEMON_MANSION_2F_CALCIUM",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 18,
+    "y": 23,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "PokemonMansion_2F_EventScript_ItemZinc",
+    "condition": "FLAG_HIDE_POKEMON_MANSION_2F_ZINC",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 35,
+    "y": 17,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "PokemonMansion_2F_EventScript_ItemHPUp",
+    "condition": "FLAG_HIDE_POKEMON_MANSION_2F_HP_UP",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 2,
+    "y": 16,
+    "event": "PokemonMansion_2F_EventScript_Statue",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 1,
+    "type": "sign",
+    "x": 6,
+    "y": 31,
+    "event": "PokemonMansion_2F_EventScript_DiaryJuly10th",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 2,
+    "type": "sign",
+    "x": 25,
+    "y": 4,
+    "event": "PokemonMansion_2F_EventScript_DiaryJuly5th",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "PokemonMansion_3F",
+  "id": "MAP_POKEMON_MANSION_3F",
+  "layoutId": "LAYOUT_POKEMON_MANSION_3F",
+  "sourceBlob": "259fe7df0e334e3c36f625c72ccf182fddba40d9",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_POKEMON_MANSION",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 38,
+  "height": 35,
+  "layoutFile": "data/layouts/PokemonMansion_3F/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_PokemonMansion"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    8,
+    3,
+    "MAP_POKEMON_MANSION_2F",
+    "0"
+   ],
+   [
+    34,
+    18,
+    "MAP_POKEMON_MANSION_2F",
+    "1"
+   ],
+   [
+    11,
+    11,
+    "MAP_POKEMON_MANSION_2F",
+    "3"
+   ],
+   [
+    18,
+    18,
+    "MAP_POKEMON_MANSION_1F",
+    "7"
+   ],
+   [
+    19,
+    18,
+    "MAP_POKEMON_MANSION_1F",
+    "8"
+   ],
+   [
+    23,
+    18,
+    "MAP_POKEMON_MANSION_2F",
+    "4"
+   ],
+   [
+    20,
+    18,
+    "MAP_POKEMON_MANSION_1F",
+    "8"
+   ],
+   [
+    24,
+    18,
+    "MAP_POKEMON_MANSION_2F",
+    "4"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_POKE_MANIAC",
+    "x": 7,
+    "y": 13,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "PokemonMansion_3F_EventScript_Simon",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SCIENTIST",
+    "x": 22,
+    "y": 13,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "PokemonMansion_3F_EventScript_Braydon",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 9,
+    "y": 19,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "PokemonMansion_3F_EventScript_ItemMaxPotion",
+    "condition": "FLAG_HIDE_POKEMON_MANSION_3F_MAX_POTION",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 32,
+    "y": 6,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "PokemonMansion_3F_EventScript_ItemIron",
+    "condition": "FLAG_HIDE_POKEMON_MANSION_3F_IRON",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 8,
+    "y": 16,
+    "event": "PokemonMansion_3F_EventScript_DiaryFeb6th",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 1,
+    "type": "sign",
+    "x": 12,
+    "y": 5,
+    "event": "PokemonMansion_3F_EventScript_Statue",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 2,
+    "type": "hidden_item",
+    "x": 36,
+    "y": 13,
+    "event": null,
+    "item": "ITEM_RARE_CANDY",
+    "condition": "FLAG_HIDDEN_ITEM_POKEMON_MANSION_3F_RARE_CANDY"
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "PokemonMansion_B1F",
+  "id": "MAP_POKEMON_MANSION_B1F",
+  "layoutId": "LAYOUT_POKEMON_MANSION_B1F",
+  "sourceBlob": "57c0154d74137ae70ecfa6f9568434afd39a56a2",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_POKEMON_MANSION",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 38,
+  "height": 35,
+  "layoutFile": "data/layouts/PokemonMansion_B1F/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_PokemonMansion"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    34,
+    29,
+    "MAP_POKEMON_MANSION_1F",
+    "4"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 6,
+    "y": 21,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "PokemonMansion_B1F_EventScript_ItemTM22",
+    "condition": "FLAG_HIDE_POKEMON_MANSION_B1F_TM22",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_POKE_MANIAC",
+    "x": 20,
+    "y": 25,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "PokemonMansion_B1F_EventScript_Lewis",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SCIENTIST",
+    "x": 34,
+    "y": 13,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NORMAL",
+    "event": "PokemonMansion_B1F_EventScript_Ivan",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 23,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "PokemonMansion_B1F_EventScript_ItemTM14",
+    "condition": "FLAG_HIDE_POKEMON_MANSION_B1F_TM14",
+    "clone": null
+   },
+   {
+    "i": 4,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 2,
+    "y": 29,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "PokemonMansion_B1F_EventScript_ItemFullRestore",
+    "condition": "FLAG_HIDE_POKEMON_MANSION_B1F_FULL_RESTORE",
+    "clone": null
+   },
+   {
+    "i": 5,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 5,
+    "y": 7,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "PokemonMansion_B1F_EventScript_ItemSecretKey",
+    "condition": "FLAG_HIDE_POKEMON_MANSION_B1F_SECRET_KEY",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 21,
+    "y": 27,
+    "event": "PokemonMansion_B1F_EventScript_DiarySep1st",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 1,
+    "type": "sign",
+    "x": 24,
+    "y": 29,
+    "event": "PokemonMansion_B1F_EventScript_Statue",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 2,
+    "type": "sign",
+    "x": 27,
+    "y": 5,
+    "event": "PokemonMansion_B1F_EventScript_Statue",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 3,
+    "type": "hidden_item",
+    "x": 35,
+    "y": 5,
+    "event": null,
+    "item": "ITEM_ELIXIR",
+    "condition": "FLAG_HIDDEN_ITEM_POKEMON_MANSION_B1F_ELIXIR"
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "SafariZone_Center",
+  "id": "MAP_SAFARI_ZONE_CENTER",
+  "layoutId": "LAYOUT_SAFARI_ZONE_CENTER",
+  "sourceBlob": "29a2be415073c55facf183472a3c392206a23039",
+  "mapType": "MAP_TYPE_ROUTE",
+  "region": "MAPSEC_KANTO_SAFARI_ZONE",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 51,
+  "height": 36,
+  "layoutFile": "data/layouts/SafariZone_Center/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_FuchsiaCity"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    25,
+    30,
+    "MAP_FUCHSIA_CITY_SAFARI_ZONE_ENTRANCE",
+    "0"
+   ],
+   [
+    26,
+    30,
+    "MAP_FUCHSIA_CITY_SAFARI_ZONE_ENTRANCE",
+    "0"
+   ],
+   [
+    27,
+    30,
+    "MAP_FUCHSIA_CITY_SAFARI_ZONE_ENTRANCE",
+    "0"
+   ],
+   [
+    25,
+    5,
+    "MAP_SAFARI_ZONE_NORTH",
+    "9"
+   ],
+   [
+    26,
+    5,
+    "MAP_SAFARI_ZONE_NORTH",
+    "10"
+   ],
+   [
+    27,
+    5,
+    "MAP_SAFARI_ZONE_NORTH",
+    "11"
+   ],
+   [
+    8,
+    17,
+    "MAP_SAFARI_ZONE_WEST",
+    "6"
+   ],
+   [
+    8,
+    18,
+    "MAP_SAFARI_ZONE_WEST",
+    "7"
+   ],
+   [
+    8,
+    19,
+    "MAP_SAFARI_ZONE_WEST",
+    "8"
+   ],
+   [
+    43,
+    15,
+    "MAP_SAFARI_ZONE_EAST",
+    "3"
+   ],
+   [
+    43,
+    16,
+    "MAP_SAFARI_ZONE_EAST",
+    "4"
+   ],
+   [
+    43,
+    17,
+    "MAP_SAFARI_ZONE_EAST",
+    "5"
+   ],
+   [
+    29,
+    25,
+    "MAP_SAFARI_ZONE_CENTER_REST_HOUSE",
+    "1"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 24,
+    "y": 15,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SafariZone_Center_EventScript_ItemNugget",
+    "condition": "FLAG_HIDE_SAFARI_ZONE_CENTER_NUGGET",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 30,
+    "y": 26,
+    "event": "SafariZone_Center_EventScript_RestHouseSign",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 1,
+    "type": "sign",
+    "x": 25,
+    "y": 27,
+    "event": "SafariZone_Center_EventScript_TrainerTips",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 2,
+    "type": "hidden_item",
+    "x": 27,
+    "y": 15,
+    "event": null,
+    "item": "ITEM_LEAF_STONE",
+    "condition": "FLAG_HIDDEN_ITEM_SAFARI_ZONE_CENTER_LEAF_STONE"
+   },
+   {
+    "i": 3,
+    "type": "sign",
+    "x": 33,
+    "y": 20,
+    "event": "SafariZone_Center_EventScript_AreaSign",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "SafariZone_East",
+  "id": "MAP_SAFARI_ZONE_EAST",
+  "layoutId": "LAYOUT_SAFARI_ZONE_EAST",
+  "sourceBlob": "cc9ed87267e337e35ae13b6dfbd39127890ce42a",
+  "mapType": "MAP_TYPE_ROUTE",
+  "region": "MAPSEC_KANTO_SAFARI_ZONE",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 54,
+  "height": 35,
+  "layoutFile": "data/layouts/SafariZone_East/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_FuchsiaCity"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    8,
+    9,
+    "MAP_SAFARI_ZONE_NORTH",
+    "6"
+   ],
+   [
+    8,
+    10,
+    "MAP_SAFARI_ZONE_NORTH",
+    "7"
+   ],
+   [
+    8,
+    11,
+    "MAP_SAFARI_ZONE_NORTH",
+    "8"
+   ],
+   [
+    8,
+    26,
+    "MAP_SAFARI_ZONE_CENTER",
+    "9"
+   ],
+   [
+    8,
+    27,
+    "MAP_SAFARI_ZONE_CENTER",
+    "10"
+   ],
+   [
+    8,
+    28,
+    "MAP_SAFARI_ZONE_CENTER",
+    "11"
+   ],
+   [
+    40,
+    14,
+    "MAP_SAFARI_ZONE_EAST_REST_HOUSE",
+    "1"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 13,
+    "y": 12,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SafariZone_East_EventScript_ItemMaxPotion",
+    "condition": "FLAG_HIDE_SAFARI_ZONE_EAST_MAX_POTION",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 37,
+    "y": 15,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SafariZone_East_EventScript_ItemFullRestore",
+    "condition": "FLAG_HIDE_SAFARI_ZONE_EAST_FULL_RESTORE",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 31,
+    "y": 18,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SafariZone_East_EventScript_ItemTM11",
+    "condition": "FLAG_HIDE_SAFARI_ZONE_EAST_TM11",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 36,
+    "y": 17,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SafariZone_East_EventScript_ItemLeafStone",
+    "condition": "FLAG_HIDE_SAFARI_ZONE_EAST_LEAF_STONE",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 18,
+    "y": 27,
+    "event": "SafariZone_East_EventScript_AreaSign",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 1,
+    "type": "sign",
+    "x": 43,
+    "y": 15,
+    "event": "SafariZone_East_EventScript_RestHouseSign",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 2,
+    "type": "sign",
+    "x": 17,
+    "y": 8,
+    "event": "SafariZone_East_EventScript_TrainerTips",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "SafariZone_North",
+  "id": "MAP_SAFARI_ZONE_NORTH",
+  "layoutId": "LAYOUT_SAFARI_ZONE_NORTH",
+  "sourceBlob": "f0d2e8639289056cfd6a085db5cb28f97eab21ea",
+  "mapType": "MAP_TYPE_ROUTE",
+  "region": "MAPSEC_KANTO_SAFARI_ZONE",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 57,
+  "height": 40,
+  "layoutFile": "data/layouts/SafariZone_North/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_FuchsiaCity"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    10,
+    34,
+    "MAP_SAFARI_ZONE_WEST",
+    "0"
+   ],
+   [
+    11,
+    34,
+    "MAP_SAFARI_ZONE_WEST",
+    "1"
+   ],
+   [
+    12,
+    34,
+    "MAP_SAFARI_ZONE_WEST",
+    "2"
+   ],
+   [
+    20,
+    34,
+    "MAP_SAFARI_ZONE_WEST",
+    "3"
+   ],
+   [
+    21,
+    34,
+    "MAP_SAFARI_ZONE_WEST",
+    "4"
+   ],
+   [
+    22,
+    34,
+    "MAP_SAFARI_ZONE_WEST",
+    "5"
+   ],
+   [
+    48,
+    31,
+    "MAP_SAFARI_ZONE_EAST",
+    "0"
+   ],
+   [
+    48,
+    32,
+    "MAP_SAFARI_ZONE_EAST",
+    "1"
+   ],
+   [
+    48,
+    33,
+    "MAP_SAFARI_ZONE_EAST",
+    "2"
+   ],
+   [
+    30,
+    34,
+    "MAP_SAFARI_ZONE_CENTER",
+    "3"
+   ],
+   [
+    31,
+    34,
+    "MAP_SAFARI_ZONE_CENTER",
+    "4"
+   ],
+   [
+    32,
+    34,
+    "MAP_SAFARI_ZONE_CENTER",
+    "5"
+   ],
+   [
+    43,
+    8,
+    "MAP_SAFARI_ZONE_NORTH_REST_HOUSE",
+    "1"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 33,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SafariZone_North_EventScript_ItemProtein",
+    "condition": "FLAG_HIDE_SAFARI_ZONE_NORTH_PROTEIN",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 28,
+    "y": 9,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SafariZone_North_EventScript_ItemTM47",
+    "condition": "FLAG_HIDE_SAFARI_ZONE_NORTH_TM47",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 29,
+    "y": 17,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SafariZone_North_EventScript_ItemQuickClaw",
+    "condition": "FLAG_HIDE_SAFARI_ZONE_NORTH_QUICK_CLAW",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 13,
+    "y": 27,
+    "event": "SafariZone_North_EventScript_TrainerTips1",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 1,
+    "type": "sign",
+    "x": 23,
+    "y": 31,
+    "event": "SafariZone_North_EventScript_AreaSign",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 2,
+    "type": "sign",
+    "x": 29,
+    "y": 32,
+    "event": "SafariZone_North_EventScript_TrainerTips2",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 3,
+    "type": "sign",
+    "x": 34,
+    "y": 28,
+    "event": "SafariZone_North_EventScript_TrainerTips3",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 4,
+    "type": "sign",
+    "x": 44,
+    "y": 9,
+    "event": "SafariZone_North_EventScript_RestHouseSign",
+    "item": null,
+    "condition": null
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "SafariZone_West",
+  "id": "MAP_SAFARI_ZONE_WEST",
+  "layoutId": "LAYOUT_SAFARI_ZONE_WEST",
+  "sourceBlob": "0933c13fb1a42e21a7d5cfb5c8dadf9e744be99d",
+  "mapType": "MAP_TYPE_ROUTE",
+  "region": "MAPSEC_KANTO_SAFARI_ZONE",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 48,
+  "height": 36,
+  "layoutFile": "data/layouts/SafariZone_West/map.bin",
+  "tilesets": [
+   "gTileset_General",
+   "gTileset_FuchsiaCity"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    30,
+    5,
+    "MAP_SAFARI_ZONE_NORTH",
+    "0"
+   ],
+   [
+    31,
+    5,
+    "MAP_SAFARI_ZONE_NORTH",
+    "1"
+   ],
+   [
+    32,
+    5,
+    "MAP_SAFARI_ZONE_NORTH",
+    "2"
+   ],
+   [
+    37,
+    5,
+    "MAP_SAFARI_ZONE_NORTH",
+    "3"
+   ],
+   [
+    38,
+    5,
+    "MAP_SAFARI_ZONE_NORTH",
+    "4"
+   ],
+   [
+    39,
+    5,
+    "MAP_SAFARI_ZONE_NORTH",
+    "5"
+   ],
+   [
+    40,
+    26,
+    "MAP_SAFARI_ZONE_CENTER",
+    "6"
+   ],
+   [
+    40,
+    27,
+    "MAP_SAFARI_ZONE_CENTER",
+    "7"
+   ],
+   [
+    40,
+    28,
+    "MAP_SAFARI_ZONE_CENTER",
+    "8"
+   ],
+   [
+    12,
+    7,
+    "MAP_SAFARI_ZONE_SECRET_HOUSE",
+    "1"
+   ],
+   [
+    19,
+    18,
+    "MAP_SAFARI_ZONE_WEST_REST_HOUSE",
+    "1"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 28,
+    "y": 14,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SafariZone_West_EventScript_ItemGoldTeeth",
+    "condition": "FLAG_HIDE_SAFARI_ZONE_WEST_GOLD_TEETH",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 17,
+    "y": 13,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SafariZone_West_EventScript_ItemTM32",
+    "condition": "FLAG_HIDE_SAFARI_ZONE_WEST_TM32",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 16,
+    "y": 27,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SafariZone_West_EventScript_ItemMaxPotion",
+    "condition": "FLAG_HIDE_SAFARI_ZONE_WEST_MAX_POTION",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ITEM_BALL",
+    "x": 27,
+    "y": 24,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SafariZone_West_EventScript_ItemMaxRevive",
+    "condition": "FLAG_HIDE_SAFARI_ZONE_WEST_MAX_REVIVE",
+    "clone": null
+   }
+  ],
+  "background": [
+   {
+    "i": 0,
+    "type": "sign",
+    "x": 27,
+    "y": 9,
+    "event": "SafariZone_West_EventScript_LostTeethNotice",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 1,
+    "type": "sign",
+    "x": 36,
+    "y": 10,
+    "event": "SafariZone_West_EventScript_TrainerTips",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 2,
+    "type": "sign",
+    "x": 35,
+    "y": 26,
+    "event": "SafariZone_West_EventScript_AreaSign",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 3,
+    "type": "sign",
+    "x": 22,
+    "y": 19,
+    "event": "SafariZone_West_EventScript_RestHouseSign",
+    "item": null,
+    "condition": null
+   },
+   {
+    "i": 4,
+    "type": "hidden_item",
+    "x": 13,
+    "y": 11,
+    "event": null,
+    "item": "ITEM_REVIVE",
+    "condition": "FLAG_HIDDEN_ITEM_SAFARI_ZONE_WEST_REVIVE"
+   }
+  ],
+  "triggers": []
+ },
+ {
+  "name": "SafariZone_Center_RestHouse",
+  "id": "MAP_SAFARI_ZONE_CENTER_REST_HOUSE",
+  "layoutId": "LAYOUT_SAFARI_ZONE_REST_HOUSE",
+  "sourceBlob": "1bf350eb9ecfcfaac9d0819187c2be3653067a11",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_KANTO_SAFARI_ZONE",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 13,
+  "height": 11,
+  "layoutFile": "data/layouts/SafariZone_RestHouse/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_SafariZoneBuilding"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    3,
+    9,
+    "MAP_SAFARI_ZONE_CENTER",
+    "12"
+   ],
+   [
+    4,
+    9,
+    "MAP_SAFARI_ZONE_CENTER",
+    "12"
+   ],
+   [
+    5,
+    9,
+    "MAP_SAFARI_ZONE_CENTER",
+    "12"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SCIENTIST",
+    "x": 3,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SafariZone_Center_RestHouse_EventScript_Scientist",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_WOMAN_1",
+    "x": 7,
+    "y": 3,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SafariZone_Center_RestHouse_EventScript_Sara",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "SafariZone_East_RestHouse",
+  "id": "MAP_SAFARI_ZONE_EAST_REST_HOUSE",
+  "layoutId": "LAYOUT_SAFARI_ZONE_REST_HOUSE",
+  "sourceBlob": "a9682a68e1c3835fda22beb74c7b7ec4de187a1d",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_KANTO_SAFARI_ZONE",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 13,
+  "height": 11,
+  "layoutFile": "data/layouts/SafariZone_RestHouse/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_SafariZoneBuilding"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    3,
+    9,
+    "MAP_SAFARI_ZONE_EAST",
+    "6"
+   ],
+   [
+    4,
+    9,
+    "MAP_SAFARI_ZONE_EAST",
+    "6"
+   ],
+   [
+    5,
+    9,
+    "MAP_SAFARI_ZONE_EAST",
+    "6"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SCIENTIST",
+    "x": 3,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SafariZone_East_RestHouse_EventScript_Scientist",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_ROCKER",
+    "x": 6,
+    "y": 3,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SafariZone_East_RestHouse_EventScript_Rocker",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_BALDING_MAN",
+    "x": 7,
+    "y": 3,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SafariZone_East_RestHouse_EventScript_BaldingMan",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ },
+ {
+  "name": "SafariZone_North_RestHouse",
+  "id": "MAP_SAFARI_ZONE_NORTH_REST_HOUSE",
+  "layoutId": "LAYOUT_SAFARI_ZONE_REST_HOUSE",
+  "sourceBlob": "2a55ff569d9bef306acabf4e987c87f06c577a20",
+  "mapType": "MAP_TYPE_INDOOR",
+  "region": "MAPSEC_KANTO_SAFARI_ZONE",
+  "floor": 0,
+  "requiresFlash": false,
+  "width": 13,
+  "height": 11,
+  "layoutFile": "data/layouts/SafariZone_RestHouse/map.bin",
+  "tilesets": [
+   "gTileset_Building",
+   "gTileset_SafariZoneBuilding"
+  ],
+  "connections": [],
+  "warps": [
+   [
+    3,
+    9,
+    "MAP_SAFARI_ZONE_NORTH",
+    "12"
+   ],
+   [
+    4,
+    9,
+    "MAP_SAFARI_ZONE_NORTH",
+    "12"
+   ],
+   [
+    5,
+    9,
+    "MAP_SAFARI_ZONE_NORTH",
+    "12"
+   ]
+  ],
+  "objects": [
+   {
+    "i": 0,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_GENTLEMAN",
+    "x": 3,
+    "y": 4,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SafariZone_North_RestHouse_EventScript_Gentleman",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 1,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_SCIENTIST",
+    "x": 7,
+    "y": 5,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SafariZone_North_RestHouse_EventScript_Scientist",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 2,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_FISHER",
+    "x": 6,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SafariZone_North_RestHouse_EventScript_Fisher",
+    "condition": "0",
+    "clone": null
+   },
+   {
+    "i": 3,
+    "type": "object",
+    "gfx": "OBJ_EVENT_GFX_BALDING_MAN",
+    "x": 11,
+    "y": 2,
+    "localId": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "event": "SafariZone_North_RestHouse_EventScript_BaldingMan",
+    "condition": "0",
+    "clone": null
+   }
+  ],
+  "background": [],
+  "triggers": []
+ }
+]
