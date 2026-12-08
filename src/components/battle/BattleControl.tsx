@@ -784,7 +784,7 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
     roll:step === 'roll_accuracy' ? action?.roll ? undefined : {...precision,jumpFly:jumpFly === '' ? undefined : jumpFly === 'yes'} : fixedDamage != null ? undefined : {
       ...damageInput,successes:calculatedPool === 0 ? 0 : damageInput.successes,situational,beforeDefense:beforeDefense === '' ? undefined : Number(beforeDefense),
     },
-    effectOverride:effect === '' ? undefined : effect === 'immune' ? effect : Number(effect),
+    effectOverride:action?.move?.typelessManeuver || effect === '' ? undefined : effect === 'immune' ? effect : Number(effect),
   });
   const [opposition,setOpposition] = useState<Record<string,string>>({});
   const [resistAttribute,setResistAttribute] = useState('str');
@@ -929,8 +929,8 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
                 <label className="block text-xs">Modificatore del Master
                   <input type="number" min={-50} max={50} className={masterField} disabled={Boolean(ladder)} value={ladder?.modifiers.situational ?? situational} onChange={(e) => setSituational(Number(e.target.value))} />
                 </label>
-                <label className="block text-xs">Efficacia<select className={masterField} value={effect} onChange={(e) => setEffect(e.target.value)}>
-                  <option value="">Dai tipi del bersaglio</option><option value="immune">Immune</option>{[-2,-1,0,1,2].map((item) => <option key={item}>{item}</option>)}</select></label>
+                {action?.move?.typelessManeuver ? <p className="text-xs">Efficacia: neutra (manovra senza tipo).</p> : <label className="block text-xs">Efficacia<select className={masterField} value={effect} onChange={(e) => setEffect(e.target.value)}>
+                  <option value="">Dai tipi del bersaglio</option><option value="immune">Immune</option>{[-2,-1,0,1,2].map((item) => <option key={item}>{item}</option>)}</select></label>}
               </details>
               {abilityDice > 0 && beforeDefense !== '' && <p className="text-xs text-cyan-300">Tecnico · +{abilityDice}d6</p>}
               {calculatedPool !== null && (stab > 0 || critical > 0) && <p className="text-xs text-cyan-300">
