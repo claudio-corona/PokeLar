@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import ts from 'typescript';
+import { stripTypeScriptTypes } from 'node:module';
 const source=fs.readFileSync(new URL('../src/services/campaignContext.ts',import.meta.url),'utf8');
-const out=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022}}).outputText;
+const out=stripTypeScriptTypes(source,{mode:'transform'});
 const {CampaignRequestContext,StaleCampaignResponse}=await import('data:text/javascript;base64,'+Buffer.from(out).toString('base64'));
 const a={campaignId:'master',role:'trainer',status:'active',revision:'0:0:0',trainerId:'1'};
 const b={...a,campaignId:'b'.repeat(32),trainerId:'2'};
