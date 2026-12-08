@@ -127,3 +127,6 @@ R00 accettata per sviluppo, CI13 10/10 e ripristino contenuto identico dopo fixt
 
 ## CAM — priorità creazione (8 dicembre)
 [Decisione e stato CAM-E8](CAM_CREATION_PRIORITY_2026-12-08.md): copia modelli tra campagne rimossa dal perimetro corrente su richiesta del committente, creazione vuota prioritaria; H14 intra-campagna invariato. Gate di attivazione invariati.
+
+## CAM-D/E — revisione pacchetti e gate
+[Revisione chiusura tecnica D/E (8 dicembre)](CAM_DE_CLOSURE_REVIEW_2026-12-08.md): evidenze CI, modello campagna semplice, residui per macro e condizioni per l'avanzamento. Non è autorizzazione al rilascio.
