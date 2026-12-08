@@ -411,3 +411,31 @@ resolve($s);
 $action=pokelar_battle_stage_move_roll($pdo,1,$s,['pendingId'=>'skill','roll'=>result()],'roll_accuracy');
 expect($action['roll']['pool']===$skill['pool']+2,'Helping a Skill adds dice to precisely that roll');
 echo "PASS V6 runtime profiles and targeted maneuver, healing, timing, field, evolution and sacrifice scenarios\n";
+
+
+// COM22–24: natural context is independent from live terrain and its visibility.
+$s=fresh();
+$s['environment']=['v6'=>['mountain-rock','electric','mountain-rock','unknown'],'v6Night'=>true];
+$view=pokelar_battle_v6_environment_view($s,false);
+expect($view['allowedV6']===['mountain-rock']&&$view['activeTerrainV6']===null&&$view['v6Night'],'COM22 legacy terrain not activated, natural subset preserved');
+expect(!isset($view['legacyTerrainV6']),'COM23 legacy data Master only');
+expect(pokelar_battle_v6_environment_view($s,true)['legacyTerrainV6']===['electric'],'COM23 legacy flag retained for reconciliation');
+foreach (['electric'=>'Campo Elettrico','grass'=>'Campo Erboso','fairy'=>'Campo Nebbioso','psychic'=>'Campo Psichico'] as $id=>$name) {
+    pokelar_battle_set_terrain($s,$name,4,'A','u');
+    expect(pokelar_battle_v6_environment_view($s,false)['allowedV6']===['mountain-rock',$id],'COM23 active terrain is sole live source');
+    $s['effects']['managed-terrain']['secret']=true;
+    expect(pokelar_battle_v6_environment_view($s,false)['allowedV6']===['mountain-rock'],'COM23 secret terrain not offered');
+    expect(pokelar_battle_v6_environment_view($s,true)['activeTerrainV6']===$id,'COM23 Master sees secret terrain');
+    $s['effects']['managed-terrain']['secret']=false;
+    $s['terrainSuppressed']=true;
+    expect(pokelar_battle_v6_environment_view($s,false)['activeTerrainV6']===null,'COM23 suppressed terrain unavailable');
+    unset($s['terrainSuppressed']);
+}
+unset($s['effects']['managed-terrain']);
+expect(pokelar_battle_v6_environment_view($s,false)['allowedV6']===['mountain-rock'],'COM23 removal clears live option');
+$all=pokelar_battle_v6_environment_view($s,true)['variantsV6'];
+expect(count($all)===15&&count(pokelar_battle_v6_natural_ids(array_keys($all)))===11,'COM22/24 all variants from canonical move rules');
+$row=['name'=>'Test'];
+pokelar_battle_setup_settings($row,$s,'draft',['environmentsV6'=>['forest-poison']]);
+expect($s['environment']['v6']===['forest-poison']&&$s['environment']['legacyTerrainV6']===['electric'],'COM22 save preserves legacy flags without enabling them');
+echo "PASS R01.7a COM22–24 canonical environments, legacy, terrain visibility and suppression\n";
