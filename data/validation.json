@@ -234,5 +234,25 @@
     "pythonValidatorExecuted": false,
     "stagingExportExecuted": false,
     "notes": "Local checkout unavailable; the data audit is not a Python/runtime test."
+  },
+  "imageCatalogReview": {
+    "checkedBy": "JS cross-file readback audit",
+    "assertions": 1591,
+    "coverage": 253,
+    "uniqueLayouts": 180,
+    "sharedLayoutGroups": 15,
+    "statusCounts": {
+      "dimension_match_pending_visual": 83,
+      "variant_specific_source_required": 1,
+      "crop_required": 4,
+      "alignment_required": 54,
+      "sheet_or_specific_source_required": 82,
+      "shared_layout_pending_visual": 29
+    },
+    "preferredCandidateCount": 170,
+    "actualImagesDownloaded": 0,
+    "geometryVerified": 0,
+    "pythonDownloaderRunOnLiveSources": false,
+    "blocker": "Container DNS unavailable; direct sample download failed. Source metadata only. No rights or visual approval asserted."
   }
 }
