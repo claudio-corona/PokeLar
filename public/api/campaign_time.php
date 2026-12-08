@@ -261,12 +261,14 @@ function pokelar_campaign_change(PDO $pdo,array $body,bool $feed=false,?string $
 
 function pokelar_campaign_permanent(PDO $pdo,array &$row,bool $pokemon,array $effect): void
 {
+    $scope=$row['campaign_id']??null;$where=$scope!==null?' AND campaign_id=?':'';$args=$scope!==null?[$scope]:[];
     $owner=$pokemon ? (int)$row['trainer_id'] : (int)$row['id'];
     $trainer=$row;
     if ($pokemon) {
-        $q=$pdo->prepare('SELECT * FROM trainers WHERE id=? FOR UPDATE');
-        $q->execute([$owner]);
+        $q=$pdo->prepare('SELECT * FROM trainers WHERE id=?'.$where.' FOR UPDATE');
+        $q->execute([$owner,...$args]);
         $trainer=$q->fetch();
+        if(!$trainer)throw new DomainException('Allenatore non disponibile.');
     }
     $species=$pokemon ? pokelar_progression_species($pdo,(int)$row['species_id']) : [];
     $payload=pokelar_progression_payload($pdo,$trainer,$pokemon ? $row : null,$species,false);
@@ -276,12 +278,12 @@ function pokelar_campaign_permanent(PDO $pdo,array &$row,bool $pokemon,array $ef
     $bucket=in_array($effect['stat'],POKELAR_SOCIAL,true) ? 'social' : 'attributes';
     $traits=pokelar_apply_distribution($state,$payload['values'],$payload['limits'],$rank,
         [$bucket=>[$effect['stat']=>$effect['amount']]],false,$pokemon);
-    pokelar_write_traits($pdo,$owner,$pokemon ? $row : null,$traits);
+    pokelar_write_traits($pdo,$owner,$pokemon ? $row : null,$traits,$scope);
     $table=$pokemon ? 'trainer_pokemon' : 'trainers';
-    $pdo->prepare("UPDATE $table SET progression_json=? WHERE id=?")->execute([json_encode($state,JSON_THROW_ON_ERROR),$row['id']]);
+    $pdo->prepare("UPDATE $table SET progression_json=? WHERE id=?".$where)->execute([json_encode($state,JSON_THROW_ON_ERROR),$row['id'],...$args]);
     // Subsequent effects must see the newly saved base.
-    $q=$pdo->prepare("SELECT * FROM $table WHERE id=?");
-    $q->execute([$row['id']]);
+    $q=$pdo->prepare("SELECT * FROM $table WHERE id=?".$where);
+    $q->execute([$row['id'],...$args]);
     $row=$q->fetch();
 }
 

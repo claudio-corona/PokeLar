@@ -613,6 +613,26 @@ def run(tmp, stack):
     assert req('/trainers/me',actor='other',extra_headers=bheaders)[1]['trainer']==before_b
     assert 30 in {m['dbId'] for m in req('/admin/trainers/3',actor='master',extra_headers=headers)[1]['trainer']['members']}
     print('CAM-D7-A3b: scoped trainer and Pokemon vitals, roster movement, gift, held release and historical receipt preservation PASS',flush=True)
+    # Ordinary progression remains one service, no cross-scope or cross-role award.
+    req('/progression/pokemon/93',status=404,extra_headers=headers)
+    req('/progression/pokemon/30',status=403,extra_headers=headers)
+    req('/progression/trainer/2',actor='master',status=404,extra_headers=headers)
+    p=req('/progression/pokemon/30',actor='master',extra_headers=headers)[1]['progression']
+    assert 'technicalMoves' not in p and 'megaForms' not in p and 'evolution' in p['unavailableDomains']
+    old=p['points']
+    award={'action':'award','points':5,'reason':'Fixture local award','requestId':'cam-a3-award-001'}
+    req('/progression/pokemon/30',award,status=403,extra_headers=headers)
+    req('/progression/pokemon/93',award,actor='master',status=404,extra_headers=headers)
+    req('/progression/pokemon/30',award,actor='master',extra_headers=headers)
+    assert req('/progression/pokemon/30',actor='master',extra_headers=headers)[1]['progression']['points']==old+5
+    assert req('/progression/pokemon/30',award,actor='master',extra_headers=headers)[1]['alreadySaved']
+    req('/progression/pokemon/30',{**award,'points':6},actor='master',status=409,extra_headers=headers)
+    req('/progression/pokemon/30',{'action':'bonds','happiness':3,'loyalty':4,'requestId':'cam-a3-bonds-001'},actor='master',extra_headers=headers)
+    assert sql('SELECT happiness,loyalty FROM trainer_pokemon WHERE id=30')=='3\t4'
+    req('/progression/pokemon/30',{'action':'technical'},actor='master',status=503,extra_headers=headers)
+    assert req('/progression/rules',extra_headers=headers)[1]['ok']
+    assert req('/trainers/me',actor='other',extra_headers=bheaders)[1]['trainer']==before_b
+    print('CAM-D7-A3c: scoped progression read, master-only award and bonds, actor/payload replay and foreign denial PASS',flush=True)
     req('/com/messages',{'recipientTrainerId':2,'message':'fixture'},status=400,extra_headers=headers)
     sql("UPDATE campaign_memberships SET status='revoked',revision=revision+1 WHERE campaign_id='master' AND campaign_role='trainer'")
     req('/auth/me',status=404,extra_headers=headers)

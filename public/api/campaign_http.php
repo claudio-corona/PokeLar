@@ -184,6 +184,20 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
         }catch(DomainException $e){pokelar_json(in_array($e->getCode(),[400,404,409],true)?$e->getCode():409,['ok'=>false,'error'=>$e->getMessage()]);}
         pokelar_json(200,$result);
     }
+    if($method==='GET'&&$route==='/progression/rules'){
+        $result=pokelar_cam_http_read($pdo,$claims,'read',fn($ctx)=>['ok'=>true,'defenseMode'=>pokelar_defense_mode($pdo,$ctx['campaignId']),
+            'ranks'=>POKELAR_RANKS,'trainerAgeBonuses'=>POKELAR_TRAINER_AGE_BONUSES,'unavailableDomains'=>['technicalMoves']]);
+        pokelar_json(200,$result);
+    }
+    if(in_array($method,['GET','POST'],true)&&preg_match('~^/progression/(?:(pokemon|trainer)/([1-9][0-9]*)|(me))$~D',$route,$m)){
+        $body=$method==='POST'?pokelar_read_json_body():[];
+        try{
+            $result=pokelar_cam_http_read($pdo,$claims,$method==='POST'?'write':'read',function($ctx)use($pdo,$method,$m,$body,$claims){
+                return pokelar_progression_service($pdo,['id'=>$ctx['userId'],'email'=>$claims['email'],'role'=>$ctx['role'],'trainer_id'=>$ctx['trainerId']],$method,$m,$body,$ctx['campaignId']);
+            });
+        }catch(DomainException $e){pokelar_json(in_array($e->getCode(),[400,403,404,409],true)?$e->getCode():409,['ok'=>false,'error'=>$e->getMessage()]);}
+        pokelar_json(200,$result);
+    }
     if(pokelar_is_pokemon_route($method,$route)){
         $body=$method==='GET'?[]:pokelar_read_json_body();
         try{
