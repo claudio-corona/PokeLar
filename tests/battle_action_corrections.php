@@ -309,3 +309,22 @@ $snap=pokelar_battle_log_type_snapshot($trace,-2,false,null);
 expect(array_column($snap['contributions'],'modifier')===[-1,-1],'COM34 actual dual resistance snapshot');
 expect(!isset(pokelar_battle_log_type_snapshot($trace,1,true,null)['contributions']),'Master override no misleading contributions');
 echo "PASS COM31/35 chart ".$checks." combinations, minimum and snapshot\n";
+
+
+// M6 authorization belongs to a particular trainer, encounter and subject.
+$s=fresh();
+$s['moduleGrants'][1]=['DEX'];
+expect(!pokelar_battle_dex_granted($s,1,'a'),'Generic grant not migrated');
+pokelar_battle_grant_dex($s,1,'a',22);
+expect(pokelar_battle_dex_granted($s,1,'a')&&!pokelar_battle_dex_granted($s,1,'b')&&!pokelar_battle_dex_granted($s,2,'a'),'Exact target and trainer');
+$s['moduleGrants']=[];$s['round']++;
+expect(pokelar_battle_dex_granted($s,1,'a'),'Grant survives round');
+$s['participants']['a']['active']=false;
+expect(!pokelar_battle_dex_granted($s,1,'a'),'Inactive target denied');
+$s['participants']['a']['active']=true;
+expect(pokelar_battle_dex_granted($s,1,'a'),'Same subject returns');
+$s['participants']['a']['pokemonId']=44;
+expect(!pokelar_battle_dex_granted($s,1,'a'),'Replacement identity denied');
+$s['participants']['a']['pokemonId']=22;$s['moduleRules']['DEX']='blocked';
+expect(!pokelar_battle_dex_granted($s,1,'a'),'Blocked policy dominates');
+echo "PASS M6 target/trainer/encounter DEX authorization\n";

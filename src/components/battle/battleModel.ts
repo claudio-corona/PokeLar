@@ -33,7 +33,7 @@ export type BattleAbilitySelectionRow={pokemonId:number;name:string;required:boo
 export type Battle = BattleHeader & { revision: number; events: BattleEvent[]; state: {
   abilitySelection?:BattleAbilitySelectionRow[];abilitySelectionReady?:boolean;conditionCatalog?: Record<string,string>; round: number; fieldItemOptions?: Record<string,{name:string;team:string}>; participants: Combatant[]; effects: FieldEffect[] | Record<string, FieldEffect>; pending: Pending[];
   activeKey: string | null; official?: boolean; sceneEnded?: boolean; allowNormal: boolean; description: string; notes?: string; registerDex?: boolean; location: string; outcome: string;
-  moduleRules: Record<string, string>; awards?: Record<string, number>; moduleGrants?: string[]; reactable?: IncomingAttack[]; inventory?: BorsaItem[];
+  moduleRules: Record<string, string>; awards?: Record<string, number>; moduleGrants?: string[]; dexGrantedTargets?:string[]; dexGrants?:Record<string,Record<string,number>>; reactable?: IncomingAttack[]; inventory?: BorsaItem[];
   roster?: BattleRosterMember[];
   environment?:{v6?:string[];v6Night?:boolean}; maneuverActions?:{id:string;label:string;formula?:string;help?:boolean;targets:string[]}[];
 } };

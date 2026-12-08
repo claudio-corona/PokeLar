@@ -929,12 +929,19 @@ def run(tmp, stack):
         UPDATE battle_encounters SET state_json=JSON_SET(state_json,'$.moduleGrants',JSON_OBJECT('1',JSON_ARRAY('DEX')),'$.registerDex',TRUE) WHERE id={aid};""")
     req('/admin/trainers/1/modules',{'installedSlots':['DEX',None,None],'installableModuleIds':['DEX'],'dexLevel':1},actor='master',method='PUT',extra_headers=headers)
     target=next(k for k,m in json.loads(sql(f'SELECT state_json FROM battle_encounters WHERE id={aid}'))['participants'].items() if m.get('pokemonId')==151)
+    # Legacy module-wide permission is not an authorization for a target.
+    req('/battle/'+str(aid)+'/dex',{'key':target},status=403,extra_headers=headers)
+    sql(f"""UPDATE battle_encounters SET state_json=JSON_SET(state_json,'$.dexGrants',JSON_OBJECT('1',JSON_OBJECT('{target}',151))) WHERE id={aid}""")
     scan=req('/battle/'+str(aid)+'/dex',{'key':target},extra_headers=headers)[1]['dexTarget']
     assert scan['pokemonName']=='A battle subject' and scan['authorizedDexLevel']==1 and 'stats' not in scan['pokemon'] and 'currentHp' not in scan
     req('/battle/'+str(aid)+'/dex',{'key':target},actor='other',status=404,extra_headers=bheaders)
     assert sql("SELECT COUNT(*) FROM dex_scan_logs WHERE campaign_id='master' AND pokemon_name='A battle subject'")=='1'
     assert sql(f"SELECT COUNT(*) FROM dex_scan_logs WHERE campaign_id='{b}' AND pokemon_name='A battle subject'")=='0'
     sql(f"UPDATE battle_encounters SET state_json=JSON_SET(state_json,'$.moduleRules',JSON_OBJECT('DEX','blocked')) WHERE id={aid}")
+    req('/battle/'+str(aid)+'/dex',{'key':target},status=403,extra_headers=headers)
+    sql(f"""UPDATE battle_encounters SET state_json=JSON_SET(state_json,'$.moduleRules',JSON_OBJECT('DEX','approval'),'$.moduleGrants',JSON_OBJECT(),'$.round',2) WHERE id={aid}""")
+    assert req('/battle/'+str(aid)+'/dex',{'key':target},extra_headers=headers)[1]['dexTarget']['pokemonName']=='A battle subject'
+    sql(f"""UPDATE battle_encounters SET state_json=JSON_REMOVE(state_json,'$.dexGrants') WHERE id={aid}""")
     req('/battle/'+str(aid)+'/dex',{'key':target},status=403,extra_headers=headers)
     capture={'pokemonId':153,'trainerId':1,'reserve':True,'happiness':3,'loyalty':2,'pokeballItemId':153}
     req('/battle/capture',capture,status=403,extra_headers=headers)

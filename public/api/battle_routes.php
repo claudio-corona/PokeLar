@@ -647,7 +647,9 @@ function pokelar_battle_projection(PDO $pdo, array $row, bool $master, int $trai
     unset($state['megaRequests'],$state['megaUsed'],$state['megaRestored']);
     unset($state['itemHistory'],$state['itemEmbargo'],$state['teaActions'],$state['heldV5Activations'],$state['heldSoundMoves']);
     if (!$master) {
-        $state['moduleGrants'] = $state['moduleGrants'][$trainer] ?? [];
+        $state['moduleGrants'] = array_values(array_diff($state['moduleGrants'][$trainer] ?? [],['DEX']));
+        $state['dexGrantedTargets']=array_values(array_filter(array_keys($state['dexGrants'][$trainer]??[]),static fn($k)=>pokelar_battle_dex_granted($state,$trainer,(string)$k)));
+        unset($state['dexGrants']);
         unset($state['lastMove'], $state['flinchRound'], $state['combatEffects'], $state['statEffects'], $state['notes'], $state['awards'], $state['will'], $state['recoverableBalls'], $state['conditions'], $state['obedience'], $state['lineupChanges'], $state['healing']);
         unset($state['abilitySelections'],$state['abilityAwaitingEntry'],$state['airLock'],$state['gasTeams'],$state['abilityOverrides'],$state['roundBalls'],$state['battleForms'],$state['heldOverrides'],$state['transformations'],$state['illusions'],$state['illuminatedTeams'],$state['usedBerries'],$state['sceneBattleId']);
         $state['effects'] = array_values(array_map(static function (array $effect): array {
@@ -703,7 +705,7 @@ function pokelar_battle_projection(PDO $pdo, array $row, bool $master, int $trai
         unset($state['maneuverUses'],$state['v6Wishes'],$state['v6Actions'],$state['moveTypeChanges'],$state['moveSoundLocks'],
             $state['catalogMoveRounds'],$state['catalogDelayedConditions'],$state['firstPokemonRound'],$state['closeout'],$state['closeoutFaints'],$state['closeoutField'],$state['closeoutDelayed']);
         $state['pending'] = array_values(array_map(static function (array $action): array {
-            unset($action['damageByTarget'], $action['responsesByTarget'], $action['clashDamageApplied'], $action['damageLadder'], $action['shields']);
+            unset($action['damageByTarget'], $action['responsesByTarget'], $action['clashDamageApplied'], $action['damageLadder'], $action['shields'],$action['dexIdentity']);
             return $action;
         }, array_filter($state['pending'] ?? [], static fn(array $action) => $action['trainerId'] === $trainer)));
         $bundle = pokelar_fetch_trainer_bundle($pdo, $trainer, includeMegaSummary:false);
@@ -943,6 +945,7 @@ function pokelar_battle_finish_encounter(PDO $pdo,array &$state,int $id,array $b
     pokelar_battle_lock_closeout_owners($pdo,$state,$scope);
     foreach ($state['participants'] as $member) pokelar_battle_closeout_end_fury($pdo,$state,$member);
     $exhausted = pokelar_battle_end_mega($pdo,$state);
+    unset($state['dexGrants']);
     $state['outcome'] = pokelar_battle_text($body['outcome'] ?? '',1000);
     $state['sceneEnded'] = ($body['endScene'] ?? true) === true;
     if ($state['sceneEnded']) {
@@ -1359,7 +1362,21 @@ function pokelar_battle_execute_command(PDO $pdo,array &$row,array &$state,array
                 $rule = $body['rule'] ?? '';
                 if (!$module || !in_array($rule,['free','action','check','approval','blocked'],true)) throw new DomainException('Regola modulo non valida.');
                 $state['moduleRules'][$module] = $rule;
+                if($module==='DEX'&&$rule==='blocked'){
+                    unset($state['dexGrants']);
+                    foreach($state['pending'] as $pid=>$p)if(($p['module']??null)==='DEX')unset($state['pending'][$pid]);
+                }
                 $entry['label'] = 'Autorizzazione modulo aggiornata';
+                break;
+            case 'dex_revoke':
+                if(!$master||!in_array($status,['active','paused'],true))throw new DomainException('Revoca DEX non disponibile.',403);
+                $owner=pokelar_battle_int($body['trainerId']??null,1,PHP_INT_MAX);
+                $targetKey=pokelar_battle_text($body['targetKey']??'',50);
+                if(!isset($state['dexGrants'][$owner][$targetKey]))throw new DomainException('Autorizzazione DEX non disponibile.');
+                unset($state['dexGrants'][$owner][$targetKey]);
+                if(empty($state['dexGrants'][$owner]))unset($state['dexGrants'][$owner]);
+                foreach($state['pending'] as $pid=>$p)if(($p['module']??null)==='DEX'&&($p['trainerId']??null)===$owner&&($p['targets'][0]??null)===$targetKey)unset($state['pending'][$pid]);
+                $entry['label']='Autorizzazione DEX revocata';$entry['trainerId']=$owner;
                 break;
             case 'release_grapple':
                 if (!$master && ($participant['trainerId'] ?? null)!==$trainer) throw new DomainException('Non puoi liberare questa presa.');
@@ -2013,13 +2030,21 @@ function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $p
         $rollInput['formula'] = $derived[1];
     }
     if ($struggle) $label='Scontro';
-    $module = null;
+    $module = null;$dexIdentity=null;$dexPolicy=null;
     if ($kind === 'module') {
         $module = strtoupper(pokelar_battle_text($body['module'] ?? '',32));
         if (!$module || pokelar_equipped_module_level($pdo,$owner,$module)<1 ||
             ($state['moduleRules'][$module] ?? 'approval') === 'blocked') throw new DomainException('Modulo non disponibile.');
         $label .= ' · '.$module;
-        if (in_array($state['moduleRules'][$module] ?? 'approval',['free','action'],true)) {
+        if($module==='DEX'){
+            if(count($targets)!==1||($dexIdentity=pokelar_battle_dex_identity($state,$targets[0]))===null)
+                throw new DomainException('Indica un solo Pokémon attivo da scansionare.');
+            $dexPolicy=$state['moduleRules']['DEX']??'approval';
+            if(pokelar_battle_dex_granted($state,$owner,$targets[0]))
+                throw new DomainException('Scansione già autorizzata per questo bersaglio.');
+            foreach($state['pending'] as $p)if(($p['module']??null)==='DEX'&&($p['trainerId']??null)===$owner&&($p['targets'][0]??null)===$targets[0])
+                throw new DomainException('Autorizzazione DEX già in attesa.');
+        }elseif (in_array($state['moduleRules'][$module] ?? 'approval',['free','action'],true)) {
             $state['moduleGrants'][$owner] = array_values(array_unique([...($state['moduleGrants'][$owner] ?? []),$module]));
         }
     }
@@ -2032,6 +2057,10 @@ function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $p
     }
     $actionKey = $participant['key'];
     $actionCharges=null;
+    if($module==='DEX'&&$dexPolicy==='action'){
+        $actionCharges=[['key'=>$participant['key'],'cost'=>1]];
+        pokelar_battle_assert_charges($pdo,$battleId,$state,$actionCharges);
+    }
     if($kind==='command'){
         if(!empty($body['reactionTo']))throw new DomainException('Il comando non è una reazione.');
         $actionCharges=pokelar_battle_command_charges($state,$participant);
@@ -2457,6 +2486,10 @@ function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $p
     if ($kind==='move' && isset($state['ambush']) && $reactionTo===null) $state['ambush']['used']=true;
     if (in_array($kind,['move','evade','clash','specialClash'],true)) $state['combatEffects'][$participant['key']]['actedRound'] = $state['round'];
     pokelar_battle_action_will_cost($pdo,$state,$participant,$kind);
+    if($module==='DEX'&&$dexPolicy==='free'){
+        pokelar_battle_grant_dex($state,$owner,$targets[0],$dexIdentity);
+        return ['kind'=>'submit','label'=>$label,'trainerId'=>$owner,'key'=>$participant['key'],'public'=>false];
+    }
     $state['pending'][$request] = ['id'=>$request,'key'=>$participant['key'],'actionKey'=>$actionKey,'actionOpportunity'=>$state['turnSequence'] ?? 0,'trainerId'=>$owner,
         'kind'=>$kind,'label'=>$label,'note'=>pokelar_battle_text($body['note'] ?? '',500),'targets'=>$targets,
         'roll'=>$roll,'move'=>$move,'chargeRelease'=>$chargeRelease && !$chargePreparation,'chargePreparation'=>$chargePreparation,'chargeActions'=>$chargeActions,'consumeCharge'=>$chargeState && in_array($kind,['clash','specialClash'],true),'skipCharge'=>$skipCharge,'module'=>$module,'inventoryId'=>$inventory,'medicineRoll'=>in_array($medicine['kind'] ?? '', ['potion','full'],true),'heldBerry'=>$heldBerry,'quantity'=>$quantity,'reactionTo'=>$reactionTo, 'reactionRoot'=>$reactionTo===null ? null : pokelar_battle_reaction_root($state,$reactionTo), 'reactionRule'=>$reactionRule, 'originalTargets'=>$targets, 'captureBall'=>$kind === 'capture' ? $item['item_name'] : null];
@@ -2469,6 +2502,7 @@ function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $p
         $state['pending'][$partner]['move']['closeoutSynchronized']=true;
         $state['pending'][$request]['move']['closeoutSynchronized']=true;
     }
+    if($dexIdentity!==null){$state['pending'][$request]['dexIdentity']=$dexIdentity;$state['pending'][$request]['dexPolicy']=$dexPolicy;}
     if($actionCharges!==null)$state['pending'][$request]['actionCharges']=$actionCharges;
     if($rangeGrant!==null&&in_array($rangeGrant,$targets,true))$state['pending'][$request]['manualRangeGrant']=$rangeGrant;
     if ($deferredSkill!==null) $state['pending'][$request]['deferredSkill']=$deferredSkill;
@@ -3165,6 +3199,14 @@ function pokelar_battle_resolve_action(PDO $pdo, array &$state, array $body, str
                 throw new DomainException('Difficoltà della cura cambiata. Annulla e ripresenta la richiesta.');
         }
     }
+    if(($pending['module']??null)==='DEX'&&$decision==='confirm'){
+        $owner=(int)$pending['trainerId'];$dexKey=$pending['targets'][0]??'';
+        if(!is_int($pending['dexIdentity']??null)||$pending['dexIdentity']!==pokelar_battle_dex_identity($state,$dexKey)||
+            ($pending['dexPolicy']??null)!==($state['moduleRules']['DEX']??'approval')||!pokelar_equipped_module_level($pdo,$owner,'DEX')||
+            ($pending['dexPolicy']??null)==='blocked')throw new DomainException('Autorizzazione DEX cambiata: annulla e ripresenta.');
+        if($pending['dexPolicy']==='check'&&empty($pending['roll']['passed']))throw new DomainException('La prova DEX non è riuscita.');
+        if(isset($pending['actionCharges'])){$budget=$state;unset($budget['pending'][$id]);pokelar_battle_assert_charges($pdo,$battleId,$budget,$pending['actionCharges']);}
+    }
     $coverRoll=null;$coverRef=null;
     if(in_array($pending['kind']??'',['search_cover','reach_cover'],true)&&$decision!=='cancel'){
         $member=$state['participants'][$pending['key']]??[];
@@ -3725,6 +3767,11 @@ function pokelar_battle_resolve_action(PDO $pdo, array &$state, array $body, str
     }
     if (!empty($pending['module']) && ($state['moduleRules'][$pending['module']] ?? 'approval') !== 'blocked') {
         $owner = $pending['trainerId'];
+        if($pending['module']==='DEX'){
+            pokelar_battle_grant_dex($state,(int)$owner,$pending['targets'][0],$pending['dexIdentity']);
+            $entry['details']['effectMessages'][]='Scansione DEX autorizzata per il bersaglio fino a fine lotta o revoca.';
+            return $entry;
+        }
         $state['moduleGrants'][$owner] = array_values(array_unique([...($state['moduleGrants'][$owner] ?? []),$pending['module']]));
     }
 
@@ -4401,21 +4448,35 @@ function pokelar_battle_clash_impact(PDO $pdo, array &$state, array $source, arr
     return ['damage'=>$damage,'applied'=>$applied,'effects'=>$effects];
 }
 
+// M6: one authorization is bound to the encounter, trainer and actual
+// Pokemon identity. Old generic grants are deliberately not upgraded.
+function pokelar_battle_dex_identity(array $state,string $key):?int{
+    $p=$state['participants'][$key]??[];
+    return !empty($p['active'])&&is_int($p['pokemonId']??null)&&$p['pokemonId']>0?$p['pokemonId']:null;
+}
+function pokelar_battle_dex_granted(array $state,int $trainer,string $key):bool{
+    $id=pokelar_battle_dex_identity($state,$key);
+    return $id!==null&&($state['moduleRules']['DEX']??'approval')!=='blocked'&&($state['dexGrants'][$trainer][$key]??null)===$id;
+}
+function pokelar_battle_grant_dex(array &$state,int $trainer,string $key,int $identity):void{
+    if($trainer<1||$identity!==pokelar_battle_dex_identity($state,$key)||($state['moduleRules']['DEX']??'approval')==='blocked')
+        throw new DomainException('Bersaglio DEX non disponibile.',403);
+    $state['dexGrants'][$trainer][$key]=$identity;
+}
 function pokelar_battle_dex_service(PDO $pdo,array $actor,int $battleId,array $body,?string $scope=null):array{
     if(!$pdo->inTransaction())throw new LogicException('Battle DEX requires transaction');
     $trainer = (int) ($actor['trainer_id'] ?? 0);
-    $level = pokelar_equipped_module_level($pdo,$trainer,'DEX',$scope);
     $query = $pdo->prepare("SELECT b.state_json FROM battle_encounters b JOIN battle_memberships m ON m.battle_id=b.id
-        WHERE b.id=? AND m.trainer_id=? AND b.status='active'".($scope!==null?' AND b.campaign_id=? FOR UPDATE':''));
+        WHERE b.id=? AND m.trainer_id=? AND b.status='active'".($scope!==null?' AND b.campaign_id=?':'').' FOR UPDATE');
     $query->execute([$battleId,$trainer,...($scope!==null?[$scope]:[])]);
     $json=$query->fetchColumn();
     if($scope!==null&&$json===false)throw new DomainException('Combattimento non disponibile.',404);
     $state = pokelar_json_decode_array($json ?: null);
     if($scope!==null)pokelar_cam_battle_roster_guard($pdo,$scope,$state,$battleId);
+    $level = pokelar_equipped_module_level($pdo,$trainer,'DEX',$scope);
     $targetKey = pokelar_battle_text($body['key'] ?? '',50);
     $participant = $state['participants'][$targetKey] ?? null;
-    if (!$level || !$participant || !$participant['active'] || !$participant['pokemonId'] ||
-        !in_array('DEX',$state['moduleGrants'][$trainer] ?? [],true) || ($state['moduleRules']['DEX'] ?? '') === 'blocked') {
+    if (!$level || !pokelar_battle_dex_granted($state,$trainer,$targetKey)) {
         throw new DomainException('Scansione di combattimento non autorizzata.',403);
     }
     if($scope!==null){

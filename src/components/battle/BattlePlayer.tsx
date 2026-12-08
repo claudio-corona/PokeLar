@@ -128,13 +128,13 @@ export function BattlePlayer({ battle, installed, onModule, suspended }: { battl
             {mode==='check' && <RollEditor roll={roll} onChange={setRoll} willReroll={selected.will?.roundMode === 'reroll'} allowWill={Boolean(selected.will)} />}
             {module && <button className={tacticalButton} type="button"
               disabled={busy || (module==='DEX' && !target) || (mode==='check' && !isRollReady(roll, selected.will?.roundMode === 'reroll'))} onClick={async () => {
-                const granted = battle.state.moduleGrants?.includes(module);
+                const granted = module==='DEX'?battle.state.dexGrantedTargets?.includes(target):battle.state.moduleGrants?.includes(module);
                 if (granted) { setPanel(undefined); onModule(module,target); return; }
                 if (await execute('submit',{key:selected.key,kind:'module',module,targets:target ? [target] : [],roll:mode==='check' ? roll : undefined})) {
-                  if (mode==='free' || mode==='action') { setPanel(undefined); onModule(module,target); }
+                  if (mode==='free' || (mode==='action'&&module!=='DEX')) { setPanel(undefined); onModule(module,target); }
                   else setMessage('Richiesta inviata. Attendi l’autorizzazione del Master.');
                 }
-              }}>{(battle.state.moduleGrants?.includes(module) || mode==='free' || mode==='action') ? 'Apri modulo' : 'Chiedi autorizzazione'}</button>}
+              }}>{((module==='DEX'?battle.state.dexGrantedTargets?.includes(target):battle.state.moduleGrants?.includes(module)) || mode==='free' || (mode==='action'&&module!=='DEX')) ? 'Apri modulo' : 'Chiedi autorizzazione'}</button>}
           </div>
       </div>}
       {error && <p role="alert" className="rounded bg-rose-950 p-2 text-sm text-rose-200">{error}</p>}

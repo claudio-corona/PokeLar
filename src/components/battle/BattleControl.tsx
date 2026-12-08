@@ -351,6 +351,13 @@ function BattleSettings({ battle, run, busy }: { battle: Battle; run: Run; busy:
       </select></label>
     </div>
     <button className={tacticalButton} type="button" disabled={busy} onClick={() => void run('module_rules',{module,rule})}>Salva regola modulo</button>
+    {module==='DEX'&&['active','paused'].includes(battle.status)&&<div className="space-y-1">
+      <p className="text-xs">Autorizzazioni DEX valide per l’incontro</p>
+      {Object.entries(battle.state.dexGrants??{}).flatMap(([owner,targets])=>Object.keys(targets).map(key=><div key={owner+':'+key} className="flex flex-wrap items-center gap-1 text-xs">
+        <span>{battle.state.participants.find(p=>String(p.trainerId)===owner&&!p.pokemonId)?.name??('PG '+owner)} → {battle.state.participants.find(p=>p.key===key)?.name??'Bersaglio non disponibile'}</span>
+        <button className={tacticalButton} disabled={busy} type="button" onClick={()=>void run('dex_revoke',{trainerId:Number(owner),targetKey:key})}>Revoca</button>
+      </div>))}
+    </div>}
   </details>;
 }
 
