@@ -293,8 +293,8 @@ def run(tmp, stack):
         VALUES(90,'location_image','cam-b.png','image/png',{len(PNG)},'locations/90.png','{b}','campaign');
         INSERT INTO locations(id,slug,name,map_image_url,is_published,is_secret,campaign_id)
         VALUES(90,'cam-b-only','Synthetic B location','/api/media/asset/90',1,0,'{b}');
-        INSERT INTO com_messages(id,channel,sender_name,message,recipient_trainer_id,campaign_id)
-        VALUES(90,'CAM fixture','Fixture base','Synthetic B message',2,'{b}');
+        INSERT INTO com_messages(id,channel,sender_name,message,recipient_trainer_id,campaign_id,recipient_has_read)
+        VALUES(90,'CAM fixture','Fixture base','Synthetic B message',2,'{b}',0);
         INSERT INTO campaign_memberships(campaign_id,user_id,campaign_role,status,trainer_id)
         SELECT 'master',id,'trainer','active',1 FROM app_users WHERE email='player@fixture.test';
         INSERT INTO campaign_memberships(campaign_id,user_id,campaign_role,status)
@@ -315,8 +315,8 @@ def run(tmp, stack):
         ('platform@fixture.test','fixture-google-platform','master','active','admin');""")
     sql(f"""INSERT INTO campaign_memberships(campaign_id,user_id,campaign_role,status)
         SELECT '{b}',id,'master','active' FROM app_users WHERE email='master-b@fixture.test';
-        INSERT INTO com_messages(id,channel,sender_name,message,recipient_trainer_id,campaign_id)
-        VALUES(91,'CAM fixture','Fixture base','Synthetic A message',1,'master');
+        INSERT INTO com_messages(id,channel,sender_name,message,recipient_trainer_id,campaign_id,recipient_has_read)
+        VALUES(91,'CAM fixture','Fixture base','Synthetic A message',1,'master',0);
         UPDATE items SET scope_kind='official',scope_namespace='G',campaign_id=NULL WHERE is_custom=0;""")
     tokens['old']=tokens['player']
     for actor in ('player','other','master','master-b','platform'):
