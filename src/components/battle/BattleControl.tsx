@@ -807,7 +807,7 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
       ? member.team!==actingCombatant?.team : action.targets.includes(member.key))) : [];
   const resolve = (decision: string) => run('resolve',{pendingId:action?.id,key:source,label,note,targetKey:target,
     opposition:Object.fromEntries(opponents.map(member=>[member.key,opposition[member.key]==='pass' ? 'pass' :
-      opposition[member.key]==='digital' ? {mode:'digital'} : opposition[member.key] ? {mode:'successes',successes:Number(opposition[member.key]),attribute:resistAttribute} : undefined])),
+      opposition[member.key]==='digital' ? {mode:'digital',attribute:resistAttribute} : opposition[member.key] ? {mode:'successes',successes:Number(opposition[member.key]),attribute:resistAttribute} : undefined])),
     lethalWounds:lethalWounds==='' ? undefined : Number(lethalWounds),fleeOutcome,v6Target,v6Amount:Number(v6Amount),v6Condition,v6Allies,v6SacrificeRoll:v6==='lunar-dance' ? sacrificeRoll : undefined,
     fieldChoices,recycleEvent,recycleTarget:recycleTarget || undefined,repeatRecycle,teaToken,teaQuantities,manualBerry,throwOnFailure,lostItemOnField,switcherChoice,switcherDecoyException,public:publicEvent,countsAction:counts,consume,reserve,activateHealing:sacrifice ? confirmSacrifice : activateHealing,absorbHealing,counterAbsorbHealing,contactDice,counterContactDice,holdBackDamage,skipAdditionalEffects,drainTarget,applyOblivious:field?.oblivious && applyOblivious,captureDefended,captureBroken,capturePool,captureDifficulty,captureNight,captureCave,captureWeightKg,captureEscape,captureEscapePool,captureEscapeDifficulty,
     captureRoll:needsSeal ? sealRoll : undefined,
