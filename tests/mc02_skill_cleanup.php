@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/../public/api/bootstrap.php';
+require_once __DIR__.'/../public/api/db_ops.php';
 require_once __DIR__.'/../public/api/progression.php';
 function mc02_check(bool $ok,string $label):void {if(!$ok)throw new RuntimeException($label);}
 function mc02_refuses(callable $fn):void {try{$fn();}catch(DomainException){return;}throw new RuntimeException('Expected refusal');}

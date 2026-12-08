@@ -129,6 +129,7 @@ export function UseInventoryItem({ item, pokemon, saved, beforeUse }: { item: Bo
   const pending = useRef(false);
   const attempt = useRef({intent:'', key:''});
   const rare=item.useProfile?.rule==='rareCandy';
+  if (item.useProfile?.effects?.some(effect=>effect.type==='happiness')) return <p className="text-xs text-amber-200">Utilizzo sospeso · profilo storico da riconciliare dal Master.</p>;
   const profile = rare ? {target:'pokemon',effects:[]} : item.medicine ? {target:item.medicine.target,effects:[]} : item.useProfile;
   if (!profile || !item.dbId || item.equipmentKind === 'trainerMega' || item.equipmentKind === 'megaStone') return null;
   if ((item.availableQuantity ?? item.quantity) < 1) return <p className="text-xs text-slate-400">Tutti gli esemplari sono assegnati.</p>;
@@ -262,7 +263,7 @@ export function ItemEffectDetails({ heldEffects = [], profile, berryRule, specia
       {profile.effects.map((effect,index) => <p key={index}>
         {effect.type === 'manual' ? 'Gestito dal Master' : labels[effect.type]}
         {effect.stat && ' · ' + traits[effect.stat]}{effect.condition && ' · ' + conditions[effect.condition]}
-        {effect.amount != null && ' · ' + effect.amount}
+        {effect.type!=='happiness' && effect.amount != null && ' · ' + effect.amount}
         {Boolean(effect.delayHours) && ` · dopo ${effect.delayHours} ore`}{Boolean(effect.durationHours) && ` · per ${effect.durationHours} ore`}
         {effect.requiresRest && ' · richiede riposo'}{effect.outsideBattleOnly && ' · fuori lotta'}{effect.requireConscious && ' · destinatario cosciente'}
         {effect.normalDamageOnly && ' · solo danni normali'}{effect.respectAttributeLimit && ' · entro il limite dell’attributo'}

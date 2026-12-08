@@ -61,7 +61,7 @@ function pokelar_item_profile_core(mixed $profile): ?array
 function pokelar_item_profile(mixed $profile): ?array
 {
     if ($profile===null) return null;
-    pokelar_mc08_assert_profile($profile);
+    if (pokelar_mc08_legacy_profile($profile)) throw new DomainException('Profilo storico con Felicità percentuale: riconcilia esplicitamente gli effetti.',422);
     if (($profile['rule'] ?? null)==='rareCandy') {
         $expected=['target'=>'pokemon','rule'=>'rareCandy','choose'=>'one_attribute_or_trait','amount'=>1,
             'duration'=>'permanent','replacePrevious'=>true,'allowBeyondLimit'=>true,'stackWithVitamins'=>true,'progressionCost'=>0];

@@ -1145,7 +1145,10 @@ function pokelar_admin_roster_service(PDO $pdo,array $actor,string $method,strin
             $social[$key] = $social[$key] ?? $social[$short] ?? $rawStats[$short] ?? 1;
         }
         $body['socialStats'] = $social;
-        try {pokelar_assert_pokemon_skill_input($body['skills'] ?? []);}
+        try {
+            pokelar_assert_pokemon_skill_input($body['skills'] ?? []);
+            if (array_key_exists('happiness',$body)) $body['happiness']=pokelar_mc08_happiness($body['happiness']);
+        }
         catch (DomainException $error) {
             if ($scope!==null) throw $error;
             return [400,['ok'=>false,'error'=>$error->getMessage()]];
@@ -1342,6 +1345,10 @@ function pokelar_admin_roster_service(PDO $pdo,array $actor,string $method,strin
                 return [409,['ok'=>false,'error'=>'Per la Megaevoluzione usa i controlli del Battle Organizer.']];
             }
             $row = array_replace($row,$current);
+            if (array_key_exists('happiness',$body)) {
+                try {$body['happiness']=pokelar_mc08_happiness($body['happiness']);}
+                catch (DomainException $error) {if ($scope!==null) throw $error;return [400,['ok'=>false,'error'=>$error->getMessage()]];}
+            }
             if (array_key_exists('skills',$body)) {
                 try {
                     pokelar_assert_pokemon_skill_cleanup_ready($row);
