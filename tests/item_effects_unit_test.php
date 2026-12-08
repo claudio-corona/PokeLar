@@ -18,3 +18,16 @@ foreach ([['type'=>'bogus'],['type'=>'healing','amount'=>-2],['type'=>'will','am
     throw new RuntimeException('Profilo invalido accettato.');
 }
 echo "Validazione profili OK\n";
+
+
+// MC08: keep legacy rows readable for the Master, never accept or apply them.
+$legacy=['target'=>'pokemon','effects'=>[['type'=>'healing','amount'=>2],['type'=>'happiness','amount'=>20]]];
+if (!pokelar_mc08_legacy_profile($legacy)) throw new RuntimeException('Legacy profile not detected.');
+if (pokelar_item_use_profile(['use_profile_json'=>json_encode($legacy)])!==$legacy) throw new RuntimeException('Legacy profile lost during read.');
+foreach ([static fn()=>pokelar_item_profile($legacy),static fn()=>pokelar_mc08_assert_profile($legacy)] as $attempt) {
+    try {$attempt();} catch (DomainException) {continue;}
+    throw new RuntimeException('Legacy profile allowed.');
+}
+$points=['target'=>'pokemon','effects'=>[['type'=>'happinessScore','amount'=>1]]];
+if (pokelar_item_profile($points)!==$points||pokelar_mc08_legacy_profile($points)) throw new RuntimeException('Canonical happiness score changed.');
+echo "PASS MC08 legacy detection, whole profile refusal and canonical happiness score\n";

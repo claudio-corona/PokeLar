@@ -58,14 +58,14 @@ export function MasterQuickContent({data,onOpen}:{data:MasterRecordData;onOpen:(
     {(t.publicNotes||t.masterNotes)&&<Section title="Note della scheda">{t.publicNotes&&<p className="whitespace-pre-wrap text-sm">{t.publicNotes}</p>}{t.masterNotes&&<p className="whitespace-pre-wrap text-sm text-amber-200">Master · {t.masterNotes}</p>}</Section>}
   </div>;
 }
-export function MasterQuickView({record,load,onClose,onOpen,favorite,onFavorite}:{record:MasterRecordRef;load:MasterRecordLoader;onClose:()=>void;onOpen:(r:MasterRecordRef)=>void;favorite:boolean;onFavorite:()=>void}){
+export function MasterQuickView({record,load,onClose,onOpen,favorite,onFavorite}:{record:MasterRecordRef;load:MasterRecordLoader;onClose:()=>void;onOpen:(r:MasterRecordRef)=>void;favorite?:boolean;onFavorite?:()=>void}){
   const [data,setData]=useState<MasterRecordData>();
   const [error,setError]=useState(''),[revision,setRevision]=useState(0);
   useEffect(()=>{let alive=true;setData(undefined);setError('');void load(record).then(value=>{if(alive)setData(value);}).catch(()=>{if(alive)setError('Scheda non disponibile o accesso non consentito.');});return()=>{alive=false;};},[record.kind,record.id,load,revision]);
   return <SilphDialog icon={Eye} title={data?recordName(data):'Scheda rapida'} subtitle="Consultazione Master · non modifica la scheda" onClose={onClose}>
     <div className="flex flex-wrap gap-2">
       <button type="button" className={silphMasterAction} onClick={()=>setRevision(n=>n+1)}>Aggiorna</button>
-      <button type="button" className={silphMasterAction} aria-pressed={favorite} disabled={!data&&!favorite} onClick={onFavorite}><Star size={14}/>{favorite?'Rimuovi preferito':'Aggiungi preferito'}</button>
+      {onFavorite&&<button type="button" className={silphMasterAction} aria-pressed={favorite} disabled={!data&&!favorite} onClick={onFavorite}><Star size={14}/>{favorite?'Rimuovi preferito':'Aggiungi preferito'}</button>}
     </div>
     {error?<p role="alert" className="text-xs text-amber-200">{error}</p>:data?<MasterQuickContent data={data} onOpen={onOpen}/>:<p role="status" className="text-xs">Caricamento…</p>}
   </SilphDialog>;

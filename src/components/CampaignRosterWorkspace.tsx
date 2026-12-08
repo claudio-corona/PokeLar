@@ -1,15 +1,22 @@
-import {useEffect,useRef,useState} from 'react';
+import {useCallback,useEffect,useRef,useState} from 'react';
 import type {BoundCampaignClient,Membership} from '../services/campaignSession';
-import type {AdminTrainerListRow,CloudTrainerBundle,TrainerStatus} from '../types/pokelar';
+import type {AdminTrainerListRow,CloudTrainerBundle,TrainerStatus,PokemonMember} from '../types/pokelar';
 import {CompactTable,EditorTabs,FieldGroup} from './MasterRecordFields';
 import {TrainerFields,trainerDefaults,type TrainerCreationRules} from './MasterTrainerFields';
 import {silphAction,silphSecondary} from './silphTheme';
 import {MasterPokemonAutoFields} from './MasterPokemonFields';
+import {MasterQuickView,pokemonSpecies,type MasterRecordRef,type MasterRecordLoader} from './MasterQuickView';
 
 // Use the canonical trainer APIs and shared field editor. Do not mount
 // legacy auth/cache/polling, battle, distribution or progression widgets.
 export default function CampaignRosterWorkspace({client,membership,onRosterChanged}:{client:BoundCampaignClient;membership:Membership;onRosterChanged:()=>void}){
   const master=membership.role==='master',readOnly=membership.status==='archived';
+  const [quick,setQuick]=useState<MasterRecordRef>();
+  const loadQuick:MasterRecordLoader=useCallback(async record=>{
+    if(!master)throw new Error('Accesso non disponibile');
+    if(record.kind==='trainer')return {kind:'trainer',bundle:(await client.scoped<{trainer:CloudTrainerBundle}>('/api/admin/trainers/'+record.id)).trainer};
+    return {kind:'pokemon',pokemon:(await client.scoped<{pokemon:PokemonMember}>('/api/admin/pokemon/'+record.id)).pokemon};
+  },[client,master]);
   const [open,setOpen]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const [rows,setRows]=useState<AdminTrainerListRow[]>([]),[bundle,setBundle]=useState<CloudTrainerBundle|null>(null);
   const [form,setForm]=useState<TrainerStatus|null>(null),[tab,setTab]=useState('Generali');
@@ -73,7 +80,7 @@ export default function CampaignRosterWorkspace({client,membership,onRosterChang
       {error&&<p role="alert" className="text-sm text-rose-300">{error}</p>}
       {busy&&<p role="status" className="text-xs">Caricamento…</p>}
       {master&&<CompactTable headings={['Nome','Tipo','TRNR','']}>
-        {rows.map(t=><tr key={t.id}><td className="p-2 break-words">{t.name}</td><td className="p-2">{t.trainer_type}</td><td className="p-2 break-words">{t.trnr_code}</td><td className="p-2"><button className={silphSecondary} disabled={busy} onClick={()=>void run(async()=>{
+        {rows.map(t=><tr key={t.id}><td className="p-2 break-words"><button type="button" className="text-cyan-200 text-left hover:underline" onClick={()=>setQuick({kind:'trainer',id:Number(t.id)})}>{t.name}</button></td><td className="p-2">{t.trainer_type}</td><td className="p-2 break-words">{t.trnr_code}</td><td className="p-2"><button className={silphSecondary} disabled={busy} onClick={()=>void run(async()=>{
           setForm(null);setPokemonDraft(null);setBundle(null);const res=await client.scoped<{trainer:CloudTrainerBundle}>('/api/admin/trainers/'+t.id);
           if(alive.current)setBundle(res.trainer);
         })}>Apri</button></td></tr>)}
@@ -93,7 +100,7 @@ export default function CampaignRosterWorkspace({client,membership,onRosterChang
           {master&&bundle.trainerStatus.masterNotes&&<p className="text-sm whitespace-pre-wrap break-words">{bundle.trainerStatus.masterNotes}</p>}
         </FieldGroup>
         <FieldGroup title="Squadra e riserva">
-          {bundle.members.map(p=><p key={p.dbId??p.id} className="text-sm break-words">{p.name} · {p.isReserve?'Riserva':'Squadra'} · PS {p.hpCurrent}/{p.hpMax}</p>)}
+          {bundle.members.map(p=><p key={p.dbId??p.id} className="text-sm break-words">{master&&p.dbId?<button type="button" className="text-cyan-200 hover:underline" onClick={()=>setQuick({kind:'pokemon',id:Number(p.dbId)})}>{p.name}</button>:p.name} · {pokemonSpecies(p)} · {p.isReserve?'Riserva':'Squadra'} · PS {p.hpCurrent}/{p.hpMax}</p>)}
           {!bundle.members.length&&<p className="text-xs">Nessun Pokémon</p>}
           {master&&!readOnly&&!pokemonDraft&&<button className={silphSecondary} disabled={busy} onClick={()=>setPokemonDraft({name:'',rank:'Starter'})}>Genera Pokémon</button>}
           {pokemonDraft&&master&&!readOnly&&<form onSubmit={event=>{event.preventDefault();createPokemon();}} className="space-y-2">
@@ -108,5 +115,6 @@ export default function CampaignRosterWorkspace({client,membership,onRosterChang
         </FieldGroup>
       </div>}
     </>}
+    {master&&quick&&<MasterQuickView record={quick} load={loadQuick} onOpen={setQuick} onClose={()=>setQuick(undefined)}/>}
   </section>;
 }
