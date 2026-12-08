@@ -152,6 +152,38 @@ expect(pokelar_battle_count_pending_actions(['pending'=>[['kind'=>'held','key'=>
 echo "PASS costo, azione pendente e risolta, annullamento, Medicina, manovre e limite\n";
 
 $pdo->exec('DELETE FROM battle_events');
+$state=fresh();
+$command=['kind'=>'command','targets'=>[],'note'=>'Ordine al Pokémon'];
+for($i=0;$i<5;$i++)event_log($state,['kind'=>'resolve','key'=>'t','decision'=>'confirm','countsAction'=>true]);
+pokelar_battle_submit($pdo,1,$state,$state['participants']['t'],['trainer_id'=>1],true,$command,'free-command');
+expect($state['pending']['free-command']['actionCharges']===[]&&pokelar_battle_accuracy_minimum($pdo,1,$state,'t')===6,'E01 comando gratuito a budget esaurito');
+$ev=finish($state,'free-command',['countsAction'=>true]);
+expect(!$ev['countsAction']&&$ev['actionCharges']===[],'Il client non può addebitare un comando gratuito');
+$state['participants']['t']['inArena']=true;$state['activeKey']='t';
+refuses(fn()=>pokelar_battle_submit($pdo,1,$state,$state['participants']['t'],['trainer_id'=>1],true,$command,'full-command'),'E03 budget esaurito');
+$pdo->exec('DELETE FROM battle_events');
+pokelar_battle_submit($pdo,1,$state,$state['participants']['t'],['trainer_id'=>1],true,$command,'paid-command');
+expect(pokelar_battle_accuracy_minimum($pdo,1,$state,'t')===2,'Prenotazione comando in mischia');
+$ev=finish($state,'paid-command',['countsAction'=>false]);
+expect($ev['countsAction']&&$ev['actionCharges']===[['key'=>'t','cost'=>1]],'E02 comando pagato anche con checkbox falsa');
+$state['activeKey']='p';
+refuses(fn()=>pokelar_battle_submit($pdo,1,$state,$state['participants']['t'],['trainer_id'=>1],true,$command,'wrong-turn-command'),'Comando in mischia fuori turno');
+$pdo->exec('DELETE FROM battle_events');
+$state=fresh();
+expect(pokelar_battle_deploy_quote($state,$state['participants']['t'])===[],'Prima operazione gratuita');
+$state['lineupChanges'][1]=1;
+$state['pending']['first']=['id'=>'first','kind'=>'deploy','trainerId'=>1,'key'=>'t','lineupOperations'=>1,'actionCharges'=>[]];
+$charges=pokelar_battle_deploy_quote($state,$state['participants']['t']);
+expect($charges===[['key'=>'t','cost'=>1]],'E19 ultima operazione gratuita prenotata una volta');
+expect(pokelar_battle_deploy_quote($state,$state['participants']['t'],false)===[],'Quota dopo risoluzione o cancellazione da ricalcolare');
+$state['pending']['first']['lineupOperations']=null;
+refuses(fn()=>pokelar_battle_deploy_quote($state,$state['participants']['t']),'Formazione legacy in attesa non combinabile');
+$state['pending']=[];
+$state['participants']['t']['inArena']=true;$state['activeKey']='t';
+expect(pokelar_battle_deploy_quote($state,$state['participants']['t'])===[['key'=>'t','cost'=>1]],'Schieramento in mischia paga anche a quota inutilizzata');
+echo "PASS R01.2b comandi E01-E03 e quotazione schieramento E19 (pura)\n";
+
+$pdo->exec('DELETE FROM battle_events');
 $state = fresh();
 hp(11,0);
 $card = pokelar_battle_card($pdo,$state,11);

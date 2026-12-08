@@ -261,7 +261,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
     {id:'maneuvers',label:'Manovre',icon:Footprints,actions:maneuvers.filter(([id]) => battle.status === 'draft' ?
       ['ambush','stabilize-an-ally'].includes(id) : !['ambush','struggle'].includes(id)).map(([id,label]) => [id,label])},
     {id:'trainer',label:'Allenatore',icon:UserRound,actions:combatant.pokemon ? [['switch','Cambio Pokémon'],['withdraw','Ritiro']] :
-      [['command','Comando'],['capture','Cattura'],['switch','Cambio Pokémon'],['withdraw','Ritiro'],['skill','Skill']]},
+      [['command',combatant.inArena?'Comando · 1 azione':'Comando gratuito',combatant.inArena?(!ownsTurn?'Attendi il turno dell’Allenatore.':minimumAccuracy>5?'Cinque azioni del round esaurite.':undefined):undefined],['capture','Cattura'],['switch','Cambio Pokémon'],['withdraw','Ritiro'],['skill','Skill']]},
     {id:'other',label:'Altro',icon:Ellipsis,actions:[['other','Altra azione'],...(onModules ? [['modules','Moduli Silph'] as Choice] : [])]},
   ];
   const visibleCategories = categories.filter(group => initialReaction ? group.id === 'defense' : battle.status === 'draft' ? group.id === 'maneuvers' : group.actions.length > 0);
