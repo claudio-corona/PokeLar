@@ -1,1 +1,5179 @@
-[{"id":"character:prof_oak","name":"Professor Oak","roleCandidate":"professore","appearances":["PalletTown:object:2","IndigoPlateau_Exterior:object:1","PokemonLeague_ChampionsRoom:object:1","PokemonLeague_HallOfFame:object:0","PalletTown_ProfessorOaksLab:object:3"],"active":false,"reviewRequired":true},{"id":"character:blue","name":"Blu","roleCandidate":"PNG","appearances":["CeruleanCity:object:7","IndigoPlateau_Exterior:object:0","Route22:object:0","SSAnne_2F_Corridor:object:0","SilphCo_7F:object:0","PokemonLeague_ChampionsRoom:object:0","PokemonTower_2F:object:0","PalletTown_ProfessorOaksLab:object:7"],"active":false,"reviewRequired":true},{"id":"character:bill","name":"Bill","roleCandidate":"PNG","appearances":["CinnabarIsland:object:2","CinnabarIsland_PokemonCenter_1F:object:6","Route25_SeaCottage:object:0"],"active":false,"reviewRequired":true},{"id":"character:giovanni","name":"Giovanni","roleCandidate":"capopalestra","appearances":["RocketHideout_B4F:object:0","SilphCo_11F:object:2","ViridianCity_Gym:object:7"],"active":false,"reviewRequired":true},{"id":"character:lorelei","name":"Lorelei","roleCandidate":"Superquattro","appearances":["PokemonLeague_LoreleisRoom:object:0"],"active":false,"reviewRequired":true},{"id":"character:bruno","name":"Bruno","roleCandidate":"Superquattro","appearances":["PokemonLeague_BrunosRoom:object:0"],"active":false,"reviewRequired":true},{"id":"character:agatha","name":"Agatha","roleCandidate":"Superquattro","appearances":["PokemonLeague_AgathasRoom:object:0"],"active":false,"reviewRequired":true},{"id":"character:lance","name":"Lance","roleCandidate":"Superquattro","appearances":["PokemonLeague_LancesRoom:object:0"],"active":false,"reviewRequired":true},{"id":"character:mr_fuji","name":"Mr. Fuji","roleCandidate":"PNG","appearances":["PokemonTower_7F:object:0","LavenderTown_VolunteerPokemonHouse:object:0"],"active":false,"reviewRequired":true},{"id":"character:daisy","name":"Daisy","roleCandidate":"PNG","appearances":["PalletTown_RivalsHouse:object:0"],"active":false,"reviewRequired":true},{"id":"character:brock","name":"Brock","roleCandidate":"capopalestra","appearances":["PewterCity_Gym:object:0"],"active":false,"reviewRequired":true},{"id":"character:misty","name":"Misty","roleCandidate":"capopalestra","appearances":["CeruleanCity_Gym:object:2"],"active":false,"reviewRequired":true},{"id":"character:lt_surge","name":"Lt. Surge","roleCandidate":"capopalestra","appearances":["VermilionCity_Gym:object:0"],"active":false,"reviewRequired":true},{"id":"character:erika","name":"Erika","roleCandidate":"capopalestra","appearances":["CeladonCity_Gym:object:6"],"active":false,"reviewRequired":true},{"id":"character:koga","name":"Koga","roleCandidate":"capopalestra","appearances":["FuchsiaCity_Gym:object:6"],"active":false,"reviewRequired":true},{"id":"character:blaine","name":"Blaine","roleCandidate":"capopalestra","appearances":["CinnabarIsland_Gym:object:7"],"active":false,"reviewRequired":true},{"id":"character:sabrina","name":"Sabrina","roleCandidate":"capopalestra","appearances":["SaffronCity_Gym:object:6"],"active":false,"reviewRequired":true}]
+[
+  {
+    "id": "character:prof_oak",
+    "name": "Professor Oak",
+    "roleCandidate": "professore",
+    "appearances": [
+      "PalletTown:object:2",
+      "IndigoPlateau_Exterior:object:1",
+      "PokemonLeague_ChampionsRoom:object:1",
+      "PokemonLeague_HallOfFame:object:0",
+      "PalletTown_ProfessorOaksLab:object:3"
+    ],
+    "active": false,
+    "reviewRequired": true
+  },
+  {
+    "id": "character:blue",
+    "name": "Blu",
+    "roleCandidate": "PNG",
+    "appearances": [
+      "CeruleanCity:object:7",
+      "IndigoPlateau_Exterior:object:0",
+      "Route22:object:0",
+      "SSAnne_2F_Corridor:object:0",
+      "SilphCo_7F:object:0",
+      "PokemonLeague_ChampionsRoom:object:0",
+      "PokemonTower_2F:object:0",
+      "PalletTown_ProfessorOaksLab:object:7"
+    ],
+    "active": false,
+    "reviewRequired": true
+  },
+  {
+    "id": "character:bill",
+    "name": "Bill",
+    "roleCandidate": "PNG",
+    "appearances": [
+      "CinnabarIsland:object:2",
+      "CinnabarIsland_PokemonCenter_1F:object:6",
+      "Route25_SeaCottage:object:0",
+      "Route25_SeaCottage:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true
+  },
+  {
+    "id": "character:giovanni",
+    "name": "Giovanni",
+    "roleCandidate": "capopalestra",
+    "appearances": [
+      "RocketHideout_B4F:object:0",
+      "SilphCo_11F:object:2",
+      "ViridianCity_Gym:object:7"
+    ],
+    "active": false,
+    "reviewRequired": true
+  },
+  {
+    "id": "character:lorelei",
+    "name": "Lorelei",
+    "roleCandidate": "Superquattro",
+    "appearances": [
+      "PokemonLeague_LoreleisRoom:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true
+  },
+  {
+    "id": "character:bruno",
+    "name": "Bruno",
+    "roleCandidate": "Superquattro",
+    "appearances": [
+      "PokemonLeague_BrunosRoom:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true
+  },
+  {
+    "id": "character:agatha",
+    "name": "Agatha",
+    "roleCandidate": "Superquattro",
+    "appearances": [
+      "PokemonLeague_AgathasRoom:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true
+  },
+  {
+    "id": "character:lance",
+    "name": "Lance",
+    "roleCandidate": "Superquattro",
+    "appearances": [
+      "PokemonLeague_LancesRoom:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true
+  },
+  {
+    "id": "character:mr_fuji",
+    "name": "Mr. Fuji",
+    "roleCandidate": "PNG",
+    "appearances": [
+      "PokemonTower_7F:object:0",
+      "LavenderTown_VolunteerPokemonHouse:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true
+  },
+  {
+    "id": "character:daisy",
+    "name": "Daisy",
+    "roleCandidate": "PNG",
+    "appearances": [
+      "PalletTown_RivalsHouse:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true
+  },
+  {
+    "id": "character:brock",
+    "name": "Brock",
+    "roleCandidate": "capopalestra",
+    "appearances": [
+      "PewterCity_Gym:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true
+  },
+  {
+    "id": "character:misty",
+    "name": "Misty",
+    "roleCandidate": "capopalestra",
+    "appearances": [
+      "CeruleanCity_Gym:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true
+  },
+  {
+    "id": "character:lt_surge",
+    "name": "Lt. Surge",
+    "roleCandidate": "capopalestra",
+    "appearances": [
+      "VermilionCity_Gym:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true
+  },
+  {
+    "id": "character:erika",
+    "name": "Erika",
+    "roleCandidate": "capopalestra",
+    "appearances": [
+      "CeladonCity_Gym:object:6"
+    ],
+    "active": false,
+    "reviewRequired": true
+  },
+  {
+    "id": "character:koga",
+    "name": "Koga",
+    "roleCandidate": "capopalestra",
+    "appearances": [
+      "FuchsiaCity_Gym:object:6"
+    ],
+    "active": false,
+    "reviewRequired": true
+  },
+  {
+    "id": "character:blaine",
+    "name": "Blaine",
+    "roleCandidate": "capopalestra",
+    "appearances": [
+      "CinnabarIsland_Gym:object:7"
+    ],
+    "active": false,
+    "reviewRequired": true
+  },
+  {
+    "id": "character:sabrina",
+    "name": "Sabrina",
+    "roleCandidate": "capopalestra",
+    "appearances": [
+      "SaffronCity_Gym:object:6"
+    ],
+    "active": false,
+    "reviewRequired": true
+  },
+  {
+    "id": "character:nurse:ViridianCity_PokemonCenter_1F",
+    "name": "Infermiera",
+    "roleCandidate": "personale sanitario",
+    "appearances": [
+      "ViridianCity_PokemonCenter_1F:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "role_not_personal_name",
+    "identityBasis": "distinct source location; do not assume Joy or merge nurses"
+  },
+  {
+    "id": "character:nurse:PewterCity_PokemonCenter_1F",
+    "name": "Infermiera",
+    "roleCandidate": "personale sanitario",
+    "appearances": [
+      "PewterCity_PokemonCenter_1F:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "role_not_personal_name",
+    "identityBasis": "distinct source location; do not assume Joy or merge nurses"
+  },
+  {
+    "id": "character:nurse:CeruleanCity_PokemonCenter_1F",
+    "name": "Infermiera",
+    "roleCandidate": "personale sanitario",
+    "appearances": [
+      "CeruleanCity_PokemonCenter_1F:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "role_not_personal_name",
+    "identityBasis": "distinct source location; do not assume Joy or merge nurses"
+  },
+  {
+    "id": "character:nurse:LavenderTown_PokemonCenter_1F",
+    "name": "Infermiera",
+    "roleCandidate": "personale sanitario",
+    "appearances": [
+      "LavenderTown_PokemonCenter_1F:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "role_not_personal_name",
+    "identityBasis": "distinct source location; do not assume Joy or merge nurses"
+  },
+  {
+    "id": "character:nurse:VermilionCity_PokemonCenter_1F",
+    "name": "Infermiera",
+    "roleCandidate": "personale sanitario",
+    "appearances": [
+      "VermilionCity_PokemonCenter_1F:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "role_not_personal_name",
+    "identityBasis": "distinct source location; do not assume Joy or merge nurses"
+  },
+  {
+    "id": "character:nurse:CeladonCity_PokemonCenter_1F",
+    "name": "Infermiera",
+    "roleCandidate": "personale sanitario",
+    "appearances": [
+      "CeladonCity_PokemonCenter_1F:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "role_not_personal_name",
+    "identityBasis": "distinct source location; do not assume Joy or merge nurses"
+  },
+  {
+    "id": "character:nurse:FuchsiaCity_PokemonCenter_1F",
+    "name": "Infermiera",
+    "roleCandidate": "personale sanitario",
+    "appearances": [
+      "FuchsiaCity_PokemonCenter_1F:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "role_not_personal_name",
+    "identityBasis": "distinct source location; do not assume Joy or merge nurses"
+  },
+  {
+    "id": "character:nurse:CinnabarIsland_PokemonCenter_1F",
+    "name": "Infermiera",
+    "roleCandidate": "personale sanitario",
+    "appearances": [
+      "CinnabarIsland_PokemonCenter_1F:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "role_not_personal_name",
+    "identityBasis": "distinct source location; do not assume Joy or merge nurses"
+  },
+  {
+    "id": "character:nurse:IndigoPlateau_PokemonCenter_1F",
+    "name": "Infermiera",
+    "roleCandidate": "personale sanitario",
+    "appearances": [
+      "IndigoPlateau_PokemonCenter_1F:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "role_not_personal_name",
+    "identityBasis": "distinct source location; do not assume Joy or merge nurses"
+  },
+  {
+    "id": "character:nurse:SaffronCity_PokemonCenter_1F",
+    "name": "Infermiera",
+    "roleCandidate": "personale sanitario",
+    "appearances": [
+      "SaffronCity_PokemonCenter_1F:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "role_not_personal_name",
+    "identityBasis": "distinct source location; do not assume Joy or merge nurses"
+  },
+  {
+    "id": "character:nurse:Route4_PokemonCenter_1F",
+    "name": "Infermiera",
+    "roleCandidate": "personale sanitario",
+    "appearances": [
+      "Route4_PokemonCenter_1F:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "role_not_personal_name",
+    "identityBasis": "distinct source location; do not assume Joy or merge nurses"
+  },
+  {
+    "id": "character:nurse:Route10_PokemonCenter_1F",
+    "name": "Infermiera",
+    "roleCandidate": "personale sanitario",
+    "appearances": [
+      "Route10_PokemonCenter_1F:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "role_not_personal_name",
+    "identityBasis": "distinct source location; do not assume Joy or merge nurses"
+  },
+  {
+    "id": "character:captain_anne",
+    "name": "Capitano della Motonave Anna",
+    "roleCandidate": "capitano",
+    "appearances": [
+      "SSAnne_CaptainsOffice:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "italian_role_or_named_character",
+    "identityBasis": "SSAnne_CaptainsOffice_EventScript_Captain"
+  },
+  {
+    "id": "character:silph_president",
+    "name": "Presidente della Silph S.p.A.",
+    "roleCandidate": "presidente",
+    "appearances": [
+      "SilphCo_11F:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "italian_role_or_named_character",
+    "identityBasis": "SilphCo_11F_EventScript_President"
+  },
+  {
+    "id": "character:player_mom",
+    "name": "Madre del protagonista",
+    "roleCandidate": "familiare",
+    "appearances": [
+      "PalletTown_PlayersHouse_1F:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "italian_role_or_named_character",
+    "identityBasis": "PalletTown_PlayersHouse_1F_EventScript_Mom"
+  },
+  {
+    "id": "character:bike_shopkeeper",
+    "name": "Negoziante di biciclette",
+    "roleCandidate": "negoziante",
+    "appearances": [
+      "CeruleanCity_BikeShop:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "italian_role_or_named_character",
+    "identityBasis": "CeruleanCity_BikeShop_EventScript_Clerk"
+  },
+  {
+    "id": "character:name_rater",
+    "name": "Giudice Onomastico",
+    "roleCandidate": "servizio",
+    "appearances": [
+      "LavenderTown_House2:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "italian_role_or_named_character",
+    "identityBasis": "LavenderTown_House2_EventScript_NameRater"
+  },
+  {
+    "id": "character:fanclub_chairman",
+    "name": "Presidente del Pokémon Fan Club",
+    "roleCandidate": "presidente",
+    "appearances": [
+      "VermilionCity_PokemonFanClub:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "italian_role_or_named_character",
+    "identityBasis": "VermilionCity_PokemonFanClub_EventScript_Chairman"
+  },
+  {
+    "id": "character:safari_warden",
+    "name": "Guardiano della Zona Safari",
+    "roleCandidate": "custode",
+    "appearances": [
+      "FuchsiaCity_WardensHouse:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "italian_role_or_named_character",
+    "identityBasis": "FuchsiaCity_WardensHouse_EventScript_Warden"
+  },
+  {
+    "id": "character:copycat_father",
+    "name": "Padre di Copiona",
+    "roleCandidate": "familiare",
+    "appearances": [
+      "SaffronCity_CopycatsHouse_1F:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "italian_role_or_named_character",
+    "identityBasis": "SaffronCity_CopycatsHouse_1F_EventScript_CopycatsDad"
+  },
+  {
+    "id": "character:copycat_mother",
+    "name": "Madre di Copiona",
+    "roleCandidate": "familiare",
+    "appearances": [
+      "SaffronCity_CopycatsHouse_1F:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "italian_role_or_named_character",
+    "identityBasis": "SaffronCity_CopycatsHouse_1F_EventScript_CopycatsMom"
+  },
+  {
+    "id": "character:copycat",
+    "name": "Copiona",
+    "roleCandidate": "PNG",
+    "appearances": [
+      "SaffronCity_CopycatsHouse_2F:object:3"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "italian_role_or_named_character",
+    "identityBasis": "SaffronCity_CopycatsHouse_2F_EventScript_Copycat"
+  },
+  {
+    "id": "character:mr_psychic",
+    "name": "Sig. Psiche",
+    "roleCandidate": "PNG",
+    "appearances": [
+      "SaffronCity_MrPsychicsHouse:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "italian_role_or_named_character",
+    "identityBasis": "SaffronCity_MrPsychicsHouse_EventScript_MrPsychic"
+  },
+  {
+    "id": "character:magikarp_salesman",
+    "name": "Venditore di Magikarp",
+    "roleCandidate": "mercante",
+    "appearances": [
+      "Route4_PokemonCenter_1F:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "italian_role_or_named_character",
+    "identityBasis": "Route4_PokemonCenter_1F_EventScript_MagikarpSalesman"
+  },
+  {
+    "id": "character:daycare_man",
+    "name": "Proprietario della Pensione Pokémon",
+    "roleCandidate": "custode",
+    "appearances": [
+      "Route5_PokemonDayCare:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "italian_role_or_named_character",
+    "identityBasis": "Route5_PokemonDayCare_EventScript_DaycareMan"
+  },
+  {
+    "id": "character:trainer:Route3:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route3:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Robin",
+    "sourceEvent": "Route3_EventScript_Robin",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route3:object:2",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route3:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "James",
+    "sourceEvent": "Route3_EventScript_James",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route3:object:3",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route3:object:3"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Sally",
+    "sourceEvent": "Route3_EventScript_Sally",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route3:object:4",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route3:object:4"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Greg",
+    "sourceEvent": "Route3_EventScript_Greg",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route3:object:5",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route3:object:5"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Calvin",
+    "sourceEvent": "Route3_EventScript_Calvin",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route3:object:6",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route3:object:6"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Janice",
+    "sourceEvent": "Route3_EventScript_Janice",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route3:object:7",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route3:object:7"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Colton",
+    "sourceEvent": "Route3_EventScript_Colton",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route3:object:8",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route3:object:8"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Ben",
+    "sourceEvent": "Route3_EventScript_Ben",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route4:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route4:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Crissy",
+    "sourceEvent": "Route4_EventScript_Crissy",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route6:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route6:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Keigo",
+    "sourceEvent": "Route6_EventScript_Keigo",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route6:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route6:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Ricky",
+    "sourceEvent": "Route6_EventScript_Ricky",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route6:object:2",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route6:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Nancy",
+    "sourceEvent": "Route6_EventScript_Nancy",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route6:object:3",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route6:object:3"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Elijah",
+    "sourceEvent": "Route6_EventScript_Elijah",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route6:object:4",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route6:object:4"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Isabelle",
+    "sourceEvent": "Route6_EventScript_Isabelle",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route6:object:5",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route6:object:5"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Jeff",
+    "sourceEvent": "Route6_EventScript_Jeff",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route8:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route8:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Julia",
+    "sourceEvent": "Route8_EventScript_Julia",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route8:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route8:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Rich",
+    "sourceEvent": "Route8_EventScript_Rich",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route8:object:2",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route8:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Glenn",
+    "sourceEvent": "Route8_EventScript_Glenn",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route8:object:3",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route8:object:3"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Paige",
+    "sourceEvent": "Route8_EventScript_Paige",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route8:object:4",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route8:object:4"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Leslie",
+    "sourceEvent": "Route8_EventScript_Leslie",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route8:object:5",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route8:object:5"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Andrea",
+    "sourceEvent": "Route8_EventScript_Andrea",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route8:object:6",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route8:object:6"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Megan",
+    "sourceEvent": "Route8_EventScript_Megan",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route8:object:7",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route8:object:7"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Stan",
+    "sourceEvent": "Route8_EventScript_Stan",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route8:object:8",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route8:object:8"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Aidan",
+    "sourceEvent": "Route8_EventScript_Aidan",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route8:object:11",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route8:object:11"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Eli",
+    "sourceEvent": "Route8_EventScript_Eli",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route8:object:12",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route8:object:12"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Anne",
+    "sourceEvent": "Route8_EventScript_Anne",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route8:object:13",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route8:object:13"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Ricardo",
+    "sourceEvent": "Route8_EventScript_Ricardo",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route8:object:14",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route8:object:14"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Jaren",
+    "sourceEvent": "Route8_EventScript_Jaren",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route9:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route9:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Alicia",
+    "sourceEvent": "Route9_EventScript_Alicia",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route9:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route9:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Jeremy",
+    "sourceEvent": "Route9_EventScript_Jeremy",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route9:object:2",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route9:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Alan",
+    "sourceEvent": "Route9_EventScript_Alan",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route9:object:3",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route9:object:3"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Chris",
+    "sourceEvent": "Route9_EventScript_Chris",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route9:object:4",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route9:object:4"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Brent",
+    "sourceEvent": "Route9_EventScript_Brent",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route9:object:5",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route9:object:5"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Conner",
+    "sourceEvent": "Route9_EventScript_Conner",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route9:object:6",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route9:object:6"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Brice",
+    "sourceEvent": "Route9_EventScript_Brice",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route9:object:7",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route9:object:7"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Caitlin",
+    "sourceEvent": "Route9_EventScript_Caitlin",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route9:object:8",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route9:object:8"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Drew",
+    "sourceEvent": "Route9_EventScript_Drew",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route10:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route10:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Carol",
+    "sourceEvent": "Route10_EventScript_Carol",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route10:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route10:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Clark",
+    "sourceEvent": "Route10_EventScript_Clark",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route10:object:2",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route10:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Herman",
+    "sourceEvent": "Route10_EventScript_Herman",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route10:object:3",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route10:object:3"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Trent",
+    "sourceEvent": "Route10_EventScript_Trent",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route10:object:4",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route10:object:4"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Mark",
+    "sourceEvent": "Route10_EventScript_Mark",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route10:object:5",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route10:object:5"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Heidi",
+    "sourceEvent": "Route10_EventScript_Heidi",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route11:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route11:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Eddie",
+    "sourceEvent": "Route11_EventScript_Eddie",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route11:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route11:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Hugo",
+    "sourceEvent": "Route11_EventScript_Hugo",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route11:object:2",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route11:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Dillon",
+    "sourceEvent": "Route11_EventScript_Dillon",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route11:object:3",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route11:object:3"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Dave",
+    "sourceEvent": "Route11_EventScript_Dave",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route11:object:4",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route11:object:4"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Jasper",
+    "sourceEvent": "Route11_EventScript_Jasper",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route11:object:5",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route11:object:5"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Darian",
+    "sourceEvent": "Route11_EventScript_Darian",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route11:object:6",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route11:object:6"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Braxton",
+    "sourceEvent": "Route11_EventScript_Braxton",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route11:object:7",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route11:object:7"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Yasu",
+    "sourceEvent": "Route11_EventScript_Yasu",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route11:object:8",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route11:object:8"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Dirk",
+    "sourceEvent": "Route11_EventScript_Dirk",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route11:object:9",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route11:object:9"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Bernie",
+    "sourceEvent": "Route11_EventScript_Bernie",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route12:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route12:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Ned",
+    "sourceEvent": "Route12_EventScript_Ned",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route12:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route12:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Chip",
+    "sourceEvent": "Route12_EventScript_Chip",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route12:object:2",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route12:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Hank",
+    "sourceEvent": "Route12_EventScript_Hank",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route12:object:3",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route12:object:3"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Elliot",
+    "sourceEvent": "Route12_EventScript_Elliot",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route12:object:5",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route12:object:5"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Luca",
+    "sourceEvent": "Route12_EventScript_Luca",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route12:object:6",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route12:object:6"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Justin",
+    "sourceEvent": "Route12_EventScript_Justin",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route12:object:7",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route12:object:7"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Andrew",
+    "sourceEvent": "Route12_EventScript_Andrew",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route12:object:11",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route12:object:11"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Gia",
+    "sourceEvent": "Route12_EventScript_Gia",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route12:object:12",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route12:object:12"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Jes",
+    "sourceEvent": "Route12_EventScript_Jes",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route13:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route13:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Alma",
+    "sourceEvent": "Route13_EventScript_Alma",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route13:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route13:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Sebastian",
+    "sourceEvent": "Route13_EventScript_Sebastian",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route13:object:2",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route13:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Susie",
+    "sourceEvent": "Route13_EventScript_Susie",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route13:object:3",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route13:object:3"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Sheila",
+    "sourceEvent": "Route13_EventScript_Sheila",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route13:object:4",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route13:object:4"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Lola",
+    "sourceEvent": "Route13_EventScript_Lola",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route13:object:5",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route13:object:5"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Valerie",
+    "sourceEvent": "Route13_EventScript_Valerie",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route13:object:6",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route13:object:6"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Gwen",
+    "sourceEvent": "Route13_EventScript_Gwen",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route13:object:7",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route13:object:7"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Robert",
+    "sourceEvent": "Route13_EventScript_Robert",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route13:object:8",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route13:object:8"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Perry",
+    "sourceEvent": "Route13_EventScript_Perry",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route13:object:9",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route13:object:9"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Jared",
+    "sourceEvent": "Route13_EventScript_Jared",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route14:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route14:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Gerald",
+    "sourceEvent": "Route14_EventScript_Gerald",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route14:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route14:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Donald",
+    "sourceEvent": "Route14_EventScript_Donald",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route14:object:2",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route14:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Beck",
+    "sourceEvent": "Route14_EventScript_Beck",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route14:object:3",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route14:object:3"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Marlon",
+    "sourceEvent": "Route14_EventScript_Marlon",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route14:object:4",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route14:object:4"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Isaac",
+    "sourceEvent": "Route14_EventScript_Isaac",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route14:object:5",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route14:object:5"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Malik",
+    "sourceEvent": "Route14_EventScript_Malik",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route14:object:6",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route14:object:6"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Mitch",
+    "sourceEvent": "Route14_EventScript_Mitch",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route14:object:7",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route14:object:7"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Carter",
+    "sourceEvent": "Route14_EventScript_Carter",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route14:object:8",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route14:object:8"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Lukas",
+    "sourceEvent": "Route14_EventScript_Lukas",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route14:object:9",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route14:object:9"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Benny",
+    "sourceEvent": "Route14_EventScript_Benny",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route14:object:13",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route14:object:13"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Jan",
+    "sourceEvent": "Route14_EventScript_Jan",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route14:object:14",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route14:object:14"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Kiri",
+    "sourceEvent": "Route14_EventScript_Kiri",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route15:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route15:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Yazmin",
+    "sourceEvent": "Route15_EventScript_Yazmin",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route15:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route15:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Edwin",
+    "sourceEvent": "Route15_EventScript_Edwin",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route15:object:2",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route15:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Chester",
+    "sourceEvent": "Route15_EventScript_Chester",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route15:object:3",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route15:object:3"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Kindra",
+    "sourceEvent": "Route15_EventScript_Kindra",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route15:object:4",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route15:object:4"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Olivia",
+    "sourceEvent": "Route15_EventScript_Olivia",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route15:object:5",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route15:object:5"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Alex",
+    "sourceEvent": "Route15_EventScript_Alex",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route15:object:6",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route15:object:6"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Ernest",
+    "sourceEvent": "Route15_EventScript_Ernest",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route15:object:7",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route15:object:7"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Becky",
+    "sourceEvent": "Route15_EventScript_Becky",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route15:object:8",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route15:object:8"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Grace",
+    "sourceEvent": "Route15_EventScript_Grace",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route15:object:9",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route15:object:9"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Celia",
+    "sourceEvent": "Route15_EventScript_Celia",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route15:object:11",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route15:object:11"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Ron",
+    "sourceEvent": "Route15_EventScript_Ron",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route15:object:12",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route15:object:12"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Mya",
+    "sourceEvent": "Route15_EventScript_Mya",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route16:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route16:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Lao",
+    "sourceEvent": "Route16_EventScript_Lao",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route16:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route16:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Koji",
+    "sourceEvent": "Route16_EventScript_Koji",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route16:object:2",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route16:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Luke",
+    "sourceEvent": "Route16_EventScript_Luke",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route16:object:3",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route16:object:3"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Ruben",
+    "sourceEvent": "Route16_EventScript_Ruben",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route16:object:4",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route16:object:4"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Hideo",
+    "sourceEvent": "Route16_EventScript_Hideo",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route16:object:5",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route16:object:5"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Camron",
+    "sourceEvent": "Route16_EventScript_Camron",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route16:object:7",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route16:object:7"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Lea",
+    "sourceEvent": "Route16_EventScript_Lea",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route16:object:8",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route16:object:8"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Jed",
+    "sourceEvent": "Route16_EventScript_Jed",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route17:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route17:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Virgil",
+    "sourceEvent": "Route17_EventScript_Virgil",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route17:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route17:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Isaiah",
+    "sourceEvent": "Route17_EventScript_Isaiah",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route17:object:2",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route17:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Raul",
+    "sourceEvent": "Route17_EventScript_Raul",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route17:object:3",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route17:object:3"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Nikolas",
+    "sourceEvent": "Route17_EventScript_Nikolas",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route17:object:4",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route17:object:4"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Billy",
+    "sourceEvent": "Route17_EventScript_Billy",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route17:object:5",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route17:object:5"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Jamal",
+    "sourceEvent": "Route17_EventScript_Jamal",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route17:object:6",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route17:object:6"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Zeek",
+    "sourceEvent": "Route17_EventScript_Zeek",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route17:object:7",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route17:object:7"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Corey",
+    "sourceEvent": "Route17_EventScript_Corey",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route17:object:8",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route17:object:8"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "William",
+    "sourceEvent": "Route17_EventScript_William",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route17:object:9",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route17:object:9"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Jaxon",
+    "sourceEvent": "Route17_EventScript_Jaxon",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route18:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route18:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Jacob",
+    "sourceEvent": "Route18_EventScript_Jacob",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route18:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route18:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Ramiro",
+    "sourceEvent": "Route18_EventScript_Ramiro",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route18:object:2",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route18:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Wilton",
+    "sourceEvent": "Route18_EventScript_Wilton",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route19:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route19:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Reece",
+    "sourceEvent": "Route19_EventScript_Reece",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route19:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route19:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Richard",
+    "sourceEvent": "Route19_EventScript_Richard",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route19:object:2",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route19:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Tony",
+    "sourceEvent": "Route19_EventScript_Tony",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route19:object:3",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route19:object:3"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Matthew",
+    "sourceEvent": "Route19_EventScript_Matthew",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route19:object:4",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route19:object:4"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Douglas",
+    "sourceEvent": "Route19_EventScript_Douglas",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route19:object:5",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route19:object:5"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "David",
+    "sourceEvent": "Route19_EventScript_David",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route19:object:6",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route19:object:6"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Axle",
+    "sourceEvent": "Route19_EventScript_Axle",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route19:object:7",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route19:object:7"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Alice",
+    "sourceEvent": "Route19_EventScript_Alice",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route19:object:8",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route19:object:8"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Connie",
+    "sourceEvent": "Route19_EventScript_Connie",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route19:object:9",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route19:object:9"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Anya",
+    "sourceEvent": "Route19_EventScript_Anya",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route19:object:10",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route19:object:10"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Lia",
+    "sourceEvent": "Route19_EventScript_Lia",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route19:object:11",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route19:object:11"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Luc",
+    "sourceEvent": "Route19_EventScript_Luc",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route20:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route20:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Melissa",
+    "sourceEvent": "Route20_EventScript_Melissa",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route20:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route20:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Missy",
+    "sourceEvent": "Route20_EventScript_Missy",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route20:object:2",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route20:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Nora",
+    "sourceEvent": "Route20_EventScript_Nora",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route20:object:3",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route20:object:3"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Roger",
+    "sourceEvent": "Route20_EventScript_Roger",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route20:object:4",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route20:object:4"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Dean",
+    "sourceEvent": "Route20_EventScript_Dean",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route20:object:5",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route20:object:5"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Irene",
+    "sourceEvent": "Route20_EventScript_Irene",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route20:object:6",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route20:object:6"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Barry",
+    "sourceEvent": "Route20_EventScript_Barry",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route20:object:7",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route20:object:7"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Darrin",
+    "sourceEvent": "Route20_EventScript_Darrin",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route20:object:8",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route20:object:8"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Shirley",
+    "sourceEvent": "Route20_EventScript_Shirley",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route20:object:9",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route20:object:9"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Tiffany",
+    "sourceEvent": "Route20_EventScript_Tiffany",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route21_North:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route21_North:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Ronald",
+    "sourceEvent": "Route21_North_EventScript_Ronald",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route21_North:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route21_North:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Wade",
+    "sourceEvent": "Route21_North_EventScript_Wade",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route21_North:object:2",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route21_North:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Spencer",
+    "sourceEvent": "Route21_North_EventScript_Spencer",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route21_North:object:3",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route21_North:object:3"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Lil",
+    "sourceEvent": "Route21_North_EventScript_Lil",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route21_North:object:4",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route21_North:object:4"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Ian",
+    "sourceEvent": "Route21_North_EventScript_Ian",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route21_South:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route21_South:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Claude",
+    "sourceEvent": "Route21_South_EventScript_Claude",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route21_South:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route21_South:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Nolan",
+    "sourceEvent": "Route21_South_EventScript_Nolan",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route21_South:object:2",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route21_South:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Jack",
+    "sourceEvent": "Route21_South_EventScript_Jack",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route21_South:object:3",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route21_South:object:3"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Jerome",
+    "sourceEvent": "Route21_South_EventScript_Jerome",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route21_South:object:4",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route21_South:object:4"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Roland",
+    "sourceEvent": "Route21_South_EventScript_Roland",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route24:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route24:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Ethan",
+    "sourceEvent": "Route24_EventScript_Ethan",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route24:object:2",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route24:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Reli",
+    "sourceEvent": "Route24_EventScript_Reli",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route24:object:3",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route24:object:3"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Timmy",
+    "sourceEvent": "Route24_EventScript_Timmy",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route24:object:4",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route24:object:4"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Ali",
+    "sourceEvent": "Route24_EventScript_Ali",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route24:object:5",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route24:object:5"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Cale",
+    "sourceEvent": "Route24_EventScript_Cale",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route24:object:6",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route24:object:6"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Shane",
+    "sourceEvent": "Route24_EventScript_Shane",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route25:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route25:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Franklin",
+    "sourceEvent": "Route25_EventScript_Franklin",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route25:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route25:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Joey",
+    "sourceEvent": "Route25_EventScript_Joey",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route25:object:2",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route25:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Wayne",
+    "sourceEvent": "Route25_EventScript_Wayne",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route25:object:3",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route25:object:3"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Dan",
+    "sourceEvent": "Route25_EventScript_Dan",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route25:object:4",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route25:object:4"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Kelsey",
+    "sourceEvent": "Route25_EventScript_Kelsey",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route25:object:5",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route25:object:5"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Nob",
+    "sourceEvent": "Route25_EventScript_Nob",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route25:object:6",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route25:object:6"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Flint",
+    "sourceEvent": "Route25_EventScript_Flint",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route25:object:7",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route25:object:7"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Chad",
+    "sourceEvent": "Route25_EventScript_Chad",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:Route25:object:8",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "Route25:object:8"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Haley",
+    "sourceEvent": "Route25_EventScript_Haley",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:ViridianForest:object:2",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "ViridianForest:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Rick",
+    "sourceEvent": "ViridianForest_EventScript_Rick",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:ViridianForest:object:3",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "ViridianForest:object:3"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Doug",
+    "sourceEvent": "ViridianForest_EventScript_Doug",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:ViridianForest:object:4",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "ViridianForest:object:4"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Sammy",
+    "sourceEvent": "ViridianForest_EventScript_Sammy",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:ViridianForest:object:8",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "ViridianForest:object:8"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Anthony",
+    "sourceEvent": "ViridianForest_EventScript_Anthony",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:ViridianForest:object:9",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "ViridianForest:object:9"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Charlie",
+    "sourceEvent": "ViridianForest_EventScript_Charlie",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:MtMoon_1F:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "MtMoon_1F:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Iris",
+    "sourceEvent": "MtMoon_1F_EventScript_Iris",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:MtMoon_1F:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "MtMoon_1F:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Robby",
+    "sourceEvent": "MtMoon_1F_EventScript_Robby",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:MtMoon_1F:object:2",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "MtMoon_1F:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Jovan",
+    "sourceEvent": "MtMoon_1F_EventScript_Jovan",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:MtMoon_1F:object:3",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "MtMoon_1F:object:3"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Miriam",
+    "sourceEvent": "MtMoon_1F_EventScript_Miriam",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:MtMoon_1F:object:4",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "MtMoon_1F:object:4"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Kent",
+    "sourceEvent": "MtMoon_1F_EventScript_Kent",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:MtMoon_1F:object:5",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "MtMoon_1F:object:5"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Josh",
+    "sourceEvent": "MtMoon_1F_EventScript_Josh",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:MtMoon_1F:object:6",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "MtMoon_1F:object:6"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Marcos",
+    "sourceEvent": "MtMoon_1F_EventScript_Marcos",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:MtMoon_B2F:object:3",
+    "name": "Recluta Team Rocket",
+    "roleCandidate": "recluta Team Rocket",
+    "appearances": [
+      "MtMoon_B2F:object:3"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Grunt4",
+    "sourceEvent": "MtMoon_B2F_EventScript_Grunt4",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:MtMoon_B2F:object:4",
+    "name": "Recluta Team Rocket",
+    "roleCandidate": "recluta Team Rocket",
+    "appearances": [
+      "MtMoon_B2F:object:4"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Grunt1",
+    "sourceEvent": "MtMoon_B2F_EventScript_Grunt1",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:MtMoon_B2F:object:5",
+    "name": "Recluta Team Rocket",
+    "roleCandidate": "recluta Team Rocket",
+    "appearances": [
+      "MtMoon_B2F:object:5"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Grunt3",
+    "sourceEvent": "MtMoon_B2F_EventScript_Grunt3",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:MtMoon_B2F:object:6",
+    "name": "Recluta Team Rocket",
+    "roleCandidate": "recluta Team Rocket",
+    "appearances": [
+      "MtMoon_B2F:object:6"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Grunt2",
+    "sourceEvent": "MtMoon_B2F_EventScript_Grunt2",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SSAnne_Deck:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "SSAnne_Deck:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Trevor",
+    "sourceEvent": "SSAnne_Deck_EventScript_Trevor",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SSAnne_Deck:object:3",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "SSAnne_Deck:object:3"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Edmond",
+    "sourceEvent": "SSAnne_Deck_EventScript_Edmond",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SSAnne_1F_Room2:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "SSAnne_1F_Room2:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Ann",
+    "sourceEvent": "SSAnne_1F_Room2_EventScript_Ann",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SSAnne_1F_Room2:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "SSAnne_1F_Room2:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Tyler",
+    "sourceEvent": "SSAnne_1F_Room2_EventScript_Tyler",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SSAnne_1F_Room5:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "SSAnne_1F_Room5:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Arthur",
+    "sourceEvent": "SSAnne_1F_Room5_EventScript_Arthur",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SSAnne_1F_Room7:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "SSAnne_1F_Room7:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Thomas",
+    "sourceEvent": "SSAnne_1F_Room7_EventScript_Thomas",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SSAnne_2F_Room2:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "SSAnne_2F_Room2:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Dale",
+    "sourceEvent": "SSAnne_2F_Room2_EventScript_Dale",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SSAnne_2F_Room2:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "SSAnne_2F_Room2:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Brooks",
+    "sourceEvent": "SSAnne_2F_Room2_EventScript_Brooks",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SSAnne_2F_Room4:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "SSAnne_2F_Room4:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Lamar",
+    "sourceEvent": "SSAnne_2F_Room4_EventScript_Lamar",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SSAnne_2F_Room4:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "SSAnne_2F_Room4:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Dawn",
+    "sourceEvent": "SSAnne_2F_Room4_EventScript_Dawn",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SSAnne_B1F_Room1:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "SSAnne_B1F_Room1:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Barny",
+    "sourceEvent": "SSAnne_B1F_Room1_EventScript_Barny",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SSAnne_B1F_Room1:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "SSAnne_B1F_Room1:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Phillip",
+    "sourceEvent": "SSAnne_B1F_Room1_EventScript_Phillip",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SSAnne_B1F_Room2:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "SSAnne_B1F_Room2:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Huey",
+    "sourceEvent": "SSAnne_B1F_Room2_EventScript_Huey",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SSAnne_B1F_Room3:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "SSAnne_B1F_Room3:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Dylan",
+    "sourceEvent": "SSAnne_B1F_Room3_EventScript_Dylan",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SSAnne_B1F_Room4:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "SSAnne_B1F_Room4:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Duncan",
+    "sourceEvent": "SSAnne_B1F_Room4_EventScript_Duncan",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SSAnne_B1F_Room4:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "SSAnne_B1F_Room4:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Leonard",
+    "sourceEvent": "SSAnne_B1F_Room4_EventScript_Leonard",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:VictoryRoad_1F:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "VictoryRoad_1F:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Rolando",
+    "sourceEvent": "VictoryRoad_1F_EventScript_Rolando",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:VictoryRoad_1F:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "VictoryRoad_1F:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Naomi",
+    "sourceEvent": "VictoryRoad_1F_EventScript_Naomi",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:VictoryRoad_2F:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "VictoryRoad_2F:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Dawson",
+    "sourceEvent": "VictoryRoad_2F_EventScript_Dawson",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:VictoryRoad_2F:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "VictoryRoad_2F:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Daisuke",
+    "sourceEvent": "VictoryRoad_2F_EventScript_Daisuke",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:VictoryRoad_2F:object:2",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "VictoryRoad_2F:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Nelson",
+    "sourceEvent": "VictoryRoad_2F_EventScript_Nelson",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:VictoryRoad_2F:object:3",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "VictoryRoad_2F:object:3"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Vincent",
+    "sourceEvent": "VictoryRoad_2F_EventScript_Vincent",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:VictoryRoad_2F:object:4",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "VictoryRoad_2F:object:4"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Gregory",
+    "sourceEvent": "VictoryRoad_2F_EventScript_Gregory",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:VictoryRoad_3F:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "VictoryRoad_3F:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "George",
+    "sourceEvent": "VictoryRoad_3F_EventScript_George",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:VictoryRoad_3F:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "VictoryRoad_3F:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Alexa",
+    "sourceEvent": "VictoryRoad_3F_EventScript_Alexa",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:VictoryRoad_3F:object:2",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "VictoryRoad_3F:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Colby",
+    "sourceEvent": "VictoryRoad_3F_EventScript_Colby",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:VictoryRoad_3F:object:3",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "VictoryRoad_3F:object:3"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Caroline",
+    "sourceEvent": "VictoryRoad_3F_EventScript_Caroline",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:VictoryRoad_3F:object:10",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "VictoryRoad_3F:object:10"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Ray",
+    "sourceEvent": "VictoryRoad_3F_EventScript_Ray",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:VictoryRoad_3F:object:11",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "VictoryRoad_3F:object:11"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Tyra",
+    "sourceEvent": "VictoryRoad_3F_EventScript_Tyra",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:RocketHideout_B1F:object:0",
+    "name": "Recluta Team Rocket",
+    "roleCandidate": "recluta Team Rocket",
+    "appearances": [
+      "RocketHideout_B1F:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Grunt2",
+    "sourceEvent": "RocketHideout_B1F_EventScript_Grunt2",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:RocketHideout_B1F:object:1",
+    "name": "Recluta Team Rocket",
+    "roleCandidate": "recluta Team Rocket",
+    "appearances": [
+      "RocketHideout_B1F:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Grunt1",
+    "sourceEvent": "RocketHideout_B1F_EventScript_Grunt1",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:RocketHideout_B1F:object:2",
+    "name": "Recluta Team Rocket",
+    "roleCandidate": "recluta Team Rocket",
+    "appearances": [
+      "RocketHideout_B1F:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Grunt4",
+    "sourceEvent": "RocketHideout_B1F_EventScript_Grunt4",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:RocketHideout_B1F:object:3",
+    "name": "Recluta Team Rocket",
+    "roleCandidate": "recluta Team Rocket",
+    "appearances": [
+      "RocketHideout_B1F:object:3"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Grunt3",
+    "sourceEvent": "RocketHideout_B1F_EventScript_Grunt3",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:RocketHideout_B1F:object:4",
+    "name": "Recluta Team Rocket",
+    "roleCandidate": "recluta Team Rocket",
+    "appearances": [
+      "RocketHideout_B1F:object:4"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Grunt5",
+    "sourceEvent": "RocketHideout_B1F_EventScript_Grunt5",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:RocketHideout_B2F:object:0",
+    "name": "Recluta Team Rocket",
+    "roleCandidate": "recluta Team Rocket",
+    "appearances": [
+      "RocketHideout_B2F:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Grunt",
+    "sourceEvent": "RocketHideout_B2F_EventScript_Grunt",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:RocketHideout_B3F:object:0",
+    "name": "Recluta Team Rocket",
+    "roleCandidate": "recluta Team Rocket",
+    "appearances": [
+      "RocketHideout_B3F:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Grunt2",
+    "sourceEvent": "RocketHideout_B3F_EventScript_Grunt2",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:RocketHideout_B3F:object:1",
+    "name": "Recluta Team Rocket",
+    "roleCandidate": "recluta Team Rocket",
+    "appearances": [
+      "RocketHideout_B3F:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Grunt1",
+    "sourceEvent": "RocketHideout_B3F_EventScript_Grunt1",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:RocketHideout_B4F:object:2",
+    "name": "Recluta Team Rocket",
+    "roleCandidate": "recluta Team Rocket",
+    "appearances": [
+      "RocketHideout_B4F:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Grunt1",
+    "sourceEvent": "RocketHideout_B4F_EventScript_Grunt1",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:RocketHideout_B4F:object:4",
+    "name": "Recluta Team Rocket",
+    "roleCandidate": "recluta Team Rocket",
+    "appearances": [
+      "RocketHideout_B4F:object:4"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Grunt3",
+    "sourceEvent": "RocketHideout_B4F_EventScript_Grunt3",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:RocketHideout_B4F:object:5",
+    "name": "Recluta Team Rocket",
+    "roleCandidate": "recluta Team Rocket",
+    "appearances": [
+      "RocketHideout_B4F:object:5"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Grunt2",
+    "sourceEvent": "RocketHideout_B4F_EventScript_Grunt2",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SilphCo_2F:object:0",
+    "name": "Recluta Team Rocket",
+    "roleCandidate": "recluta Team Rocket",
+    "appearances": [
+      "SilphCo_2F:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Grunt2",
+    "sourceEvent": "SilphCo_2F_EventScript_Grunt2",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SilphCo_2F:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "SilphCo_2F:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Jerry",
+    "sourceEvent": "SilphCo_2F_EventScript_Jerry",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SilphCo_2F:object:2",
+    "name": "Recluta Team Rocket",
+    "roleCandidate": "recluta Team Rocket",
+    "appearances": [
+      "SilphCo_2F:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Grunt1",
+    "sourceEvent": "SilphCo_2F_EventScript_Grunt1",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SilphCo_2F:object:3",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "SilphCo_2F:object:3"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Connor",
+    "sourceEvent": "SilphCo_2F_EventScript_Connor",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SilphCo_3F:object:0",
+    "name": "Recluta Team Rocket",
+    "roleCandidate": "recluta Team Rocket",
+    "appearances": [
+      "SilphCo_3F:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Grunt",
+    "sourceEvent": "SilphCo_3F_EventScript_Grunt",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SilphCo_3F:object:2",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "SilphCo_3F:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Jose",
+    "sourceEvent": "SilphCo_3F_EventScript_Jose",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SilphCo_4F:object:0",
+    "name": "Recluta Team Rocket",
+    "roleCandidate": "recluta Team Rocket",
+    "appearances": [
+      "SilphCo_4F:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Grunt2",
+    "sourceEvent": "SilphCo_4F_EventScript_Grunt2",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SilphCo_4F:object:1",
+    "name": "Recluta Team Rocket",
+    "roleCandidate": "recluta Team Rocket",
+    "appearances": [
+      "SilphCo_4F:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Grunt1",
+    "sourceEvent": "SilphCo_4F_EventScript_Grunt1",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SilphCo_4F:object:2",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "SilphCo_4F:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Rodney",
+    "sourceEvent": "SilphCo_4F_EventScript_Rodney",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SilphCo_5F:object:0",
+    "name": "Recluta Team Rocket",
+    "roleCandidate": "recluta Team Rocket",
+    "appearances": [
+      "SilphCo_5F:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Grunt2",
+    "sourceEvent": "SilphCo_5F_EventScript_Grunt2",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SilphCo_5F:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "SilphCo_5F:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Dalton",
+    "sourceEvent": "SilphCo_5F_EventScript_Dalton",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SilphCo_5F:object:3",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "SilphCo_5F:object:3"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Beau",
+    "sourceEvent": "SilphCo_5F_EventScript_Beau",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SilphCo_5F:object:4",
+    "name": "Recluta Team Rocket",
+    "roleCandidate": "recluta Team Rocket",
+    "appearances": [
+      "SilphCo_5F:object:4"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Grunt1",
+    "sourceEvent": "SilphCo_5F_EventScript_Grunt1",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SilphCo_6F:object:0",
+    "name": "Recluta Team Rocket",
+    "roleCandidate": "recluta Team Rocket",
+    "appearances": [
+      "SilphCo_6F:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Grunt1",
+    "sourceEvent": "SilphCo_6F_EventScript_Grunt1",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SilphCo_6F:object:6",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "SilphCo_6F:object:6"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Taylor",
+    "sourceEvent": "SilphCo_6F_EventScript_Taylor",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SilphCo_6F:object:9",
+    "name": "Recluta Team Rocket",
+    "roleCandidate": "recluta Team Rocket",
+    "appearances": [
+      "SilphCo_6F:object:9"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Grunt2",
+    "sourceEvent": "SilphCo_6F_EventScript_Grunt2",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SilphCo_7F:object:2",
+    "name": "Recluta Team Rocket",
+    "roleCandidate": "recluta Team Rocket",
+    "appearances": [
+      "SilphCo_7F:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Grunt1",
+    "sourceEvent": "SilphCo_7F_EventScript_Grunt1",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SilphCo_7F:object:3",
+    "name": "Recluta Team Rocket",
+    "roleCandidate": "recluta Team Rocket",
+    "appearances": [
+      "SilphCo_7F:object:3"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Grunt2",
+    "sourceEvent": "SilphCo_7F_EventScript_Grunt2",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SilphCo_7F:object:4",
+    "name": "Recluta Team Rocket",
+    "roleCandidate": "recluta Team Rocket",
+    "appearances": [
+      "SilphCo_7F:object:4"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Grunt3",
+    "sourceEvent": "SilphCo_7F_EventScript_Grunt3",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SilphCo_7F:object:8",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "SilphCo_7F:object:8"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Joshua",
+    "sourceEvent": "SilphCo_7F_EventScript_Joshua",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SilphCo_8F:object:0",
+    "name": "Recluta Team Rocket",
+    "roleCandidate": "recluta Team Rocket",
+    "appearances": [
+      "SilphCo_8F:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Grunt1",
+    "sourceEvent": "SilphCo_8F_EventScript_Grunt1",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SilphCo_8F:object:1",
+    "name": "Recluta Team Rocket",
+    "roleCandidate": "recluta Team Rocket",
+    "appearances": [
+      "SilphCo_8F:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Grunt2",
+    "sourceEvent": "SilphCo_8F_EventScript_Grunt2",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SilphCo_8F:object:2",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "SilphCo_8F:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Parker",
+    "sourceEvent": "SilphCo_8F_EventScript_Parker",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SilphCo_9F:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "SilphCo_9F:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Ed",
+    "sourceEvent": "SilphCo_9F_EventScript_Ed",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SilphCo_9F:object:1",
+    "name": "Recluta Team Rocket",
+    "roleCandidate": "recluta Team Rocket",
+    "appearances": [
+      "SilphCo_9F:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Grunt2",
+    "sourceEvent": "SilphCo_9F_EventScript_Grunt2",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SilphCo_9F:object:3",
+    "name": "Recluta Team Rocket",
+    "roleCandidate": "recluta Team Rocket",
+    "appearances": [
+      "SilphCo_9F:object:3"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Grunt1",
+    "sourceEvent": "SilphCo_9F_EventScript_Grunt1",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SilphCo_10F:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "SilphCo_10F:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Travis",
+    "sourceEvent": "SilphCo_10F_EventScript_Travis",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SilphCo_10F:object:2",
+    "name": "Recluta Team Rocket",
+    "roleCandidate": "recluta Team Rocket",
+    "appearances": [
+      "SilphCo_10F:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Grunt",
+    "sourceEvent": "SilphCo_10F_EventScript_Grunt",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SilphCo_11F:object:3",
+    "name": "Recluta Team Rocket",
+    "roleCandidate": "recluta Team Rocket",
+    "appearances": [
+      "SilphCo_11F:object:3"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Grunt1",
+    "sourceEvent": "SilphCo_11F_EventScript_Grunt1",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SilphCo_11F:object:5",
+    "name": "Recluta Team Rocket",
+    "roleCandidate": "recluta Team Rocket",
+    "appearances": [
+      "SilphCo_11F:object:5"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Grunt2",
+    "sourceEvent": "SilphCo_11F_EventScript_Grunt2",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:PokemonMansion_1F:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "PokemonMansion_1F:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Ted",
+    "sourceEvent": "PokemonMansion_1F_EventScript_Ted",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:PokemonMansion_1F:object:4",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "PokemonMansion_1F:object:4"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Johnson",
+    "sourceEvent": "PokemonMansion_1F_EventScript_Johnson",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:PokemonMansion_2F:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "PokemonMansion_2F:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Arnie",
+    "sourceEvent": "PokemonMansion_2F_EventScript_Arnie",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:PokemonMansion_3F:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "PokemonMansion_3F:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Simon",
+    "sourceEvent": "PokemonMansion_3F_EventScript_Simon",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:PokemonMansion_3F:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "PokemonMansion_3F:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Braydon",
+    "sourceEvent": "PokemonMansion_3F_EventScript_Braydon",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:PokemonMansion_B1F:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "PokemonMansion_B1F:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Lewis",
+    "sourceEvent": "PokemonMansion_B1F_EventScript_Lewis",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:PokemonMansion_B1F:object:2",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "PokemonMansion_B1F:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Ivan",
+    "sourceEvent": "PokemonMansion_B1F_EventScript_Ivan",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:RockTunnel_1F:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "RockTunnel_1F:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Dana",
+    "sourceEvent": "RockTunnel_1F_EventScript_Dana",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:RockTunnel_1F:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "RockTunnel_1F:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Ariana",
+    "sourceEvent": "RockTunnel_1F_EventScript_Ariana",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:RockTunnel_1F:object:2",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "RockTunnel_1F:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Leah",
+    "sourceEvent": "RockTunnel_1F_EventScript_Leah",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:RockTunnel_1F:object:3",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "RockTunnel_1F:object:3"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Lucas",
+    "sourceEvent": "RockTunnel_1F_EventScript_Lucas",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:RockTunnel_1F:object:4",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "RockTunnel_1F:object:4"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Oliver",
+    "sourceEvent": "RockTunnel_1F_EventScript_Oliver",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:RockTunnel_1F:object:5",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "RockTunnel_1F:object:5"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Lenny",
+    "sourceEvent": "RockTunnel_1F_EventScript_Lenny",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:RockTunnel_1F:object:6",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "RockTunnel_1F:object:6"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Ashton",
+    "sourceEvent": "RockTunnel_1F_EventScript_Ashton",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:RockTunnel_B1F:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "RockTunnel_B1F:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Cooper",
+    "sourceEvent": "RockTunnel_B1F_EventScript_Cooper",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:RockTunnel_B1F:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "RockTunnel_B1F:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Dudley",
+    "sourceEvent": "RockTunnel_B1F_EventScript_Dudley",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:RockTunnel_B1F:object:2",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "RockTunnel_B1F:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Sofia",
+    "sourceEvent": "RockTunnel_B1F_EventScript_Sofia",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:RockTunnel_B1F:object:3",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "RockTunnel_B1F:object:3"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Allen",
+    "sourceEvent": "RockTunnel_B1F_EventScript_Allen",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:RockTunnel_B1F:object:4",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "RockTunnel_B1F:object:4"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Eric",
+    "sourceEvent": "RockTunnel_B1F_EventScript_Eric",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:RockTunnel_B1F:object:5",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "RockTunnel_B1F:object:5"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Steve",
+    "sourceEvent": "RockTunnel_B1F_EventScript_Steve",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:RockTunnel_B1F:object:6",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "RockTunnel_B1F:object:6"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Martha",
+    "sourceEvent": "RockTunnel_B1F_EventScript_Martha",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:RockTunnel_B1F:object:7",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "RockTunnel_B1F:object:7"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Winston",
+    "sourceEvent": "RockTunnel_B1F_EventScript_Winston",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:PokemonTower_3F:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "PokemonTower_3F:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Patricia",
+    "sourceEvent": "PokemonTower_3F_EventScript_Patricia",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:PokemonTower_3F:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "PokemonTower_3F:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Carly",
+    "sourceEvent": "PokemonTower_3F_EventScript_Carly",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:PokemonTower_3F:object:2",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "PokemonTower_3F:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Hope",
+    "sourceEvent": "PokemonTower_3F_EventScript_Hope",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:PokemonTower_4F:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "PokemonTower_4F:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Laurel",
+    "sourceEvent": "PokemonTower_4F_EventScript_Laurel",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:PokemonTower_4F:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "PokemonTower_4F:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Jody",
+    "sourceEvent": "PokemonTower_4F_EventScript_Jody",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:PokemonTower_4F:object:2",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "PokemonTower_4F:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Paula",
+    "sourceEvent": "PokemonTower_4F_EventScript_Paula",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:PokemonTower_5F:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "PokemonTower_5F:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Ruth",
+    "sourceEvent": "PokemonTower_5F_EventScript_Ruth",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:PokemonTower_5F:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "PokemonTower_5F:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Tammy",
+    "sourceEvent": "PokemonTower_5F_EventScript_Tammy",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:PokemonTower_5F:object:2",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "PokemonTower_5F:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Karina",
+    "sourceEvent": "PokemonTower_5F_EventScript_Karina",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:PokemonTower_5F:object:3",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "PokemonTower_5F:object:3"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Janae",
+    "sourceEvent": "PokemonTower_5F_EventScript_Janae",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:PokemonTower_6F:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "PokemonTower_6F:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Angelica",
+    "sourceEvent": "PokemonTower_6F_EventScript_Angelica",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:PokemonTower_6F:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "PokemonTower_6F:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Jennifer",
+    "sourceEvent": "PokemonTower_6F_EventScript_Jennifer",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:PokemonTower_6F:object:2",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "PokemonTower_6F:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Emilia",
+    "sourceEvent": "PokemonTower_6F_EventScript_Emilia",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:PokemonTower_7F:object:1",
+    "name": "Recluta Team Rocket",
+    "roleCandidate": "recluta Team Rocket",
+    "appearances": [
+      "PokemonTower_7F:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Grunt1",
+    "sourceEvent": "PokemonTower_7F_EventScript_Grunt1",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:PokemonTower_7F:object:2",
+    "name": "Recluta Team Rocket",
+    "roleCandidate": "recluta Team Rocket",
+    "appearances": [
+      "PokemonTower_7F:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Grunt2",
+    "sourceEvent": "PokemonTower_7F_EventScript_Grunt2",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:PokemonTower_7F:object:3",
+    "name": "Recluta Team Rocket",
+    "roleCandidate": "recluta Team Rocket",
+    "appearances": [
+      "PokemonTower_7F:object:3"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Grunt3",
+    "sourceEvent": "PokemonTower_7F_EventScript_Grunt3",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:ViridianCity_Gym:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "ViridianCity_Gym:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Takashi",
+    "sourceEvent": "ViridianCity_Gym_EventScript_Takashi",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:ViridianCity_Gym:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "ViridianCity_Gym:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Yuji",
+    "sourceEvent": "ViridianCity_Gym_EventScript_Yuji",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:ViridianCity_Gym:object:2",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "ViridianCity_Gym:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Atsushi",
+    "sourceEvent": "ViridianCity_Gym_EventScript_Atsushi",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:ViridianCity_Gym:object:3",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "ViridianCity_Gym:object:3"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Jason",
+    "sourceEvent": "ViridianCity_Gym_EventScript_Jason",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:ViridianCity_Gym:object:4",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "ViridianCity_Gym:object:4"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Cole",
+    "sourceEvent": "ViridianCity_Gym_EventScript_Cole",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:ViridianCity_Gym:object:5",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "ViridianCity_Gym:object:5"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Kiyo",
+    "sourceEvent": "ViridianCity_Gym_EventScript_Kiyo",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:ViridianCity_Gym:object:6",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "ViridianCity_Gym:object:6"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Samuel",
+    "sourceEvent": "ViridianCity_Gym_EventScript_Samuel",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:ViridianCity_Gym:object:8",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "ViridianCity_Gym:object:8"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Warren",
+    "sourceEvent": "ViridianCity_Gym_EventScript_Warren",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:PewterCity_Gym:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "PewterCity_Gym:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Liam",
+    "sourceEvent": "PewterCity_Gym_EventScript_Liam",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:CeruleanCity_Gym:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "CeruleanCity_Gym:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Luis",
+    "sourceEvent": "CeruleanCity_Gym_EventScript_Luis",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:CeruleanCity_Gym:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "CeruleanCity_Gym:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Diana",
+    "sourceEvent": "CeruleanCity_Gym_EventScript_Diana",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:VermilionCity_Gym:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "VermilionCity_Gym:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Baily",
+    "sourceEvent": "VermilionCity_Gym_EventScript_Baily",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:VermilionCity_Gym:object:2",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "VermilionCity_Gym:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Dwayne",
+    "sourceEvent": "VermilionCity_Gym_EventScript_Dwayne",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:VermilionCity_Gym:object:4",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "VermilionCity_Gym:object:4"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Tucker",
+    "sourceEvent": "VermilionCity_Gym_EventScript_Tucker",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:CeladonCity_GameCorner:object:10",
+    "name": "Recluta Team Rocket",
+    "roleCandidate": "recluta Team Rocket",
+    "appearances": [
+      "CeladonCity_GameCorner:object:10"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "RocketGrunt",
+    "sourceEvent": "CeladonCity_GameCorner_EventScript_RocketGrunt",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:CeladonCity_Gym:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "CeladonCity_Gym:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Kay",
+    "sourceEvent": "CeladonCity_Gym_EventScript_Kay",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:CeladonCity_Gym:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "CeladonCity_Gym:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Bridget",
+    "sourceEvent": "CeladonCity_Gym_EventScript_Bridget",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:CeladonCity_Gym:object:2",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "CeladonCity_Gym:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Tina",
+    "sourceEvent": "CeladonCity_Gym_EventScript_Tina",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:CeladonCity_Gym:object:3",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "CeladonCity_Gym:object:3"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Tamia",
+    "sourceEvent": "CeladonCity_Gym_EventScript_Tamia",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:CeladonCity_Gym:object:4",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "CeladonCity_Gym:object:4"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Lori",
+    "sourceEvent": "CeladonCity_Gym_EventScript_Lori",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:CeladonCity_Gym:object:5",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "CeladonCity_Gym:object:5"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Lisa",
+    "sourceEvent": "CeladonCity_Gym_EventScript_Lisa",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:CeladonCity_Gym:object:7",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "CeladonCity_Gym:object:7"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Mary",
+    "sourceEvent": "CeladonCity_Gym_EventScript_Mary",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:FuchsiaCity_Gym:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "FuchsiaCity_Gym:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Kayden",
+    "sourceEvent": "FuchsiaCity_Gym_EventScript_Kayden",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:FuchsiaCity_Gym:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "FuchsiaCity_Gym:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Shawn",
+    "sourceEvent": "FuchsiaCity_Gym_EventScript_Shawn",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:FuchsiaCity_Gym:object:2",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "FuchsiaCity_Gym:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Kirk",
+    "sourceEvent": "FuchsiaCity_Gym_EventScript_Kirk",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:FuchsiaCity_Gym:object:3",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "FuchsiaCity_Gym:object:3"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Edgar",
+    "sourceEvent": "FuchsiaCity_Gym_EventScript_Edgar",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:FuchsiaCity_Gym:object:4",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "FuchsiaCity_Gym:object:4"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Phil",
+    "sourceEvent": "FuchsiaCity_Gym_EventScript_Phil",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:FuchsiaCity_Gym:object:5",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "FuchsiaCity_Gym:object:5"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Nate",
+    "sourceEvent": "FuchsiaCity_Gym_EventScript_Nate",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:CinnabarIsland_Gym:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "CinnabarIsland_Gym:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Quinn",
+    "sourceEvent": "CinnabarIsland_Gym_EventScript_Quinn",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:CinnabarIsland_Gym:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "CinnabarIsland_Gym:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Erik",
+    "sourceEvent": "CinnabarIsland_Gym_EventScript_Erik",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:CinnabarIsland_Gym:object:2",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "CinnabarIsland_Gym:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Avery",
+    "sourceEvent": "CinnabarIsland_Gym_EventScript_Avery",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:CinnabarIsland_Gym:object:3",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "CinnabarIsland_Gym:object:3"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Ramon",
+    "sourceEvent": "CinnabarIsland_Gym_EventScript_Ramon",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:CinnabarIsland_Gym:object:4",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "CinnabarIsland_Gym:object:4"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Derek",
+    "sourceEvent": "CinnabarIsland_Gym_EventScript_Derek",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:CinnabarIsland_Gym:object:5",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "CinnabarIsland_Gym:object:5"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Dusty",
+    "sourceEvent": "CinnabarIsland_Gym_EventScript_Dusty",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:CinnabarIsland_Gym:object:6",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "CinnabarIsland_Gym:object:6"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Zac",
+    "sourceEvent": "CinnabarIsland_Gym_EventScript_Zac",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SaffronCity_Dojo:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "SaffronCity_Dojo:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Hitoshi",
+    "sourceEvent": "SaffronCity_Dojo_EventScript_Hitoshi",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SaffronCity_Dojo:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "SaffronCity_Dojo:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Hideki",
+    "sourceEvent": "SaffronCity_Dojo_EventScript_Hideki",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SaffronCity_Dojo:object:2",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "SaffronCity_Dojo:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Aaron",
+    "sourceEvent": "SaffronCity_Dojo_EventScript_Aaron",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SaffronCity_Dojo:object:3",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "SaffronCity_Dojo:object:3"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Mike",
+    "sourceEvent": "SaffronCity_Dojo_EventScript_Mike",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SaffronCity_Dojo:object:4",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "SaffronCity_Dojo:object:4"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "MasterKoichi",
+    "sourceEvent": "SaffronCity_Dojo_EventScript_MasterKoichi",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SaffronCity_Gym:object:0",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "SaffronCity_Gym:object:0"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Cameron",
+    "sourceEvent": "SaffronCity_Gym_EventScript_Cameron",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SaffronCity_Gym:object:1",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "SaffronCity_Gym:object:1"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Johan",
+    "sourceEvent": "SaffronCity_Gym_EventScript_Johan",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SaffronCity_Gym:object:2",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "SaffronCity_Gym:object:2"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Preston",
+    "sourceEvent": "SaffronCity_Gym_EventScript_Preston",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SaffronCity_Gym:object:3",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "SaffronCity_Gym:object:3"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Amanda",
+    "sourceEvent": "SaffronCity_Gym_EventScript_Amanda",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SaffronCity_Gym:object:4",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "SaffronCity_Gym:object:4"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Stacy",
+    "sourceEvent": "SaffronCity_Gym_EventScript_Stacy",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SaffronCity_Gym:object:5",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "SaffronCity_Gym:object:5"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Tasha",
+    "sourceEvent": "SaffronCity_Gym_EventScript_Tasha",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  },
+  {
+    "id": "character:trainer:SaffronCity_Gym:object:7",
+    "name": "Allenatore",
+    "roleCandidate": "allenatore",
+    "appearances": [
+      "SaffronCity_Gym:object:7"
+    ],
+    "active": false,
+    "reviewRequired": true,
+    "nameStatus": "placeholder_not_localized",
+    "sourceLabel": "Tyron",
+    "sourceEvent": "SaffronCity_Gym_EventScript_Tyron",
+    "identityBasis": "unique source map event; not verified displayed trainer name or rematch identity"
+  }
+]
