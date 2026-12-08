@@ -28,9 +28,15 @@ foreach([false,true] as $lock){
 $p=new R00NeroPDO(true,true);ck(!pokelar_can_use_rocket($p,0,true)&&$p->sql==='','invalid actor no query');
 try{pokelar_can_use_rocket(new R00NeroPDO(true,false),2,true);throw new RuntimeException('missing transaction accepted');}catch(LogicException){ck(true,'locking requires transaction');}
 $router=file_get_contents(__DIR__.'/../public/api/index.php');
-$start=strpos($router,"&& \$route === '/rocket/terminal'");$end=strpos($router,'// GET /api/locations/published',$start);$route=substr($router,$start,$end-$start);
-ck(substr_count($route,'pokelar_can_use_rocket(')===3,'entry and both locking branches');
+$shared=file_get_contents(__DIR__.'/../public/api/campaign_modules.php');
+$start=strpos($shared,'function pokelar_rocket_service(');$end=strpos($shared,'function pokelar_module_overlay(',$start);
+ck($start!==false&&$end!==false,'shared terminal service exists');
+$route=substr($shared,$start,$end-$start);
+ck(str_contains($router,'pokelar_rocket_service($pdo,$user,$method,$body)'),'legacy routes delegate to shared terminal');
+$lock=strpos($route,'pokelar_lock_trainer_inventory(');$check=strpos($route,'pokelar_can_use_rocket(');$folder=strpos($route,'pokelar_rocket_folder(');$branch=strpos($route,"if(\$method==='GET')");
+ck($lock!==false&&$check!==false&&$folder!==false&&$branch!==false&&$lock<$check&&$check<$folder&&$folder<$branch,'both branches lock owner and verify hardware/folder before reading');
 ck(!str_contains($route,'pokelar_can_access_rocket('),'discovery not used for operation');
+ck(str_contains($route,'pokelar_can_use_rocket($pdo,$tid,true,$scope)'),'operation check under lock');
+ck(str_contains($route,'pokelar_rocket_folder($pdo,true,$scope)'),'folder read under lock');
 ck(!str_contains($route,'$accessSql'),'undefined variable removed');
-ck(substr_count($route,'pokelar_rocket_folder($pdo, true)')===2,'both folder reads locked');
 echo "OK $n checks (query shape and PDO probe; no SQL or HTTP)\n";
