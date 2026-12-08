@@ -238,21 +238,12 @@ function pokelar_dice_log_service(PDO $pdo,array $actor,string $method,array $bo
             !is_int($body['successes']??null)||$body['successes']<0||$body['successes']>100||
             ($module!==null&&!preg_match('/^[A-Z0-9_+-]{1,32}$/D',$module)))
             throw new DomainException('Registro del tiro non valido.',400);
-        // Do not silently drop a battle event or call the unscoped writer.
-        // D7-D will integrate module rolls into the battle transaction.
-        if($tid&&$module){
-            $m=$module==='NERO'?'ROCKET':$module;
-            $q=$pdo->prepare("SELECT b.state_json FROM battle_encounters b JOIN battle_memberships bm ON bm.battle_id=b.id
-                WHERE bm.trainer_id=? AND b.campaign_id=? AND b.status='active' ORDER BY b.id DESC LIMIT 1 FOR UPDATE");
-            $q->execute([$tid,$scope]);$state=pokelar_json_decode_array($q->fetchColumn()?:null);
-            if(in_array($m,$state['moduleGrants'][$tid]??[],true)&&($state['moduleRules'][$m]??'')!=='blocked')pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
-        }
     }
     $pdo->prepare('INSERT INTO dice_roll_logs(trainer_id,user_email,module_id,action_name,dice_count,results_json,successes,outcome'.($scope!==null?',campaign_id':'').')
         VALUES(?,?,?,?,?,?,?,?'.($scope!==null?',?':'').')')->execute([$tid,$email,$module,substr((string)($body['actionName']??'Tiro D6'),0,190),
         max(1,(int)($body['diceCount']??1)),json_encode($body['results']??[],JSON_THROW_ON_ERROR),max(0,(int)($body['successes']??0)),
         isset($body['outcome'])?(string)$body['outcome']:null,...($scope!==null?[$scope]:[])]);
     $id=(int)$pdo->lastInsertId();
-    if($scope===null&&pokelar_table_exists($pdo,'battle_encounters'))pokelar_battle_log_module_roll($pdo,$actor,$body,$id);
+    if(pokelar_table_exists($pdo,'battle_encounters'))pokelar_battle_log_module_roll($pdo,$actor,$body,$id,$scope);
     return ['ok'=>true,'id'=>$id];
 }

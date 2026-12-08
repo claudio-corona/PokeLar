@@ -798,6 +798,49 @@ function pokelar_battle_finish_encounter(PDO $pdo,array &$state,int $id,array $b
     return $exhausted;
 }
 
+function pokelar_battle_initial_state():array{
+    return ['round'=>1,'participants'=>[],'effects'=>[],'pending'=>[],'activeKey'=>null,'allowNormal'=>false,
+        'location'=>'','description'=>'','notes'=>'','outcome'=>'','awards'=>[],'moduleRules'=>[],'moduleGrants'=>[]];
+}
+function pokelar_battle_setup_settings(array &$row,array &$state,string $status,array $body):void{
+                $row['name'] = pokelar_battle_text($body['name'] ?? '',120) ?: $row['name'];
+                if (isset($body['environmentsV6']) && is_array($body['environmentsV6'])) {
+                    $state['environment']['v6']=array_values(array_intersect(array_keys(POKELAR_V6_ENVIRONMENTS),array_filter($body['environmentsV6'],'is_string')));
+                }
+                if (isset($body['nightV6'])) $state['environment']['v6Night']=$body['nightV6']===true;
+                foreach (['location'=>150,'description'=>1000,'notes'=>2000] as $field=>$max) {
+                    if (isset($body[$field])) $state[$field] = pokelar_battle_text($body[$field],$max);
+                }
+                if (isset($body['registerDex'])) $state['registerDex'] = $body['registerDex'] === true;
+                if (isset($body['official'])) {
+                    $state['official'] = $body['official'] === true;
+                    if ($status !== 'draft') pokelar_battle_validate_official_lineup($state);
+                }
+
+}
+function pokelar_battle_setup_add(PDO $pdo,array &$state,string $status,array $body,array &$entry,?string $scope=null):void{
+                $kind = $body['kind'] ?? '';
+                $selected = pokelar_battle_int($body['sourceId'] ?? null,1,PHP_INT_MAX);
+                $team = pokelar_battle_text($body['team'] ?? '',40);
+                if (!$team || !in_array($kind,['trainer','pokemon'],true)) throw new DomainException('Seleziona uno schieramento e un partecipante.');
+                $key = bin2hex(random_bytes(8));
+                $present = array_filter($state['participants'], static fn(array $entry) => $entry['sourceId'] === $selected && $entry['kind'] === $kind);
+                if ($present || count($state['participants']) >= 80) throw new DomainException('Partecipante già presente o campo pieno.');
+                $find = $pdo->prepare($kind === 'pokemon' ? 'SELECT p.id,p.trainer_id,p.name,p.sprite_url,t.trainer_type,t.name AS owner_name
+                    FROM trainer_pokemon p LEFT JOIN trainers t ON t.id=p.trainer_id'.($scope!==null?' AND t.campaign_id=p.campaign_id':'').' WHERE p.id=? AND COALESCE(t.is_archived,0)=0'.
+                    ($scope!==null?' AND p.campaign_id=? AND (p.trainer_id IS NULL OR t.id IS NOT NULL)':'') :
+                    'SELECT id,id AS trainer_id,name,image_url AS sprite_url,trainer_type,name AS owner_name FROM trainers WHERE id=? AND is_archived=0'.($scope!==null?' AND campaign_id=?':''));
+                $find->execute([$selected,...($scope!==null?[$scope]:[])]);
+                $source = $find->fetch();
+                if (!$source) throw new DomainException('Partecipante non disponibile.',$scope!==null?404:0);
+                if($scope!==null)$source['sprite_url']=null;
+                $state['participants'][$key] = pokelar_battle_participant($key,$source,$kind,$team,!empty($body['visible']),empty($body['reserve']));
+                if ($status !== 'draft') pokelar_battle_validate_official_lineup($state);
+                $entry['label'] = 'Nuovo partecipante sul campo';
+                $entry['public'] = $status !== 'draft';
+
+}
+
 function pokelar_handle_battle(PDO $pdo, array $cfg, string $method, string $route): void
 {
     if (!preg_match('#^/battle(?:/(me|capture|\d+))?$#D', $route, $match)) return;
@@ -849,8 +892,7 @@ function pokelar_handle_battle(PDO $pdo, array $cfg, string $method, string $rou
         if (!$id) {
             $name = pokelar_battle_text($body['name'] ?? '',120);
             if (!$name) throw new DomainException('Indica il nome del combattimento.');
-            $state = ['round'=>1,'participants'=>[],'effects'=>[],'pending'=>[],'activeKey'=>null,'allowNormal'=>false,
-                'location'=>'','description'=>'','notes'=>'','outcome'=>'','awards'=>[],'moduleRules'=>[],'moduleGrants'=>[]];
+            $state = pokelar_battle_initial_state();
             $pdo->prepare('INSERT INTO battle_encounters (name,state_json) VALUES (?,?)')->execute([$name,json_encode($state)]);
             $id = (int) $pdo->lastInsertId();
             $pdo->commit();
@@ -927,38 +969,10 @@ function pokelar_handle_battle(PDO $pdo, array $cfg, string $method, string $rou
                 $entry=pokelar_battle_select_ability($pdo,$state,$actor,$status,$body);
                 break;
             case 'settings':
-                $row['name'] = pokelar_battle_text($body['name'] ?? '',120) ?: $row['name'];
-                if (isset($body['environmentsV6']) && is_array($body['environmentsV6'])) {
-                    $state['environment']['v6']=array_values(array_intersect(array_keys(POKELAR_V6_ENVIRONMENTS),array_filter($body['environmentsV6'],'is_string')));
-                }
-                if (isset($body['nightV6'])) $state['environment']['v6Night']=$body['nightV6']===true;
-                foreach (['location'=>150,'description'=>1000,'notes'=>2000] as $field=>$max) {
-                    if (isset($body[$field])) $state[$field] = pokelar_battle_text($body[$field],$max);
-                }
-                if (isset($body['registerDex'])) $state['registerDex'] = $body['registerDex'] === true;
-                if (isset($body['official'])) {
-                    $state['official'] = $body['official'] === true;
-                    if ($status !== 'draft') pokelar_battle_validate_official_lineup($state);
-                }
+                pokelar_battle_setup_settings($row,$state,$status,$body);
                 break;
             case 'add':
-                $kind = $body['kind'] ?? '';
-                $selected = pokelar_battle_int($body['sourceId'] ?? null,1,PHP_INT_MAX);
-                $team = pokelar_battle_text($body['team'] ?? '',40);
-                if (!$team || !in_array($kind,['trainer','pokemon'],true)) throw new DomainException('Seleziona uno schieramento e un partecipante.');
-                $key = bin2hex(random_bytes(8));
-                $present = array_filter($state['participants'], static fn(array $entry) => $entry['sourceId'] === $selected && $entry['kind'] === $kind);
-                if ($present || count($state['participants']) >= 80) throw new DomainException('Partecipante già presente o campo pieno.');
-                $find = $pdo->prepare($kind === 'pokemon' ? 'SELECT p.id,p.trainer_id,p.name,p.sprite_url,t.trainer_type,t.name AS owner_name
-                    FROM trainer_pokemon p LEFT JOIN trainers t ON t.id=p.trainer_id WHERE p.id=? AND COALESCE(t.is_archived,0)=0' :
-                    'SELECT id,id AS trainer_id,name,image_url AS sprite_url,trainer_type,name AS owner_name FROM trainers WHERE id=? AND is_archived=0');
-                $find->execute([$selected]);
-                $source = $find->fetch();
-                if (!$source) throw new DomainException('Partecipante non disponibile.');
-                $state['participants'][$key] = pokelar_battle_participant($key,$source,$kind,$team,!empty($body['visible']),empty($body['reserve']));
-                if ($status !== 'draft') pokelar_battle_validate_official_lineup($state);
-                $entry['label'] = 'Nuovo partecipante sul campo';
-                $entry['public'] = $status !== 'draft';
+                pokelar_battle_setup_add($pdo,$state,$status,$body,$entry);
                 break;
             case 'participant':
                 if (!$participant) throw new DomainException('Partecipante non trovato.');
@@ -3984,20 +3998,26 @@ function pokelar_handle_battle_dex(PDO $pdo, array $cfg, string $method, string 
     }
 }
 
-function pokelar_battle_log_module_roll(PDO $pdo, array $user, array $body, int $logId): void
+function pokelar_battle_log_module_roll(PDO $pdo, array $user, array $body, int $logId,?string $scope=null): void
 {
     $trainer = (int) ($user['trainer_id'] ?? 0);
     $module = strtoupper(pokelar_battle_text($body['moduleId'] ?? '',32));
     if (!$trainer || !$module) return;
     if ($module === 'NERO') $module = 'ROCKET';
-    $pdo->beginTransaction();
+    $own=$scope===null;
+    if($own)$pdo->beginTransaction();
+    elseif(!$pdo->inTransaction())throw new LogicException('Scoped module roll requires context');
     try {
         $query = $pdo->prepare("SELECT b.* FROM battle_encounters b JOIN battle_memberships m ON m.battle_id=b.id
-            WHERE m.trainer_id=? AND b.status='active' ORDER BY b.id DESC LIMIT 1 FOR UPDATE");
-        $query->execute([$trainer]);
+            WHERE m.trainer_id=? AND b.status='active'".($scope!==null?' AND b.campaign_id=?':'')." ORDER BY b.id DESC LIMIT 1 FOR UPDATE");
+        $query->execute([$trainer,...($scope!==null?[$scope]:[])]);
         $row = $query->fetch();
         $state = $row ? pokelar_json_decode_array($row['state_json']) : [];
         if ($row && in_array($module,$state['moduleGrants'][$trainer] ?? [],true) && ($state['moduleRules'][$module] ?? '') !== 'blocked') {
+            if($scope!==null){
+                pokelar_cam_battle_roster_guard($pdo,$scope,$state,(int)$row['id']);
+                if(!is_int($state['round']??null)||$state['round']<1)throw new DomainException('Round da verificare.',409);
+            }
             $faces = $body['results'] ?? [];
             if (is_array($faces) && array_is_list($faces) && count($faces) <= 100) {
                 $faces = array_values(array_filter($faces,static fn($face) => is_int($face) && $face >= 1 && $face <= 6));
@@ -4006,12 +4026,12 @@ function pokelar_battle_log_module_roll(PDO $pdo, array $user, array $body, int 
                         'automatic'=>0,'difficulty'=>1,'formula'=>pokelar_battle_text($body['actionName'] ?? '',200)]];
                 $pdo->prepare('INSERT INTO battle_events (battle_id,round_number,request_id,actor_user_id,data_json) VALUES (?,?,?,?,?)')
                     ->execute([$row['id'],$state['round'],'dice-log-'.$logId,$user['id'],json_encode($entry)]);
-                $pdo->prepare('UPDATE battle_encounters SET revision=revision+1 WHERE id=?')->execute([$row['id']]);
+                $pdo->prepare('UPDATE battle_encounters SET revision=revision+1 WHERE id=?'.($scope!==null?' AND campaign_id=?':''))->execute([$row['id'],...($scope!==null?[$scope]:[])]);
             }
         }
-        $pdo->commit();
+        if($own)$pdo->commit();
     } catch (Throwable $error) {
-        if ($pdo->inTransaction()) $pdo->rollBack();
+        if($own&&$pdo->inTransaction())$pdo->rollBack();
         throw $error;
     }
 }

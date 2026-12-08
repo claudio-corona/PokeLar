@@ -801,6 +801,58 @@ def run(tmp, stack):
     req('/synergies/operations/'+str(evidence)+'/archive',{},extra_headers=headers)
     assert next(x for x in req('/synergies',extra_headers=headers)[1]['operations'] if x['id']==evidence)['archiveDocumentId']==archived
     print('CAM-D7-C3: Pokédex bundle, local module dice history, same response tiers, immutable type metadata and authorized CAMERA+TRACE archive PASS',flush=True)
+    # D7-D1: real scoped draft creation, local participant setup and private views.
+    aid=req('/battle',{'name':'A private encounter'},actor='master',status=201,extra_headers=headers)[1]['id']
+    bid=req('/battle',{'name':'B private encounter'},actor='master-b',status=201,extra_headers=bheaders)[1]['id']
+    assert aid!=bid
+    assert aid in {int(x['id']) for x in req('/battle',actor='master',extra_headers=headers)[1]['battles']} and bid not in {int(x['id']) for x in req('/battle',actor='master',extra_headers=headers)[1]['battles']}
+    req('/battle/'+str(bid),actor='master',status=404,extra_headers=headers)
+    req('/battle',{'name':'PG cannot create'},status=403,extra_headers=headers)
+    def command(bid,action,request,actor='master',h=headers,status=200,**fields):
+        return req('/battle/'+str(bid),{'action':action,'requestId':'cam-battle-'+request,**fields},actor=actor,status=status,extra_headers=h)[1]
+    command(aid,'add','foreign-trainer',sourceId=2,kind='trainer',team='A',status=404)
+    command(aid,'add','foreign-pokemon',sourceId=93,kind='pokemon',team='A',status=404)
+    command(aid,'add','bad-owner',sourceId=94,kind='pokemon',team='A',status=404)
+    command(aid,'add','trainer-local',sourceId=1,kind='trainer',team='A',visible=True)
+    command(bid,'add','trainer-b-local',actor='master-b',h=bheaders,sourceId=2,kind='trainer',team='B',visible=True)
+    assert command(aid,'add','trainer-local',sourceId=1,kind='trainer',team='A',visible=True)['duplicate']
+    command(aid,'add','trainer-local',sourceId=3,kind='trainer',team='A',visible=True,status=409)
+    command(aid,'settings','secret-notes',notes='A MASTER BATTLE SECRET',description='A public scene')
+    sql(f"""INSERT INTO trainer_pokemon(id,trainer_id,name,campaign_id) VALUES(151,NULL,'A concealed wild','master'),(152,2,'B foreign','{b}');
+        INSERT INTO trainer_pokemon_abilities(id,trainer_pokemon_id,ability_name) VALUES(151,151,'Fixture ability'),(152,152,'B secret ability');""")
+    command(aid,'add','wild-local',sourceId=151,kind='pokemon',team='wild')
+    command(aid,'select_ability','foreign-ability',pokemonId=152,abilityId=152,status=404)
+    command(aid,'select_ability','wild-selection',pokemonId=151,abilityId=151)
+    av=req('/battle/me',extra_headers=headers)[1]['battle'];bv=req('/battle/me',actor='other',extra_headers=bheaders)[1]['battle']
+    assert av['id']==aid and bv['id']==bid
+    assert 'A MASTER BATTLE SECRET' not in json.dumps(av) and 'A concealed wild' not in json.dumps(av)
+    assert req('/battle/'+str(aid),actor='master',extra_headers=headers)[1]['battle']['state']['abilitySelectionReady']
+    assert req('/battle/me?version='+str(aid)+'-'+str(av['revision']),extra_headers=headers)[1]['unchanged']
+    command(aid,'start','not-yet-ready',status=503)
+    command(aid,'settings','not-master',actor='player',status=403,notes='PG cannot')
+    command(aid,'settings','stale-rev',expectedRevision=0,status=409,name='not saved')
+    req('/battle/'+str(aid),actor='master',method='DELETE',status=409,extra_headers=headers)
+    # Deliberately corrupt a stored participant and ensure reads fail closed.
+    snapshot=sql(f'SELECT state_json FROM battle_encounters WHERE id={aid}')
+    corrupted=json.loads(snapshot)
+    first=next(iter(corrupted['participants']))
+    corrupted['participants'][first]['trainerId']=2
+    sql(f"UPDATE battle_encounters SET state_json=CONVERT(UNHEX('{json.dumps(corrupted).encode().hex()}') USING utf8mb4) WHERE id={aid}")
+    req('/battle/me',status=409,extra_headers=headers)
+    req('/battle/'+str(aid),actor='master',status=409,extra_headers=headers)
+    sql(f"UPDATE battle_encounters SET state_json=CONVERT(UNHEX('{snapshot.encode().hex()}') USING utf8mb4) WHERE id={aid}")
+    # Seed valid active states only for module-event integration, not proof
+    # of combat lifecycle. Roll logging must share the enclosing transaction.
+    sql(f"""UPDATE battle_encounters SET status='active',state_json=JSON_SET(state_json,'$.moduleGrants',JSON_OBJECT('1',JSON_ARRAY('CAMERA'))) WHERE id={aid};
+        UPDATE battle_encounters SET status='active',state_json=JSON_SET(state_json,'$.moduleGrants',JSON_OBJECT('2',JSON_ARRAY('MED'))) WHERE id={bid};""")
+    b_rev=sql(f'SELECT revision FROM battle_encounters WHERE id={bid}')
+    a_rev=int(sql(f'SELECT revision FROM battle_encounters WHERE id={aid}'))
+    event_id=req('/dice/logs',{'moduleId':'CAMERA','actionName':'A camera roll','diceCount':2,'results':[4,2],'successes':1},status=201,extra_headers=headers)[1]['id']
+    assert sql(f"SELECT COUNT(*) FROM battle_events WHERE battle_id={aid} AND request_id='dice-log-{event_id}'")=='1'
+    assert sql(f"SELECT COUNT(*) FROM battle_events WHERE battle_id={bid} AND request_id='dice-log-{event_id}'")=='0'
+    assert int(sql(f'SELECT revision FROM battle_encounters WHERE id={aid}'))==a_rev+1 and sql(f'SELECT revision FROM battle_encounters WHERE id={bid}')==b_rev
+    req('/battle/me',status=503,extra_headers=headers)
+    print('CAM-D7-D1: local drafts, roster ACL, concealed projection, replay, corrupt-state denial and atomic local module event PASS',flush=True)
     req('/com/messages',{'recipientTrainerId':2,'message':'fixture'},status=400,extra_headers=headers)
     sql("UPDATE campaign_memberships SET status='revoked',revision=revision+1 WHERE campaign_id='master' AND campaign_role='trainer'")
     req('/auth/me',status=404,extra_headers=headers)

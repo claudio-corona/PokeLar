@@ -1,0 +1,168 @@
+<?php
+declare(strict_types=1);
+
+// D7-D1: verified root, local draft preparation and battle-event logging.
+// Never dispatch unfinished combat mechanics into the legacy engine.
+function pokelar_cam_battle_match(string $method,string $route):?string{
+    if(!preg_match('~^/battle(?:/(me|capture|[1-9][0-9]*))?$~D',$route,$m))return null;
+    $target=$m[1]??'';
+    if($method==='GET')return $target==='me'?'read':'master_read';
+    if($method==='POST')return $target===''||$target==='capture'?'master_write':'write';
+    if($method==='DELETE')return 'master_write';
+    return null;
+}
+function pokelar_cam_battle_row(PDO $pdo,string $scope,int $id):array{
+    $q=$pdo->prepare('SELECT * FROM battle_encounters WHERE id=? AND campaign_id=? FOR UPDATE');$q->execute([$id,$scope]);
+    if(!($row=$q->fetch()))pokelar_cam_deny(404,'BATTLE_NOT_AVAILABLE');
+    return $row;
+}
+// Guard every persisted participant before reading any child data. A stale
+// owner, inconsistent campaign or untrusted participant type blocks the draft.
+function pokelar_cam_battle_roster_guard(PDO $pdo,string $scope,array $state,int $battle):void{
+    if(!is_array($state['participants']??null)||count($state['participants'])>80)throw new DomainException('Schieramento da verificare.',409);
+    $p=$pdo->prepare('SELECT p.id,p.trainer_id,t.trainer_type,t.is_archived FROM trainer_pokemon p
+        LEFT JOIN trainers t ON t.id=p.trainer_id AND t.campaign_id=p.campaign_id WHERE p.id=? AND p.campaign_id=? AND (p.trainer_id IS NULL OR t.id IS NOT NULL) FOR UPDATE');
+    $t=$pdo->prepare('SELECT id,trainer_type,is_archived FROM trainers WHERE id=? AND campaign_id=? FOR UPDATE');
+    $represented=[];$ids=[];
+    foreach($state['participants'] as $key=>$m){
+        if(!is_array($m)||!is_string($key)||($m['key']??null)!==$key||!is_int($m['sourceId']??null)||$m['sourceId']<1||
+            !in_array($m['kind']??null,['trainer','pokemon'],true)||!is_bool($m['isPlayer']??null))throw new DomainException('Partecipante da verificare.',409);
+        $kind=$m['kind'];$id=$m['sourceId'];$uid=$kind.':'.$id;
+        if(isset($ids[$uid]))throw new DomainException('Partecipante duplicato.',409);$ids[$uid]=true;
+        if($kind==='pokemon'){
+            $p->execute([$id,$scope]);$r=$p->fetch();$owner=$r&&$r['trainer_id']!==null?(int)$r['trainer_id']:null;
+            if(!$r||($m['pokemonId']??null)!==$id||($m['trainerId']??null)!==$owner||!empty($r['is_archived']))
+                throw new DomainException('Schieramento non più disponibile.',409);
+            $player=$r['trainer_type']==='PG';
+        }else{
+            $t->execute([$id,$scope]);$r=$t->fetch();$owner=$id;
+            if(!$r||($m['trainerId']??null)!==$id||($m['pokemonId']??null)!==null||!empty($r['is_archived']))
+                throw new DomainException('Schieramento non più disponibile.',409);
+            $player=$r['trainer_type']==='PG';
+        }
+        if($player!==$m['isPlayer'])throw new DomainException('Ruolo partecipante da verificare.',409);
+        if($player)$represented[$owner]=true;
+    }
+    $q=$pdo->prepare('SELECT trainer_id FROM battle_memberships WHERE battle_id=? FOR UPDATE');$q->execute([$battle]);
+    $members=array_map('intval',$q->fetchAll(PDO::FETCH_COLUMN));sort($members);$expected=array_keys($represented);sort($expected);
+    if($members!==$expected)throw new DomainException('Iscrizioni alla lotta da verificare.',409);
+}
+function pokelar_cam_battle_draft(PDO $pdo,array $row,string $scope):array{
+    if($row['status']!=='draft')pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+    $state=pokelar_json_decode_array($row['state_json']);
+    $allowed=[...array_keys(pokelar_battle_initial_state()),'environment','registerDex','official','abilitySelections','gasTeams','abilityAwaitingEntry','sceneBattleId'];
+    if(array_diff(array_keys($state),$allowed)||!empty($state['pending'])||!empty($state['effects'])||!empty($state['moduleGrants'])||!empty($state['awards'])||
+        ($state['round']??null)!==1||($state['activeKey']??null)!==null||!empty($state['outcome'])||!empty($state['allowNormal']))
+        pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
+    pokelar_cam_battle_roster_guard($pdo,$scope,$state,(int)$row['id']);
+    return $state;
+}
+function pokelar_cam_battle_draft_projection(PDO $pdo,array $row,string $scope,bool $master,int $trainer):array{
+    $state=pokelar_cam_battle_draft($pdo,$row,$scope);
+    $out=array_intersect_key($state,array_flip(['round','activeKey','allowNormal','location','description','official','registerDex','environment','moduleRules']));
+    if($master)$out['notes']=$state['notes']??'';
+    $out['participants']=[];
+    $fields=['key','team','active','initiative','turnOrder','publicName','visible','appearance','isPokemon'];
+    foreach($state['participants'] as $m){
+        $own=$trainer>0&&($m['trainerId']??null)===$trainer;
+        if(!$master&&!$own&&!$m['active'])continue;
+        $visible=$master||$own?[...$fields,'trainerId','sourceId','kind','isPlayer','pokemonId','name','owner','modifiers','inArena']:$fields;
+        $p=array_intersect_key($m,array_flip($visible));$p['photo']=null;$p['own']=$own;
+        if(($master||$own)&&!empty($m['pokemonId'])){
+            $card=pokelar_admin_fetch_single_pokemon($pdo,(int)$m['pokemonId'],[],$scope);
+            if(!$card)throw new DomainException('Scheda non disponibile.',409);
+            $p['pokemon']=array_intersect_key($card,array_flip(['name','species','formName','dexNumber','types','rank','hpCurrent','hpMax','willCurrent','willMax','statusCondition','stats','skills','moves','abilities','derived','trainingPoints']));
+        }
+        $out['participants'][]=$p;
+    }
+    $out['abilitySelectionReady']=pokelar_battle_abilities_ready($state);
+    $out['abilitySelection']=pokelar_battle_ability_selection_view($pdo,$state,$master,$trainer,'draft',$scope);
+    $out['pending']=[];$out['effects']=[];$out['moduleGrants']=[];
+    // Only the converted draft features are projected. Do not expose arbitrary
+    // nested JSON, old journal snapshots or unconverted tactical predictions.
+    $out['unavailableDomains']=['combat','battleInventory','mega','battleDex','fullJournal'];
+    $q=$pdo->prepare('SELECT round_number,data_json,created_at FROM battle_events WHERE battle_id=? ORDER BY id');$q->execute([$row['id']]);$events=[];
+    foreach($q->fetchAll() as $r){
+        $e=pokelar_json_decode_array($r['data_json']);
+        if(!in_array($e['kind']??null,['settings','add','select_ability','module_rules'],true))continue;
+        if(!$master&&empty($e['public'])&&($e['trainerId']??null)!==$trainer)continue;
+        $events[]=array_intersect_key($e,array_flip(['kind','label','public','trainerId','key']))+['round'=>(int)$r['round_number'],'time'=>$r['created_at']];
+    }
+    return ['id'=>(int)$row['id'],'name'=>$row['name'],'status'=>$row['status'],'revision'=>(int)$row['revision'],'state'=>$out,'events'=>$events];
+}
+function pokelar_cam_battle_service(PDO $pdo,array $ctx,array $actor,string $method,string $route,array $body):array{
+    if(!$pdo->inTransaction())throw new LogicException('Scoped battle requires context lock');
+    $scope=$ctx['campaignId'];$master=$ctx['role']==='master';$trainer=(int)$ctx['trainerId'];
+    $target=substr($route,strlen('/battle'));$target=ltrim($target,'/');
+    if($method==='GET'&&$target===''){
+        $q=$pdo->prepare('SELECT id,name,status FROM battle_encounters WHERE campaign_id=? ORDER BY id DESC');$q->execute([$scope]);
+        return [200,['battles'=>$q->fetchAll()]];
+    }
+    if($target==='capture')pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+    if($method==='GET'&&$target==='me'){
+        if($master||!$trainer)pokelar_cam_deny(403,'TRAINER_REQUIRED');
+        $q=$pdo->prepare("SELECT b.* FROM battle_encounters b JOIN battle_memberships m ON m.battle_id=b.id WHERE b.campaign_id=? AND m.trainer_id=? AND b.status IN ('draft','active','paused') ORDER BY CASE WHEN b.status='draft' THEN 1 ELSE 0 END,b.id DESC LIMIT 1 FOR UPDATE");
+        $q->execute([$scope,$trainer]);$row=$q->fetch();
+        if(!$row)return [200,['battle'=>null]];
+        $projection=pokelar_cam_battle_draft_projection($pdo,$row,$scope,false,$trainer);
+        if(($row['id'].'-'.$row['revision'])===($_GET['version']??''))return [200,['unchanged'=>true]];
+        return [200,['battle'=>$projection]];
+    }
+    if($target===''&&$method==='POST'){
+        $name=pokelar_battle_text($body['name']??'',120);if(!$name)throw new DomainException('Indica il nome del combattimento.',400);
+        $pdo->prepare('INSERT INTO battle_encounters(name,state_json,campaign_id) VALUES(?,?,?)')->execute([$name,json_encode(pokelar_battle_initial_state(),JSON_THROW_ON_ERROR),$scope]);
+        $id=(int)$pdo->lastInsertId();
+        pokelar_log_operation($pdo,$actor,'create_battle','battle_encounters',(string)$id,[],true,$scope);
+        return [201,['id'=>$id]];
+    }
+    $id=(int)$target;
+    if(!$id)throw new DomainException('Combattimento non disponibile.',404);
+    $row=pokelar_cam_battle_row($pdo,$scope,$id);
+    if($method==='GET')return [200,['battle'=>pokelar_cam_battle_draft_projection($pdo,$row,$scope,true,$trainer)]];
+    if($method==='DELETE'){
+        if($row['status']!=='ended')throw new DomainException('Puoi eliminare solo i combattimenti conclusi.',409);
+        $state=pokelar_json_decode_array($row['state_json']);
+        if(($state['sceneEnded']??true)===false)throw new DomainException('Chiudi la scena prima di eliminare questo combattimento.',409);
+        $pdo->prepare('DELETE FROM battle_encounters WHERE id=? AND campaign_id=?')->execute([$id,$scope]);
+        pokelar_log_operation($pdo,$actor,'delete_battle','battle_encounters',(string)$id,[],true,$scope);
+        return [200,['ok'=>true]];
+    }
+    $state=pokelar_cam_battle_draft($pdo,$row,$scope);
+    if(!$master){
+        $q=$pdo->prepare('SELECT 1 FROM battle_memberships WHERE battle_id=? AND trainer_id=?');$q->execute([$id,$trainer]);
+        if(!$q->fetchColumn()||($body['action']??null)!=='select_ability')pokelar_cam_deny(403,'BATTLE_ACTION_DENIED');
+    }
+    $action=$body['action']??null;
+    if(!in_array($action,['settings','add','select_ability','module_rules'],true))pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+    $request=$body['requestId']??null;
+    if(!is_string($request)||!preg_match('/^[a-zA-Z0-9_-]{12,64}$/D',$request))throw new DomainException('Richiesta senza identificativo.',400);
+    $stamp=hash('sha256',json_encode($body,JSON_THROW_ON_ERROR));
+    $q=$pdo->prepare('SELECT data_json FROM battle_events WHERE battle_id=? AND actor_user_id=? AND request_id=?');
+    $q->execute([$id,$actor['id'],$request]);
+    if(($prior=$q->fetchColumn())!==false){
+        if((pokelar_json_decode_array($prior)['_camRequestHash']??null)!==$stamp)throw new DomainException('Identificativo già utilizzato.',409);
+        return [200,['ok'=>true,'duplicate'=>true]];
+    }
+    if(isset($body['expectedRevision'])&&(!is_int($body['expectedRevision'])||$body['expectedRevision']!==(int)$row['revision']))
+        throw new DomainException('Combattimento cambiato. Aggiorna la scheda.',409);
+    $entry=['kind'=>$action,'label'=>'Controlli tattici aggiornati','public'=>false];
+    if($action==='settings')pokelar_battle_setup_settings($row,$state,'draft',$body);
+    elseif($action==='add'){
+        pokelar_battle_setup_add($pdo,$state,'draft',$body,$entry,$scope);
+        $q=$pdo->prepare('INSERT IGNORE INTO battle_memberships(battle_id,trainer_id) VALUES(?,?)');
+        foreach($state['participants'] as $m)if($m['isPlayer'])$q->execute([$id,$m['trainerId']]);
+    }elseif($action==='select_ability')$entry=pokelar_battle_select_ability($pdo,$state,$actor,'draft',$body,$scope);
+    elseif($action==='module_rules'){
+        $module=strtoupper(pokelar_battle_text($body['module']??'',32));$rule=$body['rule']??null;
+        if(!$module||!in_array($rule,['free','action','check','approval','blocked'],true))throw new DomainException('Regola modulo non valida.',400);
+        $state['moduleRules'][$module]=$rule;$entry['label']='Autorizzazione modulo aggiornata';
+    }
+    pokelar_cam_battle_roster_guard($pdo,$scope,$state,$id);
+    $pdo->prepare('UPDATE battle_encounters SET name=?,state_json=?,revision=revision+1 WHERE id=? AND campaign_id=?')
+        ->execute([$row['name'],json_encode($state,JSON_THROW_ON_ERROR),$id,$scope]);
+    $entry['_camRequestHash']=$stamp;
+    $pdo->prepare('INSERT INTO battle_events(battle_id,round_number,request_id,actor_user_id,data_json) VALUES(?,?,?,?,?)')
+        ->execute([$id,1,$request,$actor['id'],json_encode($entry,JSON_THROW_ON_ERROR)]);
+    pokelar_log_operation($pdo,$actor,'battle_'.$action,'battle_encounters',(string)$id,['requestId'=>$request],true,$scope);
+    return [200,['ok'=>true]];
+}
