@@ -70,8 +70,13 @@ function pokelar_cam_battle_lifecycle_guard(PDO $pdo,array $row,string $scope,ar
         if(is_array($v)){foreach($v as $x)if(!$emptyTree($x))return false;return true;}
         return $v===null;
     };
-    foreach($state as $k=>$v)if(!in_array($k,[...$scalar,...$safeArrays],true)&&!$emptyTree($v))
-        pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
+    foreach($state as $k=>$v){
+        // The standard entry hooks explicitly set these two flags false
+        // when no Pokemon ability can affect weather or terrain.
+        if(in_array($k,['airLock','terrainSuppressed'],true)&&$v===false)continue;
+        if(!in_array($k,[...$scalar,...$safeArrays],true)&&!$emptyTree($v))
+            pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
+    }
     foreach($scalar as $k)if(isset($state[$k])&&!is_scalar($state[$k]))pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
     foreach($state['will']??[] as $key=>$v){
         if(!in_array($key,$keys,true)||!is_array($v)||array_diff(array_keys($v),['painIgnored','spentLast','roundMode','round'])||
