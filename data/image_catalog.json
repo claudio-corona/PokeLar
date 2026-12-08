@@ -12576,5 +12576,2921 @@
       "readyForImport": false,
       "notes": null
     }
-  ]
+  ],
+  "layoutGroups": [
+    {
+      "layoutId": "LAYOUT_PALLET_TOWN",
+      "mapIds": [
+        "map:PalletTown"
+      ],
+      "expectedSize": [
+        384,
+        320
+      ],
+      "layoutFile": "data/layouts/PalletTown/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:PalletTown"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_VIRIDIAN_CITY",
+      "mapIds": [
+        "map:ViridianCity"
+      ],
+      "expectedSize": [
+        768,
+        640
+      ],
+      "layoutFile": "data/layouts/ViridianCity/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:ViridianCity"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_PEWTER_CITY",
+      "mapIds": [
+        "map:PewterCity"
+      ],
+      "expectedSize": [
+        768,
+        640
+      ],
+      "layoutFile": "data/layouts/PewterCity/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:PewterCity"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_CERULEAN_CITY",
+      "mapIds": [
+        "map:CeruleanCity"
+      ],
+      "expectedSize": [
+        768,
+        640
+      ],
+      "layoutFile": "data/layouts/CeruleanCity/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:CeruleanCity"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_LAVENDER_TOWN",
+      "mapIds": [
+        "map:LavenderTown"
+      ],
+      "expectedSize": [
+        384,
+        320
+      ],
+      "layoutFile": "data/layouts/LavenderTown/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:LavenderTown"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_VERMILION_CITY",
+      "mapIds": [
+        "map:VermilionCity"
+      ],
+      "expectedSize": [
+        768,
+        640
+      ],
+      "layoutFile": "data/layouts/VermilionCity/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:VermilionCity"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_CELADON_CITY",
+      "mapIds": [
+        "map:CeladonCity"
+      ],
+      "expectedSize": [
+        960,
+        640
+      ],
+      "layoutFile": "data/layouts/CeladonCity/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:CeladonCity"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_FUCHSIA_CITY",
+      "mapIds": [
+        "map:FuchsiaCity"
+      ],
+      "expectedSize": [
+        768,
+        640
+      ],
+      "layoutFile": "data/layouts/FuchsiaCity/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:FuchsiaCity"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_CINNABAR_ISLAND",
+      "mapIds": [
+        "map:CinnabarIsland"
+      ],
+      "expectedSize": [
+        384,
+        320
+      ],
+      "layoutFile": "data/layouts/CinnabarIsland/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:CinnabarIsland"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_INDIGO_PLATEAU_EXTERIOR",
+      "mapIds": [
+        "map:IndigoPlateau_Exterior"
+      ],
+      "expectedSize": [
+        384,
+        320
+      ],
+      "layoutFile": "data/layouts/IndigoPlateau_Exterior/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:IndigoPlateau_Exterior"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_SAFFRON_CITY",
+      "mapIds": [
+        "map:SaffronCity"
+      ],
+      "expectedSize": [
+        1056,
+        880
+      ],
+      "layoutFile": "data/layouts/SaffronCity/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:SaffronCity"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_SAFFRON_CITY_CONNECTION",
+      "mapIds": [
+        "map:SaffronCity_Connection"
+      ],
+      "expectedSize": [
+        768,
+        640
+      ],
+      "layoutFile": "data/layouts/SaffronCity_Connection/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": []
+    },
+    {
+      "layoutId": "LAYOUT_ROUTE1",
+      "mapIds": [
+        "map:Route1"
+      ],
+      "expectedSize": [
+        384,
+        640
+      ],
+      "layoutFile": "data/layouts/Route1/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:Route1"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_ROUTE2",
+      "mapIds": [
+        "map:Route2"
+      ],
+      "expectedSize": [
+        384,
+        1280
+      ],
+      "layoutFile": "data/layouts/Route2/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:Route2"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_ROUTE3",
+      "mapIds": [
+        "map:Route3"
+      ],
+      "expectedSize": [
+        1344,
+        320
+      ],
+      "layoutFile": "data/layouts/Route3/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:Route3"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_ROUTE4",
+      "mapIds": [
+        "map:Route4"
+      ],
+      "expectedSize": [
+        1728,
+        320
+      ],
+      "layoutFile": "data/layouts/Route4/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:Route4"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_ROUTE5",
+      "mapIds": [
+        "map:Route5"
+      ],
+      "expectedSize": [
+        768,
+        640
+      ],
+      "layoutFile": "data/layouts/Route5/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:Route5"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_ROUTE6",
+      "mapIds": [
+        "map:Route6"
+      ],
+      "expectedSize": [
+        384,
+        640
+      ],
+      "layoutFile": "data/layouts/Route6/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:Route6"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_ROUTE7",
+      "mapIds": [
+        "map:Route7"
+      ],
+      "expectedSize": [
+        384,
+        320
+      ],
+      "layoutFile": "data/layouts/Route7/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:Route7"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_ROUTE8",
+      "mapIds": [
+        "map:Route8"
+      ],
+      "expectedSize": [
+        1152,
+        320
+      ],
+      "layoutFile": "data/layouts/Route8/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:Route8"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_ROUTE9",
+      "mapIds": [
+        "map:Route9"
+      ],
+      "expectedSize": [
+        1152,
+        320
+      ],
+      "layoutFile": "data/layouts/Route9/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:Route9"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_ROUTE10",
+      "mapIds": [
+        "map:Route10"
+      ],
+      "expectedSize": [
+        384,
+        1280
+      ],
+      "layoutFile": "data/layouts/Route10/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:Route10"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_ROUTE11",
+      "mapIds": [
+        "map:Route11"
+      ],
+      "expectedSize": [
+        1152,
+        320
+      ],
+      "layoutFile": "data/layouts/Route11/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:Route11"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_ROUTE12",
+      "mapIds": [
+        "map:Route12"
+      ],
+      "expectedSize": [
+        384,
+        1920
+      ],
+      "layoutFile": "data/layouts/Route12/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:Route12"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_ROUTE13",
+      "mapIds": [
+        "map:Route13"
+      ],
+      "expectedSize": [
+        1152,
+        320
+      ],
+      "layoutFile": "data/layouts/Route13/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:Route13"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_ROUTE14",
+      "mapIds": [
+        "map:Route14"
+      ],
+      "expectedSize": [
+        384,
+        960
+      ],
+      "layoutFile": "data/layouts/Route14/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:Route14"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_ROUTE15",
+      "mapIds": [
+        "map:Route15"
+      ],
+      "expectedSize": [
+        1152,
+        320
+      ],
+      "layoutFile": "data/layouts/Route15/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:Route15"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_ROUTE16",
+      "mapIds": [
+        "map:Route16"
+      ],
+      "expectedSize": [
+        768,
+        320
+      ],
+      "layoutFile": "data/layouts/Route16/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:Route16"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_ROUTE17",
+      "mapIds": [
+        "map:Route17"
+      ],
+      "expectedSize": [
+        384,
+        2560
+      ],
+      "layoutFile": "data/layouts/Route17/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:Route17"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_ROUTE18",
+      "mapIds": [
+        "map:Route18"
+      ],
+      "expectedSize": [
+        960,
+        320
+      ],
+      "layoutFile": "data/layouts/Route18/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:Route18"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_ROUTE19",
+      "mapIds": [
+        "map:Route19"
+      ],
+      "expectedSize": [
+        384,
+        960
+      ],
+      "layoutFile": "data/layouts/Route19/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:Route19"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_ROUTE20",
+      "mapIds": [
+        "map:Route20"
+      ],
+      "expectedSize": [
+        1920,
+        320
+      ],
+      "layoutFile": "data/layouts/Route20/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:Route20"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_ROUTE21_NORTH",
+      "mapIds": [
+        "map:Route21_North"
+      ],
+      "expectedSize": [
+        384,
+        800
+      ],
+      "layoutFile": "data/layouts/Route21_North/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:Route21_North"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_ROUTE21_SOUTH",
+      "mapIds": [
+        "map:Route21_South"
+      ],
+      "expectedSize": [
+        384,
+        800
+      ],
+      "layoutFile": "data/layouts/Route21_South/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:Route21_South"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_ROUTE22",
+      "mapIds": [
+        "map:Route22"
+      ],
+      "expectedSize": [
+        768,
+        384
+      ],
+      "layoutFile": "data/layouts/Route22/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:Route22"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_ROUTE23",
+      "mapIds": [
+        "map:Route23"
+      ],
+      "expectedSize": [
+        384,
+        2560
+      ],
+      "layoutFile": "data/layouts/Route23/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:Route23"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_ROUTE24",
+      "mapIds": [
+        "map:Route24"
+      ],
+      "expectedSize": [
+        384,
+        640
+      ],
+      "layoutFile": "data/layouts/Route24/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:Route24"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_ROUTE25",
+      "mapIds": [
+        "map:Route25"
+      ],
+      "expectedSize": [
+        1152,
+        320
+      ],
+      "layoutFile": "data/layouts/Route25/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:Route25"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_VIRIDIAN_FOREST",
+      "mapIds": [
+        "map:ViridianForest"
+      ],
+      "expectedSize": [
+        864,
+        1104
+      ],
+      "layoutFile": "data/layouts/ViridianForest/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:ViridianForest"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_MT_MOON_1F",
+      "mapIds": [
+        "map:MtMoon_1F"
+      ],
+      "expectedSize": [
+        768,
+        640
+      ],
+      "layoutFile": "data/layouts/MtMoon_1F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:MtMoon_1F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_MT_MOON_B1F",
+      "mapIds": [
+        "map:MtMoon_B1F"
+      ],
+      "expectedSize": [
+        784,
+        640
+      ],
+      "layoutFile": "data/layouts/MtMoon_B1F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:MtMoon_B1F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_MT_MOON_B2F",
+      "mapIds": [
+        "map:MtMoon_B2F"
+      ],
+      "expectedSize": [
+        768,
+        640
+      ],
+      "layoutFile": "data/layouts/MtMoon_B2F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:MtMoon_B2F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_SSANNE_EXTERIOR",
+      "mapIds": [
+        "map:SSAnne_Exterior"
+      ],
+      "expectedSize": [
+        1120,
+        512
+      ],
+      "layoutFile": "data/layouts/SSAnne_Exterior/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:SSAnne_Exterior"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_SSANNE_1F_CORRIDOR",
+      "mapIds": [
+        "map:SSAnne_1F_Corridor"
+      ],
+      "expectedSize": [
+        496,
+        336
+      ],
+      "layoutFile": "data/layouts/SSAnne_1F_Corridor/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:SSAnne_1F_Corridor"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_SSANNE_2F_CORRIDOR",
+      "mapIds": [
+        "map:SSAnne_2F_Corridor"
+      ],
+      "expectedSize": [
+        544,
+        256
+      ],
+      "layoutFile": "data/layouts/SSAnne_2F_Corridor/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:SSAnne_2F_Corridor"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_SSANNE_3F_CORRIDOR",
+      "mapIds": [
+        "map:SSAnne_3F_Corridor"
+      ],
+      "expectedSize": [
+        352,
+        112
+      ],
+      "layoutFile": "data/layouts/SSAnne_3F_Corridor/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:SSAnne_3F_Corridor"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_SSANNE_B1F_CORRIDOR",
+      "mapIds": [
+        "map:SSAnne_B1F_Corridor"
+      ],
+      "expectedSize": [
+        368,
+        112
+      ],
+      "layoutFile": "data/layouts/SSAnne_B1F_Corridor/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:SSAnne_B1F_Corridor"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_SSANNE_DECK",
+      "mapIds": [
+        "map:SSAnne_Deck"
+      ],
+      "expectedSize": [
+        384,
+        304
+      ],
+      "layoutFile": "data/layouts/SSAnne_Deck/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:SSAnne_Deck"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_SSANNE_KITCHEN",
+      "mapIds": [
+        "map:SSAnne_Kitchen"
+      ],
+      "expectedSize": [
+        256,
+        224
+      ],
+      "layoutFile": "data/layouts/SSAnne_Kitchen/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:SSAnne_Kitchen"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_SSANNE_CAPTAINS_OFFICE",
+      "mapIds": [
+        "map:SSAnne_CaptainsOffice"
+      ],
+      "expectedSize": [
+        144,
+        160
+      ],
+      "layoutFile": "data/layouts/SSAnne_CaptainsOffice/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:SSAnne_CaptainsOffice"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_SSANNE_ROOM1",
+      "mapIds": [
+        "map:SSAnne_1F_Room1",
+        "map:SSAnne_1F_Room2",
+        "map:SSAnne_1F_Room3",
+        "map:SSAnne_1F_Room4",
+        "map:SSAnne_1F_Room5",
+        "map:SSAnne_1F_Room7",
+        "map:SSAnne_1F_Room6"
+      ],
+      "expectedSize": [
+        96,
+        128
+      ],
+      "layoutFile": "data/layouts/SSAnne_Room1/map.bin",
+      "shared": true,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": []
+    },
+    {
+      "layoutId": "LAYOUT_SSANNE_ROOM2",
+      "mapIds": [
+        "map:SSAnne_2F_Room1",
+        "map:SSAnne_2F_Room2",
+        "map:SSAnne_2F_Room3",
+        "map:SSAnne_2F_Room4",
+        "map:SSAnne_2F_Room5",
+        "map:SSAnne_2F_Room6",
+        "map:SSAnne_B1F_Room1",
+        "map:SSAnne_B1F_Room2",
+        "map:SSAnne_B1F_Room3",
+        "map:SSAnne_B1F_Room4",
+        "map:SSAnne_B1F_Room5"
+      ],
+      "expectedSize": [
+        96,
+        144
+      ],
+      "layoutFile": "data/layouts/SSAnne_Room2/map.bin",
+      "shared": true,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": []
+    },
+    {
+      "layoutId": "LAYOUT_UNDERGROUND_PATH_ENTRANCE",
+      "mapIds": [
+        "map:UndergroundPath_NorthEntrance",
+        "map:UndergroundPath_SouthEntrance",
+        "map:UndergroundPath_WestEntrance",
+        "map:UndergroundPath_EastEntrance"
+      ],
+      "expectedSize": [
+        208,
+        160
+      ],
+      "layoutFile": "data/layouts/UndergroundPath_Entrance/map.bin",
+      "shared": true,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": []
+    },
+    {
+      "layoutId": "LAYOUT_UNDERGROUND_PATH_NORTH_SOUTH_TUNNEL",
+      "mapIds": [
+        "map:UndergroundPath_NorthSouthTunnel"
+      ],
+      "expectedSize": [
+        128,
+        1008
+      ],
+      "layoutFile": "data/layouts/UndergroundPath_NorthSouthTunnel/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": []
+    },
+    {
+      "layoutId": "LAYOUT_UNDERGROUND_PATH_EAST_WEST_TUNNEL",
+      "mapIds": [
+        "map:UndergroundPath_EastWestTunnel"
+      ],
+      "expectedSize": [
+        1280,
+        112
+      ],
+      "layoutFile": "data/layouts/UndergroundPath_EastWestTunnel/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": []
+    },
+    {
+      "layoutId": "LAYOUT_DIGLETTS_CAVE_NORTH_ENTRANCE",
+      "mapIds": [
+        "map:DiglettsCave_NorthEntrance"
+      ],
+      "expectedSize": [
+        160,
+        128
+      ],
+      "layoutFile": "data/layouts/DiglettsCave_NorthEntrance/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:DiglettsCave_NorthEntrance"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_DIGLETTS_CAVE_B1F",
+      "mapIds": [
+        "map:DiglettsCave_B1F"
+      ],
+      "expectedSize": [
+        1360,
+        1280
+      ],
+      "layoutFile": "data/layouts/DiglettsCave_B1F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:DiglettsCave_B1F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_DIGLETTS_CAVE_SOUTH_ENTRANCE",
+      "mapIds": [
+        "map:DiglettsCave_SouthEntrance"
+      ],
+      "expectedSize": [
+        160,
+        128
+      ],
+      "layoutFile": "data/layouts/DiglettsCave_SouthEntrance/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:DiglettsCave_SouthEntrance"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_VICTORY_ROAD_1F",
+      "mapIds": [
+        "map:VictoryRoad_1F"
+      ],
+      "expectedSize": [
+        768,
+        352
+      ],
+      "layoutFile": "data/layouts/VictoryRoad_1F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": []
+    },
+    {
+      "layoutId": "LAYOUT_VICTORY_ROAD_2F",
+      "mapIds": [
+        "map:VictoryRoad_2F"
+      ],
+      "expectedSize": [
+        816,
+        352
+      ],
+      "layoutFile": "data/layouts/VictoryRoad_2F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": []
+    },
+    {
+      "layoutId": "LAYOUT_VICTORY_ROAD_3F",
+      "mapIds": [
+        "map:VictoryRoad_3F"
+      ],
+      "expectedSize": [
+        720,
+        352
+      ],
+      "layoutFile": "data/layouts/VictoryRoad_3F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": []
+    },
+    {
+      "layoutId": "LAYOUT_ROCKET_HIDEOUT_B1F",
+      "mapIds": [
+        "map:RocketHideout_B1F"
+      ],
+      "expectedSize": [
+        448,
+        544
+      ],
+      "layoutFile": "data/layouts/RocketHideout_B1F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:RocketHideout_B1F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_ROCKET_HIDEOUT_B2F",
+      "mapIds": [
+        "map:RocketHideout_B2F"
+      ],
+      "expectedSize": [
+        512,
+        352
+      ],
+      "layoutFile": "data/layouts/RocketHideout_B2F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:RocketHideout_B2F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_ROCKET_HIDEOUT_B3F",
+      "mapIds": [
+        "map:RocketHideout_B3F"
+      ],
+      "expectedSize": [
+        352,
+        432
+      ],
+      "layoutFile": "data/layouts/RocketHideout_B3F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:RocketHideout_B3F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_ROCKET_HIDEOUT_B4F",
+      "mapIds": [
+        "map:RocketHideout_B4F"
+      ],
+      "expectedSize": [
+        384,
+        416
+      ],
+      "layoutFile": "data/layouts/RocketHideout_B4F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:RocketHideout_B4F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_ROCKET_HIDEOUT_ELEVATOR",
+      "mapIds": [
+        "map:RocketHideout_Elevator"
+      ],
+      "expectedSize": [
+        80,
+        112
+      ],
+      "layoutFile": "data/layouts/RocketHideout_Elevator/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": []
+    },
+    {
+      "layoutId": "LAYOUT_SILPH_CO_1F",
+      "mapIds": [
+        "map:SilphCo_1F"
+      ],
+      "expectedSize": [
+        576,
+        352
+      ],
+      "layoutFile": "data/layouts/SilphCo_1F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:SilphCo_1F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_SILPH_CO_2F",
+      "mapIds": [
+        "map:SilphCo_2F"
+      ],
+      "expectedSize": [
+        576,
+        352
+      ],
+      "layoutFile": "data/layouts/SilphCo_2F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:SilphCo_2F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_SILPH_CO_3F",
+      "mapIds": [
+        "map:SilphCo_3F"
+      ],
+      "expectedSize": [
+        576,
+        352
+      ],
+      "layoutFile": "data/layouts/SilphCo_3F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:SilphCo_3F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_SILPH_CO_4F",
+      "mapIds": [
+        "map:SilphCo_4F"
+      ],
+      "expectedSize": [
+        576,
+        352
+      ],
+      "layoutFile": "data/layouts/SilphCo_4F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:SilphCo_4F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_SILPH_CO_5F",
+      "mapIds": [
+        "map:SilphCo_5F"
+      ],
+      "expectedSize": [
+        576,
+        352
+      ],
+      "layoutFile": "data/layouts/SilphCo_5F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:SilphCo_5F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_SILPH_CO_6F",
+      "mapIds": [
+        "map:SilphCo_6F"
+      ],
+      "expectedSize": [
+        496,
+        304
+      ],
+      "layoutFile": "data/layouts/SilphCo_6F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:SilphCo_6F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_SILPH_CO_7F",
+      "mapIds": [
+        "map:SilphCo_7F"
+      ],
+      "expectedSize": [
+        496,
+        304
+      ],
+      "layoutFile": "data/layouts/SilphCo_7F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:SilphCo_7F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_SILPH_CO_8F",
+      "mapIds": [
+        "map:SilphCo_8F"
+      ],
+      "expectedSize": [
+        496,
+        304
+      ],
+      "layoutFile": "data/layouts/SilphCo_8F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:SilphCo_8F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_SILPH_CO_9F",
+      "mapIds": [
+        "map:SilphCo_9F"
+      ],
+      "expectedSize": [
+        496,
+        304
+      ],
+      "layoutFile": "data/layouts/SilphCo_9F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:SilphCo_9F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_SILPH_CO_10F",
+      "mapIds": [
+        "map:SilphCo_10F"
+      ],
+      "expectedSize": [
+        272,
+        304
+      ],
+      "layoutFile": "data/layouts/SilphCo_10F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:SilphCo_10F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_SILPH_CO_11F",
+      "mapIds": [
+        "map:SilphCo_11F"
+      ],
+      "expectedSize": [
+        272,
+        320
+      ],
+      "layoutFile": "data/layouts/SilphCo_11F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:SilphCo_11F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_SILPH_CO_ELEVATOR",
+      "mapIds": [
+        "map:SilphCo_Elevator"
+      ],
+      "expectedSize": [
+        80,
+        112
+      ],
+      "layoutFile": "data/layouts/SilphCo_Elevator/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": []
+    },
+    {
+      "layoutId": "LAYOUT_POKEMON_MANSION_1F",
+      "mapIds": [
+        "map:PokemonMansion_1F"
+      ],
+      "expectedSize": [
+        608,
+        560
+      ],
+      "layoutFile": "data/layouts/PokemonMansion_1F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:PokemonMansion_1F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_POKEMON_MANSION_2F",
+      "mapIds": [
+        "map:PokemonMansion_2F"
+      ],
+      "expectedSize": [
+        608,
+        608
+      ],
+      "layoutFile": "data/layouts/PokemonMansion_2F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:PokemonMansion_2F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_POKEMON_MANSION_3F",
+      "mapIds": [
+        "map:PokemonMansion_3F"
+      ],
+      "expectedSize": [
+        608,
+        560
+      ],
+      "layoutFile": "data/layouts/PokemonMansion_3F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:PokemonMansion_3F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_POKEMON_MANSION_B1F",
+      "mapIds": [
+        "map:PokemonMansion_B1F"
+      ],
+      "expectedSize": [
+        608,
+        560
+      ],
+      "layoutFile": "data/layouts/PokemonMansion_B1F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:PokemonMansion_B1F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_SAFARI_ZONE_CENTER",
+      "mapIds": [
+        "map:SafariZone_Center"
+      ],
+      "expectedSize": [
+        816,
+        576
+      ],
+      "layoutFile": "data/layouts/SafariZone_Center/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:SafariZone_Center"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_SAFARI_ZONE_EAST",
+      "mapIds": [
+        "map:SafariZone_East"
+      ],
+      "expectedSize": [
+        864,
+        560
+      ],
+      "layoutFile": "data/layouts/SafariZone_East/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:SafariZone_East"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_SAFARI_ZONE_NORTH",
+      "mapIds": [
+        "map:SafariZone_North"
+      ],
+      "expectedSize": [
+        912,
+        640
+      ],
+      "layoutFile": "data/layouts/SafariZone_North/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:SafariZone_North"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_SAFARI_ZONE_WEST",
+      "mapIds": [
+        "map:SafariZone_West"
+      ],
+      "expectedSize": [
+        768,
+        576
+      ],
+      "layoutFile": "data/layouts/SafariZone_West/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:SafariZone_West"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_SAFARI_ZONE_REST_HOUSE",
+      "mapIds": [
+        "map:SafariZone_Center_RestHouse",
+        "map:SafariZone_East_RestHouse",
+        "map:SafariZone_North_RestHouse",
+        "map:SafariZone_West_RestHouse"
+      ],
+      "expectedSize": [
+        208,
+        176
+      ],
+      "layoutFile": "data/layouts/SafariZone_RestHouse/map.bin",
+      "shared": true,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": []
+    },
+    {
+      "layoutId": "LAYOUT_SAFARI_ZONE_SECRET_HOUSE",
+      "mapIds": [
+        "map:SafariZone_SecretHouse"
+      ],
+      "expectedSize": [
+        208,
+        176
+      ],
+      "layoutFile": "data/layouts/SafariZone_SecretHouse/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": []
+    },
+    {
+      "layoutId": "LAYOUT_CERULEAN_CAVE_1F",
+      "mapIds": [
+        "map:CeruleanCave_1F"
+      ],
+      "expectedSize": [
+        640,
+        368
+      ],
+      "layoutFile": "data/layouts/CeruleanCave_1F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:CeruleanCave_1F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_CERULEAN_CAVE_2F",
+      "mapIds": [
+        "map:CeruleanCave_2F"
+      ],
+      "expectedSize": [
+        640,
+        368
+      ],
+      "layoutFile": "data/layouts/CeruleanCave_2F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:CeruleanCave_2F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_CERULEAN_CAVE_B1F",
+      "mapIds": [
+        "map:CeruleanCave_B1F"
+      ],
+      "expectedSize": [
+        640,
+        368
+      ],
+      "layoutFile": "data/layouts/CeruleanCave_B1F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:CeruleanCave_B1F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_POKEMON_LEAGUE_LORELEIS_ROOM",
+      "mapIds": [
+        "map:PokemonLeague_LoreleisRoom"
+      ],
+      "expectedSize": [
+        208,
+        208
+      ],
+      "layoutFile": "data/layouts/PokemonLeague_LoreleisRoom/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:PokemonLeague_LoreleisRoom"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_POKEMON_LEAGUE_BRUNOS_ROOM",
+      "mapIds": [
+        "map:PokemonLeague_BrunosRoom"
+      ],
+      "expectedSize": [
+        208,
+        208
+      ],
+      "layoutFile": "data/layouts/PokemonLeague_BrunosRoom/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:PokemonLeague_BrunosRoom"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_POKEMON_LEAGUE_AGATHAS_ROOM",
+      "mapIds": [
+        "map:PokemonLeague_AgathasRoom"
+      ],
+      "expectedSize": [
+        208,
+        208
+      ],
+      "layoutFile": "data/layouts/PokemonLeague_AgathasRoom/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:PokemonLeague_AgathasRoom"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_POKEMON_LEAGUE_LANCES_ROOM",
+      "mapIds": [
+        "map:PokemonLeague_LancesRoom"
+      ],
+      "expectedSize": [
+        448,
+        384
+      ],
+      "layoutFile": "data/layouts/PokemonLeague_LancesRoom/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:PokemonLeague_LancesRoom"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_POKEMON_LEAGUE_CHAMPIONS_ROOM",
+      "mapIds": [
+        "map:PokemonLeague_ChampionsRoom"
+      ],
+      "expectedSize": [
+        208,
+        320
+      ],
+      "layoutFile": "data/layouts/PokemonLeague_ChampionsRoom/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:PokemonLeague_ChampionsRoom"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_POKEMON_LEAGUE_HALL_OF_FAME",
+      "mapIds": [
+        "map:PokemonLeague_HallOfFame"
+      ],
+      "expectedSize": [
+        176,
+        208
+      ],
+      "layoutFile": "data/layouts/PokemonLeague_HallOfFame/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:PokemonLeague_HallOfFame"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_ROCK_TUNNEL_1F",
+      "mapIds": [
+        "map:RockTunnel_1F"
+      ],
+      "expectedSize": [
+        768,
+        640
+      ],
+      "layoutFile": "data/layouts/RockTunnel_1F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:RockTunnel_1F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_ROCK_TUNNEL_B1F",
+      "mapIds": [
+        "map:RockTunnel_B1F"
+      ],
+      "expectedSize": [
+        768,
+        640
+      ],
+      "layoutFile": "data/layouts/RockTunnel_B1F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:RockTunnel_B1F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_SEAFOAM_ISLANDS_1F",
+      "mapIds": [
+        "map:SeafoamIslands_1F"
+      ],
+      "expectedSize": [
+        608,
+        384
+      ],
+      "layoutFile": "data/layouts/SeafoamIslands_1F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:SeafoamIslands_1F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_SEAFOAM_ISLANDS_B1F",
+      "mapIds": [
+        "map:SeafoamIslands_B1F"
+      ],
+      "expectedSize": [
+        608,
+        368
+      ],
+      "layoutFile": "data/layouts/SeafoamIslands_B1F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:SeafoamIslands_B1F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_SEAFOAM_ISLANDS_B2F",
+      "mapIds": [
+        "map:SeafoamIslands_B2F"
+      ],
+      "expectedSize": [
+        608,
+        384
+      ],
+      "layoutFile": "data/layouts/SeafoamIslands_B2F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:SeafoamIslands_B2F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_SEAFOAM_ISLANDS_B3F",
+      "mapIds": [
+        "map:SeafoamIslands_B3F"
+      ],
+      "expectedSize": [
+        608,
+        384
+      ],
+      "layoutFile": "data/layouts/SeafoamIslands_B3F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:SeafoamIslands_B3F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_SEAFOAM_ISLANDS_B4F",
+      "mapIds": [
+        "map:SeafoamIslands_B4F"
+      ],
+      "expectedSize": [
+        608,
+        384
+      ],
+      "layoutFile": "data/layouts/SeafoamIslands_B4F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:SeafoamIslands_B4F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_POKEMON_TOWER_1F",
+      "mapIds": [
+        "map:PokemonTower_1F"
+      ],
+      "expectedSize": [
+        384,
+        320
+      ],
+      "layoutFile": "data/layouts/PokemonTower_1F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:PokemonTower_1F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_POKEMON_TOWER_2F",
+      "mapIds": [
+        "map:PokemonTower_2F"
+      ],
+      "expectedSize": [
+        384,
+        320
+      ],
+      "layoutFile": "data/layouts/PokemonTower_2F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:PokemonTower_2F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_POKEMON_TOWER_3F",
+      "mapIds": [
+        "map:PokemonTower_3F"
+      ],
+      "expectedSize": [
+        384,
+        320
+      ],
+      "layoutFile": "data/layouts/PokemonTower_3F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:PokemonTower_3F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_POKEMON_TOWER_4F",
+      "mapIds": [
+        "map:PokemonTower_4F"
+      ],
+      "expectedSize": [
+        384,
+        320
+      ],
+      "layoutFile": "data/layouts/PokemonTower_4F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:PokemonTower_4F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_POKEMON_TOWER_5F",
+      "mapIds": [
+        "map:PokemonTower_5F"
+      ],
+      "expectedSize": [
+        384,
+        320
+      ],
+      "layoutFile": "data/layouts/PokemonTower_5F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:PokemonTower_5F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_POKEMON_TOWER_6F",
+      "mapIds": [
+        "map:PokemonTower_6F"
+      ],
+      "expectedSize": [
+        384,
+        320
+      ],
+      "layoutFile": "data/layouts/PokemonTower_6F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:PokemonTower_6F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_POKEMON_TOWER_7F",
+      "mapIds": [
+        "map:PokemonTower_7F"
+      ],
+      "expectedSize": [
+        384,
+        320
+      ],
+      "layoutFile": "data/layouts/PokemonTower_7F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:PokemonTower_7F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_POWER_PLANT",
+      "mapIds": [
+        "map:PowerPlant"
+      ],
+      "expectedSize": [
+        784,
+        640
+      ],
+      "layoutFile": "data/layouts/PowerPlant/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:PowerPlant"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_PALLET_TOWN_PLAYERS_HOUSE_1F",
+      "mapIds": [
+        "map:PalletTown_PlayersHouse_1F"
+      ],
+      "expectedSize": [
+        208,
+        160
+      ],
+      "layoutFile": "data/layouts/PalletTown_PlayersHouse_1F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:PalletTown_PlayersHouse_1F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_PALLET_TOWN_PLAYERS_HOUSE_2F",
+      "mapIds": [
+        "map:PalletTown_PlayersHouse_2F"
+      ],
+      "expectedSize": [
+        192,
+        144
+      ],
+      "layoutFile": "data/layouts/PalletTown_PlayersHouse_2F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:PalletTown_PlayersHouse_2F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_PALLET_TOWN_RIVALS_HOUSE",
+      "mapIds": [
+        "map:PalletTown_RivalsHouse"
+      ],
+      "expectedSize": [
+        208,
+        160
+      ],
+      "layoutFile": "data/layouts/PalletTown_RivalsHouse/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": []
+    },
+    {
+      "layoutId": "LAYOUT_PALLET_TOWN_PROFESSOR_OAKS_LAB",
+      "mapIds": [
+        "map:PalletTown_ProfessorOaksLab"
+      ],
+      "expectedSize": [
+        208,
+        224
+      ],
+      "layoutFile": "data/layouts/PalletTown_ProfessorOaksLab/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": []
+    },
+    {
+      "layoutId": "LAYOUT_VIRIDIAN_CITY_HOUSE",
+      "mapIds": [
+        "map:ViridianCity_House"
+      ],
+      "expectedSize": [
+        176,
+        144
+      ],
+      "layoutFile": "data/layouts/ViridianCity_House/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": []
+    },
+    {
+      "layoutId": "LAYOUT_VIRIDIAN_CITY_GYM",
+      "mapIds": [
+        "map:ViridianCity_Gym"
+      ],
+      "expectedSize": [
+        320,
+        384
+      ],
+      "layoutFile": "data/layouts/ViridianCity_Gym/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:ViridianCity_Gym"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_VIRIDIAN_CITY_SCHOOL",
+      "mapIds": [
+        "map:ViridianCity_School"
+      ],
+      "expectedSize": [
+        160,
+        144
+      ],
+      "layoutFile": "data/layouts/ViridianCity_School/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:ViridianCity_School"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_MART",
+      "mapIds": [
+        "map:ViridianCity_Mart",
+        "map:PewterCity_Mart",
+        "map:CeruleanCity_Mart",
+        "map:LavenderTown_Mart",
+        "map:VermilionCity_Mart",
+        "map:FuchsiaCity_Mart",
+        "map:CinnabarIsland_Mart",
+        "map:SaffronCity_Mart"
+      ],
+      "expectedSize": [
+        176,
+        144
+      ],
+      "layoutFile": "data/layouts/Mart/map.bin",
+      "shared": true,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:ViridianCity_Mart",
+        "map:PewterCity_Mart",
+        "map:CeruleanCity_Mart",
+        "map:LavenderTown_Mart",
+        "map:VermilionCity_Mart",
+        "map:FuchsiaCity_Mart",
+        "map:CinnabarIsland_Mart",
+        "map:SaffronCity_Mart"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_POKEMON_CENTER_1F",
+      "mapIds": [
+        "map:ViridianCity_PokemonCenter_1F",
+        "map:PewterCity_PokemonCenter_1F",
+        "map:CeruleanCity_PokemonCenter_1F",
+        "map:LavenderTown_PokemonCenter_1F",
+        "map:VermilionCity_PokemonCenter_1F",
+        "map:CeladonCity_PokemonCenter_1F",
+        "map:FuchsiaCity_PokemonCenter_1F",
+        "map:CinnabarIsland_PokemonCenter_1F",
+        "map:SaffronCity_PokemonCenter_1F",
+        "map:Route4_PokemonCenter_1F",
+        "map:Route10_PokemonCenter_1F"
+      ],
+      "expectedSize": [
+        240,
+        160
+      ],
+      "layoutFile": "data/layouts/PokemonCenter_1F/map.bin",
+      "shared": true,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:ViridianCity_PokemonCenter_1F",
+        "map:PewterCity_PokemonCenter_1F",
+        "map:CeruleanCity_PokemonCenter_1F",
+        "map:LavenderTown_PokemonCenter_1F",
+        "map:VermilionCity_PokemonCenter_1F",
+        "map:CeladonCity_PokemonCenter_1F",
+        "map:FuchsiaCity_PokemonCenter_1F",
+        "map:CinnabarIsland_PokemonCenter_1F",
+        "map:SaffronCity_PokemonCenter_1F",
+        "map:Route4_PokemonCenter_1F",
+        "map:Route10_PokemonCenter_1F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_POKEMON_CENTER_2F",
+      "mapIds": [
+        "map:ViridianCity_PokemonCenter_2F",
+        "map:PewterCity_PokemonCenter_2F",
+        "map:CeruleanCity_PokemonCenter_2F",
+        "map:LavenderTown_PokemonCenter_2F",
+        "map:VermilionCity_PokemonCenter_2F",
+        "map:CeladonCity_PokemonCenter_2F",
+        "map:FuchsiaCity_PokemonCenter_2F",
+        "map:CinnabarIsland_PokemonCenter_2F",
+        "map:IndigoPlateau_PokemonCenter_2F",
+        "map:SaffronCity_PokemonCenter_2F",
+        "map:Route4_PokemonCenter_2F",
+        "map:Route10_PokemonCenter_2F"
+      ],
+      "expectedSize": [
+        240,
+        160
+      ],
+      "layoutFile": "data/layouts/PokemonCenter_2F/map.bin",
+      "shared": true,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": []
+    },
+    {
+      "layoutId": "LAYOUT_PEWTER_CITY_MUSEUM_1F",
+      "mapIds": [
+        "map:PewterCity_Museum_1F"
+      ],
+      "expectedSize": [
+        448,
+        176
+      ],
+      "layoutFile": "data/layouts/PewterCity_Museum_1F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:PewterCity_Museum_1F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_PEWTER_CITY_MUSEUM_2F",
+      "mapIds": [
+        "map:PewterCity_Museum_2F"
+      ],
+      "expectedSize": [
+        304,
+        160
+      ],
+      "layoutFile": "data/layouts/PewterCity_Museum_2F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:PewterCity_Museum_2F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_PEWTER_CITY_GYM",
+      "mapIds": [
+        "map:PewterCity_Gym"
+      ],
+      "expectedSize": [
+        208,
+        256
+      ],
+      "layoutFile": "data/layouts/PewterCity_Gym/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:PewterCity_Gym"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_HOUSE2",
+      "mapIds": [
+        "map:PewterCity_House1",
+        "map:PewterCity_House2",
+        "map:Route2_House"
+      ],
+      "expectedSize": [
+        176,
+        144
+      ],
+      "layoutFile": "data/layouts/House2/map.bin",
+      "shared": true,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": []
+    },
+    {
+      "layoutId": "LAYOUT_CERULEAN_CITY_HOUSE1",
+      "mapIds": [
+        "map:CeruleanCity_House1"
+      ],
+      "expectedSize": [
+        160,
+        160
+      ],
+      "layoutFile": "data/layouts/CeruleanCity_House1/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": []
+    },
+    {
+      "layoutId": "LAYOUT_CERULEAN_CITY_HOUSE2",
+      "mapIds": [
+        "map:CeruleanCity_House2"
+      ],
+      "expectedSize": [
+        160,
+        144
+      ],
+      "layoutFile": "data/layouts/CeruleanCity_House2/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": []
+    },
+    {
+      "layoutId": "LAYOUT_HOUSE1",
+      "mapIds": [
+        "map:CeruleanCity_House3",
+        "map:CeruleanCity_House4",
+        "map:VermilionCity_House1",
+        "map:VermilionCity_House2",
+        "map:VermilionCity_House3",
+        "map:FuchsiaCity_House1",
+        "map:FuchsiaCity_House3",
+        "map:Route16_House"
+      ],
+      "expectedSize": [
+        176,
+        144
+      ],
+      "layoutFile": "data/layouts/House1/map.bin",
+      "shared": true,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": []
+    },
+    {
+      "layoutId": "LAYOUT_CERULEAN_CITY_GYM",
+      "mapIds": [
+        "map:CeruleanCity_Gym"
+      ],
+      "expectedSize": [
+        272,
+        320
+      ],
+      "layoutFile": "data/layouts/CeruleanCity_Gym/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:CeruleanCity_Gym"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_CERULEAN_CITY_BIKE_SHOP",
+      "mapIds": [
+        "map:CeruleanCity_BikeShop"
+      ],
+      "expectedSize": [
+        176,
+        160
+      ],
+      "layoutFile": "data/layouts/CeruleanCity_BikeShop/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:CeruleanCity_BikeShop"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_CERULEAN_CITY_HOUSE5",
+      "mapIds": [
+        "map:CeruleanCity_House5"
+      ],
+      "expectedSize": [
+        176,
+        144
+      ],
+      "layoutFile": "data/layouts/CeruleanCity_House5/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": []
+    },
+    {
+      "layoutId": "LAYOUT_LAVENDER_TOWN_VOLUNTEER_POKEMON_HOUSE",
+      "mapIds": [
+        "map:LavenderTown_VolunteerPokemonHouse"
+      ],
+      "expectedSize": [
+        192,
+        144
+      ],
+      "layoutFile": "data/layouts/LavenderTown_VolunteerPokemonHouse/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:LavenderTown_VolunteerPokemonHouse"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_HOUSE5",
+      "mapIds": [
+        "map:LavenderTown_House1",
+        "map:LavenderTown_House2",
+        "map:CeladonCity_House1",
+        "map:SaffronCity_House",
+        "map:SaffronCity_MrPsychicsHouse"
+      ],
+      "expectedSize": [
+        176,
+        144
+      ],
+      "layoutFile": "data/layouts/House5/map.bin",
+      "shared": true,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:CeladonCity_House1",
+        "map:SaffronCity_MrPsychicsHouse"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_VERMILION_CITY_POKEMON_FAN_CLUB",
+      "mapIds": [
+        "map:VermilionCity_PokemonFanClub"
+      ],
+      "expectedSize": [
+        192,
+        192
+      ],
+      "layoutFile": "data/layouts/VermilionCity_PokemonFanClub/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:VermilionCity_PokemonFanClub"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_VERMILION_CITY_GYM",
+      "mapIds": [
+        "map:VermilionCity_Gym"
+      ],
+      "expectedSize": [
+        176,
+        336
+      ],
+      "layoutFile": "data/layouts/VermilionCity_Gym/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:VermilionCity_Gym"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_CELADON_CITY_DEPARTMENT_STORE_1F",
+      "mapIds": [
+        "map:CeladonCity_DepartmentStore_1F"
+      ],
+      "expectedSize": [
+        208,
+        256
+      ],
+      "layoutFile": "data/layouts/CeladonCity_DepartmentStore_1F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:CeladonCity_DepartmentStore_1F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_CELADON_CITY_DEPARTMENT_STORE_2F",
+      "mapIds": [
+        "map:CeladonCity_DepartmentStore_2F"
+      ],
+      "expectedSize": [
+        208,
+        240
+      ],
+      "layoutFile": "data/layouts/CeladonCity_DepartmentStore_2F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:CeladonCity_DepartmentStore_2F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_CELADON_CITY_DEPARTMENT_STORE_3F",
+      "mapIds": [
+        "map:CeladonCity_DepartmentStore_3F"
+      ],
+      "expectedSize": [
+        208,
+        240
+      ],
+      "layoutFile": "data/layouts/CeladonCity_DepartmentStore_3F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:CeladonCity_DepartmentStore_3F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_CELADON_CITY_DEPARTMENT_STORE_4F",
+      "mapIds": [
+        "map:CeladonCity_DepartmentStore_4F"
+      ],
+      "expectedSize": [
+        208,
+        240
+      ],
+      "layoutFile": "data/layouts/CeladonCity_DepartmentStore_4F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:CeladonCity_DepartmentStore_4F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_CELADON_CITY_DEPARTMENT_STORE_5F",
+      "mapIds": [
+        "map:CeladonCity_DepartmentStore_5F"
+      ],
+      "expectedSize": [
+        208,
+        240
+      ],
+      "layoutFile": "data/layouts/CeladonCity_DepartmentStore_5F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:CeladonCity_DepartmentStore_5F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_CELADON_CITY_DEPARTMENT_STORE_ROOF",
+      "mapIds": [
+        "map:CeladonCity_DepartmentStore_Roof"
+      ],
+      "expectedSize": [
+        304,
+        224
+      ],
+      "layoutFile": "data/layouts/CeladonCity_DepartmentStore_Roof/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:CeladonCity_DepartmentStore_Roof"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_CELADON_CITY_DEPARTMENT_STORE_ELEVATOR",
+      "mapIds": [
+        "map:CeladonCity_DepartmentStore_Elevator"
+      ],
+      "expectedSize": [
+        80,
+        112
+      ],
+      "layoutFile": "data/layouts/CeladonCity_DepartmentStore_Elevator/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": []
+    },
+    {
+      "layoutId": "LAYOUT_CELADON_CITY_CONDOMINIUMS_1F",
+      "mapIds": [
+        "map:CeladonCity_Condominiums_1F"
+      ],
+      "expectedSize": [
+        240,
+        320
+      ],
+      "layoutFile": "data/layouts/CeladonCity_Condominiums_1F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:CeladonCity_Condominiums_1F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_CELADON_CITY_CONDOMINIUMS_2F",
+      "mapIds": [
+        "map:CeladonCity_Condominiums_2F"
+      ],
+      "expectedSize": [
+        240,
+        320
+      ],
+      "layoutFile": "data/layouts/CeladonCity_Condominiums_2F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:CeladonCity_Condominiums_2F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_CELADON_CITY_CONDOMINIUMS_3F",
+      "mapIds": [
+        "map:CeladonCity_Condominiums_3F"
+      ],
+      "expectedSize": [
+        240,
+        320
+      ],
+      "layoutFile": "data/layouts/CeladonCity_Condominiums_3F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:CeladonCity_Condominiums_3F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_CELADON_CITY_CONDOMINIUMS_ROOF",
+      "mapIds": [
+        "map:CeladonCity_Condominiums_Roof"
+      ],
+      "expectedSize": [
+        224,
+        368
+      ],
+      "layoutFile": "data/layouts/CeladonCity_Condominiums_Roof/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:CeladonCity_Condominiums_Roof"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_CELADON_CITY_CONDOMINIUMS_ROOF_ROOM",
+      "mapIds": [
+        "map:CeladonCity_Condominiums_RoofRoom"
+      ],
+      "expectedSize": [
+        160,
+        144
+      ],
+      "layoutFile": "data/layouts/CeladonCity_Condominiums_RoofRoom/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:CeladonCity_Condominiums_RoofRoom"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_CELADON_CITY_GAME_CORNER",
+      "mapIds": [
+        "map:CeladonCity_GameCorner"
+      ],
+      "expectedSize": [
+        288,
+        240
+      ],
+      "layoutFile": "data/layouts/CeladonCity_GameCorner/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:CeladonCity_GameCorner"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_CELADON_CITY_GAME_CORNER_PRIZE_ROOM",
+      "mapIds": [
+        "map:CeladonCity_GameCorner_PrizeRoom"
+      ],
+      "expectedSize": [
+        144,
+        160
+      ],
+      "layoutFile": "data/layouts/CeladonCity_GameCorner_PrizeRoom/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:CeladonCity_GameCorner_PrizeRoom"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_CELADON_CITY_GYM",
+      "mapIds": [
+        "map:CeladonCity_Gym"
+      ],
+      "expectedSize": [
+        208,
+        320
+      ],
+      "layoutFile": "data/layouts/CeladonCity_Gym/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:CeladonCity_Gym"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_CELADON_CITY_RESTAURANT",
+      "mapIds": [
+        "map:CeladonCity_Restaurant"
+      ],
+      "expectedSize": [
+        240,
+        176
+      ],
+      "layoutFile": "data/layouts/CeladonCity_Restaurant/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:CeladonCity_Restaurant"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_CELADON_CITY_HOTEL",
+      "mapIds": [
+        "map:CeladonCity_Hotel"
+      ],
+      "expectedSize": [
+        272,
+        176
+      ],
+      "layoutFile": "data/layouts/CeladonCity_Hotel/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:CeladonCity_Hotel"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_FUCHSIA_CITY_SAFARI_ZONE_ENTRANCE",
+      "mapIds": [
+        "map:FuchsiaCity_SafariZone_Entrance"
+      ],
+      "expectedSize": [
+        144,
+        144
+      ],
+      "layoutFile": "data/layouts/FuchsiaCity_SafariZone_Entrance/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": []
+    },
+    {
+      "layoutId": "LAYOUT_FUCHSIA_CITY_SAFARI_ZONE_OFFICE",
+      "mapIds": [
+        "map:FuchsiaCity_SafariZone_Office"
+      ],
+      "expectedSize": [
+        320,
+        176
+      ],
+      "layoutFile": "data/layouts/FuchsiaCity_SafariZone_Office/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": []
+    },
+    {
+      "layoutId": "LAYOUT_FUCHSIA_CITY_GYM",
+      "mapIds": [
+        "map:FuchsiaCity_Gym"
+      ],
+      "expectedSize": [
+        240,
+        368
+      ],
+      "layoutFile": "data/layouts/FuchsiaCity_Gym/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:FuchsiaCity_Gym"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_FUCHSIA_CITY_WARDENS_HOUSE",
+      "mapIds": [
+        "map:FuchsiaCity_WardensHouse"
+      ],
+      "expectedSize": [
+        208,
+        176
+      ],
+      "layoutFile": "data/layouts/FuchsiaCity_WardensHouse/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": []
+    },
+    {
+      "layoutId": "LAYOUT_FUCHSIA_CITY_HOUSE2",
+      "mapIds": [
+        "map:FuchsiaCity_House2"
+      ],
+      "expectedSize": [
+        160,
+        160
+      ],
+      "layoutFile": "data/layouts/FuchsiaCity_House2/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": []
+    },
+    {
+      "layoutId": "LAYOUT_CINNABAR_ISLAND_GYM",
+      "mapIds": [
+        "map:CinnabarIsland_Gym"
+      ],
+      "expectedSize": [
+        480,
+        400
+      ],
+      "layoutFile": "data/layouts/CinnabarIsland_Gym/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:CinnabarIsland_Gym"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_CINNABAR_ISLAND_POKEMON_LAB_ENTRANCE",
+      "mapIds": [
+        "map:CinnabarIsland_PokemonLab_Entrance"
+      ],
+      "expectedSize": [
+        448,
+        176
+      ],
+      "layoutFile": "data/layouts/CinnabarIsland_PokemonLab_Entrance/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:CinnabarIsland_PokemonLab_Entrance"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_CINNABAR_ISLAND_POKEMON_LAB_LOUNGE",
+      "mapIds": [
+        "map:CinnabarIsland_PokemonLab_Lounge"
+      ],
+      "expectedSize": [
+        240,
+        176
+      ],
+      "layoutFile": "data/layouts/CinnabarIsland_PokemonLab_Lounge/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:CinnabarIsland_PokemonLab_Lounge"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_CINNABAR_ISLAND_POKEMON_LAB_RESEARCH_ROOM",
+      "mapIds": [
+        "map:CinnabarIsland_PokemonLab_ResearchRoom"
+      ],
+      "expectedSize": [
+        240,
+        176
+      ],
+      "layoutFile": "data/layouts/CinnabarIsland_PokemonLab_ResearchRoom/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:CinnabarIsland_PokemonLab_ResearchRoom"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_CINNABAR_ISLAND_POKEMON_LAB_EXPERIMENT_ROOM",
+      "mapIds": [
+        "map:CinnabarIsland_PokemonLab_ExperimentRoom"
+      ],
+      "expectedSize": [
+        240,
+        176
+      ],
+      "layoutFile": "data/layouts/CinnabarIsland_PokemonLab_ExperimentRoom/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:CinnabarIsland_PokemonLab_ExperimentRoom"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_INDIGO_PLATEAU_POKEMON_CENTER_1F",
+      "mapIds": [
+        "map:IndigoPlateau_PokemonCenter_1F"
+      ],
+      "expectedSize": [
+        400,
+        288
+      ],
+      "layoutFile": "data/layouts/IndigoPlateau_PokemonCenter_1F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:IndigoPlateau_PokemonCenter_1F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_SAFFRON_CITY_COPYCATS_HOUSE_1F",
+      "mapIds": [
+        "map:SaffronCity_CopycatsHouse_1F"
+      ],
+      "expectedSize": [
+        208,
+        160
+      ],
+      "layoutFile": "data/layouts/SaffronCity_CopycatsHouse_1F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:SaffronCity_CopycatsHouse_1F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_SAFFRON_CITY_COPYCATS_HOUSE_2F",
+      "mapIds": [
+        "map:SaffronCity_CopycatsHouse_2F"
+      ],
+      "expectedSize": [
+        192,
+        144
+      ],
+      "layoutFile": "data/layouts/SaffronCity_CopycatsHouse_2F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:SaffronCity_CopycatsHouse_2F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_SAFFRON_CITY_DOJO",
+      "mapIds": [
+        "map:SaffronCity_Dojo"
+      ],
+      "expectedSize": [
+        208,
+        256
+      ],
+      "layoutFile": "data/layouts/SaffronCity_Dojo/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:SaffronCity_Dojo"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_SAFFRON_CITY_GYM",
+      "mapIds": [
+        "map:SaffronCity_Gym"
+      ],
+      "expectedSize": [
+        464,
+        400
+      ],
+      "layoutFile": "data/layouts/SaffronCity_Gym/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:SaffronCity_Gym"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_SAFFRON_CITY_POKEMON_TRAINER_FAN_CLUB",
+      "mapIds": [
+        "map:SaffronCity_PokemonTrainerFanClub"
+      ],
+      "expectedSize": [
+        176,
+        272
+      ],
+      "layoutFile": "data/layouts/SaffronCity_PokemonTrainerFanClub/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": []
+    },
+    {
+      "layoutId": "LAYOUT_ROUTE2_ENTRANCE",
+      "mapIds": [
+        "map:Route2_ViridianForest_SouthEntrance",
+        "map:Route2_EastBuilding",
+        "map:Route2_ViridianForest_NorthEntrance"
+      ],
+      "expectedSize": [
+        240,
+        192
+      ],
+      "layoutFile": "data/layouts/Route2_Entrance/map.bin",
+      "shared": true,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": []
+    },
+    {
+      "layoutId": "LAYOUT_ROUTE5_POKEMON_DAY_CARE",
+      "mapIds": [
+        "map:Route5_PokemonDayCare"
+      ],
+      "expectedSize": [
+        192,
+        144
+      ],
+      "layoutFile": "data/layouts/Route5_PokemonDayCare/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:Route5_PokemonDayCare"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_SAFFRON_CITY_NORTH_SOUTH_ENTRANCE",
+      "mapIds": [
+        "map:Route5_SouthEntrance",
+        "map:Route6_NorthEntrance"
+      ],
+      "expectedSize": [
+        144,
+        176
+      ],
+      "layoutFile": "data/layouts/SaffronCity_NorthSouthEntrance/map.bin",
+      "shared": true,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": []
+    },
+    {
+      "layoutId": "LAYOUT_SAFFRON_CITY_EAST_WEST_ENTRANCE",
+      "mapIds": [
+        "map:Route7_EastEntrance",
+        "map:Route8_WestEntrance"
+      ],
+      "expectedSize": [
+        208,
+        144
+      ],
+      "layoutFile": "data/layouts/SaffronCity_EastWestEntrance/map.bin",
+      "shared": true,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:Route7_EastEntrance",
+        "map:Route8_WestEntrance"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_ENTRANCE_1F",
+      "mapIds": [
+        "map:Route11_EastEntrance_1F",
+        "map:Route15_WestEntrance_1F",
+        "map:Route18_EastEntrance_1F"
+      ],
+      "expectedSize": [
+        208,
+        192
+      ],
+      "layoutFile": "data/layouts/Entrance_1F/map.bin",
+      "shared": true,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:Route11_EastEntrance_1F",
+        "map:Route15_WestEntrance_1F",
+        "map:Route18_EastEntrance_1F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_ENTRANCE_2F",
+      "mapIds": [
+        "map:Route11_EastEntrance_2F",
+        "map:Route12_NorthEntrance_2F",
+        "map:Route15_WestEntrance_2F",
+        "map:Route16_NorthEntrance_2F",
+        "map:Route18_EastEntrance_2F"
+      ],
+      "expectedSize": [
+        208,
+        176
+      ],
+      "layoutFile": "data/layouts/Entrance_2F/map.bin",
+      "shared": true,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": [
+        "map:Route11_EastEntrance_2F",
+        "map:Route12_NorthEntrance_2F",
+        "map:Route15_WestEntrance_2F",
+        "map:Route16_NorthEntrance_2F",
+        "map:Route18_EastEntrance_2F"
+      ]
+    },
+    {
+      "layoutId": "LAYOUT_ROUTE12_NORTH_ENTRANCE_1F",
+      "mapIds": [
+        "map:Route12_NorthEntrance_1F"
+      ],
+      "expectedSize": [
+        176,
+        208
+      ],
+      "layoutFile": "data/layouts/Route12_NorthEntrance_1F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": []
+    },
+    {
+      "layoutId": "LAYOUT_HOUSE4",
+      "mapIds": [
+        "map:Route12_FishingHouse"
+      ],
+      "expectedSize": [
+        176,
+        144
+      ],
+      "layoutFile": "data/layouts/House4/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": []
+    },
+    {
+      "layoutId": "LAYOUT_ROUTE16_NORTH_ENTRANCE_1F",
+      "mapIds": [
+        "map:Route16_NorthEntrance_1F"
+      ],
+      "expectedSize": [
+        208,
+        288
+      ],
+      "layoutFile": "data/layouts/Route16_NorthEntrance_1F/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": []
+    },
+    {
+      "layoutId": "LAYOUT_ROUTE22_NORTH_ENTRANCE",
+      "mapIds": [
+        "map:Route22_NorthEntrance"
+      ],
+      "expectedSize": [
+        240,
+        192
+      ],
+      "layoutFile": "data/layouts/Route22_NorthEntrance/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": []
+    },
+    {
+      "layoutId": "LAYOUT_ROUTE25_SEA_COTTAGE",
+      "mapIds": [
+        "map:Route25_SeaCottage"
+      ],
+      "expectedSize": [
+        240,
+        176
+      ],
+      "layoutFile": "data/layouts/Route25_SeaCottage/map.bin",
+      "shared": false,
+      "reuseRequiresVisualReview": true,
+      "sourceCandidateMapIds": []
+    }
+  ],
+  "layoutGroupSummary": {
+    "uniqueLayouts": 180,
+    "sharedGroups": 15,
+    "additionalMapInstances": 73,
+    "policy": "Identical source layout and dimensions allow reuse of the reviewed background only, not sprites, event state, fog of war, NPCs, or local map identity. Review each shared instance for dynamic tiles."
+  }
 }
