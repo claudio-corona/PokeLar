@@ -28,3 +28,6 @@ Seguire [16_UI02_ADMIN_APPROVATO.md](16_UI02_ADMIN_APPROVATO.md). Impostazione a
 
 ## UI-03 — Dashboard Live Master, approvazione grafica
 Seguire [17_UI03_DASHBOARD_APPROVATA.md](17_UI03_DASHBOARD_APPROVATA.md). Cinque widget personalizzabili, riepilogo tempo, scorciatoie, preferiti, ultimo tiro/storico e appunti. Riusare runtime MasterLiveDashboard/MasterPrivateWorkspace, classi catalogo 10, preservare scope, guardie e contratti. Preferiti estesi secondo MC-06 e domini proprietari; nessuna nuova logica. Collaudo visivo NOT_RUN.
+
+## UI-04 — Schede rapide Master, approvazione grafica
+Seguire [18_UI04_SCHEDE_RAPIDE_APPROVATE.md](18_UI04_SCHEDE_RAPIDE_APPROVATE.md). Riuso effettivo Status/PokemonCardStats e SilphDialog, tab, HP rose/WILL purple, palette skill esatta, dati e tiri privati. Conservare editor distinto e autorizzazioni; niente mutazioni dirette in battaglia. Collaudo visivo NOT_RUN.

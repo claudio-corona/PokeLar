@@ -41,3 +41,5 @@ Repository pubblico: esempi sintetici, nessun dato della campagna, nessuna crede
 - [UI-02 — Console Admin (impostazione approvata)](16_UI02_ADMIN_APPROVATO.md): navigazione, separazione piattaforma/campagna, classi e gate.
 
 - [UI-03 — Dashboard Live Master (impostazione approvata)](17_UI03_DASHBOARD_APPROVATA.md): riquadri, classi precise e residui funzionali.
+
+- [UI-04 — Schede rapide Master (impostazione approvata)](18_UI04_SCHEDE_RAPIDE_APPROVATE.md): tab, vitali, palette, classi e integrazione tiri.
