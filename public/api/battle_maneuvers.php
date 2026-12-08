@@ -37,7 +37,12 @@ function pokelar_battle_maneuver_input(PDO $pdo, int $battleId, array &$state, a
         throw new DomainException('Risolvi prima la manovra già in attesa.');
     }
     if (($state['maneuverUses'][$key][$kind] ?? null) === ($hour ?? $state['round'])) throw new DomainException('Manovra già utilizzata.');
-    if ($kind!=='ambush' && !$reaction && ($state['activeKey'] ?? $key)!==$key) throw new DomainException('Attendi il turno del combattente.');
+    // A trainer outside the arena may escape on an owned Pokémon's turn.
+    $turn=$state['participants'][$state['activeKey'] ?? ''] ?? [];
+    $trainerFlee=$kind==='flee' && empty($source['pokemonId']) && empty($source['inArena']) &&
+        !empty($source['trainerId']) && !empty($turn['active']) && !empty($turn['pokemonId']) &&
+        $turn['trainerId']===$source['trainerId'] && $turn['team']===$source['team'];
+    if ($kind!=='ambush' && !$reaction && !$trainerFlee && ($state['activeKey'] ?? $key)!==$key) throw new DomainException('Attendi il turno del combattente.');
     if ($kind==='ambush' && array_filter($state['participants'],static fn(array $p): bool => isset($p['initiative']))) {
         throw new DomainException('Dichiara Imboscata prima dell’iniziativa.');
     }
@@ -153,12 +158,39 @@ function pokelar_battle_maneuver_resolve(PDO $pdo, array &$state, array $source,
     }
     if ($passed && $kind==='flee') {
         if ($block=pokelar_battle_cannot_switch($pdo,$state,$source)) throw new DomainException($block.' impedisce la fuga.');
-        $active = array_filter($state['participants'],static fn(array $p): bool => !empty($p['active']) &&
-            (!empty($p['pokemonId']) || !empty($p['inArena'])));
-        $exit = count($active)<=2 ? 'end' : ($body['fleeOutcome'] ?? '');
-        if ($exit==='end') $entry['details']['fleeEnd']=true;
-        elseif ($exit==='withdraw') $state['participants'][$key]['active']=false;
-        else throw new DomainException('Indica se ritirare il partecipante o concludere lo scontro.');
+        if (empty($source['pokemonId'])) {
+            // Approved campaign policy: the trainer recalls the whole deployed
+            // roster in one successful flight, without lineup charges or extra rolls.
+            $leaving=[$key];
+            foreach ($state['participants'] as $member) {
+                if (!empty($member['active']) && !empty($member['pokemonId']) && !empty($source['trainerId']) &&
+                    $member['trainerId']===$source['trainerId']) {
+                    if ($block=pokelar_battle_cannot_switch($pdo,$state,$member))
+                        throw new DomainException($member['name'].' · '.$block.' impedisce il richiamo.');
+                    $leaving[]=$member['key'];
+                }
+            }
+            foreach ($state['pending'] as $other) {
+                if (in_array($other['key'],$leaving,true) || array_intersect($other['targets'] ?? [],$leaving))
+                    throw new DomainException('Risolvi prima le azioni in attesa dei partecipanti in fuga.');
+            }
+            foreach ($leaving as $leavingKey) $state['participants'][$leavingKey]['active']=false;
+            $entry['details']['recalledKeys']=array_slice($leaving,1);
+            $entry['details']['effectMessages'][]=$source['name'].' · fuga con tutti i Pokémon schierati';
+            $teams=[];
+            foreach ($state['participants'] as $member) {
+                if (pokelar_battle_has_ordinary_turn($member) &&
+                    (pokelar_battle_vitals($pdo,$member,false,$state)['hpCurrent'] ?? 0)>0) $teams[$member['team']]=true;
+            }
+            if (count($teams)<2) $entry['details']['fleeEnd']=true;
+        } else {
+            $active = array_filter($state['participants'],static fn(array $p): bool => !empty($p['active']) &&
+                (!empty($p['pokemonId']) || !empty($p['inArena'])));
+            $exit = count($active)<=2 ? 'end' : ($body['fleeOutcome'] ?? '');
+            if ($exit==='end') $entry['details']['fleeEnd']=true;
+            elseif ($exit==='withdraw') $state['participants'][$key]['active']=false;
+            else throw new DomainException('Indica se ritirare il partecipante o concludere lo scontro.');
+        }
     }
     $parentId = $pending['maneuverParent'];
     if ($passed && $kind==='cover-an-ally') {
