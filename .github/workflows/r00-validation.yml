@@ -97,6 +97,8 @@ jobs:
           php tests/r00_nero_access.php
           php tests/r00_inventory_snapshot.php
           php tests/r00_location_media.php
+          php tests/location_redaction.php
+          php tests/location_protected_media.php
           php tests/r00_schema_readiness.php
           php tests/r00_closeout_locks.php
           php tests/item_effects_unit_test.php
