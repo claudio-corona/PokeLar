@@ -47,13 +47,13 @@ export function BattleBoard({ battle, selected, target, onSelect, master = false
       <span className="font-mono text-xs text-slate-400">{participants.filter(entry=>entry.active).length} in campo · {activeKeys.length} turni</span>
     </div>
     {!participants.length && <p className="rounded-xl border border-dashed border-slate-700 p-5 text-sm text-slate-400">Nessun combattente sul campo.</p>}
-    <div className="flex snap-x items-start gap-3 overflow-x-auto overscroll-x-contain pb-3" aria-label="Schede dei combattenti">
+    <div className={master ? 'flex snap-x items-start gap-3 overflow-x-auto overscroll-x-contain pb-3' : 'grid grid-cols-1 items-start gap-2 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4'} aria-label="Schede dei combattenti">
       {participants.map((entry) => {
         const position = activeKeys.indexOf(entry.key);
         const name = (master || entry.own ? entry.name : entry.publicName) || 'Soggetto non identificato';
         const reorderable = Boolean(onReorder && hasOrdinaryTurn(entry));
         return <div key={entry.key} data-combatant={entry.key}
-          className={`w-[min(86%,17.75rem)] shrink-0 snap-start rounded-xl border bg-slate-900/50 ${destination === entry.key ? 'border-cyan-400' : 'border-slate-800'} ${dragged === entry.key ? 'opacity-50' : ''}`}
+          className={`${master?'w-[min(86%,17.75rem)] shrink-0 snap-start':'min-w-0'} rounded-xl border bg-slate-900/50 ${destination === entry.key ? 'border-cyan-400' : !master&&entry.key===target?'border-rose-400/70':'border-slate-800'} ${dragged === entry.key ? 'opacity-50' : ''}`}
           onDragOver={(event) => {
             if (!hasOrdinaryTurn(entry) || !dragged || dragged === entry.key) return;
             event.preventDefault();
@@ -77,7 +77,7 @@ export function BattleBoard({ battle, selected, target, onSelect, master = false
                 onClick={() => move(entry.key, activeKeys[position + 1])}><ArrowRight size={13} /></button>
             </div>
           </div>}
-          <CombatantCard combatant={entry} battle={battle} master={master} selected={entry.key === selected || entry.key === target} onSelect={() => onSelect(entry)}
+          <CombatantCard combatant={entry} battle={battle} master={master} selected={entry.key === selected || (master && entry.key === target)} targeted={!master && entry.key === target} compact={!master} onSelect={() => onSelect(entry)}
             quickControls={quickControls?.(entry)} />
         </div>;
       })}
