@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__.'/item_triggers.php';
 require_once __DIR__.'/pokemon_evolution.php';
 require_once __DIR__.'/pokemon_mega.php';
+require_once __DIR__.'/pokemon_skill_cleanup.php';
 
 const POKELAR_RANKS = [
     ['name'=>'Starter',  'attributes'=>0,  'social'=>0,  'skills'=>5,  'skillCap'=>1, 'targets'=>1,  'rankCost'=>null, 'retrainCost'=>1],
@@ -59,7 +60,7 @@ function pokelar_skill_key(string $name): ?string
 
 function pokelar_progression_skill_keys(bool $pokemon): array
 {
-    $excluded = $pokemon ? ['throw','weapon','crafts','lore','science','cooking'] : ['channel','charm','clash'];
+    $excluded = $pokemon ? ['throw','weapon','crafts','lore','science','cooking','empathy','medicine'] : ['channel','charm','clash'];
     return array_diff(array_keys(POKELAR_SKILLS), $excluded);
 }
 
@@ -119,7 +120,7 @@ function pokelar_pokemon_traits(array $row, array $species): array
     foreach (array_combine(POKELAR_SOCIAL, ['tou','coo','bea','cut','cle']) as $key => $short) {
         if (!isset($social[$key])) $social[$key] = $stats[$short] ?? $baseSocial[$key] ?? $baseSocial[$short] ?? null;
     }
-    $raw = pokelar_json_decode_array($row['skills_json']);
+    $raw = pokelar_filter_removed_pokemon_skills(pokelar_json_decode_array($row['skills_json']));
     $skills = [];
     foreach ($raw as $key => $value) {
         $id = pokelar_skill_key((string) $key);
@@ -524,6 +525,8 @@ function pokelar_write_traits(PDO $pdo, int $trainerId, ?array $pokemon, array $
 {
     $where=$scope!==null?' AND campaign_id=?':'';$args=$scope!==null?[$scope]:[];
     if ($pokemon) {
+        pokelar_assert_pokemon_skill_cleanup_ready($pokemon);
+        pokelar_assert_pokemon_skill_input($traits['skills']);
         $stats = array_replace(pokelar_json_decode_array($pokemon['stats_json']), $traits['attributes']);
         $social = array_replace(pokelar_json_decode_array($pokemon['social_stats_json']), $traits['social']);
         $skills = pokelar_json_decode_array($pokemon['skills_json']);
@@ -741,6 +744,7 @@ function pokelar_progression_service(PDO $pdo,array $actor,string $method,array 
         $rank = pokelar_rank_index($row['rank_label']);
         $state = pokelar_progression_state($row);
         $action = $body['action'] ?? null;
+        if ($pokemon && in_array($action,['document_traits','allocate','retrain'],true)) pokelar_assert_pokemon_skill_cleanup_ready($pokemon);
         if($scope!==null&&!in_array($action,['trainer_promote','rank_up','limits','document_traits','allocate','retrain','finish_rank_up','award','bonds','learn','tutor','train_start','train_roll','technical','equip_mega_device','configure_mega','preview_mega','prepare_evolution','cancel_evolution','evolve'],true))
             pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
         if($scope!==null&&$pokemon&&($block=pokelar_evolution_battle_block($pdo,$pokemon))!==null)throw new DomainException($block,409);
