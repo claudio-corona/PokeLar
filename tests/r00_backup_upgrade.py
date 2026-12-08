@@ -157,7 +157,9 @@ def run(tmp,stack):
     # full_install includes legacy account and narrative seed: execute only table DDL.
     full=(ROOT/'database/full_install.sql').read_text()
     ddl=re.findall(r'^CREATE TABLE IF NOT EXISTS\s+`?\w+`?\s*\([\s\S]*?^\)\s*ENGINE=[^;\n]+;',full,re.M|re.I)
-    assert len(ddl)==35 and not any(re.search(r'^\s*(INSERT|REPLACE|UPDATE|DELETE|DROP|USE)\s',d,re.M|re.I) for d in ddl)
+    # R02.4 adds exactly one private workspace table to the fresh install.
+    assert len(ddl)==36 and sum('master_private_workspace (' in d for d in ddl)==1
+    assert not any(re.search(r'^\s*(INSERT|REPLACE|UPDATE|DELETE|DROP|USE)\s',d,re.M|re.I) for d in ddl)
     sql(FRESH,'\n'.join(ddl))
     for p in migrations:sql(FRESH,p.read_text())
     sp.run([php,str(ROOT/'tests/cam_foundation.php'),str(sock),FRESH],env=env,check=True)
@@ -170,6 +172,7 @@ def run(tmp,stack):
     # CAM-E service tests on the isolated finalized fixture, no HTTP activation.
     sp.run([php,str(ROOT/'tests/cam_admin.php'),str(sock),FRESH],env=env,check=True)
     # Backup the migrated database and media as a pair during quiescence.
+    sql(UPGRADE,"INSERT INTO master_private_workspace(campaign_id,user_id,notes,notes_revision) VALUES ('master',1001,'Synthetic private backup fixture',1)")
     upgraded=dump(UPGRADE)
     (tmp/'upgraded.sql').write_bytes(upgraded)
     # Full populated CAM B/C/D migration + exact restore on separate disposable copies.
@@ -180,6 +183,7 @@ def run(tmp,stack):
     restore(CAM_RESTORE,cam_backup)
     verify_dump(CAM_RESTORE,cam_backup)
     assert counts(CAM_RESTORE)==cam_counts
+    assert sql(CAM_RESTORE,"SELECT notes,notes_revision FROM master_private_workspace WHERE campaign_id='master' AND user_id=1001")== 'Synthetic private backup fixture\t1'
     shutil.copytree(tmp/'backup-uploads',tmp/'cam-restored-uploads')
     assert storage_manifest(tmp/'cam-restored-uploads')==old_media
     sp.run([php,str(ROOT/'tests/cam_general.php'),str(sock),CAM_RESTORE],env=env,check=True)

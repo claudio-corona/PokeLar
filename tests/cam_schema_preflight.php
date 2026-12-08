@@ -8,6 +8,7 @@ $pdo=new PDO('mysql:unix_socket='.$argv[1].';dbname=pokelar_r00_upgrade;charset=
 if ((int)$pdo->query('SELECT @@skip_networking')->fetchColumn()!==1 || $pdo->query('SELECT DATABASE()')->fetchColumn()!=='pokelar_r00_upgrade') exit(2);
 $classes=[
     'identity'=>['campaign_config'],
+    'private_account_campaign'=>['master_private_workspace'],
     'global'=>['app_users','pokemon_species','pokemon_natures','moves','move_property_notes','abilities','module_definitions'],
     'mixed'=>['items','operation_logs','media_assets'],
     'direct'=>['trainers','warehouse_items','mensa_items','trainer_pokemon','master_module_responses','master_dex_target','archive_folders','archive_documents','locations','warehouse_movements','mensa_transactions','com_messages','dice_roll_logs','dex_scan_logs','battle_encounters','campaign_item_effects','synergy_settings','synergy_responses','battle_shadow_wounds','battle_stabilizations'],
