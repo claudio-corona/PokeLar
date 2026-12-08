@@ -166,8 +166,11 @@ function pokelar_battle_maneuver_resolve(PDO $pdo, array &$state, array $source,
         $parent = $state['pending'][$parentId] ?? [];
         if (!$parent || isset($parent['roll']) || count($parent['maneuverHelp'] ?? [])>=3) throw new DomainException('Il tiro non può più ricevere Aiuto.');
         $dice=count(array_keys($pending['roll']['faces'],6,true));
-        $state['pending'][$parentId]['maneuverHelp'][$key]=$dice;
-        $entry['details']['helpDice']=min($dice,max(0,6-array_sum($parent['maneuverHelp'] ?? [])));
+        // Persist only the dice actually granted, preserving zero-die helpers
+        // for the limit of three participants and the per-round usage check.
+        $granted=min($dice,max(0,6-array_sum($parent['maneuverHelp'] ?? [])));
+        $state['pending'][$parentId]['maneuverHelp'][$key]=$granted;
+        $entry['details']['helpDice']=$granted;
         $passed=true;
     }
     $state['maneuverUses'][$key][$kind]=$pending['maneuverHour'] ?? $state['round'];
