@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { BookOpen, Eye, Heart, Shield, Star, Users, Zap } from 'lucide-react';
 import type { CloudTrainerBundle, PokemonMember } from '../types/pokelar';
-import { trainerSkillEntries, trainerSkillGroups } from '../data/pokeroleSkills';
+import { trainerSkillEntries, trainerSkillGroups, canonicalSkill } from '../data/pokeroleSkills';
+import { explainPokeroleMoveDicePool } from '../data/encyclopediaData';
 import { PokemonCardStats } from './PokemonCardStats';
 import { HeldEquipmentDetails } from './ItemEffects';
 import { SilphDialog } from './SilphTransferDialog';
@@ -25,6 +26,14 @@ function Vitals({hp,max,will,willMax}:{hp:number;max:number;will?:number;willMax
     <div><p className="text-cyan-300"><Zap size={13} className="inline"/> Volontà {will??'—'}/{willMax??'—'}</p>{will!=null&&willMax!=null&&<progress className="w-full accent-cyan-400" max={willMax||1} value={will}/>}</div>
   </div>;
 }
+function moveBasePool(p:PokemonMember,formula:string|null|undefined):number|null{
+  if(!formula?.trim())return null;
+  const result=explainPokeroleMoveDicePool({formula,stats:p.stats,skills:p.skills});
+  if(!result)return null;
+  const skillBonus=formula.split(/[+()−–-]|\b(?:o|or|oppure)\b/i).some(term=>canonicalSkill(term.trim()))?(p.derived?.skillBonus??0):0;
+  const pool=result.total+skillBonus;
+  return Number.isInteger(pool)&&pool>0&&pool<=50?pool:null;
+}
 export function MasterQuickContent({data,onOpen,onRoll}:{data:MasterRecordData;onOpen:(r:MasterRecordRef)=>void;onRoll?:(seed:FreeRollSeed)=>void}){
   if(data.kind==='pokemon'){
     const p=data.pokemon;
@@ -38,7 +47,7 @@ export function MasterQuickContent({data,onOpen,onRoll}:{data:MasterRecordData;o
       </Section>
       <PokemonCardStats pokemon={p} currentStats={p.stats??{}} readOnly={!onRoll} onLaunchCustomDice={onRoll?(label,base)=>onRoll({label,base}):undefined}/>
       <Section title="Statistiche sociali"><div className="grid grid-cols-2 gap-2 text-xs">{Object.entries(p.socialStats??{}).map(([k,v])=><p key={k}>{({tough:'Grinta',cool:'Classe',beauty:'Bellezza',cute:'Grazia',clever:'Acume'} as Record<string,string>)[k]??k} · {v}</p>)}</div></Section>
-      <Section title="Mosse e abilità">{p.moves?.map((m,i)=><details key={m.id??i} className="text-xs"><summary className="cursor-pointer text-cyan-200">{m.name} · {m.type} · {m.category}</summary><p>{m.accuracyFormula??'—'} / {m.damageFormula??'—'}</p><p className="whitespace-pre-wrap">{m.effects}</p></details>)}{p.abilities?.map((a,i)=><details key={a.id??i} className="text-xs"><summary className="cursor-pointer">{a.name}</summary><p className="whitespace-pre-wrap">{a.mechanicalEffects??a.description}</p></details>)}</Section>
+      <Section title="Mosse e abilità">{p.moves?.map((m,i)=><details key={m.id??i} className="text-xs"><summary className="cursor-pointer text-cyan-200">{m.name} · {m.type} · {m.category}</summary><p>{m.accuracyFormula??'—'} / {m.damageFormula??'—'}</p>{onRoll&&<div className="flex flex-wrap gap-2">{([{label:'Precisione base',formula:m.accuracyFormula,mode:'test'},{label:'Danno base',formula:m.damageFormula,mode:'damage'}] as const).map(f=>{const base=moveBasePool(p,f.formula);return base===null||f.mode==='damage'&&['Stato','Supporto'].includes(m.category)?null:<button type="button" className={silphMasterAction} key={f.mode} onClick={()=>onRoll({label:p.name+' · '+m.name+' · '+f.label+' ('+f.formula+')',base,mode:f.mode})}>{f.label} · {base}d6</button>;})}</div>}<p className="whitespace-pre-wrap">{m.effects}</p></details>)}{p.abilities?.map((a,i)=><details key={a.id??i} className="text-xs"><summary className="cursor-pointer">{a.name}</summary><p className="whitespace-pre-wrap">{a.mechanicalEffects??a.description}</p></details>)}</Section>
       {p.heldEquipment&&<Section title="Strumento tenuto"><HeldEquipmentDetails equipment={p.heldEquipment} compact/></Section>}
       {(p.notes||p.masterNotes)&&<Section title="Note della scheda">{p.notes&&<p className="text-sm whitespace-pre-wrap">{p.notes}</p>}{p.masterNotes&&<p className="text-sm whitespace-pre-wrap text-amber-200">Master · {p.masterNotes}</p>}</Section>}
     </div>;

@@ -19,6 +19,9 @@ export default function CampaignPreview(){
   const key=state.selected&&state.session?state.session.account.id+':'+id+':'+rev+':'+state.selectionEpoch:null;
   const scoped=useMemo(()=>client.bindSelection(state.selectionEpoch),[client,state.selectionEpoch]);
   const [rosterRevision,setRosterRevision]=useState(0);
+  const [notesDirty,setNotesDirty]=useState(false);
+  useEffect(()=>{setNotesDirty(false);},[key]);
+  const allowLeave=()=>!notesDirty||window.confirm('Appunti non salvati. Abbandonare la bozza?');
   const peers=key&&directory?.key===key?directory.peers:[];
   useEffect(()=>{
     let live=true;setDirectory(null);
@@ -40,16 +43,16 @@ export default function CampaignPreview(){
         <p className="text-sm break-words">{state.session.account.displayName} · {state.session.account.email}</p>
         <div className="flex flex-wrap gap-2">
           <button className={silphSecondary} disabled={busy} onClick={()=>void run(()=>client.refresh())}>Aggiorna accessi</button>
-          <button className={silphSecondary} onClick={()=>{client.logout();setDirectory(null);setError('');}}>Esci</button>
+          <button className={silphSecondary} onClick={()=>{if(!allowLeave())return;client.logout();setDirectory(null);setError('');}}>Esci</button>
         </div>
         {state.session.platformRole==='admin'&&<PlatformCampaignConsole key={state.session.account.id} client={client}/>}
         {state.selected?<div className="silph-container space-y-2">
           <h2 className="silph-titolo-container break-words">{state.selected.name}</h2>
           <p className="text-sm">{state.selected.role==='master'?'Master':'Giocatore'} · {state.selected.status==='archived'?'Sola lettura':'Attiva'}</p>
-          {state.session.campaigns.length>1&&<button className="silph-tasto-menu" onClick={()=>{setDirectory(null);setError('');client.select(null);}}>Cambia campagna</button>}
+          {state.session.campaigns.length>1&&<button className="silph-tasto-menu" onClick={()=>{if(!allowLeave())return;setDirectory(null);setError('');client.select(null);}}>Cambia campagna</button>}
           <h3 className="text-xs text-slate-400">Directory di campagna (anteprima)</h3>
           <ul className="space-y-1">{peers.map(p=><li key={p.id} className="text-sm break-words">{p.name}</li>)}</ul>
-          {key&&<CampaignServicesWorkspace key={key} client={scoped} membership={state.selected}/>}
+          {key&&<CampaignServicesWorkspace key={key} client={scoped} membership={state.selected} onNotesDirty={setNotesDirty}/>}
           {key&&<CampaignRosterWorkspace key={key} client={scoped} membership={state.selected} onRosterChanged={()=>setRosterRevision(v=>v+1)}/>}
           {state.selected.role==='master'&&key&&<CampaignMembershipConsole key={key+':'+rosterRevision} client={scoped} readOnly={state.selected.status==='archived'}/>}
         </div>:state.session.campaigns.length===0?<p className="text-sm">Nessuna campagna accessibile. Contatta il Master per l'assegnazione.</p>:<div className="space-y-2">
