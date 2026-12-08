@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/item_effects.php';
+require_once __DIR__ . '/media_routes.php';
 require_once __DIR__ . '/battle_move_profiles.php';
 
 /**
@@ -1435,7 +1436,7 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMas
         'rank' => $t['rank_label'] ?: null,
         'nature' => $t['nature'] ?: null,
         'concept' => $t['concept'] ?: null,
-        'imageUrl' => $scope!==null?null:($t['image_url'] ?: null),
+        'imageUrl' => $scope!==null?pokelar_cam_personal_media_url($pdo,$scope,$trainerId,$includeMasterNotes,$t['image_url'],'trainer_avatar'):($t['image_url'] ?: null),
         'hpCurrent' => min((int) $t['hp_current'], $trainerDerived['maxHp']),
         'hpMax' => $trainerDerived['maxHp'],
         'willCurrent' => min((int) $t['will_current'], $trainerDerived['maxWill']),
@@ -1465,7 +1466,7 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMas
         'specializations' => pokelar_json_decode_array($t['specializations_json'] ?? null, []),
         'publicNotes' => $t['public_notes'] ?: null,
         'masterNotes' => $includeMasterNotes ? ($t['notes'] ?: null) : null,
-        'screensaverUrl' => $scope!==null?null:($t['screensaver_url'] ?: null),
+        'screensaverUrl' => $scope!==null?pokelar_cam_personal_media_url($pdo,$scope,$trainerId,$includeMasterNotes,$t['screensaver_url'],'screensaver'):($t['screensaver_url'] ?: null),
         'porygonInsideIds' => $scope!==null?array_values(array_unique(array_filter(pokelar_json_decode_array($t['porygon_state_json']??null,[]),static fn($id)=>is_string($id)&&in_array($id,$porygonAllowed,true)))):pokelar_json_decode_array($t['porygon_state_json'] ?? null, []),
         'isArchived' => (bool) ($t['is_archived'] ?? 0),
         'skills' => $skillsObj,

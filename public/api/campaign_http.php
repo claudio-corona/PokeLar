@@ -67,7 +67,7 @@ function pokelar_cam_http_media(PDO $pdo,array $ctx,int $id):?array{
     if(!$r||!str_starts_with($r['storage_path'],'locations/'))return null;
     $q=$pdo->prepare('SELECT id,asset_type,campaign_id,scope_kind FROM media_assets WHERE BINARY storage_path=?');
     $q->execute([$r['storage_path']]);$aliases=$q->fetchAll(PDO::FETCH_ASSOC);
-    foreach($aliases as $a)if($a['campaign_id']!==$ctx['campaignId']||$a['scope_kind']!=='campaign'||$a['asset_type']==='archive_doc')return null;
+    foreach($aliases as $a)if($a['campaign_id']!==$ctx['campaignId']||$a['scope_kind']!=='campaign'||$a['asset_type']!=='location_image')return null;
     $ids=array_map('intval',array_column($aliases,'id'));
     $q=$pdo->prepare('SELECT 1 FROM archive_documents WHERE BINARY storage_path=? LIMIT 1');
     $q->execute([$r['storage_path']]);if($q->fetchColumn()!==false)return null;
@@ -166,12 +166,26 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
             pokelar_cam_admin_http_revision($body,'expectedMembershipRevision',$method==='POST'),$trainer,pokelar_cam_admin_http_string($body,'status'));
         pokelar_json(200,['ok'=>true]);
     }
-    if($method==='POST'&&$route==='/admin/upload'){
+    if($method==='DELETE'&&$route==='/player/avatar'){
+        pokelar_cam_http_read($pdo,$claims,'trainer_write',function($ctx)use($pdo,$claims){
+            $pdo->prepare('UPDATE trainers SET image_url=NULL WHERE id=? AND campaign_id=?')->execute([$ctx['trainerId'],$ctx['campaignId']]);
+            pokelar_log_operation($pdo,['id'=>$ctx['userId'],'email'=>$claims['email'],'role'=>$ctx['role']],'remove_avatar','trainers',$ctx['trainerId'],[],true,$ctx['campaignId']);
+        });
+        pokelar_json(200,['ok'=>true]);
+    }
+    if($method==='POST'&&in_array($route,['/admin/upload','/player/avatar-upload','/player/screensaver-upload'],true)){
+        $personal=$route!=='/admin/upload';
+        $forced=$personal?($route==='/player/avatar-upload'?'trainer_avatar':'screensaver'):'';
         $writtenPath=null;
         try{
-            $asset=pokelar_cam_http_read($pdo,$claims,'master_write',function($ctx)use($pdo,$cfg,$claims,&$writtenPath){
-                return pokelar_handle_media_upload($pdo,$cfg,['id'=>$ctx['userId'],'email'=>$claims['email'],'role'=>$ctx['role']],
-                    '',$ctx['campaignId'],$writtenPath);
+            $asset=pokelar_cam_http_read($pdo,$claims,$personal?'trainer_write':'master_write',function($ctx)use($pdo,$cfg,$claims,$personal,$forced,&$writtenPath){
+                $asset=pokelar_handle_media_upload($pdo,$cfg,['id'=>$ctx['userId'],'email'=>$claims['email'],'role'=>$ctx['role']],
+                    $forced,$ctx['campaignId'],$writtenPath);
+                if($personal){
+                    $field=$forced==='trainer_avatar'?'image_url':'screensaver_url';
+                    $pdo->prepare("UPDATE trainers SET $field=? WHERE id=? AND campaign_id=?")->execute([$asset['url'],$ctx['trainerId'],$ctx['campaignId']]);
+                }
+                return $asset;
             });
         }catch(Throwable $e){
             // A failed transaction must not leave new bytes reachable. Keep
@@ -188,7 +202,7 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
         // Never send the physical storage path to a scoped client.
         unset($asset['storagePath']);
         if($asset['assetType']==='archive_doc')$asset['url']=null;
-        pokelar_json(200,['ok'=>true,'asset'=>$asset]);
+        pokelar_json(200,['ok'=>true,'asset'=>$asset]+($forced==='screensaver'?['screensaverUrl'=>$asset['url']]:[]));
     }
     if($cap=pokelar_cam_master_match($method,$route)){
         $body=in_array($method,['POST','PUT'],true)?pokelar_read_json_body():[];
@@ -407,7 +421,7 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
         $id=filter_var($m[1],FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
         if($id===false)pokelar_cam_deny(404,'MEDIA_NOT_AVAILABLE');
         $file=pokelar_cam_http_read($pdo,$claims,'read',function($ctx)use($pdo,$cfg,$id){
-            $r=pokelar_cam_http_media($pdo,$ctx,$id);
+            $r=pokelar_cam_http_media($pdo,$ctx,$id)??pokelar_cam_personal_media($pdo,$ctx,$id);
             if(!$r||!in_array($r['mime_type'],['image/png','image/jpeg','image/webp','image/gif'],true))pokelar_cam_deny(404,'MEDIA_NOT_AVAILABLE');
             $p=pokelar_resolve_safe_upload_path($cfg,$r['storage_path']);$base=realpath($cfg['UPLOADS_DIR']);
             if(!$p||!$base||substr($p,strlen($base)+1)!==$r['storage_path'])pokelar_cam_deny(404,'MEDIA_NOT_AVAILABLE');
@@ -416,7 +430,7 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
             if($bytes===false||strlen($bytes)!==$size)pokelar_cam_deny(404,'MEDIA_NOT_AVAILABLE');
             return ['row'=>$r,'bytes'=>$bytes];
         });
-        header('Content-Type: '.$file['row']['mime_type']);header('Content-Length: '.strlen($file['bytes']));
+        header('Content-Type: '.$file['row']['mime_type']);header('X-Content-Type-Options: nosniff');header('Content-Length: '.strlen($file['bytes']));
         header('Content-Disposition: inline; filename="'.rawurlencode($file['row']['original_filename']).'"');
         echo $file['bytes'];exit;
     }

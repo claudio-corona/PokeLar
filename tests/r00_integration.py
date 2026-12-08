@@ -1113,12 +1113,12 @@ def run(tmp, stack):
     req('/mensa/purchase',{'itemName':'Fixture A'},status=503,extra_headers=headers)
     print('CAM-D7-E3: scoped dashboard, audit, local models and closed legacy distribution PASS',flush=True)
     # D7-E4: multipart HTTP uploads; no public/foreign access or path exposure.
-    def upload(actor,h,asset_type,data=PNG,status=200):
+    def upload(actor,h,asset_type,data=PNG,status=200,path='/admin/upload'):
         boundary='cam-fixture-multipart'
         prefix=(f'--{boundary}\r\nContent-Disposition: form-data; name="assetType"\r\n\r\n{asset_type}\r\n'
             f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="synthetic.png"\r\nContent-Type: image/png\r\n\r\n').encode()
         raw=prefix+data+f'\r\n--{boundary}--\r\n'.encode()
-        request=Request(host+'/admin/upload',raw,{'Authorization':'Bearer '+tokens[actor],
+        request=Request(host+path,raw,{'Authorization':'Bearer '+tokens[actor],
             'Content-Type':'multipart/form-data; boundary='+boundary,**h},method='POST')
         try: response=build_opener(ProxyHandler({})).open(request,timeout=10)
         except HTTPError as error: response=error
@@ -1147,6 +1147,28 @@ def run(tmp, stack):
     assert req('/media/admin/archive/'+str(document),actor='master',extra_headers=headers)[1]==PNG
     req('/media/admin/archive/'+str(document),actor='master-b',status=404,extra_headers=bheaders)
     print('CAM-D7-E4: scoped multipart location and ARCHIVE upload, private bytes and foreign denial PASS',flush=True)
+    # D7-E5: durable personal media isolation, ownership and revocation.
+    avatar=upload('player',headers,'location_image',path='/player/avatar-upload')['asset']
+    screen=upload('player',headers,'location_image',path='/player/screensaver-upload')['asset']
+    assert avatar['assetType']=='trainer_avatar' and screen['assetType']=='screensaver'
+    personal=req('/trainers/me',extra_headers=headers)[1]['trainer']['trainerStatus']
+    assert personal['imageUrl']==avatar['url'] and personal['screensaverUrl']==screen['url']
+    for media in (avatar,screen):
+        p=media['url'][4:]
+        assert req(p,extra_headers=headers)[1]==PNG
+        assert req(p,actor='master',extra_headers=headers)[1]==PNG
+        req(p,actor='other',status=404,extra_headers=bheaders)
+        req(p,actor='platform',status=404,extra_headers=headers)
+    upload('master',headers,'trainer_avatar',status=403,path='/player/avatar-upload')
+    sql(f"UPDATE trainers SET image_url='{avatar['url']}' WHERE id=2")
+    req(avatar['url'][4:],status=404,extra_headers=headers)
+    req(avatar['url'][4:],actor='other',status=404,extra_headers=bheaders)
+    sql("UPDATE trainers SET image_url=NULL WHERE id=2")
+    req('/player/avatar',method='DELETE',extra_headers=headers)
+    assert 'imageUrl' not in req('/trainers/me',extra_headers=headers)[1]['trainer']['trainerStatus']
+    req(avatar['url'][4:],status=404,extra_headers=headers)
+    req(avatar['url'][4:],actor='master',status=404,extra_headers=headers)
+    print('CAM-D7-E5: personal media upload, bundle, canonical reference, foreign and orphan denial PASS',flush=True)
     # CAM-E2: real HTTP admin mutations with synthetic independent identities.
     sql("""INSERT INTO app_users(email,google_sub,role,status,platform_role) VALUES
         ('cam-e2@fixture.test','fixture-google-e2','trainer','active','standard')""")
