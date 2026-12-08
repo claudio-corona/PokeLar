@@ -449,7 +449,7 @@ def run(tmp, stack):
     actual=sql("SELECT CONCAT(trainer_id,':',COALESCE(pokemon_id,0)) FROM campaign_item_effects WHERE campaign_id='master' AND item_name='Pasto collettivo del Master' AND state='active'").splitlines()
     assert {'1:0','3:0','1:30'} <= expected and len(actual)==len(set(actual)) and set(actual)==expected,(expected,actual)
     assert sql(f"SELECT COUNT(*) FROM campaign_item_effects WHERE campaign_id='{b}' AND item_name='Pasto collettivo del Master'")=='0'
-    sql("UPDATE battle_encounters SET status='completed' WHERE id=90")
+    sql("DELETE FROM battle_encounters WHERE id=90")
     req('/admin/campaign/time',{'day':2,'phase':1,'expectedRevision':0},actor='master-b',method='PUT',extra_headers=bheaders)
     assert sql('SELECT state FROM campaign_item_effects WHERE id=103')=='expired'
     assert sql('SELECT hunger_percent FROM trainers WHERE id=2')=='100'
