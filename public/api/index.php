@@ -1029,7 +1029,7 @@ if ($method === 'POST' && preg_match('#^/locations/loot/(\d+)/collect$#', $route
         $pdo->prepare(
             'INSERT INTO trainer_inventory (trainer_id, item_id, section, slot_index, item_name, category, description, quantity)
              VALUES (?, ?, \'BORSA\', ?, ?, \'Oggetto Raccolto\', ?, ?)'
-        )->execute([$tid, $loot['item_id'], $slotIdx, $loot['item_name'], $loot['notes'] ?? 'Raccolto sul campo', max(1, (int) $loot['quantity'])]);
+        )->execute([$tid, $loot['item_id'], $slotIdx, $loot['item_name'], 'Raccolto sul campo', max(1, (int) $loot['quantity'])]);
 
         $pdo->commit();
         pokelar_log_operation($pdo, $user, 'collect_loot', 'location_loot', (string) $lootId, ['trainerId' => $tid, 'itemName' => $loot['item_name']]);

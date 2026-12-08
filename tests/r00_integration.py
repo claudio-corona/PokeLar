@@ -139,11 +139,33 @@ def run(tmp, stack):
     assert sql('SELECT quantity FROM trainer_inventory WHERE id=1') in ('4','5')
     assert sql('SELECT COUNT(*) FROM trainer_inventory WHERE trainer_id=1')=='2'
     print('R00 T01/T02: stale/missing/wrong-trainer snapshot denied, concurrent saves single winner')
+    before_transfer=snap(bundle())
     def transfer(args): return req('/admin/inventory/'+str(args[0])+'/transfer',{'targetTrainerId':args[1]},'master')[0]
     with concurrent.futures.ThreadPoolExecutor(2) as pool: assert list(pool.map(transfer,[(1,2),(2,1)]))==[200,200]
     assert sql('SELECT trainer_id FROM trainer_inventory WHERE id=1')=='2' and sql('SELECT trainer_id FROM trainer_inventory WHERE id=2')=='1'
-    req('/locations/loot/1/collect',{},status=403)
+    after_transfer=snap(bundle())
+    req('/trainers/me/sync',before_transfer,status=409)
+    assert snap(bundle())==after_transfer
+    # Two direct collection requests must not change even the inventory token.
+    with concurrent.futures.ThreadPoolExecutor(2) as pool:
+        assert list(pool.map(lambda _:req('/locations/loot/1/collect',{},status=403)[0],range(2)))==[403,403]
     assert sql('SELECT is_collected FROM location_loot WHERE id=1')=='0'
+    assert snap(bundle())==after_transfer
+    # Exercise the already authorized legacy Master path with a linked fixture
+    # trainer, without introducing the future E18 approval queue.
+    req('/locations/loot/1/collect',{},actor='master',status=400)
+    sql("UPDATE app_users SET trainer_id=1 WHERE email='master@fixture.test'")
+    with concurrent.futures.ThreadPoolExecutor(2) as pool:
+        results=list(pool.map(lambda _:req('/locations/loot/1/collect',{},actor='master',status=(200,409))[0],range(2)))
+    assert sorted(results)==[200,409]
+    assert sql('SELECT is_collected, collected_by_trainer_id FROM location_loot WHERE id=1')=='1\t1'
+    assert sql("SELECT COUNT(*) FROM trainer_inventory WHERE trainer_id=1 AND category='Oggetto Raccolto'")=='1'
+    after_loot=snap(bundle())
+    req('/trainers/me/sync',after_transfer,status=409)
+    assert snap(bundle())==after_loot
+    assert all('PRIVATE' not in row['description'] for row in after_loot['borsaItems'])
+    sql("UPDATE app_users SET trainer_id=NULL WHERE email='master@fixture.test'")
+    print('R00 T01/T06: stale snapshot after transfer/loot rejected, concurrent player denial and Master single collection, private notes never copied')
     locations=req('/locations/published')[1]['locations']; assert len(locations)==1 and locations[0]['radar_notes'] is None and locations[0]['loot'][0]['notes'] is None
     req('/media/asset/1',actor=None,status=401)
     _, image, headers=req('/media/asset/1'); assert image==PNG and 'no-store' in headers['Cache-Control'] and 'Authorization' in headers['Vary']
@@ -180,7 +202,22 @@ def run(tmp, stack):
     req('/rocket/terminal',status=403); req('/rocket/terminal',selection,status=403)
     req('/trainers/me/sync',{'installedSlots':['NERO',None,None]})
     assert req('/rocket/terminal')[1]['folder']=='PC-Fixture'
+    # The entire request must fail if even one selected ID is foreign.
+    sql("""INSERT INTO archive_folders(label,visibility) VALUES ('Other-Fixture','restricted');
+      INSERT INTO archive_documents(id,title,folder_label,visibility) VALUES
+        (2,'Second fixture doc','PC-Fixture','restricted'),(3,'Foreign fixture doc','Other-Fixture','restricted')""")
+    req('/rocket/terminal',{'folder':'PC-Fixture','documentIds':[2,3]},status=404)
+    assert sql('SELECT COUNT(*) FROM archive_document_assignments WHERE trainer_id=1')=='0'
+    sql("""UPDATE module_definitions SET config_json='{"scanFolder":"Other-Fixture"}' WHERE module_id='ROCKET'""")
+    req('/rocket/terminal',selection,status=409)
+    assert sql('SELECT COUNT(*) FROM archive_document_assignments WHERE trainer_id=1')=='0'
+    sql("""UPDATE module_definitions SET config_json='{"scanFolder":"PC-Fixture"}' WHERE module_id='ROCKET'""")
     req('/rocket/terminal',selection); req('/rocket/terminal',selection)
+    req('/trainers/me/sync',{'installedSlots':[None,None,None]})
+    req('/rocket/terminal',status=403)
+    req('/rocket/terminal',{'folder':'PC-Fixture','documentIds':[2]},status=403)
+    assert sql('SELECT COUNT(*) FROM archive_document_assignments WHERE trainer_id=1')=='1'
+    req('/trainers/me/sync',{'installedSlots':['NERO',None,None]})
     assert sql('SELECT COUNT(*) FROM archive_document_assignments WHERE trainer_id=1 AND document_id=1 AND can_copy=0')=='1'
     sql("UPDATE module_definitions SET is_enabled=0 WHERE module_id='ROCKET'")
     req('/rocket/terminal',status=403); req('/rocket/terminal',selection,status=403)
@@ -189,6 +226,43 @@ def run(tmp, stack):
     # Two real PDO connections: closeout must wait on trainer before touching
     # a Pokemon row held by a concurrent inventory/ownership writer.
     sp.run([*php,str(ROOT/'tests/r00_closeout_concurrency.php'),str(sock)],env=env,check=True)
+    # Check reordering a real inventory with partial doses and a reserved
+    # unit; rejected full-list updates must roll back temporary slot changes.
+    sql("""INSERT INTO items(id,slug,name,category,is_stackable,default_max_uses) VALUES
+      (30,'fixture-dose','Fixture dose','Strumento Base',1,4);
+      INSERT INTO trainer_inventory(id,trainer_id,item_id,section,slot_index,item_name,quantity,max_uses,used_count,units_json) VALUES
+      (30,1,30,'HEALING',80,'Fixture dose',3,4,1,'[{"unitIndex":1,"usedCount":1,"maxUses":4},{"unitIndex":2,"usedCount":0,"maxUses":4},{"unitIndex":3,"usedCount":0,"maxUses":4}]'),
+      (31,1,2,'TASCA',80,'Fixture B',2,NULL,0,NULL);
+      INSERT INTO trainer_pokemon(id,trainer_id,name,hp_current,held_item_id,held_item_name,held_inventory_id)
+      VALUES (30,1,'Fixture reserved',1,30,'Fixture dose',30)""")
+    base=snap(bundle())
+    dose=next(x for x in base['borsaItems'] if x['dbId']==30)
+    assert dose['availableQuantity']==2 and dose['usedCount']==1
+    reordered=copy.deepcopy(base)
+    reordered['borsaItems'].reverse()
+    for i,row in enumerate(reordered['borsaItems'],1): row['slotIndex']=i
+    req('/trainers/me/sync',reordered)
+    new=snap(bundle())
+    row=next(x for x in new['borsaItems'] if x['dbId']==30)
+    assert row['units']==dose['units'] and row['availableQuantity']==2 and row['usedCount']==1
+    assert sql('SELECT held_inventory_id FROM trainer_pokemon WHERE id=30')=='30'
+    bad=copy.deepcopy(new)
+    bad['borsaItems']=[x for x in bad['borsaItems'] if x['dbId']!=30]
+    req('/trainers/me/sync',bad,status=409)
+    assert snap(bundle())==new
+    req('/trainers/me/inventory/30/pocket',{'section':'TASCA','quantity':3})
+    assert sql('SELECT section,quantity,used_count FROM trainer_inventory WHERE id=30')=='TASCA\t3\t1'
+    assert sql('SELECT held_inventory_id FROM trainer_pokemon WHERE id=30')=='30'
+    moved=snap(bundle())
+    req('/trainers/me/sync',new,status=409)
+    assert snap(bundle())==moved
+    # Force a duplicate-slot database error through an actual public route;
+    # the entire failed insert must leave the canonical inventory unchanged.
+    target=next(x for x in moved['borsaItems'] if x['dbId']==30)
+    _,err,_=req('/admin/trainers/1/inventory',{'name':'Fixture failure','section':target['section'],'slotIndex':target['slotIndex']},'master',500)
+    assert all(word not in json.dumps(err) for word in ('SQLSTATE','Duplicate entry','trainer_inventory','fixture.test'))
+    assert snap(bundle())==moved
+    print('R00 T03/T11: reorder, doses, held reservation rollback, whole-row pocket transfer and unexpected SQL error sanitized')
     # Deliberately incomplete isolated schema: connection alone is not readiness.
     sql('ALTER TABLE locations DROP COLUMN radar_notes')
     incomplete = req('/health')[1]
