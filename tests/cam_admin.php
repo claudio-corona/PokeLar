@@ -13,11 +13,14 @@ $pdo->exec("INSERT INTO app_users(id,email,google_sub,role,status,platform_role)
 (95003,'new-player@fixture.test','fixture-google-new-player','trainer','active','standard')");
 $admin=eclaims(95001,'admin');$master=eclaims(92001,'master',2);$player=eclaims(92002,'player1');$co=eclaims(92003,'player2');$new=eclaims(95003,'new-player');
 $meta=pokelar_cam_platform_campaigns($pdo,$admin);
-echeck(count($meta)===1&&array_keys($meta[0])===['id','campaign_name','status','lifecycle_revision'],'platform metadata only');
+echeck(count($meta)===1&&array_keys($meta[0])===['id','campaign_name','status','lifecycle_revision','active_memberships','active_masters'],'platform metadata only');
+echeck((int)$meta[0]['active_memberships']===3&&(int)$meta[0]['active_masters']===1,'initial active membership and operational Master counts');
 edeny(fn()=>pokelar_cam_platform_campaigns($pdo,$master),'PLATFORM_ADMIN_REQUIRED');
 edeny(fn()=>pokelar_cam_set_master($pdo,$admin,'master','92001','0',false),'LAST_MASTER');
 edeny(fn()=>pokelar_cam_set_master($pdo,$admin,'master','92002','0',true),'ROLE_REPLACEMENT_REQUIRED');
 pokelar_cam_set_master($pdo,$admin,'master','95002',null,true);
+$meta=pokelar_cam_platform_campaigns($pdo,$admin);
+echeck((int)$meta[0]['active_memberships']===4&&(int)$meta[0]['active_masters']===2,'new Master reflected in metadata');
 echeck(pokelar_cam_session($pdo,eclaims(95002,'new-master'))['campaigns'][0]['role']==='master','new master access');
 edeny(fn()=>pokelar_cam_set_master($pdo,$admin,'master','95002',null,true),'MEMBERSHIP_STALE');
 edeny(fn()=>pokelar_cam_set_player($pdo,$master,'master','2:0:0','95002','0',null,'revoked'),'MASTER_MANAGED_BY_PLATFORM');
@@ -32,6 +35,7 @@ echeck(pokelar_cam_context($pdo,$co,'master','0:0:0','read')['trainerId']==='920
 edeny(fn()=>pokelar_cam_set_account($pdo,$admin,'95001','0','disabled','admin'),'LAST_ADMIN');
 pokelar_cam_set_master($pdo,$admin,'master','95002','0',false);
 pokelar_cam_set_account($pdo,$admin,'92001','2','disabled','standard');
+echeck((int)pokelar_cam_platform_campaigns($pdo,$admin)[0]['active_masters']===0,'disabled Master excluded from operational count');
 edeny(fn()=>pokelar_cam_context($pdo,$co,'master','0:0:0','read'),'CAMPAIGN_NO_MASTER');
 pokelar_cam_set_master($pdo,$admin,'master','95002','1',true);
 echeck(pokelar_cam_context($pdo,$co,'master','0:0:0','read')['role']==='trainer','master replacement restores access');
