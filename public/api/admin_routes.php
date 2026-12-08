@@ -352,7 +352,7 @@ function pokelar_admin_fetch_single_pokemon(PDO $pdo, int $tpId, array $battleFo
         'stats' => pokelar_json_decode_array($pr['stats_json'], []),
         'attrLimits' => pokelar_json_decode_array($pr['attr_limits_json'] ?? null, []),
         'socialStats' => pokelar_json_decode_array($pr['social_stats_json'] ?? null, []),
-        'skills' => pokelar_json_decode_array($pr['skills_json'], []),
+        'skills' => pokelar_filter_removed_pokemon_skills(pokelar_json_decode_array($pr['skills_json'], [])),
         'trainingPoints' => (int) $pr['training_points'],
         'progressionVersion' => pokelar_progression_version($pr),
         'pendingProgression' => pokelar_progression_state($pr)['pending'],
@@ -1146,6 +1146,7 @@ function pokelar_admin_roster_service(PDO $pdo,array $actor,string $method,strin
             $social[$key] = $social[$key] ?? $social[$short] ?? $rawStats[$short] ?? 1;
         }
         $body['socialStats'] = $social;
+        pokelar_assert_pokemon_skill_input($body['skills'] ?? []);
         $profile = is_array($body['battleProfile'] ?? null) ? $body['battleProfile'] : [];
         $derived = pokelar_pokemon_derived([
             'stats_json' => pokelar_json_encode_nullable($body['stats']),
@@ -1339,6 +1340,10 @@ function pokelar_admin_roster_service(PDO $pdo,array $actor,string $method,strin
                 return [409,['ok'=>false,'error'=>'Per la Megaevoluzione usa i controlli del Battle Organizer.']];
             }
             $row = array_replace($row,$current);
+            if (array_key_exists('skills',$body)) {
+                pokelar_assert_pokemon_skill_cleanup_ready($row);
+                pokelar_assert_pokemon_skill_input($body['skills']);
+            }
             if($scope!==null){
                 if($trainerId!==null)pokelar_cam_admin_trainer_guard($pdo,$scope,$trainerId,true);
                 if(!$reassigned&&$heldChanges)throw new DomainException('Usa la Borsa per modificare l’equipaggiamento.',409);
