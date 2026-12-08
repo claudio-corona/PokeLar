@@ -1,9 +1,11 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/master_private_workspace.php';
 
 // CAM-D7-E3: local Master projections and custom item models. Platform
 // operations and legacy distribution writers are deliberately not mounted here.
 function pokelar_cam_master_match(string $method,string $route):?string{
+    if($cap=pokelar_master_workspace_match($method,$route))return $cap;
     if($method==='GET'&&in_array($route,['/admin/dashboard','/admin/logs'],true))return 'master_read';
     if($method==='POST'&&$route==='/admin/items')return 'master_write';
     if($method==='DELETE'&&preg_match('~^/admin/items/[1-9][0-9]*$~D',$route))return 'master_write';
@@ -165,6 +167,10 @@ function pokelar_cam_item_model(PDO $pdo,array $ctx,array $actor,string $method,
 }
 function pokelar_cam_master_service(PDO $pdo,array $ctx,array $actor,string $method,string $route,array $body):array{
     if(!$pdo->inTransaction()||$ctx['role']!=='master')throw new LogicException('Master context required');
+    if(pokelar_master_workspace_match($method,$route)){
+        header('Cache-Control: no-store');
+        return pokelar_master_workspace_service($pdo,$actor,$ctx['campaignId'],$method,$route,$body);
+    }
     if($route==='/admin/dashboard')return [200,pokelar_cam_master_dashboard($pdo,$ctx['campaignId'])];
     if($route==='/admin/logs')return [200,['ok'=>true,'logs'=>pokelar_cam_master_logs($pdo,$ctx['campaignId'],200)]];
     return pokelar_cam_item_model($pdo,$ctx,$actor,$method,$route,$body);

@@ -13,6 +13,7 @@ require_once __DIR__ . '/battle_routes.php';
 require_once __DIR__ . '/com_routes.php';
 require_once __DIR__ . '/synergy_routes.php';
 require_once __DIR__ . '/campaign_http.php';
+require_once __DIR__ . '/master_private_workspace.php';
 
 set_exception_handler(static function (Throwable $error): void {
     if ($error instanceof PokelarCamDenied) pokelar_json($error->httpStatus,['ok'=>false,'code'=>$error->reason,'error'=>$error->getMessage()]);
@@ -261,6 +262,18 @@ pokelar_handle_com($pdo, $cfg, $method, $route);
 // Console Master Routes (/api/admin/*)
 if (str_starts_with($route, '/admin/')) {
     $admin = pokelar_require_master($pdo, $cfg);
+    if(pokelar_master_workspace_match($method,$route)){
+        header('Cache-Control: no-store');
+        $body=$method==='GET'?[]:pokelar_read_json_body();
+        $pdo->beginTransaction();
+        try{
+            [$status,$result]=pokelar_master_workspace_service($pdo,$admin,'master',$method,$route,$body);
+            $pdo->commit();
+        }catch(DomainException $e){
+            $pdo->rollBack();pokelar_json(in_array($e->getCode(),[400,403,409],true)?$e->getCode():422,['ok'=>false,'error'=>$e->getMessage()]);
+        }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+        pokelar_json($status,$result);
+    }
     if (pokelar_handle_admin_routes($pdo, $cfg, $admin, $method, $route)) {
         exit;
     }
