@@ -823,9 +823,12 @@ export function MasterAdminModal(props:MasterAdminModalProps) {
 function MasterAdminSession({ isOpen, accountScope, onClose, onEncyclopediasUpdated, onAccountChanged, onCampaignChanged }: MasterAdminModalProps) {
   const [page, setPage] = useState('Dashboard');
   const [origin,setOrigin]=useState('Dashboard');
+  const [notesDirty,setNotesDirty]=useState(false);
+  const allowLeave=()=>!notesDirty||window.confirm('Appunti privati non salvati. Abbandonare la bozza?');
+  const close=()=>{if(allowLeave())onClose();};
   const [quick,setQuick]=useState<MasterRecordRef>();
   const settings=useMasterDashboardPrefs(accountScope);
-  const openPage=(next:string)=>{if(next==='Combattimenti')setOrigin(page);setQuick(undefined);setPage(next);};
+  const openPage=(next:string)=>{if(next===page)return;if(!allowLeave())return;setNotesDirty(false);if(next==='Combattimenti')setOrigin(page);setQuick(undefined);setPage(next);};
   const [trainers, setTrainers] = useState<AdminTrainerListRow[]>([]);
   const [error, setError] = useState('');
   const reload = async () => { setTrainers(await db.fetchAdminTrainers()); };
@@ -846,7 +849,7 @@ function MasterAdminSession({ isOpen, accountScope, onClose, onEncyclopediasUpda
   const resource = resources.find((item) => item.label === page);
   return <div className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-3" role="dialog" aria-modal="true" aria-label="Console Master">
     <div className={`${silphDialogSurface} flex h-[96dvh] w-full max-w-[100rem] flex-col`}>
-      <SilphDialogHeader master icon={Database} title="Console Master" onClose={onClose} />
+      <SilphDialogHeader master icon={Database} title="Console Master" onClose={close} />
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <nav aria-label="Sezioni Console Master" className="flex shrink-0 gap-2 overflow-auto border-b border-slate-800 bg-slate-950 p-2 md:w-48 md:flex-col md:border-b-0 md:border-r md:p-3">
           {[
@@ -868,7 +871,7 @@ function MasterAdminSession({ isOpen, accountScope, onClose, onEncyclopediasUpda
           <main className="h-full overflow-auto bg-slate-900/60 p-3 sm:p-4">
             <h3 className="mb-3 text-lg font-semibold text-slate-100">{page}</h3>
             {error && <p role="alert" className="text-amber-200">{error}</p>}
-            {page === 'Dashboard' && <MasterLiveDashboard settings={settings} load={loadMasterRecord} onOpen={setQuick} onPage={openPage} onChanged={async()=>{await reload();await onCampaignChanged?.();}}/>}
+            {page === 'Dashboard' && <MasterLiveDashboard settings={settings} load={loadMasterRecord} onOpen={setQuick} onPage={openPage} onNotesDirty={setNotesDirty} onChanged={async()=>{await reload();await onCampaignChanged?.();}}/>}
             {page === 'Allenatori' && <TrainerEditor trainers={trainers} reload={reload} onAccountChanged={onAccountChanged} onQuick={setQuick} />}
             {page === 'Campagna' && <CampaignTimePanel onChanged={async () => { await reload(); await onCampaignChanged?.(); }} />}
             {page === 'Regole' && <ProgressionRulesPanel />}

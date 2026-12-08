@@ -6,6 +6,7 @@ import { PokemonCardStats } from './PokemonCardStats';
 import { HeldEquipmentDetails } from './ItemEffects';
 import { SilphDialog } from './SilphTransferDialog';
 import { silphMasterAction } from './silphTheme';
+import {MasterFreeRoll,type FreeRollSeed,type PrivateRequest} from './MasterPrivateWorkspace';
 
 export type MasterRecordRef = { kind:'trainer'|'pokemon'; id:number };
 export type MasterRecordData = {kind:'trainer'; bundle:CloudTrainerBundle}|{kind:'pokemon'; pokemon:PokemonMember};
@@ -24,7 +25,7 @@ function Vitals({hp,max,will,willMax}:{hp:number;max:number;will?:number;willMax
     <div><p className="text-cyan-300"><Zap size={13} className="inline"/> Volontà {will??'—'}/{willMax??'—'}</p>{will!=null&&willMax!=null&&<progress className="w-full accent-cyan-400" max={willMax||1} value={will}/>}</div>
   </div>;
 }
-export function MasterQuickContent({data,onOpen}:{data:MasterRecordData;onOpen:(r:MasterRecordRef)=>void}){
+export function MasterQuickContent({data,onOpen,onRoll}:{data:MasterRecordData;onOpen:(r:MasterRecordRef)=>void;onRoll?:(seed:FreeRollSeed)=>void}){
   if(data.kind==='pokemon'){
     const p=data.pokemon;
     return <div className="space-y-3">
@@ -35,7 +36,7 @@ export function MasterQuickContent({data,onOpen}:{data:MasterRecordData;onOpen:(
         <p className="text-xs">TP {p.trainingPoints??0} · {p.trainerName??(p.trainerId?'Allenatore associato':'Selvatico')}</p>
         {!!p.trainerId&&<button type="button" className={silphMasterAction} onClick={()=>onOpen({kind:'trainer',id:p.trainerId!})}>Scheda allenatore</button>}
       </Section>
-      <PokemonCardStats pokemon={p} currentStats={p.stats??{}} readOnly/>
+      <PokemonCardStats pokemon={p} currentStats={p.stats??{}} readOnly={!onRoll} onLaunchCustomDice={onRoll?(label,base)=>onRoll({label,base}):undefined}/>
       <Section title="Statistiche sociali"><div className="grid grid-cols-2 gap-2 text-xs">{Object.entries(p.socialStats??{}).map(([k,v])=><p key={k}>{({tough:'Grinta',cool:'Classe',beauty:'Bellezza',cute:'Grazia',clever:'Acume'} as Record<string,string>)[k]??k} · {v}</p>)}</div></Section>
       <Section title="Mosse e abilità">{p.moves?.map((m,i)=><details key={m.id??i} className="text-xs"><summary className="cursor-pointer text-cyan-200">{m.name} · {m.type} · {m.category}</summary><p>{m.accuracyFormula??'—'} / {m.damageFormula??'—'}</p><p className="whitespace-pre-wrap">{m.effects}</p></details>)}{p.abilities?.map((a,i)=><details key={a.id??i} className="text-xs"><summary className="cursor-pointer">{a.name}</summary><p className="whitespace-pre-wrap">{a.mechanicalEffects??a.description}</p></details>)}</Section>
       {p.heldEquipment&&<Section title="Strumento tenuto"><HeldEquipmentDetails equipment={p.heldEquipment} compact/></Section>}
@@ -51,22 +52,26 @@ export function MasterQuickContent({data,onOpen}:{data:MasterRecordData;onOpen:(
     <Section title="Attributi e statistiche sociali"><div className="grid grid-cols-2 gap-2 text-xs font-mono">
       {Object.entries({...t.stats,...t.socialStats}).map(([k,v])=><div key={k} className="rounded border border-slate-800 bg-slate-900 p-2">{({strength:'Forza',dexterity:'Destrezza',vitality:'Vitalità',special:'Speciale',insight:'Intuizione',accuracy:'Precisione',tough:'Grinta',cool:'Classe',beauty:'Bellezza',cute:'Grazia',clever:'Acume'} as Record<string,string>)[k]??k} <strong className="float-right text-cyan-200">{v}</strong></div>)}
     </div></Section>
-    <Section title="Competenze"><div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs font-mono">{trainerSkillGroups.map(group=><div className="rounded border border-slate-800 bg-slate-900 p-2" key={group.category}><strong className="text-cyan-200">{group.label}</strong>{entries.filter(e=>e.category===group.category).map(e=><p key={e.key} className="flex justify-between gap-2"><span>{e.name}</span><span>{e.value}</span></p>)}</div>)}</div></Section>
+    <Section title="Competenze"><div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs font-mono">{trainerSkillGroups.map(group=><div className="rounded border border-slate-800 bg-slate-900 p-2" key={group.category}><strong className="text-cyan-200">{group.label}</strong>{entries.filter(e=>e.category===group.category).map(e=><p key={e.key} className="flex justify-between gap-2">{onRoll?<button type="button" className="text-left text-cyan-200 hover:underline" onClick={()=>onRoll({label:t.name+' · '+e.baseAttrName+' '+e.baseAttrVal+' + '+e.name+' '+e.value,base:e.baseAttrVal+e.value+(t.derived?.skillBonus??0)})}>{e.name}</button>:<span>{e.name}</span>}<span>{e.value}</span></p>)}</div>)}</div></Section>
     <Section title="Squadra e riserva">{b.members.map(p=><button type="button" className="silph-tasto-menu w-full text-left" key={p.dbId??p.id} disabled={!p.dbId} onClick={()=>onOpen({kind:'pokemon',id:p.dbId!})}>{p.name} · {pokemonSpecies(p)} · {p.isReserve?'Riserva':'Squadra'} · PS {p.hpCurrent}/{p.hpMax}</button>)}
       {!b.members.length&&<p className="text-xs">Nessun Pokémon.</p>}</Section>
     <Section title="Inventario">{b.borsaItems.map(item=><p key={item.id} className="text-xs">{item.name} ×{item.quantity}</p>)}{!b.borsaItems.length&&<p className="text-xs">Inventario vuoto.</p>}</Section>
     {(t.publicNotes||t.masterNotes)&&<Section title="Note della scheda">{t.publicNotes&&<p className="whitespace-pre-wrap text-sm">{t.publicNotes}</p>}{t.masterNotes&&<p className="whitespace-pre-wrap text-sm text-amber-200">Master · {t.masterNotes}</p>}</Section>}
   </div>;
 }
-export function MasterQuickView({record,load,onClose,onOpen,favorite,onFavorite}:{record:MasterRecordRef;load:MasterRecordLoader;onClose:()=>void;onOpen:(r:MasterRecordRef)=>void;favorite?:boolean;onFavorite?:()=>void}){
+export function MasterQuickView({record,load,onClose,onOpen,favorite,onFavorite,privateRequest,readOnly=false}:{record:MasterRecordRef;load:MasterRecordLoader;onClose:()=>void;onOpen:(r:MasterRecordRef)=>void;favorite?:boolean;onFavorite?:()=>void;privateRequest?:PrivateRequest;readOnly?:boolean}){
   const [data,setData]=useState<MasterRecordData>();
+  const [rollSeed,setRollSeed]=useState<FreeRollSeed>();
+  const [showRoll,setShowRoll]=useState(false);
   const [error,setError]=useState(''),[revision,setRevision]=useState(0);
-  useEffect(()=>{let alive=true;setData(undefined);setError('');void load(record).then(value=>{if(alive)setData(value);}).catch(()=>{if(alive)setError('Scheda non disponibile o accesso non consentito.');});return()=>{alive=false;};},[record.kind,record.id,load,revision]);
+  useEffect(()=>{let alive=true;setData(undefined);setError('');setShowRoll(false);setRollSeed(undefined);void load(record).then(value=>{if(alive)setData(value);}).catch(()=>{if(alive)setError('Scheda non disponibile o accesso non consentito.');});return()=>{alive=false;};},[record.kind,record.id,load,revision]);
   return <SilphDialog icon={Eye} title={data?recordName(data):'Scheda rapida'} subtitle="Consultazione Master · non modifica la scheda" onClose={onClose}>
     <div className="flex flex-wrap gap-2">
       <button type="button" className={silphMasterAction} onClick={()=>setRevision(n=>n+1)}>Aggiorna</button>
       {onFavorite&&<button type="button" className={silphMasterAction} aria-pressed={favorite} disabled={!data&&!favorite} onClick={onFavorite}><Star size={14}/>{favorite?'Rimuovi preferito':'Aggiungi preferito'}</button>}
     </div>
-    {error?<p role="alert" className="text-xs text-amber-200">{error}</p>:data?<MasterQuickContent data={data} onOpen={onOpen}/>:<p role="status" className="text-xs">Caricamento…</p>}
+    {data&&!readOnly&&<button type="button" className={silphMasterAction} onClick={()=>setShowRoll(v=>!v)}>Tiro libero</button>}
+    {showRoll&&data&&<MasterFreeRoll request={privateRequest} seed={rollSeed} readOnly={readOnly}/>}
+    {error?<p role="alert" className="text-xs text-amber-200">{error}</p>:data?<MasterQuickContent data={data} onOpen={onOpen} onRoll={readOnly?undefined:seed=>{setRollSeed(seed);setShowRoll(true);}}/>:<p role="status" className="text-xs">Caricamento…</p>}
   </SilphDialog>;
 }
