@@ -226,6 +226,29 @@ function pokelar_location_reference_matches_asset(mixed $value,array $ids,string
     return ltrim($path,'/')===$storagePath || str_ends_with($path,'/uploads/'.$storagePath);
 }
 
+// R03 original images must not escape through legacy aliases (MAP/CAMERA,
+// direct asset URLs, or reused covers). Only the future redacted endpoint may
+// return pixels to a player. Until it is active, deny these original bytes.
+function pokelar_r03_reserved_location_asset(PDO $pdo,array $ids,string $storage):bool{
+    if(!$ids)return false;
+    $ids=array_values(array_unique(array_map('intval',$ids)));
+    $ph=implode(',',array_fill(0,count($ids),'?'));
+    if(pokelar_table_exists($pdo,'location_maps')){
+        $q=$pdo->prepare("SELECT 1 FROM location_maps WHERE asset_id IN ($ph) LIMIT 1");$q->execute($ids);
+        if($q->fetchColumn()!==false)return true;
+        foreach($pdo->query("SELECT legacy_image_url FROM location_maps WHERE legacy_image_url IS NOT NULL") as $row)
+            if(pokelar_location_reference_matches_asset($row['legacy_image_url'],$ids,$storage))return true;
+    }
+    // The foundation may have stopped mid-DDL. Detect the column separately.
+    $q=$pdo->prepare("SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='locations' AND COLUMN_NAME='cover_asset_id'");
+    $q->execute();
+    if($q->fetchColumn()!==false){
+        $q=$pdo->prepare("SELECT 1 FROM locations WHERE cover_asset_id IN ($ph) LIMIT 1");$q->execute($ids);
+        if($q->fetchColumn()!==false)return true;
+    }
+    return false;
+}
+
 function pokelar_asset_location_context(PDO $pdo,int $id,array $asset): array
 {
     $storage=(string)$asset['storage_path'];
@@ -254,6 +277,7 @@ function pokelar_asset_location_context(PDO $pdo,int $id,array $asset): array
             }
         }
     }
+    if(pokelar_r03_reserved_location_asset($pdo,$ids,$storage)){$privateLocation=true;$references[]=['is_published'=>0,'is_secret'=>1];}
     return ['archive'=>$privateArchive,'location'=>$privateLocation,'references'=>$references];
 }
 

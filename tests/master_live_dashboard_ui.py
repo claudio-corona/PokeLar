@@ -52,6 +52,8 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         console=page.get_by_role("dialog",name="Console Master",exact=True)
         nav=console.get_by_role("navigation",name="Sezioni Console Master")
         expect(nav.get_by_role("button",name="Dashboard",exact=True)).to_have_attribute("aria-current","page")
+        expect(nav.get_by_role("button",name="Magazzino",exact=True)).to_have_count(0)
+        expect(nav.get_by_role("button",name="Mensa",exact=True)).to_have_count(0)
         expect(console.get_by_text("Giorno 1 · Mattina · ora 0",exact=True)).to_be_visible()
         expect(console.get_by_role("textbox",name="Appunti privati",exact=True)).to_be_visible()
         console.get_by_role("textbox",name="Appunti privati",exact=True).fill("Bozza privata fixture")

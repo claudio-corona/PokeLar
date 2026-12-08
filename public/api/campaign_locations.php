@@ -41,7 +41,7 @@ function pokelar_cam_location_service(PDO $pdo,array $ctx,array $actor,string $m
         $id=isset($m[1])?pokelar_cam_location_id($m[1]):null;
         $old=$id===null?null:pokelar_cam_location_row($pdo,$scope,$id);
         if($method==='DELETE'){
-            $q=$pdo->prepare('SELECT 1 FROM location_loot WHERE location_id=? AND is_collected=1 LIMIT 1');$q->execute([$id]);
+            $q=$pdo->prepare('SELECT 1 FROM location_loot WHERE location_id=? LIMIT 1');$q->execute([$id]);
             if($q->fetchColumn())throw new DomainException('Luogo con raccolte registrate: conserva lo storico.',409);
             $pdo->prepare('DELETE FROM locations WHERE id=? AND campaign_id=?')->execute([$id,$scope]);
             $log('delete_location','locations',$id);return [200,['ok'=>true]];
