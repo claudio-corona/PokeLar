@@ -40,6 +40,7 @@ export interface PokemonMove {
   previewDamagePool?: number | null;
   targetMode?: BattleTargetMode;
   targetCandidates?: string[];
+  effectiveContact?:boolean;
   manualRangeOverrideCandidates?:string[];
   chargeTargets?: string[];
   id?: number;

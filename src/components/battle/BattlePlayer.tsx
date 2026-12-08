@@ -146,10 +146,15 @@ export function BattlePlayer({ battle, installed, onModule, suspended }: { battl
 }
 
 function BattleRoster({ battle, busy, onDeploy }: { battle: Battle; busy: boolean; onDeploy: (pokemonId: number) => void }) {
+  const trainer=battle.state.participants.find(p=>p.own&&p.active&&!p.pokemonId&&!p.isPokemon);
+  const quote=trainer?.actionPreviews?.deploy;
+  const currentQuote=quote?.revision===battle.revision?quote:undefined;
+  const deployCost=currentQuote?.available?(currentQuote.actionCharges.reduce((n,c)=>n+c.cost,0)||0):null;
   const fielded = new Set(battle.state.participants.filter((entry) => entry.own && entry.active).map((entry) => entry.pokemonId));
   const requested = new Set(Object.values(battle.state.pending).map((action) => action.deployPokemonId));
   return <section className={tacticalPanel} aria-label="La tua squadra Pokémon">
     <h4 className={tacticTitle}><Plus size={16} /> La tua squadra Pokémon</h4>
+    <p className="text-xs text-slate-300">Schieramento: {currentQuote?(currentQuote.available?(deployCost===0?'gratuito':deployCost+' azione Allenatore'):currentQuote.reasonLabel):'costo da verificare'}. Il nuovo Pokémon agisce dal prossimo round.</p>
     <ul className="grid max-h-64 gap-1.5 overflow-y-auto">
       {(battle.state.roster ?? []).map((member) => {
         const inField = fielded.has(member.dbId);
@@ -162,7 +167,7 @@ function BattleRoster({ battle, busy, onDeploy }: { battle: Battle; busy: boolea
             <strong className="block break-words text-sm">{member.name}<PokeballIcon pokemon={member} /></strong>
             <p className="font-mono text-[10px] text-slate-400">{member.isReserve ? 'Riserva' : 'Squadra'} · PS {member.hpCurrent}/{member.hpMax}</p>
           </div>
-          {available ? <button type="button" className={`${tacticalButton} ml-auto`} disabled={busy || battle.status !== 'active'}
+          {available ? <button type="button" className={`${tacticalButton} ml-auto`} disabled={busy || battle.status !== 'active'||currentQuote?.available===false}
             aria-label={`Metti in campo ${member.name}`} onClick={() => onDeploy(member.dbId)}><Plus size={14} /> Metti in campo</button>
             : <span className={`ml-auto rounded border px-1.5 py-0.5 font-mono text-[10px] ${inField
               ? 'border-emerald-500/30 bg-emerald-950 text-emerald-200' : 'border-amber-500/30 bg-amber-950 text-amber-200'}`}>

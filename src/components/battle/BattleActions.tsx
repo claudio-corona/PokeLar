@@ -11,6 +11,8 @@ import { fetchAdminTrainerDetail, fetchMasterBootstrapFromCloudDb, type CloudMas
 import type { BorsaItem } from '../../types/pokelar';
 import { HeldEquipmentDetails } from '../ItemEffects';
 import { BattleWillControls, WillFateButton } from './BattleWill';
+import { CombatActionInfo } from './CombatActionInfo';
+import { moveReachLabel } from './actionPreview';
 
 export function RollEditor({ roll, onChange, title = 'Lancio', fixedPool = false, fixedMode = false, fixedDifficulty, minimumDifficulty, damage = false, requireSuccesses = false, willReroll = false, allowWill = false, luckyChant = false }: {
   roll: Roll; onChange: (roll: Roll) => void; title?: string; fixedPool?: boolean; fixedMode?: boolean; fixedDifficulty?: number; minimumDifficulty?: number;
@@ -295,7 +297,13 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
   })?.total;
   const maneuverDifficulty = kind === 'ambush' || kind === 'help-another' ? 1 : minimumAccuracy;
   const maneuverRoll = {...roll,formula:maneuverFormula,pool:maneuverPool ?? roll.pool,difficulty:maneuverDifficulty};
-  const canSend = (!formation||(recallOptions.some(p=>p.key===selectedRecall)&&(kind!=='switch'||incomingOptions.has(deployPokemonId)))) && !actionDisabledReason && heldReady && (priorityOnly || Boolean(activeCategory?.actions.some(([value]) => value === kind))) && (!maneuver || ((kind==='flee' || kind==='help-another' || targets.length===1) &&
+  const quoteOwner=combatant.pokemonId&&formation?battle.state.participants.find(p=>p.active&&!p.pokemonId&&!p.isPokemon&&p.trainerId===combatant.trainerId&&p.team===combatant.team):combatant;
+  const quoteKind=pokemonMedicine?'medicine':kind;
+  const quote=quoteOwner?.actionPreviews?.[quoteKind];
+  const currentQuote=quote?.revision===battle.revision?quote:undefined;
+  const labelFor=(key:string)=>{const p=battle.state.participants.find(m=>m.key===key);return p?(master||p.own?p.name??p.publicName:p.publicName)||'Partecipante':'Partecipante';};
+  const actionFormula=kind==='move'?move?.accuracyFormula??book?.accuracyFormula:kind==='skill'?trainerSkill?.formula:usesMedicine?medicineSkill?.formula:kind==='capture'?launchRoll?.formula:maneuver?maneuverFormula:initialDefense?.formula;
+  const canSend = (!currentQuote||currentQuote.available) && (!formation||(recallOptions.some(p=>p.key===selectedRecall)&&(kind!=='switch'||incomingOptions.has(deployPokemonId)))) && !actionDisabledReason && heldReady && (priorityOnly || Boolean(activeCategory?.actions.some(([value]) => value === kind))) && (!maneuver || ((kind==='flee' || kind==='help-another' || targets.length===1) &&
     (!['help-another','cover-an-ally'].includes(kind) || Boolean(maneuverAction)) &&
     (kind!=='help-another' || roll.mode!=='successes') && isRollReady(maneuverRoll,willReroll))) && (!usesMedicine || targets.length === 1 && medicineOpportunity && medicineBudget && medicineRoll && isRollReady(medicineRoll,willReroll)) && (!priorityOnly || combatant.key === battle.state.activeKey || Boolean(reaction)) && (!isTrainerSkill || Boolean(trainerSkill)) && (!defensive || Boolean(reaction) && withRoll) && (!movePick || Boolean(move)) && (!itemPick || inventory > 0) && (kind !== 'capture' || targets.length === 1 && launchRoll != null && isRollReady(launchRoll,willReroll))
     && (kind !== 'move' || (targetMode === 'randomEnemy' ? candidateKeys.length > 0 :
@@ -353,15 +361,15 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
           {category === 'maneuvers' && combatant.grappling && <button type="button" className={tacticalButton}
             onClick={() => void execute('release_grapple',{key:combatant.key})}>Libera la presa</button>}
         </div>
-        {activeCategory.actions.filter(([, ,reason]) => reason).map(([value,,reason]) => <p key={value} className="text-xs text-slate-400">{reason}</p>)}
+        {activeCategory.actions.filter(([, ,reason]) => reason).map(([value,label,reason]) => <p key={value} className="text-xs text-slate-400">{label}: {reason}</p>)}
         {initialReaction && !defenseChoices.length && <p className="text-xs text-amber-200">Nessuna risposta disponibile per questo attacco.</p>}
       </section>}
     </div>}
     <section className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/40 p-2.5" aria-label="Parametri dell’azione">
-      {kind==='search_cover'&&<p className="text-xs text-cyan-200">1 azione · Intuito + Allerta. Il Master stabilisce la difficoltà e il riparo; rimani in mischia fino a raggiungerlo.</p>}
-      {kind==='reach_cover'&&<p className="text-xs text-cyan-200">1 azione · Raggiungi {combatant.coverLocated??'il riparo individuato'} con conferma del Master. Diventi protetto.</p>}
+      <CombatActionInfo kind={kind} quote={currentQuote} labelFor={labelFor} formula={actionFormula??undefined} reason={actionDisabledReason} />
+      {kind==='reach_cover'&&combatant.coverLocated&&<p className="text-xs text-cyan-200">Riparo individuato: {combatant.coverLocated}</p>}
       {formation&&<div className="space-y-2">
-        <p className="text-xs text-slate-300">Il costo viene prenotato sull’Allenatore: due operazioni gratuite in area protetta, poi 1 azione per operazione. In mischia ogni operazione costa 1 azione.</p>
+
         <label className="block text-xs">Pokémon da richiamare<select className={masterField} value={selectedRecall} disabled={Boolean(combatant.pokemonId)} onChange={event=>setRecallKey(event.target.value)}><option value="">Seleziona</option>{recallOptions.map(p=><option key={p.key} value={p.key}>{p.name??p.publicName}</option>)}</select></label>
         {kind==='switch'&&<label className="block text-xs">Pokémon da schierare<select className={masterField} value={deployPokemonId} onChange={event=>setDeployPokemonId(Number(event.target.value))}><option value={0}>Seleziona</option>{Array.from(incomingOptions,([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>}
       </div>}
@@ -416,7 +424,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
           }}><span>{skill.name} · {skill.pool}d6</span><span className="text-xs text-slate-400">{skill.formula}</span></button>)}
       </div>}
       {movePick && move && <div className="space-y-1 rounded-xl border border-slate-700 bg-slate-900 p-3 text-xs">
-        <p className="flex flex-wrap items-center gap-2"><strong>{move.name}</strong>{book?.nameEn} <TypeBadge type={move.type || 'Senza tipo'} /> {move.category}</p>
+        <p className="flex flex-wrap items-center gap-2"><strong>{move.name}</strong>{book?.nameEn} <TypeBadge type={move.type || 'Senza tipo'} /> {move.category} · <span className="text-cyan-200">{moveReachLabel({category:move.category??'',effectiveContact:move.effectiveContact})}</span></p>
         <div className="grid gap-2 border-b border-slate-800 py-2 sm:grid-cols-2">
           <div className="rounded-lg border border-cyan-800 bg-slate-950 p-2 font-mono text-cyan-200">
             <strong className="block uppercase text-cyan-400">1 · Precisione</strong>
@@ -474,6 +482,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
                   <span>{name}<PokeballIcon pokemon={pokemon} />{pokemon?.hpCurrent != null && <small className="block text-slate-400">PS {pokemon.hpCurrent}/{pokemon.hpMax}</small>}
                     {!target.isPokemon&&!target.pokemon&&<small className="block text-slate-400">Allenatore{target.inArena?' esposto':''}</small>}
                     {target.manualOutOfRange&&target.key!==combatant.key&&<small className="block text-amber-200">Fuori portata{target.key===manualRangeGrant?' · eccezione Master':''}</small>}
+                    {!canChooseTarget(target)&&!selected&&!target.manualOutOfRange&&<small className="block text-slate-400">{kind==='move'&&!target.isPokemon&&!target.inArena?'Allenatore protetto':(combatant.outOfRange??[]).includes(target.key)?'Fuori portata per questo utilizzatore':'Non selezionabile per questa azione'}</small>}
                     {kind === 'item' && target.healingRoom != null && <small className="block">{target.healingRoom} PS curabili</small>}</span>
                   {selected && <span aria-hidden="true">✓</span>}
                 </button>;

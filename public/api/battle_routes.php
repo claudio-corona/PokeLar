@@ -293,6 +293,35 @@ function pokelar_battle_roll_projection(array $data): array
     return $data;
 }
 
+// Read-only quote for the costs whose canonical policies already exist.
+// It is an estimate on this encounter revision, not an authorization or receipt.
+function pokelar_battle_action_previews(array $state,array $trainer,array $resolved,int $revision):array{
+    $out=[];
+    foreach(['command','deploy','withdraw','switch','search_cover','reach_cover','medicine'] as $kind){
+        $charges=null;
+        try{
+            if($kind==='command')$charges=pokelar_battle_command_charges($state,$trainer);
+            elseif(in_array($kind,['deploy','withdraw','switch'],true))$charges=pokelar_battle_deploy_quote($state,$trainer,true,$kind==='switch'?2:1);
+            elseif($kind==='medicine'){
+                if(!empty($trainer['inArena'])){
+                    // Target-specific checks remain in the canonical medicine submission.
+                    $charges=pokelar_battle_command_charges($state,$trainer);
+                }else $charges=pokelar_battle_medicine_charges($state,$trainer,$state['participants'][$state['activeKey']??'']??[]);
+            }else{
+                $charges=pokelar_battle_cover_charges($state,$trainer);
+                if($kind==='reach_cover'&&empty($trainer['coverLocated']))throw new DomainException('Individua prima un riparo valido.');
+                foreach($state['pending']??[] as $p)if(($p['key']??null)===$trainer['key']&&in_array($p['kind']??'',['search_cover','reach_cover'],true))
+                    throw new DomainException('Risolvi prima la richiesta di copertura.');
+            }
+            $counts=pokelar_battle_count_pending_actions($state,$resolved,$charges);
+            foreach($charges as $charge)if(($counts[$charge['key']]??0)>5)throw new DomainException('Cinque azioni del round esaurite.');
+            $out[$kind]=['available'=>true,'actionCharges'=>$charges,'revision'=>$revision];
+        }catch(DomainException $ex){
+            $out[$kind]=['available'=>false,'actionCharges'=>$charges??[],'reasonLabel'=>$ex->getMessage(),'revision'=>$revision];
+        }
+    }
+    return $out;
+}
 function pokelar_battle_projection(PDO $pdo, array $row, bool $master, int $trainer): array
 {
     $state = pokelar_json_decode_array($row['state_json']);
@@ -378,6 +407,9 @@ function pokelar_battle_projection(PDO $pdo, array $row, bool $master, int $trai
                 if (empty($knownMove['isLearned'])) continue;
                 $rules = pokelar_battle_move_rules($pdo,$knownMove);
                 $knownMove=pokelar_battle_catalog_move($knownMove,$rules);
+                $category=pokelar_slug((string)($knownMove['category']??''));
+                if(in_array($category,['physical','fisico','fisica'],true))
+                    $knownMove['effectiveContact']=pokelar_battle_is_close_physical($knownMove,$rules,$card);
                 $precisionDisabled = ($state['combatEffects'][$member['key']]['noGuardRound'] ?? null) === $state['round'] ||
                     !empty($state['closeout'][$member['pokemonId']]['miracleEye']) ||
                     pokelar_battle_has_ability($card,'keen-eye','sguardofermo');
@@ -430,6 +462,8 @@ function pokelar_battle_projection(PDO $pdo, array $row, bool $master, int $trai
             $berries = $state['combatEffects'][$entry['key']]['gluttonyBerries'] ?? [];
             if ($berries) $entry['heldBerries'] = array_column($berries,'heldItemName','heldInventoryId');
             $entry['roundActions'] = $roundActions[$entry['key']] ?? 0;
+            if($row['status']==='active'&&empty($member['pokemonId'])&&!empty($member['trainerId']))
+                $entry['actionPreviews']=pokelar_battle_action_previews($state,$member,$resolved,(int)$row['revision']);
             $block = pokelar_campaign_heal_block($pdo,(int)($member['pokemonId'] ?? 0));
             if ($block !== null) $entry['temporaryEffects'][] = pokelar_campaign_heal_block_message($block);
             if (($pokemon['hpCurrent'] ?? -1) === 0 && (isset($state['combatEffects'][$entry['key']]['potionTreatment']) ||

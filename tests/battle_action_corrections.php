@@ -328,3 +328,20 @@ expect(!pokelar_battle_dex_granted($s,1,'a'),'Replacement identity denied');
 $s['participants']['a']['pokemonId']=22;$s['moduleRules']['DEX']='blocked';
 expect(!pokelar_battle_dex_granted($s,1,'a'),'Blocked policy dominates');
 echo "PASS M6 target/trainer/encounter DEX authorization\n";
+
+
+// R01.5: projection prices use the same ledger as submit; no mutation.
+$s=fresh();
+$s['participants']['t']=['key'=>'t','kind'=>'trainer','active'=>true,'trainerId'=>1,'pokemonId'=>null,'inArena'=>false,'team'=>'A'];
+$s['lineupChanges'][1]=1;
+$before=$s;
+$q=pokelar_battle_action_previews($s,$s['participants']['t'],[],42);
+expect($s===$before&&$q['command']['available']&&$q['command']['actionCharges']===[],'Preview free command, read only');
+expect($q['switch']['actionCharges']===[['key'=>'t','cost'=>1]]&&$q['switch']['revision']===42,'Preview partial free quota');
+expect($q['medicine']['actionCharges']===[['key'=>'t','cost'=>1],['key'=>'u','cost'=>1]],'Preview double medicine payer');
+expect(!pokelar_battle_action_previews($s,$s['participants']['t'],['t'=>5],42)['switch']['available'],'Preview budget denial');
+$s['participants']['t']['inArena']=true;$s['activeKey']='t';
+$q=pokelar_battle_action_previews($s,$s['participants']['t'],[],43);
+expect($q['switch']['actionCharges']===[['key'=>'t','cost'=>2]]&&!$q['reach_cover']['available'],'Preview melee swap and missing cover');
+expect(pokelar_battle_is_close_physical(['category'=>'Fisica'],[],[])===true,'Physical contact preview');
+echo "PASS R01.5 canonical read-only cost preview\n";
