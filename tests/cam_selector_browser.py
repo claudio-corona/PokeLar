@@ -39,7 +39,16 @@ with contextlib.ExitStack() as stack,sync_playwright() as pw:
                 assert r.headers.get('authorization')=='Bearer fixture-signed'
                 cid=r.headers.get('x-pokelar-campaign')
                 assert cid in (A['campaignId'],B['campaignId']) and r.headers.get('x-pokelar-context-revision')=='0:0:0'
-                payload={'ok':True,'peers':[{'id':1,'name':'PG solo A' if cid=='master' else 'PG solo B'}]}
+                payload={'ok':True,'peers':[{'id':1,'name':'PG solo A' if cid=='master' else 'PG solo B','trainerType':'PG'}]}
+            elif url.endswith('/api/admin/users'):
+                assert r.method=='GET' and r.headers.get('authorization')=='Bearer fixture-signed'
+                assert r.headers.get('x-pokelar-campaign')==B['campaignId'] and r.headers.get('x-pokelar-context-revision')=='0:0:0'
+                payload={'ok':True,'users':[{'userId':'12','email':'player-b@fixture.invalid','displayName':'Giocatore B','role':'trainer','status':'active','revision':'0','trainerId':'1'}]}
+            elif url.endswith('/api/platform/campaigns') or url.endswith('/api/platform/users'):
+                assert state['session']['platformRole']=='admin' and r.method=='GET'
+                assert r.headers.get('authorization')=='Bearer fixture-signed'
+                assert 'x-pokelar-campaign' not in r.headers and 'x-pokelar-context-revision' not in r.headers
+                payload={'ok':True,'campaigns':[]} if url.endswith('/campaigns') else {'ok':True,'users':[],'nextAfter':None}
             else:raise AssertionError('unexpected legacy request '+url)
             route.fulfill(status=200,content_type='application/json',body=json.dumps(payload),headers={'Cache-Control':'private, no-store'})
         ctx.route('**/*',handler)
@@ -53,9 +62,11 @@ with contextlib.ExitStack() as stack,sync_playwright() as pw:
         page.get_by_role('button',name='Campagna B · Master').click()
         expect(page.get_by_text('PG solo B',exact=True)).to_be_visible()
         expect(page.get_by_text('PG solo A',exact=True)).to_have_count(0)
+        expect(page.get_by_text('Giocatore B · Giocatore · active · PG solo B',exact=True)).to_be_visible()
         state['session']=session([A]);page.get_by_role('button',name='Aggiorna accessi').click()
         expect(page.get_by_text('PG solo B',exact=True)).to_have_count(0)
         expect(page.get_by_role('button',name='Campagna A · Giocatore')).to_be_visible()
+        expect(page.get_by_text('Giocatore B · Giocatore · active · PG solo B',exact=True)).to_have_count(0)
         page.get_by_role('button',name='Esci').click()
         state['session']=session([],True)
         page.get_by_role('button',name='Accedi con Google').click()
