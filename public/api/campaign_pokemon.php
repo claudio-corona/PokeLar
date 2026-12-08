@@ -11,13 +11,12 @@ function pokelar_pokemon_owner_row(PDO $pdo,int $tid,int $pid,?string $scope):ar
 }
 function pokelar_trainer_vitals_service(PDO $pdo,int $tid,array $b,?string $scope=null):array{
     if($scope!==null){
-        if(array_diff(array_keys($b),['hpCurrent','willCurrent','publicNotes']))pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+        if(array_diff(array_keys($b),['hpCurrent','willCurrent','hpMax','willMax','publicNotes','porygonInsideIds']))pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
         foreach(['hpCurrent','willCurrent'] as $f)if(array_key_exists($f,$b)&&!is_int($b[$f]))throw new DomainException('Parametro vitale non valido.',400);
         if(array_key_exists('publicNotes',$b)&&$b['publicNotes']!==null&&!is_string($b['publicNotes']))throw new DomainException('Note non valide.',400);
     }
     pokelar_sync_trainer_vitals($pdo,$tid,$b,$scope);
-    if($scope===null&&array_key_exists('porygonInsideIds',$b)&&is_array($b['porygonInsideIds']))
-        $pdo->prepare('UPDATE trainers SET porygon_state_json=? WHERE id=?')->execute([pokelar_json_encode_nullable($b['porygonInsideIds']),$tid]);
+    if(array_key_exists('porygonInsideIds',$b))pokelar_porygon_write($pdo,$tid,$b['porygonInsideIds'],$scope);
     if(array_key_exists('publicNotes',$b))
         $pdo->prepare('UPDATE trainers SET public_notes=? WHERE id=?'.($scope!==null?' AND campaign_id=?':''))->execute([$b['publicNotes']?:null,$tid,...($scope!==null?[$scope]:[])]);
     return ['ok'=>true];
@@ -93,6 +92,7 @@ function pokelar_pokemon_transfer_service(PDO $pdo,array $user,int $tid,int $pid
         $q->execute([$tid,$reserve,$slot,$pid,...$args]);if($q->fetchColumn())throw new DomainException('Slot già occupato.',409);
     }
     $pdo->prepare('UPDATE trainer_pokemon SET is_reserve=?,slot_number=? WHERE id=? AND trainer_id=?'.$where)->execute([$reserve,$slot,$pid,$tid,...$args]);
+    if($scope!==null)pokelar_porygon_prune($pdo,$tid,$scope);
     if($scope!==null)pokelar_log_operation($pdo,$user,'move_pokemon_slot','trainer_pokemon',(string)$pid,['isReserve'=>(bool)$reserve,'slotNumber'=>$slot],true,$scope);
     return ['ok'=>true,'trainer'=>pokelar_fetch_trainer_bundle($pdo,$tid,$user['role']==='master',$scope===null,$scope)];
 }
@@ -123,6 +123,7 @@ function pokelar_pokemon_gift_service(PDO $pdo,array $user,int $source,int $pid,
     $q=$pdo->prepare('UPDATE trainer_pokemon SET trainer_id=?,slot_number=?,is_reserve=0,held_item_id=NULL,held_item_name=NULL,held_inventory_id=NULL WHERE id=? AND trainer_id=?'.($scope!==null?' AND campaign_id=?':''));
     $q->execute([$target,$slot,$pid,$source,...($scope!==null?[$scope]:[])]);
     if($q->rowCount()!==1)throw new DomainException('Pokémon non trovato nella tua squadra.',404);
+    if($scope!==null){pokelar_porygon_prune($pdo,$source,$scope);pokelar_porygon_prune($pdo,$target,$scope);}
     pokelar_log_operation($pdo,$user,'transfer_pokemon','trainer_pokemon',(string)$pid,['targetTrainerId'=>$target],$scope!==null,$scope);
     return ['ok'=>true];
 }

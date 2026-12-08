@@ -1337,6 +1337,37 @@ function pokelar_fetch_pokemon_abilities(PDOStatement $query, int $pokemonId): a
     ], $query->fetchAll());
 }
 
+// Canonical client identifiers of active, locally owned Porygon evolutions.
+// Never trust nickname, client species or another campaign's Pokemon ID.
+function pokelar_porygon_allowed(PDO $pdo,int $tid,string $scope):array{
+    $q=$pdo->prepare('SELECT p.id,p.dex_number,p.species_name,s.dex_number AS catalog_dex,s.name AS catalog_name
+        FROM trainer_pokemon p LEFT JOIN pokemon_species s ON s.id=p.species_id
+        WHERE p.trainer_id=? AND p.campaign_id=? AND p.is_reserve=0 ORDER BY p.id');
+    $q->execute([$tid,$scope]);$ids=[];
+    foreach($q->fetchAll() as $r){
+        $dex=ltrim(preg_replace('/[^0-9]/','',(string)($r['catalog_dex']??$r['dex_number']??'')),'0');
+        $species=preg_replace('/[^a-z0-9]/','',strtolower((string)($r['catalog_name']??$r['species_name']??'')));
+        if(in_array($dex,['137','233','474'],true)||(!$dex&&in_array($species,['porygon','porygon2','porygonz'],true)))$ids[]='db-pkmn-'.$r['id'];
+    }
+    return $ids;
+}
+function pokelar_porygon_write(PDO $pdo,int $tid,mixed $ids,?string $scope=null):void{
+    if($scope!==null){
+        if(!is_array($ids)||!array_is_list($ids)||count($ids)>6||array_filter($ids,static fn($id)=>!is_string($id)||!preg_match('/^db-pkmn-[1-9][0-9]*$/D',$id))||count(array_unique($ids))!==count($ids))
+            throw new DomainException('Elenco Porygon non valido.',400);
+        if(array_diff($ids,pokelar_porygon_allowed($pdo,$tid,$scope)))throw new DomainException('Porygon non disponibile nella squadra attiva.',404);
+    }
+    if(!is_array($ids))return;
+    $pdo->prepare('UPDATE trainers SET porygon_state_json=? WHERE id=?'.($scope!==null?' AND campaign_id=?':''))->execute([pokelar_json_encode_nullable($ids),$tid,...($scope!==null?[$scope]:[])]);
+}
+function pokelar_porygon_prune(PDO $pdo,int $tid,string $scope):void{
+    $q=$pdo->prepare('SELECT porygon_state_json FROM trainers WHERE id=? AND campaign_id=? FOR UPDATE');$q->execute([$tid,$scope]);
+    $saved=pokelar_json_decode_array($q->fetchColumn()?:null);
+    if(!$saved)return;
+    $allowed=pokelar_porygon_allowed($pdo,$tid,$scope);
+    $ids=array_values(array_filter($saved,static fn($id)=>is_string($id)&&in_array($id,$allowed,true)));
+    if($ids!==$saved)pokelar_porygon_write($pdo,$tid,$ids,$scope);
+}
 function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMasterNotes = false, bool $includeMegaSummary = true,?string $scope=null): ?array
 {
     $tStmt = $pdo->prepare('SELECT * FROM trainers WHERE id = ?'.($scope!==null?' AND campaign_id=?':'').' LIMIT 1');
@@ -1376,6 +1407,7 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMas
     $trainerTraits = pokelar_trainer_traits($t,$skillsObj);
     $trainerDerived = pokelar_derived($trainerTraits['attributes'],$trainerTraits['skills'],$t['rank_label'],4,$defenseMode);
     $trainerDerived['physicalClash'] = null;
+    $porygonAllowed=$scope!==null?pokelar_porygon_allowed($pdo,$trainerId,$scope):[];
     $trainerStatus = [
         'id' => (int) $t['id'],
         'trnrCode' => (string) $t['trnr_code'],
@@ -1416,7 +1448,7 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMas
         'publicNotes' => $t['public_notes'] ?: null,
         'masterNotes' => $includeMasterNotes ? ($t['notes'] ?: null) : null,
         'screensaverUrl' => $scope!==null?null:($t['screensaver_url'] ?: null),
-        'porygonInsideIds' => $scope!==null?[]:pokelar_json_decode_array($t['porygon_state_json'] ?? null, []),
+        'porygonInsideIds' => $scope!==null?array_values(array_unique(array_filter(pokelar_json_decode_array($t['porygon_state_json']??null,[]),static fn($id)=>is_string($id)&&in_array($id,$porygonAllowed,true)))):pokelar_json_decode_array($t['porygon_state_json'] ?? null, []),
         'isArchived' => (bool) ($t['is_archived'] ?? 0),
         'skills' => $skillsObj,
         'skillList' => $skillList,

@@ -208,9 +208,16 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
         }catch(DomainException $e){pokelar_json(409,['ok'=>false,'error'=>$e->getMessage()]);}
         pokelar_json(200,$result);
     }
+    if($method==='POST'&&$route==='/trainers/me/inventory/adjust'){
+        $body=pokelar_read_json_body();
+        try{[$status,$r]=pokelar_cam_http_read($pdo,$claims,'trainer_write',fn($ctx)=>pokelar_inventory_adjust_scoped($pdo,
+            ['id'=>$ctx['userId'],'email'=>$claims['email'],'role'=>$ctx['role']],(int)$ctx['trainerId'],$body,$ctx['campaignId']));}
+        catch(DomainException $e){pokelar_json(in_array($e->getCode(),[400,404,409],true)?$e->getCode():409,['ok'=>false,'error'=>$e->getMessage()]);}
+        pokelar_json($status,$r);
+    }
     if($method==='POST'&&$route==='/trainers/me/sync'){
         $body=pokelar_read_json_body();
-        if(array_diff(array_keys($body),['borsaItems','expectedTrainerId','expectedInventoryToken','installedSlots'])||(!array_key_exists('borsaItems',$body)&&!array_key_exists('installedSlots',$body)))
+        if(array_diff(array_keys($body),['borsaItems','expectedTrainerId','expectedInventoryToken','installedSlots','trainerStatus','porygonInsideIds'])||!array_intersect(array_keys($body),['borsaItems','installedSlots','trainerStatus','porygonInsideIds']))
             pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
         try{
             $result=pokelar_cam_http_read($pdo,$claims,'trainer_write',function($ctx)use($pdo,$body){
@@ -229,9 +236,19 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
                     pokelar_module_slots($pdo,$tid,$body['installedSlots'],$scope);
                     pokelar_log_operation($pdo,['id'=>$ctx['userId'],'role'=>$ctx['role']],'equip_modules','trainers',(string)$tid,[],true,$scope);
                 }
+                $vitals=[];
+                if(array_key_exists('trainerStatus',$body)){
+                    if(!is_array($body['trainerStatus'])||array_diff(array_keys($body['trainerStatus']),['hpCurrent','willCurrent','hpMax','willMax']))throw new DomainException('Parametri vitali non validi.',400);
+                    $vitals=$body['trainerStatus'];
+                }
+                if(array_key_exists('porygonInsideIds',$body))$vitals['porygonInsideIds']=$body['porygonInsideIds'];
+                if($vitals){
+                    pokelar_trainer_vitals_service($pdo,$tid,$vitals,$scope);
+                    pokelar_log_operation($pdo,['id'=>$ctx['userId'],'role'=>$ctx['role']],'sync_trainer_vitals','trainers',(string)$tid,['fields'=>array_keys($vitals)],true,$scope);
+                }
                 return ['ok'=>true,'trainerId'=>$tid];
             });
-        }catch(DomainException $e){pokelar_json(409,['ok'=>false,'error'=>$e->getMessage()]);}
+        }catch(DomainException $e){pokelar_json(in_array($e->getCode(),[400,404,409],true)?$e->getCode():409,['ok'=>false,'error'=>$e->getMessage()]);}
         pokelar_json(200,$result);
     }
     if($method==='POST'&&preg_match('~^/trainers/me/inventory/([1-9][0-9]*)/transfer$~D',$route,$m)){

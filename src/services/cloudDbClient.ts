@@ -244,6 +244,9 @@ export async function transferMyPokemonReserveInDb(
 
 export async function adjustMyInventoryInDb(payload: {
   action?: 'upsert' | 'delete';
+  expectedTrainerId?: number;
+  expectedInventoryToken?: string;
+  itemId?: number;
   dbId?: number;
   name?: string;
   section?: 'BORSA' | 'HEALING' | 'TASCA';

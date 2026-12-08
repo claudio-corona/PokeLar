@@ -593,7 +593,7 @@ def run(tmp, stack):
     assert sql('SELECT hp_current,hunger_percent,notes FROM trainer_pokemon WHERE id=30')=='1\t55\tA local note'
     req('/trainers/me/vitals',{'hpCurrent':1,'publicNotes':'A trainer note'},method='PATCH',extra_headers=headers)
     assert sql('SELECT hp_current,public_notes FROM trainers WHERE id=1')=='1\tA trainer note'
-    req('/trainers/me/vitals',{'porygonInsideIds':[93]},method='PATCH',status=503,extra_headers=headers)
+    req('/trainers/me/vitals',{'porygonInsideIds':[93]},method='PATCH',status=400,extra_headers=headers)
     req('/trainers/peers/2/slots',status=404,extra_headers=headers)
     assert req('/trainers/peers/3/slots',extra_headers=headers)[1]['available']==list(range(1,13))
     req('/trainers/me/pokemon/93/transfer',{'isReserve':True},status=404,extra_headers=headers)
@@ -972,6 +972,42 @@ def run(tmp, stack):
     req('/admin/trainers/'+str(new),actor='master',method='DELETE',extra_headers=headers)
     assert sql(f'SELECT name FROM trainers WHERE id={newB}')=='B new trainer'
     print('CAM-D7-A5: scoped Master trainer and Pokemon CRUD, inventory models and deletion history guard PASS',flush=True)
+    # A6: scoped explicit stock edits with current snapshot, and Porygon
+    # hosting references limited to active local Pokemon. Close test-only
+    # draft/active encounters for trainer 1 before editing stock.
+    sql("""UPDATE battle_encounters SET status='ended' WHERE campaign_id='master' AND status IN ('draft','active','paused');
+        INSERT INTO trainer_pokemon(id,trainer_id,name,species_name,dex_number,campaign_id,is_reserve,slot_number) VALUES
+        (181,1,'A Porygon','Porygon','#137','master',0,10),(182,1,'Reserve Porygon','Porygon','#137','master',1,11),
+        (183,1,'Other species','Pikachu','#025','master',0,11)""")
+    req('/trainers/me/sync',{'porygonInsideIds':['db-pkmn-181'],'trainerStatus':{'hpCurrent':1,'willCurrent':1,'hpMax':99}},extra_headers=headers)
+    assert req('/trainers/me',extra_headers=headers)[1]['trainer']['trainerStatus']['porygonInsideIds']==['db-pkmn-181']
+    req('/trainers/me/vitals',{'porygonInsideIds':['db-pkmn-93']},method='PATCH',status=404,extra_headers=headers)
+    req('/trainers/me/vitals',{'porygonInsideIds':['db-pkmn-182']},method='PATCH',status=404,extra_headers=headers)
+    req('/trainers/me/vitals',{'porygonInsideIds':['db-pkmn-183']},method='PATCH',status=404,extra_headers=headers)
+    req('/trainers/me/vitals',{'porygonInsideIds':['db-pkmn-181','db-pkmn-181']},method='PATCH',status=400,extra_headers=headers)
+    req('/trainers/me/pokemon/181/transfer',{'isReserve':True,'slotNumber':101},extra_headers=headers)
+    assert req('/trainers/me',extra_headers=headers)[1]['trainer']['trainerStatus']['porygonInsideIds']==[]
+    req('/trainers/me/pokemon/181/transfer',{'isReserve':False,'slotNumber':10},extra_headers=headers)
+    req('/trainers/me/sync',{'porygonInsideIds':['db-pkmn-181']},extra_headers=headers)
+    req('/trainers/me/pokemon/181/gift',{'targetTrainerId':3,'slotNumber':10},extra_headers=headers)
+    assert req('/trainers/me',extra_headers=headers)[1]['trainer']['trainerStatus']['porygonInsideIds']==[]
+    def adjust(body,status=200,token=None):
+        t=req('/trainers/me',extra_headers=headers)[1]['trainer']['inventorySnapshotToken'] if token is None else token
+        return req('/trainers/me/inventory/adjust',{'expectedTrainerId':1,'expectedInventoryToken':t,**body},status=status,extra_headers=headers)[1]
+    stale=req('/trainers/me',extra_headers=headers)[1]['trainer']['inventorySnapshotToken']
+    adjust({'itemId':171,'name':'B Key Stone'},409)
+    iid=adjust({'itemId':110,'name':'Pozione','quantity':2},201)['dbId']
+    adjust({'dbId':iid,'quantity':3},409,stale)
+    adjust({'dbId':iid,'quantity':2,'usedCount':1,'units':[{'unitIndex':1,'maxUses':2,'usedCount':1},{'unitIndex':2,'maxUses':2,'usedCount':0}]})
+    assert sql(f'SELECT CONCAT(quantity,":",used_count,":",max_uses) FROM trainer_inventory WHERE id={iid}')=='2:1:2'
+    adjust({'dbId':iid,'quantity':1,'usedCount':0,'units':[{'unitIndex':1,'maxUses':2,'usedCount':1}]},409)
+    adjust({'dbId':iid,'section':'TASCA'})
+    assert sql(f'SELECT section FROM trainer_inventory WHERE id={iid}')=='TASCA'
+    adjust({'dbId':112,'action':'delete'},404)
+    adjust({'dbId':iid,'action':'delete'})
+    assert sql(f'SELECT COUNT(*) FROM trainer_inventory WHERE id={iid}')=='0'
+    assert sql('SELECT quantity FROM trainer_inventory WHERE id=112')=='2'
+    print('CAM-D7-A6: local Porygon hosting, roster cleanup, vital sync, explicit stock adjustments, snapshot and dose guards PASS',flush=True)
     req('/com/messages',{'recipientTrainerId':2,'message':'fixture'},status=400,extra_headers=headers)
     sql("UPDATE campaign_memberships SET status='revoked',revision=revision+1 WHERE campaign_id='master' AND campaign_role='trainer'")
     req('/auth/me',status=404,extra_headers=headers)

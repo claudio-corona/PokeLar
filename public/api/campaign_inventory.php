@@ -160,3 +160,66 @@ function pokelar_inventory_transfer(PDO $pdo,array $user,int $sourceId,int $inve
         return ['ok'=>true];
 
 }
+
+/** Scoped manual inventory edits, using the existing roster stock writers.
+ * The player owns the row, not the catalogue model; stale snapshots cannot
+ * overwrite newer quantities or refill used doses by accident. */
+function pokelar_inventory_adjust_scoped(PDO $pdo,array $actor,int $tid,array $body,string $scope):array{
+    if(!$pdo->inTransaction())throw new LogicException('Inventory requires transaction');
+    if(array_diff(array_keys($body),['action','dbId','itemId','name','section','category','description','quantity','maxUses','usedCount','units','imageUrl','expectedTrainerId','expectedInventoryToken']))
+        throw new DomainException('Campi della Borsa non validi.',400);
+    if(($body['expectedTrainerId']??null)!==$tid)throw new DomainException('Allenatore o snapshot non valido.',409);
+    $action=$body['action']??'upsert';
+    if(!in_array($action,['upsert','delete'],true)||isset($body['section'])&&!in_array($body['section'],['BORSA','HEALING','TASCA'],true))
+        throw new DomainException('Operazione della Borsa non valida.',400);
+    foreach(['dbId','itemId','quantity','usedCount'] as $f)if(isset($body[$f])&&(!is_int($body[$f])||$body[$f]<0||$body[$f]>2147483647))
+        throw new DomainException('Parametro della Borsa non valido.',400);
+    if(isset($body['maxUses'])&&(!is_int($body['maxUses'])||$body['maxUses']<1))throw new DomainException('Capacità non valida.',400);
+    foreach(['name','category','description'] as $f)if(isset($body[$f])&&!is_string($body[$f]))throw new DomainException('Testo non valido.',400);
+    pokelar_lock_trainer_inventory($pdo,$tid,$scope);
+    $q=$pdo->prepare('SELECT id FROM trainer_inventory WHERE trainer_id=? ORDER BY id FOR UPDATE');$q->execute([$tid]);$q->fetchAll();
+    $current=pokelar_fetch_trainer_inventory($pdo,$tid,$scope);
+    pokelar_require_inventory_snapshot($tid,$current,$body['expectedInventoryToken']??null);
+    $id=$body['dbId']??null;
+    $owner=pokelar_cam_admin_trainer_guard($pdo,$scope,$tid,true);
+    if($id!==null){
+        if($id<1)throw new DomainException('Riga della Borsa non valida.',400);
+        pokelar_cam_inventory_guard($pdo,$tid,$id,$scope);
+        $row=array_column($current,null,'dbId')[$id]??null;
+        if(!$row)throw new DomainException('Strumento non disponibile.',404);
+        foreach(['itemId','name','category','description','maxUses','imageUrl'] as $f)
+            if(array_key_exists($f,$body)&&$body[$f]!==($row[$f]??null))throw new DomainException('Il modello dello strumento non può essere modificato.',409);
+        $state=pokelar_progression_state($owner);
+        if((int)($state['megaDevice']??0)===$id&&($action==='delete'||array_intersect(['quantity','usedCount','units'],array_keys($body))))
+            throw new DomainException('Rimuovi prima il dispositivo Mega selezionato.',409);
+        if($action==='delete'){
+            [$status,$payload]=pokelar_admin_roster_service($pdo,$actor,'DELETE','/admin/inventory/'.$id,[],$scope);
+        }else{
+            $change=array_intersect_key($body,array_flip(['quantity','usedCount','units']));
+            // Use the canonical dose ledger validation in the shared writer.
+            [$status,$payload]=pokelar_admin_roster_service($pdo,$actor,'PATCH','/admin/inventory/'.$id,$change,$scope);
+            if($status<400&&isset($body['section'])&&$body['section']!==$row['section']){
+                $q=$pdo->prepare('SELECT COALESCE(MAX(slot_index),0)+1 FROM trainer_inventory WHERE trainer_id=? AND section=?');
+                $q->execute([$tid,$body['section']]);$slot=(int)$q->fetchColumn();
+                $pdo->prepare('UPDATE trainer_inventory SET section=?,slot_index=? WHERE id=? AND trainer_id=?')->execute([$body['section'],$slot,$id,$tid]);
+                pokelar_log_operation($pdo,$actor,'move_inventory_section','trainer_inventory',(string)$id,['section'=>$body['section']],true,$scope);
+            }
+        }
+        if($status>=400)throw new DomainException($payload['error']??'Operazione non completata.',$status);
+        return [200,['ok'=>true,'dbId'=>$id]];
+    }
+    if($action==='delete')throw new DomainException('Riga della Borsa non valida.',400);
+    $model=$body['itemId']??null;$name=trim($body['name']??'');
+    $q=$pdo->prepare('SELECT i.id,i.name,i.category,i.description,COALESCE(i.default_max_uses,i.healing_units) AS capacity
+        FROM items i WHERE '.pokelar_item_scope_sql('i','?').' AND (i.id=? OR (? IS NULL AND LOWER(i.name)=LOWER(?)))');
+    $q->execute([$scope,$model,$model,$name]);$models=$q->fetchAll();
+    if(count($models)!==1)throw new DomainException('Seleziona un modello univoco del catalogo locale o ufficiale.',409);
+    $m=$models[0];$capacity=$m['capacity']===null?null:(int)$m['capacity'];
+    if(isset($body['maxUses'])&&$body['maxUses']!==$capacity)throw new DomainException('Capacità diversa dal modello.',409);
+    $quantity=$body['quantity']??1;if($quantity<1)throw new DomainException('Quantità non valida.',400);
+    $new=['itemId'=>(int)$m['id'],'name'=>$m['name'],'category'=>$m['category'],'description'=>$m['description'],'section'=>$body['section']??'BORSA',
+        'quantity'=>$quantity,'maxUses'=>$capacity,'usedCount'=>$body['usedCount']??0,'units'=>$body['units']??[]];
+    [$status,$payload]=pokelar_admin_roster_service($pdo,$actor,'POST','/admin/trainers/'.$tid.'/inventory',$new,$scope);
+    if($status>=400)throw new DomainException($payload['error']??'Operazione non completata.',$status);
+    return [201,['ok'=>true,'dbId'=>$payload['inventoryId']]];
+}
