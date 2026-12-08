@@ -6,7 +6,7 @@ declare(strict_types=1);
  * Ogni rotta è protetta da pokelar_require_master() nel router index.php.
  */
 
-function pokelar_admin_store_trainer_modules(PDO $pdo, int $tid, array $cfgMod): void
+function pokelar_admin_store_trainer_modules(PDO $pdo, int $tid, array $cfgMod,?string $scope=null): void
 {
     $installedSlots = is_array($cfgMod['installedSlots'] ?? null) ? $cfgMod['installedSlots'] : [];
     $levels = is_array($cfgMod['moduleLevels'] ?? null) ? $cfgMod['moduleLevels'] : [];
@@ -36,6 +36,13 @@ function pokelar_admin_store_trainer_modules(PDO $pdo, int $tid, array $cfgMod):
         $allMods['ROCKET'] = true;
     }
 
+    if($scope!==null){
+        if(!pokelar_cam_root_exists($pdo,['campaignId'=>$scope],'trainers',$tid,true))throw new DomainException('Allenatore non disponibile.',404);
+        if(count($installedSlots)>3||count($slotLookup)!==count(array_filter($installedSlots,static fn($x)=>is_string($x)&&trim($x)!=='')))throw new DomainException('Slot modulo duplicato o non valido.',409);
+        $check=$pdo->prepare('SELECT COALESCE(s.is_enabled,d.is_enabled) FROM module_definitions d LEFT JOIN campaign_module_settings s ON s.module_id=d.module_id AND s.campaign_id=? WHERE d.module_id=?');
+        foreach(array_keys($allMods) as $modId){$check->execute([$scope,$modId]);$enabled=$check->fetchColumn();
+            if($enabled===false||(isset($slotLookup[$modId])&&!(bool)$enabled))throw new DomainException('Modulo non disponibile.',409);}
+    }
     $pdo->prepare('DELETE FROM trainer_modules WHERE trainer_id = ?')->execute([$tid]);
     $defCheck = $pdo->prepare('INSERT IGNORE INTO module_definitions (module_id, display_name) VALUES (?, ?)');
     $tmStmt = $pdo->prepare(
@@ -43,7 +50,7 @@ function pokelar_admin_store_trainer_modules(PDO $pdo, int $tid, array $cfgMod):
          VALUES (?, ?, 1, ?, ?)'
     );
     foreach (array_keys($allMods) as $modId) {
-        $defCheck->execute([$modId, 'Modulo ' . $modId]);
+        if($scope===null)$defCheck->execute([$modId, 'Modulo ' . $modId]);
         $lvl = $modId === 'DEX'
             ? (int) ($cfgMod['dexLevel'] ?? $levels[$modId] ?? 1)
             : ($modId === 'ROCKET' ? (int) ($cfgMod['blackModuleLevel'] ?? 1) : (int) ($levels[$modId] ?? 1));
@@ -209,15 +216,15 @@ function pokelar_admin_save_pokemon_children(PDO $pdo, int $tpId, array $body): 
     }
 }
 
-function pokelar_admin_fetch_single_pokemon(PDO $pdo, int $tpId, array $battleForm = []): ?array
+function pokelar_admin_fetch_single_pokemon(PDO $pdo, int $tpId, array $battleForm = [],?string $scope=null): ?array
 {
     $st = $pdo->prepare(
         'SELECT tp.*, t.name AS trainer_name, t.trnr_code
          FROM trainer_pokemon tp
-         LEFT JOIN trainers t ON t.id = tp.trainer_id
-         WHERE tp.id = ? LIMIT 1'
+         LEFT JOIN trainers t ON t.id = tp.trainer_id'.($scope!==null?' AND t.campaign_id=tp.campaign_id':'').'
+         WHERE tp.id = ?'.($scope!==null?' AND tp.campaign_id=? AND (tp.trainer_id IS NULL OR t.id IS NOT NULL)':'').' LIMIT 1'
     );
-    $st->execute([$tpId]);
+    $st->execute([$tpId,...($scope!==null?[$scope]:[])]);
     $pr = $st->fetch();
     if (!$pr) {
         return null;
@@ -286,7 +293,7 @@ function pokelar_admin_fetch_single_pokemon(PDO $pdo, int $tpId, array $battleFo
         }
     }
     $pr=pokelar_campaign_project($pdo,$pr,true);
-    $derived = pokelar_pokemon_derived($pr, $species, pokelar_defense_mode($pdo));
+    $derived = pokelar_pokemon_derived($pr, $species, pokelar_defense_mode($pdo,$scope));
     $hpMax = max(1, $battleForm['sharedHp'] ?? $derived['maxHp'] ?? (int) $pr['hp_max']);
     $hpCur = min($hpMax, max(0, (int) $pr['hp_current']));
     $willMax = max(1, $derived['maxWill'] ?? (int) $pr['will_max']);
@@ -345,7 +352,7 @@ function pokelar_admin_fetch_single_pokemon(PDO $pdo, int $tpId, array $battleFo
         'abilities' => $abilities,
         'evolutionLine' => $pr['evolution_line'] ?: null,
         'learnsetSummary' => $pr['learnset_summary'] ?: null,
-        'spriteUrl' => $pr['sprite_url'] ?: null,
+        'spriteUrl' => $scope!==null?null:($pr['sprite_url'] ?: null),
         'notes' => $pr['notes'] ?: null,
         'masterNotes' => $pr['master_notes'] ?: null,
     ];

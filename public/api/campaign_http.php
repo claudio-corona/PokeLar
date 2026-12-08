@@ -6,6 +6,7 @@ require_once __DIR__.'/campaign_auth.php';
 require_once __DIR__.'/campaign_inventory.php';
 require_once __DIR__.'/campaign_pokemon.php';
 require_once __DIR__.'/campaign_archive.php';
+require_once __DIR__.'/campaign_modules.php';
 
 // CAM-D3. The only public integration at this stage is a conservative legacy
 // safety gate. Scoped preview is private CLI-server HTTP, never a deployment
@@ -30,7 +31,8 @@ function pokelar_cam_preview_guard(PDO $pdo,array $cfg):void{
         'locations'=>['campaign_id'],'media_assets'=>['campaign_id','scope_kind'],'com_messages'=>['campaign_id'],
         'items'=>['campaign_id','scope_kind','scope_namespace'],'operation_logs'=>['campaign_id','scope_kind'],
         'trainer_pokemon'=>['campaign_id'],'battle_encounters'=>['campaign_id'],'campaign_item_effects'=>['campaign_id'],
-        'item_use_receipts'=>['cam_actor_user_id']] as $table=>$cols){
+        'item_use_receipts'=>['cam_actor_user_id'],'campaign_module_settings'=>['campaign_id','module_id'],
+        'master_module_responses'=>['campaign_id'],'master_dex_target'=>['campaign_id'],'dex_scan_logs'=>['campaign_id']] as $table=>$cols){
         if(strtolower((string)pokelar_cam_schema_table($pdo,$table))!=='innodb')throw new RuntimeException('CAM preview schema unavailable');
         foreach($cols as $col)if(!pokelar_cam_schema_col($pdo,$table,$col))throw new RuntimeException('CAM preview schema unavailable');
     }
@@ -125,6 +127,13 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
         pokelar_json(200,pokelar_cam_exchange_google($pdo,$cfg,$token));
     }
     $claims=pokelar_cam_http_claims($cfg);
+    if($cap=pokelar_cam_module_match($method,$route)){
+        $body=in_array($method,['POST','PUT'],true)?pokelar_read_json_body():[];
+        try{$r=pokelar_cam_http_read($pdo,$claims,$cap,fn($ctx)=>pokelar_cam_module_service($pdo,$ctx,
+            ['id'=>$ctx['userId'],'email'=>$claims['email'],'role'=>$ctx['role'],'trainer_id'=>$ctx['trainerId']],$method,$route,$body));}
+        catch(DomainException $e){pokelar_json(in_array($e->getCode(),[400,403,404,409],true)?$e->getCode():409,['ok'=>false,'error'=>$e->getMessage()]);}
+        pokelar_json(200,$r);
+    }
     if($archive=pokelar_archive_match($method,$route)){
         $body=in_array($method,['POST','PUT'],true)?pokelar_read_json_body():[];
         $cap=$archive['master']?($method==='GET'?'master_read':'master_write'):($method==='GET'?'read':'trainer_write');
@@ -174,18 +183,25 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
     }
     if($method==='POST'&&$route==='/trainers/me/sync'){
         $body=pokelar_read_json_body();
-        if(array_diff(array_keys($body),['borsaItems','expectedTrainerId','expectedInventoryToken'])||!array_key_exists('borsaItems',$body))
+        if(array_diff(array_keys($body),['borsaItems','expectedTrainerId','expectedInventoryToken','installedSlots'])||(!array_key_exists('borsaItems',$body)&&!array_key_exists('installedSlots',$body)))
             pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
         try{
             $result=pokelar_cam_http_read($pdo,$claims,'trainer_write',function($ctx)use($pdo,$body){
                 $tid=(int)$ctx['trainerId'];$scope=$ctx['campaignId'];
-                if(!is_array($body['borsaItems'])||!is_int($body['expectedTrainerId']??null)||$body['expectedTrainerId']!==$tid)
-                    throw new DomainException('Allenatore o snapshot non valido.',409);
+                if(isset($body['expectedTrainerId'])&&(!is_int($body['expectedTrainerId'])||$body['expectedTrainerId']!==$tid))throw new DomainException('Allenatore non valido.',409);
                 pokelar_lock_trainer_inventory($pdo,$tid,$scope);
-                $q=$pdo->prepare('SELECT id FROM trainer_inventory WHERE trainer_id=? ORDER BY id FOR UPDATE');$q->execute([$tid]);$q->fetchAll();
-                pokelar_require_inventory_snapshot($tid,pokelar_fetch_trainer_inventory($pdo,$tid,$scope),$body['expectedInventoryToken']??null);
-                pokelar_sync_trainer_inventory($pdo,$tid,$body['borsaItems'],$scope);
-                pokelar_log_operation($pdo,['id'=>$ctx['userId'],'role'=>$ctx['role']],'reorder_inventory','trainers',(string)$tid,[],true,$scope);
+                if(array_key_exists('borsaItems',$body)){
+                    if(!is_array($body['borsaItems'])||($body['expectedTrainerId']??null)!==$tid)throw new DomainException('Allenatore o snapshot non valido.',409);
+                    $q=$pdo->prepare('SELECT id FROM trainer_inventory WHERE trainer_id=? ORDER BY id FOR UPDATE');$q->execute([$tid]);$q->fetchAll();
+                    pokelar_require_inventory_snapshot($tid,pokelar_fetch_trainer_inventory($pdo,$tid,$scope),$body['expectedInventoryToken']??null);
+                    pokelar_sync_trainer_inventory($pdo,$tid,$body['borsaItems'],$scope);
+                    pokelar_log_operation($pdo,['id'=>$ctx['userId'],'role'=>$ctx['role']],'reorder_inventory','trainers',(string)$tid,[],true,$scope);
+                }
+                if(array_key_exists('installedSlots',$body)){
+                    if(!is_array($body['installedSlots']))throw new DomainException('Slot non validi.',409);
+                    pokelar_module_slots($pdo,$tid,$body['installedSlots'],$scope);
+                    pokelar_log_operation($pdo,['id'=>$ctx['userId'],'role'=>$ctx['role']],'equip_modules','trainers',(string)$tid,[],true,$scope);
+                }
                 return ['ok'=>true,'trainerId'=>$tid];
             });
         }catch(DomainException $e){pokelar_json(409,['ok'=>false,'error'=>$e->getMessage()]);}

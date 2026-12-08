@@ -58,7 +58,7 @@ function pokelar_archive_list(PDO $pdo,int $tid,bool $master,?string $scope=null
         ($local&&pokelar_cam_schema_col($pdo,'archive_folder_assignments','campaign_id')?' WHERE a.campaign_id=t.campaign_id':''));
     $q->execute($args);$assign=[];foreach($q->fetchAll() as $a)$assign[$a['folder_label']][]=(int)$a['trainer_id'];
     return ['ok'=>true,'documents'=>$docs,'folders'=>$folders,'folderSettings'=>array_map(fn($f)=>['label'=>$f,'visibility'=>'restricted','assignedTrainerIds'=>$assign[$f]??[]],$folders),
-        'rocketFolder'=>$local?null:pokelar_rocket_folder($pdo)];
+        'rocketFolder'=>pokelar_rocket_folder($pdo,false,$scope)];
 }
 function pokelar_archive_copy(PDO $pdo,array $actor,int $id,array $body,?string $scope=null):array{
     $tid=(int)($actor['trainer_id']??0);$target=(int)($body['recipientTrainerId']??0);

@@ -267,10 +267,12 @@ function pokelar_fetch_module_definitions(PDO $pdo, bool $includeSecrets = false
     ], $rows);
 }
 
-function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, ?int $trainerId = null, bool $includeCatalog = true): array
+function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, ?int $trainerId = null, bool $includeCatalog = true,?string $scope=null): array
 {
+    if($scope!==null&&$includeCatalog)throw new LogicException('Scoped full catalog not converted');
     // 1. Campaign Config
-    $cfgStmt = $pdo->query("SELECT * FROM campaign_config WHERE id = 'master' LIMIT 1");
+    $cfgStmt = $pdo->prepare("SELECT * FROM campaign_config WHERE id=? LIMIT 1");
+    $cfgStmt->execute([$scope??'master']);
     $cfgRow = $cfgStmt->fetch() ?: null;
     $campaignConfig = $cfgRow ? [
         'campaignName' => $cfgRow['campaign_name'],
@@ -282,12 +284,12 @@ function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, 
     ] : null;
 
     // 2. Module Definitions
-    $modDefs = pokelar_fetch_module_definitions($pdo,$includeSecrets);
+    $modDefs = pokelar_fetch_module_definitions($pdo,$includeSecrets,$scope);
     $reserved = ['ROCKET'=>true,'NERO'=>true];
     foreach ($modDefs as $definition) {
         if ($definition['isSecret']) $reserved[$definition['moduleId']] = true;
     }
-    if (!$includeSecrets && pokelar_can_access_rocket($pdo,$trainerId ?? 0)) {
+    if (!$includeSecrets && pokelar_can_access_rocket($pdo,$trainerId ?? 0,false,false,$scope)) {
         unset($reserved['ROCKET'],$reserved['NERO']);
     }
     if (!$includeSecrets) {
@@ -298,7 +300,12 @@ function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, 
     $respSql = $includeSecrets
         ? 'SELECT * FROM master_module_responses ORDER BY module_id ASC, trainer_scope_id ASC, successes ASC'
         : 'SELECT * FROM master_module_responses WHERE COALESCE(is_secret, 0) = 0 AND COALESCE(is_active, 1) = 1 AND (trainer_scope_id = 0 OR trainer_scope_id = ?) ORDER BY module_id ASC, trainer_scope_id ASC, successes ASC';
-    if ($includeSecrets) {
+    if($scope!==null){
+        $rStmt=$pdo->prepare('SELECT r.* FROM master_module_responses r WHERE r.campaign_id=?
+            AND ((r.trainer_id IS NULL AND r.trainer_scope_id=0) OR (r.trainer_id=r.trainer_scope_id AND EXISTS(SELECT 1 FROM trainers t WHERE t.id=r.trainer_id AND t.campaign_id=r.campaign_id AND t.is_archived=0)))'.
+            ($includeSecrets?'':' AND r.is_secret=0 AND r.is_active=1 AND (r.trainer_scope_id=0 OR r.trainer_scope_id=?)').' ORDER BY r.module_id,r.trainer_scope_id,r.successes');
+        $rStmt->execute([$scope,...($includeSecrets?[]:[$trainerId??0])]);$respRows=$rStmt->fetchAll();
+    }elseif ($includeSecrets) {
         $respRows = $pdo->query($respSql)->fetchAll();
     } else {
         $rStmt = $pdo->prepare($respSql);
@@ -339,9 +346,14 @@ function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, 
     }
 
     // 4. Master DEX Target
-    $dexStmt = $pdo->query("SELECT * FROM master_dex_target WHERE id = 'active' LIMIT 1");
-    $authorizedDexLevel = $includeSecrets ? 3 : pokelar_equipped_module_level($pdo, $trainerId, 'DEX');
-    $dexRow = $authorizedDexLevel > 0 ? $dexStmt->fetch() : false;
+    $dexStmt=$pdo->prepare($scope===null?"SELECT * FROM master_dex_target WHERE id='active' LIMIT 1":
+        "SELECT d.* FROM master_dex_target d WHERE d.campaign_id=? AND (d.trainer_pokemon_id IS NULL OR EXISTS(
+         SELECT 1 FROM trainer_pokemon p WHERE p.id=d.trainer_pokemon_id AND p.campaign_id=d.campaign_id AND
+         (p.trainer_id IS NULL OR EXISTS(SELECT 1 FROM trainers t WHERE t.id=p.trainer_id AND t.campaign_id=p.campaign_id)))) LIMIT 2");
+    $dexStmt->execute($scope!==null?[$scope]:[]);
+    $authorizedDexLevel = $includeSecrets ? 3 : pokelar_equipped_module_level($pdo, $trainerId, 'DEX',$scope);
+    $dexRows=$dexStmt->fetchAll();
+    $dexRow = $authorizedDexLevel > 0 && count($dexRows)===1 ? $dexRows[0] : false;
     $dexTarget = $dexRow ? [
         'authorizedDexLevel' => $authorizedDexLevel,
         'speciesId' => isset($dexRow['species_id']) ? (int) $dexRow['species_id'] : null,
@@ -363,7 +375,8 @@ function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, 
 
     if ($dexTarget && !empty($dexRow['trainer_pokemon_id'])) {
         $pokemonId = (int) $dexRow['trainer_pokemon_id'];
-        $member = pokelar_admin_fetch_single_pokemon($pdo, $pokemonId);
+        $member = pokelar_admin_fetch_single_pokemon($pdo, $pokemonId,[],$scope);
+        if($scope!==null&&!$member)return ['campaignConfig'=>$campaignConfig,'moduleDefinitions'=>$modDefs,'moduleResponses'=>$moduleResponses,'dexTarget'=>null];
         if ($member) {
             $fields = array_flip([
                 'name', 'nickname', 'species', 'speciesId', 'formName', 'dexNumber', 'types', 'rank', 'nature', 'level',
@@ -392,7 +405,7 @@ function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, 
     }
 
     if ($dexTarget && !$includeSecrets) {
-        if (pokelar_equipped_module_level($pdo, $trainerId, 'MED') > 0) {
+        if (pokelar_equipped_module_level($pdo, $trainerId, 'MED',$scope) > 0) {
             $currentHp = $dexTarget['pokemon']['hpCurrent'] ?? $dexTarget['sheetHp']['current'] ?? null;
             if (is_numeric($currentHp)) $dexTarget['currentHp'] = max(0, (int) $currentHp);
         }
@@ -864,7 +877,7 @@ function pokelar_upsert_module_responses(PDO $pdo, array $modulesMap, ?string $e
     return $saved;
 }
 
-function pokelar_upsert_dex_target(PDO $pdo, array $dex, ?string $email): void
+function pokelar_upsert_dex_target(PDO $pdo, array $dex, ?string $email,?string $scope=null): void
 {
     $speciesId = pokelar_resolve_species_id(
         $pdo,
@@ -873,8 +886,9 @@ function pokelar_upsert_dex_target(PDO $pdo, array $dex, ?string $email): void
     );
     $pokemonId = (int) ($dex['pokemonId'] ?? 0) ?: null;
     if ($pokemonId !== null) {
-        $member = pokelar_admin_fetch_single_pokemon($pdo, $pokemonId);
+        $member = pokelar_admin_fetch_single_pokemon($pdo, $pokemonId,[],$scope);
         if (!$member) {
+            if($scope!==null)throw new DomainException('Pokémon individuale non disponibile.',404);
             pokelar_json(400, ['ok' => false, 'error' => 'Pokémon individuale non trovato.']);
         }
         $speciesId = $member['speciesId'];
@@ -883,9 +897,20 @@ function pokelar_upsert_dex_target(PDO $pdo, array $dex, ?string $email): void
             'variant' => $member['formName'], 'rank' => $member['rank'], 'nature' => $member['nature'],
         ];
     }
+    $id='active';$local=$scope!==null;
+    if($local){
+        if(!$pdo->inTransaction())throw new LogicException('Scoped DEX requires transaction');
+        $q=$pdo->prepare('SELECT id FROM master_dex_target WHERE campaign_id=? FOR UPDATE');$q->execute([$scope]);$ids=$q->fetchAll(PDO::FETCH_COLUMN);
+        if(count($ids)>1)throw new DomainException('Bersagli duplicati da verificare.',409);
+        // Existing legacy singleton retains its ID. New rows use the campaign
+        // ID as a distinct key, compatible with both additive and final schema.
+        $id=$ids[0]??$scope;
+        $q=$pdo->prepare('SELECT campaign_id FROM master_dex_target WHERE id=? FOR UPDATE');$q->execute([$id]);
+        foreach($q->fetchAll(PDO::FETCH_COLUMN) as $owner)if($owner!==$scope)throw new DomainException('Chiave DEX non disponibile.',409);
+    }
     $stmt = $pdo->prepare(
-        "INSERT INTO master_dex_target (id, species_id, trainer_pokemon_id, pokemon_name, dex_number, variant, context_notes, rank_nature, rank_label, nature_label, dex_level, level_status, sheet_stats_json, sheet_hp_json, sheet_skills_json, sheet_moves_json, updated_by_email)
-         VALUES ('active', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        "INSERT INTO master_dex_target (id, species_id, trainer_pokemon_id, pokemon_name, dex_number, variant, context_notes, rank_nature, rank_label, nature_label, dex_level, level_status, sheet_stats_json, sheet_hp_json, sheet_skills_json, sheet_moves_json, updated_by_email".($local?',campaign_id':'').")
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?".($local?',?':'').")
          ON DUPLICATE KEY UPDATE
            species_id = VALUES(species_id),
            trainer_pokemon_id = VALUES(trainer_pokemon_id),
@@ -905,7 +930,7 @@ function pokelar_upsert_dex_target(PDO $pdo, array $dex, ?string $email): void
            updated_by_email = VALUES(updated_by_email)"
     );
     $stmt->execute([
-        $speciesId, $pokemonId,
+        $id,$speciesId, $pokemonId,
         (string) ($dex['pokemonName'] ?? 'Scyther'),
         (string) ($dex['dexNumber'] ?? '#123'),
         isset($dex['variant']) ? (string) $dex['variant'] : null,
@@ -919,7 +944,7 @@ function pokelar_upsert_dex_target(PDO $pdo, array $dex, ?string $email): void
         pokelar_json_encode_nullable($dex['sheetHp'] ?? null),
         pokelar_json_encode_nullable($dex['sheetSkills'] ?? null),
         pokelar_json_encode_nullable($dex['sheetMoves'] ?? null),
-        $email,
+        $email,...($local?[$scope]:[]),
     ]);
 }
 

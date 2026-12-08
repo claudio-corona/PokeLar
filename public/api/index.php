@@ -344,46 +344,12 @@ if ($method === 'GET' && $route === '/trainers/me/modules') {
     pokelar_json(200, ['ok' => true, 'modules' => $modules]);
 }
 
-if ($method === 'POST' && preg_match('#^/trainers/me/modules/(\d+)/transfer$#', $route, $match)) {
-    $user = pokelar_require_auth($pdo, $cfg);
-    $sourceId = (int) ($user['trainer_id'] ?? 0);
-    $targetId = pokelar_read_json_body()['targetTrainerId'] ?? 0;
-    if ($sourceId < 1 || !is_int($targetId) || $targetId < 1 || $targetId === $sourceId) {
-        pokelar_json(400, ['ok' => false, 'error' => 'Seleziona un altro allenatore.']);
-    }
-
-    $pdo->beginTransaction();
-    try {
-        $trainer = $pdo->prepare('SELECT id FROM trainers WHERE id = ? AND is_archived = 0 FOR UPDATE');
-        foreach ([min($sourceId,$targetId), max($sourceId,$targetId)] as $id) {
-            $trainer->execute([$id]);
-            if (!$trainer->fetchColumn()) throw new DomainException('Allenatore non disponibile.');
-        }
-        $query = $pdo->prepare('SELECT module_id FROM trainer_modules WHERE id = ? AND trainer_id = ? AND is_unlocked = 1 FOR UPDATE');
-        $query->execute([(int) $match[1], $sourceId]);
-        $moduleId = $query->fetchColumn();
-        if ($moduleId === false) throw new DomainException('Il modulo non è disponibile nel tuo inventario.');
-
-        $alternate = match ($moduleId) { 'ROCKET' => 'NERO', 'NERO' => 'ROCKET', default => $moduleId };
-        $query = $pdo->prepare('SELECT is_unlocked FROM trainer_modules WHERE trainer_id = ? AND module_id IN (?, ?) FOR UPDATE');
-        $query->execute([$targetId,$moduleId,$alternate]);
-        if (array_filter($query->fetchAll(PDO::FETCH_COLUMN))) {
-            throw new DomainException('Il destinatario possiede già questo modulo.');
-        }
-        $pdo->prepare('DELETE FROM trainer_modules WHERE trainer_id = ? AND module_id IN (?, ?) AND is_unlocked = 0')
-            ->execute([$targetId,$moduleId,$alternate]);
-        $canonicalId = $moduleId === 'NERO' && $pdo->query("SELECT 1 FROM module_definitions WHERE module_id = 'ROCKET'")->fetchColumn()
-            ? 'ROCKET' : $moduleId;
-        $pdo->prepare('UPDATE trainer_modules SET trainer_id = ?, module_id = ?, equipped_slot = NULL WHERE id = ?')
-            ->execute([$targetId,$canonicalId,(int) $match[1]]);
-        pokelar_log_operation($pdo, $user, 'transfer_module', 'trainer_modules', $match[1], ['targetTrainerId' => $targetId, 'moduleId' => $moduleId]);
-        $pdo->commit();
-    } catch (Throwable $error) {
-        if ($pdo->inTransaction()) $pdo->rollBack();
-        if ($error instanceof DomainException) pokelar_json(409, ['ok' => false, 'error' => $error->getMessage()]);
-        throw $error;
-    }
-    pokelar_json(200, ['ok' => true]);
+if($method==='POST'&&preg_match('~^/trainers/me/modules/([1-9][0-9]*)/transfer$~D',$route,$m)){
+    $user=pokelar_require_auth($pdo,$cfg);$body=pokelar_read_json_body();$pdo->beginTransaction();
+    try{$result=pokelar_module_transfer($pdo,$user,(int)$m[1],$body);$pdo->commit();}
+    catch(DomainException $e){if($pdo->inTransaction())$pdo->rollBack();pokelar_json($e->getCode()?:409,['ok'=>false,'error'=>$e->getMessage()]);}
+    catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+    pokelar_json(200,$result);
 }
 
 // POST /api/trainers/me/sync (salva stato slot/borsa/hp/porygon/screensaver del TRNR loggato)
@@ -416,22 +382,8 @@ if ($method === 'POST' && $route === '/trainers/me/sync') {
             pokelar_require_inventory_snapshot($trainerId, pokelar_fetch_trainer_inventory($pdo, $trainerId), $body['expectedInventoryToken']);
         }
         if (!empty($body['installedSlots']) && is_array($body['installedSlots'])) {
-            pokelar_lock_trainer_inventory($pdo, $trainerId);
-            $pdo->prepare('UPDATE trainer_modules SET equipped_slot = NULL WHERE trainer_id = ?')->execute([$trainerId]);
-            $updSlot = $pdo->prepare(
-                'UPDATE trainer_modules tm JOIN module_definitions md ON md.module_id = tm.module_id
-                 SET tm.equipped_slot = ? WHERE tm.trainer_id = ? AND tm.module_id = ? AND tm.is_unlocked = 1 AND md.is_enabled = 1'
-            );
-            foreach ($body['installedSlots'] as $idx => $modRaw) {
-                $slotNum = $idx + 1;
-                if ($slotNum >= 1 && $slotNum <= 3 && is_string($modRaw) && trim($modRaw) !== '') {
-                    $modId = strtoupper(trim($modRaw));
-                    if ($modId === 'NERO') {
-                        $modId = 'ROCKET';
-                    }
-                    $updSlot->execute([$slotNum, $trainerId, $modId]);
-                }
-            }
+            pokelar_lock_trainer_inventory($pdo,$trainerId);
+            pokelar_module_slots($pdo,$trainerId,$body['installedSlots']);
         }
 
         if (isset($body['borsaItems']) && is_array($body['borsaItems'])) {
@@ -561,88 +513,13 @@ if ($method === 'POST' && $route === '/trainers/me/inventory/adjust') {
 }
 
 // POST /api/trainers/me/pokedex
-if ($method === 'POST' && $route === '/trainers/me/pokedex') {
-    $user = pokelar_require_auth($pdo, $cfg);
-    $tid = (int) ($user['trainer_id'] ?? 0);
-    if ($tid <= 0) {
-        pokelar_json(409, ['ok' => false, 'error' => 'Collega un allenatore per salvare il Pokédex.']);
-    }
-    $b = pokelar_read_json_body();
-    $speciesId = pokelar_requested_dex_species($pdo, $b, $b['name'] ?? null);
-    if ($speciesId === null) {
-        pokelar_json(404, ['ok' => false, 'error' => 'Specie Pokédex non trovata.']);
-    }
-    $field = $b['field'] ?? null;
-    if ($field !== null && (!in_array($field, ['seen', 'caught'], true) || !is_bool($b['value'] ?? null))) {
-        pokelar_json(400, ['ok' => false, 'error' => 'Stato Pokédex non valido.']);
-    }
-    if ($field === null && (!is_bool($b['seen'] ?? null) || !is_bool($b['caught'] ?? null))) {
-        pokelar_json(400, ['ok' => false, 'error' => 'Stato Pokédex non valido.']);
-    }
-
+if($method==='POST'&&in_array($route,['/trainers/me/pokedex','/dex/scan'],true)){
+    $user=pokelar_require_auth($pdo,$cfg);$body=pokelar_read_json_body();
     $pdo->beginTransaction();
-    try {
-        $seen = $field !== null ? (int) $b['value'] : (int) ($b['seen'] || $b['caught']);
-        $caught = $field === 'seen' ? 0 : ($field === 'caught' ? (int) $b['value'] : (int) $b['caught']);
-        $update = match ($field) {
-            'seen' => 'seen = GREATEST(VALUES(seen), caught)',
-            'caught' => 'seen = GREATEST(VALUES(caught), seen), caught = VALUES(caught)',
-            default => 'seen = VALUES(seen), caught = VALUES(caught), notes = COALESCE(VALUES(notes), notes)',
-        };
-        $pdo->prepare(
-            "INSERT INTO trainer_pokedex (trainer_id, species_id, seen, caught, notes)
-             VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE $update"
-        )->execute([$tid, $speciesId, $seen, $caught, $b['notes'] ?? null]);
-        $entry = pokelar_pokedex_entry($pdo, $tid, $speciesId);
-        $pdo->commit();
-        pokelar_json(200, ['ok' => true, 'trainerId' => $tid, 'entry' => $entry]);
-    } catch (Throwable $error) {
-        if ($pdo->inTransaction()) $pdo->rollBack();
-        throw $error;
-    }
-}
-
-// POST /api/dex/scan
-if ($method === 'POST' && $route === '/dex/scan') {
-    $user = pokelar_require_auth($pdo, $cfg);
-    $tid = $user['trainer_id'] !== null ? (int) $user['trainer_id'] : null;
-    $b = pokelar_read_json_body();
-    if (pokelar_equipped_module_level($pdo, $tid, 'DEX') === 0) {
-        pokelar_json(403, ['ok' => false, 'error' => 'Equipaggia il modulo DEX per scansionare.']);
-    }
-    $target = pokelar_fetch_master_bootstrap($pdo, false, $tid, false)['dexTarget'];
-    if (!$target) {
-        pokelar_json(409, ['ok' => false, 'error' => 'Nessun bersaglio impostato dal Master.']);
-    }
-    $pokemonName = $target['pokemonName'];
-    $dexNumber = $target['dexNumber'];
-    $dexLevel = $target['authorizedDexLevel'];
-    $speciesId = $target['speciesId'];
-    if (($b['pokemonName'] ?? $pokemonName) !== $pokemonName || ($b['speciesId'] ?? $speciesId) !== $speciesId) {
-        pokelar_json(409, ['ok' => false, 'error' => 'Il bersaglio è cambiato. Avvia una nuova scansione.']);
-    }
-
-    $pdo->beginTransaction();
-    try {
-        $pdo->prepare(
-            'INSERT INTO dex_scan_logs (trainer_id, species_id, pokemon_name, dex_number, dex_level_used, scanned_by_email)
-             VALUES (?, ?, ?, ?, ?, ?)'
-        )->execute([$tid, $speciesId, $pokemonName, $dexNumber, $dexLevel, $user['email']]);
-
-        $entry = null;
-        if ($tid !== null && $speciesId !== null) {
-            $pdo->prepare(
-                'INSERT INTO trainer_pokedex (trainer_id, species_id, seen, caught)
-                 VALUES (?, ?, 1, 0) ON DUPLICATE KEY UPDATE seen = 1'
-            )->execute([$tid, $speciesId]);
-            $entry = pokelar_pokedex_entry($pdo, $tid, $speciesId);
-        }
-        $pdo->commit();
-        pokelar_json(200, ['ok' => true, 'speciesId' => $speciesId, 'trainerId' => $tid, 'entry' => $entry, 'dexTarget' => $target]);
-    } catch (Throwable $error) {
-        if ($pdo->inTransaction()) $pdo->rollBack();
-        throw $error;
-    }
+    try{$result=$route==='/dex/scan'?pokelar_dex_scan_service($pdo,$user,$body):pokelar_pokedex_save($pdo,(int)($user['trainer_id']??0),$body);$pdo->commit();}
+    catch(DomainException $e){if($pdo->inTransaction())$pdo->rollBack();pokelar_json($e->getCode()?:409,['ok'=>false,'error'=>$e->getMessage()]);}
+    catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+    pokelar_json(200,$result);
 }
 
 // GET / POST /api/dice/logs
@@ -685,78 +562,13 @@ if(($archive=pokelar_archive_match($method,$route))&&!$archive['master']){
     pokelar_archive_legacy_dispatch($pdo,$cfg,$user,$method,$archive);
 }
 
-if (in_array($method, ['GET', 'POST'], true) && $route === '/rocket/terminal') {
-    $user = pokelar_require_auth($pdo, $cfg);
-    pokelar_require_feature_schema($pdo,'rocketTerminal');
-    $trainerId = (int) ($user['trainer_id'] ?? 0);
-    if (!pokelar_can_use_rocket($pdo,$trainerId)) {
-        pokelar_json(403, ['ok' => false, 'error' => 'Il Modulo Nero non è disponibile per questo allenatore.']);
-    }
-    if ($method === 'GET') {
-        $pdo->beginTransaction();
-        try {
-            pokelar_lock_trainer_inventory($pdo, $trainerId);
-            if (!pokelar_can_use_rocket($pdo,$trainerId,true)) {
-                $pdo->rollBack();
-                pokelar_json(403, ['ok' => false, 'error' => 'Il Modulo Nero non è disponibile per questo allenatore.']);
-            }
-            $folder = pokelar_rocket_folder($pdo, true);
-            $query = $pdo->prepare(
-                "SELECT ad.id, ad.title, ad.category, ada.trainer_id IS NOT NULL AS available
-                 FROM archive_documents ad
-                 LEFT JOIN archive_document_assignments ada ON ada.document_id = ad.id AND ada.trainer_id = ?
-                 WHERE ad.folder_label = ? ORDER BY ad.title, ad.id"
-            );
-            $query->execute([$trainerId, $folder]);
-            $documents = array_map(static fn(array $row): array => [
-                'id' => (int) $row['id'], 'title' => $row['title'], 'category' => $row['category'], 'available' => (bool) $row['available'],
-            ], $query->fetchAll());
-            $pdo->commit();
-            pokelar_json(200, ['ok' => true, 'folder' => $folder, 'documents' => $documents]);
-        } catch (Throwable $error) {
-            if ($pdo->inTransaction()) $pdo->rollBack();
-            throw $error;
-        }
-    }
-    $body = pokelar_read_json_body();
-    $ids = $body['documentIds'] ?? [];
-    if (!is_array($ids) || !$ids || count($ids) > 1000 || array_filter($ids, static fn($id): bool => !is_int($id) || $id < 1)) {
-        pokelar_json(400, ['ok' => false, 'error' => 'Seleziona documenti validi.']);
-    }
-    $ids = array_values(array_unique($ids));
+if(in_array($method,['GET','POST'],true)&&$route==='/rocket/terminal'){
+    $user=pokelar_require_auth($pdo,$cfg);pokelar_require_feature_schema($pdo,'rocketTerminal');$body=$method==='POST'?pokelar_read_json_body():[];
     $pdo->beginTransaction();
-    try {
-        // Serialize with module transfers before rechecking authorization and folder.
-        pokelar_lock_trainer_inventory($pdo, $trainerId);
-        if (!pokelar_can_use_rocket($pdo, $trainerId, true)) {
-            $pdo->rollBack();
-            pokelar_json(403, ['ok' => false, 'error' => 'Il Modulo Nero non è disponibile per questo allenatore.']);
-        }
-        $folder = pokelar_rocket_folder($pdo, true);
-        if ($folder === null || $folder !== ($body['folder'] ?? null)) {
-            $pdo->rollBack();
-            pokelar_json(409, ['ok' => false, 'error' => 'Il terminale è cambiato. Scansiona il PC di nuovo.']);
-        }
-        $placeholders = implode(',', array_fill(0, count($ids), '?'));
-        $query = $pdo->prepare("SELECT id FROM archive_documents WHERE folder_label = ? AND id IN ($placeholders) ORDER BY id FOR UPDATE");
-        $query->execute([$folder, ...$ids]);
-        if (count($query->fetchAll(PDO::FETCH_COLUMN)) !== count($ids)) {
-            $pdo->rollBack();
-            pokelar_json(404, ['ok' => false, 'error' => 'Uno o più documenti non sono disponibili nel terminale selezionato.']);
-        }
-        $assign = $pdo->prepare(
-            "INSERT INTO archive_document_assignments (document_id, trainer_id, can_copy)
-             SELECT id, ?, 0 FROM archive_documents WHERE id IN ($placeholders)
-             ON DUPLICATE KEY UPDATE document_id = VALUES(document_id)"
-        );
-        $assign->execute([$trainerId, ...$ids]);
-        pokelar_log_operation($pdo, $user, 'rocket_archive_access', 'archive_folders', $folder, ['documentIds' => $ids]);
-        $pdo->commit();
-        pokelar_json(200, ['ok' => true, 'documentIds' => $ids]);
-    } catch (Throwable $error) {
-        if ($pdo->inTransaction()) $pdo->rollBack();
-        throw $error;
-    }
+    try{$result=pokelar_rocket_service($pdo,$user,$method,$body);$pdo->commit();}
+    catch(DomainException $e){if($pdo->inTransaction())$pdo->rollBack();pokelar_json($e->getCode()?:409,['ok'=>false,'error'=>$e->getMessage()]);}
+    catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+    pokelar_json(200,$result);
 }
 
 // GET /api/locations/published & POST /api/locations/loot/{lootId}/collect

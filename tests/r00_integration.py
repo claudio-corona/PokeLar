@@ -532,7 +532,7 @@ def run(tmp, stack):
     forged['borsaItems'][0]['quantity']+=1
     req('/trainers/me/sync',forged,status=409,extra_headers=headers)
     assert req('/trainers/me',extra_headers=headers)[1]['trainer']==reordered
-    req('/trainers/me/sync',{**inv_payload(reordered),'installedSlots':['NERO']},status=503,extra_headers=headers)
+    req('/trainers/me/sync',{**inv_payload(reordered),'installedSlots':['NERO']},status=409,extra_headers=headers)
     req('/trainers/me/inventory/30/transfer',{'targetTrainerId':2,'quantity':1},status=404,extra_headers=headers)
     req('/trainers/me/inventory/30/transfer',{'targetTrainerId':0,'quantity':1},status=503,extra_headers=headers)
     assert req('/trainers/me',extra_headers=headers)[1]['trainer']==reordered
@@ -681,6 +681,51 @@ def run(tmp, stack):
     req('/admin/archive/'+str(doc),actor='master',method='DELETE',extra_headers=headers)
     assert (adir/'130.txt').exists() and sql('SELECT COUNT(*) FROM archive_documents WHERE id=130')=='1'
     print('CAM-D7-B: scoped Archive list, folder/document grants, copy, binary ACL, alias denial and local deletion PASS',flush=True)
+    # D7-C module overlay, slots, local terminal and DEX. Distinct scopes and
+    # actual HTTP permissions. No client-supplied role or target trainer scope.
+    sql(f"""INSERT INTO module_definitions(module_id,display_name,is_enabled,is_secret) VALUES('DEX','DEX',1,0),('MED','MED',1,0),('RADAR','RADAR',1,0) ON DUPLICATE KEY UPDATE is_enabled=1;
+        INSERT INTO trainer_modules(trainer_id,module_id,level,is_unlocked,equipped_slot) VALUES(1,'DEX',1,1,NULL),(2,'DEX',3,1,NULL),(1,'MED',2,1,NULL),(2,'RADAR',1,1,NULL) ON DUPLICATE KEY UPDATE level=VALUES(level),is_unlocked=1,equipped_slot=NULL;
+        INSERT INTO campaign_module_settings(campaign_id,module_id,is_enabled) VALUES('master','ROCKET',1),('{b}','ROCKET',0) ON DUPLICATE KEY UPDATE is_enabled=VALUES(is_enabled);""")
+    req('/admin/archive/folders',{'label':'PC-A-terminal','assignedTrainerIds':[]},actor='master',extra_headers=headers)
+    terminal_doc=req('/admin/archive',{'title':'A terminal doc','folderLabel':'PC-A-terminal'},actor='master',status=201,extra_headers=headers)[1]['id']
+    req('/admin/archive/rocket-folder',{'folder':'PC-A-terminal'},method='PUT',actor='master',extra_headers=headers)
+    req('/admin/archive/rocket-folder',{'folder':'PC-A-terminal'},method='PUT',actor='master-b',status=404,extra_headers=bheaders)
+    req('/trainers/me/sync',{'installedSlots':['DEX','NERO','MED']},extra_headers=headers)
+    req('/trainers/me/sync',{'installedSlots':['DEX','RADAR',None]},status=409,extra_headers=headers)
+    req('/trainers/me/sync',{'installedSlots':['DEX','DEX',None]},status=409,extra_headers=headers)
+    assert req('/rocket/terminal',extra_headers=headers)[1]['folder']=='PC-A-terminal'
+    req('/rocket/terminal',{'folder':'PC-A-terminal','documentIds':[terminal_doc,130]},status=404,extra_headers=headers)
+    assert sql(f'SELECT COUNT(*) FROM archive_document_assignments WHERE document_id={terminal_doc}')=='0'
+    req('/rocket/terminal',{'folder':'PC-A-terminal','documentIds':[terminal_doc]},extra_headers=headers)
+    assert sql(f'SELECT COUNT(*) FROM archive_document_assignments WHERE document_id={terminal_doc} AND trainer_id=1 AND can_copy=0')=='1'
+    req('/rocket/terminal',actor='other',status=403,extra_headers=bheaders)
+    req('/admin/modules',{'moduleId':'ROCKET','isEnabled':False},actor='master',extra_headers=headers)
+    req('/rocket/terminal',status=403,extra_headers=headers)
+    assert sql("SELECT is_enabled FROM campaign_module_settings WHERE campaign_id='master' AND module_id='ROCKET'")=='0'
+    req('/admin/modules',{'moduleId':'ROCKET','isEnabled':True},actor='master',extra_headers=headers)
+    med=next(m for m in req('/trainers/me/modules',extra_headers=headers)[1]['modules'] if m['moduleId']=='MED')
+    req('/trainers/me/modules/'+str(med['id'])+'/transfer',{'targetTrainerId':2},status=404,extra_headers=headers)
+    req('/trainers/me/modules/'+str(med['id'])+'/transfer',{'targetTrainerId':3},extra_headers=headers)
+    assert sql(f"SELECT CONCAT(trainer_id,':',level,':',COALESCE(equipped_slot,0)) FROM trainer_modules WHERE id={med['id']}")=='3:2:0'
+    req('/trainers/me/sync',{'installedSlots':['DEX',None,None]},extra_headers=headers)
+    req('/trainers/me/sync',{'installedSlots':['DEX','RADAR',None]},actor='other',extra_headers=bheaders)
+    req('/admin/dex-target',{'pokemonName':'A target','dexNumber':'#001','rank':'A rank','sheetHp':{'current':1,'max':6},'sheetMoves':['A move'],'sheetStats':{'str':2}},actor='master',method='PUT',extra_headers=headers)
+    req('/admin/dex-target',{'pokemonName':'B target','dexNumber':'#002','sheetMoves':['B secret move']},actor='master-b',method='PUT',extra_headers=bheaders)
+    req('/admin/dex-target',{'pokemonId':93},actor='master',method='PUT',status=404,extra_headers=headers)
+    at=req('/master/modules/DEX',extra_headers=headers)[1]['dexTarget']
+    bt=req('/master/modules/DEX',actor='other',extra_headers=bheaders)[1]['dexTarget']
+    assert at['pokemonName']=='A target' and 'sheetStats' not in at and 'sheetMoves' not in at and 'currentHp' not in at
+    assert bt['pokemonName']=='B target' and bt['sheetMoves']==['B secret move']
+    req('/dex/scan',{'pokemonName':'B target'},status=409,extra_headers=headers)
+    req('/dex/scan',{'pokemonName':'A target'},extra_headers=headers)
+    req('/dex/scan',{'pokemonName':'B target'},actor='other',extra_headers=bheaders)
+    assert all(r['pokemon_name']=='A target' for r in req('/admin/dex-logs',actor='master',extra_headers=headers)[1]['logs'])
+    assert all(r['pokemon_name']=='B target' for r in req('/admin/dex-logs',actor='master-b',extra_headers=bheaders)[1]['logs'])
+    req('/admin/responses',{'moduleId':'MED','trainerId':2,'successes':1,'title':'foreign'},actor='master',status=404,extra_headers=headers)
+    req('/admin/responses',{'moduleId':'MED','trainerId':1,'successes':1,'title':'A response'},actor='master',extra_headers=headers)
+    req('/admin/responses',{'moduleId':'MED','trainerId':2,'successes':1,'title':'B response'},actor='master-b',extra_headers=bheaders)
+    assert 'A response' in json.dumps(req('/master/modules/MED',extra_headers=headers)[1]) and 'B response' not in json.dumps(req('/master/modules/MED',extra_headers=headers)[1])
+    print('CAM-D7-C1: scoped module slots, transfer, ROCKET grants, local DEX targets and scans, tier redaction and responses PASS',flush=True)
     req('/com/messages',{'recipientTrainerId':2,'message':'fixture'},status=400,extra_headers=headers)
     sql("UPDATE campaign_memberships SET status='revoked',revision=revision+1 WHERE campaign_id='master' AND campaign_role='trainer'")
     req('/auth/me',status=404,extra_headers=headers)
