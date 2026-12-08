@@ -142,6 +142,8 @@ def run(tmp,stack):
     migrate()
     assert counts(UPGRADE)==upgraded_counts and invariant(UPGRADE)==old,'repeat migration changed preserved data/counts'
     print('R00 upgrade: populated pre-feature schema migrated twice; 8 readiness contracts and legacy invariants PASS',flush=True)
+    # CAM-A uses the same already validated temporary database. Metadata only.
+    sp.run([php,str(ROOT/'tests/cam_schema_preflight.php'),str(sock)],env=env,check=True)
     # Backup the migrated database and media as a pair during quiescence.
     upgraded=dump(UPGRADE)
     (tmp/'upgraded.sql').write_bytes(upgraded)
