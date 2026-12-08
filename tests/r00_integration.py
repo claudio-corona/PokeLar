@@ -219,6 +219,51 @@ def run(tmp, stack):
     assert sql('SELECT COUNT(*) FROM archive_document_assignments WHERE trainer_id=1')=='1'
     req('/trainers/me/sync',{'installedSlots':['NERO',None,None]})
     assert sql('SELECT COUNT(*) FROM archive_document_assignments WHERE trainer_id=1 AND document_id=1 AND can_copy=0')=='1'
+    # Reproduce a POST which already passed its initial authorization check
+    # but is waiting for the trainer row. The Master changes state before the
+    # POST can obtain its lock; the locking recheck must reject the entire copy.
+    import select
+    def race_rocket(change_sql,expected):
+        holder=sp.Popen([*client,'--unbuffered',DB],stdin=sp.PIPE,stdout=sp.PIPE,
+                        stderr=log,text=True,env=env)
+        def send(statement):
+            holder.stdin.write(statement+'\n')
+            holder.stdin.flush()
+        try:
+            send('START TRANSACTION; SELECT id FROM trainers WHERE id=1 FOR UPDATE;')
+            assert select.select([holder.stdout],[],[],5)[0], 'trainer lock fixture not ready'
+            assert holder.stdout.readline().strip()=='1'
+            with concurrent.futures.ThreadPoolExecutor(1) as pool:
+                pending=pool.submit(req,'/rocket/terminal',{'folder':'PC-Fixture','documentIds':[2]},'player',expected)
+                try:
+                    deadline=time.monotonic()+5
+                    waiting=False
+                    while time.monotonic()<deadline:
+                        waiting=sql("SELECT COUNT(*) FROM information_schema.INNODB_TRX WHERE trx_state='LOCK WAIT' AND trx_query LIKE '%FROM trainers WHERE id%FOR UPDATE%'")!='0'
+                        if waiting: break
+                        if pending.done(): raise AssertionError('request did not wait for trainer lock')
+                        time.sleep(.05)
+                    assert waiting,'NERO request did not reach locking recheck'
+                    send(change_sql+'; COMMIT; SELECT 99;')
+                    assert select.select([holder.stdout],[],[],5)[0], 'Master commit not observed'
+                    assert holder.stdout.readline().strip()=='99'
+                finally:
+                    if holder.poll() is None:
+                        holder.stdin.close()
+                        holder.wait(timeout=5)
+                assert pending.result(timeout=12)[0]==expected
+        finally:
+            if holder.poll() is None:
+                holder.terminate()
+                holder.wait(timeout=5)
+            if holder.stdout: holder.stdout.close()
+        assert sql('SELECT COUNT(*) FROM archive_document_assignments WHERE trainer_id=1')=='1'
+        assert sql('SELECT COUNT(*) FROM archive_document_assignments WHERE trainer_id=1 AND document_id=2')=='0'
+    race_rocket("UPDATE trainer_modules SET equipped_slot=NULL WHERE trainer_id=1 AND module_id='ROCKET'",403)
+    req('/trainers/me/sync',{'installedSlots':['NERO',None,None]})
+    race_rocket("""UPDATE module_definitions SET config_json='{"scanFolder":"Other-Fixture"}' WHERE module_id='ROCKET'""",409)
+    sql("""UPDATE module_definitions SET config_json='{"scanFolder":"PC-Fixture"}' WHERE module_id='ROCKET'""")
+    print('R00 T07 race: concurrent unequip and folder change after initial authorization reject without new assignments',flush=True)
     sql("UPDATE module_definitions SET is_enabled=0 WHERE module_id='ROCKET'")
     req('/rocket/terminal',status=403); req('/rocket/terminal',selection,status=403)
     assert sql('SELECT COUNT(*) FROM archive_document_assignments WHERE trainer_id=1 AND document_id=1')=='1'
