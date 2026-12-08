@@ -868,7 +868,7 @@ def run(tmp, stack):
     req('/battle/'+str(aid)+'/dex',{'key':target},actor='other',status=404,extra_headers=bheaders)
     assert sql("SELECT COUNT(*) FROM dex_scan_logs WHERE campaign_id='master' AND pokemon_name='A battle subject'")=='1'
     assert sql(f"SELECT COUNT(*) FROM dex_scan_logs WHERE campaign_id='{b}' AND pokemon_name='A battle subject'")=='0'
-    sql(f"UPDATE battle_encounters SET state_json=JSON_SET(state_json,'$.moduleRules.DEX','blocked') WHERE id={aid}")
+    sql(f"UPDATE battle_encounters SET state_json=JSON_SET(state_json,'$.moduleRules',JSON_OBJECT('DEX','blocked')) WHERE id={aid}")
     req('/battle/'+str(aid)+'/dex',{'key':target},status=403,extra_headers=headers)
     capture={'pokemonId':153,'trainerId':1,'reserve':True,'happiness':3,'loyalty':2,'pokeballItemId':153}
     req('/battle/capture',capture,status=403,extra_headers=headers)
