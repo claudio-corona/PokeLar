@@ -24678,5 +24678,140 @@
     "identityCandidate": "character:bill",
     "appearanceForm": "clefairy_disguise_source_event",
     "identityBasis": "Route25_SeaCottage/scripts.inc: LOCALID_BILL_CLEFAIRY and LOCALID_BILL_HUMAN are alternative appearances"
+  },
+  {
+    "id": "PalletTown:object:0",
+    "locationId": "PalletTown",
+    "mapId": "map:PalletTown",
+    "position": {
+      "x": 0.14583333,
+      "y": 0.525
+    },
+    "sourceTile": [
+      3,
+      10
+    ],
+    "sourceEvent": "PalletTown_EventScript_SignLady",
+    "conditionRef": "0",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_WOMAN_1",
+    "localRef": "LOCALID_PALLET_SIGN_LADY",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "presence_candidate",
+    "presenceType": "person_candidate",
+    "active": false,
+    "name": null,
+    "note": "Source person separated from interactive POI; not an independent machine."
+  },
+  {
+    "id": "SaffronCity:object:5",
+    "locationId": "SaffronCity",
+    "mapId": "map:SaffronCity",
+    "position": {
+      "x": 0.52272727,
+      "y": 0.57272727
+    },
+    "sourceTile": [
+      34,
+      31
+    ],
+    "sourceEvent": "SaffronCity_EventScript_DoorGuardGrunt",
+    "conditionRef": "FLAG_HIDE_SAFFRON_ROCKETS",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_ROCKET_M",
+    "localRef": "LOCALID_SAFFRON_DOOR_GUARD_GRUNT",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "presence_candidate",
+    "presenceType": "person_candidate",
+    "active": false,
+    "name": null,
+    "note": "Source person separated from interactive POI; not an independent machine."
+  },
+  {
+    "id": "CeladonCity_Condominiums_3F:object:1",
+    "locationId": "CeladonCity_Condominiums_3F",
+    "mapId": "map:CeladonCity_Condominiums_3F",
+    "position": {
+      "x": 0.23333333,
+      "y": 0.425
+    },
+    "sourceTile": [
+      3,
+      8
+    ],
+    "sourceEvent": "CeladonCity_Condominiums_3F_EventScript_Designer",
+    "conditionRef": "0",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_MAN",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "presence_candidate",
+    "presenceType": "person_candidate",
+    "active": false,
+    "name": null,
+    "note": "Source person separated from interactive POI; not an independent machine."
+  },
+  {
+    "id": "IndigoPlateau_PokemonCenter_1F:object:3",
+    "locationId": "IndigoPlateau_PokemonCenter_1F",
+    "mapId": "map:IndigoPlateau_PokemonCenter_1F",
+    "position": {
+      "x": 0.22,
+      "y": 0.19444444
+    },
+    "sourceTile": [
+      5,
+      3
+    ],
+    "sourceEvent": "IndigoPlateau_PokemonCenter_1F_EventScript_DoorGuard",
+    "conditionRef": "0",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_COOLTRAINER_F",
+    "localRef": "LOCALID_LEAGUE_DOOR_GUARD",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "presence_candidate",
+    "presenceType": "person_candidate",
+    "active": false,
+    "name": null,
+    "note": "Source person separated from interactive POI; not an independent machine."
+  },
+  {
+    "id": "Route22_NorthEntrance:object:0",
+    "locationId": "Route22_NorthEntrance",
+    "mapId": "map:Route22_NorthEntrance",
+    "position": {
+      "x": 0.56666667,
+      "y": 0.20833333
+    },
+    "sourceTile": [
+      8,
+      2
+    ],
+    "sourceEvent": "Route22_NorthEntrance_EventScript_BoulderBadgeGuard",
+    "conditionRef": "0",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_POLICEMAN",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "presence_candidate",
+    "presenceType": "person_candidate",
+    "active": false,
+    "name": null,
+    "note": "Source person separated from interactive POI; not an independent machine."
   }
 ]
