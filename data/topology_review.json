@@ -1,0 +1,739 @@
+{
+  "schemaVersion": "kanto-topology-review-1",
+  "sourceCommit": "ce6406d8c2eaf46d543c8a2606de0c3cb1951982",
+  "status": "source_review_complete_runtime_inactive",
+  "counts": {
+    "classifiedSourceLinks": 29,
+    "excludedMultiplayer": 24,
+    "dynamicSourceExits": 5,
+    "elevators": 3,
+    "distinctElevatorFloorDestinations": 19,
+    "crossMapClones": 7,
+    "staticLinks": 993,
+    "reachablePhysicalMaps": 253,
+    "oneWayAtMapPairLevel": 27,
+    "checks": 84
+  },
+  "elevators": [
+    {
+      "locationId": "RocketHideout_Elevator",
+      "mapId": "map:RocketHideout_Elevator",
+      "sourceScript": {
+        "url": "https://github.com/pret/pokefirered/blob/ce6406d8c2eaf46d543c8a2606de0c3cb1951982/data/maps/RocketHideout_Elevator/scripts.inc",
+        "blob": "00a0dd894da897a52ad599e96f8afee0ab3655c9"
+      },
+      "sourceExitIds": [
+        "RocketHideout_Elevator:warp:0",
+        "RocketHideout_Elevator:warp:1"
+      ],
+      "destinations": [
+        {
+          "locationId": "RocketHideout_B1F",
+          "mapId": "map:RocketHideout_B1F",
+          "sourceTile": [
+            24,
+            25
+          ],
+          "position": {
+            "x": 0.875,
+            "y": 0.75
+          },
+          "inboundLinkIds": [
+            "RocketHideout_B1F:warp:3",
+            "RocketHideout_B1F:warp:4",
+            "RocketHideout_B1F:warp:5"
+          ]
+        },
+        {
+          "locationId": "RocketHideout_B2F",
+          "mapId": "map:RocketHideout_B2F",
+          "sourceTile": [
+            28,
+            16
+          ],
+          "position": {
+            "x": 0.890625,
+            "y": 0.75
+          },
+          "inboundLinkIds": [
+            "RocketHideout_B2F:warp:3",
+            "RocketHideout_B2F:warp:4"
+          ]
+        },
+        {
+          "locationId": "RocketHideout_B4F",
+          "mapId": "map:RocketHideout_B4F",
+          "sourceTile": [
+            20,
+            23
+          ],
+          "position": {
+            "x": 0.85416667,
+            "y": 0.90384615
+          },
+          "inboundLinkIds": [
+            "RocketHideout_B4F:warp:1",
+            "RocketHideout_B4F:warp:2"
+          ]
+        }
+      ],
+      "sourceCondition": "FLAG_CAN_USE_ROCKET_HIDEOUT_LIFT",
+      "masterPolicy": "Richiede chiave o altra autorizzazione narrativa del Master; nessun flag runtime.",
+      "active": false,
+      "reviewRequired": true,
+      "initialVisibility": "hidden"
+    },
+    {
+      "locationId": "SilphCo_Elevator",
+      "mapId": "map:SilphCo_Elevator",
+      "sourceScript": {
+        "url": "https://github.com/pret/pokefirered/blob/ce6406d8c2eaf46d543c8a2606de0c3cb1951982/data/maps/SilphCo_Elevator/scripts.inc",
+        "blob": "dc6b5cfeee126be2943b5b3b0a65009d896557fb"
+      },
+      "sourceExitIds": [
+        "SilphCo_Elevator:warp:0"
+      ],
+      "destinations": [
+        {
+          "locationId": "SilphCo_1F",
+          "mapId": "map:SilphCo_1F",
+          "sourceTile": [
+            22,
+            3
+          ],
+          "position": {
+            "x": 0.625,
+            "y": 0.15909091
+          },
+          "inboundLinkIds": [
+            "SilphCo_1F:warp:4"
+          ]
+        },
+        {
+          "locationId": "SilphCo_2F",
+          "mapId": "map:SilphCo_2F",
+          "sourceTile": [
+            22,
+            3
+          ],
+          "position": {
+            "x": 0.625,
+            "y": 0.15909091
+          },
+          "inboundLinkIds": [
+            "SilphCo_2F:warp:6"
+          ]
+        },
+        {
+          "locationId": "SilphCo_3F",
+          "mapId": "map:SilphCo_3F",
+          "sourceTile": [
+            22,
+            3
+          ],
+          "position": {
+            "x": 0.625,
+            "y": 0.15909091
+          },
+          "inboundLinkIds": [
+            "SilphCo_3F:warp:9"
+          ]
+        },
+        {
+          "locationId": "SilphCo_4F",
+          "mapId": "map:SilphCo_4F",
+          "sourceTile": [
+            22,
+            3
+          ],
+          "position": {
+            "x": 0.625,
+            "y": 0.15909091
+          },
+          "inboundLinkIds": [
+            "SilphCo_4F:warp:6"
+          ]
+        },
+        {
+          "locationId": "SilphCo_5F",
+          "mapId": "map:SilphCo_5F",
+          "sourceTile": [
+            22,
+            3
+          ],
+          "position": {
+            "x": 0.625,
+            "y": 0.15909091
+          },
+          "inboundLinkIds": [
+            "SilphCo_5F:warp:6"
+          ]
+        },
+        {
+          "locationId": "SilphCo_6F",
+          "mapId": "map:SilphCo_6F",
+          "sourceTile": [
+            20,
+            3
+          ],
+          "position": {
+            "x": 0.66129032,
+            "y": 0.18421053
+          },
+          "inboundLinkIds": [
+            "SilphCo_6F:warp:4"
+          ]
+        },
+        {
+          "locationId": "SilphCo_7F",
+          "mapId": "map:SilphCo_7F",
+          "sourceTile": [
+            23,
+            3
+          ],
+          "position": {
+            "x": 0.75806452,
+            "y": 0.18421053
+          },
+          "inboundLinkIds": [
+            "SilphCo_7F:warp:5"
+          ]
+        },
+        {
+          "locationId": "SilphCo_8F",
+          "mapId": "map:SilphCo_8F",
+          "sourceTile": [
+            22,
+            3
+          ],
+          "position": {
+            "x": 0.72580645,
+            "y": 0.18421053
+          },
+          "inboundLinkIds": [
+            "SilphCo_8F:warp:6"
+          ]
+        },
+        {
+          "locationId": "SilphCo_9F",
+          "mapId": "map:SilphCo_9F",
+          "sourceTile": [
+            24,
+            3
+          ],
+          "position": {
+            "x": 0.79032258,
+            "y": 0.18421053
+          },
+          "inboundLinkIds": [
+            "SilphCo_9F:warp:4"
+          ]
+        },
+        {
+          "locationId": "SilphCo_10F",
+          "mapId": "map:SilphCo_10F",
+          "sourceTile": [
+            13,
+            3
+          ],
+          "position": {
+            "x": 0.79411765,
+            "y": 0.18421053
+          },
+          "inboundLinkIds": [
+            "SilphCo_10F:warp:5"
+          ]
+        },
+        {
+          "locationId": "SilphCo_11F",
+          "mapId": "map:SilphCo_11F",
+          "sourceTile": [
+            13,
+            3
+          ],
+          "position": {
+            "x": 0.79411765,
+            "y": 0.175
+          },
+          "inboundLinkIds": [
+            "SilphCo_11F:warp:2"
+          ]
+        }
+      ],
+      "sourceCondition": null,
+      "masterPolicy": "Selezione esplicita del piano e autorizzazione Master.",
+      "active": false,
+      "reviewRequired": true,
+      "initialVisibility": "hidden"
+    },
+    {
+      "locationId": "CeladonCity_DepartmentStore_Elevator",
+      "mapId": "map:CeladonCity_DepartmentStore_Elevator",
+      "sourceScript": {
+        "url": "https://github.com/pret/pokefirered/blob/ce6406d8c2eaf46d543c8a2606de0c3cb1951982/data/maps/CeladonCity_DepartmentStore_Elevator/scripts.inc",
+        "blob": "80b1d2c6d0fde19f7ae97848d602f3826e44735b"
+      },
+      "sourceExitIds": [
+        "CeladonCity_DepartmentStore_Elevator:warp:0",
+        "CeladonCity_DepartmentStore_Elevator:warp:1"
+      ],
+      "destinations": [
+        {
+          "locationId": "CeladonCity_DepartmentStore_1F",
+          "mapId": "map:CeladonCity_DepartmentStore_1F",
+          "sourceTile": [
+            6,
+            1
+          ],
+          "position": {
+            "x": 0.5,
+            "y": 0.09375
+          },
+          "inboundLinkIds": [
+            "CeladonCity_DepartmentStore_1F:warp:6"
+          ]
+        },
+        {
+          "locationId": "CeladonCity_DepartmentStore_2F",
+          "mapId": "map:CeladonCity_DepartmentStore_2F",
+          "sourceTile": [
+            6,
+            1
+          ],
+          "position": {
+            "x": 0.5,
+            "y": 0.1
+          },
+          "inboundLinkIds": [
+            "CeladonCity_DepartmentStore_2F:warp:0"
+          ]
+        },
+        {
+          "locationId": "CeladonCity_DepartmentStore_3F",
+          "mapId": "map:CeladonCity_DepartmentStore_3F",
+          "sourceTile": [
+            6,
+            1
+          ],
+          "position": {
+            "x": 0.5,
+            "y": 0.1
+          },
+          "inboundLinkIds": [
+            "CeladonCity_DepartmentStore_3F:warp:0"
+          ]
+        },
+        {
+          "locationId": "CeladonCity_DepartmentStore_4F",
+          "mapId": "map:CeladonCity_DepartmentStore_4F",
+          "sourceTile": [
+            6,
+            1
+          ],
+          "position": {
+            "x": 0.5,
+            "y": 0.1
+          },
+          "inboundLinkIds": [
+            "CeladonCity_DepartmentStore_4F:warp:0"
+          ]
+        },
+        {
+          "locationId": "CeladonCity_DepartmentStore_5F",
+          "mapId": "map:CeladonCity_DepartmentStore_5F",
+          "sourceTile": [
+            6,
+            1
+          ],
+          "position": {
+            "x": 0.5,
+            "y": 0.1
+          },
+          "inboundLinkIds": [
+            "CeladonCity_DepartmentStore_5F:warp:0"
+          ]
+        }
+      ],
+      "sourceCondition": null,
+      "masterPolicy": "Selezione esplicita del piano e autorizzazione Master.",
+      "active": false,
+      "reviewRequired": true,
+      "initialVisibility": "hidden"
+    }
+  ],
+  "excludedLinks": [
+    {
+      "sourceLinkId": "ViridianCity_PokemonCenter_2F:warp:1",
+      "sourceDestination": "MAP_UNION_ROOM",
+      "classification": "excluded_multiplayer",
+      "importable": false,
+      "reason": "Sala multiplayer fuori dal perimetro FRLG Kanto; mantenere solo come riferimento, non creare una destinazione fittizia."
+    },
+    {
+      "sourceLinkId": "ViridianCity_PokemonCenter_2F:warp:2",
+      "sourceDestination": "MAP_TRADE_CENTER",
+      "classification": "excluded_multiplayer",
+      "importable": false,
+      "reason": "Sala multiplayer fuori dal perimetro FRLG Kanto; mantenere solo come riferimento, non creare una destinazione fittizia."
+    },
+    {
+      "sourceLinkId": "PewterCity_PokemonCenter_2F:warp:1",
+      "sourceDestination": "MAP_UNION_ROOM",
+      "classification": "excluded_multiplayer",
+      "importable": false,
+      "reason": "Sala multiplayer fuori dal perimetro FRLG Kanto; mantenere solo come riferimento, non creare una destinazione fittizia."
+    },
+    {
+      "sourceLinkId": "PewterCity_PokemonCenter_2F:warp:2",
+      "sourceDestination": "MAP_TRADE_CENTER",
+      "classification": "excluded_multiplayer",
+      "importable": false,
+      "reason": "Sala multiplayer fuori dal perimetro FRLG Kanto; mantenere solo come riferimento, non creare una destinazione fittizia."
+    },
+    {
+      "sourceLinkId": "CeruleanCity_PokemonCenter_2F:warp:1",
+      "sourceDestination": "MAP_UNION_ROOM",
+      "classification": "excluded_multiplayer",
+      "importable": false,
+      "reason": "Sala multiplayer fuori dal perimetro FRLG Kanto; mantenere solo come riferimento, non creare una destinazione fittizia."
+    },
+    {
+      "sourceLinkId": "CeruleanCity_PokemonCenter_2F:warp:2",
+      "sourceDestination": "MAP_TRADE_CENTER",
+      "classification": "excluded_multiplayer",
+      "importable": false,
+      "reason": "Sala multiplayer fuori dal perimetro FRLG Kanto; mantenere solo come riferimento, non creare una destinazione fittizia."
+    },
+    {
+      "sourceLinkId": "LavenderTown_PokemonCenter_2F:warp:1",
+      "sourceDestination": "MAP_UNION_ROOM",
+      "classification": "excluded_multiplayer",
+      "importable": false,
+      "reason": "Sala multiplayer fuori dal perimetro FRLG Kanto; mantenere solo come riferimento, non creare una destinazione fittizia."
+    },
+    {
+      "sourceLinkId": "LavenderTown_PokemonCenter_2F:warp:2",
+      "sourceDestination": "MAP_TRADE_CENTER",
+      "classification": "excluded_multiplayer",
+      "importable": false,
+      "reason": "Sala multiplayer fuori dal perimetro FRLG Kanto; mantenere solo come riferimento, non creare una destinazione fittizia."
+    },
+    {
+      "sourceLinkId": "VermilionCity_PokemonCenter_2F:warp:1",
+      "sourceDestination": "MAP_UNION_ROOM",
+      "classification": "excluded_multiplayer",
+      "importable": false,
+      "reason": "Sala multiplayer fuori dal perimetro FRLG Kanto; mantenere solo come riferimento, non creare una destinazione fittizia."
+    },
+    {
+      "sourceLinkId": "VermilionCity_PokemonCenter_2F:warp:2",
+      "sourceDestination": "MAP_TRADE_CENTER",
+      "classification": "excluded_multiplayer",
+      "importable": false,
+      "reason": "Sala multiplayer fuori dal perimetro FRLG Kanto; mantenere solo come riferimento, non creare una destinazione fittizia."
+    },
+    {
+      "sourceLinkId": "CeladonCity_PokemonCenter_2F:warp:1",
+      "sourceDestination": "MAP_UNION_ROOM",
+      "classification": "excluded_multiplayer",
+      "importable": false,
+      "reason": "Sala multiplayer fuori dal perimetro FRLG Kanto; mantenere solo come riferimento, non creare una destinazione fittizia."
+    },
+    {
+      "sourceLinkId": "CeladonCity_PokemonCenter_2F:warp:2",
+      "sourceDestination": "MAP_TRADE_CENTER",
+      "classification": "excluded_multiplayer",
+      "importable": false,
+      "reason": "Sala multiplayer fuori dal perimetro FRLG Kanto; mantenere solo come riferimento, non creare una destinazione fittizia."
+    },
+    {
+      "sourceLinkId": "FuchsiaCity_PokemonCenter_2F:warp:1",
+      "sourceDestination": "MAP_UNION_ROOM",
+      "classification": "excluded_multiplayer",
+      "importable": false,
+      "reason": "Sala multiplayer fuori dal perimetro FRLG Kanto; mantenere solo come riferimento, non creare una destinazione fittizia."
+    },
+    {
+      "sourceLinkId": "FuchsiaCity_PokemonCenter_2F:warp:2",
+      "sourceDestination": "MAP_TRADE_CENTER",
+      "classification": "excluded_multiplayer",
+      "importable": false,
+      "reason": "Sala multiplayer fuori dal perimetro FRLG Kanto; mantenere solo come riferimento, non creare una destinazione fittizia."
+    },
+    {
+      "sourceLinkId": "CinnabarIsland_PokemonCenter_2F:warp:1",
+      "sourceDestination": "MAP_UNION_ROOM",
+      "classification": "excluded_multiplayer",
+      "importable": false,
+      "reason": "Sala multiplayer fuori dal perimetro FRLG Kanto; mantenere solo come riferimento, non creare una destinazione fittizia."
+    },
+    {
+      "sourceLinkId": "CinnabarIsland_PokemonCenter_2F:warp:2",
+      "sourceDestination": "MAP_TRADE_CENTER",
+      "classification": "excluded_multiplayer",
+      "importable": false,
+      "reason": "Sala multiplayer fuori dal perimetro FRLG Kanto; mantenere solo come riferimento, non creare una destinazione fittizia."
+    },
+    {
+      "sourceLinkId": "IndigoPlateau_PokemonCenter_2F:warp:1",
+      "sourceDestination": "MAP_UNION_ROOM",
+      "classification": "excluded_multiplayer",
+      "importable": false,
+      "reason": "Sala multiplayer fuori dal perimetro FRLG Kanto; mantenere solo come riferimento, non creare una destinazione fittizia."
+    },
+    {
+      "sourceLinkId": "IndigoPlateau_PokemonCenter_2F:warp:2",
+      "sourceDestination": "MAP_TRADE_CENTER",
+      "classification": "excluded_multiplayer",
+      "importable": false,
+      "reason": "Sala multiplayer fuori dal perimetro FRLG Kanto; mantenere solo come riferimento, non creare una destinazione fittizia."
+    },
+    {
+      "sourceLinkId": "SaffronCity_PokemonCenter_2F:warp:1",
+      "sourceDestination": "MAP_UNION_ROOM",
+      "classification": "excluded_multiplayer",
+      "importable": false,
+      "reason": "Sala multiplayer fuori dal perimetro FRLG Kanto; mantenere solo come riferimento, non creare una destinazione fittizia."
+    },
+    {
+      "sourceLinkId": "SaffronCity_PokemonCenter_2F:warp:2",
+      "sourceDestination": "MAP_TRADE_CENTER",
+      "classification": "excluded_multiplayer",
+      "importable": false,
+      "reason": "Sala multiplayer fuori dal perimetro FRLG Kanto; mantenere solo come riferimento, non creare una destinazione fittizia."
+    },
+    {
+      "sourceLinkId": "Route4_PokemonCenter_2F:warp:1",
+      "sourceDestination": "MAP_UNION_ROOM",
+      "classification": "excluded_multiplayer",
+      "importable": false,
+      "reason": "Sala multiplayer fuori dal perimetro FRLG Kanto; mantenere solo come riferimento, non creare una destinazione fittizia."
+    },
+    {
+      "sourceLinkId": "Route4_PokemonCenter_2F:warp:2",
+      "sourceDestination": "MAP_TRADE_CENTER",
+      "classification": "excluded_multiplayer",
+      "importable": false,
+      "reason": "Sala multiplayer fuori dal perimetro FRLG Kanto; mantenere solo come riferimento, non creare una destinazione fittizia."
+    },
+    {
+      "sourceLinkId": "Route10_PokemonCenter_2F:warp:1",
+      "sourceDestination": "MAP_UNION_ROOM",
+      "classification": "excluded_multiplayer",
+      "importable": false,
+      "reason": "Sala multiplayer fuori dal perimetro FRLG Kanto; mantenere solo come riferimento, non creare una destinazione fittizia."
+    },
+    {
+      "sourceLinkId": "Route10_PokemonCenter_2F:warp:2",
+      "sourceDestination": "MAP_TRADE_CENTER",
+      "classification": "excluded_multiplayer",
+      "importable": false,
+      "reason": "Sala multiplayer fuori dal perimetro FRLG Kanto; mantenere solo come riferimento, non creare una destinazione fittizia."
+    }
+  ],
+  "cloneAliases": [
+    {
+      "sourceCandidateId": "CeruleanCity:object:9",
+      "targetCandidateId": "Route9:object:9",
+      "targetLocationId": "Route9",
+      "targetMapId": "map:Route9",
+      "targetLocalRef": "LOCALID_ROUTE9_CUT_TREE",
+      "sourceTile": [
+        50,
+        18
+      ],
+      "canonicalPosition": {
+        "x": 0.03472222,
+        "y": 0.425
+      },
+      "sourceMapBlob": "7576e7ec9f17f9741e6ff46a907ef20300081801",
+      "sourceUrl": "https://github.com/pret/pokefirered/blob/ce6406d8c2eaf46d543c8a2606de0c3cb1951982/data/maps/CeruleanCity/map.json",
+      "classification": "cross_map_clone",
+      "createIndependentEntity": false,
+      "reviewRequired": true
+    },
+    {
+      "sourceCandidateId": "CeladonCity:object:12",
+      "targetCandidateId": "Route16:object:6",
+      "targetLocationId": "Route16",
+      "targetMapId": "map:Route16",
+      "targetLocalRef": "LOCALID_ROUTE16_CUT_TREE",
+      "sourceTile": [
+        -7,
+        21
+      ],
+      "canonicalPosition": {
+        "x": 0.86458333,
+        "y": 0.575
+      },
+      "sourceMapBlob": "99d4c3303ff38c057e7d9f2c609031cdbecd63bc",
+      "sourceUrl": "https://github.com/pret/pokefirered/blob/ce6406d8c2eaf46d543c8a2606de0c3cb1951982/data/maps/CeladonCity/map.json",
+      "classification": "cross_map_clone",
+      "createIndependentEntity": false,
+      "reviewRequired": true
+    },
+    {
+      "sourceCandidateId": "Route2:object:6",
+      "targetCandidateId": "ViridianCity:object:7",
+      "targetLocationId": "ViridianCity",
+      "targetMapId": "map:ViridianCity",
+      "targetLocalRef": "LOCALID_VIRIDIAN_BORDER_TREE",
+      "sourceTile": [
+        6,
+        85
+      ],
+      "canonicalPosition": {
+        "x": 0.38541667,
+        "y": 0.1375
+      },
+      "sourceMapBlob": "3f232d8d16b4a96ec74b41a28a0ec401c38a2ba8",
+      "sourceUrl": "https://github.com/pret/pokefirered/blob/ce6406d8c2eaf46d543c8a2606de0c3cb1951982/data/maps/Route2/map.json",
+      "classification": "cross_map_clone",
+      "createIndependentEntity": false,
+      "reviewRequired": true
+    },
+    {
+      "sourceCandidateId": "Route4:object:6",
+      "targetCandidateId": "CeruleanCity:object:11",
+      "targetLocationId": "CeruleanCity",
+      "targetMapId": "map:CeruleanCity",
+      "targetLocalRef": "LOCALID_CERULEAN_CAVE_GUARD",
+      "sourceTile": [
+        109,
+        3
+      ],
+      "canonicalPosition": {
+        "x": 0.03125,
+        "y": 0.3375
+      },
+      "sourceMapBlob": "9d00b28b6bb9f2cc113bae97d31542b0ed82da8c",
+      "sourceUrl": "https://github.com/pret/pokefirered/blob/ce6406d8c2eaf46d543c8a2606de0c3cb1951982/data/maps/Route4/map.json",
+      "classification": "cross_map_clone",
+      "createIndependentEntity": false,
+      "reviewRequired": true
+    },
+    {
+      "sourceCandidateId": "Route7:object:0",
+      "targetCandidateId": "CeladonCity:object:9",
+      "targetLocationId": "CeladonCity",
+      "targetMapId": "map:CeladonCity",
+      "targetLocalRef": "LOCALID_CELADON_BORDER_TREE",
+      "sourceTile": [
+        -8,
+        12
+      ],
+      "canonicalPosition": {
+        "x": 0.875,
+        "y": 0.5625
+      },
+      "sourceMapBlob": "5539f5b372620dd78e9be90bceba0a8292a985a8",
+      "sourceUrl": "https://github.com/pret/pokefirered/blob/ce6406d8c2eaf46d543c8a2606de0c3cb1951982/data/maps/Route7/map.json",
+      "classification": "cross_map_clone",
+      "createIndependentEntity": false,
+      "reviewRequired": true
+    },
+    {
+      "sourceCandidateId": "Route15:object:13",
+      "targetCandidateId": "Route14:object:12",
+      "targetLocationId": "Route14",
+      "targetMapId": "map:Route14",
+      "targetLocalRef": "LOCALID_ROUTE14_BORDER_TREE",
+      "sourceTile": [
+        73,
+        7
+      ],
+      "canonicalPosition": {
+        "x": 0.0625,
+        "y": 0.79166667
+      },
+      "sourceMapBlob": "2380587e6d21ccdb1d5dd9d28d69aed2a0c32185",
+      "sourceUrl": "https://github.com/pret/pokefirered/blob/ce6406d8c2eaf46d543c8a2606de0c3cb1951982/data/maps/Route15/map.json",
+      "classification": "cross_map_clone",
+      "createIndependentEntity": false,
+      "reviewRequired": true
+    },
+    {
+      "sourceCandidateId": "Route21_North:object:5",
+      "targetCandidateId": "PalletTown:object:1",
+      "targetLocationId": "PalletTown",
+      "targetMapId": "map:PalletTown",
+      "targetLocalRef": "LOCALID_PALLET_FAT_MAN",
+      "sourceTile": [
+        13,
+        -3
+      ],
+      "canonicalPosition": {
+        "x": 0.5625,
+        "y": 0.875
+      },
+      "sourceMapBlob": "7fdfa0dffca0ab108a4de5b6e8d732e1a3d2481a",
+      "sourceUrl": "https://github.com/pret/pokefirered/blob/ce6406d8c2eaf46d543c8a2606de0c3cb1951982/data/maps/Route21_North/map.json",
+      "classification": "cross_map_clone",
+      "createIndependentEntity": false,
+      "reviewRequired": true
+    }
+  ],
+  "graph": {
+    "origin": "PalletTown",
+    "reachableMaps": 253,
+    "ignoresAccessConditions": true,
+    "notProofOfWalkability": true,
+    "oneWayLinkIds": [
+      "SaffronCity:edge:0",
+      "SaffronCity:edge:1",
+      "SaffronCity:edge:2",
+      "SaffronCity:edge:3",
+      "RocketHideout_B1F:warp:3",
+      "RocketHideout_B1F:warp:4",
+      "RocketHideout_B1F:warp:5",
+      "RocketHideout_B2F:warp:3",
+      "RocketHideout_B2F:warp:4",
+      "RocketHideout_B4F:warp:1",
+      "RocketHideout_B4F:warp:2",
+      "SilphCo_1F:warp:4",
+      "SilphCo_2F:warp:6",
+      "SilphCo_3F:warp:9",
+      "SilphCo_4F:warp:6",
+      "SilphCo_5F:warp:6",
+      "SilphCo_6F:warp:4",
+      "SilphCo_7F:warp:5",
+      "SilphCo_8F:warp:6",
+      "SilphCo_9F:warp:4",
+      "SilphCo_10F:warp:5",
+      "SilphCo_11F:warp:2",
+      "CeladonCity_DepartmentStore_1F:warp:6",
+      "CeladonCity_DepartmentStore_2F:warp:0",
+      "CeladonCity_DepartmentStore_3F:warp:0",
+      "CeladonCity_DepartmentStore_4F:warp:0",
+      "CeladonCity_DepartmentStore_5F:warp:0"
+    ]
+  },
+  "variantReview": {
+    "id": "SaffronCity_Connection",
+    "canonicalCandidate": "SaffronCity",
+    "relatedBoundaryIds": [
+      "SaffronCity:edge:0",
+      "SaffronCity:edge:1",
+      "SaffronCity:edge:2",
+      "SaffronCity:edge:3",
+      "SaffronCity_Connection:edge:0",
+      "SaffronCity_Connection:edge:1",
+      "SaffronCity_Connection:edge:2",
+      "SaffronCity_Connection:edge:3",
+      "Route5:edge:1",
+      "Route6:edge:0",
+      "Route7:edge:1",
+      "Route8:edge:0"
+    ],
+    "policy": "Keep both source maps for provenance. Master selects one presentation or explicit conditional variant; do not silently redirect or expose both in play. Runtime choice pending."
+  },
+  "importPolicy": {
+    "active": false,
+    "requiresMasterApproval": true,
+    "retainOriginalRecords": true,
+    "doNotImportExternalLinks": true,
+    "doNotDuplicateClones": true,
+    "doNotAutomaticallyActivateElevatorLinks": true,
+    "notes": "Companion metadata; existing link_review remains raw source ledger. No SQL, no runtime, no flags executed."
+  }
+}
