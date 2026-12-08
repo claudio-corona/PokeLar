@@ -269,7 +269,6 @@ function pokelar_fetch_module_definitions(PDO $pdo, bool $includeSecrets = false
 
 function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, ?int $trainerId = null, bool $includeCatalog = true,?string $scope=null): array
 {
-    if($scope!==null&&$includeCatalog)throw new LogicException('Scoped full catalog not converted');
     // 1. Campaign Config
     $cfgStmt = $pdo->prepare("SELECT * FROM campaign_config WHERE id=? LIMIT 1");
     $cfgStmt->execute([$scope??'master']);
@@ -465,7 +464,14 @@ function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, 
         return $bootstrap;
     }
 
-    // 5. Encyclopedias
+    // 5. Encyclopedias. Global rules data is shared; item models are not.
+    if($scope!==null){
+        $q=$pdo->prepare('SELECT i.* FROM items i WHERE '.pokelar_item_scope_sql('i','?').' ORDER BY i.name,i.id');
+        $q->execute([$scope]);$itemRows=$q->fetchAll();
+        // Private asset policy has not been converted for catalog images.
+        foreach($itemRows as &$row)$row['image_url']=null;
+        unset($row);
+    }else $itemRows=$pdo->query('SELECT * FROM items ORDER BY name ASC, id ASC')->fetchAll();
     $items = array_map(static fn(array $r): array => [
         'id' => (string) $r['slug'],
         'dbId' => (int) $r['id'],
@@ -487,11 +493,23 @@ function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, 
         'specialProperties' => $r['special_properties'] ?: null,
         'isCustom' => (bool) ($r['is_custom'] ?? 0),
         'isFromCatalog' => true,
-    ], $pdo->query('SELECT * FROM items ORDER BY name ASC, id ASC')->fetchAll());
+    ], $itemRows);
 
     $warehouseSql = $includeSecrets
         ? 'SELECT * FROM warehouse_items ORDER BY sort_order ASC, id ASC'
         : 'SELECT * FROM warehouse_items WHERE COALESCE(is_available, 1) = 1 ORDER BY sort_order ASC, id ASC';
+    // Legacy stock is administrative metadata in scoped preview. Player
+    // distribution is intentionally closed until the colocated service ACL.
+    $scopedStock=static function(string $table)use($pdo,$scope,$includeSecrets):array{
+        if(!$includeSecrets)return [];
+        if(!in_array($table,['warehouse_items','mensa_items'],true))throw new LogicException('Invalid stock table');
+        $q=$pdo->prepare('SELECT s.* FROM '.$table.' s WHERE s.campaign_id=? AND (s.item_id IS NULL OR EXISTS(
+            SELECT 1 FROM items i WHERE i.id=s.item_id AND '.pokelar_item_scope_sql('i','?').')) ORDER BY s.sort_order,s.id');
+        $q->execute([$scope,$scope]);$rows=$q->fetchAll();
+        foreach($rows as &$row)$row['image_url']=null;
+        unset($row);
+        return $rows;
+    };
     $warehouse = array_map(static fn(array $r): array => [
         'id' => (string) $r['slug'],
         'dbId' => (int) $r['id'],
@@ -499,17 +517,17 @@ function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, 
         'name' => (string) $r['item_name'],
         'category' => (string) ($r['category'] ?? 'Attrezzatura di reparto'),
         'reparto' => (string) ($r['category'] ?? 'Attrezzatura di reparto'),
-        'scortaIniziale' => (int) $r['stock_qty'],
+        'scortaIniziale' => $scope!==null&&$r['stock_qty']===null?null:(int) $r['stock_qty'],
         'impiego' => (string) ($r['impiego'] ?? ''),
         'description' => (string) ($r['description'] ?? ''),
         'effect' => (string) ($r['effect'] ?? ''),
         'imageUrl' => $r['image_url'] ?: null,
-        'cost' => $r['price'] ?: ('Scorta: ' . (int) $r['stock_qty']),
+        'cost' => $r['price'] ?: ($scope!==null&&$r['stock_qty']===null?null:('Scorta: ' . (int) $r['stock_qty'])),
         'isAvailable' => (bool) ($r['is_available'] ?? 1),
         'maxLimitPerTrainer' => $r['max_limit_per_trainer'] !== null ? (int) $r['max_limit_per_trainer'] : null,
         'notes' => $r['notes'] ?: null,
         'isFromCatalog' => true,
-    ], $pdo->query($warehouseSql)->fetchAll());
+    ], $scope===null?$pdo->query($warehouseSql)->fetchAll():$scopedStock('warehouse_items'));
 
     $mensaSql = $includeSecrets
         ? 'SELECT * FROM mensa_items ORDER BY sort_order ASC, id ASC'
@@ -529,7 +547,7 @@ function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, 
         'dailyLimit' => $r['daily_limit'] !== null ? (int) $r['daily_limit'] : null,
         'notes' => $r['notes'] ?: null,
         'isFromCatalog' => true,
-    ], $pdo->query($mensaSql)->fetchAll());
+    ], $scope===null?$pdo->query($mensaSql)->fetchAll():$scopedStock('mensa_items'));
 
     $moves = array_map(static fn(array $r): array => [
         'id' => (string) $r['slug'],

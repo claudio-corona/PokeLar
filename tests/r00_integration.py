@@ -493,6 +493,36 @@ def run(tmp, stack):
         (95,1,95,'BORSA',95,'Local A berry',1),(96,2,96,'BORSA',96,'B PRIVATE MODEL',1),
         (97,1,96,'BORSA',97,'B PRIVATE SNAPSHOT',1);
         UPDATE trainer_pokemon SET master_notes='MASTER Pokemon secret' WHERE id=30;""")
+    # D7-E1: actual initial catalog projection with deliberate foreign links.
+    sql(f"""INSERT INTO items(id,slug,name,category,scope_kind,scope_namespace,campaign_id,is_custom,image_url) VALUES
+        (96001,'cam-quarantined-model','QUARANTINE PRIVATE','Bacche','quarantine','Q:96001',NULL,1,NULL),
+        (96002,'cam-inconsistent-model','INCONSISTENT PRIVATE','Bacche','campaign','C:master','master',0,NULL),
+        (96003,'cam-image-model','Local image fixture','Bacche','campaign','C:master','master',1,'/api/media/asset/90');
+        INSERT INTO warehouse_items(id,slug,item_id,item_name,stock_qty,campaign_id,notes) VALUES
+        (96001,'cam-stock-a',95,'A scoped stock',4,'master','A stock note'),
+        (96002,'cam-stock-b',96,'B PRIVATE stock',8,'{b}','B PRIVATE note'),
+        (96003,'cam-stock-bad',96,'B PRIVATE linked stock',9,'master','B PRIVATE link');
+        INSERT INTO mensa_items(id,slug,item_id,item_name,stock_qty,campaign_id) VALUES
+        (96001,'cam-mensa-a',95,'A scoped meal',3,'master'),
+        (96002,'cam-mensa-b',96,'B PRIVATE meal',7,'{b}');""")
+    def encyclopedia(actor,h):
+        return req('/master/bootstrap',actor=actor,extra_headers=h)[1]['encyclopedias']
+    ea=encyclopedia('player',headers); eb=encyclopedia('other',bheaders)
+    assert {1,95,96003}.issubset({i['dbId'] for i in ea['items']})
+    assert {96,96001,96002}.isdisjoint({i['dbId'] for i in ea['items']})
+    assert 96 in {i['dbId'] for i in eb['items']} and 95 not in {i['dbId'] for i in eb['items']}
+    assert all(i['imageUrl'] is None for i in ea['items'])
+    assert ea['warehouse']==ea['mensa']==eb['warehouse']==eb['mensa']==[]
+    ma=encyclopedia('master',headers); mb=encyclopedia('master-b',bheaders)
+    assert 96001 in {i['dbId'] for i in ma['warehouse']} and {96002,96003}.isdisjoint({i['dbId'] for i in ma['warehouse']})
+    assert 96002 in {i['dbId'] for i in mb['warehouse']} and 96001 not in {i['dbId'] for i in mb['warehouse']}
+    assert 96001 in {i['dbId'] for i in ma['mensa']} and 96002 not in {i['dbId'] for i in ma['mensa']}
+    assert 'B PRIVATE' not in json.dumps(ma) and 'QUARANTINE PRIVATE' not in json.dumps(ma) and 'INCONSISTENT PRIVATE' not in json.dumps(ma)
+    req('/master/bootstrap',actor='platform',status=404,extra_headers=headers)
+    req('/master/bootstrap',status=404,extra_headers=bheaders)
+    req('/master/bootstrap',status=409)
+    sql("DELETE FROM warehouse_items WHERE id IN (96001,96002,96003); DELETE FROM mensa_items WHERE id IN (96001,96002); DELETE FROM items WHERE id IN (96001,96002,96003)")
+    print('CAM-D7-E1: scoped bootstrap/catalog, administrative stock, foreign link and media denial PASS',flush=True)
     a_bundle=req('/trainers/me',extra_headers=headers)[1]['trainer']
     b_bundle=req('/trainers/me',actor='other',extra_headers=bheaders)[1]['trainer']
     assert a_bundle['trainerId']==1 and b_bundle['trainerId']==2

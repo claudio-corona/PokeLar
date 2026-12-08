@@ -150,8 +150,9 @@ function pokelar_cam_module_service(PDO $pdo,array $ctx,array $actor,string $met
     $scope=$ctx['campaignId'];$tid=(int)$ctx['trainerId'];$master=$ctx['role']==='master';$r=null;
     if($route==='/dice/logs')return pokelar_dice_log_service($pdo,$actor,$method,$body,$scope);
     if($route==='/master/bootstrap'||str_starts_with($route,'/master/modules/')){
+        if($route==='/master/bootstrap')return ['ok'=>true]+pokelar_fetch_master_bootstrap($pdo,$master,$tid,true,$scope)+
+            ['unavailableDomains'=>['catalogMedia','distribution']];
         $boot=pokelar_fetch_master_bootstrap($pdo,$master,$tid,false,$scope);
-        if($route==='/master/bootstrap')return ['ok'=>true]+$boot+['unavailableDomains'=>['catalog']];
         $mod=strtoupper(substr($route,strlen('/master/modules/')));
         if($mod==='DEX')return ['ok'=>true,'moduleId'=>$mod,'dexTarget'=>$boot['dexTarget'],'lastUpdated'=>$boot['dexTarget']['lastUpdated']??''];
         return ['ok'=>true,'moduleId'=>$mod]+($boot['moduleResponses'][$mod]??['tiers'=>[],'lastUpdated'=>'']);
