@@ -68,7 +68,7 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        suite: [r00_integration, r00_backup_upgrade, campaign_time, module_synergies, items_v5, item_effects_integration, move_items_v5, pokemon_mega]
+        suite: [r00_integration, r00_backup_upgrade, campaign_time, module_synergies, items_v5, item_effects_integration, move_items_v5, pokemon_mega, moves_v6, battle_action_corrections, battle_ability_selection, mc02_skill_cleanup_db]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -91,6 +91,8 @@ jobs:
           php tests/r00_schema_readiness.php
           php tests/r00_closeout_locks.php
           php tests/item_effects_unit_test.php
+          php tests/mc02_skill_cleanup.php
+          php -l scripts/mc02_skill_cleanup.php
       - name: Run existing or targeted private socket fixture
         env:
           TEST_SUITE: ${{ matrix.suite }}
