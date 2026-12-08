@@ -3,7 +3,7 @@ import {CampaignSessionClient} from '../services/campaignSession';
 import {silphAction,silphSecondary} from './silphTheme';
 import PlatformAccountConsole from './PlatformAccountConsole';
 
-type Campaign={campaignId:string;name:string;status:'active'|'archived'|'deleting';lifecycleRevision:string};
+type Campaign={campaignId:string;name:string;status:'active'|'archived'|'deleting';lifecycleRevision:string;activeMasters:number;activeMemberships:number};
 type Account={userId:string;email:string;displayName:string|null;status:string;platformRole:'admin'|'standard';authRevision:string;verified:boolean};
 type Member={userId:string;role:'master'|'trainer';status:string;revision:string;email:string;displayName:string|null};
 
@@ -17,6 +17,7 @@ export default function PlatformCampaignConsole({client}:{client:CampaignSession
   const generation=useRef(0),working=useRef(false);
   const selectedRef=useRef('');
   const [newName,setNewName]=useState(''),[newMaster,setNewMaster]=useState(''),[createConfirm,setCreateConfirm]=useState(false);
+  const [impact,setImpact]=useState<{campaignId:string;lifecycleRevision:string;counts:Record<string,number>;blockers:string[];deleteAllowed:false}|null>(null);
   const createKey=useRef<string|null>(null);
   const resetCreate=()=>{setCreateConfirm(false);createKey.current=null;};
   const create=async()=>{
@@ -39,7 +40,7 @@ export default function PlatformCampaignConsole({client}:{client:CampaignSession
   const campaign=campaigns.find(c=>c.campaignId===selected),account=accounts.find(a=>a.userId===target),member=members.find(m=>m.userId===target);
   const refresh=async(id:string)=>{
     const seq=++generation.current;
-    setLoaded(false);setCampaigns([]);setAccounts([]);setMembers([]);setConfirm(null);
+    setLoaded(false);setCampaigns([]);setAccounts([]);setMembers([]);setConfirm(null);setImpact(null);
     const [c,a]=await Promise.all([
       client.platform<{campaigns:Campaign[]}>('/api/platform/campaigns'),
       client.platform<{users:Account[]}>('/api/platform/users')
@@ -55,6 +56,16 @@ export default function PlatformCampaignConsole({client}:{client:CampaignSession
     return()=>{live=false;++generation.current;};
   },[client]);
   const choose=(id:string)=>{setTarget('');setError('');selectedRef.current=id;setSelected(id);void refresh(id).catch(e=>setError(String(e)));};
+  const inspectDeletion=async()=>{
+    if(!campaign||working.current)return;
+    const seq=generation.current;working.current=true;setBusy(true);setError('');setImpact(null);
+    try{
+      const data=await client.platform<NonNullable<typeof impact>>('/api/platform/campaigns/'+campaign.campaignId+'/deletion-impact');
+      if(seq===generation.current&&data.campaignId===campaign.campaignId&&data.lifecycleRevision===campaign.lifecycleRevision)setImpact(data);
+      else if(seq===generation.current)setError('Stato campagna cambiato. Aggiorna l’elenco.');
+    }catch(e){if(seq===generation.current)setError(String(e));}
+    finally{working.current=false;setBusy(false);}
+  };
   const action=async()=>{
     if(!campaign||!confirm||working.current)return;
     const id=campaign.campaignId,op=confirm,seq=generation.current;
@@ -97,11 +108,19 @@ export default function PlatformCampaignConsole({client}:{client:CampaignSession
       <h3 className="silph-titolo-container">Campagne</h3>
       <ul className="space-y-1">{campaigns.map(c=><li key={c.campaignId}>
         <button className="silph-tasto-menu w-full text-left break-words" disabled={busy} aria-pressed={selected===c.campaignId} onClick={()=>choose(c.campaignId)}>
-          {c.name} · {c.status==='active'?'Attiva':c.status==='archived'?'Archiviata':'In eliminazione'}
+          {c.name} · {c.status==='active'?(c.activeMasters>0?'Attiva':'In attesa di Master'):c.status==='archived'?'Archiviata':'In eliminazione'}
         </button>
       </li>)}</ul>
       {campaign&&<div className="space-y-2">
         <p className="text-sm break-words">{campaign.name} · revisione {campaign.lifecycleRevision}</p>
+        <p className="text-xs">{campaign.activeMasters} Master operativi · {campaign.activeMemberships} membership attive</p>
+        {campaign.status==='active'&&campaign.activeMasters===0&&<p className="text-xs text-slate-400">Nomina un Master per consentire l'accesso di gioco.</p>}
+        <button className={silphSecondary} disabled={busy} onClick={()=>void inspectDeletion()}>Verifica impatto eliminazione</button>
+        {impact&&impact.campaignId===campaign.campaignId&&<div className="silph-container space-y-1">
+          <p className="text-xs">Conteggi preliminari, non manifest completo. Nessun dato eliminato.</p>
+          <p className="text-xs">Personaggi: {impact.counts.trainers} · Pokémon: {impact.counts.trainer_pokemon} · Luoghi: {impact.counts.locations} · Documenti: {impact.counts.archive_documents} · Media: {impact.counts.media_assets}</p>
+          <p className="text-xs">Eliminazione definitiva bloccata: verifica backup, dipendenze e storage ancora necessaria.</p>
+        </div>}
         {campaign.status!=='deleting'&&<button className={silphSecondary} disabled={busy} onClick={()=>setConfirm(campaign.status==='active'?'archive':'reopen')}>{campaign.status==='active'?'Archivia campagna':'Riapri campagna'}</button>}
         <h3 className="silph-titolo-container">Membership</h3>
         <ul className="space-y-1">{members.map(m=><li key={m.userId} className="text-xs break-words">{m.displayName||m.email} · {m.role==='master'?'Master':'Giocatore'} · {m.status}</li>)}</ul>

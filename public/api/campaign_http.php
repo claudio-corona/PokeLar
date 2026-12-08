@@ -148,8 +148,12 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
             return pokelar_cam_platform_campaigns($pdo,$claims);
         });
         $campaigns=array_map(static fn($r)=>['campaignId'=>$r['id'],'name'=>$r['campaign_name'],
-            'status'=>$r['status'],'lifecycleRevision'=>(string)$r['lifecycle_revision']],$rows);
+            'status'=>$r['status'],'lifecycleRevision'=>(string)$r['lifecycle_revision'],
+            'activeMasters'=>(int)$r['active_masters'],'activeMemberships'=>(int)$r['active_memberships']],$rows);
         pokelar_json(200,['ok'=>true,'campaigns'=>$campaigns]);
+    }
+    if($method==='GET'&&preg_match('~^/platform/campaigns/(master|[a-f0-9]{32})/deletion-impact$~D',$route,$m)){
+        pokelar_json(200,pokelar_cam_deletion_impact($pdo,$claims,$m[1]));
     }
     if(str_starts_with($route,'/platform/')){
         $body=(in_array($method,['PATCH','PUT','DELETE'],true)||($method==='POST'&&$route==='/platform/catalog/items'))?pokelar_read_json_body():[];

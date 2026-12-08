@@ -353,7 +353,8 @@ def run(tmp, stack):
     # CAM-E1: a platform-only Admin can inspect metadata, never game content.
     campaigns=req('/platform/campaigns',actor='platform')[1]['campaigns']
     assert {c['campaignId'] for c in campaigns}=={'master',b}
-    assert all(set(c)=={'campaignId','name','status','lifecycleRevision'} for c in campaigns)
+    assert all(set(c)=={'campaignId','name','status','lifecycleRevision','activeMasters','activeMemberships'} for c in campaigns)
+    assert all(c['activeMasters']==1 and c['activeMemberships']==2 for c in campaigns)
     assert all(isinstance(c['lifecycleRevision'],str) for c in campaigns)
     req('/platform/campaigns',actor='master',status=403,extra_headers=headers)
     req('/platform/campaigns',actor='player',status=403,extra_headers=headers)
@@ -1303,7 +1304,27 @@ def run(tmp, stack):
         assert sql(f"SELECT COUNT(*) FROM {table} WHERE campaign_id='{fresh}'")=='0',table
     assert fresh in {m['campaignId'] for m in req('/auth/me',actor='master')[1]['campaigns']}
     assert req('/auth/me',actor='platform')[1]['campaigns']==[]
-    print('CAM-E8: empty campaign creation, explicit Master, no copy, idempotency and isolation PASS',flush=True)
+    # No Master is an explicit setup state, not inherited Admin access.
+    unassigned=req('/platform/campaigns',{'name':'CAM pending setup','masterUserId':None,'requestKey':'fixture-create-campaign-02'},actor='platform')[1]['campaignId']
+    pendingh={'X-Pokelar-Campaign':unassigned,'X-Pokelar-Context-Revision':'0:0:0'}
+    listing={c['campaignId']:c for c in req('/platform/campaigns',actor='platform')[1]['campaigns']}
+    assert listing[unassigned]['activeMasters']==listing[unassigned]['activeMemberships']==0
+    req('/admin/dashboard',actor='platform',status=404,extra_headers=pendingh)
+    req('/admin/dashboard',actor='master',status=404,extra_headers=pendingh)
+    req('/platform/campaigns/'+unassigned+'/masters/'+mid,{'expectedMembershipRevision':None},actor='platform',method='PUT')
+    assert req('/admin/dashboard',actor='master',extra_headers=pendingh)[1]['counts']['trainersTotal']==0
+    listing={c['campaignId']:c for c in req('/platform/campaigns',actor='platform')[1]['campaigns']}
+    assert listing[unassigned]['activeMasters']==listing[unassigned]['activeMemberships']==1
+    # Read-only aggregate impact, no secrets or destructive authorization.
+    impact='/platform/campaigns/'+fresh+'/deletion-impact'
+    req(impact,actor='master',status=403,extra_headers=fh)
+    detail=req(impact,actor='platform')[1]
+    assert not detail['deleteAllowed'] and not detail['completeManifest']
+    assert detail['counts']['trainers']==detail['counts']['locations']==detail['counts']['archive_documents']==0
+    assert detail['counts']['campaign_memberships']==1 and 'PURGE_DB_STORAGE_GATE' in detail['blockers']
+    req('/platform/campaigns/'+fresh+'/delete',{},actor='platform',status=503)
+    assert sql(f"SELECT COUNT(*) FROM campaign_config WHERE id='{fresh}'")=='1'
+    print('CAM-E8/E9: empty campaign creation, late Master appointment, impact inspection, no purge and isolation PASS',flush=True)
     req('/com/messages',{'recipientTrainerId':2,'message':'fixture'},status=400,extra_headers=headers)
     sql("UPDATE campaign_memberships SET status='revoked',revision=revision+1 WHERE campaign_id='master' AND campaign_role='trainer'")
     req('/auth/me',status=404,extra_headers=headers)

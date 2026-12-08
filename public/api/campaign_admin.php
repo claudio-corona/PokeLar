@@ -37,7 +37,12 @@ function pokelar_cam_admin_audit(PDO $pdo,string $actor,?string $campaign,string
 }
 function pokelar_cam_platform_campaigns(PDO $pdo,array $claims):array {
     pokelar_cam_platform($pdo,$claims);
-    return $pdo->query("SELECT id,campaign_name,status,lifecycle_revision FROM campaign_config ORDER BY campaign_name,id")->fetchAll(PDO::FETCH_ASSOC);
+    return $pdo->query("SELECT c.id,c.campaign_name,c.status,c.lifecycle_revision,
+        (SELECT COUNT(*) FROM campaign_memberships m WHERE m.campaign_id=c.id AND m.status='active') AS active_memberships,
+        (SELECT COUNT(*) FROM campaign_memberships m JOIN app_users u ON u.id=m.user_id
+         WHERE m.campaign_id=c.id AND m.campaign_role='master' AND m.status='active' AND m.trainer_id IS NULL
+           AND u.status='active' AND u.google_sub IS NOT NULL AND u.google_sub<>'') AS active_masters
+        FROM campaign_config c ORDER BY c.campaign_name,c.id")->fetchAll(PDO::FETCH_ASSOC);
 }
 function pokelar_cam_set_master(PDO $pdo,array $claims,string $id,string $uid,?string $expected,bool $grant,bool $replaceTrainer=false):void {
     pokelar_cam_admin_tx($pdo,function()use($pdo,$claims,$id,$uid,$expected,$grant,$replaceTrainer){
@@ -318,5 +323,38 @@ function pokelar_cam_create_campaign(PDO $pdo,array $claims,array $body):array{
         pokelar_cam_admin_audit($pdo,$actor['id'],null,'cam.campaign.create.receipt','campaign_create',$receipt,
             ['fingerprint'=>$fingerprint,'campaignId'=>$id]);
         return ['ok'=>true,'campaignId'=>$id,'replayed'=>false];
+    });
+}
+
+
+// CAM-E9: read-only impact inspection. A full purge requires the approved
+// DB/storage manifest, durable journal and backup/restore gates. This is
+// deliberately not a one-time deletion authorization or a delete operation.
+function pokelar_cam_deletion_impact(PDO $pdo,array $claims,string $id):array{
+    pokelar_cam_platform($pdo,$claims);
+    return pokelar_cam_admin_tx($pdo,function()use($pdo,$claims,$id){
+        $root=pokelar_cam_admin_root($pdo,$id);
+        pokelar_cam_platform($pdo,$claims,true);
+        $counts=[];
+        $tables=['trainers','trainer_pokemon','locations','archive_documents','warehouse_items','mensa_items',
+            'battle_encounters','campaign_memberships','campaign_module_settings','com_messages','master_module_responses',
+            'master_dex_target','dice_roll_logs','dex_scan_logs','campaign_item_effects','synergy_settings','synergy_responses'];
+        foreach($tables as $table){
+            $q=$pdo->prepare('SELECT COUNT(*) FROM '.pokelar_cam_ident($table).' WHERE campaign_id=?');
+            $q->execute([$id]);$counts[$table]=(int)$q->fetchColumn();
+        }
+        foreach(['items','media_assets','operation_logs'] as $table){
+            $q=$pdo->prepare('SELECT COUNT(*) FROM '.pokelar_cam_ident($table)." WHERE campaign_id=? AND scope_kind='campaign'");
+            $q->execute([$id]);$counts[$table]=(int)$q->fetchColumn();
+        }
+        $blockers=['PURGE_DB_STORAGE_GATE'];
+        if($root['status']!=='archived')$blockers[]='CAMPAIGN_NOT_ARCHIVED';
+        $q=$pdo->prepare("SELECT 1 FROM battle_encounters WHERE campaign_id=? AND status IN ('active','paused') LIMIT 1");
+        $q->execute([$id]);if($q->fetchColumn()!==false)$blockers[]='BATTLE_IN_PROGRESS';
+        $q=$pdo->prepare("SELECT 1 FROM synergy_operations s JOIN trainers t ON t.id=s.trainer_id WHERE t.campaign_id=? AND s.status IN ('pending','authorized','rolled') LIMIT 1");
+        $q->execute([$id]);if($q->fetchColumn()!==false)$blockers[]='SYNERGY_IN_PROGRESS';
+        return ['ok'=>true,'campaignId'=>$id,'name'=>$root['campaign_name'],'status'=>$root['status'],
+            'lifecycleRevision'=>(string)$root['lifecycle_revision'],'counts'=>$counts,'completeManifest'=>false,
+            'deleteAllowed'=>false,'blockers'=>$blockers];
     });
 }
