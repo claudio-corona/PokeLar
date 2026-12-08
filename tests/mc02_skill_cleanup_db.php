@@ -13,9 +13,9 @@ $pdo->exec("ALTER TABLE trainers ADD COLUMN IF NOT EXISTS campaign_id VARCHAR(64
 $pdo->exec("INSERT IGNORE INTO campaign_config(id) VALUES ('master')");
 $pdo->exec("INSERT INTO trainers(id,trnr_code,name,trainer_type,campaign_id) VALUES(1,'MC02','Fixture','PG','master'),(2,'OTHER','Other','PG','other')");
 $insert=$pdo->prepare("INSERT INTO trainer_pokemon(id,trainer_id,name,rank_label,training_points,campaign_id,skills_json,progression_json) VALUES(?,?,?,'Standard',12,?,?,?)");
-$insert->execute([11,1,'Alpha','master','{\"Empatia\":2,\"empathy\":2,\"medicine\":1,\"brawl\":3}','{\"pending\":{\"skills\":4},\"allocated\":{\"skills\":{\"empathy\":2,\"medicine\":1,\"brawl\":3}}}']);
-$insert->execute([22,1,'Beta','master','{\"medicine\":1,\"Medicina\":2}',null]);
-$insert->execute([33,2,'Other','other','{\"medicine\":2}',null]);
+$insert->execute([11,1,'Alpha','master','{"Empatia":2,"empathy":2,"medicine":1,"brawl":3}','{"pending":{"skills":4},"allocated":{"skills":{"empathy":2,"medicine":1,"brawl":3}}}']);
+$insert->execute([22,1,'Beta','master','{"medicine":1,"Medicina":2}',null]);
+$insert->execute([33,2,'Other','other','{"medicine":2}',null]);
 $snapshot=static fn()=> $pdo->query('SELECT id,skills_json,progression_json,training_points,rank_label FROM trainer_pokemon ORDER BY id')->fetchAll();
 $initial=$snapshot();
 $plan=pokelar_mc02_plan($pdo,'master');
