@@ -849,7 +849,9 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
         </select>
       </label>)}
       {action?.kind==='grapple' && <label>Attributo della resistenza<select className={masterField} value={resistAttribute} onChange={event=>setResistAttribute(event.target.value)}><option value="str">Forza</option><option value="dex">Destrezza</option></select></label>}
-      {action?.kind==='flee' && action.maneuver && <label>Esito in uno scontro con più partecipanti<select className={masterField} value={fleeOutcome} onChange={event=>setFleeOutcome(event.target.value)}><option value="">Scegli un esito</option><option value="withdraw">Ritira il combattente</option><option value="end">Concludi lo scontro</option></select></label>}
+      {action?.kind==='flee' && action.maneuver && (actingCombatant && !actingCombatant.pokemonId && !actingCombatant.isPokemon
+        ? <p className="text-xs">Fuga riuscita: l’Allenatore richiama tutti i suoi Pokémon e lascia lo scontro.</p>
+        : <label>Esito in uno scontro con più partecipanti<select className={masterField} value={fleeOutcome} onChange={event=>setFleeOutcome(event.target.value)}><option value="">Scegli un esito</option><option value="withdraw">Ritira il combattente</option><option value="end">Concludi lo scontro</option></select></label>)}
       {action?.kind==='stabilize-an-ally' && <label>Ferite letali, se manca il conteggio verificato<input className={masterField} type="number" min={0} value={lethalWounds} onChange={event=>setLethalWounds(event.target.value)} /></label>}
       {action?.deferredSkill && !action.roll && <section className="space-y-2">
         <RollEditor roll={precision} onChange={setPrecision} requireSuccesses luckyChant={actingCombatant?.luckyChant} />
