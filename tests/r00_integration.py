@@ -1112,6 +1112,41 @@ def run(tmp, stack):
     req('/warehouse/withdraw',{'itemName':'Fixture A'},status=503,extra_headers=headers)
     req('/mensa/purchase',{'itemName':'Fixture A'},status=503,extra_headers=headers)
     print('CAM-D7-E3: scoped dashboard, audit, local models and closed legacy distribution PASS',flush=True)
+    # D7-E4: multipart HTTP uploads; no public/foreign access or path exposure.
+    def upload(actor,h,asset_type,data=PNG,status=200):
+        boundary='cam-fixture-multipart'
+        prefix=(f'--{boundary}\r\nContent-Disposition: form-data; name="assetType"\r\n\r\n{asset_type}\r\n'
+            f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="synthetic.png"\r\nContent-Type: image/png\r\n\r\n').encode()
+        raw=prefix+data+f'\r\n--{boundary}--\r\n'.encode()
+        request=Request(host+'/admin/upload',raw,{'Authorization':'Bearer '+tokens[actor],
+            'Content-Type':'multipart/form-data; boundary='+boundary,**h},method='POST')
+        try: response=build_opener(ProxyHandler({})).open(request,timeout=10)
+        except HTTPError as error: response=error
+        with response:
+            result=json.load(response)
+            assert response.status==status,(response.status,status,result)
+            return result
+    upload('player',headers,'location_image',status=403)
+    upload('platform',headers,'location_image',status=404)
+    upload('master',headers,'species_sprite',status=422)
+    upload('master',headers,'location_image',data=b'not an image',status=400)
+    asset=upload('master',headers,'location_image')['asset']
+    assert 'storagePath' not in asset and asset['assetType']=='location_image'
+    assert sql(f"SELECT CONCAT(campaign_id,':',scope_kind) FROM media_assets WHERE id={asset['id']}")=='master:campaign'
+    req(asset['url'][4:],status=404,extra_headers=headers)
+    req(asset['url'][4:],actor='other',status=404,extra_headers=bheaders)
+    assert req(asset['url'][4:],actor='master',extra_headers=headers)[1]==PNG
+    location=req('/admin/locations',{'name':'CAM upload fixture','mapImageUrl':asset['url']},actor='master',extra_headers=headers)[1]['id']
+    assert req(asset['url'][4:],extra_headers=headers)[1]==PNG
+    req('/admin/locations/'+str(location),{'isSecret':True},actor='master',method='PUT',extra_headers=headers)
+    req(asset['url'][4:],status=404,extra_headers=headers)
+    docasset=upload('master',headers,'archive_doc')['asset']
+    assert docasset['url'] is None and 'storagePath' not in docasset
+    req('/media/asset/'+str(docasset['id']),actor='master',status=404,extra_headers=headers)
+    document=req('/admin/archive',{'title':'CAM uploaded document','category':'image','assetId':docasset['id']},actor='master',status=201,extra_headers=headers)[1]['id']
+    assert req('/media/admin/archive/'+str(document),actor='master',extra_headers=headers)[1]==PNG
+    req('/media/admin/archive/'+str(document),actor='master-b',status=404,extra_headers=bheaders)
+    print('CAM-D7-E4: scoped multipart location and ARCHIVE upload, private bytes and foreign denial PASS',flush=True)
     req('/com/messages',{'recipientTrainerId':2,'message':'fixture'},status=400,extra_headers=headers)
     sql("UPDATE campaign_memberships SET status='revoked',revision=revision+1 WHERE campaign_id='master' AND campaign_role='trainer'")
     req('/auth/me',status=404,extra_headers=headers)

@@ -5,25 +5,32 @@ declare(strict_types=1);
  * Gestione upload e streaming sicuro dei media locali su Cloudways (fuori da public_html/dist).
  */
 
-function pokelar_handle_media_upload(PDO $pdo, array $cfg, array $actor, string $forcedAssetType = ''): array
+function pokelar_handle_media_upload(PDO $pdo, array $cfg, array $actor, string $forcedAssetType = '',?string $scope=null,?string &$writtenPath=null): array
 {
+    if($scope!==null&&!$pdo->inTransaction())throw new LogicException('Scoped upload requires transaction');
+    $fail=static function(int $status,string $error)use($scope):never{
+        if($scope!==null)throw new DomainException($error,$status);
+        pokelar_json($status,['ok'=>false,'error'=>$error]);
+    };
     if (!isset($_FILES['file']) || !is_array($_FILES['file'])) {
-        pokelar_json(400, ['ok' => false, 'error' => 'Nessun file inviato nel campo multipart "file".']);
+        $fail(400,'Nessun file inviato nel campo multipart "file".');
     }
 
     $file = $_FILES['file'];
     $errCode = (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE);
     if ($errCode !== UPLOAD_ERR_OK) {
-        pokelar_json(400, ['ok' => false, 'error' => 'Errore durante il caricamento del file (codice ' . $errCode . ').']);
+        $fail(400,'Errore durante il caricamento del file (codice ' . $errCode . ').');
     }
 
     $tmpName = (string) ($file['tmp_name'] ?? '');
     if ($tmpName === '' || !is_uploaded_file($tmpName)) {
-        pokelar_json(400, ['ok' => false, 'error' => 'File temporaneo non valido.']);
+        $fail(400,'File temporaneo non valido.');
     }
 
     $sizeBytes = (int) ($file['size'] ?? 0);
     $assetType = $forcedAssetType !== '' ? $forcedAssetType : trim((string) ($_POST['assetType'] ?? 'general'));
+    if($scope!==null&&!in_array($assetType,['location_image','archive_doc'],true))
+        $fail(422,'Tipo di immagine non ancora disponibile nella campagna.');
     $allowedTypes = ['trainer_avatar', 'item_icon', 'species_sprite', 'location_image', 'archive_doc', 'screensaver', 'general'];
     if (!in_array($assetType, $allowedTypes, true)) {
         $assetType = 'general';
@@ -31,7 +38,7 @@ function pokelar_handle_media_upload(PDO $pdo, array $cfg, array $actor, string 
 
     $maxBytes = $assetType === 'archive_doc' ? 12 * 1024 * 1024 : 5 * 1024 * 1024;
     if ($sizeBytes <= 0 || $sizeBytes > $maxBytes) {
-        pokelar_json(400, ['ok' => false, 'error' => 'Dimensione file fuori limite (max ' . round($maxBytes / (1024 * 1024)) . ' MB).']);
+        $fail(400,'Dimensione file fuori limite (max ' . round($maxBytes / (1024 * 1024)) . ' MB).');
     }
 
     $finfo = new finfo(FILEINFO_MIME_TYPE);
@@ -50,10 +57,7 @@ function pokelar_handle_media_upload(PDO $pdo, array $cfg, array $actor, string 
 
     $allowedMimeMap = $assetType === 'archive_doc' ? array_merge($imageMap, $docMap) : $imageMap;
     if (!isset($allowedMimeMap[$mime])) {
-        pokelar_json(400, [
-            'ok' => false,
-            'error' => 'Formato file non consentito (' . $mime . '). Sono accettati solo PNG, JPG, WEBP, GIF' . ($assetType === 'archive_doc' ? ', PDF e TXT.' : '.'),
-        ]);
+        $fail(400,'Formato file non consentito (' . $mime . '). Sono accettati solo PNG, JPG, WEBP, GIF' . ($assetType === 'archive_doc' ? ', PDF e TXT.' : '.'));
     }
 
     $ext = $allowedMimeMap[$mime];
@@ -68,19 +72,24 @@ function pokelar_handle_media_upload(PDO $pdo, array $cfg, array $actor, string 
     };
 
     $dir = pokelar_ensure_uploads_dir($cfg, $subdir);
-    $uniqueName = date('Ymd_His') . '_' . bin2hex(random_bytes(8)) . '.' . $ext;
-    $destPath = $dir . '/' . $uniqueName;
-    if (!move_uploaded_file($tmpName, $destPath)) {
-        pokelar_json(500, ['ok' => false, 'error' => 'Impossibile salvare il file nella cartella uploads del server.']);
+    if($scope!==null){
+        $base=realpath($cfg['UPLOADS_DIR']);$target=realpath($dir);
+        if($base===false||$target!==$base.DIRECTORY_SEPARATOR.$subdir||is_link($dir))$fail(500,'Cartella upload non valida.');
     }
+    $uniqueName = date('Ymd_His') . '_' . bin2hex(random_bytes(16)) . '.' . $ext;
+    $destPath = $dir . '/' . $uniqueName;
+    if (file_exists($destPath)||!move_uploaded_file($tmpName, $destPath)) {
+        $fail(500,'Impossibile salvare il file nella cartella uploads del server.');
+    }
+    $writtenPath=$destPath;
     @chmod($destPath, 0640);
 
     $relPath = $subdir . '/' . $uniqueName;
     $origName = substr(basename((string) ($file['name'] ?? $uniqueName)), 0, 250);
 
     $ins = $pdo->prepare(
-        'INSERT INTO media_assets (asset_type, original_filename, mime_type, size_bytes, storage_path, uploaded_by_email)
-         VALUES (?, ?, ?, ?, ?, ?)'
+        'INSERT INTO media_assets (asset_type, original_filename, mime_type, size_bytes, storage_path, uploaded_by_email'.
+        ($scope!==null?',campaign_id,scope_kind':'').') VALUES (?, ?, ?, ?, ?, ?'.($scope!==null?",?,'campaign'":'').')'
     );
     try {
         $ins->execute([
@@ -90,9 +99,10 @@ function pokelar_handle_media_upload(PDO $pdo, array $cfg, array $actor, string 
         $sizeBytes,
         $relPath,
         $actor['email'] ?? null,
+        ...($scope!==null?[$scope]:[]),
         ]);
     } catch (Throwable $error) {
-        unlink($destPath);
+        unlink($destPath);$writtenPath=null;
         throw $error;
     }
     $assetId = (int) $pdo->lastInsertId();
@@ -102,7 +112,7 @@ function pokelar_handle_media_upload(PDO $pdo, array $cfg, array $actor, string 
         'filename' => $origName,
         'mime' => $mime,
         'sizeBytes' => $sizeBytes,
-    ]);
+    ],$scope!==null,$scope);
 
     return [
         'id' => $assetId,

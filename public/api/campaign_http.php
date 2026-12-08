@@ -147,6 +147,30 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
             'status'=>$r['status'],'lifecycleRevision'=>(string)$r['lifecycle_revision']],$rows);
         pokelar_json(200,['ok'=>true,'campaigns'=>$campaigns]);
     }
+    if($method==='POST'&&$route==='/admin/upload'){
+        $writtenPath=null;
+        try{
+            $asset=pokelar_cam_http_read($pdo,$claims,'master_write',function($ctx)use($pdo,$cfg,$claims,&$writtenPath){
+                return pokelar_handle_media_upload($pdo,$cfg,['id'=>$ctx['userId'],'email'=>$claims['email'],'role'=>$ctx['role']],
+                    '',$ctx['campaignId'],$writtenPath);
+            });
+        }catch(Throwable $e){
+            // A failed transaction must not leave new bytes reachable. Keep
+            // any ambiguous committed record intact; orphan cleanup is offline.
+            if($writtenPath!==null){
+                $relative=basename(dirname($writtenPath)).'/'.basename($writtenPath);
+                try{$q=$pdo->prepare('SELECT 1 FROM media_assets WHERE BINARY storage_path=? LIMIT 1');$q->execute([$relative]);
+                    if($q->fetchColumn()===false&&is_file($writtenPath))unlink($writtenPath);
+                }catch(Throwable $ignored){error_log('Scoped upload cleanup requires offline review');}
+            }
+            if($e instanceof DomainException)pokelar_json(in_array($e->getCode(),[400,422,500],true)?$e->getCode():422,['ok'=>false,'error'=>$e->getMessage()]);
+            throw $e;
+        }
+        // Never send the physical storage path to a scoped client.
+        unset($asset['storagePath']);
+        if($asset['assetType']==='archive_doc')$asset['url']=null;
+        pokelar_json(200,['ok'=>true,'asset'=>$asset]);
+    }
     if($cap=pokelar_cam_master_match($method,$route)){
         $body=in_array($method,['POST','PUT'],true)?pokelar_read_json_body():[];
         try{[$status,$r]=pokelar_cam_http_read($pdo,$claims,$cap,fn($ctx)=>pokelar_cam_master_service($pdo,$ctx,
