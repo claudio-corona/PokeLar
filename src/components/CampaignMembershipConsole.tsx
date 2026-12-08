@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
-import {CampaignSessionClient} from '../services/campaignSession';
+import type {BoundCampaignClient} from '../services/campaignSession';
 import {silphAction,silphSecondary} from './silphTheme';
 
 type Member={userId:string;email:string;displayName:string|null;role:'master'|'trainer';status:string;revision:string;trainerId:string|null};
@@ -7,7 +7,7 @@ type Peer={id:number;name:string;trainerType:string};
 
 // Membership is local. No global user directory, platform role editor or
 // destructive account operations. Parent key includes account/scope/revision.
-export default function CampaignMembershipConsole({client,readOnly}:{client:CampaignSessionClient;readOnly:boolean}){
+export default function CampaignMembershipConsole({client,readOnly}:{client:BoundCampaignClient;readOnly:boolean}){
   const [members,setMembers]=useState<Member[]>([]),[peers,setPeers]=useState<Peer[]>([]);
   const [selected,setSelected]=useState(''),[pg,setPg]=useState(''),[email,setEmail]=useState('');
   const [error,setError]=useState(''),[busy,setBusy]=useState(false),[loaded,setLoaded]=useState(false);

@@ -1324,7 +1324,20 @@ def run(tmp, stack):
     assert detail['counts']['campaign_memberships']==1 and 'PURGE_DB_STORAGE_GATE' in detail['blockers']
     req('/platform/campaigns/'+fresh+'/delete',{},actor='platform',status=503)
     assert sql(f"SELECT COUNT(*) FROM campaign_config WHERE id='{fresh}'")=='1'
-    print('CAM-E8/E9: empty campaign creation, late Master appointment, impact inspection, no purge and isolation PASS',flush=True)
+    # D7 client integration: a freshly created root can actually host a
+    # character, a Pokemon and an independent player membership.
+    fresh_pg=req('/admin/trainers',{'name':'New campaign PG','trnrCode':'TRNR-FRESH-CAM','rank':'Starter'},actor='master',status=201,extra_headers=fh)[1]['trainerId']
+    fresh_pokemon=req('/admin/trainers/'+str(fresh_pg)+'/pokemon',{'name':'New campaign Pokemon','rank':'Starter','speciesId':90001,'isReserve':True},actor='master',status=201,extra_headers=fh)[1]['pokemon']['dbId']
+    assert [int(t['id']) for t in req('/admin/trainers',actor='master',extra_headers=fh)[1]['trainers']]==[fresh_pg]
+    req('/admin/trainers/'+str(fresh_pg),actor='master',status=404,extra_headers=headers)
+    req('/admin/pokemon/'+str(fresh_pokemon),actor='master',status=404,extra_headers=headers)
+    coid=sql("SELECT id FROM app_users WHERE email='co@fixture.test'")
+    req('/admin/users',{'userId':coid,'trainerId':str(fresh_pg),'status':'active','expectedMembershipRevision':None},actor='master',extra_headers=fh)
+    fresh_bundle=req('/trainers/me',actor='co',extra_headers=fh)[1]['trainer']
+    assert fresh_bundle['trainerId']==fresh_pg and [p['dbId'] for p in fresh_bundle['members']]==[fresh_pokemon]
+    assert fresh_bundle['borsaItems']==[]
+    assert req('/trainers/me',actor='co',extra_headers=headers)[1]['trainer']['trainerId']==1
+    print('CAM-E8/E9/D7: empty campaign setup, independent roster and co-control, impact inspection and isolation PASS',flush=True)
     req('/com/messages',{'recipientTrainerId':2,'message':'fixture'},status=400,extra_headers=headers)
     sql("UPDATE campaign_memberships SET status='revoked',revision=revision+1 WHERE campaign_id='master' AND campaign_role='trainer'")
     req('/auth/me',status=404,extra_headers=headers)

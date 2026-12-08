@@ -2,7 +2,12 @@ import {CampaignRequestContext, StaleCampaignResponse, type CampaignMembership} 
 
 export type Membership = CampaignMembership & {name:string};
 export type CampaignSession = {sessionKind:'campaign';account:{id:string;email:string;displayName:string};platformRole:'admin'|'standard';campaigns:Membership[];selectedCampaignId:string|null};
-export type SessionState = {session:CampaignSession|null;selected:Membership|null};
+export type SessionState = {session:CampaignSession|null;selected:Membership|null;selectionEpoch:number};
+export interface BoundCampaignClient {
+  scoped<T>(path:string,method?:string,body?:unknown):Promise<T>;
+  media(path:string):Promise<string>;
+  releaseMedia(url:string):void;
+}
 export class CampaignSessionError extends Error {
   constructor(public readonly status:number,public readonly code:string,message:string){super(message);}
 }
@@ -26,17 +31,18 @@ export class CampaignSessionClient {
   private session:CampaignSession|null=null;
   private selected:Membership|null=null;
   private authEpoch=0;
+  private selectionEpoch=0;
   private refreshEpoch=0;
   private readonly context=new CampaignRequestContext();
   private readonly platformReads=new Set<AbortController>();
   private listeners=new Set<(state:SessionState)=>void>();
   private blobs=new Set<string>();
   constructor(private readonly request:typeof fetch=(input,init)=>globalThis.fetch(input,init)){}
-  snapshot():SessionState{return {session:this.session,selected:this.selected};}
+  snapshot():SessionState{return {session:this.session,selected:this.selected,selectionEpoch:this.selectionEpoch};}
   subscribe(fn:(state:SessionState)=>void){this.listeners.add(fn);return ()=>{this.listeners.delete(fn);};}
   private emit(){for(const fn of this.listeners)fn(this.snapshot());}
   private clearBlobs(){for(const b of this.blobs)URL.revokeObjectURL(b);this.blobs.clear();}
-  private setSelected(m:Membership|null){this.clearBlobs();this.context.select(m);this.selected=m;this.emit();}
+  private setSelected(m:Membership|null){++this.selectionEpoch;this.clearBlobs();this.context.select(m);this.selected=m;this.emit();}
   private clearPlatformReads(){for(const read of this.platformReads)read.abort();this.platformReads.clear();}
   logout(){this.clearPlatformReads();++this.authEpoch;++this.refreshEpoch;this.token=null;this.session=null;this.setSelected(null);}
   private async json(path:string,headers:Record<string,string>,method='GET',body?:unknown,signal?:AbortSignal):Promise<any>{
@@ -80,6 +86,17 @@ export class CampaignSessionClient {
       }
       throw e;
     }
+  }
+  // Bind a mounted workspace to its original selection. A delayed handler
+  // from an unmounted screen must never start a request in the new campaign,
+  // even when the user has left and returned to the same campaign/revision.
+  bindSelection(epoch:number):BoundCampaignClient{
+    const assert=()=>{if(epoch!==this.selectionEpoch||!this.selected||!this.token)throw new StaleCampaignResponse(false);};
+    return {
+      scoped:async <T>(path:string,method='GET',body?:unknown)=>{assert();return this.scoped<T>(path,method,body);},
+      media:async(path:string)=>{assert();return this.media(path);},
+      releaseMedia:(url:string)=>this.releaseMedia(url),
+    };
   }
   async scoped<T>(path:string,method='GET',body?:unknown):Promise<T>{
     if(!/^\/api\/(?!auth\/|platform\/)[a-zA-Z0-9_/?=&.%:-]+$/.test(path)||path.includes('..')||path.includes('%'))throw new Error('Rotta di campagna non valida.');

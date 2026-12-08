@@ -4,6 +4,7 @@ import {requestGsiAccessToken} from '../services/googleAuth';
 import {silphAction,silphSecondary} from './silphTheme';
 import PlatformCampaignConsole from './PlatformCampaignConsole';
 import CampaignMembershipConsole from './CampaignMembershipConsole';
+import CampaignRosterWorkspace from './CampaignRosterWorkspace';
 
 // Isolated preview shell. It deliberately never mounts legacy App, its
 // caches, polling or unconverted trainer bundle. No new design system.
@@ -14,13 +15,15 @@ export default function CampaignPreview(){
   const [directory,setDirectory]=useState<{key:string;peers:{id:number;name:string}[]}|null>(null);
   useEffect(()=>client.subscribe(setState),[client]);
   const id=state.selected?.campaignId,rev=state.selected?.revision;
-  const key=state.selected&&state.session?state.session.account.id+':'+id+':'+rev:null;
+  const key=state.selected&&state.session?state.session.account.id+':'+id+':'+rev+':'+state.selectionEpoch:null;
+  const scoped=useMemo(()=>client.bindSelection(state.selectionEpoch),[client,state.selectionEpoch]);
+  const [rosterRevision,setRosterRevision]=useState(0);
   const peers=key&&directory?.key===key?directory.peers:[];
   useEffect(()=>{
     let live=true;setDirectory(null);
-    if(key)void client.scoped<{peers:{id:number;name:string}[]}>('/api/trainers/peers').then(v=>{if(live)setDirectory({key,peers:v.peers});}).catch(e=>{if(live&&e.name!=='StaleCampaignResponse')setError(String(e));});
+    if(key)void scoped.scoped<{peers:{id:number;name:string}[]}>('/api/trainers/peers').then(v=>{if(live)setDirectory({key,peers:v.peers});}).catch(e=>{if(live&&e.name!=='StaleCampaignResponse')setError(String(e));});
     return()=>{live=false;};
-  },[client,key]);
+  },[scoped,key,rosterRevision]);
   useEffect(()=>{
     if(!state.session)return;
     const timer=window.setInterval(()=>{void client.refresh().catch(()=>{});},15000);
@@ -30,7 +33,7 @@ export default function CampaignPreview(){
   return <main className="min-h-screen bg-slate-950 text-slate-100 p-4 font-mono">
     <section className="silph-container mx-auto max-w-xl space-y-3">
       <h1 className="silph-titolo-container">PokéLar · Accesso campagna</h1>
-      <p className="text-xs text-slate-400">Collaudo privato · funzionalità di gioco non ancora attive.</p>
+      <p className="text-xs text-slate-400">Collaudo privato · schede e gestione campagna disponibili, funzionalità di gioco complete non ancora attive.</p>
       {error&&<p role="alert" className="text-sm text-rose-300">{error}</p>}
       {!state.session?<button className={silphAction} disabled={busy} onClick={()=>void run(()=>client.login(async()=>(await requestGsiAccessToken({prompt:'select_account'})).accessToken))}>Accedi con Google</button>:<>
         <p className="text-sm break-words">{state.session.account.displayName} · {state.session.account.email}</p>
@@ -45,7 +48,8 @@ export default function CampaignPreview(){
           {state.session.campaigns.length>1&&<button className="silph-tasto-menu" onClick={()=>{setDirectory(null);setError('');client.select(null);}}>Cambia campagna</button>}
           <h3 className="text-xs text-slate-400">Directory di campagna (anteprima)</h3>
           <ul className="space-y-1">{peers.map(p=><li key={p.id} className="text-sm break-words">{p.name}</li>)}</ul>
-          {state.selected.role==='master'&&key&&<CampaignMembershipConsole key={key} client={client} readOnly={state.selected.status==='archived'}/>}
+          {key&&<CampaignRosterWorkspace key={key} client={scoped} membership={state.selected} onRosterChanged={()=>setRosterRevision(v=>v+1)}/>}
+          {state.selected.role==='master'&&key&&<CampaignMembershipConsole key={key+':'+rosterRevision} client={scoped} readOnly={state.selected.status==='archived'}/>}
         </div>:state.session.campaigns.length===0?<p className="text-sm">Nessuna campagna accessibile. Contatta il Master per l'assegnazione.</p>:<div className="space-y-2">
           <h2 className="silph-titolo-container">Seleziona campagna</h2>
           {state.session.campaigns.map(m=><button key={m.campaignId} className="silph-tasto-menu w-full text-left break-words" onClick={()=>{setError('');client.select(m.campaignId);}}>{m.name} · {m.role==='master'?'Master':'Giocatore'}{m.status==='archived'?' · Sola lettura':''}</button>)}
