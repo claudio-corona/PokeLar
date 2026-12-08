@@ -4,6 +4,7 @@ private socket only, logical dumps and storage manifests. No production config.
 import contextlib
 import hashlib
 import os
+import re
 from pathlib import Path
 import shutil
 import signal
@@ -151,9 +152,15 @@ def run(tmp,stack):
     upgraded_counts=counts(UPGRADE)
     # Fresh install follows the same feature migrations plus CAM-B helper.
     create(FRESH)
-    sql(FRESH,(ROOT/'database/full_install.sql').read_text())
+    # full_install includes legacy account and narrative seed: execute only table DDL.
+    full=(ROOT/'database/full_install.sql').read_text()
+    ddl=re.findall(r'^CREATE TABLE IF NOT EXISTS\s+`?\w+`?\s*\([\s\S]*?^\)\s*ENGINE=[^;\n]+;',full,re.M|re.I)
+    assert len(ddl)==35 and not any(re.search(r'^\s*(INSERT|REPLACE|UPDATE|DELETE|DROP|USE)\s',d,re.M|re.I) for d in ddl)
+    sql(FRESH,'\n'.join(ddl))
     for p in migrations:sql(FRESH,p.read_text())
     sp.run([php,str(ROOT/'tests/cam_foundation.php'),str(sock),FRESH],env=env,check=True)
+    # CAM-C candidate: exercise mapping and one-time bootstrap exclusively on synthetic fresh fixture.
+    sp.run([php,str(ROOT/'tests/cam_backfill.php'),str(sock),FRESH],env=env,check=True)
     # Backup the migrated database and media as a pair during quiescence.
     upgraded=dump(UPGRADE)
     (tmp/'upgraded.sql').write_bytes(upgraded)
