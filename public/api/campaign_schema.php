@@ -100,6 +100,10 @@ function pokelar_cam_schema_install(PDO $pdo): array {
         $type="enum('$kind','campaign','quarantine')";
         pokelar_cam_schema_add($pdo,$table,'scope_kind',"ENUM('$kind','campaign','quarantine') CHARACTER SET utf8mb4 COLLATE $coll NULL DEFAULT NULL",$type,true,$coll,$applied);
     }
+    // Receipts inherit scope from the trainer. Historical rows are not assigned a guessed actor.
+    if(strtolower((string)pokelar_cam_schema_table($pdo,'item_use_receipts'))!=='innodb')
+        throw new RuntimeException('CAM receipt prerequisite missing');
+    pokelar_cam_schema_add($pdo,'item_use_receipts','cam_actor_user_id','BIGINT UNSIGNED NULL DEFAULT NULL','bigint unsigned',true,null,$applied);
     // Preserve legacy global slug/code/singleton keys until coordinated cutover.
     // Nullable namespace is deliberately not authoritative yet; CAM-C classifies,
     // CAM-D closes nullability/uniqueness before enabling alternate campaigns.

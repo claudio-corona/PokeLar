@@ -935,9 +935,9 @@ function pokelar_inventory_reserved(PDO $pdo, int $inventoryId, int $exceptPokem
     return (int)$query->fetchColumn();
 }
 
-function pokelar_inventory_require_free(PDO $pdo, array $item, int $quantity = 1): void
+function pokelar_inventory_require_free(PDO $pdo, array $item, int $quantity = 1,?string $scope=null): void
 {
-    if ((int)$item['quantity'] - pokelar_inventory_reserved($pdo,(int)$item['id']) < $quantity) {
+    if ((int)$item['quantity'] - pokelar_inventory_reserved($pdo,(int)$item['id'],0,$scope) < $quantity) {
         throw new DomainException('Quantità libera insufficiente: gli esemplari assegnati ai Pokémon restano equipaggiati.',409);
     }
 }

@@ -67,12 +67,29 @@ function pokelar_potion_wound_treatment(int $missing,int $lethal,int $locked,int
     return ['normal'=>$normal,'lethal'=>$treatedLethal];
 }
 
-function pokelar_record_potion_stabilization(PDO $pdo,int $pokemon,?int $hour,?array $treatment,?int $untreatedLethal=null): void
+function pokelar_record_potion_stabilization(PDO $pdo,int $pokemon,?int $hour,?array $treatment,?int $untreatedLethal=null,?string $scope=null): void
 {
     $data = json_encode(['campaignHour'=>$hour,'treatment'=>$treatment,'untreatedLethal'=>$untreatedLethal],JSON_THROW_ON_ERROR);
     $pdo->prepare("UPDATE trainer_pokemon SET battle_profile_json=JSON_SET(
-        COALESCE(battle_profile_json,'{}'),'$.potionStabilization',JSON_EXTRACT(?,'$')) WHERE id=?")
-        ->execute([$data,$pokemon]);
+        COALESCE(battle_profile_json,'{}'),'$.potionStabilization',JSON_EXTRACT(?,'
+}
+
+function pokelar_clear_potion_stabilization(PDO $pdo,int $pokemon,?string $scope=null): void
+{
+    $pdo->prepare("UPDATE trainer_pokemon SET battle_profile_json=JSON_REMOVE(battle_profile_json,'$.potionStabilization')
+        WHERE id=? AND JSON_CONTAINS_PATH(battle_profile_json,'one','$.potionStabilization')".($scope!==null?' AND campaign_id=?':''))
+        ->execute([$pokemon,...($scope!==null?[$scope]:[])]);
+}
+
+function pokelar_battle_form_restore_hp(PDO $pdo,array $previous,array $form): int
+{
+    if (pokelar_campaign_heal_block($pdo,$previous['dbId']) === null) return $form['hpMax'];
+    // Keep the new maximum, but preserve missing HP while recovery is blocked.
+    return $previous['hpCurrent'] > 0
+        ? max(1,$form['hpMax']-max(0,$previous['hpMax']-$previous['hpCurrent'])) : 0;
+}
+)) WHERE id=?".($scope!==null?' AND campaign_id=?':''))
+        ->execute([$data,$pokemon,...($scope!==null?[$scope]:[])]);
 }
 
 function pokelar_clear_potion_stabilization(PDO $pdo,int $pokemon): void

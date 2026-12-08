@@ -30,7 +30,7 @@ function pokelar_item_outside_only(string $name, string $category): bool
         in_array(pokelar_slug($category), ['sweets','dessert','desserts','dolci','energy-drinks','bevande-energetiche'],true);
 }
 
-function pokelar_spend_potion(PDO $pdo, array $row, int $count, int $capacity): void
+function pokelar_spend_potion(PDO $pdo, array $row, int $count, int $capacity,?string $scope=null): void
 {
     $quantity = (int) $row['quantity'];
     $units = json_decode($row['units_json'] ?: '[]', true, 512, JSON_THROW_ON_ERROR);
@@ -56,8 +56,10 @@ function pokelar_spend_potion(PDO $pdo, array $row, int $count, int $capacity): 
         $quantity -= intdiv($used,$capacity);
         $used %= $capacity;
     }
+    if($scope!==null&&$quantity<pokelar_inventory_reserved($pdo,(int)$row['id'],0,$scope))
+        throw new DomainException('Le dosi consumerebbero uno strumento equipaggiato.');
     if ($quantity === 0) {
-        $pdo->prepare('UPDATE trainer_pokemon SET held_inventory_id=NULL,held_item_id=NULL,held_item_name=NULL WHERE trainer_id=? AND held_inventory_id=?')->execute([$row['trainer_id'],$row['id']]);
+        $pdo->prepare('UPDATE trainer_pokemon SET held_inventory_id=NULL,held_item_id=NULL,held_item_name=NULL WHERE trainer_id=? AND held_inventory_id=?'.($scope!==null?' AND campaign_id=?':''))->execute([$row['trainer_id'],$row['id'],...($scope!==null?[$scope]:[])]);
         $pdo->prepare('DELETE FROM trainer_inventory WHERE id=?')->execute([$row['id']]);
     } else {
         $pdo->prepare('UPDATE trainer_inventory SET quantity=?,max_uses=?,used_count=?,units_json=? WHERE id=?')
@@ -67,9 +69,10 @@ function pokelar_spend_potion(PDO $pdo, array $row, int $count, int $capacity): 
 
 function pokelar_use_medicine(PDO $pdo, array $stock, array $medicine, array $row, bool $pokemon, int $count, bool $manual, ?string $request = null, ?array $clock = null): array
 {
+    $scope=$row['campaign_id']??null;
     $full = $medicine['kind'] === 'full';
-    $hour = $full ? pokelar_campaign_require_healing_day($clock ?? pokelar_campaign_lock($pdo)) : null;
-    $blocked = $pokemon ? pokelar_campaign_heal_block($pdo,(int)$row['id']) : null;
+    $hour = $full ? pokelar_campaign_require_healing_day($clock ?? pokelar_campaign_lock($pdo,$scope)) : null;
+    $blocked = $pokemon ? pokelar_campaign_heal_block($pdo,(int)$row['id'],$scope) : null;
     $rule = pokelar_battle_healing_rule($stock['item_name']);
     if ($blocked !== null && ($medicine['kind'] === 'potion' || $full && empty($rule['conditions']))) {
         throw new DomainException(pokelar_campaign_heal_block_message($blocked));
@@ -77,25 +80,25 @@ function pokelar_use_medicine(PDO $pdo, array $stock, array $medicine, array $ro
     if ((int) $stock['quantity'] < 1) throw new DomainException('Strumento esaurito.');
     if ($medicine['kind'] === 'potion') {
         if ($pokemon && (int)$row['hp_current'] === 0) {
-            $locked = pokelar_battle_locked_wounds($pdo,(int)$row['id']);
+            $locked = pokelar_battle_locked_wounds($pdo,(int)$row['id'],null,$scope);
             $effective = pokelar_campaign_project($pdo,$row,true);
-            $derived = pokelar_pokemon_derived($effective,pokelar_progression_species($pdo,(int)$row['species_id']),pokelar_defense_mode($pdo));
+            $derived = pokelar_pokemon_derived($effective,pokelar_progression_species($pdo,(int)$row['species_id']),pokelar_defense_mode($pdo,$scope));
             if ($count > 2*max(0,$derived['maxHp']-$locked)) throw new DomainException('Adegua le dosi alle ferite curabili.');
-            pokelar_spend_potion($pdo,$stock,$count,$medicine['capacity']);
+            pokelar_spend_potion($pdo,$stock,$count,$medicine['capacity'],$scope);
             $prior = pokelar_json_decode_array($row['battle_profile_json'] ?? null)['potionStabilization'] ?? [];
-            pokelar_record_potion_stabilization($pdo,(int)$row['id'],pokelar_battle_campaign_hour($pdo),
-                $prior['treatment'] ?? null,$prior['untreatedLethal'] ?? null);
+            pokelar_record_potion_stabilization($pdo,(int)$row['id'],pokelar_battle_campaign_hour($pdo,$scope),
+                $prior['treatment'] ?? null,$prior['untreatedLethal'] ?? null,$scope);
             return ['Ferite stabilizzate – il Pokémon rimane svenuto.',
                 'Il Master registra il trattamento delle ferite non rappresentate sulla scheda.'];
         }
         if (!$manual && (int)$row['hp_current'] <= 0) throw new DomainException('Una pozione non risveglia un bersaglio svenuto.');
         if ($pokemon && !$manual) {
             $effective=pokelar_campaign_project($pdo,$row,true);
-            $derived=pokelar_pokemon_derived($effective,pokelar_progression_species($pdo,(int)$row['species_id']),pokelar_defense_mode($pdo));
-            $locked=pokelar_battle_locked_wounds($pdo,(int)$row['id']);
+            $derived=pokelar_pokemon_derived($effective,pokelar_progression_species($pdo,(int)$row['species_id']),pokelar_defense_mode($pdo,$scope));
+            $locked=pokelar_battle_locked_wounds($pdo,(int)$row['id'],null,$scope);
             if ($locked && $count>max(0,$derived['maxHp']-(int)$row['hp_current']-$locked)) throw new DomainException('Adegua la dose ai PS curabili.');
         }
-        pokelar_spend_potion($pdo,$stock,$count,$medicine['capacity']);
+        pokelar_spend_potion($pdo,$stock,$count,$medicine['capacity'],$scope);
         if ($manual) return ["$count unità consumate. Il Master registra la cura delle ferite sulla scheda."];
         $effects = [['type'=>'healing','amount'=>$count]];
     } else {
@@ -111,7 +114,7 @@ function pokelar_use_medicine(PDO $pdo, array $stock, array $medicine, array $ro
     $changes = pokelar_apply_item_effects($pdo,['effects'=>$effects],$row,$pokemon);
     if ($full) {
         $expiry = pokelar_campaign_record_heal_block($pdo,(int)$stock['trainer_id'],(int)$row['id'],$stock,
-            $request ?? bin2hex(random_bytes(16)),$hour);
+            $request ?? bin2hex(random_bytes(16)),$hour,$scope);
         $changes[] = pokelar_campaign_heal_block_message($expiry);
     }
     elseif (isset($medicine['note'])) $changes[] = $medicine['note'];

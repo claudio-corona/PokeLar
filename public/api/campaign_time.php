@@ -311,15 +311,19 @@ function pokelar_campaign_require_healing_day(?array $clock): int
     return (int)$clock['campaign_hour'];
 }
 
-function pokelar_campaign_record_heal_block(PDO $pdo,int $trainer,int $pokemon,array $item,string $request,int $hour): int
+function pokelar_campaign_record_heal_block(PDO $pdo,int $trainer,int $pokemon,array $item,string $request,int $hour,?string $scope=null): int
 {
-    $existing = pokelar_campaign_heal_block($pdo,$pokemon);
+    if($scope!==null){
+        $r=pokelar_campaign_target($pdo,['trainer_id'=>$trainer,'pokemon_id'=>$pokemon,'campaign_id'=>$scope],$scope);
+        if(!$r||(int)$r['trainer_id']!==$trainer)throw new DomainException('Bersaglio non disponibile.');
+    }
+    $existing = pokelar_campaign_heal_block($pdo,$pokemon,$scope);
     if ($existing !== null) return $existing;
     $expiry = (intdiv($hour,24)+1)*24;
     $pdo->prepare("INSERT INTO campaign_item_effects
-        (trainer_id,request_id,effect_index,pokemon_id,item_id,item_name,effect_json,used_hour,activate_hour,expire_hour,state,processed_hour)
-        VALUES (?,?,0,?,?,?,?,?,?,?,'active',?)")
+        (trainer_id,request_id,effect_index,pokemon_id,item_id,item_name,effect_json,used_hour,activate_hour,expire_hour,state,processed_hour".($scope!==null?',campaign_id':'').")
+        VALUES (?,?,0,?,?,?,?,?,?,?,'active',?".($scope!==null?',?':'').")")
         ->execute([$trainer,$request,$pokemon,$item['item_id'],$item['item_name'],
-            json_encode(['type'=>'healingBlock'],JSON_THROW_ON_ERROR),$hour,$hour,$expiry,$hour]);
+            json_encode(['type'=>'healingBlock'],JSON_THROW_ON_ERROR),$hour,$hour,$expiry,$hour,...($scope!==null?[$scope]:[])]);
     return $expiry;
 }

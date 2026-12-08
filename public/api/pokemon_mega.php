@@ -191,16 +191,16 @@ function pokelar_mega_device_save(PDO $pdo,array &$state,int $trainer,mixed $inv
     $state['megaDevice'] = $inventory;
 }
 
-function pokelar_catalog_mega_equipment(PDO $pdo,?int $id,string $name=''): bool
+function pokelar_catalog_mega_equipment(PDO $pdo,?int $id,string $name='',?string $scope=null): bool
 {
     if (pokelar_mega_device_name($name)) return true;
     if (!$id && trim($name)==='') return false;
-    $q = $pdo->prepare('SELECT id,name,slug,category FROM items WHERE id=? OR (?<>\'\' AND slug=?)');
+    $q = $pdo->prepare('SELECT id,name,slug,category FROM items i WHERE '.($scope===null?'(id=? OR (?<>\'\' AND slug=?))':'(id=? OR (?<>\'\' AND slug=? AND ?=0)) AND '.pokelar_item_scope_sql('i','?')));
     $slug = $name==='' ? '' : pokelar_slug($name);
-    $q->execute([$id,$slug,$slug]);
+    $q->execute([$id,$slug,$slug,...($scope!==null?[$id??0,$scope]:[])]);
     foreach ($q->fetchAll() as $row) {
         if (pokelar_mega_item_category($row['category']) || pokelar_mega_device_name($row['name']) ||
-            pokelar_mega_device_name($row['slug']) || in_array((int)$row['id'],pokelar_mega_device_ids($pdo),true)) return true;
+            pokelar_mega_device_name($row['slug']) || in_array((int)$row['id'],pokelar_mega_device_ids($pdo,$scope),true)) return true;
     }
     return false;
 }
