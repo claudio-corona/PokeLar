@@ -1183,6 +1183,17 @@ def run(tmp, stack):
     assert 'cam-e2@fixture.test' not in json.dumps(req('/admin/users',actor='master',extra_headers=headers)[1])
     req('/admin/users',status=403,extra_headers=headers)
     req('/admin/users',actor='platform',status=404,extra_headers=headers)
+    # Exact email invitations are pending, not global discovery or activation.
+    invite={'email':'cam-e2@fixture.test','expectedMembershipRevision':None,'trainerId':None,'status':'pending'}
+    req('/admin/users',{**invite,'status':'active','trainerId':'1'},actor='master',status=422,extra_headers=headers)
+    req('/admin/users',invite,status=403,extra_headers=headers)
+    req('/admin/users',{**invite,'email':'missing@fixture.test'},actor='master',status=404,extra_headers=headers)
+    req('/admin/users',invite,actor='master',extra_headers=headers)
+    assert req('/auth/me',actor='e2')[1]['campaigns']==[]
+    req('/admin/users',invite,actor='master',status=409,extra_headers=headers)
+    # Reset synthetic pending row only, so the existing E2 test can still
+    # exercise direct assignment independently.
+    sql(f"DELETE FROM campaign_memberships WHERE campaign_id='master' AND user_id={uid} AND status='pending'")
     grant={'userId':uid,'expectedMembershipRevision':None,'trainerId':'1','status':'active'}
     req('/admin/users',{**grant,'trainerId':'2'},actor='master',status=422,extra_headers=headers)
     req('/admin/users',{**grant,'platformRole':'admin'},actor='master',status=422,extra_headers=headers)

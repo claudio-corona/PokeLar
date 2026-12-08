@@ -3,6 +3,7 @@ import {CampaignSessionClient,type SessionState} from '../services/campaignSessi
 import {requestGsiAccessToken} from '../services/googleAuth';
 import {silphAction,silphSecondary} from './silphTheme';
 import PlatformCampaignConsole from './PlatformCampaignConsole';
+import CampaignMembershipConsole from './CampaignMembershipConsole';
 
 // Isolated preview shell. It deliberately never mounts legacy App, its
 // caches, polling or unconverted trainer bundle. No new design system.
@@ -44,6 +45,7 @@ export default function CampaignPreview(){
           {state.session.campaigns.length>1&&<button className="silph-tasto-menu" onClick={()=>{setDirectory(null);setError('');client.select(null);}}>Cambia campagna</button>}
           <h3 className="text-xs text-slate-400">Directory di campagna (anteprima)</h3>
           <ul className="space-y-1">{peers.map(p=><li key={p.id} className="text-sm break-words">{p.name}</li>)}</ul>
+          {state.selected.role==='master'&&key&&<CampaignMembershipConsole key={key} client={client} readOnly={state.selected.status==='archived'}/>}
         </div>:state.session.campaigns.length===0?<p className="text-sm">Nessuna campagna accessibile. Contatta il Master per l'assegnazione.</p>:<div className="space-y-2">
           <h2 className="silph-titolo-container">Seleziona campagna</h2>
           {state.session.campaigns.map(m=><button key={m.campaignId} className="silph-tasto-menu w-full text-left break-words" onClick={()=>{setError('');client.select(m.campaignId);}}>{m.name} · {m.role==='master'?'Master':'Giocatore'}{m.status==='archived'?' · Sola lettura':''}</button>)}

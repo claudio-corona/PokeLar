@@ -159,8 +159,21 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
     if(($method==='POST'&&$route==='/admin/users')||($method==='PATCH'&&preg_match('~^/admin/users/([1-9][0-9]*)$~D',$route,$m))){
         $body=pokelar_read_json_body();
         $ctx=pokelar_cam_http_read($pdo,$claims,'master_write',static fn($ctx)=>$ctx);
-        pokelar_cam_admin_http_fields($body,$method==='POST'?['userId','expectedMembershipRevision','trainerId','status']:['expectedMembershipRevision','trainerId','status']);
-        $uid=pokelar_cam_admin_http_id($method==='POST'?($body['userId']??null):$m[1]);
+        pokelar_cam_admin_http_fields($body,$method==='POST'?['userId','email','expectedMembershipRevision','trainerId','status']:['expectedMembershipRevision','trainerId','status']);
+        // An explicit email invitation never lists accounts outside the local
+        // membership. Existing identities only; new-account onboarding is gated.
+        if($method==='POST'&&array_key_exists('email',$body)){
+            if(array_key_exists('userId',$body)||!is_string($body['email'])||strlen($body['email'])>191||
+                !filter_var(trim($body['email']),FILTER_VALIDATE_EMAIL)||($body['status']??null)!=='pending'||
+                ($body['trainerId']??null)!==null||!array_key_exists('expectedMembershipRevision',$body)||$body['expectedMembershipRevision']!==null)
+                pokelar_cam_deny(422,'INVITATION_INVALID');
+            $uid=pokelar_cam_http_read($pdo,$claims,'master_write',function($ctx)use($pdo,$body){
+                $q=$pdo->prepare("SELECT id FROM app_users WHERE email=? AND status='active' AND google_sub IS NOT NULL AND google_sub<>''");
+                $q->execute([strtolower(trim($body['email']))]);$id=$q->fetchColumn();
+                if($id===false)pokelar_cam_deny(404,'ACCOUNT_NOT_AVAILABLE');
+                return pokelar_cam_admin_http_id($id);
+            });
+        }else $uid=pokelar_cam_admin_http_id($method==='POST'?($body['userId']??null):$m[1]);
         $trainer=isset($body['trainerId'])?pokelar_cam_admin_http_id($body['trainerId']):null;
         pokelar_cam_set_player($pdo,$claims,$ctx['campaignId'],$ctx['revision'],$uid,
             pokelar_cam_admin_http_revision($body,'expectedMembershipRevision',$method==='POST'),$trainer,pokelar_cam_admin_http_string($body,'status'));
