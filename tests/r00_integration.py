@@ -1337,6 +1337,22 @@ def run(tmp, stack):
     assert fresh_bundle['trainerId']==fresh_pg and [p['dbId'] for p in fresh_bundle['members']]==[fresh_pokemon]
     assert fresh_bundle['borsaItems']==[]
     assert req('/trainers/me',actor='co',extra_headers=headers)[1]['trainer']['trainerId']==1
+    # Platform-only onboarding and diagnostics: no account membership or narrative.
+    inv=req('/platform/users',{'email':'cam-new-invite@fixture.test'},actor='platform')[1]['userId']
+    req('/platform/users',{'email':'cam-new-invite@fixture.test'},actor='platform',status=409)
+    req('/platform/users',{'email':'cam-denied@fixture.test'},actor='master',status=403,extra_headers=headers)
+    assert sql(f"SELECT CONCAT(status,':',platform_role,':',IFNULL(google_sub,'')) FROM app_users WHERE id={inv}")=='pending:standard:'
+    assert sql(f"SELECT COUNT(*) FROM campaign_memberships WHERE user_id={inv}")=='0'
+    st=req('/platform/status',actor='platform')[1]
+    assert st['mode']=='private_preview' and not st['purgeEnabled'] and not st['productionReady']
+    assert all(set(log)=={'action','entity_type','entity_id','created_at'} for log in st['audit'])
+    req('/platform/status',actor='master',status=403,extra_headers=headers)
+    # Catalog metadata: global only and revision-guarded; do not test future battle mechanics.
+    rule=req('/platform/catalog/species/90001',actor='platform')[1]['entry']
+    req('/platform/catalog/species/90001',{'fields':{'notes':'CAM shared metadata fixture'},'expectedModelRevision':rule['modelRevision']},actor='master',method='PATCH',status=403,extra_headers=headers)
+    req('/platform/catalog/species/90001',{'fields':{'notes':'CAM shared metadata fixture'},'expectedModelRevision':rule['modelRevision']},actor='platform',method='PATCH')
+    req('/platform/catalog/species/90001',{'fields':{'notes':'stale'},'expectedModelRevision':rule['modelRevision']},actor='platform',method='PATCH',status=409)
+    assert req('/platform/catalog/species/90001',actor='platform')[1]['entry']['fields']['notes']=='CAM shared metadata fixture'
     print('CAM-E8/E9/D7: empty campaign setup, independent roster and co-control, impact inspection and isolation PASS',flush=True)
     req('/com/messages',{'recipientTrainerId':2,'message':'fixture'},status=400,extra_headers=headers)
     sql("UPDATE campaign_memberships SET status='revoked',revision=revision+1 WHERE campaign_id='master' AND campaign_role='trainer'")

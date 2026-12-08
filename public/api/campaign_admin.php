@@ -163,6 +163,20 @@ function pokelar_cam_platform_user_projection(array $r):array{
 }
 function pokelar_cam_platform_http(PDO $pdo,array $claims,string $method,string $route,array $body):?array{
     $m=[];
+    if($method==='POST'&&$route==='/platform/users')return pokelar_cam_invite_account($pdo,$claims,$body);
+    if($method==='GET'&&$route==='/platform/status'){
+        return pokelar_cam_admin_tx($pdo,function()use($pdo,$claims){
+            pokelar_cam_platform($pdo,$claims,true);
+            $counts=[];
+            foreach(['campaign_config','app_users','campaign_memberships'] as $table)
+                $counts[$table]=(int)$pdo->query('SELECT COUNT(*) FROM '.$table)->fetchColumn();
+            $quarantine=[];
+            foreach(['items','media_assets','operation_logs'] as $table)
+                $quarantine[$table]=(int)$pdo->query("SELECT COUNT(*) FROM ".$table." WHERE scope_kind='quarantine'")->fetchColumn();
+            $logs=$pdo->query("SELECT action,entity_type,entity_id,created_at FROM operation_logs WHERE scope_kind='global' AND campaign_id IS NULL AND action LIKE 'cam.%' ORDER BY id DESC LIMIT 50")->fetchAll(PDO::FETCH_ASSOC);
+            return ['ok'=>true,'mode'=>'private_preview','counts'=>$counts,'quarantine'=>$quarantine,'audit'=>$logs,'purgeEnabled'=>false,'productionReady'=>false];
+        });
+    }
     if($method==='GET'&&($route==='/platform/users'||preg_match('~^/platform/users/([1-9][0-9]*)$~D',$route,$m))){
         return pokelar_cam_admin_tx($pdo,function()use($pdo,$claims,$route,$m){
             pokelar_cam_platform($pdo,$claims,true);
@@ -356,5 +370,67 @@ function pokelar_cam_deletion_impact(PDO $pdo,array $claims,string $id):array{
         return ['ok'=>true,'campaignId'=>$id,'name'=>$root['campaign_name'],'status'=>$root['status'],
             'lifecycleRevision'=>(string)$root['lifecycle_revision'],'counts'=>$counts,'completeManifest'=>false,
             'deleteAllowed'=>false,'blockers'=>$blockers];
+    });
+}
+
+
+// Explicit invitation creates only a standard, pending global identity.
+// No legacy role assignment, subject, PG or campaign membership.
+function pokelar_cam_invite_account(PDO $pdo,array $claims,array $body):array{
+    pokelar_cam_platform($pdo,$claims);
+    pokelar_cam_admin_http_fields($body,['email']);
+    $email=strtolower(trim(pokelar_cam_admin_http_string($body,'email')));
+    if(strlen($email)>191||!filter_var($email,FILTER_VALIDATE_EMAIL))pokelar_cam_deny(422,'INVITATION_INVALID');
+    return pokelar_cam_admin_tx($pdo,function()use($pdo,$claims,$email){
+        $actor=pokelar_cam_platform($pdo,$claims,true);
+        $q=$pdo->prepare('SELECT id FROM app_users WHERE email=? FOR UPDATE');$q->execute([$email]);
+        if($q->fetchColumn()!==false)pokelar_cam_deny(409,'ACCOUNT_ALREADY_EXISTS');
+        try{$pdo->prepare("INSERT INTO app_users(email,role,status,platform_role) VALUES(?,'trainer','pending','standard')")->execute([$email]);}
+        catch(PDOException $e){if((int)($e->errorInfo[1]??0)===1062)pokelar_cam_deny(409,'ACCOUNT_ALREADY_EXISTS');throw $e;}
+        $id=(string)$pdo->lastInsertId();
+        pokelar_cam_admin_audit($pdo,$actor['id'],null,'cam.account.invite','account',$id,[]);
+        return ['ok'=>true,'userId'=>$id];
+    });
+}
+
+// A narrow global metadata editor for the existing rule tables. Stable
+// identifiers, mechanical JSON, media and renames of referenced natures
+// are intentionally not changed by this editor.
+function pokelar_cam_rule_catalog(PDO $pdo,array $claims,string $method,string $route,array $body):?array{
+    $m=[];
+    if(!preg_match('~^/platform/catalog/(species|natures|moves|abilities|move-properties)(?:/([1-9][0-9]*))?$~D',$route,$m))return null;
+    pokelar_cam_platform($pdo,$claims);
+    [$table,$label,$fields,$condition]=match($m[1]){
+        'species'=>['pokemon_species','name',['category_it'=>160,'pokedex_description_it'=>60000,'pokedex_description_source'=>180,'notes'=>60000],'is_custom=0'],
+        'natures'=>['pokemon_natures','name_it',['temperament'=>60000,'description'=>60000],'1=1'],
+        'moves'=>['moves','name_it',['short_description'=>60000,'comments'=>60000],'1=1'],
+        'abilities'=>['abilities','name_it',['description'=>60000,'trigger_text'=>255],'is_custom=0'],
+        'move-properties'=>['move_property_notes','label',['description'=>60000,'notes'=>60000],'1=1'],
+    };
+    $id=isset($m[2])?pokelar_cam_admin_http_id($m[2]):null;
+    $columns='id,'.$label.' AS name,'.implode(',',array_keys($fields));
+    $project=static function($row)use($fields){return ['dbId'=>(int)$row['id'],'name'=>$row['name'],'fields'=>array_intersect_key($row,$fields),'modelRevision'=>pokelar_cam_item_model_revision($row)];};
+    if($method==='GET')return pokelar_cam_admin_tx($pdo,function()use($pdo,$claims,$id,$table,$condition,$columns,$project){
+        pokelar_cam_platform($pdo,$claims,true);
+        $q=$pdo->prepare("SELECT $columns FROM $table WHERE $condition".($id!==null?' AND id=?':' ORDER BY name,id'));
+        $q->execute($id!==null?[$id]:[]);$rows=$q->fetchAll(PDO::FETCH_ASSOC);
+        if($id!==null){if(!$rows)pokelar_cam_deny(404,'CATALOG_NOT_AVAILABLE');return ['ok'=>true,'entry'=>$project($rows[0])];}
+        return ['ok'=>true,'entries'=>array_map($project,$rows)];
+    });
+    if($method!=='PATCH'||$id===null)pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+    pokelar_cam_admin_http_fields($body,['fields','expectedModelRevision']);
+    $changes=$body['fields']??null;$revision=$body['expectedModelRevision']??null;
+    if(!is_array($changes)||!$changes||array_diff(array_keys($changes),array_keys($fields))||!is_string($revision))pokelar_cam_deny(422,'CATALOG_FIELDS_INVALID');
+    foreach($changes as $k=>$v)if($v!==null&&(!is_string($v)||mb_strlen($v,'UTF-8')>$fields[$k]))pokelar_cam_deny(422,'CATALOG_FIELDS_INVALID');
+    return pokelar_cam_admin_tx($pdo,function()use($pdo,$claims,$id,$table,$condition,$columns,$project,$changes,$revision){
+        $pdo->query('SELECT id FROM campaign_config ORDER BY id FOR UPDATE')->fetchAll();
+        $actor=pokelar_cam_platform($pdo,$claims,true);
+        $q=$pdo->prepare("SELECT $columns FROM $table WHERE $condition AND id=? FOR UPDATE");$q->execute([$id]);$row=$q->fetch(PDO::FETCH_ASSOC);
+        if(!$row)pokelar_cam_deny(404,'CATALOG_NOT_AVAILABLE');
+        if(!hash_equals($project($row)['modelRevision'],$revision))pokelar_cam_deny(409,'CATALOG_STALE');
+        $set=implode(',',array_map(static fn($k)=>$k.'=?',array_keys($changes)));
+        $pdo->prepare("UPDATE $table SET $set WHERE id=? AND $condition")->execute([...array_values($changes),$id]);
+        pokelar_cam_admin_audit($pdo,$actor['id'],null,'cam.catalog.metadata',$table,$id,[]);
+        return ['ok'=>true];
     });
 }

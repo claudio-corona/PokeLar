@@ -15,7 +15,7 @@ function pokelar_cam_google_profile(array $cfg,string $token,?callable $transpor
     if(!is_string($aud)||$aud===''||!in_array($aud,$allowed,true)||
         (isset($i['azp'])&&(!is_string($i['azp'])||$i['azp']!==$aud)))pokelar_cam_deny(401,'INVALID_CLIENT_ID');
     $sub=$i['sub']??null;
-    if(!is_string($sub)||$sub===''||strlen($sub)>255)pokelar_cam_deny(401,'UNVERIFIED_IDENTITY');
+    if(!is_string($sub)||$sub===''||strlen($sub)>128)pokelar_cam_deny(401,'UNVERIFIED_IDENTITY');
     $expires=filter_var($i['expires_in']??null,FILTER_VALIDATE_INT);
     $exp=filter_var($i['exp']??null,FILTER_VALIDATE_INT);
     if(($expires===false&&$exp===false)||($expires!==false&&$expires<=0)||($exp!==false&&$exp<=time()))
@@ -24,7 +24,7 @@ function pokelar_cam_google_profile(array $cfg,string $token,?callable $transpor
     if(($response['status']??0)!==200||!is_array($response['data']??null))pokelar_cam_deny(401,'INVALID_GOOGLE_TOKEN');
     $p=$response['data'];$ps=$p['sub']??null;
     $email=is_string($p['email']??null)?strtolower(trim($p['email'])):'';
-    if(!is_string($ps)||!hash_equals($sub,$ps)||!filter_var($email,FILTER_VALIDATE_EMAIL)||strlen($email)>255||
+    if(!is_string($ps)||!hash_equals($sub,$ps)||!filter_var($email,FILTER_VALIDATE_EMAIL)||strlen($email)>191||
         !in_array($p['email_verified']??null,[true,'true'],true))pokelar_cam_deny(401,'UNVERIFIED_IDENTITY');
     if(isset($i['email'])&&(!is_string($i['email'])||strtolower(trim($i['email']))!==$email))pokelar_cam_deny(401,'UNVERIFIED_IDENTITY');
     if(isset($i['email_verified'])&&!in_array($i['email_verified'],[true,'true'],true))pokelar_cam_deny(401,'UNVERIFIED_IDENTITY');
@@ -45,14 +45,26 @@ function pokelar_cam_exchange_google(PDO $pdo,array $cfg,string $token,?callable
     $p=pokelar_cam_google_profile($cfg,$token,$transport);
     $pdo->beginTransaction();
     try{
-        // A matching email alone is never authority to bind or replace a subject.
-        // Existing verified accounts only until explicit invitation onboarding.
+        // A matching email alone is never authority to replace a subject.
+        // Only a new, explicitly pre-invited standard account can bind once,
+        // after the verified Google profile has matched the invited address.
         $q=$pdo->prepare('SELECT id,email,google_sub,status,platform_role,auth_revision FROM app_users WHERE email=? OR google_sub=? ORDER BY id FOR UPDATE');
         $q->execute([$p['email'],$p['sub']]);$rows=$q->fetchAll(PDO::FETCH_ASSOC);
         if(count($rows)!==1)pokelar_cam_deny(403,'ACCOUNT_NOT_AVAILABLE');
         $a=$rows[0];
-        if(strtolower(trim($a['email']))!==$p['email']||!is_string($a['google_sub'])||!hash_equals($a['google_sub'],$p['sub']))
-            pokelar_cam_deny(403,'ACCOUNT_NOT_AVAILABLE');
+        if(strtolower(trim($a['email']))!==$p['email'])pokelar_cam_deny(403,'ACCOUNT_NOT_AVAILABLE');
+        if($a['google_sub']===null&&$a['status']==='pending'&&$a['platform_role']==='standard'){
+            $invite=$pdo->prepare("SELECT 1 FROM operation_logs WHERE scope_kind='global' AND campaign_id IS NULL AND action='cam.account.invite' AND entity_type='account' AND entity_id=? LIMIT 1");
+            $invite->execute([(string)$a['id']]);
+            if($invite->fetchColumn()!==false){
+                // Verification alone grants no campaign membership or platform role.
+                $pdo->prepare("UPDATE app_users SET google_sub=?,status='active',auth_revision=auth_revision+1 WHERE id=? AND google_sub IS NULL AND status='pending' AND platform_role='standard'")->execute([$p['sub'],$a['id']]);
+                $q=$pdo->prepare('SELECT id,email,google_sub,status,platform_role,auth_revision FROM app_users WHERE id=? FOR UPDATE');
+                $q->execute([$a['id']]);$a=$q->fetch(PDO::FETCH_ASSOC);
+                $pdo->prepare("INSERT INTO operation_logs(actor_user_id,action,entity_type,entity_id,details_json,campaign_id,scope_kind) VALUES(?,'cam.account.verify','account',?,'{}',NULL,'global')")->execute([$a['id'],(string)$a['id']]);
+            }
+        }
+        if(!is_string($a['google_sub'])||!hash_equals($a['google_sub'],$p['sub']))pokelar_cam_deny(403,'ACCOUNT_NOT_AVAILABLE');
         if($a['status']!=='active')pokelar_cam_deny(403,match($a['status']){'pending'=>'ACCOUNT_PENDING','disabled'=>'ACCOUNT_DISABLED','revoked'=>'ACCOUNT_REVOKED',default=>'ACCOUNT_INACTIVE'});
         $claims=['uid'=>(string)$a['id'],'email'=>$p['email'],'googleSub'=>$p['sub'],'authRevision'=>(string)$a['auth_revision']];
         pokelar_cam_identity($pdo,$claims);

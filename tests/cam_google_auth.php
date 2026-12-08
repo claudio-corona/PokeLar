@@ -3,6 +3,7 @@ declare(strict_types=1);
 if(PHP_SAPI!=='cli'||!preg_match('~^/tmp/pokelar-r00-[\w-]+/maria\.sock$~D',$argv[1]??''))exit(2);
 require $argv[2].'/bootstrap.php';
 require $argv[2].'/campaign_auth.php';
+require $argv[2].'/campaign_admin.php';
 $pdo=new PDO('mysql:unix_socket='.$argv[1].';dbname=pokelar_r00_test','root','',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
 if((int)$pdo->query('SELECT @@skip_networking')->fetchColumn()!==1)exit(2);
 $cfg=pokelar_load_config();$cfg['GOOGLE_OAUTH_CLIENT_ID']='fixture-client';
@@ -41,4 +42,23 @@ verify($out['sessionKind']==='campaign'&&$out['account']['id']===(string)$a['id'
 verify(count($out['campaigns'])===2&&$out['selectedCampaignId']===null,'two memberships selector');
 verify(!isset($claims['role'])&&$claims['googleSub']===$p['sub']&&$claims['authRevision']==='0','signed claims');
 verify($pdo->query("SELECT COUNT(*) FROM app_users WHERE email='unknown@fixture.test'")->fetchColumn()==0,'unknown account created');
+// Real Google transport remains mocked only in this isolated CLI fixture.
+$platform=$pdo->query("SELECT id,email,google_sub,auth_revision FROM app_users WHERE email='platform@fixture.test'")->fetch();
+$admin=['uid'=>(string)$platform['id'],'email'=>$platform['email'],'googleSub'=>$platform['google_sub'],'authRevision'=>(string)$platform['auth_revision']];
+$inv=pokelar_cam_invite_account($pdo,$admin,['email'=>'new-invite@fixture.test']);
+$iid=$inv['userId'];
+deny(fn()=>pokelar_cam_invite_account($pdo,$admin,['email'=>'new-invite@fixture.test']),'ACCOUNT_ALREADY_EXISTS');
+deny(fn()=>pokelar_cam_invite_account($pdo,$claims,['email'=>'unauthorized@fixture.test']),'PLATFORM_ADMIN_REQUIRED');
+$profile=['sub'=>'fixture-google-invited','email'=>'new-invite@fixture.test','email_verified'=>true,'name'=>'New invite'];
+deny(fn()=>$exchange(array_replace($profile,['email_verified'=>false])),'UNVERIFIED_IDENTITY');
+$joined=$exchange($profile);
+verify($joined['account']['id']===$iid&&$joined['platformRole']==='standard'&&$joined['campaigns']===[],'invitation must grant no campaign');
+verify(pokelar_verify_session($cfg,$joined['sessionToken'])['authRevision']==='1','first bind revision');
+deny(fn()=>$exchange(array_replace($profile,['sub'=>'replacement'])),'ACCOUNT_NOT_AVAILABLE');
+verify($exchange($profile)['account']['id']===$iid,'same subject can login');
+$pdo->prepare("UPDATE app_users SET status='disabled' WHERE id=?")->execute([$iid]);
+deny(fn()=>$exchange($profile),'ACCOUNT_DISABLED');
+// Remove only the synthetic account and its two dedicated audit rows.
+$pdo->prepare("DELETE FROM operation_logs WHERE scope_kind='global' AND entity_type='account' AND entity_id=? AND action IN ('cam.account.invite','cam.account.verify')")->execute([$iid]);
+$pdo->prepare('DELETE FROM app_users WHERE id=?')->execute([$iid]);
 echo json_encode(['token'=>$out['sessionToken'],'session'=>$out],JSON_THROW_ON_ERROR);

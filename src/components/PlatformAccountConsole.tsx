@@ -8,6 +8,7 @@ export default function PlatformAccountConsole({client,onChanged}:{client:Campai
   const [rows,setRows]=useState<Account[]>([]),[next,setNext]=useState<string|null>(null);
   const [selected,setSelected]=useState(''),[status,setStatus]=useState('active'),[role,setRole]=useState<'admin'|'standard'>('standard');
   const [confirm,setConfirm]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
+  const [invite,setInvite]=useState(''),[inviteStatus,setInviteStatus]=useState('');
   const generation=useRef(0),working=useRef(false);
   const account=rows.find(a=>a.userId===selected);
   const load=async(q:string,after='0',append=false)=>{
@@ -34,10 +35,27 @@ export default function PlatformAccountConsole({client,onChanged}:{client:Campai
     }catch(e){if(seq===generation.current){setError(String(e));setRows([]);setSelected('');setNext(null);}}
     finally{working.current=false;if(seq===generation.current)setBusy(false);}
   };
+  const inviteAccount=async()=>{
+    if(working.current||busy||!invite.trim()||!window.confirm('Invitare '+invite.trim()+' senza attribuire ruoli o campagne?'))return;
+    const seq=generation.current;working.current=true;setBusy(true);setError('');setInviteStatus('');
+    try{
+      await client.platform('/api/platform/users','POST',{email:invite.trim()});
+      if(seq!==generation.current)return;
+      setInviteStatus('Invito registrato. Il giocatore deve accedere con Google usando questo indirizzo. Nessuna membership assegnata.');
+      const email=invite.trim();setInvite('');await onChanged();
+      if(seq===generation.current)await load(email);
+    }catch(e){if(seq===generation.current)setError(String(e));}
+    finally{working.current=false;setBusy(false);}
+  };
   return <section className="silph-container space-y-2">
     <h3 className="silph-titolo-container">Account globali</h3>
     <p className="text-xs text-slate-400">La disabilitazione globale interrompe tutti gli accessi. Non elimina PG o membership.</p>
     {error&&<p role="alert" className="text-sm text-rose-300">{error}</p>}
+    <form className="space-y-2" onSubmit={e=>{e.preventDefault();void inviteAccount();}}>
+      <label className="block text-xs">Email nuovo account<input className="w-full bg-slate-950 border border-slate-600 rounded p-2 text-sm" type="email" required maxLength={191} value={invite} disabled={busy} onChange={e=>setInvite(e.target.value)}/></label>
+      <button className={silphSecondary} disabled={busy||!invite.trim()} type="submit">Registra invito</button>
+      {inviteStatus&&<p role="status" className="text-xs break-words">{inviteStatus}</p>}
+    </form>
     <form className="flex flex-wrap gap-2" onSubmit={e=>{e.preventDefault();void load(query.trim());}}>
       <label className="block text-xs w-full" htmlFor="cam-account-search">Ricerca per nome o email</label>
       <input id="cam-account-search" className="flex-1 min-w-0 bg-slate-950 border border-slate-600 rounded p-2 text-sm" value={query} maxLength={191} disabled={busy} onChange={e=>setQuery(e.target.value)}/>
