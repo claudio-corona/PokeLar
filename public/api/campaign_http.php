@@ -248,7 +248,7 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
                 }
                 return ['ok'=>true,'trainerId'=>$tid];
             });
-        }catch(DomainException $e){pokelar_json(in_array($e->getCode(),[400,404,409],true)?$e->getCode():409,['ok'=>false,'error'=>$e->getMessage()]);}
+        }catch(DomainException $e){pokelar_json(409,['ok'=>false,'error'=>$e->getMessage()]);}
         pokelar_json(200,$result);
     }
     if($method==='POST'&&preg_match('~^/trainers/me/inventory/([1-9][0-9]*)/transfer$~D',$route,$m)){
