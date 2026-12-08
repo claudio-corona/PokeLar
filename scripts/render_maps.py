@@ -2,7 +2,7 @@
 """Render static FRLG backgrounds from an authorized LOCAL pret checkout.
 No network, no ROM execution, no application writes. Original art stays outside Git.
 """
-import argparse, hashlib, json, re, struct
+import argparse, hashlib, json, re, struct, subprocess
 from pathlib import Path
 from functools import lru_cache
 from PIL import Image
@@ -87,17 +87,40 @@ class Renderer:
         return im.convert('RGB')
 
 
+def verify_checkout(source, expected_commit):
+    """Refuse a different or modified checkout; never silently accept transcoded binaries."""
+    try:
+        actual=subprocess.check_output(['git','-C',str(source),'rev-parse','HEAD'],text=True).strip()
+        if actual!=expected_commit:
+            raise ValueError(f'Source commit mismatch: {actual}; expected {expected_commit}')
+        paths=['data/maps','data/layouts','data/tilesets','src/data/tilesets']
+        # Check both staged and unstaged modifications to tracked source inputs.
+        diff=subprocess.run(['git','-C',str(source),'diff','--quiet','HEAD','--',*paths])
+        if diff.returncode!=0:
+            raise ValueError('Tracked source inputs changed; use a clean pinned checkout')
+    except (OSError,subprocess.CalledProcessError) as e:
+        raise ValueError('A local Git checkout of the pinned source is required') from e
+
+def check_layout_binary(source, m):
+    path=within(source,m['layoutFile'])
+    expected=2*m['widthTiles']*m['heightTiles']
+    actual=path.stat().st_size
+    if actual!=expected:
+        raise ValueError(f'Layout binary size mismatch: {m["sourceMap"]}: {actual} bytes, expected {expected}. Do not use a text-transcoded download.')
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source',required=True,type=Path,help='Local pinned pret/pokefirered checkout containing authorized source assets')
     parser.add_argument('--root',type=Path,default=ROOT)
     parser.add_argument('--only',nargs='*',help='Optional exact source-map names (smoke test)')
     parser.add_argument('--overwrite',action='store_true')
+    parser.add_argument('--preflight',action='store_true',help='Check pinned checkout, map metadata, binary sizes and tilesets without writing images')
     args=parser.parse_args(); root=args.root.resolve(); src=args.source.resolve()
     maps=read_json(root/'data/maps.json'); wanted=set(args.only or [m['sourceMap'] for m in maps])
     if not wanted or wanted-{m['sourceMap'] for m in maps}: parser.error('Unknown map name')
     manifest=read_json(root/'data/manifest.json')
-    # Compare source JSON/layouts before writing; pinned source provenance is independently checked by user.
+    verify_checkout(src,manifest['source']['commit'])
+    # Check all selected inputs before writing any images.
     layouts={x['id']:x for x in read_json(src/'data/layouts/layouts.json')['layouts']}
     for m in maps:
         if m['sourceMap'] not in wanted: continue
@@ -106,7 +129,14 @@ def main():
         if gitsha!=m['sourceBlob']: raise ValueError(f'Source version mismatch: {m["sourceMap"]}; use {manifest["source"]["commit"]}')
         l=layouts[m['layoutId']]
         if (l['width'],l['height'],l['blockdata_filepath'],[l['primary_tileset'],l['secondary_tileset']])!=(m['widthTiles'],m['heightTiles'],m['layoutFile'],m['tilesets']): raise ValueError('Layout metadata mismatch')
-    r=Renderer(src); results=[]; failures=[]
+        check_layout_binary(src,m)
+    r=Renderer(src)
+    if args.preflight:
+        for name in sorted({s for m in maps if m['sourceMap'] in wanted for s in m['tilesets']}):
+            r.load(name)
+        print(f'Preflight OK: {len(wanted)} map layouts; checkout and tileset inputs validated. No images written.')
+        return 0
+    results=[]; failures=[]
     for m in maps:
         if m['sourceMap'] not in wanted: continue
         path=within(root,m['imagePath'])
