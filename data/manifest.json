@@ -310,6 +310,9 @@
     "rendererFallback": "scripts/render_maps.py",
     "assetStorage": "private-assets/maps",
     "sourceStorage": "private-assets/source-images",
-    "requiresVisualAndGeometryReview": true
+    "requiresVisualAndGeometryReview": true,
+    "uniqueLayouts": 180,
+    "sharedLayoutGroups": 15,
+    "uniqueMapImageCandidates": 170
   }
 }
