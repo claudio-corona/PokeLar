@@ -55,8 +55,20 @@ function pokelar_cam_item_text(mixed $v,int $limit,bool $required=false):?string
     if(!is_string($v)||strlen($v)>$limit||($required&&trim($v)===''))throw new DomainException('Testo strumento non valido.',400);
     return trim($v);
 }
-function pokelar_cam_item_model(PDO $pdo,array $ctx,array $actor,string $method,string $route,array $body):array{
-    $scope=$ctx['campaignId'];$id=null;$old=[];
+function pokelar_cam_item_model_revision(array $row):string{
+    ksort($row);
+    return hash('sha256',json_encode($row,JSON_THROW_ON_ERROR));
+}
+function pokelar_cam_official_item(array $row):bool{
+    return $row['scope_kind']==='official'&&$row['scope_namespace']==='G'&&$row['campaign_id']===null&&(int)$row['is_custom']===0;
+}
+function pokelar_cam_item_model(PDO $pdo,array $ctx,array $actor,string $method,string $route,array $body,bool $official=false):array{
+    // Official mode is selected only by the separately authorized platform
+    // service, never from a Master request field.
+    if(!$pdo->inTransaction())throw new LogicException('Item writer requires transaction');
+    $scope=$official?null:$ctx['campaignId'];$id=null;$old=[];
+    if($official&&($ctx['platformRole']??null)!=='admin')pokelar_cam_deny(403,'PLATFORM_ADMIN_REQUIRED');
+    if($official&&$method==='DELETE')pokelar_cam_deny(409,'OFFICIAL_DELETE_GATE');
     if($method==='DELETE'){
         $id=pokelar_cam_uint(substr($route,strlen('/admin/items/')));
         if($id===null||$id==='0')throw new DomainException('Identificativo strumento non valido.',400);
@@ -65,10 +77,17 @@ function pokelar_cam_item_model(PDO $pdo,array $ctx,array $actor,string $method,
         if($id===null||$id==='0')throw new DomainException('Identificativo strumento non valido.',400);
     }
     if($id!==null){
-        if(!pokelar_cam_item_access($pdo,$ctx,$id,true,true))pokelar_cam_deny(404,'ITEM_NOT_AVAILABLE');
+        if(!$official&&!pokelar_cam_item_access($pdo,$ctx,$id,true,true))pokelar_cam_deny(404,'ITEM_NOT_AVAILABLE');
         $q=$pdo->prepare('SELECT * FROM items WHERE id=? FOR UPDATE');$q->execute([$id]);$old=$q->fetch(PDO::FETCH_ASSOC);
+        if($official&&(!$old||!pokelar_cam_official_item($old)))pokelar_cam_deny(404,'ITEM_NOT_AVAILABLE');
+        if($official&&(!is_string($body['expectedModelRevision']??null)||
+            !hash_equals(pokelar_cam_item_model_revision($old),$body['expectedModelRevision'])))pokelar_cam_deny(409,'ITEM_MODEL_STALE');
     }
-    $log=static fn($action,$key)=>pokelar_log_operation($pdo,$actor,$action,'items',(string)$key,[],true,$scope);
+    if($official)unset($body['expectedModelRevision']);
+    $log=static function($action,$key)use($pdo,$actor,$scope,$official){
+        if($official)pokelar_cam_admin_audit($pdo,(string)$actor['id'],null,'cam.official.'.$action,'items',(string)$key,[]);
+        else pokelar_log_operation($pdo,$actor,$action,'items',(string)$key,[],true,$scope);
+    };
     if($method==='DELETE'){
         // Refuse to remove a model still used by inventories, held equipment,
         // legacy stocks, fixed loot or historical effects. Never detach links
@@ -93,14 +112,14 @@ function pokelar_cam_item_model(PDO $pdo,array $ctx,array $actor,string $method,
     }
     $allowed=['dbId','id','name','category','description','effect','cost','imageUrl','isHealingItem','defaultMaxUses','isConsumable','isStackable','healingUnits','specialProperties','isCustom','useProfile','effectDefinitions','isFromCatalog','isPokeball','medicine'];
     if(array_diff(array_keys($body),$allowed))throw new DomainException('Campi strumento non validi.',400);
-    if(array_key_exists('isCustom',$body)&&$body['isCustom']!==true)throw new DomainException('Il Master può modificare solo modelli personalizzati.',403);
+    if(array_key_exists('isCustom',$body)&&$body['isCustom']!==!$official)throw new DomainException('Tipo di modello non modificabile.',403);
     $name=pokelar_cam_item_text($body['name']??$old['name']??null,150,true);
     $slug=$old['slug']??pokelar_slug(pokelar_cam_item_text($body['id']??$name,150,true),'item',0);
     if(strlen($slug)>128)throw new DomainException('Identificativo strumento troppo lungo.',400);
     // Never upsert by slug: old unique keys might still be global. Reject an
     // official collision, even before scoped unique keys are installed.
     $q=$pdo->prepare("SELECT id FROM items WHERE slug=? AND (scope_namespace='G' OR scope_namespace=?) AND id<>? LIMIT 1 FOR UPDATE");
-    $q->execute([$slug,'C:'.$scope,$id??'0']);
+    $q->execute([$slug,$official?'G':'C:'.$scope,$id??'0']);
     if($q->fetchColumn()!==false)throw new DomainException('Identificativo strumento già utilizzato.',409);
     $data=['name'=>$name];
     foreach(['category'=>['category',64],'description'=>['description',60000],'effect'=>['effect',60000],'cost'=>['cost',64],'specialProperties'=>['special_properties',60000]] as $key=>[$column,$limit]){
@@ -122,7 +141,7 @@ function pokelar_cam_item_model(PDO $pdo,array $ctx,array $actor,string $method,
         if($url===null||$url==='')$data['image_url']=null;
         elseif($url!==($old['image_url']??null)){
             $assetId=pokelar_location_reference_id($url);
-            if($assetId===null||!pokelar_cam_local_item_media($pdo,$ctx,$assetId))
+            if($official||$assetId===null||!pokelar_cam_local_item_media($pdo,$ctx,$assetId))
                 throw new DomainException('Icona strumento non disponibile.',422);
             $data['image_url']=$url;
         }
@@ -133,13 +152,14 @@ function pokelar_cam_item_model(PDO $pdo,array $ctx,array $actor,string $method,
     if(array_key_exists('useProfile',$body))$data['use_profile_json']=pokelar_json_encode_nullable($profile);
     if(array_key_exists('effectDefinitions',$body))$data['effect_definitions_json']=pokelar_json_encode_nullable(pokelar_item_validate_definition($body['effectDefinitions']));
     if($id===null){
-        $data=['slug'=>$slug,'campaign_id'=>$scope,'scope_kind'=>'campaign','scope_namespace'=>'C:'.$scope,'is_custom'=>1]+$data;
+        $data=['slug'=>$slug,'campaign_id'=>$scope,'scope_kind'=>$official?'official':'campaign','scope_namespace'=>$official?'G':'C:'.$scope,'is_custom'=>$official?0:1]+$data;
         try{$pdo->prepare('INSERT INTO items('.implode(',',array_keys($data)).') VALUES('.implode(',',array_fill(0,count($data),'?')).')')->execute(array_values($data));}
         catch(PDOException $e){if((int)($e->errorInfo[1]??0)===1062)throw new DomainException('Identificativo strumento già utilizzato.',409);throw $e;}
         $id=$pdo->lastInsertId();
     }else{
         $set=implode(',',array_map(static fn($k)=>$k.'=?',array_keys($data)));
-        $pdo->prepare("UPDATE items SET $set WHERE id=? AND campaign_id=? AND scope_kind='campaign' AND is_custom=1")->execute([...array_values($data),$id,$scope]);
+        if($official)$pdo->prepare("UPDATE items SET $set WHERE id=? AND campaign_id IS NULL AND scope_kind='official' AND scope_namespace='G' AND is_custom=0")->execute([...array_values($data),$id]);
+        else $pdo->prepare("UPDATE items SET $set WHERE id=? AND campaign_id=? AND scope_kind='campaign' AND is_custom=1")->execute([...array_values($data),$id,$scope]);
     }
     $log('save_item',$id);return [200,['ok'=>true,'dbId'=>(int)$id]];
 }

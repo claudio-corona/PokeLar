@@ -1147,6 +1147,26 @@ def run(tmp, stack):
     assert req('/media/admin/archive/'+str(document),actor='master',extra_headers=headers)[1]==PNG
     req('/media/admin/archive/'+str(document),actor='master-b',status=404,extra_headers=bheaders)
     print('CAM-D7-E4: scoped multipart location and ARCHIVE upload, private bytes and foreign denial PASS',flush=True)
+    # CAM-E6: one official catalog, independent of membership and local models.
+    official=req('/platform/catalog/items',actor='platform')[1]['items']
+    assert 1 in {i['dbId'] for i in official} and 95 not in {i['dbId'] for i in official}
+    assert all(not i['isCustom'] and i['imageUrl'] is None for i in official)
+    req('/platform/catalog/items',actor='master',status=403,extra_headers=headers)
+    req('/platform/catalog/items/95',actor='platform',status=404)
+    modelbody={'name':'CAM global fixture','id':'cam-global-fixture','isCustom':False}
+    globalid=req('/platform/catalog/items',modelbody,actor='platform')[1]['dbId']
+    globalpath='/platform/catalog/items/'+str(globalid)
+    assert globalid in {i['dbId'] for i in encyclopedia('player',headers)['items']}
+    assert globalid in {i['dbId'] for i in encyclopedia('other',bheaders)['items']}
+    rev=req(globalpath,actor='platform')[1]['item']['modelRevision']
+    req(globalpath,{'description':'Revised global model','expectedModelRevision':rev},actor='platform',method='PATCH')
+    req(globalpath,{'description':'Stale revision','expectedModelRevision':rev},actor='platform',method='PATCH',status=409)
+    req('/platform/catalog/items/95',{'description':'Forbidden','expectedModelRevision':rev},actor='platform',method='PATCH',status=404)
+    req('/admin/items',{**modelbody,'dbId':globalid,'isCustom':True},actor='master',status=404,extra_headers=headers)
+    assert sql(f"SELECT CONCAT(scope_kind,':',scope_namespace,':',is_custom) FROM items WHERE id={globalid}")=='official:G:0'
+    assert sql(f"SELECT COUNT(*) FROM operation_logs WHERE scope_kind='global' AND campaign_id IS NULL AND action='cam.official.save_item' AND entity_id='{globalid}'")=='2'
+    req(globalpath,actor='platform',method='DELETE',status=503)
+    print('CAM-E6: official catalog ACL, shared definition, revision guard and global audit PASS',flush=True)
     # D7-E6: local item icon ownership and projection, no global fallback.
     icon=upload('master',headers,'item_icon')['asset']
     p=icon['url'][4:]

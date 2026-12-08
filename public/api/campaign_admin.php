@@ -222,3 +222,49 @@ function pokelar_cam_local_users(PDO $pdo,array $ctx):array{
         'status'=>$r['status'],'revision'=>(string)$r['revision'],'email'=>$r['email'],'displayName'=>$r['display_name'],
         'trainerId'=>$r['trainer_id']===null?null:(string)$r['trainer_id']],$q->fetchAll(PDO::FETCH_ASSOC))];
 }
+
+
+// CAM-E6: global official item definitions, independent of campaign access.
+// Keep the existing item validator/writer; no second item catalog.
+function pokelar_cam_official_item_projection(array $r):array{
+    return ['dbId'=>(int)$r['id'],'id'=>$r['slug'],'name'=>$r['name'],'category'=>$r['category'],
+        'description'=>$r['description'],'effect'=>$r['effect'],'cost'=>$r['cost'],'imageUrl'=>null,'isCustom'=>false,
+        'isHealingItem'=>(bool)$r['is_healing_item'],'isConsumable'=>(bool)$r['is_consumable'],'isStackable'=>(bool)$r['is_stackable'],
+        'defaultMaxUses'=>$r['default_max_uses']!==null?(int)$r['default_max_uses']:null,
+        'healingUnits'=>$r['healing_units']!==null?(int)$r['healing_units']:null,'specialProperties'=>$r['special_properties'],
+        'useProfile'=>isset($r['use_profile_json'])?json_decode($r['use_profile_json'],true,512,JSON_THROW_ON_ERROR):null,
+        'effectDefinitions'=>isset($r['effect_definitions_json'])?json_decode($r['effect_definitions_json'],true,512,JSON_THROW_ON_ERROR):null,
+        'modelRevision'=>pokelar_cam_item_model_revision($r)];
+}
+function pokelar_cam_official_items_http(PDO $pdo,array $claims,string $method,string $route,array $body):?array{
+    $m=[];if($route!=='/platform/catalog/items'&&!preg_match('~^/platform/catalog/items/([1-9][0-9]*)$~D',$route,$m))return null;
+    $id=isset($m[1])?pokelar_cam_uint($m[1]):null;
+    pokelar_cam_platform($pdo,$claims);
+    if(isset($m[1])&&($id===null||$id==='0'))pokelar_cam_deny(404,'ITEM_NOT_AVAILABLE');
+    if($method==='GET'){
+        return pokelar_cam_admin_tx($pdo,function()use($pdo,$claims,$id){
+            pokelar_cam_platform($pdo,$claims,true);
+            $sql="SELECT * FROM items WHERE scope_kind='official' AND scope_namespace='G' AND campaign_id IS NULL AND is_custom=0";
+            if($id!==null){
+                $q=$pdo->prepare($sql.' AND id=?');$q->execute([$id]);$r=$q->fetch(PDO::FETCH_ASSOC);
+                if(!$r)pokelar_cam_deny(404,'ITEM_NOT_AVAILABLE');
+                return ['ok'=>true,'item'=>pokelar_cam_official_item_projection($r)];
+            }
+            $rows=$pdo->query($sql.' ORDER BY name,id')->fetchAll(PDO::FETCH_ASSOC);
+            return ['ok'=>true,'items'=>array_map('pokelar_cam_official_item_projection',$rows)];
+        });
+    }
+    if(($method==='POST'&&$id===null)||($method==='PATCH'&&$id!==null)){
+        return pokelar_cam_admin_tx($pdo,function()use($pdo,$claims,$id,$body){
+            // Global definitions can affect any campaign; serialize with
+            // campaign writers in the established root -> account order.
+            $pdo->query('SELECT id FROM campaign_config ORDER BY id FOR UPDATE')->fetchAll();
+            $actor=pokelar_cam_platform($pdo,$claims,true);
+            if(array_key_exists('dbId',$body)||($id===null&&array_key_exists('expectedModelRevision',$body)))pokelar_cam_deny(422,'ITEM_ID_INVALID');
+            if($id!==null)$body['dbId']=$id;
+            [, $result]=pokelar_cam_item_model($pdo,$actor,['id'=>$actor['id'],'role'=>'admin'],'POST','/platform/catalog/items',$body,true);
+            return $result;
+        });
+    }
+    pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+}
