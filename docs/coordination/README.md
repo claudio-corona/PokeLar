@@ -124,3 +124,6 @@ R00 accettata per sviluppo, CI13 10/10 e ripristino contenuto identico dopo fixt
 
 ## CAM — perimetro residuo e riduzione del lavoro transitorio (8 dicembre)
 [CAM_SCOPE_REVIEW_2026-12-08.md](CAM_SCOPE_REVIEW_2026-12-08.md): audit delle macrofasi e dei 40 scenari, separazione tra test permanenti CAM e funzioni sostituite R01–R05; Magazzino/Mensa R04-D, niente duplicazione. Gate di sicurezza e rilascio invariati. Evidenza CI riferita a SHA specifici; nessun nuovo runtime o deploy in questa revisione.
+
+## CAM — priorità creazione (8 dicembre)
+[Decisione e stato CAM-E8](CAM_CREATION_PRIORITY_2026-12-08.md): copia modelli tra campagne rimossa dal perimetro corrente su richiesta del committente, creazione vuota prioritaria; H14 intra-campagna invariato. Gate di attivazione invariati.
