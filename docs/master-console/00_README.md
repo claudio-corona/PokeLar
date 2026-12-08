@@ -33,3 +33,5 @@ Il precedente ZIP completo della chat, pokelar-codex-completo.zip, SHA-256 de789
 Repository pubblico: esempi sintetici, nessun dato della campagna, nessuna credenziale, nessun dump, nessun media riservato. Nessuna modifica runtime, SQL, merge o deploy. Il coordinatore decide ordine definitivo e conflitti tra pacchetti; non modificare docs/coordination o gli altri domini in questo lavoro.
 
 - [MC-08 v2 — Eliminazione del parametro Felicità percentuale Pokémon](12_MC08_FELICITA_PERCENTUALE.md) (approvata; include UI, modello, API, effetti strumenti e percorso migrazione; dati legacy da verificare).
+
+- [Audit grafico Prompt Codex 2 / CAM — 8 dicembre](14_AUDIT_SILPH_CAM_2026-12-08.md): snapshot runtime, conservazione tema, selettore provvisorio e gate visivo residuo.
