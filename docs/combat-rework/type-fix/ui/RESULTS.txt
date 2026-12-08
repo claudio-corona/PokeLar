@@ -1,0 +1,3 @@
+TS: 7126 assertions PASS
+TypeMatchupPicker.tsx: TSX syntax PASS (no React typecheck/render)
+CombatDamageBreakdown.tsx: TSX syntax PASS (no React typecheck/render)

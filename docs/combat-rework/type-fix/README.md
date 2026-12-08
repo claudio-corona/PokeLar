@@ -12,7 +12,7 @@
 
 ## Perimetro
 
-COM-31 (danno a dadi) e COM-35 (tabella) corretti nella patch candidata `COM31-COM35.patch`. COM-32/33/34 (dettaglio pool, nome condizione, contributi per tipo) restano proposte UI da confermare esplicitamente se non già recepite dalla regia; non inseriti in questa correzione. Non riscrivere storico combattimenti. L'analisi ha rilevato un floor simile per danno fisso (r.2496 runtime) e riduzione meteo (r.2351): non alterati automaticamente perché il percorso fisso può avere regole specifiche di mossa e il meteo è altro modificatore; audit separato prima di estendere COM-31. Non modificare altre difese o immunità di abilità, regole opzionali, persistenza o workflow.
+COM-31 (danno a dadi) e COM-35 (tabella) corretti nella patch candidata `COM31-COM35.patch`. COM-32/33/34 (dettaglio pool, nome condizione, contributi per tipo) sono ora approvati; COM-36 (selettore tipi nella tabella visibile) richiesto e approvato. Vedere [ui/README.md](ui/README.md) per specifiche, componenti e test; non inclusi nella patch COM31-COM35. Non riscrivere storico combattimenti. L'analisi ha rilevato un floor simile per danno fisso (r.2496 runtime) e riduzione meteo (r.2351): non alterati automaticamente perché il percorso fisso può avere regole specifiche di mossa e il meteo è altro modificatore; audit separato prima di estendere COM-31. Non modificare altre difese o immunità di abilità, regole opzionali, persistenza o workflow.
 
 ## Applicazione e verifiche
 
