@@ -42,6 +42,8 @@ function pokelar_cam_battle_roster_guard(PDO $pdo,string $scope,array $state,int
             $player=$r['trainer_type']==='PG';
         }
         if($player!==$m['isPlayer'])throw new DomainException('Ruolo partecipante da verificare.',409);
+        foreach(['inArena','pendingArena'] as $zone)if(array_key_exists($zone,$m)&&($kind!=='trainer'||!is_bool($m[$zone])))
+            throw new DomainException('Zona partecipante da verificare.',409);
         if($player)$represented[$owner]=true;
     }
     $q=$pdo->prepare('SELECT trainer_id FROM battle_memberships WHERE battle_id=? FOR UPDATE');$q->execute([$battle]);
@@ -57,7 +59,7 @@ function pokelar_cam_battle_lifecycle_guard(PDO $pdo,array $row,string $scope,ar
     $keys=array_keys($state['participants']);
     foreach($state['participants'] as $m){
         if($m['kind']!=='trainer'||!empty($m['pokemonId']))pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
-        if(array_diff(array_keys($m),['key','team','trainerId','sourceId','kind','isPokemon','isPlayer','pokemonId','name','owner','photo','visible','publicName','initiative','active','appearance','modifiers','inArena','outOfRange','initiativeBase','turnOrder','abilityInitiative']))
+        if(array_diff(array_keys($m),['key','team','trainerId','sourceId','kind','isPokemon','isPlayer','pokemonId','name','owner','photo','visible','publicName','initiative','active','appearance','modifiers','inArena','pendingArena','outOfRange','initiativeBase','turnOrder','abilityInitiative']))
             pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
     }
     if(!is_int($state['round']??null)||$state['round']<1||($state['activeKey']??null)!==null&&!in_array($state['activeKey'],$keys,true))
@@ -105,7 +107,7 @@ function pokelar_cam_battle_draft_projection(PDO $pdo,array $row,string $scope,b
     foreach($state['participants'] as $m){
         $own=$trainer>0&&($m['trainerId']??null)===$trainer;
         if(!$master&&!$own&&!$m['active'])continue;
-        $visible=$master||$own?[...$fields,'trainerId','sourceId','kind','isPlayer','pokemonId','name','owner','modifiers','inArena']:$fields;
+        $visible=$master||$own?[...$fields,'trainerId','sourceId','kind','isPlayer','pokemonId','name','owner','modifiers','inArena','pendingArena']:$fields;
         $p=array_intersect_key($m,array_flip($visible));$p['photo']=null;$p['own']=$own;
         if(($master||$own)&&!empty($m['pokemonId'])){
             $card=pokelar_admin_fetch_single_pokemon($pdo,(int)$m['pokemonId'],[],$scope);

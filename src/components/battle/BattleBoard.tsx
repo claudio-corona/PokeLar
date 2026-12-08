@@ -3,12 +3,13 @@ import { ArrowLeft, ArrowRight, Crosshair, GripVertical } from 'lucide-react';
 import { SilphDialogHeader } from '../SilphTransferDialog';
 import { silphDialogSurface, silphRadioAction } from '../silphTheme';
 import { CombatantCard, tacticalButton, tacticTitle } from './BattleView';
-import type { Battle, Combatant } from './battleModel';
+import {hasOrdinaryTurn,type Battle,type Combatant} from './battleModel';
 
 export function battleParticipants(battle: Battle) {
   const direction = Object.values(battle.state.effects).some((effect) => effect.key === 'trick-room') ? -1 : 1;
   return battle.state.participants.slice().sort((a, b) =>
     Number(b.active) - Number(a.active) ||
+    Number(hasOrdinaryTurn(b)) - Number(hasOrdinaryTurn(a)) ||
     (a.turnOrder ?? Infinity) - (b.turnOrder ?? Infinity) ||
     (b.abilityInitiative ?? 0) - (a.abilityInitiative ?? 0) ||
     Number(b.initiative != null) - Number(a.initiative != null) ||
@@ -29,7 +30,7 @@ export function BattleBoard({ battle, selected, target, onSelect, master = false
   const [dragged, setDragged] = useState('');
   const [destination, setDestination] = useState('');
   const participants = battleParticipants(battle);
-  const activeKeys = participants.filter((entry) => entry.active).map((entry) => entry.key);
+  const activeKeys = participants.filter(hasOrdinaryTurn).map((entry) => entry.key);
   const move = (key: string, target: string) => {
     if (!onReorder || busy || key === target) return;
     const from = activeKeys.indexOf(key);
@@ -43,24 +44,24 @@ export function BattleBoard({ battle, selected, target, onSelect, master = false
   return <section aria-label="Campo di battaglia" className="min-w-0 space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className={tacticTitle}><Crosshair size={16} /> Campo di battaglia</h2>
-      <span className="font-mono text-xs text-slate-400">{activeKeys.length} in campo</span>
+      <span className="font-mono text-xs text-slate-400">{participants.filter(entry=>entry.active).length} in campo · {activeKeys.length} turni</span>
     </div>
     {!participants.length && <p className="rounded-xl border border-dashed border-slate-700 p-5 text-sm text-slate-400">Nessun combattente sul campo.</p>}
     <div className="flex snap-x items-start gap-3 overflow-x-auto overscroll-x-contain pb-3" aria-label="Schede dei combattenti">
       {participants.map((entry) => {
         const position = activeKeys.indexOf(entry.key);
         const name = (master || entry.own ? entry.name : entry.publicName) || 'Soggetto non identificato';
-        const reorderable = Boolean(onReorder && entry.active);
+        const reorderable = Boolean(onReorder && hasOrdinaryTurn(entry));
         return <div key={entry.key} data-combatant={entry.key}
           className={`w-[min(86%,17.75rem)] shrink-0 snap-start rounded-xl border bg-slate-900/50 ${destination === entry.key ? 'border-cyan-400' : 'border-slate-800'} ${dragged === entry.key ? 'opacity-50' : ''}`}
           onDragOver={(event) => {
-            if (!entry.active || !dragged || dragged === entry.key) return;
+            if (!hasOrdinaryTurn(entry) || !dragged || dragged === entry.key) return;
             event.preventDefault();
             event.dataTransfer.dropEffect = 'move';
             setDestination(entry.key);
           }}
           onDrop={(event) => {
-            if (!dragged || !entry.active) return;
+            if (!dragged || !hasOrdinaryTurn(entry)) return;
             event.preventDefault();
             move(dragged, entry.key);
             setDragged(''); setDestination('');

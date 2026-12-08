@@ -956,8 +956,12 @@ def run(tmp, stack):
     command(b2,'add','live-trainer-b',actor='master-b',h=bheaders,sourceId=2,kind='trainer',team='B',visible=True)
     ak=req('/battle/'+str(a2),actor='master',extra_headers=headers)[1]['battle']['state']['participants'][0]['key']
     bk=req('/battle/'+str(b2),actor='master-b',extra_headers=bheaders)[1]['battle']['state']['participants'][0]['key']
-    command(a2,'participant','init-a',key=ak,initiative=5)
-    command(b2,'participant','init-b',actor='master-b',h=bheaders,key=bk,initiative=4)
+    # R01.1: trainer-only regression now explicitly places both subjects in melee.
+    command(a2,'settings','official-a',official=True)
+    command(a2,'participant','official-zone-denied',key=ak,inArena=True,status=409)
+    command(a2,'settings','unofficial-a',official=False)
+    command(a2,'participant','init-a',key=ak,initiative=5,inArena=True)
+    command(b2,'participant','init-b',actor='master-b',h=bheaders,key=bk,initiative=4,inArena=True)
     command(a2,'reorder','order-a',keys=[ak])
     command(a2,'start','start-a')
     command(b2,'start','start-b',actor='master-b',h=bheaders)
@@ -967,6 +971,14 @@ def run(tmp, stack):
     busy=req('/battle',{'name':'A busy encounter'},actor='master',status=201,extra_headers=headers)[1]['id']
     command(busy,'add','busy-add',sourceId=1,kind='trainer',team='A')
     command(busy,'start','busy-start',status=409)
+    command(a2,'participant','zone-invalid',key=ak,inArena='false',status=400)
+    command(a2,'participant','zone-player',actor='player',key=ak,inArena=False,status=403)
+    command(a2,'participant','zone-schedule',key=ak,inArena=False)
+    zone=req('/battle/'+str(a2),actor='master',extra_headers=headers)[1]['battle']['state']
+    assert zone['participants'][0]['inArena'] is True and zone['participants'][0]['pendingArena'] is False and zone['activeKey']==ak
+    assert command(a2,'participant','zone-schedule',key=ak,inArena=False)['duplicate']
+    command(a2,'participant','zone-cancel',key=ak,inArena=True)
+    assert 'pendingArena' not in req('/battle/me',extra_headers=headers)[1]['battle']['state']['participants'][0]
     command(a2,'advance_turn','turn-a')
     command(a2,'next','round-a')
     assert req('/battle/me',extra_headers=headers)[1]['battle']['state']['round']==2
@@ -978,6 +990,19 @@ def run(tmp, stack):
     command(a2,'pause','pause-a',allowNormal=True)
     assert req('/battle/me',extra_headers=headers)[1]['battle']['state']['allowNormal']
     command(a2,'resume','resume-a')
+    command(a2,'participant','zone-leave',key=ak,inArena=False)
+    command(a2,'next','zone-round')
+    protected=req('/battle/me',extra_headers=headers)[1]['battle']['state']
+    assert protected['round']==3 and protected['activeKey'] is None
+    assert protected['participants'][0]['active'] is True and protected['participants'][0]['inArena'] is False and 'pendingArena' not in protected['participants'][0]
+    command(a2,'reorder','zone-reorder-denied',keys=[ak],status=409)
+    command(a2,'participant','zone-focus-denied',key=ak,focus=True,status=409)
+    command(a2,'participant','zone-enter',key=ak,inArena=True)
+    assert req('/battle/me',extra_headers=headers)[1]['battle']['state']['activeKey'] is None
+    command(a2,'next','zone-enter-round')
+    assert req('/battle/me',extra_headers=headers)[1]['battle']['state']['activeKey']==ak
+    assert req('/battle/me',actor='other',extra_headers=bheaders)[1]['battle']==bb
+    print('R01.1: protected/active independent, boundary scheduling, official guard, cancel/replay, no protected ordinary turn and campaign isolation PASS',flush=True)
     command(a2,'end','end-a',outcome='Fixture outcome',endScene=False)
     assert sql('SELECT hp_current FROM trainers WHERE id=1')=='2'
     command(a2,'close_scene','close-a')

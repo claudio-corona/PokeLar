@@ -496,8 +496,12 @@ function ParticipantControls({ battle, combatant, run, busy, official, activeTur
       <div className="flex flex-wrap gap-1">
         <button className={tacticalButton} type="submit" disabled={busy}>Salva scheda</button>
         {combatant.pokemon && <button className={tacticalButton} type="button" disabled={busy} onClick={() => void run('participant',{key:combatant.key,rollInitiative:true})}>Tira iniziativa</button>}
-        {combatant.trainerId && !combatant.pokemon && !official && <button className={tacticalButton} type="button" disabled={busy}
-          onClick={() => void run('participant',{key:combatant.key,inArena:!combatant.inArena})}>{combatant.inArena ? 'Torna nell’Area Allenatore' : 'Entra nella mischia'}</button>}
+        {combatant.trainerId && !combatant.pokemon && combatant.active && !official && <button className={tacticalButton} type="button" disabled={busy}
+          onClick={() => {
+            const next=combatant.pendingArena!==undefined?Boolean(combatant.inArena):!combatant.inArena;
+            if(combatant.pendingArena===undefined&&!next&&!globalThis.confirm('Confermi che è disponibile una zona sicura?'))return;
+            void run('participant',{key:combatant.key,inArena:next});
+          }}>{combatant.pendingArena!==undefined?'Annulla cambio zona':combatant.inArena?'Torna nell’Area Allenatore'+(battle.status==='draft'?'':' dal prossimo round'):'Entra nella mischia'+(battle.status==='draft'?'':' dal prossimo round')}</button>}
         <button className={tacticalButton} type="button" disabled={busy} onClick={() => void run('participant',{key:combatant.key,active:!combatant.active})}>
           {combatant.active ? 'Ritira' : 'Manda in campo'}</button>
       </div>

@@ -73,6 +73,7 @@ export function CombatantCard({ combatant, battle, selected, master, onSelect, q
       {active && <span className="rounded bg-amber-950 px-1.5 py-0.5 font-mono text-[10px] text-amber-200">IN TURNO</span>}
       {!combatant.active && <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px]">RISERVA</span>}
     </button>
+    {(master||combatant.own)&&combatant.active&&!combatant.isPokemon&&!combatant.pokemonId&&<p className="text-xs text-cyan-200">{combatant.inArena?'Mischia':'Area Allenatori · senza turno ordinario'}{combatant.pendingArena!==undefined&&(' · prossimo round: '+(combatant.pendingArena?'mischia':'area protetta'))}</p>}
     {p && <div className="grid grid-cols-2 gap-3"><VitalBar label="PS" value={p.hpCurrent ?? 0} total={p.hpMax ?? 0} />
       <VitalBar label="VOL" value={p.willCurrent ?? 0} total={p.willMax ?? 0} will /></div>}
     {!p && (combatant.hp || combatant.will) && <div className="grid grid-cols-2 gap-3">

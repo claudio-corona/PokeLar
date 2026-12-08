@@ -205,7 +205,7 @@ function pokelar_battle_projection(PDO $pdo, array $row, bool $master, int $trai
     $state['abilitySelectionReady']=pokelar_battle_abilities_ready($state);
     $state['abilitySelection']=pokelar_battle_ability_selection_view($pdo,$state,$master,$trainer,$row['status']);
     if ($row['status'] !== 'ended') pokelar_battle_sync_gas($pdo,$state);
-    if (in_array($row['status'], ['active','paused'], true) && empty($state['participants'][$state['activeKey']]['active'])) {
+    if (in_array($row['status'], ['active','paused'], true) && !pokelar_battle_has_ordinary_turn($state['participants'][$state['activeKey'] ?? '']??[])) {
         $state['activeKey'] = pokelar_battle_turn_order($state['participants'],isset($state['effects']['trick-room']))[0] ?? null;
     }
     $events = $pdo->prepare('SELECT round_number, data_json, created_at FROM battle_events WHERE battle_id = ? ORDER BY id DESC');
@@ -858,8 +858,22 @@ function pokelar_battle_configure_participant(PDO $pdo,array &$state,string $sta
                 foreach (['publicName'=>120,'appearance'=>120] as $field=>$max) {
                     if (isset($body[$field])) $state['participants'][$key][$field] = pokelar_battle_text($body[$field],$max);
                 }
-                if (!$participant['pokemonId'] && isset($body['inArena'])) {
-                    $state['participants'][$key]['inArena'] = $body['inArena'] === true;
+                // COM01–03: zone is independent of roster activity. In live
+                // encounters a Master decision schedules the ordinary change
+                // for the next round, never an extra turn in the current one.
+                if (array_key_exists('inArena',$body)) {
+                    if(!$master||!is_bool($body['inArena'])||!empty($participant['pokemonId'])||empty($participant['active']))
+                        throw new DomainException('Cambio zona non disponibile.',400);
+                    if($body['inArena']&&!empty($state['official']))
+                        throw new DomainException('Nelle lotte ufficiali gli Allenatori restano nella propria area.',409);
+                    $m=&$state['participants'][$key];
+                    if($status==='draft'){
+                        $m['inArena']=$body['inArena'];unset($m['pendingArena']);
+                    }elseif(in_array($status,['active','paused'],true)){
+                        if($body['inArena']===!empty($m['inArena']))unset($m['pendingArena']);
+                        else $m['pendingArena']=$body['inArena'];
+                    }else throw new DomainException('Combattimento concluso.',409);
+                    unset($m);
                 }
                 if (($body['active'] ?? null) === false && !empty($state['combatEffects'][$key]['commanderBlocked'])) {
                     throw new DomainException('Torre di Comando impedisce il ritiro di Dondozo.');
@@ -873,9 +887,10 @@ function pokelar_battle_configure_participant(PDO $pdo,array &$state,string $sta
                 }
                 if (($body['active'] ?? null)===false) pokelar_battle_closeout_end_fury($pdo,$state,$participant);
                 foreach (['visible','active'] as $field) if (isset($body[$field])) $state['participants'][$key][$field] = $body[$field] === true;
+                if(empty($state['participants'][$key]['active']))unset($state['participants'][$key]['pendingArena']);
                 if ($status !== 'draft') pokelar_battle_validate_official_lineup($state);
                 if (!empty($body['focus'])) {
-                    if (!$state['participants'][$key]['active']) throw new DomainException('Il combattente deve essere in campo.');
+                    if (!pokelar_battle_has_ordinary_turn($state['participants'][$key])) throw new DomainException('Il partecipante non ha un turno ordinario.');
                     if ($state['pending']) throw new DomainException('Risolvi le azioni in attesa prima di cambiare turno.');
                     if (($state['activeKey'] ?? null) !== $key) {
                         $leaving = $state['participants'][$state['activeKey'] ?? ''] ?? [];
@@ -1030,6 +1045,7 @@ function pokelar_battle_execute_command(PDO $pdo,array &$row,array &$state,array
                 if ($action === 'end') {
                     if ($state['pending']) throw new DomainException('Risolvi o annulla le azioni ancora in attesa.');
                     $exhausted = pokelar_battle_finish_encounter($pdo,$state,$id,$body,$scope);
+                    foreach($state['participants'] as &$m)unset($m['pendingArena']);unset($m);
                 }
                 $status = match ($action) {'start','resume'=>'active','pause'=>'paused','end'=>'ended'};
                 $state['allowNormal'] = $action === 'pause' && !empty($body['allowNormal']);
@@ -1113,6 +1129,7 @@ function pokelar_battle_execute_command(PDO $pdo,array &$row,array &$state,array
                 $state['fieldActions'] = [];
                 unset($state['switcherActions'],$state['switcherBudgets'],$state['pursuitEvents'],$state['teaActions']);
                 $state['round']++;
+                pokelar_battle_apply_zone_boundary($state);
                 unset($state['v6Actions']);
                 $entry['details']['roundEffects']=[...$entry['details']['roundEffects'],...pokelar_battle_v6_wishes($pdo,$state),...pokelar_battle_catalog_start_round($pdo,$state),...pokelar_battle_closeout_start_round($pdo,$state)];
                 pokelar_battle_round_ability_order($pdo,$state);
@@ -1340,7 +1357,7 @@ function pokelar_battle_execute_command(PDO $pdo,array &$row,array &$state,array
                     $state['abilityOverrides'][$member['pokemonId'] ?? 0]);
             }
         }
-        if (in_array($status, ['active','paused'], true) && empty($state['participants'][$state['activeKey']]['active'])) {
+        if (in_array($status, ['active','paused'], true) && !pokelar_battle_has_ordinary_turn($state['participants'][$state['activeKey'] ?? '']??[])) {
             $state['activeKey'] = pokelar_battle_turn_order($state['participants'],isset($state['effects']['trick-room']))[0] ?? null;
         }
         if ($status === 'active' && pokelar_battle_abilities_ready($state) && ($truant = pokelar_battle_truant_turn($pdo,$state)) !== null) {
@@ -2644,9 +2661,24 @@ function pokelar_battle_damage(PDO $pdo, array $victim, array $move, array $roll
         pokelar_battle_normalize_staged_damage(['details'=>$details + $reductions]);
 }
 
+// Shared turn policy. Protected trainers are still active participants,
+// but do not get an ordinary initiative slot. Their command opportunities
+// use the existing Pokemon-turn path; the ledger changes belong to R01.2.
+function pokelar_battle_has_ordinary_turn(array $p):bool{
+    return !empty($p['active'])&&(!empty($p['pokemonId'])||!empty($p['isPokemon'])||($p['kind']??null)==='pokemon'||!empty($p['inArena']));
+}
+function pokelar_battle_apply_zone_boundary(array &$state):void{
+    foreach($state['participants'] as &$p){
+        if(!array_key_exists('pendingArena',$p))continue;
+        $next=$p['pendingArena'];unset($p['pendingArena']);
+        if(!is_bool($next)||empty($p['active'])||!empty($p['pokemonId'])||($next&&!empty($state['official'])))continue;
+        $p['inArena']=$next;
+    }
+    unset($p);
+}
 function pokelar_battle_turn_order(array $participants, bool $reverse = false): array
 {
-    $active = array_filter($participants, static fn(array $entry): bool => !empty($entry['active']));
+    $active = array_filter($participants, 'pokelar_battle_has_ordinary_turn');
     uasort($active, static fn(array $a, array $b): int => (($a['turnOrder'] ?? PHP_INT_MAX) <=> ($b['turnOrder'] ?? PHP_INT_MAX))
         ?: (($b['abilityInitiative'] ?? 0) <=> ($a['abilityInitiative'] ?? 0))
         ?: (((int) isset($b['initiative'])) <=> ((int) isset($a['initiative'])))
