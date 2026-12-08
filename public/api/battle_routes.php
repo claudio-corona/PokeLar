@@ -328,6 +328,7 @@ function pokelar_battle_projection(PDO $pdo, array $row, bool $master, int $trai
     $state['abilitySelectionReady']=pokelar_battle_abilities_ready($state);
     $state['abilitySelection']=pokelar_battle_ability_selection_view($pdo,$state,$master,$trainer,$row['status']);
     if ($row['status'] !== 'ended') pokelar_battle_sync_gas($pdo,$state);
+    $state['environment']=pokelar_battle_v6_environment_view($state,$master);
     if (in_array($row['status'], ['active','paused'], true) && !pokelar_battle_has_ordinary_turn($state['participants'][$state['activeKey'] ?? '']??[])) {
         $state['activeKey'] = pokelar_battle_turn_order($state['participants'],isset($state['effects']['trick-room']))[0] ?? null;
     }
@@ -1021,7 +1022,11 @@ function pokelar_battle_initial_state():array{
 function pokelar_battle_setup_settings(array &$row,array &$state,string $status,array $body):void{
                 $row['name'] = pokelar_battle_text($body['name'] ?? '',120) ?: $row['name'];
                 if (isset($body['environmentsV6']) && is_array($body['environmentsV6'])) {
-                    $state['environment']['v6']=array_values(array_intersect(array_keys(POKELAR_V6_ENVIRONMENTS),array_filter($body['environmentsV6'],'is_string')));
+                    $state['environment']['legacyTerrainV6']=array_values(array_unique(array_merge(
+                        $state['environment']['legacyTerrainV6'] ?? [],
+                        array_intersect($state['environment']['v6'] ?? [],POKELAR_V6_TERRAINS),
+                        array_intersect(array_filter($body['environmentsV6'],'is_string'),POKELAR_V6_TERRAINS))));
+                    $state['environment']['v6']=pokelar_battle_v6_natural_ids($body['environmentsV6']);
                 }
                 if (isset($body['nightV6'])) $state['environment']['v6Night']=$body['nightV6']===true;
                 foreach (['location'=>150,'description'=>1000,'notes'=>2000] as $field=>$max) {
