@@ -14,3 +14,9 @@ Runtime work/r00-r01 a0396ba829c5425ba9ca4b036bf3b054f2b120a3: POST /platform/ca
 
 ## Dati test
 Il committente ha autorizzato a sacrificare le vecchie planimetrie di test. Non implementare recuperi speciali; eventuale rimozione durante il cutover dopo identificazione e backup, senza cancellare indiscriminatamente media reali. Nessun intervento sui dati di produzione in questa fase.
+
+
+## Decisione successiva del committente: rinvio eliminazione definitiva
+Confermata la priorità di chiusura CAM-D/E. Il purge definitivo DB/storage è rinviato, non costituisce lavoro da sviluppare per la chiusura tecnica D/E: l'endpoint distruttivo resta negato, archiviazione/riapertura restano disponibili, anteprima aggregata E9 è solo informativa e non un manifest di cancellazione. CAM-T38 è DEFERRED/PURGE_GATE, non PASS. Retention, journal e backup/restore del purge da definire separatamente prima di una futura attivazione. Nessuna autorizzazione a cancellare dati reali.
+- Evidenza runtime 8ffbf09cfd209aff151892da635e756143df8cc1: CI 48117678920 completata 10/10 SUCCESS, incluso r00_backup_upgrade, r00_integration, frontend e browser. Non equivale a rilascio del client completo.
+- Pacchetti 1–3 avviati con runtime 3b8df3d3f059535bef440e6276642e7c8bd4c9c3: client legato all'epoca di selezione, trasporto upload/download privati, componenti COM/clock/creazione Pokémon riutilizzati nella preview, consultazione ARCHIVE e cataloghi. CI 48120700510 accodata; esito da verificare. Editor avanzati, assegnazioni documenti e altre schermate legacy non ancora integrate. R01–R05 mantengono le dipendenze documentate.
