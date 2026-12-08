@@ -130,3 +130,6 @@ R00 accettata per sviluppo, CI13 10/10 e ripristino contenuto identico dopo fixt
 
 ## CAM-D/E — revisione pacchetti e gate
 [Revisione chiusura tecnica D/E (8 dicembre)](CAM_DE_CLOSURE_REVIEW_2026-12-08.md): evidenze CI, modello campagna semplice, residui per macro e condizioni per l'avanzamento. Non è autorizzazione al rilascio.
+
+## CAM → R01 — avanzamento autorizzato
+[Consegna fondazione CAM e avvio R01](CAM_R01_HANDOFF_2026-12-08.md): CI 48121732915 10/10 SUCCESS, raccordo per macro, primo audit R01.1; client completo e CAM-G restano gate release. Copia stralciata, purge rinviato. Nessun merge/deploy.

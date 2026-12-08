@@ -30,3 +30,6 @@ Una campagna è una radice `campaign_config.id`. Monte Argento mantiene la radic
 4. CAM-F: raccordare R01/R02 e poi R03–05 con ownership, cache, audit, transazioni. CAM-G: completare matrice T01–40, eseguire preflight/migrazione su copia autorizzata, backup/restore, verificare regressioni e attivazione; non dichiarare CAM-G PASS dal solo CI sintetico.
  
 Riferimenti: CAM_SCOPE_REVIEW_2026-12-08.md, CAM_CREATION_PRIORITY_2026-12-08.md, ../campaigns/MIGRAZIONE_E_ROADMAP.md, ../campaigns/CONSOLE_ADMIN.md. La decisione del committente sul rinvio purge e rimozione copia prevale sulle specifiche storiche. 
+
+## Esito e decisione di avanzamento
+CI 48121732915 completata 10/10 SUCCESS sul candidato f4d7589. Il committente autorizza passaggio a R01. Chiusura del ciclo fondazione CAM per sviluppo, con dipendenze parziali e gate release ancora aperti. Vedere [CAM_R01_HANDOFF_2026-12-08.md](CAM_R01_HANDOFF_2026-12-08.md). Nessuna dichiarazione CAM-G PASS.
