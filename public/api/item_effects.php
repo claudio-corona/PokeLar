@@ -109,7 +109,7 @@ function pokelar_item_revision(array $row): string
 
 function pokelar_apply_item_effects(PDO $pdo, array $profile, array $row, bool $pokemon, ?array &$battle = null, ?array $participant = null, string $source = '', bool $otherEffectApplied = false): array
 {
-    $mode = pokelar_defense_mode($pdo);
+    $mode = pokelar_defense_mode($pdo,$row['campaign_id']??null);
     $effective=pokelar_campaign_project($pdo,$row,$pokemon);
     $limits = $pokemon
         ? pokelar_pokemon_derived($effective, pokelar_progression_species($pdo, (int) $row['species_id']), $mode)
@@ -131,7 +131,7 @@ function pokelar_apply_item_effects(PDO $pdo, array $profile, array $row, bool $
     foreach ($profile['effects'] as $effect) {
         $hpRoom=$pokemon && in_array($effect['type'],['healing','revive'],true) ?
             pokelar_battle_hp_room($pdo,$battle ?? [],($participant ?? [])+['pokemonId'=>(int)$row['id']],
-                ['hpCurrent'=>(int)$row['hp_current'],'hpMax'=>(int)$fields['healing'][1]]) : null;
+                ['hpCurrent'=>(int)$row['hp_current'],'hpMax'=>(int)$fields['healing'][1]],$row['campaign_id']??null) : null;
         if ($effect['type']==='revive') {
             if ((int)$row['hp_current']!==0) throw new DomainException('Il destinatario deve essere svenuto.');
             if ($battle!==null && !empty($effect['outsideBattleOnly'])) throw new DomainException('Questo risveglio si usa fuori lotta.');
@@ -213,7 +213,9 @@ function pokelar_apply_item_effects(PDO $pdo, array $profile, array $row, bool $
     if (!$updates) return [...$changes,...$manual];
     $table = $pokemon ? 'trainer_pokemon' : 'trainers';
     $set = implode(', ', array_map(static fn($f) => "$f=?", array_keys($updates)));
-    $pdo->prepare("UPDATE $table SET $set WHERE id=?")->execute([...array_values($updates), $row['id']]);
+    $scope=$row['campaign_id']??null;
+    $pdo->prepare("UPDATE $table SET $set WHERE id=?".($scope!==null?' AND campaign_id=?':''))
+        ->execute([...array_values($updates),$row['id'],...($scope!==null?[$scope]:[])]);
     return [...$changes,...$manual];
 }
 

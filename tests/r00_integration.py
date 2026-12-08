@@ -398,9 +398,60 @@ def run(tmp, stack):
     sql("UPDATE campaign_config SET status='active',lifecycle_revision=lifecycle_revision+1 WHERE id='master'")
     headers={**headers,'X-Pokelar-Context-Revision':'0:0:2'}
     print('CAM-D4 COM: direct/base/broadcast, atomic mixed batch rejection, unread/mark/delete, audit and archived gate PASS',flush=True)
-    req('/admin/campaign/time',{'day':0,'phase':1,'expectedRevision':0},actor='master',method='PUT',status=503,extra_headers=headers)
-    assert sql("SELECT campaign_hour FROM campaign_config WHERE id='master'")=='0'
+
+    # D5 real A/B clock, active/paused battle gate, expiry, delayed activation,
+    # historical target corruption and collective feeding. No new clock engine.
+    sql(f"""UPDATE trainers SET hunger_percent=100 WHERE id IN (1,2,3);
+        UPDATE trainer_pokemon SET hunger_percent=100 WHERE id=30;
+        INSERT INTO trainer_pokemon(id,trainer_id,name,hunger_percent,campaign_id) VALUES(93,2,'Fixture B pokemon',100,'{b}');
+        INSERT INTO battle_encounters(id,name,status,state_json,campaign_id) VALUES(90,'Synthetic B battle','active','{{}}','{b}');
+        INSERT INTO campaign_item_effects(id,trainer_id,request_id,effect_index,item_name,effect_json,used_hour,activate_hour,expire_hour,state,campaign_id)
+        VALUES(101,1,'00000000-0000-4000-8000-000000000101',0,'A satiety','{{"type":"satiety","durationHours":8}}',0,0,8,'active','master'),
+        (102,3,'00000000-0000-4000-8000-000000000102',0,'A delayed','{{"type":"hunger","amount":10}}',0,8,NULL,'pending','master'),
+        (103,2,'00000000-0000-4000-8000-000000000103',0,'B satiety','{{"type":"satiety","durationHours":8}}',48,48,56,'active','{b}'),
+        (104,2,'00000000-0000-4000-8000-000000000104',0,'Corrupt foreign target','{{"type":"hunger","amount":-20}}',0,8,NULL,'pending','master'),
+        (105,1,'00000000-0000-4000-8000-000000000105',0,'A rest','{{"type":"restHealing","amount":1,"requiresRest":true}}',0,1,NULL,'pending','master'),
+        (106,2,'00000000-0000-4000-8000-000000000106',0,'B rest','{{"type":"restHealing","amount":1,"requiresRest":true}}',48,49,NULL,'pending','{b}');
+        UPDATE trainers SET hp_current=1,vitality=2 WHERE id=1;""")
+    req('/admin/campaign/time',{'day':0,'phase':1,'expectedRevision':0},method='PUT',status=403,extra_headers=headers)
+    req('/admin/campaign/time',{'day':2,'phase':1,'expectedRevision':0},actor='master-b',method='PUT',status=409,extra_headers=bheaders)
+    assert req('/admin/campaign/time',{'day':0,'phase':1,'expectedRevision':0},actor='master',method='PUT',extra_headers=headers)[1]['hour']==8
+    assert sql("SELECT campaign_hour,campaign_time_revision FROM campaign_config WHERE id='master'")=='8\t1'
+    assert sql(f"SELECT campaign_hour,campaign_time_revision FROM campaign_config WHERE id='{b}'")=='48\t0'
+    assert sql('SELECT hunger_percent FROM trainers WHERE id=1')=='100'
+    assert sql('SELECT hunger_percent FROM trainers WHERE id=3')=='77'
     assert sql('SELECT hunger_percent FROM trainers WHERE id=2')=='100'
+    assert sql('SELECT hunger_percent FROM trainer_pokemon WHERE id=93')=='100'
+    assert sql('SELECT state FROM campaign_item_effects WHERE id=101')=='expired'
+    assert sql('SELECT state FROM campaign_item_effects WHERE id=102')=='resolved'
+    assert sql('SELECT state FROM campaign_item_effects WHERE id=104')=='skipped'
+    assert sql('SELECT state FROM campaign_item_effects WHERE id=103')=='active'
+    assert [int(e['id']) for e in req('/admin/campaign',actor='master',extra_headers=headers)[1]['effects']]==[105]
+    req('/admin/campaign/rest/106',{},actor='master',method='PUT',status=404,extra_headers=headers)
+    req('/admin/campaign/rest/105',{},actor='master',method='PUT',extra_headers=headers)
+    assert sql('SELECT hp_current FROM trainers WHERE id=1')=='2'
+    req('/admin/campaign/rest/105',{},actor='master',method='PUT',extra_headers=headers)
+    assert sql('SELECT hp_current FROM trainers WHERE id=1')=='2'
+    print('CAM-D5 T14/T15: A advances despite B active battle; local hunger, expiry, delayed effect, invalid target and rest replay PASS',flush=True)
+    def advance_a(_):
+        return req('/admin/campaign/time',{'day':0,'phase':2,'expectedRevision':1},actor='master',method='PUT',status=(200,409),extra_headers=headers)[0]
+    with concurrent.futures.ThreadPoolExecutor(2) as pool:
+        assert sorted(pool.map(advance_a,range(2)))==[200,409]
+    assert sql("SELECT campaign_hour,campaign_time_revision FROM campaign_config WHERE id='master'")=='16\t2'
+    req('/admin/campaign/feed',{'expectedRevision':2},actor='master',method='PUT',extra_headers=headers)
+    assert sql('SELECT hunger_percent FROM trainers WHERE id=3')=='100'
+    assert sql('SELECT hunger_percent FROM trainer_pokemon WHERE id=30')=='100'
+    assert sql("SELECT COUNT(*) FROM campaign_item_effects WHERE campaign_id='master' AND item_name='Pasto collettivo del Master' AND state='active'")=='3'
+    assert sql(f"SELECT COUNT(*) FROM campaign_item_effects WHERE campaign_id='{b}' AND item_name='Pasto collettivo del Master'")=='0'
+    sql("UPDATE battle_encounters SET status='completed' WHERE id=90")
+    req('/admin/campaign/time',{'day':2,'phase':1,'expectedRevision':0},actor='master-b',method='PUT',extra_headers=bheaders)
+    assert sql('SELECT state FROM campaign_item_effects WHERE id=103')=='expired'
+    assert sql('SELECT hunger_percent FROM trainers WHERE id=2')=='100'
+    assert sql('SELECT hunger_percent FROM trainer_pokemon WHERE id=93')=='67'
+    assert sql("SELECT campaign_hour,campaign_time_revision FROM campaign_config WHERE id='master'")=='16\t3'
+    assert sql("SELECT COUNT(*) FROM operation_logs WHERE campaign_id='master' AND scope_kind='campaign' AND action='campaign_time'")=='3'
+    print('CAM-D5 clock: concurrent revision single winner, scoped collective feed and independent B progression PASS',flush=True)
+
     req('/trainers/me',status=503,extra_headers=headers)
     req('/com/messages',{'recipientTrainerId':2,'message':'fixture'},status=400,extra_headers=headers)
     sql("UPDATE campaign_memberships SET status='revoked',revision=revision+1 WHERE campaign_id='master' AND campaign_role='trainer'")
@@ -410,7 +461,7 @@ def run(tmp, stack):
     sql("UPDATE app_users SET auth_revision=auth_revision+1 WHERE email='other@fixture.test'")
     req('/auth/me',actor='other',status=409)
     print('CAM-D3 T07_REVOCATION: local membership and stale global session denied PASS',flush=True)
-    print('CAM-D4_HTTP_SUMMARY '+json.dumps({'com':'read_write','clock_and_other_writers':'closed','activation_allowed':False}),flush=True)
+    print('CAM-D5_HTTP_SUMMARY '+json.dumps({'com':'read_write','clock':'scoped','other_writers':'closed','activation_allowed':False}),flush=True)
 
 
 if __name__ == '__main__':

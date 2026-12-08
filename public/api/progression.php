@@ -68,9 +68,10 @@ function pokelar_relationship(mixed $value): ?int
     return is_scalar($value) && preg_match('/^[0-5]$/D', trim((string) $value)) ? (int) $value : null;
 }
 
-function pokelar_defense_mode(PDO $pdo): string
+function pokelar_defense_mode(PDO $pdo,?string $scope=null): string
 {
-    $raw = $pdo->query("SELECT settings_json FROM campaign_config WHERE id='master'")->fetchColumn();
+    $q=$pdo->prepare('SELECT settings_json FROM campaign_config WHERE id=?');
+    $q->execute([$scope??'master']);$raw=$q->fetchColumn();
     $mode = pokelar_json_decode_array($raw ?: null)['defenseMode'] ?? 'tabletop';
     return in_array($mode,['separate','separate_hp_limit'],true) ? $mode : 'tabletop';
 }
@@ -458,7 +459,7 @@ function pokelar_progression_payload(PDO $pdo, array $trainer, ?array $pokemon, 
     $ownerRank = pokelar_rank_index($trainer['rank_label'] ?? null);
     $state = pokelar_progression_state($row);
     $traits = $pokemon ? pokelar_pokemon_traits($pokemon, $species) : pokelar_trainer_traits($trainer, pokelar_own_skills($pdo,(int) $trainer['id']));
-    $mode = pokelar_defense_mode($pdo);
+    $mode = pokelar_defense_mode($pdo,$row['campaign_id']??null);
     $derived = $pokemon ? pokelar_pokemon_derived($pokemon,$species,$mode)
         : pokelar_derived($traits['attributes'],$traits['skills'],$row['rank_label'],4,$mode);
     if (!$pokemon) $derived['physicalClash'] = null;

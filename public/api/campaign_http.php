@@ -24,7 +24,8 @@ function pokelar_cam_preview_guard(PDO $pdo,array $cfg):void{
     foreach(['app_users'=>['platform_role','auth_revision'],'campaign_config'=>['status','lifecycle_revision'],
         'campaign_memberships'=>['revision','campaign_id','user_id'],'trainers'=>['campaign_id'],
         'locations'=>['campaign_id'],'media_assets'=>['campaign_id','scope_kind'],'com_messages'=>['campaign_id'],
-        'items'=>['campaign_id','scope_kind','scope_namespace']] as $table=>$cols){
+        'items'=>['campaign_id','scope_kind','scope_namespace'],'operation_logs'=>['campaign_id','scope_kind'],
+        'trainer_pokemon'=>['campaign_id'],'battle_encounters'=>['campaign_id'],'campaign_item_effects'=>['campaign_id']] as $table=>$cols){
         if(strtolower((string)pokelar_cam_schema_table($pdo,$table))!=='innodb')throw new RuntimeException('CAM preview schema unavailable');
         foreach($cols as $col)if(!pokelar_cam_schema_col($pdo,$table,$col))throw new RuntimeException('CAM preview schema unavailable');
     }
@@ -98,6 +99,18 @@ function pokelar_cam_http_locations(PDO $pdo,array $ctx):array{
     }unset($l);
     return $locs;
 }
+function pokelar_cam_clock_audit(PDO $pdo,array $ctx,string $action,string $entity,string $id,array $details):void{
+    $pdo->prepare("INSERT INTO operation_logs(actor_user_id,actor_role,action,entity_type,entity_id,details_json,campaign_id,scope_kind)
+        VALUES(?, 'master',?,?,?,?,?,'campaign')")->execute([$ctx['userId'],$action,$entity,$id,json_encode($details,JSON_THROW_ON_ERROR),$ctx['campaignId']]);
+}
+function pokelar_cam_clock_read(PDO $pdo,array $ctx):array{
+    $q=$pdo->prepare('SELECT * FROM campaign_config WHERE id=?');$q->execute([$ctx['campaignId']]);$root=$q->fetch();
+    $q=$pdo->prepare("SELECT e.*,COALESCE(p.name,t.name) AS target_name FROM campaign_item_effects e
+        JOIN trainers t ON t.id=e.trainer_id AND t.campaign_id=e.campaign_id
+        LEFT JOIN trainer_pokemon p ON p.id=e.pokemon_id AND p.campaign_id=e.campaign_id
+        WHERE e.campaign_id=? AND e.state IN ('pending','active') AND (e.pokemon_id IS NULL OR p.id IS NOT NULL) ORDER BY e.activate_hour,e.id");
+    $q->execute([$ctx['campaignId']]);return ['campaign'=>$root,'effects'=>$q->fetchAll(PDO::FETCH_ASSOC)];
+}
 function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string $route):never{
     header('Cache-Control: private, no-store');header('Vary: Authorization, X-Pokelar-Campaign, X-Pokelar-Context-Revision');
     $claims=pokelar_cam_http_claims($cfg);
@@ -110,6 +123,33 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
                 ['id'=>$ctx['userId'],'role'=>$ctx['role'],'trainer_id'=>$ctx['trainerId']],$match,$body,$ctx['campaignId']));
         }catch(DomainException $e){pokelar_json(400,['ok'=>false,'error'=>$e->getMessage()]);}
         pokelar_json($status,$payload);
+    }
+    if($method==='GET'&&$route==='/admin/campaign'){
+        pokelar_json(200,['ok'=>true]+pokelar_cam_http_read($pdo,$claims,'master_read',fn($ctx)=>pokelar_cam_clock_read($pdo,$ctx)));
+    }
+    if($method==='PUT'&&in_array($route,['/admin/campaign/time','/admin/campaign/feed'],true)){
+        $body=pokelar_read_json_body();
+        try{
+            $result=pokelar_cam_http_read($pdo,$claims,'master_write',function($ctx)use($pdo,$body,$route){
+                $result=pokelar_campaign_change($pdo,$body,$route==='/admin/campaign/feed',$ctx['campaignId']);
+                pokelar_cam_clock_audit($pdo,$ctx,'campaign_time','campaign_config',$ctx['campaignId'],$result);
+                return $result;
+            });
+        }catch(DomainException $e){pokelar_json(409,['ok'=>false,'error'=>$e->getMessage()]);}
+        pokelar_json(200,['ok'=>true]+$result);
+    }
+    if($method==='PUT'&&preg_match('~^/admin/campaign/rest/([1-9][0-9]*)$~D',$route,$m)){
+        $id=filter_var($m[1],FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+        if($id===false)pokelar_cam_deny(404,'EFFECT_NOT_AVAILABLE');
+        try{
+            $result=pokelar_cam_http_read($pdo,$claims,'master_write',function($ctx)use($pdo,$id){
+                $q=$pdo->prepare('SELECT id FROM campaign_item_effects WHERE id=? AND campaign_id=? FOR UPDATE');$q->execute([$id,$ctx['campaignId']]);
+                if(!$q->fetchColumn())pokelar_cam_deny(404,'EFFECT_NOT_AVAILABLE');
+                $result=pokelar_item_confirm_rest($pdo,$id,$ctx['campaignId']);
+                pokelar_cam_clock_audit($pdo,$ctx,'confirm_rest','campaign_item_effects',(string)$id,$result);return $result;
+            });
+        }catch(DomainException $e){pokelar_json(409,['ok'=>false,'error'=>$e->getMessage()]);}
+        pokelar_json(200,['ok'=>true,'changes'=>$result]);
     }
     if($method!=='GET')pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
     if($route==='/auth/me'){
