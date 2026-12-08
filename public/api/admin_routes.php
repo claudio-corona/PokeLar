@@ -11,6 +11,10 @@ function pokelar_admin_store_trainer_modules(PDO $pdo, int $tid, array $cfgMod,?
     $installedSlots = is_array($cfgMod['installedSlots'] ?? null) ? $cfgMod['installedSlots'] : [];
     $levels = is_array($cfgMod['moduleLevels'] ?? null) ? $cfgMod['moduleLevels'] : [];
     $unlocked = is_array($cfgMod['installableModuleIds'] ?? null) ? $cfgMod['installableModuleIds'] : [];
+    if($scope!==null&&(!array_is_list($installedSlots)||count($installedSlots)>3||!array_is_list($unlocked)||
+        array_filter($installedSlots,static fn($x)=>$x!==null&&!is_string($x))||
+        array_filter($unlocked,static fn($x)=>!is_string($x)||trim($x)==='')))
+        throw new DomainException('Configurazione dei moduli non valida.',400);
 
     $slotLookup = [];
     foreach ($installedSlots as $sIdx => $mod) {

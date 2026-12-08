@@ -138,7 +138,8 @@ function pokelar_module_response_service(PDO $pdo,array $ctx,array $body,?int $d
 }
 function pokelar_cam_module_match(string $method,string $route):?string{
     if($method==='GET'&&($route==='/master/bootstrap'||preg_match('~^/master/modules/[A-Za-z0-9_-]+$~D',$route)))return 'read';
-    if($method==='GET'&&in_array($route,['/trainers/me/modules','/trainers/me/pokedex','/rocket/terminal'],true))return 'read';
+    if($method==='GET'&&in_array($route,['/trainers/me/modules','/trainers/me/pokedex','/rocket/terminal','/dice/logs'],true))return 'read';
+    if($method==='POST'&&$route==='/dice/logs')return 'write';
     if($method==='POST'&&(in_array($route,['/trainers/me/pokedex','/dex/scan','/rocket/terminal'],true)||preg_match('~^/trainers/me/modules/[1-9][0-9]*/transfer$~D',$route)))return 'trainer_write';
     if($method==='GET'&&in_array($route,['/admin/modules','/admin/modules/operations','/admin/responses','/admin/dex-logs','/admin/dex-target'],true))return 'master_read';
     if(($method==='PUT'&&(in_array($route,['/admin/archive/rocket-folder','/admin/dex-target'],true)||preg_match('~^/admin/trainers/[1-9][0-9]*/modules$~D',$route)))||
@@ -147,6 +148,7 @@ function pokelar_cam_module_match(string $method,string $route):?string{
 }
 function pokelar_cam_module_service(PDO $pdo,array $ctx,array $actor,string $method,string $route,array $body):array{
     $scope=$ctx['campaignId'];$tid=(int)$ctx['trainerId'];$master=$ctx['role']==='master';$r=null;
+    if($route==='/dice/logs')return pokelar_dice_log_service($pdo,$actor,$method,$body,$scope);
     if($route==='/master/bootstrap'||str_starts_with($route,'/master/modules/')){
         $boot=pokelar_fetch_master_bootstrap($pdo,$master,$tid,false,$scope);
         if($route==='/master/bootstrap')return ['ok'=>true]+$boot+['unavailableDomains'=>['catalog']];
@@ -182,6 +184,14 @@ function pokelar_cam_module_service(PDO $pdo,array $ctx,array $actor,string $met
         $r=pokelar_module_response_service($pdo,$ctx+['email'=>$actor['email']],$body,$method==='DELETE'?(int)$m[1]:null);
     }elseif($route==='/admin/modules'){
         $mod=strtoupper(trim((string)($body['moduleId']??'')));$fields=[];
+        $q=$pdo->prepare('SELECT * FROM module_definitions WHERE module_id=?');$q->execute([$mod]);$base=$q->fetch();
+        if(!$base)throw new DomainException('Tipo di modulo non disponibile.',404);
+        // Software metadata is global and immutable from a campaign Master.
+        foreach(['iconName'=>'icon_name','category'=>'category','behaviorType'=>'behavior_type','isSecret'=>'is_secret','sortOrder'=>'sort_order'] as $k=>$col){
+            if(!array_key_exists($k,$body))continue;
+            $expected=match($k){'isSecret'=>(bool)$base[$col],'sortOrder'=>(int)$base[$col],default=>$base[$col]};
+            if($body[$k]!==$expected)throw new DomainException('Metadato software riservato alla piattaforma.',403);
+        }
         foreach(['displayName'=>'display_name','description'=>'description','isEnabled'=>'is_enabled','config'=>'config_json'] as $k=>$col)if(array_key_exists($k,$body)){
             $v=$body[$k];if($k==='config'){if(!is_array($v)||array_key_exists('scanFolder',$v))throw new DomainException('Usa il selettore del terminale Nero.',400);$old=$pdo->prepare('SELECT config_json FROM campaign_module_settings WHERE campaign_id=? AND module_id=?');$old->execute([$scope,$mod]);$saved=pokelar_json_decode_array($old->fetchColumn()?:null);if(isset($saved['scanFolder']))$v['scanFolder']=$saved['scanFolder'];$v=pokelar_json_encode_nullable($v);}
             elseif($k==='isEnabled'){if(!is_bool($v))throw new DomainException('Abilitazione non valida.',400);$v=(int)$v;}
@@ -203,4 +213,46 @@ function pokelar_cam_module_service(PDO $pdo,array $ctx,array $actor,string $met
     }
     if($r===null)throw new LogicException('Unknown module route');
     pokelar_log_operation($pdo,$actor,'module_'.strtolower($method),'module_route',$route,[],true,$scope);return $r;
+}
+
+function pokelar_dice_log_service(PDO $pdo,array $actor,string $method,array $body,?string $scope=null):array{
+    $tid=isset($actor['trainer_id'])?(int)$actor['trainer_id']:null;
+    $email=$actor['email'];$master=$actor['role']==='master';
+    if($method==='GET'){
+        if($scope===null){
+            $q=$pdo->prepare("SELECT * FROM dice_roll_logs WHERE (?='master' OR trainer_id=? OR user_email=?) ORDER BY id DESC LIMIT 50");
+            $q->execute([$actor['role'],$tid??0,$email]);
+        }else{
+            $q=$pdo->prepare('SELECT l.* FROM dice_roll_logs l LEFT JOIN trainers t ON t.id=l.trainer_id AND t.campaign_id=l.campaign_id
+                WHERE l.campaign_id=? AND (l.trainer_id IS NULL OR t.id IS NOT NULL)'.
+                ($master?'':' AND l.trainer_id=?').' ORDER BY l.id DESC LIMIT 50');
+            $q->execute([$scope,...($master?[]:[$tid??0])]);
+        }
+        return ['ok'=>true,'logs'=>$q->fetchAll()];
+    }
+    $module=isset($body['moduleId'])?strtoupper((string)$body['moduleId']):null;
+    if($scope!==null){
+        $faces=$body['results']??[];
+        if(!is_array($faces)||!array_is_list($faces)||count($faces)>100||array_filter($faces,fn($v)=>!is_int($v)||$v<1||$v>6)||
+            !is_int($body['diceCount']??null)||$body['diceCount']<1||$body['diceCount']>100||
+            !is_int($body['successes']??null)||$body['successes']<0||$body['successes']>100||
+            ($module!==null&&!preg_match('/^[A-Z0-9_+-]{1,32}$/D',$module)))
+            throw new DomainException('Registro del tiro non valido.',400);
+        // Do not silently drop a battle event or call the unscoped writer.
+        // D7-D will integrate module rolls into the battle transaction.
+        if($tid&&$module){
+            $m=$module==='NERO'?'ROCKET':$module;
+            $q=$pdo->prepare("SELECT b.state_json FROM battle_encounters b JOIN battle_memberships bm ON bm.battle_id=b.id
+                WHERE bm.trainer_id=? AND b.campaign_id=? AND b.status='active' ORDER BY b.id DESC LIMIT 1 FOR UPDATE");
+            $q->execute([$tid,$scope]);$state=pokelar_json_decode_array($q->fetchColumn()?:null);
+            if(in_array($m,$state['moduleGrants'][$tid]??[],true)&&($state['moduleRules'][$m]??'')!=='blocked')pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+        }
+    }
+    $pdo->prepare('INSERT INTO dice_roll_logs(trainer_id,user_email,module_id,action_name,dice_count,results_json,successes,outcome'.($scope!==null?',campaign_id':'').')
+        VALUES(?,?,?,?,?,?,?,?'.($scope!==null?',?':'').')')->execute([$tid,$email,$module,substr((string)($body['actionName']??'Tiro D6'),0,190),
+        max(1,(int)($body['diceCount']??1)),json_encode($body['results']??[],JSON_THROW_ON_ERROR),max(0,(int)($body['successes']??0)),
+        isset($body['outcome'])?(string)$body['outcome']:null,...($scope!==null?[$scope]:[])]);
+    $id=(int)$pdo->lastInsertId();
+    if($scope===null&&pokelar_table_exists($pdo,'battle_encounters'))pokelar_battle_log_module_roll($pdo,$actor,$body,$id);
+    return ['ok'=>true,'id'=>$id];
 }

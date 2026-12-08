@@ -1522,19 +1522,13 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMas
     }
 
     $inventory = pokelar_fetch_trainer_inventory($pdo, $trainerId,$scope);
-    if($scope!==null){
-        // The other domains have not yet been converted; do not invoke their
-        // unscoped readers or fabricate empty completed domain data.
-        return ['trainerId'=>(int)$t['id'],'trnrCode'=>(string)$t['trnr_code'],'trainerType'=>(string)$t['trainer_type'],
-            'trainerStatus'=>$trainerStatus,'members'=>$members,'borsaItems'=>$inventory,
-            'inventorySnapshotToken'=>pokelar_inventory_snapshot_token($trainerId,$inventory),
-            'unavailableDomains'=>['archive','modules','dex','mega','media']];
+    // Moduli PokéLar: the parent trainer is already verified and locked.
+    if($scope!==null)$moduleConfig=pokelar_trainer_module_config(pokelar_module_rows($pdo,$trainerId,$scope));
+    else{
+        $modStmt = $pdo->prepare('SELECT * FROM trainer_modules WHERE trainer_id = ? ORDER BY id ASC');
+        $modStmt->execute([$trainerId]);
+        $moduleConfig = pokelar_trainer_module_config($modStmt->fetchAll());
     }
-
-    // Moduli PokéLar
-    $modStmt = $pdo->prepare('SELECT * FROM trainer_modules WHERE trainer_id = ? ORDER BY id ASC');
-    $modStmt->execute([$trainerId]);
-    $moduleConfig = pokelar_trainer_module_config($modStmt->fetchAll());
 
     // Pokédex entries
     $dxStmt = $pdo->prepare(
@@ -1556,6 +1550,13 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMas
         'notes' => $r['notes'] ?: null,
     ], $dxStmt->fetchAll());
 
+    if($scope!==null){
+        return ['trainerId'=>(int)$t['id'],'trnrCode'=>(string)$t['trnr_code'],'trainerType'=>(string)$t['trainer_type'],
+            'trainerStatus'=>$trainerStatus,'members'=>$members,'borsaItems'=>$inventory,
+            'inventorySnapshotToken'=>pokelar_inventory_snapshot_token($trainerId,$inventory),
+            'pokelarConfig'=>$moduleConfig,'pokedexUpdates'=>$pokedex,
+            'unavailableDomains'=>['archiveBundle','mega','media']];
+    }
     $archiveDocs = array_map(static function (array $row) use ($includeMasterNotes): array {
         $doc = pokelar_archive_document_payload($row);
         if ($includeMasterNotes) $doc['masterNotes'] = $row['master_notes'] ?? null;

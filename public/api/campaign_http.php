@@ -32,7 +32,8 @@ function pokelar_cam_preview_guard(PDO $pdo,array $cfg):void{
         'items'=>['campaign_id','scope_kind','scope_namespace'],'operation_logs'=>['campaign_id','scope_kind'],
         'trainer_pokemon'=>['campaign_id'],'battle_encounters'=>['campaign_id'],'campaign_item_effects'=>['campaign_id'],
         'item_use_receipts'=>['cam_actor_user_id'],'campaign_module_settings'=>['campaign_id','module_id'],
-        'master_module_responses'=>['campaign_id'],'master_dex_target'=>['campaign_id'],'dex_scan_logs'=>['campaign_id']] as $table=>$cols){
+        'master_module_responses'=>['campaign_id'],'master_dex_target'=>['campaign_id'],'dex_scan_logs'=>['campaign_id'],
+        'dice_roll_logs'=>['campaign_id'],'synergy_settings'=>['campaign_id'],'synergy_responses'=>['campaign_id']] as $table=>$cols){
         if(strtolower((string)pokelar_cam_schema_table($pdo,$table))!=='innodb')throw new RuntimeException('CAM preview schema unavailable');
         foreach($cols as $col)if(!pokelar_cam_schema_col($pdo,$table,$col))throw new RuntimeException('CAM preview schema unavailable');
     }
@@ -140,7 +141,7 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
         try{$r=pokelar_cam_http_read($pdo,$claims,$cap,fn($ctx)=>pokelar_cam_module_service($pdo,$ctx,
             ['id'=>$ctx['userId'],'email'=>$claims['email'],'role'=>$ctx['role'],'trainer_id'=>$ctx['trainerId']],$method,$route,$body));}
         catch(DomainException $e){pokelar_json(in_array($e->getCode(),[400,403,404,409],true)?$e->getCode():409,['ok'=>false,'error'=>$e->getMessage()]);}
-        pokelar_json(200,$r);
+        pokelar_json($route==='/dice/logs'&&$method==='POST'?201:200,$r);
     }
     if($archive=pokelar_archive_match($method,$route)){
         $body=in_array($method,['POST','PUT'],true)?pokelar_read_json_body():[];

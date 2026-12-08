@@ -503,6 +503,7 @@ function pokelar_synergy_service(PDO $pdo,array $actor,bool $master,string $meth
                 if($scope!==null&&!$q->rowCount())throw new DomainException('Risposta non disponibile.',404);
             } else throw new DomainException('Azione non disponibile.',404);
             
+            if($scope!==null)pokelar_log_operation($pdo,$actor,'synergy_response_'.strtolower($method),'synergy_responses',$pair['id'],[],true,$scope);
             return [200,['ok'=>true]];
         }
 
@@ -516,6 +517,7 @@ function pokelar_synergy_service(PDO $pdo,array $actor,bool $master,string $meth
                 else try{$pdo->prepare('INSERT INTO synergy_settings(campaign_id,synergy_id,description,is_enabled) VALUES(?,?,?,?)')->execute([$scope,$pair['id'],$desc,$enabled]);}
                 catch(PDOException $e){if((int)($e->errorInfo[1]??0)===1062)throw new DomainException('Chiave sinergia non disponibile prima del cutover.',409);throw $e;}
             }
+            if($scope!==null)pokelar_log_operation($pdo,$actor,'synergy_settings','synergy_settings',$pair['id'],[],true,$scope);
             return [200,['ok'=>true]];
         }
 

@@ -523,37 +523,11 @@ if($method==='POST'&&in_array($route,['/trainers/me/pokedex','/dex/scan'],true))
 }
 
 // GET / POST /api/dice/logs
-if ($route === '/dice/logs') {
-    $user = pokelar_require_auth($pdo, $cfg);
-    $tid = $user['trainer_id'] !== null ? (int) $user['trainer_id'] : null;
-    if ($method === 'GET') {
-        $st = $pdo->prepare(
-            'SELECT * FROM dice_roll_logs
-             WHERE (? = \'master\' OR trainer_id = ? OR user_email = ?)
-             ORDER BY id DESC LIMIT 50'
-        );
-        $st->execute([$user['role'], $tid ?? 0, $user['email']]);
-        pokelar_json(200, ['ok' => true, 'logs' => $st->fetchAll()]);
-    }
-    if ($method === 'POST') {
-        $b = pokelar_read_json_body();
-        $pdo->prepare(
-            'INSERT INTO dice_roll_logs (trainer_id, user_email, module_id, action_name, dice_count, results_json, successes, outcome)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
-        )->execute([
-            $tid,
-            $user['email'],
-            isset($b['moduleId']) ? strtoupper((string) $b['moduleId']) : null,
-            substr((string) ($b['actionName'] ?? 'Tiro D6'), 0, 190),
-            max(1, (int) ($b['diceCount'] ?? 1)),
-            json_encode($b['results'] ?? []),
-            max(0, (int) ($b['successes'] ?? 0)),
-            isset($b['outcome']) ? (string) $b['outcome'] : null,
-        ]);
-        $id = (int) $pdo->lastInsertId();
-        if (pokelar_table_exists($pdo,'battle_encounters')) pokelar_battle_log_module_roll($pdo,$user,$b,$id);
-        pokelar_json(201, ['ok' => true, 'id' => $id]);
-    }
+if($route==='/dice/logs'&&in_array($method,['GET','POST'],true)){
+    $user=pokelar_require_auth($pdo,$cfg);$body=$method==='POST'?pokelar_read_json_body():[];
+    try{$result=pokelar_dice_log_service($pdo,$user,$method,$body);}
+    catch(DomainException $e){pokelar_json($e->getCode()?:400,['ok'=>false,'error'=>$e->getMessage()]);}
+    pokelar_json($method==='POST'?201:200,$result);
 }
 
 if(($archive=pokelar_archive_match($method,$route))&&!$archive['master']){

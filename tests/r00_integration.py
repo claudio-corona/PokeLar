@@ -489,7 +489,7 @@ def run(tmp, stack):
     assert {m['dbId'] for m in a_bundle['members']}.isdisjoint({20,93,94})
     assert {m['dbId'] for m in b_bundle['members']}.isdisjoint({10,30,94})
     assert 'B PRIVATE' not in json.dumps(a_bundle) and 'MASTER A secret' not in json.dumps(a_bundle) and 'MASTER Pokemon secret' not in json.dumps(a_bundle)
-    assert 'archiveDocuments' not in a_bundle and 'pokelarConfig' not in a_bundle and 'dex' in a_bundle['unavailableDomains']
+    assert 'archiveDocuments' not in a_bundle and 'pokelarConfig' in a_bundle and 'pokedexUpdates' in a_bundle and 'mega' in a_bundle['unavailableDomains']
     assert next(x for x in a_bundle['borsaItems'] if x['dbId']==97)['itemId'] is None
     assert next(x for x in a_bundle['borsaItems'] if x['dbId']==30)['availableQuantity']==2
     assert req('/admin/trainers/1',actor='master',extra_headers=headers)[1]['trainer']['trainerStatus']['masterNotes']=='MASTER A secret'
@@ -756,6 +756,51 @@ def run(tmp, stack):
     req('/admin/synergies/DEX+MED/responses',{**response,'title':'B tier'},actor='master-b',extra_headers=bheaders)
     assert 'B tier' not in json.dumps(req('/admin/synergies/DEX+MED/responses',actor='master',extra_headers=headers)[1])
     print('CAM-D7-C2: local synergy settings, hardware gate, scan reuse, request/authorize/roll/publish, replay and response isolation PASS',flush=True)
+    # C3: bundle and log integration, independent global-response tier keys,
+    # and CAMERA+TRACE with real private image bytes and local archive grants.
+    sql("""INSERT INTO pokemon_species(id,dex_number,name,catalog_name) VALUES(90001,'#9001','CAM fixture species','CAM fixture species');
+        INSERT INTO module_definitions(module_id,display_name,is_enabled,is_secret) VALUES('CAMERA','CAMERA',1,0),('TRACE','TRACE',1,0) ON DUPLICATE KEY UPDATE is_enabled=1;
+        ALTER TABLE master_module_responses ADD KEY idx_cam_fixture_module(module_id), DROP INDEX uq_module_scope_tier, ADD UNIQUE KEY uq_cam_module_scope_tier(campaign_id,module_id,trainer_scope_id,successes)""")
+    req('/trainers/me/pokedex',{'speciesId':90001,'field':'caught','value':True},extra_headers=headers)
+    assert req('/trainers/me/pokedex',extra_headers=headers)[1]['entries'][0]['caught']
+    assert any(p['speciesId']==90001 and p['caught'] for p in req('/trainers/me',extra_headers=headers)[1]['trainer']['pokedexUpdates'])
+    assert not any(p['speciesId']==90001 for p in req('/trainers/me',actor='other',extra_headers=bheaders)[1]['trainer']['pokedexUpdates'])
+    assert req('/trainers/me',extra_headers=headers)[1]['trainer']['pokelarConfig']['installedSlots']==['DEX','MED','']
+    response={'moduleId':'MED','successes':2,'title':'A common response'}
+    req('/admin/responses',response,actor='master',extra_headers=headers)
+    req('/admin/responses',{**response,'title':'B common response'},actor='master-b',extra_headers=bheaders)
+    assert 'A common response' in json.dumps(req('/master/modules/MED',extra_headers=headers)[1]) and 'B common response' not in json.dumps(req('/master/modules/MED',extra_headers=headers)[1])
+    req('/admin/modules',{'moduleId':'MED','isSecret':True},actor='master',status=403,extra_headers=headers)
+    roll={'moduleId':'MED','actionName':'A local roll','diceCount':2,'results':[4,2],'successes':1}
+    ra=req('/dice/logs',roll,status=201,extra_headers=headers)[1]['id']
+    rb=req('/dice/logs',{**roll,'actionName':'B local roll'},actor='other',status=201,extra_headers=bheaders)[1]['id']
+    assert ra in {int(x['id']) for x in req('/dice/logs',extra_headers=headers)[1]['logs']} and rb not in {int(x['id']) for x in req('/dice/logs',extra_headers=headers)[1]['logs']}
+    assert rb not in {int(x['id']) for x in req('/admin/modules/operations',actor='master',extra_headers=headers)[1]['operations']}
+    req('/admin/trainers/1/modules',{'installableModuleIds':['CAMERA','TRACE'],'installedSlots':['CAMERA','TRACE',None]},actor='master',method='PUT',extra_headers=headers)
+    (adir/'cam-a.png').write_bytes(PNG);(adir/'cam-b.png').write_bytes(PNG)
+    sql(f"""INSERT INTO media_assets(id,asset_type,original_filename,mime_type,size_bytes,storage_path,campaign_id,scope_kind) VALUES
+        (140,'archive_doc','cam-a.png','image/png',{len(PNG)},'archive/cam-a.png','master','campaign'),
+        (141,'archive_doc','cam-b.png','image/png',{len(PNG)},'archive/cam-b.png','{b}','campaign')""")
+    imgA=req('/admin/archive',{'title':'A image','category':'image','assetId':140},actor='master',status=201,extra_headers=headers)[1]['id']
+    imgB=req('/admin/archive',{'title':'B image','category':'image','assetId':141},actor='master-b',status=201,extra_headers=bheaders)[1]['id']
+    ev={'synergyId':'CAMERA+TRACE','requestKey':'cam-evidence-001','target':'Trace','intention':'Analyze evidence'}
+    req('/synergies/request',{**ev,'imageDocumentId':imgB},status=422,extra_headers=headers)
+    evidence=req('/synergies/request',ev,extra_headers=headers)[1]['id']
+    publication={'result':{'title':'A evidence','description':'Trace analysis','fields':{'imageDocumentId':imgB,'trace':'Marks'}}}
+    req('/admin/synergies/operations/'+str(evidence)+'/publish',publication,actor='master',status=422,extra_headers=headers)
+    publication['result']['fields']['imageDocumentId']=imgA
+    req('/admin/synergies/operations/'+str(evidence)+'/publish',publication,actor='master',extra_headers=headers)
+    result=next(x for x in req('/synergies',extra_headers=headers)[1]['operations'] if x['id']==evidence)
+    authorized=result['result']['fields']['imageDocumentId']
+    assert authorized!=imgA and req('/media/archive/'+str(authorized),extra_headers=headers)[1]==PNG
+    req('/media/archive/'+str(imgA),status=404,extra_headers=headers)
+    req('/media/archive/'+str(authorized),actor='other',status=404,extra_headers=bheaders)
+    req('/synergies/operations/'+str(evidence)+'/archive',{},extra_headers=headers)
+    archived=next(x for x in req('/synergies',extra_headers=headers)[1]['operations'] if x['id']==evidence)['archiveDocumentId']
+    assert req('/media/archive/'+str(archived),extra_headers=headers)[1]==PNG
+    req('/synergies/operations/'+str(evidence)+'/archive',{},extra_headers=headers)
+    assert next(x for x in req('/synergies',extra_headers=headers)[1]['operations'] if x['id']==evidence)['archiveDocumentId']==archived
+    print('CAM-D7-C3: Pokédex bundle, local module dice history, same response tiers, immutable type metadata and authorized CAMERA+TRACE archive PASS',flush=True)
     req('/com/messages',{'recipientTrainerId':2,'message':'fixture'},status=400,extra_headers=headers)
     sql("UPDATE campaign_memberships SET status='revoked',revision=revision+1 WHERE campaign_id='master' AND campaign_role='trainer'")
     req('/auth/me',status=404,extra_headers=headers)
