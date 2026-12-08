@@ -85,8 +85,8 @@ export function isRollReady(roll: Roll, willReroll = false) {
   return roll.pool > 0;
 }
 
-export function BattleActions({ battle, combatant, execute, busy, initialKind, initialTarget, initialReaction, defenseOptions, master, priorityOnly, onModules }: {
-  battle: Battle; combatant: Combatant; initialKind?: string; initialTarget?: string; initialReaction?: string; defenseOptions?: string[]; master?: boolean; priorityOnly?: boolean; onModules?: () => void;
+export function BattleActions({ battle, combatant, execute, busy, initialKind, initialTarget, initialReaction, defenseOptions, master, priorityOnly, onModules, dockMode, onExpand, onTargetsChange }: {
+  battle: Battle; combatant: Combatant; initialKind?: string; initialTarget?: string; initialReaction?: string; defenseOptions?: string[]; master?: boolean; priorityOnly?: boolean; onModules?: () => void; dockMode?:'ridotto'|'normale'|'espanso'; onExpand?:()=>void; onTargetsChange?:(keys:string[])=>void;
   execute: (action: string, body: Record<string, unknown>) => Promise<boolean>; busy: boolean }) {
   const defenseSettings = (kind: string, stats = combatant.pokemon?.derived) => {
     if (kind === 'evade') return {pool:stats?.evasion,formula:'Destrezza + Evasione'};
@@ -203,6 +203,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
     setTargets(targets.includes(target.key) ? targets.filter(key => key !== target.key) :
       kind === 'move' && targets.length >= targetLimit ? targets : [...targets,target.key]);
   };
+  useEffect(()=>{onTargetsChange?.(targets);},[targets,onTargetsChange]);
   const targetCount = targetMode === 'randomEnemy' ? Number(candidateKeys.length > 0) : targets.length;
   const allowedCount = kind==='grapple'||kind==='capture'||singleTarget || ['self','field','alliedSide'].includes(targetMode ?? '') ? 1 :
     kind === 'move' ? targetLimit : targetsAvailable.length;
@@ -311,7 +312,8 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
   const currentQuote=quote?.revision===battle.revision?quote:undefined;
   const labelFor=(key:string)=>{const p=battle.state.participants.find(m=>m.key===key);return p?(master||p.own?p.name??p.publicName:p.publicName)||'Partecipante':'Partecipante';};
   const actionFormula=kind==='move'?move?.accuracyFormula??book?.accuracyFormula:kind==='skill'?trainerSkill?.formula:usesMedicine?medicineSkill?.formula:kind==='capture'?launchRoll?.formula:maneuver?maneuverFormula:initialDefense?.formula;
-  const canSend = (!currentQuote||currentQuote.available) && (!formation||(recallOptions.some(p=>p.key===selectedRecall)&&(kind!=='switch'||incomingOptions.has(deployPokemonId)))) && !actionDisabledReason && heldReady && (priorityOnly || Boolean(activeCategory?.actions.some(([value]) => value === kind))) && (!maneuver || ((kind==='flee' || kind==='help-another' || targets.length===1) &&
+  const liveTargets=master||targets.every(key=>targetsAvailable.some(target=>target.key===key&&(kind!=='move'||candidateKeys.includes(key)||automaticTargets?.includes(key))));
+  const canSend = liveTargets && (!initialReaction||reactionOptions.some(action=>action.id===initialReaction)) && (!currentQuote||currentQuote.available) && (!formation||(recallOptions.some(p=>p.key===selectedRecall)&&(kind!=='switch'||incomingOptions.has(deployPokemonId)))) && !actionDisabledReason && heldReady && (priorityOnly || Boolean(activeCategory?.actions.some(([value]) => value === kind))) && (!maneuver || ((kind==='flee' || kind==='help-another' || targets.length===1) &&
     (!['help-another','cover-an-ally'].includes(kind) || Boolean(maneuverAction)) &&
     (kind!=='help-another' || roll.mode!=='successes') && isRollReady(maneuverRoll,willReroll))) && (!usesMedicine || targets.length === 1 && medicineOpportunity && medicineBudget && medicineRoll && isRollReady(medicineRoll,willReroll)) && (!priorityOnly || combatant.key === battle.state.activeKey || Boolean(reaction)) && (!isTrainerSkill || Boolean(trainerSkill)) && (!defensive || Boolean(reaction) && withRoll) && (!movePick || Boolean(move)) && (!itemPick || inventory > 0) && (kind !== 'capture' || targets.length === 1 && launchRoll != null && isRollReady(launchRoll,willReroll))
     && (kind !== 'move' || (targetMode === 'randomEnemy' ? candidateKeys.length > 0 :
@@ -343,21 +345,22 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
         </p>}
       </div>
       {!priorityOnly && !initialReaction && battle.status === 'active' && combatant.pokemon && <button type="button"
-        className={`${tacticalButton} ml-auto shrink-0`} disabled={busy || waitingForRound}
+        className={`${tacticalButton} ml-auto shrink-0`} disabled={busy || waitingForRound || (!master&&!ownsTurn)}
         onClick={() => void execute('submit',{kind:'pass',key:combatant.key,targets:[]})}>
         <SkipForward size={15} /> Passa turno
       </button>}
     </div>
-    <BattleWillControls combatant={combatant} execute={execute} busy={busy} active={battle.status === 'active'} />
+    <div hidden={dockMode==='ridotto'}><BattleWillControls combatant={combatant} execute={execute} busy={busy} active={battle.status === 'active'} /></div>
     {!priorityOnly && <div className="space-y-2.5">
       <nav className="flex flex-wrap gap-1.5 rounded-xl border border-slate-800 bg-slate-950/75 p-2" aria-label="Categorie azioni">
         {visibleCategories.map(({id,label,icon:Icon,actions}) => <button key={id} type="button" aria-pressed={category === id}
           className={`${tacticalButton} aria-pressed:border-cyan-400 aria-pressed:bg-cyan-950 aria-pressed:font-bold aria-pressed:text-cyan-100`}
           onClick={() => {
+            onExpand?.();
             if (category !== id) { setCategory(id); changeKind(actions.find(([, ,reason]) => !reason)?.[0] ?? actions[0]?.[0] ?? ''); }
           }}><Icon size={15} /> {label}</button>)}
       </nav>
-      {activeCategory && <section className="space-y-1.5 rounded-xl border border-cyan-900/70 bg-slate-900 p-2" aria-label={`Azioni · ${activeCategory.label}`}>
+      {activeCategory && <section hidden={dockMode==='ridotto'} className="space-y-1.5 rounded-xl border border-cyan-900/70 bg-slate-900 p-2" aria-label={`Azioni · ${activeCategory.label}`}>
         <h5 className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase text-cyan-300">
           <activeCategory.icon size={14} /> {activeCategory.label}
         </h5>
@@ -373,7 +376,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
         {initialReaction && !defenseChoices.length && <p className="text-xs text-amber-200">Nessuna risposta disponibile per questo attacco.</p>}
       </section>}
     </div>}
-    <section className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/40 p-2.5" aria-label="Parametri dell’azione">
+    <section hidden={dockMode==='ridotto'} className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/40 p-2.5" aria-label="Parametri dell’azione">
       <CombatActionInfo kind={kind} quote={currentQuote} labelFor={labelFor} formula={actionFormula??undefined} reason={actionDisabledReason} />
       {kind==='reach_cover'&&combatant.coverLocated&&<p className="text-xs text-cyan-200">Riparo individuato: {combatant.coverLocated}</p>}
       {formation&&<div className="space-y-2">
