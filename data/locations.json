@@ -1,1 +1,2408 @@
-[{"id":"kanto","name":"Kanto","parentId":null,"category":"regione","mapId":null,"initialVisibility":"known","cover":{"source":"https://archives.bulbagarden.net/wiki/File:KantoTownMap.png","status":"external_reference_only"}},{"id":"Route21","name":"Percorso 21","parentId":"kanto","category":"percorso","mapId":null,"initialVisibility":"hidden","coverMapId":"map:Route21_North"},{"id":"PalletTown","name":"Biancavilla","parentId":"kanto","category":"città","mapId":"map:PalletTown","initialVisibility":"hidden"},{"id":"ViridianCity","name":"Smeraldopoli","parentId":"kanto","category":"città","mapId":"map:ViridianCity","initialVisibility":"hidden"},{"id":"PewterCity","name":"Plumbeopoli","parentId":"kanto","category":"città","mapId":"map:PewterCity","initialVisibility":"hidden"},{"id":"CeruleanCity","name":"Celestopoli","parentId":"kanto","category":"città","mapId":"map:CeruleanCity","initialVisibility":"hidden"},{"id":"LavenderTown","name":"Lavandonia","parentId":"kanto","category":"città","mapId":"map:LavenderTown","initialVisibility":"hidden"},{"id":"VermilionCity","name":"Aranciopoli","parentId":"kanto","category":"città","mapId":"map:VermilionCity","initialVisibility":"hidden"},{"id":"CeladonCity","name":"Azzurropoli","parentId":"kanto","category":"città","mapId":"map:CeladonCity","initialVisibility":"hidden"},{"id":"FuchsiaCity","name":"Fucsiapoli","parentId":"kanto","category":"città","mapId":"map:FuchsiaCity","initialVisibility":"hidden"},{"id":"CinnabarIsland","name":"Isola Cannella","parentId":"kanto","category":"città","mapId":"map:CinnabarIsland","initialVisibility":"hidden"},{"id":"IndigoPlateau_Exterior","name":"Altopiano Blu","parentId":"kanto","category":"città","mapId":"map:IndigoPlateau_Exterior","initialVisibility":"hidden"},{"id":"SaffronCity","name":"Zafferanopoli","parentId":"kanto","category":"città","mapId":"map:SaffronCity","initialVisibility":"hidden"},{"id":"SaffronCity_Connection","name":"Zafferanopoli — raccordo alternativo","parentId":"SaffronCity","category":"variante","mapId":"map:SaffronCity_Connection","initialVisibility":"hidden","requiresMasterReview":true},{"id":"Route1","name":"Percorso 1","parentId":"kanto","category":"percorso","mapId":"map:Route1","initialVisibility":"hidden"},{"id":"Route2","name":"Percorso 2","parentId":"kanto","category":"percorso","mapId":"map:Route2","initialVisibility":"hidden"},{"id":"Route3","name":"Percorso 3","parentId":"kanto","category":"percorso","mapId":"map:Route3","initialVisibility":"hidden"},{"id":"Route4","name":"Percorso 4","parentId":"kanto","category":"percorso","mapId":"map:Route4","initialVisibility":"hidden"},{"id":"Route5","name":"Percorso 5","parentId":"kanto","category":"percorso","mapId":"map:Route5","initialVisibility":"hidden"},{"id":"Route6","name":"Percorso 6","parentId":"kanto","category":"percorso","mapId":"map:Route6","initialVisibility":"hidden"},{"id":"Route7","name":"Percorso 7","parentId":"kanto","category":"percorso","mapId":"map:Route7","initialVisibility":"hidden"},{"id":"Route8","name":"Percorso 8","parentId":"kanto","category":"percorso","mapId":"map:Route8","initialVisibility":"hidden"},{"id":"Route9","name":"Percorso 9","parentId":"kanto","category":"percorso","mapId":"map:Route9","initialVisibility":"hidden"},{"id":"Route10","name":"Percorso 10","parentId":"kanto","category":"percorso","mapId":"map:Route10","initialVisibility":"hidden"},{"id":"Route11","name":"Percorso 11","parentId":"kanto","category":"percorso","mapId":"map:Route11","initialVisibility":"hidden"},{"id":"Route12","name":"Percorso 12","parentId":"kanto","category":"percorso","mapId":"map:Route12","initialVisibility":"hidden"},{"id":"Route13","name":"Percorso 13","parentId":"kanto","category":"percorso","mapId":"map:Route13","initialVisibility":"hidden"},{"id":"Route14","name":"Percorso 14","parentId":"kanto","category":"percorso","mapId":"map:Route14","initialVisibility":"hidden"},{"id":"Route15","name":"Percorso 15","parentId":"kanto","category":"percorso","mapId":"map:Route15","initialVisibility":"hidden"},{"id":"Route16","name":"Percorso 16","parentId":"kanto","category":"percorso","mapId":"map:Route16","initialVisibility":"hidden"},{"id":"Route17","name":"Percorso 17","parentId":"kanto","category":"percorso","mapId":"map:Route17","initialVisibility":"hidden"},{"id":"Route18","name":"Percorso 18","parentId":"kanto","category":"percorso","mapId":"map:Route18","initialVisibility":"hidden"},{"id":"Route19","name":"Percorso 19","parentId":"kanto","category":"percorso","mapId":"map:Route19","initialVisibility":"hidden"},{"id":"Route20","name":"Percorso 20","parentId":"kanto","category":"percorso","mapId":"map:Route20","initialVisibility":"hidden"},{"id":"Route21_North","name":"Percorso 21 — Nord","parentId":"Route21","category":"percorso","mapId":"map:Route21_North","initialVisibility":"hidden"},{"id":"Route21_South","name":"Percorso 21 — Sud","parentId":"Route21","category":"percorso","mapId":"map:Route21_South","initialVisibility":"hidden"},{"id":"Route22","name":"Percorso 22","parentId":"kanto","category":"percorso","mapId":"map:Route22","initialVisibility":"hidden"},{"id":"Route23","name":"Percorso 23","parentId":"kanto","category":"percorso","mapId":"map:Route23","initialVisibility":"hidden"},{"id":"Route24","name":"Percorso 24","parentId":"kanto","category":"percorso","mapId":"map:Route24","initialVisibility":"hidden"},{"id":"Route25","name":"Percorso 25","parentId":"kanto","category":"percorso","mapId":"map:Route25","initialVisibility":"hidden"},{"id":"ViridianForest","name":"Bosco Smeraldo","parentId":"Route2","category":"bosco","mapId":"map:ViridianForest","initialVisibility":"hidden"},{"id":"MtMoon","name":"Monte Luna","parentId":"kanto","category":"grotta","mapId":null,"initialVisibility":"hidden","coverMapId":"map:MtMoon_1F"},{"id":"MtMoon_1F","name":"Piano 0 (1F)","parentId":"MtMoon","category":"ambiente","mapId":"map:MtMoon_1F","initialVisibility":"hidden"},{"id":"MtMoon_B1F","name":"Sotterraneo 1","parentId":"MtMoon","category":"ambiente","mapId":"map:MtMoon_B1F","initialVisibility":"hidden"},{"id":"MtMoon_B2F","name":"Sotterraneo 2","parentId":"MtMoon","category":"ambiente","mapId":"map:MtMoon_B2F","initialVisibility":"hidden"},{"id":"SSAnne","name":"Motonave Anna","parentId":"VermilionCity","category":"nave","mapId":null,"initialVisibility":"hidden","coverMapId":"map:SSAnne_Exterior"},{"id":"SSAnne_Exterior","name":"Esterno","parentId":"SSAnne","category":"ambiente","mapId":"map:SSAnne_Exterior","initialVisibility":"hidden"},{"id":"SSAnne_1F_Corridor","name":"Piano 0 (1F) — Corridoio","parentId":"group:SSAnne_1F","category":"ambiente","mapId":"map:SSAnne_1F_Corridor","initialVisibility":"hidden"},{"id":"SSAnne_2F_Corridor","name":"Piano 1 (2F) — Corridoio","parentId":"group:SSAnne_2F","category":"ambiente","mapId":"map:SSAnne_2F_Corridor","initialVisibility":"hidden"},{"id":"SSAnne_3F_Corridor","name":"Piano 2 (3F) — Corridoio","parentId":"SSAnne","category":"ambiente","mapId":"map:SSAnne_3F_Corridor","initialVisibility":"hidden"},{"id":"SSAnne_B1F_Corridor","name":"Sotterraneo 1 — Corridoio","parentId":"group:SSAnne_B1F","category":"ambiente","mapId":"map:SSAnne_B1F_Corridor","initialVisibility":"hidden"},{"id":"SSAnne_Deck","name":"Ponte","parentId":"SSAnne","category":"ambiente","mapId":"map:SSAnne_Deck","initialVisibility":"hidden"},{"id":"SSAnne_Kitchen","name":"Cucina","parentId":"SSAnne","category":"ambiente","mapId":"map:SSAnne_Kitchen","initialVisibility":"hidden"},{"id":"SSAnne_CaptainsOffice","name":"Cabina del capitano","parentId":"SSAnne","category":"ambiente","mapId":"map:SSAnne_CaptainsOffice","initialVisibility":"hidden"},{"id":"group:SSAnne_1F","name":"Piano 0 (1F)","parentId":"SSAnne","category":"piano","mapId":null,"initialVisibility":"hidden","coverMapId":"map:SSAnne_1F_Corridor"},{"id":"SSAnne_1F_Room1","name":"Piano 0 (1F) — Cabina 1","parentId":"group:SSAnne_1F","category":"ambiente","mapId":"map:SSAnne_1F_Room1","initialVisibility":"hidden"},{"id":"SSAnne_1F_Room2","name":"Piano 0 (1F) — Cabina 2","parentId":"group:SSAnne_1F","category":"ambiente","mapId":"map:SSAnne_1F_Room2","initialVisibility":"hidden"},{"id":"SSAnne_1F_Room3","name":"Piano 0 (1F) — Cabina 3","parentId":"group:SSAnne_1F","category":"ambiente","mapId":"map:SSAnne_1F_Room3","initialVisibility":"hidden"},{"id":"SSAnne_1F_Room4","name":"Piano 0 (1F) — Cabina 4","parentId":"group:SSAnne_1F","category":"ambiente","mapId":"map:SSAnne_1F_Room4","initialVisibility":"hidden"},{"id":"SSAnne_1F_Room5","name":"Piano 0 (1F) — Cabina 5","parentId":"group:SSAnne_1F","category":"ambiente","mapId":"map:SSAnne_1F_Room5","initialVisibility":"hidden"},{"id":"SSAnne_1F_Room7","name":"Piano 0 (1F) — Cabina 7","parentId":"group:SSAnne_1F","category":"ambiente","mapId":"map:SSAnne_1F_Room7","initialVisibility":"hidden"},{"id":"group:SSAnne_2F","name":"Piano 1 (2F)","parentId":"SSAnne","category":"piano","mapId":null,"initialVisibility":"hidden","coverMapId":"map:SSAnne_2F_Corridor"},{"id":"SSAnne_2F_Room1","name":"Piano 1 (2F) — Cabina 1","parentId":"group:SSAnne_2F","category":"ambiente","mapId":"map:SSAnne_2F_Room1","initialVisibility":"hidden"},{"id":"SSAnne_2F_Room2","name":"Piano 1 (2F) — Cabina 2","parentId":"group:SSAnne_2F","category":"ambiente","mapId":"map:SSAnne_2F_Room2","initialVisibility":"hidden"},{"id":"SSAnne_2F_Room3","name":"Piano 1 (2F) — Cabina 3","parentId":"group:SSAnne_2F","category":"ambiente","mapId":"map:SSAnne_2F_Room3","initialVisibility":"hidden"},{"id":"SSAnne_2F_Room4","name":"Piano 1 (2F) — Cabina 4","parentId":"group:SSAnne_2F","category":"ambiente","mapId":"map:SSAnne_2F_Room4","initialVisibility":"hidden"},{"id":"SSAnne_2F_Room5","name":"Piano 1 (2F) — Cabina 5","parentId":"group:SSAnne_2F","category":"ambiente","mapId":"map:SSAnne_2F_Room5","initialVisibility":"hidden"},{"id":"SSAnne_2F_Room6","name":"Piano 1 (2F) — Cabina 6","parentId":"group:SSAnne_2F","category":"ambiente","mapId":"map:SSAnne_2F_Room6","initialVisibility":"hidden"},{"id":"group:SSAnne_B1F","name":"Sotterraneo 1","parentId":"SSAnne","category":"piano","mapId":null,"initialVisibility":"hidden","coverMapId":"map:SSAnne_B1F_Corridor"},{"id":"SSAnne_B1F_Room1","name":"Sotterraneo 1 — Cabina 1","parentId":"group:SSAnne_B1F","category":"ambiente","mapId":"map:SSAnne_B1F_Room1","initialVisibility":"hidden"},{"id":"SSAnne_B1F_Room2","name":"Sotterraneo 1 — Cabina 2","parentId":"group:SSAnne_B1F","category":"ambiente","mapId":"map:SSAnne_B1F_Room2","initialVisibility":"hidden"},{"id":"SSAnne_B1F_Room3","name":"Sotterraneo 1 — Cabina 3","parentId":"group:SSAnne_B1F","category":"ambiente","mapId":"map:SSAnne_B1F_Room3","initialVisibility":"hidden"},{"id":"SSAnne_B1F_Room4","name":"Sotterraneo 1 — Cabina 4","parentId":"group:SSAnne_B1F","category":"ambiente","mapId":"map:SSAnne_B1F_Room4","initialVisibility":"hidden"},{"id":"SSAnne_B1F_Room5","name":"Sotterraneo 1 — Cabina 5","parentId":"group:SSAnne_B1F","category":"ambiente","mapId":"map:SSAnne_B1F_Room5","initialVisibility":"hidden"},{"id":"SSAnne_1F_Room6","name":"Piano 0 (1F) — Cabina 6","parentId":"group:SSAnne_1F","category":"ambiente","mapId":"map:SSAnne_1F_Room6","initialVisibility":"hidden"},{"id":"UndergroundPath","name":"Sottopassaggi","parentId":"kanto","category":"sottopassaggio","mapId":null,"initialVisibility":"hidden","coverMapId":"map:UndergroundPath_NorthEntrance"},{"id":"UndergroundPath_NorthEntrance","name":"Ingresso nord","parentId":"UndergroundPath","category":"ambiente","mapId":"map:UndergroundPath_NorthEntrance","initialVisibility":"hidden"},{"id":"UndergroundPath_NorthSouthTunnel","name":"Tunnel nord-sud","parentId":"UndergroundPath","category":"ambiente","mapId":"map:UndergroundPath_NorthSouthTunnel","initialVisibility":"hidden"},{"id":"UndergroundPath_SouthEntrance","name":"Ingresso sud","parentId":"UndergroundPath","category":"ambiente","mapId":"map:UndergroundPath_SouthEntrance","initialVisibility":"hidden"},{"id":"UndergroundPath_WestEntrance","name":"Ingresso ovest","parentId":"UndergroundPath","category":"ambiente","mapId":"map:UndergroundPath_WestEntrance","initialVisibility":"hidden"},{"id":"UndergroundPath_EastWestTunnel","name":"Tunnel est-ovest","parentId":"UndergroundPath","category":"ambiente","mapId":"map:UndergroundPath_EastWestTunnel","initialVisibility":"hidden"},{"id":"UndergroundPath_EastEntrance","name":"Ingresso est","parentId":"UndergroundPath","category":"ambiente","mapId":"map:UndergroundPath_EastEntrance","initialVisibility":"hidden"},{"id":"DiglettsCave","name":"Grotta Diglett","parentId":"kanto","category":"grotta","mapId":null,"initialVisibility":"hidden","coverMapId":"map:DiglettsCave_NorthEntrance"},{"id":"DiglettsCave_NorthEntrance","name":"Ingresso nord","parentId":"DiglettsCave","category":"ambiente","mapId":"map:DiglettsCave_NorthEntrance","initialVisibility":"hidden"},{"id":"DiglettsCave_B1F","name":"Sotterraneo 1","parentId":"DiglettsCave","category":"ambiente","mapId":"map:DiglettsCave_B1F","initialVisibility":"hidden"},{"id":"DiglettsCave_SouthEntrance","name":"Ingresso sud","parentId":"DiglettsCave","category":"ambiente","mapId":"map:DiglettsCave_SouthEntrance","initialVisibility":"hidden"},{"id":"VictoryRoad","name":"Via Vittoria","parentId":"Route23","category":"grotta","mapId":null,"initialVisibility":"hidden","coverMapId":"map:VictoryRoad_1F"},{"id":"VictoryRoad_1F","name":"Piano 0 (1F)","parentId":"VictoryRoad","category":"ambiente","mapId":"map:VictoryRoad_1F","initialVisibility":"hidden"},{"id":"VictoryRoad_2F","name":"Piano 1 (2F)","parentId":"VictoryRoad","category":"ambiente","mapId":"map:VictoryRoad_2F","initialVisibility":"hidden"},{"id":"VictoryRoad_3F","name":"Piano 2 (3F)","parentId":"VictoryRoad","category":"ambiente","mapId":"map:VictoryRoad_3F","initialVisibility":"hidden"},{"id":"RocketHideout","name":"Rifugio del Team Rocket","parentId":"CeladonCity_GameCorner","category":"rifugio","mapId":null,"initialVisibility":"hidden","coverMapId":"map:RocketHideout_B1F"},{"id":"RocketHideout_B1F","name":"Sotterraneo 1","parentId":"RocketHideout","category":"ambiente","mapId":"map:RocketHideout_B1F","initialVisibility":"hidden"},{"id":"RocketHideout_B2F","name":"Sotterraneo 2","parentId":"RocketHideout","category":"ambiente","mapId":"map:RocketHideout_B2F","initialVisibility":"hidden"},{"id":"RocketHideout_B3F","name":"Sotterraneo 3","parentId":"RocketHideout","category":"ambiente","mapId":"map:RocketHideout_B3F","initialVisibility":"hidden"},{"id":"RocketHideout_B4F","name":"Sotterraneo 4","parentId":"RocketHideout","category":"ambiente","mapId":"map:RocketHideout_B4F","initialVisibility":"hidden"},{"id":"RocketHideout_Elevator","name":"Ascensore","parentId":"RocketHideout","category":"ascensore","mapId":"map:RocketHideout_Elevator","initialVisibility":"hidden"},{"id":"SilphCo","name":"Silph SpA","parentId":"SaffronCity","category":"edificio","mapId":null,"initialVisibility":"hidden","coverMapId":"map:SilphCo_1F"},{"id":"SilphCo_1F","name":"Piano 0 (1F)","parentId":"SilphCo","category":"ambiente","mapId":"map:SilphCo_1F","initialVisibility":"hidden"},{"id":"SilphCo_2F","name":"Piano 1 (2F)","parentId":"SilphCo","category":"ambiente","mapId":"map:SilphCo_2F","initialVisibility":"hidden"},{"id":"SilphCo_3F","name":"Piano 2 (3F)","parentId":"SilphCo","category":"ambiente","mapId":"map:SilphCo_3F","initialVisibility":"hidden"},{"id":"SilphCo_4F","name":"Piano 3 (4F)","parentId":"SilphCo","category":"ambiente","mapId":"map:SilphCo_4F","initialVisibility":"hidden"},{"id":"SilphCo_5F","name":"Piano 4 (5F)","parentId":"SilphCo","category":"ambiente","mapId":"map:SilphCo_5F","initialVisibility":"hidden"},{"id":"SilphCo_6F","name":"Piano 5 (6F)","parentId":"SilphCo","category":"ambiente","mapId":"map:SilphCo_6F","initialVisibility":"hidden"},{"id":"SilphCo_7F","name":"Piano 6 (7F)","parentId":"SilphCo","category":"ambiente","mapId":"map:SilphCo_7F","initialVisibility":"hidden"},{"id":"SilphCo_8F","name":"Piano 7 (8F)","parentId":"SilphCo","category":"ambiente","mapId":"map:SilphCo_8F","initialVisibility":"hidden"},{"id":"SilphCo_9F","name":"Piano 8 (9F)","parentId":"SilphCo","category":"ambiente","mapId":"map:SilphCo_9F","initialVisibility":"hidden"},{"id":"SilphCo_10F","name":"Piano 9 (10F)","parentId":"SilphCo","category":"ambiente","mapId":"map:SilphCo_10F","initialVisibility":"hidden"},{"id":"SilphCo_11F","name":"Piano 10 (11F)","parentId":"SilphCo","category":"ambiente","mapId":"map:SilphCo_11F","initialVisibility":"hidden"},{"id":"SilphCo_Elevator","name":"Ascensore","parentId":"SilphCo","category":"ascensore","mapId":"map:SilphCo_Elevator","initialVisibility":"hidden"},{"id":"PokemonMansion","name":"Villa Pokémon","parentId":"CinnabarIsland","category":"edificio","mapId":null,"initialVisibility":"hidden","coverMapId":"map:PokemonMansion_1F"},{"id":"PokemonMansion_1F","name":"Piano 0 (1F)","parentId":"PokemonMansion","category":"ambiente","mapId":"map:PokemonMansion_1F","initialVisibility":"hidden"},{"id":"PokemonMansion_2F","name":"Piano 1 (2F)","parentId":"PokemonMansion","category":"ambiente","mapId":"map:PokemonMansion_2F","initialVisibility":"hidden"},{"id":"PokemonMansion_3F","name":"Piano 2 (3F)","parentId":"PokemonMansion","category":"ambiente","mapId":"map:PokemonMansion_3F","initialVisibility":"hidden"},{"id":"PokemonMansion_B1F","name":"Sotterraneo 1","parentId":"PokemonMansion","category":"ambiente","mapId":"map:PokemonMansion_B1F","initialVisibility":"hidden"},{"id":"SafariZone","name":"Zona Safari","parentId":"FuchsiaCity","category":"riserva","mapId":null,"initialVisibility":"hidden","coverMapId":"map:SafariZone_Center"},{"id":"SafariZone_Center","name":"Area centrale","parentId":"SafariZone","category":"ambiente","mapId":"map:SafariZone_Center","initialVisibility":"hidden"},{"id":"SafariZone_East","name":"Est","parentId":"SafariZone","category":"ambiente","mapId":"map:SafariZone_East","initialVisibility":"hidden"},{"id":"SafariZone_North","name":"Nord","parentId":"SafariZone","category":"ambiente","mapId":"map:SafariZone_North","initialVisibility":"hidden"},{"id":"SafariZone_West","name":"Ovest","parentId":"SafariZone","category":"ambiente","mapId":"map:SafariZone_West","initialVisibility":"hidden"},{"id":"SafariZone_Center_RestHouse","name":"Area centrale — Rifugio di sosta","parentId":"SafariZone_Center","category":"edificio","mapId":"map:SafariZone_Center_RestHouse","initialVisibility":"hidden"},{"id":"SafariZone_East_RestHouse","name":"Est — Rifugio di sosta","parentId":"SafariZone_East","category":"edificio","mapId":"map:SafariZone_East_RestHouse","initialVisibility":"hidden"},{"id":"SafariZone_North_RestHouse","name":"Nord — Rifugio di sosta","parentId":"SafariZone_North","category":"edificio","mapId":"map:SafariZone_North_RestHouse","initialVisibility":"hidden"},{"id":"SafariZone_West_RestHouse","name":"Ovest — Rifugio di sosta","parentId":"SafariZone_West","category":"edificio","mapId":"map:SafariZone_West_RestHouse","initialVisibility":"hidden"},{"id":"SafariZone_SecretHouse","name":"Casa segreta","parentId":"SafariZone","category":"ambiente","mapId":"map:SafariZone_SecretHouse","initialVisibility":"hidden"},{"id":"CeruleanCave","name":"Grotta Celeste","parentId":"CeruleanCity","category":"grotta","mapId":null,"initialVisibility":"hidden","coverMapId":"map:CeruleanCave_1F"},{"id":"CeruleanCave_1F","name":"Piano 0 (1F)","parentId":"CeruleanCave","category":"ambiente","mapId":"map:CeruleanCave_1F","initialVisibility":"hidden"},{"id":"CeruleanCave_2F","name":"Piano 1 (2F)","parentId":"CeruleanCave","category":"ambiente","mapId":"map:CeruleanCave_2F","initialVisibility":"hidden"},{"id":"CeruleanCave_B1F","name":"Sotterraneo 1","parentId":"CeruleanCave","category":"ambiente","mapId":"map:CeruleanCave_B1F","initialVisibility":"hidden"},{"id":"PokemonLeague","name":"Lega Pokémon","parentId":"IndigoPlateau_Exterior","category":"edificio","mapId":null,"initialVisibility":"hidden","coverMapId":"map:PokemonLeague_LoreleisRoom"},{"id":"PokemonLeague_LoreleisRoom","name":"Sala di Lorelei","parentId":"PokemonLeague","category":"ambiente","mapId":"map:PokemonLeague_LoreleisRoom","initialVisibility":"hidden"},{"id":"PokemonLeague_BrunosRoom","name":"Sala di Bruno","parentId":"PokemonLeague","category":"ambiente","mapId":"map:PokemonLeague_BrunosRoom","initialVisibility":"hidden"},{"id":"PokemonLeague_AgathasRoom","name":"Sala di Agatha","parentId":"PokemonLeague","category":"ambiente","mapId":"map:PokemonLeague_AgathasRoom","initialVisibility":"hidden"},{"id":"PokemonLeague_LancesRoom","name":"Sala di Lance","parentId":"PokemonLeague","category":"ambiente","mapId":"map:PokemonLeague_LancesRoom","initialVisibility":"hidden"},{"id":"PokemonLeague_ChampionsRoom","name":"Sala del Campione","parentId":"PokemonLeague","category":"ambiente","mapId":"map:PokemonLeague_ChampionsRoom","initialVisibility":"hidden"},{"id":"PokemonLeague_HallOfFame","name":"Sala d'Onore","parentId":"PokemonLeague","category":"ambiente","mapId":"map:PokemonLeague_HallOfFame","initialVisibility":"hidden"},{"id":"RockTunnel","name":"Tunnel Roccioso","parentId":"Route10","category":"grotta","mapId":null,"initialVisibility":"hidden","coverMapId":"map:RockTunnel_1F"},{"id":"RockTunnel_1F","name":"Piano 0 (1F)","parentId":"RockTunnel","category":"ambiente","mapId":"map:RockTunnel_1F","initialVisibility":"hidden"},{"id":"RockTunnel_B1F","name":"Sotterraneo 1","parentId":"RockTunnel","category":"ambiente","mapId":"map:RockTunnel_B1F","initialVisibility":"hidden"},{"id":"SeafoamIslands","name":"Isole Spumarine","parentId":"Route20","category":"grotta","mapId":null,"initialVisibility":"hidden","coverMapId":"map:SeafoamIslands_1F"},{"id":"SeafoamIslands_1F","name":"Piano 0 (1F)","parentId":"SeafoamIslands","category":"ambiente","mapId":"map:SeafoamIslands_1F","initialVisibility":"hidden"},{"id":"SeafoamIslands_B1F","name":"Sotterraneo 1","parentId":"SeafoamIslands","category":"ambiente","mapId":"map:SeafoamIslands_B1F","initialVisibility":"hidden"},{"id":"SeafoamIslands_B2F","name":"Sotterraneo 2","parentId":"SeafoamIslands","category":"ambiente","mapId":"map:SeafoamIslands_B2F","initialVisibility":"hidden"},{"id":"SeafoamIslands_B3F","name":"Sotterraneo 3","parentId":"SeafoamIslands","category":"ambiente","mapId":"map:SeafoamIslands_B3F","initialVisibility":"hidden"},{"id":"SeafoamIslands_B4F","name":"Sotterraneo 4","parentId":"SeafoamIslands","category":"ambiente","mapId":"map:SeafoamIslands_B4F","initialVisibility":"hidden"},{"id":"PokemonTower","name":"Torre Pokémon","parentId":"LavenderTown","category":"edificio","mapId":null,"initialVisibility":"hidden","coverMapId":"map:PokemonTower_1F"},{"id":"PokemonTower_1F","name":"Piano 0 (1F)","parentId":"PokemonTower","category":"ambiente","mapId":"map:PokemonTower_1F","initialVisibility":"hidden"},{"id":"PokemonTower_2F","name":"Piano 1 (2F)","parentId":"PokemonTower","category":"ambiente","mapId":"map:PokemonTower_2F","initialVisibility":"hidden"},{"id":"PokemonTower_3F","name":"Piano 2 (3F)","parentId":"PokemonTower","category":"ambiente","mapId":"map:PokemonTower_3F","initialVisibility":"hidden"},{"id":"PokemonTower_4F","name":"Piano 3 (4F)","parentId":"PokemonTower","category":"ambiente","mapId":"map:PokemonTower_4F","initialVisibility":"hidden"},{"id":"PokemonTower_5F","name":"Piano 4 (5F)","parentId":"PokemonTower","category":"ambiente","mapId":"map:PokemonTower_5F","initialVisibility":"hidden"},{"id":"PokemonTower_6F","name":"Piano 5 (6F)","parentId":"PokemonTower","category":"ambiente","mapId":"map:PokemonTower_6F","initialVisibility":"hidden"},{"id":"PokemonTower_7F","name":"Piano 6 (7F)","parentId":"PokemonTower","category":"ambiente","mapId":"map:PokemonTower_7F","initialVisibility":"hidden"},{"id":"PowerPlant","name":"Centrale Elettrica","parentId":"Route10","category":"edificio","mapId":"map:PowerPlant","initialVisibility":"hidden"},{"id":"group:PalletTown_PlayersHouse","name":"Casa del protagonista","parentId":"PalletTown","category":"edificio","mapId":null,"initialVisibility":"hidden","coverMapId":"map:PalletTown_PlayersHouse_1F"},{"id":"PalletTown_PlayersHouse_1F","name":"Piano 0 (1F)","parentId":"group:PalletTown_PlayersHouse","category":"ambiente","mapId":"map:PalletTown_PlayersHouse_1F","initialVisibility":"hidden"},{"id":"PalletTown_PlayersHouse_2F","name":"Piano 1 (2F)","parentId":"group:PalletTown_PlayersHouse","category":"ambiente","mapId":"map:PalletTown_PlayersHouse_2F","initialVisibility":"hidden"},{"id":"PalletTown_RivalsHouse","name":"Casa del rivale","parentId":"PalletTown","category":"edificio","mapId":"map:PalletTown_RivalsHouse","initialVisibility":"hidden"},{"id":"PalletTown_ProfessorOaksLab","name":"Laboratorio del Professor Oak","parentId":"PalletTown","category":"edificio","mapId":"map:PalletTown_ProfessorOaksLab","initialVisibility":"hidden"},{"id":"ViridianCity_House","name":"Abitazione","parentId":"ViridianCity","category":"edificio","mapId":"map:ViridianCity_House","initialVisibility":"hidden"},{"id":"ViridianCity_Gym","name":"Palestra","parentId":"ViridianCity","category":"palestra","mapId":"map:ViridianCity_Gym","initialVisibility":"hidden"},{"id":"ViridianCity_School","name":"Scuola","parentId":"ViridianCity","category":"edificio","mapId":"map:ViridianCity_School","initialVisibility":"hidden"},{"id":"ViridianCity_Mart","name":"Pokémon Market","parentId":"ViridianCity","category":"negozio","mapId":"map:ViridianCity_Mart","initialVisibility":"hidden"},{"id":"group:ViridianCity_PokemonCenter","name":"Centro Pokémon","parentId":"ViridianCity","category":"centro Pokémon","mapId":null,"initialVisibility":"hidden","coverMapId":"map:ViridianCity_PokemonCenter_1F"},{"id":"ViridianCity_PokemonCenter_1F","name":"Piano 0 (1F)","parentId":"group:ViridianCity_PokemonCenter","category":"ambiente","mapId":"map:ViridianCity_PokemonCenter_1F","initialVisibility":"hidden"},{"id":"ViridianCity_PokemonCenter_2F","name":"Piano 1 (2F)","parentId":"group:ViridianCity_PokemonCenter","category":"ambiente","mapId":"map:ViridianCity_PokemonCenter_2F","initialVisibility":"hidden"},{"id":"group:PewterCity_Museum","name":"Museo","parentId":"PewterCity","category":"edificio","mapId":null,"initialVisibility":"hidden","coverMapId":"map:PewterCity_Museum_1F"},{"id":"PewterCity_Museum_1F","name":"Piano 0 (1F)","parentId":"group:PewterCity_Museum","category":"ambiente","mapId":"map:PewterCity_Museum_1F","initialVisibility":"hidden"},{"id":"PewterCity_Museum_2F","name":"Piano 1 (2F)","parentId":"group:PewterCity_Museum","category":"ambiente","mapId":"map:PewterCity_Museum_2F","initialVisibility":"hidden"},{"id":"PewterCity_Gym","name":"Palestra","parentId":"PewterCity","category":"palestra","mapId":"map:PewterCity_Gym","initialVisibility":"hidden"},{"id":"PewterCity_Mart","name":"Pokémon Market","parentId":"PewterCity","category":"negozio","mapId":"map:PewterCity_Mart","initialVisibility":"hidden"},{"id":"PewterCity_House1","name":"Abitazione 1","parentId":"PewterCity","category":"edificio","mapId":"map:PewterCity_House1","initialVisibility":"hidden"},{"id":"group:PewterCity_PokemonCenter","name":"Centro Pokémon","parentId":"PewterCity","category":"centro Pokémon","mapId":null,"initialVisibility":"hidden","coverMapId":"map:PewterCity_PokemonCenter_1F"},{"id":"PewterCity_PokemonCenter_1F","name":"Piano 0 (1F)","parentId":"group:PewterCity_PokemonCenter","category":"ambiente","mapId":"map:PewterCity_PokemonCenter_1F","initialVisibility":"hidden"},{"id":"PewterCity_PokemonCenter_2F","name":"Piano 1 (2F)","parentId":"group:PewterCity_PokemonCenter","category":"ambiente","mapId":"map:PewterCity_PokemonCenter_2F","initialVisibility":"hidden"},{"id":"PewterCity_House2","name":"Abitazione 2","parentId":"PewterCity","category":"edificio","mapId":"map:PewterCity_House2","initialVisibility":"hidden"},{"id":"CeruleanCity_House1","name":"Abitazione 1","parentId":"CeruleanCity","category":"edificio","mapId":"map:CeruleanCity_House1","initialVisibility":"hidden"},{"id":"CeruleanCity_House2","name":"Abitazione 2","parentId":"CeruleanCity","category":"edificio","mapId":"map:CeruleanCity_House2","initialVisibility":"hidden"},{"id":"CeruleanCity_House3","name":"Abitazione 3","parentId":"CeruleanCity","category":"edificio","mapId":"map:CeruleanCity_House3","initialVisibility":"hidden"},{"id":"group:CeruleanCity_PokemonCenter","name":"Centro Pokémon","parentId":"CeruleanCity","category":"centro Pokémon","mapId":null,"initialVisibility":"hidden","coverMapId":"map:CeruleanCity_PokemonCenter_1F"},{"id":"CeruleanCity_PokemonCenter_1F","name":"Piano 0 (1F)","parentId":"group:CeruleanCity_PokemonCenter","category":"ambiente","mapId":"map:CeruleanCity_PokemonCenter_1F","initialVisibility":"hidden"},{"id":"CeruleanCity_PokemonCenter_2F","name":"Piano 1 (2F)","parentId":"group:CeruleanCity_PokemonCenter","category":"ambiente","mapId":"map:CeruleanCity_PokemonCenter_2F","initialVisibility":"hidden"},{"id":"CeruleanCity_Gym","name":"Palestra","parentId":"CeruleanCity","category":"palestra","mapId":"map:CeruleanCity_Gym","initialVisibility":"hidden"},{"id":"CeruleanCity_BikeShop","name":"Negozio biciclette","parentId":"CeruleanCity","category":"edificio","mapId":"map:CeruleanCity_BikeShop","initialVisibility":"hidden"},{"id":"CeruleanCity_Mart","name":"Pokémon Market","parentId":"CeruleanCity","category":"negozio","mapId":"map:CeruleanCity_Mart","initialVisibility":"hidden"},{"id":"CeruleanCity_House4","name":"Abitazione 4","parentId":"CeruleanCity","category":"edificio","mapId":"map:CeruleanCity_House4","initialVisibility":"hidden"},{"id":"CeruleanCity_House5","name":"Abitazione 5","parentId":"CeruleanCity","category":"edificio","mapId":"map:CeruleanCity_House5","initialVisibility":"hidden"},{"id":"group:LavenderTown_PokemonCenter","name":"Centro Pokémon","parentId":"LavenderTown","category":"centro Pokémon","mapId":null,"initialVisibility":"hidden","coverMapId":"map:LavenderTown_PokemonCenter_1F"},{"id":"LavenderTown_PokemonCenter_1F","name":"Piano 0 (1F)","parentId":"group:LavenderTown_PokemonCenter","category":"ambiente","mapId":"map:LavenderTown_PokemonCenter_1F","initialVisibility":"hidden"},{"id":"LavenderTown_PokemonCenter_2F","name":"Piano 1 (2F)","parentId":"group:LavenderTown_PokemonCenter","category":"ambiente","mapId":"map:LavenderTown_PokemonCenter_2F","initialVisibility":"hidden"},{"id":"LavenderTown_VolunteerPokemonHouse","name":"Casa dei volontari Pokémon","parentId":"LavenderTown","category":"edificio","mapId":"map:LavenderTown_VolunteerPokemonHouse","initialVisibility":"hidden"},{"id":"LavenderTown_House1","name":"Abitazione 1","parentId":"LavenderTown","category":"edificio","mapId":"map:LavenderTown_House1","initialVisibility":"hidden"},{"id":"LavenderTown_House2","name":"Abitazione 2","parentId":"LavenderTown","category":"edificio","mapId":"map:LavenderTown_House2","initialVisibility":"hidden"},{"id":"LavenderTown_Mart","name":"Pokémon Market","parentId":"LavenderTown","category":"negozio","mapId":"map:LavenderTown_Mart","initialVisibility":"hidden"},{"id":"VermilionCity_House1","name":"Abitazione 1","parentId":"VermilionCity","category":"edificio","mapId":"map:VermilionCity_House1","initialVisibility":"hidden"},{"id":"group:VermilionCity_PokemonCenter","name":"Centro Pokémon","parentId":"VermilionCity","category":"centro Pokémon","mapId":null,"initialVisibility":"hidden","coverMapId":"map:VermilionCity_PokemonCenter_1F"},{"id":"VermilionCity_PokemonCenter_1F","name":"Piano 0 (1F)","parentId":"group:VermilionCity_PokemonCenter","category":"ambiente","mapId":"map:VermilionCity_PokemonCenter_1F","initialVisibility":"hidden"},{"id":"VermilionCity_PokemonCenter_2F","name":"Piano 1 (2F)","parentId":"group:VermilionCity_PokemonCenter","category":"ambiente","mapId":"map:VermilionCity_PokemonCenter_2F","initialVisibility":"hidden"},{"id":"VermilionCity_PokemonFanClub","name":"Pokémon Fan Club","parentId":"VermilionCity","category":"edificio","mapId":"map:VermilionCity_PokemonFanClub","initialVisibility":"hidden"},{"id":"VermilionCity_House2","name":"Abitazione 2","parentId":"VermilionCity","category":"edificio","mapId":"map:VermilionCity_House2","initialVisibility":"hidden"},{"id":"VermilionCity_Mart","name":"Pokémon Market","parentId":"VermilionCity","category":"negozio","mapId":"map:VermilionCity_Mart","initialVisibility":"hidden"},{"id":"VermilionCity_Gym","name":"Palestra","parentId":"VermilionCity","category":"palestra","mapId":"map:VermilionCity_Gym","initialVisibility":"hidden"},{"id":"VermilionCity_House3","name":"Abitazione 3","parentId":"VermilionCity","category":"edificio","mapId":"map:VermilionCity_House3","initialVisibility":"hidden"},{"id":"group:CeladonCity_DepartmentStore","name":"Centro commerciale","parentId":"CeladonCity","category":"edificio","mapId":null,"initialVisibility":"hidden","coverMapId":"map:CeladonCity_DepartmentStore_1F"},{"id":"CeladonCity_DepartmentStore_1F","name":"Piano 0 (1F)","parentId":"group:CeladonCity_DepartmentStore","category":"ambiente","mapId":"map:CeladonCity_DepartmentStore_1F","initialVisibility":"hidden"},{"id":"CeladonCity_DepartmentStore_2F","name":"Piano 1 (2F)","parentId":"group:CeladonCity_DepartmentStore","category":"ambiente","mapId":"map:CeladonCity_DepartmentStore_2F","initialVisibility":"hidden"},{"id":"CeladonCity_DepartmentStore_3F","name":"Piano 2 (3F)","parentId":"group:CeladonCity_DepartmentStore","category":"ambiente","mapId":"map:CeladonCity_DepartmentStore_3F","initialVisibility":"hidden"},{"id":"CeladonCity_DepartmentStore_4F","name":"Piano 3 (4F)","parentId":"group:CeladonCity_DepartmentStore","category":"ambiente","mapId":"map:CeladonCity_DepartmentStore_4F","initialVisibility":"hidden"},{"id":"CeladonCity_DepartmentStore_5F","name":"Piano 4 (5F)","parentId":"group:CeladonCity_DepartmentStore","category":"ambiente","mapId":"map:CeladonCity_DepartmentStore_5F","initialVisibility":"hidden"},{"id":"CeladonCity_DepartmentStore_Roof","name":"Terrazza","parentId":"group:CeladonCity_DepartmentStore","category":"ambiente","mapId":"map:CeladonCity_DepartmentStore_Roof","initialVisibility":"hidden"},{"id":"CeladonCity_DepartmentStore_Elevator","name":"Ascensore","parentId":"group:CeladonCity_DepartmentStore","category":"ambiente","mapId":"map:CeladonCity_DepartmentStore_Elevator","initialVisibility":"hidden"},{"id":"group:CeladonCity_Condominiums","name":"Condomini","parentId":"CeladonCity","category":"edificio","mapId":null,"initialVisibility":"hidden","coverMapId":"map:CeladonCity_Condominiums_1F"},{"id":"CeladonCity_Condominiums_1F","name":"Piano 0 (1F)","parentId":"group:CeladonCity_Condominiums","category":"ambiente","mapId":"map:CeladonCity_Condominiums_1F","initialVisibility":"hidden"},{"id":"CeladonCity_Condominiums_2F","name":"Piano 1 (2F)","parentId":"group:CeladonCity_Condominiums","category":"ambiente","mapId":"map:CeladonCity_Condominiums_2F","initialVisibility":"hidden"},{"id":"CeladonCity_Condominiums_3F","name":"Piano 2 (3F)","parentId":"group:CeladonCity_Condominiums","category":"ambiente","mapId":"map:CeladonCity_Condominiums_3F","initialVisibility":"hidden"},{"id":"CeladonCity_Condominiums_Roof","name":"Terrazza","parentId":"group:CeladonCity_Condominiums","category":"ambiente","mapId":"map:CeladonCity_Condominiums_Roof","initialVisibility":"hidden"},{"id":"CeladonCity_Condominiums_RoofRoom","name":"Stanza sul tetto","parentId":"group:CeladonCity_Condominiums","category":"ambiente","mapId":"map:CeladonCity_Condominiums_RoofRoom","initialVisibility":"hidden"},{"id":"group:CeladonCity_PokemonCenter","name":"Centro Pokémon","parentId":"CeladonCity","category":"centro Pokémon","mapId":null,"initialVisibility":"hidden","coverMapId":"map:CeladonCity_PokemonCenter_1F"},{"id":"CeladonCity_PokemonCenter_1F","name":"Piano 0 (1F)","parentId":"group:CeladonCity_PokemonCenter","category":"ambiente","mapId":"map:CeladonCity_PokemonCenter_1F","initialVisibility":"hidden"},{"id":"CeladonCity_PokemonCenter_2F","name":"Piano 1 (2F)","parentId":"group:CeladonCity_PokemonCenter","category":"ambiente","mapId":"map:CeladonCity_PokemonCenter_2F","initialVisibility":"hidden"},{"id":"CeladonCity_GameCorner","name":"Casinò","parentId":"CeladonCity","category":"edificio","mapId":"map:CeladonCity_GameCorner","initialVisibility":"hidden"},{"id":"CeladonCity_GameCorner_PrizeRoom","name":"Sala premi","parentId":"CeladonCity_GameCorner","category":"edificio","mapId":"map:CeladonCity_GameCorner_PrizeRoom","initialVisibility":"hidden"},{"id":"CeladonCity_Gym","name":"Palestra","parentId":"CeladonCity","category":"palestra","mapId":"map:CeladonCity_Gym","initialVisibility":"hidden"},{"id":"CeladonCity_Restaurant","name":"Ristorante","parentId":"CeladonCity","category":"edificio","mapId":"map:CeladonCity_Restaurant","initialVisibility":"hidden"},{"id":"CeladonCity_House1","name":"Abitazione 1","parentId":"CeladonCity","category":"edificio","mapId":"map:CeladonCity_House1","initialVisibility":"hidden"},{"id":"CeladonCity_Hotel","name":"Albergo","parentId":"CeladonCity","category":"edificio","mapId":"map:CeladonCity_Hotel","initialVisibility":"hidden"},{"id":"FuchsiaCity_SafariZone_Entrance","name":"Zona Safari — Ingresso","parentId":"FuchsiaCity","category":"edificio","mapId":"map:FuchsiaCity_SafariZone_Entrance","initialVisibility":"hidden"},{"id":"FuchsiaCity_Mart","name":"Pokémon Market","parentId":"FuchsiaCity","category":"negozio","mapId":"map:FuchsiaCity_Mart","initialVisibility":"hidden"},{"id":"FuchsiaCity_SafariZone_Office","name":"Zona Safari — Ufficio","parentId":"FuchsiaCity","category":"edificio","mapId":"map:FuchsiaCity_SafariZone_Office","initialVisibility":"hidden"},{"id":"FuchsiaCity_Gym","name":"Palestra","parentId":"FuchsiaCity","category":"palestra","mapId":"map:FuchsiaCity_Gym","initialVisibility":"hidden"},{"id":"FuchsiaCity_House1","name":"Abitazione 1","parentId":"FuchsiaCity","category":"edificio","mapId":"map:FuchsiaCity_House1","initialVisibility":"hidden"},{"id":"group:FuchsiaCity_PokemonCenter","name":"Centro Pokémon","parentId":"FuchsiaCity","category":"centro Pokémon","mapId":null,"initialVisibility":"hidden","coverMapId":"map:FuchsiaCity_PokemonCenter_1F"},{"id":"FuchsiaCity_PokemonCenter_1F","name":"Piano 0 (1F)","parentId":"group:FuchsiaCity_PokemonCenter","category":"ambiente","mapId":"map:FuchsiaCity_PokemonCenter_1F","initialVisibility":"hidden"},{"id":"FuchsiaCity_PokemonCenter_2F","name":"Piano 1 (2F)","parentId":"group:FuchsiaCity_PokemonCenter","category":"ambiente","mapId":"map:FuchsiaCity_PokemonCenter_2F","initialVisibility":"hidden"},{"id":"FuchsiaCity_WardensHouse","name":"Casa del custode","parentId":"FuchsiaCity","category":"edificio","mapId":"map:FuchsiaCity_WardensHouse","initialVisibility":"hidden"},{"id":"FuchsiaCity_House2","name":"Abitazione 2","parentId":"FuchsiaCity","category":"edificio","mapId":"map:FuchsiaCity_House2","initialVisibility":"hidden"},{"id":"FuchsiaCity_House3","name":"Abitazione 3","parentId":"FuchsiaCity","category":"edificio","mapId":"map:FuchsiaCity_House3","initialVisibility":"hidden"},{"id":"CinnabarIsland_Gym","name":"Palestra","parentId":"CinnabarIsland","category":"palestra","mapId":"map:CinnabarIsland_Gym","initialVisibility":"hidden"},{"id":"group:CinnabarIsland_PokemonLab","name":"Laboratorio Pokémon","parentId":"CinnabarIsland","category":"edificio","mapId":null,"initialVisibility":"hidden","coverMapId":"map:CinnabarIsland_PokemonLab_Entrance"},{"id":"CinnabarIsland_PokemonLab_Entrance","name":"Ingresso","parentId":"group:CinnabarIsland_PokemonLab","category":"ambiente","mapId":"map:CinnabarIsland_PokemonLab_Entrance","initialVisibility":"hidden"},{"id":"CinnabarIsland_PokemonLab_Lounge","name":"Sala d'attesa","parentId":"group:CinnabarIsland_PokemonLab","category":"ambiente","mapId":"map:CinnabarIsland_PokemonLab_Lounge","initialVisibility":"hidden"},{"id":"CinnabarIsland_PokemonLab_ResearchRoom","name":"Sala ricerca","parentId":"group:CinnabarIsland_PokemonLab","category":"ambiente","mapId":"map:CinnabarIsland_PokemonLab_ResearchRoom","initialVisibility":"hidden"},{"id":"CinnabarIsland_PokemonLab_ExperimentRoom","name":"Sala esperimenti","parentId":"group:CinnabarIsland_PokemonLab","category":"ambiente","mapId":"map:CinnabarIsland_PokemonLab_ExperimentRoom","initialVisibility":"hidden"},{"id":"group:CinnabarIsland_PokemonCenter","name":"Centro Pokémon","parentId":"CinnabarIsland","category":"centro Pokémon","mapId":null,"initialVisibility":"hidden","coverMapId":"map:CinnabarIsland_PokemonCenter_1F"},{"id":"CinnabarIsland_PokemonCenter_1F","name":"Piano 0 (1F)","parentId":"group:CinnabarIsland_PokemonCenter","category":"ambiente","mapId":"map:CinnabarIsland_PokemonCenter_1F","initialVisibility":"hidden"},{"id":"CinnabarIsland_PokemonCenter_2F","name":"Piano 1 (2F)","parentId":"group:CinnabarIsland_PokemonCenter","category":"ambiente","mapId":"map:CinnabarIsland_PokemonCenter_2F","initialVisibility":"hidden"},{"id":"CinnabarIsland_Mart","name":"Pokémon Market","parentId":"CinnabarIsland","category":"negozio","mapId":"map:CinnabarIsland_Mart","initialVisibility":"hidden"},{"id":"group:IndigoPlateau_PokemonCenter","name":"Centro Pokémon","parentId":"IndigoPlateau_Exterior","category":"centro Pokémon","mapId":null,"initialVisibility":"hidden","coverMapId":"map:IndigoPlateau_PokemonCenter_1F"},{"id":"IndigoPlateau_PokemonCenter_1F","name":"Piano 0 (1F)","parentId":"group:IndigoPlateau_PokemonCenter","category":"ambiente","mapId":"map:IndigoPlateau_PokemonCenter_1F","initialVisibility":"hidden"},{"id":"IndigoPlateau_PokemonCenter_2F","name":"Piano 1 (2F)","parentId":"group:IndigoPlateau_PokemonCenter","category":"ambiente","mapId":"map:IndigoPlateau_PokemonCenter_2F","initialVisibility":"hidden"},{"id":"group:SaffronCity_CopycatsHouse","name":"Casa di Copiona","parentId":"SaffronCity","category":"edificio","mapId":null,"initialVisibility":"hidden","coverMapId":"map:SaffronCity_CopycatsHouse_1F"},{"id":"SaffronCity_CopycatsHouse_1F","name":"Piano 0 (1F)","parentId":"group:SaffronCity_CopycatsHouse","category":"ambiente","mapId":"map:SaffronCity_CopycatsHouse_1F","initialVisibility":"hidden"},{"id":"SaffronCity_CopycatsHouse_2F","name":"Piano 1 (2F)","parentId":"group:SaffronCity_CopycatsHouse","category":"ambiente","mapId":"map:SaffronCity_CopycatsHouse_2F","initialVisibility":"hidden"},{"id":"SaffronCity_Dojo","name":"Dojo Karate","parentId":"SaffronCity","category":"edificio","mapId":"map:SaffronCity_Dojo","initialVisibility":"hidden"},{"id":"SaffronCity_Gym","name":"Palestra","parentId":"SaffronCity","category":"palestra","mapId":"map:SaffronCity_Gym","initialVisibility":"hidden"},{"id":"SaffronCity_House","name":"Abitazione","parentId":"SaffronCity","category":"edificio","mapId":"map:SaffronCity_House","initialVisibility":"hidden"},{"id":"SaffronCity_Mart","name":"Pokémon Market","parentId":"SaffronCity","category":"negozio","mapId":"map:SaffronCity_Mart","initialVisibility":"hidden"},{"id":"group:SaffronCity_PokemonCenter","name":"Centro Pokémon","parentId":"SaffronCity","category":"centro Pokémon","mapId":null,"initialVisibility":"hidden","coverMapId":"map:SaffronCity_PokemonCenter_1F"},{"id":"SaffronCity_PokemonCenter_1F","name":"Piano 0 (1F)","parentId":"group:SaffronCity_PokemonCenter","category":"ambiente","mapId":"map:SaffronCity_PokemonCenter_1F","initialVisibility":"hidden"},{"id":"SaffronCity_PokemonCenter_2F","name":"Piano 1 (2F)","parentId":"group:SaffronCity_PokemonCenter","category":"ambiente","mapId":"map:SaffronCity_PokemonCenter_2F","initialVisibility":"hidden"},{"id":"SaffronCity_MrPsychicsHouse","name":"Casa di Mr. Psiche","parentId":"SaffronCity","category":"edificio","mapId":"map:SaffronCity_MrPsychicsHouse","initialVisibility":"hidden"},{"id":"SaffronCity_PokemonTrainerFanClub","name":"Fan club Allenatori","parentId":"SaffronCity","category":"edificio","mapId":"map:SaffronCity_PokemonTrainerFanClub","initialVisibility":"hidden"},{"id":"Route2_ViridianForest_SouthEntrance","name":"Bosco Smeraldo — Ingresso sud","parentId":"Route2","category":"edificio","mapId":"map:Route2_ViridianForest_SouthEntrance","initialVisibility":"hidden"},{"id":"Route2_House","name":"Abitazione","parentId":"Route2","category":"edificio","mapId":"map:Route2_House","initialVisibility":"hidden"},{"id":"Route2_EastBuilding","name":"Edificio orientale","parentId":"Route2","category":"edificio","mapId":"map:Route2_EastBuilding","initialVisibility":"hidden"},{"id":"Route2_ViridianForest_NorthEntrance","name":"Bosco Smeraldo — Ingresso nord","parentId":"Route2","category":"edificio","mapId":"map:Route2_ViridianForest_NorthEntrance","initialVisibility":"hidden"},{"id":"group:Route4_PokemonCenter","name":"Centro Pokémon","parentId":"Route4","category":"centro Pokémon","mapId":null,"initialVisibility":"hidden","coverMapId":"map:Route4_PokemonCenter_1F"},{"id":"Route4_PokemonCenter_1F","name":"Piano 0 (1F)","parentId":"group:Route4_PokemonCenter","category":"ambiente","mapId":"map:Route4_PokemonCenter_1F","initialVisibility":"hidden"},{"id":"Route4_PokemonCenter_2F","name":"Piano 1 (2F)","parentId":"group:Route4_PokemonCenter","category":"ambiente","mapId":"map:Route4_PokemonCenter_2F","initialVisibility":"hidden"},{"id":"Route5_PokemonDayCare","name":"Pensione Pokémon","parentId":"Route5","category":"edificio","mapId":"map:Route5_PokemonDayCare","initialVisibility":"hidden"},{"id":"Route5_SouthEntrance","name":"Ingresso sud","parentId":"Route5","category":"edificio","mapId":"map:Route5_SouthEntrance","initialVisibility":"hidden"},{"id":"Route6_NorthEntrance","name":"Ingresso nord","parentId":"Route6","category":"edificio","mapId":"map:Route6_NorthEntrance","initialVisibility":"hidden"},{"id":"Route7_EastEntrance","name":"Ingresso est","parentId":"Route7","category":"edificio","mapId":"map:Route7_EastEntrance","initialVisibility":"hidden"},{"id":"Route8_WestEntrance","name":"Ingresso ovest","parentId":"Route8","category":"edificio","mapId":"map:Route8_WestEntrance","initialVisibility":"hidden"},{"id":"group:Route10_PokemonCenter","name":"Centro Pokémon","parentId":"Route10","category":"centro Pokémon","mapId":null,"initialVisibility":"hidden","coverMapId":"map:Route10_PokemonCenter_1F"},{"id":"Route10_PokemonCenter_1F","name":"Piano 0 (1F)","parentId":"group:Route10_PokemonCenter","category":"ambiente","mapId":"map:Route10_PokemonCenter_1F","initialVisibility":"hidden"},{"id":"Route10_PokemonCenter_2F","name":"Piano 1 (2F)","parentId":"group:Route10_PokemonCenter","category":"ambiente","mapId":"map:Route10_PokemonCenter_2F","initialVisibility":"hidden"},{"id":"group:Route11_EastEntrance","name":"Ingresso est","parentId":"Route11","category":"edificio","mapId":null,"initialVisibility":"hidden","coverMapId":"map:Route11_EastEntrance_1F"},{"id":"Route11_EastEntrance_1F","name":"Piano 0 (1F)","parentId":"group:Route11_EastEntrance","category":"ambiente","mapId":"map:Route11_EastEntrance_1F","initialVisibility":"hidden"},{"id":"Route11_EastEntrance_2F","name":"Piano 1 (2F)","parentId":"group:Route11_EastEntrance","category":"ambiente","mapId":"map:Route11_EastEntrance_2F","initialVisibility":"hidden"},{"id":"group:Route12_NorthEntrance","name":"Ingresso nord","parentId":"Route12","category":"edificio","mapId":null,"initialVisibility":"hidden","coverMapId":"map:Route12_NorthEntrance_1F"},{"id":"Route12_NorthEntrance_1F","name":"Piano 0 (1F)","parentId":"group:Route12_NorthEntrance","category":"ambiente","mapId":"map:Route12_NorthEntrance_1F","initialVisibility":"hidden"},{"id":"Route12_NorthEntrance_2F","name":"Piano 1 (2F)","parentId":"group:Route12_NorthEntrance","category":"ambiente","mapId":"map:Route12_NorthEntrance_2F","initialVisibility":"hidden"},{"id":"Route12_FishingHouse","name":"Casa del pescatore","parentId":"Route12","category":"edificio","mapId":"map:Route12_FishingHouse","initialVisibility":"hidden"},{"id":"group:Route15_WestEntrance","name":"Ingresso ovest","parentId":"Route15","category":"edificio","mapId":null,"initialVisibility":"hidden","coverMapId":"map:Route15_WestEntrance_1F"},{"id":"Route15_WestEntrance_1F","name":"Piano 0 (1F)","parentId":"group:Route15_WestEntrance","category":"ambiente","mapId":"map:Route15_WestEntrance_1F","initialVisibility":"hidden"},{"id":"Route15_WestEntrance_2F","name":"Piano 1 (2F)","parentId":"group:Route15_WestEntrance","category":"ambiente","mapId":"map:Route15_WestEntrance_2F","initialVisibility":"hidden"},{"id":"Route16_House","name":"Abitazione","parentId":"Route16","category":"edificio","mapId":"map:Route16_House","initialVisibility":"hidden"},{"id":"group:Route16_NorthEntrance","name":"Ingresso nord","parentId":"Route16","category":"edificio","mapId":null,"initialVisibility":"hidden","coverMapId":"map:Route16_NorthEntrance_1F"},{"id":"Route16_NorthEntrance_1F","name":"Piano 0 (1F)","parentId":"group:Route16_NorthEntrance","category":"ambiente","mapId":"map:Route16_NorthEntrance_1F","initialVisibility":"hidden"},{"id":"Route16_NorthEntrance_2F","name":"Piano 1 (2F)","parentId":"group:Route16_NorthEntrance","category":"ambiente","mapId":"map:Route16_NorthEntrance_2F","initialVisibility":"hidden"},{"id":"group:Route18_EastEntrance","name":"Ingresso est","parentId":"Route18","category":"edificio","mapId":null,"initialVisibility":"hidden","coverMapId":"map:Route18_EastEntrance_1F"},{"id":"Route18_EastEntrance_1F","name":"Piano 0 (1F)","parentId":"group:Route18_EastEntrance","category":"ambiente","mapId":"map:Route18_EastEntrance_1F","initialVisibility":"hidden"},{"id":"Route18_EastEntrance_2F","name":"Piano 1 (2F)","parentId":"group:Route18_EastEntrance","category":"ambiente","mapId":"map:Route18_EastEntrance_2F","initialVisibility":"hidden"},{"id":"Route22_NorthEntrance","name":"Ingresso nord","parentId":"Route22","category":"edificio","mapId":"map:Route22_NorthEntrance","initialVisibility":"hidden"},{"id":"Route25_SeaCottage","name":"Casa sul mare","parentId":"Route25","category":"edificio","mapId":"map:Route25_SeaCottage","initialVisibility":"hidden"}]
+[
+  {
+    "id": "kanto",
+    "name": "Kanto",
+    "parentId": null,
+    "category": "regione",
+    "mapId": null,
+    "initialVisibility": "known",
+    "cover": {
+      "source": "https://archives.bulbagarden.net/wiki/File:KantoTownMap.png",
+      "status": "external_reference_only"
+    }
+  },
+  {
+    "id": "Route21",
+    "name": "Percorso 21",
+    "parentId": "kanto",
+    "category": "percorso",
+    "mapId": null,
+    "initialVisibility": "hidden",
+    "coverMapId": "map:Route21_North"
+  },
+  {
+    "id": "PalletTown",
+    "name": "Biancavilla",
+    "parentId": "kanto",
+    "category": "città",
+    "mapId": "map:PalletTown",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "ViridianCity",
+    "name": "Smeraldopoli",
+    "parentId": "kanto",
+    "category": "città",
+    "mapId": "map:ViridianCity",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "PewterCity",
+    "name": "Plumbeopoli",
+    "parentId": "kanto",
+    "category": "città",
+    "mapId": "map:PewterCity",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "CeruleanCity",
+    "name": "Celestopoli",
+    "parentId": "kanto",
+    "category": "città",
+    "mapId": "map:CeruleanCity",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "LavenderTown",
+    "name": "Lavandonia",
+    "parentId": "kanto",
+    "category": "città",
+    "mapId": "map:LavenderTown",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "VermilionCity",
+    "name": "Aranciopoli",
+    "parentId": "kanto",
+    "category": "città",
+    "mapId": "map:VermilionCity",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "CeladonCity",
+    "name": "Azzurropoli",
+    "parentId": "kanto",
+    "category": "città",
+    "mapId": "map:CeladonCity",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "FuchsiaCity",
+    "name": "Fucsiapoli",
+    "parentId": "kanto",
+    "category": "città",
+    "mapId": "map:FuchsiaCity",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "CinnabarIsland",
+    "name": "Isola Cannella",
+    "parentId": "kanto",
+    "category": "città",
+    "mapId": "map:CinnabarIsland",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "IndigoPlateau_Exterior",
+    "name": "Altopiano Blu",
+    "parentId": "kanto",
+    "category": "città",
+    "mapId": "map:IndigoPlateau_Exterior",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SaffronCity",
+    "name": "Zafferanopoli",
+    "parentId": "kanto",
+    "category": "città",
+    "mapId": "map:SaffronCity",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SaffronCity_Connection",
+    "name": "Zafferanopoli — raccordo alternativo",
+    "parentId": "SaffronCity",
+    "category": "variante",
+    "mapId": "map:SaffronCity_Connection",
+    "initialVisibility": "hidden",
+    "requiresMasterReview": true
+  },
+  {
+    "id": "Route1",
+    "name": "Percorso 1",
+    "parentId": "kanto",
+    "category": "percorso",
+    "mapId": "map:Route1",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route2",
+    "name": "Percorso 2",
+    "parentId": "kanto",
+    "category": "percorso",
+    "mapId": "map:Route2",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route3",
+    "name": "Percorso 3",
+    "parentId": "kanto",
+    "category": "percorso",
+    "mapId": "map:Route3",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route4",
+    "name": "Percorso 4",
+    "parentId": "kanto",
+    "category": "percorso",
+    "mapId": "map:Route4",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route5",
+    "name": "Percorso 5",
+    "parentId": "kanto",
+    "category": "percorso",
+    "mapId": "map:Route5",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route6",
+    "name": "Percorso 6",
+    "parentId": "kanto",
+    "category": "percorso",
+    "mapId": "map:Route6",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route7",
+    "name": "Percorso 7",
+    "parentId": "kanto",
+    "category": "percorso",
+    "mapId": "map:Route7",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route8",
+    "name": "Percorso 8",
+    "parentId": "kanto",
+    "category": "percorso",
+    "mapId": "map:Route8",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route9",
+    "name": "Percorso 9",
+    "parentId": "kanto",
+    "category": "percorso",
+    "mapId": "map:Route9",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route10",
+    "name": "Percorso 10",
+    "parentId": "kanto",
+    "category": "percorso",
+    "mapId": "map:Route10",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route11",
+    "name": "Percorso 11",
+    "parentId": "kanto",
+    "category": "percorso",
+    "mapId": "map:Route11",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route12",
+    "name": "Percorso 12",
+    "parentId": "kanto",
+    "category": "percorso",
+    "mapId": "map:Route12",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route13",
+    "name": "Percorso 13",
+    "parentId": "kanto",
+    "category": "percorso",
+    "mapId": "map:Route13",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route14",
+    "name": "Percorso 14",
+    "parentId": "kanto",
+    "category": "percorso",
+    "mapId": "map:Route14",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route15",
+    "name": "Percorso 15",
+    "parentId": "kanto",
+    "category": "percorso",
+    "mapId": "map:Route15",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route16",
+    "name": "Percorso 16",
+    "parentId": "kanto",
+    "category": "percorso",
+    "mapId": "map:Route16",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route17",
+    "name": "Percorso 17",
+    "parentId": "kanto",
+    "category": "percorso",
+    "mapId": "map:Route17",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route18",
+    "name": "Percorso 18",
+    "parentId": "kanto",
+    "category": "percorso",
+    "mapId": "map:Route18",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route19",
+    "name": "Percorso 19",
+    "parentId": "kanto",
+    "category": "percorso",
+    "mapId": "map:Route19",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route20",
+    "name": "Percorso 20",
+    "parentId": "kanto",
+    "category": "percorso",
+    "mapId": "map:Route20",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route21_North",
+    "name": "Percorso 21 — Nord",
+    "parentId": "Route21",
+    "category": "percorso",
+    "mapId": "map:Route21_North",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route21_South",
+    "name": "Percorso 21 — Sud",
+    "parentId": "Route21",
+    "category": "percorso",
+    "mapId": "map:Route21_South",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route22",
+    "name": "Percorso 22",
+    "parentId": "kanto",
+    "category": "percorso",
+    "mapId": "map:Route22",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route23",
+    "name": "Percorso 23",
+    "parentId": "kanto",
+    "category": "percorso",
+    "mapId": "map:Route23",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route24",
+    "name": "Percorso 24",
+    "parentId": "kanto",
+    "category": "percorso",
+    "mapId": "map:Route24",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route25",
+    "name": "Percorso 25",
+    "parentId": "kanto",
+    "category": "percorso",
+    "mapId": "map:Route25",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "ViridianForest",
+    "name": "Bosco Smeraldo",
+    "parentId": "Route2",
+    "category": "bosco",
+    "mapId": "map:ViridianForest",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "MtMoon",
+    "name": "Monte Luna",
+    "parentId": "kanto",
+    "category": "grotta",
+    "mapId": null,
+    "initialVisibility": "hidden",
+    "coverMapId": "map:MtMoon_1F"
+  },
+  {
+    "id": "MtMoon_1F",
+    "name": "Piano terra (1F)",
+    "parentId": "MtMoon",
+    "category": "ambiente",
+    "mapId": "map:MtMoon_1F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "MtMoon_B1F",
+    "name": "Sotterraneo 1 (B1F)",
+    "parentId": "MtMoon",
+    "category": "ambiente",
+    "mapId": "map:MtMoon_B1F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "MtMoon_B2F",
+    "name": "Sotterraneo 2 (B2F)",
+    "parentId": "MtMoon",
+    "category": "ambiente",
+    "mapId": "map:MtMoon_B2F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SSAnne",
+    "name": "Motonave Anna",
+    "parentId": "VermilionCity",
+    "category": "nave",
+    "mapId": null,
+    "initialVisibility": "hidden",
+    "coverMapId": "map:SSAnne_Exterior"
+  },
+  {
+    "id": "SSAnne_Exterior",
+    "name": "Esterno",
+    "parentId": "SSAnne",
+    "category": "ambiente",
+    "mapId": "map:SSAnne_Exterior",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SSAnne_1F_Corridor",
+    "name": "Piano terra (1F) — Corridoio",
+    "parentId": "group:SSAnne_1F",
+    "category": "ambiente",
+    "mapId": "map:SSAnne_1F_Corridor",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SSAnne_2F_Corridor",
+    "name": "Piano 1 (2F) — Corridoio",
+    "parentId": "group:SSAnne_2F",
+    "category": "ambiente",
+    "mapId": "map:SSAnne_2F_Corridor",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SSAnne_3F_Corridor",
+    "name": "Piano 2 (3F) — Corridoio",
+    "parentId": "SSAnne",
+    "category": "ambiente",
+    "mapId": "map:SSAnne_3F_Corridor",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SSAnne_B1F_Corridor",
+    "name": "Sotterraneo 1 (B1F) — Corridoio",
+    "parentId": "group:SSAnne_B1F",
+    "category": "ambiente",
+    "mapId": "map:SSAnne_B1F_Corridor",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SSAnne_Deck",
+    "name": "Ponte",
+    "parentId": "SSAnne",
+    "category": "ambiente",
+    "mapId": "map:SSAnne_Deck",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SSAnne_Kitchen",
+    "name": "Cucina",
+    "parentId": "SSAnne",
+    "category": "ambiente",
+    "mapId": "map:SSAnne_Kitchen",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SSAnne_CaptainsOffice",
+    "name": "Cabina del capitano",
+    "parentId": "SSAnne",
+    "category": "ambiente",
+    "mapId": "map:SSAnne_CaptainsOffice",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "group:SSAnne_1F",
+    "name": "Piano terra (1F)",
+    "parentId": "SSAnne",
+    "category": "piano",
+    "mapId": null,
+    "initialVisibility": "hidden",
+    "coverMapId": "map:SSAnne_1F_Corridor"
+  },
+  {
+    "id": "SSAnne_1F_Room1",
+    "name": "Piano terra (1F) — Cabina 1",
+    "parentId": "group:SSAnne_1F",
+    "category": "ambiente",
+    "mapId": "map:SSAnne_1F_Room1",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SSAnne_1F_Room2",
+    "name": "Piano terra (1F) — Cabina 2",
+    "parentId": "group:SSAnne_1F",
+    "category": "ambiente",
+    "mapId": "map:SSAnne_1F_Room2",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SSAnne_1F_Room3",
+    "name": "Piano terra (1F) — Cabina 3",
+    "parentId": "group:SSAnne_1F",
+    "category": "ambiente",
+    "mapId": "map:SSAnne_1F_Room3",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SSAnne_1F_Room4",
+    "name": "Piano terra (1F) — Cabina 4",
+    "parentId": "group:SSAnne_1F",
+    "category": "ambiente",
+    "mapId": "map:SSAnne_1F_Room4",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SSAnne_1F_Room5",
+    "name": "Piano terra (1F) — Cabina 5",
+    "parentId": "group:SSAnne_1F",
+    "category": "ambiente",
+    "mapId": "map:SSAnne_1F_Room5",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SSAnne_1F_Room7",
+    "name": "Piano terra (1F) — Cabina 7",
+    "parentId": "group:SSAnne_1F",
+    "category": "ambiente",
+    "mapId": "map:SSAnne_1F_Room7",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "group:SSAnne_2F",
+    "name": "Piano 1 (2F)",
+    "parentId": "SSAnne",
+    "category": "piano",
+    "mapId": null,
+    "initialVisibility": "hidden",
+    "coverMapId": "map:SSAnne_2F_Corridor"
+  },
+  {
+    "id": "SSAnne_2F_Room1",
+    "name": "Piano 1 (2F) — Cabina 1",
+    "parentId": "group:SSAnne_2F",
+    "category": "ambiente",
+    "mapId": "map:SSAnne_2F_Room1",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SSAnne_2F_Room2",
+    "name": "Piano 1 (2F) — Cabina 2",
+    "parentId": "group:SSAnne_2F",
+    "category": "ambiente",
+    "mapId": "map:SSAnne_2F_Room2",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SSAnne_2F_Room3",
+    "name": "Piano 1 (2F) — Cabina 3",
+    "parentId": "group:SSAnne_2F",
+    "category": "ambiente",
+    "mapId": "map:SSAnne_2F_Room3",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SSAnne_2F_Room4",
+    "name": "Piano 1 (2F) — Cabina 4",
+    "parentId": "group:SSAnne_2F",
+    "category": "ambiente",
+    "mapId": "map:SSAnne_2F_Room4",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SSAnne_2F_Room5",
+    "name": "Piano 1 (2F) — Cabina 5",
+    "parentId": "group:SSAnne_2F",
+    "category": "ambiente",
+    "mapId": "map:SSAnne_2F_Room5",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SSAnne_2F_Room6",
+    "name": "Piano 1 (2F) — Cabina 6",
+    "parentId": "group:SSAnne_2F",
+    "category": "ambiente",
+    "mapId": "map:SSAnne_2F_Room6",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "group:SSAnne_B1F",
+    "name": "Sotterraneo 1 (B1F)",
+    "parentId": "SSAnne",
+    "category": "piano",
+    "mapId": null,
+    "initialVisibility": "hidden",
+    "coverMapId": "map:SSAnne_B1F_Corridor"
+  },
+  {
+    "id": "SSAnne_B1F_Room1",
+    "name": "Sotterraneo 1 (B1F) — Cabina 1",
+    "parentId": "group:SSAnne_B1F",
+    "category": "ambiente",
+    "mapId": "map:SSAnne_B1F_Room1",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SSAnne_B1F_Room2",
+    "name": "Sotterraneo 1 (B1F) — Cabina 2",
+    "parentId": "group:SSAnne_B1F",
+    "category": "ambiente",
+    "mapId": "map:SSAnne_B1F_Room2",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SSAnne_B1F_Room3",
+    "name": "Sotterraneo 1 (B1F) — Cabina 3",
+    "parentId": "group:SSAnne_B1F",
+    "category": "ambiente",
+    "mapId": "map:SSAnne_B1F_Room3",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SSAnne_B1F_Room4",
+    "name": "Sotterraneo 1 (B1F) — Cabina 4",
+    "parentId": "group:SSAnne_B1F",
+    "category": "ambiente",
+    "mapId": "map:SSAnne_B1F_Room4",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SSAnne_B1F_Room5",
+    "name": "Sotterraneo 1 (B1F) — Cabina 5",
+    "parentId": "group:SSAnne_B1F",
+    "category": "ambiente",
+    "mapId": "map:SSAnne_B1F_Room5",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SSAnne_1F_Room6",
+    "name": "Piano terra (1F) — Cabina 6",
+    "parentId": "group:SSAnne_1F",
+    "category": "ambiente",
+    "mapId": "map:SSAnne_1F_Room6",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "UndergroundPath",
+    "name": "Vie sotterranee",
+    "parentId": "kanto",
+    "category": "sottopassaggio",
+    "mapId": null,
+    "initialVisibility": "hidden",
+    "coverMapId": "map:UndergroundPath_NorthEntrance"
+  },
+  {
+    "id": "UndergroundPath_NorthEntrance",
+    "name": "Ingresso nord",
+    "parentId": "UndergroundPath",
+    "category": "ambiente",
+    "mapId": "map:UndergroundPath_NorthEntrance",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "UndergroundPath_NorthSouthTunnel",
+    "name": "Via Sotterranea (Percorsi 5–6)",
+    "parentId": "UndergroundPath",
+    "category": "ambiente",
+    "mapId": "map:UndergroundPath_NorthSouthTunnel",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "UndergroundPath_SouthEntrance",
+    "name": "Ingresso sud",
+    "parentId": "UndergroundPath",
+    "category": "ambiente",
+    "mapId": "map:UndergroundPath_SouthEntrance",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "UndergroundPath_WestEntrance",
+    "name": "Ingresso ovest",
+    "parentId": "UndergroundPath",
+    "category": "ambiente",
+    "mapId": "map:UndergroundPath_WestEntrance",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "UndergroundPath_EastWestTunnel",
+    "name": "Via Sotterranea (Percorsi 7–8)",
+    "parentId": "UndergroundPath",
+    "category": "ambiente",
+    "mapId": "map:UndergroundPath_EastWestTunnel",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "UndergroundPath_EastEntrance",
+    "name": "Ingresso est",
+    "parentId": "UndergroundPath",
+    "category": "ambiente",
+    "mapId": "map:UndergroundPath_EastEntrance",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "DiglettsCave",
+    "name": "Grotta Diglett",
+    "parentId": "kanto",
+    "category": "grotta",
+    "mapId": null,
+    "initialVisibility": "hidden",
+    "coverMapId": "map:DiglettsCave_NorthEntrance"
+  },
+  {
+    "id": "DiglettsCave_NorthEntrance",
+    "name": "Ingresso nord",
+    "parentId": "DiglettsCave",
+    "category": "ambiente",
+    "mapId": "map:DiglettsCave_NorthEntrance",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "DiglettsCave_B1F",
+    "name": "Sotterraneo 1 (B1F)",
+    "parentId": "DiglettsCave",
+    "category": "ambiente",
+    "mapId": "map:DiglettsCave_B1F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "DiglettsCave_SouthEntrance",
+    "name": "Ingresso sud",
+    "parentId": "DiglettsCave",
+    "category": "ambiente",
+    "mapId": "map:DiglettsCave_SouthEntrance",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "VictoryRoad",
+    "name": "Via Vittoria",
+    "parentId": "Route23",
+    "category": "grotta",
+    "mapId": null,
+    "initialVisibility": "hidden",
+    "coverMapId": "map:VictoryRoad_1F"
+  },
+  {
+    "id": "VictoryRoad_1F",
+    "name": "Piano terra (1F)",
+    "parentId": "VictoryRoad",
+    "category": "ambiente",
+    "mapId": "map:VictoryRoad_1F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "VictoryRoad_2F",
+    "name": "Piano 1 (2F)",
+    "parentId": "VictoryRoad",
+    "category": "ambiente",
+    "mapId": "map:VictoryRoad_2F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "VictoryRoad_3F",
+    "name": "Piano 2 (3F)",
+    "parentId": "VictoryRoad",
+    "category": "ambiente",
+    "mapId": "map:VictoryRoad_3F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "RocketHideout",
+    "name": "Rifugio Rocket",
+    "parentId": "CeladonCity_GameCorner",
+    "category": "rifugio",
+    "mapId": null,
+    "initialVisibility": "hidden",
+    "coverMapId": "map:RocketHideout_B1F"
+  },
+  {
+    "id": "RocketHideout_B1F",
+    "name": "Sotterraneo 1 (B1F)",
+    "parentId": "RocketHideout",
+    "category": "ambiente",
+    "mapId": "map:RocketHideout_B1F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "RocketHideout_B2F",
+    "name": "Sotterraneo 2 (B2F)",
+    "parentId": "RocketHideout",
+    "category": "ambiente",
+    "mapId": "map:RocketHideout_B2F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "RocketHideout_B3F",
+    "name": "Sotterraneo 3 (B3F)",
+    "parentId": "RocketHideout",
+    "category": "ambiente",
+    "mapId": "map:RocketHideout_B3F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "RocketHideout_B4F",
+    "name": "Sotterraneo 4 (B4F)",
+    "parentId": "RocketHideout",
+    "category": "ambiente",
+    "mapId": "map:RocketHideout_B4F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "RocketHideout_Elevator",
+    "name": "Ascensore",
+    "parentId": "RocketHideout",
+    "category": "ascensore",
+    "mapId": "map:RocketHideout_Elevator",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SilphCo",
+    "name": "Silph S.p.A.",
+    "parentId": "SaffronCity",
+    "category": "edificio",
+    "mapId": null,
+    "initialVisibility": "hidden",
+    "coverMapId": "map:SilphCo_1F"
+  },
+  {
+    "id": "SilphCo_1F",
+    "name": "Piano terra (1F)",
+    "parentId": "SilphCo",
+    "category": "ambiente",
+    "mapId": "map:SilphCo_1F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SilphCo_2F",
+    "name": "Piano 1 (2F)",
+    "parentId": "SilphCo",
+    "category": "ambiente",
+    "mapId": "map:SilphCo_2F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SilphCo_3F",
+    "name": "Piano 2 (3F)",
+    "parentId": "SilphCo",
+    "category": "ambiente",
+    "mapId": "map:SilphCo_3F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SilphCo_4F",
+    "name": "Piano 3 (4F)",
+    "parentId": "SilphCo",
+    "category": "ambiente",
+    "mapId": "map:SilphCo_4F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SilphCo_5F",
+    "name": "Piano 4 (5F)",
+    "parentId": "SilphCo",
+    "category": "ambiente",
+    "mapId": "map:SilphCo_5F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SilphCo_6F",
+    "name": "Piano 5 (6F)",
+    "parentId": "SilphCo",
+    "category": "ambiente",
+    "mapId": "map:SilphCo_6F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SilphCo_7F",
+    "name": "Piano 6 (7F)",
+    "parentId": "SilphCo",
+    "category": "ambiente",
+    "mapId": "map:SilphCo_7F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SilphCo_8F",
+    "name": "Piano 7 (8F)",
+    "parentId": "SilphCo",
+    "category": "ambiente",
+    "mapId": "map:SilphCo_8F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SilphCo_9F",
+    "name": "Piano 8 (9F)",
+    "parentId": "SilphCo",
+    "category": "ambiente",
+    "mapId": "map:SilphCo_9F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SilphCo_10F",
+    "name": "Piano 9 (10F)",
+    "parentId": "SilphCo",
+    "category": "ambiente",
+    "mapId": "map:SilphCo_10F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SilphCo_11F",
+    "name": "Piano 10 (11F)",
+    "parentId": "SilphCo",
+    "category": "ambiente",
+    "mapId": "map:SilphCo_11F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SilphCo_Elevator",
+    "name": "Ascensore",
+    "parentId": "SilphCo",
+    "category": "ascensore",
+    "mapId": "map:SilphCo_Elevator",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "PokemonMansion",
+    "name": "Villa Pokémon",
+    "parentId": "CinnabarIsland",
+    "category": "edificio",
+    "mapId": null,
+    "initialVisibility": "hidden",
+    "coverMapId": "map:PokemonMansion_1F"
+  },
+  {
+    "id": "PokemonMansion_1F",
+    "name": "Piano terra (1F)",
+    "parentId": "PokemonMansion",
+    "category": "ambiente",
+    "mapId": "map:PokemonMansion_1F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "PokemonMansion_2F",
+    "name": "Piano 1 (2F)",
+    "parentId": "PokemonMansion",
+    "category": "ambiente",
+    "mapId": "map:PokemonMansion_2F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "PokemonMansion_3F",
+    "name": "Piano 2 (3F)",
+    "parentId": "PokemonMansion",
+    "category": "ambiente",
+    "mapId": "map:PokemonMansion_3F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "PokemonMansion_B1F",
+    "name": "Sotterraneo 1 (B1F)",
+    "parentId": "PokemonMansion",
+    "category": "ambiente",
+    "mapId": "map:PokemonMansion_B1F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SafariZone",
+    "name": "Zona Safari",
+    "parentId": "FuchsiaCity",
+    "category": "riserva",
+    "mapId": null,
+    "initialVisibility": "hidden",
+    "coverMapId": "map:SafariZone_Center"
+  },
+  {
+    "id": "SafariZone_Center",
+    "name": "Area centrale",
+    "parentId": "SafariZone",
+    "category": "ambiente",
+    "mapId": "map:SafariZone_Center",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SafariZone_East",
+    "name": "Est",
+    "parentId": "SafariZone",
+    "category": "ambiente",
+    "mapId": "map:SafariZone_East",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SafariZone_North",
+    "name": "Nord",
+    "parentId": "SafariZone",
+    "category": "ambiente",
+    "mapId": "map:SafariZone_North",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SafariZone_West",
+    "name": "Ovest",
+    "parentId": "SafariZone",
+    "category": "ambiente",
+    "mapId": "map:SafariZone_West",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SafariZone_Center_RestHouse",
+    "name": "Area centrale — Rifugio di sosta",
+    "parentId": "SafariZone_Center",
+    "category": "edificio",
+    "mapId": "map:SafariZone_Center_RestHouse",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SafariZone_East_RestHouse",
+    "name": "Est — Rifugio di sosta",
+    "parentId": "SafariZone_East",
+    "category": "edificio",
+    "mapId": "map:SafariZone_East_RestHouse",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SafariZone_North_RestHouse",
+    "name": "Nord — Rifugio di sosta",
+    "parentId": "SafariZone_North",
+    "category": "edificio",
+    "mapId": "map:SafariZone_North_RestHouse",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SafariZone_West_RestHouse",
+    "name": "Ovest — Rifugio di sosta",
+    "parentId": "SafariZone_West",
+    "category": "edificio",
+    "mapId": "map:SafariZone_West_RestHouse",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SafariZone_SecretHouse",
+    "name": "Casa segreta",
+    "parentId": "SafariZone",
+    "category": "ambiente",
+    "mapId": "map:SafariZone_SecretHouse",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "CeruleanCave",
+    "name": "Grotta Celeste",
+    "parentId": "CeruleanCity",
+    "category": "grotta",
+    "mapId": null,
+    "initialVisibility": "hidden",
+    "coverMapId": "map:CeruleanCave_1F"
+  },
+  {
+    "id": "CeruleanCave_1F",
+    "name": "Piano terra (1F)",
+    "parentId": "CeruleanCave",
+    "category": "ambiente",
+    "mapId": "map:CeruleanCave_1F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "CeruleanCave_2F",
+    "name": "Piano 1 (2F)",
+    "parentId": "CeruleanCave",
+    "category": "ambiente",
+    "mapId": "map:CeruleanCave_2F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "CeruleanCave_B1F",
+    "name": "Sotterraneo 1 (B1F)",
+    "parentId": "CeruleanCave",
+    "category": "ambiente",
+    "mapId": "map:CeruleanCave_B1F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "PokemonLeague",
+    "name": "Lega Pokémon",
+    "parentId": "IndigoPlateau_Exterior",
+    "category": "edificio",
+    "mapId": null,
+    "initialVisibility": "hidden",
+    "coverMapId": "map:PokemonLeague_LoreleisRoom"
+  },
+  {
+    "id": "PokemonLeague_LoreleisRoom",
+    "name": "Sala di Lorelei",
+    "parentId": "PokemonLeague",
+    "category": "ambiente",
+    "mapId": "map:PokemonLeague_LoreleisRoom",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "PokemonLeague_BrunosRoom",
+    "name": "Sala di Bruno",
+    "parentId": "PokemonLeague",
+    "category": "ambiente",
+    "mapId": "map:PokemonLeague_BrunosRoom",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "PokemonLeague_AgathasRoom",
+    "name": "Sala di Agatha",
+    "parentId": "PokemonLeague",
+    "category": "ambiente",
+    "mapId": "map:PokemonLeague_AgathasRoom",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "PokemonLeague_LancesRoom",
+    "name": "Sala di Lance",
+    "parentId": "PokemonLeague",
+    "category": "ambiente",
+    "mapId": "map:PokemonLeague_LancesRoom",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "PokemonLeague_ChampionsRoom",
+    "name": "Sala del Campione",
+    "parentId": "PokemonLeague",
+    "category": "ambiente",
+    "mapId": "map:PokemonLeague_ChampionsRoom",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "PokemonLeague_HallOfFame",
+    "name": "Sala d'Onore",
+    "parentId": "PokemonLeague",
+    "category": "ambiente",
+    "mapId": "map:PokemonLeague_HallOfFame",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "RockTunnel",
+    "name": "Tunnel Roccioso",
+    "parentId": "Route10",
+    "category": "grotta",
+    "mapId": null,
+    "initialVisibility": "hidden",
+    "coverMapId": "map:RockTunnel_1F"
+  },
+  {
+    "id": "RockTunnel_1F",
+    "name": "Piano terra (1F)",
+    "parentId": "RockTunnel",
+    "category": "ambiente",
+    "mapId": "map:RockTunnel_1F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "RockTunnel_B1F",
+    "name": "Sotterraneo 1 (B1F)",
+    "parentId": "RockTunnel",
+    "category": "ambiente",
+    "mapId": "map:RockTunnel_B1F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SeafoamIslands",
+    "name": "Isole Spumarine",
+    "parentId": "Route20",
+    "category": "grotta",
+    "mapId": null,
+    "initialVisibility": "hidden",
+    "coverMapId": "map:SeafoamIslands_1F"
+  },
+  {
+    "id": "SeafoamIslands_1F",
+    "name": "Piano terra (1F)",
+    "parentId": "SeafoamIslands",
+    "category": "ambiente",
+    "mapId": "map:SeafoamIslands_1F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SeafoamIslands_B1F",
+    "name": "Sotterraneo 1 (B1F)",
+    "parentId": "SeafoamIslands",
+    "category": "ambiente",
+    "mapId": "map:SeafoamIslands_B1F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SeafoamIslands_B2F",
+    "name": "Sotterraneo 2 (B2F)",
+    "parentId": "SeafoamIslands",
+    "category": "ambiente",
+    "mapId": "map:SeafoamIslands_B2F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SeafoamIslands_B3F",
+    "name": "Sotterraneo 3 (B3F)",
+    "parentId": "SeafoamIslands",
+    "category": "ambiente",
+    "mapId": "map:SeafoamIslands_B3F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SeafoamIslands_B4F",
+    "name": "Sotterraneo 4 (B4F)",
+    "parentId": "SeafoamIslands",
+    "category": "ambiente",
+    "mapId": "map:SeafoamIslands_B4F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "PokemonTower",
+    "name": "Torre Pokémon",
+    "parentId": "LavenderTown",
+    "category": "edificio",
+    "mapId": null,
+    "initialVisibility": "hidden",
+    "coverMapId": "map:PokemonTower_1F"
+  },
+  {
+    "id": "PokemonTower_1F",
+    "name": "Piano terra (1F)",
+    "parentId": "PokemonTower",
+    "category": "ambiente",
+    "mapId": "map:PokemonTower_1F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "PokemonTower_2F",
+    "name": "Piano 1 (2F)",
+    "parentId": "PokemonTower",
+    "category": "ambiente",
+    "mapId": "map:PokemonTower_2F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "PokemonTower_3F",
+    "name": "Piano 2 (3F)",
+    "parentId": "PokemonTower",
+    "category": "ambiente",
+    "mapId": "map:PokemonTower_3F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "PokemonTower_4F",
+    "name": "Piano 3 (4F)",
+    "parentId": "PokemonTower",
+    "category": "ambiente",
+    "mapId": "map:PokemonTower_4F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "PokemonTower_5F",
+    "name": "Piano 4 (5F)",
+    "parentId": "PokemonTower",
+    "category": "ambiente",
+    "mapId": "map:PokemonTower_5F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "PokemonTower_6F",
+    "name": "Piano 5 (6F)",
+    "parentId": "PokemonTower",
+    "category": "ambiente",
+    "mapId": "map:PokemonTower_6F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "PokemonTower_7F",
+    "name": "Piano 6 (7F)",
+    "parentId": "PokemonTower",
+    "category": "ambiente",
+    "mapId": "map:PokemonTower_7F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "PowerPlant",
+    "name": "Centrale Elettrica",
+    "parentId": "Route10",
+    "category": "edificio",
+    "mapId": "map:PowerPlant",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "group:PalletTown_PlayersHouse",
+    "name": "Casa del protagonista",
+    "parentId": "PalletTown",
+    "category": "edificio",
+    "mapId": null,
+    "initialVisibility": "hidden",
+    "coverMapId": "map:PalletTown_PlayersHouse_1F"
+  },
+  {
+    "id": "PalletTown_PlayersHouse_1F",
+    "name": "Piano terra (1F)",
+    "parentId": "group:PalletTown_PlayersHouse",
+    "category": "ambiente",
+    "mapId": "map:PalletTown_PlayersHouse_1F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "PalletTown_PlayersHouse_2F",
+    "name": "Piano 1 (2F)",
+    "parentId": "group:PalletTown_PlayersHouse",
+    "category": "ambiente",
+    "mapId": "map:PalletTown_PlayersHouse_2F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "PalletTown_RivalsHouse",
+    "name": "Casa del rivale",
+    "parentId": "PalletTown",
+    "category": "edificio",
+    "mapId": "map:PalletTown_RivalsHouse",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "PalletTown_ProfessorOaksLab",
+    "name": "Laboratorio del Professor Oak",
+    "parentId": "PalletTown",
+    "category": "edificio",
+    "mapId": "map:PalletTown_ProfessorOaksLab",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "ViridianCity_House",
+    "name": "Abitazione",
+    "parentId": "ViridianCity",
+    "category": "edificio",
+    "mapId": "map:ViridianCity_House",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "ViridianCity_Gym",
+    "name": "Palestra",
+    "parentId": "ViridianCity",
+    "category": "palestra",
+    "mapId": "map:ViridianCity_Gym",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "ViridianCity_School",
+    "name": "Scuola",
+    "parentId": "ViridianCity",
+    "category": "edificio",
+    "mapId": "map:ViridianCity_School",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "ViridianCity_Mart",
+    "name": "Pokémon-Market",
+    "parentId": "ViridianCity",
+    "category": "negozio",
+    "mapId": "map:ViridianCity_Mart",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "group:ViridianCity_PokemonCenter",
+    "name": "Centro Pokémon",
+    "parentId": "ViridianCity",
+    "category": "centro Pokémon",
+    "mapId": null,
+    "initialVisibility": "hidden",
+    "coverMapId": "map:ViridianCity_PokemonCenter_1F"
+  },
+  {
+    "id": "ViridianCity_PokemonCenter_1F",
+    "name": "Piano terra (1F)",
+    "parentId": "group:ViridianCity_PokemonCenter",
+    "category": "ambiente",
+    "mapId": "map:ViridianCity_PokemonCenter_1F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "ViridianCity_PokemonCenter_2F",
+    "name": "Piano 1 (2F)",
+    "parentId": "group:ViridianCity_PokemonCenter",
+    "category": "ambiente",
+    "mapId": "map:ViridianCity_PokemonCenter_2F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "group:PewterCity_Museum",
+    "name": "Museo della Scienza",
+    "parentId": "PewterCity",
+    "category": "edificio",
+    "mapId": null,
+    "initialVisibility": "hidden",
+    "coverMapId": "map:PewterCity_Museum_1F"
+  },
+  {
+    "id": "PewterCity_Museum_1F",
+    "name": "Piano terra (1F)",
+    "parentId": "group:PewterCity_Museum",
+    "category": "ambiente",
+    "mapId": "map:PewterCity_Museum_1F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "PewterCity_Museum_2F",
+    "name": "Piano 1 (2F)",
+    "parentId": "group:PewterCity_Museum",
+    "category": "ambiente",
+    "mapId": "map:PewterCity_Museum_2F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "PewterCity_Gym",
+    "name": "Palestra",
+    "parentId": "PewterCity",
+    "category": "palestra",
+    "mapId": "map:PewterCity_Gym",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "PewterCity_Mart",
+    "name": "Pokémon-Market",
+    "parentId": "PewterCity",
+    "category": "negozio",
+    "mapId": "map:PewterCity_Mart",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "PewterCity_House1",
+    "name": "Abitazione 1",
+    "parentId": "PewterCity",
+    "category": "edificio",
+    "mapId": "map:PewterCity_House1",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "group:PewterCity_PokemonCenter",
+    "name": "Centro Pokémon",
+    "parentId": "PewterCity",
+    "category": "centro Pokémon",
+    "mapId": null,
+    "initialVisibility": "hidden",
+    "coverMapId": "map:PewterCity_PokemonCenter_1F"
+  },
+  {
+    "id": "PewterCity_PokemonCenter_1F",
+    "name": "Piano terra (1F)",
+    "parentId": "group:PewterCity_PokemonCenter",
+    "category": "ambiente",
+    "mapId": "map:PewterCity_PokemonCenter_1F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "PewterCity_PokemonCenter_2F",
+    "name": "Piano 1 (2F)",
+    "parentId": "group:PewterCity_PokemonCenter",
+    "category": "ambiente",
+    "mapId": "map:PewterCity_PokemonCenter_2F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "PewterCity_House2",
+    "name": "Abitazione 2",
+    "parentId": "PewterCity",
+    "category": "edificio",
+    "mapId": "map:PewterCity_House2",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "CeruleanCity_House1",
+    "name": "Abitazione 1",
+    "parentId": "CeruleanCity",
+    "category": "edificio",
+    "mapId": "map:CeruleanCity_House1",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "CeruleanCity_House2",
+    "name": "Abitazione 2",
+    "parentId": "CeruleanCity",
+    "category": "edificio",
+    "mapId": "map:CeruleanCity_House2",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "CeruleanCity_House3",
+    "name": "Abitazione 3",
+    "parentId": "CeruleanCity",
+    "category": "edificio",
+    "mapId": "map:CeruleanCity_House3",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "group:CeruleanCity_PokemonCenter",
+    "name": "Centro Pokémon",
+    "parentId": "CeruleanCity",
+    "category": "centro Pokémon",
+    "mapId": null,
+    "initialVisibility": "hidden",
+    "coverMapId": "map:CeruleanCity_PokemonCenter_1F"
+  },
+  {
+    "id": "CeruleanCity_PokemonCenter_1F",
+    "name": "Piano terra (1F)",
+    "parentId": "group:CeruleanCity_PokemonCenter",
+    "category": "ambiente",
+    "mapId": "map:CeruleanCity_PokemonCenter_1F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "CeruleanCity_PokemonCenter_2F",
+    "name": "Piano 1 (2F)",
+    "parentId": "group:CeruleanCity_PokemonCenter",
+    "category": "ambiente",
+    "mapId": "map:CeruleanCity_PokemonCenter_2F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "CeruleanCity_Gym",
+    "name": "Palestra",
+    "parentId": "CeruleanCity",
+    "category": "palestra",
+    "mapId": "map:CeruleanCity_Gym",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "CeruleanCity_BikeShop",
+    "name": "Negozio di Bici",
+    "parentId": "CeruleanCity",
+    "category": "edificio",
+    "mapId": "map:CeruleanCity_BikeShop",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "CeruleanCity_Mart",
+    "name": "Pokémon-Market",
+    "parentId": "CeruleanCity",
+    "category": "negozio",
+    "mapId": "map:CeruleanCity_Mart",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "CeruleanCity_House4",
+    "name": "Abitazione 4",
+    "parentId": "CeruleanCity",
+    "category": "edificio",
+    "mapId": "map:CeruleanCity_House4",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "CeruleanCity_House5",
+    "name": "Abitazione 5",
+    "parentId": "CeruleanCity",
+    "category": "edificio",
+    "mapId": "map:CeruleanCity_House5",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "group:LavenderTown_PokemonCenter",
+    "name": "Centro Pokémon",
+    "parentId": "LavenderTown",
+    "category": "centro Pokémon",
+    "mapId": null,
+    "initialVisibility": "hidden",
+    "coverMapId": "map:LavenderTown_PokemonCenter_1F"
+  },
+  {
+    "id": "LavenderTown_PokemonCenter_1F",
+    "name": "Piano terra (1F)",
+    "parentId": "group:LavenderTown_PokemonCenter",
+    "category": "ambiente",
+    "mapId": "map:LavenderTown_PokemonCenter_1F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "LavenderTown_PokemonCenter_2F",
+    "name": "Piano 1 (2F)",
+    "parentId": "group:LavenderTown_PokemonCenter",
+    "category": "ambiente",
+    "mapId": "map:LavenderTown_PokemonCenter_2F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "LavenderTown_VolunteerPokemonHouse",
+    "name": "Centro Pokémon Volontario",
+    "parentId": "LavenderTown",
+    "category": "edificio",
+    "mapId": "map:LavenderTown_VolunteerPokemonHouse",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "LavenderTown_House1",
+    "name": "Abitazione 1",
+    "parentId": "LavenderTown",
+    "category": "edificio",
+    "mapId": "map:LavenderTown_House1",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "LavenderTown_House2",
+    "name": "Abitazione 2",
+    "parentId": "LavenderTown",
+    "category": "edificio",
+    "mapId": "map:LavenderTown_House2",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "LavenderTown_Mart",
+    "name": "Pokémon-Market",
+    "parentId": "LavenderTown",
+    "category": "negozio",
+    "mapId": "map:LavenderTown_Mart",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "VermilionCity_House1",
+    "name": "Abitazione 1",
+    "parentId": "VermilionCity",
+    "category": "edificio",
+    "mapId": "map:VermilionCity_House1",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "group:VermilionCity_PokemonCenter",
+    "name": "Centro Pokémon",
+    "parentId": "VermilionCity",
+    "category": "centro Pokémon",
+    "mapId": null,
+    "initialVisibility": "hidden",
+    "coverMapId": "map:VermilionCity_PokemonCenter_1F"
+  },
+  {
+    "id": "VermilionCity_PokemonCenter_1F",
+    "name": "Piano terra (1F)",
+    "parentId": "group:VermilionCity_PokemonCenter",
+    "category": "ambiente",
+    "mapId": "map:VermilionCity_PokemonCenter_1F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "VermilionCity_PokemonCenter_2F",
+    "name": "Piano 1 (2F)",
+    "parentId": "group:VermilionCity_PokemonCenter",
+    "category": "ambiente",
+    "mapId": "map:VermilionCity_PokemonCenter_2F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "VermilionCity_PokemonFanClub",
+    "name": "Pokémon Fan Club di Aranciopoli",
+    "parentId": "VermilionCity",
+    "category": "edificio",
+    "mapId": "map:VermilionCity_PokemonFanClub",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "VermilionCity_House2",
+    "name": "Abitazione 2",
+    "parentId": "VermilionCity",
+    "category": "edificio",
+    "mapId": "map:VermilionCity_House2",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "VermilionCity_Mart",
+    "name": "Pokémon-Market",
+    "parentId": "VermilionCity",
+    "category": "negozio",
+    "mapId": "map:VermilionCity_Mart",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "VermilionCity_Gym",
+    "name": "Palestra",
+    "parentId": "VermilionCity",
+    "category": "palestra",
+    "mapId": "map:VermilionCity_Gym",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "VermilionCity_House3",
+    "name": "Abitazione 3",
+    "parentId": "VermilionCity",
+    "category": "edificio",
+    "mapId": "map:VermilionCity_House3",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "group:CeladonCity_DepartmentStore",
+    "name": "Centro Commerciale di Azzurropoli",
+    "parentId": "CeladonCity",
+    "category": "edificio",
+    "mapId": null,
+    "initialVisibility": "hidden",
+    "coverMapId": "map:CeladonCity_DepartmentStore_1F"
+  },
+  {
+    "id": "CeladonCity_DepartmentStore_1F",
+    "name": "Piano terra (1F)",
+    "parentId": "group:CeladonCity_DepartmentStore",
+    "category": "ambiente",
+    "mapId": "map:CeladonCity_DepartmentStore_1F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "CeladonCity_DepartmentStore_2F",
+    "name": "Piano 1 (2F)",
+    "parentId": "group:CeladonCity_DepartmentStore",
+    "category": "ambiente",
+    "mapId": "map:CeladonCity_DepartmentStore_2F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "CeladonCity_DepartmentStore_3F",
+    "name": "Piano 2 (3F)",
+    "parentId": "group:CeladonCity_DepartmentStore",
+    "category": "ambiente",
+    "mapId": "map:CeladonCity_DepartmentStore_3F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "CeladonCity_DepartmentStore_4F",
+    "name": "Piano 3 (4F)",
+    "parentId": "group:CeladonCity_DepartmentStore",
+    "category": "ambiente",
+    "mapId": "map:CeladonCity_DepartmentStore_4F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "CeladonCity_DepartmentStore_5F",
+    "name": "Piano 4 (5F)",
+    "parentId": "group:CeladonCity_DepartmentStore",
+    "category": "ambiente",
+    "mapId": "map:CeladonCity_DepartmentStore_5F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "CeladonCity_DepartmentStore_Roof",
+    "name": "Terrazza",
+    "parentId": "group:CeladonCity_DepartmentStore",
+    "category": "ambiente",
+    "mapId": "map:CeladonCity_DepartmentStore_Roof",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "CeladonCity_DepartmentStore_Elevator",
+    "name": "Ascensore",
+    "parentId": "group:CeladonCity_DepartmentStore",
+    "category": "ambiente",
+    "mapId": "map:CeladonCity_DepartmentStore_Elevator",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "group:CeladonCity_Condominiums",
+    "name": "Condominio di Azzurropoli",
+    "parentId": "CeladonCity",
+    "category": "edificio",
+    "mapId": null,
+    "initialVisibility": "hidden",
+    "coverMapId": "map:CeladonCity_Condominiums_1F"
+  },
+  {
+    "id": "CeladonCity_Condominiums_1F",
+    "name": "Piano terra (1F)",
+    "parentId": "group:CeladonCity_Condominiums",
+    "category": "ambiente",
+    "mapId": "map:CeladonCity_Condominiums_1F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "CeladonCity_Condominiums_2F",
+    "name": "Piano 1 (2F)",
+    "parentId": "group:CeladonCity_Condominiums",
+    "category": "ambiente",
+    "mapId": "map:CeladonCity_Condominiums_2F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "CeladonCity_Condominiums_3F",
+    "name": "Piano 2 (3F)",
+    "parentId": "group:CeladonCity_Condominiums",
+    "category": "ambiente",
+    "mapId": "map:CeladonCity_Condominiums_3F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "CeladonCity_Condominiums_Roof",
+    "name": "Terrazza",
+    "parentId": "group:CeladonCity_Condominiums",
+    "category": "ambiente",
+    "mapId": "map:CeladonCity_Condominiums_Roof",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "CeladonCity_Condominiums_RoofRoom",
+    "name": "Stanza sul tetto",
+    "parentId": "group:CeladonCity_Condominiums",
+    "category": "ambiente",
+    "mapId": "map:CeladonCity_Condominiums_RoofRoom",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "group:CeladonCity_PokemonCenter",
+    "name": "Centro Pokémon",
+    "parentId": "CeladonCity",
+    "category": "centro Pokémon",
+    "mapId": null,
+    "initialVisibility": "hidden",
+    "coverMapId": "map:CeladonCity_PokemonCenter_1F"
+  },
+  {
+    "id": "CeladonCity_PokemonCenter_1F",
+    "name": "Piano terra (1F)",
+    "parentId": "group:CeladonCity_PokemonCenter",
+    "category": "ambiente",
+    "mapId": "map:CeladonCity_PokemonCenter_1F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "CeladonCity_PokemonCenter_2F",
+    "name": "Piano 1 (2F)",
+    "parentId": "group:CeladonCity_PokemonCenter",
+    "category": "ambiente",
+    "mapId": "map:CeladonCity_PokemonCenter_2F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "CeladonCity_GameCorner",
+    "name": "Sala Giochi Rocket",
+    "parentId": "CeladonCity",
+    "category": "edificio",
+    "mapId": "map:CeladonCity_GameCorner",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "CeladonCity_GameCorner_PrizeRoom",
+    "name": "Sala premi della Sala Giochi",
+    "parentId": "CeladonCity_GameCorner",
+    "category": "edificio",
+    "mapId": "map:CeladonCity_GameCorner_PrizeRoom",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "CeladonCity_Gym",
+    "name": "Palestra",
+    "parentId": "CeladonCity",
+    "category": "palestra",
+    "mapId": "map:CeladonCity_Gym",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "CeladonCity_Restaurant",
+    "name": "Ristorante",
+    "parentId": "CeladonCity",
+    "category": "edificio",
+    "mapId": "map:CeladonCity_Restaurant",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "CeladonCity_House1",
+    "name": "Abitazione 1",
+    "parentId": "CeladonCity",
+    "category": "edificio",
+    "mapId": "map:CeladonCity_House1",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "CeladonCity_Hotel",
+    "name": "Albergo",
+    "parentId": "CeladonCity",
+    "category": "edificio",
+    "mapId": "map:CeladonCity_Hotel",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "FuchsiaCity_SafariZone_Entrance",
+    "name": "Zona Safari — Ingresso",
+    "parentId": "FuchsiaCity",
+    "category": "edificio",
+    "mapId": "map:FuchsiaCity_SafariZone_Entrance",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "FuchsiaCity_Mart",
+    "name": "Pokémon-Market",
+    "parentId": "FuchsiaCity",
+    "category": "negozio",
+    "mapId": "map:FuchsiaCity_Mart",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "FuchsiaCity_SafariZone_Office",
+    "name": "Zona Safari — Ufficio",
+    "parentId": "FuchsiaCity",
+    "category": "edificio",
+    "mapId": "map:FuchsiaCity_SafariZone_Office",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "FuchsiaCity_Gym",
+    "name": "Palestra",
+    "parentId": "FuchsiaCity",
+    "category": "palestra",
+    "mapId": "map:FuchsiaCity_Gym",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "FuchsiaCity_House1",
+    "name": "Abitazione 1",
+    "parentId": "FuchsiaCity",
+    "category": "edificio",
+    "mapId": "map:FuchsiaCity_House1",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "group:FuchsiaCity_PokemonCenter",
+    "name": "Centro Pokémon",
+    "parentId": "FuchsiaCity",
+    "category": "centro Pokémon",
+    "mapId": null,
+    "initialVisibility": "hidden",
+    "coverMapId": "map:FuchsiaCity_PokemonCenter_1F"
+  },
+  {
+    "id": "FuchsiaCity_PokemonCenter_1F",
+    "name": "Piano terra (1F)",
+    "parentId": "group:FuchsiaCity_PokemonCenter",
+    "category": "ambiente",
+    "mapId": "map:FuchsiaCity_PokemonCenter_1F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "FuchsiaCity_PokemonCenter_2F",
+    "name": "Piano 1 (2F)",
+    "parentId": "group:FuchsiaCity_PokemonCenter",
+    "category": "ambiente",
+    "mapId": "map:FuchsiaCity_PokemonCenter_2F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "FuchsiaCity_WardensHouse",
+    "name": "Casa del Guardiano della Zona Safari",
+    "parentId": "FuchsiaCity",
+    "category": "edificio",
+    "mapId": "map:FuchsiaCity_WardensHouse",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "FuchsiaCity_House2",
+    "name": "Abitazione 2",
+    "parentId": "FuchsiaCity",
+    "category": "edificio",
+    "mapId": "map:FuchsiaCity_House2",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "FuchsiaCity_House3",
+    "name": "Abitazione 3",
+    "parentId": "FuchsiaCity",
+    "category": "edificio",
+    "mapId": "map:FuchsiaCity_House3",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "CinnabarIsland_Gym",
+    "name": "Palestra",
+    "parentId": "CinnabarIsland",
+    "category": "palestra",
+    "mapId": "map:CinnabarIsland_Gym",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "group:CinnabarIsland_PokemonLab",
+    "name": "Laboratorio dell'Isola Cannella",
+    "parentId": "CinnabarIsland",
+    "category": "edificio",
+    "mapId": null,
+    "initialVisibility": "hidden",
+    "coverMapId": "map:CinnabarIsland_PokemonLab_Entrance"
+  },
+  {
+    "id": "CinnabarIsland_PokemonLab_Entrance",
+    "name": "Ingresso",
+    "parentId": "group:CinnabarIsland_PokemonLab",
+    "category": "ambiente",
+    "mapId": "map:CinnabarIsland_PokemonLab_Entrance",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "CinnabarIsland_PokemonLab_Lounge",
+    "name": "Sala d'attesa",
+    "parentId": "group:CinnabarIsland_PokemonLab",
+    "category": "ambiente",
+    "mapId": "map:CinnabarIsland_PokemonLab_Lounge",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "CinnabarIsland_PokemonLab_ResearchRoom",
+    "name": "Sala ricerca",
+    "parentId": "group:CinnabarIsland_PokemonLab",
+    "category": "ambiente",
+    "mapId": "map:CinnabarIsland_PokemonLab_ResearchRoom",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "CinnabarIsland_PokemonLab_ExperimentRoom",
+    "name": "Sala esperimenti",
+    "parentId": "group:CinnabarIsland_PokemonLab",
+    "category": "ambiente",
+    "mapId": "map:CinnabarIsland_PokemonLab_ExperimentRoom",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "group:CinnabarIsland_PokemonCenter",
+    "name": "Centro Pokémon",
+    "parentId": "CinnabarIsland",
+    "category": "centro Pokémon",
+    "mapId": null,
+    "initialVisibility": "hidden",
+    "coverMapId": "map:CinnabarIsland_PokemonCenter_1F"
+  },
+  {
+    "id": "CinnabarIsland_PokemonCenter_1F",
+    "name": "Piano terra (1F)",
+    "parentId": "group:CinnabarIsland_PokemonCenter",
+    "category": "ambiente",
+    "mapId": "map:CinnabarIsland_PokemonCenter_1F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "CinnabarIsland_PokemonCenter_2F",
+    "name": "Piano 1 (2F)",
+    "parentId": "group:CinnabarIsland_PokemonCenter",
+    "category": "ambiente",
+    "mapId": "map:CinnabarIsland_PokemonCenter_2F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "CinnabarIsland_Mart",
+    "name": "Pokémon-Market",
+    "parentId": "CinnabarIsland",
+    "category": "negozio",
+    "mapId": "map:CinnabarIsland_Mart",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "group:IndigoPlateau_PokemonCenter",
+    "name": "Centro Pokémon",
+    "parentId": "IndigoPlateau_Exterior",
+    "category": "centro Pokémon",
+    "mapId": null,
+    "initialVisibility": "hidden",
+    "coverMapId": "map:IndigoPlateau_PokemonCenter_1F"
+  },
+  {
+    "id": "IndigoPlateau_PokemonCenter_1F",
+    "name": "Piano terra (1F)",
+    "parentId": "group:IndigoPlateau_PokemonCenter",
+    "category": "ambiente",
+    "mapId": "map:IndigoPlateau_PokemonCenter_1F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "IndigoPlateau_PokemonCenter_2F",
+    "name": "Piano 1 (2F)",
+    "parentId": "group:IndigoPlateau_PokemonCenter",
+    "category": "ambiente",
+    "mapId": "map:IndigoPlateau_PokemonCenter_2F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "group:SaffronCity_CopycatsHouse",
+    "name": "Casa di Copiona",
+    "parentId": "SaffronCity",
+    "category": "edificio",
+    "mapId": null,
+    "initialVisibility": "hidden",
+    "coverMapId": "map:SaffronCity_CopycatsHouse_1F"
+  },
+  {
+    "id": "SaffronCity_CopycatsHouse_1F",
+    "name": "Piano terra (1F)",
+    "parentId": "group:SaffronCity_CopycatsHouse",
+    "category": "ambiente",
+    "mapId": "map:SaffronCity_CopycatsHouse_1F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SaffronCity_CopycatsHouse_2F",
+    "name": "Piano 1 (2F)",
+    "parentId": "group:SaffronCity_CopycatsHouse",
+    "category": "ambiente",
+    "mapId": "map:SaffronCity_CopycatsHouse_2F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SaffronCity_Dojo",
+    "name": "Dojo Karate",
+    "parentId": "SaffronCity",
+    "category": "edificio",
+    "mapId": "map:SaffronCity_Dojo",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SaffronCity_Gym",
+    "name": "Palestra",
+    "parentId": "SaffronCity",
+    "category": "palestra",
+    "mapId": "map:SaffronCity_Gym",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SaffronCity_House",
+    "name": "Abitazione",
+    "parentId": "SaffronCity",
+    "category": "edificio",
+    "mapId": "map:SaffronCity_House",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SaffronCity_Mart",
+    "name": "Pokémon-Market",
+    "parentId": "SaffronCity",
+    "category": "negozio",
+    "mapId": "map:SaffronCity_Mart",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "group:SaffronCity_PokemonCenter",
+    "name": "Centro Pokémon",
+    "parentId": "SaffronCity",
+    "category": "centro Pokémon",
+    "mapId": null,
+    "initialVisibility": "hidden",
+    "coverMapId": "map:SaffronCity_PokemonCenter_1F"
+  },
+  {
+    "id": "SaffronCity_PokemonCenter_1F",
+    "name": "Piano terra (1F)",
+    "parentId": "group:SaffronCity_PokemonCenter",
+    "category": "ambiente",
+    "mapId": "map:SaffronCity_PokemonCenter_1F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SaffronCity_PokemonCenter_2F",
+    "name": "Piano 1 (2F)",
+    "parentId": "group:SaffronCity_PokemonCenter",
+    "category": "ambiente",
+    "mapId": "map:SaffronCity_PokemonCenter_2F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SaffronCity_MrPsychicsHouse",
+    "name": "Casa del Sig. Psiche",
+    "parentId": "SaffronCity",
+    "category": "edificio",
+    "mapId": "map:SaffronCity_MrPsychicsHouse",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "SaffronCity_PokemonTrainerFanClub",
+    "name": "Fan Club Allenatori di Pokémon",
+    "parentId": "SaffronCity",
+    "category": "edificio",
+    "mapId": "map:SaffronCity_PokemonTrainerFanClub",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route2_ViridianForest_SouthEntrance",
+    "name": "Bosco Smeraldo — Ingresso sud",
+    "parentId": "Route2",
+    "category": "edificio",
+    "mapId": "map:Route2_ViridianForest_SouthEntrance",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route2_House",
+    "name": "Abitazione",
+    "parentId": "Route2",
+    "category": "edificio",
+    "mapId": "map:Route2_House",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route2_EastBuilding",
+    "name": "Edificio orientale",
+    "parentId": "Route2",
+    "category": "edificio",
+    "mapId": "map:Route2_EastBuilding",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route2_ViridianForest_NorthEntrance",
+    "name": "Bosco Smeraldo — Ingresso nord",
+    "parentId": "Route2",
+    "category": "edificio",
+    "mapId": "map:Route2_ViridianForest_NorthEntrance",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "group:Route4_PokemonCenter",
+    "name": "Centro Pokémon",
+    "parentId": "Route4",
+    "category": "centro Pokémon",
+    "mapId": null,
+    "initialVisibility": "hidden",
+    "coverMapId": "map:Route4_PokemonCenter_1F"
+  },
+  {
+    "id": "Route4_PokemonCenter_1F",
+    "name": "Piano terra (1F)",
+    "parentId": "group:Route4_PokemonCenter",
+    "category": "ambiente",
+    "mapId": "map:Route4_PokemonCenter_1F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route4_PokemonCenter_2F",
+    "name": "Piano 1 (2F)",
+    "parentId": "group:Route4_PokemonCenter",
+    "category": "ambiente",
+    "mapId": "map:Route4_PokemonCenter_2F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route5_PokemonDayCare",
+    "name": "Pensione Pokémon",
+    "parentId": "Route5",
+    "category": "edificio",
+    "mapId": "map:Route5_PokemonDayCare",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route5_SouthEntrance",
+    "name": "Varco sud",
+    "parentId": "Route5",
+    "category": "edificio",
+    "mapId": "map:Route5_SouthEntrance",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route6_NorthEntrance",
+    "name": "Varco nord",
+    "parentId": "Route6",
+    "category": "edificio",
+    "mapId": "map:Route6_NorthEntrance",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route7_EastEntrance",
+    "name": "Varco est",
+    "parentId": "Route7",
+    "category": "edificio",
+    "mapId": "map:Route7_EastEntrance",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route8_WestEntrance",
+    "name": "Varco ovest",
+    "parentId": "Route8",
+    "category": "edificio",
+    "mapId": "map:Route8_WestEntrance",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "group:Route10_PokemonCenter",
+    "name": "Centro Pokémon",
+    "parentId": "Route10",
+    "category": "centro Pokémon",
+    "mapId": null,
+    "initialVisibility": "hidden",
+    "coverMapId": "map:Route10_PokemonCenter_1F"
+  },
+  {
+    "id": "Route10_PokemonCenter_1F",
+    "name": "Piano terra (1F)",
+    "parentId": "group:Route10_PokemonCenter",
+    "category": "ambiente",
+    "mapId": "map:Route10_PokemonCenter_1F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route10_PokemonCenter_2F",
+    "name": "Piano 1 (2F)",
+    "parentId": "group:Route10_PokemonCenter",
+    "category": "ambiente",
+    "mapId": "map:Route10_PokemonCenter_2F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "group:Route11_EastEntrance",
+    "name": "Varco est",
+    "parentId": "Route11",
+    "category": "edificio",
+    "mapId": null,
+    "initialVisibility": "hidden",
+    "coverMapId": "map:Route11_EastEntrance_1F"
+  },
+  {
+    "id": "Route11_EastEntrance_1F",
+    "name": "Piano terra (1F)",
+    "parentId": "group:Route11_EastEntrance",
+    "category": "ambiente",
+    "mapId": "map:Route11_EastEntrance_1F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route11_EastEntrance_2F",
+    "name": "Piano 1 (2F)",
+    "parentId": "group:Route11_EastEntrance",
+    "category": "ambiente",
+    "mapId": "map:Route11_EastEntrance_2F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "group:Route12_NorthEntrance",
+    "name": "Varco nord",
+    "parentId": "Route12",
+    "category": "edificio",
+    "mapId": null,
+    "initialVisibility": "hidden",
+    "coverMapId": "map:Route12_NorthEntrance_1F"
+  },
+  {
+    "id": "Route12_NorthEntrance_1F",
+    "name": "Piano terra (1F)",
+    "parentId": "group:Route12_NorthEntrance",
+    "category": "ambiente",
+    "mapId": "map:Route12_NorthEntrance_1F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route12_NorthEntrance_2F",
+    "name": "Piano 1 (2F)",
+    "parentId": "group:Route12_NorthEntrance",
+    "category": "ambiente",
+    "mapId": "map:Route12_NorthEntrance_2F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route12_FishingHouse",
+    "name": "Casa del pescatore",
+    "parentId": "Route12",
+    "category": "edificio",
+    "mapId": "map:Route12_FishingHouse",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "group:Route15_WestEntrance",
+    "name": "Varco ovest",
+    "parentId": "Route15",
+    "category": "edificio",
+    "mapId": null,
+    "initialVisibility": "hidden",
+    "coverMapId": "map:Route15_WestEntrance_1F"
+  },
+  {
+    "id": "Route15_WestEntrance_1F",
+    "name": "Piano terra (1F)",
+    "parentId": "group:Route15_WestEntrance",
+    "category": "ambiente",
+    "mapId": "map:Route15_WestEntrance_1F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route15_WestEntrance_2F",
+    "name": "Piano 1 (2F)",
+    "parentId": "group:Route15_WestEntrance",
+    "category": "ambiente",
+    "mapId": "map:Route15_WestEntrance_2F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route16_House",
+    "name": "Abitazione",
+    "parentId": "Route16",
+    "category": "edificio",
+    "mapId": "map:Route16_House",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "group:Route16_NorthEntrance",
+    "name": "Varco nord",
+    "parentId": "Route16",
+    "category": "edificio",
+    "mapId": null,
+    "initialVisibility": "hidden",
+    "coverMapId": "map:Route16_NorthEntrance_1F"
+  },
+  {
+    "id": "Route16_NorthEntrance_1F",
+    "name": "Piano terra (1F)",
+    "parentId": "group:Route16_NorthEntrance",
+    "category": "ambiente",
+    "mapId": "map:Route16_NorthEntrance_1F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route16_NorthEntrance_2F",
+    "name": "Piano 1 (2F)",
+    "parentId": "group:Route16_NorthEntrance",
+    "category": "ambiente",
+    "mapId": "map:Route16_NorthEntrance_2F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "group:Route18_EastEntrance",
+    "name": "Varco est",
+    "parentId": "Route18",
+    "category": "edificio",
+    "mapId": null,
+    "initialVisibility": "hidden",
+    "coverMapId": "map:Route18_EastEntrance_1F"
+  },
+  {
+    "id": "Route18_EastEntrance_1F",
+    "name": "Piano terra (1F)",
+    "parentId": "group:Route18_EastEntrance",
+    "category": "ambiente",
+    "mapId": "map:Route18_EastEntrance_1F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route18_EastEntrance_2F",
+    "name": "Piano 1 (2F)",
+    "parentId": "group:Route18_EastEntrance",
+    "category": "ambiente",
+    "mapId": "map:Route18_EastEntrance_2F",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route22_NorthEntrance",
+    "name": "Varco nord",
+    "parentId": "Route22",
+    "category": "edificio",
+    "mapId": "map:Route22_NorthEntrance",
+    "initialVisibility": "hidden"
+  },
+  {
+    "id": "Route25_SeaCottage",
+    "name": "Miramare",
+    "parentId": "Route25",
+    "category": "edificio",
+    "mapId": "map:Route25_SeaCottage",
+    "initialVisibility": "hidden"
+  }
+]
