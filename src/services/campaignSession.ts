@@ -70,7 +70,13 @@ export class CampaignSessionClient {
       const changed=!!this.selected&&(!selected||selected.revision!==this.selected.revision||selected.role!==this.selected.role||selected.trainerId!==this.selected.trainerId||selected.status!==this.selected.status);
       this.session=next;
       if(changed)this.setSelected(selected);else{this.selected=selected;this.emit();}
-    }catch(e){if(epoch===this.authEpoch&&seq===this.refreshEpoch&&e instanceof CampaignSessionError&&[401,403,409].includes(e.status))this.logout();throw e;}
+    }catch(e){
+      if(epoch===this.authEpoch&&seq===this.refreshEpoch){
+        if(e instanceof CampaignSessionError&&[401,403,409].includes(e.status))this.logout();
+        else this.setSelected(null); // offline/invalid metadata: no stale private projection
+      }
+      throw e;
+    }
   }
   async scoped<T>(path:string,method='GET',body?:unknown):Promise<T>{
     if(!/^\/api\/(?!auth\/|platform\/)[a-zA-Z0-9_/?=&.%:-]+$/.test(path)||path.includes('..')||path.includes('%'))throw new Error('Rotta di campagna non valida.');
@@ -97,6 +103,8 @@ export class CampaignSessionClient {
     const req=this.context.begin(),token=this.token;
     try{
       const res=await this.request(path,{headers:{Authorization:'Bearer '+token,...req.headers},cache:'no-store',redirect:'error',signal:req.signal});
+      this.context.assertCurrent(req);
+      if(res.status===401){this.logout();throw new Error('Sessione non disponibile.');}
       if(!res.ok||!/^image\/(png|jpeg|webp|gif)(?:;|$)/i.test(res.headers.get('content-type')||''))throw new Error('Immagine non disponibile.');
       const blob=await res.blob();this.context.assertCurrent(req);
       const url=URL.createObjectURL(blob);this.blobs.add(url);return url;

@@ -9,14 +9,16 @@ export default function CampaignPreview(){
   const client=useMemo(()=>new CampaignSessionClient(),[]);
   const [state,setState]=useState<SessionState>(client.snapshot());
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
-  const [peers,setPeers]=useState<{id:number;name:string}[]>([]);
+  const [directory,setDirectory]=useState<{key:string;peers:{id:number;name:string}[]}|null>(null);
   useEffect(()=>client.subscribe(setState),[client]);
   const id=state.selected?.campaignId,rev=state.selected?.revision;
+  const key=state.selected&&state.session?state.session.account.id+':'+id+':'+rev:null;
+  const peers=key&&directory?.key===key?directory.peers:[];
   useEffect(()=>{
-    let live=true;setPeers([]);
-    if(id)void client.scoped<{peers:{id:number;name:string}[]}>('/api/trainers/peers').then(v=>{if(live)setPeers(v.peers);}).catch(e=>{if(live)setError(String(e));});
+    let live=true;setDirectory(null);
+    if(key)void client.scoped<{peers:{id:number;name:string}[]}>('/api/trainers/peers').then(v=>{if(live)setDirectory({key,peers:v.peers});}).catch(e=>{if(live&&e.name!=='StaleCampaignResponse')setError(String(e));});
     return()=>{live=false;};
-  },[client,id,rev]);
+  },[client,key]);
   useEffect(()=>{
     if(!state.session)return;
     const timer=window.setInterval(()=>{void client.refresh().catch(()=>{});},15000);
@@ -32,13 +34,13 @@ export default function CampaignPreview(){
         <p className="text-sm break-words">{state.session.account.displayName} · {state.session.account.email}</p>
         <div className="flex flex-wrap gap-2">
           <button className={silphSecondary} disabled={busy} onClick={()=>void run(()=>client.refresh())}>Aggiorna accessi</button>
-          <button className={silphSecondary} onClick={()=>{client.logout();setPeers([]);setError('');}}>Esci</button>
+          <button className={silphSecondary} onClick={()=>{client.logout();setDirectory(null);setError('');}}>Esci</button>
         </div>
         {state.session.platformRole==='admin'&&<div className="silph-container"><h2 className="silph-titolo-container">Admin piattaforma</h2><p className="text-xs">Console Admin in preparazione (CAM-E). Nessun accesso narrativo automatico.</p></div>}
         {state.selected?<div className="silph-container space-y-2">
           <h2 className="silph-titolo-container break-words">{state.selected.name}</h2>
           <p className="text-sm">{state.selected.role==='master'?'Master':'Giocatore'} · {state.selected.status==='archived'?'Sola lettura':'Attiva'}</p>
-          {state.session.campaigns.length>1&&<button className="silph-tasto-menu" onClick={()=>{setPeers([]);setError('');client.select(null);}}>Cambia campagna</button>}
+          {state.session.campaigns.length>1&&<button className="silph-tasto-menu" onClick={()=>{setDirectory(null);setError('');client.select(null);}}>Cambia campagna</button>}
           <h3 className="text-xs text-slate-400">Directory di campagna (anteprima)</h3>
           <ul className="space-y-1">{peers.map(p=><li key={p.id} className="text-sm break-words">{p.name}</li>)}</ul>
         </div>:state.session.campaigns.length===0?<p className="text-sm">Nessuna campagna accessibile. Contatta il Master per l'assegnazione.</p>:<div className="space-y-2">
