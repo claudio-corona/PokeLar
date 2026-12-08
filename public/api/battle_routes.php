@@ -65,8 +65,29 @@ function pokelar_battle_item_payer(array $state, array $trainer): ?string
     return $correctTurn ? $turn['key'] : null;
 }
 
+// Canonical charges are server-generated. An empty list means free;
+// absence means the existing single-payer event format, kept unchanged.
+function pokelar_battle_add_charges(array &$counts,array $charges):void{
+    if(!array_is_list($charges))throw new DomainException('Costi azione non validi.');
+    foreach($charges as $charge){
+        if(!is_array($charge)||!is_string($charge['key']??null)||$charge['key']===''||
+            !is_int($charge['cost']??null)||$charge['cost']<1||$charge['cost']>5)
+            throw new DomainException('Costo azione non valido.');
+        $key=$charge['key'];$counts[$key]=($counts[$key]??0)+$charge['cost'];
+    }
+}
+function pokelar_battle_charged(array $entry,string $key):bool{
+    if(array_key_exists('actionCharges',$entry)){
+        foreach($entry['actionCharges'] as $charge)if($charge['key']===$key&&$charge['cost']>0)return true;
+        return false;
+    }
+    return ($entry['actionKey']??$entry['key']??'')===$key;
+}
 function pokelar_battle_count_resolution(array &$counts, array $event): void
 {
+    if(($event['kind']??'')==='resolve'&&!in_array($event['decision']??'',['','cancel'],true)&&array_key_exists('actionCharges',$event)){
+        pokelar_battle_add_charges($counts,$event['actionCharges']);return;
+    }
     $key = $event['actionKey'] ?? $event['key'] ?? '';
     if ($key !== '' && ($event['kind'] ?? '') === 'resolve' && !empty($event['countsAction']) &&
         !in_array($event['decision'] ?? '', ['','cancel'], true)) {
@@ -74,16 +95,19 @@ function pokelar_battle_count_resolution(array &$counts, array $event): void
     }
 }
 
-function pokelar_battle_count_pending_actions(array $state, array $counts): array
+function pokelar_battle_count_pending_actions(array $state, array $counts,array $additionalCharges=[]): array
 {
     foreach ($state['pending'] ?? [] as $action) {
-        if (!empty($action['counted']) || !empty($action['freeDance']) || in_array($action['kind'],['deploy','ambush','held','noDefense'],true) || ($action['kind'] === 'move' && !isset($action['roll'])) ||
+        if(!empty($action['counted']))continue;
+        if(array_key_exists('actionCharges',$action)){pokelar_battle_add_charges($counts,$action['actionCharges']);continue;}
+        if (!empty($action['freeDance']) || in_array($action['kind'],['deploy','ambush','held','noDefense'],true) || ($action['kind'] === 'move' && !isset($action['roll'])) ||
             $action['kind'] === 'pass' || ($action['kind'] === 'module' &&
                 ($state['moduleRules'][$action['module']] ?? 'approval') !== 'action')) continue;
         $key = $action['actionKey'] ?? ($action['kind'] === 'item'
             ? pokelar_battle_item_payer($state,$state['participants'][$action['key']] ?? []) : null) ?? $action['key'];
         $counts[$key] = ($counts[$key] ?? 0) + 1;
     }
+    pokelar_battle_add_charges($counts,$additionalCharges);
     if (($state['switcherBudgets']['round'] ?? null)===($state['round'] ?? 0)) {
         $groups = $state['switcherBudgets']['groups'];
         $totals = [];
@@ -93,6 +117,28 @@ function pokelar_battle_count_pending_actions(array $state, array $counts): arra
     return $counts;
 }
 
+// Check the complete quote in one pass so Switcher groups are aggregated
+// once, including all new charges and existing reservations.
+function pokelar_battle_assert_charges(PDO $pdo,int $battleId,array $state,array $charges):void{
+    $counts=[];
+    foreach(pokelar_battle_round_events($pdo,$battleId,$state) as $event)pokelar_battle_count_resolution($counts,$event);
+    $counts=pokelar_battle_count_pending_actions($state,$counts,[...$charges]);
+    foreach($charges as $charge)if(($counts[$charge['key']]??0)>5)throw new DomainException('Cinque azioni del round esaurite.');
+}
+function pokelar_battle_medicine_charges(array $state,array $trainer,array $recipient):array{
+    if(empty($trainer['active'])||!empty($trainer['pokemonId'])||empty($trainer['trainerId'])||
+        empty($recipient['active'])||empty($recipient['pokemonId'])||$trainer['team']!==$recipient['team'])
+        throw new DomainException('Pokémon da curare non compatibile.');
+    $charges=[['key'=>$trainer['key'],'cost'=>1]];
+    if(!empty($trainer['inArena'])){
+        if(($state['activeKey']??null)!==$trainer['key'])throw new DomainException('Attendi il turno dell’Allenatore.');
+    }else{
+        if(($state['activeKey']??null)!==$recipient['key']||$recipient['trainerId']!==$trainer['trainerId'])
+            throw new DomainException('Attendi il turno del tuo Pokémon da curare.');
+        $charges[]=['key'=>$recipient['key'],'cost'=>1];
+    }
+    return $charges;
+}
 function pokelar_battle_round_events(PDO $pdo, int $battleId, array $state): array
 {
     $query = $pdo->prepare('SELECT data_json FROM battle_events WHERE battle_id=? AND round_number=? ORDER BY id');
@@ -140,12 +186,12 @@ function pokelar_battle_check_move_usage(PDO $pdo, int $battleId, array $state, 
     $moveId = $move['id'] ?? null;
     $used = [];
     foreach (pokelar_battle_round_events($pdo,$battleId,$state) as $event) {
-        if (($event['actionKey'] ?? $event['key'] ?? '') === $key && !empty($event['countsAction']) && ($event['decision'] ?? '') !== 'cancel') {
+        if (pokelar_battle_charged($event,$key) && !empty($event['countsAction']) && ($event['decision'] ?? '') !== 'cancel') {
             $used[] = $event;
         }
     }
     foreach ($state['pending'] as $entry) {
-        if (($entry['actionKey'] ?? $entry['key']) !== $key || !in_array($entry['kind'],['item','capture','move','evade','clash','specialClash','react','grapple','flee','stabilize-an-ally','cover-an-ally','help-another'],true)) continue;
+        if (!pokelar_battle_charged($entry,$key) || !in_array($entry['kind'],['item','capture','move','evade','clash','specialClash','react','grapple','flee','stabilize-an-ally','cover-an-ally','help-another'],true)) continue;
         if ($reactionTo !== null && empty($entry['reactionTo'])) continue;
         throw new DomainException('Attendi la risoluzione dell’azione già in coda.');
     }
@@ -1612,7 +1658,7 @@ function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $p
         if(!$rechargeDue) throw new DomainException('Nessuna ricarica dovuta.');
         if(pokelar_battle_accuracy_minimum($pdo,$battleId,$state,$participant['key'])>5) throw new DomainException('Cinque azioni del round esaurite.');
         if(($state['activeKey'] ?? null) && $state['activeKey']!==$participant['key']) throw new DomainException('Ricarica nel turno del Pokémon.');
-        foreach(pokelar_battle_round_events($pdo,$battleId,$state) as $event) if(($event['actionKey'] ?? $event['key'] ?? null)===$participant['key'] &&
+        foreach(pokelar_battle_round_events($pdo,$battleId,$state) as $event) if(pokelar_battle_charged($event,$participant['key']) &&
             !empty($event['countsAction']) && ($event['decision'] ?? '')!=='cancel' && empty($event['actionReaction']) &&
             in_array($event['actionKind'] ?? '',['item','capture','move','recharge'],true) && ($event['actionTurn'] ?? null)===($state['turnSequence'] ?? 0)) {
             throw new DomainException('La ricarica richiede una nuova occasione di turno.');
@@ -1837,6 +1883,7 @@ function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $p
         if ($reason !== null) throw new DomainException($reason);
     }
     $actionKey = $participant['key'];
+    $actionCharges=null;
     $inventory = null;
     $quantity = 1;
     if (in_array($kind,['item','capture'],true)) {
@@ -1872,11 +1919,17 @@ function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $p
                 count($targets) !== 1 || ($medicine['kind'] === 'full' && empty($state['participants'][$targets[0]]['pokemonId']))) {
                 throw new DomainException('Seleziona l’Allenatore e un bersaglio curabile.');
             }
+            if(!empty($state['participants'][$targets[0]]['pokemonId'])){
+                $actionCharges=pokelar_battle_medicine_charges($state,$participant,$state['participants'][$targets[0]]);
+                // The Pokémon's ordinary opportunity is still checked by the
+                // legacy item payer guard above; charge trainer separately.
+                pokelar_battle_assert_charges($pdo,$battleId,$state,$actionCharges);
+            }
             $skill = pokelar_battle_trainer_skills($pdo,$owner)['medicine'];
             $rollInput ??= ['mode'=>'digital'];
             $rollInput['pool'] = $skill['pool'];
             $rollInput['formula'] = $skill['formula'];
-            $minimum = pokelar_battle_accuracy_minimum($pdo,$battleId,$state,$actionKey);
+            $minimum = pokelar_battle_accuracy_minimum($pdo,$battleId,$state,$actionCharges!==null?$participant['key']:$actionKey);
             $rollInput['difficulty'] = max($minimum,1,(int) ($rollInput['difficulty'] ?? 1));
             if ($minimum > 5) throw new DomainException('Azioni del round esaurite.');
         }
@@ -2249,6 +2302,7 @@ function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $p
         $state['pending'][$partner]['move']['closeoutSynchronized']=true;
         $state['pending'][$request]['move']['closeoutSynchronized']=true;
     }
+    if($actionCharges!==null)$state['pending'][$request]['actionCharges']=$actionCharges;
     if ($deferredSkill!==null) $state['pending'][$request]['deferredSkill']=$deferredSkill;
     return ['kind'=>'submit','label'=>$label,'trainerId'=>$owner,'public'=>false,'key'=>$participant['key'],'actionKey'=>$actionKey,'roll'=>$roll] +
         ($loyaltyCheck ? ['details'=>['effectMessages'=>['Sconforto · Lealtà ' . $loyaltyCheck['successes'] . '/2']]] : []);
@@ -2917,6 +2971,15 @@ function pokelar_battle_resolve_action(PDO $pdo, array &$state, array $body, str
         $budget = $state;
         unset($budget['pending'][$id]);
         pokelar_battle_check_move_usage($pdo,$battleId,$budget,$itemPayer,'item',null);
+        if(array_key_exists('actionCharges',$pending)){
+            $targetKey=$pending['targets'][0]??'';
+            $charges=pokelar_battle_medicine_charges($state,$state['participants'][$pending['key']]??[],$state['participants'][$targetKey]??[]);
+            if($charges!==$pending['actionCharges'])throw new DomainException('Il costo della cura è cambiato. Annulla e ripresenta la richiesta.');
+            if(isset($body['targetKey'])&&$body['targetKey']!==$targetKey)throw new DomainException('Bersaglio della cura non valido.');
+            pokelar_battle_assert_charges($pdo,$battleId,$budget,$charges);
+            if(($pending['roll']['difficulty']??0)<pokelar_battle_accuracy_minimum($pdo,$battleId,$budget,$pending['key']))
+                throw new DomainException('Difficoltà della cura cambiata. Annulla e ripresenta la richiesta.');
+        }
     }
     $target = $body['targetKey'] ?? ($pending['targets'][0] ?? '');
     $move = ($pending['kind'] ?? '') === 'move';
@@ -2995,6 +3058,12 @@ function pokelar_battle_resolve_action(PDO $pdo, array &$state, array $body, str
         'actionKey'=>$pending['actionKey'] ?? $key,
         'note'=>pokelar_battle_text($body['note'] ?? '',1000),'roll'=>$pending['roll'] ?? null];
     if (empty($body['public'])) $entry['public'] = false;
+    if(is_array($pending)&&array_key_exists('actionCharges',$pending)){
+        $entry['actionCharges']=$decision==='cancel'||!empty($pending['counted'])?[]:$pending['actionCharges'];
+        $entry['countsAction']=$entry['actionCharges']!==[];
+        $entry['actionCost']=0;
+        foreach($entry['actionCharges'] as $charge)if($charge['key']===$entry['actionKey'])$entry['actionCost']+=$charge['cost'];
+    }
     if ($decision === 'cancel') return $entry;
     if (isset($itemPayer)) {
         $payer = $state['participants'][$itemPayer];

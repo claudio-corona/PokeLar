@@ -228,7 +228,12 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
   const ownsTurn = selectedTurn?.key === combatant.key;
   const itemTurn = combatant.inArena ? ownsTurn : Boolean(selectedTurn?.pokemonId && selectedTurn.trainerId === combatant.trainerId);
   const itemPayer = combatant.inArena ? combatant : selectedTurn;
-  const itemDifficulty = nextBattleActionDifficulty(itemPayer);
+  const medicineTarget=battle.state.participants.find(member=>member.key===targets[0]);
+  const pokemonMedicine=usesMedicine&&Boolean(medicineTarget?.pokemonId);
+  const itemDifficulty=nextBattleActionDifficulty(pokemonMedicine?combatant:itemPayer);
+  const medicineOpportunity=!pokemonMedicine||Boolean(medicineTarget?.active&&medicineTarget.team===combatant.team&&
+    (combatant.inArena?ownsTurn:selectedTurn?.key===medicineTarget.key&&medicineTarget.trainerId===combatant.trainerId));
+  const medicineBudget=!pokemonMedicine||(itemDifficulty<=5&&Boolean(combatant.inArena||nextBattleActionDifficulty(itemPayer)<=5));
 
   const held = combatant.heldEquipment;
   const extraBerries = Object.entries(held?.extraBerries ?? {});
@@ -280,7 +285,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
   const maneuverRoll = {...roll,formula:maneuverFormula,pool:maneuverPool ?? roll.pool,difficulty:maneuverDifficulty};
   const canSend = !actionDisabledReason && heldReady && (priorityOnly || Boolean(activeCategory?.actions.some(([value]) => value === kind))) && (!maneuver || ((kind==='flee' || kind==='help-another' || targets.length===1) &&
     (!['help-another','cover-an-ally'].includes(kind) || Boolean(maneuverAction)) &&
-    (kind!=='help-another' || roll.mode!=='successes') && isRollReady(maneuverRoll,willReroll))) && (!usesMedicine || targets.length === 1 && medicineRoll && isRollReady(medicineRoll,willReroll)) && (!priorityOnly || combatant.key === battle.state.activeKey || Boolean(reaction)) && (!isTrainerSkill || Boolean(trainerSkill)) && (!defensive || Boolean(reaction) && withRoll) && (!movePick || Boolean(move)) && (!itemPick || inventory > 0) && (kind !== 'capture' || targets.length === 1 && launchRoll != null && isRollReady(launchRoll,willReroll))
+    (kind!=='help-another' || roll.mode!=='successes') && isRollReady(maneuverRoll,willReroll))) && (!usesMedicine || targets.length === 1 && medicineOpportunity && medicineBudget && medicineRoll && isRollReady(medicineRoll,willReroll)) && (!priorityOnly || combatant.key === battle.state.activeKey || Boolean(reaction)) && (!isTrainerSkill || Boolean(trainerSkill)) && (!defensive || Boolean(reaction) && withRoll) && (!movePick || Boolean(move)) && (!itemPick || inventory > 0) && (kind !== 'capture' || targets.length === 1 && launchRoll != null && isRollReady(launchRoll,willReroll))
     && (kind !== 'move' || (targetMode === 'randomEnemy' ? candidateKeys.length > 0 :
       targetMode === 'area' && !move?.chargeTargets ? targets.length === sortedArea.length && targets.length > 0 &&
         targets.filter(key => targetsAvailable.find(target => target.key === key)?.team !== combatant.team).length ===
@@ -475,7 +480,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
       </label>}
       {master && move?.moveId===166 && <label className="flex gap-2 text-xs"><input type="checkbox" checked={carryAllowed} onChange={event=>setCarryAllowed(event.target.checked)} /> Conferma la capacità di trasporto se i dati richiedono una decisione</label>}
       {((kind==='move' && move && !reaction) || isTrainerSkill && trainerSkill) && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={deferAccuracy} onChange={event=>setDeferAccuracy(event.target.checked)} /> Registra l’azione prima del tiro per consentire Aiuto</label>}
-      {maneuver ? <RollEditor roll={maneuverRoll} onChange={setRoll} fixedDifficulty={maneuverDifficulty} fixedPool={maneuverPool!=null} requireSuccesses willReroll={willReroll} /> : usesMedicine ? medicineRoll && <RollEditor title="Acume + Medicina" roll={medicineRoll} onChange={setRoll} fixedPool minimumDifficulty={itemDifficulty} requireSuccesses willReroll={willReroll} /> : kind === 'capture' ? launchRoll && <RollEditor title="1 · Lancio della Poké Ball" roll={launchRoll} onChange={setRoll} fixedPool
+      {maneuver ? <RollEditor roll={maneuverRoll} onChange={setRoll} fixedDifficulty={maneuverDifficulty} fixedPool={maneuverPool!=null} requireSuccesses willReroll={willReroll} /> : usesMedicine ? medicineRoll && <><p className="text-xs text-cyan-200">{pokemonMedicine?(combatant.inArena?'Costo: 1 azione Allenatore':'Costo: 1 azione Allenatore + 1 azione Pokémon'):'Costo secondo il turno corrente'}</p>{!medicineOpportunity&&<p className="text-xs text-amber-200">Attendi il turno del Pokémon da curare o dell’Allenatore in mischia.</p>}{!medicineBudget&&<p className="text-xs text-amber-200">Budget azioni esaurito.</p>}<RollEditor title="Acume + Medicina" roll={medicineRoll} onChange={setRoll} fixedPool minimumDifficulty={itemDifficulty} requireSuccesses willReroll={willReroll} /></> : kind === 'capture' ? launchRoll && <RollEditor title="1 · Lancio della Poké Ball" roll={launchRoll} onChange={setRoll} fixedPool
         minimumDifficulty={minimumAccuracy} requireSuccesses luckyChant={combatant.luckyChant} willReroll={willReroll} allowWill={Boolean(combatant.will)} /> :
         kind === 'move' ? !deferAccuracy && move && targetCount > 0 && <RollEditor title="1 · Tiro di precisione obbligatorio" roll={accuracy} onChange={setAccuracy}
         minimumDifficulty={minimumAccuracy} requireSuccesses luckyChant={combatant.luckyChant} willReroll={willReroll} allowWill={Boolean(combatant.will)} /> :
