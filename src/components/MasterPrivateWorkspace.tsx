@@ -17,7 +17,7 @@ function describe(r:Roll){return r.label+' Â· '+r.base+(r.modifier>=0?' + ':' âˆ
 export function MasterFreeRoll({request=legacyPrivateRequest,seed,readOnly=false}:{request?:PrivateRequest;seed?:FreeRollSeed;readOnly?:boolean}){
   const [label,setLabel]=useState(seed?.label??''),[base,setBase]=useState(seed?.base??3),[modifier,setModifier]=useState(seed?.modifier??0),[difficulty,setDifficulty]=useState(1),[mode,setMode]=useState<Mode>(seed?.mode??'test');
   const [rolls,setRolls]=useState<Roll[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState(''),[loaded,setLoaded]=useState(false),[notice,setNotice]=useState('');
-  const pending=useRef(false),alive=useRef(true),retry=useRef<{fingerprint:string;requestId:string}>();
+  const pending=useRef(false),alive=useRef(true),retry=useRef<{fingerprint:string;requestId:string}|undefined>(undefined);
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
   useEffect(()=>{if(seed){setLabel(seed.label);setBase(seed.base);setMode(seed.mode??'test');setModifier(seed.modifier??0);}},[seed]);
   const load=async()=>{if(pending.current)return;pending.current=true;setBusy(true);setError('');try{const data=await request<Workspace>(root);if(alive.current){setRolls(data.rolls);setLoaded(true);}}catch(e){if(alive.current)setError(String(e));}finally{pending.current=false;if(alive.current)setBusy(false);}};

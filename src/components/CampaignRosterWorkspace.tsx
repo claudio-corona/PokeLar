@@ -12,6 +12,7 @@ import {MasterQuickView,pokemonSpecies,type MasterRecordRef,type MasterRecordLoa
 export default function CampaignRosterWorkspace({client,membership,onRosterChanged}:{client:BoundCampaignClient;membership:Membership;onRosterChanged:()=>void}){
   const master=membership.role==='master',readOnly=membership.status==='archived';
   const [quick,setQuick]=useState<MasterRecordRef>();
+  const privateRequest=useCallback(<T,>(path:string,method:'GET'|'POST'|'PUT'='GET',body?:unknown)=>client.scoped<T>(path,method,body),[client]);
   const loadQuick:MasterRecordLoader=useCallback(async record=>{
     if(!master)throw new Error('Accesso non disponibile');
     if(record.kind==='trainer')return {kind:'trainer',bundle:(await client.scoped<{trainer:CloudTrainerBundle}>('/api/admin/trainers/'+record.id)).trainer};
@@ -115,6 +116,6 @@ export default function CampaignRosterWorkspace({client,membership,onRosterChang
         </FieldGroup>
       </div>}
     </>}
-    {master&&quick&&<MasterQuickView record={quick} load={loadQuick} onOpen={setQuick} onClose={()=>setQuick(undefined)}/>}
+    {master&&quick&&<MasterQuickView record={quick} load={loadQuick} privateRequest={privateRequest} readOnly={readOnly} onOpen={setQuick} onClose={()=>setQuick(undefined)}/>}
   </section>;
 }

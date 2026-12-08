@@ -44,6 +44,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
                 values={"/api/admin/trainers":{"trainers":[trainer]},"/api/admin/trainers/1":{"trainer":bundle},
                         "/api/admin/pokemon":{"pokemon":[pokemon]},"/api/admin/pokemon/11":{"pokemon":pokemon},
                         "/api/admin/campaign":{"campaign":{"campaign_hour":24,"campaign_time_revision":1},"effects":[]},
+                        "/api/admin/private-workspace":{"notes":"","revision":0,"rolls":[]},
                         "/api/battle":{"battles":[]}}
                 route.fulfill(json={"ok":True,**values[path]}) if path in values else route.fulfill(status=404,json={"ok":False,"error":"Unavailable fixture"})
         page.route("**/*",fixture)
@@ -52,6 +53,12 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         nav=console.get_by_role("navigation",name="Sezioni Console Master")
         expect(nav.get_by_role("button",name="Dashboard",exact=True)).to_have_attribute("aria-current","page")
         expect(console.get_by_text("Giorno 1 · Mattina · ora 0",exact=True)).to_be_visible()
+        expect(console.get_by_label("Appunti privati",exact=True)).to_be_visible()
+        console.get_by_label("Appunti privati",exact=True).fill("Bozza privata fixture")
+        page.once("dialog",lambda dialog:dialog.dismiss())
+        nav.get_by_role("button",name="Allenatori",exact=True).click()
+        expect(console.get_by_label("Appunti privati",exact=True)).to_have_value("Bozza privata fixture")
+        page.once("dialog",lambda dialog:dialog.accept())
         nav.get_by_role("button",name="Allenatori",exact=True).click()
         console.get_by_role("button",name=trainer["name"],exact=True).click()
         quick=page.get_by_role("dialog",name=trainer["name"],exact=True)
