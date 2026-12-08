@@ -118,3 +118,6 @@ ZIP: 17 file (16 elencati nel manifest), 16 hash corretti; 126 recipe_id univoci
 
 ## Chiusura sviluppo R00 — 8 dicembre 2026
 [R00_CLOSEOUT.md](R00_CLOSEOUT.md): runtime d8d5924cab05b2c13c00c3ec4752de45bd685c57, CI 12 10/10 PASS, 17 commit e 35 file da main. Backup/restore e upgrade legacy sintetico verificati. R00 baseline sviluppo conclusa, G6 deploy bloccato, T01–12 con copertura parziale esplicitata e 4 moderate dev-only residue. Prossimo CAM-A su stesso ramo, audit sola lettura; gate writer/ACL/migrazione prima delle mutazioni dipendenti. Delta COM31–36 approvato secondo dossier type-fix e ui, inserito in R01.4/5/8, nessuna modifica runtime R00. Ordine invariato.
+
+## CAM avviata — 8 dicembre
+R00 accettata per sviluppo, CI13 10/10 e ripristino contenuto identico dopo fixture race opzionale. [R00_CLOSEOUT.md](R00_CLOSEOUT.md) aggiornato. [CAM_A_EXECUTION_01.md](CAM_A_EXECUTION_01.md): audit statico e nuovo report metadata nel job esistente, CAM-A in corso. Ramo work/r00-r01, nessun deploy, G6 ancora bloccato.
