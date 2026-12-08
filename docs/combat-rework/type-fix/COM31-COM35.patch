@@ -1,0 +1,26 @@
+diff --git a/public/api/type-effectiveness.json b/public/api/type-effectiveness.json
+--- a/public/api/type-effectiveness.json
++++ b/public/api/type-effectiveness.json
+@@ -15,6 +15,6 @@
+   "ghost":    {"name":"Spettro","weak":["ghost","dark"],"resist":["poison","bug"],"immune":["normal","fighting"]},
+   "dragon":   {"name":"Drago","weak":["ice","dragon","fairy"],"resist":["fire","water","electric","grass"],"immune":[]},
+   "dark":     {"name":"Buio","weak":["fighting","bug","fairy"],"resist":["ghost","dark"],"immune":["psychic"]},
+-  "steel":    {"name":"Acciaio","weak":["fire","fighting","ground"],"resist":["normal","grass","ice","bug","rock","dragon","steel","fairy"],"immune":["poison"]},
++  "steel":    {"name":"Acciaio","weak":["fire","fighting","ground"],"resist":["normal","grass","ice","bug","rock","dragon","steel","fairy","flying","psychic"],"immune":["poison"]},
+   "fairy":    {"name":"Folletto","weak":["poison","steel"],"resist":["fighting","bug","dark"],"immune":["dragon"]}
+ }
+diff --git a/public/api/battle_routes.php b/public/api/battle_routes.php
+--- a/public/api/battle_routes.php
++++ b/public/api/battle_routes.php
+@@ -2340,7 +2340,10 @@
+ {
+     if ($effect === null) return 0;
+     $successes = max(0,$roll['successes'] - ($roll['painPenalty'] ?? 0) - ($roll['conditionPenalty'] ?? 0));
+-    return max(1,pokelar_damage_after_type($successes,$effect));
++    // The minimum damage of a successful hit precedes resistance (Corebook pp. 52, 61).
++    // Zero rolled successes never activate a super-effective bonus.
++    if ($successes === 0) return max(0,1+min(0,$effect));
++    return pokelar_damage_after_type($successes,$effect);
+ }
+ 
+ function pokelar_battle_normalize_staged_damage(array $staged): array

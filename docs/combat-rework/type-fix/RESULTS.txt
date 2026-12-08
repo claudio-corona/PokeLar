@@ -1,0 +1,7 @@
+Baseline: FAIL atteso flying/steel [0,-1]
+Solo tabella corretta: FAIL atteso danno minimo su resistenza
+PHP 8.4.24, Node 22.16.0, TypeScript 5.8.3
+Test-only ASCII strtolower fallback (mbstring unavailable)
+PHP: 3087 type/override assertions; 38 hit/staged assertions; 3125 total PASS
+TS: 3087 assertions PASS (same helper used by visible matrix and summary)
+Patch applied to isolated copies; no DB, browser or full application build
