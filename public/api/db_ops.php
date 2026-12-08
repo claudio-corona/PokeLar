@@ -16,12 +16,12 @@ function pokelar_is_pokeball(array $item): bool
             preg_match('/(?:^|-)ball$/D',(string)($item['slug'] ?? '')) === 1);
 }
 
-function pokelar_pokeball_catalog_item(PDO $pdo, mixed $id): ?array
+function pokelar_pokeball_catalog_item(PDO $pdo, mixed $id,?string $scope=null): ?array
 {
     if ($id === null) return null;
     if (!is_int($id) || $id <= 0) throw new DomainException('Seleziona una Poké Ball del catalogo.');
-    $query = $pdo->prepare('SELECT id,name,slug,category,image_url FROM items WHERE id=?');
-    $query->execute([$id]);
+    $query = $pdo->prepare('SELECT id,name,slug,category,image_url FROM items i WHERE id=?'.($scope!==null?' AND '.pokelar_item_scope_sql('i','?'):''));
+    $query->execute([$id,...($scope!==null?[$scope]:[])]);
     $item = $query->fetch();
     if (!$item || !pokelar_is_pokeball($item)) throw new DomainException('Seleziona una Poké Ball del catalogo.');
     return $item;

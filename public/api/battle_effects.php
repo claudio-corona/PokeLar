@@ -1994,11 +1994,12 @@ function pokelar_battle_form_round(PDO $pdo, array &$state): array
     return $messages;
 }
 
-function pokelar_battle_card(PDO $pdo, array $state, int $id): ?array
+function pokelar_battle_card(PDO $pdo, array $state, int $id,?string $scope=null): ?array
 {
     $form = $state['battleForms'][$id] ?? [];
-    $pokemon = pokelar_admin_fetch_single_pokemon($pdo,$id,$form);
+    $pokemon = pokelar_admin_fetch_single_pokemon($pdo,$id,$form,$scope);
     if (!$pokemon) return null;
+    $originalOwner=$pokemon['trainerId'];
     $pokemon['abilities']=$form['mega']['abilities'] ?? pokelar_battle_selected_abilities($state,$id);
     if (str_starts_with($form['slug'] ?? '','terapagos-terastal') &&
         pokelar_battle_has_ability($pokemon,'tera-shift','teramorfosi')) {
@@ -2055,7 +2056,19 @@ function pokelar_battle_card(PDO $pdo, array $state, int $id): ?array
     $pokemon['_battleChanceDice']=pokelar_battle_field_has($state,'chanceDice') ? 2 : 0;
     $pokemon['_battleMagicRoom'] = pokelar_battle_item_restricted($state,['pokemonId'=>$id]);
     if (isset($state['moveTypeChanges'][$id])) $pokemon=pokelar_battle_combat_type($state,$memberKey,$pokemon);
-    return pokelar_item_held_card($pdo,pokelar_battle_closeout_card($state,$pokemon),$state);
+    if($scope!==null){
+        if($pokemon['dbId']!==$id||$pokemon['trainerId']!==$originalOwner)throw new DomainException('Riferimento alla scheda non valido.',409);
+        if(!empty($pokemon['heldItemId'])&&!pokelar_cam_item_access($pdo,['campaignId'=>$scope],$pokemon['heldItemId']))
+            throw new DomainException('Equipaggiamento da verificare.',409);
+        if(!empty($pokemon['heldInventoryId'])){
+            $owner=(int)($pokemon['inventoryOwner']??$pokemon['trainerId']??0);
+            pokelar_cam_inventory_guard($pdo,$owner,(int)$pokemon['heldInventoryId'],$scope);
+            $q=$pdo->prepare('SELECT i.id FROM trainer_inventory ti'.pokelar_item_catalog_join(true).' WHERE ti.id=? AND ti.trainer_id=?');
+            $q->execute([$pokemon['heldInventoryId'],$owner]);$catalog=$q->fetchColumn();
+            if($catalog===false||(int)$catalog!==(int)($pokemon['heldItemId']??0))throw new DomainException('Equipaggiamento da verificare.',409);
+        }
+    }
+    return pokelar_item_held_card($pdo,pokelar_battle_closeout_card($state,$pokemon),$state,$scope);
 }
 
 function pokelar_battle_sync_gas(PDO $pdo, array &$state): void

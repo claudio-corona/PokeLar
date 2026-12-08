@@ -248,14 +248,14 @@ function pokelar_battle_harvest(PDO $pdo, array &$state): void
     }
 }
 
-function pokelar_battle_held_effects_allowed(PDO $pdo, array $pokemon): bool
+function pokelar_battle_held_effects_allowed(PDO $pdo, array $pokemon,?string $scope=null): bool
 {
     if (!empty($pokemon['_battleMagicRoom'])) return false;
     if (!pokelar_battle_has_ability($pokemon,'klutz','impaccio')) return true;
     $name = pokelar_slug((string) ($pokemon['heldItemName'] ?? ''));
     if (str_starts_with($name,'lastra-') || str_starts_with($name,'maschera-') || str_ends_with($name,'-rom')) return true;
-    $query = $pdo->prepare('SELECT category FROM items WHERE id=? OR slug=?');
-    $query->execute([$pokemon['heldItemId'] ?? null,$name]);
+    $query = $pdo->prepare('SELECT category FROM items i WHERE (id=? OR slug=?)'.($scope!==null?' AND '.pokelar_item_scope_sql('i','?'):''));
+    $query->execute([$pokemon['heldItemId'] ?? null,$name,...($scope!==null?[$scope]:[])]);
     foreach ($query as $item) {
         if (in_array(pokelar_slug($item['category']),['mega-stones','mega-stone','z-crystals','z-crystal','dynamax','gigantamax'],true)) return true;
     }

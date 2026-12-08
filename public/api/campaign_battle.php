@@ -4,6 +4,7 @@ declare(strict_types=1);
 // D7-D1: verified root, local draft preparation and battle-event logging.
 // Never dispatch unfinished combat mechanics into the legacy engine.
 function pokelar_cam_battle_match(string $method,string $route):?string{
+    if($method==='POST'&&preg_match('~^/battle/[1-9][0-9]*/dex$~D',$route))return 'trainer_write';
     if(!preg_match('~^/battle(?:/(me|capture|[1-9][0-9]*))?$~D',$route,$m))return null;
     $target=$m[1]??'';
     if($method==='GET')return $target==='me'?'read':'master_read';
@@ -73,6 +74,11 @@ function pokelar_cam_battle_draft_projection(PDO $pdo,array $row,string $scope,b
             if(!$card)throw new DomainException('Scheda non disponibile.',409);
             $p['pokemon']=array_intersect_key($card,array_flip(['name','species','formName','dexNumber','types','rank','hpCurrent','hpMax','willCurrent','willMax','statusCondition','stats','skills','moves','abilities','derived','trainingPoints']));
         }
+        if(($master||$own)&&$m['kind']==='trainer'){
+            $v=pokelar_battle_vitals($pdo,$m,false,$state,$scope);
+            if($v){$p['hp']=['current'=>$v['hpCurrent'],'max'=>$v['hpMax']];$p['will']=['current'=>$v['willCurrent'],'max'=>$v['willMax']];}
+            $p['trainerSkills']=pokelar_battle_trainer_skills($pdo,(int)$m['trainerId'],$scope);
+        }
         $out['participants'][]=$p;
     }
     $out['abilitySelectionReady']=pokelar_battle_abilities_ready($state);
@@ -93,12 +99,24 @@ function pokelar_cam_battle_draft_projection(PDO $pdo,array $row,string $scope,b
 function pokelar_cam_battle_service(PDO $pdo,array $ctx,array $actor,string $method,string $route,array $body):array{
     if(!$pdo->inTransaction())throw new LogicException('Scoped battle requires context lock');
     $scope=$ctx['campaignId'];$master=$ctx['role']==='master';$trainer=(int)$ctx['trainerId'];
+    if($method==='POST'&&preg_match('~^/battle/([1-9][0-9]*)/dex$~D',$route,$m))
+        return [200,pokelar_battle_dex_service($pdo,$actor,(int)$m[1],$body,$scope)];
     $target=substr($route,strlen('/battle'));$target=ltrim($target,'/');
     if($method==='GET'&&$target===''){
         $q=$pdo->prepare('SELECT id,name,status FROM battle_encounters WHERE campaign_id=? ORDER BY id DESC');$q->execute([$scope]);
         return [200,['battles'=>$q->fetchAll()]];
     }
-    if($target==='capture')pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+    if($target==='capture'){
+        if($method!=='POST'||!$master)pokelar_cam_deny(403,'MASTER_REQUIRED');
+        $pid=pokelar_battle_int($body['pokemonId']??null,1,PHP_INT_MAX);
+        $tid=pokelar_battle_int($body['trainerId']??null,1,PHP_INT_MAX);
+        pokelar_battle_capture($pdo,$pid,$tid,!empty($body['reserve']),
+            isset($body['happiness'])?pokelar_battle_int($body['happiness'],0,5):null,
+            isset($body['loyalty'])?pokelar_battle_int($body['loyalty'],0,5):null,
+            isset($body['pokeballItemId'])?pokelar_battle_int($body['pokeballItemId'],1,PHP_INT_MAX):null,$scope);
+        pokelar_log_operation($pdo,$actor,'battle_capture','trainer_pokemon',(string)$pid,['trainerId'=>$tid],true,$scope);
+        return [200,['ok'=>true]];
+    }
     if($method==='GET'&&$target==='me'){
         if($master||!$trainer)pokelar_cam_deny(403,'TRAINER_REQUIRED');
         $q=$pdo->prepare("SELECT b.* FROM battle_encounters b JOIN battle_memberships m ON m.battle_id=b.id WHERE b.campaign_id=? AND m.trainer_id=? AND b.status IN ('draft','active','paused') ORDER BY CASE WHEN b.status='draft' THEN 1 ELSE 0 END,b.id DESC LIMIT 1 FOR UPDATE");
@@ -123,6 +141,8 @@ function pokelar_cam_battle_service(PDO $pdo,array $ctx,array $actor,string $met
         if($row['status']!=='ended')throw new DomainException('Puoi eliminare solo i combattimenti conclusi.',409);
         $state=pokelar_json_decode_array($row['state_json']);
         if(($state['sceneEnded']??true)===false)throw new DomainException('Chiudi la scena prima di eliminare questo combattimento.',409);
+        $q=$pdo->prepare('SELECT 1 FROM battle_memberships bm LEFT JOIN trainers t ON t.id=bm.trainer_id AND t.campaign_id=? WHERE bm.battle_id=? AND t.id IS NULL LIMIT 1');
+        $q->execute([$scope,$id]);if($q->fetchColumn())throw new DomainException('Iscrizioni alla lotta da verificare.',409);
         $pdo->prepare('DELETE FROM battle_encounters WHERE id=? AND campaign_id=?')->execute([$id,$scope]);
         pokelar_log_operation($pdo,$actor,'delete_battle','battle_encounters',(string)$id,[],true,$scope);
         return [200,['ok'=>true]];

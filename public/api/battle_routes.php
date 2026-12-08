@@ -661,26 +661,36 @@ function pokelar_battle_resolve_inventory(PDO $pdo, int $trainer, int $inventory
     return (string) ($item['item_name'] ?? 'Strumento');
 }
 
-function pokelar_battle_capture(PDO $pdo, int $pokemon, int $trainer, bool $reserve, ?int $happiness, ?int $loyalty, ?int $pokeballId = null): void
+function pokelar_battle_capture(PDO $pdo, int $pokemon, int $trainer, bool $reserve, ?int $happiness, ?int $loyalty, ?int $pokeballId = null,?string $scope=null): void
 {
-    $ball = pokelar_pokeball_catalog_item($pdo,$pokeballId);
-    $owner = $pdo->prepare('SELECT id FROM trainers WHERE id=? AND is_archived=0 FOR UPDATE');
-    $owner->execute([$trainer]);
-    if (!$owner->fetchColumn()) throw new DomainException('Allenatore non disponibile.');
-    $query = $pdo->prepare('SELECT trainer_id,species_id,battle_profile_json FROM trainer_pokemon WHERE id=? FOR UPDATE');
-    $query->execute([$pokemon]);
+    $args=$scope!==null?[$scope]:[];$where=$scope!==null?' AND campaign_id=?':'';
+    if($scope!==null&&!$pdo->inTransaction())throw new LogicException('Scoped capture requires context lock');
+    $ball = pokelar_pokeball_catalog_item($pdo,$pokeballId,$scope);
+    $owner = $pdo->prepare('SELECT id FROM trainers WHERE id=? AND is_archived=0'.$where.' FOR UPDATE');
+    $owner->execute([$trainer,...$args]);
+    if (!$owner->fetchColumn()) throw new DomainException('Allenatore non disponibile.',$scope!==null?404:0);
+    $query = $pdo->prepare('SELECT trainer_id,species_id,battle_profile_json FROM trainer_pokemon WHERE id=?'.$where.' FOR UPDATE');
+    $query->execute([$pokemon,...$args]);
     $row = $query->fetch();
-    if (!$row || $row['trainer_id'] !== null) throw new DomainException('Il Pokémon non è più selvatico.');
+    if(!$row)throw new DomainException('Pokémon non disponibile.',$scope!==null?404:0);
+    if ($row['trainer_id'] !== null) throw new DomainException('Il Pokémon non è più selvatico.');
+    if($scope!==null){
+        // Manual capture is not the resolution of an encounter action.
+        $q=$pdo->prepare("SELECT state_json FROM battle_encounters WHERE campaign_id=? AND status IN ('draft','active','paused') FOR UPDATE");$q->execute([$scope]);
+        foreach($q->fetchAll(PDO::FETCH_COLUMN) as $json)
+            foreach(pokelar_json_decode_array($json)['participants']??[] as $m)
+                if((int)($m['pokemonId']??0)===$pokemon)throw new DomainException('Concludi il combattimento prima della cattura manuale.',409);
+    }
     $profile = pokelar_json_decode_array($row['battle_profile_json']);
     if (($profile['capturable'] ?? true) === false) throw new DomainException('Il Master ha contrassegnato questo esemplare come non catturabile.');
-    $slot = $pdo->prepare('SELECT COALESCE(MAX(slot_number),0)+1 FROM trainer_pokemon WHERE trainer_id=? AND is_reserve=?');
-    $slot->execute([$trainer, (int) $reserve]);
+    $slot = $pdo->prepare('SELECT COALESCE(MAX(slot_number),0)+1 FROM trainer_pokemon WHERE trainer_id=? AND is_reserve=?'.$where);
+    $slot->execute([$trainer,(int)$reserve,...$args]);
     $next = (int) $slot->fetchColumn();
     if (!$reserve && $next > 6) throw new DomainException('Squadra piena. Usa la riserva.');
     $profile['state'] = 'catturato';
     $pdo->prepare('UPDATE trainer_pokemon SET trainer_id=?,is_reserve=?,slot_number=?,happiness=COALESCE(?,happiness),
-        loyalty=COALESCE(?,loyalty),battle_profile_json=?,pokeball_item_id=? WHERE id=?')
-        ->execute([$trainer,(int) $reserve,$next,$happiness,$loyalty,json_encode($profile),$ball['id'] ?? null,$pokemon]);
+        loyalty=COALESCE(?,loyalty),battle_profile_json=?,pokeball_item_id=? WHERE id=?'.$where)
+        ->execute([$trainer,(int) $reserve,$next,$happiness,$loyalty,json_encode($profile),$ball['id'] ?? null,$pokemon,...$args]);
     if ($row['species_id'] !== null) {
         $pdo->prepare('INSERT INTO trainer_pokedex (trainer_id,species_id,seen,caught) VALUES (?,?,1,1)
             ON DUPLICATE KEY UPDATE seen=1,caught=1')->execute([$trainer,$row['species_id']]);
@@ -1443,22 +1453,22 @@ function pokelar_handle_battle(PDO $pdo, array $cfg, string $method, string $rou
     }
 }
 
-function pokelar_battle_trainer_traits(PDO $pdo, int $trainer): array
+function pokelar_battle_trainer_traits(PDO $pdo, int $trainer,?string $scope=null): array
 {
-    $query = $pdo->prepare('SELECT * FROM trainers WHERE id=?');
-    $query->execute([$trainer]);
+    $query = $pdo->prepare('SELECT * FROM trainers WHERE id=?'.($scope!==null?' AND campaign_id=?':''));
+    $query->execute([$trainer,...($scope!==null?[$scope]:[])]);
     $row = $query->fetch();
     if (!$row) return [];
     $row=pokelar_campaign_project($pdo,$row,false);
     $traits = pokelar_trainer_traits($row,pokelar_own_skills($pdo,$trainer));
     $derived = pokelar_derived($traits['attributes'],$traits['skills'],$row['rank_label'],4,'tabletop');
     return $traits + ['initiative'=>$derived['initiative'],'maneuverSpecial'=>(int)$row['special'],
-        'maneuverDerived'=>pokelar_derived($traits['attributes'],$traits['skills'],$row['rank_label'],4,pokelar_defense_mode($pdo))];
+        'maneuverDerived'=>pokelar_derived($traits['attributes'],$traits['skills'],$row['rank_label'],4,pokelar_defense_mode($pdo,$scope))];
 }
 
-function pokelar_battle_trainer_skills(PDO $pdo, int $trainer): array
+function pokelar_battle_trainer_skills(PDO $pdo, int $trainer,?string $scope=null): array
 {
-    $traits = pokelar_battle_trainer_traits($pdo,$trainer);
+    $traits = pokelar_battle_trainer_traits($pdo,$trainer,$scope);
     if (!$traits) return [];
     $stats = $traits['attributes'] + $traits['social'];
     $choices = [
@@ -3942,25 +3952,30 @@ function pokelar_battle_clash_impact(PDO $pdo, array &$state, array $source, arr
     return ['damage'=>$damage,'applied'=>$applied,'effects'=>$effects];
 }
 
-function pokelar_handle_battle_dex(PDO $pdo, array $cfg, string $method, string $route): void
-{
-    if ($method !== 'POST' || !preg_match('#^/battle/(\d+)/dex$#D',$route,$match)) return;
-    $actor = pokelar_require_auth($pdo,$cfg);
+function pokelar_battle_dex_service(PDO $pdo,array $actor,int $battleId,array $body,?string $scope=null):array{
+    if(!$pdo->inTransaction())throw new LogicException('Battle DEX requires transaction');
     $trainer = (int) ($actor['trainer_id'] ?? 0);
-    $level = pokelar_equipped_module_level($pdo,$trainer,'DEX');
-    $body = pokelar_read_json_body();
+    $level = pokelar_equipped_module_level($pdo,$trainer,'DEX',$scope);
     $query = $pdo->prepare("SELECT b.state_json FROM battle_encounters b JOIN battle_memberships m ON m.battle_id=b.id
-        WHERE b.id=? AND m.trainer_id=? AND b.status='active'");
-    $query->execute([(int) $match[1],$trainer]);
-    $state = pokelar_json_decode_array($query->fetchColumn() ?: null);
+        WHERE b.id=? AND m.trainer_id=? AND b.status='active'".($scope!==null?' AND b.campaign_id=? FOR UPDATE':''));
+    $query->execute([$battleId,$trainer,...($scope!==null?[$scope]:[])]);
+    $json=$query->fetchColumn();
+    if($scope!==null&&$json===false)throw new DomainException('Combattimento non disponibile.',404);
+    $state = pokelar_json_decode_array($json ?: null);
+    if($scope!==null)pokelar_cam_battle_roster_guard($pdo,$scope,$state,$battleId);
     $targetKey = pokelar_battle_text($body['key'] ?? '',50);
     $participant = $state['participants'][$targetKey] ?? null;
     if (!$level || !$participant || !$participant['active'] || !$participant['pokemonId'] ||
         !in_array('DEX',$state['moduleGrants'][$trainer] ?? [],true) || ($state['moduleRules']['DEX'] ?? '') === 'blocked') {
-        pokelar_json(403,['error'=>'Scansione di combattimento non autorizzata.']);
+        throw new DomainException('Scansione di combattimento non autorizzata.',403);
     }
-    $pokemon = pokelar_battle_card($pdo,$state,$participant['pokemonId']);
-    if (!$pokemon) pokelar_json(404,['error'=>'Bersaglio non disponibile.']);
+    if($scope!==null){
+        // Temporary identity/ownership changes require the full engine audit.
+        foreach(['battleForms','transformations','heldOverrides','illusions','abilityOverrides'] as $domain)
+            if(!empty($state[$domain]))pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
+    }
+    $pokemon = pokelar_battle_card($pdo,$state,$participant['pokemonId'],$scope);
+    if (!$pokemon) throw new DomainException('Bersaglio non disponibile.',404);
     $visible = ['name','species','speciesId','types','dexNumber','nature','spriteUrl','formName'];
     if ($level >= 2) $visible = [...$visible,'rank','stats','socialStats','hpMax','abilities'];
     if ($level >= 3) {
@@ -3969,7 +3984,7 @@ function pokelar_handle_battle_dex(PDO $pdo, array $cfg, string $method, string 
     }
     $dex = ['authorizedDexLevel'=>$level,'dexLevel'=>$level,'pokemonName'=>$pokemon['name'],'dexNumber'=>$pokemon['dexNumber'] ?? '',
         'speciesId'=>$pokemon['speciesId'],'pokemon'=>array_intersect_key($pokemon,array_flip($visible)),'lastUpdated'=>''];
-    if (pokelar_equipped_module_level($pdo,$trainer,'MED') > 0) $dex['currentHp'] = $pokemon['hpCurrent'];
+    if (pokelar_equipped_module_level($pdo,$trainer,'MED',$scope) > 0) $dex['currentHp'] = $pokemon['hpCurrent'];
     if ($pokemon['speciesId']) {
         $query = $pdo->prepare('SELECT * FROM pokemon_species WHERE id=?');
         $query->execute([$pokemon['speciesId']]);
@@ -3980,22 +3995,25 @@ function pokelar_handle_battle_dex(PDO $pdo, array $cfg, string $method, string 
             ]));
         }
     }
-    $pdo->beginTransaction();
-    try {
-        $pdo->prepare('INSERT INTO dex_scan_logs (trainer_id,species_id,pokemon_name,dex_number,dex_level_used,scanned_by_email)
-            VALUES (?,?,?,?,?,?)')->execute([$trainer,$dex['speciesId'],$dex['pokemonName'],$dex['dexNumber'],$level,$actor['email']]);
+        $pdo->prepare('INSERT INTO dex_scan_logs (trainer_id,species_id,pokemon_name,dex_number,dex_level_used,scanned_by_email'.($scope!==null?',campaign_id':'').')
+            VALUES (?,?,?,?,?,?'.($scope!==null?',?':'').')')->execute([$trainer,$dex['speciesId'],$dex['pokemonName'],$dex['dexNumber'],$level,$actor['email'],...($scope!==null?[$scope]:[])]);
         $entry = null;
         if ($dex['speciesId'] && !empty($state['registerDex'])) {
             $pdo->prepare('INSERT INTO trainer_pokedex (trainer_id,species_id,seen,caught) VALUES (?,?,1,0)
                 ON DUPLICATE KEY UPDATE seen=1')->execute([$trainer,$dex['speciesId']]);
             $entry = pokelar_pokedex_entry($pdo,$trainer,$dex['speciesId']);
         }
-        $pdo->commit();
-        pokelar_json(200,['dexTarget'=>$dex,'trainerId'=>$trainer,'entry'=>$entry]);
-    } catch (Throwable $error) {
-        if ($pdo->inTransaction()) $pdo->rollBack();
-        throw $error;
-    }
+
+    if($scope!==null)pokelar_log_operation($pdo,$actor,'battle_dex_scan','battle_encounters',(string)$battleId,['pokemonId'=>$participant['pokemonId'],'level'=>$level],true,$scope);
+    return ['dexTarget'=>$dex,'trainerId'=>$trainer,'entry'=>$entry];
+}
+function pokelar_handle_battle_dex(PDO $pdo,array $cfg,string $method,string $route):void{
+    if($method!=='POST'||!preg_match('#^/battle/(\d+)/dex$#D',$route,$match))return;
+    $actor=pokelar_require_auth($pdo,$cfg);$body=pokelar_read_json_body();$pdo->beginTransaction();
+    try{$result=pokelar_battle_dex_service($pdo,$actor,(int)$match[1],$body);$pdo->commit();}
+    catch(DomainException $e){if($pdo->inTransaction())$pdo->rollBack();pokelar_json($e->getCode()?:409,['error'=>$e->getMessage()]);}
+    catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+    pokelar_json(200,$result);
 }
 
 function pokelar_battle_log_module_roll(PDO $pdo, array $user, array $body, int $logId,?string $scope=null): void

@@ -62,13 +62,13 @@ function pokelar_item_held_profile(?string $json): ?array
 }
 
 // Called only with a server-built card after held/ability/form overrides.
-function pokelar_item_held_effects(PDO $pdo,array $pokemon): array
+function pokelar_item_held_effects(PDO $pdo,array $pokemon,?string $scope=null): array
 {
     static $warnedStages=[];
     if (empty($pokemon['heldItemId']) || !pokelar_col_exists($pdo,'items','effect_definitions_json') ||
-        !pokelar_battle_held_effects_allowed($pdo,$pokemon)) return [];
-    $q=$pdo->prepare('SELECT effect_definitions_json FROM items WHERE id=?');
-    $q->execute([$pokemon['heldItemId']]);
+        !pokelar_battle_held_effects_allowed($pdo,$pokemon,$scope)) return [];
+    $q=$pdo->prepare('SELECT effect_definitions_json FROM items i WHERE id=?'.($scope!==null?' AND '.pokelar_item_scope_sql('i','?'):''));
+    $q->execute([$pokemon['heldItemId'],...($scope!==null?[$scope]:[])]);
     $json=$q->fetchColumn();
     $profile=pokelar_item_held_profile($json===false ? null : $json);
     if (!$profile) return [];
@@ -117,9 +117,9 @@ function pokelar_item_held_bonus(array $pokemon,string $kind,array $move=[],arra
     return $bonus;
 }
 
-function pokelar_item_held_card(PDO $pdo,array $pokemon,array $state=[]): array
+function pokelar_item_held_card(PDO $pdo,array $pokemon,array $state=[],?string $scope=null): array
 {
-    $pokemon['_heldEffects']=pokelar_item_held_effects($pdo,$pokemon);
+    $pokemon['_heldEffects']=pokelar_item_held_effects($pdo,$pokemon,$scope);
     $pokemon['_heldChargeMoves']=[];
     if (pokelar_item_held_bonus($pokemon,'skipCharge')) {
         foreach ($pokemon['moves'] ?? [] as $m) {

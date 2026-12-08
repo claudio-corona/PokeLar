@@ -1,20 +1,21 @@
 <?php
 declare(strict_types=1);
 
-function pokelar_battle_vitals(PDO $pdo, array $participant, bool $lock = false,array $state=[]): ?array
+function pokelar_battle_vitals(PDO $pdo, array $participant, bool $lock = false,array $state=[],?string $scope=null): ?array
 {
     $pokemonId = $participant['pokemonId'] ?? null;
     $sourceId = $pokemonId ?? $participant['trainerId'] ?? null;
     if (!$sourceId) return null;
     $table = $pokemonId ? 'trainer_pokemon' : 'trainers';
     $select = $pokemonId ? 'will_current, trainer_id' : 'id, hp_current, will_current, vitality, insight, rank_label';
-    $query = $pdo->prepare("SELECT {$select} FROM {$table} WHERE id=?" . ($lock ? ' FOR UPDATE' : ''));
-    $query->execute([$sourceId]);
+    if($scope!==null)$select.=',campaign_id';
+    $query = $pdo->prepare("SELECT {$select} FROM {$table} WHERE id=?".($scope!==null?' AND campaign_id=?':'') . ($lock ? ' FOR UPDATE' : ''));
+    $query->execute([$sourceId,...($scope!==null?[$scope]:[])]);
     $row = $query->fetch();
     if (!$row) return null;
     if ($pokemonId) {
         $mega = $state['battleForms'][$pokemonId] ?? [];
-        $card = pokelar_admin_fetch_single_pokemon($pdo,$pokemonId,isset($mega['mega']) ? $mega : []);
+        $card = pokelar_admin_fetch_single_pokemon($pdo,$pokemonId,isset($mega['mega']) ? $mega : [],$scope);
         if (isset($mega['mega'])) $row['will_current']=$card['willCurrent'] ?? 0;
         if (!$card) return null;
         return ['hpCurrent'=>$card['hpCurrent'], 'hpMax'=>$card['hpMax'], 'willMax'=>$card['willMax'], 'trainerId'=>(int) $row['trainer_id'],
