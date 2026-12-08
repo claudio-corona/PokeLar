@@ -44,8 +44,7 @@ export const trainerSkillGroups: { category: string; label: string; keys: SkillK
 export const pokemonSkillGroups: typeof trainerSkillGroups = [
   { ...trainerSkillGroups[0], keys: ['brawl', 'channel', 'clash', 'evasion'] },
   trainerSkillGroups[1],
-  { ...trainerSkillGroups[2], keys: ['charm', 'etiquette', 'intimidate', 'perform', 'empathy'] },
-  { ...trainerSkillGroups[3], keys: ['medicine'] },
+  { ...trainerSkillGroups[2], keys: ['charm', 'etiquette', 'intimidate', 'perform'] },
 ];
 
 export function skillValue(values: Record<string, unknown>, key: SkillKey): number {
