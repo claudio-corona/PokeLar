@@ -37,7 +37,7 @@ function pokelar_pokeball_fields(PDO $pdo, array $pokemon): array
         $query->execute([$id]);
         $item = $query->fetch();
     }
-    return ['pokeballItemId'=>$id,'pokeballName'=>$item['name'] ?? null,'pokeballImageUrl'=>$item['image_url'] ?? null];
+    return ['pokeballItemId'=>$id,'pokeballName'=>$item['name'] ?? null,'pokeballImageUrl'=>isset($pokemon['campaign_id'])?null:($item['image_url'] ?? null)];
 }
 
 function pokelar_json_encode_nullable(mixed $val): ?string

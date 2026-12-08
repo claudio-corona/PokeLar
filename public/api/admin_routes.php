@@ -254,6 +254,14 @@ function pokelar_admin_fetch_single_pokemon(PDO $pdo, int $tpId, array $battleFo
     $abilities = pokelar_fetch_pokemon_abilities(pokelar_prepare_pokemon_abilities($pdo), $tpId);
 
     $species = pokelar_progression_species($pdo, isset($pr['species_id']) ? (int) $pr['species_id'] : null);
+    if($scope!==null){
+        if($pr['held_item_id']!==null&&!pokelar_cam_item_access($pdo,['campaignId'=>$scope],$pr['held_item_id'])){
+            $pr['held_item_id']=$pr['held_item_name']=$pr['held_inventory_id']=null;
+        }
+        if($pr['held_inventory_id']!==null&&!pokelar_cam_inventory_exists($pdo,['campaignId'=>$scope],$pr['held_inventory_id'],$pr['trainer_id'])){
+            $pr['held_item_id']=$pr['held_item_name']=$pr['held_inventory_id']=null;
+        }
+    }
     $persistentForm = pokelar_json_decode_array($pr['battle_profile_json'] ?? null)['battlePersistentForm'] ?? [];
     if (!$battleForm && $persistentForm && ($persistentForm['expiresAt'] ?? PHP_INT_MAX) > time()) {
         $battleForm = $persistentForm;

@@ -618,7 +618,7 @@ def run(tmp, stack):
     req('/progression/pokemon/30',status=403,extra_headers=headers)
     req('/progression/trainer/2',actor='master',status=404,extra_headers=headers)
     p=req('/progression/pokemon/30',actor='master',extra_headers=headers)[1]['progression']
-    assert 'technicalMoves' not in p and 'megaForms' not in p and 'evolution' in p['unavailableDomains']
+    assert 'technicalMoves' in p and 'megaForms' in p and 'evolutions' in p
     old=p['points']
     award={'action':'award','points':5,'reason':'Fixture local award','requestId':'cam-a3-award-001'}
     req('/progression/pokemon/30',award,status=403,extra_headers=headers)
@@ -629,7 +629,7 @@ def run(tmp, stack):
     req('/progression/pokemon/30',{**award,'points':6},actor='master',status=409,extra_headers=headers)
     req('/progression/pokemon/30',{'action':'bonds','happiness':3,'loyalty':4,'requestId':'cam-a3-bonds-001'},actor='master',extra_headers=headers)
     assert sql('SELECT happiness,loyalty FROM trainer_pokemon WHERE id=30')=='3\t4'
-    req('/progression/pokemon/30',{'action':'technical'},actor='master',status=503,extra_headers=headers)
+    req('/progression/pokemon/30',{'action':'technical'},actor='master',status=409,extra_headers=headers)
     assert req('/progression/rules',extra_headers=headers)[1]['ok']
     assert req('/trainers/me',actor='other',extra_headers=bheaders)[1]['trainer']==before_b
     print('CAM-D7-A3c: scoped progression read, master-only award and bonds, actor/payload replay and foreign denial PASS',flush=True)
@@ -922,6 +922,22 @@ def run(tmp, stack):
     req('/battle/'+str(a2),actor='master-b',method='DELETE',status=404,extra_headers=bheaders)
     req('/battle/'+str(a2),actor='master',method='DELETE',extra_headers=headers)
     print('CAM-D7-D2b: shared trainer-only lifecycle, simultaneous campaigns, busy guard, round/turn, Will replay, pause/resume/end/close scene PASS',flush=True)
+    # A4: progression settings are local; foreign models cannot be equipped.
+    sql(f"""INSERT INTO items(id,slug,name,category,scope_kind,scope_namespace,campaign_id,is_custom) VALUES
+        (170,'a-key-stone','A Key Stone','Strumento Base','campaign','C:master','master',1),
+        (171,'b-key-stone','B Key Stone','Strumento Base','campaign','C:{b}','{b}',1);
+        INSERT INTO trainer_inventory(id,trainer_id,item_id,section,slot_index,item_name,quantity) VALUES
+        (170,1,170,'BORSA',170,'A Key Stone',1),(171,2,171,'BORSA',171,'B Key Stone',1);
+        UPDATE campaign_config SET settings_json=JSON_SET(COALESCE(settings_json,'{{}}'),'$.megaDeviceItemIds',JSON_ARRAY(170,171)) WHERE id='master';
+        UPDATE campaign_config SET settings_json=JSON_SET(COALESCE(settings_json,'{{}}'),'$.megaDeviceItemIds',JSON_ARRAY(171)) WHERE id='{b}';""")
+    req('/progression/me',{'action':'equip_mega_device','inventoryId':171,'requestId':'cam-a4-foreign-device'},status=409,extra_headers=headers)
+    req('/progression/me',{'action':'equip_mega_device','inventoryId':170,'requestId':'cam-a4-local-device'},extra_headers=headers)
+    assert req('/progression/me',extra_headers=headers)[1]['progression']['megaDevice']==170
+    assert {x['id'] for x in req('/progression/me',extra_headers=headers)[1]['progression']['megaDevices']}=={170}
+    req('/progression/me',{'action':'equip_mega_device','inventoryId':None,'requestId':'cam-a4-remove-device'},extra_headers=headers)
+    assert req('/progression/me',extra_headers=headers)[1]['progression']['megaDevice'] is None
+    assert 'evolutions' in req('/progression/pokemon/30',actor='master',extra_headers=headers)[1]['progression']
+    print('CAM-D7-A4: scoped special progression projections and local Mega device selection PASS',flush=True)
     req('/com/messages',{'recipientTrainerId':2,'message':'fixture'},status=400,extra_headers=headers)
     sql("UPDATE campaign_memberships SET status='revoked',revision=revision+1 WHERE campaign_id='master' AND campaign_role='trainer'")
     req('/auth/me',status=404,extra_headers=headers)

@@ -373,8 +373,6 @@ function pokelar_use_item(PDO $pdo, array $actor, array $body,?string $scope=nul
                     }
                 }
             }
-            if($scope!==null&&in_array('permanentTrait',array_column($profile['effects']??[],'type'),true))
-                pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
             if ($medicine) {
                 $result = pokelar_use_medicine($pdo,$item,$medicine,$row,(bool) $pokemon,$count,$manual,$key,$clock);
             } else {
