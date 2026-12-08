@@ -22,3 +22,6 @@ L'utente approva l'impostazione MC-07 e chiede uniformazione della Progressione 
 
 ## UI-01 — Login e selezione campagna, approvazione grafica
 Seguire [15_UI01_LOGIN_APPROVATO.md](15_UI01_LOGIN_APPROVATO.md). Impostazione approvata dall'utente; preservare AccessGateScreen e usare la stessa shell per selettore e ingresso Admin separato. Non riusare CampaignPreview come layout definitivo. Classi puntuali e stati nel documento. Nessuna modifica alle ACL o all'ordine CAM; confronto browser ancora NOT_RUN.
+
+## UI-02 — Console Admin, approvazione grafica
+Seguire [16_UI02_ADMIN_APPROVATO.md](16_UI02_ADMIN_APPROVATO.md). Impostazione approvata: shell separata UI-01, sidebar e componenti esatti della Console Master, gruppo Piattaforma e Enciclopedie ultime. Conservare contratti CAM e gate delle operazioni, non promuovere preview a UI finale. Nessuna nuova famiglia grafica; collaudo visivo NOT_RUN.

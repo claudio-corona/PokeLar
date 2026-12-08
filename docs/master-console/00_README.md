@@ -37,3 +37,5 @@ Repository pubblico: esempi sintetici, nessun dato della campagna, nessuna crede
 - [Audit grafico Prompt Codex 2 / CAM — 8 dicembre](14_AUDIT_SILPH_CAM_2026-12-08.md): snapshot runtime, conservazione tema, selettore provvisorio e gate visivo residuo.
 
 - [UI-01 — Login e selezione campagna (impostazione approvata)](15_UI01_LOGIN_APPROVATO.md): classi esatte, stati e gate di integrazione.
+
+- [UI-02 — Console Admin (impostazione approvata)](16_UI02_ADMIN_APPROVATO.md): navigazione, separazione piattaforma/campagna, classi e gate.
