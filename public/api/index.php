@@ -12,8 +12,10 @@ require_once __DIR__ . '/type_effectiveness.php';
 require_once __DIR__ . '/battle_routes.php';
 require_once __DIR__ . '/com_routes.php';
 require_once __DIR__ . '/synergy_routes.php';
+require_once __DIR__ . '/campaign_http.php';
 
 set_exception_handler(static function (Throwable $error): void {
+    if ($error instanceof PokelarCamDenied) pokelar_json($error->httpStatus,['ok'=>false,'code'=>$error->reason,'error'=>$error->getMessage()]);
     error_log('Pokelar API failure: ' . get_class($error));
     pokelar_json(500, ['ok' => false, 'error' => 'Operazione MariaDB non completata.']);
 });
@@ -43,6 +45,9 @@ if ($method === 'GET' && $route === '/health') {
     try {
         $pdo = pokelar_get_pdo($cfg);
         $dbConnected = true;
+        if (($cfg['CAM_API_MODE'] ?? 'legacy') !== 'legacy' || !pokelar_cam_legacy_safe($pdo)) {
+            pokelar_json(503,['ok'=>false,'code'=>'CAM_ACTIVATION_GATE','dbConnected'=>true,'schemaReady'=>false]);
+        }
         $featureReadiness = pokelar_feature_readiness($pdo);
 
         $check = $pdo->query("SHOW TABLES LIKE 'campaign_config'")->fetchColumn();
@@ -89,7 +94,15 @@ if ($method === 'GET' && $route === '/health') {
 // Tutte le rotte successive richiedono DB pronto
 try {
     $pdo = pokelar_get_pdo($cfg);
-    pokelar_ensure_schema_upgraded($pdo);
+    // New scoped routes never fall through into the legacy router.
+    // Preview only runs on a private CLI development server, not Cloudways.
+    $camMode=$cfg['CAM_API_MODE'] ?? 'legacy';
+    if ($camMode==='scoped_preview') {
+        pokelar_cam_preview_guard($pdo,$cfg);
+    } elseif ($camMode!=='legacy' || !pokelar_cam_legacy_safe($pdo)) {
+        pokelar_json(503,['ok'=>false,'code'=>'CAM_ACTIVATION_GATE','error'=>'Migrazione campagne non attiva.']);
+    }
+    if ($camMode==='legacy') pokelar_ensure_schema_upgraded($pdo);
 } catch (Throwable $e) {
     error_log('Pokelar database unavailable: ' . get_class($e));
     pokelar_json(503, [
@@ -97,6 +110,8 @@ try {
         'error' => 'Database MariaDB non disponibile.',
     ]);
 }
+
+if (($cfg['CAM_API_MODE'] ?? 'legacy')==='scoped_preview') pokelar_cam_preview_dispatch($pdo,$cfg,$method,$route);
 
 // Rotte Media (/api/media/asset/{id}, /api/media/archive/{docId}, /api/player/screensaver-upload)
 if (pokelar_handle_media_routes($pdo, $cfg, $method, $route)) {
