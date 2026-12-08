@@ -17,7 +17,9 @@ LEGACY='pokelar_r00_legacy'
 UPGRADE='pokelar_r00_upgrade'
 RESTORE='pokelar_r00_restore'
 FRESH='pokelar_cam_fresh'
-NAMES={LEGACY,UPGRADE,RESTORE,FRESH}
+GENERAL='pokelar_cam_general'
+CAM_RESTORE='pokelar_cam_restore'
+NAMES={LEGACY,UPGRADE,RESTORE,FRESH,GENERAL,CAM_RESTORE}
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()
@@ -170,6 +172,18 @@ def run(tmp,stack):
     # Backup the migrated database and media as a pair during quiescence.
     upgraded=dump(UPGRADE)
     (tmp/'upgraded.sql').write_bytes(upgraded)
+    # Full populated CAM B/C/D migration + exact restore on separate disposable copies.
+    restore(GENERAL,upgraded)
+    sp.run([php,str(ROOT/'tests/cam_general.php'),str(sock),GENERAL],env=env,check=True)
+    cam_backup=dump(GENERAL)
+    cam_counts=counts(GENERAL)
+    restore(CAM_RESTORE,cam_backup)
+    verify_dump(CAM_RESTORE,cam_backup)
+    assert counts(CAM_RESTORE)==cam_counts
+    shutil.copytree(tmp/'backup-uploads',tmp/'cam-restored-uploads')
+    assert storage_manifest(tmp/'cam-restored-uploads')==old_media
+    sp.run([php,str(ROOT/'tests/cam_general.php'),str(sock),CAM_RESTORE],env=env,check=True)
+    print('CAM-G_RESTORE: full migrated logical dump and storage manifest match exactly',flush=True)
     # Deliberately damage only the disposable working copy after its backup.
     sql(UPGRADE,"UPDATE trainers SET pokedollars=0 WHERE id=1001")
     (live/'archive/fixture.txt').write_bytes(b'changed')

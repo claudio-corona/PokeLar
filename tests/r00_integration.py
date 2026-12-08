@@ -106,9 +106,10 @@ def run(tmp, stack):
         listener.bind(('127.0.0.1',0)); port=listener.getsockname()[1]
     start([*php,'-S',f'127.0.0.1:{port}',str(api/'index.php')])
     host=f'http://127.0.0.1:{port}/api'
-    def req(path,body=None,actor='player',status=200,method=None):
+    def req(path,body=None,actor='player',status=200,method=None,extra_headers=None):
         headers={'Content-Type':'application/json'}
         if actor: headers['Authorization']='Bearer '+tokens[actor]
+        if extra_headers: headers.update(extra_headers)
         request=Request(host+path,None if body is None else json.dumps(body).encode(),headers,method=method)
         try: response=build_opener(ProxyHandler({})).open(request,timeout=10)
         except HTTPError as error: response=error
@@ -274,6 +275,57 @@ def run(tmp, stack):
     sql('ALTER TABLE locations ADD COLUMN radar_notes TEXT NULL')
     assert req('/health')[1]['r00Ready']
     print('R00 T09/T11: incomplete schema flagged and affected routes fail closed, restored fixture ready')
+
+    # CAM-G negative acceptance probes. Deliberately inject synthetic B into
+    # a private additive fixture; no second campaign is created by the app.
+    # These probes report release blockers, not successful isolation.
+    install="require $argv[1]; $p=new PDO('mysql:unix_socket='.$argv[2].';dbname=pokelar_r00_test','root','',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]); if((int)$p->query('SELECT @@skip_networking')->fetchColumn()!==1 || $p->query('SELECT DATABASE()')->fetchColumn()!=='pokelar_r00_test')exit(2); pokelar_cam_schema_install($p);"
+    sp.run([*php,'-r',install,str(api/'campaign_schema.php'),str(sock)],env=env,check=True)
+    b='b'*32
+    sql(f"""INSERT INTO campaign_config(id,campaign_name,data_mode,campaign_hour) VALUES('{b}','Synthetic CAM B','db_only',48);
+        UPDATE campaign_config SET campaign_hour=0,campaign_time_revision=0 WHERE id='master';
+        UPDATE trainers SET campaign_id='master',hunger_percent=100;
+        UPDATE trainers SET campaign_id='{b}' WHERE id=2;
+        UPDATE trainer_pokemon SET campaign_id='master';
+        UPDATE locations SET campaign_id='master';
+        UPDATE media_assets SET campaign_id='master',scope_kind='campaign';
+        INSERT INTO media_assets(id,asset_type,original_filename,mime_type,size_bytes,storage_path,campaign_id,scope_kind)
+        VALUES(90,'location_image','cam-b.png','image/png',{len(PNG)},'locations/90.png','{b}','campaign');
+        INSERT INTO locations(id,slug,name,map_image_url,is_published,is_secret,campaign_id)
+        VALUES(90,'cam-b-only','Synthetic B location','/api/media/asset/90',1,0,'{b}');
+        INSERT INTO com_messages(id,channel,sender_name,message,recipient_trainer_id,campaign_id)
+        VALUES(90,'CAM fixture','Fixture base','Synthetic B message',2,'{b}');
+        INSERT INTO campaign_memberships(campaign_id,user_id,campaign_role,status,trainer_id)
+        SELECT 'master',id,'trainer','active',1 FROM app_users WHERE email='player@fixture.test';
+        INSERT INTO campaign_memberships(campaign_id,user_id,campaign_role,status)
+        SELECT 'master',id,'master','active' FROM app_users WHERE email='master@fixture.test';
+        INSERT INTO campaign_memberships(campaign_id,user_id,campaign_role,status,trainer_id)
+        SELECT '{b}',id,'trainer','active',2 FROM app_users WHERE email='other@fixture.test';""")
+    (assets/'90.png').write_bytes(PNG)
+    headers={'X-Pokelar-Campaign':'master','X-Pokelar-Context-Revision':'0:0:0'}
+    statuses=(200,401,403,404,409,503)
+    blocked=[]
+    def report(name,ok):
+        print('CAM-G_HTTP '+name+': '+('PASS' if ok else 'BLOCKED'),flush=True)
+        if not ok: blocked.append(name)
+    status,body,_=req('/trainers/peers',status=statuses,extra_headers=headers)
+    report('T09_PEERS',status!=200 or all(p['id']!=2 for p in body['peers']))
+    status,body,_=req('/locations/published',status=statuses,extra_headers=headers)
+    report('T18_LOCATIONS',status!=200 or all(int(l['id'])!=90 for l in body['locations']))
+    status,body,_=req('/media/asset/90',status=statuses,extra_headers=headers)
+    report('T19_MEDIA',status!=200)
+    status,body,_=req('/admin/com/messages',actor='master',status=statuses,extra_headers=headers)
+    report('T20_COM',status!=200 or all(int(m['id'])!=90 for m in body['messages']))
+    status,body,_=req('/admin/campaign/time',{'day':0,'phase':1,'expectedRevision':0},actor='master',method='PUT',status=statuses,extra_headers=headers)
+    report('T14_CLOCK_HUNGER',status==200 and sql('SELECT hunger_percent FROM trainers WHERE id=2')=='100' and sql(f"SELECT campaign_hour FROM campaign_config WHERE id='{b}'")=='48')
+    sql(f"INSERT INTO battle_encounters(id,name,status,state_json,campaign_id) VALUES(90,'Synthetic B battle','active','{{}}','{b}')")
+    rev=int(sql("SELECT campaign_time_revision FROM campaign_config WHERE id='master'"))
+    status,_,_=req('/admin/campaign/time',{'day':0,'phase':2,'expectedRevision':rev},actor='master',method='PUT',status=statuses,extra_headers=headers)
+    report('T15_OTHER_BATTLE',status==200)
+    sql("UPDATE campaign_memberships SET status='revoked',revision=revision+1 WHERE campaign_id='master' AND campaign_role='trainer'")
+    status,_,_=req('/auth/me',status=statuses,extra_headers=headers)
+    report('T07_MEMBERSHIP_REVOCATION',status!=200)
+    print('CAM-G_HTTP_SUMMARY '+json.dumps({'probes':7,'release_blockers':blocked,'activation_allowed':False}),flush=True)
 
 
 if __name__ == '__main__':
