@@ -29,6 +29,16 @@ def validate(root,require_images=False):
         m=maps[mid]
         need(row['locationId']==m['locationId'] and row['expectedSize']==[m['widthPx'],m['heightPx']] and row['localPath']==m['imagePath'] and m.get('imageCatalogRef')==mid,'Image catalog association mismatch: '+mid)
         need(row['readyForImport'] is False and row['downloaded'] is False and row['geometryVerified'] is False and bool(row['candidates']),'Committed catalog must be a reference ledger only')
+    groups=unique(catalog['layoutGroups'],'layoutId')
+    seen_layout_maps=set()
+    for lid,g in groups.items():
+        need(bool(g['mapIds']),'Empty layout group')
+        for mid in g['mapIds']:
+            need(mid in maps and mid not in seen_layout_maps,'Invalid or repeated layout member')
+            m=maps[mid]
+            need(m['layoutId']==lid and m['layoutFile']==g['layoutFile'] and g['expectedSize']==[m['widthPx'],m['heightPx']],'Layout group mismatch: '+mid)
+            seen_layout_maps.add(mid)
+    need(len(groups)==180 and seen_layout_maps==set(maps),'Layout coverage mismatch')
     missing=[]; paths=set(); hashes={}
     for m in maps.values():
         need(m['locationId'] in loc and loc[m['locationId']]['mapId']==m['id'],'Location missing')
