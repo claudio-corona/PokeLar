@@ -17,10 +17,11 @@ export function battleParticipants(battle: Battle) {
     (b.initiativeBase ?? -100) - (a.initiativeBase ?? -100));
 }
 
-export function BattleBoard({ battle, selected, target, onSelect, master = false, onReorder, busy, quickControls }: {
+export function BattleBoard({ battle, selected, target, inspected, onSelect, master = false, onReorder, busy, quickControls }: {
   battle: Battle;
   selected?: string;
   target?: string;
+  inspected?: string;
   onSelect: (entry: Combatant) => void;
   master?: boolean;
   onReorder?: (keys: string[]) => void;
@@ -53,7 +54,7 @@ export function BattleBoard({ battle, selected, target, onSelect, master = false
         const name = (master || entry.own ? entry.name : entry.publicName) || 'Soggetto non identificato';
         const reorderable = Boolean(onReorder && hasOrdinaryTurn(entry));
         return <div key={entry.key} data-combatant={entry.key}
-          className={`${master?'w-[min(86%,17.75rem)] shrink-0 snap-start':'min-w-0'} rounded-xl border bg-slate-900/50 ${destination === entry.key ? 'border-cyan-400' : !master&&entry.key===target?'border-rose-400/70':'border-slate-800'} ${dragged === entry.key ? 'opacity-50' : ''}`}
+          className={`${master?'w-[min(86%,17.75rem)] shrink-0 snap-start':'min-w-0'} rounded-xl border bg-slate-900/50 ${destination === entry.key ? 'border-cyan-400' : !master&&entry.key===target?'border-rose-400/70':!master&&entry.key===inspected?'border-indigo-400/70':'border-slate-800'} ${dragged === entry.key ? 'opacity-50' : ''}`}
           onDragOver={(event) => {
             if (!hasOrdinaryTurn(entry) || !dragged || dragged === entry.key) return;
             event.preventDefault();
