@@ -75,13 +75,15 @@ function pokelar_plan_pokemon_skill_cleanup(array $skills,array $state): array
     if ($warnings) return $failed($warnings);
     // Saved alternate form allocations need a separate redistribution, never
     // credit their points to the normal form. Active training needs review.
+    if (isset($state['megaProfiles'])&&!is_array($state['megaProfiles'])) return $failed(['Profili Mega non leggibili.']);
+    if (isset($state['training'])&&!is_array($state['training'])) return $failed(['Allenamento non leggibile.']);
     foreach ($state['megaProfiles']??[] as $profile) {
         if (!is_array($profile)||!is_array($profile['allocation']['skills']??[])) return $failed(['Profilo Mega non leggibile.']);
         $formSkills=$profile['allocation']['skills']??[];
         if (pokelar_filter_removed_pokemon_skills($formSkills)!==$formSkills) $warnings[]='Profilo Mega da riconciliare prima della bonifica.';
     }
     $test=$state['training']['pokemonTest']??null;
-    if (is_array($test)&&is_string($test[1]??null)&&pokelar_removed_pokemon_skill($test[1])) $warnings[]='Allenamento Pokémon da riconciliare.';
+    if (in_array($state['training']['phase']??null,['pokemon','trainer'],true)&&is_array($test)&&is_string($test[1]??null)&&pokelar_removed_pokemon_skill($test[1])) $warnings[]='Allenamento Pokémon da riconciliare.';
     if ($warnings) return $failed(array_values(array_unique($warnings)));
     if ($refund>0) {
         $state['pending']=($state['pending']??[])+['attributes'=>0,'social'=>0,'skills'=>0];
