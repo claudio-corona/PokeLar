@@ -18,7 +18,7 @@ function gsnapshot(PDO $pdo):array{
     $tables=$pdo->query("SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE' ORDER BY TABLE_NAME")->fetchAll(PDO::FETCH_COLUMN);
     $out=[];
     foreach($tables as $t){
-        if(in_array($t,['campaign_memberships','campaign_platform_state'],true))continue;
+        if(in_array($t,['campaign_memberships','campaign_platform_state','campaign_module_settings'],true))continue;
         $rows=$pdo->query('SELECT * FROM '.pokelar_cam_ident($t))->fetchAll(PDO::FETCH_ASSOC);
         $serialized=[];
         foreach($rows as $row){

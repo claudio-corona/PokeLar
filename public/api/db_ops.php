@@ -116,10 +116,11 @@ function pokelar_pokedex_entry(PDO $pdo, int $trainerId, int $speciesId): array
     ];
 }
 
-function pokelar_rocket_folder(PDO $pdo, bool $lock = false): ?string
+function pokelar_rocket_folder(PDO $pdo, bool $lock = false,?string $scope=null): ?string
 {
-    $sql = "SELECT config_json FROM module_definitions WHERE module_id = 'ROCKET'";
-    $raw = $pdo->query($sql . ($lock ? ' LOCK IN SHARE MODE' : ''))->fetchColumn();
+    $sql=$scope===null?"SELECT config_json FROM module_definitions WHERE module_id='ROCKET'":
+        "SELECT config_json FROM campaign_module_settings WHERE module_id='ROCKET' AND campaign_id=?";
+    $q=$pdo->prepare($sql.($lock?' LOCK IN SHARE MODE':''));$q->execute($scope!==null?[$scope]:[]);$raw=$q->fetchColumn();
     $folder = pokelar_json_decode_array($raw === false ? null : $raw)['scanFolder'] ?? null;
     return is_string($folder) && preg_match('/^PC-\S/iu', $folder) ? $folder : null;
 }
@@ -155,16 +156,18 @@ function pokelar_species_payload(array $r): array
     ];
 }
 
-function pokelar_equipped_module_level(PDO $pdo, ?int $trainerId, string $moduleId): int
+function pokelar_equipped_module_level(PDO $pdo, ?int $trainerId, string $moduleId,?string $scope=null): int
 {
     if (!$trainerId) return 0;
     $stmt = $pdo->prepare(
         "SELECT tm.level FROM trainer_modules tm
          JOIN trainers t ON t.id = tm.trainer_id AND t.is_archived = 0
-         JOIN module_definitions md ON md.module_id = tm.module_id AND md.is_enabled = 1
-         WHERE tm.trainer_id = ? AND tm.module_id = ? AND tm.is_unlocked = 1 AND tm.equipped_slot BETWEEN 1 AND 3"
+         JOIN module_definitions md ON md.module_id=tm.module_id".
+        ($scope!==null?' LEFT JOIN campaign_module_settings ms ON ms.module_id=md.module_id AND ms.campaign_id=t.campaign_id':'')."
+         WHERE tm.trainer_id=? AND tm.module_id=? AND tm.is_unlocked=1 AND tm.equipped_slot BETWEEN 1 AND 3 AND ".
+         ($scope!==null?'COALESCE(ms.is_enabled,md.is_enabled)=1 AND t.campaign_id=?':'md.is_enabled=1')
     );
-    $stmt->execute([$trainerId, $moduleId]);
+    $stmt->execute([$trainerId,$moduleId,...($scope!==null?[$scope]:[])]);
     $level = $stmt->fetchColumn();
     return $level === false ? 0 : max(1, min(3, (int) $level));
 }
@@ -212,11 +215,21 @@ function pokelar_trainer_module_config(array $rows): array
     ];
 }
 
-function pokelar_can_access_rocket(PDO $pdo,int $trainerId,bool $lock = false,bool $requireEquipped = false): bool
+function pokelar_can_access_rocket(PDO $pdo,int $trainerId,bool $lock = false,bool $requireEquipped = false,?string $scope=null): bool
 {
     if ($trainerId <= 0) return false;
     if ($lock && !$pdo->inTransaction()) throw new LogicException('La verifica bloccante richiede una transazione.');
     // Discovery is based on possession; terminal operation additionally requires an enabled equipped module.
+    if($scope!==null){
+        $q=$pdo->prepare("SELECT 1 FROM trainer_modules tm JOIN trainers t ON t.id=tm.trainer_id AND t.is_archived=0
+            JOIN module_definitions md ON md.module_id='ROCKET'
+            JOIN module_definitions owned ON owned.module_id=tm.module_id
+            LEFT JOIN campaign_module_settings ms ON ms.module_id=md.module_id AND ms.campaign_id=t.campaign_id
+            LEFT JOIN campaign_module_settings os ON os.module_id=owned.module_id AND os.campaign_id=t.campaign_id
+            WHERE tm.trainer_id=? AND t.campaign_id=? AND tm.module_id IN ('ROCKET','NERO') AND tm.is_unlocked=1
+            AND COALESCE(ms.is_enabled,md.is_enabled)=1".($requireEquipped?' AND tm.equipped_slot BETWEEN 1 AND 3 AND COALESCE(os.is_enabled,owned.is_enabled)=1':'').' LIMIT 1'.($lock?' LOCK IN SHARE MODE':''));
+        $q->execute([$trainerId,$scope]);return (bool)$q->fetchColumn();
+    }
     $ownedDefinition = $requireEquipped ? ' JOIN module_definitions owned ON owned.module_id = tm.module_id AND owned.is_enabled = 1' : '';
     $slot = $requireEquipped ? ' AND tm.equipped_slot BETWEEN 1 AND 3' : '';
     $access = $pdo->prepare("SELECT 1 FROM trainer_modules tm JOIN trainers t ON t.id = tm.trainer_id
@@ -226,13 +239,19 @@ function pokelar_can_access_rocket(PDO $pdo,int $trainerId,bool $lock = false,bo
     return (bool)$access->fetchColumn();
 }
 
-function pokelar_can_use_rocket(PDO $pdo,int $trainerId,bool $lock = false): bool
+function pokelar_can_use_rocket(PDO $pdo,int $trainerId,bool $lock = false,?string $scope=null): bool
 {
-    return pokelar_can_access_rocket($pdo,$trainerId,$lock,true);
+    return pokelar_can_access_rocket($pdo,$trainerId,$lock,true,$scope);
 }
 
-function pokelar_fetch_module_definitions(PDO $pdo, bool $includeSecrets = false): array
+function pokelar_fetch_module_definitions(PDO $pdo, bool $includeSecrets = false,?string $scope=null): array
 {
+    if($scope!==null){
+        $q=$pdo->prepare('SELECT md.*,COALESCE(ms.is_enabled,md.is_enabled) AS is_enabled,
+            COALESCE(ms.display_name,md.display_name) AS display_name,ms.description AS description,ms.config_json AS config_json
+            FROM module_definitions md LEFT JOIN campaign_module_settings ms ON ms.module_id=md.module_id AND ms.campaign_id=?
+            ORDER BY md.sort_order,md.module_id');$q->execute([$scope]);$rows=$q->fetchAll();
+    }else $rows=$pdo->query('SELECT * FROM module_definitions ORDER BY sort_order ASC, module_id ASC')->fetchAll();
     return array_map(static fn(array $r): array => [
         'moduleId' => (string) $r['module_id'],
         'displayName' => (string) $r['display_name'],
@@ -245,7 +264,7 @@ function pokelar_fetch_module_definitions(PDO $pdo, bool $includeSecrets = false
         'isEnabled' => (bool) ($r['is_enabled'] ?? 1),
         'isSecret' => (bool) ($r['is_secret'] ?? 0),
         'sortOrder' => (int) ($r['sort_order'] ?? 0),
-    ], $pdo->query('SELECT * FROM module_definitions ORDER BY sort_order ASC, module_id ASC')->fetchAll());
+    ], $rows);
 }
 
 function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, ?int $trainerId = null, bool $includeCatalog = true): array

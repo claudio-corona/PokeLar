@@ -79,6 +79,13 @@ function pokelar_cam_backfill_legacy(PDO $pdo,array $manifest=[],bool $dryRun=tr
             if(!$repeat)$pdo->exec("UPDATE $id SET campaign_id='master'".pokelar_cam_preserve_updates($pdo,$table)." WHERE campaign_id IS NULL");
             $summary['direct'][$table]=(int)$counts['total'];
         }
+        // Preserve the single legacy campaign's module settings in a local
+        // overlay without changing the original global definitions.
+        if(!$repeat){
+            if((int)$pdo->query('SELECT COUNT(*) FROM campaign_module_settings')->fetchColumn()!==0)throw new RuntimeException('Unexpected module settings before legacy staging');
+            $pdo->exec("INSERT INTO campaign_module_settings(campaign_id,module_id,config_json,is_enabled,display_name,description)
+                SELECT 'master',module_id,config_json,is_enabled,display_name,description FROM module_definitions");
+        }
         // Ownership of historical Pokémon is not inferred from owner; the sole
         // legacy campaign includes ownerless specimens. The old ID is untouched.
         $users=$pdo->query('SELECT id,role,status,trainer_id FROM app_users ORDER BY id FOR UPDATE')->fetchAll(PDO::FETCH_ASSOC);

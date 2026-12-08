@@ -661,6 +661,7 @@ def run(tmp, stack):
     req('/media/admin/archive/130',actor='master',status=404,extra_headers=headers)
     req('/media/admin/archive/'+str(doc),status=403,extra_headers=headers)
     req('/media/asset/130',status=404,extra_headers=headers)
+    sql(f'UPDATE archive_document_assignments SET can_copy=0 WHERE document_id={doc} AND trainer_id=1')
     req('/archive/'+str(doc)+'/copy',{'recipientTrainerId':3},status=403,extra_headers=headers)
     sql(f'UPDATE archive_document_assignments SET can_copy=1 WHERE document_id={doc} AND trainer_id=1')
     req('/archive/'+str(doc)+'/copy',{'recipientTrainerId':2},status=404,extra_headers=headers)

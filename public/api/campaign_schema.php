@@ -157,5 +157,22 @@ function pokelar_cam_schema_install(PDO $pdo): array {
     pokelar_cam_assert_col($pdo,'campaign_platform_state','id','tinyint unsigned',false);
     pokelar_cam_assert_col($pdo,'campaign_platform_state','admin_bootstrapped_at','datetime(6)',true);
     pokelar_cam_assert_col($pdo,'campaign_platform_state','legacy_backfilled_at','datetime(6)',true);
+    // Definitions are software types. Master settings live in a local overlay.
+    if(!pokelar_cam_schema_table($pdo,'campaign_module_settings')){
+        $pdo->exec("CREATE TABLE campaign_module_settings (
+            campaign_id VARCHAR(32) CHARACTER SET utf8mb4 COLLATE $coll NOT NULL,
+            module_id VARCHAR(32) CHARACTER SET utf8mb4 COLLATE $coll NOT NULL,
+            config_json LONGTEXT NULL,is_enabled TINYINT(1) NULL,
+            display_name VARCHAR(160) NULL,description TEXT NULL,
+            PRIMARY KEY(campaign_id,module_id),
+            CONSTRAINT fk_cam_module_root FOREIGN KEY(campaign_id) REFERENCES campaign_config(id) ON DELETE RESTRICT,
+            CONSTRAINT fk_cam_module_type FOREIGN KEY(module_id) REFERENCES module_definitions(module_id) ON DELETE RESTRICT
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=$coll");
+        $applied[]='campaign_module_settings';
+    }
+    pokelar_cam_assert_col($pdo,'campaign_module_settings','campaign_id','varchar(32)',false,$coll);
+    pokelar_cam_assert_col($pdo,'campaign_module_settings','module_id','varchar(32)',false,$coll);
+    pokelar_cam_schema_fk($pdo,'campaign_module_settings','fk_cam_module_root',['campaign_id'],'campaign_config',['id'],$applied);
+    pokelar_cam_schema_fk($pdo,'campaign_module_settings','fk_cam_module_type',['module_id'],'module_definitions',['module_id'],$applied);
     return $applied;
 }
