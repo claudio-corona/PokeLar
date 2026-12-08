@@ -1563,7 +1563,7 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMas
             'stats' => pokelar_json_decode_array($pr['stats_json'], []),
             'attrLimits' => pokelar_json_decode_array($pr['attr_limits_json'] ?? null, []),
             'socialStats' => pokelar_json_decode_array($pr['social_stats_json'] ?? null, []),
-            'skills' => pokelar_json_decode_array($pr['skills_json'], []),
+            'skills' => pokelar_filter_removed_pokemon_skills(pokelar_json_decode_array($pr['skills_json'], [])),
             'trainingPoints' => (int) $pr['training_points'],
             'progressionVersion' => pokelar_progression_version($pr),
             'disobedience' => pokelar_disobedience($pr['rank_label'], $t['rank_label']),
