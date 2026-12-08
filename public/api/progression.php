@@ -475,6 +475,16 @@ function pokelar_progression_payload(PDO $pdo, array $trainer, ?array $pokemon, 
         'pending'=>$state['pending'], 'allocated'=>$state['allocated'], 'baseBreakdown'=>$state['baseBreakdown'] ?? [], 'limits'=>pokelar_progression_limits($state,$traits,$species,$pokemon,$rank),
         'values'=>$traits,'derived'=>$derived,
     ];
+    if ($pokemon) {
+        try {
+            $cleanup=pokelar_pokemon_skill_cleanup_row($pokemon);
+            $payload['skillCleanupRequired']=(bool)($cleanup['removed']||$cleanup['warnings']);
+        } catch (DomainException) {$payload['skillCleanupRequired']=true;}
+        foreach (['allocated','baseBreakdown'] as $bucket) {
+            if (is_array($payload[$bucket]['skills']??null))
+                $payload[$bucket]['skills']=pokelar_filter_removed_pokemon_skills($payload[$bucket]['skills']);
+        }
+    }
     if (!$pokemon) return $payload + ($full ? ['megaDevices'=>array_values(pokelar_mega_devices($pdo,(int)$trainer['id'],$scope)),
         'megaDevice'=>$state['megaDevice'] ?? null] : []);
     $known = pokelar_known_moves($pdo,(int) $pokemon['id']);
