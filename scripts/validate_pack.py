@@ -23,6 +23,12 @@ def validate(root,require_images=False):
         name_path=tuple(reversed(labels));need(name_path not in full_names,'Duplicate location name path');full_names.add(name_path)
         if l['mapId'] is not None: need(l['mapId'] in maps and maps[l['mapId']]['locationId']==l['id'],'Map ownership invalid')
         if 'coverMapId' in l: need(l['coverMapId'] in maps,'Cover reference missing')
+    catalog=read(root,'image_catalog.json'); image_rows=unique(catalog['rows'],'mapId')
+    need(set(image_rows)==set(maps),'Image catalog coverage mismatch')
+    for mid,row in image_rows.items():
+        m=maps[mid]
+        need(row['locationId']==m['locationId'] and row['expectedSize']==[m['widthPx'],m['heightPx']] and row['localPath']==m['imagePath'] and m.get('imageCatalogRef')==mid,'Image catalog association mismatch: '+mid)
+        need(row['readyForImport'] is False and row['downloaded'] is False and row['geometryVerified'] is False and bool(row['candidates']),'Committed catalog must be a reference ledger only')
     missing=[]; paths=set(); hashes={}
     for m in maps.values():
         need(m['locationId'] in loc and loc[m['locationId']]['mapId']==m['id'],'Location missing')
@@ -35,6 +41,10 @@ def validate(root,require_images=False):
             with Image.open(path) as img:
                 need(img.format=='PNG' and img.size==(m['widthPx'],m['heightPx']),'Wrong image dimensions/format: '+m['id']);img.verify()
             hashes[m['id']]=hashlib.sha256(path.read_bytes()).hexdigest()
+            review_path=path.with_suffix('.review.json')
+            need(review_path.is_file(),'Missing image review: '+m['id'])
+            review=json.loads(review_path.read_text(encoding='utf-8'))
+            need(review.get('mapId')==m['id'] and review.get('outputSha256')==hashes[m['id']] and review.get('geometryVerified') is True and review.get('visualReviewed') is True and review.get('rightsConfirmed') is True and bool(review.get('coordinateEvidence')) and bool(review.get('reviewer')),'Unverified image geometry or provenance: '+m['id'])
     if require_images: need(not missing,f'{len(missing)} images missing; generate local assets first')
     links=unique(read(root,'links.json'),'id'); rev=unique(read(root,'link_review.json'),'id');need(not (set(links)&set(rev)),'Duplicate link across resolved/review')
     for l in links.values():
