@@ -329,6 +329,8 @@ function pokelar_battle_projection(PDO $pdo, array $row, bool $master, int $trai
     $state['abilitySelection']=pokelar_battle_ability_selection_view($pdo,$state,$master,$trainer,$row['status']);
     if ($row['status'] !== 'ended') pokelar_battle_sync_gas($pdo,$state);
     $state['environment']=pokelar_battle_v6_environment_view($state,$master);
+    if ($master) $state['fieldPresets']=array_values(pokelar_battle_field_preset_catalog());
+    else unset($state['fieldPresets']);
     if (in_array($row['status'], ['active','paused'], true) && !pokelar_battle_has_ordinary_turn($state['participants'][$state['activeKey'] ?? '']??[])) {
         $state['activeKey'] = pokelar_battle_turn_order($state['participants'],isset($state['effects']['trick-room']))[0] ?? null;
     }
@@ -1286,11 +1288,18 @@ function pokelar_battle_execute_command(PDO $pdo,array &$row,array &$state,array
                 $entry = ['kind'=>$action,'label'=>'Scena conclusa','public'=>true,'details'=>['exhausted'=>$exhausted]];
                 break;
             case 'field':
-                $effectName = pokelar_battle_text($body['name'] ?? '',120);
+                if (!$master) throw new DomainException('Effetti del campo riservati al Master.',403);
                 if (isset($body['remove'])) {
-                    unset($state['effects'][$key]);
-                    $entry['label'] = 'Effetto campo rimosso';
-                } else {
+                    $entry['public']=pokelar_battle_remove_manual_field($state,$key);
+                    $entry['label']='Effetto campo rimosso';
+                    break;
+                }
+                if (in_array($body['kind'] ?? '',['Meteo','Terreno'],true)) {
+                    $entry=array_replace($entry,pokelar_battle_manual_climate($pdo,$state,$body));
+                    break;
+                }
+                $effectName = pokelar_battle_text($body['name'] ?? '',120);
+                {
                     $kind = $body['kind'] ?? '';
                     if (!$effectName || !in_array($kind,['Meteo','Terreno','Barriera','Copertura','Pericolo','Visibilità','Sostituto','Blocco','Protezione','Altro'],true)) throw new DomainException('Effetto campo non valido.');
                     $effectId = $key ?: $request;
@@ -1319,7 +1328,7 @@ function pokelar_battle_execute_command(PDO $pdo,array &$row,array &$state,array
                     }
                     $entry['label'] = 'Effetto campo registrato';
                 }
-                $entry['public'] = true;
+                $entry['public'] = empty($body['secret']);
                 break;
             case 'next':
                 if (isset($state['ambush'])) throw new DomainException('Completa il turno di Imboscata.');
