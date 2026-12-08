@@ -62,7 +62,15 @@ export function RollEditor({ roll, onChange, title = 'Lancio', fixedPool = false
 const defenses = [['evade','Schivata'],['clash','Contrasto fisico'],['specialClash','Contrasto speciale']] as const;
 
 const v6EvolutionMoves = new Set([150,776,151,127,889,319,590,307,346,593,724,703,793]);
-export const v6Environments = {city:'Città · Elettro','city-steel':'Città · Acciaio',plain:'Pianura',forest:'Foresta · Coleottero','forest-poison':'Foresta · Veleno',water:'Acqua',mountain:'Montagna · Lotta','mountain-rock':'Montagna · Roccia',desert:'Deserto · Fuoco','desert-ground':'Deserto · Terra',snow:'Ghiaccio o neve',electric:'Campo Elettrico',grass:'Campo Erboso',fairy:'Campo Nebbioso',psychic:'Campo Psichico'};
+export const v6Environments = {city:'Città · Elettro','city-steel':'Città · Acciaio',plain:'Pianura · Erba',forest:'Foresta · Coleottero','forest-poison':'Foresta · Veleno',water:'Acqua',mountain:'Montagna · Lotta','mountain-rock':'Montagna · Roccia',desert:'Deserto · Fuoco','desert-ground':'Deserto · Terra',snow:'Ghiaccio o neve',electric:'Campo Elettrico',grass:'Campo Erboso',fairy:'Campo Nebbioso',psychic:'Campo Psichico'};
+export const v6TerrainIds = ['electric','grass','fairy','psychic'];
+const environmentTypes: Record<string,string> = {electric:'Elettro',steel:'Acciaio',grass:'Erba',bug:'Coleottero',poison:'Veleno',water:'Acqua',fighting:'Lotta',rock:'Roccia',fire:'Fuoco',ground:'Terra',ice:'Ghiaccio',fairy:'Folletto',psychic:'Psico'};
+const environmentEffects: Record<string,string> = {str:'Forza −2','burn-choice':'Scottatura (grado da scegliere)',attraction:'Innamoramento'};
+export function environmentPreview(variant?:[string,string]):string {
+  if (!variant) return '';
+  const [type,effect]=variant;
+  return 'Naturforza: '+(environmentTypes[type]??type)+' · Forzasegreta (Normale): possibile '+(environmentEffects[effect]??effect)+' (3 dadi probabilità, prima dei modificatori).';
+}
 const maneuvers = [
   ['ambush','Imboscata','Destrezza + Furtività'],['cover-an-ally','Proteggere un alleato','Volontà'],
   ['grapple','Lotta in presa','Forza + Atletica/Lotta'],['help-another','Aiutare un alleato',''],
@@ -509,9 +517,9 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
       </label>}
       {move && [371,542].includes(move.moveId ?? 0) && <label>Ambiente confermato
         <select className={masterField} value={environment} onChange={event=>setEnvironment(event.target.value)}>
-          <option value="">Scegli un ambiente o un tipo</option>{Object.entries(v6Environments).filter(([id])=>master || battle.state.environment?.v6?.includes(id) ||
-            Object.values(battle.state.effects).some(effect=>effect.name===({electric:'Campo Elettrico',grass:'Campo Erboso',fairy:'Campo Nebbioso',psychic:'Campo Psichico'} as Record<string,string>)[id])).map(([id,label])=><option key={id} value={id}>{label}</option>)}
+          <option value="">Scegli un ambiente o un tipo</option>{Object.entries(v6Environments).filter(([id])=>master || battle.state.environment?.allowedV6?.includes(id)).map(([id,label])=><option key={id} value={id}>{label}{master&&!battle.state.environment?.allowedV6?.includes(id)?' · override Master':''}</option>)}
         </select>
+        {environment && <p className="text-xs text-cyan-200">{environmentPreview(battle.state.environment?.variantsV6?.[environment])}</p>}
       </label>}
       {master && move?.moveId===166 && <label className="flex gap-2 text-xs"><input type="checkbox" checked={carryAllowed} onChange={event=>setCarryAllowed(event.target.checked)} /> Conferma la capacità di trasporto se i dati richiedono una decisione</label>}
       {((kind==='move' && move && !reaction) || isTrainerSkill && trainerSkill) && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={deferAccuracy} onChange={event=>setDeferAccuracy(event.target.checked)} /> Registra l’azione prima del tiro per consentire Aiuto</label>}
