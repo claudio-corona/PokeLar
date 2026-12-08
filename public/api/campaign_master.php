@@ -115,10 +115,18 @@ function pokelar_cam_item_model(PDO $pdo,array $ctx,array $actor,string $method,
         if($v!==null&&$v!==''&&((!is_int($v)&&!(is_string($v)&&ctype_digit($v)))||(int)$v<1||(int)$v>2147483647))throw new DomainException('Capacità non valida.',400);
         $data[$column]=$v===null||$v===''?null:(int)$v;
     }
-    // Images have a separate asset ACL. Do not introduce external/private URLs
-    // while catalog media remains gated; preserve an unchanged legacy value.
-    if(isset($body['imageUrl'])&&$body['imageUrl']!==''&&$body['imageUrl']!==($old['image_url']??null))throw new DomainException('Caricamento immagini del catalogo non ancora disponibile.',422);
-    if(array_key_exists('imageUrl',$body)&&($body['imageUrl']===null||$body['imageUrl']===''))$data['image_url']=null;
+    // Only canonical local item icons. An unchanged legacy reference stays
+    // preserved in storage but is not projected unless the ACL validates it.
+    if(array_key_exists('imageUrl',$body)){
+        $url=$body['imageUrl'];
+        if($url===null||$url==='')$data['image_url']=null;
+        elseif($url!==($old['image_url']??null)){
+            $assetId=pokelar_location_reference_id($url);
+            if($assetId===null||!pokelar_cam_local_item_media($pdo,$ctx,$assetId))
+                throw new DomainException('Icona strumento non disponibile.',422);
+            $data['image_url']=$url;
+        }
+    }
     $savedProfile=isset($old['use_profile_json'])&&$old['use_profile_json']!==''?json_decode($old['use_profile_json'],true,512,JSON_THROW_ON_ERROR):null;
     $profile=pokelar_item_profile(array_key_exists('useProfile',$body)?$body['useProfile']:$savedProfile);
     if($profile&&in_array(pokelar_item_medicine($name)['kind']??'',['potion','full','cure'],true))throw new DomainException('Questo medicinale usa gli effetti ufficiali Pokérole.',422);

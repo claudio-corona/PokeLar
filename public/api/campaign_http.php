@@ -434,7 +434,7 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
         $id=filter_var($m[1],FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
         if($id===false)pokelar_cam_deny(404,'MEDIA_NOT_AVAILABLE');
         $file=pokelar_cam_http_read($pdo,$claims,'read',function($ctx)use($pdo,$cfg,$id){
-            $r=pokelar_cam_http_media($pdo,$ctx,$id)??pokelar_cam_personal_media($pdo,$ctx,$id);
+            $r=pokelar_cam_http_media($pdo,$ctx,$id)??pokelar_cam_personal_media($pdo,$ctx,$id)??pokelar_cam_local_item_media($pdo,$ctx,$id);
             if(!$r||!in_array($r['mime_type'],['image/png','image/jpeg','image/webp','image/gif'],true))pokelar_cam_deny(404,'MEDIA_NOT_AVAILABLE');
             $p=pokelar_resolve_safe_upload_path($cfg,$r['storage_path']);$base=realpath($cfg['UPLOADS_DIR']);
             if(!$p||!$base||substr($p,strlen($base)+1)!==$r['storage_path'])pokelar_cam_deny(404,'MEDIA_NOT_AVAILABLE');

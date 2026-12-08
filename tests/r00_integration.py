@@ -1147,6 +1147,26 @@ def run(tmp, stack):
     assert req('/media/admin/archive/'+str(document),actor='master',extra_headers=headers)[1]==PNG
     req('/media/admin/archive/'+str(document),actor='master-b',status=404,extra_headers=bheaders)
     print('CAM-D7-E4: scoped multipart location and ARCHIVE upload, private bytes and foreign denial PASS',flush=True)
+    # D7-E6: local item icon ownership and projection, no global fallback.
+    icon=upload('master',headers,'item_icon')['asset']
+    p=icon['url'][4:]
+    req(p,status=404,extra_headers=headers)
+    assert req(p,actor='master',extra_headers=headers)[1]==PNG
+    req(p,actor='master-b',status=404,extra_headers=bheaders)
+    body={'name':'CAM icon fixture','id':'cam-icon-fixture','isCustom':True,'imageUrl':icon['url']}
+    req('/admin/items',body,actor='master-b',status=422,extra_headers=bheaders)
+    req('/admin/items',{**body,'imageUrl':asset['url']},actor='master',status=422,extra_headers=headers)
+    iconmodel=req('/admin/items',body,actor='master',extra_headers=headers)[1]['dbId']
+    assert next(i for i in encyclopedia('player',headers)['items'] if i['dbId']==iconmodel)['imageUrl']==icon['url']
+    assert req(p,extra_headers=headers)[1]==PNG
+    req(p,actor='other',status=404,extra_headers=bheaders)
+    sql(f"UPDATE items SET image_url='{icon['url']}' WHERE id=96")
+    req(p,status=404,extra_headers=headers)
+    assert next(i for i in encyclopedia('player',headers)['items'] if i['dbId']==iconmodel)['imageUrl'] is None
+    sql("UPDATE items SET image_url=NULL WHERE id=96")
+    req('/admin/items/'+str(iconmodel),method='DELETE',actor='master',extra_headers=headers)
+    req(p,status=404,extra_headers=headers)
+    print('CAM-D7-E6: local catalog icons, orphan and foreign link denial PASS',flush=True)
     # D7-E5: durable personal media isolation, ownership and revocation.
     avatar=upload('player',headers,'location_image',path='/player/avatar-upload')['asset']
     screen=upload('player',headers,'location_image',path='/player/screensaver-upload')['asset']

@@ -469,8 +469,15 @@ function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, 
     if($scope!==null){
         $q=$pdo->prepare('SELECT i.* FROM items i WHERE '.pokelar_item_scope_sql('i','?').' ORDER BY i.name,i.id');
         $q->execute([$scope]);$itemRows=$q->fetchAll();
-        // Private asset policy has not been converted for catalog images.
-        foreach($itemRows as &$row)$row['image_url']=null;
+        // Only local model icons with the canonical media ACL; official
+        // image classification is a separate platform catalog gate.
+        $icons=[];
+        foreach($itemRows as &$row){
+            $url=$row['image_url'];
+            if($row['scope_kind']!=='campaign'||!is_string($url)){$row['image_url']=null;continue;}
+            if(!array_key_exists($url,$icons))$icons[$url]=pokelar_cam_local_item_media_url($pdo,$scope,$url);
+            $row['image_url']=$icons[$url];
+        }
         unset($row);
     }else $itemRows=$pdo->query('SELECT * FROM items ORDER BY name ASC, id ASC')->fetchAll();
     $items = array_map(static fn(array $r): array => [
@@ -1278,13 +1285,13 @@ function pokelar_fetch_trainer_inventory(PDO $pdo, int $trainerId,?string $scope
     $assigned = pokelar_inventory_assignments($pdo,$trainerId,$scope);
     $devices = pokelar_mega_device_ids($pdo,$scope);
     $invStmt = $pdo->prepare(
-        "SELECT ti.*, i.id AS catalog_id,i.slug AS catalog_slug,i.name AS catalog_name,
+        "SELECT ti.*, i.id AS catalog_id,i.slug AS catalog_slug,i.name AS catalog_name,i.image_url AS catalog_image_url,
          $held AS effect_definitions_json,$profile AS use_profile_json, i.is_consumable,i.category AS catalog_category,i.effect AS catalog_effect, COALESCE(i.default_max_uses,i.healing_units) AS catalog_uses,
          COALESCE(i.is_stackable, 1) AS is_stackable FROM trainer_inventory ti".pokelar_item_catalog_join($scope!==null).'
          WHERE ti.trainer_id = ?'.($scope!==null?' AND EXISTS(SELECT 1 FROM trainers t WHERE t.id=ti.trainer_id AND t.campaign_id=?)':'').' ORDER BY ti.section ASC, ti.slot_index ASC, ti.id ASC'
     );
     $invStmt->execute([$trainerId,...($scope!==null?[$scope]:[])]);
-    return array_map(static function (array $r) use ($profile,$assigned,$devices,$scope): array {
+    return array_map(static function (array $r) use ($pdo,$profile,$assigned,$devices,$scope): array {
         // Preserve the row and its quantities without exposing a foreign catalog
         // snapshot. Mutations of inconsistent rows are blocked by the caller.
         if($scope!==null&&$r['item_id']!==null&&$r['catalog_id']===null){
@@ -1315,7 +1322,7 @@ function pokelar_fetch_trainer_inventory(PDO $pdo, int $trainerId,?string $scope
             'maxUses' => $r['max_uses'] !== null ? (int) $r['max_uses'] : null,
             'usedCount' => (int) $r['used_count'],
             'units' => pokelar_json_decode_array($r['units_json'], []),
-            'imageUrl' => $scope!==null?null:($r['image_url'] ?: null),
+            'imageUrl' => $scope!==null?($r['catalog_id']!==null?pokelar_cam_local_item_media_url($pdo,$scope,$r['catalog_image_url']):null):($r['image_url'] ?: null),
             'isFromItemCatalog' => $scope===null||$r['catalog_id']!==null,
         ];
     }, $invStmt->fetchAll());
