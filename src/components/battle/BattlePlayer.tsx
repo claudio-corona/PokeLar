@@ -17,6 +17,7 @@ export function BattlePlayer({ battle, installed, onModule, suspended }: { battl
   const [incomingAttack,setIncomingAttack] = useState<IncomingAttack>();
   const [selection,setSelection] = useState('');
   const [target,setTarget] = useState('');
+  const [actionTargets,setActionTargets] = useState<string[]>([]);
   const [followTurn,setFollowTurn] = useState(true);
   const [draftRevision,setDraftRevision] = useState<number|null>(null);
   const [formVersion,setFormVersion] = useState(0);
@@ -28,8 +29,8 @@ export function BattlePlayer({ battle, installed, onModule, suspended }: { battl
   const [busy,setBusy] = useState(false);
   const running = useRef(false);
   const request = useRef<{ payload: string; id: string } | null>(null);
-  const own=battle.state.participants.filter(entry=>entry.own&&entry.active);
-  const canAct=(entry:typeof own[number])=>(entry.pokemon?.hpCurrent??entry.hp?.current??1)>0;
+  const own=battle.state.participants.filter(entry=>entry.own);
+  const canAct=(entry:typeof own[number])=>entry.active&&(entry.pokemon?.hpCurrent??entry.hp?.current??1)>0;
   const validOwn=own.filter(canAct);
   const turn=validOwn.find(entry=>entry.key===battle.state.activeKey);
   const selected=selection?own.find(entry=>entry.key===selection):turn??validOwn[0];
@@ -46,7 +47,7 @@ export function BattlePlayer({ battle, installed, onModule, suspended }: { battl
     else if (!validOwn.some(entry=>entry.key===selection)) setSelection(validOwn[0]?.key??'');
   },[battle.state.activeKey,battle.revision,followTurn,dirty,panel,busy,selection]);
   const markDirty=()=>setDraftRevision(current=>current??battle.revision);
-  const resetDraft=()=>{setDraftRevision(null);setFormVersion(value=>value+1);setIncomingAttack(undefined);setPanel('action');setModule('');setRoll(emptyRoll);};
+  const resetDraft=()=>{setDraftRevision(null);setFormVersion(value=>value+1);setIncomingAttack(undefined);setPanel('action');setModule('');setRoll(emptyRoll);setActionTargets([]);};
   const mayDiscard=()=>!dirty||window.confirm('Abbandonare la bozza non inviata?');
   const selectActor=(key:string)=>{
     if(busy||key===selection&&panel==='action')return;
@@ -104,7 +105,7 @@ export function BattlePlayer({ battle, installed, onModule, suspended }: { battl
         {tab==='Registro'&&<BattleLog battle={battle}/>}
       </aside>
       <div className="order-1 min-w-0 space-y-3 lg:order-none">
-        <BattleBoard battle={battle} selected={selected?.key} target={target} onSelect={entry=>{
+        <BattleBoard battle={battle} selected={selected?.key} target={actionTargets[0]} inspected={target} onSelect={entry=>{
           if(entry.own&&entry.active&&canAct(entry))selectActor(entry.key);else setTarget(entry.key);
         }}/>
         {!!Object.values(battle.state.pending).length&&<section className={tacticalPanel}>
@@ -121,6 +122,7 @@ export function BattlePlayer({ battle, installed, onModule, suspended }: { battl
       <div className="flex flex-wrap items-center gap-2 py-1 text-xs">
         <label className="flex items-center gap-1"><input type="checkbox" checked={followTurn} onChange={event=>setFollowTurn(event.target.checked)}/> Segui il mio turno</label>
         {selected&&<span className="text-cyan-200">{selected.key===battle.state.activeKey?'In turno':'Fuori turno'} · Azioni {selected.roundActions??0}/5</span>}
+        {target&&<span className="text-slate-400">Ispezione: {battle.state.participants.find(entry=>entry.key===target)?.publicName??'Soggetto non identificato'}</span>}
         {dirty&&<button type="button" className={tacticalButton} disabled={busy} onClick={()=>{if(mayDiscard())resetDraft();}}>Annulla bozza</button>}
       </div>
       {stale&&<div role="status" className="space-y-1 text-xs text-amber-200">Il combattimento è cambiato: bozza conservata, invio sospeso. Controlla attore, bersagli, costi e tiro aggiornati.
@@ -128,13 +130,13 @@ export function BattlePlayer({ battle, installed, onModule, suspended }: { battl
       </div>}
       {!actorValid&&<p className="text-xs text-amber-200">Attore non più disponibile. Seleziona un combattente valido; nessun invio automatico.</p>}
       {panel==='incoming'&&!liveReaction&&<p className="text-xs text-amber-200">Questa reazione è scaduta. Annulla la bozza o scegli un altro attacco.</p>}
-      <div className={dock==='ridotto'?'hidden':dock==='normale'?'max-h-[36dvh] space-y-2 overflow-y-auto overscroll-contain':'max-h-[62dvh] space-y-2 overflow-y-auto overscroll-contain'}>
-        {selected&&<><div className="flex flex-wrap gap-2">
+      <div className={dock==='ridotto'?'max-h-[22dvh] space-y-2 overflow-y-auto':dock==='normale'?'max-h-[36dvh] space-y-2 overflow-y-auto overscroll-contain':'max-h-[62dvh] space-y-2 overflow-y-auto overscroll-contain'}>
+        {selected&&<><div hidden={dock==='ridotto'} className="flex flex-wrap gap-2">
           <button type="button" className={tacticalButton} disabled={busy||!operational} onClick={()=>{if(panel!=='action'&&mayDiscard())resetDraft();}}>Azioni</button>
           {available.length>0&&<button type="button" className={tacticalButton} disabled={locked||panel==='incoming'} onClick={()=>{setPanel('module');setDock('espanso');}}>Moduli Silph</button>}
           {panel==='action'&&<MegaBattleCommand entry={selected} busy={locked} run={()=>void execute('request_mega',{key:selected.key})}/>}
         </div>
-        {panel==='incoming'&&incomingAttack&&<div className={tacticalPanel}>
+        {panel==='incoming'&&incomingAttack&&<div hidden={dock==='ridotto'} className={tacticalPanel}>
           <p className={tacticTitle}><Shield size={16}/> {incomingAttack.label}</p>
           <p className="text-sm">{incomingAttack.attacker} → {selected.name}</p>
           {incomingAttack.accuracy!=null&&<p className="text-xs">Precisione avversaria · {incomingAttack.accuracy} successi</p>}
@@ -143,11 +145,11 @@ export function BattlePlayer({ battle, installed, onModule, suspended }: { battl
         <div hidden={panel==='module'} onChangeCapture={markDirty} onClickCapture={markDirty}>
           <BattleActions key={selected.key+':'+(incomingAttack?.id??'ordinary')+':'+formVersion} battle={battle} combatant={selected}
             initialKind={incomingAttack?incomingAttack.options?.[0]??(selected.pokemon?'react':''):undefined}
-            initialTarget={incomingAttack?undefined:target||undefined} initialReaction={incomingAttack?.id}
+            initialReaction={incomingAttack?.id} dockMode={dock} onExpand={()=>{if(dock==='ridotto')setDock('normale');}} onTargetsChange={setActionTargets}
             defenseOptions={incomingAttack?.options} onModules={available.length&&panel!=='incoming'?()=>{setPanel('module');setDock('espanso');}:undefined}
             execute={execute} busy={locked}/>
         </div>
-        {panel==='module'&&<div className={tacticalPanel} onChangeCapture={markDirty}>
+        {panel==='module'&&<div hidden={dock==='ridotto'} className={tacticalPanel} onChangeCapture={markDirty}>
           <label className="block text-xs">Modulo equipaggiato<select className={masterField} value={module} onChange={event=>setModule(event.target.value)}><option value="">Seleziona modulo</option>{available.map(id=><option key={id}>{id}</option>)}</select></label>
           {module==='DEX'&&<label className="block text-xs">Bersaglio scansione<select className={masterField} value={target} onChange={event=>setTarget(event.target.value)}><option value="">Soggetto sul campo</option>{battle.state.participants.filter(entry=>entry.active&&entry.isPokemon).map(entry=><option key={entry.key} value={entry.key}>{entry.own?entry.name:entry.publicName}</option>)}</select></label>}
           {mode==='check'&&<RollEditor roll={roll} onChange={setRoll} willReroll={selected.will?.roundMode==='reroll'} allowWill={Boolean(selected.will)}/>}
