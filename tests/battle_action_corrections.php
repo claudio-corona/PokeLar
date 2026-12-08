@@ -455,3 +455,45 @@ $id=submit($s,'u','flee');
 $event=finish($s,$id,['opposition'=>['a'=>'pass','b'=>'pass'],'fleeOutcome'=>'withdraw']);
 expect($event['decision']==='confirm'&&!$s['participants']['u']['active']&&$s['participants']['ally']['active']&&empty($event['details']['fleeEnd']),'R01.6c only fleeing participant withdraws');
 echo "PASS R01.6c Ambush order, stale stabilization, typeless Struggle and Flee opposition\n";
+
+
+// R01.6d: one successful trainer flight recalls the whole deployed roster.
+// No per-Pokémon turn, lineup fee or follow-up withdrawal request is needed.
+function trainer_flight_fixture(): array {
+    $s=fresh();
+    $s['participants']['t']=['key'=>'t','kind'=>'trainer','active'=>true,'trainerId'=>1,
+        'pokemonId'=>null,'inArena'=>false,'team'=>'A','name'=>'Allenatore'];
+    return $s;
+}
+function trainer_flight(array &$s,array $opposition): array {
+    global $pdo;
+    $pending=['kind'=>'flee','targets'=>[],'maneuverParent'=>null,'maneuverHour'=>null,
+        'roll'=>['mode'=>'successes','successes'=>3,'difficulty'=>1,'automatic'=>0,'passed'=>true]];
+    return pokelar_battle_maneuver_resolve($pdo,$s,$s['participants']['t'],$pending,
+        ['opposition'=>$opposition],['decision'=>'confirm','roll'=>$pending['roll'],'countsAction'=>true]);
+}
+$s=trainer_flight_fixture();
+$input=pokelar_battle_maneuver_input($pdo,1,$s,$s['participants']['t'],
+    ['stats'=>['dex'=>4],'skills'=>['athletic'=>2]],'flee',[],['roll'=>['mode'=>'successes','successes'=>3]]);
+expect($input['roll']['passed'],'R01.6d trainer outside arena may flee on own Pokémon turn');
+$s['activeKey']='a';
+refuses(function()use(&$s,$pdo){
+    pokelar_battle_maneuver_input($pdo,1,$s,$s['participants']['t'],
+        ['stats'=>['dex'=>4],'skills'=>['athletic'=>2]],'flee',[],['roll'=>['mode'=>'successes','successes'=>3]]);
+},'Attendi il turno');
+$s=trainer_flight_fixture();
+$event=trainer_flight($s,['a'=>'pass','b'=>'pass']);
+expect($event['decision']==='confirm'&&$event['details']['recalledKeys']===['u','ally'],'R01.6d immediate recall of two owned Pokémon');
+expect(!$s['participants']['t']['active']&&!$s['participants']['u']['active']&&!$s['participants']['ally']['active']
+    &&$s['participants']['a']['active']&&$s['participants']['b']['active']&&!$s['participants']['reserve']['active'],'R01.6d exact roster leaves');
+expect(!empty($event['details']['fleeEnd'])&&empty($s['lineupChanges']),'R01.6d encounter ends when no opposing team remains, no lineup fees');
+$s=trainer_flight_fixture();
+$s['participants']['b']['team']='A';
+$event=trainer_flight($s,['a'=>'pass']);
+expect($event['decision']==='confirm'&&$s['participants']['b']['active']&&$s['participants']['a']['active']
+    &&empty($event['details']['fleeEnd']),'R01.6d other trainers and teams continue');
+$s=trainer_flight_fixture();
+$event=trainer_flight($s,['a'=>['mode'=>'successes','successes'=>3],'b'=>'pass']);
+expect($event['decision']==='fail'&&$s['participants']['t']['active']&&$s['participants']['u']['active']
+    &&$s['participants']['ally']['active'],'R01.6d failed flight leaves whole team deployed');
+echo "PASS R01.6d Trainer escape, full recall, failed escape and remaining teams\n";
