@@ -110,7 +110,7 @@ export function SilphDatasheetModal({
   onBorsaItemsChange
 }: SilphDatasheetModalProps) {
   const defaultTab: DatasheetTab =
-    initialTab ?? (viewMode === 'items_catalog' ? 'items' : 'hardware');
+    initialTab === 'warehouse' || initialTab === 'mensa' ? 'items' : initialTab ?? (viewMode === 'items_catalog' ? 'items' : 'hardware');
   const [activeTab, setActiveTab] = useState<DatasheetTab>(defaultTab);
   const [addModalItem, setAddModalItem] = useState<ItalianItemEntry | null>(null);
   const [addModalFromWarehouse, setAddModalFromWarehouse] = useState(false);
@@ -421,7 +421,7 @@ export function SilphDatasheetModal({
                 }`}
               >
                 {viewMode === 'items_catalog'
-                  ? 'Forniture, Magazzino & Mensa Silph'
+                  ? 'Enciclopedia Strumenti'
                   : 'Scheda Tecnica & Enciclopedie'}
               </span>
             </div>
@@ -430,7 +430,7 @@ export function SilphDatasheetModal({
                 <>
                   Catalogo Strumenti{' '}
                   <span className="text-xs sm:text-sm font-mono text-slate-400 font-normal ml-2">
-                    Enciclopedia Strumenti, Magazzino Silph &amp; Mensa
+                    Enciclopedia Strumenti
                   </span>
                 </>
               ) : (
@@ -444,7 +444,7 @@ export function SilphDatasheetModal({
             </h1>
             <p className="text-xs text-slate-300 italic mt-0.5">
               {viewMode === 'items_catalog'
-                ? '"Consulta l’Enciclopedia Strumenti, le scorte del Magazzino Silph e la Mensa con inserimento rapido in Borsa."'
+                ? '"Consulta l’Enciclopedia Strumenti. I servizi fisici saranno gestiti attraverso i Luoghi."'
                 : '"Specifiche Hardware, Enciclopedia Mosse e Enciclopedia Abilità Pokémon per Allenatori e Game Master."'}
             </p>
           </div>
@@ -518,41 +518,7 @@ export function SilphDatasheetModal({
               </span>
             </button>
 
-            <button
-              onClick={() => {
-                pokelarAudio.playClick();
-                setActiveTab('warehouse');
-              }}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold font-mono whitespace-nowrap transition-all cursor-pointer ${
-                activeTab === 'warehouse'
-                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/50 shadow-[0_0_12px_rgba(16,185,129,0.25)]'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
-              }`}
-            >
-              <Archive className="w-4 h-4 text-emerald-400" />
-              <span>Magazzino Silph</span>
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-300">
-                {warehouseItems.length}
-              </span>
-            </button>
 
-            <button
-              onClick={() => {
-                pokelarAudio.playClick();
-                setActiveTab('mensa');
-              }}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold font-mono whitespace-nowrap transition-all cursor-pointer ${
-                activeTab === 'mensa'
-                  ? 'bg-orange-500/20 text-orange-300 border border-orange-500/50 shadow-[0_0_12px_rgba(249,115,22,0.25)]'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
-              }`}
-            >
-              <UtensilsCrossed className="w-4 h-4 text-orange-400" />
-              <span>Mensa</span>
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-300">
-                {mensaItems.length}
-              </span>
-            </button>
           </>
         )}
 
@@ -899,18 +865,6 @@ export function SilphDatasheetModal({
 
           {/* Categories Filter Bar + Magazzino Silph entry */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs font-mono">
-            <button
-              type="button"
-              onClick={() => {
-                pokelarAudio.playClick();
-                setActiveTab('warehouse');
-              }}
-              className="px-2.5 py-1.5 rounded-lg shrink-0 cursor-pointer transition-colors bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 font-bold flex items-center gap-1.5"
-              title="Apri Magazzino Silph (Campo base del Monte Argento)"
-            >
-              <Archive className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Magazzino Silph ({warehouseItems.length})</span>
-            </button>
             {itemCategories.map((cat) => (
               <button
                 key={cat}

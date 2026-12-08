@@ -7,7 +7,7 @@ import { silphMasterAction } from './silphTheme';
 import type { MasterRecordRef, MasterRecordLoader } from './MasterQuickView';
 import { recordKey, recordName, pokemonSpecies } from './MasterQuickView';
 
-export const masterLivePages=['Dashboard','Campagna','Allenatori','Pokémon','Pokémon Selvatici','Combattimenti','Moduli','COM','ARCHIVE','DEX','Luoghi','Magazzino','Mensa'] as const;
+export const masterLivePages=['Dashboard','Campagna','Allenatori','Pokémon','Pokémon Selvatici','Combattimenti','Moduli','COM','ARCHIVE','DEX','Luoghi'] as const;
 export const masterAdminPages=['Regole','Account'] as const;
 export const masterCatalogPages=['Specie','Nature','Mosse','Abilità','Strumenti','Legenda mosse'] as const;
 const availablePages=[...masterLivePages.filter(p=>p!=='Dashboard'),...masterAdminPages,...masterCatalogPages];

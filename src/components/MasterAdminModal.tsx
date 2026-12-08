@@ -308,10 +308,6 @@ const resources: Resource[] = [
   { label: 'Legenda mosse', initial: { label: '', comment: '', notes: '' }, load: () => catalog('movePropertyNotes'),
     save: (row) => db.saveAdminMoveProperty({ label: row.label, comment: row.comment, notes: row.notes, ...(row.key ? { key: row.key } : {}) }),
     remove: (row) => db.deleteAdminMoveProperty(row.id) },
-  { label: 'Magazzino', initial: { name: '', scortaIniziale: 0 }, load: () => catalog('warehouse'),
-    save: db.saveAdminWarehouseItem, remove: (row) => db.deleteAdminWarehouseItem(row.dbId) },
-  { label: 'Mensa', initial: { name: '', scorta: 0 }, load: () => catalog('mensa'),
-    save: db.saveAdminMensaItem, remove: (row) => db.deleteAdminMensaItem(row.dbId) },
   { label: 'DEX', initial: { pokemonName: '', dexNumber: '', dexLevel: 1 },
     load: async () => {
       const target = (await db.fetchMasterBootstrapFromCloudDb(true))?.dexTarget;

@@ -182,7 +182,7 @@ CREATE TABLE IF NOT EXISTS location_action_requests (
  CONSTRAINT fk_lreq_map FOREIGN KEY (campaign_id,target_map_id) REFERENCES location_maps(campaign_id,id) ON DELETE RESTRICT,
  CONSTRAINT fk_lreq_link FOREIGN KEY (campaign_id,link_id) REFERENCES location_links(campaign_id,id) ON DELETE RESTRICT,
  CONSTRAINT fk_lreq_loot FOREIGN KEY (target_location_id,loot_id) REFERENCES location_loot(location_id,id) ON DELETE RESTRICT,
- CONSTRAINT fk_lreq_user FOREIGN KEY (resolved_by_user_id) REFERENCES app_users(id) ON DELETE SET NULL,
+ CONSTRAINT fk_lreq_user FOREIGN KEY (resolved_by_user_id) REFERENCES app_users(id) ON DELETE RESTRICT,
  CONSTRAINT ck_lreq_command CHECK ((action_type='pokemon_command' AND command IS NOT NULL) OR (action_type<>'pokemon_command' AND command IS NULL)),
  CONSTRAINT ck_lreq_link CHECK ((action_type='transfer' AND link_id IS NOT NULL) OR (action_type<>'transfer' AND link_id IS NULL)),
  CONSTRAINT ck_lreq_loot CHECK ((action_type='collect_loot' AND loot_id IS NOT NULL AND target_location_id IS NOT NULL) OR (action_type<>'collect_loot' AND loot_id IS NULL)),

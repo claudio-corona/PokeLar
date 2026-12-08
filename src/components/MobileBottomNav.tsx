@@ -240,7 +240,7 @@ export function MobileMoreView({
             </div>
             <div>
               <div className="text-sm font-semibold text-slate-100">Catalogo Strumenti</div>
-              <div className="text-xs text-slate-400">Enciclopedia Strumenti, Magazzino &amp; Mensa Silph</div>
+              <div className="text-xs text-slate-400">Enciclopedia Strumenti</div>
             </div>
           </div>
           <ChevronRight className="w-4 h-4 text-slate-500 shrink-0" />

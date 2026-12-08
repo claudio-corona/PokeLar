@@ -659,81 +659,11 @@ if ($method === 'POST' && preg_match('#^/trainers/me/inventory/(\d+)/transfer$#'
     pokelar_json(200,$result);
 }
 
-// Catalog purchases move stock, money, and inventory in a single transaction.
+// R03: retired standalone services. Retain historical stock/receipts for
+// the later location-based Distribution migration; no remote acquisition.
 if ($method === 'POST' && in_array($route, ['/warehouse/withdraw', '/mensa/purchase'], true)) {
-    $user = pokelar_require_auth($pdo, $cfg);
-    $trainerId = (int) ($user['trainer_id'] ?? 0);
-    $body = pokelar_read_json_body();
-    $name = trim((string) ($body['itemName'] ?? ''));
-    $quantity = (int) ($body['quantity'] ?? 1);
-    $section = $body['section'] ?? 'BORSA';
-    if ($trainerId <= 0 || $name === '' || $quantity < 1 || $quantity > 99 || !in_array($section, ['BORSA', 'TASCA', 'HEALING'], true)) {
-        pokelar_json(400, ['ok' => false, 'error' => 'Allenatore, articolo o quantità non validi.']);
-    }
-    $isMensa = $route === '/mensa/purchase';
-    $pdo->beginTransaction();
-    try {
-        pokelar_lock_trainer_inventory($pdo, $trainerId);
-        $query = $pdo->prepare($isMensa
-            ? 'SELECT * FROM mensa_items WHERE item_name = ? AND available = 1 LIMIT 1 FOR UPDATE'
-            : 'SELECT * FROM warehouse_items WHERE item_name = ? AND is_available = 1 LIMIT 1 FOR UPDATE');
-        $query->execute([$name]);
-        $item = $query->fetch();
-        if (!$item || ($item['stock_qty'] !== null && (int) $item['stock_qty'] < $quantity)) {
-            $pdo->rollBack();
-            pokelar_json(409, ['ok' => false, 'error' => 'Scorta insufficiente o articolo non disponibile.']);
-        }
-
-        $limit = $isMensa ? $item['daily_limit'] : $item['max_limit_per_trainer'];
-        if ($limit !== null) {
-            $count = $pdo->prepare($isMensa
-                ? 'SELECT COALESCE(SUM(quantity), 0) FROM mensa_transactions WHERE mensa_item_id = ? AND trainer_id = ? AND created_at >= CURRENT_DATE'
-                : 'SELECT COALESCE(SUM(-delta_qty), 0) FROM warehouse_movements WHERE warehouse_item_id = ? AND trainer_id = ?');
-            $count->execute([$item['id'], $trainerId]);
-            if ((int) $count->fetchColumn() + $quantity > (int) $limit) {
-                $pdo->rollBack();
-                pokelar_json(409, ['ok' => false, 'error' => 'Limite per allenatore raggiunto.']);
-            }
-        }
-
-        $unitPrice = $isMensa ? (int) preg_replace('/[^0-9]/', '', (string) ($item['price'] ?? '')) : 0;
-        $total = $unitPrice * $quantity;
-        if ($total > 0) {
-            $debit = $pdo->prepare('UPDATE trainers SET pokedollars = pokedollars - ? WHERE id = ? AND pokedollars >= ?');
-            $debit->execute([$total, $trainerId, $total]);
-            if ($debit->rowCount() !== 1) {
-                $pdo->rollBack();
-                pokelar_json(409, ['ok' => false, 'error' => 'Pokédollari insufficienti.']);
-            }
-        }
-        $stock = $item['stock_qty'] === null ? null : (int) $item['stock_qty'] - $quantity;
-        if ($isMensa) {
-            $pdo->prepare('UPDATE mensa_items SET stock_qty = ? WHERE id = ?')->execute([$stock, $item['id']]);
-            $pdo->prepare('INSERT INTO mensa_transactions (mensa_item_id, item_name, trainer_id, quantity, unit_price, total_price, actor_email) VALUES (?, ?, ?, ?, ?, ?, ?)')
-                ->execute([$item['id'], $item['item_name'], $trainerId, $quantity, $unitPrice, $total, $user['email']]);
-        } else {
-            $pdo->prepare('UPDATE warehouse_items SET stock_qty = ? WHERE id = ?')->execute([$stock, $item['id']]);
-            $pdo->prepare('INSERT INTO warehouse_movements (warehouse_item_id, item_name, trainer_id, delta_qty, reason, actor_email) VALUES (?, ?, ?, ?, ?, ?)')
-                ->execute([$item['id'], $item['item_name'], $trainerId, -$quantity, 'Prelievo', $user['email']]);
-        }
-        $catalog = $pdo->prepare('SELECT id, default_max_uses, healing_units FROM items WHERE id = ? OR name = ? ORDER BY id = ? DESC LIMIT 1');
-        $catalog->execute([$item['item_id'] ?? 0, $item['item_name'], $item['item_id'] ?? 0]);
-        $details = $catalog->fetch() ?: [];
-        $item['item_id'] = $details['id'] ?? null;
-        $item['max_uses'] = pokelar_potion_capacity($item['item_name']) ?: ($details['default_max_uses'] ?? $details['healing_units'] ?? null);
-        $units = null;
-        if ($section === 'HEALING' && (int) $item['max_uses'] > 0) {
-            $units = array_map(static fn(int $unit): array => [
-                'unitIndex' => $unit, 'maxUses' => (int) $item['max_uses'], 'usedCount' => 0,
-            ], range(1, $quantity));
-        }
-        pokelar_append_inventory($pdo, $trainerId, $item, $quantity, $section, $units);
-        $pdo->commit();
-        pokelar_json(200, ['ok' => true, 'stockQty' => $stock, 'totalPrice' => $total, 'trainer' => pokelar_fetch_trainer_bundle($pdo, $trainerId)]);
-    } catch (Throwable $error) {
-        if ($pdo->inTransaction()) $pdo->rollBack();
-        throw $error;
-    }
+    pokelar_require_auth($pdo, $cfg);
+    pokelar_json(409, ['ok'=>false,'code'=>'LOCATION_SERVICE_REQUIRED','error'=>'Servizio autonomo disattivato. La distribuzione sarà gestita nei Luoghi.']);
 }
 
 pokelar_json(404, ['ok' => false, 'error' => 'Endpoint API non trovato: ' . $route]);
