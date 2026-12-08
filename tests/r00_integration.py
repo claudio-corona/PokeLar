@@ -1156,6 +1156,7 @@ def run(tmp, stack):
     tokens['e2']=sp.check_output([*php,'-r',"require $argv[1]; echo pokelar_sign_session(pokelar_load_config(),['uid'=>$argv[2],'email'=>'cam-e2@fixture.test','googleSub'=>'fixture-google-e2','authRevision'=>'0']);",str(api/'bootstrap.php'),uid],env=env,text=True)
     pu=req('/platform/users/'+uid,actor='platform')[1]['user']
     assert pu['verified'] and set(pu)=={'userId','email','displayName','status','platformRole','authRevision','verified'}
+    assert any(u['userId']==uid for u in req('/platform/users',actor='platform')[1]['users'])
     req('/platform/users/'+uid,actor='master',status=403,extra_headers=headers)
     assert 'cam-e2@fixture.test' not in json.dumps(req('/admin/users',actor='master',extra_headers=headers)[1])
     req('/admin/users',status=403,extra_headers=headers)
@@ -1171,7 +1172,7 @@ def run(tmp, stack):
     req(path+uid,{'expectedMembershipRevision':'0'},actor='master',method='PUT',status=403,extra_headers=headers)
     req(path+uid,{'expectedMembershipRevision':'0'},actor='platform',method='PUT',status=409)
     req(path+uid,{'expectedMembershipRevision':'0','replaceTrainer':True},actor='platform',method='PUT')
-    e2h={**headers,'X-Pokelar-Context-Revision':'0:1:0'}
+    e2h={**headers,'X-Pokelar-Context-Revision':'0:1:'+headers['X-Pokelar-Context-Revision'].split(':')[2]}
     req('/admin/dashboard',actor='e2',extra_headers=e2h)
     req('/admin/dashboard',actor='e2',status=409,extra_headers=headers)
     req('/admin/users/'+uid,{'expectedMembershipRevision':'1','status':'revoked'},actor='master',method='PATCH',status=403,extra_headers=headers)

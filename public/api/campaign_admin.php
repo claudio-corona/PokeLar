@@ -157,6 +157,7 @@ function pokelar_cam_platform_user_projection(array $r):array{
         'verified'=>is_string($r['google_sub'])&&$r['google_sub']!==''];
 }
 function pokelar_cam_platform_http(PDO $pdo,array $claims,string $method,string $route,array $body):?array{
+    $m=[];
     if($method==='GET'&&($route==='/platform/users'||preg_match('~^/platform/users/([1-9][0-9]*)$~D',$route,$m))){
         return pokelar_cam_admin_tx($pdo,function()use($pdo,$claims,$route,$m){
             pokelar_cam_platform($pdo,$claims,true);
