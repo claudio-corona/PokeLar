@@ -1,1 +1,4264 @@
-[{"id":"SaffronCity:object:5","locationId":"SaffronCity","mapId":"map:SaffronCity","position":{"x":0.52272727,"y":0.57272727},"sourceTile":[34,31],"sourceEvent":"SaffronCity_EventScript_DoorGuardGrunt","conditionRef":"FLAG_HIDE_SAFFRON_ROCKETS","reviewRequired":true,"initialVisibility":"hidden","graphicsRef":"OBJ_EVENT_GFX_ROCKET_M","localRef":"LOCALID_SAFFRON_DOOR_GUARD_GRUNT","trainerType":"TRAINER_TYPE_NONE","sourceType":"object","cloneMap":null,"poiId":"SaffronCity:object:5","categoryCandidate":"Macchinario"},{"id":"RocketHideout_Elevator:background:0","locationId":"RocketHideout_Elevator","mapId":"map:RocketHideout_Elevator","position":{"x":0.1,"y":0.35714286},"sourceTile":[0,2],"sourceEvent":"RocketHideout_Elevator_EventScript_FloorSelect","conditionRef":null,"reviewRequired":true,"initialVisibility":"hidden","sourceType":"sign","itemRef":null,"poiId":"RocketHideout_Elevator:background:0","categoryCandidate":"Macchinario"},{"id":"SilphCo_Elevator:background:0","locationId":"SilphCo_Elevator","mapId":"map:SilphCo_Elevator","position":{"x":0.1,"y":0.35714286},"sourceTile":[0,2],"sourceEvent":"SilphCo_Elevator_EventScript_FloorSelect","conditionRef":null,"reviewRequired":true,"initialVisibility":"hidden","sourceType":"sign","itemRef":null,"poiId":"SilphCo_Elevator:background:0","categoryCandidate":"Macchinario"},{"id":"PalletTown_PlayersHouse_2F:background:1","locationId":"PalletTown_PlayersHouse_2F","mapId":"map:PalletTown_PlayersHouse_2F","position":{"x":0.125,"y":0.16666667},"sourceTile":[1,1],"sourceEvent":"PalletTown_PlayersHouse_2F_EventScript_PC","conditionRef":null,"reviewRequired":true,"initialVisibility":"hidden","sourceType":"sign","itemRef":null,"poiId":"PalletTown_PlayersHouse_2F:background:1","categoryCandidate":"Terminale"},{"id":"PalletTown_ProfessorOaksLab:object:8","locationId":"PalletTown_ProfessorOaksLab","mapId":"map:PalletTown_ProfessorOaksLab","position":{"x":0.34615385,"y":0.10714286},"sourceTile":[4,1],"sourceEvent":"PalletTown_ProfessorOaksLab_EventScript_Pokedex","conditionRef":"FLAG_HIDE_POKEDEX","reviewRequired":true,"initialVisibility":"hidden","graphicsRef":"OBJ_EVENT_GFX_POKEDEX","localRef":"LOCALID_POKEDEX_1","trainerType":"TRAINER_TYPE_NONE","sourceType":"object","cloneMap":null,"poiId":"PalletTown_ProfessorOaksLab:object:8","categoryCandidate":"Terminale"},{"id":"PalletTown_ProfessorOaksLab:object:9","locationId":"PalletTown_ProfessorOaksLab","mapId":"map:PalletTown_ProfessorOaksLab","position":{"x":0.42307692,"y":0.10714286},"sourceTile":[5,1],"sourceEvent":"PalletTown_ProfessorOaksLab_EventScript_Pokedex","conditionRef":"FLAG_HIDE_POKEDEX","reviewRequired":true,"initialVisibility":"hidden","graphicsRef":"OBJ_EVENT_GFX_POKEDEX","localRef":"LOCALID_POKEDEX_2","trainerType":"TRAINER_TYPE_NONE","sourceType":"object","cloneMap":null,"poiId":"PalletTown_ProfessorOaksLab:object:9","categoryCandidate":"Terminale"},{"id":"PalletTown_ProfessorOaksLab:background:0","locationId":"PalletTown_ProfessorOaksLab","mapId":"map:PalletTown_ProfessorOaksLab","position":{"x":0.19230769,"y":0.10714286},"sourceTile":[2,1],"sourceEvent":"PalletTown_ProfessorOaksLab_EventScript_Computer","conditionRef":null,"reviewRequired":true,"initialVisibility":"hidden","sourceType":"sign","itemRef":null,"poiId":"PalletTown_ProfessorOaksLab:background:0","categoryCandidate":"Terminale"},{"id":"PalletTown_ProfessorOaksLab:background:1","locationId":"PalletTown_ProfessorOaksLab","mapId":"map:PalletTown_ProfessorOaksLab","position":{"x":0.26923077,"y":0.10714286},"sourceTile":[3,1],"sourceEvent":"PalletTown_ProfessorOaksLab_EventScript_Computer","conditionRef":null,"reviewRequired":true,"initialVisibility":"hidden","sourceType":"sign","itemRef":null,"poiId":"PalletTown_ProfessorOaksLab:background:1","categoryCandidate":"Terminale"},{"id":"ViridianCity_PokemonCenter_1F:service:healing","locationId":"ViridianCity_PokemonCenter_1F","mapId":"map:ViridianCity_PokemonCenter_1F","position":null,"categoryCandidate":"Altro","name":"Servizio cure","reviewRequired":true,"initialVisibility":"hidden","note":"Master applies existing Pokérole rules; no automatic heal."},{"id":"PewterCity_PokemonCenter_1F:service:healing","locationId":"PewterCity_PokemonCenter_1F","mapId":"map:PewterCity_PokemonCenter_1F","position":null,"categoryCandidate":"Altro","name":"Servizio cure","reviewRequired":true,"initialVisibility":"hidden","note":"Master applies existing Pokérole rules; no automatic heal."},{"id":"CeruleanCity_PokemonCenter_1F:service:healing","locationId":"CeruleanCity_PokemonCenter_1F","mapId":"map:CeruleanCity_PokemonCenter_1F","position":null,"categoryCandidate":"Altro","name":"Servizio cure","reviewRequired":true,"initialVisibility":"hidden","note":"Master applies existing Pokérole rules; no automatic heal."},{"id":"LavenderTown_PokemonCenter_1F:service:healing","locationId":"LavenderTown_PokemonCenter_1F","mapId":"map:LavenderTown_PokemonCenter_1F","position":null,"categoryCandidate":"Altro","name":"Servizio cure","reviewRequired":true,"initialVisibility":"hidden","note":"Master applies existing Pokérole rules; no automatic heal."},{"id":"VermilionCity_PokemonCenter_1F:service:healing","locationId":"VermilionCity_PokemonCenter_1F","mapId":"map:VermilionCity_PokemonCenter_1F","position":null,"categoryCandidate":"Altro","name":"Servizio cure","reviewRequired":true,"initialVisibility":"hidden","note":"Master applies existing Pokérole rules; no automatic heal."},{"id":"CeladonCity_DepartmentStore_Roof:background:1","locationId":"CeladonCity_DepartmentStore_Roof","mapId":"map:CeladonCity_DepartmentStore_Roof","position":{"x":0.55263158,"y":0.25},"sourceTile":[10,3],"sourceEvent":"CeladonCity_DepartmentStore_Roof_EventScript_VendingMachine","conditionRef":null,"reviewRequired":true,"initialVisibility":"hidden","sourceType":"sign","itemRef":null,"poiId":"CeladonCity_DepartmentStore_Roof:background:1","categoryCandidate":"Macchinario"},{"id":"CeladonCity_DepartmentStore_Roof:background:2","locationId":"CeladonCity_DepartmentStore_Roof","mapId":"map:CeladonCity_DepartmentStore_Roof","position":{"x":0.60526316,"y":0.25},"sourceTile":[11,3],"sourceEvent":"CeladonCity_DepartmentStore_Roof_EventScript_VendingMachine","conditionRef":null,"reviewRequired":true,"initialVisibility":"hidden","sourceType":"sign","itemRef":null,"poiId":"CeladonCity_DepartmentStore_Roof:background:2","categoryCandidate":"Macchinario"},{"id":"CeladonCity_DepartmentStore_Roof:background:3","locationId":"CeladonCity_DepartmentStore_Roof","mapId":"map:CeladonCity_DepartmentStore_Roof","position":{"x":0.65789474,"y":0.25},"sourceTile":[12,3],"sourceEvent":"CeladonCity_DepartmentStore_Roof_EventScript_VendingMachine","conditionRef":null,"reviewRequired":true,"initialVisibility":"hidden","sourceType":"sign","itemRef":null,"poiId":"CeladonCity_DepartmentStore_Roof:background:3","categoryCandidate":"Macchinario"},{"id":"CeladonCity_DepartmentStore_Elevator:background:0","locationId":"CeladonCity_DepartmentStore_Elevator","mapId":"map:CeladonCity_DepartmentStore_Elevator","position":{"x":0.1,"y":0.35714286},"sourceTile":[0,2],"sourceEvent":"CeladonCity_DepartmentStore_Elevator_EventScript_FloorSelect","conditionRef":null,"reviewRequired":true,"initialVisibility":"hidden","sourceType":"sign","itemRef":null,"poiId":"CeladonCity_DepartmentStore_Elevator:background:0","categoryCandidate":"Macchinario"},{"id":"CeladonCity_DepartmentStore_Elevator:background:1","locationId":"CeladonCity_DepartmentStore_Elevator","mapId":"map:CeladonCity_DepartmentStore_Elevator","position":{"x":0.9,"y":0.21428571},"sourceTile":[4,1],"sourceEvent":"CeladonCity_DepartmentStore_Elevator_EventScript_FloorSelect","conditionRef":null,"reviewRequired":true,"initialVisibility":"hidden","sourceType":"sign","itemRef":null,"poiId":"CeladonCity_DepartmentStore_Elevator:background:1","categoryCandidate":"Macchinario"},{"id":"CeladonCity_Condominiums_3F:background:1","locationId":"CeladonCity_Condominiums_3F","mapId":"map:CeladonCity_Condominiums_3F","position":{"x":0.1,"y":0.475},"sourceTile":[1,9],"sourceEvent":"CeladonCity_Condominiums_3F_EventScript_Computer1","conditionRef":null,"reviewRequired":true,"initialVisibility":"hidden","sourceType":"sign","itemRef":null,"poiId":"CeladonCity_Condominiums_3F:background:1","categoryCandidate":"Terminale"},{"id":"CeladonCity_Condominiums_3F:background:2","locationId":"CeladonCity_Condominiums_3F","mapId":"map:CeladonCity_Condominiums_3F","position":{"x":0.36666667,"y":0.475},"sourceTile":[5,9],"sourceEvent":"CeladonCity_Condominiums_3F_EventScript_Computer2","conditionRef":null,"reviewRequired":true,"initialVisibility":"hidden","sourceType":"sign","itemRef":null,"poiId":"CeladonCity_Condominiums_3F:background:2","categoryCandidate":"Terminale"},{"id":"CeladonCity_Condominiums_3F:background:3","locationId":"CeladonCity_Condominiums_3F","mapId":"map:CeladonCity_Condominiums_3F","position":{"x":0.1,"y":0.625},"sourceTile":[1,12],"sourceEvent":"CeladonCity_Condominiums_3F_EventScript_Computer3","conditionRef":null,"reviewRequired":true,"initialVisibility":"hidden","sourceType":"sign","itemRef":null,"poiId":"CeladonCity_Condominiums_3F:background:3","categoryCandidate":"Terminale"},{"id":"CeladonCity_Condominiums_3F:background:5","locationId":"CeladonCity_Condominiums_3F","mapId":"map:CeladonCity_Condominiums_3F","position":{"x":0.03333333,"y":0.625},"sourceTile":[0,12],"sourceEvent":"CeladonCity_Condominiums_3F_EventScript_Computer3","conditionRef":null,"reviewRequired":true,"initialVisibility":"hidden","sourceType":"sign","itemRef":null,"poiId":"CeladonCity_Condominiums_3F:background:5","categoryCandidate":"Terminale"},{"id":"CeladonCity_Condominiums_3F:background:6","locationId":"CeladonCity_Condominiums_3F","mapId":"map:CeladonCity_Condominiums_3F","position":{"x":0.03333333,"y":0.475},"sourceTile":[0,9],"sourceEvent":"CeladonCity_Condominiums_3F_EventScript_Computer1","conditionRef":null,"reviewRequired":true,"initialVisibility":"hidden","sourceType":"sign","itemRef":null,"poiId":"CeladonCity_Condominiums_3F:background:6","categoryCandidate":"Terminale"},{"id":"CeladonCity_Condominiums_3F:background:7","locationId":"CeladonCity_Condominiums_3F","mapId":"map:CeladonCity_Condominiums_3F","position":{"x":0.3,"y":0.475},"sourceTile":[4,9],"sourceEvent":"CeladonCity_Condominiums_3F_EventScript_Computer2","conditionRef":null,"reviewRequired":true,"initialVisibility":"hidden","sourceType":"sign","itemRef":null,"poiId":"CeladonCity_Condominiums_3F:background:7","categoryCandidate":"Terminale"},{"id":"CeladonCity_PokemonCenter_1F:service:healing","locationId":"CeladonCity_PokemonCenter_1F","mapId":"map:CeladonCity_PokemonCenter_1F","position":null,"categoryCandidate":"Altro","name":"Servizio cure","reviewRequired":true,"initialVisibility":"hidden","note":"Master applies existing Pokérole rules; no automatic heal."},{"id":"CeladonCity_GameCorner:background:12","locationId":"CeladonCity_GameCorner","mapId":"map:CeladonCity_GameCorner","position":{"x":0.02777778,"y":0.5},"sourceTile":[0,7],"sourceEvent":"CeladonCity_GameCorner_EventScript_SlotMachine0","conditionRef":null,"reviewRequired":true,"initialVisibility":"hidden","sourceType":"sign","itemRef":null,"poiId":"CeladonCity_GameCorner:background:12","categoryCandidate":"Macchinario"},{"id":"CeladonCity_GameCorner:background:13","locationId":"CeladonCity_GameCorner","mapId":"map:CeladonCity_GameCorner","position":{"x":0.02777778,"y":0.63333333},"sourceTile":[0,9],"sourceEvent":"CeladonCity_GameCorner_EventScript_SlotMachine1","conditionRef":null,"reviewRequired":true,"initialVisibility":"hidden","sourceType":"sign","itemRef":null,"poiId":"CeladonCity_GameCorner:background:13","categoryCandidate":"Macchinario"},{"id":"CeladonCity_GameCorner:background:14","locationId":"CeladonCity_GameCorner","mapId":"map:CeladonCity_GameCorner","position":{"x":0.02777778,"y":0.7},"sourceTile":[0,10],"sourceEvent":"CeladonCity_GameCorner_EventScript_SlotMachine2","conditionRef":null,"reviewRequired":true,"initialVisibility":"hidden","sourceType":"sign","itemRef":null,"poiId":"CeladonCity_GameCorner:background:14","categoryCandidate":"Macchinario"},{"id":"CeladonCity_GameCorner:background:15","locationId":"CeladonCity_GameCorner","mapId":"map:CeladonCity_GameCorner","position":{"x":0.30555556,"y":0.43333333},"sourceTile":[5,6],"sourceEvent":"CeladonCity_GameCorner_EventScript_SlotMachine3","conditionRef":null,"reviewRequired":true,"initialVisibility":"hidden","sourceType":"sign","itemRef":null,"poiId":"CeladonCity_GameCorner:background:15","categoryCandidate":"Macchinario"},{"id":"CeladonCity_GameCorner:background:16","locationId":"CeladonCity_GameCorner","mapId":"map:CeladonCity_GameCorner","position":{"x":0.30555556,"y":0.56666667},"sourceTile":[5,8],"sourceEvent":"CeladonCity_GameCorner_EventScript_UnusableSlotMachine1","conditionRef":null,"reviewRequired":true,"initialVisibility":"hidden","sourceType":"sign","itemRef":null,"poiId":"CeladonCity_GameCorner:background:16","categoryCandidate":"Macchinario"},{"id":"CeladonCity_GameCorner:background:17","locationId":"CeladonCity_GameCorner","mapId":"map:CeladonCity_GameCorner","position":{"x":0.30555556,"y":0.63333333},"sourceTile":[5,9],"sourceEvent":"CeladonCity_GameCorner_EventScript_SlotMachine5","conditionRef":null,"reviewRequired":true,"initialVisibility":"hidden","sourceType":"sign","itemRef":null,"poiId":"CeladonCity_GameCorner:background:17","categoryCandidate":"Macchinario"},{"id":"CeladonCity_GameCorner:background:18","locationId":"CeladonCity_GameCorner","mapId":"map:CeladonCity_GameCorner","position":{"x":0.30555556,"y":0.7},"sourceTile":[5,10],"sourceEvent":"CeladonCity_GameCorner_EventScript_SlotMachine6","conditionRef":null,"reviewRequired":true,"initialVisibility":"hidden","sourceType":"sign","itemRef":null,"poiId":"CeladonCity_GameCorner:background:18","categoryCandidate":"Macchinario"},{"id":"CeladonCity_GameCorner:background:19","locationId":"CeladonCity_GameCorner","mapId":"map:CeladonCity_GameCorner","position":{"x":0.36111111,"y":0.43333333},"sourceTile":[6,6],"sourceEvent":"CeladonCity_GameCorner_EventScript_SlotMachine7","conditionRef":null,"reviewRequired":true,"initialVisibility":"hidden","sourceType":"sign","itemRef":null,"poiId":"CeladonCity_GameCorner:background:19","categoryCandidate":"Macchinario"},{"id":"CeladonCity_GameCorner:background:20","locationId":"CeladonCity_GameCorner","mapId":"map:CeladonCity_GameCorner","position":{"x":0.36111111,"y":0.5},"sourceTile":[6,7],"sourceEvent":"CeladonCity_GameCorner_EventScript_SlotMachine8","conditionRef":null,"reviewRequired":true,"initialVisibility":"hidden","sourceType":"sign","itemRef":null,"poiId":"CeladonCity_GameCorner:background:20","categoryCandidate":"Macchinario"},{"id":"CeladonCity_GameCorner:background:21","locationId":"CeladonCity_GameCorner","mapId":"map:CeladonCity_GameCorner","position":{"x":0.36111111,"y":0.63333333},"sourceTile":[6,9],"sourceEvent":"CeladonCity_GameCorner_EventScript_SlotMachine9","conditionRef":null,"reviewRequired":true,"initialVisibility":"hidden","sourceType":"sign","itemRef":null,"poiId":"CeladonCity_GameCorner:background:21","categoryCandidate":"Macchinario"},{"id":"CeladonCity_GameCorner:background:22","locationId":"CeladonCity_GameCorner","mapId":"map:CeladonCity_GameCorner","position":{"x":0.63888889,"y":0.43333333},"sourceTile":[11,6],"sourceEvent":"CeladonCity_GameCorner_EventScript_SlotMachine10","conditionRef":null,"reviewRequired":true,"initialVisibility":"hidden","sourceType":"sign","itemRef":null,"poiId":"CeladonCity_GameCorner:background:22","categoryCandidate":"Macchinario"},{"id":"CeladonCity_GameCorner:background:23","locationId":"CeladonCity_GameCorner","mapId":"map:CeladonCity_GameCorner","position":{"x":0.63888889,"y":0.5},"sourceTile":[11,7],"sourceEvent":"CeladonCity_GameCorner_EventScript_SlotMachine11","conditionRef":null,"reviewRequired":true,"initialVisibility":"hidden","sourceType":"sign","itemRef":null,"poiId":"CeladonCity_GameCorner:background:23","categoryCandidate":"Macchinario"},{"id":"CeladonCity_GameCorner:background:24","locationId":"CeladonCity_GameCorner","mapId":"map:CeladonCity_GameCorner","position":{"x":0.63888889,"y":0.56666667},"sourceTile":[11,8],"sourceEvent":"CeladonCity_GameCorner_EventScript_SlotMachine12","conditionRef":null,"reviewRequired":true,"initialVisibility":"hidden","sourceType":"sign","itemRef":null,"poiId":"CeladonCity_GameCorner:background:24","categoryCandidate":"Macchinario"},{"id":"CeladonCity_GameCorner:background:25","locationId":"CeladonCity_GameCorner","mapId":"map:CeladonCity_GameCorner","position":{"x":0.63888889,"y":0.7},"sourceTile":[11,10],"sourceEvent":"CeladonCity_GameCorner_EventScript_SlotMachine13","conditionRef":null,"reviewRequired":true,"initialVisibility":"hidden","sourceType":"sign","itemRef":null,"poiId":"CeladonCity_GameCorner:background:25","categoryCandidate":"Macchinario"},{"id":"CeladonCity_GameCorner:background:26","locationId":"CeladonCity_GameCorner","mapId":"map:CeladonCity_GameCorner","position":{"x":0.69444444,"y":0.43333333},"sourceTile":[12,6],"sourceEvent":"CeladonCity_GameCorner_EventScript_SlotMachine14","conditionRef":null,"reviewRequired":true,"initialVisibility":"hidden","sourceType":"sign","itemRef":null,"poiId":"CeladonCity_GameCorner:background:26","categoryCandidate":"Macchinario"},{"id":"CeladonCity_GameCorner:background:27","locationId":"CeladonCity_GameCorner","mapId":"map:CeladonCity_GameCorner","position":{"x":0.69444444,"y":0.56666667},"sourceTile":[12,8],"sourceEvent":"CeladonCity_GameCorner_EventScript_UnusableSlotMachine2","conditionRef":null,"reviewRequired":true,"initialVisibility":"hidden","sourceType":"sign","itemRef":null,"poiId":"CeladonCity_GameCorner:background:27","categoryCandidate":"Macchinario"},{"id":"CeladonCity_GameCorner:background:28","locationId":"CeladonCity_GameCorner","mapId":"map:CeladonCity_GameCorner","position":{"x":0.69444444,"y":0.63333333},"sourceTile":[12,9],"sourceEvent":"CeladonCity_GameCorner_EventScript_SlotMachine16","conditionRef":null,"reviewRequired":true,"initialVisibility":"hidden","sourceType":"sign","itemRef":null,"poiId":"CeladonCity_GameCorner:background:28","categoryCandidate":"Macchinario"},{"id":"CeladonCity_GameCorner:background:29","locationId":"CeladonCity_GameCorner","mapId":"map:CeladonCity_GameCorner","position":{"x":0.69444444,"y":0.7},"sourceTile":[12,10],"sourceEvent":"CeladonCity_GameCorner_EventScript_SlotMachine17","conditionRef":null,"reviewRequired":true,"initialVisibility":"hidden","sourceType":"sign","itemRef":null,"poiId":"CeladonCity_GameCorner:background:29","categoryCandidate":"Macchinario"},{"id":"CeladonCity_GameCorner:background:30","locationId":"CeladonCity_GameCorner","mapId":"map:CeladonCity_GameCorner","position":{"x":0.97222222,"y":0.43333333},"sourceTile":[17,6],"sourceEvent":"CeladonCity_GameCorner_EventScript_UnusableSlotMachine3","conditionRef":null,"reviewRequired":true,"initialVisibility":"hidden","sourceType":"sign","itemRef":null,"poiId":"CeladonCity_GameCorner:background:30","categoryCandidate":"Macchinario"},{"id":"CeladonCity_GameCorner:background:31","locationId":"CeladonCity_GameCorner","mapId":"map:CeladonCity_GameCorner","position":{"x":0.97222222,"y":0.5},"sourceTile":[17,7],"sourceEvent":"CeladonCity_GameCorner_EventScript_SlotMachine19","conditionRef":null,"reviewRequired":true,"initialVisibility":"hidden","sourceType":"sign","itemRef":null,"poiId":"CeladonCity_GameCorner:background:31","categoryCandidate":"Macchinario"},{"id":"CeladonCity_GameCorner:background:32","locationId":"CeladonCity_GameCorner","mapId":"map:CeladonCity_GameCorner","position":{"x":0.97222222,"y":0.56666667},"sourceTile":[17,8],"sourceEvent":"CeladonCity_GameCorner_EventScript_SlotMachine20","conditionRef":null,"reviewRequired":true,"initialVisibility":"hidden","sourceType":"sign","itemRef":null,"poiId":"CeladonCity_GameCorner:background:32","categoryCandidate":"Macchinario"},{"id":"CeladonCity_GameCorner:background:33","locationId":"CeladonCity_GameCorner","mapId":"map:CeladonCity_GameCorner","position":{"x":0.97222222,"y":0.63333333},"sourceTile":[17,9],"sourceEvent":"CeladonCity_GameCorner_EventScript_SlotMachine21","conditionRef":null,"reviewRequired":true,"initialVisibility":"hidden","sourceType":"sign","itemRef":null,"poiId":"CeladonCity_GameCorner:background:33","categoryCandidate":"Macchinario"},{"id":"FuchsiaCity_PokemonCenter_1F:service:healing","locationId":"FuchsiaCity_PokemonCenter_1F","mapId":"map:FuchsiaCity_PokemonCenter_1F","position":null,"categoryCandidate":"Altro","name":"Servizio cure","reviewRequired":true,"initialVisibility":"hidden","note":"Master applies existing Pokérole rules; no automatic heal."},{"id":"CinnabarIsland_PokemonLab_ResearchRoom:background:1","locationId":"CinnabarIsland_PokemonLab_ResearchRoom","mapId":"map:CinnabarIsland_PokemonLab_ResearchRoom","position":{"x":0.23333333,"y":0.13636364},"sourceTile":[3,1],"sourceEvent":"CinnabarIsland_PokemonLab_ResearchRoom_EventScript_Computer","conditionRef":null,"reviewRequired":true,"initialVisibility":"hidden","sourceType":"sign","itemRef":null,"poiId":"CinnabarIsland_PokemonLab_ResearchRoom:background:1","categoryCandidate":"Terminale"},{"id":"CinnabarIsland_PokemonCenter_1F:service:healing","locationId":"CinnabarIsland_PokemonCenter_1F","mapId":"map:CinnabarIsland_PokemonCenter_1F","position":null,"categoryCandidate":"Altro","name":"Servizio cure","reviewRequired":true,"initialVisibility":"hidden","note":"Master applies existing Pokérole rules; no automatic heal."},{"id":"IndigoPlateau_PokemonCenter_1F:object:3","locationId":"IndigoPlateau_PokemonCenter_1F","mapId":"map:IndigoPlateau_PokemonCenter_1F","position":{"x":0.22,"y":0.19444444},"sourceTile":[5,3],"sourceEvent":"IndigoPlateau_PokemonCenter_1F_EventScript_DoorGuard","conditionRef":"0","reviewRequired":true,"initialVisibility":"hidden","graphicsRef":"OBJ_EVENT_GFX_COOLTRAINER_F","localRef":"LOCALID_LEAGUE_DOOR_GUARD","trainerType":"TRAINER_TYPE_NONE","sourceType":"object","cloneMap":null,"poiId":"IndigoPlateau_PokemonCenter_1F:object:3","categoryCandidate":"Macchinario"},{"id":"IndigoPlateau_PokemonCenter_1F:service:healing","locationId":"IndigoPlateau_PokemonCenter_1F","mapId":"map:IndigoPlateau_PokemonCenter_1F","position":null,"categoryCandidate":"Altro","name":"Servizio cure","reviewRequired":true,"initialVisibility":"hidden","note":"Master applies existing Pokérole rules; no automatic heal."},{"id":"SaffronCity_CopycatsHouse_2F:background:0","locationId":"SaffronCity_CopycatsHouse_2F","mapId":"map:SaffronCity_CopycatsHouse_2F","position":{"x":0.125,"y":0.16666667},"sourceTile":[1,1],"sourceEvent":"SaffronCity_CopycatsHouse_2F_EventScript_Computer","conditionRef":null,"reviewRequired":true,"initialVisibility":"hidden","sourceType":"sign","itemRef":null,"poiId":"SaffronCity_CopycatsHouse_2F:background:0","categoryCandidate":"Terminale"},{"id":"SaffronCity_PokemonCenter_1F:service:healing","locationId":"SaffronCity_PokemonCenter_1F","mapId":"map:SaffronCity_PokemonCenter_1F","position":null,"categoryCandidate":"Altro","name":"Servizio cure","reviewRequired":true,"initialVisibility":"hidden","note":"Master applies existing Pokérole rules; no automatic heal."},{"id":"Route4_PokemonCenter_1F:service:healing","locationId":"Route4_PokemonCenter_1F","mapId":"map:Route4_PokemonCenter_1F","position":null,"categoryCandidate":"Altro","name":"Servizio cure","reviewRequired":true,"initialVisibility":"hidden","note":"Master applies existing Pokérole rules; no automatic heal."},{"id":"Route10_PokemonCenter_1F:service:healing","locationId":"Route10_PokemonCenter_1F","mapId":"map:Route10_PokemonCenter_1F","position":null,"categoryCandidate":"Altro","name":"Servizio cure","reviewRequired":true,"initialVisibility":"hidden","note":"Master applies existing Pokérole rules; no automatic heal."},{"id":"Route25_SeaCottage:background:0","locationId":"Route25_SeaCottage","mapId":"map:Route25_SeaCottage","position":{"x":0.3,"y":0.5},"sourceTile":[4,5],"sourceEvent":"Route25_SeaCottage_EventScript_Computer","conditionRef":null,"reviewRequired":true,"initialVisibility":"hidden","sourceType":"sign","itemRef":null,"poiId":"Route25_SeaCottage:background:0","categoryCandidate":"Terminale"}]
+[
+  {
+    "id": "SaffronCity:object:5",
+    "locationId": "SaffronCity",
+    "mapId": "map:SaffronCity",
+    "position": {
+      "x": 0.52272727,
+      "y": 0.57272727
+    },
+    "sourceTile": [
+      34,
+      31
+    ],
+    "sourceEvent": "SaffronCity_EventScript_DoorGuardGrunt",
+    "conditionRef": "FLAG_HIDE_SAFFRON_ROCKETS",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_ROCKET_M",
+    "localRef": "LOCALID_SAFFRON_DOOR_GUARD_GRUNT",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "poiId": "SaffronCity:object:5",
+    "categoryCandidate": "Altro",
+    "interactionKind": "person_interaction",
+    "active": false,
+    "requiresMasterApproval": true,
+    "importAsIndependentEntity": false,
+    "personCandidateId": "SaffronCity:object:5",
+    "notes": "Persona, non macchinario; gestire tramite PNG e accesso condizionale."
+  },
+  {
+    "id": "RocketHideout_Elevator:background:0",
+    "locationId": "RocketHideout_Elevator",
+    "mapId": "map:RocketHideout_Elevator",
+    "position": {
+      "x": 0.1,
+      "y": 0.35714286
+    },
+    "sourceTile": [
+      0,
+      2
+    ],
+    "sourceEvent": "RocketHideout_Elevator_EventScript_FloorSelect",
+    "conditionRef": null,
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "sourceType": "sign",
+    "itemRef": null,
+    "poiId": "RocketHideout_Elevator:background:0",
+    "categoryCandidate": "Macchinario",
+    "interactionKind": "elevator_control",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Riferimento a topology_review; non creare collegamenti automatici.",
+    "topologyLocationId": "RocketHideout_Elevator"
+  },
+  {
+    "id": "SilphCo_Elevator:background:0",
+    "locationId": "SilphCo_Elevator",
+    "mapId": "map:SilphCo_Elevator",
+    "position": {
+      "x": 0.1,
+      "y": 0.35714286
+    },
+    "sourceTile": [
+      0,
+      2
+    ],
+    "sourceEvent": "SilphCo_Elevator_EventScript_FloorSelect",
+    "conditionRef": null,
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "sourceType": "sign",
+    "itemRef": null,
+    "poiId": "SilphCo_Elevator:background:0",
+    "categoryCandidate": "Macchinario",
+    "interactionKind": "elevator_control",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Riferimento a topology_review; non creare collegamenti automatici.",
+    "topologyLocationId": "SilphCo_Elevator"
+  },
+  {
+    "id": "PalletTown_PlayersHouse_2F:background:1",
+    "locationId": "PalletTown_PlayersHouse_2F",
+    "mapId": "map:PalletTown_PlayersHouse_2F",
+    "position": {
+      "x": 0.125,
+      "y": 0.16666667
+    },
+    "sourceTile": [
+      1,
+      1
+    ],
+    "sourceEvent": "PalletTown_PlayersHouse_2F_EventScript_PC",
+    "conditionRef": null,
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "sourceType": "sign",
+    "itemRef": null,
+    "poiId": "PalletTown_PlayersHouse_2F:background:1",
+    "categoryCandidate": "Terminale",
+    "interactionKind": "terminal",
+    "active": false,
+    "requiresMasterApproval": true
+  },
+  {
+    "id": "PalletTown_ProfessorOaksLab:object:8",
+    "locationId": "PalletTown_ProfessorOaksLab",
+    "mapId": "map:PalletTown_ProfessorOaksLab",
+    "position": {
+      "x": 0.34615385,
+      "y": 0.10714286
+    },
+    "sourceTile": [
+      4,
+      1
+    ],
+    "sourceEvent": "PalletTown_ProfessorOaksLab_EventScript_Pokedex",
+    "conditionRef": "FLAG_HIDE_POKEDEX",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_POKEDEX",
+    "localRef": "LOCALID_POKEDEX_1",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "poiId": "PalletTown_ProfessorOaksLab:object:8",
+    "categoryCandidate": "Altro",
+    "interactionKind": "reward_object_candidate",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Oggetto/regalo condizionale; verificare E18 e non duplicare con loot."
+  },
+  {
+    "id": "PalletTown_ProfessorOaksLab:object:9",
+    "locationId": "PalletTown_ProfessorOaksLab",
+    "mapId": "map:PalletTown_ProfessorOaksLab",
+    "position": {
+      "x": 0.42307692,
+      "y": 0.10714286
+    },
+    "sourceTile": [
+      5,
+      1
+    ],
+    "sourceEvent": "PalletTown_ProfessorOaksLab_EventScript_Pokedex",
+    "conditionRef": "FLAG_HIDE_POKEDEX",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_POKEDEX",
+    "localRef": "LOCALID_POKEDEX_2",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "poiId": "PalletTown_ProfessorOaksLab:object:9",
+    "categoryCandidate": "Altro",
+    "interactionKind": "reward_object_candidate",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Oggetto/regalo condizionale; verificare E18 e non duplicare con loot."
+  },
+  {
+    "id": "PalletTown_ProfessorOaksLab:background:0",
+    "locationId": "PalletTown_ProfessorOaksLab",
+    "mapId": "map:PalletTown_ProfessorOaksLab",
+    "position": {
+      "x": 0.19230769,
+      "y": 0.10714286
+    },
+    "sourceTile": [
+      2,
+      1
+    ],
+    "sourceEvent": "PalletTown_ProfessorOaksLab_EventScript_Computer",
+    "conditionRef": null,
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "sourceType": "sign",
+    "itemRef": null,
+    "poiId": "PalletTown_ProfessorOaksLab:background:0",
+    "categoryCandidate": "Terminale",
+    "interactionKind": "terminal",
+    "active": false,
+    "requiresMasterApproval": true
+  },
+  {
+    "id": "PalletTown_ProfessorOaksLab:background:1",
+    "locationId": "PalletTown_ProfessorOaksLab",
+    "mapId": "map:PalletTown_ProfessorOaksLab",
+    "position": {
+      "x": 0.26923077,
+      "y": 0.10714286
+    },
+    "sourceTile": [
+      3,
+      1
+    ],
+    "sourceEvent": "PalletTown_ProfessorOaksLab_EventScript_Computer",
+    "conditionRef": null,
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "sourceType": "sign",
+    "itemRef": null,
+    "poiId": "PalletTown_ProfessorOaksLab:background:1",
+    "categoryCandidate": "Terminale",
+    "interactionKind": "terminal",
+    "active": false,
+    "requiresMasterApproval": true
+  },
+  {
+    "id": "ViridianCity_PokemonCenter_1F:service:healing",
+    "locationId": "ViridianCity_PokemonCenter_1F",
+    "mapId": "map:ViridianCity_PokemonCenter_1F",
+    "position": null,
+    "categoryCandidate": "Altro",
+    "name": "Servizio cure",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "note": "Master applies existing Pokérole rules; no automatic heal.",
+    "interactionKind": "healing_service",
+    "active": false,
+    "requiresMasterApproval": true,
+    "importAsIndependentEntity": false,
+    "notes": "Servizio sanitario, non macchina autonoma: risoluzione manuale Master."
+  },
+  {
+    "id": "PewterCity_PokemonCenter_1F:service:healing",
+    "locationId": "PewterCity_PokemonCenter_1F",
+    "mapId": "map:PewterCity_PokemonCenter_1F",
+    "position": null,
+    "categoryCandidate": "Altro",
+    "name": "Servizio cure",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "note": "Master applies existing Pokérole rules; no automatic heal.",
+    "interactionKind": "healing_service",
+    "active": false,
+    "requiresMasterApproval": true,
+    "importAsIndependentEntity": false,
+    "notes": "Servizio sanitario, non macchina autonoma: risoluzione manuale Master."
+  },
+  {
+    "id": "CeruleanCity_PokemonCenter_1F:service:healing",
+    "locationId": "CeruleanCity_PokemonCenter_1F",
+    "mapId": "map:CeruleanCity_PokemonCenter_1F",
+    "position": null,
+    "categoryCandidate": "Altro",
+    "name": "Servizio cure",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "note": "Master applies existing Pokérole rules; no automatic heal.",
+    "interactionKind": "healing_service",
+    "active": false,
+    "requiresMasterApproval": true,
+    "importAsIndependentEntity": false,
+    "notes": "Servizio sanitario, non macchina autonoma: risoluzione manuale Master."
+  },
+  {
+    "id": "LavenderTown_PokemonCenter_1F:service:healing",
+    "locationId": "LavenderTown_PokemonCenter_1F",
+    "mapId": "map:LavenderTown_PokemonCenter_1F",
+    "position": null,
+    "categoryCandidate": "Altro",
+    "name": "Servizio cure",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "note": "Master applies existing Pokérole rules; no automatic heal.",
+    "interactionKind": "healing_service",
+    "active": false,
+    "requiresMasterApproval": true,
+    "importAsIndependentEntity": false,
+    "notes": "Servizio sanitario, non macchina autonoma: risoluzione manuale Master."
+  },
+  {
+    "id": "VermilionCity_PokemonCenter_1F:service:healing",
+    "locationId": "VermilionCity_PokemonCenter_1F",
+    "mapId": "map:VermilionCity_PokemonCenter_1F",
+    "position": null,
+    "categoryCandidate": "Altro",
+    "name": "Servizio cure",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "note": "Master applies existing Pokérole rules; no automatic heal.",
+    "interactionKind": "healing_service",
+    "active": false,
+    "requiresMasterApproval": true,
+    "importAsIndependentEntity": false,
+    "notes": "Servizio sanitario, non macchina autonoma: risoluzione manuale Master."
+  },
+  {
+    "id": "CeladonCity_DepartmentStore_Roof:background:1",
+    "locationId": "CeladonCity_DepartmentStore_Roof",
+    "mapId": "map:CeladonCity_DepartmentStore_Roof",
+    "position": {
+      "x": 0.55263158,
+      "y": 0.25
+    },
+    "sourceTile": [
+      10,
+      3
+    ],
+    "sourceEvent": "CeladonCity_DepartmentStore_Roof_EventScript_VendingMachine",
+    "conditionRef": null,
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "sourceType": "sign",
+    "itemRef": null,
+    "poiId": "CeladonCity_DepartmentStore_Roof:background:1",
+    "categoryCandidate": "Macchinario",
+    "interactionKind": "vending_machine",
+    "active": false,
+    "requiresMasterApproval": true
+  },
+  {
+    "id": "CeladonCity_DepartmentStore_Roof:background:2",
+    "locationId": "CeladonCity_DepartmentStore_Roof",
+    "mapId": "map:CeladonCity_DepartmentStore_Roof",
+    "position": {
+      "x": 0.60526316,
+      "y": 0.25
+    },
+    "sourceTile": [
+      11,
+      3
+    ],
+    "sourceEvent": "CeladonCity_DepartmentStore_Roof_EventScript_VendingMachine",
+    "conditionRef": null,
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "sourceType": "sign",
+    "itemRef": null,
+    "poiId": "CeladonCity_DepartmentStore_Roof:background:2",
+    "categoryCandidate": "Macchinario",
+    "interactionKind": "vending_machine",
+    "active": false,
+    "requiresMasterApproval": true
+  },
+  {
+    "id": "CeladonCity_DepartmentStore_Roof:background:3",
+    "locationId": "CeladonCity_DepartmentStore_Roof",
+    "mapId": "map:CeladonCity_DepartmentStore_Roof",
+    "position": {
+      "x": 0.65789474,
+      "y": 0.25
+    },
+    "sourceTile": [
+      12,
+      3
+    ],
+    "sourceEvent": "CeladonCity_DepartmentStore_Roof_EventScript_VendingMachine",
+    "conditionRef": null,
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "sourceType": "sign",
+    "itemRef": null,
+    "poiId": "CeladonCity_DepartmentStore_Roof:background:3",
+    "categoryCandidate": "Macchinario",
+    "interactionKind": "vending_machine",
+    "active": false,
+    "requiresMasterApproval": true
+  },
+  {
+    "id": "CeladonCity_DepartmentStore_Elevator:background:0",
+    "locationId": "CeladonCity_DepartmentStore_Elevator",
+    "mapId": "map:CeladonCity_DepartmentStore_Elevator",
+    "position": {
+      "x": 0.1,
+      "y": 0.35714286
+    },
+    "sourceTile": [
+      0,
+      2
+    ],
+    "sourceEvent": "CeladonCity_DepartmentStore_Elevator_EventScript_FloorSelect",
+    "conditionRef": null,
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "sourceType": "sign",
+    "itemRef": null,
+    "poiId": "CeladonCity_DepartmentStore_Elevator:background:0",
+    "categoryCandidate": "Macchinario",
+    "interactionKind": "elevator_control",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Riferimento a topology_review; non creare collegamenti automatici.",
+    "topologyLocationId": "CeladonCity_DepartmentStore_Elevator"
+  },
+  {
+    "id": "CeladonCity_DepartmentStore_Elevator:background:1",
+    "locationId": "CeladonCity_DepartmentStore_Elevator",
+    "mapId": "map:CeladonCity_DepartmentStore_Elevator",
+    "position": {
+      "x": 0.9,
+      "y": 0.21428571
+    },
+    "sourceTile": [
+      4,
+      1
+    ],
+    "sourceEvent": "CeladonCity_DepartmentStore_Elevator_EventScript_FloorSelect",
+    "conditionRef": null,
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "sourceType": "sign",
+    "itemRef": null,
+    "poiId": "CeladonCity_DepartmentStore_Elevator:background:1",
+    "categoryCandidate": "Macchinario",
+    "interactionKind": "elevator_control",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Riferimento a topology_review; non creare collegamenti automatici.",
+    "topologyLocationId": "CeladonCity_DepartmentStore_Elevator"
+  },
+  {
+    "id": "CeladonCity_Condominiums_3F:background:1",
+    "locationId": "CeladonCity_Condominiums_3F",
+    "mapId": "map:CeladonCity_Condominiums_3F",
+    "position": {
+      "x": 0.1,
+      "y": 0.475
+    },
+    "sourceTile": [
+      1,
+      9
+    ],
+    "sourceEvent": "CeladonCity_Condominiums_3F_EventScript_Computer1",
+    "conditionRef": null,
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "sourceType": "sign",
+    "itemRef": null,
+    "poiId": "CeladonCity_Condominiums_3F:background:1",
+    "categoryCandidate": "Terminale",
+    "interactionKind": "terminal",
+    "active": false,
+    "requiresMasterApproval": true
+  },
+  {
+    "id": "CeladonCity_Condominiums_3F:background:2",
+    "locationId": "CeladonCity_Condominiums_3F",
+    "mapId": "map:CeladonCity_Condominiums_3F",
+    "position": {
+      "x": 0.36666667,
+      "y": 0.475
+    },
+    "sourceTile": [
+      5,
+      9
+    ],
+    "sourceEvent": "CeladonCity_Condominiums_3F_EventScript_Computer2",
+    "conditionRef": null,
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "sourceType": "sign",
+    "itemRef": null,
+    "poiId": "CeladonCity_Condominiums_3F:background:2",
+    "categoryCandidate": "Terminale",
+    "interactionKind": "terminal",
+    "active": false,
+    "requiresMasterApproval": true
+  },
+  {
+    "id": "CeladonCity_Condominiums_3F:background:3",
+    "locationId": "CeladonCity_Condominiums_3F",
+    "mapId": "map:CeladonCity_Condominiums_3F",
+    "position": {
+      "x": 0.1,
+      "y": 0.625
+    },
+    "sourceTile": [
+      1,
+      12
+    ],
+    "sourceEvent": "CeladonCity_Condominiums_3F_EventScript_Computer3",
+    "conditionRef": null,
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "sourceType": "sign",
+    "itemRef": null,
+    "poiId": "CeladonCity_Condominiums_3F:background:3",
+    "categoryCandidate": "Terminale",
+    "interactionKind": "terminal",
+    "active": false,
+    "requiresMasterApproval": true
+  },
+  {
+    "id": "CeladonCity_Condominiums_3F:background:5",
+    "locationId": "CeladonCity_Condominiums_3F",
+    "mapId": "map:CeladonCity_Condominiums_3F",
+    "position": {
+      "x": 0.03333333,
+      "y": 0.625
+    },
+    "sourceTile": [
+      0,
+      12
+    ],
+    "sourceEvent": "CeladonCity_Condominiums_3F_EventScript_Computer3",
+    "conditionRef": null,
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "sourceType": "sign",
+    "itemRef": null,
+    "poiId": "CeladonCity_Condominiums_3F:background:5",
+    "categoryCandidate": "Terminale",
+    "interactionKind": "terminal",
+    "active": false,
+    "requiresMasterApproval": true
+  },
+  {
+    "id": "CeladonCity_Condominiums_3F:background:6",
+    "locationId": "CeladonCity_Condominiums_3F",
+    "mapId": "map:CeladonCity_Condominiums_3F",
+    "position": {
+      "x": 0.03333333,
+      "y": 0.475
+    },
+    "sourceTile": [
+      0,
+      9
+    ],
+    "sourceEvent": "CeladonCity_Condominiums_3F_EventScript_Computer1",
+    "conditionRef": null,
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "sourceType": "sign",
+    "itemRef": null,
+    "poiId": "CeladonCity_Condominiums_3F:background:6",
+    "categoryCandidate": "Terminale",
+    "interactionKind": "terminal",
+    "active": false,
+    "requiresMasterApproval": true
+  },
+  {
+    "id": "CeladonCity_Condominiums_3F:background:7",
+    "locationId": "CeladonCity_Condominiums_3F",
+    "mapId": "map:CeladonCity_Condominiums_3F",
+    "position": {
+      "x": 0.3,
+      "y": 0.475
+    },
+    "sourceTile": [
+      4,
+      9
+    ],
+    "sourceEvent": "CeladonCity_Condominiums_3F_EventScript_Computer2",
+    "conditionRef": null,
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "sourceType": "sign",
+    "itemRef": null,
+    "poiId": "CeladonCity_Condominiums_3F:background:7",
+    "categoryCandidate": "Terminale",
+    "interactionKind": "terminal",
+    "active": false,
+    "requiresMasterApproval": true
+  },
+  {
+    "id": "CeladonCity_PokemonCenter_1F:service:healing",
+    "locationId": "CeladonCity_PokemonCenter_1F",
+    "mapId": "map:CeladonCity_PokemonCenter_1F",
+    "position": null,
+    "categoryCandidate": "Altro",
+    "name": "Servizio cure",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "note": "Master applies existing Pokérole rules; no automatic heal.",
+    "interactionKind": "healing_service",
+    "active": false,
+    "requiresMasterApproval": true,
+    "importAsIndependentEntity": false,
+    "notes": "Servizio sanitario, non macchina autonoma: risoluzione manuale Master."
+  },
+  {
+    "id": "CeladonCity_GameCorner:background:12",
+    "locationId": "CeladonCity_GameCorner",
+    "mapId": "map:CeladonCity_GameCorner",
+    "position": {
+      "x": 0.02777778,
+      "y": 0.5
+    },
+    "sourceTile": [
+      0,
+      7
+    ],
+    "sourceEvent": "CeladonCity_GameCorner_EventScript_SlotMachine0",
+    "conditionRef": null,
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "sourceType": "sign",
+    "itemRef": null,
+    "poiId": "CeladonCity_GameCorner:background:12",
+    "categoryCandidate": "Macchinario",
+    "interactionKind": "slot_machine",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Interazione narrativa; nessuna meccanica di gioco d'azzardo automatica."
+  },
+  {
+    "id": "CeladonCity_GameCorner:background:13",
+    "locationId": "CeladonCity_GameCorner",
+    "mapId": "map:CeladonCity_GameCorner",
+    "position": {
+      "x": 0.02777778,
+      "y": 0.63333333
+    },
+    "sourceTile": [
+      0,
+      9
+    ],
+    "sourceEvent": "CeladonCity_GameCorner_EventScript_SlotMachine1",
+    "conditionRef": null,
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "sourceType": "sign",
+    "itemRef": null,
+    "poiId": "CeladonCity_GameCorner:background:13",
+    "categoryCandidate": "Macchinario",
+    "interactionKind": "slot_machine",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Interazione narrativa; nessuna meccanica di gioco d'azzardo automatica."
+  },
+  {
+    "id": "CeladonCity_GameCorner:background:14",
+    "locationId": "CeladonCity_GameCorner",
+    "mapId": "map:CeladonCity_GameCorner",
+    "position": {
+      "x": 0.02777778,
+      "y": 0.7
+    },
+    "sourceTile": [
+      0,
+      10
+    ],
+    "sourceEvent": "CeladonCity_GameCorner_EventScript_SlotMachine2",
+    "conditionRef": null,
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "sourceType": "sign",
+    "itemRef": null,
+    "poiId": "CeladonCity_GameCorner:background:14",
+    "categoryCandidate": "Macchinario",
+    "interactionKind": "slot_machine",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Interazione narrativa; nessuna meccanica di gioco d'azzardo automatica."
+  },
+  {
+    "id": "CeladonCity_GameCorner:background:15",
+    "locationId": "CeladonCity_GameCorner",
+    "mapId": "map:CeladonCity_GameCorner",
+    "position": {
+      "x": 0.30555556,
+      "y": 0.43333333
+    },
+    "sourceTile": [
+      5,
+      6
+    ],
+    "sourceEvent": "CeladonCity_GameCorner_EventScript_SlotMachine3",
+    "conditionRef": null,
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "sourceType": "sign",
+    "itemRef": null,
+    "poiId": "CeladonCity_GameCorner:background:15",
+    "categoryCandidate": "Macchinario",
+    "interactionKind": "slot_machine",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Interazione narrativa; nessuna meccanica di gioco d'azzardo automatica."
+  },
+  {
+    "id": "CeladonCity_GameCorner:background:16",
+    "locationId": "CeladonCity_GameCorner",
+    "mapId": "map:CeladonCity_GameCorner",
+    "position": {
+      "x": 0.30555556,
+      "y": 0.56666667
+    },
+    "sourceTile": [
+      5,
+      8
+    ],
+    "sourceEvent": "CeladonCity_GameCorner_EventScript_UnusableSlotMachine1",
+    "conditionRef": null,
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "sourceType": "sign",
+    "itemRef": null,
+    "poiId": "CeladonCity_GameCorner:background:16",
+    "categoryCandidate": "Macchinario",
+    "interactionKind": "slot_machine",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Interazione narrativa; nessuna meccanica di gioco d'azzardo automatica."
+  },
+  {
+    "id": "CeladonCity_GameCorner:background:17",
+    "locationId": "CeladonCity_GameCorner",
+    "mapId": "map:CeladonCity_GameCorner",
+    "position": {
+      "x": 0.30555556,
+      "y": 0.63333333
+    },
+    "sourceTile": [
+      5,
+      9
+    ],
+    "sourceEvent": "CeladonCity_GameCorner_EventScript_SlotMachine5",
+    "conditionRef": null,
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "sourceType": "sign",
+    "itemRef": null,
+    "poiId": "CeladonCity_GameCorner:background:17",
+    "categoryCandidate": "Macchinario",
+    "interactionKind": "slot_machine",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Interazione narrativa; nessuna meccanica di gioco d'azzardo automatica."
+  },
+  {
+    "id": "CeladonCity_GameCorner:background:18",
+    "locationId": "CeladonCity_GameCorner",
+    "mapId": "map:CeladonCity_GameCorner",
+    "position": {
+      "x": 0.30555556,
+      "y": 0.7
+    },
+    "sourceTile": [
+      5,
+      10
+    ],
+    "sourceEvent": "CeladonCity_GameCorner_EventScript_SlotMachine6",
+    "conditionRef": null,
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "sourceType": "sign",
+    "itemRef": null,
+    "poiId": "CeladonCity_GameCorner:background:18",
+    "categoryCandidate": "Macchinario",
+    "interactionKind": "slot_machine",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Interazione narrativa; nessuna meccanica di gioco d'azzardo automatica."
+  },
+  {
+    "id": "CeladonCity_GameCorner:background:19",
+    "locationId": "CeladonCity_GameCorner",
+    "mapId": "map:CeladonCity_GameCorner",
+    "position": {
+      "x": 0.36111111,
+      "y": 0.43333333
+    },
+    "sourceTile": [
+      6,
+      6
+    ],
+    "sourceEvent": "CeladonCity_GameCorner_EventScript_SlotMachine7",
+    "conditionRef": null,
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "sourceType": "sign",
+    "itemRef": null,
+    "poiId": "CeladonCity_GameCorner:background:19",
+    "categoryCandidate": "Macchinario",
+    "interactionKind": "slot_machine",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Interazione narrativa; nessuna meccanica di gioco d'azzardo automatica."
+  },
+  {
+    "id": "CeladonCity_GameCorner:background:20",
+    "locationId": "CeladonCity_GameCorner",
+    "mapId": "map:CeladonCity_GameCorner",
+    "position": {
+      "x": 0.36111111,
+      "y": 0.5
+    },
+    "sourceTile": [
+      6,
+      7
+    ],
+    "sourceEvent": "CeladonCity_GameCorner_EventScript_SlotMachine8",
+    "conditionRef": null,
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "sourceType": "sign",
+    "itemRef": null,
+    "poiId": "CeladonCity_GameCorner:background:20",
+    "categoryCandidate": "Macchinario",
+    "interactionKind": "slot_machine",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Interazione narrativa; nessuna meccanica di gioco d'azzardo automatica."
+  },
+  {
+    "id": "CeladonCity_GameCorner:background:21",
+    "locationId": "CeladonCity_GameCorner",
+    "mapId": "map:CeladonCity_GameCorner",
+    "position": {
+      "x": 0.36111111,
+      "y": 0.63333333
+    },
+    "sourceTile": [
+      6,
+      9
+    ],
+    "sourceEvent": "CeladonCity_GameCorner_EventScript_SlotMachine9",
+    "conditionRef": null,
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "sourceType": "sign",
+    "itemRef": null,
+    "poiId": "CeladonCity_GameCorner:background:21",
+    "categoryCandidate": "Macchinario",
+    "interactionKind": "slot_machine",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Interazione narrativa; nessuna meccanica di gioco d'azzardo automatica."
+  },
+  {
+    "id": "CeladonCity_GameCorner:background:22",
+    "locationId": "CeladonCity_GameCorner",
+    "mapId": "map:CeladonCity_GameCorner",
+    "position": {
+      "x": 0.63888889,
+      "y": 0.43333333
+    },
+    "sourceTile": [
+      11,
+      6
+    ],
+    "sourceEvent": "CeladonCity_GameCorner_EventScript_SlotMachine10",
+    "conditionRef": null,
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "sourceType": "sign",
+    "itemRef": null,
+    "poiId": "CeladonCity_GameCorner:background:22",
+    "categoryCandidate": "Macchinario",
+    "interactionKind": "slot_machine",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Interazione narrativa; nessuna meccanica di gioco d'azzardo automatica."
+  },
+  {
+    "id": "CeladonCity_GameCorner:background:23",
+    "locationId": "CeladonCity_GameCorner",
+    "mapId": "map:CeladonCity_GameCorner",
+    "position": {
+      "x": 0.63888889,
+      "y": 0.5
+    },
+    "sourceTile": [
+      11,
+      7
+    ],
+    "sourceEvent": "CeladonCity_GameCorner_EventScript_SlotMachine11",
+    "conditionRef": null,
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "sourceType": "sign",
+    "itemRef": null,
+    "poiId": "CeladonCity_GameCorner:background:23",
+    "categoryCandidate": "Macchinario",
+    "interactionKind": "slot_machine",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Interazione narrativa; nessuna meccanica di gioco d'azzardo automatica."
+  },
+  {
+    "id": "CeladonCity_GameCorner:background:24",
+    "locationId": "CeladonCity_GameCorner",
+    "mapId": "map:CeladonCity_GameCorner",
+    "position": {
+      "x": 0.63888889,
+      "y": 0.56666667
+    },
+    "sourceTile": [
+      11,
+      8
+    ],
+    "sourceEvent": "CeladonCity_GameCorner_EventScript_SlotMachine12",
+    "conditionRef": null,
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "sourceType": "sign",
+    "itemRef": null,
+    "poiId": "CeladonCity_GameCorner:background:24",
+    "categoryCandidate": "Macchinario",
+    "interactionKind": "slot_machine",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Interazione narrativa; nessuna meccanica di gioco d'azzardo automatica."
+  },
+  {
+    "id": "CeladonCity_GameCorner:background:25",
+    "locationId": "CeladonCity_GameCorner",
+    "mapId": "map:CeladonCity_GameCorner",
+    "position": {
+      "x": 0.63888889,
+      "y": 0.7
+    },
+    "sourceTile": [
+      11,
+      10
+    ],
+    "sourceEvent": "CeladonCity_GameCorner_EventScript_SlotMachine13",
+    "conditionRef": null,
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "sourceType": "sign",
+    "itemRef": null,
+    "poiId": "CeladonCity_GameCorner:background:25",
+    "categoryCandidate": "Macchinario",
+    "interactionKind": "slot_machine",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Interazione narrativa; nessuna meccanica di gioco d'azzardo automatica."
+  },
+  {
+    "id": "CeladonCity_GameCorner:background:26",
+    "locationId": "CeladonCity_GameCorner",
+    "mapId": "map:CeladonCity_GameCorner",
+    "position": {
+      "x": 0.69444444,
+      "y": 0.43333333
+    },
+    "sourceTile": [
+      12,
+      6
+    ],
+    "sourceEvent": "CeladonCity_GameCorner_EventScript_SlotMachine14",
+    "conditionRef": null,
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "sourceType": "sign",
+    "itemRef": null,
+    "poiId": "CeladonCity_GameCorner:background:26",
+    "categoryCandidate": "Macchinario",
+    "interactionKind": "slot_machine",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Interazione narrativa; nessuna meccanica di gioco d'azzardo automatica."
+  },
+  {
+    "id": "CeladonCity_GameCorner:background:27",
+    "locationId": "CeladonCity_GameCorner",
+    "mapId": "map:CeladonCity_GameCorner",
+    "position": {
+      "x": 0.69444444,
+      "y": 0.56666667
+    },
+    "sourceTile": [
+      12,
+      8
+    ],
+    "sourceEvent": "CeladonCity_GameCorner_EventScript_UnusableSlotMachine2",
+    "conditionRef": null,
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "sourceType": "sign",
+    "itemRef": null,
+    "poiId": "CeladonCity_GameCorner:background:27",
+    "categoryCandidate": "Macchinario",
+    "interactionKind": "slot_machine",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Interazione narrativa; nessuna meccanica di gioco d'azzardo automatica."
+  },
+  {
+    "id": "CeladonCity_GameCorner:background:28",
+    "locationId": "CeladonCity_GameCorner",
+    "mapId": "map:CeladonCity_GameCorner",
+    "position": {
+      "x": 0.69444444,
+      "y": 0.63333333
+    },
+    "sourceTile": [
+      12,
+      9
+    ],
+    "sourceEvent": "CeladonCity_GameCorner_EventScript_SlotMachine16",
+    "conditionRef": null,
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "sourceType": "sign",
+    "itemRef": null,
+    "poiId": "CeladonCity_GameCorner:background:28",
+    "categoryCandidate": "Macchinario",
+    "interactionKind": "slot_machine",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Interazione narrativa; nessuna meccanica di gioco d'azzardo automatica."
+  },
+  {
+    "id": "CeladonCity_GameCorner:background:29",
+    "locationId": "CeladonCity_GameCorner",
+    "mapId": "map:CeladonCity_GameCorner",
+    "position": {
+      "x": 0.69444444,
+      "y": 0.7
+    },
+    "sourceTile": [
+      12,
+      10
+    ],
+    "sourceEvent": "CeladonCity_GameCorner_EventScript_SlotMachine17",
+    "conditionRef": null,
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "sourceType": "sign",
+    "itemRef": null,
+    "poiId": "CeladonCity_GameCorner:background:29",
+    "categoryCandidate": "Macchinario",
+    "interactionKind": "slot_machine",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Interazione narrativa; nessuna meccanica di gioco d'azzardo automatica."
+  },
+  {
+    "id": "CeladonCity_GameCorner:background:30",
+    "locationId": "CeladonCity_GameCorner",
+    "mapId": "map:CeladonCity_GameCorner",
+    "position": {
+      "x": 0.97222222,
+      "y": 0.43333333
+    },
+    "sourceTile": [
+      17,
+      6
+    ],
+    "sourceEvent": "CeladonCity_GameCorner_EventScript_UnusableSlotMachine3",
+    "conditionRef": null,
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "sourceType": "sign",
+    "itemRef": null,
+    "poiId": "CeladonCity_GameCorner:background:30",
+    "categoryCandidate": "Macchinario",
+    "interactionKind": "slot_machine",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Interazione narrativa; nessuna meccanica di gioco d'azzardo automatica."
+  },
+  {
+    "id": "CeladonCity_GameCorner:background:31",
+    "locationId": "CeladonCity_GameCorner",
+    "mapId": "map:CeladonCity_GameCorner",
+    "position": {
+      "x": 0.97222222,
+      "y": 0.5
+    },
+    "sourceTile": [
+      17,
+      7
+    ],
+    "sourceEvent": "CeladonCity_GameCorner_EventScript_SlotMachine19",
+    "conditionRef": null,
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "sourceType": "sign",
+    "itemRef": null,
+    "poiId": "CeladonCity_GameCorner:background:31",
+    "categoryCandidate": "Macchinario",
+    "interactionKind": "slot_machine",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Interazione narrativa; nessuna meccanica di gioco d'azzardo automatica."
+  },
+  {
+    "id": "CeladonCity_GameCorner:background:32",
+    "locationId": "CeladonCity_GameCorner",
+    "mapId": "map:CeladonCity_GameCorner",
+    "position": {
+      "x": 0.97222222,
+      "y": 0.56666667
+    },
+    "sourceTile": [
+      17,
+      8
+    ],
+    "sourceEvent": "CeladonCity_GameCorner_EventScript_SlotMachine20",
+    "conditionRef": null,
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "sourceType": "sign",
+    "itemRef": null,
+    "poiId": "CeladonCity_GameCorner:background:32",
+    "categoryCandidate": "Macchinario",
+    "interactionKind": "slot_machine",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Interazione narrativa; nessuna meccanica di gioco d'azzardo automatica."
+  },
+  {
+    "id": "CeladonCity_GameCorner:background:33",
+    "locationId": "CeladonCity_GameCorner",
+    "mapId": "map:CeladonCity_GameCorner",
+    "position": {
+      "x": 0.97222222,
+      "y": 0.63333333
+    },
+    "sourceTile": [
+      17,
+      9
+    ],
+    "sourceEvent": "CeladonCity_GameCorner_EventScript_SlotMachine21",
+    "conditionRef": null,
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "sourceType": "sign",
+    "itemRef": null,
+    "poiId": "CeladonCity_GameCorner:background:33",
+    "categoryCandidate": "Macchinario",
+    "interactionKind": "slot_machine",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Interazione narrativa; nessuna meccanica di gioco d'azzardo automatica."
+  },
+  {
+    "id": "FuchsiaCity_PokemonCenter_1F:service:healing",
+    "locationId": "FuchsiaCity_PokemonCenter_1F",
+    "mapId": "map:FuchsiaCity_PokemonCenter_1F",
+    "position": null,
+    "categoryCandidate": "Altro",
+    "name": "Servizio cure",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "note": "Master applies existing Pokérole rules; no automatic heal.",
+    "interactionKind": "healing_service",
+    "active": false,
+    "requiresMasterApproval": true,
+    "importAsIndependentEntity": false,
+    "notes": "Servizio sanitario, non macchina autonoma: risoluzione manuale Master."
+  },
+  {
+    "id": "CinnabarIsland_PokemonLab_ResearchRoom:background:1",
+    "locationId": "CinnabarIsland_PokemonLab_ResearchRoom",
+    "mapId": "map:CinnabarIsland_PokemonLab_ResearchRoom",
+    "position": {
+      "x": 0.23333333,
+      "y": 0.13636364
+    },
+    "sourceTile": [
+      3,
+      1
+    ],
+    "sourceEvent": "CinnabarIsland_PokemonLab_ResearchRoom_EventScript_Computer",
+    "conditionRef": null,
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "sourceType": "sign",
+    "itemRef": null,
+    "poiId": "CinnabarIsland_PokemonLab_ResearchRoom:background:1",
+    "categoryCandidate": "Terminale",
+    "interactionKind": "terminal",
+    "active": false,
+    "requiresMasterApproval": true
+  },
+  {
+    "id": "CinnabarIsland_PokemonCenter_1F:service:healing",
+    "locationId": "CinnabarIsland_PokemonCenter_1F",
+    "mapId": "map:CinnabarIsland_PokemonCenter_1F",
+    "position": null,
+    "categoryCandidate": "Altro",
+    "name": "Servizio cure",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "note": "Master applies existing Pokérole rules; no automatic heal.",
+    "interactionKind": "healing_service",
+    "active": false,
+    "requiresMasterApproval": true,
+    "importAsIndependentEntity": false,
+    "notes": "Servizio sanitario, non macchina autonoma: risoluzione manuale Master."
+  },
+  {
+    "id": "IndigoPlateau_PokemonCenter_1F:object:3",
+    "locationId": "IndigoPlateau_PokemonCenter_1F",
+    "mapId": "map:IndigoPlateau_PokemonCenter_1F",
+    "position": {
+      "x": 0.22,
+      "y": 0.19444444
+    },
+    "sourceTile": [
+      5,
+      3
+    ],
+    "sourceEvent": "IndigoPlateau_PokemonCenter_1F_EventScript_DoorGuard",
+    "conditionRef": "0",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_COOLTRAINER_F",
+    "localRef": "LOCALID_LEAGUE_DOOR_GUARD",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "poiId": "IndigoPlateau_PokemonCenter_1F:object:3",
+    "categoryCandidate": "Altro",
+    "interactionKind": "person_interaction",
+    "active": false,
+    "requiresMasterApproval": true,
+    "importAsIndependentEntity": false,
+    "personCandidateId": "IndigoPlateau_PokemonCenter_1F:object:3",
+    "notes": "Persona, non macchinario; gestire tramite PNG e accesso condizionale."
+  },
+  {
+    "id": "IndigoPlateau_PokemonCenter_1F:service:healing",
+    "locationId": "IndigoPlateau_PokemonCenter_1F",
+    "mapId": "map:IndigoPlateau_PokemonCenter_1F",
+    "position": null,
+    "categoryCandidate": "Altro",
+    "name": "Servizio cure",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "note": "Master applies existing Pokérole rules; no automatic heal.",
+    "interactionKind": "healing_service",
+    "active": false,
+    "requiresMasterApproval": true,
+    "importAsIndependentEntity": false,
+    "notes": "Servizio sanitario, non macchina autonoma: risoluzione manuale Master."
+  },
+  {
+    "id": "SaffronCity_CopycatsHouse_2F:background:0",
+    "locationId": "SaffronCity_CopycatsHouse_2F",
+    "mapId": "map:SaffronCity_CopycatsHouse_2F",
+    "position": {
+      "x": 0.125,
+      "y": 0.16666667
+    },
+    "sourceTile": [
+      1,
+      1
+    ],
+    "sourceEvent": "SaffronCity_CopycatsHouse_2F_EventScript_Computer",
+    "conditionRef": null,
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "sourceType": "sign",
+    "itemRef": null,
+    "poiId": "SaffronCity_CopycatsHouse_2F:background:0",
+    "categoryCandidate": "Terminale",
+    "interactionKind": "terminal",
+    "active": false,
+    "requiresMasterApproval": true
+  },
+  {
+    "id": "SaffronCity_PokemonCenter_1F:service:healing",
+    "locationId": "SaffronCity_PokemonCenter_1F",
+    "mapId": "map:SaffronCity_PokemonCenter_1F",
+    "position": null,
+    "categoryCandidate": "Altro",
+    "name": "Servizio cure",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "note": "Master applies existing Pokérole rules; no automatic heal.",
+    "interactionKind": "healing_service",
+    "active": false,
+    "requiresMasterApproval": true,
+    "importAsIndependentEntity": false,
+    "notes": "Servizio sanitario, non macchina autonoma: risoluzione manuale Master."
+  },
+  {
+    "id": "Route4_PokemonCenter_1F:service:healing",
+    "locationId": "Route4_PokemonCenter_1F",
+    "mapId": "map:Route4_PokemonCenter_1F",
+    "position": null,
+    "categoryCandidate": "Altro",
+    "name": "Servizio cure",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "note": "Master applies existing Pokérole rules; no automatic heal.",
+    "interactionKind": "healing_service",
+    "active": false,
+    "requiresMasterApproval": true,
+    "importAsIndependentEntity": false,
+    "notes": "Servizio sanitario, non macchina autonoma: risoluzione manuale Master."
+  },
+  {
+    "id": "Route10_PokemonCenter_1F:service:healing",
+    "locationId": "Route10_PokemonCenter_1F",
+    "mapId": "map:Route10_PokemonCenter_1F",
+    "position": null,
+    "categoryCandidate": "Altro",
+    "name": "Servizio cure",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "note": "Master applies existing Pokérole rules; no automatic heal.",
+    "interactionKind": "healing_service",
+    "active": false,
+    "requiresMasterApproval": true,
+    "importAsIndependentEntity": false,
+    "notes": "Servizio sanitario, non macchina autonoma: risoluzione manuale Master."
+  },
+  {
+    "id": "Route25_SeaCottage:background:0",
+    "locationId": "Route25_SeaCottage",
+    "mapId": "map:Route25_SeaCottage",
+    "position": {
+      "x": 0.3,
+      "y": 0.5
+    },
+    "sourceTile": [
+      4,
+      5
+    ],
+    "sourceEvent": "Route25_SeaCottage_EventScript_Computer",
+    "conditionRef": null,
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "sourceType": "sign",
+    "itemRef": null,
+    "poiId": "Route25_SeaCottage:background:0",
+    "categoryCandidate": "Terminale",
+    "interactionKind": "terminal",
+    "active": false,
+    "requiresMasterApproval": true
+  },
+  {
+    "id": "ViridianCity:object:1",
+    "locationId": "ViridianCity",
+    "mapId": "map:ViridianCity",
+    "position": {
+      "x": 0.23958333,
+      "y": 0.6125
+    },
+    "sourceTile": [
+      11,
+      24
+    ],
+    "sourceEvent": "EventScript_CutTree",
+    "conditionRef": "FLAG_TEMP_11",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_CUT_TREE",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_tree",
+    "automatic": false,
+    "poiId": "ViridianCity:object:1",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "ViridianCity:object:7",
+    "locationId": "ViridianCity",
+    "mapId": "map:ViridianCity",
+    "position": {
+      "x": 0.38541667,
+      "y": 0.1375
+    },
+    "sourceTile": [
+      18,
+      5
+    ],
+    "sourceEvent": "EventScript_CutTree",
+    "conditionRef": "FLAG_TEMP_12",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_CUT_TREE",
+    "localRef": "LOCALID_VIRIDIAN_BORDER_TREE",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_tree",
+    "automatic": false,
+    "poiId": "ViridianCity:object:7",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "PewterCity:object:5",
+    "locationId": "PewterCity",
+    "mapId": "map:PewterCity",
+    "position": {
+      "x": 0.63541667,
+      "y": 0.1375
+    },
+    "sourceTile": [
+      30,
+      5
+    ],
+    "sourceEvent": "EventScript_CutTree",
+    "conditionRef": "FLAG_TEMP_12",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_CUT_TREE",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_tree",
+    "automatic": false,
+    "poiId": "PewterCity:object:5",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "CeruleanCity:object:8",
+    "locationId": "CeruleanCity",
+    "mapId": "map:CeruleanCity",
+    "position": {
+      "x": 0.55208333,
+      "y": 0.8125
+    },
+    "sourceTile": [
+      26,
+      32
+    ],
+    "sourceEvent": "EventScript_CutTree",
+    "conditionRef": "FLAG_TEMP_13",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_CUT_TREE",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_tree",
+    "automatic": false,
+    "poiId": "CeruleanCity:object:8",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "VermilionCity:object:6",
+    "locationId": "VermilionCity",
+    "mapId": "map:VermilionCity",
+    "position": {
+      "x": 0.40625,
+      "y": 0.6125
+    },
+    "sourceTile": [
+      19,
+      24
+    ],
+    "sourceEvent": "EventScript_CutTree",
+    "conditionRef": "FLAG_TEMP_12",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_CUT_TREE",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_tree",
+    "automatic": false,
+    "poiId": "VermilionCity:object:6",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "CeladonCity:object:9",
+    "locationId": "CeladonCity",
+    "mapId": "map:CeladonCity",
+    "position": {
+      "x": 0.875,
+      "y": 0.5625
+    },
+    "sourceTile": [
+      52,
+      22
+    ],
+    "sourceEvent": "EventScript_CutTree",
+    "conditionRef": "FLAG_TEMP_14",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_CUT_TREE",
+    "localRef": "LOCALID_CELADON_BORDER_TREE",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_tree",
+    "automatic": false,
+    "poiId": "CeladonCity:object:9",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "CeladonCity:object:10",
+    "locationId": "CeladonCity",
+    "mapId": "map:CeladonCity",
+    "position": {
+      "x": 0.675,
+      "y": 0.8875
+    },
+    "sourceTile": [
+      40,
+      35
+    ],
+    "sourceEvent": "EventScript_CutTree",
+    "conditionRef": "FLAG_TEMP_13",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_CUT_TREE",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_tree",
+    "automatic": false,
+    "poiId": "CeladonCity:object:10",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "FuchsiaCity:object:10",
+    "locationId": "FuchsiaCity",
+    "mapId": "map:FuchsiaCity",
+    "position": {
+      "x": 0.63541667,
+      "y": 0.2625
+    },
+    "sourceTile": [
+      30,
+      10
+    ],
+    "sourceEvent": "EventScript_CutTree",
+    "conditionRef": "FLAG_TEMP_12",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_CUT_TREE",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_tree",
+    "automatic": false,
+    "poiId": "FuchsiaCity:object:10",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "FuchsiaCity:object:11",
+    "locationId": "FuchsiaCity",
+    "mapId": "map:FuchsiaCity",
+    "position": {
+      "x": 0.44791667,
+      "y": 0.3375
+    },
+    "sourceTile": [
+      21,
+      13
+    ],
+    "sourceEvent": "EventScript_CutTree",
+    "conditionRef": "FLAG_TEMP_13",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_CUT_TREE",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_tree",
+    "automatic": false,
+    "poiId": "FuchsiaCity:object:11",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "FuchsiaCity:object:12",
+    "locationId": "FuchsiaCity",
+    "mapId": "map:FuchsiaCity",
+    "position": {
+      "x": 0.67708333,
+      "y": 0.4125
+    },
+    "sourceTile": [
+      32,
+      16
+    ],
+    "sourceEvent": "EventScript_CutTree",
+    "conditionRef": "FLAG_TEMP_14",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_CUT_TREE",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_tree",
+    "automatic": false,
+    "poiId": "FuchsiaCity:object:12",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "FuchsiaCity:object:13",
+    "locationId": "FuchsiaCity",
+    "mapId": "map:FuchsiaCity",
+    "position": {
+      "x": 0.51041667,
+      "y": 0.5625
+    },
+    "sourceTile": [
+      24,
+      22
+    ],
+    "sourceEvent": "EventScript_CutTree",
+    "conditionRef": "FLAG_TEMP_15",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_CUT_TREE",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_tree",
+    "automatic": false,
+    "poiId": "FuchsiaCity:object:13",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "Route2:object:0",
+    "locationId": "Route2",
+    "mapId": "map:Route2",
+    "position": {
+      "x": 0.6875,
+      "y": 0.78125
+    },
+    "sourceTile": [
+      16,
+      62
+    ],
+    "sourceEvent": "EventScript_CutTree",
+    "conditionRef": "FLAG_TEMP_14",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_CUT_TREE",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_tree",
+    "automatic": false,
+    "poiId": "Route2:object:0",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "Route2:object:1",
+    "locationId": "Route2",
+    "mapId": "map:Route2",
+    "position": {
+      "x": 0.64583333,
+      "y": 0.86875
+    },
+    "sourceTile": [
+      15,
+      69
+    ],
+    "sourceEvent": "EventScript_CutTree",
+    "conditionRef": "FLAG_TEMP_13",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_CUT_TREE",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_tree",
+    "automatic": false,
+    "poiId": "Route2:object:1",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "Route2:object:2",
+    "locationId": "Route2",
+    "mapId": "map:Route2",
+    "position": {
+      "x": 0.47916667,
+      "y": 0.16875
+    },
+    "sourceTile": [
+      11,
+      13
+    ],
+    "sourceEvent": "EventScript_CutTree",
+    "conditionRef": "FLAG_TEMP_15",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_CUT_TREE",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_tree",
+    "automatic": false,
+    "poiId": "Route2:object:2",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "Route2:object:3",
+    "locationId": "Route2",
+    "mapId": "map:Route2",
+    "position": {
+      "x": 0.77083333,
+      "y": 0.33125
+    },
+    "sourceTile": [
+      18,
+      26
+    ],
+    "sourceEvent": "EventScript_CutTree",
+    "conditionRef": "FLAG_TEMP_16",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_CUT_TREE",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_tree",
+    "automatic": false,
+    "poiId": "Route2:object:3",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "Route8:object:9",
+    "locationId": "Route8",
+    "mapId": "map:Route8",
+    "position": {
+      "x": 0.46527778,
+      "y": 0.775
+    },
+    "sourceTile": [
+      33,
+      15
+    ],
+    "sourceEvent": "EventScript_CutTree",
+    "conditionRef": "FLAG_TEMP_12",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_CUT_TREE",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_tree",
+    "automatic": false,
+    "poiId": "Route8:object:9",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "Route8:object:10",
+    "locationId": "Route8",
+    "mapId": "map:Route8",
+    "position": {
+      "x": 0.65972222,
+      "y": 0.625
+    },
+    "sourceTile": [
+      47,
+      12
+    ],
+    "sourceEvent": "EventScript_CutTree",
+    "conditionRef": "FLAG_TEMP_13",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_CUT_TREE",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_tree",
+    "automatic": false,
+    "poiId": "Route8:object:10",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "Route9:object:9",
+    "locationId": "Route9",
+    "mapId": "map:Route9",
+    "position": {
+      "x": 0.03472222,
+      "y": 0.425
+    },
+    "sourceTile": [
+      2,
+      8
+    ],
+    "sourceEvent": "EventScript_CutTree",
+    "conditionRef": "FLAG_TEMP_12",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_CUT_TREE",
+    "localRef": "LOCALID_ROUTE9_CUT_TREE",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_tree",
+    "automatic": false,
+    "poiId": "Route9:object:9",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "Route10:object:6",
+    "locationId": "Route10",
+    "mapId": "map:Route10",
+    "position": {
+      "x": 0.4375,
+      "y": 0.25625
+    },
+    "sourceTile": [
+      10,
+      20
+    ],
+    "sourceEvent": "EventScript_CutTree",
+    "conditionRef": "FLAG_TEMP_12",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_CUT_TREE",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_tree",
+    "automatic": false,
+    "poiId": "Route10:object:6",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "Route10:object:7",
+    "locationId": "Route10",
+    "mapId": "map:Route10",
+    "position": {
+      "x": 0.4375,
+      "y": 0.28125
+    },
+    "sourceTile": [
+      10,
+      22
+    ],
+    "sourceEvent": "EventScript_CutTree",
+    "conditionRef": "FLAG_TEMP_13",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_CUT_TREE",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_tree",
+    "automatic": false,
+    "poiId": "Route10:object:7",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "Route10:object:8",
+    "locationId": "Route10",
+    "mapId": "map:Route10",
+    "position": {
+      "x": 0.4375,
+      "y": 0.30625
+    },
+    "sourceTile": [
+      10,
+      24
+    ],
+    "sourceEvent": "EventScript_CutTree",
+    "conditionRef": "FLAG_TEMP_14",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_CUT_TREE",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_tree",
+    "automatic": false,
+    "poiId": "Route10:object:8",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "Route10:object:9",
+    "locationId": "Route10",
+    "mapId": "map:Route10",
+    "position": {
+      "x": 0.4375,
+      "y": 0.33125
+    },
+    "sourceTile": [
+      10,
+      26
+    ],
+    "sourceEvent": "EventScript_CutTree",
+    "conditionRef": "FLAG_TEMP_15",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_CUT_TREE",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_tree",
+    "automatic": false,
+    "poiId": "Route10:object:9",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "Route12:object:8",
+    "locationId": "Route12",
+    "mapId": "map:Route12",
+    "position": {
+      "x": 0.47916667,
+      "y": 0.8375
+    },
+    "sourceTile": [
+      11,
+      100
+    ],
+    "sourceEvent": "EventScript_CutTree",
+    "conditionRef": "FLAG_TEMP_12",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_CUT_TREE",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_tree",
+    "automatic": false,
+    "poiId": "Route12:object:8",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "Route12:object:13",
+    "locationId": "Route12",
+    "mapId": "map:Route12",
+    "position": {
+      "x": 0.52083333,
+      "y": 0.92916667
+    },
+    "sourceTile": [
+      12,
+      111
+    ],
+    "sourceEvent": "EventScript_CutTree",
+    "conditionRef": "FLAG_TEMP_13",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_CUT_TREE",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_tree",
+    "automatic": false,
+    "poiId": "Route12:object:13",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "Route13:object:10",
+    "locationId": "Route13",
+    "mapId": "map:Route13",
+    "position": {
+      "x": 0.61805556,
+      "y": 0.275
+    },
+    "sourceTile": [
+      44,
+      5
+    ],
+    "sourceEvent": "EventScript_CutTree",
+    "conditionRef": "FLAG_TEMP_12",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_CUT_TREE",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_tree",
+    "automatic": false,
+    "poiId": "Route13:object:10",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "Route14:object:10",
+    "locationId": "Route14",
+    "mapId": "map:Route14",
+    "position": {
+      "x": 0.3125,
+      "y": 0.44166667
+    },
+    "sourceTile": [
+      7,
+      26
+    ],
+    "sourceEvent": "EventScript_CutTree",
+    "conditionRef": "FLAG_TEMP_12",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_CUT_TREE",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_tree",
+    "automatic": false,
+    "poiId": "Route14:object:10",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "Route14:object:11",
+    "locationId": "Route14",
+    "mapId": "map:Route14",
+    "position": {
+      "x": 0.52083333,
+      "y": 0.59166667
+    },
+    "sourceTile": [
+      12,
+      35
+    ],
+    "sourceEvent": "EventScript_CutTree",
+    "conditionRef": "FLAG_TEMP_13",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_CUT_TREE",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_tree",
+    "automatic": false,
+    "poiId": "Route14:object:11",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "Route14:object:12",
+    "locationId": "Route14",
+    "mapId": "map:Route14",
+    "position": {
+      "x": 0.0625,
+      "y": 0.79166667
+    },
+    "sourceTile": [
+      1,
+      47
+    ],
+    "sourceEvent": "EventScript_CutTree",
+    "conditionRef": "FLAG_TEMP_14",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_CUT_TREE",
+    "localRef": "LOCALID_ROUTE14_BORDER_TREE",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_tree",
+    "automatic": false,
+    "poiId": "Route14:object:12",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "Route16:object:6",
+    "locationId": "Route16",
+    "mapId": "map:Route16",
+    "position": {
+      "x": 0.86458333,
+      "y": 0.575
+    },
+    "sourceTile": [
+      41,
+      11
+    ],
+    "sourceEvent": "EventScript_CutTree",
+    "conditionRef": "FLAG_TEMP_12",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_CUT_TREE",
+    "localRef": "LOCALID_ROUTE16_CUT_TREE",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_tree",
+    "automatic": false,
+    "poiId": "Route16:object:6",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "Route25:object:10",
+    "locationId": "Route25",
+    "mapId": "map:Route25",
+    "position": {
+      "x": 0.42361111,
+      "y": 0.175
+    },
+    "sourceTile": [
+      30,
+      3
+    ],
+    "sourceEvent": "EventScript_CutTree",
+    "conditionRef": "FLAG_TEMP_12",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_CUT_TREE",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_tree",
+    "automatic": false,
+    "poiId": "Route25:object:10",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "VictoryRoad_1F:object:4",
+    "locationId": "VictoryRoad_1F",
+    "mapId": "map:VictoryRoad_1F",
+    "position": {
+      "x": 0.15625,
+      "y": 0.84090909
+    },
+    "sourceTile": [
+      7,
+      18
+    ],
+    "sourceEvent": "EventScript_StrengthBoulder",
+    "conditionRef": "0",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_PUSHABLE_BOULDER",
+    "localRef": "LOCALID_VICTORY_ROAD_1F_BOULDER",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_boulder",
+    "automatic": false,
+    "poiId": "VictoryRoad_1F:object:4",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "VictoryRoad_1F:object:5",
+    "locationId": "VictoryRoad_1F",
+    "mapId": "map:VictoryRoad_1F",
+    "position": {
+      "x": 0.09375,
+      "y": 0.56818182
+    },
+    "sourceTile": [
+      4,
+      12
+    ],
+    "sourceEvent": "EventScript_StrengthBoulder",
+    "conditionRef": "0",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_PUSHABLE_BOULDER",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_boulder",
+    "automatic": false,
+    "poiId": "VictoryRoad_1F:object:5",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "VictoryRoad_1F:object:6",
+    "locationId": "VictoryRoad_1F",
+    "mapId": "map:VictoryRoad_1F",
+    "position": {
+      "x": 0.34375,
+      "y": 0.15909091
+    },
+    "sourceTile": [
+      16,
+      3
+    ],
+    "sourceEvent": "EventScript_StrengthBoulder",
+    "conditionRef": "0",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_PUSHABLE_BOULDER",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_boulder",
+    "automatic": false,
+    "poiId": "VictoryRoad_1F:object:6",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "VictoryRoad_2F:object:9",
+    "locationId": "VictoryRoad_2F",
+    "mapId": "map:VictoryRoad_2F",
+    "position": {
+      "x": 0.16666667,
+      "y": 0.34090909
+    },
+    "sourceTile": [
+      8,
+      7
+    ],
+    "sourceEvent": "EventScript_StrengthBoulder",
+    "conditionRef": "0",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_PUSHABLE_BOULDER",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_boulder",
+    "automatic": false,
+    "poiId": "VictoryRoad_2F:object:9",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "VictoryRoad_2F:object:10",
+    "locationId": "VictoryRoad_2F",
+    "mapId": "map:VictoryRoad_2F",
+    "position": {
+      "x": 0.12745098,
+      "y": 0.79545455
+    },
+    "sourceTile": [
+      6,
+      17
+    ],
+    "sourceEvent": "EventScript_StrengthBoulder",
+    "conditionRef": "0",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_PUSHABLE_BOULDER",
+    "localRef": "LOCALID_VICTORY_ROAD_2F_BOULDER1",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_boulder",
+    "automatic": false,
+    "poiId": "VictoryRoad_2F:object:10",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "VictoryRoad_2F:object:11",
+    "locationId": "VictoryRoad_2F",
+    "mapId": "map:VictoryRoad_2F",
+    "position": {
+      "x": 0.65686275,
+      "y": 0.88636364
+    },
+    "sourceTile": [
+      33,
+      19
+    ],
+    "sourceEvent": "EventScript_StrengthBoulder",
+    "conditionRef": "FLAG_HIDE_VICTORY_ROAD_2F_BOULDER",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_PUSHABLE_BOULDER",
+    "localRef": "LOCALID_VICTORY_ROAD_2F_BOULDER2",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_boulder",
+    "automatic": false,
+    "poiId": "VictoryRoad_2F:object:11",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "VictoryRoad_3F:object:6",
+    "locationId": "VictoryRoad_3F",
+    "mapId": "map:VictoryRoad_3F",
+    "position": {
+      "x": 0.43333333,
+      "y": 0.70454545
+    },
+    "sourceTile": [
+      19,
+      15
+    ],
+    "sourceEvent": "EventScript_StrengthBoulder",
+    "conditionRef": "0",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_PUSHABLE_BOULDER",
+    "localRef": "LOCALID_VICTORY_ROAD_3F_BOULDER1",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_boulder",
+    "automatic": false,
+    "poiId": "VictoryRoad_3F:object:6",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "VictoryRoad_3F:object:7",
+    "locationId": "VictoryRoad_3F",
+    "mapId": "map:VictoryRoad_3F",
+    "position": {
+      "x": 0.74444444,
+      "y": 0.84090909
+    },
+    "sourceTile": [
+      33,
+      18
+    ],
+    "sourceEvent": "EventScript_StrengthBoulder",
+    "conditionRef": "FLAG_HIDE_VICTORY_ROAD_3F_BOULDER",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_PUSHABLE_BOULDER",
+    "localRef": null,
+    "trainerType": "FLAG_HIDE_VICTORY_ROAD_2F_BOULDER",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_boulder",
+    "automatic": false,
+    "poiId": "VictoryRoad_3F:object:7",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "VictoryRoad_3F:object:8",
+    "locationId": "VictoryRoad_3F",
+    "mapId": "map:VictoryRoad_3F",
+    "position": {
+      "x": 0.78888889,
+      "y": 0.61363636
+    },
+    "sourceTile": [
+      35,
+      13
+    ],
+    "sourceEvent": "EventScript_StrengthBoulder",
+    "conditionRef": "0",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_PUSHABLE_BOULDER",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_boulder",
+    "automatic": false,
+    "poiId": "VictoryRoad_3F:object:8",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "VictoryRoad_3F:object:9",
+    "locationId": "VictoryRoad_3F",
+    "mapId": "map:VictoryRoad_3F",
+    "position": {
+      "x": 0.72222222,
+      "y": 0.25
+    },
+    "sourceTile": [
+      32,
+      5
+    ],
+    "sourceEvent": "EventScript_StrengthBoulder",
+    "conditionRef": "0",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_PUSHABLE_BOULDER",
+    "localRef": "LOCALID_VICTORY_ROAD_3F_BOULDER2",
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_boulder",
+    "automatic": false,
+    "poiId": "VictoryRoad_3F:object:9",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "CeruleanCave_1F:object:3",
+    "locationId": "CeruleanCave_1F",
+    "mapId": "map:CeruleanCave_1F",
+    "position": {
+      "x": 0.1875,
+      "y": 0.93478261
+    },
+    "sourceTile": [
+      7,
+      21
+    ],
+    "sourceEvent": "EventScript_RockSmash",
+    "conditionRef": "FLAG_TEMP_12",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_ROCK_SMASH_ROCK",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_rock",
+    "automatic": false,
+    "poiId": "CeruleanCave_1F:object:3",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "CeruleanCave_1F:object:4",
+    "locationId": "CeruleanCave_1F",
+    "mapId": "map:CeruleanCave_1F",
+    "position": {
+      "x": 0.3375,
+      "y": 0.93478261
+    },
+    "sourceTile": [
+      13,
+      21
+    ],
+    "sourceEvent": "EventScript_RockSmash",
+    "conditionRef": "FLAG_TEMP_13",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_ROCK_SMASH_ROCK",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_rock",
+    "automatic": false,
+    "poiId": "CeruleanCave_1F:object:4",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "CeruleanCave_1F:object:5",
+    "locationId": "CeruleanCave_1F",
+    "mapId": "map:CeruleanCave_1F",
+    "position": {
+      "x": 0.1375,
+      "y": 0.89130435
+    },
+    "sourceTile": [
+      5,
+      20
+    ],
+    "sourceEvent": "EventScript_RockSmash",
+    "conditionRef": "FLAG_TEMP_14",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_ROCK_SMASH_ROCK",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_rock",
+    "automatic": false,
+    "poiId": "CeruleanCave_1F:object:5",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "CeruleanCave_1F:object:6",
+    "locationId": "CeruleanCave_1F",
+    "mapId": "map:CeruleanCave_1F",
+    "position": {
+      "x": 0.3625,
+      "y": 0.89130435
+    },
+    "sourceTile": [
+      14,
+      20
+    ],
+    "sourceEvent": "EventScript_RockSmash",
+    "conditionRef": "FLAG_TEMP_15",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_ROCK_SMASH_ROCK",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_rock",
+    "automatic": false,
+    "poiId": "CeruleanCave_1F:object:6",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "CeruleanCave_1F:object:7",
+    "locationId": "CeruleanCave_1F",
+    "mapId": "map:CeruleanCave_1F",
+    "position": {
+      "x": 0.2875,
+      "y": 0.93478261
+    },
+    "sourceTile": [
+      11,
+      21
+    ],
+    "sourceEvent": "EventScript_RockSmash",
+    "conditionRef": "FLAG_TEMP_16",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_ROCK_SMASH_ROCK",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_rock",
+    "automatic": false,
+    "poiId": "CeruleanCave_1F:object:7",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "CeruleanCave_1F:object:8",
+    "locationId": "CeruleanCave_1F",
+    "mapId": "map:CeruleanCave_1F",
+    "position": {
+      "x": 0.2375,
+      "y": 0.80434783
+    },
+    "sourceTile": [
+      9,
+      18
+    ],
+    "sourceEvent": "EventScript_RockSmash",
+    "conditionRef": "FLAG_TEMP_17",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_ROCK_SMASH_ROCK",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_rock",
+    "automatic": false,
+    "poiId": "CeruleanCave_1F:object:8",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "CeruleanCave_2F:object:3",
+    "locationId": "CeruleanCave_2F",
+    "mapId": "map:CeruleanCave_2F",
+    "position": {
+      "x": 0.8375,
+      "y": 0.45652174
+    },
+    "sourceTile": [
+      33,
+      10
+    ],
+    "sourceEvent": "EventScript_RockSmash",
+    "conditionRef": "FLAG_TEMP_12",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_ROCK_SMASH_ROCK",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_rock",
+    "automatic": false,
+    "poiId": "CeruleanCave_2F:object:3",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "CeruleanCave_2F:object:4",
+    "locationId": "CeruleanCave_2F",
+    "mapId": "map:CeruleanCave_2F",
+    "position": {
+      "x": 0.8375,
+      "y": 0.41304348
+    },
+    "sourceTile": [
+      33,
+      9
+    ],
+    "sourceEvent": "EventScript_RockSmash",
+    "conditionRef": "FLAG_TEMP_13",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_ROCK_SMASH_ROCK",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_rock",
+    "automatic": false,
+    "poiId": "CeruleanCave_2F:object:4",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "CeruleanCave_2F:object:5",
+    "locationId": "CeruleanCave_2F",
+    "mapId": "map:CeruleanCave_2F",
+    "position": {
+      "x": 0.6375,
+      "y": 0.5
+    },
+    "sourceTile": [
+      25,
+      11
+    ],
+    "sourceEvent": "EventScript_RockSmash",
+    "conditionRef": "FLAG_TEMP_14",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_ROCK_SMASH_ROCK",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_rock",
+    "automatic": false,
+    "poiId": "CeruleanCave_2F:object:5",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "CeruleanCave_2F:object:6",
+    "locationId": "CeruleanCave_2F",
+    "mapId": "map:CeruleanCave_2F",
+    "position": {
+      "x": 0.7125,
+      "y": 0.89130435
+    },
+    "sourceTile": [
+      28,
+      20
+    ],
+    "sourceEvent": "EventScript_RockSmash",
+    "conditionRef": "FLAG_TEMP_15",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_ROCK_SMASH_ROCK",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_rock",
+    "automatic": false,
+    "poiId": "CeruleanCave_2F:object:6",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "CeruleanCave_2F:object:7",
+    "locationId": "CeruleanCave_2F",
+    "mapId": "map:CeruleanCave_2F",
+    "position": {
+      "x": 0.7625,
+      "y": 0.89130435
+    },
+    "sourceTile": [
+      30,
+      20
+    ],
+    "sourceEvent": "EventScript_RockSmash",
+    "conditionRef": "FLAG_TEMP_16",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_ROCK_SMASH_ROCK",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_rock",
+    "automatic": false,
+    "poiId": "CeruleanCave_2F:object:7",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "CeruleanCave_2F:object:8",
+    "locationId": "CeruleanCave_2F",
+    "mapId": "map:CeruleanCave_2F",
+    "position": {
+      "x": 0.2375,
+      "y": 0.58695652
+    },
+    "sourceTile": [
+      9,
+      13
+    ],
+    "sourceEvent": "EventScript_RockSmash",
+    "conditionRef": "FLAG_TEMP_17",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_ROCK_SMASH_ROCK",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_rock",
+    "automatic": false,
+    "poiId": "CeruleanCave_2F:object:8",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "CeruleanCave_2F:object:9",
+    "locationId": "CeruleanCave_2F",
+    "mapId": "map:CeruleanCave_2F",
+    "position": {
+      "x": 0.5875,
+      "y": 0.7173913
+    },
+    "sourceTile": [
+      23,
+      16
+    ],
+    "sourceEvent": "EventScript_RockSmash",
+    "conditionRef": "FLAG_TEMP_18",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_ROCK_SMASH_ROCK",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_rock",
+    "automatic": false,
+    "poiId": "CeruleanCave_2F:object:9",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "CeruleanCave_2F:object:10",
+    "locationId": "CeruleanCave_2F",
+    "mapId": "map:CeruleanCave_2F",
+    "position": {
+      "x": 0.3375,
+      "y": 0.2826087
+    },
+    "sourceTile": [
+      13,
+      6
+    ],
+    "sourceEvent": "EventScript_RockSmash",
+    "conditionRef": "FLAG_TEMP_19",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_ROCK_SMASH_ROCK",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_rock",
+    "automatic": false,
+    "poiId": "CeruleanCave_2F:object:10",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "CeruleanCave_2F:object:11",
+    "locationId": "CeruleanCave_2F",
+    "mapId": "map:CeruleanCave_2F",
+    "position": {
+      "x": 0.1125,
+      "y": 0.54347826
+    },
+    "sourceTile": [
+      4,
+      12
+    ],
+    "sourceEvent": "EventScript_RockSmash",
+    "conditionRef": "FLAG_TEMP_1A",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_ROCK_SMASH_ROCK",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_rock",
+    "automatic": false,
+    "poiId": "CeruleanCave_2F:object:11",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "CeruleanCave_2F:object:12",
+    "locationId": "CeruleanCave_2F",
+    "mapId": "map:CeruleanCave_2F",
+    "position": {
+      "x": 0.2625,
+      "y": 0.89130435
+    },
+    "sourceTile": [
+      10,
+      20
+    ],
+    "sourceEvent": "EventScript_RockSmash",
+    "conditionRef": "FLAG_TEMP_1B",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_ROCK_SMASH_ROCK",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_rock",
+    "automatic": false,
+    "poiId": "CeruleanCave_2F:object:12",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "CeruleanCave_B1F:object:3",
+    "locationId": "CeruleanCave_B1F",
+    "mapId": "map:CeruleanCave_B1F",
+    "position": {
+      "x": 0.9375,
+      "y": 0.06521739
+    },
+    "sourceTile": [
+      37,
+      1
+    ],
+    "sourceEvent": "EventScript_RockSmash",
+    "conditionRef": "FLAG_TEMP_12",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_ROCK_SMASH_ROCK",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_rock",
+    "automatic": false,
+    "poiId": "CeruleanCave_B1F:object:3",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "CeruleanCave_B1F:object:4",
+    "locationId": "CeruleanCave_B1F",
+    "mapId": "map:CeruleanCave_B1F",
+    "position": {
+      "x": 0.9625,
+      "y": 0.10869565
+    },
+    "sourceTile": [
+      38,
+      2
+    ],
+    "sourceEvent": "EventScript_RockSmash",
+    "conditionRef": "FLAG_TEMP_13",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_ROCK_SMASH_ROCK",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_rock",
+    "automatic": false,
+    "poiId": "CeruleanCave_B1F:object:4",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "CeruleanCave_B1F:object:5",
+    "locationId": "CeruleanCave_B1F",
+    "mapId": "map:CeruleanCave_B1F",
+    "position": {
+      "x": 0.8875,
+      "y": 0.06521739
+    },
+    "sourceTile": [
+      35,
+      1
+    ],
+    "sourceEvent": "EventScript_RockSmash",
+    "conditionRef": "FLAG_TEMP_14",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_ROCK_SMASH_ROCK",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_rock",
+    "automatic": false,
+    "poiId": "CeruleanCave_B1F:object:5",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "CeruleanCave_B1F:object:6",
+    "locationId": "CeruleanCave_B1F",
+    "mapId": "map:CeruleanCave_B1F",
+    "position": {
+      "x": 0.9375,
+      "y": 0.19565217
+    },
+    "sourceTile": [
+      37,
+      4
+    ],
+    "sourceEvent": "EventScript_RockSmash",
+    "conditionRef": "FLAG_TEMP_15",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_ROCK_SMASH_ROCK",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_rock",
+    "automatic": false,
+    "poiId": "CeruleanCave_B1F:object:6",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "CeruleanCave_B1F:object:7",
+    "locationId": "CeruleanCave_B1F",
+    "mapId": "map:CeruleanCave_B1F",
+    "position": {
+      "x": 0.8875,
+      "y": 0.23913043
+    },
+    "sourceTile": [
+      35,
+      5
+    ],
+    "sourceEvent": "EventScript_RockSmash",
+    "conditionRef": "FLAG_TEMP_16",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_ROCK_SMASH_ROCK",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_rock",
+    "automatic": false,
+    "poiId": "CeruleanCave_B1F:object:7",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "CeruleanCave_B1F:object:8",
+    "locationId": "CeruleanCave_B1F",
+    "mapId": "map:CeruleanCave_B1F",
+    "position": {
+      "x": 0.0625,
+      "y": 0.10869565
+    },
+    "sourceTile": [
+      2,
+      2
+    ],
+    "sourceEvent": "EventScript_RockSmash",
+    "conditionRef": "FLAG_TEMP_17",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_ROCK_SMASH_ROCK",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_rock",
+    "automatic": false,
+    "poiId": "CeruleanCave_B1F:object:8",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "CeruleanCave_B1F:object:9",
+    "locationId": "CeruleanCave_B1F",
+    "mapId": "map:CeruleanCave_B1F",
+    "position": {
+      "x": 0.1125,
+      "y": 0.06521739
+    },
+    "sourceTile": [
+      4,
+      1
+    ],
+    "sourceEvent": "EventScript_RockSmash",
+    "conditionRef": "FLAG_TEMP_18",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_ROCK_SMASH_ROCK",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_rock",
+    "automatic": false,
+    "poiId": "CeruleanCave_B1F:object:9",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "CeruleanCave_B1F:object:10",
+    "locationId": "CeruleanCave_B1F",
+    "mapId": "map:CeruleanCave_B1F",
+    "position": {
+      "x": 0.1625,
+      "y": 0.06521739
+    },
+    "sourceTile": [
+      6,
+      1
+    ],
+    "sourceEvent": "EventScript_RockSmash",
+    "conditionRef": "FLAG_TEMP_19",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_ROCK_SMASH_ROCK",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_rock",
+    "automatic": false,
+    "poiId": "CeruleanCave_B1F:object:10",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "CeruleanCave_B1F:object:11",
+    "locationId": "CeruleanCave_B1F",
+    "mapId": "map:CeruleanCave_B1F",
+    "position": {
+      "x": 0.0875,
+      "y": 0.19565217
+    },
+    "sourceTile": [
+      3,
+      4
+    ],
+    "sourceEvent": "EventScript_RockSmash",
+    "conditionRef": "FLAG_TEMP_1A",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_ROCK_SMASH_ROCK",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_rock",
+    "automatic": false,
+    "poiId": "CeruleanCave_B1F:object:11",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "RockTunnel_B1F:object:11",
+    "locationId": "RockTunnel_B1F",
+    "mapId": "map:RockTunnel_B1F",
+    "position": {
+      "x": 0.03125,
+      "y": 0.5125
+    },
+    "sourceTile": [
+      1,
+      20
+    ],
+    "sourceEvent": "EventScript_RockSmash",
+    "conditionRef": "FLAG_TEMP_12",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_ROCK_SMASH_ROCK",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_rock",
+    "automatic": false,
+    "poiId": "RockTunnel_B1F:object:11",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "RockTunnel_B1F:object:12",
+    "locationId": "RockTunnel_B1F",
+    "mapId": "map:RockTunnel_B1F",
+    "position": {
+      "x": 0.03125,
+      "y": 0.5625
+    },
+    "sourceTile": [
+      1,
+      22
+    ],
+    "sourceEvent": "EventScript_RockSmash",
+    "conditionRef": "FLAG_TEMP_13",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_ROCK_SMASH_ROCK",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_rock",
+    "automatic": false,
+    "poiId": "RockTunnel_B1F:object:12",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "RockTunnel_B1F:object:13",
+    "locationId": "RockTunnel_B1F",
+    "mapId": "map:RockTunnel_B1F",
+    "position": {
+      "x": 0.09375,
+      "y": 0.5875
+    },
+    "sourceTile": [
+      4,
+      23
+    ],
+    "sourceEvent": "EventScript_RockSmash",
+    "conditionRef": "FLAG_TEMP_14",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_ROCK_SMASH_ROCK",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_rock",
+    "automatic": false,
+    "poiId": "RockTunnel_B1F:object:13",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "RockTunnel_B1F:object:14",
+    "locationId": "RockTunnel_B1F",
+    "mapId": "map:RockTunnel_B1F",
+    "position": {
+      "x": 0.05208333,
+      "y": 0.5875
+    },
+    "sourceTile": [
+      2,
+      23
+    ],
+    "sourceEvent": "EventScript_RockSmash",
+    "conditionRef": "FLAG_TEMP_15",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_ROCK_SMASH_ROCK",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_rock",
+    "automatic": false,
+    "poiId": "RockTunnel_B1F:object:14",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "RockTunnel_B1F:object:15",
+    "locationId": "RockTunnel_B1F",
+    "mapId": "map:RockTunnel_B1F",
+    "position": {
+      "x": 0.82291667,
+      "y": 0.6625
+    },
+    "sourceTile": [
+      39,
+      26
+    ],
+    "sourceEvent": "EventScript_RockSmash",
+    "conditionRef": "FLAG_TEMP_16",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_ROCK_SMASH_ROCK",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_rock",
+    "automatic": false,
+    "poiId": "RockTunnel_B1F:object:15",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "RockTunnel_B1F:object:16",
+    "locationId": "RockTunnel_B1F",
+    "mapId": "map:RockTunnel_B1F",
+    "position": {
+      "x": 0.88541667,
+      "y": 0.6625
+    },
+    "sourceTile": [
+      42,
+      26
+    ],
+    "sourceEvent": "EventScript_RockSmash",
+    "conditionRef": "FLAG_TEMP_17",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_ROCK_SMASH_ROCK",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_rock",
+    "automatic": false,
+    "poiId": "RockTunnel_B1F:object:16",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "RockTunnel_B1F:object:17",
+    "locationId": "RockTunnel_B1F",
+    "mapId": "map:RockTunnel_B1F",
+    "position": {
+      "x": 0.90625,
+      "y": 0.7125
+    },
+    "sourceTile": [
+      43,
+      28
+    ],
+    "sourceEvent": "EventScript_RockSmash",
+    "conditionRef": "FLAG_TEMP_18",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_ROCK_SMASH_ROCK",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_rock",
+    "automatic": false,
+    "poiId": "RockTunnel_B1F:object:17",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "RockTunnel_B1F:object:18",
+    "locationId": "RockTunnel_B1F",
+    "mapId": "map:RockTunnel_B1F",
+    "position": {
+      "x": 0.94791667,
+      "y": 0.7625
+    },
+    "sourceTile": [
+      45,
+      30
+    ],
+    "sourceEvent": "EventScript_RockSmash",
+    "conditionRef": "FLAG_TEMP_19",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_ROCK_SMASH_ROCK",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_rock",
+    "automatic": false,
+    "poiId": "RockTunnel_B1F:object:18",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "RockTunnel_B1F:object:19",
+    "locationId": "RockTunnel_B1F",
+    "mapId": "map:RockTunnel_B1F",
+    "position": {
+      "x": 0.94791667,
+      "y": 0.8375
+    },
+    "sourceTile": [
+      45,
+      33
+    ],
+    "sourceEvent": "EventScript_RockSmash",
+    "conditionRef": "FLAG_TEMP_1A",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_ROCK_SMASH_ROCK",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_rock",
+    "automatic": false,
+    "poiId": "RockTunnel_B1F:object:19",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "RockTunnel_B1F:object:20",
+    "locationId": "RockTunnel_B1F",
+    "mapId": "map:RockTunnel_B1F",
+    "position": {
+      "x": 0.53125,
+      "y": 0.0375
+    },
+    "sourceTile": [
+      25,
+      1
+    ],
+    "sourceEvent": "EventScript_RockSmash",
+    "conditionRef": "FLAG_TEMP_1B",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_ROCK_SMASH_ROCK",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_rock",
+    "automatic": false,
+    "poiId": "RockTunnel_B1F:object:20",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "RockTunnel_B1F:object:21",
+    "locationId": "RockTunnel_B1F",
+    "mapId": "map:RockTunnel_B1F",
+    "position": {
+      "x": 0.57291667,
+      "y": 0.1125
+    },
+    "sourceTile": [
+      27,
+      4
+    ],
+    "sourceEvent": "EventScript_RockSmash",
+    "conditionRef": "FLAG_TEMP_1C",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_ROCK_SMASH_ROCK",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_rock",
+    "automatic": false,
+    "poiId": "RockTunnel_B1F:object:21",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "RockTunnel_B1F:object:22",
+    "locationId": "RockTunnel_B1F",
+    "mapId": "map:RockTunnel_B1F",
+    "position": {
+      "x": 0.48958333,
+      "y": 0.0625
+    },
+    "sourceTile": [
+      23,
+      2
+    ],
+    "sourceEvent": "EventScript_RockSmash",
+    "conditionRef": "FLAG_TEMP_1D",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_ROCK_SMASH_ROCK",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_rock",
+    "automatic": false,
+    "poiId": "RockTunnel_B1F:object:22",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "RockTunnel_B1F:object:23",
+    "locationId": "RockTunnel_B1F",
+    "mapId": "map:RockTunnel_B1F",
+    "position": {
+      "x": 0.55208333,
+      "y": 0.0625
+    },
+    "sourceTile": [
+      26,
+      2
+    ],
+    "sourceEvent": "EventScript_RockSmash",
+    "conditionRef": "FLAG_TEMP_1E",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_ROCK_SMASH_ROCK",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_rock",
+    "automatic": false,
+    "poiId": "RockTunnel_B1F:object:23",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "RockTunnel_B1F:object:24",
+    "locationId": "RockTunnel_B1F",
+    "mapId": "map:RockTunnel_B1F",
+    "position": {
+      "x": 0.51041667,
+      "y": 0.1875
+    },
+    "sourceTile": [
+      24,
+      7
+    ],
+    "sourceEvent": "EventScript_RockSmash",
+    "conditionRef": "FLAG_TEMP_1F",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_ROCK_SMASH_ROCK",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_rock",
+    "automatic": false,
+    "poiId": "RockTunnel_B1F:object:24",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "RockTunnel_B1F:object:25",
+    "locationId": "RockTunnel_B1F",
+    "mapId": "map:RockTunnel_B1F",
+    "position": {
+      "x": 0.57291667,
+      "y": 0.1625
+    },
+    "sourceTile": [
+      27,
+      6
+    ],
+    "sourceEvent": "EventScript_RockSmash",
+    "conditionRef": "FLAG_TEMP_11",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_ROCK_SMASH_ROCK",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_rock",
+    "automatic": false,
+    "poiId": "RockTunnel_B1F:object:25",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "SeafoamIslands_1F:object:0",
+    "locationId": "SeafoamIslands_1F",
+    "mapId": "map:SeafoamIslands_1F",
+    "position": {
+      "x": 0.59210526,
+      "y": 0.52083333
+    },
+    "sourceTile": [
+      22,
+      12
+    ],
+    "sourceEvent": "EventScript_StrengthBoulder",
+    "conditionRef": "FLAG_HIDE_SEAFOAM_1F_BOULDER_1",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_PUSHABLE_BOULDER",
+    "localRef": null,
+    "trainerType": "FLAG_HIDE_SEAFOAM_B1F_BOULDER_1",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_boulder",
+    "automatic": false,
+    "poiId": "SeafoamIslands_1F:object:0",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "SeafoamIslands_1F:object:1",
+    "locationId": "SeafoamIslands_1F",
+    "mapId": "map:SeafoamIslands_1F",
+    "position": {
+      "x": 0.85526316,
+      "y": 0.39583333
+    },
+    "sourceTile": [
+      32,
+      9
+    ],
+    "sourceEvent": "EventScript_StrengthBoulder",
+    "conditionRef": "FLAG_HIDE_SEAFOAM_1F_BOULDER_2",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_PUSHABLE_BOULDER",
+    "localRef": null,
+    "trainerType": "FLAG_HIDE_SEAFOAM_B1F_BOULDER_2",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_boulder",
+    "automatic": false,
+    "poiId": "SeafoamIslands_1F:object:1",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "SeafoamIslands_B1F:object:0",
+    "locationId": "SeafoamIslands_B1F",
+    "mapId": "map:SeafoamIslands_B1F",
+    "position": {
+      "x": 0.59210526,
+      "y": 0.36956522
+    },
+    "sourceTile": [
+      22,
+      8
+    ],
+    "sourceEvent": "EventScript_StrengthBoulder",
+    "conditionRef": "FLAG_HIDE_SEAFOAM_B1F_BOULDER_1",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_PUSHABLE_BOULDER",
+    "localRef": null,
+    "trainerType": "FLAG_HIDE_SEAFOAM_B2F_BOULDER_1",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_boulder",
+    "automatic": false,
+    "poiId": "SeafoamIslands_B1F:object:0",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "SeafoamIslands_B1F:object:1",
+    "locationId": "SeafoamIslands_B1F",
+    "mapId": "map:SeafoamIslands_B1F",
+    "position": {
+      "x": 0.80263158,
+      "y": 0.36956522
+    },
+    "sourceTile": [
+      30,
+      8
+    ],
+    "sourceEvent": "EventScript_StrengthBoulder",
+    "conditionRef": "FLAG_HIDE_SEAFOAM_B1F_BOULDER_2",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_PUSHABLE_BOULDER",
+    "localRef": null,
+    "trainerType": "FLAG_HIDE_SEAFOAM_B2F_BOULDER_2",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_boulder",
+    "automatic": false,
+    "poiId": "SeafoamIslands_B1F:object:1",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "SeafoamIslands_B2F:object:0",
+    "locationId": "SeafoamIslands_B2F",
+    "mapId": "map:SeafoamIslands_B2F",
+    "position": {
+      "x": 0.59210526,
+      "y": 0.35416667
+    },
+    "sourceTile": [
+      22,
+      8
+    ],
+    "sourceEvent": "EventScript_StrengthBoulder",
+    "conditionRef": "FLAG_HIDE_SEAFOAM_B2F_BOULDER_1",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_PUSHABLE_BOULDER",
+    "localRef": null,
+    "trainerType": "FLAG_HIDE_SEAFOAM_B3F_BOULDER_1",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_boulder",
+    "automatic": false,
+    "poiId": "SeafoamIslands_B2F:object:0",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "SeafoamIslands_B2F:object:1",
+    "locationId": "SeafoamIslands_B2F",
+    "mapId": "map:SeafoamIslands_B2F",
+    "position": {
+      "x": 0.80263158,
+      "y": 0.35416667
+    },
+    "sourceTile": [
+      30,
+      8
+    ],
+    "sourceEvent": "EventScript_StrengthBoulder",
+    "conditionRef": "FLAG_HIDE_SEAFOAM_B2F_BOULDER_2",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_PUSHABLE_BOULDER",
+    "localRef": null,
+    "trainerType": "FLAG_HIDE_SEAFOAM_B3F_BOULDER_2",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_boulder",
+    "automatic": false,
+    "poiId": "SeafoamIslands_B2F:object:1",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "SeafoamIslands_B3F:object:0",
+    "locationId": "SeafoamIslands_B3F",
+    "mapId": "map:SeafoamIslands_B3F",
+    "position": {
+      "x": 0.61842105,
+      "y": 0.35416667
+    },
+    "sourceTile": [
+      23,
+      8
+    ],
+    "sourceEvent": "0x0",
+    "conditionRef": "FLAG_HIDE_SEAFOAM_B3F_BOULDER_1",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_PUSHABLE_BOULDER",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_boulder",
+    "automatic": false,
+    "poiId": "SeafoamIslands_B3F:object:0",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "SeafoamIslands_B3F:object:1",
+    "locationId": "SeafoamIslands_B3F",
+    "mapId": "map:SeafoamIslands_B3F",
+    "position": {
+      "x": 0.64473684,
+      "y": 0.35416667
+    },
+    "sourceTile": [
+      24,
+      8
+    ],
+    "sourceEvent": "0x0",
+    "conditionRef": "FLAG_HIDE_SEAFOAM_B3F_BOULDER_2",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_PUSHABLE_BOULDER",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_boulder",
+    "automatic": false,
+    "poiId": "SeafoamIslands_B3F:object:1",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "SeafoamIslands_B3F:object:2",
+    "locationId": "SeafoamIslands_B3F",
+    "mapId": "map:SeafoamIslands_B3F",
+    "position": {
+      "x": 0.32894737,
+      "y": 0.6875
+    },
+    "sourceTile": [
+      12,
+      16
+    ],
+    "sourceEvent": "EventScript_StrengthBoulder",
+    "conditionRef": "FLAG_HIDE_SEAFOAM_B3F_BOULDER_5",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_PUSHABLE_BOULDER",
+    "localRef": null,
+    "trainerType": "FLAG_HIDE_SEAFOAM_B4F_BOULDER_2",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_boulder",
+    "automatic": false,
+    "poiId": "SeafoamIslands_B3F:object:2",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "SeafoamIslands_B3F:object:3",
+    "locationId": "SeafoamIslands_B3F",
+    "mapId": "map:SeafoamIslands_B3F",
+    "position": {
+      "x": 0.35526316,
+      "y": 0.6875
+    },
+    "sourceTile": [
+      13,
+      16
+    ],
+    "sourceEvent": "EventScript_StrengthBoulder",
+    "conditionRef": "FLAG_HIDE_SEAFOAM_B3F_BOULDER_6",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_PUSHABLE_BOULDER",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_boulder",
+    "automatic": false,
+    "poiId": "SeafoamIslands_B3F:object:3",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "SeafoamIslands_B3F:object:4",
+    "locationId": "SeafoamIslands_B3F",
+    "mapId": "map:SeafoamIslands_B3F",
+    "position": {
+      "x": 0.25,
+      "y": 0.6875
+    },
+    "sourceTile": [
+      9,
+      16
+    ],
+    "sourceEvent": "EventScript_StrengthBoulder",
+    "conditionRef": "FLAG_HIDE_SEAFOAM_B3F_BOULDER_4",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_PUSHABLE_BOULDER",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_boulder",
+    "automatic": false,
+    "poiId": "SeafoamIslands_B3F:object:4",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "SeafoamIslands_B3F:object:5",
+    "locationId": "SeafoamIslands_B3F",
+    "mapId": "map:SeafoamIslands_B3F",
+    "position": {
+      "x": 0.17105263,
+      "y": 0.72916667
+    },
+    "sourceTile": [
+      6,
+      17
+    ],
+    "sourceEvent": "EventScript_StrengthBoulder",
+    "conditionRef": "FLAG_HIDE_SEAFOAM_B3F_BOULDER_3",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_PUSHABLE_BOULDER",
+    "localRef": null,
+    "trainerType": "FLAG_HIDE_SEAFOAM_B4F_BOULDER_1",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_boulder",
+    "automatic": false,
+    "poiId": "SeafoamIslands_B3F:object:5",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "SeafoamIslands_B4F:object:0",
+    "locationId": "SeafoamIslands_B4F",
+    "mapId": "map:SeafoamIslands_B4F",
+    "position": {
+      "x": 0.22368421,
+      "y": 0.77083333
+    },
+    "sourceTile": [
+      8,
+      18
+    ],
+    "sourceEvent": "0x0",
+    "conditionRef": "FLAG_HIDE_SEAFOAM_B4F_BOULDER_1",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_PUSHABLE_BOULDER",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_boulder",
+    "automatic": false,
+    "poiId": "SeafoamIslands_B4F:object:0",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "SeafoamIslands_B4F:object:1",
+    "locationId": "SeafoamIslands_B4F",
+    "mapId": "map:SeafoamIslands_B4F",
+    "position": {
+      "x": 0.25,
+      "y": 0.77083333
+    },
+    "sourceTile": [
+      9,
+      18
+    ],
+    "sourceEvent": "0x0",
+    "conditionRef": "FLAG_HIDE_SEAFOAM_B4F_BOULDER_2",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_PUSHABLE_BOULDER",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_boulder",
+    "automatic": false,
+    "poiId": "SeafoamIslands_B4F:object:1",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "CeladonCity_Gym:object:8",
+    "locationId": "CeladonCity_Gym",
+    "mapId": "map:CeladonCity_Gym",
+    "position": {
+      "x": 0.5,
+      "y": 0.425
+    },
+    "sourceTile": [
+      6,
+      8
+    ],
+    "sourceEvent": "EventScript_CutTree",
+    "conditionRef": "FLAG_TEMP_12",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_CUT_TREE",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_tree",
+    "automatic": false,
+    "poiId": "CeladonCity_Gym:object:8",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "CeladonCity_Gym:object:9",
+    "locationId": "CeladonCity_Gym",
+    "mapId": "map:CeladonCity_Gym",
+    "position": {
+      "x": 0.26923077,
+      "y": 0.275
+    },
+    "sourceTile": [
+      3,
+      5
+    ],
+    "sourceEvent": "EventScript_CutTree",
+    "conditionRef": "FLAG_TEMP_13",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_CUT_TREE",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_tree",
+    "automatic": false,
+    "poiId": "CeladonCity_Gym:object:9",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "CeladonCity_Gym:object:10",
+    "locationId": "CeladonCity_Gym",
+    "mapId": "map:CeladonCity_Gym",
+    "position": {
+      "x": 0.73076923,
+      "y": 0.325
+    },
+    "sourceTile": [
+      9,
+      6
+    ],
+    "sourceEvent": "EventScript_CutTree",
+    "conditionRef": "FLAG_TEMP_14",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_CUT_TREE",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_tree",
+    "automatic": false,
+    "poiId": "CeladonCity_Gym:object:10",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  },
+  {
+    "id": "FuchsiaCity_WardensHouse:object:1",
+    "locationId": "FuchsiaCity_WardensHouse",
+    "mapId": "map:FuchsiaCity_WardensHouse",
+    "position": {
+      "x": 0.88461538,
+      "y": 0.59090909
+    },
+    "sourceTile": [
+      11,
+      6
+    ],
+    "sourceEvent": "EventScript_StrengthBoulder",
+    "conditionRef": "0",
+    "reviewRequired": true,
+    "initialVisibility": "hidden",
+    "graphicsRef": "OBJ_EVENT_GFX_PUSHABLE_BOULDER",
+    "localRef": null,
+    "trainerType": "TRAINER_TYPE_NONE",
+    "sourceType": "object",
+    "cloneMap": null,
+    "kind": "object_candidate",
+    "interactionKind": "obstacle_boulder",
+    "automatic": false,
+    "poiId": "FuchsiaCity_WardensHouse:object:1",
+    "categoryCandidate": "Altro",
+    "active": false,
+    "requiresMasterApproval": true,
+    "notes": "Ostacolo fisico: risoluzione narrativa o prova Pokérole; nessuna MN, badge, ripristino o rimozione automatica."
+  }
+]
