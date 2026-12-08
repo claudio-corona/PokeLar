@@ -35,3 +35,5 @@ Repository pubblico: esempi sintetici, nessun dato della campagna, nessuna crede
 - [MC-08 v2 — Eliminazione del parametro Felicità percentuale Pokémon](12_MC08_FELICITA_PERCENTUALE.md) (approvata; include UI, modello, API, effetti strumenti e percorso migrazione; dati legacy da verificare).
 
 - [Audit grafico Prompt Codex 2 / CAM — 8 dicembre](14_AUDIT_SILPH_CAM_2026-12-08.md): snapshot runtime, conservazione tema, selettore provvisorio e gate visivo residuo.
+
+- [UI-01 — Login e selezione campagna (impostazione approvata)](15_UI01_LOGIN_APPROVATO.md): classi esatte, stati e gate di integrazione.

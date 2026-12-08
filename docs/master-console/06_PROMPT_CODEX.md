@@ -19,3 +19,6 @@ La richiesta successiva sostituisce la limitazione alla sola UI. Seguire [12_MC0
 
 ## MC-09 — Progressione Pokémon
 L'utente approva l'impostazione MC-07 e chiede uniformazione della Progressione Pokémon. Leggere [13_MC09_PROGRESSIONE_POKEMON.md](13_MC09_PROGRESSIONE_POKEMON.md) e [13_MC09_TEST.json](13_MC09_TEST.json). Unificare presentazione con MC-07, usare classi esatte 10/11/13 e PokemonCardStats, mantenere tutti i flussi/permessi/API, nessun restyling Master non autorizzato. Dipendenze MC-02, MC-08 e Combat/UT. Nessuna modifica runtime dal branch docs; gate 08 prima di rilascio.
+
+## UI-01 — Login e selezione campagna, approvazione grafica
+Seguire [15_UI01_LOGIN_APPROVATO.md](15_UI01_LOGIN_APPROVATO.md). Impostazione approvata dall'utente; preservare AccessGateScreen e usare la stessa shell per selettore e ingresso Admin separato. Non riusare CampaignPreview come layout definitivo. Classi puntuali e stati nel documento. Nessuna modifica alle ACL o all'ordine CAM; confronto browser ancora NOT_RUN.
