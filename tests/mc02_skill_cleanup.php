@@ -37,6 +37,6 @@ mc02_refuses(fn()=>pokelar_pokemon_skill_cleanup_row(['skills_json'=>'{broken'])
 mc02_refuses(fn()=>pokelar_assert_pokemon_skill_cleanup_ready(['skills_json'=>'{"Empatia":2}']));
 $traits=pokelar_pokemon_traits(['stats_json'=>null,'social_stats_json'=>null,'skills_json'=>'{"Empatia":2,"Medicina":1,"brawl":3}'],[]);
 mc02_check($traits['skills']===['brawl'=>3],'Read-only trait projection removes aliases');
-mc02_refuses(fn()=>pokelar_training_pool(['attributes'=>['ins'=>3],'skills'=>['medicine'=>1]],0,'ins','medicine',true));
-mc02_check(pokelar_training_pool(['attributes'=>['ins'=>3],'skills'=>['medicine'=>1]],0,'ins','medicine',false)===4,'Trainer medicine intact');
+mc02_refuses(fn()=>pokelar_training_pool(['attributes'=>['ins'=>3],'social'=>[],'skills'=>['medicine'=>1]],0,'ins','medicine',true));
+mc02_check(pokelar_training_pool(['attributes'=>['ins'=>3],'social'=>[],'skills'=>['medicine'=>1]],0,'ins','medicine',false)===4,'Trainer medicine intact');
 echo "PASS MC02 aliases, exact refund, no partial migration, idempotence, training and trainer separation\n";
