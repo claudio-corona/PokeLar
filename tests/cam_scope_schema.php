@@ -6,7 +6,7 @@ if((int)$pdo->query('SELECT @@skip_networking')->fetchColumn()!==1||$pdo->query(
 require __DIR__.'/../public/api/campaign_scope_schema.php';
 function scheck(bool $v,string $why):void{if(!$v)throw new RuntimeException($why);}
 function sreject(PDO $pdo,string $sql,array $args=[]):void{
-    try{$pdo->prepare($sql)->execute($args);}catch(PDOException $e){if(in_array($e->getCode(),['23000','HY000'],true))return;throw $e;}
+    try{$pdo->prepare($sql)->execute($args);}catch(PDOException $e){if(in_array((int)($e->errorInfo[1]??0),[1062,1452,4025,3819],true))return;throw $e;}
     throw new RuntimeException('Expected scoped schema rejection');
 }
 $pdo->exec("INSERT INTO archive_folders(label,visibility,campaign_id) VALUES('CAM shared folder','restricted','master')");

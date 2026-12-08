@@ -49,8 +49,9 @@ function pokelar_cam_scope_review(PDO $pdo): array {
         'mensa_item'=>['mensa_items m','m.item_id','m.campaign_id'],
         'loot_item'=>['location_loot l JOIN locations p ON p.id=l.location_id','l.item_id','p.campaign_id'],
         'pokemon_held_item'=>['trainer_pokemon p','p.held_item_id','p.campaign_id'],
-        'pokemon_ball_item'=>['trainer_pokemon p','p.pokeball_item_id','p.campaign_id'],
     ];
+    // Legacy startup migrator can add pokeball_item_id; it was absent in CAM-A fixture.
+    if(pokelar_cam_schema_col($pdo,'trainer_pokemon','pokeball_item_id'))$links['pokemon_ball_item']=['trainer_pokemon p','p.pokeball_item_id','p.campaign_id'];
     foreach($links as $name=>[$from,$item,$scope]){
         $checks[$name]="SELECT COUNT(*) FROM $from LEFT JOIN items ci ON ci.id=$item WHERE $item IS NOT NULL AND (ci.id IS NULL OR NOT COALESCE((ci.scope_kind='official' AND ci.campaign_id IS NULL AND ci.scope_namespace='G') OR (ci.scope_kind='campaign' AND ci.campaign_id=$scope AND ci.scope_namespace=CONCAT('C:',$scope)),0))";
     }
