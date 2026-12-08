@@ -345,3 +345,25 @@ $q=pokelar_battle_action_previews($s,$s['participants']['t'],[],43);
 expect($q['switch']['actionCharges']===[['key'=>'t','cost'=>2]]&&!$q['reach_cover']['available'],'Preview melee swap and missing cover');
 expect(pokelar_battle_is_close_physical(['category'=>'Fisica'],[],[])===true,'Physical contact preview');
 echo "PASS R01.5 canonical read-only cost preview\n";
+
+
+// R01.6a: Grapple is opposed by either selected attribute; ties favor
+// the defender and success holds the target without changing HP.
+foreach (['str'=>'Forza','dex'=>'Destrezza'] as $attribute=>$formula) {
+    $s=fresh();
+    $id=submit($s,'u','grapple',['a'],null,['roll'=>['mode'=>'successes','successes'=>10]]);
+    $event=finish($s,$id,['opposition'=>['a'=>['mode'=>'digital','attribute'=>$attribute]]]);
+    expect($event['decision']==='confirm'&&$event['details']['opposition']['a']['formula']===$formula,'R01.6a selected digital opposition attribute');
+    expect(($s['effects']['grapple:u']['protectedKey']??null)==='a','R01.6a successful Grapple blocks target');
+    expect(pokelar_battle_maneuver_guard($pdo,$s,$s['participants']['u'])!==null,'R01.6a holder cannot act');
+    expect((int)$pdo->query('SELECT hp_current FROM trainer_pokemon WHERE id=22')->fetchColumn()===14,'R01.6a Grapple does not damage target');
+    // Match the release operation in battle_routes; it is a free state change.
+    unset($s['effects']['grapple:u']);
+    expect(pokelar_battle_maneuver_guard($pdo,$s,$s['participants']['u'])===null,'R01.6a release removes action lock');
+}
+$s=fresh();
+$id=submit($s,'u','grapple',['a'],null,['roll'=>['mode'=>'successes','successes'=>2]]);
+$event=finish($s,$id,['opposition'=>['a'=>['mode'=>'successes','attribute'=>'dex','successes'=>2]]]);
+expect($event['decision']==='fail'&&!isset($s['effects']['grapple:u']),'R01.6a tied Grapple resisted');
+refuses(function()use(&$s){submit($s,'u','grapple',['a']);},'Manovra già utilizzata');
+echo "PASS R01.6a Grapple resistance attributes, tie, lock, release and round limit\n";
