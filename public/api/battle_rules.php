@@ -462,7 +462,8 @@ function pokelar_battle_end_round_effects(PDO $pdo, array &$state, ?callable $on
         }
         $covered = array_filter($state['effects'] ?? [],static fn(array $effect): bool =>
             $effect['kind'] === 'Copertura' && in_array(pokelar_slug($effect['name']),['riparo-completo','copertura-completa'],true)
-            && ($effect['team'] === '' || $effect['team'] === $participant['team']));
+            && ($effect['team'] === '' || $effect['team'] === $participant['team'])
+            && (empty($effect['protectedKey']) || $effect['protectedKey'] === $participant['key']));
         if (!$covered && !pokelar_battle_weather_damage_blocked($pokemon,$weather) && (in_array($weather,['bufera','grandine'],true) && !pokelar_battle_has_type($pokemon,'ice') ||
             $weather === 'tempesta-di-sabbia' && !pokelar_battle_has_type($pokemon,'rock') &&
             !pokelar_battle_has_type($pokemon,'ground') && !pokelar_battle_has_type($pokemon,'steel'))) {
