@@ -163,8 +163,14 @@ function pokelar_cam_platform_http(PDO $pdo,array $claims,string $method,string 
             pokelar_cam_platform($pdo,$claims,true);
             $sql='SELECT id,email,display_name,status,platform_role,auth_revision,google_sub FROM app_users';
             if($route==='/platform/users'){
-                $rows=$pdo->query($sql.' ORDER BY id LIMIT 200')->fetchAll(PDO::FETCH_ASSOC);
-                return ['ok'=>true,'users'=>array_map('pokelar_cam_platform_user_projection',$rows)];
+                $search=$_GET['q']??'';$after=pokelar_cam_uint($_GET['after']??'0');
+                if(!is_string($search)||strlen($search)>191||$after===null)pokelar_cam_deny(422,'ACCOUNT_SEARCH_INVALID');
+                $search=trim($search);
+                $q=$pdo->prepare($sql.' WHERE id>? AND (?=\'\' OR LOCATE(?,email)>0 OR LOCATE(?,COALESCE(display_name,\'\'))>0) ORDER BY id LIMIT 201');
+                $q->execute([$after,$search,$search,$search]);$rows=$q->fetchAll(PDO::FETCH_ASSOC);
+                $more=count($rows)>200;if($more)array_pop($rows);
+                return ['ok'=>true,'users'=>array_map('pokelar_cam_platform_user_projection',$rows),
+                    'nextAfter'=>$more?(string)$rows[count($rows)-1]['id']:null];
             }
             $q=$pdo->prepare($sql.' WHERE id=?');$q->execute([pokelar_cam_admin_http_id($m[1])]);$r=$q->fetch(PDO::FETCH_ASSOC);
             if(!$r)pokelar_cam_deny(404,'ACCOUNT_NOT_AVAILABLE');

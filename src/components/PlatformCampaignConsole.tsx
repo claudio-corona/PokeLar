@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {CampaignSessionClient} from '../services/campaignSession';
 import {silphAction,silphSecondary} from './silphTheme';
+import PlatformAccountConsole from './PlatformAccountConsole';
 
 type Campaign={campaignId:string;name:string;status:'active'|'archived'|'deleting';lifecycleRevision:string};
 type Account={userId:string;email:string;displayName:string|null;status:string;platformRole:'admin'|'standard';authRevision:string;verified:boolean};
@@ -57,6 +58,7 @@ export default function PlatformCampaignConsole({client}:{client:CampaignSession
     <h2 className="silph-titolo-container">Admin piattaforma</h2>
     <p className="text-xs text-slate-400">Metadati amministrativi. Nessun accesso narrativo automatico. Creazione, copia ed eliminazione definitiva non ancora abilitate.</p>
     {error&&<p role="alert" className="text-sm text-rose-300">{error}</p>}
+    <PlatformAccountConsole client={client} onChanged={()=>refresh(selectedRef.current)}/>
     <button className={silphSecondary} disabled={busy} onClick={()=>{setError('');void refresh(selectedRef.current).catch(e=>setError(String(e)));}}>Aggiorna elenco</button>
     {!loaded?<p className="text-xs">Elenco non disponibile. Aggiorna per verificare lo stato corrente.</p>:<>
       <h3 className="silph-titolo-container">Campagne</h3>

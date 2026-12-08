@@ -1199,6 +1199,10 @@ def run(tmp, stack):
     pu=req('/platform/users/'+uid,actor='platform')[1]['user']
     assert pu['verified'] and set(pu)=={'userId','email','displayName','status','platformRole','authRevision','verified'}
     assert any(u['userId']==uid for u in req('/platform/users',actor='platform')[1]['users'])
+    found=req('/platform/users?q=cam-e2',actor='platform')[1]
+    assert [u['userId'] for u in found['users']]==[uid] and found['nextAfter'] is None
+    assert req('/platform/users?q=cam-e2&after='+uid,actor='platform')[1]['users']==[]
+    req('/platform/users?q=cam-e2',actor='master',status=403,extra_headers=headers)
     req('/platform/users/'+uid,actor='master',status=403,extra_headers=headers)
     assert 'cam-e2@fixture.test' not in json.dumps(req('/admin/users',actor='master',extra_headers=headers)[1])
     req('/admin/users',status=403,extra_headers=headers)

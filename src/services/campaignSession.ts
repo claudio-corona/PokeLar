@@ -102,7 +102,12 @@ export class CampaignSessionClient {
     }finally{req.finish();}
   }
   async platform<T>(path:string,method='GET',body?:unknown):Promise<T>{
-    if(!/^\/api\/platform\/(?:campaigns(?:\/(?:master|[a-f0-9]{32})(?:\/status|\/masters(?:\/[1-9]\d*)?)?)?|users(?:\/[1-9]\d*)?)$/.test(path)||
+    const base=path.split('?')[0];
+    const query=path.includes('?')?path.slice(base.length+1):'';
+    const params=new URLSearchParams(query);
+    const validSearch=base==='/api/platform/users'&&method==='GET'&&Array.from(params.keys()).every(k=>k==='q'||k==='after');
+    if(!/^\/api\/platform\/(?:campaigns(?:\/(?:master|[a-f0-9]{32})(?:\/status|\/masters(?:\/[1-9]\d*)?)?)?|users(?:\/[1-9]\d*)?)$/.test(base)||
+       (path.includes('?')&&!validSearch)||path.includes('#')||
        !['GET','PATCH','PUT','DELETE'].includes(method))throw new Error('Rotta amministrativa non valida.');
     if(!this.token||this.session?.platformRole!=='admin')throw new Error('Accesso Admin richiesto.');
     const token=this.token,epoch=this.authEpoch,mutation=method!=='GET';
