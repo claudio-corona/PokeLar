@@ -1146,7 +1146,11 @@ function pokelar_admin_roster_service(PDO $pdo,array $actor,string $method,strin
             $social[$key] = $social[$key] ?? $social[$short] ?? $rawStats[$short] ?? 1;
         }
         $body['socialStats'] = $social;
-        pokelar_assert_pokemon_skill_input($body['skills'] ?? []);
+        try {pokelar_assert_pokemon_skill_input($body['skills'] ?? []);}
+        catch (DomainException $error) {
+            if ($scope!==null) throw $error;
+            return [400,['ok'=>false,'error'=>$error->getMessage()]];
+        }
         $profile = is_array($body['battleProfile'] ?? null) ? $body['battleProfile'] : [];
         $derived = pokelar_pokemon_derived([
             'stats_json' => pokelar_json_encode_nullable($body['stats']),
@@ -1341,8 +1345,13 @@ function pokelar_admin_roster_service(PDO $pdo,array $actor,string $method,strin
             }
             $row = array_replace($row,$current);
             if (array_key_exists('skills',$body)) {
-                pokelar_assert_pokemon_skill_cleanup_ready($row);
-                pokelar_assert_pokemon_skill_input($body['skills']);
+                try {
+                    pokelar_assert_pokemon_skill_cleanup_ready($row);
+                    pokelar_assert_pokemon_skill_input($body['skills']);
+                } catch (DomainException $error) {
+                    if ($scope!==null) throw $error;
+                    return [$error->getCode()===409?409:400,['ok'=>false,'error'=>$error->getMessage()]];
+                }
             }
             if($scope!==null){
                 if($trainerId!==null)pokelar_cam_admin_trainer_guard($pdo,$scope,$trainerId,true);
