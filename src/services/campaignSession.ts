@@ -30,7 +30,7 @@ export class CampaignSessionClient {
   private readonly context=new CampaignRequestContext();
   private listeners=new Set<(state:SessionState)=>void>();
   private blobs=new Set<string>();
-  constructor(private readonly request:typeof fetch=fetch){}
+  constructor(private readonly request:typeof fetch=(input,init)=>globalThis.fetch(input,init)){}
   snapshot():SessionState{return {session:this.session,selected:this.selected};}
   subscribe(fn:(state:SessionState)=>void){this.listeners.add(fn);return ()=>{this.listeners.delete(fn);};}
   private emit(){for(const fn of this.listeners)fn(this.snapshot());}
