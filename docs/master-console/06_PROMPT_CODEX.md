@@ -25,3 +25,6 @@ Seguire [15_UI01_LOGIN_APPROVATO.md](15_UI01_LOGIN_APPROVATO.md). Impostazione a
 
 ## UI-02 — Console Admin, approvazione grafica
 Seguire [16_UI02_ADMIN_APPROVATO.md](16_UI02_ADMIN_APPROVATO.md). Impostazione approvata: shell separata UI-01, sidebar e componenti esatti della Console Master, gruppo Piattaforma e Enciclopedie ultime. Conservare contratti CAM e gate delle operazioni, non promuovere preview a UI finale. Nessuna nuova famiglia grafica; collaudo visivo NOT_RUN.
+
+## UI-03 — Dashboard Live Master, approvazione grafica
+Seguire [17_UI03_DASHBOARD_APPROVATA.md](17_UI03_DASHBOARD_APPROVATA.md). Cinque widget personalizzabili, riepilogo tempo, scorciatoie, preferiti, ultimo tiro/storico e appunti. Riusare runtime MasterLiveDashboard/MasterPrivateWorkspace, classi catalogo 10, preservare scope, guardie e contratti. Preferiti estesi secondo MC-06 e domini proprietari; nessuna nuova logica. Collaudo visivo NOT_RUN.

@@ -39,3 +39,5 @@ Repository pubblico: esempi sintetici, nessun dato della campagna, nessuna crede
 - [UI-01 — Login e selezione campagna (impostazione approvata)](15_UI01_LOGIN_APPROVATO.md): classi esatte, stati e gate di integrazione.
 
 - [UI-02 — Console Admin (impostazione approvata)](16_UI02_ADMIN_APPROVATO.md): navigazione, separazione piattaforma/campagna, classi e gate.
+
+- [UI-03 — Dashboard Live Master (impostazione approvata)](17_UI03_DASHBOARD_APPROVATA.md): riquadri, classi precise e residui funzionali.
