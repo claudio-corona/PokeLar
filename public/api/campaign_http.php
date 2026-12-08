@@ -98,28 +98,20 @@ function pokelar_cam_http_locations(PDO $pdo,array $ctx):array{
     }unset($l);
     return $locs;
 }
-function pokelar_cam_http_com(PDO $pdo,array $ctx,bool $master):array{
-    $channel=is_string($_GET['channel']??null)?trim($_GET['channel']):'';
-    $id=$ctx['trainerId'];$scope=$ctx['campaignId'];
-    $q=$pdo->prepare("SELECT m.id,m.channel,m.sender_trainer_id,m.recipient_trainer_id,m.recipient_is_base,m.sender_name,m.message,m.recipient_has_read,m.created_at,r.name AS recipient_name
-        FROM com_messages m
-        LEFT JOIN trainers r ON r.id=m.recipient_trainer_id AND r.campaign_id=m.campaign_id
-        LEFT JOIN trainers s ON s.id=m.sender_trainer_id AND s.campaign_id=m.campaign_id
-        WHERE m.campaign_id=? AND (m.recipient_trainer_id IS NULL OR r.id IS NOT NULL)
-        AND (m.sender_trainer_id IS NULL OR s.id IS NOT NULL)
-        AND (?='' OR m.channel=?) AND (?=1 OR m.recipient_trainer_id=? OR
-        (m.sender_trainer_id=? AND (m.recipient_trainer_id IS NOT NULL OR m.recipient_is_base=1)))
-        ORDER BY CASE WHEN m.recipient_trainer_id=? AND m.recipient_has_read=0 THEN 1 ELSE 0 END DESC,m.id DESC LIMIT 120");
-    $q->execute([$scope,$channel,$channel,(int)$master,$id,$id,$master?null:$id]);
-    $rows=$q->fetchAll(PDO::FETCH_ASSOC);
-    foreach($rows as &$row)if($master||(string)$row['recipient_trainer_id']!==$id)unset($row['recipient_has_read']);
-    unset($row);usort($rows,static fn($a,$b)=>$a['id']<=>$b['id']);
-    return $rows;
-}
 function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string $route):never{
     header('Cache-Control: private, no-store');header('Vary: Authorization, X-Pokelar-Campaign, X-Pokelar-Context-Revision');
-    if($method!=='GET')pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
     $claims=pokelar_cam_http_claims($cfg);
+    if($match=pokelar_com_route($method,$route)){
+        $write=$method!=='GET';
+        $cap=$match['master']?($write?'master_write':'master_read'):($write?'trainer_write':'read');
+        $body=$method==='POST'?pokelar_read_json_body():[];
+        try{
+            [$status,$payload]=pokelar_cam_http_read($pdo,$claims,$cap,fn($ctx)=>pokelar_com_service($pdo,
+                ['id'=>$ctx['userId'],'role'=>$ctx['role'],'trainer_id'=>$ctx['trainerId']],$match,$body,$ctx['campaignId']));
+        }catch(DomainException $e){pokelar_json(400,['ok'=>false,'error'=>$e->getMessage()]);}
+        pokelar_json($status,$payload);
+    }
+    if($method!=='GET')pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
     if($route==='/auth/me'){
         // No trainer bundle from the unconverted legacy reader.
         $session=pokelar_cam_session($pdo,$claims);
@@ -129,13 +121,6 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
     }
     if($route==='/trainers/peers')pokelar_json(200,['ok'=>true,'peers'=>pokelar_cam_http_read($pdo,$claims,'read',fn($ctx)=>pokelar_cam_http_peers($pdo,$ctx))]);
     if($route==='/locations/published')pokelar_json(200,['ok'=>true,'locations'=>pokelar_cam_http_read($pdo,$claims,'read',fn($ctx)=>pokelar_cam_http_locations($pdo,$ctx))]);
-    if(in_array($route,['/admin/com/messages','/com/messages'],true)){
-        $master=$route==='/admin/com/messages';
-        pokelar_json(200,['ok'=>true,'messages'=>pokelar_cam_http_read($pdo,$claims,$master?'master_read':'read',function($ctx)use($pdo,$master){
-            if(!$master&&$ctx['role']!=='trainer')pokelar_cam_deny(403,'TRAINER_REQUIRED');
-            return pokelar_cam_http_com($pdo,$ctx,$master);
-        })]);
-    }
     if(preg_match('~^/media/asset/([1-9][0-9]*)$~D',$route,$m)){
         $id=filter_var($m[1],FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
         if($id===false)pokelar_cam_deny(404,'MEDIA_NOT_AVAILABLE');

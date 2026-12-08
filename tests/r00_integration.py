@@ -361,13 +361,48 @@ def run(tmp, stack):
     assert [int(m['id']) for m in req('/admin/com/messages',actor='master',extra_headers=headers)[1]['messages']]==[91]
     assert [int(m['id']) for m in req('/admin/com/messages',actor='master-b',extra_headers=bheaders)[1]['messages']]==[90]
     assert [int(m['id']) for m in req('/com/messages',extra_headers=headers)[1]['messages']]==[91]
-    print('CAM-D3 T20_COM: scoped reads for Master/PG PASS; write paths closed',flush=True)
+    print('CAM-D3 T20_COM: scoped reads for Master/PG PASS',flush=True)
+    # D4: same shared COM service is now exercised through authenticated HTTP.
+    sql("INSERT INTO trainers(id,trnr_code,name,trainer_type,campaign_id) VALUES(3,'C','Fixture A second PG','PG','master')")
+    before=sql('SELECT COUNT(*) FROM com_messages')
+    req('/com/messages',{'recipientTrainerId':2,'message':'foreign'},status=400,extra_headers=headers)
+    req('/admin/com/messages',{'recipientTrainerIds':[1,2],'message':'mixed'},actor='master',status=400,extra_headers=headers)
+    req('/admin/com/messages',{'recipientTrainerIds':[1],'senderTrainerId':2,'message':'foreign sender'},actor='master',status=400,extra_headers=headers)
+    req('/admin/com/messages',{'recipientTrainerIds':[1],'message':'not a master'},status=403,extra_headers=headers)
+    req('/admin/com/messages/90',actor='master',method='DELETE',status=404,extra_headers=headers)
+    req('/com/messages/read',{'messageIds':[91,90]},status=404,extra_headers=headers)
+    assert sql('SELECT COUNT(*) FROM com_messages')==before
+    assert sql('SELECT recipient_has_read FROM com_messages WHERE id=91')=='0'
+    broadcast=req('/admin/com/messages',{'recipientTrainerIds':[1,3,1],'message':'A broadcast'},actor='master',status=201,extra_headers=headers)[1]['ids']
+    assert len(broadcast)==2
+    direct=req('/com/messages',{'recipientTrainerId':3,'message':'A direct'},status=201,extra_headers=headers)[1]['id']
+    baseid=req('/com/messages',{'recipientIsBase':True,'message':'A base'},status=201,extra_headers=headers)[1]['id']
+    bmsg=req('/admin/com/messages',{'recipientTrainerIds':[2],'message':'B broadcast'},actor='master-b',status=201,extra_headers=bheaders)[1]['id']
+    assert sql(f"SELECT campaign_id FROM com_messages WHERE id={bmsg}")==b
+    assert sql(f"SELECT COUNT(*) FROM com_messages WHERE campaign_id='master' AND id IN ({','.join(map(str,[*broadcast,direct,baseid]))})")=='4'
+    assert req('/com/unread',extra_headers=headers)[1]['base']==2
+    req('/com/messages/read',{'messageIds':[91,broadcast[0]]},extra_headers=headers)
+    req('/com/messages/read',{'messageIds':[91,broadcast[0]]},extra_headers=headers)
+    assert req('/com/unread',extra_headers=headers)[1]['base']==0
+    assert req('/com/unread',actor='other',extra_headers=bheaders)[1]['base']==2
+    assert sql(f"SELECT recipient_is_base,sender_trainer_id FROM com_messages WHERE id={baseid}")=='1\t1'
+    req(f'/admin/com/messages/{direct}',actor='master',method='DELETE',extra_headers=headers)
+    assert sql(f'SELECT COUNT(*) FROM com_messages WHERE id={direct}')=='0'
+    assert sql(f'SELECT COUNT(*) FROM com_messages WHERE id={bmsg}')=='1'
+    assert sql("SELECT COUNT(*) FROM operation_logs WHERE campaign_id='master' AND scope_kind='campaign' AND action IN ('send_com_messages','read_com_messages','delete_com_message')")=='5'
+    sql("UPDATE campaign_config SET status='archived',lifecycle_revision=lifecycle_revision+1 WHERE id='master'")
+    archived={**headers,'X-Pokelar-Context-Revision':'0:0:1'}
+    req('/admin/com/messages',actor='master',extra_headers=archived)
+    req('/admin/com/messages',{'recipientTrainerIds':[1],'message':'archived'},actor='master',status=403,extra_headers=archived)
+    req('/com/unread',status=404,extra_headers=archived)
+    sql("UPDATE campaign_config SET status='active',lifecycle_revision=lifecycle_revision+1 WHERE id='master'")
+    headers={**headers,'X-Pokelar-Context-Revision':'0:0:2'}
+    print('CAM-D4 COM: direct/base/broadcast, atomic mixed batch rejection, unread/mark/delete, audit and archived gate PASS',flush=True)
     req('/admin/campaign/time',{'day':0,'phase':1,'expectedRevision':0},actor='master',method='PUT',status=503,extra_headers=headers)
     assert sql("SELECT campaign_hour FROM campaign_config WHERE id='master'")=='0'
     assert sql('SELECT hunger_percent FROM trainers WHERE id=2')=='100'
     req('/trainers/me',status=503,extra_headers=headers)
-    req('/com/messages',{'recipientTrainerId':2,'message':'fixture'},status=503,extra_headers=headers)
-    assert sql('SELECT COUNT(*) FROM com_messages')=='2'
+    req('/com/messages',{'recipientTrainerId':2,'message':'fixture'},status=400,extra_headers=headers)
     sql("UPDATE campaign_memberships SET status='revoked',revision=revision+1 WHERE campaign_id='master' AND campaign_role='trainer'")
     req('/auth/me',status=404,extra_headers=headers)
     req('/trainers/peers',status=404,extra_headers=headers)
@@ -375,7 +410,7 @@ def run(tmp, stack):
     sql("UPDATE app_users SET auth_revision=auth_revision+1 WHERE email='other@fixture.test'")
     req('/auth/me',actor='other',status=409)
     print('CAM-D3 T07_REVOCATION: local membership and stale global session denied PASS',flush=True)
-    print('CAM-D3_HTTP_SUMMARY '+json.dumps({'converted_read_paths':5,'clock_and_writers':'closed','activation_allowed':False}),flush=True)
+    print('CAM-D4_HTTP_SUMMARY '+json.dumps({'com':'read_write','clock_and_other_writers':'closed','activation_allowed':False}),flush=True)
 
 
 if __name__ == '__main__':
