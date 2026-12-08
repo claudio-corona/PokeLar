@@ -75,12 +75,12 @@
     {
       "id": "flee",
       "label": "Fuggire",
-      "description": "Tenta di abbandonare il combattimento. Gli avversari possono impedirti la fuga; se sei bloccato non puoi tentarla. L’allenatore richiama i Pokémon e fugge a fine round secondo il manuale.",
+      "description": "Tenta di abbandonare il combattimento. Gli avversari possono impedirti la fuga; se sei bloccato non puoi tentarla. Se l’Allenatore riesce, richiama immediatamente tutti i suoi Pokémon schierati e lascia lo scontro, senza ulteriori azioni di richiamo (regola di campagna).",
       "formula": "Dexterity + Athletic",
       "opposition": "Dexterity + Athletic; parità favorevole a chi insegue",
       "limit": "1/round",
       "restrictions": [
-        "Esito di scontro multiplo gestito dal Master; non confondere con richiamo."
+        "Per l’Allenatore, esito automatico: gli altri combattenti continuano se restano schieramenti avversari. Per un singolo Pokémon, esito multiplo gestito dal Master."
       ],
       "sourcePages": [
         66,
