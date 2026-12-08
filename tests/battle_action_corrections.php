@@ -367,3 +367,29 @@ $event=finish($s,$id,['opposition'=>['a'=>['mode'=>'successes','attribute'=>'dex
 expect($event['decision']==='fail'&&!isset($s['effects']['grapple:u']),'R01.6a tied Grapple resisted');
 refuses(function()use(&$s){submit($s,'u','grapple',['a']);},'Manovra già utilizzata');
 echo "PASS R01.6a Grapple resistance attributes, tie, lock, release and round limit\n";
+
+
+// R01.6b: existing helpers have already contributed five dice;
+// only one of the next helper's sixes can be granted.
+$s=fresh();
+$root=submit($s,'u','move',['a'],'tackle',['deferAccuracy'=>true]);
+$s['pending'][$root]['maneuverHelp']=['prior-helper-1'=>3,'prior-helper-2'=>2];
+$card=pokelar_battle_maneuver_card($pdo,$s,$s['participants']['ally']);
+$pool=pokelar_battle_formula_pool($s['pending'][$root]['move']['accuracyFormula'],$card);
+expect($pool>1,'R01.6b fixture rolls more than one die');
+$help=submit($s,'ally','help-another',[],null,['maneuverAction'=>$root,'roll'=>['mode'=>'physical','faces'=>array_fill(0,$pool,6)]]);
+$event=finish($s,$help);
+expect($event['details']['helpDice']===1,'R01.6b log reports one actually granted die');
+expect(array_sum($s['pending'][$root]['maneuverHelp'])===6&&count($s['pending'][$root]['maneuverHelp'])===3,'R01.6b state caps dice and preserves three helpers');
+
+$s=fresh();
+$root=incoming($s);
+$cover=submit($s,'ally','cover-an-ally',['u'],null,['maneuverAction'=>$root]);
+$event=finish($s,$cover);
+expect($event['decision']==='confirm'&&$s['pending'][$root]['targets']===['ally'],'R01.6b cover redirects pending attack');
+expect(($s['combatEffects']['u']['maneuverCover']??null)==='ally','R01.6b cover persists for later attacks');
+pokelar_battle_cover_turn($s,'u');
+expect(isset($s['combatEffects']['u']['maneuverCover']),'R01.6b covered ally turn does not remove protection');
+pokelar_battle_cover_turn($s,'ally');
+expect(!isset($s['combatEffects']['u']['maneuverCover']),'R01.6b protector next turn removes protection');
+echo "PASS R01.6b Help Another cap and Cover an Ally duration\n";
