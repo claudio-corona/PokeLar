@@ -163,6 +163,8 @@ def run(tmp,stack):
     sp.run([php,str(ROOT/'tests/cam_backfill.php'),str(sock),FRESH],env=env,check=True)
     # CAM-D scoped identity/context and ACL primitives, not HTTP cutover.
     sp.run([php,str(ROOT/'tests/cam_context.php'),str(sock),FRESH],env=env,check=True)
+    # CAM-D2 candidate final scoped keys, exclusively on the separate fresh fixture.
+    sp.run([php,str(ROOT/'tests/cam_scope_schema.php'),str(sock),FRESH],env=env,check=True)
     # Backup the migrated database and media as a pair during quiescence.
     upgraded=dump(UPGRADE)
     (tmp/'upgraded.sql').write_bytes(upgraded)
