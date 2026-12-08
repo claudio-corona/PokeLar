@@ -151,7 +151,7 @@ function pokelar_apply_item_effects(PDO $pdo, array $profile, array $row, bool $
             $max=(int)($limits['maxHp'] ?? $row['hp_max']);
             $value=min($effect['mode']==='fullHp' ? $max : 1,$hpRoom ?? $max);
             if ($value===0) {$manual[]='Recupero PS impedito dalle ferite o da Anticura.';continue;}
-            if ($pokemon) pokelar_clear_potion_stabilization($pdo,(int)$row['id']);
+            if ($pokemon) pokelar_clear_potion_stabilization($pdo,(int)$row['id'],$row['campaign_id']??null);
             $updates['hp_current']=$row['hp_current']=$value;
             $changes[]='Risveglio · HP 0 → '.$value;
             continue;
@@ -232,9 +232,9 @@ function pokelar_apply_item_effects(PDO $pdo, array $profile, array $row, bool $
     return [...$changes,...$manual];
 }
 
-function pokelar_consume_item(PDO $pdo, array $item): void
+function pokelar_consume_item(PDO $pdo, array $item,?string $scope=null): void
 {
-    if (pokelar_catalog_mega_equipment($pdo,(int)($item['item_id'] ?? 0),(string)($item['item_name'] ?? ''))) {
+    if (pokelar_catalog_mega_equipment($pdo,(int)($item['catalog_id'] ?? $item['item_id'] ?? 0),(string)($item['item_name'] ?? ''),$scope)) {
         throw new DomainException('L’equipaggiamento Mega non è consumabile.');
     }
     if ((int) $item['quantity'] < 1) throw new DomainException('Quantità insufficiente.');
@@ -259,16 +259,17 @@ function pokelar_consume_item(PDO $pdo, array $item): void
     }
 }
 
-function pokelar_locked_use_item(PDO $pdo, int $trainer, int $inventory): ?array
+function pokelar_locked_use_item(PDO $pdo, int $trainer, int $inventory,?string $scope=null): ?array
 {
-    $query = $pdo->prepare('SELECT ti.*, i.use_profile_json,i.is_consumable,i.category AS catalog_category,i.effect AS catalog_effect,
+    $query = $pdo->prepare('SELECT ti.*, i.id AS catalog_id,i.use_profile_json,i.is_consumable,i.category AS catalog_category,i.effect AS catalog_effect,
         COALESCE(i.default_max_uses,i.healing_units) AS catalog_uses FROM trainer_inventory ti'.
-        pokelar_item_catalog_join().' WHERE ti.trainer_id=? AND ti.id=? FOR UPDATE');
-    $query->execute([$trainer,$inventory]);
+        pokelar_item_catalog_join($scope!==null).' WHERE ti.trainer_id=? AND ti.id=?'.
+        ($scope!==null?' AND EXISTS(SELECT 1 FROM trainers t WHERE t.id=ti.trainer_id AND t.campaign_id=?)':'').' FOR UPDATE');
+    $query->execute([$trainer,$inventory,...($scope!==null?[$scope]:[])]);
     return $query->fetch() ?: null;
 }
 
-function pokelar_use_item(PDO $pdo, array $actor, array $body): array
+function pokelar_use_item(PDO $pdo, array $actor, array $body,?string $scope=null): array
 {
     $trainer = (int) ($actor['trainer_id'] ?? 0);
     $inventory = $body['inventoryId'] ?? null;
@@ -282,26 +283,32 @@ function pokelar_use_item(PDO $pdo, array $actor, array $body): array
         !is_string($key) || !preg_match('/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/Di', $key)) {
         throw new DomainException('Allenatore o richiesta di utilizzo non validi.');
     }
-    $pdo->beginTransaction();
+    $own=$scope===null;
+    if($own)$pdo->beginTransaction();
+    elseif(!$pdo->inTransaction()||empty($actor['id']))throw new LogicException('Scoped item use requires authorized transaction');
     try {
-        $clock=pokelar_campaign_lock($pdo);
-        pokelar_lock_trainer_inventory($pdo, $trainer);
-        $receipt = $pdo->prepare('SELECT * FROM item_use_receipts WHERE trainer_id=? AND request_id=?');
+        $clock=pokelar_campaign_lock($pdo,$scope);
+        pokelar_lock_trainer_inventory($pdo,$trainer,$scope);
+        $receipt = $pdo->prepare('SELECT * FROM item_use_receipts WHERE trainer_id=? AND request_id=? FOR UPDATE');
         $receipt->execute([$trainer,$key]);
         if ($old = $receipt->fetch()) {
+            if($scope!==null&&($old['cam_actor_user_id']===null||(string)$old['cam_actor_user_id']!==(string)$actor['id']))
+                pokelar_cam_deny(409,'RECEIPT_NOT_AVAILABLE');
             if ((bool) $old['manual_wounds'] !== $manual || (int) $old['units'] !== $count || (int) $old['inventory_id'] !== $inventory || (int) $old['pokemon_id'] !== (int) $pokemon) {
                 throw new DomainException('Richiesta già utilizzata per un altro bersaglio o strumento.');
             }
             if (pokelar_campaign_ready($pdo)) {
-                $choice=$pdo->prepare("SELECT effect_json FROM campaign_item_effects WHERE trainer_id=? AND request_id=? AND JSON_UNQUOTE(JSON_EXTRACT(effect_json,'$.type'))='rareCandy'");
-                $choice->execute([$trainer,$key]);
+                $choice=$pdo->prepare("SELECT effect_json FROM campaign_item_effects WHERE trainer_id=? AND request_id=? AND JSON_UNQUOTE(JSON_EXTRACT(effect_json,'$.type'))='rareCandy'".($scope!==null?' AND campaign_id=?':''));
+                $choice->execute([$trainer,$key,...($scope!==null?[$scope]:[])]);
                 if ($snapshot=$choice->fetchColumn()) {
                     if ((json_decode($snapshot,true)['stat'] ?? null)!==($body['rareStat'] ?? null)) throw new DomainException('La scelta della richiesta è cambiata.');
                 }
             }
             $result = json_decode($old['result_json'], true, 512, JSON_THROW_ON_ERROR);
         } else {
-            $item = pokelar_locked_use_item($pdo,$trainer,$inventory);
+            if($scope!==null)pokelar_cam_inventory_guard($pdo,$trainer,$inventory,$scope);
+            $item = pokelar_locked_use_item($pdo,$trainer,$inventory,$scope);
+            if($scope!==null&&(!$item||$item['catalog_id']===null))throw new DomainException('Modello dello strumento da verificare.');
             $configured = $item ? pokelar_item_use_profile($item) : null;
             $medicine = pokelar_item_dose_medicine($configured) ?? ($item ? pokelar_item_medicine($item['item_name']) : null);
             if ($configured && array_filter($configured['effects'] ?? [],static fn($e)=>!empty($e['requiresRest']))) $medicine=null;
@@ -318,10 +325,13 @@ function pokelar_use_item(PDO $pdo, array $actor, array $body): array
                 $medicine = null;
             }
             if (!$item || (!$medicine && !$configured)) throw new DomainException('Strumento configurato non disponibile.');
-            if (pokelar_catalog_mega_equipment($pdo,(int)$item['item_id'],$item['item_name'])) {
+            if (pokelar_catalog_mega_equipment($pdo,(int)($item['catalog_id']??$item['item_id']),$item['item_name'],$scope)) {
                 throw new DomainException('L’equipaggiamento Mega si usa tramite la Progressione e la Megaevoluzione.');
             }
-            pokelar_inventory_require_free($pdo,$item,count(pokelar_json_decode_array($item['units_json'])) || $medicine ? 1 : $count);
+            pokelar_inventory_require_free($pdo,$item,count(pokelar_json_decode_array($item['units_json'])) || $medicine ? 1 : $count,$scope);
+            if($scope!==null&&pokelar_inventory_reserved($pdo,$inventory,0,$scope)>0&&
+                ($medicine||!empty($item['units_json'])||!empty($item['max_uses'])||!empty($item['catalog_uses'])))
+                throw new DomainException('Rimuovi l’assegnazione prima di consumare dosi da questa riga.');
             if (pokelar_item_revision($item) !== ($body['revision'] ?? null)) throw new DomainException('Inventario cambiato. Aggiorna la Borsa.');
             $profile = $medicine ?? $configured;
             if (!$medicine && $pokemon && array_filter($profile['effects'] ?? [],static fn(array $effect): bool => $effect['type']==='hunger')) {
@@ -349,13 +359,13 @@ function pokelar_use_item(PDO $pdo, array $actor, array $body): array
             if (!$profile || !in_array($profile['target'], ['either',$pokemon ? 'pokemon' : 'trainer'], true)) {
                 throw new DomainException('Bersaglio incompatibile.');
             }
-            $target = $pdo->prepare($pokemon ? 'SELECT * FROM trainer_pokemon WHERE id=? AND trainer_id=? FOR UPDATE'
-                : 'SELECT * FROM trainers WHERE id=? FOR UPDATE');
-            $target->execute($pokemon ? [$pokemon,$trainer] : [$trainer]);
+            $target = $pdo->prepare(($pokemon ? 'SELECT * FROM trainer_pokemon WHERE id=? AND trainer_id=?'
+                : 'SELECT * FROM trainers WHERE id=?').($scope!==null?' AND campaign_id=?':'').' FOR UPDATE');
+            $target->execute([...($pokemon ? [$pokemon,$trainer] : [$trainer]),...($scope!==null?[$scope]:[])]);
             if (!($row = $target->fetch())) throw new DomainException('Bersaglio non disponibile.');
             $encounters = $pdo->prepare("SELECT b.state_json FROM battle_encounters b JOIN battle_memberships m ON b.id=m.battle_id
-                WHERE m.trainer_id=? AND b.status IN ('active','paused')");
-            $encounters->execute([$trainer]);
+                WHERE m.trainer_id=? AND b.status IN ('active','paused')".($scope!==null?' AND b.campaign_id=?':''));
+            $encounters->execute([$trainer,...($scope!==null?[$scope]:[])]);
             foreach ($encounters->fetchAll(PDO::FETCH_COLUMN) as $json) {
                 foreach (pokelar_json_decode_array($json)['participants'] ?? [] as $member) {
                     if (!empty($member['active']) && (int) $member['trainerId'] === $trainer) {
@@ -363,11 +373,13 @@ function pokelar_use_item(PDO $pdo, array $actor, array $body): array
                     }
                 }
             }
+            if($scope!==null&&in_array('permanentTrait',array_column($profile['effects']??[],'type'),true))
+                pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
             if ($medicine) {
                 $result = pokelar_use_medicine($pdo,$item,$medicine,$row,(bool) $pokemon,$count,$manual,$key,$clock);
             } else {
                 if ($count !== 1) throw new DomainException('Seleziona un solo utilizzo.');
-                pokelar_consume_item($pdo, $item);
+                pokelar_consume_item($pdo,$item,$scope);
                 $ordinary=[];
                 $result=[];
                 foreach ($profile['effects'] as $index=>$effect) {
@@ -375,21 +387,21 @@ function pokelar_use_item(PDO $pdo, array $actor, array $body): array
                     if (!empty($effect['requiresRest'])) $effect['type']='restHealing';
                     if (pokelar_item_temporal($effect)) {
                         if ($clock===null || $clock['campaign_hour']===null) throw new DomainException('Il Master deve prima impostare il tempo della campagna.');
-                        pokelar_campaign_schedule($pdo,$trainer,$pokemon,$item,$effect,$key,$index,(int)$clock['campaign_hour']);
+                        pokelar_campaign_schedule($pdo,$trainer,$pokemon,$item,$effect,$key,$index,(int)$clock['campaign_hour'],$scope);
                         $result[]=match($effect['type']) {'restHealing'=>'Cura in attesa di un’ora di riposo confermata dal Master','campaignFlag'=>'Repellente attivo per 8 ore · promemoria del Master',default=>'Effetto registrato: '.$effect['type']};
                     } else $ordinary[]=$effect;
                 }
                 if ($ordinary) $result=[...$result,...pokelar_apply_item_effects($pdo,['effects'=>$ordinary],$row,(bool)$pokemon,otherEffectApplied:$result!==[])];
             }
-            $receipt = $pdo->prepare('INSERT INTO item_use_receipts (trainer_id,request_id,inventory_id,pokemon_id,units,manual_wounds,result_json) VALUES (?,?,?,?,?,?,?)');
-            $receipt->execute([$trainer,$key,$inventory,$pokemon,$count,(int) $manual,json_encode($result, JSON_THROW_ON_ERROR)]);
+            $receipt = $pdo->prepare('INSERT INTO item_use_receipts (trainer_id,request_id,inventory_id,pokemon_id,units,manual_wounds,result_json'.($scope!==null?',cam_actor_user_id':'').') VALUES (?,?,?,?,?,?,?'.($scope!==null?',?':'').')');
+            $receipt->execute([$trainer,$key,$inventory,$pokemon,$count,(int) $manual,json_encode($result, JSON_THROW_ON_ERROR),...($scope!==null?[$actor['id']]:[])]);
             pokelar_log_operation($pdo,$actor,'item_use','trainer_inventory',(string) $inventory,
-                ['pokemonId'=>$pokemon,'changes'=>$result,'requestId'=>$key], true);
+                ['pokemonId'=>$pokemon,'changes'=>$result,'requestId'=>$key],true,$scope);
         }
-        $pdo->commit();
+        if($own)$pdo->commit();
         return $result;
     } catch (Throwable $e) {
-        if ($pdo->inTransaction()) $pdo->rollBack();
+        if($own&&$pdo->inTransaction())$pdo->rollBack();
         throw $e;
     }
 }

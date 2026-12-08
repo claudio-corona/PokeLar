@@ -544,7 +544,45 @@ def run(tmp, stack):
     assert req('/trainers/me',actor='other',extra_headers=bheaders)[1]['trainer']==b_bundle
     assert sql("SELECT COUNT(*) FROM operation_logs WHERE campaign_id='master' AND scope_kind='campaign' AND action IN ('reorder_inventory','transfer_inventory')")=='2'
     print('CAM-D7-A2: stale snapshot concurrent single winner, layout-only reorder, partial dose transfer and no warehouse/foreign writes PASS',flush=True)
-    req('/items/use',{},status=503,extra_headers=headers)
+    # D7-A3a: actual receipt, dose, effects and ownership.
+    sql(f"""INSERT INTO items(id,slug,name,category,scope_kind,scope_namespace,campaign_id,is_custom,is_consumable,use_profile_json,default_max_uses) VALUES
+        (110,'cam-potion','Pozione','Medicinali','campaign','C:master','master',1,1,NULL,2),
+        (111,'cam-snack','A snack','Alimenti','campaign','C:master','master',1,1,'{{"target":"trainer","effects":[{{"type":"hunger","amount":20}},{{"type":"satiety","durationHours":8}}]}}',NULL),
+        (112,'cam-b-snack','B snack','Alimenti','campaign','C:{b}','{b}',1,1,'{{"target":"trainer","effects":[{{"type":"hunger","amount":20}}]}}',NULL);
+        INSERT INTO trainer_inventory(id,trainer_id,item_id,section,slot_index,item_name,quantity,max_uses,used_count) VALUES
+        (110,1,110,'HEALING',110,'Pozione',2,2,0),(111,1,111,'BORSA',111,'A snack',2,NULL,0),(112,2,112,'BORSA',112,'B snack',2,NULL,0);
+        UPDATE trainers SET hunger_percent=40 WHERE id IN (1,2);
+        UPDATE trainer_pokemon SET hp_current=1 WHERE id=30;""")
+    def use_payload(inv,pid,key,units=1):
+        row=next(x for x in req('/trainers/me',extra_headers=headers)[1]['trainer']['borsaItems'] if x['dbId']==inv)
+        return {'inventoryId':inv,'pokemonId':pid,'requestId':f'00000000-0000-4000-8000-{key:012d}','revision':row['useRevision'],'units':units}
+    pot=use_payload(110,30,110)
+    req('/items/use',{**pot,'pokemonId':93},status=409,extra_headers=headers)
+    req('/items/use',{**pot,'inventoryId':112},status=404,extra_headers=headers)
+    assert sql('SELECT used_count FROM trainer_inventory WHERE id=110')=='0'
+    res=req('/items/use',pot,extra_headers=headers)[1]
+    assert sql('SELECT quantity,used_count FROM trainer_inventory WHERE id=110')=='2\t1'
+    assert sql('SELECT hp_current FROM trainer_pokemon WHERE id=30')=='2'
+    assert req('/items/use',pot,extra_headers=headers)[1]['changes']==res['changes']
+    assert sql('SELECT used_count FROM trainer_inventory WHERE id=110')=='1'
+    req('/items/use',{**pot,'units':2},status=409,extra_headers=headers)
+    snack=use_payload(111,None,111)
+    req('/items/use',snack,extra_headers=headers)
+    assert sql('SELECT hunger_percent FROM trainers WHERE id=1')=='60'
+    assert sql('SELECT hunger_percent FROM trainers WHERE id=2')=='40'
+    assert sql('SELECT quantity FROM trainer_inventory WHERE id=111')=='1'
+    assert sql("SELECT CONCAT(campaign_id,':',used_hour,':',expire_hour) FROM campaign_item_effects WHERE request_id='00000000-0000-4000-8000-000000000111'")=='master:16:24'
+    assert sql("SELECT COUNT(*) FROM item_use_receipts WHERE trainer_id=1 AND cam_actor_user_id IS NOT NULL AND request_id IN ('00000000-0000-4000-8000-000000000110','00000000-0000-4000-8000-000000000111')")=='2'
+    sql("""INSERT INTO app_users(email,google_sub,role,status,platform_role) VALUES('co@fixture.test','fixture-google-co','trainer','active','standard');
+        INSERT INTO campaign_memberships(campaign_id,user_id,campaign_role,status,trainer_id)
+        SELECT 'master',id,'trainer','active',1 FROM app_users WHERE email='co@fixture.test';""")
+    uid=sql("SELECT id FROM app_users WHERE email='co@fixture.test'")
+    tokens['co']=sp.check_output([*php,'-r',"require $argv[1]; echo pokelar_sign_session(pokelar_load_config(),['uid'=>$argv[2],'email'=>'co@fixture.test','googleSub'=>'fixture-google-co','authRevision'=>'0']);",str(api/'bootstrap.php'),uid],env=env,text=True)
+    req('/items/use',pot,actor='co',status=409,extra_headers=headers)
+    assert sql('SELECT used_count FROM trainer_inventory WHERE id=110')=='1'
+    req('/items/use',{},status=409,extra_headers=headers)
+    assert sql("SELECT COUNT(*) FROM operation_logs WHERE campaign_id='master' AND scope_kind='campaign' AND action='item_use'")=='2'
+    print('CAM-D7-A3a: scoped item use, dose, actor-bound replay, foreign targets, timed satiety and audit PASS',flush=True)
     assert sql("SELECT COUNT(*) FROM operation_logs WHERE campaign_id='master' AND scope_kind='campaign' AND action IN ('set_held_inventory','transfer_inventory_section')")=='3'
     print('CAM-D7-A1: scoped trainer/Pokemon projections, catalog redaction, pocket dose/ID preservation, local held capacity and foreign rejection PASS',flush=True)
     req('/com/messages',{'recipientTrainerId':2,'message':'fixture'},status=400,extra_headers=headers)

@@ -27,7 +27,8 @@ function pokelar_cam_preview_guard(PDO $pdo,array $cfg):void{
         'campaign_memberships'=>['revision','campaign_id','user_id'],'trainers'=>['campaign_id'],
         'locations'=>['campaign_id'],'media_assets'=>['campaign_id','scope_kind'],'com_messages'=>['campaign_id'],
         'items'=>['campaign_id','scope_kind','scope_namespace'],'operation_logs'=>['campaign_id','scope_kind'],
-        'trainer_pokemon'=>['campaign_id'],'battle_encounters'=>['campaign_id'],'campaign_item_effects'=>['campaign_id']] as $table=>$cols){
+        'trainer_pokemon'=>['campaign_id'],'battle_encounters'=>['campaign_id'],'campaign_item_effects'=>['campaign_id'],
+        'item_use_receipts'=>['cam_actor_user_id']] as $table=>$cols){
         if(strtolower((string)pokelar_cam_schema_table($pdo,$table))!=='innodb')throw new RuntimeException('CAM preview schema unavailable');
         foreach($cols as $col)if(!pokelar_cam_schema_col($pdo,$table,$col))throw new RuntimeException('CAM preview schema unavailable');
     }
@@ -142,6 +143,17 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
                 return pokelar_inventory_pocket($pdo,['id'=>$ctx['userId'],'role'=>$ctx['role']],$tid,(int)$m[3],$body,$ctx['campaignId']);
             });
         }catch(DomainException $e){pokelar_json(in_array($e->getCode(),[400,404,409],true)?$e->getCode():409,['ok'=>false,'error'=>$e->getMessage()]);}
+        pokelar_json(200,$result);
+    }
+    if($method==='POST'&&$route==='/items/use'){
+        $body=pokelar_read_json_body();
+        try{
+            $result=pokelar_cam_http_read($pdo,$claims,'trainer_write',function($ctx)use($pdo,$body){
+                $tid=(int)$ctx['trainerId'];$scope=$ctx['campaignId'];
+                $changes=pokelar_use_item($pdo,['id'=>$ctx['userId'],'role'=>$ctx['role'],'trainer_id'=>$tid],$body,$scope);
+                return ['ok'=>true,'changes'=>$changes,'items'=>pokelar_fetch_trainer_inventory($pdo,$tid,$scope)];
+            });
+        }catch(DomainException $e){pokelar_json(409,['ok'=>false,'error'=>$e->getMessage()]);}
         pokelar_json(200,$result);
     }
     if($method==='POST'&&$route==='/trainers/me/sync'){
