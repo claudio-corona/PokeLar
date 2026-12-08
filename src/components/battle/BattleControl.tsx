@@ -374,12 +374,18 @@ function FieldControls({ battle, run, busy }: { battle: Battle; run: Run; busy: 
   const [rounds,setRounds] = useState('');
   const [team,setTeam] = useState('');
   const [secret,setSecret] = useState(false);
+  const [presetId,setPresetId] = useState('');
+  const [terrainHealing,setTerrainHealing] = useState(false);
+  const climate=kind==='Meteo'||kind==='Terreno';
+  const presets=(battle.state.fieldPresets??[]).filter(row=>row.category===kind);
+  const preset=presets.find(row=>row.id===presetId);
+  const teams=Array.from(new Set(battle.state.participants.filter(member=>member.active&&member.team).map(member=>member.team)));
   return <details className={tacticalPanel}><summary className="cursor-pointer font-mono text-xs text-cyan-200">Gestisci effetti del campo</summary>
     <form className="space-y-2" onSubmit={async (event) => {
       event.preventDefault();
-      if (await run('field',{kind,name,rounds:rounds ? Number(rounds) : undefined,team,secret,protectedKey,protectionStage,penalty:kind === 'Visibilità' ? penalty : undefined})) setName('');
+      if (await run('field',{kind,name:climate?preset?.label:name,presetId:climate?presetId:undefined,rounds:rounds ? Number(rounds) : undefined,team:climate&&!terrainHealing?'':team,secret,protectedKey:climate?undefined:protectedKey,protectionStage:climate?undefined:protectionStage,terrainHealing:climate&&presetId==='terrain-grass'&&terrainHealing,penalty:kind === 'Visibilità' ? penalty : undefined})) {setName('');setPresetId('');setTerrainHealing(false);}
     }}>
-      <div className="grid grid-cols-2 gap-1 text-xs"><label>Categoria<select className={masterField} value={kind} onChange={(e) => setKind(e.target.value)}>
+      <div className="grid grid-cols-2 gap-1 text-xs"><label>Categoria<select className={masterField} value={kind} onChange={(e) => {setKind(e.target.value);setPresetId('');setTerrainHealing(false);setName('');setTeam('');setProtectedKey('');setProtectionStage('');}}>
         {['Meteo','Terreno','Barriera','Copertura','Sostituto','Blocco','Protezione','Pericolo','Visibilità','Altro'].map((item) => <option key={item}>{item}</option>)}</select></label>
         <label>Round<input className={masterField} type="number" min={1} max={100} value={rounds} onChange={(e) => setRounds(e.target.value)} /></label></div>
       {kind === 'Visibilità' && <label className="block text-xs">Penalità ai tiri
@@ -400,10 +406,19 @@ function FieldControls({ battle, run, busy }: { battle: Battle; run: Run; busy: 
           <option value="effect">Impedisce di applicare l’effetto</option>
         </select>
       </label>}
-      <label className="block text-xs">Effetto<input className={masterField} value={name} onChange={(e) => setName(e.target.value)} /></label>
-      <label className="block text-xs">Schieramento<input className={masterField} value={team} onChange={(e) => setTeam(e.target.value)} /></label>
+      {climate ? <>
+        <label className="block text-xs">Effetto<select className={masterField} value={presetId} onChange={event=>{setPresetId(event.target.value);setTerrainHealing(false);setTeam('');}}>
+          <option value="">Scegli un effetto</option>{presets.map(row=><option key={row.id} value={row.id}>{row.label}</option>)}
+        </select></label>
+        {preset&&<div className="space-y-1 text-xs"><p>{preset.description}</p><p className="text-amber-200">Supporto parziale: il motore applica le regole già implementate. Durata vuota: fino alla rimozione.</p></div>}
+        {presetId==='terrain-grass'&&<><label className="flex gap-2 text-xs"><input type="checkbox" checked={terrainHealing} onChange={event=>setTerrainHealing(event.target.checked)}/>Attiva la cura del lato beneficiario (configurazione Master)</label>
+          {terrainHealing&&<label className="block text-xs">Lato beneficiario<select className={masterField} value={team} onChange={event=>setTeam(event.target.value)}><option value="">Scegli lato</option>{teams.map(side=><option key={side}>{side}</option>)}</select></label>}</>}
+      </> : <>
+        <label className="block text-xs">Effetto<input className={masterField} value={name} onChange={(e) => setName(e.target.value)} /></label>
+        <label className="block text-xs">Schieramento<input className={masterField} value={team} onChange={(e) => setTeam(e.target.value)} /></label>
+      </>}
       <label className="flex gap-2 text-xs"><input type="checkbox" checked={secret} onChange={(e) => setSecret(e.target.checked)} /> Segreto</label>
-      <button className={tacticalButton} type="submit" disabled={busy || !name.trim()}>Aggiungi effetto</button>
+      <button className={tacticalButton} type="submit" disabled={busy || (climate?(!preset||(presetId==='terrain-grass'&&terrainHealing&&!team)):!name.trim())}>Aggiungi effetto</button>
     </form>
     {Object.values(battle.state.effects).map((entry) => <button key={entry.key} className={tacticalButton} type="button" disabled={busy}
       onClick={() => void run('field',{key:entry.key,remove:true})}>Rimuovi {entry.name}</button>)}
