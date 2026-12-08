@@ -1209,6 +1209,35 @@ def run(tmp, stack):
     req(avatar['url'][4:],status=404,extra_headers=headers)
     req(avatar['url'][4:],actor='master',status=404,extra_headers=headers)
     print('CAM-D7-E5: personal media upload, bundle, canonical reference, foreign and orphan denial PASS',flush=True)
+    # CAM-E7: copy requires platform Admin AND active Master in both roots.
+    copy_src=req('/admin/items',{'name':'CAM copy source','id':'cam-copy-source','isCustom':True},actor='master',extra_headers=headers)[1]['dbId']
+    preview='/platform/item-model-copies/master/'+b+'/'+str(copy_src)
+    req(preview,actor='master',status=403,extra_headers=headers)
+    req(preview,actor='platform',status=404)
+    puid=sql("SELECT id FROM app_users WHERE email='platform@fixture.test'")
+    grant_a='/platform/campaigns/master/masters/'+puid
+    grant_b='/platform/campaigns/'+b+'/masters/'+puid
+    req(grant_a,{'expectedMembershipRevision':None},actor='platform',method='PUT')
+    req(preview,actor='platform',status=404)
+    req(grant_b,{'expectedMembershipRevision':None},actor='platform',method='PUT')
+    snapshot=req(preview,actor='platform')[1]
+    assert snapshot['copyAllowed'] and snapshot['dependencies']==[]
+    payload={'sourceItemId':str(copy_src),'sourceCampaign':'master','destinationCampaign':b,'newSlug':'cam-copy-dest','expectedSourceRevision':snapshot['sourceRevision'],'requestKey':'fixture-copy-request-01'}
+    req('/platform/item-model-copies',{**payload,'expectedSourceRevision':'0'*64},actor='platform',status=409)
+    copied=req('/platform/item-model-copies',payload,actor='platform')[1]
+    assert not copied['replayed'] and copied['dbId']!=copy_src
+    assert req('/platform/item-model-copies',payload,actor='platform')[1]=={'ok':True,'dbId':copied['dbId'],'replayed':True}
+    req('/platform/item-model-copies',{**payload,'newSlug':'cam-copy-other'},actor='platform',status=409)
+    assert copied['dbId'] in {i['dbId'] for i in encyclopedia('other',bheaders)['items']}
+    assert copied['dbId'] not in {i['dbId'] for i in encyclopedia('player',headers)['items']}
+    req('/admin/items',{'dbId':copy_src,'name':'CAM copy source revised'},actor='master',extra_headers=headers)
+    assert sql(f"SELECT name FROM items WHERE id={copied['dbId']}")=='CAM copy source'
+    assert sql(f"SELECT COUNT(*) FROM trainer_inventory WHERE item_id={copied['dbId']}")=='0'
+    req('/platform/item-model-copies/master/'+b+'/1',actor='platform',status=404)
+    req(grant_a,{'expectedMembershipRevision':'0'},actor='platform',method='DELETE')
+    req('/platform/item-model-copies',payload,actor='platform',status=404)
+    req(grant_b,{'expectedMembershipRevision':'0'},actor='platform',method='DELETE')
+    print('CAM-E7: two explicit Master memberships, independent copy, replay and revocation PASS',flush=True)
     # CAM-E2: real HTTP admin mutations with synthetic independent identities.
     sql("""INSERT INTO app_users(email,google_sub,role,status,platform_role) VALUES
         ('cam-e2@fixture.test','fixture-google-e2','trainer','active','standard')""")
