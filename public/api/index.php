@@ -1074,76 +1074,17 @@ if ($method === 'POST' && preg_match('#^/(trainers/me|admin/trainers/(\d+))/inve
 
 if ($method === 'POST' && preg_match('#^/trainers/me/inventory/(\d+)/transfer$#', $route, $match)) {
     $user = pokelar_require_auth($pdo, $cfg);
-    $sourceId = (int) ($user['trainer_id'] ?? 0);
-    $body = pokelar_read_json_body();
-    $targetId = (int) ($body['targetTrainerId'] ?? 0);
-    $quantity = (int) ($body['quantity'] ?? 0);
-    if ($sourceId <= 0 || $quantity < 1 || $targetId < 0 || $sourceId === $targetId) {
-        pokelar_json(400, ['ok' => false, 'error' => 'Trasferimento non valido.']);
-    }
+    $body=pokelar_read_json_body();
     $pdo->beginTransaction();
-    try {
-        if ($targetId > 0) {
-            pokelar_lock_trainer_inventory($pdo, min($sourceId, $targetId));
-            pokelar_lock_trainer_inventory($pdo, max($sourceId, $targetId));
-            $target = $pdo->prepare('SELECT id FROM trainers WHERE id = ? AND is_archived = 0');
-            $target->execute([$targetId]);
-            if (!$target->fetchColumn()) {
-                $pdo->rollBack();
-                pokelar_json(404, ['ok' => false, 'error' => 'Allenatore destinatario non disponibile.']);
-            }
-        } else {
-            pokelar_lock_trainer_inventory($pdo, $sourceId);
-        }
-        $query = $pdo->prepare('SELECT * FROM trainer_inventory WHERE id = ? AND trainer_id = ? FOR UPDATE');
-        $query->execute([(int) $match[1], $sourceId]);
-        $item = $query->fetch();
-        if (!$item || (int)$item['quantity'] - pokelar_inventory_reserved($pdo,(int)$item['id']) < $quantity) {
-            $pdo->rollBack();
-            pokelar_json(409, ['ok' => false, 'error' => 'Disponibilità in Borsa insufficiente.']);
-        }
-        if ($quantity===(int)$item['quantity'] && pokelar_mega_inventory_locked($pdo,(int)$item['id'])) {
-            $pdo->rollBack();
-            pokelar_json(409,['ok'=>false,'error'=>'La Megapietra resta equipaggiata durante la lotta.']);
-        }
-        $units = pokelar_json_decode_array($item['units_json']);
-        $selected = array_splice($units, 0, $quantity);
-        if ($targetId > 0) {
-            pokelar_append_inventory($pdo, $targetId, $item, $quantity, $item['section'], $selected ?: null);
-        } else {
-            if ((!$selected && (int) $item['used_count'] > 0) || array_filter($selected, static fn(array $unit): bool => (int) ($unit['usedCount'] ?? 0) > 0)) {
-                $pdo->rollBack();
-                pokelar_json(409, ['ok' => false, 'error' => 'Deposita solo unità integre in Magazzino.']);
-            }
-            $find = $pdo->prepare('SELECT id FROM warehouse_items WHERE item_name = ? LIMIT 1 FOR UPDATE');
-            $find->execute([$item['item_name']]);
-            $warehouseId = $find->fetchColumn();
-            if ($warehouseId === false) {
-                $pdo->prepare('INSERT INTO warehouse_items (slug,item_id,item_name,category,description,image_url,stock_qty) VALUES (?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id), stock_qty=stock_qty+VALUES(stock_qty)')
-                    ->execute([pokelar_slug($item['item_name']), $item['item_id'], $item['item_name'], $item['category'], $item['description'], $item['image_url'], $quantity]);
-                $warehouseId = (int) $pdo->lastInsertId();
-            } else {
-                $pdo->prepare('UPDATE warehouse_items SET stock_qty = stock_qty + ? WHERE id = ?')->execute([$quantity, $warehouseId]);
-            }
-            $pdo->prepare('INSERT INTO warehouse_movements (warehouse_item_id,item_name,trainer_id,delta_qty,reason,actor_email) VALUES (?,?,?,?,?,?)')
-                ->execute([$warehouseId, $item['item_name'], $sourceId, $quantity, 'Deposito', $user['email']]);
-        }
-
-        $remaining = (int) $item['quantity'] - $quantity;
-        if ($remaining === 0) {
-            $pdo->prepare('UPDATE trainer_pokemon SET held_inventory_id = NULL, held_item_id = NULL, held_item_name = NULL WHERE trainer_id = ? AND held_inventory_id = ?')->execute([$sourceId, $item['id']]);
-            $pdo->prepare('DELETE FROM trainer_inventory WHERE id = ?')->execute([$item['id']]);
-        } else {
-            $pdo->prepare('UPDATE trainer_inventory SET quantity = ?, used_count = ?, units_json = ? WHERE id = ?')
-                ->execute([$remaining,array_sum(array_column($units,'usedCount')), pokelar_json_encode_nullable($units ?: null), $item['id']]);
-        }
-
+    try{
+        $result=pokelar_inventory_transfer($pdo,$user,(int)($user['trainer_id']??0),(int)$match[1],$body);
         $pdo->commit();
-        pokelar_json(200, ['ok' => true]);
-    } catch (Throwable $error) {
-        if ($pdo->inTransaction()) $pdo->rollBack();
-        throw $error;
+    }catch(Throwable $e){
+        if($pdo->inTransaction())$pdo->rollBack();
+        if($e instanceof DomainException)pokelar_json(in_array($e->getCode(),[400,404,409],true)?$e->getCode():409,['ok'=>false,'error'=>$e->getMessage()]);
+        throw $e;
     }
+    pokelar_json(200,$result);
 }
 
 // Catalog purchases move stock, money, and inventory in a single transaction.

@@ -511,7 +511,39 @@ def run(tmp, stack):
     req('/trainers/me/pokemon/30/vitals',{'heldInventoryId':None},method='PATCH',extra_headers=headers)
     assert sql('SELECT COUNT(*) FROM trainer_pokemon WHERE id=30 AND held_inventory_id IS NULL')=='1'
     assert req('/trainers/me',actor='other',extra_headers=bheaders)[1]['trainer']==b_bundle
-    req('/trainers/me/sync',{'borsaItems':[]},status=503,extra_headers=headers)
+    req('/trainers/me/sync',{'borsaItems':[]},status=409,extra_headers=headers)
+    # D7-A2: correct the deliberately corrupt test row before reordering.
+    sql('DELETE FROM trainer_inventory WHERE id=97')
+    baseline=req('/trainers/me',extra_headers=headers)[1]['trainer']
+    def inv_payload(bundle):
+        return {'expectedTrainerId':bundle['trainerId'],'expectedInventoryToken':bundle['inventorySnapshotToken'],'borsaItems':copy.deepcopy(bundle['borsaItems'])}
+    reorder=inv_payload(baseline)
+    for i,row in enumerate(reorder['borsaItems'],100): row['slotIndex']=i
+    def save_reorder(_):
+        return req('/trainers/me/sync',reorder,status=(200,409),extra_headers=headers)[0]
+    with concurrent.futures.ThreadPoolExecutor(2) as pool:
+        assert sorted(pool.map(save_reorder,range(2)))==[200,409]
+    reordered=req('/trainers/me',extra_headers=headers)[1]['trainer']
+    assert baseline['inventorySnapshotToken']!=reordered['inventorySnapshotToken']
+    for row in reordered['borsaItems']:
+        old=next(x for x in baseline['borsaItems'] if x['dbId']==row['dbId'])
+        assert {k:v for k,v in row.items() if k not in ('slotIndex','cellLocation')}=={k:v for k,v in old.items() if k not in ('slotIndex','cellLocation')}
+    forged=inv_payload(reordered)
+    forged['borsaItems'][0]['quantity']+=1
+    req('/trainers/me/sync',forged,status=409,extra_headers=headers)
+    assert req('/trainers/me',extra_headers=headers)[1]['trainer']==reordered
+    req('/trainers/me/sync',{**inv_payload(reordered),'installedSlots':['NERO']},status=503,extra_headers=headers)
+    req('/trainers/me/inventory/30/transfer',{'targetTrainerId':2,'quantity':1},status=404,extra_headers=headers)
+    req('/trainers/me/inventory/30/transfer',{'targetTrainerId':0,'quantity':1},status=503,extra_headers=headers)
+    assert req('/trainers/me',extra_headers=headers)[1]['trainer']==reordered
+    req('/trainers/me/inventory/30/transfer',{'targetTrainerId':3,'quantity':1},extra_headers=headers)
+    assert sql('SELECT quantity,used_count FROM trainer_inventory WHERE id=30')=='2\t0'
+    dest=json.loads(sql('SELECT units_json FROM trainer_inventory WHERE trainer_id=3 AND item_id=30'))
+    remain=json.loads(sql('SELECT units_json FROM trainer_inventory WHERE id=30'))
+    assert dest==[{'unitIndex':1,'maxUses':4,'usedCount':1}] and [u['unitIndex'] for u in remain]==[1,2] and all(u['usedCount']==0 for u in remain)
+    assert req('/trainers/me',actor='other',extra_headers=bheaders)[1]['trainer']==b_bundle
+    assert sql("SELECT COUNT(*) FROM operation_logs WHERE campaign_id='master' AND scope_kind='campaign' AND action IN ('reorder_inventory','transfer_inventory')")=='2'
+    print('CAM-D7-A2: stale snapshot concurrent single winner, layout-only reorder, partial dose transfer and no warehouse/foreign writes PASS',flush=True)
     req('/items/use',{},status=503,extra_headers=headers)
     assert sql("SELECT COUNT(*) FROM operation_logs WHERE campaign_id='master' AND scope_kind='campaign' AND action IN ('set_held_inventory','transfer_inventory_section')")=='3'
     print('CAM-D7-A1: scoped trainer/Pokemon projections, catalog redaction, pocket dose/ID preservation, local held capacity and foreign rejection PASS',flush=True)

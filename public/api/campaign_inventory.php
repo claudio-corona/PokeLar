@@ -74,3 +74,89 @@ function pokelar_inventory_pocket(PDO $pdo,array $user,int $trainerId,int $inven
         return ['ok'=>true,'trainerId'=>$trainerId,'items'=>pokelar_fetch_trainer_inventory($pdo,$trainerId,$scope)];
 
 }
+
+function pokelar_inventory_transfer(PDO $pdo,array $user,int $sourceId,int $inventoryId,array $body,?string $scope=null):array{
+    $targetId = (int) ($body['targetTrainerId'] ?? 0);
+    $quantity = (int) ($body['quantity'] ?? 0);
+    if ($sourceId <= 0 || $quantity < 1 || $targetId < 0 || $sourceId === $targetId) {
+        throw new DomainException('Trasferimento non valido.',400);
+    }
+    if(!$pdo->inTransaction())throw new LogicException('Inventory requires transaction');
+    if($scope!==null){
+        if(!is_int($body['targetTrainerId']??null)||!is_int($body['quantity']??null))throw new DomainException('Trasferimento non valido.',400);
+        if($targetId===0)pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+        $q=$pdo->prepare('SELECT id FROM trainers WHERE id=? AND campaign_id=? AND is_archived=0');
+        $q->execute([$targetId,$scope]);if(!$q->fetchColumn())pokelar_cam_deny(404,'TRAINER_NOT_AVAILABLE');
+    }
+    if ($targetId > 0) {
+            pokelar_lock_trainer_inventory($pdo,min($sourceId,$targetId),$scope);
+            pokelar_lock_trainer_inventory($pdo,max($sourceId,$targetId),$scope);
+            $target = $pdo->prepare('SELECT id FROM trainers WHERE id = ? AND is_archived = 0'.($scope!==null?' AND campaign_id=?':''));
+            $target->execute([$targetId,...($scope!==null?[$scope]:[])]);
+            if (!$target->fetchColumn()) {
+                    throw new DomainException('Allenatore destinatario non disponibile.',404);
+            }
+        } else {
+            pokelar_lock_trainer_inventory($pdo,$sourceId,$scope);
+        }
+        if($scope!==null)pokelar_cam_inventory_guard($pdo,$sourceId,$inventoryId,$scope);
+        $query = $pdo->prepare('SELECT * FROM trainer_inventory WHERE id = ? AND trainer_id = ? FOR UPDATE');
+        $query->execute([$inventoryId,$sourceId]);
+        $item = $query->fetch();
+        if (!$item || (int)$item['quantity'] - pokelar_inventory_reserved($pdo,(int)$item['id'],0,$scope) < $quantity) {
+            throw new DomainException('Disponibilità in Borsa insufficiente.',409);
+        }
+        if ($scope===null&&$quantity===(int)$item['quantity'] && pokelar_mega_inventory_locked($pdo,(int)$item['id'])) {
+            throw new DomainException('La Megapietra resta equipaggiata durante la lotta.',409);
+        }
+        $units = pokelar_json_decode_array($item['units_json']);
+        if($scope!==null){
+            // Preserve legacy aggregate use if no unit ledger exists; an
+            // existing complete ledger is never reset or silently repaired.
+            if($units&&count($units)!==(int)$item['quantity'])throw new DomainException('Dosi da verificare prima del trasferimento.',409);
+            if(!$units&&(int)$item['used_count']>0){
+                $max=(int)$item['max_uses'];
+                if($max<=0||(int)$item['used_count']>$max)throw new DomainException('Dosi da verificare prima del trasferimento.',409);
+                $units=array_map(static fn($n)=>['unitIndex'=>$n,'maxUses'=>$max,'usedCount'=>$n===1?(int)$item['used_count']:0],range(1,(int)$item['quantity']));
+            }
+        }
+        $selected = array_splice($units, 0, $quantity);
+        if($scope!==null){
+            foreach($selected as $i=>&$unit)$unit['unitIndex']=$i+1;
+            unset($unit);
+            foreach($units as $i=>&$unit)$unit['unitIndex']=$i+1;
+            unset($unit);
+        }
+        if ($targetId > 0) {
+            pokelar_append_inventory($pdo, $targetId, $item, $quantity, $item['section'], $selected ?: null);
+        } else {
+            if ((!$selected && (int) $item['used_count'] > 0) || array_filter($selected, static fn(array $unit): bool => (int) ($unit['usedCount'] ?? 0) > 0)) {
+                    throw new DomainException('Deposita solo unità integre in Magazzino.',409);
+            }
+            $find = $pdo->prepare('SELECT id FROM warehouse_items WHERE item_name = ? LIMIT 1 FOR UPDATE');
+            $find->execute([$item['item_name']]);
+            $warehouseId = $find->fetchColumn();
+            if ($warehouseId === false) {
+                $pdo->prepare('INSERT INTO warehouse_items (slug,item_id,item_name,category,description,image_url,stock_qty) VALUES (?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id), stock_qty=stock_qty+VALUES(stock_qty)')
+                    ->execute([pokelar_slug($item['item_name']), $item['item_id'], $item['item_name'], $item['category'], $item['description'], $item['image_url'], $quantity]);
+                $warehouseId = (int) $pdo->lastInsertId();
+            } else {
+                $pdo->prepare('UPDATE warehouse_items SET stock_qty = stock_qty + ? WHERE id = ?')->execute([$quantity, $warehouseId]);
+            }
+            $pdo->prepare('INSERT INTO warehouse_movements (warehouse_item_id,item_name,trainer_id,delta_qty,reason,actor_email) VALUES (?,?,?,?,?,?)')
+                ->execute([$warehouseId, $item['item_name'], $sourceId, $quantity, 'Deposito', $user['email']]);
+        }
+
+        $remaining = (int) $item['quantity'] - $quantity;
+        if ($remaining === 0) {
+            $pdo->prepare('UPDATE trainer_pokemon SET held_inventory_id = NULL, held_item_id = NULL, held_item_name = NULL WHERE trainer_id = ? AND held_inventory_id = ?'.($scope!==null?' AND campaign_id=?':''))->execute([$sourceId,$item['id'],...($scope!==null?[$scope]:[])]);
+            $pdo->prepare('DELETE FROM trainer_inventory WHERE id = ?')->execute([$item['id']]);
+        } else {
+            $pdo->prepare('UPDATE trainer_inventory SET quantity = ?, used_count = ?, units_json = ? WHERE id = ?')
+                ->execute([$remaining,array_sum(array_column($units,'usedCount')), pokelar_json_encode_nullable($units ?: null), $item['id']]);
+        }
+
+        if($scope!==null)pokelar_log_operation($pdo,$user,'transfer_inventory','trainer_inventory',(string)$item['id'],['targetTrainerId'=>$targetId,'quantity'=>$quantity],true,$scope);
+        return ['ok'=>true];
+
+}

@@ -1081,13 +1081,39 @@ function pokelar_require_inventory_snapshot(int $trainerId, array $inventory, mi
     }
 }
 
-function pokelar_sync_trainer_inventory(PDO $pdo, int $trainerId, array $borsaItems): void
+function pokelar_sync_trainer_inventory(PDO $pdo, int $trainerId, array $borsaItems,?string $scope=null): void
 {
-    pokelar_lock_trainer_inventory($pdo, $trainerId);
+    pokelar_lock_trainer_inventory($pdo, $trainerId,$scope);
     $existing = $pdo->prepare('SELECT id, item_id, item_name, section, slot_index FROM trainer_inventory WHERE trainer_id = ?');
     $existing->execute([$trainerId]);
     $rows = $existing->fetchAll();
     $byId = array_column($rows, null, 'id');
+    if($scope!==null){
+        // Scoped synchronization currently permits layout only. Never rebuild
+        // physical stock from a client projection, nor resolve IDs by name.
+        if(!array_is_list($borsaItems)||count($borsaItems)!==count($rows))throw new DomainException('Per modificare le quantità usa le operazioni della Borsa.',409);
+        $seen=[];$slots=[];$current=array_column(pokelar_fetch_trainer_inventory($pdo,$trainerId,$scope),null,'dbId');
+        foreach($borsaItems as $bi){
+            if(!is_array($bi)||!is_int($bi['dbId']??null)||!is_int($bi['slotIndex']??null)||$bi['slotIndex']<1||$bi['slotIndex']>2147483647)
+                throw new DomainException('Posizione della Borsa non valida.',409);
+            $id=$bi['dbId'];$old=$current[$id]??null;
+            if(!$old||isset($seen[$id])||($bi['section']??null)!==$old['section'])throw new DomainException('Riga o sezione della Borsa non valida.',409);
+            foreach($old as $key=>$value){
+                if(in_array($key,['slotIndex','cellLocation'],true))continue;
+                if(array_key_exists($key,$bi)&&$bi[$key]!==$value)throw new DomainException('Il riordino non modifica strumenti, dosi o quantità.',409);
+            }
+            $key=$old['section'].':'.$bi['slotIndex'];
+            if(isset($slots[$key]))throw new DomainException('Posizione della Borsa duplicata.',409);
+            $slots[$key]=true;$seen[$id]=$bi['slotIndex'];
+        }
+        foreach($rows as $row)pokelar_cam_inventory_guard($pdo,$trainerId,(int)$row['id'],$scope);
+        // Same temporary-slot strategy as the legacy writer; only layout
+        // columns are touched. The root and owner are already locked.
+        $move=$pdo->prepare('UPDATE trainer_inventory SET slot_index=? WHERE id=? AND trainer_id=?');
+        foreach($rows as $i=>$row)$move->execute([-($i+1),$row['id'],$trainerId]);
+        foreach($seen as $id=>$slot)$move->execute([$slot,$id,$trainerId]);
+        return;
+    }
     $bySlot = [];
     foreach ($rows as $row) {
         $bySlot[$row['section'] . ':' . $row['slot_index']] = $row;

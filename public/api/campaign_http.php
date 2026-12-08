@@ -123,9 +123,9 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
     }
     $claims=pokelar_cam_http_claims($cfg);
     if($method==='GET'&&($route==='/trainers/me'||preg_match('~^/admin/trainers/([1-9][0-9]*)$~D',$route,$m))){
-        $master=$route!=='/trainers/me';
-        $result=pokelar_cam_http_read($pdo,$claims,$master?'master_read':'read',function($ctx)use($pdo,$master,$m){
-            $id=$master?(int)$m[1]:(int)$ctx['trainerId'];
+        $master=$route!=='/trainers/me';$target=$master?(int)$m[1]:null;
+        $result=pokelar_cam_http_read($pdo,$claims,$master?'master_read':'read',function($ctx)use($pdo,$master,$target){
+            $id=$master?$target:(int)$ctx['trainerId'];
             if(!$id&&!$master)return null;
             $bundle=pokelar_fetch_trainer_bundle($pdo,$id,$master,false,$ctx['campaignId']);
             if(!$bundle)pokelar_cam_deny(404,'TRAINER_NOT_AVAILABLE');
@@ -141,6 +141,33 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
                 if(!pokelar_cam_root_exists($pdo,$ctx,'trainers',$tid,true))pokelar_cam_deny(404,'TRAINER_NOT_AVAILABLE');
                 return pokelar_inventory_pocket($pdo,['id'=>$ctx['userId'],'role'=>$ctx['role']],$tid,(int)$m[3],$body,$ctx['campaignId']);
             });
+        }catch(DomainException $e){pokelar_json(in_array($e->getCode(),[400,404,409],true)?$e->getCode():409,['ok'=>false,'error'=>$e->getMessage()]);}
+        pokelar_json(200,$result);
+    }
+    if($method==='POST'&&$route==='/trainers/me/sync'){
+        $body=pokelar_read_json_body();
+        if(array_diff(array_keys($body),['borsaItems','expectedTrainerId','expectedInventoryToken'])||!array_key_exists('borsaItems',$body))
+            pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+        try{
+            $result=pokelar_cam_http_read($pdo,$claims,'trainer_write',function($ctx)use($pdo,$body){
+                $tid=(int)$ctx['trainerId'];$scope=$ctx['campaignId'];
+                if(!is_array($body['borsaItems'])||!is_int($body['expectedTrainerId']??null)||$body['expectedTrainerId']!==$tid)
+                    throw new DomainException('Allenatore o snapshot non valido.',409);
+                pokelar_lock_trainer_inventory($pdo,$tid,$scope);
+                $q=$pdo->prepare('SELECT id FROM trainer_inventory WHERE trainer_id=? ORDER BY id FOR UPDATE');$q->execute([$tid]);$q->fetchAll();
+                pokelar_require_inventory_snapshot($tid,pokelar_fetch_trainer_inventory($pdo,$tid,$scope),$body['expectedInventoryToken']??null);
+                pokelar_sync_trainer_inventory($pdo,$tid,$body['borsaItems'],$scope);
+                pokelar_log_operation($pdo,['id'=>$ctx['userId'],'role'=>$ctx['role']],'reorder_inventory','trainers',(string)$tid,[],true,$scope);
+                return ['ok'=>true,'trainerId'=>$tid];
+            });
+        }catch(DomainException $e){pokelar_json(409,['ok'=>false,'error'=>$e->getMessage()]);}
+        pokelar_json(200,$result);
+    }
+    if($method==='POST'&&preg_match('~^/trainers/me/inventory/([1-9][0-9]*)/transfer$~D',$route,$m)){
+        $body=pokelar_read_json_body();
+        try{
+            $result=pokelar_cam_http_read($pdo,$claims,'trainer_write',fn($ctx)=>pokelar_inventory_transfer($pdo,
+                ['id'=>$ctx['userId'],'role'=>$ctx['role']],(int)$ctx['trainerId'],(int)$m[1],$body,$ctx['campaignId']));
         }catch(DomainException $e){pokelar_json(in_array($e->getCode(),[400,404,409],true)?$e->getCode():409,['ok'=>false,'error'=>$e->getMessage()]);}
         pokelar_json(200,$result);
     }
