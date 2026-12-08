@@ -148,7 +148,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
   const medicineRoll = usesMedicine && medicineSkill ? {...roll,pool:medicineSkill.pool,formula:medicineSkill.formula} : null;
   const willReroll = combatant.will?.roundMode === 'reroll';
   const targetsAvailable = battle.state.participants.filter((target) => kind === 'switch'
-    ? !target.active && target.own && Boolean(target.pokemon) : target.active && (kind !== 'move' || target.isPokemon || Boolean(target.pokemon)));
+    ? !target.active && target.own && Boolean(target.pokemon) : target.active && (kind !== 'move' || target.isPokemon || Boolean(target.pokemon) || Boolean(target.inArena)));
   const formation=kind==='switch'||kind==='withdraw';
   const recallOptions=battle.state.participants.filter(p=>p.active&&p.pokemonId&&p.trainerId===combatant.trainerId&&p.team===combatant.team);
   const selectedRecall=combatant.pokemonId?combatant.key:recallKey;
@@ -472,6 +472,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
                   className={`flex min-w-24 items-center gap-1 rounded-lg border bg-slate-900 px-2 py-1 text-left text-xs disabled:opacity-50 ${selected ? color : 'border-slate-700'}`}>
                   {photo && <img src={photo} alt="" className="size-8 object-contain" />}
                   <span>{name}<PokeballIcon pokemon={pokemon} />{pokemon?.hpCurrent != null && <small className="block text-slate-400">PS {pokemon.hpCurrent}/{pokemon.hpMax}</small>}
+                    {!target.isPokemon&&!target.pokemon&&<small className="block text-slate-400">Allenatore{target.inArena?' esposto':''}</small>}
                     {target.manualOutOfRange&&target.key!==combatant.key&&<small className="block text-amber-200">Fuori portata{target.key===manualRangeGrant?' · eccezione Master':''}</small>}
                     {kind === 'item' && target.healingRoom != null && <small className="block">{target.healingRoom} PS curabili</small>}</span>
                   {selected && <span aria-hidden="true">✓</span>}

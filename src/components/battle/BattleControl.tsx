@@ -754,7 +754,8 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
   const sealRoll = {...seal,pool:structuredPool ?? capture?.pool ?? capturePool,difficulty:capture?.difficulty ?? captureDifficulty,automatic:capture?.bonus ?? 0};
   const needsSeal = isCapture && action.roll?.passed && !captureDefended;
   const canConfirm = isCapture ? Boolean(action.roll) && (!needsSeal || guaranteedSeal || isRollReady(sealRoll)) : !isMove && (!action?.deferredSkill || Boolean(action.roll)) || Boolean(target) && !needsPrecision && passed && !awaitingDefense && (support || response?.passed || Boolean(staged));
-  const victim = battle.state.participants.find((entry) => entry.key === target)?.pokemon;
+  const targetMember = battle.state.participants.find((entry) => entry.key === target);
+  const victim = targetMember?.pokemon;
   const special = ['special','speciale'].includes(action?.move?.category?.toLowerCase() ?? '');
   const field = action?.fieldByTarget?.[target];
   const absorption = staged ? staged.details.abilityImmunity : field?.absorption;
@@ -830,6 +831,7 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
   }
   return <details open className="rounded-xl border border-amber-500/30 bg-slate-900 p-2">
     <summary className="cursor-pointer font-mono text-xs text-amber-200">{action?.label ?? 'Registra azione al tavolo'}</summary>
+    {isMove&&targetMember&&!targetMember.isPokemon&&!targetMember.pokemon&&<p className="mt-2 text-xs text-amber-200">Bersaglio Allenatore: danno sui PS; eventuali condizioni ed effetti aggiuntivi sono gestiti dal Master.</p>}
     <form className="mt-2 space-y-2" onSubmit={async (event) => { event.preventDefault(); if (canConfirm && await resolve('confirm') && !action) {
       setLabel(''); setNote(''); setDamage(''); setHeal('');
     } }}>

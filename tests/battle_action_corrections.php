@@ -257,3 +257,28 @@ stage($s,$id);$event=finish($s,$id);
 expect($event['manualRangeGrant']==='a'&&$s['participants']['a']['manualOutOfRange']&&!isset($s['pending'][$id]),'B18 grant audited, flag preserved, pending consumed');
 refuses(function()use(&$s){submit($s,'u','move',['a'],'tackle');},'fuori portata');
 echo "PASS R01.4a B14-B19 Q2 manual range and single attack grant\n";
+
+
+// R01.4b: the trainer is a distinct DB recipient, even if its numeric id
+// could coincide with a Pokemon id. Reuse the ordinary accuracy/damage path.
+$s=fresh();
+$pdo->exec("UPDATE trainers SET hp_current=6,vitality=4,insight=3 WHERE id=2");
+$s['participants']['human']=['key'=>'human','pokemonId'=>null,'trainerId'=>2,'sourceId'=>2,'isPlayer'=>true,'active'=>true,'inArena'=>false,'team'=>'B','name'=>'Allenatore esposto','kind'=>'trainer','modifiers'=>[]];
+$rules=pokelar_battle_move_rules($pdo,['moveId'=>$ids['tackle']]);
+expect(!in_array('human',pokelar_battle_target_candidates($pdo,$s,$s['participants']['u'],$rules,'single'),true),'B13 protected excluded');
+refuses(function()use(&$s){submit($s,'u','move',['human'],'tackle');},'Bersaglio non disponibile');
+$s['participants']['human']['inArena']=true;
+expect(in_array('human',pokelar_battle_target_candidates($pdo,$s,$s['participants']['u'],$rules,'single'),true),'B10 exposed candidate');
+expect(in_array('human',pokelar_battle_target_candidates($pdo,$s,$s['participants']['u'],$rules,'area'),true),'B12 area candidate');
+$before=(int)$pdo->query('SELECT hp_current FROM trainers WHERE id=2')->fetchColumn();
+$beforePokemon=(int)$pdo->query('SELECT hp_current FROM trainer_pokemon WHERE id=22')->fetchColumn();
+$id=submit($s,'u','move',['human'],'tackle');
+stage($s,$id);
+$staged=$s['pending'][$id]['damageByTarget']['human'];
+expect($staged['details']['effect']===0,'Human is not assigned a Pokemon type');
+$event=finish($s,$id);
+expect(!empty($event['details']['humanTarget'])&&$event['applied']['after']===max(0,$before-$staged['damage']),'B10 human damage applied');
+expect((int)$pdo->query('SELECT hp_current FROM trainers WHERE id=2')->fetchColumn()===$event['applied']['after'],'DB human HP');
+expect((int)$pdo->query('SELECT hp_current FROM trainer_pokemon WHERE id=22')->fetchColumn()===$beforePokemon,'No Pokemon HP write');
+expect(empty($s['conditions']['human']),'Q3 no human condition persistence');
+echo "PASS R01.4b B10/B12/B13 and Q3 ordinary human target isolation\n";

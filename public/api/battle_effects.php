@@ -867,7 +867,7 @@ function pokelar_battle_reaction_target(PDO $pdo, array $state, array $source, a
     $offensive = !pokelar_battle_is_support($move);
     foreach ($targets as $key) {
         $target = $state['participants'][$key];
-        $card = pokelar_battle_card($pdo,$state,$target['pokemonId']) ?? [];
+        $card = empty($target['pokemonId'])?[]:(pokelar_battle_card($pdo,$state,$target['pokemonId']) ?? []);
         if ($source['team'] !== $target['team'] &&
             pokelar_battle_has_ability($card,'dazzling','corposgargiante','queenly-majesty','regalita')) {
             throw new DomainException('Il bersaglio è protetto dalle mosse con Reazione.');
@@ -1797,8 +1797,8 @@ function pokelar_battle_unaware_target(array $live, array $base): array
 function pokelar_battle_damage_order_defense(PDO $pdo, array $state, array $source, array $victim, array $move, array $rules,
     array $attacker, array $target, int $critical): int
 {
-    $live = pokelar_battle_live_pokemon($pdo,$state,$victim,$target);
-    if ($source['team'] !== $victim['team'] && pokelar_battle_has_ability($attacker,'unaware','imprudenza')) {
+    $live = empty($victim['pokemonId'])?$target:pokelar_battle_live_pokemon($pdo,$state,$victim,$target);
+    if (!empty($victim['pokemonId'])&&$source['team'] !== $victim['team'] && pokelar_battle_has_ability($attacker,'unaware','imprudenza')) {
         $live = pokelar_battle_unaware_target($live,pokelar_battle_effective_pokemon($target));
     }
     $defense = pokelar_battle_damage_defense($state,$move,$rules,$live,$attacker)['defense'];

@@ -632,12 +632,24 @@ function pokelar_battle_validate_move_targets(array $state, array $source, array
     }
 }
 
+// A trainer is not a Pokemon of Normal type. Direct attacks can reach
+// exposed trainers; field/side and Pokemon-only recipients retain their
+// existing semantics. Human condition effects are handled by the Master.
+function pokelar_battle_exposed_trainer(array $p):bool{
+    return !empty($p['active'])&&empty($p['pokemonId'])&&!empty($p['trainerId'])&&!empty($p['inArena']);
+}
+function pokelar_battle_move_recipient(array $state,array $candidate,string $mode):bool{
+    if(empty($candidate['active']))return false;
+    if(!empty($candidate['pokemonId']))return true;
+    return empty($state['official'])&&pokelar_battle_exposed_trainer($candidate)&&
+        in_array($mode,['single','singleEnemy','randomEnemy','area','enemies'],true);
+}
 function pokelar_battle_target_candidates(PDO $pdo, array $state, array $source, array $rules, string $mode, bool $release = false,bool $allowManualGrant=false): array
 {
     $candidates = [];
     $hpQuery = null;
     foreach ($state['participants'] as $key=>$candidate) {
-        if (empty($candidate['active']) || empty($candidate['pokemonId']) || !pokelar_battle_target_allowed($source,$candidate,$mode)) continue;
+        if (!pokelar_battle_move_recipient($state,$candidate,$mode) || !pokelar_battle_target_allowed($source,$candidate,$mode)) continue;
         if ($key !== $source['key']) {
             try {
                 $grant=$allowManualGrant&&!empty($candidate['manualOutOfRange'])?$key:null;
@@ -647,7 +659,9 @@ function pokelar_battle_target_candidates(PDO $pdo, array $state, array $source,
                 continue;
             }
         }
-        if (in_array($mode,['area','enemies','randomEnemy'],true)) {
+        if(empty($candidate['pokemonId'])){
+            if((pokelar_battle_vitals($pdo,$candidate,false,$state)['hpCurrent']??0)<=0)continue;
+        }elseif (in_array($mode,['area','enemies','randomEnemy'],true)) {
             $id = $candidate['pokemonId'];
             $query = $hpQuery ??= $pdo->prepare('SELECT hp_current FROM trainer_pokemon WHERE id=?');
             $query->execute([$id]);
