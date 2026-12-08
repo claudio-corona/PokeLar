@@ -1,7 +1,7 @@
 import { MegaSheetRequirements } from './MegaRequirements';
 import { getPokemonSpriteUrl } from '../utils/pokemonHelpers';
 import { useEffect, useRef, useState } from 'react';
-import { TrendingUp } from 'lucide-react';
+import { TrendingUp, Zap, Award, BrainCircuit, Heart, Swords, Sparkles } from 'lucide-react';
 import { ApiError, apiRequest } from '../services/apiClient';
 import { fetchMasterBootstrapFromCloudDb } from '../services/cloudDbClient';
 import { pokemonSkillGroups, skillLabel, trainerSkillGroups } from '../data/pokeroleSkills';
@@ -79,6 +79,23 @@ const evolutionHistory: Record<string, string> = {
   prepare_evolution: 'Richiesta di evoluzione', evolve: 'Evoluzione autorizzata', cancel_evolution: 'Richiesta di evoluzione chiusa',
 };
 const field = masterField.replace('w-full ', '');
+const playerField='min-w-0 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-mono text-slate-100 focus:border-cyan-400 focus:outline-none focus-visible:outline-2 focus-visible:outline-cyan-400 disabled:opacity-50';
+const playerStat='p-2.5 rounded-lg bg-slate-900 border border-slate-800/80 text-center relative font-mono';
+const progressionSkillPalette:Record<string,{card:string;title:string;value:string}>={
+ FIGHT:{card:'border-rose-500/30',title:'text-rose-400',value:'text-rose-400'},
+ SURVIVE:{card:'border-emerald-500/30',title:'text-emerald-400',value:'text-emerald-400'},
+ SOCIAL:{card:'border-amber-500/30',title:'text-amber-400',value:'text-amber-400'},
+ KNOW:{card:'border-sky-500/30',title:'text-sky-400',value:'text-sky-400'},
+ EXTRA:{card:'border-purple-500/30',title:'text-purple-400',value:'text-purple-400'}
+};
+function ProgressionStat({label,value,color='text-slate-100'}:{label:string;value:string|number;color?:string}){
+ return <div className={playerStat}><p className="text-[10px] text-slate-400 font-bold uppercase">{label}</p><p className={'text-lg font-extrabold mt-0.5 '+color}>{value}</p></div>;
+}
+function ProgressionTitle({label,kind}:{label:string;kind:'primary'|'social'|'skills'|'rank'|'moves'|'evolution'|'mega'|'bonds'}){
+ const map={primary:[Zap,'text-cyan-400'],social:[Award,'text-amber-400'],skills:[BrainCircuit,'text-slate-100'],rank:[Award,'text-amber-400'],moves:[Swords,'text-rose-400'],evolution:[TrendingUp,'text-cyan-300'],mega:[Sparkles,'text-purple-400'],bonds:[Heart,'text-amber-400']} as const;
+ const [Icon,color]=map[kind];
+ return <div className="silph-titolo-container"><h3 className={'text-xs font-mono font-bold uppercase flex items-center gap-2 '+color}><Icon className="h-4 w-4"/>{label}</h3></div>;
+}
 
 function EvolutionChanges({ preview }: { preview: EvolutionPreview }) {
   const format = (value: number | null) => value ?? '—';
@@ -127,6 +144,7 @@ function MegaProgression({ data, busy, act, initialForm, endpoint, master }: {
 }) {
   const primary = master ? silphMasterAction : silphAction;
   const secondary = master ? silphMasterAction : silphSecondary;
+  const field = master ? masterField.replace('w-full ', '') : playerField;
   const first = data.megaForms?.find(form=>form.id===initialForm);
   const [formId,setFormId] = useState(initialForm ?? 0);
   const [draft,setDraft] = useState<Traits>(first?.saved?.allocation ?? { attributes:{},social:{},skills:{} });
@@ -161,8 +179,8 @@ function MegaProgression({ data, busy, act, initialForm, endpoint, master }: {
     } finally { setPreviewBusy(false); }
   }
   if (!data.megaForms?.length && !data.megaDevices?.length && !data.megaDevice) return null;
-  return <section className={`${silphPanel} space-y-2 p-3`}>
-    {!data.megaSummary && <h3 className="font-bold text-cyan-200">Megaevoluzione</h3>}
+  return <section className={master?`${silphPanel} space-y-2 p-3`:"silph-container @container"}>
+    {!data.megaSummary && (master?<h3 className="font-bold text-cyan-200">Megaevoluzione</h3>:<ProgressionTitle label="Megaevoluzione" kind="mega"/>)}
     {data.megaSummary && <MegaSheetRequirements summary={data.megaSummary} />}
     {(Boolean(data.megaDevices?.length) || Boolean(data.megaDevice)) && <div className="flex flex-wrap gap-2">
       <select className={field} aria-label="Dispositivo Mega dell’Allenatore" value={equipped}
@@ -252,6 +270,9 @@ interface ProgressionProps {
 export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMoves = [], initialMegaForm, onClose, onChanged }: ProgressionProps) {
   const primary = master ? silphMasterAction : silphAction;
   const secondary = master ? silphMasterAction : silphSecondary;
+  const player=!master;
+  const field=player?playerField:masterField.replace('w-full ', '');
+  const sectionClass=player?'silph-container @container':`${silphPanel} space-y-2 p-3`;
   const endpoint = pokemonId ? `/api/progression/pokemon/${pokemonId}` : trainerId ? `/api/progression/trainer/${trainerId}` : '/api/progression/me';
   const [data,setData] = useState<Progression>();
   const [busy,setBusy] = useState(false);
@@ -342,17 +363,20 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
         {!onClose && !data && !status && <p role="status" className="text-xs text-slate-400">Caricamento…</p>}
         {data && <>
           {data.skillCleanupRequired&&<p role="status" className="text-xs text-amber-200">Competenze storiche da riconciliare: i punti non sono stati eliminati. Il Master deve verificare la bonifica MC02 prima di redistribuirli.</p>}
-          <div className="flex flex-wrap gap-4 rounded-xl border border-cyan-500/30 bg-cyan-950/30 p-3 font-mono text-sm">
+          {player?<div className={pokemonId?'@container grid grid-cols-2 gap-2 font-mono @min-[36rem]:grid-cols-4':'grid gap-2'} aria-label="Riepilogo progressione">
+            <ProgressionStat label="Rango" value={data.rank?.name??'Da verificare'} color="text-amber-200"/>
+            {pokemonId&&<><ProgressionStat label="TP" value={data.points??'—'} color="text-cyan-200"/><ProgressionStat label="Rango allenatore" value={data.ownerRank??'—'}/><ProgressionStat label="Mosse" value={known.length+'/'+(data.derived.moveLimit??'—')}/></>}
+          </div>:<div className="flex flex-wrap gap-4 rounded-xl border border-cyan-500/30 bg-cyan-950/30 p-3 font-mono text-sm">
             <span>Rango <strong>{data.rank?.name ?? 'Da verificare'}</strong></span>
             {pokemonId && <><span>TP <strong>{data.points}</strong></span><span>Rango allenatore <strong>{data.ownerRank ?? '—'}</strong></span>
               <span>Mosse <strong>{known.length}/{data.derived.moveLimit ?? '—'}</strong></span></>}
-          </div>
+          </div>}
           <MegaProgression master={master} key={endpoint} data={data} busy={busy} act={act} initialForm={initialMegaForm} endpoint={endpoint} />
-          {pokemonId && <p className="text-sm text-slate-300">Felicità {data.happiness ?? '—'}/5 · Lealtà {data.loyalty ?? '—'}/5 · Disobbedienza {{
+          {pokemonId && <div className={player?"silph-container":undefined}>{player&&<ProgressionTitle label="Felicità e Affiatamento" kind="bonds"/>}<p className={player?"text-amber-400 font-bold text-xs":"text-sm text-slate-300"}>Felicità {data.happiness ?? '—'}/5 · Affiatamento {data.loyalty ?? '—'}/5 · Disobbedienza {{
             none:'nessuna',low:'bassa',high:'alta',
-          }[data.disobedience ?? 'none']}{data.disobedience == null ? ' (rango da verificare)' : ''} · Battle Bond in verifica</p>}
-          {(!pokemonId && master || pokemonId) && <section className={`${silphPanel} space-y-2 p-3`}>
-            <h3 className="font-bold text-cyan-200">Salita di rango</h3>
+          }[data.disobedience ?? 'none']}{data.disobedience == null ? ' (rango da verificare)' : ''} · Battle Bond in verifica</p></div>}
+          {(!pokemonId && master || pokemonId) && <section className={sectionClass}>
+            {player?<ProgressionTitle label="Salita di rango" kind="rank"/>:<h3 className="font-bold text-cyan-200">Salita di rango</h3>}
             {data.promotion && <>
               <p>{data.promotion.current} → {data.promotion.next.name} · {Object.entries(buckets).map(([key,label]) =>
                 `${label} +${data.promotion!.gains[key as keyof ProgressionPending]}`).join(' · ')}</p>
@@ -395,9 +419,10 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
               if (window.confirm('Registrare la provenienza verificata dei punti?')) void act('document_traits',{sources});
             }}>Registra provenienza</button>
           </details>}
-          <section className={`${silphPanel} space-y-2 p-3`}>
-            <h3 className="font-bold text-cyan-200">Punti da distribuire</h3>
-            <p>{Object.entries(buckets).map(([key,label]) => `${label} ${data.pending[key as keyof ProgressionPending]}`).join(' · ')}</p>
+          <section className={sectionClass}>
+            {player?<><ProgressionTitle label="Punti da distribuire" kind="primary"/><div className="grid grid-cols-1 gap-2 sm:grid-cols-3 font-mono">
+            {Object.entries(buckets).map(([key,label])=><ProgressionStat key={key} label={label} value={data.pending[key as keyof ProgressionPending]} color={key==='attributes'?'text-cyan-200':key==='social'?'text-amber-200':'text-emerald-200'}/>)}</div>
+            {!Object.values(data.pending).some(Boolean)&&!retrain&&<p className="text-[10px] text-slate-400 font-mono">Nessun punto da distribuire.</p>}</>:<><h3 className="font-bold text-cyan-200">Punti da distribuire</h3><p>{Object.entries(buckets).map(([key,label]) => `${label} ${data.pending[key as keyof ProgressionPending]}`).join(' · ')}</p></>}
             {pokemonId && <button type="button" className={secondary} disabled={busy || !data.rank || !hasAllocated || (data.points ?? 0)<(data.rank?.retrainCost ?? 0)}
               onClick={() => { setRetrain(!retrain); setPreview(false); setAllocation({attributes:{},social:{},skills:{}}); }}>
               {retrain ? 'Annulla Re-Training' : `Re-Training · ${balance(data.rank?.retrainCost)}`}
@@ -410,24 +435,26 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
                 if (!max) return null;
                 const keys = bucket === 'skills' ? skills : bucket === 'social' ? ['tough','cool','beauty','cute','clever'] : Object.keys(data.values.attributes);
                 const spent = Object.values(allocation[bucket]).reduce((sum,n) => sum+n,0);
-                return <fieldset key={name} className={`${silphPanel} p-3`}>
-                  <legend className="px-2 font-mono text-sm text-cyan-200">{label} · {max - spent} da assegnare</legend>
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{keys.map((key) => {
+                const renderKey=(key:string,palette?:{card:string;title:string;value:string})=>{
                     const start = (data.values[bucket][key] ?? 0) - (retrain ? data.allocated[bucket]?.[key] ?? 0 : 0);
                     const cap = bucket === 'attributes' ? data.limits[key] : bucket === 'skills' ? data.rank?.skillCap : undefined;
                     const added = allocation[bucket][key] ?? 0;
                     const limit = Math.max(0, Math.min(max - spent + added, cap == null ? max : cap - start));
                     const fieldLabel = labels[key] ?? (skills.includes(key as typeof skills[number]) ? skillLabel(key as typeof skills[number]) : key);
-                    return <div key={key} className="min-w-0 rounded-xl border border-slate-800 bg-slate-900 p-2">
+                    return <div key={key} className={!player?"min-w-0 rounded-xl border border-slate-800 bg-slate-900 p-2":bucket==="skills"?"grid min-w-0 grid-cols-1 items-start gap-1 rounded p-1.5 text-left @min-[24rem]:grid-cols-[minmax(0,1fr)_minmax(8rem,auto)]":bucket==="social"?"min-w-0 p-2 rounded-lg bg-slate-900 border border-slate-800/80 text-center font-mono":"min-w-0 p-2.5 rounded-lg bg-slate-900 border border-slate-800/80 text-center font-mono"}>
                       <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-1 font-mono text-xs">
                         <span className="break-words text-slate-300">{fieldLabel}</span>
-                        <span className="text-cyan-200">{added ? `${start} → ${start + added}` : start}{cap != null && ` / ${cap}`}</span>
+                        <span className={player?(palette?.value??(bucket==="social"?"text-amber-200":"text-cyan-200"))+" font-bold":"text-cyan-200"}>{added ? `${start} → ${start + added}` : start}{cap != null && ` / ${cap}`}</span>
                       </div>
                       <NumberStepper master={Boolean(master)} hideLabel label={`Punti per ${fieldLabel}`} value={added} min={0} max={limit}
                         disabled={busy || preview || (bucket === 'attributes' && cap == null)}
                         onChange={(value) => setAllocation({ ...allocation, [bucket]: { ...allocation[bucket], [key]: Math.trunc(value ?? 0) } })} />
                     </div>;
-                  })}</div>
+                  };
+                if(!player)return <fieldset key={name} className={`${silphPanel} p-3`}><legend className="px-2 font-mono text-sm text-cyan-200">{label} · {max-spent} da assegnare</legend><div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{keys.map(key=>renderKey(key))}</div></fieldset>;
+                return <fieldset key={name} className="min-w-0 space-y-2 @container"><legend className="sr-only">{label}</legend>
+                  <ProgressionTitle label={label+' · '+(max-spent)+' da assegnare'} kind={bucket==='skills'?'skills':bucket==='social'?'social':'primary'}/>
+                  {bucket==='skills'?<div className="grid grid-cols-1 gap-3 text-xs font-mono @min-[38rem]:grid-cols-2 @min-[60rem]:grid-cols-3">{(pokemonId?pokemonSkillGroups:trainerSkillGroups).filter(g=>g.keys.some(k=>keys.includes(k))).map(g=>{const palette=progressionSkillPalette[g.category];return <div key={g.category} className={`@container min-w-0 rounded-xl border bg-slate-950 p-2 ${palette.card}`}><h4 className={`font-bold uppercase border-b border-slate-800 pb-1 ${palette.title}`}>{g.label}</h4>{g.keys.filter(k=>keys.includes(k)).map(k=>renderKey(k,palette))}</div>;})}</div>:<div className={bucket==='social'?'grid grid-cols-2 gap-1.5 font-mono @min-[32rem]:grid-cols-3 @min-[50rem]:grid-cols-5':pokemonId?'grid grid-cols-2 gap-2 font-mono @min-[30rem]:grid-cols-3':'grid grid-cols-2 gap-2 font-mono @min-[40rem]:grid-cols-4'}>{keys.map(key=>renderKey(key))}</div>}
                 </fieldset>;
               })}
               {retrain && !preview ? <button type="button" className={secondary} onClick={() => setPreview(true)}>Anteprima Re-Training</button> :
@@ -436,8 +463,8 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
             </>}
           </section>
           {pokemonId && <>
-            <section className={`${silphPanel} space-y-2 p-3`}>
-              <h3 className="font-bold text-cyan-200">Apprendimento e Over-Ranking</h3>
+            <section className={sectionClass}>
+              {player?<ProgressionTitle label="Apprendimento e Over-Ranking" kind="moves"/>:<h3 className="font-bold text-cyan-200">Apprendimento e Over-Ranking</h3>}
               <div className="flex flex-wrap gap-1" aria-label="Mosse conosciute">
                 {known.map((entry) => <span key={entry.id} className="rounded-lg border border-emerald-500/30 bg-emerald-950/40 px-2 py-1 text-xs text-emerald-200">
                   {entry.move_name}{entry.learning_source === 'over_rank' && ' · Over-Ranking'}</span>)}
@@ -484,8 +511,8 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
                 <button type="button" className={secondary} disabled={busy || !tutor || needsForget && !forget} onClick={() => void act('tutor',{moveId:tutor,forgetMoveId:forget})}>Autorizza mossa</button>
               </div>}
             </section>
-            <section className={`${silphPanel} space-y-2 p-3`}>
-              <h3 className="font-bold text-cyan-200">Evoluzione</h3>
+            <section className={sectionClass}>
+              {player?<ProgressionTitle label="Evoluzione" kind="evolution"/>:<h3 className="font-bold text-cyan-200">Evoluzione</h3>}
               {data.evolutions?.length ? <select className={field} aria-label="Ramo evolutivo" value={selectedEvolution?.branch ?? ''}
                 onChange={(e) => {setEvolution(e.target.value);setItem(0);setConfirmed(false);}}>
                 <option value="">Seleziona evoluzione</option>{data.evolutions.map((entry) => <option key={entry.branch} value={entry.branch}>
@@ -560,8 +587,8 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
               {data.training?.phase==='complete' && <p>Sessione conclusa · {data.training.earned} TP</p>}
               {data.training?.phase==='failed' && <p>Sessione conclusa dopo due tentativi.</p>}
             </section>}
-            {Boolean(data.history?.length) && <details className={`${silphPanel} p-3`}>
-              <summary className="cursor-pointer">Storico TP</summary>
+            {Boolean(data.history?.length) && <details className={player?"silph-container":`${silphPanel} p-3`}>
+              <summary className={player?"cursor-pointer font-mono text-xs font-bold uppercase text-cyan-300":"cursor-pointer"}>Storico TP</summary>
               {data.history?.map((entry,index) => <p key={index} className="py-1 text-sm">{entry.createdAt} · {evolutionHistory[entry.action] ?? entry.action} · {entry.delta} TP · saldo {entry.balance}</p>)}
             </details>}
           </>}
