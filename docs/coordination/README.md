@@ -112,3 +112,6 @@ ZIP: 17 file (16 elencati nel manifest), 16 hash corretti; 126 recipe_id univoci
 
 ## R00 — esecuzione 04
 [Registro R00-04](R00_EXECUTION_04.md): baseline 6/6 CI, dipendenze npm aggiornate (12→4, zero high/critical; CI 6/6), lock closeout parent-first, media legacy e PWA protetti, test Chromium SW desktop/mobile PASS, nuove suite mosse/Mega PASS. Race e fixture Borsa da rivalidare sulla CI estesa `ab50200a`, run 47938339994. R00 ancora in collaudo, nessun merge/deploy.
+
+## R00 — esecuzione 05
+[Registro R00-05](R00_EXECUTION_05.md): CI 11 confermata 9/9 PASS. Nuovo test backup/restore e upgrade legacy popolato nel commit `d8d5924`, run 48005558511 (10 job) avviato, esito da verificare. Nessun dato reale o deploy.
