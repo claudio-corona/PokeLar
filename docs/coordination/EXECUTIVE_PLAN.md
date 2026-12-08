@@ -45,3 +45,6 @@ Leggere [EXECUTION_CONTRACTS.md](EXECUTION_CONTRACTS.md), [EXECUTIVE_PROMPTS_COD
 
 ## Addendum v1.2 — conferme A–D
 [FINAL_FUNCTIONAL_DECISIONS.md](FINAL_FUNCTIONAL_DECISIONS.md) chiude i quattro punti. R04 rate default 11%, R05 nessun abbandono volontario dopo start e parametri Foraging approvati, R04-D vendita solo integra. Le proposte rate 5% e abbandono non sono più applicabili. Restano test, migrazioni, integrazione e playtest; ordine invariato. Eseguire i prompt aggiornati v1.2, non snapshot precedente della regia. Nessun runtime/deploy.
+
+## Chiusura sviluppo R00 — 8 dicembre 2026
+[R00_CLOSEOUT.md](R00_CLOSEOUT.md): runtime d8d5924cab05b2c13c00c3ec4752de45bd685c57, CI 12 10/10 PASS, 17 commit e 35 file da main. Backup/restore e upgrade legacy sintetico verificati. R00 baseline sviluppo conclusa, G6 deploy bloccato, T01–12 con copertura parziale esplicitata e 4 moderate dev-only residue. Prossimo CAM-A su stesso ramo, audit sola lettura; gate writer/ACL/migrazione prima delle mutazioni dipendenti. Delta COM31–36 approvato secondo dossier type-fix e ui, inserito in R01.4/5/8, nessuna modifica runtime R00. Ordine invariato.
