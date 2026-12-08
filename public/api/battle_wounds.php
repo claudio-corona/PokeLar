@@ -89,19 +89,3 @@ function pokelar_battle_form_restore_hp(PDO $pdo,array $previous,array $form): i
     return $previous['hpCurrent'] > 0
         ? max(1,$form['hpMax']-max(0,$previous['hpMax']-$previous['hpCurrent'])) : 0;
 }
-
-
-function pokelar_clear_potion_stabilization(PDO $pdo,int $pokemon): void
-{
-    $pdo->prepare("UPDATE trainer_pokemon SET battle_profile_json=JSON_REMOVE(battle_profile_json,'$.potionStabilization')
-        WHERE id=? AND JSON_CONTAINS_PATH(battle_profile_json,'one','$.potionStabilization')")
-        ->execute([$pokemon]);
-}
-
-function pokelar_battle_form_restore_hp(PDO $pdo,array $previous,array $form): int
-{
-    if (pokelar_campaign_heal_block($pdo,$previous['dbId']) === null) return $form['hpMax'];
-    // Keep the new maximum, but preserve missing HP while recovery is blocked.
-    return $previous['hpCurrent'] > 0
-        ? max(1,$form['hpMax']-max(0,$previous['hpMax']-$previous['hpCurrent'])) : 0;
-}
