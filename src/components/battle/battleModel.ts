@@ -35,7 +35,7 @@ export type Battle = BattleHeader & { revision: number; events: BattleEvent[]; s
   activeKey: string | null; official?: boolean; sceneEnded?: boolean; allowNormal: boolean; description: string; notes?: string; registerDex?: boolean; location: string; outcome: string;
   moduleRules: Record<string, string>; awards?: Record<string, number>; moduleGrants?: string[]; dexGrantedTargets?:string[]; dexGrants?:Record<string,Record<string,number>>; reactable?: IncomingAttack[]; inventory?: BorsaItem[];
   roster?: BattleRosterMember[];
-  environment?:{v6?:string[];v6Night?:boolean}; maneuverActions?:{id:string;label:string;formula?:string;help?:boolean;targets:string[]}[];
+  environment?:{v6?:string[];v6Night?:boolean;allowedV6?:string[];activeTerrainV6?:string|null;legacyTerrainV6?:string[];variantsV6?:Record<string,[string,string]>}; maneuverActions?:{id:string;label:string;formula?:string;help?:boolean;targets:string[]}[];
 } };
 export const statuses = { draft: 'Preparato', active: 'Attivo', paused: 'In pausa', ended: 'Concluso' };
 export const emptyRoll: Roll = { mode: 'successes', pool: 0, difficulty: 1, automatic: 0, faces: [], successes: 0, formula: '' };
