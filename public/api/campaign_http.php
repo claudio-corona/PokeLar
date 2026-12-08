@@ -11,7 +11,7 @@ require_once __DIR__.'/campaign_battle.php';
 require_once __DIR__.'/campaign_admin.php';
 require_once __DIR__.'/campaign_locations.php';
 require_once __DIR__.'/campaign_master.php';
-require_once __DIR__.'/campaign_item_copy.php';
+// Cross-campaign model copying removed from the current product scope.
 
 // CAM-D3. The only public integration at this stage is a conservative legacy
 // safety gate. Scoped preview is private CLI-server HTTP, never a deployment
@@ -139,6 +139,9 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
     $claims=pokelar_cam_http_claims($cfg);
     // CAM-E1: platform metadata is independent of campaign membership.
     // No narrative projection, no legacy fallback, no activation of writes.
+    if($method==='POST'&&$route==='/platform/campaigns'){
+        pokelar_json(200,pokelar_cam_create_campaign($pdo,$claims,pokelar_read_json_body()));
+    }
     if($method==='GET'&&$route==='/platform/campaigns'){
         $rows=pokelar_cam_admin_tx($pdo,function()use($pdo,$claims){
             pokelar_cam_platform($pdo,$claims,true);
@@ -149,8 +152,8 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
         pokelar_json(200,['ok'=>true,'campaigns'=>$campaigns]);
     }
     if(str_starts_with($route,'/platform/')){
-        $body=(in_array($method,['PATCH','PUT','DELETE'],true)||($method==='POST'&&in_array($route,['/platform/catalog/items','/platform/item-model-copies'],true)))?pokelar_read_json_body():[];
-        try{$result=pokelar_cam_item_copy_http($pdo,$claims,$method,$route,$body)??pokelar_cam_official_items_http($pdo,$claims,$method,$route,$body)??pokelar_cam_platform_http($pdo,$claims,$method,$route,$body);}
+        $body=(in_array($method,['PATCH','PUT','DELETE'],true)||($method==='POST'&&$route==='/platform/catalog/items'))?pokelar_read_json_body():[];
+        try{$result=pokelar_cam_official_items_http($pdo,$claims,$method,$route,$body)??pokelar_cam_platform_http($pdo,$claims,$method,$route,$body);}
         catch(DomainException $e){pokelar_json(in_array($e->getCode(),[400,403,404,409,422],true)?$e->getCode():422,['ok'=>false,'error'=>$e->getMessage()]);}
         if($result!==null)pokelar_json(200,$result);
         pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');

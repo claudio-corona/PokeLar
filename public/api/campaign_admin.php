@@ -268,3 +268,55 @@ function pokelar_cam_official_items_http(PDO $pdo,array $claims,string $method,s
     }
     pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
 }
+
+
+// CAM-E8: create an empty campaign in the private preview only. The HTTP
+// preview guard remains mandatory; no production activation is implied.
+// An explicit Master appointment is optional, never inherited from Admin.
+function pokelar_cam_create_campaign(PDO $pdo,array $claims,array $body):array{
+    pokelar_cam_platform($pdo,$claims);
+    pokelar_cam_admin_http_fields($body,['name','masterUserId','requestKey']);
+    $name=trim(pokelar_cam_admin_http_string($body,'name'));
+    $key=pokelar_cam_admin_http_string($body,'requestKey');
+    if($name===''||mb_strlen($name,'UTF-8')>120||preg_match('/[\x00-\x1f\x7f]/',$name)||
+        !preg_match('/^[A-Za-z0-9_-]{16,128}$/D',$key))pokelar_cam_deny(422,'CAMPAIGN_CREATE_INVALID');
+    $master=isset($body['masterUserId'])?pokelar_cam_admin_http_id($body['masterUserId']):null;
+    $receipt=hash('sha256',$key);
+    $fingerprint=hash('sha256',json_encode([$name,$master],JSON_THROW_ON_ERROR));
+    return pokelar_cam_admin_tx($pdo,function()use($pdo,$claims,$name,$master,$receipt,$fingerprint){
+        // Serialize root creation with global security and catalog mutations.
+        // Lock existing roots in the same order, then accounts in ID order.
+        $pdo->query('SELECT id FROM campaign_config ORDER BY id FOR UPDATE')->fetchAll();
+        $accounts=pokelar_cam_admin_accounts($pdo,[$claims['uid'],...($master!==null?[$master]:[])]);
+        $actor=pokelar_cam_platform($pdo,$claims,true);
+        $q=$pdo->prepare("SELECT details_json FROM operation_logs WHERE actor_user_id=? AND scope_kind='global'
+            AND campaign_id IS NULL AND action='cam.campaign.create.receipt' AND entity_id=? LIMIT 2 FOR UPDATE");
+        $q->execute([$actor['id'],$receipt]);$rows=$q->fetchAll(PDO::FETCH_COLUMN);
+        if(count($rows)>1)pokelar_cam_deny(409,'CREATE_RECEIPT_AMBIGUOUS');
+        if($rows){
+            $r=json_decode($rows[0],true,512,JSON_THROW_ON_ERROR);
+            if(!is_string($r['fingerprint']??null)||!hash_equals($r['fingerprint'],$fingerprint))
+                pokelar_cam_deny(409,'CREATE_REQUEST_CONFLICT');
+            $root=pokelar_cam_admin_root($pdo,$r['campaignId']);
+            return ['ok'=>true,'campaignId'=>$root['id'],'replayed'=>true];
+        }
+        if($master!==null){
+            $target=$accounts[$master];
+            if($target['status']!=='active'||!is_string($target['google_sub'])||$target['google_sub']==='')
+                pokelar_cam_deny(422,'ACCOUNT_NOT_VERIFIED');
+        }
+        $id=bin2hex(random_bytes(16));
+        // No SELECT from another campaign. No narrative settings, legacy
+        // links, map, trainer, stock, module responses, clock or documents.
+        $pdo->prepare("INSERT INTO campaign_config(id,campaign_name,data_mode,status,lifecycle_revision,campaign_hour,campaign_time_revision)
+            VALUES(?,?,'db_only','active',0,NULL,0)")->execute([$id,$name]);
+        if($master!==null){
+            $pdo->prepare("INSERT INTO campaign_memberships(campaign_id,user_id,campaign_role,status,invited_by_user_id)
+                VALUES(?,?,'master','active',?)")->execute([$id,$master,$actor['id']]);
+        }
+        pokelar_cam_admin_audit($pdo,$actor['id'],null,'cam.campaign.create','campaign',$id,['masterUserId'=>$master]);
+        pokelar_cam_admin_audit($pdo,$actor['id'],null,'cam.campaign.create.receipt','campaign_create',$receipt,
+            ['fingerprint'=>$fingerprint,'campaignId'=>$id]);
+        return ['ok'=>true,'campaignId'=>$id,'replayed'=>false];
+    });
+}

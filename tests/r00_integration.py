@@ -358,8 +358,8 @@ def run(tmp, stack):
     req('/platform/campaigns',actor='master',status=403,extra_headers=headers)
     req('/platform/campaigns',actor='player',status=403,extra_headers=headers)
     req('/platform/campaigns',actor='old',status=401)
-    req('/platform/campaigns',{'name':'Must stay closed'},actor='platform',status=503)
-    print('CAM-E1: platform-only metadata, no inherited narrative access, no creation PASS',flush=True)
+    req('/platform/campaigns',{'name':'Missing request key'},actor='platform',status=422)
+    print('CAM-E1: platform-only metadata, no inherited narrative access, required create key PASS',flush=True)
     req('/admin/com/messages',status=403,extra_headers=headers)
     assert [p['id'] for p in req('/trainers/peers',extra_headers=headers)[1]['peers']]==[1]
     assert [p['id'] for p in req('/trainers/peers',actor='other',extra_headers=bheaders)[1]['peers']]==[2]
@@ -1209,35 +1209,9 @@ def run(tmp, stack):
     req(avatar['url'][4:],status=404,extra_headers=headers)
     req(avatar['url'][4:],actor='master',status=404,extra_headers=headers)
     print('CAM-D7-E5: personal media upload, bundle, canonical reference, foreign and orphan denial PASS',flush=True)
-    # CAM-E7: copy requires platform Admin AND active Master in both roots.
-    copy_src=req('/admin/items',{'name':'CAM copy source','id':'cam-copy-source','isCustom':True},actor='master',extra_headers=headers)[1]['dbId']
-    preview='/platform/item-model-copies/master/'+b+'/'+str(copy_src)
-    req(preview,actor='master',status=403,extra_headers=headers)
-    req(preview,actor='platform',status=404)
-    puid=sql("SELECT id FROM app_users WHERE email='platform@fixture.test'")
-    grant_a='/platform/campaigns/master/masters/'+puid
-    grant_b='/platform/campaigns/'+b+'/masters/'+puid
-    req(grant_a,{'expectedMembershipRevision':None},actor='platform',method='PUT')
-    req(preview,actor='platform',status=404)
-    req(grant_b,{'expectedMembershipRevision':None},actor='platform',method='PUT')
-    snapshot=req(preview,actor='platform')[1]
-    assert snapshot['copyAllowed'] and snapshot['dependencies']==[]
-    payload={'sourceItemId':str(copy_src),'sourceCampaign':'master','destinationCampaign':b,'newSlug':'cam-copy-dest','expectedSourceRevision':snapshot['sourceRevision'],'requestKey':'fixture-copy-request-01'}
-    req('/platform/item-model-copies',{**payload,'expectedSourceRevision':'0'*64},actor='platform',status=409)
-    copied=req('/platform/item-model-copies',payload,actor='platform')[1]
-    assert not copied['replayed'] and copied['dbId']!=copy_src
-    assert req('/platform/item-model-copies',payload,actor='platform')[1]=={'ok':True,'dbId':copied['dbId'],'replayed':True}
-    req('/platform/item-model-copies',{**payload,'newSlug':'cam-copy-other'},actor='platform',status=409)
-    assert copied['dbId'] in {i['dbId'] for i in encyclopedia('other',bheaders)['items']}
-    assert copied['dbId'] not in {i['dbId'] for i in encyclopedia('player',headers)['items']}
-    req('/admin/items',{'dbId':copy_src,'name':'CAM copy source revised'},actor='master',extra_headers=headers)
-    assert sql(f"SELECT name FROM items WHERE id={copied['dbId']}")=='CAM copy source'
-    assert sql(f"SELECT COUNT(*) FROM trainer_inventory WHERE item_id={copied['dbId']}")=='0'
-    req('/platform/item-model-copies/master/'+b+'/1',actor='platform',status=404)
-    req(grant_a,{'expectedMembershipRevision':'0'},actor='platform',method='DELETE')
-    req('/platform/item-model-copies',payload,actor='platform',status=404)
-    req(grant_b,{'expectedMembershipRevision':'0'},actor='platform',method='DELETE')
-    print('CAM-E7: two explicit Master memberships, independent copy, replay and revocation PASS',flush=True)
+    # Copy is explicitly out of current scope; no public copy route.
+    req('/platform/item-model-copies',{},actor='platform',status=503)
+    req('/platform/item-model-copies/master/'+b+'/95',actor='platform',status=503)
     # CAM-E2: real HTTP admin mutations with synthetic independent identities.
     sql("""INSERT INTO app_users(email,google_sub,role,status,platform_role) VALUES
         ('cam-e2@fixture.test','fixture-google-e2','trainer','active','standard')""")
@@ -1303,6 +1277,33 @@ def run(tmp, stack):
     req(lifecycle,{'status':'active','expectedLifecycleRevision':'1'},actor='platform',method='PATCH')
     req('/trainers/peers',actor='other',extra_headers={**bheaders,'X-Pokelar-Context-Revision':'0:0:2'})
     print('CAM-E2: HTTP account security, local membership, explicit Master role, last Admin/Master, stale context and lifecycle PASS',flush=True)
+    # CAM-E8: synthetic third root only, created via HTTP in isolated DB.
+    before=sql("SELECT COUNT(*) FROM campaign_config")
+    create={'name':'CAM empty fixture','masterUserId':mid,'requestKey':'fixture-create-campaign-01'}
+    req('/platform/campaigns',create,actor='master',status=403,extra_headers=headers)
+    req('/platform/campaigns',{**create,'masterUserId':uid},actor='platform',status=422)
+    req('/platform/campaigns',{**create,'sourceCampaign':'master'},actor='platform',status=422)
+    made=req('/platform/campaigns',create,actor='platform')[1]
+    fresh=made['campaignId']
+    assert len(fresh)==32 and fresh not in ('master',b) and not made['replayed']
+    assert req('/platform/campaigns',create,actor='platform')[1]=={'ok':True,'campaignId':fresh,'replayed':True}
+    req('/platform/campaigns',{**create,'name':'Conflicting replay'},actor='platform',status=409)
+    assert int(sql("SELECT COUNT(*) FROM campaign_config"))==int(before)+1
+    assert sql(f"SELECT COUNT(*) FROM campaign_memberships WHERE campaign_id='{fresh}'")=='1'
+    assert sql(f"SELECT COUNT(*) FROM campaign_config WHERE id='{fresh}' AND settings_json IS NULL AND campaign_hour IS NULL AND legacy_master_sheet_id IS NULL AND legacy_archive_folder_id IS NULL")=='1'
+    fh={'X-Pokelar-Campaign':fresh,'X-Pokelar-Context-Revision':'0:0:0'}
+    req('/admin/dashboard',actor='platform',status=404,extra_headers=fh)
+    req('/admin/dashboard',status=404,extra_headers=fh)
+    dash=req('/admin/dashboard',actor='master',extra_headers=fh)[1]['counts']
+    assert all(dash[k]==0 for k in ('trainersTotal','pokemonTotal','archiveDocs','locations','warehouseItems','mensaItems'))
+    boot=req('/master/bootstrap',actor='master',extra_headers=fh)[1]
+    assert boot['moduleResponses']==[] or boot['moduleResponses']=={}
+    assert boot['dexTarget'] is None and all(not x['isCustom'] for x in boot['encyclopedias']['items'])
+    for table in ('trainers','trainer_pokemon','locations','warehouse_items','mensa_items','archive_documents','battle_encounters','campaign_module_settings','com_messages'):
+        assert sql(f"SELECT COUNT(*) FROM {table} WHERE campaign_id='{fresh}'")=='0',table
+    assert fresh in {m['campaignId'] for m in req('/auth/me',actor='master')[1]['campaigns']}
+    assert req('/auth/me',actor='platform')[1]['campaigns']==[]
+    print('CAM-E8: empty campaign creation, explicit Master, no copy, idempotency and isolation PASS',flush=True)
     req('/com/messages',{'recipientTrainerId':2,'message':'fixture'},status=400,extra_headers=headers)
     sql("UPDATE campaign_memberships SET status='revoked',revision=revision+1 WHERE campaign_id='master' AND campaign_role='trainer'")
     req('/auth/me',status=404,extra_headers=headers)

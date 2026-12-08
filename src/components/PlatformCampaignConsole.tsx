@@ -16,6 +16,26 @@ export default function PlatformCampaignConsole({client}:{client:CampaignSession
   const [error,setError]=useState(''),[busy,setBusy]=useState(false),[loaded,setLoaded]=useState(false);
   const generation=useRef(0),working=useRef(false);
   const selectedRef=useRef('');
+  const [newName,setNewName]=useState(''),[newMaster,setNewMaster]=useState(''),[createConfirm,setCreateConfirm]=useState(false);
+  const createKey=useRef<string|null>(null);
+  const resetCreate=()=>{setCreateConfirm(false);createKey.current=null;};
+  const create=async()=>{
+    if(!createConfirm||!newName.trim()||working.current)return;
+    const seq=generation.current;working.current=true;setBusy(true);setError('');
+    try{
+      // Retain the same key on ambiguous network failure; do not retry
+      // automatically or create a second campaign on repeated confirmation.
+      createKey.current??=crypto.randomUUID();
+      const result=await client.platform<{campaignId:string}>('/api/platform/campaigns','POST',{
+        name:newName.trim(),masterUserId:newMaster||null,requestKey:createKey.current
+      });
+      if(seq!==generation.current)return;
+      setNewName('');setNewMaster('');resetCreate();
+      await client.refresh();
+      if(seq===generation.current)await refresh(result.campaignId);
+    }catch(e){if(seq===generation.current)setError(String(e));}
+    finally{working.current=false;setBusy(false);}
+  };
   const campaign=campaigns.find(c=>c.campaignId===selected),account=accounts.find(a=>a.userId===target),member=members.find(m=>m.userId===target);
   const refresh=async(id:string)=>{
     const seq=++generation.current;
@@ -56,11 +76,24 @@ export default function PlatformCampaignConsole({client}:{client:CampaignSession
   };
   return <section className="silph-container space-y-3">
     <h2 className="silph-titolo-container">Admin piattaforma</h2>
-    <p className="text-xs text-slate-400">Metadati amministrativi. Nessun accesso narrativo automatico. Creazione, copia ed eliminazione definitiva non ancora abilitate.</p>
+    <p className="text-xs text-slate-400">Metadati amministrativi. Nessun accesso narrativo automatico. Creazione di campagne vuote in collaudo privato. Eliminazione definitiva non ancora abilitata.</p>
     {error&&<p role="alert" className="text-sm text-rose-300">{error}</p>}
     <PlatformAccountConsole client={client} onChanged={()=>refresh(selectedRef.current)}/>
     <button className={silphSecondary} disabled={busy} onClick={()=>{setError('');void refresh(selectedRef.current).catch(e=>setError(String(e)));}}>Aggiorna elenco</button>
     {!loaded?<p className="text-xs">Elenco non disponibile. Aggiorna per verificare lo stato corrente.</p>:<>
+      <h3 className="silph-titolo-container">Crea campagna</h3>
+      <label htmlFor="cam-create-name" className="block text-xs">Nome della campagna</label>
+      <input id="cam-create-name" className="w-full bg-slate-950 border border-slate-600 rounded p-2 text-sm" maxLength={120} value={newName} disabled={busy} onChange={e=>{setNewName(e.target.value);resetCreate();}}/>
+      <label htmlFor="cam-create-master" className="block text-xs">Master iniziale (facoltativo)</label>
+      <select id="cam-create-master" className="w-full bg-slate-950 border border-slate-600 rounded p-2 text-sm" disabled={busy} value={newMaster} onChange={e=>{setNewMaster(e.target.value);resetCreate();}}>
+        <option value="">Nomina in seguito</option>
+        {accounts.filter(a=>a.verified&&a.status==='active').map(a=><option key={a.userId} value={a.userId}>{a.email}</option>)}
+      </select>
+      <button className={silphAction} disabled={busy||!newName.trim()} onClick={()=>setCreateConfirm(true)}>Crea campagna vuota</button>
+      {createConfirm&&<div className="silph-container space-y-2" role="group" aria-label="Conferma creazione">
+        <p className="text-sm break-words">Creare {newName.trim()} senza copiare personaggi, luoghi, scorte o altri dati? {newMaster?'Il Master selezionato riceverà accesso.':'Nessun accesso di gioco fino alla nomina di un Master.'}</p>
+        <div className="flex flex-wrap gap-2"><button className={silphAction} disabled={busy} onClick={()=>void create()}>Conferma creazione</button><button className={silphSecondary} disabled={busy} onClick={()=>setCreateConfirm(false)}>Annulla</button></div>
+      </div>}
       <h3 className="silph-titolo-container">Campagne</h3>
       <ul className="space-y-1">{campaigns.map(c=><li key={c.campaignId}>
         <button className="silph-tasto-menu w-full text-left break-words" disabled={busy} aria-pressed={selected===c.campaignId} onClick={()=>choose(c.campaignId)}>
