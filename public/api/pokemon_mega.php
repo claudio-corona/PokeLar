@@ -12,9 +12,10 @@ function pokelar_mega_item_category(string $category): bool
     return in_array(pokelar_slug($category),['megapietra','megapietre','mega-stone','mega-stones'],true);
 }
 
-function pokelar_mega_device_ids(PDO $pdo): array
+function pokelar_mega_device_ids(PDO $pdo,?string $scope=null): array
 {
-    $settings = pokelar_json_decode_array($pdo->query("SELECT settings_json FROM campaign_config WHERE id='master'")->fetchColumn() ?: null);
+    $q=$pdo->prepare('SELECT settings_json FROM campaign_config WHERE id=?');$q->execute([$scope??'master']);
+    $settings = pokelar_json_decode_array($q->fetchColumn() ?: null);
     return array_values(array_filter($settings['megaDeviceItemIds'] ?? [],static fn($id): bool => is_int($id) && $id>0));
 }
 

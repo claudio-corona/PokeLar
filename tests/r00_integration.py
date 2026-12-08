@@ -473,7 +473,48 @@ def run(tmp, stack):
     assert sql("SELECT COUNT(*) FROM operation_logs WHERE campaign_id='master' AND scope_kind='campaign' AND action='campaign_time'")=='3'
     print('CAM-D5 clock: concurrent revision single winner, scoped collective feed and independent B progression PASS',flush=True)
 
-    req('/trainers/me',status=503,extra_headers=headers)
+    # D7-A1: reuse the real bundle/inventory and pocket/held writers. Other
+    # subdomains are explicitly omitted, not served by global legacy queries.
+    sql(f"""UPDATE trainers SET notes='MASTER A secret' WHERE id=1;
+        INSERT INTO items(id,slug,name,category,scope_kind,scope_namespace,campaign_id,is_custom) VALUES
+        (95,'cam-local-berry','Local A berry','Bacche','campaign','C:master','master',1),
+        (96,'cam-foreign-berry','B PRIVATE MODEL','Bacche','campaign','C:{b}','{b}',1);
+        INSERT INTO trainer_inventory(id,trainer_id,item_id,section,slot_index,item_name,quantity) VALUES
+        (95,1,95,'BORSA',95,'Local A berry',1),(96,2,96,'BORSA',96,'B PRIVATE MODEL',1),
+        (97,1,96,'BORSA',97,'B PRIVATE SNAPSHOT',1);
+        UPDATE trainer_pokemon SET master_notes='MASTER Pokemon secret' WHERE id=30;""")
+    a_bundle=req('/trainers/me',extra_headers=headers)[1]['trainer']
+    b_bundle=req('/trainers/me',actor='other',extra_headers=bheaders)[1]['trainer']
+    assert a_bundle['trainerId']==1 and b_bundle['trainerId']==2
+    assert {m['dbId'] for m in a_bundle['members']}.isdisjoint({20,93,94})
+    assert {m['dbId'] for m in b_bundle['members']}.isdisjoint({10,30,94})
+    assert 'B PRIVATE' not in json.dumps(a_bundle) and 'MASTER A secret' not in json.dumps(a_bundle) and 'MASTER Pokemon secret' not in json.dumps(a_bundle)
+    assert 'archiveDocuments' not in a_bundle and 'pokelarConfig' not in a_bundle and 'dex' in a_bundle['unavailableDomains']
+    assert next(x for x in a_bundle['borsaItems'] if x['dbId']==97)['itemId'] is None
+    assert next(x for x in a_bundle['borsaItems'] if x['dbId']==30)['availableQuantity']==2
+    assert req('/admin/trainers/1',actor='master',extra_headers=headers)[1]['trainer']['trainerStatus']['masterNotes']=='MASTER A secret'
+    req('/admin/trainers/2',actor='master',status=404,extra_headers=headers)
+    req('/admin/trainers/1',status=403,extra_headers=headers)
+    req('/trainers/me/inventory/96/pocket',{'section':'TASCA','quantity':1},status=404,extra_headers=headers)
+    req('/trainers/me/inventory/97/pocket',{'section':'TASCA','quantity':1},status=409,extra_headers=headers)
+    req('/trainers/me/inventory/30/pocket',{'section':'BORSA','quantity':3},extra_headers=headers)
+    assert sql('SELECT section,quantity,used_count FROM trainer_inventory WHERE id=30')=='BORSA\t3\t1'
+    assert sql('SELECT held_inventory_id FROM trainer_pokemon WHERE id=30')=='30'
+    a_after=req('/trainers/me',extra_headers=headers)[1]['trainer']
+    assert next(x for x in a_after['borsaItems'] if x['dbId']==30)['units']==next(x for x in a_bundle['borsaItems'] if x['dbId']==30)['units']
+    assert a_after['inventorySnapshotToken']!=a_bundle['inventorySnapshotToken']
+    req('/trainers/me/pokemon/93/vitals',{'heldInventoryId':95},method='PATCH',status=404,extra_headers=headers)
+    req('/trainers/me/pokemon/30/vitals',{'heldInventoryId':96},method='PATCH',status=404,extra_headers=headers)
+    req('/trainers/me/pokemon/30/vitals',{'heldInventoryId':95},method='PATCH',extra_headers=headers)
+    assert sql('SELECT held_inventory_id,held_item_id FROM trainer_pokemon WHERE id=30')=='95\t95'
+    req('/trainers/me/pokemon/10/vitals',{'heldInventoryId':95},method='PATCH',status=409,extra_headers=headers)
+    req('/trainers/me/pokemon/30/vitals',{'heldInventoryId':None},method='PATCH',extra_headers=headers)
+    assert sql('SELECT COUNT(*) FROM trainer_pokemon WHERE id=30 AND held_inventory_id IS NULL')=='1'
+    assert req('/trainers/me',actor='other',extra_headers=bheaders)[1]['trainer']==b_bundle
+    req('/trainers/me/sync',{'borsaItems':[]},status=503,extra_headers=headers)
+    req('/items/use',{},status=503,extra_headers=headers)
+    assert sql("SELECT COUNT(*) FROM operation_logs WHERE campaign_id='master' AND scope_kind='campaign' AND action IN ('set_held_inventory','transfer_inventory_section')")=='3'
+    print('CAM-D7-A1: scoped trainer/Pokemon projections, catalog redaction, pocket dose/ID preservation, local held capacity and foreign rejection PASS',flush=True)
     req('/com/messages',{'recipientTrainerId':2,'message':'fixture'},status=400,extra_headers=headers)
     sql("UPDATE campaign_memberships SET status='revoked',revision=revision+1 WHERE campaign_id='master' AND campaign_role='trainer'")
     req('/auth/me',status=404,extra_headers=headers)
@@ -482,7 +523,7 @@ def run(tmp, stack):
     sql("UPDATE app_users SET auth_revision=auth_revision+1 WHERE email='other@fixture.test'")
     req('/auth/me',actor='other',status=409)
     print('CAM-D3 T07_REVOCATION: local membership and stale global session denied PASS',flush=True)
-    print('CAM-D5_HTTP_SUMMARY '+json.dumps({'com':'read_write','clock':'scoped','other_writers':'closed','activation_allowed':False}),flush=True)
+    print('CAM-D5_HTTP_SUMMARY '+json.dumps({'com':'read_write','clock':'scoped','trainer_inventory':'partial','other_writers':'closed','activation_allowed':False}),flush=True)
 
 
 if __name__ == '__main__':

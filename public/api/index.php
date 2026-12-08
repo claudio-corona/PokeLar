@@ -1059,77 +1059,17 @@ if ($method === 'POST' && preg_match('#^/locations/loot/(\d+)/collect$#', $route
 if ($method === 'POST' && preg_match('#^/(trainers/me|admin/trainers/(\d+))/inventory/(\d+)/pocket$#', $route, $match)) {
     $user = $match[2] === '' ? pokelar_require_auth($pdo, $cfg) : $admin;
     $trainerId = (int) ($match[2] === '' ? ($user['trainer_id'] ?? 0) : $match[2]);
-    $body = pokelar_read_json_body();
-    $section = $body['section'] ?? '';
-    $quantity = filter_var($body['quantity'] ?? null, FILTER_VALIDATE_INT);
-    if ($trainerId <= 0 || $quantity === false || $quantity < 1 || !in_array($section, ['BORSA', 'TASCA'], true)) {
-        pokelar_json(400, ['ok' => false, 'error' => 'Destinazione o quantità non valida.']);
-    }
-
+    $body=pokelar_read_json_body();
     $pdo->beginTransaction();
-    try {
-        pokelar_lock_trainer_inventory($pdo, $trainerId);
-        $get = $pdo->prepare(
-            'SELECT ti.*, COALESCE(i.is_stackable, 1) AS is_stackable
-             FROM trainer_inventory ti LEFT JOIN items i ON i.id = ti.item_id
-             WHERE ti.id = ? AND ti.trainer_id = ? FOR UPDATE'
-        );
-        $get->execute([(int) $match[3], $trainerId]);
-        $item = $get->fetch();
-        if (!$item || $quantity > (int) $item['quantity'] || $item['section'] === $section) {
-            $pdo->rollBack();
-            pokelar_json(409, ['ok' => false, 'error' => 'Disponibilità in Borsa insufficiente o sezione già aggiornata.']);
-        }
-        if (!$item['is_stackable'] && $quantity > 1) {
-            $pdo->rollBack();
-            pokelar_json(409, ['ok' => false, 'error' => 'Trasferisci una sola unità alla volta per gli strumenti non impilabili.']);
-        }
-
-        $slot = $pdo->prepare('SELECT COALESCE(MAX(slot_index), 0) + 1 FROM trainer_inventory WHERE trainer_id = ? AND section = ?');
-        $slot->execute([$trainerId, $section]);
-        $nextSlot = (int) $slot->fetchColumn();
-        $remaining = (int) $item['quantity'] - $quantity;
-        if ($remaining > 0 && $remaining < pokelar_inventory_reserved($pdo,(int)$item['id'])) {
-            $pdo->rollBack();
-            pokelar_json(409,['ok'=>false,'error'=>'Puoi spostare l’intera riga oppure soltanto gli esemplari liberi.']);
-        }
-        if ($remaining === 0) {
-            // Keep the same ID so an equipped item remains linked to its Pokémon.
-            $pdo->prepare('UPDATE trainer_inventory SET section = ?, slot_index = ? WHERE id = ?')
-                ->execute([$section, $nextSlot, $item['id']]);
-        } else {
-            $units = pokelar_json_decode_array($item['units_json']);
-            $selected = array_splice($units, 0, $quantity);
-            // A legacy row without per-unit bookkeeping tracks use on the first unit.
-            $countUses = static fn(array $part): int => array_sum(array_map(static fn(array $unit): int => (int) ($unit['usedCount'] ?? 0), $part));
-            $movedUsed = $selected ? $countUses($selected) : (int) $item['used_count'];
-            $remainingUsed = $countUses($units);
-            $reindex = static function (array $part): array {
-                foreach ($part as $index => &$unit) {
-                    $unit['unitIndex'] = $index + 1;
-                }
-                return $part;
-            };
-            $pdo->prepare(
-                'INSERT INTO trainer_inventory
-                 (trainer_id, item_id, section, slot_index, item_name, category, description, quantity, max_uses, used_count, units_json, image_url)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-            )->execute([
-                $trainerId, $item['item_id'], $section, $nextSlot, $item['item_name'], $item['category'], $item['description'],
-                $quantity, $item['max_uses'], $movedUsed, pokelar_json_encode_nullable($selected ? $reindex($selected) : null), $item['image_url'],
-            ]);
-            $pdo->prepare('UPDATE trainer_inventory SET quantity = ?, used_count = ?, units_json = ? WHERE id = ?')
-                ->execute([$remaining, $remainingUsed, pokelar_json_encode_nullable($units ? $reindex($units) : null), $item['id']]);
-        }
-        pokelar_log_operation($pdo, $user, 'transfer_inventory_section', 'trainer_inventory', (string) $item['id'],
-            ['trainerId' => $trainerId, 'quantity' => $quantity, 'from' => $item['section'], 'to' => $section]);
-        $inventory = pokelar_fetch_trainer_inventory($pdo, $trainerId);
+    try{
+        $result=pokelar_inventory_pocket($pdo,$user,$trainerId,(int)$match[3],$body);
         $pdo->commit();
-        pokelar_json(200, ['ok' => true, 'trainerId' => $trainerId, 'items' => $inventory]);
-    } catch (Throwable $error) {
-        if ($pdo->inTransaction()) $pdo->rollBack();
-        throw $error;
+    }catch(Throwable $e){
+        if($pdo->inTransaction())$pdo->rollBack();
+        if($e instanceof DomainException)pokelar_json(in_array($e->getCode(),[400,404,409],true)?$e->getCode():409,['ok'=>false,'error'=>$e->getMessage()]);
+        throw $e;
     }
+    pokelar_json(200,$result);
 }
 
 if ($method === 'POST' && preg_match('#^/trainers/me/inventory/(\d+)/transfer$#', $route, $match)) {
