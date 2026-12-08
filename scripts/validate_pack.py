@@ -52,6 +52,13 @@ def validate(root,require_images=False):
             if name=='loot_candidates': need(x['requiresMasterApproval'] is True,'E18 violation')
             if name=='distribution_candidates': need(x['available'] is False,'Distribution accidentally active')
             if name=='npc_candidates': need(x['active'] is False,'Presence accidentally active')
+    appearances=unique(read(root,'npc_candidates.json'),'id'); characters=unique(read(root,'characters.json'),'id')
+    for c in characters.values():
+        need(c['active'] is False and c['reviewRequired'] is True and bool(c['appearances']),'Invalid character candidate')
+        need(len(c['appearances'])==len(set(c['appearances'])),'Repeated appearance')
+        for a in c['appearances']:
+            need(a in appearances and appearances[a].get('identityCandidate')==c['id'],'Character reference missing')
+    counts['characters']=len(characters)
     enc=read(root,'encounters.json')['tables'];need(all(x['locationId'] in loc and x['mapId'] in maps and x['automatic'] is False for x in enc),'Invalid encounter reference')
     need(all(sum(s['sourceWeight'] for s in x['slots'])==100 for x in enc),'Unexpected encounter weight total')
     return {'locations':len(loc),'physicalMaps':len(maps),'resolvedLinks':len(links),'unresolvedLinks':len(rev),'encounterTables':len(enc),'candidateCounts':counts,'missingImages':len(missing),'verifiedImageHashes':hashes}

@@ -9,7 +9,7 @@ def main():
     if not a.campaign_key.strip() or a.campaign_key.strip().lower() in {'master','monte argento'}: p.error('Choose an explicit NEW Kanto campaign key; legacy singleton not allowed')
     root=a.root.resolve(); report=validate(root,True)
     data={'format':'pokelar-kanto-staging-v1','campaignKey':a.campaign_key,'state':'review_required_not_imported','requiresAdminAndMasterAuthorization':True,'source':read(root,'manifest.json')['source'],'imageHashes':report['verifiedImageHashes']}
-    for key in ['locations','maps','links','link_review','pois','npc_candidates','entity_candidates','loot_candidates','distribution_candidates','narrative_triggers','encounters']:
+    for key in ['locations','maps','links','link_review','pois','npc_candidates','characters','entity_candidates','loot_candidates','distribution_candidates','narrative_triggers','encounters']:
         data[key]=read(root,key+'.json')
     data['notes']=['External reference IDs, not DB IDs. Importer must allocate scoped IDs and verify permissions.','No automatic runtime activation, encounter generation, movement, or loot.','Resolve item and Pokémon catalog refs and Master-reviewed entities/positions before activation.']
     out=a.out.resolve();out.parent.mkdir(parents=True,exist_ok=True)

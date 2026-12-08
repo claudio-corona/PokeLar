@@ -14,6 +14,7 @@ Branch autonomo di **soli dati e strumenti offline**, non ramo runtime e non da 
 | `data/link_review.json` | 29 collegamenti dinamici, multiplayer o non risolti |
 | `data/pois.json` | 527 punti di interesse candidati |
 | `data/npc_candidates.json` | 883 presenze/eventi da identificare, non 883 PNG unici o schede Pokérole |
+| `data/characters.json` | 17 identità nominate candidate, con riferimenti alle rispettive apparizioni |
 | `data/entity_candidates.json` | 57 candidati di interazione/servizio (inclusi servizi cure manuali) |
 | `data/loot_candidates.json` | 266 eventi associabili a raccolta, premi o oggetti nascosti; E18 sempre |
 | `data/narrative_triggers.json` | 159 riferimenti a scene/triggers, non automazioni |
