@@ -1110,7 +1110,8 @@ function pokelar_battle_configure_participant(PDO $pdo,array &$state,string $sta
                     }
                     $state['activeKey'] = $key;
                 }
-                if (isset($state['ambush']) && (isset($body['initiative']) || !empty($body['rollInitiative']) || !empty($body['focus']))) throw new DomainException('Completa prima l’azione anticipata di Imboscata.');
+                if ((isset($state['ambush']) || array_filter($state['pending'] ?? [],static fn(array $p):bool=>($p['kind'] ?? '')==='ambush')) &&
+                    (isset($body['initiative']) || !empty($body['rollInitiative']) || !empty($body['focus']))) throw new DomainException('Completa prima l’azione anticipata di Imboscata.');
                 if (isset($body['initiative'])) $state['participants'][$key]['initiative'] = pokelar_battle_int($body['initiative'],-99,999);
                 if (!empty($body['rollInitiative'])) {
                     $base = $participant['pokemonId']
@@ -2811,7 +2812,8 @@ function pokelar_battle_damage(PDO $pdo, array $victim, array $move, array $roll
         !empty($state['closeout'][$source['pokemonId'] ?? 0]['identifiedBy'][$victim['pokemonId'] ?? 0]);
     $typeTrace=[];
     $effect = $sonicBoom || empty($victim['pokemonId']) ? 0 : pokelar_battle_attack_effect($move,$pokemon,$attacker ?? [],$immunity,$rules,$enemy,$typeTrace);
-    if (!$sonicBoom && !empty($victim['pokemonId']) && array_key_exists('effectOverride',$body)) {
+    $typeOverride = empty($move['typelessManeuver']) && !$sonicBoom && !empty($victim['pokemonId']) && array_key_exists('effectOverride',$body);
+    if ($typeOverride) {
         $immunity = null;
         $effect = $body['effectOverride'] === 'immune' ? null : pokelar_battle_int($body['effectOverride'],-2,2);
     }
@@ -2836,7 +2838,7 @@ function pokelar_battle_damage(PDO $pdo, array $victim, array $move, array $roll
             pokelar_battle_breaks_effects($attacker ?? [])),
         'screenReduction'=>$ignoreBarriers || pokelar_battle_pierces_layer($rules,'forceField') || ($rules['slug'] ?? '') === 'sonic-boom' ? 0 : pokelar_battle_screen_reduction($state,$move,$victim)];
     if ($vulnerable && $effect!==null) $reductions['abilityDamageAdjustments']['Vulnerabilità carica']=2;
-    if (!$support) $reductions['typeBreakdown']=pokelar_battle_log_type_snapshot($typeTrace,$effect,!$sonicBoom && !empty($victim['pokemonId']) && array_key_exists('effectOverride',$body),$immunity,($rules['slug'] ?? '')==='flying-press');
+    if (!$support) $reductions['typeBreakdown']=pokelar_battle_log_type_snapshot($typeTrace,$effect,$typeOverride,$immunity,($rules['slug'] ?? '')==='flying-press');
     $adjustments = $sonicBoom || pokelar_battle_closeout_mode($rules,'immunityBypass')==='all' ? [] : pokelar_battle_damage_ability_adjustment($move,$rules,$pokemon,$effect,$source !== null && $source['team'] !== $victim['team']);
     $reductions['abilityDamageAdjustments'] = ($reductions['abilityDamageAdjustments'] ?? []) + $adjustments;
     if (!$support && $effect!==null && $effect>0) {
