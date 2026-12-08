@@ -1,6 +1,7 @@
 import {createRoot} from 'react-dom/client';
 import {registerSW} from 'virtual:pwa-register';
 import App from './App.tsx';
+import {SilphStartupIntro} from './components/SilphStartupIntro';
 import CampaignPreview from './components/CampaignPreview.tsx';
 import './index.css';
 
@@ -11,4 +12,4 @@ const privateOrigin = ['localhost','127.0.0.1','[::1]'].includes(window.location
 if (!scopedPreview) registerSW({immediate: true});
 createRoot(document.getElementById('root')!).render(scopedPreview
   ? (privateOrigin ? <CampaignPreview /> : <main role="alert">Anteprima CAM non disponibile su questa origine.</main>)
-  : <App />);
+  : <><App /><SilphStartupIntro /></>);

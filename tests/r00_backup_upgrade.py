@@ -173,6 +173,7 @@ def run(tmp,stack):
     sp.run([php,str(ROOT/'tests/cam_admin.php'),str(sock),FRESH],env=env,check=True)
     # Backup the migrated database and media as a pair during quiescence.
     sql(UPGRADE,"INSERT INTO master_private_workspace(campaign_id,user_id,notes,notes_revision) VALUES ('master',1001,'Synthetic private backup fixture',1)")
+    upgraded_counts=counts(UPGRADE)
     upgraded=dump(UPGRADE)
     (tmp/'upgraded.sql').write_bytes(upgraded)
     # Full populated CAM B/C/D migration + exact restore on separate disposable copies.
