@@ -201,6 +201,9 @@ def run(tmp,stack):
     # Rollback rehearsal retains the original untouched pre-migration backup.
     verify_dump(LEGACY,original)
     print('R00 restore: migrated schema and all rows recovered to separate database; media bytes recovered; original backup retained',flush=True)
+    # R03 is post-CAM: run separately after all old-schema restore invariants.
+    for db in (FRESH,CAM_RESTORE):
+        sp.run([php,str(ROOT/'tests/location_foundation_db.php'),str(sock),db],env=env,check=True)
 
 if __name__=='__main__':
     with tempfile.TemporaryDirectory(prefix='pokelar-r00-backup-') as directory,contextlib.ExitStack() as stack:
