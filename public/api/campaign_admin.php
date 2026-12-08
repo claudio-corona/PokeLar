@@ -1,0 +1,131 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__.'/campaign_context.php';
+
+// CAM-E services. No legacy router registration; only after coordinated
+// cutover. No client-supplied role, no narrative data in platform responses.
+function pokelar_cam_admin_tx(PDO $pdo,callable $fn): mixed {
+    if($pdo->inTransaction())throw new LogicException('Admin service owns transaction');
+    $pdo->beginTransaction();
+    try{$result=$fn();$pdo->commit();return $result;}
+    catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+}
+function pokelar_cam_admin_root(PDO $pdo,string $id): array {
+    if(!pokelar_cam_valid_id($id))pokelar_cam_deny(404,'CAMPAIGN_NOT_AVAILABLE');
+    $q=$pdo->prepare('SELECT id,campaign_name,status,lifecycle_revision FROM campaign_config WHERE id=? FOR UPDATE');
+    $q->execute([$id]);$r=$q->fetch(PDO::FETCH_ASSOC);
+    if(!$r) pokelar_cam_deny(404,'CAMPAIGN_NOT_AVAILABLE');
+    return $r;
+}
+function pokelar_cam_admin_accounts(PDO $pdo,array $ids): array {
+    $clean=[];
+    foreach($ids as $id){$v=pokelar_cam_uint($id);if($v===null||$v==='0')pokelar_cam_deny(422,'ACCOUNT_ID_INVALID');$clean[]=$v;}
+    $clean=array_values(array_unique($clean));usort($clean,fn($a,$b)=>strlen($a)<=>strlen($b)?:strcmp($a,$b));
+    $q=$pdo->prepare('SELECT id,status,platform_role,google_sub,auth_revision FROM app_users WHERE id=? FOR UPDATE');$out=[];
+    foreach($clean as $id){$q->execute([$id]);$r=$q->fetch(PDO::FETCH_ASSOC);if(!$r)pokelar_cam_deny(404,'ACCOUNT_NOT_AVAILABLE');$out[$id]=$r;}
+    return $out;
+}
+function pokelar_cam_admin_member(PDO $pdo,string $id,string $uid,?string $revision): ?array {
+    $q=$pdo->prepare('SELECT campaign_role,status,trainer_id,revision FROM campaign_memberships WHERE campaign_id=? AND user_id=? FOR UPDATE');
+    $q->execute([$id,$uid]);$r=$q->fetch(PDO::FETCH_ASSOC)?:null;
+    if(($r===null&&$revision!==null)||($r!==null&&($revision===null||pokelar_cam_uint($r['revision'])!==$revision)))pokelar_cam_deny(409,'MEMBERSHIP_STALE');
+    return $r;
+}
+function pokelar_cam_admin_audit(PDO $pdo,string $actor,?string $campaign,string $action,string $entity,string $id,array $details):void {
+    $q=$pdo->prepare('INSERT INTO operation_logs(actor_user_id,action,entity_type,entity_id,details_json,campaign_id,scope_kind) VALUES(?,?,?,?,?,?,?)');
+    $q->execute([$actor,$action,$entity,$id,json_encode($details,JSON_THROW_ON_ERROR),$campaign,$campaign===null?'global':'campaign']);
+}
+function pokelar_cam_platform_campaigns(PDO $pdo,array $claims):array {
+    pokelar_cam_platform($pdo,$claims);
+    return $pdo->query("SELECT id,campaign_name,status,lifecycle_revision FROM campaign_config ORDER BY campaign_name,id")->fetchAll(PDO::FETCH_ASSOC);
+}
+function pokelar_cam_set_master(PDO $pdo,array $claims,string $id,string $uid,?string $expected,bool $grant,bool $replaceTrainer=false):void {
+    pokelar_cam_admin_tx($pdo,function()use($pdo,$claims,$id,$uid,$expected,$grant,$replaceTrainer){
+        $root=pokelar_cam_admin_root($pdo,$id);
+        $accounts=pokelar_cam_admin_accounts($pdo,[$claims['uid']??null,$uid]);
+        $actor=pokelar_cam_platform($pdo,$claims,true);
+        if($root['status']==='deleting')pokelar_cam_deny(409,'CAMPAIGN_DELETING');
+        $member=pokelar_cam_admin_member($pdo,$id,$uid,$expected);
+        if($grant){
+            $target=$accounts[$uid];
+            if($target['status']!=='active'||!is_string($target['google_sub'])||$target['google_sub']==='')pokelar_cam_deny(422,'ACCOUNT_NOT_VERIFIED');
+            if($member&&$member['campaign_role']==='trainer'&&!$replaceTrainer)pokelar_cam_deny(409,'ROLE_REPLACEMENT_REQUIRED');
+            if($member){
+                $pdo->prepare("UPDATE campaign_memberships SET campaign_role='master',status='active',trainer_id=NULL,revision=revision+1 WHERE campaign_id=? AND user_id=?")->execute([$id,$uid]);
+            }else{
+                $pdo->prepare("INSERT INTO campaign_memberships(campaign_id,user_id,campaign_role,status,invited_by_user_id) VALUES(?,?,'master','active',?)")->execute([$id,$uid,$actor['id']]);
+            }
+        }else{
+            if(!$member||$member['campaign_role']!=='master'||$member['status']!=='active')pokelar_cam_deny(404,'MASTER_NOT_AVAILABLE');
+            $pdo->prepare("UPDATE campaign_memberships SET status='revoked',revision=revision+1 WHERE campaign_id=? AND user_id=?")->execute([$id,$uid]);
+            if(!pokelar_cam_has_master($pdo,$id))pokelar_cam_deny(409,'LAST_MASTER');
+        }
+        // Platform audit only metadata, never campaign contents.
+        pokelar_cam_admin_audit($pdo,$actor['id'],null,$grant?'cam.master.grant':'cam.master.revoke','campaign',$id,['userId'=>$uid]);
+    });
+}
+function pokelar_cam_set_player(PDO $pdo,array $claims,string $id,string $contextRevision,string $uid,?string $expected,?string $trainerId,string $status):void {
+    if(!in_array($status,['pending','active','revoked'],true))pokelar_cam_deny(422,'MEMBERSHIP_STATUS_INVALID');
+    pokelar_cam_admin_tx($pdo,function()use($pdo,$claims,$id,$contextRevision,$uid,$expected,$trainerId,$status){
+        pokelar_cam_admin_root($pdo,$id);
+        $accounts=pokelar_cam_admin_accounts($pdo,[$claims['uid']??null,$uid]);
+        $actor=pokelar_cam_context($pdo,$claims,$id,$contextRevision,'master_write',true);
+        $member=pokelar_cam_admin_member($pdo,$id,$uid,$expected);
+        if($member&&$member['campaign_role']!=='trainer')pokelar_cam_deny(403,'MASTER_MANAGED_BY_PLATFORM');
+        if($status==='revoked'&&$member===null)pokelar_cam_deny(404,'MEMBERSHIP_NOT_AVAILABLE');
+        if($status==='active'){
+            $target=$accounts[$uid];
+            if($target['status']!=='active'||!is_string($target['google_sub'])||$target['google_sub']==='')pokelar_cam_deny(422,'ACCOUNT_NOT_VERIFIED');
+            if($trainerId===null)pokelar_cam_deny(422,'PG_REQUIRED');
+        }
+        if($status==='revoked')$trainerId=$member['trainer_id']===null?null:(string)$member['trainer_id'];
+        if($trainerId!==null&&$status!=='revoked'){
+            $t=pokelar_cam_trainer_metadata($pdo,$trainerId,true);
+            if(!$t||$t['campaign_id']!==$id||$t['trainer_type']!=='PG'||(int)$t['is_archived']!==0)pokelar_cam_deny(422,'PG_NOT_AVAILABLE');
+        }
+        if($member){
+            $pdo->prepare("UPDATE campaign_memberships SET status=?,trainer_id=?,revision=revision+1 WHERE campaign_id=? AND user_id=?")->execute([$status,$trainerId,$id,$uid]);
+        }else{
+            $pdo->prepare("INSERT INTO campaign_memberships(campaign_id,user_id,campaign_role,status,trainer_id,invited_by_user_id) VALUES(?,?,'trainer',?,?,?)")->execute([$id,$uid,$status,$trainerId,$actor['userId']]);
+        }
+        pokelar_cam_admin_audit($pdo,$actor['userId'],$id,'cam.player.'.$status,'membership',$uid,['trainerId'=>$trainerId]);
+    });
+}
+function pokelar_cam_set_account(PDO $pdo,array $claims,string $uid,string $expected,string $status,string $platformRole):void {
+    if(!in_array($status,['active','disabled','revoked'],true)||!in_array($platformRole,['standard','admin'],true))pokelar_cam_deny(422,'ACCOUNT_STATE_INVALID');
+    pokelar_cam_admin_tx($pdo,function()use($pdo,$claims,$uid,$expected,$status,$platformRole){
+        // Until campaign creation is enabled, all global security mutations
+        // serialize on the ordered root set, before account locks.
+        $pdo->query('SELECT id FROM campaign_config ORDER BY id FOR UPDATE')->fetchAll();
+        $accounts=pokelar_cam_admin_accounts($pdo,[$claims['uid']??null,$uid]);
+        $actor=pokelar_cam_platform($pdo,$claims,true);$target=$accounts[$uid];
+        if(pokelar_cam_uint($target['auth_revision'])!==$expected)pokelar_cam_deny(409,'ACCOUNT_STALE');
+        if($status==='active'&&(!is_string($target['google_sub'])||$target['google_sub']===''))pokelar_cam_deny(422,'ACCOUNT_NOT_VERIFIED');
+        $pdo->prepare('UPDATE app_users SET status=?,platform_role=?,auth_revision=auth_revision+1 WHERE id=?')->execute([$status,$platformRole,$uid]);
+        if(!(int)$pdo->query("SELECT COUNT(*) FROM app_users WHERE platform_role='admin' AND status='active' AND google_sub IS NOT NULL AND google_sub<>''")->fetchColumn())pokelar_cam_deny(409,'LAST_ADMIN');
+        pokelar_cam_admin_audit($pdo,$actor['id'],null,'cam.account.security','account',$uid,['status'=>$status,'platformRole'=>$platformRole]);
+    });
+}
+function pokelar_cam_campaign_lifecycle(PDO $pdo,array $claims,string $id,string $expected,string $status):void {
+    if(!in_array($status,['archived','active'],true))pokelar_cam_deny(422,'LIFECYCLE_INVALID');
+    pokelar_cam_admin_tx($pdo,function()use($pdo,$claims,$id,$expected,$status){
+        $root=pokelar_cam_admin_root($pdo,$id);$actor=pokelar_cam_platform($pdo,$claims,true);
+        if($root['status']==='deleting'||pokelar_cam_uint($root['lifecycle_revision'])!==$expected)pokelar_cam_deny(409,'LIFECYCLE_STALE');
+        if($root['status']===$status)return;
+        if($status==='archived'){
+            $q=$pdo->prepare("SELECT 1 FROM battle_encounters WHERE campaign_id=? AND status IN ('active','paused') LIMIT 1");$q->execute([$id]);
+            if($q->fetchColumn()!==false)pokelar_cam_deny(409,'BATTLE_IN_PROGRESS');
+            $q=$pdo->prepare("SELECT 1 FROM synergy_operations s JOIN trainers t ON t.id=s.trainer_id WHERE t.campaign_id=? AND s.status IN ('pending','authorized','rolled') LIMIT 1");$q->execute([$id]);
+            if($q->fetchColumn()!==false)pokelar_cam_deny(409,'SYNERGY_IN_PROGRESS');
+        }elseif(!pokelar_cam_has_master($pdo,$id))pokelar_cam_deny(409,'CAMPAIGN_NO_MASTER');
+        $pdo->prepare('UPDATE campaign_config SET status=?,lifecycle_revision=lifecycle_revision+1 WHERE id=?')->execute([$status,$id]);
+        pokelar_cam_admin_audit($pdo,$actor['id'],null,'cam.lifecycle.'.$status,'campaign',$id,[]);
+    });
+}
+// Creation, irreversible deletion and model copying remain unavailable
+// until their complete scope/dependency and operational gates are satisfied.
+function pokelar_cam_platform_mutation_gate(PDO $pdo,array $claims,string $operation):never {
+    pokelar_cam_platform($pdo,$claims);
+    if(!in_array($operation,['create','purge','copy_model'],true))pokelar_cam_deny(422,'PLATFORM_OPERATION_INVALID');
+    pokelar_cam_deny(409,'CAMPAIGN_ACTIVATION_GATE');
+}

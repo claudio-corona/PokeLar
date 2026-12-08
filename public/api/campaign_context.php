@@ -50,6 +50,12 @@ function pokelar_cam_accessible(array $root,array $m,?array $trainer): bool {
         (string)$trainer['id']===(string)$m['trainer_id']&&$trainer['campaign_id']===$root['id']&&
         $trainer['trainer_type']==='PG'&&(int)$trainer['is_archived']===0;
 }
+// A global security revocation can remove the last Master. In that case
+// suspend player access until an authorized platform Admin appoints one.
+function pokelar_cam_has_master(PDO $pdo,string $id): bool {
+    $q=$pdo->prepare("SELECT 1 FROM campaign_memberships m JOIN app_users u ON u.id=m.user_id WHERE m.campaign_id=? AND m.campaign_role='master' AND m.status='active' AND m.trainer_id IS NULL AND u.status='active' AND u.google_sub IS NOT NULL AND u.google_sub<>'' LIMIT 1");
+    $q->execute([$id]);return $q->fetchColumn()!==false;
+}
 function pokelar_cam_trainer_metadata(PDO $pdo,mixed $id,bool $lock=false): ?array {
     if($id===null)return null;
     $q=$pdo->prepare('SELECT id,campaign_id,trainer_type,is_archived FROM trainers WHERE id=?'.pokelar_cam_lock_suffix($pdo,$lock));
@@ -63,7 +69,7 @@ function pokelar_cam_session(PDO $pdo,array $claims): array {
     foreach($q->fetchAll(PDO::FETCH_ASSOC) as $m){
         $root=['id'=>$m['id'],'status'=>$m['campaign_status'],'lifecycle_revision'=>$m['lifecycle_revision']];
         $t=pokelar_cam_trainer_metadata($pdo,$m['trainer_id']);
-        if(!pokelar_cam_accessible($root,$m,$t))continue;
+        if(!pokelar_cam_accessible($root,$m,$t)||($m['campaign_role']==='trainer'&&!pokelar_cam_has_master($pdo,$root['id'])))continue;
         $accessible[]=['campaignId'=>$root['id'],'name'=>$m['campaign_name'],'status'=>$root['status'],'role'=>$m['campaign_role'],
             'trainerId'=>$m['trainer_id']!==null?(string)$m['trainer_id']:null,'revision'=>pokelar_cam_context_revision($a,$m,$root)];
     }
@@ -91,6 +97,7 @@ function pokelar_cam_context(PDO $pdo,array $claims,mixed $campaignId,mixed $rev
     if(!$m) pokelar_cam_deny(404,'CAMPAIGN_NOT_AVAILABLE');
     $t=pokelar_cam_trainer_metadata($pdo,$m['trainer_id'],$lock);
     if(!pokelar_cam_accessible($root,$m,$t))pokelar_cam_deny(404,'CAMPAIGN_NOT_AVAILABLE');
+    if($m['campaign_role']==='trainer'&&!pokelar_cam_has_master($pdo,$root['id']))pokelar_cam_deny(409,'CAMPAIGN_NO_MASTER');
     $actual=pokelar_cam_context_revision($a,$m,$root);
     if(!hash_equals($actual,$revision))pokelar_cam_deny(409,'CONTEXT_STALE');
     $write=in_array($capability,['write','master_write','trainer_write'],true);
