@@ -286,7 +286,8 @@ def run(tmp, stack):
         UPDATE campaign_config SET campaign_hour=0,campaign_time_revision=0 WHERE id='master';
         UPDATE trainers SET campaign_id='master',hunger_percent=100;
         UPDATE trainers SET campaign_id='{b}' WHERE id=2;
-        UPDATE trainer_pokemon SET campaign_id='master';
+        UPDATE trainer_pokemon p JOIN trainers t ON t.id=p.trainer_id SET p.campaign_id=t.campaign_id;
+        UPDATE trainer_pokemon SET campaign_id='master' WHERE trainer_id IS NULL;
         UPDATE locations SET campaign_id='master';
         UPDATE media_assets SET campaign_id='master',scope_kind='campaign';
         INSERT INTO media_assets(id,asset_type,original_filename,mime_type,size_bytes,storage_path,campaign_id,scope_kind)
@@ -402,8 +403,8 @@ def run(tmp, stack):
     # D5 real A/B clock, active/paused battle gate, expiry, delayed activation,
     # historical target corruption and collective feeding. No new clock engine.
     sql(f"""UPDATE trainers SET hunger_percent=100 WHERE id IN (1,2,3);
-        UPDATE trainer_pokemon SET hunger_percent=100 WHERE id=30;
-        INSERT INTO trainer_pokemon(id,trainer_id,name,hunger_percent,campaign_id) VALUES(93,2,'Fixture B pokemon',100,'{b}');
+        UPDATE trainer_pokemon SET hunger_percent=100 WHERE id IN (20,30);
+        INSERT INTO trainer_pokemon(id,trainer_id,name,hunger_percent,campaign_id) VALUES(93,2,'Fixture B pokemon',100,'{b}'),(94,2,'Fixture inconsistent owner',100,'master');
         INSERT INTO battle_encounters(id,name,status,state_json,campaign_id) VALUES(90,'Synthetic B battle','active','{{}}','{b}');
         INSERT INTO campaign_item_effects(id,trainer_id,request_id,effect_index,item_name,effect_json,used_hour,activate_hour,expire_hour,state,campaign_id)
         VALUES(101,1,'00000000-0000-4000-8000-000000000101',0,'A satiety','{{"type":"satiety","durationHours":8}}',0,0,8,'active','master'),
@@ -422,6 +423,8 @@ def run(tmp, stack):
     assert sql('SELECT hunger_percent FROM trainers WHERE id=3')=='77'
     assert sql('SELECT hunger_percent FROM trainers WHERE id=2')=='100'
     assert sql('SELECT hunger_percent FROM trainer_pokemon WHERE id=93')=='100'
+    assert sql('SELECT hunger_percent FROM trainer_pokemon WHERE id=20')=='100'
+    assert sql('SELECT hunger_percent FROM trainer_pokemon WHERE id=94')=='100'
     assert sql('SELECT state FROM campaign_item_effects WHERE id=101')=='expired'
     assert sql('SELECT state FROM campaign_item_effects WHERE id=102')=='resolved'
     assert sql('SELECT state FROM campaign_item_effects WHERE id=104')=='skipped'
@@ -451,6 +454,8 @@ def run(tmp, stack):
     assert sql('SELECT state FROM campaign_item_effects WHERE id=103')=='expired'
     assert sql('SELECT hunger_percent FROM trainers WHERE id=2')=='100'
     assert sql('SELECT hunger_percent FROM trainer_pokemon WHERE id=93')=='67'
+    assert sql('SELECT hunger_percent FROM trainer_pokemon WHERE id=20')=='67'
+    assert sql('SELECT hunger_percent FROM trainer_pokemon WHERE id=94')=='100'
     assert sql("SELECT campaign_hour,campaign_time_revision FROM campaign_config WHERE id='master'")=='16\t3'
     assert sql("SELECT COUNT(*) FROM operation_logs WHERE campaign_id='master' AND scope_kind='campaign' AND action='campaign_time'")=='3'
     print('CAM-D5 clock: concurrent revision single winner, scoped collective feed and independent B progression PASS',flush=True)

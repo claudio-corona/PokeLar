@@ -108,7 +108,8 @@ function pokelar_cam_clock_read(PDO $pdo,array $ctx):array{
     $q=$pdo->prepare("SELECT e.*,COALESCE(p.name,t.name) AS target_name FROM campaign_item_effects e
         JOIN trainers t ON t.id=e.trainer_id AND t.campaign_id=e.campaign_id
         LEFT JOIN trainer_pokemon p ON p.id=e.pokemon_id AND p.campaign_id=e.campaign_id
-        WHERE e.campaign_id=? AND e.state IN ('pending','active') AND (e.pokemon_id IS NULL OR p.id IS NOT NULL) ORDER BY e.activate_hour,e.id");
+        WHERE e.campaign_id=? AND e.state IN ('pending','active') AND (e.pokemon_id IS NULL OR (p.id IS NOT NULL AND
+        (p.trainer_id IS NULL OR EXISTS(SELECT 1 FROM trainers o WHERE o.id=p.trainer_id AND o.campaign_id=p.campaign_id)))) ORDER BY e.activate_hour,e.id");
     $q->execute([$ctx['campaignId']]);return ['campaign'=>$root,'effects'=>$q->fetchAll(PDO::FETCH_ASSOC)];
 }
 function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string $route):never{

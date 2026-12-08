@@ -175,6 +175,7 @@ function pokelar_campaign_hunger(PDO $pdo,int $boundary,?string $scope=null): vo
         $target=$table==='trainers' ? 'e.trainer_id=t.id AND e.pokemon_id IS NULL' : 'e.pokemon_id=t.id';
         $local=$scope!==null;
         $outer=$local?' AND t.campaign_id=?':'';
+        if($local&&$table==='trainer_pokemon')$outer.=' AND (t.trainer_id IS NULL OR EXISTS(SELECT 1 FROM trainers o WHERE o.id=t.trainer_id AND o.campaign_id=t.campaign_id))';
         $inner=$local?' AND e.campaign_id=t.campaign_id AND EXISTS(SELECT 1 FROM trainers owner WHERE owner.id=e.trainer_id AND owner.campaign_id=e.campaign_id)':'';
         // Avoid selecting from the table being updated in the trainer branch.
         if($table==='trainers'&&$local)$inner=' AND e.campaign_id=t.campaign_id';
