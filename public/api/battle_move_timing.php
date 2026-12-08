@@ -70,9 +70,17 @@ function pokelar_battle_charge_actions(array $rules,array $state): int
     return $charge['chargeActions'];
 }
 
-function pokelar_battle_target_access(array $state,array $source,array $target,array $rules = []): bool
+// Q2: manual global exclusion is independent of charge and per-attacker
+// exclusions. A grant is limited to the exact target of one Master attack.
+function pokelar_battle_manual_range_access(array $source,array $target,?string $grant=null):void{
+    if($source['key']===$target['key'])return;
+    if(in_array($target['key'],$source['outOfRange']??[],true)||
+        (!empty($target['manualOutOfRange'])&&$grant!==$target['key']))
+        throw new DomainException('Bersaglio fuori portata.');
+}
+function pokelar_battle_target_access(array $state,array $source,array $target,array $rules = [],?string $grant=null): bool
 {
-    if (in_array($target['key'],$source['outOfRange'] ?? [],true)) throw new DomainException('Bersaglio fuori portata.');
+    pokelar_battle_manual_range_access($source,$target,$grant);
     return pokelar_battle_charge_access($state,$target,$rules);
 }
 

@@ -107,6 +107,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
   const [moveId,setMove] = useState(0);
   const [tableTarget,setTableTarget] = useState('');
   const [targets,setTargets] = useState<string[]>(initialTarget ? [initialTarget] : []);
+  const [manualRangeGrant,setManualRangeGrant]=useState('');
   const [recallKey,setRecallKey]=useState('');
   const [deployPokemonId,setDeployPokemonId]=useState(0);
   const [targetReset,setTargetReset] = useState(0);
@@ -156,7 +157,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
   if(!master)for(const p of battle.state.roster??[])if(p.hpCurrent>0&&!battle.state.participants.some(x=>x.active&&x.pokemonId===p.dbId))incomingOptions.set(p.dbId,p.name);
   const targetMode = kind === 'move' ? move?.targetMode : undefined;
   const targetLimit = combatant.pokemon?.derived?.targetLimit ?? 1;
-  const candidateKeys = move?.targetCandidates ?? [];
+  const candidateKeys = [...(move?.targetCandidates ?? []),...(master&&manualRangeGrant&&move?.manualRangeOverrideCandidates?.includes(manualRangeGrant)?[manualRangeGrant]:[])];
   const sortedArea = [...candidateKeys].sort((a,b) =>
     Number(targetsAvailable.find(target => target.key === a)?.team === combatant.team) -
     Number(targetsAvailable.find(target => target.key === b)?.team === combatant.team)).slice(0,targetLimit);
@@ -171,6 +172,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
   }, [kind,moveId,targetMode,selectionSignature,targetReset]);
   const singleTarget = ['single','singleEnemy','ally','selfOrAlly','enemySide','randomEnemy'].includes(targetMode ?? '');
   const canChooseTarget = (target: Combatant) => {
+    if(kind==='grapple')return target.key!==combatant.key&&target.team!==combatant.team&&!target.manualOutOfRange&&!(combatant.outOfRange??[]).includes(target.key);
     if (kind !== 'move' || !targetMode) return true;
     if (move?.chargeTargets || ['self','field','alliedSide'].includes(targetMode)) return false;
     if (targetMode === 'randomEnemy' && !master) return false;
@@ -182,7 +184,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
   };
   const toggleTarget = (target: Combatant) => {
     if (targetMode === 'randomEnemy') { setTableTarget(tableTarget === target.key ? '' : target.key); return; }
-    if (singleTarget) { setTargets([target.key]); return; }
+    if (singleTarget||kind==='grapple'||kind==='capture') { if(target.key!==manualRangeGrant)setManualRangeGrant('');setTargets([target.key]); return; }
     if (targetMode === 'area' && !targets.includes(target.key) && targets.length === sortedArea.length) {
       const replacement = targets.find(key => (targetsAvailable.find(member=>member.key===key)?.team === combatant.team) === (target.team === combatant.team));
       if (replacement) setTargets(targets.map(key=>key===replacement ? target.key : key));
@@ -192,11 +194,11 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
       kind === 'move' && targets.length >= targetLimit ? targets : [...targets,target.key]);
   };
   const targetCount = targetMode === 'randomEnemy' ? Number(candidateKeys.length > 0) : targets.length;
-  const allowedCount = singleTarget || ['self','field','alliedSide'].includes(targetMode ?? '') ? 1 :
+  const allowedCount = kind==='grapple'||kind==='capture'||singleTarget || ['self','field','alliedSide'].includes(targetMode ?? '') ? 1 :
     kind === 'move' ? targetLimit : targetsAvailable.length;
   const changeKind = (next: string) => {
     const defense = defenseSettings(next);
-    setKind(next); setTargets([]); setNote(''); setManeuverAction(''); setDeferAccuracy(false); setWithRoll(Boolean(defense) || next === 'skill'); setSkill('');
+    setKind(next); setTargets([]); setManualRangeGrant('');setNote(''); setManeuverAction(''); setDeferAccuracy(false); setWithRoll(Boolean(defense) || next === 'skill'); setSkill('');
     setMove(0); setMoveSearch(''); setInventory(0); setHeldBerry(0);
     setReaction(initialReaction ?? '');
     const manualRoll = maneuvers.some(([id]) => id === next);
@@ -306,10 +308,10 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
   return <form className="space-y-2" onSubmit={async (e) => {
     e.preventDefault();
     if (!canSend || busy) return;
-    const ok = await execute('submit',{maneuverAction,struggleCategory,struggleSkill,deferAccuracy:(kind==='move' || isTrainerSkill) && deferAccuracy,evolutionStage,environment,carryAllowed:carryAllowed || undefined,moveItemChoices:{berryClass,flavor},kind,key:combatant.key,moveId,note,targets:formation?[]:targets,recallKey:formation?selectedRecall:undefined,deployPokemonId:kind==='switch'?deployPokemonId:undefined,tableTarget:master && targetMode === 'randomEnemy' ? tableTarget || undefined : undefined,inventoryId:inventory,heldBerry:kind === 'held' && heldBerry > 0 ? heldBerry : undefined,quantity:kind === 'capture' ? 1 : qty,
+    const ok = await execute('submit',{maneuverAction,struggleCategory,struggleSkill,deferAccuracy:(kind==='move' || isTrainerSkill) && deferAccuracy,evolutionStage,environment,carryAllowed:carryAllowed || undefined,moveItemChoices:{berryClass,flavor},kind,key:combatant.key,moveId,note,targets:formation?[]:targets,manualRangeGrant:master&&kind==='move'&&targets.length===1&&targets[0]===manualRangeGrant?manualRangeGrant:undefined,recallKey:formation?selectedRecall:undefined,deployPokemonId:kind==='switch'?deployPokemonId:undefined,tableTarget:master && targetMode === 'randomEnemy' ? tableTarget || undefined : undefined,inventoryId:inventory,heldBerry:kind === 'held' && heldBerry > 0 ? heldBerry : undefined,quantity:kind === 'capture' ? 1 : qty,
       reactionTo:reaction || undefined,skill:isTrainerSkill ? skillId : undefined,roll:maneuver ? {...maneuverRoll,jumpFly:false} : kind === 'move' ? {...accuracy,jumpFly:jumpFly === '' ? undefined : jumpFly === 'yes'} : (medicineRoll ? {...medicineRoll,difficulty:Math.max(medicineRoll.difficulty,itemDifficulty)} : launchRoll ?? (withRoll ? roll : undefined))});
     if (ok) {
-      setNote(''); setTargets([]); setTableTarget(''); setJumpFly('');
+      setNote(''); setTargets([]); setTableTarget('');setManualRangeGrant(''); setJumpFly('');
       setTargetReset(reset => reset + 1);
       setWithRoll(defensive || isTrainerSkill);
       setRoll((current) => ({ ...current, faces: [], willRerollFace: undefined, chanceDie: undefined }));
@@ -395,7 +397,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
         <div className="flex max-h-32 flex-wrap gap-1 overflow-auto" aria-label="Mosse apprese">
           {eligibleMoves.filter((choice) => choice.name.toLowerCase().includes(moveSearch.trim().toLowerCase())).map((choice) =>
             <button key={choice.id} type="button" aria-pressed={choice.id === moveId} className={`${tacticalButton} aria-pressed:border-cyan-400 aria-pressed:bg-cyan-900`} onClick={() => {
-              setTargets([]); setTargetReset(reset => reset + 1);
+              setTargets([]); setManualRangeGrant('');setTargetReset(reset => reset + 1);
               setTableTarget(''); setMove(choice.id ?? 0); setEvolutionStage(''); setEnvironment(''); setCarryAllowed(false); setBerryClass(''); setFlavor(''); setJumpFly('');
               const catalogMove = findMatchingMoveInEncyclopedia(choice.name,catalog?.moves ?? []);
               const formula = choice.accuracyFormula || catalogMove?.accuracyFormula || '';
@@ -440,6 +442,12 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
         </select></label>{kind !== 'capture' && <label>Quantità<input className={masterField} type="number" min={1} max={usesMedicine || selectedItem?.maxUses || selectedItem?.units?.length ? 99 : Math.min(99,selectedItem?.availableQuantity ?? selectedItem?.quantity ?? 99)} value={qty} onChange={(e) => setQty(Number(e.target.value))} /></label>}
       </div>}
       {inventoryError && <p role="alert" className="text-sm text-rose-200">{inventoryError}</p>}
+      {master&&kind==='move'&&Boolean(move?.manualRangeOverrideCandidates?.length)&&<label className="block text-xs">Eccezione Master per questo attacco
+        <select className={masterField} value={manualRangeGrant} onChange={event=>{
+          const key=event.target.value;setManualRangeGrant(key);setTargets(key?[key]:[]);
+        }}><option value="">Nessuna eccezione</option>{move?.manualRangeOverrideCandidates?.map(key=><option key={key} value={key}>{battle.state.participants.find(p=>p.key===key)?.name??key}</option>)}</select>
+        <span className="block text-slate-400">Non modifica la portata generale né le eccezioni delle mosse in carica.</span>
+      </label>}
       {(movePick || itemPick || (maneuver && !['flee','help-another'].includes(kind)) || ['skill','react','other'].includes(kind)) && <fieldset className="space-y-1">
         <legend className="font-mono text-xs text-cyan-200">Bersagli · {targetCount}/{allowedCount}</legend>
         {targetMode === 'field' ? <p className="text-xs text-cyan-200">Intero campo</p> :
@@ -464,6 +472,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
                   className={`flex min-w-24 items-center gap-1 rounded-lg border bg-slate-900 px-2 py-1 text-left text-xs disabled:opacity-50 ${selected ? color : 'border-slate-700'}`}>
                   {photo && <img src={photo} alt="" className="size-8 object-contain" />}
                   <span>{name}<PokeballIcon pokemon={pokemon} />{pokemon?.hpCurrent != null && <small className="block text-slate-400">PS {pokemon.hpCurrent}/{pokemon.hpMax}</small>}
+                    {target.manualOutOfRange&&target.key!==combatant.key&&<small className="block text-amber-200">Fuori portata{target.key===manualRangeGrant?' · eccezione Master':''}</small>}
                     {kind === 'item' && target.healingRoom != null && <small className="block">{target.healingRoom} PS curabili</small>}</span>
                   {selected && <span aria-hidden="true">✓</span>}
                 </button>;

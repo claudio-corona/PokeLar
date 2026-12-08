@@ -449,6 +449,8 @@ function ParticipantControls({ battle, combatant, run, busy, official, activeTur
   const [initiative,setInitiative] = useState(combatant.initiative?.toString() ?? '');
   const [description,setDescription] = useState(combatant.appearance ?? '');
   const [outOfRange,setOutOfRange] = useState(combatant.outOfRange ?? []);
+  const [manualOutOfRange,setManualOutOfRange]=useState(Boolean(combatant.manualOutOfRange));
+  useEffect(()=>setManualOutOfRange(Boolean(combatant.manualOutOfRange)),[combatant.key,combatant.manualOutOfRange]);
   const [identity,setIdentity] = useState(combatant.publicName || (identityName ? unidentified : ''));
   const [visible,setVisible] = useState(combatant.visible ?? false);
   const [modifier,setModifier] = useState('');
@@ -459,12 +461,13 @@ function ParticipantControls({ battle, combatant, run, busy, official, activeTur
   return <details open className={tacticalPanel}><summary className="cursor-pointer font-mono text-xs text-cyan-200">Controlli · {combatant.name}</summary>
     <form className="space-y-2" onSubmit={(event) => {
       event.preventDefault();
-      void run('participant',{key:combatant.key,initiative:initiative === '' ? undefined : Number(initiative),appearance:description,publicName:identity,visible,outOfRange,
+      void run('participant',{key:combatant.key,initiative:initiative === '' ? undefined : Number(initiative),appearance:description,publicName:identity,visible,outOfRange,manualOutOfRange,
         ...(combatant.pokemon ? {
           hp: hp !== combatant.pokemon.hpCurrent ? hp : undefined,
           will: will !== combatant.pokemon.willCurrent ? will : undefined,
         } : {})});
     }}>
+      <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={manualOutOfRange} onChange={event=>setManualOutOfRange(event.target.checked)}/> Fuori portata generale</label>
       {combatant.pokemon && <details className="text-xs">
         <summary className="cursor-pointer text-cyan-200">Pokémon fuori portata per questo utilizzatore</summary>
         <div className="grid max-h-32 gap-1 overflow-auto sm:grid-cols-2">

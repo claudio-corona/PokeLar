@@ -895,7 +895,7 @@ function pokelar_battle_redirect_targets(PDO $pdo, array $state, array $source, 
     };
     $redirect = [];
     foreach ($state['participants'] as $key=>$member) {
-        if ($key === $source['key'] || in_array($key,$source['outOfRange'] ?? [],true) || empty($member['active']) || empty($member['pokemonId'])) continue;
+        if ($key === $source['key'] || !empty($member['manualOutOfRange']) || in_array($key,$source['outOfRange'] ?? [],true) || empty($member['active']) || empty($member['pokemonId'])) continue;
         $card = pokelar_battle_card($pdo,$state,$member['pokemonId']);
         if (!$card || $card['hpCurrent'] <= 0) continue;
         $redirectEffect = $state['combatEffects'][$key]['redirect'] ?? [];

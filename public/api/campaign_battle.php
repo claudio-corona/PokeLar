@@ -42,6 +42,7 @@ function pokelar_cam_battle_roster_guard(PDO $pdo,string $scope,array $state,int
             $player=$r['trainer_type']==='PG';
         }
         if($player!==$m['isPlayer'])throw new DomainException('Ruolo partecipante da verificare.',409);
+        if(array_key_exists('manualOutOfRange',$m)&&!is_bool($m['manualOutOfRange']))throw new DomainException('Portata partecipante da verificare.',409);
         foreach(['inArena','pendingArena'] as $zone)if(array_key_exists($zone,$m)&&($kind!=='trainer'||!is_bool($m[$zone])))
             throw new DomainException('Zona partecipante da verificare.',409);
         if($player)$represented[$owner]=true;
@@ -59,7 +60,7 @@ function pokelar_cam_battle_lifecycle_guard(PDO $pdo,array $row,string $scope,ar
     $keys=array_keys($state['participants']);
     foreach($state['participants'] as $m){
         if($m['kind']!=='trainer'||!empty($m['pokemonId']))pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
-        if(array_diff(array_keys($m),['key','team','trainerId','sourceId','kind','isPokemon','isPlayer','pokemonId','name','owner','photo','visible','publicName','initiative','active','appearance','modifiers','inArena','pendingArena','outOfRange','initiativeBase','turnOrder','abilityInitiative']))
+        if(array_diff(array_keys($m),['key','team','trainerId','sourceId','kind','isPokemon','isPlayer','pokemonId','name','owner','photo','visible','publicName','initiative','active','appearance','modifiers','inArena','pendingArena','outOfRange','manualOutOfRange','initiativeBase','turnOrder','abilityInitiative']))
             pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
     }
     if(!is_int($state['round']??null)||$state['round']<1||($state['activeKey']??null)!==null&&!in_array($state['activeKey'],$keys,true))
@@ -103,7 +104,7 @@ function pokelar_cam_battle_draft_projection(PDO $pdo,array $row,string $scope,b
     $out=array_intersect_key($state,array_flip(['round','activeKey','allowNormal','location','description','official','registerDex','environment','moduleRules','outcome','sceneEnded','turnSequence']));
     if($master)$out['notes']=$state['notes']??'';
     $out['participants']=[];
-    $fields=['key','team','active','initiative','turnOrder','publicName','visible','appearance','isPokemon'];
+    $fields=['key','team','active','initiative','turnOrder','publicName','visible','appearance','isPokemon','manualOutOfRange','inArena'];
     foreach($state['participants'] as $m){
         $own=$trainer>0&&($m['trainerId']??null)===$trainer;
         if(!$master&&!$own&&!$m['active'])continue;
@@ -218,7 +219,7 @@ function pokelar_cam_battle_service(PDO $pdo,array $ctx,array $actor,string $met
         $candidate=$row;$candidate['status']=$status;
         pokelar_cam_battle_lifecycle_guard($pdo,$candidate,$scope,$state);
     }elseif($action==='participant'){
-        if(array_diff(array_keys($body),['action','requestId','expectedRevision','key','publicName','appearance','inArena','active','visible','outOfRange','initiative','rollInitiative','modifier','modifiers']))
+        if(array_diff(array_keys($body),['action','requestId','expectedRevision','key','publicName','appearance','inArena','active','visible','outOfRange','manualOutOfRange','initiative','rollInitiative','modifier','modifiers']))
             pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
         $key=pokelar_battle_text($body['key']??'',50);
         pokelar_battle_configure_participant($pdo,$state,'draft',$body,$key,$state['participants'][$key]??null,$entry,$master,$scope);

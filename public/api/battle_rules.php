@@ -632,7 +632,7 @@ function pokelar_battle_validate_move_targets(array $state, array $source, array
     }
 }
 
-function pokelar_battle_target_candidates(PDO $pdo, array $state, array $source, array $rules, string $mode, bool $release = false): array
+function pokelar_battle_target_candidates(PDO $pdo, array $state, array $source, array $rules, string $mode, bool $release = false,bool $allowManualGrant=false): array
 {
     $candidates = [];
     $hpQuery = null;
@@ -640,8 +640,9 @@ function pokelar_battle_target_candidates(PDO $pdo, array $state, array $source,
         if (empty($candidate['active']) || empty($candidate['pokemonId']) || !pokelar_battle_target_allowed($source,$candidate,$mode)) continue;
         if ($key !== $source['key']) {
             try {
-                if (!$release) pokelar_battle_target_access($state,$source,$candidate,$rules);
-                elseif (in_array($key,$source['outOfRange'] ?? [],true)) continue;
+                $grant=$allowManualGrant&&!empty($candidate['manualOutOfRange'])?$key:null;
+                if (!$release) pokelar_battle_target_access($state,$source,$candidate,$rules,$grant);
+                else pokelar_battle_manual_range_access($source,$candidate,$grant);
             } catch (DomainException $error) {
                 continue;
             }

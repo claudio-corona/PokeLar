@@ -231,3 +231,29 @@ $grapple=submit($s,'u','grapple',['a']);
 $s['participants']['u']['outOfRange']=['a'];
 refuses(function() use (&$s,$grapple) { finish($s,$grapple); },'fuori portata');
 echo "PASS BUG-19 charge, Master range, indirect help and resolution recheck\n";
+
+
+$s=fresh();
+$s['participants']['a']['manualOutOfRange']=true;
+$rules=pokelar_battle_move_rules($pdo,['id'=>11*1000+$ids['tackle']]);
+expect(!in_array('a',pokelar_battle_target_candidates($pdo,$s,$s['participants']['u'],$rules,'single'),true),'B14 general exclusion');
+expect(in_array('a',pokelar_battle_target_candidates($pdo,$s,$s['participants']['u'],$rules,'single',false,true),true),'Master preview eligible grant');
+refuses(fn()=>pokelar_battle_target_access($s,$s['participants']['b'],$s['participants']['a']),'fuori portata');
+pokelar_battle_target_access($s,$s['participants']['a'],$s['participants']['a']);
+$s['combatEffects']['a']['charge']=['rule'=>['outOfRange'=>['allowedMoves'=>['thunder'],'vulnerable'=>true]]];
+refuses(fn()=>pokelar_battle_target_access($s,$s['participants']['u'],$s['participants']['a'],['slug'=>'thunder']),'fuori portata');
+expect(pokelar_battle_target_access($s,$s['participants']['u'],$s['participants']['a'],['slug'=>'thunder'],'a'),'Q2 grant preserves existing vulnerability');
+refuses(fn()=>pokelar_battle_target_access($s,$s['participants']['u'],$s['participants']['a'],['slug'=>'tackle'],'a'),'fuori portata durante la carica');
+$s['participants']['a']['manualOutOfRange']=false;
+refuses(fn()=>pokelar_battle_target_access($s,$s['participants']['u'],$s['participants']['a'],['slug'=>'tackle']),'fuori portata durante la carica');
+expect(pokelar_battle_target_access($s,$s['participants']['u'],$s['participants']['a'],['slug'=>'thunder']),'B15-16 clearing manual flag retains charge');
+$s=fresh();$s['participants']['a']['manualOutOfRange']=true;
+refuses(function()use(&$s){submit($s,'u','move',['a'],'tackle');},'fuori portata');
+refuses(function()use(&$s,$pdo,$ids){pokelar_battle_submit($pdo,1,$s,$s['participants']['u'],['trainer_id'=>1],false,
+    ['kind'=>'move','targets'=>['a'],'moveId'=>11*1000+$ids['tackle'],'manualRangeGrant'=>'a','roll'=>['mode'=>'successes','successes'=>10]],'unauthorized-grant');},'non autorizzata');
+$id=submit($s,'u','move',['a'],'tackle',['manualRangeGrant'=>'a']);
+expect($s['pending'][$id]['manualRangeGrant']==='a','B18 grant bound to one request');
+stage($s,$id);$event=finish($s,$id);
+expect($event['manualRangeGrant']==='a'&&$s['participants']['a']['manualOutOfRange']&&!isset($s['pending'][$id]),'B18 grant audited, flag preserved, pending consumed');
+refuses(function()use(&$s){submit($s,'u','move',['a'],'tackle');},'fuori portata');
+echo "PASS R01.4a B14-B19 Q2 manual range and single attack grant\n";
