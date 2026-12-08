@@ -8,7 +8,8 @@ Branch autonomo di **soli dati e strumenti offline**, non ramo runtime e non da 
 |---|---|
 | `data/manifest.json` | Fonte fissata e perimetro |
 | `data/locations.json` | 295 luoghi con nomenclatura italiana revisionata, 253 mappe fisiche e 42 nodi organizzativi |
-| `data/maps.json` | 253 associazioni univoche, dimensioni esatte, layout/tileset originali, percorso PNG locale |
+| `data/maps.json` | 253 associazioni univoche, dimensioni esatte, layout originali, percorso PNG locale e riferimento al catalogo immagini |
+| `data/image_catalog.json` | 253 schede fonte immagini FRLG esistenti, dimensioni attese, candidati e stato di allineamento |
 | `data/details/*.json` | Metadati delle 253 mappe, con riferimenti agli eventi e hash dei file sorgenti |
 | `data/links.json` | 993 accessi direzionali candidati, con coordinate normalizzate |
 | `data/link_review.json` | Registro sorgente dei 29 collegamenti speciali, mantenuto per tracciabilità |
@@ -23,37 +24,66 @@ Branch autonomo di **soli dati e strumenti offline**, non ramo runtime e non da 
 | `data/encounters.json` | 360 tabelle FRLG originali, 66 mappe, due edizioni, metodi originali |
 | `data/encounters_pokerole.json` | 360 tabelle narrative aggregate, 91 specie con Rank suggerito e pagina Corebook; nessun livello videogame |
 | `data/validation.json` | Risultato audit e anomalie |
-| `scripts/render_maps.py` | Genera PNG statici dai file grafici locali autorizzati |
+| `scripts/fetch_existing_maps.py` | Recupero locale di immagini esistenti, cache, report, anteprime e applicazione review esplicita |
+| `scripts/render_maps.py` | Fallback opzionale: non è più il metodo principale |
 | `scripts/validate_pack.py` | Controlla copertura, gerarchia, coordinate, riferimenti, asset opzionali/obbligatori |
 | `scripts/build_staging.py` | Prepara un JSON inerte per un futuro importatore, senza API/SQL |
 | `tests/test_renderer.py` | Test sintetici per formato tile, maschera, immagini e coordinate |
 
-## Immagini: materializzazione locale (obbligatoria prima dell'import)
+## Immagini esistenti: catalogo e recupero locale
 
-Le 253 associazioni sono già predisposte in `data/maps.json`. I PNG originali **non sono già presenti nel branch**: non è verificato il diritto di redistribuzione sul repository pubblico. Il codice non scarica o pubblica asset; usare un checkout locale dei dati sorgenti e delle grafiche per i quali si dispone dei diritti d'uso. Non occorre compilare o eseguire il videogioco, né distribuire ROM. L'origine è tracciata per ogni mappa. Per la copertina della regione, riferimento [Bulbagarden](https://archives.bulbagarden.net/wiki/File:KantoTownMap.png); per il confronto visivo [VGMaps](https://vgmaps.de/maps/gba/pokemon-firered-and-leafgreen-versions). Non assumere licenza libera per i loro PNG.
+Su richiesta del Master, non si rigenerano le mappe da tile: si usano le immagini esistenti di Rosso Fuoco / Verde Foglia. Fonti: [Bulbagarden Archives](https://archives.bulbagarden.net/wiki/Category:FireRed_and_LeafGreen_maps), [VGMaps](https://vgmaps.de/maps/gba/pokemon-firered-and-leafgreen-versions), [atlante VGMaps con dimensioni](https://www.vgmaps.com/Atlas/GBA/index.htm), [The Spriters Resource](https://www.spriters-resource.com/game_boy_advance/pokemonfireredleafgreen/).
 
-Esempio (Python 3.10+; Git, Pillow). Scaricare solo risorse autorizzate, in una cartella separata dal pacchetto. Il comando di clone della fonte è illustrativo, da eseguire dall'utente sul proprio computer:
+Il catalogo contiene una riga per ciascuna delle 253 mappe:
+- 83 immagini singole candidate con dimensioni pubblicate identiche alla griglia;
+- 29 candidati che riusano layout condivisi (negozi, centri, varchi);
+- 54 immagini da allineare;
+- 4 mappe da separare da immagini composite;
+- 82 mappe con una pista verso schede/raccolte, ma senza immagine singola identificata;
+- 1 variante specifica (SaffronCity_Connection) da trovare.
+
+La compatibilità delle dimensioni dichiarate non prova ancora la compatibilità delle coordinate. Gli URL e i titoli derivano dagli indici pubblicati; non sono file binari scaricati né verificati visivamente. Il container non risolve il DNS degli archivi e il tentativo di download tramite browser del PNG/WEBP campione non è riuscito. Nessuna grafica viene pubblicata su GitHub: controllare i diritti e utilizzare solo copie autorizzate.
+
+Per il recupero sul proprio PC con connessione Internet (Python 3.10+):
 
 ```bash
 git clone --branch Kanto --single-branch https://github.com/claudio-corona/PokeLar.git Pokelar-Kanto
 cd Pokelar-Kanto
-git -c core.autocrlf=false clone https://github.com/pret/pokefirered.git ../frlg-source
-git -C ../frlg-source checkout ce6406d8c2eaf46d543c8a2606de0c3cb1951982
-python -m pip install Pillow
+python -m pip install requests beautifulsoup4 Pillow
 python scripts/validate_pack.py
-python scripts/render_maps.py --source ../frlg-source --preflight --only PalletTown Route1 PalletTown_ProfessorOaksLab
-python scripts/render_maps.py --source ../frlg-source --only PalletTown Route1 PalletTown_ProfessorOaksLab
+python scripts/fetch_existing_maps.py --download --only PalletTown Route1 ViridianCity
+python scripts/fetch_existing_maps.py --download --all-candidates
 ```
 
-Verificare il risultato del pilot (dimensioni, porte, colore, animazioni non rappresentate). Per renderizzare tutte le mappe:
+Il recuperatore usa le pagine degli archivi e segue i link immagine espliciti, senza indovinare URL di file. Se una pagina cambia struttura o nega accesso, registra l'errore nel report e non aggira il blocco. Riusa la cache per le fonti condivise. Salva i file originali in `private-assets/source-images/`, i PNG candidati di dimensioni compatibili in `private-assets/map-candidates/` e il report (anche per gli errori) in `private-assets/download-report.json`. Le schede composite e i risultati non allineati non diventano PNG di scena automatici. La copertina geografica è una fonte distinta, non una scena fisica.
+
+Prima di passare una mappa a `private-assets/maps/`, verificare visivamente porte, scale, griglia, presenza di sprite/etichette e origine dei pixel. `--apply-review` accetta un JSON locale contenente un elenco di record approvati. Esempio di formato (valori illustrativi, sostituire tutti i placeholder con evidenza reale):
+
+```json
+[
+  {
+    "mapId": "map:PalletTown",
+    "sourceFile": "NOME_FILE_DAL_DOWNLOAD_REPORT.png",
+    "sourceSha256": "SHA256_DAL_REPORT",
+    "sourceUrl": "https://archives.bulbagarden.net/wiki/File:Pallet_Town_FRLG.png",
+    "crop": null,
+    "geometryVerified": true,
+    "visualReviewed": true,
+    "rightsConfirmed": true,
+    "reviewer": "NOME_DEL_REVISORE",
+    "coordinateEvidence": "Descrizione effettiva delle porte e dell'origine della griglia verificate."
+  }
+]
+```
+
+`crop` può essere una lista [sinistra, alto, destra, basso] in pixel; deve essere verificata, non dedotta dalla sola differenza di dimensioni. Non si ridimensiona una mappa per forzarne la coincidenza. Se necessario, annotare una correzione di coordinate separata e non importare la scena fino alla revisione.
 
 ```bash
-python scripts/render_maps.py --source ../frlg-source --preflight
-python scripts/render_maps.py --source ../frlg-source --overwrite
+python scripts/fetch_existing_maps.py --apply-review private-assets/image-review.json
 python scripts/validate_pack.py --require-images
 ```
 
-I file vengono prodotti in `private-assets/maps/<sourceMap>.png`; `.gitignore` esclude l'intera cartella, compreso il report con SHA-256. Renderer statico a 16 px/metatile, 8 px/tile, palette primaria 0–6 e secondaria 7–15, flip e sovrapposizione dei due strati; nessuno sprite attore, nessun percorso automatico. Il tileset SilphCo riusa i PNG/palette di Condominiums come dichiarato in headers.h. I tile animati o mancanti possono produrre avvisi, e le mappe con dati non supportati falliscono esplicitamente; non è stato eseguito il rendering sull'intera fonte reale in questa sessione. Controllare ogni immagine e non usare un PNG con marcatori, padding o crop diversi dalle dimensioni dichiarate: le coordinate sono centri delle celle originali. Se si usano immagini Tiled o altre immagini legittime, mantenerne geometria esatta o ricalibrare le coordinate a mano. Non usare link remoti come URL runtime di immagini riservate. Fog of War lato server, storage privato e autorizzazioni di Luoghi devono essere rispettati.
+Il validatore finale richiede tutte le 253 immagini, le dimensioni previste e la rispettiva attestazione locale di review legata allo SHA-256. Le immagini, le attestazioni e i report sono esclusi da Git tramite .gitignore. Nessun hotlink pubblico durante il gioco; rispettare storage privato, autorizzazioni e Fog of War. Il vecchio renderer è conservato solo come fallback opzionale, non va utilizzato al posto delle immagini esistenti senza nuova decisione del Master; eventuali output devono essere sottoposti alla stessa revisione locale.
 
 ## Compatibilità Luoghi 1.0 e Campagne
 
@@ -79,10 +109,12 @@ python scripts/build_staging.py --campaign-key KANTO_NUOVA_CAMPAGNA --out local-
 
 ## Avanzamento KANTO-03–09
 
-- KANTO-03: preflight implementato; rendering bloccato. Il container non risolve GitHub; tre layout ricevuti dal connettore hanno lunghezze incompatibili (Biancavilla 1419/960 byte, Percorso 1 2288/1920, laboratorio Oak 613/364). Nessun PNG generato o pubblicato.
+- KANTO-03: metodo aggiornato a immagini già esistenti; catalogo 253/253 e recuperatore locale predisposto. 170 candidate selezionate, 83 ancora da identificare a livello di singola immagine. Download e validazione visiva non eseguiti per blocco rete; nessun PNG effettivamente acquisito o pubblicato.
 - KANTO-04: 295 luoghi revisionati, 96 nomi aggiornati. Riferimento nomenclatura [Pokémon Central Wiki](https://wiki.pokemoncentral.it/Kanto); nomi di stanze generiche e piani sono convenzioni del pacchetto, non toponimi ufficiali.
 - KANTO-05: 377 identità candidate, 394 apparizioni collegate; 335 allenatori con etichette sorgente provvisorie, non nomi localizzati verificati. 12 infermiere recuperate, Bill unificato tra due forme, due bambole non Pokémon, 36 addetti multiplayer solo riferimento. Non sono schede Pokérole complete.
 - KANTO-06: 527 POI classificati, 98 ostacoli aggiunti; 5 persone recuperate da POI, 888 presenze complessive. 118 POI di ispezione generica richiedono review, così come le condizioni delle porte. Nessun automatismo.
 - KANTO-07: 97 offerte revisionate; prezzi ufficiali Corebook pp.117–126 dove verificati. MT di terza generazione: [elenco](https://wiki.pokemoncentral.it/Elenco_delle_posizioni_delle_MT_e_delle_MN_%28terza_generazione%29). Nessun item ID del catalogo PokéLar assegnato.
 - KANTO-08: 360 tabelle adattate, 91 specie, 1124 voci aggregate; Master sceglie incontro e scheda.
 - KANTO-09: preparazione offline, validatore esteso e bozza metadati; 7223 controlli JS sui dati del branch senza anomalie segnalate. Il nuovo validatore Python e l'export non sono stati eseguiti su checkout reale; writer DB e importazione restano bloccati fino a immagini, configurazione Master e prerequisiti CAM/R03/R04-Dist verificati. Nessun merge/deploy.
+
+Audit catalogo immagini: 253 ID univoci e corrispondenti a maps.json; mantenute dimensioni, percorsi e coordinate originali. I nuovi script di acquisizione non sono stati collaudati sui siti reali in questo ambiente; la struttura delle pagine e la disponibilità delle immagini vanno verificate con il pilot. Le vecchie dichiarazioni di audit del dataset non equivalgono a un controllo visivo delle immagini.
