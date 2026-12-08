@@ -28,6 +28,7 @@ export class CampaignSessionClient {
   private authEpoch=0;
   private refreshEpoch=0;
   private readonly context=new CampaignRequestContext();
+  private readonly platformReads=new Set<AbortController>();
   private listeners=new Set<(state:SessionState)=>void>();
   private blobs=new Set<string>();
   constructor(private readonly request:typeof fetch=(input,init)=>globalThis.fetch(input,init)){}
@@ -36,7 +37,8 @@ export class CampaignSessionClient {
   private emit(){for(const fn of this.listeners)fn(this.snapshot());}
   private clearBlobs(){for(const b of this.blobs)URL.revokeObjectURL(b);this.blobs.clear();}
   private setSelected(m:Membership|null){this.clearBlobs();this.context.select(m);this.selected=m;this.emit();}
-  logout(){++this.authEpoch;++this.refreshEpoch;this.token=null;this.session=null;this.setSelected(null);}
+  private clearPlatformReads(){for(const read of this.platformReads)read.abort();this.platformReads.clear();}
+  logout(){this.clearPlatformReads();++this.authEpoch;++this.refreshEpoch;this.token=null;this.session=null;this.setSelected(null);}
   private async json(path:string,headers:Record<string,string>,method='GET',body?:unknown,signal?:AbortSignal):Promise<any>{
     const res=await this.request(path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',redirect:'error',signal});
     const v=await res.json();
@@ -68,12 +70,13 @@ export class CampaignSessionClient {
       if(next.account.id!==this.session?.account.id){this.logout();throw new Error('Identità sessione cambiata.');}
       const selected=this.selected?next.campaigns.find(m=>m.campaignId===this.selected?.campaignId)??null:null;
       const changed=!!this.selected&&(!selected||selected.revision!==this.selected.revision||selected.role!==this.selected.role||selected.trainerId!==this.selected.trainerId||selected.status!==this.selected.status);
+      if(next.platformRole!=='admin')this.clearPlatformReads();
       this.session=next;
       if(changed)this.setSelected(selected);else{this.selected=selected;this.emit();}
     }catch(e){
       if(epoch===this.authEpoch&&seq===this.refreshEpoch){
         if(e instanceof CampaignSessionError&&[401,403,409].includes(e.status))this.logout();
-        else this.setSelected(null); // offline/invalid metadata: no stale private projection
+        else {this.clearPlatformReads();this.session=null;this.token=null;++this.authEpoch;this.setSelected(null);} // offline/invalid metadata: no stale private projection
       }
       throw e;
     }
@@ -97,6 +100,24 @@ export class CampaignSessionClient {
       }
       throw e;
     }finally{req.finish();}
+  }
+  async platform<T>(path:string,method='GET',body?:unknown):Promise<T>{
+    if(!/^\/api\/platform\/(?:campaigns(?:\/(?:master|[a-f0-9]{32})(?:\/status|\/masters(?:\/[1-9]\d*)?)?)?|users(?:\/[1-9]\d*)?)$/.test(path)||
+       !['GET','PATCH','PUT','DELETE'].includes(method))throw new Error('Rotta amministrativa non valida.');
+    if(!this.token||this.session?.platformRole!=='admin')throw new Error('Accesso Admin richiesto.');
+    const token=this.token,epoch=this.authEpoch,mutation=method!=='GET';
+    const controller=mutation?undefined:new AbortController();
+    if(controller)this.platformReads.add(controller);
+    const current=()=>epoch===this.authEpoch&&this.token===token&&this.session?.platformRole==='admin';
+    try{
+      const value=await this.json(path,{Authorization:'Bearer '+token,Accept:'application/json','Content-Type':'application/json'},method,body,controller?.signal);
+      if(!current())throw new StaleCampaignResponse(mutation);
+      return value as T;
+    }catch(e){
+      if(!current())throw new StaleCampaignResponse(mutation);
+      if(e instanceof CampaignSessionError&&(e.status===401||['SESSION_STALE','ACCOUNT_INACTIVE','PLATFORM_ADMIN_REQUIRED'].includes(e.code)))this.logout();
+      throw e;
+    }finally{if(controller)this.platformReads.delete(controller);}
   }
   async media(path:string):Promise<string>{
     if(!/^\/api\/media\/asset\/[1-9]\d*$/.test(path)||!this.token)throw new Error('Asset non valido.');

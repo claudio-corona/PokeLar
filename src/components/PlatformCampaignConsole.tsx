@@ -1,0 +1,91 @@
+import {useEffect,useRef,useState} from 'react';
+import {CampaignSessionClient} from '../services/campaignSession';
+import {silphAction,silphSecondary} from './silphTheme';
+
+type Campaign={campaignId:string;name:string;status:'active'|'archived'|'deleting';lifecycleRevision:string};
+type Account={userId:string;email:string;displayName:string|null;status:string;platformRole:'admin'|'standard';authRevision:string;verified:boolean};
+type Member={userId:string;role:'master'|'trainer';status:string;revision:string;email:string;displayName:string|null};
+
+// Platform administration deliberately has no narrative/PG projection.
+// This preview can be reused by the final Admin UI without mounting legacy App.
+export default function PlatformCampaignConsole({client}:{client:CampaignSessionClient}){
+  const [campaigns,setCampaigns]=useState<Campaign[]>([]),[accounts,setAccounts]=useState<Account[]>([]);
+  const [members,setMembers]=useState<Member[]>([]),[selected,setSelected]=useState('');
+  const [target,setTarget]=useState(''),[confirm,setConfirm]=useState<'archive'|'reopen'|'grant'|'revoke'|null>(null);
+  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[loaded,setLoaded]=useState(false);
+  const generation=useRef(0),working=useRef(false);
+  const selectedRef=useRef('');
+  const campaign=campaigns.find(c=>c.campaignId===selected),account=accounts.find(a=>a.userId===target),member=members.find(m=>m.userId===target);
+  const refresh=async(id:string)=>{
+    const seq=++generation.current;
+    setLoaded(false);setCampaigns([]);setAccounts([]);setMembers([]);setConfirm(null);
+    const [c,a]=await Promise.all([
+      client.platform<{campaigns:Campaign[]}>('/api/platform/campaigns'),
+      client.platform<{users:Account[]}>('/api/platform/users')
+    ]);
+    if(seq!==generation.current)return;
+    const valid=c.campaigns.some(x=>x.campaignId===id)?id:'';
+    const m=valid?await client.platform<{members:Member[]}>('/api/platform/campaigns/'+valid+'/masters'):{members:[]};
+    if(seq!==generation.current)return;
+    selectedRef.current=valid;setSelected(valid);setCampaigns(c.campaigns);setAccounts(a.users);setMembers(m.members);setLoaded(true);
+  };
+  useEffect(()=>{
+    let live=true;void refresh('').catch(e=>{if(live)setError(String(e));});
+    return()=>{live=false;++generation.current;};
+  },[client]);
+  const choose=(id:string)=>{setTarget('');setError('');selectedRef.current=id;setSelected(id);void refresh(id).catch(e=>setError(String(e)));};
+  const action=async()=>{
+    if(!campaign||!confirm||working.current)return;
+    const id=campaign.campaignId,op=confirm,seq=generation.current;
+    working.current=true;setBusy(true);setError('');setConfirm(null);
+    try{
+      const path='/api/platform/campaigns/'+id;
+      if(op==='archive'||op==='reopen'){
+        await client.platform(path+'/status','PATCH',{status:op==='archive'?'archived':'active',expectedLifecycleRevision:campaign.lifecycleRevision});
+      }else if(account){
+        await client.platform(path+'/masters/'+account.userId,op==='grant'?'PUT':'DELETE',op==='grant'?{
+          expectedMembershipRevision:member?.revision??null,replaceTrainer:member?.role==='trainer'
+        }:{expectedMembershipRevision:member?.revision});
+      }
+      if(seq!==generation.current)return;
+      await client.refresh();
+      if(seq===generation.current)await refresh(id);
+    }catch(e){if(seq===generation.current){setError(String(e));setLoaded(false);setCampaigns([]);setAccounts([]);setMembers([]);}}
+    finally{working.current=false;setBusy(false);}
+  };
+  return <section className="silph-container space-y-3">
+    <h2 className="silph-titolo-container">Admin piattaforma</h2>
+    <p className="text-xs text-slate-400">Metadati amministrativi. Nessun accesso narrativo automatico. Creazione, copia ed eliminazione definitiva non ancora abilitate.</p>
+    {error&&<p role="alert" className="text-sm text-rose-300">{error}</p>}
+    <button className={silphSecondary} disabled={busy} onClick={()=>{setError('');void refresh(selectedRef.current).catch(e=>setError(String(e)));}}>Aggiorna elenco</button>
+    {!loaded?<p className="text-xs">Elenco non disponibile. Aggiorna per verificare lo stato corrente.</p>:<>
+      <h3 className="silph-titolo-container">Campagne</h3>
+      <ul className="space-y-1">{campaigns.map(c=><li key={c.campaignId}>
+        <button className="silph-tasto-menu w-full text-left break-words" disabled={busy} aria-pressed={selected===c.campaignId} onClick={()=>choose(c.campaignId)}>
+          {c.name} · {c.status==='active'?'Attiva':c.status==='archived'?'Archiviata':'In eliminazione'}
+        </button>
+      </li>)}</ul>
+      {campaign&&<div className="space-y-2">
+        <p className="text-sm break-words">{campaign.name} · revisione {campaign.lifecycleRevision}</p>
+        {campaign.status!=='deleting'&&<button className={silphSecondary} disabled={busy} onClick={()=>setConfirm(campaign.status==='active'?'archive':'reopen')}>{campaign.status==='active'?'Archivia campagna':'Riapri campagna'}</button>}
+        <h3 className="silph-titolo-container">Membership</h3>
+        <ul className="space-y-1">{members.map(m=><li key={m.userId} className="text-xs break-words">{m.displayName||m.email} · {m.role==='master'?'Master':'Giocatore'} · {m.status}</li>)}</ul>
+        <label className="block text-xs" htmlFor="cam-platform-account">Account per nomina/revoca Master</label>
+        <select id="cam-platform-account" className="w-full bg-slate-950 border border-slate-600 rounded p-2 text-sm" disabled={busy} value={target} onChange={e=>{setTarget(e.target.value);setConfirm(null);}}>
+          <option value="">Seleziona account</option>
+          {accounts.map(a=><option key={a.userId} value={a.userId}>{a.email} · {a.status}</option>)}
+        </select>
+        {account&&campaign.status!=='deleting'&&<div className="flex flex-wrap gap-2">
+          {member?.role==='master'&&member.status==='active'?
+            <button className={silphSecondary} disabled={busy} onClick={()=>setConfirm('revoke')}>Revoca Master</button>:
+            <button className={silphAction} disabled={busy||!account.verified||account.status!=='active'} onClick={()=>setConfirm('grant')}>Nomina Master</button>}
+        </div>}
+      </div>}
+      {confirm&&campaign&&<div className="silph-container space-y-2" role="group" aria-label="Conferma operazione">
+        <p className="text-sm">{confirm==='archive'?'Archiviare la campagna? I giocatori perderanno l’accesso.':confirm==='reopen'?'Riaprire la campagna?':confirm==='revoke'?'Revocare il ruolo Master di '+account?.email+'?':'Nominare '+account?.email+' Master?'+(member?.role==='trainer'?' L’assegnazione al PG sarà rimossa.':'')}</p>
+        <div className="flex flex-wrap gap-2"><button className={silphAction} disabled={busy} onClick={()=>void action()}>Conferma</button><button className={silphSecondary} disabled={busy} onClick={()=>setConfirm(null)}>Annulla</button></div>
+      </div>}
+      <p className="text-xs text-slate-400">Account consultabili: {accounts.length} (prima pagina, massimo 200). Le operazioni usano le revisioni del server; in caso di conflitto aggiorna l’elenco.</p>
+    </>}
+  </section>;
+}

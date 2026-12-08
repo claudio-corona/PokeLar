@@ -2,6 +2,7 @@ import {useEffect,useState,useMemo} from 'react';
 import {CampaignSessionClient,type SessionState} from '../services/campaignSession';
 import {requestGsiAccessToken} from '../services/googleAuth';
 import {silphAction,silphSecondary} from './silphTheme';
+import PlatformCampaignConsole from './PlatformCampaignConsole';
 
 // Isolated preview shell. It deliberately never mounts legacy App, its
 // caches, polling or unconverted trainer bundle. No new design system.
@@ -36,7 +37,7 @@ export default function CampaignPreview(){
           <button className={silphSecondary} disabled={busy} onClick={()=>void run(()=>client.refresh())}>Aggiorna accessi</button>
           <button className={silphSecondary} onClick={()=>{client.logout();setDirectory(null);setError('');}}>Esci</button>
         </div>
-        {state.session.platformRole==='admin'&&<div className="silph-container"><h2 className="silph-titolo-container">Admin piattaforma</h2><p className="text-xs">Console Admin in preparazione (CAM-E). Nessun accesso narrativo automatico.</p></div>}
+        {state.session.platformRole==='admin'&&<PlatformCampaignConsole key={state.session.account.id} client={client}/>}
         {state.selected?<div className="silph-container space-y-2">
           <h2 className="silph-titolo-container break-words">{state.selected.name}</h2>
           <p className="text-sm">{state.selected.role==='master'?'Master':'Giocatore'} · {state.selected.status==='archived'?'Sola lettura':'Attiva'}</p>
