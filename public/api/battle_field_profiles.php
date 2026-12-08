@@ -55,6 +55,94 @@ function pokelar_battle_manual_climate(PDO $pdo,array &$state,array $body): arra
     return ['label'=>'Effetto campo registrato','public'=>!$secret];
 }
 
+// Guided Master effects configure the existing encounter state without
+// pretending that a Pokémon used a move or charging its HP/Will/actions.
+function pokelar_battle_manual_preset(PDO $pdo,array &$state,array $body,string $request): array
+{
+    $id=$body['presetId'] ?? null;
+    $preset=is_string($id) ? (pokelar_battle_field_preset_catalog()[$id] ?? null) : null;
+    if (!$preset || $preset['category']!==($body['kind'] ?? null)) throw new DomainException('Preset non valido.');
+    if (in_array($preset['adapter'],['weather','terrain'],true)) return pokelar_battle_manual_climate($pdo,$state,$body);
+    $scope=$body['scope'] ?? '';
+    if (!in_array($scope,$preset['scopes'],true)) throw new DomainException('Ambito non valido per questo effetto.');
+    $team='';$target=null;
+    if ($scope==='team') {
+        $team=pokelar_battle_text($body['team'] ?? '',40);
+        if ($team==='' || !in_array($team,array_column(array_filter($state['participants'],static fn($p)=>!empty($p['active'])),'team'),true))
+            throw new DomainException('Seleziona uno schieramento attivo.');
+    } elseif ($scope==='participant') {
+        $target=$state['participants'][$body['protectedKey'] ?? ''] ?? null;
+        if (!$target || empty($target['active'])) throw new DomainException('Seleziona un partecipante attivo.');
+        $team=$target['team'];
+    }
+    $rounds=isset($body['rounds']) ? pokelar_battle_int($body['rounds'],1,100) : null;
+    $secret=!empty($body['secret']);
+    $record=['key'=>$request,'kind'=>$preset['category'],'name'=>$preset['label'],'rounds'=>$rounds,
+        'team'=>$team,'secret'=>$secret,'presetId'=>$id,'origin'=>'master'];
+    if ($target) $record['protectedKey']=$target['key'];
+    $manual=false;
+    switch ($preset['adapter']) {
+        case 'screen':
+            $record['key']=$id.':'.$team;
+            $record['fieldRule']=['kind'=>'fieldEffect','effect'=>'forceField','categories'=>[$id==='reflect'?'physical':'special'],'reduction'=>1];
+            break;
+        case 'hazard':
+            $record['key']=$id.':'.$team;
+            $record['fieldRule']=['kind'=>'fieldEffect','effect'=>'entryHazard','hazard'=>$id];
+            break;
+        case 'trick-room':
+            $record['key']='trick-room';
+            $record['fieldRule']=['kind'=>'fieldEffect','effect'=>'initiativeReverse'];
+            break;
+        case 'substitute':
+            if (empty($target['pokemonId']) || pokelar_battle_substitute_key($state,$target)) throw new DomainException('Seleziona un Pokémon attivo senza sostituto.');
+            $card=pokelar_battle_card($pdo,$state,$target['pokemonId']);
+            if (($card['hpCurrent'] ?? 0)<=0) throw new DomainException('Sostituto richiede un Pokémon cosciente.');
+            $live=pokelar_battle_live_pokemon($pdo,$state,$target,$card);
+            $record['key']='substitute:'.$target['key'];
+            $record['hp']=2;
+            $record['targetPokemonId']=$target['pokemonId'];
+            $record['defenses']=array_intersect_key($live['derived'],array_flip(['defense','specialDefense']));
+            $record['fieldRule']=['kind'=>'substituteDecoy'];
+            break;
+        case 'block':
+            if ($target && empty($target['pokemonId'])) throw new DomainException('Il blocco di ritiro richiede un Pokémon.');
+            break;
+        case 'protection':
+            $record['protectionStage']=$id==='protect-target'?'target':'effect';
+            break;
+        case 'visibility':
+            $record['penalty']=pokelar_battle_int($body['penalty'] ?? 1,1,6);
+            break;
+        case 'cover':
+            if ($id==='cover-full' && empty($target['pokemonId'])) {
+                // Trainer cover is owned by COM06: never install a second
+                // independent protection or grant a free change of zone.
+                if (empty($target['coverRef'])) throw new DomainException('Usa Cerca/Raggiungi copertura per questo Allenatore.');
+                $record['kind']='Altro';$record['name']='Riparo integrale · '.$target['coverRef'];
+                $manual=true;
+            } elseif ($id==='cover-full') {
+                $record['name']='Copertura completa';
+                $record['protectionStage']='target';
+            } else {
+                $record['kind']='Altro';$manual=true;
+            }
+            break;
+        case 'annotation':
+            $record['kind']='Altro';
+            $record['name']=pokelar_battle_text($body['name'] ?? '',120);
+            if ($record['name']==='') throw new DomainException('Inserisci l’annotazione.');
+            $manual=true;
+            break;
+        default: throw new DomainException('Preset non disponibile.');
+    }
+    if (!$manual && !empty($state['terrainSuppressed']) && in_array($preset['adapter'],['screen','hazard','trick-room','substitute','block','protection'],true))
+        throw new DomainException('Zeroformazione impedisce questo effetto.');
+    if (isset($state['effects'][$record['key']])) throw new DomainException('Effetto già attivo: rimuovilo prima di sostituirlo.');
+    $state['effects'][$record['key']]=$record;
+    return ['label'=>$manual?'Annotazione campo registrata':'Effetto campo registrato','public'=>!$secret];
+}
+
 function pokelar_battle_remove_manual_field(array &$state,string $key): bool
 {
     $record=$state['effects'][$key] ?? null;
