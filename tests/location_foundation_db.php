@@ -11,6 +11,7 @@ require_once __DIR__.'/../public/api/locations/archive.php';
 require_once __DIR__.'/../public/api/bootstrap.php';
 require_once __DIR__.'/../public/api/db_ops.php';
 require_once __DIR__.'/../public/api/media_routes.php';
+require_once __DIR__.'/../public/api/schema_migrator.php';
 function loc_check(bool $ok,string $label):void{if(!$ok)throw new RuntimeException($label);}
 function loc_reject(PDO $pdo,string $sql,array $args=[]):void{
     try{$pdo->prepare($sql)->execute($args);}catch(PDOException $e){if(str_starts_with((string)$e->getCode(),'23')||($e->errorInfo[1]??0)===4025)return;throw $e;}

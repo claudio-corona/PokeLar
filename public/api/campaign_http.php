@@ -456,6 +456,15 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
         $id=filter_var($m[1],FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
         if($id===false)pokelar_cam_deny(404,'MEDIA_NOT_AVAILABLE');
         $file=pokelar_cam_http_read($pdo,$claims,'read',function($ctx)use($pdo,$cfg,$id){
+            // Deny R03 originals even if a different media adapter or alias
+            // would otherwise authorize this asset.
+            if($ctx['role']!=='master'){
+                $q=$pdo->prepare('SELECT storage_path FROM media_assets WHERE id=?');$q->execute([$id]);$storage=$q->fetchColumn();
+                if(is_string($storage)){
+                    $q=$pdo->prepare('SELECT id FROM media_assets WHERE BINARY storage_path=?');$q->execute([$storage]);
+                    if(pokelar_r03_reserved_location_asset($pdo,$q->fetchAll(PDO::FETCH_COLUMN),$storage))pokelar_cam_deny(404,'MEDIA_NOT_AVAILABLE');
+                }
+            }
             $r=pokelar_cam_http_media($pdo,$ctx,$id)??pokelar_cam_personal_media($pdo,$ctx,$id)??pokelar_cam_local_item_media($pdo,$ctx,$id);
             if(!$r||!in_array($r['mime_type'],['image/png','image/jpeg','image/webp','image/gif'],true))pokelar_cam_deny(404,'MEDIA_NOT_AVAILABLE');
             $p=pokelar_resolve_safe_upload_path($cfg,$r['storage_path']);$base=realpath($cfg['UPLOADS_DIR']);
