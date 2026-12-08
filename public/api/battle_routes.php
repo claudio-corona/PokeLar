@@ -23,6 +23,7 @@ require_once __DIR__ . '/battle_item_history.php';
 require_once __DIR__ . '/battle_wounds.php';
 require_once __DIR__ . '/battle_moves_v6.php';
 require_once __DIR__ . '/battle_maneuvers.php';
+require_once __DIR__ . '/battle_log_details.php';
 
 function pokelar_battle_int(mixed $value, int $min, int $max): int
 {
@@ -2630,7 +2631,9 @@ function pokelar_battle_damage_on_hit(array $roll, ?int $effect): int
 {
     if ($effect === null) return 0;
     $successes = max(0,$roll['successes'] - ($roll['painPenalty'] ?? 0) - ($roll['conditionPenalty'] ?? 0));
-    return max(1,pokelar_damage_after_type($successes,$effect));
+    // Minimum damage precedes resistance (Corebook pp. 52, 61).
+    if ($successes === 0) return max(0,1+min(0,$effect));
+    return pokelar_damage_after_type($successes,$effect);
 }
 
 function pokelar_battle_normalize_staged_damage(array $staged): array
@@ -2709,8 +2712,10 @@ function pokelar_battle_damage(PDO $pdo, array $victim, array $move, array $roll
     if (!empty($state['closeout'][$source['pokemonId'] ?? 0]['laserFocus']) &&
         pokelar_battle_effective_successes($accuracy)>=($accuracy['difficulty'] ?? 0)+5) $defense=0;
     $poolRule=pokelar_battle_mechanics($rules,'dynamicDamagePool')[0] ?? null;
+    $baseTrace=[];
     $base = $poolRule ? pokelar_battle_catalog_damage_pool($poolRule,$attacker,$pokemon) :
-        pokelar_battle_damage_base($state,$move,$rules,$attacker ?? []);
+        pokelar_battle_damage_base($state,$move,$rules,$attacker ?? [],$baseTrace);
+    $computedBase=$base;
     $closeoutPool=pokelar_battle_closeout_mode($rules,'closeoutPool');
     $historyPool=pokelar_battle_closeout_pool($state,$rules,$attacker ?? [],$pokemon);
     if ($historyPool!==null) $base=$historyPool;
@@ -2736,7 +2741,8 @@ function pokelar_battle_damage(PDO $pdo, array $victim, array $move, array $roll
     $move['closeoutMiracleEye']=!empty($state['closeout'][$source['pokemonId'] ?? 0]['miracleEye']);
     $move['closeoutIdentified']=!empty($state['closeout'][$victim['pokemonId'] ?? 0]['identifiedBy'][$source['pokemonId'] ?? 0]) ||
         !empty($state['closeout'][$source['pokemonId'] ?? 0]['identifiedBy'][$victim['pokemonId'] ?? 0]);
-    $effect = $sonicBoom || empty($victim['pokemonId']) ? 0 : pokelar_battle_attack_effect($move,$pokemon,$attacker ?? [],$immunity,$rules,$enemy);
+    $typeTrace=[];
+    $effect = $sonicBoom || empty($victim['pokemonId']) ? 0 : pokelar_battle_attack_effect($move,$pokemon,$attacker ?? [],$immunity,$rules,$enemy,$typeTrace);
     if (!$sonicBoom && !empty($victim['pokemonId']) && array_key_exists('effectOverride',$body)) {
         $immunity = null;
         $effect = $body['effectOverride'] === 'immune' ? null : pokelar_battle_int($body['effectOverride'],-2,2);
@@ -2762,6 +2768,7 @@ function pokelar_battle_damage(PDO $pdo, array $victim, array $move, array $roll
             pokelar_battle_breaks_effects($attacker ?? [])),
         'screenReduction'=>$ignoreBarriers || pokelar_battle_pierces_layer($rules,'forceField') || ($rules['slug'] ?? '') === 'sonic-boom' ? 0 : pokelar_battle_screen_reduction($state,$move,$victim)];
     if ($vulnerable && $effect!==null) $reductions['abilityDamageAdjustments']['Vulnerabilità carica']=2;
+    if (!$support) $reductions['typeBreakdown']=pokelar_battle_log_type_snapshot($typeTrace,$effect,!$sonicBoom && !empty($victim['pokemonId']) && array_key_exists('effectOverride',$body),$immunity,($rules['slug'] ?? '')==='flying-press');
     $adjustments = $sonicBoom || pokelar_battle_closeout_mode($rules,'immunityBypass')==='all' ? [] : pokelar_battle_damage_ability_adjustment($move,$rules,$pokemon,$effect,$source !== null && $source['team'] !== $victim['team']);
     $reductions['abilityDamageAdjustments'] = ($reductions['abilityDamageAdjustments'] ?? []) + $adjustments;
     if (!$support && $effect!==null && $effect>0) {
@@ -2807,7 +2814,9 @@ function pokelar_battle_damage(PDO $pdo, array $victim, array $move, array $roll
         $analytic = pokelar_battle_analytic($attacker ?? [],$source ?? [],$victim,$move);
         $critical = pokelar_battle_critical_blocked($pokemon) || !empty($state['combatEffects'][$victim['key']]['v6LuckyChant']) ? 0 : max($modifiers['critical'],$forcedCritical);
         $modifiers = $ladder['modifiers'] ?? $modifiers;
-        $modifiers['Meccanica mossa'] = array_sum(pokelar_battle_mechanic_damage_dice($rules,$state,$attacker ?? [],$pokemon));
+        $mechanicTrace=[];
+        $modifiers['Meccanica mossa'] = array_sum(pokelar_battle_mechanic_damage_dice($rules,$state,$attacker ?? [],$pokemon,$mechanicTrace));
+        if ($mechanicTrace) $details['mechanicBreakdown']=$mechanicTrace;
         $itemMoveDice = pokelar_battle_held_move_dice($rules,$pokemon)+($move['throwDice'] ?? 0);
         if ($itemMoveDice) $modifiers['Mossa e strumento tenuto'] = $itemMoveDice;
         else unset($modifiers['Mossa e strumento tenuto']);
@@ -2827,7 +2836,9 @@ function pokelar_battle_damage(PDO $pdo, array $victim, array $move, array $roll
         $weightDice = pokelar_battle_weight_ability_dice($rules,$attacker ?? [],$pokemon);
         if ($weightDice) $modifiers['Peso'] = $weightDice;
         else unset($modifiers['Peso']);
+        $details += pokelar_battle_log_base_snapshot($baseTrace,$computedBase,$before,$poolRule!==null || $closeoutPool!==null || $historyPool!==null || $ladder!==null || isset($move['closeoutBidePool']) || $base!==$computedBase,isset($rollInput['beforeDefense']));
         $fullPool = min(100,max(1,$before + array_sum($modifiers) - $defense));
+        $details['fullPool']=$fullPool;
         if ($ladder !== null && $fullPool < $ladder['roll']['pool']) {
             if ($ladder['roll']['mode'] === 'successes') {
                 // Aggregate successes cannot identify the successes of a smaller subset.

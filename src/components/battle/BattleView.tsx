@@ -6,6 +6,8 @@ import { POKEMON_TYPE_CONFIG, translatePokemonTypeToItalian } from '../../data/e
 import { getPokemonSpriteUrl } from '../../utils/pokemonHelpers';
 import { silphPanel } from '../silphTheme';
 import { PokemonAbilityList } from '../AbilityDetails';
+import { CombatDamageBreakdown } from './CombatDamageBreakdown';
+import { conditionPenaltyText, type DamageDetails } from './combatLogView';
 import { type Battle, type BattleCondition, type Combatant, type Roll, statuses } from './battleModel';
 
 export const tacticalPanel = `${silphPanel} p-3 space-y-3`;
@@ -167,7 +169,7 @@ export function RollLine({ roll }: { roll: Roll }) {
     {roll.willFate && <span className="text-cyan-300">Destino forzato</span>}
     {Boolean(roll.accuracyPenalty) && <span className="text-amber-300">Bassa precisione −{roll.accuracyPenalty} successi</span>}
     {Boolean(roll.accuracyModifier) && <span className="text-cyan-300">Precisione {roll.accuracyModifier! > 0 ? '+' : ''}{roll.accuracyModifier} successi</span>}
-    {Boolean(roll.conditionPenalty) && <span className="text-amber-300">Condizioni −{roll.conditionPenalty} successi</span>}
+    {conditionPenaltyText(roll) && <span className="text-amber-300">{conditionPenaltyText(roll)}</span>}
     {roll.effectiveSuccesses != null && <strong className="text-cyan-200">{roll.effectiveSuccesses} successi effettivi</strong>}
     <span>Difficoltà {roll.difficulty}</span>
     {roll.passed != null && <strong className={roll.passed ? 'text-emerald-300' : 'text-rose-300'}>{roll.passed ? 'Riuscito' : 'Fallito'}</strong>}
@@ -184,7 +186,7 @@ export function BattleLog({ battle }: { battle: Battle }) {
         {event.note && <p className="break-words text-slate-300">{event.note}</p>}
         {event.roll && <RollLine roll={event.roll} />}
         {Boolean(event.details?.damageRoll) && <RollLine roll={event.details?.damageRoll as Roll} />}
-        {event.details && 'effect' in event.details && <p>Efficacia · {event.details.effect === null ? 'immune' : String(event.details.effect)}</p>}
+        {event.details && <CombatDamageBreakdown details={event.details as DamageDetails} />}
         {Boolean(event.details?.sealRoll) && <RollLine roll={event.details?.sealRoll as Roll} />}
         {Array.isArray(event.details?.roundEffects) && event.details.roundEffects.map((entry) => <p key={entry.key}>
           {entry.name} · PS {entry.applied.before} → {entry.applied.after}

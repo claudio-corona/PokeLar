@@ -63,7 +63,7 @@ function pokelar_battle_breaks_effects(array $pokemon): bool
     return pokelar_battle_has_ability($pokemon,'teravolt','turboblaze','piroturbina');
 }
 
-function pokelar_battle_attack_effect(array $move, array $target, array $attacker, ?string &$immunity, array $rules = [], bool $hostile = true): ?int
+function pokelar_battle_attack_effect(array $move, array $target, array $attacker, ?string &$immunity, array $rules = [], bool $hostile = true, ?array &$typeTrace = null): ?int
 {
     $breaker = $hostile && pokelar_battle_breaks_effects($attacker);
     if (pokelar_battle_closeout_mode($rules,'immunityBypass')==='all') return 0;
@@ -89,6 +89,7 @@ function pokelar_battle_attack_effect(array $move, array $target, array $attacke
     $ignoreChartImmunities = pokelar_item_held_bonus($target,'removeTypeImmunities',$move,$rules)>0;
     $modifier = pokelar_type_modifier((string) ($move['type'] ?? ''),$types,
         $target['battleProfile']['typeOverrides'] ?? [],true,$ignoreChartImmunities);
+    if ($typeTrace !== null) $typeTrace = pokelar_battle_log_type_trace((string)($move['type'] ?? ''),$types,$target['battleProfile']['typeOverrides'] ?? [],$ignoreChartImmunities,$modifier);
     foreach(pokelar_battle_mechanics($rules,'ongoingDamage') as $timed) if($modifier!==null && !empty($timed['directTypeRule'])) {
         foreach($timed['directTypeRule']['types'] as $targetType) if(pokelar_battle_has_type($target,$targetType)) {$modifier=1;break;}
     }
@@ -1267,7 +1268,7 @@ function pokelar_battle_weight_ability_dice(array $rules, array $attacker, array
     return min(4,(int) floor(max(0,$relative ? $weights[0]-$weights[1] : $weights[0])/50));
 }
 
-function pokelar_battle_damage_base(array $state, array $move, array $rules, array $attacker): ?int
+function pokelar_battle_damage_base(array $state, array $move, array $rules, array $attacker, ?array &$baseTrace = null): ?int
 {
     if (!empty($rules['heldPowerNeedsMaster'])) return null;
     $formula = $move['damageFormula'] ?? null;
@@ -1292,6 +1293,7 @@ function pokelar_battle_damage_base(array $state, array $move, array $rules, arr
         }
     }
     if ($base!==null && !str_contains(pokelar_slug((string)$formula),'potenza') && !str_contains(pokelar_slug((string)$formula),'power')) $base+=($rules['heldPowerDelta'] ?? 0);
+    if ($baseTrace !== null) $baseTrace = pokelar_battle_log_simple_base($formula,$attacker,$power,$base);
     return $base;
 }
 

@@ -297,7 +297,7 @@ function pokelar_battle_mechanic_condition(array $when, array $state, array $use
     return true;
 }
 
-function pokelar_battle_mechanic_damage_dice(array $rules, array $state, array $user, array $target): array
+function pokelar_battle_mechanic_damage_dice(array $rules, array $state, array $user, array $target, ?array &$mechanicTrace = null): array
 {
     $dice = [];
     foreach (pokelar_battle_mechanics($rules) as $rule) {
@@ -337,6 +337,7 @@ function pokelar_battle_mechanic_damage_dice(array $rules, array $state, array $
             };
             $amount = min((int)($rule['maxMagnitude'] ?? 0), $value * abs((int)($rule['amountPerUnit'] ?? 0))) * ((int)($rule['amountPerUnit'] ?? 0) < 0 ? -1 : 1);
             $dice['Meccanica mossa'] = ($dice['Meccanica mossa'] ?? 0) + $amount;
+            if ($mechanicTrace !== null && ($line=pokelar_battle_log_scaled_detail($source,$amount))!==null) $mechanicTrace[]=$line;
         }
     }
     return $dice;

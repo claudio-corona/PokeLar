@@ -3,7 +3,7 @@ import { ApiError, apiRequest } from '../../services/apiClient';
 import { useEffect, useRef, useState } from 'react';
 
 export type Roll = { mode: 'digital' | 'physical' | 'successes'; pool: number; difficulty: number; automatic: number; faces: number[];
-  successes?: number; heldBonusSource?: string; effectiveSuccesses?: number; visibilityPenalty?: number; formula: string; passed?: boolean; beforeDefense?: number; painPenalty?: number; conditionPenalty?: number; accuracyPenalty?: number; accuracyModifier?: number;
+  successes?: number; heldBonusSource?: string; effectiveSuccesses?: number; visibilityPenalty?: number; formula: string; passed?: boolean; beforeDefense?: number; painPenalty?: number; conditionPenalty?: number; conditionPenaltyLabel?: string; accuracyPenalty?: number; accuracyModifier?: number;
   luckyRerollFace?: number; willRerollFace?: number; willReroll?: { from: number; to: number }; willFate?: boolean; chanceDie?: boolean };
 export type BattleWill = { current: number; max: number; pain: number; painIgnored: number; spentLast: boolean; able: boolean;
   roundMode: 'reroll' | 'fate' | null };

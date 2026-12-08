@@ -140,6 +140,7 @@ function pokelar_battle_combat_roll(array $input, array $state, ?array $particip
         $roll['visibilityPenalty']=($roll['visibilityPenalty'] ?? 0)+1;
     }
     $roll['conditionPenalty'] = pokelar_battle_confusion_penalty($state,$participant['key'],$vitals);
+    if ($roll['conditionPenalty'] > 0) $roll['conditionPenaltyLabel'] = 'Confusione';
     if ($roll['mode'] === 'successes') {
         $roll['passed'] = pokelar_battle_effective_successes($roll) >= $roll['difficulty'];
         return $roll;

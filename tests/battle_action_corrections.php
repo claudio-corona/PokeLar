@@ -282,3 +282,30 @@ expect((int)$pdo->query('SELECT hp_current FROM trainers WHERE id=2')->fetchColu
 expect((int)$pdo->query('SELECT hp_current FROM trainer_pokemon WHERE id=22')->fetchColumn()===$beforePokemon,'No Pokemon HP write');
 expect(empty($s['conditions']['human']),'Q3 no human condition persistence');
 echo "PASS R01.4b B10/B12/B13 and Q3 ordinary human target isolation\n";
+
+
+// COM31/35: independent transcription of the Corebook chart, not derived
+// from the production chart. Exhaustive mono and two-type combinations.
+$manual=json_decode(file_get_contents(__DIR__.'/manual-type-chart.json'),true,512,JSON_THROW_ON_ERROR);
+$types=array_keys($manual);
+expect(count($types)===18,'18 defensive types');
+$checks=0;
+foreach($types as $attack)foreach($types as $first)foreach(['',...$types] as $second){
+    $expected=0;
+    foreach(array_unique(array_filter([$first,$second])) as $type){
+        if(in_array($attack,$manual[$type]['immune'],true)){$expected=null;break;}
+        $expected+=(int)in_array($attack,$manual[$type]['weak'],true)-(int)in_array($attack,$manual[$type]['resist'],true);
+    }
+    expect(pokelar_type_modifier($attack,$first.'/'.$second)===$expected,'COM35 '.$attack.' vs '.$first.'/'.$second);$checks++;
+}
+foreach([null,-2,-1,0,1,2] as $effect)foreach(range(0,8) as $success)foreach(range(0,3) as $penalty){
+    $n=max(0,$success-$penalty);
+    $expected=$effect===null?0:($n===0?max(0,1+min(0,$effect)):max(0,$n+$effect));
+    expect(pokelar_battle_damage_on_hit(['successes'=>$success,'conditionPenalty'=>$penalty],$effect)===$expected,'COM31 minimum precedes resistance');
+}
+expect(pokelar_battle_damage_on_hit(['successes'=>2,'conditionPenalty'=>1],pokelar_type_modifier('fighting','bug/flying'))===0,'Scyther case');
+$trace=pokelar_battle_log_type_trace('fighting','bug/flying',[],false,-2);
+$snap=pokelar_battle_log_type_snapshot($trace,-2,false,null);
+expect(array_column($snap['contributions'],'modifier')===[-1,-1],'COM34 actual dual resistance snapshot');
+expect(!isset(pokelar_battle_log_type_snapshot($trace,1,true,null)['contributions']),'Master override no misleading contributions');
+echo "PASS COM31/35 chart ".$checks." combinations, minimum and snapshot\n";
