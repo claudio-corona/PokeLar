@@ -744,9 +744,9 @@
           "provider": "The Spriters Resource",
           "pageUrl": "https://www.spriters-resource.com/game_boy_advance/pokemonfireredleafgreen/asset/3775/",
           "entryTitle": "Saffron City",
-          "kind": "sheet_search_candidate",
+          "kind": "variant_search_lead",
           "reportedSize": null,
-          "evidence": "named asset page indexed; individual room not inspected",
+          "evidence": "Main-city source only; alternate layout not identified.",
           "downloaded": false
         }
       ],
@@ -4165,13 +4165,10 @@
           "provider": "VGMaps",
           "pageUrl": "https://vgmaps.de/maps/gba/pokemon-firered-and-leafgreen-versions",
           "dimensionEvidenceUrl": "https://www.vgmaps.com/Atlas/GBA/index.htm",
-          "entryTitle": "Victory Road B1F",
-          "reportedSize": [
-            400,
-            352
-          ],
-          "kind": "reference_only",
-          "evidence": "listed in both atlas indexes",
+          "entryTitle": "Victory Road",
+          "reportedSize": null,
+          "kind": "group_reference_only",
+          "evidence": "atlas floors use inconsistent labels; individual floor association not established",
           "downloaded": false
         },
         {
@@ -4208,13 +4205,10 @@
           "provider": "VGMaps",
           "pageUrl": "https://vgmaps.de/maps/gba/pokemon-firered-and-leafgreen-versions",
           "dimensionEvidenceUrl": "https://www.vgmaps.com/Atlas/GBA/index.htm",
-          "entryTitle": "Victory Road 1F",
-          "reportedSize": [
-            816,
-            352
-          ],
-          "kind": "reference_only",
-          "evidence": "listed in both atlas indexes",
+          "entryTitle": "Victory Road",
+          "reportedSize": null,
+          "kind": "group_reference_only",
+          "evidence": "atlas floors use inconsistent labels; individual floor association not established",
           "downloaded": false
         },
         {
@@ -4251,13 +4245,10 @@
           "provider": "VGMaps",
           "pageUrl": "https://vgmaps.de/maps/gba/pokemon-firered-and-leafgreen-versions",
           "dimensionEvidenceUrl": "https://www.vgmaps.com/Atlas/GBA/index.htm",
-          "entryTitle": "Victory Road 2F",
-          "reportedSize": [
-            720,
-            368
-          ],
-          "kind": "reference_only",
-          "evidence": "listed in both atlas indexes",
+          "entryTitle": "Victory Road",
+          "reportedSize": null,
+          "kind": "group_reference_only",
+          "evidence": "atlas floors use inconsistent labels; individual floor association not established",
           "downloaded": false
         },
         {
