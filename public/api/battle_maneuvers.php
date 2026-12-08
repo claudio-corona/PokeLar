@@ -95,6 +95,13 @@ function pokelar_battle_maneuver_resolve(PDO $pdo, array &$state, array $source,
     $key = $source['key'];
     $targetKey = $pending['targets'][0] ?? '';
     $target = $state['participants'][$targetKey] ?? [];
+    // Resolve against the same campaign hour and pre-initiative phase as the declaration.
+    if ($kind==='stabilize-an-ally' && $pending['maneuverHour']!==pokelar_battle_campaign_hour($pdo)) {
+        throw new DomainException('Ora di campagna cambiata: annulla e ripresenta Stabilizzare.');
+    }
+    if ($kind==='ambush' && array_filter($state['participants'],static fn(array $p):bool=>isset($p['initiative']))) {
+        throw new DomainException('L’iniziativa è già stata registrata: annulla Imboscata.');
+    }
     $successes = pokelar_battle_effective_successes($pending['roll']);
     $passed = $entry['decision']==='confirm' && $pending['roll']['passed'];
     if ($passed && $kind!=='flee') {
