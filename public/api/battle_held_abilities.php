@@ -335,7 +335,7 @@ function pokelar_battle_add_gluttony_berry(PDO $pdo, array &$state, array $parti
 // Pokemon row is locked. The initial owner read is only a plan: validate it
 // against the current locking read, and roll back rather than acquiring a
 // previously unknown owner after a child row.
-function pokelar_battle_lock_closeout_owners(PDO $pdo,array $state): void
+function pokelar_battle_lock_closeout_owners(PDO $pdo,array $state,?string $scope=null): void
 {
     if (!$pdo->inTransaction()) return; // Runtime encounter handlers own the transaction.
     $pokemonIds = [];
@@ -374,19 +374,19 @@ function pokelar_battle_lock_closeout_owners(PDO $pdo,array $state): void
         foreach ($state[$queue] ?? [] as $ball) $add($trainerIds,$ball['trainer_id'] ?? null);
     }
     sort($pokemonIds,SORT_NUMERIC);
-    $read = $pdo->prepare('SELECT trainer_id FROM trainer_pokemon WHERE id=?');
+    $read = $pdo->prepare('SELECT trainer_id FROM trainer_pokemon WHERE id=?'.($scope!==null?' AND campaign_id=?':''));
     $planned = [];
     foreach ($pokemonIds as $id) {
-        $read->execute([$id]);
+        $read->execute([$id,...($scope!==null?[$scope]:[])]);
         $row = $read->fetch(PDO::FETCH_ASSOC);
         $planned[$id] = $row === false ? false : ($row['trainer_id'] === null ? null : (int)$row['trainer_id']);
         if ($row !== false) $add($trainerIds,$row['trainer_id']);
     }
     sort($trainerIds,SORT_NUMERIC);
-    foreach ($trainerIds as $id) pokelar_lock_trainer_inventory($pdo,$id);
-    $locked = $pdo->prepare('SELECT trainer_id FROM trainer_pokemon WHERE id=? FOR UPDATE');
+    foreach ($trainerIds as $id) pokelar_lock_trainer_inventory($pdo,$id,$scope);
+    $locked = $pdo->prepare('SELECT trainer_id FROM trainer_pokemon WHERE id=?'.($scope!==null?' AND campaign_id=?':'').' FOR UPDATE');
     foreach ($pokemonIds as $id) {
-        $locked->execute([$id]);
+        $locked->execute([$id,...($scope!==null?[$scope]:[])]);
         $row = $locked->fetch(PDO::FETCH_ASSOC);
         $current = $row === false ? false : ($row['trainer_id'] === null ? null : (int)$row['trainer_id']);
         if ($current !== $planned[$id]) throw new DomainException('La squadra è cambiata durante l’operazione. Aggiorna il combattimento.',409);

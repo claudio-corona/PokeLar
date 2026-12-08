@@ -135,7 +135,7 @@ function pokelar_battle_charge_on_hit(PDO $pdo,array &$state,array $attacker,arr
     return [];
 }
 
-function pokelar_battle_timing_cleanup(PDO $pdo,array &$state): void
+function pokelar_battle_timing_cleanup(PDO $pdo,array &$state,?string $scope=null): void
 {
     pokelar_battle_field_cleanup($pdo,$state);
     if (!empty($state['sceneEnded'])) unset($state['batonLocks'],$state['pursuitMarks'],$state['pursuitEvents'],$state['itemEmbargo'],$state['itemHistory'],$state['recycleUses'],$state['teaActions']);
@@ -147,7 +147,7 @@ function pokelar_battle_timing_cleanup(PDO $pdo,array &$state): void
         $state['catalogMoveRounds'],$state['catalogDelayedConditions'],$state['firstPokemonRound']);
     foreach($state['participants'] as $key=>$participant) {
         $card=!empty($participant['pokemonId']) ? pokelar_battle_card($pdo,$state,$participant['pokemonId']) : null;
-        if($ended || empty($participant['active']) || (empty($participant['pokemonId']) ? (pokelar_battle_vitals($pdo,$participant,false,$state)['hpCurrent'] ?? 0) : ($card['hpCurrent'] ?? 0))<=0) {
+        if($ended || empty($participant['active']) || (empty($participant['pokemonId']) ? (pokelar_battle_vitals($pdo,$participant,false,$state,$scope)['hpCurrent'] ?? 0) : ($card['hpCurrent'] ?? 0))<=0) {
             $inactive[$key]=true;
             unset($state['combatEffects'][$key]['charge'],$state['combatEffects'][$key]['ongoingDamage'],$state['catalogDelayedConditions'][$key]);
         }

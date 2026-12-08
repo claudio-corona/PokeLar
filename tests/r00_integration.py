@@ -858,8 +858,8 @@ def run(tmp, stack):
     sql(f"""UPDATE trainer_pokemon SET species_id=90001,dex_number='#9001',name='A battle subject',hp_current=1 WHERE id=151;
         INSERT INTO trainer_pokemon(id,trainer_id,name,species_id,campaign_id) VALUES(153,NULL,'A capturable',90001,'master'),(154,NULL,'B wild',90001,'{b}');
         INSERT INTO items(id,slug,name,category,scope_kind,scope_namespace,campaign_id,is_custom) VALUES
-        (153,'a-fixture-ball','A Ball','Pokéballs','campaign','C:master','master',1),
-        (154,'b-fixture-ball','B Ball','Pokéballs','campaign','C:{b}','{b}',1);
+        (153,'a-fixture-ball','A Ball','poke-ball','campaign','C:master','master',1),
+        (154,'b-fixture-ball','B Ball','poke-ball','campaign','C:{b}','{b}',1);
         UPDATE battle_encounters SET state_json=JSON_SET(state_json,'$.moduleGrants',JSON_OBJECT('1',JSON_ARRAY('DEX')),'$.registerDex',TRUE) WHERE id={aid};""")
     req('/admin/trainers/1/modules',{'installedSlots':['DEX',None,None],'installableModuleIds':['DEX'],'dexLevel':1},actor='master',method='PUT',extra_headers=headers)
     target=next(k for k,m in json.loads(sql(f'SELECT state_json FROM battle_encounters WHERE id={aid}'))['participants'].items() if m.get('pokemonId')==151)
@@ -881,6 +881,47 @@ def run(tmp, stack):
     assert sql('SELECT COUNT(*) FROM trainer_pokemon WHERE id=154 AND trainer_id IS NULL')=='1'
     req('/battle/capture',capture,actor='master',status=409,extra_headers=headers)
     print('CAM-D7-D2a: battle DEX level and grant, local scan history, manual capture scope, Pokeball ACL and open encounter guard PASS',flush=True)
+    # D2b: actual lifecycle through the shared engine, without fixture-started
+    # combat states. Trainer-only scenes until Pokemon hooks are converted.
+    sql(f"UPDATE battle_encounters SET status='ended' WHERE id IN ({aid},{bid}); UPDATE trainers SET hp_current=2,will_current=1 WHERE id IN (1,2)")
+    a2=req('/battle',{'name':'A trainer encounter'},actor='master',status=201,extra_headers=headers)[1]['id']
+    b2=req('/battle',{'name':'B trainer encounter'},actor='master-b',status=201,extra_headers=bheaders)[1]['id']
+    command(a2,'add','live-trainer-a',sourceId=1,kind='trainer',team='A',visible=True)
+    command(b2,'add','live-trainer-b',actor='master-b',h=bheaders,sourceId=2,kind='trainer',team='B',visible=True)
+    ak=req('/battle/'+str(a2),actor='master',extra_headers=headers)[1]['battle']['state']['participants'][0]['key']
+    bk=req('/battle/'+str(b2),actor='master-b',extra_headers=bheaders)[1]['battle']['state']['participants'][0]['key']
+    command(a2,'participant','init-a',key=ak,initiative=5)
+    command(b2,'participant','init-b',actor='master-b',h=bheaders,key=bk,initiative=4)
+    command(a2,'reorder','order-a',keys=[ak])
+    command(a2,'start','start-a')
+    command(b2,'start','start-b',actor='master-b',h=bheaders)
+    assert req('/battle/me',extra_headers=headers)[1]['battle']['status']=='active'
+    bb=req('/battle/me',actor='other',extra_headers=bheaders)[1]['battle']
+    assert bb['status']=='active' and bb['state']['activeKey']==bk
+    busy=req('/battle',{'name':'A busy encounter'},actor='master',status=201,extra_headers=headers)[1]['id']
+    command(busy,'add','busy-add',sourceId=1,kind='trainer',team='A')
+    command(busy,'start','busy-start',status=409)
+    command(a2,'advance_turn','turn-a')
+    command(a2,'next','round-a')
+    assert req('/battle/me',extra_headers=headers)[1]['battle']['state']['round']==2
+    assert req('/battle/me',actor='other',extra_headers=bheaders)[1]['battle']==bb
+    command(a2,'spend_will','will-a',actor='player',key=ak,purpose='reroll')
+    assert sql('SELECT will_current FROM trainers WHERE id=1')=='0' and sql('SELECT will_current FROM trainers WHERE id=2')=='1'
+    assert command(a2,'spend_will','will-a',actor='player',key=ak,purpose='reroll')['duplicate']
+    command(a2,'participant','foreign-vitals',actor='player',key=ak,hpDelta=-1,status=403)
+    command(a2,'pause','pause-a',allowNormal=True)
+    assert req('/battle/me',extra_headers=headers)[1]['battle']['state']['allowNormal']
+    command(a2,'resume','resume-a')
+    command(a2,'end','end-a',outcome='Fixture outcome',endScene=False)
+    assert sql('SELECT hp_current FROM trainers WHERE id=1')=='2'
+    command(a2,'close_scene','close-a')
+    assert sql('SELECT hp_current FROM trainers WHERE id=1')=='0' and sql('SELECT hp_current FROM trainers WHERE id=2')=='2'
+    end=req('/battle/'+str(a2),actor='master',extra_headers=headers)[1]['battle']
+    assert end['status']=='ended' and end['state']['sceneEnded']
+    assert req('/battle/me',actor='other',extra_headers=bheaders)[1]['battle']==bb
+    req('/battle/'+str(a2),actor='master-b',method='DELETE',status=404,extra_headers=bheaders)
+    req('/battle/'+str(a2),actor='master',method='DELETE',extra_headers=headers)
+    print('CAM-D7-D2b: shared trainer-only lifecycle, simultaneous campaigns, busy guard, round/turn, Will replay, pause/resume/end/close scene PASS',flush=True)
     req('/com/messages',{'recipientTrainerId':2,'message':'fixture'},status=400,extra_headers=headers)
     sql("UPDATE campaign_memberships SET status='revoked',revision=revision+1 WHERE campaign_id='master' AND campaign_role='trainer'")
     req('/auth/me',status=404,extra_headers=headers)

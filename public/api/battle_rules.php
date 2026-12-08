@@ -421,10 +421,10 @@ function pokelar_battle_apply_status(PDO $pdo, array &$state, string $key, array
     return $applied;
 }
 
-function pokelar_battle_end_round_effects(PDO $pdo, array &$state, ?callable $ongoingRoller = null): array
+function pokelar_battle_end_round_effects(PDO $pdo, array &$state, ?callable $ongoingRoller = null,?string $scope=null): array
 {
     $results = [];
-    pokelar_battle_timing_cleanup($pdo,$state);
+    pokelar_battle_timing_cleanup($pdo,$state,$scope);
     $badDreams = pokelar_battle_field_has_ability($pdo,$state,'bad-dreams','sogniamari');
     foreach ($state['participants'] as $key => $participant) {
         if (empty($participant['active']) || empty($participant['pokemonId'])) continue;
@@ -703,15 +703,15 @@ function pokelar_battle_snapshot_final(PDO $pdo, array &$state): void
     unset($member);
 }
 
-function pokelar_battle_end_scene_will(PDO $pdo, array $state): array
+function pokelar_battle_end_scene_will(PDO $pdo, array $state,?string $scope=null): array
 {
     $knockedOut = [];
     foreach ($state['participants'] as $participant) {
         if (empty($state['will'][$participant['key']]['spentLast'])) continue;
-        $vitals = pokelar_battle_vitals($pdo,$participant,true,$state);
+        $vitals = pokelar_battle_vitals($pdo,$participant,true,$state,$scope);
         if (!$vitals || $vitals['hpCurrent'] <= 0 || $vitals['willCurrent'] > 0) continue;
         $table = $participant['pokemonId'] ? 'trainer_pokemon' : 'trainers';
-        $pdo->prepare("UPDATE {$table} SET hp_current=0 WHERE id=?")->execute([$participant['sourceId']]);
+        $pdo->prepare("UPDATE {$table} SET hp_current=0 WHERE id=?".($scope!==null?' AND campaign_id=?':''))->execute([$participant['sourceId'],...($scope!==null?[$scope]:[])]);
         $knockedOut[] = $participant['name'];
     }
     return $knockedOut;
