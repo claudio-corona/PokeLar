@@ -36,6 +36,10 @@ function pokelar_cam_location_service(PDO $pdo,array $ctx,array $actor,string $m
     if(!$pdo->inTransaction()||$ctx['role']!=='master')throw new LogicException('Master location context required');
     $scope=$ctx['campaignId'];
     if($method==='GET')return [200,['ok'=>true,'locations'=>pokelar_cam_http_locations($pdo,$ctx,true)]];
+    if(pokelar_table_exists($pdo,'location_runtime')){
+        $q=$pdo->prepare('SELECT 1 FROM location_runtime WHERE campaign_id=?');$q->execute([$scope]);
+        if($q->fetchColumn()!==false)throw new DomainException('Archivio Luoghi R03 attivo: operazioni legacy sospese fino al raccordo L6.',409);
+    }
     $log=static fn($action,$table,$id,$details=[])=>pokelar_log_operation($pdo,$actor,$action,$table,(string)$id,$details,true,$scope);
     if($route==='/admin/locations'||preg_match('~^/admin/locations/([1-9][0-9]*)$~D',$route,$m)){
         $id=isset($m[1])?pokelar_cam_location_id($m[1]):null;

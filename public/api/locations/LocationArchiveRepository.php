@@ -8,7 +8,7 @@ namespace Pokelar\Locations;
 final class LocationArchiveRepository {
     private const TABLE=['location'=>'locations','map'=>'location_maps','area'=>'location_map_areas','poi'=>'location_pois','link'=>'location_links'];
     private \Closure $inspectAsset;
-    public function __construct(private WriteDatabase $db,private string $scope,callable $inspectAsset){if($scope==='')throw new \LogicException('CAM scope required');$this->inspectAsset=\Closure::fromCallable($inspectAsset);}
+    public function __construct(private WriteDatabase $db,private string $scope,callable $inspectAsset,private bool $readOnly=false){if($scope==='')throw new \LogicException('CAM scope required');$this->inspectAsset=\Closure::fromCallable($inspectAsset);}
     private function table(string $kind):string{return self::TABLE[$kind]??throw new \InvalidArgumentException('INVALID_RESOURCE');}
     private function exists(string $table,int $id):bool{return (bool)$this->db->rows('SELECT id FROM '.$table.' WHERE campaign_id=? AND id=?',[$this->scope,$id]);}
     private function referenced(string $table,string $field,int $id):bool{return (bool)$this->db->rows($table==='location_loot'?'SELECT ll.id FROM location_loot ll JOIN locations l ON l.id=ll.location_id WHERE l.campaign_id=? AND ll.'.$field.'=? LIMIT 1':'SELECT id FROM '.$table.' WHERE campaign_id=? AND '.$field.'=? LIMIT 1',[$this->scope,$id]);}
@@ -75,6 +75,7 @@ final class LocationArchiveRepository {
     public function list(string $kind,?int $scope=null):array{return $this->db->atomic(function()use($kind,$scope){$r=$this->db->rows('SELECT revision FROM location_runtime WHERE campaign_id=?',[$this->scope])[0]??null;if(!$r)throw new ApiProblem(503,'RUNTIME_NOT_READY');$field=match($kind){'map','poi'=>'location_id','area'=>'map_id',default=>null};if($scope!==null){ArchiveInput::id($scope);if($field===null)throw new \InvalidArgumentException('INVALID_SCOPE');}return ['revision'=>(int)$r['revision'],'items'=>$this->db->rows('SELECT * FROM '.$this->table($kind).' WHERE campaign_id=?'.($scope===null?'':' AND '.$field.'=?').' ORDER BY id',$scope===null?[$this->scope]:[$this->scope,$scope])];});}
     public function detail(string $kind,int $id):array{ArchiveInput::id($id);return $this->db->atomic(function()use($kind,$id){$r=$this->db->rows('SELECT revision FROM location_runtime WHERE campaign_id=?',[$this->scope])[0]??null;if(!$r)throw new ApiProblem(503,'RUNTIME_NOT_READY');$item=$this->db->rows('SELECT * FROM '.$this->table($kind).' WHERE campaign_id=? AND id=?',[$this->scope,$id])[0]??null;if(!$item)throw new ApiProblem(404,'NOT_FOUND');return ['revision'=>(int)$r['revision'],'item'=>$item];});}
     public function save(string $kind,?int $id,array $body,int $expected,bool $patch=false):array{
+        if($this->readOnly)throw new ApiProblem(403,'READ_ONLY_OR_INACTIVE');
         $row=$patch?null:ArchiveInput::parse($kind,$body);$table=$this->table($kind);
         if($id!==null)ArchiveInput::id($id);if($patch&&$id===null)throw new \InvalidArgumentException('INVALID_PATCH');
         return $this->db->atomic(function()use($kind,$table,$id,$row,$body,$expected,$patch){
@@ -99,6 +100,7 @@ final class LocationArchiveRepository {
         });
     }
     public function delete(string $kind,int $id,int $expected):array{
+        if($this->readOnly)throw new ApiProblem(403,'READ_ONLY_OR_INACTIVE');
         $table=$this->table($kind);ArchiveInput::id($id);
         return $this->db->atomic(function()use($kind,$id,$table,$expected){
             $this->revision($expected);if(!$this->exists($table,$id))throw new ApiProblem(404,'NOT_FOUND');

@@ -10,6 +10,7 @@ require_once __DIR__.'/campaign_modules.php';
 require_once __DIR__.'/campaign_battle.php';
 require_once __DIR__.'/campaign_admin.php';
 require_once __DIR__.'/campaign_locations.php';
+require_once __DIR__.'/locations/archive_http.php';
 require_once __DIR__.'/campaign_master.php';
 // Cross-campaign model copying removed from the current product scope.
 
@@ -233,6 +234,17 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
             ['id'=>$ctx['userId'],'email'=>$claims['email'],'role'=>$ctx['role']],$method,$route,$body));}
         catch(DomainException $e){pokelar_json(in_array($e->getCode(),[400,403,404,409,422],true)?$e->getCode():422,['ok'=>false,'error'=>$e->getMessage()]);}
         pokelar_json($status,$r);
+    }
+    // R03 archive is available only in the existing authenticated private
+    // CAM preview. No player endpoint or live deployment gate is enabled.
+    if($route==='/admin/location-editor'&&in_array($method,['GET','POST'],true)){
+        $body=$method==='POST'?pokelar_read_json_body():[];
+        header('Cache-Control: private, no-store');header('Vary: Authorization');
+        try{$result=pokelar_cam_http_read($pdo,$claims,$method==='GET'?'master_read':'master_write',fn($ctx)=>pokelar_location_archive_http($pdo,$cfg,$ctx,$method,$body));}
+        catch(\Pokelar\Locations\ApiProblem $e){pokelar_json($e->http,['ok'=>false,'code'=>$e->problem,'error'=>'Operazione archivio non disponibile: '.$e->problem]);}
+        catch(InvalidArgumentException $e){pokelar_json(422,['ok'=>false,'code'=>'INVALID_INPUT','error'=>'Dati luogo o geometria non validi.']);}
+        catch(PDOException $e){if(str_starts_with((string)$e->getCode(),'23'))pokelar_json(409,['ok'=>false,'code'=>'REFERENCED_RESOURCE','error'=>'Risorsa referenziata o conflitto.']);throw $e;}
+        pokelar_json(200,$result);
     }
     if($cap=pokelar_cam_location_match($method,$route)){
         $body=in_array($method,['POST','PUT','PATCH'],true)?pokelar_read_json_body():[];
