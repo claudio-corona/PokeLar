@@ -10,6 +10,7 @@ require_once __DIR__.'/campaign_modules.php';
 require_once __DIR__.'/campaign_battle.php';
 require_once __DIR__.'/campaign_admin.php';
 require_once __DIR__.'/campaign_locations.php';
+require_once __DIR__.'/campaign_master.php';
 
 // CAM-D3. The only public integration at this stage is a conservative legacy
 // safety gate. Scoped preview is private CLI-server HTTP, never a deployment
@@ -145,6 +146,13 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
         $campaigns=array_map(static fn($r)=>['campaignId'=>$r['id'],'name'=>$r['campaign_name'],
             'status'=>$r['status'],'lifecycleRevision'=>(string)$r['lifecycle_revision']],$rows);
         pokelar_json(200,['ok'=>true,'campaigns'=>$campaigns]);
+    }
+    if($cap=pokelar_cam_master_match($method,$route)){
+        $body=in_array($method,['POST','PUT'],true)?pokelar_read_json_body():[];
+        try{[$status,$r]=pokelar_cam_http_read($pdo,$claims,$cap,fn($ctx)=>pokelar_cam_master_service($pdo,$ctx,
+            ['id'=>$ctx['userId'],'email'=>$claims['email'],'role'=>$ctx['role']],$method,$route,$body));}
+        catch(DomainException $e){pokelar_json(in_array($e->getCode(),[400,403,404,409,422],true)?$e->getCode():422,['ok'=>false,'error'=>$e->getMessage()]);}
+        pokelar_json($status,$r);
     }
     if($cap=pokelar_cam_location_match($method,$route)){
         $body=in_array($method,['POST','PUT','PATCH'],true)?pokelar_read_json_body():[];

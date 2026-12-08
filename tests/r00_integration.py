@@ -1079,6 +1079,39 @@ def run(tmp, stack):
     assert req('/trainers/me',extra_headers=headers)[1]['trainer']['trainerStatus']['porygonInsideIds']==[]
     assert 'db-pkmn-181' not in sql("SELECT COALESCE(porygon_state_json,'[]') FROM trainers WHERE id=1")
     print('CAM-D7-A6: local Porygon hosting, roster cleanup, vital sync, explicit stock adjustments, snapshot and dose guards PASS',flush=True)
+    # D7-E3: dashboard/logs and local item model writes.
+    sql(f"""INSERT INTO operation_logs(action,entity_type,scope_kind,campaign_id,details_json) VALUES
+        ('fixture-a-dashboard','fixture','campaign','master','A AUDIT'),
+        ('fixture-b-dashboard','fixture','campaign','{b}','B PRIVATE AUDIT'),
+        ('fixture-global-dashboard','fixture','global',NULL,'GLOBAL PRIVATE AUDIT'),
+        ('fixture-q-dashboard','fixture','quarantine',NULL,'QUARANTINE PRIVATE AUDIT');""")
+    da=req('/admin/dashboard',actor='master',extra_headers=headers)[1]
+    db=req('/admin/dashboard',actor='master-b',extra_headers=bheaders)[1]
+    assert da['counts']['trainersTotal']==int(sql("SELECT COUNT(*) FROM trainers WHERE campaign_id='master'"))
+    assert db['counts']['trainersTotal']==int(sql(f"SELECT COUNT(*) FROM trainers WHERE campaign_id='{b}'"))
+    assert 'A AUDIT' in json.dumps(da) and 'B PRIVATE AUDIT' not in json.dumps(da)
+    assert 'B PRIVATE AUDIT' in json.dumps(db) and 'A AUDIT' not in json.dumps(db)
+    logs=req('/admin/logs',actor='master',extra_headers=headers)[1]['logs']
+    assert 'A AUDIT' in json.dumps(logs) and 'PRIVATE AUDIT' not in json.dumps(logs)
+    req('/admin/dashboard',status=403,extra_headers=headers)
+    req('/admin/logs',actor='platform',status=404,extra_headers=headers)
+    item={'name':'CAM model E3','id':'cam-model-e3','isCustom':True,'category':'Bacche'}
+    model=req('/admin/items',item,actor='master',extra_headers=headers)[1]['dbId']
+    assert sql(f"SELECT CONCAT(scope_kind,':',scope_namespace,':',is_custom) FROM items WHERE id={model}")=='campaign:C:master:1'
+    req('/admin/items',{**item,'dbId':model,'name':'B attempted edit'},actor='master-b',status=404,extra_headers=bheaders)
+    req('/admin/items',{**item,'dbId':1},actor='master',status=404,extra_headers=headers)
+    req('/admin/items',{**item,'id':'fixture-a'},actor='master',status=409,extra_headers=headers)
+    req('/admin/items',{**item,'id':'cam-model-official-attempt','isCustom':False},actor='master',status=403,extra_headers=headers)
+    req('/admin/items',{**item,'dbId':model,'name':'CAM model revised'},actor='master',extra_headers=headers)
+    assert sql(f'SELECT name FROM items WHERE id={model}')=='CAM model revised'
+    req('/admin/items/'+str(model),actor='master-b',method='DELETE',status=404,extra_headers=bheaders)
+    req('/admin/items/95',actor='master',method='DELETE',status=409,extra_headers=headers)
+    req('/admin/items/'+str(model),actor='master',method='DELETE',extra_headers=headers)
+    assert sql(f'SELECT COUNT(*) FROM items WHERE id={model}')=='0'
+    req('/admin/items',item,status=403,extra_headers=headers)
+    req('/warehouse/withdraw',{'itemName':'Fixture A'},status=503,extra_headers=headers)
+    req('/mensa/purchase',{'itemName':'Fixture A'},status=503,extra_headers=headers)
+    print('CAM-D7-E3: scoped dashboard, audit, local models and closed legacy distribution PASS',flush=True)
     req('/com/messages',{'recipientTrainerId':2,'message':'fixture'},status=400,extra_headers=headers)
     sql("UPDATE campaign_memberships SET status='revoked',revision=revision+1 WHERE campaign_id='master' AND campaign_role='trainer'")
     req('/auth/me',status=404,extra_headers=headers)
