@@ -393,3 +393,65 @@ expect(isset($s['combatEffects']['u']['maneuverCover']),'R01.6b covered ally tur
 pokelar_battle_cover_turn($s,'ally');
 expect(!isset($s['combatEffects']['u']['maneuverCover']),'R01.6b protector next turn removes protection');
 echo "PASS R01.6b Help Another cap and Cover an Ally duration\n";
+
+
+// R01.6c: Ambush must be resolved before initiatives, not merely declared.
+$s=fresh();
+$id=submit($s,'u','ambush',['a']);
+$setupEntry=[];
+refuses(function()use(&$s,&$setupEntry,$pdo){
+    pokelar_battle_configure_participant($pdo,$s,'draft',['initiative'=>9],'a',$s['participants']['a'],$setupEntry,true);
+},'Imboscata');
+expect(!isset($s['participants']['a']['initiative']),'R01.6c pending Ambush prevents initiative');
+$s['participants']['a']['initiative']=9;
+refuses(function()use(&$s,$id){
+    finish($s,$id,['opposition'=>['a'=>['mode'=>'successes','successes'=>0]]]);
+},'iniziativa è già stata registrata');
+unset($s['participants']['a']['initiative']);
+$event=finish($s,$id,['opposition'=>['a'=>['mode'=>'successes','successes'=>0]]]);
+expect($event['decision']==='confirm'&&!$event['countsAction']&&$s['ambush']===['source'=>'u','target'=>'a'],'R01.6c successful Ambush is free');
+$hit=submit($s,'u','move',['a'],'tackle');
+refuses(function()use(&$s,$hit){submit($s,'a','evade',[],null,['reactionTo'=>$hit]);},'Imboscata');
+stage($s,$hit);
+expect(!finish($s,$hit)['countsAction'],'R01.6c opening attack does not spend regular round action');
+refuses(function()use(&$s){submit($s,'u','move',['a'],'quick-attack');},'Imboscata');
+$s=fresh();
+$id=submit($s,'u','ambush',['a'],null,['roll'=>['mode'=>'successes','successes'=>2]]);
+$event=finish($s,$id,['opposition'=>['a'=>['mode'=>'successes','successes'=>2]]]);
+expect($event['decision']==='fail'&&!isset($s['ambush']),'R01.6c Ambush tie favors target');
+
+// Stabilize: a queued request cannot be charged to an earlier hour.
+// Use a direct resolution fixture so it works even when no campaign clock is configured.
+$s=fresh();
+$hour=pokelar_battle_campaign_hour($pdo);
+$pending=['kind'=>'stabilize-an-ally','targets'=>['ally'],'maneuverHour'=>($hour??0)+1,
+    'roll'=>['mode'=>'successes','successes'=>10,'difficulty'=>1,'automatic'=>0,'passed'=>true],'maneuverParent'=>null];
+refuses(function()use(&$s,$pdo,$pending){
+    pokelar_battle_maneuver_resolve($pdo,$s,$s['participants']['u'],$pending,[],['decision'=>'confirm','roll'=>$pending['roll']]);
+},'Ora di campagna cambiata');
+expect(!isset($s['combatEffects']['ally']['stabilized']),'R01.6c stale request does not stabilize');
+
+// Struggle is typeless regardless of a stale or forged manual effectiveness override.
+$s=fresh();
+$id=submit($s,'u','struggle',['a'],null,['struggleCategory'=>'Fisica','struggleSkill'=>'Lotta']);
+expect(!empty($s['pending'][$id]['move']['typelessManeuver']),'R01.6c Struggle remains a typeless maneuver');
+$damage=pokelar_battle_stage_move_roll($pdo,1,$s,['pendingId'=>$id,'targetKey'=>'a',
+    'effectOverride'=>'immune','roll'=>['mode'=>'successes','successes'=>1]],'roll_damage');
+expect($damage['details']['effect']===0,'R01.6c no immunity override on Struggle');
+finish($s,$id);
+$s['turnSequence']++;
+refuses(function()use(&$s){
+    submit($s,'u','struggle',['a'],null,['struggleCategory'=>'Speciale','struggleSkill'=>'Canalizzare']);
+},'già stata usata nel round');
+
+// Flee: opponents may abstain, ties stop flight, and multi-participant
+// withdrawal leaves other participants and the encounter in place.
+$s=fresh();
+$id=submit($s,'u','flee',[],null,['roll'=>['mode'=>'successes','successes'=>2]]);
+$event=finish($s,$id,['opposition'=>['a'=>['mode'=>'successes','successes'=>2],'b'=>'pass'],'fleeOutcome'=>'withdraw']);
+expect($event['decision']==='fail'&&$s['participants']['u']['active'],'R01.6c Flee tie prevents escape');
+$s=fresh();
+$id=submit($s,'u','flee');
+$event=finish($s,$id,['opposition'=>['a'=>'pass','b'=>'pass'],'fleeOutcome'=>'withdraw']);
+expect($event['decision']==='confirm'&&!$s['participants']['u']['active']&&$s['participants']['ally']['active']&&empty($event['details']['fleeEnd']),'R01.6c only fleeing participant withdraws');
+echo "PASS R01.6c Ambush order, stale stabilization, typeless Struggle and Flee opposition\n";
