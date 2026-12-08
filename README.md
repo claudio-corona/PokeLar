@@ -42,6 +42,8 @@ Il catalogo contiene una riga per ciascuna delle 253 mappe:
 - 82 mappe con una pista verso schede/raccolte, ma senza immagine singola identificata;
 - 1 variante specifica (SaffronCity_Connection) da trovare.
 
+Le 253 scene corrispondono a 180 layout originali, con 15 gruppi di layout condiviso (73 istanze aggiuntive). `layoutGroups` registra i riferimenti verificati a layoutId, file layout, dimensioni e mappe. Riutilizzare soltanto lo sfondo già revisionato, mai PNG, oggetti, eventi, modifiche dinamiche o Fog of War tra due scene.
+
 La compatibilità delle dimensioni dichiarate non prova ancora la compatibilità delle coordinate. Gli URL e i titoli derivano dagli indici pubblicati; non sono file binari scaricati né verificati visivamente. Il container non risolve il DNS degli archivi e il tentativo di download tramite browser del PNG/WEBP campione non è riuscito. Nessuna grafica viene pubblicata su GitHub: controllare i diritti e utilizzare solo copie autorizzate.
 
 Per il recupero sul proprio PC con connessione Internet (Python 3.10+):
