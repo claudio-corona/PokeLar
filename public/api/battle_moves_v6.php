@@ -12,6 +12,37 @@ const POKELAR_V6_ENVIRONMENTS = [
     'electric'=>['electric','Paralisi'],'grass'=>['grass','Sonno'],'fairy'=>['fairy','attraction'],'psychic'=>['psychic','Confusione'],
 ];
 
+// Natural context and actual terrain are different sources. Old terrain
+// checkboxes are retained for Master reconciliation, never activate a terrain.
+const POKELAR_V6_TERRAINS = ['electric','grass','fairy','psychic'];
+
+function pokelar_battle_v6_natural_ids(array $ids): array
+{
+    return array_values(array_intersect(array_diff(array_keys(POKELAR_V6_ENVIRONMENTS),POKELAR_V6_TERRAINS),array_filter($ids,'is_string')));
+}
+
+function pokelar_battle_v6_environment_view(array $state,bool $master): array
+{
+    $configured=$state['environment']['v6'] ?? [];
+    $natural=pokelar_battle_v6_natural_ids($configured);
+    $terrain=pokelar_battle_terrain_type($state);
+    if ($terrain!==null && !$master) {
+        // Do not fall back to an older public terrain behind a secret one.
+        foreach (array_reverse($state['effects'] ?? [],true) as $effect) {
+            if (($effect['kind'] ?? '')!=='Terreno') continue;
+            if (!empty($effect['secret'])) $terrain=null;
+            break;
+        }
+    }
+    $allowed=$natural;
+    if ($terrain!==null) $allowed[]=$terrain;
+    $result=['v6'=>$natural,'v6Night'=>!empty($state['environment']['v6Night']),
+        'allowedV6'=>$allowed,'activeTerrainV6'=>$terrain,'variantsV6'=>POKELAR_V6_ENVIRONMENTS];
+    if ($master) $result['legacyTerrainV6']=array_values(array_unique(array_merge(
+        $state['environment']['legacyTerrainV6'] ?? [],array_intersect($configured,POKELAR_V6_TERRAINS))));
+    return $result;
+}
+
 const POKELAR_V6_AILMENTS = ['burn','majorBurn','severeBurn','freeze','paralysis','poison','toxic','sleep'];
 
 function pokelar_battle_v6_move(array $rules): string
@@ -43,8 +74,7 @@ function pokelar_battle_v6_prepare(PDO $pdo, array $state, array $source, array 
     }
     if (in_array($slug,['secret-power','nature-s-power'],true)) {
         $environment=$body['environment'] ?? null;
-        $allowed=$state['environment']['v6'] ?? [];
-        if ($terrain=pokelar_battle_terrain_type($state)) $allowed[]=$terrain;
+        $allowed=pokelar_battle_v6_environment_view($state,$master)['allowedV6'];
         if (!is_string($environment) || !isset(POKELAR_V6_ENVIRONMENTS[$environment]) ||
             (!in_array($environment,$allowed,true) && !$master)) throw new DomainException('Scegli un ambiente o terreno disponibile confermato dal Master.');
         $move['v6Environment']=$environment;
