@@ -297,6 +297,19 @@
   "images": {
     "associations": 253,
     "materialized": 0,
-    "method": "local authorized source renderer"
+    "method": "existing published image candidates first; local acquisition and review",
+    "catalog": "data/image_catalog.json",
+    "catalogCounts": {
+      "dimension_match_pending_visual": 83,
+      "variant_specific_source_required": 1,
+      "crop_required": 4,
+      "alignment_required": 54,
+      "sheet_or_specific_source_required": 82,
+      "shared_layout_pending_visual": 29
+    },
+    "rendererFallback": "scripts/render_maps.py",
+    "assetStorage": "private-assets/maps",
+    "sourceStorage": "private-assets/source-images",
+    "requiresVisualAndGeometryReview": true
   }
 }
