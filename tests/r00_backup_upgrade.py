@@ -161,6 +161,8 @@ def run(tmp,stack):
     sp.run([php,str(ROOT/'tests/cam_foundation.php'),str(sock),FRESH],env=env,check=True)
     # CAM-C candidate: exercise mapping and one-time bootstrap exclusively on synthetic fresh fixture.
     sp.run([php,str(ROOT/'tests/cam_backfill.php'),str(sock),FRESH],env=env,check=True)
+    # CAM-D scoped identity/context and ACL primitives, not HTTP cutover.
+    sp.run([php,str(ROOT/'tests/cam_context.php'),str(sock),FRESH],env=env,check=True)
     # Backup the migrated database and media as a pair during quiescence.
     upgraded=dump(UPGRADE)
     (tmp/'upgraded.sql').write_bytes(upgraded)
