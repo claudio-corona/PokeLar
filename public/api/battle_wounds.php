@@ -71,7 +71,8 @@ function pokelar_record_potion_stabilization(PDO $pdo,int $pokemon,?int $hour,?a
 {
     $data = json_encode(['campaignHour'=>$hour,'treatment'=>$treatment,'untreatedLethal'=>$untreatedLethal],JSON_THROW_ON_ERROR);
     $pdo->prepare("UPDATE trainer_pokemon SET battle_profile_json=JSON_SET(
-        COALESCE(battle_profile_json,'{}'),'$.potionStabilization',JSON_EXTRACT(?,'
+        COALESCE(battle_profile_json,'{}'),'$.potionStabilization',JSON_EXTRACT(?,'$')) WHERE id=?".($scope!==null?' AND campaign_id=?':''))
+        ->execute([$data,$pokemon,...($scope!==null?[$scope]:[])]);
 }
 
 function pokelar_clear_potion_stabilization(PDO $pdo,int $pokemon,?string $scope=null): void
@@ -88,9 +89,7 @@ function pokelar_battle_form_restore_hp(PDO $pdo,array $previous,array $form): i
     return $previous['hpCurrent'] > 0
         ? max(1,$form['hpMax']-max(0,$previous['hpMax']-$previous['hpCurrent'])) : 0;
 }
-)) WHERE id=?".($scope!==null?' AND campaign_id=?':''))
-        ->execute([$data,$pokemon,...($scope!==null?[$scope]:[])]);
-}
+
 
 function pokelar_clear_potion_stabilization(PDO $pdo,int $pokemon): void
 {
