@@ -1,0 +1,51 @@
+import {useEffect,useState,useMemo} from 'react';
+import {CampaignSessionClient,type SessionState} from '../services/campaignSession';
+import {requestGsiAccessToken} from '../services/googleAuth';
+import {silphAction,silphSecondary} from './silphTheme';
+
+// Isolated preview shell. It deliberately never mounts legacy App, its
+// caches, polling or unconverted trainer bundle. No new design system.
+export default function CampaignPreview(){
+  const client=useMemo(()=>new CampaignSessionClient(),[]);
+  const [state,setState]=useState<SessionState>(client.snapshot());
+  const [busy,setBusy]=useState(false),[error,setError]=useState('');
+  const [peers,setPeers]=useState<{id:number;name:string}[]>([]);
+  useEffect(()=>client.subscribe(setState),[client]);
+  const id=state.selected?.campaignId,rev=state.selected?.revision;
+  useEffect(()=>{
+    let live=true;setPeers([]);
+    if(id)void client.scoped<{peers:{id:number;name:string}[]}>('/api/trainers/peers').then(v=>{if(live)setPeers(v.peers);}).catch(e=>{if(live)setError(String(e));});
+    return()=>{live=false;};
+  },[client,id,rev]);
+  useEffect(()=>{
+    if(!state.session)return;
+    const timer=window.setInterval(()=>{void client.refresh().catch(()=>{});},15000);
+    return()=>window.clearInterval(timer);
+  },[client,state.session?.account.id]);
+  const run=async(fn:()=>Promise<void>)=>{setBusy(true);setError('');try{await fn();}catch(e){setError(String(e));}finally{setBusy(false);}};
+  return <main className="min-h-screen bg-slate-950 text-slate-100 p-4 font-mono">
+    <section className="silph-container mx-auto max-w-xl space-y-3">
+      <h1 className="silph-titolo-container">PokéLar · Accesso campagna</h1>
+      <p className="text-xs text-slate-400">Collaudo privato · funzionalità di gioco non ancora attive.</p>
+      {error&&<p role="alert" className="text-sm text-rose-300">{error}</p>}
+      {!state.session?<button className={silphAction} disabled={busy} onClick={()=>void run(()=>client.login(async()=>(await requestGsiAccessToken({prompt:'select_account'})).accessToken))}>Accedi con Google</button>:<>
+        <p className="text-sm break-words">{state.session.account.displayName} · {state.session.account.email}</p>
+        <div className="flex flex-wrap gap-2">
+          <button className={silphSecondary} disabled={busy} onClick={()=>void run(()=>client.refresh())}>Aggiorna accessi</button>
+          <button className={silphSecondary} onClick={()=>{client.logout();setPeers([]);setError('');}}>Esci</button>
+        </div>
+        {state.session.platformRole==='admin'&&<div className="silph-container"><h2 className="silph-titolo-container">Admin piattaforma</h2><p className="text-xs">Console Admin in preparazione (CAM-E). Nessun accesso narrativo automatico.</p></div>}
+        {state.selected?<div className="silph-container space-y-2">
+          <h2 className="silph-titolo-container break-words">{state.selected.name}</h2>
+          <p className="text-sm">{state.selected.role==='master'?'Master':'Giocatore'} · {state.selected.status==='archived'?'Sola lettura':'Attiva'}</p>
+          {state.session.campaigns.length>1&&<button className="silph-tasto-menu" onClick={()=>{setPeers([]);setError('');client.select(null);}}>Cambia campagna</button>}
+          <h3 className="text-xs text-slate-400">Directory di campagna (anteprima)</h3>
+          <ul className="space-y-1">{peers.map(p=><li key={p.id} className="text-sm break-words">{p.name}</li>)}</ul>
+        </div>:state.session.campaigns.length===0?<p className="text-sm">Nessuna campagna accessibile. Contatta il Master per l'assegnazione.</p>:<div className="space-y-2">
+          <h2 className="silph-titolo-container">Seleziona campagna</h2>
+          {state.session.campaigns.map(m=><button key={m.campaignId} className="silph-tasto-menu w-full text-left break-words" onClick={()=>{setError('');client.select(m.campaignId);}}>{m.name} · {m.role==='master'?'Master':'Giocatore'}{m.status==='archived'?' · Sola lettura':''}</button>)}
+        </div>}
+      </>}
+    </section>
+  </main>;
+}

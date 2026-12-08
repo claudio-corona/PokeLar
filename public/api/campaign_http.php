@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__.'/campaign_context.php';
 require_once __DIR__.'/campaign_schema.php';
+require_once __DIR__.'/campaign_auth.php';
 
 // CAM-D3. The only public integration at this stage is a conservative legacy
 // safety gate. Scoped preview is private CLI-server HTTP, never a deployment
@@ -114,6 +115,11 @@ function pokelar_cam_clock_read(PDO $pdo,array $ctx):array{
 }
 function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string $route):never{
     header('Cache-Control: private, no-store');header('Vary: Authorization, X-Pokelar-Campaign, X-Pokelar-Context-Revision');
+    if($method==='POST'&&$route==='/auth/google'){
+        $body=pokelar_read_json_body();
+        $token=is_string($body['accessToken']??null)?trim($body['accessToken']):'';
+        pokelar_json(200,pokelar_cam_exchange_google($pdo,$cfg,$token));
+    }
     $claims=pokelar_cam_http_claims($cfg);
     if($match=pokelar_com_route($method,$route)){
         $write=$method!=='GET';
@@ -155,7 +161,7 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
     if($method!=='GET')pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
     if($route==='/auth/me'){
         // No trainer bundle from the unconverted legacy reader.
-        $session=pokelar_cam_session($pdo,$claims);
+        $session=pokelar_cam_auth_payload($pdo,$claims);
         if(isset($_SERVER['HTTP_X_POKELAR_CAMPAIGN'])||isset($_SERVER['HTTP_X_POKELAR_CONTEXT_REVISION']))
             $session['context']=pokelar_cam_http_read($pdo,$claims,'read',static fn($ctx)=>$ctx);
         pokelar_json(200,['ok'=>true]+$session);

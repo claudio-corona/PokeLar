@@ -33,6 +33,7 @@ jobs:
         continue-on-error: true
       - run: node --experimental-vm-modules tests/r00_location_media.mjs "$PWD"
       - run: node tests/cam_context_client.mjs
+      - run: node tests/cam_session_client.mjs
   browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 20

@@ -132,8 +132,7 @@ export const getInitialAssignedTrainerBundle = (): CloudTrainerBundle | null => 
 export const isCurrentUserMaster = (): boolean => {
   if (!currentAuthUser || !currentAuthUser.emailVerified || !currentAuthUser.email) return false;
   if (currentAuthUser.status !== 'active') return false;
-  if (currentAuthUser.role === 'master') return true;
-  return currentAuthUser.email.trim().toLowerCase() === MASTER_ADMIN_EMAIL;
+  return currentAuthUser.role === 'master';
 };
 
 export const getCachedAccessToken = (): string | null => {
@@ -238,7 +237,7 @@ function invokeGsiTokenClient(
   });
 }
 
-function requestGsiAccessToken(options: {
+export function requestGsiAccessToken(options: {
   prompt?: string;
   hint?: string;
   timeoutMs?: number;

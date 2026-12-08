@@ -327,12 +327,23 @@ def run(tmp, stack):
         listener.bind(('127.0.0.1',0)); scoped_port=listener.getsockname()[1]
     start([*php,'-S',f'127.0.0.1:{scoped_port}',str(api/'index.php')],{'CAM_API_MODE':'scoped_preview'})
     host=f'http://127.0.0.1:{scoped_port}/api'
+    # Provider transport is injected only into the CLI test; real HTTP cannot
+    # supply or select it. Use the resulting signed token on actual HTTP.
+    sql(f"INSERT INTO campaign_memberships(campaign_id,user_id,campaign_role,status) SELECT '{b}',id,'master','active' FROM app_users WHERE email='player@fixture.test'")
+    verified=json.loads(sp.check_output([*php,str(ROOT/'tests/cam_google_auth.php'),str(sock),str(api)],env=env,text=True))
+    tokens['player']=verified['token']
     for _ in range(100):
         try:
             session=req('/auth/me')[1]; break
         except URLError: time.sleep(.05)
     else: raise RuntimeError('private CAM preview unavailable')
-    assert session['selectedCampaignId']=='master' and session['campaigns'][0]['role']=='trainer'
+    assert session['selectedCampaignId'] is None and {m['role'] for m in session['campaigns']}=={'trainer','master'}
+    assert session['sessionKind']=='campaign' and session['account']['email']=='player@fixture.test'
+    req('/auth/google',{},actor=None,status=400)
+    assert req('/admin/com/messages',extra_headers={**headers,'X-Pokelar-Campaign':b})[1]['messages'][0]['id']==90
+    sql(f"DELETE FROM campaign_memberships WHERE campaign_id='{b}' AND user_id=(SELECT id FROM app_users WHERE email='player@fixture.test')")
+    assert req('/auth/me')[1]['selectedCampaignId']=='master'
+    print('CAM-D6 OAuth provider fixture: exact audience, subject binding, disabled allowlist, no unknown creation, signed claims and real HTTP dual-role session PASS',flush=True)
     bheaders={**headers,'X-Pokelar-Campaign':b}
     req('/auth/me',actor='old',status=401)
     req('/trainers/peers',status=409)
