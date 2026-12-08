@@ -121,3 +121,6 @@ ZIP: 17 file (16 elencati nel manifest), 16 hash corretti; 126 recipe_id univoci
 
 ## CAM avviata — 8 dicembre
 R00 accettata per sviluppo, CI13 10/10 e ripristino contenuto identico dopo fixture race opzionale. [R00_CLOSEOUT.md](R00_CLOSEOUT.md) aggiornato. [CAM_A_EXECUTION_01.md](CAM_A_EXECUTION_01.md): audit statico e nuovo report metadata nel job esistente, CAM-A in corso. Ramo work/r00-r01, nessun deploy, G6 ancora bloccato.
+
+## CAM — perimetro residuo e riduzione del lavoro transitorio (8 dicembre)
+[CAM_SCOPE_REVIEW_2026-12-08.md](CAM_SCOPE_REVIEW_2026-12-08.md): audit delle macrofasi e dei 40 scenari, separazione tra test permanenti CAM e funzioni sostituite R01–R05; Magazzino/Mensa R04-D, niente duplicazione. Gate di sicurezza e rilascio invariati. Evidenza CI riferita a SHA specifici; nessun nuovo runtime o deploy in questa revisione.
