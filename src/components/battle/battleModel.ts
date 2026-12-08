@@ -24,6 +24,7 @@ export type Pending = {actionCharges?:ActionCharge[];lineupOperations?:number;re
   responsesByTarget?: Record<string, { kind: string; passed: boolean; roll?: Roll }> };
 export type BattleRosterMember = Pick<PokemonMember, 'name' | 'species' | 'dexNumber' | 'spriteUrl' | 'isReserve' | 'hpCurrent' | 'hpMax' | 'pokeballItemId' | 'pokeballName' | 'pokeballImageUrl'> & { dbId: number };
 export type IncomingAttack = { id: string; label: string; targetKey?: string; attacker?: string; accuracy?: number; options?: string[] };
+export type FieldPreset = {id:string;category:string;label:string;scopes:string[];adapter:string;description:string;baselineSupport:string};
 export type FieldEffect = { key: string; name: string; kind: string; rounds: number | null; team: string; secret: boolean };
 export type BattleEvent = { round: number; kind: string; label: string; key?: string; time: string; note?: string; roll?: Roll;
   decision?: string; actionKey?: string; actionCost?: number; actionCharges?:ActionCharge[]; countsAction?: boolean; applied?: { before: number; after: number; delta: number }; details?: Record<string, unknown>;
@@ -34,7 +35,7 @@ export type Battle = BattleHeader & { revision: number; events: BattleEvent[]; s
   abilitySelection?:BattleAbilitySelectionRow[];abilitySelectionReady?:boolean;conditionCatalog?: Record<string,string>; round: number; fieldItemOptions?: Record<string,{name:string;team:string}>; participants: Combatant[]; effects: FieldEffect[] | Record<string, FieldEffect>; pending: Pending[];
   activeKey: string | null; official?: boolean; sceneEnded?: boolean; allowNormal: boolean; description: string; notes?: string; registerDex?: boolean; location: string; outcome: string;
   moduleRules: Record<string, string>; awards?: Record<string, number>; moduleGrants?: string[]; dexGrantedTargets?:string[]; dexGrants?:Record<string,Record<string,number>>; reactable?: IncomingAttack[]; inventory?: BorsaItem[];
-  roster?: BattleRosterMember[];
+  roster?: BattleRosterMember[]; fieldPresets?:FieldPreset[];
   environment?:{v6?:string[];v6Night?:boolean;allowedV6?:string[];activeTerrainV6?:string|null;legacyTerrainV6?:string[];variantsV6?:Record<string,[string,string]>}; maneuverActions?:{id:string;label:string;formula?:string;help?:boolean;targets:string[]}[];
 } };
 export const statuses = { draft: 'Preparato', active: 'Attivo', paused: 'In pausa', ended: 'Concluso' };
