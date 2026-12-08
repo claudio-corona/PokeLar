@@ -59,6 +59,7 @@ function pokelar_cam_item_model(PDO $pdo,array $ctx,array $actor,string $method,
     $scope=$ctx['campaignId'];$id=null;$old=[];
     if($method==='DELETE'){
         $id=pokelar_cam_uint(substr($route,strlen('/admin/items/')));
+        if($id===null||$id==='0')throw new DomainException('Identificativo strumento non valido.',400);
     }elseif(array_key_exists('dbId',$body)&&$body['dbId']!==null){
         $id=pokelar_cam_uint($body['dbId']);
         if($id===null||$id==='0')throw new DomainException('Identificativo strumento non valido.',400);
@@ -111,14 +112,15 @@ function pokelar_cam_item_model(PDO $pdo,array $ctx,array $actor,string $method,
     }
     foreach(['defaultMaxUses'=>'default_max_uses','healingUnits'=>'healing_units'] as $key=>$column){
         $v=array_key_exists($key,$body)?$body[$key]:($old[$column]??null);
-        if($v!==null&&$v!==''&&(!is_int($v)&&!ctype_digit((string)$v)||((int)$v)<1||((int)$v)>2147483647))throw new DomainException('Capacità non valida.',400);
+        if($v!==null&&$v!==''&&((!is_int($v)&&!(is_string($v)&&ctype_digit($v)))||(int)$v<1||(int)$v>2147483647))throw new DomainException('Capacità non valida.',400);
         $data[$column]=$v===null||$v===''?null:(int)$v;
     }
     // Images have a separate asset ACL. Do not introduce external/private URLs
     // while catalog media remains gated; preserve an unchanged legacy value.
     if(isset($body['imageUrl'])&&$body['imageUrl']!==''&&$body['imageUrl']!==($old['image_url']??null))throw new DomainException('Caricamento immagini del catalogo non ancora disponibile.',422);
     if(array_key_exists('imageUrl',$body)&&($body['imageUrl']===null||$body['imageUrl']===''))$data['image_url']=null;
-    $profile=array_key_exists('useProfile',$body)?pokelar_item_profile($body['useProfile']):pokelar_item_profile(pokelar_json_decode_array($old['use_profile_json']??null,[]));
+    $savedProfile=isset($old['use_profile_json'])&&$old['use_profile_json']!==''?json_decode($old['use_profile_json'],true,512,JSON_THROW_ON_ERROR):null;
+    $profile=pokelar_item_profile(array_key_exists('useProfile',$body)?$body['useProfile']:$savedProfile);
     if($profile&&in_array(pokelar_item_medicine($name)['kind']??'',['potion','full','cure'],true))throw new DomainException('Questo medicinale usa gli effetti ufficiali Pokérole.',422);
     if(array_key_exists('useProfile',$body))$data['use_profile_json']=pokelar_json_encode_nullable($profile);
     if(array_key_exists('effectDefinitions',$body))$data['effect_definitions_json']=pokelar_json_encode_nullable(pokelar_item_validate_definition($body['effectDefinitions']));
