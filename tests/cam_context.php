@@ -35,6 +35,9 @@ try{
     ddeny(fn()=>pokelar_cam_context($pdo,$player,'master','0:1:0','read'),409);
     dcheck(pokelar_cam_root_exists($pdo,$ctx,'trainers',92001)&&!pokelar_cam_root_exists($pdo,$ctx,'trainers',93001),'root isolation');
     dcheck(pokelar_cam_item_access($pdo,$ctx,92001)&&pokelar_cam_item_access($pdo,$ctx,92002)&&!pokelar_cam_item_access($pdo,$ctx,93001)&&!pokelar_cam_item_access($pdo,$ctx,93002),'item namespace isolation');
+    $pdo->exec('UPDATE items SET is_custom=0 WHERE id=92002');
+    dcheck(!pokelar_cam_item_access($pdo,$ctx,92002),'inconsistent custom marker denied');
+    $pdo->exec('UPDATE items SET is_custom=1 WHERE id=92002');
     $mc=pokelar_cam_context($pdo,$master,'master','2:0:0','master_write',true);
     dcheck(pokelar_cam_item_access($pdo,$mc,92002,true,true)&&!pokelar_cam_item_access($pdo,$mc,92001,true,true),'Master local edits only');
     ddeny(fn()=>pokelar_cam_identity($pdo,['uid'=>92002,'email'=>'player1@fixture.test']),401);

@@ -1365,7 +1365,7 @@ function pokelar_porygon_prune(PDO $pdo,int $tid,string $scope):void{
     $saved=pokelar_json_decode_array($q->fetchColumn()?:null);
     if(!$saved)return;
     $allowed=pokelar_porygon_allowed($pdo,$tid,$scope);
-    $ids=array_values(array_filter($saved,static fn($id)=>is_string($id)&&in_array($id,$allowed,true)));
+    $ids=array_values(array_unique(array_filter($saved,static fn($id)=>is_string($id)&&in_array($id,$allowed,true))));
     if($ids!==$saved)pokelar_porygon_write($pdo,$tid,$ids,$scope);
 }
 function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMasterNotes = false, bool $includeMegaSummary = true,?string $scope=null): ?array

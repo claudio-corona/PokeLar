@@ -472,6 +472,7 @@ function pokelar_admin_roster_service(PDO $pdo,array $actor,string $method,strin
     $log=fn($action,$table,$id,$details=[])=>pokelar_log_operation($pdo,$actor,$action,$table,$id,$details,$scope!==null,$scope);
     $bundle=fn($id)=>pokelar_fetch_trainer_bundle($pdo,(int)$id,true,true,$scope);
     $card=fn($id)=>pokelar_admin_fetch_single_pokemon($pdo,(int)$id,[],$scope);
+    $camPreviousOwner=null;
     if($scope!==null){
         $write=$method!=='GET';
         if(preg_match('~^/admin/trainers/([1-9][0-9]*)~D',$route,$m)){
@@ -479,7 +480,7 @@ function pokelar_admin_roster_service(PDO $pdo,array $actor,string $method,strin
             if($method==='DELETE')pokelar_cam_admin_delete_guard($pdo,'trainers',$tid);
         }
         if(preg_match('~^/admin/pokemon/([1-9][0-9]*)~D',$route,$m)){
-            $pid=(int)$m[1];pokelar_cam_admin_pokemon_guard($pdo,$scope,$pid,$write);
+            $pid=(int)$m[1];$camPreviousOwner=pokelar_cam_admin_pokemon_guard($pdo,$scope,$pid,$write)['trainer_id'];
             if($method==='DELETE')pokelar_cam_admin_delete_guard($pdo,'trainer_pokemon',$pid);
         }
         if(preg_match('~^/admin/inventory/([1-9][0-9]*)~D',$route,$m)){
@@ -1429,6 +1430,7 @@ function pokelar_admin_roster_service(PDO $pdo,array $actor,string $method,strin
             pokelar_admin_save_pokemon_children($pdo, $tpId, $body);
             pokelar_battle_save_profile($pdo, $tpId, $body);
             
+            if($scope!==null)foreach(array_unique(array_filter([$previousTrainer,$trainerId])) as $owner)pokelar_porygon_prune($pdo,(int)$owner,$scope);
             $log('update_pokemon', 'trainer_pokemon', (string) $tpId);
             return [200,['ok' => true, 'pokemon' => $card($tpId)]];
         } catch (Throwable $e) {
@@ -1442,6 +1444,7 @@ function pokelar_admin_roster_service(PDO $pdo,array $actor,string $method,strin
     if ($method === 'DELETE' && preg_match('#^/admin/pokemon/(\d+)$#', $route, $m)) {
         $tpId = (int) $m[1];
         $pdo->prepare('DELETE FROM trainer_pokemon WHERE id = ?'.$where)->execute([$tpId,...$args]);
+        if($scope!==null&&$camPreviousOwner!==null)pokelar_porygon_prune($pdo,(int)$camPreviousOwner,$scope);
         $log('delete_pokemon', 'trainer_pokemon', (string) $tpId);
         return [200,['ok' => true]];
     }
@@ -1505,6 +1508,7 @@ function pokelar_admin_roster_service(PDO $pdo,array $actor,string $method,strin
         $pdo->prepare('UPDATE trainer_pokemon SET trainer_id=?,is_reserve=?,slot_number=?,held_inventory_id=NULL'.
             ($scope!==null?',held_item_id=NULL,held_item_name=NULL':'').' WHERE id=?'.$where)
             ->execute([$targetTrainerId,$isReserve,$nextSlot,$tpId,...$args]);
+        if($scope!==null)foreach(array_unique(array_filter([$camPreviousOwner,$targetTrainerId])) as $owner)pokelar_porygon_prune($pdo,(int)$owner,$scope);
         $log('transfer_pokemon', 'trainer_pokemon', (string) $tpId, ['toTrainer' => $targetTrainerId]);
         return [200,['ok' => true, 'pokemon' => $card($tpId)]];
     }
@@ -1527,6 +1531,10 @@ function pokelar_admin_roster_service(PDO $pdo,array $actor,string $method,strin
             if (!empty($it['id'])) {
                 $st->execute([(int) ($it['slotNumber'] ?? 1), !empty($it['isReserve']) ? 1 : 0, (int)$it['id'],$tid,...$args]);
             }
+        }
+        if($scope!==null){
+            pokelar_porygon_prune($pdo,$tid,$scope);
+            $log('reorder_pokemon','trainers',(string)$tid);
         }
         return [200,['ok' => true]];
     }

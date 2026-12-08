@@ -966,7 +966,10 @@ function pokelar_progression_service(PDO $pdo,array $actor,string $method,array 
             $pdo->prepare('UPDATE trainers SET rank_label=?,progression_json=? WHERE id=?'.$where)->execute([$nextRank,pokelar_json_encode_nullable($state),$id,...$args]);
             pokelar_log_operation($pdo,$actor,'progression_'.$action,'trainers',(string)$id,['rank'=>$nextRank],$scope!==null,$scope);
         }
-        if($scope!==null&&$pokemon)pokelar_log_operation($pdo,$actor,'progression_'.$action,'trainer_pokemon',(string)$id,['delta'=>$delta,'requestId'=>$request],true,$scope);
+        if($scope!==null&&$pokemon){
+            if($action==='evolve')pokelar_porygon_prune($pdo,$trainerId,$scope);
+            pokelar_log_operation($pdo,$actor,'progression_'.$action,'trainer_pokemon',(string)$id,['delta'=>$delta,'requestId'=>$request],true,$scope);
+        }
         return ['ok'=>true,'delta'=>$delta];
 
 }

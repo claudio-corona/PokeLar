@@ -271,7 +271,7 @@ function pokelar_campaign_permanent(PDO $pdo,array &$row,bool $pokemon,array $ef
         if(!$trainer)throw new DomainException('Allenatore non disponibile.');
     }
     $species=$pokemon ? pokelar_progression_species($pdo,(int)$row['species_id']) : [];
-    $payload=pokelar_progression_payload($pdo,$trainer,$pokemon ? $row : null,$species,false);
+    $payload=pokelar_progression_payload($pdo,$trainer,$pokemon ? $row : null,$species,false,$scope);
     $rank=pokelar_rank_index($row['rank_label']);
     if ($rank===null) throw new DomainException('Imposta prima il rango per applicare un incremento permanente.');
     $state=pokelar_progression_state($row);

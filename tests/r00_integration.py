@@ -1007,6 +1007,12 @@ def run(tmp, stack):
     adjust({'dbId':iid,'action':'delete'})
     assert sql(f'SELECT COUNT(*) FROM trainer_inventory WHERE id={iid}')=='0'
     assert sql('SELECT quantity FROM trainer_inventory WHERE id=112')=='2'
+    # The Master uses the same canonical hosting cleanup after roster edits.
+    req('/admin/pokemon/181/transfer',{'targetTrainerId':1,'isReserve':False},actor='master',extra_headers=headers)
+    req('/trainers/me/sync',{'porygonInsideIds':['db-pkmn-181']},extra_headers=headers)
+    req('/admin/trainers/1/pokemon/reorder',{'order':[{'id':181,'slotNumber':101,'isReserve':True}]},actor='master',method='PATCH',extra_headers=headers)
+    assert req('/trainers/me',extra_headers=headers)[1]['trainer']['trainerStatus']['porygonInsideIds']==[]
+    assert 'db-pkmn-181' not in sql("SELECT COALESCE(porygon_state_json,'[]') FROM trainers WHERE id=1")
     print('CAM-D7-A6: local Porygon hosting, roster cleanup, vital sync, explicit stock adjustments, snapshot and dose guards PASS',flush=True)
     req('/com/messages',{'recipientTrainerId':2,'message':'fixture'},status=400,extra_headers=headers)
     sql("UPDATE campaign_memberships SET status='revoked',revision=revision+1 WHERE campaign_id='master' AND campaign_role='trainer'")
