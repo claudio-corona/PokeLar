@@ -15,10 +15,12 @@ def validate(root,require_images=False):
     manifest=read(root,'manifest.json'); loc=unique(read(root,'locations.json'),'id'); maps=unique(read(root,'maps.json'),'id'); names={m['sourceMap'] for m in maps.values()}
     need(len(loc)==295 and len(maps)==253 and names==set(manifest['sourceMaps']),'Scope or count mismatch')
     need([x['id'] for x in loc.values() if x['parentId'] is None]==['kanto'],'Root invalid')
+    full_names=set()
     for l in loc.values():
-        seen=set(); p=l['id']
+        seen=set(); labels=[]; p=l['id']
         while p is not None:
-            need(p in loc and p not in seen,'Hierarchy broken or cyclic: '+l['id']); seen.add(p);p=loc[p]['parentId']
+            need(p in loc and p not in seen,'Hierarchy broken or cyclic: '+l['id']); seen.add(p);labels.append(loc[p]['name']);p=loc[p]['parentId']
+        name_path=tuple(reversed(labels));need(name_path not in full_names,'Duplicate location name path');full_names.add(name_path)
         if l['mapId'] is not None: need(l['mapId'] in maps and maps[l['mapId']]['locationId']==l['id'],'Map ownership invalid')
         if 'coverMapId' in l: need(l['coverMapId'] in maps,'Cover reference missing')
     missing=[]; paths=set(); hashes={}
@@ -58,10 +60,49 @@ def validate(root,require_images=False):
         need(len(c['appearances'])==len(set(c['appearances'])),'Repeated appearance')
         for a in c['appearances']:
             need(a in appearances and appearances[a].get('identityCandidate')==c['id'],'Character reference missing')
+    for a in appearances.values():
+        ref=a.get('identityCandidate')
+        if ref is not None: need(ref in characters and a['id'] in characters[ref]['appearances'],'Dangling appearance identity: '+a['id'])
     counts['characters']=len(characters)
+    poi=unique(read(root,'pois.json'),'id')
+    need(all(x.get('interactionKind') and x.get('automatic') is False for x in poi.values()),'Unclassified or automatic POI')
+    for e in read(root,'entity_candidates.json'):
+        need(e.get('interactionKind') and e.get('active') is False and e.get('requiresMasterApproval') is True,'Entity accidentally active')
+        if e.get('personCandidateId'): need(e['personCandidateId'] in appearances and e.get('importAsIndependentEntity') is False,'Person misclassified as entity')
+        if e.get('interactionKind')=='healing_service': need(e.get('importAsIndependentEntity') is False,'Healing service must remain manual')
+    topology=read(root,'topology_review.json')
+    classified=[x['sourceLinkId'] for x in topology['excludedLinks']]+[i for e in topology['elevators'] for i in e['sourceExitIds']]
+    need(len(classified)==len(set(classified)) and set(classified)==set(rev),'Incomplete topology classification')
+    for e in topology['elevators']:
+        need(e['active'] is False and e['reviewRequired'] is True and e['mapId'] in maps,'Elevator activated')
+        for f in e['destinations']: need(f['mapId'] in maps and maps[f['mapId']]['locationId']==f['locationId'] and pos(f['position']) and all(i in links for i in f['inboundLinkIds']),'Elevator floor invalid')
+    for a in topology['cloneAliases']: need(a['sourceCandidateId'] in poi and a['targetCandidateId'] in (set(poi)|set(appearances)) and a['createIndependentEntity'] is False,'Clone alias invalid')
+    distributions=read(root,'distribution_candidates.json')
+    offers=[o for d in distributions for o in d['offers']]
+    need(len(offers)==97,'Offer count changed')
+    for d in distributions:
+        if d.get('clerkCandidateId'): need(d['clerkCandidateId'] in appearances,'Missing vendor candidate: '+d['id'])
+    for o in offers:
+        need(o.get('available') is False and o.get('catalogItemId') is None and o.get('reviewRequired') is True,'Offer activated before catalog match')
+        if o['mappingStatus']=='manual_match_catalog_id_pending': need(o['buyPriceCandidate']==o['pokeroleReference']['price'],'Incorrect manual price')
+        else: need(o['buyPriceCandidate'] is None,'Unreviewed price assigned')
+        if o['itemRef']=='ITEM_REVIVE': need(o['stockModeCandidate']=='limited_review_required','Revive must have finite reviewed stock')
     enc=read(root,'encounters.json')['tables'];need(all(x['locationId'] in loc and x['mapId'] in maps and x['automatic'] is False for x in enc),'Invalid encounter reference')
     need(all(sum(s['sourceWeight'] for s in x['slots'])==100 for x in enc),'Unexpected encounter weight total')
-    return {'locations':len(loc),'physicalMaps':len(maps),'resolvedLinks':len(links),'unresolvedLinks':len(rev),'encounterTables':len(enc),'candidateCounts':counts,'missingImages':len(missing),'verifiedImageHashes':hashes}
+    def encounter_key(t): return (t['locationId'],t['edition'],t['method'])
+    raw={encounter_key(t):t for t in enc}
+    adapted=read(root,'encounters_pokerole.json')['tables'];need(len(raw)==len(adapted)==360 and set(raw)=={encounter_key(t) for t in adapted},'Adapted encounter coverage mismatch')
+    species=set()
+    for t in adapted:
+        need(t['automatic'] is False and t['reviewRequired'] is True and t['initialVisibility']=='hidden','Encounter activated')
+        expected={}
+        for s in raw[encounter_key(t)]['slots']: expected[s['speciesRef']]=expected.get(s['speciesRef'],0)+s['sourceWeight']
+        actual={s['speciesRef']:s['sourceWeight'] for s in t['species']}
+        need(len(actual)==len(t['species']) and expected==actual and t['mapId']==raw[encounter_key(t)]['mapId'],'Encounter composition changed')
+        for s in t['species']:
+            need(s['suggestedRank'] in {'Starter','Rookie','Standard','Advanced','Expert','Ace'} and isinstance(s['corebookPage'],int) and not any(k in s for k in ('minGameLevel','maxGameLevel')),'Invalid adapted species')
+            species.add(s['speciesRef'])
+    return {'adaptedEncounterTables':len(adapted),'encounterSpecies':len(species),'locations':len(loc),'physicalMaps':len(maps),'resolvedLinks':len(links),'unresolvedLinks':len(rev),'encounterTables':len(enc),'candidateCounts':counts,'missingImages':len(missing),'verifiedImageHashes':hashes}
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--root',type=Path,default=ROOT);p.add_argument('--require-images',action='store_true');a=p.parse_args();print(json.dumps(validate(a.root.resolve(),a.require_images),indent=2))
