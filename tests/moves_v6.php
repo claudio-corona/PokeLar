@@ -439,3 +439,42 @@ $row=['name'=>'Test'];
 pokelar_battle_setup_settings($row,$s,'draft',['environmentsV6'=>['forest-poison']]);
 expect($s['environment']['v6']===['forest-poison']&&$s['environment']['legacyTerrainV6']===['electric'],'COM22 save preserves legacy flags without enabling them');
 echo "PASS R01.7a COM22–24 canonical environments, legacy, terrain visibility and suppression\n";
+
+
+// COM21 climate presets use canonical engine state, not independent text effects.
+$catalog=pokelar_battle_field_preset_catalog();
+expect(count($catalog)===30&&count(array_unique(array_column($catalog,'category')))===10,'COM21 approved catalog');
+$s=fresh();
+$weatherPresets=array_filter($catalog,static fn(array $p):bool=>$p['category']==='Meteo');
+foreach ($weatherPresets as $id=>$row) {
+    $s['effects']=[];
+    $event=pokelar_battle_manual_climate($pdo,$s,['kind'=>'Meteo','presetId'=>$id,'rounds'=>3]);
+    expect($event['public']&&count($s['effects'])===1&&pokelar_battle_weather($s)===$id,'COM21 weather '.$id);
+}
+$s['effects']=[];
+pokelar_battle_manual_climate($pdo,$s,['kind'=>'Meteo','name'=>'Bufera','rounds'=>2]);
+expect(pokelar_battle_weather($s)==='grandine','COM21 legacy hail alias');
+$s['effects']=[];
+$s['effects']['old']=['key'=>'old','kind'=>'Meteo','name'=>'Neve','rounds'=>5,'team'=>'','secret'=>false];
+$s['effects']['new']=['key'=>'new','kind'=>'Meteo','name'=>'Pioggia','rounds'=>2,'team'=>'','secret'=>true];
+$event=pokelar_battle_manual_climate($pdo,$s,['kind'=>'Meteo','presetId'=>'pioggia','rounds'=>9]);
+expect(count($s['effects'])===1&&$s['effects']['managed-weather']['rounds']===2&&$s['effects']['managed-weather']['secret']&&!$event['public'],'COM21 identical weather retains duration and privacy, no duplicate');
+expect(!pokelar_battle_remove_manual_field($s,'managed-weather')&&pokelar_battle_weather($s)==='','COM21 secret removal no old weather resurgence');
+pokelar_battle_manual_climate($pdo,$s,['kind'=>'Meteo','presetId'=>'temporale']);
+$before=$s;
+refuses(function()use(&$s,$pdo){pokelar_battle_manual_climate($pdo,$s,['kind'=>'Meteo','presetId'=>'pioggia']);},'COM21 ordinary weather cannot replace extreme');
+expect($s===$before,'COM21 rejected weather no mutation');
+$s['airLock']=true;
+refuses(function()use(&$s,$pdo){pokelar_battle_manual_climate($pdo,$s,['kind'=>'Meteo','presetId'=>'neve']);},'COM21 Air Lock suppresses new climate');
+unset($s['airLock']);
+pokelar_battle_remove_manual_field($s,'managed-weather');
+foreach (['electric','grass','fairy','psychic'] as $id) {
+    $event=pokelar_battle_manual_climate($pdo,$s,['kind'=>'Terreno','presetId'=>'terrain-'.$id,'rounds'=>3]);
+    expect(pokelar_battle_terrain_type($s)===$id&&count($s['effects'])===1,'COM21 terrain singleton '.$id);
+}
+pokelar_battle_remove_manual_field($s,'managed-terrain');
+refuses(function()use(&$s,$pdo){pokelar_battle_manual_climate($pdo,$s,['kind'=>'Terreno','presetId'=>'terrain-grass','terrainHealing'=>true]);},'COM21 healing requires a team');
+pokelar_battle_manual_climate($pdo,$s,['kind'=>'Terreno','presetId'=>'terrain-grass','terrainHealing'=>true,'team'=>'A','secret'=>true]);
+expect($s['effects']['managed-terrain']['healingActive']&&$s['effects']['managed-terrain']['team']==='A'&&$s['effects']['managed-terrain']['secret'],'COM21 explicit administrative grass healing side');
+expect(pokelar_battle_v6_environment_view($s,false)['activeTerrainV6']===null,'COM21 secret terrain omitted from environment projection');
+echo "PASS R01.7b canonical climate presets, removal, suppression, metadata and scope\n";
