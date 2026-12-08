@@ -134,6 +134,44 @@ function pokelar_battle_command_charges(array $state,array $trainer):array{
     if(($state['activeKey']??null)!==$trainer['key'])throw new DomainException('Attendi il turno dell’Allenatore.');
     return [['key'=>$trainer['key'],'cost'=>1]];
 }
+// COM-06: integral environmental cover, independent of Cover an Ally.
+function pokelar_battle_cover_charges(array $state,array $trainer):array{
+    if(empty($trainer['inArena'])||!empty($trainer['coverTurnDeferred'])||!empty($state['official']))
+        throw new DomainException('La copertura si cerca o raggiunge nel turno in mischia.');
+    return pokelar_battle_command_charges($state,$trainer);
+}
+function pokelar_battle_request_cover(PDO $pdo,int $battleId,array &$state,array $trainer,string $kind,string $request):array{
+    $charges=pokelar_battle_cover_charges($state,$trainer);
+    $vitals=pokelar_battle_vitals($pdo,$trainer,false,$state);
+    if(!$vitals||$vitals['hpCurrent']<=0)throw new DomainException('Allenatore svenuto.');
+    $ref=$kind==='reach_cover'?($trainer['coverLocated']??null):null;
+    if($kind==='reach_cover'&&(!is_string($ref)||$ref===''))throw new DomainException('Individua prima un riparo valido.');
+    foreach($state['pending'] as $p)if(($p['key']??null)===$trainer['key']&&in_array($p['kind']??'',['search_cover','reach_cover'],true))
+        throw new DomainException('Risolvi prima la richiesta di copertura.');
+    pokelar_battle_assert_charges($pdo,$battleId,$state,$charges);
+    $label=$kind==='search_cover'?'Cerca copertura':'Raggiungi copertura';
+    $state['pending'][$request]=['id'=>$request,'key'=>$trainer['key'],'trainerId'=>$trainer['trainerId'],'kind'=>$kind,
+        'label'=>$label,'note'=>'','targets'=>[],'actionKey'=>$trainer['key'],'actionCharges'=>$charges,'coverCandidate'=>$ref,
+        'coverOpportunity'=>$state['turnSequence']??0];
+    return ['kind'=>'submit','label'=>$label,'trainerId'=>$trainer['trainerId'],'key'=>$trainer['key'],'public'=>false];
+}
+function pokelar_battle_invalidate_integral_cover(array &$state,string $ref):int{
+    if($ref==='')throw new DomainException('Riparo non valido.');
+    $affected=0;
+    foreach($state['participants'] as &$p){
+        if(!empty($p['pokemonId']))continue;
+        if(($p['coverLocated']??null)===$ref){unset($p['coverLocated']);++$affected;}
+        if(($p['coverRef']??null)===$ref){
+            unset($p['coverRef'],$p['coverLocated'],$p['pendingArena']);
+            $p['inArena']=true;
+            // Q1: exposure immediate, ordinary initiative only next round.
+            $p['coverTurnDeferred']=true;++$affected;
+        }
+    }
+    unset($p);
+    if(!$affected)throw new DomainException('Riparo non più disponibile.');
+    return $affected;
+}
 function pokelar_battle_medicine_charges(array $state,array $trainer,array $recipient):array{
     if(empty($trainer['active'])||!empty($trainer['pokemonId'])||empty($trainer['trainerId'])||
         empty($recipient['active'])||empty($recipient['pokemonId'])||$trainer['team']!==$recipient['team'])
@@ -991,7 +1029,7 @@ function pokelar_battle_configure_participant(PDO $pdo,array &$state,string $sta
                         throw new DomainException('Nelle lotte ufficiali gli Allenatori restano nella propria area.',409);
                     $m=&$state['participants'][$key];
                     if($status==='draft'){
-                        $m['inArena']=$body['inArena'];unset($m['pendingArena']);
+                        $m['inArena']=$body['inArena'];unset($m['pendingArena'],$m['coverRef'],$m['coverLocated'],$m['coverTurnDeferred']);
                     }elseif(in_array($status,['active','paused'],true)){
                         if($body['inArena']===!empty($m['inArena']))unset($m['pendingArena']);
                         else $m['pendingArena']=$body['inArena'];
@@ -1146,6 +1184,13 @@ function pokelar_battle_execute_command(PDO $pdo,array &$row,array &$state,array
                 break;
             case 'add':
                 pokelar_battle_setup_add($pdo,$state,$status,$body,$entry,$scope);
+                break;
+            case 'invalidate_cover':
+                if(!$master||!in_array($status,['active','paused'],true)||!empty($state['official']))throw new DomainException('Controllo riparo non disponibile.',403);
+                $ref=pokelar_battle_text($body['coverRef']??'',120);
+                pokelar_battle_invalidate_integral_cover($state,$ref);
+                $entry['label']='Riparo non disponibile · '.$ref;
+                $entry['public']=true;
                 break;
             case 'participant':
                 pokelar_battle_configure_participant($pdo,$state,$status,$body,$key,$participant,$entry,$master,$scope);
@@ -1724,6 +1769,7 @@ function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $p
     $kinds = ['move'=>'Utilizza mossa','evade'=>'Evasione','clash'=>'Contrasto fisico','specialClash'=>'Contrasto speciale',
         'react'=>'Reazione','held'=>'Strumento tenuto','pass'=>'Passa','command'=>'Comando','item'=>'Utilizza strumento',
         'capture'=>'Tentativo di cattura','switch'=>'Cambio Pokémon','withdraw'=>'Ritiro','skill'=>'Prova di Skill',
+        'search_cover'=>'Cerca copertura','reach_cover'=>'Raggiungi copertura',
         'module'=>'Utilizza modulo','flee'=>'Fuga','other'=>'Azione al tavolo','noDefense'=>'Nessuna risposta','recharge'=>'Ricarica obbligatoria','ambush'=>'Imboscata','cover-an-ally'=>'Proteggere un alleato',
         'grapple'=>'Lotta in presa','help-another'=>'Aiutare un alleato','stabilize-an-ally'=>'Stabilizzare un alleato'];
     $maneuver = in_array($kind,['ambush','cover-an-ally','grapple','help-another','stabilize-an-ally','flee'],true);
@@ -1768,6 +1814,10 @@ function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $p
     }
     if (!$struggle && in_array($kind,['move','clash','specialClash','react','held'],true) && !$participant['pokemonId']) {
         throw new DomainException('Seleziona un Pokémon.');
+    }
+    if(in_array($kind,['search_cover','reach_cover'],true)){
+        if(!empty($body['reactionTo']))throw new DomainException('La copertura non è una reazione.');
+        return pokelar_battle_request_cover($pdo,$battleId,$state,$participant,$kind,$request);
     }
     if(in_array($kind,['withdraw','switch'],true))
         return pokelar_battle_request_recall($pdo,$battleId,$state,$participant,$body,$request);
@@ -2803,14 +2853,16 @@ function pokelar_battle_damage(PDO $pdo, array $victim, array $move, array $roll
 // but do not get an ordinary initiative slot. Their command opportunities
 // use the existing Pokemon-turn path; the ledger changes belong to R01.2.
 function pokelar_battle_has_ordinary_turn(array $p):bool{
-    return !empty($p['active'])&&(!empty($p['pokemonId'])||!empty($p['isPokemon'])||($p['kind']??null)==='pokemon'||!empty($p['inArena']));
+    return !empty($p['active'])&&(!empty($p['pokemonId'])||!empty($p['isPokemon'])||($p['kind']??null)==='pokemon'||(!empty($p['inArena'])&&empty($p['coverTurnDeferred'])));
 }
 function pokelar_battle_apply_zone_boundary(array &$state):void{
     foreach($state['participants'] as &$p){
+        unset($p['coverTurnDeferred']);
         if(!array_key_exists('pendingArena',$p))continue;
         $next=$p['pendingArena'];unset($p['pendingArena']);
         if(!is_bool($next)||empty($p['active'])||!empty($p['pokemonId'])||($next&&!empty($state['official'])))continue;
         $p['inArena']=$next;
+        unset($p['coverRef'],$p['coverLocated']);
     }
     unset($p);
 }
@@ -3065,6 +3117,39 @@ function pokelar_battle_resolve_action(PDO $pdo, array &$state, array $body, str
                 throw new DomainException('Difficoltà della cura cambiata. Annulla e ripresenta la richiesta.');
         }
     }
+    $coverRoll=null;$coverRef=null;
+    if(in_array($pending['kind']??'',['search_cover','reach_cover'],true)&&$decision!=='cancel'){
+        $member=$state['participants'][$pending['key']]??[];
+        $charges=pokelar_battle_cover_charges($state,$member);
+        if($charges!==($pending['actionCharges']??null)||($pending['coverOpportunity']??null)!==($state['turnSequence']??0))
+            throw new DomainException('Occasione di copertura cambiata: annulla e ripresenta.');
+        $budget=$state;unset($budget['pending'][$id]);
+        pokelar_battle_assert_charges($pdo,$battleId,$budget,$charges);
+        $vitals=pokelar_battle_vitals($pdo,$member,false,$state);
+        if(!$vitals||$vitals['hpCurrent']<=0)throw new DomainException('Allenatore svenuto.');
+        if($pending['kind']==='search_cover'){
+            $skill=pokelar_battle_trainer_skills($pdo,$pending['trainerId'])['alert']??null;
+            if(!$skill)throw new DomainException('Allerta non disponibile.');
+            $input=$body['coverRoll']??null;
+            if(!is_array($input))throw new DomainException('Registra la prova di Intuito + Allerta.');
+            $difficulty=pokelar_battle_int($input['difficulty']??null,1,5);
+            // The Master chooses the difficulty, but the actor's pool is
+            // taken from the server sheet, never from the client.
+            $roll=['mode'=>$input['mode']??'digital','difficulty'=>$difficulty,'pool'=>$skill['pool'],'formula'=>$skill['formula']];
+            if(isset($input['successes']))$roll['successes']=$input['successes'];
+            if(isset($input['faces']))$roll['faces']=$input['faces'];
+            $coverRoll=pokelar_battle_roll($roll);
+            if(empty($coverRoll['passed']))$decision='fail';
+            if($decision==='confirm'){
+                $coverRef=pokelar_battle_text($body['coverRef']??'',120);
+                if($coverRef==='')throw new DomainException('Il Master deve indicare un riparo integrale.');
+            }
+        }else{
+            $coverRef=$pending['coverCandidate']??null;
+            if(!is_string($coverRef)||$coverRef===''||($member['coverLocated']??null)!==$coverRef)
+                throw new DomainException('Copertura non più disponibile.');
+        }
+    }
     if(($pending['kind']??'')==='command'&&array_key_exists('actionCharges',$pending)&&$decision!=='cancel'){
         $charges=pokelar_battle_command_charges($state,$state['participants'][$pending['key']]??[]);
         if($charges!==$pending['actionCharges'])throw new DomainException('Costo del comando cambiato. Annulla e ripresenta.');
@@ -3168,6 +3253,29 @@ function pokelar_battle_resolve_action(PDO $pdo, array &$state, array $body, str
         foreach($entry['actionCharges'] as $charge)if($charge['key']===$entry['actionKey'])$entry['actionCost']+=$charge['cost'];
     }
     if ($decision === 'cancel') return $entry;
+    if(in_array($pending['kind']??'',['search_cover','reach_cover'],true)){
+        if($coverRoll!==null)$entry['roll']=$coverRoll;
+        if($decision==='confirm'){
+            $p=&$state['participants'][$pending['key']];
+            if($pending['kind']==='search_cover')$p['coverLocated']=$coverRef;
+            else{
+                $order=pokelar_battle_turn_order($state['participants'],isset($state['effects']['trick-room']));
+                $position=array_search($p['key'],$order,true);
+                $p['inArena']=false;$p['coverRef']=$coverRef;
+                unset($p['coverLocated'],$p['pendingArena'],$p['coverTurnDeferred']);
+                // Leave the completed initiative slot without restarting
+                // the existing order from its first participant.
+                $remaining=array_values(array_filter($order,static fn($k)=>$k!==$pending['key']));
+                if($state['activeKey']===$p['key']){
+                    $state['activeKey']=$remaining[$position===false||!$remaining?0:$position%count($remaining)]??null;
+                    $state['turnSequence']=($state['turnSequence']??0)+1;
+                    pokelar_battle_cover_turn($state,$state['activeKey']);
+                }
+            }
+            unset($p);$entry['details']['coverRef']=$coverRef;
+        }
+        return $entry;
+    }
     if(($pending['kind']??'')==='command'&&array_key_exists('actionCharges',$pending))return $entry;
     if(isset($pending['lineupOperations'])&&$decision!=='confirm')return $entry;
     if(isset($pending['lineupOperations'])&&in_array($pending['kind']??'',['withdraw','switch'],true)){

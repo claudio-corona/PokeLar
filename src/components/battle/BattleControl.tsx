@@ -502,6 +502,10 @@ function ParticipantControls({ battle, combatant, run, busy, official, activeTur
             if(combatant.pendingArena===undefined&&!next&&!globalThis.confirm('Confermi che è disponibile una zona sicura?'))return;
             void run('participant',{key:combatant.key,inArena:next});
           }}>{combatant.pendingArena!==undefined?'Annulla cambio zona':combatant.inArena?'Torna nell’Area Allenatore'+(battle.status==='draft'?'':' dal prossimo round'):'Entra nella mischia'+(battle.status==='draft'?'':' dal prossimo round')}</button>}
+        {(combatant.coverRef||combatant.coverLocated)&&['active','paused'].includes(battle.status)&&<button className={tacticalButton} type="button" disabled={busy} onClick={()=>{
+          const coverRef=combatant.coverRef??combatant.coverLocated;
+          if(coverRef&&globalThis.confirm('Rendere questo riparo non disponibile a tutti gli allenatori?'))void run('invalidate_cover',{coverRef});
+        }}>Riparo distrutto / non disponibile</button>}
         <button className={tacticalButton} type="button" disabled={busy} onClick={() => void run('participant',{key:combatant.key,active:!combatant.active})}>
           {combatant.active ? 'Ritira' : 'Manda in campo'}</button>
       </div>
@@ -654,6 +658,10 @@ function AttackResolution({ action, battle, run, busy }: { action: Pending; batt
 
 function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: Battle; run: Run; busy: boolean }) {
   const [target,setTarget] = useState(action?.targets[0] ?? '');
+  const [coverRef,setCoverRef]=useState('');
+  const [coverDifficulty,setCoverDifficulty]=useState(1);
+  const [coverSuccesses,setCoverSuccesses]=useState('');
+  const [coverDigital,setCoverDigital]=useState(true);
   const [source,setSource] = useState('');
   const [label,setLabel] = useState('');
   const [note,setNote] = useState('');
@@ -795,6 +803,28 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
     damage:isMove || damage==='' ? undefined : Number(damage),damageSource:damageSource || undefined,heal:heal==='' ? undefined : Number(heal),
     decision,
     withdraw:action?.kind==='withdraw' || action?.kind==='switch' || action?.kind==='flee',activate:action?.kind==='switch'});
+  if(action&&['search_cover','reach_cover'].includes(action.kind)){
+    const search=action.kind==='search_cover';
+    const member=battle.state.participants.find(p=>p.key===action.key);
+    const valid=!search||Boolean(coverRef.trim()&&(coverDigital||coverSuccesses!=='')); 
+    const resolveCover=(decision:string)=>run('resolve',{pendingId:action.id,decision,coverRef:coverRef.trim(),
+      coverRoll:search?{mode:coverDigital?'digital':'successes',difficulty:coverDifficulty,successes:coverDigital?undefined:Number(coverSuccesses)}:undefined});
+    return <section className={tacticalPanel}>
+      <h4 className={tacticTitle}>{action.label} · {member?.name}</h4>
+      {search?<div className="space-y-2">
+        <p className="text-xs">Intuito + Allerta · {member?.trainerSkills?.alert?.pool??'—'} dadi. Costo 1 azione.</p>
+        <label className="block text-xs">Difficoltà<input className={masterField} type="number" min={1} max={5} value={coverDifficulty} onChange={ev=>setCoverDifficulty(Math.max(1,Math.min(5,Number(ev.target.value)||1)))}/></label>
+        <label className="block text-xs">Riparo integrale (nome univoco nella lotta)<input className={masterField} maxLength={120} value={coverRef} onChange={ev=>setCoverRef(ev.target.value)}/></label>
+        <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={coverDigital} onChange={ev=>setCoverDigital(ev.target.checked)}/>Tiro digitale</label>
+        {!coverDigital&&<label className="block text-xs">Successi ottenuti<input className={masterField} type="number" min={0} max={100} value={coverSuccesses} onChange={ev=>setCoverSuccesses(ev.target.value)}/></label>}
+      </div>:<p className="text-xs">Conferma che il riparo individuato è ancora raggiungibile. Costo 1 azione.</p>}
+      <div className="flex flex-wrap gap-2">
+        <button className={tacticalButton} disabled={busy||!valid} onClick={()=>void resolveCover('confirm')}>Conferma</button>
+        <button className={tacticalButton} disabled={busy||(search&&!coverDigital&&coverSuccesses==='')} onClick={()=>void resolveCover('fail')}>Fallita</button>
+        <button className={tacticalButton} disabled={busy} onClick={()=>void resolveCover('cancel')}>Annulla</button>
+      </div>
+    </section>;
+  }
   return <details open className="rounded-xl border border-amber-500/30 bg-slate-900 p-2">
     <summary className="cursor-pointer font-mono text-xs text-amber-200">{action?.label ?? 'Registra azione al tavolo'}</summary>
     <form className="mt-2 space-y-2" onSubmit={async (event) => { event.preventDefault(); if (canConfirm && await resolve('confirm') && !action) {

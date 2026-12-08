@@ -269,7 +269,9 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
     {id:'maneuvers',label:'Manovre',icon:Footprints,actions:maneuvers.filter(([id]) => battle.status === 'draft' ?
       ['ambush','stabilize-an-ally'].includes(id) : !['ambush','struggle'].includes(id)).map(([id,label]) => [id,label])},
     {id:'trainer',label:'Allenatore',icon:UserRound,actions:combatant.pokemon ? [['switch','Cambio Pokémon'],['withdraw','Ritiro']] :
-      [['command',combatant.inArena?'Comando · 1 azione':'Comando gratuito',combatant.inArena?(!ownsTurn?'Attendi il turno dell’Allenatore.':minimumAccuracy>5?'Cinque azioni del round esaurite.':undefined):undefined],['capture','Cattura'],['switch','Cambio Pokémon'],['withdraw','Ritiro'],['skill','Skill']]},
+      [['command',combatant.inArena?'Comando · 1 azione':'Comando gratuito',combatant.inArena?(!ownsTurn?'Attendi il turno dell’Allenatore.':minimumAccuracy>5?'Cinque azioni del round esaurite.':undefined):undefined],['capture','Cattura'],['switch','Cambio Pokémon'],['withdraw','Ritiro'],['skill','Skill'],
+        ['search_cover','Cerca copertura',!combatant.inArena||combatant.coverTurnDeferred||!ownsTurn?'Solo nel proprio turno in mischia.':minimumAccuracy>5?'Cinque azioni del round esaurite.':undefined],
+        ['reach_cover','Raggiungi copertura',!combatant.coverLocated?'Individua prima un riparo.':!combatant.inArena||!ownsTurn||combatant.coverTurnDeferred?'Solo nel proprio turno in mischia.':minimumAccuracy>5?'Cinque azioni del round esaurite.':undefined]]},
     {id:'other',label:'Altro',icon:Ellipsis,actions:[['other','Altra azione'],...(onModules ? [['modules','Moduli Silph'] as Choice] : [])]},
   ];
   const visibleCategories = categories.filter(group => initialReaction ? group.id === 'defense' : battle.status === 'draft' ? group.id === 'maneuvers' : group.actions.length > 0);
@@ -354,6 +356,8 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
       </section>}
     </div>}
     <section className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/40 p-2.5" aria-label="Parametri dell’azione">
+      {kind==='search_cover'&&<p className="text-xs text-cyan-200">1 azione · Intuito + Allerta. Il Master stabilisce la difficoltà e il riparo; rimani in mischia fino a raggiungerlo.</p>}
+      {kind==='reach_cover'&&<p className="text-xs text-cyan-200">1 azione · Raggiungi {combatant.coverLocated??'il riparo individuato'} con conferma del Master. Diventi protetto.</p>}
       {formation&&<div className="space-y-2">
         <p className="text-xs text-slate-300">Il costo viene prenotato sull’Allenatore: due operazioni gratuite in area protetta, poi 1 azione per operazione. In mischia ogni operazione costa 1 azione.</p>
         <label className="block text-xs">Pokémon da richiamare<select className={masterField} value={selectedRecall} disabled={Boolean(combatant.pokemonId)} onChange={event=>setRecallKey(event.target.value)}><option value="">Seleziona</option>{recallOptions.map(p=><option key={p.key} value={p.key}>{p.name??p.publicName}</option>)}</select></label>
