@@ -1,0 +1,436 @@
+diff --git a/public/api/battle_routes.php b/public/api/battle_routes.php
+--- a/public/api/battle_routes.php
++++ b/public/api/battle_routes.php
+@@ -22,7 +22,8 @@
+ require_once __DIR__ . '/battle_item_history.php';
+ require_once __DIR__ . '/battle_wounds.php';
+ require_once __DIR__ . '/battle_moves_v6.php';
+-require_once __DIR__ . '/battle_maneuvers.php';
++require_once __DIR__ . '/battle_maneuvers.php';
++require_once __DIR__ . '/battle_log_details.php';
+ 
+ function pokelar_battle_int(mixed $value, int $min, int $max): int
+ {
+@@ -2418,9 +2419,11 @@
+     $defense = $field['defense'];
+     if (!empty($state['closeout'][$source['pokemonId'] ?? 0]['laserFocus']) &&
+         pokelar_battle_effective_successes($accuracy)>=($accuracy['difficulty'] ?? 0)+5) $defense=0;
+-    $poolRule=pokelar_battle_mechanics($rules,'dynamicDamagePool')[0] ?? null;
+-    $base = $poolRule ? pokelar_battle_catalog_damage_pool($poolRule,$attacker,$pokemon) :
+-        pokelar_battle_damage_base($state,$move,$rules,$attacker ?? []);
++    $poolRule=pokelar_battle_mechanics($rules,'dynamicDamagePool')[0] ?? null;
++    $baseTrace=[];
++    $base = $poolRule ? pokelar_battle_catalog_damage_pool($poolRule,$attacker,$pokemon) :
++        pokelar_battle_damage_base($state,$move,$rules,$attacker ?? [],$baseTrace);
++    $computedBase=$base;
+     $closeoutPool=pokelar_battle_closeout_mode($rules,'closeoutPool');
+     $historyPool=pokelar_battle_closeout_pool($state,$rules,$attacker ?? [],$pokemon);
+     if ($historyPool!==null) $base=$historyPool;
+@@ -2446,7 +2449,8 @@
+     $move['closeoutMiracleEye']=!empty($state['closeout'][$source['pokemonId'] ?? 0]['miracleEye']);
+     $move['closeoutIdentified']=!empty($state['closeout'][$victim['pokemonId'] ?? 0]['identifiedBy'][$source['pokemonId'] ?? 0]) ||
+         !empty($state['closeout'][$source['pokemonId'] ?? 0]['identifiedBy'][$victim['pokemonId'] ?? 0]);
+-    $effect = $sonicBoom ? 0 : pokelar_battle_attack_effect($move,$pokemon,$attacker ?? [],$immunity,$rules,$enemy);
++    $typeTrace=[];
++    $effect = $sonicBoom ? 0 : pokelar_battle_attack_effect($move,$pokemon,$attacker ?? [],$immunity,$rules,$enemy,$typeTrace);
+     if (!$sonicBoom && array_key_exists('effectOverride',$body)) {
+         $immunity = null;
+         $effect = $body['effectOverride'] === 'immune' ? null : pokelar_battle_int($body['effectOverride'],-2,2);
+@@ -2472,7 +2476,8 @@
+             pokelar_battle_breaks_effects($attacker ?? [])),
+         'screenReduction'=>$ignoreBarriers || pokelar_battle_pierces_layer($rules,'forceField') || ($rules['slug'] ?? '') === 'sonic-boom' ? 0 : pokelar_battle_screen_reduction($state,$move,$victim)];
+     if ($vulnerable && $effect!==null) $reductions['abilityDamageAdjustments']['Vulnerabilità carica']=2;
+-    $adjustments = $sonicBoom || pokelar_battle_closeout_mode($rules,'immunityBypass')==='all' ? [] : pokelar_battle_damage_ability_adjustment($move,$rules,$pokemon,$effect,$source !== null && $source['team'] !== $victim['team']);
++    if (!$support) $reductions['typeBreakdown']=pokelar_battle_log_type_snapshot($typeTrace,$effect,!$sonicBoom && array_key_exists('effectOverride',$body),$immunity,($rules['slug'] ?? '')==='flying-press');
++    $adjustments = $sonicBoom || pokelar_battle_closeout_mode($rules,'immunityBypass')==='all' ? [] : pokelar_battle_damage_ability_adjustment($move,$rules,$pokemon,$effect,$source !== null && $source['team'] !== $victim['team']);
+     $reductions['abilityDamageAdjustments'] = ($reductions['abilityDamageAdjustments'] ?? []) + $adjustments;
+     if (!$support && $effect!==null && $effect>0) {
+         $heldFlat=pokelar_item_held_bonus($attacker ?? [],'damageFlat',$move,$rules);
+@@ -2517,7 +2522,9 @@
+         $analytic = pokelar_battle_analytic($attacker ?? [],$source ?? [],$victim,$move);
+         $critical = pokelar_battle_critical_blocked($pokemon) || !empty($state['combatEffects'][$victim['key']]['v6LuckyChant']) ? 0 : max($modifiers['critical'],$forcedCritical);
+         $modifiers = $ladder['modifiers'] ?? $modifiers;
+-        $modifiers['Meccanica mossa'] = array_sum(pokelar_battle_mechanic_damage_dice($rules,$state,$attacker ?? [],$pokemon));
++        $mechanicTrace=[];
++        $modifiers['Meccanica mossa'] = array_sum(pokelar_battle_mechanic_damage_dice($rules,$state,$attacker ?? [],$pokemon,$mechanicTrace));
++        if ($mechanicTrace) $details['mechanicBreakdown']=$mechanicTrace;
+         $itemMoveDice = pokelar_battle_held_move_dice($rules,$pokemon)+($move['throwDice'] ?? 0);
+         if ($itemMoveDice) $modifiers['Mossa e strumento tenuto'] = $itemMoveDice;
+         else unset($modifiers['Mossa e strumento tenuto']);
+@@ -2537,7 +2544,9 @@
+         $weightDice = pokelar_battle_weight_ability_dice($rules,$attacker ?? [],$pokemon);
+         if ($weightDice) $modifiers['Peso'] = $weightDice;
+         else unset($modifiers['Peso']);
+-        $fullPool = min(100,max(1,$before + array_sum($modifiers) - $defense));
++        $details += pokelar_battle_log_base_snapshot($baseTrace,$computedBase,$before,$poolRule!==null || $closeoutPool!==null || $historyPool!==null || $ladder!==null || isset($move['closeoutBidePool']) || $base!==$computedBase,isset($rollInput['beforeDefense']));
++        $fullPool = min(100,max(1,$before + array_sum($modifiers) - $defense));
++        $details['fullPool']=$fullPool;
+         if ($ladder !== null && $fullPool < $ladder['roll']['pool']) {
+             if ($ladder['roll']['mode'] === 'successes') {
+                 // Aggregate successes cannot identify the successes of a smaller subset.
+diff --git a/public/api/battle_effects.php b/public/api/battle_effects.php
+--- a/public/api/battle_effects.php
++++ b/public/api/battle_effects.php
+@@ -63,7 +63,7 @@
+     return pokelar_battle_has_ability($pokemon,'teravolt','turboblaze','piroturbina');
+ }
+ 
+-function pokelar_battle_attack_effect(array $move, array $target, array $attacker, ?string &$immunity, array $rules = [], bool $hostile = true): ?int
++function pokelar_battle_attack_effect(array $move, array $target, array $attacker, ?string &$immunity, array $rules = [], bool $hostile = true, ?array &$typeTrace = null): ?int
+ {
+     $breaker = $hostile && pokelar_battle_breaks_effects($attacker);
+     if (pokelar_battle_closeout_mode($rules,'immunityBypass')==='all') return 0;
+@@ -87,8 +87,9 @@
+         $types=implode('/',array_filter(preg_split('/[\s\/,;|]+/u',$types),static fn(string $name): bool=>pokelar_type_key($name)!=='flying'));
+     }
+     $ignoreChartImmunities = pokelar_item_held_bonus($target,'removeTypeImmunities',$move,$rules)>0;
+-    $modifier = pokelar_type_modifier((string) ($move['type'] ?? ''),$types,
+-        $target['battleProfile']['typeOverrides'] ?? [],true,$ignoreChartImmunities);
++    $modifier = pokelar_type_modifier((string) ($move['type'] ?? ''),$types,
++        $target['battleProfile']['typeOverrides'] ?? [],true,$ignoreChartImmunities);
++    if ($typeTrace !== null) $typeTrace = pokelar_battle_log_type_trace((string)($move['type'] ?? ''),$types,$target['battleProfile']['typeOverrides'] ?? [],$ignoreChartImmunities,$modifier);
+     foreach(pokelar_battle_mechanics($rules,'ongoingDamage') as $timed) if($modifier!==null && !empty($timed['directTypeRule'])) {
+         foreach($timed['directTypeRule']['types'] as $targetType) if(pokelar_battle_has_type($target,$targetType)) {$modifier=1;break;}
+     }
+@@ -1267,7 +1268,7 @@
+     return min(4,(int) floor(max(0,$relative ? $weights[0]-$weights[1] : $weights[0])/50));
+ }
+ 
+-function pokelar_battle_damage_base(array $state, array $move, array $rules, array $attacker): ?int
++function pokelar_battle_damage_base(array $state, array $move, array $rules, array $attacker, ?array &$baseTrace = null): ?int
+ {
+     if (!empty($rules['heldPowerNeedsMaster'])) return null;
+     $formula = $move['damageFormula'] ?? null;
+@@ -1291,8 +1292,9 @@
+             break;
+         }
+     }
+-    if ($base!==null && !str_contains(pokelar_slug((string)$formula),'potenza') && !str_contains(pokelar_slug((string)$formula),'power')) $base+=($rules['heldPowerDelta'] ?? 0);
+-    return $base;
++    if ($base!==null && !str_contains(pokelar_slug((string)$formula),'potenza') && !str_contains(pokelar_slug((string)$formula),'power')) $base+=($rules['heldPowerDelta'] ?? 0);
++    if ($baseTrace !== null) $baseTrace = pokelar_battle_log_simple_base($formula,$attacker,$power,$base);
++    return $base;
+ }
+ 
+ function pokelar_battle_absorbs_damage(?string $ability): bool
+diff --git a/public/api/battle_will.php b/public/api/battle_will.php
+--- a/public/api/battle_will.php
++++ b/public/api/battle_will.php
+@@ -138,7 +138,8 @@
+     if (!empty($state['closeout'][$participant['pokemonId'] ?? 0]['curse'])) {
+         $roll['visibilityPenalty']=($roll['visibilityPenalty'] ?? 0)+1;
+     }
+-    $roll['conditionPenalty'] = pokelar_battle_confusion_penalty($state,$participant['key'],$vitals);
++    $roll['conditionPenalty'] = pokelar_battle_confusion_penalty($state,$participant['key'],$vitals);
++    if ($roll['conditionPenalty'] > 0) $roll['conditionPenaltyLabel'] = 'Confusione';
+     if ($roll['mode'] === 'successes') {
+         $roll['passed'] = pokelar_battle_effective_successes($roll) >= $roll['difficulty'];
+         return $roll;
+diff --git a/public/api/battle_move_profiles.php b/public/api/battle_move_profiles.php
+--- a/public/api/battle_move_profiles.php
++++ b/public/api/battle_move_profiles.php
+@@ -297,7 +297,7 @@
+     return true;
+ }
+ 
+-function pokelar_battle_mechanic_damage_dice(array $rules, array $state, array $user, array $target): array
++function pokelar_battle_mechanic_damage_dice(array $rules, array $state, array $user, array $target, ?array &$mechanicTrace = null): array
+ {
+     $dice = [];
+     foreach (pokelar_battle_mechanics($rules) as $rule) {
+@@ -335,8 +335,9 @@
+                 'userWeightAboveTarget50kg' => (int)floor(max(0,pokelar_battle_mechanic_weight($user)-pokelar_battle_mechanic_weight($target))/50),
+                 default => 0,
+             };
+-            $amount = min((int)($rule['maxMagnitude'] ?? 0), $value * abs((int)($rule['amountPerUnit'] ?? 0))) * ((int)($rule['amountPerUnit'] ?? 0) < 0 ? -1 : 1);
+-            $dice['Meccanica mossa'] = ($dice['Meccanica mossa'] ?? 0) + $amount;
++            $amount = min((int)($rule['maxMagnitude'] ?? 0), $value * abs((int)($rule['amountPerUnit'] ?? 0))) * ((int)($rule['amountPerUnit'] ?? 0) < 0 ? -1 : 1);
++            $dice['Meccanica mossa'] = ($dice['Meccanica mossa'] ?? 0) + $amount;
++            if ($mechanicTrace !== null && ($line=pokelar_battle_log_scaled_detail($source,$amount))!==null) $mechanicTrace[]=$line;
+         }
+     }
+     return $dice;
+diff --git a/src/components/TypeEffectivenessChart.tsx b/src/components/TypeEffectivenessChart.tsx
+--- a/src/components/TypeEffectivenessChart.tsx
++++ b/src/components/TypeEffectivenessChart.tsx
+@@ -1,5 +1,6 @@
+ import { pokemonTypes, typeEffectiveness, typeModifier } from '../data/typeEffectiveness';
+-import { POKEMON_TYPE_CONFIG } from '../data/encyclopediaData';
++import { POKEMON_TYPE_CONFIG } from '../data/encyclopediaData';
++import { TypeMatchupPicker } from './TypeMatchupPicker';
+ 
+ const factors: Record<string, { label: string; color: string }> = {
+   immune: { label: 'IMM', color: 'bg-violet-950 text-violet-200' },
+@@ -21,7 +22,8 @@
+           <span key={factor} className={`rounded-lg px-2 py-1 ${factors[factor].color}`}>{factors[factor].label} {label}</span>)}
+       </div>
+     </div>
+-    <div className="max-h-[65dvh] overflow-auto rounded-xl border border-slate-800" tabIndex={0}>
++    <TypeMatchupPicker />
++    <div className="max-h-[65dvh] overflow-auto rounded-xl border border-slate-800" tabIndex={0}>
+       <table className="w-full border-separate border-spacing-0 text-center font-mono text-[11px]">
+         <thead className="sticky top-0 z-10 bg-slate-950">
+           <tr>
+diff --git a/src/components/battle/battleModel.ts b/src/components/battle/battleModel.ts
+--- a/src/components/battle/battleModel.ts
++++ b/src/components/battle/battleModel.ts
+@@ -3,7 +3,7 @@
+ import { useEffect, useRef, useState } from 'react';
+ 
+ export type Roll = { mode: 'digital' | 'physical' | 'successes'; pool: number; difficulty: number; automatic: number; faces: number[];
+-  successes?: number; heldBonusSource?: string; effectiveSuccesses?: number; visibilityPenalty?: number; formula: string; passed?: boolean; beforeDefense?: number; painPenalty?: number; conditionPenalty?: number; accuracyPenalty?: number; accuracyModifier?: number;
++  successes?: number; heldBonusSource?: string; effectiveSuccesses?: number; visibilityPenalty?: number; formula: string; passed?: boolean; beforeDefense?: number; painPenalty?: number; conditionPenalty?: number; conditionPenaltyLabel?: string; accuracyPenalty?: number; accuracyModifier?: number;
+   luckyRerollFace?: number; willRerollFace?: number; willReroll?: { from: number; to: number }; willFate?: boolean; chanceDie?: boolean };
+ export type BattleWill = { current: number; max: number; pain: number; painIgnored: number; spentLast: boolean; able: boolean;
+   roundMode: 'reroll' | 'fate' | null };
+diff --git a/src/components/battle/BattleView.tsx b/src/components/battle/BattleView.tsx
+--- a/src/components/battle/BattleView.tsx
++++ b/src/components/battle/BattleView.tsx
+@@ -5,7 +5,9 @@
+ import { POKEMON_TYPE_CONFIG, translatePokemonTypeToItalian } from '../../data/encyclopediaData';
+ import { getPokemonSpriteUrl } from '../../utils/pokemonHelpers';
+ import { silphPanel } from '../silphTheme';
+-import { PokemonAbilityList } from '../AbilityDetails';
++import { PokemonAbilityList } from '../AbilityDetails';
++import { CombatDamageBreakdown } from './CombatDamageBreakdown';
++import { conditionPenaltyText, type DamageDetails } from './combatLogView';
+ import { type Battle, type BattleCondition, type Combatant, type Roll, statuses } from './battleModel';
+ 
+ export const tacticalPanel = `${silphPanel} p-3 space-y-3`;
+@@ -165,7 +167,7 @@
+     {roll.willFate && <span className="text-cyan-300">Destino forzato</span>}
+     {Boolean(roll.accuracyPenalty) && <span className="text-amber-300">Bassa precisione −{roll.accuracyPenalty} successi</span>}
+     {Boolean(roll.accuracyModifier) && <span className="text-cyan-300">Precisione {roll.accuracyModifier! > 0 ? '+' : ''}{roll.accuracyModifier} successi</span>}
+-    {Boolean(roll.conditionPenalty) && <span className="text-amber-300">Condizioni −{roll.conditionPenalty} successi</span>}
++    {conditionPenaltyText(roll) && <span className="text-amber-300">{conditionPenaltyText(roll)}</span>}
+     {roll.effectiveSuccesses != null && <strong className="text-cyan-200">{roll.effectiveSuccesses} successi effettivi</strong>}
+     <span>Difficoltà {roll.difficulty}</span>
+     {roll.passed != null && <strong className={roll.passed ? 'text-emerald-300' : 'text-rose-300'}>{roll.passed ? 'Riuscito' : 'Fallito'}</strong>}
+@@ -182,7 +184,7 @@
+         {event.note && <p className="break-words text-slate-300">{event.note}</p>}
+         {event.roll && <RollLine roll={event.roll} />}
+         {Boolean(event.details?.damageRoll) && <RollLine roll={event.details?.damageRoll as Roll} />}
+-        {event.details && 'effect' in event.details && <p>Efficacia · {event.details.effect === null ? 'immune' : String(event.details.effect)}</p>}
++        {event.details && <CombatDamageBreakdown details={event.details as DamageDetails} />}
+         {Boolean(event.details?.sealRoll) && <RollLine roll={event.details?.sealRoll as Roll} />}
+         {Array.isArray(event.details?.roundEffects) && event.details.roundEffects.map((entry) => <p key={entry.key}>
+           {entry.name} · PS {entry.applied.before} → {entry.applied.after}
+diff --git a/public/api/battle_log_details.php b/public/api/battle_log_details.php
+new file mode 100644
+--- /dev/null
++++ b/public/api/battle_log_details.php
+@@ -0,0 +1,84 @@
++<?php
++declare(strict_types=1);
++
++/** Observational only. Called at the real chart lookup, never recompute a past event. */
++function pokelar_battle_log_type_trace(string $attack, string $defense, array $overrides, bool $ignoreImmunities, ?int $chartResult): array
++{
++    $key = pokelar_type_key($attack);
++    if ($key === null) return [];
++    $chart = pokelar_type_chart();
++    $trace = ['attackLabel'=>$chart[$key]['name'], 'chartResult'=>$chartResult];
++    if (array_key_exists($key,$overrides) && ($overrides[$key] === 'immune' || (is_int($overrides[$key]) && abs($overrides[$key]) <= 2))) {
++        $trace['note']='Modificatore personalizzato del profilo difensivo.';
++        return $trace;
++    }
++    $types = array_values(array_unique(array_filter(array_map('pokelar_type_key',preg_split('/[\s\/,;|]+/u',$defense,-1,PREG_SPLIT_NO_EMPTY)))));
++    if (!$types) return $trace;
++    $contributions=[];
++    $ignored=false;
++    foreach ($types as $type) {
++        $native = pokelar_type_modifier($key,$type);
++        $value = pokelar_type_modifier($key,$type,[],true,$ignoreImmunities);
++        if ($native === null && $ignoreImmunities) $ignored=true;
++        $contributions[]=['label'=>$chart[$type]['name'],'modifier'=>$value];
++    }
++    $values=array_column($contributions,'modifier');
++    $sum=in_array(null,$values,true)?null:array_sum($values);
++    if ($sum !== $chartResult) return $trace+['note'=>'Calcolo della tabella non scomponibile.'];
++    $trace['contributions']=$contributions;
++    $trace['note']=$ignored?'Contributi della tabella effettiva; immunità di tipo ignorata.':'Contributi della tabella difensiva prima di eventuali eccezioni.';
++    return $trace;
++}
++
++/** Final result is supplied by the existing resolver, not derived here. */
++function pokelar_battle_log_type_snapshot(array $trace, ?int $final, bool $masterOverride, ?string $immunity, bool $special=false): array
++{
++    $out=array_intersect_key($trace,array_flip(['attackLabel','contributions','note']));
++    if ($masterOverride) {
++        unset($out['contributions']);
++        $out['note']='Efficacia impostata dal Master; eventuali regole successive restano applicate.';
++        return $out;
++    }
++    if (!array_key_exists('chartResult',$trace)) {
++        $out['note']='Calcolo speciale o senza tabella dei tipi; si riporta il risultato effettivo.';
++        return $out;
++    }
++    if ($special) $out['note']=trim(($out['note'] ?? '').' Mossa a doppio tipo offensivo: i contributi mostrati riguardano il primo tipo, non la somma finale.');
++    if ($trace['chartResult'] !== $final || $special || $immunity !== null) {
++        $out['note']=trim(($out['note'] ?? '').' Regole o eccezioni della mossa, abilità, strumenti o campo possono modificare il risultato finale.');
++    }
++    return $out;
++}
++
++/** Recognise only an unambiguous single attribute + power expression. Values must match the actual base. */
++function pokelar_battle_log_simple_base(?string $formula, array $attacker, mixed $power, ?int $base): array
++{
++    if (!$formula || $base === null || !preg_match('/^\s*(Forza|Strength|Speciale|Special|Destrezza|Dexterity|Vitalità|Vitality|Intuito|Insight)\s*\+\s*(\d+|Potenza|Power)\s*$/iu',$formula,$m)) return [];
++    $key=pokelar_slug($m[1]);
++    [$stat,$label]=match($key) {
++        'forza','strength'=>['str','Forza'], 'speciale','special'=>['spe','Speciale'],
++        'destrezza','dexterity'=>['dex','Destrezza'], 'vitalita','vitality'=>['vit','Vitalità'],
++        'intuito','insight'=>['ins','Intuito'], default=>[null,null],
++    };
++    if ($stat===null || !isset($attacker['stats'][$stat]) || !is_numeric($attacker['stats'][$stat])) return [];
++    $attribute=(int)$attacker['stats'][$stat];
++    $p=ctype_digit($m[2])?(int)$m[2]:(ctype_digit((string)$power)?(int)$power:null);
++    if ($p===null || $attribute+$p!==$base) return [];
++    return [['label'=>$label,'value'=>$attribute],['label'=>'Potenza effettiva','value'=>$p]];
++}
++
++/** A provided reserve can differ from the calculated base. Don't attribute its value to stats. */
++function pokelar_battle_log_base_snapshot(array $trace, ?int $computed, mixed $used, bool $special, bool $manual): array
++{
++    if ($special) return ['baseNote'=>'Riserva speciale o progressiva: valore registrato, senza scomposizione presunta.'];
++    if (!is_int($used) || $computed===null || $computed!==$used) return ['baseNote'=>'Riserva indicata dal Master o non scomponibile automaticamente.'];
++    if (!$trace || array_sum(array_column($trace,'value'))!==$used) return ['baseNote'=>'Riserva aggregata registrata; formula non scomponibile con certezza.'];
++    return ['baseBreakdown'=>$trace]+($manual?['baseNote'=>'Riserva indicata coincidente con la formula calcolata.']:[]);
++}
++
++/** Per-rule trace from the existing mechanic resolver, not another weight formula. */
++function pokelar_battle_log_scaled_detail(string $source, mixed $amount): ?array
++{
++    if (!in_array($source,['targetWeight50kg','userWeightAboveTarget50kg'],true) || !is_int($amount) || $amount===0) return null;
++    return ['label'=>$source==='targetWeight50kg'?'Peso del bersaglio':'Differenza di peso','value'=>$amount];
++}
+diff --git a/src/components/battle/combatLogView.ts b/src/components/battle/combatLogView.ts
+new file mode 100644
+--- /dev/null
++++ b/src/components/battle/combatLogView.ts
+@@ -0,0 +1,36 @@
++// Presentation only: use resolved, authorized event snapshots. Never recalculate damage.
++export type Line = {label:string; value:string};
++export type TypeContribution = {label:string; modifier:number|null};
++export type TypeSnapshot = {attackLabel?:string; contributions?:TypeContribution[]; note?:string};
++export type DamageDetails = {beforeDefense?:number; baseNote?:string; mechanicBreakdown?:{label:string; value:number}[]; fullPool?:number; baseBreakdown?:{label:string; value:number}[]; defense?:number; poolModifiers?:Record<string,number>; fixedDamage?:number; damageRoll?:{pool?:number}; additionalDice?:number; effect?:number|null; typeBreakdown?:TypeSnapshot; abilityImmunity?:string|null};
++const labels:Record<string,string> = {stab:'STAB',critical:'Critico',situational:'Circostanze',meteo:'Meteo',tecnico:'Tecnico',Peso:'Peso', 'Meccanica mossa':'Meccanica della mossa'};
++const signed=(n:number)=>n>0?`+${n}`:n<0?`−${Math.abs(n)}`:'0';
++const finite=(n:unknown):n is number=>typeof n==='number'&&Number.isFinite(n);
++export function damagePoolLines(d:DamageDetails):Line[] {
++  if(finite(d.fixedDamage))return [{label:'Danno fisso',value:String(d.fixedDamage)}];
++  const lines:Line[]=[];
++  if(finite(d.beforeDefense)) lines.push({label:'Riserva base',value:String(d.beforeDefense)});
++  if(d.baseNote)lines.push({label:'Origine riserva',value:d.baseNote});
++  for(const entry of d.baseBreakdown??[])if(finite(entry.value))lines.push({label:`Base · ${entry.label}`,value:String(entry.value)});
++  for(const [key,n] of Object.entries(d.poolModifiers??{}))if(finite(n)&&n!==0)lines.push({label:labels[key]??key,value:signed(n)});
++  for(const entry of d.mechanicBreakdown??[])if(finite(entry.value))lines.push({label:`Dettaglio meccanica · ${entry.label}`,value:signed(entry.value)});
++  if(finite(d.defense))lines.push({label:'Difesa applicata',value:signed(-d.defense)});
++  if(finite(d.fullPool))lines.push({label:'Riserva totale per il bersaglio',value:String(d.fullPool)});
++  if(finite(d.additionalDice))lines.push({label:'Dadi aggiuntivi per questo bersaglio',value:String(d.additionalDice)});
++  if(finite(d.damageRoll?.pool))lines.push({label:'Dadi registrati',value:String(d.damageRoll!.pool)});
++  return lines;
++}
++export function conditionPenaltyText(roll:{conditionPenalty?:number;conditionPenaltyLabel?:string}):string|null {
++  if(!finite(roll.conditionPenalty)||roll.conditionPenalty<=0)return null;
++  return `${roll.conditionPenaltyLabel?.trim()||'Condizioni'} −${roll.conditionPenalty} ${roll.conditionPenalty===1?'successo':'successi'}`;
++}
++export function effectivenessLines(d:DamageDetails):Line[] {
++  if(d.effect===undefined)return [];
++  const lines:Line[]=[{label:'Efficacia finale',value:d.effect===null?'Immunità':signed(d.effect)}];
++  const snapshot=d.typeBreakdown;
++  if(snapshot?.attackLabel)lines.push({label:'Tipo effettivo della mossa',value:snapshot.attackLabel});
++  for(const c of snapshot?.contributions??[])lines.push({label:c.label,value:c.modifier===null?'Immunità':signed(c.modifier)});
++  if(snapshot?.note)lines.push({label:'Precisazione',value:snapshot.note});
++  if(d.abilityImmunity)lines.push({label:'Origine immunità',value:d.abilityImmunity});
++  return lines;
++}
+diff --git a/src/components/battle/CombatDamageBreakdown.tsx b/src/components/battle/CombatDamageBreakdown.tsx
+new file mode 100644
+--- /dev/null
++++ b/src/components/battle/CombatDamageBreakdown.tsx
+@@ -0,0 +1,14 @@
++import { damagePoolLines, effectivenessLines, type DamageDetails } from './combatLogView';
++
++// Pass only the already-redacted details of one resolved target.
++export function CombatDamageBreakdown({details}:{details:DamageDetails}) {
++  const pool=damagePoolLines(details), effect=effectivenessLines(details);
++  if(!pool.length&&!effect.length)return null;
++  return <details className="mt-1 rounded border border-slate-800 p-2 text-xs">
++    <summary className="cursor-pointer text-cyan-200">Dettaglio calcolo del danno{effect[0]?` · ${effect[0].value}`:''}</summary>
++    {([['Riserva e difese',pool],['Efficacia',effect]] as const).map(([title,lines])=>lines.length>0&&<div key={title} className="mt-2">
++      <h5 className="font-semibold text-slate-300">{title}</h5>
++      <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-1">{lines.map((l,i)=><div key={i} className="contents"><dt className="break-words text-slate-400">{l.label}</dt><dd className="max-w-[14rem] break-words text-right">{l.value}</dd></div>)}</dl>
++    </div>)}
++  </details>;
++}
+diff --git a/src/components/TypeMatchupPicker.tsx b/src/components/TypeMatchupPicker.tsx
+new file mode 100644
+--- /dev/null
++++ b/src/components/TypeMatchupPicker.tsx
+@@ -0,0 +1,33 @@
++import { useId, useState } from 'react';
++import { pokemonTypes, typeEffectiveness, type PokemonType } from '../data/typeEffectiveness';
++import { POKEMON_TYPE_CONFIG } from '../data/encyclopediaData';
++import { matchupGroups, selectPrimary, selectSecondary, type TypeSelection } from './typeMatchupView';
++
++export function TypeMatchupPicker() {
++  const id = useId();
++  const [selection,setSelection] = useState<TypeSelection>({primary:'normal',secondary:''});
++  const inputStyle='w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-sm text-slate-100';
++  return <section className="space-y-3 rounded-xl border border-slate-800 bg-slate-950 p-3" aria-labelledby={`${id}-title`}>
++    <h4 id={`${id}-title`} className="font-mono font-bold text-cyan-200">Calcola debolezze e resistenze</h4>
++    <div className="grid gap-2 sm:grid-cols-2">
++      <label className="grid gap-1 text-xs text-slate-300">Tipo principale
++        <select className={inputStyle} value={selection.primary} onChange={e=>setSelection(s=>selectPrimary(s,e.target.value as PokemonType))}>
++          {pokemonTypes.map(key=><option key={key} value={key}>{typeEffectiveness[key].name}</option>)}
++        </select>
++      </label>
++      <label className="grid gap-1 text-xs text-slate-300">Tipo secondario
++        <select className={inputStyle} value={selection.secondary} onChange={e=>setSelection(s=>selectSecondary(s,e.target.value as PokemonType | ''))}>
++          <option value="">Nessuno</option>
++          {pokemonTypes.filter(key=>key!==selection.primary).map(key=><option key={key} value={key}>{typeEffectiveness[key].name}</option>)}
++        </select>
++      </label>
++    </div>
++    <div aria-live="polite" className="grid gap-2 sm:grid-cols-2">
++      {matchupGroups(selection).filter(g=>g.types.length).map(g=><div key={g.modifier===null?'immune':g.modifier} className="rounded-lg border border-slate-800 p-2">
++        <p className={`mb-1 text-xs font-semibold ${g.modifier===null?'text-violet-200':g.modifier>0?'text-rose-300':g.modifier<0?'text-emerald-300':'text-slate-400'}`}>{g.label}</p>
++        <div className="flex flex-wrap gap-1">{g.types.map(t=><span key={t.key} className={`rounded border border-slate-700 px-2 py-1 text-xs ${POKEMON_TYPE_CONFIG[t.name]?.text ?? 'text-slate-200'}`}>{t.name}</span>)}</div>
++      </div>)}
++    </div>
++    <p className="text-xs text-slate-400">Efficacia base in Pokérole 3.0. Non comprende abilità, strumenti, modifiche temporanee dei tipi o eccezioni delle mosse.</p>
++  </section>;
++}
+diff --git a/src/components/typeMatchupView.ts b/src/components/typeMatchupView.ts
+new file mode 100644
+--- /dev/null
++++ b/src/components/typeMatchupView.ts
+@@ -0,0 +1,27 @@
++import { pokemonTypes, typeEffectiveness, typeModifier, type PokemonType } from '../data/typeEffectiveness';
++
++export type TypeSelection = { primary: PokemonType; secondary: PokemonType | '' };
++export type MatchupGroup = { modifier: number | null; label: string; types: { key: PokemonType; name: string }[] };
++export function selectPrimary(s: TypeSelection, primary: PokemonType): TypeSelection {
++  return { primary, secondary: s.secondary === primary ? '' : s.secondary };
++}
++export function selectSecondary(s: TypeSelection, secondary: PokemonType | ''): TypeSelection {
++  return { ...s, secondary: secondary === s.primary ? '' : secondary };
++}
++export function matchupGroups(s: TypeSelection): MatchupGroup[] {
++  const defense = s.secondary && s.secondary !== s.primary ? [s.primary,s.secondary] : [s.primary];
++  const groups: MatchupGroup[] = [
++    {modifier:2,label:'Doppia debolezza (+2)',types:[]},
++    {modifier:1,label:'Debolezza (+1)',types:[]},
++    {modifier:0,label:'Neutro (0)',types:[]},
++    {modifier:-1,label:'Resistenza (−1)',types:[]},
++    {modifier:-2,label:'Doppia resistenza (−2)',types:[]},
++    {modifier:null,label:'Immunità',types:[]},
++  ];
++  for(const key of pokemonTypes) {
++    const group = groups.find(g=>g.modifier===typeModifier(key,defense));
++    if(!group) throw new Error('Modificatore base fuori intervallo');
++    group.types.push({key,name:typeEffectiveness[key].name});
++  }
++  return groups;
++}

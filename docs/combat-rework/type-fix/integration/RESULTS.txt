@@ -1,0 +1,8 @@
+No syntax errors detected in battle_log_details.php
+PHP: 49621 assertions PASS
+TS: 8 assertions PASS
+PHP: 3087 type/override assertions; 38 hit/staged assertions; 3125 total PASS
+TS: 3087 assertions PASS (same helper used by visible matrix and summary)
+TS: 7126 assertions PASS
+Patch generator: 19 anchors, 5 new files; synthetic git apply --check/apply PASS; repeat refuses existing changes.
+Local copy: corrected chart and same type helpers as preceding COM31/35 and COM36 runs. PHP CLI without mbstring: ASCII fallback restricted to tests. PHP helper tests exercise chart traces and safe fallback, not the full attack resolver. TS strict on helpers only. No PHP/MariaDB/API/React/browser integration performed.

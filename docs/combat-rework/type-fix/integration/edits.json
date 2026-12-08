@@ -1,0 +1,97 @@
+[
+  {
+    "path": "public/api/battle_routes.php",
+    "old": "require_once __DIR__ . '/battle_maneuvers.php';",
+    "new": "require_once __DIR__ . '/battle_maneuvers.php';\nrequire_once __DIR__ . '/battle_log_details.php';"
+  },
+  {
+    "path": "public/api/battle_effects.php",
+    "old": "function pokelar_battle_attack_effect(array $move, array $target, array $attacker, ?string &$immunity, array $rules = [], bool $hostile = true): ?int",
+    "new": "function pokelar_battle_attack_effect(array $move, array $target, array $attacker, ?string &$immunity, array $rules = [], bool $hostile = true, ?array &$typeTrace = null): ?int"
+  },
+  {
+    "path": "public/api/battle_effects.php",
+    "old": "    $modifier = pokelar_type_modifier((string) ($move['type'] ?? ''),$types,\n        $target['battleProfile']['typeOverrides'] ?? [],true,$ignoreChartImmunities);",
+    "new": "    $modifier = pokelar_type_modifier((string) ($move['type'] ?? ''),$types,\n        $target['battleProfile']['typeOverrides'] ?? [],true,$ignoreChartImmunities);\n    if ($typeTrace !== null) $typeTrace = pokelar_battle_log_type_trace((string)($move['type'] ?? ''),$types,$target['battleProfile']['typeOverrides'] ?? [],$ignoreChartImmunities,$modifier);"
+  },
+  {
+    "path": "public/api/battle_effects.php",
+    "old": "function pokelar_battle_damage_base(array $state, array $move, array $rules, array $attacker): ?int",
+    "new": "function pokelar_battle_damage_base(array $state, array $move, array $rules, array $attacker, ?array &$baseTrace = null): ?int"
+  },
+  {
+    "path": "public/api/battle_effects.php",
+    "old": "    if ($base!==null && !str_contains(pokelar_slug((string)$formula),'potenza') && !str_contains(pokelar_slug((string)$formula),'power')) $base+=($rules['heldPowerDelta'] ?? 0);\n    return $base;",
+    "new": "    if ($base!==null && !str_contains(pokelar_slug((string)$formula),'potenza') && !str_contains(pokelar_slug((string)$formula),'power')) $base+=($rules['heldPowerDelta'] ?? 0);\n    if ($baseTrace !== null) $baseTrace = pokelar_battle_log_simple_base($formula,$attacker,$power,$base);\n    return $base;"
+  },
+  {
+    "path": "public/api/battle_will.php",
+    "old": "    $roll['conditionPenalty'] = pokelar_battle_confusion_penalty($state,$participant['key'],$vitals);",
+    "new": "    $roll['conditionPenalty'] = pokelar_battle_confusion_penalty($state,$participant['key'],$vitals);\n    if ($roll['conditionPenalty'] > 0) $roll['conditionPenaltyLabel'] = 'Confusione';"
+  },
+  {
+    "path": "public/api/battle_move_profiles.php",
+    "old": "function pokelar_battle_mechanic_damage_dice(array $rules, array $state, array $user, array $target): array",
+    "new": "function pokelar_battle_mechanic_damage_dice(array $rules, array $state, array $user, array $target, ?array &$mechanicTrace = null): array"
+  },
+  {
+    "path": "public/api/battle_move_profiles.php",
+    "old": "            $amount = min((int)($rule['maxMagnitude'] ?? 0), $value * abs((int)($rule['amountPerUnit'] ?? 0))) * ((int)($rule['amountPerUnit'] ?? 0) < 0 ? -1 : 1);\n            $dice['Meccanica mossa'] = ($dice['Meccanica mossa'] ?? 0) + $amount;",
+    "new": "            $amount = min((int)($rule['maxMagnitude'] ?? 0), $value * abs((int)($rule['amountPerUnit'] ?? 0))) * ((int)($rule['amountPerUnit'] ?? 0) < 0 ? -1 : 1);\n            $dice['Meccanica mossa'] = ($dice['Meccanica mossa'] ?? 0) + $amount;\n            if ($mechanicTrace !== null && ($line=pokelar_battle_log_scaled_detail($source,$amount))!==null) $mechanicTrace[]=$line;"
+  },
+  {
+    "path": "public/api/battle_routes.php",
+    "old": "    $poolRule=pokelar_battle_mechanics($rules,'dynamicDamagePool')[0] ?? null;\n    $base = $poolRule ? pokelar_battle_catalog_damage_pool($poolRule,$attacker,$pokemon) :\n        pokelar_battle_damage_base($state,$move,$rules,$attacker ?? []);",
+    "new": "    $poolRule=pokelar_battle_mechanics($rules,'dynamicDamagePool')[0] ?? null;\n    $baseTrace=[];\n    $base = $poolRule ? pokelar_battle_catalog_damage_pool($poolRule,$attacker,$pokemon) :\n        pokelar_battle_damage_base($state,$move,$rules,$attacker ?? [],$baseTrace);\n    $computedBase=$base;"
+  },
+  {
+    "path": "public/api/battle_routes.php",
+    "old": "    $effect = $sonicBoom ? 0 : pokelar_battle_attack_effect($move,$pokemon,$attacker ?? [],$immunity,$rules,$enemy);",
+    "new": "    $typeTrace=[];\n    $effect = $sonicBoom ? 0 : pokelar_battle_attack_effect($move,$pokemon,$attacker ?? [],$immunity,$rules,$enemy,$typeTrace);"
+  },
+  {
+    "path": "public/api/battle_routes.php",
+    "old": "    $adjustments = $sonicBoom || pokelar_battle_closeout_mode($rules,'immunityBypass')==='all' ? [] : pokelar_battle_damage_ability_adjustment($move,$rules,$pokemon,$effect,$source !== null && $source['team'] !== $victim['team']);",
+    "new": "    if (!$support) $reductions['typeBreakdown']=pokelar_battle_log_type_snapshot($typeTrace,$effect,!$sonicBoom && array_key_exists('effectOverride',$body),$immunity,($rules['slug'] ?? '')==='flying-press');\n    $adjustments = $sonicBoom || pokelar_battle_closeout_mode($rules,'immunityBypass')==='all' ? [] : pokelar_battle_damage_ability_adjustment($move,$rules,$pokemon,$effect,$source !== null && $source['team'] !== $victim['team']);"
+  },
+  {
+    "path": "public/api/battle_routes.php",
+    "old": "        $modifiers['Meccanica mossa'] = array_sum(pokelar_battle_mechanic_damage_dice($rules,$state,$attacker ?? [],$pokemon));",
+    "new": "        $mechanicTrace=[];\n        $modifiers['Meccanica mossa'] = array_sum(pokelar_battle_mechanic_damage_dice($rules,$state,$attacker ?? [],$pokemon,$mechanicTrace));\n        if ($mechanicTrace) $details['mechanicBreakdown']=$mechanicTrace;"
+  },
+  {
+    "path": "public/api/battle_routes.php",
+    "old": "        $fullPool = min(100,max(1,$before + array_sum($modifiers) - $defense));",
+    "new": "        $details += pokelar_battle_log_base_snapshot($baseTrace,$computedBase,$before,$poolRule!==null || $closeoutPool!==null || $historyPool!==null || $ladder!==null || isset($move['closeoutBidePool']) || $base!==$computedBase,isset($rollInput['beforeDefense']));\n        $fullPool = min(100,max(1,$before + array_sum($modifiers) - $defense));\n        $details['fullPool']=$fullPool;"
+  },
+  {
+    "path": "src/components/TypeEffectivenessChart.tsx",
+    "old": "import { POKEMON_TYPE_CONFIG } from '../data/encyclopediaData';",
+    "new": "import { POKEMON_TYPE_CONFIG } from '../data/encyclopediaData';\nimport { TypeMatchupPicker } from './TypeMatchupPicker';"
+  },
+  {
+    "path": "src/components/TypeEffectivenessChart.tsx",
+    "old": "    <div className=\"max-h-[65dvh] overflow-auto rounded-xl border border-slate-800\" tabIndex={0}>",
+    "new": "    <TypeMatchupPicker />\n    <div className=\"max-h-[65dvh] overflow-auto rounded-xl border border-slate-800\" tabIndex={0}>"
+  },
+  {
+    "path": "src/components/battle/battleModel.ts",
+    "old": "conditionPenalty?: number; accuracyPenalty?: number;",
+    "new": "conditionPenalty?: number; conditionPenaltyLabel?: string; accuracyPenalty?: number;"
+  },
+  {
+    "path": "src/components/battle/BattleView.tsx",
+    "old": "import { PokemonAbilityList } from '../AbilityDetails';",
+    "new": "import { PokemonAbilityList } from '../AbilityDetails';\nimport { CombatDamageBreakdown } from './CombatDamageBreakdown';\nimport { conditionPenaltyText, type DamageDetails } from './combatLogView';"
+  },
+  {
+    "path": "src/components/battle/BattleView.tsx",
+    "old": "    {Boolean(roll.conditionPenalty) && <span className=\"text-amber-300\">Condizioni −{roll.conditionPenalty} successi</span>}",
+    "new": "    {conditionPenaltyText(roll) && <span className=\"text-amber-300\">{conditionPenaltyText(roll)}</span>}"
+  },
+  {
+    "path": "src/components/battle/BattleView.tsx",
+    "old": "        {event.details && 'effect' in event.details && <p>Efficacia · {event.details.effect === null ? 'immune' : String(event.details.effect)}</p>}",
+    "new": "        {event.details && <CombatDamageBreakdown details={event.details as DamageDetails} />}"
+  }
+]
