@@ -9,6 +9,7 @@ require_once __DIR__.'/campaign_archive.php';
 require_once __DIR__.'/campaign_modules.php';
 require_once __DIR__.'/campaign_battle.php';
 require_once __DIR__.'/campaign_admin.php';
+require_once __DIR__.'/campaign_locations.php';
 
 // CAM-D3. The only public integration at this stage is a conservative legacy
 // safety gate. Scoped preview is private CLI-server HTTP, never a deployment
@@ -85,12 +86,16 @@ function pokelar_cam_http_peers(PDO $pdo,array $ctx):array{
     return array_map(static fn($r)=>['id'=>(int)$r['id'],'trnrCode'=>$r['trnr_code'],'name'=>$r['name'],
         'trainerType'=>$r['trainer_type'],'rank'=>$r['rank_label']?:null,'imageUrl'=>null],$q->fetchAll(PDO::FETCH_ASSOC));
 }
-function pokelar_cam_http_locations(PDO $pdo,array $ctx):array{
+function pokelar_cam_http_locations(PDO $pdo,array $ctx,bool $admin=false):array{
     $master=$ctx['role']==='master';
-    $cols='id,slug,name,region_label,description,map_image_url,camera_image_url,is_published,is_secret,sort_order,'.($master?'radar_notes':'NULL AS radar_notes');
+    $cols='id,slug,name,region_label,description,map_image_url,camera_image_url,is_published,is_secret,sort_order,'.($master?'radar_notes':'NULL AS radar_notes').($admin?',updated_at':'');
     $q=$pdo->prepare("SELECT $cols FROM locations WHERE campaign_id=?".($master?'':' AND is_published=1 AND is_secret=0').' ORDER BY sort_order,id DESC');
     $q->execute([$ctx['campaignId']]);$locs=$q->fetchAll(PDO::FETCH_ASSOC);
-    $loot=$pdo->prepare('SELECT ll.id,ll.item_id,ll.item_name,ll.quantity,ll.rarity,'.($master?'ll.notes':'NULL AS notes').',ll.is_collected FROM location_loot ll JOIN locations l ON l.id=ll.location_id WHERE l.campaign_id=? AND ll.location_id=? ORDER BY ll.id');
+    $loot=$pdo->prepare('SELECT ll.id,ll.item_id,ll.item_name,ll.quantity,ll.rarity,'.($master?'ll.notes':'NULL AS notes').',ll.is_collected'.
+        ($admin?',ll.location_id,t.id AS collected_by_trainer_id,t.name AS collected_by_name,CASE WHEN ll.collected_by_trainer_id IS NULL OR t.id IS NOT NULL THEN ll.collected_at ELSE NULL END AS collected_at':'').
+        ' FROM location_loot ll JOIN locations l ON l.id=ll.location_id'.
+        ($admin?' LEFT JOIN trainers t ON t.id=ll.collected_by_trainer_id AND t.campaign_id=l.campaign_id':'').
+        ' WHERE l.campaign_id=? AND ll.location_id=? ORDER BY ll.id');
     $assets=[];
     foreach($locs as &$l){
         foreach(['map_image_url','camera_image_url'] as $field){
@@ -140,6 +145,13 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
         $campaigns=array_map(static fn($r)=>['campaignId'=>$r['id'],'name'=>$r['campaign_name'],
             'status'=>$r['status'],'lifecycleRevision'=>(string)$r['lifecycle_revision']],$rows);
         pokelar_json(200,['ok'=>true,'campaigns'=>$campaigns]);
+    }
+    if($cap=pokelar_cam_location_match($method,$route)){
+        $body=in_array($method,['POST','PUT','PATCH'],true)?pokelar_read_json_body():[];
+        try{[$status,$r]=pokelar_cam_http_read($pdo,$claims,$cap,fn($ctx)=>pokelar_cam_location_service($pdo,$ctx,
+            ['id'=>$ctx['userId'],'email'=>$claims['email'],'role'=>$ctx['role']],$method,$route,$body));}
+        catch(DomainException $e){pokelar_json(in_array($e->getCode(),[400,403,404,409,422],true)?$e->getCode():409,['ok'=>false,'error'=>$e->getMessage()]);}
+        pokelar_json($status,$r);
     }
     if($cap=pokelar_cam_battle_match($method,$route)){
         $body=$method==='POST'?pokelar_read_json_body():[];

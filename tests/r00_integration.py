@@ -380,6 +380,31 @@ def run(tmp, stack):
     req('/media/asset/90',actor='other',status=404,extra_headers=bheaders)
     req('/media/asset/92',actor='master',status=404,extra_headers=headers)
     print('CAM-D3 T19_MEDIA: scoped bytes, no-store, private references and foreign aliases PASS',flush=True)
+    # D7-E2: Master-only location edits and atomic fixed loot collection.
+    req('/admin/locations',status=403,extra_headers=headers)
+    req('/admin/locations',actor='platform',status=404,extra_headers=headers)
+    req('/admin/locations/90',{'name':'Forbidden'},actor='master',method='PUT',status=404,extra_headers=headers)
+    req('/admin/locations',{'name':'Foreign image','mapImageUrl':'/api/media/asset/90'},actor='master',status=422,extra_headers=headers)
+    loc=req('/admin/locations',{'name':'A isolated location','isSecret':True,'mapImageUrl':'/api/media/asset/2'},actor='master',extra_headers=headers)[1]['id']
+    req('/admin/locations/'+str(loc),{'name':'A edited location'},actor='master',method='PUT',extra_headers=headers)
+    assert loc in {int(x['id']) for x in req('/admin/locations',actor='master',extra_headers=headers)[1]['locations']}
+    assert loc not in {int(x['id']) for x in req('/locations/published',extra_headers=headers)[1]['locations']}
+    assert loc not in {int(x['id']) for x in req('/admin/locations',actor='master-b',extra_headers=bheaders)[1]['locations']}
+    loot=req('/admin/locations/'+str(loc)+'/loot',{'itemId':1,'itemName':'Fixture A','quantity':2},actor='master',status=201,extra_headers=headers)[1]['id']
+    req('/locations/loot/'+str(loot)+'/collect',{'targetTrainerId':1},status=403,extra_headers=headers)
+    req('/locations/loot/'+str(loot)+'/collect',{'targetTrainerId':2},actor='master',status=404,extra_headers=headers)
+    req('/locations/loot/'+str(loot)+'/collect',{'targetTrainerId':2},actor='master-b',status=404,extra_headers=bheaders)
+    before=int(sql('SELECT COALESCE(SUM(quantity),0) FROM trainer_inventory WHERE trainer_id=1 AND item_id=1'))
+    with concurrent.futures.ThreadPoolExecutor(2) as pool:
+        results=list(pool.map(lambda _:req('/locations/loot/'+str(loot)+'/collect',{'targetTrainerId':1},actor='master',status=(200,409),extra_headers=headers)[0],range(2)))
+    assert sorted(results)==[200,409]
+    assert int(sql('SELECT COALESCE(SUM(quantity),0) FROM trainer_inventory WHERE trainer_id=1 AND item_id=1'))==before+2
+    assert sql(f'SELECT CONCAT(is_collected,":",collected_by_trainer_id) FROM location_loot WHERE id={loot}')=='1:1'
+    req('/admin/location-loot/'+str(loot),{'isCollected':False},actor='master',method='PATCH',status=409,extra_headers=headers)
+    req('/admin/locations/'+str(loc),actor='master',method='DELETE',status=409,extra_headers=headers)
+    # Keep subsequent inventory fixtures unchanged; cleanup synthetic rows only.
+    sql(f"DELETE FROM trainer_inventory WHERE trainer_id=1 AND item_id=1 AND description='Raccolto sul campo' AND quantity=2; DELETE FROM locations WHERE id={loc}")
+    print('CAM-D7-E2: scoped location/loot, explicit Master grant, duplicate and foreign denial PASS',flush=True)
     assert [int(m['id']) for m in req('/admin/com/messages',actor='master',extra_headers=headers)[1]['messages']]==[91]
     assert [int(m['id']) for m in req('/admin/com/messages',actor='master-b',extra_headers=bheaders)[1]['messages']]==[90]
     assert [int(m['id']) for m in req('/com/messages',extra_headers=headers)[1]['messages']]==[91]
