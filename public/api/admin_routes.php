@@ -344,7 +344,6 @@ function pokelar_admin_fetch_single_pokemon(PDO $pdo, int $tpId, array $battleFo
         'happiness' => $pr['happiness'] === '' ? null : $pr['happiness'],
         'loyalty' => $pr['loyalty'] === '' ? null : $pr['loyalty'],
         'hungerPercent' => $pr['hunger_percent'] !== null ? (int) $pr['hunger_percent'] : null,
-        'happinessPercent' => $pr['happiness_percent'] !== null ? (int) $pr['happiness_percent'] : null,
         ...pokelar_pokeball_fields($pdo,$pr),
         'heldItemId' => $pr['held_item_id'] !== null ? (int) $pr['held_item_id'] : null,
         'heldItemName' => $pr['held_item_name'] ?: null,
@@ -1216,11 +1215,11 @@ function pokelar_admin_roster_service(PDO $pdo,array $actor,string $method,strin
                    trainer_id, species_id, slot_number, is_reserve, name, nickname, species_name, form_name, dex_number, gender,
                    rank_label, level_label, nature, types, size_label,
                    hp_current, hp_max, hp_base, will_current, will_max, will_base,
-                   status_condition, happiness, loyalty, hunger_percent, happiness_percent,
+                   status_condition, happiness, loyalty, hunger_percent,
                    held_item_id, held_item_name, held_inventory_id,
                    stats_json, attr_limits_json, social_stats_json, skills_json, modifiers_json, type_matchups_json,
                    evolution_line, learnset_summary, sprite_url, notes, master_notes, training_points, progression_json'.($scope!==null?',campaign_id':'').'
-                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?'.($scope!==null?',?':'').')'
+                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?'.($scope!==null?',?':'').')'
             );
             $ins->execute([
                 $tid,
@@ -1245,10 +1244,9 @@ function pokelar_admin_roster_service(PDO $pdo,array $actor,string $method,strin
                 $willMax,
                 isset($body['willBase']) && $body['willBase'] !== '' ? (int) $body['willBase'] : null,
                 (string) ($body['statusCondition'] ?? 'Sano'),
-                isset($body['happiness']) ? (string) $body['happiness'] : null,
+                pokelar_mc08_happiness($body['happiness'] ?? null),
                 isset($body['loyalty']) ? (string) $body['loyalty'] : null,
                 isset($body['hungerPercent']) && $body['hungerPercent'] !== '' ? (int) $body['hungerPercent'] : 100,
-                isset($body['happinessPercent']) && $body['happinessPercent'] !== '' ? (int) $body['happinessPercent'] : 100,
                 isset($body['heldItemId']) && is_numeric($body['heldItemId']) ? (int) $body['heldItemId'] : null,
                 isset($body['heldItemName']) && $body['heldItemName'] !== '' ? (string) $body['heldItemName'] : null,
                 isset($body['heldInventoryId']) && is_numeric($body['heldInventoryId']) ? (int) $body['heldInventoryId'] : null,
@@ -1390,7 +1388,7 @@ function pokelar_admin_roster_service(PDO $pdo,array $actor,string $method,strin
                    trainer_id = ?, species_id = ?, slot_number = ?, is_reserve = ?, name = ?, nickname = ?, species_name = ?, form_name = ?,
                    dex_number = ?, gender = ?, rank_label = ?, level_label = ?, nature = ?, types = ?, size_label = ?,
                    hp_current = ?, hp_max = ?, hp_base = ?, will_current = ?, will_max = ?, will_base = ?,
-                   status_condition = ?, happiness = ?, loyalty = ?, hunger_percent = ?, happiness_percent = ?,
+                   status_condition = ?, happiness = ?, loyalty = ?, hunger_percent = ?,
                    held_item_id = ?, held_item_name = ?, held_inventory_id = ?,
                    stats_json = ?, attr_limits_json = ?, social_stats_json = ?, skills_json = ?, modifiers_json = ?, type_matchups_json = ?,
                    evolution_line = ?, learnset_summary = ?, sprite_url = ?, notes = ?, master_notes = ?
@@ -1416,10 +1414,9 @@ function pokelar_admin_roster_service(PDO $pdo,array $actor,string $method,strin
                 $willMax,
                 array_key_exists('willBase', $body) ? ($body['willBase'] !== null && $body['willBase'] !== '' ? (int) $body['willBase'] : null) : $row['will_base'],
                 (string) ($body['statusCondition'] ?? $row['status_condition']),
-                array_key_exists('happiness', $body) ? ($body['happiness'] ?: null) : $row['happiness'],
+                array_key_exists('happiness', $body) ? pokelar_mc08_happiness($body['happiness']) : $row['happiness'],
                 array_key_exists('loyalty', $body) ? ($body['loyalty'] ?: null) : $row['loyalty'],
                 array_key_exists('hungerPercent', $body) ? ($body['hungerPercent'] !== null ? (int) $body['hungerPercent'] : null) : $row['hunger_percent'],
-                array_key_exists('happinessPercent', $body) ? ($body['happinessPercent'] !== null ? (int) $body['happinessPercent'] : null) : $row['happiness_percent'],
                 $reassigned ? null : (array_key_exists('heldItemId', $body) ? (is_numeric($body['heldItemId']) ? (int) $body['heldItemId'] : null) : $row['held_item_id']),
                 $reassigned ? null : (array_key_exists('heldItemName', $body) ? ($body['heldItemName'] ?: null) : $row['held_item_name']),
                 $reassigned ? null : (array_key_exists('heldInventoryId', $body) ? (is_numeric($body['heldInventoryId']) ? (int) $body['heldInventoryId'] : null) : $row['held_inventory_id']),
@@ -1478,16 +1475,16 @@ function pokelar_admin_roster_service(PDO $pdo,array $actor,string $method,strin
                 'INSERT INTO trainer_pokemon (
                    trainer_id, species_id, slot_number, is_reserve, name, nickname, species_name, form_name, dex_number, gender,
                    rank_label, level_label, nature, types, size_label, hp_current, hp_max, hp_base, will_current, will_max, will_base,
-                   status_condition, happiness, loyalty, hunger_percent, happiness_percent,
+                   status_condition, happiness, loyalty, hunger_percent,
                    stats_json, attr_limits_json, social_stats_json, skills_json, modifiers_json, type_matchups_json,
                    evolution_line, learnset_summary, sprite_url, notes, master_notes, training_points'.($scope!==null?',campaign_id':'').'
-                 ) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?'.($scope!==null?',?':'').')'
+                 ) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?'.($scope!==null?',?':'').')'
             );
             $ins->execute([
                 $src['trainerId'], $src['speciesId'], $nextSlot, $src['name'] . ' (Copia)', $src['nickname'], $src['species'],
                 $src['formName'], $src['dexNumber'], $src['gender'], $src['rank'], $src['level'], $src['nature'], $src['types'],
                 $src['size'], $src['hpMax'], $src['hpMax'], $src['hpBase'], $src['willMax'], $src['willMax'], $src['willBase'],
-                'Sano', $src['happiness'], $src['loyalty'], $src['hungerPercent'], $src['happinessPercent'],
+                'Sano', $src['happiness'], $src['loyalty'], $src['hungerPercent'],
                 pokelar_json_encode_nullable($src['stats']), pokelar_json_encode_nullable($src['attrLimits']),
                 pokelar_json_encode_nullable($src['socialStats']), pokelar_json_encode_nullable($src['skills']),
                 pokelar_json_encode_nullable($src['modifiers']), pokelar_json_encode_nullable($src['typeMatchups']),

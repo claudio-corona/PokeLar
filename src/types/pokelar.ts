@@ -162,7 +162,6 @@ export interface PokemonMember {
   happiness?: string | null;
   loyalty?: string | null;
   hungerPercent?: number | null;
-  happinessPercent?: number | null;
   pokeballItemId?: number | null;
   pokeballName?: string | null;
   pokeballImageUrl?: string | null;

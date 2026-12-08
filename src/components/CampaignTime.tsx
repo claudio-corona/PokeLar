@@ -104,8 +104,7 @@ export function TrainerCampaignConditions({ effects = [], hunger, campaignHour, 
           </h3>
         </div>
         <div className="text-amber-400 font-bold text-xs">
-          <p>Felicità · {pokemon.happiness ?? (pokemon.happinessPercent == null ? '—' : `${pokemon.happinessPercent}%`)}</p>
-          {pokemon.happiness != null && pokemon.happinessPercent != null && <p>Felicità percentuale · {pokemon.happinessPercent}%</p>}
+          <p>Felicità · {pokemon.happiness ?? '—'}</p>
           <p>Affiatamento · {pokemon.loyalty ?? '—'}</p>
         </div>
       </section>

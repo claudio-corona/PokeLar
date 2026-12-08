@@ -134,7 +134,9 @@ function pokelar_item_action(string $category): ?string
 function pokelar_item_use_profile(array $item): ?array
 {
     if (!empty($item['use_profile_json'])) {
-        return pokelar_item_profile(json_decode($item['use_profile_json'],true,512,JSON_THROW_ON_ERROR));
+        $profile=json_decode($item['use_profile_json'],true,512,JSON_THROW_ON_ERROR);
+        if (pokelar_mc08_legacy_profile($profile)) return $profile;
+        return pokelar_item_profile($profile);
     }
     if (!pokelar_item_action((string) ($item['catalog_category'] ?? $item['category'] ?? ''))) return null;
     return ['target'=>'pokemon','effects'=>[['type'=>'manual','note'=>

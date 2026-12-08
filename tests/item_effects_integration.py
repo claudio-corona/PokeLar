@@ -140,7 +140,9 @@ def run_fixture(tmp, stack):
     def inventory(name):
         return next(r for r in req("/trainers/me")["trainer"]["borsaItems"] if r["name"]==name)
     # A missing second resource fails after the dose was debited.
-    configure("Minestra",[effects[0],{"type":"happiness","amount":1}], dbId=food)
+    # Historical mixed profile: not permitted in new configuration.
+    legacy=json.dumps({"target":"pokemon","effects":[effects[0],{"type":"happiness","amount":1}]})
+    sql("UPDATE items SET use_profile_json="+quote(legacy)+" WHERE id="+str(food))
     use(command(inventory("Minestra")),status=409)
     assert sql("SELECT hp_current FROM trainer_pokemon WHERE id=11") == "3"
     assert inventory("Minestra")["quantity"] == 1

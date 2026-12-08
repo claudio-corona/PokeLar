@@ -22,11 +22,12 @@ function pokelar_trainer_vitals_service(PDO $pdo,int $tid,array $b,?string $scop
     return ['ok'=>true];
 }
 function pokelar_pokemon_vitals_service(PDO $pdo,array $user,int $tid,int $pid,array $b,?string $scope=null):array{
+    unset($b['happinessPercent']);
     if(!$pdo->inTransaction())throw new LogicException('Pokemon requires transaction');
     if($scope!==null){
-        if(array_diff(array_keys($b),['hpCurrent','hpDelta','willCurrent','willDelta','statusCondition','hungerPercent','happinessPercent','notes','heldInventoryId','heldItemId','heldItemName']))pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
-        foreach(['hpCurrent','willCurrent','hpDelta','willDelta','hungerPercent','happinessPercent'] as $f)
-            if(array_key_exists($f,$b)&&!is_int($b[$f])&&!(in_array($f,['hungerPercent','happinessPercent'],true)&&$b[$f]===null))throw new DomainException('Parametro vitale non valido.',400);
+        if(array_diff(array_keys($b),['hpCurrent','hpDelta','willCurrent','willDelta','statusCondition','hungerPercent','notes','heldInventoryId','heldItemId','heldItemName']))pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+        foreach(['hpCurrent','willCurrent','hpDelta','willDelta','hungerPercent'] as $f)
+            if(array_key_exists($f,$b)&&!is_int($b[$f])&&!(in_array($f,['hungerPercent'],true)&&$b[$f]===null))throw new DomainException('Parametro vitale non valido.',400);
         foreach(['statusCondition','notes'] as $f)if(array_key_exists($f,$b)&&!is_string($b[$f])&&!($f==='notes'&&$b[$f]===null))throw new DomainException('Testo non valido.',400);
     }
     foreach(['hpDelta'=>'hpCurrent','willDelta'=>'willCurrent'] as $delta=>$absolute)
@@ -59,11 +60,10 @@ function pokelar_pokemon_vitals_service(PDO $pdo,array $user,int $tid,int $pid,a
         pokelar_clear_potion_stabilization($pdo,$pid,$scope);
     if(array_key_exists('willCurrent',$b)||isset($b['willDelta']))
         $will=max(0,min($willMax,isset($b['willDelta'])?min($will,$willMax)+$b['willDelta']:(int)$b['willCurrent']));
-    $pdo->prepare('UPDATE trainer_pokemon SET hp_current=?,will_current=?,status_condition=?,hunger_percent=?,happiness_percent=?,notes=? WHERE id=? AND trainer_id=?'.
+    $pdo->prepare('UPDATE trainer_pokemon SET hp_current=?,will_current=?,status_condition=?,hunger_percent=?,notes=? WHERE id=? AND trainer_id=?'.
         ($scope!==null?' AND campaign_id=?':''))->execute([$hp,$will,
         array_key_exists('statusCondition',$b)?(string)$b['statusCondition']:(string)$row['status_condition'],
         array_key_exists('hungerPercent',$b)?($b['hungerPercent']!==null?max(0,min(100,(int)$b['hungerPercent'])):null):$row['hunger_percent'],
-        array_key_exists('happinessPercent',$b)?($b['happinessPercent']!==null?max(0,min(100,(int)$b['happinessPercent'])):null):$row['happiness_percent'],
         array_key_exists('notes',$b)?($b['notes']?:null):$row['notes'],$pid,$tid,...($scope!==null?[$scope]:[])]);
     if($scope!==null){
         if($equipment)pokelar_log_operation($pdo,$user,'set_held_inventory','trainer_pokemon',(string)$pid,['inventoryId'=>$b['heldInventoryId']],true,$scope);

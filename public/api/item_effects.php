@@ -5,6 +5,21 @@ require_once __DIR__.'/campaign_time.php';
 require_once __DIR__.'/item_vitamins.php';
 require_once __DIR__.'/item_use_rules.php';
 
+function pokelar_mc08_happiness(mixed $value): ?int {
+    if ($value===null||$value==='') return null;
+    $score=pokelar_relationship($value);
+    if ($score===null||is_bool($value)||is_float($value)) throw new DomainException('Felicità deve essere un valore intero da 0 a 5.',400);
+    return $score;
+}
+function pokelar_mc08_legacy_profile(mixed $profile): bool {
+    if (!is_array($profile)||!is_array($profile['effects']??null)) return false;
+    foreach ($profile['effects'] as $effect) if (is_array($effect)&&($effect['type']??null)==='happiness') return true;
+    return false;
+}
+function pokelar_mc08_assert_profile(mixed $profile): void {
+    if (pokelar_mc08_legacy_profile($profile)) throw new DomainException('Profilo storico con Felicità percentuale: il Master deve riconciliarlo prima dell’utilizzo.',409);
+}
+
 // The profile belongs to the catalog entry. Inventory copies only hold stock and doses.
 function pokelar_item_profile_core(mixed $profile): ?array
 {
@@ -32,9 +47,9 @@ function pokelar_item_profile_core(mixed $profile): ?array
             continue;
         }
         $amount = $effect['amount'] ?? null;
-        if (!is_int($amount) || $amount === 0 || !in_array($type, ['healing','will','hunger','happiness','happinessScore'], true) ||
+        if (!is_int($amount) || $amount === 0 || !in_array($type, ['healing','will','hunger','happinessScore'], true) ||
             ($type === 'healing' && $amount < 1) ||
-            (in_array($type, ['happiness','happinessScore'], true) && ($target !== 'pokemon' || abs($amount) > 100)) ||
+            ($type === 'happinessScore' && ($target !== 'pokemon' || abs($amount) > 100)) ||
             abs($amount) > 2147483647) {
             throw new DomainException('Effetto, quantità o bersaglio non valido.');
         }
@@ -46,6 +61,7 @@ function pokelar_item_profile_core(mixed $profile): ?array
 function pokelar_item_profile(mixed $profile): ?array
 {
     if ($profile===null) return null;
+    pokelar_mc08_assert_profile($profile);
     if (($profile['rule'] ?? null)==='rareCandy') {
         $expected=['target'=>'pokemon','rule'=>'rareCandy','choose'=>'one_attribute_or_trait','amount'=>1,
             'duration'=>'permanent','replacePrevious'=>true,'allowBeyondLimit'=>true,'stackWithVitamins'=>true,'progressionCost'=>0];
@@ -122,6 +138,7 @@ function pokelar_item_revision(array $row): string
 
 function pokelar_apply_item_effects(PDO $pdo, array $profile, array $row, bool $pokemon, ?array &$battle = null, ?array $participant = null, string $source = '', bool $otherEffectApplied = false): array
 {
+    pokelar_mc08_assert_profile($profile);
     $mode = pokelar_defense_mode($pdo,$row['campaign_id']??null);
     $effective=pokelar_campaign_project($pdo,$row,$pokemon);
     $limits = $pokemon
@@ -137,7 +154,7 @@ function pokelar_apply_item_effects(PDO $pdo, array $profile, array $row, bool $
     $fields = ['healing'=>['hp_current',$limits['maxHp'] ?? $row['hp_max'],'HP'],
         'will'=>['will_current',$limits['maxWill'] ?? $row['will_max'],'Volontà'],
         'happinessScore'=>['happiness',5,'Felicità'],
-        'hunger'=>['hunger_percent',100,'Sazietà (%)'],'happiness'=>['happiness_percent',100,'Felicità (%)']];
+        'hunger'=>['hunger_percent',100,'Sazietà (%)']];
     $changes = [];
     $updates = [];
     $manual = [];
@@ -310,6 +327,7 @@ function pokelar_use_item(PDO $pdo, array $actor, array $body,?string $scope=nul
             $item = pokelar_locked_use_item($pdo,$trainer,$inventory,$scope);
             if($scope!==null&&(!$item||$item['catalog_id']===null))throw new DomainException('Modello dello strumento da verificare.');
             $configured = $item ? pokelar_item_use_profile($item) : null;
+            pokelar_mc08_assert_profile($configured);
             $medicine = pokelar_item_dose_medicine($configured) ?? ($item ? pokelar_item_medicine($item['item_name']) : null);
             if ($configured && array_filter($configured['effects'] ?? [],static fn($e)=>!empty($e['requiresRest']))) $medicine=null;
             if (($medicine['kind'] ?? '')==='drink' && array_intersect(['hunger','satiety'],array_column($configured['effects'] ?? [],'type'))) {

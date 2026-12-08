@@ -2137,7 +2137,9 @@ function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $p
         if (pokelar_inventory_reserved($pdo,$inventory)) {
             pokelar_inventory_require_free($pdo,$item,!empty($item['max_uses']) || !empty($item['units_json']) ? 1 : $quantity);
         }
-        $medicine = $kind === 'item' ? (pokelar_item_dose_medicine(pokelar_item_use_profile(pokelar_locked_use_item($pdo,$owner,$inventory))) ?? pokelar_item_medicine($item['item_name'])) : null;
+        $configured=$kind==='item'?pokelar_item_use_profile(pokelar_locked_use_item($pdo,$owner,$inventory)):null;
+        pokelar_mc08_assert_profile($configured);
+        $medicine = $kind === 'item' ? (pokelar_item_dose_medicine($configured) ?? pokelar_item_medicine($item['item_name'])) : null;
         if ($kind === 'item') {
             $actionKey = pokelar_battle_item_payer($state,$participant);
             if ($actionKey === null) {
@@ -3686,7 +3688,9 @@ function pokelar_battle_resolve_action(PDO $pdo, array &$state, array $body, str
         pokelar_inventory_require_free($pdo,$stockRow);
         $itemName = $stockRow['item_name'];
         if (pokelar_catalog_mega_equipment($pdo,(int)$stockRow['item_id'],$itemName)) throw new DomainException('L’equipaggiamento Mega ha un comando dedicato.');
-        $medicine = pokelar_item_dose_medicine(pokelar_item_use_profile(pokelar_locked_use_item($pdo,$pending['trainerId'],$pending['inventoryId']))) ?? pokelar_item_medicine($itemName);
+        $configured=pokelar_item_use_profile(pokelar_locked_use_item($pdo,$pending['trainerId'],$pending['inventoryId']));
+        pokelar_mc08_assert_profile($configured);
+        $medicine = pokelar_item_dose_medicine($configured) ?? pokelar_item_medicine($itemName);
         if (in_array($medicine['kind'] ?? '', ['potion','full'],true)) {
             if (empty($pending['medicineRoll']) || empty($pending['roll']['passed']) || !in_array($target,$pending['targets'],true)) {
                 throw new DomainException('Serve una prova riuscita di Acume + Medicina per il bersaglio dichiarato.');

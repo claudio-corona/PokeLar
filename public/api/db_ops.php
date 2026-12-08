@@ -1553,7 +1553,6 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMas
             'happiness' => $pr['happiness'] === null ? null : ($pr['happiness'] === '' ? null : $pr['happiness']),
             'loyalty' => $pr['loyalty'] === null ? null : ($pr['loyalty'] === '' ? null : $pr['loyalty']),
             'hungerPercent' => $pr['hunger_percent'] !== null ? (int) $pr['hunger_percent'] : null,
-            'happinessPercent' => $pr['happiness_percent'] !== null ? (int) $pr['happiness_percent'] : null,
             ...($scope!==null?array_replace(pokelar_pokeball_fields($pdo,$pr),['pokeballImageUrl'=>null]):pokelar_pokeball_fields($pdo,$pr)),
             'heldItemId' => $pr['held_item_id'] !== null ? (int) $pr['held_item_id'] : null,
             'heldItemName' => $pr['held_item_name'] ?: null,

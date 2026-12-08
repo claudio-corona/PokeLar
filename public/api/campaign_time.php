@@ -142,6 +142,7 @@ function pokelar_campaign_activate(PDO $pdo,array $record,int $hour,bool $strict
 
 function pokelar_campaign_schedule(PDO $pdo,int $trainer,?int $pokemon,array $item,array $effect,string $request,int $index,int $hour,?string $scope=null): void
 {
+    pokelar_mc08_assert_profile(['effects'=>[$effect]]);
     $args=$scope!==null?[$scope]:[];
     if($scope!==null){
         if(!$pdo->inTransaction())throw new LogicException('Scoped schedule requires transaction');

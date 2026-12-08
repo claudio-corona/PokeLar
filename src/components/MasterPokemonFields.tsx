@@ -25,7 +25,7 @@ const pokemonGroups: { title: string; defaults: Data }[] = [
   }},
   { title: 'Parametri vitali', defaults: {
     hpCurrent: null, willCurrent: null,
-    statusCondition: 'Sano', hungerPercent: 100, happinessPercent: 100, happiness: null, loyalty: null,
+    statusCondition: 'Sano', hungerPercent: 100, happiness: null, loyalty: null,
   }},
   { title: 'Altri dettagli', defaults: {
     spriteUrl: null, evolutionLine: null,
