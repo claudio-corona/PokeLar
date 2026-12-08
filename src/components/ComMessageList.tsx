@@ -4,7 +4,7 @@ import { silphPanel, silphMasterAction } from './silphTheme';
 
 export function ComMessageList({ messages, onDelete, busy }: {
   messages: ComMessageEntry[];
-  onDelete: (message: ComMessageEntry, recipient: string) => void;
+  onDelete?: (message: ComMessageEntry, recipient: string) => void;
   busy: boolean;
 }) {
   return <div className="space-y-2" aria-label="Messaggi COM">
@@ -17,9 +17,9 @@ export function ComMessageList({ messages, onDelete, busy }: {
           <span className="min-w-0 break-words text-slate-300"><strong className="text-cyan-300">{message.sender_name}</strong> → {recipient}</span>
           <div className="flex items-center gap-2">
             <time className="text-slate-400" dateTime={message.created_at.replace(' ', 'T')}>{message.created_at.slice(0, 16)}</time>
-            <button type="button" className={`${silphMasterAction} text-rose-300 hover:border-rose-500/50 hover:text-rose-100`}
+            {onDelete&&<button type="button" className={`${silphMasterAction} text-rose-300 hover:border-rose-500/50 hover:text-rose-100`}
               title="Elimina messaggio" aria-label={`Elimina messaggio da ${message.sender_name} a ${recipient}`} disabled={busy}
-              onClick={() => onDelete(message, recipient)}><Trash2 size={14} /></button>
+              onClick={() => onDelete(message, recipient)}><Trash2 size={14} /></button>}
           </div>
         </header>
         <p className="whitespace-pre-wrap break-words text-sm text-slate-100">{message.message}</p>

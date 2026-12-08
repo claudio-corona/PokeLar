@@ -1,4 +1,5 @@
 import {CampaignRequestContext, StaleCampaignResponse, type CampaignMembership} from './campaignContext';
+import type {UploadedMediaAsset} from '../types/pokelar';
 
 export type Membership = CampaignMembership & {name:string};
 export type CampaignSession = {sessionKind:'campaign';account:{id:string;email:string;displayName:string};platformRole:'admin'|'standard';campaigns:Membership[];selectedCampaignId:string|null};
@@ -6,6 +7,8 @@ export type SessionState = {session:CampaignSession|null;selected:Membership|nul
 export interface BoundCampaignClient {
   scoped<T>(path:string,method?:string,body?:unknown):Promise<T>;
   media(path:string):Promise<string>;
+  archiveFile(id:number,master:boolean):Promise<string>;
+  upload(path:string,file:File,kind:'trainer_avatar'|'screensaver'|'location_image'|'archive_doc'|'item_icon'):Promise<UploadedMediaAsset>;
   releaseMedia(url:string):void;
 }
 export class CampaignSessionError extends Error {
@@ -95,6 +98,8 @@ export class CampaignSessionClient {
     return {
       scoped:async <T>(path:string,method='GET',body?:unknown)=>{assert();return this.scoped<T>(path,method,body);},
       media:async(path:string)=>{assert();return this.media(path);},
+      archiveFile:async(id:number,master:boolean)=>{assert();return this.archiveFile(id,master);},
+      upload:async(path,file,kind)=>{assert();return this.upload(path,file,kind);},
       releaseMedia:(url:string)=>this.releaseMedia(url),
     };
   }
@@ -141,17 +146,59 @@ export class CampaignSessionClient {
       throw e;
     }finally{if(controller)this.platformReads.delete(controller);}
   }
-  async media(path:string):Promise<string>{
-    if(!/^\/api\/media\/asset\/[1-9]\d*$/.test(path)||!this.token)throw new Error('Asset non valido.');
+  private async scopedBinary(path:string,mime:RegExp):Promise<string>{
+    if(!this.token)throw new Error('Sessione assente.');
     const req=this.context.begin(),token=this.token;
     try{
       const res=await this.request(path,{headers:{Authorization:'Bearer '+token,...req.headers},cache:'no-store',redirect:'error',signal:req.signal});
       this.context.assertCurrent(req);
-      if(res.status===401){this.logout();throw new Error('Sessione non disponibile.');}
-      if(!res.ok||!/^image\/(png|jpeg|webp|gif)(?:;|$)/i.test(res.headers.get('content-type')||''))throw new Error('Immagine non disponibile.');
+      if(!res.ok){
+        let code='';
+        if((res.headers.get('content-type')||'').includes('application/json')){
+          const value=await res.json().catch(()=>null);
+          this.context.assertCurrent(req);
+          code=String(value?.code??'');
+        }
+        if(res.status===401)this.logout();
+        else if(['CONTEXT_STALE','SESSION_STALE','CAMPAIGN_NOT_AVAILABLE','CAMPAIGN_NO_MASTER','ACCOUNT_INACTIVE'].includes(code)){
+          this.setSelected(null);await this.refresh().catch(()=>{});
+        }
+        throw new Error('File non disponibile.');
+      }
+      if(!mime.test(res.headers.get('content-type')||''))throw new Error('Tipo file non consentito.');
       const blob=await res.blob();this.context.assertCurrent(req);
       const url=URL.createObjectURL(blob);this.blobs.add(url);return url;
     }catch(e){this.context.assertCurrent(req);throw e;}finally{req.finish();}
+  }
+  async media(path:string):Promise<string>{
+    if(!/^\/api\/media\/asset\/[1-9]\d*$/.test(path))throw new Error('Asset non valido.');
+    return this.scopedBinary(path,/^image\/(png|jpeg|webp|gif)(?:;|$)/i);
+  }
+  async archiveFile(id:number,master:boolean):Promise<string>{
+    if(!Number.isSafeInteger(id)||id<1)throw new Error('Documento non valido.');
+    return this.scopedBinary('/api/media/'+(master?'admin/':'')+'archive/'+id,/^(image\/(png|jpeg|webp|gif)|application\/pdf|text\/plain)(?:;|$)/i);
+  }
+  async upload(path:string,file:File,kind:'trainer_avatar'|'screensaver'|'location_image'|'archive_doc'|'item_icon'):Promise<UploadedMediaAsset>{
+    const valid=(path==='/api/admin/upload'&&['location_image','archive_doc','item_icon'].includes(kind))||
+      (path==='/api/player/avatar-upload'&&kind==='trainer_avatar')||
+      (path==='/api/player/screensaver-upload'&&kind==='screensaver');
+    if(!valid||!this.token)throw new Error('Upload non consentito.');
+    const req=this.context.begin(true),token=this.token;
+    try{
+      const form=new FormData();form.append('file',file);form.append('assetType',kind);
+      const res=await this.request(path,{method:'POST',headers:{Authorization:'Bearer '+token,Accept:'application/json',...req.headers},body:form,cache:'no-store',redirect:'error'});
+      this.context.assertCurrent(req,true);
+      const value=await res.json();this.context.assertCurrent(req,true);
+      if(!res.ok||!value?.ok||!value?.asset){
+        const code=String(value?.code??'');
+        if(res.status===401)this.logout();
+        else if(['CONTEXT_STALE','SESSION_STALE','CAMPAIGN_NOT_AVAILABLE','CAMPAIGN_NO_MASTER','ACCOUNT_INACTIVE'].includes(code)){
+          this.setSelected(null);await this.refresh().catch(()=>{});
+        }
+        throw new CampaignSessionError(res.status,code,String(value?.error??'Upload non riuscito.'));
+      }
+      return value.asset as UploadedMediaAsset;
+    }catch(e){this.context.assertCurrent(req,true);throw e;}finally{req.finish();}
   }
   releaseMedia(url:string){if(this.blobs.delete(url))URL.revokeObjectURL(url);}
 }

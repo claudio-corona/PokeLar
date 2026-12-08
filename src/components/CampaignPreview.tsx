@@ -5,6 +5,7 @@ import {silphAction,silphSecondary} from './silphTheme';
 import PlatformCampaignConsole from './PlatformCampaignConsole';
 import CampaignMembershipConsole from './CampaignMembershipConsole';
 import CampaignRosterWorkspace from './CampaignRosterWorkspace';
+import CampaignServicesWorkspace from './CampaignServicesWorkspace';
 
 // Isolated preview shell. It deliberately never mounts legacy App, its
 // caches, polling or unconverted trainer bundle. No new design system.
@@ -48,6 +49,7 @@ export default function CampaignPreview(){
           {state.session.campaigns.length>1&&<button className="silph-tasto-menu" onClick={()=>{setDirectory(null);setError('');client.select(null);}}>Cambia campagna</button>}
           <h3 className="text-xs text-slate-400">Directory di campagna (anteprima)</h3>
           <ul className="space-y-1">{peers.map(p=><li key={p.id} className="text-sm break-words">{p.name}</li>)}</ul>
+          {key&&<CampaignServicesWorkspace key={key} client={scoped} membership={state.selected}/>}
           {key&&<CampaignRosterWorkspace key={key} client={scoped} membership={state.selected} onRosterChanged={()=>setRosterRevision(v=>v+1)}/>}
           {state.selected.role==='master'&&key&&<CampaignMembershipConsole key={key+':'+rosterRevision} client={scoped} readOnly={state.selected.status==='archived'}/>}
         </div>:state.session.campaigns.length===0?<p className="text-sm">Nessuna campagna accessibile. Contatta il Master per l'assegnazione.</p>:<div className="space-y-2">

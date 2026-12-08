@@ -1,0 +1,106 @@
+import {useEffect,useRef,useState} from 'react';
+import type {BoundCampaignClient,Membership} from '../services/campaignSession';
+import type {AdminTrainerListRow,ArchiveDocumentEntry,ComMessageEntry} from '../types/pokelar';
+import type {CloudMasterBootstrap} from '../services/cloudDbClient';
+import {MasterComEditor} from './MasterComEditor';
+import {ComMessageList} from './ComMessageList';
+import {CampaignTimePanel} from './CampaignTime';
+import {masterField} from './MasterRecordFields';
+import {silphAction,silphSecondary} from './silphTheme';
+
+type Tab='COM'|'ARCHIVE'|'Enciclopedie'|'Tempo';
+export default function CampaignServicesWorkspace({client,membership}:{client:BoundCampaignClient;membership:Membership}){
+  const [tab,setTab]=useState<Tab|null>(null);
+  const master=membership.role==='master',readOnly=membership.status==='archived';
+  return <section className="silph-container space-y-2">
+    <h3 className="silph-titolo-container">Servizi della campagna</h3>
+    <div className="flex flex-wrap gap-2">{(['COM','ARCHIVE','Enciclopedie',...(master?['Tempo']:[])] as Tab[]).map(t=>
+      <button key={t} className={silphSecondary} aria-pressed={tab===t} onClick={()=>setTab(tab===t?null:t)}>{t}</button>)}</div>
+    {tab==='COM'&&(master?<MasterCom client={client} readOnly={readOnly}/>:<PlayerCom client={client} trainerId={membership.trainerId!}/>)}
+    {tab==='ARCHIVE'&&<Archive client={client} master={master} readOnly={readOnly}/>}
+    {tab==='Enciclopedie'&&<Catalog client={client}/>}
+    {tab==='Tempo'&&master&&<CampaignTimePanel client={client} readOnly={readOnly}/>}
+  </section>;
+}
+function MasterCom({client,readOnly}:{client:BoundCampaignClient;readOnly:boolean}){
+  const [trainers,setTrainers]=useState<AdminTrainerListRow[]|null>(null),[error,setError]=useState('');
+  useEffect(()=>{let live=true;void client.scoped<{trainers:AdminTrainerListRow[]}>('/api/admin/trainers').then(v=>{if(live)setTrainers(v.trainers.map(t=>({...t,id:Number(t.id)})));}).catch(e=>{if(live)setError(String(e));});return()=>{live=false;};},[client]);
+  return error?<p role="alert">{error}</p>:trainers?<MasterComEditor trainers={trainers} client={client} readOnly={readOnly}/>:<p>Caricamento destinatari…</p>;
+}
+function PlayerCom({client,trainerId}:{client:BoundCampaignClient;trainerId:string}){
+  const [messages,setMessages]=useState<ComMessageEntry[]>([]),[peers,setPeers]=useState<{id:number;name:string}[]>([]);
+  const [recipient,setRecipient]=useState('base'),[message,setMessage]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false),[loaded,setLoaded]=useState(false);
+  const live=useRef(true),working=useRef(false);
+  useEffect(()=>{live.current=true;void refresh();return()=>{live.current=false;};},[client]);
+  async function run(fn:()=>Promise<void>){if(working.current)return;working.current=true;setBusy(true);setError('');try{await fn();}catch(e){if(live.current)setError(String(e));}finally{working.current=false;if(live.current)setBusy(false);}}
+  async function load(){const [m,p]=await Promise.all([client.scoped<{messages:ComMessageEntry[]}>('/api/com/messages'),client.scoped<{peers:{id:number;name:string}[]}>('/api/trainers/peers')]);if(live.current){setMessages(m.messages);setPeers(p.peers.filter(t=>String(t.id)!==trainerId));setLoaded(true);}}
+  async function refresh(){await run(load);}
+  const unread=messages.filter(m=>String(m.recipient_trainer_id)===trainerId&&!Number(m.recipient_has_read)).map(m=>Number(m.id));
+  return <div className="space-y-2">
+    {error&&<p role="alert">{error}</p>}
+    <button className={silphSecondary} disabled={busy} onClick={()=>void refresh()}>Aggiorna COM</button>
+    {loaded&&<>
+      <form className="space-y-2" onSubmit={e=>{e.preventDefault();if(!message.trim())return;void run(async()=>{
+        await client.scoped('/api/com/messages','POST',{message:message.trim(),...(recipient==='base'?{recipientIsBase:true}:{recipientTrainerId:Number(recipient)})});
+        if(live.current){setMessage('');await load();}
+      });}}>
+        <label className="block text-sm">Destinatario<select className={masterField} value={recipient} disabled={busy} onChange={e=>setRecipient(e.target.value)}><option value="base">Campo Base</option>{peers.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+        <label className="block text-sm">Messaggio<textarea className={masterField} maxLength={4000} value={message} disabled={busy} onChange={e=>setMessage(e.target.value)}/></label>
+        <button className={silphAction} disabled={busy||!message.trim()} type="submit">Invia COM</button>
+      </form>
+      {unread.length>0&&<button className={silphSecondary} disabled={busy} onClick={()=>void run(async()=>{await client.scoped('/api/com/messages/read','POST',{messageIds:unread});if(live.current)await load();})}>Segna come letti ({unread.length})</button>}
+      <ComMessageList messages={messages} busy={busy}/>
+    </>}
+  </div>;
+}
+function Archive({client,master,readOnly}:{client:BoundCampaignClient;master:boolean;readOnly:boolean}){
+  const [docs,setDocs]=useState<ArchiveDocumentEntry[]>([]),[error,setError]=useState(''),[busy,setBusy]=useState(false),[selected,setSelected]=useState<number|null>(null);
+  const [file,setFile]=useState<File|null>(null),[title,setTitle]=useState(''),[url,setUrl]=useState<string|null>(null);
+  const live=useRef(true),working=useRef(false),blob=useRef<string|null>(null);
+  const release=()=>{if(blob.current)client.releaseMedia(blob.current);blob.current=null;};
+  useEffect(()=>{live.current=true;void run(load);return()=>{live.current=false;release();};},[client]);
+  async function run(fn:()=>Promise<void>){if(working.current)return;working.current=true;setBusy(true);setError('');try{await fn();}catch(e){if(live.current)setError(String(e));}finally{working.current=false;if(live.current)setBusy(false);}}
+  async function load(){release();setUrl(null);setSelected(null);setDocs([]);const v=await client.scoped<{documents:ArchiveDocumentEntry[]}>(master?'/api/admin/archive':'/api/archive/my');if(live.current)setDocs(v.documents);}
+  const doc=docs.find(d=>d.id===selected);
+  return <div className="space-y-2">
+    {error&&<p role="alert">{error}</p>}
+    <button className={silphSecondary} disabled={busy} onClick={()=>void run(load)}>Aggiorna archivio</button>
+    {!docs.length&&!busy&&<p className="text-xs">Nessun documento disponibile.</p>}
+    {docs.map(d=><button key={d.id} className="silph-tasto-menu w-full text-left break-words" disabled={busy} onClick={()=>{release();setUrl(null);setSelected(d.id);}}>{d.title}</button>)}
+    {doc&&<div className="silph-container space-y-2">
+      <h4 className="break-words">{doc.title}</h4>
+      {doc.description&&<p className="whitespace-pre-wrap break-words">{doc.description}</p>}
+      {doc.contentText&&<p className="whitespace-pre-wrap break-words">{doc.contentText}</p>}
+      {doc.hasLocalFile&&<button className={silphSecondary} disabled={busy} onClick={()=>void run(async()=>{release();setUrl(null);const result=await client.archiveFile(doc.id,master);if(!live.current){client.releaseMedia(result);return;}blob.current=result;setUrl(result);})}>Prepara download autorizzato</button>}
+      {url&&<a className="underline break-words" href={url} download={doc.originalFilename||doc.title}>Scarica documento</a>}
+    </div>}
+    {master&&!readOnly&&<form className="space-y-2" onSubmit={e=>{e.preventDefault();if(!file||!title.trim())return;void run(async()=>{
+      const asset=await client.upload('/api/admin/upload',file,'archive_doc');
+      if(!live.current)return;
+      // The upload is never automatically repeated; document permissions are explicit.
+      await client.scoped('/api/admin/archive','POST',{title:title.trim(),category:file.type==='application/pdf'?'pdf':file.type.startsWith('image/')?'image':'other',assetId:asset.id,assignedTrainerIds:[]});
+      if(live.current){setFile(null);setTitle('');await load();}
+    });}}>
+      <label className="block text-sm">Titolo documento<input className={masterField} value={title} disabled={busy} onChange={e=>setTitle(e.target.value)}/></label>
+      <label className="block text-sm">File privato<input type="file" className="block max-w-full" accept="application/pdf,image/png,image/jpeg,image/webp,image/gif,text/plain" disabled={busy} onChange={e=>setFile(e.target.files?.[0]??null)}/></label>
+      <p className="text-xs">Il documento viene creato senza assegnazioni ai PG.</p>
+      <button className={silphAction} disabled={busy||!file||!title.trim()} type="submit">Carica documento</button>
+    </form>}
+  </div>;
+}
+function Catalog({client}:{client:BoundCampaignClient}){
+  const [catalog,setCatalog]=useState<CloudMasterBootstrap['encyclopedias']|null>(null),[error,setError]=useState(''),[query,setQuery]=useState('');
+  const [kind,setKind]=useState<'species'|'natures'|'moves'|'abilities'|'items'>('items');
+  useEffect(()=>{let live=true;void client.scoped<CloudMasterBootstrap>('/api/master/bootstrap').then(v=>{if(live)setCatalog(v.encyclopedias);}).catch(e=>{if(live)setError(String(e));});return()=>{live=false;};},[client]);
+  const rows=(catalog?.[kind]??[]).filter(r=>r.name.toLowerCase().includes(query.trim().toLowerCase()));
+  return <div className="space-y-2">{error&&<p role="alert">{error}</p>}
+    {catalog&&<>
+      <label className="block text-sm">Catalogo<select className={masterField} value={kind} onChange={e=>{setKind(e.target.value as typeof kind);setQuery('');}}>
+        <option value="items">Strumenti</option><option value="species">Specie Pokémon</option><option value="natures">Nature</option><option value="moves">Mosse</option><option value="abilities">Abilità</option>
+      </select></label>
+      <label className="block text-sm">Cerca<input className={masterField} value={query} onChange={e=>setQuery(e.target.value)}/></label>
+      <p className="text-xs">{rows.length} risultati · prime 50 voci</p>
+      <ul className="max-h-72 overflow-auto space-y-1">{rows.slice(0,50).map((r,n)=><li className="break-words text-sm" key={n}>{r.name}</li>)}</ul>
+    </>}
+  </div>;
+}
