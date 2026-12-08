@@ -165,12 +165,22 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
         header('Content-Type: '.$file['mime']);header('X-Content-Type-Options: nosniff');header('Content-Length: '.strlen($file['bytes']));
         header('Content-Disposition: inline; filename="'.rawurlencode($file['filename']).'"');echo $file['bytes'];exit;
     }
+    if(pokelar_admin_roster_match($method,$route)&&!preg_match('~^/admin/trainers/[1-9][0-9]*/modules$~D',$route)){
+        $body=in_array($method,['POST','PUT','PATCH'],true)?pokelar_read_json_body():[];
+        try{[$status,$r]=pokelar_cam_http_read($pdo,$claims,$method==='GET'?'master_read':'master_write',function($ctx)use($pdo,$claims,$method,$route,$body){
+            [$status,$payload]=pokelar_admin_roster_service($pdo,['id'=>$ctx['userId'],'email'=>$claims['email'],'role'=>$ctx['role']],$method,$route,$body,$ctx['campaignId']);
+            if($status>=400)throw new DomainException($payload['error']??'Operazione non completata.',$status);
+            return [$status,$payload];
+        });}
+        catch(DomainException $e){pokelar_json(in_array($e->getCode(),[400,403,404,409],true)?$e->getCode():409,['ok'=>false,'error'=>$e->getMessage()]);}
+        pokelar_json($status,$r);
+    }
     if($method==='GET'&&($route==='/trainers/me'||preg_match('~^/admin/trainers/([1-9][0-9]*)$~D',$route,$m))){
         $master=$route!=='/trainers/me';$target=$master?(int)$m[1]:null;
         $result=pokelar_cam_http_read($pdo,$claims,$master?'master_read':'read',function($ctx)use($pdo,$master,$target){
             $id=$master?$target:(int)$ctx['trainerId'];
             if(!$id&&!$master)return null;
-            $bundle=pokelar_fetch_trainer_bundle($pdo,$id,$master,false,$ctx['campaignId']);
+            $bundle=pokelar_fetch_trainer_bundle($pdo,$id,$master,true,$ctx['campaignId']);
             if(!$bundle)pokelar_cam_deny(404,'TRAINER_NOT_AVAILABLE');
             return $bundle;
         });

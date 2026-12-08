@@ -1481,7 +1481,7 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMas
             'hpCurrent' => $hpCur,
             'hpMax' => $hpMax,
             'derived' => $derived,
-            'megaSummary'=>$includeMegaSummary&&$scope===null ? pokelar_mega_sheet_summary($pdo,$pr,$species,$t) : null,
+            'megaSummary'=>$includeMegaSummary ? pokelar_mega_sheet_summary($pdo,$pr,$species,$t,$scope) : null,
             'campaignEffects'=>$pr['_campaignEffects'] ?? [],
             'baseStats'=>$pr['_baseStats'] ?? null,'baseSocialStats'=>$pr['_baseSocial'] ?? null,
             'pendingProgression' => pokelar_progression_state($pr)['pending'],
@@ -1555,7 +1555,7 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMas
             'trainerStatus'=>$trainerStatus,'members'=>$members,'borsaItems'=>$inventory,
             'inventorySnapshotToken'=>pokelar_inventory_snapshot_token($trainerId,$inventory),
             'pokelarConfig'=>$moduleConfig,'pokedexUpdates'=>$pokedex,
-            'unavailableDomains'=>['archiveBundle','mega','media']];
+            'unavailableDomains'=>['archiveBundle','media']];
     }
     $archiveDocs = array_map(static function (array $row) use ($includeMasterNotes): array {
         $doc = pokelar_archive_document_payload($row);

@@ -489,7 +489,7 @@ def run(tmp, stack):
     assert {m['dbId'] for m in a_bundle['members']}.isdisjoint({20,93,94})
     assert {m['dbId'] for m in b_bundle['members']}.isdisjoint({10,30,94})
     assert 'B PRIVATE' not in json.dumps(a_bundle) and 'MASTER A secret' not in json.dumps(a_bundle) and 'MASTER Pokemon secret' not in json.dumps(a_bundle)
-    assert 'archiveDocuments' not in a_bundle and 'pokelarConfig' in a_bundle and 'pokedexUpdates' in a_bundle and 'mega' in a_bundle['unavailableDomains']
+    assert 'archiveDocuments' not in a_bundle and 'pokelarConfig' in a_bundle and 'pokedexUpdates' in a_bundle and 'media' in a_bundle['unavailableDomains']
     assert next(x for x in a_bundle['borsaItems'] if x['dbId']==97)['itemId'] is None
     assert next(x for x in a_bundle['borsaItems'] if x['dbId']==30)['availableQuantity']==2
     assert req('/admin/trainers/1',actor='master',extra_headers=headers)[1]['trainer']['trainerStatus']['masterNotes']=='MASTER A secret'
@@ -938,6 +938,40 @@ def run(tmp, stack):
     assert req('/progression/me',extra_headers=headers)[1]['progression']['megaDevice'] is None
     assert 'evolutions' in req('/progression/pokemon/30',actor='master',extra_headers=headers)[1]['progression']
     print('CAM-D7-A4: scoped special progression projections and local Mega device selection PASS',flush=True)
+    # A5: Master CRUD with local roots and parent-child ACL.
+    req('/admin/trainers',status=403,extra_headers=headers)
+    assert 2 not in {int(x['id']) for x in req('/admin/trainers',actor='master',extra_headers=headers)[1]['trainers']}
+    new=req('/admin/trainers',{'name':'A new trainer','trnrCode':'TRNR-A5','rank':'Starter'},actor='master',status=201,extra_headers=headers)[1]['trainerId']
+    newB=req('/admin/trainers',{'name':'B new trainer','trnrCode':'TRNR-B5','rank':'Starter'},actor='master-b',status=201,extra_headers=bheaders)[1]['trainerId']
+    assert sql(f'SELECT campaign_id FROM trainers WHERE id={new}')=='master'
+    req('/admin/trainers/'+str(newB),{'name':'foreign','trnrCode':'BAD'},method='PUT',actor='master',status=404,extra_headers=headers)
+    req('/admin/trainers/'+str(new),{'name':'A edited trainer','trnrCode':'TRNR-A5','rank':'Starter'},method='PUT',actor='master',extra_headers=headers)
+    req('/admin/trainers/'+str(new)+'/skills',{'skillList':[{'key':'athletic','name':'Atletica','category':'Fight','value':2}]},actor='master',method='PUT',extra_headers=headers)
+    dup=req('/admin/trainers/'+str(new)+'/duplicate',{},actor='master',status=201,extra_headers=headers)[1]['trainerId']
+    assert sql(f'SELECT campaign_id FROM trainers WHERE id={dup}')=='master'
+    req('/admin/trainers/'+str(dup)+'/archive',{'isArchived':True},method='PATCH',actor='master',extra_headers=headers)
+    assert sql(f'SELECT is_archived FROM trainers WHERE id={dup}')=='1'
+    req('/admin/trainers/'+str(dup),actor='master',method='DELETE',extra_headers=headers)
+    req('/admin/trainers/1',actor='master',method='DELETE',status=409,extra_headers=headers)
+    inv=req('/admin/trainers/'+str(new)+'/inventory',{'itemId':170,'name':'A Key Stone','quantity':1},actor='master',status=201,extra_headers=headers)[1]['inventoryId']
+    req('/admin/trainers/'+str(new)+'/inventory',{'itemId':171,'name':'B Key Stone','quantity':1},actor='master',status=409,extra_headers=headers)
+    req('/admin/inventory/'+str(inv),{'description':'Edited local item'},actor='master',method='PATCH',extra_headers=headers)
+    req('/admin/inventory/'+str(inv),{'quantity':1},actor='master-b',method='PATCH',status=404,extra_headers=bheaders)
+    req('/admin/inventory/'+str(inv)+'/transfer',{'targetTrainerId':newB},actor='master',status=404,extra_headers=headers)
+    req('/admin/inventory/'+str(inv),actor='master',method='DELETE',extra_headers=headers)
+    pk=req('/admin/trainers/'+str(new)+'/pokemon',{'name':'A test Pokemon','rank':'Starter','speciesId':90001,'isReserve':True},actor='master',status=201,extra_headers=headers)[1]['pokemon']['dbId']
+    assert sql(f'SELECT campaign_id FROM trainer_pokemon WHERE id={pk}')=='master'
+    req('/admin/pokemon/'+str(pk),{'nickname':'Updated nickname'},actor='master',method='PUT',extra_headers=headers)
+    req('/admin/pokemon/'+str(pk),actor='master-b',status=404,extra_headers=bheaders)
+    req('/admin/pokemon/'+str(pk)+'/transfer',{'targetTrainerId':newB,'isReserve':True},actor='master',status=404,extra_headers=headers)
+    pd=req('/admin/pokemon/'+str(pk)+'/duplicate',{},actor='master',status=201,extra_headers=headers)[1]['pokemon']['dbId']
+    req('/admin/pokemon/'+str(pd),actor='master',method='DELETE',extra_headers=headers)
+    req('/admin/trainers/'+str(new)+'/pokemon/reorder',{'order':[{'id':pk,'slotNumber':12,'isReserve':True}]},actor='master',method='PATCH',extra_headers=headers)
+    assert sql(f'SELECT slot_number FROM trainer_pokemon WHERE id={pk}')=='12'
+    req('/admin/pokemon/'+str(pk),actor='master',method='DELETE',extra_headers=headers)
+    req('/admin/trainers/'+str(new),actor='master',method='DELETE',extra_headers=headers)
+    assert sql(f'SELECT name FROM trainers WHERE id={newB}')=='B new trainer'
+    print('CAM-D7-A5: scoped Master trainer and Pokemon CRUD, inventory models and deletion history guard PASS',flush=True)
     req('/com/messages',{'recipientTrainerId':2,'message':'fixture'},status=400,extra_headers=headers)
     sql("UPDATE campaign_memberships SET status='revoked',revision=revision+1 WHERE campaign_id='master' AND campaign_role='trainer'")
     req('/auth/me',status=404,extra_headers=headers)
