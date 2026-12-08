@@ -15,7 +15,8 @@ ROOT=Path(__file__).resolve().parents[1]
 LEGACY='pokelar_r00_legacy'
 UPGRADE='pokelar_r00_upgrade'
 RESTORE='pokelar_r00_restore'
-NAMES={LEGACY,UPGRADE,RESTORE}
+FRESH='pokelar_cam_fresh'
+NAMES={LEGACY,UPGRADE,RESTORE,FRESH}
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()
@@ -144,6 +145,15 @@ def run(tmp,stack):
     print('R00 upgrade: populated pre-feature schema migrated twice; 8 readiness contracts and legacy invariants PASS',flush=True)
     # CAM-A uses the same already validated temporary database. Metadata only.
     sp.run([php,str(ROOT/'tests/cam_schema_preflight.php'),str(sock)],env=env,check=True)
+    # CAM-B: explicit staged migration, never activated by application bootstrap.
+    sp.run([php,str(ROOT/'tests/cam_foundation.php'),str(sock),UPGRADE],env=env,check=True)
+    assert invariant(UPGRADE)==old,'CAM-B changed legacy records'
+    upgraded_counts=counts(UPGRADE)
+    # Fresh install follows the same feature migrations plus CAM-B helper.
+    create(FRESH)
+    sql(FRESH,(ROOT/'database/full_install.sql').read_text())
+    for p in migrations:sql(FRESH,p.read_text())
+    sp.run([php,str(ROOT/'tests/cam_foundation.php'),str(sock),FRESH],env=env,check=True)
     # Backup the migrated database and media as a pair during quiescence.
     upgraded=dump(UPGRADE)
     (tmp/'upgraded.sql').write_bytes(upgraded)
