@@ -441,7 +441,10 @@ def run(tmp, stack):
     req('/admin/campaign/feed',{'expectedRevision':2},actor='master',method='PUT',extra_headers=headers)
     assert sql('SELECT hunger_percent FROM trainers WHERE id=3')=='100'
     assert sql('SELECT hunger_percent FROM trainer_pokemon WHERE id=30')=='100'
-    assert sql("SELECT COUNT(*) FROM campaign_item_effects WHERE campaign_id='master' AND item_name='Pasto collettivo del Master' AND state='active'")=='3'
+    # Other earlier regression probes may have populated additional owned Pokemon.
+    expected=set(sql("SELECT CONCAT(t.id,':0') FROM trainers t WHERE t.campaign_id='master' AND t.trainer_type='PG' AND t.is_archived=0 UNION SELECT CONCAT(t.id,':',p.id) FROM trainers t JOIN trainer_pokemon p ON p.trainer_id=t.id AND p.campaign_id=t.campaign_id WHERE t.campaign_id='master' AND t.trainer_type='PG' AND t.is_archived=0").splitlines())
+    actual=sql("SELECT CONCAT(trainer_id,':',COALESCE(pokemon_id,0)) FROM campaign_item_effects WHERE campaign_id='master' AND item_name='Pasto collettivo del Master' AND state='active'").splitlines()
+    assert {'1:0','3:0','1:30'} <= expected and len(actual)==len(set(actual)) and set(actual)==expected,(expected,actual)
     assert sql(f"SELECT COUNT(*) FROM campaign_item_effects WHERE campaign_id='{b}' AND item_name='Pasto collettivo del Master'")=='0'
     sql("UPDATE battle_encounters SET status='completed' WHERE id=90")
     req('/admin/campaign/time',{'day':2,'phase':1,'expectedRevision':0},actor='master-b',method='PUT',extra_headers=bheaders)
