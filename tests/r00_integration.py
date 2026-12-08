@@ -633,6 +633,53 @@ def run(tmp, stack):
     assert req('/progression/rules',extra_headers=headers)[1]['ok']
     assert req('/trainers/me',actor='other',extra_headers=bheaders)[1]['trainer']==before_b
     print('CAM-D7-A3c: scoped progression read, master-only award and bonds, actor/payload replay and foreign denial PASS',flush=True)
+    # D7-B: document ACL and physical file bytes, not just metadata.
+    sql(f"""UPDATE archive_folders SET campaign_id='master';
+        UPDATE archive_documents SET campaign_id='master';
+        INSERT INTO archive_folders(label,visibility,campaign_id) VALUES('B private','restricted','{b}');
+        INSERT INTO archive_documents(id,title,folder_label,visibility,campaign_id,content_text) VALUES(130,'B secret doc','B private','restricted','{b}','B secret text');
+        INSERT INTO archive_document_assignments(document_id,trainer_id,can_copy) VALUES(130,2,1),(130,1,1);
+        INSERT INTO archive_folder_assignments(folder_label,trainer_id) VALUES('B private',2),('B private',1);
+        INSERT INTO media_assets(id,asset_type,original_filename,mime_type,size_bytes,storage_path,campaign_id,scope_kind) VALUES
+        (130,'archive_doc','A.txt','text/plain',7,'archive/130.txt','master','campaign'),
+        (131,'archive_doc','B.txt','text/plain',7,'archive/131.txt','{b}','campaign');
+        UPDATE archive_documents SET storage_path='archive/131.txt',content_type='text/plain',original_filename='B.txt',file_size_bytes=7 WHERE id=130;""")
+    adir=tmp/'uploads/archive';adir.mkdir(exist_ok=True)
+    (adir/'130.txt').write_bytes(b'A bytes');(adir/'131.txt').write_bytes(b'B bytes')
+    req('/admin/archive/folders',{'label':'A private','assignedTrainerIds':[1,2]},actor='master',status=404,extra_headers=headers)
+    req('/admin/archive/folders',{'label':'A private','assignedTrainerIds':[1]},actor='master',extra_headers=headers)
+    req('/admin/archive',{'title':'Bad batch','folderLabel':'A private','assignedTrainerIds':[1,2]},actor='master',status=404,extra_headers=headers)
+    req('/admin/archive',{'title':'Foreign asset','assetId':131},actor='master',status=400,extra_headers=headers)
+    doc=req('/admin/archive',{'title':'A doc','folderLabel':'A private','assetId':130,'assignedTrainerIds':[1]},actor='master',status=201,extra_headers=headers)[1]['id']
+    req('/admin/archive',status=403,extra_headers=headers)
+    docs=req('/archive/my',extra_headers=headers)[1]
+    assert 'B secret' not in json.dumps(docs) and 'B private' not in docs['folders']
+    assert doc in {d['id'] for d in docs['documents']}
+    assert req('/media/archive/'+str(doc),extra_headers=headers)[1]==b'A bytes'
+    assert req('/media/archive/130',actor='other',extra_headers=bheaders)[1]==b'B bytes'
+    req('/media/archive/130',status=404,extra_headers=headers)
+    req('/media/admin/archive/130',actor='master',status=404,extra_headers=headers)
+    req('/media/admin/archive/'+str(doc),status=403,extra_headers=headers)
+    req('/media/asset/130',status=404,extra_headers=headers)
+    req('/archive/'+str(doc)+'/copy',{'recipientTrainerId':3},status=403,extra_headers=headers)
+    sql(f'UPDATE archive_document_assignments SET can_copy=1 WHERE document_id={doc} AND trainer_id=1')
+    req('/archive/'+str(doc)+'/copy',{'recipientTrainerId':2},status=404,extra_headers=headers)
+    req('/archive/'+str(doc)+'/copy',{'recipientTrainerId':3},extra_headers=headers)
+    req('/archive/'+str(doc)+'/copy',{'recipientTrainerId':3},extra_headers=headers)
+    assert sql(f'SELECT COUNT(*) FROM archive_document_assignments WHERE document_id={doc} AND trainer_id=3 AND can_copy=0')=='1'
+    req('/admin/archive/'+str(doc)+'/assign',{'trainerIds':[2]},actor='master',status=404,extra_headers=headers)
+    assert sql(f'SELECT COUNT(*) FROM archive_document_assignments WHERE document_id={doc}')=='2'
+    req('/admin/archive/'+str(doc)+'/assign',{'trainerIds':[3]},actor='master',extra_headers=headers)
+    req('/media/archive/'+str(doc),status=404,extra_headers=headers)
+    req('/admin/archive/130',actor='master',method='DELETE',status=404,extra_headers=headers)
+    assert 'B secret' not in json.dumps(req('/admin/archive',actor='master',extra_headers=headers)[1])
+    # Deliberate cross-scope file alias must deny even a local Master.
+    sql(f"""INSERT INTO media_assets(id,asset_type,original_filename,mime_type,size_bytes,storage_path,campaign_id,scope_kind)
+        VALUES(132,'archive_doc','alias.txt','text/plain',7,'archive/130.txt','{b}','campaign')""")
+    req('/media/admin/archive/'+str(doc),actor='master',status=404,extra_headers=headers)
+    req('/admin/archive/'+str(doc),actor='master',method='DELETE',extra_headers=headers)
+    assert (adir/'130.txt').exists() and sql('SELECT COUNT(*) FROM archive_documents WHERE id=130')=='1'
+    print('CAM-D7-B: scoped Archive list, folder/document grants, copy, binary ACL, alias denial and local deletion PASS',flush=True)
     req('/com/messages',{'recipientTrainerId':2,'message':'fixture'},status=400,extra_headers=headers)
     sql("UPDATE campaign_memberships SET status='revoked',revision=revision+1 WHERE campaign_id='master' AND campaign_role='trainer'")
     req('/auth/me',status=404,extra_headers=headers)

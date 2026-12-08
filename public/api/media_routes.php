@@ -115,18 +115,26 @@ function pokelar_handle_media_upload(PDO $pdo, array $cfg, array $actor, string 
     ];
 }
 
-function pokelar_accessible_archive_documents(PDO $pdo, int $trainerId, ?int $documentId = null): array
+function pokelar_accessible_archive_documents(PDO $pdo, int $trainerId, ?int $documentId = null,?string $scope=null): array
 {
     if ($trainerId <= 0) return [];
     $sql = "SELECT ad.*, t.name AS owner_name, af.label AS resolved_folder_label,
                    afa.trainer_id IS NOT NULL AS can_open_folder, ada.can_copy AS can_share
             FROM archive_document_assignments ada
             JOIN archive_documents ad ON ad.id = ada.document_id
-            LEFT JOIN trainers t ON t.id = ad.owner_trainer_id
-            LEFT JOIN archive_folders af ON af.label = ad.folder_label
-            LEFT JOIN archive_folder_assignments afa ON afa.folder_label = af.label AND afa.trainer_id = ada.trainer_id
+            LEFT JOIN trainers t ON t.id = ad.owner_trainer_id".($scope!==null?' AND t.campaign_id=ad.campaign_id':'')."
+            LEFT JOIN archive_folders af ON af.label = ad.folder_label".($scope!==null?' AND af.campaign_id=ad.campaign_id':'')."
+            LEFT JOIN archive_folder_assignments afa ON afa.folder_label = af.label AND afa.trainer_id = ada.trainer_id".
+            ($scope!==null&&pokelar_cam_schema_col($pdo,'archive_folder_assignments','campaign_id')?' AND afa.campaign_id=ad.campaign_id':'')."
             WHERE ada.trainer_id = ?";
     $args = [$trainerId];
+    if($scope!==null){
+        $sql.=" AND ad.campaign_id=? AND EXISTS(SELECT 1 FROM trainers own WHERE own.id=ada.trainer_id AND own.campaign_id=ad.campaign_id AND own.is_archived=0)
+          AND (ad.owner_trainer_id IS NULL OR t.id IS NOT NULL)
+          AND (ad.copied_from_doc_id IS NULL OR EXISTS(SELECT 1 FROM archive_documents src WHERE src.id=ad.copied_from_doc_id AND src.campaign_id=ad.campaign_id))
+          AND (ad.folder_label IS NULL OR ad.folder_label='' OR af.label IS NOT NULL)";
+        $args[]=$scope;
+    }
     if ($documentId !== null) {
         $sql .= ' AND ad.id = ?';
         $args[] = $documentId;
@@ -136,15 +144,16 @@ function pokelar_accessible_archive_documents(PDO $pdo, int $trainerId, ?int $do
     return $query->fetchAll();
 }
 
-function pokelar_accessible_archive_folders(PDO $pdo, int $trainerId): array
+function pokelar_accessible_archive_folders(PDO $pdo, int $trainerId,?string $scope=null): array
 {
     if ($trainerId <= 0) return [];
     $query = $pdo->prepare(
         'SELECT af.label FROM archive_folder_assignments afa
          JOIN archive_folders af ON af.label = afa.folder_label
-         WHERE afa.trainer_id = ? ORDER BY af.label'
+         WHERE afa.trainer_id = ?'.($scope!==null?' AND af.campaign_id=? AND EXISTS(SELECT 1 FROM trainers t WHERE t.id=afa.trainer_id AND t.campaign_id=af.campaign_id AND t.is_archived=0)':'').
+         ($scope!==null&&pokelar_cam_schema_col($pdo,'archive_folder_assignments','campaign_id')?' AND afa.campaign_id=af.campaign_id':'').' ORDER BY af.label'
     );
-    $query->execute([$trainerId]);
+    $query->execute([$trainerId,...($scope!==null?[$scope]:[])]);
     return $query->fetchAll(PDO::FETCH_COLUMN);
 }
 

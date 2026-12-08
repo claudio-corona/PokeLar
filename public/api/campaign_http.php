@@ -5,6 +5,7 @@ require_once __DIR__.'/campaign_schema.php';
 require_once __DIR__.'/campaign_auth.php';
 require_once __DIR__.'/campaign_inventory.php';
 require_once __DIR__.'/campaign_pokemon.php';
+require_once __DIR__.'/campaign_archive.php';
 
 // CAM-D3. The only public integration at this stage is a conservative legacy
 // safety gate. Scoped preview is private CLI-server HTTP, never a deployment
@@ -124,6 +125,20 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
         pokelar_json(200,pokelar_cam_exchange_google($pdo,$cfg,$token));
     }
     $claims=pokelar_cam_http_claims($cfg);
+    if($archive=pokelar_archive_match($method,$route)){
+        $body=in_array($method,['POST','PUT'],true)?pokelar_read_json_body():[];
+        $cap=$archive['master']?($method==='GET'?'master_read':'master_write'):($method==='GET'?'read':'trainer_write');
+        try{[$status,$r]=pokelar_cam_http_read($pdo,$claims,$cap,fn($ctx)=>pokelar_archive_service($pdo,$cfg,
+            ['id'=>$ctx['userId'],'email'=>$claims['email'],'role'=>$ctx['role'],'trainer_id'=>$ctx['trainerId']],$method,$archive,$body,$ctx['campaignId']));}
+        catch(DomainException $e){pokelar_json(in_array($e->getCode(),[400,403,404,409],true)?$e->getCode():409,['ok'=>false,'error'=>$e->getMessage()]);}
+        pokelar_json($status,$r);
+    }
+    if($method==='GET'&&preg_match('~^/media/(admin/)?archive/([1-9][0-9]*)$~D',$route,$m)){
+        $master=$m[1]!=='';
+        $file=pokelar_cam_http_read($pdo,$claims,$master?'master_read':'read',fn($ctx)=>pokelar_archive_file($pdo,$cfg,$ctx,(int)$m[2],$master));
+        header('Content-Type: '.$file['mime']);header('X-Content-Type-Options: nosniff');header('Content-Length: '.strlen($file['bytes']));
+        header('Content-Disposition: inline; filename="'.rawurlencode($file['filename']).'"');echo $file['bytes'];exit;
+    }
     if($method==='GET'&&($route==='/trainers/me'||preg_match('~^/admin/trainers/([1-9][0-9]*)$~D',$route,$m))){
         $master=$route!=='/trainers/me';$target=$master?(int)$m[1]:null;
         $result=pokelar_cam_http_read($pdo,$claims,$master?'master_read':'read',function($ctx)use($pdo,$master,$target){

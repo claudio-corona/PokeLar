@@ -352,8 +352,13 @@ function pokelar_admin_fetch_single_pokemon(PDO $pdo, int $tpId, array $battleFo
 }
 
 /** Replace the requested set of assignees, keeping each existing permission. */
-function pokelar_replace_archive_assignments(PDO $pdo, int $documentId, array $trainerIds): void
+function pokelar_replace_archive_assignments(PDO $pdo, int $documentId, array $trainerIds,?string $scope=null): void
 {
+    if($scope!==null){
+        if(!array_is_list($trainerIds)||array_filter($trainerIds,static fn($id)=>!is_int($id)||$id<1))throw new DomainException('Allenatori non validi.',400);
+        pokelar_archive_validate_trainers($pdo,$trainerIds,$scope);
+        pokelar_archive_guard_document($pdo,$documentId,$scope);
+    }
     $ids = array_values(array_unique(array_filter(array_map('intval', $trainerIds), static fn(int $id): bool => $id > 0)));
     $delete = 'DELETE FROM archive_document_assignments WHERE document_id = ?';
     if ($ids) {
@@ -2066,28 +2071,7 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
     // =========================================================================
     // 11. ARCHIVE DOCUMENTI & ASSEGNAZIONI
     // =========================================================================
-    if ($method === 'GET' && $route === '/admin/archive') {
-        $rows = $pdo->query(
-            "SELECT ad.*, t.name AS owner_name, t.trnr_code AS owner_code, af.label AS resolved_folder_label,
-                    (SELECT GROUP_CONCAT(ada.trainer_id) FROM archive_document_assignments ada WHERE ada.document_id = ad.id) AS assigned_trainer_ids
-             FROM archive_documents ad
-             LEFT JOIN trainers t ON t.id = ad.owner_trainer_id
-             LEFT JOIN archive_folders af ON af.label = ad.folder_label
-             ORDER BY ad.id DESC"
-        )->fetchAll();
-        $docs = array_map(static fn(array $row): array => pokelar_archive_document_payload($row, true), $rows);
-        $folderRows = $pdo->query('SELECT label FROM archive_folders ORDER BY label')->fetchAll();
-        $assignments = [];
-        foreach ($pdo->query('SELECT folder_label, trainer_id FROM archive_folder_assignments') as $row) {
-            $assignments[$row['folder_label']][] = (int) $row['trainer_id'];
-        }
-        $settings = array_map(static fn(array $folder): array => $folder + [
-            'visibility' => 'restricted',
-            'assignedTrainerIds' => $assignments[$folder['label']] ?? [],
-        ], $folderRows);
-        pokelar_json(200, ['ok' => true, 'documents' => $docs, 'folders' => array_column($folderRows, 'label'),
-            'folderSettings' => $settings, 'rocketFolder' => pokelar_rocket_folder($pdo)]);
-    }
+    if(($archive=pokelar_archive_match($method,$route))&&$archive['master'])pokelar_archive_legacy_dispatch($pdo,$cfg,$actor,$method,$archive);
 
     if ($method === 'PUT' && $route === '/admin/archive/rocket-folder') {
         $folder = pokelar_read_json_body()['folder'] ?? null;
@@ -2107,159 +2091,6 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
             ->execute($folder === null ? [] : [$folder]);
         pokelar_log_operation($pdo, $actor, 'select_rocket_folder', 'module_definitions', 'ROCKET', ['folder' => $folder]);
         pokelar_json(200, ['ok' => true, 'folder' => $folder]);
-    }
-
-    if (in_array($method, ['POST', 'PUT'], true) && $route === '/admin/archive/folders') {
-        $body = pokelar_read_json_body();
-        $label = is_string($body['label'] ?? null) ? trim($body['label']) : '';
-        if ($label === '' || mb_strlen($label) > 120) {
-            pokelar_json(400, ['ok' => false, 'error' => 'Indica un nome cartella fino a 120 caratteri.']);
-        }
-        $ids = $body['assignedTrainerIds'] ?? [];
-        if (($body['visibility'] ?? 'restricted') !== 'restricted' || !is_array($ids) || !array_is_list($ids) ||
-            array_filter($ids, static fn($id): bool => !is_int($id) || $id < 1)) {
-            pokelar_json(400, ['ok' => false, 'error' => 'Visibilità o allenatori assegnati non validi.']);
-        }
-        $ids = array_values(array_unique($ids));
-        $pdo->beginTransaction();
-        try {
-            if ($method === 'POST') {
-                $insert = $pdo->prepare("INSERT INTO archive_folders (label, visibility) VALUES (?, 'restricted') ON DUPLICATE KEY UPDATE label = label");
-                $insert->execute([$label]);
-                if (!$insert->rowCount()) {
-                    $pdo->rollBack();
-                    if (!array_key_exists('visibility', $body) && !array_key_exists('assignedTrainerIds', $body)) {
-                        pokelar_json(200, ['ok' => true]);
-                    }
-                    pokelar_json(409, ['ok' => false, 'error' => 'Esiste già una cartella con questo nome.']);
-                }
-            } else {
-                $query = $pdo->prepare('SELECT label FROM archive_folders WHERE label = ? FOR UPDATE');
-                $query->execute([$label]);
-                $label = $query->fetchColumn();
-                if ($label === false) {
-                    $pdo->rollBack();
-                    pokelar_json(404, ['ok' => false, 'error' => 'Cartella ARCHIVE non trovata.']);
-                }
-                $pdo->prepare("UPDATE archive_folders SET visibility = 'restricted' WHERE label = ?")->execute([$label]);
-            }
-            $pdo->prepare('DELETE FROM archive_folder_assignments WHERE folder_label = ?')->execute([$label]);
-            $insert = $pdo->prepare('INSERT INTO archive_folder_assignments (folder_label, trainer_id) SELECT ?, id FROM trainers WHERE id = ?');
-            foreach ($ids as $id) {
-                $insert->execute([$label, $id]);
-                if (!$insert->rowCount()) throw new DomainException('Uno degli allenatori assegnati non esiste.');
-            }
-            $pdo->commit();
-        } catch (Throwable $error) {
-            if ($pdo->inTransaction()) $pdo->rollBack();
-            if ($error instanceof DomainException) pokelar_json(400, ['ok' => false, 'error' => $error->getMessage()]);
-            throw $error;
-        }
-        pokelar_log_operation($pdo, $actor, 'save_archive_folder', 'archive_folders', $label);
-        pokelar_json(200, ['ok' => true]);
-    }
-
-    $isArchiveCreate = $method === 'POST' && $route === '/admin/archive';
-    $isArchiveUpdate = $method === 'PUT' && preg_match('#^/admin/archive/(\d+)$#', $route, $archiveMatch);
-    if ($isArchiveCreate || $isArchiveUpdate) {
-        $body = pokelar_read_json_body();
-        $docId = $isArchiveUpdate ? (int) $archiveMatch[1] : null;
-        $title = trim((string) ($body['title'] ?? ''));
-        $category = $body['category'] ?? 'doc';
-        $folder = trim((string) ($body['folderLabel'] ?? ''));
-        if ($title === '' || mb_strlen($title) > 255 || mb_strlen($folder) > 120
-            || ($body['visibility'] ?? 'restricted') !== 'restricted'
-            || !in_array($category, ['pdf', 'image', 'doc', 'other'], true)) {
-            pokelar_json(400, ['ok' => false, 'error' => 'Metadati del documento non validi.']);
-        }
-
-        $pdo->beginTransaction();
-        try {
-            $previous = [];
-            if ($docId !== null) {
-                $query = $pdo->prepare('SELECT * FROM archive_documents WHERE id = ? FOR UPDATE');
-                $query->execute([$docId]);
-                $previous = $query->fetch();
-                if (!$previous) {
-                    $pdo->rollBack();
-                    pokelar_json(404, ['ok' => false, 'error' => 'Documento ARCHIVE non trovato.']);
-                }
-            }
-
-            $asset = [];
-            if (isset($body['assetId'])) {
-                $query = $pdo->prepare("SELECT * FROM media_assets WHERE id = ? AND asset_type = 'archive_doc'");
-                $query->execute([(int) $body['assetId']]);
-                $asset = $query->fetch();
-                if (!$asset || pokelar_resolve_safe_upload_path($cfg, $asset['storage_path']) === null) {
-                    $pdo->rollBack();
-                    pokelar_json(400, ['ok' => false, 'error' => 'File ARCHIVE non disponibile.']);
-                }
-            }
-
-            if ($folder !== '') {
-                $pdo->prepare("INSERT INTO archive_folders (label, visibility) VALUES (?, 'restricted') ON DUPLICATE KEY UPDATE label = label")
-                    ->execute([$folder]);
-            }
-
-            $fields = [
-                'title' => $title, 'category' => $category, 'folder_label' => $folder ?: null,
-                'visibility' => 'restricted', 'description' => $body['description'] ?? null,
-                'content_text' => $body['contentText'] ?? ($previous['content_text'] ?? null),
-                'content_type' => $asset['mime_type'] ?? ($previous['content_type'] ?? null),
-                'storage_path' => $asset['storage_path'] ?? ($previous['storage_path'] ?? null),
-                'original_filename' => $asset['original_filename'] ?? ($previous['original_filename'] ?? null),
-                'file_size_bytes' => $asset['size_bytes'] ?? ($previous['file_size_bytes'] ?? null),
-            ];
-            if ($isArchiveCreate) {
-                $fields['created_by_email'] = $email;
-                $pdo->prepare('INSERT INTO archive_documents (' . implode(', ', array_keys($fields))
-                    . ') VALUES (' . implode(', ', array_fill(0, count($fields), '?')) . ')')->execute(array_values($fields));
-                $docId = (int) $pdo->lastInsertId();
-            } else {
-                $assignments = implode(', ', array_map(static fn(string $field): string => $field . ' = ?', array_keys($fields)));
-                $pdo->prepare('UPDATE archive_documents SET ' . $assignments . ' WHERE id = ?')
-                    ->execute([...array_values($fields), $docId]);
-            }
-            if (is_array($body['assignedTrainerIds'] ?? null)) {
-                pokelar_replace_archive_assignments($pdo, $docId, $body['assignedTrainerIds']);
-            }
-            $pdo->commit();
-        } catch (Throwable $error) {
-            $pdo->rollBack();
-            throw $error;
-        }
-        pokelar_log_operation($pdo, $actor, 'save_archive_doc', 'archive_documents', (string) $docId);
-        pokelar_json($isArchiveCreate ? 201 : 200, ['ok' => true, 'id' => $docId]);
-    }
-
-    if ($method === 'POST' && preg_match('#^/admin/archive/(\d+)/assign$#', $route, $m)) {
-        $docId = (int) $m[1];
-        $b = pokelar_read_json_body();
-        $trainerIds = is_array($b['trainerIds'] ?? null) ? $b['trainerIds'] : [];
-        $pdo->beginTransaction();
-        try {
-            $lock = $pdo->prepare('SELECT id FROM archive_documents WHERE id = ? FOR UPDATE');
-            $lock->execute([$docId]);
-            if (!$lock->fetchColumn()) {
-                $pdo->rollBack();
-                pokelar_json(404, ['ok' => false, 'error' => 'Documento ARCHIVE non trovato.']);
-            }
-            pokelar_replace_archive_assignments($pdo, $docId, $trainerIds);
-            $pdo->prepare("UPDATE archive_documents SET visibility = 'restricted' WHERE id = ?")->execute([$docId]);
-            $pdo->commit();
-        } catch (Throwable $error) {
-            $pdo->rollBack();
-            throw $error;
-        }
-        pokelar_log_operation($pdo, $actor, 'assign_archive_doc', 'archive_documents', (string) $docId, ['trainerIds' => $trainerIds]);
-        pokelar_json(200, ['ok' => true]);
-    }
-
-    if ($method === 'DELETE' && preg_match('#^/admin/archive/(\d+)$#', $route, $m)) {
-        $pdo->prepare('DELETE FROM archive_documents WHERE id = ?')->execute([(int) $m[1]]);
-        pokelar_log_operation($pdo, $actor, 'delete_archive_doc', 'archive_documents', $m[1]);
-        pokelar_json(200, ['ok' => true]);
     }
 
     // =========================================================================

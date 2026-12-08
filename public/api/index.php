@@ -679,57 +679,10 @@ if ($route === '/dice/logs') {
     }
 }
 
-// GET /api/archive/my & POST /api/archive/{id}/copy
-if ($method === 'GET' && $route === '/archive/my') {
-    $user = pokelar_require_auth($pdo, $cfg);
-    header('Cache-Control: private, no-store');
-    header('Vary: Authorization');
-    $trainerId = (int) ($user['trainer_id'] ?? 0);
-    $rows = pokelar_accessible_archive_documents($pdo, $trainerId);
-    $docs = array_map('pokelar_archive_document_payload', $rows);
-    $folders = pokelar_accessible_archive_folders($pdo, $trainerId);
-    pokelar_json(200, ['ok' => true, 'documents' => $docs, 'folders' => $folders]);
-}
-
-if ($method === 'POST' && preg_match('#^/archive/(\d+)/copy$#', $route, $m)) {
-    $user = pokelar_require_auth($pdo, $cfg);
-    $body = pokelar_read_json_body();
-    $srcId = (int) $m[1];
-    $callerTid = $user['trainer_id'] !== null ? (int) $user['trainer_id'] : 0;
-    $targetTid = (int) ($body['recipientTrainerId'] ?? 0);
-    if ($targetTid <= 0 || $callerTid === $targetTid) {
-        pokelar_json(400, ['ok' => false, 'error' => 'Seleziona un altro allenatore.']);
-    }
-    $pdo->beginTransaction();
-    try {
-        $st = $pdo->prepare('SELECT id FROM archive_documents WHERE id = ? FOR UPDATE');
-        $st->execute([$srcId]);
-        $src = $st->fetch();
-        if (!$src) {
-            $pdo->rollBack();
-            pokelar_json(404, ['ok' => false, 'error' => 'Documento sorgente non trovato.']);
-        }
-        if (empty(pokelar_accessible_archive_documents($pdo, $callerTid, $srcId)[0]['can_share'])) {
-            $pdo->rollBack();
-            pokelar_json(403, ['ok' => false, 'error' => 'Condivisione del documento ARCHIVE non autorizzata.']);
-        }
-
-        $chkTr = $pdo->prepare('SELECT id FROM trainers WHERE id = ? AND is_archived = 0 LIMIT 1');
-        $chkTr->execute([$targetTid]);
-        if ($chkTr->fetchColumn() === false) {
-            $pdo->rollBack();
-            pokelar_json(404, ['ok' => false, 'error' => 'Allenatore destinatario non trovato.']);
-        }
-        $pdo->prepare(
-            'INSERT INTO archive_document_assignments (document_id, trainer_id, can_copy) VALUES (?, ?, 0)
-             ON DUPLICATE KEY UPDATE document_id = VALUES(document_id)'
-        )->execute([$srcId, $targetTid]);
-        $pdo->commit();
-    } catch (Throwable $error) {
-        if ($pdo->inTransaction()) $pdo->rollBack();
-        throw $error;
-    }
-    pokelar_json(200, ['ok' => true, 'id' => $srcId]);
+if(($archive=pokelar_archive_match($method,$route))&&!$archive['master']){
+    $user=pokelar_require_auth($pdo,$cfg);
+    header('Cache-Control: private, no-store');header('Vary: Authorization');
+    pokelar_archive_legacy_dispatch($pdo,$cfg,$user,$method,$archive);
 }
 
 if (in_array($method, ['GET', 'POST'], true) && $route === '/rocket/terminal') {
