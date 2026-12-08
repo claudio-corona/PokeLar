@@ -4,6 +4,7 @@ require_once __DIR__.'/campaign_context.php';
 require_once __DIR__.'/campaign_schema.php';
 require_once __DIR__.'/campaign_auth.php';
 require_once __DIR__.'/campaign_inventory.php';
+require_once __DIR__.'/campaign_pokemon.php';
 
 // CAM-D3. The only public integration at this stage is a conservative legacy
 // safety gate. Scoped preview is private CLI-server HTTP, never a deployment
@@ -183,22 +184,11 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
         }catch(DomainException $e){pokelar_json(in_array($e->getCode(),[400,404,409],true)?$e->getCode():409,['ok'=>false,'error'=>$e->getMessage()]);}
         pokelar_json(200,$result);
     }
-    if($method==='PATCH'&&preg_match('~^/trainers/me/pokemon/([1-9][0-9]*)/vitals$~D',$route,$m)){
-        $body=pokelar_read_json_body();
-        if(array_keys($body)!==['heldInventoryId'])pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
-        $inventory=$body['heldInventoryId'];
-        if($inventory!==null&&(!is_int($inventory)||$inventory<1))pokelar_cam_deny(400,'INVENTORY_NOT_AVAILABLE');
+    if(pokelar_is_pokemon_route($method,$route)){
+        $body=$method==='GET'?[]:pokelar_read_json_body();
         try{
-            $result=pokelar_cam_http_read($pdo,$claims,'trainer_write',function($ctx)use($pdo,$m,$inventory){
-                $tid=(int)$ctx['trainerId'];$pid=(int)$m[1];$scope=$ctx['campaignId'];
-                $q=$pdo->prepare('SELECT held_inventory_id FROM trainer_pokemon WHERE id=? AND trainer_id=? AND campaign_id=? FOR UPDATE');$q->execute([$pid,$tid,$scope]);$row=$q->fetch();
-                if(!$row)pokelar_cam_deny(404,'POKEMON_NOT_AVAILABLE');
-                if($inventory!==null)pokelar_cam_inventory_guard($pdo,$tid,$inventory,$scope);
-                if($row['held_inventory_id']!==null)pokelar_cam_inventory_guard($pdo,$tid,(int)$row['held_inventory_id'],$scope);
-                pokelar_set_held_inventory($pdo,$tid,$pid,$inventory,$scope);
-                pokelar_log_operation($pdo,['id'=>$ctx['userId'],'role'=>$ctx['role']],'set_held_inventory','trainer_pokemon',(string)$pid,['inventoryId'=>$inventory],true,$scope);
-                return ['ok'=>true];
-            });
+            $result=pokelar_cam_http_read($pdo,$claims,$method==='GET'?'read':'trainer_write',fn($ctx)=>pokelar_pokemon_routes($pdo,
+                ['id'=>$ctx['userId'],'role'=>$ctx['role'],'trainer_id'=>$ctx['trainerId']],$method,$route,$body,$ctx['campaignId']));
         }catch(DomainException $e){pokelar_json(in_array($e->getCode(),[400,404,409],true)?$e->getCode():409,['ok'=>false,'error'=>$e->getMessage()]);}
         pokelar_json(200,$result);
     }

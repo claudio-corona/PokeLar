@@ -1192,18 +1192,19 @@ function pokelar_sync_trainer_inventory(PDO $pdo, int $trainerId, array $borsaIt
     $pdo->prepare('DELETE FROM trainer_inventory WHERE trainer_id = ? AND slot_index < 0')->execute([$trainerId]);
 }
 
-function pokelar_sync_trainer_vitals(PDO $pdo, int $trainerId, array $ts): void
+function pokelar_sync_trainer_vitals(PDO $pdo, int $trainerId, array $ts,?string $scope=null): void
 {
-    $q = $pdo->prepare('SELECT * FROM trainers WHERE id=?');
-    $q->execute([$trainerId]);
+    $where=$scope!==null?' AND campaign_id=?':'';$args=$scope!==null?[$scope]:[];
+    $q = $pdo->prepare('SELECT * FROM trainers WHERE id=?'.$where.($scope!==null?' FOR UPDATE':''));
+    $q->execute([$trainerId,...$args]);
     $row = $q->fetch();
     if (!$row) return;
     $traits = pokelar_trainer_traits(pokelar_campaign_project($pdo,$row,false), []);
-    $derived = pokelar_derived($traits['attributes'], [], $row['rank_label'], 4, pokelar_defense_mode($pdo));
-    $pdo->prepare('UPDATE trainers SET hp_current=COALESCE(?,hp_current),will_current=COALESCE(?,will_current) WHERE id=?')->execute([
+    $derived = pokelar_derived($traits['attributes'], [], $row['rank_label'], 4, pokelar_defense_mode($pdo,$scope));
+    $pdo->prepare('UPDATE trainers SET hp_current=COALESCE(?,hp_current),will_current=COALESCE(?,will_current) WHERE id=?'.$where)->execute([
         isset($ts['hpCurrent']) ? max(0,min($derived['maxHp'],(int) $ts['hpCurrent'])) : null,
         isset($ts['willCurrent']) ? max(0,min($derived['maxWill'],(int) $ts['willCurrent'])) : null,
-        $trainerId,
+        $trainerId,...$args,
     ]);
 }
 

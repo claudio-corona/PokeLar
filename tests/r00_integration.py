@@ -585,6 +585,34 @@ def run(tmp, stack):
     print('CAM-D7-A3a: scoped item use, dose, actor-bound replay, foreign targets, timed satiety and audit PASS',flush=True)
     assert sql("SELECT COUNT(*) FROM operation_logs WHERE campaign_id='master' AND scope_kind='campaign' AND action IN ('set_held_inventory','transfer_inventory_section')")=='3'
     print('CAM-D7-A1: scoped trainer/Pokemon projections, catalog redaction, pocket dose/ID preservation, local held capacity and foreign rejection PASS',flush=True)
+    # D7-A3b: actual vital and roster routes, same writer in legacy/scoped.
+    before_b=req('/trainers/me',actor='other',extra_headers=bheaders)[1]['trainer']
+    req('/trainers/me/pokemon/93/vitals',{'hpCurrent':1},method='PATCH',status=404,extra_headers=headers)
+    req('/trainers/me/pokemon/30/vitals',{'hpDelta':-1,'hpCurrent':1},method='PATCH',status=400,extra_headers=headers)
+    req('/trainers/me/pokemon/30/vitals',{'hpDelta':-1,'notes':'A local note','hungerPercent':55},method='PATCH',extra_headers=headers)
+    assert sql('SELECT hp_current,hunger_percent,notes FROM trainer_pokemon WHERE id=30')=='1\t55\tA local note'
+    req('/trainers/me/vitals',{'hpCurrent':1,'publicNotes':'A trainer note'},method='PATCH',extra_headers=headers)
+    assert sql('SELECT hp_current,public_notes FROM trainers WHERE id=1')=='1\tA trainer note'
+    req('/trainers/me/vitals',{'porygonInsideIds':[93]},method='PATCH',status=503,extra_headers=headers)
+    req('/trainers/peers/2/slots',status=404,extra_headers=headers)
+    assert req('/trainers/peers/3/slots',extra_headers=headers)[1]['available']==list(range(1,13))
+    req('/trainers/me/pokemon/93/transfer',{'isReserve':True},status=404,extra_headers=headers)
+    req('/trainers/me/pokemon/30/transfer',{'isReserve':True,'slotNumber':101},extra_headers=headers)
+    assert sql('SELECT is_reserve,slot_number FROM trainer_pokemon WHERE id=30')=='1\t101'
+    req('/trainers/me/pokemon/30/transfer',{'isReserve':False,'slotNumber':12},extra_headers=headers)
+    assert sql('SELECT is_reserve,slot_number FROM trainer_pokemon WHERE id=30')=='0\t12'
+    req('/trainers/me/pokemon/30/gift',{'targetTrainerId':2,'slotNumber':1},status=404,extra_headers=headers)
+    req('/trainers/me/pokemon/93/gift',{'targetTrainerId':3,'slotNumber':1},status=404,extra_headers=headers)
+    req('/trainers/me/pokemon/30/vitals',{'heldInventoryId':95},method='PATCH',extra_headers=headers)
+    req('/trainers/me/pokemon/30/gift',{'targetTrainerId':3,'slotNumber':1},extra_headers=headers)
+    assert sql("SELECT CONCAT(trainer_id,':',campaign_id,':',slot_number) FROM trainer_pokemon WHERE id=30")=='3:master:1'
+    assert sql('SELECT COUNT(*) FROM trainer_pokemon WHERE id=30 AND held_inventory_id IS NULL AND held_item_id IS NULL')=='1'
+    assert sql('SELECT trainer_id FROM trainer_inventory WHERE id=95')=='1'
+    assert sql("SELECT COUNT(*) FROM item_use_receipts WHERE trainer_id=1 AND pokemon_id=30 AND request_id='00000000-0000-4000-8000-000000000110'")=='1'
+    req('/trainers/me/pokemon/30/vitals',{'hpDelta':1},method='PATCH',status=404,extra_headers=headers)
+    assert req('/trainers/me',actor='other',extra_headers=bheaders)[1]['trainer']==before_b
+    assert 30 in {m['dbId'] for m in req('/admin/trainers/3',actor='master',extra_headers=headers)[1]['trainer']['members']}
+    print('CAM-D7-A3b: scoped trainer and Pokemon vitals, roster movement, gift, held release and historical receipt preservation PASS',flush=True)
     req('/com/messages',{'recipientTrainerId':2,'message':'fixture'},status=400,extra_headers=headers)
     sql("UPDATE campaign_memberships SET status='revoked',revision=revision+1 WHERE campaign_id='master' AND campaign_role='trainer'")
     req('/auth/me',status=404,extra_headers=headers)

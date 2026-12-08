@@ -224,12 +224,12 @@ function pokelar_mega_inventory_locked(PDO $pdo,int $inventory): bool
     return false;
 }
 
-function pokelar_mega_active(PDO $pdo,int $trainer,int $pokemon): bool
+function pokelar_mega_active(PDO $pdo,int $trainer,int $pokemon,?string $scope=null): bool
 {
     if (!pokelar_table_exists($pdo,'battle_encounters')) return false;
     $q = $pdo->prepare("SELECT b.state_json FROM battle_encounters b JOIN battle_memberships m ON b.id=m.battle_id
-        WHERE m.trainer_id=? AND b.status IN ('active','paused')");
-    $q->execute([$trainer]);
+        WHERE m.trainer_id=? AND b.status IN ('active','paused')".($scope!==null?' AND b.campaign_id=?':''));
+    $q->execute([$trainer,...($scope!==null?[$scope]:[])]);
     foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $json) {
         if (isset(pokelar_json_decode_array($json)['battleForms'][$pokemon]['mega'])) return true;
     }

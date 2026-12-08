@@ -223,8 +223,8 @@ function pokelar_evolution_battle_block(PDO $pdo,array $pokemon,bool $includeFor
     if ($includeForm && $form && ($form['expiresAt'] ?? PHP_INT_MAX)>time()) return 'Attendi la fine della trasformazione temporanea.';
     if (!pokelar_table_exists($pdo,'battle_encounters')) return null;
     $q = $pdo->prepare("SELECT b.state_json FROM battle_encounters b JOIN battle_memberships m ON b.id=m.battle_id
-        WHERE m.trainer_id=? AND b.status IN ('draft','active','paused')");
-    $q->execute([$pokemon['trainer_id']]);
+        WHERE m.trainer_id=? AND b.status IN ('draft','active','paused')".(isset($pokemon['campaign_id'])?' AND b.campaign_id=?':''));
+    $q->execute([$pokemon['trainer_id'],...(isset($pokemon['campaign_id'])?[$pokemon['campaign_id']]:[])]);
     foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $json) {
         foreach (pokelar_json_decode_array($json)['participants'] ?? [] as $member) {
             if ((int)($member['pokemonId'] ?? 0)===(int)$pokemon['id']) return 'Rimuovi il Pokémon dalla lotta in preparazione o concludi l’incontro.';
