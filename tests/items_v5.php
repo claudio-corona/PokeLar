@@ -184,6 +184,40 @@ expect(pokelar_battle_deploy_quote($state,$state['participants']['t'])===[['key'
 echo "PASS R01.2b comandi E01-E03 e quotazione schieramento E19 (pura)\n";
 
 $pdo->exec('DELETE FROM battle_events');
+$state=fresh();
+$state['participants']['t']['kind']='trainer';
+$state['participants']['p']['kind']='pokemon';
+// A second owned Pokémon, absent from the battle roster.
+$pdo->exec("INSERT INTO trainer_pokemon(id,trainer_id,name,types,hp_current,hp_base,will_current,rank_label,stats_json,loyalty) VALUES(44,1,'Reserve fixture','Normale',8,8,7,'Rookie','{\"str\":4,\"dex\":4,\"vit\":4,\"spe\":4,\"ins\":4}',4)");
+$state['abilitySelections'][44]=['ability'=>['id'=>444,'name'=>'Fixture ability','isActive'=>true]];
+$actor=['trainer_id'=>1];
+$swap=['kind'=>'switch','recallKey'=>'p','deployPokemonId'=>44];
+refuses(fn()=>pokelar_battle_submit($pdo,1,$state,$state['participants']['t'],$actor,true,['kind'=>'withdraw','recallKey'=>'a'],'foreign-recall'),'E18 richiamo altrui');
+refuses(fn()=>pokelar_battle_submit($pdo,1,$state,$state['participants']['t'],$actor,true,['kind'=>'withdraw'],'missing-recall'),'Richiamo esplicito obbligatorio');
+$state['lineupChanges'][1]=1;
+$state['participants']['t']['inArena']=true;$state['activeKey']='t';
+for($i=0;$i<4;$i++)event_log($state,['kind'=>'resolve','key'=>'t','decision'=>'confirm','countsAction'=>true]);
+refuses(fn()=>pokelar_battle_submit($pdo,1,$state,$state['participants']['t'],$actor,true,$swap,'too-expensive'),'E15 costo cambio oltre cinque');
+expect($state['pending']===[]&&$state['participants']['p']['active'],'Nessuna modifica alla formazione rifiutata');
+$pdo->exec('DELETE FROM battle_events');
+$state['participants']['t']['inArena']=false;$state['activeKey']='p';
+pokelar_battle_submit($pdo,1,$state,$state['participants']['t'],$actor,true,$swap,'paid-swap');
+expect($state['pending']['paid-swap']['actionCharges']===[['key'=>'t','cost'=>1]],'E13 cambio dopo prima operazione');
+finish($state,'paid-swap',['decision'=>'cancel']);
+expect($state['lineupChanges'][1]===1&&$state['participants']['p']['active'],'Cancellazione preserva quota e Pokémon');
+$state['lineupChanges'][1]=0;
+pokelar_battle_submit($pdo,1,$state,$state['participants']['t'],$actor,true,$swap,'free-swap');
+expect($state['pending']['free-swap']['actionCharges']===[],'E12 cambio gratuito due operazioni');
+$event=finish($state,'free-swap',['withdraw'=>false,'activate'=>false]);
+$entered=$event['details']['enteringKey'];
+expect($state['participants']['t']['active']&&!$state['participants']['p']['active']&&$state['participants']['a']['active'],'E16 disattivato solo il Pokémon scelto');
+expect($state['participants'][$entered]['pokemonId']===44&&$state['participants'][$entered]['readyRound']===2&&$state['participants'][$entered]['active'],'E17 ingresso dal roster, pronto round successivo');
+expect($state['lineupChanges'][1]===2&&$event['actionCharges']===[],'Quota consumata una sola volta');
+$pdo->exec('DELETE FROM battle_events');
+$pdo->exec('DELETE FROM trainer_pokemon WHERE id=44');
+echo "PASS R01.2c richiamo esplicito, costo, cancellazione e sostituzione DB reale\n";
+
+$pdo->exec('DELETE FROM battle_events');
 $state = fresh();
 hp(11,0);
 $card = pokelar_battle_card($pdo,$state,11);

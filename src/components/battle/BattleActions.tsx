@@ -107,6 +107,8 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
   const [moveId,setMove] = useState(0);
   const [tableTarget,setTableTarget] = useState('');
   const [targets,setTargets] = useState<string[]>(initialTarget ? [initialTarget] : []);
+  const [recallKey,setRecallKey]=useState('');
+  const [deployPokemonId,setDeployPokemonId]=useState(0);
   const [targetReset,setTargetReset] = useState(0);
   const [inventory,setInventory] = useState(0);
   const [heldBerry,setHeldBerry] = useState(0);
@@ -146,6 +148,12 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
   const willReroll = combatant.will?.roundMode === 'reroll';
   const targetsAvailable = battle.state.participants.filter((target) => kind === 'switch'
     ? !target.active && target.own && Boolean(target.pokemon) : target.active && (kind !== 'move' || target.isPokemon || Boolean(target.pokemon)));
+  const formation=kind==='switch'||kind==='withdraw';
+  const recallOptions=battle.state.participants.filter(p=>p.active&&p.pokemonId&&p.trainerId===combatant.trainerId&&p.team===combatant.team);
+  const selectedRecall=combatant.pokemonId?combatant.key:recallKey;
+  const incomingOptions=new Map<number,string>();
+  for(const p of battle.state.participants)if(!p.active&&p.pokemonId&&p.trainerId===combatant.trainerId&&p.team===combatant.team&&(p.pokemon?.hpCurrent??1)>0)incomingOptions.set(p.pokemonId,p.name??p.publicName);
+  if(!master)for(const p of battle.state.roster??[])if(p.hpCurrent>0&&!battle.state.participants.some(x=>x.active&&x.pokemonId===p.dbId))incomingOptions.set(p.dbId,p.name);
   const targetMode = kind === 'move' ? move?.targetMode : undefined;
   const targetLimit = combatant.pokemon?.derived?.targetLimit ?? 1;
   const candidateKeys = move?.targetCandidates ?? [];
@@ -283,7 +291,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
   })?.total;
   const maneuverDifficulty = kind === 'ambush' || kind === 'help-another' ? 1 : minimumAccuracy;
   const maneuverRoll = {...roll,formula:maneuverFormula,pool:maneuverPool ?? roll.pool,difficulty:maneuverDifficulty};
-  const canSend = !actionDisabledReason && heldReady && (priorityOnly || Boolean(activeCategory?.actions.some(([value]) => value === kind))) && (!maneuver || ((kind==='flee' || kind==='help-another' || targets.length===1) &&
+  const canSend = (!formation||(recallOptions.some(p=>p.key===selectedRecall)&&(kind!=='switch'||incomingOptions.has(deployPokemonId)))) && !actionDisabledReason && heldReady && (priorityOnly || Boolean(activeCategory?.actions.some(([value]) => value === kind))) && (!maneuver || ((kind==='flee' || kind==='help-another' || targets.length===1) &&
     (!['help-another','cover-an-ally'].includes(kind) || Boolean(maneuverAction)) &&
     (kind!=='help-another' || roll.mode!=='successes') && isRollReady(maneuverRoll,willReroll))) && (!usesMedicine || targets.length === 1 && medicineOpportunity && medicineBudget && medicineRoll && isRollReady(medicineRoll,willReroll)) && (!priorityOnly || combatant.key === battle.state.activeKey || Boolean(reaction)) && (!isTrainerSkill || Boolean(trainerSkill)) && (!defensive || Boolean(reaction) && withRoll) && (!movePick || Boolean(move)) && (!itemPick || inventory > 0) && (kind !== 'capture' || targets.length === 1 && launchRoll != null && isRollReady(launchRoll,willReroll))
     && (kind !== 'move' || (targetMode === 'randomEnemy' ? candidateKeys.length > 0 :
@@ -296,7 +304,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
   return <form className="space-y-2" onSubmit={async (e) => {
     e.preventDefault();
     if (!canSend || busy) return;
-    const ok = await execute('submit',{maneuverAction,struggleCategory,struggleSkill,deferAccuracy:(kind==='move' || isTrainerSkill) && deferAccuracy,evolutionStage,environment,carryAllowed:carryAllowed || undefined,moveItemChoices:{berryClass,flavor},kind,key:combatant.key,moveId,note,targets,tableTarget:master && targetMode === 'randomEnemy' ? tableTarget || undefined : undefined,inventoryId:inventory,heldBerry:kind === 'held' && heldBerry > 0 ? heldBerry : undefined,quantity:kind === 'capture' ? 1 : qty,
+    const ok = await execute('submit',{maneuverAction,struggleCategory,struggleSkill,deferAccuracy:(kind==='move' || isTrainerSkill) && deferAccuracy,evolutionStage,environment,carryAllowed:carryAllowed || undefined,moveItemChoices:{berryClass,flavor},kind,key:combatant.key,moveId,note,targets:formation?[]:targets,recallKey:formation?selectedRecall:undefined,deployPokemonId:kind==='switch'?deployPokemonId:undefined,tableTarget:master && targetMode === 'randomEnemy' ? tableTarget || undefined : undefined,inventoryId:inventory,heldBerry:kind === 'held' && heldBerry > 0 ? heldBerry : undefined,quantity:kind === 'capture' ? 1 : qty,
       reactionTo:reaction || undefined,skill:isTrainerSkill ? skillId : undefined,roll:maneuver ? {...maneuverRoll,jumpFly:false} : kind === 'move' ? {...accuracy,jumpFly:jumpFly === '' ? undefined : jumpFly === 'yes'} : (medicineRoll ? {...medicineRoll,difficulty:Math.max(medicineRoll.difficulty,itemDifficulty)} : launchRoll ?? (withRoll ? roll : undefined))});
     if (ok) {
       setNote(''); setTargets([]); setTableTarget(''); setJumpFly('');
@@ -346,7 +354,11 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
       </section>}
     </div>}
     <section className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/40 p-2.5" aria-label="Parametri dell’azione">
-      {category === 'trainer' && ['switch','withdraw'].includes(kind) && <p className="text-xs text-slate-300">Il costo del cambio o ritiro è registrato a nome dell’Allenatore secondo le regole della lotta.</p>}
+      {formation&&<div className="space-y-2">
+        <p className="text-xs text-slate-300">Il costo viene prenotato sull’Allenatore: due operazioni gratuite in area protetta, poi 1 azione per operazione. In mischia ogni operazione costa 1 azione.</p>
+        <label className="block text-xs">Pokémon da richiamare<select className={masterField} value={selectedRecall} disabled={Boolean(combatant.pokemonId)} onChange={event=>setRecallKey(event.target.value)}><option value="">Seleziona</option>{recallOptions.map(p=><option key={p.key} value={p.key}>{p.name??p.publicName}</option>)}</select></label>
+        {kind==='switch'&&<label className="block text-xs">Pokémon da schierare<select className={masterField} value={deployPokemonId} onChange={event=>setDeployPokemonId(Number(event.target.value))}><option value={0}>Seleziona</option>{Array.from(incomingOptions,([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>}
+      </div>}
       {category === 'attack' && !ownsTurn && <p className="text-xs text-slate-300">Le mosse ordinarie si dichiarano nel proprio turno. Le eccezioni sono verificate dal motore.</p>}
       {category === 'items' && !combatant.pokemon && <p className="text-xs text-slate-300">Usa la Tasca rapida. L’azione è registrata a nome dell’Allenatore.</p>}
       {category === 'items' && combatant.pokemon && <HeldEquipmentDetails equipment={held} />}
@@ -424,7 +436,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
         </select></label>{kind !== 'capture' && <label>Quantità<input className={masterField} type="number" min={1} max={usesMedicine || selectedItem?.maxUses || selectedItem?.units?.length ? 99 : Math.min(99,selectedItem?.availableQuantity ?? selectedItem?.quantity ?? 99)} value={qty} onChange={(e) => setQty(Number(e.target.value))} /></label>}
       </div>}
       {inventoryError && <p role="alert" className="text-sm text-rose-200">{inventoryError}</p>}
-      {(movePick || itemPick || (maneuver && !['flee','help-another'].includes(kind)) || ['switch','skill','react','other'].includes(kind)) && <fieldset className="space-y-1">
+      {(movePick || itemPick || (maneuver && !['flee','help-another'].includes(kind)) || ['skill','react','other'].includes(kind)) && <fieldset className="space-y-1">
         <legend className="font-mono text-xs text-cyan-200">Bersagli · {targetCount}/{allowedCount}</legend>
         {targetMode === 'field' ? <p className="text-xs text-cyan-200">Intero campo</p> :
           targetMode === 'alliedSide' ? <p className="text-xs text-emerald-200">Lato alleato selezionato</p> :
