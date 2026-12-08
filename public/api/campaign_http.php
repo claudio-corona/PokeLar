@@ -67,7 +67,7 @@ function pokelar_cam_http_media(PDO $pdo,array $ctx,int $id):?array{
     if(!$r||!str_starts_with($r['storage_path'],'locations/'))return null;
     $q=$pdo->prepare('SELECT id,asset_type,campaign_id,scope_kind FROM media_assets WHERE BINARY storage_path=?');
     $q->execute([$r['storage_path']]);$aliases=$q->fetchAll(PDO::FETCH_ASSOC);
-    foreach($aliases as $a)if($a['campaign_id']!==$ctx['campaignId']||$a['scope_kind']!=='campaign'||$a['asset_type']!=='location_image')return null;
+    foreach($aliases as $a)if($a['campaign_id']!==$ctx['campaignId']||$a['scope_kind']!=='campaign'||!in_array($a['asset_type'],['location_image','general'],true))return null;
     $ids=array_map('intval',array_column($aliases,'id'));
     $q=$pdo->prepare('SELECT 1 FROM archive_documents WHERE BINARY storage_path=? LIMIT 1');
     $q->execute([$r['storage_path']]);if($q->fetchColumn()!==false)return null;
