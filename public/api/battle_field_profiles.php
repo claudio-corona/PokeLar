@@ -1,6 +1,75 @@
 <?php
 declare(strict_types=1);
 
+function pokelar_battle_field_preset_catalog(): array
+{
+    static $catalog;
+    return $catalog ??= array_column(json_decode(file_get_contents(__DIR__.'/battle-field-presets.json'),true,512,JSON_THROW_ON_ERROR),null,'id');
+}
+
+// Administrative climate changes use the same singleton setters as moves.
+// Reapplying an identical active effect never renews its duration or changes
+// its visibility. Removing it also clears stale legacy duplicates.
+function pokelar_battle_manual_climate(PDO $pdo,array &$state,array $body): array
+{
+    $kind=$body['kind'] ?? '';
+    if (!in_array($kind,['Meteo','Terreno'],true)) throw new DomainException('Categoria climatica non valida.');
+    $catalog=pokelar_battle_field_preset_catalog();
+    $preset=$body['presetId'] ?? null;
+    if ($preset===null) {
+        $slug=pokelar_slug(pokelar_battle_text($body['name'] ?? '',120));
+        foreach ($catalog as $id=>$row) if ($row['category']===$kind &&
+            ($slug===pokelar_slug($row['label']) || in_array($slug,$row['aliases'],true))) {$preset=$id;break;}
+    }
+    $row=is_string($preset) ? ($catalog[$preset] ?? null) : null;
+    if (!$row || $row['category']!==$kind) throw new DomainException('Scegli un meteo o terreno dal catalogo.');
+    $rounds=isset($body['rounds']) ? pokelar_battle_int($body['rounds'],1,100) : null;
+    $secret=!empty($body['secret']);
+    $name=$row['label'];
+    $key=$kind==='Meteo' ? 'managed-weather' : 'managed-terrain';
+    $existing=null;
+    foreach (array_reverse($state['effects'] ?? [],true) as $record) {
+        if (($record['kind'] ?? '')===$kind) {$existing=$record;break;}
+    }
+    if (!empty($state['terrainSuppressed']) || ($kind==='Meteo' && !empty($state['airLock'])))
+        throw new DomainException('Le condizioni attuali impediscono di attivare questo effetto.');
+    if ($existing && pokelar_slug($existing['name'])===pokelar_slug($name)) {
+        foreach ($state['effects'] as $id=>$record) if (($record['kind'] ?? '')===$kind) unset($state['effects'][$id]);
+        $existing['key']=$key;
+        $state['effects'][$key]=$existing;
+        return ['label'=>'Effetto già attivo: durata e visibilità invariate','public'=>false];
+    }
+    if ($kind==='Meteo') {
+        if (!pokelar_battle_set_weather($state,$name,$rounds,null))
+            throw new DomainException('Il meteo esistente impedisce l’attivazione.');
+    } else {
+        $heal=$preset==='terrain-grass' && ($body['terrainHealing'] ?? false)===true;
+        $team=$heal ? pokelar_battle_text($body['team'] ?? '',40) : '';
+        if ($heal && ($team==='' || !in_array($team,array_column($state['participants'],'team'),true)))
+            throw new DomainException('Seleziona il lato beneficiario di Campo Erboso.');
+        pokelar_battle_set_terrain($state,$name,$rounds,$team);
+        $state['effects'][$key]['healingActive']=$heal;
+        pokelar_battle_apply_terrain_conditions($pdo,$state);
+    }
+    $state['effects'][$key]['secret']=$secret;
+    return ['label'=>'Effetto campo registrato','public'=>!$secret];
+}
+
+function pokelar_battle_remove_manual_field(array &$state,string $key): bool
+{
+    $record=$state['effects'][$key] ?? null;
+    if (!$record) return false;
+    $kind=$record['kind'] ?? '';
+    $public=empty($record['secret']);
+    if (in_array($kind,['Meteo','Terreno'],true)) {
+        foreach ($state['effects'] as $id=>$effect) if (($effect['kind'] ?? '')===$kind) {
+            if (!empty($effect['secret'])) $public=false;
+            unset($state['effects'][$id]);
+        }
+    } else unset($state['effects'][$key]);
+    return $public;
+}
+
 // V4 uses the encounter's existing effects, turn order and HP/trait pipelines.
 function pokelar_battle_field_records(array $state, ?string $effect = null, ?array $member = null): array
 {
