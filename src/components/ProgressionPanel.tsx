@@ -47,6 +47,7 @@ type Progression = {
   values: Traits;
   derived: DerivedStats;
   points?: number;
+  skillCleanupRequired?: boolean;
   freeMoveRank?: number | null;
   ownerRank?: string | null;
   canRankUp?: boolean;
@@ -340,6 +341,7 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
         {status && <p role="status" className="rounded-lg bg-slate-950 p-2 text-amber-200">{status}</p>}
         {!onClose && !data && !status && <p role="status" className="text-xs text-slate-400">Caricamento…</p>}
         {data && <>
+          {data.skillCleanupRequired&&<p role="status" className="text-xs text-amber-200">Competenze storiche da riconciliare: i punti non sono stati eliminati. Il Master deve verificare la bonifica MC02 prima di redistribuirli.</p>}
           <div className="flex flex-wrap gap-4 rounded-xl border border-cyan-500/30 bg-cyan-950/30 p-3 font-mono text-sm">
             <span>Rango <strong>{data.rank?.name ?? 'Da verificare'}</strong></span>
             {pokemonId && <><span>TP <strong>{data.points}</strong></span><span>Rango allenatore <strong>{data.ownerRank ?? '—'}</strong></span>
