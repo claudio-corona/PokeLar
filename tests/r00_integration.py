@@ -726,6 +726,36 @@ def run(tmp, stack):
     req('/admin/responses',{'moduleId':'MED','trainerId':2,'successes':1,'title':'B response'},actor='master-b',extra_headers=bheaders)
     assert 'A response' in json.dumps(req('/master/modules/MED',extra_headers=headers)[1]) and 'B response' not in json.dumps(req('/master/modules/MED',extra_headers=headers)[1])
     print('CAM-D7-C1: scoped module slots, transfer, ROCKET grants, local DEX targets and scans, tier redaction and responses PASS',flush=True)
+    # C2: use existing operational synergies only; same DEX+MED settings on
+    # both campaigns require the already-approved final composite key.
+    sql("""ALTER TABLE synergy_settings DROP PRIMARY KEY, ADD PRIMARY KEY(campaign_id,synergy_id);
+        ALTER TABLE synergy_responses DROP INDEX uq_synergy_response, ADD UNIQUE KEY uq_cam_synergy_response(campaign_id,synergy_id,trainer_scope_id,successes)""")
+    req('/admin/trainers/1/modules',{'installableModuleIds':['DEX','MED'],'installedSlots':['DEX','MED',None],'dexLevel':1},actor='master',method='PUT',extra_headers=headers)
+    req('/admin/trainers/2/modules',{'installableModuleIds':['DEX','MED'],'installedSlots':['DEX','MED',None],'dexLevel':3},actor='master-b',method='PUT',extra_headers=bheaders)
+    req('/admin/synergies/DEX+MED/settings',{'description':'A local synergy','enabled':True},actor='master',method='PUT',extra_headers=headers)
+    req('/admin/synergies/DEX+MED/settings',{'description':'B local synergy','enabled':False},actor='master-b',method='PUT',extra_headers=bheaders)
+    assert 'A local synergy' in json.dumps(req('/synergies',extra_headers=headers)[1]['available'])
+    assert 'DEX+MED' not in {x['id'] for x in req('/synergies',actor='other',extra_headers=bheaders)[1]['available']}
+    assert 'B local synergy' not in json.dumps(req('/admin/synergies/settings',actor='master',extra_headers=headers)[1])
+    scanA=req('/synergies/dex-scans',extra_headers=headers)[1]['scans'][0]['id']
+    scanB=req('/synergies/dex-scans',actor='other',extra_headers=bheaders)[1]['scans'][0]['id']
+    request={'synergyId':'DEX+MED','requestKey':'cam-synergy-a001','target':'A subject','intention':'Medical profile','dexScanId':int(scanA)}
+    req('/synergies/request',{**request,'requestKey':'cam-synergy-invalid','dexScanId':int(scanB)},status=422,extra_headers=headers)
+    op=req('/synergies/request',request,extra_headers=headers)[1]['id']
+    assert req('/synergies/request',request,extra_headers=headers)[1]['id']==op
+    req('/admin/synergies/operations/'+str(op)+'/authorize',{'formula':'Test','dice':2,'difficulty':1},actor='master-b',status=404,extra_headers=bheaders)
+    req('/admin/synergies/operations/'+str(op)+'/authorize',{'formula':'Test','dice':2,'difficulty':1},actor='master',extra_headers=headers)
+    req('/synergies/operations/'+str(op)+'/roll',{},extra_headers=headers)
+    req('/admin/synergies/operations/'+str(op)+'/publish',{'result':{'title':'A result','description':'A local profile'}},actor='master',extra_headers=headers)
+    a_ops=req('/synergies',extra_headers=headers)[1]['operations']
+    assert any(o['id']==op and o['status']=='published' and o['result']['title']=='A result' for o in a_ops)
+    assert op not in {o['id'] for o in req('/admin/synergies',actor='master-b',extra_headers=bheaders)[1]['operations']}
+    req('/synergies/operations/'+str(op)+'/roll',{},actor='other',status=404,extra_headers=bheaders)
+    response={'successes':1,'successLabel':'1','title':'A tier','description':'local','isActive':True}
+    req('/admin/synergies/DEX+MED/responses',response,actor='master',extra_headers=headers)
+    req('/admin/synergies/DEX+MED/responses',{**response,'title':'B tier'},actor='master-b',extra_headers=bheaders)
+    assert 'B tier' not in json.dumps(req('/admin/synergies/DEX+MED/responses',actor='master',extra_headers=headers)[1])
+    print('CAM-D7-C2: local synergy settings, hardware gate, scan reuse, request/authorize/roll/publish, replay and response isolation PASS',flush=True)
     req('/com/messages',{'recipientTrainerId':2,'message':'fixture'},status=400,extra_headers=headers)
     sql("UPDATE campaign_memberships SET status='revoked',revision=revision+1 WHERE campaign_id='master' AND campaign_role='trainer'")
     req('/auth/me',status=404,extra_headers=headers)
