@@ -1294,6 +1294,10 @@ function pokelar_battle_execute_command(PDO $pdo,array &$row,array &$state,array
                     $entry['label']='Effetto campo rimosso';
                     break;
                 }
+                if (isset($body['presetId'])) {
+                    $entry=array_replace($entry,pokelar_battle_manual_preset($pdo,$state,$body,$request));
+                    break;
+                }
                 if (in_array($body['kind'] ?? '',['Meteo','Terreno'],true)) {
                     $entry=array_replace($entry,pokelar_battle_manual_climate($pdo,$state,$body));
                     break;
