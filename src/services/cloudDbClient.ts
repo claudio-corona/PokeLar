@@ -681,6 +681,12 @@ export async function equipAdminInventoryItem(
   return res.trainer;
 }
 
+export async function fetchAdminPokemonDetail(id:number):Promise<PokemonMember>{
+  assertMasterSession();
+  const res=await apiRequest<{ok:boolean;pokemon:PokemonMember}>(`/api/admin/pokemon/${id}`);
+  return res.pokemon;
+}
+
 export async function fetchAdminAllPokemon(): Promise<PokemonMember[]> {
   assertMasterSession();
   const res = await apiRequest<{ ok: boolean; pokemon: PokemonMember[] }>('/api/admin/pokemon');

@@ -1,0 +1,72 @@
+import { useEffect, useState } from 'react';
+import { BookOpen, Eye, Heart, Shield, Star, Users, Zap } from 'lucide-react';
+import type { CloudTrainerBundle, PokemonMember } from '../types/pokelar';
+import { trainerSkillEntries, trainerSkillGroups } from '../data/pokeroleSkills';
+import { PokemonCardStats } from './PokemonCardStats';
+import { HeldEquipmentDetails } from './ItemEffects';
+import { SilphDialog } from './SilphTransferDialog';
+import { silphMasterAction } from './silphTheme';
+
+export type MasterRecordRef = { kind:'trainer'|'pokemon'; id:number };
+export type MasterRecordData = {kind:'trainer'; bundle:CloudTrainerBundle}|{kind:'pokemon'; pokemon:PokemonMember};
+export type MasterRecordLoader = (record:MasterRecordRef)=>Promise<MasterRecordData>;
+export const recordKey=(record:MasterRecordRef)=>record.kind+':'+record.id;
+export function pokemonSpecies(record:{species?:string|null;formName?:string|null}){
+  return [record.species,record.formName&&record.formName!==record.species?record.formName:null].filter(Boolean).join(' · ')||'—';
+}
+export const recordName=(data:MasterRecordData)=>data.kind==='trainer'?data.bundle.trainerStatus.name:data.pokemon.name;
+function Section({title,children}:{title:string;children:React.ReactNode}){
+  return <section className="silph-container space-y-2"><h4 className="silph-titolo-container">{title}</h4>{children}</section>;
+}
+function Vitals({hp,max,will,willMax}:{hp:number;max:number;will?:number;willMax?:number}){
+  return <div className="grid gap-2 sm:grid-cols-2 text-xs font-mono">
+    <div><p className="text-rose-300"><Heart size={13} className="inline"/> PS {hp}/{max}</p><progress className="w-full accent-rose-400" max={max||1} value={hp}/></div>
+    <div><p className="text-cyan-300"><Zap size={13} className="inline"/> Volontà {will??'—'}/{willMax??'—'}</p>{will!=null&&willMax!=null&&<progress className="w-full accent-cyan-400" max={willMax||1} value={will}/>}</div>
+  </div>;
+}
+export function MasterQuickContent({data,onOpen}:{data:MasterRecordData;onOpen:(r:MasterRecordRef)=>void}){
+  if(data.kind==='pokemon'){
+    const p=data.pokemon;
+    return <div className="space-y-3">
+      <Section title={p.name}><p className="text-xs text-cyan-200">{pokemonSpecies(p)} · {p.types||'Tipo non impostato'}</p>
+        <p className="text-sm">{p.rank??'Rango —'} · {p.nature??'Natura —'} · {p.statusCondition||'—'}</p>
+        <Vitals hp={p.hpCurrent} max={p.hpMax} will={p.willCurrent} willMax={p.willMax}/>
+        <p className="text-xs">Felicità {p.happiness??'—'}/5 · Affiatamento {p.loyalty??'—'}/5 · Sazietà {p.hungerPercent==null?'—':p.hungerPercent+'%'}</p>
+        <p className="text-xs">TP {p.trainingPoints??0} · {p.trainerName??(p.trainerId?'Allenatore associato':'Selvatico')}</p>
+        {!!p.trainerId&&<button type="button" className={silphMasterAction} onClick={()=>onOpen({kind:'trainer',id:p.trainerId!})}>Scheda allenatore</button>}
+      </Section>
+      <PokemonCardStats pokemon={p} currentStats={p.stats??{}} readOnly/>
+      <Section title="Statistiche sociali"><div className="grid grid-cols-2 gap-2 text-xs">{Object.entries(p.socialStats??{}).map(([k,v])=><p key={k}>{({tough:'Grinta',cool:'Classe',beauty:'Bellezza',cute:'Grazia',clever:'Acume'} as Record<string,string>)[k]??k} · {v}</p>)}</div></Section>
+      <Section title="Mosse e abilità">{p.moves?.map((m,i)=><details key={m.id??i} className="text-xs"><summary className="cursor-pointer text-cyan-200">{m.name} · {m.type} · {m.category}</summary><p>{m.accuracyFormula??'—'} / {m.damageFormula??'—'}</p><p className="whitespace-pre-wrap">{m.effects}</p></details>)}{p.abilities?.map((a,i)=><details key={a.id??i} className="text-xs"><summary className="cursor-pointer">{a.name}</summary><p className="whitespace-pre-wrap">{a.mechanicalEffects??a.description}</p></details>)}</Section>
+      {p.heldEquipment&&<Section title="Strumento tenuto"><HeldEquipmentDetails equipment={p.heldEquipment} compact/></Section>}
+      {(p.notes||p.masterNotes)&&<Section title="Note della scheda">{p.notes&&<p className="text-sm whitespace-pre-wrap">{p.notes}</p>}{p.masterNotes&&<p className="text-sm whitespace-pre-wrap text-amber-200">Master · {p.masterNotes}</p>}</Section>}
+    </div>;
+  }
+  const b=data.bundle,t=b.trainerStatus,entries=trainerSkillEntries(t);
+  return <div className="space-y-3">
+    <Section title={t.name}><p className="text-xs text-cyan-200">{b.trnrCode} · {b.trainerType??t.trainerType??'—'} · {t.rank??'—'} · {t.nature??'—'}</p>
+      <Vitals hp={t.hpCurrent} max={t.hpMax} will={t.willCurrent} willMax={t.willMax}/>
+      <p className="text-sm">{t.concept}</p>
+    </Section>
+    <Section title="Attributi e statistiche sociali"><div className="grid grid-cols-2 gap-2 text-xs font-mono">
+      {Object.entries({...t.stats,...t.socialStats}).map(([k,v])=><div key={k} className="rounded border border-slate-800 bg-slate-900 p-2">{({strength:'Forza',dexterity:'Destrezza',vitality:'Vitalità',special:'Speciale',insight:'Intuizione',accuracy:'Precisione',tough:'Grinta',cool:'Classe',beauty:'Bellezza',cute:'Grazia',clever:'Acume'} as Record<string,string>)[k]??k} <strong className="float-right text-cyan-200">{v}</strong></div>)}
+    </div></Section>
+    <Section title="Competenze"><div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs font-mono">{trainerSkillGroups.map(group=><div className="rounded border border-slate-800 bg-slate-900 p-2" key={group.category}><strong className="text-cyan-200">{group.label}</strong>{entries.filter(e=>e.category===group.category).map(e=><p key={e.key} className="flex justify-between gap-2"><span>{e.name}</span><span>{e.value}</span></p>)}</div>)}</div></Section>
+    <Section title="Squadra e riserva">{b.members.map(p=><button type="button" className="silph-tasto-menu w-full text-left" key={p.dbId??p.id} disabled={!p.dbId} onClick={()=>onOpen({kind:'pokemon',id:p.dbId!})}>{p.name} · {pokemonSpecies(p)} · {p.isReserve?'Riserva':'Squadra'} · PS {p.hpCurrent}/{p.hpMax}</button>)}
+      {!b.members.length&&<p className="text-xs">Nessun Pokémon.</p>}</Section>
+    <Section title="Inventario">{b.borsaItems.map(item=><p key={item.id} className="text-xs">{item.name} ×{item.quantity}</p>)}{!b.borsaItems.length&&<p className="text-xs">Inventario vuoto.</p>}</Section>
+    {(t.publicNotes||t.masterNotes)&&<Section title="Note della scheda">{t.publicNotes&&<p className="whitespace-pre-wrap text-sm">{t.publicNotes}</p>}{t.masterNotes&&<p className="whitespace-pre-wrap text-sm text-amber-200">Master · {t.masterNotes}</p>}</Section>}
+  </div>;
+}
+export function MasterQuickView({record,load,onClose,onOpen,favorite,onFavorite}:{record:MasterRecordRef;load:MasterRecordLoader;onClose:()=>void;onOpen:(r:MasterRecordRef)=>void;favorite:boolean;onFavorite:()=>void}){
+  const [data,setData]=useState<MasterRecordData>();
+  const [error,setError]=useState(''),[revision,setRevision]=useState(0);
+  useEffect(()=>{let alive=true;setData(undefined);setError('');void load(record).then(value=>{if(alive)setData(value);}).catch(()=>{if(alive)setError('Scheda non disponibile o accesso non consentito.');});return()=>{alive=false;};},[record.kind,record.id,load,revision]);
+  return <SilphDialog icon={Eye} title={data?recordName(data):'Scheda rapida'} subtitle="Consultazione Master · non modifica la scheda" onClose={onClose}>
+    <div className="flex flex-wrap gap-2">
+      <button type="button" className={silphMasterAction} onClick={()=>setRevision(n=>n+1)}>Aggiorna</button>
+      <button type="button" className={silphMasterAction} aria-pressed={favorite} disabled={!data&&!favorite} onClick={onFavorite}><Star size={14}/>{favorite?'Rimuovi preferito':'Aggiungi preferito'}</button>
+    </div>
+    {error?<p role="alert" className="text-xs text-amber-200">{error}</p>:data?<MasterQuickContent data={data} onOpen={onOpen}/>:<p role="status" className="text-xs">Caricamento…</p>}
+  </SilphDialog>;
+}

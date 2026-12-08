@@ -21,10 +21,11 @@ const groups = {
   KNOW: { icon: BookOpen, border: 'border-sky-500/30', divider: 'border-sky-500/20', text: 'text-sky-400', hover: 'group-hover:text-sky-300', badge: 'bg-sky-950 text-sky-300' },
 };
 
-export function PokemonCardStats({ pokemon, currentStats, onLaunchCustomDice }: {
+export function PokemonCardStats({ pokemon, currentStats, onLaunchCustomDice, readOnly=false }: {
   pokemon: PokemonMember;
   currentStats: Partial<PokemonStats>;
   onLaunchCustomDice?: (label: string, pool: number, module: string) => void;
+  readOnly?:boolean;
 }) {
   const { stats, attrLimits, derived } = pokemon;
   const combat = derived && [
@@ -102,6 +103,7 @@ export function PokemonCardStats({ pokemon, currentStats, onLaunchCustomDice }: 
               const pool = value == null ? null : value + rank + bonus;
               const calculation = pool == null ? `${rank} · —` :
                 `${attributeName.slice(0, 3).toLocaleUpperCase('it')} ${value} + ${rank}${bonus ? ` + ${bonus}` : ''} = ${pool}d6`;
+              if(readOnly)return <div key={key} className={skillRow}><span className="text-slate-300 text-[11px] leading-snug">{name}</span><span className={`text-[10px] font-bold ${text}`}>{calculation}</span></div>;
               return <button type="button" key={key} disabled={!pool}
                 onClick={() => { if (pool) onLaunchCustomDice?.(`${pokemon.name} · ${attributeName} ${value} + ${name} ${rank}`, pool, 'DEX'); }}
                 className={`${skillRow} transition-colors hover:bg-slate-800/80 cursor-pointer group`}

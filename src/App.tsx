@@ -586,6 +586,7 @@ export default function App() {
       />
 
       {isMaster && <MasterAdminModal
+        accountScope={'legacy:'+user!.uid}
         isOpen={masterModalOpen}
         onClose={() => setMasterModalOpen(false)}
         onEncyclopediasUpdated={() => handleRefreshMasterEncyclopedias(true)}
