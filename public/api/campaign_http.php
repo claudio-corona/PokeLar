@@ -8,6 +8,7 @@ require_once __DIR__.'/campaign_pokemon.php';
 require_once __DIR__.'/campaign_archive.php';
 require_once __DIR__.'/campaign_modules.php';
 require_once __DIR__.'/campaign_battle.php';
+require_once __DIR__.'/campaign_admin.php';
 
 // CAM-D3. The only public integration at this stage is a conservative legacy
 // safety gate. Scoped preview is private CLI-server HTTP, never a deployment
@@ -129,6 +130,17 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
         pokelar_json(200,pokelar_cam_exchange_google($pdo,$cfg,$token));
     }
     $claims=pokelar_cam_http_claims($cfg);
+    // CAM-E1: platform metadata is independent of campaign membership.
+    // No narrative projection, no legacy fallback, no activation of writes.
+    if($method==='GET'&&$route==='/platform/campaigns'){
+        $rows=pokelar_cam_admin_tx($pdo,function()use($pdo,$claims){
+            pokelar_cam_platform($pdo,$claims,true);
+            return pokelar_cam_platform_campaigns($pdo,$claims);
+        });
+        $campaigns=array_map(static fn($r)=>['campaignId'=>$r['id'],'name'=>$r['campaign_name'],
+            'status'=>$r['status'],'lifecycleRevision'=>(string)$r['lifecycle_revision']],$rows);
+        pokelar_json(200,['ok'=>true,'campaigns'=>$campaigns]);
+    }
     if($cap=pokelar_cam_battle_match($method,$route)){
         $body=$method==='POST'?pokelar_read_json_body():[];
         try{[$status,$r]=pokelar_cam_http_read($pdo,$claims,$cap,fn($ctx)=>pokelar_cam_battle_service($pdo,$ctx,

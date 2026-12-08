@@ -350,6 +350,16 @@ def run(tmp, stack):
     req('/trainers/peers',status=404,extra_headers=bheaders)
     req('/trainers/peers',actor='platform',status=404,extra_headers=headers)
     assert req('/auth/me',actor='platform')[1]['campaigns']==[]
+    # CAM-E1: a platform-only Admin can inspect metadata, never game content.
+    campaigns=req('/platform/campaigns',actor='platform')[1]['campaigns']
+    assert {c['campaignId'] for c in campaigns}=={'master',b}
+    assert all(set(c)=={'campaignId','name','status','lifecycleRevision'} for c in campaigns)
+    assert all(isinstance(c['lifecycleRevision'],str) for c in campaigns)
+    req('/platform/campaigns',actor='master',status=403,extra_headers=headers)
+    req('/platform/campaigns',actor='player',status=403,extra_headers=headers)
+    req('/platform/campaigns',actor='old',status=401)
+    req('/platform/campaigns',{'name':'Must stay closed'},actor='platform',status=503)
+    print('CAM-E1: platform-only metadata, no inherited narrative access, no creation PASS',flush=True)
     req('/admin/com/messages',status=403,extra_headers=headers)
     assert [p['id'] for p in req('/trainers/peers',extra_headers=headers)[1]['peers']]==[1]
     assert [p['id'] for p in req('/trainers/peers',actor='other',extra_headers=bheaders)[1]['peers']]==[2]
