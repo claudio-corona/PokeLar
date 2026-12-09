@@ -805,6 +805,7 @@ function pokelar_battle_capture(PDO $pdo, int $pokemon, int $trainer, bool $rese
 {
     $args=$scope!==null?[$scope]:[];$where=$scope!==null?' AND campaign_id=?':'';
     if($scope!==null&&!$pdo->inTransaction())throw new LogicException('Scoped capture requires context lock');
+    if($scope!==null&&!pokelar_col_exists($pdo,'trainer_pokemon','pokeball_item_id'))pokelar_cam_deny(503,'CAM_CAPTURE_SCHEMA_NOT_READY');
     $ball = pokelar_pokeball_catalog_item($pdo,$pokeballId,$scope);
     $owner = $pdo->prepare('SELECT id FROM trainers WHERE id=? AND is_archived=0'.$where.' FOR UPDATE');
     $owner->execute([$trainer,...$args]);

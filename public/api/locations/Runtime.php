@@ -328,8 +328,7 @@ final class Runtime {
         if($mapId!==null)throw new ApiProblem(404,'MAP_NOT_AVAILABLE');
         return ['equipped'=>true,'maps'=>$maps];
     }
-    /** Manual capture already validated and persisted by the battle service.
-     * No invented position for a specimen not yet represented in Luoghi. */
+    /** Canonical capture already persisted by the battle service; record ball without physical coordinates. */
     public function captured(int $pokemon,int $owner):void{
         if($this->ctx['role']!=='master'||!$this->ctx['write'])throw new ApiProblem(403,'MASTER_REQUIRED');
         $r=$this->row('trainer_pokemon',$pokemon);if((int)$r['trainer_id']!==$owner)throw new ApiProblem(409,'CAPTURE_MISMATCH');

@@ -148,6 +148,7 @@ INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,equipped_slot) VALU
             assert end['movementMode']=='request' and not end.get('suspended') and end['current']['x']==.3
             # D15: manual capture uses canonical ownership, removes the
             # old map presence, and records ball even without a prior position.
+            assert sql("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='trainer_pokemon' AND COLUMN_NAME='pokeball_item_id'")=='1'
             sql("INSERT INTO trainer_pokemon(id,campaign_id,name) VALUES (98003,'master','HTTP wild placed'),(98004,'master','HTTP wild unplaced')")
             change({'type':'place','kind':'pokemon','ids':[98003],'pokemonMode':'stay','position':{'locationId':room,'mapId':mid,'x':.4,'y':.5}})
             wild=next(p for p in live()['positions'] if p['pokemon_id'] is not None and int(p['pokemon_id'])==98003)
