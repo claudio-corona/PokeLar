@@ -19,7 +19,8 @@ RESTORE='pokelar_r00_restore'
 FRESH='pokelar_cam_fresh'
 GENERAL='pokelar_cam_general'
 CAM_RESTORE='pokelar_cam_restore'
-NAMES={LEGACY,UPGRADE,RESTORE,FRESH,GENERAL,CAM_RESTORE}
+R03_RESTORE='pokelar_r03_restore'
+NAMES={LEGACY,UPGRADE,RESTORE,FRESH,GENERAL,CAM_RESTORE,R03_RESTORE}
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()
@@ -204,6 +205,21 @@ def run(tmp,stack):
     # R03 is post-CAM: run separately after all old-schema restore invariants.
     for db in (FRESH,CAM_RESTORE):
         sp.run([php,str(ROOT/'tests/location_foundation_db.php'),str(sock),db],env=env,check=True)
+    # R03 runtime data + actual protected image HTTP round-trip, followed by
+    # a real populated R03 logical backup and independent storage restore.
+    from location_http_restore import location_http
+    media=tmp/'r03-uploads'
+    media.mkdir()
+    fixture=location_http(ROOT,tmp,stack,sock,CAM_RESTORE,env,media,lambda q:sql(CAM_RESTORE,q))
+    r03_backup=dump(CAM_RESTORE)
+    r03_media=storage_manifest(media)
+    restore(R03_RESTORE,r03_backup)
+    verify_dump(R03_RESTORE,r03_backup)
+    restored_media=tmp/'r03-restored-uploads'
+    shutil.copytree(media,restored_media)
+    assert storage_manifest(restored_media)==r03_media
+    location_http(ROOT,tmp,stack,sock,R03_RESTORE,env,restored_media,lambda q:sql(R03_RESTORE,q),fixture)
+    print('R03 L8 populated runtime and protected media restored, exact logical dump and storage manifest PASS',flush=True)
 
 if __name__=='__main__':
     with tempfile.TemporaryDirectory(prefix='pokelar-r00-backup-') as directory,contextlib.ExitStack() as stack:

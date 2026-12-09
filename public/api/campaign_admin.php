@@ -329,6 +329,11 @@ function pokelar_cam_create_campaign(PDO $pdo,array $claims,array $body):array{
         // links, map, trainer, stock, module responses, clock or documents.
         $pdo->prepare("INSERT INTO campaign_config(id,campaign_name,data_mode,status,lifecycle_revision,campaign_hour,campaign_time_revision)
             VALUES(?,?,'db_only','active',0,NULL,0)")->execute([$id,$name]);
+        // R03 remains offline-initialized. Once enabled on this installation,
+        // new roots receive an empty locked runtime, never copied positions.
+        if(pokelar_cam_schema_table($pdo,'location_runtime')&&$pdo->query('SELECT 1 FROM location_runtime LIMIT 1')->fetchColumn()!==false){
+            $pdo->prepare("INSERT INTO location_runtime(campaign_id,default_movement_mode,revision) VALUES(?,'locked',0)")->execute([$id]);
+        }
         if($master!==null){
             $pdo->prepare("INSERT INTO campaign_memberships(campaign_id,user_id,campaign_role,status,invited_by_user_id)
                 VALUES(?,?,'master','active',?)")->execute([$id,$master,$actor['id']]);

@@ -19,6 +19,14 @@ function pokelar_location_render_plan(PDO $pdo,array $cfg,array $ctx,array $plan
     $q=$pdo->prepare("SELECT storage_path,mime_type FROM media_assets WHERE id=? AND campaign_id=? AND scope_kind='campaign' AND asset_type='location_image'");
     $q->execute([$plan['assetId'],$ctx['campaignId']]);$asset=$q->fetch(PDO::FETCH_ASSOC);
     if(!$asset||!in_array($asset['mime_type'],['image/png','image/jpeg','image/webp'],true))throw new \Pokelar\Locations\ApiProblem(404,'MAP_NOT_AVAILABLE');
+    // The map's originally verified asset can acquire an alias later. Recheck
+    // storage isolation on every read; never serve another campaign's bytes.
+    if(!str_starts_with($asset['storage_path'],'locations/'))throw new \Pokelar\Locations\ApiProblem(404,'MAP_NOT_AVAILABLE');
+    $q=$pdo->prepare('SELECT campaign_id,scope_kind,asset_type FROM media_assets WHERE BINARY storage_path=?');$q->execute([$asset['storage_path']]);
+    foreach($q->fetchAll(PDO::FETCH_ASSOC) as $alias)
+        if($alias['campaign_id']!==$ctx['campaignId']||$alias['scope_kind']!=='campaign'||!in_array($alias['asset_type'],['location_image','general'],true))throw new \Pokelar\Locations\ApiProblem(404,'MAP_NOT_AVAILABLE');
+    $q=$pdo->prepare('SELECT 1 FROM archive_documents WHERE BINARY storage_path=? LIMIT 1');$q->execute([$asset['storage_path']]);
+    if($q->fetchColumn()!==false)throw new \Pokelar\Locations\ApiProblem(404,'MAP_NOT_AVAILABLE');
     $path=pokelar_resolve_safe_upload_path($cfg,$asset['storage_path']);$base=realpath($cfg['UPLOADS_DIR']);
     if(!$path||!$base||substr($path,strlen($base)+1)!==$asset['storage_path'])throw new \Pokelar\Locations\ApiProblem(404,'MAP_NOT_AVAILABLE');
     $size=filesize($path);if(!$size||$size>5*1024*1024)throw new \Pokelar\Locations\ApiProblem(404,'MAP_NOT_AVAILABLE');

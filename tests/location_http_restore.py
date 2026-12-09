@@ -1,0 +1,134 @@
+"""R03 real private HTTP and protected PNG tests. Called by socket-only backup rehearsal."""
+import json
+import secrets
+import shutil
+import signal
+import socket
+import subprocess as sp
+import time
+from urllib.error import HTTPError, URLError
+from urllib.request import build_opener, ProxyHandler, Request
+
+def location_http(root,tmp,stack,sock,db,base_env,media,sql,fixture=None):
+    assert db in ('pokelar_cam_restore','pokelar_r03_restore')
+    assert sql('SELECT @@skip_networking')=='1' and sql('SELECT DATABASE()')==db
+    work=tmp/('http-'+db)
+    api=work/'web/public/api'
+    shutil.copytree(root/'public/api',api,ignore=shutil.ignore_patterns('*.local.php'))
+    env={**base_env,'DB_HOST':'localhost','DB_NAME':db,'DB_USER':'root','SESSION_SECRET':secrets.token_hex(32),'UPLOADS_DIR':str(media),'CAM_API_MODE':'scoped_preview'}
+    (work/'web/pokelar-config.php').write_text("<?php return ['DB_HOST'=>'localhost','DB_NAME'=>'"+db+"','DB_USER'=>'root'];")
+    php=['php','-d','pdo_mysql.default_socket='+str(sock)]
+    if fixture is None:
+        sql("""INSERT INTO trainers(id,campaign_id,trnr_code,name,trainer_type) VALUES (98001,'master','R03-HTTP-PG','HTTP PG','PG');
+INSERT INTO app_users(id,email,google_sub,role,status,platform_role) VALUES (98001,'r03-http@fixture.invalid','fixture-http-pg','trainer','active','standard');
+INSERT INTO campaign_memberships(campaign_id,user_id,campaign_role,status,trainer_id) VALUES ('master',98001,'trainer','active',98001);
+INSERT INTO module_definitions(module_id,display_name) VALUES ('MAP','Map') ON DUPLICATE KEY UPDATE is_enabled=1;
+INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,equipped_slot) VALUES (98001,'MAP',1,1);""")
+        (media/'locations').mkdir(exist_ok=True)
+        src=media/'locations/r03-http.png'
+        sp.run([*php,'-r','$i=imagecreatetruecolor(32,16);imagefilledrectangle($i,0,0,15,15,0xff0000);imagefilledrectangle($i,16,0,31,15,0x00ff00);imagepng($i,$argv[1]);',str(src)],env=env,check=True)
+        sql("INSERT INTO media_assets(id,campaign_id,scope_kind,asset_type,original_filename,mime_type,size_bytes,storage_path) VALUES (98001,'master','campaign','location_image','r03-http.png','image/png',"+str(src.stat().st_size)+",'locations/r03-http.png')")
+    # Claims are signed by the real verifier, with current DB revision.
+    tokens={};heads={}
+    for actor,uid in [('master',1002),('pg',98001),('co',1004)]:
+        row=sql("SELECT CONCAT_WS('|',u.id,u.email,u.google_sub,u.auth_revision,m.revision,c.lifecycle_revision) FROM app_users u JOIN campaign_memberships m ON m.user_id=u.id JOIN campaign_config c ON c.id=m.campaign_id WHERE c.id='master' AND u.id="+str(uid)).split('|')
+        assert len(row)==6 and row[0]==str(uid)
+        tokens[actor]=sp.check_output([*php,'-r',"require $argv[1];echo pokelar_sign_session(pokelar_load_config(),['uid'=>$argv[2],'email'=>$argv[3],'googleSub'=>$argv[4],'authRevision'=>$argv[5]]);",str(api/'bootstrap.php'),*row[:4]],env=env,text=True)
+        heads[actor]={'X-Pokelar-Campaign':'master','X-Pokelar-Context-Revision':':'.join(row[3:])}
+    with socket.socket() as listener:
+        listener.bind(('127.0.0.1',0));port=listener.getsockname()[1]
+    log=stack.enter_context((work/'http.log').open('w+'))
+    server=sp.Popen([*php,'-S','127.0.0.1:'+str(port),str(api/'index.php')],env=env,stdout=log,stderr=log,start_new_session=True)
+    def stop():
+        if server.poll() is None:os.killpg(server.pid,signal.SIGTERM);server.wait(timeout=15)
+    stack.callback(stop)
+    def req(path,actor='pg',body=None,status=200,method=None,extra=None):
+        headers={'Authorization':'Bearer '+tokens[actor],'Content-Type':'application/json',**heads[actor],**(extra or {})}
+        request=Request('http://127.0.0.1:'+str(port)+'/api'+path,None if body is None else json.dumps(body).encode(),headers,method=method)
+        try:response=build_opener(ProxyHandler({})).open(request,timeout=10)
+        except HTTPError as e:response=e
+        with response:
+            result=json.load(response) if 'application/json' in response.headers.get('Content-Type','') else response.read()
+            if response.status!=status:
+                log.flush()
+                raise AssertionError((path,actor,status,response.status,result,(work/'http.log').read_text()[-3000:]))
+            if status==200 and isinstance(result,bytes):assert 'no-store' in response.headers.get('Cache-Control','')
+            return result
+    for _ in range(100):
+        try:req('/auth/me','master');break
+        except URLError:
+            if server.poll() is not None:raise
+            time.sleep(.05)
+    else:raise RuntimeError('private R03 HTTP fixture unavailable')
+    def live():return req('/admin/location-live','master')
+    def archive(kind,fields):
+        rev=req('/admin/location-editor','master')['revision']
+        return req('/admin/location-editor','master',{'kind':kind,'operation':'create','expectedRevision':rev,'fields':fields})['id']
+    def change(body):
+        return req('/admin/location-live','master',{'expectedRevision':live()['revision'],**body})
+    def pixel(blob):
+        p=work/'decoded.png';p.write_bytes(blob)
+        return sp.check_output([*php,'-r','$i=imagecreatefrompng($argv[1]);printf("%06x %06x",imagecolorat($i,7,8)&0xffffff,imagecolorat($i,24,8)&0xffffff);',str(p)],env=env,text=True)
+    try:
+        if fixture is None:
+            room=archive('location',{'name':'HTTP room','isPublished':True,'isSecret':False})
+            hidden=archive('location',{'name':'HTTP hidden room','parentId':room,'isPublished':True,'isSecret':True,'masterNotes':'HTTP PRIVATE'})
+            mid=archive('map',{'name':'HTTP plan','locationId':room,'assetId':98001,'initialVisibility':'full','defaultVisible':True})
+            archive('area',{'locationId':hidden,'mapId':mid,'polygon':[{'x':.5,'y':0},{'x':1,'y':0},{'x':1,'y':1},{'x':.5,'y':1}]})
+            archive('poi',{'locationId':hidden,'name':'HTTP HIDDEN POI','defaultVisible':True})
+            change({'type':'place','kind':'trainer','ids':[98001],'position':{'locationId':room,'mapId':mid,'x':.25,'y':.5},'pokemonMode':None})
+            change({'type':'movement','viewerId':None,'mode':'request'})
+            req('/admin/location-editor','pg',status=403)
+            req('/admin/location-live','pg',status=403)
+            req('/admin/location-preview/98001','pg',status=403)
+            assert req('/locations/published')['locations']==[]
+            req('/media/asset/98001',status=404)
+            scene=req('/locations/me')
+            assert scene['location']['id']==room and not scene['presences'] and not scene['pois']
+            assert 'HTTP PRIVATE' not in json.dumps(scene) and 'HTTP HIDDEN POI' not in json.dumps(scene)
+            # Even with full MAP knowledge, moving into the hidden room fails.
+            move={'type':'move','requestKey':'r03-http-hidden','expectedPositionRevision':scene['current']['positionRevision'],'target':{'mapId':mid,'x':.8,'y':.5}}
+            req('/locations/actions',body=move,status=403)
+            move={**move,'requestKey':'r03-http-move','target':{'mapId':mid,'x':.3,'y':.5}}
+            receipt=req('/locations/actions',body=move)
+            assert receipt['status']=='pending' and req('/locations/me')['current']['x']==.25
+            assert req('/locations/actions',body=move)==receipt
+            rid=receipt['requestId']
+            req('/admin/location-live/requests/'+str(rid),'pg',{'decision':'approve'},status=403,method='PATCH')
+            resolved=req('/admin/location-live/requests/'+str(rid),'master',{'decision':'approve'},method='PATCH')
+            assert resolved['status']=='applied'
+            assert req('/admin/location-live/requests/'+str(rid),'master',{'decision':'approve'},method='PATCH')==resolved
+            # New campaign after R03 has empty runtime; no data copied.
+            made=req('/platform/campaigns','master',{'name':'HTTP independent fixture','masterUserId':'1002','requestKey':'r03-http-new-root-001'})
+            foreign=made['campaignId']
+            fh={'X-Pokelar-Campaign':foreign,'X-Pokelar-Context-Revision':heads['master']['X-Pokelar-Context-Revision'].split(':')[0]+':0:0'}
+            assert req('/admin/location-live','master',extra=fh)['positions']==[]
+            req('/locations/me','pg',status=404,extra={'X-Pokelar-Campaign':foreign})
+            req('/admin/location-editor','master',{'kind':'map','operation':'create','expectedRevision':0,'fields':{'name':'Foreign','locationId':room,'assetId':98001}},status=409,extra=fh)
+            fixture={'room':room,'map':mid,'request':rid}
+        room,mid,rid=(fixture[k] for k in ('room','map','request'))
+        scene=req('/locations/me')
+        assert scene['current']['locationId']==room and scene['current']['x']==.3
+        assert any(r['id']==rid and r['status']=='applied' for r in scene['requests'])
+        assert pixel(req(scene['map']['imageUrl'][4:]))=='ff0000 101820'
+        maps=req('/locations/map-history')
+        assert maps['equipped'] and any(m['id']==mid and m['current'] for m in maps['maps'])
+        full=req('/locations/map-history/'+str(mid))
+        assert set(full)=={'ok','map'} and set(full['map'])=={'id','name','width','height','current','imageUrl'}
+        image=full['map']['imageUrl'][4:]
+        assert pixel(req(image))=='ff0000 00ff00'
+        req(image,'co',status=404)
+        assert req('/locations/me')==scene
+        if db=='pokelar_cam_restore':
+            sql("UPDATE trainer_modules SET equipped_slot=NULL WHERE trainer_id=98001 AND module_id='MAP'")
+            assert req('/locations/map-history')=={'ok':True,'equipped':False,'maps':[]}
+            req(image,status=404)
+            sql("UPDATE trainer_modules SET equipped_slot=1 WHERE trainer_id=98001 AND module_id='MAP'")
+            # Same physical file accidentally linked by a foreign domain must fail closed.
+            sql("INSERT INTO media_assets(campaign_id,scope_kind,asset_type,original_filename,mime_type,storage_path) SELECT id,'campaign','location_image','alias.png','image/png','locations/r03-http.png' FROM campaign_config WHERE id<>'master' LIMIT 1")
+            req(image,status=404)
+            sql("DELETE FROM media_assets WHERE original_filename='alias.png' AND storage_path='locations/r03-http.png'")
+            assert pixel(req(image))=='ff0000 00ff00'
+        print('R03 HTTP '+db+': role/scope, real PNG pixels, MAP versus Luoghi, receipt replay and isolation PASS',flush=True)
+        return fixture
+    finally:stop()
