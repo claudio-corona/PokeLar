@@ -60,33 +60,41 @@ function pokelar_cam_battle_has_pokemon(array $state):bool{
     foreach($state['participants']??[] as $m)if(($m['kind']??null)==='pokemon')return true;
     return false;
 }
-// The first scoped capture slice is intentionally limited to the three
-// ordinary seal pools. Conditional/special balls remain fail-closed.
+// Use only the scoped canonical catalog and validated capture contracts.
+// Never infer a special ball from a client-provided name or dice pool.
+function pokelar_cam_battle_capture_catalog(PDO $pdo,string $scope,int $id,string $name):array{
+    $item=pokelar_pokeball_catalog_item($pdo,$id,$scope);
+    $pool=pokelar_battle_capture_seal($name);
+    $profile=pokelar_item_trigger_profile($pdo,$id,'capture',$scope);
+    if(!$item||($profile===null&&$pool===null)||
+        ($pool!==null?pokelar_battle_capture_seal($item['name'])!==$pool:trim($item['name'])!==trim($name)))
+        pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+    return ['pool'=>$pool,'profile'=>$profile,'hash'=>hash('sha256',json_encode([$item['name'],$pool,$profile],JSON_THROW_ON_ERROR))];
+}
 function pokelar_cam_battle_capture_stock(PDO $pdo,string $scope,int $owner,int $inventory,bool $quick):array{
     pokelar_lock_trainer_inventory($pdo,$owner,$scope);
     $q=$pdo->prepare('SELECT ti.* FROM trainer_inventory ti JOIN trainers t ON t.id=ti.trainer_id WHERE ti.id=? AND ti.trainer_id=? AND t.campaign_id=? AND t.is_archived=0 FOR UPDATE');
     $q->execute([$inventory,$owner,$scope]);$ball=$q->fetch(PDO::FETCH_ASSOC);
     if(!$ball||($quick&&$ball['section']!=='TASCA')||!empty($ball['max_uses'])||!empty($ball['units_json'])||!empty($ball['used_count']))
         throw new DomainException('Poké Ball non disponibile.',409);
-    $item=pokelar_pokeball_catalog_item($pdo,isset($ball['item_id'])?(int)$ball['item_id']:null,$scope);
-    $pool=pokelar_battle_capture_seal($ball['item_name']);
-    if(!$item||$pool===null||pokelar_battle_capture_seal($item['name'])!==$pool)
-        pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+    if(empty($ball['item_id']))throw new DomainException('Poké Ball senza catalogo.',409);
+    $catalog=pokelar_cam_battle_capture_catalog($pdo,$scope,(int)$ball['item_id'],$ball['item_name']);
     pokelar_inventory_require_free($pdo,$ball,1,$scope);
-    return $ball;
+    return $ball+['captureProfileHash'=>$catalog['hash']];
 }
 function pokelar_cam_battle_capture_guard(array $state,string $id,array $p):void{
     $source=$state['participants'][$p['key']??'']??[];
     $targets=$p['targets']??null;
     $roll=$p['roll']??null;
     if(($p['id']??null)!==$id||($p['kind']??null)!=='capture'||count($state['pending'])!==1||
-        array_diff(array_keys($p),['id','key','actionKey','actionOpportunity','trainerId','kind','label','note','targets','roll','move','chargeRelease','chargePreparation','chargeActions','consumeCharge','skipCharge','module','inventoryId','medicineRoll','heldBerry','quantity','reactionTo','reactionRoot','reactionRule','originalTargets','captureBall','captureItemId','captureSection'])||
+        array_diff(array_keys($p),['id','key','actionKey','actionOpportunity','trainerId','kind','label','note','targets','roll','move','chargeRelease','chargePreparation','chargeActions','consumeCharge','skipCharge','module','inventoryId','medicineRoll','heldBerry','quantity','reactionTo','reactionRoot','reactionRule','originalTargets','captureBall','captureItemId','captureSection','captureProfileHash'])||
         ($source['kind']??null)!=='trainer'||empty($source['active'])||!is_int($p['trainerId']??null)||$source['trainerId']!==$p['trainerId']||
         ($p['actionKey']??null)!==$p['key']||($p['actionOpportunity']??null)!==($state['turnSequence']??0)||
         !is_array($targets)||!array_is_list($targets)||count($targets)!==1||!is_string($targets[0])||($p['originalTargets']??null)!==$targets||
         !is_int($p['inventoryId']??null)||$p['inventoryId']<1||($p['quantity']??null)!==1||
         !is_int($p['captureItemId']??null)||$p['captureItemId']<1||!in_array($p['captureSection']??null,['TASCA','BORSA','HEALING'],true)||
-        !is_string($p['captureBall']??null)||pokelar_battle_capture_seal($p['captureBall'])===null||
+        !is_string($p['captureBall']??null)||($p['captureBall']==='')||
+        (isset($p['captureProfileHash'])?(!is_string($p['captureProfileHash'])||!preg_match('/^[a-f0-9]{64}$/D',$p['captureProfileHash'])):pokelar_battle_capture_seal($p['captureBall'])===null)||
         !is_array($roll)||!is_int($roll['pool']??null)||!is_int($roll['successes']??null)||$roll['successes']<0||$roll['successes']>$roll['pool']||!is_bool($roll['passed']??null))
         pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
     $target=$state['participants'][$targets[0]]??[];
@@ -183,10 +191,9 @@ function pokelar_cam_battle_pokemon_state_guard(PDO $pdo,array $row,string $scop
     if(!array_is_list($state['recoverableBalls']??[]))pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
     foreach($state['recoverableBalls']??[] as $ball){
         if(!is_array($ball)||!is_numeric($ball['id']??null)||!isset($owners[(int)($ball['trainer_id']??0)])||!is_numeric($ball['item_id']??null)||
-            !is_string($ball['item_name']??null)||pokelar_battle_capture_seal($ball['item_name'])===null||!empty($ball['max_uses'])||!empty($ball['units_json'])||!empty($ball['used_count']))
+            !is_string($ball['item_name']??null)||!empty($ball['max_uses'])||!empty($ball['units_json'])||!empty($ball['used_count']))
             pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
-        $item=pokelar_pokeball_catalog_item($pdo,(int)$ball['item_id'],$scope);
-        if(!$item||pokelar_battle_capture_seal($item['name'])!==pokelar_battle_capture_seal($ball['item_name']))pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
+        pokelar_cam_battle_capture_catalog($pdo,$scope,(int)$ball['item_id'],$ball['item_name']);
     }
     foreach($state['pending']??[] as $id=>$p){
         if(($p['kind']??null)==='capture'){
@@ -422,9 +429,21 @@ function pokelar_cam_battle_draft_projection(PDO $pdo,array $row,string $scope,b
     $out['pending']=pokelar_cam_battle_combat_pending_projection($state,$master,$trainer);$out['effects']=[];$out['moduleGrants']=[];
     if($master){
         $byKey=array_column($out['participants'],null,'key');
-        foreach($out['pending'] as &$pending)if(($pending['kind']??null)==='capture'){
-            $victim=$byKey[$pending['targets'][0]??'']['pokemon']??null;
-            if($victim)$pending['capture']=pokelar_battle_capture_preview($victim)+['pool'=>pokelar_battle_capture_seal($pending['captureBall'])];
+        foreach($out['pending'] as $pid=>&$pending)if(($pending['kind']??null)==='capture'){
+            $target=$state['participants'][$pending['targets'][0]??'']??null;
+            if(!$target)continue;
+            $victim=pokelar_battle_card($pdo,$state,$target['pokemonId'],$scope);
+            if(!$victim)continue;
+            $live=pokelar_battle_live_pokemon($pdo,$state,$target,$victim,$scope);
+            $profile=null;$stale=false;
+            try{
+                $catalog=pokelar_cam_battle_capture_catalog($pdo,$scope,$state['pending'][$pid]['captureItemId'],$pending['captureBall']);
+                $stale=isset($state['pending'][$pid]['captureProfileHash'])&&$state['pending'][$pid]['captureProfileHash']!==$catalog['hash'];
+                if(!$stale)$profile=$catalog['profile'];
+            }catch(DomainException|PokelarCamDenied $e){$stale=true;}
+            $pending['capture']=pokelar_battle_capture_preview($victim)+['pool'=>pokelar_battle_capture_seal($pending['captureBall']),
+                'itemProfile'=>$profile,'targetDex'=>$live['stats']['dex']??null,'targetWeightKg'=>$live['weightKg']??null,
+                'round'=>$state['round'],'runAway'=>false,'catalogChanged'=>$stale];
         }
         unset($pending);
     }

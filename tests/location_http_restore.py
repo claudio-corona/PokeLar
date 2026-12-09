@@ -423,6 +423,73 @@ INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,equipped_slot) VALU
             assert req(cp,'master',close).get('duplicate') and stock()=='2'
             assert sql("SELECT hp_current FROM trainer_pokemon WHERE id=98007")=='7'
             print('PASS CAM HTTP ordinary capture, inventory, Pokedex and location exit',flush=True)
+            # All seven existing capture profiles: no bespoke dice engine.
+            # The fixture uses scoped synthetic catalog rows, not live seeds.
+            base_dice={'kind':'sealDice','amount':4}
+            profiles=[
+                ('Master Ball',[{'kind':'guaranteedSeal'}],0,{}),
+                ('Antica Poké Ball',[{'kind':'sealDice','amount':3}],3,{}),
+                ('Rapida Ball',[{'kind':'sealDiceFromTargetStat','stat':'dex','maxDice':9}],4,{}),
+                ('Peso Ball',[base_dice,{'kind':'sealDiceByWeight','unit':'kg','per':25,'amount':1,'maxBonus':5}],6,{'captureWeightKg':50}),
+                ('Scuro Ball',[base_dice,{'kind':'sealDiceIfContext','context':'cave','amount':4},{'kind':'sealDiceIfContext','context':'night','amount':5}],13,{'captureCave':True,'captureNight':True}),
+                ('Velox Ball',[{'kind':'sealDiceByRound','firstRound':9,'step':-2}],7,{}),
+                ('Chic Ball',[base_dice,{'kind':'captureHappiness','amount':1}],4,{})
+            ]
+            for index,(name,effects,pool,context) in enumerate(profiles):
+                pid=98100+index
+                profile=json.dumps({'version':1,'trigger':'capture','effects':effects},separators=(',',':'))
+                sql(f"""SET NAMES utf8mb4;
+                  INSERT INTO trainer_pokemon(id,campaign_id,trainer_id,name,hp_current,hp_base,will_current,rank_label,stats_json,loyalty,types)
+                    VALUES({pid},'master',NULL,'HTTP special wild {index}',10,10,5,'Starter','{{"str":4,"dex":4,"vit":4,"spe":4,"ins":4}}',5,'Normale');
+                  INSERT INTO trainer_pokemon_abilities(id,trainer_pokemon_id,ability_id,ability_name)
+                    SELECT {pid},{pid},id,name_it FROM abilities WHERE slug='pressure';
+                  INSERT INTO items(id,slug,name,category,is_custom,campaign_id,scope_kind,scope_namespace,effect_definitions_json)
+                    VALUES({pid},'r03-special-ball-{index}','{name}','Pokeballs',1,'master','campaign','C:master','{profile}');
+                  INSERT INTO trainer_inventory(id,trainer_id,item_id,item_name,category,quantity,section,slot_index)
+                    VALUES({pid},98001,{pid},'{name}','Pokeballs',2,'TASCA',{9877+index});""")
+                change({'type':'place','kind':'pokemon','ids':[pid],'pokemonMode':'stay','position':{'locationId':room,'mapId':mid,'x':.4,'y':.5}})
+                path='/battle/'+str(req('/battle','master',{'name':'HTTP '+name},status=201)['id'])
+                token='cam-special-'+str(index)+'-'
+                for member,team in ((98005,'A'),(pid,'B')):
+                    req(path,'master',{'action':'add','kind':'pokemon','sourceId':member,'team':team,'requestId':token+'add-'+str(member)})
+                    req(path,'pg' if team=='A' else 'master',{'action':'select_ability','pokemonId':member,'abilityId':member,'requestId':token+'ability-'+str(member)})
+                req(path,'master',{'action':'add','kind':'trainer','sourceId':98001,'team':'A','requestId':token+'trainer'})
+                roster=req(path,'master')['battle']['state']['participants']
+                actor=next(p['key'] for p in roster if p['kind']=='trainer')
+                victim=next(p['key'] for p in roster if p['pokemonId']==pid)
+                req(path,'master',{'action':'start','requestId':token+'start'})
+                if name=='Velox Ball':req(path,'master',{'action':'next','requestId':token+'round-two'})
+                def special_stock():return sql(f"SELECT quantity FROM trainer_inventory WHERE id={pid}")
+                submit={'action':'submit','kind':'capture','key':actor,'targets':[victim],'inventoryId':pid,'quantity':1,'roll':{'mode':'successes','successes':3},'requestId':token+'throw'}
+                req(path,'pg',submit)
+                preview=req(path,'master')['battle']['state']['pending'][submit['requestId']]['capture']
+                assert preview['itemProfile']['effects']==effects and not preview['catalogChanged'],preview
+                assert 'capture' not in req('/battle/me')['battle']['state']['pending'][submit['requestId']]
+                confirm={'action':'resolve','pendingId':submit['requestId'],'decision':'confirm','reserve':True,'requestId':token+'capture',**context}
+                if name=='Peso Ball':
+                    req(path,'master',{**confirm,'captureWeightKg':-1},status=400)
+                    assert special_stock()=='2' and modes()[pid]=='stay'
+                if name=='Antica Poké Ball':
+                    failed={**confirm,'captureRoll':{'mode':'successes','successes':2},'requestId':token+'failed-seal'}
+                    req(path,'master',failed)
+                    assert special_stock()=='1' and modes()[pid]=='stay'
+                    req(path,'master',{'action':'next','requestId':token+'after-fail'})
+                    submit={**submit,'requestId':token+'throw-again'}
+                    req(path,'pg',submit)
+                    confirm['pendingId']=submit['requestId']
+                before=special_stock()
+                if pool:
+                    req(path,'master',{**confirm,'captureRoll':{'mode':'successes','successes':pool+1}},status=409)
+                    assert special_stock()==before and modes()[pid]=='stay'
+                    confirm['captureRoll']={'mode':'successes','successes':pool}
+                req(path,'master',confirm)
+                assert int(special_stock())==int(before)-1 and modes()[pid]=='ball'
+                assert sql(f"SELECT COUNT(*) FROM trainer_pokemon WHERE id={pid} AND trainer_id=98001 AND pokeball_item_id={pid} AND is_reserve=1")=='1'
+                assert req(path,'master',confirm).get('duplicate')
+                if name=='Chic Ball':assert sql(f"SELECT happiness FROM trainer_pokemon WHERE id={pid}")=='3'
+                req(path,'master',{'action':'end','requestId':token+'end'})
+                assert special_stock()=='1'
+            print('PASS CAM HTTP seven canonical special ball profiles and recovery',flush=True)
             print('PASS CAM HTTP Pokemon lifecycle, PG action, Master rolls and resolution, duplicate and foreign-root guards',flush=True)
             fixture={'room':room,'map':mid,'request':rid}
         room,mid,rid=(fixture[k] for k in ('room','map','request'))
