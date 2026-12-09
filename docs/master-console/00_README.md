@@ -66,3 +66,5 @@ Repository pubblico: esempi sintetici, nessun dato della campagna, nessuna crede
 - [UI-12 — Regia Entità e richieste (impostazione approvata)](29_UI12_REGIA_ENTITA_APPROVATA.md): coda unica, dettaglio, timer, esiti, conseguenze e classi.
 
 - [UI-13 — Interazioni e moduli giocatore (impostazione approvata)](30_UI13_INTERAZIONI_MODULI_APPROVATA.md): ingressi condivisi, bersagli, requisiti, tiro, risposte, CAMERA e batteria.
+
+- [UI-14 — Terminali (impostazione approvata)](31_UI14_TERMINALI_APPROVATA.md): fedeltà all'originale, otto temi, accesso, directory, viewer, reveal e editor.

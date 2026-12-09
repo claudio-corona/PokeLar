@@ -58,3 +58,6 @@ Seguire [29_UI12_REGIA_ENTITA_APPROVATA.md](29_UI12_REGIA_ENTITA_APPROVATA.md). 
 
 ## UI-13 — Interazioni e moduli giocatore, approvazione grafica
 Seguire [30_UI13_INTERAZIONI_MODULI_APPROVATA.md](30_UI13_INTERAZIONI_MODULI_APPROVATA.md). Riuso unico PlayerLocationWorkspace, EntityRollInput e CameraWorkspace; accenti originali, proiezioni autorizzate, requisiti, ricevute, M1–M8, ARCHIVE canonico, revoca e batteria. UI-14–17 separate. Nessuna nuova regola o API implicita. Collaudo visivo NOT_RUN.
+
+## UI-14 — Terminali, approvazione grafica
+Seguire [31_UI14_TERMINALI_APPROVATA.md](31_UI14_TERMINALI_APPROVATA.md). Otto palette identiche verificate, recuperare UI AccessGate/PlayerPortal/DocumentViewerModal originali senza importare infrastrutture. Directory solo su riferimenti ARCHIVE autorizzati, grant/reveal server, editor Master Silph. Rispettare Q07–09, M1–M8 e UI-11/13. Collaudo visivo NOT_RUN.
