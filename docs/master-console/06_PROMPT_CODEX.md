@@ -34,3 +34,6 @@ Seguire [18_UI04_SCHEDE_RAPIDE_APPROVATE.md](18_UI04_SCHEDE_RAPIDE_APPROVATE.md)
 
 ## UI-05 — Progressione Allenatori e Pokémon, approvazione grafica
 Seguire [19_UI05_PROGRESSIONE_APPROVATA.md](19_UI05_PROGRESSIONE_APPROVATA.md) e definizioni MC-07/09. Completare il layout già parzialmente implementato, non duplicare motore; pallini, valori, palette completa, stepper sociali e sezioni richiudibili senza perdita di stato. Ambito player, Master invariato, MC-02/08 rispettati. Collaudo visivo NOT_RUN.
+
+## UI-06 — Battle Organizer Master, approvazione grafica
+Seguire [20_UI06_BATTLE_MASTER_APPROVATO.md](20_UI06_BATTLE_MASTER_APPROVATO.md). Master: conservare layout tattico e classi esistenti, HP semantico e WILL viola; niente modifiche meccaniche. Non propagare automaticamente al player. UI-07 separata: COM-26–30 già approvate funzionalmente e in buona parte implementate, residui di raggruppamento campo, selezione bersagli e collaudo; coordinare con combat-rework e regia. Collaudo visivo NOT_RUN.

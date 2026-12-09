@@ -45,3 +45,5 @@ Repository pubblico: esempi sintetici, nessun dato della campagna, nessuna crede
 - [UI-04 — Schede rapide Master (impostazione approvata)](18_UI04_SCHEDE_RAPIDE_APPROVATE.md): tab, vitali, palette, classi e integrazione tiri.
 
 - [UI-05 — Progressione Allenatori e Pokémon (impostazione approvata)](19_UI05_PROGRESSIONE_APPROVATA.md): completamento MC-07/09, pallini, palette e sezioni richiudibili.
+
+- [UI-06 — Battle Organizer Master (impostazione approvata); UI-07 distinta](20_UI06_BATTLE_MASTER_APPROVATO.md): classi tattiche, vitali e audit COM-26–30 lato player.
