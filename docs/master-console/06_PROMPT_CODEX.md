@@ -67,3 +67,6 @@ Seguire [32_UI15_MACCHINARI_CIRCUITI_APPROVATA.md](32_UI15_MACCHINARI_CIRCUITI_A
 
 ## UI-16 — Minigiochi, approvazione grafica
 Seguire [33_UI16_MINIGIOCHI_APPROVATA.md](33_UI16_MINIGIOCHI_APPROVATA.md). Conservare undici renderer originali/dodici tipi, uniformare PuzzleAttempt/PuzzleHost e PuzzleEditor; sequenza, timer, errori, messaggi, hint, riordino. Nessuna nuova prova o effetto automatico, rispettare regia, gate e proiezioni. Confronto individuale incompleto, collaudo visivo NOT_RUN.
+
+## UI-17 — Distribuzione, approvazione grafica
+Seguire [34_UI17_DISTRIBUZIONE_APPROVATA.md](34_UI17_DISTRIBUZIONE_APPROVATA.md). Unica vista contestuale v04, stile Borsa/stepper, prezzi/scorte/receipt reali, MasterDistribution e coda unica UI-12. Preservare H1–H16, controller, scope e guardie; consumo/cutover restano gated. Nessun writer legacy o costo UT implicito. Collaudo visivo NOT_RUN.

@@ -72,3 +72,5 @@ Repository pubblico: esempi sintetici, nessun dato della campagna, nessuna crede
 - [UI-15 — Macchinari e circuiti (impostazione approvata)](32_UI15_MACCHINARI_CIRCUITI_APPROVATA.md): pannello originale, editor visuale, circuiti, componenti e raccordo layout/media.
 
 - [UI-16 — Minigiochi (impostazione approvata)](33_UI16_MINIGIOCHI_APPROVATA.md): conservazione degli originali, cornice comune, sequenza, editor e gate di fedeltà.
+
+- [UI-17 — Distribuzione (impostazione approvata)](34_UI17_DISTRIBUZIONE_APPROVATA.md): stile Borsa, operazioni, scorte, ricevute, editor e H1–H16.
