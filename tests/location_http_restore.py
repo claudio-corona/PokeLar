@@ -318,7 +318,7 @@ INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,equipped_slot) VALU
             fp='/battle/'+str(flee_id)
             for pid,team in ((98005,'A'),(98008,'A'),(98006,'B')):
                 req(fp,'master',{'action':'add','kind':'pokemon','sourceId':pid,'team':team,'requestId':'cam-flee-add-'+str(pid)})
-                req(fp,'master',{'action':'select_ability','pokemonId':pid,'abilityId':pid,'requestId':'cam-flee-ability-'+str(pid)})
+                req(fp,'pg' if team=='A' else 'master',{'action':'select_ability','pokemonId':pid,'abilityId':pid,'requestId':'cam-flee-ability-'+str(pid)})
             req(fp,'master',{'action':'add','kind':'trainer','sourceId':98001,'team':'A','requestId':'cam-flee-add-trainer'})
             fr=req(fp,'master')['battle']['state']['participants']
             ft=next(p['key'] for p in fr if p['kind']=='trainer')
@@ -348,6 +348,54 @@ INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,equipped_slot) VALU
             assert req(fp,'master',done).get('duplicate')
             assert sql("SELECT hp_current FROM trainer_pokemon WHERE id=98007")=='7'
             print('PASS CAM HTTP collective escape and location recall',flush=True)
+            # Ordinary battle capture: same canonical resolver, no synthetic
+            # pending JSON. A placed wild must not move until Master confirms.
+            sql("""INSERT INTO pokemon_species(id,dex_number,name) VALUES(98009,'R03-CATCH','HTTP catch species');
+              INSERT INTO trainer_pokemon(id,campaign_id,trainer_id,species_id,name,hp_current,hp_base,will_current,rank_label,stats_json,loyalty,types)
+                VALUES(98009,'master',NULL,98009,'HTTP capture wild',10,10,5,'Starter','{"str":4,"dex":4,"vit":4,"spe":4,"ins":4}',5,'Normale');
+              INSERT INTO trainer_pokemon_abilities(id,trainer_pokemon_id,ability_id,ability_name)
+                SELECT 98009,98009,id,name_it FROM abilities WHERE slug='pressure';
+              INSERT INTO items(id,slug,name,category,is_custom,campaign_id,scope_kind,scope_namespace)
+                VALUES(98009,'r03-http-ball','Poké Ball','Pokeballs',1,'master','campaign','C:master');
+              INSERT INTO trainer_inventory(id,trainer_id,item_id,item_name,category,quantity,section,slot_index)
+                VALUES(98009,98001,98009,'Poké Ball','Pokeballs',3,'TASCA',9876);
+              UPDATE trainers SET dexterity=4,strength=4,hp_current=5 WHERE id=98001;""")
+            change({'type':'place','kind':'pokemon','ids':[98005],'pokemonMode':'follow','position':{'locationId':room,'mapId':mid,'x':.3,'y':.5}})
+            change({'type':'place','kind':'pokemon','ids':[98009],'pokemonMode':'stay','position':{'locationId':room,'mapId':mid,'x':.4,'y':.5}})
+            cp='/battle/'+str(req('/battle','master',{'name':'HTTP capture'},status=201)['id'])
+            for pid,team in ((98005,'A'),(98009,'B')):
+                req(cp,'master',{'action':'add','kind':'pokemon','sourceId':pid,'team':team,'requestId':'cam-capture-add-'+str(pid)})
+                req(cp,'pg' if team=='A' else 'master',{'action':'select_ability','pokemonId':pid,'abilityId':pid,'requestId':'cam-capture-ability-'+str(pid)})
+            req(cp,'master',{'action':'add','kind':'trainer','sourceId':98001,'team':'A','requestId':'cam-capture-trainer'})
+            cr=req(cp,'master')['battle']['state']['participants']
+            ct=next(p['key'] for p in cr if p['kind']=='trainer')
+            cw=next(p['key'] for p in cr if p['pokemonId']==98009)
+            req(cp,'master',{'action':'start','requestId':'cam-capture-start'})
+            def stock():return sql("SELECT quantity FROM trainer_inventory WHERE id=98009")
+            toss={'action':'submit','kind':'capture','key':ct,'targets':[cw],'inventoryId':98009,'quantity':1,'roll':{'mode':'successes','successes':1},'requestId':'cam-capture-cancel-submit'}
+            req(cp,'co',toss,status=403)
+            req(cp,'pg',toss)
+            assert stock()=='3' and modes()[98009]=='stay'
+            req(cp,'master',{'action':'resolve','pendingId':toss['requestId'],'decision':'cancel','requestId':'cam-capture-cancel-result'})
+            assert stock()=='3' and modes()[98009]=='stay'
+            missed={**toss,'roll':{'mode':'successes','successes':0},'requestId':'cam-capture-missed-submit'}
+            req(cp,'pg',missed)
+            req(cp,'master',{'action':'resolve','pendingId':missed['requestId'],'decision':'confirm','requestId':'cam-capture-missed-result'})
+            assert stock()=='3' and modes()[98009]=='stay'
+            req(cp,'master',{'action':'next','requestId':'cam-capture-next-round'})
+            hit={**toss,'roll':{'mode':'successes','successes':3},'requestId':'cam-capture-hit-submit'}
+            req(cp,'pg',hit)
+            assert req(cp,'master')['battle']['state']['pending'][hit['requestId']]['capture']['pool']==4
+            done={'action':'resolve','pendingId':hit['requestId'],'decision':'confirm','reserve':True,'captureRoll':{'mode':'successes','successes':4},'requestId':'cam-capture-hit-result'}
+            req(cp,'pg',done,status=403)
+            req(cp,'master',done)
+            assert stock()=='2' and modes()[98009]=='ball'
+            assert sql("SELECT COUNT(*) FROM trainer_pokemon WHERE id=98009 AND trainer_id=98001 AND pokeball_item_id=98009 AND is_reserve=1")=='1'
+            assert sql("SELECT COUNT(*) FROM trainer_pokedex WHERE trainer_id=98001 AND species_id=98009 AND caught=1")=='1'
+            assert req(cp,'master',done).get('duplicate') and stock()=='2'
+            req(cp,'master',{'action':'end','requestId':'cam-capture-end'})
+            assert sql("SELECT hp_current FROM trainer_pokemon WHERE id=98007")=='7'
+            print('PASS CAM HTTP ordinary capture, inventory, Pokedex and location exit',flush=True)
             print('PASS CAM HTTP Pokemon lifecycle, PG action, Master rolls and resolution, duplicate and foreign-root guards',flush=True)
             fixture={'room':room,'map':mid,'request':rid}
         room,mid,rid=(fixture[k] for k in ('room','map','request'))

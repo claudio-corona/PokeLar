@@ -1981,6 +1981,7 @@ function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $p
         if($master!== (($actor['role']??null)==='master'))throw new DomainException('Ruolo non valido.',403);
         $lineupKind=in_array($kind,['deploy','withdraw','switch'],true);
         $fleeKind=$kind==='flee';
+        $captureKind=$kind==='capture';
         // Preview lifecycle v2 accepts only actions already covered by its
         // resolution contract, so it cannot enqueue an unresolvable request.
         if(($state['_camLifecycle']??null)===2){
@@ -1998,18 +1999,18 @@ function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $p
                     if(!$candidate||!empty($candidate['active'])||(!$master&&($candidate['trainerId']??null)!==(int)($actor['trainer_id']??0)))
                         throw new DomainException('Pokémon non disponibile nello schieramento.',409);
                 }
-            }elseif($fleeKind){
+            }elseif($fleeKind||$captureKind){
                 if(!empty($state['pending']))throw new DomainException('Risolvi prima le azioni in attesa.',409);
             }else{
                 if(!in_array($kind,['move','evade','clash','specialClash','noDefense'],true))pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
-                foreach($state['pending']??[] as $p)if(in_array($p['kind']??null,['deploy','withdraw','switch','flee'],true))
+                foreach($state['pending']??[] as $p)if(in_array($p['kind']??null,['deploy','withdraw','switch','flee','capture'],true))
                     throw new DomainException('Risolvi prima la formazione in attesa.',409);
             }
         }
-        if(!$lineupKind&&!in_array($kind,['move','evade','clash','specialClash','noDefense','pass','recharge','flee'],true))pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+        if(!$lineupKind&&!in_array($kind,['move','evade','clash','specialClash','noDefense','pass','recharge','flee','capture'],true))pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
         $allowed=['action','requestId','expectedRevision','kind','key'];
         $allowed=$lineupKind?($kind==='deploy'?[...$allowed,'pokemonId']:[...$allowed,'recallKey','deployPokemonId','targets']):
-            ($fleeKind?[...$allowed,'targets','roll','note']:[...$allowed,'targets','moveId','reactionTo','roll','deferAccuracy','note','tableTarget','manualRangeGrant','environment','evolutionStage','carryAllowed']);
+            ($captureKind?[...$allowed,'targets','roll','note','inventoryId','quantity']:($fleeKind?[...$allowed,'targets','roll','note']:[...$allowed,'targets','moveId','reactionTo','roll','deferAccuracy','note','tableTarget','manualRangeGrant','environment','evolutionStage','carryAllowed']));
         if(array_diff(array_keys($body),$allowed))throw new DomainException('Richiesta non valida.',400);
         $owner=(int)($actor['trainer_id']??0);
         if(!$master){
@@ -2027,10 +2028,19 @@ function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $p
         }
         if(!$participant)throw new DomainException('Partecipante non disponibile.',409);
         if($lineupKind)return pokelar_battle_request_recall($pdo,$battleId,$state,$participant,$body,$request,$scope);
-        if(empty($participant['pokemonId'])&&!$fleeKind)pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+        if(empty($participant['pokemonId'])&&!$fleeKind&&!$captureKind)pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
         if(isset($state['pending'][$request]))throw new DomainException('Richiesta già registrata.',409);
         if(($state['_camLifecycle']??null)===2){
-            if($fleeKind){
+            if($captureKind){
+                $targets=$body['targets']??null;
+                if(($participant['kind']??null)!=='trainer'||!is_array($targets)||!array_is_list($targets)||count($targets)!==1||!is_string($targets[0])||
+                    !is_array($body['roll']??null)||array_diff(array_keys($body['roll']),['mode','successes','faces','pool','difficulty','formula'])||
+                    !is_int($body['inventoryId']??null)||($body['quantity']??1)!==1)throw new DomainException('Richiesta di cattura non valida.',400);
+                $victim=$state['participants'][$targets[0]]??[];
+                if(empty($victim['active'])||empty($victim['pokemonId'])||($victim['trainerId']??null)!==null||$victim['team']===$participant['team'])
+                    throw new DomainException('Pokémon selvatico non disponibile.',409);
+                pokelar_cam_battle_capture_stock($pdo,$scope,$participant['trainerId'],$body['inventoryId'],!$master);
+            }elseif($fleeKind){
                 if(($body['targets']??[])!==[]||!is_array($body['roll']??null)||array_diff(array_keys($body['roll']),['mode','successes','faces','pool','difficulty','formula']))throw new DomainException('Richiesta di fuga non valida.',400);
             }elseif($kind==='move'){
                 $targets=$body['targets']??[];
@@ -2045,8 +2055,8 @@ function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $p
                     throw new DomainException('Difesa non disponibile.',409);
             }
         }
-        // Keep a single submission engine. Inventory, modules and maneuvers
-        // remain inaccessible through this scope.
+        // Keep a single submission engine. Only ordinary capture and flee
+        // have been added to the narrow scoped action contract.
         if(in_array($kind,['move','clash','specialClash'],true)){
             $card=pokelar_battle_card($pdo,$state,$participant['pokemonId'],$scope);
             foreach($card['moves']??[] as $known){
@@ -2350,8 +2360,8 @@ function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $p
         if (pokelar_catalog_mega_equipment($pdo,(int)$item['item_id'],$item['item_name'])) {
             throw new DomainException('L’equipaggiamento Mega ha un comando dedicato.');
         }
-        if (pokelar_inventory_reserved($pdo,$inventory)) {
-            pokelar_inventory_require_free($pdo,$item,!empty($item['max_uses']) || !empty($item['units_json']) ? 1 : $quantity);
+        if (pokelar_inventory_reserved($pdo,$inventory,0,$scope)) {
+            pokelar_inventory_require_free($pdo,$item,!empty($item['max_uses']) || !empty($item['units_json']) ? 1 : $quantity,$scope);
         }
         $configured=$kind==='item'?pokelar_item_use_profile(pokelar_locked_use_item($pdo,$owner,$inventory)):null;
         pokelar_mc08_assert_profile($configured);
@@ -2391,11 +2401,11 @@ function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $p
             || empty($state['participants'][$targets[0]]['pokemonId']))) throw new DomainException('Seleziona un solo Pokémon selvatico.');
         $label .= ' · '.$item['item_name'];
         if ($kind === 'capture') {
-            pokelar_battle_check_move_usage($pdo,$battleId,$state,$actionKey,'capture',null);
+            pokelar_battle_check_move_usage($pdo,$battleId,$state,$actionKey,'capture',null,null,[],$scope);
             if (!$rollInput || !$participant['trainerId'] || $participant['pokemonId'] || $quantity !== 1) {
                 throw new DomainException('Indica il tiro di lancio dell’Allenatore e una sola Poké Ball.');
             }
-            $stats = pokelar_battle_trainer_traits($pdo,$owner);
+            $stats = pokelar_battle_trainer_traits($pdo,$owner,$scope);
             $rollInput['pool'] = max($stats['attributes']['str'] ?? 0,$stats['attributes']['dex'] ?? 0) + ($stats['skills']['throw'] ?? 0);
             $rollInput['formula'] = 'Forza o Destrezza + Lancio';
             $minimum = pokelar_battle_accuracy_minimum($pdo,$battleId,$state,$participant['key'],$scope);
@@ -2732,6 +2742,7 @@ function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $p
     } else {
         $roll = $rollInput ? pokelar_battle_combat_roll($rollInput, $state, $participant, $vitals) : null;
     }
+    if($scope!==null&&$kind==='capture'&&(!$roll||$roll['successes']>$roll['pool']))throw new DomainException('Successi superiori ai dadi disponibili.',400);
     if ($roll && ($kind === 'skill' || ($kind === 'move' && pokelar_battle_formula_pool($move['accuracyFormula'] ?? null,$vitals ?? [],$moveRules['power'] ?? null) !== null))) {
         unset($state['combatEffects'][$participant['key']]['helpAccuracy']);
     }
@@ -3580,6 +3591,19 @@ function pokelar_battle_resolve_action(PDO $pdo, array &$state, array $body, str
         pokelar_cam_battle_roster_guard($pdo,$scope,$state,$battleId);
         if(in_array($pending['kind']??null,['move','evade','clash','specialClash'],true)){
             pokelar_battle_scoped_ordinary_resolution_guard($pdo,$state,$pending,$body,$scope);
+        }elseif(($pending['kind']??null)==='capture'){
+            pokelar_cam_battle_capture_guard($state,$id,$pending);
+            if(array_diff(array_keys($body),['pendingId','decision','label','note','public','reserve','captureRoll','captureDefended','captureBroken','captureDifficulty']))pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+            foreach(['reserve','captureDefended','captureBroken'] as $field)if(isset($body[$field])&&!is_bool($body[$field]))throw new DomainException('Esito di cattura non valido.',400);
+            if(isset($body['captureRoll'])&&(!is_array($body['captureRoll'])||array_diff(array_keys($body['captureRoll']),['mode','successes','faces','pool','difficulty','formula'])))throw new DomainException('Tiro del sigillo non valido.',400);
+            if($decision!=='cancel'){
+                $member=$state['participants'][$pending['key']];
+                $budget=$state;unset($budget['pending'][$id]);
+                pokelar_battle_check_move_usage($pdo,$battleId,$budget,$member['key'],'capture',null,null,[],$scope);
+                if((pokelar_battle_vitals($pdo,$member,false,$state,$scope)['hpCurrent']??0)<=0)throw new DomainException('Allenatore svenuto.',409);
+                $stock=pokelar_cam_battle_capture_stock($pdo,$scope,$pending['trainerId'],$pending['inventoryId'],false);
+                if($stock['item_name']!==$pending['captureBall'])throw new DomainException('Poké Ball cambiata. Annulla e ripresenta.',409);
+            }
         }elseif(($pending['kind']??null)==='flee'){
             pokelar_cam_battle_flee_guard($state,$id,$pending);
             if(array_diff(array_keys($body),['pendingId','decision','label','note','public','opposition','fleeOutcome']))pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
