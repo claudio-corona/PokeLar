@@ -121,6 +121,9 @@ function pokelar_item_held_round(PDO $pdo,array &$state,?string $scope=null): ar
         if (empty($member['active']) || empty($member['pokemonId'])) continue;
         $card=pokelar_battle_card($pdo,$state,$member['pokemonId'],$scope);
         if (!$card || $card['hpCurrent']<=0) continue;
+        // A Pokemon without a held item cannot consume a round trigger.
+        // Do not create a synthetic item receipt for an empty equipment slot.
+        if($scope!==null&&!pokelar_battle_held_item($card))continue;
         $token=pokelar_item_held_identity($card);
         if (!empty($state['heldRoundResolved'][$state['round']][$token])) continue;
         $state['heldRoundResolved'][$state['round']][$token]=true;

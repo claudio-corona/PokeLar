@@ -3478,7 +3478,8 @@ function pokelar_battle_scoped_ordinary_resolution_guard(PDO $pdo,array $state,a
     if(array_diff(array_keys($body),['pendingId','decision','targetKey','label','note','public','holdBackDamage']))
         pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
     $kind=$pending['kind'];
-    if(($pending['id']??null)!==($body['pendingId']??null)||!is_array($pending['roll']??null))
+    if(($pending['id']??null)!==($body['pendingId']??null)||
+        (($body['decision']??'confirm')!=='cancel'&&!is_array($pending['roll']??null)))
         pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
     $source=$state['participants'][$pending['key']??'']??[];
     if(empty($source['active'])||empty($source['pokemonId'])||(int)($source['trainerId']??0)!==(int)($pending['trainerId']??-1))

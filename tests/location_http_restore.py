@@ -32,8 +32,6 @@ def location_http(root,tmp,stack,sock,db,base_env,media,sql,fixture=None):
     source=source.replace("if(!$emptyTree($v))pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');",
         "if(!$emptyTree($v)){error_log('CAM unexpected domain: '.$k);pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');}",1)
     for domain in ('combatEffects','closeout'):
-        anchor="foreach($state['"+domain+"']??[] as $record)\\n        if("
-        source=source.replace(anchor,"foreach($state['"+domain+"']??[] as $record)\\n        if(",1) if anchor not in source else source
         # A guard error records only field names, never the state values.
         pattern=r"(foreach\(\$state\['"+domain+r"'\]\?\?\[\] as \$record\)\s+if\([^\n]+\)\s+)pokelar_cam_deny\(503,'CAM_BATTLE_STATE_NOT_READY'\);"
         source=re.sub(pattern,lambda m:m.group(1)+"{error_log('CAM "+domain+" fields: '.implode(',',array_keys((array)$record)));pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');}",source,count=1)
@@ -244,6 +242,16 @@ INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,equipped_slot) VALU
             req(combat_path,'master',status=404,extra=fh)
             attack={'action':'submit','key':attacker,'kind':'move','moveId':98005,'targets':[defender],'deferAccuracy':True,'requestId':'cam-combat-submit'}
             req(combat_path,'co',attack,status=403)
+            # Cancellation before the deferred precision roll is legal, and
+            # does not apply HP changes or charge a resolved action.
+            cancel_attack={**attack,'requestId':'cam-combat-cancel-submit'}
+            req(combat_path,'pg',cancel_attack)
+            cancel={'action':'resolve','pendingId':cancel_attack['requestId'],'decision':'cancel','requestId':'cam-combat-cancel'}
+            req(combat_path,'pg',cancel,status=403)
+            req(combat_path,'master',cancel)
+            assert req(combat_path,'master',cancel).get('duplicate')
+            assert not req('/battle/me')['battle']['state']['pending']
+            assert sql("SELECT hp_current FROM trainer_pokemon WHERE id=98006")=='10'
             req(combat_path,'pg',attack)
             assert req(combat_path,'pg',attack).get('duplicate')
             req(combat_path,'pg',{'action':'roll_accuracy','pendingId':attack['requestId'],'targetKey':defender,'roll':{'mode':'successes','successes':5},'requestId':'cam-combat-illegal-roll'},status=403)
