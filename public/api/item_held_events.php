@@ -332,6 +332,37 @@ function pokelar_item_entry_condition(PDO $pdo,array &$state,array $member,array
     return null;
 }
 
+// Resolve only a server-recorded sound activation, after the entire
+// move has left the pending queue. Public scoped move resolution is
+// separately gated until its upstream effects are converted.
+function pokelar_item_finish_sound_move(PDO $pdo,array &$state,string $id,array &$entry,?string $scope=null): void
+{
+    if(isset($state['pending'][$id])||!isset($state['heldSoundMoves'][$id]))return;
+    $candidate=$state['heldSoundMoves'][$id];
+    if($scope!==null){
+        if(!$pdo->inTransaction())throw new LogicException('Scoped sound trigger requires context lock');
+        if(!is_array($candidate)||!is_string($candidate['key']??null)||
+            !is_string($candidate['identity']??null)||!isset($state['participants'][$candidate['key']]))
+            pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
+    }
+    if(($entry['decision']??null)==='cancel'){
+        unset($state['heldSoundMoves'][$id]);return;
+    }
+    $member=$state['participants'][$candidate['key']]??[];
+    $card=!empty($member['active'])&&!empty($member['pokemonId'])?pokelar_battle_card($pdo,$state,$member['pokemonId'],$scope):null;
+    if(($card['hpCurrent']??0)>0&&pokelar_item_held_identity($card)===$candidate['identity']){
+        if($scope!==null){
+            $card=pokelar_battle_scoped_condition_card($pdo,$state,$member['key'],$scope,true);
+            if(pokelar_battle_item_restricted($state,$member)||!pokelar_battle_held_effects_allowed($pdo,$card,$scope)){
+                unset($state['heldSoundMoves'][$id]);return;
+            }
+        }
+        $item=pokelar_item_v5_trigger($pdo,$state,$member,$card,'afterSoundMoveStat',$scope);
+        if($item!==null)$entry['details']['effectMessages'][]=$item.' · Speciale aumenta';
+    }
+    unset($state['heldSoundMoves'][$id]);
+}
+
 function pokelar_item_v5_trigger(PDO $pdo,array &$state,array $member,array $card,string $kind,?string $scope=null): ?string
 {
     $id = $member['pokemonId'];

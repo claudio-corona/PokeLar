@@ -3345,16 +3345,7 @@ function pokelar_battle_resolve(PDO $pdo, array &$state, array $body, string $st
     $id = $body['pendingId'] ?? null;
     $entry = pokelar_battle_resolve_action($pdo,$state,$body,$status,$battleId,$profileRoller,$scope);
     if($scope!==null)return $entry; // Scoped lineup only; held sound hooks remain gated.
-    if (!is_string($id) || isset($state['pending'][$id]) || !isset($state['heldSoundMoves'][$id])) return $entry;
-    $candidate = $state['heldSoundMoves'][$id];
-    unset($state['heldSoundMoves'][$id]);
-    if (($entry['decision'] ?? null) === 'cancel') return $entry;
-    $member = $state['participants'][$candidate['key']] ?? [];
-    $card = !empty($member['active']) && !empty($member['pokemonId']) ? pokelar_battle_card($pdo,$state,$member['pokemonId']) : null;
-    if (($card['hpCurrent'] ?? 0)>0 && pokelar_item_held_identity($card)===$candidate['identity']) {
-        $item = pokelar_item_v5_trigger($pdo,$state,$member,$card,'afterSoundMoveStat');
-        if ($item !== null) $entry['details']['effectMessages'][] = $item.' · Speciale aumenta';
-    }
+    if(is_string($id))pokelar_item_finish_sound_move($pdo,$state,$id,$entry);
     return $entry;
 }
 

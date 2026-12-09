@@ -82,7 +82,7 @@ function pokelar_battle_scoped_condition_card(PDO $pdo,array $state,string $key,
             (int)($row['held_inventory_id']??0)!==(int)($held['heldInventoryId']??0))
             pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
         $card=pokelar_battle_scoped_held_card($pdo,$state,$m,$held,$scope,$closeoutCleanup);
-        $supported=['roundEndHeal','roundEndDamage','consumeHeld','surviveMoveKO','onSuperEffectiveHitStats','reflectCondition','restoreLoweredTraits'];
+        $supported=['roundEndHeal','roundEndDamage','consumeHeld','surviveMoveKO','onSuperEffectiveHitStats','reflectCondition','restoreLoweredTraits','afterSoundMoveStat'];
         $kinds=array_column($card['_heldEffects']??[],'kind');
         if(array_diff($kinds,$supported)||(!$kinds&&!pokelar_battle_berry_rule($held['heldItemName'])))
             pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');

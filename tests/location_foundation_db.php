@@ -849,6 +849,37 @@ try{
         $pdo->query("SELECT held_item_id FROM trainer_pokemon WHERE id=97013")->fetchColumn()===null,'white herb restores reductions and consumes one unit');
     loc_check(!pokelar_item_restore_lowered($pdo,$herbState,$receiver,'master')&&(int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$herb")->fetchColumn()===1,'white herb no replay');
     echo "PASS R03 scoped White Herb restoration, stock conservation and no replay\n";
+    // Test the sound completion hook independently of the still gated
+    // scoped move resolver: pending, cancelled, stale and completed moves.
+    $pdo->exec("INSERT INTO items(id,slug,name,category,is_custom,campaign_id,scope_kind,scope_namespace) VALUES (97021,'r03-throat-spray','Golaspray','Held',1,'master','campaign','C:master')");
+    $heldProfile(97021,['kind'=>'afterSoundMoveStat','stat'=>'spe','amount'=>1,'consumeOnTrigger'=>true]);
+    pokelar_append_inventory($pdo,97004,['item_id'=>97021,'item_name'=>'Golaspray'],2,'BORSA',null,'master');
+    $spray=(int)$pdo->lastInsertId();
+    $pdo->exec("UPDATE trainer_pokemon SET hp_current=4,status_condition='Sano',held_item_id=97021,held_item_name='Golaspray',held_inventory_id=$spray WHERE id=97013");
+    $soundState=['round'=>1,'participants'=>['receiver'=>$receiver]];
+    $soundCard=pokelar_battle_card($pdo,$soundState,97013,'master');
+    $soundCandidate=['key'=>'receiver','identity'=>pokelar_item_held_identity($soundCard)];
+    $soundState['heldSoundMoves']['r03-sound']=$soundCandidate;
+    $soundState['pending']['r03-sound']=['kind'=>'move'];
+    $soundEntry=['decision'=>'confirm'];
+    pokelar_item_finish_sound_move($pdo,$soundState,'r03-sound',$soundEntry,'master');
+    loc_check(isset($soundState['heldSoundMoves']['r03-sound'])&&(int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$spray")->fetchColumn()===2,'sound waits for entire move');
+    unset($soundState['pending']['r03-sound']);
+    $cancelled=['decision'=>'cancel'];
+    pokelar_item_finish_sound_move($pdo,$soundState,'r03-sound',$cancelled,'master');
+    loc_check(!isset($soundState['heldSoundMoves']['r03-sound'])&&(int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$spray")->fetchColumn()===2,'cancelled sound does not consume');
+    $soundState['heldSoundMoves']['r03-stale']=['key'=>'receiver','identity'=>'stale'];
+    pokelar_item_finish_sound_move($pdo,$soundState,'r03-stale',$soundEntry,'master');
+    loc_check((int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$spray")->fetchColumn()===2,'stale sound identity denied consumption');
+    $soundState['heldSoundMoves']['r03-complete']=$soundCandidate;
+    pokelar_item_finish_sound_move($pdo,$soundState,'r03-complete',$soundEntry,'master');
+    loc_check(($soundState['statEffects']['receiver']['spe']['up']['amount']??null)===1&&
+        (int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$spray")->fetchColumn()===1&&
+        count($soundEntry['details']['effectMessages']??[])===1&&
+        $pdo->query("SELECT held_item_id FROM trainer_pokemon WHERE id=97013")->fetchColumn()===null,'sound completion increases Special and consumes one');
+    pokelar_item_finish_sound_move($pdo,$soundState,'r03-complete',$soundEntry,'master');
+    loc_check((int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$spray")->fetchColumn()===1&&count($soundEntry['details']['effectMessages'])===1,'sound completion cannot replay');
+    echo "PASS R03 scoped Throat Spray completion, cancellation, stale identity and no replay\n";
 
 
 
