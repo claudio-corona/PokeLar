@@ -242,6 +242,7 @@ def run(tmp,stack):
         sp.run([php,str(ROOT/'tests/as_control_db.php'),str(sock),db],env=env,check=True)
         sp.run([php,str(ROOT/'tests/cf_catalog_db.php'),str(sock),db],env=env,check=True)
         sp.run([php,str(ROOT/'tests/cf_integration_db.php'),str(sock),db],env=env,check=True)
+        sp.run([php,str(ROOT/'tests/as_training_db.php'),str(sock),db],env=env,check=True)
 
 if __name__=='__main__':
     with tempfile.TemporaryDirectory(prefix='pokelar-r00-backup-') as directory,contextlib.ExitStack() as stack:

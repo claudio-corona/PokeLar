@@ -4,6 +4,7 @@ require_once __DIR__.'/item_triggers.php';
 require_once __DIR__.'/pokemon_evolution.php';
 require_once __DIR__.'/pokemon_mega.php';
 require_once __DIR__.'/pokemon_skill_cleanup.php';
+require_once __DIR__.'/campaign_activity_training_guard.php';
 
 const POKELAR_RANKS = [
     ['name'=>'Starter',  'attributes'=>0,  'social'=>0,  'skills'=>5,  'skillCap'=>1, 'targets'=>1,  'rankCost'=>null, 'retrainCost'=>1],
@@ -754,6 +755,8 @@ function pokelar_progression_service(PDO $pdo,array $actor,string $method,array 
         $rank = pokelar_rank_index($row['rank_label']);
         $state = pokelar_progression_state($row);
         $action = $body['action'] ?? null;
+        if(in_array($action,['train_start','train_roll'],true)&&pokelar_as_training_cutover_done($pdo,$scope??($trainer['campaign_id']??'master')))
+            throw new DomainException('Usa Allenamento nelle Attività Secondarie.',409);
         if ($pokemon && in_array($action,['document_traits','allocate','retrain'],true)) pokelar_assert_pokemon_skill_cleanup_ready($pokemon);
         if($scope!==null&&!in_array($action,['trainer_promote','rank_up','limits','document_traits','allocate','retrain','finish_rank_up','award','bonds','learn','tutor','train_start','train_roll','technical','equip_mega_device','configure_mega','preview_mega','prepare_evolution','cancel_evolution','evolve'],true))
             pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
