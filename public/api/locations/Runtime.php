@@ -182,7 +182,7 @@ final class Runtime {
     public function master():array{
         if(($this->ctx['role']??null)!=='master')throw new ApiProblem(403,'MASTER_REQUIRED');
         $r=$this->one('SELECT * FROM location_runtime WHERE campaign_id=?',[$this->scope]);
-        return ['ok'=>true,'revision'=>(int)$r['revision'],'mode'=>$r['default_movement_mode'],'locations'=>$this->all('locations'),'maps'=>$this->all('location_maps'),'areas'=>$this->all('location_map_areas'),'pois'=>$this->all('location_pois'),'links'=>$this->all('location_links'),'positions'=>$this->all('location_positions'),'visibility'=>$this->all('location_visibility'),'trainers'=>$this->rows('SELECT id,name,trainer_type FROM trainers WHERE campaign_id=? AND is_archived=0 ORDER BY name,id',[$this->scope]),'requests'=>$this->rows("SELECT id,requester_trainer_id,subject_position_id,action_type,command,target_location_id,target_map_id,target_x,target_y,link_id,loot_id,status FROM location_action_requests WHERE campaign_id=? AND status='pending' ORDER BY id",[$this->scope]),'pokemon'=>$this->rows('SELECT p.id,p.name,p.trainer_id FROM trainer_pokemon p LEFT JOIN trainers t ON t.id=p.trainer_id AND t.campaign_id=p.campaign_id WHERE p.campaign_id=? AND p.is_reserve=0 AND (p.trainer_id IS NULL OR t.is_archived=0) ORDER BY p.name,p.id',[$this->scope])];
+        return ['ok'=>true,'revision'=>(int)$r['revision'],'mode'=>$r['default_movement_mode'],'locations'=>$this->all('locations'),'maps'=>$this->all('location_maps'),'areas'=>$this->all('location_map_areas'),'pois'=>$this->all('location_pois'),'links'=>$this->all('location_links'),'positions'=>$this->all('location_positions'),'visibility'=>$this->all('location_visibility'),'trainers'=>$this->rows('SELECT id,name,trainer_type FROM trainers WHERE campaign_id=? AND is_archived=0 ORDER BY name,id',[$this->scope]),'requests'=>$this->rows("SELECT r.id,r.requester_trainer_id,r.subject_position_id,r.action_type,r.command,r.target_location_id,r.target_map_id,r.target_x,r.target_y,r.link_id,r.loot_id,r.status,ll.item_name AS loot_name,ll.quantity AS loot_quantity FROM location_action_requests r LEFT JOIN location_loot ll ON ll.id=r.loot_id AND ll.location_id=r.target_location_id WHERE r.campaign_id=? AND r.status='pending' ORDER BY r.id",[$this->scope]),'pokemon'=>$this->rows('SELECT p.id,p.name,p.trainer_id FROM trainer_pokemon p LEFT JOIN trainers t ON t.id=p.trainer_id AND t.campaign_id=p.campaign_id WHERE p.campaign_id=? AND p.is_reserve=0 AND (p.trainer_id IS NULL OR t.is_archived=0) ORDER BY p.name,p.id',[$this->scope])];
     }
     /** Current context only. Never return an original asset URL or private rows. */
     public function projection(int $viewer):array{
@@ -252,8 +252,9 @@ final class Runtime {
         // Loot without POI retains legacy room-level visibility; associated loot
         // is visible only with its authorized POI, never via an item ID alone.
         $visiblePoi=array_column($out['pois'],'id');
-        foreach($this->rows('SELECT id,item_name,quantity,poi_id FROM location_loot WHERE location_id=? AND is_collected=0 AND quantity>0 ORDER BY id',[$l['id']]) as $loot){
+        foreach($this->rows('SELECT id,item_id,item_name,quantity,poi_id FROM location_loot WHERE location_id=? AND is_collected=0 AND quantity>0 ORDER BY id',[$l['id']]) as $loot){
             if($loot['poi_id']!==null&&!in_array((int)$loot['poi_id'],$visiblePoi,true))continue;
+            if($loot['item_id']!==null&&!\pokelar_cam_item_access($this->pdo,$this->ctx,$loot['item_id'],false,true))continue;
             $out['loot'][]=['id'=>(int)$loot['id'],'name'=>$loot['item_name'],'quantity'=>(int)$loot['quantity'],'poiId'=>$loot['poi_id']===null?null:(int)$loot['poi_id']];
         }
         try{$this->battleGuard('trainer',$viewer);}catch(ApiProblem $e){if($e->problem!=='SUBJECT_IN_BATTLE')throw $e;$out['movementMode']='locked';$out['suspended']=true;}
