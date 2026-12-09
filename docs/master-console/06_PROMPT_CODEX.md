@@ -52,3 +52,6 @@ Seguire [26_UI10_ARCHIVIO_EDITOR_APPROVATA.md](26_UI10_ARCHIVIO_EDITOR_APPROVATA
 
 ## UI-11 — Archivio Entità Master, approvazione grafica
 Seguire [28_UI11_ARCHIVIO_ENTITA_APPROVATA.md](28_UI11_ARCHIVIO_ENTITA_APPROVATA.md). Riuso MasterEntities/FieldGroup/masterField e editor specializzati, sei categorie, modelli/istanze, sezioni, bozza e revisioni; regia distinta ma coda unica conservata fino al raccordo UI-12. Nessuna nuova regola o API implicita. Collaudo visivo NOT_RUN.
+
+## UI-12 — Regia Entità e richieste, approvazione grafica
+Seguire [29_UI12_REGIA_ENTITA_APPROVATA.md](29_UI12_REGIA_ENTITA_APPROVATA.md). Coda unica nella Console Live, dettaglio contestuale, esito distinto da conseguenza, timer/controlli esistenti, decisione multi-entità e distribuzione integrale. Preservare scope, revisioni, ricevute e bozza; raccordo UI-11. Nessun nuovo stato DB o motore. Collaudo visivo NOT_RUN.

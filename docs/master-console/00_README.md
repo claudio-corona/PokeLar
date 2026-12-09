@@ -62,3 +62,5 @@ Repository pubblico: esempi sintetici, nessun dato della campagna, nessuna crede
 - [Audit Silph R04/R05 — 9 dicembre 2026](27_AUDIT_SILPH_R04_R05_2026-12-09.md): nuove interfacce e coda proposta UI-11–19, continuità UI-01–10, CI e limiti.
 
 - [UI-11 — Archivio Entità Master (impostazione approvata)](28_UI11_ARCHIVIO_ENTITA_APPROVATA.md): modelli/istanze, filtri, schede, classi e separazione regia.
+
+- [UI-12 — Regia Entità e richieste (impostazione approvata)](29_UI12_REGIA_ENTITA_APPROVATA.md): coda unica, dettaglio, timer, esiti, conseguenze e classi.
