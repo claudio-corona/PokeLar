@@ -47,7 +47,18 @@ function pokelar_admin_store_trainer_modules(PDO $pdo, int $tid, array $cfgMod,?
         foreach(array_keys($allMods) as $modId){$check->execute([$scope,$modId]);$enabled=$check->fetchColumn();
             if($enabled===false||(isset($slotLookup[$modId])&&!(bool)$enabled))throw new DomainException('Modulo non disponibile.',409);}
     }
-    $pdo->prepare('DELETE FROM trainer_modules WHERE trainer_id = ?')->execute([$tid]);
+    // ACCESS is permanently outside slots and survives old client payloads.
+    if(isset($allMods['ACCESS']))throw new DomainException('ACCESS non occupa slot e non è trasferibile.',400);
+    $device=$scope!==null&&pokelar_device_ready($pdo);
+    if($device){
+        pokelar_device_initialize_trainer($pdo,$tid,$scope);
+        if(array_key_exists('accessLevel',$cfgMod)){
+            $level=$cfgMod['accessLevel'];
+            if(!is_int($level)||$level<1||$level>3||pokelar_device_access_level($pdo,$tid,$scope)===null)throw new DomainException('Livello ACCESS non valido.',400);
+            $pdo->prepare("UPDATE trainer_modules SET level=? WHERE trainer_id=? AND module_id='ACCESS'")->execute([$level,$tid]);
+        }
+    }
+    $pdo->prepare("DELETE FROM trainer_modules WHERE trainer_id=? AND module_id<>'ACCESS'")->execute([$tid]);
     $defCheck = $pdo->prepare('INSERT IGNORE INTO module_definitions (module_id, display_name) VALUES (?, ?)');
     $tmStmt = $pdo->prepare(
         'INSERT INTO trainer_modules (trainer_id, module_id, is_unlocked, level, equipped_slot)
@@ -675,6 +686,7 @@ function pokelar_admin_roster_service(PDO $pdo,array $actor,string $method,strin
             isset($ts['screensaverUrl']) && $ts['screensaverUrl'] !== '' ? (string) $ts['screensaverUrl'] : null,$tid,...$args,
         ]);
 
+        pokelar_device_initialize_trainer($pdo,$tid,$scope);
         $log('update_trainer', 'trainers', (string) $tid, ['name' => $name, 'trnrCode' => $trnrCode]);
         return [200,['ok' => true, 'trainer' => $bundle($tid)]];
     }
@@ -725,6 +737,7 @@ function pokelar_admin_roster_service(PDO $pdo,array $actor,string $method,strin
             }
 
             
+            pokelar_device_initialize_trainer($pdo,$newId,$scope);
             $log('duplicate_trainer', 'trainers', (string) $newId, ['sourceId' => $srcId]);
             return [201,['ok' => true, 'trainerId' => $newId, 'trainer' => $bundle($newId)]];
         } catch (Throwable $e) {

@@ -9,10 +9,11 @@ export function TrainerModules({ config, definitions, onChange }: {
   // The player's device still uses the legacy alias NERO for the hardware slot.
   const slots = (config.installedSlots ?? ['', '', '']).map(canonicalModuleId) as NonNullable<PokelarConfig['installedSlots']>;
   const moduleIds = [...new Set([...definitions.map((entry) => entry.moduleId), ...config.installableModuleIds,
-    ...slots, ...(config.hasBlackModule ? ['ROCKET'] : [])].map(canonicalModuleId))].filter(Boolean);
+    ...slots, ...(config.hasBlackModule ? ['ROCKET'] : [])].map(canonicalModuleId))].filter(id=>Boolean(id)&&id!=='ACCESS');
   const isUnlocked = (id: string) => id === 'ROCKET' ? Boolean(config.hasBlackModule) : config.installableModuleIds.includes(id);
   const level = (id: string) => id === 'ROCKET' ? config.blackModuleLevel : id === 'DEX' ? config.dexLevel : config.moduleLevels[id];
   return <div className="space-y-3">
+    {config.accessLevel!=null&&<FieldGroup title="ACCESS · Permanente, fuori slot"><NumberStepper label="Livello ACCESS" value={config.accessLevel} min={1} max={3} onChange={value=>onChange({...config,accessLevel:value??1})}/></FieldGroup>}
     <FieldGroup title="Slot attivi">
       <div className="grid gap-2 sm:grid-cols-3">
         {slots.map((active, index) => <label key={index} className="text-sm">Slot {index + 1}

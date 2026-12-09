@@ -1,6 +1,6 @@
 import { Utensils, ShieldCheck, HeartPulse, Clock, Heart, FileText } from 'lucide-react';
 import { silphCompactAction } from './silphTheme';
-import {useEffect,useId,useState} from 'react';
+import {useEffect,useId,useState,useRef} from 'react';
 import {apiRequest} from '../services/apiClient';
 import type {BoundCampaignClient} from '../services/campaignSession';
 import {invalidateCloudMasterCache} from '../services/cloudDbClient';
@@ -164,19 +164,21 @@ export function CampaignEffects({effects=[],hunger,campaignHour}: {effects?:Camp
     })}
   </div>;
 }
-type Clock={campaign_hour:number|null;campaign_time_revision:number};
+type Clock={campaign_hour:number|null;campaign_time_revision:number;battery_drain_rate?:number|null};
 export function CampaignTimePanel({onChanged,client,readOnly=false}: {onChanged?: () => Promise<void> | void;client?:BoundCampaignClient;readOnly?:boolean}) {
   const request=<T,>(path:string,method='GET',body?:unknown)=>client?client.scoped<T>(path,method,body):apiRequest<T>(path,{method:method as 'GET'|'PUT',body});
   const [clock,setClock]=useState<Clock>();
+  const [devices,setDevices]=useState<{id:number;name:string;battery_percent:number|null}[]|null>(null),[rate,setRate]=useState(11),[delta,setDelta]=useState(20),[selected,setSelected]=useState<number[]>([]);
+  const receipt=useRef<{payload:string;key:string}|null>(null);
   const [effects,setEffects]=useState<{id:number;item_name:string;target_name?:string;state:string;activate_hour:number;expire_hour:number|null;effect_json?:string}[]>([]);
   const [day,setDay]=useState(0),[phase,setPhase]=useState(0),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
   async function load() {
-    const data=await request<{campaign:Clock|null;effects:typeof effects}>('/api/admin/campaign');
+    const data=await request<{campaign:Clock|null;effects:typeof effects;devices?:typeof devices}>('/api/admin/campaign');
     setClock(data.campaign ?? {campaign_hour:null,campaign_time_revision:0});
     if (data.campaign?.campaign_hour!=null) {
       setDay(Math.floor(data.campaign.campaign_hour/24));setPhase(Math.floor(data.campaign.campaign_hour%24/8));
     }
-    setEffects(data.effects);
+    setEffects(data.effects);setDevices(data.devices??null);if(data.campaign?.battery_drain_rate!=null)setRate(Number(data.campaign.battery_drain_rate));
   }
   useEffect(()=>{void load().catch(e=>setMessage(String(e)));},[]);
   async function change(feed=false,advance=false) {
@@ -192,6 +194,16 @@ export function CampaignTimePanel({onChanged,client,readOnly=false}: {onChanged?
       if (feed) setMessage('Pasto collettivo registrato. Sazietà al 100% per tutti i PG non archiviati e i loro Pokémon, con almeno 8 ore di protezione dalla fame.');
     } catch(e) {setMessage(String(e));} finally {setBusy(false);}
   }
+  async function battery(adjust:boolean){
+    if(readOnly||busy||!client)return;setBusy(true);setMessage('');
+    try{
+      const payload={trainerIds:[...selected].sort((a,b)=>a-b),delta};
+      if(adjust){const stamp=JSON.stringify(payload);if(receipt.current?.payload!==stamp)receipt.current={payload:stamp,key:crypto.randomUUID()};
+        await request('/api/admin/campaign/battery-adjust','PUT',{...payload,requestKey:receipt.current.key});receipt.current=null;
+      }else await request('/api/admin/campaign/battery-rate','PUT',{rate});
+      await Promise.all([load(),onChanged?.()]);setMessage('Batteria aggiornata.');
+    }catch(e){setMessage(String(e));}finally{setBusy(false);}
+  }
   return <div className="space-y-3">
     <p>{clock?.campaign_hour!=null ? campaignDeadline(clock.campaign_hour) : 'Tempo di campagna da impostare'}</p>
     <div className="flex flex-wrap gap-2">
@@ -201,6 +213,13 @@ export function CampaignTimePanel({onChanged,client,readOnly=false}: {onChanged?
       <button disabled={readOnly||busy||clock?.campaign_hour==null} onClick={()=>change(false,true)} className="rounded border border-cyan-500/40 px-3 py-2">Avanza 8 ore</button>
     </div>
     <button disabled={readOnly||busy||clock?.campaign_hour==null} onClick={()=>change(true)} className="rounded border border-emerald-500/40 px-3 py-2">Pasto collettivo · PG e Pokémon (8 ore di protezione)</button>
+    {devices!==null&&client&&<section className="silph-container space-y-2"><h4 className="silph-titolo-container">Batteria PokéLar</h4>
+      <label className="text-sm">Scarica ogni 8 ore (%) <input aria-label="Scarica ogni 8 ore" type="number" min={1} max={100} step={1} value={rate} onChange={e=>setRate(Number(e.target.value))} className="w-24 rounded bg-slate-950 p-2"/></label>
+      <button className={silphCompactAction} disabled={readOnly||busy||!Number.isInteger(rate)||rate<1||rate>100} onClick={()=>void battery(false)}>Salva scarica</button>
+      <div className="space-y-1"><button className={silphCompactAction} disabled={busy||readOnly} onClick={()=>setSelected(devices.map(d=>Number(d.id)))}>Seleziona tutti</button>{devices.map(d=><label key={d.id} className="flex items-center gap-2 text-sm"><input type="checkbox" disabled={busy||readOnly} checked={selected.includes(Number(d.id))} onChange={e=>setSelected(old=>e.target.checked?[...old,Number(d.id)]:old.filter(id=>id!==Number(d.id)))}/>{d.name} · {d.battery_percent==null?'Non disponibile':d.battery_percent+'%'}</label>)}</div>
+      <label>Variazione (+/−) <input aria-label="Variazione batteria" type="number" min={-100} max={100} step={1} value={delta} onChange={e=>setDelta(Number(e.target.value))} className="w-24 rounded bg-slate-950 p-2"/></label>
+      <button className={silphCompactAction} disabled={busy||readOnly||!selected.length||!Number.isInteger(delta)||delta===0||Math.abs(delta)>100} onClick={()=>void battery(true)}>Applica variazione</button>
+    </section>}
     {message && <p role="status">{message}</p>}
     <ul className="space-y-2">{effects.map(row=><li key={row.id} className="rounded border border-slate-700 p-2 text-sm">{row.item_name} · {row.target_name} · {row.state==='active' ? 'Attivo' : 'In attesa'}
       {' · attivazione '}{campaignDeadline(Number(row.activate_hour))}

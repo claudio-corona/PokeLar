@@ -209,6 +209,7 @@ export interface PokedexEntry {
 }
 
 export interface PokelarConfig {
+  accessLevel?: number;
   installableModuleIds: string[];
   moduleLevels: Record<string, number>;
   dexLevel: number;
@@ -238,6 +239,7 @@ export interface TrainerSkillEntry {
 }
 
 export interface TrainerStatus {
+  batteryPercent?: number | null;
   hungerPercent?:number|null;
   campaignHour?: number | null;
   campaignEffects?: import('../components/CampaignTime').CampaignEffect[];

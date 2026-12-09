@@ -210,6 +210,8 @@ export function PokelarChassis({
   const hideChassisChrome = frameless || isScreenExpanded;
   // Screen power state: turned on/off via side button or power trigger
   const [isScreenOff, setIsScreenOff] = useState<boolean>(false);
+  const batteryPercent=trainerStatus?.batteryPercent;
+  const batteryColor=batteryPercent==null?'text-slate-400':batteryPercent<=15?'text-red-400':batteryPercent<=30?'text-yellow-400':'text-emerald-400';
 
   const [screensaverImage, setScreensaverImage] = useState('/screensaver.png');
   useEffect(() => { setScreensaverImage(trainerStatus?.screensaverUrl || '/screensaver.png'); }, [trainerStatus]);
@@ -251,6 +253,7 @@ export function PokelarChassis({
   };
 
   const handleToggleScreenPower = () => {
+    if(batteryPercent===0)return;
     pokelarAudio.playClick();
     setIsScreenOff((prev) => !prev);
   };
@@ -609,6 +612,7 @@ export function PokelarChassis({
         setScreenApp(screen);
       }} />
   </div>;
+  if(batteryPercent===0)return <>{battle&&<BattlePlayer battle={battle} suspended={false} installed={[]} onModule={()=>{}}/>}<section className="silph-container bg-black min-h-64 flex items-center justify-center" aria-label="PokéLar spento"><span className="text-xs text-slate-500">Batteria esaurita · 0%</span></section></>;
   return (<>
     {battleBoard}
     {(!battle || visibleScreen) && <div className={frameless ? "w-full flex-1 flex flex-col" : "w-full max-w-5xl mx-auto py-1 sm:py-4"}>
@@ -743,8 +747,8 @@ export function PokelarChassis({
                       {standbyTimeStr || timeStr}
                     </div>
                     <div className="flex items-center gap-1 text-slate-400">
-                      <BatteryMedium className="w-3.5 h-3.5 text-emerald-400" />
-                      <span className="text-[10px]">98%</span>
+                      <BatteryMedium className={`w-3.5 h-3.5 ${batteryColor}`} />
+                      <span className="text-[10px]">{batteryPercent==null?"—":`${batteryPercent}%`}</span>
                     </div>
                   </div>
 
@@ -871,7 +875,7 @@ export function PokelarChassis({
                   <div className="relative z-10 flex items-center justify-between text-xs pb-2 border-b border-slate-800/80 text-slate-300">
                     <div className="flex items-center gap-2">
                       <SilphLogo size={20} glow={true} />
-                      <span className="font-display font-bold tracking-widest text-[12px] text-slate-100">SILPH</span>
+                      <span className="font-display font-bold tracking-widest text-[12px] text-slate-100">SILPH</span>{pokelarConfig?.accessLevel!=null&&<span className="text-[10px] text-cyan-300">ACCESS · LV {pokelarConfig.accessLevel}</span>}
                     </div>
 
                     <div className="font-mono text-xs tracking-wider font-semibold text-slate-100">
@@ -881,8 +885,8 @@ export function PokelarChassis({
                     <div className="flex items-center gap-2 text-slate-300">
                       <Wifi className="w-3.5 h-3.5 text-cyan-400" />
                       <span className="flex items-center gap-1">
-                        <BatteryMedium className="w-3.5 h-3.5 text-emerald-400" />
-                        <span className="text-[10px] font-mono">98%</span>
+                        <BatteryMedium className={`w-3.5 h-3.5 ${batteryColor}`} />
+                        <span className="text-[10px] font-mono">{batteryPercent==null?"—":`${batteryPercent}%`}</span>
                       </span>
                       <button
                         onClick={handleToggleScreenPower}

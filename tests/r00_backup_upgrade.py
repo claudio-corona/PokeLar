@@ -220,6 +220,8 @@ def run(tmp,stack):
     assert storage_manifest(restored_media)==r03_media
     location_http(ROOT,tmp,stack,sock,R03_RESTORE,env,restored_media,lambda q:sql(R03_RESTORE,q),fixture)
     print('R03 L8 populated runtime and protected media restored, exact logical dump and storage manifest PASS',flush=True)
+    for db in (FRESH,R03_RESTORE):
+        sp.run([php,str(ROOT/'tests/device_foundation_db.php'),str(sock),db],env=env,check=True)
 
 if __name__=='__main__':
     with tempfile.TemporaryDirectory(prefix='pokelar-r00-backup-') as directory,contextlib.ExitStack() as stack:

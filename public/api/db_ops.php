@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/item_effects.php';
+require_once __DIR__ . '/campaign_device.php';
 require_once __DIR__ . '/media_routes.php';
 require_once __DIR__ . '/battle_move_profiles.php';
 
@@ -159,7 +160,7 @@ function pokelar_species_payload(array $r): array
 
 function pokelar_equipped_module_level(PDO $pdo, ?int $trainerId, string $moduleId,?string $scope=null): int
 {
-    if (!$trainerId) return 0;
+    if (!$trainerId || strtoupper($moduleId)==='ACCESS'||!pokelar_device_powered($pdo,$trainerId,$scope)) return 0;
     $stmt = $pdo->prepare(
         "SELECT tm.level FROM trainer_modules tm
          JOIN trainers t ON t.id = tm.trainer_id AND t.is_archived = 0
@@ -180,13 +181,14 @@ function pokelar_trainer_module_config(array $rows): array
     $slots = ['', '', ''];
     $dexLevel = 1;
     $hasBlack = false;
-    $blackLvl = 1;
+    $blackLvl = 1;$accessLevel=null;
     foreach ($rows as $mr) {
         $mId = strtoupper((string) $mr['module_id']);
         $lvl = (int) $mr['level'];
         if (empty($mr['is_unlocked'])) {
             continue;
         }
+        if($mId==='ACCESS'){if($mr['equipped_slot']===null&&$lvl>=1&&$lvl<=3)$accessLevel=$lvl;continue;}
         if ($mId === 'ROCKET' || $mId === 'NERO') {
             $hasBlack = true;
             $blackLvl = $lvl;
@@ -213,6 +215,7 @@ function pokelar_trainer_module_config(array $rows): array
         'installedSlots' => $slots,
         'hasBlackModule' => $hasBlack,
         'blackModuleLevel' => $blackLvl,
+        ...($accessLevel===null?[]:['accessLevel'=>$accessLevel]),
     ];
 }
 
@@ -242,7 +245,7 @@ function pokelar_can_access_rocket(PDO $pdo,int $trainerId,bool $lock = false,bo
 
 function pokelar_can_use_rocket(PDO $pdo,int $trainerId,bool $lock = false,?string $scope=null): bool
 {
-    return pokelar_can_access_rocket($pdo,$trainerId,$lock,true,$scope);
+    return pokelar_device_powered($pdo,$trainerId,$scope)&&pokelar_can_access_rocket($pdo,$trainerId,$lock,true,$scope);
 }
 
 function pokelar_fetch_module_definitions(PDO $pdo, bool $includeSecrets = false,?string $scope=null): array
@@ -1458,6 +1461,7 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMas
         'campaignEffects'=>$t['_campaignEffects'] ?? [],
         'campaignHour'=>$campaignHour,
         'baseStats'=>$t['_baseStats'] ?? null,'baseSocialStats'=>$t['_baseSocial'] ?? null,
+        'batteryPercent'=>($t['trainer_type']??null)==='PG'&&isset($t['battery_percent'])?(int)$t['battery_percent']:null,
         'hungerPercent'=>isset($t['hunger_percent']) ? (int)$t['hunger_percent'] : null,
         'pendingProgression' => pokelar_progression_state($t)['pending'],
         'pokedollars' => (int) ($t['pokedollars'] ?? 0),

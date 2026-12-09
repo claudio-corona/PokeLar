@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/campaign_device.php';
 
 function pokelar_campaign_ready(PDO $pdo): bool
 {
@@ -250,6 +251,7 @@ function pokelar_campaign_change(PDO $pdo,array $body,bool $feed=false,?string $
                 }
             }
         }
+        if(!$feed&&$scope!==null&&$old!==null&&$new>$old)pokelar_device_advance($pdo,$scope,$old,$new);
         if ($feed || $old!==$new) $pdo->prepare('UPDATE campaign_config SET campaign_hour=?,campaign_time_revision=campaign_time_revision+1 WHERE id=?')->execute([$new,$scope??'master']);
         if($own)$pdo->commit();
         return ['hour'=>$new];

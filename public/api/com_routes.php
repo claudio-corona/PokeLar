@@ -24,6 +24,7 @@ function pokelar_com_audit(PDO $pdo,array $actor,?string $scope,string $action,?
 function pokelar_com_service(PDO $pdo,array $actor,array $route,array $body,?string $scope=null):array{
     if(!$pdo->inTransaction())throw new LogicException('COM requires transaction');
     $master=$route['master'];$op=$route['op'];$trainerId=(int)($actor['trainer_id']??0);
+    if(!$master)pokelar_device_require_power($pdo,$trainerId,$scope);
     $local=$scope!==null;$args=$local?[$scope]:[];
     $scopeWhere=$local?' AND campaign_id=?':'';
     if($op==='delete'){

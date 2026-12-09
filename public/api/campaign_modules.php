@@ -11,7 +11,7 @@ function pokelar_module_rows(PDO $pdo,int $tid,?string $scope=null):array{
 function pokelar_module_slots(PDO $pdo,int $tid,array $slots,?string $scope=null):void{
     if($scope!==null){
         if(!array_is_list($slots)||count($slots)!==3)throw new DomainException('Seleziona tre slot.',400);
-        $available=[];foreach(pokelar_module_rows($pdo,$tid,$scope) as $r)if($r['enabled'])$available[$r['module_id']]=$r['id'];
+        $available=[];foreach(pokelar_module_rows($pdo,$tid,$scope) as $r)if($r['enabled']&&$r['module_id']!=='ACCESS')$available[$r['module_id']]=$r['id'];
         $chosen=[];foreach($slots as $i=>$v){
             if($v===null||$v==='')continue;
             if(!is_string($v))throw new DomainException('Modulo non valido.',400);
@@ -28,7 +28,7 @@ function pokelar_module_slots(PDO $pdo,int $tid,array $slots,?string $scope=null
     $q=$pdo->prepare('UPDATE trainer_modules tm JOIN module_definitions md ON md.module_id=tm.module_id
         SET tm.equipped_slot=? WHERE tm.trainer_id=? AND tm.module_id=? AND tm.is_unlocked=1 AND md.is_enabled=1');
     foreach($slots as $i=>$raw)if($i>=0&&$i<3&&is_string($raw)&&trim($raw)!==''){
-        $m=strtoupper(trim($raw));$q->execute([$i+1,$tid,$m==='NERO'?'ROCKET':$m]);
+        $m=strtoupper(trim($raw));if($m==='ACCESS')continue;$q->execute([$i+1,$tid,$m==='NERO'?'ROCKET':$m]);
     }
 }
 function pokelar_module_transfer(PDO $pdo,array $actor,int $module,array $body,?string $scope=null):array{
@@ -38,7 +38,7 @@ function pokelar_module_transfer(PDO $pdo,array $actor,int $module,array $body,?
     $q=$pdo->prepare('SELECT id FROM trainers WHERE id=? AND is_archived=0'.$where.' FOR UPDATE');
     foreach([min($source,$target),max($source,$target)] as $id){$q->execute([$id,...$args]);if(!$q->fetchColumn())throw new DomainException('Allenatore non disponibile.',$scope!==null?404:409);}
     $q=$pdo->prepare('SELECT module_id FROM trainer_modules WHERE id=? AND trainer_id=? AND is_unlocked=1 FOR UPDATE');$q->execute([$module,$source]);$m=$q->fetchColumn();
-    if($m===false)throw new DomainException('Modulo non disponibile.',$scope!==null?404:409);
+    if($m===false||$m==='ACCESS')throw new DomainException('Modulo non disponibile.',$scope!==null?404:409);
     $alt=match($m){'ROCKET'=>'NERO','NERO'=>'ROCKET',default=>$m};
     $q=$pdo->prepare('SELECT is_unlocked FROM trainer_modules WHERE trainer_id=? AND module_id IN (?,?) FOR UPDATE');$q->execute([$target,$m,$alt]);
     if(array_filter($q->fetchAll(PDO::FETCH_COLUMN)))throw new DomainException('Il destinatario possiede già questo modulo.',409);
@@ -148,6 +148,7 @@ function pokelar_cam_module_match(string $method,string $route):?string{
 }
 function pokelar_cam_module_service(PDO $pdo,array $ctx,array $actor,string $method,string $route,array $body):array{
     $scope=$ctx['campaignId'];$tid=(int)$ctx['trainerId'];$master=$ctx['role']==='master';$r=null;
+    if(!$master&&($route==='/master/bootstrap'||str_starts_with($route,'/master/modules/')||$route==='/rocket/terminal'||$route==='/dex/scan'||str_contains($route,'/modules/')||($route==='/dice/logs'&&$method==='POST'&&!empty($body['moduleId']))))pokelar_device_require_power($pdo,$tid,$scope);
     if($route==='/dice/logs')return pokelar_dice_log_service($pdo,$actor,$method,$body,$scope);
     if($route==='/master/bootstrap'||str_starts_with($route,'/master/modules/')){
         if($route==='/master/bootstrap')return ['ok'=>true]+pokelar_fetch_master_bootstrap($pdo,$master,$tid,true,$scope)+

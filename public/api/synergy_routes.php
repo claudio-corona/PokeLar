@@ -38,7 +38,7 @@ function pokelar_synergy_settings(PDO $pdo,?string $scope=null): array
 
 function pokelar_synergy_available(PDO $pdo, int $trainerId, bool $lock = false,?string $scope=null): array
 {
-    if ($trainerId < 1) return [];
+    if ($trainerId < 1||!pokelar_device_powered($pdo,$trainerId,$scope)) return [];
     $query = $pdo->prepare("SELECT tm.module_id, tm.equipped_slot
         FROM trainer_modules tm JOIN trainers t ON t.id=tm.trainer_id
         JOIN module_definitions md ON md.module_id=tm.module_id".

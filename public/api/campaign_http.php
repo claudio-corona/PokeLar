@@ -143,7 +143,9 @@ function pokelar_cam_clock_read(PDO $pdo,array $ctx):array{
         LEFT JOIN trainer_pokemon p ON p.id=e.pokemon_id AND p.campaign_id=e.campaign_id
         WHERE e.campaign_id=? AND e.state IN ('pending','active') AND (e.pokemon_id IS NULL OR (p.id IS NOT NULL AND
         (p.trainer_id IS NULL OR EXISTS(SELECT 1 FROM trainers o WHERE o.id=p.trainer_id AND o.campaign_id=p.campaign_id)))) ORDER BY e.activate_hour,e.id");
-    $q->execute([$ctx['campaignId']]);return ['campaign'=>$root,'effects'=>$q->fetchAll(PDO::FETCH_ASSOC)];
+    $q->execute([$ctx['campaignId']]);$effects=$q->fetchAll(PDO::FETCH_ASSOC);$devices=null;
+    if(pokelar_device_ready($pdo)){$d=$pdo->prepare("SELECT id,name,battery_percent FROM trainers WHERE campaign_id=? AND trainer_type='PG' AND is_archived=0 ORDER BY name,id");$d->execute([$ctx['campaignId']]);$devices=$d->fetchAll(PDO::FETCH_ASSOC);}
+    return ['campaign'=>$root,'effects'=>$effects,'devices'=>$devices];
 }
 function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string $route):never{
     header('Cache-Control: private, no-store');header('Vary: Authorization, X-Pokelar-Campaign, X-Pokelar-Context-Revision');
@@ -476,6 +478,12 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
     }
     if($method==='GET'&&$route==='/admin/campaign'){
         pokelar_json(200,['ok'=>true]+pokelar_cam_http_read($pdo,$claims,'master_read',fn($ctx)=>pokelar_cam_clock_read($pdo,$ctx)));
+    }
+    if($method==='PUT'&&in_array($route,['/admin/campaign/battery-rate','/admin/campaign/battery-adjust'],true)){
+        $body=pokelar_read_json_body();
+        try{$result=pokelar_cam_http_read($pdo,$claims,'master_write',fn($ctx)=>pokelar_device_master($pdo,$ctx,$body,$route==='/admin/campaign/battery-rate'));}
+        catch(DomainException $e){pokelar_json(in_array($e->getCode(),[400,403,409],true)?$e->getCode():409,['ok'=>false,'error'=>$e->getMessage()]);}
+        pokelar_json(200,$result);
     }
     if($method==='PUT'&&in_array($route,['/admin/campaign/time','/admin/campaign/feed'],true)){
         $body=pokelar_read_json_body();
