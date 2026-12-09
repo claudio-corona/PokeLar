@@ -27,13 +27,13 @@ export type PublicPresence = MarkerBase & (
 );
 export interface PublicLocation { id: Id; name: string; description?: string | null }
 export interface PublicMap { id: Id; name: string; width: number; height: number; imageUrl: string }
-export interface PublicPoi { id: Id; name: string; x: number | null; y: number | null; actions: ('examine'|'interact'|'use_module')[] }
+export interface PublicPoi { id: Id; name: string; description?: string|null; stateLabel?: string|null; x: number | null; y: number | null; actions: ('examine'|'interact'|'use_module')[] }
 export interface PublicLink { id: Id; name: string; accessState: 'available'|'blocked'; x: number | null; y: number | null; destination?: PublicLocation }
-export interface SquadPresence { pokemonId: Id; mode: PokemonMode | null; positionRevision: number | null }
+export interface SquadPresence { pokemonId: Id; name?: string; mode: PokemonMode | null; positionRevision: number | null }
 export interface PlayerScene {
   ok: true; version: string; current: Position | null; movementMode: MovementMode;
   location: PublicLocation | null; map: PublicMap | null; presences: PublicPresence[];
-  pois: PublicPoi[]; links: PublicLink[]; squad: SquadPresence[]; requests: PublicRequest[];
+  pois: PublicPoi[]; links: PublicLink[]; squad: SquadPresence[]; requests: PublicRequest[]; loot?: {id:Id;name:string;quantity:number;poiId:Id|null}[]; suspended?:boolean;
 }
 export type SceneRead = PlayerScene | { ok: true; unchanged: true };
 export interface KnownMapRead { ok: true; map: PublicMap; location: PublicLocation; /* no live markers */ }

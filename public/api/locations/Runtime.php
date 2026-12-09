@@ -303,8 +303,9 @@ final class Runtime {
             $requires=(bool)$link['requires_master_approval']||trim((string)$link['requirements_note'])!==''||!$this->flag('location',$room,$viewer);
             if($dest['mapId']!==null&&!$this->flag('map',$this->row('location_maps',$dest['mapId']),$viewer))$requires=true;
         }elseif($type==='pokemon_command'){
-            $kind='pokemon';$id=$p['pokemonId'];$pokemon=$this->subject($kind,$id);
-            if((int)$pokemon['trainer_id']!==$viewer)throw new ApiProblem(403,'ACTION_DENIED');
+            $kind='pokemon';$id=$p['pokemonId'];
+            $pokemon=$this->one('SELECT id,trainer_id FROM trainer_pokemon WHERE id=? AND campaign_id=? AND trainer_id=? AND is_reserve=0',[$id,$this->scope,$viewer]);
+            if(!$pokemon)throw new ApiProblem(403,'ACTION_DENIED');
             $this->battleGuard($kind,$id,$viewer);
             $subject=$this->existing($kind,$id);if(!$subject)throw new ApiProblem(403,'ACTION_DENIED');
             $target=$p['command']==='goto'?$this->targetPoint($viewer,$owner,$p['target']):null;
@@ -363,6 +364,7 @@ final class Runtime {
         $master=(int)$this->ctx['userId'];
         if($body['decision']!=='approve')return $this->finish($id,$body['decision']==='reject'?'rejected':'cancelled',$master);
         $viewer=(int)$r['requester_trainer_id'];
+        if(!$this->one("SELECT 1 FROM campaign_memberships m JOIN app_users u ON u.id=m.user_id WHERE m.campaign_id=? AND m.trainer_id=? AND m.campaign_role='trainer' AND m.status='active' AND u.status='active'",[$this->scope,$viewer]))return $this->finish($id,'cancelled',$master);
         $p=['type'=>$r['action_type'],'expectedPositionRevision'=>(int)$r['expected_position_revision']];
         if($p['type']==='transfer')$p['linkId']=(int)$r['link_id'];
         elseif($p['type']==='collect_loot')$p['lootId']=(int)$r['loot_id'];
@@ -371,7 +373,7 @@ final class Runtime {
         $parsed=ActionInput::parse(['requestKey'=>$r['request_key']]+$p);
         if(!hash_equals($r['payload_hash'],$parsed['payloadHash']))throw new ApiProblem(409,'REQUEST_CONFLICT');
         try{$e=$this->evaluate($viewer,$parsed['payload'],true);}
-        catch(ApiProblem $x){return $this->finish($id,'cancelled',$master);}
+        catch(ApiProblem|\InvalidArgumentException $x){return $this->finish($id,'cancelled',$master);}
         $dest=$e['dest'];$stored=LocationRules::position(['locationId'=>$r['target_location_id']===null?null:(int)$r['target_location_id'],'mapId'=>$r['target_map_id']===null?null:(int)$r['target_map_id'],'x'=>$r['target_x']===null?null:(float)$r['target_x'],'y'=>$r['target_y']===null?null:(float)$r['target_y']]);
         if($e['subject']!==(int)$r['subject_position_id']||$dest!==$stored)return $this->finish($id,'cancelled',$master);
         $this->applyPlan($e,$viewer,$id);return $this->finish($id,'applied',$master);

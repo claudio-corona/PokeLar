@@ -252,6 +252,22 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
     // R03 archive is available only in the existing authenticated private
     // CAM preview. No player endpoint or live deployment gate is enabled.
     $liveMatch=[];
+    $playerImage=[];$resolveMatch=[];
+    if(($route==='/locations/me'&&$method==='GET')||($route==='/locations/actions'&&$method==='POST')||($method==='GET'&&preg_match('~^/locations/me/image/([a-f0-9]{64})$~D',$route,$playerImage))||($method==='PATCH'&&preg_match('~^/admin/location-live/requests/([1-9][0-9]{0,15})$~D',$route,$resolveMatch))){
+        $body=$method==='GET'?[]:pokelar_read_json_body();
+        try{
+            $result=pokelar_cam_http_read($pdo,$claims,$method==='PATCH'?'master_write':($method==='POST'?'trainer_write':'read'),function($ctx)use($pdo,$cfg,$method,$route,$body,$playerImage,$resolveMatch){
+                $live=new \Pokelar\Locations\Runtime($pdo,$ctx);
+                if($method==='PATCH')return $live->resolve((int)$resolveMatch[1],$body);
+                if($method==='POST')return $live->submit($body);
+                return pokelar_location_player_read($pdo,$cfg,$ctx,$live,$playerImage[1]??null);
+            });
+        }catch(\Pokelar\Locations\ApiProblem $e){pokelar_json($e->http,['ok'=>false,'code'=>$e->problem,'error'=>'Azione Luoghi non disponibile: '.$e->problem]);}
+        catch(InvalidArgumentException $e){pokelar_json(422,['ok'=>false,'code'=>'INVALID_INPUT','error'=>'Comando Luoghi non valido.']);}
+        catch(DomainException $e){pokelar_json(409,['ok'=>false,'code'=>'ACTION_CONFLICT','error'=>'Azione Luoghi non disponibile.']);}
+        if(is_string($result)){header('Content-Type: image/png');header('X-Content-Type-Options: nosniff');header('Content-Length: '.strlen($result));echo $result;exit;}
+        pokelar_json(200,$result);
+    }
     if(($route==='/admin/location-live'&&in_array($method,['GET','POST'],true))||($method==='GET'&&preg_match('~^/admin/location-preview/([1-9][0-9]{0,15})(/image)?$~D',$route,$liveMatch))){
         $body=$method==='POST'?pokelar_read_json_body():[];
         try{

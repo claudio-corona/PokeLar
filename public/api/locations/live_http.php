@@ -11,12 +11,33 @@ function pokelar_location_preview(PDO $pdo,array $cfg,array $ctx,\Pokelar\Locati
         return $dto;
     }
     if(!$plan)throw new \Pokelar\Locations\ApiProblem(404,'MAP_NOT_AVAILABLE');
-    $asset=pokelar_cam_http_media($pdo,$ctx,$plan['assetId']);
-    if(!$asset)throw new \Pokelar\Locations\ApiProblem(404,'MAP_NOT_AVAILABLE');
+    return pokelar_location_render_plan($pdo,$cfg,$ctx,$plan);
+}
+function pokelar_location_render_plan(PDO $pdo,array $cfg,array $ctx,array $plan):string{
+    // Do not call the legacy generic asset endpoint with an elevated role.
+    // The source is selected exclusively by the current authorized projection.
+    $q=$pdo->prepare("SELECT storage_path,mime_type FROM media_assets WHERE id=? AND campaign_id=? AND scope_kind='campaign' AND asset_type='location_image'");
+    $q->execute([$plan['assetId'],$ctx['campaignId']]);$asset=$q->fetch(PDO::FETCH_ASSOC);
+    if(!$asset||!in_array($asset['mime_type'],['image/png','image/jpeg','image/webp'],true))throw new \Pokelar\Locations\ApiProblem(404,'MAP_NOT_AVAILABLE');
     $path=pokelar_resolve_safe_upload_path($cfg,$asset['storage_path']);$base=realpath($cfg['UPLOADS_DIR']);
     if(!$path||!$base||substr($path,strlen($base)+1)!==$asset['storage_path'])throw new \Pokelar\Locations\ApiProblem(404,'MAP_NOT_AVAILABLE');
     $size=filesize($path);if(!$size||$size>5*1024*1024)throw new \Pokelar\Locations\ApiProblem(404,'MAP_NOT_AVAILABLE');
     $bytes=file_get_contents($path,false,null,0,5*1024*1024+1);
     if($bytes===false||strlen($bytes)!==$size)throw new \Pokelar\Locations\ApiProblem(404,'MAP_NOT_AVAILABLE');
     return \Pokelar\Locations\MapPngRenderer::render($bytes,$plan['width'],$plan['height'],$plan['coverage'],$plan['areas']);
+}
+
+function pokelar_location_player_read(PDO $pdo,array $cfg,array $ctx,\Pokelar\Locations\Runtime $live,?string $imageVersion=null):array|string{
+    if(($ctx['role']??null)!=='trainer'||!isset($ctx['trainerId']))throw new \Pokelar\Locations\ApiProblem(403,'TRAINER_REQUIRED');
+    $viewer=(int)$ctx['trainerId'];$p=$live->projection($viewer);$dto=$p['dto'];$plan=$p['plan'];
+    // Separate image version from movement/status revision: no needless image
+    // downloads on movement alone, no global revision or hidden IDs disclosed.
+    $imageToken=$plan===null?null:hash_hmac('sha256',json_encode([$ctx['campaignId'],$viewer,$plan],JSON_THROW_ON_ERROR),$cfg['SESSION_SECRET']);
+    if($imageVersion!==null){
+        if(!$plan||!hash_equals($imageToken,$imageVersion))throw new \Pokelar\Locations\ApiProblem(404,'MAP_NOT_AVAILABLE');
+        return pokelar_location_render_plan($pdo,$cfg,$ctx,$plan);
+    }
+    if($dto['map']!==null)$dto['map']['imageUrl']='/api/locations/me/image/'.$imageToken;
+    $dto['version']=hash_hmac('sha256',json_encode([$ctx['campaignId'],$viewer,$dto],JSON_THROW_ON_ERROR),$cfg['SESSION_SECRET']);
+    return $dto;
 }
