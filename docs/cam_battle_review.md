@@ -25,3 +25,6 @@ The existing shared resolver now has an internal, fail-closed certification slic
 
 ## Expanded ordinary hit and defensive coverage (candidate)
 The internal certification slice includes ten catalogued ordinary attacks with basic added condition/stat profiles and the three standard defensive responses. Counter-moves are revalidated against the defender's learned moves and existing category/scope checks. Added profiles share the original opportunity dice, status writer and stat handler. New regression fixtures exercise successful evade, both clashes, burn and defense decrease; no public lifecycle change or claim of all-move support. CI 48368141052 passed all 15 jobs before this change.
+
+## Private API integration candidate
+Previous CI 48371670315 passed all 15 jobs. Version 2 persists a fail-closed scoped state contract for the currently certified ordinary Pokemon roster. Existing private CAM preview routes now attempt start/submit/roll/resolve/round/pause/end/close_scene using the shared engine, with role/ownership guards and a deliberately redacted pending projection. The new HTTP fixture exercises real PG/Master requests, cross-campaign rejection and duplicate resolution. Unsupported ability, held, form, move and action domains remain closed. No production activation; full RES-01 not certified.
