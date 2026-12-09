@@ -200,8 +200,11 @@ try{
     $enter=$player->submit(['requestKey'=>'r03-enter','type'=>'transfer','linkId'=>$lid,'expectedPositionRevision'=>$revA()]);
     loc_check($enter['status']==='applied'&&$player->projection(97001)['dto']['location']['id']===$rid,'return access');
     // E18: even with locked movement and two requesters, only one inventory grant.
-    $pdo->exec("INSERT INTO location_loot(location_id,item_name,quantity,poi_id) VALUES (".$rid.",'R03 loot fixture',2,".$poi['id'].")");
-    $lootId=(int)$pdo->lastInsertId();
+    require_once __DIR__.'/../public/api/locations/archive_http.php';
+    $masterCtx=$ctx+['userId'=>97001];
+    $made=pokelar_location_archive_loot($pdo,$masterCtx,null,$master->master()['revision'],'create',['name'=>'R03 loot fixture','quantity'=>2,'locationId'=>$rid,'poiId'=>$poi['id']]);
+    $lootId=$made['id'];
+    $refuse(fn()=>pokelar_location_archive_loot($pdo,$masterCtx,null,$master->master()['revision'],'create',['name'=>'Cross','quantity'=>1,'locationId'=>97002]),'INVALID_REFERENCE');
     $refuse(fn()=>$player->submit(['requestKey'=>'r03-hidden-loot','type'=>'collect_loot','lootId'=>$lootId,'expectedPositionRevision'=>$revA()]),'ACTION_DENIED');
     $change(['type'=>'visibility','kind'=>'poi','id'=>$poi['id'],'viewerId'=>null,'visibility'=>'identified']);
     $change(['type'=>'movement','viewerId'=>null,'mode'=>'locked']);
@@ -212,7 +215,20 @@ try{
     loc_check($master->resolve($lootA['requestId'],['decision'=>'approve'])['status']==='applied','approved loot');
     loc_check($master->resolve($lootA['requestId'],['decision'=>'approve'])['status']==='applied'&&$master->resolve($lootB['requestId'],['decision'=>'approve'])['status']==='cancelled','retry and competing request');
     loc_check((int)$pdo->query("SELECT SUM(quantity) FROM trainer_inventory WHERE trainer_id=97001 AND item_name='R03 loot fixture'")->fetchColumn()===2,'exact grant');
-    echo "PASS R03 L5/L6 free/request/locked, idempotency, five commands, remote recall, bidirectional access, visible loot and competing approvals\n";
+    $refuse(fn()=>pokelar_location_archive_loot($pdo,$masterCtx,$lootId,$master->master()['revision'],'patch',['isCollected'=>false]),'COLLECTED_LOOT');
+    $refuse(fn()=>pokelar_location_archive_loot($pdo,$masterCtx,$lootId,$master->master()['revision'],'delete',[]),'COLLECTED_LOOT');
+    // Signed current map URL cannot be used after the associated ACL changes,
+    // or for a different player. No original file is needed to test rejection.
+    require_once __DIR__.'/../public/api/locations/live_http.php';
+    $cfg=['SESSION_SECRET'=>str_repeat('fixture-secret',4)];
+    $playerCtx=['role'=>'trainer','campaignId'=>'master','trainerId'=>'97001'];
+    $dto=pokelar_location_player_read($pdo,$cfg,$playerCtx,$player);
+    $token=basename($dto['map']['imageUrl']);
+    loc_check(strlen($token)===64&&!str_contains(json_encode($dto),'r03-fixture.png'),'opaque protected URL');
+    $refuse(fn()=>pokelar_location_player_read($pdo,$cfg,['role'=>'trainer','campaignId'=>'master','trainerId'=>'97004'],$peer,$token),'MAP_NOT_AVAILABLE');
+    $change(['type'=>'visibility','kind'=>'area','id'=>$area['id'],'viewerId'=>97001,'visibility'=>'hidden']);
+    $refuse(fn()=>pokelar_location_player_read($pdo,$cfg,$playerCtx,$player,$token),'MAP_NOT_AVAILABLE');
+    echo "PASS R03 L5/L6 free/request/locked, idempotency, five commands, remote recall, bidirectional access, visible loot, competing approvals, collected history and protected media version\n";
     $pdo->rollBack();
 }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
 loc_check(loc_legacy($pdo)===$before,'Constraint tests rolled back all fixture writes');

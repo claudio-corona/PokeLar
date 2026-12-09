@@ -21,25 +21,26 @@ function CurrentImage({client,scene,onPoint,busy}:{client:BoundCampaignClient;sc
  for(const p of scene.pois)if(p.x!=null&&p.y!=null)markers.push({key:'poi'+p.id,point:{x:p.x,y:p.y},label:p.name,kind:'poi',onSelect:()=>setDetail({key:'poi'+p.id,label:p.name,description:p.description})});
  for(const p of scene.links)if(p.x!=null&&p.y!=null)markers.push({key:'link'+p.id,point:{x:p.x,y:p.y},label:p.name,kind:'link',onSelect:()=>setDetail({key:'link'+p.id,label:p.name})});
  const detailAllowed=detail&&markers.some(m=>m.key===detail.key&&m.label===detail.label);
+ const currentDescription=detail?.key.startsWith('poi')?scene.pois.find(p=>'poi'+p.id===detail.key)?.description:null;
  // Never reuse a previous scene image under a new authorized path.
- return <>{map&&image?.path===path&&current?.mapId===map.id?<div className="h-[min(60dvh,520px)] min-h-[300px]"><LocationMapViewport mapKey={String(map.id)} imageUrl={image.url} imageSize={{width:map.width,height:map.height}} markers={markers} center={markers.find(m=>m.kind==='self')?.point} onPoint={busy?undefined:onPoint}/></div>:map?<p className="text-xs">{error||'Caricamento planimetria autorizzata…'}</p>:<p className="text-xs">Nessuna planimetria disponibile.</p>}{detailAllowed&&<p className="text-xs">{detail.label}{detail.description?' · '+detail.description:''}</p>}</>;
+ return <>{map&&image?.path===path&&current?.mapId===map.id?<div className="h-[min(60dvh,520px)] min-h-[300px]"><LocationMapViewport mapKey={String(map.id)} imageUrl={image.url} imageSize={{width:map.width,height:map.height}} markers={markers} center={markers.find(m=>m.kind==='self')?.point} onPoint={busy?undefined:onPoint}/></div>:map?<p className="text-xs">{error||'Caricamento planimetria autorizzata…'}</p>:<p className="text-xs">Nessuna planimetria disponibile.</p>}{detailAllowed&&<p className="text-xs">{detail.label}{currentDescription?' · '+currentDescription:''}</p>}</>;
 }
 export function PlayerLocationWorkspace({client}:{client:BoundCampaignClient}){
- const [scene,setScene]=useState<PlayerScene|null>(null),[stale,setStale]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[goto,setGoto]=useState<{id:number;revision:number;version:string}|null>(null),[retry,setRetry]=useState<LocationAction|null>(null);
+ const [scene,setScene]=useState<PlayerScene|null>(null),[stale,setStale]=useState(true),[busy,setBusy]=useState(false),[refreshing,setRefreshing]=useState(false),[error,setError]=useState(''),[actionError,setActionError]=useState(''),[notice,setNotice]=useState(''),[goto,setGoto]=useState<{id:number;revision:number;version:string}|null>(null),[retry,setRetry]=useState<LocationAction|null>(null);
  const active=useRef(false),working=useRef(false),requestRef=useRef<LocationAction|null>(null);
  const load=async()=>{try{const next=await client.scoped<PlayerScene>('/api/locations/me');if(active.current){setScene(next);setStale(false);setError('');}}catch(e){if(active.current){setStale(true);setError(String(e));if(e instanceof CampaignSessionError&&[401,403,404,409].includes(e.status)){setScene(null);setGoto(null);setRetry(null);requestRef.current=null;}}}};
- const refresh=async()=>{if(working.current)return;working.current=true;try{await load();}finally{working.current=false;}};
+ const refresh=async()=>{if(working.current)return;working.current=true;setRefreshing(true);try{await load();}finally{working.current=false;if(active.current)setRefreshing(false);}};
  useEffect(()=>{active.current=true;void refresh();const t=window.setInterval(()=>{if(document.visibilityState==='visible')void refresh();},3000);const focus=()=>void refresh();window.addEventListener('focus',focus);return()=>{active.current=false;window.clearInterval(t);window.removeEventListener('focus',focus);};},[client]);
  const send=async(a:LocationAction)=>{
    if(working.current||!scene||stale)return;
    if(requestRef.current&&requestRef.current.requestKey!==a.requestKey)return;
-   working.current=true;requestRef.current=a;setBusy(true);setRetry(null);setNotice('');setError('');
+   working.current=true;requestRef.current=a;setBusy(true);setRetry(null);setNotice('');setActionError('');
    try{const receipt=await client.scoped<ActionReceipt>('/api/locations/actions','POST',a);if(active.current){setNotice(requestText[receipt.status]);setGoto(null);}requestRef.current=null;}
-   catch(e){if(active.current){setError(String(e));if(e instanceof CampaignSessionError&&e.status>=400&&e.status<500){requestRef.current=null;setRetry(null);}else setRetry(a);}}
+   catch(e){if(active.current){setActionError(String(e));if(e instanceof CampaignSessionError&&e.status>=400&&e.status<500){requestRef.current=null;setRetry(null);}else setRetry(a);}}
    finally{await load();working.current=false;if(active.current)setBusy(false);}
  };
- const allowed=!!scene?.current&&!stale&&!busy&&!retry&&!scene.suspended&&scene.movementMode!=='locked';
- const lootAllowed=!!scene?.current&&!stale&&!busy&&!retry&&!scene.suspended;
+ const allowed=!!scene?.current&&!stale&&!busy&&!refreshing&&!retry&&!scene.suspended&&scene.movementMode!=='locked';
+ const lootAllowed=!!scene?.current&&!stale&&!busy&&!refreshing&&!retry&&!scene.suspended;
  const selected=goto&&goto.version===scene?.version?goto:null;
  const target=(p:Point)=>{if(!allowed||!scene?.map||!scene.current)return;
    if(goto&&!selected)return;
@@ -50,9 +51,9 @@ export function PlayerLocationWorkspace({client}:{client:BoundCampaignClient}){
  const command=(p:SquadPresence,c:Exclude<PokemonCommand,'goto'>)=>{if(!allowed||p.positionRevision===null)return;setGoto(null);void send({requestKey:crypto.randomUUID(),type:'pokemon_command',pokemonId:p.pokemonId,command:c,expectedPositionRevision:p.positionRevision});};
  return <section className="silph-container space-y-3" aria-label="Luoghi giocatore">
    <div className="flex items-center justify-between gap-2"><h3 className="silph-titolo-container">Luoghi · {scene?.location?.name??'Posizione non disponibile'}</h3><button className={silphSecondary} disabled={busy} onClick={()=>void refresh()}>Aggiorna</button></div>
-   {error&&<p role="alert" className="text-xs text-amber-200">{error}</p>}{notice&&<p role="status" className="text-xs text-cyan-200">{notice}</p>}
+   {error&&<p role="alert" className="text-xs text-amber-200">{error}</p>}{actionError&&<p role="alert" className="text-xs text-amber-200">{actionError}</p>}{notice&&<p role="status" className="text-xs text-cyan-200">{notice}</p>}
    {stale&&<p className="text-xs text-amber-200">Dati non aggiornati · azioni sospese.</p>}
-   {retry&&<div className="text-xs space-y-2"><p>Esito non confermato. Ripeti la stessa richiesta senza generarne una nuova.</p><button className={silphAction} disabled={busy||stale} onClick={()=>void send(retry)}>Ripeti richiesta</button></div>}
+   {retry&&<div className="text-xs space-y-2"><p>Esito non confermato. Ripeti la stessa richiesta senza generarne una nuova.</p><button className={silphAction} disabled={busy||stale||refreshing} onClick={()=>void send(retry)}>Ripeti richiesta</button></div>}
    {scene&&<>
      <p className="text-xs font-mono">{scene.suspended?'Esplorazione sospesa durante il combattimento':modeText[scene.movementMode]}</p>
      {scene.location?.description&&<p className="text-sm whitespace-pre-wrap">{scene.location.description}</p>}
