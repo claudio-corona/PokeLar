@@ -2,6 +2,7 @@
 declare(strict_types=1);
 namespace Pokelar\Locations;
 require_once __DIR__.'/archive.php';
+require_once __DIR__.'/../campaign_entities.php';
 require_once __DIR__.'/DiscoveryRules.php';
 require_once __DIR__.'/SceneProjection.php';
 require_once __DIR__.'/MapRedaction.php';
@@ -227,13 +228,15 @@ final class Runtime {
         }
         foreach($this->rows('SELECT * FROM location_pois WHERE campaign_id=? AND location_id=? AND (map_id IS NULL OR map_id <=> ?)',[$this->scope,$l['id'],$mapId]) as $p)if($this->flag('poi',$p,$viewer)){
             $x=$p['x']===null?null:(float)$p['x'];$y=$p['y']===null?null:(float)$p['y'];if($x!==null&&!$allowedPoint(['x'=>$x,'y'=>$y]))continue;
-            $out['pois'][]=['id'=>(int)$p['id'],'name'=>$p['name'],'description'=>$p['description'],'stateLabel'=>$p['state_label'],'x'=>$x,'y'=>$y,'actions'=>[]];
+            $entity=\pokelar_entity_for_poi($this->pdo,$this->scope,(int)$p['id']);
+            $summary=$entity?\pokelar_entity_public_state($entity):null;
+            $out['pois'][]=['id'=>(int)$p['id'],'name'=>$p['name'],'description'=>$p['description'],'stateLabel'=>$summary?$summary['stateLabel']:$p['state_label'],'x'=>$x,'y'=>$y,'actions'=>[],...($summary?['entity'=>$summary]:[])];
         }
         foreach($this->rows('SELECT * FROM location_links WHERE campaign_id=? AND (from_location_id=? OR (is_bidirectional=1 AND to_location_id=?))',[$this->scope,$l['id'],$l['id']]) as $p)if($this->flag('link',$p,$viewer)){
             $side=(int)$p['from_location_id']===(int)$l['id']?'from':'to';
             if($p[$side.'_map_id']!==null&&(int)$p[$side.'_map_id']!==$mapId)continue;
             $x=$p[$side.'_x']===null?null:(float)$p[$side.'_x'];$y=$p[$side.'_y']===null?null:(float)$p[$side.'_y'];if($x!==null&&!$allowedPoint(['x'=>$x,'y'=>$y]))continue;
-            $out['links'][]=['id'=>(int)$p['id'],'name'=>$p['name'],'accessState'=>$p['access_state'],'x'=>$x,'y'=>$y];
+            $out['links'][]=['id'=>(int)$p['id'],'name'=>$p['name'],'accessState'=>\pokelar_entity_link_access($this->pdo,$this->scope,$p),'x'=>$x,'y'=>$y];
         }
         // Loot without POI retains legacy room-level visibility; associated loot
         // is visible only with its authorized POI, never via an item ID alone.
@@ -534,7 +537,7 @@ final class Runtime {
             if(!in_array($p['linkId'],array_column($scene['links'],'id'),true))throw new ApiProblem(403,'ACTION_DENIED');
             $link=$this->row('location_links',$p['linkId']);
             $side=(int)$link['from_location_id']===(int)$owner['location_id']?'from':'to';$other=$side==='from'?'to':'from';
-            if($link['access_state']!=='available'||$side==='to'&&!$link['is_bidirectional']||$link['controller_poi_id']!==null)throw new ApiProblem(409,'LINK_BLOCKED');
+            if(\pokelar_entity_link_access($this->pdo,$this->scope,$link)!=='available'||$side==='to'&&!$link['is_bidirectional'])throw new ApiProblem(409,'LINK_BLOCKED');
             if($link[$side.'_map_id']!==null&&(int)$link[$side.'_map_id']!==(int)$owner['map_id'])throw new ApiProblem(403,'ACTION_DENIED');
             $dest=$this->checkedPosition(['locationId'=>(int)$link[$other.'_location_id'],'mapId'=>$link[$other.'_map_id']===null?null:(int)$link[$other.'_map_id'],'x'=>$link[$other.'_x']===null?null:(float)$link[$other.'_x'],'y'=>$link[$other.'_y']===null?null:(float)$link[$other.'_y']]);
             $room=$this->row('locations',$dest['locationId']);

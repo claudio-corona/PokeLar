@@ -52,6 +52,7 @@ final class LocationArchiveRepository {
                 if($kind==='poi'){
                     $this->requireRef('archive_documents',$row['archive_document_id']);if($row['item_id']!==null&&!$this->db->rows("SELECT id FROM items WHERE id=? AND ((scope_kind='official' AND campaign_id IS NULL AND scope_namespace='G' AND is_custom=0) OR (scope_kind='campaign' AND campaign_id=? AND scope_namespace=? AND is_custom=1))",[$row['item_id'],$this->scope,'C:'.$this->scope]))throw new ApiProblem(409,'INVALID_REFERENCE');
                     if($old&&(int)$old['location_id']!==$row['location_id']&&$this->referenced('location_loot','poi_id',$id))throw new ApiProblem(409,'LOOT_REFERENCED');
+                    if($old&&(int)$old['location_id']!==$row['location_id']&&$this->referenced('location_links','controller_poi_id',$id))throw new ApiProblem(409,'ENTITY_CONTRACT_REQUIRED');
                 }break;
             case 'link':if($old&&$old['controller_poi_id']!==null)throw new ApiProblem(409,'ENTITY_CONTRACT_REQUIRED');foreach(['from','to'] as $s)$this->mapContext($row[$s.'_location_id'],$row[$s.'_map_id'],$parents);break;
         }return $row;

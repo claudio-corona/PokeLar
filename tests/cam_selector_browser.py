@@ -52,6 +52,10 @@ with contextlib.ExitStack() as stack,sync_playwright() as pw:
                 assert r.method=='GET' and r.headers.get('authorization')=='Bearer fixture-signed'
                 assert r.headers.get('x-pokelar-campaign')==A['campaignId'] and r.headers.get('x-pokelar-context-revision')=='0:0:0'
                 payload={'ok':True,'equipped':False,'maps':[]}
+            elif url.endswith('/api/trainers/me/device'):
+                assert r.method=='GET' and r.headers.get('authorization')=='Bearer fixture-signed'
+                assert r.headers.get('x-pokelar-campaign')==A['campaignId'] and r.headers.get('x-pokelar-context-revision')=='0:0:0'
+                payload={'ok':True,'ready':False,'batteryPercent':None,'accessLevel':None}
             elif url.endswith('/api/trainers/me'):
                 assert r.method=='GET' and r.headers.get('authorization')=='Bearer fixture-signed'
                 assert r.headers.get('x-pokelar-campaign')==A['campaignId'] and r.headers.get('x-pokelar-context-revision')=='0:0:0'
