@@ -236,6 +236,7 @@ def run(tmp,stack):
         sp.run([php,str(ROOT/'tests/as_sessions_db.php'),str(sock),db],env=env,check=True)
         sp.run([php,str(ROOT/'tests/as_collaboration_db.php'),str(sock),db],env=env,check=True)
         sp.run([php,str(ROOT/'tests/as_scene_support_db.php'),str(sock),db],env=env,check=True)
+        sp.run([php,str(ROOT/'tests/as_budget_api_db.php'),str(sock),db],env=env,check=True)
         sp.run([php,str(ROOT/'tests/as_control_db.php'),str(sock),db],env=env,check=True)
 
 if __name__=='__main__':

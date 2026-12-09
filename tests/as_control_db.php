@@ -6,6 +6,7 @@ if(!in_array($db,['pokelar_cam_fresh','pokelar_cam_restore'],true))exit(2);
 $pdo=new PDO('mysql:unix_socket='.$argv[1].';dbname='.$db.';charset=utf8mb4','root','',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
 if((int)$pdo->query('SELECT @@skip_networking')->fetchColumn()!==1)exit(2);
 require_once __DIR__.'/../public/api/bootstrap.php';
+require_once __DIR__.'/../public/api/schema_migrator.php';
 require_once __DIR__.'/../public/api/db_ops.php';
 require_once __DIR__.'/../public/api/campaign_activity_sessions.php';
 require_once __DIR__.'/../public/api/campaign_device.php';
