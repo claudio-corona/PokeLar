@@ -493,6 +493,24 @@ try{
     $pdo->exec("UPDATE trainer_pokemon SET hp_current=4 WHERE id=97012");
     unset($lineup['pursuitMarks'][97012]);
     echo "PASS R03 scoped Synchronize, Neutralizing Gas, Fury and interrupted recall\n";
+    // Periodic conditions and regeneration use the same scoped HP path.
+    $lineup['round']=2;
+    $lineup['combatEffects'][$key]['v6Regeneration']=['ingrain'=>true];
+    $lineup['abilitySelections'][97012]=['ability'=>['nameEn'=>'Pressure']];
+    pokelar_battle_edit_condition($pdo,$lineup,$lineup['participants'][$key],['condition'=>'poison'],'Master',null,false,'master');
+    $pdo->exec("UPDATE trainer_pokemon SET hp_current=4 WHERE id=97012");
+    $startHp=pokelar_battle_card($pdo,$lineup,97012,'master')['hpCurrent'];
+    $effects=pokelar_battle_end_round_effects($pdo,$lineup,null,'master');
+    $afterHp=pokelar_battle_card($pdo,$lineup,97012,'master')['hpCurrent'];
+    loc_check($startHp>=3&&$afterHp===$startHp-1&&($lineup['conditions'][$key]['poison']['elapsed']??null)===1,'periodic poison and Ingrain healing');
+    loc_check(count($effects)>=2&&$pos('pokemon',97012)===$beforePos,'periodic effects journal and presence preserved');
+    unset($lineup['combatEffects'][$key]['v6Regeneration']);
+    pokelar_battle_edit_condition($pdo,$lineup,$lineup['participants'][$key],['condition'=>'poison','remove'=>true],'Master',null,false,'master');
+    pokelar_battle_edit_condition($pdo,$lineup,$lineup['participants'][$key],['condition'=>'freeze'],'Master',null,false,'master');
+    pokelar_battle_ice_break($pdo,$lineup,$lineup['participants'][$key],['damage'=>5],'master');
+    loc_check(!isset($lineup['conditions'][$key]['freeze']),'scoped ice break clears freeze');
+    echo "PASS R03 scoped round poison, regeneration, ice break and physical presence\n";
+
 
 
 

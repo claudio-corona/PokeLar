@@ -377,31 +377,31 @@ function pokelar_battle_field_cleanup(PDO $pdo, array &$state,?string $scope=nul
     unset($member);
 }
 
-function pokelar_battle_field_heal(PDO $pdo, array &$state, array $member, int $amount): array
+function pokelar_battle_field_heal(PDO $pdo, array &$state, array $member, int $amount,?string $scope=null): array
 {
-    $card=pokelar_battle_card($pdo,$state,$member['pokemonId']) ?? [];
+    $card=pokelar_battle_card($pdo,$state,$member['pokemonId'],$scope) ?? [];
     $missing=max(0,($card['hpMax'] ?? 0)-($card['hpCurrent'] ?? 0));
     $normal=$missing-min($missing,$state['combatEffects'][$member['key']]['lethalHp'] ?? 0);
-    $amount=($card['hpCurrent'] ?? 0)<=0 ? 0 : min($amount,$normal,pokelar_battle_hp_room($pdo,$state,$member,$card),max(0,3-($state['healing'][$member['key']] ?? 0)));
-    $applied=pokelar_battle_apply_hp($pdo,$member['pokemonId'],$amount,$state);
+    $amount=($card['hpCurrent'] ?? 0)<=0 ? 0 : min($amount,$normal,pokelar_battle_hp_room($pdo,$state,$member,$card,$scope),max(0,3-($state['healing'][$member['key']] ?? 0)));
+    $applied=pokelar_battle_apply_hp($pdo,$member['pokemonId'],$amount,$state,true,false,false,0,null,$scope);
     $state['healing'][$member['key']]=($state['healing'][$member['key']] ?? 0)+max(0,$applied['delta']);
     return $applied;
 }
 
-function pokelar_battle_field_tick(PDO $pdo, array &$state, ?callable $roller=null): array
+function pokelar_battle_field_tick(PDO $pdo, array &$state, ?callable $roller=null,?string $scope=null): array
 {
-    pokelar_battle_field_cleanup($pdo,$state);$results=[];
+    pokelar_battle_field_cleanup($pdo,$state,$scope);$results=[];
     foreach (pokelar_battle_field_records($state) as $key=>$record) {
         $rule=$record['fieldRule'];$effect=$rule['effect'] ?? $rule['kind'];
         if ($effect==='terrain' && ($rule['terrain'] ?? '')==='grass' && !empty($record['healingActive']) && ($record['lastTickRound'] ?? null)!==$state['round']) {
             $state['effects'][$key]['lastTickRound']=$state['round'];
-            foreach ($state['participants'] as $member) if (!empty($member['active']) && !empty($member['pokemonId']) && $member['team']===$record['team']) $results[]=['name'=>$record['name'],'key'=>$member['key'],'healing'=>pokelar_battle_field_heal($pdo,$state,$member,1)];
+            foreach ($state['participants'] as $member) if (!empty($member['active']) && !empty($member['pokemonId']) && $member['team']===$record['team']) $results[]=['name'=>$record['name'],'key'=>$member['key'],'healing'=>pokelar_battle_field_heal($pdo,$state,$member,1,$scope)];
         }
         if (!in_array($effect,['periodicDamage','leechSeed'],true) || ($record['lastTickRound'] ?? null)===$state['round']) continue;
         $state['effects'][$key]['lastTickRound']=$state['round'];
         foreach ($state['participants'] as $member) {
             if (empty($member['active']) || empty($member['pokemonId']) || $effect==='leechSeed' && ($record['targetPokemonId'] ?? null)!==$member['pokemonId']) continue;
-            $card=pokelar_battle_card($pdo,$state,$member['pokemonId']);
+            $card=pokelar_battle_card($pdo,$state,$member['pokemonId'],$scope);
             if (($card['hpCurrent'] ?? 0)<=0 || !empty($rule['groundImmuneExempt']) && pokelar_battle_ground_immune($card) ||
                 pokelar_battle_has_ability($card,'magic-guard','magicscudo')) continue;
             $move=['type'=>$rule['damageType'],'category'=>'special'];$immunity=null;
@@ -410,22 +410,22 @@ function pokelar_battle_field_tick(PDO $pdo, array &$state, ?callable $roller=nu
             $roll=$roller ? $roller($rule['damageDice']) : pokelar_battle_roll(['mode'=>'digital','pool'=>$rule['damageDice'],'formula'=>$record['name']]);
             $successes=is_array($roll) ? ($roll['successes'] ?? count(array_filter($roll,static fn($v)=>$v>=4))) : $roll;
             $damage=max(0,(int)$successes+$modifier);
-            $impact=pokelar_battle_apply_hp($pdo,$member['pokemonId'],-$damage,$state);
+            $impact=pokelar_battle_apply_hp($pdo,$member['pokemonId'],-$damage,$state,true,false,false,0,null,$scope);
             $result=['name'=>$record['name'],'key'=>$member['key'],'applied'=>$impact,'roll'=>$roll];
             if ($effect==='leechSeed') foreach ($state['participants'] as $source) {
                 if (empty($source['active']) || ($source['pokemonId'] ?? null)!==$record['sourcePokemonId']) continue;
-                $sourceCard=pokelar_battle_card($pdo,$state,$source['pokemonId']);
+                $sourceCard=pokelar_battle_card($pdo,$state,$source['pokemonId'],$scope);
                 if (($sourceCard['hpCurrent'] ?? 0)<=0) break;
                 $actual=max(0,-$impact['delta']);
-                $ooze=pokelar_battle_liquid_ooze($pdo,$state,$source,$card,['mechanicsProfile'=>['mechanics'=>[$rule]]],$actual);
+                $ooze=pokelar_battle_liquid_ooze($pdo,$state,$source,$card,['mechanicsProfile'=>['mechanics'=>[$rule]]],$actual,$scope);
                 if ($ooze!==null) $result['liquidOoze']=$ooze;
-                else $result['healing']=pokelar_battle_field_heal($pdo,$state,$source,$actual);
+                else $result['healing']=pokelar_battle_field_heal($pdo,$state,$source,$actual,$scope);
                 break;
             }
             $results[]=$result;
         }
     }
-    pokelar_battle_field_cleanup($pdo,$state);
+    pokelar_battle_field_cleanup($pdo,$state,$scope);
     return $results;
 }
 

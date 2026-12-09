@@ -100,12 +100,12 @@ function pokelar_battle_v6_prepare(PDO $pdo, array $state, array $source, array 
     return $move;
 }
 
-function pokelar_battle_v6_heal(PDO $pdo, array &$state, array $member, int $amount, bool $complete=false, bool $revive=false): array
+function pokelar_battle_v6_heal(PDO $pdo, array &$state, array $member, int $amount, bool $complete=false, bool $revive=false,?string $scope=null): array
 {
-    if (!$complete && !$revive) return pokelar_battle_field_heal($pdo,$state,$member,$amount);
-    $card=pokelar_battle_card($pdo,$state,$member['pokemonId']);
+    if (!$complete && !$revive) return pokelar_battle_field_heal($pdo,$state,$member,$amount,$scope);
+    $card=pokelar_battle_card($pdo,$state,$member['pokemonId'],$scope);
     if (!$card || (!$revive && $card['hpCurrent']<=0)) return [];
-    $applied=pokelar_battle_apply_hp($pdo,$member['pokemonId'],min($amount,pokelar_battle_hp_room($pdo,$state,$member,$card)),$state);
+    $applied=pokelar_battle_apply_hp($pdo,$member['pokemonId'],min($amount,pokelar_battle_hp_room($pdo,$state,$member,$card,$scope)),$state,true,false,false,0,null,$scope);
     if ($applied['delta']>0) $state['healing'][$member['key']]=max(3,$state['healing'][$member['key']] ?? 0);
     return $applied;
 }
@@ -283,7 +283,7 @@ function pokelar_battle_v6_secret_power(PDO $pdo,array &$state,array $pending,ar
     }
 }
 
-function pokelar_battle_v6_round(PDO $pdo,array &$state,?callable $roller=null): array
+function pokelar_battle_v6_round(PDO $pdo,array &$state,?callable $roller=null,?string $scope=null): array
 {
     $journal=[];
     foreach ($state['participants'] as $key=>$member) {
@@ -293,7 +293,7 @@ function pokelar_battle_v6_round(PDO $pdo,array &$state,?callable $roller=null):
             $state['combatEffects'][$key]['v6RegenerationTick']=$state['round'];
             foreach ($state['combatEffects'][$key]['v6Regeneration'] as $slug=>$active) {
                 $journal[]=['key'=>$key,'name'=>$slug==='ingrain' ? 'Radicamento' : 'Acquanello',
-                    'healing'=>pokelar_battle_v6_heal($pdo,$state,$member,1)];
+                    'healing'=>pokelar_battle_v6_heal($pdo,$state,$member,1,false,false,$scope)];
             }
         }
     }
@@ -303,23 +303,23 @@ function pokelar_battle_v6_round(PDO $pdo,array &$state,?callable $roller=null):
         $state['effects'][$id]['lastTickRound']=$state['round'];
         $member=$state['participants'][$record['protectedKey']] ?? [];
         if (empty($member['active'])) continue;
-        $card=pokelar_battle_card($pdo,$state,$member['pokemonId']) ?? [];
+        $card=pokelar_battle_card($pdo,$state,$member['pokemonId'],$scope) ?? [];
         if (($card['hpCurrent'] ?? 0)<=0 || pokelar_battle_has_ability($card,'magic-guard','magicscudo')) continue;
         $immunity=null;
         $effect=$tick['type']==='' ? 0 : pokelar_battle_attack_effect(['type'=>$tick['type'],'category'=>'Speciale'],$card,[],$immunity);
         if ($effect===null) continue;
         $roll=$roller ? $roller($tick['dice']) : pokelar_battle_roll(['mode'=>'digital','pool'=>$tick['dice'],'formula'=>$record['name']]);
         $successes=is_array($roll) ? ($roll['successes'] ?? count(array_filter($roll,static fn($face)=>$face>=4))) : $roll;
-        $impact=pokelar_battle_apply_hp($pdo,$member['pokemonId'],-max(0,$successes+$effect),$state);
+        $impact=pokelar_battle_apply_hp($pdo,$member['pokemonId'],-max(0,$successes+$effect),$state,true,false,false,0,null,$scope);
         $result=['name'=>$record['name'],'key'=>$member['key'],'roll'=>$roll,'applied'=>$impact];
         $source=$state['participants'][$tick['source']] ?? [];
-        if ($tick['drain'] && !empty($source['active'])) $result['healing']=pokelar_battle_v6_heal($pdo,$state,$source,max(0,-$impact['delta']));
+        if ($tick['drain'] && !empty($source['active'])) $result['healing']=pokelar_battle_v6_heal($pdo,$state,$source,max(0,-$impact['delta']),false,false,$scope);
         $journal[]=$result;
     }
     return $journal;
 }
 
-function pokelar_battle_v6_wishes(PDO $pdo,array &$state): array
+function pokelar_battle_v6_wishes(PDO $pdo,array &$state,?string $scope=null): array
 {
     $journal=[];
     foreach ($state['v6Wishes'] ?? [] as $id=>$wish) {
@@ -327,7 +327,7 @@ function pokelar_battle_v6_wishes(PDO $pdo,array &$state): array
         unset($state['v6Wishes'][$id]);
         $target=$state['participants'][$wish['target']] ?? [];
         if (!empty($target['active'])) $journal[]=['name'=>'Desiderio','key'=>$target['key'],
-            'healing'=>pokelar_battle_v6_heal($pdo,$state,$target,3)];
+            'healing'=>pokelar_battle_v6_heal($pdo,$state,$target,3,false,false,$scope)];
     }
     return $journal;
 }

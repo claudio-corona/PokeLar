@@ -171,12 +171,12 @@ function pokelar_battle_remove_condition(PDO $pdo, array &$state, array $partici
     pokelar_battle_apply_status($pdo,$state,$participant['key'],$pokemon,implode(', ',$labels),[],$scope);
 }
 
-function pokelar_battle_round_confusion(PDO $pdo, array &$state): array
+function pokelar_battle_round_confusion(PDO $pdo, array &$state,?string $scope=null): array
 {
     $entries = [];
     foreach ($state['participants'] as $participant) {
         if (empty($participant['active']) || empty($participant['pokemonId'])) continue;
-        $pokemon = pokelar_battle_card($pdo,$state,$participant['pokemonId']);
+        $pokemon = pokelar_battle_card($pdo,$state,$participant['pokemonId'],$scope);
         $penalty = $pokemon ? pokelar_battle_confusion_penalty($state,$participant['key'],$pokemon) : 0;
         if (!$penalty || $pokemon['hpCurrent'] <= 0) continue;
         $roll = pokelar_battle_roll(['mode'=>'digital','pool'=>(int)($pokemon['stats']['ins'] ?? 0),'difficulty'=>2]);
@@ -187,9 +187,9 @@ function pokelar_battle_round_confusion(PDO $pdo, array &$state): array
     return $entries;
 }
 
-function pokelar_battle_ice_break(PDO $pdo, array &$state, array $participant, array $body): array
+function pokelar_battle_ice_break(PDO $pdo, array &$state, array $participant, array $body,?string $scope=null): array
 {
-    $pokemon = pokelar_battle_card($pdo,$state,$participant['pokemonId']);
+    $pokemon = $scope!==null?pokelar_battle_scoped_condition_card($pdo,$state,$participant['key'],$scope):pokelar_battle_card($pdo,$state,$participant['pokemonId']);
     if (!$pokemon || !in_array('freeze',array_map('pokelar_battle_status_key',pokelar_battle_statuses($pokemon['statusCondition'])),true)) {
         throw new DomainException('Il Pokémon non è congelato.');
     }
@@ -203,7 +203,7 @@ function pokelar_battle_ice_break(PDO $pdo, array &$state, array $participant, a
     $damage = pokelar_battle_int($body['damage'] ?? 0,0,100);
     $hp = $effective > 0 ? 0 : max(0,$hp-$damage);
     $state['conditions'][$key]['freeze'] = array_replace($ice,['iceHp'=>$hp,'lastAttempt'=>$state['round']]);
-    if ($hp === 0) pokelar_battle_remove_condition($pdo,$state,$participant,$pokemon,'freeze');
+    if ($hp === 0) pokelar_battle_remove_condition($pdo,$state,$participant,$pokemon,'freeze',$scope);
     return ['label'=>$hp ? "Blocco di ghiaccio · $hp PS" : 'Blocco di ghiaccio spezzato'];
 }
 

@@ -1389,9 +1389,9 @@ function pokelar_battle_execute_command(PDO $pdo,array &$row,array &$state,array
                 $state['round']++;
                 pokelar_battle_apply_zone_boundary($state);
                 unset($state['v6Actions']);
-                $entry['details']['roundEffects']=[...$entry['details']['roundEffects'],...pokelar_battle_v6_wishes($pdo,$state),...pokelar_battle_catalog_start_round($pdo,$state),...pokelar_battle_closeout_start_round($pdo,$state)];
+                $entry['details']['roundEffects']=[...$entry['details']['roundEffects'],...pokelar_battle_v6_wishes($pdo,$state,$scope),...pokelar_battle_catalog_start_round($pdo,$state),...pokelar_battle_closeout_start_round($pdo,$state)];
                 pokelar_battle_round_ability_order($pdo,$state);
-                $entry['details']['effectMessages'] = [...($entry['details']['effectMessages'] ?? []),...pokelar_battle_round_confusion($pdo,$state),...pokelar_battle_extreme_weather_damage($pdo,$state)];
+                $entry['details']['effectMessages'] = [...($entry['details']['effectMessages'] ?? []),...pokelar_battle_round_confusion($pdo,$state,$scope),...pokelar_battle_extreme_weather_damage($pdo,$state)];
                 $state['turnSequence'] = 0;
                 $state['activeKey'] = pokelar_battle_turn_order($state['participants'],isset($state['effects']['trick-room']))[0] ?? null;
                 pokelar_battle_cover_turn($state,$state['activeKey']);
@@ -1414,7 +1414,7 @@ function pokelar_battle_execute_command(PDO $pdo,array &$row,array &$state,array
                 break;
             case 'ice_break':
                 if ($status !== 'active' || empty($participant['pokemonId']) || $state['pending']) throw new DomainException('Tentativo non disponibile.');
-                $entry = pokelar_battle_ice_break($pdo,$state,$participant,$body);
+                $entry = pokelar_battle_ice_break($pdo,$state,$participant,$body,$scope);
                 break;
             case 'ability_choice':
                 if ($status !== 'active' || empty($participant['active']) || ($state['pending'] && ($body['ability'] ?? '') !== 'ripen')) {

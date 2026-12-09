@@ -931,8 +931,13 @@ function pokelar_battle_terrain_type(array $state): ?string
 
 function pokelar_battle_field_has_ability(PDO $pdo, array $state, string ...$abilities): bool
 {
+    return pokelar_battle_field_has_ability_in_scope($pdo,$state,null,...$abilities);
+}
+
+function pokelar_battle_field_has_ability_in_scope(PDO $pdo,array $state,?string $scope,string ...$abilities):bool
+{
     if (!empty($state['terrainSuppressed'])) return false;
-    foreach (pokelar_battle_roster_abilities($pdo,$state,$state['participants']) as $slugs) {
+    foreach (pokelar_battle_roster_abilities($pdo,$state,$state['participants'],$scope) as $slugs) {
         if (array_intersect($abilities,$slugs)) return true;
     }
     return false;

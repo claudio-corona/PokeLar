@@ -64,17 +64,17 @@ function pokelar_battle_apply_dance(PDO $pdo, array &$state, array $participant,
     unset($record['dance']);
 }
 
-function pokelar_battle_liquid_ooze(PDO $pdo, array &$state, array $source, array $target, array $rules, int $lost): ?array
+function pokelar_battle_liquid_ooze(PDO $pdo, array &$state, array $source, array $target, array $rules, int $lost,?string $scope=null): ?array
 {
     $seed=(bool)pokelar_battle_mechanics($rules,'leechSeed');
     if (!pokelar_battle_has_ability($target,'liquid-ooze','melma') || $lost < ($seed ? 1 : 2) || empty($source['pokemonId'])) return null;
     if (!$seed && !pokelar_battle_mechanics($rules,'drain') && !preg_match('/recupera.*metà del danno inflitto/u',(string) ($rules['effect_description'] ?? ''))) return null;
-    $attacker = pokelar_battle_card($pdo,$state,$source['pokemonId']) ?? [];
+    $attacker = pokelar_battle_card($pdo,$state,$source['pokemonId'],$scope) ?? [];
     if (pokelar_battle_breaks_effects($attacker)) return null;
     if (pokelar_battle_has_ability($attacker,'magic-guard','magicscudo','wonder-guard','magidifesa')) {
         return ['before'=>$attacker['hpCurrent'],'after'=>$attacker['hpCurrent'],'delta'=>0];
     }
-    return pokelar_battle_apply_hp($pdo,$source['pokemonId'],-($seed ? $lost : intdiv($lost,2)),$state);
+    return pokelar_battle_apply_hp($pdo,$source['pokemonId'],-($seed ? $lost : intdiv($lost,2)),$state,true,false,false,0,null,$scope);
 }
 
 function pokelar_battle_liquid_ooze_strength_sap(PDO $pdo, array &$state, array $source, array $victim): ?array

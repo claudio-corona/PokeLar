@@ -433,12 +433,20 @@ function pokelar_battle_apply_status(PDO $pdo, array &$state, string $key, array
 
 function pokelar_battle_end_round_effects(PDO $pdo, array &$state, ?callable $ongoingRoller = null,?string $scope=null): array
 {
+    // Preflight every ordinary active Pokemon before a tick can mutate
+    // persistent HP or conditions. Held and form domains remain gated.
+    if($scope!==null){
+        if(!$pdo->inTransaction())throw new LogicException('Scoped round requires context lock');
+        foreach($state['participants'] as $member)
+            if(!empty($member['active'])&&!empty($member['pokemonId']))
+                pokelar_battle_scoped_condition_card($pdo,$state,$member['key'],$scope);
+    }
     $results = [];
     pokelar_battle_timing_cleanup($pdo,$state,$scope);
-    $badDreams = pokelar_battle_field_has_ability($pdo,$state,'bad-dreams','sogniamari');
+    $badDreams = pokelar_battle_field_has_ability_in_scope($pdo,$state,$scope,'bad-dreams','sogniamari');
     foreach ($state['participants'] as $key => $participant) {
         if (empty($participant['active']) || empty($participant['pokemonId'])) continue;
-        $pokemon = pokelar_battle_card($pdo,$state,$participant['pokemonId']);
+        $pokemon = pokelar_battle_card($pdo,$state,$participant['pokemonId'],$scope);
         if (!$pokemon || $pokemon['hpCurrent'] <= 0) continue;
         $pokemon = pokelar_battle_combat_type($state,$key,$pokemon);
         $weather = pokelar_battle_weather($state,$pokemon);
@@ -506,21 +514,21 @@ function pokelar_battle_end_round_effects(PDO $pdo, array &$state, ?callable $on
         if ($cures) {
             $labels = array_filter(pokelar_battle_statuses($pokemon['statusCondition']),static fn(string $label): bool =>
                 !in_array(pokelar_battle_status_key($label),$cures,true));
-            pokelar_battle_apply_status($pdo,$state,$key,$pokemon,implode(', ',$labels));
+            pokelar_battle_apply_status($pdo,$state,$key,$pokemon,implode(', ',$labels),[],$scope);
         }
         if ($damage || $healing || $cures || $ongoingRoll) $results[] = [
             'key'=>$key, 'name'=>$participant['name'], 'effects'=>$damage,'healing'=>$healing,'cures'=>$cures,'ongoingRoll'=>$ongoingRoll['roll'] ?? null,
-            'applied'=>pokelar_battle_apply_hp($pdo,$participant['pokemonId'],(isset($damage['Ultimotocco']) ? 0 : $healing)-array_sum($damage),$state),
+            'applied'=>pokelar_battle_apply_hp($pdo,$participant['pokemonId'],(isset($damage['Ultimotocco']) ? 0 : $healing)-array_sum($damage),$state,true,false,false,0,null,$scope),
         ];
     }
     foreach ($state['participants'] as $key=>$participant) {
         if (empty($participant['active']) || empty($participant['pokemonId'])) continue;
-        $pokemon = pokelar_battle_card($pdo,$state,$participant['pokemonId']);
+        $pokemon = pokelar_battle_card($pdo,$state,$participant['pokemonId'],$scope);
         if (($pokemon['hpCurrent'] ?? 0) <= 0 || !pokelar_battle_has_ability($pokemon,'healer','curacuore')) continue;
         $options = [];
         foreach ($state['participants'] as $allyKey=>$ally) {
             if ($allyKey === $key || $ally['team'] !== $participant['team'] || empty($ally['active']) || empty($ally['pokemonId'])) continue;
-            $card = pokelar_battle_card($pdo,$state,$ally['pokemonId']);
+            $card = pokelar_battle_card($pdo,$state,$ally['pokemonId'],$scope);
             if (($card['hpCurrent'] ?? 0) <= 0) continue;
             foreach (pokelar_battle_statuses($card['statusCondition']) as $status) {
                 $kind = pokelar_battle_status_key($status);
@@ -533,7 +541,7 @@ function pokelar_battle_end_round_effects(PDO $pdo, array &$state, ?callable $on
             $state['combatEffects'][$key]['healerOptions'] = $options;
         }
     }
-    return [...$results,...pokelar_battle_field_tick($pdo,$state,$ongoingRoller),...pokelar_battle_v6_round($pdo,$state,$ongoingRoller)];
+    return [...$results,...pokelar_battle_field_tick($pdo,$state,$ongoingRoller,$scope),...pokelar_battle_v6_round($pdo,$state,$ongoingRoller,$scope)];
 }
 
 function pokelar_battle_recover_status(PDO $pdo, int $battleId, array &$state, ?array $participant, array $body): array
