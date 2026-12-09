@@ -251,6 +251,13 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
     }
     // R03 archive is available only in the existing authenticated private
     // CAM preview. No player endpoint or live deployment gate is enabled.
+    $historyMatch=[];
+    if($method==='GET'&&($route==='/locations/map-history'||preg_match('~^/locations/map-history/([1-9][0-9]{0,15})(?:/image/([a-f0-9]{64}))?$~D',$route,$historyMatch))){
+        try{$result=pokelar_cam_http_read($pdo,$claims,'read',fn($ctx)=>pokelar_location_history_read($pdo,$cfg,$ctx,new \Pokelar\Locations\Runtime($pdo,$ctx),isset($historyMatch[1])?(int)$historyMatch[1]:null,$historyMatch[2]??null));}
+        catch(\Pokelar\Locations\ApiProblem $e){pokelar_json($e->http,['ok'=>false,'code'=>$e->problem,'error'=>'Planimetria non disponibile.']);}
+        if(is_string($result)){header('Content-Type: image/png');header('X-Content-Type-Options: nosniff');header('Content-Length: '.strlen($result));echo $result;exit;}
+        pokelar_json(200,$result);
+    }
     $liveMatch=[];
     $playerImage=[];$resolveMatch=[];
     if(($route==='/locations/me'&&$method==='GET')||($route==='/locations/actions'&&$method==='POST')||($method==='GET'&&preg_match('~^/locations/me/image/([a-f0-9]{64})$~D',$route,$playerImage))||($method==='PATCH'&&preg_match('~^/admin/location-live/requests/([1-9][0-9]{0,15})$~D',$route,$resolveMatch))){

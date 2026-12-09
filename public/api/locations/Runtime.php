@@ -132,7 +132,7 @@ final class Runtime {
                 foreach($followers as $f){$this->subject('pokemon',(int)$f['id']);$this->battleGuard('pokemon',(int)$f['id'],$id);$plan[]=['pokemon',(int)$f['id'],$p,'follow',$f];}
             }
         }
-        foreach($plan as [$k,$id,$pos,$m,$r]){$old=$this->existing($k,$id);$this->put($k,$id,$pos,$m);if($k==='trainer'&&$r['trainer_type']==='PG')$this->discover($id,$pos,$old);}
+        foreach($plan as [$k,$id,$pos,$m,$r]){$old=$this->existing($k,$id);if($k==='trainer'&&$r['trainer_type']==='PG')$this->rememberMap($id,$old,$pos);$this->put($k,$id,$pos,$m);if($k==='trainer'&&$r['trainer_type']==='PG')$this->discover($id,$pos,$old);}
     }
     private function visibility(array $body):void{
         $kind=$body['kind']??'';[$table,$col,$default]=self::ACL[$kind]??throw new \InvalidArgumentException('INVALID_TARGET');
@@ -198,26 +198,10 @@ final class Runtime {
         $out['current']=$this->position($own)+['positionRevision'=>(int)$own['revision']];
         $out['location']=['id'=>(int)$l['id'],'name'=>$l['public_name']?:$l['name'],'description'=>$l['description']];
         $plan=null;$mapId=$own['map_id']===null?null:(int)$own['map_id'];
-        $locations=$this->indexed('locations');
         if($mapId!==null){
             $m=$this->row('location_maps',$mapId);
-            if($this->flag('map',$m,$viewer)&&$m['asset_id']!==null&&$m['width_px']!==null&&$m['height_px']!==null&&$this->compatible((int)$l['id'],(int)$m['location_id'],$locations)){
-                $coverage=$m['initial_visibility']==='full'?'full':'partial';
-                $areas=[];$mapped=[];
-                foreach($this->rows('SELECT * FROM location_map_areas WHERE campaign_id=? AND map_id=? ORDER BY id',[$this->scope,$mapId]) as $a){
-                    $room=$locations[$a['location_id']]??null;
-                    if(!$room||!$this->compatible((int)$room['id'],(int)$m['location_id'],$locations))throw new ApiProblem(409,'INVALID_MAP_CONTEXT');
-                    $visible=$this->flag('location',$room,$viewer)&&$this->flag('area',$a,$viewer);
-                    $polygon=Geometry::polygon(json_decode($a['polygon_json'],true,512,JSON_THROW_ON_ERROR));
-                    $areas[]=['polygon'=>$polygon,'visible'=>(bool)$visible];$mapped[(int)$a['location_id']]=true;
-
-                }
-                // A hidden descendant without geometry cannot safely be masked
-                // on a full image. Use only explicit visible polygons instead.
-                foreach($locations as $rid=>$room)if($this->compatible((int)$rid,(int)$m['location_id'],$locations)&&!$this->flag('location',$room,$viewer)&&!isset($mapped[$rid]))$coverage='partial';
-                $plan=['assetId'=>(int)$m['asset_id'],'width'=>(int)$m['width_px'],'height'=>(int)$m['height_px'],'coverage'=>$coverage,'areas'=>$areas];
-                $out['map']=['id'=>$mapId,'name'=>$m['name'],'width'=>$plan['width'],'height'=>$plan['height']];
-            }
+            if($this->compatible((int)$l['id'],(int)$m['location_id'],$this->indexed('locations')))$plan=$this->mapPlan($viewer,$m);
+            if($plan)$out['map']=['id'=>$mapId,'name'=>$m['name'],'width'=>$plan['width'],'height'=>$plan['height']];
         }
         if($plan===null){$out['current']['mapId']=null;$out['current']['x']=null;$out['current']['y']=null;}
         // No remote live markers, even on a known shared floor. Hidden
@@ -287,6 +271,49 @@ final class Runtime {
         $battle=(int)$created['id'];
         foreach($plan as $entry)\pokelar_cam_battle_service($this->pdo,$this->ctx,$actor,'POST','/battle/'.$battle,['action'=>'add','requestId'=>bin2hex(random_bytes(16))]+$entry);
         $this->bump();return ['ok'=>true,'battleId'=>$battle,'status'=>'draft'];
+    }
+    // A single mask policy for current and previously visited maps. A known
+    // map is not permission to read hidden rooms or live presences remotely.
+    private function mapPlan(int $viewer,array $m):?array{
+        if(!$this->flag('map',$m,$viewer)||$m['asset_id']===null||$m['width_px']===null||$m['height_px']===null)return null;
+        $locations=$this->indexed('locations');$owner=$locations[$m['location_id']]??null;
+        if(!$owner)return null;
+        $coverage=$m['initial_visibility']==='full'&&$this->flag('location',$owner,$viewer)?'full':'partial';
+        $areas=[];$mapped=[];
+        foreach($this->rows('SELECT * FROM location_map_areas WHERE campaign_id=? AND map_id=? ORDER BY id',[$this->scope,$m['id']]) as $a){
+            $room=$locations[$a['location_id']]??null;
+            if(!$room||!$this->compatible((int)$room['id'],(int)$m['location_id'],$locations))throw new ApiProblem(409,'INVALID_MAP_CONTEXT');
+            $visible=$this->flag('location',$room,$viewer)&&$this->flag('area',$a,$viewer);
+            $areas[]=['polygon'=>Geometry::polygon(json_decode($a['polygon_json'],true,512,JSON_THROW_ON_ERROR)),'visible'=>$visible];$mapped[(int)$a['location_id']]=true;
+        }
+        foreach($locations as $rid=>$room)if($this->compatible((int)$rid,(int)$m['location_id'],$locations)&&!$this->flag('location',$room,$viewer)&&!isset($mapped[$rid]))$coverage='partial';
+        return ['assetId'=>(int)$m['asset_id'],'width'=>(int)$m['width_px'],'height'=>(int)$m['height_px'],'coverage'=>$coverage,'areas'=>$areas];
+    }
+    private function meaningfulMap(?array $plan):bool{
+        return $plan!==null&&($plan['coverage']==='full'||in_array(true,array_column($plan['areas'],'visible'),true));
+    }
+    private function rememberMap(int $viewer,?array $before,array $after):void{
+        if(!$before||$before['map_id']===null||$before['location_id']===null||(int)$before['map_id']===$after['mapId'])return;
+        if(!$this->flag('location',$this->row('locations',(int)$before['location_id']),$viewer))return;
+        $map=$this->row('location_maps',(int)$before['map_id']);
+        if(!$this->meaningfulMap($this->mapPlan($viewer,$map)))return;
+        $this->exec("INSERT INTO location_visibility(campaign_id,viewer_trainer_id,map_id,map_visited) VALUES(?,?,?,1) ON DUPLICATE KEY UPDATE map_visited=1",[$this->scope,$viewer,$map['id']]);
+    }
+    public function mapHistory(?int $mapId=null):array{
+        $viewer=$this->player();$enabled=\pokelar_equipped_module_level($this->pdo,$viewer,'MAP',$this->scope)>0;
+        if(!$enabled){if($mapId!==null)throw new ApiProblem(404,'MAP_NOT_AVAILABLE');return ['equipped'=>false,'maps'=>[]];}
+        $current=$this->existing('trainer',$viewer);
+        $maps=[];foreach($this->rows("SELECT m.* FROM location_maps m JOIN location_visibility v ON v.map_id=m.id AND v.campaign_id=m.campaign_id WHERE m.campaign_id=? AND v.viewer_trainer_id=? AND v.map_visited=1 ORDER BY m.sort_order,m.id",[$this->scope,$viewer]) as $m){
+            if($current&&$current['map_id']!==null&&(int)$m['id']===(int)$current['map_id'])continue;
+            if($mapId!==null&&(int)$m['id']!==$mapId)continue;
+            $plan=$this->mapPlan($viewer,$m);
+            if(!$this->meaningfulMap($plan))continue;
+            $dto=['id'=>(int)$m['id'],'name'=>$m['name'],'width'=>$plan['width'],'height'=>$plan['height']];
+            if($mapId!==null)return ['map'=>$dto,'plan'=>$plan];
+            $maps[]=$dto;
+        }
+        if($mapId!==null)throw new ApiProblem(404,'MAP_NOT_AVAILABLE');
+        return ['equipped'=>true,'maps'=>$maps];
     }
     private function player():int{
         if(($this->ctx['role']??null)!=='trainer'||!isset($this->ctx['trainerId']))throw new ApiProblem(403,'TRAINER_REQUIRED');

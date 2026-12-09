@@ -9,19 +9,22 @@ import {MasterFreeRoll,MasterPrivateNotes} from './MasterPrivateWorkspace';
 import {MasterLocationArchive} from './locations/react/MasterLocationArchive';
 import {MasterLocationLive} from './locations/react/MasterLocationLive';
 import {PlayerLocationWorkspace} from './locations/react/PlayerLocationWorkspace';
+import {MapHistoryWorkspace} from './locations/react/MapHistoryWorkspace';
 import {masterField} from './MasterRecordFields';
 import {silphAction,silphSecondary} from './silphTheme';
 
-type Tab='COM'|'ARCHIVE'|'Enciclopedie'|'Tempo'|'Tiri'|'Appunti'|'Luoghi'|'Luoghi Live';
+type Tab='COM'|'ARCHIVE'|'Enciclopedie'|'Tempo'|'Tiri'|'Appunti'|'Luoghi'|'Luoghi Live'|'MAP';
 export default function CampaignServicesWorkspace({client,membership,onNotesDirty}:{client:BoundCampaignClient;membership:Membership;onNotesDirty?:(dirty:boolean)=>void}){
   const [tab,setTab]=useState<Tab|null>(null);
   const [dirty,setDirty]=useState(false);
   const request=useCallback(<T,>(path:string,method:'GET'|'POST'|'PUT'='GET',body?:unknown)=>client.scoped<T>(path,method,body),[client]);
   const reportDirty=useCallback((value:boolean)=>{setDirty(value);onNotesDirty?.(value);},[onNotesDirty]);
   const master=membership.role==='master',readOnly=membership.status==='archived';
+  const [hasMap,setHasMap]=useState(false);
+  useEffect(()=>{if(master)return;let active=true;const check=()=>void client.scoped<{equipped:boolean}>('/api/locations/map-history').then(r=>{if(active)setHasMap(r.equipped);}).catch(()=>{if(active)setHasMap(false);});check();const timer=window.setInterval(check,15000);return()=>{active=false;window.clearInterval(timer);};},[client,master]);
   return <section className="silph-container space-y-2">
     <h3 className="silph-titolo-container">Servizi della campagna</h3>
-    <div className="flex flex-wrap gap-2">{(['COM','ARCHIVE','Enciclopedie',...(master?['Tempo','Tiri','Appunti','Luoghi','Luoghi Live']:['Luoghi'])] as Tab[]).map(t=>
+    <div className="flex flex-wrap gap-2">{(['COM','ARCHIVE','Enciclopedie',...(master?['Tempo','Tiri','Appunti','Luoghi','Luoghi Live']:['Luoghi',...(hasMap?['MAP']:[])])] as Tab[]).map(t=>
       <button key={t} className={silphSecondary} aria-pressed={tab===t} onClick={()=>{if(dirty&&!window.confirm('Modifiche non salvate. Abbandonare la bozza?'))return;reportDirty(false);setTab(tab===t?null:t);}}>{t}</button>)}</div>
     {tab==='COM'&&(master?<MasterCom client={client} readOnly={readOnly}/>:<PlayerCom client={client} trainerId={membership.trainerId!}/>)}
     {tab==='ARCHIVE'&&<Archive client={client} master={master} readOnly={readOnly}/>}
@@ -30,6 +33,7 @@ export default function CampaignServicesWorkspace({client,membership,onNotesDirt
     {tab==='Tiri'&&master&&<MasterFreeRoll request={request} readOnly={readOnly}/>}
     {tab==='Appunti'&&master&&<MasterPrivateNotes request={request} readOnly={readOnly} onDirty={reportDirty}/>}
     {tab==='Luoghi'&&(master?<MasterLocationArchive client={client} readOnly={readOnly} onDirty={reportDirty}/>:<PlayerLocationWorkspace client={client}/>)}
+    {tab==='MAP'&&!master&&hasMap&&<MapHistoryWorkspace client={client}/>}
     {tab==='Luoghi Live'&&master&&<MasterLocationLive client={client} readOnly={readOnly} onDirty={reportDirty}/>}
   </section>;
 }

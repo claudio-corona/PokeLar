@@ -54,6 +54,7 @@ function pokelar_locations_install(PDO $pdo,bool $offlineApproved=false):array{
     pokelar_cam_schema_add($pdo,'location_loot','poi_id','BIGINT UNSIGNED NULL','bigint unsigned',true,null,$applied);
     pokelar_cam_schema_index($pdo,'location_loot','idx_r03_loot_poi',['location_id','poi_id'],false,$applied);
     pokelar_cam_schema_fk($pdo,'location_loot','fk_r03_loot_poi',['location_id','poi_id'],'location_pois',['location_id','id'],$applied);
+    pokelar_cam_schema_add($pdo,'location_visibility','map_visited','TINYINT(1) NOT NULL DEFAULT 0','tinyint(1)',false,null,$applied);
     pokelar_cam_schema_add($pdo,'location_action_requests','requester_user_id','BIGINT UNSIGNED NULL','bigint unsigned',true,null,$applied);
     pokelar_cam_schema_add($pdo,'location_action_requests','requester_context_revision','VARCHAR(80) NULL','varchar(80)',true,$coll,$applied);
     // Old pending rows lack the originating authenticated context. Cancel
