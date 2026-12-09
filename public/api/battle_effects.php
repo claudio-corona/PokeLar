@@ -1827,14 +1827,14 @@ function pokelar_battle_unaware_target(array $live, array $base): array
 }
 
 function pokelar_battle_damage_order_defense(PDO $pdo, array $state, array $source, array $victim, array $move, array $rules,
-    array $attacker, array $target, int $critical): int
+    array $attacker, array $target, int $critical,?string $scope=null): int
 {
-    $live = empty($victim['pokemonId'])?$target:pokelar_battle_live_pokemon($pdo,$state,$victim,$target);
+    $live = empty($victim['pokemonId'])?$target:pokelar_battle_live_pokemon($pdo,$state,$victim,$target,$scope);
     if (!empty($victim['pokemonId'])&&$source['team'] !== $victim['team'] && pokelar_battle_has_ability($attacker,'unaware','imprudenza')) {
         $live = pokelar_battle_unaware_target($live,pokelar_battle_effective_pokemon($target));
     }
     $defense = pokelar_battle_damage_defense($state,$move,$rules,$live,$attacker)['defense'];
-    $liveAttacker = !empty($source['pokemonId']) ? pokelar_battle_live_pokemon($pdo,$state,$source,$attacker) : $attacker;
+    $liveAttacker = !empty($source['pokemonId']) ? pokelar_battle_live_pokemon($pdo,$state,$source,$attacker,$scope) : $attacker;
     $defense -= array_sum(pokelar_battle_mechanic_damage_dice($rules,$state,$liveAttacker,$live));
     $defense -= pokelar_battle_analytic($attacker,$source,$victim,$move);
     if (pokelar_battle_critical_blocked($target) || pokelar_battle_infatuated($state,$source['key'] ?? '',$victim['key'])) {

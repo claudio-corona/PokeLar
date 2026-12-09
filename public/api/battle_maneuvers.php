@@ -1,18 +1,18 @@
 <?php
 declare(strict_types=1);
 
-function pokelar_battle_maneuver_card(PDO $pdo, array $state, array $member): array
+function pokelar_battle_maneuver_card(PDO $pdo, array $state, array $member,?string $scope=null): array
 {
     if (!empty($member['pokemonId'])) {
-        $card = pokelar_battle_card($pdo,$state,$member['pokemonId']) ?? [];
-        return $card ? pokelar_battle_live_pokemon($pdo,$state,$member,$card) : [];
+        $card = pokelar_battle_card($pdo,$state,$member['pokemonId'],$scope) ?? [];
+        return $card ? pokelar_battle_live_pokemon($pdo,$state,$member,$card,$scope) : [];
     }
-    $traits = pokelar_battle_trainer_traits($pdo,(int)$member['trainerId']);
+    $traits = pokelar_battle_trainer_traits($pdo,(int)$member['trainerId'],$scope);
     $social=[];
     foreach (['tough'=>'tou','cool'=>'coo','beauty'=>'bea','cute'=>'cut','clever'=>'cle'] as $name=>$key) {
         if (isset($traits['social'][$name])) $social[$key]=$traits['social'][$name];
     }
-    return (pokelar_battle_vitals($pdo,$member,false,$state) ?? []) + [
+    return (pokelar_battle_vitals($pdo,$member,false,$state,$scope) ?? []) + [
         'stats'=>($traits['attributes'] ?? []) + $social + ['spe'=>$traits['maneuverSpecial'] ?? null],
         'skills'=>$traits['skills'] ?? [],'derived'=>$traits['maneuverDerived'] ?? [],'statusCondition'=>'Sano',
     ];

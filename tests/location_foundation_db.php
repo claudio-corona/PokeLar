@@ -1058,6 +1058,51 @@ try{
     loc_check(!$choiceState['participants']['escape']['active']&&$choiceState['participants']['third']['active'],'Scoped Master replacement choice');
     echo "PASS CAM scoped lineup submission, redacted pending view, delayed sleep and explicit replacement choice\n";
 
+    // Synthetic server-owned pending record; scoped roll stages share the
+    // normal combat formula and damage engine. Public submission stays gated.
+    $pdo->exec("INSERT INTO trainer_pokemon(id,campaign_id,trainer_id,name,hp_current,hp_base,will_current,rank_label,stats_json,loyalty,types) VALUES
+        (97035,'master',97001,'Scoped attacker',10,10,5,'Standard','{\"str\":4,\"dex\":4,\"vit\":4,\"spe\":4,\"ins\":4}',4,'Normale'),
+        (97036,'master',NULL,'Scoped target',10,10,5,'Standard','{\"str\":4,\"dex\":4,\"vit\":4,\"spe\":4,\"ins\":4}',4,'Normale')");
+    $mid=$pdo->query("SELECT id FROM moves WHERE slug='tackle'")->fetchColumn();
+    if(!$mid){
+        $pdo->exec("INSERT INTO moves(slug,name_it,name_en,category,move_type,power,target,accuracy_formula,damage_formula) VALUES('tackle','Azione','Tackle','Fisico','Normale','2','Un avversario','Destrezza + Lotta','Forza + 2')");
+        $mid=(int)$pdo->lastInsertId();
+    }
+    $pdo->exec("INSERT INTO trainer_pokemon_moves(id,trainer_pokemon_id,move_id,slot_order,move_name,category,move_type,damage_formula,accuracy_formula,is_learned,is_prepared)
+        SELECT 97035,97035,id,1,name_it,category,move_type,damage_formula,accuracy_formula,1,1 FROM moves WHERE id=".(int)$mid);
+    $pdo->exec("INSERT INTO battle_encounters(campaign_id,name,status,state_json) VALUES('master','Scoped move fixture','active','{}')");
+    $moveBid=(int)$pdo->lastInsertId();
+    $pdo->exec("INSERT INTO battle_memberships(battle_id,trainer_id) VALUES($moveBid,97001)");
+    $att=['key'=>'u','kind'=>'pokemon','sourceId'=>97035,'pokemonId'=>97035,'trainerId'=>97001,'isPlayer'=>true,'active'=>true,'team'=>'A','name'=>'Attacker','modifiers'=>[]];
+    $tar=['key'=>'v','kind'=>'pokemon','sourceId'=>97036,'pokemonId'=>97036,'trainerId'=>null,'isPlayer'=>false,'active'=>true,'team'=>'B','name'=>'Target','modifiers'=>[]];
+    $combat=['round'=>1,'turnSequence'=>0,'activeKey'=>'u','participants'=>['u'=>$att,'v'=>$tar],'pending'=>[],'effects'=>[],'healing'=>[],
+        'abilitySelections'=>[97035=>['ability'=>['nameEn'=>'Pressure']],97036=>['ability'=>['nameEn'=>'Pressure']]]];
+    $card=pokelar_battle_card($pdo,$combat,97035,'master');
+    $known=array_values(array_filter($card['moves'],static fn($m)=>$m['id']===97035))[0];
+    $request='cam-move-test-001';
+    $combat['pending'][$request]=['id'=>$request,'key'=>'u','trainerId'=>97001,'kind'=>'move','label'=>'Azione','targets'=>['v'],'originalTargets'=>['v'],'move'=>$known,'roll'=>null];
+    $bad=$combat;
+    try{pokelar_battle_stage_move_roll($pdo,$moveBid,$bad,['pendingId'=>$request,'targetKey'=>'v','roll'=>['mode'=>'successes','successes'=>1]],'roll_damage','master');throw new RuntimeException('Damage before accuracy accepted');}
+    catch(DomainException $e){}
+    loc_check($bad===$combat,'Early damage leaves state unchanged');
+    $accuracy=['pendingId'=>$request,'targetKey'=>'v','roll'=>['mode'=>'successes','successes'=>10]];
+    pokelar_battle_stage_move_roll($pdo,$moveBid,$combat,$accuracy,'roll_accuracy','master');
+    loc_check(!empty($combat['pending'][$request]['roll']['passed']),'Scoped accuracy recorded');
+    $bad=$combat;
+    try{pokelar_battle_stage_move_roll($pdo,$moveBid,$bad,$accuracy,'roll_accuracy','master');throw new RuntimeException('Accuracy replay accepted');}
+    catch(DomainException $e){}
+    loc_check($bad===$combat,'Accuracy replay leaves state unchanged');
+    $combat['pending'][$request]['responsesByTarget']['v']=['kind'=>'noDefense','passed'=>false];
+    $damage=['pendingId'=>$request,'targetKey'=>'v','roll'=>['mode'=>'successes','successes'=>1]];
+    pokelar_battle_stage_move_roll($pdo,$moveBid,$combat,$damage,'roll_damage','master');
+    loc_check(isset($combat['pending'][$request]['damageByTarget']['v']['damage']),'Canonical staged damage');
+    $bad=$combat;
+    try{pokelar_battle_stage_move_roll($pdo,$moveBid,$bad,$damage,'roll_damage','master');throw new RuntimeException('Damage replay accepted');}
+    catch(DomainException $e){}
+    loc_check($bad===$combat&&(int)$pdo->query("SELECT hp_current FROM trainer_pokemon WHERE id=97036")->fetchColumn()===10,'Staging never applies HP or replays');
+    echo "PASS CAM scoped deferred accuracy and staged damage isolation\n";
+
+
 
 
 

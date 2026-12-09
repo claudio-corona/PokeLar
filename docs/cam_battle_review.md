@@ -13,3 +13,6 @@ Separate review branch while R04 progresses; preserve the existing engine and ru
 - Pending lineup projections are limited to Master or owning player and allowed fields; live own cards use the scoped battle card rather than raw saved JSON. Effects, tactical previews and general journal still need conversion.
 - Existing round callback for Yawn is scoped and validates canonical delayed records; general added-condition effects remain gated. Selected Master ability choices use the same validated choices and scoped helpers. Unsupported choices still fail closed.
 - Prior CI 48361083137: frontend and isolated DB/restore suite passed; browser failed in R04 module fixture (unexpected /api/trainers/me/modules). Align review branch to R04.7, no change to the active branch. New tests require fresh CI. 
+
+## Scoped accuracy and damage (candidate)
+The existing precision and damage calculators receive campaign scope, including live cards, ability stats, held bonuses and multi-target defense ordering. Deferred stages verify the battle root, active roster and learned move identity. Special state-mutating exchanges and unconverted actions remain gated. Synthetic pending-record fixture tests early damage, duplicate rolls and unchanged HP. No public activation or claim that resolution is complete.
