@@ -76,3 +76,5 @@ Repository pubblico: esempi sintetici, nessun dato della campagna, nessuna crede
 - [UI-17 — Distribuzione (impostazione approvata)](34_UI17_DISTRIBUZIONE_APPROVATA.md): stile Borsa, operazioni, scorte, ricevute, editor e H1–H16.
 
 - [UI-18 — Attività Secondarie Master (impostazione approvata)](35_UI18_ATTIVITA_MASTER_APPROVATA.md): finestra UT, budget, supervisione, configurazioni e palette.
+
+- [UI-19 — Attività Secondarie giocatore (impostazione approvata)](36_UI19_ATTIVITA_GIOCATORE_APPROVATA.md): budget condiviso, cinque attività, collaborazione e ricevute. Il [registro unico](22_REGISTRO_APPROVAZIONI_SILPH.md) comprende tutte le diciannove approvazioni.

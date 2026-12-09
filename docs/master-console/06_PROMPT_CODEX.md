@@ -73,3 +73,6 @@ Seguire [34_UI17_DISTRIBUZIONE_APPROVATA.md](34_UI17_DISTRIBUZIONE_APPROVATA.md)
 
 ## UI-18 — Attività Secondarie Master, approvazione grafica
 Seguire [35_UI18_ATTIVITA_MASTER_APPROVATA.md](35_UI18_ATTIVITA_MASTER_APPROVATA.md). Riuso ActivitiesWorkspace/ActivityRecords e adapter canonici; finestra e budget individuali, riepilogo non spendibile, sessioni/richieste, inviti/storico e collegamenti agli editor esistenti. Preservare AS, R05, CAS, riconciliazione e regia unica; nessun nuovo scheduler o writer. UI-19 separata. Collaudo visivo NOT_RUN.
+
+## UI-19 — Attività Secondarie giocatore, approvazione grafica
+Seguire [36_UI19_ATTIVITA_GIOCATORE_APPROVATA.md](36_UI19_ATTIVITA_GIOCATORE_APPROVATA.md). Un menu e budget UT condiviso, cinque attività contestuali, adapter canonici, preview/receipt, collaborazione e progressione. Preservare R05/AS15, E18 separato, gate e scope. Tutte le UI-01–19 ora approvate nel [registro unico](22_REGISTRO_APPROVAZIONI_SILPH.md); non riprogettare, integrare solo delta secondo regia. Collaudo visivo NOT_RUN in queste consegne.
