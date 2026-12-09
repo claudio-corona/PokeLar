@@ -64,3 +64,6 @@ Seguire [31_UI14_TERMINALI_APPROVATA.md](31_UI14_TERMINALI_APPROVATA.md). Otto p
 
 ## UI-15 — Macchinari e circuiti, approvazione grafica
 Seguire [32_UI15_MACCHINARI_CIRCUITI_APPROVATA.md](32_UI15_MACCHINARI_CIRCUITI_APPROVATA.md). Recuperare MachineryEditor/MachineryView e renderer circuiti originale, senza duplicare motore o inventario. Layout persistente e media richiedono raccordo contrattuale regia; non improvvisare schema/API. Preservare fallback, riserva, conseguenze Master e gates mixed-stock/elementali. Collaudo visivo NOT_RUN.
+
+## UI-16 — Minigiochi, approvazione grafica
+Seguire [33_UI16_MINIGIOCHI_APPROVATA.md](33_UI16_MINIGIOCHI_APPROVATA.md). Conservare undici renderer originali/dodici tipi, uniformare PuzzleAttempt/PuzzleHost e PuzzleEditor; sequenza, timer, errori, messaggi, hint, riordino. Nessuna nuova prova o effetto automatico, rispettare regia, gate e proiezioni. Confronto individuale incompleto, collaudo visivo NOT_RUN.

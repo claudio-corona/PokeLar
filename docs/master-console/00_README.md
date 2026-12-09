@@ -70,3 +70,5 @@ Repository pubblico: esempi sintetici, nessun dato della campagna, nessuna crede
 - [UI-14 — Terminali (impostazione approvata)](31_UI14_TERMINALI_APPROVATA.md): fedeltà all'originale, otto temi, accesso, directory, viewer, reveal e editor.
 
 - [UI-15 — Macchinari e circuiti (impostazione approvata)](32_UI15_MACCHINARI_CIRCUITI_APPROVATA.md): pannello originale, editor visuale, circuiti, componenti e raccordo layout/media.
+
+- [UI-16 — Minigiochi (impostazione approvata)](33_UI16_MINIGIOCHI_APPROVATA.md): conservazione degli originali, cornice comune, sequenza, editor e gate di fedeltà.
