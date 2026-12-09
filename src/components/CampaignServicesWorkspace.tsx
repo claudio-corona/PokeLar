@@ -14,7 +14,8 @@ import {MapHistoryWorkspace} from './locations/react/MapHistoryWorkspace';
 import {masterField} from './MasterRecordFields';
 import {silphAction,silphSecondary} from './silphTheme';
 
-type Tab='COM'|'ARCHIVE'|'Enciclopedie'|'Tempo'|'Tiri'|'Appunti'|'Luoghi'|'Luoghi Live'|'MAP'|'Entità';
+type ModuleTab='ACCESS'|'REPAIR'|'SCAN'|'TRACE'|'NERO'|'CAMERA';
+type Tab=ModuleTab|'COM'|'ARCHIVE'|'Enciclopedie'|'Tempo'|'Tiri'|'Appunti'|'Luoghi'|'Luoghi Live'|'MAP'|'Entità';
 export default function CampaignServicesWorkspace({client,membership,onNotesDirty}:{client:BoundCampaignClient;membership:Membership;onNotesDirty?:(dirty:boolean)=>void}){
   const [tab,setTab]=useState<Tab|null>(null);
   const [dirty,setDirty]=useState(false);
@@ -22,15 +23,18 @@ export default function CampaignServicesWorkspace({client,membership,onNotesDirt
   const reportDirty=useCallback((value:boolean)=>{setDirty(value);onNotesDirty?.(value);},[onNotesDirty]);
   const master=membership.role==='master',readOnly=membership.status==='archived';
   const [hasMap,setHasMap]=useState(false);
+  const [modules,setModules]=useState<ModuleTab[]>([]);
+  useEffect(()=>{if(master)return;let active=true;const load=()=>void client.scoped<{modules:{moduleId:string;equippedSlot:number|null;enabled:boolean}[]}>('/api/trainers/me/modules').then(r=>{if(active)setModules(r.modules.filter(m=>m.enabled&&m.equippedSlot!==null&&m.equippedSlot>=1&&m.equippedSlot<=3).map(m=>m.moduleId==='ROCKET'?'NERO':m.moduleId).filter((m):m is ModuleTab=>['REPAIR','SCAN','TRACE','NERO','CAMERA'].includes(m)));}).catch(()=>{if(active)setModules([]);});load();const t=window.setInterval(load,5000);return()=>{active=false;window.clearInterval(t);};},[client,master]);
   const [device,setDevice]=useState<{ready:boolean;batteryPercent:number|null;accessLevel:number|null}|null>(null);
   useEffect(()=>{if(master)return;let active=true,running=false;const check=async()=>{if(running)return;running=true;try{const d=await client.scoped<{ready:boolean;batteryPercent:number|null;accessLevel:number|null}>('/api/trainers/me/device');if(active)setDevice(d);}catch{if(active)setDevice(null);}finally{running=false;}};void check();const timer=window.setInterval(check,5000);return()=>{active=false;window.clearInterval(timer);};},[client,master]);
   const off=!master&&device?.ready===true&&device.batteryPercent===0;
-  useEffect(()=>{if(off&&(tab==='COM'||tab==='MAP'))setTab(null);},[off,tab]);
+  const moduleTabs:ModuleTab[]=!master&&!off&&device?.ready&&device.batteryPercent!==null&&device.batteryPercent>0?[...(device.accessLevel!==null?['ACCESS' as const]:[]),...modules]:[];
+  useEffect(()=>{if(tab&&(off&&(tab==='COM'||tab==='MAP')||['ACCESS','REPAIR','SCAN','TRACE','NERO','CAMERA'].includes(tab)&&!moduleTabs.includes(tab as ModuleTab)))setTab(null);},[off,tab,moduleTabs.join(',')]);
   useEffect(()=>{if(master)return;let active=true;const check=()=>void client.scoped<{equipped:boolean}>('/api/locations/map-history').then(r=>{if(active)setHasMap(r.equipped);}).catch(()=>{if(active)setHasMap(false);});check();const timer=window.setInterval(check,15000);return()=>{active=false;window.clearInterval(timer);};},[client,master]);
   return <section className="silph-container space-y-2">
     <h3 className="silph-titolo-container">Servizi della campagna</h3>
     {!master&&device?.ready&&<p className="text-xs font-mono"><span className={device.batteryPercent==null?'text-slate-400':device.batteryPercent<=15?'text-red-400':device.batteryPercent<=30?'text-yellow-400':'text-emerald-400'}>{off?'PokéLar spento · ': 'Batteria · '}{device.batteryPercent==null?'Non disponibile':device.batteryPercent+'%'}</span>{device.accessLevel!=null&&<> · ACCESS LV {device.accessLevel}</>}</p>}
-    <div className="flex flex-wrap gap-2">{(['COM','ARCHIVE','Enciclopedie',...(master?['Tempo','Tiri','Appunti','Luoghi','Luoghi Live','Entità']:['Luoghi',...(hasMap?['MAP']:[])])] as Tab[]).filter(t=>!off||(t!=='COM'&&t!=='MAP')).map(t=>
+    <div className="flex flex-wrap gap-2">{(['COM','ARCHIVE','Enciclopedie',...(master?['Tempo','Tiri','Appunti','Luoghi','Luoghi Live','Entità']:['Luoghi',...(hasMap?['MAP']:[]),...moduleTabs.filter(m=>m!=='CAMERA')])] as Tab[]).filter(t=>!off||(t!=='COM'&&t!=='MAP')).map(t=>
       <button key={t} className={silphSecondary} aria-pressed={tab===t} onClick={()=>{if(dirty&&!window.confirm('Modifiche non salvate. Abbandonare la bozza?'))return;reportDirty(false);setTab(tab===t?null:t);}}>{t}</button>)}</div>
     {tab==='COM'&&!off&&(master?<MasterCom client={client} readOnly={readOnly}/>:<PlayerCom client={client} trainerId={membership.trainerId!}/>)}
     {tab==='ARCHIVE'&&<Archive client={client} master={master} readOnly={readOnly}/>}
@@ -39,6 +43,7 @@ export default function CampaignServicesWorkspace({client,membership,onNotesDirt
     {tab==='Tiri'&&master&&<MasterFreeRoll request={request} readOnly={readOnly}/>}
     {tab==='Appunti'&&master&&<MasterPrivateNotes request={request} readOnly={readOnly} onDirty={reportDirty}/>}
     {tab==='Luoghi'&&(master?<MasterLocationArchive client={client} readOnly={readOnly} onDirty={reportDirty}/>:<PlayerLocationWorkspace client={client}/>)}
+    {!master&&tab&&moduleTabs.includes(tab as ModuleTab)&&tab!=='CAMERA'&&<PlayerLocationWorkspace key={tab} client={client} module={tab}/>}
     {tab==='MAP'&&!master&&!off&&hasMap&&<MapHistoryWorkspace client={client}/>}
     {tab==='Entità'&&master&&<MasterEntities client={client} readOnly={readOnly}/>}
     {tab==='Luoghi Live'&&master&&<MasterLocationLive client={client} readOnly={readOnly} onDirty={reportDirty}/>}

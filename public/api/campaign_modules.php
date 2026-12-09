@@ -165,14 +165,17 @@ function pokelar_cam_module_service(PDO $pdo,array $ctx,array $actor,string $met
         if($mod==='DEX')return ['ok'=>true,'moduleId'=>$mod,'dexTarget'=>$boot['dexTarget'],'lastUpdated'=>$boot['dexTarget']['lastUpdated']??''];
         return ['ok'=>true,'moduleId'=>$mod]+($boot['moduleResponses'][$mod]??['tiers'=>[],'lastUpdated'=>'']);
     }
-    if($route==='/trainers/me/modules')return ['ok'=>true,'modules'=>array_map(fn($r)=>['id'=>(int)$r['id'],'moduleId'=>$r['module_id'],'name'=>$r['display_name'],'level'=>(int)$r['level'],'equippedSlot'=>isset($r['equipped_slot'])?(int)$r['equipped_slot']:null],pokelar_module_rows($pdo,$tid,$scope))];
+    if($route==='/trainers/me/modules')return ['ok'=>true,'modules'=>array_map(fn($r)=>['id'=>(int)$r['id'],'moduleId'=>$r['module_id'],'name'=>$r['display_name'],'level'=>(int)$r['level'],'equippedSlot'=>isset($r['equipped_slot'])?(int)$r['equipped_slot']:null,'enabled'=>(bool)$r['enabled']],pokelar_module_rows($pdo,$tid,$scope))];
     if($route==='/trainers/me/pokedex'&&$method==='GET'){
         $q=$pdo->prepare('SELECT species_id FROM trainer_pokedex WHERE trainer_id=? ORDER BY species_id');$q->execute([$tid]);return ['ok'=>true,'entries'=>array_map(fn($id)=>pokelar_pokedex_entry($pdo,$tid,(int)$id),$q->fetchAll(PDO::FETCH_COLUMN))];
     }
     if(preg_match('~^/trainers/me/modules/([1-9][0-9]*)/transfer$~D',$route,$m))return pokelar_module_transfer($pdo,$actor,(int)$m[1],$body,$scope);
     if($route==='/trainers/me/pokedex'){$r=pokelar_pokedex_save($pdo,$tid,$body);}
     elseif($route==='/dex/scan'){$r=pokelar_dex_scan_service($pdo,$actor,$body,$scope);}
-    elseif($route==='/rocket/terminal')return pokelar_rocket_service($pdo,$actor,$method,$body,$scope);
+    elseif($route==='/rocket/terminal'){
+        if(pokelar_entity_operations_ready($pdo))throw new DomainException('Seleziona un terminale presente tramite NERO.',409);
+        return pokelar_rocket_service($pdo,$actor,$method,$body,$scope);
+    }
     elseif($route==='/admin/modules'&&$method==='GET'){
         $q=$pdo->prepare("SELECT id,name,trnr_code FROM trainers WHERE campaign_id=? AND is_archived=0 AND trainer_type='PG' ORDER BY name,id");$q->execute([$scope]);$devices=$q->fetchAll();$owners=[];
         foreach($devices as &$d){$d['id']=(int)$d['id'];$rows=pokelar_module_rows($pdo,$d['id'],$scope);$d['config']=pokelar_trainer_module_config($rows);foreach($rows as $row)$owners[$row['module_id']==='NERO'?'ROCKET':$row['module_id']][$d['id']]=true;}unset($d);

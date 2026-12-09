@@ -92,7 +92,7 @@ function pokelar_terminal_granted(PDO $pdo,array $ctx,array $e,array $profile):b
     $rows=pokelar_entity_op_query($pdo,"SELECT config_json,decision_json FROM entity_operations WHERE campaign_id=? AND entity_id=? AND trainer_id=? AND requester_user_id=? AND context_revision=? AND status='applied' AND interaction_type IN ('ACCESS','NERO') ORDER BY id DESC",[$ctx['campaignId'],$e['id'],$ctx['trainerId'],$ctx['userId'],$ctx['revision']]);
     foreach($rows as $r){
         $c=json_decode($r['config_json'],true,512,JSON_THROW_ON_ERROR);$d=json_decode($r['decision_json'],true,512,JSON_THROW_ON_ERROR);
-        if(($c['terminal']['purpose']??null)==='unlock'&&($c['terminal']['revision']??null)===(int)$profile['revision']&&($d[3]??null)==='success')return true;
+        if(($c['terminal']['purpose']??null)==='unlock'&&($c['terminal']['revision']??null)===(int)$profile['revision']&&($d[3]??null)==='success'&&pokelar_entity_interaction_level($pdo,$ctx,$c))return true;
     }return false;
 }
 function pokelar_terminal_doc_policy(array $profile,int $id):array{
@@ -141,7 +141,8 @@ function pokelar_terminal_player(PDO $pdo,array $ctx,int $id,array $body=[],bool
         $rows=pokelar_entity_op_query($pdo,'SELECT id,item_name,quantity FROM trainer_inventory WHERE trainer_id=? AND item_id=?',[(int)$ctx['trainerId'],$c['itemId']]);
         foreach($rows as $r)if((int)$r['quantity']>pokelar_inventory_reserved($pdo,(int)$r['id'],0,$scope))$items[]=['id'=>(int)$r['id'],'name'=>$r['item_name']];
     }
-    return ['ok'=>true,'theme'=>$c['theme'],'mode'=>$c['mode'],'prompt'=>$c['prompt'],'palette'=>$c['palette'],'granted'=>$granted,'documents'=>$docs,'items'=>$items];
+    $actions=array_values(array_filter(pokelar_entity_visible_actions($pdo,$ctx,$e),fn($a)=>in_array($a['type'],['ACCESS','NERO'],true)));
+    return ['ok'=>true,'actions'=>$actions,'theme'=>$c['theme'],'mode'=>$c['mode'],'prompt'=>$c['prompt'],'palette'=>$c['palette'],'granted'=>$granted,'documents'=>$docs,'items'=>$items];
 }
 // Start/resolve hooks use the sole R04.3 ledger. No secret answer is stored
 // in the attempt; only the evaluated result and profile revision.
@@ -151,7 +152,7 @@ function pokelar_terminal_prepare_operation(PDO $pdo,array $ctx,array $e,array $
     if($e['category']!=='terminal')throw new DomainException('Terminale non disponibile.',403);
     pokelar_terminal_presence($pdo,$ctx,$e);
     $purpose=$body['terminalPurpose']??null;
-    if(!in_array($purpose,['unlock','copy'],true)||$a['type']!=='ACCESS'||!in_array($a['mode'],['simple','minigame'],true))throw new DomainException('Usa la schermata del terminale.',403);
+    if(!in_array($purpose,['unlock','copy'],true)||!in_array($a['type'],['ACCESS','NERO'],true)||!in_array($a['mode'],['simple','test','minigame'],true))throw new DomainException('Usa la schermata del terminale.',403);
     $c=$p['config'];$terminal=['purpose'=>$purpose,'revision'=>(int)$p['revision']];
     if($purpose==='copy'){
         $id=pokelar_entity_id($body['documentId']??null);$d=pokelar_terminal_doc($pdo,$ctx,$e,$p,$id);
@@ -160,6 +161,11 @@ function pokelar_terminal_prepare_operation(PDO $pdo,array $ctx,array $e,array $
         return [$a,null];
     }
     if(isset($body['documentId']))throw new DomainException('Richiesta non valida.',400);
+    if($a['type']==='NERO'){
+        if(isset($body['answer']))throw new DomainException('Credenziale non richiesta.',400);
+        $a['terminal']=$terminal;return [$a,null];
+    }
+    if($a['mode']==='test')throw new DomainException('ACCESS richiede credenziali o minigioco configurato.',409);
     $answer=$body['answer']??null;$success=false;
     if(in_array($c['mode'],['free','master_approval'],true))$success=$answer===null;
     elseif($c['mode']==='virtual_item'){
