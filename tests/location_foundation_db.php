@@ -13,6 +13,9 @@ require_once __DIR__.'/../public/api/bootstrap.php';
 require_once __DIR__.'/../public/api/db_ops.php';
 require_once __DIR__.'/../public/api/media_routes.php';
 require_once __DIR__.'/../public/api/schema_migrator.php';
+require_once __DIR__.'/../public/api/progression.php';
+require_once __DIR__.'/../public/api/type_effectiveness.php';
+require_once __DIR__.'/../public/api/admin_routes.php';
 function loc_check(bool $ok,string $label):void{if(!$ok)throw new RuntimeException($label);}
 function loc_reject(PDO $pdo,string $sql,array $args=[]):void{
     try{$pdo->prepare($sql)->execute($args);}catch(PDOException $e){if(str_starts_with((string)$e->getCode(),'23')||($e->errorInfo[1]??0)===4025)return;throw $e;}
@@ -422,6 +425,25 @@ try{
     loc_check($lineup['participants'][$key]['pokemonId']===97012&&$lineup['participants'][$key]['active'],'scoped resolver deploys exact candidate');
     $liveBattle->applyResolvedBattleEntries($lineup,$event);
     loc_check($pos('pokemon',97012)['pokemon_mode']==='follow','actual deploy event synchronizes presence');
+    $beforeHp=pokelar_battle_card($pdo,$lineup,97012,'master')['hpCurrent'];
+    loc_check($beforeHp>=2,'HP fixture has room for damage');
+    $beforePos=$pos('pokemon',97012);
+    $hit=pokelar_battle_apply_hp($pdo,97012,-1,$lineup,true,false,false,0,null,'master');
+    loc_check($hit['after']===$beforeHp-1&&$hit['delta']===-1,'scoped ordinary damage');
+    $heal=pokelar_battle_apply_hp($pdo,97012,1,$lineup,true,false,false,0,null,'master');
+    loc_check($heal['after']===$beforeHp,'scoped ordinary healing');
+    $lineup['pursuitMarks'][97012]=true;
+    $hit=pokelar_battle_pursuit_event($pdo,$lineup,$lineup['participants'][$key],'r03-pursuit','master');
+    loc_check($hit['after']===$beforeHp-2&&pokelar_battle_pursuit_event($pdo,$lineup,$lineup['participants'][$key],'r03-pursuit','master')===null,'scoped Pursuit applied once');
+    unset($lineup['pursuitMarks'][97012]);
+    $hit=pokelar_battle_apply_hp($pdo,97012,-100,$lineup,true,false,false,0,null,'master');
+    loc_check($hit['after']===0&&$pos('pokemon',97012)===$beforePos,'KO preserves physical presence');
+    // Restore HP in fixture before testing recall.
+    $pdo->exec("UPDATE trainer_pokemon SET hp_current=4 WHERE id=97012");
+    $denyCandidate(function()use($pdo,&$lineup){pokelar_battle_apply_hp($pdo,97012,-1,$lineup,true,false,false,0,null,'r03-test-b');});
+    loc_check((int)$pdo->query("SELECT hp_current FROM trainer_pokemon WHERE id=97012")->fetchColumn()===4,'foreign damage rejected');
+    echo "PASS R03 scoped ordinary damage, healing, pursuit replay and KO presence\n";
+
     pokelar_battle_request_recall($pdo,$bid,$lineup,$lineup['participants'][$trainerKey],['kind'=>'withdraw','recallKey'=>$key],'r03-recall','master');
     $event=pokelar_battle_resolve($pdo,$lineup,['pendingId'=>'r03-recall','decision'=>'confirm'],'active',$bid,null,'master');
     loc_check(!$lineup['participants'][$key]['active']&&$event['details']['locationExits']===[['key'=>$key,'outcome'=>'recalled']],'scoped resolver emits recall');

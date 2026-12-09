@@ -2588,12 +2588,31 @@ function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $p
         ($loyaltyCheck ? ['details'=>['effectMessages'=>['Sconforto · Lealtà ' . $loyaltyCheck['successes'] . '/2']]] : []);
 }
 
-function pokelar_battle_apply_hp(PDO $pdo, int $id, int $delta, array &$state, bool $redirect = true, bool $lethal = false, bool $shadow = false, int $floor = 0, ?int $directEffect = null): array
+function pokelar_battle_apply_hp(PDO $pdo, int $id, int $delta, array &$state, bool $redirect = true, bool $lethal = false, bool $shadow = false, int $floor = 0, ?int $directEffect = null,?string $scope=null): array
 {
-    $lock = $pdo->prepare('SELECT hp_current FROM trainer_pokemon WHERE id=? FOR UPDATE');
-    $lock->execute([$id]);
-    if ($lock->fetchColumn() === false) throw new DomainException('Esemplare non più disponibile.');
-    $pokemon = pokelar_battle_card($pdo,$state,$id);
+    if($scope!==null&&!$pdo->inTransaction())throw new LogicException('Scoped HP requires context lock');
+    $lock = $pdo->prepare('SELECT hp_current,held_item_id,held_item_name,held_inventory_id FROM trainer_pokemon WHERE id=?'.($scope!==null?' AND campaign_id=?':'').' FOR UPDATE');
+    $lock->execute([$id,...($scope!==null?[$scope]:[])]);
+    $locked=$lock->fetch(PDO::FETCH_ASSOC);
+    if (!$locked) throw new DomainException('Esemplare non più disponibile.');
+    // Ordinary HP only until held effects, forms, shadow wounds and Fury
+    // writes are converted. Reject before touching the card or state.
+    if($scope!==null){
+        $member=null;
+        foreach($state['participants']??[] as $candidate)if(($candidate['pokemonId']??null)===$id){$member=$candidate;break;}
+        if(!$member||($member['kind']??null)!=='pokemon'||empty($member['active'])||
+            $shadow||$directEffect!==null||!empty($locked['held_item_id'])||!empty($locked['held_item_name'])||!empty($locked['held_inventory_id'])||
+            !empty($state['heldOverrides'][$id])||!empty($state['battleForms'][$id])||
+            !empty($state['transformations'][$id])||!empty($state['closeout'][$id]['fury'])||!empty($state['closeout'][$id]['furyAttempts'])||
+            !empty($state['combatEffects'][$member['key']]['commanderTarget']))
+            pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+    }
+    $pokemon = pokelar_battle_card($pdo,$state,$id,$scope);
+    if(!$pokemon)throw new DomainException('Esemplare non più disponibile.');
+    if($scope!==null&&(isset($pokemon['iceFaceHp'])||!empty($pokemon['_heldEffects'])||
+        !empty($pokemon['heldItemName'])||!empty($pokemon['heldItemId'])||!empty($pokemon['heldInventoryId'])||
+        !empty($pokemon['battleProfile']['battlePersistentForm'])||$pokemon['trainerId']!==($member['trainerId']??null)))
+        pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
     $old = $pokemon['hpCurrent'];
     if ($redirect && $delta < 0 && $old > 0) {
         foreach ($state['participants'] as $key=>$member) {
@@ -2617,7 +2636,7 @@ function pokelar_battle_apply_hp(PDO $pdo, int $id, int $delta, array &$state, b
     if ($delta>0) {
         $member=['pokemonId'=>$id];
         foreach ($state['participants'] ?? [] as $candidate) if (($candidate['pokemonId'] ?? null)===$id) {$member=$candidate;break;}
-        $delta=min($delta,pokelar_battle_hp_room($pdo,$state,$member,$pokemon));
+        $delta=min($delta,pokelar_battle_hp_room($pdo,$state,$member,$pokemon,$scope));
     }
     if ($delta < 0 && $old > 0 && $ice > 0) {
         foreach ($state['participants'] as $key=>$member) {
@@ -2664,9 +2683,9 @@ function pokelar_battle_apply_hp(PDO $pdo, int $id, int $delta, array &$state, b
             ->execute([$id,$shadowWounds,$hour+24]);
     }
     if (($new > 0) !== ($old > 0) && isset($pokemon['battleProfile']['potionStabilization'])) {
-        pokelar_clear_potion_stabilization($pdo,$id);
+        pokelar_clear_potion_stabilization($pdo,$id,$scope);
     }
-    pokelar_battle_write_vitals($pdo,$state,['pokemonId'=>$id],$new,null);
+    pokelar_battle_write_vitals($pdo,$state,['pokemonId'=>$id],$new,null,$scope);
     if ($new > 0) $new += $ice;
     foreach ($state['participants'] ?? [] as $key=>$participant) {
         if (($participant['pokemonId'] ?? null) !== $id || empty($participant['active'])) continue;
@@ -2701,12 +2720,12 @@ function pokelar_battle_apply_hp(PDO $pdo, int $id, int $delta, array &$state, b
             if ($member['pokemonId'] === $id) unset($state['illusions'][$key]);
         }
     }
-    if ($new<$old && pokelar_item_held_bonus($pokemon,'consumeHeld')) {
+    if ($scope===null && $new<$old && pokelar_item_held_bonus($pokemon,'consumeHeld')) {
         foreach ($state['participants'] as $member) if (($member['pokemonId'] ?? null)===$id) {
             pokelar_battle_consume_equipped_berry($pdo,$state,$member,$pokemon,pokelar_battle_held_item($pokemon));break;
         }
     }
-    if ($new<$old && $new>0) foreach ($state['participants'] as $member) {
+    if ($scope===null && $new<$old && $new>0) foreach ($state['participants'] as $member) {
         if (($member['pokemonId'] ?? null)===$id && !empty($member['active'])) {
             foreach ($pokemon['_heldEffects'] ?? [] as $held) if ($held['kind']==='switcher' && $held['recipient']==='holder') pokelar_item_queue_switch($pdo,$state,$member,$pokemon,$held);
             pokelar_item_auto_berry($pdo,$state,$member);break;
