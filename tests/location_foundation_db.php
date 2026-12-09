@@ -544,6 +544,34 @@ try{
     $liveBattle->applyResolvedBattleExits($lineup,$event);
     loc_check($pos('pokemon',97012)['pokemon_mode']==='ball','actual recall event synchronizes presence');
     echo "PASS R03 scoped lineup resolution to location presence integration\n";
+    // Actual capture resolution from a locked, persisted encounter record.
+    // The test uses only campaign-local synthetic ball and wild records.
+    $pdo->exec("UPDATE trainer_pokemon SET hp_current=4,status_condition='Sano' WHERE id=97011");
+    $change(['type'=>'place','kind'=>'pokemon','ids'=>[97011],'position'=>$dest,'pokemonMode'=>'stay']);
+    $pdo->exec("INSERT INTO items(id,slug,name,category,is_custom,campaign_id,scope_kind,scope_namespace) VALUES (97012,'r03-ball','Poké Ball','Pokeballs',1,'master','campaign','C:master')");
+    $pdo->exec("INSERT INTO trainer_inventory(trainer_id,item_id,section,item_name,quantity) VALUES (97001,97012,'BORSA','Poké Ball',3)");
+    $inv=(int)$pdo->lastInsertId();
+    $lineup['participants']['capture-wild']=pokelar_battle_participant('capture-wild',$wildSource,'pokemon','B',false,true);
+    $lineup['abilitySelections'][97011]=['ability'=>['nameEn'=>'Pressure']];
+    $capture=['id'=>'r03-capture','kind'=>'capture','key'=>$trainerKey,'trainerId'=>97001,'inventoryId'=>$inv,'quantity'=>1,'targets'=>['capture-wild'],'roll'=>['passed'=>false]];
+    $lineup['pending'][$capture['id']]=$capture;
+    $persist=static function()use($pdo,$bid,&$lineup){$pdo->prepare('UPDATE battle_encounters SET state_json=? WHERE id=?')->execute([json_encode($lineup,JSON_THROW_ON_ERROR),$bid]);};
+    $persist();
+    $miss=pokelar_battle_resolve_capture($pdo,$lineup,$capture,[],'master',$bid);
+    loc_check(empty($miss['locationExits'])&&(int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$inv")->fetchColumn()===3,'failed throw keeps ball');
+    $capture['roll']['passed']=true;
+    $lineup['pending'][$capture['id']]=$capture;$persist();
+    $denyCandidate(function()use($pdo,&$lineup,$capture){pokelar_battle_capture($pdo,97011,97001,true,0,0,97012,'master');});
+    $denyCandidate(function()use($pdo,&$lineup,$capture,$bid){pokelar_battle_resolve_capture($pdo,$lineup,$capture,[],'r03-test-b',$bid);});
+    $caught=pokelar_battle_resolve_capture($pdo,$lineup,$capture,['reserve'=>true,'captureDifficulty'=>1,'captureRoll'=>['mode'=>'successes','successes'=>4]],'master',$bid);
+    loc_check(!empty($caught['captured'])&&$lineup['participants']['capture-wild']['trainerId']===97001&&!$lineup['participants']['capture-wild']['active'],'scoped capture reconciles historical roster');
+    loc_check((int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$inv")->fetchColumn()===2,'capture consumes one ball');
+    $liveBattle->applyResolvedBattleExits($lineup,['kind'=>'resolve','decision'=>'confirm','details'=>$caught]);
+    loc_check($pos('pokemon',97011)['pokemon_mode']==='ball','actual capture moves to ball');
+    unset($lineup['pending'][$capture['id']]);$persist();
+    pokelar_cam_battle_roster_guard($pdo,'master',$lineup,$bid);
+    echo "PASS R03 scoped capture, manual conflict, inventory and canonical ownership\n";
+
 
 
 

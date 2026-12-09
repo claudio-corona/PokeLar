@@ -1122,8 +1122,14 @@ function pokelar_held_equipment(PDO $pdo, array $pokemon,?string $scope=null): ?
     ];
 }
 
-function pokelar_append_inventory(PDO $pdo, int $trainerId, array $item, int $quantity, string $section, ?array $units = null): void
+function pokelar_append_inventory(PDO $pdo, int $trainerId, array $item, int $quantity, string $section, ?array $units = null,?string $scope=null): void
 {
+    if($scope!==null){
+        if(!$pdo->inTransaction())throw new LogicException('Scoped inventory append requires context lock');
+        pokelar_lock_trainer_inventory($pdo,$trainerId,$scope);
+        if(isset($item['item_id'])&&!pokelar_cam_item_access($pdo,['campaignId'=>$scope],$item['item_id']))throw new DomainException('Strumento non disponibile.',404);
+    }
+    // trainer_inventory inherits scope through the locked trainer FK.
     $slot = $pdo->prepare('SELECT COALESCE(MAX(slot_index), 0) + 1 FROM trainer_inventory WHERE trainer_id = ? AND section = ?');
     $slot->execute([$trainerId, $section]);
     $pdo->prepare(

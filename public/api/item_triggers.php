@@ -1,10 +1,10 @@
 <?php
 declare(strict_types=1);
 
-function pokelar_item_trigger_profile(PDO $pdo,?int $id,string $trigger): ?array
+function pokelar_item_trigger_profile(PDO $pdo,?int $id,string $trigger,?string $scope=null): ?array
 {
     if (!$id || !pokelar_col_exists($pdo,'items','effect_definitions_json')) return null;
-    $q=$pdo->prepare('SELECT effect_definitions_json FROM items WHERE id=?');$q->execute([$id]);
+    $q=$pdo->prepare('SELECT effect_definitions_json FROM items i WHERE id=?'.($scope!==null?' AND '.pokelar_item_scope_sql('i','?'):''));$q->execute([$id,...($scope!==null?[$scope]:[])]);
     $raw=$q->fetchColumn();
     if (!$raw) return null;
     $p=json_decode($raw,true,512,JSON_THROW_ON_ERROR);

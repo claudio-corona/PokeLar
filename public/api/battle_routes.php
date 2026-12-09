@@ -805,8 +805,9 @@ function pokelar_battle_resolve_inventory(PDO $pdo, int $trainer, int $inventory
     return (string) ($item['item_name'] ?? 'Strumento');
 }
 
-function pokelar_battle_capture(PDO $pdo, int $pokemon, int $trainer, bool $reserve, ?int $happiness, ?int $loyalty, ?int $pokeballId = null,?string $scope=null): void
+function pokelar_battle_capture(PDO $pdo, int $pokemon, int $trainer, bool $reserve, ?int $happiness, ?int $loyalty, ?int $pokeballId = null,?string $scope=null,?int $encounterId=null): void
 {
+    if($encounterId!==null&&$scope===null)throw new LogicException('Scoped encounter capture only');
     $args=$scope!==null?[$scope]:[];$where=$scope!==null?' AND campaign_id=?':'';
     if($scope!==null&&!$pdo->inTransaction())throw new LogicException('Scoped capture requires context lock');
     if($scope!==null&&!pokelar_col_exists($pdo,'trainer_pokemon','pokeball_item_id'))pokelar_cam_deny(503,'CAM_CAPTURE_SCHEMA_NOT_READY');
@@ -820,11 +821,24 @@ function pokelar_battle_capture(PDO $pdo, int $pokemon, int $trainer, bool $rese
     if(!$row)throw new DomainException('Pokémon non disponibile.',$scope!==null?404:0);
     if ($row['trainer_id'] !== null) throw new DomainException('Il Pokémon non è più selvatico.');
     if($scope!==null){
-        // Manual capture is not an encounter action. Preserve the canonical
-        // roster until the scene is closed, including an ended battle with
-        // outstanding scene cleanup (D15).
-        $q=$pdo->prepare("SELECT status,state_json FROM battle_encounters WHERE campaign_id=? AND status IN ('draft','active','paused','ended') ORDER BY id FOR UPDATE");$q->execute([$scope]);
+        // A manual capture cannot mutate any open roster. A resolved
+        // encounter capture may change its own verified wild participant only.
+        if($encounterId!==null){
+            $enc=pokelar_cam_battle_row($pdo,$scope,$encounterId);
+            if(!in_array($enc['status'],['active','paused'],true))throw new DomainException('Combattimento non disponibile.',409);
+            $roster=pokelar_json_decode_array($enc['state_json']);
+            pokelar_cam_battle_roster_guard($pdo,$scope,$roster,$encounterId);
+            $foundWild=$foundTrainer=false;
+            foreach($roster['participants'] as $m){
+                if(empty($m['active']))continue;
+                if($m['kind']==='pokemon'&&$m['pokemonId']===$pokemon&&$m['trainerId']===null)$foundWild=true;
+                if($m['kind']==='trainer'&&$m['trainerId']===$trainer)$foundTrainer=true;
+            }
+            if(!$foundWild||!$foundTrainer)throw new DomainException('Cattura non disponibile nella lotta.',409);
+        }
+        $q=$pdo->prepare("SELECT id,status,state_json FROM battle_encounters WHERE campaign_id=? AND status IN ('draft','active','paused','ended') ORDER BY id FOR UPDATE");$q->execute([$scope]);
         foreach($q->fetchAll() as $encounter){
+            if($encounterId!==null&&(int)$encounter['id']===$encounterId)continue;
             $state=pokelar_json_decode_array($encounter['state_json']);
             if($encounter['status']==='ended'&&($state['sceneEnded']??true)!==false)continue;
             foreach($state['participants']??[] as $m)
