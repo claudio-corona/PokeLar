@@ -1,0 +1,36 @@
+CREATE TABLE IF NOT EXISTS cf_material_bindings (
+ campaign_id VARCHAR(32) NOT NULL,
+ slug VARCHAR(128) NOT NULL,
+ item_id BIGINT UNSIGNED NOT NULL,
+ PRIMARY KEY(campaign_id,slug),
+ UNIQUE KEY uq_cf_binding_item(campaign_id,item_id),
+ CONSTRAINT fk_cf_binding_campaign FOREIGN KEY(campaign_id) REFERENCES campaign_config(id) ON DELETE RESTRICT,
+ CONSTRAINT fk_cf_binding_item FOREIGN KEY(item_id) REFERENCES items(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS cf_stations (
+ campaign_id VARCHAR(32) NOT NULL,
+ entity_id BIGINT UNSIGNED NOT NULL,
+ specialization VARCHAR(32) NOT NULL,
+ station_level TINYINT UNSIGNED NOT NULL,
+ capabilities_json LONGTEXT NOT NULL,
+ enabled TINYINT UNSIGNED NOT NULL DEFAULT 0,
+ revision BIGINT UNSIGNED NOT NULL DEFAULT 1,
+ PRIMARY KEY(campaign_id,entity_id),
+ CONSTRAINT fk_cf_station_entity FOREIGN KEY(campaign_id,entity_id) REFERENCES entity_instances(campaign_id,id) ON DELETE RESTRICT,
+ CONSTRAINT ck_cf_station_level CHECK(station_level BETWEEN 1 AND 3 AND enabled IN (0,1)),
+ CONSTRAINT ck_cf_station_capabilities CHECK(JSON_VALID(capabilities_json))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS cf_location_resources (
+ campaign_id VARCHAR(32) NOT NULL,
+ location_id BIGINT UNSIGNED NOT NULL,
+ biome VARCHAR(32) NOT NULL,
+ capacity_ut INT UNSIGNED NULL,
+ remaining_ut INT UNSIGNED NULL,
+ activities_json LONGTEXT NOT NULL,
+ enabled TINYINT UNSIGNED NOT NULL DEFAULT 0,
+ revision BIGINT UNSIGNED NOT NULL DEFAULT 1,
+ PRIMARY KEY(campaign_id,location_id),
+ CONSTRAINT fk_cf_resource_location FOREIGN KEY(campaign_id,location_id) REFERENCES locations(campaign_id,id) ON DELETE RESTRICT,
+ CONSTRAINT ck_cf_resource_capacity CHECK((capacity_ut IS NULL AND remaining_ut IS NULL) OR (capacity_ut IN (4,8,16,32) AND remaining_ut IS NOT NULL AND remaining_ut<=capacity_ut)),
+ CONSTRAINT ck_cf_resource_config CHECK(enabled IN (0,1) AND JSON_VALID(activities_json))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
