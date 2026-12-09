@@ -379,6 +379,32 @@ try{
     $liveBattle->applyResolvedBattleEntries($enterRoster,$enterEvent('unplaced'));
     loc_check((int)$pdo->query("SELECT COUNT(*) FROM location_positions WHERE pokemon_id=97012")->fetchColumn()===0,'ordinary battle does not invent initial position');
     echo "PASS R03 D15 resolved deployment, remote rejection and no fabricated positions\n";
+    // Scoped lineup candidate and event journal, exercised under the same
+    // CAM transaction. Runtime Pokemon commands remain gated until all
+    // subsequent resolution/entry/round/closeout hooks are converted.
+    $pdo->exec("UPDATE trainer_pokemon SET hp_current=4,is_reserve=0,sprite_url='/private-fixture.png' WHERE id=97012");
+    [$candidate,$existing]=pokelar_battle_deploy_candidate($pdo,[],97001,97012,[],'master');
+    loc_check((int)$candidate['id']===97012&&$candidate['sprite_url']===null&&$existing===null,'scoped candidate redacts private image');
+    $denyCandidate=static function(callable $fn):void{
+        try{$fn();}catch(DomainException $e){return;}
+        throw new RuntimeException('Candidate should be rejected');
+    };
+    $denyCandidate(fn()=>pokelar_battle_deploy_candidate($pdo,[],97001,97012,[],'r03-test-b'));
+    $denyCandidate(fn()=>pokelar_battle_deploy_candidate($pdo,[],97004,97012,[],'master'));
+    $pdo->exec("UPDATE trainer_pokemon SET is_reserve=1 WHERE id=97012");
+    $denyCandidate(fn()=>pokelar_battle_deploy_candidate($pdo,[],97001,97012,[],'master'));
+    $pdo->exec("UPDATE trainer_pokemon SET is_reserve=0,hp_current=0 WHERE id=97012");
+    $denyCandidate(fn()=>pokelar_battle_deploy_candidate($pdo,[],97001,97012,[],'master'));
+    $pdo->exec("UPDATE trainer_pokemon SET hp_current=4 WHERE id=97012");
+    $inactive=['key'=>'ready','pokemonId'=>97012,'trainerId'=>97001,'active'=>false];
+    [, $key]=pokelar_battle_deploy_candidate($pdo,['ready'=>$inactive],97001,97012,[],'master');
+    loc_check($key==='ready','scoped candidate preserves existing roster key');
+    $inactive['active']=true;
+    $denyCandidate(fn()=>pokelar_battle_deploy_candidate($pdo,['ready'=>$inactive],97001,97012,[],'master'));
+    $journal=pokelar_battle_round_events($pdo,$bid,['round'=>1],'master');
+    loc_check(is_array($journal)&&count($journal)>=2,'scoped battle journal');
+    echo "PASS R03 scoped candidate ownership, reserve, HP, roster and private journal\n";
+
 
 
     $pdo->rollBack();

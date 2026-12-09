@@ -1206,18 +1206,18 @@ function pokelar_battle_truant_turn(PDO $pdo, array &$state): ?string
         ($roll['passed'] ? '' : ' · si rifiuta di agire');
 }
 
-function pokelar_battle_cannot_switch(PDO $pdo, array $state, array $participant): ?string
+function pokelar_battle_cannot_switch(PDO $pdo, array $state, array $participant,?string $scope=null): ?string
 {
     foreach ($state['effects'] ?? [] as $effect) {
         if (empty($effect['grapple']) || ($effect['protectedKey'] ?? null)!==$participant['key']) continue;
         $owner=$state['participants'][$effect['owner']] ?? [];
-        if (!empty($owner['active']) && (pokelar_battle_vitals($pdo,$owner,false,$state)['hpCurrent'] ?? 0)>0) {
-            $card=empty($participant['pokemonId']) ? [] : pokelar_battle_card($pdo,$state,$participant['pokemonId']);
+        if (!empty($owner['active']) && (pokelar_battle_vitals($pdo,$owner,false,$state,$scope)['hpCurrent'] ?? 0)>0) {
+            $card=empty($participant['pokemonId']) ? [] : pokelar_battle_card($pdo,$state,$participant['pokemonId'],$scope);
             if (!pokelar_battle_has_ability($card ?? [],'run-away','fugafacile')) return $effect['name'];
         }
     }
     if (empty($participant['pokemonId'])) return null;
-    $pokemon = pokelar_battle_card($pdo,$state,$participant['pokemonId']);
+    $pokemon = pokelar_battle_card($pdo,$state,$participant['pokemonId'],$scope);
     if (($pokemon['hpCurrent'] ?? 0) <= 0) return null;
     if (pokelar_battle_field_has($state,'block',$participant)) return 'Blocco Fatato';
     if (pokelar_battle_has_ability($pokemon,'run-away','fugafacile')) return null;
@@ -1232,7 +1232,7 @@ function pokelar_battle_cannot_switch(PDO $pdo, array $state, array $participant
     $pokemon = pokelar_battle_combat_type($state,$participant['key'],$pokemon);
     foreach ($state['participants'] as $member) {
         if (empty($member['active']) || empty($member['pokemonId']) || $member['key'] === $participant['key']) continue;
-        $other = pokelar_battle_card($pdo,$state,$member['pokemonId']);
+        $other = pokelar_battle_card($pdo,$state,$member['pokemonId'],$scope);
         if (($other['hpCurrent'] ?? 0) <= 0) continue;
         if (pokelar_battle_has_type($pokemon,'steel') && pokelar_battle_has_ability($other,'magnet-pull','magnetismo')) return 'Magnetismo';
         if (!pokelar_battle_has_type($pokemon,'ghost') && !pokelar_battle_has_ability($pokemon,'shadow-tag','pedinombra') &&
