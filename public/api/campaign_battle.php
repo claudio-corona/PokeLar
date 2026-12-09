@@ -65,7 +65,7 @@ function pokelar_cam_battle_lifecycle_guard(PDO $pdo,array $row,string $scope,ar
     }
     if(!is_int($state['round']??null)||$state['round']<1||($state['activeKey']??null)!==null&&!in_array($state['activeKey'],$keys,true))
         pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
-    $scalar=['round','activeKey','allowNormal','location','description','notes','outcome','registerDex','official','sceneBattleId','sceneEnded','turnSequence','_camLifecycle'];
+    $scalar=['round','activeKey','allowNormal','location','description','notes','outcome','registerDex','official','sceneBattleId','sceneEnded','turnSequence','_camLifecycle','locationOriginId'];
     $safeArrays=['participants','environment','moduleRules','will'];
     // Hooks create empty maps; reject every other nonempty domain, including
     // pending actions, effects, held overrides and arbitrary historical JSON.
@@ -112,10 +112,30 @@ function pokelar_cam_battle_assert_exclusive_scene(PDO $pdo,string $scope,int $i
     }
 }
 
+// D13: Luoghi-origin drafts must still have their selected participants
+// physically present in the originating room when actually started.
+// Tactical arena flags and coordinates are deliberately irrelevant.
+function pokelar_cam_battle_assert_location_origin(PDO $pdo,string $scope,array $state):void{
+    if(!array_key_exists('locationOriginId',$state))return;
+    if(!$pdo->inTransaction())throw new LogicException('Scoped scene requires context lock');
+    $room=$state['locationOriginId'];
+    if(!is_int($room)||$room<1||!pokelar_table_exists($pdo,'location_positions'))
+        throw new DomainException('Origine della scena non disponibile.',409);
+    $q=$pdo->prepare('SELECT id FROM locations WHERE campaign_id=? AND id=? FOR UPDATE');
+    $q->execute([$scope,$room]);
+    if(!$q->fetchColumn())throw new DomainException('Origine della scena non disponibile.',409);
+    $trainer=$pdo->prepare('SELECT location_id FROM location_positions WHERE campaign_id=? AND trainer_id=? FOR UPDATE');
+    $pokemon=$pdo->prepare("SELECT location_id FROM location_positions WHERE campaign_id=? AND pokemon_id=? AND pokemon_mode IN ('follow','stay') FOR UPDATE");
+    foreach($state['participants'] as $m){
+        $q=$m['kind']==='trainer'?$trainer:$pokemon;$q->execute([$scope,$m['sourceId']]);
+        if((int)$q->fetchColumn()!==$room)throw new DomainException('Un partecipante non è più presente nel luogo dello scontro.',409);
+    }
+}
+
 function pokelar_cam_battle_draft(PDO $pdo,array $row,string $scope):array{
     if($row['status']!=='draft')pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
     $state=pokelar_json_decode_array($row['state_json']);
-    $allowed=[...array_keys(pokelar_battle_initial_state()),'environment','registerDex','official','abilitySelections','gasTeams','abilityAwaitingEntry','sceneBattleId'];
+    $allowed=[...array_keys(pokelar_battle_initial_state()),'environment','registerDex','official','abilitySelections','gasTeams','abilityAwaitingEntry','sceneBattleId','locationOriginId'];
     if(array_diff(array_keys($state),$allowed)||!empty($state['pending'])||!empty($state['effects'])||!empty($state['moduleGrants'])||!empty($state['awards'])||
         ($state['round']??null)!==1||($state['activeKey']??null)!==null||!empty($state['outcome'])||!empty($state['allowNormal']))
         pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
@@ -244,6 +264,7 @@ function pokelar_cam_battle_service(PDO $pdo,array $ctx,array $actor,string $met
         // CAM Pokémon execution remains gated. Refuse before invoking any
         // engine hooks, not after unconverted mutations have run.
         if($action==='start')foreach($state['participants'] as $m)if($m['kind']!=='trainer')pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+        if($action==='start')pokelar_cam_battle_assert_location_origin($pdo,$scope,$state);
         if(in_array($action,['start','resume'],true))pokelar_cam_battle_assert_exclusive_scene($pdo,$scope,$id,$state);
         $result=pokelar_battle_execute_command($pdo,$row,$state,$actor,$body,$scope);
         $status=$result['status'];$entry=$result['entry'];$round=$result['round'];

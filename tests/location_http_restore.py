@@ -128,6 +128,14 @@ INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,equipped_slot) VALU
             conflict='/battle/'+str(duplicate)
             req(conflict,'master',{'action':'add','kind':'trainer','sourceId':98001,'team':'A','requestId':'r03-http-conflict-add'})
             conflict_revision=req(conflict,'master')['battle']['revision']
+            # D13: preparing a draft is not a reservation of physical
+            # presence. Moving the NPC away prevents actual start.
+            rev=req(path,'master')['battle']['revision']
+            change({'type':'place','kind':'trainer','ids':[98002],'position':{'locationId':hidden}})
+            req(path,'master',{'action':'start','requestId':'r03-http-origin-stale'},status=409)
+            assert req(path,'master')['battle']['revision']==rev
+            assert not req('/locations/me').get('suspended')
+            change({'type':'place','kind':'trainer','ids':[98002],'position':{'locationId':room,'mapId':mid,'x':.35,'y':.5}})
             scene=req('/locations/me')
             waiting=req('/locations/actions',body={'type':'move','requestKey':'r03-http-battle-wait','expectedPositionRevision':scene['current']['positionRevision'],'target':{'mapId':mid,'x':.4,'y':.5}})
             assert waiting['status']=='pending'

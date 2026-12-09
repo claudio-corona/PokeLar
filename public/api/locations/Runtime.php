@@ -270,6 +270,12 @@ final class Runtime {
         [, $created]=\pokelar_cam_battle_service($this->pdo,$this->ctx,$actor,'POST','/battle',['name'=>$body['name']]);
         $battle=(int)$created['id'];
         foreach($plan as $entry)\pokelar_cam_battle_service($this->pdo,$this->ctx,$actor,'POST','/battle/'.$battle,['action'=>'add','requestId'=>bin2hex(random_bytes(16))]+$entry);
+        // Origin is a server-owned draft constraint, not a second map or
+        // a player-editable battle setting. Store under the same CAM lock.
+        $row=\pokelar_cam_battle_row($this->pdo,$this->scope,$battle);
+        $state=\pokelar_cam_battle_draft($this->pdo,$row,$this->scope);
+        $state['locationOriginId']=$room;
+        $this->exec('UPDATE battle_encounters SET state_json=?,revision=revision+1 WHERE campaign_id=? AND id=?',[json_encode($state,JSON_THROW_ON_ERROR),$this->scope,$battle]);
         $this->bump();return ['ok'=>true,'battleId'=>$battle,'status'=>'draft'];
     }
     // A single mask policy for current and previously visited maps. A known
