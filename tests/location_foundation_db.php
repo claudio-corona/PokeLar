@@ -248,10 +248,10 @@ try{
     $change(['type'=>'visibility','kind'=>'area','id'=>$area['id'],'viewerId'=>97001,'visibility'=>'identified']);
     $change(['type'=>'place','kind'=>'trainer','ids'=>[97001],'position'=>$dest]);
     $change(['type'=>'visibility','kind'=>'area','id'=>$area['id'],'viewerId'=>97001,'visibility'=>'hidden']);
-    $before=$player->projection(97001);
+    $sceneBeforeMap=$player->projection(97001);
     $complete=$player->mapHistory($mid);
     loc_check($complete['map']['current']===true&&$complete['plan']['coverage']==='full'&&$complete['plan']['areas']===[],'equipped MAP current plan is full even with hidden room areas');
-    loc_check($before['plan']['areas'][0]['visible']===false&&$player->projection(97001)===$before,'MAP viewing never changes scene ACL or discovery');
+    loc_check($sceneBeforeMap['plan']['areas'][0]['visible']===false&&$player->projection(97001)===$sceneBeforeMap,'MAP viewing never changes scene ACL or discovery');
     $full=pokelar_location_history_read($pdo,$cfg,$playerCtx,$player,$mid);
     loc_check(array_keys($full)===['ok','map']&&!isset($full['map']['assetId'],$full['map']['areas']),'MAP only map metadata, no live or raw storage data');
     $fullToken=basename($full['map']['imageUrl']);

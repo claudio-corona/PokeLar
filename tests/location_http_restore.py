@@ -1,5 +1,6 @@
 """R03 real private HTTP and protected PNG tests. Called by socket-only backup rehearsal."""
 import json
+import os
 import secrets
 import shutil
 import signal
