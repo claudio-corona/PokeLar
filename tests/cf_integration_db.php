@@ -133,6 +133,27 @@ try{
     cfi($result['result']['roll']['successes']===7&&$result['result']['helperBonus']===1&&$bag('corda-di-fuga')===3,'one output with helper die');
     cfi(pokelar_as_budget($pdo,$scope,98501,0)['spentUT']===8&&pokelar_as_budget($pdo,$scope,98503,0)['spentUT']===1,'atomic dual debit');
     cfi(pokelar_cf_coop_resolve($pdo,$p2,$invite['id'],'cf-coop-execute-001',$bad)===$result,'exact cooperative replay');
+    // Review an exact physical-roll proposal with a present Pokémon.
+    require_once __DIR__.'/../public/api/campaign_cf_reviews.php';
+    pokelar_as_set_budget($pdo,$m,98501,0,10,true,pokelar_as_budget($pdo,$scope,98501,0)['revision']);
+    $give('fibre-vegetali',4);$give('metallo',1);
+    $pdo->prepare("INSERT INTO trainer_pokemon(id,campaign_id,trainer_id,name,hp_current,is_reserve) VALUES(98501,?,98501,'Support',5,0)")->execute([$scope]);
+    $pdo->prepare("INSERT INTO location_positions(campaign_id,public_key,pokemon_id,location_id,pokemon_mode) VALUES (?,'00000000-0000-4000-8000-000000098504',98501,98501,'follow')")->execute([$scope]);
+    $real['budgetRevision']=pokelar_as_budget($pdo,$scope,98501,0)['revision'];
+    $special=array_replace($real,['mode'=>'successes','evidence'=>7,'support'=>['pokemonId'=>98501,'mode'=>'die']]);
+    cfi_denied(fn()=>pokelar_cf_preview($pdo,$p2,'crafting',$special),403);
+    $r=pokelar_cf_review_request($pdo,$p2,'cf-review-request-001','crafting',$special);
+    cfi($r['status']==='pending'&&pokelar_as_budget($pdo,$scope,98501,0)['spentUT']===8,'review free');
+    $authorized=$special+['approvalId'=>$r['id']];
+    cfi_denied(fn()=>pokelar_cf_preview($pdo,$p2,'crafting',$authorized),403);
+    pokelar_cf_review_decide($pdo,$m,$r['id'],'0',true,'Fixture: pertinent capability and physical evidence confirmed');
+    $preview=pokelar_cf_preview($pdo,$p2,'crafting',$authorized);
+    cfi($preview['pool']===7,'approved Pokemon die');
+    cfi_denied(fn()=>pokelar_cf_preview($pdo,$p2,'crafting',array_replace($authorized,['evidence'=>6])),403);
+    $result=pokelar_cf_resolve($pdo,$p2,'crafting',$authorized,'cf-reviewed-result-01',$preview['token'],$bad);
+    cfi($result['result']['roll']['successes']===7&&$bag('corda-di-fuga')===4,'exact approved successes and single output');
+    cfi(pokelar_as_budget($pdo,$scope,98501,0)['spentUT']===9,'Pokemon no additional debit');
+    echo "R05 CF review, exact evidence, Pokemon support and canonical inventory PASS\n";
     echo "R05 CF canonical cooperative craft, consent, single output and dual UT PASS\n";
     echo "R05 CF canonical player preview, real sheet, stale snapshot, exact receipt and role checks PASS\n";
     echo "R05 CF actual inventory, canonical location/entity, local capacity, replay and Master material binding PASS (fixture roll authority)\n";

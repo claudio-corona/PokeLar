@@ -6,10 +6,12 @@ declare(strict_types=1);
 require_once __DIR__.'/campaign_cf_config.php';
 require_once __DIR__.'/progression.php';
 require_once __DIR__.'/campaign_device.php';
+require_once __DIR__.'/campaign_activity_support.php';
 function pokelar_cf_api_match(string $method,string $route):?string{
-    if($method==='GET'&&($route==='/activities/cf/collaboration'||$route==='/activities/cf'||preg_match('~^/activities/cf/receipt/[A-Za-z0-9_-]{16,80}$~D',$route)))return 'read';
-    if($method==='POST'&&in_array($route,['/activities/cf/preview','/activities/cf/resolve','/activities/cf/invite','/activities/cf/decide-invite','/activities/cf/cancel-invite','/activities/cf/execute-invite'],true))return 'trainer_write';
-    if($method==='GET'&&$route==='/admin/activities/cf')return 'master_read';
+    if($method==='GET'&&($route==='/activities/cf/reviews'||$route==='/activities/cf/collaboration'||$route==='/activities/cf'||preg_match('~^/activities/cf/receipt/[A-Za-z0-9_-]{16,80}$~D',$route)))return 'read';
+    if($method==='POST'&&in_array($route,['/activities/cf/preview','/activities/cf/resolve','/activities/cf/invite','/activities/cf/decide-invite','/activities/cf/cancel-invite','/activities/cf/execute-invite','/activities/cf/request-review'],true))return 'trainer_write';
+    if($method==='GET'&&in_array($route,['/admin/activities/cf','/admin/activities/cf/reviews'],true))return 'master_read';
+    if($method==='POST'&&$route==='/admin/activities/cf/decide-review')return 'master_write';
     if($method==='PUT'&&in_array($route,['/admin/activities/cf/materials','/admin/activities/cf/station','/admin/activities/cf/resources'],true))return 'master_write';
     return null;
 }
@@ -67,13 +69,13 @@ function pokelar_cf_portable(PDO $pdo,array $ctx,array $recipe,int $id,array $bi
         throw new DomainException('Kit portatile non disponibile.',409);
     return ['available'=>true,'specialization'=>$recipe['station']['specialization'],'level'=>1,'capabilities'=>[]];
 }
-function pokelar_cf_canonical_craft_auth(PDO $pdo,array $ctx,array $cmd,array $recipe):array{
+function pokelar_cf_canonical_craft_auth(PDO $pdo,array $ctx,array $cmd,array $recipe,bool $review=false):array{
     pokelar_cf_scene_require($pdo,$ctx,$cmd['positionRevision']);
     // No blanket approval for special balls, reviewed recipes or nuclei.
-    if(!empty($recipe['master_review_required'])||$recipe['category']==='Poké Ball')
+    if(!$review&&(!empty($recipe['master_review_required'])||$recipe['category']==='Poké Ball'||!empty($cmd['support'])))
         throw new DomainException('Serve una specifica autorizzazione del Master.',403);
-    $mode=$recipe['roll_policy']['mode']==='automatic'?'no_roll':'digital';
-    if(($cmd['mode']??null)!==$mode)throw new DomainException('Modalità di prova non autorizzata.',403);
+    $mode=$cmd['mode']??null;$policy=$recipe['roll_policy']['mode'];
+    if(($policy==='automatic'&&$mode!=='no_roll')||($policy==='required'&&$mode==='no_roll')||(!$review&&$mode!==($policy==='automatic'?'no_roll':'digital')))throw new DomainException('Modalità di prova non autorizzata.',403);
     $bindings=pokelar_cf_bindings($pdo,$ctx['campaignId']);$station=null;$excluded=[];
     $choice=$cmd['station']??null;
     if($choice!==null){
@@ -88,13 +90,18 @@ function pokelar_cf_canonical_craft_auth(PDO $pdo,array $ctx,array $cmd,array $r
         }else throw new DomainException('Postazione non valida.',400);
     }
     $sheet=pokelar_cf_sheet($pdo,$ctx,$recipe['attribute_key'],$recipe['skill_key']);
-    $allowed=$mode==='digital'&&$recipe['module_id']!==null?[$recipe['module_id']=>$recipe['module_bonus_dice']]:[];
+    $allowed=$mode!=='no_roll'&&$recipe['module_id']!==null?[$recipe['module_id']=>$recipe['module_bonus_dice']]:[];
     $module=pokelar_cf_module($pdo,$ctx,$cmd['module']??null,$allowed);
-    return ['approved'=>true,'pool'=>$sheet['base']+$module['moduleBonus'],'skill'=>$sheet['skillValue'],'breakdown'=>$sheet+$module,
-        'station'=>$station,'bindings'=>$bindings,'excludedInventory'=>$excluded,'itemCompatibilityConfirmed'=>true];
+    $support=pokelar_cf_review_support($pdo,$ctx,$cmd,$review,$recipe,$station);
+    if($support['substitution']!==null)$station['capabilities'][]=$support['substitution'];
+    $pool=$sheet['base']+$module['moduleBonus']+$support['bonusDice'];
+    if($mode==='no_roll'&&$policy==='situational'&&$sheet['skillValue']<($recipe['roll_policy']['automatic_min_skill']??1))throw new DomainException('Skill insufficiente per prova automatica.',409);
+    if(in_array($mode,['manual','successes'],true))pokelar_cf_roll($pool,$mode,$cmd['evidence']??null);
+    return ['approved'=>true,'pool'=>$pool,'skill'=>$sheet['skillValue'],'breakdown'=>$sheet+$module+['pokemonBonus'=>$support['bonusDice']],
+        'station'=>$station,'bindings'=>$bindings,'excludedInventory'=>$excluded,'itemCompatibilityConfirmed'=>true,'safeApproved'=>$review,'specialApproved'=>$review,'support'=>$support];
 }
-function pokelar_cf_canonical_forage_auth(PDO $pdo,array $ctx,array $cmd):array{
-    if(($cmd['mode']??null)!=='digital')throw new DomainException('Modalità di prova non autorizzata.',403);
+function pokelar_cf_canonical_forage_auth(PDO $pdo,array $ctx,array $cmd,bool $review=false):array{
+    if(($cmd['mode']??null)==='no_roll'||(!$review&&(($cmd['mode']??null)!=='digital'||!empty($cmd['support']))))throw new DomainException('Modalità di prova non autorizzata.',403);
     $auth=pokelar_cf_resource_context($pdo,$ctx,$cmd['locationId'],$cmd['activity'],$cmd['resourceRevision'],$cmd['positionRevision']);
     $rule=pokelar_cf_seed_catalog()['FORAGING_TABLES.json']['activity_rules'][$auth['activity']];
     $sheet=pokelar_cf_sheet($pdo,$ctx,$rule['attribute'],$rule['skill']);
@@ -103,16 +110,19 @@ function pokelar_cf_canonical_forage_auth(PDO $pdo,array $ctx,array $cmd):array{
     $allowed=['SCAN'=>2];
     if(in_array($auth['profile'],['industrial_recover','industrial_recycle','lab_recover'],true))$allowed['REPAIR']=2;
     $module=pokelar_cf_module($pdo,$ctx,$cmd['module']??null,$allowed);
-    return ['approved'=>true,'basePool'=>$sheet['base']+$module['moduleBonus'],'breakdown'=>$sheet+$module]+$auth;
+    $support=pokelar_cf_review_support($pdo,$ctx,$cmd,$review,null,null);
+    $pool=$sheet['base']+$module['moduleBonus']+$support['bonusDice'];
+    if(in_array($cmd['mode'],['manual','successes'],true))pokelar_cf_roll($pool+pokelar_cf_seed_catalog()['FORAGING_TABLES.json']['time_bonus_by_ut'][$cmd['ut']],$cmd['mode'],$cmd['evidence']??null);
+    return ['approved'=>true,'basePool'=>$pool,'breakdown'=>$sheet+$module+['pokemonBonus'=>$support['bonusDice']],'support'=>$support]+$auth;
 }
 function pokelar_cf_command(array $body):array{
     $kind=$body['kind']??null;$cmd=$body['command']??null;
     if(!in_array($kind,['crafting','foraging'],true)||!is_array($cmd))throw new DomainException('Attività non valida.',400);
-    $common=['day','windowRevision','budgetRevision','positionRevision','mode','module'];
+    $common=['day','windowRevision','budgetRevision','positionRevision','mode','module','support','evidence','approvalId'];
     pokelar_cf_fields($cmd,array_merge($common,$kind==='crafting'?['recipeId','groups','station']:['locationId','activity','resourceRevision','ut','target']));
     foreach(['day','positionRevision'] as $k)pokelar_cf_uint($cmd[$k]??null);
     foreach(['windowRevision','budgetRevision'] as $k)pokelar_cf_revision_value($cmd[$k]??null);
-    if(!in_array($cmd['mode']??null,['digital','no_roll'],true))throw new DomainException('Modalità non valida.',400);
+    if(!in_array($cmd['mode']??null,['digital','no_roll','manual','successes'],true)||(!empty($cmd['support'])&&!is_array($cmd['support']))||(isset($cmd['approvalId'])&&!is_string($cmd['approvalId']))|| (in_array($cmd['mode'],['digital','no_roll'],true)&&isset($cmd['evidence'])))throw new DomainException('Modalità non valida.',400);
     if($kind==='crafting'){
         if(!is_string($cmd['recipeId']??null)||!is_array($cmd['groups']??[]))throw new DomainException('Ricetta non valida.',400);
     }else{
@@ -121,22 +131,47 @@ function pokelar_cf_command(array $body):array{
     }
     return [$kind,$cmd];
 }
-function pokelar_cf_plan(PDO $pdo,array $ctx,string $kind,array $cmd):array{
-    return $kind==='crafting'?pokelar_cf_craft_prepare($pdo,$ctx,$cmd,'pokelar_cf_canonical_craft_auth'):pokelar_cf_forage_prepare($pdo,$ctx,$cmd,'pokelar_cf_canonical_forage_auth');
+function pokelar_cf_review_support(PDO $pdo,array $ctx,array $cmd,bool $review,?array $recipe,?array $station):array{
+    $selection=$cmd['support']??[];
+    if(!$selection)return ['pokemonId'=>null,'bonusDice'=>0,'substitution'=>null];
+    if(!$review||!is_array($selection))throw new DomainException('Supporto da autorizzare.',403);
+    if(($selection['mode']??null)==='die'&&$cmd['mode']==='no_roll')throw new DomainException('Nessuna prova a cui aggiungere un dado.',400);
+    return pokelar_as_pokemon_support($pdo,$ctx,$selection,null,static function($db,$context,$pokemon,$mode,$req)use($recipe,$station){
+        // CUC-011 explicitly permits a suitable Pokémon instead of cooling.
+        // No other requirement, ingredient, level or permission is waived.
+        if($mode==='requirement'&&(($recipe['recipe_id']??null)!=='CUC-011'||$req!=='cooling'||!$station))return ['approved'=>false];
+        return ['approved'=>true,'requirementClass'=>'noncritical_capability'];
+    });
+}
+function pokelar_cf_plan(PDO $pdo,array $ctx,string $kind,array $cmd,bool $review=false):array{
+    $approved=null;$full=$cmd;
+    if(isset($cmd['approvalId'])){
+        if($review)throw new DomainException('Autorizzazione non valida.',400);
+        require_once __DIR__.'/campaign_cf_reviews.php';
+        $approved=pokelar_cf_review_authorized($pdo,$ctx,$kind,$cmd);
+        unset($cmd['approvalId']);$review=true;
+    }
+    $p=$kind==='crafting'?pokelar_cf_craft_prepare($pdo,$ctx,$cmd,static fn($db,$c,$command,$r)=>pokelar_cf_canonical_craft_auth($db,$c,$command,$r,$review)):
+        pokelar_cf_forage_prepare($pdo,$ctx,$cmd,static fn($db,$c,$command)=>pokelar_cf_canonical_forage_auth($db,$c,$command,$review));
+    if($approved){
+        if(!hash_equals($approved['snapshot'],pokelar_cf_preview_token($ctx,$kind,$cmd,$p)))throw new DomainException('Condizioni modificate: nuova autorizzazione necessaria.',409);
+        $p['reviewId']=$full['approvalId'];
+    }
+    return $p;
 }
 function pokelar_cf_preview_token(array $ctx,string $kind,array $cmd,array $plan):string{
     // Optimistic snapshot, not an authorization credential. All checks
     // are repeated inside the same transaction before RNG and debit.
     return hash('sha256',json_encode([$ctx['campaignId'],$ctx['trainerId'],$ctx['userId'],$ctx['revision']??null,$kind,pokelar_as_normalize_command($cmd),$plan],JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE));
 }
-function pokelar_cf_preview(PDO $pdo,array $ctx,string $kind,array $cmd):array{
+function pokelar_cf_preview(PDO $pdo,array $ctx,string $kind,array $cmd,bool $review=false):array{
     [$scope,$tid]=pokelar_as_operation_actor($pdo,$ctx,true);
     pokelar_as_require_current($pdo,$scope,$cmd['day']);
     $w=pokelar_as_window($pdo,$scope,$cmd['day']);$b=pokelar_as_budget($pdo,$scope,$tid,$cmd['day']);
     if(!$w['enabled']||!$b['enabled'])throw new DomainException('Attività Secondarie chiuse.',403);
     if($w['revision']!==$cmd['windowRevision']||$b['revision']!==$cmd['budgetRevision'])throw new DomainException('Contesto attività modificato.',409);
     pokelar_as_assert_idle($pdo,$scope,$tid);
-    $p=pokelar_cf_plan($pdo,$ctx,$kind,$cmd);
+    $p=pokelar_cf_plan($pdo,$ctx,$kind,$cmd,$review);
     if($p['costUT']>$b['remainingUT'])throw new DomainException('UT insufficienti.',409);
     $breakdown=$p['auth']['breakdown'];
     $summary=['ok'=>true,'kind'=>$kind,'costUT'=>$p['costUT'],'mode'=>$p['mode'],'breakdown'=>$breakdown,
@@ -158,15 +193,17 @@ function pokelar_cf_resolve(PDO $pdo,array $ctx,string $kind,array $cmd,string $
 function pokelar_cf_player_catalog(PDO $pdo,array $ctx):array{
     [$scope,$tid]=pokelar_as_operation_actor($pdo,$ctx,false);
     $day=pokelar_as_read_day($pdo,$ctx);$scene=pokelar_cf_scene($pdo,$ctx);
-    $out=['ok'=>true,'ready'=>true,'day'=>$day,'current'=>$scene['current']?['locationId'=>$scene['current']['locationId'],'positionRevision'=>$scene['current']['positionRevision']]:null,'recipes'=>[],'stations'=>[],'portable'=>[],'resources'=>null,'modules'=>[],'items'=>[]];
+    $out=['ok'=>true,'ready'=>true,'day'=>$day,'current'=>$scene['current']?['locationId'=>$scene['current']['locationId'],'positionRevision'=>$scene['current']['positionRevision']]:null,'recipes'=>[],'stations'=>[],'portable'=>[],'resources'=>null,'modules'=>[],'items'=>[],'supportPokemon'=>[]];
     if(!$out['current']||!empty($scene['suspended']))return $out;
     $data=pokelar_cf_seed_catalog();
     foreach($data['CATALOGO_RIFERIMENTI.json']['items'] as $item)$out['items'][]=['slug'=>$item['slug'],'name'=>$item['name']];
+    $q=$pdo->prepare("SELECT p.id,p.name FROM trainer_pokemon p JOIN location_positions pos ON pos.campaign_id=p.campaign_id AND pos.pokemon_id=p.id WHERE p.campaign_id=? AND p.trainer_id=? AND p.is_reserve=0 AND p.hp_current>0 AND pos.location_id=? AND pos.pokemon_mode IN ('follow','stay') ORDER BY p.id");
+    $q->execute([$scope,$tid,$out['current']['locationId']]);foreach($q->fetchAll(PDO::FETCH_ASSOC) as $p)$out['supportPokemon'][]=['id'=>(int)$p['id'],'name'=>$p['name']];
     foreach($data['RICETTE.json']['recipes'] as $r){
         if($r['visibility']!=='normal')continue;
         $out['recipes'][]=['id'=>$r['recipe_id'],'name'=>$r['name'],'category'=>$r['category'],'costUT'=>$r['time_ut'],'station'=>$r['station'],
             'ingredients'=>$r['ingredients'],'module'=>$r['module_id'],'mode'=>$r['roll_policy']['mode']==='automatic'?'no_roll':'digital',
-            'masterReview'=>!empty($r['master_review_required'])||$r['category']==='Poké Ball'];
+            'masterReview'=>!empty($r['master_review_required'])||$r['category']==='Poké Ball','situational'=>$r['roll_policy']['mode']==='situational'];
     }
     foreach($scene['pois'] as $poi){
         $e=$poi['entity']??null;if(!$e)continue;
@@ -192,6 +229,9 @@ function pokelar_cf_api(PDO $pdo,array $ctx,string $method,string $route,array $
     if($cap===null)throw new DomainException('Operazione non disponibile.',404);
     $master=str_starts_with($route,'/admin/');
     if(($ctx['role']??null)!==($master?'master':'trainer')||($cap!=='read'&&$cap!=='master_read'&&empty($ctx['write'])))throw new DomainException('Accesso non disponibile.',403);
+    if(in_array($route,['/activities/cf/reviews','/activities/cf/request-review','/admin/activities/cf/reviews','/admin/activities/cf/decide-review'],true)){
+        require_once __DIR__.'/campaign_cf_reviews.php';return pokelar_cf_review_api($pdo,$ctx,$route,$body);
+    }
     if(in_array($route,['/activities/cf/collaboration','/activities/cf/invite','/activities/cf/decide-invite','/activities/cf/cancel-invite','/activities/cf/execute-invite'],true)){
         require_once __DIR__.'/campaign_cf_cooperation.php';return pokelar_cf_coop_api($pdo,$ctx,$route,$body);
     }

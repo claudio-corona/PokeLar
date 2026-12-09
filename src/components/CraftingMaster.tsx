@@ -44,9 +44,13 @@ function ResourceForm({id,row,data,disabled,save}:{id:number;row?:Resource;data:
     <button className={silphAction} disabled={disabled} type="submit">Salva risorse</button>
   </form>;
 }
+type Review={id:string;revision:string;trainerName:string;status:string;day:number;summary:Record<string,unknown>;command:unknown;note:string|null};
+function ReviewDecision({r,disabled,save}:{r:Review;disabled:boolean;save:(approve:boolean,note:string)=>void}){const [note,setNote]=useState('');return <article className="space-y-2 border border-slate-700 rounded p-2"><p className="text-sm">{r.trainerName} · giorno {r.day} · {r.status}</p><pre className="text-xs whitespace-pre-wrap break-all">{JSON.stringify(r.summary,null,2)}</pre><details><summary className="text-xs">Comando esatto</summary><pre className="text-xs whitespace-pre-wrap break-all">{JSON.stringify(r.command,null,2)}</pre></details>{r.status==='pending'&&<><label className="block text-xs">Motivazione e capacità/compatibilità verificata<textarea className={masterField} value={note} maxLength={1000} disabled={disabled} onChange={e=>setNote(e.target.value)}/></label><button className={silphAction} disabled={disabled||!note.trim()} onClick={()=>save(true,note)}>Autorizza</button> <button className={silphSecondary} disabled={disabled||!note.trim()} onClick={()=>save(false,note)}>Rifiuta</button></>}{r.note&&<p className="text-xs">{r.note}</p>}</article>}
 export function CraftingMaster({client,readOnly}:{client:BoundCampaignClient;readOnly:boolean}){
   const [data,setData]=useState<MasterData|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[selected,setSelected]=useState<string[]>([]),[entity,setEntity]=useState(''),[location,setLocation]=useState('');
   const live=useRef(false),lock=useRef(false);
+  const [reviews,setReviews]=useState<Review[]>([]);
+  async function reviewAction(r?:Review,approve?:boolean,note?:string){if(lock.current)return;lock.current=true;setBusy(true);setError('');try{if(r)await client.scoped('/api/admin/activities/cf/decide-review','POST',{id:r.id,revision:r.revision,approve,note});const v=await client.scoped<{reviews:Review[]}>('/api/admin/activities/cf/reviews');if(live.current)setReviews(v.reviews);}catch(e){if(live.current)setError(e instanceof CampaignSessionError?e.message:'Richiesta non confermata.');}finally{lock.current=false;if(live.current)setBusy(false);}}
   async function load(){const value=await client.scoped<MasterData>('/api/admin/activities/cf');if(live.current)setData(value);}
   async function run(path?:string,body?:unknown){
     if(lock.current)return;lock.current=true;setBusy(true);setError('');
@@ -61,6 +65,7 @@ export function CraftingMaster({client,readOnly}:{client:BoundCampaignClient;rea
     <div className="flex flex-wrap justify-between gap-2"><h5 className="font-mono text-cyan-200">Configurazione Crafting / Foraging</h5><button className={silphSecondary} disabled={busy} onClick={()=>void run()}>Aggiorna configurazione</button></div>
     {error&&<p role="alert" className="text-sm text-amber-300">{error}</p>}{data?.ready===false&&<p>Registro non ancora inizializzato.</p>}
     {data?.ready&&<>
+      <details className="space-y-2"><summary className="cursor-pointer">Autorizzazioni speciali e Pokémon</summary><button className={silphSecondary} disabled={busy} onClick={()=>void reviewAction()}>Aggiorna richieste</button>{reviews.map(r=><ReviewDecision key={r.id+':'+r.revision} r={r} disabled={disabled} save={(approve,note)=>void reviewAction(r,approve,note)}/>)}</details>
       <details className="space-y-2"><summary className="cursor-pointer">Materiali e riferimenti</summary>
         <p className="text-sm">{Object.keys(data.bindings).length} materiali associati.</p>
         {Object.entries(data.references.counts).map(([k,v])=><p key={k} className="text-xs">{k}: {v}</p>)}

@@ -67,7 +67,10 @@ try{
     ast_deny(fn()=>pokelar_as_training_api($pdo,$p,'POST','/activities/training/roll',['requestKey'=>'training-forged-001','sessionId'=>$a['id'],'command'=>[],'pool'=>99]),400);
     // Real CAM membership needed for Master resume; same actor/revision
     // remains bound across the narrative day change.
-    $pdo->prepare("INSERT INTO campaign_memberships(campaign_id,user_id,campaign_role,status,trainer_id) VALUES (?,?,'trainer','active',98501)")->execute([$scope,$p['userId']]);
+    $pdo->exec("INSERT INTO app_users(id,email,google_sub,role,status,platform_role) VALUES (98501,'as-training-pg@fixture.invalid','as-training-pg','trainer','active','standard')");
+    $pdo->prepare("INSERT INTO campaign_memberships(campaign_id,user_id,campaign_role,status,trainer_id) VALUES (?,98501,'trainer','active',98501)")->execute([$scope]);
+    $p=pokelar_entity_op_actor($pdo,$scope,98501,'98501');
+    $roll=function(array $r,int $n,string $key)use($pdo,$p):array{return pokelar_as_training_roll($pdo,$p,$r['id'],$key,['revision'=>$r['revision'],'windowRevision'=>'1','phase'=>$r['result']['phase'],'attempt'=>$r['result']['attempt'],'mode'=>'successes','evidence'=>$n]);};
     $pdo->prepare('UPDATE campaign_config SET campaign_hour=24 WHERE id=?')->execute([$scope]);
     pokelar_as_set_window($pdo,$m,1,true,'0');pokelar_as_set_budget($pdo,$m,98501,1,8,true,'0');
     $r=pokelar_as_training_request($pdo,$p,'training-batch-0002',array_replace($request,['pokemonIds'=>[98501],'day'=>1]));

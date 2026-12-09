@@ -45,3 +45,22 @@ CREATE TABLE IF NOT EXISTS cf_invite_proposals (
  CONSTRAINT fk_cf_proposal_campaign FOREIGN KEY(campaign_id) REFERENCES campaign_config(id) ON DELETE RESTRICT,
  CONSTRAINT ck_cf_proposal_json CHECK(JSON_VALID(command_json) AND JSON_VALID(summary_json))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS cf_reviews (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ campaign_id VARCHAR(32) NOT NULL,
+ trainer_id BIGINT UNSIGNED NOT NULL,
+ actor_user_id BIGINT UNSIGNED NOT NULL,
+ context_revision VARCHAR(80) NOT NULL,
+ kind ENUM('crafting','foraging') NOT NULL,
+ canonical_day INT UNSIGNED NOT NULL,
+ request_key VARCHAR(80) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ command_json LONGTEXT NOT NULL,
+ snapshot CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ summary_json LONGTEXT NOT NULL,
+ status ENUM('pending','approved','declined') NOT NULL DEFAULT 'pending',
+ revision BIGINT UNSIGNED NOT NULL DEFAULT 0,
+ decision_note VARCHAR(1000) NULL,
+ UNIQUE KEY uq_cf_review_request(campaign_id,actor_user_id,request_key),
+ CONSTRAINT fk_cf_review_trainer FOREIGN KEY(campaign_id,trainer_id) REFERENCES trainers(campaign_id,id) ON DELETE RESTRICT,
+ CONSTRAINT ck_cf_review_json CHECK(JSON_VALID(command_json) AND JSON_VALID(summary_json))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
