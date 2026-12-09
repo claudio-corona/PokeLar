@@ -88,4 +88,24 @@ try{
     check_terminal($row['status']==='pending'&&json_decode($row['result_json'],true)['outcome']==='success','minigame no automatic consequences');
     pokelar_entity_operation($pdo,$master,['action'=>'resolve','id'=>$pid,'decision'=>'approve'],true);
     echo "PASS R04.5 private sequence, hint, replay, memory rounds and explicit Master decision\n";
+    // Existing module definitions and equipped slots; no fixture bypass.
+    $pdo->prepare("INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,level,equipped_slot) VALUES (?,'CAMERA',1,1,1) ON DUPLICATE KEY UPDATE is_unlocked=1,equipped_slot=1")->execute([$tid]);
+    $dir=dirname($argv[1]).'/camera-fixture';if(!is_dir($dir.'/locations'))mkdir($dir.'/locations',0700,true);
+    $png=base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=',true);
+    file_put_contents($dir.'/locations/fixture.png',$png);
+    $pdo->prepare("INSERT INTO media_assets(campaign_id,scope_kind,asset_type,original_filename,mime_type,size_bytes,storage_path) VALUES('master','campaign','location_image','fixture.png','image/png',?,'locations/fixture.png')")->execute([strlen($png)]);
+    $asset=(int)$pdo->lastInsertId();
+    $pdo->prepare("UPDATE locations SET camera_image_url=? WHERE id=99301")->execute(['/api/media/asset/'.$asset]);
+    $cfg=['UPLOADS_DIR'=>$dir];$camera=pokelar_camera_service($pdo,$cfg,$actor);
+    check_terminal($camera['image']['assetId']===$asset,'camera current authorized asset');
+    $request=['assetId'=>$asset,'locationId'=>99301,'requestKey'=>'r04-camera-fixture-01'];
+    $photo=pokelar_camera_service($pdo,$cfg,$actor,$request,true);
+    check_terminal(pokelar_camera_service($pdo,$cfg,$actor,$request,true)===$photo,'camera replay no duplicate');
+    $doc=pokelar_accessible_archive_documents($pdo,$tid,$photo['documentId'],'master')[0]??null;
+    check_terminal($doc&&pokelar_archive_safe_payload($pdo,$doc,false,'master')['fileUrl']!==null,'persistent private archive photo');
+    $pdo->exec("UPDATE trainer_modules SET equipped_slot=NULL WHERE trainer_id=$tid AND module_id='CAMERA'");
+    check_terminal(pokelar_camera_service($pdo,$cfg,$actor)['image']===null,'camera unequipped');
+    check_terminal(pokelar_archive_file($pdo,$cfg,$actor,$photo['documentId'],false)['bytes']===$png,'acquired photo remains independent of module');
+    unlink($dir.'/locations/fixture.png');rmdir($dir.'/locations');rmdir($dir);
+    echo "PASS R04.6 CAMERA current-room ACL, persistent archive, replay and unequip\n";
 }finally{$pdo->rollBack();}

@@ -10,6 +10,7 @@ import {MasterLocationArchive} from './locations/react/MasterLocationArchive';
 import {MasterLocationLive} from './locations/react/MasterLocationLive';
 import {MasterEntities} from './MasterEntities';
 import {PlayerLocationWorkspace} from './locations/react/PlayerLocationWorkspace';
+import {CameraWorkspace} from './entities/CameraWorkspace';
 import {MapHistoryWorkspace} from './locations/react/MapHistoryWorkspace';
 import {masterField} from './MasterRecordFields';
 import {silphAction,silphSecondary} from './silphTheme';
@@ -34,7 +35,7 @@ export default function CampaignServicesWorkspace({client,membership,onNotesDirt
   return <section className="silph-container space-y-2">
     <h3 className="silph-titolo-container">Servizi della campagna</h3>
     {!master&&device?.ready&&<p className="text-xs font-mono"><span className={device.batteryPercent==null?'text-slate-400':device.batteryPercent<=15?'text-red-400':device.batteryPercent<=30?'text-yellow-400':'text-emerald-400'}>{off?'PokéLar spento · ': 'Batteria · '}{device.batteryPercent==null?'Non disponibile':device.batteryPercent+'%'}</span>{device.accessLevel!=null&&<> · ACCESS LV {device.accessLevel}</>}</p>}
-    <div className="flex flex-wrap gap-2">{(['COM','ARCHIVE','Enciclopedie',...(master?['Tempo','Tiri','Appunti','Luoghi','Luoghi Live','Entità']:['Luoghi',...(hasMap?['MAP']:[]),...moduleTabs.filter(m=>m!=='CAMERA')])] as Tab[]).filter(t=>!off||(t!=='COM'&&t!=='MAP')).map(t=>
+    <div className="flex flex-wrap gap-2">{(['COM','ARCHIVE','Enciclopedie',...(master?['Tempo','Tiri','Appunti','Luoghi','Luoghi Live','Entità']:['Luoghi',...(hasMap?['MAP']:[]),...moduleTabs])] as Tab[]).filter(t=>!off||(t!=='COM'&&t!=='MAP')).map(t=>
       <button key={t} className={silphSecondary} aria-pressed={tab===t} onClick={()=>{if(dirty&&!window.confirm('Modifiche non salvate. Abbandonare la bozza?'))return;reportDirty(false);setTab(tab===t?null:t);}}>{t}</button>)}</div>
     {tab==='COM'&&!off&&(master?<MasterCom client={client} readOnly={readOnly}/>:<PlayerCom client={client} trainerId={membership.trainerId!}/>)}
     {tab==='ARCHIVE'&&<Archive client={client} master={master} readOnly={readOnly}/>}
@@ -44,6 +45,7 @@ export default function CampaignServicesWorkspace({client,membership,onNotesDirt
     {tab==='Appunti'&&master&&<MasterPrivateNotes request={request} readOnly={readOnly} onDirty={reportDirty}/>}
     {tab==='Luoghi'&&(master?<MasterLocationArchive client={client} readOnly={readOnly} onDirty={reportDirty}/>:<PlayerLocationWorkspace client={client}/>)}
     {!master&&tab&&moduleTabs.includes(tab as ModuleTab)&&tab!=='CAMERA'&&<PlayerLocationWorkspace key={tab} client={client} module={tab}/>}
+    {tab==='CAMERA'&&moduleTabs.includes('CAMERA')&&<CameraWorkspace client={client}/>}
     {tab==='MAP'&&!master&&!off&&hasMap&&<MapHistoryWorkspace client={client}/>}
     {tab==='Entità'&&master&&<MasterEntities client={client} readOnly={readOnly}/>}
     {tab==='Luoghi Live'&&master&&<MasterLocationLive client={client} readOnly={readOnly} onDirty={reportDirty}/>}
@@ -98,7 +100,7 @@ function Archive({client,master,readOnly}:{client:BoundCampaignClient;master:boo
       <h4 className="break-words">{doc.title}</h4>
       {doc.description&&<p className="whitespace-pre-wrap break-words">{doc.description}</p>}
       {doc.contentText&&<p className="whitespace-pre-wrap break-words">{doc.contentText}</p>}
-      {doc.hasLocalFile&&<button className={silphSecondary} disabled={busy} onClick={()=>void run(async()=>{release();setUrl(null);const result=await client.archiveFile(doc.id,master);if(!live.current){client.releaseMedia(result);return;}blob.current=result;setUrl(result);})}>Prepara download autorizzato</button>}
+      {(doc.hasLocalFile||doc.fileUrl)&&<button className={silphSecondary} disabled={busy} onClick={()=>void run(async()=>{release();setUrl(null);const result=await client.archiveFile(doc.id,master);if(!live.current){client.releaseMedia(result);return;}blob.current=result;setUrl(result);})}>Prepara download autorizzato</button>}
       {url&&<a className="underline break-words" href={url} download={doc.originalFilename||doc.title}>Scarica documento</a>}
     </div>}
     {master&&!readOnly&&<form className="space-y-2" onSubmit={e=>{e.preventDefault();if(!file||!title.trim())return;void run(async()=>{
