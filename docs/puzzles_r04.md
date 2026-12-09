@@ -1,0 +1,2 @@
+# Prompt 06 — R04.5
+PHP generator and validation for twelve approved types; existing operation ledger and reservation, no second dice engine. Source formulas from Terminale-Silph 859f63e; synthetic configurable text rather than private assets. Ordered sequence, server deadline/error limits, memory challenge, Master timer/hint/message/reset/force; real-time evidence marked review. Repair limited to two same-catalog units. Frontend port and cumulative DB/browser acceptance pending. No node_connection, deployment or new phases.

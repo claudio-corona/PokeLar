@@ -4,6 +4,7 @@ require_once __DIR__.'/campaign_entities.php';
 require_once __DIR__.'/master_private_workspace.php';
 require_once __DIR__.'/entity_terminals.php';
 require_once __DIR__.'/entity_machinery.php';
+require_once __DIR__.'/entity_puzzles.php';
 function pokelar_entity_operations_ready(PDO $pdo):bool{
     return pokelar_entities_ready($pdo)&&pokelar_device_ready($pdo)&&pokelar_table_exists($pdo,'entity_operations');
 }
@@ -27,7 +28,7 @@ function pokelar_entity_interaction_config(mixed $raw):array{
     if(!is_array($raw)||!array_is_list($raw)||count($raw)>5)throw new DomainException('Interazioni non valide.',400);
     $out=[];$seen=[];
     foreach($raw as $a){
-        if(!is_array($a)||array_diff(array_keys($a),['type','label','mode','limit','level','pool','difficulty','itemId','quantity','subject']))throw new DomainException('Interazione non valida.',400);
+        if(!is_array($a)||array_diff(array_keys($a),['type','label','mode','limit','level','pool','difficulty','itemId','quantity','subject','puzzles']))throw new DomainException('Interazione non valida.',400);
         $type=$a['type']??null;$mode=$a['mode']??null;$label=$a['label']??null;$limit=$a['limit']??null;$level=$a['level']??1;
         $pool=$a['pool']??null;$difficulty=$a['difficulty']??null;$item=$a['itemId']??null;$qty=$a['quantity']??($item===null?0:1);$subject=$a['subject']??'trainer';
         if(!in_array($type,['ACCESS','REPAIR','SCAN','TRACE','NERO'],true)||isset($seen[$type])||!in_array($mode,['simple','test','minigame'],true)||
@@ -38,7 +39,9 @@ function pokelar_entity_interaction_config(mixed $raw):array{
             ($item!==null&&(!is_int($item)||$item<1||!is_int($qty)||$qty<1||$qty>100))||
             ($item===null&&$qty!==0)||!in_array($subject,['trainer','physical'],true)||($subject==='physical'&&$type!=='ACCESS'))
             throw new DomainException('Parametri interazione non validi.',400);
-        $seen[$type]=true;$out[]=['type'=>$type,'label'=>trim($label),'mode'=>$mode,'limit'=>$limit,'level'=>$level,'pool'=>$pool,'difficulty'=>$difficulty,'itemId'=>$item,'quantity'=>$qty,'subject'=>$subject];
+        $puzzles=$mode==='minigame'?pokelar_puzzle_config($a['puzzles']??[]):[];
+        if($mode!=='minigame'&&!empty($a['puzzles']))throw new DomainException('Minigiochi non previsti.',400);
+        $seen[$type]=true;$out[]=['type'=>$type,'label'=>trim($label),'mode'=>$mode,'limit'=>$limit,'level'=>$level,'pool'=>$pool,'difficulty'=>$difficulty,'itemId'=>$item,'quantity'=>$qty,'subject'=>$subject,...($puzzles?['puzzles'=>$puzzles]:[])];
     }return $out;
 }
 function pokelar_entity_interaction_category(string $category,string $type):bool{
@@ -58,7 +61,7 @@ function pokelar_entity_visible_actions(PDO $pdo,array $ctx,array $e):array{
     if(!pokelar_entity_operations_ready($pdo))return [];
     $out=[];$scope=$ctx['campaignId'];$tid=(int)$ctx['trainerId'];
     foreach(pokelar_entity_interactions($e) as $a){
-        if($a['mode']==='minigame'||!pokelar_entity_interaction_level($pdo,$ctx,$a))continue;
+        if(!pokelar_entity_interaction_level($pdo,$ctx,$a))continue;
         try{$a=pokelar_machine_interaction($pdo,$scope,$e,$a);}catch(DomainException){continue;}
         $public=array_intersect_key($a,array_flip(['type','label','mode','subject','quantity']));
         if($e['category']==='terminal')$public['subject']='trainer';
@@ -112,6 +115,7 @@ function pokelar_entity_operation(PDO $pdo,array $ctx,array $b=[],bool $write=fa
         else $rows=pokelar_entity_op_query($pdo,'SELECT * FROM entity_operations WHERE campaign_id=? AND trainer_id=? AND requester_user_id=? ORDER BY id DESC LIMIT 100',[$scope,$tid,$ctx['userId']]);
         return ['ok'=>true,'ready'=>true,'operations'=>$master?$rows:array_map('pokelar_entity_op_public',$rows)];
     }
+    if(in_array($b['action']??null,['puzzle_poll','puzzle_memory','puzzle_submit','puzzle_direct'],true))return pokelar_puzzle_operation($pdo,$ctx,$b);
     if(!$master){
         if(array_diff(array_keys($b),['action','entityId','type','requestKey','pokemonId','inventoryId','terminalPurpose','answer','documentId','machineValues','circuitOverrides'])||($b['action']??null)!=='start')throw new DomainException('Richiesta non valida.',400);
         $id=pokelar_entity_id($b['entityId']??null);$type=$b['type']??null;$key=$b['requestKey']??null;
@@ -121,11 +125,11 @@ function pokelar_entity_operation(PDO $pdo,array $ctx,array $b=[],bool $write=fa
         if($actor['revision']!==$ctx['revision'])throw new DomainException('Contesto modificato.',409);
         $hash=hash('sha256',pokelar_entity_json([$id,$type,$pokemon,$stock,$b['terminalPurpose']??null,$b['answer']??null,$b['documentId']??null,$b['machineValues']??null,$b['circuitOverrides']??null]));
         $old=pokelar_entity_op_query($pdo,'SELECT * FROM entity_operations WHERE campaign_id=? AND trainer_id=? AND request_key=? FOR UPDATE',[$scope,$tid,$key])[0]??null;
-        if($old){if($old['payload_hash']!==$hash||(string)$old['requester_user_id']!==(string)$ctx['userId']||$old['context_revision']!==$actor['revision'])throw new DomainException('Richiesta già utilizzata.',409);return ['ok'=>true,'operation'=>pokelar_entity_op_public($old)];}
+        if($old){if($old['payload_hash']!==$hash||(string)$old['requester_user_id']!==(string)$ctx['userId']||$old['context_revision']!==$actor['revision'])throw new DomainException('Richiesta già utilizzata.',409);return pokelar_puzzle_response($pdo,$actor,$old);}
         $e=pokelar_entity_row($pdo,$scope,'entity_instances',$id);
         if($e['poi_id']===null)throw new DomainException('Entità non disponibile.',404);
         $a=array_column(pokelar_entity_interactions($e),null,'type')[$type]??null;
-        if(!$a||$a['mode']==='minigame'||!pokelar_entity_interaction_level($pdo,$actor,$a)||($pokemon!==null&&($a['subject']!=='physical'||$e['category']==='terminal')))throw new DomainException('Interazione non disponibile.',403);
+        if(!$a||!pokelar_entity_interaction_level($pdo,$actor,$a)||($pokemon!==null&&($a['subject']!=='physical'||$e['category']==='terminal')))throw new DomainException('Interazione non disponibile.',403);
         $runtime=new \Pokelar\Locations\Runtime($pdo,$actor);
         $presence=$runtime->interactionPresence((int)$e['poi_id'],$pokemon);
         $a=pokelar_machine_interaction($pdo,$scope,$e,$a);
@@ -144,7 +148,8 @@ function pokelar_entity_operation(PDO $pdo,array $ctx,array $b=[],bool $write=fa
             $item=pokelar_entity_op_stock($pdo,$scope,$tid,$stock,$a);
             pokelar_inventory_require_free($pdo,$item,$a['quantity'],$scope);$stockHash=pokelar_entity_op_stock_hash($item);
         }elseif($stock!==null)throw new DomainException('Componente non richiesto.',400);
-        $result=$terminalResult??pokelar_machine_prepare_operation($pdo,$scope,$e,$a,$b);
+        $result=$terminalResult??($a['mode']==='minigame'?null:pokelar_machine_prepare_operation($pdo,$scope,$e,$a,$b));
+        if($a['mode']==='minigame'&&($result===null||($result['credentialAccepted']??false))){$a['puzzleRun']=pokelar_puzzle_begin($a);$result=null;}
         if($a['mode']==='test'){
             // Master configured the pool and difficulty. Use existing test rules
             // and server dice; client cannot submit a second roll or score.
@@ -154,7 +159,7 @@ function pokelar_entity_operation(PDO $pdo,array $ctx,array $b=[],bool $write=fa
         }
         $pdo->prepare('INSERT INTO entity_operations(campaign_id,entity_id,trainer_id,requester_user_id,context_revision,request_key,payload_hash,interaction_type,entity_revision,presence_json,config_json,inventory_id,inventory_hash,reserved_quantity,result_json,open_key) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')->execute([$scope,$id,$tid,$ctx['userId'],$actor['revision'],$key,$hash,$type,$e['revision'],pokelar_entity_json($presence),pokelar_entity_json($a),$stock,$stockHash,$a['quantity'],$result===null?null:pokelar_entity_json($result),$open]);
         $op=(int)$pdo->lastInsertId();
-        return ['ok'=>true,'operation'=>pokelar_entity_op_public(pokelar_entity_op_query($pdo,'SELECT * FROM entity_operations WHERE campaign_id=? AND id=?',[$scope,$op])[0])];
+        return pokelar_puzzle_response($pdo,$actor,pokelar_entity_op_query($pdo,'SELECT * FROM entity_operations WHERE campaign_id=? AND id=?',[$scope,$op])[0]);
     }
     if(($b['action']??null)==='extra_attempt'){
         if(array_diff(array_keys($b),['action','id','requestKey'])||!is_string($b['requestKey']??null)||!preg_match('/^[A-Za-z0-9_-]{16,80}$/D',$b['requestKey']))throw new DomainException('Richiesta non valida.',400);
@@ -184,6 +189,7 @@ function pokelar_entity_operation(PDO $pdo,array $ctx,array $b=[],bool $write=fa
         if($actor['revision']!==$r['context_revision'])throw new DomainException('Autorizzazione cambiata: annulla il tentativo.',409);
         $e=pokelar_entity_row($pdo,$scope,'entity_instances',(int)$r['entity_id']);
         $a=json_decode($r['config_json'],true,512,JSON_THROW_ON_ERROR);
+        if(isset($a['puzzleRun'])&&$r['result_json']===null)throw new DomainException('Minigioco non concluso: usa la regia per forzare l’esito.',409);
         if((int)$e['revision']!==(int)$r['entity_revision']||$e['poi_id']===null||!pokelar_entity_interaction_level($pdo,$actor,$a))throw new DomainException('Condizioni cambiate: rivaluta il tentativo.',409);
         $before=json_decode($r['presence_json'],true,512,JSON_THROW_ON_ERROR);
         $runtime=new \Pokelar\Locations\Runtime($pdo,$actor);

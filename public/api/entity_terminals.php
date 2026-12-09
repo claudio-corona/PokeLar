@@ -151,12 +151,12 @@ function pokelar_terminal_prepare_operation(PDO $pdo,array $ctx,array $e,array $
     if($e['category']!=='terminal')throw new DomainException('Terminale non disponibile.',403);
     pokelar_terminal_presence($pdo,$ctx,$e);
     $purpose=$body['terminalPurpose']??null;
-    if(!in_array($purpose,['unlock','copy'],true)||$a['type']!=='ACCESS'||$a['mode']!=='simple')throw new DomainException('Usa la schermata del terminale.',403);
+    if(!in_array($purpose,['unlock','copy'],true)||$a['type']!=='ACCESS'||!in_array($a['mode'],['simple','minigame'],true))throw new DomainException('Usa la schermata del terminale.',403);
     $c=$p['config'];$terminal=['purpose'=>$purpose,'revision'=>(int)$p['revision']];
     if($purpose==='copy'){
         $id=pokelar_entity_id($body['documentId']??null);$d=pokelar_terminal_doc($pdo,$ctx,$e,$p,$id);
         if(!$d['policy']['acquirable']||$stock!==null||isset($body['answer']))throw new DomainException('Acquisizione non autorizzata.',403);
-        $terminal['documentId']=$id;$a['itemId']=null;$a['quantity']=0;$a['terminal']=$terminal;
+        $terminal['documentId']=$id;$a['mode']='simple';unset($a['puzzles']);$a['itemId']=null;$a['quantity']=0;$a['terminal']=$terminal;
         return [$a,null];
     }
     if(isset($body['documentId']))throw new DomainException('Richiesta non valida.',400);

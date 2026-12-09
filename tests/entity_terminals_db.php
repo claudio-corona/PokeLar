@@ -4,7 +4,7 @@ if(PHP_SAPI!=='cli'||!preg_match('~^/tmp/pokelar-r00-backup-[\\w-]+/maria\\.sock
 $db=$argv[2]??'';if(!in_array($db,['pokelar_cam_fresh','pokelar_r03_restore'],true))exit(2);
 $pdo=new PDO('mysql:unix_socket='.$argv[1].';dbname='.$db.';charset=utf8mb4','root','',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
 if((int)$pdo->query('SELECT @@skip_networking')->fetchColumn()!==1)exit(2);
-foreach(['bootstrap','db_ops','schema_migrator','campaign_admin','campaign_inventory','progression','admin_routes','entity_operations','locations/Runtime'] as $m)require_once __DIR__.'/../public/api/'.$m.'.php';
+foreach(['bootstrap','db_ops','schema_migrator','campaign_admin','campaign_inventory','progression','type_effectiveness','battle_routes','admin_routes','entity_operations','locations/Runtime'] as $m)require_once __DIR__.'/../public/api/'.$m.'.php';
 function check_terminal(bool $ok,string $label):void{if(!$ok)throw new RuntimeException($label);}
 pokelar_terminals_install($pdo,true);
 check_terminal(pokelar_terminals_install($pdo,true)===[],'terminal migration replay');
