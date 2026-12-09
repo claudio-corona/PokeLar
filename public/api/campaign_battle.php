@@ -117,7 +117,7 @@ function pokelar_cam_battle_pokemon_state_guard(PDO $pdo,array $row,string $scop
         if(!is_array($record)||array_diff(array_keys($record),['actedRound','damageThisTurn','hasEntered','enteredRound','switchGeneration','pressure','escapePriorHp','heldItemObserved','ingressGeneration','inheritanceHandled','damageTaken']))
             pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
     foreach($state['closeout']??[] as $record)
-        if(!is_array($record)||array_diff(array_keys($record),['actionRound','attempted','successful','incoming','lastIncomingType','loweredRound']))
+        if(!is_array($record)||array_diff(array_keys($record),['actionRound','attempted','successful','incoming','lastIncomingType','loweredRound','lastMiss']))
             pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
     foreach($state['conditions']??[] as $record){
         if(!is_array($record)||array_diff(array_keys($record),array_keys(POKELAR_BATTLE_CONDITIONS)))

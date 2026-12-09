@@ -3503,7 +3503,7 @@ function pokelar_battle_scoped_ordinary_resolution_guard(PDO $pdo,array $state,a
         if(!is_array($record)||array_diff(array_keys($record),['actedRound','damageThisTurn','hasEntered','enteredRound','switchGeneration','pressure','escapePriorHp','heldItemObserved','ingressGeneration','inheritanceHandled','damageTaken']))
             pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
     foreach($state['closeout']??[] as $record)
-        if(!is_array($record)||array_diff(array_keys($record),['actionRound','attempted','successful','incoming','lastIncomingType','loweredRound']))
+        if(!is_array($record)||array_diff(array_keys($record),['actionRound','attempted','successful','incoming','lastIncomingType','loweredRound','lastMiss']))
             pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
     foreach($state['participants'] as $member){
         if(empty($member['pokemonId']))continue;
