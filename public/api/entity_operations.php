@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__.'/campaign_entities.php';
 require_once __DIR__.'/master_private_workspace.php';
 require_once __DIR__.'/entity_terminals.php';
+require_once __DIR__.'/entity_machinery.php';
 function pokelar_entity_operations_ready(PDO $pdo):bool{
     return pokelar_entities_ready($pdo)&&pokelar_device_ready($pdo)&&pokelar_table_exists($pdo,'entity_operations');
 }
@@ -69,6 +70,9 @@ function pokelar_entity_visible_actions(PDO $pdo,array $ctx,array $e):array{
                 if($free>=$a['quantity'])$public['components'][]=['id'=>(int)$r['id'],'name'=>$r['item_name'],'free'=>$free];
             }
         }
+        if($e['category']==='machine'&&in_array($a['type'],['ACCESS','REPAIR'],true)&&$a['mode']==='simple'){
+            $c=json_decode($e['config_json'],true,512,JSON_THROW_ON_ERROR);if(isset($c['machinery']))$public['machinery']=pokelar_machine_config($c['machinery']);
+        }
         $out[]=$public;
     }return $out;
 }
@@ -108,13 +112,13 @@ function pokelar_entity_operation(PDO $pdo,array $ctx,array $b=[],bool $write=fa
         return ['ok'=>true,'ready'=>true,'operations'=>$master?$rows:array_map('pokelar_entity_op_public',$rows)];
     }
     if(!$master){
-        if(array_diff(array_keys($b),['action','entityId','type','requestKey','pokemonId','inventoryId','terminalPurpose','answer','documentId'])||($b['action']??null)!=='start')throw new DomainException('Richiesta non valida.',400);
+        if(array_diff(array_keys($b),['action','entityId','type','requestKey','pokemonId','inventoryId','terminalPurpose','answer','documentId','machineValues','circuitOverrides'])||($b['action']??null)!=='start')throw new DomainException('Richiesta non valida.',400);
         $id=pokelar_entity_id($b['entityId']??null);$type=$b['type']??null;$key=$b['requestKey']??null;
         $pokemon=isset($b['pokemonId'])?pokelar_entity_id($b['pokemonId']):null;$stock=isset($b['inventoryId'])?pokelar_entity_id($b['inventoryId']):null;
         if(!is_string($type)||!is_string($key)||!preg_match('/^[A-Za-z0-9_-]{16,80}$/D',$key))throw new DomainException('Richiesta non valida.',400);
         $actor=pokelar_entity_op_actor($pdo,$scope,$tid,(string)$ctx['userId']);
         if($actor['revision']!==$ctx['revision'])throw new DomainException('Contesto modificato.',409);
-        $hash=hash('sha256',pokelar_entity_json([$id,$type,$pokemon,$stock,$b['terminalPurpose']??null,$b['answer']??null,$b['documentId']??null]));
+        $hash=hash('sha256',pokelar_entity_json([$id,$type,$pokemon,$stock,$b['terminalPurpose']??null,$b['answer']??null,$b['documentId']??null,$b['machineValues']??null,$b['circuitOverrides']??null]));
         $old=pokelar_entity_op_query($pdo,'SELECT * FROM entity_operations WHERE campaign_id=? AND trainer_id=? AND request_key=? FOR UPDATE',[$scope,$tid,$key])[0]??null;
         if($old){if($old['payload_hash']!==$hash||(string)$old['requester_user_id']!==(string)$ctx['userId']||$old['context_revision']!==$actor['revision'])throw new DomainException('Richiesta già utilizzata.',409);return ['ok'=>true,'operation'=>pokelar_entity_op_public($old)];}
         $e=pokelar_entity_row($pdo,$scope,'entity_instances',$id);
@@ -138,7 +142,7 @@ function pokelar_entity_operation(PDO $pdo,array $ctx,array $b=[],bool $write=fa
             $item=pokelar_entity_op_stock($pdo,$scope,$tid,$stock,$a);
             pokelar_inventory_require_free($pdo,$item,$a['quantity'],$scope);$stockHash=pokelar_entity_op_stock_hash($item);
         }elseif($stock!==null)throw new DomainException('Componente non richiesto.',400);
-        $result=$terminalResult;
+        $result=$terminalResult??pokelar_machine_prepare_operation($e,$a,$b);
         if($a['mode']==='test'){
             // Master configured the pool and difficulty. Use existing test rules
             // and server dice; client cannot submit a second roll or score.

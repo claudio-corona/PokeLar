@@ -1,11 +1,12 @@
 import {useEffect,useState} from 'react';
 import {EntityOperationQueue} from './EntityOperationQueue';
 import {MasterTerminal} from './entities/TerminalPanel';
+import {MasterMachinery,type MachineryConfig} from './entities/MachineryPanel';
 import type {BoundCampaignClient} from '../services/campaignSession';
 import {masterField as field,FieldGroup} from './MasterRecordFields';
 import {silphCompactAction,silphSecondary} from './silphTheme';
 type Interaction={type:string;label:string;mode:string;limit:number|null;level:number;pool:number|null;difficulty:number|null;itemId:number|null;quantity:number;subject:string};
-type Config={name:string;description:string;masterNotes:string;interactions?:Interaction[]};
+type Config={name:string;description:string;masterNotes:string;interactions?:Interaction[];machinery?:MachineryConfig};
 type States=Record<string,string>;
 type Model={id:number;category:string;revision:number;config:Config;initialState:States};
 type Instance=Model&{model_id:number;poi_id:number|null;location_id:number|null;state:States};
@@ -60,6 +61,7 @@ export function MasterEntities({client,readOnly}:{client:BoundCampaignClient;rea
  </div>)}
  <div className="flex flex-wrap gap-1">{['ACCESS','REPAIR','SCAN','TRACE','NERO'].filter(t=>!(config.interactions??[]).some(a=>a.type===t)&&(t==='ACCESS'||t==='TRACE'||t==='REPAIR'&&category==='machine'||t==='SCAN'&&category==='other'||t==='NERO'&&['door','terminal'].includes(category))).map(t=><button key={t} className={silphSecondary} onClick={()=>setConfig({...config,interactions:[...(config.interactions??[]),{type:t,label:t,mode:'simple',limit:null,level:1,pool:null,difficulty:null,itemId:null,quantity:0,subject:'trainer'}]})}>+ {t}</button>)}</div>
  </FieldGroup>
+ {category==='machine'&&<MasterMachinery value={config.machinery} onChange={v=>setConfig(old=>{const next={...old};if(v)next.machinery=v;else delete next.machinery;return next;})}/>}
  <p className="text-sm font-bold">Stato iniziale</p>{stateFields(initial,setInitial)}
  {instance&&<><p className="text-sm font-bold">Stato attuale</p>{stateFields(state,setState)}</>}
  <div className="flex flex-wrap gap-2"><button className={silphCompactAction} disabled={!config.name.trim()} onClick={()=>void submit()}>Salva</button>

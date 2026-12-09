@@ -27,7 +27,8 @@ export type PublicPresence = MarkerBase & (
 );
 export interface PublicLocation { id: Id; name: string; description?: string | null }
 export interface PublicMap { id: Id; name: string; width: number; height: number; imageUrl: string }
-export interface EntityInteraction {type:string;label:string;mode:'simple'|'test'|'minigame';subject:'trainer'|'physical';quantity:number;components?:{id:number;name:string;free:number}[]}
+import type {MachineryConfig} from '../../entities/MachineryPanel';
+export interface EntityInteraction {type:string;label:string;mode:'simple'|'test'|'minigame';subject:'trainer'|'physical';quantity:number;components?:{id:number;name:string;free:number}[];machinery?:MachineryConfig}
 export interface PublicPoi { entity?:{id:Id;category:string;stateLabel:string;interactions?:EntityInteraction[]}; id: Id; name: string; description?: string|null; stateLabel?: string|null; x: number | null; y: number | null; actions: ('examine'|'interact'|'use_module')[] }
 export interface PublicLink { id: Id; name: string; accessState: 'available'|'blocked'; x: number | null; y: number | null; destination?: PublicLocation }
 export interface SquadPresence { pokemonId: Id; name?: string; mode: PokemonMode | null; positionRevision: number | null }

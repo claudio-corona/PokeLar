@@ -57,11 +57,12 @@ function pokelar_entity_state(string $category,mixed $input):array{
     return $out;
 }
 function pokelar_entity_config(mixed $input):array{
-    if(!is_array($input)||array_diff(array_keys($input),['name','description','masterNotes','interactions']))throw new DomainException('Configurazione non valida.',400);
+    if(!is_array($input)||array_diff(array_keys($input),['name','description','masterNotes','interactions','machinery']))throw new DomainException('Configurazione non valida.',400);
     $out=[];foreach(['name'=>160,'description'=>12000,'masterNotes'=>12000] as $k=>$limit){
         $v=$input[$k]??'';if(!is_string($v)||mb_strlen($v)>$limit||($k==='name'&&trim($v)===''))throw new DomainException('Testo entità non valido.',400);
         $out[$k]=trim($v);
     }
+    if(array_key_exists('machinery',$input)){require_once __DIR__.'/entity_machinery.php';$out['machinery']=pokelar_machine_config($input['machinery']);}
     if(array_key_exists('interactions',$input)){require_once __DIR__.'/entity_operations.php';$out['interactions']=pokelar_entity_interaction_config($input['interactions']);}
     return $out;
 }

@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {CampaignSessionError,type BoundCampaignClient} from '../../../services/campaignSession';
 import type {PlayerScene,LocationAction,ActionReceipt,Point,PokemonCommand,SquadPresence} from '../ts/contracts';
 import {PlayerTerminal} from '../../entities/TerminalPanel';
+import {PlayerMachinery,type MachineInput} from '../../entities/MachineryPanel';
 import {LocationMapViewport,type MapMarker} from './LocationMapViewport';
 import {silphAction,silphSecondary} from '../../silphTheme';
 
@@ -42,11 +43,11 @@ export function PlayerLocationWorkspace({client}:{client:BoundCampaignClient}){
  };
  const allowed=!!scene?.current&&!stale&&!busy&&!refreshing&&!retry&&!scene.suspended&&scene.movementMode!=='locked';
  const lootAllowed=!!scene?.current&&!stale&&!busy&&!refreshing&&!retry&&!scene.suspended;
- const [entityRequest,setEntityRequest]=useState<{entityId:number;type:string;requestKey:string;inventoryId?:number;pokemonId?:number}|null>(null);
+ const [entityRequest,setEntityRequest]=useState<{entityId:number;type:string;requestKey:string;inventoryId?:number;pokemonId?:number}&Partial<MachineInput>|null>(null);
  const [entityNotice,setEntityNotice]=useState('');
  const [terminal,setTerminal]=useState<number|null>(null);
  const [entityChoices,setEntityChoices]=useState<Record<string,{inventoryId?:number;pokemonId?:number}>>({});
- const interact=async(e:{entityId:number;type:string;requestKey:string;inventoryId?:number;pokemonId?:number})=>{
+ const interact=async(e:{entityId:number;type:string;requestKey:string;inventoryId?:number;pokemonId?:number}&Partial<MachineInput>)=>{
    if(working.current||!lootAllowed)return;working.current=true;setBusy(true);setEntityRequest(e);setEntityNotice('');
    try{const r=await client.scoped<{operation:{status:string;result?:{successes:number;outcome:string}}}>('/api/entities/operations','POST',{action:'start',...e});setEntityRequest(null);setEntityNotice('Tentativo '+r.operation.status+(r.operation.result?' · '+r.operation.result.successes+' successi':'')+' · decisione del Master');}
    catch(e){setEntityNotice(String(e));if(e instanceof CampaignSessionError&&e.status>=400&&e.status<500)setEntityRequest(null);}
@@ -75,7 +76,7 @@ export function PlayerLocationWorkspace({client}:{client:BoundCampaignClient}){
        <div className="space-y-2"><h4 className="text-sm font-bold">Presenze e punti di interesse</h4>{scene.presences.map(p=><p key={p.publicKey} className="text-xs">{p.label}</p>)}{scene.pois.map(p=><div key={p.id} className="rounded border border-slate-800 p-2 text-xs"><p className="font-bold">{p.name}{p.stateLabel?' · '+p.stateLabel:''}</p>{p.description&&<p className="whitespace-pre-wrap">{p.description}</p>}{p.entity?.category==='terminal'&&<button className={silphAction} disabled={!lootAllowed} onClick={()=>setTerminal(p.entity!.id)}>Apri terminale</button>}{p.entity?.category!=='terminal'&&p.entity?.interactions?.map(a=>{const k=p.entity!.id+':'+a.type;const choice=entityChoices[k]??{};return <div key={a.type} className="space-y-1">
  {a.quantity>0&&<select aria-label="Componente richiesto" className="bg-slate-950 border border-slate-700 rounded p-1" value={choice.inventoryId??''} onChange={e=>setEntityChoices(old=>({...old,[k]:{...choice,inventoryId:e.target.value?Number(e.target.value):undefined}}))}><option value="">Componente × {a.quantity}</option>{a.components?.map(c=><option key={c.id} value={c.id}>{c.name} ({c.free})</option>)}</select>}
  {a.subject==='physical'&&<select aria-label="Soggetto fisico" className="bg-slate-950 border border-slate-700 rounded p-1" value={choice.pokemonId??''} onChange={e=>setEntityChoices(old=>({...old,[k]:{...choice,pokemonId:e.target.value?Number(e.target.value):undefined}}))}><option value="">PG</option>{scene.squad.filter(s=>s.mode==='follow'||s.mode==='stay').map(s=><option key={s.pokemonId} value={s.pokemonId}>{s.name??s.pokemonId}</option>)}</select>}
- <button className={silphAction} disabled={!lootAllowed||!!entityRequest||(a.quantity>0&&!a.components?.some(c=>c.id===choice.inventoryId))} onClick={()=>void interact({entityId:p.entity!.id,type:a.type,requestKey:crypto.randomUUID(),...(a.quantity>0?{inventoryId:choice.inventoryId}:{}),...(a.subject==='physical'?{pokemonId:choice.pokemonId}:{})})}>{a.type} · {a.label}</button></div>;})}</div>)}
+ {a.machinery?<PlayerMachinery config={a.machinery} disabled={!lootAllowed||!!entityRequest||(a.quantity>0&&!a.components?.some(c=>c.id===choice.inventoryId))} onSubmit={v=>void interact({entityId:p.entity!.id,type:a.type,requestKey:crypto.randomUUID(),...(a.quantity>0?{inventoryId:choice.inventoryId}:{}),...v})}/>:<button className={silphAction} disabled={!lootAllowed||!!entityRequest||(a.quantity>0&&!a.components?.some(c=>c.id===choice.inventoryId))} onClick={()=>void interact({entityId:p.entity!.id,type:a.type,requestKey:crypto.randomUUID(),...(a.quantity>0?{inventoryId:choice.inventoryId}:{}),...(a.subject==='physical'?{pokemonId:choice.pokemonId}:{})})}>{a.type} · {a.label}</button>}</div>;})}</div>)}
         <h4 className="text-sm font-bold">Accessi</h4>{scene.links.map(l=><div key={l.id} className="flex flex-wrap justify-between gap-1 items-center text-xs"><span>{l.name} · {l.accessState==='blocked'?'Bloccato':'Disponibile'}</span><button className={silphAction} disabled={!allowed||l.accessState!=='available'} onClick={()=>{if(scene.current)void send({requestKey:crypto.randomUUID(),type:'transfer',linkId:l.id,expectedPositionRevision:scene.current.positionRevision});}}>Attraversa</button></div>)}
         <h4 className="text-sm font-bold">Oggetti</h4>{(scene.loot??[]).map(l=><div key={l.id} className="flex flex-wrap justify-between items-center gap-1 text-xs"><span>{l.name} × {l.quantity}</span><button className={silphAction} disabled={!lootAllowed} onClick={()=>{if(scene.current)void send({requestKey:crypto.randomUUID(),type:'collect_loot',lootId:l.id,expectedPositionRevision:scene.current.positionRevision});}}>Richiedi raccolta</button></div>)}<p className="text-[10px] text-slate-400">La raccolta richiede sempre l'approvazione Master.</p>
        </div>
