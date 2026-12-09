@@ -166,7 +166,9 @@ function pokelar_battle_check_reaction_order(array $state, array $action): void
 
 function pokelar_battle_capture_seal(string $itemName): ?int
 {
-    return match (pokelar_slug($itemName)) {
+    // iconv transliteration under LC_CTYPE=C replaces é with '?'.
+    // Normalize the official spelling before the shared slug conversion.
+    return match (pokelar_slug(str_replace(['é','É',"e\u{0301}","E\u{0301}"],['e','E','e','E'],$itemName))) {
         'poke-ball', 'pokeball' => 4,
         'mega-ball', 'megaball', 'great-ball' => 6,
         'ultra-ball', 'ultraball' => 8,

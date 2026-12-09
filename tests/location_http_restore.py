@@ -355,7 +355,8 @@ INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,equipped_slot) VALU
             print('PASS CAM HTTP collective escape and location recall',flush=True)
             # Ordinary battle capture: same canonical resolver, no synthetic
             # pending JSON. A placed wild must not move until Master confirms.
-            sql("""INSERT INTO pokemon_species(id,dex_number,name) VALUES(98009,'R03-CATCH','HTTP catch species');
+            sql("""SET NAMES utf8mb4;
+              INSERT INTO pokemon_species(id,dex_number,name) VALUES(98009,'R03-CATCH','HTTP catch species');
               INSERT INTO trainer_pokemon(id,campaign_id,trainer_id,species_id,name,hp_current,hp_base,will_current,rank_label,stats_json,loyalty,types)
                 VALUES(98009,'master',NULL,98009,'HTTP capture wild',10,10,5,'Starter','{"str":4,"dex":4,"vit":4,"spe":4,"ins":4}',5,'Normale');
               INSERT INTO trainer_pokemon_abilities(id,trainer_pokemon_id,ability_id,ability_name)
@@ -365,6 +366,8 @@ INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,equipped_slot) VALU
               INSERT INTO trainer_inventory(id,trainer_id,item_id,item_name,category,quantity,section,slot_index)
                 VALUES(98009,98001,98009,'Poké Ball','Pokeballs',3,'TASCA',9876);
               UPDATE trainers SET dexterity=4,strength=4,hp_current=5 WHERE id=98001;""")
+            assert sql("SELECT HEX(item_name) FROM trainer_inventory WHERE id=98009")=='506F6BC3A92042616C6C'
+            assert sql("SELECT HEX(name) FROM items WHERE id=98009")=='506F6BC3A92042616C6C'
             change({'type':'place','kind':'pokemon','ids':[98005],'pokemonMode':'follow','position':{'locationId':room,'mapId':mid,'x':.3,'y':.5}})
             change({'type':'place','kind':'pokemon','ids':[98009],'pokemonMode':'stay','position':{'locationId':room,'mapId':mid,'x':.4,'y':.5}})
             cp='/battle/'+str(req('/battle','master',{'name':'HTTP capture'},status=201)['id'])
@@ -391,6 +394,8 @@ INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,equipped_slot) VALU
             # Failed seal with recoverable ball, no ownership or position change.
             failed_seal={**toss,'roll':{'mode':'successes','successes':3},'requestId':'cam-capture-seal-submit'}
             req(cp,'pg',failed_seal)
+            preview=req(cp,'master')['battle']['state']['pending'][failed_seal['requestId']]['capture']
+            assert preview['difficulty']==3 and preview['bonus']==0 and preview['pool']==4,preview
             seal_done={'action':'resolve','pendingId':failed_seal['requestId'],'decision':'confirm','captureRoll':{'mode':'successes','successes':2},'requestId':'cam-capture-seal-failed'}
             req(cp,'master',seal_done)
             assert stock()=='2' and modes()[98009]=='stay'
