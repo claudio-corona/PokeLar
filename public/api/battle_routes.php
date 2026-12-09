@@ -4682,10 +4682,10 @@ function pokelar_battle_resolve_action(PDO $pdo, array &$state, array $body, str
     return $entry;
 }
 
-function pokelar_battle_clash_impact(PDO $pdo, array &$state, array $source, array $victim, array $move, int $alreadyApplied, bool $absorbHealing, bool $rollContact): array
+function pokelar_battle_clash_impact(PDO $pdo, array &$state, array $source, array $victim, array $move, int $alreadyApplied, bool $absorbHealing, bool $rollContact,?string $scope=null): array
 {
-    $attacker = pokelar_battle_card($pdo,$state,$source['pokemonId']);
-    $target = pokelar_battle_card($pdo,$state,$victim['pokemonId']);
+    $attacker = pokelar_battle_card($pdo,$state,$source['pokemonId'],$scope);
+    $target = pokelar_battle_card($pdo,$state,$victim['pokemonId'],$scope);
     if (!$target || !$attacker) throw new DomainException('Pokémon non disponibile per il Contrasto.');
     if (empty($state['terrainSuppressed']) && pokelar_battle_has_ability($target,'fairy-aura','aurafolletto') &&
         !($source['team'] !== $victim['team'] && pokelar_battle_breaks_effects($attacker))) {
@@ -4694,7 +4694,7 @@ function pokelar_battle_clash_impact(PDO $pdo, array &$state, array $source, arr
     }
     $rules = pokelar_battle_move_rules($pdo,$move);
     $move = pokelar_battle_effective_move($state,$move,$rules,$attacker);
-    $target = pokelar_battle_live_pokemon($pdo,$state,$victim,$target);
+    $target = pokelar_battle_live_pokemon($pdo,$state,$victim,$target,$scope);
     $immunity = null;
     $modifier = pokelar_battle_attack_effect($move,$target,$attacker,$immunity,$rules,$source['team'] !== $victim['team']);
     $damage = pokelar_damage_after_type(1,$modifier);
@@ -4734,11 +4734,11 @@ function pokelar_battle_clash_impact(PDO $pdo, array &$state, array $source, arr
         return ['damage'=>$damage,'applied'=>['before'=>$target['hpCurrent'],'after'=>$target['hpCurrent'],'delta'=>0],
             'substitute'=>pokelar_battle_damage_substitute($state,$decoy,$lost),'effects'=>['Sostituto']];
     }
-    $applied = pokelar_battle_apply_hp($pdo,$victim['pokemonId'],$healing-$lost,$state,true,false,false,$floor);
+    $applied = pokelar_battle_apply_hp($pdo,$victim['pokemonId'],$healing-$lost,$state,true,false,false,$floor,null,$scope);
     if ($applied['delta']<0) $state['combatEffects'][$victim['key']]['damageThisTurn'][$source['pokemonId']]=[
         'round'=>$state['round'],'turn'=>$state['turnSequence'] ?? 0];
     $effects = $modifier !== null || $immunity !== null ?
-        pokelar_battle_on_hit_abilities($pdo,$state,$source,$victim,$attacker,$target,$move,$applied,0,$immunity,$rules,$rollContact) : [];
+        pokelar_battle_on_hit_abilities($pdo,$state,$source,$victim,$attacker,$target,$move,$applied,0,$immunity,$rules,$rollContact,$scope) : [];
     return ['damage'=>$damage,'applied'=>$applied,'effects'=>$effects];
 }
 

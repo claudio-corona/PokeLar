@@ -27,12 +27,12 @@ function pokelar_battle_berry_rule(?string $name): array
 }
 
 function pokelar_battle_held_hit(PDO $pdo,array &$state, array $source, array $victim, array $attacker, array $target,
-    array $move, array $rules): ?string
+    array $move, array $rules,?string $scope=null): ?string
 {
     if (pokelar_battle_field_has($state,'itemRestriction')) return null;
     $item = pokelar_battle_held_item($target);
     if (!$item || pokelar_battle_has_ability($target,'sticky-hold','antifurto') ||
-        pokelar_catalog_mega_equipment($pdo,(int)$item['heldItemId'],(string)$item['heldItemName'])) return null;
+        pokelar_catalog_mega_equipment($pdo,(int)$item['heldItemId'],(string)$item['heldItemName'],$scope)) return null;
     $magician = pokelar_battle_has_ability($attacker,'magician','prestigiatore');
     $pickpocket = pokelar_battle_has_ability($attacker,'pickpocket','arraffalesto') &&
         pokelar_battle_is_close_physical($move,$rules,$attacker);

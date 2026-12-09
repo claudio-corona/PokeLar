@@ -425,18 +425,18 @@ function pokelar_battle_resolve_profile(PDO $pdo, array &$state, array &$pending
     return $journal;
 }
 
-function pokelar_battle_status_followup(PDO $pdo, array &$state, array $source, array $victim, array $effect, array &$messages): void
+function pokelar_battle_status_followup(PDO $pdo, array &$state, array $source, array $victim, array $effect, array &$messages,?string $scope=null): void
 {
     $kind = pokelar_battle_status_key($effect['condition']);
     if (!empty($effect['applied']) && in_array($kind,['poison','toxic'],true)) {
-        $inflicter = empty($source['pokemonId']) ? [] : (pokelar_battle_card($pdo,$state,$source['pokemonId']) ?? []);
-        $recipient = pokelar_battle_card($pdo,$state,$victim['pokemonId']) ?? [];
+        $inflicter = empty($source['pokemonId']) ? [] : (pokelar_battle_card($pdo,$state,$source['pokemonId'],$scope) ?? []);
+        $recipient = pokelar_battle_card($pdo,$state,$victim['pokemonId'],$scope) ?? [];
         if (pokelar_battle_has_ability($inflicter,'poison-puppeteer','malia-tossica') &&
-            pokelar_battle_ability_condition($pdo,$state,$source,$victim,$recipient,0,['confusion'],'Malia Tossica')) {
+            pokelar_battle_ability_condition($pdo,$state,$source,$victim,$recipient,0,['confusion'],'Malia Tossica',$scope)) {
             $messages[] = 'Malia Tossica';
         }
     }
-    if (pokelar_battle_synchronize($pdo,$state,$source,$victim,$effect)) {
+    if (pokelar_battle_synchronize($pdo,$state,$source,$victim,$effect,$scope)) {
         $messages[] = 'Sincronismo · stato propagato all’attaccante';
     }
 }
