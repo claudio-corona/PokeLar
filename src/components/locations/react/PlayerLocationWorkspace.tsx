@@ -1,0 +1,71 @@
+import {useEffect,useRef,useState} from 'react';
+import {CampaignSessionError,type BoundCampaignClient} from '../../../services/campaignSession';
+import type {PlayerScene,LocationAction,ActionReceipt,Point,PokemonCommand,SquadPresence} from '../ts/contracts';
+import {LocationMapViewport,type MapMarker} from './LocationMapViewport';
+import {silphAction,silphSecondary} from '../../silphTheme';
+
+const modeText={free:'Movimento libero',request:'Movimento su richiesta',locked:'Movimento bloccato'};
+const commandText:Record<PokemonCommand,string>={release:'Esci dalla Poké Ball!',recall:'Rientra!',follow:'Seguimi!',stay:'Resta qui!',goto:'Vai lì!'};
+const requestText={pending:'In attesa del Master',applied:'Applicata',rejected:'Rifiutata',cancelled:'Annullata'};
+const typeText={move:'Movimento',transfer:'Accesso',pokemon_command:'Ordine Pokémon',collect_loot:'Raccolta oggetto'};
+type Image={path:string;url:string};
+function CurrentImage({client,scene,onPoint,busy}:{client:BoundCampaignClient;scene:PlayerScene;onPoint?:(p:Point)=>void;busy:boolean}){
+ const path=scene.map?.imageUrl??null;
+ const [image,setImage]=useState<Image|null>(null),[error,setError]=useState('');
+ const [detail,setDetail]=useState<{key:string;label:string;description?:string|null}|null>(null);
+ useEffect(()=>{let active=true;let url:string|null=null;setImage(null);setError('');if(path)void client.media(path).then(v=>{if(!active){client.releaseMedia(v);return;}url=v;setImage({path,url:v});}).catch(()=>{if(active)setError('Planimetria non disponibile.');});return()=>{active=false;if(url)client.releaseMedia(url);};},[client,path]);
+ const markers:MapMarker[]=[];
+ const {current,map}=scene;
+ if(current?.x!=null&&current.y!=null)markers.push({key:'self',point:{x:current.x,y:current.y},label:'Tu',kind:'self'});
+ for(const p of scene.presences)if(p.x!=null&&p.y!=null)markers.push({key:p.publicKey,point:{x:p.x,y:p.y},label:p.label,kind:'presence',onSelect:()=>setDetail({key:p.publicKey,label:p.label})});
+ for(const p of scene.pois)if(p.x!=null&&p.y!=null)markers.push({key:'poi'+p.id,point:{x:p.x,y:p.y},label:p.name,kind:'poi',onSelect:()=>setDetail({key:'poi'+p.id,label:p.name,description:p.description})});
+ for(const p of scene.links)if(p.x!=null&&p.y!=null)markers.push({key:'link'+p.id,point:{x:p.x,y:p.y},label:p.name,kind:'link',onSelect:()=>setDetail({key:'link'+p.id,label:p.name})});
+ const detailAllowed=detail&&markers.some(m=>m.key===detail.key&&m.label===detail.label);
+ // Never reuse a previous scene image under a new authorized path.
+ return <>{map&&image?.path===path&&current?.mapId===map.id?<div className="h-[min(60dvh,520px)] min-h-[300px]"><LocationMapViewport mapKey={String(map.id)} imageUrl={image.url} imageSize={{width:map.width,height:map.height}} markers={markers} center={markers.find(m=>m.kind==='self')?.point} onPoint={busy?undefined:onPoint}/></div>:map?<p className="text-xs">{error||'Caricamento planimetria autorizzata…'}</p>:<p className="text-xs">Nessuna planimetria disponibile.</p>}{detailAllowed&&<p className="text-xs">{detail.label}{detail.description?' · '+detail.description:''}</p>}</>;
+}
+export function PlayerLocationWorkspace({client}:{client:BoundCampaignClient}){
+ const [scene,setScene]=useState<PlayerScene|null>(null),[stale,setStale]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[goto,setGoto]=useState<{id:number;revision:number;version:string}|null>(null),[retry,setRetry]=useState<LocationAction|null>(null);
+ const active=useRef(false),working=useRef(false),requestRef=useRef<LocationAction|null>(null);
+ const load=async()=>{try{const next=await client.scoped<PlayerScene>('/api/locations/me');if(active.current){setScene(next);setStale(false);setError('');}}catch(e){if(active.current){setStale(true);setError(String(e));if(e instanceof CampaignSessionError&&[401,403,404,409].includes(e.status)){setScene(null);setGoto(null);setRetry(null);requestRef.current=null;}}}};
+ const refresh=async()=>{if(working.current)return;working.current=true;try{await load();}finally{working.current=false;}};
+ useEffect(()=>{active.current=true;void refresh();const t=window.setInterval(()=>{if(document.visibilityState==='visible')void refresh();},3000);const focus=()=>void refresh();window.addEventListener('focus',focus);return()=>{active.current=false;window.clearInterval(t);window.removeEventListener('focus',focus);};},[client]);
+ const send=async(a:LocationAction)=>{
+   if(working.current||!scene||stale)return;
+   if(requestRef.current&&requestRef.current.requestKey!==a.requestKey)return;
+   working.current=true;requestRef.current=a;setBusy(true);setRetry(null);setNotice('');setError('');
+   try{const receipt=await client.scoped<ActionReceipt>('/api/locations/actions','POST',a);if(active.current){setNotice(requestText[receipt.status]);setGoto(null);}requestRef.current=null;}
+   catch(e){if(active.current){setError(String(e));if(e instanceof CampaignSessionError&&e.status>=400&&e.status<500){requestRef.current=null;setRetry(null);}else setRetry(a);}}
+   finally{await load();working.current=false;if(active.current)setBusy(false);}
+ };
+ const allowed=!!scene?.current&&!stale&&!busy&&!retry&&!scene.suspended&&scene.movementMode!=='locked';
+ const lootAllowed=!!scene?.current&&!stale&&!busy&&!retry&&!scene.suspended;
+ const selected=goto&&goto.version===scene?.version?goto:null;
+ const target=(p:Point)=>{if(!allowed||!scene?.map||!scene.current)return;
+   if(goto&&!selected)return;
+   const dest={mapId:scene.map.id,...p};
+   if(selected)void send({requestKey:crypto.randomUUID(),type:'pokemon_command',command:'goto',pokemonId:selected.id,expectedPositionRevision:selected.revision,target:dest});
+   else void send({requestKey:crypto.randomUUID(),type:'move',expectedPositionRevision:scene.current.positionRevision,target:dest});
+ };
+ const command=(p:SquadPresence,c:Exclude<PokemonCommand,'goto'>)=>{if(!allowed||p.positionRevision===null)return;setGoto(null);void send({requestKey:crypto.randomUUID(),type:'pokemon_command',pokemonId:p.pokemonId,command:c,expectedPositionRevision:p.positionRevision});};
+ return <section className="silph-container space-y-3" aria-label="Luoghi giocatore">
+   <div className="flex items-center justify-between gap-2"><h3 className="silph-titolo-container">Luoghi · {scene?.location?.name??'Posizione non disponibile'}</h3><button className={silphSecondary} disabled={busy} onClick={()=>void refresh()}>Aggiorna</button></div>
+   {error&&<p role="alert" className="text-xs text-amber-200">{error}</p>}{notice&&<p role="status" className="text-xs text-cyan-200">{notice}</p>}
+   {stale&&<p className="text-xs text-amber-200">Dati non aggiornati · azioni sospese.</p>}
+   {retry&&<div className="text-xs space-y-2"><p>Esito non confermato. Ripeti la stessa richiesta senza generarne una nuova.</p><button className={silphAction} disabled={busy||stale} onClick={()=>void send(retry)}>Ripeti richiesta</button></div>}
+   {scene&&<>
+     <p className="text-xs font-mono">{scene.suspended?'Esplorazione sospesa durante il combattimento':modeText[scene.movementMode]}</p>
+     {scene.location?.description&&<p className="text-sm whitespace-pre-wrap">{scene.location.description}</p>}
+     {goto&&<div className="flex flex-wrap gap-2 items-center text-xs"><span>{selected?'Seleziona un punto per il Pokémon, non per il PG.':'Scena aggiornata: scegli nuovamente il Pokémon.'}</span><button className={silphSecondary} onClick={()=>setGoto(null)}>Annulla «Vai lì»</button></div>}
+     <CurrentImage client={client} scene={scene} busy={!allowed||!!goto&&!selected} onPoint={target}/>
+     <div className="grid gap-3 md:grid-cols-2">
+       <div className="space-y-2"><h4 className="text-sm font-bold">Presenze e punti di interesse</h4>{scene.presences.map(p=><p key={p.publicKey} className="text-xs">{p.label}</p>)}{scene.pois.map(p=><div key={p.id} className="rounded border border-slate-800 p-2 text-xs"><p className="font-bold">{p.name}{p.stateLabel?' · '+p.stateLabel:''}</p>{p.description&&<p className="whitespace-pre-wrap">{p.description}</p>}</div>)}
+        <h4 className="text-sm font-bold">Accessi</h4>{scene.links.map(l=><div key={l.id} className="flex flex-wrap justify-between gap-1 items-center text-xs"><span>{l.name} · {l.accessState==='blocked'?'Bloccato':'Disponibile'}</span><button className={silphAction} disabled={!allowed||l.accessState!=='available'} onClick={()=>{if(scene.current)void send({requestKey:crypto.randomUUID(),type:'transfer',linkId:l.id,expectedPositionRevision:scene.current.positionRevision});}}>Attraversa</button></div>)}
+        <h4 className="text-sm font-bold">Oggetti</h4>{(scene.loot??[]).map(l=><div key={l.id} className="flex flex-wrap justify-between items-center gap-1 text-xs"><span>{l.name} × {l.quantity}</span><button className={silphAction} disabled={!lootAllowed} onClick={()=>{if(scene.current)void send({requestKey:crypto.randomUUID(),type:'collect_loot',lootId:l.id,expectedPositionRevision:scene.current.positionRevision});}}>Richiedi raccolta</button></div>)}<p className="text-[10px] text-slate-400">La raccolta richiede sempre l'approvazione Master.</p>
+       </div>
+       <div className="space-y-2"><h4 className="text-sm font-bold">Squadra Pokémon</h4>{scene.squad.map(p=><article key={p.pokemonId} className="rounded border border-slate-800 p-2 text-xs space-y-1"><p className="font-bold">{p.name??'Pokémon '+p.pokemonId} · {p.mode==='ball'?'In Poké Ball':p.mode==='follow'?'Segue':p.mode==='stay'?'Resta':'Non collocato'}</p><div className="flex flex-wrap gap-1">{(['release','recall','follow','stay','goto'] as const).map(c=><button key={c} className={silphSecondary} disabled={!allowed||p.positionRevision===null||p.mode===null||(c==='release'?p.mode!=='ball':p.mode==='ball')||(c==='goto'&&!scene.map)} onClick={()=>{if(c==='goto'){if(p.positionRevision!==null)setGoto({id:p.pokemonId,revision:p.positionRevision,version:scene.version});}else command(p,c);}}>{commandText[c]}</button>)}</div></article>)}</div>
+     </div>
+     <h4 className="text-sm font-bold">Richieste</h4><div className="space-y-1 max-h-48 overflow-auto">{scene.requests.map(r=><p key={r.id} className="text-xs">{typeText[r.type]} · {requestText[r.status]}</p>)}</div>
+   </>}
+ </section>;
+}

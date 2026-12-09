@@ -6,7 +6,7 @@ import {silphMasterAction} from '../../silphTheme';
 import {LocationMapViewport,type MapMarker} from './LocationMapViewport';
 
 type Row=Record<string,unknown>;
-type Scene={revision:number;mode:MovementMode;locations:Row[];maps:Row[];areas:Row[];pois:Row[];links:Row[];positions:Row[];visibility:Row[];trainers:Row[];pokemon:Row[]};
+type Scene={revision:number;mode:MovementMode;locations:Row[];maps:Row[];areas:Row[];pois:Row[];links:Row[];positions:Row[];visibility:Row[];trainers:Row[];pokemon:Row[];requests?:Row[]};
 type Kind='trainer'|'pokemon';
 type Target='location'|'map'|'area'|'poi'|'link'|'position';
 const endpoint='/api/admin/location-live';
@@ -43,12 +43,13 @@ function PreviewImage({client,dto}:{client:BoundCampaignClient;dto:Omit<PlayerSc
 }
 export function MasterLocationLive({client,readOnly=false,onDirty}:{client:BoundCampaignClient;readOnly?:boolean;onDirty?:(v:boolean)=>void}){
  const [scene,setScene]=useState<Scene|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[loc,setLoc]=useState<number|null>(null),[map,setMap]=useState<number|null>(null),[kind,setKind]=useState<Kind>('trainer'),[selected,setSelected]=useState<number[]>([]),[placement,setPlacement]=useState<Point|null>(null),[pm,setPm]=useState<'ball'|'follow'|'stay'>('stay');
+ const [stale,setStale]=useState(false),[pointRevision,setPointRevision]=useState<number|null>(null);
  const [targetKind,setTargetKind]=useState<Target>('location'),[targetId,setTargetId]=useState<number|null>(null),[viewer,setViewer]=useState<number|null>(null),[preview,setPreview]=useState<number|null>(null),[anon,setAnon]=useState('presence');
  const alive=useRef(true),working=useRef(false);
  useEffect(()=>{onDirty?.(busy||placement!==null);},[busy,placement,onDirty]);
  const run=async(fn:()=>Promise<void>)=>{if(working.current)return;working.current=true;setBusy(true);setError('');try{await fn();}catch(e){if(alive.current)setError(String(e));}finally{working.current=false;if(alive.current)setBusy(false);}};
- const load=async()=>{const v=await client.scoped<Scene>(endpoint);if(alive.current)setScene(v);};
- useEffect(()=>{alive.current=true;void run(load);return()=>{alive.current=false;};},[client]);
+ const load=async()=>{try{const v=await client.scoped<Scene>(endpoint);if(alive.current){setScene(v);setStale(false);}}catch(e){if(alive.current)setStale(true);throw e;}};
+ useEffect(()=>{alive.current=true;void run(load);const timer=window.setInterval(()=>{if(document.visibilityState!=='visible'||working.current)return;working.current=true;void load().catch(e=>{if(alive.current)setError(String(e));}).finally(()=>{working.current=false;});},3000);return()=>{alive.current=false;window.clearInterval(timer);};},[client]);
  const send=(b:Record<string,unknown>)=>{if(readOnly||!scene)return;void run(async()=>{await client.scoped(endpoint,'POST',{expectedRevision:scene.revision,...b});await load();if(alive.current)setPlacement(null);});};
  const locations=scene?.locations??[];
  const parents=(child:number,root:number)=>{let p:number|null=child;const seen=new Set<number>();while(p!==null&&!seen.has(p)){if(p===root)return true;seen.add(p);p=n(locations.find(l=>id(l)===p)?.parent_id);}return false;};
@@ -68,7 +69,7 @@ export function MasterLocationLive({client,readOnly=false,onDirty}:{client:Bound
  for(const p of scene?.positions??[]){const pt=point(p);if(n(p.map_id)===map&&map!==null&&pt&&p.pokemon_mode!=='ball')markers.push({key:'pos'+id(p),point:pt,label:subjectName(p),kind:'presence',onSelect:()=>{setTargetKind('position');setTargetId(id(p));}});}
  for(const p of scene?.pois??[]){const pt=point(p);if(n(p.map_id)===map&&map!==null&&pt)markers.push({key:'poi'+id(p),point:pt,label:name(p),kind:'poi',onSelect:()=>{setTargetKind('poi');setTargetId(id(p));}});}
  if(placement)markers.push({key:'draft',point:placement,label:'Destinazione da confermare',kind:'self'});
- const blocked=busy||readOnly||!scene;
+ const blocked=busy||readOnly||!scene||stale||placement!==null&&pointRevision!==scene.revision;
  const followOwner=kind==='pokemon'&&selected.length===1?scene?.pokemon.find(p=>id(p)===selected[0])?.trainer_id:null;
  const ownerPos=followOwner!=null?scene?.positions.find(p=>n(p.trainer_id)===Number(followOwner)):undefined;
  const place=()=>{
@@ -82,11 +83,12 @@ export function MasterLocationLive({client,readOnly=false,onDirty}:{client:Bound
   <div className="flex flex-wrap items-center gap-2"><h3 className="silph-titolo-container">Sessione in corso · Luoghi</h3><button className={silphMasterAction} disabled={busy} onClick={()=>void run(load)}>Aggiorna scena</button></div>
   <p className="text-xs text-slate-400">Osservare un luogo non sposta nessuno. Seleziona i soggetti, il luogo fisico e una destinazione; conferma esplicitamente.</p>
   {error&&<p role="alert" className="text-xs text-amber-200">{error}</p>}
+  {(stale||placement!==null&&scene?.revision!==pointRevision)&&<p role="alert" className="text-xs text-amber-200">Scena non aggiornata o destinazione obsoleta. Aggiorna e annulla il punto prima di proseguire.</p>}
   {scene&&<div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_20rem]">
     <div className="space-y-3 min-w-0">
       <section className="silph-container space-y-2"><label className="block text-xs">Luogo fisico osservato<select className={masterField} disabled={busy} value={loc??''} onChange={e=>selectContext(e.target.value?Number(e.target.value):null)}><option value="">Seleziona luogo</option>{locations.map(l=><option key={id(l)} value={id(l)}>{name(l)}</option>)}</select></label>
        <label className="block text-xs">Planimetria<select className={masterField} disabled={busy||loc===null} value={map??''} onChange={e=>{setMap(e.target.value?Number(e.target.value):null);setPlacement(null);}}><option value="">Senza mappa</option>{maps.map(m=><option key={id(m)} value={id(m)}>{name(m)}</option>)}</select></label>
-       {selectedMap&&image&&selectedMap.width_px&&selectedMap.height_px?<div className="h-[440px]"><LocationMapViewport mapKey={String(map)} imageUrl={image} imageSize={{width:Number(selectedMap.width_px),height:Number(selectedMap.height_px)}} markers={markers} polygons={scene.areas.filter(a=>n(a.map_id)===map).map(a=>({key:String(id(a)),points:JSON.parse(str(a.polygon_json))}))} onPoint={!blocked&&selected.length>0?p=>setPlacement(p):undefined}/></div>:<p className="text-xs text-slate-400">Vista narrativa / immagine non disponibile.</p>}
+       {selectedMap&&image&&selectedMap.width_px&&selectedMap.height_px?<div className="h-[440px]"><LocationMapViewport mapKey={String(map)} imageUrl={image} imageSize={{width:Number(selectedMap.width_px),height:Number(selectedMap.height_px)}} markers={markers} polygons={scene.areas.filter(a=>n(a.map_id)===map).map(a=>({key:String(id(a)),points:JSON.parse(str(a.polygon_json))}))} onPoint={!blocked&&selected.length>0?p=>{setPlacement(p);setPointRevision(scene.revision);}:undefined}/></div>:<p className="text-xs text-slate-400">Vista narrativa / immagine non disponibile.</p>}
        {placement&&<p className="text-xs">Destinazione selezionata · {placement.x.toFixed(3)}, {placement.y.toFixed(3)} <button className={silphMasterAction} onClick={()=>setPlacement(null)}>Annulla punto</button></p>}
       </section>
       {preview!==null&&<Preview key={preview} client={client} viewer={preview} revision={scene.revision}/>}
@@ -102,6 +104,7 @@ export function MasterLocationLive({client,readOnly=false,onDirty}:{client:Bound
        <button className={silphMasterAction} disabled={blocked||!canPlace} onClick={place}>Conferma collocazione ({selected.length})</button>
        <button className={silphMasterAction} disabled={blocked||kind!=='trainer'||!selected.length} onClick={()=>{if(window.confirm('Rimuovere le presenze selezionate dalla scena? Le schede restano.'))send({type:'place',kind,ids:selected,position:{locationId:null},pokemonMode:null});}}>Rimuovi dalla scena</button>
       </section>
+      <section className="silph-container space-y-2"><h4>Richieste dei giocatori</h4>{!(scene.requests??[]).length&&<p className="text-xs">Nessuna richiesta in sospeso.</p>}{(scene.requests??[]).map(r=><article key={id(r)} className="border border-slate-800 rounded p-2 space-y-1 text-xs"><p className="font-bold">{name(scene.trainers.find(t=>id(t)===Number(r.requester_trainer_id)))} · {({move:'Movimento',transfer:'Accesso',pokemon_command:'Ordine Pokémon',collect_loot:'Raccolta oggetto'} as Record<string,string>)[str(r.action_type)]??str(r.action_type)} #{id(r)}</p><p>{str(r.command)} {r.loot_id!=null?'Oggetto #'+r.loot_id:r.target_location_id!=null?name(locations.find(l=>id(l)===Number(r.target_location_id))):''}</p><div className="flex flex-wrap gap-1">{(['approve','reject','cancel'] as const).map(d=><button key={d} disabled={blocked} className={silphMasterAction} onClick={()=>void run(async()=>{await client.scoped(endpoint+'/requests/'+id(r),'PATCH',{decision:d});await load();})}>{d==='approve'?'Approva':d==='reject'?'Rifiuta':'Annulla richiesta'}</button>)}</div></article>)}</section>
       <section className="silph-container space-y-2"><h4>Visibilità e identità</h4><label className="block text-xs">Tipo bersaglio<select className={masterField} value={targetKind} onChange={e=>{setTargetKind(e.target.value as Target);setTargetId(null);}}>{Object.entries(targets).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
        <label className="block text-xs">Bersaglio<select className={masterField} value={targetId??''} onChange={e=>setTargetId(e.target.value?Number(e.target.value):null)}><option value="">Seleziona</option>{visibilityRows.map(r=><option key={id(r)} value={id(r)}>{targetName(r)}</option>)}</select></label>
        <label className="block text-xs">Destinatario<select className={masterField} value={viewer??''} onChange={e=>setViewer(e.target.value?Number(e.target.value):null)}><option value="">Tutto il party</option>{party.map(t=><option key={id(t)} value={id(t)}>{name(t)}</option>)}</select></label>

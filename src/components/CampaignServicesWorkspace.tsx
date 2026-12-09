@@ -8,6 +8,7 @@ import {CampaignTimePanel} from './CampaignTime';
 import {MasterFreeRoll,MasterPrivateNotes} from './MasterPrivateWorkspace';
 import {MasterLocationArchive} from './locations/react/MasterLocationArchive';
 import {MasterLocationLive} from './locations/react/MasterLocationLive';
+import {PlayerLocationWorkspace} from './locations/react/PlayerLocationWorkspace';
 import {masterField} from './MasterRecordFields';
 import {silphAction,silphSecondary} from './silphTheme';
 
@@ -20,7 +21,7 @@ export default function CampaignServicesWorkspace({client,membership,onNotesDirt
   const master=membership.role==='master',readOnly=membership.status==='archived';
   return <section className="silph-container space-y-2">
     <h3 className="silph-titolo-container">Servizi della campagna</h3>
-    <div className="flex flex-wrap gap-2">{(['COM','ARCHIVE','Enciclopedie',...(master?['Tempo','Tiri','Appunti','Luoghi','Luoghi Live']:[])] as Tab[]).map(t=>
+    <div className="flex flex-wrap gap-2">{(['COM','ARCHIVE','Enciclopedie',...(master?['Tempo','Tiri','Appunti','Luoghi','Luoghi Live']:['Luoghi'])] as Tab[]).map(t=>
       <button key={t} className={silphSecondary} aria-pressed={tab===t} onClick={()=>{if(dirty&&!window.confirm('Modifiche non salvate. Abbandonare la bozza?'))return;reportDirty(false);setTab(tab===t?null:t);}}>{t}</button>)}</div>
     {tab==='COM'&&(master?<MasterCom client={client} readOnly={readOnly}/>:<PlayerCom client={client} trainerId={membership.trainerId!}/>)}
     {tab==='ARCHIVE'&&<Archive client={client} master={master} readOnly={readOnly}/>}
@@ -28,7 +29,7 @@ export default function CampaignServicesWorkspace({client,membership,onNotesDirt
     {tab==='Tempo'&&master&&<CampaignTimePanel client={client} readOnly={readOnly}/>}
     {tab==='Tiri'&&master&&<MasterFreeRoll request={request} readOnly={readOnly}/>}
     {tab==='Appunti'&&master&&<MasterPrivateNotes request={request} readOnly={readOnly} onDirty={reportDirty}/>}
-    {tab==='Luoghi'&&master&&<MasterLocationArchive client={client} readOnly={readOnly} onDirty={reportDirty}/>}
+    {tab==='Luoghi'&&(master?<MasterLocationArchive client={client} readOnly={readOnly} onDirty={reportDirty}/>:<PlayerLocationWorkspace client={client}/>)}
     {tab==='Luoghi Live'&&master&&<MasterLocationLive client={client} readOnly={readOnly} onDirty={reportDirty}/>}
   </section>;
 }
