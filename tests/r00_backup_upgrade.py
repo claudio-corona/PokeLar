@@ -231,6 +231,7 @@ def run(tmp,stack):
     sp.run([php,str(ROOT/'tests/distribution/v02/rules_test.php')],env=env,check=True)
     sp.run([php,str(ROOT/'tests/distribution/v03/service_test.php')],env=env,check=True)
     sp.run(['python3',str(ROOT/'tests/cf_seed_static.py')],env=env,check=True)
+    sp.run([php,str(ROOT/'tests/cf_rules.php')],env=env,check=True)
     for db in (FRESH,CAM_RESTORE):
         sp.run([php,str(ROOT/'tests/as_foundation_db.php'),str(sock),db],env=env,check=True)
         sp.run([php,str(ROOT/'tests/as_operations_db.php'),str(sock),db],env=env,check=True)
