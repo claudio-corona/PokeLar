@@ -1020,34 +1020,72 @@ function pokelar_battle_finish_encounter(PDO $pdo,array &$state,int $id,array $b
         $root=pokelar_cam_battle_row($pdo,$scope,$id);
         if(!in_array($root['status'],['draft','active','paused'],true))throw new DomainException('Combattimento non disponibile.',409);
         pokelar_cam_battle_roster_guard($pdo,$scope,$state,$id);
-        // Fail closed for unconverted forms, transfers and field recovery.
+        // Fail closed for unconverted forms and field recovery.
         // A consumed held item leaves an empty override, but its physical
         // equipment has already been cleared in the same CAM transaction.
         foreach(['battleForms','megaRestored','transformations','displacedHeld','illusions'] as $domain)
             if(!empty($state[$domain]))pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
         if(!is_array($state['heldOverrides']??[]))pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
         $rosterIds=[];
-        foreach($state['participants'] as $member)
-            if(($member['kind']??null)==='pokemon')$rosterIds[$member['pokemonId']]=true;
-        $cleared=$pdo->prepare('SELECT held_item_id,held_item_name,held_inventory_id FROM trainer_pokemon WHERE id=? AND campaign_id=? FOR UPDATE');
+        foreach($state['participants'] as $key=>$member)
+            if(($member['kind']??null)==='pokemon')$rosterIds[$member['pokemonId']]=$key;
+        // Validate the physical cards, not the temporary projections. A
+        // transfer is closed only when its whole original/destination
+        // mapping is present; unsupported mid-transfer effects stay gated.
+        $physical=$state;unset($physical['heldOverrides']);
+        $origins=[];$stockIds=[];
         foreach($state['heldOverrides']??[] as $holder=>$override){
-            if(!is_int($holder)||!isset($rosterIds[$holder])||$override!==[])
+            if(!is_int($holder)||!isset($rosterIds[$holder])||!is_array($override))
                 pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
-            $cleared->execute([$holder,$scope]);$equipment=$cleared->fetch(PDO::FETCH_ASSOC);
-            if(!$equipment||$equipment['held_item_id']!==null||$equipment['held_inventory_id']!==null||
-                !in_array($equipment['held_item_name'],[null,''],true))
+            if($override===[])continue;
+            $original=$override['originalHolder']??null;
+            if(!is_int($original)||!isset($rosterIds[$original])||isset($origins[$original])||
+                !array_key_exists($original,$state['heldOverrides'])||
+                !is_int($override['heldItemId']??null))
+                pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+            $originalCard=pokelar_battle_scoped_condition_card($pdo,$physical,$rosterIds[$original],$scope,true,true);
+            $object=pokelar_battle_held_item($originalCard);
+            if(!$object||$object!=$override) pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+            $owner=$state['participants'][$rosterIds[$holder]]['trainerId'];
+            pokelar_battle_scoped_held_transfer_guard($pdo,$override,$owner,$scope);
+            // Do not redistribute partially used/serialized stacks until
+            // their per-unit counter transfer contract is converted.
+            $stock=$override['heldInventoryId'];
+            if($stock!==null){
+                if(isset($stockIds[$stock]))pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+                $stockIds[$stock]=true;
+                if($owner!==$override['inventoryOwner']){
+                    $q=$pdo->prepare('SELECT used_count,units_json FROM trainer_inventory WHERE id=? AND trainer_id=? FOR UPDATE');
+                    $q->execute([$stock,$override['inventoryOwner']]);$entry=$q->fetch(PDO::FETCH_ASSOC);
+                    if(!$entry||(int)$entry['used_count']!==0||pokelar_json_decode_array($entry['units_json']))
+                        pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+                }
+            }elseif($override['inventoryOwner']!==null) pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+            $origins[$original]=true;
+        }
+        foreach($state['heldOverrides']??[] as $holder=>$override){
+            $card=pokelar_battle_scoped_condition_card($pdo,$physical,$rosterIds[$holder],$scope,true,true);
+            if(pokelar_battle_held_item($card)!==null&&!isset($origins[$holder]))
+                pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+            if($origins&&(!empty($state['closeout'][$holder]['fury'])||!empty($state['closeout'][$holder]['furyAttempts'])))
                 pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
         }
         foreach($state['participants'] as $key=>$member){
             if(!empty($state['combatEffects'][$key]['harvestedBerries'])||!empty($state['combatEffects'][$key]['gluttonyBerries']))
                 pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
             if(empty($member['pokemonId']))continue;
-            $card=pokelar_battle_scoped_condition_card($pdo,$state,$key,$scope,true,true);
+            $card=pokelar_battle_scoped_condition_card($pdo,$physical,$key,$scope,true,true);
             if(!empty($card['battleProfile']['commanderScene'])&&$card['battleProfile']['commanderScene']!==$id)
                 pokelar_cam_deny(409,'CAM_BATTLE_STATE_NOT_READY');
         }
     }
     pokelar_battle_lock_closeout_owners($pdo,$state,$scope);
+    if($scope!==null&&!empty($origins)){
+        // Commit the verified placement once, before ordinary cleanup
+        // reads the now-canonical physical cards.
+        pokelar_battle_finalize_held_transfers($pdo,$state,$scope);
+        unset($state['heldOverrides']);
+    }
     foreach ($state['participants'] as $member) pokelar_battle_closeout_end_fury($pdo,$state,$member,$scope);
     $exhausted = pokelar_battle_end_mega($pdo,$state);
     unset($state['dexGrants']);

@@ -648,6 +648,22 @@ try{
     loc_check($lineup['sceneEnded']===true&&$final['statusCondition']==='Avvelenamento'&&$final['spriteUrl']===null,'scoped final snapshot retains persistent condition and redacts private sprite');
     loc_check($pos('pokemon',97012)===$posBefore&&$pos('pokemon',97011)===$caughtBefore,'closing scene does not relocate Pokemon');
     echo "PASS R03 scoped ordinary closeout, persistent status, snapshot and presence\n";
+    // Closeout now commits a verified same-owner transfer. The original
+    // must be present in the override map and the recipient must be free.
+    $transferCloseout=$lineup;
+    $object=pokelar_battle_held_item(pokelar_battle_card($pdo,$lineup,97011,'master'));
+    $transferCloseout['heldOverrides']=[97011=>[],97012=>$object];
+    $invalid=$transferCloseout;unset($invalid['heldOverrides'][97011]);
+    try{pokelar_battle_finish_encounter($pdo,$invalid,$bid,['endScene'=>true],'master');throw new RuntimeException('Incomplete transfer accepted');}
+    catch(PokelarCamDenied $e){loc_check($e->reason==='CAM_ROUTE_NOT_READY','incomplete transfer denied');}
+    loc_check((int)$pdo->query("SELECT held_inventory_id FROM trainer_pokemon WHERE id=97011")->fetchColumn()===$closeoutBerry,'invalid transfer preserves original holder');
+    pokelar_battle_finish_encounter($pdo,$transferCloseout,$bid,['endScene'=>true],'master');
+    loc_check($pdo->query("SELECT held_item_id FROM trainer_pokemon WHERE id=97011")->fetchColumn()===null&&
+        (int)$pdo->query("SELECT held_inventory_id FROM trainer_pokemon WHERE id=97012")->fetchColumn()===$closeoutBerry&&
+        $pdo->query("SELECT * FROM trainer_inventory WHERE id=$closeoutBerry")->fetch(PDO::FETCH_ASSOC)===$equippedBefore&&
+        $transferCloseout['participants'][$key]['pokemon']['heldItemName']==='Baccacedro'&&!isset($transferCloseout['heldOverrides']),
+        'closeout transfer preserves exact stock and snapshots new holder');
+    echo "PASS R03 scoped transfer closeout, incomplete mapping rejection and stock conservation\n";
     // Exercise the held transfer finalizer in isolation; public commands
     // are still gated until item activation and round hooks are converted.
     $pdo->exec("INSERT INTO trainer_pokemon(id,campaign_id,trainer_id,name) VALUES (97013,'master',97004,'Held recipient')");
