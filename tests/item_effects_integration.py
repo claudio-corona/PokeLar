@@ -116,8 +116,16 @@ def run_fixture(tmp, stack):
     req("/admin/items",{"dbId":food,"name":"Da rifiutare","useProfile":{"target":"pokemon","effects":[{"type":"unknown"}]}},"master",422)
     assert sql(f"SELECT name FROM items WHERE id={food}") == "Minestra"
     sql(f"INSERT INTO mensa_items(slug,item_id,item_name,available,stock_qty) VALUES ('minestra',{food},'Minestra',1,3)")
-    bought = req("/mensa/purchase",{"itemName":"Minestra","quantity":2})
-    stock = bought["trainer"]["borsaItems"][0]
+    before = sql("SELECT pokedollars FROM trainers WHERE id=1")
+    denied = req("/mensa/purchase",{"itemName":"Minestra","quantity":2},status=409)
+    assert denied["code"] == "LOCATION_SERVICE_REQUIRED"
+    req("/warehouse/withdraw",{"itemName":"Minestra","quantity":2},status=409)
+    assert sql("SELECT stock_qty FROM mensa_items WHERE slug='minestra'") == "3"
+    assert sql("SELECT COUNT(*) FROM mensa_transactions") == "0"
+    assert sql("SELECT pokedollars FROM trainers WHERE id=1") == before
+    # Food already in inventory (e.g. historic grant). Distribution is R04-D.
+    sql(f"INSERT INTO trainer_inventory(trainer_id,item_id,section,slot_index,item_name,quantity) VALUES (1,{food},'BORSA',0,'Minestra',2)")
+    stock = next(r for r in req("/trainers/me")["trainer"]["borsaItems"] if r["name"]=="Minestra")
     def command(row, pokemon=11):
         return {"inventoryId":row["dbId"],"revision":row["useRevision"],"requestId":str(uuid.uuid4()),"pokemonId":pokemon}
     body = command(stock)
