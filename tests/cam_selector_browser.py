@@ -29,7 +29,7 @@ with contextlib.ExitStack() as stack,sync_playwright() as pw:
         ctx=browser.new_context(viewport={'width':width,'height':900})
         # Test fixture only. No real token, network or Google login.
         ctx.add_init_script("""window.google={accounts:{oauth2:{initTokenClient:c=>({requestAccessToken:()=>c.callback({access_token:'fixture-google',expires_in:3600})})}}};""")
-        state={'session':session([A,B]),'requests':[],'platformCampaigns':[],'createCount':0,'rosterCreates':0,'distributionReceipt':None,'distributionApplied':False,'rosterB':[{'id':1,'name':'PG solo B','trainer_type':'PG','trnr_code':'TRNR-1'}]}
+        state={'session':session([A,B]),'requests':[],'platformCampaigns':[],'createCount':0,'rosterCreates':0,'distributionReceipt':None,'distributionApplied':False,'asWindow':False,'asWindowRev':'0','asBudget':8,'asBudgetRev':'0','asEnabled':False,'rosterB':[{'id':1,'name':'PG solo B','trainer_type':'PG','trnr_code':'TRNR-1'}]}
         def handler(route):
             r=route.request;url=r.url
             if not url.startswith(origin+'/'):return route.abort()
@@ -78,6 +78,20 @@ with contextlib.ExitStack() as stack,sync_playwright() as pw:
                         state['distributionApplied']=True
                         payload={'ok':True,'requestKey':b['requestKey'],'status':'applied'}
                 else:raise AssertionError('unexpected distribution request')
+            elif url.endswith('/api/activities/day'):
+                assert r.method=='GET' and r.headers.get('x-pokelar-campaign')==A['campaignId'] and r.headers.get('authorization')=='Bearer fixture-signed'
+                payload={'ok':True,'ready':True,'day':0,'trainerId':1,'available':True,'window':{'enabled':True,'revision':'1'},'budget':{'enabled':True,'revision':'2','budgetUT':8,'spentUT':2,'remainingUT':6}}
+            elif url.endswith('/api/admin/activities/day'):
+                assert r.method=='GET' and r.headers.get('x-pokelar-campaign')==B['campaignId'] and r.headers.get('authorization')=='Bearer fixture-signed'
+                payload={'ok':True,'ready':True,'day':0,'writable':True,'window':{'enabled':state['asWindow'],'revision':state['asWindowRev']},'trainers':[{'trainerId':1,'name':'PG UT B','budget':{'enabled':state['asEnabled'],'revision':state['asBudgetRev'],'budgetUT':state['asBudget'],'spentUT':0,'remainingUT':state['asBudget']}}]}
+            elif url.endswith('/api/admin/activities/window'):
+                assert r.method=='PUT' and r.headers.get('x-pokelar-campaign')==B['campaignId'] and r.headers.get('x-pokelar-context-revision')=='0:0:0'
+                assert r.post_data_json=={'day':0,'enabled':True,'expectedRevision':'0'}
+                state['asWindow']=True;state['asWindowRev']='1';payload={'ok':True}
+            elif url.endswith('/api/admin/activities/budgets'):
+                assert r.method=='PUT' and r.headers.get('x-pokelar-campaign')==B['campaignId'] and r.headers.get('x-pokelar-context-revision')=='0:0:0'
+                assert r.post_data_json=={'day':0,'trainerId':1,'totalBudgetUT':6,'enabled':True,'expectedRevision':'0'}
+                state['asBudget']=6;state['asBudgetRev']='1';state['asEnabled']=True;payload={'ok':True}
             elif url.endswith('/api/trainers/me/modules'):
                 assert r.method=='GET' and r.headers.get('authorization')=='Bearer fixture-signed'
                 assert r.headers.get('x-pokelar-campaign')==A['campaignId'] and r.headers.get('x-pokelar-context-revision')=='0:0:0'
@@ -144,6 +158,11 @@ with contextlib.ExitStack() as stack,sync_playwright() as pw:
         page.get_by_role('button',name='Apri scheda personale').click()
         expect(page.get_by_text('Pokemon esclusivo A · — · Squadra · PS 3/4',exact=True)).to_be_visible()
         expect(page.get_by_text('Note private A',exact=True)).to_be_visible()
+        page.get_by_role('button',name='Attività Secondarie',exact=True).click()
+        activity=page.get_by_role('region',name='Registro Attività Secondarie')
+        expect(activity.get_by_text('6/8 UT disponibili',exact=True)).to_be_visible()
+        expect(activity.get_by_role('button',name='Apri finestra attività')).to_have_count(0)
+        expect(activity.get_by_text('Giorno narrativo 0',exact=True)).to_be_visible()
         page.get_by_role('button',name='Luoghi',exact=True).click()
         page.get_by_role('button',name='Apri distribuzione').click()
         panel=page.get_by_role('region',name='Distribuzione',exact=True)
@@ -168,6 +187,17 @@ with contextlib.ExitStack() as stack,sync_playwright() as pw:
         expect(page.get_by_text('PG solo B',exact=True)).to_be_visible()
         expect(page.get_by_text('PG solo A',exact=True)).to_have_count(0)
         expect(page.get_by_text('Giocatore B · Giocatore · active · PG solo B',exact=True)).to_be_visible()
+        page.get_by_role('button',name='Attività Secondarie',exact=True).click()
+        activity=page.get_by_role('region',name='Registro Attività Secondarie')
+        expect(activity.get_by_text('8/8 UT disponibili',exact=True)).to_be_visible()
+        activity.get_by_role('button',name='Apri finestra attività').click()
+        expect(activity.get_by_text('Finestra globale: aperta',exact=True)).to_be_visible()
+        activity.get_by_label('Budget UT · PG UT B',exact=True).fill('6')
+        activity.get_by_label('Abilita PG UT B',exact=True).check()
+        activity.get_by_role('button',name='Salva budget · PG UT B').click()
+        expect(activity.get_by_text('6/6 UT disponibili',exact=True)).to_be_visible()
+        assert state['asBudget']==6 and state['asEnabled']
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         page.get_by_role('button',name='Apri gestione allenatori').click()
         expect(page.get_by_role('row').filter(has_text='TRNR-1')).to_be_visible()
         page.get_by_role('row').filter(has_text='TRNR-1').get_by_role('button',name='Apri',exact=True).click()
@@ -187,6 +217,7 @@ with contextlib.ExitStack() as stack,sync_playwright() as pw:
         expect(page.get_by_role('button',name='Campagna A · Giocatore')).to_be_visible()
         expect(page.get_by_text('Giocatore B · Giocatore · active · PG solo B',exact=True)).to_have_count(0)
         expect(page.get_by_text('PG creato in B',exact=False)).to_have_count(0)
+        expect(page.get_by_text('PG UT B',exact=True)).to_have_count(0)
         expect(page.get_by_role('button',name='+ Nuovo PG',exact=True)).to_have_count(0)
         page.get_by_role('button',name='Esci').click()
         state['session']=session([],True)

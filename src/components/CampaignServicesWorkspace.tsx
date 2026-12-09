@@ -14,9 +14,10 @@ import {CameraWorkspace} from './entities/CameraWorkspace';
 import {MapHistoryWorkspace} from './locations/react/MapHistoryWorkspace';
 import {masterField} from './MasterRecordFields';
 import {silphAction,silphSecondary} from './silphTheme';
+import {ActivitiesWorkspace} from './ActivitiesWorkspace';
 
 type ModuleTab='ACCESS'|'REPAIR'|'SCAN'|'TRACE'|'NERO'|'CAMERA';
-type Tab=ModuleTab|'COM'|'ARCHIVE'|'Enciclopedie'|'Tempo'|'Tiri'|'Appunti'|'Luoghi'|'Luoghi Live'|'MAP'|'Entità';
+type Tab=ModuleTab|'COM'|'ARCHIVE'|'Enciclopedie'|'Tempo'|'Tiri'|'Appunti'|'Luoghi'|'Luoghi Live'|'MAP'|'Entità'|'Attività Secondarie';
 export default function CampaignServicesWorkspace({client,membership,onNotesDirty}:{client:BoundCampaignClient;membership:Membership;onNotesDirty?:(dirty:boolean)=>void}){
   const [tab,setTab]=useState<Tab|null>(null);
   const [dirty,setDirty]=useState(false);
@@ -35,11 +36,12 @@ export default function CampaignServicesWorkspace({client,membership,onNotesDirt
   return <section className="silph-container space-y-2">
     <h3 className="silph-titolo-container">Servizi della campagna</h3>
     {!master&&device?.ready&&<p className="text-xs font-mono"><span className={device.batteryPercent==null?'text-slate-400':device.batteryPercent<=15?'text-red-400':device.batteryPercent<=30?'text-yellow-400':'text-emerald-400'}>{off?'PokéLar spento · ': 'Batteria · '}{device.batteryPercent==null?'Non disponibile':device.batteryPercent+'%'}</span>{device.accessLevel!=null&&<> · ACCESS LV {device.accessLevel}</>}</p>}
-    <div className="flex flex-wrap gap-2">{(['COM','ARCHIVE','Enciclopedie',...(master?['Tempo','Tiri','Appunti','Luoghi','Luoghi Live','Entità']:['Luoghi',...(hasMap?['MAP']:[]),...moduleTabs])] as Tab[]).filter(t=>!off||(t!=='COM'&&t!=='MAP')).map(t=>
+    <div className="flex flex-wrap gap-2">{(['COM','ARCHIVE','Enciclopedie','Attività Secondarie',...(master?['Tempo','Tiri','Appunti','Luoghi','Luoghi Live','Entità']:['Luoghi',...(hasMap?['MAP']:[]),...moduleTabs])] as Tab[]).filter(t=>!off||(t!=='COM'&&t!=='MAP')).map(t=>
       <button key={t} className={silphSecondary} aria-pressed={tab===t} onClick={()=>{if(dirty&&!window.confirm('Modifiche non salvate. Abbandonare la bozza?'))return;reportDirty(false);setTab(tab===t?null:t);}}>{t}</button>)}</div>
     {tab==='COM'&&!off&&(master?<MasterCom client={client} readOnly={readOnly}/>:<PlayerCom client={client} trainerId={membership.trainerId!}/>)}
     {tab==='ARCHIVE'&&<Archive client={client} master={master} readOnly={readOnly}/>}
     {tab==='Enciclopedie'&&<Catalog client={client}/>}
+    {tab==='Attività Secondarie'&&<ActivitiesWorkspace client={client} membership={membership}/>}
     {tab==='Tempo'&&master&&<CampaignTimePanel client={client} readOnly={readOnly}/>}
     {tab==='Tiri'&&master&&<MasterFreeRoll request={request} readOnly={readOnly}/>}
     {tab==='Appunti'&&master&&<MasterPrivateNotes request={request} readOnly={readOnly} onDirty={reportDirty}/>}

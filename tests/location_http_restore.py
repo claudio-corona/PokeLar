@@ -211,6 +211,28 @@ INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,equipped_slot) VALU
             req(image,status=404)
             sql("DELETE FROM media_assets WHERE original_filename='alias.png' AND storage_path='locations/r03-http.png'")
             assert pixel(req(image))=='ff0000 00ff00'
+        # R05 budget HTTP: absent schema is safe; install on the disposable
+        # R03 restore only, after the exact restore comparison. No live SQL.
+        assert req('/activities/day')['ready'] is False
+        req('/admin/activities/day','pg',status=403)
+        if db=='pokelar_r03_restore':
+            sp.run([*php,'-r',"require $argv[1].'/bootstrap.php';require $argv[1].'/db_ops.php';require $argv[1].'/campaign_activities.php';$pdo=new PDO('mysql:unix_socket='.$argv[2].';dbname='.$argv[3].';charset=utf8mb4','root','',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);pokelar_as_install($pdo,true);",str(root/'public/api'),str(sock),db],env=env,check=True)
+            sql("UPDATE campaign_config SET campaign_hour=0 WHERE id='master'")
+            day=req('/activities/day')
+            assert day['day']==0 and not day['available'] and day['budget']['remainingUT']==8
+            master=req('/admin/activities/day','master')
+            assert master['day']==0 and any(t['trainerId']==98001 for t in master['trainers'])
+            req('/admin/activities/window','pg',{'day':0,'enabled':True,'expectedRevision':'0'},status=403,method='PUT')
+            window={'day':0,'enabled':True,'expectedRevision':'0'}
+            req('/admin/activities/window','master',window,method='PUT')
+            req('/admin/activities/window','master',window,status=409,method='PUT')
+            budget={'day':0,'trainerId':98001,'enabled':True,'expectedRevision':'0','totalBudgetUT':6}
+            req('/admin/activities/budgets','master',budget,method='PUT')
+            assert req('/activities/day')['budget']['remainingUT']==6 and req('/activities/day')['available']
+            assert req('/activities/day','co')['trainerId']!=98001
+            req('/admin/activities/budgets','master',budget,status=409,method='PUT')
+            req('/activities/day',extra={'X-Pokelar-Context-Revision':'999:0:0'},status=409)
+            print('R05 budget authenticated HTTP: role, own PG, scope, day zero and CAS PASS',flush=True)
         print('R03 HTTP '+db+': role/scope, real PNG pixels, MAP versus Luoghi, receipt replay and isolation PASS',flush=True)
         return fixture
     finally:stop()
