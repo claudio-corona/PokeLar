@@ -601,7 +601,23 @@ try{
     $blocked=$lineup;$blocked['heldOverrides'][97012]=['heldItemName'=>'Fixture'];
     try{pokelar_battle_finish_encounter($pdo,$blocked,$bid,['endScene'=>true],'master');throw new RuntimeException('Unconverted closeout accepted');}
     catch(PokelarCamDenied $e){loc_check($e->reason==='CAM_ROUTE_NOT_READY','unconverted closeout fails closed');}
+    // Empty overrides are valid only for a roster member whose physical
+    // equipment is already cleared; never treat a pending transfer as spent.
+    $blocked=$lineup;$blocked['heldOverrides'][97013]=[];
+    try{pokelar_battle_finish_encounter($pdo,$blocked,$bid,['endScene'=>true],'master');throw new RuntimeException('Non-roster held marker accepted');}
+    catch(PokelarCamDenied $e){loc_check($e->reason==='CAM_ROUTE_NOT_READY','non-roster marker denied');}
+    $blocked=$lineup;$blocked['heldOverrides'][97012]=[];
+    $pdo->exec("UPDATE trainer_pokemon SET held_item_id=97012,held_item_name='Poké Ball',held_inventory_id=$inv WHERE id=97012");
+    try{pokelar_battle_finish_encounter($pdo,$blocked,$bid,['endScene'=>true],'master');throw new RuntimeException('Stale held marker accepted');}
+    catch(PokelarCamDenied $e){loc_check($e->reason==='CAM_ROUTE_NOT_READY','stale marker with equipment denied');}
+    loc_check((int)$pdo->query("SELECT held_item_id FROM trainer_pokemon WHERE id=97012")->fetchColumn()===97012&&
+        (int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$inv")->fetchColumn()===2,'rejected marker preserves equipment and inventory');
+    $pdo->exec("UPDATE trainer_pokemon SET held_item_id=NULL,held_item_name=NULL,held_inventory_id=NULL WHERE id=97012");
+    $lineup['heldOverrides'][97012]=[];
     pokelar_battle_finish_encounter($pdo,$lineup,$bid,['endScene'=>true,'outcome'=>'Fixture complete'],'master');
+    loc_check(!isset($lineup['heldOverrides'])&&
+        (int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$inv")->fetchColumn()===2,'consumed marker closes without inventory replay');
+    echo "PASS R03 scoped consumed held marker closeout and stale marker rejection\n";
     pokelar_battle_save_conditions($pdo,$lineup,$conditionBefore,'master');
     $final=$lineup['participants'][$key]['pokemon'];
     loc_check($lineup['sceneEnded']===true&&$final['statusCondition']==='Avvelenamento'&&$final['spriteUrl']===null,'scoped final snapshot retains persistent condition and redacts private sprite');

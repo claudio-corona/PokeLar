@@ -1020,10 +1020,24 @@ function pokelar_battle_finish_encounter(PDO $pdo,array &$state,int $id,array $b
         $root=pokelar_cam_battle_row($pdo,$scope,$id);
         if(!in_array($root['status'],['draft','active','paused'],true))throw new DomainException('Combattimento non disponibile.',409);
         pokelar_cam_battle_roster_guard($pdo,$scope,$state,$id);
-        // Fail closed until the form and held-item mutation domains are
-        // converted. Preflight before any persistent cleanup writes.
-        foreach(['battleForms','megaRestored','transformations','heldOverrides','displacedHeld','illusions'] as $domain)
+        // Fail closed for unconverted forms, transfers and field recovery.
+        // A consumed held item leaves an empty override, but its physical
+        // equipment has already been cleared in the same CAM transaction.
+        foreach(['battleForms','megaRestored','transformations','displacedHeld','illusions'] as $domain)
             if(!empty($state[$domain]))pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+        if(!is_array($state['heldOverrides']??[]))pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
+        $rosterIds=[];
+        foreach($state['participants'] as $member)
+            if(($member['kind']??null)==='pokemon')$rosterIds[$member['pokemonId']]=true;
+        $cleared=$pdo->prepare('SELECT held_item_id,held_item_name,held_inventory_id FROM trainer_pokemon WHERE id=? AND campaign_id=? FOR UPDATE');
+        foreach($state['heldOverrides']??[] as $holder=>$override){
+            if(!is_int($holder)||!isset($rosterIds[$holder])||$override!==[])
+                pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+            $cleared->execute([$holder,$scope]);$equipment=$cleared->fetch(PDO::FETCH_ASSOC);
+            if(!$equipment||$equipment['held_item_id']!==null||$equipment['held_inventory_id']!==null||
+                !in_array($equipment['held_item_name'],[null,''],true))
+                pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+        }
         foreach($state['participants'] as $key=>$member){
             if(!empty($state['combatEffects'][$key]['harvestedBerries'])||!empty($state['combatEffects'][$key]['gluttonyBerries']))
                 pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
@@ -1061,9 +1075,10 @@ function pokelar_battle_finish_encounter(PDO $pdo,array &$state,int $id,array $b
             ->execute([$baseCard['hpMax'],$baseCard['willMax'],$idWithForm]);
     }
     unset($state['battleForms']);
-    pokelar_battle_finalize_held_transfers($pdo,$state);
-    foreach (array_keys($state['displacedHeld'] ?? []) as $event) pokelar_battle_recover_field_item($pdo,$state,$event);
-    pokelar_battle_harvest($pdo,$state);
+    pokelar_battle_finalize_held_transfers($pdo,$state,$scope);
+    foreach (array_keys($state['displacedHeld'] ?? []) as $event) pokelar_battle_recover_field_item($pdo,$state,$event,$scope);
+    // Harvest remains gated in the scoped preflight above.
+    if($scope===null)pokelar_battle_harvest($pdo,$state);
     unset($state['heldOverrides'],$state['transformations'],$state['illusions']);
     pokelar_battle_snapshot_final($pdo,$state,$scope);
     $state['effects'] = [];
