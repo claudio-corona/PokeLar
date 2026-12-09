@@ -333,7 +333,9 @@ final class Runtime {
     public function captured(int $pokemon,int $owner):void{
         if($this->ctx['role']!=='master'||!$this->ctx['write'])throw new ApiProblem(403,'MASTER_REQUIRED');
         $r=$this->row('trainer_pokemon',$pokemon);if((int)$r['trainer_id']!==$owner)throw new ApiProblem(409,'CAPTURE_MISMATCH');
-        if($this->existing('pokemon',$pokemon)){$this->put('pokemon',$pokemon,LocationRules::position([]),'ball');$this->bump();}
+        // Capture is an explicit canonical event, not an inferred starting
+        // location. Even an unplaced specimen now has a known ball state.
+        $this->put('pokemon',$pokemon,LocationRules::position([]),'ball');$this->bump();
     }
     private function player():int{
         if(($this->ctx['role']??null)!=='trainer'||!isset($this->ctx['trainerId']))throw new ApiProblem(403,'TRAINER_REQUIRED');

@@ -815,11 +815,16 @@ function pokelar_battle_capture(PDO $pdo, int $pokemon, int $trainer, bool $rese
     if(!$row)throw new DomainException('Pokémon non disponibile.',$scope!==null?404:0);
     if ($row['trainer_id'] !== null) throw new DomainException('Il Pokémon non è più selvatico.');
     if($scope!==null){
-        // Manual capture is not the resolution of an encounter action.
-        $q=$pdo->prepare("SELECT state_json FROM battle_encounters WHERE campaign_id=? AND status IN ('draft','active','paused') FOR UPDATE");$q->execute([$scope]);
-        foreach($q->fetchAll(PDO::FETCH_COLUMN) as $json)
-            foreach(pokelar_json_decode_array($json)['participants']??[] as $m)
-                if((int)($m['pokemonId']??0)===$pokemon)throw new DomainException('Concludi il combattimento prima della cattura manuale.',409);
+        // Manual capture is not an encounter action. Preserve the canonical
+        // roster until the scene is closed, including an ended battle with
+        // outstanding scene cleanup (D15).
+        $q=$pdo->prepare("SELECT status,state_json FROM battle_encounters WHERE campaign_id=? AND status IN ('draft','active','paused','ended') ORDER BY id FOR UPDATE");$q->execute([$scope]);
+        foreach($q->fetchAll() as $encounter){
+            $state=pokelar_json_decode_array($encounter['state_json']);
+            if($encounter['status']==='ended'&&($state['sceneEnded']??true)!==false)continue;
+            foreach($state['participants']??[] as $m)
+                if((int)($m['pokemonId']??0)===$pokemon)throw new DomainException('Chiudi la scena di combattimento prima della cattura manuale.',409);
+        }
     }
     $profile = pokelar_json_decode_array($row['battle_profile_json']);
     if (($profile['capturable'] ?? true) === false) throw new DomainException('Il Master ha contrassegnato questo esemplare come non catturabile.');

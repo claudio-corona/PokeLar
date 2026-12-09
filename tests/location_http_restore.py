@@ -146,11 +146,25 @@ INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,equipped_slot) VALU
             req(path,'master',{'action':'close_scene','requestId':'r03-http-close'})
             end=req('/locations/me')
             assert end['movementMode']=='request' and not end.get('suspended') and end['current']['x']==.3
+            # D15: manual capture uses canonical ownership, removes the
+            # old map presence, and records ball even without a prior position.
+            sql("INSERT INTO trainer_pokemon(id,campaign_id,name) VALUES (98003,'master','HTTP wild placed'),(98004,'master','HTTP wild unplaced')")
+            change({'type':'place','kind':'pokemon','ids':[98003],'pokemonMode':'stay','position':{'locationId':room,'mapId':mid,'x':.4,'y':.5}})
+            wild=next(p for p in live()['positions'] if p['pokemon_id'] is not None and int(p['pokemon_id'])==98003)
+            change({'type':'visibility','kind':'position','id':int(wild['id']),'viewerId':98001,'visibility':'identified'})
+            assert any(p['publicKey']==wild['public_key'] for p in req('/locations/me')['presences'])
+            req('/battle/capture','pg',{'pokemonId':98003,'trainerId':98001},status=403)
+            req('/battle/capture','master',{'pokemonId':98003,'trainerId':98001})
+            req('/battle/capture','master',{'pokemonId':98004,'trainerId':98001})
+            assert not any(p['publicKey']==wild['public_key'] for p in req('/locations/me')['presences'])
             fixture={'room':room,'map':mid,'request':rid}
         room,mid,rid=(fixture[k] for k in ('room','map','request'))
         scene=req('/locations/me')
         assert scene['current']['locationId']==room and scene['current']['x']==.3
         assert any(r['id']==rid and r['status']=='applied' for r in scene['requests'])
+        squad={p['pokemonId']:p for p in scene['squad']}
+        assert all(squad[pid]['mode']=='ball' and squad[pid]['positionRevision'] is not None for pid in (98003,98004))
+        assert sql("SELECT COUNT(*) FROM trainer_pokemon p JOIN location_positions lp ON lp.pokemon_id=p.id AND lp.campaign_id=p.campaign_id WHERE p.campaign_id='master' AND p.id IN (98003,98004) AND p.trainer_id=98001 AND lp.pokemon_mode='ball' AND lp.location_id IS NULL AND lp.map_id IS NULL AND lp.x IS NULL AND lp.y IS NULL")=='2'
         assert pixel(req(scene['map']['imageUrl'][4:]))=='ff0000 101820'
         maps=req('/locations/map-history')
         assert maps['equipped'] and any(m['id']==mid and m['current'] for m in maps['maps'])
