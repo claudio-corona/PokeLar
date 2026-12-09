@@ -337,7 +337,7 @@ function pokelar_battle_v6_inherit_wish(array &$state,string $from,string $to): 
     foreach ($state['v6Wishes'] ?? [] as $id=>$wish) if ($wish['slot'] && $wish['target']===$from) $state['v6Wishes'][$id]['target']=$to;
 }
 
-function pokelar_battle_v6_cleanup(PDO $pdo,array &$state): void
+function pokelar_battle_v6_cleanup(PDO $pdo,array &$state,?string $scope=null): void
 {
     $ended=!empty($state['sceneEnded']);
     if ($ended) unset($state['v6Wishes'],$state['v6Actions']);
@@ -346,13 +346,13 @@ function pokelar_battle_v6_cleanup(PDO $pdo,array &$state): void
             $state['combatEffects'][$key]['stockpile'],$state['combatEffects'][$key]['healBlockedUntil']);
         if (empty($member['pokemonId'])) continue;
         if ($ended || ($state['combatEffects'][$key]['v6Regeneration'] ?? null)!==null &&
-            (pokelar_battle_card($pdo,$state,$member['pokemonId'])['hpCurrent'] ?? 0)<=0) {
+            (pokelar_battle_card($pdo,$state,$member['pokemonId'],$scope)['hpCurrent'] ?? 0)<=0) {
             unset($state['combatEffects'][$key]['v6Regeneration'],$state['combatEffects'][$key]['v6RegenerationTick'],$state['effects']['ingrain:'.$key]);
         }
         $charge=$state['combatEffects'][$key]['charge'] ?? [];
         if (($charge['slug'] ?? '')==='sky-drop') {
             $target=$state['participants'][$charge['targets'][0] ?? ''] ?? [];
-            if (empty($target['active']) || (pokelar_battle_card($pdo,$state,$target['pokemonId'])['hpCurrent'] ?? 0)<=0) unset($state['combatEffects'][$key]['charge']);
+            if (empty($target['active']) || (pokelar_battle_card($pdo,$state,$target['pokemonId'],$scope)['hpCurrent'] ?? 0)<=0) unset($state['combatEffects'][$key]['charge']);
         }
     }
     if ($ended) foreach ($state['effects'] as $id=>$effect) if (!empty($effect['v6Temporary'])) unset($state['effects'][$id]);

@@ -352,7 +352,7 @@ function pokelar_battle_field_remove(array &$state, array $rule, array $source, 
     }
 }
 
-function pokelar_battle_field_cleanup(PDO $pdo, array &$state): void
+function pokelar_battle_field_cleanup(PDO $pdo, array &$state,?string $scope=null): void
 {
     if (!empty($state['sceneEnded'])) {
         foreach ($state['effects'] ?? [] as $key=>$record) if (isset($record['fieldRule'])) unset($state['effects'][$key]);
@@ -367,7 +367,7 @@ function pokelar_battle_field_cleanup(PDO $pdo, array &$state): void
         $target=$record['protectedKey'] ?? null;
         if (!$target || !isset($record['fieldRule'])) continue;
         $member=$state['participants'][$target] ?? [];
-        $card=!empty($member['pokemonId']) ? pokelar_battle_card($pdo,$state,$member['pokemonId']) : null;
+        $card=!empty($member['pokemonId']) ? pokelar_battle_card($pdo,$state,$member['pokemonId'],$scope) : null;
         if (empty($member['active']) || ($card['hpCurrent'] ?? 0)<=0 || isset($record['targetPokemonId']) && $record['targetPokemonId']!==$member['pokemonId']) unset($state['effects'][$key]);
     }
     foreach ($state['participants'] as &$member) if (empty($member['active']) && isset($member['fieldPlacement']) && !$member['fieldPlacement']['persistOnSwitch']) {

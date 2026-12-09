@@ -404,6 +404,31 @@ try{
     $journal=pokelar_battle_round_events($pdo,$bid,['round'=>1],'master');
     loc_check(is_array($journal)&&count($journal)>=2,'scoped battle journal');
     echo "PASS R03 scoped candidate ownership, reserve, HP, roster and private journal\n";
+    // Actual scoped request -> resolution -> Luoghi, within fixture transaction.
+    $change(['type'=>'place','kind'=>'pokemon','ids'=>[97012],'pokemonMode'=>'ball','position'=>[]]);
+    $pdo->exec("UPDATE trainers SET hp_current=4 WHERE id=97001");
+    $pdo->prepare("UPDATE battle_encounters SET status='active' WHERE id=?")->execute([$bid]);
+    $lineup=$state;$lineup['sceneEnded']=false;
+    $lineup['abilitySelections'][97012]=['ability'=>['nameEn'=>'Pressure']];
+    $trainerKey=null;
+    foreach($lineup['participants'] as $k=>$m)if($m['trainerId']===97001){$trainerKey=$k;break;}
+    loc_check($trainerKey!==null,'trainer fixture');
+    pokelar_battle_request_deploy($pdo,$lineup,97001,['pokemonId'=>97012],'r03-deploy',$bid,'master');
+    $cancel=pokelar_battle_resolve($pdo,$lineup,['pendingId'=>'r03-deploy','decision'=>'cancel'],'active',$bid,null,'master');
+    loc_check(empty($cancel['details']['locationEntries'])&&$pos('pokemon',97012)['pokemon_mode']==='ball','cancel leaves ball');
+    pokelar_battle_request_deploy($pdo,$lineup,97001,['pokemonId'=>97012],'r03-deploy-2',$bid,'master');
+    $event=pokelar_battle_resolve($pdo,$lineup,['pendingId'=>'r03-deploy-2','decision'=>'confirm'],'active',$bid,null,'master');
+    $key=$event['details']['locationEntries'][0]['key'];
+    loc_check($lineup['participants'][$key]['pokemonId']===97012&&$lineup['participants'][$key]['active'],'scoped resolver deploys exact candidate');
+    $liveBattle->applyResolvedBattleEntries($lineup,$event);
+    loc_check($pos('pokemon',97012)['pokemon_mode']==='follow','actual deploy event synchronizes presence');
+    pokelar_battle_request_recall($pdo,$bid,$lineup,$lineup['participants'][$trainerKey],['kind'=>'withdraw','recallKey'=>$key],'r03-recall','master');
+    $event=pokelar_battle_resolve($pdo,$lineup,['pendingId'=>'r03-recall','decision'=>'confirm'],'active',$bid,null,'master');
+    loc_check(!$lineup['participants'][$key]['active']&&$event['details']['locationExits']===[['key'=>$key,'outcome'=>'recalled']],'scoped resolver emits recall');
+    $liveBattle->applyResolvedBattleExits($lineup,$event);
+    loc_check($pos('pokemon',97012)['pokemon_mode']==='ball','actual recall event synchronizes presence');
+    echo "PASS R03 scoped lineup resolution to location presence integration\n";
+
 
 
 

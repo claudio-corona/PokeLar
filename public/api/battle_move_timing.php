@@ -145,16 +145,16 @@ function pokelar_battle_charge_on_hit(PDO $pdo,array &$state,array $attacker,arr
 
 function pokelar_battle_timing_cleanup(PDO $pdo,array &$state,?string $scope=null): void
 {
-    pokelar_battle_field_cleanup($pdo,$state);
+    pokelar_battle_field_cleanup($pdo,$state,$scope);
     if (!empty($state['sceneEnded'])) unset($state['batonLocks'],$state['pursuitMarks'],$state['pursuitEvents'],$state['itemEmbargo'],$state['itemHistory'],$state['recycleUses'],$state['teaActions']);
     foreach ($state['batonLocks'] ?? [] as $donor=>$receiver) {
-        if ((pokelar_battle_card($pdo,$state,$receiver)['hpCurrent'] ?? 0)<=0) unset($state['batonLocks'][$donor]);
+        if ((pokelar_battle_card($pdo,$state,$receiver,$scope)['hpCurrent'] ?? 0)<=0) unset($state['batonLocks'][$donor]);
     }
     $ended=!empty($state['sceneEnded']);$inactive=[];
     if($ended) unset($state['rechargeDebts'],$state['moveTypeChanges'],$state['moveSoundLocks'],
         $state['catalogMoveRounds'],$state['catalogDelayedConditions'],$state['firstPokemonRound']);
     foreach($state['participants'] as $key=>$participant) {
-        $card=!empty($participant['pokemonId']) ? pokelar_battle_card($pdo,$state,$participant['pokemonId']) : null;
+        $card=!empty($participant['pokemonId']) ? pokelar_battle_card($pdo,$state,$participant['pokemonId'],$scope) : null;
         if($ended || empty($participant['active']) || (empty($participant['pokemonId']) ? (pokelar_battle_vitals($pdo,$participant,false,$state,$scope)['hpCurrent'] ?? 0) : ($card['hpCurrent'] ?? 0))<=0) {
             $inactive[$key]=true;
             unset($state['combatEffects'][$key]['charge'],$state['combatEffects'][$key]['ongoingDamage'],$state['catalogDelayedConditions'][$key]);
@@ -167,7 +167,7 @@ function pokelar_battle_timing_cleanup(PDO $pdo,array &$state,?string $scope=nul
     }
     foreach($state['effects'] ?? [] as $id=>$effect) if(!empty($effect['timingBlock']) &&
         ($ended || ($effect['untilRound'] ?? PHP_INT_MAX)<$state['round'] || isset($inactive[$effect['linkedTarget']]) || isset($inactive[$effect['protectedKey']]))) unset($state['effects'][$id]);
-    pokelar_battle_v6_cleanup($pdo,$state);
+    pokelar_battle_v6_cleanup($pdo,$state,$scope);
 }
 
 function pokelar_battle_recharge_due(array $state,array $participant): int
