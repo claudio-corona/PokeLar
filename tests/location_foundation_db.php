@@ -172,8 +172,15 @@ try{
     $pokemonPresence=$player->interactionPresence($poi['id'],97003);
     loc_check($pokemonPresence['subjectKind']==='pokemon'&&$pokemonPresence['subjectId']===97003,'E17 own present Pokemon');
     $refuse(fn()=>$player->interactionPresence($poi['id'],97001),'ACTION_DENIED');
+    $change(['type'=>'visibility','kind'=>'poi','id'=>$poi['id'],'viewerId'=>97004,'visibility'=>'identified']);
+    loc_check($peer->interactionPresence($poi['id'])['trainerId']===97004,'peer can see same POI');
     $refuse(fn()=>$peer->interactionPresence($poi['id'],97003),'ACTION_DENIED');
+    $change(['type'=>'visibility','kind'=>'poi','id'=>$poi['id'],'viewerId'=>97004,'visibility'=>'hidden']);
     $refuse(fn()=>$player->interactionPresence(97001),'ACTION_DENIED');
+    $change(['type'=>'visibility','kind'=>'area','id'=>$area['id'],'viewerId'=>97001,'visibility'=>'hidden']);
+    $refuse(fn()=>$player->interactionPresence($poi['id']),'ACTION_DENIED');
+    $change(['type'=>'visibility','kind'=>'area','id'=>$area['id'],'viewerId'=>97001,'visibility'=>'identified']);
+    loc_check($player->interactionPresence($poi['id'])['locationId']===$rid,'revealed polygon restores authorised POI');
     $change(['type'=>'place','kind'=>'pokemon','ids'=>[97003],'pokemonMode'=>'stay','position'=>['locationId'=>97001]]);
     $refuse(fn()=>$player->interactionPresence($poi['id'],97003),'ACTION_DENIED');
     $change(['type'=>'place','kind'=>'pokemon','ids'=>[97003],'pokemonMode'=>'follow','position'=>$dest]);

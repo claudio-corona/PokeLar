@@ -43,3 +43,18 @@ The equipped MAP module may display the entire physically current, authorized pl
 ## R03 L7 — presence prerequisite for E16/E17/H2
 - Runtime::interactionPresence is an internal read-only contract for the verified trainer context, returning only the canonical room, POI, actor/subject and position revision. Same exact room, visible POI/location and no open battle; optional subject is an owned non-reserve Pokemon physically present outside its ball. No remote device access through Pokemon. R04 and R04-D must re-evaluate this contract with their own permissions, availability, revision and receipt in the same transaction, including approval; it grants no action or service. No new HTTP route, Entita identity, stock or module implementation. Remote physical interaction from another room is not enabled by this prerequisite. Tests in location_foundation_db.php cover authorized and denied cases.
 - COM25 schema addition is ignored only in legacy comparison fixture, preserving the existing checks on all legacy columns. No production migration.
+
+## R03 L8 — acceptance checkpoint against Prompt 05
+Baseline CI 227 (48331452085, 05210a48) all 15 jobs PASS: frontend/browser and 13 backend suites, including the private socket DB/HTTP/restore rehearsal. This precedes COM-25. CI 229 (48333163708, 3e6af869) FAIL on legacy row comparison after additive column, other 14 jobs PASS. The comparison was corrected in 1ee15c8e, without weakening checks on pre-existing fields. New presence prerequisite also uses exact player projection including hidden polygon/map gating. A new cumulative green CI is required; no acceptance implied by publishing a commit.
+
+| Original scope | Evidence / status |
+|---|---|
+| LOC-DB01–11, L01–14, S01–10, I01–07, U01–05 | Existing private DB/HTTP and synthetic browser fixtures; aggregate pre-COM25 CI PASS. Individual full scenario matrix not certified; real device/co-account/staging and revocation/concurrency coverage remain partial. |
+| COM-25 / E09 | Implemented private room/clock snapshot and local override; new HTTP assertions pending cumulative CI. No inferred night from Sera. |
+| I08/I09, E16/E17/H2 | Canonical scoped POI/presence prerequisite implemented, no permission grant. Actual Entita, module, Distribution operations BLOCKED by R04/R04-D, as in original plan. |
+| I10, S06/S08 | MAP full current and masked historical images, real GD pixels, original media denial tested in private fixture. CAMERA conversion deferred to R04 M5, legacy originals remain closed. |
+| I11 / V12-07/08 | D13 draft, D14 start/suspension/close (trainer-only HTTP); manual capture and D15 adapter tests. Full public Pokemon lifecycle and move resolution BLOCKED by CAM; never interpret internal fixture calls as public E2E PASS. |
+| R01/R02 | Prior aggregate CI PASS, current cumulative rerun required. |
+| R03 load / U real touch / SILPH / G6 | NOT_RUN for real staging devices, load thresholds, DB+storage operational backup, visual approval, production cutover. No deployment authorised. |
+
+Do not extend R03 beyond original L0–L8. Residual CAM combat gate remains explicit and must not be bypassed. R04-owned integration cases are to be completed with their canonical domain, no new phases or engines. R06 remains suspended.

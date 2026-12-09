@@ -477,10 +477,12 @@ final class Runtime {
         $poi=$this->one('SELECT id,location_id,default_visible FROM location_pois WHERE campaign_id=? AND id=?',[$this->scope,$poiId]);
         if(!$owner||$owner['location_id']===null||!$poi||(int)$owner['location_id']!==(int)$poi['location_id'])
             throw new ApiProblem(403,'ACTION_DENIED');
-        $room=$this->row('locations',(int)$poi['location_id']);
-        if(!$this->flag('location',$room,$viewer)||!$this->flag('poi',$poi,$viewer))
-            throw new ApiProblem(403,'ACTION_DENIED');
         $this->battleGuard('trainer',$viewer);
+        // Same authorisation as the actual scene, including map selection
+        // and hidden polygons. A guessed visible-flag POI is not sufficient.
+        $scene=$this->projection($viewer)['dto'];
+        if(!$scene['current']||!in_array($poiId,array_column($scene['pois'],'id'),true))
+            throw new ApiProblem(403,'ACTION_DENIED');
         $subject=$owner;$kind='trainer';$id=$viewer;
         if($pokemonId!==null){
             $pokemon=$this->one('SELECT id FROM trainer_pokemon WHERE campaign_id=? AND id=? AND trainer_id=? AND is_reserve=0',[$this->scope,$pokemonId,$viewer]);
