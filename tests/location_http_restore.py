@@ -106,6 +106,36 @@ INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,equipped_slot) VALU
             assert req('/admin/location-live','master',extra=fh)['positions']==[]
             req('/locations/me','pg',status=404,extra={'X-Pokelar-Campaign':foreign})
             req('/admin/location-editor','master',{'kind':'map','operation':'create','expectedRevision':0,'fields':{'name':'Foreign','locationId':room,'assetId':98001}},status=409,extra=fh)
+            # Real trainer-only lifecycle in canonical battle engine. No
+            # synthetic status writes and no promotion of Pokemon hooks.
+            sql("INSERT INTO trainers(id,campaign_id,trnr_code,name,trainer_type,hp_current,will_current) VALUES (98002,'master','R03-HTTP-NPC','HTTP NPC','PNG',2,1)")
+            sql("UPDATE trainers SET hp_current=2,will_current=1 WHERE id=98001")
+            change({'type':'place','kind':'trainer','ids':[98002],'position':{'locationId':room,'mapId':mid,'x':.35,'y':.5}})
+            # Co-controller belongs to a different character (1001) and
+            # must remain free to explore while our PG is in battle.
+            change({'type':'place','kind':'trainer','ids':[1001],'position':{'locationId':room}})
+            change({'type':'movement','viewerId':1001,'mode':'free'})
+            positions=live()['positions']
+            picks=[{'positionId':int(p['id']),'team':'A' if int(p['trainer_id'])==98001 else 'B'} for p in positions if p['trainer_id'] is not None and int(p['trainer_id']) in (98001,98002)]
+            draft=req('/admin/location-live/prepare-battle','master',{'expectedRevision':live()['revision'],'name':'HTTP battle fixture','participants':picks},status=201)
+            bid=draft['battleId'];path='/battle/'+str(bid)
+            roster=req(path,'master')['battle']['state']['participants']
+            for i,p in enumerate(roster):req(path,'master',{'action':'participant','key':p['key'],'initiative':5-i,'inArena':True,'requestId':'r03-http-init-'+str(i)})
+            req(path,'master',{'action':'reorder','keys':[p['key'] for p in roster],'requestId':'r03-http-order'})
+            scene=req('/locations/me')
+            waiting=req('/locations/actions',body={'type':'move','requestKey':'r03-http-battle-wait','expectedPositionRevision':scene['current']['positionRevision'],'target':{'mapId':mid,'x':.4,'y':.5}})
+            assert waiting['status']=='pending'
+            req(path,'master',{'action':'start','requestId':'r03-http-start'})
+            active=req('/locations/me')
+            assert active['suspended'] and active['movementMode']=='locked'
+            assert any(r['id']==waiting['requestId'] and r['status']=='cancelled' for r in active['requests'])
+            assert req('/locations/me','co')['movementMode']=='free'
+            req('/locations/actions',body={**move,'requestKey':'r03-http-battle-lock','expectedPositionRevision':active['current']['positionRevision']},status=409)
+            req(path,'master',{'action':'end','endScene':False,'outcome':'HTTP fixture','requestId':'r03-http-end'})
+            assert req('/locations/me')['suspended']
+            req(path,'master',{'action':'close_scene','requestId':'r03-http-close'})
+            end=req('/locations/me')
+            assert end['movementMode']=='request' and not end.get('suspended') and end['current']['x']==.3
             fixture={'room':room,'map':mid,'request':rid}
         room,mid,rid=(fixture[k] for k in ('room','map','request'))
         scene=req('/locations/me')

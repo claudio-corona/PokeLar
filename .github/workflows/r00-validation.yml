@@ -79,6 +79,9 @@ jobs:
       - run: /tmp/r00-browser/bin/python tests/location_player_ui.py
         env:
           R00_USE_PLAYWRIGHT_CHROMIUM: '1'
+      - run: /tmp/r00-browser/bin/python tests/location_map_module_ui.py
+        env:
+          R00_USE_PLAYWRIGHT_CHROMIUM: '1'
   backend:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
