@@ -115,13 +115,14 @@ function pokelar_entity_master(PDO $pdo,array $ctx,array $b=[],bool $write=false
         $models=$read('SELECT * FROM entity_models WHERE campaign_id=? ORDER BY id');
         $instances=$read('SELECT e.*,p.location_id FROM entity_instances e LEFT JOIN location_pois p ON p.campaign_id=e.campaign_id AND p.id=e.poi_id WHERE e.campaign_id=? ORDER BY e.id');
         foreach($models as &$m){$m['config']=json_decode($m['config_json'],true,512,JSON_THROW_ON_ERROR);$m['initialState']=json_decode($m['initial_state_json'],true,512,JSON_THROW_ON_ERROR);unset($m['config_json'],$m['initial_state_json']);}unset($m);
-        foreach($instances as &$i){$i['config']=json_decode($i['config_json'],true,512,JSON_THROW_ON_ERROR);$i['initialState']=json_decode($i['initial_state_json'],true,512,JSON_THROW_ON_ERROR);$i['state']=json_decode($i['state_json'],true,512,JSON_THROW_ON_ERROR);unset($i['config_json'],$i['initial_state_json'],$i['state_json']);}unset($i);
+        foreach($instances as &$i){$i['config']=json_decode($i['config_json'],true,512,JSON_THROW_ON_ERROR);$i['initialState']=json_decode($i['initial_state_json'],true,512,JSON_THROW_ON_ERROR);$i['state']=json_decode($i['state_json'],true,512,JSON_THROW_ON_ERROR);unset($i['config_json'],$i['initial_state_json'],$i['state_json']);require_once __DIR__.'/entity_machinery.php';$i['installed']=pokelar_machine_installed($pdo,$scope,(int)$i['id']);}unset($i);
         $dims=[];foreach(array_keys(pokelar_entity_categories()) as $cat)$dims[$cat]=pokelar_entity_dimensions($cat);
         return ['ok'=>true,'ready'=>true,'models'=>$models,'instances'=>$instances,'categories'=>pokelar_entity_categories(),'dimensions'=>$dims,
             'pois'=>$read('SELECT p.id,p.name,p.location_id,l.name AS location_name FROM location_pois p JOIN locations l ON l.campaign_id=p.campaign_id AND l.id=p.location_id WHERE p.campaign_id=? ORDER BY l.name,p.name'),
             'links'=>$read('SELECT id,name,from_location_id,to_location_id,controller_poi_id FROM location_links WHERE campaign_id=? ORDER BY name,id')];
     }
     $op=$b['action']??null;
+    if($op==='remove_component'){require_once __DIR__.'/entity_machinery.php';return pokelar_machine_remove($pdo,$ctx,$b);}
     $fields=match($op){
         'model_create'=>['action','category','config','initialState'],
         'model_update'=>['action','id','expectedRevision','config','initialState'],
@@ -193,6 +194,7 @@ function pokelar_entity_master(PDO $pdo,array $ctx,array $b=[],bool $write=false
             $initial=pokelar_entity_state($r['category'],$b['initialState']??json_decode($r['initial_state_json'],true,512,JSON_THROW_ON_ERROR));
             if($op==='model_update')$pdo->prepare('UPDATE entity_models SET config_json=?,initial_state_json=?,revision=revision+1 WHERE campaign_id=? AND id=?')->execute([pokelar_entity_json($conf),pokelar_entity_json($initial),$scope,$id]);
             else{
+                require_once __DIR__.'/entity_machinery.php';pokelar_machine_preserve_slots($pdo,$scope,$id,$conf);
                 $p=array_key_exists('poiId',$b)?$poi($b['poiId'],$id):($r['poi_id']===null?null:(int)$r['poi_id']);
                 if($p!==($r['poi_id']===null?null:(int)$r['poi_id'])&&$linked($r))throw new DomainException('Scollega prima il varco.',409);
                 $current=json_decode($r['state_json'],true,512,JSON_THROW_ON_ERROR);

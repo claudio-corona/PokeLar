@@ -59,6 +59,7 @@ function pokelar_entity_visible_actions(PDO $pdo,array $ctx,array $e):array{
     $out=[];$scope=$ctx['campaignId'];$tid=(int)$ctx['trainerId'];
     foreach(pokelar_entity_interactions($e) as $a){
         if($a['mode']==='minigame'||!pokelar_entity_interaction_level($pdo,$ctx,$a))continue;
+        try{$a=pokelar_machine_interaction($pdo,$scope,$e,$a);}catch(DomainException){continue;}
         $public=array_intersect_key($a,array_flip(['type','label','mode','subject','quantity']));
         if($e['category']==='terminal')$public['subject']='trainer';
         if($a['itemId']!==null){
@@ -71,7 +72,7 @@ function pokelar_entity_visible_actions(PDO $pdo,array $ctx,array $e):array{
             }
         }
         if($e['category']==='machine'&&in_array($a['type'],['ACCESS','REPAIR'],true)&&$a['mode']==='simple'){
-            $c=json_decode($e['config_json'],true,512,JSON_THROW_ON_ERROR);if(isset($c['machinery']))$public['machinery']=pokelar_machine_config($c['machinery']);
+            $c=json_decode($e['config_json'],true,512,JSON_THROW_ON_ERROR);if(isset($c['machinery']))$public['machinery']=pokelar_machine_config($c['machinery'])+['installed'=>pokelar_machine_installed($pdo,$scope,(int)$e['id'])];
         }
         $out[]=$public;
     }return $out;
@@ -127,6 +128,7 @@ function pokelar_entity_operation(PDO $pdo,array $ctx,array $b=[],bool $write=fa
         if(!$a||$a['mode']==='minigame'||!pokelar_entity_interaction_level($pdo,$actor,$a)||($pokemon!==null&&($a['subject']!=='physical'||$e['category']==='terminal')))throw new DomainException('Interazione non disponibile.',403);
         $runtime=new \Pokelar\Locations\Runtime($pdo,$actor);
         $presence=$runtime->interactionPresence((int)$e['poi_id'],$pokemon);
+        $a=pokelar_machine_interaction($pdo,$scope,$e,$a);
         [$a,$terminalResult]=pokelar_terminal_prepare_operation($pdo,$actor,$e,$a,$b,$stock);
         if(isset($b['terminalPurpose'])&&!isset($a['terminal']))throw new DomainException('Richiesta non valida.',400);
         if(($a['terminal']['purpose']??null)==='copy')$type='COPY';
@@ -142,7 +144,7 @@ function pokelar_entity_operation(PDO $pdo,array $ctx,array $b=[],bool $write=fa
             $item=pokelar_entity_op_stock($pdo,$scope,$tid,$stock,$a);
             pokelar_inventory_require_free($pdo,$item,$a['quantity'],$scope);$stockHash=pokelar_entity_op_stock_hash($item);
         }elseif($stock!==null)throw new DomainException('Componente non richiesto.',400);
-        $result=$terminalResult??pokelar_machine_prepare_operation($e,$a,$b);
+        $result=$terminalResult??pokelar_machine_prepare_operation($pdo,$scope,$e,$a,$b);
         if($a['mode']==='test'){
             // Master configured the pool and difficulty. Use existing test rules
             // and server dice; client cannot submit a second roll or score.
@@ -167,12 +169,12 @@ function pokelar_entity_operation(PDO $pdo,array $ctx,array $b=[],bool $write=fa
         pokelar_cam_admin_audit($pdo,(string)$ctx['userId'],$scope,'entity.extra_receipt','entity_operation',$receipt,['grant'=>$grant]);
         return ['ok'=>true];
     }
-    if(array_diff(array_keys($b),['action','id','decision','effects','consume','outcome'])||($b['action']??null)!=='resolve'||!in_array($b['decision']??null,['approve','reject','cancel'],true))throw new DomainException('Decisione non valida.',400);
+    if(array_diff(array_keys($b),['action','id','decision','effects','consume','outcome','install'])||($b['action']??null)!=='resolve'||!in_array($b['decision']??null,['approve','reject','cancel'],true))throw new DomainException('Decisione non valida.',400);
     $id=pokelar_entity_id($b['id']??null);$r=pokelar_entity_op_query($pdo,'SELECT * FROM entity_operations WHERE campaign_id=? AND id=? FOR UPDATE',[$scope,$id])[0]??null;
     if(!$r)throw new DomainException('Operazione non disponibile.',404);
-    $effects=$b['effects']??[];$consume=$b['consume']??false;$outcome=$b['outcome']??'success';
-    if(!is_array($effects)||!array_is_list($effects)||count($effects)>30||!is_bool($consume)||!in_array($outcome,['success','failure'],true)||($b['decision']!=='approve'&&($effects||$consume)))throw new DomainException('Conseguenze non valide.',400);
-    $decision=[$b['decision'],$effects,$consume,$outcome];$hash=hash('sha256',pokelar_entity_json($decision));
+    $effects=$b['effects']??[];$consume=$b['consume']??false;$install=$b['install']??false;$outcome=$b['outcome']??'success';
+    if(!is_array($effects)||!array_is_list($effects)||count($effects)>30||!is_bool($consume)||!is_bool($install)||($install&&($consume||$outcome!=='success'||$b['decision']!=='approve'))||!in_array($outcome,['success','failure'],true)||($b['decision']!=='approve'&&($effects||$consume)))throw new DomainException('Conseguenze non valide.',400);
+    $decision=[$b['decision'],$effects,$consume,$outcome];if($install)$decision[]='install';$hash=hash('sha256',pokelar_entity_json($decision));
     if($r['status']!=='pending'){
         if($r['decision_hash']!==$hash)throw new DomainException('Tentativo già chiuso.',409);
         return ['ok'=>true,'operation'=>pokelar_entity_op_public($r)];
@@ -192,7 +194,7 @@ function pokelar_entity_operation(PDO $pdo,array $ctx,array $b=[],bool $write=fa
             $item=pokelar_entity_op_stock($pdo,$scope,(int)$r['trainer_id'],(int)$r['inventory_id'],$a);
             if(pokelar_entity_op_stock_hash($item)!==$r['inventory_hash']||(int)$item['quantity']<pokelar_inventory_reserved($pdo,(int)$item['id'],0,$scope))throw new DomainException('Componente cambiato: rivaluta il tentativo.',409);
             if($consume&&(!(bool)$item['is_consumable']||pokelar_catalog_mega_equipment($pdo,(int)$item['catalog_id'],$item['item_name'],$scope)))throw new DomainException('Componente non consumabile.',409);
-        }elseif($consume)throw new DomainException('Nessun componente riservato.',400);
+        }elseif($consume||$install)throw new DomainException('Nessun componente riservato.',400);
         $copyDocument=pokelar_terminal_approve_operation($pdo,$actor,$e,$a,$outcome);
         // Validate every target and revision BEFORE any canonical write.
         $updates=[];
@@ -203,6 +205,7 @@ function pokelar_entity_operation(PDO $pdo,array $ctx,array $b=[],bool $write=fa
             $next=pokelar_entity_state($row['category'],array_replace(json_decode($row['state_json'],true,512,JSON_THROW_ON_ERROR),$effect['state']));
             $updates[$target]=$next;
         }
+        if($install)pokelar_machine_install($pdo,$ctx,$r,$e,$item);
         ksort($updates,SORT_NUMERIC);
         foreach($updates as $target=>$next)$pdo->prepare('UPDATE entity_instances SET state_json=?,revision=revision+1 WHERE campaign_id=? AND id=?')->execute([pokelar_entity_json($next),$scope,$target]);
         if($consume){for($n=0;$n<(int)$r['reserved_quantity'];$n++)pokelar_consume_item($pdo,$item,$scope);}

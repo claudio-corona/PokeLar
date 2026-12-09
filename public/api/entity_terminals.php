@@ -16,7 +16,7 @@ function pokelar_terminals_install(PDO $pdo,bool $approved=false):array{
     $sql=file_get_contents(__DIR__.'/../../database/migrations/entities/03_terminals.sql');
     foreach(explode(';',$sql) as $stmt){
         $stmt=trim($stmt);if($stmt==='')continue;
-        if(!preg_match('/^CREATE TABLE IF NOT EXISTS (entity_terminal_profiles|entity_terminal_reveals) \(/D',$stmt,$m))throw new LogicException('Unexpected terminal DDL');
+        if(!preg_match('/^CREATE TABLE IF NOT EXISTS (entity_terminal_profiles|entity_terminal_reveals|entity_machine_installed) \(/D',$stmt,$m))throw new LogicException('Unexpected terminal DDL');
         if(!pokelar_table_exists($pdo,$m[1])){$pdo->exec($stmt);$applied[]=$m[1];}
     }
     return $applied;

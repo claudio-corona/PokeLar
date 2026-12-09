@@ -49,7 +49,7 @@ export function PlayerLocationWorkspace({client}:{client:BoundCampaignClient}){
  const [entityChoices,setEntityChoices]=useState<Record<string,{inventoryId?:number;pokemonId?:number}>>({});
  const interact=async(e:{entityId:number;type:string;requestKey:string;inventoryId?:number;pokemonId?:number}&Partial<MachineInput>)=>{
    if(working.current||!lootAllowed)return;working.current=true;setBusy(true);setEntityRequest(e);setEntityNotice('');
-   try{const r=await client.scoped<{operation:{status:string;result?:{successes:number;outcome:string}}}>('/api/entities/operations','POST',{action:'start',...e});setEntityRequest(null);setEntityNotice('Tentativo '+r.operation.status+(r.operation.result?' · '+r.operation.result.successes+' successi':'')+' · decisione del Master');}
+   try{const r=await client.scoped<{operation:{status:string;result?:{successes:number;outcome:string}}}>('/api/entities/operations','POST',{action:'start',...e});setEntityRequest(null);setEntityNotice('Tentativo '+r.operation.status+(r.operation.result?(typeof r.operation.result.successes==='number'?' · '+r.operation.result.successes+' successi':' · '+r.operation.result.outcome):'')+' · decisione del Master');}
    catch(e){setEntityNotice(String(e));if(e instanceof CampaignSessionError&&e.status>=400&&e.status<500)setEntityRequest(null);}
    finally{await load();working.current=false;setBusy(false);}
  };

@@ -43,4 +43,22 @@ try{
     pokelar_terminal_master($pdo,$master,$id,['expectedRevision'=>0,'config'=>$c,'answer'=>'4321'],true);
     check_terminal(!pokelar_terminal_player($pdo,$actor,$id)['granted'],'profile revision revokes grant');
     echo "PASS R04.4 terminal credentials, Master grant, hidden title, contextual reveal, archive copy and expiry\n";
+    $pdo->exec("INSERT INTO location_pois(id,campaign_id,location_id,name,default_visible) VALUES(99302,'master',99301,'Machine',1)");
+    $pdo->exec("INSERT INTO items(id,slug,name,category,is_custom,is_consumable,campaign_id,scope_kind,scope_namespace) VALUES(99301,'r04-component-installed','Component','Materiale',1,0,'master','campaign','C:master')");
+    pokelar_append_inventory($pdo,$tid,['item_id'=>99301,'item_name'=>'Component','category'=>'Materiale'],2,'BORSA',null,'master');$stock=(int)$pdo->lastInsertId();
+    $machine=pokelar_entity_master($pdo,$master,['action'=>'instance_create','newModel'=>['category'=>'machine','config'=>['name'=>'Machine','interactions'=>[['type'=>'ACCESS','label'=>'Install','mode'=>'simple']],'machinery'=>['elements'=>[['id'=>'start','type'=>'button','label'=>'Start'],['id'=>'slot','type'=>'item_slot','label'=>'Slot','itemId'=>99301]]]]],'poiId'=>99302],true)['id'];
+    $op=pokelar_entity_operation($pdo,$actor,['action'=>'start','entityId'=>$machine,'type'=>'ACCESS','requestKey'=>'r04-machine-install-01','inventoryId'=>$stock,'machineValues'=>['start'=>true,'slot'=>true]],true)['operation'];
+    check_terminal(pokelar_inventory_reserved($pdo,$stock,0,'master')===1&&(int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$stock")->fetchColumn()===2,'provisional component remains in stock');
+    $decision=['action'=>'resolve','id'=>$op['id'],'decision'=>'approve','install'=>true];
+    pokelar_entity_operation($pdo,$master,$decision,true);
+    check_terminal(pokelar_machine_installed($pdo,'master',$machine)===['slot'=>99301]&&(int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$stock")->fetchColumn()===1,'installation moves real unit');
+    pokelar_entity_operation($pdo,$master,$decision,true);
+    check_terminal((int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$stock")->fetchColumn()===1,'no duplicate install');
+    $next=pokelar_entity_operation($pdo,$actor,['action'=>'start','entityId'=>$machine,'type'=>'ACCESS','requestKey'=>'r04-machine-use-02','machineValues'=>['start'=>true]],true)['operation'];
+    check_terminal($next['result']['outcome']==='success','installed component reusable');
+    pokelar_entity_operation($pdo,$master,['action'=>'resolve','id'=>$next['id'],'decision'=>'reject'],true);
+    $rev=(int)pokelar_entity_row($pdo,'master','entity_instances',$machine)['revision'];
+    pokelar_entity_master($pdo,$master,['action'=>'remove_component','id'=>$machine,'expectedRevision'=>$rev,'slotId'=>'slot','recipientTrainerId'=>$tid],true);
+    check_terminal(pokelar_machine_installed($pdo,'master',$machine)===[]&&(int)$pdo->query("SELECT SUM(quantity) FROM trainer_inventory WHERE trainer_id=$tid AND item_id=99301")->fetchColumn()===2,'removal conserves physical stock');
+    echo "PASS R04.4 machine installation, replay, reuse and return\n";
 }finally{$pdo->rollBack();}

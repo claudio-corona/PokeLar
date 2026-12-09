@@ -4,7 +4,7 @@ import {silphSecondary,silphCompactAction} from '../silphTheme';
 import type {CircuitGridConfig,CircuitCell} from './circuitTypes';
 import {evaluateCircuitGrid} from './circuitEngine';
 type Element={id:string;type:string;label:string;displayText:string;linkedKnobId:string|null;requiresElementIds:string[];requiredForStart:boolean;itemId:number|null};
-export type MachineryConfig={elements:Element[];requiredStabilityMin:number;requiredStabilityMax:number;circuitGrid:CircuitGridConfig|null;startupSequenceText:string;completionMessage:string};
+export type MachineryConfig={elements:Element[];requiredStabilityMin:number;requiredStabilityMax:number;circuitGrid:CircuitGridConfig|null;startupSequenceText:string;completionMessage:string;installed?:Record<string,number>};
 export type MachineInput={machineValues:Record<string,number|boolean>;circuitOverrides:Record<string,{rotation?:0|90|180|270;switchClosed?:boolean}>};
 const kinds=['button','lever','knob','display','gauge','item_slot','circuit_grid','stability_meter'];
 const cellKinds=['empty','source','destination','conductor','battery','resistor','switch','diverter','converter','accumulator','damaged','slot','elemental_cell'] as const;
@@ -41,7 +41,7 @@ export function PlayerMachinery({config,disabled,onSubmit}:{config:MachineryConf
  {e.type==='knob'&&<input aria-label={e.label} type="range" min={0} max={100} value={Number(values[e.id]??35)} onChange={ev=>set(e.id,Number(ev.target.value))}/>}
  {['gauge','stability_meter'].includes(e.type)&&<meter min={0} max={100} value={Number(values[e.linkedKnobId??first?.id??'']??35)}/>}
  {e.type==='display'&&<p>{e.displayText}</p>}
- {['lever','button','item_slot'].includes(e.type)&&<label><input type="checkbox" checked={values[e.id]===true} onChange={ev=>set(e.id,ev.target.checked)}/> {e.type==='item_slot'?'Innesta unità selezionata':'Attiva'}</label>}
+ {['lever','button','item_slot'].includes(e.type)&&<label><input type="checkbox" checked={values[e.id]===true||!!config.installed?.[e.id]} disabled={!!config.installed?.[e.id]} onChange={ev=>set(e.id,ev.target.checked)}/> {e.type==='item_slot'?(config.installed?.[e.id]?'Componente installato':'Innesta unità selezionata'):'Attiva'}</label>}
  </div>)}
  {grid&&<><div className="grid gap-1" style={{gridTemplateColumns:'repeat('+grid.cols+',minmax(0,1fr))'}}>{grid.cells.map(c=>{const k=c.row+','+c.col;return <button key={k} disabled={!!c.locked} className={silphSecondary+(result?.cellStates[k]?.energized?' text-emerald-400':'')} onClick={()=>setOverrides(old=>({...old,[k]:c.type==='switch'?{...old[k],switchClosed:!(old[k]?.switchClosed??c.switchClosed??true)}:{rotation:(((old[k]?.rotation??c.rotation)+90)%360) as CircuitCell['rotation']}}))}>{c.type}<br/>{overrides[k]?.rotation??c.rotation}°</button>;})}</div><p>{result?.destinationsSatisfied??0}/{result?.destinationsTotal??0} destinazioni alimentate (anteprima)</p></>}
  <button className={silphCompactAction} disabled={disabled} onClick={()=>onSubmit({machineValues:values,circuitOverrides:overrides})}>Invia controllo al Master</button></div>;

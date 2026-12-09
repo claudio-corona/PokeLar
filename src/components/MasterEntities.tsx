@@ -9,7 +9,7 @@ type Interaction={type:string;label:string;mode:string;limit:number|null;level:n
 type Config={name:string;description:string;masterNotes:string;interactions?:Interaction[];machinery?:MachineryConfig};
 type States=Record<string,string>;
 type Model={id:number;category:string;revision:number;config:Config;initialState:States};
-type Instance=Model&{model_id:number;poi_id:number|null;location_id:number|null;state:States};
+type Instance=Model&{model_id:number;poi_id:number|null;location_id:number|null;state:States;installed?:Record<string,number>};
 type Data={ready:boolean;models:Model[];instances:Instance[];pois:{id:number;name:string;location_id:number;location_name:string}[];links:{id:number;name:string;from_location_id:number;to_location_id:number;controller_poi_id:number|null}[];categories:Record<string,string>;dimensions:Record<string,Record<string,string[]>>};
 const blank=():Config=>({name:'',description:'',masterNotes:''});
 const labels:Record<string,string>={integrity:'Integrità',power:'Alimentazione',access:'Serratura',opening:'Apertura',alarm:'Allarme',intact:'Integra',damaged:'Danneggiata',destroyed:'Distrutta',on:'Accesa / attivo',off:'Spenta / disattivato',locked:'Bloccata',free:'Libera',open:'Aperta',closed:'Chiusa'};
@@ -17,7 +17,7 @@ export function MasterEntities({client,readOnly}:{client:BoundCampaignClient;rea
  const [data,setData]=useState<Data|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [mode,setMode]=useState<'model'|'instance'>('model'),[record,setRecord]=useState<Model|Instance|null>(null);
  const [category,setCategory]=useState('terminal'),[config,setConfig]=useState<Config>(blank),[initial,setInitial]=useState<States>({}),[state,setState]=useState<States>({});
- const [modelId,setModelId]=useState<number|null>(null),[poiId,setPoiId]=useState<number|null>(null),[linkId,setLinkId]=useState<number|null>(null);
+ const [modelId,setModelId]=useState<number|null>(null),[poiId,setPoiId]=useState<number|null>(null),[linkId,setLinkId]=useState<number|null>(null),[recipient,setRecipient]=useState('');
  async function load(){setData(await client.scoped<Data>('/api/admin/entities'));}
  useEffect(()=>{void load().catch(e=>setError(String(e)));},[client]);
  const fresh=(m:'model'|'instance')=>{setMode(m);setRecord(null);setConfig(blank());setInitial({});setState({});setPoiId(null);setModelId(null);setLinkId(null);};
@@ -70,6 +70,7 @@ export function MasterEntities({client,readOnly}:{client:BoundCampaignClient;rea
  {record&&<button className={silphSecondary} onClick={()=>{if(window.confirm('Eliminare il record?'))void write({action:mode==='model'?'model_delete':'instance_delete',id:Number(record.id),expectedRevision:Number(record.revision)});}}>Elimina</button>}</div>
  {instance?.category==='door'&&instance.poi_id!=null&&<FieldGroup title="Varco controllato"><select className={field} value={linkId??''} onChange={e=>setLinkId(e.target.value?Number(e.target.value):null)}><option value="">Seleziona varco</option>{data.links.filter(l=>[Number(l.from_location_id),Number(l.to_location_id)].includes(Number(instance.location_id))).map(l=><option key={l.id} value={l.id}>{l.name}{Number(l.controller_poi_id)===Number(instance.poi_id)?' · collegato':''}</option>)}</select><button className={silphCompactAction} disabled={linkId===null} onClick={()=>void write({action:'door_link',id:Number(instance.id),expectedRevision:Number(instance.revision),linkId,attach:Number(data.links.find(l=>Number(l.id)===linkId)?.controller_poi_id)!==Number(instance.poi_id)})}>Collega / scollega</button></FieldGroup>}
  </fieldset></FieldGroup>{error&&<p role="alert">{error}</p>}
+ {instance?.category==='machine'&&Object.keys(instance.installed??{}).length>0&&<FieldGroup title="Componenti installati"><label>ID PG destinatario presente<input className={field} value={recipient} onChange={e=>setRecipient(e.target.value)}/></label>{Object.entries(instance.installed??{}).map(([slot,item])=><div key={slot} className="text-xs">{config.machinery?.elements.find(e=>e.id===slot)?.label??slot} · #{item} <button className={silphSecondary} disabled={readOnly||busy||!Number.isSafeInteger(Number(recipient))||Number(recipient)<1} onClick={()=>void write({action:'remove_component',id:Number(instance.id),expectedRevision:Number(instance.revision),slotId:slot,recipientTrainerId:Number(recipient)})}>Rimuovi e restituisci</button></div>)}</FieldGroup>}
  {instance?.category==='terminal'&&<MasterTerminal key={instance.id} client={client} id={Number(instance.id)} readOnly={readOnly}/>}
  <EntityOperationQueue client={client} readOnly={readOnly} instances={data.instances} dimensions={data.dimensions} onChanged={load}/>
  </div>;

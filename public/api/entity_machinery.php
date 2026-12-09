@@ -85,10 +85,10 @@ function pokelar_machine_circuit(array $grid,array $overrides):array{
     }
     return ['total'=>$total,'satisfied'=>$satisfied,'success'=>$i>=count($queue)&&$total>0&&$total===$satisfied];
 }
-function pokelar_machine_evaluate(array $c,array $values,array $overrides,?int $itemId,int $quantity):array{
+function pokelar_machine_evaluate(array $c,array $values,array $overrides,?int $itemId,int $quantity,array $installed=[]):array{
     $els=array_column($c['elements'],null,'id');if(array_diff(array_keys($values),array_keys($els)))throw new DomainException('Controllo non disponibile.',400);
     $first=null;foreach($els as $id=>$v)if($v['type']==='knob'){$first=$id;break;}
-    $operational=[];$used=0;
+    $operational=[];$used=0;$slots=[];
     $circuit=$c['circuitGrid']===null?null:pokelar_machine_circuit($c['circuitGrid'],$overrides);
     if($c['circuitGrid']===null&&$overrides)throw new DomainException('Griglia non disponibile.',400);
     foreach($els as $id=>$v){
@@ -101,10 +101,10 @@ function pokelar_machine_evaluate(array $c,array $values,array $overrides,?int $
         $operational[$id]=match($type){
             'knob'=>($value??35)>=$c['requiredStabilityMin']&&($value??35)<=$c['requiredStabilityMax'],
             'gauge','stability_meter'=>($v['linkedKnobId']??$first)!==null&&($values[$v['linkedKnobId']??$first]??35)>=$c['requiredStabilityMin']&&($values[$v['linkedKnobId']??$first]??35)<=$c['requiredStabilityMax'],
-            'item_slot'=>$value===true&&$itemId===$v['itemId'],
+            'item_slot'=>isset($installed[$id])?$installed[$id]===$v['itemId']:$value===true&&$itemId===$v['itemId'],
             'circuit_grid'=>$circuit['success']??false,
             'lever','button'=>$value===true,default=>true};
-        if($type==='item_slot'&&$value===true){if(!$operational[$id])throw new DomainException('Componente incompatibile.',409);$used++;}
+        if($type==='item_slot'&&!isset($installed[$id])&&$value===true){if(!$operational[$id])throw new DomainException('Componente incompatibile.',409);$used++;$slots[]=$id;}
     }
     if($used!==$quantity)throw new DomainException('Le unità innestate devono coincidere con la riserva reale.',409);
     foreach($els as $id=>$v)if($v['type']==='lever'&&$operational[$id])foreach($v['requiresElementIds'] as $req)if(!$operational[$req])$operational[$id]=false;
@@ -112,13 +112,86 @@ function pokelar_machine_evaluate(array $c,array $values,array $overrides,?int $
         if($v['type']==='button'&&$operational[$id])$start=true;
         if(($v['requiredForStart']||in_array($v['type'],['knob','stability_meter','circuit_grid','item_slot'],true))&&!$operational[$id])$success=false;
     }
-    return ['outcome'=>$success&&$start?'success':'failure','operational'=>$operational,'circuit'=>$circuit];
+    return ['outcome'=>$success&&$start?'success':'failure','operational'=>$operational,'circuit'=>$circuit,'slots'=>$slots];
 }
-function pokelar_machine_prepare_operation(array $e,array $a,array $body):?array{
+function pokelar_machine_prepare_operation(PDO $pdo,string $scope,array $e,array $a,array $body):?array{
     $config=json_decode($e['config_json'],true,512,JSON_THROW_ON_ERROR);
     $raw=$config['machinery']??null;
     if($raw===null){if(isset($body['machineValues'])||isset($body['circuitOverrides']))throw new DomainException('Macchinario non configurato.',400);return null;}
     if($e['category']!=='machine'||$a['mode']!=='simple'||!in_array($a['type'],['ACCESS','REPAIR'],true))throw new DomainException('Usa i controlli del macchinario.',403);
     if(!is_array($body['machineValues']??null)||!is_array($body['circuitOverrides']??[]))throw new DomainException('Controlli mancanti.',400);
-    return pokelar_machine_evaluate(pokelar_machine_config($raw),$body['machineValues'],$body['circuitOverrides']??[],$a['itemId'],$a['quantity']);
+    return pokelar_machine_evaluate(pokelar_machine_config($raw),$body['machineValues'],$body['circuitOverrides']??[],$a['itemId'],$a['quantity'],pokelar_machine_installed($pdo,$scope,(int)$e['id']));
+}
+
+function pokelar_machine_installed(PDO $pdo,string $scope,int $id):array{
+    if(!pokelar_table_exists($pdo,'entity_machine_installed'))return [];
+    $q=$pdo->prepare('SELECT slot_id,item_id FROM entity_machine_installed WHERE campaign_id=? AND entity_id=?');$q->execute([$scope,$id]);$out=[];
+    foreach($q->fetchAll(PDO::FETCH_ASSOC) as $r)$out[$r['slot_id']]=(int)$r['item_id'];return $out;
+}
+// Keep the existing single-stock reservation, deriving remaining units from
+// the physical slots. No virtual item balance or automatic installation.
+function pokelar_machine_interaction(PDO $pdo,string $scope,array $e,array $a):array{
+    if($e['category']!=='machine'||$a['mode']!=='simple'||!in_array($a['type'],['ACCESS','REPAIR'],true))return $a;
+    $raw=json_decode($e['config_json'],true,512,JSON_THROW_ON_ERROR)['machinery']??null;if(!$raw)return $a;
+    $slots=array_values(array_filter($raw['elements'],fn($v)=>$v['type']==='item_slot'));
+    if(!$slots)return $a;
+    $ids=array_values(array_unique(array_column($slots,'itemId')));
+    if(count($ids)!==1||($a['itemId']!==null&&$a['itemId']!==$ids[0]))throw new DomainException('Configurazione componenti da verificare.',409);
+    $installed=pokelar_machine_installed($pdo,$scope,(int)$e['id']);$missing=0;
+    foreach($slots as $slot){if(!isset($installed[$slot['id']]))$missing++;elseif($installed[$slot['id']]!==$slot['itemId'])throw new DomainException('Slot installato incompatibile.',409);}
+    $a['itemId']=$missing?$ids[0]:null;$a['quantity']=$missing;return $a;
+}
+function pokelar_machine_preserve_slots(PDO $pdo,string $scope,int $id,array $config):void{
+    $installed=pokelar_machine_installed($pdo,$scope,$id);if(!$installed)return;
+    $slots=array_column($config['machinery']['elements']??[],null,'id');
+    foreach($installed as $key=>$item)if(($slots[$key]['type']??null)!=='item_slot'||($slots[$key]['itemId']??null)!==$item)
+        throw new DomainException('Rimuovi prima il componente installato.',409);
+}
+function pokelar_machine_install(PDO $pdo,array $ctx,array $r,array $e,array $item):void{
+    $scope=$ctx['campaignId'];if(!pokelar_table_exists($pdo,'entity_machine_installed')||$e['category']!=='machine')throw new DomainException('Installazione non disponibile.',409);
+    $result=json_decode($r['result_json']??'null',true,512,JSON_THROW_ON_ERROR);$slots=$result['slots']??[];
+    if(!$slots||count($slots)!==(int)$r['reserved_quantity']||($result['outcome']??null)!=='success'||pokelar_catalog_mega_equipment($pdo,(int)$item['catalog_id'],$item['item_name'],$scope))throw new DomainException('Installazione non autorizzata.',409);
+    $installed=pokelar_machine_installed($pdo,$scope,(int)$e['id']);
+    $config=json_decode($e['config_json'],true,512,JSON_THROW_ON_ERROR);$defs=array_column($config['machinery']['elements']??[],null,'id');
+    foreach($slots as $id)if(isset($installed[$id])||($defs[$id]['type']??null)!=='item_slot'||($defs[$id]['itemId']??null)!==(int)$item['catalog_id'])throw new DomainException('Slot cambiato.',409);
+    // Canonical stock writer: temporarily remove ONLY this reservation
+    // inside the same atomic transaction; other reservations stay protected.
+    if(pokelar_inventory_reserved($pdo,(int)$item['id'],0,$scope)!==(int)$r['reserved_quantity'])throw new DomainException('Altre unità sono riservate: usa una riga libera.',409);
+    $owner=pokelar_cam_admin_trainer_guard($pdo,$scope,(int)$r['trainer_id'],true);
+    if((int)(pokelar_progression_state($owner)['megaDevice']??0)===(int)$item['id'])throw new DomainException('Componente Mega non installabile.',409);
+    $actor=['role'=>'master','id'=>$ctx['userId'],'email'=>''];
+    $snapshot=array_intersect_key($item,array_flip(['item_id','item_name','category','description','image_url','section']));
+    $pdo->exec('SAVEPOINT r04_component_install');
+    try{
+        $pdo->prepare("UPDATE entity_operations SET status='applied' WHERE campaign_id=? AND id=?")->execute([$scope,$r['id']]);
+        $left=(int)$item['quantity']-(int)$r['reserved_quantity'];
+        [$status,$payload]=pokelar_admin_roster_service($pdo,$actor,$left===0?'DELETE':'PATCH','/admin/inventory/'.$item['id'],$left===0?[]:['quantity'=>$left],$scope);
+        if($status>=400)throw new DomainException($payload['error']??'Componente non trasferibile.',409);
+        $q=$pdo->prepare('INSERT INTO entity_machine_installed(campaign_id,entity_id,slot_id,item_id,item_json,operation_id) VALUES(?,?,?,?,?,?)');
+        foreach($slots as $id)$q->execute([$scope,$e['id'],$id,$item['catalog_id'],pokelar_entity_json($snapshot),$r['id']]);
+        $pdo->prepare('UPDATE entity_instances SET revision=revision+1 WHERE campaign_id=? AND id=?')->execute([$scope,$e['id']]);
+        $pdo->exec('RELEASE SAVEPOINT r04_component_install');
+    }catch(Throwable $x){$pdo->exec('ROLLBACK TO SAVEPOINT r04_component_install');$pdo->exec('RELEASE SAVEPOINT r04_component_install');throw $x;}
+}
+function pokelar_machine_remove(PDO $pdo,array $ctx,array $b):array{
+    $scope=$ctx['campaignId'];if(!pokelar_table_exists($pdo,'entity_machine_installed')||
+        array_diff(array_keys($b),['action','id','expectedRevision','slotId','recipientTrainerId'])||
+        !is_string($b['slotId']??null))throw new DomainException('Rimozione non valida.',400);
+    $id=pokelar_entity_id($b['id']??null);$tid=pokelar_entity_id($b['recipientTrainerId']??null);
+    $e=pokelar_entity_row($pdo,$scope,'entity_instances',$id);pokelar_entity_revision($e,$b);
+    if($e['category']!=='machine'||$e['poi_id']===null)throw new DomainException('Macchinario non collocato.',409);
+    $q=$pdo->prepare('SELECT * FROM entity_machine_installed WHERE campaign_id=? AND entity_id=? AND slot_id=? FOR UPDATE');
+    $q->execute([$scope,$id,$b['slotId']]);$r=$q->fetch(PDO::FETCH_ASSOC);if(!$r)throw new DomainException('Componente non installato.',409);
+    $owner=pokelar_cam_admin_trainer_guard($pdo,$scope,$tid,true);if($owner['trainer_type']!=='PG'||$owner['is_archived'])throw new DomainException('Destinatario non disponibile.',409);
+    $q=$pdo->prepare('SELECT 1 FROM location_positions pos JOIN location_pois p ON p.location_id=pos.location_id AND p.campaign_id=pos.campaign_id WHERE pos.campaign_id=? AND pos.trainer_id=? AND p.id=?');
+    $q->execute([$scope,$tid,$e['poi_id']]);if(!$q->fetchColumn())throw new DomainException('Destinatario non presente.',409);
+    $q=$pdo->prepare("SELECT 1 FROM battle_encounters e JOIN battle_memberships m ON m.battle_id=e.id WHERE e.campaign_id=? AND m.trainer_id=? AND e.status IN ('active','paused') LIMIT 1");$q->execute([$scope,$tid]);if($q->fetchColumn())throw new DomainException('Destinatario in battaglia.',409);
+    $item=json_decode($r['item_json'],true,512,JSON_THROW_ON_ERROR);
+    if((int)$item['item_id']!==(int)$r['item_id'])throw new DomainException('Componente da verificare.',409);
+    pokelar_append_inventory($pdo,$tid,$item,1,$item['section'],null,$scope);
+    $pdo->prepare('DELETE FROM entity_machine_installed WHERE campaign_id=? AND entity_id=? AND slot_id=?')->execute([$scope,$id,$b['slotId']]);
+    $pdo->prepare('UPDATE entity_instances SET revision=revision+1 WHERE campaign_id=? AND id=?')->execute([$scope,$id]);
+    $pdo->prepare('UPDATE location_runtime SET revision=revision+1 WHERE campaign_id=?')->execute([$scope]);
+    pokelar_cam_admin_audit($pdo,(string)$ctx['userId'],$scope,'entity.component.remove','entity',(string)$id,['slot'=>$b['slotId'],'recipient'=>$tid]);
+    return ['ok'=>true,'id'=>$id];
 }

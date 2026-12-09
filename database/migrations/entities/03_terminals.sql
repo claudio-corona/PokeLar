@@ -20,3 +20,17 @@ CREATE TABLE IF NOT EXISTS entity_terminal_reveals (
  PRIMARY KEY(campaign_id,entity_id,profile_revision,user_id,trainer_id,document_id),
  CONSTRAINT fk_entity_terminal_reveal FOREIGN KEY(campaign_id,entity_id) REFERENCES entity_terminal_profiles(campaign_id,entity_id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS entity_machine_installed (
+ campaign_id VARCHAR(32) NOT NULL,
+ entity_id BIGINT UNSIGNED NOT NULL,
+ slot_id VARCHAR(48) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ item_id BIGINT UNSIGNED NOT NULL,
+ item_json LONGTEXT NOT NULL,
+ operation_id BIGINT UNSIGNED NOT NULL,
+ PRIMARY KEY(campaign_id,entity_id,slot_id),
+ CONSTRAINT fk_entity_machine_instance FOREIGN KEY(campaign_id,entity_id) REFERENCES entity_instances(campaign_id,id) ON DELETE RESTRICT,
+ CONSTRAINT fk_entity_machine_item FOREIGN KEY(item_id) REFERENCES items(id) ON DELETE RESTRICT,
+ CONSTRAINT fk_entity_machine_operation FOREIGN KEY(operation_id) REFERENCES entity_operations(id) ON DELETE RESTRICT,
+ CONSTRAINT ck_entity_machine_item CHECK(JSON_VALID(item_json))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
