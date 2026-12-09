@@ -913,6 +913,26 @@ function pokelar_battle_deploy_candidate(PDO $pdo, array $participants, int $tra
         return [$pokemon,$entry['key']];
     }
     if (count($participants) >= 80) throw new DomainException('Il campo è pieno.');
+    if($scope!==null){
+        // Only the already-certified ability lifecycle can enter a scoped
+        // scene. No new participant or position is written during submission.
+        if(!pokelar_battle_has_ability(['abilities'=>pokelar_battle_selected_abilities($state,$pokemonId)],'pressure','pressione'))
+            throw new DomainException('Scegli un’abilità supportata prima dello schieramento.',409);
+        $scene=(int)($state['sceneBattleId']??0);
+        if($scene<1)throw new DomainException('Scena non disponibile.',409);
+        pokelar_cam_battle_assert_exclusive_scene($pdo,$scope,$scene,$state);
+        if(pokelar_table_exists($pdo,'location_positions')){
+            $q=$pdo->prepare('SELECT location_id FROM location_positions WHERE campaign_id=? AND trainer_id=? FOR UPDATE');
+            $q->execute([$scope,$trainer]);$room=$q->fetchColumn();
+            $q=$pdo->prepare('SELECT location_id,pokemon_mode FROM location_positions WHERE campaign_id=? AND pokemon_id=? FOR UPDATE');
+            $q->execute([$scope,$pokemonId]);$pos=$q->fetch(PDO::FETCH_ASSOC);
+            $origin=$state['locationOriginId']??null;
+            if(($origin!==null&&(int)$room!==$origin)||
+                ($pos&&$pos['pokemon_mode']!=='ball'&&($pos['location_id']===null||(int)$pos['location_id']!==(int)$room))||
+                ($origin!==null&&!$pos))
+                throw new DomainException('Pokémon non presente presso il luogo dello scontro.',409);
+        }
+    }
     return [$pokemon,null];
 }
 
@@ -1986,8 +2006,8 @@ function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $p
         // resolution contract, so it cannot enqueue an unresolvable request.
         if(($state['_camLifecycle']??null)===2){
             if($lineupKind){
-                // Only previously validated roster members may enter this
-                // lifecycle contract. Never enqueue an unsupported reserve.
+                // A team member outside the roster is checked by the
+                // canonical candidate resolver before queuing and approval.
                 if(!empty($state['pending']))throw new DomainException('Risolvi prima le azioni in attesa.',409);
                 if($kind!=='withdraw'){
                     $enter=$kind==='deploy'?($body['pokemonId']??null):($body['deployPokemonId']??null);
@@ -1996,7 +2016,7 @@ function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $p
                     if(!is_int($enter)||$enter<1)throw new DomainException('Seleziona un Pokémon.',400);
                     $candidate=null;
                     foreach($state['participants'] as $m)if(($m['pokemonId']??null)===$enter){$candidate=$m;break;}
-                    if(!$candidate||!empty($candidate['active'])||(!$master&&($candidate['trainerId']??null)!==(int)($actor['trainer_id']??0)))
+                    if($candidate&&(!empty($candidate['active'])||(!$master&&($candidate['trainerId']??null)!==(int)($actor['trainer_id']??0))))
                         throw new DomainException('Pokémon non disponibile nello schieramento.',409);
                 }
             }elseif($fleeKind||$captureKind){

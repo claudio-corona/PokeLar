@@ -232,18 +232,16 @@ INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,equipped_slot) VALU
             req(combat_path,'master',{'action':'add','kind':'pokemon','sourceId':98005,'team':'A','visible':True,'requestId':'cam-combat-add-pg'})
             req(combat_path,'master',{'action':'add','kind':'pokemon','sourceId':98006,'team':'B','visible':False,'requestId':'cam-combat-add-npc'})
             req(combat_path,'master',{'action':'add','kind':'trainer','sourceId':98001,'team':'A','requestId':'cam-combat-add-trainer'})
-            req(combat_path,'master',{'action':'add','kind':'pokemon','sourceId':98008,'team':'A','reserve':True,'requestId':'cam-combat-add-reserve'})
             req(combat_path,'master',{'action':'add','kind':'pokemon','sourceId':98007,'team':'B','requestId':'cam-combat-foreign-add'},status=404)
             roster=req(combat_path,'master')['battle']['state']['participants']
             attacker=next(p['key'] for p in roster if p['pokemonId']==98005)
             defender=next(p['key'] for p in roster if p['pokemonId']==98006)
-            replacement=next(p['key'] for p in roster if p['pokemonId']==98008)
+            assert not any(p['pokemonId']==98008 for p in roster)
             trainer_key=next(p['key'] for p in roster if p['kind']=='trainer')
             req(combat_path,'master',{'action':'participant','key':attacker,'initiative':10,'requestId':'cam-combat-init-pg'})
             req(combat_path,'master',{'action':'participant','key':defender,'initiative':1,'requestId':'cam-combat-init-npc'})
             req(combat_path,'pg',{'action':'select_ability','pokemonId':98005,'abilityId':98005,'requestId':'cam-combat-select-pg'})
             req(combat_path,'master',{'action':'select_ability','pokemonId':98006,'abilityId':98006,'requestId':'cam-combat-select-npc'})
-            req(combat_path,'pg',{'action':'select_ability','pokemonId':98008,'abilityId':98008,'requestId':'cam-combat-select-reserve'})
             req(combat_path,'master',{'action':'start','requestId':'cam-combat-start'})
             battle=req('/battle/me')['battle']
             assert battle['id']==combat_id and battle['status']=='active' and battle['state']['activeKey']==attacker
@@ -287,13 +285,24 @@ INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,equipped_slot) VALU
             switch={'action':'submit','key':trainer_key,'kind':'switch','recallKey':attacker,'deployPokemonId':98008,'requestId':'cam-combat-switch'}
             req(combat_path,'co',switch,status=403)
             req(combat_path,'pg',{**switch,'deployPokemonId':98007,'requestId':'cam-combat-foreign-deploy'},status=409)
+            req(combat_path,'pg',switch,status=409)
+            select={'action':'select_ability','pokemonId':98008,'abilityId':98008,'requestId':'cam-combat-select-reserve'}
+            req(combat_path,'co',select,status=403)
+            req(combat_path,'pg',select)
+            assert req(combat_path,'pg',select).get('duplicate')
+            req(combat_path,'pg',{**switch,'requestId':'cam-combat-switch-cancel'})
+            req(combat_path,'master',{'action':'resolve','pendingId':'cam-combat-switch-cancel','decision':'cancel','requestId':'cam-combat-cancel-new-entry'})
+            assert modes()[98005]=='follow' and modes()[98008]=='ball'
+            assert not any(p['pokemonId']==98008 for p in req(combat_path,'master')['battle']['state']['participants'])
             req(combat_path,'pg',switch)
             assert modes()[98005]=='follow' and modes()[98008]=='ball'
+            assert not any(p['pokemonId']==98008 for p in req(combat_path,'master')['battle']['state']['participants'])
             confirm={'action':'resolve','pendingId':switch['requestId'],'decision':'confirm','requestId':'cam-combat-switch-confirm'}
             req(combat_path,'master',confirm)
             assert req(combat_path,'master',confirm).get('duplicate')
             assert modes()[98005]=='ball' and modes()[98008]=='follow'
             roster={p['key']:p for p in req('/battle/me')['battle']['state']['participants']}
+            replacement=next(p['key'] for p in roster.values() if p.get('pokemonId')==98008)
             assert not roster[attacker]['active'] and roster[replacement]['active']
             req(combat_path,'master',{'action':'next','requestId':'cam-combat-round-three'})
             recall={'action':'submit','key':trainer_key,'kind':'withdraw','recallKey':replacement,'requestId':'cam-combat-recall'}
@@ -304,7 +313,7 @@ INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,equipped_slot) VALU
             req(combat_path,'pg',deploy)
             req(combat_path,'master',{'action':'resolve','pendingId':deploy['requestId'],'decision':'confirm','requestId':'cam-combat-deploy-confirm'})
             assert modes()[98005]=='follow'
-            print('PASS CAM HTTP roster switch, recall, deployment and location presence',flush=True)
+            print('PASS CAM HTTP outside-roster switch, cancellation, ability choice, recall, deployment and location presence',flush=True)
             req(combat_path,'master',{'action':'pause','requestId':'cam-combat-pause'})
             req(combat_path,'master',{'action':'resume','requestId':'cam-combat-resume'})
             req(combat_path,'master',{'action':'end','endScene':False,'requestId':'cam-combat-end'})
@@ -436,6 +445,9 @@ INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,equipped_slot) VALU
                 ('Chic Ball',[base_dice,{'kind':'captureHappiness','amount':1}],4,{})
             ]
             for index,(name,effects,pool,context) in enumerate(profiles):
+                # Each ball is an independent test scene, not an endurance
+                # challenge: restore vitals lost at preceding scene closeout.
+                sql("UPDATE trainers SET hp_current=5,will_current=5 WHERE id=98001; UPDATE trainer_pokemon SET hp_current=10,will_current=5 WHERE id=98005;")
                 pid=98100+index
                 profile=json.dumps({'version':1,'trigger':'capture','effects':effects},separators=(',',':'))
                 sql(f"""SET NAMES utf8mb4;

@@ -219,9 +219,21 @@ function pokelar_cam_battle_pokemon_state_guard(PDO $pdo,array $row,string $scop
                     pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
             }
             if($p['kind']!=='withdraw'){
-                $candidate=$state['participants'][$ids[$p['deployPokemonId']??0]??'']??[];
-                if(empty($candidate['pokemonId'])||!empty($candidate['active'])||$candidate['trainerId']!==$m['trainerId']||$candidate['team']!==$m['team'])
+                $pid=$p['deployPokemonId']??null;
+                if(!is_int($pid)||$pid<1||!pokelar_battle_selected_abilities($state,$pid))
                     pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
+                if(isset($ids[$pid])){
+                    $candidate=$state['participants'][$ids[$pid]];
+                    if(!empty($candidate['active'])||$candidate['trainerId']!==$m['trainerId']||$candidate['team']!==$m['team'])
+                        pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
+                }else{
+                    // The pending references a selected team member, not an
+                    // inserted participant. A failed approval can be cancelled.
+                    $q=$pdo->prepare('SELECT 1 FROM trainer_pokemon WHERE id=? AND campaign_id=? AND trainer_id=? AND is_reserve=0');
+                    $q->execute([$pid,$scope,$m['trainerId']]);
+                    if(!$q->fetchColumn()||!pokelar_battle_has_ability(['abilities'=>pokelar_battle_selected_abilities($state,$pid)],'pressure','pressione'))
+                        pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
+                }
             }elseif(!empty($p['deployPokemonId']))pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
             if(pokelar_battle_deploy_quote($state,$m,false,$p['lineupOperations'])!==$p['actionCharges'])
                 pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
@@ -536,7 +548,7 @@ function pokelar_cam_battle_service(PDO $pdo,array $ctx,array $actor,string $met
     }
     // A receipt acknowledges an already committed action; it must work
     // after that action ends the encounter. Fresh commands remain gated.
-    if(!$master&&(($action==='select_ability'&&$row['status']!=='draft')||
+    if(!$master&&(($action==='select_ability'&&!in_array($row['status'],['draft','active','paused'],true))||
         (in_array($action,['spend_will','submit'],true)&&$row['status']!=='active')))
         pokelar_cam_deny(403,'BATTLE_ACTION_DENIED');
     if($combatAction&&(($state['_camLifecycle']??null)!==2||!in_array($row['status'],['active','paused'],true)))
@@ -546,7 +558,24 @@ function pokelar_cam_battle_service(PDO $pdo,array $ctx,array $actor,string $met
     $entry=['kind'=>$action,'label'=>'Controlli tattici aggiornati','public'=>false];$round=(int)$state['round'];$status=$row['status'];
     if($status==='ended'&&$action!=='close_scene')throw new DomainException('Combattimento concluso.',409);
     $engine=$status!=='draft'||in_array($action,['start','pause','resume','end','close_scene','advance_turn','next','spend_will'],true);
-    if($engine){
+    if($action==='select_ability'&&$status!=='draft'){
+        // Keep ability selection immutable for existing participants, but
+        // allow a player to prepare their not-yet-entered team member.
+        if($master||($state['_camLifecycle']??null)!==2||!in_array($status,['active','paused'],true)||
+            array_diff(array_keys($body),['action','requestId','expectedRevision','pokemonId','abilityId']))
+            throw new DomainException('Selezione non disponibile.',403);
+        if(!empty($state['pending']))throw new DomainException('Risolvi prima le azioni in attesa.',409);
+        $pid=$body['pokemonId']??null;
+        if(!is_int($pid)||$pid<1)throw new DomainException('Pokémon non valido.',400);
+        foreach($state['participants'] as $member)if(($member['pokemonId']??null)===$pid)
+            throw new DomainException('Abilità già bloccata nella lotta.',409);
+        $q=$pdo->prepare('SELECT 1 FROM trainer_pokemon WHERE id=? AND campaign_id=? AND trainer_id=? AND is_reserve=0 FOR UPDATE');
+        $q->execute([$pid,$scope,$trainer]);if(!$q->fetchColumn())throw new DomainException('Pokémon non disponibile.',409);
+        $entry=pokelar_battle_select_ability($pdo,$state,$actor,$status,$body,$scope);
+        if(!pokelar_battle_has_ability(['abilities'=>pokelar_battle_selected_abilities($state,$pid)],'pressure','pressione'))
+            pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+        pokelar_cam_battle_lifecycle_guard($pdo,$row,$scope,$state);
+    }elseif($engine){
         // The shared lifecycle guard certifies the supported roster before
         // any entry effects; unsupported Pokemon domains still fail closed.
         if($action==='start')pokelar_cam_battle_assert_location_origin($pdo,$scope,$state);
