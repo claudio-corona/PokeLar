@@ -345,7 +345,12 @@ INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,equipped_slot) VALU
             req(fp,'master',done)
             assert modes()[98005]=='ball' and modes()[98008]=='ball'
             assert req(fp,'master')['battle']['status']=='ended'
+            ended_revision=req(fp,'master')['battle']['revision']
             assert req(fp,'master',done).get('duplicate')
+            req(fp,'master',{**done,'decision':'fail'},status=409)
+            req(fp,'master',{**done,'requestId':'cam-flee-after-end'},status=503)
+            req(fp,'pg',done,status=403)
+            assert req(fp,'master')['battle']['revision']==ended_revision
             assert sql("SELECT hp_current FROM trainer_pokemon WHERE id=98007")=='7'
             print('PASS CAM HTTP collective escape and location recall',flush=True)
             # Ordinary battle capture: same canonical resolver, no synthetic
@@ -383,17 +388,34 @@ INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,equipped_slot) VALU
             req(cp,'master',{'action':'resolve','pendingId':missed['requestId'],'decision':'confirm','requestId':'cam-capture-missed-result'})
             assert stock()=='3' and modes()[98009]=='stay'
             req(cp,'master',{'action':'next','requestId':'cam-capture-next-round'})
+            # Failed seal with recoverable ball, no ownership or position change.
+            failed_seal={**toss,'roll':{'mode':'successes','successes':3},'requestId':'cam-capture-seal-submit'}
+            req(cp,'pg',failed_seal)
+            seal_done={'action':'resolve','pendingId':failed_seal['requestId'],'decision':'confirm','captureRoll':{'mode':'successes','successes':2},'requestId':'cam-capture-seal-failed'}
+            req(cp,'master',seal_done)
+            assert stock()=='2' and modes()[98009]=='stay'
+            assert sql("SELECT COUNT(*) FROM trainer_pokemon WHERE id=98009 AND trainer_id IS NULL")=='1'
+            assert req(cp,'master',seal_done).get('duplicate') and stock()=='2'
+            req(cp,'master',{'action':'next','requestId':'cam-capture-after-seal'})
             hit={**toss,'roll':{'mode':'successes','successes':3},'requestId':'cam-capture-hit-submit'}
             req(cp,'pg',hit)
             assert req(cp,'master')['battle']['state']['pending'][hit['requestId']]['capture']['pool']==4
             done={'action':'resolve','pendingId':hit['requestId'],'decision':'confirm','reserve':True,'captureRoll':{'mode':'successes','successes':4},'requestId':'cam-capture-hit-result'}
             req(cp,'pg',done,status=403)
+            rev_before=req(cp,'master')['battle']['revision']
+            req(cp,'master',{**done,'captureRoll':{'mode':'successes','successes':5}},status=422)
+            assert stock()=='2' and modes()[98009]=='stay' and req(cp,'master')['battle']['revision']==rev_before
             req(cp,'master',done)
-            assert stock()=='2' and modes()[98009]=='ball'
+            assert stock()=='1' and modes()[98009]=='ball'
             assert sql("SELECT COUNT(*) FROM trainer_pokemon WHERE id=98009 AND trainer_id=98001 AND pokeball_item_id=98009 AND is_reserve=1")=='1'
             assert sql("SELECT COUNT(*) FROM trainer_pokedex WHERE trainer_id=98001 AND species_id=98009 AND caught=1")=='1'
-            assert req(cp,'master',done).get('duplicate') and stock()=='2'
-            req(cp,'master',{'action':'end','requestId':'cam-capture-end'})
+            assert req(cp,'master',done).get('duplicate') and stock()=='1'
+            req(cp,'master',{'action':'end','endScene':False,'requestId':'cam-capture-end'})
+            assert stock()=='1'
+            close={'action':'close_scene','requestId':'cam-capture-close'}
+            req(cp,'master',close)
+            assert stock()=='2' and modes()[98009]=='ball'
+            assert req(cp,'master',close).get('duplicate') and stock()=='2'
             assert sql("SELECT hp_current FROM trainer_pokemon WHERE id=98007")=='7'
             print('PASS CAM HTTP ordinary capture, inventory, Pokedex and location exit',flush=True)
             print('PASS CAM HTTP Pokemon lifecycle, PG action, Master rolls and resolution, duplicate and foreign-root guards',flush=True)

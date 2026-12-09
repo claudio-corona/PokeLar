@@ -80,11 +80,12 @@ function pokelar_cam_battle_capture_guard(array $state,string $id,array $p):void
     $targets=$p['targets']??null;
     $roll=$p['roll']??null;
     if(($p['id']??null)!==$id||($p['kind']??null)!=='capture'||count($state['pending'])!==1||
-        array_diff(array_keys($p),['id','key','actionKey','actionOpportunity','trainerId','kind','label','note','targets','roll','move','chargeRelease','chargePreparation','chargeActions','consumeCharge','skipCharge','module','inventoryId','medicineRoll','heldBerry','quantity','reactionTo','reactionRoot','reactionRule','originalTargets','captureBall'])||
+        array_diff(array_keys($p),['id','key','actionKey','actionOpportunity','trainerId','kind','label','note','targets','roll','move','chargeRelease','chargePreparation','chargeActions','consumeCharge','skipCharge','module','inventoryId','medicineRoll','heldBerry','quantity','reactionTo','reactionRoot','reactionRule','originalTargets','captureBall','captureItemId','captureSection'])||
         ($source['kind']??null)!=='trainer'||empty($source['active'])||!is_int($p['trainerId']??null)||$source['trainerId']!==$p['trainerId']||
         ($p['actionKey']??null)!==$p['key']||($p['actionOpportunity']??null)!==($state['turnSequence']??0)||
         !is_array($targets)||!array_is_list($targets)||count($targets)!==1||!is_string($targets[0])||($p['originalTargets']??null)!==$targets||
         !is_int($p['inventoryId']??null)||$p['inventoryId']<1||($p['quantity']??null)!==1||
+        !is_int($p['captureItemId']??null)||$p['captureItemId']<1||!in_array($p['captureSection']??null,['TASCA','BORSA','HEALING'],true)||
         !is_string($p['captureBall']??null)||pokelar_battle_capture_seal($p['captureBall'])===null||
         !is_array($roll)||!is_int($roll['pool']??null)||!is_int($roll['successes']??null)||$roll['successes']<0||$roll['successes']>$roll['pool']||!is_bool($roll['passed']??null))
         pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
@@ -499,13 +500,10 @@ function pokelar_cam_battle_service(PDO $pdo,array $ctx,array $actor,string $met
     else{$state=pokelar_json_decode_array($row['state_json']);pokelar_cam_battle_lifecycle_guard($pdo,$row,$scope,$state);}
     if(!$master){
         $q=$pdo->prepare('SELECT 1 FROM battle_memberships WHERE battle_id=? AND trainer_id=?');$q->execute([$id,$trainer]);
-        if(!$q->fetchColumn()||!in_array($action,['select_ability','spend_will','submit'],true)||
-            ($action==='select_ability'&&$row['status']!=='draft')||(in_array($action,['spend_will','submit'],true)&&$row['status']!=='active'))
+        if(!$q->fetchColumn()||!in_array($action,['select_ability','spend_will','submit'],true))
             pokelar_cam_deny(403,'BATTLE_ACTION_DENIED');
     }
     $combatAction=in_array($action,['submit','roll_accuracy','roll_damage','resolve'],true);
-    if($combatAction&&(($state['_camLifecycle']??null)!==2||!in_array($row['status'],['active','paused'],true)))
-        pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
     if($combatAction&&$action!=='submit'&&!$master)pokelar_cam_deny(403,'BATTLE_ACTION_DENIED');
     if(!in_array($action,['settings','add','select_ability','module_rules','participant','reorder','start','pause','resume','end','close_scene','advance_turn','next','spend_will','submit','roll_accuracy','roll_damage','resolve'],true))pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
     $request=$body['requestId']??null;
@@ -517,6 +515,13 @@ function pokelar_cam_battle_service(PDO $pdo,array $ctx,array $actor,string $met
         if((pokelar_json_decode_array($prior)['_camRequestHash']??null)!==$stamp)throw new DomainException('Identificativo già utilizzato.',409);
         return [200,['ok'=>true,'duplicate'=>true]];
     }
+    // A receipt acknowledges an already committed action; it must work
+    // after that action ends the encounter. Fresh commands remain gated.
+    if(!$master&&(($action==='select_ability'&&$row['status']!=='draft')||
+        (in_array($action,['spend_will','submit'],true)&&$row['status']!=='active')))
+        pokelar_cam_deny(403,'BATTLE_ACTION_DENIED');
+    if($combatAction&&(($state['_camLifecycle']??null)!==2||!in_array($row['status'],['active','paused'],true)))
+        pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
     if(isset($body['expectedRevision'])&&(!is_int($body['expectedRevision'])||$body['expectedRevision']!==(int)$row['revision']))
         throw new DomainException('Combattimento cambiato. Aggiorna la scheda.',409);
     $entry=['kind'=>$action,'label'=>'Controlli tattici aggiornati','public'=>false];$round=(int)$state['round'];$status=$row['status'];
