@@ -1233,7 +1233,7 @@ function pokelar_battle_execute_command(PDO $pdo,array &$row,array &$state,array
         // Prelock before either explicit or implicit closeout mutates any child.
         if (in_array($action,['end','close_scene','resolve'],true)) pokelar_battle_lock_closeout_owners($pdo,$state,$scope);
         pokelar_battle_sync_gas($pdo,$state);
-        pokelar_battle_load_conditions($pdo,$state);
+        pokelar_battle_load_conditions($pdo,$state,$scope);
         $conditionsBefore = $state['conditions'] ?? [];
         $combatEffectsBefore = $state['combatEffects'] ?? [];
         $passivesBefore = $status === 'active' ? pokelar_battle_observed_passives($pdo,$state) : [];
@@ -1650,7 +1650,7 @@ function pokelar_battle_execute_command(PDO $pdo,array &$row,array &$state,array
             }
         }
         pokelar_battle_timing_cleanup($pdo,$state,$scope);
-        pokelar_battle_save_conditions($pdo,$state,$conditionsBefore);
+        pokelar_battle_save_conditions($pdo,$state,$conditionsBefore,$scope);
 
     return ['status'=>$status,'round'=>$round,'entry'=>$entry];
 }

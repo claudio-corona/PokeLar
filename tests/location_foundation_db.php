@@ -443,6 +443,31 @@ try{
     $denyCandidate(function()use($pdo,&$lineup){pokelar_battle_apply_hp($pdo,97012,-1,$lineup,true,false,false,0,null,'r03-test-b');});
     loc_check((int)$pdo->query("SELECT hp_current FROM trainer_pokemon WHERE id=97012")->fetchColumn()===4,'foreign damage rejected');
     echo "PASS R03 scoped ordinary damage, healing, pursuit replay and KO presence\n";
+    // Real scoped conditions: damage, immune rejection, volatile versus
+    // persistent records and removal. Keep the fixture in the same transaction.
+    pokelar_battle_load_conditions($pdo,$lineup,'master');
+    $conditionsBefore=$lineup['conditions']??[];
+    $beforeHp=pokelar_battle_card($pdo,$lineup,97012,'master')['hpCurrent'];
+    pokelar_battle_edit_condition($pdo,$lineup,$lineup['participants'][$key],['condition'=>'poison'],'Master',null,false,'master');
+    $card=pokelar_battle_card($pdo,$lineup,97012,'master');
+    loc_check($card['hpCurrent']===$beforeHp-2&&isset($lineup['conditions'][$key]['poison']),'poison applies initial damage');
+    pokelar_battle_edit_condition($pdo,$lineup,$lineup['participants'][$key],['condition'=>'confusion'],'Master',null,false,'master');
+    pokelar_battle_save_conditions($pdo,$lineup,$conditionsBefore,'master');
+    $loaded=$lineup;unset($loaded['conditions']);
+    pokelar_battle_load_conditions($pdo,$loaded,'master');
+    loc_check(isset($loaded['conditions'][$key]['poison'])&&!isset($loaded['conditions'][$key]['confusion']),'only persistent conditions saved');
+    $lineup['abilitySelections'][97012]=['ability'=>['nameEn'=>'Insomnia']];
+    $denyCandidate(function()use($pdo,&$lineup,$key){pokelar_battle_edit_condition($pdo,$lineup,$lineup['participants'][$key],['condition'=>'sleep'],'Master',null,false,'master');});
+    loc_check(!isset($lineup['conditions'][$key]['sleep']),'immunity preserved');
+    $lineup['abilitySelections'][97012]=['ability'=>['nameEn'=>'Pressure']];
+    $denyCandidate(function()use($pdo,&$lineup,$key){pokelar_battle_edit_condition($pdo,$lineup,$lineup['participants'][$key],['condition'=>'paralysis'],'Master',null,false,'r03-test-b');});
+    loc_check(!isset($lineup['conditions'][$key]['paralysis']),'foreign condition denied');
+    $conditionsBefore=$lineup['conditions'];
+    foreach(['poison','confusion'] as $condition)pokelar_battle_edit_condition($pdo,$lineup,$lineup['participants'][$key],['condition'=>$condition,'remove'=>true],'Master',null,false,'master');
+    pokelar_battle_save_conditions($pdo,$lineup,$conditionsBefore,'master');
+    loc_check(pokelar_battle_card($pdo,$lineup,97012,'master')['statusCondition']==='Sano'&&$pos('pokemon',97012)===$beforePos,'condition removal retains presence');
+    echo "PASS R03 scoped status damage, immunity, persistence, removal and campaign isolation\n";
+
 
     pokelar_battle_request_recall($pdo,$bid,$lineup,$lineup['participants'][$trainerKey],['kind'=>'withdraw','recallKey'=>$key],'r03-recall','master');
     $event=pokelar_battle_resolve($pdo,$lineup,['pendingId'=>'r03-recall','decision'=>'confirm'],'active',$bid,null,'master');

@@ -375,8 +375,16 @@ function pokelar_battle_damage_defense(array $state, array $move, array $rules, 
     return $field;
 }
 
-function pokelar_battle_apply_status(PDO $pdo, array &$state, string $key, array $pokemon, string $label, array $origin = []): array
+function pokelar_battle_apply_status(PDO $pdo, array &$state, string $key, array $pokemon, string $label, array $origin = [],?string $scope=null): array
 {
+    if($scope!==null){
+        $canonical=pokelar_battle_scoped_condition_card($pdo,$state,$key,$scope);
+        if($canonical['dbId']!==($pokemon['dbId']??null)||$canonical['statusCondition']!==($pokemon['statusCondition']??null))
+            throw new DomainException('Scheda condizione non più disponibile.',409);
+        // Keep only the explicit immunity bypass produced by the engine.
+        if(!empty($pokemon['ignoreStatusImmunity']))$canonical['ignoreStatusImmunity']=true;
+        $pokemon=$canonical;
+    }
     $pokemon = pokelar_battle_combat_type($state,$key,$pokemon);
     $old = array_map('pokelar_battle_status_key',pokelar_battle_statuses((string) $pokemon['statusCondition']));
     $current = [];
@@ -406,9 +414,9 @@ function pokelar_battle_apply_status(PDO $pdo, array &$state, string $key, array
     if (isset($state['battleForms'][$pokemon['dbId']]['mega'])) {
         $state['battleForms'][$pokemon['dbId']]['mega']['vitals']['status'] = $status;
     } else {
-        $pdo->prepare('UPDATE trainer_pokemon SET status_condition=? WHERE id=?')->execute([$status,$pokemon['dbId']]);
+        $pdo->prepare('UPDATE trainer_pokemon SET status_condition=? WHERE id=?'.($scope!==null?' AND campaign_id=?':''))->execute([$status,$pokemon['dbId'],...($scope!==null?[$scope]:[])]);
     }
-    if (isset($current['attraction']) && !in_array('attraction',$old,true) && empty($origin['heldReflection']) &&
+    if ($scope===null && isset($current['attraction']) && !in_array('attraction',$old,true) && empty($origin['heldReflection']) &&
         pokelar_item_held_bonus($pokemon,'reflectCondition') && isset($state['participants'][$origin['sourceKey'] ?? ''])) {
         $other=$state['participants'][$origin['sourceKey']];
         $otherCard=!empty($other['pokemonId']) ? pokelar_battle_card($pdo,$state,$other['pokemonId']) : null;
@@ -418,8 +426,8 @@ function pokelar_battle_apply_status(PDO $pdo, array &$state, string $key, array
             pokelar_battle_apply_status($pdo,$state,$other['key'],$otherCard,implode(', ',$labels),['sourceKey'=>$key,'heldReflection'=>true,'origin'=>'Destincomune']);
         }
     }
-    $applied=$initial ? pokelar_battle_apply_hp($pdo,$pokemon['dbId'],-array_sum($initial),$state) : [];
-    if (array_diff(array_keys($current),$old) && isset($state['participants'][$key])) pokelar_item_auto_berry($pdo,$state,$state['participants'][$key],true);
+    $applied=$initial ? pokelar_battle_apply_hp($pdo,$pokemon['dbId'],-array_sum($initial),$state,true,false,false,0,null,$scope) : [];
+    if ($scope===null && array_diff(array_keys($current),$old) && isset($state['participants'][$key])) pokelar_item_auto_berry($pdo,$state,$state['participants'][$key],true);
     return $applied;
 }
 

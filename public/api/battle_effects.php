@@ -1304,9 +1304,14 @@ function pokelar_battle_absorbs_damage(?string $ability): bool
 
 function pokelar_battle_team_protected(PDO $pdo, array $state, array $recipient, string ...$abilities): bool
 {
+    return pokelar_battle_team_protected_in_scope($pdo,$state,$recipient,null,...$abilities);
+}
+
+function pokelar_battle_team_protected_in_scope(PDO $pdo,array $state,array $recipient,?string $scope,string ...$abilities):bool
+{
     if (!empty($state['terrainSuppressed'])) return false;
     $allies = array_filter($state['participants'],static fn(array $member): bool => $member['team'] === $recipient['team']);
-    foreach (pokelar_battle_roster_abilities($pdo,$state,$allies) as $slugs) {
+    foreach (pokelar_battle_roster_abilities($pdo,$state,$allies,$scope) as $slugs) {
         if (array_intersect($abilities,$slugs)) return true;
     }
     return false;
@@ -2125,13 +2130,13 @@ function pokelar_battle_ally_status_blocked(PDO $pdo, array $state, array $recip
         pokelar_battle_team_protected($pdo,$state,$recipient,'flower-veil','fiorvelo');
 }
 
-function pokelar_battle_roster_abilities(PDO $pdo, array $state, array $members): array
+function pokelar_battle_roster_abilities(PDO $pdo, array $state, array $members,?string $scope=null): array
 {
     $result=[];
     foreach ($members as $member) {
         if (empty($member['active']) || empty($member['pokemonId'])) continue;
         // Same selected/replaced/suppressed abilities as every combat card.
-        $card=pokelar_battle_card($pdo,$state,(int)$member['pokemonId']);
+        $card=pokelar_battle_card($pdo,$state,(int)$member['pokemonId'],$scope);
         if (!$card || $card['hpCurrent']<=0) continue;
         $names=[];
         foreach ($card['abilities'] ?? [] as $ability) if (!empty($ability['isActive'])) {
