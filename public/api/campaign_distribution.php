@@ -66,7 +66,7 @@ function pokelar_distribution_preflight(PDO $pdo,array $ctx):array{
             if($r['price']!==null&&trim($r['price'])!=='')$issues[]='confirm_price';
             if($r['item_id']!==null&&($counts[$r['item_id']]??0)>1)$issues[]='duplicate_item';
             $m=$mapped[$r['id']]??null;
-            $result[]=['legacy'=>$r,'fingerprint'=>$hash,'issues'=>$issues,'association'=>$m?['id'=>(int)$m['id'],'entityId'=>(int)$m['entity_id'],'stale'=>$m['legacy_fingerprint']!==$hash]:null];
+            $result[]=['legacy'=>$r,'fingerprint'=>$hash,'issues'=>$issues,'association'=>$m?['id'=>(int)$m['id'],'entityId'=>(int)$m['entity_id'],'stale'=>$m['legacy_fingerprint']!==$hash,'previousFingerprint'=>$m['legacy_fingerprint']]:null];
         }
         $history=$source==='warehouse'?'warehouse_movements':'mensa_transactions';
         $out[$source]=['rows'=>$result,'historyCount'=>(int)pokelar_distribution_rows($pdo,"SELECT COUNT(*) AS n FROM $history WHERE campaign_id=?",[$scope])[0]['n']];

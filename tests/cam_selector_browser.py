@@ -29,7 +29,7 @@ with contextlib.ExitStack() as stack,sync_playwright() as pw:
         ctx=browser.new_context(viewport={'width':width,'height':900})
         # Test fixture only. No real token, network or Google login.
         ctx.add_init_script("""window.google={accounts:{oauth2:{initTokenClient:c=>({requestAccessToken:()=>c.callback({access_token:'fixture-google',expires_in:3600})})}}};""")
-        state={'session':session([A,B]),'requests':[],'platformCampaigns':[],'createCount':0,'rosterCreates':0,'rosterB':[{'id':1,'name':'PG solo B','trainer_type':'PG','trnr_code':'TRNR-1'}]}
+        state={'session':session([A,B]),'requests':[],'platformCampaigns':[],'createCount':0,'rosterCreates':0,'distributionReceipt':None,'distributionApplied':False,'rosterB':[{'id':1,'name':'PG solo B','trainer_type':'PG','trnr_code':'TRNR-1'}]}
         def handler(route):
             r=route.request;url=r.url
             if not url.startswith(origin+'/'):return route.abort()
@@ -52,6 +52,32 @@ with contextlib.ExitStack() as stack,sync_playwright() as pw:
                 assert r.method=='GET' and r.headers.get('authorization')=='Bearer fixture-signed'
                 assert r.headers.get('x-pokelar-campaign')==A['campaignId'] and r.headers.get('x-pokelar-context-revision')=='0:0:0'
                 payload={'ok':True,'equipped':False,'maps':[]}
+            elif url.endswith('/api/locations/me'):
+                assert r.method=='GET' and r.headers.get('x-pokelar-campaign')==A['campaignId']
+                payload={'ok':True,'version':'fixture','current':{'locationId':1,'mapId':None,'x':None,'y':None,'positionRevision':0},'location':{'id':1,'name':'Deposito fixture'},'movementMode':'free','map':None,'presences':[],'pois':[{'id':1,'name':'Magazzino fixture','x':None,'y':None,'actions':['interact'],'entity':{'id':81,'category':'distribution','stateLabel':'Disponibile','interactions':[]}}],'links':[],'squad':[],'requests':[],'loot':[],'suspended':False}
+            elif url.endswith('/api/entities/operations'):
+                assert r.method=='GET' and r.headers.get('x-pokelar-campaign')==A['campaignId']
+                payload={'ok':True,'ready':True,'operations':[]}
+            elif url.endswith('/api/distribution'):
+                assert r.method=='POST' and r.headers.get('authorization')=='Bearer fixture-signed'
+                assert r.headers.get('x-pokelar-campaign')==A['campaignId'] and r.headers.get('x-pokelar-context-revision')=='0:0:0'
+                b=r.post_data_json
+                if b['action']=='catalog':
+                    assert b=={'action':'catalog','stationId':81}
+                    payload={'ok':True,'stationId':81,'operations':{'withdraw':'request','deposit':'free','purchase':'free','sell':'disabled'},'items':[{'id':91,'itemId':101,'name':'Razione fixture','stock':3 if state['distributionApplied'] else 5,'buyPrice':10,'sellPrice':4,'deliveries':['bag']}]}
+                elif b['action']=='owned':
+                    assert b=={'action':'owned','stationId':81}
+                    payload={'ok':True,'owned':[]}
+                elif b['action']=='submit':
+                    assert b['stationId']==81 and b['operation']=='withdraw' and b['rowId']==91 and b['quantity']==2 and b['expectedUnitPrice']==0 and b['delivery']=='bag'
+                    if state['distributionReceipt'] is None:
+                        state['distributionReceipt']=b
+                        payload={'ok':True,'requestKey':b['requestKey'],'status':'pending'}
+                    else:
+                        assert b==state['distributionReceipt'], 'pending retry must preserve exact key/payload'
+                        state['distributionApplied']=True
+                        payload={'ok':True,'requestKey':b['requestKey'],'status':'applied'}
+                else:raise AssertionError('unexpected distribution request')
             elif url.endswith('/api/trainers/me/modules'):
                 assert r.method=='GET' and r.headers.get('authorization')=='Bearer fixture-signed'
                 assert r.headers.get('x-pokelar-campaign')==A['campaignId'] and r.headers.get('x-pokelar-context-revision')=='0:0:0'
@@ -118,6 +144,21 @@ with contextlib.ExitStack() as stack,sync_playwright() as pw:
         page.get_by_role('button',name='Apri scheda personale').click()
         expect(page.get_by_text('Pokemon esclusivo A · — · Squadra · PS 3/4',exact=True)).to_be_visible()
         expect(page.get_by_text('Note private A',exact=True)).to_be_visible()
+        page.get_by_role('button',name='Luoghi',exact=True).click()
+        page.get_by_role('button',name='Apri distribuzione').click()
+        panel=page.get_by_role('region',name='Distribuzione',exact=True)
+        expect(panel.get_by_text('Razione fixture',exact=True)).to_be_visible()
+        panel.get_by_label('Articolo',exact=True).select_option('91')
+        panel.get_by_label('Quantità',exact=True).fill('2')
+        panel.get_by_role('button',name='Invia richiesta').click()
+        expect(panel.get_by_text('In attesa del Master',exact=True)).to_be_visible()
+        panel.get_by_role('button',name='Controlla la stessa richiesta').click()
+        expect(panel.get_by_text('Operazione completata',exact=True)).to_be_visible()
+        assert state['distributionApplied']
+        panel.get_by_role('button',name='Continua',exact=True).click()
+        expect(panel.get_by_text('Razione fixture · 3',exact=True)).to_have_count(1)
+        panel.get_by_role('button',name='Chiudi',exact=True).click()
+        expect(panel).to_have_count(0)
         expect(page.get_by_role('button',name='+ Nuovo PG',exact=True)).to_have_count(0)
         page.get_by_role('button',name='Cambia campagna').click()
         expect(page.get_by_text('Note private A',exact=True)).to_have_count(0)
