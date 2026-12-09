@@ -313,7 +313,41 @@ INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,equipped_slot) VALU
             req(combat_path,'pg',deploy)
             req(combat_path,'master',{'action':'resolve','pendingId':deploy['requestId'],'decision':'confirm','requestId':'cam-combat-deploy-confirm'})
             assert modes()[98005]=='follow'
-            print('PASS CAM HTTP outside-roster switch, cancellation, ability choice, recall, deployment and location presence',flush=True)
+            # Explicit deployment of a different previously unregistered
+            # member. Reserve and KO never grant a new participant.
+            sql("""INSERT INTO trainer_pokemon(id,campaign_id,trainer_id,name,hp_current,hp_base,will_current,rank_label,stats_json,loyalty,types,is_reserve)
+                VALUES(98010,'master',98001,'HTTP new deployment',10,10,5,'Standard','{"str":4,"dex":4,"vit":4,"spe":4,"ins":4}',5,'Normale',1);
+                INSERT INTO trainer_pokemon_abilities(id,trainer_pokemon_id,ability_id,ability_name)
+                SELECT 98010,98010,id,name_it FROM abilities WHERE slug='pressure';""")
+            pick={'action':'select_ability','pokemonId':98010,'abilityId':98010,'requestId':'cam-combat-select-new-deploy'}
+            req(combat_path,'pg',pick,status=409)
+            sql("UPDATE trainer_pokemon SET is_reserve=0 WHERE id=98010")
+            change({'type':'place','kind':'pokemon','ids':[98010],'pokemonMode':'ball','position':{}})
+            req(combat_path,'master',{'action':'next','requestId':'cam-combat-new-deploy-round'})
+            req(combat_path,'pg',pick)
+            new_deploy={**deploy,'pokemonId':98010,'requestId':'cam-combat-deploy-new-member'}
+            req(combat_path,'pg',new_deploy)
+            assert modes()[98010]=='ball'
+            assert not any(p['pokemonId']==98010 for p in req(combat_path,'master')['battle']['state']['participants'])
+            new_confirm={'action':'resolve','pendingId':new_deploy['requestId'],'decision':'confirm','requestId':'cam-combat-confirm-new-member'}
+            req(combat_path,'pg',new_confirm,status=403)
+            # Simulate a changed sheet between request and approval.
+            sql("UPDATE trainer_pokemon SET hp_current=0 WHERE id=98010")
+            before=req(combat_path,'master')['battle']['revision']
+            req(combat_path,'master',new_confirm,status=409)
+            assert modes()[98010]=='ball' and req(combat_path,'master')['battle']['revision']==before
+            sql("UPDATE trainer_pokemon SET hp_current=10 WHERE id=98010")
+            req(combat_path,'master',new_confirm)
+            assert req(combat_path,'master',new_confirm).get('duplicate')
+            assert modes()[98010]=='follow'
+            entries=[p for p in req(combat_path,'master')['battle']['state']['participants'] if p['pokemonId']==98010]
+            assert len(entries)==1 and entries[0]['active']
+            req(combat_path,'master',{'action':'next','requestId':'cam-combat-new-recall-round'})
+            recall_new={**recall,'recallKey':entries[0]['key'],'requestId':'cam-combat-recall-new-member'}
+            req(combat_path,'pg',recall_new)
+            req(combat_path,'master',{'action':'resolve','pendingId':recall_new['requestId'],'decision':'confirm','requestId':'cam-combat-confirm-new-recall'})
+            assert modes()[98010]=='ball' and modes()[98005]=='follow'
+            print('PASS CAM HTTP outside-roster switch, deploy, cancel, KO rollback, recall and location presence',flush=True)
             req(combat_path,'master',{'action':'pause','requestId':'cam-combat-pause'})
             req(combat_path,'master',{'action':'resume','requestId':'cam-combat-resume'})
             req(combat_path,'master',{'action':'end','endScene':False,'requestId':'cam-combat-end'})
