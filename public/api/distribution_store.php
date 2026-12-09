@@ -83,6 +83,21 @@ final class PokelarDistributionStore implements Store {
         $binding=hash('sha256',pokelar_entity_json([$this->player['revision'],$this->presence,$this->entityRevision,$row?array_diff_key($row,['stock'=>true]):null,$item,$inv]));
         return ['row'=>$row,'owned'=>$owned,'binding'=>$binding];
     }
+    public function owned(int $station,array $actor):array{
+        return $this->transaction(function()use($station,$actor){
+            if(!$this->actorAuthorized($actor))throw new Denied('forbidden');
+            $tid=$actor['trainerId'];$s=$this->station($station,$tid);
+            if(!$s)throw new Denied('unavailable');
+            Rules::catalog($this->trainer($tid),$s,[]);
+            $out=[];
+            foreach($this->rows('SELECT id,item_name FROM trainer_inventory WHERE trainer_id=? AND quantity>0 ORDER BY id',[$tid]) as $r){
+                try{$selection=$this->selection($tid,['operation'=>'deposit','stationId'=>$station,'inventoryId'=>(int)$r['id'],'quantity'=>1]);}catch(Denied){continue;}
+                $o=$selection['owned'];if(!$o['transferAllowed']||!$o['selectedIntact'])continue;
+                $out[]=['inventoryId'=>$o['id'],'itemId'=>$o['itemId'],'name'=>$r['item_name'],'intact'=>true,'transferableQty'=>$o['transferableQty']];
+            }
+            return $out;
+        });
+    }
     public function receipt(int $trainer,string $key):?array{
         $r=$this->rows('SELECT * FROM entity_operations WHERE campaign_id=? AND trainer_id=? AND request_key=? FOR UPDATE',[$this->scope,$trainer,$key])[0]??null;
         if(!$r)return null;
@@ -133,9 +148,16 @@ final class PokelarDistributionStore implements Store {
 }
 function pokelar_distribution_actor(array $ctx):array{return ['role'=>$ctx['role'],'active'=>true,'userId'=>(int)$ctx['userId'],'trainerId'=>(int)($ctx['trainerId']??0)];}
 function pokelar_distribution_service(PDO $pdo,array $ctx,array $b):array{
-    $service=new Service(new PokelarDistributionStore($pdo,$ctx));$actor=pokelar_distribution_actor($ctx);
+    $store=new PokelarDistributionStore($pdo,$ctx);$service=new Service($store);$actor=pokelar_distribution_actor($ctx);
     try{
         if(($b['action']??null)==='catalog'&&$ctx['role']==='trainer'&&count($b)===2&&isset($b['stationId']))return ['ok'=>true]+$service->catalog($actor,pokelar_entity_id($b['stationId']));
+        if(($b['action']??null)==='owned'&&$ctx['role']==='trainer'&&count($b)===2&&isset($b['stationId']))return ['ok'=>true,'owned'=>$store->owned(pokelar_entity_id($b['stationId']),$actor)];
+        if(($b['action']??null)==='receipt'&&$ctx['role']==='trainer'&&count($b)===2&&is_string($b['requestKey']??null)&&preg_match('/^[A-Za-z0-9_-]{16,64}$/D',$b['requestKey'])){
+            if(!$store->actorAuthorized($actor))throw new Denied('forbidden');
+            $receipt=$store->receipt($actor['trainerId'],$b['requestKey']);
+            if($receipt&&$receipt['userId']!==$actor['userId'])throw new Denied('forbidden');
+            return ['ok'=>true,'requestKey'=>$b['requestKey'],'status'=>$receipt['status']??null];
+        }
         if(empty($ctx['write']))throw new Denied('forbidden');
         if(($b['action']??null)==='submit'&&$ctx['role']==='trainer'){unset($b['action']);return ['ok'=>true]+$service->submit($actor,$b);}
         if(($b['action']??null)==='resolve'&&$ctx['role']==='master'&&!array_diff(array_keys($b),['action','id','decision'])){
@@ -152,6 +174,10 @@ function pokelar_distribution_configure(PDO $pdo,array $ctx,array $b):array{
     require_once __DIR__.'/distribution_admin.php';
     if(($b['action']??null)==='inspect')return pokelar_distribution_inspect($pdo,$ctx,$b);
     if(($b['action']??null)==='restock')return pokelar_distribution_stock_admin($pdo,$ctx,$b);
+    if(($b['action']??null)==='edit_row')return pokelar_distribution_edit_row($pdo,$ctx,$b);
+    if(($b['action']??null)==='preflight'&&count($b)===1)return ['ok'=>true,'sources'=>pokelar_distribution_preflight($pdo,$ctx)];
+    if(($b['action']??null)==='bind'&&!array_diff(array_keys($b),['action','stationId','source','expectedRevision'])&&is_string($b['source']??null)&&is_int($b['expectedRevision']??null))return pokelar_distribution_bind($pdo,$ctx,pokelar_entity_id($b['stationId']??null),$b['source'],$b['expectedRevision']);
+    if(($b['action']??null)==='associate'){ $id=pokelar_entity_id($b['stationId']??null);unset($b['action'],$b['stationId']);return pokelar_distribution_associate_row($pdo,$ctx,$id,$b);}
     $scope=pokelar_distribution_private($pdo,$ctx,true);$id=pokelar_entity_id($b['stationId']??null);
     $e=pokelar_entity_row($pdo,$scope,'entity_instances',$id);
     if($e['category']!=='distribution'||$e['poi_id']===null)throw new DomainException('Distribuzione non collocata.',409);

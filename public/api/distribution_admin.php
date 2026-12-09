@@ -69,3 +69,17 @@ function pokelar_distribution_inspect(PDO $pdo,array $ctx,array $b):array{
     if($s&&$s['legacy_source']==='mensa')$legacy=pokelar_distribution_rows($pdo,'SELECT id,mensa_item_id,item_name,trainer_id,quantity,unit_price,total_price,created_at FROM mensa_transactions WHERE campaign_id=? ORDER BY id DESC LIMIT 100',[$scope]);
     return ['ok'=>true,'station'=>$s,'rows'=>$rows,'history'=>$logs,'nextBeforeId'=>$more?(int)end($logs)['id']:null,'legacyHistory'=>$legacy,'legacySource'=>$s['legacy_source']??null];
 }
+
+function pokelar_distribution_edit_row(PDO $pdo,array $ctx,array $b):array{
+    $scope=pokelar_distribution_private($pdo,$ctx,true);$id=pokelar_entity_id($b['stationId']??null);$row=pokelar_entity_id($b['rowId']??null);
+    if(array_diff(array_keys($b),['action','stationId','rowId','expectedRevision','available','buyPrice','sellPrice','delivery'])||array_diff(['expectedRevision','available','buyPrice','sellPrice','delivery'],array_keys($b))||!is_int($b['expectedRevision'])||!is_bool($b['available'])||!in_array($b['delivery'],['bag','consume','both'],true))throw new DomainException('Articolo non valido.',400);
+    foreach(['buyPrice','sellPrice'] as $k)if($b[$k]!==null&&(!is_int($b[$k])||$b[$k]<0||$b[$k]>2147483647))throw new DomainException('Prezzo non valido.',400);
+    $e=pokelar_entity_row($pdo,$scope,'entity_instances',$id);
+    $s=pokelar_distribution_rows($pdo,'SELECT * FROM distribution_stations WHERE campaign_id=? AND entity_id=? FOR UPDATE',[$scope,$id])[0]??null;
+    $r=pokelar_distribution_rows($pdo,'SELECT * FROM distribution_stock WHERE campaign_id=? AND entity_id=? AND id=? FOR UPDATE',[$scope,$id,$row])[0]??null;
+    if(!$s||!$r||$e['category']!=='distribution'||$s['legacy_source']!==null||$r['legacy_source']!==null||!pokelar_cam_item_access($pdo,['campaignId'=>$scope],$r['item_id']))throw new DomainException('Articolo non disponibile.',404);
+    if((int)$r['revision']!==$b['expectedRevision'])throw new DomainException('Articolo cambiato.',409);
+    $pdo->prepare('UPDATE distribution_stock SET available=?,buy_price=?,sell_price=?,delivery=?,revision=revision+1 WHERE campaign_id=? AND id=?')->execute([(int)$b['available'],$b['buyPrice'],$b['sellPrice'],$b['delivery'],$scope,$row]);
+    pokelar_cam_admin_audit($pdo,(string)$ctx['userId'],$scope,'distribution.edit_row','entity',(string)$id,['rowId'=>$row,'before'=>array_intersect_key($r,array_flip(['available','buy_price','sell_price','delivery'])),'after'=>array_intersect_key($b,array_flip(['available','buyPrice','sellPrice','delivery']))]);
+    return ['ok'=>true];
+}

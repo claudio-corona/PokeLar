@@ -54,6 +54,9 @@ try{
     $req=['action'=>'submit','requestKey'=>'r04-dist-withdraw-01','stationId'=>$station,'operation'=>'withdraw','quantity'=>2,'expectedUnitPrice'=>0,'rowId'=>$row,'delivery'=>'bag'];
     check_dist(pokelar_distribution_service($pdo,$actor,$req)['status']==='applied'&&$stock()===3&&$bag()===2,'withdraw actual stock and bag');
     check_dist(pokelar_distribution_service($pdo,$actor,$req)['status']==='applied'&&$stock()===3&&$bag()===2,'withdraw replay');
+    $owned=pokelar_distribution_service($pdo,$actor,['action'=>'owned','stationId'=>$station])['owned'];
+    check_dist(count($owned)===1&&$owned[0]['transferableQty']===2&&$owned[0]['intact'],'safe owned projection');
+    check_dist(pokelar_distribution_service($pdo,$actor,['action'=>'receipt','requestKey'=>$req['requestKey']])['status']==='applied','receipt query');
     $buy=array_replace($req,['requestKey'=>'r04-dist-purchase-01','operation'=>'purchase','quantity'=>1,'expectedUnitPrice'=>10]);
     check_dist(pokelar_distribution_service($pdo,$actor,$buy)['status']==='pending'&&$stock()===3&&$money()===100,'pending no mutations');
     $op=(int)$pdo->query("SELECT id FROM entity_operations WHERE campaign_id='master' AND trainer_id=$tid AND request_key='r04-dist-purchase-01'")->fetchColumn();

@@ -1,5 +1,6 @@
 import {useEffect,useState} from 'react';
 import {EntityOperationQueue} from './EntityOperationQueue';
+import {MasterDistribution} from './entities/distribution/MasterDistribution';
 import {PuzzleEditor,type PuzzleSpec} from './entities/puzzles/PuzzleEditor';
 import {MasterTerminal} from './entities/TerminalPanel';
 import {MasterMachinery,type MachineryConfig} from './entities/MachineryPanel';
@@ -74,6 +75,7 @@ export function MasterEntities({client,readOnly}:{client:BoundCampaignClient;rea
  </fieldset></FieldGroup>{error&&<p role="alert">{error}</p>}
  {instance?.category==='machine'&&Object.keys(instance.installed??{}).length>0&&<FieldGroup title="Componenti installati"><label>ID PG destinatario presente<input className={field} value={recipient} onChange={e=>setRecipient(e.target.value)}/></label>{Object.entries(instance.installed??{}).map(([slot,item])=><div key={slot} className="text-xs">{config.machinery?.elements.find(e=>e.id===slot)?.label??slot} · #{item} <button className={silphSecondary} disabled={readOnly||busy||!Number.isSafeInteger(Number(recipient))||Number(recipient)<1} onClick={()=>void write({action:'remove_component',id:Number(instance.id),expectedRevision:Number(instance.revision),slotId:slot,recipientTrainerId:Number(recipient)})}>Rimuovi e restituisci</button></div>)}</FieldGroup>}
  {instance?.category==='terminal'&&<MasterTerminal key={instance.id} client={client} id={Number(instance.id)} readOnly={readOnly}/>}
+ {instance?.category==='distribution'&&<MasterDistribution key={instance.id} client={client} id={Number(instance.id)} revision={Number(instance.revision)} readOnly={readOnly}/>}
  <EntityOperationQueue client={client} readOnly={readOnly} instances={data.instances} dimensions={data.dimensions} onChanged={load}/>
  </div>;
 }

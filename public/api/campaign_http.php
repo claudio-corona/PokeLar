@@ -318,7 +318,7 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
     }
     if(in_array($route,['/distribution','/admin/distribution'],true)&&$method==='POST'){
         require_once __DIR__.'/distribution_store.php';$body=pokelar_read_json_body();$master=$route==='/admin/distribution';
-        try{$result=pokelar_cam_http_read($pdo,$claims,$master?(($body['action']??null)==='inspect'?'master_read':'master_write'):(($body['action']??null)==='catalog'?'read':'trainer_write'),function($ctx)use($pdo,$body,$master){
+        try{$result=pokelar_cam_http_read($pdo,$claims,$master?(in_array($body['action']??null,['inspect','preflight'],true)?'master_read':'master_write'):(in_array($body['action']??null,['catalog','owned','receipt'],true)?'read':'trainer_write'),function($ctx)use($pdo,$body,$master){
             if(($ctx['role']==='master')!==$master)throw new DomainException('Operazione non disponibile.',403);
             return $master?pokelar_distribution_configure($pdo,$ctx,$body):pokelar_distribution_service($pdo,$ctx,$body);
         });}catch(DomainException $e){pokelar_json(in_array($e->getCode(),[400,403,404,409],true)?$e->getCode():409,['ok'=>false,'error'=>$e->getMessage()]);}
