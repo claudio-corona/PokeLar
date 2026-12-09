@@ -39,7 +39,7 @@ function pokelar_entity_interaction_config(mixed $raw):array{
             ($item!==null&&(!is_int($item)||$item<1||!is_int($qty)||$qty<1||$qty>100))||
             ($item===null&&$qty!==0)||!in_array($subject,['trainer','physical'],true)||($subject==='physical'&&$type!=='ACCESS'))
             throw new DomainException('Parametri interazione non validi.',400);
-        $puzzles=$mode==='minigame'?pokelar_puzzle_config($a['puzzles']??[]):[];
+        $puzzles=$mode==='minigame'&&isset($a['puzzles'])?pokelar_puzzle_config($a['puzzles']):[];
         if($mode!=='minigame'&&!empty($a['puzzles']))throw new DomainException('Minigiochi non previsti.',400);
         $seen[$type]=true;$out[]=['type'=>$type,'label'=>trim($label),'mode'=>$mode,'limit'=>$limit,'level'=>$level,'pool'=>$pool,'difficulty'=>$difficulty,'itemId'=>$item,'quantity'=>$qty,'subject'=>$subject,...($puzzles?['puzzles'=>$puzzles]:[])];
     }return $out;
@@ -61,7 +61,7 @@ function pokelar_entity_visible_actions(PDO $pdo,array $ctx,array $e):array{
     if(!pokelar_entity_operations_ready($pdo))return [];
     $out=[];$scope=$ctx['campaignId'];$tid=(int)$ctx['trainerId'];
     foreach(pokelar_entity_interactions($e) as $a){
-        if(!pokelar_entity_interaction_level($pdo,$ctx,$a))continue;
+        if(($a['mode']==='minigame'&&empty($a['puzzles']))||!pokelar_entity_interaction_level($pdo,$ctx,$a))continue;
         try{$a=pokelar_machine_interaction($pdo,$scope,$e,$a);}catch(DomainException){continue;}
         $public=array_intersect_key($a,array_flip(['type','label','mode','subject','quantity']));
         if($e['category']==='terminal')$public['subject']='trainer';
@@ -129,7 +129,7 @@ function pokelar_entity_operation(PDO $pdo,array $ctx,array $b=[],bool $write=fa
         $e=pokelar_entity_row($pdo,$scope,'entity_instances',$id);
         if($e['poi_id']===null)throw new DomainException('Entità non disponibile.',404);
         $a=array_column(pokelar_entity_interactions($e),null,'type')[$type]??null;
-        if(!$a||!pokelar_entity_interaction_level($pdo,$actor,$a)||($pokemon!==null&&($a['subject']!=='physical'||$e['category']==='terminal')))throw new DomainException('Interazione non disponibile.',403);
+        if(!$a||($a['mode']==='minigame'&&empty($a['puzzles']))||!pokelar_entity_interaction_level($pdo,$actor,$a)||($pokemon!==null&&($a['subject']!=='physical'||$e['category']==='terminal')))throw new DomainException('Interazione non disponibile.',403);
         $runtime=new \Pokelar\Locations\Runtime($pdo,$actor);
         $presence=$runtime->interactionPresence((int)$e['poi_id'],$pokemon);
         $a=pokelar_machine_interaction($pdo,$scope,$e,$a);
@@ -137,7 +137,16 @@ function pokelar_entity_operation(PDO $pdo,array $ctx,array $b=[],bool $write=fa
         if(isset($b['terminalPurpose'])&&!isset($a['terminal']))throw new DomainException('Richiesta non valida.',400);
         if(($a['terminal']['purpose']??null)==='copy')$type='COPY';
         $open=hash('sha256',pokelar_entity_json([$tid,$id,$type]));
-        if(pokelar_entity_op_query($pdo,'SELECT id FROM entity_operations WHERE campaign_id=? AND open_key=?',[$scope,$open]))throw new DomainException('Tentativo già aperto.',409);
+        $pending=pokelar_entity_op_query($pdo,'SELECT * FROM entity_operations WHERE campaign_id=? AND open_key=? FOR UPDATE',[$scope,$open])[0]??null;
+        if($pending){
+            $oldConfig=json_decode($pending['config_json'],true,512,JSON_THROW_ON_ERROR);
+            // Reopen only the same authorized puzzle attempt, never a second
+            // roll, stock reservation or attempt counter.
+            if(isset($oldConfig['puzzleRun'])&&$pending['payload_hash']===$hash&&
+                (string)$pending['requester_user_id']===(string)$ctx['userId']&&$pending['context_revision']===$actor['revision'])
+                return pokelar_puzzle_response($pdo,$actor,$pending);
+            throw new DomainException('Tentativo già aperto.',409);
+        }
         $count=(int)pokelar_entity_op_query($pdo,'SELECT COUNT(*) AS n FROM entity_operations WHERE campaign_id=? AND trainer_id=? AND entity_id=? AND interaction_type=?',[$scope,$tid,$id,$type])[0]['n'];
         $grantKey=hash('sha256',pokelar_entity_json([$tid,$id,$type]));
         $extra=(int)pokelar_entity_op_query($pdo,"SELECT COUNT(*) AS n FROM operation_logs WHERE campaign_id=? AND scope_kind='campaign' AND action='entity.extra_attempt' AND entity_id=?",[$scope,$grantKey])[0]['n'];

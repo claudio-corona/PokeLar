@@ -4,7 +4,7 @@ if(PHP_SAPI!=='cli'||!preg_match('~^/tmp/pokelar-r00-backup-[\\w-]+/maria\\.sock
 $db=$argv[2]??'';if(!in_array($db,['pokelar_cam_fresh','pokelar_r03_restore'],true))exit(2);
 $pdo=new PDO('mysql:unix_socket='.$argv[1].';dbname='.$db.';charset=utf8mb4','root','',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
 if((int)$pdo->query('SELECT @@skip_networking')->fetchColumn()!==1)exit(2);
-foreach(['bootstrap','db_ops','schema_migrator','campaign_admin','campaign_inventory','progression','type_effectiveness','battle_routes','admin_routes','entity_operations','locations/Runtime'] as $m)require_once __DIR__.'/../public/api/'.$m.'.php';
+foreach(['bootstrap','db_ops','schema_migrator','campaign_admin','campaign_inventory','progression','type_effectiveness','battle_routes','admin_routes','com_routes','synergy_routes','campaign_http','entity_operations','locations/Runtime'] as $m)require_once __DIR__.'/../public/api/'.$m.'.php';
 function check_terminal(bool $ok,string $label):void{if(!$ok)throw new RuntimeException($label);}
 pokelar_terminals_install($pdo,true);
 check_terminal(pokelar_terminals_install($pdo,true)===[],'terminal migration replay');
@@ -61,4 +61,31 @@ try{
     pokelar_entity_master($pdo,$master,['action'=>'remove_component','id'=>$machine,'expectedRevision'=>$rev,'slotId'=>'slot','recipientTrainerId'=>$tid],true);
     check_terminal(pokelar_machine_installed($pdo,'master',$machine)===[]&&(int)$pdo->query("SELECT SUM(quantity) FROM trainer_inventory WHERE trainer_id=$tid AND item_id=99301")->fetchColumn()===2,'removal conserves physical stock');
     echo "PASS R04.4 machine installation, replay, reuse and return\n";
+    $pdo->exec("INSERT INTO location_pois(id,campaign_id,location_id,name,default_visible) VALUES(99303,'master',99301,'Puzzle',1)");
+    $puzzles=[['type'=>'cipher_decode','difficulty'=>'normale','phrase'=>'TEST PRIVATO','hints'=>['Suggerimento fixture'],'timeLimitSeconds'=>60,'maxErrors'=>3],['type'=>'memory_sequence','difficulty'=>'molto_facile','maxErrors'=>3]];
+    $puzzle=pokelar_entity_master($pdo,$master,['action'=>'instance_create','newModel'=>['category'=>'other','config'=>['name'=>'Puzzle','interactions'=>[['type'=>'ACCESS','label'=>'Puzzle','mode'=>'minigame','puzzles'=>$puzzles]]]],'poiId'=>99303],true)['id'];
+    $start=['action'=>'start','entityId'=>$puzzle,'type'=>'ACCESS','requestKey'=>'r04-puzzle-sequence-01'];
+    $r=pokelar_entity_operation($pdo,$actor,$start,true);$pid=$r['operation']['id'];$challenge=$r['challenge'];
+    check_terminal($r['operation']['result']===null&&$challenge['step']===0&&!str_contains(json_encode($challenge),'TEST PRIVATO'),'no solution in player challenge');
+    $dir=['action'=>'puzzle_direct','id'=>$pid,'command'=>'hint','requestKey'=>'r04-puzzle-hint-0001'];
+    pokelar_entity_operation($pdo,$master,$dir,true);check_terminal(pokelar_entity_operation($pdo,$master,$dir,true)['duplicate']===true,'hint idempotency');
+    $poll=pokelar_entity_operation($pdo,$actor,['action'=>'puzzle_poll','id'=>$pid],true)['challenge'];
+    check_terminal($poll['hints']===['Suggerimento fixture'],'Master hint only after release');
+    $sub=['action'=>'puzzle_submit','id'=>$pid,'version'=>$poll['version'],'requestKey'=>'r04-puzzle-submit-01','submission'=>['decodedText'=>'TEST PRIVATO']];
+    $next=pokelar_entity_operation($pdo,$actor,$sub,true);
+    check_terminal($next['evaluation']['solved']&&$next['challenge']['step']===1,'one sequence advances');
+    check_terminal(pokelar_entity_operation($pdo,$actor,$sub,true)['challenge']['step']===1,'submission replay');
+    $start['requestKey']='r04-puzzle-resume-01';
+    check_terminal(pokelar_entity_operation($pdo,$actor,$start,true)['operation']['id']===$pid,'resume same attempt');
+    $poll=$next['challenge'];$rounds=$poll['puzzle']['params']['sequenceRounds'];
+    for($round=1;$round<=$rounds;$round++){
+        $seq=pokelar_entity_operation($pdo,$actor,['action'=>'puzzle_memory','id'=>$pid],true)['sequence'];
+        $next=pokelar_entity_operation($pdo,$actor,['action'=>'puzzle_submit','id'=>$pid,'version'=>$poll['version'],'requestKey'=>'r04-memory-round-000'.$round,'submission'=>['sequence'=>$seq]],true);
+        check_terminal($next['evaluation']['solved'],'authorized memory round');$poll=$next['challenge'];
+    }
+    check_terminal($poll===null,'last round closes sequence, pending Master');
+    $row=pokelar_entity_op_query($pdo,'SELECT status,result_json FROM entity_operations WHERE id=?',[$pid])[0];
+    check_terminal($row['status']==='pending'&&json_decode($row['result_json'],true)['outcome']==='success','minigame no automatic consequences');
+    pokelar_entity_operation($pdo,$master,['action'=>'resolve','id'=>$pid,'decision'=>'approve'],true);
+    echo "PASS R04.5 private sequence, hint, replay, memory rounds and explicit Master decision\n";
 }finally{$pdo->rollBack();}
