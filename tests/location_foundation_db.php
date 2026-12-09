@@ -626,8 +626,10 @@ try{
     $activeCloseout=$lineup;
     $activeCloseout['participants']['capture-wild']['active']=true;
     $card=pokelar_battle_card($pdo,$lineup,97011,'master');
-    $denyCandidate(function()use($pdo,&$lineup,$card){pokelar_battle_apply_status($pdo,$lineup,'capture-wild',$card,'Sano',[],'master',true);});
-    $denyCandidate(function()use($pdo,&$lineup,$card){pokelar_battle_use_held_berry($pdo,$lineup,$lineup['participants']['capture-wild'],$card,null,'master');});
+    try{pokelar_battle_apply_status($pdo,$lineup,'capture-wild',$card,'Sano',[],'master',true);throw new RuntimeException('Persistent status removal accepted');}
+    catch(PokelarCamDenied $e){loc_check($e->reason==='CAM_ROUTE_NOT_READY','cleanup cannot remove persistent status');}
+    try{pokelar_battle_use_held_berry($pdo,$lineup,$lineup['participants']['capture-wild'],$card,null,'master');throw new RuntimeException('Inactive berry activation accepted');}
+    catch(PokelarCamDenied $e){loc_check($e->reason==='CAM_BATTLE_STATE_NOT_READY','inactive held activation denied');}
     pokelar_battle_finish_encounter($pdo,$lineup,$bid,['endScene'=>true,'outcome'=>'Fixture complete'],'master');
     $snapshot=$lineup['participants']['capture-wild']['pokemon'];
     loc_check($snapshot['statusCondition']==='Avvelenamento'&&$snapshot['heldItemName']==='Baccacedro'&&$snapshot['hpCurrent']===1&&
