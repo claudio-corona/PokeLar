@@ -149,6 +149,70 @@ try{
     loc_check((int)$pdo->query("SELECT location_id FROM location_positions WHERE trainer_id=97001")->fetchColumn()===97001,'invalid group leaves first subject unchanged');
     $refuse(fn()=>$live->change(['type'=>'movement','expectedRevision'=>0,'mode'=>'free']),'STALE_SCENE');
     echo "PASS R03 L3/L4 current projection, G1/G2 veto and identity, group movement, atomic followers and stay\n";
+    // L5/L6 requests exercise the exact real service in this isolated transaction.
+    require_once __DIR__.'/../public/api/campaign_context.php';
+    require_once __DIR__.'/../public/api/campaign_locations.php';
+    $pdo->exec("INSERT INTO app_users(id,email,role,status) VALUES (97001,'r03-master@fixture.invalid','master','active'),(97002,'r03-a@fixture.invalid','trainer','active'),(97004,'r03-b@fixture.invalid','trainer','active')");
+    $pdo->exec("INSERT INTO campaign_memberships(campaign_id,user_id,campaign_role,status,trainer_id) VALUES ('master',97001,'master','active',NULL),('master',97002,'trainer','active',97001),('master',97004,'trainer','active',97004)");
+    $master=new \Pokelar\Locations\Runtime($pdo,$ctx+['userId'=>97001]);
+    $player=new \Pokelar\Locations\Runtime($pdo,['role'=>'trainer','campaignId'=>'master','write'=>true,'trainerId'=>'97001','userId'=>97002]);
+    $peer=new \Pokelar\Locations\Runtime($pdo,['role'=>'trainer','campaignId'=>'master','write'=>true,'trainerId'=>'97004','userId'=>97004]);
+    $change=static function(array $b)use($master){$master->change(['expectedRevision'=>$master->master()['revision']]+$b);};
+    $change(['type'=>'place','kind'=>'trainer','ids'=>[97001],'position'=>$dest]);
+    $change(['type'=>'movement','viewerId'=>null,'mode'=>'free']);
+    // Avoid reading revisions from Master or from the other PG's projection.
+    $revA=static fn()=> $player->projection(97001)['dto']['current']['positionRevision'];
+    $revB=static fn()=> $peer->projection(97004)['dto']['current']['positionRevision'];
+    $revP=static function(int $id)use($player){foreach($player->projection(97001)['dto']['squad'] as $p)if($p['pokemonId']===$id)return $p['positionRevision'];throw new RuntimeException('fixture squad');};
+    $move=['requestKey'=>'r03-move-free','type'=>'move','expectedPositionRevision'=>$revA(),'target'=>['mapId'=>$mid,'x'=>0.6,'y'=>0.6]];
+    $free=$player->submit($move);
+    loc_check($free['status']==='applied'&&$player->submit($move)===$free,'free move replay identical');
+    loc_check((float)$pdo->query("SELECT x FROM location_positions WHERE pokemon_id=97003")->fetchColumn()===0.6,'player free move follows');
+    loc_check((float)$pdo->query("SELECT x FROM location_positions WHERE pokemon_id=97004")->fetchColumn()===0.5,'stay unchanged');
+    $refuse(fn()=>$player->submit(array_replace($move,['target'=>['mapId'=>$mid,'x'=>0.7,'y'=>0.7]])),'REQUEST_CONFLICT');
+    $change(['type'=>'movement','viewerId'=>null,'mode'=>'request']);
+    $pending=$player->submit(array_replace($move,['requestKey'=>'r03-move-pending','expectedPositionRevision'=>$revA(),'target'=>['mapId'=>$mid,'x'=>0.7,'y'=>0.7]]));
+    loc_check($pending['status']==='pending'&&$player->projection(97001)['dto']['current']['x']===0.6,'pending no movement');
+    $resolved=$master->resolve($pending['requestId'],['decision'=>'approve']);
+    loc_check($resolved['status']==='applied'&&$master->resolve($pending['requestId'],['decision'=>'approve'])===$resolved,'approve exactly once');
+    $stale=$player->submit(array_replace($move,['requestKey'=>'r03-cancel','expectedPositionRevision'=>$revA()]));
+    $change(['type'=>'movement','viewerId'=>null,'mode'=>'locked']);
+    loc_check($master->resolve($stale['requestId'],['decision'=>'approve'])['status']==='cancelled','lock cancels movement');
+    $refuse(fn()=>$player->submit(array_replace($move,['requestKey'=>'r03-locked','expectedPositionRevision'=>$revA()])),'ACTION_DENIED');
+    $change(['type'=>'movement','viewerId'=>null,'mode'=>'free']);
+    $command=static fn($key,$cmd,$id=97001,$target=null)=>['requestKey'=>$key,'type'=>'pokemon_command','pokemonId'=>$id,'command'=>$cmd,'expectedPositionRevision'=>$revP($id),...($target===null?[]:['target'=>$target])];
+    loc_check($player->submit($command('r03-release','release'))['status']==='applied','release from ball');
+    loc_check($player->submit($command('r03-stay','stay'))['status']==='applied','stay');
+    loc_check($player->submit($command('r03-goto','goto',97001,['mapId'=>$mid,'x'=>0.4,'y'=>0.4]))['status']==='applied','goto');
+    loc_check($player->submit($command('r03-follow','follow'))['status']==='applied','follow');
+    loc_check($player->submit($command('r03-recall','recall'))['status']==='applied','recall');
+    loc_check($pdo->query("SELECT pokemon_mode FROM location_positions WHERE pokemon_id=97001")->fetchColumn()==='ball','ball mode');
+    $refuse(fn()=>$peer->submit(['requestKey'=>'r03-other','type'=>'pokemon_command','pokemonId'=>97001,'command'=>'release','expectedPositionRevision'=>$revP(97001)]),'ACTION_DENIED');
+    // Access and remote recall. Existing link goes from root to the child; set
+    // endpoints to valid room positions and reveal it, not a client assertion.
+    $lid=$link['id'];
+    $pdo->exec("UPDATE location_links SET access_state='available',requires_master_approval=0,default_visible=1,to_map_id=".$mid.",to_x=0.5,to_y=0.5 WHERE id=".$lid);
+    $transfer=$player->submit(['requestKey'=>'r03-exit','type'=>'transfer','linkId'=>$lid,'expectedPositionRevision'=>$revA()]);
+    loc_check($transfer['status']==='applied'&&$player->projection(97001)['dto']['location']['id']===97001,'bidirectional access exit');
+    $remote=$player->submit($command('r03-remote','recall',97004));
+    loc_check($remote['status']==='pending','remote recall needs Master');
+    loc_check($master->resolve($remote['requestId'],['decision'=>'approve'])['status']==='applied','remote recall approved');
+    $enter=$player->submit(['requestKey'=>'r03-enter','type'=>'transfer','linkId'=>$lid,'expectedPositionRevision'=>$revA()]);
+    loc_check($enter['status']==='applied'&&$player->projection(97001)['dto']['location']['id']===$rid,'return access');
+    // E18: even with locked movement and two requesters, only one inventory grant.
+    $pdo->exec("INSERT INTO location_loot(location_id,item_name,quantity,poi_id) VALUES (".$rid.",'R03 loot fixture',2,".$poi['id'].")");
+    $lootId=(int)$pdo->lastInsertId();
+    $refuse(fn()=>$player->submit(['requestKey'=>'r03-hidden-loot','type'=>'collect_loot','lootId'=>$lootId,'expectedPositionRevision'=>$revA()]),'ACTION_DENIED');
+    $change(['type'=>'visibility','kind'=>'poi','id'=>$poi['id'],'viewerId'=>null,'visibility'=>'identified']);
+    $change(['type'=>'movement','viewerId'=>null,'mode'=>'locked']);
+    $lootA=$player->submit(['requestKey'=>'r03-loot-a','type'=>'collect_loot','lootId'=>$lootId,'expectedPositionRevision'=>$revA()]);
+    $lootB=$peer->submit(['requestKey'=>'r03-loot-b','type'=>'collect_loot','lootId'=>$lootId,'expectedPositionRevision'=>$revB()]);
+    loc_check($lootA['status']==='pending'&&$lootB['status']==='pending','loot always pending even when movement locked');
+    loc_check((int)$pdo->query("SELECT COUNT(*) FROM trainer_inventory WHERE item_name='R03 loot fixture'")->fetchColumn()===0,'no grant before approval');
+    loc_check($master->resolve($lootA['requestId'],['decision'=>'approve'])['status']==='applied','approved loot');
+    loc_check($master->resolve($lootA['requestId'],['decision'=>'approve'])['status']==='applied'&&$master->resolve($lootB['requestId'],['decision'=>'approve'])['status']==='cancelled','retry and competing request');
+    loc_check((int)$pdo->query("SELECT SUM(quantity) FROM trainer_inventory WHERE trainer_id=97001 AND item_name='R03 loot fixture'")->fetchColumn()===2,'exact grant');
+    echo "PASS R03 L5/L6 free/request/locked, idempotency, five commands, remote recall, bidirectional access, visible loot and competing approvals\n";
     $pdo->rollBack();
 }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
 loc_check(loc_legacy($pdo)===$before,'Constraint tests rolled back all fixture writes');
