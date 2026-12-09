@@ -1,5 +1,7 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/progression.php';
+require_once __DIR__.'/admin_routes.php';
 // Adapted from Terminale-Silph 859f63e MachineryView and circuitEngine.
 // Only pure evaluation and whitelisted provisional controls; no world writer.
 function pokelar_machine_grid(mixed $g):?array{
