@@ -811,6 +811,26 @@ try{
     loc_check(pokelar_battle_card($pdo,$heldState,97013,'master')['statusCondition']==='Sano'&&
         (int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$statusStock")->fetchColumn()===0,'status engine triggers berry automatically');
     echo "PASS R03 scoped held round counters, stack split, exhaustion, KO trigger and automatic berry\n";
+    // Destiny Knot uses the reciprocal condition contract, not an
+    // automatic consumption. Reject inactive origins before status writes.
+    $pdo->exec("INSERT INTO items(id,slug,name,category,is_custom,campaign_id,scope_kind,scope_namespace) VALUES (97019,'r03-destiny-knot','Destincomune','Held',1,'master','campaign','C:master')");
+    $heldProfile(97019,['kind'=>'reflectCondition','condition'=>'attraction','event'=>'condition_applied','recipient'=>'origin']);
+    pokelar_append_inventory($pdo,97004,['item_id'=>97019,'item_name'=>'Destincomune'],1,'BORSA',null,'master');
+    $knot=(int)$pdo->lastInsertId();
+    $pdo->exec("UPDATE trainer_pokemon SET hp_current=4,status_condition='Sano',held_item_id=97019,held_item_name='Destincomune',held_inventory_id=$knot WHERE id=97013");
+    $pdo->exec("UPDATE trainer_pokemon SET hp_current=4,status_condition='Sano' WHERE id=97003");
+    $giver['active']=false;$giver['team']='A';$giver['name']='Held origin';
+    $reflection=['round'=>1,'participants'=>['giver'=>$giver,'receiver'=>$receiver]];
+    try{pokelar_battle_edit_condition($pdo,$reflection,$receiver,['condition'=>'attraction','loved'=>'giver'],'Fixture',null,false,'master');throw new RuntimeException('Inactive reflected origin accepted');}
+    catch(PokelarCamDenied $e){loc_check($e->reason==='CAM_BATTLE_STATE_NOT_READY','inactive reciprocal origin denied');}
+    loc_check(pokelar_battle_card($pdo,$reflection,97013,'master')['statusCondition']==='Sano','invalid reflection leaves holder unchanged');
+    $reflection['participants']['giver']['active']=true;
+    pokelar_battle_edit_condition($pdo,$reflection,$receiver,['condition'=>'attraction','loved'=>'giver'],'Fixture',null,false,'master');
+    loc_check(isset($reflection['conditions']['receiver']['attraction'],$reflection['conditions']['giver']['attraction'])&&
+        $reflection['conditions']['giver']['attraction']['sourceKey']==='receiver'&&
+        $reflection['conditions']['giver']['attraction']['heldReflection']===true&&
+        (int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$knot")->fetchColumn()===1,'reciprocal attraction once without consumption');
+    echo "PASS R03 scoped Destiny Knot reciprocal condition and inactive origin rejection\n";
 
 
 

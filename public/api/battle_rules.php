@@ -453,6 +453,24 @@ function pokelar_battle_apply_status(PDO $pdo, array &$state, string $key, array
     }
     $pokemon = pokelar_battle_combat_type($state,$key,$pokemon);
     $old = array_map('pokelar_battle_status_key',pokelar_battle_statuses((string) $pokemon['statusCondition']));
+    $reflectionCard=null;
+    // Before changing any status, verify the reciprocal target for the
+    // existing Destiny Knot contract. No unscoped card or recursive replay.
+    if($scope!==null&&!$closeoutCleanup&&empty($origin['heldReflection'])&&
+        !in_array('attraction',$old,true)&&
+        in_array('attraction',array_map('pokelar_battle_status_key',pokelar_battle_statuses($label)),true)&&
+        pokelar_item_held_bonus($pokemon,'reflectCondition')&&
+        !pokelar_battle_new_condition_blocked($state,$pokemon,'attraction')&&isset($origin['sourceKey'])){
+        $sourceKey=$origin['sourceKey'];
+        if(!is_string($sourceKey)||$sourceKey===$key||!isset($state['participants'][$sourceKey])||
+            empty($state['participants'][$sourceKey]['active']))
+            pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
+        $other=$state['participants'][$sourceKey];
+        if(($other['kind']??null)==='pokemon')
+            $reflectionCard=pokelar_battle_scoped_condition_card($pdo,$state,$sourceKey,$scope,true);
+        elseif(($other['kind']??null)!=='trainer')
+            pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
+    }
     $current = [];
     $initial = [];
     $poisonHealRounds = max($state['conditions'][$key]['poison']['poisonHealRounds'] ?? 0,
@@ -482,14 +500,16 @@ function pokelar_battle_apply_status(PDO $pdo, array &$state, string $key, array
     } else {
         $pdo->prepare('UPDATE trainer_pokemon SET status_condition=? WHERE id=?'.($scope!==null?' AND campaign_id=?':''))->execute([$status,$pokemon['dbId'],...($scope!==null?[$scope]:[])]);
     }
-    if ($scope===null && isset($current['attraction']) && !in_array('attraction',$old,true) && empty($origin['heldReflection']) &&
+    if (isset($current['attraction']) && !in_array('attraction',$old,true) && empty($origin['heldReflection']) &&
         pokelar_item_held_bonus($pokemon,'reflectCondition') && isset($state['participants'][$origin['sourceKey'] ?? ''])) {
         $other=$state['participants'][$origin['sourceKey']];
-        $otherCard=!empty($other['pokemonId']) ? pokelar_battle_card($pdo,$state,$other['pokemonId']) : null;
-        if ($otherCard && !pokelar_battle_new_condition_blocked($state,$otherCard,'attraction')) {
+        $otherCard=$scope!==null?$reflectionCard:(!empty($other['pokemonId']) ? pokelar_battle_card($pdo,$state,$other['pokemonId']) : null);
+        if ($otherCard && ($scope===null||$otherCard['hpCurrent']>0) && !pokelar_battle_new_condition_blocked($state,$otherCard,'attraction')) {
             $labels=pokelar_battle_statuses($otherCard['statusCondition']);
-            $labels[]='Innamoramento';
-            pokelar_battle_apply_status($pdo,$state,$other['key'],$otherCard,implode(', ',$labels),['sourceKey'=>$key,'heldReflection'=>true,'origin'=>'Destincomune']);
+            if(!in_array('attraction',array_map('pokelar_battle_status_key',$labels),true)){
+                $labels[]='Innamoramento';
+                pokelar_battle_apply_status($pdo,$state,$other['key'],$otherCard,implode(', ',$labels),['sourceKey'=>$key,'heldReflection'=>true,'origin'=>'Destincomune'],$scope);
+            }
         }
     }
     $applied=$initial ? pokelar_battle_apply_hp($pdo,$pokemon['dbId'],-array_sum($initial),$state,true,false,false,0,null,$scope) : [];
