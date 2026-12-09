@@ -77,8 +77,6 @@ function pokelar_as_repair_api(PDO $pdo,array $ctx,string $method,string $route,
     if(!$master)return pokelar_as_repair_start($pdo,$ctx,$body['requestKey'],$cmd);
     $id=$body['sessionId']??null;if(!is_string($id)||pokelar_cam_uint($id)===null||$id==='0')throw new DomainException('Sessione non valida.',400);
     if($route==='/admin/activities/repair/finish')return pokelar_as_repair_finish($pdo,$ctx,$id,$body['requestKey'],$cmd);
-    // Only the already verified real battery interruption and resume are
-    // exposed here; arbitrary administrative closure is not an escape hatch.
-    if(($cmd['action']??null)!=='resume'&&(($cmd['action']??null)!=='force_close'||($cmd['reason']??null)!=='device_zero'))throw new DomainException('Causa non autorizzata.',403);
+    // Domain callback verifies actual interruption or changed canonical context.
     return pokelar_as_repair_reconcile($pdo,$ctx,$id,$body['requestKey'],$cmd);
 }

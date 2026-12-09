@@ -65,6 +65,24 @@ try{
     ast_check(count(pokelar_as_training_api($pdo,$m,'GET','/admin/activities/training')['entries'])===3,'master catalogue');
     ast_deny(fn()=>pokelar_as_training_api($pdo,$p,'GET','/admin/activities/training'),403);
     ast_deny(fn()=>pokelar_as_training_api($pdo,$p,'POST','/activities/training/roll',['requestKey'=>'training-forged-001','sessionId'=>$a['id'],'command'=>[],'pool'=>99]),400);
-    echo "R05 training API role, catalogue, isolation PASS\n";
+    // Real CAM membership needed for Master resume; same actor/revision
+    // remains bound across the narrative day change.
+    $pdo->prepare("INSERT INTO campaign_memberships(campaign_id,user_id,campaign_role,status,trainer_id) VALUES (?,?,'trainer','active',98501)")->execute([$scope,$p['userId']]);
+    $pdo->prepare('UPDATE campaign_config SET campaign_hour=24 WHERE id=?')->execute([$scope]);
+    pokelar_as_set_window($pdo,$m,1,true,'0');pokelar_as_set_budget($pdo,$m,98501,1,8,true,'0');
+    $r=pokelar_as_training_request($pdo,$p,'training-batch-0002',array_replace($request,['pokemonIds'=>[98501],'day'=>1]));
+    $entry=$r['entries'][0]['id'];pokelar_as_training_decide($pdo,$m,$entry,'0',$approval);
+    $s=pokelar_as_training_start($pdo,$p,'training-start-day1',['day'=>1,'windowRevision'=>'1','budgetRevision'=>'1','entryId'=>$entry,'entryRevision'=>'1']);
+    $s=$roll($s,2,'training-day1-roll1');
+    $pdo->prepare('UPDATE campaign_config SET campaign_hour=48 WHERE id=?')->execute([$scope]);
+    pokelar_as_set_window($pdo,$m,2,true,'0');pokelar_as_set_budget($pdo,$m,98501,2,8,true,'0');
+    $reconcile=['revision'=>$s['revision'],'action'=>'resume','reason'=>'window_or_day','note'=>'Fixture cross-day resume'];
+    $res=pokelar_as_training_api($pdo,$m,'POST','/admin/activities/training/reconcile',['sessionId'=>$s['id'],'requestKey'=>'training-resume-01','command'=>$reconcile]);
+    ast_check($res['result']===$s['result']&&$res['revision']===$s['revision']+1,'resume same phase and roll history');
+    $res=$roll($res,0,'training-day2-roll1');
+    ast_check($res['status']==='succeeded'&&pokelar_as_budget($pdo,$scope,98501,1)['spentUT']===2&&pokelar_as_budget($pdo,$scope,98501,2)['spentUT']===0,'resume no second debit');
+    ast_deny(fn()=>pokelar_as_training_unused($pdo,$scope,98501,2),409);
+    ast_check(json_decode($pdo->query('SELECT progression_json FROM trainers WHERE id=98501')->fetchColumn(),true)['lastTrainingRecoveryDay']===2,'recovery on completion day');
+    echo "R05 training API role, catalogue, isolation and cross-day reconciliation PASS\n";
     echo "R05 training batch, Master approval, real progression TP/Will, two attempts, day zero, replay and selective cutover PASS\n";
 }finally{$pdo->rollBack();}

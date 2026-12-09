@@ -140,6 +140,12 @@ function pokelar_as_repair_reconcile(PDO $pdo,array $ctx,string $id,string $key,
             pokelar_puzzle_access($db,$actor,$r,$a);
             return true;
         }
+        if($decision['reason']==='access_revoked'){
+            try{$actor=pokelar_entity_op_actor($db,$op['campaign_id'],(int)$op['trainer_id'],(string)$r['requester_user_id']);if($actor['revision']===$r['context_revision'])return false;}catch(DomainException $ex){if($ex->getCode()!==403)throw $ex;}
+        }elseif($decision['reason']==='domain_impossible'){
+            $e=pokelar_entity_row($db,$op['campaign_id'],'entity_instances',(int)$r['entity_id']);
+            if($e['poi_id']!==null&&(int)$e['revision']===(int)$r['entity_revision'])return false;
+        }elseif($decision['reason']!=='device_zero')return false;
         if($r['status']==='cancelled')return true; // canonical battery cancellation
         if($r['status']!=='pending')return false;
         pokelar_entity_operation($db,$context,['action'=>'resolve','id'=>(int)$r['id'],'decision'=>'cancel'],true,(string)$op['id']);

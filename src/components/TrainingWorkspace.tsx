@@ -39,6 +39,10 @@ function RollForm({s,disabled,submit}:{s:Session;disabled:boolean;submit:(mode:s
  {mode==='successes'&&<label className="block text-xs">Successi<input className={masterField} type="number" min={0} max={s.result.pool} value={successes} disabled={disabled} onChange={e=>setSuccesses(Number(e.target.value))}/></label>}
  <button className={silphAction} disabled={disabled||!valid} onClick={()=>submit(mode,mode==='digital'?null:mode==='manual'?dice:successes)}>Registra prova</button></div>;
 }
+function TrainingReconcile({s,disabled,save}:{s:Session;disabled:boolean;save:(command:unknown)=>void}){
+ const [note,setNote]=useState(''),[reason,setReason]=useState('window_or_day');
+ return <div className="space-y-2"><label className="block text-xs">Decisione Master<select className={masterField} value={reason} onChange={e=>setReason(e.target.value)} disabled={disabled}><option value="window_or_day">Riautorizza la stessa fase</option><option value="access_revoked">Accesso revocato (verificato dal server)</option><option value="domain_impossible">Proprietà o PG non più valido</option></select></label><label className="block text-xs">Motivazione<textarea className={masterField} value={note} maxLength={1000} disabled={disabled} onChange={e=>setNote(e.target.value)}/></label><button className={silphAction} disabled={disabled||!note.trim()} onClick={()=>save({revision:s.revision,action:reason==='window_or_day'?'resume':'force_close',reason,note})}>Conferma riconciliazione</button></div>;
+}
 export function TrainingWorkspace({client,membership,onChanged}:{client:BoundCampaignClient;membership:Membership;onChanged:()=>void}){
  const master=membership.role==='master',prefix=master?'/api/admin/activities/training':'/api/activities/training';
  const [data,setData]=useState<Catalogue|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[selected,setSelected]=useState<number[]>([]),[description,setDescription]=useState('');
@@ -76,7 +80,7 @@ export function TrainingWorkspace({client,membership,onChanged}:{client:BoundCam
  {e.session.result.rolls.map((r,i)=><p key={i} className="text-xs">{r.phase==='pokemon'?'Pokémon':'Allenatore'} · tentativo {r.attempt}: {r.successes} successi{r.dice?' ('+r.dice.join(', ')+')':''}</p>)}
  {e.session.status==='succeeded'&&<p className="text-sm">TP guadagnati: {e.session.result.earned}</p>}
  {!master&&e.session.status==='started'&&!e.session.suspended&&<RollForm key={e.session.id+':'+e.session.revision} s={e.session} disabled={!open} submit={(mode,evidence)=>void run('roll',{requestKey:key(),sessionId:e.session!.id,command:{revision:e.session!.revision,windowRevision:windowState!.revision,phase:e.session!.result.phase,attempt:e.session!.result.attempt,mode,evidence}})}/>}
- {e.session.suspended&&<p className="text-xs text-amber-300">Richiede riconciliazione del Master.</p>}</>}
+ {e.session.suspended&&<p className="text-xs text-amber-300">Richiede riconciliazione del Master.</p>}{master&&e.session.status==='started'&&<TrainingReconcile key={e.session.id+':'+e.session.revision} s={e.session} disabled={disabled} save={command=>void run('reconcile',{sessionId:e.session!.id,requestKey:key(),command})}/>}</>}
  </article>)}</>}
  </section>;
 }

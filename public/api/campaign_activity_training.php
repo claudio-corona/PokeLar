@@ -81,8 +81,8 @@ function pokelar_as_training_subject(PDO $pdo,string $scope,int $tid,int $pid):a
     return ['trainer'=>$t,'pokemon'=>$p,'species'=>pokelar_progression_species($pdo,isset($p['species_id'])?(int)$p['species_id']:null),'obedience'=>$obedience];
 }
 function pokelar_as_training_unused(PDO $pdo,string $scope,int $pid,int $day):void{
-    $q=$pdo->prepare("SELECT e.id FROM as_training_entries e LEFT JOIN as_operations o ON o.campaign_id=e.campaign_id AND o.id=e.operation_id WHERE e.campaign_id=? AND e.pokemon_id=? AND (e.charged_day=? OR o.status='started') FOR UPDATE");
-    $q->execute([$scope,$pid,$day]);if($q->fetchColumn()!==false)throw new DomainException('Pokémon già allenato o impegnato.',409);
+    $q=$pdo->prepare("SELECT e.id FROM as_training_entries e LEFT JOIN as_operations o ON o.campaign_id=e.campaign_id AND o.id=e.operation_id LEFT JOIN as_session_control c ON c.campaign_id=o.campaign_id AND c.operation_id=o.id WHERE e.campaign_id=? AND e.pokemon_id=? AND (e.charged_day=? OR c.execution_day=? OR o.status='started') FOR UPDATE");
+    $q->execute([$scope,$pid,$day,$day]);if($q->fetchColumn()!==false)throw new DomainException('Pokémon già allenato o impegnato.',409);
 }
 function pokelar_as_training_entry(PDO $pdo,string $scope,string $id):array{
     if(pokelar_cam_uint($id)===null||$id==='0')throw new DomainException('Richiesta non valida.',400);
@@ -178,7 +178,7 @@ function pokelar_as_training_roll(PDO $pdo,array $ctx,string $id,string $key,arr
         $batch=pokelar_as_training_entry($db,$scope,(string)$e['id']);
         if((string)$batch['actor_user_id']!==$context['userId']||$batch['context_revision']!==($context['revision']??''))throw new DomainException('Autorizzazione cambiata.',409);
         $control=pokelar_as_control_row($db,$scope,(string)$op['id']);
-        if((int)$control['execution_day']!==(int)$op['canonical_day'])throw new DomainException('Allenamento da riconciliare nel giorno originario.',409);
+        if(!$control)throw new DomainException('Allenamento da riconciliare.',409);
         $last=pokelar_as_session_step_row($db,$scope,(string)$op['id']);$state=json_decode($last['result_json'],true,512,JSON_THROW_ON_ERROR);
         if($state['phase']!==($command['phase']??null)||$state['attempt']!==$command['attempt'])throw new DomainException('Fase modificata.',409);
         $s=pokelar_as_training_subject($db,$scope,(int)$op['trainer_id'],(int)$e['pokemon_id']);
@@ -196,7 +196,7 @@ function pokelar_as_training_roll(PDO $pdo,array $ctx,string $id,string $key,arr
             $delta=$roll['successes']+$a['difficulty'];
             if($state['reducedAward']||$s['obedience']==='low')$delta=intdiv($delta,2);
             $points=(int)$s['pokemon']['training_points']+$delta;if($points>4294967295)throw new DomainException('Saldo TP fuori intervallo.',409);
-            $p=$s['pokemon'];$t=$s['trainer'];$day=(int)$op['canonical_day'];
+            $p=$s['pokemon'];$t=$s['trainer'];$day=(int)$control['execution_day'];
             $max=pokelar_pokemon_derived($p,$s['species'],pokelar_defense_mode($db,$scope))['maxWill']??(int)$p['will_max'];
             $db->prepare('UPDATE trainer_pokemon SET training_points=?,will_current=LEAST(COALESCE(will_current,0)+2,?) WHERE campaign_id=? AND id=?')->execute([$points,$max,$scope,$p['id']]);
             $ts=pokelar_progression_state($t);
@@ -212,5 +212,39 @@ function pokelar_as_training_roll(PDO $pdo,array $ctx,string $id,string $key,arr
                 ->execute([$p['id'],$historyKey,'','train_roll',$delta,$points,json_encode(['asOperationId'=>(string)$op['id'],'gameDay'=>$day,'earned'=>$delta],JSON_THROW_ON_ERROR)]);
         }
         return ['status'=>$status,'result'=>$state];
+    });
+}
+
+/** Verify real loss of access, not an arbitrary Master cancellation. */
+function pokelar_as_training_actor_current(PDO $pdo,string $scope,array $entry):bool{
+    $q=$pdo->prepare("SELECT u.auth_revision,m.revision,c.lifecycle_revision FROM app_users u JOIN campaign_memberships m ON m.user_id=u.id JOIN campaign_config c ON c.id=m.campaign_id WHERE c.id=? AND m.trainer_id=? AND u.id=? AND u.status='active' AND m.status='active' AND m.campaign_role='trainer' FOR UPDATE");
+    $q->execute([$scope,$entry['trainer_id'],$entry['actor_user_id']]);$r=$q->fetch(PDO::FETCH_ASSOC);
+    return $r&&($r['auth_revision'].':'.$r['revision'].':'.$r['lifecycle_revision'])===$entry['context_revision'];
+}
+function pokelar_as_training_reconcile(PDO $pdo,array $ctx,string $id,string $key,array $cmd):array{
+    return pokelar_as_master_reconcile($pdo,$ctx,$id,$key,$cmd,function(PDO $db,array $context,array $op,array $decision):bool{
+        if($op['kind']!=='pokemon_training')return false;
+        $scope=$op['campaign_id'];pokelar_as_training_ready($db,$scope);
+        $q=$db->prepare('SELECT e.id FROM as_training_entries e WHERE e.campaign_id=? AND e.operation_id=? AND e.status=\'started\' FOR UPDATE');
+        $q->execute([$scope,$op['id']]);$id=$q->fetchColumn();if($id===false)return false;
+        $e=pokelar_as_training_entry($db,$scope,(string)$id);
+        $access=pokelar_as_training_actor_current($db,$scope,$e);
+        if($decision['action']==='force_close'){
+            if($decision['reason']==='access_revoked')return !$access;
+            if($decision['reason']!=='domain_impossible')return false;
+            $q=$db->prepare("SELECT 1 FROM trainer_pokemon p JOIN trainers t ON t.campaign_id=p.campaign_id AND t.id=p.trainer_id WHERE p.campaign_id=? AND p.id=? AND p.trainer_id=? AND t.trainer_type='PG' AND t.is_archived=0 FOR UPDATE");
+            $q->execute([$scope,$e['pokemon_id'],$e['trainer_id']]);
+            return $q->fetchColumn()===false; // transferred or owner archived, not simply absent
+        }
+        if(!$access)return false;
+        $day=pokelar_as_day_from_hour(pokelar_as_root($db,$scope)['campaign_hour']);
+        if($day===null||$day<(int)$op['canonical_day'])return false;
+        $q=$db->prepare("SELECT e.id FROM as_training_entries e LEFT JOIN as_session_control c ON c.campaign_id=e.campaign_id AND c.operation_id=e.operation_id WHERE e.campaign_id=? AND e.pokemon_id=? AND e.id<>? AND (e.charged_day=? OR c.execution_day=?) FOR UPDATE");
+        $q->execute([$scope,$e['pokemon_id'],$e['id'],$day,$day]);if($q->fetchColumn()!==false)return false;
+        $s=pokelar_as_training_subject($db,$scope,(int)$e['trainer_id'],(int)$e['pokemon_id']);
+        $last=pokelar_as_session_step_row($db,$scope,(string)$op['id']);$state=json_decode($last['result_json'],true,512,JSON_THROW_ON_ERROR);
+        $a=json_decode($e['approval_json'],true,512,JSON_THROW_ON_ERROR);$pokemon=$state['phase']==='pokemon';
+        if(!$pokemon&&$state['phase']!=='trainer')return false;
+        return pokelar_as_training_test($db,$s,$a[$pokemon?'pokemonTest':'trainerTest'],$pokemon)===$state['pool'];
     });
 }

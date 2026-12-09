@@ -253,6 +253,11 @@ function pokelar_campaign_change(PDO $pdo,array $body,bool $feed=false,?string $
         }
         if(!$feed&&$scope!==null&&$old!==null&&$new>$old)pokelar_device_advance($pdo,$scope,$old,$new);
         if ($feed || $old!==$new) $pdo->prepare('UPDATE campaign_config SET campaign_hour=?,campaign_time_revision=campaign_time_revision+1 WHERE id=?')->execute([$new,$scope??'master']);
+        // Invalidate authorization on leaving a narrative day, even if the
+        // Master later returns to that day. No budget or flag reset.
+        if($old!==null&&$new!==null&&intdiv($old,24)!==intdiv($new,24)&&pokelar_table_exists($pdo,'as_windows')){
+            $pdo->prepare('UPDATE as_windows SET revision=revision+1 WHERE campaign_id=? AND canonical_day=?')->execute([$scope??'master',intdiv($old,24)]);
+        }
         if($own)$pdo->commit();
         return ['hour'=>$new];
     } catch (Throwable $e) {

@@ -5,7 +5,7 @@ function pokelar_as_training_route(string $method,string $route):?string{
     if($method==='GET'&&$route==='/activities/training')return 'read';
     if($method==='GET'&&$route==='/admin/activities/training')return 'master_read';
     if($method==='POST'&&in_array($route,['/activities/training/request','/activities/training/start','/activities/training/roll'],true))return 'trainer_write';
-    if($method==='POST'&&$route==='/admin/activities/training/decide')return 'master_write';
+    if($method==='POST'&&in_array($route,['/admin/activities/training/decide','/admin/activities/training/reconcile'],true))return 'master_write';
     return null;
 }
 function pokelar_as_training_catalog(PDO $pdo,array $ctx):array{
@@ -63,6 +63,10 @@ function pokelar_as_training_api(PDO $pdo,array $ctx,string $method,string $rout
     if(($ctx['role']??null)!==($master?'master':'trainer')||($method!=='GET'&&empty($ctx['write'])))throw new DomainException('Accesso non disponibile.',403);
     if($method==='GET')return pokelar_as_training_catalog($pdo,$ctx);
     if($master){
+        if($route==='/admin/activities/training/reconcile'){
+            if(array_diff(array_keys($body),['sessionId','requestKey','command'])||!is_string($body['sessionId']??null)||!is_string($body['requestKey']??null)||!is_array($body['command']??null))throw new DomainException('Decisione non valida.',400);
+            return pokelar_as_training_reconcile($pdo,$ctx,$body['sessionId'],$body['requestKey'],$body['command']);
+        }
         if(array_diff(array_keys($body),['entryId','revision','approval'])||!is_string($body['entryId']??null)||!is_string($body['revision']??null)||!array_key_exists('approval',$body)||($body['approval']!==null&&!is_array($body['approval'])))throw new DomainException('Decisione non valida.',400);
         return pokelar_as_training_decide($pdo,$ctx,$body['entryId'],$body['revision'],$body['approval']);
     }
