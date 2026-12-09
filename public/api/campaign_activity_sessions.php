@@ -3,6 +3,7 @@ declare(strict_types=1);
 // R05.1b persistent-session boundary. Not mounted in HTTP.
 // Progression and Entity adapters own authorization, canonical phase and rolls.
 require_once __DIR__.'/campaign_activity_operations.php';
+require_once __DIR__.'/campaign_activity_control.php';
 
 function pokelar_as_sessions_ready(PDO $pdo):bool{
     return pokelar_as_operations_ready($pdo)&&strtolower((string)pokelar_cam_schema_table($pdo,'as_session_steps'))==='innodb';
@@ -59,9 +60,16 @@ function pokelar_as_session_read(PDO $pdo,array $ctx,string $id):array{
     if(!$step||$step['status']!==$row['status'])throw new DomainException('Sessione da riconciliare.',409);
     $view=pokelar_as_session_projection($row,$step);
     $root=pokelar_as_root($pdo,$scope);
-    $view['suspended']=$row['status']==='started'&&(pokelar_as_day_from_hour($root['campaign_hour'])!==(int)$row['canonical_day']||
-        !pokelar_as_window($pdo,$scope,(int)$row['canonical_day'])['enabled']||
-        !pokelar_as_budget($pdo,$scope,$tid,(int)$row['canonical_day'])['enabled']);
+    $control=pokelar_as_control_row($pdo,$scope,$id);
+    $view['suspended']=$row['status']==='started'&&($control!==null
+        ?pokelar_as_control_blocked($pdo,$scope,$tid,$control)
+        :(pokelar_as_day_from_hour($root['campaign_hour'])!==(int)$row['canonical_day']||
+            !pokelar_as_window($pdo,$scope,(int)$row['canonical_day'])['enabled']||
+            !pokelar_as_budget($pdo,$scope,$tid,(int)$row['canonical_day'])['enabled']));
+    if($control!==null){
+        $view['executionDay']=(int)$control['execution_day'];
+        $view['interruption']=$control['interruption'];
+    }
     return $view;
 }
 function pokelar_as_session_append(PDO $pdo,array $row,string $actor,string $key,string $hash,int $step,string $status,array $result):array{
@@ -103,6 +111,7 @@ function pokelar_as_session_start(PDO $pdo,array $ctx,string $kind,string $key,a
         if($cost>$budget['remainingUT'])throw new DomainException('UT insufficienti.',409);
         $id=pokelar_as_begin_locked($pdo,$scope,$tid,$actor,$day,$key,$hash,$kind,$budget,$cost);
         $row=pokelar_as_session_row($pdo,$scope,$tid,$id);
+        pokelar_as_control_start($pdo,$scope,$tid,$id,$day,$window,$plan);
         $result=$start($pdo,$ctx,$plan,$id);
         if(!is_array($result))throw new LogicException('Invalid session start projection');
         $out=pokelar_as_session_append($pdo,$row,$actor,$key,$hash,0,'started',$result);
@@ -134,7 +143,11 @@ function pokelar_as_session_advance(PDO $pdo,array $ctx,string $id,string $key,a
     $latest=pokelar_as_session_step_row($pdo,$scope,$id);
     if(!$latest||$latest['status']!==$row['status']||$row['status']!=='started'||(int)$latest['step_no']!==$command['revision']||
         $command['revision']>=2147483647)throw new DomainException('Sessione terminata o modificata.',409);
-    $day=(int)$row['canonical_day'];pokelar_as_require_current($pdo,$scope,$day);
+    $control=pokelar_as_control_row($pdo,$scope,$id);
+    if($control!==null&&pokelar_as_control_blocked($pdo,$scope,$tid,$control))
+        throw new DomainException('Sessione sospesa: riconciliazione Master necessaria.',409);
+    $day=$control===null?(int)$row['canonical_day']:(int)$control['execution_day'];
+    pokelar_as_require_current($pdo,$scope,$day);
     $window=pokelar_as_window($pdo,$scope,$day);$budget=pokelar_as_budget($pdo,$scope,$tid,$day);
     if(!$window['enabled']||!$budget['enabled'])throw new DomainException('Sessione sospesa.',403);
     if($window['revision']!==$command['windowRevision'])throw new DomainException('Finestra modificata.',409);

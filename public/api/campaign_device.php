@@ -56,6 +56,8 @@ function pokelar_device_cancel_open(PDO $pdo,string $scope,int $tid):void{
     if(pokelar_table_exists($pdo,'synergy_operations')){
         $pdo->prepare("UPDATE synergy_operations o JOIN trainers t ON t.id=o.trainer_id SET o.status='cancelled',o.open_key=NULL,o.decision='Batteria esaurita' WHERE t.campaign_id=? AND t.id=? AND o.status IN ('pending','authorized','rolled')")->execute([$scope,$tid]);
     }
+    require_once __DIR__.'/campaign_activity_control.php';
+    pokelar_as_control_device_zero($pdo,$scope,$tid);
 }
 function pokelar_device_apply(PDO $pdo,string $scope,array $ids,int $delta):array{
     if(!$pdo->inTransaction())throw new LogicException('Device write requires CAM lock');
