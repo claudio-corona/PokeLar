@@ -50,3 +50,5 @@ Repository pubblico: esempi sintetici, nessun dato della campagna, nessuna crede
 
 - [UI-07 — Combattimento giocatore (impostazione approvata)](21_UI07_BATTLE_PLAYER_APPROVATO.md): COM-26–30, campo, dock, target e classi.
 - [Registro delle sette approvazioni grafiche](22_REGISTRO_APPROVAZIONI_SILPH.md): indice unico per la regia e Codex.
+
+- [Audit Silph R03 — 9 dicembre 2026](23_AUDIT_SILPH_R03_2026-12-09.md): verifica delle sette approvazioni, nuovi Luoghi/MAP, CI e delta residui.
