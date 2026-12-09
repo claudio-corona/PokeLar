@@ -74,3 +74,5 @@ Repository pubblico: esempi sintetici, nessun dato della campagna, nessuna crede
 - [UI-16 — Minigiochi (impostazione approvata)](33_UI16_MINIGIOCHI_APPROVATA.md): conservazione degli originali, cornice comune, sequenza, editor e gate di fedeltà.
 
 - [UI-17 — Distribuzione (impostazione approvata)](34_UI17_DISTRIBUZIONE_APPROVATA.md): stile Borsa, operazioni, scorte, ricevute, editor e H1–H16.
+
+- [UI-18 — Attività Secondarie Master (impostazione approvata)](35_UI18_ATTIVITA_MASTER_APPROVATA.md): finestra UT, budget, supervisione, configurazioni e palette.

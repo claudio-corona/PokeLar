@@ -70,3 +70,6 @@ Seguire [33_UI16_MINIGIOCHI_APPROVATA.md](33_UI16_MINIGIOCHI_APPROVATA.md). Cons
 
 ## UI-17 — Distribuzione, approvazione grafica
 Seguire [34_UI17_DISTRIBUZIONE_APPROVATA.md](34_UI17_DISTRIBUZIONE_APPROVATA.md). Unica vista contestuale v04, stile Borsa/stepper, prezzi/scorte/receipt reali, MasterDistribution e coda unica UI-12. Preservare H1–H16, controller, scope e guardie; consumo/cutover restano gated. Nessun writer legacy o costo UT implicito. Collaudo visivo NOT_RUN.
+
+## UI-18 — Attività Secondarie Master, approvazione grafica
+Seguire [35_UI18_ATTIVITA_MASTER_APPROVATA.md](35_UI18_ATTIVITA_MASTER_APPROVATA.md). Riuso ActivitiesWorkspace/ActivityRecords e adapter canonici; finestra e budget individuali, riepilogo non spendibile, sessioni/richieste, inviti/storico e collegamenti agli editor esistenti. Preservare AS, R05, CAS, riconciliazione e regia unica; nessun nuovo scheduler o writer. UI-19 separata. Collaudo visivo NOT_RUN.
