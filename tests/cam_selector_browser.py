@@ -148,7 +148,7 @@ with contextlib.ExitStack() as stack,sync_playwright() as pw:
         page.get_by_role('button',name='Apri distribuzione').click()
         panel=page.get_by_role('region',name='Distribuzione',exact=True)
         expect(panel.get_by_text('Razione fixture',exact=True)).to_be_visible()
-        panel.get_by_label('Articolo',exact=True).select_option('91')
+        panel.get_by_role('combobox',name='Articolo',exact=True).select_option('91')
         panel.get_by_label('Quantità',exact=True).fill('2')
         panel.get_by_role('button',name='Invia richiesta').click()
         expect(panel.get_by_text('In attesa del Master',exact=True)).to_be_visible()
