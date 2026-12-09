@@ -393,30 +393,92 @@ function pokelar_battle_lock_closeout_owners(PDO $pdo,array $state,?string $scop
     }
 }
 
-function pokelar_battle_finalize_held_transfers(PDO $pdo, array $state): void
+// Validate the provenance of a held object before changing its inventory.
+function pokelar_battle_scoped_held_transfer_guard(PDO $pdo,array $item,?int $owner,string $scope):void
+{
+    if(!$pdo->inTransaction())throw new LogicException('Scoped held transfer requires context lock');
+    foreach(['heldItemId','heldItemName','heldInventoryId','inventoryOwner','originalHolder'] as $field)
+        if(!array_key_exists($field,$item))throw new DomainException('Registro strumento non valido.',409);
+    $from=$item['inventoryOwner'];
+    if(($from!==null&&(!is_int($from)||$from<1))||!is_int($item['originalHolder'])||$item['originalHolder']<1||
+        ($item['heldItemId']!==null&&(!is_int($item['heldItemId'])||$item['heldItemId']<1))||
+        ($item['heldInventoryId']!==null&&(!is_int($item['heldInventoryId'])||$item['heldInventoryId']<1||$from===null))||
+        (!is_string($item['heldItemName'])&&$item['heldItemName']!==null)||
+        (empty($item['heldItemName'])&&empty($item['heldItemId'])))
+        throw new DomainException('Registro strumento non valido.',409);
+    $owners=array_values(array_unique(array_filter([$from,$owner],static fn($id)=>$id!==null)));
+    sort($owners,SORT_NUMERIC);
+    foreach($owners as $id){
+        $q=$pdo->prepare('SELECT id FROM trainers WHERE id=? AND campaign_id=? AND is_archived=0 FOR UPDATE');
+        $q->execute([$id,$scope]);if(!$q->fetchColumn())throw new DomainException('Allenatore non disponibile.',404);
+    }
+    $q=$pdo->prepare('SELECT trainer_id FROM trainer_pokemon WHERE id=? AND campaign_id=? FOR UPDATE');
+    $q->execute([$item['originalHolder'],$scope]);$row=$q->fetch(PDO::FETCH_ASSOC);
+    if(!$row||($row['trainer_id']===null?null:(int)$row['trainer_id'])!==$from)
+        throw new DomainException('Provenienza dello strumento non valida.',409);
+    if($item['heldItemId']!==null&&!pokelar_cam_item_access($pdo,['campaignId'=>$scope],$item['heldItemId'],false,true))
+        throw new DomainException('Strumento non disponibile.',404);
+    if($item['heldInventoryId']!==null){
+        pokelar_cam_inventory_guard($pdo,$from,$item['heldInventoryId'],$scope);
+        $q=$pdo->prepare('SELECT item_id,item_name,quantity FROM trainer_inventory WHERE id=? AND trainer_id=? FOR UPDATE');
+        $q->execute([$item['heldInventoryId'],$from]);$stock=$q->fetch(PDO::FETCH_ASSOC);
+        if(!$stock||$stock['quantity']<1||
+            ($stock['item_id']===null?null:(int)$stock['item_id'])!==$item['heldItemId']||
+            $stock['item_name']!==$item['heldItemName'])
+            throw new DomainException('Lo strumento scambiato non è più disponibile nella borsa di origine.',409);
+    }
+}
+
+function pokelar_battle_finalize_held_transfers(PDO $pdo, array $state,?string $scope=null): void
 {
     $placements = array_filter($state['heldOverrides'] ?? []);
     if (!$placements) return;
 
-    pokelar_battle_lock_closeout_owners($pdo,$state);
+    if($scope!==null&&!$pdo->inTransaction())throw new LogicException('Scoped held closeout requires context lock');
+    pokelar_battle_lock_closeout_owners($pdo,$state,$scope);
     $ids = array_unique([...array_keys($placements),...array_column($placements,'originalHolder')]);
     sort($ids,SORT_NUMERIC);
-    $find = $pdo->prepare('SELECT trainer_id,held_item_id,held_item_name,held_inventory_id FROM trainer_pokemon WHERE id=? FOR UPDATE');
+    $find = $pdo->prepare('SELECT trainer_id,held_item_id,held_item_name,held_inventory_id FROM trainer_pokemon WHERE id=?'.($scope!==null?' AND campaign_id=?':'').' FOR UPDATE');
     $rows = [];
     foreach ($ids as $id) {
-        $find->execute([$id]);
+        $find->execute([$id,...($scope!==null?[$scope]:[])]);
         $rows[$id] = $find->fetch();
         if (!$rows[$id]) throw new DomainException('Un Pokémon coinvolto nello scambio non è più disponibile.');
     }
     // Owner locks were acquired before the Pokemon locks above.
 
     $originalHolders = array_column($placements,'originalHolder');
+    if($scope!==null){
+        $roster=[];
+        foreach($state['participants']??[] as $member)
+            if(($member['kind']??null)==='pokemon'&&($member['pokemonId']??null)===($member['sourceId']??null))
+                $roster[$member['pokemonId']]=$member;
+        if(count($originalHolders)!==count($placements)||count(array_unique($originalHolders))!==count($placements))
+            throw new DomainException('Strumento duplicato nello scambio.',409);
+        // Preflight every placement before clearing any original holder.
+        foreach($placements as $id=>$item){
+            $original=$item['originalHolder']??null;
+            foreach([$id,$original] as $pid){
+                if(!isset($roster[$pid],$rows[$pid])||
+                    ($rows[$pid]['trainer_id']===null?null:(int)$rows[$pid]['trainer_id'])!==($roster[$pid]['trainerId']??null))
+                    throw new DomainException('Pokémon dello scambio non disponibile.',409);
+            }
+            $owner=$rows[$id]['trainer_id']===null?null:(int)$rows[$id]['trainer_id'];
+            pokelar_battle_scoped_held_transfer_guard($pdo,$item,$owner,$scope);
+            if(pokelar_catalog_mega_equipment($pdo,$item['heldItemId'],(string)$item['heldItemName'],$scope))
+                throw new DomainException('L’equipaggiamento Mega non può lasciare il portatore.');
+            $row=$rows[$original];
+            if($row['held_item_name']!==$item['heldItemName']||$row['held_item_id']!=$item['heldItemId']||
+                $row['held_inventory_id']!=$item['heldInventoryId'])
+                throw new DomainException('Uno strumento scambiato è stato modificato nella scheda durante la lotta.');
+        }
+    }
     foreach ($placements as $id=>$item) {
         if (!in_array($id,$originalHolders,true) && ($rows[$id]['held_item_name'] !== null || $rows[$id]['held_item_id'] !== null)) {
             throw new DomainException('Il Pokémon destinatario tiene già un altro strumento nella scheda.');
         }
     }
-    $clear = $pdo->prepare('UPDATE trainer_pokemon SET held_item_id=NULL,held_item_name=NULL,held_inventory_id=NULL WHERE id=?');
+    $clear = $pdo->prepare('UPDATE trainer_pokemon SET held_item_id=NULL,held_item_name=NULL,held_inventory_id=NULL WHERE id=?'.($scope!==null?' AND campaign_id=?':''));
     foreach ($placements as $item) {
         $original = $item['originalHolder'];
         $row = $rows[$original];
@@ -424,44 +486,45 @@ function pokelar_battle_finalize_held_transfers(PDO $pdo, array $state): void
             $row['held_inventory_id'] != $item['heldInventoryId']) {
             throw new DomainException('Uno strumento scambiato è stato modificato nella scheda durante la lotta.');
         }
-        $clear->execute([$original]);
+        $clear->execute([$original,...($scope!==null?[$scope]:[])]);
     }
-    $equip = $pdo->prepare('UPDATE trainer_pokemon SET held_item_id=?,held_item_name=?,held_inventory_id=? WHERE id=?');
+    $equip = $pdo->prepare('UPDATE trainer_pokemon SET held_item_id=?,held_item_name=?,held_inventory_id=? WHERE id=?'.($scope!==null?' AND campaign_id=?':''));
     foreach ($placements as $id=>$item) {
         $owner = isset($rows[$id]['trainer_id']) ? (int) $rows[$id]['trainer_id'] : null;
-        $inventory = pokelar_battle_transfer_held_inventory($pdo,$item,$owner);
-        $equip->execute([$item['heldItemId'],$item['heldItemName'],$inventory,$id]);
+        $inventory = pokelar_battle_transfer_held_inventory($pdo,$item,$owner,$scope);
+        $equip->execute([$item['heldItemId'],$item['heldItemName'],$inventory,$id,...($scope!==null?[$scope]:[])]);
     }
 }
 
-function pokelar_battle_transfer_held_inventory(PDO $pdo, array $item, ?int $owner): ?int
+function pokelar_battle_transfer_held_inventory(PDO $pdo, array $item, ?int $owner,?string $scope=null): ?int
 {
+    if($scope!==null)pokelar_battle_scoped_held_transfer_guard($pdo,$item,$owner,$scope);
     $inventory = $item['heldInventoryId'];
     if ($owner === $item['inventoryOwner']) return $inventory;
-    if (pokelar_catalog_mega_equipment($pdo,(int)$item['heldItemId'],(string)$item['heldItemName'])) {
+    if (pokelar_catalog_mega_equipment($pdo,(int)$item['heldItemId'],(string)$item['heldItemName'],$scope)) {
         throw new DomainException('L’equipaggiamento Mega non può lasciare il portatore.');
     }
     $entry = ['item_id'=>$item['heldItemId'],'item_name'=>$item['heldItemName']];
     $unit = null;
     if ($inventory !== null) {
-        $query = $pdo->prepare('SELECT * FROM trainer_inventory WHERE id=? AND trainer_id=? AND quantity>0 FOR UPDATE');
-        $query->execute([$inventory,$item['inventoryOwner']]);
+        $query = $pdo->prepare('SELECT ti.* FROM trainer_inventory ti'.($scope!==null?' JOIN trainers t ON t.id=ti.trainer_id':'').' WHERE ti.id=? AND ti.trainer_id=? AND ti.quantity>0'.($scope!==null?' AND t.campaign_id=?':'').' FOR UPDATE');
+        $query->execute([$inventory,$item['inventoryOwner'],...($scope!==null?[$scope]:[])]);
         $entry = $query->fetch();
         if (!$entry) throw new DomainException('Lo strumento scambiato non è più disponibile nella borsa di origine.');
         $units = pokelar_json_decode_array($entry['units_json']);
         if ($units) $unit = [array_shift($units)];
-        $pdo->prepare('UPDATE trainer_inventory SET quantity=quantity-1,units_json=? WHERE id=?')
-            ->execute([pokelar_json_encode_nullable($units ?: null),$inventory]);
+        $pdo->prepare('UPDATE trainer_inventory SET quantity=quantity-1,units_json=? WHERE id=?'.($scope!==null?' AND trainer_id=? AND EXISTS(SELECT 1 FROM trainers t WHERE t.id=trainer_inventory.trainer_id AND t.campaign_id=?)':''))
+            ->execute([pokelar_json_encode_nullable($units ?: null),$inventory,...($scope!==null?[$item['inventoryOwner'],$scope]:[])]);
     } elseif ($item['heldItemId'] !== null) {
-        $query = $pdo->prepare('SELECT category,description,image_url FROM items WHERE id=?');
-        $query->execute([$item['heldItemId']]);
+        $query = $pdo->prepare('SELECT category,description,image_url FROM items i WHERE id=?'.($scope!==null?' AND '.pokelar_item_scope_sql('i','?'):''));
+        $query->execute([$item['heldItemId'],...($scope!==null?[$scope]:[])]);
         $entry += $query->fetch() ?: [];
     }
     if ($owner === null) return null;
-    pokelar_append_inventory($pdo,$owner,$entry,1,'BORSA',$unit);
+    pokelar_append_inventory($pdo,$owner,$entry,1,'BORSA',$unit,$scope);
     $new = (int) $pdo->lastInsertId();
     if ($unit === null && !empty($entry['used_count'])) {
-        $pdo->prepare('UPDATE trainer_inventory SET used_count=? WHERE id=?')->execute([$entry['used_count'],$new]);
+        $pdo->prepare('UPDATE trainer_inventory SET used_count=? WHERE id=?'.($scope!==null?' AND trainer_id=? AND EXISTS(SELECT 1 FROM trainers t WHERE t.id=trainer_inventory.trainer_id AND t.campaign_id=?)':''))->execute([$entry['used_count'],$new,...($scope!==null?[$owner,$scope]:[])]);
     }
     return $new;
 }

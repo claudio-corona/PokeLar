@@ -606,6 +606,31 @@ try{
     loc_check($lineup['sceneEnded']===true&&$final['statusCondition']==='Avvelenamento'&&$final['spriteUrl']===null,'scoped final snapshot retains persistent condition and redacts private sprite');
     loc_check($pos('pokemon',97012)===$posBefore&&$pos('pokemon',97011)===$caughtBefore,'closing scene does not relocate Pokemon');
     echo "PASS R03 scoped ordinary closeout, persistent status, snapshot and presence\n";
+    // Exercise the held transfer finalizer in isolation; public commands
+    // are still gated until item activation and round hooks are converted.
+    $pdo->exec("INSERT INTO trainer_pokemon(id,campaign_id,trainer_id,name) VALUES (97013,'master',97004,'Held recipient')");
+    $pdo->exec("INSERT INTO items(id,slug,name,category,is_custom,campaign_id,scope_kind,scope_namespace) VALUES (97013,'r03-held','Fixture held','Food',1,'master','campaign','C:master')");
+    pokelar_append_inventory($pdo,97001,['item_id'=>97013,'item_name'=>'Fixture held','category'=>'Food'],2,'BORSA',null,'master');
+    $stock=(int)$pdo->lastInsertId();
+    $pdo->prepare("UPDATE trainer_pokemon SET held_item_id=97013,held_item_name='Fixture held',held_inventory_id=? WHERE id=97003")->execute([$stock]);
+    $giver=['key'=>'giver','kind'=>'pokemon','sourceId'=>97003,'pokemonId'=>97003,'trainerId'=>97001];
+    $receiver=['key'=>'receiver','kind'=>'pokemon','sourceId'=>97013,'pokemonId'=>97013,'trainerId'=>97004];
+    $object=['heldItemId'=>97013,'heldItemName'=>'Fixture held','heldInventoryId'=>$stock,'inventoryOwner'=>97001,'originalHolder'=>97003];
+    $transfer=['participants'=>['giver'=>$giver,'receiver'=>$receiver],'heldOverrides'=>[97003=>[],97013=>$object]];
+    $bad=$transfer;$bad['heldOverrides'][97013]['inventoryOwner']=97002;
+    try{pokelar_battle_finalize_held_transfers($pdo,$bad,'master');throw new RuntimeException('Foreign held transfer accepted');}
+    catch(DomainException|PokelarCamDenied|RuntimeException $e){if($e->getMessage()==='Foreign held transfer accepted')throw $e;}
+    loc_check((int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$stock")->fetchColumn()===2&&
+        (int)$pdo->query("SELECT held_item_id FROM trainer_pokemon WHERE id=97003")->fetchColumn()===97013,'invalid held transfer unchanged');
+    pokelar_battle_finalize_held_transfers($pdo,$transfer,'master');
+    $q=$pdo->query("SELECT held_item_id,held_inventory_id FROM trainer_pokemon WHERE id=97013")->fetch(PDO::FETCH_ASSOC);
+    $newStock=(int)$q['held_inventory_id'];
+    loc_check((int)$q['held_item_id']===97013&&$newStock!==$stock&&
+        (int)$pdo->query("SELECT trainer_id FROM trainer_inventory WHERE id=$newStock")->fetchColumn()===97004&&
+        (int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$stock")->fetchColumn()===1&&
+        $pdo->query("SELECT held_item_id FROM trainer_pokemon WHERE id=97003")->fetchColumn()===null,'scoped held transfer moves one unit and ownership');
+    echo "PASS R03 scoped held transfer finalization, provenance and inventory conservation\n";
+
 
 
 
