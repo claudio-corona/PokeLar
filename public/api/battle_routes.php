@@ -3500,7 +3500,7 @@ function pokelar_battle_scoped_ordinary_resolution_guard(PDO $pdo,array $state,a
     foreach(['effects','heldOverrides','battleForms','transformations','heldSoundMoves','itemHistory','displacedHeld','batonLocks','pursuitMarks','closeoutField','moveTypeChanges','moveSoundLocks','closeoutDelayed','catalogDelayedConditions'] as $domain)
         if(!empty($state[$domain]))pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
     foreach($state['combatEffects']??[] as $record)
-        if(!is_array($record)||array_diff(array_keys($record),['actedRound','damageThisTurn','hasEntered','enteredRound','switchGeneration','pressure','escapePriorHp','heldItemObserved']))
+        if(!is_array($record)||array_diff(array_keys($record),['actedRound','damageThisTurn','hasEntered','enteredRound','switchGeneration','pressure','escapePriorHp','heldItemObserved','ingressGeneration','inheritanceHandled']))
             pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
     foreach($state['closeout']??[] as $record)
         if(!is_array($record)||array_diff(array_keys($record),['actionRound','attempted','successful','incoming','lastIncomingType','loweredRound']))

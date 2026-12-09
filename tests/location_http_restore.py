@@ -26,6 +26,14 @@ def location_http(root,tmp,stack,sock,db,base_env,media,sql,fixture=None):
             source=source[:match.end()]+"\n    $site=debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS,1)[0]; error_log('CAM guard at '.basename($site['file']??'').':'.($site['line']??0));"+source[match.end():]
             php_file.write_text(source)
             break
+    guard_file=api/'campaign_battle.php'
+    source=guard_file.read_text()
+    # Report names of newly generated domains only, never their values.
+    source=source.replace("if(!$emptyTree($v))pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');",
+        "if(!$emptyTree($v)){error_log('CAM unexpected domain: '.$k);pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');}",1)
+    source=source.replace("foreach($state['combatEffects']??[] as $record)\n        if(", 
+        "foreach($state['combatEffects']??[] as $record)\n        if(",1)
+    guard_file.write_text(source)
     env={**base_env,'DB_HOST':'localhost','DB_NAME':db,'DB_USER':'root','SESSION_SECRET':secrets.token_hex(32),'UPLOADS_DIR':str(media),'CAM_API_MODE':'scoped_preview'}
     (work/'web/pokelar-config.php').write_text("<?php return ['DB_HOST'=>'localhost','DB_NAME'=>'"+db+"','DB_USER'=>'root'];")
     php=['php','-d','pdo_mysql.default_socket='+str(sock)]
