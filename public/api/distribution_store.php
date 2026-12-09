@@ -88,7 +88,7 @@ final class PokelarDistributionStore implements Store {
         if(!$r)return null;
         if($r['interaction_type']!=='distribution')throw new Denied('request_conflict');
         $config=json_decode($r['config_json'],true,512,JSON_THROW_ON_ERROR);
-        return $config['receipt']+['status'=>$r['status']];
+        return array_replace($config['receipt'],['status'=>$r['status']]);
     }
     public function saveReceipt(array $receipt):void{
         $i=$receipt['input'];$r=$this->rows('SELECT id FROM entity_operations WHERE campaign_id=? AND trainer_id=? AND request_key=? FOR UPDATE',[$this->scope,$receipt['trainerId'],$i['requestKey']])[0]??null;
@@ -135,7 +135,7 @@ function pokelar_distribution_actor(array $ctx):array{return ['role'=>$ctx['role
 function pokelar_distribution_service(PDO $pdo,array $ctx,array $b):array{
     $service=new Service(new PokelarDistributionStore($pdo,$ctx));$actor=pokelar_distribution_actor($ctx);
     try{
-        if(($b['action']??null)==='catalog'&&$ctx['role']==='trainer'&&array_keys($b)===['action','stationId'])return ['ok'=>true]+$service->catalog($actor,pokelar_entity_id($b['stationId']));
+        if(($b['action']??null)==='catalog'&&$ctx['role']==='trainer'&&count($b)===2&&isset($b['stationId']))return ['ok'=>true]+$service->catalog($actor,pokelar_entity_id($b['stationId']));
         if(empty($ctx['write']))throw new Denied('forbidden');
         if(($b['action']??null)==='submit'&&$ctx['role']==='trainer'){unset($b['action']);return ['ok'=>true]+$service->submit($actor,$b);}
         if(($b['action']??null)==='resolve'&&$ctx['role']==='master'&&!array_diff(array_keys($b),['action','id','decision'])){

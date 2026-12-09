@@ -4,3 +4,5 @@ Current schema: signed INT stock and currency, nullable mensa stock, legacy pric
 
 ## Step 2 — live PDO adapter
 The approved Service now uses the canonical entity_operations receipt/queue, campaign root lock and host transaction savepoint, actual POI presence, catalog and inventory, signed INT balance, and operation_logs for applied history. Four operations available on explicitly configured **new** stations; staged legacy stations remain gated. No pending reservations, no partial approval, same request key cannot duplicate effect. Row configuration via scoped Master command, not production deployment. Only intact canonical nonserialized units accepted for outgoing; reserved rows and Mega devices denied; immediate consumption remains unavailable pending safe canonical effect adapter. No legacy cutover or UI yet. CI 253 failed in previous CAMERA fixture; added discriminating diagnostics without weakening ACL.
+
+Socket-only MariaDB fixture covers all four operations on a new station with real balance, stock and inventory; replay, pending, and absent PG. Canceled entity status overrides stored receipt status (e.g. battery exhaustion). Test execution pending.

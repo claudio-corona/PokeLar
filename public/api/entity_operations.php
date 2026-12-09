@@ -180,7 +180,7 @@ function pokelar_entity_operation(PDO $pdo,array $ctx,array $b=[],bool $write=fa
         if(array_diff(array_keys($b),['action','id','requestKey'])||!is_string($b['requestKey']??null)||!preg_match('/^[A-Za-z0-9_-]{16,80}$/D',$b['requestKey']))throw new DomainException('Richiesta non valida.',400);
         $opId=pokelar_entity_id($b['id']??null);
         $op=pokelar_entity_op_query($pdo,'SELECT * FROM entity_operations WHERE campaign_id=? AND id=?',[$scope,$opId])[0]??null;
-        if(!$op)throw new DomainException('Tentativo non disponibile.',404);
+        if(!$op||$op['interaction_type']==='distribution')throw new DomainException('Tentativo non disponibile.',404);
         $grant=hash('sha256',pokelar_entity_json([(int)$op['trainer_id'],(int)$op['entity_id'],$op['interaction_type']]));
         $receipt=hash('sha256',$b['requestKey']);
         $old=pokelar_entity_op_query($pdo,"SELECT entity_id,details_json FROM operation_logs WHERE campaign_id=? AND action='entity.extra_receipt' AND entity_id=?",[$scope,$receipt]);
