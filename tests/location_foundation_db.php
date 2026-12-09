@@ -467,6 +467,33 @@ try{
     pokelar_battle_save_conditions($pdo,$lineup,$conditionsBefore,'master');
     loc_check(pokelar_battle_card($pdo,$lineup,97012,'master')['statusCondition']==='Sano'&&$pos('pokemon',97012)===$beforePos,'condition removal retains presence');
     echo "PASS R03 scoped status damage, immunity, persistence, removal and campaign isolation\n";
+    // Exercise actual reflected status and Fury, not synthetic log entries.
+    $pdo->exec("UPDATE trainer_pokemon SET hp_current=4,status_condition='Sano' WHERE id=97011");
+    $wildSource=['id'=>97011,'trainer_id'=>null,'trainer_type'=>null,'name'=>'Wild D15','sprite_url'=>null];
+    $lineup['participants']['sync-wild']=pokelar_battle_participant('sync-wild',$wildSource,'pokemon','B',false,true);
+    $lineup['abilitySelections'][97011]=['ability'=>['nameEn'=>'Synchronize']];
+    pokelar_battle_edit_condition($pdo,$lineup,$lineup['participants']['sync-wild'],['condition'=>'paralysis'],'Fixture',$key,false,'master');
+    loc_check(isset($lineup['conditions']['sync-wild']['paralysis'],$lineup['conditions'][$key]['paralysis']),'Synchronize reflects once into canonical source');
+    pokelar_battle_edit_condition($pdo,$lineup,$lineup['participants'][$key],['condition'=>'paralysis','remove'=>true],'Master',null,false,'master');
+    pokelar_battle_edit_condition($pdo,$lineup,$lineup['participants']['sync-wild'],['condition'=>'paralysis','remove'=>true],'Master',null,false,'master');
+    $lineup['abilitySelections'][97011]=['ability'=>['nameEn'=>'Neutralizing Gas']];
+    pokelar_battle_sync_gas($pdo,$lineup,'master');
+    loc_check($lineup['gasTeams']===['B'],'scoped Neutralizing Gas');
+    unset($lineup['participants']['sync-wild'],$lineup['conditions']['sync-wild'],$lineup['abilitySelections'][97011]);
+    pokelar_battle_sync_gas($pdo,$lineup,'master');
+    loc_check($lineup['gasTeams']===[],'scoped gas clears');
+    for($i=0;$i<3;$i++)pokelar_battle_closeout_fury_use($pdo,$lineup,$lineup['participants'][$key],['slug'=>'outrage'],false,true,'master');
+    loc_check(isset($lineup['conditions'][$key]['confusion'])&&empty($lineup['closeout'][97012]['fury'])&&isset($lineup['closeout'][97012]['furyEnded']['outrage']),'Fury ends and confuses at third attempt');
+    pokelar_battle_edit_condition($pdo,$lineup,$lineup['participants'][$key],['condition'=>'confusion','remove'=>true],'Master',null,false,'master');
+    $pdo->exec("UPDATE trainer_pokemon SET hp_current=1 WHERE id=97012");
+    $lineup['pursuitMarks'][97012]=true;
+    pokelar_battle_request_recall($pdo,$bid,$lineup,$lineup['participants'][$trainerKey],['kind'=>'withdraw','recallKey'=>$key],'r03-interrupted','master');
+    $interrupted=pokelar_battle_resolve($pdo,$lineup,['pendingId'=>'r03-interrupted','decision'=>'confirm'],'active',$bid,null,'master');
+    loc_check($interrupted['decision']==='fail'&&empty($interrupted['details']['locationExits'])&&$lineup['participants'][$key]['active']&&$pos('pokemon',97012)===$beforePos,'Pursuit KO interrupts recall without removing presence');
+    $pdo->exec("UPDATE trainer_pokemon SET hp_current=4 WHERE id=97012");
+    unset($lineup['pursuitMarks'][97012]);
+    echo "PASS R03 scoped Synchronize, Neutralizing Gas, Fury and interrupted recall\n";
+
 
 
     pokelar_battle_request_recall($pdo,$bid,$lineup,$lineup['participants'][$trainerKey],['kind'=>'withdraw','recallKey'=>$key],'r03-recall','master');

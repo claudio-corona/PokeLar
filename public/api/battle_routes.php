@@ -1232,11 +1232,11 @@ function pokelar_battle_execute_command(PDO $pdo,array &$row,array &$state,array
         // resolve can end an encounter after applying damage or held-item effects.
         // Prelock before either explicit or implicit closeout mutates any child.
         if (in_array($action,['end','close_scene','resolve'],true)) pokelar_battle_lock_closeout_owners($pdo,$state,$scope);
-        pokelar_battle_sync_gas($pdo,$state);
+        pokelar_battle_sync_gas($pdo,$state,$scope);
         pokelar_battle_load_conditions($pdo,$state,$scope);
         $conditionsBefore = $state['conditions'] ?? [];
         $combatEffectsBefore = $state['combatEffects'] ?? [];
-        $passivesBefore = $status === 'active' ? pokelar_battle_observed_passives($pdo,$state) : [];
+        $passivesBefore = $status === 'active' ? pokelar_battle_observed_passives($pdo,$state,$scope) : [];
         $previousParticipants = $status === 'draft' ? [] : $state['participants'];
         $round = $state['round'];
         $entry = ['kind'=>$action,'label'=>'Controlli tattici aggiornati','public'=>false];
@@ -1572,7 +1572,7 @@ function pokelar_battle_execute_command(PDO $pdo,array &$row,array &$state,array
                 pokelar_item_auto_berry($pdo,$state,$member);
                 pokelar_item_auto_berry($pdo,$state,$member,true);
             }
-            pokelar_battle_sync_gas($pdo,$state);
+            pokelar_battle_sync_gas($pdo,$state,$scope);
             $teraform = pokelar_battle_sync_teraform_zero($pdo,$state);
             $escapes = pokelar_battle_escape_abilities($pdo,$state,$previousParticipants);
             $hazards = pokelar_battle_entry_hazards($pdo,$state,$previousParticipants);
@@ -1586,7 +1586,7 @@ function pokelar_battle_execute_command(PDO $pdo,array &$row,array &$state,array
                     pokelar_battle_card($pdo,$state,$fusion['pokemonId']));
             }
             if ($teraform) $entries[] = 'Zeroformazione · effetti del campo rimossi';
-            pokelar_battle_sync_gas($pdo,$state);
+            pokelar_battle_sync_gas($pdo,$state,$scope);
             $state['illuminatedTeams'] = [];
             foreach (pokelar_battle_roster_abilities($pdo,$state,$state['participants']) as $abilityKey=>$slugs) {
                 if (array_intersect(['illuminate','risplendi'],$slugs)) {
@@ -2603,7 +2603,7 @@ function pokelar_battle_apply_hp(PDO $pdo, int $id, int $delta, array &$state, b
         if(!$member||($member['kind']??null)!=='pokemon'||empty($member['active'])||
             $shadow||$directEffect!==null||!empty($locked['held_item_id'])||!empty($locked['held_item_name'])||!empty($locked['held_inventory_id'])||
             !empty($state['heldOverrides'][$id])||!empty($state['battleForms'][$id])||
-            !empty($state['transformations'][$id])||!empty($state['closeout'][$id]['fury'])||!empty($state['closeout'][$id]['furyAttempts'])||
+            !empty($state['transformations'][$id])||
             !empty($state['combatEffects'][$member['key']]['commanderTarget']))
             pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
     }
@@ -3299,8 +3299,8 @@ function pokelar_battle_resolve_action(PDO $pdo, array &$state, array $body, str
             if($pending['kind']!=='deploy'){
                 $oldMember=$state['participants'][$pending['recallKey']??'']??[];
                 $oldId=$oldMember['pokemonId']??0;
-                if(!empty($state['pursuitMarks'][$oldId])||!empty($state['closeout'][$oldId]['fury']))
-                    pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+                if(!empty($state['pursuitMarks'][$oldId])||!empty($state['closeout'][$oldId]['fury'])||!empty($state['closeout'][$oldId]['furyAttempts']))
+                    pokelar_battle_scoped_condition_card($pdo,$state,$oldMember['key'],$scope);
             }
         }
     }
@@ -3509,7 +3509,7 @@ function pokelar_battle_resolve_action(PDO $pdo, array &$state, array $body, str
         }
         // Keep Pursuit in the existing transition pipeline. A KO interrupts
         // the replacement, preserving the legacy no-entry behaviour.
-        $pursuit=pokelar_battle_pursuit_event($pdo,$state,$old,$id);
+        $pursuit=pokelar_battle_pursuit_event($pdo,$state,$old,$id,$scope);
         if($pursuit!==null){
             $entry['details']['pursuit']=$pursuit;
             if($pursuit['after']<=0){
@@ -3517,7 +3517,7 @@ function pokelar_battle_resolve_action(PDO $pdo, array &$state, array $body, str
                 return $entry;
             }
         }
-        pokelar_battle_closeout_end_fury($pdo,$state,$old);
+        pokelar_battle_closeout_end_fury($pdo,$state,$old,$scope);
         $state['participants'][$old['key']]['active']=false;
         if($pokemon!==null){
             $enter=$existing??bin2hex(random_bytes(8));

@@ -313,12 +313,16 @@ function pokelar_battle_shield_attempt(array &$state, string $key, array $rules)
     return 2 * $streak;
 }
 
-function pokelar_battle_synchronize(PDO $pdo, array &$state, array $source, array $target, array $effect): bool
+function pokelar_battle_synchronize(PDO $pdo, array &$state, array $source, array $target, array $effect,?string $scope=null): bool
 {
     if (empty($effect['applied']) || empty($source['pokemonId']) || $source['team'] === $target['team']) return false;
-    $defender = pokelar_battle_card($pdo,$state,$target['pokemonId']);
+    if($scope!==null&&(($state['participants'][$source['key']]??null)!==$source||
+        ($state['participants'][$target['key']]??null)!==$target||empty($source['active'])||empty($target['active'])))
+        pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
+    $defender = pokelar_battle_card($pdo,$state,$target['pokemonId'],$scope);
+    if($scope!==null&&!$defender)throw new DomainException('Pokémon non disponibile.',404);
     if (!$defender || !pokelar_battle_has_ability($defender,'synchronize','sincronismo')) return false;
-    $attacker = pokelar_battle_card($pdo,$state,$source['pokemonId']);
+    $attacker = $scope!==null?pokelar_battle_scoped_condition_card($pdo,$state,$source['key'],$scope):pokelar_battle_card($pdo,$state,$source['pokemonId']);
     $kind = pokelar_battle_status_key($effect['condition']);
     if (($attacker['hpCurrent'] ?? 0) <= 0 || !isset(POKELAR_BATTLE_CONDITIONS[$kind])) return false;
     $attacker = pokelar_battle_combat_type($state,$source['key'],$attacker);
@@ -329,7 +333,7 @@ function pokelar_battle_synchronize(PDO $pdo, array &$state, array $source, arra
     $move = $state['lastMove'][$source['key']] ?? null;
     if ($kind === 'disable' && (!$move || !array_filter($attacker['moves'] ?? [],static fn(array $candidate): bool =>
         $candidate['id'] === $move && $candidate['isLearned']))) return false;
-    pokelar_battle_edit_condition($pdo,$state,$source,['condition'=>$kind,'loved'=>$target['key'],'moveId'=>$move],'Sincronismo');
+    pokelar_battle_edit_condition($pdo,$state,$source,['condition'=>$kind,'loved'=>$target['key'],'moveId'=>$move],'Sincronismo',null,false,$scope);
     return true;
 }
 
@@ -2078,11 +2082,11 @@ function pokelar_battle_card(PDO $pdo, array $state, int $id,?string $scope=null
     return pokelar_item_held_card($pdo,pokelar_battle_closeout_card($state,$pokemon),$state,$scope);
 }
 
-function pokelar_battle_sync_gas(PDO $pdo, array &$state): void
+function pokelar_battle_sync_gas(PDO $pdo, array &$state,?string $scope=null): void
 {
     $state['gasTeams'] = [];
     $teams = [];
-    foreach (pokelar_battle_roster_abilities($pdo,$state,$state['participants'] ?? []) as $key=>$slugs) {
+    foreach (pokelar_battle_roster_abilities($pdo,$state,$state['participants'] ?? [],$scope) as $key=>$slugs) {
         if (array_intersect(['neutralizing-gas','gas-reagente'],$slugs)) $teams[] = $state['participants'][$key]['team'];
     }
     $state['gasTeams'] = array_values(array_unique($teams));

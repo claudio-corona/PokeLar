@@ -494,21 +494,30 @@ function pokelar_battle_closeout_venom(PDO $pdo,array &$state,array $member,arra
     }
 }
 
-function pokelar_battle_closeout_end_fury(PDO $pdo,array &$state,array $member): void
+function pokelar_battle_closeout_end_fury(PDO $pdo,array &$state,array $member,?string $scope=null): void
 {
     $id = $member['pokemonId'] ?? 0;
     $fury = $state['closeout'][$id]['fury'] ?? null;
+    if($scope!==null&&($fury||!empty($state['closeout'][$id]['furyAttempts']))){
+        if(($state['participants'][$member['key']]??null)!==$member||empty($member['active']))
+            pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
+        pokelar_battle_scoped_condition_card($pdo,$state,$member['key'],$scope);
+    }
     unset($state['closeout'][$id]['fury'],$state['closeout'][$id]['furyAttempts'],$state['closeout'][$id]['furyAttemptMove']);
     if (!$fury) return;
     $state['closeout'][$id]['furyEnded'][$fury] = $state['round'];
-    $card = pokelar_battle_card($pdo,$state,$id);
+    $card = pokelar_battle_card($pdo,$state,$id,$scope);
     if (($card['hpCurrent'] ?? 0)>0 && !pokelar_battle_new_condition_blocked($state,$card,'confusion')) {
-        pokelar_battle_edit_condition($pdo,$state,$member,['condition'=>'confusion'],'Furia',$member['key']);
+        pokelar_battle_edit_condition($pdo,$state,$member,['condition'=>'confusion'],'Furia',$member['key'],false,$scope);
     }
 }
 
-function pokelar_battle_closeout_fury_use(PDO $pdo,array &$state,array $member,array $rules,bool $clash,bool $accuracyPassed): void
+function pokelar_battle_closeout_fury_use(PDO $pdo,array &$state,array $member,array $rules,bool $clash,bool $accuracyPassed,?string $scope=null): void
 {
+    if($scope!==null){
+        if(($state['participants'][$member['key']]??null)!==$member||empty($member['active']))pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
+        pokelar_battle_scoped_condition_card($pdo,$state,$member['key'],$scope);
+    }
     $chain = &$state['closeout'][$member['pokemonId']];
     $slug = $rules['slug'];
     if ($clash && ($chain['fury'] ?? null)!==$slug) return;
@@ -516,7 +525,7 @@ function pokelar_battle_closeout_fury_use(PDO $pdo,array &$state,array $member,a
     $chain['furyAttemptMove'] = $slug;
     if (!$clash && $accuracyPassed) $chain['fury'] = $slug;
     $chain['furyAttempts'] = ($chain['furyAttempts'] ?? 0)+1;
-    if ($chain['furyAttempts']>=3) pokelar_battle_closeout_end_fury($pdo,$state,$member);
+    if ($chain['furyAttempts']>=3) pokelar_battle_closeout_end_fury($pdo,$state,$member,$scope);
 }
 
 function pokelar_battle_closeout_start_round(PDO $pdo,array &$state): array

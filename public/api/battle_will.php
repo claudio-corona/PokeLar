@@ -33,7 +33,7 @@ function pokelar_battle_write_vitals(PDO $pdo,array &$state,array $member,?int $
     if ($id && $hp===0 && (!empty($state['closeout'][$id]['furyAttempts']) || !empty($state['closeout'][$id]['fury']))) {
         foreach ($state['participants'] ?? [] as $participant) {
             if (($participant['pokemonId'] ?? null)===$id) {
-                pokelar_battle_closeout_end_fury($pdo,$state,$participant);
+                pokelar_battle_closeout_end_fury($pdo,$state,$participant,$scope);
                 break;
             }
         }

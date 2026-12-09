@@ -67,7 +67,6 @@ function pokelar_battle_scoped_condition_card(PDO $pdo,array $state,string $key,
     $owner=$row['trainer_id']===null?null:(int)$row['trainer_id'];
     if($owner!==($m['trainerId']??null)||!empty($row['held_item_id'])||!empty($row['held_item_name'])||!empty($row['held_inventory_id'])||
         !empty($state['heldOverrides'][$id])||!empty($state['battleForms'][$id])||!empty($state['transformations'][$id])||
-        !empty($state['closeout'][$id]['fury'])||!empty($state['closeout'][$id]['furyAttempts'])||
         !empty($state['combatEffects'][$key]['commanderTarget']))
         pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
     $card=pokelar_battle_card($pdo,$state,$id,$scope);
@@ -83,10 +82,22 @@ function pokelar_battle_edit_condition(PDO $pdo, array &$state, array $participa
     $key = $participant['key'];
     $kind = $body['condition'] ?? null;
     if (!is_string($kind) || !isset(POKELAR_BATTLE_CONDITIONS[$kind])) throw new DomainException('Condizione non valida.');
-    if($scope!==null&&($applier!==null||($state['participants'][$key]??null)!==$participant||empty($participant['active'])))
+    if($scope!==null&&(($state['participants'][$key]??null)!==$participant||empty($participant['active'])))
         pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
     $pokemon = $scope!==null?pokelar_battle_scoped_condition_card($pdo,$state,$key,$scope):pokelar_battle_card($pdo,$state,$participant['pokemonId']);
     if (!$pokemon) throw new DomainException('Pokémon non disponibile.');
+    if($scope!==null&&$applier!==null){
+        $source=$state['participants'][$applier]??[];
+        if(empty($source['active'])||empty($source['pokemonId']))pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
+        // Validate the reflected target before the first status write.
+        // Fury supplies the same key and cannot reflect onto itself.
+        if($applier!==$key) {
+            $sourceCard=pokelar_battle_card($pdo,$state,$source['pokemonId'],$scope);
+            if(!$sourceCard||$sourceCard['trainerId']!==($source['trainerId']??null))throw new DomainException('Pokémon non disponibile.',404);
+            if($source['team']!==$participant['team']&&pokelar_battle_has_ability($pokemon,'synchronize','sincronismo'))
+                pokelar_battle_scoped_condition_card($pdo,$state,$applier,$scope);
+        }
+    }
     $pokemon = pokelar_battle_combat_type($state,$key,$pokemon);
     if ($bypass) $pokemon['ignoreStatusImmunity'] = true;
     $labels = pokelar_battle_statuses((string) $pokemon['statusCondition']);
@@ -131,7 +142,7 @@ function pokelar_battle_edit_condition(PDO $pdo, array &$state, array $participa
     pokelar_battle_apply_status($pdo,$state,$key,$pokemon,implode(', ',$labels),$params + ['origin'=>$origin,'applier'=>$applier,'bypassedImmunity'=>$bypass],$scope);
     if ($params) $state['conditions'][$key][$kind] = array_replace($state['conditions'][$key][$kind] ?? [],$params);
     if ($applier !== null && isset($state['participants'][$applier])) {
-        pokelar_battle_synchronize($pdo,$state,$state['participants'][$applier],$participant,['applied'=>true,'condition'=>$label]);
+        pokelar_battle_synchronize($pdo,$state,$state['participants'][$applier],$participant,['applied'=>true,'condition'=>$label],$scope);
     }
     return ['label'=>'Applicata · '.$label];
 }

@@ -1232,14 +1232,14 @@ function pokelar_battle_fetch_ball(PDO $pdo, array &$state, array $pending, arra
     return true;
 }
 
-function pokelar_battle_observed_passives(PDO $pdo, array $state): array
+function pokelar_battle_observed_passives(PDO $pdo, array $state,?string $scope=null): array
 {
-    $roster = pokelar_battle_roster_abilities($pdo,$state,$state['participants']);
+    $roster = pokelar_battle_roster_abilities($pdo,$state,$state['participants'],$scope);
     if (!array_filter($roster,static fn(array $slugs): bool => (bool) array_intersect(['opportunist','scrocco'],$slugs))) return [];
     $result = [];
     foreach ($roster as $key=>$_) {
         $member = $state['participants'][$key];
-        $card = pokelar_battle_card($pdo,$state,$member['pokemonId']);
+        $card = pokelar_battle_card($pdo,$state,$member['pokemonId'],$scope);
         if (!$card) continue;
         $result[$key] = pokelar_battle_passive_ability_stats($state,$card);
     }

@@ -32,7 +32,7 @@ function pokelar_battle_pursuit_event(PDO $pdo,array &$state,array $member,strin
 {
     $pokemonId = $member['pokemonId'] ?? null;
     if (!$pokemonId || empty($state['pursuitMarks'][$pokemonId]) || isset($state['pursuitEvents'][$event][$pokemonId])) return null;
-    $card = pokelar_battle_card($pdo,$state,$pokemonId,$scope) ?? [];
+    $card = $scope!==null?pokelar_battle_scoped_condition_card($pdo,$state,$member['key'],$scope):(pokelar_battle_card($pdo,$state,$pokemonId) ?? []);
     if (($card['hpCurrent'] ?? 0)<=0) return null;
     $result=pokelar_battle_apply_hp($pdo,$pokemonId,-2,$state,true,false,false,0,null,$scope);
     $state['pursuitEvents'][$event][$pokemonId] = true;
