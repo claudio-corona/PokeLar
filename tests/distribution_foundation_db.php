@@ -69,4 +69,21 @@ try{
     try{pokelar_distribution_service($pdo,$actor,array_replace($req,['requestKey'=>'r04-dist-remote-001']));throw new RuntimeException('remote prelievo accepted');}catch(DomainException $x){check_dist($x->getCode()===404,'remote denied');}
     check_dist($stock()===4&&$bag()===1,'remote no mutation');
     echo "PASS R04-D real stock, balance, bag, pending decision, replay and presence\n";
+    $view=pokelar_distribution_configure($pdo,$master,['action'=>'inspect','stationId'=>$station]);
+    check_dist(count($view['history'])===4,'one applied history row per operation');
+    $revision=(int)$view['rows'][0]['revision'];
+    $restock=['action'=>'restock','stationId'=>$station,'rowId'=>$row,'expectedRevision'=>$revision,'stock'=>9,'requestKey'=>'r04-dist-restock-001'];
+    check_dist(pokelar_distribution_configure($pdo,$master,$restock)['stock']===9&&$stock()===9,'manual restock');
+    check_dist(pokelar_distribution_configure($pdo,$master,$restock)['duplicate']===true,'restock receipt');
+    try{pokelar_distribution_configure($pdo,$master,array_replace($restock,['requestKey'=>'r04-dist-stale-0001','stock'=>2]));throw new RuntimeException('stale restock accepted');}catch(DomainException $x){check_dist($x->getCode()===409,'stale stock revision');}
+    $copy=pokelar_entity_master($pdo,$master,['action'=>'instance_duplicate','id'=>$station,'expectedRevision'=>0,'name'=>'Store copy'],true)['id'];
+    $v=pokelar_distribution_configure($pdo,$master,['action'=>'inspect','stationId'=>$copy]);
+    check_dist(count($v['rows'])===1&&(int)$v['rows'][0]['stock_qty']===9&&(int)$v['rows'][0]['id']!==$row&&$v['history']===[],'duplicate current stock independent, no history');
+    $restock['requestKey']='r04-dist-unlimited-01';$restock['expectedRevision']=$revision+1;$restock['stock']=null;
+    pokelar_distribution_configure($pdo,$master,$restock);
+    $view=pokelar_distribution_configure($pdo,$master,['action'=>'inspect','stationId'=>$station]);
+    check_dist($view['rows'][0]['stock_qty']===null&&count($view['history'])===6,'unlimited explicit and audited');
+    $v=pokelar_distribution_configure($pdo,$master,['action'=>'inspect','stationId'=>$copy]);
+    check_dist((int)$v['rows'][0]['stock_qty']===9,'independent copy');
+    echo "PASS R04-D manual restock, unlimited, stale revision, independent duplicate and audit history\n";
 }finally{$pdo->rollBack();}

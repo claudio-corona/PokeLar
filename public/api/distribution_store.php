@@ -149,6 +149,9 @@ function pokelar_distribution_service(PDO $pdo,array $ctx,array $b):array{
 // Explicit Master setup of nonlegacy stations only; legacy associations
 // remain read-only until coordinated migration. No automatic replenishment.
 function pokelar_distribution_configure(PDO $pdo,array $ctx,array $b):array{
+    require_once __DIR__.'/distribution_admin.php';
+    if(($b['action']??null)==='inspect')return pokelar_distribution_inspect($pdo,$ctx,$b);
+    if(($b['action']??null)==='restock')return pokelar_distribution_stock_admin($pdo,$ctx,$b);
     $scope=pokelar_distribution_private($pdo,$ctx,true);$id=pokelar_entity_id($b['stationId']??null);
     $e=pokelar_entity_row($pdo,$scope,'entity_instances',$id);
     if($e['category']!=='distribution'||$e['poi_id']===null)throw new DomainException('Distribuzione non collocata.',409);

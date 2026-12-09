@@ -94,13 +94,14 @@ try{
     $pdo->prepare("INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,level,equipped_slot) VALUES (?,'CAMERA',1,1,1) ON DUPLICATE KEY UPDATE is_unlocked=1,equipped_slot=1")->execute([$tid]);
     $dir=dirname($argv[1]).'/camera-fixture';if(!is_dir($dir.'/locations'))mkdir($dir.'/locations',0700,true);
     $png=base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=',true);
-    file_put_contents($dir.'/locations/fixture.png',$png);
-    $pdo->prepare("INSERT INTO media_assets(campaign_id,scope_kind,asset_type,original_filename,mime_type,size_bytes,storage_path) VALUES('master','campaign','location_image','fixture.png','image/png',?,'locations/fixture.png')")->execute([strlen($png)]);
+    file_put_contents($dir.'/locations/r04-camera-fixture-99301.png',$png);
+    $pdo->prepare("INSERT INTO media_assets(campaign_id,scope_kind,asset_type,original_filename,mime_type,size_bytes,storage_path) VALUES('master','campaign','location_image','r04-camera-fixture-99301.png','image/png',?,'locations/r04-camera-fixture-99301.png')")->execute([strlen($png)]);
     $asset=(int)$pdo->lastInsertId();
     $pdo->prepare("UPDATE locations SET camera_image_url=? WHERE id=99301")->execute(['/api/media/asset/'.$asset]);
     $cfg=['UPLOADS_DIR'=>$dir];
     check_terminal(pokelar_equipped_module_level($pdo,$tid,'CAMERA','master')===1,'CAMERA fixture equipped and enabled');
     check_terminal(pokelar_table_exists($pdo,'archive_camera_captures'),'CAMERA migration installed');
+    check_terminal(!pokelar_r03_reserved_location_asset($pdo,[$asset],'locations/r04-camera-fixture-99301.png'),'CAMERA fixture is not a map or cover');
     check_terminal(pokelar_camera_asset($pdo,'master',$asset)!==null,'CAMERA fixture asset admitted');
     $scene=(new \Pokelar\Locations\Runtime($pdo,$actor))->projection($tid)['dto'];
     check_terminal(!empty($scene['current'])&&empty($scene['suspended'])&&($scene['location']['id']??null)===99301,'CAMERA fixture current location');
@@ -114,7 +115,7 @@ try{
     $pdo->exec("UPDATE trainer_modules SET equipped_slot=NULL WHERE trainer_id=$tid AND module_id='CAMERA'");
     check_terminal(pokelar_camera_service($pdo,$cfg,$actor)['image']===null,'camera unequipped');
     check_terminal(pokelar_archive_file($pdo,$cfg,$actor,$photo['documentId'],false)['bytes']===$png,'acquired photo remains independent of module');
-    unlink($dir.'/locations/fixture.png');rmdir($dir.'/locations');rmdir($dir);
+    unlink($dir.'/locations/r04-camera-fixture-99301.png');rmdir($dir.'/locations');rmdir($dir);
     echo "PASS R04.6 CAMERA current-room ACL, persistent archive, replay and unequip\n";
     // The existing fixture trainer has no NERO slot until explicitly equipped.
     $pdo->prepare("INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,level,equipped_slot) VALUES (?,'ROCKET',1,2,NULL) ON DUPLICATE KEY UPDATE is_unlocked=1,equipped_slot=NULL,level=2")->execute([$tid]);
