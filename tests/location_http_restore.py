@@ -122,10 +122,18 @@ INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,equipped_slot) VALU
             roster=req(path,'master')['battle']['state']['participants']
             for i,p in enumerate(roster):req(path,'master',{'action':'participant','key':p['key'],'initiative':5-i,'inArena':True,'requestId':'r03-http-init-'+str(i)})
             req(path,'master',{'action':'reorder','keys':[p['key'] for p in roster],'requestId':'r03-http-order'})
+            # A second draft from the ordinary battle organizer must not
+            # start while this PG is already in a live or unclosed scene.
+            duplicate=req('/battle','master',{'name':'HTTP conflicting draft'},status=201)['id']
+            conflict='/battle/'+str(duplicate)
+            req(conflict,'master',{'action':'add','kind':'trainer','sourceId':98001,'team':'A','requestId':'r03-http-conflict-add'})
+            conflict_revision=req(conflict,'master')['battle']['revision']
             scene=req('/locations/me')
             waiting=req('/locations/actions',body={'type':'move','requestKey':'r03-http-battle-wait','expectedPositionRevision':scene['current']['positionRevision'],'target':{'mapId':mid,'x':.4,'y':.5}})
             assert waiting['status']=='pending'
             req(path,'master',{'action':'start','requestId':'r03-http-start'})
+            req(conflict,'master',{'action':'start','requestId':'r03-http-conflict-active'},status=409)
+            assert req(conflict,'master')['battle']['revision']==conflict_revision
             active=req('/locations/me')
             assert active['suspended'] and active['movementMode']=='locked'
             assert any(r['id']==waiting['requestId'] and r['status']=='cancelled' for r in active['requests'])
@@ -133,6 +141,8 @@ INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,equipped_slot) VALU
             req('/locations/actions',body={**move,'requestKey':'r03-http-battle-lock','expectedPositionRevision':active['current']['positionRevision']},status=409)
             req(path,'master',{'action':'end','endScene':False,'outcome':'HTTP fixture','requestId':'r03-http-end'})
             assert req('/locations/me')['suspended']
+            req(conflict,'master',{'action':'start','requestId':'r03-http-conflict-ended'},status=409)
+            assert req(conflict,'master')['battle']['revision']==conflict_revision
             req(path,'master',{'action':'close_scene','requestId':'r03-http-close'})
             end=req('/locations/me')
             assert end['movementMode']=='request' and not end.get('suspended') and end['current']['x']==.3

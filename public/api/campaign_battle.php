@@ -88,6 +88,30 @@ function pokelar_cam_battle_lifecycle_guard(PDO $pdo,array $row,string $scope,ar
     }
 }
 
+// D14: a subject (or its controlling trainer) cannot occupy two open
+// battle scenes. Recheck at start/resume, not only when preparing Luoghi.
+function pokelar_cam_battle_assert_exclusive_scene(PDO $pdo,string $scope,int $id,array $state):void{
+    if(!$pdo->inTransaction())throw new LogicException('Scoped scene requires context lock');
+    $subjects=[];$owners=[];
+    foreach($state['participants'] as $m){
+        $subjects[$m['kind'].':'.$m['sourceId']]=true;
+        if(!empty($m['trainerId']))$owners[(int)$m['trainerId']]=true;
+    }
+    $q=$pdo->prepare("SELECT status,state_json FROM battle_encounters WHERE campaign_id=? AND id<>? AND status IN ('active','paused','ended') ORDER BY id FOR UPDATE");
+    $q->execute([$scope,$id]);
+    foreach($q->fetchAll() as $row){
+        $other=pokelar_json_decode_array($row['state_json']);
+        if($row['status']==='ended'&&($other['sceneEnded']??true)!==false)continue;
+        if(!is_array($other['participants']??null))throw new DomainException('Scena di combattimento da verificare.',409);
+        foreach($other['participants'] as $m){
+            if(!is_array($m)||!in_array($m['kind']??null,['trainer','pokemon'],true)||!is_int($m['sourceId']??null))
+                throw new DomainException('Scena di combattimento da verificare.',409);
+            if(isset($subjects[$m['kind'].':'.$m['sourceId']])||(!empty($m['trainerId'])&&isset($owners[(int)$m['trainerId']])))
+                throw new DomainException('Un partecipante è già impegnato in una scena di combattimento.',409);
+        }
+    }
+}
+
 function pokelar_cam_battle_draft(PDO $pdo,array $row,string $scope):array{
     if($row['status']!=='draft')pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
     $state=pokelar_json_decode_array($row['state_json']);
@@ -220,6 +244,7 @@ function pokelar_cam_battle_service(PDO $pdo,array $ctx,array $actor,string $met
         // CAM Pokémon execution remains gated. Refuse before invoking any
         // engine hooks, not after unconverted mutations have run.
         if($action==='start')foreach($state['participants'] as $m)if($m['kind']!=='trainer')pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+        if(in_array($action,['start','resume'],true))pokelar_cam_battle_assert_exclusive_scene($pdo,$scope,$id,$state);
         $result=pokelar_battle_execute_command($pdo,$row,$state,$actor,$body,$scope);
         $status=$result['status'];$entry=$result['entry'];$round=$result['round'];
         $state['_camLifecycle']=1;
