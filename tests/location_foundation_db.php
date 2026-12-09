@@ -229,6 +229,59 @@ try{
     $change(['type'=>'visibility','kind'=>'area','id'=>$area['id'],'viewerId'=>97001,'visibility'=>'hidden']);
     $refuse(fn()=>pokelar_location_player_read($pdo,$cfg,$playerCtx,$player,$token),'MAP_NOT_AVAILABLE');
     echo "PASS R03 L5/L6 free/request/locked, idempotency, five commands, remote recall, bidirectional access, visible loot, competing approvals, collected history and protected media version\n";
+    // MAP remembers only a physically left authorized map, not all known maps.
+    $change(['type'=>'visibility','kind'=>'area','id'=>$area['id'],'viewerId'=>97001,'visibility'=>'identified']);
+    $change(['type'=>'place','kind'=>'trainer','ids'=>[97001],'position'=>['locationId'=>97001]]);
+    loc_check($player->mapHistory()===['equipped'=>false,'maps'=>[]],'no MAP no history');
+    $pdo->exec("INSERT INTO module_definitions(module_id,display_name) VALUES ('MAP','Map') ON DUPLICATE KEY UPDATE is_enabled=1");
+    $pdo->exec("INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,equipped_slot) VALUES (97001,'MAP',1,1)");
+    $history=$player->mapHistory();
+    loc_check($history['equipped']&&in_array($mid,array_column($history['maps'],'id'),true),'physically visited map recorded');
+    $historic=pokelar_location_history_read($pdo,$cfg,$playerCtx,$player,$mid);
+    loc_check(!isset($historic['presences'],$historic['current'],$historic['loot'])&&str_contains($historic['map']['imageUrl'],'/map-history/'),'history has no live information or original');
+    $oldToken=basename($historic['map']['imageUrl']);
+    $pdo->exec("UPDATE trainer_modules SET equipped_slot=NULL WHERE trainer_id=97001 AND module_id='MAP'");
+    $refuse(fn()=>pokelar_location_history_read($pdo,$cfg,$playerCtx,$player,$mid,$oldToken),'MAP_NOT_AVAILABLE');
+    $pdo->exec("UPDATE trainer_modules SET equipped_slot=1 WHERE trainer_id=97001 AND module_id='MAP'");
+    $change(['type'=>'visibility','kind'=>'area','id'=>$area['id'],'viewerId'=>97001,'visibility'=>'hidden']);
+    $refuse(fn()=>pokelar_location_history_read($pdo,$cfg,$playerCtx,$player,$mid,$oldToken),'MAP_NOT_AVAILABLE');
+    $change(['type'=>'visibility','kind'=>'area','id'=>$area['id'],'viewerId'=>97001,'visibility'=>'identified']);
+    $change(['type'=>'place','kind'=>'trainer','ids'=>[97001],'position'=>$dest]);
+    loc_check(!in_array($mid,array_column($player->mapHistory()['maps'],'id'),true),'current map belongs to Luoghi, not history');
+    $change(['type'=>'movement','viewerId'=>null,'mode'=>'request']);
+    // Two authorized accounts can share one PG; the request origin is exact.
+    $pdo->exec("INSERT INTO app_users(id,email,role,status) VALUES (97005,'r03-shared@fixture.invalid','trainer','active')");
+    $pdo->exec("INSERT INTO campaign_memberships(campaign_id,user_id,campaign_role,status,trainer_id) VALUES ('master',97005,'trainer','active',97001)");
+    $pending=$player->submit(array_replace($move,['requestKey'=>'r03-origin','expectedPositionRevision'=>$revA()]));
+    $pdo->exec("UPDATE campaign_memberships SET revision=revision+1 WHERE campaign_id='master' AND user_id=97002");
+    loc_check($master->resolve($pending['requestId'],['decision'=>'approve'])['status']==='cancelled','origin revision invalidates request even if other account remains active');
+    $other=new \Pokelar\Locations\Runtime($pdo,['role'=>'trainer','campaignId'=>'master','write'=>true,'trainerId'=>'97001','userId'=>97005]);
+    $refuse(fn()=>$other->submit(array_replace($move,['requestKey'=>'r03-origin','expectedPositionRevision'=>$revA()])),'REQUEST_CONFLICT');
+    // Draft creation uses canonical battle service; no fake battle or auto start.
+    require_once __DIR__.'/../public/api/battle_routes.php';
+    require_once __DIR__.'/../public/api/campaign_battle.php';
+    $masterCtx['trainerId']=null;
+    $liveBattle=new \Pokelar\Locations\Runtime($pdo,$masterCtx);
+    $aPos=(int)$pdo->query("SELECT id FROM location_positions WHERE trainer_id=97001")->fetchColumn();
+    $bPos=(int)$pdo->query("SELECT id FROM location_positions WHERE trainer_id=97004")->fetchColumn();
+    $actor=['id'=>97001,'role'=>'master','email'=>'r03-master@fixture.invalid','trainer_id'=>null];
+    $draft=$liveBattle->prepareBattle(['name'=>'R03 draft','expectedRevision'=>$liveBattle->master()['revision'],'participants'=>[['positionId'=>$aPos,'team'=>'A'],['positionId'=>$bPos,'team'=>'B']]],$actor);
+    $bid=$draft['battleId'];$row=pokelar_cam_battle_row($pdo,'master',$bid);$state=json_decode($row['state_json'],true,512,JSON_THROW_ON_ERROR);
+    loc_check($row['status']==='draft'&&count($state['participants'])===2,'canonical draft from selected presences');
+    loc_check(array_column($state['participants'],'team')===['A','B'],'explicit teams');
+    loc_check($player->projection(97001)['dto']['movementMode']==='request','draft does not freeze');
+    // Exercise suspension against actual canonical state transitions.
+    $pdo->prepare("UPDATE battle_encounters SET status='active' WHERE id=?")->execute([$bid]);
+    loc_check($player->projection(97001)['dto']['suspended']===true,'active battle suspends');
+    $refuse(fn()=>$player->submit(array_replace($move,['requestKey'=>'r03-battle','expectedPositionRevision'=>$revA()])),'SUBJECT_IN_BATTLE');
+    $state['sceneEnded']=false;
+    $pdo->prepare("UPDATE battle_encounters SET status='ended',state_json=? WHERE id=?")->execute([json_encode($state,JSON_THROW_ON_ERROR),$bid]);
+    loc_check($player->projection(97001)['dto']['suspended']===true,'ended but open scene remains suspended');
+    $state['sceneEnded']=true;
+    $pdo->prepare('UPDATE battle_encounters SET state_json=? WHERE id=?')->execute([json_encode($state,JSON_THROW_ON_ERROR),$bid]);
+    loc_check($player->projection(97001)['dto']['movementMode']==='request','closed scene resumes unchanged mode');
+    loc_check($player->projection(97001)['dto']['current']['locationId']===$rid,'closed scene preserves physical room');
+    echo "PASS R03 L7 equipped visited MAP, revocation, shared membership origin, canonical battle draft and scene guard\n";
     $pdo->rollBack();
 }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
 loc_check(loc_legacy($pdo)===$before,'Constraint tests rolled back all fixture writes');

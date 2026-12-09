@@ -315,6 +315,13 @@ final class Runtime {
         if($mapId!==null)throw new ApiProblem(404,'MAP_NOT_AVAILABLE');
         return ['equipped'=>true,'maps'=>$maps];
     }
+    /** Manual capture already validated and persisted by the battle service.
+     * No invented position for a specimen not yet represented in Luoghi. */
+    public function captured(int $pokemon,int $owner):void{
+        if($this->ctx['role']!=='master'||!$this->ctx['write'])throw new ApiProblem(403,'MASTER_REQUIRED');
+        $r=$this->row('trainer_pokemon',$pokemon);if((int)$r['trainer_id']!==$owner)throw new ApiProblem(409,'CAPTURE_MISMATCH');
+        if($this->existing('pokemon',$pokemon)){$this->put('pokemon',$pokemon,LocationRules::position([]),'ball');$this->bump();}
+    }
     private function player():int{
         if(($this->ctx['role']??null)!=='trainer'||!isset($this->ctx['trainerId']))throw new ApiProblem(403,'TRAINER_REQUIRED');
         $viewer=(int)$this->ctx['trainerId'];$this->pg($viewer);return $viewer;
@@ -400,8 +407,9 @@ final class Runtime {
         if($this->exec("UPDATE location_action_requests SET status=?,resolved_by_user_id=?,resolved_at=CURRENT_TIMESTAMP(6) WHERE campaign_id=? AND id=? AND status='pending'",[$status,$master,$this->scope,$id])!==1)throw new ApiProblem(409,'REQUEST_CONFLICT');
         $this->bump();return $this->receipt($this->requestRow($id));
     }
-    private function requestIdentity(int $viewer):array{
-        $rows=$this->rows("SELECT u.id,u.auth_revision,m.revision,c.lifecycle_revision FROM campaign_memberships m JOIN app_users u ON u.id=m.user_id JOIN campaign_config c ON c.id=m.campaign_id WHERE m.campaign_id=? AND m.trainer_id=? AND m.campaign_role='trainer' AND m.status='active' AND u.status='active' AND c.status='active'",[$this->scope,$viewer]);
+    private function requestIdentity(int $viewer,?string $origin=null):array{
+        $origin??=(string)($this->ctx['userId']??'');if($origin==='')throw new ApiProblem(403,'ACTION_DENIED');
+        $rows=$this->rows("SELECT u.id,u.auth_revision,m.revision,c.lifecycle_revision FROM campaign_memberships m JOIN app_users u ON u.id=m.user_id JOIN campaign_config c ON c.id=m.campaign_id WHERE m.campaign_id=? AND m.trainer_id=? AND m.campaign_role='trainer' AND m.status='active' AND u.status='active' AND c.status='active' AND u.id=?",[$this->scope,$viewer,$origin]);
         if(count($rows)!==1)throw new ApiProblem(403,'ACTION_DENIED');$r=$rows[0];
         $id=(string)$r['id'];$revision=$r['auth_revision'].':'.$r['revision'].':'.$r['lifecycle_revision'];
         if($this->ctx['role']==='trainer'&&((string)($this->ctx['userId']??'')!==$id||isset($this->ctx['revision'])&&!hash_equals($this->ctx['revision'],$revision)))throw new ApiProblem(403,'ACTION_DENIED');
@@ -428,7 +436,7 @@ final class Runtime {
         $master=(int)$this->ctx['userId'];
         if($body['decision']!=='approve')return $this->finish($id,$body['decision']==='reject'?'rejected':'cancelled',$master);
         $viewer=(int)$r['requester_trainer_id'];
-        try{$who=$this->requestIdentity($viewer);}catch(ApiProblem $e){return $this->finish($id,'cancelled',$master);}
+        try{$who=$this->requestIdentity($viewer,(string)$r['requester_user_id']);}catch(ApiProblem $e){return $this->finish($id,'cancelled',$master);}
         if((string)$r['requester_user_id']!==$who['userId']||!hash_equals((string)$r['requester_context_revision'],$who['revision']))return $this->finish($id,'cancelled',$master);
         $p=['type'=>$r['action_type'],'expectedPositionRevision'=>(int)$r['expected_position_revision']];
         if($p['type']==='transfer')$p['linkId']=(int)$r['link_id'];

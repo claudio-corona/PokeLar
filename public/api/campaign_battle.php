@@ -155,6 +155,10 @@ function pokelar_cam_battle_service(PDO $pdo,array $ctx,array $actor,string $met
             isset($body['happiness'])?pokelar_battle_int($body['happiness'],0,5):null,
             isset($body['loyalty'])?pokelar_battle_int($body['loyalty'],0,5):null,
             isset($body['pokeballItemId'])?pokelar_battle_int($body['pokeballItemId'],1,PHP_INT_MAX):null,$scope);
+        if(pokelar_table_exists($pdo,'location_runtime')){
+            $q=$pdo->prepare('SELECT revision FROM location_runtime WHERE campaign_id=? FOR UPDATE');$q->execute([$scope]);
+            if($q->fetchColumn()!==false){require_once __DIR__.'/locations/Runtime.php';(new \Pokelar\Locations\Runtime($pdo,$ctx))->captured($pid,$tid);}
+        }
         pokelar_log_operation($pdo,$actor,'battle_capture','trainer_pokemon',(string)$pid,['trainerId'=>$tid],true,$scope);
         return [200,['ok'=>true]];
     }
@@ -213,6 +217,9 @@ function pokelar_cam_battle_service(PDO $pdo,array $ctx,array $actor,string $met
     if($status==='ended'&&$action!=='close_scene')throw new DomainException('Combattimento concluso.',409);
     $engine=$status!=='draft'||in_array($action,['start','pause','resume','end','close_scene','advance_turn','next','spend_will'],true);
     if($engine){
+        // CAM Pokémon execution remains gated. Refuse before invoking any
+        // engine hooks, not after unconverted mutations have run.
+        if($action==='start')foreach($state['participants'] as $m)if($m['kind']!=='trainer')pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
         $result=pokelar_battle_execute_command($pdo,$row,$state,$actor,$body,$scope);
         $status=$result['status'];$entry=$result['entry'];$round=$result['round'];
         $state['_camLifecycle']=1;
