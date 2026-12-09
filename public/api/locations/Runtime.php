@@ -303,12 +303,25 @@ final class Runtime {
         $viewer=$this->player();$enabled=\pokelar_equipped_module_level($this->pdo,$viewer,'MAP',$this->scope)>0;
         if(!$enabled){if($mapId!==null)throw new ApiProblem(404,'MAP_NOT_AVAILABLE');return ['equipped'=>false,'maps'=>[]];}
         $current=$this->existing('trainer',$viewer);
-        $maps=[];foreach($this->rows("SELECT m.* FROM location_maps m JOIN location_visibility v ON v.map_id=m.id AND v.campaign_id=m.campaign_id WHERE m.campaign_id=? AND v.viewer_trainer_id=? AND v.map_visited=1 ORDER BY m.sort_order,m.id",[$this->scope,$viewer]) as $m){
+        // User-approved revision: MAP exposes all pixels of the physically
+        // current authorized plan, never the live scene or hidden records.
+        $maps=[];
+        if($current&&$current['map_id']!==null&&$current['location_id']!==null){
+            $m=$this->row('location_maps',(int)$current['map_id']);
+            $room=$this->row('locations',(int)$current['location_id']);
+            if($this->flag('location',$room,$viewer)&&$this->compatible((int)$room['id'],(int)$m['location_id'],$this->indexed('locations'))&&($plan=$this->mapPlan($viewer,$m))!==null){
+                $plan['coverage']='full';$plan['areas']=[];
+                $dto=['id'=>(int)$m['id'],'name'=>$m['name'],'width'=>$plan['width'],'height'=>$plan['height'],'current'=>true];
+                if($mapId===(int)$m['id'])return ['map'=>$dto,'plan'=>$plan];
+                $maps[]=$dto;
+            }
+        }
+        foreach($this->rows("SELECT m.* FROM location_maps m JOIN location_visibility v ON v.map_id=m.id AND v.campaign_id=m.campaign_id WHERE m.campaign_id=? AND v.viewer_trainer_id=? AND v.map_visited=1 ORDER BY m.sort_order,m.id",[$this->scope,$viewer]) as $m){
             if($current&&$current['map_id']!==null&&(int)$m['id']===(int)$current['map_id'])continue;
             if($mapId!==null&&(int)$m['id']!==$mapId)continue;
             $plan=$this->mapPlan($viewer,$m);
             if(!$this->meaningfulMap($plan))continue;
-            $dto=['id'=>(int)$m['id'],'name'=>$m['name'],'width'=>$plan['width'],'height'=>$plan['height']];
+            $dto=['id'=>(int)$m['id'],'name'=>$m['name'],'width'=>$plan['width'],'height'=>$plan['height'],'current'=>false];
             if($mapId!==null)return ['map'=>$dto,'plan'=>$plan];
             $maps[]=$dto;
         }

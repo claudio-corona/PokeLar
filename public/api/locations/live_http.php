@@ -45,7 +45,7 @@ function pokelar_location_player_read(PDO $pdo,array $cfg,array $ctx,\Pokelar\Lo
 function pokelar_location_history_read(PDO $pdo,array $cfg,array $ctx,\Pokelar\Locations\Runtime $live,?int $mapId=null,?string $token=null):array|string{
     if($mapId===null)return ['ok'=>true]+$live->mapHistory();
     $p=$live->mapHistory($mapId);$map=$p['map'];$plan=$p['plan'];
-    $version=hash_hmac('sha256',json_encode(['history',$ctx['campaignId'],$ctx['trainerId'],$mapId,$plan],JSON_THROW_ON_ERROR),$cfg['SESSION_SECRET']);
+    $version=hash_hmac('sha256',json_encode(['map-module',$ctx['campaignId'],$ctx['trainerId'],$mapId,$map['current'],$plan],JSON_THROW_ON_ERROR),$cfg['SESSION_SECRET']);
     if($token!==null){
         if(!hash_equals($version,$token))throw new \Pokelar\Locations\ApiProblem(404,'MAP_NOT_AVAILABLE');
         return pokelar_location_render_plan($pdo,$cfg,$ctx,$plan);

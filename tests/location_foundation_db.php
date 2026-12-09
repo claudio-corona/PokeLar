@@ -247,7 +247,21 @@ try{
     $refuse(fn()=>pokelar_location_history_read($pdo,$cfg,$playerCtx,$player,$mid,$oldToken),'MAP_NOT_AVAILABLE');
     $change(['type'=>'visibility','kind'=>'area','id'=>$area['id'],'viewerId'=>97001,'visibility'=>'identified']);
     $change(['type'=>'place','kind'=>'trainer','ids'=>[97001],'position'=>$dest]);
-    loc_check(!in_array($mid,array_column($player->mapHistory()['maps'],'id'),true),'current map belongs to Luoghi, not history');
+    $change(['type'=>'visibility','kind'=>'area','id'=>$area['id'],'viewerId'=>97001,'visibility'=>'hidden']);
+    $before=$player->projection(97001);
+    $complete=$player->mapHistory($mid);
+    loc_check($complete['map']['current']===true&&$complete['plan']['coverage']==='full'&&$complete['plan']['areas']===[],'equipped MAP current plan is full even with hidden room areas');
+    loc_check($before['plan']['areas'][0]['visible']===false&&$player->projection(97001)===$before,'MAP viewing never changes scene ACL or discovery');
+    $full=pokelar_location_history_read($pdo,$cfg,$playerCtx,$player,$mid);
+    loc_check(array_keys($full)===['ok','map']&&!isset($full['map']['assetId'],$full['map']['areas']),'MAP only map metadata, no live or raw storage data');
+    $fullToken=basename($full['map']['imageUrl']);
+    $pdo->exec("UPDATE trainer_modules SET equipped_slot=NULL WHERE trainer_id=97001 AND module_id='MAP'");
+    $refuse(fn()=>pokelar_location_history_read($pdo,$cfg,$playerCtx,$player,$mid,$fullToken),'MAP_NOT_AVAILABLE');
+    $pdo->exec("UPDATE trainer_modules SET equipped_slot=1 WHERE trainer_id=97001 AND module_id='MAP'");
+    $change(['type'=>'place','kind'=>'trainer','ids'=>[97001],'position'=>['locationId'=>97001]]);
+    $refuse(fn()=>pokelar_location_history_read($pdo,$cfg,$playerCtx,$player,$mid,$fullToken),'MAP_NOT_AVAILABLE');
+    $change(['type'=>'visibility','kind'=>'area','id'=>$area['id'],'viewerId'=>97001,'visibility'=>'identified']);
+    $change(['type'=>'place','kind'=>'trainer','ids'=>[97001],'position'=>$dest]);
     $change(['type'=>'movement','viewerId'=>null,'mode'=>'request']);
     // Two authorized accounts can share one PG; the request origin is exact.
     $pdo->exec("INSERT INTO app_users(id,email,role,status) VALUES (97005,'r03-shared@fixture.invalid','trainer','active')");
