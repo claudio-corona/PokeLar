@@ -690,7 +690,7 @@ function pokelar_battle_projection(PDO $pdo, array $row, bool $master, int $trai
     if (!$master) {
         $state['moduleGrants'] = array_values(array_diff($state['moduleGrants'][$trainer] ?? [],['DEX']));
         $state['dexGrantedTargets']=array_values(array_filter(array_keys($state['dexGrants'][$trainer]??[]),static fn($k)=>pokelar_battle_dex_granted($state,$trainer,(string)$k)));
-        unset($state['dexGrants']);
+        unset($state['dexGrants'],$state['locationContext'],$state['locationOriginId']);
         unset($state['lastMove'], $state['flinchRound'], $state['combatEffects'], $state['statEffects'], $state['notes'], $state['awards'], $state['will'], $state['recoverableBalls'], $state['conditions'], $state['obedience'], $state['lineupChanges'], $state['healing']);
         unset($state['abilitySelections'],$state['abilityAwaitingEntry'],$state['airLock'],$state['gasTeams'],$state['abilityOverrides'],$state['roundBalls'],$state['battleForms'],$state['heldOverrides'],$state['transformations'],$state['illusions'],$state['illuminatedTeams'],$state['usedBerries'],$state['sceneBattleId']);
         $state['effects'] = array_values(array_map(static function (array $effect): array {
