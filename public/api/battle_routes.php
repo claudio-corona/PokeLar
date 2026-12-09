@@ -1048,16 +1048,18 @@ function pokelar_battle_finish_encounter(PDO $pdo,array &$state,int $id,array $b
             if(!$object||$object!=$override) pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
             $owner=$state['participants'][$rosterIds[$holder]]['trainerId'];
             pokelar_battle_scoped_held_transfer_guard($pdo,$override,$owner,$scope);
-            // Do not redistribute partially used/serialized stacks until
-            // their per-unit counter transfer contract is converted.
+            // Validate exact unit counters before any closeout writes.
             $stock=$override['heldInventoryId'];
             if($stock!==null){
                 if(isset($stockIds[$stock]))pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
                 $stockIds[$stock]=true;
                 if($owner!==$override['inventoryOwner']){
-                    $q=$pdo->prepare('SELECT used_count,units_json FROM trainer_inventory WHERE id=? AND trainer_id=? FOR UPDATE');
+                    $q=$pdo->prepare('SELECT quantity,max_uses,used_count,units_json FROM trainer_inventory WHERE id=? AND trainer_id=? FOR UPDATE');
                     $q->execute([$stock,$override['inventoryOwner']]);$entry=$q->fetch(PDO::FETCH_ASSOC);
-                    if(!$entry||(int)$entry['used_count']!==0||pokelar_json_decode_array($entry['units_json']))
+                    if(!$entry)pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+                    $split=pokelar_battle_scoped_held_unit_split($entry);
+                    if(($split['unit']!==null||$split['movedUsed']>0)&&
+                        pokelar_inventory_reserved($pdo,$stock,$original,$scope)>0)
                         pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
                 }
             }elseif($override['inventoryOwner']!==null) pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');

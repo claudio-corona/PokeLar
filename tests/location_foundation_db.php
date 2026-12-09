@@ -706,6 +706,21 @@ try{
         (int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$stock")->fetchColumn()===1&&
         $pdo->query("SELECT held_item_id FROM trainer_pokemon WHERE id=97003")->fetchColumn()===null,'scoped held transfer moves one unit and ownership');
     echo "PASS R03 scoped held transfer finalization, provenance and inventory conservation\n";
+    // Counter conservation: explicit units keep their own use count.
+    $serialized=[['unitIndex'=>1,'maxUses'=>5,'usedCount'=>2],['unitIndex'=>2,'maxUses'=>5,'usedCount'=>1]];
+    pokelar_append_inventory($pdo,97001,['item_id'=>97013,'item_name'=>'Fixture held','max_uses'=>5],2,'BORSA',$serialized,'master');
+    $counterStock=(int)$pdo->lastInsertId();
+    $pdo->exec("UPDATE trainer_pokemon SET held_item_id=97013,held_item_name='Fixture held',held_inventory_id=$counterStock WHERE id=97003");
+    $counterObject=$object;$counterObject['heldInventoryId']=$counterStock;
+    $newCounter=pokelar_battle_transfer_held_inventory($pdo,$counterObject,97004,'master');
+    $remainingCounter=$pdo->query("SELECT quantity,used_count,units_json FROM trainer_inventory WHERE id=$counterStock")->fetch(PDO::FETCH_ASSOC);
+    $movedCounter=$pdo->query("SELECT quantity,used_count,units_json FROM trainer_inventory WHERE id=$newCounter")->fetch(PDO::FETCH_ASSOC);
+    loc_check((int)$remainingCounter['quantity']===1&&(int)$remainingCounter['used_count']===1&&pokelar_json_decode_array($remainingCounter['units_json'])===[$serialized[1]]&&
+        (int)$movedCounter['quantity']===1&&(int)$movedCounter['used_count']===2&&pokelar_json_decode_array($movedCounter['units_json'])===[$serialized[0]],'serialized transfer conserves individual use counters');
+    $pdo->exec("UPDATE trainer_pokemon SET held_item_id=NULL,held_item_name=NULL,held_inventory_id=NULL WHERE id=97003");
+    try{pokelar_battle_scoped_held_unit_split(['quantity'=>2,'used_count'=>1,'units_json'=>null,'max_uses'=>5]);throw new RuntimeException('Ambiguous stack accepted');}
+    catch(PokelarCamDenied $e){loc_check($e->reason==='CAM_ROUTE_NOT_READY','ambiguous legacy counters denied');}
+    echo "PASS R03 scoped serialized unit transfer and counter conservation\n";
     // Fresh battle state after physical transfer; use the actual held card.
     $receiver['active']=true;$receiver['team']='B';
     $heldState=['round'=>1,'participants'=>['receiver'=>$receiver]];

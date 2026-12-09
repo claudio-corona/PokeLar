@@ -549,6 +549,33 @@ function pokelar_battle_finalize_held_transfers(PDO $pdo, array $state,?string $
     }
 }
 
+// Inventory rows use aggregate used_count for explicit units. A legacy
+// partially used stack without units is ambiguous; never guess its unit.
+function pokelar_battle_scoped_held_unit_split(array $entry):array
+{
+    $quantity=(int)$entry['quantity'];$used=(int)$entry['used_count'];
+    $units=pokelar_json_decode_array($entry['units_json']);
+    if($quantity<1||$used<0)throw new DomainException('Contatore strumento non valido.',409);
+    if(!$units){
+        if(!in_array($entry['units_json'],[null,'','[]'],true)||($quantity>1&&$used>0)||
+            ($entry['max_uses']!==null&&$used>(int)$entry['max_uses']))
+            pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+        return ['unit'=>null,'remaining'=>[],'movedUsed'=>$used,'remainingUsed'=>0];
+    }
+    if(!array_is_list($units)||count($units)!==$quantity)pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+    $seen=[];
+    foreach($units as $u){
+        if(!is_array($u)||!is_int($u['unitIndex']??null)||$u['unitIndex']<1||isset($seen[$u['unitIndex']])||
+            !is_int($u['maxUses']??null)||$u['maxUses']<1||!is_int($u['usedCount']??null)||
+            $u['usedCount']<0||$u['usedCount']>$u['maxUses'])
+            pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+        $seen[$u['unitIndex']]=true;
+    }
+    if(array_sum(array_column($units,'usedCount'))!==$used)pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+    $first=array_shift($units);
+    return ['unit'=>[$first],'remaining'=>$units,'movedUsed'=>$first['usedCount'],'remainingUsed'=>array_sum(array_column($units,'usedCount'))];
+}
+
 function pokelar_battle_transfer_held_inventory(PDO $pdo, array $item, ?int $owner,?string $scope=null): ?int
 {
     if($scope!==null)pokelar_battle_scoped_held_transfer_guard($pdo,$item,$owner,$scope);
@@ -564,10 +591,21 @@ function pokelar_battle_transfer_held_inventory(PDO $pdo, array $item, ?int $own
         $query->execute([$inventory,$item['inventoryOwner'],...($scope!==null?[$scope]:[])]);
         $entry = $query->fetch();
         if (!$entry) throw new DomainException('Lo strumento scambiato non è più disponibile nella borsa di origine.');
-        $units = pokelar_json_decode_array($entry['units_json']);
-        if ($units) $unit = [array_shift($units)];
-        $pdo->prepare('UPDATE trainer_inventory SET quantity=quantity-1,units_json=? WHERE id=?'.($scope!==null?' AND trainer_id=? AND EXISTS(SELECT 1 FROM trainers t WHERE t.id=trainer_inventory.trainer_id AND t.campaign_id=?)':''))
-            ->execute([pokelar_json_encode_nullable($units ?: null),$inventory,...($scope!==null?[$item['inventoryOwner'],$scope]:[])]);
+        if($scope!==null){
+            $split=pokelar_battle_scoped_held_unit_split($entry);
+            // With several holders no explicit unit-to-holder mapping exists.
+            if(($split['unit']!==null||$split['movedUsed']>0)&&
+                pokelar_inventory_reserved($pdo,$inventory,$item['originalHolder'],$scope)>0)
+                pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+            $unit=$split['unit'];$entry['used_count']=$split['movedUsed'];
+            $pdo->prepare('UPDATE trainer_inventory SET quantity=quantity-1,units_json=?,used_count=? WHERE id=? AND trainer_id=? AND EXISTS(SELECT 1 FROM trainers t WHERE t.id=trainer_inventory.trainer_id AND t.campaign_id=?)')
+                ->execute([pokelar_json_encode_nullable($split['remaining'] ?: null),$split['remainingUsed'],$inventory,$item['inventoryOwner'],$scope]);
+        }else{
+            $units = pokelar_json_decode_array($entry['units_json']);
+            if ($units) $unit = [array_shift($units)];
+            $pdo->prepare('UPDATE trainer_inventory SET quantity=quantity-1,units_json=? WHERE id=?')
+                ->execute([pokelar_json_encode_nullable($units ?: null),$inventory]);
+        }
     } elseif ($item['heldItemId'] !== null) {
         $query = $pdo->prepare('SELECT category,description,image_url FROM items i WHERE id=?'.($scope!==null?' AND '.pokelar_item_scope_sql('i','?'):''));
         $query->execute([$item['heldItemId'],...($scope!==null?[$scope]:[])]);
