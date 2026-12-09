@@ -145,6 +145,11 @@ INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,equipped_slot) VALU
             active=req('/locations/me')
             assert active['suspended'] and active['movementMode']=='locked'
             assert any(r['id']==waiting['requestId'] and r['status']=='cancelled' for r in active['requests'])
+            # D14 remains true even when the Master hides the player's room.
+            change({'type':'visibility','kind':'location','id':room,'viewerId':98001,'visibility':'hidden'})
+            obscured=req('/locations/me')
+            assert obscured['current'] is None and obscured['movementMode']=='locked' and obscured['suspended']
+            change({'type':'visibility','kind':'location','id':room,'viewerId':98001,'visibility':'identified'})
             assert req('/locations/me','co')['movementMode']=='free'
             req('/locations/actions',body={**move,'requestKey':'r03-http-battle-lock','expectedPositionRevision':active['current']['positionRevision']},status=409)
             req(path,'master',{'action':'end','endScene':False,'outcome':'HTTP fixture','requestId':'r03-http-end'})

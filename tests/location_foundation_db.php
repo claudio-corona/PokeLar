@@ -296,6 +296,45 @@ try{
     loc_check($player->projection(97001)['dto']['movementMode']==='request','closed scene resumes unchanged mode');
     loc_check($player->projection(97001)['dto']['current']['locationId']===$rid,'closed scene preserves physical room');
     echo "PASS R03 L7 equipped visited MAP, revocation, shared membership origin, canonical battle draft and scene guard\n";
+    // D15 adapter: synthetic canonical outcomes only, not a claim that the
+    // scoped Pokemon battle executor is enabled. Reuse existing positions.
+    $pdo->exec("INSERT INTO trainer_pokemon(id,campaign_id,name) VALUES (97011,'master','Wild D15')");
+    $pdo->exec("INSERT INTO trainers(id,campaign_id,trnr_code,name,trainer_type) VALUES (97011,'master','R03-D15','NPC D15','PNG')");
+    $change(['type'=>'place','kind'=>'pokemon','ids'=>[97011],'position'=>$dest,'pokemonMode'=>'stay']);
+    $change(['type'=>'place','kind'=>'trainer','ids'=>[97011],'position'=>$dest]);
+    $pos=static function(string $kind,int $id)use($pdo):array{
+        $column=$kind==='pokemon'?'pokemon_id':'trainer_id';
+        $q=$pdo->prepare("SELECT * FROM location_positions WHERE campaign_id='master' AND $column=?");$q->execute([$id]);return $q->fetch();
+    };
+    $wild=$pos('pokemon',97011);$npc=$pos('trainer',97011);
+    $change(['type'=>'visibility','kind'=>'position','id'=>(int)$wild['id'],'viewerId'=>97001,'visibility'=>'identified']);
+    $wild=$pos('pokemon',97011);
+    $rev=$liveBattle->master()['revision'];
+    $liveBattle->battleExit('pokemon',97011,'ko');
+    $liveBattle->battleExit('pokemon',97011,'remains');
+    loc_check($pos('pokemon',97011)===$wild&&$liveBattle->master()['revision']===$rev,'KO and remaining preserve location and revision');
+    $refuse(fn()=>$player->battleExit('pokemon',97011,'fled'),'MASTER_REQUIRED');
+    $refuse(fn()=>$liveBattle->battleExit('pokemon',97011,'recalled',97001),'BATTLE_OWNER_MISMATCH');
+    $refuse(fn()=>$liveBattle->battleExit('trainer',97002,'fled'),'NOT_FOUND');
+    $liveBattle->battleExit('pokemon',97011,'fled');
+    $liveBattle->battleExit('trainer',97011,'fled');
+    foreach([['pokemon',$wild],['trainer',$npc]] as [$kind,$original]){
+        $after=$pos($kind,97011);
+        loc_check($after['id']===$original['id']&&$after['public_key']===$original['public_key']&&$after['location_id']===null&&$after['map_id']===null&&$after['x']===null&&$after['y']===null&&$after['pokemon_mode']===null,'flee removes presence not identity');
+    }
+    loc_check((int)$pdo->query("SELECT identity_known FROM location_visibility WHERE position_id=".(int)$wild['id']." AND viewer_trainer_id=97001")->fetchColumn()===1,'flee retains recognition');
+    $rev=$liveBattle->master()['revision'];
+    $liveBattle->battleExit('pokemon',97011,'fled');
+    loc_check($liveBattle->master()['revision']===$rev,'flee replay no revision change');
+    $liveBattle->battleExit('pokemon',97003,'recalled',97001);
+    $recalled=$pos('pokemon',97003);
+    loc_check($recalled['pokemon_mode']==='ball'&&$recalled['location_id']===null,'canonical recall records ball');
+    $rev=$liveBattle->master()['revision'];
+    $liveBattle->battleExit('pokemon',97003,'recalled',97001);
+    loc_check($liveBattle->master()['revision']===$rev,'recall replay no revision change');
+    loc_check((int)$pdo->query("SELECT COUNT(*) FROM trainer_pokemon WHERE id IN (97003,97011)")->fetchColumn()===2,'Pokemon sheets preserved');
+    echo "PASS R03 D15 adapter recall, flee, KO, unchanged presence, identity, authorization and replay\\n";
+
     $pdo->rollBack();
 }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
 loc_check(loc_legacy($pdo)===$before,'Constraint tests rolled back all fixture writes');

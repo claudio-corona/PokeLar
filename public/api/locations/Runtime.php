@@ -192,6 +192,7 @@ final class Runtime {
         $out=['ok'=>true,'current'=>null,'movementMode'=>LocationRules::effectiveMode($runtime['default_movement_mode'],$own['movement_mode_override']??null),'location'=>null,'map'=>null,'presences'=>[],'pois'=>[],'links'=>[],'squad'=>[],'requests'=>[],'loot'=>[]];
         $out['requests']=array_map(static fn($r)=>['id'=>(int)$r['id'],'type'=>$r['action_type'],'status'=>$r['status']],$this->rows('SELECT id,action_type,status FROM location_action_requests WHERE campaign_id=? AND requester_trainer_id=? ORDER BY id DESC LIMIT 100',[$this->scope,$viewer]));
         foreach($this->rows('SELECT p.id,p.name,lp.pokemon_mode,lp.revision FROM trainer_pokemon p LEFT JOIN location_positions lp ON lp.pokemon_id=p.id AND lp.campaign_id=p.campaign_id WHERE p.campaign_id=? AND p.trainer_id=? AND p.is_reserve=0 ORDER BY p.id',[$this->scope,$viewer]) as $p)$out['squad'][]=['pokemonId'=>(int)$p['id'],'name'=>$p['name'],'mode'=>$p['pokemon_mode'],'positionRevision'=>$p['revision']===null?null:(int)$p['revision']];
+        try{$this->battleGuard('trainer',$viewer);}catch(ApiProblem $e){if($e->problem!=='SUBJECT_IN_BATTLE')throw $e;$out['movementMode']='locked';$out['suspended']=true;}
         if(!$own||$own['location_id']===null)return ['dto'=>$out,'plan'=>null];
         $l=$this->row('locations',(int)$own['location_id']);
         if(!$this->flag('location',$l,$viewer))return ['dto'=>$out,'plan'=>null];
@@ -242,7 +243,6 @@ final class Runtime {
             if($loot['item_id']!==null&&!\pokelar_cam_item_access($this->pdo,$this->ctx,$loot['item_id'],false,true))continue;
             $out['loot'][]=['id'=>(int)$loot['id'],'name'=>$loot['item_name'],'quantity'=>(int)$loot['quantity'],'poiId'=>$loot['poi_id']===null?null:(int)$loot['poi_id']];
         }
-        try{$this->battleGuard('trainer',$viewer);}catch(ApiProblem $e){if($e->problem!=='SUBJECT_IN_BATTLE')throw $e;$out['movementMode']='locked';$out['suspended']=true;}
         return ['dto'=>$out,'plan'=>$plan];
     }
     // D13: prepare existing sheets from physical presences; do not create an
@@ -334,13 +334,49 @@ final class Runtime {
         if($mapId!==null)throw new ApiProblem(404,'MAP_NOT_AVAILABLE');
         return ['equipped'=>true,'maps'=>$maps];
     }
-    /** Canonical capture already persisted by the battle service; record ball without physical coordinates. */
+    /** Canonical capture already persisted by the battle service. */
     public function captured(int $pokemon,int $owner):void{
-        if($this->ctx['role']!=='master'||!$this->ctx['write'])throw new ApiProblem(403,'MASTER_REQUIRED');
-        $r=$this->row('trainer_pokemon',$pokemon);if((int)$r['trainer_id']!==$owner)throw new ApiProblem(409,'CAPTURE_MISMATCH');
-        // Capture is an explicit canonical event, not an inferred starting
-        // location. Even an unplaced specimen now has a known ball state.
-        $this->put('pokemon',$pokemon,LocationRules::position([]),'ball');$this->bump();
+        $this->battleExit('pokemon',$pokemon,'captured',$owner);
+    }
+    /**
+     * D15 internal adapter, never a player or Master HTTP command. Caller must
+     * supply a resolved canonical outcome inside the CAM write transaction.
+     * Do not infer exits from active/inArena, HP, or an ended battle.
+     * Scoped Pokemon execution is still gated; only manual capture calls
+     * this in live runtime until the engine hooks are converted.
+     */
+    public function battleExit(string $kind,int $id,string $outcome,?int $owner=null):void{
+        if(($this->ctx['role']??null)!=='master'||!($this->ctx['write']??false))throw new ApiProblem(403,'MASTER_REQUIRED');
+        if(!in_array($kind,['trainer','pokemon'],true)||!in_array($outcome,['captured','recalled','fled','ko','remains'],true))
+            throw new \\InvalidArgumentException('INVALID_BATTLE_OUTCOME');
+        if($kind==='pokemon'){
+            $r=$this->row('trainer_pokemon',$id);
+            $actual=$r['trainer_id']===null?null:(int)$r['trainer_id'];
+            if($owner!==$actual||in_array($outcome,['captured','recalled'],true)&&$owner===null)
+                throw new ApiProblem(409,'BATTLE_OWNER_MISMATCH');
+        }else{
+            $r=$this->row('trainers',$id);
+            if($owner!==null||in_array($outcome,['captured','recalled'],true)||$r['is_archived'])
+                throw new ApiProblem(409,'INVALID_BATTLE_OUTCOME');
+        }
+        // D15: KO and still on the field are not movement events.
+        if(in_array($outcome,['ko','remains'],true))return;
+        $old=$this->existing($kind,$id);
+        $empty=LocationRules::position([]);
+        if(in_array($outcome,['captured','recalled'],true)){
+            if($old&&$this->position($old)===$empty&&$old['pokemon_mode']==='ball')return;
+            $this->put('pokemon',$id,$empty,'ball');$this->bump();return;
+        }
+        // D15 explicitly covers fleeing Pokemon and NPCs, not an automatic
+        // destination for a fleeing PG. Retain the identity and visibility row.
+        if($kind==='trainer'){
+            if($r['trainer_type']!=='PNG')throw new ApiProblem(409,'BATTLE_EXIT_REQUIRES_MASTER_POSITION');
+            if($this->one("SELECT lp.id FROM location_positions lp JOIN trainer_pokemon p ON p.id=lp.pokemon_id AND p.campaign_id=lp.campaign_id WHERE lp.campaign_id=? AND p.trainer_id=? AND lp.pokemon_mode='follow' LIMIT 1",[$this->scope,$id]))
+                throw new ApiProblem(409,'RESOLVE_FOLLOWERS_FIRST');
+        }
+        if(!$old||$this->position($old)===$empty&&$old['pokemon_mode']===null)return;
+        if($old['pokemon_mode']==='ball')throw new ApiProblem(409,'INVALID_BATTLE_OUTCOME');
+        $this->put($kind,$id,$empty,null);$this->bump();
     }
     private function player():int{
         if(($this->ctx['role']??null)!=='trainer'||!isset($this->ctx['trainerId']))throw new ApiProblem(403,'TRAINER_REQUIRED');
