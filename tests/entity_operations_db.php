@@ -54,5 +54,18 @@ try{
     check_op($status[0]['id']===$next['id']&&$status[0]['status']==='cancelled','battery zero cancels pending entity operation');
     check_op($status[1]['status']==='applied','battery preserves completed history');
     check_op(pokelar_inventory_reserved($pdo,$stock,0,'master')===0,'battery releases component');
+    // A canceled attempt cannot be applied even after recharge.
+    pokelar_device_apply($pdo,'master',[$tid],100);
+    try{pokelar_entity_operation($pdo,$master,['action'=>'resolve','id'=>$next['id'],'decision'=>'approve'],true);throw new RuntimeException('canceled attempt applied');}catch(DomainException $x){check_op($x->getCode()===409,'battery cancellation is terminal');}
+    check_op(pokelar_inventory_reserved($pdo,$stock,0,'master')===0,'recharge does not restart reservation');
+    $grant['requestKey']='r04-extra-attempt-002';pokelar_entity_operation($pdo,$master,$grant,true);
+    $request['requestKey']='r04-operation-fixture-03';
+    $third=pokelar_entity_operation($pdo,$actor,$request,true)['operation'];
+    $pdo->exec("UPDATE location_positions SET location_id=NULL,revision=revision+1 WHERE campaign_id='master' AND trainer_id=$tid");
+    try{pokelar_entity_operation($pdo,$master,['action'=>'resolve','id'=>$third['id'],'decision'=>'approve'],true);throw new RuntimeException('absent actor applied');}catch(\Pokelar\Locations\ApiProblem|DomainException){}
+    check_op(pokelar_inventory_reserved($pdo,$stock,0,'master')===2,'stale presence retains pending reservation until adjudicated');
+    pokelar_entity_operation($pdo,$master,['action'=>'resolve','id'=>$third['id'],'decision'=>'cancel'],true);
+    check_op(pokelar_inventory_reserved($pdo,$stock,0,'master')===0,'cancel stale attempt releases reservation');
+    echo "PASS R04.7 cancellation terminal after recharge, stale presence and explicit release\n";
     echo "PASS R04.3 canonical attempt, server roll, atomic consequences, replay and battery cancellation\n";
 }finally{$pdo->rollBack();}

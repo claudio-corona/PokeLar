@@ -125,9 +125,13 @@ function pokelar_entity_operation(PDO $pdo,array $ctx,array $b=[],bool $write=fa
         if(!is_string($type)||!is_string($key)||!preg_match('/^[A-Za-z0-9_-]{16,80}$/D',$key))throw new DomainException('Richiesta non valida.',400);
         $actor=pokelar_entity_op_actor($pdo,$scope,$tid,(string)$ctx['userId']);
         if($actor['revision']!==$ctx['revision'])throw new DomainException('Contesto modificato.',409);
-        $hash=hash('sha256',pokelar_entity_json([$id,$type,$pokemon,$stock,$b['terminalPurpose']??null,$b['answer']??null,$b['documentId']??null,$b['machineValues']??null,$b['circuitOverrides']??null,$b['roll']??null]));
+        $fingerprint=[$id,$type,$pokemon,$stock,$b['terminalPurpose']??null,$b['answer']??null,$b['documentId']??null,$b['machineValues']??null,$b['circuitOverrides']??null];
+        if(isset($b['roll']))$fingerprint[]=$b['roll'];
+        $hash=hash('sha256',pokelar_entity_json($fingerprint));
+        // Accept exact receipts from both previous fingerprint formats.
+        $compatibleHashes=[$hash];if(!isset($b['roll']))$compatibleHashes[]=hash('sha256',pokelar_entity_json([...$fingerprint,null]));
         $old=pokelar_entity_op_query($pdo,'SELECT * FROM entity_operations WHERE campaign_id=? AND trainer_id=? AND request_key=? FOR UPDATE',[$scope,$tid,$key])[0]??null;
-        if($old){if($old['payload_hash']!==$hash||(string)$old['requester_user_id']!==(string)$ctx['userId']||$old['context_revision']!==$actor['revision'])throw new DomainException('Richiesta già utilizzata.',409);return pokelar_puzzle_response($pdo,$actor,$old);}
+        if($old){if(!in_array($old['payload_hash'],$compatibleHashes,true)||(string)$old['requester_user_id']!==(string)$ctx['userId']||$old['context_revision']!==$actor['revision'])throw new DomainException('Richiesta già utilizzata.',409);return pokelar_puzzle_response($pdo,$actor,$old);}
         $e=pokelar_entity_row($pdo,$scope,'entity_instances',$id);
         if($e['poi_id']===null)throw new DomainException('Entità non disponibile.',404);
         $a=array_column(pokelar_entity_interactions($e),null,'type')[$type]??null;
@@ -144,7 +148,7 @@ function pokelar_entity_operation(PDO $pdo,array $ctx,array $b=[],bool $write=fa
             $oldConfig=json_decode($pending['config_json'],true,512,JSON_THROW_ON_ERROR);
             // Reopen only the same authorized puzzle attempt, never a second
             // roll, stock reservation or attempt counter.
-            if(isset($oldConfig['puzzleRun'])&&$pending['payload_hash']===$hash&&
+            if(isset($oldConfig['puzzleRun'])&&in_array($pending['payload_hash'],$compatibleHashes,true)&&
                 (string)$pending['requester_user_id']===(string)$ctx['userId']&&$pending['context_revision']===$actor['revision'])
                 return pokelar_puzzle_response($pdo,$actor,$pending);
             throw new DomainException('Tentativo già aperto.',409);
@@ -234,6 +238,6 @@ function pokelar_entity_operation(PDO $pdo,array $ctx,array $b=[],bool $write=fa
     }else $status=$b['decision']==='reject'?'rejected':'cancelled';
     $pdo->prepare('UPDATE entity_operations SET status=?,open_key=NULL,decision_hash=?,decision_json=? WHERE campaign_id=? AND id=?')->execute([$status,$hash,pokelar_entity_json($decision),$scope,$id]);
     $pdo->prepare('UPDATE location_runtime SET revision=revision+1 WHERE campaign_id=?')->execute([$scope]);
-    pokelar_cam_admin_audit($pdo,(string)$ctx['userId'],$scope,'entity.resolve','entity_operation',(string)$id,['status'=>$status]);
+    pokelar_cam_admin_audit($pdo,(string)$ctx['userId'],$scope,'entity.resolve','entity_operation',(string)$id,['status'=>$status,'decision'=>$b['decision'],'outcome'=>$outcome,'targets'=>array_column($effects,'entityId'),'consume'=>$consume,'install'=>$install]);
     $r['status']=$status;return ['ok'=>true,'operation'=>pokelar_entity_op_public($r)];
 }

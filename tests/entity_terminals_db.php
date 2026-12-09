@@ -132,4 +132,21 @@ try{
     check_terminal(pokelar_entity_module_response($pdo,'master',$tid,'SCAN',$result,'success')['title']==='Fixture tier 5','highest authorized tier beyond four');
     check_terminal(!isset(pokelar_entity_module_response($pdo,'master',$tid,'SCAN',['outcome'=>'failure','successes'=>6],'failure')['tier']),'failed roll no tier disclosure');
     echo "PASS R04.6 real NERO slot, physical roll, ACL and highest allowed response tier\n";
+    $puzzleStart=['action'=>'start','entityId'=>$puzzle,'type'=>'ACCESS','requestKey'=>'r04-director-fixture-01'];
+    $run=pokelar_entity_operation($pdo,$actor,$puzzleStart,true);$attemptId=$run['operation']['id'];$deadline=$run['challenge']['deadline'];
+    $timer=['action'=>'puzzle_direct','id'=>$attemptId,'command'=>'time','value'=>60,'requestKey'=>'r04-director-time-0001'];
+    pokelar_entity_operation($pdo,$master,$timer,true);
+    check_terminal(pokelar_entity_operation($pdo,$master,$timer,true)['duplicate']===true,'director timer replay');
+    $now=pokelar_entity_operation($pdo,$actor,['action'=>'puzzle_poll','id'=>$attemptId],true)['challenge'];
+    check_terminal($now['deadline']===$deadline+60,'timer extends once');
+    $reset=['action'=>'puzzle_direct','id'=>$attemptId,'command'=>'reset','requestKey'=>'r04-director-reset-001'];
+    pokelar_entity_operation($pdo,$master,$reset,true);
+    $again=pokelar_entity_operation($pdo,$actor,['action'=>'puzzle_poll','id'=>$attemptId],true)['challenge'];
+    check_terminal($again['generation']>$now['generation']&&$again['version']>$now['version'],'reset invalidates old challenge');
+    $force=['action'=>'puzzle_direct','id'=>$attemptId,'command'=>'force_failure','requestKey'=>'r04-director-fail-0001'];
+    pokelar_entity_operation($pdo,$master,$force,true);
+    $final=pokelar_entity_operation($pdo,$actor,['action'=>'puzzle_poll','id'=>$attemptId],true);
+    check_terminal($final['challenge']===null&&$final['status']==='pending'&&$final['result']['outcome']==='failure','forced outcome not automatic effect');
+    pokelar_entity_operation($pdo,$master,['action'=>'resolve','id'=>$attemptId,'decision'=>'reject'],true);
+    echo "PASS R04.7 timer, reset, forced outcome and explicit Master refusal\n";
 }finally{$pdo->rollBack();}

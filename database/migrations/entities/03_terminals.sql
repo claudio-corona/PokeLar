@@ -35,8 +35,6 @@ CREATE TABLE IF NOT EXISTS entity_machine_installed (
  CONSTRAINT ck_entity_machine_item CHECK(JSON_VALID(item_json))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- CAMERA provenance, not another photo archive: existing archive document
--- is the ACL root, reference immutable uploaded media rather than copy bytes.
 CREATE TABLE IF NOT EXISTS archive_camera_captures (
  document_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
  campaign_id VARCHAR(32) NOT NULL,
