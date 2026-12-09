@@ -28,8 +28,9 @@ function pokelar_battle_maneuver_guard(PDO $pdo, array $state, array $member,?st
     return null;
 }
 
-function pokelar_battle_maneuver_input(PDO $pdo, int $battleId, array &$state, array $source, array $card, string $kind, array $targets, array $body): array
+function pokelar_battle_maneuver_input(PDO $pdo, int $battleId, array &$state, array $source, array $card, string $kind, array $targets, array $body,?string $scope=null): array
 {
+    if($scope!==null&&($kind!=='flee'||!$pdo->inTransaction()))pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
     $key = $source['key'];
     $reaction = in_array($kind,['cover-an-ally','help-another'],true);
     $hour = $kind==='stabilize-an-ally' ? pokelar_battle_campaign_hour($pdo) : null;
@@ -46,7 +47,7 @@ function pokelar_battle_maneuver_input(PDO $pdo, int $battleId, array &$state, a
     if ($kind==='ambush' && array_filter($state['participants'],static fn(array $p): bool => isset($p['initiative']))) {
         throw new DomainException('Dichiara Imboscata prima dell’iniziativa.');
     }
-    if ($kind==='flee' && ($block=pokelar_battle_cannot_switch($pdo,$state,$source))) throw new DomainException($block.' impedisce la fuga.');
+    if ($kind==='flee' && ($block=pokelar_battle_cannot_switch($pdo,$state,$source,$scope))) throw new DomainException($block.' impedisce la fuga.');
     if ($kind==='cover-an-ally' && !empty($source['pokemonId']) && ($card['loyalty'] ?? 0)<=2) throw new DomainException('Lealtà insufficiente per proteggere un alleato.');
     if (!in_array($kind,['flee','help-another'],true)) {
         $target = $state['participants'][$targets[0] ?? ''] ?? [];
@@ -73,7 +74,7 @@ function pokelar_battle_maneuver_input(PDO $pdo, int $battleId, array &$state, a
             isset($parent['responsesByTarget'][$ally]) || pokelar_battle_pending_responses($state,$parentId,$ally) ||
             ($state['participants'][$parent['key']]['team'] ?? null)===$source['team'])) throw new DomainException('L’attacco non può essere deviato.');
     }
-    if ($kind!=='ambush') pokelar_battle_check_move_usage($pdo,$battleId,$state,$key,$kind,null,$reaction ? $parentId : null,$targets);
+    if ($kind!=='ambush') pokelar_battle_check_move_usage($pdo,$battleId,$state,$key,$kind,null,$reaction ? $parentId : null,$targets,$scope);
     $formula = match($kind) {
         'ambush'=>'Destrezza + Furtività','cover-an-ally'=>'Volontà','grapple'=>'Forza + Atletica/Lotta',
         'help-another'=>$parent['move']['accuracyFormula'] ?? $parent['deferredSkill']['formula'],'stabilize-an-ally'=>'Acume + Medicina','flee'=>'Destrezza + Atletica',
@@ -87,16 +88,18 @@ function pokelar_battle_maneuver_input(PDO $pdo, int $battleId, array &$state, a
         unset($state['combatEffects'][$key]['runAwayDice']);
     }
     $input = array_replace($input,['pool'=>min(100,$pool),'automatic'=>0,'formula'=>$formula,
-        'difficulty'=>in_array($kind,['ambush','help-another'],true) ? 1 : pokelar_battle_accuracy_minimum($pdo,$battleId,$state,$key)]);
+        'difficulty'=>in_array($kind,['ambush','help-another'],true) ? 1 : pokelar_battle_accuracy_minimum($pdo,$battleId,$state,$key,$scope)]);
     if ($kind==='help-another' && ($input['mode'] ?? '')==='successes') throw new DomainException('Indica le facce dei dadi per Aiutare un alleato.');
     $roll = $kind==='help-another' ? pokelar_battle_roll($input) : pokelar_battle_combat_roll($input,$state,$source,$card);
+    if($scope!==null&&$roll['successes']>$roll['pool'])throw new DomainException('Successi superiori ai dadi disponibili.',400);
     return ['roll'=>$roll,'maneuverParent'=>$reaction ? $parentId : null,'maneuverHour'=>$hour]+($reaction ?
         ['reactionTo'=>$parentId,'reactionRoot'=>pokelar_battle_reaction_root($state,$parentId),'reactionRule'=>['timing'=>'early','number'=>1]] : []);
 }
 
-function pokelar_battle_maneuver_resolve(PDO $pdo, array &$state, array $source, array $pending, array $body, array $entry): array
+function pokelar_battle_maneuver_resolve(PDO $pdo, array &$state, array $source, array $pending, array $body, array $entry,?string $scope=null): array
 {
     $kind = $pending['kind'];
+    if($scope!==null&&($kind!=='flee'||!$pdo->inTransaction()))pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
     $key = $source['key'];
     $targetKey = $pending['targets'][0] ?? '';
     $target = $state['participants'][$targetKey] ?? [];
@@ -117,7 +120,7 @@ function pokelar_battle_maneuver_resolve(PDO $pdo, array &$state, array $source,
     if ($passed && in_array($kind,['ambush','grapple','flee'],true)) {
         $opponents = $kind==='flee' ? array_filter($state['participants'],static fn(array $p): bool => !empty($p['active']) && $p['team']!==$source['team']) : [$targetKey=>$target];
         foreach ($opponents as $opponentKey=>$opponent) {
-            $card = pokelar_battle_maneuver_card($pdo,$state,$opponent);
+            $card = pokelar_battle_maneuver_card($pdo,$state,$opponent,$scope);
             if (($card['hpCurrent'] ?? 0)<=0) continue;
             $opposition = $body['opposition'][$opponentKey] ?? null;
             if ($opposition==='pass' && $kind==='flee') continue;
@@ -130,6 +133,7 @@ function pokelar_battle_maneuver_resolve(PDO $pdo, array &$state, array $source,
             };
             $roll = pokelar_battle_combat_roll(array_replace($opposition,['pool'=>pokelar_battle_formula_pool($formula,$card) ?? 0,
                 'formula'=>$formula,'difficulty'=>1,'automatic'=>0,'ignorePain'=>false]),$state,$opponent,$card);
+            if($scope!==null&&$roll['successes']>$roll['pool'])throw new DomainException('Successi superiori ai dadi disponibili.',400);
             $entry['details']['opposition'][$opponentKey]=$roll;
             if ($successes<=pokelar_battle_effective_successes($roll)) $passed=false;
         }
@@ -157,7 +161,7 @@ function pokelar_battle_maneuver_resolve(PDO $pdo, array &$state, array $source,
         $state['ambush']=['source'=>$key,'target'=>$targetKey];
     }
     if ($passed && $kind==='flee') {
-        if ($block=pokelar_battle_cannot_switch($pdo,$state,$source)) throw new DomainException($block.' impedisce la fuga.');
+        if ($block=pokelar_battle_cannot_switch($pdo,$state,$source,$scope)) throw new DomainException($block.' impedisce la fuga.');
         if (empty($source['pokemonId'])) {
             // Approved campaign policy: the trainer recalls the whole deployed
             // roster in one successful flight, without lineup charges or extra rolls.
@@ -165,7 +169,7 @@ function pokelar_battle_maneuver_resolve(PDO $pdo, array &$state, array $source,
             foreach ($state['participants'] as $member) {
                 if (!empty($member['active']) && !empty($member['pokemonId']) && !empty($source['trainerId']) &&
                     $member['trainerId']===$source['trainerId']) {
-                    if ($block=pokelar_battle_cannot_switch($pdo,$state,$member))
+                    if ($block=pokelar_battle_cannot_switch($pdo,$state,$member,$scope))
                         throw new DomainException($member['name'].' · '.$block.' impedisce il richiamo.');
                     $leaving[]=$member['key'];
                 }
@@ -182,7 +186,7 @@ function pokelar_battle_maneuver_resolve(PDO $pdo, array &$state, array $source,
             $teams=[];
             foreach ($state['participants'] as $member) {
                 if (pokelar_battle_has_ordinary_turn($member) &&
-                    (pokelar_battle_vitals($pdo,$member,false,$state)['hpCurrent'] ?? 0)>0) $teams[$member['team']]=true;
+                    (pokelar_battle_vitals($pdo,$member,false,$state,$scope)['hpCurrent'] ?? 0)>0) $teams[$member['team']]=true;
             }
             if (count($teams)<2) $entry['details']['fleeEnd']=true;
         } else {

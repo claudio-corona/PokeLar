@@ -60,6 +60,16 @@ function pokelar_cam_battle_has_pokemon(array $state):bool{
     foreach($state['participants']??[] as $m)if(($m['kind']??null)==='pokemon')return true;
     return false;
 }
+function pokelar_cam_battle_flee_guard(array $state,string $id,array $p):void{
+    $member=$state['participants'][$p['key']??'']??[];
+    $roll=$p['roll']??null;
+    if(($p['id']??null)!==$id||($p['kind']??null)!=='flee'||count($state['pending'])!==1||
+        array_diff(array_keys($p),['id','key','trainerId','kind','label','targets','roll','maneuver','maneuverParent','maneuverHour','closeoutEncore'])||
+        ($p['targets']??null)!==[]||($p['maneuver']??null)!==true||!empty($p['maneuverParent'])||!empty($p['maneuverHour'])||!empty($p['closeoutEncore'])||
+        empty($member['active'])||(int)($member['trainerId']??0)!==($p['trainerId']??null)||!is_array($roll)||
+        !is_int($roll['pool']??null)||!is_int($roll['successes']??null)||$roll['successes']<0||$roll['successes']>$roll['pool']||!is_bool($roll['passed']??null))
+        pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
+}
 function pokelar_cam_battle_pokemon_state_guard(PDO $pdo,array $row,string $scope,array $state):void{
     if($row['status']!=='draft'&&($state['_camLifecycle']??null)!==2)
         pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
@@ -99,7 +109,7 @@ function pokelar_cam_battle_pokemon_state_guard(PDO $pdo,array $row,string $scop
     $scalar=['round','activeKey','allowNormal','location','description','notes','outcome','registerDex','official','sceneBattleId','sceneEnded','turnSequence','_camLifecycle','locationOriginId','airLock','terrainSuppressed'];
     $memberMaps=['will','conditions','combatEffects','statEffects','healing','lastMove','flinchRound','obedience'];
     $idMaps=['firstPokemonRound','closeout'];
-    $safeArrays=['participants','environment','moduleRules','locationContext','abilitySelections','pending','closeoutFaints','lineupChanges',...$memberMaps,...$idMaps];
+    $safeArrays=['participants','environment','moduleRules','locationContext','abilitySelections','pending','closeoutFaints','lineupChanges','maneuverUses',...$memberMaps,...$idMaps];
     $emptyTree=function($v)use(&$emptyTree):bool{if(is_array($v)){foreach($v as $x)if(!$emptyTree($x))return false;return true;}return $v===null;};
     foreach($state as $k=>$v){
         if(in_array($k,$scalar,true)){if($v!==null&&!is_scalar($v))pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');continue;}
@@ -132,7 +142,14 @@ function pokelar_cam_battle_pokemon_state_guard(PDO $pdo,array $row,string $scop
             pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
     foreach($state['lineupChanges']??[] as $owner=>$changes)
         if(!isset($owners[$owner])||!is_int($changes)||$changes<0) pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
+    foreach($state['maneuverUses']??[] as $key=>$uses)
+        if(!in_array($key,$keys,true)||!is_array($uses)||array_diff(array_keys($uses),['flee'])||!is_int($uses['flee']??null)||$uses['flee']<1||$uses['flee']>$state['round'])
+            pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
     foreach($state['pending']??[] as $id=>$p){
+        if(($p['kind']??null)==='flee'){
+            if(!is_string($id)||!is_array($p))pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
+            pokelar_cam_battle_flee_guard($state,$id,$p);continue;
+        }
         if(in_array($p['kind']??null,['deploy','withdraw','switch'],true)){
             if(!is_string($id)||($p['id']??null)!==$id||count($state['pending'])!==1||
                 array_diff(array_keys($p),['id','key','trainerId','kind','label','note','targets','recallKey','deployPokemonId','lineupOperations','actionCharges','actionKey'])||

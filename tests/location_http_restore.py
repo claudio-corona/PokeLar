@@ -311,6 +311,43 @@ INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,equipped_slot) VALU
             req(combat_path,'master',{'action':'close_scene','requestId':'cam-combat-close'})
             assert req(combat_path,'master')['battle']['status']=='ended'
             assert sql("SELECT hp_current FROM trainer_pokemon WHERE id=98007")=='7'
+            # RES-01: trainer escape, failure/cancellation, Master confirmation,
+            # simultaneous recall of two deployed Pokemon and idempotent physical exit.
+            change({'type':'place','kind':'pokemon','ids':[98008],'pokemonMode':'follow','position':{'locationId':room,'mapId':mid,'x':.3,'y':.5}})
+            flee_id=req('/battle','master',{'name':'HTTP collective escape'},status=201)['id']
+            fp='/battle/'+str(flee_id)
+            for pid,team in ((98005,'A'),(98008,'A'),(98006,'B')):
+                req(fp,'master',{'action':'add','kind':'pokemon','sourceId':pid,'team':team,'requestId':'cam-flee-add-'+str(pid)})
+                req(fp,'master',{'action':'select_ability','pokemonId':pid,'abilityId':pid,'requestId':'cam-flee-ability-'+str(pid)})
+            req(fp,'master',{'action':'add','kind':'trainer','sourceId':98001,'team':'A','requestId':'cam-flee-add-trainer'})
+            fr=req(fp,'master')['battle']['state']['participants']
+            ft=next(p['key'] for p in fr if p['kind']=='trainer')
+            fe=next(p['key'] for p in fr if p['pokemonId']==98006)
+            for p in fr:
+                if p['pokemonId'] is not None:
+                    req(fp,'master',{'action':'participant','key':p['key'],'initiative':10 if p['pokemonId']==98005 else 1,'requestId':'cam-flee-init-'+str(p['pokemonId'])})
+            req(fp,'master',{'action':'start','requestId':'cam-flee-start'})
+            attempt={'action':'submit','key':ft,'kind':'flee','targets':[],'roll':{'mode':'successes','successes':1},'requestId':'cam-flee-cancel-attempt'}
+            req(fp,'co',attempt,status=403)
+            req(fp,'pg',attempt)
+            req(fp,'master',{'action':'resolve','pendingId':attempt['requestId'],'decision':'cancel','requestId':'cam-flee-cancel-result'})
+            assert modes()[98005]=='follow' and modes()[98008]=='follow'
+            failed={**attempt,'roll':{'mode':'successes','successes':0},'requestId':'cam-flee-fail-attempt'}
+            req(fp,'pg',failed)
+            req(fp,'master',{'action':'resolve','pendingId':failed['requestId'],'decision':'confirm','requestId':'cam-flee-fail-result'})
+            assert modes()[98005]=='follow' and modes()[98008]=='follow'
+            req(fp,'master',{'action':'next','requestId':'cam-flee-new-round'})
+            succeed={**attempt,'requestId':'cam-flee-success-attempt'}
+            req(fp,'pg',succeed)
+            assert modes()[98005]=='follow' and modes()[98008]=='follow'
+            done={'action':'resolve','pendingId':succeed['requestId'],'decision':'confirm','opposition':{fe:'pass'},'requestId':'cam-flee-success-result'}
+            req(fp,'pg',done,status=403)
+            req(fp,'master',done)
+            assert modes()[98005]=='ball' and modes()[98008]=='ball'
+            assert req(fp,'master')['battle']['status']=='ended'
+            assert req(fp,'master',done).get('duplicate')
+            assert sql("SELECT hp_current FROM trainer_pokemon WHERE id=98007")=='7'
+            print('PASS CAM HTTP collective escape and location recall',flush=True)
             print('PASS CAM HTTP Pokemon lifecycle, PG action, Master rolls and resolution, duplicate and foreign-root guards',flush=True)
             fixture={'room':room,'map':mid,'request':rid}
         room,mid,rid=(fixture[k] for k in ('room','map','request'))
