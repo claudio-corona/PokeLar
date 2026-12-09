@@ -220,6 +220,7 @@ final class Runtime {
             if(!$p||$p['x']===null||!$plan)return false;$visible=$plan['coverage']==='full';
             foreach($plan['areas'] as $a)if(Geometry::contains($a['polygon'],['x'=>$p['x'],'y'=>$p['y']])){if(!$a['visible'])return false;$visible=true;}return $visible;
         };
+        if($out['current']['x']!==null&&!$allowedPoint($out['current'])){$out['current']['x']=null;$out['current']['y']=null;}
         foreach($this->rows('SELECT * FROM location_positions WHERE campaign_id=? AND location_id=? AND (map_id <=> ?) ORDER BY id',[$this->scope,$l['id'],$mapId]) as $p){
             if((int)$p['trainer_id']===$viewer||$p['pokemon_mode']==='ball')continue;
             $pos=$this->position($p);

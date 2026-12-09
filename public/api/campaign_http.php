@@ -72,7 +72,14 @@ function pokelar_cam_http_media(PDO $pdo,array $ctx,int $id):?array{
     $q->execute([$r['storage_path']]);$aliases=$q->fetchAll(PDO::FETCH_ASSOC);
     foreach($aliases as $a)if($a['campaign_id']!==$ctx['campaignId']||$a['scope_kind']!=='campaign'||!in_array($a['asset_type'],['location_image','general'],true))return null;
     $ids=array_map('intval',array_column($aliases,'id'));
-    if($ctx['role']!=='master'&&pokelar_r03_reserved_location_asset($pdo,$ids,$r['storage_path']))return null;
+    if($ctx['role']!=='master'){
+        if(pokelar_r03_reserved_location_asset($pdo,$ids,$r['storage_path']))return null;
+        if(pokelar_table_exists($pdo,'location_runtime')){
+            $ready=$pdo->prepare('SELECT 1 FROM location_runtime WHERE campaign_id=?');$ready->execute([$ctx['campaignId']]);
+            // Legacy CAMERA/RADAR cannot bypass the pending L3/L7 policy.
+            if($ready->fetchColumn()!==false)return null;
+        }
+    }
     $q=$pdo->prepare('SELECT 1 FROM archive_documents WHERE BINARY storage_path=? LIMIT 1');
     $q->execute([$r['storage_path']]);if($q->fetchColumn()!==false)return null;
     $refs=[];
