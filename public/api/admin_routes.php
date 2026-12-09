@@ -258,7 +258,7 @@ function pokelar_admin_fetch_single_pokemon(PDO $pdo, int $tpId, array $battleFo
         if($pr['held_item_id']!==null&&!pokelar_cam_item_access($pdo,['campaignId'=>$scope],$pr['held_item_id'])){
             $pr['held_item_id']=$pr['held_item_name']=$pr['held_inventory_id']=null;
         }
-        if($pr['held_inventory_id']!==null&&!pokelar_cam_inventory_exists($pdo,['campaignId'=>$scope],$pr['held_inventory_id'],$pr['trainer_id'])){
+        if($pr['held_inventory_id']!==null&&($pr['trainer_id']===null||!pokelar_cam_inventory_exists($pdo,['campaignId'=>$scope],$pr['held_inventory_id'],(string)$pr['trainer_id']))){
             $pr['held_item_id']=$pr['held_item_name']=$pr['held_inventory_id']=null;
         }
     }
