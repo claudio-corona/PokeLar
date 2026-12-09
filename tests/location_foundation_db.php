@@ -512,6 +512,7 @@ try{
     echo "PASS R03 scoped round poison, regeneration, ice break and physical presence\n";
     // Scoped recovery and automatic round modifiers, using existing rolls.
     $lineup['activeKey']=$key;
+    $pdo->prepare('UPDATE trainer_pokemon SET stats_json=? WHERE id=97012')->execute([json_encode(['ins'=>4])]);
     $lineup['abilitySelections'][97012]=['ability'=>['nameEn'=>'Early Bird']];
     pokelar_battle_edit_condition($pdo,$lineup,$lineup['participants'][$key],['condition'=>'sleep'],'Master',null,false,'master');
     $lineup['conditions'][$key]['sleep']['successes']=1;
@@ -562,7 +563,22 @@ try{
     $capture['roll']['passed']=true;
     $lineup['pending'][$capture['id']]=$capture;$persist();
     $denyCandidate(function()use($pdo,&$lineup,$capture){pokelar_battle_capture($pdo,97011,97001,true,0,0,97012,'master');});
-    $denyCandidate(function()use($pdo,&$lineup,$capture,$bid){pokelar_battle_resolve_capture($pdo,$lineup,$capture,[],'r03-test-b',$bid);});
+    try{
+        pokelar_battle_resolve_capture($pdo,$lineup,$capture,[],'r03-test-b',$bid);
+        throw new RuntimeException('Foreign capture accepted');
+    }catch(PokelarCamDenied $e){loc_check($e->httpStatus===404,'Foreign capture denied');}
+    $forged=$lineup;
+    $forged['participants']['capture-wild']['sourceId']=$forged['participants']['capture-wild']['pokemonId']=97011;
+    $forged['participants']['capture-wild']['active']=false;
+    $denyCandidate(function()use($pdo,&$forged,$capture,$bid){pokelar_battle_resolve_capture($pdo,$forged,$capture,[],'master',$bid);});
+    loc_check((int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$inv")->fetchColumn()===3,'rejected capture does not consume ball');
+    // Failed but recoverable seal. Keep the fixture rank and HP explicit.
+    $pdo->exec("UPDATE trainer_pokemon SET rank_label='Starter',hp_current=100 WHERE id=97011");
+    $failedSeal=pokelar_battle_resolve_capture($pdo,$lineup,$capture,['captureDifficulty'=>3,'captureRoll'=>['mode'=>'successes','successes'=>2]],'master',$bid);
+    loc_check(empty($failedSeal['captured'])&&count($lineup['recoverableBalls']??[])===1,'failed seal queues recoverable ball');
+    pokelar_battle_restore_balls($pdo,$lineup,'recoverableBalls','master');
+    pokelar_battle_restore_balls($pdo,$lineup,'recoverableBalls','master');
+    loc_check((int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$inv")->fetchColumn()===3,'recovery restores one ball once');
     $caught=pokelar_battle_resolve_capture($pdo,$lineup,$capture,['reserve'=>true,'captureDifficulty'=>1,'captureRoll'=>['mode'=>'successes','successes'=>4]],'master',$bid);
     loc_check(!empty($caught['captured'])&&$lineup['participants']['capture-wild']['trainerId']===97001&&!$lineup['participants']['capture-wild']['active'],'scoped capture reconciles historical roster');
     loc_check((int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$inv")->fetchColumn()===2,'capture consumes one ball');

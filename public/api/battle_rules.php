@@ -221,6 +221,14 @@ function pokelar_battle_resolve_capture(PDO $pdo, array &$state, array $pending,
             ($pending['quantity']??null)!==1)
             pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
         pokelar_cam_battle_roster_guard($pdo,$scope,$state,$battleId);
+        // Bind the persisted pending keys to their original identities.
+        foreach([$pending['key']??null,$pending['targets'][0]] as $key){
+            if(!is_string($key)||!isset($saved['participants'][$key],$state['participants'][$key]))
+                pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
+            foreach(['key','sourceId','kind','pokemonId','trainerId','active'] as $field)
+                if(($saved['participants'][$key][$field]??null)!==($state['participants'][$key][$field]??null))
+                    throw new DomainException('Partecipante della cattura cambiato.',409);
+        }
         $source=$state['participants'][$pending['key']??'']??[];
         if(($source['kind']??null)!=='trainer'||empty($source['active'])||
             ($source['trainerId']??null)!==$pending['trainerId'])

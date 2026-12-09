@@ -1022,8 +1022,8 @@ function pokelar_battle_finish_encounter(PDO $pdo,array &$state,int $id,array $b
     $state['outcome'] = pokelar_battle_text($body['outcome'] ?? '',1000);
     $state['sceneEnded'] = ($body['endScene'] ?? true) === true;
     if ($state['sceneEnded']) {
-        pokelar_battle_restore_balls($pdo,$state);
-        pokelar_battle_restore_balls($pdo,$state,'roundBalls');
+        pokelar_battle_restore_balls($pdo,$state,'recoverableBalls',$scope);
+        pokelar_battle_restore_balls($pdo,$state,'roundBalls',$scope);
         $exhausted = [...$exhausted,...pokelar_battle_end_scene_will($pdo,$state,$scope)];
         pokelar_battle_release_commander($pdo,$state,$id);
     }
@@ -1316,7 +1316,7 @@ function pokelar_battle_execute_command(PDO $pdo,array &$row,array &$state,array
                 break;
             case 'close_scene':
                 if ($status !== 'ended' || ($state['sceneEnded'] ?? true)) throw new DomainException('La scena è già conclusa o la lotta è ancora in corso.');
-                pokelar_battle_restore_balls($pdo,$state);
+                pokelar_battle_restore_balls($pdo,$state,'recoverableBalls',$scope);
                 $exhausted = pokelar_battle_end_scene_will($pdo,$state,$scope);
                 pokelar_battle_release_commander($pdo,$state,$id);
                 pokelar_battle_snapshot_final($pdo,$state);
@@ -1385,7 +1385,7 @@ function pokelar_battle_execute_command(PDO $pdo,array &$row,array &$state,array
                 if ($status !== 'active' || $state['pending']) throw new DomainException('Risolvi le azioni pendenti prima di avanzare.');
                 $entry['details']['roundEffects'] = [...pokelar_battle_end_round_effects($pdo,$state,null,$scope),...pokelar_item_held_round($pdo,$state),
                     ...pokelar_battle_closeout_round($pdo,$state,$scope)];
-                pokelar_battle_restore_balls($pdo,$state,'roundBalls');
+                pokelar_battle_restore_balls($pdo,$state,'roundBalls',$scope);
                 $entry['details']['effectMessages'] = [...pokelar_battle_liquid_ooze_round($pdo,$state),
                     ...pokelar_battle_form_round($pdo,$state),...pokelar_battle_round_stat_abilities($pdo,$state,$scope)];
                 foreach ($state['effects'] as $effectKey=>&$effect) {
