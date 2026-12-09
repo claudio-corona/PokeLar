@@ -208,7 +208,7 @@ function pokelar_battle_accuracy_minimum(PDO $pdo, int $battleId, array $state, 
     return ($counts[$key] ?? 0) + 1;
 }
 
-function pokelar_battle_check_move_usage(PDO $pdo, int $battleId, array $state, string $key, string $kind, ?array $move, ?string $reactionTo = null, array $targets = []): void
+function pokelar_battle_check_move_usage(PDO $pdo, int $battleId, array $state, string $key, string $kind, ?array $move, ?string $reactionTo = null, array $targets = [],?string $scope=null): void
 {
     $turn = (int) ($state['turnSequence'] ?? 0);
     if ($kind === 'item' && pokelar_battle_recharge_due($state,$state['participants'][$key] ?? []) > 0) {
@@ -237,7 +237,7 @@ function pokelar_battle_check_move_usage(PDO $pdo, int $battleId, array $state, 
     $successive = $kind === 'move' && $reactionTo === null && $maxRepeats > 1;
     $moveId = $move['id'] ?? null;
     $used = [];
-    foreach (pokelar_battle_round_events($pdo,$battleId,$state) as $event) {
+    foreach (pokelar_battle_round_events($pdo,$battleId,$state,$scope) as $event) {
         if (pokelar_battle_charged($event,$key) && !empty($event['countsAction']) && ($event['decision'] ?? '') !== 'cancel') {
             $used[] = $event;
         }
@@ -252,7 +252,7 @@ function pokelar_battle_check_move_usage(PDO $pdo, int $battleId, array $state, 
     $usedEvades = 0;
     $evadeLimit = 1;
     if ($kind === 'evade' && !empty($state['participants'][$key]['pokemonId'])) {
-        $pokemon = pokelar_battle_card($pdo,$state,$state['participants'][$key]['pokemonId']) ?? [];
+        $pokemon = pokelar_battle_card($pdo,$state,$state['participants'][$key]['pokemonId'],$scope) ?? [];
         $weather = pokelar_battle_weather($state);
         if (!empty($state['closeout'][$pokemon['dbId'] ?? 0]['extraDodges'])) $evadeLimit=5;
         if (($weather === 'tempesta-di-sabbia' && pokelar_battle_has_ability($pokemon,'sand-veil','sabbiavelo')) ||
@@ -282,7 +282,7 @@ function pokelar_battle_check_move_usage(PDO $pdo, int $battleId, array $state, 
         (!$successive || ($latestMove['actionKind'] ?? '') !== 'move' || ($latestMove['actionMoveId'] ?? null) !== $moveId)) {
         throw new DomainException('Il Pokémon ha già agito in questo turno.');
     }
-    if (pokelar_battle_accuracy_minimum($pdo,$battleId,$state,$key) > 5) {
+    if (pokelar_battle_accuracy_minimum($pdo,$battleId,$state,$key,$scope) > 5) {
         throw new DomainException('Il combattente ha esaurito le cinque azioni del round.');
     }
 }
@@ -1370,10 +1370,10 @@ function pokelar_battle_execute_command(PDO $pdo,array &$row,array &$state,array
                 }
                 if ($status !== 'active' || $state['pending']) throw new DomainException('Risolvi le azioni pendenti prima di avanzare.');
                 $entry['details']['roundEffects'] = [...pokelar_battle_end_round_effects($pdo,$state,null,$scope),...pokelar_item_held_round($pdo,$state),
-                    ...pokelar_battle_closeout_round($pdo,$state)];
+                    ...pokelar_battle_closeout_round($pdo,$state,$scope)];
                 pokelar_battle_restore_balls($pdo,$state,'roundBalls');
                 $entry['details']['effectMessages'] = [...pokelar_battle_liquid_ooze_round($pdo,$state),
-                    ...pokelar_battle_form_round($pdo,$state),...pokelar_battle_round_stat_abilities($pdo,$state)];
+                    ...pokelar_battle_form_round($pdo,$state),...pokelar_battle_round_stat_abilities($pdo,$state,$scope)];
                 foreach ($state['effects'] as $effectKey=>&$effect) {
                     if ($effect['rounds'] !== null && --$effect['rounds'] <= 0) unset($state['effects'][$effectKey]);
                 }
@@ -1389,9 +1389,9 @@ function pokelar_battle_execute_command(PDO $pdo,array &$row,array &$state,array
                 $state['round']++;
                 pokelar_battle_apply_zone_boundary($state);
                 unset($state['v6Actions']);
-                $entry['details']['roundEffects']=[...$entry['details']['roundEffects'],...pokelar_battle_v6_wishes($pdo,$state,$scope),...pokelar_battle_catalog_start_round($pdo,$state),...pokelar_battle_closeout_start_round($pdo,$state)];
-                pokelar_battle_round_ability_order($pdo,$state);
-                $entry['details']['effectMessages'] = [...($entry['details']['effectMessages'] ?? []),...pokelar_battle_round_confusion($pdo,$state,$scope),...pokelar_battle_extreme_weather_damage($pdo,$state)];
+                $entry['details']['roundEffects']=[...$entry['details']['roundEffects'],...pokelar_battle_v6_wishes($pdo,$state,$scope),...pokelar_battle_catalog_start_round($pdo,$state),...pokelar_battle_closeout_start_round($pdo,$state,$scope)];
+                pokelar_battle_round_ability_order($pdo,$state,$scope);
+                $entry['details']['effectMessages'] = [...($entry['details']['effectMessages'] ?? []),...pokelar_battle_round_confusion($pdo,$state,$scope),...pokelar_battle_extreme_weather_damage($pdo,$state,$scope)];
                 $state['turnSequence'] = 0;
                 $state['activeKey'] = pokelar_battle_turn_order($state['participants'],isset($state['effects']['trick-room']))[0] ?? null;
                 pokelar_battle_cover_turn($state,$state['activeKey']);
@@ -1430,7 +1430,7 @@ function pokelar_battle_execute_command(PDO $pdo,array &$row,array &$state,array
                 break;
             case 'condition_check':
                 if ($status !== 'active') throw new DomainException('Il combattimento non è in corso.');
-                $entry = pokelar_battle_recover_status($pdo,$id,$state,$participant,$body);
+                $entry = pokelar_battle_recover_status($pdo,$id,$state,$participant,$body,$scope);
                 break;
             case 'module_rules':
                 $module = strtoupper(pokelar_battle_text($body['module'] ?? '',32));
@@ -1597,8 +1597,8 @@ function pokelar_battle_execute_command(PDO $pdo,array &$row,array &$state,array
             pokelar_battle_ice_weather($pdo,$state);
             pokelar_battle_copy_ability_increases($pdo,$state,$combatEffectsBefore,$passivesBefore);
             if ($action === 'start') {
-                $entries = [...$entries,...pokelar_battle_extreme_weather_damage($pdo,$state)];
-                pokelar_battle_round_ability_order($pdo,$state);
+                $entries = [...$entries,...pokelar_battle_extreme_weather_damage($pdo,$state,$scope)];
+                pokelar_battle_round_ability_order($pdo,$state,$scope);
                 $state['activeKey'] = $state['ambush']['source'] ?? pokelar_battle_turn_order($state['participants'],isset($state['effects']['trick-room']))[0] ?? null;
             }
             if ($escapes || $hazards || $weather || $entries) $entry['details']['effectMessages'] = [

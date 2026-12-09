@@ -510,6 +510,30 @@ try{
     pokelar_battle_ice_break($pdo,$lineup,$lineup['participants'][$key],['damage'=>5],'master');
     loc_check(!isset($lineup['conditions'][$key]['freeze']),'scoped ice break clears freeze');
     echo "PASS R03 scoped round poison, regeneration, ice break and physical presence\n";
+    // Scoped recovery and automatic round modifiers, using existing rolls.
+    $lineup['activeKey']=$key;
+    $lineup['abilitySelections'][97012]=['ability'=>['nameEn'=>'Early Bird']];
+    pokelar_battle_edit_condition($pdo,$lineup,$lineup['participants'][$key],['condition'=>'sleep'],'Master',null,false,'master');
+    $lineup['conditions'][$key]['sleep']['successes']=1;
+    $card=pokelar_battle_card($pdo,$lineup,97012,'master');
+    $pool=pokelar_battle_formula_pool('Percezione',$card)??0;
+    loc_check($pool>=1,'recovery fixture dice pool');
+    $recovery=pokelar_battle_recover_status($pdo,$bid,$lineup,$lineup['participants'][$key],['condition'=>'sleep','roll'=>['mode'=>'physical','faces'=>array_fill(0,$pool,6)]],'master');
+    loc_check(!isset($lineup['conditions'][$key]['sleep'])&&$recovery['countsAction'],'Early Bird recovers sleep using action journal');
+    $lineup['abilitySelections'][97012]=['ability'=>['nameEn'=>'Speed Boost']];
+    for($i=0;$i<4;$i++)pokelar_battle_round_stat_abilities($pdo,$lineup,'master');
+    loc_check($lineup['combatEffects'][$key]['speedBoost']===3,'Speed Boost retains cap');
+    $lineup['abilitySelections'][97012]=['ability'=>['nameEn'=>'Stall']];
+    pokelar_battle_round_ability_order($pdo,$lineup,'master');
+    loc_check($lineup['participants'][$key]['abilityInitiative']===-1,'Stall initiative');
+    $lineup['abilitySelections'][97012]=['ability'=>['nameEn'=>'Pressure']];
+    $lineup['closeoutDelayed']['r03-delayed']=['round'=>$lineup['round'],'target'=>$key,'id'=>97012,'team'=>'A','damage'=>1,'lethal'=>false,'name'=>'Fixture delayed damage'];
+    $startHp=pokelar_battle_card($pdo,$lineup,97012,'master')['hpCurrent'];
+    $delayed=pokelar_battle_closeout_start_round($pdo,$lineup,'master');
+    loc_check($delayed[0]['applied']['after']===$startHp-1&&!isset($lineup['closeoutDelayed']['r03-delayed']),'scoped delayed hit and no duplicate');
+    loc_check($pos('pokemon',97012)===$beforePos,'round effects do not move presence');
+    echo "PASS R03 scoped recovery, Speed Boost, Stall and delayed damage\n";
+
 
 
 

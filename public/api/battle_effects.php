@@ -263,12 +263,12 @@ function pokelar_battle_apply_move_effect(array &$state, array $pending, array $
     return null;
 }
 
-function pokelar_battle_round_stat_abilities(PDO $pdo, array &$state): array
+function pokelar_battle_round_stat_abilities(PDO $pdo, array &$state,?string $scope=null): array
 {
     $results = [];
     foreach ($state['participants'] as $entry) {
         if (empty($entry['active']) || empty($entry['pokemonId'])) continue;
-        $pokemon = pokelar_battle_card($pdo,$state,$entry['pokemonId']);
+        $pokemon = pokelar_battle_card($pdo,$state,$entry['pokemonId'],$scope);
         if (!$pokemon || $pokemon['hpCurrent'] <= 0) continue;
         $key = $entry['key'];
         $amount = $state['combatEffects'][$key]['speedBoost'] ?? 0;
@@ -1175,12 +1175,12 @@ function pokelar_battle_reaction_with_ability(array $rules, array $move, array $
     return $rules;
 }
 
-function pokelar_battle_round_ability_order(PDO $pdo, array &$state): void
+function pokelar_battle_round_ability_order(PDO $pdo, array &$state,?string $scope=null): void
 {
     foreach ($state['participants'] as &$participant) {
         unset($participant['abilityInitiative']);
         if (empty($participant['active']) || empty($participant['pokemonId'])) continue;
-        $pokemon = pokelar_battle_card($pdo,$state,$participant['pokemonId']);
+        $pokemon = pokelar_battle_card($pdo,$state,$participant['pokemonId'],$scope);
         if (($pokemon['hpCurrent'] ?? 0) <= 0) continue;
         if (pokelar_battle_has_ability($pokemon,'stall','rallentatore')) {
             $participant['abilityInitiative'] = -1;
@@ -1326,7 +1326,7 @@ function pokelar_battle_team_protected_in_scope(PDO $pdo,array $state,array $rec
     return false;
 }
 
-function pokelar_battle_extreme_weather_damage(PDO $pdo, array &$state): array
+function pokelar_battle_extreme_weather_damage(PDO $pdo, array &$state,?string $scope=null): array
 {
     $weather = pokelar_battle_weather($state);
     [$stat,$safeType,$formula] = match ($weather) {
@@ -1336,25 +1336,26 @@ function pokelar_battle_extreme_weather_damage(PDO $pdo, array &$state): array
         default=>[null,null,null],
     };
     if (!$stat) return [];
+    if($scope!==null&&!$pdo->inTransaction())throw new LogicException('Scoped weather requires context lock');
     $events = [];
     foreach ($state['participants'] as $participant) {
         if (empty($participant['active'])) continue;
         if (empty($participant['pokemonId'])) {
             if (empty($participant['inArena']) || empty($participant['trainerId'])) continue;
-            $trainer = pokelar_battle_vitals($pdo,$participant,true,$state);
+            $trainer = pokelar_battle_vitals($pdo,$participant,true,$state,$scope);
             if (($trainer['hpCurrent'] ?? 0) <= 0) continue;
-            $traits = pokelar_battle_trainer_traits($pdo,(int) $participant['trainerId']);
+            $traits = pokelar_battle_trainer_traits($pdo,(int) $participant['trainerId'],$scope);
             $pool = $traits['attributes'][$stat] ?? 0;
             if ($pool > 4 || pokelar_battle_roll(['mode'=>'digital','pool'=>max(0,$pool),'difficulty'=>2,'formula'=>$formula])['passed']) continue;
             $hp = max(0,$trainer['hpCurrent']-2);
-            $pdo->prepare('UPDATE trainers SET hp_current=? WHERE id=?')->execute([$hp,$participant['trainerId']]);
+            pokelar_battle_write_vitals($pdo,$state,$participant,$hp,null,$scope);
             $events[] = $participant['name'] . ' · ' . $weather . ' · PS ' . $trainer['hpCurrent'] . ' → ' . $hp;
             continue;
         }
-        $pokemon = pokelar_battle_card($pdo,$state,$participant['pokemonId']);
+        $pokemon = $scope!==null?pokelar_battle_scoped_condition_card($pdo,$state,$participant['key'],$scope):pokelar_battle_card($pdo,$state,$participant['pokemonId']);
         if (($pokemon['hpCurrent'] ?? 0) <= 0 || pokelar_battle_weather_damage_blocked($pokemon,$weather) ||
             pokelar_battle_has_ability($pokemon,'cloud-nine','antimeteo')) continue;
-        $pokemon = pokelar_battle_live_pokemon($pdo,$state,$participant,$pokemon);
+        $pokemon = pokelar_battle_live_pokemon($pdo,$state,$participant,$pokemon,$scope);
         if (pokelar_battle_has_type($pokemon,$safeType) || ($stat === 'dex' && pokelar_battle_has_ability($pokemon,'levitate','levitazione'))) continue;
         $pool = $pokemon['stats'][$stat] ?? 0;
         if ($pool > 4) continue;
@@ -1365,7 +1366,7 @@ function pokelar_battle_extreme_weather_damage(PDO $pdo, array &$state): array
             $modifier = pokelar_type_modifier($safeType,$pokemon['types'],$pokemon['battleProfile']['typeOverrides'] ?? []);
             $damage = pokelar_damage_after_type(2,$modifier);
         }
-        $impact = pokelar_battle_apply_hp($pdo,$participant['pokemonId'],-$damage,$state);
+        $impact = pokelar_battle_apply_hp($pdo,$participant['pokemonId'],-$damage,$state,true,false,false,0,null,$scope);
         $events[] = $participant['name'] . ' · ' . $weather . ' · PS ' . $impact['before'] . ' → ' . $impact['after'];
     }
     return $events;
