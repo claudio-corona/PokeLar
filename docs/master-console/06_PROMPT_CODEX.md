@@ -31,3 +31,6 @@ Seguire [17_UI03_DASHBOARD_APPROVATA.md](17_UI03_DASHBOARD_APPROVATA.md). Cinque
 
 ## UI-04 — Schede rapide Master, approvazione grafica
 Seguire [18_UI04_SCHEDE_RAPIDE_APPROVATE.md](18_UI04_SCHEDE_RAPIDE_APPROVATE.md). Riuso effettivo Status/PokemonCardStats e SilphDialog, tab, HP rose/WILL purple, palette skill esatta, dati e tiri privati. Conservare editor distinto e autorizzazioni; niente mutazioni dirette in battaglia. Collaudo visivo NOT_RUN.
+
+## UI-05 — Progressione Allenatori e Pokémon, approvazione grafica
+Seguire [19_UI05_PROGRESSIONE_APPROVATA.md](19_UI05_PROGRESSIONE_APPROVATA.md) e definizioni MC-07/09. Completare il layout già parzialmente implementato, non duplicare motore; pallini, valori, palette completa, stepper sociali e sezioni richiudibili senza perdita di stato. Ambito player, Master invariato, MC-02/08 rispettati. Collaudo visivo NOT_RUN.

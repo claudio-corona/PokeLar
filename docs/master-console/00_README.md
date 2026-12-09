@@ -43,3 +43,5 @@ Repository pubblico: esempi sintetici, nessun dato della campagna, nessuna crede
 - [UI-03 — Dashboard Live Master (impostazione approvata)](17_UI03_DASHBOARD_APPROVATA.md): riquadri, classi precise e residui funzionali.
 
 - [UI-04 — Schede rapide Master (impostazione approvata)](18_UI04_SCHEDE_RAPIDE_APPROVATE.md): tab, vitali, palette, classi e integrazione tiri.
+
+- [UI-05 — Progressione Allenatori e Pokémon (impostazione approvata)](19_UI05_PROGRESSIONE_APPROVATA.md): completamento MC-07/09, pallini, palette e sezioni richiudibili.

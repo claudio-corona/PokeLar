@@ -37,3 +37,6 @@ Controllare presenza degli stessi valori e controlli, budget invariato, disabili
 
 ## Aggiornamento
 Impostazione grafica approvata dall'utente, resa reale ancora da collaudare. Riutilizzare queste varianti anche per [MC-09 Progressione Pokémon](13_MC09_PROGRESSIONE_POKEMON.md) dove il ruolo coincide; non duplicarle. Nessuna estensione Master automatica.
+
+## Approvazione UI-05 — 9 dicembre 2026
+L'utente approva entrambe le Progressioni. Integrare le definizioni e i gate in [19_UI05_PROGRESSIONE_APPROVATA.md](19_UI05_PROGRESSIONE_APPROVATA.md). Approvato il progetto grafico; resa runtime ancora da collaudare.
