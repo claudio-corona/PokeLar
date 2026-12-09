@@ -178,7 +178,13 @@ function pokelar_entity_master(PDO $pdo,array $ctx,array $b=[],bool $write=false
         }elseif($op==='instance_duplicate'){
             $p=$poi($b['poiId']??null);$conf=json_decode($r['config_json'],true,512,JSON_THROW_ON_ERROR);
             $conf['name']=$b['name']??$conf['name'];$conf['masterNotes']='';$conf=pokelar_entity_config($conf);
-            $id=$insert((int)$r['model_id'],$r['category'],$p,$conf,pokelar_entity_state($r['category'],json_decode($r['initial_state_json'],true,512,JSON_THROW_ON_ERROR)));
+            $sourceId=(int)$r['id'];
+            $pdo->exec('SAVEPOINT entity_duplicate');
+            try{
+                $id=$insert((int)$r['model_id'],$r['category'],$p,$conf,pokelar_entity_state($r['category'],json_decode($r['initial_state_json'],true,512,JSON_THROW_ON_ERROR)));
+                if($r['category']==='distribution'){require_once __DIR__.'/distribution_admin.php';pokelar_distribution_copy($pdo,$ctx,$sourceId,$id);}
+                $pdo->exec('RELEASE SAVEPOINT entity_duplicate');
+            }catch(Throwable $x){$pdo->exec('ROLLBACK TO SAVEPOINT entity_duplicate');$pdo->exec('RELEASE SAVEPOINT entity_duplicate');throw $x;}
         }elseif($op==='door_link'){
             if($r['category']!=='door'||$r['poi_id']===null||!is_bool($b['attach']??null))throw new DomainException('Porta non collocata.',409);
             $link=pokelar_entity_row($pdo,$scope,'location_links',pokelar_entity_id($b['linkId']??null));$p=pokelar_entity_row($pdo,$scope,'location_pois',(int)$r['poi_id']);

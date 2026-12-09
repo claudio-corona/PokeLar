@@ -1,0 +1,36 @@
+CREATE TABLE IF NOT EXISTS distribution_stations (
+ campaign_id VARCHAR(32) NOT NULL,
+ entity_id BIGINT UNSIGNED NOT NULL,
+ legacy_source ENUM('warehouse','mensa') NULL,
+ revision BIGINT UNSIGNED NOT NULL DEFAULT 0,
+ operations_json LONGTEXT NOT NULL,
+ accept_unlisted TINYINT(1) NOT NULL DEFAULT 0,
+ PRIMARY KEY(campaign_id,entity_id),
+ UNIQUE KEY uq_distribution_legacy_station(campaign_id,legacy_source),
+ CONSTRAINT fk_distribution_station_entity FOREIGN KEY(campaign_id,entity_id) REFERENCES entity_instances(campaign_id,id) ON DELETE RESTRICT,
+ CONSTRAINT ck_distribution_policy CHECK(JSON_VALID(operations_json))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS distribution_stock (
+ id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ campaign_id VARCHAR(32) NOT NULL,
+ entity_id BIGINT UNSIGNED NOT NULL,
+ item_id BIGINT UNSIGNED NOT NULL,
+ legacy_source ENUM('warehouse','mensa') NULL,
+ legacy_id BIGINT UNSIGNED NULL,
+ legacy_snapshot_json LONGTEXT NULL,
+ legacy_fingerprint CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL,
+ stock_qty INT NULL,
+ available TINYINT(1) NOT NULL DEFAULT 0,
+ buy_price INT NULL,
+ sell_price INT NULL,
+ delivery ENUM('bag','consume','both') NOT NULL DEFAULT 'bag',
+ revision BIGINT UNSIGNED NOT NULL DEFAULT 0,
+ UNIQUE KEY uq_distribution_origin(campaign_id,legacy_source,legacy_id),
+ UNIQUE KEY uq_distribution_item(campaign_id,entity_id,item_id),
+ CONSTRAINT fk_distribution_stock_station FOREIGN KEY(campaign_id,entity_id) REFERENCES distribution_stations(campaign_id,entity_id) ON DELETE RESTRICT,
+ CONSTRAINT fk_distribution_stock_item FOREIGN KEY(item_id) REFERENCES items(id) ON DELETE RESTRICT,
+ CONSTRAINT ck_distribution_origin CHECK((legacy_source IS NULL AND legacy_id IS NULL AND legacy_snapshot_json IS NULL AND legacy_fingerprint IS NULL) OR (legacy_source IS NOT NULL AND legacy_id IS NOT NULL AND legacy_snapshot_json IS NOT NULL AND legacy_fingerprint IS NOT NULL AND stock_qty IS NULL)),
+ CONSTRAINT ck_distribution_snapshot CHECK(legacy_snapshot_json IS NULL OR JSON_VALID(legacy_snapshot_json)),
+ CONSTRAINT ck_distribution_stock CHECK(stock_qty IS NULL OR stock_qty>=0),
+ CONSTRAINT ck_distribution_prices CHECK((buy_price IS NULL OR buy_price>=0) AND (sell_price IS NULL OR sell_price>=0))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
