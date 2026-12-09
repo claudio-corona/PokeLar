@@ -80,3 +80,5 @@ Repository pubblico: esempi sintetici, nessun dato della campagna, nessuna crede
 - [UI-19 — Attività Secondarie giocatore (impostazione approvata)](36_UI19_ATTIVITA_GIOCATORE_APPROVATA.md): budget condiviso, cinque attività, collaborazione e ricevute. Il [registro unico](22_REGISTRO_APPROVAZIONI_SILPH.md) comprende tutte le diciannove approvazioni.
 
 - [Audit Silph R05 — chiusura progettazione UI-01–19](37_AUDIT_SILPH_R05_CHIUSURA_PROGETTAZIONE.md): delta runtime, nuove autorizzazioni CF, raccordo UI-18/19, CI e residui.
+
+- [QA Silph — matrice UI-01–19](38_QA_MATRICE_UI01_19.md): evidenze a SHA, delta approvati, raggiungibilità CAM vs app, dipendenze, controllo di chiusura e report per Codex.

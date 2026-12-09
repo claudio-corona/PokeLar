@@ -76,3 +76,6 @@ Seguire [35_UI18_ATTIVITA_MASTER_APPROVATA.md](35_UI18_ATTIVITA_MASTER_APPROVATA
 
 ## UI-19 — Attività Secondarie giocatore, approvazione grafica
 Seguire [36_UI19_ATTIVITA_GIOCATORE_APPROVATA.md](36_UI19_ATTIVITA_GIOCATORE_APPROVATA.md). Un menu e budget UT condiviso, cinque attività contestuali, adapter canonici, preview/receipt, collaborazione e progressione. Preservare R05/AS15, E18 separato, gate e scope. Tutte le UI-01–19 ora approvate nel [registro unico](22_REGISTRO_APPROVAZIONI_SILPH.md); non riprogettare, integrare solo delta secondo regia. Collaudo visivo NOT_RUN in queste consegne.
+
+## Controllo di chiusura UI-01–19 (QA, non nuova fase)
+Leggere [38_QA_MATRICE_UI01_19.md](38_QA_MATRICE_UI01_19.md) e il registro 22 aggiornato a HEAD; non limitarsi ai dossier storici 01–13. Ogni UI: requisito→file/linee→commit→stato implementazione→raggiungibilità effettiva→test→screenshot comparativo desktop/mobile. Separare preview privata CAM da shell finale, non aggirare gate. Segnalare delta e blocchi di contratto, mantenere tutte le nuove funzioni. G5 non equivale a CI verde; G6 separato. Seguire ordine e ownership della regia; non creare fase aggiuntiva o riscrivere viste già conformi.
