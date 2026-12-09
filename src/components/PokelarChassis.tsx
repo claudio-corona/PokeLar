@@ -285,7 +285,7 @@ export function PokelarChassis({
   const onComMessagesRead = useCallback(() => setComReadRevision((revision) => revision + 1), []);
   const comUnreadCounts = comUnread && comUnread.trainerId === comTrainerId ? comUnread.counts : undefined;
   const comUnreadTotal = (comUnreadCounts?.base ?? 0) + (comUnreadCounts?.direct ?? 0);
-  const checkCom = effectiveSide === 'front' && !isScreenOff && (visibleScreen === 'home' || visibleScreen === 'com');
+  const checkCom = batteryPercent!==0&&effectiveSide === 'front' && !isScreenOff && (visibleScreen === 'home' || visibleScreen === 'com');
 
   useEffect(() => {
     if (!comTrainerId || !checkCom) return;
@@ -448,7 +448,7 @@ export function PokelarChassis({
   const hasRocketModule = installedModuleIds.includes('NERO') && ownsBlackModule;
 
   const synergyTrainer = !battle && getBackendSessionToken() ? comTrainerId : undefined;
-  const synergies = usePlayerSynergies(synergyTrainer, effectiveSide === 'front' && !isScreenOff,
+  const synergies = usePlayerSynergies(synergyTrainer, batteryPercent!==0&&effectiveSide === 'front' && !isScreenOff,
     installedModuleIds.join(','));
   const playerPairs = (synergies.data?.available ?? []).filter(pair => pair.modules.every(id => installedModuleIds.includes(id)));
   const [synergyFocus, setSynergyFocus] = useState<{ id?: string; back: typeof screenApp }>({ back:'home' });

@@ -23,12 +23,29 @@ try{
     check_device(pokelar_device_access_level($pdo,99001,'master')===1,'ACCESS initialized');
     $ctx=['role'=>'master','write'=>true,'campaignId'=>'master','userId'=>'1002'];
     pokelar_device_master($pdo,$ctx,['rate'=>11],true);
-    pokelar_device_advance($pdo,'master',24,48);
+    // Real scoped clock, not a second scheduler or a direct arithmetic mock.
+    // Isolated fixture only: clear the clock for BA01; all changes roll back.
+    $pdo->exec("UPDATE battle_encounters SET status='ended' WHERE campaign_id='master' AND status IN ('active','paused')");
+    $pdo->exec("UPDATE campaign_config SET campaign_hour=NULL WHERE id='master'");
+    $revision=fn()=>(int)$pdo->query("SELECT campaign_time_revision FROM campaign_config WHERE id='master'")->fetchColumn();
+    pokelar_campaign_change($pdo,['day'=>10,'phase'=>0,'expectedRevision'=>$revision()],false,'master');
+    check_device((int)$battery(99001)===100,'no retroactive drain on initial clock');
+    pokelar_campaign_change($pdo,['day'=>11,'phase'=>0,'expectedRevision'=>$revision()],false,'master');
     check_device((int)$battery(99001)===67&&(int)$battery(99002)===67&&(int)$battery(99004)===100,'three phases only active PG');
+    pokelar_campaign_change($pdo,['day'=>11,'phase'=>0,'expectedRevision'=>$revision()],false,'master');
+    check_device((int)$battery(99001)===67,'same clock no drain');
+    $pdo->exec("INSERT INTO synergy_operations(trainer_id,synergy_id,request_key,open_key,status,target,intention) VALUES (99001,'DEX+RADAR','r04-pending','r04-open','pending','Fixture','Fixture'),(99001,'DEX+RADAR','r04-rolled','r04-rolled','rolled','Fixture','Fixture'),(99001,'DEX+RADAR','r04-published',NULL,'published','Fixture','Fixture')");
     $request=['trainerIds'=>[99001],'delta'=>-100,'requestKey'=>'r04-device-fixture-001'];
     $r=pokelar_device_master($pdo,$ctx,$request,false);
     check_device((int)$battery(99001)===0&&!pokelar_device_powered($pdo,99001,'master')&&(int)$battery(99002)===67,'selective zero');
+    check_device((int)$pdo->query("SELECT COUNT(*) FROM synergy_operations WHERE trainer_id=99001 AND status='cancelled' AND open_key IS NULL")->fetchColumn()===2,'unfinished attempts cancelled at zero');
+    check_device((int)$pdo->query("SELECT COUNT(*) FROM synergy_operations WHERE trainer_id=99001 AND status='published'")->fetchColumn()===1,'confirmed attempt preserved');
     check_device(pokelar_device_master($pdo,$ctx,$request,false)['duplicate']===true,'receipt replay');
+    $pg=['role'=>'trainer','write'=>true,'campaignId'=>'master','trainerId'=>'99001','userId'=>'1001'];
+    $actor=['role'=>'trainer','trainer_id'=>'99001','email'=>'fixture@example.invalid'];
+    $state=pokelar_cam_module_service($pdo,$pg,$actor,'GET','/trainers/me/device',[]);
+    check_device($state['batteryPercent']===0&&$state['accessLevel']===1,'device status readable while off');
+    try{pokelar_cam_module_service($pdo,$pg,$actor,'GET','/master/bootstrap',[]);throw new RuntimeException('powered off bootstrap accepted');}catch(DomainException $e){check_device($e->getCode()===403,'device power denied');}
     try{pokelar_device_master($pdo,$ctx,array_replace($request,['delta'=>20]),false);throw new RuntimeException('conflicting receipt accepted');}catch(DomainException $e){}
     try{pokelar_device_master($pdo,$ctx,['trainerIds'=>[99001,99003],'delta'=>20,'requestKey'=>'r04-invalid-fixture-01'],false);throw new RuntimeException('PNG accepted');}catch(DomainException $e){}
     check_device((int)$battery(99001)===0,'invalid selection atomic');

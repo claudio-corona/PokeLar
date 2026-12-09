@@ -138,7 +138,7 @@ function pokelar_module_response_service(PDO $pdo,array $ctx,array $body,?int $d
 }
 function pokelar_cam_module_match(string $method,string $route):?string{
     if($method==='GET'&&($route==='/master/bootstrap'||preg_match('~^/master/modules/[A-Za-z0-9_-]+$~D',$route)))return 'read';
-    if($method==='GET'&&in_array($route,['/trainers/me/modules','/trainers/me/pokedex','/rocket/terminal','/dice/logs'],true))return 'read';
+    if($method==='GET'&&in_array($route,['/trainers/me/device','/trainers/me/modules','/trainers/me/pokedex','/rocket/terminal','/dice/logs'],true))return 'read';
     if($method==='POST'&&$route==='/dice/logs')return 'write';
     if($method==='POST'&&(in_array($route,['/trainers/me/pokedex','/dex/scan','/rocket/terminal'],true)||preg_match('~^/trainers/me/modules/[1-9][0-9]*/transfer$~D',$route)))return 'trainer_write';
     if($method==='GET'&&in_array($route,['/admin/modules','/admin/modules/operations','/admin/responses','/admin/dex-logs','/admin/dex-target'],true))return 'master_read';
@@ -149,6 +149,13 @@ function pokelar_cam_module_match(string $method,string $route):?string{
 function pokelar_cam_module_service(PDO $pdo,array $ctx,array $actor,string $method,string $route,array $body):array{
     $scope=$ctx['campaignId'];$tid=(int)$ctx['trainerId'];$master=$ctx['role']==='master';$r=null;
     if(!$master&&($route==='/master/bootstrap'||str_starts_with($route,'/master/modules/')||$route==='/rocket/terminal'||$route==='/dex/scan'||str_contains($route,'/modules/')||($route==='/dice/logs'&&$method==='POST'&&!empty($body['moduleId']))))pokelar_device_require_power($pdo,$tid,$scope);
+    if($route==='/trainers/me/device'){
+        if($master||!$tid)throw new DomainException('PG richiesto.',403);
+        if(!pokelar_device_ready($pdo))return ['ok'=>true,'ready'=>false,'batteryPercent'=>null,'accessLevel'=>null];
+        $q=$pdo->prepare("SELECT battery_percent FROM trainers WHERE id=? AND campaign_id=? AND trainer_type='PG' AND is_archived=0");
+        $q->execute([$tid,$scope]);$battery=$q->fetchColumn();
+        return ['ok'=>true,'ready'=>true,'batteryPercent'=>$battery===false||$battery===null?null:(int)$battery,'accessLevel'=>pokelar_device_access_level($pdo,$tid,$scope)];
+    }
     if($route==='/dice/logs')return pokelar_dice_log_service($pdo,$actor,$method,$body,$scope);
     if($route==='/master/bootstrap'||str_starts_with($route,'/master/modules/')){
         if($route==='/master/bootstrap')return ['ok'=>true]+pokelar_fetch_master_bootstrap($pdo,$master,$tid,true,$scope)+

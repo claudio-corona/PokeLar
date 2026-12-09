@@ -473,7 +473,7 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
         try{
             [$status,$payload]=pokelar_cam_http_read($pdo,$claims,$cap,fn($ctx)=>pokelar_com_service($pdo,
                 ['id'=>$ctx['userId'],'role'=>$ctx['role'],'trainer_id'=>$ctx['trainerId']],$match,$body,$ctx['campaignId']));
-        }catch(DomainException $e){pokelar_json(400,['ok'=>false,'error'=>$e->getMessage()]);}
+        }catch(DomainException $e){pokelar_json($e->getCode()===403?403:400,['ok'=>false,'error'=>$e->getMessage()]);}
         pokelar_json($status,$payload);
     }
     if($method==='GET'&&$route==='/admin/campaign'){
