@@ -201,10 +201,32 @@ function pokelar_item_added_groups(array $groups,array $card,array $move): array
     return $groups;
 }
 
-function pokelar_item_restore_lowered(PDO $pdo,array &$state,array $member): bool
+function pokelar_item_restore_lowered(PDO $pdo,array &$state,array $member,?string $scope=null): bool
 {
-    $card=pokelar_battle_card($pdo,$state,$member['pokemonId']);
+    if($scope!==null){
+        if(!$pdo->inTransaction())throw new LogicException('Scoped held restoration requires context lock');
+        if(($state['participants'][$member['key']??'']??null)!==$member||
+            ($member['kind']??null)!=='pokemon'||empty($member['active']))
+            pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
+    }
+    $card=pokelar_battle_card($pdo,$state,$member['pokemonId'],$scope);
     if (!$card || !pokelar_item_held_bonus($card,'restoreLoweredTraits')) return false;
+    if($scope!==null){
+        $card=pokelar_battle_scoped_condition_card($pdo,$state,$member['key'],$scope,true);
+        if($card['hpCurrent']<=0||pokelar_battle_item_restricted($state,$member)||
+            !pokelar_battle_held_effects_allowed($pdo,$card,$scope)||
+            !pokelar_item_held_bonus($card,'restoreLoweredTraits'))return false;
+        $item=pokelar_battle_held_item($card);
+        if(!$item)pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+        $lowered=[];
+        foreach($state['statEffects'][$member['key']]??[] as $stat=>$directions)
+            if(!empty($directions['down']['amount']))$lowered[]=$stat;
+        if(!$lowered)return false;
+        // Consume the verified unit before removing the reductions.
+        pokelar_battle_consume_equipped_berry($pdo,$state,$member,$card,$item,null,true,$scope);
+        foreach($lowered as $stat)unset($state['statEffects'][$member['key']][$stat]['down']);
+        return true;
+    }
     $found=false;
     foreach ($state['statEffects'][$member['key']] ?? [] as $stat=>$directions) {
         if (!empty($directions['down']['amount'])) {unset($state['statEffects'][$member['key']][$stat]['down']);$found=true;}

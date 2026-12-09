@@ -1661,9 +1661,9 @@ function pokelar_battle_execute_command(PDO $pdo,array &$row,array &$state,array
             unset($state['abilityAwaitingEntry']);
             foreach ($state['participants'] as $member) {
                 if (empty($member['active']) || empty($member['pokemonId'])) continue;
-                pokelar_item_restore_lowered($pdo,$state,$member);
-                pokelar_item_auto_berry($pdo,$state,$member);
-                pokelar_item_auto_berry($pdo,$state,$member,true);
+                pokelar_item_restore_lowered($pdo,$state,$member,$scope);
+                pokelar_item_auto_berry($pdo,$state,$member,false,$scope);
+                pokelar_item_auto_berry($pdo,$state,$member,true,$scope);
             }
             pokelar_battle_sync_gas($pdo,$state,$scope);
             $teraform = pokelar_battle_sync_teraform_zero($pdo,$state);

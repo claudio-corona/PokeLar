@@ -831,6 +831,24 @@ try{
         $reflection['conditions']['giver']['attraction']['heldReflection']===true&&
         (int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$knot")->fetchColumn()===1,'reciprocal attraction once without consumption');
     echo "PASS R03 scoped Destiny Knot reciprocal condition and inactive origin rejection\n";
+    $pdo->exec("INSERT INTO items(id,slug,name,category,is_custom,campaign_id,scope_kind,scope_namespace) VALUES (97020,'r03-white-herb','Erbachiara','Held',1,'master','campaign','C:master')");
+    $heldProfile(97020,['kind'=>'restoreLoweredTraits','consumeOnTrigger'=>true]);
+    pokelar_append_inventory($pdo,97004,['item_id'=>97020,'item_name'=>'Erbachiara'],2,'BORSA',null,'master');
+    $herb=(int)$pdo->lastInsertId();
+    $pdo->exec("UPDATE trainer_pokemon SET hp_current=4,status_condition='Sano',held_item_id=97020,held_item_name='Erbachiara',held_inventory_id=$herb WHERE id=97013");
+    $herbState=['round'=>1,'participants'=>['receiver'=>$receiver]];
+    loc_check(!pokelar_item_restore_lowered($pdo,$herbState,$receiver,'master')&&(int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$herb")->fetchColumn()===2,'white herb not consumed without reductions');
+    $herbState['statEffects']['receiver']=['str'=>['down'=>['amount'=>-2,'source'=>'Fixture'],'up'=>['amount'=>1,'source'=>'Fixture']],'vit'=>['down'=>['amount'=>-1,'source'=>'Fixture']]];
+    $inactiveHerb=$herbState;$inactiveHerb['participants']['receiver']['active']=false;
+    try{pokelar_item_restore_lowered($pdo,$inactiveHerb,$inactiveHerb['participants']['receiver'],'master');throw new RuntimeException('Inactive herb accepted');}
+    catch(PokelarCamDenied $e){loc_check($e->reason==='CAM_BATTLE_STATE_NOT_READY','inactive herb denied');}
+    loc_check(pokelar_item_restore_lowered($pdo,$herbState,$receiver,'master')&&
+        !isset($herbState['statEffects']['receiver']['str']['down'],$herbState['statEffects']['receiver']['vit']['down'])&&
+        $herbState['statEffects']['receiver']['str']['up']['amount']===1&&
+        (int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$herb")->fetchColumn()===1&&
+        $pdo->query("SELECT held_item_id FROM trainer_pokemon WHERE id=97013")->fetchColumn()===null,'white herb restores reductions and consumes one unit');
+    loc_check(!pokelar_item_restore_lowered($pdo,$herbState,$receiver,'master')&&(int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$herb")->fetchColumn()===1,'white herb no replay');
+    echo "PASS R03 scoped White Herb restoration, stock conservation and no replay\n";
 
 
 
