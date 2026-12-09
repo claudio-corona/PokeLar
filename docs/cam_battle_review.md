@@ -19,3 +19,6 @@ The existing precision and damage calculators receive campaign scope, including 
 
 ## Scoped move submission (candidate)
 The shared submit function internally accepts learned moves and standard defensive requests, verifies ownership and roster, and uses scoped target selection and combat cards. Unsupported charge-start mutations, item/module and maneuver actions are still explicitly denied. The regression fixture now exercises actual submit rather than constructing a pending record. Resolution and public activation remain separate.
+
+## First complete ordinary hit (candidate)
+The existing shared resolver now has an internal, fail-closed certification slice for the Tackle / no-held-equipment / Pressure-only scenario and its evade response. It validates the learned move, roster and advanced state domains, then executes the original resolution code with scoped reads and HP writes. Tests add real staged damage application, forged direct damage rejection and replay rejection. This is deliberately not a public game mode and not certification of every move, ability, item, form, effect or the public lifecycle. Expand the converted handlers and remove the narrow internal guard only with additional evidence.

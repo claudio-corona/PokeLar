@@ -1108,6 +1108,26 @@ try{
     loc_check($bad===$combat&&(int)$pdo->query("SELECT hp_current FROM trainer_pokemon WHERE id=97036")->fetchColumn()===10,'Staging never applies HP or replays');
     echo "PASS CAM canonical move selection, deferred accuracy, no-defense and staged damage isolation\n";
 
+    // Actual resolution uses the legacy shared executor, not a fixture
+    // implementation of damage. No external HP override is permitted.
+    $staged=$combat['pending'][$request]['damageByTarget']['v'];
+    $expected=pokelar_battle_normalize_staged_damage($staged)['damage'];
+    loc_check($expected>0,'Ordinary hit fixture produces damage');
+    $bad=$combat;
+    try{pokelar_battle_resolve($pdo,$bad,['pendingId'=>$request,'decision'=>'confirm','damage'=>999],'active',$moveBid,null,'master');throw new RuntimeException('Forged damage accepted');}
+    catch(PokelarCamDenied $e){loc_check($e->reason==='CAM_ROUTE_NOT_READY','Forged damage denied');}
+    loc_check($bad===$combat&&(int)$pdo->query("SELECT hp_current FROM trainer_pokemon WHERE id=97036")->fetchColumn()===10,'Forged damage leaves HP and state unchanged');
+    $event=pokelar_battle_resolve($pdo,$combat,['pendingId'=>$request,'decision'=>'confirm','targetKey'=>'v'],'active',$moveBid,null,'master');
+    loc_check(($event['applied']['before']??null)===10&&($event['applied']['after']??null)===max(0,10-$expected)&&
+        (int)$pdo->query("SELECT hp_current FROM trainer_pokemon WHERE id=97036")->fetchColumn()===max(0,10-$expected)&&
+        !isset($combat['pending'][$request]),'Canonical resolution applies staged damage once');
+    $bad=$combat;
+    try{pokelar_battle_resolve($pdo,$bad,['pendingId'=>$request,'decision'=>'confirm','targetKey'=>'v'],'active',$moveBid,null,'master');throw new RuntimeException('Resolved move replay accepted');}
+    catch(DomainException $e){}
+    loc_check($bad===$combat&&(int)$pdo->query("SELECT hp_current FROM trainer_pokemon WHERE id=97036")->fetchColumn()===max(0,10-$expected),'Resolved move cannot replay');
+    echo "PASS CAM shared ordinary hit resolution applies staged damage exactly once\n";
+
+
 
 
 
