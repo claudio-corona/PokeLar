@@ -1908,15 +1908,15 @@ function pokelar_battle_pair_commander(PDO $pdo, array &$state, string $commande
         array_fill_keys([...array_keys(POKELAR_ATTRIBUTES),'defense','specialDefense'],2);
 }
 
-function pokelar_battle_release_commander(PDO $pdo, array $state, int $battle): void
+function pokelar_battle_release_commander(PDO $pdo, array $state, int $battle,?string $scope=null): void
 {
     foreach ($state['participants'] as $participant) {
         if (empty($participant['pokemonId'])) continue;
-        $card = pokelar_battle_card($pdo,$state,$participant['pokemonId']);
+        $card = pokelar_battle_card($pdo,$state,$participant['pokemonId'],$scope);
         $profile = $card['battleProfile'] ?? [];
         if (($profile['commanderScene'] ?? null) !== $battle) continue;
         unset($profile['commanderScene']);
-        pokelar_battle_store_ability_profile($pdo,$card['dbId'],$profile);
+        pokelar_battle_store_ability_profile($pdo,$card['dbId'],$profile,$scope);
     }
 }
 

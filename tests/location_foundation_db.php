@@ -589,6 +589,24 @@ try{
     unset($lineup['pending'][$capture['id']]);$persist();
     pokelar_cam_battle_roster_guard($pdo,'master',$lineup,$bid);
     echo "PASS R03 scoped capture, manual conflict, inventory and canonical ownership\n";
+    // Close an ordinary scoped encounter without changing physical positions.
+    // Inactive members still retain their persistent conditions and snapshots.
+    unset($lineup['heldOverrides'],$lineup['battleForms'],$lineup['transformations'],$lineup['displacedHeld'],$lineup['illusions']);
+    $pdo->exec("UPDATE trainer_pokemon SET status_condition='Avvelenamento, Confusione' WHERE id=97012");
+    $lineup['conditions'][$key]=['poison'=>['elapsed'=>1],'confusion'=>['elapsed'=>0]];
+    $conditionBefore=$lineup['conditions'];
+    $posBefore=$pos('pokemon',97012);
+    $caughtBefore=$pos('pokemon',97011);
+    $blocked=$lineup;$blocked['heldOverrides'][97012]=['heldItemName'=>'Fixture'];
+    try{pokelar_battle_finish_encounter($pdo,$blocked,$bid,['endScene'=>true],'master');throw new RuntimeException('Unconverted closeout accepted');}
+    catch(PokelarCamDenied $e){loc_check($e->reason==='CAM_ROUTE_NOT_READY','unconverted closeout fails closed');}
+    pokelar_battle_finish_encounter($pdo,$lineup,$bid,['endScene'=>true,'outcome'=>'Fixture complete'],'master');
+    pokelar_battle_save_conditions($pdo,$lineup,$conditionBefore,'master');
+    $final=$lineup['participants'][$key]['pokemon'];
+    loc_check($lineup['sceneEnded']===true&&$final['statusCondition']==='Avvelenamento'&&$final['spriteUrl']===null,'scoped final snapshot retains persistent condition and redacts private sprite');
+    loc_check($pos('pokemon',97012)===$posBefore&&$pos('pokemon',97011)===$caughtBefore,'closing scene does not relocate Pokemon');
+    echo "PASS R03 scoped ordinary closeout, persistent status, snapshot and presence\n";
+
 
 
 

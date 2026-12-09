@@ -1015,8 +1015,26 @@ function pokelar_battle_request_recall(PDO $pdo,int $battleId,array &$state,arra
 }
 function pokelar_battle_finish_encounter(PDO $pdo,array &$state,int $id,array $body,?string $scope=null): array
 {
+    if($scope!==null){
+        if(!$pdo->inTransaction())throw new LogicException('Scoped closeout requires context lock');
+        $root=pokelar_cam_battle_row($pdo,$scope,$id);
+        if(!in_array($root['status'],['draft','active','paused'],true))throw new DomainException('Combattimento non disponibile.',409);
+        pokelar_cam_battle_roster_guard($pdo,$scope,$state,$id);
+        // Fail closed until the form and held-item mutation domains are
+        // converted. Preflight before any persistent cleanup writes.
+        foreach(['battleForms','megaRestored','transformations','heldOverrides','displacedHeld','illusions'] as $domain)
+            if(!empty($state[$domain]))pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+        foreach($state['participants'] as $key=>$member){
+            if(!empty($state['combatEffects'][$key]['harvestedBerries'])||!empty($state['combatEffects'][$key]['gluttonyBerries']))
+                pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+            if(empty($member['pokemonId']))continue;
+            $card=pokelar_battle_scoped_condition_card($pdo,$state,$key,$scope);
+            if(!empty($card['battleProfile']['commanderScene'])&&$card['battleProfile']['commanderScene']!==$id)
+                pokelar_cam_deny(409,'CAM_BATTLE_STATE_NOT_READY');
+        }
+    }
     pokelar_battle_lock_closeout_owners($pdo,$state,$scope);
-    foreach ($state['participants'] as $member) pokelar_battle_closeout_end_fury($pdo,$state,$member);
+    foreach ($state['participants'] as $member) pokelar_battle_closeout_end_fury($pdo,$state,$member,$scope);
     $exhausted = pokelar_battle_end_mega($pdo,$state);
     unset($state['dexGrants']);
     $state['outcome'] = pokelar_battle_text($body['outcome'] ?? '',1000);
@@ -1025,16 +1043,16 @@ function pokelar_battle_finish_encounter(PDO $pdo,array &$state,int $id,array $b
         pokelar_battle_restore_balls($pdo,$state,'recoverableBalls',$scope);
         pokelar_battle_restore_balls($pdo,$state,'roundBalls',$scope);
         $exhausted = [...$exhausted,...pokelar_battle_end_scene_will($pdo,$state,$scope)];
-        pokelar_battle_release_commander($pdo,$state,$id);
+        pokelar_battle_release_commander($pdo,$state,$id,$scope);
     }
     foreach ($state['participants'] as $member) {
         if (empty($member['pokemonId']) || !empty($state['megaRestored'][$member['pokemonId']])) continue;
-        $pokemon = pokelar_battle_card($pdo,$state,$member['pokemonId']);
+        $pokemon = pokelar_battle_card($pdo,$state,$member['pokemonId'],$scope);
         if (!$pokemon) continue;
         $labels = pokelar_battle_statuses($pokemon['statusCondition']);
         $persistent = array_filter($labels,static fn(string $label): bool =>
             (POKELAR_BATTLE_CONDITIONS[pokelar_battle_status_key($label)][1] ?? null) !== 'volatile');
-        if ($labels !== $persistent) pokelar_battle_apply_status($pdo,$state,$member['key'],$pokemon,implode(', ',$persistent));
+        if ($labels !== $persistent) pokelar_battle_apply_status($pdo,$state,$member['key'],$pokemon,implode(', ',$persistent),[],$scope);
     }
     foreach (array_keys($state['battleForms'] ?? []) as $idWithForm) {
         $baseCard = pokelar_admin_fetch_single_pokemon($pdo,$idWithForm);
@@ -1047,7 +1065,7 @@ function pokelar_battle_finish_encounter(PDO $pdo,array &$state,int $id,array $b
     foreach (array_keys($state['displacedHeld'] ?? []) as $event) pokelar_battle_recover_field_item($pdo,$state,$event);
     pokelar_battle_harvest($pdo,$state);
     unset($state['heldOverrides'],$state['transformations'],$state['illusions']);
-    pokelar_battle_snapshot_final($pdo,$state);
+    pokelar_battle_snapshot_final($pdo,$state,$scope);
     $state['effects'] = [];
     unset($state['statEffects'],$state['combatEffects'],$state['abilityOverrides'],$state['gasTeams']);
     return $exhausted;
@@ -1318,8 +1336,8 @@ function pokelar_battle_execute_command(PDO $pdo,array &$row,array &$state,array
                 if ($status !== 'ended' || ($state['sceneEnded'] ?? true)) throw new DomainException('La scena è già conclusa o la lotta è ancora in corso.');
                 pokelar_battle_restore_balls($pdo,$state,'recoverableBalls',$scope);
                 $exhausted = pokelar_battle_end_scene_will($pdo,$state,$scope);
-                pokelar_battle_release_commander($pdo,$state,$id);
-                pokelar_battle_snapshot_final($pdo,$state);
+                pokelar_battle_release_commander($pdo,$state,$id,$scope);
+                pokelar_battle_snapshot_final($pdo,$state,$scope);
                 $state['sceneEnded'] = true;
                 $entry = ['kind'=>$action,'label'=>'Scena conclusa','public'=>true,'details'=>['exhausted'=>$exhausted]];
                 break;

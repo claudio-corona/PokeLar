@@ -192,10 +192,10 @@ function pokelar_battle_inheritance(PDO $pdo, array &$state): array
     return $messages;
 }
 
-function pokelar_battle_store_ability_profile(PDO $pdo, int $id, array $profile): void
+function pokelar_battle_store_ability_profile(PDO $pdo, int $id, array $profile,?string $scope=null): void
 {
-    $pdo->prepare('UPDATE trainer_pokemon SET battle_profile_json=? WHERE id=?')
-        ->execute([json_encode($profile,JSON_THROW_ON_ERROR),$id]);
+    $pdo->prepare('UPDATE trainer_pokemon SET battle_profile_json=? WHERE id=?'.($scope!==null?' AND campaign_id=?':''))
+        ->execute([json_encode($profile,JSON_THROW_ON_ERROR),$id,...($scope!==null?[$scope]:[])]);
 }
 
 function pokelar_battle_fusion_options(PDO $pdo, array $state, array $participant, array $pokemon): array

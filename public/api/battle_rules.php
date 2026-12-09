@@ -788,14 +788,14 @@ function pokelar_battle_effective_pokemon(array $pokemon): array
     return $pokemon;
 }
 
-function pokelar_battle_snapshot_final(PDO $pdo, array &$state): void
+function pokelar_battle_snapshot_final(PDO $pdo, array &$state,?string $scope=null): void
 {
     $fields = array_flip(['name','species','spriteUrl','dexNumber','types','rank','hpCurrent','hpMax','willCurrent','willMax',
         'statusCondition','pokeballItemId','pokeballName','pokeballImageUrl','heldItemName','stats','skills','moves','abilities','derived','trainingPoints']);
     foreach ($state['participants'] as &$member) {
         $member['modifiers'] = [];
         if (!$member['pokemonId']) continue;
-        $pokemon = pokelar_battle_card($pdo,$state,$member['pokemonId']);
+        $pokemon = pokelar_battle_card($pdo,$state,$member['pokemonId'],$scope);
         if ($pokemon) $member['pokemon'] = array_intersect_key($pokemon,$fields);
     }
     unset($member);
