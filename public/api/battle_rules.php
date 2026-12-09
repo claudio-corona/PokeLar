@@ -433,10 +433,18 @@ function pokelar_battle_damage_defense(array $state, array $move, array $rules, 
     return $field;
 }
 
-function pokelar_battle_apply_status(PDO $pdo, array &$state, string $key, array $pokemon, string $label, array $origin = [],?string $scope=null): array
+function pokelar_battle_apply_status(PDO $pdo, array &$state, string $key, array $pokemon, string $label, array $origin = [],?string $scope=null,bool $closeoutCleanup=false): array
 {
     if($scope!==null){
-        $canonical=pokelar_battle_scoped_condition_card($pdo,$state,$key,$scope,!empty($state['participants'][$key]['active']));
+        $canonical=pokelar_battle_scoped_condition_card($pdo,$state,$key,$scope,$closeoutCleanup||!empty($state['participants'][$key]['active']),$closeoutCleanup);
+        if($closeoutCleanup){
+            // Cleanup can only remove volatile conditions. It cannot apply
+            // damage, trigger a berry, or alter a persistent condition.
+            $persistent=array_filter(pokelar_battle_statuses($canonical['statusCondition']),static fn(string $status):bool=>
+                (POKELAR_BATTLE_CONDITIONS[pokelar_battle_status_key($status)][1]??null)!=='volatile');
+            if($label!==implode(', ',$persistent)||$origin!==[])
+                pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+        }
         if($canonical['dbId']!==($pokemon['dbId']??null)||$canonical['statusCondition']!==($pokemon['statusCondition']??null))
             throw new DomainException('Scheda condizione non più disponibile.',409);
         // Keep only the explicit immunity bypass produced by the engine.

@@ -144,12 +144,12 @@ function pokelar_battle_use_held_berry(PDO $pdo, array &$state, array $participa
 
 // Internal guard: a scoped held mutation must refer to the current
 // roster member and exact equipped object, not just an inventory ID.
-function pokelar_battle_scoped_held_card(PDO $pdo,array $state,array $member,array $item,string $scope):array
+function pokelar_battle_scoped_held_card(PDO $pdo,array $state,array $member,array $item,string $scope,bool $closeoutCleanup=false):array
 {
     if(!$pdo->inTransaction())throw new LogicException('Scoped held mutation requires context lock');
     $key=$member['key']??null;$id=$member['pokemonId']??null;
     if(!is_string($key)||!is_int($id)||$id<1||($member['kind']??null)!=='pokemon'||
-        ($member['sourceId']??null)!==$id||($state['participants'][$key]??null)!==$member||empty($member['active']))
+        ($member['sourceId']??null)!==$id||($state['participants'][$key]??null)!==$member||(!$closeoutCleanup&&empty($member['active'])))
         pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
     pokelar_battle_scoped_held_transfer_guard($pdo,$item,null,$scope);
     $card=pokelar_battle_card($pdo,$state,$id,$scope);

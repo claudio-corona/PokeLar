@@ -614,7 +614,30 @@ try{
         (int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$inv")->fetchColumn()===2,'rejected marker preserves equipment and inventory');
     $pdo->exec("UPDATE trainer_pokemon SET held_item_id=NULL,held_item_name=NULL,held_inventory_id=NULL WHERE id=97012");
     $lineup['heldOverrides'][97012]=[];
+    // A recalled Pokemon with a valid equipped berry keeps the physical
+    // object and its stock; closeout removes only volatile conditions.
+    $pdo->exec("INSERT INTO items(id,slug,name,category,is_custom,campaign_id,scope_kind,scope_namespace) VALUES (97018,'r03-closeout-berry','Baccacedro','Food',1,'master','campaign','C:master')");
+    pokelar_append_inventory($pdo,97001,['item_id'=>97018,'item_name'=>'Baccacedro'],2,'BORSA',null,'master');
+    $closeoutBerry=(int)$pdo->lastInsertId();
+    $pdo->exec("UPDATE trainer_pokemon SET hp_current=1,status_condition='Avvelenamento, Confusione',held_item_id=97018,held_item_name='Baccacedro',held_inventory_id=$closeoutBerry WHERE id=97011");
+    $lineup['conditions']['capture-wild']=['poison'=>['elapsed'=>1],'confusion'=>['elapsed'=>0]];
+    $conditionBefore=$lineup['conditions'];
+    $equippedBefore=$pdo->query("SELECT * FROM trainer_inventory WHERE id=$closeoutBerry")->fetch(PDO::FETCH_ASSOC);
+    $activeCloseout=$lineup;
+    $activeCloseout['participants']['capture-wild']['active']=true;
+    $card=pokelar_battle_card($pdo,$lineup,97011,'master');
+    $denyCandidate(function()use($pdo,&$lineup,$card){pokelar_battle_apply_status($pdo,$lineup,'capture-wild',$card,'Sano',[],'master',true);});
+    $denyCandidate(function()use($pdo,&$lineup,$card){pokelar_battle_use_held_berry($pdo,$lineup,$lineup['participants']['capture-wild'],$card,null,'master');});
     pokelar_battle_finish_encounter($pdo,$lineup,$bid,['endScene'=>true,'outcome'=>'Fixture complete'],'master');
+    $snapshot=$lineup['participants']['capture-wild']['pokemon'];
+    loc_check($snapshot['statusCondition']==='Avvelenamento'&&$snapshot['heldItemName']==='Baccacedro'&&$snapshot['hpCurrent']===1&&
+        $pdo->query("SELECT * FROM trainer_inventory WHERE id=$closeoutBerry")->fetch(PDO::FETCH_ASSOC)===$equippedBefore&&
+        (int)$pdo->query("SELECT held_inventory_id FROM trainer_pokemon WHERE id=97011")->fetchColumn()===$closeoutBerry,'inactive closeout retains berry, HP and stock');
+    $pdo->exec("UPDATE trainer_pokemon SET status_condition='Avvelenamento, Confusione' WHERE id=97011");
+    pokelar_battle_finish_encounter($pdo,$activeCloseout,$bid,['endScene'=>true],'master');
+    loc_check($activeCloseout['participants']['capture-wild']['pokemon']['statusCondition']==='Avvelenamento'&&
+        $pdo->query("SELECT * FROM trainer_inventory WHERE id=$closeoutBerry")->fetch(PDO::FETCH_ASSOC)===$equippedBefore,'active closeout retains stock');
+    echo "PASS R03 scoped equipped closeout for active and recalled Pokemon without berry replay\n";
     loc_check(!isset($lineup['heldOverrides'])&&
         (int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$inv")->fetchColumn()===2,'consumed marker closes without inventory replay');
     echo "PASS R03 scoped consumed held marker closeout and stale marker rejection\n";

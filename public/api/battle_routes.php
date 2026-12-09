@@ -1042,7 +1042,7 @@ function pokelar_battle_finish_encounter(PDO $pdo,array &$state,int $id,array $b
             if(!empty($state['combatEffects'][$key]['harvestedBerries'])||!empty($state['combatEffects'][$key]['gluttonyBerries']))
                 pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
             if(empty($member['pokemonId']))continue;
-            $card=pokelar_battle_scoped_condition_card($pdo,$state,$key,$scope);
+            $card=pokelar_battle_scoped_condition_card($pdo,$state,$key,$scope,true,true);
             if(!empty($card['battleProfile']['commanderScene'])&&$card['battleProfile']['commanderScene']!==$id)
                 pokelar_cam_deny(409,'CAM_BATTLE_STATE_NOT_READY');
         }
@@ -1066,7 +1066,7 @@ function pokelar_battle_finish_encounter(PDO $pdo,array &$state,int $id,array $b
         $labels = pokelar_battle_statuses($pokemon['statusCondition']);
         $persistent = array_filter($labels,static fn(string $label): bool =>
             (POKELAR_BATTLE_CONDITIONS[pokelar_battle_status_key($label)][1] ?? null) !== 'volatile');
-        if ($labels !== $persistent) pokelar_battle_apply_status($pdo,$state,$member['key'],$pokemon,implode(', ',$persistent),[],$scope);
+        if ($labels !== $persistent) pokelar_battle_apply_status($pdo,$state,$member['key'],$pokemon,implode(', ',$persistent),[],$scope,$scope!==null);
     }
     foreach (array_keys($state['battleForms'] ?? []) as $idWithForm) {
         $baseCard = pokelar_admin_fetch_single_pokemon($pdo,$idWithForm);

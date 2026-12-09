@@ -54,7 +54,7 @@ function pokelar_battle_condition_cards(array $state, string $key, array $pokemo
 
 // Shared preflight for ordinary status mutations in the CAM transaction.
 // Do not silently drop automatic held effects or form-specific mechanics.
-function pokelar_battle_scoped_condition_card(PDO $pdo,array $state,string $key,string $scope,bool $allowHeld=false):array
+function pokelar_battle_scoped_condition_card(PDO $pdo,array $state,string $key,string $scope,bool $allowHeld=false,bool $closeoutCleanup=false):array
 {
     if(!$pdo->inTransaction())throw new LogicException('Scoped condition requires context lock');
     $m=$state['participants'][$key]??[];
@@ -75,13 +75,13 @@ function pokelar_battle_scoped_condition_card(PDO $pdo,array $state,string $key,
         pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
     $held=pokelar_battle_held_item($card);
     if($row['held_item_id']!==null||!empty($row['held_item_name'])||$row['held_inventory_id']!==null||$held){
-        if(!$allowHeld||!$held||empty($m['active'])||
+        if(!$allowHeld||!$held||(!$closeoutCleanup&&empty($m['active']))||
             $held['originalHolder']!==$id||$held['inventoryOwner']!==$owner||
             (int)($row['held_item_id']??0)!==(int)($held['heldItemId']??0)||
             (string)($row['held_item_name']??'')!==(string)($held['heldItemName']??'')||
             (int)($row['held_inventory_id']??0)!==(int)($held['heldInventoryId']??0))
             pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
-        $card=pokelar_battle_scoped_held_card($pdo,$state,$m,$held,$scope);
+        $card=pokelar_battle_scoped_held_card($pdo,$state,$m,$held,$scope,$closeoutCleanup);
         $supported=['roundEndHeal','roundEndDamage','consumeHeld','surviveMoveKO','onSuperEffectiveHitStats'];
         $kinds=array_column($card['_heldEffects']??[],'kind');
         if(array_diff($kinds,$supported)||(!$kinds&&!pokelar_battle_berry_rule($held['heldItemName'])))
