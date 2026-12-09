@@ -98,7 +98,13 @@ try{
     $pdo->prepare("INSERT INTO media_assets(campaign_id,scope_kind,asset_type,original_filename,mime_type,size_bytes,storage_path) VALUES('master','campaign','location_image','fixture.png','image/png',?,'locations/fixture.png')")->execute([strlen($png)]);
     $asset=(int)$pdo->lastInsertId();
     $pdo->prepare("UPDATE locations SET camera_image_url=? WHERE id=99301")->execute(['/api/media/asset/'.$asset]);
-    $cfg=['UPLOADS_DIR'=>$dir];$camera=pokelar_camera_service($pdo,$cfg,$actor);
+    $cfg=['UPLOADS_DIR'=>$dir];
+    check_terminal(pokelar_equipped_module_level($pdo,$tid,'CAMERA','master')===1,'CAMERA fixture equipped and enabled');
+    check_terminal(pokelar_table_exists($pdo,'archive_camera_captures'),'CAMERA migration installed');
+    check_terminal(pokelar_camera_asset($pdo,'master',$asset)!==null,'CAMERA fixture asset admitted');
+    $scene=(new \Pokelar\Locations\Runtime($pdo,$actor))->projection($tid)['dto'];
+    check_terminal(!empty($scene['current'])&&empty($scene['suspended'])&&($scene['location']['id']??null)===99301,'CAMERA fixture current location');
+    $camera=pokelar_camera_service($pdo,$cfg,$actor);
     check_terminal($camera['image']['assetId']===$asset,'camera current authorized asset');
     $request=['assetId'=>$asset,'locationId'=>99301,'requestKey'=>'r04-camera-fixture-01'];
     $photo=pokelar_camera_service($pdo,$cfg,$actor,$request,true);

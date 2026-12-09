@@ -192,6 +192,10 @@ function pokelar_entity_operation(PDO $pdo,array $ctx,array $b=[],bool $write=fa
     if(array_diff(array_keys($b),['action','id','decision','effects','consume','outcome','install'])||($b['action']??null)!=='resolve'||!in_array($b['decision']??null,['approve','reject','cancel'],true))throw new DomainException('Decisione non valida.',400);
     $id=pokelar_entity_id($b['id']??null);$r=pokelar_entity_op_query($pdo,'SELECT * FROM entity_operations WHERE campaign_id=? AND id=? FOR UPDATE',[$scope,$id])[0]??null;
     if(!$r)throw new DomainException('Operazione non disponibile.',404);
+    if($r['interaction_type']==='distribution'){
+        if(!empty($b['effects'])||!empty($b['consume'])||!empty($b['install']))throw new DomainException('Distribuzione: approva o rifiuta l’intera richiesta.',400);
+        require_once __DIR__.'/distribution_store.php';return pokelar_distribution_service($pdo,$ctx,['action'=>'resolve','id'=>$id,'decision'=>$b['decision']]);
+    }
     $effects=$b['effects']??[];$consume=$b['consume']??false;$install=$b['install']??false;$outcome=$b['outcome']??'success';
     if(!is_array($effects)||!array_is_list($effects)||count($effects)>30||!is_bool($consume)||!is_bool($install)||($install&&($consume||$outcome!=='success'||$b['decision']!=='approve'))||!in_array($outcome,['success','failure'],true)||($b['decision']!=='approve'&&($effects||$consume)))throw new DomainException('Conseguenze non valide.',400);
     $decision=[$b['decision'],$effects,$consume,$outcome];if($install)$decision[]='install';$hash=hash('sha256',pokelar_entity_json($decision));

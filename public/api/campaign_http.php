@@ -316,6 +316,15 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
         header('Content-Type: '.$file['mime']);header('X-Content-Type-Options: nosniff');header('Content-Length: '.strlen($file['bytes']));
         header('Content-Disposition: inline; filename="'.rawurlencode($file['filename']).'"');echo $file['bytes'];exit;
     }
+    if(in_array($route,['/distribution','/admin/distribution'],true)&&$method==='POST'){
+        require_once __DIR__.'/distribution_store.php';$body=pokelar_read_json_body();$master=$route==='/admin/distribution';
+        try{$result=pokelar_cam_http_read($pdo,$claims,$master?'master_write':(($body['action']??null)==='catalog'?'read':'trainer_write'),function($ctx)use($pdo,$body,$master){
+            if(($ctx['role']==='master')!==$master)throw new DomainException('Operazione non disponibile.',403);
+            return $master?pokelar_distribution_configure($pdo,$ctx,$body):pokelar_distribution_service($pdo,$ctx,$body);
+        });}catch(DomainException $e){pokelar_json(in_array($e->getCode(),[400,403,404,409],true)?$e->getCode():409,['ok'=>false,'error'=>$e->getMessage()]);}
+        catch(PDOException $e){if(str_starts_with((string)$e->getCode(),'23'))pokelar_json(409,['ok'=>false,'error'=>'Conflitto configurazione.']);throw $e;}
+        pokelar_json(200,$result);
+    }
     if(in_array($route,['/entities/operations','/admin/entities/operations'],true)&&in_array($method,['GET','POST'],true)){
         $master=str_starts_with($route,'/admin/');$body=$method==='POST'?pokelar_read_json_body():[];
         $cap=$master?($method==='GET'?'master_read':'master_write'):($method==='GET'?'read':'trainer_write');
