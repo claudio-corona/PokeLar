@@ -16,6 +16,16 @@ def location_http(root,tmp,stack,sock,db,base_env,media,sql,fixture=None):
     work=tmp/('http-'+db)
     api=work/'web/public/api'
     shutil.copytree(root/'public/api',api,ignore=shutil.ignore_patterns('*.local.php'))
+    # In the disposable HTTP copy only, log the exact fail-closed callsite.
+    # No request body or campaign data is printed.
+    import re
+    for php_file in api.rglob('*.php'):
+        source=php_file.read_text()
+        match=re.search(r'(function\s+pokelar_cam_deny\s*\([^)]*\)\s*(?::\s*\w+)?\s*\{)',source)
+        if match:
+            source=source[:match.end()]+"\n    $site=debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS,1)[0]; error_log('CAM guard at '.basename($site['file']??'').':'.($site['line']??0));"+source[match.end():]
+            php_file.write_text(source)
+            break
     env={**base_env,'DB_HOST':'localhost','DB_NAME':db,'DB_USER':'root','SESSION_SECRET':secrets.token_hex(32),'UPLOADS_DIR':str(media),'CAM_API_MODE':'scoped_preview'}
     (work/'web/pokelar-config.php').write_text("<?php return ['DB_HOST'=>'localhost','DB_NAME'=>'"+db+"','DB_USER'=>'root'];")
     php=['php','-d','pdo_mysql.default_socket='+str(sock)]
