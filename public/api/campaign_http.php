@@ -11,6 +11,7 @@ require_once __DIR__.'/campaign_battle.php';
 require_once __DIR__.'/campaign_admin.php';
 require_once __DIR__.'/campaign_locations.php';
 require_once __DIR__.'/locations/archive_http.php';
+require_once __DIR__.'/locations/live_http.php';
 require_once __DIR__.'/campaign_master.php';
 // Cross-campaign model copying removed from the current product scope.
 
@@ -92,6 +93,12 @@ function pokelar_cam_http_peers(PDO $pdo,array $ctx):array{
 }
 function pokelar_cam_http_locations(PDO $pdo,array $ctx,bool $admin=false):array{
     $master=$ctx['role']==='master';
+    // R03 ACL is authoritative after its offline initialization. No legacy
+    // MAP/RADAR/CAMERA metadata or loot bypass while player cutover is closed.
+    if(!$master&&pokelar_table_exists($pdo,'location_runtime')){
+        $ready=$pdo->prepare('SELECT 1 FROM location_runtime WHERE campaign_id=?');$ready->execute([$ctx['campaignId']]);
+        if($ready->fetchColumn()!==false)return [];
+    }
     $cols='id,slug,name,region_label,description,map_image_url,camera_image_url,is_published,is_secret,sort_order,'.($master?'radar_notes':'NULL AS radar_notes').($admin?',updated_at':'');
     $q=$pdo->prepare("SELECT $cols FROM locations WHERE campaign_id=?".($master?'':' AND is_published=1 AND is_secret=0').' ORDER BY sort_order,id DESC');
     $q->execute([$ctx['campaignId']]);$locs=$q->fetchAll(PDO::FETCH_ASSOC);
@@ -237,6 +244,21 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
     }
     // R03 archive is available only in the existing authenticated private
     // CAM preview. No player endpoint or live deployment gate is enabled.
+    $liveMatch=[];
+    if(($route==='/admin/location-live'&&in_array($method,['GET','POST'],true))||($method==='GET'&&preg_match('~^/admin/location-preview/([1-9][0-9]{0,15})(/image)?$~D',$route,$liveMatch))){
+        $body=$method==='POST'?pokelar_read_json_body():[];
+        try{
+            $result=pokelar_cam_http_read($pdo,$claims,$method==='POST'?'master_write':'master_read',function($ctx)use($pdo,$cfg,$method,$route,$body,$liveMatch){
+                $live=new \Pokelar\Locations\Runtime($pdo,$ctx);
+                if($route==='/admin/location-live')return $method==='GET'?$live->master():$live->change($body);
+                return pokelar_location_preview($pdo,$cfg,$ctx,$live,(int)$liveMatch[1],isset($liveMatch[2])&&$liveMatch[2]==='/image');
+            });
+        }catch(\Pokelar\Locations\ApiProblem $e){pokelar_json($e->http,['ok'=>false,'code'=>$e->problem,'error'=>'Luoghi: '.$e->problem]);}
+        catch(InvalidArgumentException $e){pokelar_json(422,['ok'=>false,'error'=>'Comando Luoghi non valido.']);}
+        catch(PDOException $e){if(str_starts_with((string)$e->getCode(),'23'))pokelar_json(409,['ok'=>false,'error'=>'Conflitto Luoghi.']);throw $e;}
+        if(is_string($result)){header('Content-Type: image/png');header('X-Content-Type-Options: nosniff');header('Content-Length: '.strlen($result));echo $result;exit;}
+        pokelar_json(200,$result);
+    }
     if($route==='/admin/location-editor'&&in_array($method,['GET','POST'],true)){
         $body=$method==='POST'?pokelar_read_json_body():[];
         header('Cache-Control: private, no-store');header('Vary: Authorization');

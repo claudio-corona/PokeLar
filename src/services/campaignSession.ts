@@ -171,7 +171,7 @@ export class CampaignSessionClient {
     }catch(e){this.context.assertCurrent(req);throw e;}finally{req.finish();}
   }
   async media(path:string):Promise<string>{
-    if(!/^\/api\/media\/asset\/[1-9]\d*$/.test(path))throw new Error('Asset non valido.');
+    if(!/^\/api\/(?:media\/asset\/[1-9]\d*|admin\/location-preview\/[1-9]\d*\/image)$/.test(path))throw new Error('Asset non valido.');
     return this.scopedBinary(path,/^image\/(png|jpeg|webp|gif)(?:;|$)/i);
   }
   async archiveFile(id:number,master:boolean):Promise<string>{

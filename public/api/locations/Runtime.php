@@ -192,7 +192,7 @@ final class Runtime {
         $out['current']=$this->position($own)+['positionRevision'=>(int)$own['revision']];
         $out['location']=['id'=>(int)$l['id'],'name'=>$l['public_name']?:$l['name'],'description'=>$l['description']];
         $plan=null;$mapId=$own['map_id']===null?null:(int)$own['map_id'];
-        $locations=$this->indexed('locations');$visibleAreas=[];
+        $locations=$this->indexed('locations');
         if($mapId!==null){
             $m=$this->row('location_maps',$mapId);
             if($this->flag('map',$m,$viewer)&&$m['asset_id']!==null&&$m['width_px']!==null&&$m['height_px']!==null&&$this->compatible((int)$l['id'],(int)$m['location_id'],$locations)){
@@ -200,10 +200,11 @@ final class Runtime {
                 $areas=[];$mapped=[];
                 foreach($this->rows('SELECT * FROM location_map_areas WHERE campaign_id=? AND map_id=? ORDER BY id',[$this->scope,$mapId]) as $a){
                     $room=$locations[$a['location_id']]??null;
-                    $visible=$room&&$this->flag('location',$room,$viewer)&&$this->flag('area',$a,$viewer);
+                    if(!$room||!$this->compatible((int)$room['id'],(int)$m['location_id'],$locations))throw new ApiProblem(409,'INVALID_MAP_CONTEXT');
+                    $visible=$this->flag('location',$room,$viewer)&&$this->flag('area',$a,$viewer);
                     $polygon=Geometry::polygon(json_decode($a['polygon_json'],true,512,JSON_THROW_ON_ERROR));
                     $areas[]=['polygon'=>$polygon,'visible'=>(bool)$visible];$mapped[(int)$a['location_id']]=true;
-                    if($visible)$visibleAreas[]=$polygon;
+
                 }
                 // A hidden descendant without geometry cannot safely be masked
                 // on a full image. Use only explicit visible polygons instead.
@@ -212,6 +213,7 @@ final class Runtime {
                 $out['map']=['id'=>$mapId,'name'=>$m['name'],'width'=>$plan['width'],'height'=>$plan['height']];
             }
         }
+        if($plan===null){$out['current']['mapId']=null;$out['current']['x']=null;$out['current']['y']=null;}
         // No remote live markers, even on a known shared floor. Hidden
         // polygons win at marker level as well as pixel level.
         $allowedPoint=static function(?array $p)use($plan):bool{
