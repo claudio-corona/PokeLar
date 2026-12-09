@@ -910,13 +910,25 @@ function pokelar_battle_extra_status(PDO $pdo, array &$state, array $move, array
     };
     if (!$status) return [];
     if($scope!==null){
-        // This scope conversion covers the already recorded Yawn callback
-        // only; ordinary added effects still need the full action pipeline.
         pokelar_battle_assert_scoped_ability_roster($pdo,$state,$scope);
-        if($override!==['Sonno',0]||$roller!==null||$resolvedRules!==null||($rules['slug']??null)!=='yawn'||
-            ($state['participants'][$victim['key']??'']??null)!==$victim||empty($victim['active'])||
+        if(($state['participants'][$victim['key']??'']??null)!==$victim||empty($victim['active'])||
             !$source||($state['participants'][$source['key']??'']??null)!==$source)
             pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+        $canonicalRules=pokelar_battle_move_rules($pdo,$move);
+        $yawn=$override===['Sonno',0]&&$roller===null&&$resolvedRules===null&&($canonicalRules['slug']??null)==='yawn';
+        if(!$yawn){
+            pokelar_battle_scoped_plain_move_guard($canonicalRules,$move);
+            if(!in_array(pokelar_battle_status_key($status),['burn','paralysis','flinch'],true))
+                pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+            if($override!==null){
+                $match=false;
+                foreach($canonicalRules['addedProfile']['groups']??[] as $group)
+                    foreach($group['effects'] as $effect)
+                        if(($effect['kind']??null)==='condition'&&$effect['condition']===pokelar_battle_status_key($status)&&$group['chanceDice']===$dice&&
+                            ($group['recipient']==='user'?$victim['key']===$source['key']:true))$match=true;
+                if(!$match||$resolvedRules!==$canonicalRules)pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+            }
+        }
     }
     $pokemon = $scope!==null?pokelar_battle_scoped_condition_card($pdo,$state,$victim['key'],$scope,true):pokelar_battle_card($pdo,$state,$victim['pokemonId']);
     if (!$pokemon || $pokemon['hpCurrent'] <= 0) return [];

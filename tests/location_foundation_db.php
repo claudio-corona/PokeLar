@@ -1127,6 +1127,69 @@ try{
     loc_check($bad===$combat&&(int)$pdo->query("SELECT hp_current FROM trainer_pokemon WHERE id=97036")->fetchColumn()===max(0,10-$expected),'Resolved move cannot replay');
     echo "PASS CAM shared ordinary hit resolution applies staged damage exactly once\n";
 
+    // Real catalog definitions for the new regression cases; the fixture
+    // uses rollback-only rows if the backup does not include that catalogue.
+    $moveFixture=function(string $slug,string $name,string $type,string $category,?array $profile,int $sheet,int $pokemon)use($pdo):void{
+        $q=$pdo->prepare("SELECT id FROM moves WHERE slug=?");$q->execute([$slug]);$id=$q->fetchColumn();
+        if(!$id){
+            $q=$pdo->prepare("INSERT INTO moves(slug,name_it,name_en,category,move_type,power,target,accuracy_formula,damage_formula,effects_json) VALUES(?,?,?,?,?,'2','Un bersaglio','Destrezza + Lotta',?,?)");
+            $q->execute([$slug,$name,$slug,$category,$type,$category==='Fisico'?'Forza + 2':'Speciale + 2',$profile?json_encode($profile):null]);$id=(int)$pdo->lastInsertId();
+        }elseif($profile){
+            // Exact approved fixture profile, independently of migration order.
+            $pdo->prepare("UPDATE moves SET effects_json=? WHERE id=?")->execute([json_encode($profile),$id]);
+        }
+        $q=$pdo->prepare("INSERT INTO trainer_pokemon_moves(id,trainer_pokemon_id,move_id,slot_order,move_name,category,move_type,damage_formula,accuracy_formula,is_learned,is_prepared)
+            SELECT ?,?,id,?,name_it,category,move_type,damage_formula,accuracy_formula,1,1 FROM moves WHERE id=?");
+        $q->execute([$sheet,$pokemon,$sheet-97034,$id]);
+    };
+    $profileFixture=static fn(array $effect,int $dice):array=>['version'=>1,'groups'=>[['id'=>'g1','recipient'=>'resolved_target','chanceDice'=>$dice,'rollScope'=>'per_recipient','effects'=>[$effect]]]];
+    $moveFixture('tackle','Azione','Normale','Fisico',null,97037,97036);
+    $moveFixture('water-gun','Pistolacqua','Acqua','Speciale',null,97038,97036);
+    $moveFixture('ember','Braciere','Fuoco','Speciale',$profileFixture(['kind'=>'condition','condition'=>'burn'],1),97039,97035);
+    $moveFixture('crunch','Sgranocchio','Buio','Fisico',$profileFixture(['kind'=>'stat','stat'=>'defense','amount'=>-1],1),97040,97035);
+    $freshCombat=function()use($pdo,$att,$tar):array{
+        $pdo->exec("UPDATE trainer_pokemon SET hp_current=10,status_condition='Sano',battle_conditions_json=NULL WHERE id IN (97035,97036)");
+        return ['round'=>1,'turnSequence'=>0,'activeKey'=>'u','participants'=>['u'=>$att,'v'=>$tar],'pending'=>[],'effects'=>[],'healing'=>[],
+            'abilitySelections'=>[97035=>['ability'=>['nameEn'=>'Pressure']],97036=>['ability'=>['nameEn'=>'Pressure']]]];
+    };
+    $submitAttack=function(array &$s,int $move,string $id)use($pdo,$moveBid,$att,$masterActor):void{
+        pokelar_battle_submit($pdo,$moveBid,$s,$att,$masterActor,true,['kind'=>'move','targets'=>['v'],'moveId'=>$move,'roll'=>['mode'=>'successes','successes'=>2]],$id,'master');
+        loc_check(!empty($s['pending'][$id]['roll']['passed']),'Fixture attack succeeds');
+    };
+    foreach(['evade'=>null,'clash'=>97037,'specialClash'=>97038] as $defenseKind=>$counter){
+        $case=$freshCombat();$attackId='cam-defense-'.$defenseKind;$responseId=$attackId.'-response';
+        $submitAttack($case,97035,$attackId);
+        $response=['kind'=>$defenseKind,'reactionTo'=>$attackId,'roll'=>['mode'=>'successes','successes'=>10]];
+        if($counter!==null)$response['moveId']=$counter;
+        pokelar_battle_submit($pdo,$moveBid,$case,$tar,$masterActor,true,$response,$responseId,'master');
+        $event=pokelar_battle_resolve($pdo,$case,['pendingId'=>$responseId,'decision'=>'confirm'],'active',$moveBid,null,'master');
+        loc_check(!empty($event['details']['defensePassed'])&&!isset($case['pending'][$responseId]),'Scoped '.$defenseKind.' succeeds');
+        $hit=pokelar_battle_resolve($pdo,$case,['pendingId'=>$attackId,'decision'=>'confirm','targetKey'=>'v'],'active',$moveBid,null,'master');
+        loc_check(($hit['details']['defense']??null)===$defenseKind&&!isset($case['pending'][$attackId]),'Scoped '.$defenseKind.' finishes attack');
+        $hp=$pdo->query("SELECT id,hp_current FROM trainer_pokemon WHERE id IN (97035,97036) ORDER BY id")->fetchAll(PDO::FETCH_KEY_PAIR);
+        loc_check($defenseKind==='evade'?((int)$hp[97035]===10&&(int)$hp[97036]===10):((int)$hp[97035]<10&&(int)$hp[97036]<10),'Defense preserves or applies canonical clash damage');
+    }
+    echo "PASS CAM successful evade, physical and special clash through shared resolver\n";
+    // Added effects follow the existing profile and its shared opportunity
+    // roll. A deterministic test roller is not part of the HTTP request.
+    foreach([97039=>'burn',97040=>'stat'] as $sheet=>$effect){
+        $case=$freshCombat();$id='cam-profile-'.$effect;
+        $submitAttack($case,$sheet,$id);
+        pokelar_battle_submit($pdo,$moveBid,$case,$tar,$masterActor,true,['kind'=>'noDefense','reactionTo'=>$id],$id.'-defense','master');
+        pokelar_battle_stage_move_roll($pdo,$moveBid,$case,['pendingId'=>$id,'targetKey'=>'v','roll'=>['mode'=>'successes','successes'=>1]],'roll_damage','master');
+        $roller=static fn(int $dice):array=>array_fill(0,$dice,6);
+        $hit=pokelar_battle_resolve($pdo,$case,['pendingId'=>$id,'decision'=>'confirm','targetKey'=>'v'],'active',$moveBid,$roller,'master');
+        loc_check(!empty($hit['details']['addedEffects'])&&!isset($case['pending'][$id]),'Scoped canonical added profile resolved');
+        if($effect==='burn'){
+            loc_check(in_array('burn',array_map('pokelar_battle_status_key',pokelar_battle_statuses($pdo->query("SELECT status_condition FROM trainer_pokemon WHERE id=97036")->fetchColumn())),true),'Burn persisted on scoped target');
+        }else{
+            loc_check(($hit['details']['addedEffects'][0]['effects'][0]['amount']??null)===-1,'Canonical defense decrease');
+        }
+        loc_check((int)$pdo->query("SELECT hp_current FROM trainer_pokemon WHERE id=97033")->fetchColumn()===4,'Foreign root unchanged');
+    }
+    echo "PASS CAM scoped added status and stat profiles through canonical resolution\n";
+
+
 
 
 

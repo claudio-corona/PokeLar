@@ -22,3 +22,6 @@ The shared submit function internally accepts learned moves and standard defensi
 
 ## First complete ordinary hit (candidate)
 The existing shared resolver now has an internal, fail-closed certification slice for the Tackle / no-held-equipment / Pressure-only scenario and its evade response. It validates the learned move, roster and advanced state domains, then executes the original resolution code with scoped reads and HP writes. Tests add real staged damage application, forged direct damage rejection and replay rejection. This is deliberately not a public game mode and not certification of every move, ability, item, form, effect or the public lifecycle. Expand the converted handlers and remove the narrow internal guard only with additional evidence.
+
+## Expanded ordinary hit and defensive coverage (candidate)
+The internal certification slice includes ten catalogued ordinary attacks with basic added condition/stat profiles and the three standard defensive responses. Counter-moves are revalidated against the defender's learned moves and existing category/scope checks. Added profiles share the original opportunity dice, status writer and stat handler. New regression fixtures exercise successful evade, both clashes, burn and defense decrease; no public lifecycle change or claim of all-move support. CI 48368141052 passed all 15 jobs before this change.
