@@ -15,6 +15,9 @@ function asr_refuse(callable $fn,int $code):void{
     try{$fn();}catch(DomainException $e){asr_check($e->getCode()===$code,'wrong rejection '.$e->getCode().' '.$e->getMessage());return;}
     throw new RuntimeException('Expected rejection '.$code);
 }
+// CAM_RESTORE is taken before the R04 device migration. Rehearse the
+// prerequisite on this disposable socket-only copy, not production.
+if(!pokelar_device_ready($pdo))pokelar_device_install($pdo,true);
 try{pokelar_as_control_install($pdo);throw new RuntimeException('Unapproved install');}catch(LogicException){}
 asr_check(count(pokelar_as_control_install($pdo,true))>=1,'control schema installed');
 asr_check(pokelar_as_control_install($pdo,true)===[],'idempotent install');
