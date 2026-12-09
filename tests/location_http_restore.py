@@ -403,7 +403,7 @@ INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,equipped_slot) VALU
             done={'action':'resolve','pendingId':hit['requestId'],'decision':'confirm','reserve':True,'captureRoll':{'mode':'successes','successes':4},'requestId':'cam-capture-hit-result'}
             req(cp,'pg',done,status=403)
             rev_before=req(cp,'master')['battle']['revision']
-            req(cp,'master',{**done,'captureRoll':{'mode':'successes','successes':5}},status=422)
+            req(cp,'master',{**done,'captureRoll':{'mode':'successes','successes':5}},status=409)
             assert stock()=='2' and modes()[98009]=='stay' and req(cp,'master')['battle']['revision']==rev_before
             req(cp,'master',done)
             assert stock()=='1' and modes()[98009]=='ball'
