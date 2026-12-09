@@ -32,5 +32,8 @@ try{
     try{pokelar_distribution_associate_row($pdo,$master,$e,$b);throw new RuntimeException('stale stock accepted');}catch(DomainException $x){check_dist($x->getCode()===409,'changed legacy fingerprint');}
     $rows=pokelar_distribution_preflight($pdo,$master)['mensa']['rows'];$r=array_values(array_filter($rows,fn($r)=>$r['legacy']['id']===99401))[0];
     check_dist($r['association']['stale']===true&&$r['legacy']['stock_qty']===200,'stale mapping visible');
+    $b['previousFingerprint']=$b['fingerprint'];$b['fingerprint']=$r['fingerprint'];$b['confirmUnlimited']=false;
+    check_dist(pokelar_distribution_associate_row($pdo,$master,$e,$b)['id']===$m['id'],'explicit re-reconciliation keeps stable mapping');
+    check_dist((int)$pdo->query("SELECT stock_qty FROM mensa_items WHERE id=99401")->fetchColumn()===200,'reconciliation never rewrites physical stock');
     echo "PASS R04-D foundation: repeatable DDL, explicit binding, no double stock, legacy preservation and stale fingerprint\n";
 }finally{$pdo->rollBack();}

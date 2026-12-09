@@ -89,7 +89,7 @@ function pokelar_distribution_bind(PDO $pdo,array $ctx,int $id,string $source,in
 }
 function pokelar_distribution_associate_row(PDO $pdo,array $ctx,int $stationId,array $b):array{
     $scope=pokelar_distribution_private($pdo,$ctx,true);
-    if(array_diff(array_keys($b),['legacyId','fingerprint','itemId','buyPrice','sellPrice','confirmUnlimited'])||
+    if(array_diff(array_keys($b),['legacyId','fingerprint','itemId','buyPrice','sellPrice','confirmUnlimited','previousFingerprint'])||
        array_diff(['legacyId','fingerprint','itemId','buyPrice','sellPrice','confirmUnlimited'],array_keys($b))||
        !is_int($b['legacyId'])||$b['legacyId']<1||!is_int($b['itemId'])||$b['itemId']<1||!is_string($b['fingerprint'])||!is_bool($b['confirmUnlimited']))
        throw new DomainException('Riconciliazione non valida.',400);
@@ -110,6 +110,12 @@ function pokelar_distribution_associate_row(PDO $pdo,array $ctx,int $stationId,a
     if($old){
         $o=$old[0];
         if(count($old)===1&&(int)$o['entity_id']===$stationId&&$o['legacy_source']===$source&&(int)$o['legacy_id']===$b['legacyId']&&(int)$o['item_id']===$b['itemId']&&$o['legacy_fingerprint']===$hash&&($o['buy_price']===null?null:(int)$o['buy_price'])===$b['buyPrice']&&($o['sell_price']===null?null:(int)$o['sell_price'])===$b['sellPrice'])return ['ok'=>true,'id'=>(int)$o['id'],'duplicate'=>true];
+        // Explicit re-reconciliation: only same origin, same item and same station.
+        if(count($old)===1&&(int)$o['entity_id']===$stationId&&$o['legacy_source']===$source&&(int)$o['legacy_id']===$b['legacyId']&&(int)$o['item_id']===$b['itemId']&&is_string($b['previousFingerprint']??null)&&hash_equals($o['legacy_fingerprint'],$b['previousFingerprint'])){
+            $pdo->prepare('UPDATE distribution_stock SET legacy_snapshot_json=?,legacy_fingerprint=?,available=?,buy_price=?,sell_price=?,revision=revision+1 WHERE campaign_id=? AND id=?')->execute([pokelar_entity_json($row),$hash,(int)$n['available'],$n['buyPrice'],$n['sellPrice'],$scope,$o['id']]);
+            $pdo->prepare('UPDATE distribution_stations SET revision=revision+1 WHERE campaign_id=? AND entity_id=?')->execute([$scope,$stationId]);
+            return ['ok'=>true,'id'=>(int)$o['id']];
+        }
         throw new DomainException('Conflitto origine/articolo: riconciliazione esplicita necessaria.',409);
     }
     // Snapshot for audit only; NEVER a second active stock balance.

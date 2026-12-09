@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-require_once __DIR__.'/MemoryStore.php';require_once __DIR__.'/../php/Routes.php';require_once __DIR__.'/../php/LegacyNormalize.php';
+require_once __DIR__.'/MemoryStore.php';require_once __DIR__.'/../../../public/api/distribution/v03/php/Routes.php';require_once __DIR__.'/../../../public/api/distribution/v03/php/LegacyNormalize.php';
 use Pokelar\Prototype\DistributionV03\{MemoryStore,Service,Routes,LegacyNormalize};
 $n=0;function eq($a,$b):void{global $n;$n++;if($a!==$b)throw new RuntimeException('assert '.$n.' '.var_export([$a,$b],true));}
 function throws(callable $f,string $msg):void{try{$f();}catch(Throwable $e){eq($e->getMessage(),$msg);return;}throw new RuntimeException('expected '.$msg);}
