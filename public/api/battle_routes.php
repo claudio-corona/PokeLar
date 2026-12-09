@@ -913,9 +913,11 @@ function pokelar_battle_deploy_candidate(PDO $pdo, array $participants, int $tra
         return [$pokemon,$entry['key']];
     }
     if (count($participants) >= 80) throw new DomainException('Il campo è pieno.');
-    if($scope!==null){
+    if($scope!==null&&($state['_camLifecycle']??null)===2){
         // Only the already-certified ability lifecycle can enter a scoped
-        // scene. No new participant or position is written during submission.
+        // scene. The low-level candidate lookup remains usable independently;
+        // every CAM HTTP Pokemon lifecycle is required to have version 2.
+        // No new participant or position is written during submission.
         if(!pokelar_battle_has_ability(['abilities'=>pokelar_battle_selected_abilities($state,$pokemonId)],'pressure','pressione'))
             throw new DomainException('Scegli un’abilità supportata prima dello schieramento.',409);
         $scene=(int)($state['sceneBattleId']??0);
@@ -2067,10 +2069,21 @@ function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $p
                 if(!is_array($targets)||!array_is_list($targets)||count($targets)!==1||!is_string($targets[0])||!empty($body['reactionTo']))
                     pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
                 $target=$state['participants'][$targets[0]]??[];
-                if(empty($target['active'])||empty($target['pokemonId'])||$target['team']===$participant['team'])
+                $selfSupport=false;
+                $card=pokelar_battle_card($pdo,$state,$participant['pokemonId'],$scope);
+                foreach($card['moves']??[] as $known){
+                    if(($known['id']??null)!==($body['moveId']??null)||empty($known['isLearned']))continue;
+                    $rules=pokelar_battle_move_rules($pdo,$known);
+                    $selfSupport=pokelar_battle_scoped_self_support($rules,$known);
+                    break;
+                }
+                if(empty($target['active'])||empty($target['pokemonId'])||
+                    ($selfSupport?$target['key']!==$participant['key']:$target['team']===$participant['team']))
                     throw new DomainException('Bersaglio non disponibile.',409);
             }else{
                 $incoming=$state['pending'][$body['reactionTo']??'']??[];
+                if(pokelar_battle_is_support($incoming['move']??[])&&($incoming['key']??null)===$participant['key'])
+                    throw new DomainException('Una mossa su sé stessi non richiede una risposta difensiva.',409);
                 if(($incoming['kind']??null)!=='move'||!in_array($participant['key'],$incoming['targets']??[],true))
                     throw new DomainException('Difesa non disponibile.',409);
             }
@@ -3520,8 +3533,25 @@ function pokelar_battle_resolve(PDO $pdo, array &$state, array $body, string $st
 // single-target plain-hit contract, not arbitrary catalogue attacks.
 // Internal certification of catalogued plain attacks and their ordinary
 // added profiles. Special mechanics must be converted separately.
+function pokelar_battle_scoped_self_support(array $rules,array $move):bool
+{
+    // Certify only explicit, validated stat increases on the user. No
+    // legacy prose inference, field effects, HP healing, reactions or V6.
+    if(!pokelar_battle_is_support($move)||
+        !in_array($rules['slug']??null,['swords-dance','harden','agility','amnesia','iron-defense','nasty-plot','howl','withdraw','meditate','sharpen'],true)||
+        pokelar_battle_target_mode($rules['target']??'',$rules['slug']??'')!=='self'||
+        array_diff(array_column(pokelar_battle_mechanics($rules),'kind'),['catalogMove'])||
+        pokelar_battle_v6_move($rules)!==''||empty($rules['addedProfile']['groups']))return false;
+    foreach($rules['addedProfile']['groups'] as $group){
+        if(($group['chanceDice']??null)!==0||!in_array($group['recipient']??null,['user','resolved_target'],true))return false;
+        foreach($group['effects'] as $effect)
+            if(($effect['kind']??null)!=='stat'||($effect['amount']??0)<=0)return false;
+    }
+    return true;
+}
 function pokelar_battle_scoped_plain_move_guard(array $rules,array $move):void
 {
+    if(pokelar_battle_scoped_self_support($rules,$move))return;
     if(!in_array($rules['slug']??null,['tackle','scratch','pound','water-gun','vine-whip','ember','thunder-shock','bite','crunch','rock-smash'],true)||
         pokelar_battle_is_support($move)||
         array_diff(array_column(pokelar_battle_mechanics($rules),'kind'),['catalogMove'])||
@@ -3548,13 +3578,15 @@ function pokelar_battle_scoped_ordinary_resolution_guard(PDO $pdo,array $state,a
     $attacker=$state['participants'][$attack['key']??'']??[];
     $targetKey=$attack['targets'][0]??null;
     $target=$state['participants'][$targetKey??'']??[];
+    $rules=pokelar_battle_move_rules($pdo,$attack['move']??[]);
+    $selfSupport=pokelar_battle_scoped_self_support($rules,$attack['move']??[]);
     if(($attack['kind']??null)!=='move'||count($attack['targets']??[])!==1||empty($attacker['active'])||empty($attacker['pokemonId'])||
-        empty($target['active'])||empty($target['pokemonId'])||$attacker['team']===$target['team']||
+        empty($target['active'])||empty($target['pokemonId'])||
+        ($selfSupport?($kind!=='move'||$targetKey!==$attacker['key']||!empty($attack['responsesByTarget'])||!empty($attack['damageByTarget'])):$attacker['team']===$target['team'])||
         !empty($attack['reactionTo'])||!empty($attack['chargePreparation'])||!empty($attack['chargeRelease'])||!empty($attack['skipCharge'])||
         !empty($attack['move']['typelessManeuver'])||!empty($attack['move']['sheerForce'])||
         ($kind!=='move'&&$source['key']!==$targetKey)||($kind==='move'&&isset($body['targetKey'])&&$body['targetKey']!==$targetKey))
         pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
-    $rules=pokelar_battle_move_rules($pdo,$attack['move']??[]);
     pokelar_battle_scoped_plain_move_guard($rules,$attack['move']);
     if($kind!=='move'&&($pending['reactionTo']??null)!==($attack['id']??null))
         pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');

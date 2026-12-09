@@ -348,6 +348,29 @@ INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,equipped_slot) VALU
             req(combat_path,'master',{'action':'resolve','pendingId':recall_new['requestId'],'decision':'confirm','requestId':'cam-combat-confirm-new-recall'})
             assert modes()[98010]=='ball' and modes()[98005]=='follow'
             print('PASS CAM HTTP outside-roster switch, deploy, cancel, KO rollback, recall and location presence',flush=True)
+            # Self-target stat support using the canonical explicit profile,
+            # without a damage roll or an opponent's defense.
+            profile=json.dumps({'version':1,'groups':[{'id':'g1','recipient':'user','chanceDice':0,'rollScope':'per_action','effects':[{'kind':'stat','stat':'str','amount':2}]}]},separators=(',',':'))
+            sql(f"""INSERT INTO moves(slug,name_it,name_en,category,move_type,power,target,accuracy_formula,damage_formula,effects_json)
+                VALUES('swords-dance','Danzaspada','Swords Dance','Supporto','Normale','0','Chi la usa','Destrezza + Lotta','','{profile}')
+                ON DUPLICATE KEY UPDATE effects_json=VALUES(effects_json);
+                INSERT INTO trainer_pokemon_moves(id,trainer_pokemon_id,move_id,slot_order,move_name,category,move_type,damage_formula,accuracy_formula,is_learned,is_prepared)
+                SELECT 98011,98005,id,2,name_it,category,move_type,damage_formula,accuracy_formula,1,1 FROM moves WHERE slug='swords-dance';""")
+            req(combat_path,'master',{'action':'next','requestId':'cam-combat-support-round'})
+            support={'action':'submit','kind':'move','key':attacker,'moveId':98011,'targets':[attacker],'roll':{'mode':'successes','successes':2},'requestId':'cam-combat-support-submit'}
+            req(combat_path,'pg',{**support,'targets':[defender],'requestId':'cam-combat-support-wrong-target'},status=409)
+            req(combat_path,'pg',support)
+            req(combat_path,'master',{'action':'roll_damage','pendingId':support['requestId'],'targetKey':attacker,'roll':{'mode':'successes','successes':1},'requestId':'cam-combat-support-no-damage'},status=409)
+            req(combat_path,'pg',{'action':'submit','kind':'evade','key':attacker,'reactionTo':support['requestId'],'roll':{'mode':'successes','successes':2},'requestId':'cam-combat-support-no-defense'},status=409)
+            support_done={'action':'resolve','pendingId':support['requestId'],'targetKey':attacker,'decision':'confirm','requestId':'cam-combat-support-confirm'}
+            hp_before=sql("SELECT hp_current FROM trainer_pokemon WHERE id=98005")
+            req(combat_path,'master',support_done)
+            assert req(combat_path,'master',support_done).get('duplicate')
+            assert sql("SELECT hp_current FROM trainer_pokemon WHERE id=98005")==hp_before
+            assert not req('/battle/me')['battle']['state']['pending']
+            saved=json.loads(sql(f"SELECT state_json FROM battle_encounters WHERE id={combat_id}"))
+            assert saved['statEffects'][attacker]['str']!=0,saved['statEffects']
+            print('PASS CAM HTTP self support, stat profile, no damage or defense, replay',flush=True)
             req(combat_path,'master',{'action':'pause','requestId':'cam-combat-pause'})
             req(combat_path,'master',{'action':'resume','requestId':'cam-combat-resume'})
             req(combat_path,'master',{'action':'end','endScene':False,'requestId':'cam-combat-end'})
