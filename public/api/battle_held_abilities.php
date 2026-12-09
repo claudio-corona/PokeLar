@@ -128,28 +128,53 @@ function pokelar_battle_use_held_berry(PDO $pdo, array &$state, array $participa
     return pokelar_battle_eat_berry($pdo,$state,$participant,$pokemon,$name,$rule,$healing,$originalHealing);
 }
 
-function pokelar_battle_consume_equipped_berry(PDO $pdo, array &$state, array $participant, array $pokemon, array $item,
-    ?int $extraBerry = null, bool $record = true): void
+// Internal guard: a scoped held mutation must refer to the current
+// roster member and exact equipped object, not just an inventory ID.
+function pokelar_battle_scoped_held_card(PDO $pdo,array $state,array $member,array $item,string $scope):array
 {
+    if(!$pdo->inTransaction())throw new LogicException('Scoped held mutation requires context lock');
+    $key=$member['key']??null;$id=$member['pokemonId']??null;
+    if(!is_string($key)||!is_int($id)||$id<1||($member['kind']??null)!=='pokemon'||
+        ($member['sourceId']??null)!==$id||($state['participants'][$key]??null)!==$member||empty($member['active']))
+        pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
+    pokelar_battle_scoped_held_transfer_guard($pdo,$item,null,$scope);
+    $card=pokelar_battle_card($pdo,$state,$id,$scope);
+    if(!$card||$card['trainerId']!==($member['trainerId']??null)||pokelar_battle_held_item($card)!==$item)
+        throw new DomainException('Strumento tenuto non più disponibile.',409);
+    $q=$pdo->prepare('SELECT held_item_id,held_item_name,held_inventory_id FROM trainer_pokemon WHERE id=? AND campaign_id=? FOR UPDATE');
+    $q->execute([$item['originalHolder'],$scope]);$row=$q->fetch(PDO::FETCH_ASSOC);
+    if(!$row||$row['held_item_id']!=$item['heldItemId']||$row['held_item_name']!==$item['heldItemName']||
+        $row['held_inventory_id']!=$item['heldInventoryId'])throw new DomainException('Strumento tenuto non più disponibile.',409);
+    return $card;
+}
+
+function pokelar_battle_consume_equipped_berry(PDO $pdo, array &$state, array $participant, array $pokemon, array $item,
+    ?int $extraBerry = null, bool $record = true,?string $scope=null): void
+{
+    if($scope!==null){
+        // Extra Gluttony berries have a different provenance contract.
+        if($extraBerry!==null)pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+        $pokemon=pokelar_battle_scoped_held_card($pdo,$state,$participant,$item,$scope);
+    }
     $name = $item['heldItemName'];
-    if (pokelar_catalog_mega_equipment($pdo,(int)$item['heldItemId'],$name)) {
+    if (pokelar_catalog_mega_equipment($pdo,(int)$item['heldItemId'],$name,$scope)) {
         throw new DomainException('L’equipaggiamento Mega non è consumabile.');
     }
     if (!empty($item['heldInventoryId']) && !empty($item['inventoryOwner'])) {
-        pokelar_lock_trainer_inventory($pdo,$item['inventoryOwner']);
+        pokelar_lock_trainer_inventory($pdo,$item['inventoryOwner'],$scope);
         if ($extraBerry !== null) {
             $stock = pokelar_locked_use_item($pdo,(int)$item['inventoryOwner'],(int)$item['heldInventoryId']);
             if (!$stock) throw new DomainException('La Bacca non è più disponibile.');
             pokelar_inventory_require_free($pdo,$stock);
         }
-        pokelar_battle_transfer_held_inventory($pdo,$item,null);
+        pokelar_battle_transfer_held_inventory($pdo,$item,null,$scope);
     }
     if ($extraBerry !== null) {
         unset($state['combatEffects'][$participant['key']]['gluttonyBerries'][$extraBerry]);
     } else {
         $pdo->prepare('UPDATE trainer_pokemon SET held_item_id=NULL,held_inventory_id=NULL,held_item_name=NULL
-            WHERE id=? AND held_item_name <=> ? AND held_inventory_id <=> ?')
-            ->execute([$item['originalHolder'],$name,$item['heldInventoryId']]);
+            WHERE id=? AND held_item_name <=> ? AND held_inventory_id <=> ?'.($scope!==null?' AND campaign_id=?':''))
+            ->execute([$item['originalHolder'],$name,$item['heldInventoryId'],...($scope!==null?[$scope]:[])]);
         $state['heldOverrides'][$pokemon['dbId']] = [];
     }
     if ($record) pokelar_battle_item_event($state,$participant,$participant,$name,'spent',1,['item'=>$item]);

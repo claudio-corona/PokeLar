@@ -39,14 +39,19 @@ function pokelar_battle_is_berry(array $item): bool
     return str_starts_with(pokelar_slug((string)$item['heldItemName']),'bacca');
 }
 
-function pokelar_battle_displace_item(PDO $pdo,array &$state,array $holder,array $item,string $disposition,string $event): void
+function pokelar_battle_displace_item(PDO $pdo,array &$state,array $holder,array $item,string $disposition,string $event,?string $scope=null): void
 {
-    if (pokelar_catalog_mega_equipment($pdo,(int)$item['heldItemId'],(string)$item['heldItemName'])) {
+    if($scope!==null){
+        if(!in_array($disposition,['field','destroyed'],true)||isset($state['displacedHeld'][$event]))
+            throw new DomainException('Registro strumento non valido.',409);
+        pokelar_battle_scoped_held_card($pdo,$state,$holder,$item,$scope);
+    }
+    if (pokelar_catalog_mega_equipment($pdo,(int)$item['heldItemId'],(string)$item['heldItemName'],$scope)) {
         throw new DomainException('L’equipaggiamento Mega non può lasciare il portatore.');
     }
-    if (!empty($item['inventoryOwner'])) pokelar_lock_trainer_inventory($pdo,(int)$item['inventoryOwner']);
-    $lock = $pdo->prepare('SELECT held_item_name,held_inventory_id,held_item_id FROM trainer_pokemon WHERE id=? FOR UPDATE');
-    $lock->execute([$item['originalHolder']]);
+    if (!empty($item['inventoryOwner'])) pokelar_lock_trainer_inventory($pdo,(int)$item['inventoryOwner'],$scope);
+    $lock = $pdo->prepare('SELECT held_item_name,held_inventory_id,held_item_id FROM trainer_pokemon WHERE id=?'.($scope!==null?' AND campaign_id=?':'').' FOR UPDATE');
+    $lock->execute([$item['originalHolder'],...($scope!==null?[$scope]:[])]);
     $original = $lock->fetch();
     if (!$original || $original['held_item_name']!==$item['heldItemName'] ||
         $original['held_item_id']!=$item['heldItemId'] || $original['held_inventory_id']!=$item['heldInventoryId']) {
@@ -61,9 +66,9 @@ function pokelar_battle_displace_item(PDO $pdo,array &$state,array $holder,array
         $units = pokelar_json_decode_array($inventory['units_json']);
         $snapshot = ['inventory'=>$inventory,'unit'=>$units[0] ?? null];
     }
-    if (in_array($disposition,['destroyed','field'],true)) pokelar_battle_transfer_held_inventory($pdo,$item,null);
-    $pdo->prepare('UPDATE trainer_pokemon SET held_item_id=NULL,held_inventory_id=NULL,held_item_name=NULL WHERE id=?')
-        ->execute([$item['originalHolder']]);
+    if (in_array($disposition,['destroyed','field'],true)) pokelar_battle_transfer_held_inventory($pdo,$item,null,$scope);
+    $pdo->prepare('UPDATE trainer_pokemon SET held_item_id=NULL,held_inventory_id=NULL,held_item_name=NULL WHERE id=?'.($scope!==null?' AND campaign_id=?':''))
+        ->execute([$item['originalHolder'],...($scope!==null?[$scope]:[])]);
     $state['heldOverrides'][$holder['pokemonId']] = [];
     $state['displacedHeld'][$event] = ['item'=>$item,'holder'=>$holder['pokemonId'],'team'=>$holder['team'],'disposition'=>$disposition]+$snapshot;
 }
@@ -119,14 +124,43 @@ function pokelar_battle_prepare_item_move(array $move,array $rules,array $card,a
     return $move;
 }
 
-function pokelar_battle_recover_field_item(PDO $pdo,array &$state,string $event): ?string
+function pokelar_battle_recover_field_item(PDO $pdo,array &$state,string $event,?string $scope=null): ?string
 {
     $record = $state['displacedHeld'][$event] ?? [];
     if (($record['disposition'] ?? '')!=='field') return null;
     $item = $record['item'];
     $owner = $item['inventoryOwner'];
+    if($scope!==null){
+        if(!$pdo->inTransaction())throw new LogicException('Scoped item recovery requires context lock');
+        // A dropped item has already left the inventory; stock may be zero
+        // or the row removed. Validate the original holder and catalog,
+        // then separately validate any surviving inventory row.
+        $provenance=$item;$provenance['heldInventoryId']=null;
+        pokelar_battle_scoped_held_transfer_guard($pdo,$provenance,$owner,$scope);
+        $holder=null;$original=null;
+        foreach($state['participants']??[] as $member){
+            if(($member['kind']??null)!=='pokemon'||($member['sourceId']??null)!==($member['pokemonId']??null))continue;
+            if($member['pokemonId']===$record['holder'])$holder=$member;
+            if($member['pokemonId']===$item['originalHolder'])$original=$member;
+        }
+        if(!$holder||!$original||($original['trainerId']??null)!==$owner||
+            !pokelar_admin_fetch_single_pokemon($pdo,$record['holder'],[],$scope))
+            throw new DomainException('Registro strumento non valido.',409);
+        if($owner===null&&$record['holder']!==$item['originalHolder'])pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+        if(!empty($item['heldInventoryId'])){
+            $q=$pdo->prepare('SELECT trainer_id,item_id,item_name FROM trainer_inventory WHERE id=? FOR UPDATE');
+            $q->execute([$item['heldInventoryId']]);$stock=$q->fetch(PDO::FETCH_ASSOC);
+            if($stock){
+                pokelar_cam_inventory_guard($pdo,(int)$owner,$item['heldInventoryId'],$scope);
+                if((int)$stock['trainer_id']!==$owner||($stock['item_id']===null?null:(int)$stock['item_id'])!==$item['heldItemId']||
+                    $stock['item_name']!==$item['heldItemName'])throw new DomainException('Registro strumento non valido.',409);
+            }
+            if(isset($record['inventory'])&&(($record['inventory']['item_id']===null?null:(int)$record['inventory']['item_id'])!==$item['heldItemId']||
+                $record['inventory']['item_name']!==$item['heldItemName']))throw new DomainException('Registro strumento non valido.',409);
+        }
+    }
     if ($owner) {
-        pokelar_lock_trainer_inventory($pdo,(int)$owner);
+        pokelar_lock_trainer_inventory($pdo,(int)$owner,$scope);
         if (!empty($item['heldInventoryId'])) {
             $query = $pdo->prepare('SELECT units_json FROM trainer_inventory WHERE id=? AND trainer_id=? FOR UPDATE');
             $query->execute([$item['heldInventoryId'],$owner]);
@@ -134,17 +168,17 @@ function pokelar_battle_recover_field_item(PDO $pdo,array &$state,string $event)
             if ($row) {
                 $units = pokelar_json_decode_array($row['units_json']);
                 if (isset($record['unit'])) array_unshift($units,$record['unit']);
-                $pdo->prepare('UPDATE trainer_inventory SET quantity=quantity+1,units_json=? WHERE id=?')
-                    ->execute([pokelar_json_encode_nullable($units ?: null),$item['heldInventoryId']]);
+                $pdo->prepare('UPDATE trainer_inventory SET quantity=quantity+1,units_json=? WHERE id=?'.($scope!==null?' AND trainer_id=? AND EXISTS(SELECT 1 FROM trainers t WHERE t.id=trainer_inventory.trainer_id AND t.campaign_id=?)':''))
+                    ->execute([pokelar_json_encode_nullable($units ?: null),$item['heldInventoryId'],...($scope!==null?[$owner,$scope]:[])]);
             } else {
-                pokelar_append_inventory($pdo,$owner,$record['inventory'] ?? ['item_id'=>$item['heldItemId'],'item_name'=>$item['heldItemName']],1,'BORSA',isset($record['unit']) ? [$record['unit']] : null);
+                pokelar_append_inventory($pdo,$owner,$record['inventory'] ?? ['item_id'=>$item['heldItemId'],'item_name'=>$item['heldItemName']],1,'BORSA',isset($record['unit']) ? [$record['unit']] : null,$scope);
             }
         } else {
-            pokelar_append_inventory($pdo,$owner,['item_id'=>$item['heldItemId'],'item_name'=>$item['heldItemName']],1,'BORSA',null);
+            pokelar_append_inventory($pdo,$owner,['item_id'=>$item['heldItemId'],'item_name'=>$item['heldItemName']],1,'BORSA',null,$scope);
         }
-    } elseif (!pokelar_battle_held_item(pokelar_battle_card($pdo,$state,$record['holder']) ?? [])) {
-        $pdo->prepare('UPDATE trainer_pokemon SET held_item_id=?,held_item_name=? WHERE id=?')
-            ->execute([$item['heldItemId'],$item['heldItemName'],$record['holder']]);
+    } elseif (!pokelar_battle_held_item(pokelar_battle_card($pdo,$state,$record['holder'],$scope) ?? [])) {
+        $pdo->prepare('UPDATE trainer_pokemon SET held_item_id=?,held_item_name=? WHERE id=?'.($scope!==null?' AND campaign_id=?':''))
+            ->execute([$item['heldItemId'],$item['heldItemName'],$record['holder'],...($scope!==null?[$scope]:[])]);
         $state['heldOverrides'][$record['holder']] = $item;
     } else {
         return null;

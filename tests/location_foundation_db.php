@@ -16,6 +16,7 @@ require_once __DIR__.'/../public/api/schema_migrator.php';
 require_once __DIR__.'/../public/api/progression.php';
 require_once __DIR__.'/../public/api/type_effectiveness.php';
 require_once __DIR__.'/../public/api/admin_routes.php';
+require_once __DIR__.'/../public/api/campaign_inventory.php';
 function loc_check(bool $ok,string $label):void{if(!$ok)throw new RuntimeException($label);}
 function loc_reject(PDO $pdo,string $sql,array $args=[]):void{
     try{$pdo->prepare($sql)->execute($args);}catch(PDOException $e){if(str_starts_with((string)$e->getCode(),'23')||($e->errorInfo[1]??0)===4025)return;throw $e;}
@@ -630,6 +631,29 @@ try{
         (int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$stock")->fetchColumn()===1&&
         $pdo->query("SELECT held_item_id FROM trainer_pokemon WHERE id=97003")->fetchColumn()===null,'scoped held transfer moves one unit and ownership');
     echo "PASS R03 scoped held transfer finalization, provenance and inventory conservation\n";
+    // Fresh battle state after physical transfer; use the actual held card.
+    $receiver['active']=true;$receiver['team']='B';
+    $heldState=['round'=>1,'participants'=>['receiver'=>$receiver]];
+    $card=pokelar_battle_card($pdo,$heldState,97013,'master');
+    $item=pokelar_battle_held_item($card);
+    loc_check($item['heldInventoryId']===$newStock&&$item['originalHolder']===97013,'canonical transferred held object');
+    $forged=$item;$forged['originalHolder']=97003;
+    $denyCandidate(function()use($pdo,&$heldState,$receiver,$card,$forged){pokelar_battle_consume_equipped_berry($pdo,$heldState,$receiver,$card,$forged,null,true,'master');});
+    pokelar_battle_displace_item($pdo,$heldState,$receiver,$item,'field','r03-drop','master');
+    loc_check((int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$newStock")->fetchColumn()===0,'dropped item consumes one inventory unit');
+    loc_check(pokelar_battle_recover_field_item($pdo,$heldState,'r03-drop','master')==='Fixture held'&&
+        pokelar_battle_recover_field_item($pdo,$heldState,'r03-drop','master')===null&&
+        (int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$newStock")->fetchColumn()===1,'recover item once');
+    $pdo->exec("UPDATE trainer_pokemon SET held_item_id=97013,held_item_name='Fixture held',held_inventory_id=$newStock WHERE id=97013");
+    unset($heldState['heldOverrides']);
+    $card=pokelar_battle_card($pdo,$heldState,97013,'master');
+    $item=pokelar_battle_held_item($card);
+    pokelar_battle_consume_equipped_berry($pdo,$heldState,$receiver,$card,$item,null,true,'master');
+    loc_check((int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$newStock")->fetchColumn()===0&&
+        $pdo->query("SELECT held_item_id FROM trainer_pokemon WHERE id=97013")->fetchColumn()===null,'scoped equipped consumption clears holder and decrements stock');
+    $denyCandidate(function()use($pdo,&$heldState,$receiver,$card,$item){pokelar_battle_consume_equipped_berry($pdo,$heldState,$receiver,$card,$item,null,true,'master');});
+    echo "PASS R03 scoped held displacement, recovery, consumption and replay\n";
+
 
 
 
