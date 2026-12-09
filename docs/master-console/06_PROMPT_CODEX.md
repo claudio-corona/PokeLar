@@ -40,3 +40,6 @@ Seguire [20_UI06_BATTLE_MASTER_APPROVATO.md](20_UI06_BATTLE_MASTER_APPROVATO.md)
 
 ## UI-07 — Combattimento giocatore, approvazione grafica
 Seguire [21_UI07_BATTLE_PLAYER_APPROVATO.md](21_UI07_BATTLE_PLAYER_APPROVATO.md). COM-26–30 già approvate funzionalmente; completare solo delta su BattlePlayer/Board/Actions/View, raggruppamento visivo, tutti i bersagli, dock sopra nav mobile, vitali semantici, reazioni e bozza. UI-06 Master resta distinta. Collaudo visivo NOT_RUN. Tutte le sette impostazioni ora approvate: [registro unico](22_REGISTRO_APPROVAZIONI_SILPH.md); seguire gate e ordine regia.
+
+## UI-08 — Luoghi Live Master, approvazione grafica
+Seguire [24_UI08_LUOGHI_LIVE_APPROVATA.md](24_UI08_LUOGHI_LIVE_APPROVATA.md), dossier Luoghi e regia. Mappa protagonista, party/richieste, comandi contestuali, movimento, anteprima server read-only, palette e classi esatte. Solo delta su runtime R03, preservare ACL, coordinate, revisioni e motore Combattimenti. Nessuna estensione automatica UI-09/10. Collaudo visivo NOT_RUN.

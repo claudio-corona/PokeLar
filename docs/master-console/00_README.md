@@ -52,3 +52,5 @@ Repository pubblico: esempi sintetici, nessun dato della campagna, nessuna crede
 - [Registro delle sette approvazioni grafiche](22_REGISTRO_APPROVAZIONI_SILPH.md): indice unico per la regia e Codex.
 
 - [Audit Silph R03 — 9 dicembre 2026](23_AUDIT_SILPH_R03_2026-12-09.md): verifica delle sette approvazioni, nuovi Luoghi/MAP, CI e delta residui.
+
+- [UI-08 — Luoghi Live Master (impostazione approvata)](24_UI08_LUOGHI_LIVE_APPROVATA.md): planimetria, presenze, richieste, palette e classi.
