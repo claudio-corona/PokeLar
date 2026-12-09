@@ -61,3 +61,6 @@ Seguire [30_UI13_INTERAZIONI_MODULI_APPROVATA.md](30_UI13_INTERAZIONI_MODULI_APP
 
 ## UI-14 — Terminali, approvazione grafica
 Seguire [31_UI14_TERMINALI_APPROVATA.md](31_UI14_TERMINALI_APPROVATA.md). Otto palette identiche verificate, recuperare UI AccessGate/PlayerPortal/DocumentViewerModal originali senza importare infrastrutture. Directory solo su riferimenti ARCHIVE autorizzati, grant/reveal server, editor Master Silph. Rispettare Q07–09, M1–M8 e UI-11/13. Collaudo visivo NOT_RUN.
+
+## UI-15 — Macchinari e circuiti, approvazione grafica
+Seguire [32_UI15_MACCHINARI_CIRCUITI_APPROVATA.md](32_UI15_MACCHINARI_CIRCUITI_APPROVATA.md). Recuperare MachineryEditor/MachineryView e renderer circuiti originale, senza duplicare motore o inventario. Layout persistente e media richiedono raccordo contrattuale regia; non improvvisare schema/API. Preservare fallback, riserva, conseguenze Master e gates mixed-stock/elementali. Collaudo visivo NOT_RUN.

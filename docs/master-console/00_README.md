@@ -68,3 +68,5 @@ Repository pubblico: esempi sintetici, nessun dato della campagna, nessuna crede
 - [UI-13 — Interazioni e moduli giocatore (impostazione approvata)](30_UI13_INTERAZIONI_MODULI_APPROVATA.md): ingressi condivisi, bersagli, requisiti, tiro, risposte, CAMERA e batteria.
 
 - [UI-14 — Terminali (impostazione approvata)](31_UI14_TERMINALI_APPROVATA.md): fedeltà all'originale, otto temi, accesso, directory, viewer, reveal e editor.
+
+- [UI-15 — Macchinari e circuiti (impostazione approvata)](32_UI15_MACCHINARI_CIRCUITI_APPROVATA.md): pannello originale, editor visuale, circuiti, componenti e raccordo layout/media.
