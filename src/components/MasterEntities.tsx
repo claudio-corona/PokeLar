@@ -1,11 +1,12 @@
 import {useEffect,useState} from 'react';
 import {EntityOperationQueue} from './EntityOperationQueue';
+import {PuzzleEditor,type PuzzleSpec} from './entities/puzzles/PuzzleEditor';
 import {MasterTerminal} from './entities/TerminalPanel';
 import {MasterMachinery,type MachineryConfig} from './entities/MachineryPanel';
 import type {BoundCampaignClient} from '../services/campaignSession';
 import {masterField as field,FieldGroup} from './MasterRecordFields';
 import {silphCompactAction,silphSecondary} from './silphTheme';
-type Interaction={type:string;label:string;mode:string;limit:number|null;level:number;pool:number|null;difficulty:number|null;itemId:number|null;quantity:number;subject:string};
+type Interaction={type:string;label:string;mode:string;limit:number|null;level:number;pool:number|null;difficulty:number|null;itemId:number|null;quantity:number;subject:string;puzzles?:PuzzleSpec[]};
 type Config={name:string;description:string;masterNotes:string;interactions?:Interaction[];machinery?:MachineryConfig};
 type States=Record<string,string>;
 type Model={id:number;category:string;revision:number;config:Config;initialState:States};
@@ -51,12 +52,13 @@ export function MasterEntities({client,readOnly}:{client:BoundCampaignClient;rea
  {(config.interactions??[]).map((a,i)=><div key={a.type} className="grid gap-2 sm:grid-cols-2 border border-slate-800 rounded p-2 text-xs">
  <strong>{a.type}</strong><button className={silphSecondary} onClick={()=>setConfig({...config,interactions:config.interactions?.filter((_,j)=>i!==j)})}>Rimuovi</button>
  <label>Nome<input className={field} value={a.label} onChange={e=>editAction(i,{label:e.target.value})}/></label>
- <label>Modalità<select className={field} value={a.mode} onChange={e=>editAction(i,{mode:e.target.value,pool:e.target.value==='test'?3:null,difficulty:e.target.value==='test'?1:null})}><option value="simple">Semplice</option><option value="test">Prova</option><option value="minigame">Minigioco (R04.5)</option></select></label>
+ <label>Modalità<select className={field} value={a.mode} onChange={e=>editAction(i,{mode:e.target.value,pool:e.target.value==='test'?3:null,difficulty:e.target.value==='test'?1:null,puzzles:e.target.value==='minigame'?(a.puzzles?.length?a.puzzles:[{type:'rotating_circuits',difficulty:'normale',timeLimitSeconds:0,maxErrors:3,hints:[],accessibleMode:false}]):undefined})}><option value="simple">Semplice</option><option value="test">Prova</option><option value="minigame">Minigioco</option></select></label>
  {a.type==='ACCESS'&&category!=='terminal'&&<label>Soggetto<select className={field} value={a.subject} onChange={e=>editAction(i,{subject:e.target.value})}><option value="trainer">PG</option><option value="physical">PG o Pokémon presente</option></select></label>}
  <label>ID strumento canonico (facoltativo)<input className={field} type="number" min={1} value={a.itemId??''} onChange={e=>editAction(i,{itemId:e.target.value?Number(e.target.value):null,quantity:e.target.value?Math.max(1,a.quantity):0})}/></label>
  {a.itemId!==null&&<label>Unità richieste<input className={field} type="number" min={1} max={100} value={a.quantity} onChange={e=>editAction(i,{quantity:Number(e.target.value)})}/></label>}
  <label>Livello minimo<input className={field} type="number" min={1} max={3} value={a.level} onChange={e=>editAction(i,{level:Number(e.target.value)})}/></label>
  <label>Tentativi (vuoto = illimitati)<input className={field} type="number" min={1} max={1000} value={a.limit??''} onChange={e=>editAction(i,{limit:e.target.value?Number(e.target.value):null})}/></label>
+ {a.mode==='minigame'&&<PuzzleEditor value={a.puzzles??[]} onChange={puzzles=>editAction(i,{puzzles})}/>}
  {a.mode==='test'&&<><label>Riserva dadi (Master)<input className={field} type="number" min={1} max={50} value={a.pool??3} onChange={e=>editAction(i,{pool:Number(e.target.value)})}/></label><label>Successi richiesti<input className={field} type="number" min={1} max={50} value={a.difficulty??1} onChange={e=>editAction(i,{difficulty:Number(e.target.value)})}/></label></>}
  </div>)}
  <div className="flex flex-wrap gap-1">{['ACCESS','REPAIR','SCAN','TRACE','NERO'].filter(t=>!(config.interactions??[]).some(a=>a.type===t)&&(t==='ACCESS'||t==='TRACE'||t==='REPAIR'&&category==='machine'||t==='SCAN'&&category==='other'||t==='NERO'&&['door','terminal'].includes(category))).map(t=><button key={t} className={silphSecondary} onClick={()=>setConfig({...config,interactions:[...(config.interactions??[]),{type:t,label:t,mode:'simple',limit:null,level:1,pool:null,difficulty:null,itemId:null,quantity:0,subject:'trainer'}]})}>+ {t}</button>)}</div>

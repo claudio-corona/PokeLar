@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {CampaignSessionError,type BoundCampaignClient} from '../../../services/campaignSession';
 import type {PlayerScene,LocationAction,ActionReceipt,Point,PokemonCommand,SquadPresence} from '../ts/contracts';
 import {PlayerTerminal} from '../../entities/TerminalPanel';
+import {PuzzleAttempt,type Challenge} from '../../entities/puzzles/PuzzleAttempt';
 import {PlayerMachinery,type MachineInput} from '../../entities/MachineryPanel';
 import {LocationMapViewport,type MapMarker} from './LocationMapViewport';
 import {silphAction,silphSecondary} from '../../silphTheme';
@@ -46,10 +47,11 @@ export function PlayerLocationWorkspace({client}:{client:BoundCampaignClient}){
  const [entityRequest,setEntityRequest]=useState<{entityId:number;type:string;requestKey:string;inventoryId?:number;pokemonId?:number}&Partial<MachineInput>|null>(null);
  const [entityNotice,setEntityNotice]=useState('');
  const [terminal,setTerminal]=useState<number|null>(null);
+ const [challenge,setChallenge]=useState<{entityId:number;value:Challenge}|null>(null);
  const [entityChoices,setEntityChoices]=useState<Record<string,{inventoryId?:number;pokemonId?:number}>>({});
  const interact=async(e:{entityId:number;type:string;requestKey:string;inventoryId?:number;pokemonId?:number}&Partial<MachineInput>)=>{
    if(working.current||!lootAllowed)return;working.current=true;setBusy(true);setEntityRequest(e);setEntityNotice('');
-   try{const r=await client.scoped<{operation:{status:string;result?:{successes:number;outcome:string}}}>('/api/entities/operations','POST',{action:'start',...e});setEntityRequest(null);setEntityNotice('Tentativo '+r.operation.status+(r.operation.result?(typeof r.operation.result.successes==='number'?' · '+r.operation.result.successes+' successi':' · '+r.operation.result.outcome):'')+' · decisione del Master');}
+   try{const r=await client.scoped<{challenge?:Challenge;operation:{status:string;result?:{successes:number;outcome:string}}}>('/api/entities/operations','POST',{action:'start',...e});setEntityRequest(null);if(r.challenge)setChallenge({entityId:e.entityId,value:r.challenge});setEntityNotice('Tentativo '+r.operation.status+(r.operation.result?(typeof r.operation.result.successes==='number'?' · '+r.operation.result.successes+' successi':' · '+r.operation.result.outcome):'')+' · decisione del Master');}
    catch(e){setEntityNotice(String(e));if(e instanceof CampaignSessionError&&e.status>=400&&e.status<500)setEntityRequest(null);}
    finally{await load();working.current=false;setBusy(false);}
  };
@@ -82,6 +84,7 @@ export function PlayerLocationWorkspace({client}:{client:BoundCampaignClient}){
        </div>
        <div className="space-y-2"><h4 className="text-sm font-bold">Squadra Pokémon</h4>{scene.squad.map(p=><article key={p.pokemonId} className="rounded border border-slate-800 p-2 text-xs space-y-1"><p className="font-bold">{p.name??'Pokémon '+p.pokemonId} · {p.mode==='ball'?'In Poké Ball':p.mode==='follow'?'Segue':p.mode==='stay'?'Resta':'Non collocato'}</p><div className="flex flex-wrap gap-1">{(['release','recall','follow','stay','goto'] as const).map(c=><button key={c} className={silphSecondary} disabled={!allowed||p.positionRevision===null||p.mode===null||(c==='release'?p.mode!=='ball':p.mode==='ball')||(c==='goto'&&!scene.map)} onClick={()=>{if(c==='goto'){if(p.positionRevision!==null)setGoto({id:p.pokemonId,revision:p.positionRevision,version:scene.version});}else command(p,c);}}>{commandText[c]}</button>)}</div></article>)}</div>
      </div>
+     {challenge&&!scene.suspended&&!stale&&scene.pois.some(p=>p.entity?.id===challenge.entityId)&&<PuzzleAttempt key={challenge.value.operationId} client={client} initial={challenge.value} onClose={()=>setChallenge(null)}/>}
      {terminal!==null&&!scene.suspended&&!stale&&scene.pois.some(p=>p.entity?.id===terminal)&&<PlayerTerminal key={terminal} client={client} id={terminal} onClose={()=>setTerminal(null)}/>}
      <h4 className="text-sm font-bold">Richieste</h4><div className="space-y-1 max-h-48 overflow-auto">{scene.requests.map(r=><p key={r.id} className="text-xs">{typeText[r.type]} · {requestText[r.status]}</p>)}</div>
    </>}
