@@ -102,6 +102,19 @@ function pokelar_as_assert_idle(PDO $pdo,string $scope,int $tid):void{
     $q=$pdo->prepare("SELECT b.id FROM battle_encounters b JOIN battle_memberships m ON m.battle_id=b.id WHERE b.campaign_id=? AND m.trainer_id=? AND b.status IN ('active','paused') LIMIT 1 FOR UPDATE");
     $q->execute([$scope,$tid]);if($q->fetchColumn()!==false)throw new DomainException('Allenatore impegnato in combattimento.',409);
 }
+/** Shared internal debit; caller holds CAM root, validated budget and savepoint. */
+function pokelar_as_begin_locked(PDO $pdo,string $scope,int $tid,string $actor,int $day,string $key,string $hash,string $kind,array $budget,int $cost):string{
+    if(!$pdo->inTransaction()||$cost<1||$cost>$budget['remainingUT'])throw new LogicException('Invalid locked AS debit');
+    $q=$pdo->prepare('UPDATE as_trainer_days SET spent_ut=spent_ut+?,revision=revision+1 WHERE campaign_id=? AND trainer_id=? AND canonical_day=? AND revision=? AND enabled_individual=1 AND budget_ut-spent_ut>=?');
+    $q->execute([$cost,$scope,$tid,$day,$budget['revision'],$cost]);
+    if($q->rowCount()!==1)throw new DomainException('Budget modificato.',409);
+    $pdo->prepare("INSERT INTO as_operations(campaign_id,trainer_id,canonical_day,actor_user_id,request_key,payload_hash,kind,status,cost_ut) VALUES(?,?,?,?,?,?,?,'started',?)")
+        ->execute([$scope,$tid,$day,$actor,$key,$hash,$kind,$cost]);
+    $op=$pdo->lastInsertId();
+    $pdo->prepare("INSERT INTO as_participants(campaign_id,operation_id,canonical_day,trainer_id,participation_role,debit_ut,open_trainer_id) VALUES(?,?,?,?,'principal',?,?)")
+        ->execute([$scope,$op,$day,$tid,$cost,$tid]);
+    return $op;
+}
 /**
  * Immediate Crafting/Foraging only, internal to trusted server code.
  * $command is the already normalized semantic command, including day and
@@ -140,14 +153,7 @@ function pokelar_as_execute_immediate(PDO $pdo,array $ctx,string $kind,string $k
         $cost=$plan['costUT']??null;
         if(!is_int($cost)||$cost<1||$cost>2147483647)throw new LogicException('Invalid server activity cost');
         if($cost>$budget['remainingUT'])throw new DomainException('UT insufficienti.',409);
-        $q=$pdo->prepare('UPDATE as_trainer_days SET spent_ut=spent_ut+?,revision=revision+1 WHERE campaign_id=? AND trainer_id=? AND canonical_day=? AND revision=? AND enabled_individual=1 AND budget_ut-spent_ut>=?');
-        $q->execute([$cost,$scope,$tid,$day,$budget['revision'],$cost]);
-        if($q->rowCount()!==1)throw new DomainException('Budget modificato.',409);
-        $pdo->prepare("INSERT INTO as_operations(campaign_id,trainer_id,canonical_day,actor_user_id,request_key,payload_hash,kind,status,cost_ut) VALUES(?,?,?,?,?,?,?,'started',?)")
-            ->execute([$scope,$tid,$day,$actor,$key,$hash,$kind,$cost]);
-        $op=$pdo->lastInsertId();
-        $pdo->prepare("INSERT INTO as_participants(campaign_id,operation_id,canonical_day,trainer_id,participation_role,debit_ut,open_trainer_id) VALUES(?,?,?,?,'principal',?,?)")
-            ->execute([$scope,$op,$day,$tid,$cost,$tid]);
+        $op=pokelar_as_begin_locked($pdo,$scope,$tid,$actor,$day,$key,$hash,$kind,$budget,$cost);
         $out=$apply($pdo,$ctx,$plan);
         if(!is_array($out)||!in_array($out['status']??null,['succeeded','failed'],true)||!is_array($out['result']??null))
             throw new LogicException('Invalid server activity result');
