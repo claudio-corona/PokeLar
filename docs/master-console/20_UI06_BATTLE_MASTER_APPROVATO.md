@@ -36,3 +36,6 @@ Fonte normativa docs/combat-rework/13_INTERFACCIA_GIOCATORE.md, 06_INTERFACCIA.m
 La revisione UI-07 deve partire da queste decisioni, non riprogettarle né ripristinare il carosello Master sul player. Gate U01–15 e SILPH 08, screenshot desktop/mobile su fixture sintetiche, test con molti partecipanti, bozza/reazioni e navigazione globale. Non inventare nuovi contratti. Nessun browser eseguito da questo audit, NOT_RUN; non certificare CI di un altro SHA. Audit non riscrive dossier combat-rework o coordination, la regia gestisce i residui.
 
 Nessun codice applicativo, SQL, merge o deploy modificato.
+
+## Aggiornamento UI-07 — 9 dicembre 2026
+L'utente ha approvato separatamente l'impostazione grafica giocatore: [21_UI07_BATTLE_PLAYER_APPROVATO.md](21_UI07_BATTLE_PLAYER_APPROVATO.md). Supera lo stato di attesa approvazione UI-07 riportato sopra, non modifica i requisiti Master. Collaudo runtime ancora necessario.

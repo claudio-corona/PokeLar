@@ -1,0 +1,15 @@
+# SILPH — registro delle sette approvazioni grafiche
+9 dicembre 2026. Tutte le sette impostazioni grafiche richieste sono approvate esplicitamente dall'utente. Non equivale a implementazione completata, gate visuale PASS o autorizzazione di merge/deploy. Fonte di verità per integrazione: documenti individuali, catalogo 10, gate 08, AGENTS.md e SILPH_UI_GUIDELINES.md. Conservare le regole e l'ordine esecutivo della regia. 
+| ID | Vista | Decisione | Fonte |
+|---|---|---|---|
+| UI-01 | Login e selezione campagna | APPROVATA | [15](15_UI01_LOGIN_APPROVATO.md) |
+| UI-02 | Console Admin | APPROVATA | [16](16_UI02_ADMIN_APPROVATO.md) |
+| UI-03 | Dashboard Live Master | APPROVATA | [17](17_UI03_DASHBOARD_APPROVATA.md) |
+| UI-04 | Schede rapide Master | APPROVATA | [18](18_UI04_SCHEDE_RAPIDE_APPROVATE.md) |
+| UI-05 | Progressione Allenatori e Pokémon | APPROVATA | [19](19_UI05_PROGRESSIONE_APPROVATA.md) |
+| UI-06 | Battle Organizer Master | APPROVATA | [20](20_UI06_BATTLE_MASTER_APPROVATO.md) |
+| UI-07 | Combattimento giocatore | APPROVATA | [21](21_UI07_BATTLE_PLAYER_APPROVATO.md) |
+## Handoff
+La regia può usare questo registro come indice unico delle approvazioni, senza riaprire decisioni già prese. Prima di intervenire verificare HEAD runtime, diff effettivo e consumer condivisi: alcune parti sono già implementate. Integrare solo delta mancanti nella fase autorizzata, non riapplicare codice o ridisegnare tutte le viste. UI-01/02 CAM, UI-03/04/05 R02, UI-06/07 R01 e raccordi successivi secondo regia, senza rollback o interruzioni arbitrarie. MC-03 intro già approvata come proposta separata; restano i rispettivi test. Altre viste future non sono approvate implicitamente. Nessun nuovo tema, nessuna modifica meccanica per grafica.
+## Collaudo
+Per ciascuna UI, baseline e SHA risultante, screenshot desktop/mobile a stessa risoluzione e fixture, verifica classi esatte, stati e ruoli, test funzionali e regressione consumer, confronto visivo e report dei residui. Usare [08_SILPH_STYLE_GATE.md](08_SILPH_STYLE_GATE.md). Tutte le verifiche di rendering di questa consegna sono NOT_RUN: il registro attesta le decisioni, non l'esito dei test di Codex. Nessuna modifica applicativa, SQL, merge/deploy.

@@ -37,3 +37,6 @@ Seguire [19_UI05_PROGRESSIONE_APPROVATA.md](19_UI05_PROGRESSIONE_APPROVATA.md) e
 
 ## UI-06 — Battle Organizer Master, approvazione grafica
 Seguire [20_UI06_BATTLE_MASTER_APPROVATO.md](20_UI06_BATTLE_MASTER_APPROVATO.md). Master: conservare layout tattico e classi esistenti, HP semantico e WILL viola; niente modifiche meccaniche. Non propagare automaticamente al player. UI-07 separata: COM-26–30 già approvate funzionalmente e in buona parte implementate, residui di raggruppamento campo, selezione bersagli e collaudo; coordinare con combat-rework e regia. Collaudo visivo NOT_RUN.
+
+## UI-07 — Combattimento giocatore, approvazione grafica
+Seguire [21_UI07_BATTLE_PLAYER_APPROVATO.md](21_UI07_BATTLE_PLAYER_APPROVATO.md). COM-26–30 già approvate funzionalmente; completare solo delta su BattlePlayer/Board/Actions/View, raggruppamento visivo, tutti i bersagli, dock sopra nav mobile, vitali semantici, reazioni e bozza. UI-06 Master resta distinta. Collaudo visivo NOT_RUN. Tutte le sette impostazioni ora approvate: [registro unico](22_REGISTRO_APPROVAZIONI_SILPH.md); seguire gate e ordine regia.

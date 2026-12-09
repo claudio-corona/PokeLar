@@ -47,3 +47,6 @@ Repository pubblico: esempi sintetici, nessun dato della campagna, nessuna crede
 - [UI-05 — Progressione Allenatori e Pokémon (impostazione approvata)](19_UI05_PROGRESSIONE_APPROVATA.md): completamento MC-07/09, pallini, palette e sezioni richiudibili.
 
 - [UI-06 — Battle Organizer Master (impostazione approvata); UI-07 distinta](20_UI06_BATTLE_MASTER_APPROVATO.md): classi tattiche, vitali e audit COM-26–30 lato player.
+
+- [UI-07 — Combattimento giocatore (impostazione approvata)](21_UI07_BATTLE_PLAYER_APPROVATO.md): COM-26–30, campo, dock, target e classi.
+- [Registro delle sette approvazioni grafiche](22_REGISTRO_APPROVAZIONI_SILPH.md): indice unico per la regia e Codex.
