@@ -64,3 +64,5 @@ Repository pubblico: esempi sintetici, nessun dato della campagna, nessuna crede
 - [UI-11 — Archivio Entità Master (impostazione approvata)](28_UI11_ARCHIVIO_ENTITA_APPROVATA.md): modelli/istanze, filtri, schede, classi e separazione regia.
 
 - [UI-12 — Regia Entità e richieste (impostazione approvata)](29_UI12_REGIA_ENTITA_APPROVATA.md): coda unica, dettaglio, timer, esiti, conseguenze e classi.
+
+- [UI-13 — Interazioni e moduli giocatore (impostazione approvata)](30_UI13_INTERAZIONI_MODULI_APPROVATA.md): ingressi condivisi, bersagli, requisiti, tiro, risposte, CAMERA e batteria.

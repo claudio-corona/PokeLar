@@ -55,3 +55,6 @@ Seguire [28_UI11_ARCHIVIO_ENTITA_APPROVATA.md](28_UI11_ARCHIVIO_ENTITA_APPROVATA
 
 ## UI-12 — Regia Entità e richieste, approvazione grafica
 Seguire [29_UI12_REGIA_ENTITA_APPROVATA.md](29_UI12_REGIA_ENTITA_APPROVATA.md). Coda unica nella Console Live, dettaglio contestuale, esito distinto da conseguenza, timer/controlli esistenti, decisione multi-entità e distribuzione integrale. Preservare scope, revisioni, ricevute e bozza; raccordo UI-11. Nessun nuovo stato DB o motore. Collaudo visivo NOT_RUN.
+
+## UI-13 — Interazioni e moduli giocatore, approvazione grafica
+Seguire [30_UI13_INTERAZIONI_MODULI_APPROVATA.md](30_UI13_INTERAZIONI_MODULI_APPROVATA.md). Riuso unico PlayerLocationWorkspace, EntityRollInput e CameraWorkspace; accenti originali, proiezioni autorizzate, requisiti, ricevute, M1–M8, ARCHIVE canonico, revoca e batteria. UI-14–17 separate. Nessuna nuova regola o API implicita. Collaudo visivo NOT_RUN.
