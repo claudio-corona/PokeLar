@@ -49,3 +49,6 @@ Seguire [25_UI09_LUOGHI_MAP_APPROVATA.md](25_UI09_LUOGHI_MAP_APPROVATA.md). Rius
 
 ## UI-10 — Archivio Luoghi ed editor planimetrie, approvazione grafica
 Seguire [26_UI10_ARCHIVIO_EDITOR_APPROVATA.md](26_UI10_ARCHIVIO_EDITOR_APPROVATA.md). Albero gerarchico, schede per sezioni, note Master, viewport e strumenti contestuali con livelli locali. Preservare draft/revision, upload, coordinate e policy; nessuna mutazione Live o nuova regola. Solo delta sul runtime esistente. Tutte le dieci impostazioni UI-01–10 ora approvate nel [registro unico](22_REGISTRO_APPROVAZIONI_SILPH.md), collaudo visivo NOT_RUN in queste consegne. Seguire ordine della regia e gate 08.
+
+## UI-11 — Archivio Entità Master, approvazione grafica
+Seguire [28_UI11_ARCHIVIO_ENTITA_APPROVATA.md](28_UI11_ARCHIVIO_ENTITA_APPROVATA.md). Riuso MasterEntities/FieldGroup/masterField e editor specializzati, sei categorie, modelli/istanze, sezioni, bozza e revisioni; regia distinta ma coda unica conservata fino al raccordo UI-12. Nessuna nuova regola o API implicita. Collaudo visivo NOT_RUN.

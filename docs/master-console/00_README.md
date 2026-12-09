@@ -60,3 +60,5 @@ Repository pubblico: esempi sintetici, nessun dato della campagna, nessuna crede
 - [UI-10 — Archivio Luoghi ed editor planimetrie (impostazione approvata)](26_UI10_ARCHIVIO_EDITOR_APPROVATA.md): albero, schede, strumenti, livelli grafici e classi. Il [registro unico](22_REGISTRO_APPROVAZIONI_SILPH.md) comprende ora tutte e dieci le approvazioni.
 
 - [Audit Silph R04/R05 — 9 dicembre 2026](27_AUDIT_SILPH_R04_R05_2026-12-09.md): nuove interfacce e coda proposta UI-11–19, continuità UI-01–10, CI e limiti.
+
+- [UI-11 — Archivio Entità Master (impostazione approvata)](28_UI11_ARCHIVIO_ENTITA_APPROVATA.md): modelli/istanze, filtri, schede, classi e separazione regia.
