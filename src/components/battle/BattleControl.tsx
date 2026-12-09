@@ -6,6 +6,7 @@ import { ApiError, apiRequest } from '../../services/apiClient';
 import { fetchAdminAllPokemon, fetchAdminLocations } from '../../services/cloudDbClient';
 import type { AdminTrainerListRow } from '../../types/pokelar';
 import { masterField } from '../MasterRecordFields';
+import { campaignDeadline } from '../CampaignTime';
 import { explainPokeroleMoveDicePool, POKEMON_TYPE_CONFIG } from '../../data/encyclopediaData';
 import { getPokemonSpriteUrl } from '../../utils/pokemonHelpers';
 import { BattleActions, isRollReady, RollEditor, v6Environments, v6TerrainIds, environmentPreview } from './BattleActions';
@@ -333,6 +334,7 @@ function BattleSettings({ battle, run, busy }: { battle: Battle; run: Run; busy:
       <label className="flex gap-2 text-xs"><input type="checkbox" checked={settings.registerDex} onChange={(e) => setSettings({...settings,registerDex:e.target.checked})} /> Registra scansioni nel Pokédex</label>
       <label className="flex gap-2 text-xs"><input type="checkbox" checked={settings.official} onChange={(e) => setSettings({...settings,official:e.target.checked})} /> Lotta ufficiale</label>
       <details className="space-y-1 text-xs"><summary>Ambiente per le mosse</summary>
+        {battle.state.locationContext&&<div className="space-y-1 text-xs"><p>Contesto all'apertura: {battle.state.locationContext.campaignHour===null?'Tempo non impostato':campaignDeadline(battle.state.locationContext.campaignHour)}.</p><p>Ambienti proposti: {battle.state.locationContext.naturalEnvironments?.map(id=>v6Environments[id as keyof typeof v6Environments]??id).join(', ')||'Non configurati'}.</p>{battle.state.locationContext.naturalEnvironments!==null&&<button type="button" className={tacticalButton} disabled={busy} onClick={()=>setSettings(old=>({...old,environmentsV6:battle.state.locationContext!.naturalEnvironments??[]}))}>Usa proposta del luogo</button>}<p>Conferma la notte e salva le impostazioni del singolo incontro. Il luogo e il tempo non vengono modificati.</p></div>}
         <label className="flex gap-2"><input type="checkbox" checked={settings.nightV6} onChange={event=>setSettings({...settings,nightV6:event.target.checked})} /> Notte confermata</label>
         <p>Ambienti naturali (selezione multipla). Nessun bonus generale al tipo.</p>
         <div className="grid gap-1 sm:grid-cols-2">{Object.entries(v6Environments).filter(([id])=>!v6TerrainIds.includes(id)).map(([id,label])=><label key={id} className="flex items-start gap-2">

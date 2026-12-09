@@ -36,6 +36,7 @@ export type Battle = BattleHeader & { revision: number; events: BattleEvent[]; s
   activeKey: string | null; official?: boolean; sceneEnded?: boolean; allowNormal: boolean; description: string; notes?: string; registerDex?: boolean; location: string; outcome: string;
   moduleRules: Record<string, string>; awards?: Record<string, number>; moduleGrants?: string[]; dexGrantedTargets?:string[]; dexGrants?:Record<string,Record<string,number>>; reactable?: IncomingAttack[]; inventory?: BorsaItem[];
   roster?: BattleRosterMember[]; fieldPresets?:FieldPreset[];
+  locationContext?:{naturalEnvironments:string[]|null;campaignHour:number|null};
   environment?:{v6?:string[];v6Night?:boolean;allowedV6?:string[];activeTerrainV6?:string|null;legacyTerrainV6?:string[];variantsV6?:Record<string,[string,string]>}; maneuverActions?:{id:string;label:string;formula?:string;help?:boolean;targets:string[]}[];
 } };
 export const statuses = { draft: 'Preparato', active: 'Attivo', paused: 'In pausa', ended: 'Concluso' };

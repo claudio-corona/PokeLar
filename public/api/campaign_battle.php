@@ -66,7 +66,8 @@ function pokelar_cam_battle_lifecycle_guard(PDO $pdo,array $row,string $scope,ar
     if(!is_int($state['round']??null)||$state['round']<1||($state['activeKey']??null)!==null&&!in_array($state['activeKey'],$keys,true))
         pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
     $scalar=['round','activeKey','allowNormal','location','description','notes','outcome','registerDex','official','sceneBattleId','sceneEnded','turnSequence','_camLifecycle','locationOriginId'];
-    $safeArrays=['participants','environment','moduleRules','will'];
+    $safeArrays=['participants','environment','moduleRules','will','locationContext'];
+    pokelar_cam_battle_location_context_guard($state);
     // Hooks create empty maps; reject every other nonempty domain, including
     // pending actions, effects, held overrides and arbitrary historical JSON.
     $emptyTree=function($v)use(&$emptyTree):bool{
@@ -132,10 +133,22 @@ function pokelar_cam_battle_assert_location_origin(PDO $pdo,string $scope,array 
     }
 }
 
+// COM-25: immutable server-owned proposal, never projected to PG.
+function pokelar_cam_battle_location_context_guard(array $state):void{
+    if(!array_key_exists('locationContext',$state))return;
+    $c=$state['locationContext'];
+    if(!is_int($state['locationOriginId']??null)||$state['locationOriginId']<1||!is_array($c)||
+        count($c)!==2||!array_key_exists('naturalEnvironments',$c)||!array_key_exists('campaignHour',$c)||
+        ($c['campaignHour']!==null&&(!is_int($c['campaignHour'])||$c['campaignHour']<0))||
+        ($c['naturalEnvironments']!==null&&(!is_array($c['naturalEnvironments'])||!array_is_list($c['naturalEnvironments'])||
+            $c['naturalEnvironments']!==pokelar_battle_v6_natural_ids($c['naturalEnvironments']))))
+        pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
+}
 function pokelar_cam_battle_draft(PDO $pdo,array $row,string $scope):array{
     if($row['status']!=='draft')pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
     $state=pokelar_json_decode_array($row['state_json']);
-    $allowed=[...array_keys(pokelar_battle_initial_state()),'environment','registerDex','official','abilitySelections','gasTeams','abilityAwaitingEntry','sceneBattleId','locationOriginId'];
+    $allowed=[...array_keys(pokelar_battle_initial_state()),'environment','registerDex','official','abilitySelections','gasTeams','abilityAwaitingEntry','sceneBattleId','locationOriginId','locationContext'];
+    pokelar_cam_battle_location_context_guard($state);
     if(array_diff(array_keys($state),$allowed)||!empty($state['pending'])||!empty($state['effects'])||!empty($state['moduleGrants'])||!empty($state['awards'])||
         ($state['round']??null)!==1||($state['activeKey']??null)!==null||!empty($state['outcome'])||!empty($state['allowNormal']))
         pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
@@ -146,7 +159,7 @@ function pokelar_cam_battle_draft_projection(PDO $pdo,array $row,string $scope,b
     if($row['status']==='draft')$state=pokelar_cam_battle_draft($pdo,$row,$scope);
     else{$state=pokelar_json_decode_array($row['state_json']);pokelar_cam_battle_lifecycle_guard($pdo,$row,$scope,$state);}
     $out=array_intersect_key($state,array_flip(['round','activeKey','allowNormal','location','description','official','registerDex','environment','moduleRules','outcome','sceneEnded','turnSequence']));
-    if($master)$out['notes']=$state['notes']??'';
+    if($master){$out['notes']=$state['notes']??'';if(isset($state['locationContext']))$out['locationContext']=$state['locationContext'];}
     $out['participants']=[];
     $fields=['key','team','active','initiative','turnOrder','publicName','visible','appearance','isPokemon','manualOutOfRange','inArena'];
     foreach($state['participants'] as $m){

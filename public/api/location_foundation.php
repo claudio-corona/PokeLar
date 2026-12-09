@@ -35,6 +35,7 @@ function pokelar_locations_install(PDO $pdo,bool $offlineApproved=false):array{
         'parent_id'=>['BIGINT UNSIGNED NULL','bigint unsigned',true,null],
         'public_name'=>['VARCHAR(160) NULL','varchar(160)',true,$coll],
         'category'=>['VARCHAR(80) NULL','varchar(80)',true,$coll],
+        'battle_environments_json'=>['TEXT NULL','text',true,$coll],
         'master_notes'=>['TEXT NULL','text',true,$coll],
         'cover_asset_id'=>['BIGINT UNSIGNED NULL','bigint unsigned',true,null],
         'discovery_blocked'=>['TINYINT(1) NOT NULL DEFAULT 0','tinyint',false,null],
@@ -64,6 +65,7 @@ function pokelar_locations_install(PDO $pdo,bool $offlineApproved=false):array{
     return $applied;
 }
 function pokelar_locations_assert_foundation(PDO $pdo):void{
+    pokelar_cam_assert_col($pdo,'locations','battle_environments_json','text',true,'utf8mb4_unicode_ci');
     pokelar_cam_assert_col($pdo,'location_visibility','map_visited','tinyint',false);
     pokelar_cam_assert_col($pdo,'location_action_requests','requester_user_id','bigint unsigned',true);
     pokelar_cam_assert_col($pdo,'location_action_requests','requester_context_revision','varchar(80)',true,'utf8mb4_unicode_ci');

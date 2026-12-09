@@ -275,8 +275,14 @@ final class Runtime {
         $row=\pokelar_cam_battle_row($this->pdo,$this->scope,$battle);
         $state=\pokelar_cam_battle_draft($this->pdo,$row,$this->scope);
         $state['locationOriginId']=$room;
+        // COM-25: snapshot the authorised room and canonical campaign clock.
+        // Private Master suggestion, not a field effect or automatic revelation.
+        $location=$this->row('locations',$room);
+        $env=($location['battle_environments_json']??null)===null?null:ArchiveInput::battleEnvironments(json_decode($location['battle_environments_json'],true,512,JSON_THROW_ON_ERROR));
+        $clock=\pokelar_campaign_lock($this->pdo,$this->scope);
+        $state['locationContext']=['naturalEnvironments'=>$env,'campaignHour'=>isset($clock['campaign_hour'])?(int)$clock['campaign_hour']:null];
         $this->exec('UPDATE battle_encounters SET state_json=?,revision=revision+1 WHERE campaign_id=? AND id=?',[json_encode($state,JSON_THROW_ON_ERROR),$this->scope,$battle]);
-        $this->bump();return ['ok'=>true,'battleId'=>$battle,'status'=>'draft'];
+        $this->bump();return ['ok'=>true,'battleId'=>$battle,'status'=>'draft','locationContext'=>$state['locationContext']];
     }
     // A single mask policy for current and previously visited maps. A known
     // map is not permission to read hidden rooms or live presences remotely.

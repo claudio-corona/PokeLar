@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 namespace Pokelar\Locations;
+require_once __DIR__.'/../battle_moves_v6.php';
 
 /** Candidate full-object schemas; PATCH adapters merge only allowlisted fields
  * from a trusted current snapshot before invoking this validator. */
@@ -23,11 +24,21 @@ final class ArchiveInput {
         $p=LocationRules::position(['locationId'=>self::id($b['locationId']??null),'mapId'=>self::id($b['mapId']??null,true),'x'=>$b['x']??null,'y'=>$b['y']??null]);
         return ['location_id'=>$p['locationId'],'map_id'=>$p['mapId'],'x'=>$p['x'],'y'=>$p['y']];
     }
+    // COM-25: explicitly configured natural environment IDs, no inference
+    // from names/categories or inheritance. Special terrain belongs to Battle.
+    public static function battleEnvironments(mixed $v):?array {
+        if($v===null)return null;
+        if(!is_array($v)||!array_is_list($v)||count($v)>11||
+            count($v)!==count(\pokelar_battle_v6_natural_ids($v)))
+            throw new \InvalidArgumentException('INVALID_BATTLE_ENVIRONMENTS');
+        return \pokelar_battle_v6_natural_ids($v);
+    }
     public static function parse(string $kind,array $b):array {
         switch($kind){
             case 'location':
-                self::fields($b,['name','publicName','category','parentId','description','masterNotes','coverAssetId','isPublished','isSecret','sortOrder']);
-                return ['name'=>self::text($b['name']??null,160,true),'public_name'=>self::text($b['publicName']??null,160),'category'=>self::text($b['category']??null,80),'parent_id'=>self::id($b['parentId']??null,true),'description'=>self::text($b['description']??null,16000),'master_notes'=>self::text($b['masterNotes']??null,16000),'cover_asset_id'=>self::id($b['coverAssetId']??null,true),'is_published'=>self::flag($b['isPublished']??false),'is_secret'=>self::flag($b['isSecret']??true),'sort_order'=>self::order($b['sortOrder']??0)];
+                self::fields($b,['name','publicName','category','parentId','description','masterNotes','coverAssetId','isPublished','isSecret','sortOrder','battleEnvironments']);
+                $env=self::battleEnvironments($b['battleEnvironments']??null);
+                return ['name'=>self::text($b['name']??null,160,true),'public_name'=>self::text($b['publicName']??null,160),'category'=>self::text($b['category']??null,80),'battle_environments_json'=>$env===null?null:json_encode($env,JSON_THROW_ON_ERROR),'parent_id'=>self::id($b['parentId']??null,true),'description'=>self::text($b['description']??null,16000),'master_notes'=>self::text($b['masterNotes']??null,16000),'cover_asset_id'=>self::id($b['coverAssetId']??null,true),'is_published'=>self::flag($b['isPublished']??false),'is_secret'=>self::flag($b['isSecret']??true),'sort_order'=>self::order($b['sortOrder']??0)];
             case 'map':
                 self::fields($b,['locationId','name','assetId','defaultVisible','initialVisibility','sortOrder']);
                 return ['location_id'=>self::id($b['locationId']??null),'name'=>self::text($b['name']??null,160,true),'asset_id'=>self::id($b['assetId']??null),'default_visible'=>self::flag($b['defaultVisible']??false),'initial_visibility'=>self::pick($b['initialVisibility']??'hidden',['full','partial','hidden']),'sort_order'=>self::order($b['sortOrder']??0)];
@@ -53,7 +64,7 @@ final class ArchiveInput {
         $ids=static fn($k)=>$r[$k]===null?null:(int)$r[$k];
         $coord=static fn($k)=>$r[$k]===null?null:(float)$r[$k];
         return match($kind){
-            'location'=>['name'=>$r['name'],'publicName'=>$r['public_name'],'category'=>$r['category'],'parentId'=>$ids('parent_id'),'description'=>$r['description'],'masterNotes'=>$r['master_notes'],'coverAssetId'=>$ids('cover_asset_id'),'isPublished'=>(bool)$r['is_published'],'isSecret'=>(bool)$r['is_secret'],'sortOrder'=>(int)$r['sort_order']],
+            'location'=>['name'=>$r['name'],'publicName'=>$r['public_name'],'category'=>$r['category'],'battleEnvironments'=>($r['battle_environments_json']??null)===null?null:self::battleEnvironments(json_decode($r['battle_environments_json'],true,512,JSON_THROW_ON_ERROR)),'parentId'=>$ids('parent_id'),'description'=>$r['description'],'masterNotes'=>$r['master_notes'],'coverAssetId'=>$ids('cover_asset_id'),'isPublished'=>(bool)$r['is_published'],'isSecret'=>(bool)$r['is_secret'],'sortOrder'=>(int)$r['sort_order']],
             'map'=>['locationId'=>$ids('location_id'),'name'=>$r['name'],'assetId'=>$ids('asset_id'),'defaultVisible'=>(bool)$r['default_visible'],'initialVisibility'=>$r['initial_visibility'],'sortOrder'=>(int)$r['sort_order']],
             'area'=>['locationId'=>$ids('location_id'),'mapId'=>$ids('map_id'),'polygon'=>json_decode($r['polygon_json'],true,512,JSON_THROW_ON_ERROR),'defaultVisible'=>(bool)$r['default_visible']],
             'poi'=>['locationId'=>$ids('location_id'),'mapId'=>$ids('map_id'),'x'=>$coord('x'),'y'=>$coord('y'),'name'=>$r['name'],'poiType'=>$r['poi_type'],'iconKey'=>$r['icon_key'],'description'=>$r['description'],'masterNotes'=>$r['master_notes'],'stateLabel'=>$r['state_label'],'defaultVisible'=>(bool)$r['default_visible'],'archiveDocumentId'=>$ids('archive_document_id'),'itemId'=>$ids('item_id')],

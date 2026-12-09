@@ -72,7 +72,7 @@ INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,equipped_slot) VALU
         return sp.check_output([*php,'-r','$i=imagecreatefrompng($argv[1]);printf("%06x %06x",imagecolorat($i,7,8)&0xffffff,imagecolorat($i,24,8)&0xffffff);',str(p)],env=env,text=True)
     try:
         if fixture is None:
-            room=archive('location',{'name':'HTTP room','isPublished':True,'isSecret':False})
+            room=archive('location',{'name':'HTTP room','isPublished':True,'isSecret':False,'battleEnvironments':['mountain','snow']})
             hidden=archive('location',{'name':'HTTP hidden room','parentId':room,'isPublished':True,'isSecret':True,'masterNotes':'HTTP PRIVATE'})
             mid=archive('map',{'name':'HTTP plan','locationId':room,'assetId':98001,'initialVisibility':'full','defaultVisible':True})
             archive('area',{'locationId':hidden,'mapId':mid,'polygon':[{'x':.5,'y':0},{'x':1,'y':0},{'x':1,'y':1},{'x':.5,'y':1}]})
@@ -117,9 +117,22 @@ INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,equipped_slot) VALU
             change({'type':'movement','viewerId':1001,'mode':'free'})
             positions=live()['positions']
             picks=[{'positionId':int(p['id']),'team':'A' if int(p['trainer_id'])==98001 else 'B'} for p in positions if p['trainer_id'] is not None and int(p['trainer_id']) in (98001,98002)]
+            # COM-25 snapshots the authorised room and existing campaign clock.
+            clock=sql("SELECT COALESCE(CAST(campaign_hour AS CHAR),'NULL') FROM campaign_config WHERE id='master'")
             draft=req('/admin/location-live/prepare-battle','master',{'expectedRevision':live()['revision'],'name':'HTTP battle fixture','participants':picks},status=201)
             bid=draft['battleId'];path='/battle/'+str(bid)
-            roster=req(path,'master')['battle']['state']['participants']
+            original_context={'naturalEnvironments':['mountain','snow'],'campaignHour':None if clock=='NULL' else int(clock)}
+            assert draft['locationContext']==original_context
+            initial_battle=req(path,'master')['battle']['state']
+            assert initial_battle['locationContext']==original_context
+            assert 'locationContext' not in req('/battle/me')['battle']['state']
+            assert not initial_battle.get('environment',{}).get('v6')
+            req(path,'master',{'action':'settings','environmentsV6':['forest'],'nightV6':True,'requestId':'r03-http-context-override'})
+            override=req(path,'master')['battle']['state']
+            assert override['locationContext']==original_context and override['environment']['v6']==['forest'] and override['environment']['v6Night'] is True
+            assert json.loads(sql('SELECT battle_environments_json FROM locations WHERE id='+str(room)))==['mountain','snow']
+            assert sql("SELECT COALESCE(CAST(campaign_hour AS CHAR),'NULL') FROM campaign_config WHERE id='master'")==clock
+            roster=override['participants']
             for i,p in enumerate(roster):req(path,'master',{'action':'participant','key':p['key'],'initiative':5-i,'inArena':True,'requestId':'r03-http-init-'+str(i)})
             req(path,'master',{'action':'reorder','keys':[p['key'] for p in roster],'requestId':'r03-http-order'})
             # A second draft from the ordinary battle organizer must not
