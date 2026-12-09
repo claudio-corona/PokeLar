@@ -204,6 +204,10 @@ def run(tmp,stack):
     print('R00 restore: migrated schema and all rows recovered to separate database; media bytes recovered; original backup retained',flush=True)
     # R03 is post-CAM: run separately after all old-schema restore invariants.
     for db in (FRESH,CAM_RESTORE):
+        # The scoped combat fixture exercises structured added effects.
+        # Apply the existing migration only on these disposable databases,
+        # after verifying the original backup and restore invariants.
+        sql(db,(ROOT/'database/migrations/move_effects_v1/01_schema.sql').read_text())
         sp.run([php,str(ROOT/'tests/location_foundation_db.php'),str(sock),db],env=env,check=True)
     # R03 runtime data + actual protected image HTTP round-trip, followed by
     # a real populated R03 logical backup and independent storage restore.
