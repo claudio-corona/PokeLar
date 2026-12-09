@@ -102,7 +102,10 @@ function pokelar_entity_machine_operational(array $entity):bool{
 }
 function pokelar_entity_master(PDO $pdo,array $ctx,array $b=[],bool $write=false):array{
     if(($ctx['role']??null)!=='master'||!$pdo->inTransaction()||($write&&empty($ctx['write'])))throw new DomainException('Master richiesto.',403);
-    if(!pokelar_entities_ready($pdo))return ['ok'=>true,'ready'=>false,'models'=>[],'instances'=>[],'pois'=>[],'links'=>[],'categories'=>pokelar_entity_categories(),'dimensions'=>[]];
+    if(!pokelar_entities_ready($pdo)){
+        if($write)throw new DomainException('Archivio Entità non inizializzato.',409);
+        return ['ok'=>true,'ready'=>false,'models'=>[],'instances'=>[],'pois'=>[],'links'=>[],'categories'=>pokelar_entity_categories(),'dimensions'=>[]];
+    }
     $scope=$ctx['campaignId'];
     $read=function(string $sql)use($pdo,$scope){$q=$pdo->prepare($sql);$q->execute([$scope]);return $q->fetchAll(PDO::FETCH_ASSOC);};
     if(!$write){
@@ -189,7 +192,9 @@ function pokelar_entity_master(PDO $pdo,array $ctx,array $b=[],bool $write=false
             else{
                 $p=array_key_exists('poiId',$b)?$poi($b['poiId'],$id):($r['poi_id']===null?null:(int)$r['poi_id']);
                 if($p!==($r['poi_id']===null?null:(int)$r['poi_id'])&&$linked($r))throw new DomainException('Scollega prima il varco.',409);
-                $state=pokelar_entity_state($r['category'],$b['state']??json_decode($r['state_json'],true,512,JSON_THROW_ON_ERROR));
+                $current=json_decode($r['state_json'],true,512,JSON_THROW_ON_ERROR);
+                if(array_key_exists('state',$b)&&!is_array($b['state']))throw new DomainException('Stato non valido.',400);
+                $state=pokelar_entity_state($r['category'],array_replace($current,$b['state']??[]));
                 $pdo->prepare('UPDATE entity_instances SET poi_id=?,config_json=?,initial_state_json=?,state_json=?,revision=revision+1 WHERE campaign_id=? AND id=?')->execute([$p,pokelar_entity_json($conf),pokelar_entity_json($initial),pokelar_entity_json($state),$scope,$id]);
             }
         }

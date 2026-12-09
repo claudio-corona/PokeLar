@@ -48,5 +48,21 @@ try{
     $dto=pokelar_entity_public_state(pokelar_entity_row($pdo,'master','entity_instances',$door));
     check_entity(array_keys($dto)===['id','category','stateLabel'],'public state excludes config, notes, model and history');
     check_entity(count($list()['categories'])===6,'six approved categories');
+    // Real player projection, not the private master archive: state is derived
+    // from the canonical POI association; no teleport after opening the door.
+    $pdo->exec("INSERT INTO trainers(id,campaign_id,trnr_code,name,trainer_type) VALUES (99101,'master','R04-ENT-PG','Fixture PG','PG')");
+    $pdo->exec("INSERT INTO location_positions(campaign_id,public_key,trainer_id,location_id,movement_mode_override) VALUES ('master','00000000-0000-4000-8000-000000099101',99101,99101,'locked')");
+    $pdo->exec("UPDATE location_links SET default_visible=1 WHERE id=99101");
+    $runtime=new \Pokelar\Locations\Runtime($pdo,['role'=>'trainer','campaignId'=>'master','trainerId'=>'99101','write'=>true]);
+    $scene=$runtime->projection(99101)['dto'];
+    $pois=array_column($scene['pois'],null,'id');
+    check_entity(isset($pois[99102]['entity'])&&!isset($pois[99101])&&$pois[99102]['entity']['id']===$door&&
+        $pois[99102]['stateLabel']===$dto['stateLabel'],'player sees local door derived state but not relocated machine');
+    check_entity($scene['movementMode']==='locked'&&$scene['current']['locationId']===99101&&
+        array_column($scene['links'],'accessState','id')[99101]==='available','open door does not unlock movement or teleport');
+    $pdo->exec("UPDATE location_pois SET default_visible=0 WHERE id=99102");
+    check_entity(!in_array(99102,array_column($runtime->projection(99101)['dto']['pois'],'id'),true),'hidden POI hides entity');
+    $write(['action'=>'instance_update','id'=>$door,'expectedRevision'=>3,'state'=>['alarm'=>'on']]);
+    check_entity(pokelar_entity_link_access($pdo,'master',$link)==='available','partial state update preserves open and unlocked');
     echo "PASS R04.2 independent entities, POI, scope, revision, door state and machine operation\n";
 }finally{$pdo->rollBack();}
