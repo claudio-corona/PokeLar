@@ -116,6 +116,17 @@ function pokelar_entity_operation(PDO $pdo,array $ctx,array $b=[],bool $write=fa
     if(!$write){
         if($master)$rows=pokelar_entity_op_query($pdo,"SELECT o.*,t.name AS trainer_name FROM entity_operations o LEFT JOIN trainers t ON t.id=o.trainer_id AND t.campaign_id=o.campaign_id WHERE o.campaign_id=? ORDER BY (o.status='pending') DESC,o.id DESC LIMIT 200",[$scope]);
         else $rows=pokelar_entity_op_query($pdo,'SELECT * FROM entity_operations WHERE campaign_id=? AND trainer_id=? AND requester_user_id=? ORDER BY id DESC LIMIT 100',[$scope,$tid,$ctx['userId']]);
+        if($master)foreach($rows as &$row){
+            $link=pokelar_as_repair_link($pdo,$scope,(int)$row['id']);
+            if($link){
+                require_once __DIR__.'/campaign_activity_sessions.php';
+                $step=pokelar_as_session_step_row($pdo,$scope,(string)$link['operation_id']);
+                $control=pokelar_as_control_row($pdo,$scope,(string)$link['operation_id']);
+                $row['asRepair']=['id'=>(string)$link['operation_id'],'revision'=>$step?(int)$step['step_no']:null,
+                    'suspended'=>$link['status']!=='started'||!$step||!$control||pokelar_as_control_blocked($pdo,$scope,(int)$link['trainer_id'],$control)];
+            }
+        }
+        unset($row);
         return ['ok'=>true,'ready'=>true,'operations'=>$master?$rows:array_map('pokelar_entity_op_public',$rows)];
     }
     if(in_array($b['action']??null,['puzzle_poll','puzzle_memory','puzzle_submit','puzzle_direct'],true))return pokelar_puzzle_operation($pdo,$ctx,$b);

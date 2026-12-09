@@ -75,7 +75,7 @@ function pokelar_as_repair_preview(PDO $pdo,array $ctx,array $cmd):array{
     if($w['revision']!==($cmd['windowRevision']??null)||$b['revision']!==($cmd['budgetRevision']??null))throw new DomainException('Contesto modificato.',409);
     pokelar_as_assert_idle($pdo,$scope,$tid);$p=pokelar_as_repair_prepare($pdo,$ctx,$cmd);
     if($p['costUT']>$b['remainingUT'])throw new DomainException('UT insufficienti.',409);
-    return ['ok'=>true,'costUT'=>$p['costUT'],'entityId'=>$p['entityId'],'action'=>array_intersect_key($p['action'],array_flip(['label','mode','quantity','itemId','pool','difficulty']))];
+    return ['ok'=>true,'costUT'=>$p['costUT'],'entityId'=>$p['entityId'],'action'=>array_intersect_key($p['action'],array_flip(['label','mode','quantity','pool']))];
 }
 function pokelar_as_repair_start(PDO $pdo,array $ctx,string $key,array $cmd):array{
     return pokelar_as_session_start($pdo,$ctx,'repair',$key,$cmd,

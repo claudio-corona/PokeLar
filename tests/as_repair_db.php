@@ -5,7 +5,7 @@ $db=$argv[2]??'';
 if(!in_array($db,['pokelar_cam_fresh','pokelar_cam_restore'],true))exit(2);
 $pdo=new PDO('mysql:unix_socket='.$argv[1].';dbname='.$db.';charset=utf8mb4','root','',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
 if((int)$pdo->query('SELECT @@skip_networking')->fetchColumn()!==1)exit(2);
-foreach(['bootstrap','db_ops','schema_migrator','campaign_admin','campaign_inventory','progression','type_effectiveness','battle_routes','admin_routes','com_routes','synergy_routes','campaign_http','campaign_device','entity_operations','locations/Runtime','campaign_activity_repair'] as $m)require_once __DIR__.'/../public/api/'.$m.'.php';
+foreach(['bootstrap','db_ops','schema_migrator','campaign_admin','campaign_inventory','progression','type_effectiveness','battle_routes','admin_routes','com_routes','synergy_routes','campaign_http','campaign_device','entity_operations','locations/Runtime','campaign_activity_repair','campaign_activity_repair_api'] as $m)require_once __DIR__.'/../public/api/'.$m.'.php';
 function asrep(bool $ok,string $label):void{if(!$ok)throw new RuntimeException($label);}
 function asrep_deny(callable $fn,int $code):void{try{$fn();}catch(DomainException $e){asrep($e->getCode()===$code,'wrong error '.$e->getCode().' '.$e->getMessage());return;}throw new RuntimeException('Expected denial '.$code);}
 pokelar_as_repair_install($pdo,true);asrep(pokelar_as_repair_install($pdo,true)===[],'repeat migration');
@@ -31,15 +31,20 @@ try{
     pokelar_as_set_window($pdo,$m,0,true,'0');pokelar_as_set_budget($pdo,$m,98501,0,8,true,'0');
     $q=$pdo->prepare('SELECT revision FROM location_positions WHERE campaign_id=? AND trainer_id=98501');$q->execute([$scope]);$pos=(int)$q->fetchColumn();
     $cmd=['day'=>0,'windowRevision'=>'1','budgetRevision'=>'1','entityId'=>$e,'entityRevision'=>0,'repairRevision'=>'1','positionRevision'=>$pos,'roll'=>['mode'=>'successes','successes'=>2]];
-    $preview=pokelar_as_repair_preview($pdo,$p,$cmd);
+    $catalog=pokelar_as_repair_api($pdo,$p,'GET','/activities/repair');
+    asrep(count($catalog['machines'])===1&&$catalog['machines'][0]['costUT']===2&&$catalog['sessions']===[],'own visible repair');
+    asrep_deny(fn()=>pokelar_as_repair_api($pdo,$p,'GET','/admin/activities/repair'),403);
+    $preview=pokelar_as_repair_api($pdo,$p,'POST','/activities/repair/preview',['command'=>$cmd]);
     asrep($preview['costUT']===2&&pokelar_as_budget($pdo,$scope,98501,0)['spentUT']===0,'preview free');
-    $start=pokelar_as_repair_start($pdo,$p,'as-repair-start-0001',$cmd);
+    $start=pokelar_as_repair_api($pdo,$p,'POST','/activities/repair/start',['requestKey'=>'as-repair-start-0001','command'=>$cmd]);
+    $queue=pokelar_entity_operation($pdo,$m);
+    asrep($queue['operations'][0]['asRepair']['id']===$start['id']&&!$queue['operations'][0]['asRepair']['suspended'],'canonical Master queue link');
     asrep($start['status']==='started'&&$start['result']['result']['successes']===2,'canonical test result');
     asrep(pokelar_as_repair_start($pdo,$p,'as-repair-start-0001',$cmd)===$start,'start replay');
     asrep(!pokelar_entity_machine_operational(pokelar_entity_row($pdo,$scope,'entity_instances',$e)),'roll no automatic effect');
     asrep_deny(fn()=>pokelar_entity_operation($pdo,$m,['action'=>'resolve','id'=>$start['result']['entityOperationId'],'decision'=>'approve'],true),409);
     $done=['revision'=>0,'outcome'=>'success','effects'=>[['entityId'=>$e,'expectedRevision'=>0,'state'=>['power'=>'on','integrity'=>'intact']]]];
-    $end=pokelar_as_repair_finish($pdo,$m,$start['id'],'as-repair-finish-001',$done);
+    $end=pokelar_as_repair_api($pdo,$m,'POST','/admin/activities/repair/finish',['sessionId'=>$start['id'],'requestKey'=>'as-repair-finish-001','command'=>$done]);
     asrep($end['status']==='succeeded'&&pokelar_entity_machine_operational(pokelar_entity_row($pdo,$scope,'entity_instances',$e)),'atomic canonical effect');
     asrep(pokelar_as_repair_finish($pdo,$m,$start['id'],'as-repair-finish-001',$done)===$end,'finish replay');
     asrep(pokelar_as_budget($pdo,$scope,98501,0)['spentUT']===2,'single debit');
@@ -52,7 +57,7 @@ try{
     $next=pokelar_as_repair_start($pdo,$p,'as-repair-start-0003',array_replace($cmd,['budgetRevision'=>'2','entityRevision'=>2]));
     pokelar_device_apply($pdo,$scope,[98501],-100);
     asrep_deny(fn()=>pokelar_as_repair_finish($pdo,$m,$next['id'],'as-repair-finish-002',['revision'=>0,'outcome'=>'failure']),409);
-    $closed=pokelar_as_repair_reconcile($pdo,$m,$next['id'],'as-repair-close-0001',['action'=>'force_close','reason'=>'device_zero','note'=>'Fixture battery depleted','revision'=>0]);
+    $closed=pokelar_as_repair_api($pdo,$m,'POST','/admin/activities/repair/reconcile',['sessionId'=>$next['id'],'requestKey'=>'as-repair-close-0001','command'=>['action'=>'force_close','reason'=>'device_zero','note'=>'Fixture battery depleted','revision'=>0]]);
     asrep($closed['status']==='failed'&&$closed['result']['forcedClosure']==='device_zero'&&pokelar_as_budget($pdo,$scope,98501,0)['spentUT']===4,'forced close retains UT');
     echo "R05 repair canonical Entity attempt, Master atomic resolution, exploration distinction and battery closure PASS\n";
 }finally{$pdo->rollBack();}

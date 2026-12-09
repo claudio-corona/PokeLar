@@ -3,6 +3,7 @@ import type {BoundCampaignClient,Membership} from '../services/campaignSession';
 import {masterField} from './MasterRecordFields';
 import {ActivityRecords} from './ActivityRecords';
 import {TrainingWorkspace} from './TrainingWorkspace';
+import {RepairWorkspace} from './RepairWorkspace';
 import {CraftingPlayer} from './CraftingPlayer';
 import {CraftingMaster} from './CraftingMaster';
 import {silphAction,silphSecondary,silphPanel} from './silphTheme';
@@ -63,6 +64,7 @@ export function ActivitiesWorkspace({client,membership}:{client:BoundCampaignCli
   const live=useRef(false),working=useRef(false);
   const [cfOpen,setCfOpen]=useState(false);
   const [trainingOpen,setTrainingOpen]=useState(false);
+  const [repairOpen,setRepairOpen]=useState(false);
   async function load(){
     const result=decode(await client.scoped<Day>(master?'/api/admin/activities/day':'/api/activities/day'),master,membership.trainerId);
     if(live.current)setData(result);
@@ -112,6 +114,8 @@ export function ActivitiesWorkspace({client,membership}:{client:BoundCampaignCli
       <p className="text-xs text-slate-400">Riposo narrativo, senza consumo automatico delle UT, recupero PS/Volontà o ricarica. Il Master gestisce le eventuali conseguenze con gli strumenti esistenti. Le UT rimangono disponibili se la finestra viene riaperta.</p>
     </details>}
     <ActivityRecords client={client} membership={membership}/>
+    <button className={silphSecondary} aria-pressed={repairOpen} onClick={()=>setRepairOpen(v=>!v)}>{master?'Gestisci Riparazioni':'Apri Riparazioni'}</button>
+    {repairOpen&&<RepairWorkspace client={client} membership={membership} onChanged={()=>void run()}/>}
     <button className={silphSecondary} aria-pressed={trainingOpen} onClick={()=>setTrainingOpen(v=>!v)}>{master?'Gestisci Allenamento Pokémon':'Apri Allenamento Pokémon'}</button>
     {trainingOpen&&<TrainingWorkspace client={client} membership={membership} onChanged={()=>void run()}/>}
     <button className={silphSecondary} aria-pressed={cfOpen} onClick={()=>setCfOpen(v=>!v)}>{master?'Configura Crafting e Foraging':'Apri Crafting e Foraging'}</button>
