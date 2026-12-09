@@ -378,6 +378,45 @@ final class Runtime {
         if($old['pokemon_mode']==='ball')throw new ApiProblem(409,'INVALID_BATTLE_OUTCOME');
         $this->put($kind,$id,$empty,null);$this->bump();
     }
+    /**
+     * Consume fresh engine output only, never HTTP fields or historical journal
+     * entries. Resolve participant keys against the locked canonical roster.
+     * The caller owns the transaction and rolls it back on any failure.
+     */
+    public function applyResolvedBattleExits(array $state,array $entry):void{
+        if(($this->ctx['role']??null)!=='master'||!($this->ctx['write']??false))throw new ApiProblem(403,'MASTER_REQUIRED');
+        $events=$entry['details']['locationExits']??[];
+        if($events===[])return;
+        if(($entry['kind']??null)!=='resolve'||($entry['decision']??null)!=='confirm'||!is_array($events)||!array_is_list($events)||count($events)>80)
+            throw new ApiProblem(409,'INVALID_BATTLE_OUTCOME');
+        $plan=[];
+        foreach($events as $event){
+            if(!is_array($event)||array_diff(array_keys($event),['key','outcome','ownerId'])||!is_string($event['key']??null)||
+                !in_array($event['outcome']??null,['captured','recalled','fled'],true))
+                throw new ApiProblem(409,'INVALID_BATTLE_OUTCOME');
+            $m=$state['participants'][$event['key']]??null;
+            if(!is_array($m)||!in_array($m['kind']??null,['trainer','pokemon'],true)||!is_int($m['sourceId']??null)||$m['sourceId']<1)
+                throw new ApiProblem(409,'INVALID_BATTLE_OUTCOME');
+            $kind=$m['kind'];$id=$m['sourceId'];$outcome=$event['outcome'];$owner=null;
+            if($kind==='pokemon'){
+                if(($m['pokemonId']??null)!==$id)throw new ApiProblem(409,'INVALID_BATTLE_OUTCOME');
+                $owner=$outcome==='captured'?($event['ownerId']??null):($m['trainerId']??null);
+                if($owner!==null&&(!is_int($owner)||$owner<1)||$outcome==='captured'&&$owner===null||
+                    $outcome!=='captured'&&array_key_exists('ownerId',$event))
+                    throw new ApiProblem(409,'INVALID_BATTLE_OUTCOME');
+            }else{
+                if($outcome!=='fled'||array_key_exists('ownerId',$event)||($m['trainerId']??null)!==$id)
+                    throw new ApiProblem(409,'INVALID_BATTLE_OUTCOME');
+                $trainer=$this->row('trainers',$id);
+                // D15 does not prescribe a physical destination for a fleeing PG.
+                if($trainer['trainer_type']==='PG')continue;
+            }
+            $subject=$kind.':'.$id;$command=[$kind,$id,$outcome,$owner];
+            if(isset($plan[$subject])&&$plan[$subject]!==$command)throw new ApiProblem(409,'INVALID_BATTLE_OUTCOME');
+            $plan[$subject]=$command;
+        }
+        foreach($plan as $command)$this->battleExit(...$command);
+    }
     private function player():int{
         if(($this->ctx['role']??null)!=='trainer'||!isset($this->ctx['trainerId']))throw new ApiProblem(403,'TRAINER_REQUIRED');
         $viewer=(int)$this->ctx['trainerId'];$this->pg($viewer);return $viewer;

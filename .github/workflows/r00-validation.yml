@@ -89,7 +89,7 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        suite: [r00_integration, r00_backup_upgrade, campaign_time, module_synergies, items_v5, item_effects_integration, move_items_v5, pokemon_mega, moves_v6, battle_action_corrections, battle_ability_selection, mc02_skill_cleanup_db]
+        suite: [r00_integration, r00_backup_upgrade, campaign_time, module_synergies, items_v5, item_effects_integration, move_items_v5, pokemon_mega, moves_v6, battle_action_corrections, battle_ability_selection, battle_targets_balls, mc02_skill_cleanup_db]
     steps:
       - uses: actions/checkout@v4
         with:

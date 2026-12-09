@@ -316,8 +316,21 @@ try{
     $refuse(fn()=>$player->battleExit('pokemon',97011,'fled'),'MASTER_REQUIRED');
     $refuse(fn()=>$liveBattle->battleExit('pokemon',97011,'recalled',97001),'BATTLE_OWNER_MISMATCH');
     $refuse(fn()=>$liveBattle->battleExit('trainer',97002,'fled'),'NOT_FOUND');
-    $liveBattle->battleExit('pokemon',97011,'fled');
-    $liveBattle->battleExit('trainer',97011,'fled');
+    $exitRoster=['participants'=>[
+        'wild'=>['kind'=>'pokemon','sourceId'=>97011,'pokemonId'=>97011,'trainerId'=>null],
+        'npc'=>['kind'=>'trainer','sourceId'=>97011,'trainerId'=>97011],
+        'pg'=>['kind'=>'trainer','sourceId'=>97001,'trainerId'=>97001],
+        'owned'=>['kind'=>'pokemon','sourceId'=>97003,'pokemonId'=>97003,'trainerId'=>97001],
+        'foreign'=>['kind'=>'trainer','sourceId'=>97002,'trainerId'=>97002],
+    ]];
+    $exitEvent=static fn(array $exits,string $decision='confirm')=>['kind'=>'resolve','decision'=>$decision,'details'=>['locationExits'=>$exits]];
+    $refuse(fn()=>$liveBattle->applyResolvedBattleExits($exitRoster,$exitEvent([['key'=>'wild','outcome'=>'fled']],'fail')),'INVALID_BATTLE_OUTCOME');
+    $refuse(fn()=>$liveBattle->applyResolvedBattleExits($exitRoster,$exitEvent([['key'=>'missing','outcome'=>'fled']])),'INVALID_BATTLE_OUTCOME');
+    $refuse(fn()=>$liveBattle->applyResolvedBattleExits($exitRoster,$exitEvent([['key'=>'foreign','outcome'=>'fled']])),'NOT_FOUND');
+    loc_check($pos('pokemon',97011)===$wild,'rejected engine exits leave wild position unchanged');
+    $pgBefore=$pos('trainer',97001);
+    $liveBattle->applyResolvedBattleExits($exitRoster,$exitEvent([['key'=>'wild','outcome'=>'fled'],['key'=>'npc','outcome'=>'fled'],['key'=>'pg','outcome'=>'fled']]));
+    loc_check($pos('trainer',97001)===$pgBefore,'fleeing PG position remains a Master decision');
     foreach([['pokemon',$wild],['trainer',$npc]] as [$kind,$original]){
         $after=$pos($kind,97011);
         loc_check($after['id']===$original['id']&&$after['public_key']===$original['public_key']&&$after['location_id']===null&&$after['map_id']===null&&$after['x']===null&&$after['y']===null&&$after['pokemon_mode']===null,'flee removes presence not identity');
@@ -326,7 +339,7 @@ try{
     $rev=$liveBattle->master()['revision'];
     $liveBattle->battleExit('pokemon',97011,'fled');
     loc_check($liveBattle->master()['revision']===$rev,'flee replay no revision change');
-    $liveBattle->battleExit('pokemon',97003,'recalled',97001);
+    $liveBattle->applyResolvedBattleExits($exitRoster,$exitEvent([['key'=>'owned','outcome'=>'recalled']]));
     $recalled=$pos('pokemon',97003);
     loc_check($recalled['pokemon_mode']==='ball'&&$recalled['location_id']===null,'canonical recall records ball');
     $rev=$liveBattle->master()['revision'];
