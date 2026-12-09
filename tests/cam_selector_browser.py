@@ -78,6 +78,15 @@ with contextlib.ExitStack() as stack,sync_playwright() as pw:
                         state['distributionApplied']=True
                         payload={'ok':True,'requestKey':b['requestKey'],'status':'applied'}
                 else:raise AssertionError('unexpected distribution request')
+            elif url.endswith('/api/activities/history'):
+                assert r.method=='GET' and r.headers.get('x-pokelar-campaign')==A['campaignId']
+                payload={'ok':True,'ready':True,'nextBefore':None,'rows':[{'id':'71','kind':'crafting','day':0,'status':'succeeded','costUT':2,'participants':[{'trainerId':1,'name':'PG storico A','role':'principal','debitUT':2}],'executionDay':0,'interruption':None}]}
+            elif url.endswith('/api/admin/activities/sessions'):
+                assert r.method=='GET' and r.headers.get('x-pokelar-campaign')==B['campaignId']
+                payload={'ok':True,'ready':True,'nextBefore':None,'rows':[{'id':'72','kind':'repair','day':0,'status':'started','costUT':2,'participants':[{'trainerId':1,'name':'PG sessione B','role':'principal','debitUT':2}],'executionDay':0,'interruption':'device_zero','suspended':True,'needsReconciliation':False}]}
+            elif url.endswith('/api/admin/activities/invites'):
+                assert r.method=='GET' and r.headers.get('x-pokelar-campaign')==B['campaignId']
+                payload={'ok':True,'ready':True,'nextBefore':None,'rows':[{'id':'73','kind':'foraging','day':0,'status':'pending','costUT':2,'principalName':'PG sessione B','helperName':'Aiutante B','direction':'master','operationId':None}]}
             elif url.endswith('/api/activities/day'):
                 assert r.method=='GET' and r.headers.get('x-pokelar-campaign')==A['campaignId'] and r.headers.get('authorization')=='Bearer fixture-signed'
                 payload={'ok':True,'ready':True,'day':0,'trainerId':1,'available':True,'window':{'enabled':True,'revision':'1'},'budget':{'enabled':True,'revision':'2','budgetUT':8,'spentUT':2,'remainingUT':6}}
@@ -163,6 +172,9 @@ with contextlib.ExitStack() as stack,sync_playwright() as pw:
         expect(activity.get_by_text('6/8 UT disponibili',exact=True)).to_be_visible()
         expect(activity.get_by_role('button',name='Apri finestra attività')).to_have_count(0)
         expect(activity.get_by_text('Giorno narrativo 0',exact=True)).to_be_visible()
+        activity.get_by_role('button',name='Storico attività',exact=True).click()
+        expect(activity.get_by_text('Crafting / Cooking · #71',exact=True)).to_be_visible()
+        expect(activity.get_by_text('PG storico A · Principale · 2 UT',exact=True)).to_be_visible()
         page.get_by_role('button',name='Luoghi',exact=True).click()
         page.get_by_role('button',name='Apri distribuzione').click()
         panel=page.get_by_role('region',name='Distribuzione',exact=True)
@@ -196,6 +208,13 @@ with contextlib.ExitStack() as stack,sync_playwright() as pw:
         activity.get_by_label('Abilita PG UT B',exact=True).check()
         activity.get_by_role('button',name='Salva budget · PG UT B').click()
         expect(activity.get_by_text('6/6 UT disponibili',exact=True)).to_be_visible()
+        activity.get_by_role('button',name='Sessioni in corso',exact=True).click()
+        expect(activity.get_by_text('Sospesa · Giorno 0',exact=True)).to_be_visible()
+        expect(activity.get_by_text('Batteria esaurita',exact=True)).to_be_visible()
+        expect(page.get_by_text('PG storico A',exact=False)).to_have_count(0)
+        activity.get_by_role('button',name='Inviti',exact=True).click()
+        expect(activity.get_by_text('PG sessione B → Aiutante B',exact=True)).to_be_visible()
+        expect(activity.get_by_role('button',name='Accetta',exact=True)).to_have_count(0)
         assert state['asBudget']==6 and state['asEnabled']
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         page.get_by_role('button',name='Apri gestione allenatori').click()
@@ -218,6 +237,7 @@ with contextlib.ExitStack() as stack,sync_playwright() as pw:
         expect(page.get_by_text('Giocatore B · Giocatore · active · PG solo B',exact=True)).to_have_count(0)
         expect(page.get_by_text('PG creato in B',exact=False)).to_have_count(0)
         expect(page.get_by_text('PG UT B',exact=True)).to_have_count(0)
+        expect(page.get_by_text('Aiutante B',exact=False)).to_have_count(0)
         expect(page.get_by_role('button',name='+ Nuovo PG',exact=True)).to_have_count(0)
         page.get_by_role('button',name='Esci').click()
         state['session']=session([],True)

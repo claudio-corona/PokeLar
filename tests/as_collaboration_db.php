@@ -8,6 +8,7 @@ if((int)$pdo->query('SELECT @@skip_networking')->fetchColumn()!==1)exit(2);
 require_once __DIR__.'/../public/api/bootstrap.php';
 require_once __DIR__.'/../public/api/db_ops.php';
 require_once __DIR__.'/../public/api/campaign_activity_collaboration.php';
+require_once __DIR__.'/../public/api/campaign_activity_records_api.php';
 function asc_check(bool $ok,string $label):void{if(!$ok)throw new RuntimeException($label);}
 function asc_refuse(callable $fn,int $code):void{
     try{$fn();}catch(DomainException $e){asc_check($e->getCode()===$code,'wrong rejection '.$e->getCode().' '.$e->getMessage());return;}
@@ -86,5 +87,14 @@ try{
     asc_check((int)$pdo->query('SELECT COUNT(*) FROM as_participants WHERE open_trainer_id IS NOT NULL')->fetchColumn()===0,'slots released');
     asc_check((int)$pdo->query("SELECT COUNT(*) FROM as_participants WHERE participation_role='helper'")->fetchColumn()===2,'one helper per operation');
     asc_check((int)$pdo->query('SELECT SUM(debit_ut) FROM as_participants')->fetchColumn()===8,'ledger matches participant costs');
+    $history=fn($ctx)=>pokelar_as_records_api($pdo,$ctx,'GET',($ctx['role']==='master'?'/admin':'').'/activities/history');
+    $invites=fn($ctx)=>pokelar_as_records_api($pdo,$ctx,'GET',($ctx['role']==='master'?'/admin':'').'/activities/invites');
+    $helperHistory=$history($helper);
+    asc_check(count($helperHistory['rows'])===2&&$helperHistory['rows'][0]['costUT']===2&&$helperHistory['rows'][0]['participants'][0]['role']==='helper','helper own debit');
+    asc_check(count($history($m)['rows'][0]['participants'])===2&&$history($m)['rows'][0]['costUT']===4,'Master dual debit');
+    asc_check($history($third)['rows']===[]&&$invites($third)['rows']===[],'unrelated PG denied history and inbox');
+    asc_check(count($invites($helper)['rows'])===3&&$invites($helper)['rows'][0]['direction']==='incoming'&&$invites($p)['rows'][0]['direction']==='outgoing','participant inboxes');
+    asc_check(!str_contains(json_encode($invites($helper),JSON_THROW_ON_ERROR),'payload_hash')&&!str_contains(json_encode($invites($helper),JSON_THROW_ON_ERROR),'fixture-invite'),'no request credentials');
+    echo "R05.1c collaboration history and inbox scope PASS\n";
     echo "R05.1c collaboration consent, single output, full dual debit, replay and rollback PASS (synthetic CF adapters)\n";
 }finally{$pdo->rollBack();}

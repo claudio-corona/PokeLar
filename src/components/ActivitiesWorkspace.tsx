@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import type {BoundCampaignClient,Membership} from '../services/campaignSession';
 import {masterField} from './MasterRecordFields';
+import {ActivityRecords} from './ActivityRecords';
 import {silphAction,silphSecondary,silphPanel} from './silphTheme';
 
 type WindowState={enabled:boolean;revision:string};
@@ -100,6 +101,7 @@ export function ActivitiesWorkspace({client,membership}:{client:BoundCampaignCli
         <p>{data.available?'Finestra attività aperta':'Attività non autorizzate dal Master'}</p>
       </>}
     </>}
+    <ActivityRecords client={client} membership={membership}/>
     <p className="text-xs text-slate-400">Registro UT attivo in anteprima. Le singole attività non sono ancora eseguibili.</p>
   </section>;
 }

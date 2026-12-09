@@ -532,6 +532,13 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
         }catch(DomainException $e){pokelar_json($e->getCode()===403?403:400,['ok'=>false,'error'=>$e->getMessage()]);}
         pokelar_json($status,$payload);
     }
+    require_once __DIR__.'/campaign_activity_records_api.php';
+    if(($asRecords=pokelar_as_records_match($method,$route))!==null){
+        header('Cache-Control: private, no-store');header('Vary: Authorization, X-Pokelar-Campaign, X-Pokelar-Context-Revision');
+        try{$result=pokelar_cam_http_read($pdo,$claims,$asRecords['master']?'master_read':'read',fn($ctx)=>pokelar_as_records_api($pdo,$ctx,$method,$route));}
+        catch(DomainException $e){pokelar_json(in_array($e->getCode(),[400,403,404,409,503],true)?$e->getCode():409,['ok'=>false,'error'=>$e->getMessage()]);}
+        pokelar_json(200,$result);
+    }
     require_once __DIR__.'/campaign_activity_budget_api.php';
     if(($asCap=pokelar_as_budget_route($method,$route))!==null){
         $body=$method==='PUT'?pokelar_read_json_body():[];

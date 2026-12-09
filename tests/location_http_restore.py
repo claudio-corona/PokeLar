@@ -214,6 +214,8 @@ INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,equipped_slot) VALU
         # R05 budget HTTP: absent schema is safe; install on the disposable
         # R03 restore only, after the exact restore comparison. No live SQL.
         assert req('/activities/day')['ready'] is False
+        assert req('/activities/history')=={'ok':True,'ready':False,'rows':[],'nextBefore':None}
+        req('/admin/activities/history','pg',status=403)
         req('/admin/activities/day','pg',status=403)
         if db=='pokelar_r03_restore':
             sp.run([*php,'-r',"require $argv[1].'/bootstrap.php';require $argv[1].'/db_ops.php';require $argv[1].'/campaign_activities.php';$pdo=new PDO('mysql:unix_socket='.$argv[2].';dbname='.$argv[3].';charset=utf8mb4','root','',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);pokelar_as_install($pdo,true);",str(root/'public/api'),str(sock),db],env=env,check=True)
