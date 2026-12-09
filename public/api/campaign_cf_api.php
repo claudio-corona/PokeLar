@@ -7,8 +7,8 @@ require_once __DIR__.'/campaign_cf_config.php';
 require_once __DIR__.'/progression.php';
 require_once __DIR__.'/campaign_device.php';
 function pokelar_cf_api_match(string $method,string $route):?string{
-    if($method==='GET'&&($route==='/activities/cf'||preg_match('~^/activities/cf/receipt/[A-Za-z0-9_-]{16,80}$~D',$route)))return 'read';
-    if($method==='POST'&&in_array($route,['/activities/cf/preview','/activities/cf/resolve'],true))return 'trainer_write';
+    if($method==='GET'&&($route==='/activities/cf/collaboration'||$route==='/activities/cf'||preg_match('~^/activities/cf/receipt/[A-Za-z0-9_-]{16,80}$~D',$route)))return 'read';
+    if($method==='POST'&&in_array($route,['/activities/cf/preview','/activities/cf/resolve','/activities/cf/invite','/activities/cf/decide-invite','/activities/cf/cancel-invite','/activities/cf/execute-invite'],true))return 'trainer_write';
     if($method==='GET'&&$route==='/admin/activities/cf')return 'master_read';
     if($method==='PUT'&&in_array($route,['/admin/activities/cf/materials','/admin/activities/cf/station','/admin/activities/cf/resources'],true))return 'master_write';
     return null;
@@ -192,6 +192,9 @@ function pokelar_cf_api(PDO $pdo,array $ctx,string $method,string $route,array $
     if($cap===null)throw new DomainException('Operazione non disponibile.',404);
     $master=str_starts_with($route,'/admin/');
     if(($ctx['role']??null)!==($master?'master':'trainer')||($cap!=='read'&&$cap!=='master_read'&&empty($ctx['write'])))throw new DomainException('Accesso non disponibile.',403);
+    if(in_array($route,['/activities/cf/collaboration','/activities/cf/invite','/activities/cf/decide-invite','/activities/cf/cancel-invite','/activities/cf/execute-invite'],true)){
+        require_once __DIR__.'/campaign_cf_cooperation.php';return pokelar_cf_coop_api($pdo,$ctx,$route,$body);
+    }
     if(!pokelar_cf_config_ready($pdo)){
         if($method==='GET'&&in_array($route,['/activities/cf','/admin/activities/cf'],true))return ['ok'=>true,'ready'=>false];
         throw new DomainException('Crafting e Foraging non inizializzati.',503);

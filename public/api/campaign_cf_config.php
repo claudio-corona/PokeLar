@@ -17,7 +17,7 @@ function pokelar_cf_config_install(PDO $pdo,bool $approved=false):array{
     $applied=[];
     foreach(explode(';',$sql) as $stmt){
         $stmt=trim($stmt);if($stmt==='')continue;
-        if(!preg_match('/^CREATE TABLE IF NOT EXISTS (cf_material_bindings|cf_stations|cf_location_resources) \(/D',$stmt,$m))throw new LogicException('Unexpected CF DDL');
+        if(!preg_match('/^CREATE TABLE IF NOT EXISTS (cf_material_bindings|cf_stations|cf_location_resources|cf_invite_proposals) \(/D',$stmt,$m))throw new LogicException('Unexpected CF DDL');
         if(!pokelar_cam_schema_table($pdo,$m[1])){$pdo->exec($stmt);$applied[]=$m[1];}
     }
     if(!pokelar_cf_config_ready($pdo))throw new RuntimeException('Invalid CF schema');
@@ -40,6 +40,15 @@ function pokelar_cf_config_install(PDO $pdo,bool $approved=false):array{
         $q=$pdo->prepare("SELECT CONSTRAINT_NAME FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND CONSTRAINT_TYPE='CHECK'");
         $q->execute([$t]);if(array_diff($checks,$q->fetchAll(PDO::FETCH_COLUMN)))throw new RuntimeException('Missing CF checks');
     }
+    $t='cf_invite_proposals';
+    if(strtolower((string)pokelar_cam_schema_table($pdo,$t))!=='innodb')throw new RuntimeException('Invalid CF proposals storage');
+    pokelar_cam_assert_col($pdo,$t,'campaign_id','varchar(32)',false,'utf8mb4_unicode_ci');
+    pokelar_cam_assert_col($pdo,$t,'invite_id','bigint unsigned',false);
+    foreach(['command_json','summary_json'] as $c)pokelar_cam_assert_col($pdo,$t,$c,'longtext',false,'utf8mb4_unicode_ci');
+    pokelar_cam_schema_index($pdo,$t,'PRIMARY',['campaign_id','invite_id'],true,$applied);
+    pokelar_cam_schema_index($pdo,$t,'uq_cf_proposal_invite',['invite_id'],true,$applied);
+    pokelar_cam_schema_fk($pdo,$t,'fk_cf_proposal_invite',['invite_id'],'as_collaboration_invites',['id'],$applied);
+    pokelar_cam_schema_fk($pdo,$t,'fk_cf_proposal_campaign',['campaign_id'],'campaign_config',['id'],$applied);
     return $applied;
 }
 function pokelar_cf_master_scope(PDO $pdo,array $ctx):string{

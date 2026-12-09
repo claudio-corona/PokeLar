@@ -34,3 +34,14 @@ CREATE TABLE IF NOT EXISTS cf_location_resources (
  CONSTRAINT ck_cf_resource_capacity CHECK((capacity_ut IS NULL AND remaining_ut IS NULL) OR (capacity_ut IN (4,8,16,32) AND remaining_ut IS NOT NULL AND remaining_ut<=capacity_ut)),
  CONSTRAINT ck_cf_resource_config CHECK(enabled IN (0,1) AND JSON_VALID(activities_json))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS cf_invite_proposals (
+ campaign_id VARCHAR(32) NOT NULL,
+ invite_id BIGINT UNSIGNED NOT NULL,
+ command_json LONGTEXT NOT NULL,
+ summary_json LONGTEXT NOT NULL,
+ PRIMARY KEY(campaign_id,invite_id),
+ UNIQUE KEY uq_cf_proposal_invite(invite_id),
+ CONSTRAINT fk_cf_proposal_invite FOREIGN KEY(invite_id) REFERENCES as_collaboration_invites(id) ON DELETE RESTRICT,
+ CONSTRAINT fk_cf_proposal_campaign FOREIGN KEY(campaign_id) REFERENCES campaign_config(id) ON DELETE RESTRICT,
+ CONSTRAINT ck_cf_proposal_json CHECK(JSON_VALID(command_json) AND JSON_VALID(summary_json))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

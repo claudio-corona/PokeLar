@@ -4,6 +4,7 @@ import {masterField} from './MasterRecordFields';
 import {silphAction,silphSecondary,silphPanel} from './silphTheme';
 
 type Kind='crafting'|'foraging';
+type Cooperation={ready:boolean;candidates:{id:number;name:string}[];proposals:{id:string;status:string;day:number;direction:'incoming'|'outgoing';principalName:string;helperName:string;summary:{label:string;target:string|null;pool:number;costUT:number;inputs:Record<string,number>}}[]};
 type Ref={slug:string;name:string};
 type Ingredient={quantity:number;slug?:string;name?:string;group?:string;allowed_items?:Ref[];distinct_items?:boolean};
 type Station={kind:'entity'|'portable';id:number;name:string;specialization:string;level:number;capabilities:string[];revision?:string;entityRevision?:string};
@@ -35,6 +36,8 @@ export function CraftingPlayer({client,membership,onChanged}:{client:BoundCampai
   const storage='pokelar.cf.pending:'+membership.campaignId+':'+membership.trainerId;
   const [pending,setPending]=useState<string|null>(()=>readPending(storage)),[checkedMissing,setCheckedMissing]=useState(false);
   const live=useRef(false),lock=useRef(false);
+  const [cooperation,setCooperation]=useState<Cooperation|null>(null),[helper,setHelper]=useState('');
+  async function loadCooperation(){const v=await client.scoped<Cooperation>('/api/activities/cf/collaboration');if(live.current)setCooperation(v);}
   async function load(){
     const value=parseCatalogue(await client.scoped<Catalogue>('/api/activities/cf'),membership);
     if(live.current){setData(value);setPreview(null);}
@@ -53,6 +56,20 @@ export function CraftingPlayer({client,membership,onChanged}:{client:BoundCampai
   const day=data?.day,current=data?.current,resources=data?.resources;
   const canPreview=!!(data?.ready&&day?.available&&day.day!==null&&day.window&&day.budget&&current&&!busy&&(!pending||checkedMissing)&&
     (kind==='crafting'?r&&!r.masterReview&&groupsValid&&(r.station.min_level===0||selected)&&r.costUT<=day.budget.remainingUT:resources&&activity&&ut>=1&&ut<=(activity==='collection'?3:4)&&(!target||ut>=2)&&ut<=day.budget.remainingUT&&(resources.remaining===null||ut<=resources.remaining)));
+  async function invite(){
+    if(!preview||!helper)return;
+    await client.scoped('/api/activities/cf/invite','POST',{kind:preview.kind,command:preview.command,token:preview.value.token,requestKey:crypto.randomUUID(),helperId:Number(helper)});
+    if(live.current){setPreview(null);setHelper('');await loadCooperation();}
+  }
+  async function executeInvite(id:string){
+    const key=pending??crypto.randomUUID();savePending(storage,key);setPending(key);setCheckedMissing(false);
+    const r=await client.scoped<Receipt>('/api/activities/cf/execute-invite','POST',{id,requestKey:key});
+    await finish(r,key);await loadCooperation();
+  }
+  async function decideInvite(id:string,accept:boolean|null){
+    await client.scoped('/api/activities/cf/'+(accept===null?'cancel-invite':'decide-invite'),'POST',accept===null?{id}:{id,accept});
+    await loadCooperation();
+  }
   function command(){
     if(!day||day.day===null||!day.window||!day.budget||!current)throw new Error('Contesto non disponibile.');
     const common={day:day.day,windowRevision:day.window.revision,budgetRevision:day.budget.revision,positionRevision:current.positionRevision,module:module||null};
@@ -125,9 +142,22 @@ export function CraftingPlayer({client,membership,onChanged}:{client:BoundCampai
           {preview.value.targetMinimum!=null&&<p className="text-xs">Soglia minima ricerca mirata: {preview.value.targetMinimum}</p>}
           <p className="text-xs">Confermare consuma le UT anche in caso di fallimento.</p>
           <button className={silphAction} disabled={busy||!!pending&&!checkedMissing} onClick={()=>void run(resolve)}>Conferma attività</button>
+          {preview.value.mode==='digital'&&cooperation?.ready&&<div className="space-y-2"><label className="block text-xs">Aiutante<select aria-label="Aiutante" className={masterField} value={helper} disabled={busy} onChange={e=>setHelper(e.target.value)}><option value="">Nessuno</option>{cooperation.candidates.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label><button className={silphSecondary} disabled={busy||!helper||!!pending} onClick={()=>void run(invite)}>Invita · +1 dado</button></div>}
         </div>}
       </>}
     </>}
+    {data?.ready&&<div className="border-t border-slate-700 pt-2 space-y-2"><button className={silphSecondary} disabled={busy} onClick={()=>void run(loadCooperation)}>Aggiorna collaborazioni</button>
+      {cooperation?.ready===false&&<p className="text-xs">Collaborazione non inizializzata.</p>}
+      {cooperation?.ready&&cooperation.proposals.map(p=><article key={p.id} className="border border-slate-700 rounded p-2 space-y-1">
+        <p className="font-mono text-cyan-200">{p.summary.label}{p.summary.target?' · '+name(p.summary.target):''}</p>
+        <p className="text-xs">{p.principalName} → {p.helperName} · giorno {p.day} · {p.summary.costUT} UT ciascuno · {p.summary.pool} dadi</p>
+        <p className="text-xs">{Object.entries(p.summary.inputs).map(([s,q])=>q+' × '+name(s)).join(', ')} · Un solo risultato al principale</p>
+        <p className="text-xs">{({pending:'In attesa',accepted:'Accettato',declined:'Rifiutato',cancelled:'Annullato',used:'Utilizzato'} as Record<string,string>)[p.status]??p.status}</p>
+        {p.direction==='incoming'&&p.status==='pending'&&<button className={silphAction} disabled={busy} onClick={()=>void run(()=>decideInvite(p.id,true))}>Accetta collaborazione</button>}
+        {['pending','accepted'].includes(p.status)&&<button className={silphSecondary} disabled={busy} onClick={()=>void run(()=>decideInvite(p.id,p.direction==='incoming'?false:null))}>{p.direction==='incoming'?'Rifiuta collaborazione':'Annulla invito'}</button>}
+        {p.direction==='outgoing'&&p.status==='accepted'&&<button className={silphAction} disabled={busy||!!pending&&!checkedMissing} onClick={()=>void run(()=>executeInvite(p.id))}>Avvia collaborazione · {p.summary.costUT} UT ciascuno</button>}
+      </article>)}
+    </div>}
     {receipt&&<div role="status" className="border border-cyan-500/40 rounded-lg p-3 space-y-1"><p className="font-mono text-cyan-200">{receipt.status==='succeeded'?'Attività completata':receipt.result.critical?'Fallimento critico':'Attività fallita'} · {receipt.costUT} UT</p>
       {receipt.result.roll.successes!==null&&<p className="text-sm">Successi: {receipt.result.roll.successes}{receipt.result.roll.dice?' · Dadi '+receipt.result.roll.dice.join(', '):''}</p>}
       <p className="text-sm">Ottenuto: {Object.entries(receipt.result.outputs).map(([s,q])=>q+' × '+name(s)).join(', ')||'Nessun oggetto'}</p>

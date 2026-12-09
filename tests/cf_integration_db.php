@@ -112,6 +112,28 @@ try{
     cfi(pokelar_cf_resolve($pdo,$p,'crafting',$real,'cf-preview-real-0001',$preview['token'],$bad)===$result,'exact old preview replay');
     cfi_denied(fn()=>pokelar_cf_api($pdo,$p,'PUT','/admin/activities/cf/materials',['slugs'=>['legno'],'createMissing'=>true]),403);
     cfi(pokelar_as_budget($pdo,$scope,98501,0)['spentUT']===7,'single additional UT');
+    // Real two-controller CAM consent and canonical shared crafting.
+    require_once __DIR__.'/../public/api/campaign_cf_cooperation.php';
+    $pdo->prepare("INSERT INTO trainers(id,campaign_id,trnr_code,name,trainer_type) VALUES(98503,?,'CF-I-C','Helper','PG')")->execute([$scope]);
+    $pdo->prepare("INSERT INTO location_positions(campaign_id,public_key,trainer_id,location_id) VALUES (?,'00000000-0000-4000-8000-000000098503',98503,98501)")->execute([$scope]);
+    $pdo->exec("INSERT INTO app_users(id,email,google_sub,role,status,platform_role) VALUES (98501,'cf-a@fixture.invalid','cf-a','trainer','active','standard'),(98502,'cf-b@fixture.invalid','cf-b','trainer','active','standard'),(98503,'cf-m@fixture.invalid','cf-m','master','active','standard')");
+    $pdo->prepare("INSERT INTO campaign_memberships(campaign_id,user_id,campaign_role,status,trainer_id) VALUES (?,98501,'trainer','active',98501),(?,98502,'trainer','active',98503),(?,98503,'master','active',NULL)")->execute([$scope,$scope,$scope]);
+    $p2=pokelar_entity_op_actor($pdo,$scope,98501,'98501');$helper=pokelar_entity_op_actor($pdo,$scope,98503,'98502');
+    pokelar_as_set_budget($pdo,$m,98503,0,8,true,'0');
+    $give('fibre-vegetali',4);$give('metallo',1);
+    $real['budgetRevision']=pokelar_as_budget($pdo,$scope,98501,0)['revision'];
+    $preview=pokelar_cf_preview($pdo,$p2,'crafting',$real);
+    $invite=pokelar_cf_coop_invite($pdo,$p2,'cf-coop-invite-0001',98503,'crafting',$real,$preview['token']);
+    cfi($invite['status']==='pending'&&pokelar_as_budget($pdo,$scope,98503,0)['spentUT']===0,'invitation free');
+    $inbox=pokelar_cf_coop_catalog($pdo,$helper);
+    cfi(count($inbox['proposals'])===1&&$inbox['proposals'][0]['summary']['pool']===7,'helper sees exact proposal');
+    cfi_denied(fn()=>pokelar_cf_coop_resolve($pdo,$p2,$invite['id'],'cf-coop-execute-001',$good),409);
+    pokelar_cf_coop_api($pdo,$helper,'/activities/cf/decide-invite',['id'=>$invite['id'],'accept'=>true]);
+    $result=pokelar_cf_coop_resolve($pdo,$p2,$invite['id'],'cf-coop-execute-001',$good);
+    cfi($result['result']['roll']['successes']===7&&$result['result']['helperBonus']===1&&$bag('corda-di-fuga')===3,'one output with helper die');
+    cfi(pokelar_as_budget($pdo,$scope,98501,0)['spentUT']===8&&pokelar_as_budget($pdo,$scope,98503,0)['spentUT']===1,'atomic dual debit');
+    cfi(pokelar_cf_coop_resolve($pdo,$p2,$invite['id'],'cf-coop-execute-001',$bad)===$result,'exact cooperative replay');
+    echo "R05 CF canonical cooperative craft, consent, single output and dual UT PASS\n";
     echo "R05 CF canonical player preview, real sheet, stale snapshot, exact receipt and role checks PASS\n";
     echo "R05 CF actual inventory, canonical location/entity, local capacity, replay and Master material binding PASS (fixture roll authority)\n";
 }finally{$pdo->rollBack();}
