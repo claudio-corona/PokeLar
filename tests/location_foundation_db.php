@@ -26,7 +26,7 @@ function loc_legacy(PDO $pdo):array{
     $out=[];
     foreach(['locations','location_loot','trainers','trainer_pokemon','media_assets','trainer_inventory','campaign_config','archive_documents'] as $table){
         $rows=$pdo->query('SELECT * FROM '.pokelar_cam_ident($table).' ORDER BY id')->fetchAll();
-        foreach($rows as &$row){foreach(['parent_id','public_name','category','master_notes','cover_asset_id','discovery_blocked','poi_id'] as $col){
+        foreach($rows as &$row){foreach(['parent_id','public_name','category','master_notes','cover_asset_id','discovery_blocked','poi_id','battle_environments_json'] as $col){
             if($table==='locations'||$table==='location_loot')unset($row[$col]);
         }}unset($row);
         $out[$table]=$rows;
@@ -164,6 +164,21 @@ try{
     $change=static function(array $b)use($master){$master->change(['expectedRevision'=>$master->master()['revision']]+$b);};
     $change(['type'=>'place','kind'=>'trainer','ids'=>[97001],'position'=>$dest]);
     $change(['type'=>'movement','viewerId'=>null,'mode'=>'free']);
+    // E16/E17/H2: canonical POI and actor presence, not a permission grant.
+    $refuse(fn()=>$player->interactionPresence($poi['id']),'ACTION_DENIED');
+    $change(['type'=>'visibility','kind'=>'poi','id'=>$poi['id'],'viewerId'=>97001,'visibility'=>'identified']);
+    $presence=$player->interactionPresence($poi['id']);
+    loc_check($presence['locationId']===$rid&&$presence['trainerId']===97001&&$presence['subjectKind']==='trainer','E16/H2 same physical room');
+    $pokemonPresence=$player->interactionPresence($poi['id'],97003);
+    loc_check($pokemonPresence['subjectKind']==='pokemon'&&$pokemonPresence['subjectId']===97003,'E17 own present Pokemon');
+    $refuse(fn()=>$player->interactionPresence($poi['id'],97001),'ACTION_DENIED');
+    $refuse(fn()=>$peer->interactionPresence($poi['id'],97003),'ACTION_DENIED');
+    $refuse(fn()=>$player->interactionPresence(97001),'ACTION_DENIED');
+    $change(['type'=>'place','kind'=>'pokemon','ids'=>[97003],'pokemonMode'=>'stay','position'=>['locationId'=>97001]]);
+    $refuse(fn()=>$player->interactionPresence($poi['id'],97003),'ACTION_DENIED');
+    $change(['type'=>'place','kind'=>'pokemon','ids'=>[97003],'pokemonMode'=>'follow','position'=>$dest]);
+    $change(['type'=>'visibility','kind'=>'poi','id'=>$poi['id'],'viewerId'=>97001,'visibility'=>'hidden']);
+    echo "PASS R03 L7 E16/E17/H2 scoped physical presence contract, ball/remote/foreign/hidden denial\n";
     // Avoid reading revisions from Master or from the other PG's projection.
     $revA=static fn()=> $player->projection(97001)['dto']['current']['positionRevision'];
     $revB=static fn()=> $peer->projection(97004)['dto']['current']['positionRevision'];
@@ -291,6 +306,9 @@ try{
     // Exercise suspension against actual canonical state transitions.
     $pdo->prepare("UPDATE battle_encounters SET status='active' WHERE id=?")->execute([$bid]);
     loc_check($player->projection(97001)['dto']['suspended']===true,'active battle suspends');
+    $change(['type'=>'visibility','kind'=>'poi','id'=>$poi['id'],'viewerId'=>97001,'visibility'=>'identified']);
+    $refuse(fn()=>$player->interactionPresence($poi['id']),'SUBJECT_IN_BATTLE');
+    $change(['type'=>'visibility','kind'=>'poi','id'=>$poi['id'],'viewerId'=>97001,'visibility'=>'hidden']);
     $refuse(fn()=>$player->submit(array_replace($move,['requestKey'=>'r03-battle','expectedPositionRevision'=>$revA()])),'SUBJECT_IN_BATTLE');
     $state['sceneEnded']=false;
     $pdo->prepare("UPDATE battle_encounters SET status='ended',state_json=? WHERE id=?")->execute([json_encode($state,JSON_THROW_ON_ERROR),$bid]);

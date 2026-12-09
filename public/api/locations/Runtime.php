@@ -464,6 +464,40 @@ final class Runtime {
         }
         foreach($plan as $id=>$p){$this->put('pokemon',$id,$p,'follow');$this->bump();}
     }
+    /**
+     * L7 presence contract for R04/R04-D (E16/E17/H2).
+     * Internal, read-only, called inside the verified CAM transaction.
+     * This is a prerequisite, NOT an entity action or permission to operate
+     * a terminal, distribution service, device or linked door.
+     * No distance, discovery, stock, item or battle writes are performed.
+     */
+    public function interactionPresence(int $poiId,?int $pokemonId=null):array{
+        $viewer=$this->player();
+        $owner=$this->existing('trainer',$viewer);
+        $poi=$this->one('SELECT id,location_id,default_visible FROM location_pois WHERE campaign_id=? AND id=?',[$this->scope,$poiId]);
+        if(!$owner||$owner['location_id']===null||!$poi||(int)$owner['location_id']!==(int)$poi['location_id'])
+            throw new ApiProblem(403,'ACTION_DENIED');
+        $room=$this->row('locations',(int)$poi['location_id']);
+        if(!$this->flag('location',$room,$viewer)||!$this->flag('poi',$poi,$viewer))
+            throw new ApiProblem(403,'ACTION_DENIED');
+        $this->battleGuard('trainer',$viewer);
+        $subject=$owner;$kind='trainer';$id=$viewer;
+        if($pokemonId!==null){
+            $pokemon=$this->one('SELECT id FROM trainer_pokemon WHERE campaign_id=? AND id=? AND trainer_id=? AND is_reserve=0',[$this->scope,$pokemonId,$viewer]);
+            $position=$pokemon?$this->existing('pokemon',$pokemonId):null;
+            if(!$position||$position['location_id']===null||(int)$position['location_id']!==(int)$poi['location_id']||
+                !in_array($position['pokemon_mode'],['follow','stay'],true))
+                throw new ApiProblem(403,'ACTION_DENIED');
+            $this->battleGuard('pokemon',$pokemonId,$viewer);
+            $subject=$position;$kind='pokemon';$id=$pokemonId;
+        }
+        // Device and Distribution callers use the PG (pokemonId=null).
+        // A Pokemon can be the physical subject only; it cannot grant remote
+        // terminal access or visibility. Domain permissions remain separate.
+        return ['locationId'=>(int)$poi['location_id'],'poiId'=>(int)$poi['id'],
+            'trainerId'=>$viewer,'subjectKind'=>$kind,'subjectId'=>$id,
+            'positionId'=>(int)$subject['id'],'positionRevision'=>(int)$subject['revision']];
+    }
     private function player():int{
         if(($this->ctx['role']??null)!=='trainer'||!isset($this->ctx['trainerId']))throw new ApiProblem(403,'TRAINER_REQUIRED');
         $viewer=(int)$this->ctx['trainerId'];$this->pg($viewer);return $viewer;
