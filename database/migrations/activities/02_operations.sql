@@ -1,0 +1,35 @@
+CREATE TABLE IF NOT EXISTS as_operations (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ campaign_id VARCHAR(32) NOT NULL,
+ trainer_id BIGINT UNSIGNED NOT NULL,
+ canonical_day INT UNSIGNED NOT NULL,
+ actor_user_id BIGINT UNSIGNED NOT NULL,
+ request_key VARCHAR(80) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ payload_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ kind ENUM('crafting','foraging','repair','pokemon_training') NOT NULL,
+ status ENUM('started','succeeded','failed') NOT NULL,
+ cost_ut INT UNSIGNED NOT NULL,
+ result_json LONGTEXT NULL,
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE KEY uq_as_op_request(campaign_id,actor_user_id,request_key),
+ UNIQUE KEY uq_as_op_day(campaign_id,id,canonical_day),
+ CONSTRAINT fk_as_op_budget FOREIGN KEY(campaign_id,trainer_id,canonical_day) REFERENCES as_trainer_days(campaign_id,trainer_id,canonical_day) ON DELETE RESTRICT,
+ CONSTRAINT ck_as_op_cost CHECK(cost_ut BETWEEN 1 AND 2147483647),
+ CONSTRAINT ck_as_op_result CHECK((status='started' AND result_json IS NULL) OR (status IN ('succeeded','failed') AND result_json IS NOT NULL AND JSON_VALID(result_json)))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS as_participants (
+ campaign_id VARCHAR(32) NOT NULL,
+ operation_id BIGINT UNSIGNED NOT NULL,
+ canonical_day INT UNSIGNED NOT NULL,
+ trainer_id BIGINT UNSIGNED NOT NULL,
+ participation_role ENUM('principal','helper') NOT NULL,
+ debit_ut INT UNSIGNED NOT NULL,
+ open_trainer_id BIGINT UNSIGNED NULL,
+ PRIMARY KEY(campaign_id,operation_id,trainer_id),
+ UNIQUE KEY uq_as_participant_role(campaign_id,operation_id,participation_role),
+ UNIQUE KEY uq_as_participant_open(campaign_id,open_trainer_id),
+ CONSTRAINT fk_as_participant_op FOREIGN KEY(campaign_id,operation_id,canonical_day) REFERENCES as_operations(campaign_id,id,canonical_day) ON DELETE RESTRICT,
+ CONSTRAINT fk_as_participant_budget FOREIGN KEY(campaign_id,trainer_id,canonical_day) REFERENCES as_trainer_days(campaign_id,trainer_id,canonical_day) ON DELETE RESTRICT,
+ CONSTRAINT ck_as_participant_cost CHECK(debit_ut BETWEEN 1 AND 2147483647),
+ CONSTRAINT ck_as_participant_open CHECK(open_trainer_id IS NULL OR open_trainer_id=trainer_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
