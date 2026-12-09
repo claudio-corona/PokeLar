@@ -864,15 +864,15 @@ function pokelar_battle_printed_accuracy_penalty(array $state, array $rules, arr
     return max(0,$penalty-$reduction);
 }
 
-function pokelar_battle_reaction_target(PDO $pdo, array $state, array $source, array $rules, array $move, array $targets): void
+function pokelar_battle_reaction_target(PDO $pdo, array $state, array $source, array $rules, array $move, array $targets,?string $scope=null): void
 {
     if (!pokelar_battle_reaction_rule($rules)) return;
-    $attacker=pokelar_battle_card($pdo,$state,$source['pokemonId']);
+    $attacker=pokelar_battle_card($pdo,$state,$source['pokemonId'],$scope);
     if (pokelar_battle_terrain_type($state)==='psychic' && $attacker && !pokelar_battle_ground_immune($attacker)) throw new DomainException('Campo Psichico impedisce le mosse con Reazione a questo utilizzatore.');
     $offensive = !pokelar_battle_is_support($move);
     foreach ($targets as $key) {
         $target = $state['participants'][$key];
-        $card = empty($target['pokemonId'])?[]:(pokelar_battle_card($pdo,$state,$target['pokemonId']) ?? []);
+        $card = empty($target['pokemonId'])?[]:(pokelar_battle_card($pdo,$state,$target['pokemonId'],$scope) ?? []);
         if ($source['team'] !== $target['team'] &&
             pokelar_battle_has_ability($card,'dazzling','corposgargiante','queenly-majesty','regalita')) {
             throw new DomainException('Il bersaglio è protetto dalle mosse con Reazione.');
@@ -880,7 +880,7 @@ function pokelar_battle_reaction_target(PDO $pdo, array $state, array $source, a
         if (!$offensive) continue;
         foreach ($state['participants'] as $member) {
             if (empty($member['active']) || empty($member['pokemonId']) || $member['team'] !== $target['team']) continue;
-            $protector = $member['key'] === $key ? $card : (pokelar_battle_card($pdo,$state,$member['pokemonId']) ?? []);
+            $protector = $member['key'] === $key ? $card : (pokelar_battle_card($pdo,$state,$member['pokemonId'],$scope) ?? []);
             if (($protector['hpCurrent'] ?? 0) > 0 && pokelar_battle_has_ability($protector,'armor-tail','codarmatura')) {
                 throw new DomainException('Codarmatura protegge il bersaglio dalle mosse offensive con Reazione.');
             }
@@ -888,7 +888,7 @@ function pokelar_battle_reaction_target(PDO $pdo, array $state, array $source, a
     }
 }
 
-function pokelar_battle_redirect_targets(PDO $pdo, array $state, array $source, array $move, array $rules, array $targets, array $attacker = []): array
+function pokelar_battle_redirect_targets(PDO $pdo, array $state, array $source, array $move, array $rules, array $targets, array $attacker = [],?string $scope=null): array
 {
     if (($rules['slug'] ?? '')==='snipe-shot' || pokelar_battle_breaks_effects($attacker) || pokelar_battle_has_ability($attacker,'propeller-tail','elicopinna','stalwart','volonta-di-ferro')) return $targets;
     if (count($targets) !== 1 || !in_array(pokelar_slug((string) ($rules['target'] ?? '')),['un-bersaglio','single-target'],true)) return $targets;
@@ -901,7 +901,7 @@ function pokelar_battle_redirect_targets(PDO $pdo, array $state, array $source, 
     $redirect = [];
     foreach ($state['participants'] as $key=>$member) {
         if ($key === $source['key'] || !empty($member['manualOutOfRange']) || in_array($key,$source['outOfRange'] ?? [],true) || empty($member['active']) || empty($member['pokemonId'])) continue;
-        $card = pokelar_battle_card($pdo,$state,$member['pokemonId']);
+        $card = pokelar_battle_card($pdo,$state,$member['pokemonId'],$scope);
         if (!$card || $card['hpCurrent'] <= 0) continue;
         $redirectEffect = $state['combatEffects'][$key]['redirect'] ?? [];
         $attracts = $member['team'] !== $source['team'] && ($redirectEffect['round'] ?? null) === $state['round'] &&

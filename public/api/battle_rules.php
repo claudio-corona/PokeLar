@@ -755,7 +755,7 @@ function pokelar_battle_move_recipient(array $state,array $candidate,string $mod
     return empty($state['official'])&&pokelar_battle_exposed_trainer($candidate)&&
         in_array($mode,['single','singleEnemy','randomEnemy','area','enemies'],true);
 }
-function pokelar_battle_target_candidates(PDO $pdo, array $state, array $source, array $rules, string $mode, bool $release = false,bool $allowManualGrant=false): array
+function pokelar_battle_target_candidates(PDO $pdo, array $state, array $source, array $rules, string $mode, bool $release = false,bool $allowManualGrant=false,?string $scope=null): array
 {
     $candidates = [];
     $hpQuery = null;
@@ -771,11 +771,11 @@ function pokelar_battle_target_candidates(PDO $pdo, array $state, array $source,
             }
         }
         if(empty($candidate['pokemonId'])){
-            if((pokelar_battle_vitals($pdo,$candidate,false,$state)['hpCurrent']??0)<=0)continue;
+            if((pokelar_battle_vitals($pdo,$candidate,false,$state,$scope)['hpCurrent']??0)<=0)continue;
         }elseif (in_array($mode,['area','enemies','randomEnemy'],true)) {
             $id = $candidate['pokemonId'];
-            $query = $hpQuery ??= $pdo->prepare('SELECT hp_current FROM trainer_pokemon WHERE id=?');
-            $query->execute([$id]);
+            $query = $hpQuery ??= $pdo->prepare('SELECT hp_current FROM trainer_pokemon WHERE id=?'.($scope!==null?' AND campaign_id=?':''));
+            $query->execute([$id,...($scope!==null?[$scope]:[])]);
             if ((int)($state['battleForms'][$id]['mega']['vitals']['hp'] ?? $query->fetchColumn()) <= 0) continue;
         }
         $candidates[] = $key;
@@ -879,11 +879,11 @@ function pokelar_battle_trainer_action_key(array $state, array $participant): st
     return $participant['key'];
 }
 
-function pokelar_battle_obedience(PDO $pdo, array $participant, array $pokemon): ?string
+function pokelar_battle_obedience(PDO $pdo, array $participant, array $pokemon,?string $scope=null): ?string
 {
     if (!$participant['trainerId']) return 'none';
-    $owner = $pdo->prepare('SELECT rank_label FROM trainers WHERE id=?');
-    $owner->execute([$participant['trainerId']]);
+    $owner = $pdo->prepare('SELECT rank_label FROM trainers WHERE id=?'.($scope!==null?' AND campaign_id=?':''));
+    $owner->execute([$participant['trainerId'],...($scope!==null?[$scope]:[])]);
     return pokelar_disobedience($pokemon['rank'] ?? null,$owner->fetchColumn() ?: null);
 }
 

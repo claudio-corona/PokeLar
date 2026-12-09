@@ -18,12 +18,12 @@ function pokelar_battle_maneuver_card(PDO $pdo, array $state, array $member,?str
     ];
 }
 
-function pokelar_battle_maneuver_guard(PDO $pdo, array $state, array $member): ?string
+function pokelar_battle_maneuver_guard(PDO $pdo, array $state, array $member,?string $scope=null): ?string
 {
     foreach ($state['effects'] ?? [] as $effect) {
         if (empty($effect['grapple']) || $effect['owner'] !== $member['key']) continue;
         $target = $state['participants'][$effect['protectedKey']] ?? [];
-        if (!empty($target['active']) && (pokelar_battle_vitals($pdo,$target,false,$state)['hpCurrent'] ?? 0)>0) return $effect['name'];
+        if (!empty($target['active']) && (pokelar_battle_vitals($pdo,$target,false,$state,$scope)['hpCurrent'] ?? 0)>0) return $effect['name'];
     }
     return null;
 }

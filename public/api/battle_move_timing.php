@@ -197,14 +197,14 @@ function pokelar_battle_recharge_hit(array &$state,array &$pending,array $rules,
         'amount'=>$cost['amount'],'untilRound'=>$state['round']+$cost['durationRounds']-1,'origin'=>$rules['name_it']];
 }
 
-function pokelar_battle_action_will_cost(PDO $pdo,array &$state,array $participant,string $kind): void
+function pokelar_battle_action_will_cost(PDO $pdo,array &$state,array $participant,string $kind,?string $scope=null): void
 {
     $cost=$state['combatEffects'][$participant['key']]['actionWillCost'] ?? null;
     if(!$cost || $cost['untilRound']<$state['round'] || in_array($kind,['noDefense','pass'],true) || empty($participant['pokemonId'])) return;
-    $vitals=pokelar_battle_vitals($pdo,$participant,true,$state);
+    $vitals=pokelar_battle_vitals($pdo,$participant,true,$state,$scope);
     if(!$vitals || $vitals['willCurrent']<$cost['amount']) throw new DomainException('Volontà insufficiente per il costo di Fragortempo.');
     $will=$vitals['willCurrent']-$cost['amount'];
-    pokelar_battle_write_vitals($pdo,$state,$participant,null,$will);
+    pokelar_battle_write_vitals($pdo,$state,$participant,null,$will,$scope);
     $state['will'][$participant['key']]['spentLast']=$will===0;
 }
 
