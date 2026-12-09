@@ -880,6 +880,26 @@ try{
     pokelar_item_finish_sound_move($pdo,$soundState,'r03-complete',$soundEntry,'master');
     loc_check((int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$spray")->fetchColumn()===1&&count($soundEntry['details']['effectMessages'])===1,'sound completion cannot replay');
     echo "PASS R03 scoped Throat Spray completion, cancellation, stale identity and no replay\n";
+    // Exercise the common entry hooks together instead of instrument-by-instrument.
+    $pdo->exec("UPDATE trainer_pokemon SET hp_current=4,will_current=4,status_condition='Sano',held_item_id=NULL,held_item_name=NULL,held_inventory_id=NULL WHERE id IN (97003,97013)");
+    $entryState=['round'=>1,'participants'=>['giver'=>$reflection['participants']['giver'],'receiver'=>$receiver],
+        'abilitySelections'=>[97003=>['ability'=>['nameEn'=>'Drizzle']],97013=>['ability'=>['nameEn'=>'Pressure']]]];
+    $weatherMessages=pokelar_battle_ability_weather($pdo,$entryState,[],'master');
+    loc_check(count($weatherMessages)===1&&pokelar_battle_weather($entryState)==='pioggia','weather on entry uses scoped roster');
+    $entryMessages=pokelar_battle_entry_abilities($pdo,$entryState,[],'master');
+    loc_check(count($entryMessages)===1&&
+        (int)$pdo->query("SELECT will_current FROM trainer_pokemon WHERE id=97003")->fetchColumn()===2&&
+        !empty($entryState['combatEffects']['giver']['hasEntered'])&&!empty($entryState['combatEffects']['receiver']['hasEntered']),
+        'entry pressure and canonical entry records');
+    pokelar_battle_entry_abilities($pdo,$entryState,$entryState['participants'],'master');
+    loc_check((int)$pdo->query("SELECT will_current FROM trainer_pokemon WHERE id=97003")->fetchColumn()===2,'entry pressure does not replay');
+    $entryState['abilitySelections'][97013]=['ability'=>['nameEn'=>'Electric Surge']];
+    pokelar_battle_entry_abilities($pdo,$entryState,['giver'=>$entryState['participants']['giver']],'master');
+    loc_check(pokelar_battle_terrain_type($entryState)==='electric','terrain entry uses scoped ability');
+    $pdo->exec("UPDATE trainer_pokemon SET status_condition='Sonno' WHERE id=97003");
+    pokelar_battle_apply_terrain_conditions($pdo,$entryState,'master');
+    loc_check($pdo->query("SELECT status_condition FROM trainer_pokemon WHERE id=97003")->fetchColumn()==='Sano','electric terrain clears sleep');
+    echo "PASS R03 integrated scoped entry weather, terrain, pressure and repeat protection\n";
 
 
 

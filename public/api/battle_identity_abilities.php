@@ -1,13 +1,13 @@
 <?php
 declare(strict_types=1);
 
-function pokelar_battle_entry_identity_choices(PDO $pdo, array &$state, array $participant, array $pokemon): void
+function pokelar_battle_entry_identity_choices(PDO $pdo, array &$state, array $participant, array $pokemon,?string $scope=null): void
 {
     $record = &$state['combatEffects'][$participant['key']];
     if (!empty($participant['trainerId']) && pokelar_battle_has_ability($pokemon,'illusion','illusione')) {
-        $query = $pdo->prepare('SELECT id,name,nickname,species_name,sprite_url FROM trainer_pokemon
-            WHERE trainer_id=? AND id<>? AND is_reserve=0 ORDER BY slot_number,id');
-        $query->execute([$participant['trainerId'],$pokemon['dbId']]);
+        $query = $pdo->prepare('SELECT id,name,nickname,species_name,'.($scope!==null?'NULL AS sprite_url':'sprite_url').' FROM trainer_pokemon
+            WHERE trainer_id=? AND id<>? AND is_reserve=0'.($scope!==null?' AND campaign_id=?':'').' ORDER BY slot_number,id');
+        $query->execute([$participant['trainerId'],$pokemon['dbId'],...($scope!==null?[$scope]:[])]);
         $record['illusionOptions'] = array_column($query->fetchAll(),null,'id');
     }
     if (pokelar_battle_has_ability($pokemon,'hospitality','ospitalita')) {
@@ -15,7 +15,7 @@ function pokelar_battle_entry_identity_choices(PDO $pdo, array &$state, array $p
         foreach ($state['participants'] as $candidate) {
             if ($candidate['key'] === $participant['key'] || $candidate['team'] !== $participant['team'] ||
                 empty($candidate['active']) || empty($candidate['pokemonId'])) continue;
-            $card = pokelar_battle_card($pdo,$state,$candidate['pokemonId']);
+            $card = pokelar_battle_card($pdo,$state,$candidate['pokemonId'],$scope);
             if (($card['hpCurrent'] ?? 0) <= 0) continue;
             $maximum = min(3,$card['hpMax']-$card['hpCurrent']-($state['combatEffects'][$candidate['key']]['lethalHp'] ?? 0));
             for ($hp=1;$hp<=$maximum;$hp++) {
@@ -28,7 +28,7 @@ function pokelar_battle_entry_identity_choices(PDO $pdo, array &$state, array $p
         $options = [];
         foreach ($state['participants'] as $candidate) {
             if ($candidate['key'] === $participant['key'] || empty($candidate['active']) || empty($candidate['pokemonId'])) continue;
-            $card = pokelar_battle_card($pdo,$state,$candidate['pokemonId']);
+            $card = pokelar_battle_card($pdo,$state,$candidate['pokemonId'],$scope);
             if (($card['hpCurrent'] ?? 0) > 0) $options[$candidate['key']] = $candidate['name'];
         }
         $record['imposterOptions'] = $options;

@@ -106,7 +106,7 @@ function pokelar_battle_liquid_ooze_seed(PDO $pdo, array &$state, array $source,
     $state['combatEffects'][$victim['key']]['oozeSeed'][$source['key']] = true;
 }
 
-function pokelar_battle_liquid_ooze_round(PDO $pdo, array &$state): array
+function pokelar_battle_liquid_ooze_round(PDO $pdo, array &$state,?string $scope=null): array
 {
     $events = [];
     foreach ($state['participants'] as $key=>$victim) {
@@ -114,17 +114,17 @@ function pokelar_battle_liquid_ooze_round(PDO $pdo, array &$state): array
         foreach (array_keys($state['combatEffects'][$key]['oozeSeed'] ?? []) as $sourceKey) {
             $source = $state['participants'][$sourceKey];
             if (empty($source['active']) || empty($source['pokemonId'])) continue;
-            $target = pokelar_battle_card($pdo,$state,$victim['pokemonId']);
-            $attacker = pokelar_battle_card($pdo,$state,$source['pokemonId']);
+            $target = pokelar_battle_card($pdo,$state,$victim['pokemonId'],$scope);
+            $attacker = pokelar_battle_card($pdo,$state,$source['pokemonId'],$scope);
             if (($target['hpCurrent'] ?? 0) <= 0 || ($attacker['hpCurrent'] ?? 0) <= 0) continue;
             $roll = pokelar_battle_roll(['mode'=>'digital','pool'=>2,'formula'=>'Parassiseme']);
             if (!$roll['successes']) continue;
-            $applied = pokelar_battle_apply_hp($pdo,$victim['pokemonId'],-$roll['successes'],$state);
+            $applied = pokelar_battle_apply_hp($pdo,$victim['pokemonId'],-$roll['successes'],$state,true,false,false,0,null,$scope);
             $loss = max(0,-$applied['delta']);
             if (!$loss) continue;
             $inverse = pokelar_battle_has_ability($target,'liquid-ooze','melma') && !pokelar_battle_breaks_effects($attacker);
             if ($inverse && pokelar_battle_has_ability($attacker,'magic-guard','magicscudo','wonder-guard','magidifesa')) continue;
-            $applied = pokelar_battle_apply_hp($pdo,$source['pokemonId'],$inverse ? -$loss : $loss,$state);
+            $applied = pokelar_battle_apply_hp($pdo,$source['pokemonId'],$inverse ? -$loss : $loss,$state,true,false,false,0,null,$scope);
             $events[] = $source['name'] . ' · ' . ($inverse ? 'Melma' : 'Parassiseme') . ' · ' . sprintf('%+d PS',$applied['delta']);
         }
     }

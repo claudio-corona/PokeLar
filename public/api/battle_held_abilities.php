@@ -354,20 +354,21 @@ function pokelar_battle_transfer_symbiosis(array &$state, array $giver, array $i
     unset($state['combatEffects'][$giver['key']]['symbiosisOptions']);
 }
 
-function pokelar_battle_gluttony_options(PDO $pdo, array $state, array $participant, array $pokemon): array
+function pokelar_battle_gluttony_options(PDO $pdo, array $state, array $participant, array $pokemon,?string $scope=null): array
 {
     if (empty($participant['trainerId']) || !pokelar_battle_has_ability($pokemon,'gluttony','voracita')) return [];
     $existing = $state['combatEffects'][$participant['key']]['gluttonyBerries'] ?? [];
     $primary = pokelar_battle_held_item($pokemon);
     if (count($existing) + (int) ($primary !== null) >= 3 || ($primary && !pokelar_battle_berry_rule($primary['heldItemName']))) return [];
-    $query = $pdo->prepare('SELECT id,item_id,item_name,quantity FROM trainer_inventory WHERE trainer_id=? AND quantity>0 ORDER BY item_name,id');
-    $query->execute([$participant['trainerId']]);
+    $query = $pdo->prepare('SELECT ti.id,ti.item_id,ti.item_name,ti.quantity FROM trainer_inventory ti'.($scope!==null?' JOIN trainers t ON t.id=ti.trainer_id':'').' WHERE ti.trainer_id=? AND ti.quantity>0'.($scope!==null?' AND t.campaign_id=?':'').' ORDER BY ti.item_name,ti.id');
+    $query->execute([$participant['trainerId'],...($scope!==null?[$scope]:[])]);
     $options = [];
     $effects = array_map(static fn(array $item): array => pokelar_battle_berry_rule($item['heldItemName']),$existing);
     if ($primary) $effects[] = pokelar_battle_berry_rule($primary['heldItemName']);
     foreach ($query as $item) {
+        if($scope!==null&&($item['item_id']===null||!pokelar_cam_item_access($pdo,['campaignId'=>$scope],(int)$item['item_id'])))continue;
         $rule = pokelar_battle_berry_rule($item['item_name']);
-        if (!$rule || in_array($rule,$effects,true) || (int)$item['quantity']<=pokelar_inventory_reserved($pdo,(int)$item['id'])) continue;
+        if (!$rule || in_array($rule,$effects,true) || (int)$item['quantity']<=pokelar_inventory_reserved($pdo,(int)$item['id'],0,$scope)) continue;
         $options[$item['id']] = $item;
     }
     return $options;

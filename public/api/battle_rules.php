@@ -1313,11 +1313,11 @@ function pokelar_battle_combat_type(array $state, string $key, array $pokemon): 
     return pokelar_battle_add_battle_type($state,$pokemon);
 }
 
-function pokelar_battle_copy_opportunist(PDO $pdo, array &$state, array $recipient, string $stat, int $amount): void
+function pokelar_battle_copy_opportunist(PDO $pdo, array &$state, array $recipient, string $stat, int $amount,?string $scope=null): void
 {
     foreach ($state['participants'] as $member) {
         if (empty($member['active']) || empty($member['pokemonId']) || $member['team'] === $recipient['team']) continue;
-        $pokemon = pokelar_battle_card($pdo,$state,$member['pokemonId']);
+        $pokemon = pokelar_battle_card($pdo,$state,$member['pokemonId'],$scope);
         if (($pokemon['hpCurrent'] ?? 0) <= 0 || !pokelar_battle_has_ability($pokemon,'opportunist','scrocco')) continue;
         $current = $state['combatEffects'][$member['key']]['abilityStats']['opportunist'][$stat] ?? 0;
         $state['combatEffects'][$member['key']]['abilityStats']['opportunist'][$stat] = max($current,$amount);
@@ -1346,18 +1346,18 @@ function pokelar_battle_observed_passives(PDO $pdo, array $state,?string $scope=
     return $result;
 }
 
-function pokelar_battle_copy_ability_increases(PDO $pdo, array &$state, array $before, array $pastPassives): void
+function pokelar_battle_copy_ability_increases(PDO $pdo, array &$state, array $before, array $pastPassives,?string $scope=null): void
 {
-    $roster = pokelar_battle_roster_abilities($pdo,$state,$state['participants']);
+    $roster = pokelar_battle_roster_abilities($pdo,$state,$state['participants'],$scope);
     if (!array_filter($roster,static fn(array $slugs): bool => (bool) array_intersect(['opportunist','scrocco'],$slugs))) return;
     $after = $state['combatEffects'] ?? [];
-    $currentPassives = $pastPassives ? pokelar_battle_observed_passives($pdo,$state) : [];
+    $currentPassives = $pastPassives ? pokelar_battle_observed_passives($pdo,$state,$scope) : [];
     foreach ($roster as $key=>$_) {
         $recipient = $state['participants'][$key];
         if (isset($pastPassives[$key])) {
             foreach ($currentPassives[$key] ?? [] as $stat=>$amount) {
                 if ($amount > max(0,$pastPassives[$key][$stat] ?? 0)) {
-                    pokelar_battle_copy_opportunist($pdo,$state,$recipient,$stat,$amount);
+                    pokelar_battle_copy_opportunist($pdo,$state,$recipient,$stat,$amount,$scope);
                 }
             }
         }
@@ -1365,14 +1365,14 @@ function pokelar_battle_copy_ability_increases(PDO $pdo, array &$state, array $b
             if ($source === 'opportunist') continue;
             foreach ($traits as $stat=>$amount) {
                 if ($amount > max(0,$before[$key]['abilityStats'][$source][$stat] ?? 0)) {
-                    pokelar_battle_copy_opportunist($pdo,$state,$recipient,$stat,$amount);
+                    pokelar_battle_copy_opportunist($pdo,$state,$recipient,$stat,$amount,$scope);
                 }
             }
         }
         foreach (['speedBoost'=>['dex',1],'competitive'=>['spe',2],'defiant'=>['str',2]] as $source=>[$stat,$units]) {
             $value = (int) ($after[$key][$source] ?? 0);
             if ($value > (int) ($before[$key][$source] ?? 0)) {
-                pokelar_battle_copy_opportunist($pdo,$state,$recipient,$stat,$value*$units);
+                pokelar_battle_copy_opportunist($pdo,$state,$recipient,$stat,$value*$units,$scope);
             }
         }
     }

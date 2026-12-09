@@ -315,7 +315,7 @@ function pokelar_item_queue_switch(PDO $pdo,array &$state,array $holder,array $c
     return $card['heldItemName'].' · scegli il sostituto';
 }
 
-function pokelar_item_entry_condition(PDO $pdo,array &$state,array $member,array $card): ?string
+function pokelar_item_entry_condition(PDO $pdo,array &$state,array $member,array $card,?string $scope=null): ?string
 {
     $statuses = array_map('pokelar_battle_status_key',pokelar_battle_statuses($card['statusCondition']));
     foreach ($card['_heldEffects'] ?? [] as $effect) {
@@ -323,8 +323,8 @@ function pokelar_item_entry_condition(PDO $pdo,array &$state,array $member,array
         $condition = $effect['condition'];
         $family = $condition === 'burn' ? ['burn','majorBurn','severeBurn'] : ['poison','toxic'];
         // A later entry can restore a cured condition, but must never increase its severity.
-        if (array_intersect($statuses,$family) || pokelar_battle_team_protected($pdo,$state,$member,'flower-veil','fiorvelo')) continue;
-        if (pokelar_battle_ability_condition($pdo,$state,$member,$member,$card,0,[$condition],$card['heldItemName'])) {
+        if (array_intersect($statuses,$family) || pokelar_battle_team_protected_in_scope($pdo,$state,$member,$scope,'flower-veil','fiorvelo')) continue;
+        if (pokelar_battle_ability_condition($pdo,$state,$member,$member,$card,0,[$condition],$card['heldItemName'],$scope)) {
             $state['heldV5Activations'][$member['pokemonId']]['entryCondition'] = $card['heldItemName'];
             return $card['heldItemName'].' · '.POKELAR_BATTLE_CONDITIONS[$condition][0];
         }
