@@ -1670,18 +1670,18 @@ function pokelar_battle_execute_command(PDO $pdo,array &$row,array &$state,array
             $escapes = pokelar_battle_escape_abilities($pdo,$state,$previousParticipants);
             $hazards = pokelar_battle_entry_hazards($pdo,$state,$previousParticipants,null,$scope);
             $weather = pokelar_battle_ability_weather($pdo,$state,$previousParticipants,$scope);
-            $entries = [...pokelar_battle_symbiosis($pdo,$state),...pokelar_battle_entry_abilities($pdo,$state,$previousParticipants,$scope)];
-            $entries = [...$entries,...pokelar_battle_commander($pdo,$state),...pokelar_battle_inheritance($pdo,$state)];
-            foreach (pokelar_battle_roster_abilities($pdo,$state,$state['participants']) as $abilityKey=>$slugs) {
+            $entries = [...pokelar_battle_symbiosis($pdo,$state,$scope),...pokelar_battle_entry_abilities($pdo,$state,$previousParticipants,$scope)];
+            $entries = [...$entries,...pokelar_battle_commander($pdo,$state,$scope),...pokelar_battle_inheritance($pdo,$state,$scope)];
+            foreach (pokelar_battle_roster_abilities($pdo,$state,$state['participants'],$scope) as $abilityKey=>$slugs) {
                 if (!array_intersect(['as-one','sintonia-equina'],$slugs)) continue;
                 $fusion = $state['participants'][$abilityKey];
                 $state['combatEffects'][$abilityKey]['fusionOptions'] = pokelar_battle_fusion_options($pdo,$state,$fusion,
-                    pokelar_battle_card($pdo,$state,$fusion['pokemonId']));
+                    pokelar_battle_card($pdo,$state,$fusion['pokemonId'],$scope),$scope);
             }
             if ($teraform) $entries[] = 'Zeroformazione · effetti del campo rimossi';
             pokelar_battle_sync_gas($pdo,$state,$scope);
             $state['illuminatedTeams'] = [];
-            foreach (pokelar_battle_roster_abilities($pdo,$state,$state['participants']) as $abilityKey=>$slugs) {
+            foreach (pokelar_battle_roster_abilities($pdo,$state,$state['participants'],$scope) as $abilityKey=>$slugs) {
                 if (array_intersect(['illuminate','risplendi'],$slugs)) {
                     $state['illuminatedTeams'][$state['participants'][$abilityKey]['team']] = true;
                 }
@@ -1698,7 +1698,7 @@ function pokelar_battle_execute_command(PDO $pdo,array &$row,array &$state,array
                 ...($entry['details']['effectMessages'] ?? []),...$escapes,...$hazards,...$weather,...$entries];
             foreach ($state['participants'] as $participantKey=>$member) {
                 if (empty($member['active']) && !empty($previousParticipants[$participantKey]['active']) && !empty($member['pokemonId'])) {
-                    pokelar_battle_closeout_end_fury($pdo,$state,$member);
+                    pokelar_battle_closeout_end_fury($pdo,$state,$member,$scope);
                     $withdrawn = pokelar_battle_card($pdo,$state,$member['pokemonId'],$scope);
                     if (($withdrawn['hpCurrent'] ?? 0) > 0 && (int) ltrim((string) ($withdrawn['dexNumber'] ?? ''),'#') === 964 &&
                         pokelar_battle_has_ability($withdrawn,'zero-to-hero','supercambio') &&

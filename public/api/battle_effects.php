@@ -1875,21 +1875,22 @@ function pokelar_battle_set_form(PDO $pdo, array &$state, array $participant, ar
     return true;
 }
 
-function pokelar_battle_commander(PDO $pdo, array &$state): array
+function pokelar_battle_commander(PDO $pdo, array &$state,?string $scope=null): array
 {
+    if($scope!==null)pokelar_battle_assert_scoped_ability_roster($pdo,$state,$scope);
     $messages = [];
-    foreach (pokelar_battle_roster_abilities($pdo,$state,$state['participants']) as $key=>$slugs) {
+    foreach (pokelar_battle_roster_abilities($pdo,$state,$state['participants'],$scope) as $key=>$slugs) {
         if (!array_intersect(['commander','torre-di-comando'],$slugs) || !empty($state['combatEffects'][$key]['commanderTarget'])) continue;
         $participant = $state['participants'][$key];
         $options = [];
         foreach ($state['participants'] as $ally) {
             if ($ally['key'] === $key || $ally['team'] !== $participant['team'] || empty($ally['active']) || empty($ally['pokemonId'])) continue;
-            $card = pokelar_battle_card($pdo,$state,$ally['pokemonId']);
+            $card = pokelar_battle_card($pdo,$state,$ally['pokemonId'],$scope);
             if (($card['hpCurrent'] ?? 0) > 0 && (int) ltrim((string) $card['dexNumber'],'#') === 977) $options[$ally['key']] = $ally['name'];
         }
         if (count($options) === 1) {
             $allyKey = array_key_first($options);
-            pokelar_battle_pair_commander($pdo,$state,$key,$allyKey);
+            pokelar_battle_pair_commander($pdo,$state,$key,$allyKey,$scope);
             $messages[] = $participant['name'] . ' · Torre di Comando · ' . $options[$allyKey];
         } else {
             $state['combatEffects'][$key]['commanderOptions'] = $options;
@@ -1898,18 +1899,38 @@ function pokelar_battle_commander(PDO $pdo, array &$state): array
     return $messages;
 }
 
-function pokelar_battle_pair_commander(PDO $pdo, array &$state, string $commander, string $dondozo): void
+function pokelar_battle_pair_commander(PDO $pdo, array &$state, string $commander, string $dondozo,?string $scope=null): void
 {
+    if($scope!==null){
+        pokelar_battle_assert_scoped_ability_roster($pdo,$state,$scope);
+        $source=$state['participants'][$commander]??[];
+        $target=$state['participants'][$dondozo]??[];
+        $battle=$state['sceneBattleId']??null;
+        if($commander===$dondozo||empty($source['active'])||empty($target['active'])||
+            empty($source['pokemonId'])||empty($target['pokemonId'])||
+            ($source['team']??null)!==($target['team']??null)||!is_int($battle)||$battle<1)
+            throw new DomainException('Torre di Comando non disponibile.',409);
+        $q=$pdo->prepare('SELECT id FROM battle_encounters WHERE id=? AND campaign_id=?');
+        $q->execute([$battle,$scope]);
+        if(!$q->fetchColumn())throw new DomainException('Combattimento non disponibile.',404);
+        $sourceCard=pokelar_battle_card($pdo,$state,$source['pokemonId'],$scope);
+        $targetCard=pokelar_battle_card($pdo,$state,$target['pokemonId'],$scope);
+        if(!$sourceCard||!$targetCard||$sourceCard['hpCurrent']<=0||$targetCard['hpCurrent']<=0||
+            !pokelar_battle_has_ability($sourceCard,'commander','torre-di-comando')||
+            (int)ltrim((string)$targetCard['dexNumber'],'#')!==977||
+            (($targetCard['battleProfile']['commanderScene']??$battle)!==$battle))
+            throw new DomainException('Torre di Comando non disponibile.',409);
+    }
     $state['combatEffects'][$commander]['commanderTarget'] = $dondozo;
     unset($state['combatEffects'][$commander]['commanderOptions']);
     $state['combatEffects'][$dondozo]['commanderBlocked'] = true;
     $battle = $state['sceneBattleId'] ?? null;
     if ($battle !== null) {
         $member = $state['participants'][$dondozo];
-        $card = pokelar_battle_card($pdo,$state,$member['pokemonId']);
+        $card = pokelar_battle_card($pdo,$state,$member['pokemonId'],$scope);
         $profile = $card['battleProfile'];
         $profile['commanderScene'] ??= $battle;
-        pokelar_battle_store_ability_profile($pdo,$card['dbId'],$profile);
+        pokelar_battle_store_ability_profile($pdo,$card['dbId'],$profile,$scope);
     }
     $state['combatEffects'][$dondozo]['abilityStats']['commander'] =
         array_fill_keys([...array_keys(POKELAR_ATTRIBUTES),'defense','specialDefense'],2);

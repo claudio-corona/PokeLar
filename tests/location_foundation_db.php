@@ -926,6 +926,46 @@ try{
     loc_check($pdo->query("SELECT status_condition FROM trainer_pokemon WHERE id=97003")->fetchColumn()==='Sano','electric terrain clears sleep');
     echo "PASS R03 integrated scoped entry weather, terrain, pressure and repeat protection\n";
 
+    // Candidate CAM entry hooks: same shared implementation, no public unlock.
+    $abilityState=$entryState;
+    $abilityState['participants']['giver']['team']=$abilityState['participants']['receiver']['team']='A';
+    $abilityState['combatEffects']=[];
+    $abilityState['abilitySelections']=[97003=>['ability'=>['nameEn'=>'Pressure']],97013=>['ability'=>['nameEn'=>'Receiver']]];
+    $pdo->exec("UPDATE trainer_pokemon SET hp_current=0,battle_profile_json=NULL WHERE id=97003");
+    $pdo->exec("UPDATE trainer_pokemon SET hp_current=4,battle_profile_json=NULL WHERE id=97013");
+    $profileBefore=$pdo->query("SELECT battle_profile_json FROM trainer_pokemon WHERE id=97013")->fetchColumn();
+    $foreign=$abilityState;
+    try{pokelar_battle_inheritance($pdo,$foreign,'r03-test-b');throw new RuntimeException('Foreign inheritance accepted');}
+    catch(DomainException $e){loc_check($e->getCode()===404,'Foreign inheritance rejected');}
+    loc_check($foreign===$abilityState&&$pdo->query("SELECT battle_profile_json FROM trainer_pokemon WHERE id=97013")->fetchColumn()===$profileBefore,'Foreign inheritance leaves no effect');
+    $stale=$abilityState;$stale['participants']['receiver']['trainerId']=97001;
+    try{pokelar_battle_inheritance($pdo,$stale,'master');throw new RuntimeException('Stale inheritance owner accepted');}
+    catch(DomainException $e){loc_check($e->getCode()===409,'Stale inheritance owner rejected');}
+    loc_check(count(pokelar_battle_inheritance($pdo,$abilityState,'master'))===1,'Scoped Receiver copies fainted ally ability');
+    $profile=pokelar_json_decode_array($pdo->query("SELECT battle_profile_json FROM trainer_pokemon WHERE id=97013")->fetchColumn());
+    loc_check(($profile['battleInheritedActive']??null)==='pressure'&&isset($profile['battleInheritedAbilities']['pressure']),'Scoped inheritance persists canonical ability');
+    loc_check(pokelar_battle_inheritance($pdo,$abilityState,'master')===[],'Scoped inheritance not repeated');
+    $pdo->exec("UPDATE trainer_pokemon SET hp_current=4,battle_profile_json=NULL WHERE id IN (97003,97013)");
+    $pdo->exec("UPDATE trainer_pokemon SET dex_number='#977' WHERE id=97013");
+    $commander=$abilityState;$commander['combatEffects']=[];$commander['sceneBattleId']=$bid;
+    $commander['abilitySelections']=[97003=>['ability'=>['nameEn'=>'Commander']],97013=>['ability'=>['nameEn'=>'Pressure']]];
+    $foreign=$commander;
+    try{pokelar_battle_commander($pdo,$foreign,'r03-test-b');throw new RuntimeException('Foreign Commander accepted');}
+    catch(DomainException $e){loc_check($e->getCode()===404,'Foreign Commander rejected');}
+    loc_check($foreign===$commander,'Foreign Commander leaves state intact');
+    loc_check(count(pokelar_battle_commander($pdo,$commander,'master'))===1&&($commander['combatEffects']['giver']['commanderTarget']??null)==='receiver','Scoped Commander pairs ally');
+    $profile=pokelar_json_decode_array($pdo->query("SELECT battle_profile_json FROM trainer_pokemon WHERE id=97013")->fetchColumn());
+    loc_check(($profile['commanderScene']??null)===$bid,'Commander marker scoped persistence');
+    loc_check(pokelar_battle_commander($pdo,$commander,'master')===[],'Scoped Commander not repeated');
+    pokelar_battle_release_commander($pdo,$commander,$bid,'master');
+    loc_check(!isset(pokelar_json_decode_array($pdo->query("SELECT battle_profile_json FROM trainer_pokemon WHERE id=97013")->fetchColumn())['commanderScene']),'Commander marker scoped cleanup');
+    $noTransfer=$commander;$noTransfer['combatEffects']=[];$noTransfer['abilitySelections']=[];
+    try{pokelar_battle_symbiosis($pdo,$noTransfer,'r03-test-b');throw new RuntimeException('Foreign Symbiosis accepted');}
+    catch(DomainException $e){loc_check($e->getCode()===404,'Foreign Symbiosis rejected');}
+    loc_check(pokelar_battle_symbiosis($pdo,$noTransfer,'master')===[],'No Symbiosis without selected ability');
+    echo "PASS CAM scoped ability entry helpers, ownership, replay and Commander cleanup\n";
+
+
 
 
 

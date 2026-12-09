@@ -1,6 +1,28 @@
 <?php
 declare(strict_types=1);
 
+// Internal battle ability hooks require the existing campaign transaction.
+function pokelar_battle_assert_scoped_ability_roster(PDO $pdo,array $state,string $scope):void
+{
+    if(!$pdo->inTransaction())throw new LogicException('Scoped ability requires context lock');
+    $q=$pdo->prepare('SELECT p.trainer_id FROM trainer_pokemon p LEFT JOIN trainers t
+        ON t.id=p.trainer_id AND t.campaign_id=p.campaign_id
+        WHERE p.id=? AND p.campaign_id=? AND (p.trainer_id IS NULL OR (t.id IS NOT NULL AND t.is_archived=0)) FOR UPDATE');
+    $seen=[];
+    foreach($state['participants'] as $key=>$member){
+        if(($member['kind']??null)!=='pokemon'&&empty($member['pokemonId']))continue;
+        $id=$member['pokemonId']??null;
+        if(!is_int($id)||$id<1||($member['kind']??null)!=='pokemon'||
+            ($member['sourceId']??null)!==$id||($member['key']??null)!==$key||isset($seen[$id]))
+            throw new DomainException('Schieramento Pokémon da verificare.',409);
+        $seen[$id]=true;
+        $q->execute([$id,$scope]);$row=$q->fetch(PDO::FETCH_ASSOC);
+        if(!$row)throw new DomainException('Pokémon non disponibile.',404);
+        $owner=$row['trainer_id']===null?null:(int)$row['trainer_id'];
+        if($owner!==($member['trainerId']??null))throw new DomainException('Proprietà Pokémon cambiata.',409);
+    }
+}
+
 function pokelar_battle_entry_identity_choices(PDO $pdo, array &$state, array $participant, array $pokemon,?string $scope=null): void
 {
     $record = &$state['combatEffects'][$participant['key']];
@@ -150,12 +172,13 @@ function pokelar_battle_apply_inherited(array $pokemon): array
     return $pokemon;
 }
 
-function pokelar_battle_inheritance(PDO $pdo, array &$state): array
+function pokelar_battle_inheritance(PDO $pdo, array &$state,?string $scope=null): array
 {
+    if($scope!==null)pokelar_battle_assert_scoped_ability_roster($pdo,$state,$scope);
     $messages = [];
     foreach ($state['participants'] as $key=>$participant) {
         if (empty($participant['active']) || empty($participant['pokemonId'])) continue;
-        $fainted = pokelar_battle_card($pdo,$state,$participant['pokemonId']);
+        $fainted = pokelar_battle_card($pdo,$state,$participant['pokemonId'],$scope);
         if (!$fainted || $fainted['hpCurrent'] > 0) {
             unset($state['combatEffects'][$key]['inheritanceHandled']);
             continue;
@@ -164,7 +187,7 @@ function pokelar_battle_inheritance(PDO $pdo, array &$state): array
         $state['combatEffects'][$key]['inheritanceHandled'] = true;
         foreach ($state['participants'] as $ally) {
             if ($ally['key'] === $key || $ally['team'] !== $participant['team'] || empty($ally['active']) || empty($ally['pokemonId'])) continue;
-            $onField = pokelar_battle_card($pdo,$state,$ally['pokemonId']);
+            $onField = pokelar_battle_card($pdo,$state,$ally['pokemonId'],$scope);
             $recipient = $onField;
             if (($recipient['hpCurrent'] ?? 0) <= 0 || !empty($onField['abilitiesSuppressed'])) continue;
             $receiver = pokelar_battle_has_ability($recipient,'receiver','ricezione');
@@ -185,7 +208,7 @@ function pokelar_battle_inheritance(PDO $pdo, array &$state): array
             if (!$entries) continue;
             $profile['battleInheritedAbilities'] = $entries;
             if (count($entries) === 1) $profile['battleInheritedActive'] = array_key_first($entries);
-            pokelar_battle_store_ability_profile($pdo,$recipient['dbId'],$profile);
+            pokelar_battle_store_ability_profile($pdo,$recipient['dbId'],$profile,$scope);
             $messages[] = $ally['name'] . ' · ' . ($receiver ? 'Ricezione' : 'Forza Chimica');
         }
     }
@@ -198,13 +221,14 @@ function pokelar_battle_store_ability_profile(PDO $pdo, int $id, array $profile,
         ->execute([json_encode($profile,JSON_THROW_ON_ERROR),$id,...($scope!==null?[$scope]:[])]);
 }
 
-function pokelar_battle_fusion_options(PDO $pdo, array $state, array $participant, array $pokemon): array
+function pokelar_battle_fusion_options(PDO $pdo, array $state, array $participant, array $pokemon,?string $scope=null): array
 {
+    if($scope!==null)pokelar_battle_assert_scoped_ability_roster($pdo,$state,$scope);
     if ((int) ltrim((string) $pokemon['dexNumber'],'#') !== 898 || !pokelar_battle_has_ability($pokemon,'as-one','sintonia-equina')) return [];
     $options = [];
     foreach ($state['participants'] as $candidate) {
         if ($candidate['team'] !== $participant['team'] || empty($candidate['active']) || empty($candidate['pokemonId'])) continue;
-        $card = pokelar_battle_card($pdo,$state,$candidate['pokemonId']);
+        $card = pokelar_battle_card($pdo,$state,$candidate['pokemonId'],$scope);
         if (($card['hpCurrent'] ?? 0) <= 0 || !in_array((int) ltrim((string) $card['dexNumber'],'#'),[896,897],true)) continue;
         foreach ($pokemon['abilities'] as $first=>$primary) {
             if (pokelar_battle_has_ability(['abilities'=>[array_replace($primary,['isActive'=>true])]],'as-one','sintonia-equina')) continue;
