@@ -678,6 +678,50 @@ try{
     pokelar_item_auto_berry($pdo,$heldState,$receiver,true,'master');
     loc_check((int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$statusStock")->fetchColumn()===0,'automatic berry not replayed');
     echo "PASS R03 scoped berry healing, condition trigger and exact consumption\n";
+    // Held profiles use exactly the existing validated catalog contracts.
+    $receiver['name']='Held recipient';$heldState['participants']['receiver']=$receiver;
+    $heldProfile=static function(int $id,array $effect)use($pdo):void{
+        $pdo->prepare('UPDATE items SET effect_definitions_json=? WHERE id=?')->execute([json_encode(['version'=>1,'trigger'=>'held','effects'=>[$effect]],JSON_THROW_ON_ERROR),$id]);
+    };
+    $pdo->exec("INSERT INTO items(id,slug,name,category,is_custom,campaign_id,scope_kind,scope_namespace) VALUES (97016,'r03-leftovers','Avanzi','Food',1,'master','campaign','C:master'),(97017,'r03-sash','Focalnastro','Food',1,'master','campaign','C:master')");
+    $heldProfile(97016,['kind'=>'roundEndHeal','amount'=>1,'lifetimeHealedLimit'=>3]);
+    $heldProfile(97017,['kind'=>'surviveMoveKO','remainingHp'=>1,'oncePerBattle'=>true,'consumeOnTrigger'=>true]);
+    pokelar_append_inventory($pdo,97004,['item_id'=>97016,'item_name'=>'Avanzi'],2,'BORSA',null,'master');
+    $pile=(int)$pdo->lastInsertId();
+    $pdo->exec("UPDATE trainer_pokemon SET hp_current=1,held_item_id=97016,held_item_name='Avanzi',held_inventory_id=$pile WHERE id=97013");
+    unset($heldState['heldOverrides'],$heldState['healing']);
+    $heldState['round']=2;
+    pokelar_item_held_round($pdo,$heldState,'master');
+    $single=(int)$pdo->query("SELECT held_inventory_id FROM trainer_pokemon WHERE id=97013")->fetchColumn();
+    loc_check($single!==$pile&&(int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$pile")->fetchColumn()===1&&
+        (int)$pdo->query("SELECT used_count FROM trainer_inventory WHERE id=$single")->fetchColumn()===1,'leftovers split exact unit and increment');
+    pokelar_item_held_round($pdo,$heldState,'master');
+    loc_check((int)$pdo->query("SELECT used_count FROM trainer_inventory WHERE id=$single")->fetchColumn()===1,'leftovers no repeated round healing');
+    for($i=0;$i<2;$i++){
+        $heldState['round']++;$heldState['healing']=[];
+        $pdo->exec("UPDATE trainer_pokemon SET hp_current=1 WHERE id=97013");
+        pokelar_item_held_round($pdo,$heldState,'master');
+    }
+    loc_check((int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$single")->fetchColumn()===0&&
+        (int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$pile")->fetchColumn()===1&&
+        $pdo->query("SELECT held_item_id FROM trainer_pokemon WHERE id=97013")->fetchColumn()===null,'leftovers exhaustion consumes only equipped unit');
+    pokelar_append_inventory($pdo,97004,['item_id'=>97017,'item_name'=>'Focalnastro'],1,'BORSA',null,'master');
+    $sash=(int)$pdo->lastInsertId();
+    $pdo->exec("UPDATE trainer_pokemon SET hp_current=4,held_item_id=97017,held_item_name='Focalnastro',held_inventory_id=$sash WHERE id=97013");
+    unset($heldState['heldOverrides']);
+    $hit=pokelar_battle_apply_hp($pdo,97013,-100,$heldState,true,false,false,0,1,'master');
+    loc_check($hit['after']===1&&(int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$sash")->fetchColumn()===0,'direct KO held trigger consumed and survives');
+    $hit=pokelar_battle_apply_hp($pdo,97013,-100,$heldState,true,false,false,0,1,'master');
+    loc_check($hit['after']===0,'held KO prevention not replayed');
+    // Condition application itself now drives the automatic berry.
+    $pdo->exec("UPDATE trainer_inventory SET quantity=1 WHERE id=$statusStock");
+    $pdo->exec("UPDATE trainer_pokemon SET hp_current=4,status_condition='Sano',held_item_id=97015,held_item_name='Baccaliegia',held_inventory_id=$statusStock WHERE id=97013");
+    unset($heldState['heldOverrides']);
+    pokelar_battle_edit_condition($pdo,$heldState,$receiver,['condition'=>'paralysis'],'Master',null,false,'master');
+    loc_check(pokelar_battle_card($pdo,$heldState,97013,'master')['statusCondition']==='Sano'&&
+        (int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$statusStock")->fetchColumn()===0,'status engine triggers berry automatically');
+    echo "PASS R03 scoped held round counters, stack split, exhaustion, KO trigger and automatic berry\n";
+
 
 
 

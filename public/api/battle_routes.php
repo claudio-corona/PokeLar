@@ -1401,7 +1401,7 @@ function pokelar_battle_execute_command(PDO $pdo,array &$row,array &$state,array
                     }
                 }
                 if ($status !== 'active' || $state['pending']) throw new DomainException('Risolvi le azioni pendenti prima di avanzare.');
-                $entry['details']['roundEffects'] = [...pokelar_battle_end_round_effects($pdo,$state,null,$scope),...pokelar_item_held_round($pdo,$state),
+                $entry['details']['roundEffects'] = [...pokelar_battle_end_round_effects($pdo,$state,null,$scope),...pokelar_item_held_round($pdo,$state,$scope),
                     ...pokelar_battle_closeout_round($pdo,$state,$scope)];
                 pokelar_battle_restore_balls($pdo,$state,'roundBalls',$scope);
                 $entry['details']['effectMessages'] = [...pokelar_battle_liquid_ooze_round($pdo,$state),
@@ -2633,18 +2633,15 @@ function pokelar_battle_apply_hp(PDO $pdo, int $id, int $delta, array &$state, b
         $member=null;
         foreach($state['participants']??[] as $candidate)if(($candidate['pokemonId']??null)===$id){$member=$candidate;break;}
         if(!$member||($member['kind']??null)!=='pokemon'||empty($member['active'])||
-            $shadow||$directEffect!==null||!empty($locked['held_item_id'])||!empty($locked['held_item_name'])||!empty($locked['held_inventory_id'])||
+            $shadow||
             !empty($state['heldOverrides'][$id])||!empty($state['battleForms'][$id])||
             !empty($state['transformations'][$id])||
             !empty($state['combatEffects'][$member['key']]['commanderTarget']))
             pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
     }
-    $pokemon = pokelar_battle_card($pdo,$state,$id,$scope);
+    $pokemon = $scope!==null?pokelar_battle_scoped_condition_card($pdo,$state,$member['key'],$scope,true):pokelar_battle_card($pdo,$state,$id);
     if(!$pokemon)throw new DomainException('Esemplare non più disponibile.');
-    if($scope!==null&&(isset($pokemon['iceFaceHp'])||!empty($pokemon['_heldEffects'])||
-        !empty($pokemon['heldItemName'])||!empty($pokemon['heldItemId'])||!empty($pokemon['heldInventoryId'])||
-        !empty($pokemon['battleProfile']['battlePersistentForm'])||$pokemon['trainerId']!==($member['trainerId']??null)))
-        pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+    // The scoped card preflight admits only the converted held contracts.
     $old = $pokemon['hpCurrent'];
     if ($redirect && $delta < 0 && $old > 0) {
         foreach ($state['participants'] as $key=>$member) {
@@ -2695,7 +2692,7 @@ function pokelar_battle_apply_hp(PDO $pdo, int $id, int $delta, array &$state, b
             if (($member['pokemonId'] ?? null) !== $id || empty($member['active'])) continue;
             $recipient = $member;
             if ($bodyHp+$delta <= 0 && $floor === 0) {
-                $item = pokelar_item_v5_trigger($pdo,$state,$member,$pokemon,'surviveMoveKO');
+                $item = pokelar_item_v5_trigger($pdo,$state,$member,$pokemon,'surviveMoveKO',$scope);
                 if ($item !== null) {
                     $floor = 1;
                     $heldMessages[] = $item.' · resta a 1 PS';
@@ -2752,20 +2749,20 @@ function pokelar_battle_apply_hp(PDO $pdo, int $id, int $delta, array &$state, b
             if ($member['pokemonId'] === $id) unset($state['illusions'][$key]);
         }
     }
-    if ($scope===null && $new<$old && pokelar_item_held_bonus($pokemon,'consumeHeld')) {
+    if ($new<$old && pokelar_item_held_bonus($pokemon,'consumeHeld')) {
         foreach ($state['participants'] as $member) if (($member['pokemonId'] ?? null)===$id) {
-            pokelar_battle_consume_equipped_berry($pdo,$state,$member,$pokemon,pokelar_battle_held_item($pokemon));break;
+            pokelar_battle_consume_equipped_berry($pdo,$state,$member,$pokemon,pokelar_battle_held_item($pokemon),null,true,$scope);break;
         }
     }
-    if ($scope===null && $new<$old && $new>0) foreach ($state['participants'] as $member) {
+    if ($new<$old && $new>0) foreach ($state['participants'] as $member) {
         if (($member['pokemonId'] ?? null)===$id && !empty($member['active'])) {
             foreach ($pokemon['_heldEffects'] ?? [] as $held) if ($held['kind']==='switcher' && $held['recipient']==='holder') pokelar_item_queue_switch($pdo,$state,$member,$pokemon,$held);
-            pokelar_item_auto_berry($pdo,$state,$member);break;
+            pokelar_item_auto_berry($pdo,$state,$member,false,$scope);break;
         }
     }
     if ($recipient && !$heldMessages && $directEffect > 0 && $new > 0 && $new < $old) {
-        $current = pokelar_battle_card($pdo,$state,$id) ?? [];
-        $item = pokelar_item_v5_trigger($pdo,$state,$recipient,$current,'onSuperEffectiveHitStats');
+        $current = pokelar_battle_card($pdo,$state,$id,$scope) ?? [];
+        $item = pokelar_item_v5_trigger($pdo,$state,$recipient,$current,'onSuperEffectiveHitStats',$scope);
         if ($item !== null) $heldMessages[] = $item.' · Forza e Speciale aumentano';
     }
     if ($new===0) foreach ($state['participants'] as $key=>$member) if (($member['pokemonId'] ?? null)===$id) unset($state['combatEffects'][$key]['charge']);

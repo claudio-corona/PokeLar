@@ -436,7 +436,7 @@ function pokelar_battle_damage_defense(array $state, array $move, array $rules, 
 function pokelar_battle_apply_status(PDO $pdo, array &$state, string $key, array $pokemon, string $label, array $origin = [],?string $scope=null): array
 {
     if($scope!==null){
-        $canonical=pokelar_battle_scoped_condition_card($pdo,$state,$key,$scope);
+        $canonical=pokelar_battle_scoped_condition_card($pdo,$state,$key,$scope,!empty($state['participants'][$key]['active']));
         if($canonical['dbId']!==($pokemon['dbId']??null)||$canonical['statusCondition']!==($pokemon['statusCondition']??null))
             throw new DomainException('Scheda condizione non più disponibile.',409);
         // Keep only the explicit immunity bypass produced by the engine.
@@ -485,7 +485,7 @@ function pokelar_battle_apply_status(PDO $pdo, array &$state, string $key, array
         }
     }
     $applied=$initial ? pokelar_battle_apply_hp($pdo,$pokemon['dbId'],-array_sum($initial),$state,true,false,false,0,null,$scope) : [];
-    if ($scope===null && array_diff(array_keys($current),$old) && isset($state['participants'][$key])) pokelar_item_auto_berry($pdo,$state,$state['participants'][$key],true);
+    if (array_diff(array_keys($current),$old) && isset($state['participants'][$key])) pokelar_item_auto_berry($pdo,$state,$state['participants'][$key],true,$scope);
     return $applied;
 }
 
@@ -497,7 +497,7 @@ function pokelar_battle_end_round_effects(PDO $pdo, array &$state, ?callable $on
         if(!$pdo->inTransaction())throw new LogicException('Scoped round requires context lock');
         foreach($state['participants'] as $member)
             if(!empty($member['active'])&&!empty($member['pokemonId']))
-                pokelar_battle_scoped_condition_card($pdo,$state,$member['key'],$scope);
+                pokelar_battle_scoped_condition_card($pdo,$state,$member['key'],$scope,true);
     }
     $results = [];
     pokelar_battle_timing_cleanup($pdo,$state,$scope);
