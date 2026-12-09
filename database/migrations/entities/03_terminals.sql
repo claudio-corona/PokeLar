@@ -34,3 +34,18 @@ CREATE TABLE IF NOT EXISTS entity_machine_installed (
  CONSTRAINT fk_entity_machine_operation FOREIGN KEY(operation_id) REFERENCES entity_operations(id) ON DELETE RESTRICT,
  CONSTRAINT ck_entity_machine_item CHECK(JSON_VALID(item_json))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS archive_camera_captures (
+ document_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+ campaign_id VARCHAR(32) NOT NULL,
+ trainer_id BIGINT UNSIGNED NOT NULL,
+ asset_id BIGINT UNSIGNED NOT NULL,
+ location_id BIGINT UNSIGNED NOT NULL,
+ request_key VARCHAR(80) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ storage_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ content_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ UNIQUE KEY uq_camera_request(campaign_id,trainer_id,request_key),
+ CONSTRAINT fk_camera_document FOREIGN KEY(document_id) REFERENCES archive_documents(id) ON DELETE CASCADE,
+ CONSTRAINT fk_camera_asset FOREIGN KEY(asset_id) REFERENCES media_assets(id) ON DELETE RESTRICT,
+ CONSTRAINT fk_camera_campaign FOREIGN KEY(campaign_id) REFERENCES campaign_config(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

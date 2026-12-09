@@ -155,6 +155,20 @@ function pokelar_cam_battle_draft(PDO $pdo,array $row,string $scope):array{
     pokelar_cam_battle_roster_guard($pdo,$scope,$state,(int)$row['id']);
     return $state;
 }
+// No raw pending JSON is ever published. This projection covers only
+// the converted lineup commands; other action domains stay unavailable.
+function pokelar_cam_battle_lineup_pending_projection(array $state,bool $master,int $trainer):array{
+    $out=[];
+    foreach($state['pending']??[] as $id=>$p){
+        if(!is_array($p)||!in_array($p['kind']??null,['deploy','withdraw','switch'],true)||
+            !is_string($id)||($p['id']??null)!==$id||!is_int($p['trainerId']??null)||
+            !isset($state['participants'][$p['key']??''])||
+            ($state['participants'][$p['key']]['trainerId']??null)!==$p['trainerId'])continue;
+        if(!$master&&($trainer<1||$p['trainerId']!==$trainer))continue;
+        $out[$id]=array_intersect_key($p,array_flip(['id','key','trainerId','kind','label','targets','recallKey','deployPokemonId','lineupOperations','actionCharges','actionKey']));
+    }
+    return $out;
+}
 function pokelar_cam_battle_draft_projection(PDO $pdo,array $row,string $scope,bool $master,int $trainer):array{
     if($row['status']==='draft')$state=pokelar_cam_battle_draft($pdo,$row,$scope);
     else{$state=pokelar_json_decode_array($row['state_json']);pokelar_cam_battle_lifecycle_guard($pdo,$row,$scope,$state);}
@@ -168,9 +182,16 @@ function pokelar_cam_battle_draft_projection(PDO $pdo,array $row,string $scope,b
         $visible=$master||$own?[...$fields,'trainerId','sourceId','kind','isPlayer','pokemonId','name','owner','modifiers','inArena','pendingArena']:$fields;
         $p=array_intersect_key($m,array_flip($visible));$p['photo']=null;$p['own']=$own;
         if(($master||$own)&&!empty($m['pokemonId'])){
-            $card=pokelar_admin_fetch_single_pokemon($pdo,(int)$m['pokemonId'],[],$scope);
+            $card=$row['status']==='draft'
+                ? pokelar_admin_fetch_single_pokemon($pdo,(int)$m['pokemonId'],[],$scope)
+                : pokelar_battle_card($pdo,$state,(int)$m['pokemonId'],$scope);
             if(!$card)throw new DomainException('Scheda non disponibile.',409);
             $p['pokemon']=array_intersect_key($card,array_flip(['name','species','formName','dexNumber','types','rank','hpCurrent','hpMax','willCurrent','willMax','statusCondition','stats','skills','moves','abilities','derived','trainingPoints']));
+            if($row['status']!=='draft'){
+                $p['conditions']=pokelar_battle_condition_cards($state,$m['key'],$card);
+                $v=pokelar_battle_vitals($pdo,$m,false,$state,$scope);
+                if($v)$p['will']=pokelar_battle_will_state($state,$m['key'])+['current'=>$v['willCurrent'],'max'=>$v['willMax'],'pain'=>pokelar_battle_pain($v),'able'=>$v['hpCurrent']>0];
+            }
         }
         if(($master||$own)&&$m['kind']==='trainer'){
             $v=pokelar_battle_vitals($pdo,$m,false,$state,$scope);
@@ -181,7 +202,7 @@ function pokelar_cam_battle_draft_projection(PDO $pdo,array $row,string $scope,b
     }
     $out['abilitySelectionReady']=pokelar_battle_abilities_ready($state);
     $out['abilitySelection']=pokelar_battle_ability_selection_view($pdo,$state,$master,$trainer,$row['status'],$scope);
-    $out['pending']=[];$out['effects']=[];$out['moduleGrants']=[];
+    $out['pending']=pokelar_cam_battle_lineup_pending_projection($state,$master,$trainer);$out['effects']=[];$out['moduleGrants']=[];
     // Only the converted draft features are projected. Do not expose arbitrary
     // nested JSON, old journal snapshots or unconverted tactical predictions.
     $out['unavailableDomains']=['combat','battleInventory','mega','battleDex','fullJournal'];

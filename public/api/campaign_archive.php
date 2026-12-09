@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/campaign_camera.php';
 
 function pokelar_archive_validate_trainers(PDO $pdo,array $ids,string $scope):void{
     $q=$pdo->prepare('SELECT id FROM trainers WHERE id=? AND campaign_id=? AND is_archived=0');
@@ -31,7 +32,7 @@ function pokelar_archive_storage_allowed(PDO $pdo,string $path,string $scope):bo
     return true;
 }
 function pokelar_archive_safe_payload(PDO $pdo,array $r,bool $master,?string $scope):array{
-    if($scope!==null&&!empty($r['storage_path'])&&!pokelar_archive_storage_allowed($pdo,$r['storage_path'],$scope)){
+    if($scope!==null&&!empty($r['storage_path'])&&!pokelar_archive_storage_allowed($pdo,$r['storage_path'],$scope)&&!pokelar_camera_archive_reference($pdo,$r,$scope)){
         foreach(['storage_path','original_filename','file_size_bytes','content_type'] as $f)$r[$f]=null;
     }
     return pokelar_archive_document_payload($r,$master);
@@ -191,6 +192,8 @@ function pokelar_archive_file(PDO $pdo,array $cfg,array $ctx,int $id,bool $maste
 }
 // Caller must already enforce document ACL or the contextual terminal grant.
 function pokelar_archive_authorized_file(PDO $pdo,array $cfg,array $doc,string $scope):array{
+    $capture=pokelar_camera_archive_reference($pdo,$doc,$scope);
+    if($capture){$file=pokelar_camera_bytes($cfg,$capture['asset']);if(hash('sha256',$file['bytes'])!==$capture['contentHash'])pokelar_cam_deny(404,'MEDIA_NOT_AVAILABLE');return $file;}
     if(empty($doc['storage_path'])||!pokelar_archive_storage_allowed($pdo,$doc['storage_path'],$scope))pokelar_cam_deny(404,'MEDIA_NOT_AVAILABLE');
     $mime=$doc['content_type'];
     if(!in_array($mime,['image/png','image/jpeg','image/webp','image/gif','application/pdf','text/plain'],true))pokelar_cam_deny(404,'MEDIA_NOT_AVAILABLE');

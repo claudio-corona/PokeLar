@@ -365,6 +365,17 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
         catch(DomainException $e){pokelar_json(in_array($e->getCode(),[400,403,404,409,422],true)?$e->getCode():422,['error'=>$e->getMessage()]);}
         pokelar_json($status,$r);
     }
+    if($route==='/camera/current'&&in_array($method,['GET','POST'],true)){
+        $write=$method==='POST';$body=$write?pokelar_read_json_body():[];
+        try{$r=pokelar_cam_http_read($pdo,$claims,$write?'trainer_write':'read',fn($ctx)=>pokelar_camera_service($pdo,$cfg,$ctx,$body,$write));}
+        catch(\Pokelar\Locations\ApiProblem|DomainException $e){pokelar_json(409,['ok'=>false,'error'=>'Immagine CAMERA non disponibile.']);}
+        pokelar_json(200,$r);
+    }
+    if($method==='GET'&&preg_match('~^/media/camera/([1-9][0-9]*)$~D',$route,$m)){
+        try{$file=pokelar_cam_http_read($pdo,$claims,'read',function($ctx)use($pdo,$cfg,$m){$src=pokelar_camera_source($pdo,$ctx);if(!$src||(int)$src['asset']['id']!==(int)$m[1])throw new DomainException('Immagine non disponibile.',404);return pokelar_camera_bytes($cfg,$src['asset']);});}
+        catch(\Pokelar\Locations\ApiProblem|DomainException $e){pokelar_json(404,['ok'=>false,'error'=>'Immagine non disponibile.']);}
+        header('Content-Type: '.$file['mime']);header('X-Content-Type-Options: nosniff');header('Content-Length: '.strlen($file['bytes']));header('Content-Disposition: inline; filename="'.rawurlencode($file['filename']).'"');echo $file['bytes'];exit;
+    }
     if($cap=pokelar_cam_module_match($method,$route)){
         $body=in_array($method,['POST','PUT'],true)?pokelar_read_json_body():[];
         try{$r=pokelar_cam_http_read($pdo,$claims,$cap,fn($ctx)=>pokelar_cam_module_service($pdo,$ctx,

@@ -1521,10 +1521,18 @@ function pokelar_battle_ability_choices(array $state, array $participant, array 
     return $options;
 }
 
-function pokelar_battle_choose_ability(PDO $pdo, array &$state, array $participant, array $body): array
+function pokelar_battle_choose_ability(PDO $pdo, array &$state, array $participant, array $body,?string $scope=null): array
 {
     $key = $participant['key'];
-    $pokemon = !empty($participant['pokemonId']) ? pokelar_battle_card($pdo,$state,$participant['pokemonId']) : null;
+    if($scope!==null){
+        pokelar_battle_assert_scoped_ability_roster($pdo,$state,$scope);
+        if(($state['participants'][$key]??null)!==$participant||empty($participant['active']))
+            throw new DomainException('Abilità non disponibile.',409);
+        if(!in_array($body['ability']??null,['escape-replacement','commander','power-of-alchemy','schooling','stance-change',
+            'no-guard','early-bird','run-away','download','costar','gorilla-tactics','snow-warning','multitype','heavy-metal','light-metal','frisk','forewarn'],true))
+            pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+    }
+    $pokemon = !empty($participant['pokemonId']) ? pokelar_battle_card($pdo,$state,$participant['pokemonId'],$scope) : null;
     $ability = is_string($body['ability'] ?? null) ? $body['ability'] : '';
     $value = is_scalar($body['choice'] ?? null) ? (string) $body['choice'] : '';
     $choice = $pokemon ? (pokelar_battle_ability_choices($state,$participant,$pokemon)[$ability] ?? null) : null;
@@ -1579,7 +1587,7 @@ function pokelar_battle_choose_ability(PDO $pdo, array &$state, array $participa
             $rounds = filter_var($value,FILTER_VALIDATE_INT);
             if ($rounds === false || $rounds < 0 || $rounds > 100) throw new DomainException('Indica i round di attesa stabiliti dal Master.');
             if ($rounds === 0) {
-                if (!pokelar_battle_arrive_school($pdo,$state,$participant,$pokemon)) {
+                if (!pokelar_battle_arrive_school($pdo,$state,$participant,$pokemon,$scope)) {
                     throw new DomainException('La forma Banco o il rango non sono disponibili.');
                 }
             } else {
@@ -1601,10 +1609,10 @@ function pokelar_battle_choose_ability(PDO $pdo, array &$state, array $participa
         case 'power-of-alchemy':
             $profile = $pokemon['battleProfile'];
             $profile['battleInheritedActive'] = $value;
-            pokelar_battle_store_ability_profile($pdo,$pokemon['dbId'],$profile);
+            pokelar_battle_store_ability_profile($pdo,$pokemon['dbId'],$profile,$scope);
             break;
         case 'commander':
-            pokelar_battle_pair_commander($pdo,$state,$key,$value);
+            pokelar_battle_pair_commander($pdo,$state,$key,$value,$scope);
             break;
         case 'recycle-berry':
             if (pokelar_battle_held_berry_blocked($pdo,$state,$participant)) {
@@ -1629,7 +1637,7 @@ function pokelar_battle_choose_ability(PDO $pdo, array &$state, array $participa
             pokelar_battle_apply_dance($pdo,$state,$participant,$pokemon,$value);
             break;
         case 'escape-replacement':
-            pokelar_battle_escape_replacement($pdo,$state,$participant,$value);
+            pokelar_battle_escape_replacement($pdo,$state,$participant,$value,$scope);
             break;
         case 'illusion':
             $record['illusionUsed'] = true;
@@ -1683,7 +1691,7 @@ function pokelar_battle_choose_ability(PDO $pdo, array &$state, array $participa
             $record['abilityWeight'] = ['ability'=>$ability,'kg'=>(float) $value];
             break;
         case 'stance-change':
-            if (!pokelar_battle_set_form($pdo,$state,$participant,$pokemon,$value === 'blade' ? 'aegislash-blade' : '')) {
+            if (!pokelar_battle_set_form($pdo,$state,$participant,$pokemon,$value === 'blade' ? 'aegislash-blade' : '',false,null,$scope)) {
                 throw new DomainException('Forma di Aegislash assente nel catalogo.');
             }
             $record['stanceRound'] = $state['round'];
@@ -1717,14 +1725,14 @@ function pokelar_battle_choose_ability(PDO $pdo, array &$state, array $participa
             $scanned = [];
             foreach ($state['participants'] as $member) {
                 if ($member['team'] === $participant['team'] || empty($member['active']) || empty($member['pokemonId'])) continue;
-                $card = pokelar_battle_card($pdo,$state,$member['pokemonId']);
+                $card = pokelar_battle_card($pdo,$state,$member['pokemonId'],$scope);
                 if (($card['hpCurrent'] ?? 0) > 0) $scanned[] = $card['species'] . ' (' . $card['types'] . ')';
             }
             return ['kind'=>'ability_choice','key'=>$key,'public'=>false,'trainerId'=>$participant['trainerId'],
                 'label'=>'Download · ' . $choice['options'][$value] . ($scanned ? ' · ' . implode(', ',$scanned) : '')];
         case 'costar':
             $ally = $state['participants'][$value];
-            $card = pokelar_battle_card($pdo,$state,$ally['pokemonId']);
+            $card = pokelar_battle_card($pdo,$state,$ally['pokemonId'],$scope);
             if (($card['hpCurrent'] ?? 0) <= 0) throw new DomainException('L’alleato non è disponibile.');
             $positive = pokelar_battle_passive_ability_stats($state,$card);
             foreach ($state['combatEffects'][$value]['abilityStats'] ?? [] as $boost) {
@@ -1748,7 +1756,7 @@ function pokelar_battle_choose_ability(PDO $pdo, array &$state, array $participa
             break;
         case 'frisk':
         case 'forewarn':
-            $opponent = pokelar_battle_card($pdo,$state,$state['participants'][$value]['pokemonId']);
+            $opponent = pokelar_battle_card($pdo,$state,$state['participants'][$value]['pokemonId'],$scope);
             if (($opponent['hpCurrent'] ?? 0) <= 0) throw new DomainException('L’avversario non è disponibile.');
             $record[$ability] = true;
             if ($ability === 'frisk') {

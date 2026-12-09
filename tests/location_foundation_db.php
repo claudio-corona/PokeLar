@@ -442,10 +442,22 @@ try{
     $trainerKey=null;
     foreach($lineup['participants'] as $k=>$m)if($m['trainerId']===97001){$trainerKey=$k;break;}
     loc_check($trainerKey!==null,'trainer fixture');
-    pokelar_battle_request_deploy($pdo,$lineup,97001,['pokemonId'=>97012],'r03-deploy',$bid,'master');
+    $lineupActor=['id'=>97001,'role'=>'trainer','trainer_id'=>97001];
+    $foreignActor=['id'=>97002,'role'=>'trainer','trainer_id'=>97002];
+    $beforeLineup=$lineup;
+    try{pokelar_battle_submit($pdo,$bid,$lineup,$lineup['participants'][$trainerKey],$foreignActor,false,['kind'=>'deploy','pokemonId'=>97012],'r03-foreign-deploy','master');throw new RuntimeException('Foreign lineup actor accepted');}
+    catch(DomainException $e){loc_check($e->getCode()===403,'Other owner cannot submit deployment');}
+    loc_check($lineup===$beforeLineup,'Rejected lineup actor leaves state unchanged');
+    try{pokelar_battle_submit($pdo,$bid,$lineup,$lineup['participants'][$trainerKey],$lineupActor,false,['kind'=>'move','moveId'=>1],'r03-blocked-move','master');throw new RuntimeException('Unconverted move accepted');}
+    catch(PokelarCamDenied $e){loc_check($e->reason==='CAM_ROUTE_NOT_READY','Unconverted ordinary move still denied');}
+    pokelar_battle_submit($pdo,$bid,$lineup,$lineup['participants'][$trainerKey],$lineupActor,false,['kind'=>'deploy','pokemonId'=>97012],'r03-deploy','master');
+    loc_check(isset(pokelar_cam_battle_lineup_pending_projection($lineup,false,97001)['r03-deploy'])&&
+        pokelar_cam_battle_lineup_pending_projection($lineup,false,97002)===[],'Scoped lineup projection only exposes own requests');
+    $secretProjection=$lineup;$secretProjection['pending']['r03-deploy']['privateFixture']='secret';
+    loc_check(!isset(pokelar_cam_battle_lineup_pending_projection($secretProjection,false,97001)['r03-deploy']['privateFixture']),'Raw pending fields not exposed');
     $cancel=pokelar_battle_resolve($pdo,$lineup,['pendingId'=>'r03-deploy','decision'=>'cancel'],'active',$bid,null,'master');
     loc_check(empty($cancel['details']['locationEntries'])&&$pos('pokemon',97012)['pokemon_mode']==='ball','cancel leaves ball');
-    pokelar_battle_request_deploy($pdo,$lineup,97001,['pokemonId'=>97012],'r03-deploy-2',$bid,'master');
+    pokelar_battle_submit($pdo,$bid,$lineup,$lineup['participants'][$trainerKey],$lineupActor,false,['kind'=>'deploy','pokemonId'=>97012],'r03-deploy-2','master');
     $event=pokelar_battle_resolve($pdo,$lineup,['pendingId'=>'r03-deploy-2','decision'=>'confirm'],'active',$bid,null,'master');
     $key=$event['details']['locationEntries'][0]['key'];
     loc_check($lineup['participants'][$key]['pokemonId']===97012&&$lineup['participants'][$key]['active'],'scoped resolver deploys exact candidate');
@@ -565,7 +577,7 @@ try{
 
 
 
-    pokelar_battle_request_recall($pdo,$bid,$lineup,$lineup['participants'][$trainerKey],['kind'=>'withdraw','recallKey'=>$key],'r03-recall','master');
+    pokelar_battle_submit($pdo,$bid,$lineup,$lineup['participants'][$trainerKey],$lineupActor,false,['kind'=>'withdraw','recallKey'=>$key],'r03-recall','master');
     $event=pokelar_battle_resolve($pdo,$lineup,['pendingId'=>'r03-recall','decision'=>'confirm'],'active',$bid,null,'master');
     loc_check(!$lineup['participants'][$key]['active']&&$event['details']['locationExits']===[['key'=>$key,'outcome'=>'recalled']],'scoped resolver emits recall');
     $liveBattle->applyResolvedBattleExits($lineup,$event);
@@ -1007,6 +1019,45 @@ try{
         ($formState['battleForms'][97031]['slug']??null)==='','Scoped Hunger Switch restores base form on next round');
     loc_check((int)$pdo->query("SELECT hp_current FROM trainer_pokemon WHERE id=97033")->fetchColumn()===4,'Other campaign HP unchanged');
     echo "PASS CAM scoped automatic replacement and non-restorative form hooks\n";
+
+    // Deferred status hook uses canonical Yawn catalog, not a second status engine.
+    $moveId=$pdo->query("SELECT id FROM moves WHERE slug='yawn'")->fetchColumn();
+    if(!$moveId){
+        $pdo->exec("INSERT INTO moves(slug,name_it,name_en,category) VALUES('yawn','Sbadiglio','Yawn','Supporto')");
+        $moveId=(int)$pdo->lastInsertId();
+    }
+    $delayedState=$old;$delayedState['participants']['next']['active']=true;
+    $delayedState['participants']['next']['team']='B';
+    $delayedState['abilitySelections'][97031]=['ability'=>['nameEn'=>'Pressure']];
+    $delayedState['catalogDelayedConditions']['escape']=['due'=>2,'source'=>'next','pokemonId'=>97031,'move'=>['moveId'=>(int)$moveId],'name'=>'Sbadiglio'];
+    $pdo->exec("UPDATE trainer_pokemon SET status_condition='Sano' WHERE id IN (97031,97032,97033)");
+    loc_check(pokelar_battle_catalog_start_round($pdo,$delayedState,'master')===[]&&isset($delayedState['catalogDelayedConditions']['escape']),'Yawn waits for next round');
+    $delayedState['round']=2;
+    $bad=$delayedState;
+    try{pokelar_battle_catalog_start_round($pdo,$bad,'r03-test-b');throw new RuntimeException('Foreign Yawn accepted');}
+    catch(DomainException $e){loc_check($e->getCode()===404,'Foreign delayed condition rejected');}
+    loc_check($bad===$delayedState,'Foreign delayed condition leaves state unchanged');
+    $effects=pokelar_battle_catalog_start_round($pdo,$delayedState,'master');
+    loc_check(count($effects)===1&&($effects[0]['condition']['applied']??false)&&
+        $pdo->query("SELECT status_condition FROM trainer_pokemon WHERE id=97031")->fetchColumn()==='Sonno'&&
+        !isset($delayedState['catalogDelayedConditions']['escape']),'Scoped delayed sleep applied once');
+    loc_check(pokelar_battle_catalog_start_round($pdo,$delayedState,'master')===[]&&
+        $pdo->query("SELECT status_condition FROM trainer_pokemon WHERE id=97033")->fetchColumn()==='Sano','Yawn cannot replay or affect other root');
+    // Multiple replacements use the existing Master ability choice, never arbitrary IDs.
+    $pdo->exec("INSERT INTO trainer_pokemon(id,campaign_id,trainer_id,name,hp_current,hp_base) VALUES(97034,'master',NULL,'Third wild',4,6)");
+    $choiceState=$old;$third=$wild2;$third['key']='third';$third['sourceId']=$third['pokemonId']=97034;$third['name']='Third wild';
+    $choiceState['participants']['third']=$third;
+    $choiceState['abilitySelections'][97034]=['ability'=>['nameEn'=>'Pressure']];
+    pokelar_battle_escape_abilities($pdo,$choiceState,$old['participants'],'master');
+    loc_check(count($choiceState['combatEffects']['escape']['escapeOptions']??[])===2,'Two valid replacements offered');
+    $beforeChoice=$choiceState;
+    try{pokelar_battle_choose_ability($pdo,$choiceState,$wild1,['ability'=>'escape-replacement','choice'=>'foreign'],'master');throw new RuntimeException('Forged replacement choice accepted');}
+    catch(DomainException $e){}
+    loc_check($choiceState===$beforeChoice,'Rejected replacement choice does not modify state');
+    pokelar_battle_choose_ability($pdo,$choiceState,$wild1,['ability'=>'escape-replacement','choice'=>'third'],'master');
+    loc_check(!$choiceState['participants']['escape']['active']&&$choiceState['participants']['third']['active'],'Scoped Master replacement choice');
+    echo "PASS CAM scoped lineup submission, redacted pending view, delayed sleep and explicit replacement choice\n";
+
 
 
 

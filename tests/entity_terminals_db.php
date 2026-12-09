@@ -88,4 +88,65 @@ try{
     check_terminal($row['status']==='pending'&&json_decode($row['result_json'],true)['outcome']==='success','minigame no automatic consequences');
     pokelar_entity_operation($pdo,$master,['action'=>'resolve','id'=>$pid,'decision'=>'approve'],true);
     echo "PASS R04.5 private sequence, hint, replay, memory rounds and explicit Master decision\n";
+    // Existing module definitions and equipped slots; no fixture bypass.
+    $pdo->prepare("INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,level,equipped_slot) VALUES (?,'CAMERA',1,1,1) ON DUPLICATE KEY UPDATE is_unlocked=1,equipped_slot=1")->execute([$tid]);
+    $dir=dirname($argv[1]).'/camera-fixture';if(!is_dir($dir.'/locations'))mkdir($dir.'/locations',0700,true);
+    $png=base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=',true);
+    file_put_contents($dir.'/locations/fixture.png',$png);
+    $pdo->prepare("INSERT INTO media_assets(campaign_id,scope_kind,asset_type,original_filename,mime_type,size_bytes,storage_path) VALUES('master','campaign','location_image','fixture.png','image/png',?,'locations/fixture.png')")->execute([strlen($png)]);
+    $asset=(int)$pdo->lastInsertId();
+    $pdo->prepare("UPDATE locations SET camera_image_url=? WHERE id=99301")->execute(['/api/media/asset/'.$asset]);
+    $cfg=['UPLOADS_DIR'=>$dir];$camera=pokelar_camera_service($pdo,$cfg,$actor);
+    check_terminal($camera['image']['assetId']===$asset,'camera current authorized asset');
+    $request=['assetId'=>$asset,'locationId'=>99301,'requestKey'=>'r04-camera-fixture-01'];
+    $photo=pokelar_camera_service($pdo,$cfg,$actor,$request,true);
+    check_terminal(pokelar_camera_service($pdo,$cfg,$actor,$request,true)===$photo,'camera replay no duplicate');
+    $doc=pokelar_accessible_archive_documents($pdo,$tid,$photo['documentId'],'master')[0]??null;
+    check_terminal($doc&&pokelar_archive_safe_payload($pdo,$doc,false,'master')['fileUrl']!==null,'persistent private archive photo');
+    $pdo->exec("UPDATE trainer_modules SET equipped_slot=NULL WHERE trainer_id=$tid AND module_id='CAMERA'");
+    check_terminal(pokelar_camera_service($pdo,$cfg,$actor)['image']===null,'camera unequipped');
+    check_terminal(pokelar_archive_file($pdo,$cfg,$actor,$photo['documentId'],false)['bytes']===$png,'acquired photo remains independent of module');
+    unlink($dir.'/locations/fixture.png');rmdir($dir.'/locations');rmdir($dir);
+    echo "PASS R04.6 CAMERA current-room ACL, persistent archive, replay and unequip\n";
+    // The existing fixture trainer has no NERO slot until explicitly equipped.
+    $pdo->prepare("INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,level,equipped_slot) VALUES (?,'ROCKET',1,2,NULL) ON DUPLICATE KEY UPDATE is_unlocked=1,equipped_slot=NULL,level=2")->execute([$tid]);
+    check_terminal(pokelar_entity_module_level($pdo,$tid,'master','NERO')===0,'possessed is not equipped');
+    $pdo->exec("UPDATE trainer_modules SET equipped_slot=2 WHERE trainer_id=$tid AND module_id='ROCKET'");
+    check_terminal(pokelar_entity_module_level($pdo,$tid,'master','NERO')===2,'equipped NERO actual level');
+    $pdo->exec("INSERT INTO location_pois(id,campaign_id,location_id,name,default_visible) VALUES(99304,'master',99301,'NERO terminal',1)");
+    $nero=pokelar_entity_master($pdo,$master,['action'=>'instance_create','newModel'=>['category'=>'terminal','config'=>['name'=>'Restricted','interactions'=>[['type'=>'NERO','label'=>'Bypass','mode'=>'test','pool'=>3,'difficulty'=>2,'level'=>2]]],'initialState'=>['power'=>'on']],'poiId'=>99304],true)['id'];
+    pokelar_terminal_master($pdo,$master,$nero,['expectedRevision'=>null,'config'=>['mode'=>'pin','documents'=>[['id'=>99301,'titleVisible'=>true,'readable'=>true],['id'=>99302]]],'answer'=>'5678'],true);
+    $attempt=pokelar_entity_operation($pdo,$actor,['action'=>'start','entityId'=>$nero,'type'=>'NERO','terminalPurpose'=>'unlock','requestKey'=>'r04-nero-test-fixture','roll'=>['mode'=>'physical','dice'=>[4,5,1]]],true)['operation'];
+    check_terminal($attempt['result']['successes']===2&&$attempt['result']['reported']===true&&!pokelar_terminal_player($pdo,$actor,$nero)['granted'],'physical roll no automatic grant');
+    pokelar_entity_operation($pdo,$master,['action'=>'resolve','id'=>$attempt['id'],'decision'=>'approve'],true);
+    check_terminal(array_column(pokelar_terminal_player($pdo,$actor,$nero)['documents'],'id')===[99301],'NERO hidden title remains hidden');
+    $pdo->exec("UPDATE trainer_modules SET equipped_slot=NULL WHERE trainer_id=$tid AND module_id='ROCKET'");
+    check_terminal(!pokelar_terminal_player($pdo,$actor,$nero)['granted'],'NERO grant invalid after unequip');
+    $input=pokelar_master_roll_input(['requestId'=>'r04-roll-fixture-001','label'=>'Fixture','mode'=>'test','base'=>7,'modifier'=>0,'difficulty'=>3]);
+    check_terminal(pokelar_entity_module_roll($input,['mode'=>'successes','successes'=>5])['successes']===5,'reported successes');
+    try{pokelar_entity_module_roll($input,['mode'=>'successes','successes'=>8]);throw new RuntimeException('impossible successes accepted');}catch(DomainException $x){check_terminal($x->getCode()===400,'impossible success count');}
+    // Own tier override, higher configured threshold, secret tier never selected.
+    $q=$pdo->prepare("INSERT INTO master_module_responses(campaign_id,module_id,trainer_id,trainer_scope_id,successes,success_label,title,is_active,is_secret) VALUES('master','SCAN',?,?,?,'Fixture',?,1,?)");
+    $q->execute([$tid,$tid,4,'Fixture tier 4',0]);$q->execute([$tid,$tid,5,'Fixture tier 5',0]);$q->execute([$tid,$tid,6,'Fixture hidden 6',1]);
+    $result=['outcome'=>'success','successes'=>6];
+    check_terminal(pokelar_entity_module_response($pdo,'master',$tid,'SCAN',$result,'success')['title']==='Fixture tier 5','highest authorized tier beyond four');
+    check_terminal(!isset(pokelar_entity_module_response($pdo,'master',$tid,'SCAN',['outcome'=>'failure','successes'=>6],'failure')['tier']),'failed roll no tier disclosure');
+    echo "PASS R04.6 real NERO slot, physical roll, ACL and highest allowed response tier\n";
+    $puzzleStart=['action'=>'start','entityId'=>$puzzle,'type'=>'ACCESS','requestKey'=>'r04-director-fixture-01'];
+    $run=pokelar_entity_operation($pdo,$actor,$puzzleStart,true);$attemptId=$run['operation']['id'];$deadline=$run['challenge']['deadline'];
+    $timer=['action'=>'puzzle_direct','id'=>$attemptId,'command'=>'time','value'=>60,'requestKey'=>'r04-director-time-0001'];
+    pokelar_entity_operation($pdo,$master,$timer,true);
+    check_terminal(pokelar_entity_operation($pdo,$master,$timer,true)['duplicate']===true,'director timer replay');
+    $now=pokelar_entity_operation($pdo,$actor,['action'=>'puzzle_poll','id'=>$attemptId],true)['challenge'];
+    check_terminal($now['deadline']===$deadline+60,'timer extends once');
+    $reset=['action'=>'puzzle_direct','id'=>$attemptId,'command'=>'reset','requestKey'=>'r04-director-reset-001'];
+    pokelar_entity_operation($pdo,$master,$reset,true);
+    $again=pokelar_entity_operation($pdo,$actor,['action'=>'puzzle_poll','id'=>$attemptId],true)['challenge'];
+    check_terminal($again['generation']>$now['generation']&&$again['version']>$now['version'],'reset invalidates old challenge');
+    $force=['action'=>'puzzle_direct','id'=>$attemptId,'command'=>'force_failure','requestKey'=>'r04-director-fail-0001'];
+    pokelar_entity_operation($pdo,$master,$force,true);
+    $final=pokelar_entity_operation($pdo,$actor,['action'=>'puzzle_poll','id'=>$attemptId],true);
+    check_terminal($final['challenge']===null&&$final['status']==='pending'&&$final['result']['outcome']==='failure','forced outcome not automatic effect');
+    pokelar_entity_operation($pdo,$master,['action'=>'resolve','id'=>$attemptId,'decision'=>'reject'],true);
+    echo "PASS R04.7 timer, reset, forced outcome and explicit Master refusal\n";
 }finally{$pdo->rollBack();}

@@ -887,9 +887,18 @@ function pokelar_battle_obedience(PDO $pdo, array $participant, array $pokemon):
     return pokelar_disobedience($pokemon['rank'] ?? null,$owner->fetchColumn() ?: null);
 }
 
-function pokelar_battle_extra_status(PDO $pdo, array &$state, array $move, array $victim, array $source = [], ?array $override = null, ?callable $roller = null, ?array $resolvedRules = null): array
+function pokelar_battle_extra_status(PDO $pdo, array &$state, array $move, array $victim, array $source = [], ?array $override = null, ?callable $roller = null, ?array $resolvedRules = null,?string $scope=null): array
 {
     $rules = $resolvedRules ?? pokelar_battle_move_rules($pdo,$move);
+    if($scope!==null){
+        // This scope conversion covers the already recorded Yawn callback
+        // only; ordinary added effects still need the full action pipeline.
+        pokelar_battle_assert_scoped_ability_roster($pdo,$state,$scope);
+        if($override!==['Sonno',0]||$roller!==null||$resolvedRules!==null||($rules['slug']??null)!=='yawn'||
+            ($state['participants'][$victim['key']??'']??null)!==$victim||empty($victim['active'])||
+            !$source||($state['participants'][$source['key']??'']??null)!==$source)
+            pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+    }
     static $catalog;
     if ($override === null) $catalog ??= json_decode(file_get_contents(__DIR__ . '/battle-status-catalog.json'),true,flags:JSON_THROW_ON_ERROR);
     [$status,$dice] = $override ?? $catalog[$rules['slug'] ?? ''] ?? match ($rules['slug'] ?? '') {
@@ -909,14 +918,16 @@ function pokelar_battle_extra_status(PDO $pdo, array &$state, array $move, array
         default => [null,0],
     };
     if (!$status) return [];
-    $pokemon = pokelar_battle_card($pdo,$state,$victim['pokemonId']);
+    $pokemon = $scope!==null?pokelar_battle_scoped_condition_card($pdo,$state,$victim['key'],$scope,true):pokelar_battle_card($pdo,$state,$victim['pokemonId']);
     if (!$pokemon || $pokemon['hpCurrent'] <= 0) return [];
     $pokemon = pokelar_battle_combat_type($state,$victim['key'],$pokemon);
-    $attacker = empty($source['pokemonId']) ? [] : (pokelar_battle_card($pdo,$state,$source['pokemonId']) ?? []);
+    $attacker = empty($source['pokemonId']) ? [] : (pokelar_battle_card($pdo,$state,$source['pokemonId'],$scope) ?? []);
     $properties = pokelar_slug((string) ($rules['properties_text'] ?? ''));
     $bypass = $source && $source['team'] !== $victim['team'] && pokelar_battle_breaks_effects($attacker);
     if ($bypass) $pokemon['ignoreStatusImmunity'] = true;
     $pokemon['_battleIgnoreForceFields']=pokelar_battle_bypasses_protection($attacker,$move,$rules,$source && $source['team']!==$victim['team']);
+    if($scope!==null&&!$bypass&&!empty($pokemon['_battleIgnoreForceFields']))
+        pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
     if (!$bypass && str_contains($properties,'polvere') && pokelar_battle_has_type($pokemon,'grass')) return [];
     $kind = pokelar_battle_status_key($status);
     if ($kind==='flinch' && $dice>0 && $override===null) {
@@ -926,7 +937,7 @@ function pokelar_battle_extra_status(PDO $pdo, array &$state, array $move, array
     if (in_array($kind,['poison','toxic'],true) && pokelar_battle_has_ability($attacker,'corrosion','corrosione')) $pokemon['ignorePoisonImmunity'] = true;
     $weather = pokelar_battle_weather($state,$pokemon);
     if (pokelar_battle_new_condition_blocked($state,$pokemon,$kind) ||
-        (!$bypass && $source && pokelar_battle_ally_status_blocked($pdo,$state,$victim,$source,$kind)) ||
+        (!$bypass && $source && pokelar_battle_ally_status_blocked($pdo,$state,$victim,$source,$kind,$scope)) ||
         (!$bypass && $kind === 'freeze' && $weather === 'sole-cocente') ||
         (!$bypass && in_array($kind,['majorBurn','severeBurn'],true) && $weather === 'pioggia')) return [];
     if ($kind === 'freeze' && ($override === null || $dice > 0) && in_array($weather,['neve','bufera','grandine'],true)) $dice++;
@@ -966,7 +977,7 @@ function pokelar_battle_extra_status(PDO $pdo, array &$state, array $move, array
     if (mb_strlen($label) > 255) throw new DomainException('Troppe condizioni per la scheda. Aggiornale nei controlli del combattente.');
     $result['condition'] = $status;
     $result['applied'] = true;
-    $result['damage'] = pokelar_battle_apply_status($pdo,$state,$victim['key'],$pokemon,$label,['origin'=>$rules['name_it'],'corroded'=>!empty($pokemon['ignorePoisonImmunity']),'bypassedImmunity'=>$bypass]);
+    $result['damage'] = pokelar_battle_apply_status($pdo,$state,$victim['key'],$pokemon,$label,['origin'=>$rules['name_it'],'corroded'=>!empty($pokemon['ignorePoisonImmunity']),'bypassedImmunity'=>$bypass],$scope);
     return $result;
 }
 

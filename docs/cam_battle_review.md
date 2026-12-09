@@ -7,3 +7,9 @@ Separate review branch while R04 progresses; preserve the existing engine and ru
 - Public lifecycle/submit/resolve/projection remain gated. No claim that Pokémon battles can start. Do not remove the guards until the complete scoped lifecycle and public HTTP tests pass.
 - Existing R03 presence integration is not yet attached to automatic ability replacement; handle structured exit/entry events before activating. Preserve no invented physical positions.
 - No production data, migrations, deployment or merge. Tests need execution on a disposable MariaDB environment.
+
+## Follow-up
+- The shared submit adapter routes the three already converted lineup requests (deploy, withdraw, switch); owner and root checked before mutation. The existing resolver receives scope and Master-only authority. Ordinary moves, damage stages and other actions are still fail-closed. No public activation or new game mode.
+- Pending lineup projections are limited to Master or owning player and allowed fields; live own cards use the scoped battle card rather than raw saved JSON. Effects, tactical previews and general journal still need conversion.
+- Existing round callback for Yawn is scoped and validates canonical delayed records; general added-condition effects remain gated. Selected Master ability choices use the same validated choices and scoped helpers. Unsupported choices still fail closed.
+- Prior CI 48361083137: frontend and isolated DB/restore suite passed; browser failed in R04 module fixture (unexpected /api/trainers/me/modules). Align review branch to R04.7, no change to the active branch. New tests require fresh CI. 
