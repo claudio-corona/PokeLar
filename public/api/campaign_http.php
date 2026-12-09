@@ -8,6 +8,7 @@ require_once __DIR__.'/campaign_pokemon.php';
 require_once __DIR__.'/campaign_archive.php';
 require_once __DIR__.'/campaign_modules.php';
 require_once __DIR__.'/campaign_entities.php';
+require_once __DIR__.'/entity_operations.php';
 require_once __DIR__.'/campaign_battle.php';
 require_once __DIR__.'/campaign_admin.php';
 require_once __DIR__.'/campaign_locations.php';
@@ -297,6 +298,17 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
         catch(InvalidArgumentException $e){pokelar_json(422,['ok'=>false,'error'=>'Comando Luoghi non valido.']);}
         catch(PDOException $e){if(str_starts_with((string)$e->getCode(),'23'))pokelar_json(409,['ok'=>false,'error'=>'Conflitto Luoghi.']);throw $e;}
         if(is_string($result)){header('Content-Type: image/png');header('X-Content-Type-Options: nosniff');header('Content-Length: '.strlen($result));echo $result;exit;}
+        pokelar_json(200,$result);
+    }
+    if(in_array($route,['/entities/operations','/admin/entities/operations'],true)&&in_array($method,['GET','POST'],true)){
+        $master=str_starts_with($route,'/admin/');$body=$method==='POST'?pokelar_read_json_body():[];
+        $cap=$master?($method==='GET'?'master_read':'master_write'):($method==='GET'?'read':'trainer_write');
+        try{$result=pokelar_cam_http_read($pdo,$claims,$cap,function($ctx)use($pdo,$body,$method,$master){
+            if(($ctx['role']==='master')!==$master)throw new DomainException('Operazione non disponibile.',403);
+            return pokelar_entity_operation($pdo,$ctx,$body,$method==='POST');
+        });}
+        catch(\Pokelar\Locations\ApiProblem $e){pokelar_json($e->http,['ok'=>false,'error'=>'Interazione non disponibile.']);}
+        catch(DomainException $e){pokelar_json(in_array($e->getCode(),[400,403,404,409],true)?$e->getCode():409,['ok'=>false,'error'=>$e->getMessage()]);}
         pokelar_json(200,$result);
     }
     if($route==='/admin/entities'&&in_array($method,['GET','POST'],true)){

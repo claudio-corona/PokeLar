@@ -52,7 +52,7 @@ function pokelar_device_access_level(PDO $pdo,int $tid,string $scope):?int{
 }
 function pokelar_device_cancel_open(PDO $pdo,string $scope,int $tid):void{
     // Existing synergy attempts have one canonical terminal cancellation.
-    // R04.3 will add the cancellation adapter for entity attempts before activation.
+    if(pokelar_table_exists($pdo,'entity_operations'))$pdo->prepare("UPDATE entity_operations SET status='cancelled',open_key=NULL WHERE campaign_id=? AND trainer_id=? AND status='pending'")->execute([$scope,$tid]);
     if(pokelar_table_exists($pdo,'synergy_operations')){
         $pdo->prepare("UPDATE synergy_operations o JOIN trainers t ON t.id=o.trainer_id SET o.status='cancelled',o.open_key=NULL,o.decision='Batteria esaurita' WHERE t.campaign_id=? AND t.id=? AND o.status IN ('pending','authorized','rolled')")->execute([$scope,$tid]);
     }

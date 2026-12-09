@@ -1,8 +1,10 @@
 import {useEffect,useState} from 'react';
+import {EntityOperationQueue} from './EntityOperationQueue';
 import type {BoundCampaignClient} from '../services/campaignSession';
 import {masterField as field,FieldGroup} from './MasterRecordFields';
 import {silphCompactAction,silphSecondary} from './silphTheme';
-type Config={name:string;description:string;masterNotes:string};
+type Interaction={type:string;label:string;mode:string;limit:number|null;level:number;pool:number|null;difficulty:number|null;itemId:number|null;quantity:number;subject:string};
+type Config={name:string;description:string;masterNotes:string;interactions?:Interaction[]};
 type States=Record<string,string>;
 type Model={id:number;category:string;revision:number;config:Config;initialState:States};
 type Instance=Model&{model_id:number;poi_id:number|null;location_id:number|null;state:States};
@@ -23,6 +25,7 @@ export function MasterEntities({client,readOnly}:{client:BoundCampaignClient;rea
  const complete=(s:States)=>Object.fromEntries(Object.entries(dims).map(([k,v])=>[k,s[k]??v[0]]));
  const stateFields=(s:States,set:(v:States)=>void)=><div className="grid gap-2 sm:grid-cols-2">{Object.entries(dims).map(([key,values])=><label key={key} className="text-sm">{labels[key]??key}<select className={field} disabled={readOnly||busy} value={s[key]??values[0]} onChange={e=>set({...s,[key]:e.target.value})}>{values.map(v=><option key={v} value={v}>{labels[v]??v}</option>)}</select></label>)}</div>;
  const instance=record&&'state' in record?record:null;
+ const editAction=(i:number,patch:Partial<Interaction>)=>setConfig(old=>({...old,interactions:(old.interactions??[]).map((a,j)=>j===i?{...a,...patch}:a)}));
  const submit=()=>{
   const existing=record?{id:Number(record.id),expectedRevision:Number(record.revision)}:{};
   if(mode==='model')return write(record?{action:'model_update',...existing,config,initialState:complete(initial)}:{action:'model_create',category,config,initialState:complete(initial)});
@@ -42,6 +45,17 @@ export function MasterEntities({client,readOnly}:{client:BoundCampaignClient;rea
  <label>Descrizione<textarea className={field} value={config.description} onChange={e=>setConfig({...config,description:e.target.value})}/></label>
  <label>Note Master<textarea className={field} value={config.masterNotes} onChange={e=>setConfig({...config,masterNotes:e.target.value})}/></label>
  {mode==='instance'&&<label>POI primario<select className={field} value={poiId??''} onChange={e=>setPoiId(e.target.value?Number(e.target.value):null)}><option value="">Bozza non collocata</option>{data.pois.filter(p=>!data.instances.some(i=>Number(i.poi_id)===Number(p.id)&&Number(i.id)!==Number(record?.id))).map(p=><option key={p.id} value={p.id}>{p.location_name} · {p.name}</option>)}</select></label>}
+ <FieldGroup title="Interazioni abilitate">
+ {(config.interactions??[]).map((a,i)=><div key={a.type} className="grid gap-2 sm:grid-cols-2 border border-slate-800 rounded p-2 text-xs">
+ <strong>{a.type}</strong><button className={silphSecondary} onClick={()=>setConfig({...config,interactions:config.interactions?.filter((_,j)=>i!==j)})}>Rimuovi</button>
+ <label>Nome<input className={field} value={a.label} onChange={e=>editAction(i,{label:e.target.value})}/></label>
+ <label>Modalità<select className={field} value={a.mode} onChange={e=>editAction(i,{mode:e.target.value,pool:e.target.value==='test'?3:null,difficulty:e.target.value==='test'?1:null})}><option value="simple">Semplice</option><option value="test">Prova</option><option value="minigame">Minigioco (R04.5)</option></select></label>
+ <label>Livello minimo<input className={field} type="number" min={1} max={3} value={a.level} onChange={e=>editAction(i,{level:Number(e.target.value)})}/></label>
+ <label>Tentativi (vuoto = illimitati)<input className={field} type="number" min={1} max={1000} value={a.limit??''} onChange={e=>editAction(i,{limit:e.target.value?Number(e.target.value):null})}/></label>
+ {a.mode==='test'&&<><label>Riserva dadi (Master)<input className={field} type="number" min={1} max={50} value={a.pool??3} onChange={e=>editAction(i,{pool:Number(e.target.value)})}/></label><label>Successi richiesti<input className={field} type="number" min={1} max={50} value={a.difficulty??1} onChange={e=>editAction(i,{difficulty:Number(e.target.value)})}/></label></>}
+ </div>)}
+ <div className="flex flex-wrap gap-1">{['ACCESS','REPAIR','SCAN','TRACE','NERO'].filter(t=>!(config.interactions??[]).some(a=>a.type===t)&&(t==='ACCESS'||t==='TRACE'||t==='REPAIR'&&category==='machine'||t==='SCAN'&&category==='other'||t==='NERO'&&['door','terminal'].includes(category))).map(t=><button key={t} className={silphSecondary} onClick={()=>setConfig({...config,interactions:[...(config.interactions??[]),{type:t,label:t,mode:'simple',limit:null,level:1,pool:null,difficulty:null,itemId:null,quantity:0,subject:'trainer'}]})}>+ {t}</button>)}</div>
+ </FieldGroup>
  <p className="text-sm font-bold">Stato iniziale</p>{stateFields(initial,setInitial)}
  {instance&&<><p className="text-sm font-bold">Stato attuale</p>{stateFields(state,setState)}</>}
  <div className="flex flex-wrap gap-2"><button className={silphCompactAction} disabled={!config.name.trim()} onClick={()=>void submit()}>Salva</button>
@@ -50,5 +64,6 @@ export function MasterEntities({client,readOnly}:{client:BoundCampaignClient;rea
  {record&&<button className={silphSecondary} onClick={()=>{if(window.confirm('Eliminare il record?'))void write({action:mode==='model'?'model_delete':'instance_delete',id:Number(record.id),expectedRevision:Number(record.revision)});}}>Elimina</button>}</div>
  {instance?.category==='door'&&instance.poi_id!=null&&<FieldGroup title="Varco controllato"><select className={field} value={linkId??''} onChange={e=>setLinkId(e.target.value?Number(e.target.value):null)}><option value="">Seleziona varco</option>{data.links.filter(l=>[Number(l.from_location_id),Number(l.to_location_id)].includes(Number(instance.location_id))).map(l=><option key={l.id} value={l.id}>{l.name}{Number(l.controller_poi_id)===Number(instance.poi_id)?' · collegato':''}</option>)}</select><button className={silphCompactAction} disabled={linkId===null} onClick={()=>void write({action:'door_link',id:Number(instance.id),expectedRevision:Number(instance.revision),linkId,attach:Number(data.links.find(l=>Number(l.id)===linkId)?.controller_poi_id)!==Number(instance.poi_id)})}>Collega / scollega</button></FieldGroup>}
  </fieldset></FieldGroup>{error&&<p role="alert">{error}</p>}
+ <EntityOperationQueue client={client} readOnly={readOnly} instances={data.instances} dimensions={data.dimensions} onChanged={load}/>
  </div>;
 }

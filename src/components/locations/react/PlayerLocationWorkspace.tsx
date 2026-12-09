@@ -41,6 +41,14 @@ export function PlayerLocationWorkspace({client}:{client:BoundCampaignClient}){
  };
  const allowed=!!scene?.current&&!stale&&!busy&&!refreshing&&!retry&&!scene.suspended&&scene.movementMode!=='locked';
  const lootAllowed=!!scene?.current&&!stale&&!busy&&!refreshing&&!retry&&!scene.suspended;
+ const [entityRequest,setEntityRequest]=useState<{entityId:number;type:string;requestKey:string;inventoryId?:number;pokemonId?:number}|null>(null);
+ const [entityNotice,setEntityNotice]=useState('');
+ const interact=async(e:{entityId:number;type:string;requestKey:string;inventoryId?:number;pokemonId?:number})=>{
+   if(working.current||!lootAllowed)return;working.current=true;setBusy(true);setEntityRequest(e);setEntityNotice('');
+   try{const r=await client.scoped<{operation:{status:string;result?:{successes:number;outcome:string}}}>('/api/entities/operations','POST',{action:'start',...e});setEntityRequest(null);setEntityNotice('Tentativo '+r.operation.status+(r.operation.result?' · '+r.operation.result.successes+' successi':'')+' · decisione del Master');}
+   catch(e){setEntityNotice(String(e));if(e instanceof CampaignSessionError&&e.status>=400&&e.status<500)setEntityRequest(null);}
+   finally{await load();working.current=false;setBusy(false);}
+ };
  const selected=goto&&goto.version===scene?.version?goto:null;
  const target=(p:Point)=>{if(!allowed||!scene?.map||!scene.current)return;
    if(goto&&!selected)return;
@@ -52,6 +60,7 @@ export function PlayerLocationWorkspace({client}:{client:BoundCampaignClient}){
  return <section className="silph-container space-y-3" aria-label="Luoghi giocatore">
    <div className="flex items-center justify-between gap-2"><h3 className="silph-titolo-container">Luoghi · {scene?.location?.name??'Posizione non disponibile'}</h3><button className={silphSecondary} disabled={busy} onClick={()=>void refresh()}>Aggiorna</button></div>
    {error&&<p role="alert" className="text-xs text-amber-200">{error}</p>}{actionError&&<p role="alert" className="text-xs text-amber-200">{actionError}</p>}{notice&&<p role="status" className="text-xs text-cyan-200">{notice}</p>}
+   {entityNotice&&<p role="status" className="text-xs">{entityNotice}</p>}{entityRequest&&<button className={silphSecondary} disabled={!lootAllowed} onClick={()=>void interact(entityRequest)}>Ripeti la stessa interazione</button>}
    {stale&&<p className="text-xs text-amber-200">Dati non aggiornati · azioni sospese.</p>}
    {retry&&<div className="text-xs space-y-2"><p>Esito non confermato. Ripeti la stessa richiesta senza generarne una nuova.</p><button className={silphAction} disabled={busy||stale||refreshing} onClick={()=>void send(retry)}>Ripeti richiesta</button></div>}
    {scene&&<>
@@ -60,7 +69,7 @@ export function PlayerLocationWorkspace({client}:{client:BoundCampaignClient}){
      {goto&&<div className="flex flex-wrap gap-2 items-center text-xs"><span>{selected?'Seleziona un punto per il Pokémon, non per il PG.':'Scena aggiornata: scegli nuovamente il Pokémon.'}</span><button className={silphSecondary} onClick={()=>setGoto(null)}>Annulla «Vai lì»</button></div>}
      <CurrentImage client={client} scene={scene} busy={!allowed||!!goto&&!selected} onPoint={target}/>
      <div className="grid gap-3 md:grid-cols-2">
-       <div className="space-y-2"><h4 className="text-sm font-bold">Presenze e punti di interesse</h4>{scene.presences.map(p=><p key={p.publicKey} className="text-xs">{p.label}</p>)}{scene.pois.map(p=><div key={p.id} className="rounded border border-slate-800 p-2 text-xs"><p className="font-bold">{p.name}{p.stateLabel?' · '+p.stateLabel:''}</p>{p.description&&<p className="whitespace-pre-wrap">{p.description}</p>}</div>)}
+       <div className="space-y-2"><h4 className="text-sm font-bold">Presenze e punti di interesse</h4>{scene.presences.map(p=><p key={p.publicKey} className="text-xs">{p.label}</p>)}{scene.pois.map(p=><div key={p.id} className="rounded border border-slate-800 p-2 text-xs"><p className="font-bold">{p.name}{p.stateLabel?' · '+p.stateLabel:''}</p>{p.description&&<p className="whitespace-pre-wrap">{p.description}</p>}{p.entity?.interactions?.filter(a=>a.quantity===0).map(a=><button key={a.type} className={silphAction} disabled={!lootAllowed||!!entityRequest} onClick={()=>void interact({entityId:p.entity!.id,type:a.type,requestKey:crypto.randomUUID()})}>{a.type} · {a.label}</button>)}</div>)}
         <h4 className="text-sm font-bold">Accessi</h4>{scene.links.map(l=><div key={l.id} className="flex flex-wrap justify-between gap-1 items-center text-xs"><span>{l.name} · {l.accessState==='blocked'?'Bloccato':'Disponibile'}</span><button className={silphAction} disabled={!allowed||l.accessState!=='available'} onClick={()=>{if(scene.current)void send({requestKey:crypto.randomUUID(),type:'transfer',linkId:l.id,expectedPositionRevision:scene.current.positionRevision});}}>Attraversa</button></div>)}
         <h4 className="text-sm font-bold">Oggetti</h4>{(scene.loot??[]).map(l=><div key={l.id} className="flex flex-wrap justify-between items-center gap-1 text-xs"><span>{l.name} × {l.quantity}</span><button className={silphAction} disabled={!lootAllowed} onClick={()=>{if(scene.current)void send({requestKey:crypto.randomUUID(),type:'collect_loot',lootId:l.id,expectedPositionRevision:scene.current.positionRevision});}}>Richiedi raccolta</button></div>)}<p className="text-[10px] text-slate-400">La raccolta richiede sempre l'approvazione Master.</p>
        </div>

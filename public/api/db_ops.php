@@ -1005,7 +1005,11 @@ function pokelar_inventory_reserved(PDO $pdo, int $inventoryId, int $exceptPokem
         ON i.id=p.held_inventory_id AND i.trainer_id=p.trainer_id WHERE i.id=? AND p.id<>?' .
         ($scope!==null?' AND p.campaign_id=? AND EXISTS(SELECT 1 FROM trainers t WHERE t.id=i.trainer_id AND t.campaign_id=p.campaign_id)':''));
     $query->execute([$inventoryId,$exceptPokemon,...($scope!==null?[$scope]:[])]);
-    return (int)$query->fetchColumn();
+    $reserved=(int)$query->fetchColumn();
+    if($scope!==null&&pokelar_table_exists($pdo,'entity_operations')){
+        $q=$pdo->prepare("SELECT COALESCE(SUM(o.reserved_quantity),0) FROM entity_operations o JOIN trainer_inventory i ON i.id=o.inventory_id AND i.trainer_id=o.trainer_id WHERE o.campaign_id=? AND o.inventory_id=? AND o.status='pending'");$q->execute([$scope,$inventoryId]);$reserved+=(int)$q->fetchColumn();
+    }
+    return $reserved;
 }
 
 function pokelar_inventory_require_free(PDO $pdo, array $item, int $quantity = 1,?string $scope=null): void
