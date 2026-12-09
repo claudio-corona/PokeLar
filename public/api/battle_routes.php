@@ -1982,8 +1982,27 @@ function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $p
         $lineupKind=in_array($kind,['deploy','withdraw','switch'],true);
         // Preview lifecycle v2 accepts only actions already covered by its
         // resolution contract, so it cannot enqueue an unresolvable request.
-        if(($state['_camLifecycle']??null)===2&&!in_array($kind,['move','evade','clash','specialClash','noDefense'],true))
-            pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+        if(($state['_camLifecycle']??null)===2){
+            if($lineupKind){
+                // Only previously validated roster members may enter this
+                // lifecycle contract. Never enqueue an unsupported reserve.
+                if(!empty($state['pending']))throw new DomainException('Risolvi prima le azioni in attesa.',409);
+                if($kind!=='withdraw'){
+                    $enter=$kind==='deploy'?($body['pokemonId']??null):($body['deployPokemonId']??null);
+                    if($kind==='switch'&&$enter===null&&is_array($body['targets']??null)&&count($body['targets'])===1&&is_string($body['targets'][0]))
+                        $enter=$state['participants'][$body['targets'][0]]['pokemonId']??null;
+                    if(!is_int($enter)||$enter<1)throw new DomainException('Seleziona un Pokémon.',400);
+                    $candidate=null;
+                    foreach($state['participants'] as $m)if(($m['pokemonId']??null)===$enter){$candidate=$m;break;}
+                    if(!$candidate||!empty($candidate['active'])||(!$master&&($candidate['trainerId']??null)!==(int)($actor['trainer_id']??0)))
+                        throw new DomainException('Pokémon non disponibile nello schieramento.',409);
+                }
+            }else{
+                if(!in_array($kind,['move','evade','clash','specialClash','noDefense'],true))pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+                foreach($state['pending']??[] as $p)if(in_array($p['kind']??null,['deploy','withdraw','switch'],true))
+                    throw new DomainException('Risolvi prima la formazione in attesa.',409);
+            }
+        }
         if(!$lineupKind&&!in_array($kind,['move','evade','clash','specialClash','noDefense','pass','recharge'],true))pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
         $allowed=['action','requestId','expectedRevision','kind','key'];
         $allowed=$lineupKind?($kind==='deploy'?[...$allowed,'pokemonId']:[...$allowed,'recallKey','deployPokemonId','targets']):

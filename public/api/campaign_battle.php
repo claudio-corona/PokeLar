@@ -99,7 +99,7 @@ function pokelar_cam_battle_pokemon_state_guard(PDO $pdo,array $row,string $scop
     $scalar=['round','activeKey','allowNormal','location','description','notes','outcome','registerDex','official','sceneBattleId','sceneEnded','turnSequence','_camLifecycle','locationOriginId','airLock','terrainSuppressed'];
     $memberMaps=['will','conditions','combatEffects','statEffects','healing','lastMove','flinchRound','obedience'];
     $idMaps=['firstPokemonRound','closeout'];
-    $safeArrays=['participants','environment','moduleRules','locationContext','abilitySelections','pending','closeoutFaints',...$memberMaps,...$idMaps];
+    $safeArrays=['participants','environment','moduleRules','locationContext','abilitySelections','pending','closeoutFaints','lineupChanges',...$memberMaps,...$idMaps];
     $emptyTree=function($v)use(&$emptyTree):bool{if(is_array($v)){foreach($v as $x)if(!$emptyTree($x))return false;return true;}return $v===null;};
     foreach($state as $k=>$v){
         if(in_array($k,$scalar,true)){if($v!==null&&!is_scalar($v))pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');continue;}
@@ -130,7 +130,32 @@ function pokelar_cam_battle_pokemon_state_guard(PDO $pdo,array $row,string $scop
             (isset($v['spentLast'])&&!is_bool($v['spentLast']))||
             !in_array($v['roundMode']??null,[null,'pain','reroll','fate'],true))
             pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
+    foreach($state['lineupChanges']??[] as $owner=>$changes)
+        if(!isset($owners[$owner])||!is_int($changes)||$changes<0) pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
     foreach($state['pending']??[] as $id=>$p){
+        if(in_array($p['kind']??null,['deploy','withdraw','switch'],true)){
+            if(!is_string($id)||($p['id']??null)!==$id||count($state['pending'])!==1||
+                array_diff(array_keys($p),['id','key','trainerId','kind','label','note','targets','recallKey','deployPokemonId','lineupOperations','actionCharges','actionKey'])||
+                ($p['targets']??null)!==[]||($p['actionKey']??null)!==($p['key']??null)||
+                ($p['lineupOperations']??null)!==($p['kind']==='switch'?2:1)||!is_array($p['actionCharges']??null))
+                pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
+            $m=$state['participants'][$p['key']??'']??[];
+            if(($m['kind']??null)!=='trainer'||empty($m['active'])||!is_int($p['trainerId']??null)||$m['trainerId']!==$p['trainerId'])
+                pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
+            if($p['kind']!=='deploy'){
+                $old=$state['participants'][$p['recallKey']??'']??[];
+                if(empty($old['pokemonId'])||empty($old['active'])||$old['trainerId']!==$m['trainerId']||$old['team']!==$m['team'])
+                    pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
+            }
+            if($p['kind']!=='withdraw'){
+                $candidate=$state['participants'][$ids[$p['deployPokemonId']??0]??'']??[];
+                if(empty($candidate['pokemonId'])||!empty($candidate['active'])||$candidate['trainerId']!==$m['trainerId']||$candidate['team']!==$m['team'])
+                    pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
+            }elseif(!empty($p['deployPokemonId']))pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
+            if(pokelar_battle_deploy_quote($state,$m,false,$p['lineupOperations'])!==$p['actionCharges'])
+                pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
+            continue;
+        }
         if(!is_string($id)||!is_array($p)||($p['id']??null)!==$id||!in_array($p['kind']??null,['move','evade','clash','specialClash'],true)||
             !is_string($p['key']??null)||!isset($state['participants'][$p['key']])||
             (int)($state['participants'][$p['key']]['trainerId']??0)!==($p['trainerId']??null)||
