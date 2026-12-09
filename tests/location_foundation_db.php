@@ -653,6 +653,32 @@ try{
         $pdo->query("SELECT held_item_id FROM trainer_pokemon WHERE id=97013")->fetchColumn()===null,'scoped equipped consumption clears holder and decrements stock');
     $denyCandidate(function()use($pdo,&$heldState,$receiver,$card,$item){pokelar_battle_consume_equipped_berry($pdo,$heldState,$receiver,$card,$item,null,true,'master');});
     echo "PASS R03 scoped held displacement, recovery, consumption and replay\n";
+    // Actual scoped berry use, first HP recovery and then an automatic
+    // condition-triggered berry. The card must be reloaded after consumption.
+    $pdo->exec("UPDATE trainer_pokemon SET hp_current=1,status_condition='Sano',hp_max=6 WHERE id=97013");
+    $pdo->exec("INSERT INTO items(id,slug,name,category,is_custom,campaign_id,scope_kind,scope_namespace) VALUES (97014,'r03-berry-hp','Baccacedro','Food',1,'master','campaign','C:master'),(97015,'r03-berry-status','Baccaliegia','Food',1,'master','campaign','C:master')");
+    pokelar_append_inventory($pdo,97004,['item_id'=>97014,'item_name'=>'Baccacedro'],1,'BORSA',null,'master');
+    $berryStock=(int)$pdo->lastInsertId();
+    $pdo->exec("UPDATE trainer_pokemon SET held_item_id=97014,held_item_name='Baccacedro',held_inventory_id=$berryStock WHERE id=97013");
+    unset($heldState['heldOverrides']);
+    $card=pokelar_battle_card($pdo,$heldState,97013,'master');
+    $expected=min(3,$card['hpMax']-$card['hpCurrent']);
+    loc_check($expected>0,'berry HP fixture');
+    $used=pokelar_battle_use_held_berry($pdo,$heldState,$receiver,$card,null,'master');
+    loc_check($used['healing']===$expected&&(int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$berryStock")->fetchColumn()===0,'scoped berry heals and consumes exactly one');
+    pokelar_append_inventory($pdo,97004,['item_id'=>97015,'item_name'=>'Baccaliegia'],1,'BORSA',null,'master');
+    $statusStock=(int)$pdo->lastInsertId();
+    $pdo->exec("UPDATE trainer_pokemon SET status_condition='Paralisi',held_item_id=97015,held_item_name='Baccaliegia',held_inventory_id=$statusStock WHERE id=97013");
+    unset($heldState['heldOverrides']);
+    $heldState['conditions']['receiver']['paralysis']=['elapsed'=>0,'appliedRound'=>1];
+    pokelar_item_auto_berry($pdo,$heldState,$receiver,true,'master');
+    loc_check(pokelar_battle_card($pdo,$heldState,97013,'master')['statusCondition']==='Sano'&&
+        !isset($heldState['conditions']['receiver']['paralysis'])&&
+        (int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$statusStock")->fetchColumn()===0,'scoped automatic condition berry');
+    pokelar_item_auto_berry($pdo,$heldState,$receiver,true,'master');
+    loc_check((int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$statusStock")->fetchColumn()===0,'automatic berry not replayed');
+    echo "PASS R03 scoped berry healing, condition trigger and exact consumption\n";
+
 
 
 

@@ -47,9 +47,9 @@ function pokelar_battle_held_hit(PDO $pdo,array &$state, array $source, array $v
     return ($magician ? 'Prestigiatore' : 'Arraffalesto') . ' · ' . $item['heldItemName'];
 }
 
-function pokelar_battle_held_berry_blocked(PDO $pdo, array $state, array $participant): bool
+function pokelar_battle_held_berry_blocked(PDO $pdo, array $state, array $participant,?string $scope=null): bool
 {
-    foreach (pokelar_battle_roster_abilities($pdo,$state,$state['participants']) as $key=>$slugs) {
+    foreach (pokelar_battle_roster_abilities($pdo,$state,$state['participants'],$scope) as $key=>$slugs) {
         if ($state['participants'][$key]['team'] !== $participant['team'] && array_intersect(['unnerve','agitazione'],$slugs)) {
             return true;
         }
@@ -99,17 +99,31 @@ function pokelar_battle_held_equipment(PDO $pdo,array $state,array $member,array
         'blocked'=>$equipment && $restricted,'extraBerries'=>$extra];
 }
 
-function pokelar_battle_use_held_berry(PDO $pdo, array &$state, array $participant, array $pokemon, ?int $extraBerry = null): array
+function pokelar_battle_use_held_berry(PDO $pdo, array &$state, array $participant, array $pokemon, ?int $extraBerry = null,?string $scope=null): array
 {
     $item = $extraBerry === null ? pokelar_battle_held_item($pokemon) :
         ($state['combatEffects'][$participant['key']]['gluttonyBerries'][$extraBerry] ?? null);
     if ($extraBerry !== null && !pokelar_battle_has_ability($pokemon,'gluttony','voracita')) {
         throw new DomainException('Voracità non è attiva.');
     }
+    if($scope!==null){
+        if($extraBerry!==null||!$item)throw new DomainException('Bacca non disponibile.',409);
+        $pokemon=pokelar_battle_scoped_held_card($pdo,$state,$participant,$item,$scope);
+        $id=$pokemon['dbId'];
+        // This path supports the current physical berry, not a pending
+        // transfer, special form or delayed berry replay.
+        if($item['originalHolder']!==$id||!empty($state['heldOverrides'][$id])||
+            !empty($state['battleForms'][$id])||!empty($state['transformations'][$id])||
+            isset($pokemon['iceFaceHp'])||!empty($pokemon['battleProfile']['battlePersistentForm'])||
+            !empty($state['combatEffects'][$participant['key']]['commanderTarget']))
+            pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+        if($pokemon['hpCurrent']<=0||pokelar_battle_item_restricted($state,$participant))
+            throw new DomainException('Bacca non utilizzabile.',409);
+    }
     $name = $item['heldItemName'] ?? null;
     $rule = pokelar_battle_berry_rule($name);
     if (!$rule) throw new DomainException('Il Pokémon non tiene una Bacca con un effetto registrato.');
-    if (pokelar_battle_held_berry_blocked($pdo,$state,$participant)) {
+    if (pokelar_battle_held_berry_blocked($pdo,$state,$participant,$scope)) {
         throw new DomainException('Agitazione impedisce di consumare la Bacca tenuta.');
     }
     if (pokelar_battle_has_ability($pokemon,'klutz','impaccio')) throw new DomainException('Impaccio impedisce l’uso della Bacca tenuta.');
@@ -124,8 +138,8 @@ function pokelar_battle_use_held_berry(PDO $pdo, array &$state, array $participa
         $healing = $ripening;
         unset($state['combatEffects'][$key]['ripenHealing']);
     }
-    pokelar_battle_consume_equipped_berry($pdo,$state,$participant,$pokemon,$item,$extraBerry);
-    return pokelar_battle_eat_berry($pdo,$state,$participant,$pokemon,$name,$rule,$healing,$originalHealing);
+    pokelar_battle_consume_equipped_berry($pdo,$state,$participant,$pokemon,$item,$extraBerry,true,$scope);
+    return pokelar_battle_eat_berry($pdo,$state,$participant,$pokemon,$name,$rule,$healing,$originalHealing,true,true,$scope);
 }
 
 // Internal guard: a scoped held mutation must refer to the current
@@ -218,33 +232,47 @@ function pokelar_battle_berry_move_abilities(PDO $pdo, array &$state, array $sou
 }
 
 function pokelar_battle_eat_berry(PDO $pdo, array &$state, array $participant, array $pokemon, string $name, array $rule,
-    int $healing, int $originalHealing, bool $record = true, bool $consumed = true): array
+    int $healing, int $originalHealing, bool $record = true, bool $consumed = true,?string $scope=null): array
 {
+    $consumedCatalog=$pokemon['heldItemId']??null;
+    if($scope!==null){
+        if(!$consumed||!$record||($state['participants'][$participant['key']]??null)!==$participant||
+            empty($participant['active'])||$pokemon['dbId']!==($participant['pokemonId']??null))
+            pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+        $pokemon=pokelar_battle_scoped_condition_card($pdo,$state,$participant['key'],$scope);
+    }
     if ($record) pokelar_battle_item_event($state,$participant,$participant,$name,'eaten',1,$consumed ? ['berryRule'=>$rule] : []);
     $state['usedBerries'][pokelar_slug($name)] = compact('name','rule');
     if ($record && pokelar_battle_has_ability($pokemon,'cud-chew','ruminante')) {
         $state['combatEffects'][$participant['key']]['cudChew'][] = compact('name','rule','healing');
     }
     if ($originalHealing === 0 && pokelar_battle_has_ability($pokemon,'cheek-pouch','guancegonfie')) $healing += 2;
-    $applied = pokelar_battle_apply_berry($pdo,$state,$participant,$pokemon,$rule,$healing,$name);
+    $applied = pokelar_battle_apply_berry($pdo,$state,$participant,$pokemon,$rule,$healing,$name,$scope);
     if ($consumed && pokelar_col_exists($pdo,'items','use_profile_json')) {
-        $query = $pdo->prepare('SELECT use_profile_json FROM items WHERE name=? OR slug=? ORDER BY name=? DESC,id LIMIT 1');
-        $query->execute([$name,pokelar_slug($name),$name]);
+        if($scope!==null){
+            // Exact consumed catalog ID only; a same-name custom item in
+            // another campaign must never affect hunger.
+            $query=$pdo->prepare('SELECT use_profile_json FROM items i WHERE id=? AND '.pokelar_item_scope_sql('i','?'));
+            $query->execute([$consumedCatalog,$scope]);
+        }else{
+            $query = $pdo->prepare('SELECT use_profile_json FROM items WHERE name=? OR slug=? ORDER BY name=? DESC,id LIMIT 1');
+            $query->execute([$name,pokelar_slug($name),$name]);
+        }
         $profile = pokelar_json_decode_array($query->fetchColumn() ?: null);
         foreach ($profile['effects'] ?? [] as $effect) {
             if (($effect['type'] ?? null)!=='hunger' || !empty($effect['delayHours']) || !is_int($effect['amount'] ?? null)) continue;
-            $pdo->prepare('UPDATE trainer_pokemon SET hunger_percent=GREATEST(0,LEAST(100,CAST(hunger_percent AS SIGNED)+?)) WHERE id=?')
-                ->execute([$effect['amount'],$pokemon['dbId']]);
+            $pdo->prepare('UPDATE trainer_pokemon SET hunger_percent=GREATEST(0,LEAST(100,CAST(hunger_percent AS SIGNED)+?)) WHERE id=?'.($scope!==null?' AND campaign_id=?':''))
+                ->execute([$effect['amount'],$pokemon['dbId'],...($scope!==null?[$scope]:[])]);
         }
     }
     return ['usedItem'=>$name,'applied'=>$applied,'healing'=>$applied['delta'] ?? 0];
 }
 
-function pokelar_battle_apply_berry(PDO $pdo, array &$state, array $participant, array $pokemon, array $rule, int $healing,string $name=''): array
+function pokelar_battle_apply_berry(PDO $pdo, array &$state, array $participant, array $pokemon, array $rule, int $healing,string $name='',?string $scope=null): array
 {
     foreach ($rule['conditions'] ?? [] as $condition) {
-        pokelar_battle_remove_condition($pdo,$state,$participant,$pokemon,$condition);
-        $pokemon = pokelar_battle_card($pdo,$state,$pokemon['dbId']);
+        pokelar_battle_remove_condition($pdo,$state,$participant,$pokemon,$condition,$scope);
+        $pokemon = pokelar_battle_card($pdo,$state,$pokemon['dbId'],$scope);
     }
     $missing = max(0,$pokemon['hpMax']-$pokemon['hpCurrent']);
     $lethal=min($missing,$state['combatEffects'][$participant['key']]['lethalHp'] ?? 0);
@@ -252,7 +280,7 @@ function pokelar_battle_apply_berry(PDO $pdo, array &$state, array $participant,
     if (!$healing) return [];
     $key = $participant['key'];
     $amount = min($missing,$healing,max(0,3-($state['healing'][$key] ?? 0)));
-    $applied = pokelar_battle_apply_hp($pdo,$pokemon['dbId'],$amount,$state);
+    $applied = pokelar_battle_apply_hp($pdo,$pokemon['dbId'],$amount,$state,true,false,false,0,null,$scope);
     $state['healing'][$key] = ($state['healing'][$key] ?? 0) + $applied['delta'];
     return $applied;
 }

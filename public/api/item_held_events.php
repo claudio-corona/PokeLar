@@ -254,15 +254,15 @@ function pokelar_item_leftovers(PDO $pdo,array &$state,array $member,array &$car
     return $member['name'].' · Avanzi · cura '.$actual.' · totale '.$used.'/'.$e['lifetimeHealedLimit'];
 }
 
-function pokelar_item_auto_berry(PDO $pdo,array &$state,array $member,bool $condition=false): void
+function pokelar_item_auto_berry(PDO $pdo,array &$state,array $member,bool $condition=false,?string $scope=null): void
 {
     if (pokelar_battle_item_restricted($state,$member)) return;
-    $card=pokelar_battle_card($pdo,$state,$member['pokemonId']);
-    if (!$card || $card['hpCurrent']<=0 || pokelar_battle_held_berry_blocked($pdo,$state,$member) || !pokelar_battle_held_effects_allowed($pdo,$card)) return;
+    $card=pokelar_battle_card($pdo,$state,$member['pokemonId'],$scope);
+    if (!$card || $card['hpCurrent']<=0 || pokelar_battle_held_berry_blocked($pdo,$state,$member,$scope) || !pokelar_battle_held_effects_allowed($pdo,$card,$scope)) return;
     $rule=pokelar_battle_berry_rule($card['heldItemName']);
     if (!$rule) return;
     if (!empty($rule['hp'])) {
-        if ($condition || $card['hpCurrent']>=intdiv($card['hpMax'],2) || pokelar_battle_hp_room($pdo,$state,$member,$card)<=0) return;
+        if ($condition || $card['hpCurrent']>=intdiv($card['hpMax'],2) || pokelar_battle_hp_room($pdo,$state,$member,$card,$scope)<=0) return;
         if (min(3-($state['healing'][$member['key']] ?? 0),$card['hpMax']-$card['hpCurrent']-($state['combatEffects'][$member['key']]['lethalHp'] ?? 0)+(pokelar_slug($card['heldItemName'])==='baccacedro' ? min(1,$state['combatEffects'][$member['key']]['lethalHp'] ?? 0) : 0))<=0) return;
     } else {
         if (!$condition) return;
@@ -270,7 +270,7 @@ function pokelar_item_auto_berry(PDO $pdo,array &$state,array $member,bool $cond
         if (!array_intersect($statuses,$rule['conditions'] ?? [])) return;
     }
     if (pokelar_battle_has_ability($card,'ripen','maturazione') && !isset($state['combatEffects'][$member['key']]['ripenHealing']) && !empty($rule['hp'])) return; // Existing guided Maturazione choice.
-    pokelar_battle_use_held_berry($pdo,$state,$member,$card);
+    pokelar_battle_use_held_berry($pdo,$state,$member,$card,null,$scope);
 }
 
 function pokelar_item_queue_switch(PDO $pdo,array &$state,array $holder,array $card,array $effect,?array $origin=null): ?string
