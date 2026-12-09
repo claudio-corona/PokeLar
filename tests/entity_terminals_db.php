@@ -88,6 +88,8 @@ try{
     check_terminal($row['status']==='pending'&&json_decode($row['result_json'],true)['outcome']==='success','minigame no automatic consequences');
     pokelar_entity_operation($pdo,$master,['action'=>'resolve','id'=>$pid,'decision'=>'approve'],true);
     echo "PASS R04.5 private sequence, hint, replay, memory rounds and explicit Master decision\n";
+    // Fresh schema deliberately omits seed_base; seed only fixture definitions inside rollback.
+    $pdo->exec("INSERT IGNORE INTO module_definitions(module_id,display_name,is_secret) VALUES ('CAMERA','CAMERA',0),('ROCKET','NERO',1),('SCAN','SCAN',0)");
     // Existing module definitions and equipped slots; no fixture bypass.
     $pdo->prepare("INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,level,equipped_slot) VALUES (?,'CAMERA',1,1,1) ON DUPLICATE KEY UPDATE is_unlocked=1,equipped_slot=1")->execute([$tid]);
     $dir=dirname($argv[1]).'/camera-fixture';if(!is_dir($dir.'/locations'))mkdir($dir.'/locations',0700,true);
