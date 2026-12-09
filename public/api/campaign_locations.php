@@ -100,24 +100,7 @@ function pokelar_cam_location_service(PDO $pdo,array $ctx,array $actor,string $m
         // a legacy master.trainer_id; no player can call this writer.
         if(array_diff(array_keys($body),['targetTrainerId'])||!is_int($body['targetTrainerId']??null))throw new DomainException('Indica il destinatario della raccolta.',400);
         $tid=pokelar_cam_location_id($body['targetTrainerId']);
-        $q=$pdo->prepare('SELECT id FROM trainers WHERE id=? AND campaign_id=? AND is_archived=0 FOR UPDATE');$q->execute([$tid,$scope]);
-        if(!$q->fetchColumn())pokelar_cam_deny(404,'TRAINER_NOT_AVAILABLE');
-        pokelar_lock_trainer_inventory($pdo,$tid,$scope);
-        $id=pokelar_cam_location_id($m[1]);$loot=pokelar_cam_loot_row($pdo,$scope,$id);
-        if(!empty($loot['is_collected']))throw new DomainException('Oggetto già raccolto.',409);
-        if($loot['item_id']!==null&&!pokelar_cam_item_access($pdo,$ctx,$loot['item_id'],false,true))pokelar_cam_deny(409,'ITEM_SCOPE_INVALID');
-        $qty=(int)$loot['quantity'];if($qty<1)throw new DomainException('Quantità loot non valida.',409);
-        $item=['item_id'=>$loot['item_id'],'item_name'=>$loot['item_name'],'category'=>'Oggetto Raccolto','description'=>'Raccolto sul campo'];
-        if($loot['item_id']!==null){
-            $q=$pdo->prepare('SELECT name,category,default_max_uses,healing_units FROM items WHERE id=?');$q->execute([$loot['item_id']]);$model=$q->fetch();
-            if(!$model)pokelar_cam_deny(409,'ITEM_SCOPE_INVALID');
-            $item['item_name']=$model['name'];$item['category']=$model['category'];
-            $item['max_uses']=$model['default_max_uses']??$model['healing_units']??null;
-        }
-        pokelar_append_inventory($pdo,$tid,$item,$qty,'BORSA');
-        $pdo->prepare('UPDATE location_loot SET is_collected=1,collected_by_trainer_id=?,collected_at=NOW() WHERE id=?')->execute([$tid,$id]);
-        $log('collect_loot','location_loot',$id,['trainerId'=>$tid,'quantity'=>$qty]);
-        return [200,['ok'=>true,'itemName'=>$item['item_name']]];
+        return [200,pokelar_cam_location_grant($pdo,$ctx,$actor,$tid,pokelar_cam_location_id($m[1]))];
     }
     if(preg_match('~^/admin/location-loot/([1-9][0-9]*)$~D',$route,$m)){
         $id=pokelar_cam_location_id($m[1]);$loot=pokelar_cam_loot_row($pdo,$scope,$id);
@@ -131,4 +114,28 @@ function pokelar_cam_location_service(PDO $pdo,array $ctx,array $actor,string $m
         $log('mark_loot','location_loot',$id);return [200,['ok'=>true]];
     }
     throw new LogicException('Unknown location route');
+}
+
+// Shared E18 inventory grant: legacy explicit Master grant or approved R03 receipt.
+function pokelar_cam_location_grant(PDO $pdo,array $ctx,array $actor,int $tid,int $id):array{
+    if(!$pdo->inTransaction()||$ctx['role']!=='master')throw new LogicException('Master location grant required');
+    $scope=$ctx['campaignId'];
+        $q=$pdo->prepare('SELECT id FROM trainers WHERE id=? AND campaign_id=? AND is_archived=0 FOR UPDATE');$q->execute([$tid,$scope]);
+        if(!$q->fetchColumn())pokelar_cam_deny(404,'TRAINER_NOT_AVAILABLE');
+        pokelar_lock_trainer_inventory($pdo,$tid,$scope);
+        $loot=pokelar_cam_loot_row($pdo,$scope,$id);
+        if(!empty($loot['is_collected']))throw new DomainException('Oggetto già raccolto.',409);
+        if($loot['item_id']!==null&&!pokelar_cam_item_access($pdo,$ctx,$loot['item_id'],false,true))pokelar_cam_deny(409,'ITEM_SCOPE_INVALID');
+        $qty=(int)$loot['quantity'];if($qty<1)throw new DomainException('Quantità loot non valida.',409);
+        $item=['item_id'=>$loot['item_id'],'item_name'=>$loot['item_name'],'category'=>'Oggetto Raccolto','description'=>'Raccolto sul campo'];
+        if($loot['item_id']!==null){
+            $q=$pdo->prepare('SELECT name,category,default_max_uses,healing_units FROM items WHERE id=?');$q->execute([$loot['item_id']]);$model=$q->fetch();
+            if(!$model)pokelar_cam_deny(409,'ITEM_SCOPE_INVALID');
+            $item['item_name']=$model['name'];$item['category']=$model['category'];
+            $item['max_uses']=$model['default_max_uses']??$model['healing_units']??null;
+        }
+        pokelar_append_inventory($pdo,$tid,$item,$qty,'BORSA');
+        $pdo->prepare('UPDATE location_loot SET is_collected=1,collected_by_trainer_id=?,collected_at=NOW() WHERE id=?')->execute([$tid,$id]);
+        pokelar_log_operation($pdo,$actor,'collect_loot','location_loot',(string)$id,['trainerId'=>$tid,'quantity'=>$qty],true,$scope);
+        return ['ok'=>true,'itemName'=>$item['item_name']];
 }

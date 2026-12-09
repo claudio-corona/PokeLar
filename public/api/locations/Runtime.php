@@ -5,10 +5,13 @@ require_once __DIR__.'/archive.php';
 require_once __DIR__.'/DiscoveryRules.php';
 require_once __DIR__.'/SceneProjection.php';
 require_once __DIR__.'/MapRedaction.php';
+require_once __DIR__.'/ActionInput.php';
+require_once __DIR__.'/../campaign_locations.php';
 
 /** One CAM root transaction for all scene state. No direct player writes here. */
 final class Runtime {
     private string $scope;
+    private ?int $applyingRequest=null;
     private const ACL=['location'=>['locations','location_id','is_secret'],'area'=>['location_map_areas','area_id','default_visible'],'map'=>['location_maps','map_id','default_visible'],'poi'=>['location_pois','poi_id','default_visible'],'link'=>['location_links','link_id','default_visible'],'position'=>['location_positions','position_id','default_visibility']];
     public function __construct(private \PDO $pdo,private array $ctx){
         if(!$pdo->inTransaction()||!is_string($ctx['campaignId']??null))throw new \LogicException('CAM transaction required');
@@ -86,7 +89,8 @@ final class Runtime {
         if($old){
             if($this->position($old)===$p&&$old['pokemon_mode']===$mode)return;
             $this->exec('UPDATE location_positions SET location_id=?,map_id=?,x=?,y=?,pokemon_mode=?,revision=revision+1 WHERE campaign_id=? AND id=?',[...$args,$this->scope,$old['id']]);
-            $this->exec("UPDATE location_action_requests SET status='cancelled',resolved_at=CURRENT_TIMESTAMP(6) WHERE campaign_id=? AND subject_position_id=? AND status='pending'",[$this->scope,$old['id']]);
+            // Owner movement also invalidates pending orders to a Pokémon left behind.
+            $this->exec("UPDATE location_action_requests SET status='cancelled',resolved_at=CURRENT_TIMESTAMP(6) WHERE campaign_id=? AND status='pending' AND (subject_position_id=?".($kind==='trainer'?" OR requester_trainer_id=?":"").")".($this->applyingRequest!==null?" AND id<>?":""),[$this->scope,$old['id'],...($kind==='trainer'?[$id]:[]),...($this->applyingRequest!==null?[$this->applyingRequest]:[])]);
         }else{
             $col=$kind==='trainer'?'trainer_id':'pokemon_id';
             $this->exec("INSERT INTO location_positions(campaign_id,public_key,$col,location_id,map_id,x,y,pokemon_mode) VALUES(?,?,?,?,?,?,?,?)",[$this->scope,$this->uuid(),$id,...$args]);
@@ -178,14 +182,15 @@ final class Runtime {
     public function master():array{
         if(($this->ctx['role']??null)!=='master')throw new ApiProblem(403,'MASTER_REQUIRED');
         $r=$this->one('SELECT * FROM location_runtime WHERE campaign_id=?',[$this->scope]);
-        return ['ok'=>true,'revision'=>(int)$r['revision'],'mode'=>$r['default_movement_mode'],'locations'=>$this->all('locations'),'maps'=>$this->all('location_maps'),'areas'=>$this->all('location_map_areas'),'pois'=>$this->all('location_pois'),'links'=>$this->all('location_links'),'positions'=>$this->all('location_positions'),'visibility'=>$this->all('location_visibility'),'trainers'=>$this->rows('SELECT id,name,trainer_type FROM trainers WHERE campaign_id=? AND is_archived=0 ORDER BY name,id',[$this->scope]),'pokemon'=>$this->rows('SELECT p.id,p.name,p.trainer_id FROM trainer_pokemon p LEFT JOIN trainers t ON t.id=p.trainer_id AND t.campaign_id=p.campaign_id WHERE p.campaign_id=? AND p.is_reserve=0 AND (p.trainer_id IS NULL OR t.is_archived=0) ORDER BY p.name,p.id',[$this->scope])];
+        return ['ok'=>true,'revision'=>(int)$r['revision'],'mode'=>$r['default_movement_mode'],'locations'=>$this->all('locations'),'maps'=>$this->all('location_maps'),'areas'=>$this->all('location_map_areas'),'pois'=>$this->all('location_pois'),'links'=>$this->all('location_links'),'positions'=>$this->all('location_positions'),'visibility'=>$this->all('location_visibility'),'trainers'=>$this->rows('SELECT id,name,trainer_type FROM trainers WHERE campaign_id=? AND is_archived=0 ORDER BY name,id',[$this->scope]),'requests'=>$this->rows("SELECT id,requester_trainer_id,subject_position_id,action_type,command,target_location_id,target_map_id,target_x,target_y,link_id,loot_id,status FROM location_action_requests WHERE campaign_id=? AND status='pending' ORDER BY id",[$this->scope]),'pokemon'=>$this->rows('SELECT p.id,p.name,p.trainer_id FROM trainer_pokemon p LEFT JOIN trainers t ON t.id=p.trainer_id AND t.campaign_id=p.campaign_id WHERE p.campaign_id=? AND p.is_reserve=0 AND (p.trainer_id IS NULL OR t.is_archived=0) ORDER BY p.name,p.id',[$this->scope])];
     }
     /** Current context only. Never return an original asset URL or private rows. */
     public function projection(int $viewer):array{
         $this->pg($viewer);$own=$this->existing('trainer',$viewer);
         $runtime=$this->one('SELECT default_movement_mode FROM location_runtime WHERE campaign_id=?',[$this->scope]);
-        $out=['ok'=>true,'current'=>null,'movementMode'=>LocationRules::effectiveMode($runtime['default_movement_mode'],$own['movement_mode_override']??null),'location'=>null,'map'=>null,'presences'=>[],'pois'=>[],'links'=>[],'squad'=>[],'requests'=>[]];
-        foreach($this->rows('SELECT p.id,lp.pokemon_mode,lp.revision FROM trainer_pokemon p LEFT JOIN location_positions lp ON lp.pokemon_id=p.id AND lp.campaign_id=p.campaign_id WHERE p.campaign_id=? AND p.trainer_id=? AND p.is_reserve=0 ORDER BY p.id',[$this->scope,$viewer]) as $p)$out['squad'][]=['pokemonId'=>(int)$p['id'],'mode'=>$p['pokemon_mode'],'positionRevision'=>$p['revision']===null?null:(int)$p['revision']];
+        $out=['ok'=>true,'current'=>null,'movementMode'=>LocationRules::effectiveMode($runtime['default_movement_mode'],$own['movement_mode_override']??null),'location'=>null,'map'=>null,'presences'=>[],'pois'=>[],'links'=>[],'squad'=>[],'requests'=>[],'loot'=>[]];
+        $out['requests']=array_map(static fn($r)=>['id'=>(int)$r['id'],'type'=>$r['action_type'],'status'=>$r['status']],$this->rows('SELECT id,action_type,status FROM location_action_requests WHERE campaign_id=? AND requester_trainer_id=? ORDER BY id DESC LIMIT 100',[$this->scope,$viewer]));
+        foreach($this->rows('SELECT p.id,p.name,lp.pokemon_mode,lp.revision FROM trainer_pokemon p LEFT JOIN location_positions lp ON lp.pokemon_id=p.id AND lp.campaign_id=p.campaign_id WHERE p.campaign_id=? AND p.trainer_id=? AND p.is_reserve=0 ORDER BY p.id',[$this->scope,$viewer]) as $p)$out['squad'][]=['pokemonId'=>(int)$p['id'],'name'=>$p['name'],'mode'=>$p['pokemon_mode'],'positionRevision'=>$p['revision']===null?null:(int)$p['revision']];
         if(!$own||$own['location_id']===null)return ['dto'=>$out,'plan'=>null];
         $l=$this->row('locations',(int)$own['location_id']);
         if(!$this->flag('location',$l,$viewer))return ['dto'=>$out,'plan'=>null];
@@ -236,7 +241,7 @@ final class Runtime {
         }
         foreach($this->rows('SELECT * FROM location_pois WHERE campaign_id=? AND location_id=? AND (map_id IS NULL OR map_id <=> ?)',[$this->scope,$l['id'],$mapId]) as $p)if($this->flag('poi',$p,$viewer)){
             $x=$p['x']===null?null:(float)$p['x'];$y=$p['y']===null?null:(float)$p['y'];if($x!==null&&!$allowedPoint(['x'=>$x,'y'=>$y]))continue;
-            $out['pois'][]=['id'=>(int)$p['id'],'name'=>$p['name'],'x'=>$x,'y'=>$y,'actions'=>[]];
+            $out['pois'][]=['id'=>(int)$p['id'],'name'=>$p['name'],'description'=>$p['description'],'stateLabel'=>$p['state_label'],'x'=>$x,'y'=>$y,'actions'=>[]];
         }
         foreach($this->rows('SELECT * FROM location_links WHERE campaign_id=? AND (from_location_id=? OR (is_bidirectional=1 AND to_location_id=?))',[$this->scope,$l['id'],$l['id']]) as $p)if($this->flag('link',$p,$viewer)){
             $side=(int)$p['from_location_id']===(int)$l['id']?'from':'to';
@@ -244,6 +249,131 @@ final class Runtime {
             $x=$p[$side.'_x']===null?null:(float)$p[$side.'_x'];$y=$p[$side.'_y']===null?null:(float)$p[$side.'_y'];if($x!==null&&!$allowedPoint(['x'=>$x,'y'=>$y]))continue;
             $out['links'][]=['id'=>(int)$p['id'],'name'=>$p['name'],'accessState'=>$p['access_state'],'x'=>$x,'y'=>$y];
         }
+        // Loot without POI retains legacy room-level visibility; associated loot
+        // is visible only with its authorized POI, never via an item ID alone.
+        $visiblePoi=array_column($out['pois'],'id');
+        foreach($this->rows('SELECT id,item_name,quantity,poi_id FROM location_loot WHERE location_id=? AND is_collected=0 AND quantity>0 ORDER BY id',[$l['id']]) as $loot){
+            if($loot['poi_id']!==null&&!in_array((int)$loot['poi_id'],$visiblePoi,true))continue;
+            $out['loot'][]=['id'=>(int)$loot['id'],'name'=>$loot['item_name'],'quantity'=>(int)$loot['quantity'],'poiId'=>$loot['poi_id']===null?null:(int)$loot['poi_id']];
+        }
+        try{$this->battleGuard('trainer',$viewer);}catch(ApiProblem $e){if($e->problem!=='SUBJECT_IN_BATTLE')throw $e;$out['movementMode']='locked';$out['suspended']=true;}
         return ['dto'=>$out,'plan'=>$plan];
+    }
+    private function player():int{
+        if(($this->ctx['role']??null)!=='trainer'||!isset($this->ctx['trainerId']))throw new ApiProblem(403,'TRAINER_REQUIRED');
+        $viewer=(int)$this->ctx['trainerId'];$this->pg($viewer);return $viewer;
+    }
+    private function bump():void{$this->exec('UPDATE location_runtime SET revision=revision+1 WHERE campaign_id=?',[$this->scope]);}
+    private function requestRow(int $id):array{return $this->row('location_action_requests',$id);}
+    private function receipt(array $r):array{return ['ok'=>true,'status'=>$r['status'],'requestId'=>(int)$r['id']];}
+    private function availablePoint(array $plan,array $p):bool{
+        $visible=$plan['coverage']==='full';
+        foreach($plan['areas'] as $a)if(Geometry::contains($a['polygon'],$p)){if(!$a['visible'])return false;$visible=true;}return $visible;
+    }
+    private function targetPoint(int $viewer,array $owner,array $target):array{
+        $scene=$this->projection($viewer);
+        $map=$scene['dto']['map'];$plan=$scene['plan'];
+        if(!$map||!$plan||$map['id']!==$target['mapId']||!$this->availablePoint($plan,['x'=>$target['x'],'y'=>$target['y']]))throw new ApiProblem(403,'ACTION_DENIED');
+        // Until link/path integration is certified, clicks cannot cross physical
+        // room boundaries. A different room requires a link or Master placement.
+        return $this->checkedPosition(['locationId'=>(int)$owner['location_id'],...$target]);
+    }
+    /** Server-derived plan. No client-supplied actor, approval, room or item scope. */
+    private function evaluate(int $viewer,array $p,bool $approved):array{
+        $this->pg($viewer);$owner=$this->existing('trainer',$viewer);
+        if(!$owner||$owner['location_id']===null)throw new ApiProblem(403,'ACTION_DENIED');
+        $this->battleGuard('trainer',$viewer);
+        $scene=$this->projection($viewer)['dto'];$type=$p['type'];
+        if(!$scene['current'])throw new ApiProblem(403,'ACTION_DENIED');
+        $mode=$scene['movementMode'];$subject=$owner;$kind='trainer';$id=$viewer;$pm=null;$dest=null;$requires=false;$loot=null;
+        if($type!=='collect_loot'&&$mode==='locked')throw new ApiProblem(403,'ACTION_DENIED');
+        if($type==='move'){
+            $dest=$this->targetPoint($viewer,$owner,$p['target']);
+        }elseif($type==='transfer'){
+            if(!in_array($p['linkId'],array_column($scene['links'],'id'),true))throw new ApiProblem(403,'ACTION_DENIED');
+            $link=$this->row('location_links',$p['linkId']);
+            $side=(int)$link['from_location_id']===(int)$owner['location_id']?'from':'to';$other=$side==='from'?'to':'from';
+            if($link['access_state']!=='available'||$side==='to'&&!$link['is_bidirectional']||$link['controller_poi_id']!==null)throw new ApiProblem(409,'LINK_BLOCKED');
+            if($link[$side.'_map_id']!==null&&(int)$link[$side.'_map_id']!==(int)$owner['map_id'])throw new ApiProblem(403,'ACTION_DENIED');
+            $dest=$this->checkedPosition(['locationId'=>(int)$link[$other.'_location_id'],'mapId'=>$link[$other.'_map_id']===null?null:(int)$link[$other.'_map_id'],'x'=>$link[$other.'_x']===null?null:(float)$link[$other.'_x'],'y'=>$link[$other.'_y']===null?null:(float)$link[$other.'_y']]);
+            $room=$this->row('locations',$dest['locationId']);
+            // Master may authorize an unknown but published destination. A
+            // draft or live discovery veto is not automatically undone.
+            if(!$room['is_published'])throw new ApiProblem(403,'ACTION_DENIED');
+            $requires=(bool)$link['requires_master_approval']||trim((string)$link['requirements_note'])!==''||!$this->flag('location',$room,$viewer);
+            if($dest['mapId']!==null&&!$this->flag('map',$this->row('location_maps',$dest['mapId']),$viewer))$requires=true;
+        }elseif($type==='pokemon_command'){
+            $kind='pokemon';$id=$p['pokemonId'];$pokemon=$this->subject($kind,$id);
+            if((int)$pokemon['trainer_id']!==$viewer)throw new ApiProblem(403,'ACTION_DENIED');
+            $this->battleGuard($kind,$id,$viewer);
+            $subject=$this->existing($kind,$id);if(!$subject)throw new ApiProblem(403,'ACTION_DENIED');
+            $target=$p['command']==='goto'?$this->targetPoint($viewer,$owner,$p['target']):null;
+            $plan=LocationRules::pokemonPlan($p['command'],$subject['pokemon_mode'],$this->position($subject),$this->position($owner),$target,true,false,$approved?'free':$mode,$approved);
+            if($plan['disposition']==='denied')throw new ApiProblem(403,'ACTION_DENIED');
+            $requires=$plan['disposition']==='pending';
+            // Obtain the canonical effect for the pending receipt without
+            // applying it. Approval will evaluate again, including remote state.
+            if($requires)$plan=LocationRules::pokemonPlan($p['command'],$subject['pokemon_mode'],$this->position($subject),$this->position($owner),$target,true,false,'free',true);
+            if($plan['disposition']!=='apply')throw new ApiProblem(403,'ACTION_DENIED');
+            $pm=$plan['mode'];$dest=$plan['position'];
+        }elseif($type==='collect_loot'){
+            if(!in_array($p['lootId'],array_column($scene['loot'],'id'),true))throw new ApiProblem(403,'ACTION_DENIED');
+            $loot=$this->one('SELECT ll.* FROM location_loot ll JOIN locations l ON l.id=ll.location_id WHERE ll.id=? AND l.campaign_id=? FOR UPDATE',[$p['lootId'],$this->scope]);
+            if(!$loot||$loot['is_collected']||(int)$loot['quantity']<1)throw new ApiProblem(409,'LOOT_NOT_AVAILABLE');
+            if($loot['item_id']!==null&&!\pokelar_cam_item_access($this->pdo,$this->ctx,$loot['item_id'],false,true))throw new ApiProblem(409,'LOOT_NOT_AVAILABLE');
+            $dest=['locationId'=>(int)$loot['location_id'],'mapId'=>null,'x'=>null,'y'=>null];$requires=true;
+        }
+        if((int)$subject['revision']!==$p['expectedPositionRevision'])throw new ApiProblem(409,'STALE_POSITION');
+        return ['subject'=>(int)$subject['id'],'kind'=>$kind,'id'=>$id,'mode'=>$pm,'dest'=>$dest,'loot'=>$loot,'pending'=>!$approved&&($requires||$mode==='request')];
+    }
+    private function applyPlan(array $plan,int $viewer,int $request):void{
+        $this->applyingRequest=$request;
+        try{
+            if($plan['loot']!==null){
+                if(($this->ctx['role']??null)!=='master')throw new ApiProblem(403,'MASTER_REQUIRED');
+                \pokelar_cam_location_grant($this->pdo,$this->ctx,['id'=>$this->ctx['userId'],'role'=>'master'],$viewer,(int)$plan['loot']['id']);
+                // Other requests for the same object cannot be approved later.
+                $this->exec("UPDATE location_action_requests SET status='cancelled',resolved_at=CURRENT_TIMESTAMP(6) WHERE campaign_id=? AND loot_id=? AND status='pending' AND id<>?",[$this->scope,$plan['loot']['id'],$request]);
+            }else{
+                $this->place(['kind'=>$plan['kind'],'ids'=>[$plan['id']],'position'=>$plan['dest'],'pokemonMode'=>$plan['mode']]);
+            }
+        }finally{$this->applyingRequest=null;}
+    }
+    private function finish(int $id,string $status,?int $master):array{
+        if($this->exec("UPDATE location_action_requests SET status=?,resolved_by_user_id=?,resolved_at=CURRENT_TIMESTAMP(6) WHERE campaign_id=? AND id=? AND status='pending'",[$status,$master,$this->scope,$id])!==1)throw new ApiProblem(409,'REQUEST_CONFLICT');
+        $this->bump();return $this->receipt($this->requestRow($id));
+    }
+    public function submit(array $body):array{
+        $viewer=$this->player();if(!($this->ctx['write']??false))throw new ApiProblem(403,'WRITE_REQUIRED');
+        $in=ActionInput::parse($body);$p=$in['payload'];
+        $old=$this->one('SELECT * FROM location_action_requests WHERE campaign_id=? AND requester_trainer_id=? AND request_key=?',[$this->scope,$viewer,$in['requestKey']]);
+        if($old){if(!hash_equals($old['payload_hash'],$in['payloadHash']))throw new ApiProblem(409,'REQUEST_CONFLICT');return $this->receipt($old);}
+        $e=$this->evaluate($viewer,$p,false);$d=$e['dest'];$t=$p['target']??[];
+        // For transfer, store the resolved destination. For move/goto store
+        // original normalized point. On approval any changed transfer is stale.
+        $this->exec('INSERT INTO location_action_requests(campaign_id,request_key,payload_hash,requester_trainer_id,subject_position_id,action_type,command,target_location_id,target_map_id,target_x,target_y,link_id,loot_id,expected_position_revision) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',[$this->scope,$in['requestKey'],$in['payloadHash'],$viewer,$e['subject'],$p['type'],$p['command']??null,$d['locationId'],$t['mapId']??$d['mapId'],$t['x']??$d['x'],$t['y']??$d['y'],$p['linkId']??null,$p['lootId']??null,$p['expectedPositionRevision']]);
+        $id=(int)$this->pdo->lastInsertId();
+        if($e['pending']||$p['type']==='collect_loot'){$this->bump();return $this->receipt($this->requestRow($id));}
+        $this->applyPlan($e,$viewer,$id);return $this->finish($id,'applied',null);
+    }
+    public function resolve(int $id,array $body):array{
+        if(($this->ctx['role']??null)!=='master'||!($this->ctx['write']??false)||!isset($this->ctx['userId']))throw new ApiProblem(403,'MASTER_REQUIRED');
+        if(array_diff(array_keys($body),['decision'])||!in_array($body['decision']??null,['approve','reject','cancel'],true))throw new \InvalidArgumentException('INVALID_DECISION');
+        $r=$this->requestRow($id);if($r['status']!=='pending')return $this->receipt($r);
+        $master=(int)$this->ctx['userId'];
+        if($body['decision']!=='approve')return $this->finish($id,$body['decision']==='reject'?'rejected':'cancelled',$master);
+        $viewer=(int)$r['requester_trainer_id'];
+        $p=['type'=>$r['action_type'],'expectedPositionRevision'=>(int)$r['expected_position_revision']];
+        if($p['type']==='transfer')$p['linkId']=(int)$r['link_id'];
+        elseif($p['type']==='collect_loot')$p['lootId']=(int)$r['loot_id'];
+        elseif($p['type']==='pokemon_command'){$p['command']=$r['command'];$p['pokemonId']=(int)$this->row('location_positions',(int)$r['subject_position_id'])['pokemon_id'];}
+        if($p['type']==='move'||($p['command']??null)==='goto')$p['target']=['mapId'=>(int)$r['target_map_id'],'x'=>(float)$r['target_x'],'y'=>(float)$r['target_y']];
+        $parsed=ActionInput::parse(['requestKey'=>$r['request_key']]+$p);
+        if(!hash_equals($r['payload_hash'],$parsed['payloadHash']))throw new ApiProblem(409,'REQUEST_CONFLICT');
+        try{$e=$this->evaluate($viewer,$parsed['payload'],true);}
+        catch(ApiProblem $x){return $this->finish($id,'cancelled',$master);}
+        $dest=$e['dest'];$stored=LocationRules::position(['locationId'=>$r['target_location_id']===null?null:(int)$r['target_location_id'],'mapId'=>$r['target_map_id']===null?null:(int)$r['target_map_id'],'x'=>$r['target_x']===null?null:(float)$r['target_x'],'y'=>$r['target_y']===null?null:(float)$r['target_y']]);
+        if($e['subject']!==(int)$r['subject_position_id']||$dest!==$stored)return $this->finish($id,'cancelled',$master);
+        $this->applyPlan($e,$viewer,$id);return $this->finish($id,'applied',$master);
     }
 }
