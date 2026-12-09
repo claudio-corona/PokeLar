@@ -46,3 +46,6 @@ Seguire [24_UI08_LUOGHI_LIVE_APPROVATA.md](24_UI08_LUOGHI_LIVE_APPROVATA.md), do
 
 ## UI-09 — Luoghi e MAP giocatore, approvazione grafica
 Seguire [25_UI09_LUOGHI_MAP_APPROVATA.md](25_UI09_LUOGHI_MAP_APPROVATA.md). Riuso viewport, mappa protagonista, menù Squadra/Interazioni/Accessi/Richieste, marker autorizzati, MAP sola lettura separato e solo equipaggiato. Conservare eccezione corrente completa, ACL, ordini, retry e policy R03/R04. Nessuna estensione automatica UI-10. Collaudo visivo NOT_RUN.
+
+## UI-10 — Archivio Luoghi ed editor planimetrie, approvazione grafica
+Seguire [26_UI10_ARCHIVIO_EDITOR_APPROVATA.md](26_UI10_ARCHIVIO_EDITOR_APPROVATA.md). Albero gerarchico, schede per sezioni, note Master, viewport e strumenti contestuali con livelli locali. Preservare draft/revision, upload, coordinate e policy; nessuna mutazione Live o nuova regola. Solo delta sul runtime esistente. Tutte le dieci impostazioni UI-01–10 ora approvate nel [registro unico](22_REGISTRO_APPROVAZIONI_SILPH.md), collaudo visivo NOT_RUN in queste consegne. Seguire ordine della regia e gate 08.
