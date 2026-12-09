@@ -1,0 +1,5862 @@
+{
+  "version": 2,
+  "status": "Profili originali invariati; filtro famiglie rare opt-in approvato. Classificazione e valori numerici da validare in playtest.",
+  "groups": {
+    "evolution_stones": [
+      "pietrafocaia",
+      "pietraidrica",
+      "pietratuono",
+      "pietrafoglia",
+      "pietralunare",
+      "pietrasolare",
+      "pietrabrillo",
+      "pietranera",
+      "pietralbore",
+      "pietragelo"
+    ],
+    "common_berries": [
+      "baccarancia",
+      "baccaliegia",
+      "baccacastagna",
+      "baccapesca",
+      "baccapera",
+      "baccafrangia",
+      "baccakaki"
+    ]
+  },
+  "profiles": {
+    "forest_collect": {
+      "tiers": {
+        "1": [
+          {
+            "d10": 1,
+            "quantity": 1,
+            "slug": "legno",
+            "item_id": null,
+            "name": "Legno"
+          },
+          {
+            "d10": 2,
+            "quantity": 1,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 3,
+            "quantity": 1,
+            "slug": "baccarancia",
+            "item_id": 55,
+            "name": "Baccarancia"
+          },
+          {
+            "d10": 4,
+            "quantity": 1,
+            "slug": "baccapesca",
+            "item_id": 59,
+            "name": "Baccapesca"
+          },
+          {
+            "d10": 5,
+            "quantity": 1,
+            "slug": "baccaliegia",
+            "item_id": 57,
+            "name": "Baccaliegia"
+          },
+          {
+            "d10": 6,
+            "quantity": 1,
+            "slug": "resina",
+            "item_id": null,
+            "name": "Resina"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "baccacastagna",
+            "item_id": 58,
+            "name": "Baccacastagna"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "baccapera",
+            "item_id": 60,
+            "name": "Baccapera"
+          },
+          {
+            "d10": 10,
+            "quantity": 2,
+            "slug": "legno",
+            "item_id": null,
+            "name": "Legno"
+          }
+        ],
+        "2": [
+          {
+            "d10": 1,
+            "quantity": 2,
+            "slug": "legno",
+            "item_id": null,
+            "name": "Legno"
+          },
+          {
+            "d10": 2,
+            "quantity": 2,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 3,
+            "quantity": 1,
+            "slug": "baccafrangia",
+            "item_id": 61,
+            "name": "Baccafrangia"
+          },
+          {
+            "d10": 4,
+            "quantity": 1,
+            "slug": "baccacedro",
+            "item_id": 56,
+            "name": "Baccacedro"
+          },
+          {
+            "d10": 5,
+            "quantity": 1,
+            "slug": "resina",
+            "item_id": null,
+            "name": "Resina"
+          },
+          {
+            "d10": 6,
+            "quantity": 3,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "baccakaki",
+            "item_id": 62,
+            "name": "Baccakaki"
+          },
+          {
+            "d10": 8,
+            "quantity": 2,
+            "slug": "baccacastagna",
+            "item_id": 58,
+            "name": "Baccacastagna"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "polvenergia",
+            "item_id": 40,
+            "name": "Polvenergia"
+          },
+          {
+            "d10": 10,
+            "quantity": 2,
+            "slug": "baccarancia",
+            "item_id": 55,
+            "name": "Baccarancia"
+          }
+        ],
+        "3": [
+          {
+            "d10": 1,
+            "quantity": 3,
+            "slug": "legno",
+            "item_id": null,
+            "name": "Legno"
+          },
+          {
+            "d10": 2,
+            "quantity": 3,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 3,
+            "quantity": 2,
+            "slug": "baccacedro",
+            "item_id": 56,
+            "name": "Baccacedro"
+          },
+          {
+            "d10": 4,
+            "quantity": 2,
+            "slug": "resina",
+            "item_id": null,
+            "name": "Resina"
+          },
+          {
+            "d10": 5,
+            "quantity": 1,
+            "slug": "miele",
+            "item_id": 43,
+            "name": "Miele"
+          },
+          {
+            "d10": 6,
+            "quantity": 3,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "radicenergia",
+            "item_id": 41,
+            "name": "Radicenergia"
+          },
+          {
+            "d10": 8,
+            "quantity": 2,
+            "slug": "baccarancia",
+            "item_id": 55,
+            "name": "Baccarancia"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "polvenergia",
+            "item_id": 40,
+            "name": "Polvenergia"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "ingrediente-gourmet",
+            "item_id": null,
+            "name": "Ingrediente gourmet"
+          }
+        ],
+        "4": [
+          {
+            "d10": 1,
+            "quantity": 4,
+            "slug": "legno",
+            "item_id": null,
+            "name": "Legno"
+          },
+          {
+            "d10": 2,
+            "quantity": 4,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 3,
+            "quantity": 2,
+            "slug": "baccacedro",
+            "item_id": 56,
+            "name": "Baccacedro"
+          },
+          {
+            "d10": 4,
+            "quantity": 3,
+            "slug": "resina",
+            "item_id": null,
+            "name": "Resina"
+          },
+          {
+            "d10": 5,
+            "quantity": 1,
+            "slug": "miele",
+            "item_id": 43,
+            "name": "Miele"
+          },
+          {
+            "d10": 6,
+            "quantity": 2,
+            "slug": "ingrediente-gourmet",
+            "item_id": null,
+            "name": "Ingrediente gourmet"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "radicenergia",
+            "item_id": 41,
+            "name": "Radicenergia"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "baccalum",
+            "item_id": 63,
+            "name": "Baccalum"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "vitalerba",
+            "item_id": 34,
+            "name": "Vitalerba"
+          },
+          {
+            "d10": 10,
+            "quantity": 4,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          }
+        ],
+        "5": [
+          {
+            "d10": 1,
+            "quantity": 5,
+            "slug": "legno",
+            "item_id": null,
+            "name": "Legno"
+          },
+          {
+            "d10": 2,
+            "quantity": 4,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 3,
+            "quantity": 2,
+            "slug": "baccalum",
+            "item_id": 63,
+            "name": "Baccalum"
+          },
+          {
+            "d10": 4,
+            "quantity": 2,
+            "slug": "miele",
+            "item_id": 43,
+            "name": "Miele"
+          },
+          {
+            "d10": 5,
+            "quantity": 1,
+            "slug": "radicenergia",
+            "item_id": 41,
+            "name": "Radicenergia"
+          },
+          {
+            "d10": 6,
+            "quantity": 3,
+            "slug": "ingrediente-gourmet",
+            "item_id": null,
+            "name": "Ingrediente gourmet"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "vitalerba",
+            "item_id": 34,
+            "name": "Vitalerba"
+          },
+          {
+            "d10": 8,
+            "quantity": 3,
+            "slug": "baccacedro",
+            "item_id": 56,
+            "name": "Baccacedro"
+          },
+          {
+            "d10": 9,
+            "quantity": 2,
+            "slug": "radicenergia",
+            "item_id": 41,
+            "name": "Radicenergia"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "pietrafoglia",
+            "item_id": 76,
+            "name": "Pietrafoglia"
+          }
+        ],
+        "6": [
+          {
+            "d10": 1,
+            "quantity": 5,
+            "slug": "legno",
+            "item_id": null,
+            "name": "Legno"
+          },
+          {
+            "d10": 2,
+            "quantity": 5,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 3,
+            "quantity": 2,
+            "slug": "baccalum",
+            "item_id": 63,
+            "name": "Baccalum"
+          },
+          {
+            "d10": 4,
+            "quantity": 3,
+            "slug": "miele",
+            "item_id": 43,
+            "name": "Miele"
+          },
+          {
+            "d10": 5,
+            "quantity": 2,
+            "slug": "radicenergia",
+            "item_id": 41,
+            "name": "Radicenergia"
+          },
+          {
+            "d10": 6,
+            "quantity": 4,
+            "slug": "ingrediente-gourmet",
+            "item_id": null,
+            "name": "Ingrediente gourmet"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "vitalerba",
+            "item_id": 34,
+            "name": "Vitalerba"
+          },
+          {
+            "d10": 8,
+            "quantity": 4,
+            "slug": "baccacedro",
+            "item_id": 56,
+            "name": "Baccacedro"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "polvocura",
+            "item_id": 54,
+            "name": "Polvocura"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "pietrafoglia",
+            "item_id": 76,
+            "name": "Pietrafoglia"
+          }
+        ]
+      },
+      "activity": "collection"
+    },
+    "cave_extract": {
+      "tiers": {
+        "1": [
+          {
+            "d10": 1,
+            "quantity": 1,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 2,
+            "quantity": 2,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 3,
+            "quantity": 1,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 4,
+            "quantity": 1,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 5,
+            "quantity": 2,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 6,
+            "quantity": 1,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 9,
+            "quantity": 2,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          }
+        ],
+        "2": [
+          {
+            "d10": 1,
+            "quantity": 2,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 2,
+            "quantity": 2,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 3,
+            "quantity": 1,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 4,
+            "quantity": 3,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 5,
+            "quantity": 2,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 6,
+            "quantity": 2,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 7,
+            "quantity": 2,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 9,
+            "quantity": 3,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 10,
+            "quantity": 2,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          }
+        ],
+        "3": [
+          {
+            "d10": 1,
+            "quantity": 3,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 2,
+            "quantity": 2,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 3,
+            "quantity": 3,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 4,
+            "quantity": 3,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 5,
+            "quantity": 4,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 6,
+            "quantity": 2,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "pietradura",
+            "item_id": 165,
+            "name": "Pietradura"
+          },
+          {
+            "d10": 8,
+            "quantity": 2,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 9,
+            "quantity": 3,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 10,
+            "quantity": 3,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          }
+        ],
+        "4": [
+          {
+            "d10": 1,
+            "quantity": 4,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 2,
+            "quantity": 3,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 3,
+            "quantity": 3,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 4,
+            "quantity": 1,
+            "slug": "pietradura",
+            "item_id": 165,
+            "name": "Pietradura"
+          },
+          {
+            "d10": 5,
+            "quantity": 4,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 6,
+            "quantity": 3,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "pietradura",
+            "item_id": 165,
+            "name": "Pietradura"
+          },
+          {
+            "d10": 8,
+            "quantity": 4,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 9,
+            "quantity": 4,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "group": "evolution_stones"
+          }
+        ],
+        "5": [
+          {
+            "d10": 1,
+            "quantity": 5,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 2,
+            "quantity": 4,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 3,
+            "quantity": 1,
+            "group": "evolution_stones"
+          },
+          {
+            "d10": 4,
+            "quantity": 4,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 5,
+            "quantity": 1,
+            "slug": "pietradura",
+            "item_id": 165,
+            "name": "Pietradura"
+          },
+          {
+            "d10": 6,
+            "quantity": 4,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "pietradura",
+            "item_id": 165,
+            "name": "Pietradura"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "pietralunare",
+            "item_id": 77,
+            "name": "Pietralunare"
+          },
+          {
+            "d10": 9,
+            "quantity": 4,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "group": "evolution_stones"
+          }
+        ],
+        "6": [
+          {
+            "d10": 1,
+            "quantity": 5,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 2,
+            "quantity": 5,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 3,
+            "quantity": 1,
+            "group": "evolution_stones"
+          },
+          {
+            "d10": 4,
+            "quantity": 1,
+            "slug": "pietradura",
+            "item_id": 165,
+            "name": "Pietradura"
+          },
+          {
+            "d10": 5,
+            "quantity": 1,
+            "group": "evolution_stones"
+          },
+          {
+            "d10": 6,
+            "quantity": 5,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "pietradura",
+            "item_id": 165,
+            "name": "Pietradura"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "pietralunare",
+            "item_id": 77,
+            "name": "Pietralunare"
+          },
+          {
+            "d10": 9,
+            "quantity": 5,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "group": "evolution_stones"
+          }
+        ]
+      },
+      "activity": "extraction"
+    },
+    "industrial_recover": {
+      "tiers": {
+        "1": [
+          {
+            "d10": 1,
+            "quantity": 1,
+            "slug": "tessuto",
+            "item_id": null,
+            "name": "Tessuto"
+          },
+          {
+            "d10": 2,
+            "quantity": 1,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 3,
+            "quantity": 1,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 4,
+            "quantity": 1,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 5,
+            "quantity": 1,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 6,
+            "quantity": 1,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "tessuto",
+            "item_id": null,
+            "name": "Tessuto"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "reagenti-chimici",
+            "item_id": null,
+            "name": "Reagenti chimici"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          }
+        ],
+        "2": [
+          {
+            "d10": 1,
+            "quantity": 2,
+            "slug": "tessuto",
+            "item_id": null,
+            "name": "Tessuto"
+          },
+          {
+            "d10": 2,
+            "quantity": 2,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 3,
+            "quantity": 2,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 4,
+            "quantity": 1,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 5,
+            "quantity": 1,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 6,
+            "quantity": 2,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 7,
+            "quantity": 2,
+            "slug": "tessuto",
+            "item_id": null,
+            "name": "Tessuto"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "reagenti-chimici",
+            "item_id": null,
+            "name": "Reagenti chimici"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "razioni-da-viaggio",
+            "item_id": 197,
+            "name": "Razioni da Viaggio"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "pozione",
+            "item_id": 27,
+            "name": "Pozione"
+          }
+        ],
+        "3": [
+          {
+            "d10": 1,
+            "quantity": 3,
+            "slug": "tessuto",
+            "item_id": null,
+            "name": "Tessuto"
+          },
+          {
+            "d10": 2,
+            "quantity": 3,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 3,
+            "quantity": 2,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 4,
+            "quantity": 2,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 5,
+            "quantity": 2,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 6,
+            "quantity": 2,
+            "slug": "razioni-da-viaggio",
+            "item_id": 197,
+            "name": "Razioni da Viaggio"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "cella-di-energia",
+            "item_id": 220,
+            "name": "Cella di Energia"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "pozione",
+            "item_id": 27,
+            "name": "Pozione"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "poke-ball",
+            "item_id": 1,
+            "name": "Poké Ball"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "super-pozione",
+            "item_id": 28,
+            "name": "Super Pozione"
+          }
+        ],
+        "4": [
+          {
+            "d10": 1,
+            "quantity": 4,
+            "slug": "tessuto",
+            "item_id": null,
+            "name": "Tessuto"
+          },
+          {
+            "d10": 2,
+            "quantity": 4,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 3,
+            "quantity": 3,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 4,
+            "quantity": 3,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 5,
+            "quantity": 3,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 6,
+            "quantity": 2,
+            "slug": "cibo-secco-pokemon",
+            "item_id": 198,
+            "name": "Cibo Secco Pokémon"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "cella-di-energia",
+            "item_id": 220,
+            "name": "Cella di Energia"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "super-pozione",
+            "item_id": 28,
+            "name": "Super Pozione"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "poke-ball",
+            "item_id": 1,
+            "name": "Poké Ball"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "mt-vuota",
+            "item_id": 206,
+            "name": "MT Vuota"
+          }
+        ],
+        "5": [
+          {
+            "d10": 1,
+            "quantity": 5,
+            "slug": "tessuto",
+            "item_id": null,
+            "name": "Tessuto"
+          },
+          {
+            "d10": 2,
+            "quantity": 5,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 3,
+            "quantity": 4,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 4,
+            "quantity": 4,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 5,
+            "quantity": 4,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 6,
+            "quantity": 2,
+            "slug": "cibo-gourmet",
+            "item_id": 199,
+            "name": "Cibo Gourmet"
+          },
+          {
+            "d10": 7,
+            "quantity": 2,
+            "slug": "cella-di-energia",
+            "item_id": 220,
+            "name": "Cella di Energia"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "iper-pozione",
+            "item_id": 29,
+            "name": "Iper Pozione"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "ultra-ball",
+            "item_id": 3,
+            "name": "Ultra Ball"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "valigetta-elettrica",
+            "item_id": 216,
+            "name": "Valigetta elettrica"
+          }
+        ],
+        "6": [
+          {
+            "d10": 1,
+            "quantity": 5,
+            "slug": "tessuto",
+            "item_id": null,
+            "name": "Tessuto"
+          },
+          {
+            "d10": 2,
+            "quantity": 5,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 3,
+            "quantity": 5,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 4,
+            "quantity": 5,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 5,
+            "quantity": 5,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 6,
+            "quantity": 2,
+            "slug": "cibo-gourmet",
+            "item_id": 199,
+            "name": "Cibo Gourmet"
+          },
+          {
+            "d10": 7,
+            "quantity": 2,
+            "slug": "cella-di-energia",
+            "item_id": 220,
+            "name": "Cella di Energia"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "iper-pozione",
+            "item_id": 29,
+            "name": "Iper Pozione"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "ultra-ball",
+            "item_id": 3,
+            "name": "Ultra Ball"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "revitalizzante",
+            "item_id": 32,
+            "name": "Revitalizzante"
+          }
+        ]
+      },
+      "activity": "recovery"
+    },
+    "industrial_recycle": {
+      "tiers": {
+        "1": [
+          {
+            "d10": 1,
+            "quantity": 1,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 2,
+            "quantity": 1,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 3,
+            "quantity": 1,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 4,
+            "quantity": 1,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 5,
+            "quantity": 1,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 6,
+            "quantity": 1,
+            "slug": "tessuto",
+            "item_id": null,
+            "name": "Tessuto"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          }
+        ],
+        "2": [
+          {
+            "d10": 1,
+            "quantity": 2,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 2,
+            "quantity": 2,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 3,
+            "quantity": 2,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 4,
+            "quantity": 2,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 5,
+            "quantity": 2,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 6,
+            "quantity": 1,
+            "slug": "tessuto",
+            "item_id": null,
+            "name": "Tessuto"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 9,
+            "quantity": 2,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "reagenti-chimici",
+            "item_id": null,
+            "name": "Reagenti chimici"
+          }
+        ],
+        "3": [
+          {
+            "d10": 1,
+            "quantity": 3,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 2,
+            "quantity": 3,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 3,
+            "quantity": 3,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 4,
+            "quantity": 2,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 5,
+            "quantity": 2,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 6,
+            "quantity": 2,
+            "slug": "tessuto",
+            "item_id": null,
+            "name": "Tessuto"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "cella-di-energia",
+            "item_id": 220,
+            "name": "Cella di Energia"
+          },
+          {
+            "d10": 8,
+            "quantity": 2,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 9,
+            "quantity": 2,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "reagenti-chimici",
+            "item_id": null,
+            "name": "Reagenti chimici"
+          }
+        ],
+        "4": [
+          {
+            "d10": 1,
+            "quantity": 4,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 2,
+            "quantity": 4,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 3,
+            "quantity": 4,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 4,
+            "quantity": 3,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 5,
+            "quantity": 3,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 6,
+            "quantity": 2,
+            "slug": "tessuto",
+            "item_id": null,
+            "name": "Tessuto"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "cella-di-energia",
+            "item_id": 220,
+            "name": "Cella di Energia"
+          },
+          {
+            "d10": 8,
+            "quantity": 3,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 9,
+            "quantity": 3,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 10,
+            "quantity": 2,
+            "slug": "reagenti-chimici",
+            "item_id": null,
+            "name": "Reagenti chimici"
+          }
+        ],
+        "5": [
+          {
+            "d10": 1,
+            "quantity": 5,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 2,
+            "quantity": 5,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 3,
+            "quantity": 5,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 4,
+            "quantity": 4,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 5,
+            "quantity": 3,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 6,
+            "quantity": 3,
+            "slug": "tessuto",
+            "item_id": null,
+            "name": "Tessuto"
+          },
+          {
+            "d10": 7,
+            "quantity": 2,
+            "slug": "cella-di-energia",
+            "item_id": 220,
+            "name": "Cella di Energia"
+          },
+          {
+            "d10": 8,
+            "quantity": 4,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 9,
+            "quantity": 4,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 10,
+            "quantity": 3,
+            "slug": "reagenti-chimici",
+            "item_id": null,
+            "name": "Reagenti chimici"
+          }
+        ],
+        "6": [
+          {
+            "d10": 1,
+            "quantity": 5,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 2,
+            "quantity": 5,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 3,
+            "quantity": 5,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 4,
+            "quantity": 5,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 5,
+            "quantity": 4,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 6,
+            "quantity": 4,
+            "slug": "tessuto",
+            "item_id": null,
+            "name": "Tessuto"
+          },
+          {
+            "d10": 7,
+            "quantity": 2,
+            "slug": "cella-di-energia",
+            "item_id": 220,
+            "name": "Cella di Energia"
+          },
+          {
+            "d10": 8,
+            "quantity": 5,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 9,
+            "quantity": 5,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 10,
+            "quantity": 3,
+            "slug": "reagenti-chimici",
+            "item_id": null,
+            "name": "Reagenti chimici"
+          }
+        ]
+      },
+      "activity": "recycling"
+    },
+    "grass_collect": {
+      "tiers": {
+        "1": [
+          {
+            "d10": 1,
+            "quantity": 1,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 2,
+            "quantity": 1,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 3,
+            "quantity": 1,
+            "slug": "baccarancia",
+            "item_id": 55,
+            "name": "Baccarancia"
+          },
+          {
+            "d10": 4,
+            "quantity": 1,
+            "slug": "baccapesca",
+            "item_id": 59,
+            "name": "Baccapesca"
+          },
+          {
+            "d10": 5,
+            "quantity": 1,
+            "slug": "baccaliegia",
+            "item_id": 57,
+            "name": "Baccaliegia"
+          },
+          {
+            "d10": 6,
+            "quantity": 1,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "baccacastagna",
+            "item_id": 58,
+            "name": "Baccacastagna"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "baccapera",
+            "item_id": 60,
+            "name": "Baccapera"
+          },
+          {
+            "d10": 10,
+            "quantity": 2,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          }
+        ],
+        "2": [
+          {
+            "d10": 1,
+            "quantity": 2,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 2,
+            "quantity": 2,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 3,
+            "quantity": 1,
+            "slug": "baccafrangia",
+            "item_id": 61,
+            "name": "Baccafrangia"
+          },
+          {
+            "d10": 4,
+            "quantity": 1,
+            "slug": "baccacedro",
+            "item_id": 56,
+            "name": "Baccacedro"
+          },
+          {
+            "d10": 5,
+            "quantity": 1,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 6,
+            "quantity": 3,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "baccakaki",
+            "item_id": 62,
+            "name": "Baccakaki"
+          },
+          {
+            "d10": 8,
+            "quantity": 2,
+            "slug": "baccacastagna",
+            "item_id": 58,
+            "name": "Baccacastagna"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "polvenergia",
+            "item_id": 40,
+            "name": "Polvenergia"
+          },
+          {
+            "d10": 10,
+            "quantity": 2,
+            "slug": "baccarancia",
+            "item_id": 55,
+            "name": "Baccarancia"
+          }
+        ],
+        "3": [
+          {
+            "d10": 1,
+            "quantity": 3,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 2,
+            "quantity": 3,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 3,
+            "quantity": 2,
+            "slug": "baccacedro",
+            "item_id": 56,
+            "name": "Baccacedro"
+          },
+          {
+            "d10": 4,
+            "quantity": 2,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 5,
+            "quantity": 1,
+            "slug": "miele",
+            "item_id": 43,
+            "name": "Miele"
+          },
+          {
+            "d10": 6,
+            "quantity": 3,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "radicenergia",
+            "item_id": 41,
+            "name": "Radicenergia"
+          },
+          {
+            "d10": 8,
+            "quantity": 2,
+            "slug": "baccarancia",
+            "item_id": 55,
+            "name": "Baccarancia"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "polvenergia",
+            "item_id": 40,
+            "name": "Polvenergia"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "ingrediente-gourmet",
+            "item_id": null,
+            "name": "Ingrediente gourmet"
+          }
+        ],
+        "4": [
+          {
+            "d10": 1,
+            "quantity": 4,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 2,
+            "quantity": 4,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 3,
+            "quantity": 2,
+            "slug": "baccacedro",
+            "item_id": 56,
+            "name": "Baccacedro"
+          },
+          {
+            "d10": 4,
+            "quantity": 3,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 5,
+            "quantity": 1,
+            "slug": "miele",
+            "item_id": 43,
+            "name": "Miele"
+          },
+          {
+            "d10": 6,
+            "quantity": 2,
+            "slug": "ingrediente-gourmet",
+            "item_id": null,
+            "name": "Ingrediente gourmet"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "radicenergia",
+            "item_id": 41,
+            "name": "Radicenergia"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "baccalum",
+            "item_id": 63,
+            "name": "Baccalum"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "vitalerba",
+            "item_id": 34,
+            "name": "Vitalerba"
+          },
+          {
+            "d10": 10,
+            "quantity": 4,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          }
+        ],
+        "5": [
+          {
+            "d10": 1,
+            "quantity": 5,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 2,
+            "quantity": 4,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 3,
+            "quantity": 2,
+            "slug": "baccalum",
+            "item_id": 63,
+            "name": "Baccalum"
+          },
+          {
+            "d10": 4,
+            "quantity": 2,
+            "slug": "miele",
+            "item_id": 43,
+            "name": "Miele"
+          },
+          {
+            "d10": 5,
+            "quantity": 1,
+            "slug": "radicenergia",
+            "item_id": 41,
+            "name": "Radicenergia"
+          },
+          {
+            "d10": 6,
+            "quantity": 3,
+            "slug": "ingrediente-gourmet",
+            "item_id": null,
+            "name": "Ingrediente gourmet"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "vitalerba",
+            "item_id": 34,
+            "name": "Vitalerba"
+          },
+          {
+            "d10": 8,
+            "quantity": 3,
+            "slug": "baccacedro",
+            "item_id": 56,
+            "name": "Baccacedro"
+          },
+          {
+            "d10": 9,
+            "quantity": 2,
+            "slug": "radicenergia",
+            "item_id": 41,
+            "name": "Radicenergia"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "radicenergia",
+            "item_id": 41,
+            "name": "Radicenergia"
+          }
+        ],
+        "6": [
+          {
+            "d10": 1,
+            "quantity": 5,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 2,
+            "quantity": 5,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 3,
+            "quantity": 2,
+            "slug": "baccalum",
+            "item_id": 63,
+            "name": "Baccalum"
+          },
+          {
+            "d10": 4,
+            "quantity": 3,
+            "slug": "miele",
+            "item_id": 43,
+            "name": "Miele"
+          },
+          {
+            "d10": 5,
+            "quantity": 2,
+            "slug": "radicenergia",
+            "item_id": 41,
+            "name": "Radicenergia"
+          },
+          {
+            "d10": 6,
+            "quantity": 4,
+            "slug": "ingrediente-gourmet",
+            "item_id": null,
+            "name": "Ingrediente gourmet"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "vitalerba",
+            "item_id": 34,
+            "name": "Vitalerba"
+          },
+          {
+            "d10": 8,
+            "quantity": 4,
+            "slug": "baccacedro",
+            "item_id": 56,
+            "name": "Baccacedro"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "polvocura",
+            "item_id": 54,
+            "name": "Polvocura"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "radicenergia",
+            "item_id": 41,
+            "name": "Radicenergia"
+          }
+        ]
+      },
+      "activity": "collection"
+    },
+    "mountain_collect": {
+      "tiers": {
+        "1": [
+          {
+            "d10": 1,
+            "quantity": 1,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 2,
+            "quantity": 1,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 3,
+            "quantity": 1,
+            "slug": "baccarancia",
+            "item_id": 55,
+            "name": "Baccarancia"
+          },
+          {
+            "d10": 4,
+            "quantity": 1,
+            "slug": "baccapesca",
+            "item_id": 59,
+            "name": "Baccapesca"
+          },
+          {
+            "d10": 5,
+            "quantity": 1,
+            "slug": "baccaliegia",
+            "item_id": 57,
+            "name": "Baccaliegia"
+          },
+          {
+            "d10": 6,
+            "quantity": 1,
+            "slug": "resina",
+            "item_id": null,
+            "name": "Resina"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "baccacastagna",
+            "item_id": 58,
+            "name": "Baccacastagna"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "baccapera",
+            "item_id": 60,
+            "name": "Baccapera"
+          },
+          {
+            "d10": 10,
+            "quantity": 2,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          }
+        ],
+        "2": [
+          {
+            "d10": 1,
+            "quantity": 2,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 2,
+            "quantity": 2,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 3,
+            "quantity": 1,
+            "slug": "baccafrangia",
+            "item_id": 61,
+            "name": "Baccafrangia"
+          },
+          {
+            "d10": 4,
+            "quantity": 1,
+            "slug": "baccacedro",
+            "item_id": 56,
+            "name": "Baccacedro"
+          },
+          {
+            "d10": 5,
+            "quantity": 1,
+            "slug": "resina",
+            "item_id": null,
+            "name": "Resina"
+          },
+          {
+            "d10": 6,
+            "quantity": 3,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "baccakaki",
+            "item_id": 62,
+            "name": "Baccakaki"
+          },
+          {
+            "d10": 8,
+            "quantity": 2,
+            "slug": "baccacastagna",
+            "item_id": 58,
+            "name": "Baccacastagna"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "polvenergia",
+            "item_id": 40,
+            "name": "Polvenergia"
+          },
+          {
+            "d10": 10,
+            "quantity": 2,
+            "slug": "baccarancia",
+            "item_id": 55,
+            "name": "Baccarancia"
+          }
+        ],
+        "3": [
+          {
+            "d10": 1,
+            "quantity": 3,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 2,
+            "quantity": 3,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 3,
+            "quantity": 2,
+            "slug": "baccacedro",
+            "item_id": 56,
+            "name": "Baccacedro"
+          },
+          {
+            "d10": 4,
+            "quantity": 2,
+            "slug": "resina",
+            "item_id": null,
+            "name": "Resina"
+          },
+          {
+            "d10": 5,
+            "quantity": 1,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 6,
+            "quantity": 3,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "radicenergia",
+            "item_id": 41,
+            "name": "Radicenergia"
+          },
+          {
+            "d10": 8,
+            "quantity": 2,
+            "slug": "baccarancia",
+            "item_id": 55,
+            "name": "Baccarancia"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "polvenergia",
+            "item_id": 40,
+            "name": "Polvenergia"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "ingrediente-gourmet",
+            "item_id": null,
+            "name": "Ingrediente gourmet"
+          }
+        ],
+        "4": [
+          {
+            "d10": 1,
+            "quantity": 4,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 2,
+            "quantity": 4,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 3,
+            "quantity": 2,
+            "slug": "baccacedro",
+            "item_id": 56,
+            "name": "Baccacedro"
+          },
+          {
+            "d10": 4,
+            "quantity": 3,
+            "slug": "resina",
+            "item_id": null,
+            "name": "Resina"
+          },
+          {
+            "d10": 5,
+            "quantity": 1,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 6,
+            "quantity": 2,
+            "slug": "ingrediente-gourmet",
+            "item_id": null,
+            "name": "Ingrediente gourmet"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "radicenergia",
+            "item_id": 41,
+            "name": "Radicenergia"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "baccalum",
+            "item_id": 63,
+            "name": "Baccalum"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "vitalerba",
+            "item_id": 34,
+            "name": "Vitalerba"
+          },
+          {
+            "d10": 10,
+            "quantity": 4,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          }
+        ],
+        "5": [
+          {
+            "d10": 1,
+            "quantity": 5,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 2,
+            "quantity": 4,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 3,
+            "quantity": 2,
+            "slug": "baccalum",
+            "item_id": 63,
+            "name": "Baccalum"
+          },
+          {
+            "d10": 4,
+            "quantity": 2,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 5,
+            "quantity": 1,
+            "slug": "radicenergia",
+            "item_id": 41,
+            "name": "Radicenergia"
+          },
+          {
+            "d10": 6,
+            "quantity": 3,
+            "slug": "ingrediente-gourmet",
+            "item_id": null,
+            "name": "Ingrediente gourmet"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "vitalerba",
+            "item_id": 34,
+            "name": "Vitalerba"
+          },
+          {
+            "d10": 8,
+            "quantity": 3,
+            "slug": "baccacedro",
+            "item_id": 56,
+            "name": "Baccacedro"
+          },
+          {
+            "d10": 9,
+            "quantity": 2,
+            "slug": "radicenergia",
+            "item_id": 41,
+            "name": "Radicenergia"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "radicenergia",
+            "item_id": 41,
+            "name": "Radicenergia"
+          }
+        ],
+        "6": [
+          {
+            "d10": 1,
+            "quantity": 5,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 2,
+            "quantity": 5,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 3,
+            "quantity": 2,
+            "slug": "baccalum",
+            "item_id": 63,
+            "name": "Baccalum"
+          },
+          {
+            "d10": 4,
+            "quantity": 3,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 5,
+            "quantity": 2,
+            "slug": "radicenergia",
+            "item_id": 41,
+            "name": "Radicenergia"
+          },
+          {
+            "d10": 6,
+            "quantity": 4,
+            "slug": "ingrediente-gourmet",
+            "item_id": null,
+            "name": "Ingrediente gourmet"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "vitalerba",
+            "item_id": 34,
+            "name": "Vitalerba"
+          },
+          {
+            "d10": 8,
+            "quantity": 4,
+            "slug": "baccacedro",
+            "item_id": 56,
+            "name": "Baccacedro"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "polvocura",
+            "item_id": 54,
+            "name": "Polvocura"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "radicenergia",
+            "item_id": 41,
+            "name": "Radicenergia"
+          }
+        ]
+      },
+      "activity": "collection"
+    },
+    "cave_collect": {
+      "tiers": {
+        "1": [
+          {
+            "d10": 1,
+            "quantity": 1,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 2,
+            "quantity": 1,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 3,
+            "quantity": 1,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 4,
+            "quantity": 1,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 5,
+            "quantity": 1,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 6,
+            "quantity": 1,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 10,
+            "quantity": 2,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          }
+        ],
+        "2": [
+          {
+            "d10": 1,
+            "quantity": 2,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 2,
+            "quantity": 2,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 3,
+            "quantity": 1,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 4,
+            "quantity": 1,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 5,
+            "quantity": 1,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 6,
+            "quantity": 3,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 8,
+            "quantity": 2,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "polvenergia",
+            "item_id": 40,
+            "name": "Polvenergia"
+          },
+          {
+            "d10": 10,
+            "quantity": 2,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          }
+        ],
+        "3": [
+          {
+            "d10": 1,
+            "quantity": 3,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 2,
+            "quantity": 3,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 3,
+            "quantity": 2,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 4,
+            "quantity": 2,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 5,
+            "quantity": 1,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 6,
+            "quantity": 3,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "radicenergia",
+            "item_id": 41,
+            "name": "Radicenergia"
+          },
+          {
+            "d10": 8,
+            "quantity": 2,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "polvenergia",
+            "item_id": 40,
+            "name": "Polvenergia"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "ingrediente-gourmet",
+            "item_id": null,
+            "name": "Ingrediente gourmet"
+          }
+        ],
+        "4": [
+          {
+            "d10": 1,
+            "quantity": 4,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 2,
+            "quantity": 4,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 3,
+            "quantity": 2,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 4,
+            "quantity": 3,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 5,
+            "quantity": 1,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 6,
+            "quantity": 2,
+            "slug": "ingrediente-gourmet",
+            "item_id": null,
+            "name": "Ingrediente gourmet"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "radicenergia",
+            "item_id": 41,
+            "name": "Radicenergia"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "ingrediente-gourmet",
+            "item_id": null,
+            "name": "Ingrediente gourmet"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "vitalerba",
+            "item_id": 34,
+            "name": "Vitalerba"
+          },
+          {
+            "d10": 10,
+            "quantity": 4,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          }
+        ],
+        "5": [
+          {
+            "d10": 1,
+            "quantity": 5,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 2,
+            "quantity": 4,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 3,
+            "quantity": 2,
+            "slug": "ingrediente-gourmet",
+            "item_id": null,
+            "name": "Ingrediente gourmet"
+          },
+          {
+            "d10": 4,
+            "quantity": 2,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 5,
+            "quantity": 1,
+            "slug": "radicenergia",
+            "item_id": 41,
+            "name": "Radicenergia"
+          },
+          {
+            "d10": 6,
+            "quantity": 3,
+            "slug": "ingrediente-gourmet",
+            "item_id": null,
+            "name": "Ingrediente gourmet"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "vitalerba",
+            "item_id": 34,
+            "name": "Vitalerba"
+          },
+          {
+            "d10": 8,
+            "quantity": 3,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 9,
+            "quantity": 2,
+            "slug": "radicenergia",
+            "item_id": 41,
+            "name": "Radicenergia"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "radicenergia",
+            "item_id": 41,
+            "name": "Radicenergia"
+          }
+        ],
+        "6": [
+          {
+            "d10": 1,
+            "quantity": 5,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 2,
+            "quantity": 5,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 3,
+            "quantity": 2,
+            "slug": "ingrediente-gourmet",
+            "item_id": null,
+            "name": "Ingrediente gourmet"
+          },
+          {
+            "d10": 4,
+            "quantity": 3,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 5,
+            "quantity": 2,
+            "slug": "radicenergia",
+            "item_id": 41,
+            "name": "Radicenergia"
+          },
+          {
+            "d10": 6,
+            "quantity": 4,
+            "slug": "ingrediente-gourmet",
+            "item_id": null,
+            "name": "Ingrediente gourmet"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "vitalerba",
+            "item_id": 34,
+            "name": "Vitalerba"
+          },
+          {
+            "d10": 8,
+            "quantity": 4,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "polvocura",
+            "item_id": 54,
+            "name": "Polvocura"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "radicenergia",
+            "item_id": 41,
+            "name": "Radicenergia"
+          }
+        ]
+      },
+      "activity": "collection"
+    },
+    "water_collect": {
+      "tiers": {
+        "1": [
+          {
+            "d10": 1,
+            "quantity": 1,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 2,
+            "quantity": 1,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 3,
+            "quantity": 1,
+            "slug": "baccarancia",
+            "item_id": 55,
+            "name": "Baccarancia"
+          },
+          {
+            "d10": 4,
+            "quantity": 1,
+            "slug": "baccapesca",
+            "item_id": 59,
+            "name": "Baccapesca"
+          },
+          {
+            "d10": 5,
+            "quantity": 1,
+            "slug": "baccaliegia",
+            "item_id": 57,
+            "name": "Baccaliegia"
+          },
+          {
+            "d10": 6,
+            "quantity": 1,
+            "slug": "acqua-fresca",
+            "item_id": 35,
+            "name": "Acqua Fresca"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "acqua-fresca",
+            "item_id": 35,
+            "name": "Acqua Fresca"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "baccapera",
+            "item_id": 60,
+            "name": "Baccapera"
+          },
+          {
+            "d10": 10,
+            "quantity": 2,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          }
+        ],
+        "2": [
+          {
+            "d10": 1,
+            "quantity": 2,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 2,
+            "quantity": 2,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 3,
+            "quantity": 1,
+            "slug": "baccafrangia",
+            "item_id": 61,
+            "name": "Baccafrangia"
+          },
+          {
+            "d10": 4,
+            "quantity": 1,
+            "slug": "baccacedro",
+            "item_id": 56,
+            "name": "Baccacedro"
+          },
+          {
+            "d10": 5,
+            "quantity": 1,
+            "slug": "acqua-fresca",
+            "item_id": 35,
+            "name": "Acqua Fresca"
+          },
+          {
+            "d10": 6,
+            "quantity": 3,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "baccakaki",
+            "item_id": 62,
+            "name": "Baccakaki"
+          },
+          {
+            "d10": 8,
+            "quantity": 2,
+            "slug": "acqua-fresca",
+            "item_id": 35,
+            "name": "Acqua Fresca"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "polvenergia",
+            "item_id": 40,
+            "name": "Polvenergia"
+          },
+          {
+            "d10": 10,
+            "quantity": 2,
+            "slug": "baccarancia",
+            "item_id": 55,
+            "name": "Baccarancia"
+          }
+        ],
+        "3": [
+          {
+            "d10": 1,
+            "quantity": 3,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 2,
+            "quantity": 3,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 3,
+            "quantity": 2,
+            "slug": "baccacedro",
+            "item_id": 56,
+            "name": "Baccacedro"
+          },
+          {
+            "d10": 4,
+            "quantity": 2,
+            "slug": "acqua-fresca",
+            "item_id": 35,
+            "name": "Acqua Fresca"
+          },
+          {
+            "d10": 5,
+            "quantity": 1,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 6,
+            "quantity": 3,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "radicenergia",
+            "item_id": 41,
+            "name": "Radicenergia"
+          },
+          {
+            "d10": 8,
+            "quantity": 2,
+            "slug": "baccarancia",
+            "item_id": 55,
+            "name": "Baccarancia"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "polvenergia",
+            "item_id": 40,
+            "name": "Polvenergia"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "ingrediente-gourmet",
+            "item_id": null,
+            "name": "Ingrediente gourmet"
+          }
+        ],
+        "4": [
+          {
+            "d10": 1,
+            "quantity": 4,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 2,
+            "quantity": 4,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 3,
+            "quantity": 2,
+            "slug": "baccacedro",
+            "item_id": 56,
+            "name": "Baccacedro"
+          },
+          {
+            "d10": 4,
+            "quantity": 3,
+            "slug": "acqua-fresca",
+            "item_id": 35,
+            "name": "Acqua Fresca"
+          },
+          {
+            "d10": 5,
+            "quantity": 1,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 6,
+            "quantity": 2,
+            "slug": "ingrediente-gourmet",
+            "item_id": null,
+            "name": "Ingrediente gourmet"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "radicenergia",
+            "item_id": 41,
+            "name": "Radicenergia"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "baccalum",
+            "item_id": 63,
+            "name": "Baccalum"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "vitalerba",
+            "item_id": 34,
+            "name": "Vitalerba"
+          },
+          {
+            "d10": 10,
+            "quantity": 4,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          }
+        ],
+        "5": [
+          {
+            "d10": 1,
+            "quantity": 5,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 2,
+            "quantity": 4,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 3,
+            "quantity": 2,
+            "slug": "baccalum",
+            "item_id": 63,
+            "name": "Baccalum"
+          },
+          {
+            "d10": 4,
+            "quantity": 2,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 5,
+            "quantity": 1,
+            "slug": "radicenergia",
+            "item_id": 41,
+            "name": "Radicenergia"
+          },
+          {
+            "d10": 6,
+            "quantity": 3,
+            "slug": "ingrediente-gourmet",
+            "item_id": null,
+            "name": "Ingrediente gourmet"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "vitalerba",
+            "item_id": 34,
+            "name": "Vitalerba"
+          },
+          {
+            "d10": 8,
+            "quantity": 3,
+            "slug": "baccacedro",
+            "item_id": 56,
+            "name": "Baccacedro"
+          },
+          {
+            "d10": 9,
+            "quantity": 2,
+            "slug": "radicenergia",
+            "item_id": 41,
+            "name": "Radicenergia"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "radicenergia",
+            "item_id": 41,
+            "name": "Radicenergia"
+          }
+        ],
+        "6": [
+          {
+            "d10": 1,
+            "quantity": 5,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 2,
+            "quantity": 5,
+            "slug": "fibre-vegetali",
+            "item_id": null,
+            "name": "Fibre vegetali"
+          },
+          {
+            "d10": 3,
+            "quantity": 2,
+            "slug": "baccalum",
+            "item_id": 63,
+            "name": "Baccalum"
+          },
+          {
+            "d10": 4,
+            "quantity": 3,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 5,
+            "quantity": 2,
+            "slug": "radicenergia",
+            "item_id": 41,
+            "name": "Radicenergia"
+          },
+          {
+            "d10": 6,
+            "quantity": 4,
+            "slug": "ingrediente-gourmet",
+            "item_id": null,
+            "name": "Ingrediente gourmet"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "vitalerba",
+            "item_id": 34,
+            "name": "Vitalerba"
+          },
+          {
+            "d10": 8,
+            "quantity": 4,
+            "slug": "baccacedro",
+            "item_id": 56,
+            "name": "Baccacedro"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "polvocura",
+            "item_id": 54,
+            "name": "Polvocura"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "radicenergia",
+            "item_id": 41,
+            "name": "Radicenergia"
+          }
+        ]
+      },
+      "activity": "collection"
+    },
+    "water_extract": {
+      "tiers": {
+        "1": [
+          {
+            "d10": 1,
+            "quantity": 1,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 2,
+            "quantity": 2,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 3,
+            "quantity": 1,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 4,
+            "quantity": 1,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 5,
+            "quantity": 2,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 6,
+            "quantity": 1,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 9,
+            "quantity": 2,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          }
+        ],
+        "2": [
+          {
+            "d10": 1,
+            "quantity": 2,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 2,
+            "quantity": 2,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 3,
+            "quantity": 1,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 4,
+            "quantity": 3,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 5,
+            "quantity": 2,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 6,
+            "quantity": 2,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 7,
+            "quantity": 2,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 9,
+            "quantity": 3,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 10,
+            "quantity": 2,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          }
+        ],
+        "3": [
+          {
+            "d10": 1,
+            "quantity": 3,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 2,
+            "quantity": 2,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 3,
+            "quantity": 3,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 4,
+            "quantity": 3,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 5,
+            "quantity": 4,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 6,
+            "quantity": 2,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 8,
+            "quantity": 2,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 9,
+            "quantity": 3,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 10,
+            "quantity": 3,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          }
+        ],
+        "4": [
+          {
+            "d10": 1,
+            "quantity": 4,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 2,
+            "quantity": 3,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 3,
+            "quantity": 3,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 4,
+            "quantity": 1,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 5,
+            "quantity": 4,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 6,
+            "quantity": 3,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 8,
+            "quantity": 4,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 9,
+            "quantity": 4,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          }
+        ],
+        "5": [
+          {
+            "d10": 1,
+            "quantity": 5,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 2,
+            "quantity": 4,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 3,
+            "quantity": 1,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 4,
+            "quantity": 4,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 5,
+            "quantity": 1,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 6,
+            "quantity": 4,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 9,
+            "quantity": 4,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          }
+        ],
+        "6": [
+          {
+            "d10": 1,
+            "quantity": 5,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 2,
+            "quantity": 5,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 3,
+            "quantity": 1,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 4,
+            "quantity": 1,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 5,
+            "quantity": 1,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 6,
+            "quantity": 5,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          },
+          {
+            "d10": 9,
+            "quantity": 5,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "pietra",
+            "item_id": null,
+            "name": "Pietra"
+          }
+        ]
+      },
+      "activity": "extraction"
+    },
+    "lab_recover": {
+      "tiers": {
+        "1": [
+          {
+            "d10": 1,
+            "quantity": 1,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 2,
+            "quantity": 1,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 3,
+            "quantity": 1,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 4,
+            "quantity": 1,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 5,
+            "quantity": 1,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 6,
+            "quantity": 1,
+            "slug": "reagenti-chimici",
+            "item_id": null,
+            "name": "Reagenti chimici"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "reagenti-chimici",
+            "item_id": null,
+            "name": "Reagenti chimici"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          }
+        ],
+        "2": [
+          {
+            "d10": 1,
+            "quantity": 2,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 2,
+            "quantity": 2,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 3,
+            "quantity": 2,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 4,
+            "quantity": 1,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 5,
+            "quantity": 1,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 6,
+            "quantity": 2,
+            "slug": "reagenti-chimici",
+            "item_id": null,
+            "name": "Reagenti chimici"
+          },
+          {
+            "d10": 7,
+            "quantity": 2,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "reagenti-chimici",
+            "item_id": null,
+            "name": "Reagenti chimici"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "pozione",
+            "item_id": 27,
+            "name": "Pozione"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "pozione",
+            "item_id": 27,
+            "name": "Pozione"
+          }
+        ],
+        "3": [
+          {
+            "d10": 1,
+            "quantity": 3,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 2,
+            "quantity": 3,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 3,
+            "quantity": 2,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 4,
+            "quantity": 2,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 5,
+            "quantity": 2,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 6,
+            "quantity": 2,
+            "slug": "pozione",
+            "item_id": 27,
+            "name": "Pozione"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "cella-di-energia",
+            "item_id": 220,
+            "name": "Cella di Energia"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "pozione",
+            "item_id": 27,
+            "name": "Pozione"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "poke-ball",
+            "item_id": 1,
+            "name": "Poké Ball"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "super-pozione",
+            "item_id": 28,
+            "name": "Super Pozione"
+          }
+        ],
+        "4": [
+          {
+            "d10": 1,
+            "quantity": 4,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 2,
+            "quantity": 4,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 3,
+            "quantity": 3,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 4,
+            "quantity": 3,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 5,
+            "quantity": 3,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 6,
+            "quantity": 2,
+            "slug": "super-pozione",
+            "item_id": 28,
+            "name": "Super Pozione"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "cella-di-energia",
+            "item_id": 220,
+            "name": "Cella di Energia"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "super-pozione",
+            "item_id": 28,
+            "name": "Super Pozione"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "poke-ball",
+            "item_id": 1,
+            "name": "Poké Ball"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "mt-vuota",
+            "item_id": 206,
+            "name": "MT Vuota"
+          }
+        ],
+        "5": [
+          {
+            "d10": 1,
+            "quantity": 5,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 2,
+            "quantity": 5,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 3,
+            "quantity": 4,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 4,
+            "quantity": 4,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 5,
+            "quantity": 4,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 6,
+            "quantity": 2,
+            "slug": "reagenti-chimici",
+            "item_id": null,
+            "name": "Reagenti chimici"
+          },
+          {
+            "d10": 7,
+            "quantity": 2,
+            "slug": "cella-di-energia",
+            "item_id": 220,
+            "name": "Cella di Energia"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "iper-pozione",
+            "item_id": 29,
+            "name": "Iper Pozione"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "ultra-ball",
+            "item_id": 3,
+            "name": "Ultra Ball"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "cella-di-energia",
+            "item_id": 220,
+            "name": "Cella di Energia"
+          }
+        ],
+        "6": [
+          {
+            "d10": 1,
+            "quantity": 5,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 2,
+            "quantity": 5,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 3,
+            "quantity": 5,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 4,
+            "quantity": 5,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 5,
+            "quantity": 5,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 6,
+            "quantity": 2,
+            "slug": "reagenti-chimici",
+            "item_id": null,
+            "name": "Reagenti chimici"
+          },
+          {
+            "d10": 7,
+            "quantity": 2,
+            "slug": "cella-di-energia",
+            "item_id": 220,
+            "name": "Cella di Energia"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "iper-pozione",
+            "item_id": 29,
+            "name": "Iper Pozione"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "ultra-ball",
+            "item_id": 3,
+            "name": "Ultra Ball"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "revitalizzante",
+            "item_id": 32,
+            "name": "Revitalizzante"
+          }
+        ]
+      },
+      "activity": "recovery"
+    },
+    "settlement_recover": {
+      "tiers": {
+        "1": [
+          {
+            "d10": 1,
+            "quantity": 1,
+            "slug": "tessuto",
+            "item_id": null,
+            "name": "Tessuto"
+          },
+          {
+            "d10": 2,
+            "quantity": 1,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 3,
+            "quantity": 1,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 4,
+            "quantity": 1,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 5,
+            "quantity": 1,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 6,
+            "quantity": 1,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "tessuto",
+            "item_id": null,
+            "name": "Tessuto"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "reagenti-chimici",
+            "item_id": null,
+            "name": "Reagenti chimici"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          }
+        ],
+        "2": [
+          {
+            "d10": 1,
+            "quantity": 2,
+            "slug": "tessuto",
+            "item_id": null,
+            "name": "Tessuto"
+          },
+          {
+            "d10": 2,
+            "quantity": 2,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 3,
+            "quantity": 2,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 4,
+            "quantity": 1,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 5,
+            "quantity": 1,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 6,
+            "quantity": 2,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 7,
+            "quantity": 2,
+            "slug": "tessuto",
+            "item_id": null,
+            "name": "Tessuto"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "reagenti-chimici",
+            "item_id": null,
+            "name": "Reagenti chimici"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "razioni-da-viaggio",
+            "item_id": 197,
+            "name": "Razioni da Viaggio"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "pozione",
+            "item_id": 27,
+            "name": "Pozione"
+          }
+        ],
+        "3": [
+          {
+            "d10": 1,
+            "quantity": 3,
+            "slug": "tessuto",
+            "item_id": null,
+            "name": "Tessuto"
+          },
+          {
+            "d10": 2,
+            "quantity": 3,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 3,
+            "quantity": 2,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 4,
+            "quantity": 2,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 5,
+            "quantity": 2,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 6,
+            "quantity": 2,
+            "slug": "razioni-da-viaggio",
+            "item_id": 197,
+            "name": "Razioni da Viaggio"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "cella-di-energia",
+            "item_id": 220,
+            "name": "Cella di Energia"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "pozione",
+            "item_id": 27,
+            "name": "Pozione"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "poke-ball",
+            "item_id": 1,
+            "name": "Poké Ball"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "super-pozione",
+            "item_id": 28,
+            "name": "Super Pozione"
+          }
+        ],
+        "4": [
+          {
+            "d10": 1,
+            "quantity": 4,
+            "slug": "tessuto",
+            "item_id": null,
+            "name": "Tessuto"
+          },
+          {
+            "d10": 2,
+            "quantity": 4,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 3,
+            "quantity": 3,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 4,
+            "quantity": 3,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 5,
+            "quantity": 3,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 6,
+            "quantity": 2,
+            "slug": "cibo-secco-pokemon",
+            "item_id": 198,
+            "name": "Cibo Secco Pokémon"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "cella-di-energia",
+            "item_id": 220,
+            "name": "Cella di Energia"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "super-pozione",
+            "item_id": 28,
+            "name": "Super Pozione"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "poke-ball",
+            "item_id": 1,
+            "name": "Poké Ball"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "mt-vuota",
+            "item_id": 206,
+            "name": "MT Vuota"
+          }
+        ],
+        "5": [
+          {
+            "d10": 1,
+            "quantity": 5,
+            "slug": "tessuto",
+            "item_id": null,
+            "name": "Tessuto"
+          },
+          {
+            "d10": 2,
+            "quantity": 5,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 3,
+            "quantity": 4,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 4,
+            "quantity": 4,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 5,
+            "quantity": 4,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 6,
+            "quantity": 2,
+            "slug": "cibo-gourmet",
+            "item_id": 199,
+            "name": "Cibo Gourmet"
+          },
+          {
+            "d10": 7,
+            "quantity": 2,
+            "slug": "cella-di-energia",
+            "item_id": 220,
+            "name": "Cella di Energia"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "super-pozione",
+            "item_id": 28,
+            "name": "Super Pozione"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "poke-ball",
+            "item_id": 1,
+            "name": "Poké Ball"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "valigetta-elettrica",
+            "item_id": 216,
+            "name": "Valigetta elettrica"
+          }
+        ],
+        "6": [
+          {
+            "d10": 1,
+            "quantity": 5,
+            "slug": "tessuto",
+            "item_id": null,
+            "name": "Tessuto"
+          },
+          {
+            "d10": 2,
+            "quantity": 5,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 3,
+            "quantity": 5,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 4,
+            "quantity": 5,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 5,
+            "quantity": 5,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 6,
+            "quantity": 2,
+            "slug": "cibo-gourmet",
+            "item_id": 199,
+            "name": "Cibo Gourmet"
+          },
+          {
+            "d10": 7,
+            "quantity": 2,
+            "slug": "cella-di-energia",
+            "item_id": 220,
+            "name": "Cella di Energia"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "super-pozione",
+            "item_id": 28,
+            "name": "Super Pozione"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "poke-ball",
+            "item_id": 1,
+            "name": "Poké Ball"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "pozione",
+            "item_id": 27,
+            "name": "Pozione"
+          }
+        ]
+      },
+      "activity": "recovery"
+    },
+    "ruins_recover": {
+      "tiers": {
+        "1": [
+          {
+            "d10": 1,
+            "quantity": 1,
+            "slug": "tessuto",
+            "item_id": null,
+            "name": "Tessuto"
+          },
+          {
+            "d10": 2,
+            "quantity": 1,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 3,
+            "quantity": 1,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 4,
+            "quantity": 1,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 5,
+            "quantity": 1,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 6,
+            "quantity": 1,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "tessuto",
+            "item_id": null,
+            "name": "Tessuto"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "reagenti-chimici",
+            "item_id": null,
+            "name": "Reagenti chimici"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          }
+        ],
+        "2": [
+          {
+            "d10": 1,
+            "quantity": 2,
+            "slug": "tessuto",
+            "item_id": null,
+            "name": "Tessuto"
+          },
+          {
+            "d10": 2,
+            "quantity": 2,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 3,
+            "quantity": 2,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 4,
+            "quantity": 1,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 5,
+            "quantity": 1,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 6,
+            "quantity": 2,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 7,
+            "quantity": 2,
+            "slug": "tessuto",
+            "item_id": null,
+            "name": "Tessuto"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "reagenti-chimici",
+            "item_id": null,
+            "name": "Reagenti chimici"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "tessuto",
+            "item_id": null,
+            "name": "Tessuto"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          }
+        ],
+        "3": [
+          {
+            "d10": 1,
+            "quantity": 3,
+            "slug": "tessuto",
+            "item_id": null,
+            "name": "Tessuto"
+          },
+          {
+            "d10": 2,
+            "quantity": 3,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 3,
+            "quantity": 2,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 4,
+            "quantity": 2,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 5,
+            "quantity": 2,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 6,
+            "quantity": 2,
+            "slug": "tessuto",
+            "item_id": null,
+            "name": "Tessuto"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "cella-di-energia",
+            "item_id": 220,
+            "name": "Cella di Energia"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          }
+        ],
+        "4": [
+          {
+            "d10": 1,
+            "quantity": 4,
+            "slug": "tessuto",
+            "item_id": null,
+            "name": "Tessuto"
+          },
+          {
+            "d10": 2,
+            "quantity": 4,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 3,
+            "quantity": 3,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 4,
+            "quantity": 3,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 5,
+            "quantity": 3,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 6,
+            "quantity": 2,
+            "slug": "tessuto",
+            "item_id": null,
+            "name": "Tessuto"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "cella-di-energia",
+            "item_id": 220,
+            "name": "Cella di Energia"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          }
+        ],
+        "5": [
+          {
+            "d10": 1,
+            "quantity": 5,
+            "slug": "tessuto",
+            "item_id": null,
+            "name": "Tessuto"
+          },
+          {
+            "d10": 2,
+            "quantity": 5,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 3,
+            "quantity": 4,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 4,
+            "quantity": 4,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 5,
+            "quantity": 4,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 6,
+            "quantity": 2,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 7,
+            "quantity": 2,
+            "slug": "cella-di-energia",
+            "item_id": 220,
+            "name": "Cella di Energia"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "reagenti-chimici",
+            "item_id": null,
+            "name": "Reagenti chimici"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          }
+        ],
+        "6": [
+          {
+            "d10": 1,
+            "quantity": 5,
+            "slug": "tessuto",
+            "item_id": null,
+            "name": "Tessuto"
+          },
+          {
+            "d10": 2,
+            "quantity": 5,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 3,
+            "quantity": 5,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 4,
+            "quantity": 5,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 5,
+            "quantity": 5,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 6,
+            "quantity": 2,
+            "slug": "ingrediente-alimentare",
+            "item_id": null,
+            "name": "Ingrediente alimentare"
+          },
+          {
+            "d10": 7,
+            "quantity": 2,
+            "slug": "cella-di-energia",
+            "item_id": 220,
+            "name": "Cella di Energia"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "reagenti-chimici",
+            "item_id": null,
+            "name": "Reagenti chimici"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "reagenti-chimici",
+            "item_id": null,
+            "name": "Reagenti chimici"
+          }
+        ]
+      },
+      "activity": "recovery"
+    },
+    "ruins_recycle": {
+      "tiers": {
+        "1": [
+          {
+            "d10": 1,
+            "quantity": 1,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 2,
+            "quantity": 1,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 3,
+            "quantity": 1,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 4,
+            "quantity": 1,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 5,
+            "quantity": 1,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 6,
+            "quantity": 1,
+            "slug": "tessuto",
+            "item_id": null,
+            "name": "Tessuto"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 9,
+            "quantity": 1,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          }
+        ],
+        "2": [
+          {
+            "d10": 1,
+            "quantity": 2,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 2,
+            "quantity": 2,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 3,
+            "quantity": 2,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 4,
+            "quantity": 2,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 5,
+            "quantity": 2,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 6,
+            "quantity": 1,
+            "slug": "tessuto",
+            "item_id": null,
+            "name": "Tessuto"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 8,
+            "quantity": 1,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 9,
+            "quantity": 2,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "reagenti-chimici",
+            "item_id": null,
+            "name": "Reagenti chimici"
+          }
+        ],
+        "3": [
+          {
+            "d10": 1,
+            "quantity": 3,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 2,
+            "quantity": 3,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 3,
+            "quantity": 3,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 4,
+            "quantity": 2,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 5,
+            "quantity": 2,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 6,
+            "quantity": 2,
+            "slug": "tessuto",
+            "item_id": null,
+            "name": "Tessuto"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 8,
+            "quantity": 2,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 9,
+            "quantity": 2,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 10,
+            "quantity": 1,
+            "slug": "reagenti-chimici",
+            "item_id": null,
+            "name": "Reagenti chimici"
+          }
+        ],
+        "4": [
+          {
+            "d10": 1,
+            "quantity": 4,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 2,
+            "quantity": 4,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 3,
+            "quantity": 4,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 4,
+            "quantity": 3,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 5,
+            "quantity": 3,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 6,
+            "quantity": 2,
+            "slug": "tessuto",
+            "item_id": null,
+            "name": "Tessuto"
+          },
+          {
+            "d10": 7,
+            "quantity": 1,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 8,
+            "quantity": 3,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 9,
+            "quantity": 3,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 10,
+            "quantity": 2,
+            "slug": "reagenti-chimici",
+            "item_id": null,
+            "name": "Reagenti chimici"
+          }
+        ],
+        "5": [
+          {
+            "d10": 1,
+            "quantity": 5,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 2,
+            "quantity": 5,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 3,
+            "quantity": 5,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 4,
+            "quantity": 4,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 5,
+            "quantity": 3,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 6,
+            "quantity": 3,
+            "slug": "tessuto",
+            "item_id": null,
+            "name": "Tessuto"
+          },
+          {
+            "d10": 7,
+            "quantity": 2,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 8,
+            "quantity": 4,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 9,
+            "quantity": 4,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 10,
+            "quantity": 3,
+            "slug": "reagenti-chimici",
+            "item_id": null,
+            "name": "Reagenti chimici"
+          }
+        ],
+        "6": [
+          {
+            "d10": 1,
+            "quantity": 5,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 2,
+            "quantity": 5,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 3,
+            "quantity": 5,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 4,
+            "quantity": 5,
+            "slug": "materiale-sintetico",
+            "item_id": null,
+            "name": "Materiale sintetico"
+          },
+          {
+            "d10": 5,
+            "quantity": 4,
+            "slug": "metallo",
+            "item_id": null,
+            "name": "Metallo"
+          },
+          {
+            "d10": 6,
+            "quantity": 4,
+            "slug": "tessuto",
+            "item_id": null,
+            "name": "Tessuto"
+          },
+          {
+            "d10": 7,
+            "quantity": 2,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 8,
+            "quantity": 5,
+            "slug": "componenti-elettronici",
+            "item_id": null,
+            "name": "Componenti elettronici"
+          },
+          {
+            "d10": 9,
+            "quantity": 5,
+            "slug": "componenti-meccanici",
+            "item_id": null,
+            "name": "Componenti meccanici"
+          },
+          {
+            "d10": 10,
+            "quantity": 3,
+            "slug": "reagenti-chimici",
+            "item_id": null,
+            "name": "Reagenti chimici"
+          }
+        ]
+      },
+      "activity": "recycling"
+    }
+  },
+  "biome_defaults": {
+    "forest": {
+      "collection": "forest_collect",
+      "extraction": "cave_extract"
+    },
+    "grassland": {
+      "collection": "grass_collect"
+    },
+    "mountain": {
+      "collection": "mountain_collect",
+      "extraction": "cave_extract"
+    },
+    "cave": {
+      "collection": "cave_collect",
+      "extraction": "cave_extract"
+    },
+    "water": {
+      "collection": "water_collect",
+      "extraction": "water_extract"
+    },
+    "ruins": {
+      "collection": "mountain_collect",
+      "extraction": "cave_extract",
+      "recovery": "ruins_recover",
+      "recycling": "ruins_recycle"
+    },
+    "base": {
+      "recovery": "settlement_recover",
+      "recycling": "industrial_recycle"
+    },
+    "mine": {
+      "extraction": "cave_extract",
+      "recovery": "industrial_recover",
+      "recycling": "industrial_recycle"
+    },
+    "lab": {
+      "recovery": "lab_recover",
+      "recycling": "industrial_recycle"
+    },
+    "abandoned_station": {
+      "recovery": "industrial_recover",
+      "recycling": "industrial_recycle"
+    },
+    "scrapyard": {
+      "recovery": "ruins_recover",
+      "recycling": "industrial_recycle"
+    },
+    "settlement": {
+      "collection": "grass_collect",
+      "recovery": "settlement_recover",
+      "recycling": "industrial_recycle"
+    },
+    "snow_exposed": {},
+    "cave_mining": {
+      "extraction": "cave_extract"
+    }
+  },
+  "activity_rules": {
+    "collection": {
+      "attribute": "insight",
+      "skill": "nature",
+      "max_ut": 3
+    },
+    "extraction": {
+      "attribute": "insight",
+      "skill": "science",
+      "max_ut": 4
+    },
+    "recovery": {
+      "attribute": "insight",
+      "skill": "alert",
+      "max_ut": 4
+    },
+    "recycling": {
+      "attribute": "insight",
+      "skill": "science",
+      "max_ut": 4
+    }
+  },
+  "time_bonus_by_ut": [
+    0,
+    0,
+    1,
+    2,
+    2
+  ],
+  "draws_per_ut": 1,
+  "abundance_capacity": {
+    "poor": 4,
+    "normal": 8,
+    "rich": 16,
+    "very_rich": 32,
+    "unlimited": null
+  },
+  "targeted": {
+    "min_ut": 2,
+    "max_ut": 4,
+    "rule": "Target must occur in effective profile after filtering; min tier is first tier containing target or group. At or above min tier, per UT use highest unlocked tier containing target; among matching entries draw uniformly; group target fixed. Below threshold zero. No rarity bypass. Rare family opt-in and exclusions apply before finding first eligible tier; nuclei never random."
+  },
+  "exclude_story_items": true,
+  "rare_families": {
+    "evolution_stones": {
+      "groups": [
+        "evolution_stones"
+      ],
+      "slugs": [
+        "pietrafocaia",
+        "pietraidrica",
+        "pietratuono",
+        "pietrafoglia",
+        "pietralunare",
+        "pietrasolare",
+        "pietrabrillo",
+        "pietranera",
+        "pietralbore",
+        "pietragelo"
+      ]
+    },
+    "rare_medicinal_herbs": {
+      "groups": [],
+      "slugs": [
+        "radicenergia",
+        "vitalerba",
+        "polvocura"
+      ]
+    },
+    "rare_berries": {
+      "groups": [],
+      "slugs": [
+        "baccalum"
+      ]
+    },
+    "advanced_items": {
+      "groups": [],
+      "slugs": [
+        "iper-pozione",
+        "ultra-ball",
+        "valigetta-elettrica",
+        "revitalizzante",
+        "mt-vuota",
+        "pietradura"
+      ]
+    },
+    "precious_minerals": {
+      "groups": [],
+      "slugs": []
+    }
+  },
+  "rare_policy": {
+    "default_enabled": [],
+    "rule": "Master opts in by location and activity to rare families; filter rows and group members before drawing. A matching explicit rare family must be enabled; no generic access via group or targeted search. All exclusions and story/special blocklist take precedence. Draw uniformly among remaining original D10 slots in selected tier; no roll if effective profile has no possible entries. For a selected tier with zero eligible entries, zero loot for that draw, no free reroll. Record original slot. Unmapped item additions require explicit Master classification; no automatic rarity inference.",
+    "never_random_slugs": [
+      "nucleo-di-cattura-standard",
+      "nucleo-di-cattura-avanzato",
+      "nucleo-di-cattura-superiore"
+    ],
+    "zero_success_hint": "Optional narrative clue at Master discretion; no item or automated hint engine."
+  },
+  "biome_notes": {
+    "snow_exposed": "Nessuna raccolta automatica; abilitare profilo coerente soltanto se esiste una fonte concreta. Estrazione se geologia adeguata; recupero/riciclo se rottami realmente presenti.",
+    "cave": "Grotta temperata; raccolta solo se realmente plausibile.",
+    "cave_mining": "Grotta mineraria; estrazione predefinita.",
+    "settlement": "Accesso alle risorse di altri solo se autorizzato; niente raccolta libera implicita."
+  }
+}
