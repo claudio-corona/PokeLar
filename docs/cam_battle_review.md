@@ -16,3 +16,6 @@ Separate review branch while R04 progresses; preserve the existing engine and ru
 
 ## Scoped accuracy and damage (candidate)
 The existing precision and damage calculators receive campaign scope, including live cards, ability stats, held bonuses and multi-target defense ordering. Deferred stages verify the battle root, active roster and learned move identity. Special state-mutating exchanges and unconverted actions remain gated. Synthetic pending-record fixture tests early damage, duplicate rolls and unchanged HP. No public activation or claim that resolution is complete.
+
+## Scoped move submission (candidate)
+The shared submit function internally accepts learned moves and standard defensive requests, verifies ownership and roster, and uses scoped target selection and combat cards. Unsupported charge-start mutations, item/module and maneuver actions are still explicitly denied. The regression fixture now exercises actual submit rather than constructing a pending record. Resolution and public activation remain separate.
