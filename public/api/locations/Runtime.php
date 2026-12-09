@@ -73,8 +73,9 @@ final class Runtime {
         $column=$kind==='trainer'?'trainer_id':'pokemon_id';return $this->one("SELECT * FROM location_positions WHERE campaign_id=? AND $column=?",[$this->scope,$id]);
     }
     private function battleGuard(string $kind,int $id,?int $owner=null):void{
-        foreach($this->rows("SELECT state_json FROM battle_encounters WHERE campaign_id=? AND status IN ('active','paused')",[$this->scope]) as $b){
+        foreach($this->rows("SELECT status,state_json FROM battle_encounters WHERE campaign_id=? AND status IN ('active','paused','ended')",[$this->scope]) as $b){
             $state=json_decode($b['state_json'],true,512,JSON_THROW_ON_ERROR);
+            if($b['status']==='ended'&&($state['sceneEnded']??true)!==false)continue;
             if(!is_array($state['participants']??null))throw new ApiProblem(409,'BATTLE_STATE_UNAVAILABLE');
             foreach($state['participants'] as $m){
                 if(!is_array($m)||!isset($m['kind'],$m['sourceId']))throw new ApiProblem(409,'BATTLE_STATE_UNAVAILABLE');
@@ -260,6 +261,33 @@ final class Runtime {
         try{$this->battleGuard('trainer',$viewer);}catch(ApiProblem $e){if($e->problem!=='SUBJECT_IN_BATTLE')throw $e;$out['movementMode']='locked';$out['suspended']=true;}
         return ['dto'=>$out,'plan'=>$plan];
     }
+    // D13: prepare existing sheets from physical presences; do not create an
+    // independent encounter engine or infer teams/visibility from exploration.
+    public function prepareBattle(array $body,array $actor):array{
+        if(($this->ctx['role']??null)!=='master'||!($this->ctx['write']??false))throw new ApiProblem(403,'MASTER_REQUIRED');
+        if(array_diff(array_keys($body),['expectedRevision','name','participants'])||!is_int($body['expectedRevision']??null)||!is_string($body['name']??null)||!is_array($body['participants']??null)||!array_is_list($body['participants'])||count($body['participants'])<2||count($body['participants'])>80)throw new \InvalidArgumentException('INVALID_LINEUP');
+        if((int)$this->one('SELECT revision FROM location_runtime WHERE campaign_id=?',[$this->scope])['revision']!==$body['expectedRevision'])throw new ApiProblem(409,'STALE_SCENE');
+        $plan=[];$seen=[];$room=null;
+        foreach($body['participants'] as $entry){
+            if(!is_array($entry)||array_diff(array_keys($entry),['positionId','team'])||!is_string($entry['team']??null)||trim($entry['team'])===''||mb_strlen($entry['team'])>40)throw new \InvalidArgumentException('INVALID_LINEUP');
+            $pid=ArchiveInput::id($entry['positionId']??null);if(isset($seen[$pid]))throw new \InvalidArgumentException('DUPLICATE_SUBJECT');$seen[$pid]=true;
+            $p=$this->row('location_positions',$pid);
+            if($p['location_id']===null||$p['pokemon_mode']==='ball')throw new ApiProblem(409,'NOT_PRESENT');
+            $room??=(int)$p['location_id'];if($room!==(int)$p['location_id'])throw new ApiProblem(409,'DIFFERENT_ROOMS');
+            $kind=$p['trainer_id']!==null?'trainer':'pokemon';$id=(int)($p['trainer_id']??$p['pokemon_id']);$s=$this->subject($kind,$id);
+            $owner=$kind==='pokemon'&&$s['trainer_id']!==null?(int)$s['trainer_id']:null;
+            $this->battleGuard($kind,$id,$owner);
+            // Reject participants already assigned to an open draft, too.
+            foreach($this->rows("SELECT state_json FROM battle_encounters WHERE campaign_id=? AND status='draft'",[$this->scope]) as $b)
+                foreach(json_decode($b['state_json'],true,512,JSON_THROW_ON_ERROR)['participants']??[] as $m)
+                    if(($m['kind']??null)===$kind&&(int)($m['sourceId']??0)===$id)throw new ApiProblem(409,'SUBJECT_IN_DRAFT');
+            $plan[]=['kind'=>$kind,'sourceId'=>$id,'team'=>trim($entry['team']),'visible'=>false];
+        }
+        [, $created]=\pokelar_cam_battle_service($this->pdo,$this->ctx,$actor,'POST','/battle',['name'=>$body['name']]);
+        $battle=(int)$created['id'];
+        foreach($plan as $entry)\pokelar_cam_battle_service($this->pdo,$this->ctx,$actor,'POST','/battle/'.$battle,['action'=>'add','requestId'=>bin2hex(random_bytes(16))]+$entry);
+        $this->bump();return ['ok'=>true,'battleId'=>$battle,'status'=>'draft'];
+    }
     private function player():int{
         if(($this->ctx['role']??null)!=='trainer'||!isset($this->ctx['trainerId']))throw new ApiProblem(403,'TRAINER_REQUIRED');
         $viewer=(int)$this->ctx['trainerId'];$this->pg($viewer);return $viewer;
@@ -345,15 +373,23 @@ final class Runtime {
         if($this->exec("UPDATE location_action_requests SET status=?,resolved_by_user_id=?,resolved_at=CURRENT_TIMESTAMP(6) WHERE campaign_id=? AND id=? AND status='pending'",[$status,$master,$this->scope,$id])!==1)throw new ApiProblem(409,'REQUEST_CONFLICT');
         $this->bump();return $this->receipt($this->requestRow($id));
     }
+    private function requestIdentity(int $viewer):array{
+        $rows=$this->rows("SELECT u.id,u.auth_revision,m.revision,c.lifecycle_revision FROM campaign_memberships m JOIN app_users u ON u.id=m.user_id JOIN campaign_config c ON c.id=m.campaign_id WHERE m.campaign_id=? AND m.trainer_id=? AND m.campaign_role='trainer' AND m.status='active' AND u.status='active' AND c.status='active'",[$this->scope,$viewer]);
+        if(count($rows)!==1)throw new ApiProblem(403,'ACTION_DENIED');$r=$rows[0];
+        $id=(string)$r['id'];$revision=$r['auth_revision'].':'.$r['revision'].':'.$r['lifecycle_revision'];
+        if($this->ctx['role']==='trainer'&&((string)($this->ctx['userId']??'')!==$id||isset($this->ctx['revision'])&&!hash_equals($this->ctx['revision'],$revision)))throw new ApiProblem(403,'ACTION_DENIED');
+        return ['userId'=>$id,'revision'=>$revision];
+    }
     public function submit(array $body):array{
         $viewer=$this->player();if(!($this->ctx['write']??false))throw new ApiProblem(403,'WRITE_REQUIRED');
         $in=ActionInput::parse($body);$p=$in['payload'];
         $old=$this->one('SELECT * FROM location_action_requests WHERE campaign_id=? AND requester_trainer_id=? AND request_key=?',[$this->scope,$viewer,$in['requestKey']]);
-        if($old){if(!hash_equals($old['payload_hash'],$in['payloadHash']))throw new ApiProblem(409,'REQUEST_CONFLICT');return $this->receipt($old);}
+        if($old){$who=$this->requestIdentity($viewer);if((string)$old['requester_user_id']!==$who['userId']||!hash_equals((string)$old['requester_context_revision'],$who['revision'])||!hash_equals($old['payload_hash'],$in['payloadHash']))throw new ApiProblem(409,'REQUEST_CONFLICT');return $this->receipt($old);}
         $e=$this->evaluate($viewer,$p,false);$d=$e['dest'];$t=$p['target']??[];
         // For transfer, store the resolved destination. For move/goto store
         // original normalized point. On approval any changed transfer is stale.
-        $this->exec('INSERT INTO location_action_requests(campaign_id,request_key,payload_hash,requester_trainer_id,subject_position_id,action_type,command,target_location_id,target_map_id,target_x,target_y,link_id,loot_id,expected_position_revision) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',[$this->scope,$in['requestKey'],$in['payloadHash'],$viewer,$e['subject'],$p['type'],$p['command']??null,$d['locationId'],$t['mapId']??$d['mapId'],$t['x']??$d['x'],$t['y']??$d['y'],$p['linkId']??null,$p['lootId']??null,$p['expectedPositionRevision']]);
+        $identity=$this->requestIdentity($viewer);
+        $this->exec('INSERT INTO location_action_requests(campaign_id,request_key,payload_hash,requester_trainer_id,subject_position_id,action_type,command,target_location_id,target_map_id,target_x,target_y,link_id,loot_id,expected_position_revision,requester_user_id,requester_context_revision) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',[$this->scope,$in['requestKey'],$in['payloadHash'],$viewer,$e['subject'],$p['type'],$p['command']??null,$d['locationId'],$t['mapId']??$d['mapId'],$t['x']??$d['x'],$t['y']??$d['y'],$p['linkId']??null,$p['lootId']??null,$p['expectedPositionRevision'],$identity['userId'],$identity['revision']]);
         $id=(int)$this->pdo->lastInsertId();
         if($e['pending']||$p['type']==='collect_loot'){$this->bump();return $this->receipt($this->requestRow($id));}
         $this->applyPlan($e,$viewer,$id);return $this->finish($id,'applied',null);
@@ -365,7 +401,8 @@ final class Runtime {
         $master=(int)$this->ctx['userId'];
         if($body['decision']!=='approve')return $this->finish($id,$body['decision']==='reject'?'rejected':'cancelled',$master);
         $viewer=(int)$r['requester_trainer_id'];
-        if(!$this->one("SELECT 1 FROM campaign_memberships m JOIN app_users u ON u.id=m.user_id WHERE m.campaign_id=? AND m.trainer_id=? AND m.campaign_role='trainer' AND m.status='active' AND u.status='active'",[$this->scope,$viewer]))return $this->finish($id,'cancelled',$master);
+        try{$who=$this->requestIdentity($viewer);}catch(ApiProblem $e){return $this->finish($id,'cancelled',$master);}
+        if((string)$r['requester_user_id']!==$who['userId']||!hash_equals((string)$r['requester_context_revision'],$who['revision']))return $this->finish($id,'cancelled',$master);
         $p=['type'=>$r['action_type'],'expectedPositionRevision'=>(int)$r['expected_position_revision']];
         if($p['type']==='transfer')$p['linkId']=(int)$r['link_id'];
         elseif($p['type']==='collect_loot')$p['lootId']=(int)$r['loot_id'];

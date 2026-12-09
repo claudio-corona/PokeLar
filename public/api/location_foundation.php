@@ -54,6 +54,11 @@ function pokelar_locations_install(PDO $pdo,bool $offlineApproved=false):array{
     pokelar_cam_schema_add($pdo,'location_loot','poi_id','BIGINT UNSIGNED NULL','bigint unsigned',true,null,$applied);
     pokelar_cam_schema_index($pdo,'location_loot','idx_r03_loot_poi',['location_id','poi_id'],false,$applied);
     pokelar_cam_schema_fk($pdo,'location_loot','fk_r03_loot_poi',['location_id','poi_id'],'location_pois',['location_id','id'],$applied);
+    pokelar_cam_schema_add($pdo,'location_action_requests','requester_user_id','BIGINT UNSIGNED NULL','bigint unsigned',true,null,$applied);
+    pokelar_cam_schema_add($pdo,'location_action_requests','requester_context_revision','VARCHAR(80) NULL','varchar(80)',true,$coll,$applied);
+    // Old pending rows lack the originating authenticated context. Cancel
+    // without assigning a new identity; historical terminal rows stay intact.
+    $pdo->exec("UPDATE location_action_requests SET status='cancelled',resolved_at=CURRENT_TIMESTAMP(6) WHERE status='pending' AND (requester_user_id IS NULL OR requester_context_revision IS NULL)");
     pokelar_locations_assert_foundation($pdo);
     return $applied;
 }

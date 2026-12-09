@@ -236,6 +236,16 @@ function pokelar_cam_battle_service(PDO $pdo,array $ctx,array $actor,string $met
         $state['moduleRules'][$module]=$rule;$entry['label']='Autorizzazione modulo aggiornata';
     }
     pokelar_cam_battle_roster_guard($pdo,$scope,$state,$id);
+    // D14: freeze already pending exploration requests at actual start/resume.
+    // The CAM root lock serializes this with all location actions.
+    if(in_array($action,['start','resume'],true)&&pokelar_table_exists($pdo,'location_runtime')){
+        $q=$pdo->prepare('SELECT revision FROM location_runtime WHERE campaign_id=? FOR UPDATE');$q->execute([$scope]);
+        if($q->fetchColumn()!==false){
+            $owners=[];foreach($state['participants'] as $m)if($m['isPlayer']&&!empty($m['trainerId']))$owners[(int)$m['trainerId']]=true;
+            foreach(array_keys($owners) as $tid)$pdo->prepare("UPDATE location_action_requests SET status='cancelled',resolved_at=CURRENT_TIMESTAMP(6) WHERE campaign_id=? AND requester_trainer_id=? AND status='pending'")->execute([$scope,$tid]);
+            $pdo->prepare('UPDATE location_runtime SET revision=revision+1 WHERE campaign_id=?')->execute([$scope]);
+        }
+    }
     $pdo->prepare('UPDATE battle_encounters SET name=?,status=?,state_json=?,revision=revision+1 WHERE id=? AND campaign_id=?')
         ->execute([$row['name'],$status,json_encode($state,JSON_THROW_ON_ERROR),$id,$scope]);
     $entry['_camRequestHash']=$stamp;

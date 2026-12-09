@@ -268,6 +268,13 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
         if(is_string($result)){header('Content-Type: image/png');header('X-Content-Type-Options: nosniff');header('Content-Length: '.strlen($result));echo $result;exit;}
         pokelar_json(200,$result);
     }
+    if($method==='POST'&&$route==='/admin/location-live/prepare-battle'){
+        $body=pokelar_read_json_body();
+        try{$result=pokelar_cam_http_read($pdo,$claims,'master_write',fn($ctx)=>(new \Pokelar\Locations\Runtime($pdo,$ctx))->prepareBattle($body,['id'=>$ctx['userId'],'email'=>$claims['email'],'role'=>'master','trainer_id'=>null]));}
+        catch(\Pokelar\Locations\ApiProblem $e){pokelar_json($e->http,['ok'=>false,'code'=>$e->problem,'error'=>'Preparazione lotta non disponibile: '.$e->problem]);}
+        catch(InvalidArgumentException|DomainException $e){pokelar_json(409,['ok'=>false,'error'=>'Schieramento non valido.']);}
+        pokelar_json(201,$result);
+    }
     if(($route==='/admin/location-live'&&in_array($method,['GET','POST'],true))||($method==='GET'&&preg_match('~^/admin/location-preview/([1-9][0-9]{0,15})(/image)?$~D',$route,$liveMatch))){
         $body=$method==='POST'?pokelar_read_json_body():[];
         try{
