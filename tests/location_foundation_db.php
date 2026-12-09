@@ -347,6 +347,39 @@ try{
     loc_check($liveBattle->master()['revision']===$rev,'recall replay no revision change');
     loc_check((int)$pdo->query("SELECT COUNT(*) FROM trainer_pokemon WHERE id IN (97003,97011)")->fetchColumn()===2,'Pokemon sheets preserved');
     echo "PASS R03 D15 adapter recall, flee, KO, unchanged presence, identity, authorization and replay\n";
+    // Resolved deployment of a known ball follows its owner (C10);
+    // no teleporting a left-behind Pokemon (C11), no fabricated initial state (F20).
+    $enterRoster=['locationOriginId'=>$rid,'participants'=>[
+        'owned'=>['kind'=>'pokemon','sourceId'=>97003,'pokemonId'=>97003,'trainerId'=>97001,'active'=>true],
+        'left'=>['kind'=>'pokemon','sourceId'=>97004,'pokemonId'=>97004,'trainerId'=>97001,'active'=>true],
+    ]];
+    $enterEvent=static fn(string $key,string $decision='confirm')=>['kind'=>'resolve','decision'=>$decision,'details'=>['locationEntries'=>[['key'=>$key]]]];
+    $rev=$liveBattle->master()['revision'];
+    $refuse(fn()=>$liveBattle->applyResolvedBattleEntries($enterRoster,$enterEvent('owned','fail')),'INVALID_BATTLE_OUTCOME');
+    $refuse(fn()=>$player->applyResolvedBattleEntries($enterRoster,$enterEvent('owned')),'MASTER_REQUIRED');
+    loc_check($pos('pokemon',97003)===$recalled&&$liveBattle->master()['revision']===$rev,'rejected entry unchanged');
+    $liveBattle->applyResolvedBattleEntries($enterRoster,$enterEvent('owned'));
+    $deployed=$pos('pokemon',97003);$ownerPos=$pos('trainer',97001);
+    loc_check($deployed['pokemon_mode']==='follow'&&$deployed['location_id']===$ownerPos['location_id']&&$deployed['map_id']===$ownerPos['map_id']&&$deployed['x']===$ownerPos['x']&&$deployed['y']===$ownerPos['y'],'deployment follows owner');
+    $rev=$liveBattle->master()['revision'];
+    $liveBattle->applyResolvedBattleEntries($enterRoster,$enterEvent('owned'));
+    loc_check($liveBattle->master()['revision']===$rev,'deployment repeat unchanged');
+    $change(['type'=>'place','kind'=>'pokemon','ids'=>[97004],'pokemonMode'=>'stay','position'=>['locationId'=>97001]]);
+    $remote=$pos('pokemon',97004);
+    $refuse(fn()=>$liveBattle->applyResolvedBattleEntries($enterRoster,$enterEvent('left')),'BATTLE_REMOTE_POKEMON');
+    loc_check($pos('pokemon',97004)===$remote,'remote entry cannot teleport');
+    $change(['type'=>'place','kind'=>'pokemon','ids'=>[97004],'pokemonMode'=>'stay','position'=>$dest]);
+    $present=$pos('pokemon',97004);
+    $liveBattle->applyResolvedBattleEntries($enterRoster,$enterEvent('left'));
+    loc_check($pos('pokemon',97004)===$present,'present Pokemon retains coordinates and mode');
+    $pdo->exec("INSERT INTO trainer_pokemon(id,campaign_id,trainer_id,name) VALUES (97012,'master',97001,'Unplaced D15')");
+    $enterRoster['participants']['unplaced']=['kind'=>'pokemon','sourceId'=>97012,'pokemonId'=>97012,'trainerId'=>97001,'active'=>true];
+    $refuse(fn()=>$liveBattle->applyResolvedBattleEntries($enterRoster,$enterEvent('unplaced')),'BATTLE_POSITION_REQUIRED');
+    unset($enterRoster['locationOriginId']);
+    $liveBattle->applyResolvedBattleEntries($enterRoster,$enterEvent('unplaced'));
+    loc_check((int)$pdo->query("SELECT COUNT(*) FROM location_positions WHERE pokemon_id=97012")->fetchColumn()===0,'ordinary battle does not invent initial position');
+    echo "PASS R03 D15 resolved deployment, remote rejection and no fabricated positions\n";
+
 
     $pdo->rollBack();
 }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}

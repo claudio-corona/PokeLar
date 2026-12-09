@@ -63,6 +63,7 @@ if ($argv[2]==='switcher') {
     use_move($s,'dragon-tail','a',['switcherChoice'=>'66']);check(hp($s,22)===10 && $s['participants']['a']['active'],'Damage independent of switch');
     $s=fresh();$s['participants']['u']['initiative']=9;$s['rechargeDebts'][11]=[2=>1];
     $event=use_move($s,'u-turn','a',['switcherChoice'=>'55']);$new=$event['details']['switcher']['in'];
+    check($event['details']['locationEntries']===[['key'=>$new]]&&$event['details']['locationExits']===[['key'=>'u','outcome'=>'recalled']],'D15 switch emits exact entry and exit');
     check(!$s['participants']['u']['active'] && $s['participants'][$new]['initiative']===9 && $s['activeKey']===$new,'Switch initiative');
     $counts=['u'=>2];pokelar_battle_count_resolution($counts,$event);
     check(pokelar_battle_count_pending_actions($s,$counts)[$new]===3 && $s['rechargeDebts'][11][2]===1,'Remaining action count and debt');
@@ -185,6 +186,7 @@ if ($argv[2]==='switcher') {
     $pdo->exec('UPDATE trainer_pokemon SET hp_current=0 WHERE id=55');pokelar_battle_timing_cleanup($pdo,$s);check(empty($s['batonLocks']),'KO releases donor');
     $s=fresh();$pdo->exec('UPDATE trainer_pokemon SET hp_current=0 WHERE id=55');
     $event=use_move($s,'ally-switch','u',['switcherChoice'=>'55']);check($event['countsAction'],'No refund without a switch');
+    check(empty($event['details']['locationEntries'])&&empty($event['details']['locationExits']),'D15 failed switch emits no presence event');
     use_move($s,'shed-tail','u',['switcherChoice'=>'55']);check(hp($s)===12 && !$s['effects'],'No decoy and no cost without a reserve');
     $s=fresh();$s['participants']['a']['trainerId']=null;unset($s['participants']['b'],$s['participants']['c']);
     $event=use_move($s,'roar','a',['switcherChoice'=>'end-wild']);check(!empty($event['details']['switcherEnd']) && $s['participants']['a']['active'],'Wild closure explicit, no forced withdrawal');

@@ -3469,7 +3469,10 @@ function pokelar_battle_resolve_action(PDO $pdo, array &$state, array $body, str
         if($cost!==($entry['actionCharges'][0]['cost']??0))throw new DomainException('Quota formazione non coerente.');
         $entry['details']['recallKey']=$old['key'];
         $entry['details']['locationExits'][]=['key'=>$old['key'],'outcome'=>'recalled'];
-        if($enter!==null)$entry['details']['enteringKey']=$enter;
+        if($enter!==null){
+            $entry['details']['enteringKey']=$enter;
+            $entry['details']['locationEntries'][]=['key'=>$enter];
+        }
         pokelar_battle_timing_cleanup($pdo,$state);
         return $entry;
     }
@@ -3816,6 +3819,7 @@ function pokelar_battle_resolve_action(PDO $pdo, array &$state, array $body, str
         $state['participants'][$entering]['readyRound'] = $state['round'] + 1;
         pokelar_battle_validate_official_lineup($state);
         $cost = pokelar_battle_lineup_cost($state,(int) $source['trainerId'],1);
+        $entry['details']['locationEntries'][]=['key'=>$entering];
         if(isset($pending['lineupOperations'])){
             if($cost!==($entry['actionCharges'][0]['cost']??0))throw new DomainException('Quota formazione non coerente.');
             return $entry;

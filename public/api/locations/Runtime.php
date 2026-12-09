@@ -417,6 +417,47 @@ final class Runtime {
         }
         foreach($plan as $command)$this->battleExit(...$command);
     }
+    /**
+     * C10/C11/F20: only an explicit resolved deployment may release a known
+     * ball. A previously placed Pokemon stays where it is; an unconfigured
+     * subject is not automatically placed. No discovery or visibility grant.
+     */
+    public function applyResolvedBattleEntries(array $state,array $entry):void{
+        if(($this->ctx['role']??null)!=='master'||!($this->ctx['write']??false))throw new ApiProblem(403,'MASTER_REQUIRED');
+        $events=$entry['details']['locationEntries']??[];
+        if($events===[])return;
+        if(($entry['kind']??null)!=='resolve'||($entry['decision']??null)!=='confirm'||!is_array($events)||!array_is_list($events)||count($events)>80)
+            throw new ApiProblem(409,'INVALID_BATTLE_OUTCOME');
+        $room=$state['locationOriginId']??null;
+        if($room!==null&&(!is_int($room)||$room<1))throw new ApiProblem(409,'INVALID_BATTLE_OUTCOME');
+        $plan=[];
+        foreach($events as $event){
+            if(!is_array($event)||array_keys($event)!==['key']||!is_string($event['key']))throw new ApiProblem(409,'INVALID_BATTLE_OUTCOME');
+            $m=$state['participants'][$event['key']]??null;
+            if(!is_array($m)||($m['kind']??null)!=='pokemon'||!is_int($m['sourceId']??null)||$m['sourceId']<1||
+                ($m['pokemonId']??null)!==$m['sourceId']||!is_int($m['trainerId']??null)||$m['trainerId']<1||($m['active']??null)!==true)
+                throw new ApiProblem(409,'INVALID_BATTLE_OUTCOME');
+            $id=$m['sourceId'];$owner=$m['trainerId'];$r=$this->subject('pokemon',$id);
+            if((int)$r['trainer_id']!==$owner)throw new ApiProblem(409,'BATTLE_OWNER_MISMATCH');
+            $trainer=$this->existing('trainer',$owner);$old=$this->existing('pokemon',$id);
+            if(!$trainer||$trainer['location_id']===null){
+                if($room!==null||($old&&$old['location_id']!==null))throw new ApiProblem(409,'BATTLE_POSITION_REQUIRED');
+                continue;
+            }
+            $p=$this->position($trainer);
+            if($room!==null&&$p['locationId']!==$room)throw new ApiProblem(409,'BATTLE_POSITION_REQUIRED');
+            if(!$old||$old['pokemon_mode']===null){
+                if($room!==null)throw new ApiProblem(409,'BATTLE_POSITION_REQUIRED');
+                continue;
+            }
+            if($old['pokemon_mode']!=='ball'){
+                if((int)$old['location_id']!==$p['locationId'])throw new ApiProblem(409,'BATTLE_REMOTE_POKEMON');
+                continue;
+            }
+            $plan[$id]=$this->checkedPosition($p);
+        }
+        foreach($plan as $id=>$p){$this->put('pokemon',$id,$p,'follow');$this->bump();}
+    }
     private function player():int{
         if(($this->ctx['role']??null)!=='trainer'||!isset($this->ctx['trainerId']))throw new ApiProblem(403,'TRAINER_REQUIRED');
         $viewer=(int)$this->ctx['trainerId'];$this->pg($viewer);return $viewer;

@@ -273,11 +273,13 @@ function pokelar_cam_battle_service(PDO $pdo,array $ctx,array $actor,string $met
         pokelar_cam_battle_lifecycle_guard($pdo,$candidate,$scope,$state);
         // Fresh canonical outcomes only. Existing lifecycle gates still
         // reject unconverted Pokemon actions before any engine mutations.
-        if(!empty($entry['details']['locationExits'])&&pokelar_table_exists($pdo,'location_runtime')){
+        if((!empty($entry['details']['locationExits'])||!empty($entry['details']['locationEntries']))&&pokelar_table_exists($pdo,'location_runtime')){
             $q=$pdo->prepare('SELECT revision FROM location_runtime WHERE campaign_id=? FOR UPDATE');$q->execute([$scope]);
             if($q->fetchColumn()!==false){
                 require_once __DIR__.'/locations/Runtime.php';
-                (new \Pokelar\Locations\Runtime($pdo,$ctx))->applyResolvedBattleExits($state,$entry);
+                $runtime=new \Pokelar\Locations\Runtime($pdo,$ctx);
+                $runtime->applyResolvedBattleExits($state,$entry);
+                $runtime->applyResolvedBattleEntries($state,$entry);
             }
         }
     }elseif($action==='participant'){
