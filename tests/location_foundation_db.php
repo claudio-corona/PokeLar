@@ -965,6 +965,50 @@ try{
     loc_check(pokelar_battle_symbiosis($pdo,$noTransfer,'master')===[],'No Symbiosis without selected ability');
     echo "PASS CAM scoped ability entry helpers, ownership, replay and Commander cleanup\n";
 
+    // Synthetic wild replacement tests: no new global species or live data.
+    $pdo->exec("INSERT INTO trainer_pokemon(id,campaign_id,trainer_id,name,hp_current,hp_base) VALUES (97031,'master',NULL,'Escape test',1,6),(97032,'master',NULL,'Replacement test',4,6),(97033,'r03-test-b',NULL,'Foreign replacement',4,6)");
+    $wild1=['key'=>'escape','kind'=>'pokemon','sourceId'=>97031,'pokemonId'=>97031,'trainerId'=>null,'active'=>true,'team'=>'A','name'=>'Escape test','isPlayer'=>false];
+    $wild2=['key'=>'next','kind'=>'pokemon','sourceId'=>97032,'pokemonId'=>97032,'trainerId'=>null,'active'=>false,'team'=>'A','name'=>'Replacement test','isPlayer'=>false];
+    $escape=['round'=>1,'participants'=>['escape'=>$wild1,'next'=>$wild2],'abilitySelections'=>[97031=>['ability'=>['nameEn'=>'Wimp Out']],97032=>['ability'=>['nameEn'=>'Pressure']]]];
+    $old=$escape;
+    $foreign=$escape;
+    $foreign['participants']['next']['sourceId']=$foreign['participants']['next']['pokemonId']=97033;
+    $unchanged=$foreign;
+    try{pokelar_battle_escape_abilities($pdo,$foreign,$foreign['participants'],'master');throw new RuntimeException('Foreign escape replacement accepted');}
+    catch(DomainException $e){loc_check($e->getCode()===404,'Foreign escape replacement rejected');}
+    loc_check($foreign===$unchanged,'Foreign escape cannot mutate roster');
+    try{pokelar_battle_escape_replacement($pdo,$escape,$wild1,'not-a-key','master');throw new RuntimeException('Invalid escape replacement accepted');}
+    catch(DomainException $e){loc_check($e->getCode()===409,'Invalid escape replacement rejected');}
+    loc_check($escape===$old,'Invalid escape leaves state intact');
+    loc_check(count(pokelar_battle_escape_abilities($pdo,$escape,$old['participants'],'master'))===1&&
+        !$escape['participants']['escape']['active']&&$escape['participants']['next']['active'],'Scoped Wimp Out replacement');
+    loc_check(pokelar_battle_escape_abilities($pdo,$escape,$escape['participants'],'master')===[],'Scoped escape not repeated');
+    // Same case for the second ability, using the existing canonical rule.
+    $escape=$old;$escape['abilitySelections'][97031]=['ability'=>['nameEn'=>'Emergency Exit']];
+    loc_check(count(pokelar_battle_escape_abilities($pdo,$escape,$old['participants'],'master'))===1&&$escape['participants']['next']['active'],'Scoped Emergency Exit replacement');
+    // Scoped form read/write isolation: forms without complete restoration
+    // use existing global species catalogue and do not alter the other root.
+    $pdo->exec("INSERT INTO pokemon_species(id,dex_number,catalog_form_key,name,base_hp) VALUES (97031,'#877','','Fixture Morpeko',4),(97032,'#877','morpeko-hangry','Fixture Hangry',4)");
+    $pdo->exec("UPDATE trainer_pokemon SET species_id=97031,dex_number='#877',species_name='Fixture Morpeko' WHERE id=97031");
+    $formState=$old;$formState['abilitySelections'][97031]=['ability'=>['nameEn'=>'Hunger Switch']];
+    $card=pokelar_battle_card($pdo,$formState,97031,'master');
+    $bad=$formState;
+    try{pokelar_battle_set_form($pdo,$bad,$wild1,$card,'morpeko-hangry',false,null,'r03-test-b');throw new RuntimeException('Foreign form accepted');}
+    catch(DomainException $e){loc_check($e->getCode()===404,'Foreign form rejected');}
+    loc_check($bad===$formState,'Foreign form leaves state intact');
+    $bad=$formState;
+    try{pokelar_battle_set_form($pdo,$bad,$wild1,$card,'morpeko-hangry',true,null,'master');throw new RuntimeException('Unconverted restoration accepted');}
+    catch(PokelarCamDenied $e){loc_check($e->reason==='CAM_ROUTE_NOT_READY','Unconverted restoration fails closed');}
+    loc_check($bad===$formState,'Unconverted restoration leaves state intact');
+    loc_check(count(pokelar_battle_form_round($pdo,$formState,'master'))===1&&
+        ($formState['battleForms'][97031]['slug']??null)==='morpeko-hangry','Scoped Hunger Switch changes form');
+    $formState['round']++;
+    loc_check(count(pokelar_battle_form_round($pdo,$formState,'master'))===1&&
+        ($formState['battleForms'][97031]['slug']??null)==='','Scoped Hunger Switch restores base form on next round');
+    loc_check((int)$pdo->query("SELECT hp_current FROM trainer_pokemon WHERE id=97033")->fetchColumn()===4,'Other campaign HP unchanged');
+    echo "PASS CAM scoped automatic replacement and non-restorative form hooks\n";
+
+
 
 
 

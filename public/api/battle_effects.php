@@ -1843,25 +1843,39 @@ function pokelar_battle_form_id(PDO $pdo, string $dex, string $form): ?int
     return $id === false ? null : (int) $id;
 }
 
-function pokelar_battle_set_form(PDO $pdo, array &$state, array $participant, array $pokemon, string $form, bool $restore = false, ?string $rank = null): bool
+function pokelar_battle_set_form(PDO $pdo, array &$state, array $participant, array $pokemon, string $form, bool $restore = false, ?string $rank = null,?string $scope=null): bool
 {
     $id = $pokemon['dbId'];
+    if($scope!==null){
+        pokelar_battle_assert_scoped_ability_roster($pdo,$state,$scope);
+        if(($state['participants'][$participant['key']]??null)!==$participant||($participant['pokemonId']??null)!==$id)
+            throw new DomainException('Forma del Pokémon non disponibile.',409);
+        $current=pokelar_battle_card($pdo,$state,$id,$scope);
+        if(!$current)throw new DomainException('Pokémon non disponibile.',404);
+        $pokemon=$current;
+        // Full heal/status restoration across an existing form requires the
+        // remaining scoped status and closeout conversions. Never silently
+        // apply a partial restoration or route it through a legacy writer.
+        if($restore)pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+    }
     if (isset($state['battleForms'][$id]['mega'])) return false;
     $species = pokelar_battle_form_id($pdo,'#' . ltrim((string) $pokemon['dexNumber'],'#'),$form);
     if ($species === null) return false;
     $override = ['speciesId'=>$species,'slug'=>$form,'rank'=>$rank];
-    $new = pokelar_admin_fetch_single_pokemon($pdo,$id,$override);
+    $new = pokelar_admin_fetch_single_pokemon($pdo,$id,$override,$scope);
+    if($scope!==null&&!$new)throw new DomainException('Forma non disponibile.',409);
     if (pokelar_battle_has_ability($pokemon,'stance-change','accendilotta')) {
         $override['sharedHp'] = max($pokemon['hpMax'],$new['hpMax']);
         if (!isset($state['battleForms'][$id])) {
             $opposite = pokelar_battle_form_id($pdo,'#681',$form === '' ? 'aegislash-blade' : '');
             if ($opposite !== null) {
-                $other = pokelar_admin_fetch_single_pokemon($pdo,$id,['speciesId'=>$opposite]);
+                $other = pokelar_admin_fetch_single_pokemon($pdo,$id,['speciesId'=>$opposite],$scope);
+                if($scope!==null&&!$other)throw new DomainException('Forma alternativa non disponibile.',409);
                 $override['sharedHp'] = max($override['sharedHp'],$other['hpMax']);
             }
             if ($pokemon['hpCurrent'] > 0 && $override['sharedHp'] > $pokemon['hpMax']) {
-                $pdo->prepare('UPDATE trainer_pokemon SET hp_current=? WHERE id=?')
-                    ->execute([$pokemon['hpCurrent'] + $override['sharedHp'] - $pokemon['hpMax'],$id]);
+                $pdo->prepare('UPDATE trainer_pokemon SET hp_current=? WHERE id=?'.($scope!==null?' AND campaign_id=?':''))
+                    ->execute([$pokemon['hpCurrent'] + $override['sharedHp'] - $pokemon['hpMax'],$id,...($scope!==null?[$scope]:[])]);
             }
         }
     }
@@ -1976,63 +1990,64 @@ function pokelar_battle_ice_weather(PDO $pdo, array &$state,?string $scope=null)
     }
 }
 
-function pokelar_battle_arrive_school(PDO $pdo, array &$state, array $participant, array $pokemon): bool
+function pokelar_battle_arrive_school(PDO $pdo, array &$state, array $participant, array $pokemon,?string $scope=null): bool
 {
     $rank = pokelar_rank_index($pokemon['rank']);
-    if ($rank === null || !pokelar_battle_set_form($pdo,$state,$participant,$pokemon,'wishiwashi-school',false,POKELAR_RANKS[min(7,$rank+2)]['name'])) return false;
-    $new = pokelar_battle_card($pdo,$state,$pokemon['dbId']);
-    $pdo->prepare('UPDATE trainer_pokemon SET hp_current=? WHERE id=?')->execute([pokelar_battle_form_restore_hp($pdo,$pokemon,$new),$pokemon['dbId']]);
+    if ($rank === null || !pokelar_battle_set_form($pdo,$state,$participant,$pokemon,'wishiwashi-school',false,POKELAR_RANKS[min(7,$rank+2)]['name'],$scope)) return false;
+    $new = pokelar_battle_card($pdo,$state,$pokemon['dbId'],$scope);
+    $pdo->prepare('UPDATE trainer_pokemon SET hp_current=? WHERE id=?'.($scope!==null?' AND campaign_id=?':''))->execute([pokelar_battle_form_restore_hp($pdo,$pokemon,$new,$scope),$pokemon['dbId'],...($scope!==null?[$scope]:[])]);
     unset($state['combatEffects'][$participant['key']]['schoolingDue'],$state['combatEffects'][$participant['key']]['schoolingCancelled']);
     return true;
 }
 
-function pokelar_battle_form_round(PDO $pdo, array &$state): array
+function pokelar_battle_form_round(PDO $pdo, array &$state,?string $scope=null): array
 {
+    if($scope!==null)pokelar_battle_assert_scoped_ability_roster($pdo,$state,$scope);
     $messages = [];
     foreach ($state['participants'] as $participant) {
         if (empty($participant['active']) || empty($participant['pokemonId'])) continue;
-        $pokemon = pokelar_battle_card($pdo,$state,$participant['pokemonId']);
+        $pokemon = pokelar_battle_card($pdo,$state,$participant['pokemonId'],$scope);
         if (($pokemon['hpCurrent'] ?? 0) <= 0) continue;
         $slug = $state['battleForms'][$pokemon['dbId']]['slug'] ?? null;
         if (($state['combatEffects'][$participant['key']]['schoolingDue'] ?? PHP_INT_MAX) <= $state['round'] + 1 &&
             $pokemon['hpCurrent'] * 2 <= $pokemon['hpMax'] && pokelar_battle_has_ability($pokemon,'schooling','banco') &&
-            pokelar_battle_arrive_school($pdo,$state,$participant,$pokemon)) {
+            pokelar_battle_arrive_school($pdo,$state,$participant,$pokemon,$scope)) {
             $messages[] = $participant['name'] . ' · Banco · Forma Banco';
         }
         if ((int) ltrim((string) ($pokemon['dexNumber'] ?? ''),'#') === 555 &&
             $pokemon['hpCurrent'] * 2 <= $pokemon['hpMax'] && pokelar_battle_has_ability($pokemon,'zen-mode','stato-zen') &&
             !str_contains(pokelar_slug($pokemon['species'] ?? ''),'zen')) {
             $form = str_contains(pokelar_slug($pokemon['species'] ?? ''),'galarian') ? 'darmanitan-galarian-zen' : 'darmanitan-zen';
-            if (pokelar_battle_set_form($pdo,$state,$participant,$pokemon,$form)) {
+            if (pokelar_battle_set_form($pdo,$state,$participant,$pokemon,$form,false,null,$scope)) {
                 $profile = $pokemon['battleProfile'];
                 $profile['battlePersistentForm'] = $state['battleForms'][$pokemon['dbId']] +
                     ['expiresAt'=>(new DateTimeImmutable('tomorrow',new DateTimeZone('Europe/Rome')))->getTimestamp()];
                 unset($state['battleForms'][$pokemon['dbId']]);
-                pokelar_battle_store_ability_profile($pdo,$pokemon['dbId'],$profile);
+                pokelar_battle_store_ability_profile($pdo,$pokemon['dbId'],$profile,$scope);
                 $messages[] = $participant['name'] . ' · Stato Zen';
             }
         }
         if (($state['combatEffects'][$participant['key']]['iceColdSince'] ?? PHP_INT_MAX) <= $state['round'] &&
-            !pokelar_battle_ice_face($pokemon) && pokelar_battle_set_form($pdo,$state,$participant,$pokemon,'')) {
+            !pokelar_battle_ice_face($pokemon) && pokelar_battle_set_form($pdo,$state,$participant,$pokemon,'',false,null,$scope)) {
             $state['combatEffects'][$participant['key']]['iceFaceHp'] = 2;
             $profile = $pokemon['battleProfile'];
             unset($profile['battlePersistentForm']);
-            pokelar_battle_store_ability_profile($pdo,$pokemon['dbId'],$profile);
+            pokelar_battle_store_ability_profile($pdo,$pokemon['dbId'],$profile,$scope);
             $messages[] = $participant['name'] . ' · Gelofaccia · blocco di ghiaccio ripristinato';
         }
         if (pokelar_battle_has_ability($pokemon,'hunger-switch','pancialterna')) {
             $hungry = $slug === 'morpeko-hangry' || ($slug === null && str_contains(pokelar_slug($pokemon['species'] ?? ''),'hangry'));
-            if (pokelar_battle_set_form($pdo,$state,$participant,$pokemon,$hungry ? '' : 'morpeko-hangry')) {
+            if (pokelar_battle_set_form($pdo,$state,$participant,$pokemon,$hungry ? '' : 'morpeko-hangry',false,null,$scope)) {
                 $messages[] = $participant['name'] . ' · ' . ($hungry ? 'Forma Pienapancia' : 'Forma Panciavuota');
             }
         }
         if ($pokemon['hpCurrent'] * 2 > $pokemon['hpMax'] || !pokelar_battle_has_ability($pokemon,'power-construct','sciamefusione')) continue;
         $species = pokelar_progression_species($pdo,$pokemon['speciesId']);
         $next = match ($species['catalog_form_key'] ?? null) {'zygarde-10'=>'', ''=>'zygarde-100', default=>null};
-        if ($next !== null && pokelar_battle_set_form($pdo,$state,$participant,$pokemon,$next,true)) {
+        if ($next !== null && pokelar_battle_set_form($pdo,$state,$participant,$pokemon,$next,true,null,$scope)) {
             $profile = $pokemon['battleProfile'];
             $profile['battlePersistentForm'] = $state['battleForms'][$pokemon['dbId']];
-            pokelar_battle_store_ability_profile($pdo,$pokemon['dbId'],$profile);
+            pokelar_battle_store_ability_profile($pdo,$pokemon['dbId'],$profile,$scope);
             $messages[] = $participant['name'] . ' · Sciamefusione · PS, Volontà e stati ripristinati';
         }
     }
