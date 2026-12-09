@@ -48,6 +48,10 @@ with contextlib.ExitStack() as stack,sync_playwright() as pw:
                 peers=[{'id':1,'name':'PG solo A','trainerType':'PG'}] if cid=='master' else [
                     {'id':t['id'],'name':t['name'],'trainerType':t['trainer_type']} for t in state['rosterB']]
                 payload={'ok':True,'peers':peers}
+            elif url.endswith('/api/locations/map-history'):
+                assert r.method=='GET' and r.headers.get('authorization')=='Bearer fixture-signed'
+                assert r.headers.get('x-pokelar-campaign')==A['campaignId'] and r.headers.get('x-pokelar-context-revision')=='0:0:0'
+                payload={'ok':True,'equipped':False,'maps':[]}
             elif url.endswith('/api/trainers/me'):
                 assert r.method=='GET' and r.headers.get('authorization')=='Bearer fixture-signed'
                 assert r.headers.get('x-pokelar-campaign')==A['campaignId'] and r.headers.get('x-pokelar-context-revision')=='0:0:0'
