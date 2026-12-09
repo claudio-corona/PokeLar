@@ -231,7 +231,7 @@ final class Runtime {
             $x=$p['x']===null?null:(float)$p['x'];$y=$p['y']===null?null:(float)$p['y'];if($x!==null&&!$allowedPoint(['x'=>$x,'y'=>$y]))continue;
             $entity=\pokelar_entity_for_poi($this->pdo,$this->scope,(int)$p['id']);
             $summary=$entity?\pokelar_entity_public_state($entity):null;
-            $out['pois'][]=['id'=>(int)$p['id'],'name'=>$p['name'],'description'=>$p['description'],'stateLabel'=>$summary?$summary['stateLabel']:$p['state_label'],'x'=>$x,'y'=>$y,'actions'=>[],...($summary?['entity'=>$summary+['interactions'=>\pokelar_entity_visible_actions($this->pdo,$this->ctx,$entity)]]:[])];
+            $out['pois'][]=['id'=>(int)$p['id'],'name'=>$p['name'],'description'=>$p['description'],'stateLabel'=>$summary?$summary['stateLabel']:$p['state_label'],'x'=>$x,'y'=>$y,'actions'=>[],...($summary?['entity'=>$summary+['interactions'=>\pokelar_entity_visible_actions($this->pdo,['campaignId'=>$this->scope,'trainerId'=>$viewer],$entity)]]:[])];
         }
         foreach($this->rows('SELECT * FROM location_links WHERE campaign_id=? AND (from_location_id=? OR (is_bidirectional=1 AND to_location_id=?))',[$this->scope,$l['id'],$l['id']]) as $p)if($this->flag('link',$p,$viewer)){
             $side=(int)$p['from_location_id']===(int)$l['id']?'from':'to';

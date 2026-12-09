@@ -10,11 +10,12 @@ pokelar_entity_operations_install($pdo,true);
 check_op(pokelar_entity_operations_install($pdo,true)===[],'operation DDL replay');
 $pdo->beginTransaction();
 try{
-    // Use existing private fixture actor/membership, never invent a bypass.
-    $row=$pdo->query("SELECT m.trainer_id,m.user_id FROM campaign_memberships m JOIN app_users u ON u.id=m.user_id JOIN trainers t ON t.id=m.trainer_id AND t.campaign_id=m.campaign_id WHERE m.campaign_id='master' AND m.campaign_role='trainer' AND m.status='active' AND u.status='active' AND t.trainer_type='PG' AND t.is_archived=0 LIMIT 1")->fetch();
-    if(!$row)throw new RuntimeException('Missing authorized fixture PG');
-    $tid=(int)$row['trainer_id'];$actor=pokelar_entity_op_actor($pdo,'master',$tid,(string)$row['user_id']);
-    $master=['role'=>'master','write'=>true,'campaignId'=>'master','userId'=>'1002'];
+    // Real scoped fixture membership, inside rollback transaction.
+    $pdo->exec("INSERT INTO trainers(id,campaign_id,trnr_code,name,trainer_type) VALUES (99201,'master','R04-OP-PG','Fixture PG','PG')");
+    $pdo->exec("INSERT INTO app_users(id,email,role,status) VALUES (99201,'r04-op-pg@fixture.invalid','trainer','active'),(99202,'r04-op-master@fixture.invalid','master','active')");
+    $pdo->exec("INSERT INTO campaign_memberships(campaign_id,user_id,campaign_role,status,trainer_id) VALUES ('master',99201,'trainer','active',99201),('master',99202,'master','active',NULL)");
+    $tid=99201;$actor=pokelar_entity_op_actor($pdo,'master',$tid,'99201');
+    $master=['role'=>'master','write'=>true,'campaignId'=>'master','userId'=>'99202'];
     $pdo->prepare("UPDATE trainers SET battery_percent=100 WHERE id=?")->execute([$tid]);
     pokelar_device_initialize_trainer($pdo,$tid,'master');
     $pdo->exec("UPDATE battle_encounters SET status='ended' WHERE campaign_id='master' AND status IN ('active','paused')");
@@ -22,10 +23,13 @@ try{
     $pdo->exec("INSERT INTO location_pois(id,campaign_id,location_id,name,default_visible) VALUES(99201,'master',99201,'Generator',1)");
     $pdo->prepare("INSERT INTO location_positions(campaign_id,public_key,trainer_id,location_id) VALUES('master','00000000-0000-4000-8000-000000099201',?,99201) ON DUPLICATE KEY UPDATE location_id=99201,map_id=NULL,x=NULL,y=NULL,revision=revision+1")->execute([$tid]);
     $write=fn($b)=>pokelar_entity_master($pdo,$master,$b,true);
-    $action=['type'=>'ACCESS','label'=>'Avvia','mode'=>'test','pool'=>3,'difficulty'=>1,'level'=>1,'limit'=>3];
+    $pdo->exec("INSERT INTO items(id,slug,name,category,is_custom,is_consumable,campaign_id,scope_kind,scope_namespace) VALUES (99201,'r04-component','Fixture component','Materiale',1,1,'master','campaign','C:master')");
+    pokelar_append_inventory($pdo,$tid,['item_id'=>99201,'item_name'=>'Fixture component'],3,'BORSA',null,'master');
+    $stock=(int)$pdo->lastInsertId();
+    $action=['type'=>'ACCESS','label'=>'Avvia','mode'=>'test','pool'=>3,'difficulty'=>1,'level'=>1,'limit'=>1,'itemId'=>99201,'quantity'=>2];
     $e=$write(['action'=>'instance_create','newModel'=>['category'=>'machine','config'=>['name'=>'Generator','interactions'=>[$action]]],'poiId'=>99201])['id'];
     $other=$write(['action'=>'instance_create','newModel'=>['category'=>'machine','config'=>['name'=>'Other']]])['id'];
-    $request=['action'=>'start','entityId'=>$e,'type'=>'ACCESS','requestKey'=>'r04-operation-fixture-01'];
+    $request=['action'=>'start','entityId'=>$e,'type'=>'ACCESS','requestKey'=>'r04-operation-fixture-01','inventoryId'=>$stock];
     $r=pokelar_entity_operation($pdo,$actor,$request,true)['operation'];
     $again=pokelar_entity_operation($pdo,$actor,$request,true)['operation'];
     check_op($r===$again&&count($r['result']['dice'])===3,'same request and same server roll');
@@ -33,15 +37,22 @@ try{
     $decision=['action'=>'resolve','id'=>$r['id'],'decision'=>'approve','effects'=>[['entityId'=>$e,'expectedRevision'=>0,'state'=>['power'=>'on']],['entityId'=>$other,'expectedRevision'=>1,'state'=>['power'=>'on']]]];
     try{pokelar_entity_operation($pdo,$master,$decision,true);throw new RuntimeException('stale batch accepted');}catch(DomainException $x){check_op($x->getCode()===409,'stale target');}
     check_op(!pokelar_entity_machine_operational(pokelar_entity_row($pdo,'master','entity_instances',$e)),'stale batch no partial effect');
+    check_op(pokelar_inventory_reserved($pdo,$stock,0,'master')===2,'component reservation active');
     $decision['effects'][1]['expectedRevision']=0;
     $done=pokelar_entity_operation($pdo,$master,$decision,true)['operation'];
     check_op($done['status']==='applied'&&pokelar_entity_machine_operational(pokelar_entity_row($pdo,'master','entity_instances',$e)),'Master applies batch');
     check_op(pokelar_entity_operation($pdo,$master,$decision,true)['operation']===$done,'decision replay');
+    check_op(pokelar_inventory_reserved($pdo,$stock,0,'master')===0&&(int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$stock")->fetchColumn()===3,'unconsumed component returned');
     $request['requestKey']='r04-operation-fixture-02';
+    try{pokelar_entity_operation($pdo,$actor,$request,true);throw new RuntimeException('Attempt limit ignored');}catch(DomainException $x){check_op($x->getCode()===409,'attempt limit');}
+    $grant=['action'=>'extra_attempt','id'=>$r['id'],'requestKey'=>'r04-extra-attempt-fixture'];
+    pokelar_entity_operation($pdo,$master,$grant,true);
+    check_op(pokelar_entity_operation($pdo,$master,$grant,true)['duplicate']===true,'extra attempt receipt');
     $next=pokelar_entity_operation($pdo,$actor,$request,true)['operation'];
     pokelar_device_apply($pdo,'master',[$tid],-100);
     $status=pokelar_entity_operation($pdo,$actor)['operations'];
     check_op($status[0]['id']===$next['id']&&$status[0]['status']==='cancelled','battery zero cancels pending entity operation');
     check_op($status[1]['status']==='applied','battery preserves completed history');
+    check_op(pokelar_inventory_reserved($pdo,$stock,0,'master')===0,'battery releases component');
     echo "PASS R04.3 canonical attempt, server roll, atomic consequences, replay and battery cancellation\n";
 }finally{$pdo->rollBack();}

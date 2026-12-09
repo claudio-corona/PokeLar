@@ -54,8 +54,22 @@ function pokelar_entity_interaction_level(PDO $pdo,array $ctx,array $a):bool{
 }
 function pokelar_entity_visible_actions(PDO $pdo,array $ctx,array $e):array{
     if(!pokelar_entity_operations_ready($pdo))return [];
-    return array_values(array_map(fn($a)=>array_intersect_key($a,array_flip(['type','label','mode','subject','quantity'])),
-        array_filter(pokelar_entity_interactions($e),fn($a)=>$a['mode']!=='minigame'&&pokelar_entity_interaction_level($pdo,$ctx,$a))));
+    $out=[];$scope=$ctx['campaignId'];$tid=(int)$ctx['trainerId'];
+    foreach(pokelar_entity_interactions($e) as $a){
+        if($a['mode']==='minigame'||!pokelar_entity_interaction_level($pdo,$ctx,$a))continue;
+        $public=array_intersect_key($a,array_flip(['type','label','mode','subject','quantity']));
+        if($e['category']==='terminal')$public['subject']='trainer';
+        if($a['itemId']!==null){
+            $public['components']=[];
+            $rows=pokelar_entity_op_query($pdo,'SELECT id,item_name,quantity FROM trainer_inventory WHERE trainer_id=? AND item_id=? ORDER BY id',[$tid,$a['itemId']]);
+            foreach($rows as $r){
+                if(!pokelar_cam_item_access($pdo,['campaignId'=>$scope],$a['itemId']))continue;
+                $free=(int)$r['quantity']-pokelar_inventory_reserved($pdo,(int)$r['id'],0,$scope);
+                if($free>=$a['quantity'])$public['components'][]=['id'=>(int)$r['id'],'name'=>$r['item_name'],'free'=>$free];
+            }
+        }
+        $out[]=$public;
+    }return $out;
 }
 function pokelar_entity_op_query(PDO $pdo,string $sql,array $args):array{
     $q=$pdo->prepare($sql);$q->execute($args);return $q->fetchAll(PDO::FETCH_ASSOC);
@@ -111,7 +125,9 @@ function pokelar_entity_operation(PDO $pdo,array $ctx,array $b=[],bool $write=fa
         $open=hash('sha256',pokelar_entity_json([$tid,$id,$type]));
         if(pokelar_entity_op_query($pdo,'SELECT id FROM entity_operations WHERE campaign_id=? AND open_key=?',[$scope,$open]))throw new DomainException('Tentativo già aperto.',409);
         $count=(int)pokelar_entity_op_query($pdo,'SELECT COUNT(*) AS n FROM entity_operations WHERE campaign_id=? AND trainer_id=? AND entity_id=? AND interaction_type=?',[$scope,$tid,$id,$type])[0]['n'];
-        if($a['limit']!==null&&$count>=$a['limit'])throw new DomainException('Tentativi esauriti; chiedi al Master.',409);
+        $grantKey=hash('sha256',pokelar_entity_json([$tid,$id,$type]));
+        $extra=(int)pokelar_entity_op_query($pdo,"SELECT COUNT(*) AS n FROM operation_logs WHERE campaign_id=? AND scope_kind='campaign' AND action='entity.extra_attempt' AND entity_id=?",[$scope,$grantKey])[0]['n'];
+        if($a['limit']!==null&&$count>=$a['limit']+$extra)throw new DomainException('Tentativi esauriti; chiedi al Master.',409);
         $stockHash=null;
         if($a['itemId']!==null){
             if($stock===null)throw new DomainException('Seleziona il componente richiesto.',400);
@@ -129,6 +145,19 @@ function pokelar_entity_operation(PDO $pdo,array $ctx,array $b=[],bool $write=fa
         $pdo->prepare('INSERT INTO entity_operations(campaign_id,entity_id,trainer_id,requester_user_id,context_revision,request_key,payload_hash,interaction_type,entity_revision,presence_json,config_json,inventory_id,inventory_hash,reserved_quantity,result_json,open_key) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')->execute([$scope,$id,$tid,$ctx['userId'],$actor['revision'],$key,$hash,$type,$e['revision'],pokelar_entity_json($presence),pokelar_entity_json($a),$stock,$stockHash,$a['quantity'],$result===null?null:pokelar_entity_json($result),$open]);
         $op=(int)$pdo->lastInsertId();
         return ['ok'=>true,'operation'=>pokelar_entity_op_public(pokelar_entity_op_query($pdo,'SELECT * FROM entity_operations WHERE campaign_id=? AND id=?',[$scope,$op])[0])];
+    }
+    if(($b['action']??null)==='extra_attempt'){
+        if(array_diff(array_keys($b),['action','id','requestKey'])||!is_string($b['requestKey']??null)||!preg_match('/^[A-Za-z0-9_-]{16,80}$/D',$b['requestKey']))throw new DomainException('Richiesta non valida.',400);
+        $opId=pokelar_entity_id($b['id']??null);
+        $op=pokelar_entity_op_query($pdo,'SELECT * FROM entity_operations WHERE campaign_id=? AND id=?',[$scope,$opId])[0]??null;
+        if(!$op)throw new DomainException('Tentativo non disponibile.',404);
+        $grant=hash('sha256',pokelar_entity_json([(int)$op['trainer_id'],(int)$op['entity_id'],$op['interaction_type']]));
+        $receipt=hash('sha256',$b['requestKey']);
+        $old=pokelar_entity_op_query($pdo,"SELECT entity_id,details_json FROM operation_logs WHERE campaign_id=? AND action='entity.extra_receipt' AND entity_id=?",[$scope,$receipt]);
+        if($old){if(count($old)!==1||json_decode($old[0]['details_json'],true)['grant']!==$grant)throw new DomainException('Richiesta già utilizzata.',409);return ['ok'=>true,'duplicate'=>true];}
+        pokelar_cam_admin_audit($pdo,(string)$ctx['userId'],$scope,'entity.extra_attempt','entity_operation',$grant,['operationId'=>$opId]);
+        pokelar_cam_admin_audit($pdo,(string)$ctx['userId'],$scope,'entity.extra_receipt','entity_operation',$receipt,['grant'=>$grant]);
+        return ['ok'=>true];
     }
     if(array_diff(array_keys($b),['action','id','decision','effects','consume','outcome'])||($b['action']??null)!=='resolve'||!in_array($b['decision']??null,['approve','reject','cancel'],true))throw new DomainException('Decisione non valida.',400);
     $id=pokelar_entity_id($b['id']??null);$r=pokelar_entity_op_query($pdo,'SELECT * FROM entity_operations WHERE campaign_id=? AND id=? FOR UPDATE',[$scope,$id])[0]??null;
