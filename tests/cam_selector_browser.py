@@ -78,6 +78,23 @@ with contextlib.ExitStack() as stack,sync_playwright() as pw:
                         state['distributionApplied']=True
                         payload={'ok':True,'requestKey':b['requestKey'],'status':'applied'}
                 else:raise AssertionError('unexpected distribution request')
+            elif url.endswith('/api/activities/cf'):
+                assert r.method=='GET' and r.headers.get('x-pokelar-campaign')==A['campaignId']
+                payload={'ok':True,'ready':True,'day':{'day':0,'trainerId':1,'available':True,'window':{'revision':'1'},'budget':{'revision':'2','remainingUT':6}},'current':{'locationId':1,'positionRevision':0},'recipes':[{'id':'ART-001','name':'Corda di Fuga','category':'Artigianato','costUT':1,'station':{'specialization':'crafts','min_level':1,'extra_capabilities':[]},'ingredients':[{'slug':'fibre-vegetali','name':'Fibre vegetali','quantity':4}],'module':None,'mode':'digital','masterReview':False}],'stations':[{'kind':'entity','id':81,'name':'Banco fixture','specialization':'crafts','level':1,'capabilities':[],'revision':'1','entityRevision':'0'}],'portable':[],'resources':None,'modules':[],'items':[{'slug':'corda-di-fuga','name':'Corda di Fuga'}]}
+            elif url.endswith('/api/activities/cf/preview'):
+                assert r.method=='POST' and r.headers.get('x-pokelar-campaign')==A['campaignId']
+                assert r.post_data_json=={'kind':'crafting','command':{'day':0,'windowRevision':'1','budgetRevision':'2','positionRevision':0,'module':None,'recipeId':'ART-001','groups':{},'mode':'digital','station':{'kind':'entity','id':81,'revision':'1','entityRevision':'0'}}}
+                payload={'ok':True,'kind':'crafting','token':'a'*64,'costUT':1,'mode':'digital','pool':5,'difficulty':2,'breakdown':{'attribute':'dexterity','attributeValue':3,'skill':'crafts','skillValue':2,'moduleBonus':0,'module':None},'inputs':{'fibre-vegetali':4}}
+            elif url.endswith('/api/activities/cf/resolve'):
+                assert r.method=='POST' and r.headers.get('x-pokelar-campaign')==A['campaignId'] and r.post_data_json['token']=='a'*64
+                payload={'ok':True,'id':'91','kind':'crafting','requestKey':r.post_data_json['requestKey'],'status':'succeeded','costUT':1,'result':{'roll':{'mode':'digital','successes':5,'dice':[6,6,6,6,6]},'outputs':{'corda-di-fuga':1},'consumed':{'fibre-vegetali':4}}}
+            elif url.endswith('/api/admin/activities/cf'):
+                assert r.method=='GET' and r.headers.get('x-pokelar-campaign')==B['campaignId']
+                payload={'ok':True,'ready':True,'locations':[{'id':1,'name':'Luogo CF B'}],'entities':[{'id':81,'name':'Banco CF B','location_id':1}],'stations':[],'resources':[],'bindings':{},'references':{'counts':{'proposed_missing':1},'rows':[{'slug':'legno','status':'proposed_missing','itemId':None}]},'specializations':[{'key':'crafts','levels':[{'level':1,'name':'Utensili'}]}],'biomes':{'forest':{'collection':'forest_collect'}},'rareFamilies':[],'profiles':{'forest_collect':'collection'}}
+            elif url.endswith('/api/admin/activities/cf/station'):
+                assert r.method=='PUT' and r.headers.get('x-pokelar-campaign')==B['campaignId']
+                assert r.post_data_json=={'entityId':81,'specialization':'crafts','level':1,'capabilities':[],'enabled':True,'expectedRevision':None}
+                payload={'ok':True,'revision':'1'}
             elif url.endswith('/api/activities/history'):
                 assert r.method=='GET' and r.headers.get('x-pokelar-campaign')==A['campaignId']
                 payload={'ok':True,'ready':True,'nextBefore':None,'rows':[{'id':'71','kind':'crafting','day':0,'status':'succeeded','costUT':2,'participants':[{'trainerId':1,'name':'PG storico A','role':'principal','debitUT':2}],'executionDay':0,'interruption':None}]}
@@ -175,6 +192,14 @@ with contextlib.ExitStack() as stack,sync_playwright() as pw:
         activity.get_by_role('button',name='Storico attività',exact=True).click()
         expect(activity.get_by_text('Crafting / Cooking · #71',exact=True)).to_be_visible()
         expect(activity.get_by_text('PG storico A · Principale · 2 UT',exact=True)).to_be_visible()
+        activity.get_by_role('button',name='Apri Crafting e Foraging').click()
+        cf=activity.get_by_role('region',name='Crafting e Foraging giocatore')
+        cf.get_by_label('Ricetta',exact=True).select_option('ART-001')
+        cf.get_by_label('Postazione',exact=True).select_option('entity:81')
+        cf.get_by_role('button',name='Calcola anteprima').click()
+        expect(cf.get_by_text('5 dadi D6 · Difficoltà 2',exact=True)).to_be_visible()
+        cf.get_by_role('button',name='Conferma attività').click()
+        expect(cf.get_by_text('Ottenuto: 1 × Corda di Fuga',exact=True)).to_be_visible()
         page.get_by_role('button',name='Luoghi',exact=True).click()
         page.get_by_role('button',name='Apri distribuzione').click()
         panel=page.get_by_role('region',name='Distribuzione',exact=True)
@@ -215,6 +240,13 @@ with contextlib.ExitStack() as stack,sync_playwright() as pw:
         activity.get_by_role('button',name='Inviti',exact=True).click()
         expect(activity.get_by_text('PG sessione B → Aiutante B',exact=True)).to_be_visible()
         expect(activity.get_by_role('button',name='Accetta',exact=True)).to_have_count(0)
+        activity.get_by_role('button',name='Configura Crafting e Foraging').click()
+        cf=activity.get_by_role('region',name='Configurazione Crafting e Foraging')
+        cf.get_by_text('Postazioni di lavorazione',exact=True).click()
+        cf.get_by_label('Entità',exact=True).select_option('81')
+        cf.get_by_label('Postazione abilitata',exact=True).check()
+        cf.get_by_role('button',name='Salva postazione').click()
+        expect(cf.get_by_role('button',name='Salva postazione')).to_be_enabled()
         assert state['asBudget']==6 and state['asEnabled']
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         page.get_by_role('button',name='Apri gestione allenatori').click()

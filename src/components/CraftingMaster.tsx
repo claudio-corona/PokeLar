@@ -1,0 +1,81 @@
+import {useEffect,useRef,useState} from 'react';
+import {CampaignSessionError,type BoundCampaignClient} from '../services/campaignSession';
+import {masterField} from './MasterRecordFields';
+import {silphAction,silphSecondary,silphPanel} from './silphTheme';
+type Id=string|number;
+type Ref={slug:string;status:string;itemId:string|null};
+type Station={entity_id:Id;specialization:string;station_level:Id;capabilities_json:string;enabled:Id;revision:Id};
+type Policy={profile:string;enabledRare:string[];excluded:string[]};
+type Resource={location_id:Id;biome:string;capacity_ut:Id|null;remaining_ut:Id|null;activities_json:string;enabled:Id;revision:Id};
+type MasterData={ready:boolean;locations:{id:Id;name:string}[];entities:{id:Id;name:string;location_id:Id}[];stations:Station[];resources:Resource[];bindings:Record<string,string>;references:{rows:Ref[];counts:Record<string,number>};specializations:{key:string;levels:{level:number;name:string}[]}[];biomes:Record<string,Record<string,string>>;rareFamilies:string[];profiles:Record<string,string>};
+type Save=(path:string,body:unknown)=>void;
+const acts:Record<string,string>={collection:'Raccolta',extraction:'Estrazione',recovery:'Recupero',recycling:'Riciclo ambientale'};
+const specs:Record<string,string>={crafts:'Artigianato',medicine:'Medicina',technology:'Tecnologia',balls:'Poké Ball',cooking:'Cucina',chemistry:'Chimica'};
+function StationForm({id,row,data,disabled,save}:{id:number;row?:Station;data:MasterData;disabled:boolean;save:Save}){
+  const [spec,setSpec]=useState(row?.specialization??data.specializations[0]?.key??''),[level,setLevel]=useState(Number(row?.station_level??1)),[enabled,setEnabled]=useState(!!Number(row?.enabled??0)),[cool,setCool]=useState(row?JSON.parse(row.capabilities_json).includes('cooling'):false);
+  return <form className="space-y-2" onSubmit={e=>{e.preventDefault();save('station',{entityId:id,specialization:spec,level,capabilities:cool?['cooling']:[],enabled,expectedRevision:row?String(row.revision):null});}}>
+    <label className="block text-xs">Specializzazione<select className={masterField} value={spec} disabled={disabled} onChange={e=>setSpec(e.target.value)}>{data.specializations.map(s=><option key={s.key} value={s.key}>{specs[s.key]??s.key}</option>)}</select></label>
+    <label className="block text-xs">Livello<select className={masterField} value={level} disabled={disabled} onChange={e=>setLevel(Number(e.target.value))}>{[1,2,3].map(n=><option key={n} value={n}>{n} · {data.specializations.find(s=>s.key===spec)?.levels.find(l=>l.level===n)?.name}</option>)}</select></label>
+    <label className="flex gap-2 text-sm"><input type="checkbox" checked={cool} disabled={disabled} onChange={e=>setCool(e.target.checked)}/>Raffreddamento</label>
+    <label className="flex gap-2 text-sm"><input type="checkbox" checked={enabled} disabled={disabled} onChange={e=>setEnabled(e.target.checked)}/>Postazione abilitata</label>
+    <button className={silphAction} type="submit" disabled={disabled}>Salva postazione</button>
+  </form>;
+}
+function ResourceForm({id,row,data,disabled,save}:{id:number;row?:Resource;data:MasterData;disabled:boolean;save:Save}){
+  const first=Object.keys(data.biomes)[0]??'';
+  const [biome,setBiome]=useState(row?.biome??first),[capacity,setCapacity]=useState(row?row.capacity_ut===null?'unlimited':String(row.capacity_ut):'8'),[enabled,setEnabled]=useState(!!Number(row?.enabled??0)),[restock,setRestock]=useState(false);
+  const [policies,setPolicies]=useState<Record<string,Policy>>(()=>row?JSON.parse(row.activities_json):Object.fromEntries(Object.entries(data.biomes[first]??{}).map(([a,p])=>[a,{profile:p,enabledRare:[],excluded:[]}])));
+  const update=(a:string,fn:(p:Policy)=>Policy)=>setPolicies(old=>({...old,[a]:fn(old[a])}));
+  return <form className="space-y-3" onSubmit={e=>{e.preventDefault();save('resources',{locationId:id,biome,capacity:capacity==='unlimited'?null:Number(capacity),activities:policies,enabled,restock,expectedRevision:row?String(row.revision):null});}}>
+    {row&&<p className="text-sm">Risorse residue: {row.remaining_ut===null?'illimitate':row.remaining_ut+' UT'}</p>}
+    <label className="block text-xs">Ambiente<select className={masterField} value={biome} disabled={disabled} onChange={e=>{setBiome(e.target.value);setPolicies(Object.fromEntries(Object.entries(data.biomes[e.target.value]??{}).map(([a,p])=>[a,{profile:p,enabledRare:[],excluded:[]}])));}}>{Object.keys(data.biomes).map(b=><option key={b} value={b}>{b.replaceAll('_',' ')}</option>)}</select></label>
+    <label className="block text-xs">Capacità UT<select className={masterField} value={capacity} disabled={disabled} onChange={e=>setCapacity(e.target.value)}>{['4','8','16','32','unlimited'].map(c=><option key={c} value={c}>{c==='unlimited'?'Illimitata':c}</option>)}</select></label>
+    {Object.entries(acts).map(([a,label])=><div key={a} className="rounded border border-slate-800 p-2 space-y-2">
+      <label className="flex gap-2 text-sm"><input type="checkbox" checked={!!policies[a]} disabled={disabled} onChange={e=>{if(e.target.checked){const profile=data.biomes[biome]?.[a]??Object.keys(data.profiles).find(p=>data.profiles[p]===a);if(profile)setPolicies(old=>({...old,[a]:{profile,enabledRare:[],excluded:[]}}));}else setPolicies(old=>Object.fromEntries(Object.entries(old).filter(([k])=>k!==a)));}}/>{label}</label>
+      {policies[a]&&<>
+        <label className="block text-xs">Profilo<select className={masterField} value={policies[a].profile} disabled={disabled} onChange={e=>update(a,p=>({...p,profile:e.target.value}))}>{Object.entries(data.profiles).filter(([,v])=>v===a).map(([p])=><option key={p}>{p}</option>)}</select></label>
+        <p className="text-xs">Famiglie rare (opt-in)</p>
+        <div className="flex flex-wrap gap-2">{data.rareFamilies.map(f=><label key={f} className="text-xs flex gap-1"><input type="checkbox" checked={policies[a].enabledRare.includes(f)} disabled={disabled} onChange={e=>update(a,p=>({...p,enabledRare:e.target.checked?[...p.enabledRare,f]:p.enabledRare.filter(x=>x!==f)}))}/>{f.replaceAll('_',' ')}</label>)}</div>
+        <label className="block text-xs">Esclusioni (slug, separati da virgola)<input className={masterField} defaultValue={policies[a].excluded.join(', ')} disabled={disabled} onBlur={e=>update(a,p=>({...p,excluded:e.target.value.split(',').map(x=>x.trim()).filter(Boolean)}))}/></label>
+      </>}
+    </div>)}
+    <label className="flex gap-2 text-sm"><input type="checkbox" checked={enabled} disabled={disabled} onChange={e=>setEnabled(e.target.checked)}/>Risorse abilitate</label>
+    <label className="flex gap-2 text-sm"><input type="checkbox" checked={restock} disabled={disabled} onChange={e=>setRestock(e.target.checked)}/>Ripristina esplicitamente le risorse</label>
+    <button className={silphAction} disabled={disabled} type="submit">Salva risorse</button>
+  </form>;
+}
+export function CraftingMaster({client,readOnly}:{client:BoundCampaignClient;readOnly:boolean}){
+  const [data,setData]=useState<MasterData|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[selected,setSelected]=useState<string[]>([]),[entity,setEntity]=useState(''),[location,setLocation]=useState('');
+  const live=useRef(false),lock=useRef(false);
+  async function load(){const value=await client.scoped<MasterData>('/api/admin/activities/cf');if(live.current)setData(value);}
+  async function run(path?:string,body?:unknown){
+    if(lock.current)return;lock.current=true;setBusy(true);setError('');
+    try{if(path)await client.scoped('/api/admin/activities/cf/'+path,'PUT',body);await load();if(path==='materials'&&live.current)setSelected([]);}
+    catch(e){if(live.current){setData(null);setError(e instanceof CampaignSessionError?e.message:'Configurazione non confermata. Aggiorna prima di riprovare.');}}
+    finally{lock.current=false;if(live.current)setBusy(false);}
+  }
+  useEffect(()=>{live.current=true;void run();return()=>{live.current=false;};},[client]);
+  const disabled=busy||readOnly;const save:Save=(path,body)=>{if(!disabled)void run(path,body);};
+  const station=data?.stations?.find(s=>String(s.entity_id)===entity),resource=data?.resources?.find(r=>String(r.location_id)===location);
+  return <section aria-label="Configurazione Crafting e Foraging" className={silphPanel+' p-3 space-y-3 min-w-0'}>
+    <div className="flex flex-wrap justify-between gap-2"><h5 className="font-mono text-cyan-200">Configurazione Crafting / Foraging</h5><button className={silphSecondary} disabled={busy} onClick={()=>void run()}>Aggiorna configurazione</button></div>
+    {error&&<p role="alert" className="text-sm text-amber-300">{error}</p>}{data?.ready===false&&<p>Registro non ancora inizializzato.</p>}
+    {data?.ready&&<>
+      <details className="space-y-2"><summary className="cursor-pointer">Materiali e riferimenti</summary>
+        <p className="text-sm">{Object.keys(data.bindings).length} materiali associati.</p>
+        {Object.entries(data.references.counts).map(([k,v])=><p key={k} className="text-xs">{k}: {v}</p>)}
+        {data.references.rows.filter(r=>['proposed_missing','proposed_match_review'].includes(r.status)&&!data.bindings[r.slug]).map(r=><label key={r.slug} className="flex gap-2 text-sm"><input type="checkbox" checked={selected.includes(r.slug)} disabled={disabled} onChange={e=>setSelected(old=>e.target.checked?[...old,r.slug]:old.filter(x=>x!==r.slug))}/>{r.slug}</label>)}
+        <button className={silphAction} disabled={disabled||!selected.length} onClick={()=>save('materials',{slugs:selected,createMissing:true})}>Crea / associa selezionati</button>
+        <p className="text-xs">Nessun oggetto viene consegnato alla Borsa.</p>
+      </details>
+      <details className="space-y-2"><summary className="cursor-pointer">Postazioni di lavorazione</summary>
+        <label className="block text-xs">Entità<select className={masterField} value={entity} disabled={busy} onChange={e=>setEntity(e.target.value)}><option value="">Seleziona entità</option>{data.entities.map(e=><option key={e.id} value={e.id}>{e.name} · {data.locations.find(l=>String(l.id)===String(e.location_id))?.name}</option>)}</select></label>
+        {entity&&<StationForm key={entity+':'+(station?.revision??'new')} id={Number(entity)} row={station} data={data} disabled={disabled} save={save}/>}
+      </details>
+      <details className="space-y-2"><summary className="cursor-pointer">Risorse dei luoghi</summary>
+        <label className="block text-xs">Luogo<select className={masterField} value={location} disabled={busy} onChange={e=>setLocation(e.target.value)}><option value="">Seleziona luogo</option>{data.locations.map(l=><option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
+        {location&&<ResourceForm key={location+':'+(resource?.revision??'new')} id={Number(location)} row={resource} data={data} disabled={disabled} save={save}/>}
+      </details>
+    </>}
+  </section>;
+}

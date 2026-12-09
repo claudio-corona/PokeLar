@@ -2,6 +2,8 @@ import {useEffect,useRef,useState} from 'react';
 import type {BoundCampaignClient,Membership} from '../services/campaignSession';
 import {masterField} from './MasterRecordFields';
 import {ActivityRecords} from './ActivityRecords';
+import {CraftingPlayer} from './CraftingPlayer';
+import {CraftingMaster} from './CraftingMaster';
 import {silphAction,silphSecondary,silphPanel} from './silphTheme';
 
 type WindowState={enabled:boolean;revision:string};
@@ -58,6 +60,7 @@ export function ActivitiesWorkspace({client,membership}:{client:BoundCampaignCli
   const master=membership.role==='master',readOnly=membership.status==='archived';
   const [data,setData]=useState<Day|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const live=useRef(false),working=useRef(false);
+  const [cfOpen,setCfOpen]=useState(false);
   async function load(){
     const result=decode(await client.scoped<Day>(master?'/api/admin/activities/day':'/api/activities/day'),master,membership.trainerId);
     if(live.current)setData(result);
@@ -102,6 +105,8 @@ export function ActivitiesWorkspace({client,membership}:{client:BoundCampaignCli
       </>}
     </>}
     <ActivityRecords client={client} membership={membership}/>
-    <p className="text-xs text-slate-400">Registro UT attivo in anteprima. Le singole attività non sono ancora eseguibili.</p>
+    <button className={silphSecondary} aria-pressed={cfOpen} onClick={()=>setCfOpen(v=>!v)}>{master?'Configura Crafting e Foraging':'Apri Crafting e Foraging'}</button>
+    {cfOpen&&(master?<CraftingMaster client={client} readOnly={readOnly}/>:<CraftingPlayer client={client} membership={membership} onChanged={()=>void run()}/>)}
+    <p className="text-xs text-slate-400">Anteprima CAM: alcune autorizzazioni speciali e altre attività sono ancora da completare.</p>
   </section>;
 }

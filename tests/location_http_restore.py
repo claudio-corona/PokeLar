@@ -214,6 +214,8 @@ INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,equipped_slot) VALU
         # R05 budget HTTP: absent schema is safe; install on the disposable
         # R03 restore only, after the exact restore comparison. No live SQL.
         assert req('/activities/day')['ready'] is False
+        assert req('/activities/cf')=={'ok':True,'ready':False}
+        req('/admin/activities/cf','pg',status=403)
         assert req('/activities/history')=={'ok':True,'ready':False,'rows':[],'nextBefore':None}
         req('/admin/activities/history','pg',status=403)
         req('/admin/activities/day','pg',status=403)

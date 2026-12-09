@@ -158,9 +158,10 @@ function pokelar_cf_resolve(PDO $pdo,array $ctx,string $kind,array $cmd,string $
 function pokelar_cf_player_catalog(PDO $pdo,array $ctx):array{
     [$scope,$tid]=pokelar_as_operation_actor($pdo,$ctx,false);
     $day=pokelar_as_read_day($pdo,$ctx);$scene=pokelar_cf_scene($pdo,$ctx);
-    $out=['ok'=>true,'ready'=>true,'day'=>$day,'current'=>$scene['current']?['locationId'=>$scene['current']['locationId'],'positionRevision'=>$scene['current']['positionRevision']]:null,'recipes'=>[],'stations'=>[],'portable'=>[],'resources'=>null,'modules'=>[]];
+    $out=['ok'=>true,'ready'=>true,'day'=>$day,'current'=>$scene['current']?['locationId'=>$scene['current']['locationId'],'positionRevision'=>$scene['current']['positionRevision']]:null,'recipes'=>[],'stations'=>[],'portable'=>[],'resources'=>null,'modules'=>[],'items'=>[]];
     if(!$out['current']||!empty($scene['suspended']))return $out;
     $data=pokelar_cf_seed_catalog();
+    foreach($data['CATALOGO_RIFERIMENTI.json']['items'] as $item)$out['items'][]=['slug'=>$item['slug'],'name'=>$item['name']];
     foreach($data['RICETTE.json']['recipes'] as $r){
         if($r['visibility']!=='normal')continue;
         $out['recipes'][]=['id'=>$r['recipe_id'],'name'=>$r['name'],'category'=>$r['category'],'costUT'=>$r['time_ut'],'station'=>$r['station'],
@@ -177,9 +178,9 @@ function pokelar_cf_player_catalog(PDO $pdo,array $ctx):array{
     }
     foreach($data['POSTAZIONI.json']['specializations'] as $spec){
         if(!$spec['portable_level_1_item'])continue;
-        $q=$pdo->prepare('SELECT i.id,m.name FROM trainer_inventory i JOIN items m ON m.id=i.item_id WHERE i.trainer_id=? AND m.slug=? AND i.quantity>0 ORDER BY i.id');
+        $q=$pdo->prepare('SELECT i.id,m.id AS model_id,m.name FROM trainer_inventory i JOIN items m ON m.id=i.item_id WHERE i.trainer_id=? AND m.slug=? AND i.quantity>0 ORDER BY i.id');
         $q->execute([$tid,$spec['portable_level_1_item']]);
-        foreach($q->fetchAll(PDO::FETCH_ASSOC) as $r)$out['portable'][]=['kind'=>'portable','id'=>(int)$r['id'],'name'=>$r['name'],'specialization'=>$spec['key'],'level'=>1,'capabilities'=>[]];
+        foreach($q->fetchAll(PDO::FETCH_ASSOC) as $r)if(pokelar_cam_item_access($pdo,$ctx,$r['model_id']))$out['portable'][]=['kind'=>'portable','id'=>(int)$r['id'],'name'=>$r['name'],'specialization'=>$spec['key'],'level'=>1,'capabilities'=>[]];
     }
     $q=$pdo->prepare('SELECT * FROM cf_location_resources WHERE campaign_id=? AND location_id=? AND enabled=1');$q->execute([$scope,$out['current']['locationId']]);$r=$q->fetch(PDO::FETCH_ASSOC);
     if($r)$out['resources']=['revision'=>(string)$r['revision'],'remaining'=>$r['remaining_ut']===null?null:(int)$r['remaining_ut'],'activities'=>array_keys(json_decode($r['activities_json'],true,512,JSON_THROW_ON_ERROR))];
