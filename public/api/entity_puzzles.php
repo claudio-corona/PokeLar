@@ -108,6 +108,8 @@ function pokelar_puzzle_operation(PDO $pdo,array $ctx,array $b):array{
     $action=$b['action'];$id=pokelar_entity_id($b['id']??null);$master=$ctx['role']==='master';
     $r=pokelar_entity_op_query($pdo,'SELECT * FROM entity_operations WHERE campaign_id=? AND id=? FOR UPDATE',[$ctx['campaignId'],$id])[0]??null;
     if(!$r)throw new DomainException('Tentativo non disponibile.',404);
+    require_once __DIR__.'/campaign_activity_repair_guard.php';
+    if($r['status']==='pending')pokelar_as_repair_puzzle_guard($pdo,$ctx['campaignId'],$id);
     $a=json_decode($r['config_json'],true,512,JSON_THROW_ON_ERROR);if(!isset($a['puzzleRun']))throw new DomainException('Tentativo non disponibile.',404);
     $run=&$a['puzzleRun'];$p=$run['steps'][$run['step']];$c=$p['config'];$now=time();
     if($master){

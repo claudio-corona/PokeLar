@@ -6,6 +6,7 @@ require_once __DIR__.'/entity_terminals.php';
 require_once __DIR__.'/entity_machinery.php';
 require_once __DIR__.'/entity_puzzles.php';
 require_once __DIR__.'/entity_module_adapter.php';
+require_once __DIR__.'/campaign_activity_repair_guard.php';
 function pokelar_entity_operations_ready(PDO $pdo):bool{
     return pokelar_entities_ready($pdo)&&pokelar_device_ready($pdo)&&pokelar_table_exists($pdo,'entity_operations');
 }
@@ -108,7 +109,7 @@ function pokelar_entity_op_public(array $r):array{
     return ['id'=>(int)$r['id'],'entityId'=>(int)$r['entity_id'],'type'=>$r['interaction_type'],'status'=>$r['status'],
         'result'=>$r['result_json']===null?null:json_decode($r['result_json'],true,512,JSON_THROW_ON_ERROR)];
 }
-function pokelar_entity_operation(PDO $pdo,array $ctx,array $b=[],bool $write=false):array{
+function pokelar_entity_operation(PDO $pdo,array $ctx,array $b=[],bool $write=false,?string $asRepair=null):array{
     if(!$pdo->inTransaction()||($write&&empty($ctx['write'])))throw new DomainException('Contesto non valido.',403);
     $master=$ctx['role']==='master';$scope=$ctx['campaignId'];$tid=(int)($ctx['trainerId']??0);
     if(!pokelar_entity_operations_ready($pdo)){if($write)throw new DomainException('Interazioni non inizializzate.',409);return ['ok'=>true,'ready'=>false,'operations'=>[]];}
@@ -132,6 +133,7 @@ function pokelar_entity_operation(PDO $pdo,array $ctx,array $b=[],bool $write=fa
         $compatibleHashes=[$hash];if(!isset($b['roll']))$compatibleHashes[]=hash('sha256',pokelar_entity_json([...$fingerprint,null]));
         $old=pokelar_entity_op_query($pdo,'SELECT * FROM entity_operations WHERE campaign_id=? AND trainer_id=? AND request_key=? FOR UPDATE',[$scope,$tid,$key])[0]??null;
         if($old){if(!in_array($old['payload_hash'],$compatibleHashes,true)||(string)$old['requester_user_id']!==(string)$ctx['userId']||$old['context_revision']!==$actor['revision'])throw new DomainException('Richiesta già utilizzata.',409);return pokelar_puzzle_response($pdo,$actor,$old);}
+        if($type==='REPAIR')pokelar_as_repair_start_guard($pdo,$scope,$tid,$asRepair);
         $e=pokelar_entity_row($pdo,$scope,'entity_instances',$id);
         if($e['poi_id']===null)throw new DomainException('Entità non disponibile.',404);
         $a=array_column(pokelar_entity_interactions($e),null,'type')[$type]??null;
@@ -192,6 +194,9 @@ function pokelar_entity_operation(PDO $pdo,array $ctx,array $b=[],bool $write=fa
     if(array_diff(array_keys($b),['action','id','decision','effects','consume','outcome','install'])||($b['action']??null)!=='resolve'||!in_array($b['decision']??null,['approve','reject','cancel'],true))throw new DomainException('Decisione non valida.',400);
     $id=pokelar_entity_id($b['id']??null);$r=pokelar_entity_op_query($pdo,'SELECT * FROM entity_operations WHERE campaign_id=? AND id=? FOR UPDATE',[$scope,$id])[0]??null;
     if(!$r)throw new DomainException('Operazione non disponibile.',404);
+    $asLink=pokelar_as_repair_link($pdo,$scope,$id);
+    if($asLink&&$asRepair!==(string)$asLink['operation_id'])throw new DomainException('Concludi la riparazione dalle Attività Secondarie.',409);
+    if($asRepair!==null&&!$asLink)throw new LogicException('Missing repair link');
     if($r['interaction_type']==='distribution'){
         if(!empty($b['effects'])||!empty($b['consume'])||!empty($b['install']))throw new DomainException('Distribuzione: approva o rifiuta l’intera richiesta.',400);
         require_once __DIR__.'/distribution_store.php';return pokelar_distribution_service($pdo,$ctx,['action'=>'resolve','id'=>$id,'decision'=>$b['decision']]);
