@@ -102,12 +102,16 @@ function pokelar_as_assert_idle(PDO $pdo,string $scope,int $tid):void{
     $q=$pdo->prepare("SELECT b.id FROM battle_encounters b JOIN battle_memberships m ON m.battle_id=b.id WHERE b.campaign_id=? AND m.trainer_id=? AND b.status IN ('active','paused') LIMIT 1 FOR UPDATE");
     $q->execute([$scope,$tid]);if($q->fetchColumn()!==false)throw new DomainException('Allenatore impegnato in combattimento.',409);
 }
-/** Shared internal debit; caller holds CAM root, validated budget and savepoint. */
-function pokelar_as_begin_locked(PDO $pdo,string $scope,int $tid,string $actor,int $day,string $key,string $hash,string $kind,array $budget,int $cost):string{
+function pokelar_as_debit_locked(PDO $pdo,string $scope,int $tid,int $day,array $budget,int $cost):void{
     if(!$pdo->inTransaction()||$cost<1||$cost>$budget['remainingUT'])throw new LogicException('Invalid locked AS debit');
     $q=$pdo->prepare('UPDATE as_trainer_days SET spent_ut=spent_ut+?,revision=revision+1 WHERE campaign_id=? AND trainer_id=? AND canonical_day=? AND revision=? AND enabled_individual=1 AND budget_ut-spent_ut>=?');
     $q->execute([$cost,$scope,$tid,$day,$budget['revision'],$cost]);
     if($q->rowCount()!==1)throw new DomainException('Budget modificato.',409);
+}
+/** Shared internal debit; caller holds CAM root, validated budget and savepoint. */
+function pokelar_as_begin_locked(PDO $pdo,string $scope,int $tid,string $actor,int $day,string $key,string $hash,string $kind,array $budget,int $cost):string{
+    if(!$pdo->inTransaction()||$cost<1||$cost>$budget['remainingUT'])throw new LogicException('Invalid locked AS debit');
+    pokelar_as_debit_locked($pdo,$scope,$tid,$day,$budget,$cost);
     $pdo->prepare("INSERT INTO as_operations(campaign_id,trainer_id,canonical_day,actor_user_id,request_key,payload_hash,kind,status,cost_ut) VALUES(?,?,?,?,?,?,?,'started',?)")
         ->execute([$scope,$tid,$day,$actor,$key,$hash,$kind,$cost]);
     $op=$pdo->lastInsertId();
