@@ -14,8 +14,8 @@ const specs:Record<string,string>={crafts:'Artigianato',medicine:'Medicina',tech
 function StationForm({id,row,data,disabled,save}:{id:number;row?:Station;data:MasterData;disabled:boolean;save:Save}){
   const [spec,setSpec]=useState(row?.specialization??data.specializations[0]?.key??''),[level,setLevel]=useState(Number(row?.station_level??1)),[enabled,setEnabled]=useState(!!Number(row?.enabled??0)),[cool,setCool]=useState(row?JSON.parse(row.capabilities_json).includes('cooling'):false);
   return <form className="space-y-2" onSubmit={e=>{e.preventDefault();save('station',{entityId:id,specialization:spec,level,capabilities:cool?['cooling']:[],enabled,expectedRevision:row?String(row.revision):null});}}>
-    <label className="block text-xs">Specializzazione<select className={masterField} value={spec} disabled={disabled} onChange={e=>setSpec(e.target.value)}>{data.specializations.map(s=><option key={s.key} value={s.key}>{specs[s.key]??s.key}</option>)}</select></label>
-    <label className="block text-xs">Livello<select className={masterField} value={level} disabled={disabled} onChange={e=>setLevel(Number(e.target.value))}>{[1,2,3].map(n=><option key={n} value={n}>{n} · {data.specializations.find(s=>s.key===spec)?.levels.find(l=>l.level===n)?.name}</option>)}</select></label>
+    <label className="block text-xs">Specializzazione<select aria-label="Specializzazione" className={masterField} value={spec} disabled={disabled} onChange={e=>setSpec(e.target.value)}>{data.specializations.map(s=><option key={s.key} value={s.key}>{specs[s.key]??s.key}</option>)}</select></label>
+    <label className="block text-xs">Livello<select aria-label="Livello" className={masterField} value={level} disabled={disabled} onChange={e=>setLevel(Number(e.target.value))}>{[1,2,3].map(n=><option key={n} value={n}>{n} · {data.specializations.find(s=>s.key===spec)?.levels.find(l=>l.level===n)?.name}</option>)}</select></label>
     <label className="flex gap-2 text-sm"><input type="checkbox" checked={cool} disabled={disabled} onChange={e=>setCool(e.target.checked)}/>Raffreddamento</label>
     <label className="flex gap-2 text-sm"><input type="checkbox" checked={enabled} disabled={disabled} onChange={e=>setEnabled(e.target.checked)}/>Postazione abilitata</label>
     <button className={silphAction} type="submit" disabled={disabled}>Salva postazione</button>
@@ -28,8 +28,8 @@ function ResourceForm({id,row,data,disabled,save}:{id:number;row?:Resource;data:
   const update=(a:string,fn:(p:Policy)=>Policy)=>setPolicies(old=>({...old,[a]:fn(old[a])}));
   return <form className="space-y-3" onSubmit={e=>{e.preventDefault();save('resources',{locationId:id,biome,capacity:capacity==='unlimited'?null:Number(capacity),activities:policies,enabled,restock,expectedRevision:row?String(row.revision):null});}}>
     {row&&<p className="text-sm">Risorse residue: {row.remaining_ut===null?'illimitate':row.remaining_ut+' UT'}</p>}
-    <label className="block text-xs">Ambiente<select className={masterField} value={biome} disabled={disabled} onChange={e=>{setBiome(e.target.value);setPolicies(Object.fromEntries(Object.entries(data.biomes[e.target.value]??{}).map(([a,p])=>[a,{profile:p,enabledRare:[],excluded:[]}])));}}>{Object.keys(data.biomes).map(b=><option key={b} value={b}>{b.replaceAll('_',' ')}</option>)}</select></label>
-    <label className="block text-xs">Capacità UT<select className={masterField} value={capacity} disabled={disabled} onChange={e=>setCapacity(e.target.value)}>{['4','8','16','32','unlimited'].map(c=><option key={c} value={c}>{c==='unlimited'?'Illimitata':c}</option>)}</select></label>
+    <label className="block text-xs">Ambiente<select aria-label="Ambiente" className={masterField} value={biome} disabled={disabled} onChange={e=>{setBiome(e.target.value);setPolicies(Object.fromEntries(Object.entries(data.biomes[e.target.value]??{}).map(([a,p])=>[a,{profile:p,enabledRare:[],excluded:[]}])));}}>{Object.keys(data.biomes).map(b=><option key={b} value={b}>{b.replaceAll('_',' ')}</option>)}</select></label>
+    <label className="block text-xs">Capacità UT<select aria-label="Capacità UT" className={masterField} value={capacity} disabled={disabled} onChange={e=>setCapacity(e.target.value)}>{['4','8','16','32','unlimited'].map(c=><option key={c} value={c}>{c==='unlimited'?'Illimitata':c}</option>)}</select></label>
     {Object.entries(acts).map(([a,label])=><div key={a} className="rounded border border-slate-800 p-2 space-y-2">
       <label className="flex gap-2 text-sm"><input type="checkbox" checked={!!policies[a]} disabled={disabled} onChange={e=>{if(e.target.checked){const profile=data.biomes[biome]?.[a]??Object.keys(data.profiles).find(p=>data.profiles[p]===a);if(profile)setPolicies(old=>({...old,[a]:{profile,enabledRare:[],excluded:[]}}));}else setPolicies(old=>Object.fromEntries(Object.entries(old).filter(([k])=>k!==a)));}}/>{label}</label>
       {policies[a]&&<>
@@ -69,11 +69,11 @@ export function CraftingMaster({client,readOnly}:{client:BoundCampaignClient;rea
         <p className="text-xs">Nessun oggetto viene consegnato alla Borsa.</p>
       </details>
       <details className="space-y-2"><summary className="cursor-pointer">Postazioni di lavorazione</summary>
-        <label className="block text-xs">Entità<select className={masterField} value={entity} disabled={busy} onChange={e=>setEntity(e.target.value)}><option value="">Seleziona entità</option>{data.entities.map(e=><option key={e.id} value={e.id}>{e.name} · {data.locations.find(l=>String(l.id)===String(e.location_id))?.name}</option>)}</select></label>
+        <label className="block text-xs">Entità<select aria-label="Entità" className={masterField} value={entity} disabled={busy} onChange={e=>setEntity(e.target.value)}><option value="">Seleziona entità</option>{data.entities.map(e=><option key={e.id} value={e.id}>{e.name} · {data.locations.find(l=>String(l.id)===String(e.location_id))?.name}</option>)}</select></label>
         {entity&&<StationForm key={entity+':'+(station?.revision??'new')} id={Number(entity)} row={station} data={data} disabled={disabled} save={save}/>}
       </details>
       <details className="space-y-2"><summary className="cursor-pointer">Risorse dei luoghi</summary>
-        <label className="block text-xs">Luogo<select className={masterField} value={location} disabled={busy} onChange={e=>setLocation(e.target.value)}><option value="">Seleziona luogo</option>{data.locations.map(l=><option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
+        <label className="block text-xs">Luogo<select aria-label="Luogo" className={masterField} value={location} disabled={busy} onChange={e=>setLocation(e.target.value)}><option value="">Seleziona luogo</option>{data.locations.map(l=><option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
         {location&&<ResourceForm key={location+':'+(resource?.revision??'new')} id={Number(location)} row={resource} data={data} disabled={disabled} save={save}/>}
       </details>
     </>}

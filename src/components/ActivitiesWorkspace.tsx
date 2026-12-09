@@ -104,6 +104,11 @@ export function ActivitiesWorkspace({client,membership}:{client:BoundCampaignCli
         <p>{data.available?'Finestra attività aperta':'Attività non autorizzate dal Master'}</p>
       </>}
     </>}
+    {!master&&data?.ready&&data.day!==null&&data.budget&&<details className={silphPanel+' p-3 space-y-2'}>
+      <summary className="cursor-pointer font-mono text-cyan-200">Riposo Extra</summary>
+      <p className="text-sm">{data.budget.remainingUT} UT residue per il giorno narrativo.</p>
+      <p className="text-xs text-slate-400">Riposo narrativo, senza consumo automatico delle UT, recupero PS/Volontà o ricarica. Il Master gestisce le eventuali conseguenze con gli strumenti esistenti. Le UT rimangono disponibili se la finestra viene riaperta.</p>
+    </details>}
     <ActivityRecords client={client} membership={membership}/>
     <button className={silphSecondary} aria-pressed={cfOpen} onClick={()=>setCfOpen(v=>!v)}>{master?'Configura Crafting e Foraging':'Apri Crafting e Foraging'}</button>
     {cfOpen&&(master?<CraftingMaster client={client} readOnly={readOnly}/>:<CraftingPlayer client={client} membership={membership} onChanged={()=>void run()}/>)}
