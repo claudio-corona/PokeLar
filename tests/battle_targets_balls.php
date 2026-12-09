@@ -104,7 +104,8 @@ $pdo->exec("UPDATE trainer_pokemon SET rank_label='Starter' WHERE id=15");
 $pending = ['key'=>'self','trainerId'=>1,'inventoryId'=>$inventory,'targets'=>['wild'],'roll'=>['passed'=>false]];
 $state = $base;
 $pdo->beginTransaction();
-pokelar_battle_resolve_capture($pdo,$state,$pending,[]);
+$failed=pokelar_battle_resolve_capture($pdo,$state,$pending,[]);
+check(empty($failed['locationExits']),'D15 failed capture emits no exit');
 $pdo->commit();
 check(pokelar_pokeball_fields($pdo,$pdo->query('SELECT * FROM trainer_pokemon WHERE id=15')->fetch())['pokeballItemId']===null,'Failed throw preserves NULL');
 $pending['roll']['passed'] = true;
@@ -116,4 +117,5 @@ $captured = pokelar_admin_fetch_single_pokemon($pdo,15);
 check($result['captured'] && $captured['trainerId']===1 && $captured['pokeballItemId']===$ball &&
     $captured['pokeballName']==='Poké Ball' && $captured['pokeballImageUrl']==='/ball.png','Capture uses inventory catalog ID and projects ball');
 check((int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$inventory")->fetchColumn()===1,'Exactly one ball consumed');
+check($result['locationExits']===[['key'=>'wild','outcome'=>'captured','ownerId'=>1]],'D15 capture emits actual target and new owner');
 echo "PASS Poké Ball migration, validation, failed throw, capture and inventory consumption\n";

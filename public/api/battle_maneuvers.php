@@ -176,6 +176,8 @@ function pokelar_battle_maneuver_resolve(PDO $pdo, array &$state, array $source,
             }
             foreach ($leaving as $leavingKey) $state['participants'][$leavingKey]['active']=false;
             $entry['details']['recalledKeys']=array_slice($leaving,1);
+            foreach($entry['details']['recalledKeys'] as $recalledKey)
+                $entry['details']['locationExits'][]=['key'=>$recalledKey,'outcome'=>'recalled'];
             $entry['details']['effectMessages'][]=$source['name'].' · fuga con tutti i Pokémon schierati';
             $teams=[];
             foreach ($state['participants'] as $member) {
@@ -191,6 +193,8 @@ function pokelar_battle_maneuver_resolve(PDO $pdo, array &$state, array $source,
             elseif ($exit==='withdraw') $state['participants'][$key]['active']=false;
             else throw new DomainException('Indica se ritirare il partecipante o concludere lo scontro.');
         }
+        // Only a successful resolved flee emits this physical outcome.
+        $entry['details']['locationExits'][]=['key'=>$key,'outcome'=>'fled'];
     }
     $parentId = $pending['maneuverParent'];
     if ($passed && $kind==='cover-an-ally') {

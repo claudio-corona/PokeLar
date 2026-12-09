@@ -276,7 +276,9 @@ function pokelar_battle_resolve_capture(PDO $pdo, array &$state, array $pending,
         $state['recoverableBalls'][] = $ball;
         $result = 'Fallimento · Poké Ball recuperabile a fine scena';
     }
-    return ['captureResult'=>$result,'sealRoll'=>$roll,'captured'=>$roll['passed']];
+    $resultData=['captureResult'=>$result,'sealRoll'=>$roll,'captured'=>$roll['passed']];
+    if($roll['passed'])$resultData['locationExits']=[['key'=>$victimKey,'outcome'=>'captured','ownerId'=>$trainerId]];
+    return $resultData;
 }
 
 function pokelar_battle_restore_balls(PDO $pdo, array &$state, string $queue = 'recoverableBalls'): void

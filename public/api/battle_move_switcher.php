@@ -74,6 +74,7 @@ function pokelar_battle_switcher_hit(PDO $pdo,array &$state,array $pending,array
     $options = pokelar_battle_switcher_options($pdo,$state,$member,$forced,$breaker);
     if ($choice==='end-wild' && !$options && pokelar_battle_switcher_wild_end($pdo,$state,$member,$rule) && !$state['pending']) {
         $entry['details']['switcherEnd'] = true;
+        $entry['details']['locationExits'][]=['key'=>$key,'outcome'=>'fled'];
         return;
     }
     if (!is_string($choice) || $choice==='' || !array_key_exists($choice,$options)) {
@@ -133,6 +134,9 @@ function pokelar_battle_switcher_hit(PDO $pdo,array &$state,array $pending,array
     }
     if ($cost) pokelar_battle_create_substitute($pdo,$state,$member,$state['participants'][$entering],$cost,$rule['decoyHp'],$exception);
     $entry['details']['switcher'] = ['out'=>$key,'in'=>$entering];
+    // An owned Pokemon has been explicitly withdrawn. Do not infer the
+    // physical exit of a wild replacement from its inactive flag.
+    if(!empty($member['trainerId']))$entry['details']['locationExits'][]=['key'=>$key,'outcome'=>'recalled'];
 }
 
 function pokelar_battle_switcher_inherit(array &$state,array $member,string $entering): void

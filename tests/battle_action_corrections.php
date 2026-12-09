@@ -450,10 +450,12 @@ $s=fresh();
 $id=submit($s,'u','flee',[],null,['roll'=>['mode'=>'successes','successes'=>2]]);
 $event=finish($s,$id,['opposition'=>['a'=>['mode'=>'successes','successes'=>2],'b'=>'pass'],'fleeOutcome'=>'withdraw']);
 expect($event['decision']==='fail'&&$s['participants']['u']['active'],'R01.6c Flee tie prevents escape');
+expect(empty($event['details']['locationExits']),'D15 failed flight emits no exit');
 $s=fresh();
 $id=submit($s,'u','flee');
 $event=finish($s,$id,['opposition'=>['a'=>'pass','b'=>'pass'],'fleeOutcome'=>'withdraw']);
 expect($event['decision']==='confirm'&&!$s['participants']['u']['active']&&$s['participants']['ally']['active']&&empty($event['details']['fleeEnd']),'R01.6c only fleeing participant withdraws');
+expect($event['details']['locationExits']===[['key'=>'u','outcome'=>'fled']],'D15 successful flight emits explicit exit');
 echo "PASS R01.6c Ambush order, stale stabilization, typeless Struggle and Flee opposition\n";
 
 
@@ -484,6 +486,7 @@ refuses(function()use(&$s,$pdo){
 $s=trainer_flight_fixture();
 $event=trainer_flight($s,['a'=>'pass','b'=>'pass']);
 expect($event['decision']==='confirm'&&$event['details']['recalledKeys']===['u','ally'],'R01.6d immediate recall of two owned Pokémon');
+expect($event['details']['locationExits']===[['key'=>'u','outcome'=>'recalled'],['key'=>'ally','outcome'=>'recalled'],['key'=>'t','outcome'=>'fled']],'D15 recalls precede trainer exit');
 expect(!$s['participants']['t']['active']&&!$s['participants']['u']['active']&&!$s['participants']['ally']['active']
     &&$s['participants']['a']['active']&&$s['participants']['b']['active']&&!$s['participants']['reserve']['active'],'R01.6d exact roster leaves');
 expect(!empty($event['details']['fleeEnd'])&&empty($s['lineupChanges']),'R01.6d encounter ends when no opposing team remains, no lineup fees');
