@@ -72,27 +72,10 @@ function pokelar_cf_inventory_apply(PDO $pdo,array $ctx,array $prepared,array $c
 function pokelar_cf_craft(PDO $pdo,array $ctx,string $key,array $command,callable $authorize,?callable $random=null):array{
     return pokelar_as_execute_immediate($pdo,$ctx,'crafting',$key,$command,
         function(PDO $db,array $context,array $cmd)use($authorize):array{
-            $data=pokelar_cf_seed_catalog();$r=pokelar_cf_recipe($data,$cmd['recipeId']??'');
-            $groups=$cmd['groups']??[];if(!is_array($groups))throw new DomainException('Ingredienti non validi.',400);
-            $inputs=pokelar_cf_ingredients($r,$groups);
-            $auth=$authorize($db,$context,$cmd,$r);
-            if(!is_array($auth)||($auth['approved']??null)!==true||!is_int($auth['pool']??null)||!is_int($auth['skill']??null)||
-                (!empty($r['master_review_required'])&&($auth['specialApproved']??null)!==true))
-                throw new DomainException('Ricetta non autorizzata.',403);
-            // Capture balls and other special item compatibility must be
-            // positively confirmed by canonical policy, not inferred by slug.
-            if(($r['category']==='Poké Ball'||$r['is_recycling'])&&($auth['itemCompatibilityConfirmed']??null)!==true)
-                throw new DomainException('Compatibilità dei componenti non confermata.',409);
-            pokelar_cf_require_station($r,$auth['station']??null);
-            $possible=[];foreach($r['outcomes'] as $tier)foreach($tier['outputs'] as $o)$possible[$o['slug']]=true;
-            $inventory=pokelar_cf_inventory_prepare($db,$context,$inputs,$possible,array_column($data['CATALOGO_RIFERIMENTI.json']['items'],null,'slug'),$auth['bindings']??[],$auth['excludedInventory']??[]);
-            return ['costUT'=>$r['time_ut'],'recipe'=>$r,'inputs'=>$inputs,'auth'=>$auth,'inventory'=>$inventory,'mode'=>$cmd['mode']??'digital','evidence'=>$cmd['evidence']??null];
+            return pokelar_cf_craft_prepare($db,$context,$cmd,$authorize);
         },
         function(PDO $db,array $context,array $plan)use($random):array{
-            $a=$plan['auth'];
-            $out=pokelar_cf_craft_outcome($plan['recipe'],$plan['inputs'],$plan['mode'],$a['pool'],$plan['evidence'],$a['safeApproved']??false,$a['skill'],$random);
-            pokelar_cf_inventory_apply($db,$context,$plan['inventory'],$out['consumed'],$out['outputs']);
-            return ['status'=>$out['status'],'result'=>['recipeId'=>$plan['recipe']['recipe_id']]+$out];
+            return pokelar_cf_craft_apply($db,$context,$plan,$random);
         });
 }
 /** authorize derives profile, activity, local capacity and revision from
@@ -101,18 +84,48 @@ function pokelar_cf_craft(PDO $pdo,array $ctx,string $key,array $command,callabl
 function pokelar_cf_forage(PDO $pdo,array $ctx,string $key,array $command,callable $authorize,callable $writeCapacity,?callable $random=null):array{
     return pokelar_as_execute_immediate($pdo,$ctx,'foraging',$key,$command,
         function(PDO $db,array $context,array $cmd)use($authorize):array{
-            $auth=$authorize($db,$context,$cmd);
-            if(!is_array($auth)||($auth['approved']??null)!==true||!is_int($auth['basePool']??null)||!is_int($cmd['ut']??null)||!array_key_exists('remaining',$auth))
-                throw new DomainException('Ricerca non autorizzata.',403);
-            $data=pokelar_cf_seed_catalog();$f=pokelar_cf_forage_plan($data,$auth['profile'],$auth['activity'],$cmd['ut'],$cmd['target']??null,$auth['enabledRare']??[],$auth['excluded']??[],$auth['remaining']);
-            $possible=[];foreach($f['tiers'] as $tier)foreach($tier as $row)foreach($row['members'] as $slug)$possible[$slug]=true;
-            $inventory=pokelar_cf_inventory_prepare($db,$context,[],$possible,array_column($data['CATALOGO_RIFERIMENTI.json']['items'],null,'slug'),$auth['bindings']??[]);
-            return ['costUT'=>$f['costUT'],'forage'=>$f,'auth'=>$auth,'inventory'=>$inventory,'mode'=>$cmd['mode']??'digital','evidence'=>$cmd['evidence']??null];
+            return pokelar_cf_forage_prepare($db,$context,$cmd,$authorize);
         },
         function(PDO $db,array $context,array $plan)use($writeCapacity,$random):array{
-            $out=pokelar_cf_forage_outcome($plan['forage'],$plan['auth']['basePool']+$plan['forage']['timeBonus'],$plan['mode'],$plan['evidence'],$random);
-            if($writeCapacity($db,$context,$plan['auth'],$out['remainingAfter'])!==true)throw new DomainException('Capacità del luogo modificata.',409);
-            pokelar_cf_inventory_apply($db,$context,$plan['inventory'],[],$out['outputs']);
-            return ['status'=>$out['status'],'result'=>['profile'=>$plan['forage']['profile'],'activity'=>$plan['forage']['activity']]+$out];
+            return pokelar_cf_forage_apply($db,$context,$plan,$writeCapacity,$random);
         });
+}
+
+function pokelar_cf_craft_prepare(PDO $db,array $context,array $cmd,callable $authorize):array{
+    $data=pokelar_cf_seed_catalog();$r=pokelar_cf_recipe($data,$cmd['recipeId']??'');
+    $groups=$cmd['groups']??[];if(!is_array($groups))throw new DomainException('Ingredienti non validi.',400);
+    $inputs=pokelar_cf_ingredients($r,$groups);
+    $auth=$authorize($db,$context,$cmd,$r);
+    if(!is_array($auth)||($auth['approved']??null)!==true||!is_int($auth['pool']??null)||!is_int($auth['skill']??null)||
+        (!empty($r['master_review_required'])&&($auth['specialApproved']??null)!==true))
+        throw new DomainException('Ricetta non autorizzata.',403);
+    // Capture balls and other special item compatibility must be
+    // positively confirmed by canonical policy, not inferred by slug.
+    if(($r['category']==='Poké Ball'||$r['is_recycling'])&&($auth['itemCompatibilityConfirmed']??null)!==true)
+        throw new DomainException('Compatibilità dei componenti non confermata.',409);
+    pokelar_cf_require_station($r,$auth['station']??null);
+    $possible=[];foreach($r['outcomes'] as $tier)foreach($tier['outputs'] as $o)$possible[$o['slug']]=true;
+    $inventory=pokelar_cf_inventory_prepare($db,$context,$inputs,$possible,array_column($data['CATALOGO_RIFERIMENTI.json']['items'],null,'slug'),$auth['bindings']??[],$auth['excludedInventory']??[]);
+    return ['costUT'=>$r['time_ut'],'recipe'=>$r,'inputs'=>$inputs,'auth'=>$auth,'inventory'=>$inventory,'mode'=>$cmd['mode']??'digital','evidence'=>$cmd['evidence']??null];
+}
+function pokelar_cf_forage_prepare(PDO $db,array $context,array $cmd,callable $authorize):array{
+    $auth=$authorize($db,$context,$cmd);
+    if(!is_array($auth)||($auth['approved']??null)!==true||!is_int($auth['basePool']??null)||!is_int($cmd['ut']??null)||!array_key_exists('remaining',$auth))
+        throw new DomainException('Ricerca non autorizzata.',403);
+    $data=pokelar_cf_seed_catalog();$f=pokelar_cf_forage_plan($data,$auth['profile'],$auth['activity'],$cmd['ut'],$cmd['target']??null,$auth['enabledRare']??[],$auth['excluded']??[],$auth['remaining']);
+    $possible=[];foreach($f['tiers'] as $tier)foreach($tier as $row)foreach($row['members'] as $slug)$possible[$slug]=true;
+    $inventory=pokelar_cf_inventory_prepare($db,$context,[],$possible,array_column($data['CATALOGO_RIFERIMENTI.json']['items'],null,'slug'),$auth['bindings']??[]);
+    return ['costUT'=>$f['costUT'],'forage'=>$f,'auth'=>$auth,'inventory'=>$inventory,'mode'=>$cmd['mode']??'digital','evidence'=>$cmd['evidence']??null];
+}
+function pokelar_cf_craft_apply(PDO $db,array $context,array $plan,?callable $random=null):array{
+    $a=$plan['auth'];
+    $out=pokelar_cf_craft_outcome($plan['recipe'],$plan['inputs'],$plan['mode'],$a['pool'],$plan['evidence'],$a['safeApproved']??false,$a['skill'],$random);
+    pokelar_cf_inventory_apply($db,$context,$plan['inventory'],$out['consumed'],$out['outputs']);
+    return ['status'=>$out['status'],'result'=>['recipeId'=>$plan['recipe']['recipe_id']]+$out];
+}
+function pokelar_cf_forage_apply(PDO $db,array $context,array $plan,callable $writeCapacity,?callable $random=null):array{
+    $out=pokelar_cf_forage_outcome($plan['forage'],$plan['auth']['basePool']+$plan['forage']['timeBonus'],$plan['mode'],$plan['evidence'],$random);
+    if($writeCapacity($db,$context,$plan['auth'],$out['remainingAfter'])!==true)throw new DomainException('Capacità del luogo modificata.',409);
+    pokelar_cf_inventory_apply($db,$context,$plan['inventory'],[],$out['outputs']);
+    return ['status'=>$out['status'],'result'=>['profile'=>$plan['forage']['profile'],'activity'=>$plan['forage']['activity']]+$out];
 }

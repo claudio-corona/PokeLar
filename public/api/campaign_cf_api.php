@@ -1,0 +1,239 @@
+<?php
+declare(strict_types=1);
+// Scoped CAM preview. Ordinary activities use server-calculated pools and
+// server dice. Special compatibility, manual and situational no-roll approval
+// remain closed until the Master approval contract is mounted.
+require_once __DIR__.'/campaign_cf_config.php';
+require_once __DIR__.'/progression.php';
+require_once __DIR__.'/campaign_device.php';
+function pokelar_cf_api_match(string $method,string $route):?string{
+    if($method==='GET'&&($route==='/activities/cf'||preg_match('~^/activities/cf/receipt/[A-Za-z0-9_-]{16,80}$~D',$route)))return 'read';
+    if($method==='POST'&&in_array($route,['/activities/cf/preview','/activities/cf/resolve'],true))return 'trainer_write';
+    if($method==='GET'&&$route==='/admin/activities/cf')return 'master_read';
+    if($method==='PUT'&&in_array($route,['/admin/activities/cf/materials','/admin/activities/cf/station','/admin/activities/cf/resources'],true))return 'master_write';
+    return null;
+}
+function pokelar_cf_fields(array $body,array $keys):void{
+    if(array_diff(array_keys($body),$keys))throw new DomainException('Campi non validi.',400);
+}
+function pokelar_cf_uint(mixed $v):int{
+    if(!is_int($v)||$v<0||$v>2147483647)throw new DomainException('Valore non valido.',400);return $v;
+}
+function pokelar_cf_id(mixed $v):int{
+    return pokelar_entity_id($v);
+}
+function pokelar_cf_revision_value(mixed $v):string{
+    if(!is_string($v)||pokelar_cam_uint($v)===null)throw new DomainException('Revisione non valida.',400);return $v;
+}
+function pokelar_cf_sheet(PDO $pdo,array $ctx,string $attribute,string $skill):array{
+    [$scope,$tid]=pokelar_as_operation_actor($pdo,$ctx,true);
+    if(!in_array($attribute,['dexterity','insight','clever'],true)||!in_array($skill,['crafts','science','cooking','medicine','nature','alert'],true))
+        throw new LogicException('Unmapped CF skill');
+    $q=$pdo->prepare('SELECT * FROM trainers WHERE campaign_id=? AND id=? FOR UPDATE');$q->execute([$scope,$tid]);$row=$q->fetch(PDO::FETCH_ASSOC);
+    $skills=pokelar_own_skills($pdo,$tid);
+    $a=(int)$row[$attribute];$s=$skills[$skill]??0;
+    if($a<0||$a>100||$s<0||$s>100)throw new DomainException('Scheda da riconciliare.',409);
+    return ['attribute'=>$attribute,'attributeValue'=>$a,'skill'=>$skill,'skillValue'=>$s,'base'=>$a+$s];
+}
+function pokelar_cf_module(PDO $pdo,array $ctx,mixed $choice,array $allowed):array{
+    if($choice===null)return ['module'=>null,'moduleBonus'=>0];
+    if(!is_string($choice)||!isset($allowed[$choice]))throw new DomainException('Modulo non pertinente.',403);
+    if(!pokelar_equipped_module_level($pdo,(int)$ctx['trainerId'],$choice,$ctx['campaignId']))throw new DomainException('Modulo non equipaggiato o PokéLar spento.',409);
+    return ['module'=>$choice,'moduleBonus'=>$allowed[$choice]];
+}
+function pokelar_cf_scene(PDO $pdo,array $ctx):array{
+    try{return (new \Pokelar\Locations\Runtime($pdo,$ctx))->projection((int)$ctx['trainerId'])['dto'];}
+    catch(\Pokelar\Locations\ApiProblem){throw new DomainException('Luogo non accessibile.',403);}
+}
+function pokelar_cf_scene_require(PDO $pdo,array $ctx,int $revision):array{
+    $scene=pokelar_cf_scene($pdo,$ctx);
+    if(!$scene['current']||!empty($scene['suspended'])||$scene['current']['positionRevision']!==$revision)
+        throw new DomainException('Posizione modificata o non accessibile.',409);
+    return $scene;
+}
+function pokelar_cf_portable(PDO $pdo,array $ctx,array $recipe,int $id,array $bindings):array{
+    $data=pokelar_cf_seed_catalog();$spec=array_column($data['POSTAZIONI.json']['specializations'],null,'key')[$recipe['station']['specialization']]??null;
+    $slug=$spec['portable_level_1_item']??null;
+    if(!$slug)throw new DomainException('Nessuna postazione portatile prevista.',409);
+    $refs=array_column($data['CATALOGO_RIFERIMENTI.json']['items'],null,'slug');
+    $m=pokelar_cf_model($pdo,$ctx['campaignId'],$slug,$refs,$bindings);
+    pokelar_lock_trainer_inventory($pdo,(int)$ctx['trainerId'],$ctx['campaignId']);
+    $q=$pdo->prepare('SELECT * FROM trainer_inventory WHERE id=? AND trainer_id=? AND item_id=? AND quantity>0 FOR UPDATE');
+    $q->execute([$id,$ctx['trainerId'],$m['id']]);$r=$q->fetch(PDO::FETCH_ASSOC);
+    $capacity=$m['default_max_uses']??$m['healing_units']??null;
+    if(!$r||(int)$r['used_count']!==0||pokelar_json_decode_array($r['units_json'])||
+        ($r['max_uses']===null?null:(int)$r['max_uses'])!==($capacity===null?null:(int)$capacity)||
+        pokelar_inventory_reserved($pdo,$id,0,$ctx['campaignId'])!==0)
+        throw new DomainException('Kit portatile non disponibile.',409);
+    return ['available'=>true,'specialization'=>$recipe['station']['specialization'],'level'=>1,'capabilities'=>[]];
+}
+function pokelar_cf_canonical_craft_auth(PDO $pdo,array $ctx,array $cmd,array $recipe):array{
+    pokelar_cf_scene_require($pdo,$ctx,$cmd['positionRevision']);
+    // No blanket approval for special balls, reviewed recipes or nuclei.
+    if(!empty($recipe['master_review_required'])||$recipe['category']==='Poké Ball')
+        throw new DomainException('Serve una specifica autorizzazione del Master.',403);
+    $mode=$recipe['roll_policy']['mode']==='automatic'?'no_roll':'digital';
+    if(($cmd['mode']??null)!==$mode)throw new DomainException('Modalità di prova non autorizzata.',403);
+    $bindings=pokelar_cf_bindings($pdo,$ctx['campaignId']);$station=null;$excluded=[];
+    $choice=$cmd['station']??null;
+    if($choice!==null){
+        if(!is_array($choice))throw new DomainException('Postazione non valida.',400);
+        if(($choice['kind']??null)==='entity'){
+            pokelar_cf_fields($choice,['kind','id','revision','entityRevision']);
+            $station=pokelar_cf_station_context($pdo,$ctx,pokelar_cf_id($choice['id']??null),pokelar_cf_revision_value($choice['revision']??null),
+                pokelar_cf_revision_value($choice['entityRevision']??null),$cmd['positionRevision']);
+        }elseif(($choice['kind']??null)==='portable'){
+            pokelar_cf_fields($choice,['kind','id']);$id=pokelar_cf_id($choice['id']??null);
+            $station=pokelar_cf_portable($pdo,$ctx,$recipe,$id,$bindings);$excluded[]=$id;
+        }else throw new DomainException('Postazione non valida.',400);
+    }
+    $sheet=pokelar_cf_sheet($pdo,$ctx,$recipe['attribute_key'],$recipe['skill_key']);
+    $allowed=$mode==='digital'&&$recipe['module_id']!==null?[$recipe['module_id']=>$recipe['module_bonus_dice']]:[];
+    $module=pokelar_cf_module($pdo,$ctx,$cmd['module']??null,$allowed);
+    return ['approved'=>true,'pool'=>$sheet['base']+$module['moduleBonus'],'skill'=>$sheet['skillValue'],'breakdown'=>$sheet+$module,
+        'station'=>$station,'bindings'=>$bindings,'excludedInventory'=>$excluded,'itemCompatibilityConfirmed'=>true];
+}
+function pokelar_cf_canonical_forage_auth(PDO $pdo,array $ctx,array $cmd):array{
+    if(($cmd['mode']??null)!=='digital')throw new DomainException('Modalità di prova non autorizzata.',403);
+    $auth=pokelar_cf_resource_context($pdo,$ctx,$cmd['locationId'],$cmd['activity'],$cmd['resourceRevision'],$cmd['positionRevision']);
+    $rule=pokelar_cf_seed_catalog()['FORAGING_TABLES.json']['activity_rules'][$auth['activity']];
+    $sheet=pokelar_cf_sheet($pdo,$ctx,$rule['attribute'],$rule['skill']);
+    // Explicit, conservative mapping of the approved pertinent bonuses.
+    // Indirect MAP/MED and tool support still require case-specific policy.
+    $allowed=['SCAN'=>2];
+    if(in_array($auth['profile'],['industrial_recover','industrial_recycle','lab_recover'],true))$allowed['REPAIR']=2;
+    $module=pokelar_cf_module($pdo,$ctx,$cmd['module']??null,$allowed);
+    return ['approved'=>true,'basePool'=>$sheet['base']+$module['moduleBonus'],'breakdown'=>$sheet+$module]+$auth;
+}
+function pokelar_cf_command(array $body):array{
+    $kind=$body['kind']??null;$cmd=$body['command']??null;
+    if(!in_array($kind,['crafting','foraging'],true)||!is_array($cmd))throw new DomainException('Attività non valida.',400);
+    $common=['day','windowRevision','budgetRevision','positionRevision','mode','module'];
+    pokelar_cf_fields($cmd,array_merge($common,$kind==='crafting'?['recipeId','groups','station']:['locationId','activity','resourceRevision','ut','target']));
+    foreach(['day','positionRevision'] as $k)pokelar_cf_uint($cmd[$k]??null);
+    foreach(['windowRevision','budgetRevision'] as $k)pokelar_cf_revision_value($cmd[$k]??null);
+    if(!in_array($cmd['mode']??null,['digital','no_roll'],true))throw new DomainException('Modalità non valida.',400);
+    if($kind==='crafting'){
+        if(!is_string($cmd['recipeId']??null)||!is_array($cmd['groups']??[]))throw new DomainException('Ricetta non valida.',400);
+    }else{
+        pokelar_cf_id($cmd['locationId']??null);pokelar_cf_uint($cmd['ut']??null);pokelar_cf_revision_value($cmd['resourceRevision']??null);
+        if(!is_string($cmd['activity']??null)||(($cmd['target']??null)!==null&&!is_string($cmd['target'])))throw new DomainException('Ricerca non valida.',400);
+    }
+    return [$kind,$cmd];
+}
+function pokelar_cf_plan(PDO $pdo,array $ctx,string $kind,array $cmd):array{
+    return $kind==='crafting'?pokelar_cf_craft_prepare($pdo,$ctx,$cmd,'pokelar_cf_canonical_craft_auth'):pokelar_cf_forage_prepare($pdo,$ctx,$cmd,'pokelar_cf_canonical_forage_auth');
+}
+function pokelar_cf_preview_token(array $ctx,string $kind,array $cmd,array $plan):string{
+    // Optimistic snapshot, not an authorization credential. All checks
+    // are repeated inside the same transaction before RNG and debit.
+    return hash('sha256',json_encode([$ctx['campaignId'],$ctx['trainerId'],$ctx['userId'],$ctx['revision']??null,$kind,pokelar_as_normalize_command($cmd),$plan],JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE));
+}
+function pokelar_cf_preview(PDO $pdo,array $ctx,string $kind,array $cmd):array{
+    [$scope,$tid]=pokelar_as_operation_actor($pdo,$ctx,true);
+    pokelar_as_require_current($pdo,$scope,$cmd['day']);
+    $w=pokelar_as_window($pdo,$scope,$cmd['day']);$b=pokelar_as_budget($pdo,$scope,$tid,$cmd['day']);
+    if(!$w['enabled']||!$b['enabled'])throw new DomainException('Attività Secondarie chiuse.',403);
+    if($w['revision']!==$cmd['windowRevision']||$b['revision']!==$cmd['budgetRevision'])throw new DomainException('Contesto attività modificato.',409);
+    pokelar_as_assert_idle($pdo,$scope,$tid);
+    $p=pokelar_cf_plan($pdo,$ctx,$kind,$cmd);
+    if($p['costUT']>$b['remainingUT'])throw new DomainException('UT insufficienti.',409);
+    $breakdown=$p['auth']['breakdown'];
+    $summary=['ok'=>true,'kind'=>$kind,'costUT'=>$p['costUT'],'mode'=>$p['mode'],'breakdown'=>$breakdown,
+        'token'=>pokelar_cf_preview_token($ctx,$kind,$cmd,$p)];
+    if($kind==='crafting')return $summary+['pool'=>$p['mode']==='no_roll'?null:$p['auth']['pool'],'difficulty'=>$p['recipe']['difficulty'],'inputs'=>$p['inputs']];
+    return $summary+['pool'=>$p['auth']['basePool']+$p['forage']['timeBonus'],'timeBonus'=>$p['forage']['timeBonus'],'targetMinimum'=>$p['forage']['targetMinimum']];
+}
+function pokelar_cf_resolve(PDO $pdo,array $ctx,string $kind,array $cmd,string $key,string $token,?callable $random=null):array{
+    if(!preg_match('/^[a-f0-9]{64}$/D',$token))throw new DomainException('Anteprima non valida.',400);
+    // Token in the semantic command binds exact replay to original preview.
+    return pokelar_as_execute_immediate($pdo,$ctx,$kind,$key,$cmd+['previewToken'=>$token],
+        function(PDO $db,array $context,array $ignored)use($kind,$cmd,$token):array{
+            $p=pokelar_cf_plan($db,$context,$kind,$cmd);
+            if(!hash_equals($token,pokelar_cf_preview_token($context,$kind,$cmd,$p)))throw new DomainException('Anteprima modificata: aggiornala.',409);
+            return $p;
+        },
+        static fn(PDO $db,array $context,array $p)=>$kind==='crafting'?pokelar_cf_craft_apply($db,$context,$p,$random):pokelar_cf_forage_apply($db,$context,$p,'pokelar_cf_resource_spend',$random));
+}
+function pokelar_cf_player_catalog(PDO $pdo,array $ctx):array{
+    [$scope,$tid]=pokelar_as_operation_actor($pdo,$ctx,false);
+    $day=pokelar_as_read_day($pdo,$ctx);$scene=pokelar_cf_scene($pdo,$ctx);
+    $out=['ok'=>true,'ready'=>true,'day'=>$day,'current'=>$scene['current']?['locationId'=>$scene['current']['locationId'],'positionRevision'=>$scene['current']['positionRevision']]:null,'recipes'=>[],'stations'=>[],'portable'=>[],'resources'=>null,'modules'=>[]];
+    if(!$out['current']||!empty($scene['suspended']))return $out;
+    $data=pokelar_cf_seed_catalog();
+    foreach($data['RICETTE.json']['recipes'] as $r){
+        if($r['visibility']!=='normal')continue;
+        $out['recipes'][]=['id'=>$r['recipe_id'],'name'=>$r['name'],'category'=>$r['category'],'costUT'=>$r['time_ut'],'station'=>$r['station'],
+            'ingredients'=>$r['ingredients'],'module'=>$r['module_id'],'mode'=>$r['roll_policy']['mode']==='automatic'?'no_roll':'digital',
+            'masterReview'=>!empty($r['master_review_required'])||$r['category']==='Poké Ball'];
+    }
+    foreach($scene['pois'] as $poi){
+        $e=$poi['entity']??null;if(!$e)continue;
+        $q=$pdo->prepare('SELECT s.*,e.revision AS entity_revision,e.state_json,e.category FROM cf_stations s JOIN entity_instances e ON e.campaign_id=s.campaign_id AND e.id=s.entity_id WHERE s.campaign_id=? AND s.entity_id=? AND s.enabled=1');
+        $q->execute([$scope,$e['id']]);$s=$q->fetch(PDO::FETCH_ASSOC);if(!$s)continue;
+        $state=pokelar_entity_state($s['category'],json_decode($s['state_json'],true,512,JSON_THROW_ON_ERROR));
+        if($state['integrity']!=='intact'||(isset($state['power'])&&$state['power']!=='on'))continue;
+        $out['stations'][]=['kind'=>'entity','id'=>(int)$s['entity_id'],'name'=>$poi['name'],'specialization'=>$s['specialization'],'level'=>(int)$s['station_level'],'revision'=>(string)$s['revision'],'entityRevision'=>(string)$s['entity_revision'],'capabilities'=>json_decode($s['capabilities_json'],true,512,JSON_THROW_ON_ERROR)];
+    }
+    foreach($data['POSTAZIONI.json']['specializations'] as $spec){
+        if(!$spec['portable_level_1_item'])continue;
+        $q=$pdo->prepare('SELECT i.id,m.name FROM trainer_inventory i JOIN items m ON m.id=i.item_id WHERE i.trainer_id=? AND m.slug=? AND i.quantity>0 ORDER BY i.id');
+        $q->execute([$tid,$spec['portable_level_1_item']]);
+        foreach($q->fetchAll(PDO::FETCH_ASSOC) as $r)$out['portable'][]=['kind'=>'portable','id'=>(int)$r['id'],'name'=>$r['name'],'specialization'=>$spec['key'],'level'=>1,'capabilities'=>[]];
+    }
+    $q=$pdo->prepare('SELECT * FROM cf_location_resources WHERE campaign_id=? AND location_id=? AND enabled=1');$q->execute([$scope,$out['current']['locationId']]);$r=$q->fetch(PDO::FETCH_ASSOC);
+    if($r)$out['resources']=['revision'=>(string)$r['revision'],'remaining'=>$r['remaining_ut']===null?null:(int)$r['remaining_ut'],'activities'=>array_keys(json_decode($r['activities_json'],true,512,JSON_THROW_ON_ERROR))];
+    foreach(['MED','REPAIR','SCAN'] as $mod)if(pokelar_equipped_module_level($pdo,$tid,$mod,$scope))$out['modules'][]=$mod;
+    return $out;
+}
+function pokelar_cf_api(PDO $pdo,array $ctx,string $method,string $route,array $body=[]):array{
+    $cap=pokelar_cf_api_match($method,$route);
+    if($cap===null)throw new DomainException('Operazione non disponibile.',404);
+    $master=str_starts_with($route,'/admin/');
+    if(($ctx['role']??null)!==($master?'master':'trainer')||($cap!=='read'&&$cap!=='master_read'&&empty($ctx['write'])))throw new DomainException('Accesso non disponibile.',403);
+    if(!pokelar_cf_config_ready($pdo)){
+        if($method==='GET'&&in_array($route,['/activities/cf','/admin/activities/cf'],true))return ['ok'=>true,'ready'=>false];
+        throw new DomainException('Crafting e Foraging non inizializzati.',503);
+    }
+    if($route==='/activities/cf')return pokelar_cf_player_catalog($pdo,$ctx);
+    if(str_starts_with($route,'/activities/cf/receipt/')){
+        [$scope,$tid,$actor]=pokelar_as_operation_actor($pdo,$ctx,false);
+        $key=substr($route,strlen('/activities/cf/receipt/'));pokelar_as_request_key($key);
+        $row=pokelar_as_find_operation($pdo,$scope,$actor,$key);
+        if(!$row||(int)$row['trainer_id']!==$tid||!in_array($row['kind'],['crafting','foraging'],true))throw new DomainException('Ricevuta non disponibile.',404);
+        return pokelar_as_public_receipt($row);
+    }
+    if(!$master){
+        pokelar_cf_fields($body,$route==='/activities/cf/preview'?['kind','command']:['kind','command','requestKey','token']);
+        [$kind,$cmd]=pokelar_cf_command($body);
+        if($route==='/activities/cf/preview')return pokelar_cf_preview($pdo,$ctx,$kind,$cmd);
+        if(!is_string($body['requestKey']??null)||!is_string($body['token']??null))throw new DomainException('Richiesta non valida.',400);
+        return pokelar_cf_resolve($pdo,$ctx,$kind,$cmd,$body['requestKey'],$body['token']);
+    }
+    if($method==='GET'){
+        $scope=pokelar_as_scope($pdo,$ctx);pokelar_as_root($pdo,$scope);
+        $data=pokelar_cf_seed_catalog();
+        $q=$pdo->prepare('SELECT id,name FROM locations WHERE campaign_id=? ORDER BY name,id');$q->execute([$scope]);$locations=$q->fetchAll(PDO::FETCH_ASSOC);
+        $q=$pdo->prepare("SELECT e.id,p.name,p.location_id,e.category FROM entity_instances e JOIN location_pois p ON p.campaign_id=e.campaign_id AND p.id=e.poi_id WHERE e.campaign_id=? AND e.category IN ('machine','other') ORDER BY e.id");$q->execute([$scope]);$entities=$q->fetchAll(PDO::FETCH_ASSOC);
+        $q=$pdo->prepare('SELECT * FROM cf_stations WHERE campaign_id=? ORDER BY entity_id');$q->execute([$scope]);$stations=$q->fetchAll(PDO::FETCH_ASSOC);
+        $q=$pdo->prepare('SELECT * FROM cf_location_resources WHERE campaign_id=? ORDER BY location_id');$q->execute([$scope]);$resources=$q->fetchAll(PDO::FETCH_ASSOC);
+        return ['ok'=>true,'ready'=>true,'locations'=>$locations,'entities'=>$entities,'stations'=>$stations,'resources'=>$resources,'bindings'=>pokelar_cf_bindings($pdo,$scope),
+            'references'=>pokelar_cf_catalog_preflight($pdo,$ctx),'specializations'=>$data['POSTAZIONI.json']['specializations'],'biomes'=>$data['FORAGING_TABLES.json']['biome_defaults'],'rareFamilies'=>array_keys($data['FORAGING_TABLES.json']['rare_families']),'profiles'=>array_map(static fn($p)=>$p['activity'],$data['FORAGING_TABLES.json']['profiles'])];
+    }
+    if($route==='/admin/activities/cf/materials'){
+        pokelar_cf_fields($body,['slugs','createMissing']);
+        if(!is_array($body['slugs']??null)||!is_bool($body['createMissing']??null))throw new DomainException('Materiali non validi.',400);
+        return ['ok'=>true,'bindings'=>pokelar_cf_prepare_materials($pdo,$ctx,$body['slugs'],$body['createMissing'])];
+    }
+    $expected=$body['expectedRevision']??null;if($expected!==null)pokelar_cf_revision_value($expected);
+    if(!is_bool($body['enabled']??null))throw new DomainException('Configurazione non valida.',400);
+    if($route==='/admin/activities/cf/station'){
+        pokelar_cf_fields($body,['entityId','specialization','level','capabilities','enabled','expectedRevision']);
+        if(!is_string($body['specialization']??null)||!is_array($body['capabilities']??null))throw new DomainException('Postazione non valida.',400);
+        return ['ok'=>true]+pokelar_cf_station_configure($pdo,$ctx,pokelar_cf_id($body['entityId']??null),$body['specialization'],pokelar_cf_uint($body['level']??null),$body['capabilities'],$body['enabled'],$expected);
+    }
+    pokelar_cf_fields($body,['locationId','biome','capacity','activities','enabled','restock','expectedRevision']);
+    if(!array_key_exists('capacity',$body)||($body['capacity']!==null&&!is_int($body['capacity']))||!is_string($body['biome']??null)||!is_array($body['activities']??null)||!is_bool($body['restock']??null))
+        throw new DomainException('Risorse non valide.',400);
+    return ['ok'=>true]+pokelar_cf_resource_configure($pdo,$ctx,pokelar_cf_id($body['locationId']??null),$body['biome'],$body['capacity'],$body['activities'],$body['enabled'],$body['restock'],$expected);
+}

@@ -5,7 +5,7 @@ $db=$argv[2]??'';
 if(!in_array($db,['pokelar_cam_fresh','pokelar_cam_restore'],true))exit(2);
 $pdo=new PDO('mysql:unix_socket='.$argv[1].';dbname='.$db.';charset=utf8mb4','root','',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
 if((int)$pdo->query('SELECT @@skip_networking')->fetchColumn()!==1)exit(2);
-foreach(['bootstrap','db_ops','schema_migrator','campaign_admin','campaign_inventory','progression','type_effectiveness','battle_routes','admin_routes','com_routes','synergy_routes','campaign_http','campaign_device','entity_operations','locations/Runtime','campaign_cf_config'] as $m)require_once __DIR__.'/../public/api/'.$m.'.php';
+foreach(['bootstrap','db_ops','schema_migrator','campaign_admin','campaign_inventory','progression','type_effectiveness','battle_routes','admin_routes','com_routes','synergy_routes','campaign_http','campaign_device','entity_operations','locations/Runtime','campaign_cf_config','campaign_cf_api'] as $m)require_once __DIR__.'/../public/api/'.$m.'.php';
 function cfi(bool $ok,string $label):void{if(!$ok)throw new RuntimeException($label);}
 function cfi_denied(callable $fn,int $code):void{try{$fn();}catch(DomainException $e){cfi($e->getCode()===$code,'wrong error '.$e->getCode().' '.$e->getMessage());return;}throw new RuntimeException('Expected denial '.$code);}
 if(!pokelar_entity_operations_ready($pdo))pokelar_entity_operations_install($pdo,true);
@@ -87,5 +87,31 @@ try{
     cfi($rc['remaining']===8,'explicit manual restock');
     cfi(pokelar_as_budget($pdo,$scope,98501,0)['spentUT']===6,'shared UT ledger actual operations');
     cfi((int)$pdo->query("SELECT campaign_hour FROM campaign_config WHERE id='".$scope."'")->fetchColumn()===0,'clock unchanged');
+    // Real trainer values, server derived mode and preview/replay; use
+    // deterministic RNG only at the internal fixture boundary.
+    $pdo->prepare('UPDATE trainers SET dexterity=3,insight=2 WHERE id=98501 AND campaign_id=?')->execute([$scope]);
+    $pdo->exec("INSERT INTO trainer_skills(trainer_id,skill_key,skill_name,value) VALUES(98501,'crafts','Artigianato',2),(98501,'nature','Natura',1)");
+    $give('fibre-vegetali',5);$give('metallo',1);
+    $catalog=pokelar_cf_api($pdo,$p,'GET','/activities/cf');
+    cfi(count($catalog['recipes'])===126&&count($catalog['stations'])===1&&$catalog['resources']['remaining']===8,'player actual scoped catalogue');
+    cfi_denied(fn()=>pokelar_cf_api($pdo,$p,'GET','/admin/activities/cf'),403);
+    $b=pokelar_as_budget($pdo,$scope,98501,0);
+    $real=['day'=>0,'windowRevision'=>'1','budgetRevision'=>$b['revision'],'positionRevision'=>$posRev,'recipeId'=>'ART-001','groups'=>[],
+        'mode'=>'digital','module'=>null,'station'=>['kind'=>'entity','id'=>$e,'revision'=>'1','entityRevision'=>$entRev]];
+    $preview=pokelar_cf_api($pdo,$p,'POST','/activities/cf/preview',['kind'=>'crafting','command'=>$real]);
+    cfi($preview['pool']===5&&$preview['costUT']===1&&$preview['breakdown']['skillValue']===2,'real sheet pool');
+    cfi_denied(fn()=>pokelar_cf_api($pdo,$p,'POST','/activities/cf/preview',['kind'=>'crafting','command'=>$real+['pool'=>99]]),400);
+    cfi_denied(fn()=>pokelar_cf_api($pdo,$p,'POST','/activities/cf/preview',['kind'=>'crafting','command'=>array_replace($real,['mode'=>'no_roll'])]),403);
+    $pdo->prepare('UPDATE trainers SET dexterity=4 WHERE id=98501 AND campaign_id=?')->execute([$scope]);
+    cfi_denied(fn()=>pokelar_cf_resolve($pdo,$p,'crafting',$real,'cf-preview-stale-001',$preview['token'],$good),409);
+    cfi(pokelar_as_budget($pdo,$scope,98501,0)['spentUT']===6,'stale preview no debit');
+    $preview=pokelar_cf_api($pdo,$p,'POST','/activities/cf/preview',['kind'=>'crafting','command'=>$real]);
+    $result=pokelar_cf_resolve($pdo,$p,'crafting',$real,'cf-preview-real-0001',$preview['token'],$good);
+    cfi($result['status']==='succeeded'&&$result['result']['roll']['successes']===6&&$bag('corda-di-fuga')===2,'real server dice pool and inventory');
+    cfi(pokelar_cf_api($pdo,$p,'GET','/activities/cf/receipt/cf-preview-real-0001')===$result,'own receipt');
+    cfi(pokelar_cf_resolve($pdo,$p,'crafting',$real,'cf-preview-real-0001',$preview['token'],$bad)===$result,'exact old preview replay');
+    cfi_denied(fn()=>pokelar_cf_api($pdo,$p,'PUT','/admin/activities/cf/materials',['slugs'=>['legno'],'createMissing'=>true]),403);
+    cfi(pokelar_as_budget($pdo,$scope,98501,0)['spentUT']===7,'single additional UT');
+    echo "R05 CF canonical player preview, real sheet, stale snapshot, exact receipt and role checks PASS\n";
     echo "R05 CF actual inventory, canonical location/entity, local capacity, replay and Master material binding PASS (fixture roll authority)\n";
 }finally{$pdo->rollBack();}
