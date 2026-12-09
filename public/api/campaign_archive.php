@@ -186,7 +186,12 @@ function pokelar_archive_file(PDO $pdo,array $cfg,array $ctx,int $id,bool $maste
     if($master){
         $q=$pdo->prepare('SELECT * FROM archive_documents WHERE id=? AND campaign_id=?');$q->execute([$id,$scope]);$doc=$q->fetch();
     }else $doc=pokelar_accessible_archive_documents($pdo,(int)$ctx['trainerId'],$id,$scope)[0]??null;
-    if(!$doc||empty($doc['storage_path'])||!pokelar_archive_storage_allowed($pdo,$doc['storage_path'],$scope))pokelar_cam_deny(404,'MEDIA_NOT_AVAILABLE');
+    if(!$doc)pokelar_cam_deny(404,'MEDIA_NOT_AVAILABLE');
+    return pokelar_archive_authorized_file($pdo,$cfg,$doc,$scope);
+}
+// Caller must already enforce document ACL or the contextual terminal grant.
+function pokelar_archive_authorized_file(PDO $pdo,array $cfg,array $doc,string $scope):array{
+    if(empty($doc['storage_path'])||!pokelar_archive_storage_allowed($pdo,$doc['storage_path'],$scope))pokelar_cam_deny(404,'MEDIA_NOT_AVAILABLE');
     $mime=$doc['content_type'];
     if(!in_array($mime,['image/png','image/jpeg','image/webp','image/gif','application/pdf','text/plain'],true))pokelar_cam_deny(404,'MEDIA_NOT_AVAILABLE');
     $p=pokelar_resolve_safe_upload_path($cfg,$doc['storage_path']);$base=realpath($cfg['UPLOADS_DIR']);

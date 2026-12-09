@@ -300,6 +300,22 @@ function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string 
         if(is_string($result)){header('Content-Type: image/png');header('X-Content-Type-Options: nosniff');header('Content-Length: '.strlen($result));echo $result;exit;}
         pokelar_json(200,$result);
     }
+    if(preg_match('~^/(admin/)?entities/([1-9][0-9]*)/terminal$~D',$route,$m)&&in_array($method,['GET','POST'],true)){
+        $master=$m[1]!=='';$id=(int)$m[2];$write=$method==='POST';$body=$write?pokelar_read_json_body():[];
+        try{$result=pokelar_cam_http_read($pdo,$claims,$master?($write?'master_write':'master_read'):($write?'trainer_write':'read'),fn($ctx)=>$master?pokelar_terminal_master($pdo,$ctx,$id,$body,$write):pokelar_terminal_player($pdo,$ctx,$id,$body,$write));}
+        catch(\Pokelar\Locations\ApiProblem $e){pokelar_json($e->http,['ok'=>false,'error'=>'Terminale non disponibile.']);}
+        catch(DomainException $e){pokelar_json(in_array($e->getCode(),[400,403,404,409],true)?$e->getCode():409,['ok'=>false,'error'=>$e->getMessage()]);}
+        pokelar_json(200,$result);
+    }
+    if($method==='GET'&&preg_match('~^/media/terminal/([1-9][0-9]*)/([1-9][0-9]*)$~D',$route,$m)){
+        try{$file=pokelar_cam_http_read($pdo,$claims,'read',function($ctx)use($pdo,$cfg,$m){
+            $e=pokelar_entity_row($pdo,$ctx['campaignId'],'entity_instances',(int)$m[1]);$p=pokelar_terminal_profile($pdo,$ctx['campaignId'],(int)$m[1]);
+            if(!$p)throw new DomainException('Documento non disponibile.',404);
+            $r=pokelar_terminal_doc($pdo,$ctx,$e,$p,(int)$m[2]);return pokelar_archive_authorized_file($pdo,$cfg,$r['doc'],$ctx['campaignId']);
+        });}catch(\Pokelar\Locations\ApiProblem|DomainException $e){pokelar_json(404,['ok'=>false,'error'=>'Documento non disponibile.']);}
+        header('Content-Type: '.$file['mime']);header('X-Content-Type-Options: nosniff');header('Content-Length: '.strlen($file['bytes']));
+        header('Content-Disposition: inline; filename="'.rawurlencode($file['filename']).'"');echo $file['bytes'];exit;
+    }
     if(in_array($route,['/entities/operations','/admin/entities/operations'],true)&&in_array($method,['GET','POST'],true)){
         $master=str_starts_with($route,'/admin/');$body=$method==='POST'?pokelar_read_json_body():[];
         $cap=$master?($method==='GET'?'master_read':'master_write'):($method==='GET'?'read':'trainer_write');

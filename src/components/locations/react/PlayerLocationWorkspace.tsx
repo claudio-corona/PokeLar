@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {CampaignSessionError,type BoundCampaignClient} from '../../../services/campaignSession';
 import type {PlayerScene,LocationAction,ActionReceipt,Point,PokemonCommand,SquadPresence} from '../ts/contracts';
+import {PlayerTerminal} from '../../entities/TerminalPanel';
 import {LocationMapViewport,type MapMarker} from './LocationMapViewport';
 import {silphAction,silphSecondary} from '../../silphTheme';
 
@@ -43,6 +44,7 @@ export function PlayerLocationWorkspace({client}:{client:BoundCampaignClient}){
  const lootAllowed=!!scene?.current&&!stale&&!busy&&!refreshing&&!retry&&!scene.suspended;
  const [entityRequest,setEntityRequest]=useState<{entityId:number;type:string;requestKey:string;inventoryId?:number;pokemonId?:number}|null>(null);
  const [entityNotice,setEntityNotice]=useState('');
+ const [terminal,setTerminal]=useState<number|null>(null);
  const [entityChoices,setEntityChoices]=useState<Record<string,{inventoryId?:number;pokemonId?:number}>>({});
  const interact=async(e:{entityId:number;type:string;requestKey:string;inventoryId?:number;pokemonId?:number})=>{
    if(working.current||!lootAllowed)return;working.current=true;setBusy(true);setEntityRequest(e);setEntityNotice('');
@@ -70,7 +72,7 @@ export function PlayerLocationWorkspace({client}:{client:BoundCampaignClient}){
      {goto&&<div className="flex flex-wrap gap-2 items-center text-xs"><span>{selected?'Seleziona un punto per il Pokémon, non per il PG.':'Scena aggiornata: scegli nuovamente il Pokémon.'}</span><button className={silphSecondary} onClick={()=>setGoto(null)}>Annulla «Vai lì»</button></div>}
      <CurrentImage client={client} scene={scene} busy={!allowed||!!goto&&!selected} onPoint={target}/>
      <div className="grid gap-3 md:grid-cols-2">
-       <div className="space-y-2"><h4 className="text-sm font-bold">Presenze e punti di interesse</h4>{scene.presences.map(p=><p key={p.publicKey} className="text-xs">{p.label}</p>)}{scene.pois.map(p=><div key={p.id} className="rounded border border-slate-800 p-2 text-xs"><p className="font-bold">{p.name}{p.stateLabel?' · '+p.stateLabel:''}</p>{p.description&&<p className="whitespace-pre-wrap">{p.description}</p>}{p.entity?.interactions?.map(a=>{const k=p.entity!.id+':'+a.type;const choice=entityChoices[k]??{};return <div key={a.type} className="space-y-1">
+       <div className="space-y-2"><h4 className="text-sm font-bold">Presenze e punti di interesse</h4>{scene.presences.map(p=><p key={p.publicKey} className="text-xs">{p.label}</p>)}{scene.pois.map(p=><div key={p.id} className="rounded border border-slate-800 p-2 text-xs"><p className="font-bold">{p.name}{p.stateLabel?' · '+p.stateLabel:''}</p>{p.description&&<p className="whitespace-pre-wrap">{p.description}</p>}{p.entity?.category==='terminal'&&<button className={silphAction} disabled={!lootAllowed} onClick={()=>setTerminal(p.entity!.id)}>Apri terminale</button>}{p.entity?.category!=='terminal'&&p.entity?.interactions?.map(a=>{const k=p.entity!.id+':'+a.type;const choice=entityChoices[k]??{};return <div key={a.type} className="space-y-1">
  {a.quantity>0&&<select aria-label="Componente richiesto" className="bg-slate-950 border border-slate-700 rounded p-1" value={choice.inventoryId??''} onChange={e=>setEntityChoices(old=>({...old,[k]:{...choice,inventoryId:e.target.value?Number(e.target.value):undefined}}))}><option value="">Componente × {a.quantity}</option>{a.components?.map(c=><option key={c.id} value={c.id}>{c.name} ({c.free})</option>)}</select>}
  {a.subject==='physical'&&<select aria-label="Soggetto fisico" className="bg-slate-950 border border-slate-700 rounded p-1" value={choice.pokemonId??''} onChange={e=>setEntityChoices(old=>({...old,[k]:{...choice,pokemonId:e.target.value?Number(e.target.value):undefined}}))}><option value="">PG</option>{scene.squad.filter(s=>s.mode==='follow'||s.mode==='stay').map(s=><option key={s.pokemonId} value={s.pokemonId}>{s.name??s.pokemonId}</option>)}</select>}
  <button className={silphAction} disabled={!lootAllowed||!!entityRequest||(a.quantity>0&&!a.components?.some(c=>c.id===choice.inventoryId))} onClick={()=>void interact({entityId:p.entity!.id,type:a.type,requestKey:crypto.randomUUID(),...(a.quantity>0?{inventoryId:choice.inventoryId}:{}),...(a.subject==='physical'?{pokemonId:choice.pokemonId}:{})})}>{a.type} · {a.label}</button></div>;})}</div>)}
@@ -79,6 +81,7 @@ export function PlayerLocationWorkspace({client}:{client:BoundCampaignClient}){
        </div>
        <div className="space-y-2"><h4 className="text-sm font-bold">Squadra Pokémon</h4>{scene.squad.map(p=><article key={p.pokemonId} className="rounded border border-slate-800 p-2 text-xs space-y-1"><p className="font-bold">{p.name??'Pokémon '+p.pokemonId} · {p.mode==='ball'?'In Poké Ball':p.mode==='follow'?'Segue':p.mode==='stay'?'Resta':'Non collocato'}</p><div className="flex flex-wrap gap-1">{(['release','recall','follow','stay','goto'] as const).map(c=><button key={c} className={silphSecondary} disabled={!allowed||p.positionRevision===null||p.mode===null||(c==='release'?p.mode!=='ball':p.mode==='ball')||(c==='goto'&&!scene.map)} onClick={()=>{if(c==='goto'){if(p.positionRevision!==null)setGoto({id:p.pokemonId,revision:p.positionRevision,version:scene.version});}else command(p,c);}}>{commandText[c]}</button>)}</div></article>)}</div>
      </div>
+     {terminal!==null&&!scene.suspended&&!stale&&scene.pois.some(p=>p.entity?.id===terminal)&&<PlayerTerminal key={terminal} client={client} id={terminal} onClose={()=>setTerminal(null)}/>}
      <h4 className="text-sm font-bold">Richieste</h4><div className="space-y-1 max-h-48 overflow-auto">{scene.requests.map(r=><p key={r.id} className="text-xs">{typeText[r.type]} · {requestText[r.status]}</p>)}</div>
    </>}
  </section>;

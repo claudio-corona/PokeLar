@@ -1,0 +1,22 @@
+CREATE TABLE IF NOT EXISTS entity_terminal_profiles (
+ campaign_id VARCHAR(32) NOT NULL,
+ entity_id BIGINT UNSIGNED NOT NULL,
+ revision BIGINT UNSIGNED NOT NULL DEFAULT 0,
+ config_json LONGTEXT NOT NULL,
+ secret_hash VARCHAR(255) NULL,
+ PRIMARY KEY(campaign_id,entity_id),
+ CONSTRAINT fk_entity_terminal_profile FOREIGN KEY(campaign_id,entity_id) REFERENCES entity_instances(campaign_id,id) ON DELETE RESTRICT,
+ CONSTRAINT ck_entity_terminal_config CHECK(JSON_VALID(config_json))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS entity_terminal_reveals (
+ campaign_id VARCHAR(32) NOT NULL,
+ entity_id BIGINT UNSIGNED NOT NULL,
+ profile_revision BIGINT UNSIGNED NOT NULL,
+ user_id BIGINT UNSIGNED NOT NULL,
+ trainer_id BIGINT UNSIGNED NOT NULL,
+ document_id BIGINT UNSIGNED NOT NULL,
+ opened_at BIGINT UNSIGNED NOT NULL,
+ expires_at BIGINT UNSIGNED NULL,
+ PRIMARY KEY(campaign_id,entity_id,profile_revision,user_id,trainer_id,document_id),
+ CONSTRAINT fk_entity_terminal_reveal FOREIGN KEY(campaign_id,entity_id) REFERENCES entity_terminal_profiles(campaign_id,entity_id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -224,6 +224,7 @@ def run(tmp,stack):
         sp.run([php,str(ROOT/'tests/device_foundation_db.php'),str(sock),db],env=env,check=True)
         sp.run([php,str(ROOT/'tests/entity_foundation_db.php'),str(sock),db],env=env,check=True)
         sp.run([php,str(ROOT/'tests/entity_operations_db.php'),str(sock),db],env=env,check=True)
+        sp.run([php,str(ROOT/'tests/entity_terminals_db.php'),str(sock),db],env=env,check=True)
 
 if __name__=='__main__':
     with tempfile.TemporaryDirectory(prefix='pokelar-r00-backup-') as directory,contextlib.ExitStack() as stack:

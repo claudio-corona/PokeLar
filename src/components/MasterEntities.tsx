@@ -1,5 +1,6 @@
 import {useEffect,useState} from 'react';
 import {EntityOperationQueue} from './EntityOperationQueue';
+import {MasterTerminal} from './entities/TerminalPanel';
 import type {BoundCampaignClient} from '../services/campaignSession';
 import {masterField as field,FieldGroup} from './MasterRecordFields';
 import {silphCompactAction,silphSecondary} from './silphTheme';
@@ -67,6 +68,7 @@ export function MasterEntities({client,readOnly}:{client:BoundCampaignClient;rea
  {record&&<button className={silphSecondary} onClick={()=>{if(window.confirm('Eliminare il record?'))void write({action:mode==='model'?'model_delete':'instance_delete',id:Number(record.id),expectedRevision:Number(record.revision)});}}>Elimina</button>}</div>
  {instance?.category==='door'&&instance.poi_id!=null&&<FieldGroup title="Varco controllato"><select className={field} value={linkId??''} onChange={e=>setLinkId(e.target.value?Number(e.target.value):null)}><option value="">Seleziona varco</option>{data.links.filter(l=>[Number(l.from_location_id),Number(l.to_location_id)].includes(Number(instance.location_id))).map(l=><option key={l.id} value={l.id}>{l.name}{Number(l.controller_poi_id)===Number(instance.poi_id)?' · collegato':''}</option>)}</select><button className={silphCompactAction} disabled={linkId===null} onClick={()=>void write({action:'door_link',id:Number(instance.id),expectedRevision:Number(instance.revision),linkId,attach:Number(data.links.find(l=>Number(l.id)===linkId)?.controller_poi_id)!==Number(instance.poi_id)})}>Collega / scollega</button></FieldGroup>}
  </fieldset></FieldGroup>{error&&<p role="alert">{error}</p>}
+ {instance?.category==='terminal'&&<MasterTerminal key={instance.id} client={client} id={Number(instance.id)} readOnly={readOnly}/>}
  <EntityOperationQueue client={client} readOnly={readOnly} instances={data.instances} dimensions={data.dimensions} onChanged={load}/>
  </div>;
 }
