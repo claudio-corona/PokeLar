@@ -7,10 +7,11 @@ import {ComMessageList} from './ComMessageList';
 import {CampaignTimePanel} from './CampaignTime';
 import {MasterFreeRoll,MasterPrivateNotes} from './MasterPrivateWorkspace';
 import {MasterLocationArchive} from './locations/react/MasterLocationArchive';
+import {MasterLocationLive} from './locations/react/MasterLocationLive';
 import {masterField} from './MasterRecordFields';
 import {silphAction,silphSecondary} from './silphTheme';
 
-type Tab='COM'|'ARCHIVE'|'Enciclopedie'|'Tempo'|'Tiri'|'Appunti'|'Luoghi';
+type Tab='COM'|'ARCHIVE'|'Enciclopedie'|'Tempo'|'Tiri'|'Appunti'|'Luoghi'|'Luoghi Live';
 export default function CampaignServicesWorkspace({client,membership,onNotesDirty}:{client:BoundCampaignClient;membership:Membership;onNotesDirty?:(dirty:boolean)=>void}){
   const [tab,setTab]=useState<Tab|null>(null);
   const [dirty,setDirty]=useState(false);
@@ -19,7 +20,7 @@ export default function CampaignServicesWorkspace({client,membership,onNotesDirt
   const master=membership.role==='master',readOnly=membership.status==='archived';
   return <section className="silph-container space-y-2">
     <h3 className="silph-titolo-container">Servizi della campagna</h3>
-    <div className="flex flex-wrap gap-2">{(['COM','ARCHIVE','Enciclopedie',...(master?['Tempo','Tiri','Appunti','Luoghi']:[])] as Tab[]).map(t=>
+    <div className="flex flex-wrap gap-2">{(['COM','ARCHIVE','Enciclopedie',...(master?['Tempo','Tiri','Appunti','Luoghi','Luoghi Live']:[])] as Tab[]).map(t=>
       <button key={t} className={silphSecondary} aria-pressed={tab===t} onClick={()=>{if(dirty&&!window.confirm('Modifiche non salvate. Abbandonare la bozza?'))return;reportDirty(false);setTab(tab===t?null:t);}}>{t}</button>)}</div>
     {tab==='COM'&&(master?<MasterCom client={client} readOnly={readOnly}/>:<PlayerCom client={client} trainerId={membership.trainerId!}/>)}
     {tab==='ARCHIVE'&&<Archive client={client} master={master} readOnly={readOnly}/>}
@@ -28,6 +29,7 @@ export default function CampaignServicesWorkspace({client,membership,onNotesDirt
     {tab==='Tiri'&&master&&<MasterFreeRoll request={request} readOnly={readOnly}/>}
     {tab==='Appunti'&&master&&<MasterPrivateNotes request={request} readOnly={readOnly} onDirty={reportDirty}/>}
     {tab==='Luoghi'&&master&&<MasterLocationArchive client={client} readOnly={readOnly} onDirty={reportDirty}/>}
+    {tab==='Luoghi Live'&&master&&<MasterLocationLive client={client} readOnly={readOnly} onDirty={reportDirty}/>}
   </section>;
 }
 function MasterCom({client,readOnly}:{client:BoundCampaignClient;readOnly:boolean}){
