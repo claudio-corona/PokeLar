@@ -1,0 +1,82 @@
+import {useEffect,useRef,useState} from 'react';
+import {CampaignSessionError,type BoundCampaignClient,type Membership} from '../services/campaignSession';
+import {masterField} from './MasterRecordFields';
+import {silphAction,silphSecondary,silphPanel} from './silphTheme';
+type Test={attribute:string;skill:string;modifier:number};
+type Choices={attributes:Record<string,number>;skills:string[]};
+type Approval={activity:string;difficulty:number;pokemonTest:Test;trainerTest:Test};
+type Session={id:string;revision:number;status:string;suspended:boolean;result:{phase:string;attempt:number;pool:number;difficulty:number;earned:number;test:Test;forcedClosure?:string;rolls:{phase:string;attempt:number;successes:number;dice:number[]|null}[]}};
+type Entry={id:string;pokemonName:string;trainerName:string;day:number;status:string;revision:string;description:string;approval:Approval|null;session:Session|null;choices?:{pokemon:Choices;trainer:Choices}|null};
+type Catalogue={ready:boolean;day:number|null;writable:boolean;entries:Entry[];pokemon:{id:number;name:string}[];budget:{available:boolean;window:{revision:string}|null;budget:{remainingUT:number;revision:string}|null}|null};
+const attrs:Record<string,string>={str:'Forza',dex:'Destrezza',vit:'Vitalità',ins:'Intuito',spe:'Velocità',tough:'Grinta',cool:'Carisma',beauty:'Bellezza',cute:'Grazia',clever:'Astuzia'};
+const statuses:Record<string,string>={requested:'In attesa',approved:'Approvato',declined:'Rifiutato',started:'Avviato',succeeded:'Completato',failed:'Fallito'};
+const initial=(c:Choices):Test=>({attribute:Object.keys(c.attributes)[0]??'',skill:c.skills[0]??'',modifier:0});
+function TestFields({label,choices,value,set,disabled}:{label:string;choices:Choices;value:Test;set:(v:Test)=>void;disabled:boolean}){
+ return <fieldset className="space-y-2 border border-slate-700 rounded p-2"><legend className="text-xs">{label}</legend>
+ <label className="block text-xs">Attributo<select aria-label={label+' attributo'} className={masterField} value={value.attribute} disabled={disabled} onChange={e=>set({...value,attribute:e.target.value})}>{Object.entries(choices.attributes).map(([k,v])=><option key={k} value={k}>{attrs[k]??k} ({v})</option>)}</select></label>
+ <label className="block text-xs">Skill<select aria-label={label+' skill'} className={masterField} value={value.skill} disabled={disabled} onChange={e=>set({...value,skill:e.target.value})}>{choices.skills.map(k=><option key={k}>{k}</option>)}</select></label>
+ <label className="block text-xs">Modificatore<input className={masterField} type="number" min={-50} max={50} step={1} value={value.modifier} disabled={disabled} onChange={e=>set({...value,modifier:Number(e.target.value)})}/></label>
+ </fieldset>;
+}
+function ApprovalForm({entry,disabled,save}:{entry:Entry;disabled:boolean;save:(a:Approval|null)=>void}){
+ const c=entry.choices;
+ const [activity,setActivity]=useState(entry.description),[difficulty,setDifficulty]=useState(1),[p,setP]=useState(()=>c?initial(c.pokemon):{attribute:'',skill:'',modifier:0}),[t,setT]=useState(()=>c?initial(c.trainer):{attribute:'',skill:'',modifier:0});
+ return <form className="space-y-2" onSubmit={e=>{e.preventDefault();if(c&&activity.trim()&&!disabled)save({activity,difficulty,pokemonTest:p,trainerTest:t});}}>
+ {c?<><label className="block text-xs">Sfida<input className={masterField} maxLength={1000} value={activity} disabled={disabled} onChange={e=>setActivity(e.target.value)}/></label>
+ <label className="block text-xs">Difficoltà<input className={masterField} type="number" min={1} max={50} step={1} value={difficulty} disabled={disabled} onChange={e=>setDifficulty(Number(e.target.value))}/></label>
+ <TestFields label="Prova Pokémon" choices={c.pokemon} value={p} set={setP} disabled={disabled}/><TestFields label="Prova allenatore" choices={c.trainer} value={t} set={setT} disabled={disabled}/>
+ <button className={silphAction} type="submit" disabled={disabled||!activity.trim()||!Number.isInteger(difficulty)||difficulty<1||difficulty>50}>Approva allenamento</button></>:<p className="text-xs">Pokémon o condizioni non disponibili.</p>}
+ <button type="button" className={silphSecondary} disabled={disabled} onClick={()=>save(null)}>Rifiuta richiesta</button></form>;
+}
+function RollForm({s,disabled,submit}:{s:Session;disabled:boolean;submit:(mode:string,evidence:unknown)=>void}){
+ const [mode,setMode]=useState('digital'),[manual,setManual]=useState(''),[successes,setSuccesses]=useState(0);
+ const dice=manual.trim()?manual.trim().split(/[\s,]+/).map(Number):[];
+ const valid=mode==='digital'||(mode==='successes'?Number.isInteger(successes)&&successes>=0&&successes<=s.result.pool:dice.length===s.result.pool&&dice.every(d=>Number.isInteger(d)&&d>=1&&d<=6));
+ return <div className="space-y-2">
+ <p className="text-sm">{s.result.phase==='pokemon'?'Prova Pokémon · tentativo '+s.result.attempt:'Prova allenatore'} · {s.result.pool} D6</p>
+ <label className="block text-xs">Modalità<select className={masterField} value={mode} disabled={disabled} onChange={e=>setMode(e.target.value)}><option value="digital">Dadi digitali</option><option value="manual">Dadi fisici</option><option value="successes">Successi dichiarati</option></select></label>
+ {mode==='manual'&&<label className="block text-xs">Facce dei dadi, separate da virgole<input className={masterField} value={manual} disabled={disabled} onChange={e=>setManual(e.target.value)}/></label>}
+ {mode==='successes'&&<label className="block text-xs">Successi<input className={masterField} type="number" min={0} max={s.result.pool} value={successes} disabled={disabled} onChange={e=>setSuccesses(Number(e.target.value))}/></label>}
+ <button className={silphAction} disabled={disabled||!valid} onClick={()=>submit(mode,mode==='digital'?null:mode==='manual'?dice:successes)}>Registra prova</button></div>;
+}
+export function TrainingWorkspace({client,membership,onChanged}:{client:BoundCampaignClient;membership:Membership;onChanged:()=>void}){
+ const master=membership.role==='master',prefix=master?'/api/admin/activities/training':'/api/activities/training';
+ const [data,setData]=useState<Catalogue|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[selected,setSelected]=useState<number[]>([]),[description,setDescription]=useState('');
+ const live=useRef(false),lock=useRef(false);
+ async function load(){const v=await client.scoped<Catalogue>(prefix);if(live.current)setData(v);}
+ async function run(path?:string,body?:unknown){
+  if(lock.current)return;lock.current=true;setBusy(true);setError('');
+  try{if(path){await client.scoped(prefix+'/'+path,'POST',body);if(live.current){onChanged();if(path==='request'){setSelected([]);setDescription('');}}}await load();}
+  catch(e){if(live.current){setData(null);setError(e instanceof CampaignSessionError?e.message:'Operazione non confermata. Aggiorna il registro prima di riprovare.');}}
+  finally{lock.current=false;if(live.current)setBusy(false);}
+ }
+ useEffect(()=>{live.current=true;void run();return()=>{live.current=false;};},[client]);
+ const budget=data?.budget?.budget,windowState=data?.budget?.window;
+ const disabled=busy||!data?.writable||membership.status==='archived';
+ const open=!disabled&&!!data?.budget?.available&&data.day!==null&&!!budget&&!!windowState;
+ const context=()=>({day:data!.day,windowRevision:windowState!.revision,budgetRevision:budget!.revision});
+ const key=()=>crypto.randomUUID();
+ return <section aria-label="Allenamento Pokémon" className={silphPanel+' p-3 space-y-3 min-w-0'}>
+ <div className="flex flex-wrap justify-between gap-2"><h5 className="font-mono text-cyan-200">Allenamento Pokémon</h5><button className={silphSecondary} disabled={busy} onClick={()=>void run()}>Aggiorna allenamento</button></div>
+ {error&&<p role="alert" className="text-sm text-amber-300">{error}</p>}
+ {data?.ready===false&&<p>Allenamento non ancora inizializzato per questa campagna.</p>}
+ {data?.ready&&<>
+ {!master&&<div className="space-y-2"><p className="text-sm">Richiesta gratuita · 2 UT per Pokémon all'avvio.</p>
+ {data.pokemon.map(p=><label key={p.id} className="flex gap-2 text-sm"><input type="checkbox" checked={selected.includes(p.id)} disabled={!open} onChange={e=>setSelected(old=>e.target.checked?[...old,p.id]:old.filter(id=>id!==p.id))}/>{p.name}</label>)}
+ <label className="block text-xs">Descrizione dell'allenamento<textarea className={masterField} maxLength={1000} value={description} disabled={!open} onChange={e=>setDescription(e.target.value)}/></label>
+ <button className={silphAction} disabled={!open||!description.trim()||!selected.length||2*selected.length>(budget?.remainingUT??0)||selected.some(id=>!data.pokemon.some(p=>p.id===id))} onClick={()=>void run('request',{requestKey:key(),command:{...context(),pokemonIds:selected,description}})}>Richiedi allenamento</button></div>}
+ {data.entries.length===0&&<p className="text-sm">Nessuna richiesta o sessione.</p>}
+ {data.entries.map(e=><article key={e.id} className="border border-slate-700 rounded p-3 space-y-2">
+ <p className="font-mono text-cyan-200 break-words">{e.pokemonName}{master?' · '+e.trainerName:''}</p>
+ <p className="text-xs">{e.session?.suspended?'Sospeso':statuses[e.session?.status??e.status]??e.status} · Giorno {e.day}</p><p className="text-sm break-words">{e.description}</p>
+ {e.approval&&<p className="text-xs">{e.approval.activity} · Difficoltà {e.approval.difficulty}</p>}
+ {master&&e.status==='requested'&&<ApprovalForm key={e.id+':'+e.revision} entry={e} disabled={disabled} save={approval=>void run('decide',{entryId:e.id,revision:e.revision,approval})}/>}
+ {!master&&e.status==='approved'&&<button className={silphAction} disabled={!open||(budget?.remainingUT??0)<2} onClick={()=>void run('start',{requestKey:key(),command:{...context(),entryId:e.id,entryRevision:e.revision}})}>Avvia · 2 UT</button>}
+ {e.session&&<><p className="text-xs">2 UT addebitate</p>
+ {e.session.result.rolls.map((r,i)=><p key={i} className="text-xs">{r.phase==='pokemon'?'Pokémon':'Allenatore'} · tentativo {r.attempt}: {r.successes} successi{r.dice?' ('+r.dice.join(', ')+')':''}</p>)}
+ {e.session.status==='succeeded'&&<p className="text-sm">TP guadagnati: {e.session.result.earned}</p>}
+ {!master&&e.session.status==='started'&&!e.session.suspended&&<RollForm key={e.session.id+':'+e.session.revision} s={e.session} disabled={!open} submit={(mode,evidence)=>void run('roll',{requestKey:key(),sessionId:e.session!.id,command:{revision:e.session!.revision,windowRevision:windowState!.revision,phase:e.session!.result.phase,attempt:e.session!.result.attempt,mode,evidence}})}/>}
+ {e.session.suspended&&<p className="text-xs text-amber-300">Richiede riconciliazione del Master.</p>}</>}
+ </article>)}</>}
+ </section>;
+}

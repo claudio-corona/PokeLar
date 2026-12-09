@@ -5,7 +5,7 @@ $db=$argv[2]??'';
 if(!in_array($db,['pokelar_cam_fresh','pokelar_cam_restore'],true))exit(2);
 $pdo=new PDO('mysql:unix_socket='.$argv[1].';dbname='.$db.';charset=utf8mb4','root','',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
 if((int)$pdo->query('SELECT @@skip_networking')->fetchColumn()!==1)exit(2);
-foreach(['bootstrap','db_ops','schema_migrator','campaign_admin','campaign_inventory','progression','type_effectiveness','battle_routes','admin_routes','com_routes','synergy_routes','campaign_http','campaign_device','entity_operations','locations/Runtime','campaign_activity_training'] as $m)require_once __DIR__.'/../public/api/'.$m.'.php';
+foreach(['bootstrap','db_ops','schema_migrator','campaign_admin','campaign_inventory','progression','type_effectiveness','battle_routes','admin_routes','com_routes','synergy_routes','campaign_http','campaign_device','entity_operations','locations/Runtime','campaign_activity_training','campaign_activity_training_api'] as $m)require_once __DIR__.'/../public/api/'.$m.'.php';
 function ast_check(bool $ok,string $label):void{if(!$ok)throw new RuntimeException($label);}
 function ast_deny(callable $fn,int $code):void{try{$fn();}catch(DomainException $e){ast_check($e->getCode()===$code,'wrong error '.$e->getCode().' '.$e->getMessage());return;}throw new RuntimeException('Expected denial '.$code);}
 pokelar_as_training_install($pdo,true);
@@ -58,5 +58,13 @@ try{
     ast_check(pokelar_as_budget($pdo,$scope,98501,0)['spentUT']===6,'one debit per pokemon');
     ast_deny(fn()=>pokelar_as_training_unused($pdo,$scope,98501,0),409);
     ast_check(pokelar_as_training_cutover($pdo,$scope,true)['alreadyApplied']&&json_decode($pdo->query('SELECT progression_json FROM trainers WHERE id=98501')->fetchColumn(),true)['lastTrainingRecoveryDay']===0,'cutover never clears new marker');
+    $catalog=pokelar_as_training_api($pdo,$p,'GET','/activities/training');
+    ast_check(count($catalog['entries'])===3&&$catalog['pokemon']===[]&&$catalog['entries'][0]['session']['status']==='failed','own training catalogue');
+    $other=$p;$other['trainerId']='98502';
+    ast_check(pokelar_as_training_api($pdo,$other,'GET','/activities/training')['entries']===[],'other PG not visible');
+    ast_check(count(pokelar_as_training_api($pdo,$m,'GET','/admin/activities/training')['entries'])===3,'master catalogue');
+    ast_deny(fn()=>pokelar_as_training_api($pdo,$p,'GET','/admin/activities/training'),403);
+    ast_deny(fn()=>pokelar_as_training_api($pdo,$p,'POST','/activities/training/roll',['requestKey'=>'training-forged-001','sessionId'=>$a['id'],'command'=>[],'pool'=>99]),400);
+    echo "R05 training API role, catalogue, isolation PASS\n";
     echo "R05 training batch, Master approval, real progression TP/Will, two attempts, day zero, replay and selective cutover PASS\n";
 }finally{$pdo->rollBack();}

@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import type {BoundCampaignClient,Membership} from '../services/campaignSession';
 import {masterField} from './MasterRecordFields';
 import {ActivityRecords} from './ActivityRecords';
+import {TrainingWorkspace} from './TrainingWorkspace';
 import {CraftingPlayer} from './CraftingPlayer';
 import {CraftingMaster} from './CraftingMaster';
 import {silphAction,silphSecondary,silphPanel} from './silphTheme';
@@ -61,6 +62,7 @@ export function ActivitiesWorkspace({client,membership}:{client:BoundCampaignCli
   const [data,setData]=useState<Day|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const live=useRef(false),working=useRef(false);
   const [cfOpen,setCfOpen]=useState(false);
+  const [trainingOpen,setTrainingOpen]=useState(false);
   async function load(){
     const result=decode(await client.scoped<Day>(master?'/api/admin/activities/day':'/api/activities/day'),master,membership.trainerId);
     if(live.current)setData(result);
@@ -110,6 +112,8 @@ export function ActivitiesWorkspace({client,membership}:{client:BoundCampaignCli
       <p className="text-xs text-slate-400">Riposo narrativo, senza consumo automatico delle UT, recupero PS/Volontà o ricarica. Il Master gestisce le eventuali conseguenze con gli strumenti esistenti. Le UT rimangono disponibili se la finestra viene riaperta.</p>
     </details>}
     <ActivityRecords client={client} membership={membership}/>
+    <button className={silphSecondary} aria-pressed={trainingOpen} onClick={()=>setTrainingOpen(v=>!v)}>{master?'Gestisci Allenamento Pokémon':'Apri Allenamento Pokémon'}</button>
+    {trainingOpen&&<TrainingWorkspace client={client} membership={membership} onChanged={()=>void run()}/>}
     <button className={silphSecondary} aria-pressed={cfOpen} onClick={()=>setCfOpen(v=>!v)}>{master?'Configura Crafting e Foraging':'Apri Crafting e Foraging'}</button>
     {cfOpen&&(master?<CraftingMaster client={client} readOnly={readOnly}/>:<CraftingPlayer client={client} membership={membership} onChanged={()=>void run()}/>)}
     <p className="text-xs text-slate-400">Anteprima CAM: alcune autorizzazioni speciali e altre attività sono ancora da completare.</p>

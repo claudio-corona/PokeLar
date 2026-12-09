@@ -18,6 +18,7 @@ try{
     $pdo->exec("INSERT INTO app_users(id,email,role,status) VALUES (98501,'as-repair-pg@fixture.invalid','trainer','active'),(98502,'as-repair-master@fixture.invalid','master','active')");
     $pdo->prepare("INSERT INTO campaign_memberships(campaign_id,user_id,campaign_role,status,trainer_id) VALUES (?,98501,'trainer','active',98501),(?,98502,'master','active',NULL)")->execute([$scope,$scope]);
     pokelar_device_initialize_trainer($pdo,98501,$scope);
+    $pdo->exec("INSERT IGNORE INTO module_definitions(module_id,display_name,is_secret) VALUES ('REPAIR','REPAIR',0)");
     $pdo->exec("INSERT INTO trainer_modules(trainer_id,module_id,level,is_unlocked,equipped_slot) VALUES(98501,'REPAIR',1,1,1) ON DUPLICATE KEY UPDATE level=1,is_unlocked=1,equipped_slot=1");
     $pdo->prepare("INSERT INTO locations(id,campaign_id,slug,name,is_published,is_secret) VALUES(98501,?,'repair-room','Room',1,0)")->execute([$scope]);
     $pdo->prepare("INSERT INTO location_pois(id,campaign_id,location_id,name,default_visible) VALUES(98501,?,98501,'Generator',1)")->execute([$scope]);

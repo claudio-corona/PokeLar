@@ -35,7 +35,7 @@ function pokelar_as_repair_configure(PDO $pdo,array $ctx,int $entity,int $cost,b
     if(!pokelar_as_repair_ready($pdo)||$root['status']!=='active')throw new DomainException('Riparazioni non disponibili.',409);
     if($cost<1||$cost>2147483647)throw new DomainException('Costo non valido.',400);
     $e=pokelar_entity_row($pdo,$scope,'entity_instances',$entity);
-    if($e['category']!=='machine'||!array_column(pokelar_entity_interactions($e),null,'type')['REPAIR'])throw new DomainException('Riparazione non configurata nell’Entità.',409);
+    if($e['category']!=='machine'||!isset(array_column(pokelar_entity_interactions($e),null,'type')['REPAIR']))throw new DomainException('Riparazione non configurata nell’Entità.',409);
     $q=$pdo->prepare('SELECT revision FROM as_repair_config WHERE campaign_id=? AND entity_id=? FOR UPDATE');$q->execute([$scope,$entity]);$old=$q->fetchColumn();
     if($old===false?$expected!==null:((string)$old!==$expected))throw new DomainException('Configurazione modificata.',409);
     $pdo->prepare('INSERT INTO as_repair_config(campaign_id,entity_id,cost_ut,enabled) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE cost_ut=VALUES(cost_ut),enabled=VALUES(enabled),revision=revision+1')->execute([$scope,$entity,$cost,(int)$enabled]);
