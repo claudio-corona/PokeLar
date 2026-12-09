@@ -664,6 +664,24 @@ try{
         $transferCloseout['participants'][$key]['pokemon']['heldItemName']==='Baccacedro'&&!isset($transferCloseout['heldOverrides']),
         'closeout transfer preserves exact stock and snapshots new holder');
     echo "PASS R03 scoped transfer closeout, incomplete mapping rejection and stock conservation\n";
+    // Real scoped displacement, followed by recovery in encounter closeout.
+    $fieldCloseout=$transferCloseout;
+    $fieldCloseout['participants'][$key]['active']=true;
+    $fieldObject=pokelar_battle_held_item(pokelar_battle_card($pdo,$fieldCloseout,97012,'master'));
+    pokelar_battle_displace_item($pdo,$fieldCloseout,$fieldCloseout['participants'][$key],$fieldObject,'field','r03-closeout-drop','master');
+    loc_check((int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$closeoutBerry")->fetchColumn()===1,'field closeout fixture removes one unit');
+    $invalid=$fieldCloseout;$invalid['displacedHeld']['r03-closeout-drop']['inventory']['quantity']=3;
+    try{pokelar_battle_finish_encounter($pdo,$invalid,$bid,['endScene'=>true],'master');throw new RuntimeException('Invalid field ledger accepted');}
+    catch(PokelarCamDenied $e){loc_check($e->reason==='CAM_ROUTE_NOT_READY','ambiguous field ledger denied');}
+    loc_check((int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$closeoutBerry")->fetchColumn()===1,'invalid field ledger does not restore stock');
+    pokelar_battle_finish_encounter($pdo,$fieldCloseout,$bid,['endScene'=>true],'master');
+    loc_check((int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$closeoutBerry")->fetchColumn()===2&&
+        $pdo->query("SELECT held_item_id FROM trainer_pokemon WHERE id=97012")->fetchColumn()===null&&
+        $fieldCloseout['displacedHeld']['r03-closeout-drop']['disposition']==='recovered'&&
+        pokelar_battle_recover_field_item($pdo,$fieldCloseout,'r03-closeout-drop','master')===null&&
+        (int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$closeoutBerry")->fetchColumn()===2,
+        'field recovery restores exactly once without re-equipping');
+    echo "PASS R03 scoped field closeout, invalid ledger and no recovery replay\n";
     // Exercise the held transfer finalizer in isolation; public commands
     // are still gated until item activation and round hooks are converted.
     $pdo->exec("INSERT INTO trainer_pokemon(id,campaign_id,trainer_id,name) VALUES (97013,'master',97004,'Held recipient')");

@@ -124,6 +124,55 @@ function pokelar_battle_prepare_item_move(array $move,array $rules,array $card,a
     return $move;
 }
 
+// Closeout recovery is deliberately narrower than the legacy field
+// ledger: only a physical, owned, non-serialized unit with an exact
+// surviving inventory row and an unambiguous before/after quantity.
+// This read-only preflight runs for the entire ledger before cleanup.
+function pokelar_battle_scoped_field_closeout_guard(PDO $pdo,array $state,string $scope):void
+{
+    if(!$pdo->inTransaction())throw new LogicException('Scoped field closeout requires context lock');
+    $records=$state['displacedHeld']??[];
+    if(!is_array($records))pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
+    $roster=[];$holders=[];$stocks=[];
+    foreach($state['participants'] as $member)
+        if(($member['kind']??null)==='pokemon')$roster[$member['pokemonId']]=$member;
+    foreach($records as $event=>$record){
+        if(!is_string($event)||$event===''||!is_array($record)||
+            !in_array($record['disposition']??null,['field','recovered'],true)||
+            !is_array($record['item']??null)||!is_array($record['inventory']??null)||isset($record['unit']))
+            pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+        $item=$record['item'];$snapshot=$record['inventory'];
+        $holder=$record['holder']??null;$owner=$item['inventoryOwner']??null;$stock=$item['heldInventoryId']??null;
+        if(!is_int($holder)||!isset($roster[$holder])||isset($holders[$holder])||
+            ($item['originalHolder']??null)!==$holder||!is_int($owner)||$owner!==($roster[$holder]['trainerId']??null)||
+            ($record['team']??null)!==($roster[$holder]['team']??null)||
+            !is_int($stock)||$stock<1||isset($stocks[$stock])||
+            !is_int($item['heldItemId']??null)||($state['heldOverrides'][$holder]??null)!==[])
+            pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+        $provenance=$item;$provenance['heldInventoryId']=null;
+        pokelar_battle_scoped_held_transfer_guard($pdo,$provenance,$owner,$scope);
+        if(pokelar_catalog_mega_equipment($pdo,$item['heldItemId'],(string)$item['heldItemName'],$scope))
+            pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+        $card=$pdo->prepare('SELECT held_item_id,held_item_name,held_inventory_id FROM trainer_pokemon WHERE id=? AND campaign_id=? FOR UPDATE');
+        $card->execute([$holder,$scope]);$equipment=$card->fetch(PDO::FETCH_ASSOC);
+        if(!$equipment||$equipment['held_item_id']!==null||$equipment['held_inventory_id']!==null||
+            !in_array($equipment['held_item_name'],[null,''],true))pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+        pokelar_cam_inventory_guard($pdo,$owner,$stock,$scope);
+        $q=$pdo->prepare('SELECT id,trainer_id,item_id,item_name,quantity,used_count,units_json FROM trainer_inventory WHERE id=? AND trainer_id=? FOR UPDATE');
+        $q->execute([$stock,$owner]);$current=$q->fetch(PDO::FETCH_ASSOC);
+        $before=(int)($snapshot['quantity']??0);
+        if(!$current||$before<1||(int)($snapshot['id']??0)!==$stock||(int)($snapshot['trainer_id']??0)!==$owner||
+            (int)($snapshot['item_id']??0)!==$item['heldItemId']||($snapshot['item_name']??null)!==$item['heldItemName']||
+            (int)$current['item_id']!==$item['heldItemId']||$current['item_name']!==$item['heldItemName']||
+            !array_key_exists('used_count',$snapshot)||!array_key_exists('units_json',$snapshot)||
+            (int)$snapshot['used_count']!==0||(int)$current['used_count']!==0||
+            pokelar_json_decode_array($snapshot['units_json'])||pokelar_json_decode_array($current['units_json'])||
+            (int)$current['quantity']!==$before-($record['disposition']==='field'?1:0))
+            pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+        $holders[$holder]=true;$stocks[$stock]=true;
+    }
+}
+
 function pokelar_battle_recover_field_item(PDO $pdo,array &$state,string $event,?string $scope=null): ?string
 {
     $record = $state['displacedHeld'][$event] ?? [];

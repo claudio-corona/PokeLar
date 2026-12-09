@@ -1020,10 +1020,10 @@ function pokelar_battle_finish_encounter(PDO $pdo,array &$state,int $id,array $b
         $root=pokelar_cam_battle_row($pdo,$scope,$id);
         if(!in_array($root['status'],['draft','active','paused'],true))throw new DomainException('Combattimento non disponibile.',409);
         pokelar_cam_battle_roster_guard($pdo,$scope,$state,$id);
-        // Fail closed for unconverted forms and field recovery.
+        // Fail closed for unconverted forms and ambiguous held ledgers.
         // A consumed held item leaves an empty override, but its physical
         // equipment has already been cleared in the same CAM transaction.
-        foreach(['battleForms','megaRestored','transformations','displacedHeld','illusions'] as $domain)
+        foreach(['battleForms','megaRestored','transformations','illusions'] as $domain)
             if(!empty($state[$domain]))pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
         if(!is_array($state['heldOverrides']??[]))pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
         $rosterIds=[];
@@ -1069,6 +1069,12 @@ function pokelar_battle_finish_encounter(PDO $pdo,array &$state,int $id,array $b
                 pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
             if($origins&&(!empty($state['closeout'][$holder]['fury'])||!empty($state['closeout'][$holder]['furyAttempts'])))
                 pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+        }
+        // Do not mix pending transfers with field recovery until their
+        // joint ledger and shared inventory reservations are converted.
+        if(!empty($state['displacedHeld'])){
+            if($origins)pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+            pokelar_battle_scoped_field_closeout_guard($pdo,$state,$scope);
         }
         foreach($state['participants'] as $key=>$member){
             if(!empty($state['combatEffects'][$key]['harvestedBerries'])||!empty($state['combatEffects'][$key]['gluttonyBerries']))
