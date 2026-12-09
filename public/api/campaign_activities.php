@@ -29,10 +29,12 @@ function pokelar_as_install(PDO $pdo,bool $offlineApproved=false):array{
         pokelar_cam_assert_col($pdo,$table,'canonical_day','int unsigned',false);
         pokelar_cam_assert_col($pdo,$table,'revision','bigint unsigned',false);
     }
-    pokelar_cam_assert_col($pdo,'as_windows','enabled_global','tinyint(1)',false);
+    pokelar_cam_assert_col($pdo,'as_windows','enabled_global','tinyint',false);
     foreach(['budget_ut','spent_ut'] as $col)pokelar_cam_assert_col($pdo,'as_trainer_days',$col,'int unsigned',false);
-    pokelar_cam_assert_col($pdo,'as_trainer_days','enabled_individual','tinyint(1)',false);
+    pokelar_cam_assert_col($pdo,'as_trainer_days','enabled_individual','tinyint',false);
     pokelar_cam_assert_col($pdo,'as_trainer_days','trainer_id','bigint unsigned',false);
+    pokelar_cam_schema_index($pdo,'as_windows','PRIMARY',['campaign_id','canonical_day'],true,$applied);
+    pokelar_cam_schema_index($pdo,'as_trainer_days','PRIMARY',['campaign_id','trainer_id','canonical_day'],true,$applied);
     pokelar_cam_schema_fk($pdo,'as_windows','fk_as_window_campaign',['campaign_id'],'campaign_config',['id'],$applied);
     pokelar_cam_schema_fk($pdo,'as_trainer_days','fk_as_day_trainer',['campaign_id','trainer_id'],'trainers',['campaign_id','id'],$applied);
     return $applied;
