@@ -108,4 +108,28 @@ try{
     check_terminal(pokelar_archive_file($pdo,$cfg,$actor,$photo['documentId'],false)['bytes']===$png,'acquired photo remains independent of module');
     unlink($dir.'/locations/fixture.png');rmdir($dir.'/locations');rmdir($dir);
     echo "PASS R04.6 CAMERA current-room ACL, persistent archive, replay and unequip\n";
+    // The existing fixture trainer has no NERO slot until explicitly equipped.
+    $pdo->prepare("INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,level,equipped_slot) VALUES (?,'ROCKET',1,2,NULL) ON DUPLICATE KEY UPDATE is_unlocked=1,equipped_slot=NULL,level=2")->execute([$tid]);
+    check_terminal(pokelar_entity_module_level($pdo,$tid,'master','NERO')===0,'possessed is not equipped');
+    $pdo->exec("UPDATE trainer_modules SET equipped_slot=2 WHERE trainer_id=$tid AND module_id='ROCKET'");
+    check_terminal(pokelar_entity_module_level($pdo,$tid,'master','NERO')===2,'equipped NERO actual level');
+    $pdo->exec("INSERT INTO location_pois(id,campaign_id,location_id,name,default_visible) VALUES(99304,'master',99301,'NERO terminal',1)");
+    $nero=pokelar_entity_master($pdo,$master,['action'=>'instance_create','newModel'=>['category'=>'terminal','config'=>['name'=>'Restricted','interactions'=>[['type'=>'NERO','label'=>'Bypass','mode'=>'test','pool'=>3,'difficulty'=>2,'level'=>2]]],'initialState'=>['power'=>'on']],'poiId'=>99304],true)['id'];
+    pokelar_terminal_master($pdo,$master,$nero,['expectedRevision'=>null,'config'=>['mode'=>'pin','documents'=>[['id'=>99301,'titleVisible'=>true,'readable'=>true],['id'=>99302]]],'answer'=>'5678'],true);
+    $attempt=pokelar_entity_operation($pdo,$actor,['action'=>'start','entityId'=>$nero,'type'=>'NERO','terminalPurpose'=>'unlock','requestKey'=>'r04-nero-test-fixture','roll'=>['mode'=>'physical','dice'=>[4,5,1]]],true)['operation'];
+    check_terminal($attempt['result']['successes']===2&&$attempt['result']['reported']===true&&!pokelar_terminal_player($pdo,$actor,$nero)['granted'],'physical roll no automatic grant');
+    pokelar_entity_operation($pdo,$master,['action'=>'resolve','id'=>$attempt['id'],'decision'=>'approve'],true);
+    check_terminal(array_column(pokelar_terminal_player($pdo,$actor,$nero)['documents'],'id')===[99301],'NERO hidden title remains hidden');
+    $pdo->exec("UPDATE trainer_modules SET equipped_slot=NULL WHERE trainer_id=$tid AND module_id='ROCKET'");
+    check_terminal(!pokelar_terminal_player($pdo,$actor,$nero)['granted'],'NERO grant invalid after unequip');
+    $input=pokelar_master_roll_input(['requestId'=>'r04-roll-fixture-001','label'=>'Fixture','mode'=>'test','base'=>7,'modifier'=>0,'difficulty'=>3]);
+    check_terminal(pokelar_entity_module_roll($input,['mode'=>'successes','successes'=>5])['successes']===5,'reported successes');
+    try{pokelar_entity_module_roll($input,['mode'=>'successes','successes'=>8]);throw new RuntimeException('impossible successes accepted');}catch(DomainException $x){check_terminal($x->getCode()===400,'impossible success count');}
+    // Own tier override, higher configured threshold, secret tier never selected.
+    $q=$pdo->prepare("INSERT INTO master_module_responses(campaign_id,module_id,trainer_id,trainer_scope_id,successes,success_label,title,is_active,is_secret) VALUES('master','SCAN',?,?,?,'Fixture',?,1,?)");
+    $q->execute([$tid,$tid,4,'Fixture tier 4',0]);$q->execute([$tid,$tid,5,'Fixture tier 5',0]);$q->execute([$tid,$tid,6,'Fixture hidden 6',1]);
+    $result=['outcome'=>'success','successes'=>6];
+    check_terminal(pokelar_entity_module_response($pdo,'master',$tid,'SCAN',$result,'success')['title']==='Fixture tier 5','highest authorized tier beyond four');
+    check_terminal(!isset(pokelar_entity_module_response($pdo,'master',$tid,'SCAN',['outcome'=>'failure','successes'=>6],'failure')['tier']),'failed roll no tier disclosure');
+    echo "PASS R04.6 real NERO slot, physical roll, ACL and highest allowed response tier\n";
 }finally{$pdo->rollBack();}

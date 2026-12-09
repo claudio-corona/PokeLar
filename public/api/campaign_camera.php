@@ -57,6 +57,7 @@ function pokelar_camera_service(PDO $pdo,array $cfg,array $ctx,array $b=[],bool 
     $title=mb_substr('Foto · '.$source['name'],0,255);
     $pdo->prepare("INSERT INTO archive_documents(campaign_id,owner_trainer_id,title,category,visibility,content_type,storage_path,original_filename,file_size_bytes) VALUES(?,?,?,'image','restricted',?,?,?,?)")->execute([$scope,$tid,$title,$a['mime_type'],$a['storage_path'],$a['original_filename'],$a['size_bytes']]);
     $id=(int)$pdo->lastInsertId();
+    $pdo->prepare('INSERT INTO archive_document_assignments(document_id,trainer_id,can_copy) VALUES(?,?,0)')->execute([$id,$tid]);
     $pdo->prepare('INSERT INTO archive_camera_captures(document_id,campaign_id,trainer_id,asset_id,location_id,request_key,storage_hash,content_hash) VALUES(?,?,?,?,?,?,?,?)')->execute([$id,$scope,$tid,$a['id'],$source['locationId'],$b['requestKey'],hash('sha256',$a['storage_path']),hash('sha256',$file['bytes'])]);
     // No new file or second inventory. Document owner ACL is persistent.
     pokelar_log_operation($pdo,['id'=>$ctx['userId'],'role'=>'trainer','trainer_id'=>$tid,'email'=>''],'camera.capture','archive_documents',(string)$id,['locationId'=>$source['locationId'],'assetId'=>(int)$a['id']],true,$scope);

@@ -152,6 +152,7 @@ function pokelar_terminal_prepare_operation(PDO $pdo,array $ctx,array $e,array $
     if($e['category']!=='terminal')throw new DomainException('Terminale non disponibile.',403);
     pokelar_terminal_presence($pdo,$ctx,$e);
     $purpose=$body['terminalPurpose']??null;
+    if(!in_array($a['type'],['ACCESS','NERO'],true)&&$purpose===null)return [$a,null];
     if(!in_array($purpose,['unlock','copy'],true)||!in_array($a['type'],['ACCESS','NERO'],true)||!in_array($a['mode'],['simple','test','minigame'],true))throw new DomainException('Usa la schermata del terminale.',403);
     $c=$p['config'];$terminal=['purpose'=>$purpose,'revision'=>(int)$p['revision']];
     if($purpose==='copy'){

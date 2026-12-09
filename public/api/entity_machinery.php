@@ -119,6 +119,9 @@ function pokelar_machine_evaluate(array $c,array $values,array $overrides,?int $
 function pokelar_machine_prepare_operation(PDO $pdo,string $scope,array $e,array $a,array $body):?array{
     $config=json_decode($e['config_json'],true,512,JSON_THROW_ON_ERROR);
     $raw=$config['machinery']??null;
+    if($a['mode']!=='simple'||!in_array($a['type'],['ACCESS','REPAIR'],true)){
+        if(isset($body['machineValues'])||isset($body['circuitOverrides']))throw new DomainException('Controlli non previsti.',400);return null;
+    }
     if($raw===null){if(isset($body['machineValues'])||isset($body['circuitOverrides']))throw new DomainException('Macchinario non configurato.',400);return null;}
     if($e['category']!=='machine'||$a['mode']!=='simple'||!in_array($a['type'],['ACCESS','REPAIR'],true))throw new DomainException('Usa i controlli del macchinario.',403);
     if(!is_array($body['machineValues']??null)||!is_array($body['circuitOverrides']??[]))throw new DomainException('Controlli mancanti.',400);
