@@ -550,7 +550,7 @@ try{
     $pdo->exec("UPDATE trainer_pokemon SET hp_current=4,status_condition='Sano' WHERE id=97011");
     $change(['type'=>'place','kind'=>'pokemon','ids'=>[97011],'position'=>$dest,'pokemonMode'=>'stay']);
     $pdo->exec("INSERT INTO items(id,slug,name,category,is_custom,campaign_id,scope_kind,scope_namespace) VALUES (97012,'r03-ball','Poké Ball','Pokeballs',1,'master','campaign','C:master')");
-    $pdo->exec("INSERT INTO trainer_inventory(trainer_id,item_id,section,item_name,quantity) VALUES (97001,97012,'BORSA','Poké Ball',3)");
+    pokelar_append_inventory($pdo,97001,['item_id'=>97012,'item_name'=>'Poké Ball','category'=>'Pokeballs'],3,'BORSA',null,'master');
     $inv=(int)$pdo->lastInsertId();
     $lineup['participants']['capture-wild']=pokelar_battle_participant('capture-wild',$wildSource,'pokemon','B',false,true);
     $lineup['abilitySelections'][97011]=['ability'=>['nameEn'=>'Pressure']];
@@ -579,6 +579,8 @@ try{
     pokelar_battle_restore_balls($pdo,$lineup,'recoverableBalls','master');
     pokelar_battle_restore_balls($pdo,$lineup,'recoverableBalls','master');
     loc_check((int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$inv")->fetchColumn()===3,'recovery restores one ball once');
+    unset($lineup['pending'][$capture['id']]);
+    $capture['id']='r03-capture-success';$lineup['pending'][$capture['id']]=$capture;$persist();
     $caught=pokelar_battle_resolve_capture($pdo,$lineup,$capture,['reserve'=>true,'captureDifficulty'=>1,'captureRoll'=>['mode'=>'successes','successes'=>4]],'master',$bid);
     loc_check(!empty($caught['captured'])&&$lineup['participants']['capture-wild']['trainerId']===97001&&!$lineup['participants']['capture-wild']['active'],'scoped capture reconciles historical roster');
     loc_check((int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$inv")->fetchColumn()===2,'capture consumes one ball');
