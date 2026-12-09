@@ -333,7 +333,7 @@ try{
     $liveBattle->battleExit('pokemon',97003,'recalled',97001);
     loc_check($liveBattle->master()['revision']===$rev,'recall replay no revision change');
     loc_check((int)$pdo->query("SELECT COUNT(*) FROM trainer_pokemon WHERE id IN (97003,97011)")->fetchColumn()===2,'Pokemon sheets preserved');
-    echo "PASS R03 D15 adapter recall, flee, KO, unchanged presence, identity, authorization and replay\\n";
+    echo "PASS R03 D15 adapter recall, flee, KO, unchanged presence, identity, authorization and replay\n";
 
     $pdo->rollBack();
 }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}

@@ -348,7 +348,7 @@ final class Runtime {
     public function battleExit(string $kind,int $id,string $outcome,?int $owner=null):void{
         if(($this->ctx['role']??null)!=='master'||!($this->ctx['write']??false))throw new ApiProblem(403,'MASTER_REQUIRED');
         if(!in_array($kind,['trainer','pokemon'],true)||!in_array($outcome,['captured','recalled','fled','ko','remains'],true))
-            throw new \\InvalidArgumentException('INVALID_BATTLE_OUTCOME');
+            throw new \InvalidArgumentException('INVALID_BATTLE_OUTCOME');
         if($kind==='pokemon'){
             $r=$this->row('trainer_pokemon',$id);
             $actual=$r['trainer_id']===null?null:(int)$r['trainer_id'];
