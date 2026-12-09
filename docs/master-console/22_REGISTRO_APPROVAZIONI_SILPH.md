@@ -1,5 +1,5 @@
 # SILPH — registro delle approvazioni grafiche
-9 dicembre 2026. UI-01–08 approvate esplicitamente dall'utente. UI-09 e UI-10 in attesa di revisione/approvazione. Non equivale a implementazione completata, gate visuale PASS o autorizzazione di merge/deploy. Fonte di verità per integrazione: documenti individuali, catalogo 10, gate 08, AGENTS.md e SILPH_UI_GUIDELINES.md. Conservare le regole e l'ordine esecutivo della regia. 
+9 dicembre 2026. UI-01–09 approvate esplicitamente dall'utente. UI-10 in attesa di revisione/approvazione. Non equivale a implementazione completata, gate visuale PASS o autorizzazione di merge/deploy. Fonte di verità per integrazione: documenti individuali, catalogo 10, gate 08, AGENTS.md e SILPH_UI_GUIDELINES.md. Conservare le regole e l'ordine esecutivo della regia. 
 | ID | Vista | Decisione | Fonte |
 |---|---|---|---|
 | UI-01 | Login e selezione campagna | APPROVATA | [15](15_UI01_LOGIN_APPROVATO.md) |
@@ -10,9 +10,9 @@
 | UI-06 | Battle Organizer Master | APPROVATA | [20](20_UI06_BATTLE_MASTER_APPROVATO.md) |
 | UI-07 | Combattimento giocatore | APPROVATA | [21](21_UI07_BATTLE_PLAYER_APPROVATO.md) |
 | UI-08 | Luoghi Live Master | APPROVATA | [24](24_UI08_LUOGHI_LIVE_APPROVATA.md) |
-| UI-09 | Luoghi e MAP giocatore | DA APPROVARE | — |
+| UI-09 | Luoghi e MAP giocatore | APPROVATA | [25](25_UI09_LUOGHI_MAP_APPROVATA.md) |
 | UI-10 | Archivio ed editor planimetrie | DA APPROVARE | — |
 ## Handoff
-La regia può usare questo registro come indice unico delle approvazioni, senza riaprire decisioni già prese. Prima di intervenire verificare HEAD runtime, diff effettivo e consumer condivisi: alcune parti sono già implementate. Integrare solo delta mancanti nella fase autorizzata, non riapplicare codice o ridisegnare tutte le viste. UI-01/02 CAM, UI-03/04/05 R02, UI-06/07 R01 e raccordi successivi secondo regia, senza rollback o interruzioni arbitrarie. MC-03 intro già approvata come proposta separata; restano i rispettivi test. UI-08 appartiene a R03; UI-09/10 non sono approvate implicitamente. Altre viste future non sono approvate implicitamente. Nessun nuovo tema, nessuna modifica meccanica per grafica.
+La regia può usare questo registro come indice unico delle approvazioni, senza riaprire decisioni già prese. Prima di intervenire verificare HEAD runtime, diff effettivo e consumer condivisi: alcune parti sono già implementate. Integrare solo delta mancanti nella fase autorizzata, non riapplicare codice o ridisegnare tutte le viste. UI-01/02 CAM, UI-03/04/05 R02, UI-06/07 R01 e raccordi successivi secondo regia, senza rollback o interruzioni arbitrarie. MC-03 intro già approvata come proposta separata; restano i rispettivi test. UI-08/09 appartengono a R03; UI-10 non è approvata implicitamente. Altre viste future non sono approvate implicitamente. Nessun nuovo tema, nessuna modifica meccanica per grafica.
 ## Collaudo
 Per ciascuna UI, baseline e SHA risultante, screenshot desktop/mobile a stessa risoluzione e fixture, verifica classi esatte, stati e ruoli, test funzionali e regressione consumer, confronto visivo e report dei residui. Usare [08_SILPH_STYLE_GATE.md](08_SILPH_STYLE_GATE.md). Tutte le verifiche di rendering di questa consegna sono NOT_RUN: il registro attesta le decisioni, non l'esito dei test di Codex. Nessuna modifica applicativa, SQL, merge/deploy.

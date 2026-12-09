@@ -54,3 +54,5 @@ Repository pubblico: esempi sintetici, nessun dato della campagna, nessuna crede
 - [Audit Silph R03 — 9 dicembre 2026](23_AUDIT_SILPH_R03_2026-12-09.md): verifica delle sette approvazioni, nuovi Luoghi/MAP, CI e delta residui.
 
 - [UI-08 — Luoghi Live Master (impostazione approvata)](24_UI08_LUOGHI_LIVE_APPROVATA.md): planimetria, presenze, richieste, palette e classi.
+
+- [UI-09 — Luoghi e MAP giocatore (impostazione approvata)](25_UI09_LUOGHI_MAP_APPROVATA.md): mappa, comandi contestuali, marker, separazione MAP e classi.

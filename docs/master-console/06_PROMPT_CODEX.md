@@ -43,3 +43,6 @@ Seguire [21_UI07_BATTLE_PLAYER_APPROVATO.md](21_UI07_BATTLE_PLAYER_APPROVATO.md)
 
 ## UI-08 — Luoghi Live Master, approvazione grafica
 Seguire [24_UI08_LUOGHI_LIVE_APPROVATA.md](24_UI08_LUOGHI_LIVE_APPROVATA.md), dossier Luoghi e regia. Mappa protagonista, party/richieste, comandi contestuali, movimento, anteprima server read-only, palette e classi esatte. Solo delta su runtime R03, preservare ACL, coordinate, revisioni e motore Combattimenti. Nessuna estensione automatica UI-09/10. Collaudo visivo NOT_RUN.
+
+## UI-09 — Luoghi e MAP giocatore, approvazione grafica
+Seguire [25_UI09_LUOGHI_MAP_APPROVATA.md](25_UI09_LUOGHI_MAP_APPROVATA.md). Riuso viewport, mappa protagonista, menù Squadra/Interazioni/Accessi/Richieste, marker autorizzati, MAP sola lettura separato e solo equipaggiato. Conservare eccezione corrente completa, ACL, ordini, retry e policy R03/R04. Nessuna estensione automatica UI-10. Collaudo visivo NOT_RUN.
