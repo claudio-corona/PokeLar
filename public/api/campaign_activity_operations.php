@@ -4,6 +4,7 @@ declare(strict_types=1);
 // Domain adapters must derive cost/authority and apply canonical writes.
 // No generic public debit, cancellation, or client-supplied outcome.
 require_once __DIR__.'/campaign_activities.php';
+require_once __DIR__.'/campaign_activity_scene_guard.php';
 
 function pokelar_as_operations_ready(PDO $pdo):bool{
     return pokelar_as_ready($pdo)
@@ -99,8 +100,7 @@ function pokelar_as_assert_idle(PDO $pdo,string $scope,int $tid):void{
     // or Master while the transaction is open.
     $q=$pdo->prepare('SELECT operation_id FROM as_participants WHERE campaign_id=? AND open_trainer_id=? FOR UPDATE');
     $q->execute([$scope,$tid]);if($q->fetchColumn()!==false)throw new DomainException('Allenatore già impegnato.',409);
-    $q=$pdo->prepare("SELECT b.id FROM battle_encounters b JOIN battle_memberships m ON m.battle_id=b.id WHERE b.campaign_id=? AND m.trainer_id=? AND b.status IN ('active','paused') LIMIT 1 FOR UPDATE");
-    $q->execute([$scope,$tid]);if($q->fetchColumn()!==false)throw new DomainException('Allenatore impegnato in combattimento.',409);
+    pokelar_as_assert_no_battle($pdo,$scope,$tid);
 }
 function pokelar_as_debit_locked(PDO $pdo,string $scope,int $tid,int $day,array $budget,int $cost):void{
     if(!$pdo->inTransaction()||$cost<1||$cost>$budget['remainingUT'])throw new LogicException('Invalid locked AS debit');

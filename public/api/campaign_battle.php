@@ -98,6 +98,8 @@ function pokelar_cam_battle_assert_exclusive_scene(PDO $pdo,string $scope,int $i
         $subjects[$m['kind'].':'.$m['sourceId']]=true;
         if(!empty($m['trainerId']))$owners[(int)$m['trainerId']]=true;
     }
+    require_once __DIR__.'/campaign_activity_scene_guard.php';
+    pokelar_as_assert_battle_admission($pdo,$scope,array_keys($owners));
     $q=$pdo->prepare("SELECT status,state_json FROM battle_encounters WHERE campaign_id=? AND id<>? AND status IN ('active','paused','ended') ORDER BY id FOR UPDATE");
     $q->execute([$scope,$id]);
     foreach($q->fetchAll() as $row){

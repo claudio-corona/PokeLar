@@ -141,8 +141,7 @@ function pokelar_as_session_advance(PDO $pdo,array $ctx,string $id,string $key,a
     $q=$pdo->prepare("SELECT operation_id,debit_ut FROM as_participants WHERE campaign_id=? AND open_trainer_id=? AND participation_role='principal' FOR UPDATE");
     $q->execute([$scope,$tid]);$part=$q->fetch(PDO::FETCH_ASSOC);
     if(!$part||(string)$part['operation_id']!==$id||(int)$part['debit_ut']!==(int)$row['cost_ut'])throw new DomainException('Partecipazione da riconciliare.',409);
-    $q=$pdo->prepare("SELECT b.id FROM battle_encounters b JOIN battle_memberships m ON m.battle_id=b.id WHERE b.campaign_id=? AND m.trainer_id=? AND b.status IN ('active','paused') LIMIT 1 FOR UPDATE");
-    $q->execute([$scope,$tid]);if($q->fetchColumn()!==false)throw new DomainException('Allenatore impegnato in combattimento.',409);
+    pokelar_as_assert_no_battle($pdo,$scope,$tid);
     $pdo->exec('SAVEPOINT as_session_step');
     try{
         $out=$apply($pdo,$ctx,$row,$command);
