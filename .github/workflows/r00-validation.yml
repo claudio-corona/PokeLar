@@ -122,7 +122,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ "$TEST_SUITE" = item_effects_integration ]; then
+          if [ "$TEST_SUITE" = item_effects_integration ] || [ "$TEST_SUITE" = battle_ability_selection ]; then
             # Private UTS and network namespaces: no external interface or DNS
             # route. Keep the runner hostname and /etc/hosts unchanged.
             sudo unshare --uts --net --fork bash -c '
