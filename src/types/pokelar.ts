@@ -40,6 +40,8 @@ export interface PokemonMove {
   previewDamagePool?: number | null;
   targetMode?: BattleTargetMode;
   targetCandidates?: string[];
+  effectiveContact?:boolean;
+  manualRangeOverrideCandidates?:string[];
   chargeTargets?: string[];
   id?: number;
   moveId?: number | null;
@@ -160,7 +162,6 @@ export interface PokemonMember {
   happiness?: string | null;
   loyalty?: string | null;
   hungerPercent?: number | null;
-  happinessPercent?: number | null;
   pokeballItemId?: number | null;
   pokeballName?: string | null;
   pokeballImageUrl?: string | null;
@@ -208,6 +209,7 @@ export interface PokedexEntry {
 }
 
 export interface PokelarConfig {
+  accessLevel?: number;
   installableModuleIds: string[];
   moduleLevels: Record<string, number>;
   dexLevel: number;
@@ -237,6 +239,7 @@ export interface TrainerSkillEntry {
 }
 
 export interface TrainerStatus {
+  batteryPercent?: number | null;
   hungerPercent?:number|null;
   campaignHour?: number | null;
   campaignEffects?: import('../components/CampaignTime').CampaignEffect[];
@@ -383,6 +386,7 @@ export interface CloudTrainerBundle {
   trainerStatus: TrainerStatus;
   members: PokemonMember[];
   borsaItems: BorsaItem[];
+  inventorySnapshotToken?: string;
   pokedexUpdates: Array<{
     speciesId?: number;
     dexNumber: string;

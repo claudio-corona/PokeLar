@@ -1,3 +1,5 @@
+import {DeviceHeaderButton} from '../DeviceHeader';
+import {ProtectedImage} from '../ProtectedImage';
 import { TrainerCampaignConditions } from '../CampaignTime';
 import { ProgressionPanel } from '../ProgressionPanel';
 import { silphDialogSurface, silphOverlay } from '../silphTheme';
@@ -93,6 +95,8 @@ export function StatusTouchScreen({
   // Ritratto allenatore
   const [customAvatar, setCustomAvatar] = useState<string | null | undefined>();
   const [avatarModalOpen, setAvatarModalOpen] = useState(false);
+  const [avatarBusy,setAvatarBusy]=useState(false);
+  const [avatarError,setAvatarError]=useState<string|null>(null);
   useEffect(() => { setCustomAvatar(undefined); }, [trainerStatus?.imageUrl]);
   const [showInspectorModal, setShowInspectorModal] = useState<boolean>(false);
   const [copiedReport, setCopiedReport] = useState<boolean>(false);
@@ -130,20 +134,33 @@ export function StatusTouchScreen({
   const handleModifyWill = (delta: number) => saveVital(delta, false);
 
   const handleSaveAvatar = async (file: File) => {
+    if(avatarBusy)return;
+    const session=getBackendSessionToken();
+    setAvatarBusy(true);setAvatarError(null);
     try {
       const asset = await uploadPlayerAvatar(file);
+      if(session!==getBackendSessionToken())return;
       setCustomAvatar(asset.url);
+      await onRefresh?.();
+      if(session!==getBackendSessionToken())return;
       setAvatarModalOpen(false);
       pokelarAudio.playSuccess();
-    } catch (error) { setSyncError(String(error)); }
+    } catch (error) {setAvatarError(error instanceof Error?error.message:String(error));}
+    finally{setAvatarBusy(false);}
   };
 
   const handleResetAvatar = async () => {
+    if(avatarBusy)return;
+    const session=getBackendSessionToken();
+    setAvatarBusy(true);setAvatarError(null);
     try {
       await resetPlayerAvatar();
+      if(session!==getBackendSessionToken())return;
       setCustomAvatar(null);
-      setAvatarModalOpen(false);
-    } catch (error) { setSyncError(String(error)); }
+      await onRefresh?.();
+      if(session===getBackendSessionToken())setAvatarModalOpen(false);
+    } catch (error) {setAvatarError(error instanceof Error?error.message:String(error));}
+    finally{setAvatarBusy(false);}
   };
 
   const name = trainerStatus?.name || '--';
@@ -246,7 +263,7 @@ export function StatusTouchScreen({
           </button>
 
           {onRefresh && (
-            <button
+            <DeviceHeaderButton kind="refresh"
               onClick={async () => {
                 pokelarAudio.playClick();
                 setIsSyncing(true);
@@ -268,10 +285,10 @@ export function StatusTouchScreen({
             >
               <RotateCw className={`w-3 h-3 ${isSyncing ? 'animate-spin' : ''}`} />
               <span className="hidden sm:inline">Aggiorna</span>
-            </button>
+            </DeviceHeaderButton>
           )}
 
-          <button
+          <DeviceHeaderButton kind="back"
             onClick={() => {
               pokelarAudio.playClick();
               onBack();
@@ -280,7 +297,7 @@ export function StatusTouchScreen({
           >
             <ArrowLeft className="w-3 h-3" />
             <span>Indietro</span>
-          </button>
+          </DeviceHeaderButton>
         </div>
       </div>
 
@@ -346,14 +363,12 @@ export function StatusTouchScreen({
             <div className="relative group shrink-0">
               <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-slate-900 border-2 border-cyan-500/40 overflow-hidden relative flex items-center justify-center shadow-[0_0_15px_rgba(6,182,212,0.15)]">
                 {activeAvatar ? (
-                  <img
+                  <ProtectedImage
                     src={activeAvatar}
                     alt={name}
                     className="w-full h-full object-cover object-center image-render-pixel"
                     referrerPolicy="no-referrer"
-                    onError={(e) => {
-                      (e.target as HTMLElement).style.display = 'none';
-                    }}
+                    onError={()=>setSyncError('Ritratto non visualizzabile. Riprova ad aggiornare i dati.')}
                   />
                 ) : (
                   <div className="w-full h-full flex flex-col items-center justify-center text-cyan-300/80 bg-gradient-to-b from-cyan-950/50 to-slate-900">
@@ -916,15 +931,19 @@ export function StatusTouchScreen({
               </div>
 
               <label className="block text-slate-400">Carica immagine
-                <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="block w-full rounded bg-slate-900 p-2" onChange={(event) => {
+                <input type="file" disabled={avatarBusy} accept="image/png,image/jpeg,image/webp,image/gif" className="block w-full rounded bg-slate-900 p-2" onChange={(event) => {
                   const file = event.target.files?.[0];
+                  event.target.value="";
                   if (file) void handleSaveAvatar(file);
                 }} />
               </label>
 
+              {avatarBusy&&<p role="status">Caricamento immagine in corso…</p>}
+              {avatarError&&<p role="alert" className="text-rose-300">{avatarError}</p>}
               {/* Action buttons */}
               <div className="flex items-center justify-between pt-2 border-t border-slate-800">
                 <button
+                  disabled={avatarBusy}
                   onClick={handleResetAvatar}
                   className="text-rose-400 hover:text-rose-300 hover:underline text-[11px] cursor-pointer"
                 >

@@ -2,6 +2,8 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/item_effects.php';
+require_once __DIR__ . '/campaign_device.php';
+require_once __DIR__ . '/media_routes.php';
 require_once __DIR__ . '/battle_move_profiles.php';
 
 /**
@@ -16,12 +18,12 @@ function pokelar_is_pokeball(array $item): bool
             preg_match('/(?:^|-)ball$/D',(string)($item['slug'] ?? '')) === 1);
 }
 
-function pokelar_pokeball_catalog_item(PDO $pdo, mixed $id): ?array
+function pokelar_pokeball_catalog_item(PDO $pdo, mixed $id,?string $scope=null): ?array
 {
     if ($id === null) return null;
     if (!is_int($id) || $id <= 0) throw new DomainException('Seleziona una Poké Ball del catalogo.');
-    $query = $pdo->prepare('SELECT id,name,slug,category,image_url FROM items WHERE id=?');
-    $query->execute([$id]);
+    $query = $pdo->prepare('SELECT id,name,slug,category,image_url FROM items i WHERE id=?'.($scope!==null?' AND '.pokelar_item_scope_sql('i','?'):''));
+    $query->execute([$id,...($scope!==null?[$scope]:[])]);
     $item = $query->fetch();
     if (!$item || !pokelar_is_pokeball($item)) throw new DomainException('Seleziona una Poké Ball del catalogo.');
     return $item;
@@ -31,12 +33,13 @@ function pokelar_pokeball_fields(PDO $pdo, array $pokemon): array
 {
     $id = isset($pokemon['pokeball_item_id']) ? (int)$pokemon['pokeball_item_id'] : null;
     $item = null;
+    if ($id !== null && isset($pokemon['campaign_id']) && !pokelar_cam_item_access($pdo,['campaignId'=>$pokemon['campaign_id']],$id)) $id=null;
     if ($id !== null) {
         $query = $pdo->prepare('SELECT name,image_url FROM items WHERE id=?');
         $query->execute([$id]);
         $item = $query->fetch();
     }
-    return ['pokeballItemId'=>$id,'pokeballName'=>$item['name'] ?? null,'pokeballImageUrl'=>$item['image_url'] ?? null];
+    return ['pokeballItemId'=>$id,'pokeballName'=>$item['name'] ?? null,'pokeballImageUrl'=>isset($pokemon['campaign_id'])?null:($item['image_url'] ?? null)];
 }
 
 function pokelar_json_encode_nullable(mixed $val): ?string
@@ -115,10 +118,11 @@ function pokelar_pokedex_entry(PDO $pdo, int $trainerId, int $speciesId): array
     ];
 }
 
-function pokelar_rocket_folder(PDO $pdo, bool $lock = false): ?string
+function pokelar_rocket_folder(PDO $pdo, bool $lock = false,?string $scope=null): ?string
 {
-    $sql = "SELECT config_json FROM module_definitions WHERE module_id = 'ROCKET'";
-    $raw = $pdo->query($sql . ($lock ? ' LOCK IN SHARE MODE' : ''))->fetchColumn();
+    $sql=$scope===null?"SELECT config_json FROM module_definitions WHERE module_id='ROCKET'":
+        "SELECT config_json FROM campaign_module_settings WHERE module_id='ROCKET' AND campaign_id=?";
+    $q=$pdo->prepare($sql.($lock?' LOCK IN SHARE MODE':''));$q->execute($scope!==null?[$scope]:[]);$raw=$q->fetchColumn();
     $folder = pokelar_json_decode_array($raw === false ? null : $raw)['scanFolder'] ?? null;
     return is_string($folder) && preg_match('/^PC-\S/iu', $folder) ? $folder : null;
 }
@@ -154,16 +158,18 @@ function pokelar_species_payload(array $r): array
     ];
 }
 
-function pokelar_equipped_module_level(PDO $pdo, ?int $trainerId, string $moduleId): int
+function pokelar_equipped_module_level(PDO $pdo, ?int $trainerId, string $moduleId,?string $scope=null): int
 {
-    if (!$trainerId) return 0;
+    if (!$trainerId || strtoupper($moduleId)==='ACCESS'||!pokelar_device_powered($pdo,$trainerId,$scope)) return 0;
     $stmt = $pdo->prepare(
         "SELECT tm.level FROM trainer_modules tm
          JOIN trainers t ON t.id = tm.trainer_id AND t.is_archived = 0
-         JOIN module_definitions md ON md.module_id = tm.module_id AND md.is_enabled = 1
-         WHERE tm.trainer_id = ? AND tm.module_id = ? AND tm.is_unlocked = 1 AND tm.equipped_slot BETWEEN 1 AND 3"
+         JOIN module_definitions md ON md.module_id=tm.module_id".
+        ($scope!==null?' LEFT JOIN campaign_module_settings ms ON ms.module_id=md.module_id AND ms.campaign_id=t.campaign_id':'')."
+         WHERE tm.trainer_id=? AND tm.module_id=? AND tm.is_unlocked=1 AND tm.equipped_slot BETWEEN 1 AND 3 AND ".
+         ($scope!==null?'COALESCE(ms.is_enabled,md.is_enabled)=1 AND t.campaign_id=?':'md.is_enabled=1')
     );
-    $stmt->execute([$trainerId, $moduleId]);
+    $stmt->execute([$trainerId,$moduleId,...($scope!==null?[$scope]:[])]);
     $level = $stmt->fetchColumn();
     return $level === false ? 0 : max(1, min(3, (int) $level));
 }
@@ -175,13 +181,14 @@ function pokelar_trainer_module_config(array $rows): array
     $slots = ['', '', ''];
     $dexLevel = 1;
     $hasBlack = false;
-    $blackLvl = 1;
+    $blackLvl = 1;$accessLevel=null;
     foreach ($rows as $mr) {
         $mId = strtoupper((string) $mr['module_id']);
         $lvl = (int) $mr['level'];
         if (empty($mr['is_unlocked'])) {
             continue;
         }
+        if($mId==='ACCESS'){if($mr['equipped_slot']===null&&$lvl>=1&&$lvl<=3)$accessLevel=$lvl;continue;}
         if ($mId === 'ROCKET' || $mId === 'NERO') {
             $hasBlack = true;
             $blackLvl = $lvl;
@@ -208,21 +215,47 @@ function pokelar_trainer_module_config(array $rows): array
         'installedSlots' => $slots,
         'hasBlackModule' => $hasBlack,
         'blackModuleLevel' => $blackLvl,
+        ...($accessLevel===null?[]:['accessLevel'=>$accessLevel]),
     ];
 }
 
-function pokelar_can_access_rocket(PDO $pdo,int $trainerId): bool
+function pokelar_can_access_rocket(PDO $pdo,int $trainerId,bool $lock = false,bool $requireEquipped = false,?string $scope=null): bool
 {
     if ($trainerId <= 0) return false;
+    if ($lock && !$pdo->inTransaction()) throw new LogicException('La verifica bloccante richiede una transazione.');
+    // Discovery is based on possession; terminal operation additionally requires an enabled equipped module.
+    if($scope!==null){
+        $q=$pdo->prepare("SELECT 1 FROM trainer_modules tm JOIN trainers t ON t.id=tm.trainer_id AND t.is_archived=0
+            JOIN module_definitions md ON md.module_id='ROCKET'
+            JOIN module_definitions owned ON owned.module_id=tm.module_id
+            LEFT JOIN campaign_module_settings ms ON ms.module_id=md.module_id AND ms.campaign_id=t.campaign_id
+            LEFT JOIN campaign_module_settings os ON os.module_id=owned.module_id AND os.campaign_id=t.campaign_id
+            WHERE tm.trainer_id=? AND t.campaign_id=? AND tm.module_id IN ('ROCKET','NERO') AND tm.is_unlocked=1
+            AND COALESCE(ms.is_enabled,md.is_enabled)=1".($requireEquipped?' AND tm.equipped_slot BETWEEN 1 AND 3 AND COALESCE(os.is_enabled,owned.is_enabled)=1':'').' LIMIT 1'.($lock?' LOCK IN SHARE MODE':''));
+        $q->execute([$trainerId,$scope]);return (bool)$q->fetchColumn();
+    }
+    $ownedDefinition = $requireEquipped ? ' JOIN module_definitions owned ON owned.module_id = tm.module_id AND owned.is_enabled = 1' : '';
+    $slot = $requireEquipped ? ' AND tm.equipped_slot BETWEEN 1 AND 3' : '';
     $access = $pdo->prepare("SELECT 1 FROM trainer_modules tm JOIN trainers t ON t.id = tm.trainer_id
-        JOIN module_definitions md ON md.module_id = 'ROCKET' AND md.is_enabled = 1
-        WHERE tm.trainer_id = ? AND t.is_archived = 0 AND tm.module_id IN ('ROCKET', 'NERO') AND tm.is_unlocked = 1 LIMIT 1");
+        JOIN module_definitions md ON md.module_id = 'ROCKET' AND md.is_enabled = 1" . $ownedDefinition . "
+        WHERE tm.trainer_id = ? AND t.is_archived = 0 AND tm.module_id IN ('ROCKET', 'NERO') AND tm.is_unlocked = 1" . $slot . ' LIMIT 1' . ($lock ? ' LOCK IN SHARE MODE' : ''));
     $access->execute([$trainerId]);
     return (bool)$access->fetchColumn();
 }
 
-function pokelar_fetch_module_definitions(PDO $pdo, bool $includeSecrets = false): array
+function pokelar_can_use_rocket(PDO $pdo,int $trainerId,bool $lock = false,?string $scope=null): bool
 {
+    return pokelar_device_powered($pdo,$trainerId,$scope)&&pokelar_can_access_rocket($pdo,$trainerId,$lock,true,$scope);
+}
+
+function pokelar_fetch_module_definitions(PDO $pdo, bool $includeSecrets = false,?string $scope=null): array
+{
+    if($scope!==null){
+        $q=$pdo->prepare('SELECT md.*,COALESCE(ms.is_enabled,md.is_enabled) AS is_enabled,
+            COALESCE(ms.display_name,md.display_name) AS display_name,ms.description AS description,ms.config_json AS config_json
+            FROM module_definitions md LEFT JOIN campaign_module_settings ms ON ms.module_id=md.module_id AND ms.campaign_id=?
+            ORDER BY md.sort_order,md.module_id');$q->execute([$scope]);$rows=$q->fetchAll();
+    }else $rows=$pdo->query('SELECT * FROM module_definitions ORDER BY sort_order ASC, module_id ASC')->fetchAll();
     return array_map(static fn(array $r): array => [
         'moduleId' => (string) $r['module_id'],
         'displayName' => (string) $r['display_name'],
@@ -235,13 +268,14 @@ function pokelar_fetch_module_definitions(PDO $pdo, bool $includeSecrets = false
         'isEnabled' => (bool) ($r['is_enabled'] ?? 1),
         'isSecret' => (bool) ($r['is_secret'] ?? 0),
         'sortOrder' => (int) ($r['sort_order'] ?? 0),
-    ], $pdo->query('SELECT * FROM module_definitions ORDER BY sort_order ASC, module_id ASC')->fetchAll());
+    ], $rows);
 }
 
-function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, ?int $trainerId = null, bool $includeCatalog = true): array
+function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, ?int $trainerId = null, bool $includeCatalog = true,?string $scope=null): array
 {
     // 1. Campaign Config
-    $cfgStmt = $pdo->query("SELECT * FROM campaign_config WHERE id = 'master' LIMIT 1");
+    $cfgStmt = $pdo->prepare("SELECT * FROM campaign_config WHERE id=? LIMIT 1");
+    $cfgStmt->execute([$scope??'master']);
     $cfgRow = $cfgStmt->fetch() ?: null;
     $campaignConfig = $cfgRow ? [
         'campaignName' => $cfgRow['campaign_name'],
@@ -253,12 +287,12 @@ function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, 
     ] : null;
 
     // 2. Module Definitions
-    $modDefs = pokelar_fetch_module_definitions($pdo,$includeSecrets);
+    $modDefs = pokelar_fetch_module_definitions($pdo,$includeSecrets,$scope);
     $reserved = ['ROCKET'=>true,'NERO'=>true];
     foreach ($modDefs as $definition) {
         if ($definition['isSecret']) $reserved[$definition['moduleId']] = true;
     }
-    if (!$includeSecrets && pokelar_can_access_rocket($pdo,$trainerId ?? 0)) {
+    if (!$includeSecrets && pokelar_can_access_rocket($pdo,$trainerId ?? 0,false,false,$scope)) {
         unset($reserved['ROCKET'],$reserved['NERO']);
     }
     if (!$includeSecrets) {
@@ -269,7 +303,12 @@ function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, 
     $respSql = $includeSecrets
         ? 'SELECT * FROM master_module_responses ORDER BY module_id ASC, trainer_scope_id ASC, successes ASC'
         : 'SELECT * FROM master_module_responses WHERE COALESCE(is_secret, 0) = 0 AND COALESCE(is_active, 1) = 1 AND (trainer_scope_id = 0 OR trainer_scope_id = ?) ORDER BY module_id ASC, trainer_scope_id ASC, successes ASC';
-    if ($includeSecrets) {
+    if($scope!==null){
+        $rStmt=$pdo->prepare('SELECT r.* FROM master_module_responses r WHERE r.campaign_id=?
+            AND ((r.trainer_id IS NULL AND r.trainer_scope_id=0) OR (r.trainer_id=r.trainer_scope_id AND EXISTS(SELECT 1 FROM trainers t WHERE t.id=r.trainer_id AND t.campaign_id=r.campaign_id AND t.is_archived=0)))'.
+            ($includeSecrets?'':' AND r.is_secret=0 AND r.is_active=1 AND (r.trainer_scope_id=0 OR r.trainer_scope_id=?)').' ORDER BY r.module_id,r.trainer_scope_id,r.successes');
+        $rStmt->execute([$scope,...($includeSecrets?[]:[$trainerId??0])]);$respRows=$rStmt->fetchAll();
+    }elseif ($includeSecrets) {
         $respRows = $pdo->query($respSql)->fetchAll();
     } else {
         $rStmt = $pdo->prepare($respSql);
@@ -310,9 +349,14 @@ function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, 
     }
 
     // 4. Master DEX Target
-    $dexStmt = $pdo->query("SELECT * FROM master_dex_target WHERE id = 'active' LIMIT 1");
-    $authorizedDexLevel = $includeSecrets ? 3 : pokelar_equipped_module_level($pdo, $trainerId, 'DEX');
-    $dexRow = $authorizedDexLevel > 0 ? $dexStmt->fetch() : false;
+    $dexStmt=$pdo->prepare($scope===null?"SELECT * FROM master_dex_target WHERE id='active' LIMIT 1":
+        "SELECT d.* FROM master_dex_target d WHERE d.campaign_id=? AND (d.trainer_pokemon_id IS NULL OR EXISTS(
+         SELECT 1 FROM trainer_pokemon p WHERE p.id=d.trainer_pokemon_id AND p.campaign_id=d.campaign_id AND
+         (p.trainer_id IS NULL OR EXISTS(SELECT 1 FROM trainers t WHERE t.id=p.trainer_id AND t.campaign_id=p.campaign_id)))) LIMIT 2");
+    $dexStmt->execute($scope!==null?[$scope]:[]);
+    $authorizedDexLevel = $includeSecrets ? 3 : pokelar_equipped_module_level($pdo, $trainerId, 'DEX',$scope);
+    $dexRows=$dexStmt->fetchAll();
+    $dexRow = $authorizedDexLevel > 0 && count($dexRows)===1 ? $dexRows[0] : false;
     $dexTarget = $dexRow ? [
         'authorizedDexLevel' => $authorizedDexLevel,
         'speciesId' => isset($dexRow['species_id']) ? (int) $dexRow['species_id'] : null,
@@ -334,7 +378,8 @@ function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, 
 
     if ($dexTarget && !empty($dexRow['trainer_pokemon_id'])) {
         $pokemonId = (int) $dexRow['trainer_pokemon_id'];
-        $member = pokelar_admin_fetch_single_pokemon($pdo, $pokemonId);
+        $member = pokelar_admin_fetch_single_pokemon($pdo, $pokemonId,[],$scope);
+        if($scope!==null&&!$member)return ['campaignConfig'=>$campaignConfig,'moduleDefinitions'=>$modDefs,'moduleResponses'=>$moduleResponses,'dexTarget'=>null];
         if ($member) {
             $fields = array_flip([
                 'name', 'nickname', 'species', 'speciesId', 'formName', 'dexNumber', 'types', 'rank', 'nature', 'level',
@@ -363,7 +408,7 @@ function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, 
     }
 
     if ($dexTarget && !$includeSecrets) {
-        if (pokelar_equipped_module_level($pdo, $trainerId, 'MED') > 0) {
+        if (pokelar_equipped_module_level($pdo, $trainerId, 'MED',$scope) > 0) {
             $currentHp = $dexTarget['pokemon']['hpCurrent'] ?? $dexTarget['sheetHp']['current'] ?? null;
             if (is_numeric($currentHp)) $dexTarget['currentHp'] = max(0, (int) $currentHp);
         }
@@ -423,7 +468,21 @@ function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, 
         return $bootstrap;
     }
 
-    // 5. Encyclopedias
+    // 5. Encyclopedias. All catalog models are shared.
+    if($scope!==null){
+        $q=$pdo->prepare('SELECT i.* FROM items i WHERE '.pokelar_item_scope_sql('i','?').' ORDER BY i.name,i.id');
+        $q->execute([$scope]);$itemRows=$q->fetchAll();
+        // Only local model icons with the canonical media ACL; official
+        // image classification is a separate platform catalog gate.
+        $icons=[];
+        foreach($itemRows as &$row){
+            $url=$row['image_url'];
+            if(!is_string($url)){$row['image_url']=null;continue;}
+            if(!array_key_exists($url,$icons))$icons[$url]=pokelar_cam_local_item_media_url($pdo,$scope,$url);
+            $row['image_url']=$icons[$url];
+        }
+        unset($row);
+    }else $itemRows=$pdo->query('SELECT * FROM items ORDER BY name ASC, id ASC')->fetchAll();
     $items = array_map(static fn(array $r): array => [
         'id' => (string) $r['slug'],
         'dbId' => (int) $r['id'],
@@ -445,11 +504,23 @@ function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, 
         'specialProperties' => $r['special_properties'] ?: null,
         'isCustom' => (bool) ($r['is_custom'] ?? 0),
         'isFromCatalog' => true,
-    ], $pdo->query('SELECT * FROM items ORDER BY name ASC, id ASC')->fetchAll());
+    ], $itemRows);
 
     $warehouseSql = $includeSecrets
         ? 'SELECT * FROM warehouse_items ORDER BY sort_order ASC, id ASC'
         : 'SELECT * FROM warehouse_items WHERE COALESCE(is_available, 1) = 1 ORDER BY sort_order ASC, id ASC';
+    // Stock is administrative metadata in the campaign application. Player
+    // distribution is intentionally closed until the colocated service ACL.
+    $scopedStock=static function(string $table)use($pdo,$scope,$includeSecrets):array{
+        if(!$includeSecrets)return [];
+        if(!in_array($table,['warehouse_items','mensa_items'],true))throw new LogicException('Invalid stock table');
+        $q=$pdo->prepare('SELECT s.* FROM '.$table.' s WHERE s.campaign_id=? AND (s.item_id IS NULL OR EXISTS(
+            SELECT 1 FROM items i WHERE i.id=s.item_id AND '.pokelar_item_scope_sql('i','?').')) ORDER BY s.sort_order,s.id');
+        $q->execute([$scope,$scope]);$rows=$q->fetchAll();
+        foreach($rows as &$row)$row['image_url']=null;
+        unset($row);
+        return $rows;
+    };
     $warehouse = array_map(static fn(array $r): array => [
         'id' => (string) $r['slug'],
         'dbId' => (int) $r['id'],
@@ -457,17 +528,17 @@ function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, 
         'name' => (string) $r['item_name'],
         'category' => (string) ($r['category'] ?? 'Attrezzatura di reparto'),
         'reparto' => (string) ($r['category'] ?? 'Attrezzatura di reparto'),
-        'scortaIniziale' => (int) $r['stock_qty'],
+        'scortaIniziale' => $scope!==null&&$r['stock_qty']===null?null:(int) $r['stock_qty'],
         'impiego' => (string) ($r['impiego'] ?? ''),
         'description' => (string) ($r['description'] ?? ''),
         'effect' => (string) ($r['effect'] ?? ''),
         'imageUrl' => $r['image_url'] ?: null,
-        'cost' => $r['price'] ?: ('Scorta: ' . (int) $r['stock_qty']),
+        'cost' => $r['price'] ?: ($scope!==null&&$r['stock_qty']===null?null:('Scorta: ' . (int) $r['stock_qty'])),
         'isAvailable' => (bool) ($r['is_available'] ?? 1),
         'maxLimitPerTrainer' => $r['max_limit_per_trainer'] !== null ? (int) $r['max_limit_per_trainer'] : null,
         'notes' => $r['notes'] ?: null,
         'isFromCatalog' => true,
-    ], $pdo->query($warehouseSql)->fetchAll());
+    ], $scope===null?$pdo->query($warehouseSql)->fetchAll():$scopedStock('warehouse_items'));
 
     $mensaSql = $includeSecrets
         ? 'SELECT * FROM mensa_items ORDER BY sort_order ASC, id ASC'
@@ -487,7 +558,7 @@ function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, 
         'dailyLimit' => $r['daily_limit'] !== null ? (int) $r['daily_limit'] : null,
         'notes' => $r['notes'] ?: null,
         'isFromCatalog' => true,
-    ], $pdo->query($mensaSql)->fetchAll());
+    ], $scope===null?$pdo->query($mensaSql)->fetchAll():$scopedStock('mensa_items'));
 
     $moves = array_map(static fn(array $r): array => [
         'id' => (string) $r['slug'],
@@ -835,7 +906,7 @@ function pokelar_upsert_module_responses(PDO $pdo, array $modulesMap, ?string $e
     return $saved;
 }
 
-function pokelar_upsert_dex_target(PDO $pdo, array $dex, ?string $email): void
+function pokelar_upsert_dex_target(PDO $pdo, array $dex, ?string $email,?string $scope=null): void
 {
     $speciesId = pokelar_resolve_species_id(
         $pdo,
@@ -844,8 +915,9 @@ function pokelar_upsert_dex_target(PDO $pdo, array $dex, ?string $email): void
     );
     $pokemonId = (int) ($dex['pokemonId'] ?? 0) ?: null;
     if ($pokemonId !== null) {
-        $member = pokelar_admin_fetch_single_pokemon($pdo, $pokemonId);
+        $member = pokelar_admin_fetch_single_pokemon($pdo, $pokemonId,[],$scope);
         if (!$member) {
+            if($scope!==null)throw new DomainException('Pokémon individuale non disponibile.',404);
             pokelar_json(400, ['ok' => false, 'error' => 'Pokémon individuale non trovato.']);
         }
         $speciesId = $member['speciesId'];
@@ -854,9 +926,20 @@ function pokelar_upsert_dex_target(PDO $pdo, array $dex, ?string $email): void
             'variant' => $member['formName'], 'rank' => $member['rank'], 'nature' => $member['nature'],
         ];
     }
+    $id='active';$local=$scope!==null;
+    if($local){
+        if(!$pdo->inTransaction())throw new LogicException('Scoped DEX requires transaction');
+        $q=$pdo->prepare('SELECT id FROM master_dex_target WHERE campaign_id=? FOR UPDATE');$q->execute([$scope]);$ids=$q->fetchAll(PDO::FETCH_COLUMN);
+        if(count($ids)>1)throw new DomainException('Bersagli duplicati da verificare.',409);
+        // Existing legacy singleton retains its ID. New rows use the campaign
+        // ID as a distinct key, compatible with both additive and final schema.
+        $id=$ids[0]??$scope;
+        $q=$pdo->prepare('SELECT campaign_id FROM master_dex_target WHERE id=? FOR UPDATE');$q->execute([$id]);
+        foreach($q->fetchAll(PDO::FETCH_COLUMN) as $owner)if($owner!==$scope)throw new DomainException('Chiave DEX non disponibile.',409);
+    }
     $stmt = $pdo->prepare(
-        "INSERT INTO master_dex_target (id, species_id, trainer_pokemon_id, pokemon_name, dex_number, variant, context_notes, rank_nature, rank_label, nature_label, dex_level, level_status, sheet_stats_json, sheet_hp_json, sheet_skills_json, sheet_moves_json, updated_by_email)
-         VALUES ('active', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        "INSERT INTO master_dex_target (id, species_id, trainer_pokemon_id, pokemon_name, dex_number, variant, context_notes, rank_nature, rank_label, nature_label, dex_level, level_status, sheet_stats_json, sheet_hp_json, sheet_skills_json, sheet_moves_json, updated_by_email".($local?',campaign_id':'').")
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?".($local?',?':'').")
          ON DUPLICATE KEY UPDATE
            species_id = VALUES(species_id),
            trainer_pokemon_id = VALUES(trainer_pokemon_id),
@@ -876,7 +959,7 @@ function pokelar_upsert_dex_target(PDO $pdo, array $dex, ?string $email): void
            updated_by_email = VALUES(updated_by_email)"
     );
     $stmt->execute([
-        $speciesId, $pokemonId,
+        $id,$speciesId, $pokemonId,
         (string) ($dex['pokemonName'] ?? 'Scyther'),
         (string) ($dex['dexNumber'] ?? '#123'),
         isset($dex['variant']) ? (string) $dex['variant'] : null,
@@ -890,25 +973,25 @@ function pokelar_upsert_dex_target(PDO $pdo, array $dex, ?string $email): void
         pokelar_json_encode_nullable($dex['sheetHp'] ?? null),
         pokelar_json_encode_nullable($dex['sheetSkills'] ?? null),
         pokelar_json_encode_nullable($dex['sheetMoves'] ?? null),
-        $email,
+        $email,...($local?[$scope]:[]),
     ]);
 }
 
-function pokelar_lock_trainer_inventory(PDO $pdo, int $trainerId): void
+function pokelar_lock_trainer_inventory(PDO $pdo, int $trainerId,?string $scope=null): void
 {
-    $lock = $pdo->prepare('SELECT id FROM trainers WHERE id = ? FOR UPDATE');
-    $lock->execute([$trainerId]);
+    $lock = $pdo->prepare('SELECT id FROM trainers WHERE id = ?'.($scope!==null?' AND campaign_id=?':'').' FOR UPDATE');
+    $lock->execute([$trainerId,...($scope!==null?[$scope]:[])]);
     if (!$lock->fetchColumn()) {
         throw new RuntimeException('Allenatore non disponibile.');
     }
 }
 
-function pokelar_inventory_assignments(PDO $pdo, int $trainerId): array
+function pokelar_inventory_assignments(PDO $pdo, int $trainerId,?string $scope=null): array
 {
     $query = $pdo->prepare('SELECT p.id,p.name,p.held_inventory_id FROM trainer_pokemon p
         JOIN trainer_inventory i ON i.id=p.held_inventory_id AND i.trainer_id=p.trainer_id
-        WHERE p.trainer_id=? ORDER BY p.is_reserve,p.slot_number,p.id');
-    $query->execute([$trainerId]);
+        WHERE p.trainer_id=?'.($scope!==null?' AND p.campaign_id=?':'').' ORDER BY p.is_reserve,p.slot_number,p.id');
+    $query->execute([$trainerId,...($scope!==null?[$scope]:[])]);
     $assigned = [];
     foreach ($query as $row) {
         $assigned[(int)$row['held_inventory_id']][] = ['pokemonId'=>(int)$row['id'],'name'=>$row['name']];
@@ -916,17 +999,22 @@ function pokelar_inventory_assignments(PDO $pdo, int $trainerId): array
     return $assigned;
 }
 
-function pokelar_inventory_reserved(PDO $pdo, int $inventoryId, int $exceptPokemon = 0): int
+function pokelar_inventory_reserved(PDO $pdo, int $inventoryId, int $exceptPokemon = 0,?string $scope=null): int
 {
     $query = $pdo->prepare('SELECT COUNT(*) FROM trainer_pokemon p JOIN trainer_inventory i
-        ON i.id=p.held_inventory_id AND i.trainer_id=p.trainer_id WHERE i.id=? AND p.id<>?');
-    $query->execute([$inventoryId,$exceptPokemon]);
-    return (int)$query->fetchColumn();
+        ON i.id=p.held_inventory_id AND i.trainer_id=p.trainer_id WHERE i.id=? AND p.id<>?' .
+        ($scope!==null?' AND p.campaign_id=? AND EXISTS(SELECT 1 FROM trainers t WHERE t.id=i.trainer_id AND t.campaign_id=p.campaign_id)':''));
+    $query->execute([$inventoryId,$exceptPokemon,...($scope!==null?[$scope]:[])]);
+    $reserved=(int)$query->fetchColumn();
+    if($scope!==null&&pokelar_table_exists($pdo,'entity_operations')){
+        $q=$pdo->prepare("SELECT COALESCE(SUM(o.reserved_quantity),0) FROM entity_operations o JOIN trainer_inventory i ON i.id=o.inventory_id AND i.trainer_id=o.trainer_id WHERE o.campaign_id=? AND o.inventory_id=? AND o.status='pending'");$q->execute([$scope,$inventoryId]);$reserved+=(int)$q->fetchColumn();
+    }
+    return $reserved;
 }
 
-function pokelar_inventory_require_free(PDO $pdo, array $item, int $quantity = 1): void
+function pokelar_inventory_require_free(PDO $pdo, array $item, int $quantity = 1,?string $scope=null): void
 {
-    if ((int)$item['quantity'] - pokelar_inventory_reserved($pdo,(int)$item['id']) < $quantity) {
+    if ((int)$item['quantity'] - pokelar_inventory_reserved($pdo,(int)$item['id'],0,$scope) < $quantity) {
         throw new DomainException('Quantità libera insufficiente: gli esemplari assegnati ai Pokémon restano equipaggiati.',409);
     }
 }
@@ -953,12 +1041,13 @@ function pokelar_held_catalog_kind(array $item, array $megaDevices): ?string
     return null;
 }
 
-function pokelar_held_inventory_catalog(PDO $pdo, int $trainerId, int $inventoryId): ?array
+function pokelar_held_inventory_catalog(PDO $pdo, int $trainerId, int $inventoryId,?string $scope=null): ?array
 {
     $held = pokelar_col_exists($pdo,'items','effect_definitions_json') ? 'i.effect_definitions_json' : 'NULL';
     $query = $pdo->prepare("SELECT i.id,i.name,i.slug,i.category, $held AS effect_definitions_json,ti.quantity
-        FROM trainer_inventory ti".pokelar_item_catalog_join().' WHERE ti.trainer_id=? AND ti.id=? FOR UPDATE');
-    $query->execute([$trainerId,$inventoryId]);
+        FROM trainer_inventory ti".pokelar_item_catalog_join($scope!==null).' WHERE ti.trainer_id=? AND ti.id=?'.
+        ($scope!==null?' AND EXISTS(SELECT 1 FROM trainers t WHERE t.id=ti.trainer_id AND t.campaign_id=?)':'').' FOR UPDATE');
+    $query->execute([$trainerId,$inventoryId,...($scope!==null?[$scope]:[])]);
     $row = $query->fetch();
     return !empty($row['id']) ? $row : null;
 }
@@ -968,8 +1057,9 @@ function pokelar_held_change_block(PDO $pdo,array $pokemon): ?string
     if (!pokelar_table_exists($pdo,'battle_encounters')) return null;
     $states = $pdo->prepare("SELECT b.state_json FROM battle_encounters b
         LEFT JOIN battle_memberships m ON b.id=m.battle_id AND m.trainer_id=?
-        WHERE b.status IN ('active','paused') AND (? IS NULL OR m.trainer_id IS NOT NULL)");
-    $states->execute([$pokemon['trainer_id'],$pokemon['trainer_id']]);
+        WHERE b.status IN ('active','paused') AND (? IS NULL OR m.trainer_id IS NOT NULL)".
+        (isset($pokemon['campaign_id'])?' AND b.campaign_id=?':''));
+    $states->execute([$pokemon['trainer_id'],$pokemon['trainer_id'],...(isset($pokemon['campaign_id'])?[$pokemon['campaign_id']]:[])]);
     foreach ($states as $state) {
         foreach (pokelar_json_decode_array($state['state_json'])['participants'] ?? [] as $member) {
             if ((int)($member['pokemonId'] ?? 0)===(int)$pokemon['id']) return 'Rimuovi il Pokémon dall’incontro o attendi la fine della lotta.';
@@ -979,20 +1069,21 @@ function pokelar_held_change_block(PDO $pdo,array $pokemon): ?string
 }
 
 // Serialize equipment changes with the owner's stock mutations.
-function pokelar_set_held_inventory(PDO $pdo, int $trainerId, int $pokemonId, ?int $inventoryId): void
+function pokelar_set_held_inventory(PDO $pdo, int $trainerId, int $pokemonId, ?int $inventoryId,?string $scope=null): void
 {
-    pokelar_lock_trainer_inventory($pdo,$trainerId);
-    $query = $pdo->prepare('SELECT * FROM trainer_pokemon WHERE id=? AND trainer_id=? FOR UPDATE');
-    $query->execute([$pokemonId,$trainerId]);
+    pokelar_lock_trainer_inventory($pdo,$trainerId,$scope);
+    $where=$scope!==null?' AND campaign_id=?':'';$args=$scope!==null?[$scope]:[];
+    $query = $pdo->prepare('SELECT * FROM trainer_pokemon WHERE id=? AND trainer_id=?'.$where.' FOR UPDATE');
+    $query->execute([$pokemonId,$trainerId,...$args]);
     $pokemon = $query->fetch();
     if (!$pokemon) throw new DomainException('Pokémon non disponibile per questo Allenatore.',404);
     $catalog = null;
     if ($inventoryId !== null) {
-        $catalog = pokelar_held_inventory_catalog($pdo,$trainerId,$inventoryId);
-        if (!$catalog || !in_array(pokelar_held_catalog_kind($catalog,pokelar_mega_device_ids($pdo)),['held','megaStone'],true)) {
+        $catalog = pokelar_held_inventory_catalog($pdo,$trainerId,$inventoryId,$scope);
+        if (!$catalog || !in_array(pokelar_held_catalog_kind($catalog,pokelar_mega_device_ids($pdo,$scope)),['held','megaStone'],true)) {
             throw new DomainException('Scegli uno strumento tenuto compatibile dalla Borsa.',400);
         }
-        if ((int)$catalog['quantity'] <= pokelar_inventory_reserved($pdo,$inventoryId,$pokemonId)) {
+        if ((int)$catalog['quantity'] <= pokelar_inventory_reserved($pdo,$inventoryId,$pokemonId,$scope)) {
             throw new DomainException('Non ci sono esemplari liberi di questo strumento.',409);
         }
     }
@@ -1000,35 +1091,36 @@ function pokelar_set_held_inventory(PDO $pdo, int $trainerId, int $pokemonId, ?i
         ($catalog['id'] ?? null) == $pokemon['held_item_id'] && ($catalog['name'] ?? null) === $pokemon['held_item_name']) return;
     if ($reason = pokelar_held_change_block($pdo,$pokemon)) throw new DomainException($reason,409);
     if ($inventoryId !== null) {
-        $pdo->prepare('UPDATE trainer_inventory SET item_id=? WHERE id=? AND item_id IS NULL')->execute([$catalog['id'],$inventoryId]);
+        $pdo->prepare('UPDATE trainer_inventory SET item_id=? WHERE id=? AND trainer_id=? AND item_id IS NULL')->execute([$catalog['id'],$inventoryId,$trainerId]);
     }
-    $pdo->prepare('UPDATE trainer_pokemon SET held_item_id=?,held_item_name=?,held_inventory_id=? WHERE id=?')
-        ->execute([$catalog['id'] ?? null,$catalog['name'] ?? null,$inventoryId,$pokemonId]);
+    $pdo->prepare('UPDATE trainer_pokemon SET held_item_id=?,held_item_name=?,held_inventory_id=? WHERE id=? AND trainer_id=?'.$where)
+        ->execute([$catalog['id'] ?? null,$catalog['name'] ?? null,$inventoryId,$pokemonId,$trainerId,...$args]);
 }
 
-function pokelar_held_equipment(PDO $pdo, array $pokemon): ?array
+function pokelar_held_equipment(PDO $pdo, array $pokemon,?string $scope=null): ?array
 {
     if (empty($pokemon['heldItemId']) && empty($pokemon['heldItemName'])) return null;
     $held = pokelar_col_exists($pdo,'items','effect_definitions_json') ? 'effect_definitions_json' : 'NULL';
     $use = pokelar_col_exists($pdo,'items','use_profile_json') ? 'use_profile_json' : 'NULL';
     $query = $pdo->prepare("SELECT id,name,slug,category,description,effect,image_url,is_consumable,
-        $held AS effect_definitions_json,$use AS use_profile_json FROM items
-        WHERE id=? OR (? IS NULL AND name=?) ORDER BY id LIMIT 2");
+        $held AS effect_definitions_json,$use AS use_profile_json FROM items i
+        WHERE (id=? OR (? IS NULL AND name=?))".($scope!==null?' AND '.pokelar_item_scope_sql('i','?'):'').' ORDER BY id LIMIT 2');
     $id = $pokemon['heldItemId'] ?? null;
-    $query->execute([$id,$id,$pokemon['heldItemName'] ?? '']);
+    $query->execute([$id,$id,$pokemon['heldItemName'] ?? '',...($scope!==null?[$scope]:[])]);
     $rows = $query->fetchAll();
     $item = count($rows)===1 ? $rows[0] : null;
+    if($scope!==null&&$id!==null&&!$item)return null;
     $inventoryId = $pokemon['heldInventoryId'] ?? null;
     $linked = false;
     if ($inventoryId !== null) {
-        $link = $pdo->prepare('SELECT quantity FROM trainer_inventory ti'.pokelar_item_catalog_join().'
+        $link = $pdo->prepare('SELECT quantity FROM trainer_inventory ti'.pokelar_item_catalog_join($scope!==null).'
             WHERE ti.id=? AND ti.trainer_id=? AND i.id=?');
         $link->execute([$inventoryId,$pokemon['inventoryOwner'] ?? $pokemon['trainerId'] ?? null,$item['id'] ?? null]);
-        $linked = (int)$link->fetchColumn() >= max(1,pokelar_inventory_reserved($pdo,(int)$inventoryId));
+        $linked = (int)$link->fetchColumn() >= max(1,pokelar_inventory_reserved($pdo,(int)$inventoryId,0,$scope));
     }
-    return ['name'=>$item['name'] ?? $pokemon['heldItemName'] ?? 'Strumento tenuto','imageUrl'=>$item['image_url'] ?? null,
+    return ['name'=>$item['name'] ?? $pokemon['heldItemName'] ?? 'Strumento tenuto','imageUrl'=>$scope!==null?null:($item['image_url'] ?? null),
         'description'=>$item['description'] ?? null,'effectText'=>$item['effect'] ?? null,
-        'kind'=>$item ? pokelar_held_catalog_kind($item,pokelar_mega_device_ids($pdo)) : null,
+        'kind'=>$item ? pokelar_held_catalog_kind($item,pokelar_mega_device_ids($pdo,$scope)) : null,
         'status'=>$inventoryId === null ? 'direct' : ($linked ? 'linked' : 'unverified'),
         'heldEffects'=>pokelar_item_held_profile($item['effect_definitions_json'] ?? null)['effects'] ?? [],
         'useProfile'=>$item ? pokelar_item_use_profile($item) : null,
@@ -1037,8 +1129,14 @@ function pokelar_held_equipment(PDO $pdo, array $pokemon): ?array
     ];
 }
 
-function pokelar_append_inventory(PDO $pdo, int $trainerId, array $item, int $quantity, string $section, ?array $units = null): void
+function pokelar_append_inventory(PDO $pdo, int $trainerId, array $item, int $quantity, string $section, ?array $units = null,?string $scope=null): void
 {
+    if($scope!==null){
+        if(!$pdo->inTransaction())throw new LogicException('Scoped inventory append requires context lock');
+        pokelar_lock_trainer_inventory($pdo,$trainerId,$scope);
+        if(isset($item['item_id'])&&!pokelar_cam_item_access($pdo,['campaignId'=>$scope],$item['item_id']))throw new DomainException('Strumento non disponibile.',404);
+    }
+    // trainer_inventory inherits scope through the locked trainer FK.
     $slot = $pdo->prepare('SELECT COALESCE(MAX(slot_index), 0) + 1 FROM trainer_inventory WHERE trainer_id = ? AND section = ?');
     $slot->execute([$trainerId, $section]);
     $pdo->prepare(
@@ -1051,13 +1149,54 @@ function pokelar_append_inventory(PDO $pdo, int $trainerId, array $item, int $qu
     ]);
 }
 
-function pokelar_sync_trainer_inventory(PDO $pdo, int $trainerId, array $borsaItems): void
+// This is an optimistic-concurrency token, not an authorization credential.
+// Derive it from exactly the projection delivered with the bundle, with stable order.
+function pokelar_inventory_snapshot_token(int $trainerId, array $inventory): string
 {
-    pokelar_lock_trainer_inventory($pdo, $trainerId);
+    return hash('sha256', json_encode([$trainerId, $inventory], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION));
+}
+
+function pokelar_require_inventory_snapshot(int $trainerId, array $inventory, mixed $expected): void
+{
+    if (!is_string($expected) || !preg_match('/^[a-f0-9]{64}$/D', $expected) ||
+        !hash_equals(pokelar_inventory_snapshot_token($trainerId, $inventory), $expected)) {
+        throw new DomainException('La Borsa è cambiata. Aggiornala prima di ripetere la modifica.', 409);
+    }
+}
+
+function pokelar_sync_trainer_inventory(PDO $pdo, int $trainerId, array $borsaItems,?string $scope=null): void
+{
+    pokelar_lock_trainer_inventory($pdo, $trainerId,$scope);
     $existing = $pdo->prepare('SELECT id, item_id, item_name, section, slot_index FROM trainer_inventory WHERE trainer_id = ?');
     $existing->execute([$trainerId]);
     $rows = $existing->fetchAll();
     $byId = array_column($rows, null, 'id');
+    if($scope!==null){
+        // Scoped synchronization currently permits layout only. Never rebuild
+        // physical stock from a client projection, nor resolve IDs by name.
+        if(!array_is_list($borsaItems)||count($borsaItems)!==count($rows))throw new DomainException('Per modificare le quantità usa le operazioni della Borsa.',409);
+        $seen=[];$slots=[];$current=array_column(pokelar_fetch_trainer_inventory($pdo,$trainerId,$scope),null,'dbId');
+        foreach($borsaItems as $bi){
+            if(!is_array($bi)||!is_int($bi['dbId']??null)||!is_int($bi['slotIndex']??null)||$bi['slotIndex']<1||$bi['slotIndex']>2147483647)
+                throw new DomainException('Posizione della Borsa non valida.',409);
+            $id=$bi['dbId'];$old=$current[$id]??null;
+            if(!$old||isset($seen[$id])||($bi['section']??null)!==$old['section'])throw new DomainException('Riga o sezione della Borsa non valida.',409);
+            foreach($old as $key=>$value){
+                if(in_array($key,['slotIndex','cellLocation'],true))continue;
+                if(array_key_exists($key,$bi)&&$bi[$key]!==$value)throw new DomainException('Il riordino non modifica strumenti, dosi o quantità.',409);
+            }
+            $key=$old['section'].':'.$bi['slotIndex'];
+            if(isset($slots[$key]))throw new DomainException('Posizione della Borsa duplicata.',409);
+            $slots[$key]=true;$seen[$id]=$bi['slotIndex'];
+        }
+        foreach($rows as $row)pokelar_cam_inventory_guard($pdo,$trainerId,(int)$row['id'],$scope);
+        // Same temporary-slot strategy as the legacy writer; only layout
+        // columns are touched. The root and owner are already locked.
+        $move=$pdo->prepare('UPDATE trainer_inventory SET slot_index=? WHERE id=? AND trainer_id=?');
+        foreach($rows as $i=>$row)$move->execute([-($i+1),$row['id'],$trainerId]);
+        foreach($seen as $id=>$slot)$move->execute([$slot,$id,$trainerId]);
+        return;
+    }
     $bySlot = [];
     foreach ($rows as $row) {
         $bySlot[$row['section'] . ':' . $row['slot_index']] = $row;
@@ -1136,35 +1275,41 @@ function pokelar_sync_trainer_inventory(PDO $pdo, int $trainerId, array $borsaIt
     $pdo->prepare('DELETE FROM trainer_inventory WHERE trainer_id = ? AND slot_index < 0')->execute([$trainerId]);
 }
 
-function pokelar_sync_trainer_vitals(PDO $pdo, int $trainerId, array $ts): void
+function pokelar_sync_trainer_vitals(PDO $pdo, int $trainerId, array $ts,?string $scope=null): void
 {
-    $q = $pdo->prepare('SELECT * FROM trainers WHERE id=?');
-    $q->execute([$trainerId]);
+    $where=$scope!==null?' AND campaign_id=?':'';$args=$scope!==null?[$scope]:[];
+    $q = $pdo->prepare('SELECT * FROM trainers WHERE id=?'.$where.($scope!==null?' FOR UPDATE':''));
+    $q->execute([$trainerId,...$args]);
     $row = $q->fetch();
     if (!$row) return;
     $traits = pokelar_trainer_traits(pokelar_campaign_project($pdo,$row,false), []);
-    $derived = pokelar_derived($traits['attributes'], [], $row['rank_label'], 4, pokelar_defense_mode($pdo));
-    $pdo->prepare('UPDATE trainers SET hp_current=COALESCE(?,hp_current),will_current=COALESCE(?,will_current) WHERE id=?')->execute([
+    $derived = pokelar_derived($traits['attributes'], [], $row['rank_label'], 4, pokelar_defense_mode($pdo,$scope));
+    $pdo->prepare('UPDATE trainers SET hp_current=COALESCE(?,hp_current),will_current=COALESCE(?,will_current) WHERE id=?'.$where)->execute([
         isset($ts['hpCurrent']) ? max(0,min($derived['maxHp'],(int) $ts['hpCurrent'])) : null,
         isset($ts['willCurrent']) ? max(0,min($derived['maxWill'],(int) $ts['willCurrent'])) : null,
-        $trainerId,
+        $trainerId,...$args,
     ]);
 }
 
-function pokelar_fetch_trainer_inventory(PDO $pdo, int $trainerId): array
+function pokelar_fetch_trainer_inventory(PDO $pdo, int $trainerId,?string $scope=null): array
 {
     $profile = pokelar_col_exists($pdo,'items','use_profile_json') ? 'i.use_profile_json' : 'NULL';
     $held = pokelar_col_exists($pdo,'items','effect_definitions_json') ? 'i.effect_definitions_json' : 'NULL';
-    $assigned = pokelar_inventory_assignments($pdo,$trainerId);
-    $devices = pokelar_mega_device_ids($pdo);
+    $assigned = pokelar_inventory_assignments($pdo,$trainerId,$scope);
+    $devices = pokelar_mega_device_ids($pdo,$scope);
     $invStmt = $pdo->prepare(
-        "SELECT ti.*, i.id AS catalog_id,i.slug AS catalog_slug,i.name AS catalog_name,
+        "SELECT ti.*, i.id AS catalog_id,i.slug AS catalog_slug,i.name AS catalog_name,i.image_url AS catalog_image_url,
          $held AS effect_definitions_json,$profile AS use_profile_json, i.is_consumable,i.category AS catalog_category,i.effect AS catalog_effect, COALESCE(i.default_max_uses,i.healing_units) AS catalog_uses,
-         COALESCE(i.is_stackable, 1) AS is_stackable FROM trainer_inventory ti".pokelar_item_catalog_join().'
-         WHERE ti.trainer_id = ? ORDER BY ti.section ASC, ti.slot_index ASC'
+         COALESCE(i.is_stackable, 1) AS is_stackable FROM trainer_inventory ti".pokelar_item_catalog_join($scope!==null).'
+         WHERE ti.trainer_id = ?'.($scope!==null?' AND EXISTS(SELECT 1 FROM trainers t WHERE t.id=ti.trainer_id AND t.campaign_id=?)':'').' ORDER BY ti.section ASC, ti.slot_index ASC, ti.id ASC'
     );
-    $invStmt->execute([$trainerId]);
-    return array_map(static function (array $r) use ($profile,$assigned,$devices): array {
+    $invStmt->execute([$trainerId,...($scope!==null?[$scope]:[])]);
+    return array_map(static function (array $r) use ($pdo,$profile,$assigned,$devices,$scope): array {
+        // Preserve the row and its quantities without exposing a foreign catalog
+        // snapshot. Mutations of inconsistent rows are blocked by the caller.
+        if($scope!==null&&$r['item_id']!==null&&$r['catalog_id']===null){
+            $r['item_id']=null;$r['item_name']='Strumento da verificare';$r['category']=null;$r['description']=null;
+        }
         $kind = $r['catalog_id'] ? pokelar_held_catalog_kind(['id'=>$r['catalog_id'],'slug'=>$r['catalog_slug'],
             'name'=>$r['catalog_name'],'category'=>$r['catalog_category'],'effect_definitions_json'=>$r['effect_definitions_json']],$devices) : null;
         $equipped = $assigned[$r['id']] ?? [];
@@ -1190,8 +1335,8 @@ function pokelar_fetch_trainer_inventory(PDO $pdo, int $trainerId): array
             'maxUses' => $r['max_uses'] !== null ? (int) $r['max_uses'] : null,
             'usedCount' => (int) $r['used_count'],
             'units' => pokelar_json_decode_array($r['units_json'], []),
-            'imageUrl' => $r['image_url'] ?: null,
-            'isFromItemCatalog' => true,
+            'imageUrl' => $scope!==null?($r['catalog_id']!==null?pokelar_cam_local_item_media_url($pdo,$scope,$r['catalog_image_url']):null):($r['image_url'] ?: null),
+            'isFromItemCatalog' => $scope===null||$r['catalog_id']!==null,
         ];
     }, $invStmt->fetchAll());
 }
@@ -1231,10 +1376,41 @@ function pokelar_fetch_pokemon_abilities(PDOStatement $query, int $pokemonId): a
     ], $query->fetchAll());
 }
 
-function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMasterNotes = false, bool $includeMegaSummary = true): ?array
+// Canonical client identifiers of active, locally owned Porygon evolutions.
+// Never trust nickname, client species or another campaign's Pokemon ID.
+function pokelar_porygon_allowed(PDO $pdo,int $tid,string $scope):array{
+    $q=$pdo->prepare('SELECT p.id,p.dex_number,p.species_name,s.dex_number AS catalog_dex,s.name AS catalog_name
+        FROM trainer_pokemon p LEFT JOIN pokemon_species s ON s.id=p.species_id
+        WHERE p.trainer_id=? AND p.campaign_id=? AND p.is_reserve=0 ORDER BY p.id');
+    $q->execute([$tid,$scope]);$ids=[];
+    foreach($q->fetchAll() as $r){
+        $dex=ltrim(preg_replace('/[^0-9]/','',(string)($r['catalog_dex']??$r['dex_number']??'')),'0');
+        $species=preg_replace('/[^a-z0-9]/','',strtolower((string)($r['catalog_name']??$r['species_name']??'')));
+        if(in_array($dex,['137','233','474'],true)||(!$dex&&in_array($species,['porygon','porygon2','porygonz'],true)))$ids[]='db-pkmn-'.$r['id'];
+    }
+    return $ids;
+}
+function pokelar_porygon_write(PDO $pdo,int $tid,mixed $ids,?string $scope=null):void{
+    if($scope!==null){
+        if(!is_array($ids)||!array_is_list($ids)||count($ids)>6||array_filter($ids,static fn($id)=>!is_string($id)||!preg_match('/^db-pkmn-[1-9][0-9]*$/D',$id))||count(array_unique($ids))!==count($ids))
+            throw new DomainException('Elenco Porygon non valido.',400);
+        if(array_diff($ids,pokelar_porygon_allowed($pdo,$tid,$scope)))throw new DomainException('Porygon non disponibile nella squadra attiva.',404);
+    }
+    if(!is_array($ids))return;
+    $pdo->prepare('UPDATE trainers SET porygon_state_json=? WHERE id=?'.($scope!==null?' AND campaign_id=?':''))->execute([pokelar_json_encode_nullable($ids),$tid,...($scope!==null?[$scope]:[])]);
+}
+function pokelar_porygon_prune(PDO $pdo,int $tid,string $scope):void{
+    $q=$pdo->prepare('SELECT porygon_state_json FROM trainers WHERE id=? AND campaign_id=? FOR UPDATE');$q->execute([$tid,$scope]);
+    $saved=pokelar_json_decode_array($q->fetchColumn()?:null);
+    if(!$saved)return;
+    $allowed=pokelar_porygon_allowed($pdo,$tid,$scope);
+    $ids=array_values(array_unique(array_filter($saved,static fn($id)=>is_string($id)&&in_array($id,$allowed,true))));
+    if($ids!==$saved)pokelar_porygon_write($pdo,$tid,$ids,$scope);
+}
+function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMasterNotes = false, bool $includeMegaSummary = true,?string $scope=null): ?array
 {
-    $tStmt = $pdo->prepare('SELECT * FROM trainers WHERE id = ? LIMIT 1');
-    $tStmt->execute([$trainerId]);
+    $tStmt = $pdo->prepare('SELECT * FROM trainers WHERE id = ?'.($scope!==null?' AND campaign_id=?':'').' LIMIT 1');
+    $tStmt->execute([$trainerId,...($scope!==null?[$scope]:[])]);
     $t = $tStmt->fetch();
     if (!$t) {
         return null;
@@ -1257,19 +1433,20 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMas
         ];
     }
 
-    $defenseMode = pokelar_defense_mode($pdo);
+    $defenseMode = pokelar_defense_mode($pdo,$scope);
     $t=pokelar_campaign_project($pdo,$t,false);
     $campaignHour = null;
     foreach ($t['_campaignEffects'] ?? [] as $effect) {
         if ($effect['expires'] === null) continue;
         // Use the campaign clock from the same refresh as the effect list.
-        $hour = $pdo->query("SELECT campaign_hour FROM campaign_config WHERE id='master'")->fetchColumn();
+        $q=$pdo->prepare('SELECT campaign_hour FROM campaign_config WHERE id=?');$q->execute([$scope??'master']);$hour=$q->fetchColumn();
         $campaignHour = is_numeric($hour) ? (int) $hour : null;
         break;
     }
     $trainerTraits = pokelar_trainer_traits($t,$skillsObj);
     $trainerDerived = pokelar_derived($trainerTraits['attributes'],$trainerTraits['skills'],$t['rank_label'],4,$defenseMode);
     $trainerDerived['physicalClash'] = null;
+    $porygonAllowed=$scope!==null?pokelar_porygon_allowed($pdo,$trainerId,$scope):[];
     $trainerStatus = [
         'id' => (int) $t['id'],
         'trnrCode' => (string) $t['trnr_code'],
@@ -1279,7 +1456,7 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMas
         'rank' => $t['rank_label'] ?: null,
         'nature' => $t['nature'] ?: null,
         'concept' => $t['concept'] ?: null,
-        'imageUrl' => $t['image_url'] ?: null,
+        'imageUrl' => $scope!==null?pokelar_cam_personal_media_url($pdo,$scope,$trainerId,$includeMasterNotes,$t['image_url'],'trainer_avatar'):($t['image_url'] ?: null),
         'hpCurrent' => min((int) $t['hp_current'], $trainerDerived['maxHp']),
         'hpMax' => $trainerDerived['maxHp'],
         'willCurrent' => min((int) $t['will_current'], $trainerDerived['maxWill']),
@@ -1288,6 +1465,7 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMas
         'campaignEffects'=>$t['_campaignEffects'] ?? [],
         'campaignHour'=>$campaignHour,
         'baseStats'=>$t['_baseStats'] ?? null,'baseSocialStats'=>$t['_baseSocial'] ?? null,
+        'batteryPercent'=>($t['trainer_type']??null)==='PG'&&isset($t['battery_percent'])?(int)$t['battery_percent']:null,
         'hungerPercent'=>isset($t['hunger_percent']) ? (int)$t['hunger_percent'] : null,
         'pendingProgression' => pokelar_progression_state($t)['pending'],
         'pokedollars' => (int) ($t['pokedollars'] ?? 0),
@@ -1309,8 +1487,8 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMas
         'specializations' => pokelar_json_decode_array($t['specializations_json'] ?? null, []),
         'publicNotes' => $t['public_notes'] ?: null,
         'masterNotes' => $includeMasterNotes ? ($t['notes'] ?: null) : null,
-        'screensaverUrl' => $t['screensaver_url'] ?: null,
-        'porygonInsideIds' => pokelar_json_decode_array($t['porygon_state_json'] ?? null, []),
+        'screensaverUrl' => $scope!==null?pokelar_cam_personal_media_url($pdo,$scope,$trainerId,$includeMasterNotes,$t['screensaver_url'],'screensaver'):($t['screensaver_url'] ?: null),
+        'porygonInsideIds' => $scope!==null?array_values(array_unique(array_filter(pokelar_json_decode_array($t['porygon_state_json']??null,[]),static fn($id)=>is_string($id)&&in_array($id,$porygonAllowed,true)))):pokelar_json_decode_array($t['porygon_state_json'] ?? null, []),
         'isArchived' => (bool) ($t['is_archived'] ?? 0),
         'skills' => $skillsObj,
         'skillList' => $skillList,
@@ -1318,14 +1496,20 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMas
     $trainerStatus = array_filter($trainerStatus, static fn($v) => $v !== null);
 
     // Squadra Pokémon + Box Riserva
-    $pkStmt = $pdo->prepare('SELECT * FROM trainer_pokemon WHERE trainer_id = ? ORDER BY is_reserve ASC, slot_number ASC, id ASC');
-    $pkStmt->execute([$trainerId]);
+    $pkStmt = $pdo->prepare('SELECT * FROM trainer_pokemon WHERE trainer_id = ?'.($scope!==null?' AND campaign_id=?':'').' ORDER BY is_reserve ASC, slot_number ASC, id ASC');
+    $pkStmt->execute([$trainerId,...($scope!==null?[$scope]:[])]);
     $pkRows = $pkStmt->fetchAll();
 
     $mvQ = $pdo->prepare('SELECT * FROM trainer_pokemon_moves WHERE trainer_pokemon_id = ? ORDER BY slot_order ASC, id ASC');
     $abQ = pokelar_prepare_pokemon_abilities($pdo);
     $members = [];
     foreach ($pkRows as $pr) {
+        if($scope!==null){
+            if(($pr['held_item_id']!==null&&!pokelar_cam_item_access($pdo,['campaignId'=>$scope],$pr['held_item_id']))||
+                ($pr['held_inventory_id']!==null&&!pokelar_cam_inventory_exists($pdo,['campaignId'=>$scope],$pr['held_inventory_id'],(string)$trainerId))){
+                $pr['held_item_id']=$pr['held_item_name']=$pr['held_inventory_id']=null;
+            }
+        }
         $mvQ->execute([$pr['id']]);
         $moves = array_map(static fn(array $m): array => [
             'id' => (int) $m['id'],
@@ -1369,7 +1553,7 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMas
             'hpCurrent' => $hpCur,
             'hpMax' => $hpMax,
             'derived' => $derived,
-            'megaSummary'=>$includeMegaSummary ? pokelar_mega_sheet_summary($pdo,$pr,$species,$t) : null,
+            'megaSummary'=>$includeMegaSummary ? pokelar_mega_sheet_summary($pdo,$pr,$species,$t,$scope) : null,
             'campaignEffects'=>$pr['_campaignEffects'] ?? [],
             'baseStats'=>$pr['_baseStats'] ?? null,'baseSocialStats'=>$pr['_baseSocial'] ?? null,
             'pendingProgression' => pokelar_progression_state($pr)['pending'],
@@ -1383,17 +1567,16 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMas
             'happiness' => $pr['happiness'] === null ? null : ($pr['happiness'] === '' ? null : $pr['happiness']),
             'loyalty' => $pr['loyalty'] === null ? null : ($pr['loyalty'] === '' ? null : $pr['loyalty']),
             'hungerPercent' => $pr['hunger_percent'] !== null ? (int) $pr['hunger_percent'] : null,
-            'happinessPercent' => $pr['happiness_percent'] !== null ? (int) $pr['happiness_percent'] : null,
-            ...pokelar_pokeball_fields($pdo,$pr),
+            ...($scope!==null?array_replace(pokelar_pokeball_fields($pdo,$pr),['pokeballImageUrl'=>null]):pokelar_pokeball_fields($pdo,$pr)),
             'heldItemId' => $pr['held_item_id'] !== null ? (int) $pr['held_item_id'] : null,
             'heldItemName' => $pr['held_item_name'] ?: null,
             'heldInventoryId' => $pr['held_inventory_id'] !== null ? (int) $pr['held_inventory_id'] : null,
             'heldEquipment' => pokelar_held_equipment($pdo,['heldItemId'=>$pr['held_item_id'],'heldItemName'=>$pr['held_item_name'],
-                'heldInventoryId'=>$pr['held_inventory_id'],'trainerId'=>$trainerId]),
+                'heldInventoryId'=>$pr['held_inventory_id'],'trainerId'=>$trainerId],$scope),
             'stats' => pokelar_json_decode_array($pr['stats_json'], []),
             'attrLimits' => pokelar_json_decode_array($pr['attr_limits_json'] ?? null, []),
             'socialStats' => pokelar_json_decode_array($pr['social_stats_json'] ?? null, []),
-            'skills' => pokelar_json_decode_array($pr['skills_json'], []),
+            'skills' => pokelar_filter_removed_pokemon_skills(pokelar_json_decode_array($pr['skills_json'], [])),
             'trainingPoints' => (int) $pr['training_points'],
             'progressionVersion' => pokelar_progression_version($pr),
             'disobedience' => pokelar_disobedience($pr['rank_label'], $t['rank_label']),
@@ -1403,18 +1586,20 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMas
             'abilities' => $abilities,
             'evolutionLine' => $pr['evolution_line'] ?: null,
             'learnsetSummary' => $pr['learnset_summary'] ?: null,
-            'spriteUrl' => $pr['sprite_url'] ?: null,
+            'spriteUrl' => $scope!==null?null:($pr['sprite_url'] ?: null),
             'notes' => $pr['notes'] ?: null,
             'masterNotes' => $includeMasterNotes ? ($pr['master_notes'] ?: null) : null,
         ];
     }
 
-    $inventory = pokelar_fetch_trainer_inventory($pdo, $trainerId);
-
-    // Moduli PokéLar
-    $modStmt = $pdo->prepare('SELECT * FROM trainer_modules WHERE trainer_id = ? ORDER BY id ASC');
-    $modStmt->execute([$trainerId]);
-    $moduleConfig = pokelar_trainer_module_config($modStmt->fetchAll());
+    $inventory = pokelar_fetch_trainer_inventory($pdo, $trainerId,$scope);
+    // Moduli PokéLar: the parent trainer is already verified and locked.
+    if($scope!==null)$moduleConfig=pokelar_trainer_module_config(pokelar_module_rows($pdo,$trainerId,$scope));
+    else{
+        $modStmt = $pdo->prepare('SELECT * FROM trainer_modules WHERE trainer_id = ? ORDER BY id ASC');
+        $modStmt->execute([$trainerId]);
+        $moduleConfig = pokelar_trainer_module_config($modStmt->fetchAll());
+    }
 
     // Pokédex entries
     $dxStmt = $pdo->prepare(
@@ -1436,6 +1621,13 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMas
         'notes' => $r['notes'] ?: null,
     ], $dxStmt->fetchAll());
 
+    if($scope!==null){
+        return ['trainerId'=>(int)$t['id'],'trnrCode'=>(string)$t['trnr_code'],'trainerType'=>(string)$t['trainer_type'],
+            'trainerStatus'=>$trainerStatus,'members'=>$members,'borsaItems'=>$inventory,
+            'inventorySnapshotToken'=>pokelar_inventory_snapshot_token($trainerId,$inventory),
+            'pokelarConfig'=>$moduleConfig,'pokedexUpdates'=>$pokedex,
+            'unavailableDomains'=>['archiveBundle','media']];
+    }
     $archiveDocs = array_map(static function (array $row) use ($includeMasterNotes): array {
         $doc = pokelar_archive_document_payload($row);
         if ($includeMasterNotes) $doc['masterNotes'] = $row['master_notes'] ?? null;
@@ -1452,6 +1644,7 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMas
         'trainerStatus' => $trainerStatus,
         'members' => $members,
         'borsaItems' => $inventory,
+        'inventorySnapshotToken' => pokelar_inventory_snapshot_token($trainerId, $inventory),
         'pokedexUpdates' => $pokedex,
         'pokelarConfig' => $moduleConfig,
         'archiveDocuments' => $archiveDocs,

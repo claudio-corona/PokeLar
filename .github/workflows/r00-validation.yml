@@ -1,0 +1,155 @@
+name: R00 validation (no deployment)
+
+"on":
+  push:
+    branches: ['work/r00-r01', 'review/cam-battle-entry-scope']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: r00-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - name: Record dependency audit (no automatic upgrade)
+        run: |
+          npm audit --json > /tmp/r00-npm-audit.json || true
+          node --input-type=module -e 'import fs from "node:fs";const a=JSON.parse(fs.readFileSync("/tmp/r00-npm-audit.json","utf8"));if(a.error){console.log("Audit unavailable:",a.error.code);process.exit(1)};console.log(JSON.stringify(a.metadata?.vulnerabilities));for(const [name,v] of Object.entries(a.vulnerabilities??{})){console.log(JSON.stringify({name,severity:v.severity,isDirect:v.isDirect,range:v.range,fixAvailable:v.fixAvailable,via:v.via.map(x=>typeof x==="string"?x:{title:x.title,url:x.url})}))}'
+        continue-on-error: true
+      - run: node --experimental-vm-modules tests/r00_location_media.mjs "$PWD"
+      - run: node tests/cam_context_client.mjs
+      - run: node tests/cam_session_client.mjs
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Install Chromium fixture
+        run: |
+          python3 -m venv /tmp/r00-browser
+          /tmp/r00-browser/bin/pip install playwright
+          /tmp/r00-browser/bin/python -m playwright install --with-deps chromium
+      - run: /tmp/r00-browser/bin/python tests/r00_pwa_browser.py
+      - run: npm run build -- --outDir dist-cam-preview
+      - run: /tmp/r00-browser/bin/python tests/cam_selector_browser.py
+        env:
+          SILPH_SCREENSHOTS: /tmp/silph-ui-evidence
+      - run: /tmp/r00-browser/bin/python tests/borsa_medicinali_ui.py
+        env:
+          R00_USE_PLAYWRIGHT_CHROMIUM: '1'
+      - run: /tmp/r00-browser/bin/python tests/battle_player_dock_ui.py
+        env:
+          R00_USE_PLAYWRIGHT_CHROMIUM: '1'
+      - run: /tmp/r00-browser/bin/python tests/master_live_dashboard_ui.py
+        env:
+          R00_USE_PLAYWRIGHT_CHROMIUM: '1'
+          SILPH_SCREENSHOTS: /tmp/silph-ui-evidence
+      - run: /tmp/r00-browser/bin/python tests/silph_entity_ui.py
+        env:
+          R00_USE_PLAYWRIGHT_CHROMIUM: '1'
+          SILPH_SCREENSHOTS: /tmp/silph-ui-evidence
+      - run: /tmp/r00-browser/bin/python tests/player_progression_ui.py
+        env:
+          R00_USE_PLAYWRIGHT_CHROMIUM: '1'
+      - run: /tmp/r00-browser/bin/python tests/silph_startup_ui.py
+        env:
+          R00_USE_PLAYWRIGHT_CHROMIUM: '1'
+      - run: /tmp/r00-browser/bin/python tests/location_archive_ui.py
+        env:
+          R00_USE_PLAYWRIGHT_CHROMIUM: '1'
+      - run: /tmp/r00-browser/bin/python tests/location_live_ui.py
+        env:
+          R00_USE_PLAYWRIGHT_CHROMIUM: '1'
+      - run: /tmp/r00-browser/bin/python tests/location_player_ui.py
+        env:
+          R00_USE_PLAYWRIGHT_CHROMIUM: '1'
+      - run: /tmp/r00-browser/bin/python tests/location_map_module_ui.py
+        env:
+          R00_USE_PLAYWRIGHT_CHROMIUM: '1'
+      - name: Save synthetic UI evidence (no campaign data)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: silph-ui-evidence
+          path: /tmp/silph-ui-evidence/*.png
+          if-no-files-found: warn
+          retention-days: 7
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        suite: [r00_integration, r00_backup_upgrade, campaign_time, module_synergies, items_v5, item_effects_integration, move_items_v5, pokemon_mega, moves_v6, battle_action_corrections, battle_ability_selection, battle_targets_balls, mc02_skill_cleanup_db]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install disposable fixture dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mariadb-server mariadb-client php-cli php-mysql php-mbstring php-xml php-curl php-gd strace
+          sudo systemctl stop mariadb
+          php -r 'if (!in_array("mysql", PDO::getAvailableDrivers(), true)) exit(1);'
+          test "$(id -u)" -ne 0
+
+      - name: Syntax and isolated helper tests
+        run: |
+          set -euo pipefail
+          find public/api -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+          php tests/r00_nero_access.php
+          php tests/r00_inventory_snapshot.php
+          php tests/r00_location_media.php
+          php tests/location_redaction.php
+          php tests/location_protected_media.php
+          php tests/r00_schema_readiness.php
+          php tests/r00_closeout_locks.php
+          php tests/item_effects_unit_test.php
+          php tests/mc02_skill_cleanup.php
+          php -l scripts/mc02_skill_cleanup.php
+      - name: Run existing or targeted private socket fixture
+        env:
+          TEST_SUITE: ${{ matrix.suite }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$TEST_SUITE" = item_effects_integration ] || [ "$TEST_SUITE" = battle_ability_selection ]; then
+            # Private UTS and network namespaces: no external interface or DNS
+            # route. Keep the runner hostname and /etc/hosts unchanged.
+            sudo unshare --uts --net --fork bash -c '
+              set -euo pipefail
+              hostname localhost
+              ip link set lo up
+              test "$(ip -o link show | wc -l)" -eq 1
+              test -z "$(ip route show default)"
+              exec runuser -u "$1" -- python3 "$2"
+            ' bash "$(id -un)" "tests/${TEST_SUITE}.py"
+          elif [ "$TEST_SUITE" = move_items_v5 ]; then
+            python3 "tests/${TEST_SUITE}.py" all
+          else
+            python3 "tests/${TEST_SUITE}.py"
+          fi

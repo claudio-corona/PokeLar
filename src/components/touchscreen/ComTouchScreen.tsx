@@ -1,3 +1,4 @@
+import {DeviceHeaderButton} from '../DeviceHeader';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Radio,
@@ -182,7 +183,7 @@ export function ComTouchScreen({
 
         <div className="flex items-center gap-2">
           {trainerId && (
-            <button
+            <DeviceHeaderButton kind="refresh"
               onClick={() => {
                 pokelarAudio.playClick();
                 void refresh();
@@ -192,10 +193,10 @@ export function ComTouchScreen({
             >
               <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
               <span className="hidden sm:inline">Aggiorna</span>
-            </button>
+            </DeviceHeaderButton>
           )}
 
-          <button
+          <DeviceHeaderButton kind="back"
             onClick={() => {
               pokelarAudio.playClick();
               onBack();
@@ -204,7 +205,7 @@ export function ComTouchScreen({
           >
             <ArrowLeft className="w-3 h-3" />
             <span>Indietro</span>
-          </button>
+          </DeviceHeaderButton>
         </div>
       </div>
 

@@ -1,3 +1,4 @@
+import {DeviceHeaderButton} from '../DeviceHeader';
 import { useState } from 'react';
 import {
   Ghost,
@@ -36,7 +37,7 @@ export function SpettrosondaTouchScreen({ onBack }: SpettrosondaTouchScreenProps
           </div>
         </div>
 
-        <button
+        <DeviceHeaderButton kind="back"
           onClick={() => {
             pokelarAudio.playClick();
             onBack();
@@ -45,7 +46,7 @@ export function SpettrosondaTouchScreen({ onBack }: SpettrosondaTouchScreenProps
         >
           <ArrowLeft className="w-3 h-3" />
           <span>Indietro</span>
-        </button>
+        </DeviceHeaderButton>
       </div>
 
       <MasterResponseCard moduleId="SPETTROSONDA" accentColor="purple" />

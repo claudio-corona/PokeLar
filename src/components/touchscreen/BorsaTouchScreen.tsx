@@ -1,3 +1,4 @@
+import {DeviceHeaderButton} from '../DeviceHeader';
 import { InventoryItemDetails, InventoryItemSummary, UseInventoryItem } from '../ItemEffects';
 import { HeldInventory, isPokemonEquipment } from '../HeldInventory';
 import { SilphTransferChoice, SilphTransferDialog } from '../SilphTransferDialog';
@@ -32,7 +33,8 @@ import {
   ArrowRightLeft,
   Users,
   Archive,
-  Cpu
+  Cpu,
+  Hammer
 } from 'lucide-react';
 import { pokelarAudio } from '../../utils/audio';
 import type { BorsaItem, PotionUnit, TrainerStatus, ItemCatalogEntry } from '../../types/pokelar';
@@ -47,6 +49,7 @@ import type { ItalianItemEntry } from '../../data/encyclopediaData';
 import { normalizeItemKey, resolveMergedItemImageUrl } from '../../services/pokeApiItemService';
 import { AddToBagConfirmModal } from '../AddToBagConfirmModal';
 import { getBackendSessionToken } from '../../services/googleAuth';
+import type {BoundCampaignClient} from '../../services/campaignSession';
 
 const MAGAZZINO_SILPH_TARGET_ID = '__MAGAZZINO_SILPH__';
 
@@ -63,12 +66,25 @@ interface BorsaTouchScreenProps {
   onRefreshMasterEncyclopedias?: () => Promise<void> | void;
   onRefreshBorsa?: () => Promise<void>;
 
-  onItemsChange?: (items: BorsaItem[], alreadySaved?: boolean, trainerId?: number) => void | Promise<void>;
+  onItemsChange?: (items: BorsaItem[], alreadySaved?: boolean, trainerId?: number, expectedToken?: string) => void | Promise<void>;
   onSignIn?: () => Promise<void> | void;
   user?: any;
+  campaignClient?: BoundCampaignClient;
+  onAdjustQuantity?: (item: BorsaItem, quantity: number) => Promise<void>;
+  onAddCatalogItem?: (item: ItalianItemEntry, quantity: number, section: BorsaItem['section']) => Promise<void>;
 }
 
-type SectionTab = 'TUTTI' | 'BORSA' | 'HEALING' | 'TASCA' | 'MODULI';
+type SectionTab = 'TUTTI' | 'BORSA' | 'HEALING' | 'TASCA' | 'MODULI' | 'CRAFT';
+const CRAFT_CATEGORIES = new Set(['materiali organici', 'materiali minerali', 'materiali industriali', 'materiali speciali', 'ingredienti']);
+const isCraftMaterial = (item: BorsaItem): boolean =>
+  CRAFT_CATEGORIES.has(item.category.trim().toLowerCase()) &&
+  item.consumable !== true && !item.medicine && !item.useProfile &&
+  !isPokemonEquipment(item) && !item.heldEffects?.length;
+const withCraftImage = (item: BorsaItem): BorsaItem => {
+  if (!isCraftMaterial(item) || item.imageUrl) return item;
+  const imageUrl = resolveMergedItemImageUrl(item.name);
+  return imageUrl ? {...item, imageUrl} : item;
+};
 const displayCategory = (category: string) => category.toLowerCase() === 'healing' ? 'Medicinali' : category;
 const hasBottleDoses = (item: BorsaItem) => item.medicine?.kind === 'potion' ||
   (!item.medicine && (item.section === 'HEALING' || item.category.toLowerCase() === 'healing'));
@@ -87,13 +103,15 @@ export function BorsaTouchScreen({
   onRefreshBorsa,
 
   onItemsChange,
-  onSignIn
+  onSignIn,
+  campaignClient,
+  onAdjustQuantity,
+  onAddCatalogItem
 }: BorsaTouchScreenProps) {
-  const connected = Boolean(getBackendSessionToken());
-  const [items, setItems] = useState<BorsaItem[]>(() => {
-    if (!connected) return [];
-    return initialItems && initialItems.length > 0 ? initialItems : [];
-  });
+  const connected = Boolean(campaignClient || getBackendSessionToken());
+  const loadModules = () => campaignClient ? campaignClient.scoped<{modules:OwnedPokelarModule[]}>('/api/trainers/me/modules').then(response=>response.modules) : fetchMyPokelarModules();
+  // Keep the editable base identical to the parent snapshot. No optimistic full-list copies.
+  const items = connected ? initialItems ?? [] : [];
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState<SectionTab>('TUTTI');
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -102,7 +120,7 @@ export function BorsaTouchScreen({
 
   // Persist inventory changes in MariaDB
   const inventoryWrite = useRef<Promise<void>>(Promise.resolve());
-  const syncTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const inventoryPending = useRef(false);
   const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
   const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
@@ -122,11 +140,11 @@ export function BorsaTouchScreen({
     setModules([]);
     setModuleError('');
     if (connected && trainerStatus?.id) {
-      void fetchMyPokelarModules().then((rows) => { if (current) setModules(rows); })
+      void loadModules().then((rows) => { if (current) setModules(rows); })
         .catch((error) => { if (current) setModuleError(String(error)); });
     }
     return () => { current = false; };
-  }, [connected, trainerStatus?.id]);
+  }, [connected, trainerStatus?.id, campaignClient]);
   const [trnrTargets, setTrnrTargets] = useState<PeerTrainerSummary[]>([]);
   const [isLoadingTrnrTargets, setIsLoadingTrnrTargets] = useState(false);
   const [trnrTargetsError, setTrnrTargetsError] = useState<string | null>(null);
@@ -174,7 +192,7 @@ export function BorsaTouchScreen({
   }, [masterEncyclopediaItems]);
 
   const enrichedItems = useMemo<EnrichedBorsaItem[]>(() => {
-    if (masterEncByKey.size === 0) return items;
+    if (masterEncByKey.size === 0) return items.map(withCraftImage);
     return items.map((item) => {
       const lookupKeys = getItemLookupKeys(item.name);
       let masterMatch: ItalianItemEntry | undefined;
@@ -185,7 +203,7 @@ export function BorsaTouchScreen({
           break;
         }
       }
-      if (!masterMatch) return item;
+      if (!masterMatch) return withCraftImage(item);
 
       const masterHasDesc = !isPlaceholderDescription(masterMatch.description);
       const masterEff = masterMatch.effect && masterMatch.effect.trim() ? masterMatch.effect.trim() : '';
@@ -220,28 +238,35 @@ export function BorsaTouchScreen({
   // Refresh inventory when the parent receives newer data
   useEffect(() => {
     if (!connected) {
-      setItems([]);
       setCatalog([]);
     } else {
-      setItems(initialItems && initialItems.length > 0 ? initialItems : []);
       if (itemCatalog && itemCatalog.length > 0) {
         setCatalog(itemCatalog);
       }
     }
   }, [connected, initialItems, itemCatalog]);
 
-  const scheduleInventorySave = (updatedItems: BorsaItem[]) => {
-    inventoryWrite.current = inventoryWrite.current.catch(() => {}).then(async () => {
-      await onItemsChange?.(updatedItems);
+  const scheduleInventorySave = (save: () => void | Promise<void>) => {
+    if (inventoryPending.current) return;
+    inventoryPending.current = true;
+    setSyncStatus('syncing');
+    setSyncError(null);
+    // Invoke the handler bound to the current render now, not a later optimistic base.
+    inventoryWrite.current = Promise.resolve(save()).then(() => {
       setSyncStatus('synced');
-    });
-    void inventoryWrite.current.catch((error) => {
+    }).catch((error) => {
       setSyncStatus('error');
       setSyncError(String(error));
-    });
+      throw error;
+    }).finally(() => {inventoryPending.current = false;});
+    void inventoryWrite.current.catch(() => {});
   };
 
-  const retryInventorySave = () => scheduleInventorySave(items);
+  const retryInventorySave = () => {
+    // Refresh only; never retry the rejected full-list write.
+    inventoryWrite.current = Promise.resolve();
+    void handleManualRefresh();
+  };
 
   const handleManualRefresh = async () => {
     pokelarAudio.playClick();
@@ -253,7 +278,7 @@ export function BorsaTouchScreen({
       try {
         await Promise.all([
           onRefreshBorsa(),
-          trainerStatus?.id ? fetchMyPokelarModules().then((rows) => { setModules(rows); setModuleError(''); }) : Promise.resolve(),
+          trainerStatus?.id ? loadModules().then((rows) => { setModules(rows); setModuleError(''); }) : Promise.resolve(),
           onRefreshMasterEncyclopedias ? Promise.resolve(onRefreshMasterEncyclopedias()).catch(() => {}) : Promise.resolve()
         ]);
         pokelarAudio.playSuccessChirp();
@@ -277,25 +302,28 @@ export function BorsaTouchScreen({
   const handleAdjustQuantity = async (itemId: string, delta: number) => {
     pokelarAudio.playClick();
     const target = items.find((it) => it.id === itemId);
-    if (!target || hasBottleDoses(target)) return;
+    if (inventoryPending.current || !target || hasBottleDoses(target)) return;
 
     const currentQty = typeof target.quantity === 'number' ? target.quantity : parseInt(String(target.quantity).replace(/\D/g, ''), 10) || 1;
     const targetNewQty = Math.max(0, currentQty + delta);
+    if (onAdjustQuantity) {
+      scheduleInventorySave(() => onAdjustQuantity(target, targetNewQty));
+      return;
+    }
     const updatedTargetItem = { ...target, quantity: targetNewQty };
 
     const nextItems =
       targetNewQty <= 0
         ? items.filter((it) => it.id !== itemId)
         : items.map((it) => (it.id === itemId ? updatedTargetItem : it));
-    setItems(nextItems);
-    scheduleInventorySave(nextItems);
+    scheduleInventorySave(() => onItemsChange?.(nextItems));
   };
 
   // Quantity formatter: ensures "x1", "x2", etc.
   const loadTrnrTargets = async () => {
     setIsLoadingTrnrTargets(true);
     setTrnrTargetsError(null);
-    try { setTrnrTargets(await fetchTrainerPeersFromDb()); }
+    try { setTrnrTargets(campaignClient ? (await campaignClient.scoped<{peers:PeerTrainerSummary[]}>('/api/trainers/peers')).peers : await fetchTrainerPeersFromDb()); }
     catch (error) { setTrnrTargetsError(String(error)); }
     finally { setIsLoadingTrnrTargets(false); }
   };
@@ -314,7 +342,9 @@ export function BorsaTouchScreen({
       setIsTransferring(true);
       setTransferError(null);
       try {
-        await transferMyPokelarModule(transferModalItem.id, Number(selectedTargetFolderId));
+        const targetTrainerId = Number(selectedTargetFolderId);
+        if (campaignClient) await campaignClient.scoped(`/api/trainers/me/modules/${transferModalItem.id}/transfer`,'POST',{targetTrainerId});
+        else await transferMyPokelarModule(transferModalItem.id,targetTrainerId);
         setModules((current) => current.filter((entry) => entry.id !== transferModalItem.id));
         setTransferModalItem(null);
         setRefreshSuccess('Modulo trasferito.');
@@ -331,11 +361,15 @@ export function BorsaTouchScreen({
       const internal = selectedTargetFolderId === 'pocket';
       const warehouse = selectedTargetFolderId === MAGAZZINO_SILPH_TARGET_ID;
       if (internal) {
-        const moved = await moveMyInventoryItem(transferModalItem.dbId, transferQty, transferModalItem.section === 'TASCA' ? 'BORSA' : 'TASCA');
-        setItems(moved.items);
+        const section = transferModalItem.section === 'TASCA' ? 'BORSA' : 'TASCA';
+        const moved = campaignClient
+          ? await campaignClient.scoped<{items:BorsaItem[];trainerId:number}>(`/api/trainers/me/inventory/${transferModalItem.dbId}/pocket`,'POST',{quantity:transferQty,section})
+          : await moveMyInventoryItem(transferModalItem.dbId,transferQty,section);
         await onItemsChange?.(moved.items, true, moved.trainerId);
+        if (campaignClient) await onRefreshBorsa?.();
       } else {
-        await transferMyInventoryItem(transferModalItem.dbId, transferQty, warehouse ? undefined : Number(selectedTargetFolderId));
+        if (campaignClient) await campaignClient.scoped(`/api/trainers/me/inventory/${transferModalItem.dbId}/transfer`,'POST',{quantity:transferQty,targetTrainerId:Number(selectedTargetFolderId)});
+        else await transferMyInventoryItem(transferModalItem.dbId,transferQty,warehouse ? undefined : Number(selectedTargetFolderId));
         await onRefreshBorsa?.();
       }
       setTransferModalItem(null);
@@ -410,6 +444,7 @@ export function BorsaTouchScreen({
 
       // Tab filter
       if (activeTab === 'MODULI') return false;
+      if (activeTab === 'CRAFT' && !isCraftMaterial(item)) return false;
       if (activeTab === 'BORSA' && item.section !== 'BORSA') return false;
       if (activeTab === 'HEALING' && item.section !== 'HEALING') return false;
       if (activeTab === 'TASCA' && item.section !== 'TASCA') return false;
@@ -432,6 +467,8 @@ export function BorsaTouchScreen({
   const countHeld = enrichedItems.filter((it) => it.section === 'BORSA' && !isZeroQty(it)).length;
   const countHealing = enrichedItems.filter((it) => it.section === 'HEALING' && !isZeroQty(it) && (it.medicine || !it.units || it.units.length > 0)).length;
   const countTasca = enrichedItems.filter((it) => it.section === 'TASCA' && !isZeroQty(it)).length;
+  const countCraft = enrichedItems.filter(it => isCraftMaterial(it) && !isZeroQty(it) &&
+    !(it.section === 'HEALING' && it.units && it.units.length === 0 && !it.medicine && !/pozione/i.test(it.name))).length;
   const [showModulesInAll, setShowModulesInAll] = useState(false);
   const totalCount = countHeld + countHealing + countTasca + (showModulesInAll ? modules.length : 0);
   const visibleModules = (activeTab === 'MODULI' || (activeTab === 'TUTTI' && showModulesInAll))
@@ -455,7 +492,7 @@ export function BorsaTouchScreen({
                   ? 'bg-amber-950 text-amber-300 border-amber-500/30'
                   : 'bg-emerald-950 text-emerald-300 border-emerald-500/30'
               }`}>
-                {!getBackendSessionToken() ? 'ACCESSO RICHIESTO' : 'STATUS'}
+                {!connected ? 'ACCESSO RICHIESTO' : 'STATUS'}
               </span>
             </div>
             {/* User requirement: "In Borsa nella descrizione metti solo 'Oggetti tenuti dal giocatore'" */}
@@ -466,11 +503,11 @@ export function BorsaTouchScreen({
         </div>
 
         <div className="flex items-center gap-2">
-          <label className="flex items-center gap-1 font-mono text-[10px] text-slate-300">
+          <label className="p-1 rounded bg-slate-900 text-emerald-400 hover:text-emerald-300 border border-slate-800 hover:border-emerald-500/40 text-[10px] flex items-center gap-1 font-mono transition-colors disabled:opacity-50 cursor-pointer">
             <input type="checkbox" checked={showModulesInAll} onChange={(event) => setShowModulesInAll(event.target.checked)} />
             Moduli in Tutti
           </label>
-          <button
+          <DeviceHeaderButton kind="refresh"
             onClick={handleManualRefresh}
             disabled={isRefreshing}
             title="Ricarica inventario"
@@ -478,9 +515,9 @@ export function BorsaTouchScreen({
           >
             <RefreshCw className={`w-3 h-3 ${isRefreshing ? 'animate-spin' : ''}`} />
             <span className="hidden sm:inline">Aggiorna</span>
-          </button>
+          </DeviceHeaderButton>
 
-          <button
+          <DeviceHeaderButton kind="back"
             onClick={() => {
               pokelarAudio.playClick();
               onBack();
@@ -489,11 +526,11 @@ export function BorsaTouchScreen({
           >
             <ArrowLeft className="w-3 h-3" />
             <span>Indietro</span>
-          </button>
+          </DeviceHeaderButton>
         </div>
       </div>
 
-      {!getBackendSessionToken() ? (
+      {!connected ? (
         /* Auth Required Screen: Borsa items are hidden until Google sign-in */
         <div className="p-4 sm:p-5 bg-slate-900/95 rounded-xl border border-amber-500/40 text-left space-y-3.5 shadow-lg">
           <div className="flex items-start gap-3">
@@ -574,7 +611,7 @@ export function BorsaTouchScreen({
                 onClick={retryInventorySave}
                 className="text-cyan-300 underline text-[10px] cursor-pointer font-bold"
               >
-                Riprova
+                Aggiorna
               </button>
             </div>
           ) : trainerStatus ? (
@@ -659,7 +696,7 @@ export function BorsaTouchScreen({
       </div>
 
       {/* Section Tabs: TUTTI, OGGETTI TENUTI (AY4:BO12), HEALING (AX16:BF26), TASCA (BI16:BO26) */}
-      <div className="grid grid-cols-3 gap-1 p-1 rounded-xl sm:grid-cols-5 bg-slate-950 border border-slate-800 text-[10px] font-mono">
+      <div className="grid grid-cols-3 gap-1 p-1 rounded-xl sm:grid-cols-6 bg-slate-950 border border-slate-800 text-[10px] font-mono">
         <button
           onClick={() => {
             pokelarAudio.playClick();
@@ -724,6 +761,11 @@ export function BorsaTouchScreen({
             ? 'bg-cyan-600 font-bold text-slate-950' : 'text-cyan-400 hover:bg-slate-900'}`}>
           <Cpu className="size-3" /> Moduli ({modules.length})
         </button>
+        <button type="button" aria-pressed={activeTab === 'CRAFT'} onClick={() => {pokelarAudio.playClick();setActiveTab('CRAFT');}}
+          className={`py-1.5 px-1 rounded-lg text-center transition-all cursor-pointer flex items-center justify-center gap-1 ${activeTab === 'CRAFT'
+            ? 'bg-orange-500 text-slate-950 font-bold shadow' : 'text-orange-400 hover:text-orange-300 hover:bg-slate-900'}`}>
+          <Hammer className="size-3" /> Craft ({countCraft})
+        </button>
       </div>
 
       {moduleError && activeTab === 'MODULI' && <p role="alert" className="text-xs text-rose-300">{moduleError}</p>}
@@ -743,7 +785,7 @@ export function BorsaTouchScreen({
           <div className="p-6 text-center rounded-xl bg-slate-900/60 border border-slate-800 space-y-2">
             <Backpack className="w-8 h-8 text-slate-600 mx-auto" />
             <div className="text-xs font-semibold text-slate-300">
-              {activeTab === 'MODULI' ? 'Nessun modulo trovato' : 'Nessun oggetto trovato'}
+              {activeTab === 'MODULI' ? 'Nessun modulo trovato' : activeTab === 'CRAFT' ? 'Nessun materiale da crafting trovato' : 'Nessun oggetto trovato'}
             </div>
             <p className="text-[10px] text-slate-500 max-w-sm mx-auto">
               {searchQuery
@@ -859,7 +901,7 @@ export function BorsaTouchScreen({
                         <div className="flex flex-wrap items-center gap-1">
                           {!doseMedicine && <>
                             <button
-                              disabled={(item.availableQuantity ?? item.quantity) < 1}
+                              disabled={syncStatus === 'syncing' || (item.availableQuantity ?? item.quantity) < 1}
                               onClick={() => handleAdjustQuantity(item.id, -1)}
                               className="flex size-5 cursor-pointer items-center justify-center rounded border border-slate-800 bg-slate-950 text-slate-400 transition-colors hover:bg-slate-800 hover:text-slate-200 disabled:opacity-50"
                               title="Consuma 1 unità"
@@ -867,6 +909,7 @@ export function BorsaTouchScreen({
                               <Minus className="size-3" />
                             </button>
                             <button
+                              disabled={syncStatus === 'syncing'}
                               onClick={() => handleAdjustQuantity(item.id, 1)}
                               className="flex size-5 cursor-pointer items-center justify-center rounded border border-slate-800 bg-slate-950 text-slate-400 transition-colors hover:bg-slate-800 hover:text-slate-200"
                               title="Aggiungi 1 unità"
@@ -874,12 +917,11 @@ export function BorsaTouchScreen({
                               <Plus className="size-3" />
                             </button>
                           </>}
-                          {connected && isPokemonEquipment(item) && <HeldInventory fromItem={item} items={items} pokemon={pokemon}
+                          {connected && isPokemonEquipment(item) && <HeldInventory campaignClient={campaignClient} fromItem={item} items={items} pokemon={pokemon}
                             beforeChange={() => inventoryWrite.current} onChanged={() => onRefreshBorsa?.()} />}
-                          <UseInventoryItem item={item} pokemon={pokemon} beforeUse={() => inventoryWrite.current}
+                          <UseInventoryItem campaignClient={campaignClient} item={item} pokemon={pokemon} beforeUse={() => inventoryWrite.current}
                             saved={async (rows,changes) => {
                               setRefreshSuccess(changes.join(' · '));
-                              setItems(rows);
                               await onItemsChange?.(rows,true,trainerStatus?.id);
                               await onRefreshBorsa?.();
                             }} />
@@ -1135,9 +1177,9 @@ export function BorsaTouchScreen({
         isOpen={Boolean(addModalItem)}
         onClose={() => setAddModalItem(null)}
         currentItems={items}
-        onItemsUpdated={async (nextItems, msg, alreadySaved, trainerId) => {
-          await onItemsChange?.(nextItems, alreadySaved, trainerId);
-          if (alreadySaved) setItems(nextItems);
+        onAddCatalogItem={onAddCatalogItem}
+        onItemsUpdated={async (nextItems, msg, alreadySaved, trainerId, expectedToken) => {
+          await onItemsChange?.(nextItems, alreadySaved, trainerId, expectedToken);
           setRefreshSuccess(msg);
           setSyncStatus('synced');
           const now = new Date();
@@ -1215,7 +1257,7 @@ export function BorsaTouchScreen({
                 </button>
               </span>
             </legend>
-            {inventory && <SilphTransferChoice group="inventory-destination" value={MAGAZZINO_SILPH_TARGET_ID} name="Magazzino Silph" description="Deposita nel Campo Base · Aggiorna la scorta"
+            {inventory && !campaignClient && <SilphTransferChoice group="inventory-destination" value={MAGAZZINO_SILPH_TARGET_ID} name="Magazzino Silph" description="Deposita nel Campo Base · Aggiorna la scorta"
               badge="Campo Base" icon={Archive} warehouse selected={selectedTargetFolderId === MAGAZZINO_SILPH_TARGET_ID} disabled={isTransferring} onSelect={() => choose(MAGAZZINO_SILPH_TARGET_ID)} />}
             {inventory && <SilphTransferChoice group="inventory-destination" value="pocket" name={pocket} description={inventory.section === 'TASCA' ? 'Sposta all’interno del tuo Zaino' : 'Sposta nella tua Tasca rapida'}
               icon={Backpack} selected={internal} disabled={isTransferring} onSelect={() => choose('pocket')} />}

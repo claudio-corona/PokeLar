@@ -1,0 +1,397 @@
+{
+  "schemaVersion": 1,
+  "source": "docs/combat-rework/04_AZIONI.json",
+  "actions": [
+    {
+      "id": "grapple",
+      "label": "Lotta in presa",
+      "description": "Afferra un avversario: se riesci, gli impedisci di fuggire o ritirarsi. Non infliggi danni e non puoi agire mentre mantieni la presa. Puoi liberarla in qualsiasi momento.",
+      "formula": "Strength + Athletic/Brawl",
+      "opposition": "Strength oppure Dexterity; parità favorevole al bersaglio",
+      "limit": "1/round",
+      "restrictions": [
+        "Bersaglio singolo a portata; esclusione alleati adottata da Pokélar."
+      ],
+      "sourcePages": [
+        528
+      ]
+    },
+    {
+      "id": "cover-an-ally",
+      "label": "Proteggere un alleato",
+      "description": "Interponiti tra l’attacco e un alleato, diventando tu il bersaglio. Dura fino al tuo prossimo turno o finché l’alleato usa una mossa fisica a contatto; l’attesa può prolungarla.",
+      "formula": "Will",
+      "opposition": null,
+      "limit": "1/round",
+      "restrictions": [
+        "Lealtà Pokémon > 2",
+        "Attacco in attesa compatibile."
+      ],
+      "sourcePages": [
+        72,
+        528
+      ]
+    },
+    {
+      "id": "help-another",
+      "label": "Aiutare un alleato",
+      "description": "Sostieni un alleato prima che tiri. Ogni 6 aggiunge un dado alla sua prova. Massimo tre aiutanti e sei dadi aggiuntivi totali.",
+      "formula": "Formula dell’azione aiutata; conta solo i 6",
+      "opposition": null,
+      "limit": "1/round",
+      "restrictions": [
+        "Seleziona azione pendente; alleato derivato, non bersaglio libero."
+      ],
+      "sourcePages": [
+        529
+      ]
+    },
+    {
+      "id": "stabilize-an-ally",
+      "label": "Stabilizzare un alleato",
+      "description": "Presta soccorso per arrestare il peggioramento orario dovuto alle ferite letali. Non recupera PS. Ogni ferita letale sottrae un successo.",
+      "formula": "Clever + Medicine",
+      "opposition": null,
+      "limit": "1/hour",
+      "restrictions": [
+        "Verificare ferite e accessibilità; il Master può registrare ferite se dato non verificato."
+      ],
+      "sourcePages": [
+        529
+      ]
+    },
+    {
+      "id": "ambush",
+      "label": "Imboscata",
+      "description": "Sorprendi un avversario prima dell’iniziativa. Se riesci, ottieni un’azione anticipata durante la quale il bersaglio non può agire; altri avversari possono reagire.",
+      "formula": "Dexterity + Stealth",
+      "opposition": "Insight + Alert; parità favorevole al bersaglio",
+      "limit": "1/round",
+      "restrictions": [],
+      "sourcePages": [
+        528
+      ]
+    },
+    {
+      "id": "flee",
+      "label": "Fuggire",
+      "description": "Tenta di abbandonare il combattimento. Gli avversari possono impedirti la fuga; se sei bloccato non puoi tentarla. Se l’Allenatore riesce, richiama immediatamente tutti i suoi Pokémon schierati e lascia lo scontro, senza ulteriori azioni di richiamo (regola di campagna).",
+      "formula": "Dexterity + Athletic",
+      "opposition": "Dexterity + Athletic; parità favorevole a chi insegue",
+      "limit": "1/round",
+      "restrictions": [
+        "Per l’Allenatore, esito automatico: gli altri combattenti continuano se restano schieramenti avversari. Per un singolo Pokémon, esito multiplo gestito dal Master."
+      ],
+      "sourcePages": [
+        66,
+        529
+      ]
+    },
+    {
+      "id": "struggle",
+      "label": "Scontro",
+      "description": "Attacco senza tipo: usa la forza fisica o l’energia speciale per infliggere danno senza vantaggi di tipo.",
+      "formula": "Dexterity + Brawl/Channel/Throw",
+      "opposition": null,
+      "limit": "1/round",
+      "restrictions": [
+        "Danno Strength/Special + 0. Conservare il flusso typeless esistente."
+      ],
+      "sourcePages": [
+        529
+      ]
+    },
+    {
+      "id": "evade",
+      "label": "Evasione",
+      "description": "Schiva un attacco che ti bersaglia. Devi eguagliare i successi della precisione avversaria. La difficoltà non cresce in base alle azioni multiple.",
+      "formula": "Dexterity + Evasion",
+      "opposition": null,
+      "limit": "1/round salvo eccezioni",
+      "restrictions": [
+        "Seleziona attacco in arrivo."
+      ],
+      "sourcePages": [
+        528
+      ]
+    },
+    {
+      "id": "clash",
+      "label": "Contrasto fisico",
+      "description": "Contrasta una mossa diretta contro di te, eguagliandone i successi di precisione. Seleziona la risposta compatibile; non tutte le mosse possono essere contrastate.",
+      "formula": "Strength + Clash",
+      "opposition": null,
+      "limit": "regole reazioni",
+      "restrictions": [
+        "Conservare scelta mossa e scope contrasto esistenti."
+      ],
+      "sourcePages": [
+        528,
+        68
+      ]
+    },
+    {
+      "id": "specialClash",
+      "label": "Contrasto speciale",
+      "description": "Contrasta una mossa diretta contro di te, eguagliandone i successi di precisione. Seleziona la risposta compatibile; non tutte le mosse possono essere contrastate.",
+      "formula": "Special + Clash",
+      "opposition": null,
+      "limit": "regole reazioni",
+      "restrictions": [
+        "Conservare scelta mossa e scope contrasto esistenti."
+      ],
+      "sourcePages": [
+        528,
+        68
+      ]
+    },
+    {
+      "id": "move",
+      "label": "Utilizza mossa",
+      "description": "Usa una mossa conosciuta. Selezione, precisione, danni ed effetti dipendono dalla scheda della mossa.",
+      "formula": null,
+      "opposition": null,
+      "limit": "catalog",
+      "restrictions": [],
+      "sourcePages": [
+        57,
+        68,
+        69
+      ]
+    },
+    {
+      "id": "react",
+      "label": "Reazione",
+      "description": "Rispondi a un’azione in arrivo con una reazione consentita. I bersagli dipendono dal contesto e dalla regola della reazione.",
+      "formula": null,
+      "opposition": null,
+      "limit": null,
+      "restrictions": [],
+      "sourcePages": []
+    },
+    {
+      "id": "noDefense",
+      "label": "Nessuna risposta",
+      "description": "Non tenti una difesa contro l’attacco selezionato. Non è una nuova azione ordinaria.",
+      "formula": null,
+      "opposition": null,
+      "limit": null,
+      "restrictions": [],
+      "sourcePages": []
+    },
+    {
+      "id": "command",
+      "label": "Dai comando",
+      "description": "Impartisci ordini ai tuoi Pokémon. È gratuito dalla zona allenatori o in copertura integrale; costa un’azione in mischia.",
+      "formula": null,
+      "opposition": null,
+      "limit": null,
+      "restrictions": [
+        "Non inventare numero di ordini per Pokémon o automatismi di obbedienza; verificare flusso attuale."
+      ],
+      "sourcePages": [
+        64,
+        66
+      ]
+    },
+    {
+      "id": "item",
+      "label": "Usa dalla Borsa",
+      "description": "Utilizza uno strumento della Tasca. Bersagli, prova e consumo dipendono dallo strumento. Per curare un Pokémon in campo, dalla zona protetta spendono un’azione sia tu sia il Pokémon; in mischia paghi soltanto tu.",
+      "formula": "Per cure: Clever + Medicine",
+      "opposition": null,
+      "limit": null,
+      "restrictions": [],
+      "sourcePages": [
+        65,
+        73
+      ]
+    },
+    {
+      "id": "held",
+      "label": "Attiva strumento tenuto",
+      "description": "Attiva uno strumento tenuto se disponibile. L’effetto e il consumo dipendono dal profilo; le cure da strumenti tenuti non consumano azioni.",
+      "formula": null,
+      "opposition": null,
+      "limit": null,
+      "restrictions": [],
+      "sourcePages": [
+        73
+      ]
+    },
+    {
+      "id": "capture",
+      "label": "Cattura Pokémon",
+      "description": "Lancia una Poké Ball contro un Pokémon selvatico. Il lancio e la cattura seguono il procedimento già presente; non puoi catturare un Pokémon altrui.",
+      "formula": "Strength/Dexterity + Throw",
+      "opposition": null,
+      "limit": null,
+      "restrictions": [
+        "Formula rilevata nel codice; non sostituire il sistema cattura."
+      ],
+      "sourcePages": []
+    },
+    {
+      "id": "deploy",
+      "label": "Schiera Pokémon",
+      "description": "Scegli un Pokémon della tua squadra non in campo. Un ingresso a metà round non permette di agire fino al round successivo.",
+      "formula": null,
+      "opposition": null,
+      "limit": null,
+      "restrictions": [],
+      "sourcePages": [
+        64,
+        65
+      ]
+    },
+    {
+      "id": "withdraw",
+      "label": "Richiama Pokémon",
+      "description": "Richiama un tuo Pokémon schierato nella Poké Ball. Non ritira l’allenatore e non termina automaticamente la lotta. Un Pokémon bloccato può essere impossibile da richiamare.",
+      "formula": null,
+      "opposition": null,
+      "limit": null,
+      "restrictions": [],
+      "sourcePages": [
+        64,
+        65
+      ]
+    },
+    {
+      "id": "switch",
+      "label": "Cambia Pokémon",
+      "description": "Scegli il Pokémon da richiamare e quello da schierare. Sono due operazioni di formazione, gratuite solo entro la quota residua della zona allenatori.",
+      "formula": null,
+      "opposition": null,
+      "limit": null,
+      "restrictions": [],
+      "sourcePages": [
+        64,
+        65
+      ]
+    },
+    {
+      "id": "skill",
+      "label": "Prova di abilità",
+      "description": "Seleziona l’abilità e registra la prova richiesta dalla situazione. Il Master stabilisce eventuali bersagli e modificatori.",
+      "formula": null,
+      "opposition": null,
+      "limit": null,
+      "restrictions": [],
+      "sourcePages": []
+    },
+    {
+      "id": "module",
+      "label": "Utilizza modulo",
+      "description": "Usa un modulo Silph disponibile. Il costo e le autorizzazioni seguono le regole del modulo.",
+      "formula": null,
+      "opposition": null,
+      "limit": null,
+      "restrictions": [],
+      "sourcePages": []
+    },
+    {
+      "id": "other",
+      "label": "Altra azione",
+      "description": "Descrivi un’azione non prevista dai comandi. Il Master valuta prova, bersagli, costo ed esito.",
+      "formula": null,
+      "opposition": null,
+      "limit": null,
+      "restrictions": [],
+      "sourcePages": []
+    },
+    {
+      "id": "pass",
+      "label": "Passa",
+      "description": "Concludi l’opportunità senza dichiarare una nuova azione ordinaria. Non confondere con attesa o ricarica obbligatoria.",
+      "formula": null,
+      "opposition": null,
+      "limit": null,
+      "restrictions": [],
+      "sourcePages": []
+    },
+    {
+      "id": "recharge",
+      "label": "Ricarica obbligatoria",
+      "description": "Consuma l’azione richiesta per recuperare dopo una mossa che impone ricarica. Il motore conserva il debito e le sue eccezioni.",
+      "formula": null,
+      "opposition": null,
+      "limit": null,
+      "restrictions": [],
+      "sourcePages": []
+    },
+    {
+      "id": "search_cover",
+      "label": "Cerca copertura",
+      "description": "Cerca una copertura integrale. Se superi la prova indicata dal Master, individui un riparo, ma non sei ancora protetto.",
+      "formula": "Insight + Alert",
+      "opposition": null,
+      "limit": null,
+      "restrictions": [],
+      "sourcePages": [
+        66
+      ]
+    },
+    {
+      "id": "reach_cover",
+      "label": "Raggiungi copertura",
+      "description": "Raggiungi il riparo individuato con un’altra azione. Diventi automaticamente protetto come nella zona allenatori.",
+      "formula": null,
+      "opposition": null,
+      "limit": null,
+      "restrictions": [],
+      "sourcePages": [
+        66
+      ]
+    },
+    {
+      "id": "leave_cover",
+      "label": "Abbandona copertura",
+      "description": "Lascia il riparo e torna in mischia al normale confine del round. Il Master può rimuovere immediatamente una copertura distrutta.",
+      "formula": null,
+      "opposition": null,
+      "limit": null,
+      "restrictions": [],
+      "sourcePages": [
+        65,
+        66
+      ]
+    },
+    {
+      "id": "enter_arena",
+      "label": "Entra in mischia",
+      "description": "Entra nell’arena e diventi esposto. Comandi, richiami e schieramenti consumano azioni. Il Master gestisce l’iniziativa.",
+      "formula": null,
+      "opposition": null,
+      "limit": null,
+      "restrictions": [],
+      "sourcePages": [
+        65
+      ]
+    },
+    {
+      "id": "exit_arena",
+      "label": "Torna nella zona allenatori",
+      "description": "Lascia la mischia alla fine del round, se esiste una zona sicura. Torni a beneficiare delle regole della zona allenatori.",
+      "formula": null,
+      "opposition": null,
+      "limit": null,
+      "restrictions": [],
+      "sourcePages": [
+        66
+      ]
+    },
+    {
+      "id": "release_grapple",
+      "label": "Libera la presa",
+      "description": "Lascia andare il bersaglio trattenuto. Il blocco dovuto alla tua presa termina; puoi tornare ad agire nelle opportunità consentite.",
+      "formula": null,
+      "opposition": null,
+      "limit": null,
+      "restrictions": [],
+      "sourcePages": [
+        528
+      ]
+    }
+  ]
+}

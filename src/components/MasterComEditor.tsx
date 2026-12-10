@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type {BoundCampaignClient} from '../services/campaignSession';
 import { Radio, RefreshCw, Send } from 'lucide-react';
 import { deleteAdminComMessage, fetchComMessagesFromDb, sendAdminComMessage } from '../services/cloudDbClient';
 import type { AdminTrainerListRow, ComMessageEntry } from '../types/pokelar';
@@ -6,7 +7,7 @@ import { ComMessageList } from './ComMessageList';
 import { masterField } from './MasterRecordFields';
 import { silphMasterAction, silphPanel } from './silphTheme';
 
-export function MasterComEditor({ trainers }: { trainers: AdminTrainerListRow[] }) {
+export function MasterComEditor({ trainers,client,readOnly=false }: { trainers: AdminTrainerListRow[];client?:BoundCampaignClient;readOnly?:boolean }) {
   const [sender, setSender] = useState('');
   const [recipients, setRecipients] = useState<number[]>([]);
   const [query, setQuery] = useState('');
@@ -23,7 +24,7 @@ export function MasterComEditor({ trainers }: { trainers: AdminTrainerListRow[] 
   async function refresh() {
     setLoading(true);
     try {
-      setMessages((await fetchComMessagesFromDb(true)).reverse());
+      setMessages((client?(await client.scoped<{messages:ComMessageEntry[]}>('/api/admin/com/messages')).messages:await fetchComMessagesFromDb(true)).slice().reverse());
     } catch (error) {
       setError(String(error));
     } finally {
@@ -33,12 +34,12 @@ export function MasterComEditor({ trainers }: { trainers: AdminTrainerListRow[] 
 
   useEffect(() => { void refresh(); }, []);
   async function remove(entry: ComMessageEntry, recipient: string) {
-    if (busy || !window.confirm(`Eliminare definitivamente il messaggio da ${entry.sender_name} a ${recipient}?`)) return;
+    if (readOnly || busy || !window.confirm(`Eliminare definitivamente il messaggio da ${entry.sender_name} a ${recipient}?`)) return;
     setDeleting(true);
     setError('');
     setStatus('');
     try {
-      await deleteAdminComMessage(entry.id);
+      if(client)await client.scoped('/api/admin/com/messages/'+entry.id,'DELETE');else await deleteAdminComMessage(entry.id);
       setMessages((current) => current.filter((item) => item.id !== entry.id));
       setStatus('Messaggio eliminato.');
     } catch (error) {
@@ -53,14 +54,15 @@ export function MasterComEditor({ trainers }: { trainers: AdminTrainerListRow[] 
   const shown = filter === 'Per Campo Base' ? messages.filter((message) => Number(message.recipient_is_base) === 1) : messages;
 
   return <div className="grid gap-4 xl:grid-cols-2">
-    <form className={`${silphPanel} self-start space-y-3 p-4`} onSubmit={async (event) => {
+    {!readOnly&&<form className={`${silphPanel} self-start space-y-3 p-4`} onSubmit={async (event) => {
       event.preventDefault();
-      if (!recipients.length || !message.trim() || busy) return;
+      if (readOnly || !recipients.length || !message.trim() || busy) return;
       setSending(true);
       setError('');
       setStatus('');
       try {
-        const { ids } = await sendAdminComMessage({ senderTrainerId: sender ? Number(sender) : null, recipientTrainerIds: recipients, message });
+        const payload={senderTrainerId:sender?Number(sender):null,recipientTrainerIds:recipients.map(Number),message};
+        const {ids}=client?await client.scoped<{ids:number[]}>('/api/admin/com/messages','POST',payload):await sendAdminComMessage(payload);
         setMessage('');
         setRecipients([]);
         setFilter('Tutti');
@@ -99,7 +101,7 @@ export function MasterComEditor({ trainers }: { trainers: AdminTrainerListRow[] 
       <button type="submit" className={silphMasterAction} disabled={busy || !message.trim() || !recipients.length}>
         <Send size={15} className="mr-1 inline" /> Invia messaggio
       </button>
-    </form>
+    </form>}
     <section className="min-w-0 space-y-2">
       <div className="flex flex-wrap gap-2">
         {(['Tutti', 'Per Campo Base'] as const).map((tab) => <button type="button" className={silphMasterAction} key={tab}
@@ -110,7 +112,7 @@ export function MasterComEditor({ trainers }: { trainers: AdminTrainerListRow[] 
       </div>
       {status && <p role="status" className="text-sm text-emerald-300">{status}</p>}
       {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
-      <div className="max-h-[65vh] overflow-auto"><ComMessageList messages={shown} busy={busy} onDelete={remove} /></div>
+      <div className="max-h-[65vh] overflow-auto"><ComMessageList messages={shown} busy={busy} onDelete={readOnly?undefined:remove} /></div>
     </section>
   </div>;
 }

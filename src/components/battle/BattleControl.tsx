@@ -1,3 +1,5 @@
+import type {BoundCampaignClient} from '../../services/campaignSession';
+import type {LocationEntry,PokemonMember} from '../../types/pokelar';
 import { MegaBattleCommand } from './BattleView';
 import {BattleAbilitySelection} from './BattleAbilitySelection';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
@@ -6,9 +8,10 @@ import { ApiError, apiRequest } from '../../services/apiClient';
 import { fetchAdminAllPokemon, fetchAdminLocations } from '../../services/cloudDbClient';
 import type { AdminTrainerListRow } from '../../types/pokelar';
 import { masterField } from '../MasterRecordFields';
+import { campaignDeadline } from '../CampaignTime';
 import { explainPokeroleMoveDicePool, POKEMON_TYPE_CONFIG } from '../../data/encyclopediaData';
 import { getPokemonSpriteUrl } from '../../utils/pokemonHelpers';
-import { BattleActions, isRollReady, RollEditor, v6Environments } from './BattleActions';
+import { BattleActions, isRollReady, RollEditor, v6Environments, v6TerrainIds, environmentPreview } from './BattleActions';
 import { WillFateButton } from './BattleWill';
 import { BattleField, BattleHeaderCard, BattleLog, ConditionBadge, RollLine, TypeBadge, tacticalButton, tacticalPanel, tacticTitle } from './BattleView';
 import { battleEndpoint, emptyRoll, isSupportMove, nextBattleActionDifficulty, sendBattle, statuses, type Battle, type BattleHeader, type Combatant, type Pending, type Roll } from './battleModel';
@@ -17,7 +20,12 @@ import { BattleBoard, BattleDialog, BattleTabs, battleParticipants } from './Bat
 
 type Run = (action: string, data?: Record<string, unknown>) => Promise<boolean>;
 
-export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] }) {
+export function BattleControl({ trainers, campaignClient, readOnly=false }: {
+  trainers: AdminTrainerListRow[]; campaignClient?: BoundCampaignClient; readOnly?: boolean;
+}) {
+  const request = useCallback(<T,>(path:string,method:'GET'|'POST'|'DELETE'='GET',body?:unknown)=>campaignClient
+    ? campaignClient.scoped<T>(path,method,body)
+    : apiRequest<T>(path,{method,body}),[campaignClient]);
   const [battles,setBattles] = useState<BattleHeader[]>([]);
   const [battle,setBattle] = useState<Battle>();
   const [id,setId] = useState(0);
@@ -35,12 +43,12 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
   const busy = sending || syncPending;
   const running = useRef(false);
   const readGeneration = useRef(0);
-  const lastRequest = useRef<{payload: string; id: string} | null>(null);
+  const lastRequest = useRef<{payload: string; id: string; revision?:number} | null>(null);
 
   const refreshBattle = useCallback(async (battleId: number, isCurrent: () => boolean = () => true) => {
     const generation = readGeneration.current;
     try {
-      const { battle: latest } = await apiRequest<{battle:Battle}>(battleEndpoint(battleId));
+      const { battle: latest } = await request<{battle:Battle}>(battleEndpoint(battleId));
       if (!isCurrent() || generation !== readGeneration.current) return;
       setBattle((current) => !current || current.id !== battleId || latest.revision >= current.revision ? latest : current);
       setSyncError('');
@@ -50,9 +58,9 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
         setSyncError(reason instanceof Error ? reason.message : String(reason));
       }
     }
-  }, []);
-  const loadList = async () => setBattles((await apiRequest<{battles:BattleHeader[]}>('/api/battle')).battles);
-  useEffect(() => { void loadList().catch((reason) => setError(reason.message)); }, []);
+  }, [request]);
+  const loadList = useCallback(async () => setBattles((await request<{battles:BattleHeader[]}>('/api/battle')).battles),[request]);
+  useEffect(() => { void loadList().catch((reason) => setError(reason.message)); }, [loadList]);
   useEffect(() => {
     if (!id) return;
     let cancelled = false;
@@ -66,14 +74,17 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
   }, [id,refreshBattle]);
 
   const execute: Run = async (action, data = {}) => {
-    if (running.current || syncPending || !id) return false;
+    if (readOnly || running.current || syncPending || !id) return false;
     running.current = true;
     setBusy(true);
     setError('');
     try {
       const payload = JSON.stringify([id,action,data]);
-      if (lastRequest.current?.payload !== payload) lastRequest.current = {payload,id:crypto.randomUUID()};
-      await sendBattle(id,action,data,lastRequest.current.id);
+      if (lastRequest.current?.payload !== payload) lastRequest.current = {payload,id:crypto.randomUUID(),revision:battle?.revision};
+      if(campaignClient) await request(battleEndpoint(id),'POST',{
+        ...data, action, requestId:lastRequest.current.id, expectedRevision:lastRequest.current.revision,
+      });
+      else await sendBattle(id,action,data,lastRequest.current.id);
       lastRequest.current = null;
       readGeneration.current++;
       setSyncPending(true);
@@ -93,10 +104,10 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
 
   const create = async (event: FormEvent) => {
     event.preventDefault();
-    if (!name.trim() || running.current) return;
+    if (readOnly || !name.trim() || running.current) return;
     running.current = true; setBusy(true); setError(''); setNotice('');
     try {
-      const result = await apiRequest<{id:number}>('/api/battle',{method:'POST',body:{name}});
+      const result = await request<{id:number}>('/api/battle','POST',{name});
       setName(''); await loadList(); setId(result.id);
     } catch (reason) { setError(String(reason)); }
     finally { running.current=false; setBusy(false); }
@@ -109,17 +120,20 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
     setError(''); setNotice(''); setSyncError(''); setSyncPending(false);
   };
   const remove = async () => {
-    if (running.current || battle?.id !== id || battle.status !== 'ended') return;
+    if (readOnly || running.current || battle?.id !== id || battle.status !== 'ended') return;
     if (!globalThis.confirm(`Eliminare definitivamente il combattimento «${battle.name}» e il suo registro?`)) return;
     running.current = true; setBusy(true); setError(''); setNotice('');
     try {
-      await apiRequest(battleEndpoint(id), { method: 'DELETE' });
+      await request(battleEndpoint(id),'DELETE');
       changeId(0);
       setBattles((current) => current.filter((item) => item.id !== id));
       setNotice('Combattimento eliminato.');
     } catch (reason) { setError(String(reason)); }
     finally { running.current = false; setBusy(false); }
   };
+  const lifecycleOnly = battle?.state.unavailableDomains?.includes('combat') ?? false;
+  const fullCombat = !battle?.state.unavailableDomains;
+  const scopedOrdinary = battle?.state.unavailableDomains?.includes('advancedCombat') ?? false;
   const syncMessage = syncPending ? 'Azione registrata. Attendo l’aggiornamento del combattimento.'
     : syncError && `Aggiornamento del combattimento in attesa. ${syncError}`;
   return <div className="space-y-3">
@@ -127,34 +141,36 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
       <label className="text-sm">Incontri<select className={masterField} value={id} disabled={busy} onChange={(e) => changeId(Number(e.target.value))}>
         <option value={0}>Seleziona combattimento</option>{battles.map((item) => <option key={item.id} value={item.id}>{item.name} · {statuses[item.status]}</option>)}
       </select></label>
-      <form className="flex items-end gap-2" onSubmit={create}><label className="flex-1 text-sm">Nuovo incontro<input className={masterField} value={name} maxLength={120} onChange={(e) => setName(e.target.value)} /></label>
-        <button type="submit" className={tacticalButton} disabled={busy || !name.trim()}><Plus size={16} /> Crea</button></form>
+      <form className="flex items-end gap-2" onSubmit={create}><label className="flex-1 text-sm">Nuovo incontro<input className={masterField} disabled={readOnly} value={name} maxLength={120} onChange={(e) => setName(e.target.value)} /></label>
+        <button type="submit" className={tacticalButton} disabled={readOnly || busy || !name.trim()}><Plus size={16} /> Crea</button></form>
     </div>
     {error && <p role="alert" className="rounded-lg border border-rose-600/40 bg-rose-950/40 p-2 text-sm text-rose-200">{error}</p>}
     {!overlay && syncMessage && <p role="status" className="text-sm text-amber-200">{syncMessage}</p>}
     {notice && <p role="status" className="text-sm text-emerald-300">{notice}</p>}
     {battle?.id === id && <div key={battle.id} className="space-y-3">
       <BattleHeaderCard battle={battle} master />
-      <BattleAbilitySelection battle={battle} busy={busy} execute={execute}/>
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/65 p-2">
-        <BattleLifecycle battle={battle} busy={busy} run={execute} onRemove={remove} />
+      {lifecycleOnly&&<p role="status" className="text-sm text-amber-200">Incontro tra allenatori. Aggiungi i Pokémon nella preparazione per accedere alle mosse supportate.</p>}
+      {scopedOrdinary&&<p role="status" className="text-sm text-amber-200">Lotta CAM ordinaria. Il motore verifica le abilità e le mosse disponibili.</p>}
+      <BattleAbilitySelection battle={battle} busy={readOnly||busy} execute={execute}/>
+      {!readOnly&&<div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/65 p-2">
+        <BattleLifecycle battle={battle} busy={busy||lifecycleOnly&&battle.status==='draft'&&battle.state.participants.some(entry=>entry.isPokemon)} run={execute} onRemove={remove} />
         {battle.status === 'active' && <>
           <button type="button" className={tacticalButton} disabled={busy || Object.values(battle.state.pending).length > 0 || !battle.state.activeKey}
             onClick={async () => { if (await execute('advance_turn')) setSelected(''); }}><Flag size={14} /> Turno successivo</button>
-          <button type="button" className={tacticalButton} onClick={() => setOverlay('round')}>Fine round</button>
+          {fullCombat&&<><button type="button" className={tacticalButton} onClick={() => setOverlay('round')}>Fine round</button>
           <button type="button" className={tacticalButton} disabled={!availablePokemon.length} onClick={() => {
             setSelected(combatant?.active && combatant.pokemon ? combatant.key : availablePokemon[0].key); setOverlay('priority');
           }}><Zap size={14} /> Mosse prioritarie</button>
-          <button type="button" className={tacticalButton} onClick={() => setOverlay('table')}>Azione al tavolo</button>
+          <button type="button" className={tacticalButton} onClick={() => setOverlay('table')}>Azione al tavolo</button></>}
         </>}
         {battle.status !== 'ended' && <button type="button" className={tacticalButton} disabled={busy || !battle.state.participants.some((entry) => entry.turnOrder != null)}
           onClick={() => void execute('reorder',{automatic:true})}>Ordina per iniziativa</button>}
-      </div>
+      </div>}
       <div className="grid items-start gap-3 lg:grid-cols-[15rem_minmax(0,1fr)]">
         <aside className={`${tacticalPanel} order-2 lg:order-none`}>
           <BattleTabs label="Pannello tattico" values={['Partecipanti','Campo','Registro']} current={side} onChange={setSide} />
           {side === 'Partecipanti' && <>
-            {battle.status !== 'ended' && <AddCombatant trainers={trainers} run={execute} busy={busy} />}
+            {!readOnly && battle.status !== 'ended' && <AddCombatant trainers={trainers} run={execute} busy={busy} campaignClient={campaignClient} />}
             <div className="space-y-1">
               {battleParticipants(battle).filter((entry) => entry.active).map((entry) =>
                 <button key={entry.key} type="button" className={`${tacticalButton} w-full justify-between`} aria-pressed={entry.key === combatant?.key}
@@ -165,7 +181,7 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
             <BattleField battle={battle} />
             {battle.status==='active' && combatant?.key===battle.state.activeKey && Object.entries(battle.state.fieldItemOptions ?? {}).filter(([,item])=>item.team===combatant?.team).map(([id,item])=>
               <button key={id} type="button" className={tacticalButton} disabled={busy} onClick={()=>void execute('recover_field_item',{key:combatant?.key,fieldItemId:id})}>Recupera {item.name} · 1 azione</button>)}
-            {battle.status !== 'ended' && <><FieldControls battle={battle} run={execute} busy={busy} /><BattleSettings battle={battle} run={execute} busy={busy} /></>}
+            {!readOnly && battle.status !== 'ended' && <>{fullCombat&&<FieldControls battle={battle} run={execute} busy={busy} />}<BattleSettings battle={battle} run={execute} busy={busy} campaignClient={campaignClient} /></>}
           </>}
           {side === 'Registro' && <BattleLog battle={battle} />}
         </aside>
@@ -184,29 +200,29 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
             </div>
           </section>
           <BattleBoard battle={battle} master selected={combatant?.key} onSelect={(entry) => setSelected(entry.key)} busy={busy}
-            onReorder={battle.status !== 'ended' ? (keys) => void execute('reorder',{keys}) : undefined}
-            quickControls={(entry) => battle.status === 'ended' ? null : <>
-              <QuickControls combatant={entry} run={execute} busy={busy} />
+            onReorder={!readOnly&&battle.status !== 'ended' ? (keys) => void execute('reorder',{keys}) : undefined}
+            quickControls={(entry) => readOnly||battle.status === 'ended' ? null : <>
+              <QuickControls combatant={entry} run={execute} busy={busy} initiativeOnly={!fullCombat} />
               <div className="flex flex-wrap gap-1">
-                {['active','draft'].includes(battle.status) && entry.active && <button type="button" className={tacticalButton} onClick={() => {
+                {(fullCombat||scopedOrdinary&&battle.status==='active'&&entry.isPokemon)&&['active','draft'].includes(battle.status) && entry.active && <button type="button" className={tacticalButton} onClick={() => {
                   setSelected(entry.key); setActionKind(undefined); setOverlay('action');
                 }}>{battle.status==='draft' ? 'Manovre' : entry.pokemon ? 'Mosse e azioni' : 'Azioni allenatore'}</button>}
-                {battle.status === 'active' && entry.active && !entry.pokemon && <button type="button" className={tacticalButton} onClick={() => {
+                {fullCombat&&battle.status === 'active' && entry.active && !entry.pokemon && <button type="button" className={tacticalButton} onClick={() => {
                   setSelected(entry.key); setActionKind('skill'); setOverlay('action');
                 }}>Skill</button>}
-                <MegaBattleCommand entry={entry} busy={busy} master run={() => {
+                {fullCombat&&<MegaBattleCommand entry={entry} busy={busy} master run={() => {
                   if (globalThis.confirm('Confermi il legame e la valutazione del controllo della forma Mega?')) {
                     void execute('activate_mega',{key:entry.key,bondConfirmed:true});
                   }
-                }} />
-                <button type="button" className={tacticalButton} onClick={() => { setSelected(entry.key); setOverlay('manage'); }}>Controlli</button>
+                }} />}
+                {fullCombat&&<button type="button" className={tacticalButton} onClick={() => { setSelected(entry.key); setOverlay('manage'); }}>Controlli</button>}
               </div>
             </>} />
           {battle.status==='ended' && <section className={tacticalPanel}><h4 className={tacticTitle}>Riepilogo</h4>
             <p>{battle.state.outcome || 'Esito non specificato'} · Round {battle.state.round}</p>
             <p>{battle.events.filter((event) => event.decision==='confirm').length} azioni risolte · {battle.state.participants.filter((entry) => entry.pokemon?.hpCurrent===0).length} KO</p>
             {battle.state.notes && <p>{battle.state.notes}</p>}
-            {battle.state.participants.filter((entry) => entry.pokemonId).map((entry) => <Award key={entry.key} combatant={entry} points={battle.state.awards?.[entry.key]} run={execute} busy={busy} />)}
+            {fullCombat&&battle.state.participants.filter((entry) => entry.pokemonId).map((entry) => <Award key={entry.key} combatant={entry} points={battle.state.awards?.[entry.key]} run={execute} busy={busy} />)}
           </section>}
         </div>
       </div>
@@ -227,7 +243,9 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
         {overlay === 'table' && <ResolveForm battle={battle} run={execute} busy={busy} />}
         {overlay === 'resolve' && (() => {
           const pending = Object.values(battle.state.pending).find((entry) => entry.id === pendingId);
-          return pending ? <AttackResolution key={pending.id} action={pending} battle={battle} run={execute} busy={busy} />
+          return pending ? !fullCombat
+            ? <CampaignResolution key={pending.id} action={pending} battle={battle} run={execute} busy={busy}/>
+            : <AttackResolution key={pending.id} action={pending} battle={battle} run={execute} busy={busy} />
             : <p role="status" className="text-sm text-emerald-300">Azione registrata.</p>;
         })()}
       </BattleDialog>}
@@ -235,15 +253,15 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
   </div>;
 }
 
-function QuickControls({ combatant, run, busy }: { combatant: Combatant; run: Run; busy: boolean }) {
+function QuickControls({ combatant, run, busy, initiativeOnly=false }: { combatant: Combatant; run: Run; busy: boolean; initiativeOnly?: boolean }) {
   const stats = combatant.pokemon;
   const hp = stats ? {current:stats.hpCurrent,max:stats.hpMax} : combatant.hp;
   const will = stats?.willCurrent ?? combatant.will?.current;
   const maxWill = stats?.willMax ?? combatant.will?.max;
   return <div className="flex flex-wrap gap-2">
-    {hp && <QuickVital label="PS" current={hp.current} max={hp.max} busy={busy}
+    {!initiativeOnly&&hp && <QuickVital label="PS" current={hp.current} max={hp.max} busy={busy}
       onStep={(hpDelta) => void run('participant',{key:combatant.key,hpDelta})} />}
-    {will != null && maxWill != null && <QuickVital label="Volontà" current={will} max={maxWill} busy={busy}
+    {!initiativeOnly&&will != null && maxWill != null && <QuickVital label="Volontà" current={will} max={maxWill} busy={busy}
       onStep={(willDelta) => void run('participant',{key:combatant.key,willDelta})} />}
     <button type="button" className={tacticalButton} disabled={busy} title="Tira iniziativa"
       aria-label={`Tira iniziativa di ${combatant.name}`} onClick={() => void run('participant',{key:combatant.key,rollInitiative:true})}><Dices size={14} /> INI</button>
@@ -318,12 +336,19 @@ function IceBreak({ combatant, run, busy }: { combatant: Combatant; run: Run; bu
   </details>;
 }
 
-function BattleSettings({ battle, run, busy }: { battle: Battle; run: Run; busy: boolean }) {
+function BattleSettings({ battle, run, busy,campaignClient }: { battle: Battle; run: Run; busy: boolean; campaignClient?:BoundCampaignClient }) {
   const [settings,setSettings] = useState({name:battle.name,location:battle.state.location,description:battle.state.description,notes:battle.state.notes ?? '',registerDex:battle.state.registerDex ?? false,official:battle.state.official ?? false,environmentsV6:battle.state.environment?.v6 ?? [],nightV6:battle.state.environment?.v6Night ?? false});
   const [locations,setLocations] = useState<string[]>([]);
   const [module,setModule] = useState('DEX');
   const [rule,setRule] = useState('approval');
-  useEffect(() => { void fetchAdminLocations().then((rows) => setLocations(rows.map((row) => row.name))).catch(() => {}); }, []);
+  useEffect(() => {
+    let current=true;
+    const locations=campaignClient
+      ? campaignClient.scoped<{locations:LocationEntry[]}>('/api/admin/locations').then(result=>result.locations)
+      : fetchAdminLocations();
+    void locations.then(rows=>{if(current)setLocations(rows.map(row=>row.name));}).catch(()=>{});
+    return()=>{current=false;};
+  }, [campaignClient]);
   return <details className={tacticalPanel}><summary className="cursor-pointer font-mono text-xs text-cyan-200">Incontro e regole dei moduli</summary>
     <form className="space-y-1" onSubmit={(event) => { event.preventDefault(); void run('settings',settings); }}>
       {([['name','Nome'],['location','Luogo'],['description','Descrizione pubblica'],['notes','Note Master']] as const).map(([key,label]) =>
@@ -333,11 +358,16 @@ function BattleSettings({ battle, run, busy }: { battle: Battle; run: Run; busy:
       <label className="flex gap-2 text-xs"><input type="checkbox" checked={settings.registerDex} onChange={(e) => setSettings({...settings,registerDex:e.target.checked})} /> Registra scansioni nel Pokédex</label>
       <label className="flex gap-2 text-xs"><input type="checkbox" checked={settings.official} onChange={(e) => setSettings({...settings,official:e.target.checked})} /> Lotta ufficiale</label>
       <details className="space-y-1 text-xs"><summary>Ambiente per le mosse</summary>
+        {battle.state.locationContext&&<div className="space-y-1 text-xs"><p>Contesto all'apertura: {battle.state.locationContext.campaignHour===null?'Tempo non impostato':campaignDeadline(battle.state.locationContext.campaignHour)}.</p><p>Ambienti proposti: {battle.state.locationContext.naturalEnvironments?.map(id=>v6Environments[id as keyof typeof v6Environments]??id).join(', ')||'Non configurati'}.</p>{battle.state.locationContext.naturalEnvironments!==null&&<button type="button" className={tacticalButton} disabled={busy} onClick={()=>setSettings(old=>({...old,environmentsV6:battle.state.locationContext!.naturalEnvironments??[]}))}>Usa proposta del luogo</button>}<p>Conferma la notte e salva le impostazioni del singolo incontro. Il luogo e il tempo non vengono modificati.</p></div>}
         <label className="flex gap-2"><input type="checkbox" checked={settings.nightV6} onChange={event=>setSettings({...settings,nightV6:event.target.checked})} /> Notte confermata</label>
-        <div className="grid gap-1 sm:grid-cols-2">{Object.entries(v6Environments).slice(0,12).map(([id,label])=><label key={id} className="flex gap-2">
+        <p>Ambienti naturali (selezione multipla). Nessun bonus generale al tipo.</p>
+        <div className="grid gap-1 sm:grid-cols-2">{Object.entries(v6Environments).filter(([id])=>!v6TerrainIds.includes(id)).map(([id,label])=><label key={id} className="flex items-start gap-2">
           <input type="checkbox" checked={settings.environmentsV6.includes(id)} onChange={event=>setSettings({...settings,
-            environmentsV6:event.target.checked ? [...settings.environmentsV6,id] : settings.environmentsV6.filter(value=>value!==id)})} />{label}
+            environmentsV6:event.target.checked ? [...settings.environmentsV6,id] : settings.environmentsV6.filter(value=>value!==id)})} /><span>{label}{settings.environmentsV6.includes(id)&&<span className="block text-slate-400">{environmentPreview(battle.state.environment?.variantsV6?.[id])}</span>}</span>
         </label>)}</div>
+        <p className="text-cyan-200">Terreno speciale attivo: {Object.entries(v6Environments).find(([id])=>id===battle.state.environment?.activeTerrainV6)?.[1]??'Nessuno'}. Modificabile dagli effetti del campo.</p>
+        {!!battle.state.environment?.legacyTerrainV6?.length&&<p className="text-amber-200">Vecchie selezioni terreno conservate per verifica: {Object.entries(v6Environments).filter(([id])=>battle.state.environment?.legacyTerrainV6?.includes(id)).map(([,label])=>label).join(', ')}. Non attivano un terreno.</p>}
+        <p className="text-slate-400">La notte influisce su Lucelunare secondo le regole del meteo già implementate.</p>
       </details>
       <button type="submit" className={tacticalButton} disabled={busy}>Salva</button>
     </form>
@@ -351,6 +381,13 @@ function BattleSettings({ battle, run, busy }: { battle: Battle; run: Run; busy:
       </select></label>
     </div>
     <button className={tacticalButton} type="button" disabled={busy} onClick={() => void run('module_rules',{module,rule})}>Salva regola modulo</button>
+    {module==='DEX'&&['active','paused'].includes(battle.status)&&<div className="space-y-1">
+      <p className="text-xs">Autorizzazioni DEX valide per l’incontro</p>
+      {Object.entries(battle.state.dexGrants??{}).flatMap(([owner,targets])=>Object.keys(targets).map(key=><div key={owner+':'+key} className="flex flex-wrap items-center gap-1 text-xs">
+        <span>{battle.state.participants.find(p=>String(p.trainerId)===owner&&!p.pokemonId)?.name??('PG '+owner)} → {battle.state.participants.find(p=>p.key===key)?.name??'Bersaglio non disponibile'}</span>
+        <button className={tacticalButton} disabled={busy} type="button" onClick={()=>void run('dex_revoke',{trainerId:Number(owner),targetKey:key})}>Revoca</button>
+      </div>))}
+    </div>}
   </details>;
 }
 
@@ -358,48 +395,65 @@ function FieldControls({ battle, run, busy }: { battle: Battle; run: Run; busy: 
   const [kind,setKind] = useState('Meteo');
   const [penalty,setPenalty] = useState(1);
   const [protectedKey,setProtectedKey] = useState('');
-  const [protectionStage,setProtectionStage] = useState('');
   const [name,setName] = useState('');
   const [rounds,setRounds] = useState('');
   const [team,setTeam] = useState('');
   const [secret,setSecret] = useState(false);
+  const [presetId,setPresetId] = useState('');
+  const [scope,setScope] = useState('global');
+  const [terrainHealing,setTerrainHealing] = useState(false);
+  const presets=(battle.state.fieldPresets??[]).filter(row=>row.category===kind);
+  const preset=presets.find(row=>row.id===presetId);
+  const active=battle.state.participants.filter(member=>member.active);
+  const teams=Array.from(new Set(active.map(member=>member.team).filter(Boolean)));
+  const needsTeam=scope==='team'||(presetId==='terrain-grass'&&terrainHealing);
+  const needsTarget=scope==='participant';
+  const resetSelection=()=>{setTeam('');setProtectedKey('');setName('');setTerrainHealing(false);setPenalty(1);setRounds('');setSecret(false);};
+  const valid=!!preset&&preset.scopes.includes(scope)&&(!needsTeam||teams.includes(team))&&
+    (!needsTarget||active.some(member=>member.key===protectedKey))&&(presetId!=='annotation'||!!name.trim());
   return <details className={tacticalPanel}><summary className="cursor-pointer font-mono text-xs text-cyan-200">Gestisci effetti del campo</summary>
     <form className="space-y-2" onSubmit={async (event) => {
       event.preventDefault();
-      if (await run('field',{kind,name,rounds:rounds ? Number(rounds) : undefined,team,secret,protectedKey,protectionStage,penalty:kind === 'Visibilità' ? penalty : undefined})) setName('');
+      if (!valid) return;
+      if (await run('field',{kind,presetId,scope,name:presetId==='annotation'?name:undefined,rounds:rounds?Number(rounds):undefined,
+        team:needsTeam?team:undefined,protectedKey:needsTarget?protectedKey:undefined,secret,
+        terrainHealing:presetId==='terrain-grass'&&terrainHealing,penalty:kind==='Visibilità'?penalty:undefined})) {
+        setPresetId('');setScope('global');resetSelection();
+      }
     }}>
-      <div className="grid grid-cols-2 gap-1 text-xs"><label>Categoria<select className={masterField} value={kind} onChange={(e) => setKind(e.target.value)}>
-        {['Meteo','Terreno','Barriera','Copertura','Sostituto','Blocco','Protezione','Pericolo','Visibilità','Altro'].map((item) => <option key={item}>{item}</option>)}</select></label>
-        <label>Round<input className={masterField} type="number" min={1} max={100} value={rounds} onChange={(e) => setRounds(e.target.value)} /></label></div>
-      {kind === 'Visibilità' && <label className="block text-xs">Penalità ai tiri
-        <input className={masterField} type="number" min={1} max={6} required value={penalty}
-          onChange={(e) => setPenalty(Number(e.target.value))} />
-      </label>}
-      {['Barriera','Copertura','Sostituto','Blocco','Protezione'].includes(kind) && <label className="block text-xs">Pokémon interessato
-        <select className={masterField} value={protectedKey} onChange={(e) => setProtectedKey(e.target.value)}>
-          <option value="">Intero schieramento</option>
-          {battle.state.participants.filter((member) => member.active && member.pokemonId).map((member) =>
-            <option key={member.key} value={member.key}>{member.name || member.publicName}</option>)}
-        </select>
-      </label>}
-      {['Barriera','Copertura','Protezione'].includes(kind) && <label className="block text-xs">Impedimento
-        <select className={masterField} value={protectionStage} onChange={(e) => setProtectionStage(e.target.value)}>
-          <option value="">Solo annotazione</option>
-          <option value="target">Impedisce di selezionare il bersaglio</option>
-          <option value="effect">Impedisce di applicare l’effetto</option>
-        </select>
-      </label>}
-      <label className="block text-xs">Effetto<input className={masterField} value={name} onChange={(e) => setName(e.target.value)} /></label>
-      <label className="block text-xs">Schieramento<input className={masterField} value={team} onChange={(e) => setTeam(e.target.value)} /></label>
-      <label className="flex gap-2 text-xs"><input type="checkbox" checked={secret} onChange={(e) => setSecret(e.target.checked)} /> Segreto</label>
-      <button className={tacticalButton} type="submit" disabled={busy || !name.trim()}>Aggiungi effetto</button>
+      <label className="block text-xs">Categoria<select className={masterField} value={kind} onChange={event=>{setKind(event.target.value);setPresetId('');setScope('global');resetSelection();}}>
+        {['Meteo','Terreno','Barriera','Copertura','Sostituto','Blocco','Protezione','Pericolo','Visibilità','Altro'].map(item=><option key={item}>{item}</option>)}
+      </select></label>
+      <label className="block text-xs">Effetto<select className={masterField} value={presetId} onChange={event=>{
+        const next=presets.find(row=>row.id===event.target.value);setPresetId(event.target.value);setScope(next?.scopes[0]??'global');resetSelection();
+      }}><option value="">Scegli un effetto</option>{presets.map(row=><option key={row.id} value={row.id}>{row.label}</option>)}</select></label>
+      {preset&&<>
+        <div className="space-y-1 text-xs"><p>{preset.description}</p>
+          <p className="text-amber-200">{preset.baselineSupport==='manual'?'Gestione manuale: annotazione senza modificatori automatici.':'Supporto parziale: applica le regole già presenti nel motore.'}</p>
+          {presetId==='cover-full'&&<p>Per un Allenatore usa Cerca/Raggiungi copertura: questo preset non concede un cambio di zona gratuito.</p>}
+          {presetId==='substitute'&&<p>Configurazione Master di un sostituto già presente: nessun costo PS implicito.</p>}
+        </div>
+        {preset.scopes.length>1&&<label className="block text-xs">Ambito<select className={masterField} value={scope} onChange={event=>{setScope(event.target.value);setProtectedKey('');setTeam('');}}>
+          {preset.scopes.map(item=><option key={item} value={item}>{item==='global'?'Campo intero':item==='team'?'Schieramento':'Partecipante'}</option>)}</select></label>}
+        {presetId==='terrain-grass'&&<label className="flex gap-2 text-xs"><input type="checkbox" checked={terrainHealing} onChange={event=>{setTerrainHealing(event.target.checked);setTeam('');}}/>Attiva la cura del lato beneficiario (configurazione Master)</label>}
+        {needsTeam&&<label className="block text-xs">Schieramento<select className={masterField} value={team} onChange={event=>setTeam(event.target.value)}><option value="">Scegli lato</option>{teams.map(side=><option key={side}>{side}</option>)}</select></label>}
+        {needsTarget&&<label className="block text-xs">Partecipante<select className={masterField} value={protectedKey} onChange={event=>setProtectedKey(event.target.value)}><option value="">Scegli partecipante</option>
+          {active.filter(member=>!['substitute','block-switch'].includes(presetId)||member.pokemonId).map(member=><option key={member.key} value={member.key}>{member.name||member.publicName}</option>)}</select></label>}
+        {presetId==='annotation'&&<label className="block text-xs">Annotazione<input className={masterField} maxLength={120} value={name} onChange={event=>setName(event.target.value)}/></label>}
+        {kind==='Visibilità'&&<label className="block text-xs">Penalità ai tiri<input className={masterField} type="number" min={1} max={6} required value={penalty} onChange={event=>setPenalty(Number(event.target.value))}/></label>}
+        <label className="block text-xs">Durata in round (vuoto: fino alla rimozione)<input className={masterField} type="number" min={1} max={100} value={rounds} onChange={event=>setRounds(event.target.value)}/></label>
+        <label className="flex gap-2 text-xs"><input type="checkbox" checked={secret} onChange={event=>setSecret(event.target.checked)}/>Segreto</label>
+      </>}
+      <button className={tacticalButton} type="submit" disabled={busy||!valid}>Aggiungi effetto</button>
     </form>
-    {Object.values(battle.state.effects).map((entry) => <button key={entry.key} className={tacticalButton} type="button" disabled={busy}
-      onClick={() => void run('field',{key:entry.key,remove:true})}>Rimuovi {entry.name}</button>)}
+    {Object.values(battle.state.effects).map(entry=><div key={entry.key} className="flex flex-wrap items-center gap-2 text-xs">
+      <span>{entry.name} · {entry.rounds??'∞'} round{entry.team?' · '+entry.team:''}{entry.secret?' · Segreto':''}</span>
+      <button className={tacticalButton} type="button" disabled={busy} onClick={()=>void run('field',{key:entry.key,remove:true})}>Rimuovi</button>
+    </div>)}
   </details>;
 }
 
-function AddCombatant({ trainers, run, busy }: { trainers: AdminTrainerListRow[]; run: Run; busy: boolean }) {
+function AddCombatant({ trainers, run, busy,campaignClient }: { trainers: AdminTrainerListRow[]; run: Run; busy: boolean; campaignClient?:BoundCampaignClient }) {
   const [pokemon,setPokemon] = useState<Awaited<ReturnType<typeof fetchAdminAllPokemon>>>([]);
   const [error,setError] = useState('');
   const [query,setQuery] = useState('');
@@ -412,10 +466,13 @@ function AddCombatant({ trainers, run, busy }: { trainers: AdminTrainerListRow[]
       id:row.id,name:row.name,detail:row.trainer_type,photo:row.image_url}));
   useEffect(() => {
     let current = true;
-    void fetchAdminAllPokemon().then((rows) => { if (current) setPokemon(rows); })
+    const roster=campaignClient
+      ? campaignClient.scoped<{pokemon:PokemonMember[]}>('/api/admin/pokemon').then(result=>result.pokemon)
+      : fetchAdminAllPokemon();
+    void roster.then((rows) => { if (current) setPokemon(rows); })
       .catch((reason) => { if (current) setError(String(reason)); });
     return () => { current = false; };
-  }, []);
+  }, [campaignClient]);
   return <details open className="rounded-xl border border-cyan-700/40 p-2">
     <summary className="cursor-pointer font-mono text-xs text-cyan-200">Aggiungi partecipante o rinforzo</summary>
     <div className="grid grid-cols-2 gap-2 text-xs">
@@ -449,6 +506,8 @@ function ParticipantControls({ battle, combatant, run, busy, official, activeTur
   const [initiative,setInitiative] = useState(combatant.initiative?.toString() ?? '');
   const [description,setDescription] = useState(combatant.appearance ?? '');
   const [outOfRange,setOutOfRange] = useState(combatant.outOfRange ?? []);
+  const [manualOutOfRange,setManualOutOfRange]=useState(Boolean(combatant.manualOutOfRange));
+  useEffect(()=>setManualOutOfRange(Boolean(combatant.manualOutOfRange)),[combatant.key,combatant.manualOutOfRange]);
   const [identity,setIdentity] = useState(combatant.publicName || (identityName ? unidentified : ''));
   const [visible,setVisible] = useState(combatant.visible ?? false);
   const [modifier,setModifier] = useState('');
@@ -459,12 +518,13 @@ function ParticipantControls({ battle, combatant, run, busy, official, activeTur
   return <details open className={tacticalPanel}><summary className="cursor-pointer font-mono text-xs text-cyan-200">Controlli · {combatant.name}</summary>
     <form className="space-y-2" onSubmit={(event) => {
       event.preventDefault();
-      void run('participant',{key:combatant.key,initiative:initiative === '' ? undefined : Number(initiative),appearance:description,publicName:identity,visible,outOfRange,
+      void run('participant',{key:combatant.key,initiative:initiative === '' ? undefined : Number(initiative),appearance:description,publicName:identity,visible,outOfRange,manualOutOfRange,
         ...(combatant.pokemon ? {
           hp: hp !== combatant.pokemon.hpCurrent ? hp : undefined,
           will: will !== combatant.pokemon.willCurrent ? will : undefined,
         } : {})});
     }}>
+      <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={manualOutOfRange} onChange={event=>setManualOutOfRange(event.target.checked)}/> Fuori portata generale</label>
       {combatant.pokemon && <details className="text-xs">
         <summary className="cursor-pointer text-cyan-200">Pokémon fuori portata per questo utilizzatore</summary>
         <div className="grid max-h-32 gap-1 overflow-auto sm:grid-cols-2">
@@ -496,8 +556,16 @@ function ParticipantControls({ battle, combatant, run, busy, official, activeTur
       <div className="flex flex-wrap gap-1">
         <button className={tacticalButton} type="submit" disabled={busy}>Salva scheda</button>
         {combatant.pokemon && <button className={tacticalButton} type="button" disabled={busy} onClick={() => void run('participant',{key:combatant.key,rollInitiative:true})}>Tira iniziativa</button>}
-        {combatant.trainerId && !combatant.pokemon && !official && <button className={tacticalButton} type="button" disabled={busy}
-          onClick={() => void run('participant',{key:combatant.key,inArena:!combatant.inArena})}>{combatant.inArena ? 'Torna nell’Area Allenatore' : 'Entra nella mischia'}</button>}
+        {combatant.trainerId && !combatant.pokemon && combatant.active && !official && <button className={tacticalButton} type="button" disabled={busy}
+          onClick={() => {
+            const next=combatant.pendingArena!==undefined?Boolean(combatant.inArena):!combatant.inArena;
+            if(combatant.pendingArena===undefined&&!next&&!globalThis.confirm('Confermi che è disponibile una zona sicura?'))return;
+            void run('participant',{key:combatant.key,inArena:next});
+          }}>{combatant.pendingArena!==undefined?'Annulla cambio zona':combatant.inArena?'Torna nell’Area Allenatore'+(battle.status==='draft'?'':' dal prossimo round'):'Entra nella mischia'+(battle.status==='draft'?'':' dal prossimo round')}</button>}
+        {(combatant.coverRef||combatant.coverLocated)&&['active','paused'].includes(battle.status)&&<button className={tacticalButton} type="button" disabled={busy} onClick={()=>{
+          const coverRef=combatant.coverRef??combatant.coverLocated;
+          if(coverRef&&globalThis.confirm('Rendere questo riparo non disponibile a tutti gli allenatori?'))void run('invalidate_cover',{coverRef});
+        }}>Riparo distrutto / non disponibile</button>}
         <button className={tacticalButton} type="button" disabled={busy} onClick={() => void run('participant',{key:combatant.key,active:!combatant.active})}>
           {combatant.active ? 'Ritira' : 'Manda in campo'}</button>
       </div>
@@ -582,6 +650,70 @@ function CombatAbilityChoice({ combatantKey, ability, label, options, numeric, r
   </form>;
 }
 
+function CampaignResolution({action,battle,run,busy}:{action:Pending;battle:Battle;run:Run;busy:boolean}){
+  const [roll,setRoll]=useState<Roll>({...emptyRoll,successes:undefined});
+  const [seal,setSeal]=useState<Roll>({...emptyRoll,successes:undefined});
+  const [reserve,setReserve]=useState(false);
+  const target=action.targets[0];
+  const move=action.kind==='move';
+  const reaction=target?action.responsesByTarget?.[target]:undefined;
+  const staged=target?action.damageByTarget?.[target]:undefined;
+  const linked=Object.values(battle.state.pending).some(entry=>entry.reactionTo===action.id);
+  const needsDefense=move&&action.roll?.passed&&target&&!reaction&&!linked;
+  const needsDamage=move&&action.roll?.passed&&target&&!linked&&reaction&&!reaction.passed&&!staged&&!isSupportMove(action.move?.category);
+  const canConfirm=move
+    ? Boolean(action.roll&&(!action.roll.passed||target&&!linked&&(reaction?.passed||staged||isSupportMove(action.move?.category))))
+    : action.kind!=='capture'||!action.roll?.passed||isRollReady(seal);
+  const stage=(kind:'roll_accuracy'|'roll_damage')=>run(kind,{pendingId:action.id,targetKey:target,roll});
+  const decide=(decision:'confirm'|'cancel')=>run('resolve',{
+    pendingId:action.id,decision,...(move&&target?{targetKey:target}:{}),
+    ...(decision==='confirm'&&action.kind==='capture'&&action.roll?.passed?{captureRoll:seal,reserve}:{}),
+  });
+  return <section className="space-y-2" aria-label="Risoluzione CAM">
+    <h4 className={tacticTitle}>{action.label}</h4>
+    {action.roll&&<RollLine roll={action.roll}/>}
+    {linked&&<p>Risolvi prima la risposta del bersaglio.</p>}
+    {needsDefense&&<button type="button" className={tacticalButton} disabled={busy}
+      onClick={()=>void run('submit',{kind:'noDefense',key:target,reactionTo:action.id})}>Registra nessuna risposta</button>}
+    {move&&!action.roll&&target&&<>
+      <RollEditor roll={roll} onChange={setRoll} title="Precisione"/>
+      <button type="button" className={tacticalButton} disabled={busy||!isRollReady(roll)} onClick={()=>void stage('roll_accuracy')}>Registra precisione</button>
+    </>}
+    {needsDamage&&<>
+      <RollEditor roll={roll} onChange={setRoll} title="Danno" damage/>
+      <button type="button" className={tacticalButton} disabled={busy||!isRollReady(roll)} onClick={()=>void stage('roll_damage')}>Registra danno</button>
+    </>}
+    {staged&&<p>Danno registrato · {staged.damage} PS</p>}
+    {action.kind==='capture'&&action.roll?.passed&&<>
+      <RollEditor roll={seal} onChange={setSeal} title="Sigillo Poké Ball"/>
+      <label className="flex items-center gap-2"><input type="checkbox" checked={reserve} onChange={event=>setReserve(event.target.checked)}/> Invia alla riserva</label>
+    </>}
+    <div className="flex flex-wrap gap-2">
+      <button type="button" className={tacticalButton} disabled={busy||!canConfirm} onClick={()=>void decide('confirm')}>Conferma esito</button>
+      <button type="button" className={tacticalButton} disabled={busy} onClick={()=>void decide('cancel')}>Annulla azione</button>
+    </div>
+  </section>;
+}
+function DisobedienceDecision({action,battle,run,busy}:{action:Pending;battle:Battle;run:Run;busy:boolean}) {
+  const [replace,setReplace]=useState(false);
+  const pokemon=battle.state.participants.find(entry=>entry.key===action.key);
+  const decide=(choice:string,replacement?:Record<string,unknown>)=>run('disobedience_decision',{pendingId:action.id,choice,replacement});
+  return <section className="space-y-3" aria-label="Decisione disobbedienza">
+    <p className={tacticTitle}>Disobbedienza · {pokemon?.name}</p>
+    <p className="text-sm">{action.disobedience?.level==='high'?'Alta':'Bassa · prova di Lealtà fallita'} · Natura {action.disobedience?.nature??'non indicata'}</p>
+    <p className="text-sm">Ordine · {action.move?.name??action.disobedience?.requestedKind}</p>
+    <p className="text-sm">Bersagli · {action.targets.map(key=>battle.state.participants.find(entry=>entry.key===key)?.name??key).join(', ')||'Nessuno'}</p>
+    <div className="flex flex-wrap gap-2">
+      <button type="button" className={tacticalButton} disabled={busy} onClick={()=>void decide('execute')}>Esegui comunque l’ordine</button>
+      <button type="button" className={tacticalButton} disabled={busy} onClick={()=>setReplace(value=>!value)}>Sostituisci azione o bersagli</button>
+      <button type="button" className={tacticalButton} disabled={busy} onClick={()=>void decide('lose')}>Perdi l’azione</button>
+    </div>
+    {replace&&pokemon&&<BattleActions battle={battle} combatant={pokemon} master busy={busy} deferResources
+      initialKind={action.disobedience?.requestedKind} initialTarget={action.targets[0]} initialReaction={action.reactionTo}
+      execute={(command,body)=>command==='submit'?decide('replace',body):Promise.resolve(false)}/>}
+  </section>;
+}
+
 function AttackResolution({ action, battle, run, busy }: { action: Pending; battle: Battle; run: Run; busy: boolean }) {
   const [defender, setDefender] = useState('');
   const [response, setResponse] = useState('');
@@ -593,6 +725,7 @@ function AttackResolution({ action, battle, run, busy }: { action: Pending; batt
     : action.defenseOptions;
   const selectedResponse = pending.find((entry) => entry.id === response);
   const nameOf = (key: string) => battle.state.participants.find((entry) => entry.key === key)?.name ?? key;
+  if(action.kind==='disobedience')return <DisobedienceDecision action={action} battle={battle} run={run} busy={busy}/>;
   if (action.kind !== 'move') {
     const replies = pending.filter((entry) => entry.reactionTo === action.id);
     return <div className="space-y-2">
@@ -650,6 +783,10 @@ function AttackResolution({ action, battle, run, busy }: { action: Pending; batt
 
 function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: Battle; run: Run; busy: boolean }) {
   const [target,setTarget] = useState(action?.targets[0] ?? '');
+  const [coverRef,setCoverRef]=useState('');
+  const [coverDifficulty,setCoverDifficulty]=useState(1);
+  const [coverSuccesses,setCoverSuccesses]=useState('');
+  const [coverDigital,setCoverDigital]=useState(true);
   const [source,setSource] = useState('');
   const [label,setLabel] = useState('');
   const [note,setNote] = useState('');
@@ -739,7 +876,8 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
   const sealRoll = {...seal,pool:structuredPool ?? capture?.pool ?? capturePool,difficulty:capture?.difficulty ?? captureDifficulty,automatic:capture?.bonus ?? 0};
   const needsSeal = isCapture && action.roll?.passed && !captureDefended;
   const canConfirm = isCapture ? Boolean(action.roll) && (!needsSeal || guaranteedSeal || isRollReady(sealRoll)) : !isMove && (!action?.deferredSkill || Boolean(action.roll)) || Boolean(target) && !needsPrecision && passed && !awaitingDefense && (support || response?.passed || Boolean(staged));
-  const victim = battle.state.participants.find((entry) => entry.key === target)?.pokemon;
+  const targetMember = battle.state.participants.find((entry) => entry.key === target);
+  const victim = targetMember?.pokemon;
   const special = ['special','speciale'].includes(action?.move?.category?.toLowerCase() ?? '');
   const field = action?.fieldByTarget?.[target];
   const absorption = staged ? staged.details.abilityImmunity : field?.absorption;
@@ -761,7 +899,7 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
     roll:step === 'roll_accuracy' ? action?.roll ? undefined : {...precision,jumpFly:jumpFly === '' ? undefined : jumpFly === 'yes'} : fixedDamage != null ? undefined : {
       ...damageInput,successes:calculatedPool === 0 ? 0 : damageInput.successes,situational,beforeDefense:beforeDefense === '' ? undefined : Number(beforeDefense),
     },
-    effectOverride:effect === '' ? undefined : effect === 'immune' ? effect : Number(effect),
+    effectOverride:action?.move?.typelessManeuver || effect === '' ? undefined : effect === 'immune' ? effect : Number(effect),
   });
   const [opposition,setOpposition] = useState<Record<string,string>>({});
   const [resistAttribute,setResistAttribute] = useState('str');
@@ -784,15 +922,38 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
       ? member.team!==actingCombatant?.team : action.targets.includes(member.key))) : [];
   const resolve = (decision: string) => run('resolve',{pendingId:action?.id,key:source,label,note,targetKey:target,
     opposition:Object.fromEntries(opponents.map(member=>[member.key,opposition[member.key]==='pass' ? 'pass' :
-      opposition[member.key]==='digital' ? {mode:'digital'} : opposition[member.key] ? {mode:'successes',successes:Number(opposition[member.key]),attribute:resistAttribute} : undefined])),
+      opposition[member.key]==='digital' ? {mode:'digital',attribute:resistAttribute} : opposition[member.key] ? {mode:'successes',successes:Number(opposition[member.key]),attribute:resistAttribute} : undefined])),
     lethalWounds:lethalWounds==='' ? undefined : Number(lethalWounds),fleeOutcome,v6Target,v6Amount:Number(v6Amount),v6Condition,v6Allies,v6SacrificeRoll:v6==='lunar-dance' ? sacrificeRoll : undefined,
     fieldChoices,recycleEvent,recycleTarget:recycleTarget || undefined,repeatRecycle,teaToken,teaQuantities,manualBerry,throwOnFailure,lostItemOnField,switcherChoice,switcherDecoyException,public:publicEvent,countsAction:counts,consume,reserve,activateHealing:sacrifice ? confirmSacrifice : activateHealing,absorbHealing,counterAbsorbHealing,contactDice,counterContactDice,holdBackDamage,skipAdditionalEffects,drainTarget,applyOblivious:field?.oblivious && applyOblivious,captureDefended,captureBroken,capturePool,captureDifficulty,captureNight,captureCave,captureWeightKg,captureEscape,captureEscapePool,captureEscapeDifficulty,
     captureRoll:needsSeal ? sealRoll : undefined,
     damage:isMove || damage==='' ? undefined : Number(damage),damageSource:damageSource || undefined,heal:heal==='' ? undefined : Number(heal),
     decision,
     withdraw:action?.kind==='withdraw' || action?.kind==='switch' || action?.kind==='flee',activate:action?.kind==='switch'});
+  if(action&&['search_cover','reach_cover'].includes(action.kind)){
+    const search=action.kind==='search_cover';
+    const member=battle.state.participants.find(p=>p.key===action.key);
+    const valid=!search||Boolean(coverRef.trim()&&(coverDigital||coverSuccesses!=='')); 
+    const resolveCover=(decision:string)=>run('resolve',{pendingId:action.id,decision,coverRef:coverRef.trim(),
+      coverRoll:search?{mode:coverDigital?'digital':'successes',difficulty:coverDifficulty,successes:coverDigital?undefined:Number(coverSuccesses)}:undefined});
+    return <section className={tacticalPanel}>
+      <h4 className={tacticTitle}>{action.label} · {member?.name}</h4>
+      {search?<div className="space-y-2">
+        <p className="text-xs">Intuito + Allerta · {member?.trainerSkills?.alert?.pool??'—'} dadi. Costo 1 azione.</p>
+        <label className="block text-xs">Difficoltà<input className={masterField} type="number" min={1} max={5} value={coverDifficulty} onChange={ev=>setCoverDifficulty(Math.max(1,Math.min(5,Number(ev.target.value)||1)))}/></label>
+        <label className="block text-xs">Riparo integrale (nome univoco nella lotta)<input className={masterField} maxLength={120} value={coverRef} onChange={ev=>setCoverRef(ev.target.value)}/></label>
+        <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={coverDigital} onChange={ev=>setCoverDigital(ev.target.checked)}/>Tiro digitale</label>
+        {!coverDigital&&<label className="block text-xs">Successi ottenuti<input className={masterField} type="number" min={0} max={100} value={coverSuccesses} onChange={ev=>setCoverSuccesses(ev.target.value)}/></label>}
+      </div>:<p className="text-xs">Conferma che il riparo individuato è ancora raggiungibile. Costo 1 azione.</p>}
+      <div className="flex flex-wrap gap-2">
+        <button className={tacticalButton} disabled={busy||!valid} onClick={()=>void resolveCover('confirm')}>Conferma</button>
+        <button className={tacticalButton} disabled={busy||(search&&!coverDigital&&coverSuccesses==='')} onClick={()=>void resolveCover('fail')}>Fallita</button>
+        <button className={tacticalButton} disabled={busy} onClick={()=>void resolveCover('cancel')}>Annulla</button>
+      </div>
+    </section>;
+  }
   return <details open className="rounded-xl border border-amber-500/30 bg-slate-900 p-2">
     <summary className="cursor-pointer font-mono text-xs text-amber-200">{action?.label ?? 'Registra azione al tavolo'}</summary>
+    {isMove&&targetMember&&!targetMember.isPokemon&&!targetMember.pokemon&&<p className="mt-2 text-xs text-amber-200">Bersaglio Allenatore: danno sui PS; eventuali condizioni ed effetti aggiuntivi sono gestiti dal Master.</p>}
     <form className="mt-2 space-y-2" onSubmit={async (event) => { event.preventDefault(); if (canConfirm && await resolve('confirm') && !action) {
       setLabel(''); setNote(''); setDamage(''); setHeal('');
     } }}>
@@ -803,7 +964,9 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
         </select>
       </label>)}
       {action?.kind==='grapple' && <label>Attributo della resistenza<select className={masterField} value={resistAttribute} onChange={event=>setResistAttribute(event.target.value)}><option value="str">Forza</option><option value="dex">Destrezza</option></select></label>}
-      {action?.kind==='flee' && action.maneuver && <label>Esito in uno scontro con più partecipanti<select className={masterField} value={fleeOutcome} onChange={event=>setFleeOutcome(event.target.value)}><option value="">Scegli un esito</option><option value="withdraw">Ritira il combattente</option><option value="end">Concludi lo scontro</option></select></label>}
+      {action?.kind==='flee' && action.maneuver && (actingCombatant && !actingCombatant.pokemonId && !actingCombatant.isPokemon
+        ? <p className="text-xs">Fuga riuscita: l’Allenatore richiama tutti i suoi Pokémon e lascia lo scontro.</p>
+        : <label>Esito in uno scontro con più partecipanti<select className={masterField} value={fleeOutcome} onChange={event=>setFleeOutcome(event.target.value)}><option value="">Scegli un esito</option><option value="withdraw">Ritira il combattente</option><option value="end">Concludi lo scontro</option></select></label>)}
       {action?.kind==='stabilize-an-ally' && <label>Ferite letali, se manca il conteggio verificato<input className={masterField} type="number" min={0} value={lethalWounds} onChange={event=>setLethalWounds(event.target.value)} /></label>}
       {action?.deferredSkill && !action.roll && <section className="space-y-2">
         <RollEditor roll={precision} onChange={setPrecision} requireSuccesses luckyChant={actingCombatant?.luckyChant} />
@@ -883,8 +1046,8 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
                 <label className="block text-xs">Modificatore del Master
                   <input type="number" min={-50} max={50} className={masterField} disabled={Boolean(ladder)} value={ladder?.modifiers.situational ?? situational} onChange={(e) => setSituational(Number(e.target.value))} />
                 </label>
-                <label className="block text-xs">Efficacia<select className={masterField} value={effect} onChange={(e) => setEffect(e.target.value)}>
-                  <option value="">Dai tipi del bersaglio</option><option value="immune">Immune</option>{[-2,-1,0,1,2].map((item) => <option key={item}>{item}</option>)}</select></label>
+                {action?.move?.typelessManeuver ? <p className="text-xs">Efficacia: neutra (manovra senza tipo).</p> : <label className="block text-xs">Efficacia<select className={masterField} value={effect} onChange={(e) => setEffect(e.target.value)}>
+                  <option value="">Dai tipi del bersaglio</option><option value="immune">Immune</option>{[-2,-1,0,1,2].map((item) => <option key={item}>{item}</option>)}</select></label>}
               </details>
               {abilityDice > 0 && beforeDefense !== '' && <p className="text-xs text-cyan-300">Tecnico · +{abilityDice}d6</p>}
               {calculatedPool !== null && (stab > 0 || critical > 0) && <p className="text-xs text-cyan-300">

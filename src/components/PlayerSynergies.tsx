@@ -1,3 +1,4 @@
+import {DeviceHeaderButton} from './DeviceHeader';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ChevronRight, Dices } from 'lucide-react';
 import { detectionStates, synergyById, type OperationalSynergy } from '../data/synergies';
@@ -178,7 +179,8 @@ export function PlayerSynergies({ available, dashboard, selected, onBack, onCata
   return <section className="silph-container">
     <div className="silph-titolo-container gap-2">
       <h4 className="text-sm font-semibold text-[#f59e0b]">Sinergie moduli</h4>
-      <button type="button" className="silph-tasto-menu" onClick={onBack}><ArrowLeft size={12} /> Indietro</button>
+      <DeviceHeaderButton kind="refresh" type="button" className="silph-tasto-menu" onClick={()=>void refresh()}>Aggiorna</DeviceHeaderButton>
+      <DeviceHeaderButton kind="back" type="button" className="silph-tasto-menu" onClick={onBack}><ArrowLeft size={12} /> Indietro</DeviceHeaderButton>
     </div>
     <nav aria-label="Viste sinergie" className="flex flex-wrap gap-1.5">
       <button type="button" className={synergyActionClass} aria-pressed={view === 'available'} onClick={() => setView('available')}>Disponibili · {available.length}</button>

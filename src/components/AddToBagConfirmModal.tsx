@@ -30,7 +30,8 @@ interface AddToBagConfirmModalProps {
   mensaDbId?: number | string;
   mensaPrice?: number;
   currentItems: BorsaItem[];
-  onItemsUpdated: (items: BorsaItem[], message: string, alreadySaved?: boolean, trainerId?: number) => Promise<void> | void;
+  onItemsUpdated: (items: BorsaItem[], message: string, alreadySaved?: boolean, trainerId?: number, expectedToken?: string) => Promise<void> | void;
+  onAddCatalogItem?: (item: ItalianItemEntry, quantity: number, section: BorsaItem['section']) => Promise<void>;
   onWarehouseStockUpdated?: () => Promise<void> | void;
 }
 
@@ -68,7 +69,8 @@ export function AddToBagConfirmModal({
   mensaPrice = 0,
   currentItems,
   onItemsUpdated,
-  onWarehouseStockUpdated
+  onWarehouseStockUpdated,
+  onAddCatalogItem
 }: AddToBagConfirmModalProps) {
   const [quantity, setQuantity] = useState(1);
   const [section, setSection] = useState<'BORSA' | 'TASCA' | 'HEALING'>('BORSA');
@@ -209,7 +211,9 @@ export function AddToBagConfirmModal({
     setIsSaving(true);
 
     try {
-      if (isFromMensa || isFromWarehouse) {
+      if (onAddCatalogItem) {
+        await onAddCatalogItem(item,clampedQuantity,effectiveSection);
+      } else if (isFromMensa || isFromWarehouse) {
         const result = await acquireCatalogItem(isFromMensa ? 'mensa' : 'warehouse', item.name, clampedQuantity, effectiveSection);
         const price = result.totalPrice ? ` · ${result.totalPrice} ₽` : '';
         await onItemsUpdated(result.trainer.borsaItems ?? [], `Aggiunti ${clampedQuantity}× ${item.name}${price}`, true, result.trainer.trainerId);
@@ -217,7 +221,8 @@ export function AddToBagConfirmModal({
       } else {
         const trainer = await fetchMyTrainerFromCloudDb();
         if (!trainer) throw new Error('Nessun allenatore collegato a questo account.');
-        await onItemsUpdated(buildUpdatedBorsaList(trainer.borsaItems ?? []), `Aggiunti ${clampedQuantity}× ${item.name}`, false, trainer.trainerId);
+        if (!trainer.inventorySnapshotToken) throw new Error('Aggiorna PokéLar prima di modificare la Borsa.');
+        await onItemsUpdated(buildUpdatedBorsaList(trainer.borsaItems ?? []), `Aggiunti ${clampedQuantity}× ${item.name}`, false, trainer.trainerId, trainer.inventorySnapshotToken);
       }
       pokelarAudio.playSuccessChirp();
       onClose();

@@ -1,4 +1,5 @@
 import type { AuthGateState, AuthUser, CloudTrainerBundle } from '../types/pokelar';
+import { CampaignSessionClient, CampaignSessionError, type BoundCampaignClient, type Membership, type SessionState } from './campaignSession';
 
 declare global {
   interface Window {
@@ -65,7 +66,42 @@ let currentAuthUser: AuthUser | null = null;
 let currentAuthGate: AuthGateState | null = null;
 let cachedGoogleAccessToken: string | null = null;
 let tokenExpiresAt = 0;
-let backendSessionToken: string | null = null;
+// One immutable campaign binding for the lifetime of this document. Old
+// service callbacks can never be redirected to another campaign.
+export const campaignSession = new CampaignSessionClient((path,init)=>fetch(
+  typeof path==='string'?API_BASE+path:path,init));
+let boundClient: BoundCampaignClient | null = null;
+let boundMembership: Membership | null = null;
+let boundEpoch: number | null = null;
+let backendSessionToken: string | null = null; // in-memory cache identity, not a bearer credential
+export function getCampaignClient(): BoundCampaignClient {
+  if(!boundClient||!backendSessionToken)throw new Error('Seleziona una campagna autorizzata.');
+  return boundClient;
+}
+export function getCampaignMembership(): Membership | null { return boundMembership; }
+export function activateCampaign(state:SessionState): void {
+  const {session,selected,selectionEpoch}=state;
+  if(!session||!selected)return;
+  if(boundEpoch!==null){
+    if(boundEpoch!==selectionEpoch)throw new Error('Ricarica PokéLar per cambiare contesto.');
+    return;
+  }
+  boundEpoch=selectionEpoch;
+  boundMembership=selected;
+  boundClient=campaignSession.bindSelection(selectionEpoch);
+  backendSessionToken='campaign:'+session.account.id+':'+selected.campaignId+':'+selected.revision+':'+selectionEpoch;
+  currentAuthUser={uid:session.account.id,dbId:Number(session.account.id),email:session.account.email,
+    displayName:session.account.displayName,photoURL:null,emailVerified:true,role:selected.role,
+    status:'active',trainerId:selected.trainerId===null?null:Number(selected.trainerId)};
+  currentAuthGate=null;
+  notifyAuthListeners(currentAuthUser,getCachedAccessToken(),null);
+}
+campaignSession.subscribe(state=>{
+  if(boundEpoch!==null&&(!state.selected||state.selectionEpoch!==boundEpoch)){
+    boundClient=null;boundMembership=null;backendSessionToken=null;currentAuthUser=null;
+    notifyAuthListeners(null,null,null);
+  }
+});
 let initialAssignedTrainerBundle: CloudTrainerBundle | null = null;
 
 type TokenListener = (token: string | null) => void;
@@ -132,8 +168,7 @@ export const getInitialAssignedTrainerBundle = (): CloudTrainerBundle | null => 
 export const isCurrentUserMaster = (): boolean => {
   if (!currentAuthUser || !currentAuthUser.emailVerified || !currentAuthUser.email) return false;
   if (currentAuthUser.status !== 'active') return false;
-  if (currentAuthUser.role === 'master') return true;
-  return currentAuthUser.email.trim().toLowerCase() === MASTER_ADMIN_EMAIL;
+  return currentAuthUser.role === 'master';
 };
 
 export const getCachedAccessToken = (): string | null => {
@@ -238,7 +273,7 @@ function invokeGsiTokenClient(
   });
 }
 
-function requestGsiAccessToken(options: {
+export function requestGsiAccessToken(options: {
   prompt?: string;
   hint?: string;
   timeoutMs?: number;
@@ -248,168 +283,51 @@ function requestGsiAccessToken(options: {
   return waitForGsiOAuth().then((loaded) => invokeGsiTokenClient(loaded, options));
 }
 
-async function exchangeGoogleTokenWithBackend(accessToken: string): Promise<{
-  user: AuthUser | null;
-  gate: AuthGateState | null;
-}> {
-  const url = `${API_BASE}/api/auth/google`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ accessToken })
-  });
-
-  const ct = res.headers.get('content-type') || '';
-  if (!ct.includes('application/json')) {
-    throw new Error('Il server backend MariaDB (/api/auth/google) non ha restituito una risposta valida.');
-  }
-
-  const data = await res.json();
-
-  if (res.status === 403) {
-    const code = String(data?.code || '');
-    const status: AuthGateState['status'] =
-      code === 'ACCOUNT_REVOKED'
-        ? 'revoked'
-        : code === 'ACCOUNT_DISABLED'
-        ? 'disabled'
-        : 'pending';
-    backendSessionToken = null;
-    initialAssignedTrainerBundle = null;
-    return {
-      user: null,
-      gate: {
-        status,
-        code: code || 'ACCOUNT_PENDING',
-        message: data?.error || 'Account in attesa di autorizzazione dal Game Master.',
-        email: data?.email || null,
-        displayName: data?.displayName || null
-      }
-    };
-  }
-
-  if (!res.ok || !data?.ok || !data?.user) {
-    throw new Error(data?.error || 'Autenticazione Google rifiutata dal server.');
-  }
-
-  backendSessionToken = data.sessionToken || null;
-  initialAssignedTrainerBundle = data.trainer || null;
-
-  return {
-    user: {
-      ...(data.user as AuthUser),
-      status: data.user.status || 'active'
-    },
-    gate: null
-  };
-}
-
 export const initAuth = (
   onAuthSuccess?: (user: AuthUser, token: string | null) => void,
   onAuthFailure?: (gate: AuthGateState | null) => void
 ) => {
   const listener: AuthListener = (user, token, gate) => {
-    if (user) {
-      onAuthSuccess?.(user, token);
-    } else if (!isSigningIn) {
-      onAuthFailure?.(gate);
-    }
+    if(user)onAuthSuccess?.(user,token);
+    else if(!isSigningIn)onAuthFailure?.(gate);
   };
   authListeners.add(listener);
-
-  if (currentAuthUser) {
-    onAuthSuccess?.(currentAuthUser, getCachedAccessToken());
-  } else {
-    onAuthFailure?.(currentAuthGate);
-  }
-
-  return () => {
-    authListeners.delete(listener);
-  };
+  listener(currentAuthUser,getCachedAccessToken(),currentAuthGate);
+  return ()=>{authListeners.delete(listener);};
 };
 
-export const googleSignIn = async (
-  forceAccountSelect: boolean = false
-): Promise<{ user: AuthUser | null; gate: AuthGateState | null; accessToken: string }> => {
-  try {
-    isSigningIn = true;
-    const hint = !forceAccountSelect ? currentAuthUser?.email || currentAuthGate?.email || undefined : undefined;
-    const prompt = forceAccountSelect ? 'select_account' : hint ? '' : 'select_account';
-
-    const { accessToken, expiresIn } = await requestGsiAccessToken({
-      prompt,
-      hint,
-      timeoutMs: 60000
+export const googleSignIn = async (forceAccountSelect=false):Promise<{user:AuthUser|null;gate:AuthGateState|null;accessToken:string}> => {
+  if(boundEpoch!==null)throw new Error('Esci e riaccedi per cambiare account.');
+  isSigningIn=true;
+  let accessToken='';
+  try{
+    await campaignSession.login(async()=>{
+      const v=await requestGsiAccessToken({prompt:forceAccountSelect?'select_account':'select_account'});
+      accessToken=v.accessToken;
+      setCachedGoogleAccessToken(accessToken,v.expiresIn);
+      return accessToken;
     });
-
-    setCachedGoogleAccessToken(accessToken, expiresIn);
-    const { user, gate } = await exchangeGoogleTokenWithBackend(accessToken);
-
-    currentAuthUser = user;
-    currentAuthGate = gate;
-    notifyAuthListeners(user, accessToken, gate);
-
-    return { user, gate, accessToken };
-  } catch (error) {
-    console.error('Google Sign In error:', error);
-    throw error;
-  } finally {
-    isSigningIn = false;
-  }
-};
-
-export const recheckPendingAuth = async (): Promise<{
-  user: AuthUser | null;
-  gate: AuthGateState | null;
-}> => {
-  const existingToken = getCachedAccessToken();
-  if (existingToken) {
-    const { user, gate } = await exchangeGoogleTokenWithBackend(existingToken);
-    currentAuthUser = user;
-    currentAuthGate = gate;
-    notifyAuthListeners(user, existingToken, gate);
-    return { user, gate };
-  }
-  // If Google token expired in memory, prompt interactive re-check
-  const res = await googleSignIn(false);
-  return { user: res.user, gate: res.gate };
-};
-
-export const refreshSessionMe = async (): Promise<{
-  user: AuthUser | null;
-  trainer: CloudTrainerBundle | null;
-}> => {
-  const session = backendSessionToken;
-  if (!session) return { user: null, trainer: null };
-  const res = await fetch(`${API_BASE}/api/auth/me`, {
-    headers: {
-      Accept: 'application/json',
-      Authorization: `Bearer ${session}`
+    currentAuthGate=null;
+    return {user:currentAuthUser,gate:null,accessToken};
+  }catch(e){
+    if(e instanceof CampaignSessionError&&['ACCOUNT_PENDING','ACCOUNT_DISABLED','ACCOUNT_REVOKED'].includes(e.code)){
+      currentAuthGate={status:e.code==='ACCOUNT_DISABLED'?'disabled':e.code==='ACCOUNT_REVOKED'?'revoked':'pending',code:e.code,message:e.message};
+      return {user:null,gate:currentAuthGate,accessToken};
     }
-  });
-  if (session !== backendSessionToken) return { user: null, trainer: null };
-  if (!res.ok) {
-    return { user: currentAuthUser, trainer: null };
-  }
-  const data = await res.json();
-  if (session !== backendSessionToken) return { user: null, trainer: null };
-  if (data?.ok && data?.user) {
-    currentAuthUser = {
-      ...(data.user as AuthUser),
-      status: data.user.status || 'active'
-    };
-    initialAssignedTrainerBundle = data.trainer || null;
-    notifyAuthListeners(currentAuthUser, getCachedAccessToken(), null);
-    return { user: currentAuthUser, trainer: data.trainer || null };
-  }
-  return { user: currentAuthUser, trainer: null };
+    throw e;
+  }finally{isSigningIn=false;}
 };
-
-export const logout = async () => {
-  currentAuthUser = null;
-  currentAuthGate = null;
-  backendSessionToken = null;
-  initialAssignedTrainerBundle = null;
-  setCachedGoogleAccessToken(null);
-  notifyAuthListeners(null, null, null);
+export const recheckPendingAuth=async()=>googleSignIn(false);
+export const refreshSessionMe=async():Promise<{user:AuthUser|null;trainer:CloudTrainerBundle|null}>=>{
+  await campaignSession.refresh();
+  return {user:currentAuthUser,trainer:null};
+};
+export const logout=async()=>{
+  campaignSession.logout();
+  currentAuthUser=null;currentAuthGate=null;backendSessionToken=null;
+  initialAssignedTrainerBundle=null;boundClient=null;boundMembership=null;
+  setCachedGoogleAccessToken(null);notifyAuthListeners(null,null,null);
+  // A new document prevents an old, delayed UI callback from writing under a
+  // new membership. The bearer and all campaign data remain memory-only.
+  if(boundEpoch!==null&&typeof window!=='undefined')window.location.reload();
 };

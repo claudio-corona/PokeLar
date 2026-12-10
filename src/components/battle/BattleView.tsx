@@ -6,6 +6,8 @@ import { POKEMON_TYPE_CONFIG, translatePokemonTypeToItalian } from '../../data/e
 import { getPokemonSpriteUrl } from '../../utils/pokemonHelpers';
 import { silphPanel } from '../silphTheme';
 import { PokemonAbilityList } from '../AbilityDetails';
+import { CombatDamageBreakdown } from './CombatDamageBreakdown';
+import { conditionPenaltyText, type DamageDetails } from './combatLogView';
 import { type Battle, type BattleCondition, type Combatant, type Roll, statuses } from './battleModel';
 
 export const tacticalPanel = `${silphPanel} p-3 space-y-3`;
@@ -44,22 +46,23 @@ export function TypeBadge({ type }: { type: string }) {
 function VitalBar({ label, value, total, will = false }: { label: string; value: number; total: number; will?: boolean }) {
   const percent = Math.min(100, Math.max(0, 100 * value / (total || 1)));
   return <div className="space-y-1">
-    <div className="flex justify-between font-mono text-[10px]"><span className={will ? 'text-cyan-300' : 'text-emerald-300'}>{label}</span><span>{value}/{total}</span></div>
+    <div className="flex justify-between font-mono text-[10px]"><span className={will ? 'text-purple-300' : 'text-rose-300'}>{label}</span><span>{value}/{total}</span></div>
     <div className="h-1.5 overflow-hidden rounded-full border border-slate-800 bg-slate-950"><div style={{ width: `${percent}%` }}
-      className={`h-full rounded-full transition-all ${will ? 'bg-cyan-400' : percent < 30 ? 'bg-rose-400' : 'bg-emerald-400'}`} /></div>
+      className={`h-full rounded-full transition-all ${will ? 'bg-purple-500' : percent > 50 ? 'bg-emerald-500' : percent > 20 ? 'bg-amber-500' : 'bg-rose-500'}`} /></div>
   </div>;
 }
 
-export function CombatantCard({ combatant, battle, selected, master, onSelect, quickControls }: {
-  combatant: Combatant; battle: Battle; selected: boolean; master?: boolean; onSelect: () => void; quickControls?: ReactNode;
+export function CombatantCard({ combatant, battle, selected, master, onSelect, quickControls, targeted=false, inspected=false, compact=false }: {
+  combatant: Combatant; battle: Battle; selected: boolean; master?: boolean; onSelect: () => void; quickControls?: ReactNode; targeted?:boolean; inspected?:boolean; compact?:boolean;
 }) {
   const p = combatant.pokemon;
   const photo = p ? getPokemonSpriteUrl(p.dexNumber, p.species, p.spriteUrl) : combatant.photo;
   const active = combatant.key === battle.state.activeKey;
-  const count = combatant.roundActions ?? battle.events.filter((event) => event.round === battle.state.round &&
-    (event.actionKey ?? event.key) === combatant.key && event.kind === 'resolve' && event.countsAction && event.decision !== 'cancel').reduce((total, event) => total + (event.actionCost ?? 1), 0);
+  const count = combatant.roundActions ?? battle.events.filter(event=>event.round===battle.state.round&&event.kind==='resolve'&&event.decision!=='cancel').reduce((total,event)=>total+(event.actionCharges!==undefined
+    ?event.actionCharges.filter(charge=>charge.key===combatant.key).reduce((sum,charge)=>sum+charge.cost,0)
+    :event.countsAction&&(event.actionKey??event.key)===combatant.key?(event.actionCost??1):0),0);
   const name = (master || combatant.own ? combatant.name : combatant.publicName) || 'Soggetto non identificato';
-  return <article className={`space-y-2 rounded-xl border p-2.5 text-left ${active ? 'border-amber-500/60 bg-amber-950/15' : selected ? 'border-cyan-400/60 bg-cyan-950/30' : 'border-transparent'}`}>
+  return <article className={`${compact?'space-y-1.5 p-2':'space-y-2 p-2.5'} rounded-xl border text-left ${selected&&compact?'ring-1 ring-cyan-400':''} ${active ? 'border-amber-500/60 bg-amber-950/15' : selected ? 'border-cyan-400/60 bg-cyan-950/30' : 'border-transparent'}`}>
     <button type="button" aria-pressed={selected} onClick={onSelect} className="flex w-full items-center gap-2 rounded-lg text-left hover:bg-cyan-950/40">
       <span className="grid size-10 shrink-0 place-items-center rounded-lg border border-slate-800 bg-slate-950">
         {photo ? <img src={photo} alt="" className="size-9 object-contain" onError={(event) => {
@@ -71,8 +74,10 @@ export function CombatantCard({ combatant, battle, selected, master, onSelect, q
         <span className="block text-xs text-slate-400">{p?.species ? [p.species, combatant.owner].filter(Boolean).join(' · ') : combatant.appearance || combatant.owner || combatant.team}</span>
       </span>
       {active && <span className="rounded bg-amber-950 px-1.5 py-0.5 font-mono text-[10px] text-amber-200">IN TURNO</span>}
-      {!combatant.active && <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px]">RISERVA</span>}
+      {!combatant.active && <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px]">{compact&&(p?.hpCurrent??combatant.hp?.current??1)<=0?'KO':'RISERVA'}</span>}
     </button>
+    {compact&&<div className="flex flex-wrap gap-1 text-[10px] font-mono">{selected&&<span className="text-cyan-200">ATTORE</span>}{targeted&&<span className="text-rose-300">BERSAGLIO</span>}{inspected&&<span className="text-indigo-300">ISPEZIONE</span>}{(p?.hpCurrent??combatant.hp?.current??1)<=0&&<span className="text-rose-300">KO</span>}{combatant.manualOutOfRange&&<span className="text-amber-300">FUORI PORTATA</span>}</div>}
+    {(master||combatant.own)&&combatant.active&&!combatant.isPokemon&&!combatant.pokemonId&&<p className="text-xs text-cyan-200">{combatant.coverRef?'Al riparo · '+combatant.coverRef:combatant.inArena?'Mischia'+(combatant.coverTurnDeferred?' · turno dal prossimo round':''):'Area Allenatori · senza turno ordinario'}{combatant.coverLocated&&(' · riparo individuato: '+combatant.coverLocated)}{combatant.pendingArena!==undefined&&(' · prossimo round: '+(combatant.pendingArena?'mischia':'area protetta'))}</p>}
     {p && <div className="grid grid-cols-2 gap-3"><VitalBar label="PS" value={p.hpCurrent ?? 0} total={p.hpMax ?? 0} />
       <VitalBar label="VOL" value={p.willCurrent ?? 0} total={p.willMax ?? 0} will /></div>}
     {!p && (combatant.hp || combatant.will) && <div className="grid grid-cols-2 gap-3">
@@ -83,8 +88,9 @@ export function CombatantCard({ combatant, battle, selected, master, onSelect, q
       <span className="rounded bg-slate-800 px-1.5 py-0.5 text-cyan-200">INI {combatant.initiative ?? '—'}</span>
       {p?.types?.split(/[/|,]/).filter(Boolean).map((type) => <TypeBadge key={type} type={type.trim()} />)}
       {p && <><span>{p.rank}</span><span className={p.statusCondition !== 'Sano' ? 'text-amber-300' : ''}>{p.statusCondition}</span><span>Azioni {count}</span></>}
+      {compact&&!p&&combatant.own&&<span>Azioni {count}</span>}
     </div>
-    {combatant.heldEquipment && <HeldEquipmentDetails equipment={combatant.heldEquipment} compact />}
+    {combatant.heldEquipment && (compact?<details className="text-xs"><summary className="cursor-pointer text-cyan-200">Strumento tenuto</summary><HeldEquipmentDetails equipment={combatant.heldEquipment} compact /></details>:<HeldEquipmentDetails equipment={combatant.heldEquipment} compact />)}
     {quickControls}
     {p && <details className="group border-t border-slate-800 pt-2">
       <summary className="cursor-pointer font-mono text-xs text-cyan-200">Scheda Pokémon</summary>
@@ -165,7 +171,7 @@ export function RollLine({ roll }: { roll: Roll }) {
     {roll.willFate && <span className="text-cyan-300">Destino forzato</span>}
     {Boolean(roll.accuracyPenalty) && <span className="text-amber-300">Bassa precisione −{roll.accuracyPenalty} successi</span>}
     {Boolean(roll.accuracyModifier) && <span className="text-cyan-300">Precisione {roll.accuracyModifier! > 0 ? '+' : ''}{roll.accuracyModifier} successi</span>}
-    {Boolean(roll.conditionPenalty) && <span className="text-amber-300">Condizioni −{roll.conditionPenalty} successi</span>}
+    {conditionPenaltyText(roll) && <span className="text-amber-300">{conditionPenaltyText(roll)}</span>}
     {roll.effectiveSuccesses != null && <strong className="text-cyan-200">{roll.effectiveSuccesses} successi effettivi</strong>}
     <span>Difficoltà {roll.difficulty}</span>
     {roll.passed != null && <strong className={roll.passed ? 'text-emerald-300' : 'text-rose-300'}>{roll.passed ? 'Riuscito' : 'Fallito'}</strong>}
@@ -182,7 +188,7 @@ export function BattleLog({ battle }: { battle: Battle }) {
         {event.note && <p className="break-words text-slate-300">{event.note}</p>}
         {event.roll && <RollLine roll={event.roll} />}
         {Boolean(event.details?.damageRoll) && <RollLine roll={event.details?.damageRoll as Roll} />}
-        {event.details && 'effect' in event.details && <p>Efficacia · {event.details.effect === null ? 'immune' : String(event.details.effect)}</p>}
+        {event.details && <CombatDamageBreakdown details={event.details as DamageDetails} />}
         {Boolean(event.details?.sealRoll) && <RollLine roll={event.details?.sealRoll as Roll} />}
         {Array.isArray(event.details?.roundEffects) && event.details.roundEffects.map((entry) => <p key={entry.key}>
           {entry.name} · PS {entry.applied.before} → {entry.applied.after}

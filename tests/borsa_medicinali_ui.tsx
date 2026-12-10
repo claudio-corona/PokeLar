@@ -1,4 +1,5 @@
 import { createRoot } from 'react-dom/client';
+import {useState} from 'react';
 import { BorsaTouchScreen } from '../src/components/touchscreen/BorsaTouchScreen';
 import { googleSignIn } from '../src/services/googleAuth';
 import type { BorsaItem, ItemCatalogEntry, PotionUnit } from '../src/types/pokelar';
@@ -18,6 +19,12 @@ const items = [
   medicine(3, 'Iperpozione', 14, undefined, 3),
 ];
 
-void googleSignIn().then(() => createRoot(document.getElementById('root')!).render(
-  <BorsaTouchScreen itemCatalog={itemCatalog} items={items} pokemon={[{ dbId: 21, name: 'Scintilla' }]} onBack={() => {}} />
-));
+// The Borsa is a controlled view; the fixture plays the role of App's
+// authoritative refresh after a successful server operation.
+function Fixture() {
+  const [inventory,setInventory]=useState(items);
+  return <BorsaTouchScreen itemCatalog={itemCatalog} items={inventory}
+    onItemsChange={(rows,alreadySaved)=>{if(!alreadySaved)throw new Error('Unexpected manual write');setInventory(rows);}}
+    pokemon={[{ dbId: 21, name: 'Scintilla' }]} onBack={() => {}} />;
+}
+void googleSignIn().then(() => createRoot(document.getElementById('root')!).render(<Fixture/>));

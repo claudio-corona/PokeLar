@@ -1,5 +1,6 @@
 import { pokemonTypes, typeEffectiveness, typeModifier } from '../data/typeEffectiveness';
 import { POKEMON_TYPE_CONFIG } from '../data/encyclopediaData';
+import { TypeMatchupPicker } from './TypeMatchupPicker';
 
 const factors: Record<string, { label: string; color: string }> = {
   immune: { label: 'IMM', color: 'bg-violet-950 text-violet-200' },
@@ -21,6 +22,7 @@ export function TypeEffectivenessChart() {
           <span key={factor} className={`rounded-lg px-2 py-1 ${factors[factor].color}`}>{factors[factor].label} {label}</span>)}
       </div>
     </div>
+    <TypeMatchupPicker />
     <div className="max-h-[65dvh] overflow-auto rounded-xl border border-slate-800" tabIndex={0}>
       <table className="w-full border-separate border-spacing-0 text-center font-mono text-[11px]">
         <thead className="sticky top-0 z-10 bg-slate-950">

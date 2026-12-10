@@ -1,5 +1,6 @@
 """Check read-only bottle doses and the existing server-backed use flow in Chromium."""
 from pathlib import Path
+import os
 import re
 import subprocess
 import tempfile
@@ -18,7 +19,7 @@ with tempfile.TemporaryDirectory() as directory, sync_playwright() as pw:
         str(root / "node_modules/.bin/esbuild"), str(root / "tests/borsa_medicinali_ui.tsx"),
         "--bundle", "--jsx=automatic", "--format=iife", "--define:import.meta.env={}", f"--outfile={bundle}",
     ], check=True)
-    browser = pw.chromium.launch(executable_path="/usr/bin/chromium", args=["--no-sandbox", "--disable-background-networking"])
+    browser = pw.chromium.launch(executable_path=None if os.environ.get("R00_USE_PLAYWRIGHT_CHROMIUM") == "1" else "/usr/bin/chromium", args=["--no-sandbox", "--disable-background-networking"])
     for width in (1280, 390):
         page = browser.new_page(viewport={"width": width, "height": 900})
         requests = []

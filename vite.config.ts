@@ -54,16 +54,16 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          globIgnores: ['**/node_modules/**', '**/api/**', '**/uploads/**'],
+          cleanupOutdatedCaches: true,
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
-          navigateFallbackDenylist: [/^\/api(?:\/|$)/, /^\/uploads(?:\/|$)/],
+          navigateFallbackDenylist: [/\/(?:api|uploads)(?:\/|$)/i],
           runtimeCaching: [
             {
-              urlPattern: /^\/api\/.*/i,
+              // Workbox RegExpRoute matches the full URL, not a relative path.
+              urlPattern: /^https?:\/\/[^/]+\/(?:[^?#]*\/)?(?:api|uploads)(?:\/|[?#]|$)/i,
               handler: 'NetworkOnly',
-            },
-            {
-              urlPattern: /^\/uploads\/.*/i,
-              handler: 'NetworkOnly',
+              options: { fetchOptions: { cache: 'no-store' } },
             },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,

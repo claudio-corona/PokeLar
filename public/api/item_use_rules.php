@@ -30,30 +30,32 @@ function pokelar_item_dose_medicine(?array $profile): ?array
     return ['kind'=>'potion','capacity'=>$profile['effects'][0]['capacity'],'target'=>$profile['target']];
 }
 
-function pokelar_item_confirm_rest(PDO $pdo,int $id): array
+function pokelar_item_confirm_rest(PDO $pdo,int $id,?string $scope=null): array
 {
-    $pdo->beginTransaction();
+    $own=$scope===null;
+    if($own)$pdo->beginTransaction();elseif(!$pdo->inTransaction())throw new LogicException('Scoped rest requires locked context');
+    $where=$scope!==null?' AND campaign_id=?':'';$args=$scope!==null?[$scope]:[];
     try {
-        $clock=pokelar_campaign_lock($pdo);
+        $clock=pokelar_campaign_lock($pdo,$scope);
         if (!$clock || $clock['campaign_hour']===null) throw new DomainException('Tempo della campagna non impostato.');
-        $q=$pdo->prepare('SELECT * FROM campaign_item_effects WHERE id=? FOR UPDATE');$q->execute([$id]);$record=$q->fetch();
+        $q=$pdo->prepare('SELECT * FROM campaign_item_effects WHERE id=?'.$where.' FOR UPDATE');$q->execute([$id,...$args]);$record=$q->fetch();
         if (!$record) throw new DomainException('Riposo non disponibile.');
         $effect=json_decode($record['effect_json'],true,512,JSON_THROW_ON_ERROR);
         if (($effect['type'] ?? '')!=='restHealing') throw new DomainException('Questo effetto non richiede riposo.');
-        if ($record['state']==='resolved') {$pdo->commit();return json_decode($record['result_json'],true);}
+        if ($record['state']==='resolved') {if($own)$pdo->commit();return json_decode($record['result_json'],true);}
         if (!in_array($record['state'],['pending','active'],true)) throw new DomainException('Effetto non più disponibile.');
-        $pokemon=$record['pokemon_id']!==null;$table=$pokemon ? 'trainer_pokemon' : 'trainers';
-        $q=$pdo->prepare("SELECT * FROM $table WHERE id=? FOR UPDATE");$q->execute([$record['pokemon_id'] ?? $record['trainer_id']]);$row=$q->fetch();
+        $pokemon=$record['pokemon_id']!==null;
+        $row=pokelar_campaign_target($pdo,$record,$scope);
         if (!$row) throw new DomainException('Destinatario non disponibile.');
-        $q=$pdo->prepare("SELECT b.state_json FROM battle_encounters b JOIN battle_memberships m ON b.id=m.battle_id WHERE m.trainer_id=? AND b.status IN ('active','paused')");
-        $q->execute([$record['trainer_id']]);
+        $q=$pdo->prepare("SELECT b.state_json FROM battle_encounters b JOIN battle_memberships m ON b.id=m.battle_id WHERE m.trainer_id=? AND b.status IN ('active','paused')".($scope!==null?' AND b.campaign_id=?':''));
+        $q->execute([$record['trainer_id'],...$args]);
         foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $json) foreach (pokelar_json_decode_array($json)['participants'] ?? [] as $member) {
             if (!empty($member['active']) && (int)($member['trainerId'] ?? 0)===(int)$record['trainer_id']) throw new DomainException('Il riposo non è compatibile con una lotta attiva.');
         }
         $e=$effect;$e['type']='healing';unset($e['requiresRest'],$e['delayHours']);
         $result=pokelar_apply_item_effects($pdo,['effects'=>[$e]],$row,$pokemon);
         $hour=max((int)$clock['campaign_hour'],(int)$record['activate_hour']);
-        $pdo->prepare("UPDATE campaign_item_effects SET state='resolved',processed_hour=?,result_json=? WHERE id=?")->execute([$hour,json_encode($result,JSON_THROW_ON_ERROR),$id]);
-        $pdo->commit();return $result;
-    } catch (Throwable $e) {if ($pdo->inTransaction()) $pdo->rollBack();throw $e;}
+        $pdo->prepare("UPDATE campaign_item_effects SET state='resolved',processed_hour=?,result_json=? WHERE id=?".$where)->execute([$hour,json_encode($result,JSON_THROW_ON_ERROR),$id,...$args]);
+        if($own)$pdo->commit();return $result;
+    } catch (Throwable $e) {if ($own&&$pdo->inTransaction()) $pdo->rollBack();throw $e;}
 }

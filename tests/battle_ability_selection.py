@@ -75,6 +75,10 @@ def run(tmp,stack):
     for _ in range(100):
         try:req('/health');break
         except urllib.error.URLError:time.sleep(.05)
+    # Match the isolated item-effects fixture: allow libc address-selection
+    # probes only in a loopback-only namespace and only before gameplay.
+    startup_lines=[line for line in trace.read_text().splitlines() if 'connect(' in line]
+    loopback_only={name for _,name in socket.if_nameindex()}=={'lo'}
     req('/battle/2',{'action':'select_ability','pokemonId':11,'abilityId':101},None,401)
     draft=req('/battle/me')['battle'];assert draft['status']=='draft' and not draft['state']['abilitySelectionReady']
     assert 'abilitySelections' not in draft['state']
@@ -95,8 +99,18 @@ def run(tmp,stack):
     req('/battle/2',{'action':'participant','key':'p','active':True},'master')
     req('/battle/2',{'action':'select_ability','pokemonId':11,'abilityId':102},'player',409)
     assert sql("SELECT JSON_ARRAYAGG(JSON_ARRAY(id,trainer_pokemon_id,ability_id,ability_name,is_active)) FROM trainer_pokemon_abilities")==permanent
-    connections=trace.read_text()
-    assert 'AF_INET' not in connections and 'AF_INET6' not in connections,connections
+    lines=[line for line in trace.read_text().splitlines() if 'connect(' in line]
+    assert lines[:len(startup_lines)]==startup_lines
+    def private_socket(line):
+        return 'AF_UNIX' in line and (str(sock) in line or ('/var/run/nscd/socket' in line and 'ENOENT' in line))
+    def startup_probe(line):
+        return loopback_only and (
+            'sa_family=AF_INET, sin_port=htons(0), sin_addr=inet_addr("127.0.0.1")' in line or
+            'sa_family=AF_INET6, sin6_port=htons(0)' in line and 'inet_pton(AF_INET6, "::1"' in line
+        )
+    unexpected=[line for i,line in enumerate(lines) if not private_socket(line) and not (i<len(startup_lines) and startup_probe(line))]
+    assert lines and any(str(sock) in line for line in lines)
+    assert not unexpected,unexpected
     print('Selection HTTP: draft visibility, start gate, authenticated permissions, active lock and permanent sheet unchanged OK')
 
 if __name__=="__main__":

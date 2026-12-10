@@ -80,7 +80,7 @@ export function SilphDialog({ icon: Icon, title, subtitle, onClose, summary, chi
           close();
         }
         if (event.key === 'Tab') {
-          const focusable = [...event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled)')];
+          const focusable = [...event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]')].filter(el=>el.tabIndex>=0&&!el.closest('[hidden], [inert]')&&el.getClientRects().length>0);
           const first = focusable[0];
           const last = focusable.at(-1);
           if (!first || !last) { event.preventDefault(); return; }

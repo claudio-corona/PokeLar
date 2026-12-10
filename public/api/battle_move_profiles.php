@@ -297,7 +297,7 @@ function pokelar_battle_mechanic_condition(array $when, array $state, array $use
     return true;
 }
 
-function pokelar_battle_mechanic_damage_dice(array $rules, array $state, array $user, array $target): array
+function pokelar_battle_mechanic_damage_dice(array $rules, array $state, array $user, array $target, ?array &$mechanicTrace = null): array
 {
     $dice = [];
     foreach (pokelar_battle_mechanics($rules) as $rule) {
@@ -337,6 +337,7 @@ function pokelar_battle_mechanic_damage_dice(array $rules, array $state, array $
             };
             $amount = min((int)($rule['maxMagnitude'] ?? 0), $value * abs((int)($rule['amountPerUnit'] ?? 0))) * ((int)($rule['amountPerUnit'] ?? 0) < 0 ? -1 : 1);
             $dice['Meccanica mossa'] = ($dice['Meccanica mossa'] ?? 0) + $amount;
+            if ($mechanicTrace !== null && ($line=pokelar_battle_log_scaled_detail($source,$amount))!==null) $mechanicTrace[]=$line;
         }
     }
     return $dice;
@@ -373,15 +374,23 @@ function pokelar_battle_accuracy_trait(array $state, string $key, string $stat):
 
 // A roller is injectable only at this internal seam so tests use deterministic faces.
 function pokelar_battle_resolve_profile(PDO $pdo, array &$state, array &$pending, array $rules,
-    array $source, array $target, ?callable $roller = null): array
+    array $source, array $target, ?callable $roller = null,?string $scope=null): array
 {
+    if($scope!==null){
+        pokelar_battle_assert_scoped_ability_roster($pdo,$state,$scope);
+        if(($state['participants'][$source['key']??'']??null)!==$source||($state['participants'][$target['key']??'']??null)!==$target)
+            pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
+        $canonical=pokelar_battle_move_rules($pdo,$pending['move']);
+        pokelar_battle_scoped_plain_move_guard($canonical,$pending['move']);
+        if($rules!==$canonical||empty($canonical['addedProfile']))pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+    }
     $journal = [];
     if (pokelar_battle_mechanics($rules,'recipientTypes')) {
-        $card=pokelar_battle_extension_card($pdo,$state,$target) ?? [];
+        $card=pokelar_battle_extension_card($pdo,$state,$target,$scope) ?? [];
         if (!pokelar_battle_extension_profile_target($rules,$card)) return [];
     }
     $stackLimit=pokelar_battle_mechanics($rules,'stackStat')[0]['limit'] ?? null;
-    $holder=!empty($source['pokemonId']) ? (pokelar_battle_card($pdo,$state,$source['pokemonId']) ?? []) : [];
+    $holder=!empty($source['pokemonId']) ? (pokelar_battle_card($pdo,$state,$source['pokemonId'],$scope) ?? []) : [];
     $groups=pokelar_item_added_groups($rules['addedProfile']['groups'],$holder,$pending['move']);
     foreach ($groups as $group) {
         $self = $group['recipient'] === 'user';
@@ -400,10 +409,10 @@ function pokelar_battle_resolve_profile(PDO $pdo, array &$state, array &$pending
             if ($effect['kind'] === 'condition') {
                 $label = POKELAR_BATTLE_CONDITIONS[$effect['condition']][0];
                 $result = pokelar_battle_extra_status($pdo,$state,$pending['move'],$recipient,$source,
-                    [$label,$group['chanceDice']],$roll,$rules);
+                    [$label,$group['chanceDice']],$roll,$rules,$scope);
                 if ($result) {
                     $results[] = $result;
-                    pokelar_battle_status_followup($pdo,$state,$source,$recipient,$result,$results);
+                    pokelar_battle_status_followup($pdo,$state,$source,$recipient,$result,$results,$scope);
                 }
             } else {
                 $stat = match ($effect['kind']) {
@@ -415,7 +424,7 @@ function pokelar_battle_resolve_profile(PDO $pdo, array &$state, array &$pending
                         'str'=>'Forza','dex'=>'Destrezza','vit'=>'Vitalità','spe'=>'Speciale','ins'=>'Intuito',
                         'defense'=>'Difesa','specialDefense'=>'Difesa speciale',
                         'accuracyDice'=>'Dadi precisione','accuracySuccesses'=>'Successi precisione',
-                    ][$stat],$group['chanceDice']],$roll,$stackLimit);
+                    ][$stat],$group['chanceDice']],$roll,$stackLimit,$scope);
                 if ($result) $results[] = $result;
             }
         }
@@ -424,18 +433,18 @@ function pokelar_battle_resolve_profile(PDO $pdo, array &$state, array &$pending
     return $journal;
 }
 
-function pokelar_battle_status_followup(PDO $pdo, array &$state, array $source, array $victim, array $effect, array &$messages): void
+function pokelar_battle_status_followup(PDO $pdo, array &$state, array $source, array $victim, array $effect, array &$messages,?string $scope=null): void
 {
     $kind = pokelar_battle_status_key($effect['condition']);
     if (!empty($effect['applied']) && in_array($kind,['poison','toxic'],true)) {
-        $inflicter = empty($source['pokemonId']) ? [] : (pokelar_battle_card($pdo,$state,$source['pokemonId']) ?? []);
-        $recipient = pokelar_battle_card($pdo,$state,$victim['pokemonId']) ?? [];
+        $inflicter = empty($source['pokemonId']) ? [] : (pokelar_battle_card($pdo,$state,$source['pokemonId'],$scope) ?? []);
+        $recipient = pokelar_battle_card($pdo,$state,$victim['pokemonId'],$scope) ?? [];
         if (pokelar_battle_has_ability($inflicter,'poison-puppeteer','malia-tossica') &&
-            pokelar_battle_ability_condition($pdo,$state,$source,$victim,$recipient,0,['confusion'],'Malia Tossica')) {
+            pokelar_battle_ability_condition($pdo,$state,$source,$victim,$recipient,0,['confusion'],'Malia Tossica',$scope)) {
             $messages[] = 'Malia Tossica';
         }
     }
-    if (pokelar_battle_synchronize($pdo,$state,$source,$victim,$effect)) {
+    if (pokelar_battle_synchronize($pdo,$state,$source,$victim,$effect,$scope)) {
         $messages[] = 'Sincronismo · stato propagato all’attaccante';
     }
 }

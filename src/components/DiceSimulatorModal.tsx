@@ -1,3 +1,6 @@
+import {useRef} from 'react';
+import {apiRequest} from '../services/apiClient';
+import type {PokemonMember} from '../types/pokelar';
 import { useState, useEffect } from 'react';
 import { 
   INSTALLABLE_MODULES, 
@@ -59,6 +62,9 @@ interface RollRecord {
 }
 
 interface DiceSimulatorModalProps {
+  pokemon?:PokemonMember[];
+  trainerWill?:number;
+  onVitalsChanged?:()=>void|Promise<void>;
   isOpen: boolean;
   onClose: () => void;
   initialModuleId?: string | null;
@@ -75,6 +81,7 @@ interface DiceSimulatorModalProps {
 
 export function DiceSimulatorModal({
   isOpen,
+  pokemon=[],trainerWill,onVitalsChanged,
   onClose,
   initialModuleId,
   slot1,
@@ -131,11 +138,26 @@ export function DiceSimulatorModal({
   const [history, setHistory] = useState<RollRecord[]>([]);
   const [lastLoggedStatus, setLastLoggedStatus] = useState<boolean>(false);
 
+  const [pushFate,setPushFate]=useState(false),[subject,setSubject]=useState(0),[rollKind,setRollKind]=useState<'test'|'damage'|'chance'>('test'),[willError,setWillError]=useState(''),[automatic,setAutomatic]=useState(0);
+  const willRequest=useRef<{key:string;id:string}|null>(null);
+  const availableWill=subject?pokemon.find(p=>p.dbId===subject)?.willCurrent:trainerWill;
   // Roll Execution logic
-  const executeRoll = (count: number, modId?: string, actionTitle?: string | null) => {
+  const executeRoll = (count: number, modId?: string, actionTitle?: string | null, allowFate=true) => {
     if (count < 1) return;
     setIsRolling(true);
     pokelarAudio.playDiceRoll();
+    setWillError('');setAutomatic(0);
+    if(pushFate&&allowFate){
+      const body={pool:count,kind:rollKind,pokemonId:subject||null,pushFate:true};
+      const key=JSON.stringify(body);if(willRequest.current?.key!==key)willRequest.current={key,id:crypto.randomUUID()};
+      void apiRequest<{roll:{dice:number[];successes:number}}>('/api/activities/skill/roll',{method:'POST',body:{...body,requestId:willRequest.current.id}}).then(result=>{
+        setLastResults(result.roll.dice);setAutomatic(1);setLastLoggedStatus(true);
+        setHistory(old=>[{id:crypto.randomUUID(),moduleId:modId??selectedModuleId,moduleName:actionTitle??'Prova',diceCount:count,results:result.roll.dice,successes:result.roll.successes,criticals:result.roll.dice.filter(d=>d===6).length,timestamp:new Date().toLocaleTimeString(),summary:'Pushing Fate · 1 WP · +1 successo protetto',isLogged:true},...old]);
+        willRequest.current=null;setPushFate(false);void onVitalsChanged?.();
+      }).catch(error=>setWillError(String(error))).finally(()=>setIsRolling(false));
+      return;
+    }
+
 
     setTimeout(async () => {
       const rolled: number[] = [];
@@ -215,7 +237,7 @@ export function DiceSimulatorModal({
       if (initialModuleId) setSelectedModuleId(initialModuleId);
 
       if (autoRoll) {
-        executeRoll(count, initialModuleId || undefined, customActionTitle);
+        executeRoll(count, initialModuleId || undefined, customActionTitle,false);
       }
     }
   }, [isOpen, initialDiceCount, initialModuleId, autoRoll]);
@@ -299,7 +321,7 @@ export function DiceSimulatorModal({
     );
   };
 
-  const totalSuccesses = lastResults ? lastResults.filter((val) => val >= 4).length : 0;
+  const totalSuccesses = lastResults ? lastResults.filter((val) => val >= 4).length+automatic : 0;
   const totalCriticals = lastResults ? lastResults.filter((val) => val === 6).length : 0;
 
   return (
@@ -522,6 +544,12 @@ export function DiceSimulatorModal({
         {/* Results Visual Display */}
         {lastResults && (
           <div className="space-y-4 pt-3 border-t border-slate-800 animate-fadeIn">
+            <div className="space-y-2 p-3 text-xs">
+              <label>Tipo tiro<select value={rollKind} onChange={event=>{setRollKind(event.target.value as typeof rollKind);setPushFate(false);}}><option value="test">Prova</option><option value="damage">Danno</option><option value="chance">Chance Dice</option></select></label>
+              <label>Soggetto<select value={subject} onChange={event=>setSubject(Number(event.target.value))}><option value={0}>Allenatore</option>{pokemon.filter(p=>p.dbId).map(p=><option key={p.dbId} value={p.dbId}>{p.name}</option>)}</select></label>
+              <label className="flex gap-2"><input type="checkbox" checked={pushFate} disabled={isRolling||rollKind!=='test'||(availableWill??0)<1&&!pushFate} onChange={event=>setPushFate(event.target.checked)}/>Pushing Fate · 1 WP · +1 successo protetto (WP {availableWill??'—'})</label>
+              {automatic>0&&<p>+1 successo automatico protetto · 1 WP speso</p>}{willError&&<p role="alert" className="text-rose-200">{willError}</p>}
+            </div>
             {/* Outcome Banner */}
             <div
               className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${

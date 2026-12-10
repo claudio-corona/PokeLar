@@ -1,3 +1,7 @@
+import {DeviceHeaderProvider,DeviceHeaderControls,DeviceHeaderButton} from './DeviceHeader';
+import {ProtectedImage} from './ProtectedImage';
+import type {BoundCampaignClient,Membership} from '../services/campaignSession';
+import {ActivitiesWorkspace} from './ActivitiesWorkspace';
 import { MegaSheetRequirements } from './MegaRequirements';
 import { MoveLegend } from './MoveLegend';
 import { PokeballIcon } from './PokeballIcon';
@@ -38,6 +42,7 @@ import {
 } from '../services/masterCatalog';
 import { SilphLogo } from './SilphLogo';
 import { 
+  Clock,
   Wifi, 
   BatteryMedium, 
   MapPin, 
@@ -122,6 +127,10 @@ function isPorygonEvolution(pkmn: PokemonMember): boolean {
 
 interface PokelarChassisProps {
   battle?: Battle;
+  campaignClient?:BoundCampaignClient;
+  membership?:Membership;
+  onAdjustQuantity?:(item:BorsaItem,quantity:number)=>Promise<void>;
+  onAddCatalogItem?:(item:ItalianItemEntry,quantity:number,section:BorsaItem['section'])=>Promise<void>;
   activeSide?: 'front' | 'back';
   onSwitchSide?: (side: 'front' | 'back') => void;
   slot1: string | null;
@@ -152,7 +161,7 @@ interface PokelarChassisProps {
   masterAbilities?: ItalianAbilityEntry[];
   onRefreshMasterEncyclopedias?: () => Promise<void> | void;
   onRefreshBorsa?: () => Promise<void>;
-  onBorsaItemsChange?: (items: BorsaItem[], alreadySaved?: boolean, trainerId?: number) => void | Promise<void>;
+  onBorsaItemsChange?: (items: BorsaItem[], alreadySaved?: boolean, trainerId?: number, expectedToken?: string) => void | Promise<void>;
   trainerStatus?: TrainerStatus | null;
   onRefreshTrainerStatus?: () => Promise<void> | void;
 
@@ -163,6 +172,7 @@ interface PokelarChassisProps {
 
 export function PokelarChassis({
   battle,
+  campaignClient,membership,onAdjustQuantity,onAddCatalogItem,
   activeSide = 'front',
   onSwitchSide,
   slot1,
@@ -210,6 +220,8 @@ export function PokelarChassis({
   const hideChassisChrome = frameless || isScreenExpanded;
   // Screen power state: turned on/off via side button or power trigger
   const [isScreenOff, setIsScreenOff] = useState<boolean>(false);
+  const batteryPercent=trainerStatus?.batteryPercent;
+  const batteryColor=batteryPercent==null?'text-slate-400':batteryPercent<=15?'text-red-400':batteryPercent<=30?'text-yellow-400':'text-emerald-400';
 
   const [screensaverImage, setScreensaverImage] = useState('/screensaver.png');
   useEffect(() => { setScreensaverImage(trainerStatus?.screensaverUrl || '/screensaver.png'); }, [trainerStatus]);
@@ -251,6 +263,7 @@ export function PokelarChassis({
   };
 
   const handleToggleScreenPower = () => {
+    if(batteryPercent===0)return;
     pokelarAudio.playClick();
     setIsScreenOff((prev) => !prev);
   };
@@ -271,7 +284,7 @@ export function PokelarChassis({
 
   // Internal screen app selected
   const [screenApp, setScreenApp] = useState<
-    'home' | 'pokemon' | 'status' | 'com' | 'archive' | 'borsa' | 'map' | 'scan' | 'dex' | 'repair' | 'med' | 'camera' | 'spettrosonda' | 'rocket' | 'synergies'
+    'home' | 'pokemon' | 'status' | 'com' | 'archive' | 'borsa' | 'map' | 'scan' | 'dex' | 'repair' | 'med' | 'camera' | 'spettrosonda' | 'rocket' | 'synergies' | 'activities'
   >('home');
   const [battleModule, setBattleModule] = useState<{screen: typeof screenApp; target?: string}>();
   const visibleScreen = !battle ? screenApp : battle.status === 'active' && battleModule?.screen === screenApp ? screenApp : undefined;
@@ -282,7 +295,7 @@ export function PokelarChassis({
   const onComMessagesRead = useCallback(() => setComReadRevision((revision) => revision + 1), []);
   const comUnreadCounts = comUnread && comUnread.trainerId === comTrainerId ? comUnread.counts : undefined;
   const comUnreadTotal = (comUnreadCounts?.base ?? 0) + (comUnreadCounts?.direct ?? 0);
-  const checkCom = effectiveSide === 'front' && !isScreenOff && (visibleScreen === 'home' || visibleScreen === 'com');
+  const checkCom = batteryPercent!==0&&effectiveSide === 'front' && !isScreenOff && (visibleScreen === 'home' || visibleScreen === 'com');
 
   useEffect(() => {
     if (!comTrainerId || !checkCom) return;
@@ -445,7 +458,7 @@ export function PokelarChassis({
   const hasRocketModule = installedModuleIds.includes('NERO') && ownsBlackModule;
 
   const synergyTrainer = !battle && getBackendSessionToken() ? comTrainerId : undefined;
-  const synergies = usePlayerSynergies(synergyTrainer, effectiveSide === 'front' && !isScreenOff,
+  const synergies = usePlayerSynergies(synergyTrainer, batteryPercent!==0&&effectiveSide === 'front' && !isScreenOff,
     installedModuleIds.join(','));
   const playerPairs = (synergies.data?.available ?? []).filter(pair => pair.modules.every(id => installedModuleIds.includes(id)));
   const [synergyFocus, setSynergyFocus] = useState<{ id?: string; back: typeof screenApp }>({ back:'home' });
@@ -609,6 +622,7 @@ export function PokelarChassis({
         setScreenApp(screen);
       }} />
   </div>;
+  if(batteryPercent===0)return <>{battle&&<BattlePlayer battle={battle} suspended={false} installed={[]} onModule={()=>{}}/>}<section className="silph-container bg-black min-h-64 flex items-center justify-center" aria-label="PokéLar spento"><span className="text-xs text-slate-500">Batteria esaurita · 0%</span></section></>;
   return (<>
     {battleBoard}
     {(!battle || visibleScreen) && <div className={frameless ? "w-full flex-1 flex flex-col" : "w-full max-w-5xl mx-auto py-1 sm:py-4"}>
@@ -743,8 +757,8 @@ export function PokelarChassis({
                       {standbyTimeStr || timeStr}
                     </div>
                     <div className="flex items-center gap-1 text-slate-400">
-                      <BatteryMedium className="w-3.5 h-3.5 text-emerald-400" />
-                      <span className="text-[10px]">98%</span>
+                      <BatteryMedium className={`w-3.5 h-3.5 ${batteryColor}`} />
+                      <span className="text-[10px]">{batteryPercent==null?"—":`${batteryPercent}%`}</span>
                     </div>
                   </div>
 
@@ -753,7 +767,7 @@ export function PokelarChassis({
                     <div className="relative flex items-center justify-center p-3.5 sm:p-4 rounded-3xl bg-slate-900/70 border border-slate-800/90 shadow-[0_0_40px_rgba(244,63,94,0.35),0_0_50px_rgba(59,130,246,0.35)] backdrop-blur-sm">
                       {/* Decorative outer pulse ring */}
                       <div className="absolute -inset-2.5 rounded-3xl border border-dashed border-cyan-500/20 pointer-events-none animate-pulse" />
-                      <img
+                      <ProtectedImage
                         src={screensaverImage}
                         alt="Screensaver Silph PokéLar"
                         className="w-36 h-36 sm:w-48 sm:h-48 object-contain screensaver-float select-none pointer-events-none drop-shadow-[0_0_20px_rgba(6,182,212,0.4)]"
@@ -866,28 +880,30 @@ export function PokelarChassis({
                   </div>
                 </div>
               ) : (
-                <>
+                <DeviceHeaderProvider>
                   {/* Screen Top Status Bar */}
-                  <div className="relative z-10 flex items-center justify-between text-xs pb-2 border-b border-slate-800/80 text-slate-300">
+                  <div className="relative z-10 flex flex-wrap items-center justify-between gap-x-1 gap-y-1 text-xs pb-2 border-b border-slate-800/80 text-slate-300">
                     <div className="flex items-center gap-2">
                       <SilphLogo size={20} glow={true} />
-                      <span className="font-display font-bold tracking-widest text-[12px] text-slate-100">SILPH</span>
+                      <span className="font-display font-bold tracking-widest text-[12px] text-slate-100">SILPH</span>{pokelarConfig?.accessLevel!=null&&<span className="text-[10px] text-cyan-300">ACCESS · LV {pokelarConfig.accessLevel}</span>}
                     </div>
 
                     <div className="font-mono text-xs tracking-wider font-semibold text-slate-100">
                       {timeStr}
                     </div>
 
-                    <div className="flex items-center gap-2 text-slate-300">
+                    <div className="flex items-center gap-1 sm:gap-2 text-slate-300">
                       <Wifi className="w-3.5 h-3.5 text-cyan-400" />
                       <span className="flex items-center gap-1">
-                        <BatteryMedium className="w-3.5 h-3.5 text-emerald-400" />
-                        <span className="text-[10px] font-mono">98%</span>
+                        <BatteryMedium className={`w-3.5 h-3.5 ${batteryColor}`} />
+                        <span className="text-[10px] font-mono">{batteryPercent==null?"—":`${batteryPercent}%`}</span>
                       </span>
+                      <DeviceHeaderControls/>
                       <button
                         onClick={handleToggleScreenPower}
                         title="Spegni schermo (Standby)"
-                        className="p-1 rounded bg-slate-900/90 hover:bg-slate-800 text-slate-400 hover:text-cyan-400 border border-slate-800 hover:border-cyan-500/40 transition-colors ml-1"
+                        aria-label="Spegni schermo (Standby)"
+                        className="silph-tasto-pokelar"
                       >
                         <Power className="w-3.5 h-3.5" />
                       </button>
@@ -979,7 +995,7 @@ export function PokelarChassis({
                 </nav>}
                 {visibleScreen === 'home' && (
                   <div className="space-y-2.5">
-                    {synergyTrainer && <button type="button" onClick={() => openSynergy()}
+                    {synergyTrainer && playerPairs.length > 0 && <button type="button" onClick={() => openSynergy()}
                       className="flex w-full items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-950/30 p-2.5 text-left text-[#f59e0b] hover:bg-amber-950/60">
                       <Sparkles className="size-4 shrink-0" />
                       <span className="text-xs font-semibold">Sinergie moduli</span>
@@ -1313,7 +1329,7 @@ export function PokelarChassis({
                       <div className="flex items-center gap-3">
                         <div className="w-8 h-8 rounded-full bg-cyan-600/20 border border-cyan-500/40 flex items-center justify-center text-cyan-400 overflow-hidden shrink-0">
                           {trainerStatus?.imageUrl ? (
-                            <img src={trainerStatus.imageUrl} alt="Trainer" className="w-full h-full object-cover" />
+                            <ProtectedImage src={trainerStatus.imageUrl} alt="Trainer" className="w-full h-full object-cover" />
                           ) : (
                             <User className="w-4 h-4" />
                           )}
@@ -1340,6 +1356,28 @@ export function PokelarChassis({
                       </div>
                     </button>
 
+                    {campaignClient&&membership?.role==='trainer'&&!battle&&<>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          pokelarAudio.playClick();
+                          setScreenApp('activities');
+                        }}
+                        className="w-full flex items-center justify-between gap-2 p-2.5 bg-slate-900/90 hover:bg-slate-850 hover:border-indigo-500/50 rounded-xl border border-slate-800 transition-all text-left group"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-8 h-8 shrink-0 rounded-full bg-indigo-600/20 border border-indigo-500/40 flex items-center justify-center text-indigo-400">
+                            <Clock className="w-4 h-4" aria-hidden="true" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-slate-100 group-hover:text-indigo-300">Attività Secondarie</div>
+                            <div className="text-[10px] text-slate-400">Tempo, crafting, foraging, riposo e allenamento</div>
+                          </div>
+                        </div>
+                        <ChevronRight className="w-4 h-4 shrink-0 text-slate-500 group-hover:text-indigo-400" aria-hidden="true" />
+                      </button>
+                    </>}
                     {/* 4. POI BORSA */}
                     <button
                       onClick={() => {
@@ -1438,7 +1476,7 @@ export function PokelarChassis({
                       </div>
                       <div className="flex items-center gap-2">
                         {onRefreshTrainer && (
-                          <button
+                          <DeviceHeaderButton kind="refresh"
                             onClick={() => {
                               pokelarAudio.playClick();
                               onRefreshTrainer();
@@ -1449,9 +1487,9 @@ export function PokelarChassis({
                           >
                             <RefreshCw className="w-3 h-3" />
                             <span className="hidden sm:inline">Aggiorna</span>
-                          </button>
+                          </DeviceHeaderButton>
                         )}
-                        <button
+                        <DeviceHeaderButton kind="back"
                           onClick={() => {
                             pokelarAudio.playClick();
                             setScreenApp('home');
@@ -1460,7 +1498,7 @@ export function PokelarChassis({
                         >
                           <ArrowLeft className="w-3 h-3" />
                           <span>Indietro</span>
-                        </button>
+                        </DeviceHeaderButton>
                       </div>
                     </div>
 
@@ -2494,6 +2532,8 @@ export function PokelarChassis({
                   </div>
                 )}
 
+                {visibleScreen==='activities'&&campaignClient&&membership?.role==='trainer'&&
+                  <ActivitiesWorkspace client={campaignClient} membership={membership} onBack={()=>setScreenApp('home')}/>}
                 {/* Sub-view: Modulo COM (Sempre Presente) */}
                 {visibleScreen === 'com' && (
                   <ComTouchScreen
@@ -2525,6 +2565,9 @@ export function PokelarChassis({
                 {/* Sub-view: Modulo BORSA (Sempre Presente come COM e ARCHIVE) */}
                 {visibleScreen === 'borsa' && (
                   <BorsaTouchScreen
+                    campaignClient={membership?.role==='trainer'?campaignClient:undefined}
+                    onAdjustQuantity={onAdjustQuantity}
+                    onAddCatalogItem={onAddCatalogItem}
                     pokemon={pokemonSquad ?? []}
                     onBack={() => setScreenApp('home')}
                     onLaunchTest={onLaunchTest}
@@ -2544,6 +2587,7 @@ export function PokelarChassis({
                 {/* Sub-view: Mappa e Radar (Solo se MAP, RADAR o SONAR) */}
                 {visibleScreen === 'map' && hasMapOrRadar && (
                   <MapRadarTouchScreen
+                    campaignClient={!battle&&membership?.role==='trainer'?campaignClient:undefined}
                     hasMap={hasMap}
                     hasRadar={hasRadar}
                     hasSonar={hasSonar}
@@ -2555,6 +2599,7 @@ export function PokelarChassis({
                 {/* Sub-view: Scansione Ambientale (Solo se SCAN o TRACE) */}
                 {visibleScreen === 'scan' && hasScanOrTrace && (
                   <ScanTraceTouchScreen
+                    campaignClient={!battle&&membership?.role==='trainer'?campaignClient:undefined}
                     hasScan={hasScan}
                     hasTrace={hasTrace}
                     onBack={() => setScreenApp('home')}
@@ -2579,6 +2624,7 @@ export function PokelarChassis({
                 {/* Sub-view: Repair (Separato per modulo REPAIR) */}
                 {visibleScreen === 'repair' && hasRepair && (
                   <RepairTouchScreen
+                    campaignClient={!battle&&membership?.role==='trainer'?campaignClient:undefined}
                     onBack={() => setScreenApp('home')}
                   />
                 )}
@@ -2593,6 +2639,7 @@ export function PokelarChassis({
                 {/* Sub-view: Camera (Sensore Ottico) */}
                 {visibleScreen === 'camera' && hasCamera && (
                   <CameraTouchScreen
+                    campaignClient={!battle&&membership?.role==='trainer'?campaignClient:undefined}
                     onBack={() => setScreenApp('home')}
                     onSignIn={onSignIn}
                   />
@@ -2608,6 +2655,7 @@ export function PokelarChassis({
                 {/* Sub-view: Modulo Rocket (Modulo Nero) */}
                 {visibleScreen === 'rocket' && hasRocketModule && (
                   <RocketTouchScreen
+                    campaignClient={!battle&&membership?.role==='trainer'?campaignClient:undefined}
                     onBack={() => setScreenApp('home')}
                     onOpenArchive={() => setScreenApp('archive')}
                     trainerStatus={trainerStatus}
@@ -2621,7 +2669,7 @@ export function PokelarChassis({
 
               </div>
 
-                </>
+                </DeviceHeaderProvider>
               )}
             </div>
 

@@ -411,3 +411,102 @@ resolve($s);
 $action=pokelar_battle_stage_move_roll($pdo,1,$s,['pendingId'=>'skill','roll'=>result()],'roll_accuracy');
 expect($action['roll']['pool']===$skill['pool']+2,'Helping a Skill adds dice to precisely that roll');
 echo "PASS V6 runtime profiles and targeted maneuver, healing, timing, field, evolution and sacrifice scenarios\n";
+
+
+// COM22–24: natural context is independent from live terrain and its visibility.
+$s=fresh();
+$s['environment']=['v6'=>['mountain-rock','electric','mountain-rock','unknown'],'v6Night'=>true];
+$view=pokelar_battle_v6_environment_view($s,false);
+expect($view['allowedV6']===['mountain-rock']&&$view['activeTerrainV6']===null&&$view['v6Night'],'COM22 legacy terrain not activated, natural subset preserved');
+expect(!isset($view['legacyTerrainV6']),'COM23 legacy data Master only');
+expect(pokelar_battle_v6_environment_view($s,true)['legacyTerrainV6']===['electric'],'COM23 legacy flag retained for reconciliation');
+foreach (['electric'=>'Campo Elettrico','grass'=>'Campo Erboso','fairy'=>'Campo Nebbioso','psychic'=>'Campo Psichico'] as $id=>$name) {
+    pokelar_battle_set_terrain($s,$name,4,'A','u');
+    expect(pokelar_battle_v6_environment_view($s,false)['allowedV6']===['mountain-rock',$id],'COM23 active terrain is sole live source');
+    $s['effects']['managed-terrain']['secret']=true;
+    expect(pokelar_battle_v6_environment_view($s,false)['allowedV6']===['mountain-rock'],'COM23 secret terrain not offered');
+    expect(pokelar_battle_v6_environment_view($s,true)['activeTerrainV6']===$id,'COM23 Master sees secret terrain');
+    $s['effects']['managed-terrain']['secret']=false;
+    $s['terrainSuppressed']=true;
+    expect(pokelar_battle_v6_environment_view($s,false)['activeTerrainV6']===null,'COM23 suppressed terrain unavailable');
+    unset($s['terrainSuppressed']);
+}
+unset($s['effects']['managed-terrain']);
+expect(pokelar_battle_v6_environment_view($s,false)['allowedV6']===['mountain-rock'],'COM23 removal clears live option');
+$all=pokelar_battle_v6_environment_view($s,true)['variantsV6'];
+expect(count($all)===15&&count(pokelar_battle_v6_natural_ids(array_keys($all)))===11,'COM22/24 all variants from canonical move rules');
+$row=['name'=>'Test'];
+pokelar_battle_setup_settings($row,$s,'draft',['environmentsV6'=>['forest-poison']]);
+expect($s['environment']['v6']===['forest-poison']&&$s['environment']['legacyTerrainV6']===['electric'],'COM22 save preserves legacy flags without enabling them');
+echo "PASS R01.7a COM22–24 canonical environments, legacy, terrain visibility and suppression\n";
+
+
+// COM21 climate presets use canonical engine state, not independent text effects.
+$catalog=pokelar_battle_field_preset_catalog();
+expect(count($catalog)===30&&count(array_unique(array_column($catalog,'category')))===10,'COM21 approved catalog');
+$s=fresh();
+$weatherPresets=array_filter($catalog,static fn(array $p):bool=>$p['category']==='Meteo');
+foreach ($weatherPresets as $id=>$row) {
+    $s['effects']=[];
+    $event=pokelar_battle_manual_climate($pdo,$s,['kind'=>'Meteo','presetId'=>$id,'rounds'=>3]);
+    expect($event['public']&&count($s['effects'])===1&&pokelar_battle_weather($s)===$id,'COM21 weather '.$id);
+}
+$s['effects']=[];
+pokelar_battle_manual_climate($pdo,$s,['kind'=>'Meteo','name'=>'Bufera','rounds'=>2]);
+expect(pokelar_battle_weather($s)==='grandine','COM21 legacy hail alias');
+$s['effects']=[];
+$s['effects']['old']=['key'=>'old','kind'=>'Meteo','name'=>'Neve','rounds'=>5,'team'=>'','secret'=>false];
+$s['effects']['new']=['key'=>'new','kind'=>'Meteo','name'=>'Pioggia','rounds'=>2,'team'=>'','secret'=>true];
+$event=pokelar_battle_manual_climate($pdo,$s,['kind'=>'Meteo','presetId'=>'pioggia','rounds'=>9]);
+expect(count($s['effects'])===1&&$s['effects']['managed-weather']['rounds']===2&&$s['effects']['managed-weather']['secret']&&!$event['public'],'COM21 identical weather retains duration and privacy, no duplicate');
+expect(!pokelar_battle_remove_manual_field($s,'managed-weather')&&pokelar_battle_weather($s)==='','COM21 secret removal no old weather resurgence');
+pokelar_battle_manual_climate($pdo,$s,['kind'=>'Meteo','presetId'=>'temporale']);
+$before=$s;
+refuses(function()use(&$s,$pdo){pokelar_battle_manual_climate($pdo,$s,['kind'=>'Meteo','presetId'=>'pioggia']);},'COM21 ordinary weather cannot replace extreme');
+expect($s===$before,'COM21 rejected weather no mutation');
+$s['airLock']=true;
+refuses(function()use(&$s,$pdo){pokelar_battle_manual_climate($pdo,$s,['kind'=>'Meteo','presetId'=>'neve']);},'COM21 Air Lock suppresses new climate');
+unset($s['airLock']);
+pokelar_battle_remove_manual_field($s,'managed-weather');
+foreach (['electric','grass','fairy','psychic'] as $id) {
+    $event=pokelar_battle_manual_climate($pdo,$s,['kind'=>'Terreno','presetId'=>'terrain-'.$id,'rounds'=>3]);
+    expect(pokelar_battle_terrain_type($s)===$id&&count($s['effects'])===1,'COM21 terrain singleton '.$id);
+}
+pokelar_battle_remove_manual_field($s,'managed-terrain');
+refuses(function()use(&$s,$pdo){pokelar_battle_manual_climate($pdo,$s,['kind'=>'Terreno','presetId'=>'terrain-grass','terrainHealing'=>true]);},'COM21 healing requires a team');
+pokelar_battle_manual_climate($pdo,$s,['kind'=>'Terreno','presetId'=>'terrain-grass','terrainHealing'=>true,'team'=>'A','secret'=>true]);
+expect($s['effects']['managed-terrain']['healingActive']&&$s['effects']['managed-terrain']['team']==='A'&&$s['effects']['managed-terrain']['secret'],'COM21 explicit administrative grass healing side');
+expect(pokelar_battle_v6_environment_view($s,false)['activeTerrainV6']===null,'COM21 secret terrain omitted from environment projection');
+echo "PASS R01.7b canonical climate presets, removal, suppression, metadata and scope\n";
+
+
+// COM21 remaining presets: one catalog, explicit scope, existing mechanics.
+$catalog=pokelar_battle_field_preset_catalog();
+foreach ($catalog as $id=>$row) {
+    if (in_array($row['adapter'],['weather','terrain'],true)) continue;
+    $s=fresh();
+    $beforeHp=card($s)['hpCurrent'];$beforeWill=card($s)['willCurrent'];
+    $input=['kind'=>$row['category'],'presetId'=>$id,'scope'=>$row['scopes'][0],
+        'team'=>'A','protectedKey'=>'u','name'=>'Nota di prova','rounds'=>3,'penalty'=>2,'secret'=>true];
+    $event=pokelar_battle_manual_preset($pdo,$s,$input,'manual-'.$id);
+    expect(count($s['effects'])===1&&!$event['public'],'COM21 guided preset '.$id);
+    $record=array_values($s['effects'])[0];
+    expect($record['presetId']===$id&&$record['rounds']===3&&$record['secret'],'COM21 metadata '.$id);
+    expect(card($s)['hpCurrent']===$beforeHp&&card($s)['willCurrent']===$beforeWill,'COM21 no implicit move cost '.$id);
+    if ($row['baselineSupport']==='manual') expect($record['kind']==='Altro'&&!isset($record['fieldRule']),'COM21 manual effect remains annotation '.$id);
+    if ($row['adapter']==='screen') {
+        $move=['category'=>$id==='reflect'?'Fisica':'Speciale'];
+        expect(pokelar_battle_screen_reduction($s,$move,$s['participants']['u'])===1&&
+            pokelar_battle_screen_reduction($s,$move,$s['participants']['a'])===0,'COM21 scoped screen '.$id);
+    }
+    if ($row['adapter']==='hazard') expect($record['fieldRule']['hazard']===$id&&$record['team']==='A','COM21 canonical hazard '.$id);
+    if ($id==='substitute') expect($record['hp']===2&&isset($record['defenses']['defense'],$record['defenses']['specialDefense']),'COM21 substitute snapshots defenses');
+    if ($id==='trick-room') expect(isset($s['effects']['trick-room']),'COM21 initiative reverse canonical key');
+    if ($row['adapter']==='visibility') expect($record['penalty']===2,'COM21 visibility configured');
+    expect(!pokelar_battle_remove_manual_field($s,$record['key'])&&!$s['effects'],'COM21 secret preset removed '.$id);
+}
+$s=fresh();
+refuses(function()use(&$s,$pdo){pokelar_battle_manual_preset($pdo,$s,['kind'=>'Barriera','presetId'=>'reflect','scope'=>'global'],'invalid');},'COM21 reject unsupported scope');
+refuses(function()use(&$s,$pdo){pokelar_battle_manual_preset($pdo,$s,['kind'=>'Pericolo','presetId'=>'spikes','scope'=>'team','team'=>'unknown'],'invalid');},'COM21 reject unknown team');
+expect(!$s['effects'],'COM21 validation does not create records');
+echo "PASS R01.7c all remaining guided presets, scope, privacy, canonical rules and manual annotations\n";

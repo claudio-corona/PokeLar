@@ -1,4 +1,12 @@
+import {getCampaignClient,getCampaignMembership} from '../services/googleAuth';
+import {MasterLocationArchive} from './locations/react/MasterLocationArchive';
+import {MasterLocationLive} from './locations/react/MasterLocationLive';
+import {MasterEntities} from './MasterEntities';
+import {ActivitiesWorkspace,ActivityConfiguration} from './ActivitiesWorkspace';
+import CampaignMembershipConsole from './CampaignMembershipConsole';
 import {CampaignTimePanel} from './CampaignTime';
+import {MasterLiveDashboard, useMasterDashboardPrefs, masterLivePages, masterControlPages, masterActivityPages, masterAdminPages, masterCatalogPages} from './MasterLiveDashboard';
+import {MasterQuickView, pokemonSpecies, type MasterRecordRef, type MasterRecordLoader} from './MasterQuickView';
 import { ItemEffectEditor, HeldEffectEditor } from './ItemEffects';
 import { TypeMatchupSummary } from './TypeMatchupSummary';
 import { apiRequest } from '../services/apiClient';
@@ -14,8 +22,8 @@ import { ArrowLeft, ArrowRightLeft, BookOpen, Database, FolderArchive, Plus, Sea
 import * as db from '../services/cloudDbClient';
 import type { AdminTrainerListRow, ArchiveDocumentEntry, ArchiveFolderEntry, BorsaItem, CloudTrainerBundle, PokelarConfig, TrainerSkillEntry, TrainerStatus } from '../types/pokelar';
 
-import { CompactTable, EditorTabs, FieldGroup, NumberStepper, PointBudget, RecordFields, localizeNature } from './MasterRecordFields';
-import { canonicalSkill, trainerSkillEntries, trainerSkillGroups } from '../data/pokeroleSkills';
+import { CompactTable, EditorTabs, FieldGroup, NumberStepper, RecordFields, localizeNature } from './MasterRecordFields';
+import { TrainerFields, trainerDefaults, type TrainerCreationRules } from './MasterTrainerFields';
 import { CatalogPicker, MasterPokemonAutoFields, MasterPokemonFields, PokeballPicker } from './MasterPokemonFields';
 
 const field = 'w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-sm text-slate-100 focus:border-cyan-500 focus:outline-none';
@@ -54,6 +62,7 @@ function ListTools({ query, setQuery, descending, setDescending, children }: {
 
 interface MasterAdminModalProps {
   isOpen: boolean;
+  accountScope: string;
   onClose: () => void;
   onEncyclopediasUpdated: () => Promise<void> | void;
   onAccountChanged?: () => Promise<void> | void;
@@ -305,10 +314,6 @@ const resources: Resource[] = [
   { label: 'Legenda mosse', initial: { label: '', comment: '', notes: '' }, load: () => catalog('movePropertyNotes'),
     save: (row) => db.saveAdminMoveProperty({ label: row.label, comment: row.comment, notes: row.notes, ...(row.key ? { key: row.key } : {}) }),
     remove: (row) => db.deleteAdminMoveProperty(row.id) },
-  { label: 'Magazzino', initial: { name: '', scortaIniziale: 0 }, load: () => catalog('warehouse'),
-    save: db.saveAdminWarehouseItem, remove: (row) => db.deleteAdminWarehouseItem(row.dbId) },
-  { label: 'Mensa', initial: { name: '', scorta: 0 }, load: () => catalog('mensa'),
-    save: db.saveAdminMensaItem, remove: (row) => db.deleteAdminMensaItem(row.dbId) },
   { label: 'DEX', initial: { pokemonName: '', dexNumber: '', dexLevel: 1 },
     load: async () => {
       const target = (await db.fetchMasterBootstrapFromCloudDb(true))?.dexTarget;
@@ -346,19 +351,21 @@ const extraFields: Record<string, RecordData> = {
 const recordDraft = (resource: Resource, row: RecordData = {}) => {
   const defaults = { ...resource.initial, ...extraFields[resource.label] };
   const result = { ...defaults, ...row };
+  if (resource.label==='Pokémon') delete result.happinessPercent;
   if (resource.label==='Pokémon' && result.baseStats) result.stats=result.baseStats;
   if (resource.label==='Pokémon' && result.baseSocialStats) result.socialStats=result.baseSocialStats;
   if (result.nature && resource.label !== 'Pokémon') result.nature = localizeNature(result.nature);
   return result;
 };
 
-function ResourceEditor({ resource, trainers, onSaved, trainerId, openRecord, wild = false }: {
+function ResourceEditor({ resource, trainers, onSaved, trainerId, openRecord, wild = false, onQuick }: {
   resource: Resource;
   trainers: AdminTrainerListRow[];
   onSaved: () => Promise<void> | void;
   trainerId?: number;
   openRecord?: RecordData;
   wild?: boolean;
+  onQuick?: (record:MasterRecordRef)=>void;
 }) {
   const [captureTrainer,setCaptureTrainer] = useState(0);
   const [captureReserve,setCaptureReserve] = useState(true);
@@ -395,7 +402,7 @@ function ResourceEditor({ resource, trainers, onSaved, trainerId, openRecord, wi
   const detail = (row: RecordData) => String(row.trainerName ?? (resource.label === 'Pokémon' && !row.trainerId ? 'Selvatico' : undefined) ?? row.category ?? row.type ?? row.role ?? row.key ?? '');
   const filterOptions = [...new Set(rows.map(detail).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'it'));
   const shown = rows.filter((row) => !wild || !row.trainerId).filter((row) => !trainerId || row.trainerId === trainerId)
-    .filter((row) => (!filter || detail(row) === filter) && [label(row), row.nameEn, detail(row), row.species, row.dexNumber].join(' ').toLowerCase().includes(query.toLowerCase()))
+    .filter((row) => (!filter || detail(row) === filter) && [label(row), row.nameEn, detail(row), row.species, row.formName, row.dexNumber].join(' ').toLowerCase().includes(query.toLowerCase()))
     .sort((a, b) => (descending ? -1 : 1) * label(a).localeCompare(label(b), 'it', { numeric: true }));
   const ownerField = <label className="block text-sm">{automatic ? 'Allenatore associato' : 'Allenatore'}
         <select className={field} value={draft.trainerId || ''} disabled={busy}
@@ -432,14 +439,14 @@ function ResourceEditor({ resource, trainers, onSaved, trainerId, openRecord, wi
       {resource.label === 'Pokémon' && <button type="button" className={button} disabled={busy} onClick={() => startCreation(true)}>
         <Plus className="mr-1 inline" size={15} />Auto</button>}
     </ListTools>
-    <CompactTable headings={['Nome', 'Dettagli', '']}>
+    <CompactTable headings={resource.label==='Pokémon'?['Nome','Specie / forma','Dettagli','']:['Nome','Dettagli','']}>
       {shown.map((row, index) => <tr key={String(row.dbId ?? row.id ?? index)} className="hover:bg-cyan-950/35">
-        <td className="px-3 py-1.5 font-medium">{label(row)}</td><td className="px-3 py-1.5 text-slate-400">{detail(row)}</td>
+        <td className="px-3 py-1.5 font-medium">{resource.label==='Pokémon'&&row.dbId&&onQuick?<button type="button" className="text-left text-cyan-200 hover:underline" onClick={()=>onQuick({kind:'pokemon',id:Number(row.dbId)})}>{label(row)}</button>:label(row)}</td>{resource.label==='Pokémon'&&<td className="px-3 py-1.5 text-slate-400">{pokemonSpecies(row)}</td>}<td className="px-3 py-1.5 text-slate-400">{detail(row)}</td>
         <td className="px-3 py-1.5 text-right"><button className={button} disabled={busy} onClick={() => {
           setStatus(''); setSelected(row); setDraft(recordDraft(resource, row)); setAutomatic(false); setEditing(true);
-        }}>Apri</button></td>
+        }}>{resource.label==='Pokémon'?'Modifica':'Apri'}</button></td>
       </tr>)}
-      {!shown.length && <tr><td colSpan={3} className="p-4 text-slate-400">{busy ? 'Caricamento…' : 'Nessun record'}</td></tr>}
+      {!shown.length && <tr><td colSpan={resource.label==='Pokémon'?4:3} className="p-4 text-slate-400">{busy ? 'Caricamento…' : 'Nessun record'}</td></tr>}
     </CompactTable>
     {!editing && status && <p role="status" className={status.startsWith('Salvat') ? 'text-emerald-300' : 'text-amber-200'}>{status}</p>}
     {editing && <RecordPanel title={selected ? label(selected) : `${automatic ? 'Auto' : 'Nuovo'} · ${resource.label}`} close={() => { if (!busy) setEditing(false); }}>
@@ -590,87 +597,9 @@ function ResourceEditor({ resource, trainers, onSaved, trainerId, openRecord, wi
   </div>;
 }
 
-const trainerDefaults: TrainerStatus = {
-  name: '', trainerType: 'PG', rank: 'Starter', hpCurrent: 4, hpMax: 4, willCurrent: 4, willMax: 4,
-  pokedollars: 0, stats: { strength: 1, dexterity: 1, vitality: 1, special: 1, insight: 1, accuracy: 1 },
-  socialStats: { tough: 1, cool: 1, beauty: 1, cute: 1, clever: 1 }, skills: {},
-};
-
-type TrainerCreationRules = {
-  ranks: { name: string; attributes: number; social: number; skills: number; skillCap: number }[];
-  trainerAgeBonuses: Record<string, { attributes: number; social: number }>;
-};
-
-function TrainerFields({ value, onChange, tab, creating, rules }: {
-  value: TrainerStatus; onChange: (value: TrainerStatus) => void; tab: string;
-  creating: boolean; rules?: TrainerCreationRules | null;
-}) {
-  const write = (patch: Record<string, unknown>) => onChange({ ...value, ...patch });
-  const skills = trainerSkillEntries(value);
-  const rank = rules?.ranks.find((row) => row.name === value.rank);
-  const ageBonus = typeof value.age === 'string' ? rules?.trainerAgeBonuses?.[value.age] : undefined;
-  const counter = (bucket: 'attributes' | 'social' | 'skills', spent: number) => {
-    if (!creating) return null;
-    if (!rank) return <p role="status" className="text-sm text-slate-400">
-      {rules === null ? 'Regole di creazione non disponibili.' : rules ? 'Seleziona il rango in Generali.' : 'Caricamento dei punti disponibili…'}
-    </p>;
-    const bonus = bucket === 'skills' ? 0 : ageBonus?.[bucket] ?? 0;
-    return <PointBudget spent={spent} total={rank[bucket] + bonus} />;
-  };
-  if (tab === 'Generali') return <div className="space-y-3">
-    <FieldGroup title="Identità">
-      <RecordFields data={{ name: value.name, trnrCode: value.trnrCode ?? '', trainerType: value.trainerType ?? 'PG',
-        age: value.age ?? null, rank: value.rank ?? null, nature: value.nature ?? null, concept: value.concept ?? '',
-        imageUrl: value.imageUrl ?? '', screensaverUrl: value.screensaverUrl ?? '' }} onChange={write} />
-    </FieldGroup>
-    <FieldGroup title="Salute e denaro">
-      <RecordFields data={{ hpCurrent: value.hpCurrent, hpMax: value.hpMax, willCurrent: value.willCurrent,
-        willMax: value.willMax, pokedollars: value.pokedollars ?? 0, publicNotes: value.publicNotes ?? '', masterNotes: value.masterNotes ?? '' }} onChange={write} />
-    </FieldGroup>
-  </div>;
-  if (tab === 'Attributi') {
-    const { special, ...visible } = { ...trainerDefaults.stats, ...value.stats };
-    const socialStats = { ...trainerDefaults.socialStats, ...value.socialStats };
-    const spent = (values: unknown[]) => values.reduce<number>((total, current) => {
-      const value = Number(current);
-      return Number.isFinite(value) ? total + Math.max(0, value - 1) : total;
-    }, 0);
-    return <div className="grid gap-3 xl:grid-cols-2">
-      <FieldGroup title="Attributi">
-        {counter('attributes', spent([visible.strength, visible.dexterity, visible.vitality, visible.insight]))}
-        <RecordFields data={special > 1 ? { ...visible, special } : visible} onChange={(stats) => write({ stats: { special, ...stats } })} />
-      </FieldGroup>
-      <FieldGroup title="Statistiche sociali">
-        {counter('social', spent(Object.values(socialStats)))}
-        <RecordFields data={socialStats} onChange={(socialStats) => write({ socialStats })} />
-      </FieldGroup>
-    </div>;
-  }
-  return <FieldGroup title="Skill allenatore">
-    {counter('skills', skills.reduce((total, entry) => total + Math.max(0, entry.value), 0))}
-    {creating && rank && <p className="text-xs text-slate-400">Massimo {rank.skillCap} {rank.skillCap === 1 ? 'punto' : 'punti'} per skill al rango {rank.name}.</p>}
-    {trainerSkillGroups.map((group) => <div key={group.category}>
-      <h4 className="text-sm font-medium text-slate-300">{group.label}</h4>
-      <div className="mt-1 grid grid-cols-2 gap-2 xl:grid-cols-4">
-        {skills.filter((entry) => entry.category === group.category).map((entry) =>
-          <NumberStepper key={entry.key} label={entry.name} value={entry.value} min={0}
-            onChange={(amount) => updateSkill({ ...entry, value: amount ?? 0 })} />)}
-      </div>
-    </div>)}
-    <RecordFields data={{ specializations: value.specializations ?? [] }} onChange={write} />
-  </FieldGroup>;
-
-  function updateSkill(entry: TrainerSkillEntry) {
-    // Preserve a configured attribute association when editing only the skill value.
-    const saved = (value.skillList ?? []).find((stored) => canonicalSkill(stored.key) === entry.key || canonicalSkill(stored.name) === entry.key);
-    const existing = (value.skillList ?? []).filter((stored) => canonicalSkill(stored.key) !== entry.key && canonicalSkill(stored.name) !== entry.key);
-    write({ skillList: [...existing, { ...entry, baseAttrName: saved?.baseAttrName ?? '' }] });
-  }
-}
-
 const defaultTrainerModules: PokelarConfig = { installableModuleIds: ['DEX'], moduleLevels: {}, dexLevel: 1, installedSlots: ['DEX', '', ''] };
 
-function TrainerEditor({ trainers, reload, onAccountChanged }: { trainers: AdminTrainerListRow[]; reload: () => Promise<void>; onAccountChanged?: () => Promise<void> | void }) {
+function TrainerEditor({ trainers, reload, onAccountChanged, onQuick }: { trainers: AdminTrainerListRow[]; reload: () => Promise<void>; onAccountChanged?: () => Promise<void> | void; onQuick:(record:MasterRecordRef)=>void }) {
   const [trainerProgression,setTrainerProgression] = useState<AdminTrainerListRow>();
   const [bundle, setBundle] = useState<CloudTrainerBundle>();
   const [form, setForm] = useState<TrainerStatus>(trainerDefaults);
@@ -730,11 +659,11 @@ function TrainerEditor({ trainers, reload, onAccountChanged }: { trainers: Admin
     </ListTools>
     <CompactTable headings={['Allenatore', 'Tipo', 'Codice TRNR', '']}>
       {shown.map((trainer) => <tr key={trainer.id} className="hover:bg-cyan-950/35">
-        <td className="px-3 py-1.5 font-medium">{trainer.name}</td>
+        <td className="px-3 py-1.5 font-medium"><button type="button" className="text-left text-cyan-200 hover:underline" onClick={()=>onQuick({kind:'trainer',id:Number(trainer.id)})}>{trainer.name}</button></td>
         <td className="px-3 py-1.5 text-cyan-300">{trainer.trainer_type}</td>
         <td className="px-3 py-1.5 font-mono text-slate-400">{trainer.trnr_code}</td>
         <td className="px-3 py-1.5 text-right"><button className={button} disabled={busy}
-          onClick={() => void run(async () => openTrainer(await db.fetchAdminTrainerDetail(trainer.id)))}>Apri scheda</button>
+          onClick={() => void run(async () => openTrainer(await db.fetchAdminTrainerDetail(trainer.id)) )}>Modifica</button>
           <button type="button" className={`ml-2 ${button}`} disabled={busy} onClick={() => setTrainerProgression(trainer)}>Salita di rango</button></td>
       </tr>)}
       {!shown.length && <tr><td colSpan={4} className="p-4 text-slate-400">Nessun allenatore</td></tr>}
@@ -771,12 +700,12 @@ function TrainerEditor({ trainers, reload, onAccountChanged }: { trainers: Admin
         <button type="button" className={button} onClick={() => setNested({ label: 'Account' })}>Gestisci account</button>
       </FieldGroup>}
       {bundle && tab === 'Squadra' && <FieldGroup title="Squadra e riserva">
-        <CompactTable headings={['Pokémon', 'Posizione', 'TP', '']}>
+        <CompactTable headings={['Pokémon', 'Specie / forma', 'Posizione', 'TP', '']}>
           {bundle.members.map((member) => <tr key={member.dbId ?? member.id}>
-            <td className="px-3 py-1.5">{member.name}</td><td className="px-3 py-1.5">{member.isReserve ? 'Riserva' : 'Squadra'}</td>
+            <td className="px-3 py-1.5">{member.dbId?<button type="button" className="text-left text-cyan-200 hover:underline" onClick={()=>onQuick({kind:'pokemon',id:member.dbId!})}>{member.name}</button>:member.name}</td><td className="px-3 py-1.5 text-slate-400">{pokemonSpecies(member)}</td><td className="px-3 py-1.5">{member.isReserve ? 'Riserva' : 'Squadra'}</td>
             <td className="px-3 py-1.5 font-mono text-cyan-200">{member.trainingPoints ?? 0}</td>
             <td className="px-3 py-1.5 text-right"><button type="button" className={button}
-              onClick={() => setNested({ label: 'Pokémon', record: { ...member, trainerId: bundle.trainerId } })}>Apri</button></td>
+              onClick={() => setNested({ label: 'Pokémon', record: { ...member, trainerId: bundle.trainerId } })}>Modifica</button></td>
           </tr>)}
         </CompactTable>
         <button type="button" className={button} onClick={() => setNested({ label: 'Pokémon' })}>Gestisci squadra</button>
@@ -804,6 +733,7 @@ function TrainerEditor({ trainers, reload, onAccountChanged }: { trainers: Admin
           void run(async () => {
             const asset = await db.uploadAdminMedia(file, 'trainer_avatar');
             setForm((previous) => ({ ...previous, imageUrl: asset.url }));
+            setStatus('Immagine caricata. Salva allenatore per associarla alla scheda.');
           });
         }} />
       </label>}
@@ -878,10 +808,10 @@ function TrainerEditor({ trainers, reload, onAccountChanged }: { trainers: Admin
       {status && <p role="status" className={status.includes('salvat') ? 'text-emerald-300' : 'text-amber-200'}>{status}</p>}
     </form>}
     {nestedResource && bundle && <RecordPanel title={nestedResource.label} close={() => setNested(undefined)}>
-      <ResourceEditor resource={nestedResource} trainers={trainers} trainerId={bundle.trainerId} openRecord={nested?.record} onSaved={async () => {
+      {nestedResource.label==='Account'&&getCampaignMembership()?<CampaignMembershipConsole client={getCampaignClient()} readOnly={getCampaignMembership()?.status==='archived'}/>:<ResourceEditor resource={nestedResource} trainers={trainers} trainerId={bundle.trainerId} openRecord={nested?.record} onQuick={onQuick} onSaved={async () => {
         edit(await db.fetchAdminTrainerDetail(bundle.trainerId));
         if (nestedResource.label === 'Account') await onAccountChanged?.();
-      }} />
+      }} />}
     </RecordPanel>}
     </RecordPanel>}
     {trainerProgression && <ProgressionPanel master trainerId={trainerProgression.id}
@@ -889,8 +819,22 @@ function TrainerEditor({ trainers, reload, onAccountChanged }: { trainers: Admin
   </div>;
 }
 
-export function MasterAdminModal({ isOpen, onClose, onEncyclopediasUpdated, onAccountChanged, onCampaignChanged }: MasterAdminModalProps) {
-  const [page, setPage] = useState('Allenatori');
+const loadMasterRecord:MasterRecordLoader=async record=>record.kind==='trainer'?{kind:'trainer',bundle:await db.fetchAdminTrainerDetail(record.id)}:{kind:'pokemon',pokemon:await db.fetchAdminPokemonDetail(record.id)};
+export function MasterAdminModal(props:MasterAdminModalProps) {
+  return props.isOpen?<MasterAdminSession key={props.accountScope} {...props}/>:null;
+}
+function MasterAdminSession({ isOpen, accountScope, onClose, onEncyclopediasUpdated, onAccountChanged, onCampaignChanged }: MasterAdminModalProps) {
+  const membership=getCampaignMembership();
+  const client=membership?getCampaignClient():undefined;
+  const readOnly=membership?.status==='archived';
+  const [page, setPage] = useState('Dashboard');
+  const [origin,setOrigin]=useState('Dashboard');
+  const [notesDirty,setNotesDirty]=useState(false);
+  const allowLeave=()=>!notesDirty||window.confirm('Appunti privati non salvati. Abbandonare la bozza?');
+  const close=()=>{if(allowLeave())onClose();};
+  const [quick,setQuick]=useState<MasterRecordRef>();
+  const settings=useMasterDashboardPrefs(accountScope);
+  const openPage=(next:string)=>{if(next===page)return;if(!allowLeave())return;setNotesDirty(false);if(next==='Combattimenti')setOrigin(page);setQuick(undefined);setPage(next);};
   const [trainers, setTrainers] = useState<AdminTrainerListRow[]>([]);
   const [error, setError] = useState('');
   const reload = async () => { setTrainers(await db.fetchAdminTrainers()); };
@@ -900,7 +844,7 @@ export function MasterAdminModal({ isOpen, onClose, onEncyclopediasUpdated, onAc
   if (!isOpen) return null;
   if (page === 'Combattimenti') return <div className="fixed inset-0 z-50 flex flex-col bg-slate-950 text-slate-100" role="dialog" aria-modal="true" aria-label="Combattimenti">
     <div className="flex items-center gap-2 border-b border-slate-800 px-3 sm:px-5">
-      <button type="button" className={button} onClick={() => setPage('Allenatori')}><ArrowLeft size={16} /> Console Master</button>
+      <button type="button" className={button} onClick={() => setPage(origin)}><ArrowLeft size={16} /> Console Master</button>
       <div className="min-w-0 flex-1"><SilphDialogHeader master icon={Swords} title="Combattimenti" onClose={onClose} /></div>
     </div>
     <main className="min-h-0 min-w-0 flex-1 overflow-auto px-3 py-3 sm:px-5">
@@ -911,19 +855,22 @@ export function MasterAdminModal({ isOpen, onClose, onEncyclopediasUpdated, onAc
   const resource = resources.find((item) => item.label === page);
   return <div className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-3" role="dialog" aria-modal="true" aria-label="Console Master">
     <div className={`${silphDialogSurface} flex h-[96dvh] w-full max-w-[100rem] flex-col`}>
-      <SilphDialogHeader master icon={Database} title="Console Master" onClose={onClose} />
+      <SilphDialogHeader master icon={Database} title="Console Master" onClose={close} />
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        <nav aria-label="Sezioni Console Master" className="flex shrink-0 gap-2 overflow-auto border-b border-slate-800 bg-slate-950 p-2 md:w-48 md:flex-col md:border-b-0 md:border-r md:p-3">
+        <nav aria-label="Sezioni Console Master" className="flex min-w-0 shrink-0 gap-2 overflow-x-auto border-b border-slate-800 bg-slate-950 p-2 md:w-48 md:flex-col md:overflow-x-hidden md:overflow-y-auto md:border-b-0 md:border-r md:p-3">
           {[
-            { title: 'Campagna', labels: ['Campagna', 'Allenatori', 'Pokémon', 'Regole', 'Pokémon Selvatici', 'Combattimenti', 'COM', 'ARCHIVE', 'DEX', 'Moduli', 'Luoghi', 'Magazzino', 'Mensa', 'Account'] },
-            { title: 'Enciclopedie', labels: ['Specie', 'Nature', 'Mosse', 'Abilità', 'Strumenti', 'Legenda mosse'] },
-          ].map((group) => <div key={group.title} className="flex gap-1 md:grid">
+            { title:'Sessione live', labels:masterLivePages },
+            { title:'REGIA', labels:masterControlPages },
+            { title:'Configurazione attività', labels:masterActivityPages },
+            { title:'Amministrazione', labels:masterAdminPages },
+            { title:'Enciclopedie', labels:masterCatalogPages },
+          ].map((group) => <div key={group.title} className="flex shrink-0 gap-1 md:grid">
             <h3 className="hidden items-center gap-1 px-2 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-slate-400 md:flex">
               {group.title === 'Enciclopedie' && <BookOpen size={13} />}{group.title}
             </h3>
             {group.labels.map((label) => <button key={label}
               className={`shrink-0 rounded-lg border px-3 py-1.5 text-left text-sm ${page === label ? 'border-cyan-500/50 bg-cyan-950 text-cyan-100' : 'border-transparent text-slate-300 hover:bg-slate-800'}`}
-              aria-current={page === label ? 'page' : undefined} onClick={() => setPage(label)}>
+              aria-current={page === label ? 'page' : undefined} onClick={() => openPage(label)}>
               {label === 'ARCHIVE' && <FolderArchive className="mr-1 inline" size={15} />}{label}
             </button>)}
           </div>)}
@@ -932,17 +879,28 @@ export function MasterAdminModal({ isOpen, onClose, onEncyclopediasUpdated, onAc
           <main className="h-full overflow-auto bg-slate-900/60 p-3 sm:p-4">
             <h3 className="mb-3 text-lg font-semibold text-slate-100">{page}</h3>
             {error && <p role="alert" className="text-amber-200">{error}</p>}
-            {page === 'Allenatori' && <TrainerEditor trainers={trainers} reload={reload} onAccountChanged={onAccountChanged} />}
-            {page === 'Campagna' && <CampaignTimePanel onChanged={async () => { await reload(); await onCampaignChanged?.(); }} />}
+            {page === 'Dashboard' && <MasterLiveDashboard activityControls={client&&membership?<ActivitiesWorkspace client={client} membership={membership} compact/>:undefined} privateRequest={client?.scoped} readOnly={readOnly} settings={settings} load={loadMasterRecord} onOpen={setQuick} onPage={openPage} onNotesDirty={setNotesDirty} onChanged={async()=>{await reload();await onCampaignChanged?.();}}/>}
+            {page === 'Allenatori' && <TrainerEditor trainers={trainers} reload={reload} onAccountChanged={onAccountChanged} onQuick={setQuick} />}
+            {page === 'Campagna' && <CampaignTimePanel client={client} readOnly={readOnly} onChanged={async () => { await reload(); await onCampaignChanged?.(); }} />}
             {page === 'Regole' && <ProgressionRulesPanel />}
-            {page === 'Pokémon Selvatici' && <ResourceEditor key="wild" wild resource={resources.find((item) => item.label === 'Pokémon')!} trainers={trainers} onSaved={onEncyclopediasUpdated} />}
+            {page === 'Pokémon Selvatici' && <ResourceEditor key="wild" wild resource={resources.find((item) => item.label === 'Pokémon')!} trainers={trainers} onQuick={setQuick} onSaved={onEncyclopediasUpdated} />}
             {page === 'COM' && <MasterComEditor trainers={trainers.filter((trainer) => !Number(trainer.is_archived))} />}
             {page === 'Moduli' && <MasterModules trainers={trainers} onChanged={onEncyclopediasUpdated} />}
             {page === 'ARCHIVE' && <ArchiveEditor trainers={trainers} />}
-            {resource && <ResourceEditor key={resource.label} resource={resource} trainers={trainers} onSaved={resource.label === 'Account' ? (onAccountChanged ?? onEncyclopediasUpdated) : onEncyclopediasUpdated} />}
+            {client&&page==='Regia Luoghi'&&<MasterLocationLive client={client} readOnly={readOnly} onDirty={setNotesDirty}/>}
+            {client&&page==='Archivio Luoghi'&&<MasterLocationArchive client={client} readOnly={readOnly} onDirty={setNotesDirty}/>}
+            {client&&(page==='Entità'||page==='Regia Entità')&&<MasterEntities key={page} client={client} readOnly={readOnly} initialView={page==='Regia Entità'?'queue':'archive'} onDirty={setNotesDirty}/>}
+            {client&&membership&&page==='Regia Attività'&&<ActivitiesWorkspace client={client} membership={membership}/>}
+            {client&&membership&&page==='Crafting e cucina'&&<ActivityConfiguration client={client} membership={membership} kind="crafting"/>}
+            {client&&membership&&page==='Foraging'&&<ActivityConfiguration client={client} membership={membership} kind="foraging"/>}
+            {client&&membership&&page==='Riparazioni'&&<ActivityConfiguration client={client} membership={membership} kind="repair"/>}
+            {client&&membership&&page==='Allenamento Pokémon'&&<ActivityConfiguration client={client} membership={membership} kind="training"/>}
+            {client&&page==='Account'&&<CampaignMembershipConsole client={client} readOnly={readOnly}/>}
+            {resource && !(client&&['Luoghi','Account'].includes(page)) && <ResourceEditor key={resource.label} resource={resource} trainers={trainers} onQuick={setQuick} onSaved={resource.label === 'Account' ? (onAccountChanged ?? onEncyclopediasUpdated) : onEncyclopediasUpdated} />}
           </main>
         </div>
       </div>
     </div>
+    {quick&&<MasterQuickView record={quick} load={loadMasterRecord} onClose={()=>setQuick(undefined)} onOpen={setQuick} favorite={settings.favorite(quick)} onFavorite={()=>settings.toggle(quick)}/>}
   </div>;
 }

@@ -1,4 +1,7 @@
-import { useState, useEffect } from 'react';
+import {DeviceHeaderButton} from '../DeviceHeader';
+import type {BoundCampaignClient} from '../../services/campaignSession';
+import { useState, useEffect, useRef } from 'react';
+import { useLocationMedia } from './useLocationMedia';
 import {
   Camera,
   Aperture,
@@ -23,9 +26,10 @@ import { MasterResponseCard } from './MasterResponseCard';
 import { fetchPublishedLocationsFromDb } from '../../services/cloudDbClient';
 import { getBackendSessionToken } from '../../services/googleAuth';
 
-interface LocationImage { id: string; name: string; url: string; webViewLink?: string; }
+interface LocationImage { id: string; name: string; url: string; webViewLink?: string; assetId?:number;locationId?:number; }
 
 interface CameraTouchScreenProps {
+  campaignClient?:BoundCampaignClient;
   onLaunchTest?: (moduleId: string) => void;
   onLaunchCustomDice?: (actionName: string, diceCount: number, moduleId?: string) => void;
   onBack: () => void;
@@ -33,6 +37,7 @@ interface CameraTouchScreenProps {
 }
 
 export function CameraTouchScreen({
+  campaignClient,
   onBack,
   onSignIn
 }: CameraTouchScreenProps) {
@@ -41,72 +46,94 @@ export function CameraTouchScreen({
   const [isFlashing, setIsFlashing] = useState(false);
 
   // Stato immagini della fotocamera
-  const [cameraImages, setCameraImages] = useState<LocationImage[]>([]);
+  const [storedCameraImages, setCameraImages] = useState<LocationImage[]>([]);
   const [selectedImageIndex, setSelectedImageIndex] = useState<number>(0);
-  const [activeImageBlobUrl, setActiveImageBlobUrl] = useState<string | null>(null);
+  const [mediaRevision,setMediaRevision] = useState(0);
+  const listGeneration = useRef(0);
+  const [loadedSession,setLoadedSession] = useState<string|null>(null);
   const [isLoadingPhotos, setIsLoadingPhotos] = useState<boolean>(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
 
+  const [captureBusy,setCaptureBusy]=useState(false);
+  const captureRequest=useRef<{stamp:string;key:string}|null>(null);
   const [capturedPhotos, setCapturedPhotos] = useState<Array<{
     id: number;
     time: string;
     zoom: string;
     filter: string;
     imageName?: string;
-    blobUrl?: string;
-  }>>([
-    { id: 1, time: '14:22:10', zoom: '1x', filter: 'standard', imageName: 'Sensore_Silph_CALIB.raw' },
-    { id: 2, time: '14:28:45', zoom: '5x', filter: 'macro', imageName: 'Macro_Polvere_Spore.raw' }
-  ]);
+  }>>([]);
 
-  const connected = Boolean(getBackendSessionToken());
+  const session = getBackendSessionToken();
+  const connected = Boolean(session);
+  const cameraImages = connected && loadedSession === session ? storedCameraImages : [];
   const loadCameraImages = async () => {
+    const generation = ++listGeneration.current;
+    setLoadedSession(null);
     if (!connected) {
       setCameraImages([]);
-      setActiveImageBlobUrl(null);
+      setIsLoadingPhotos(false);
+      setMediaRevision(value=>value+1);
       return;
     }
 
     setIsLoadingPhotos(true);
     setPhotoError(null);
+    setCameraImages([]);
 
     try {
-      const locations = await fetchPublishedLocationsFromDb();
-      const images = locations.flatMap((location) => location.camera_image_url
-        ? [{ id: String(location.id), name: location.name, url: location.camera_image_url, webViewLink: location.camera_image_url }] : []);
+      let images:LocationImage[];
+      if(campaignClient){
+        const {image}=await campaignClient.scoped<{image:{name:string;assetId:number;locationId:number;path:string}|null}>('/api/camera/current');
+        images=image?[{id:String(image.assetId),name:image.name,url:image.path,assetId:image.assetId,locationId:image.locationId}]:[];
+      }else{
+        const locations=await fetchPublishedLocationsFromDb();
+        images=locations.flatMap(location=>location.camera_image_url?[{id:String(location.id),name:location.name,url:location.camera_image_url}]:[]);
+      }
+      if(generation!==listGeneration.current||session!==getBackendSessionToken())return;
       setCameraImages(images);
       const index = selectedImageIndex < images.length ? selectedImageIndex : 0;
       setSelectedImageIndex(index);
-      setActiveImageBlobUrl(images[index]?.url ?? null);
+      setLoadedSession(session);
+      setMediaRevision(value=>value+1);
     } catch (err: any) {
+      if (generation !== listGeneration.current || session !== getBackendSessionToken()) return;
       console.warn('Error loading camera images:', err);
       setPhotoError(err.message || 'Errore durante la lettura delle immagini della campagna');
     } finally {
-      setIsLoadingPhotos(false);
+      if(generation === listGeneration.current) setIsLoadingPhotos(false);
     }
   };
 
+  const lastCameraSession = useRef(session);
   useEffect(() => {
+    if (lastCameraSession.current !== session) {setCapturedPhotos([]);lastCameraSession.current = session;}
     loadCameraImages();
-  }, [connected]);
+    return () => {++listGeneration.current;};
+  }, [session]);
 
   // When selected image changes, download blob URL
   const handleSelectImageIndex = async (index: number) => {
     if (index < 0 || index >= cameraImages.length || !connected) return;
     pokelarAudio.playClick();
     setSelectedImageIndex(index);
-    const targetFile = cameraImages[index];
-    try {
-      const url = targetFile.url;
-      setActiveImageBlobUrl(url);
-    } catch (err) {
-      console.warn('Failed to switch image blob:', err);
-    }
   };
 
   const currentImage = cameraImages[selectedImageIndex] || null;
+  const media = useLocationMedia(!isLoadingPhotos ? currentImage?.url ?? null : null,session,mediaRevision);
+  const activeImageBlobUrl = media.url;
 
-  const handleCapturePhoto = () => {
+  const handleCapturePhoto = async () => {
+    if(captureBusy||!currentImage||!activeImageBlobUrl||!campaignClient)return;
+    const stamp=currentImage.locationId+':'+currentImage.assetId;
+    if(captureRequest.current?.stamp!==stamp)captureRequest.current={stamp,key:crypto.randomUUID()};
+    setCaptureBusy(true);setPhotoError(null);
+    let docId:number;
+    try{
+      const result=await campaignClient.scoped<{documentId:number}>('/api/camera/current','POST',{locationId:currentImage.locationId,assetId:currentImage.assetId,requestKey:captureRequest.current.key});
+      docId=result.documentId;captureRequest.current=null;
+    }catch(e){setPhotoError(String(e));return;}finally{setCaptureBusy(false);}
+    if(session!==getBackendSessionToken())return;
     pokelarAudio.playCameraShutter();
     setIsFlashing(true);
     setTimeout(() => setIsFlashing(false), 200);
@@ -116,12 +143,11 @@ export function CameraTouchScreen({
 
     setCapturedPhotos((prev) => [
       {
-        id: Date.now(),
+        id: docId,
         time: timeStr,
         zoom: zoomLevel,
         filter: filterMode,
-        imageName: currentImage ? currentImage.name : `FRAME_${timeStr.replace(/:/g, '')}`,
-        blobUrl: activeImageBlobUrl || undefined
+        imageName: currentImage ? currentImage.name : `FRAME_${timeStr.replace(/:/g, '')}`
       },
       ...prev.slice(0, 5)
     ]);
@@ -175,7 +201,7 @@ export function CameraTouchScreen({
 
         <div className="flex items-center gap-1.5">
           {connected && (
-            <button
+            <DeviceHeaderButton kind="refresh"
               onClick={() => {
                 pokelarAudio.playClick();
                 loadCameraImages();
@@ -186,10 +212,10 @@ export function CameraTouchScreen({
             >
               <RefreshCw className={`w-3 h-3 ${isLoadingPhotos ? 'animate-spin text-cyan-400' : ''}`} />
               <span className="hidden sm:inline">Aggiorna immagini</span>
-            </button>
+            </DeviceHeaderButton>
           )}
 
-          <button
+          <DeviceHeaderButton kind="back"
             onClick={() => {
               pokelarAudio.playClick();
               onBack();
@@ -198,7 +224,7 @@ export function CameraTouchScreen({
           >
             <ArrowLeft className="w-3 h-3" />
             <span>Indietro</span>
-          </button>
+          </DeviceHeaderButton>
         </div>
       </div>
 
@@ -268,7 +294,7 @@ export function CameraTouchScreen({
                     </button>
                   )}
                 </div>
-              ) : isLoadingPhotos ? (
+              ) : (isLoadingPhotos || media.loading) ? (
                 <div className="space-y-1.5 bg-slate-950/85 p-3 rounded-lg border border-cyan-500/30 font-mono text-[10px]">
                   <RefreshCw className="w-4 h-4 text-cyan-400 animate-spin mx-auto" />
                   <span className="text-cyan-300">Ricerca immagini in Pokelar/CAMERA...</span>
@@ -277,10 +303,10 @@ export function CameraTouchScreen({
                 <div className="space-y-1.5 max-w-xs bg-slate-950/85 p-2.5 rounded-lg border border-blue-500/30 font-mono text-[10px]">
                   <div className="text-cyan-400 font-bold flex items-center justify-center gap-1">
                     <FolderOpen className="w-3.5 h-3.5" />
-                    <span>Nessuna foto in Pokelar/CAMERA</span>
+                    <span>{photoError || media.error ? 'Immagine non disponibile' : 'Nessuna foto in Pokelar/CAMERA'}</span>
                   </div>
                   <p className="text-slate-400 text-[9px] leading-tight">
-                    Le immagini dei luoghi vengono pubblicate dalla Console Master.
+                    {photoError || media.error || 'Le immagini dei luoghi vengono pubblicate dalla Console Master.'}
                   </p>
 
                 </div>
@@ -425,7 +451,8 @@ export function CameraTouchScreen({
       {/* Shutter Capture Button */}
       <div className="flex gap-2">
         <button
-          onClick={handleCapturePhoto}
+          disabled={captureBusy||!currentImage||!activeImageBlobUrl||!campaignClient}
+          onClick={()=>void handleCapturePhoto()}
           className="w-full py-2.5 bg-blue-600 hover:bg-blue-500 text-slate-950 font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 shadow-md transition-all active:scale-95 cursor-pointer"
         >
           <Camera className="w-4 h-4" />

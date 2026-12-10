@@ -58,6 +58,57 @@ Carica i documenti tramite **Console Master → ARCHIVE**. Seleziona gli allenat
 Per Rocket, crea una cartella `PC-nomePNG` e selezionala in **PC scansionabile da Rocket**. L’acquisizione assegna il singolo documento al giocatore.
 Quando cambi il PC attivo, i documenti già acquisiti restano assegnati. Scarica, sostituisci o elimina i documenti dalla stessa schermata. Condividi il documento per aggiungere un destinatario al record originale. La sostituzione del file aggiorna il documento per gli allenatori assegnati.
 
+## Aggiornamento DB del candidato 3.0 con la shell attuale
+
+Usa un checkout sorgente della stessa revisione della build da pubblicare. Il ramo `deploy` contiene la build e non include lo script e i due file SQL.
+
+```bash
+bash scripts/upgrade_db_3_0_legacy.sh /percorso/privato/pokelar-config.php NOME_DATABASE
+```
+
+Il controllo è in sola lettura. Richiede MariaDB e i prerequisiti della build precedente. Applica le due migrazioni additive per le note e i tiri privati Master e il campo Poké Ball soltanto dopo aver provato il ripristino di database, configurazione e media su una copia isolata e aver sospeso gli scrittori.
+
+```bash
+bash scripts/upgrade_db_3_0_legacy.sh /percorso/privato/pokelar-config.php NOME_DATABASE --apply --backup-verified
+```
+
+MariaDB conferma ogni DDL separatamente. Se lo script si ferma dopo la prima modifica, mantieni la manutenzione attiva e controlla lo schema prima di riprendere o ripristinare il backup. Lo script copre la modalità legacy. Il backfill CAM e l'attivazione dei nuovi workspace richiedono il cutover coordinato, la classificazione dei dati e la verifica degli accessi.
+
+## Prova completa del database CAM su una copia
+
+Chiudi gli incontri e le scene attive prima di creare il backup. Ripristina il database in un’istanza MariaDB isolata, avviata senza rete, e conserva insieme al dump anche configurazione e media. Usa un file PHP privato per la connessione alla copia con `DB_HOST` uguale a `localhost`, `DB_NAME`, `DB_USER`, `DB_PASS`, `DB_SOCKET`.
+
+Non è più necessario classificare le enciclopedie o creare un manifesto.
+Tutti i modelli degli strumenti sono universali, incluso il flag is_custom originale.
+I dati operativi legacy appartengono alla sola campagna Monte Argento.
+
+```bash
+bash scripts/upgrade_db_3_0.sh --apply-to-copy /percorso/privato/copia.php NOME_COPIA
+```
+
+Lo script applica le migrazioni additive, CAM, Luoghi, Entità, Distribuzione e Attività. Verifica prima e dopo i contenuti originali di enciclopedie, PG, PNG, Pokémon, inventario e Archive, oltre ai riferimenti CAM. La prova conserva percorsi e file associati. Usa la copia dei media per verificare i download. Lo script rifiuta una copia già convertita. Dopo un errore durante il DDL riparti dal backup originale.
+
+### Diagnostica su staging Cloudways (anche dopo un errore)
+
+Usa un account limitato allo staging e una configurazione privata con
+`CAM_STAGING_DATABASE` e `CAM_PRODUCTION_DATABASE` distinti. La diagnostica
+non esegue DDL, backfill, aggiornamenti né scrive il manifesto:
+
+```bash
+bash scripts/upgrade_db_3_0.sh --diagnose-staging /percorso/privato/copia.php NOME_STAGING
+```
+
+Il report contiene solo conteggi aggregati dei riferimenti legacy incompatibili,
+delle tabelle CAM presenti, delle righe assegnate e del marker di backfill.
+Non include dati personali o credenziali. Il preflight di applicazione verifica
+gli stessi riferimenti prima del DDL. Gli errori riportano tipo, file e riga;
+per PDO riportano SQLSTATE e codice MariaDB, senza il messaggio SQL grezzo.
+Non correggere automaticamente account o riferimenti: riconciliali con il
+Master sulla copia. Se lo schema è già modificato, conserva la copia fallita
+per analisi e riparti da un backup integro prima di ripetere l'applicazione.
+
+PokéLar 3.0 avvia esclusivamente l'applicazione multicampagna, anche con una sola campagna. Non servono CAM_API_MODE o VITE_CAM_SCOPED_PREVIEW. Prima di pubblicare, predisporre il nuovo database, verificare gli accessi e configurare SESSION_SECRET (almeno 32 caratteri). Il vecchio database resta separato come backup.
+
 ## Pubblicazione
 
 1. Dopo le verifiche sul branch dedicato, integra le modifiche nel branch principale. Il workflow GitHub Actions pubblica la build sul branch `deploy`.

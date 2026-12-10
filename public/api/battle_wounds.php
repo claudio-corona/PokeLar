@@ -1,19 +1,19 @@
 <?php
 declare(strict_types=1);
 
-function pokelar_battle_campaign_hour(PDO $pdo): ?int
+function pokelar_battle_campaign_hour(PDO $pdo,?string $scope=null): ?int
 {
     if (!pokelar_col_exists($pdo,'campaign_config','campaign_hour')) return null;
-    $hour = $pdo->query("SELECT campaign_hour FROM campaign_config WHERE id='master'")->fetchColumn();
+    $q=$pdo->prepare('SELECT campaign_hour FROM campaign_config WHERE id=?');$q->execute([$scope??'master']);$hour=$q->fetchColumn();
     return $hour === false || $hour === null ? null : (int)$hour;
 }
 
-function pokelar_battle_locked_wounds(PDO $pdo, int $pokemonId, ?int $hour=null): int
+function pokelar_battle_locked_wounds(PDO $pdo, int $pokemonId, ?int $hour=null,?string $scope=null): int
 {
     if (!pokelar_table_exists($pdo,'battle_shadow_wounds')) return 0;
-    $hour ??= pokelar_battle_campaign_hour($pdo);
-    $query=$pdo->prepare('SELECT COALESCE(SUM(amount),0) FROM battle_shadow_wounds WHERE pokemon_id=? AND (? IS NULL OR expires_at_hour>?)');
-    $query->execute([$pokemonId,$hour,$hour]);
+    $hour ??= pokelar_battle_campaign_hour($pdo,$scope);
+    $query=$pdo->prepare('SELECT COALESCE(SUM(amount),0) FROM battle_shadow_wounds WHERE pokemon_id=? AND (? IS NULL OR expires_at_hour>?)'.($scope!==null?' AND campaign_id=?':''));
+    $query->execute([$pokemonId,$hour,$hour,...($scope!==null?[$scope]:[])]);
     return (int)$query->fetchColumn();
 }
 
@@ -36,12 +36,12 @@ function pokelar_battle_stabilize(array &$state, array $member, ?int $hour): voi
     $state['combatEffects'][$member['key']]['stabilized']=['campaignHour'=>$hour];
 }
 
-function pokelar_battle_hp_room(PDO $pdo, array $state, array $member, array $card): int
+function pokelar_battle_hp_room(PDO $pdo, array $state, array $member, array $card,?string $scope=null): int
 {
     if (($state['combatEffects'][$member['key'] ?? '']['healBlockedUntil'] ?? 0)>=($state['round'] ?? PHP_INT_MAX)) return 0;
     $id = (int)($member['pokemonId'] ?? $card['dbId'] ?? 0);
-    if (pokelar_campaign_heal_block($pdo,$id) !== null) return 0;
-    $locked = isset($state['battleForms'][$id]['mega']) ? 0 : pokelar_battle_locked_wounds($pdo,$id);
+    if (pokelar_campaign_heal_block($pdo,$id,$scope) !== null) return 0;
+    $locked = isset($state['battleForms'][$id]['mega']) ? 0 : pokelar_battle_locked_wounds($pdo,$id,null,$scope);
     return max(0,$card['hpMax']-$card['hpCurrent']-$locked);
 }
 
@@ -67,24 +67,24 @@ function pokelar_potion_wound_treatment(int $missing,int $lethal,int $locked,int
     return ['normal'=>$normal,'lethal'=>$treatedLethal];
 }
 
-function pokelar_record_potion_stabilization(PDO $pdo,int $pokemon,?int $hour,?array $treatment,?int $untreatedLethal=null): void
+function pokelar_record_potion_stabilization(PDO $pdo,int $pokemon,?int $hour,?array $treatment,?int $untreatedLethal=null,?string $scope=null): void
 {
     $data = json_encode(['campaignHour'=>$hour,'treatment'=>$treatment,'untreatedLethal'=>$untreatedLethal],JSON_THROW_ON_ERROR);
     $pdo->prepare("UPDATE trainer_pokemon SET battle_profile_json=JSON_SET(
-        COALESCE(battle_profile_json,'{}'),'$.potionStabilization',JSON_EXTRACT(?,'$')) WHERE id=?")
-        ->execute([$data,$pokemon]);
+        COALESCE(battle_profile_json,'{}'),'$.potionStabilization',JSON_EXTRACT(?,'$')) WHERE id=?".($scope!==null?' AND campaign_id=?':''))
+        ->execute([$data,$pokemon,...($scope!==null?[$scope]:[])]);
 }
 
-function pokelar_clear_potion_stabilization(PDO $pdo,int $pokemon): void
+function pokelar_clear_potion_stabilization(PDO $pdo,int $pokemon,?string $scope=null): void
 {
     $pdo->prepare("UPDATE trainer_pokemon SET battle_profile_json=JSON_REMOVE(battle_profile_json,'$.potionStabilization')
-        WHERE id=? AND JSON_CONTAINS_PATH(battle_profile_json,'one','$.potionStabilization')")
-        ->execute([$pokemon]);
+        WHERE id=? AND JSON_CONTAINS_PATH(battle_profile_json,'one','$.potionStabilization')".($scope!==null?' AND campaign_id=?':''))
+        ->execute([$pokemon,...($scope!==null?[$scope]:[])]);
 }
 
-function pokelar_battle_form_restore_hp(PDO $pdo,array $previous,array $form): int
+function pokelar_battle_form_restore_hp(PDO $pdo,array $previous,array $form,?string $scope=null): int
 {
-    if (pokelar_campaign_heal_block($pdo,$previous['dbId']) === null) return $form['hpMax'];
+    if (pokelar_campaign_heal_block($pdo,$previous['dbId'],$scope) === null) return $form['hpMax'];
     // Keep the new maximum, but preserve missing HP while recovery is blocked.
     return $previous['hpCurrent'] > 0
         ? max(1,$form['hpMax']-max(0,$previous['hpMax']-$previous['hpCurrent'])) : 0;

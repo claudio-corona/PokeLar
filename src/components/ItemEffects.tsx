@@ -1,3 +1,4 @@
+import type {BoundCampaignClient} from '../services/campaignSession';
 import { Apple, CupSoda, Package, Plus, Trash2 } from 'lucide-react';
 import { SilphDialog, SilphTransferChoice, SilphTransferDialog } from './SilphTransferDialog';
 import { useRef, useState, cloneElement, isValidElement, type ReactNode } from 'react';
@@ -8,7 +9,7 @@ import heldContracts from '../../public/api/item-held-contracts.json';
 import type { BorsaItem, HeldEquipment } from '../types/pokelar';
 import { resolveMergedItemImageUrl } from '../services/pokeApiItemService';
 
-const labels = {campaignFlag:'Repellente · promemoria Master',revive:'Rianima Pokémon KO',healingUnits:'Unità curative',campaignTrait:'Modifica attributo a tempo',satiety:'Protezione dalla fame',permanentTrait:'Modifica attributo permanente',manual:'Effetto manuale',happinessScore:'Modifica punti Felicità',healing:'Recupera PS',will:'Recupera o riduci Volontà',hunger:'Modifica Sazietà (%)',happiness:'Modifica Felicità (%)',trait:'Modifica attributo in combattimento',cure:'Rimuovi condizione'};
+const labels = {campaignFlag:'Repellente · promemoria Master',revive:'Rianima Pokémon KO',healingUnits:'Unità curative',campaignTrait:'Modifica attributo a tempo',satiety:'Protezione dalla fame',permanentTrait:'Modifica attributo permanente',manual:'Effetto manuale',happinessScore:'Modifica punti Felicità',healing:'Recupera PS',will:'Recupera o riduci Volontà',hunger:'Modifica Sazietà (%)',happiness:'Effetto storico · riconciliazione necessaria',trait:'Modifica attributo in combattimento',cure:'Rimuovi condizione'};
 const conditions = { poison: 'Avvelenamento', toxic: 'Avvelenamento grave', sleep: 'Sonno', paralysis: 'Paralisi', freeze: 'Congelamento', burn: 'Scottatura I', majorBurn: 'Scottatura II', severeBurn: 'Scottatura III', confusion: 'Confusione', flinch: 'Tentennamento', attraction: 'Innamoramento', disable: 'Inibizione' };
 type Kind = keyof typeof labels;
 const traits = {str:"Forza",dex:"Destrezza",vit:"Vitalità",spe:"Speciale",ins:"Intuito",tough:"Grinta",cool:"Classe",beauty:"Bellezza",cute:"Grazia",clever:"Acume",defense:"Difesa",specialDefense:"Difesa speciale",baseHp:"PS base",willMax:"Volontà massima"};
@@ -34,7 +35,7 @@ const effectGroups: {label:string; kinds:Kind[]}[] = [
   {label:'Cure',kinds:['healing','healingUnits','will','revive']},
   {label:'Attributi',kinds:['campaignTrait','permanentTrait']},
   {label:'Condizioni',kinds:['cure']},
-  {label:'Campagna',kinds:['hunger','satiety','happinessScore','happiness','campaignFlag']},
+  {label:'Campagna',kinds:['hunger','satiety','happinessScore','campaignFlag']},
   {label:'Combattimento',kinds:['trait']},
   {label:'Altri effetti',kinds:['manual']},
 ];
@@ -90,13 +91,13 @@ export function ItemEffectEditor({ value, change }: { value?: ItemProfile | null
           <EditorField label={`Effetto ${i+1}`}><select className={editorField} value={effect.type} onChange={event=>{
             if (event.target.value==='rareCandy') { mode('rareCandy'); return; }
             const type=event.target.value as Kind;replace(i,{...(effectDefaults[type] ?? {type,amount:1})});
-          }}>{effectGroups.map(group=><optgroup key={group.label} label={group.label}>{group.kinds.map(type=><option key={type} value={type} disabled={target!=='pokemon' && pokemonOnly({type})}>{labels[type]}</option>)}{group.label==='Attributi' && <option value="rareCandy">Bonus Caramella Rara</option>}</optgroup>)}</select></EditorField>
+          }}>{effect.type==='happiness'&&<option value="happiness" disabled>Effetto storico da riconciliare</option>}{effectGroups.map(group=><optgroup key={group.label} label={group.label}>{group.kinds.map(type=><option key={type} value={type} disabled={target!=='pokemon' && pokemonOnly({type})}>{labels[type]}</option>)}{group.label==='Attributi' && <option value="rareCandy">Bonus Caramella Rara</option>}</optgroup>)}</select></EditorField>
           {['trait','campaignTrait','permanentTrait'].includes(effect.type) && <EditorField label="Attributo"><select className={editorField} value={effect.stat} onChange={event=>replace(i,{...effect,stat:event.target.value as Effect['stat']})}>
             {Object.entries(traits).filter(([key])=>effect.type==='trait' ? ['str','dex','vit','spe','ins'].includes(key) : effect.type==='campaignTrait' ? (target==='pokemon'||!['defense','specialDefense','baseHp','willMax'].includes(key)) : !['defense','specialDefense','baseHp','willMax'].includes(key)).map(([key,title])=><option key={key} value={key}>{title}</option>)}
           </select></EditorField>}
           {effect.type==='manual' ? <div className="sm:col-span-2"><EditorField label="Indicazioni per il Master"><textarea className={editorField} rows={2} required value={effect.note ?? ''} onChange={event=>replace(i,{...effect,note:event.target.value})} /></EditorField></div> : effect.type==='cure' ?
             <EditorField label="Condizione"><select className={editorField} value={effect.condition} onChange={event=>replace(i,{...effect,condition:event.target.value as Effect['condition']})}>{Object.entries(conditions).map(([key,title])=><option key={key} value={key}>{title}</option>)}</select></EditorField> :
-            !['satiety','campaignFlag','revive','healingUnits'].includes(effect.type) && <EditorField label={effect.type==='hunger' || effect.type==='happiness' ? 'Variazione (%)' : effect.type==='happinessScore' ? 'Punti Felicità' : effect.type==='will' ? 'Punti Volontà (anche negativi)' : 'Quantità'}><input className={editorField} type="number" step={1} required min={effect.type==='healing' ? 1 : undefined} value={effect.amount ?? ''} onChange={event=>replace(i,{...effect,amount:event.target.value==='' ? undefined : Number(event.target.value)})} /></EditorField>}
+            !['satiety','campaignFlag','revive','healingUnits'].includes(effect.type) && <EditorField label={effect.type==='hunger' ? 'Variazione (%)' : effect.type==='happinessScore' ? 'Punti Felicità' : effect.type==='will' ? 'Punti Volontà (anche negativi)' : 'Quantità'}><input className={editorField} type="number" step={1} required min={effect.type==='healing' ? 1 : undefined} value={effect.amount ?? ''} onChange={event=>replace(i,{...effect,amount:event.target.value==='' ? undefined : Number(event.target.value)})} /></EditorField>}
           {effect.type==='revive' && <EditorField label="PS dopo il risveglio"><select className={editorField} value={effect.mode} onChange={event=>replace(i,{...effect,mode:event.target.value as Effect['mode']})}><option value="oneHp">1 PS</option><option value="fullHp">Tutti i PS</option></select></EditorField>}
           {effect.type==='healingUnits' && <EditorField label="Capacità"><select className={editorField} value={effect.capacity} onChange={event=>replace(i,{...effect,capacity:Number(event.target.value)})}><option value={4}>4 unità</option><option value={14}>14 unità</option></select></EditorField>}
           {!['trait','manual','revive','healingUnits','campaignFlag'].includes(effect.type) && <EditorField label="Ritardo (ore)"><input className={editorField} type="number" min={0} step={1} value={effect.delayHours ?? 0} onChange={event=>replace(i,{...effect,delayHours:Number(event.target.value)})} /></EditorField>}
@@ -117,8 +118,8 @@ export function ItemEffectEditor({ value, change }: { value?: ItemProfile | null
   </fieldset>;
 }
 
-export function UseInventoryItem({ item, pokemon, saved, beforeUse }: { item: BorsaItem; pokemon: { dbId?:number; name:string }[];
-  saved: (items:BorsaItem[], changes:string[]) => Promise<void>; beforeUse: () => Promise<void> }) {
+export function UseInventoryItem({ item, pokemon, saved, beforeUse, campaignClient }: { item: BorsaItem; pokemon: { dbId?:number; name:string }[];
+  saved: (items:BorsaItem[], changes:string[]) => Promise<void>; beforeUse: () => Promise<void>; campaignClient?: BoundCampaignClient }) {
   const [rareStat,setRareStat] = useState('');
   const [open,setOpen] = useState(false);
   const [manualWounds,setManualWounds] = useState(false);
@@ -129,6 +130,7 @@ export function UseInventoryItem({ item, pokemon, saved, beforeUse }: { item: Bo
   const pending = useRef(false);
   const attempt = useRef({intent:'', key:''});
   const rare=item.useProfile?.rule==='rareCandy';
+  if (item.useProfile?.effects?.some(effect=>effect.type==='happiness')) return <p className="text-xs text-amber-200">Utilizzo sospeso · profilo storico da riconciliare dal Master.</p>;
   const profile = rare ? {target:'pokemon',effects:[]} : item.medicine ? {target:item.medicine.target,effects:[]} : item.useProfile;
   if (!profile || !item.dbId || item.equipmentKind === 'trainerMega' || item.equipmentKind === 'megaStone') return null;
   if ((item.availableQuantity ?? item.quantity) < 1) return <p className="text-xs text-slate-400">Tutti gli esemplari sono assegnati.</p>;
@@ -146,8 +148,12 @@ export function UseInventoryItem({ item, pokemon, saved, beforeUse }: { item: Bo
     if (intent !== attempt.current.intent) attempt.current = {intent,key:crypto.randomUUID()};
     try {
       await beforeUse();
-      const result = await apiRequest<{changes:string[]; items:BorsaItem[]}>('/api/items/use',{method:'POST',
-        body:{units,manualWounds,rareStat:rare ? rareStat : undefined,inventoryId:item.dbId,pokemonId:choice === 'trainer' ? null : Number(choice),revision:item.useRevision,requestId:attempt.current.key}});
+      const body={units,manualWounds,rareStat:rare ? rareStat : undefined,inventoryId:item.dbId,
+        pokemonId:choice === 'trainer' ? null : Number(choice),revision:item.useRevision,requestId:attempt.current.key};
+      type UseResult={changes:string[];items:BorsaItem[]};
+      const result=campaignClient
+        ? await campaignClient.scoped<UseResult>('/api/items/use','POST',body)
+        : await apiRequest<UseResult>('/api/items/use',{method:'POST',body});
       await saved(result.items,result.changes);
       setMessage(result.changes.join(' · '));
       setOpen(false);
@@ -262,7 +268,7 @@ export function ItemEffectDetails({ heldEffects = [], profile, berryRule, specia
       {profile.effects.map((effect,index) => <p key={index}>
         {effect.type === 'manual' ? 'Gestito dal Master' : labels[effect.type]}
         {effect.stat && ' · ' + traits[effect.stat]}{effect.condition && ' · ' + conditions[effect.condition]}
-        {effect.amount != null && ' · ' + effect.amount}
+        {effect.type!=='happiness' && effect.amount != null && ' · ' + effect.amount}
         {Boolean(effect.delayHours) && ` · dopo ${effect.delayHours} ore`}{Boolean(effect.durationHours) && ` · per ${effect.durationHours} ore`}
         {effect.requiresRest && ' · richiede riposo'}{effect.outsideBattleOnly && ' · fuori lotta'}{effect.requireConscious && ' · destinatario cosciente'}
         {effect.normalDamageOnly && ' · solo danni normali'}{effect.respectAttributeLimit && ' · entro il limite dell’attributo'}

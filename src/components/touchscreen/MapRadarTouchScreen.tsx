@@ -1,4 +1,8 @@
-import { useState, useEffect } from 'react';
+import {DeviceHeaderButton} from '../DeviceHeader';
+import type {BoundCampaignClient} from '../../services/campaignSession';
+import {MapHistoryWorkspace} from '../locations/react/MapHistoryWorkspace';
+import { useState, useEffect, useRef } from 'react';
+import { useLocationMedia } from './useLocationMedia';
 import {
   MapPin,
   Radar as RadarIcon,
@@ -22,7 +26,7 @@ import {
 } from 'lucide-react';
 import { pokelarAudio } from '../../utils/audio';
 import { MasterResponseCard } from './MasterResponseCard';
-import { fetchPublishedLocationsFromDb, collectLocationLootInDb } from '../../services/cloudDbClient';
+import { fetchPublishedLocationsFromDb } from '../../services/cloudDbClient';
 import { getBackendSessionToken } from '../../services/googleAuth';
 
 import type { LocationEntry } from '../../types/pokelar';
@@ -30,6 +34,7 @@ import type { LocationEntry } from '../../types/pokelar';
 interface LocationImage { id: string; name: string; url: string; size?: string; webViewLink?: string; }
 
 interface MapRadarTouchScreenProps {
+  campaignClient?:BoundCampaignClient;
   hasMap: boolean;
   hasRadar: boolean;
   hasSonar: boolean;
@@ -40,6 +45,7 @@ interface MapRadarTouchScreenProps {
 }
 
 export function MapRadarTouchScreen({
+  campaignClient,
   hasMap,
   hasRadar,
   hasSonar,
@@ -52,11 +58,12 @@ export function MapRadarTouchScreen({
   const [radarRange, setRadarRange] = useState<'50m' | '100m' | '250m'>('100m');
 
   // Stato della mappa
-  const [locations, setLocations] = useState<LocationEntry[]>([]);
-  const [lootStatus, setLootStatus] = useState('');
-  const [mapImages, setMapImages] = useState<LocationImage[]>([]);
+  const [storedLocations, setLocations] = useState<LocationEntry[]>([]);
+  const [storedMapImages, setMapImages] = useState<LocationImage[]>([]);
   const [selectedMapIndex, setSelectedMapIndex] = useState<number>(0);
-  const [activeMapBlobUrl, setActiveMapBlobUrl] = useState<string | null>(null);
+  const [mediaRevision,setMediaRevision] = useState(0);
+  const listGeneration = useRef(0);
+  const [loadedSession,setLoadedSession] = useState<string|null>(null);
   const [isLoadingMaps, setIsLoadingMaps] = useState<boolean>(false);
   const [mapError, setMapError] = useState<string | null>(null);
 
@@ -64,31 +71,43 @@ export function MapRadarTouchScreen({
   const [isMapModalOpen, setIsMapModalOpen] = useState<boolean>(false);
   const [modalZoom, setModalZoom] = useState<number>(100);
 
-  const connected = Boolean(getBackendSessionToken());
+  const session = getBackendSessionToken();
+  const connected = Boolean(session);
+  const mapImages = connected && loadedSession === session ? storedMapImages : [];
+  const locations = connected && loadedSession === session ? storedLocations : [];
   const loadMapImages = async () => {
+    const generation = ++listGeneration.current;
+    setLoadedSession(null);
     if (!connected) {
       setMapImages([]);
-      setActiveMapBlobUrl(null);
+      setLocations([]);
+      setIsLoadingMaps(false);
+      setMediaRevision(value=>value+1);
       return;
     }
 
     setIsLoadingMaps(true);
     setMapError(null);
+    setMapImages([]);
+    setLocations([]);
 
     try {
       const locations = await fetchPublishedLocationsFromDb();
+      if (generation !== listGeneration.current || session !== getBackendSessionToken()) return;
       setLocations(locations);
       const images = locations.flatMap((location) => location.map_image_url
-        ? [{ id: String(location.id), name: location.name, url: location.map_image_url, webViewLink: location.map_image_url }] : []);
+        ? [{ id: String(location.id), name: location.name, url: location.map_image_url }] : []);
       setMapImages(images);
       const index = selectedMapIndex < images.length ? selectedMapIndex : 0;
       setSelectedMapIndex(index);
-      setActiveMapBlobUrl(images[index]?.url ?? null);
+      setLoadedSession(session);
+      setMediaRevision(value=>value+1);
     } catch (err: any) {
+      if (generation !== listGeneration.current || session !== getBackendSessionToken()) return;
       console.warn('Error loading map images:', err);
       setMapError(err.message || 'Errore durante la lettura delle mappe della campagna');
     } finally {
-      setIsLoadingMaps(false);
+      if(generation === listGeneration.current) setIsLoadingMaps(false);
     }
   };
 
@@ -96,7 +115,8 @@ export function MapRadarTouchScreen({
     if (activeTab === 'map') {
       loadMapImages();
     }
-  }, [activeTab, connected]);
+    return () => {++listGeneration.current;};
+  }, [activeTab, session]);
 
   // Handle ESC key to reduce/close the enlarged map modal
   useEffect(() => {
@@ -115,16 +135,11 @@ export function MapRadarTouchScreen({
     if (index < 0 || index >= mapImages.length || !connected) return;
     pokelarAudio.playClick();
     setSelectedMapIndex(index);
-    const targetFile = mapImages[index];
-    try {
-      const url = targetFile.url;
-      setActiveMapBlobUrl(url);
-    } catch (err) {
-      console.warn('Failed to switch map blob:', err);
-    }
   };
 
   const currentMap = mapImages[selectedMapIndex] || null;
+  const media = useLocationMedia(activeTab === 'map' && !isLoadingMaps ? currentMap?.url ?? null : null,session,mediaRevision);
+  const activeMapBlobUrl = media.url;
 
   return (
     <div className="space-y-3">
@@ -141,8 +156,8 @@ export function MapRadarTouchScreen({
         </div>
 
         <div className="flex items-center gap-1.5">
-          {activeTab === 'map' && connected && (
-            <button
+          {activeTab === 'map' && connected && !campaignClient && (
+            <DeviceHeaderButton kind="refresh"
               onClick={() => {
                 pokelarAudio.playClick();
                 loadMapImages();
@@ -153,10 +168,10 @@ export function MapRadarTouchScreen({
             >
               <RefreshCw className={`w-3 h-3 ${isLoadingMaps ? 'animate-spin text-cyan-400' : ''}`} />
               <span className="hidden sm:inline">Aggiorna Mappa</span>
-            </button>
+            </DeviceHeaderButton>
           )}
 
-          <button
+          <DeviceHeaderButton kind="back"
             onClick={() => {
               pokelarAudio.playClick();
               onBack();
@@ -165,7 +180,7 @@ export function MapRadarTouchScreen({
           >
             <ArrowLeft className="w-3 h-3" />
             <span>Indietro</span>
-          </button>
+          </DeviceHeaderButton>
         </div>
       </div>
 
@@ -291,7 +306,8 @@ export function MapRadarTouchScreen({
       )}
 
       {/* Mappa della campagna */}
-      {activeTab === 'map' && hasMap && (
+      {activeTab==='map'&&hasMap&&campaignClient&&<MapHistoryWorkspace client={campaignClient}/>}
+      {activeTab === 'map' && hasMap && !campaignClient && (
         <div className="space-y-3">
           {/* Risposta Master */}
           <MasterResponseCard
@@ -420,7 +436,7 @@ export function MapRadarTouchScreen({
                     </button>
                   )}
                 </div>
-              ) : isLoadingMaps ? (
+              ) : (isLoadingMaps || media.loading) ? (
                 <div className="py-8 space-y-2 font-mono text-xs text-cyan-300">
                   <RefreshCw className="w-6 h-6 animate-spin mx-auto text-cyan-400" />
                   <p>Ricerca file mappa in corso nella cartella Pokelar/MAP...</p>
@@ -432,10 +448,10 @@ export function MapRadarTouchScreen({
                   </div>
                   <div className="space-y-1">
                     <h4 className="text-xs font-bold text-slate-200 uppercase tracking-wide">
-                      Nessuna mappa presente in Pokelar/MAP
+                      {mapError || media.error ? 'Mappa non disponibile' : 'Nessuna mappa presente in Pokelar/MAP'}
                     </h4>
                     <p className="text-[11px] text-slate-400 leading-relaxed">
-                      Le mappe dei luoghi vengono pubblicate dalla Console Master.
+                      {mapError || media.error || 'Le mappe dei luoghi vengono pubblicate dalla Console Master.'}
                     </p>
                   </div>
 
@@ -462,17 +478,11 @@ export function MapRadarTouchScreen({
 
       {activeTab === 'map' && locations.some((location) => location.loot.some((item) => !Number(item.is_collected))) && <section className="space-y-2 rounded border border-cyan-500/30 p-3">
         <h3 className="text-cyan-300">Oggetti raccoglibili</h3>
+        <p className="text-slate-400 text-xs">La raccolta richiede l’approvazione del Master.</p>
         {locations.flatMap((location) => location.loot.filter((item) => !Number(item.is_collected)).map((item) =>
-          <button key={item.id} className="block text-slate-200" onClick={async () => {
-            try {
-              await collectLocationLootInDb(item.id);
-              setLootStatus(`${item.item_name} aggiunto alla Borsa.`);
-              await loadMapImages();
-            } catch (error) { setLootStatus(String(error)); }
-          }}>{location.name} · Raccogli {item.item_name} ×{item.quantity}</button>
+          <p key={item.id} className="block text-slate-200">{location.name} · {item.item_name} ×{item.quantity}</p>
         ))}
       </section>}
-      {lootStatus && <p role="status" className="text-cyan-200">{lootStatus}</p>}
       {/* VIEW: SONAR */}
       {activeTab === 'sonar' && hasSonar && (
         <div className="space-y-3">
@@ -547,9 +557,9 @@ export function MapRadarTouchScreen({
                 </button>
               </div>
 
-              {currentMap?.webViewLink && (
+              {activeMapBlobUrl && (
                 <a
-                  href={currentMap.webViewLink}
+                  href={activeMapBlobUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-400 transition-colors hidden sm:flex items-center gap-1 text-[11px] font-mono"

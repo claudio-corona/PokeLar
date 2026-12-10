@@ -1,3 +1,4 @@
+import {PlayerLocationWorkspace} from './components/locations/react/PlayerLocationWorkspace';
 import { usePlayerBattle } from './components/battle/battleModel';
 /**
  * @license
@@ -16,7 +17,7 @@ import { MasterAdminModal } from './components/MasterAdminModal';
 import { hasSecretBlackModule } from './utils/pokemonHelpers';
 import type { BorsaItem, CloudTrainerBundle, PokedexEntry, PokemonMember, PokelarConfig, TrainerStatus } from './types/pokelar';
 import {
-  AuthUser, AuthGateState, initAuth, googleSignIn, logout, getInitialAssignedTrainerBundle, getBackendSessionToken, refreshSessionMe
+  AuthUser, AuthGateState, initAuth, googleSignIn, logout, getInitialAssignedTrainerBundle, getBackendSessionToken, refreshSessionMe, getCampaignClient, getCampaignMembership
 } from './services/googleAuth';
 import type { MasterEncyclopediasData } from './services/masterCatalog';
 import {
@@ -30,7 +31,7 @@ import { MobileSlotsView } from './components/MobileSlotsView';
 import { AppNavTab, MobileBottomNav, MobileMoreView } from './components/MobileBottomNav';
 import { OfflineIndicator } from './components/PWAInstallButton';
 
-export default function App() {
+export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>void;onChangeCampaign?:()=>void}={}) {
   const { isFramelessMobile } = useMobilePlatform();
 
   const [activeTab, setActiveTab] = useState<AppNavTab>('interface');
@@ -55,7 +56,8 @@ export default function App() {
   const [species, setSpecies] = useState<PokedexEntry[]>([]);
   const [pokedexUpdates, setPokedexUpdates] = useState<CloudTrainerBundle['pokedexUpdates']>([]);
   const [pokelarConfig, setPokelarConfig] = useState<PokelarConfig>();
-  const [borsaItems, setBorsaItems] = useState<BorsaItem[]>([]);
+  const [inventorySnapshot, setInventorySnapshot] = useState<{items: BorsaItem[]; token?: string}>({items: []});
+  const borsaItems = inventorySnapshot.items;
   const [trainerStatus, setTrainerStatus] = useState<TrainerStatus | null>(null);
   const [masterEncyclopedias, setMasterEncyclopedias] = useState<MasterEncyclopediasData | null>(null);
   const [masterModalOpen, setMasterModalOpen] = useState(false);
@@ -70,6 +72,8 @@ export default function App() {
   });
   const isMaster = user?.role === 'master';
   const itemCatalog = masterEncyclopedias?.items ?? [];
+  const membership=getCampaignMembership();
+  const campaignClient=membership?getCampaignClient():undefined;
 
   const clearCachedPlayerSession = () => {
     setPokemonSquad([]);
@@ -78,7 +82,8 @@ export default function App() {
     setSlot1(null);
     setSlot2(null);
     setSlot3(null);
-    setBorsaItems([]);
+    ++inventoryRevision.current;
+    setInventorySnapshot({items: []});
     setTrainerStatus(null);
     setPokelarConfig(undefined);
     setMasterEncyclopedias(null);
@@ -91,7 +96,7 @@ export default function App() {
   const applyCloudTrainerBundle = (bundle: CloudTrainerBundle | null) => {
     setPokemonSquad(bundle?.members ?? []);
     setTrainerStatus(bundle?.trainerStatus ?? null);
-    setBorsaItems(bundle?.borsaItems ?? []);
+    setInventorySnapshot({items: bundle?.borsaItems ?? [], token: bundle?.inventorySnapshotToken});
     setPokedexUpdates(bundle?.pokedexUpdates ?? []);
     setPokelarConfig(bundle?.pokelarConfig ?? undefined);
     const slots = bundle?.pokelarConfig?.installedSlots;
@@ -102,14 +107,18 @@ export default function App() {
 
   const refreshTrainer = async () => {
     const session = getBackendSessionToken();
+    const revision = ++inventoryRevision.current;
     try {
       const bundle = await fetchMyTrainerFromCloudDb();
-      if (!session || session !== getBackendSessionToken()) return;
+      if (!session || session !== getBackendSessionToken() || revision !== inventoryRevision.current) return;
       applyCloudTrainerBundle(bundle);
       const trainerId = bundle?.trainerId ?? null;
       setUser((current) => current && (current.trainerId ?? null) !== trainerId ? { ...current, trainerId } : current);
     } catch (error) {
-      if (session === getBackendSessionToken()) setDataError(String(error));
+      if (session === getBackendSessionToken() && revision === inventoryRevision.current) {
+        setInventorySnapshot(current => ({items: current.items}));
+        setDataError(String(error));
+      }
     }
   };
 
@@ -219,34 +228,43 @@ export default function App() {
     }
   };
 
-  const handleBorsaItemsChange = (items: BorsaItem[], alreadySaved = false, trainerId = trainerStatus?.id) => {
+  const handleBorsaItemsChange = (items: BorsaItem[], alreadySaved = false, trainerId = trainerStatus?.id,
+      expectedToken = inventorySnapshot.token) => {
     const session = getBackendSessionToken();
     if (!session) return Promise.reject(new Error('Accedi per modificare la Borsa.'));
-    const revision = ++inventoryRevision.current;
-    if (alreadySaved) {
-      setBorsaItems(items);
-      if (trainerId && trainerId !== trainerStatus?.id) return refreshTrainer();
-      return Promise.resolve();
-    }
+    // Capture the token from the snapshot that produced this edit, never from a later ref.
+    // Server operations may return rows without a token; refresh rather than pairing them with an old token.
     const save = inventorySave.current.then(async () => {
-      if (session !== getBackendSessionToken()) return;
-      if (trainerId == null) {
-        await refreshTrainer();
-        throw new Error('Aggiorna la Borsa dell’allenatore prima di modificarla.');
-      }
-      await syncMyTrainerToCloudDb({ borsaItems: items, expectedTrainerId: trainerId });
-      if (revision !== inventoryRevision.current) return;
-      const bundle = await fetchMyTrainerFromCloudDb();
-      if (session === getBackendSessionToken() && revision === inventoryRevision.current) {
-        if (bundle && bundle.trainerId !== trainerStatus?.id) {
-          applyCloudTrainerBundle(bundle);
-          setUser((current) => current && current.trainerId !== bundle.trainerId ? { ...current, trainerId: bundle.trainerId } : current);
+      if (session !== getBackendSessionToken()) throw new Error('Sessione cambiata.');
+      if (!alreadySaved) {
+        if (trainerId == null || !expectedToken) {
+          await refreshTrainer();
+          throw new Error('Aggiorna la Borsa prima di modificarla.');
         }
-        else setBorsaItems(bundle?.borsaItems ?? items);
+        try {
+          await syncMyTrainerToCloudDb({borsaItems: items, expectedTrainerId: trainerId, expectedInventoryToken: expectedToken});
+        } catch (error) {
+          // No automatic resubmission: the user must review the new state.
+          if (session === getBackendSessionToken()) {
+            setInventorySnapshot(current => ({items: current.items}));
+            await refreshTrainer();
+          }
+          throw error;
+        }
       }
+      if (session !== getBackendSessionToken()) throw new Error('Sessione cambiata.');
+      setInventorySnapshot(current => ({items: current.items}));
+      await refreshTrainer();
     });
-    inventorySave.current = save.catch((error) => setDataError(String(error)));
+    inventorySave.current = save.catch((error) => {if (session === getBackendSessionToken()) setDataError(String(error));});
     return save;
+  };
+
+  const adjustCampaignBag = async (change:Record<string,unknown>)=>{
+    if(!campaignClient||!trainerStatus?.id||!inventorySnapshot.token)throw new Error('Aggiorna la Borsa prima di modificarla.');
+    await campaignClient.scoped('/api/trainers/me/inventory/adjust','POST',{...change,
+      expectedTrainerId:trainerStatus.id,expectedInventoryToken:inventorySnapshot.token});
+    await refreshTrainer();
   };
 
   const handleLaunchTest = (moduleId: string) => {
@@ -372,6 +390,8 @@ export default function App() {
         onSignIn={handleSignIn}
         onSignOut={handleSignOut}
         onOpenMasterConsole={() => setMasterModalOpen(true)}
+        onOpenAdmin={onOpenAdmin}
+        onChangeCampaign={onChangeCampaign}
         isMaster={isMaster}
         trainerName={trainerStatus?.name}
         trnrCode={trainerStatus?.trnrCode}
@@ -384,7 +404,7 @@ export default function App() {
       {/* Main View Area */}
       <main
         className={
-          tactical ? 'min-w-0 flex-1 w-full bg-slate-950 px-3 py-3 sm:px-5' : isFramelessMobile
+          tactical || activeTab === 'locations' ? 'min-w-0 flex-1 w-full bg-slate-950 px-3 py-3 sm:px-5 pb-24 md:pb-5' : isFramelessMobile
             ? activeTab === 'interface'
               ? 'flex-1 w-full flex flex-col bg-slate-950 pb-20'
               : 'flex-1 w-full max-w-2xl mx-auto px-3.5 py-4 pb-24 bg-slate-950'
@@ -395,7 +415,6 @@ export default function App() {
         {!tactical && isFramelessMobile &&
           (activeTab === 'modules' ||
             activeTab === 'synergies' ||
-            activeTab === 'items' ||
             activeTab === 'datasheet') && (
             <div className="mb-3">
               <button
@@ -439,6 +458,10 @@ export default function App() {
             pokelarConfig={pokelarConfig}
             onRefreshTrainer={refreshTrainer}
             borsaItems={borsaItems}
+            campaignClient={campaignClient}
+            membership={membership??undefined}
+            onAdjustQuantity={(item,quantity)=>adjustCampaignBag({action:quantity?'upsert':'delete',dbId:item.dbId,quantity})}
+            onAddCatalogItem={(item,quantity,section)=>adjustCampaignBag({itemId:item.dbId,name:item.name,quantity,section})}
             itemCatalog={itemCatalog}
             masterEncyclopediaItems={masterEncyclopedias?.items}
             masterMoves={masterEncyclopedias?.moves}
@@ -488,6 +511,8 @@ export default function App() {
             setActiveTab={setActiveTab}
             onOpenDiceModal={openDefaultDiceModal}
             onOpenMasterConsole={() => setMasterModalOpen(true)}
+            onOpenAdmin={onOpenAdmin}
+            onChangeCampaign={onChangeCampaign}
             isMaster={isMaster}
             user={user}
 
@@ -518,20 +543,10 @@ export default function App() {
           <SynergiesView onGoToSlots={() => setActiveTab(synergyCatalogReturn)} />
         )}
 
-        {/* VIEW 5: Items Catalog (Enciclopedia Strumenti & Magazzino Silph) */}
-        {!tactical && activeTab === 'items' && (
-          <SilphDatasheetModal
-            key="items-catalog"
-            viewMode="items_catalog"
-            initialTab="items"
-            onClose={() => setActiveTab(isFramelessMobile ? 'more' : 'interface')}
-            itemCatalog={itemCatalog}
-
-            masterEncyclopedias={masterEncyclopedias}
-            onRefreshMasterEncyclopedias={() => handleRefreshMasterEncyclopedias(true)}
-            borsaItems={borsaItems}
-            onBorsaItemsChange={handleBorsaItemsChange}
-          />
+        {!tactical && activeTab === 'locations' && (
+          campaignClient
+            ? <PlayerLocationWorkspace client={campaignClient}/>
+            : <p className="text-sm text-slate-300">Accedi per aprire Luoghi.</p>
         )}
 
         {/* VIEW 6: Technical Datasheet (Hardware, Mosse & Abilità) */}
@@ -553,6 +568,7 @@ export default function App() {
 
       {/* D6 Dice Simulator Modal */}
       <DiceSimulatorModal
+        pokemon={pokemonSquad} trainerWill={trainerStatus?.willCurrent} onVitalsChanged={refreshTrainer}
         isOpen={diceModalOpen}
         onClose={() => {
           setDiceModalOpen(false);
@@ -578,6 +594,7 @@ export default function App() {
       />
 
       {isMaster && <MasterAdminModal
+        accountScope={getBackendSessionToken() ?? user!.uid}
         isOpen={masterModalOpen}
         onClose={() => setMasterModalOpen(false)}
         onEncyclopediasUpdated={() => handleRefreshMasterEncyclopedias(true)}

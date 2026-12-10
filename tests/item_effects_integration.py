@@ -98,6 +98,11 @@ def run_fixture(tmp, stack):
         except urllib.error.URLError:
             time.sleep(.05)
     assert health["dbConnected"] and health["schemaReady"], health
+    # Capture startup before exercising any gameplay requests. A Linux
+    # loopback-only network namespace may have libc address-selection probes
+    # to port 0 on localhost; they do not contact an external service.
+    startup_lines = [line for line in trace.read_text().splitlines() if "connect(" in line]
+    loopback_only = {name for _, name in socket.if_nameindex()} == {"lo"}
     assert "Asset" in req("/media/asset/999",status=404)["error"]
     req("/items/use",{},None,401)
     req("/items/use",{},"blocked",403)
@@ -111,8 +116,16 @@ def run_fixture(tmp, stack):
     req("/admin/items",{"dbId":food,"name":"Da rifiutare","useProfile":{"target":"pokemon","effects":[{"type":"unknown"}]}},"master",422)
     assert sql(f"SELECT name FROM items WHERE id={food}") == "Minestra"
     sql(f"INSERT INTO mensa_items(slug,item_id,item_name,available,stock_qty) VALUES ('minestra',{food},'Minestra',1,3)")
-    bought = req("/mensa/purchase",{"itemName":"Minestra","quantity":2})
-    stock = bought["trainer"]["borsaItems"][0]
+    before = sql("SELECT pokedollars FROM trainers WHERE id=1")
+    denied = req("/mensa/purchase",{"itemName":"Minestra","quantity":2},status=409)
+    assert denied["code"] == "LOCATION_SERVICE_REQUIRED"
+    req("/warehouse/withdraw",{"itemName":"Minestra","quantity":2},status=409)
+    assert sql("SELECT stock_qty FROM mensa_items WHERE slug='minestra'") == "3"
+    assert sql("SELECT COUNT(*) FROM mensa_transactions") == "0"
+    assert sql("SELECT pokedollars FROM trainers WHERE id=1") == before
+    # Food already in inventory (e.g. historic grant). Distribution is R04-D.
+    sql(f"INSERT INTO trainer_inventory(trainer_id,item_id,section,slot_index,item_name,quantity) VALUES (1,{food},'BORSA',0,'Minestra',2)")
+    stock = next(r for r in req("/trainers/me")["trainer"]["borsaItems"] if r["name"]=="Minestra")
     def command(row, pokemon=11):
         return {"inventoryId":row["dbId"],"revision":row["useRevision"],"requestId":str(uuid.uuid4()),"pokemonId":pokemon}
     body = command(stock)
@@ -135,7 +148,10 @@ def run_fixture(tmp, stack):
     def inventory(name):
         return next(r for r in req("/trainers/me")["trainer"]["borsaItems"] if r["name"]==name)
     # A missing second resource fails after the dose was debited.
-    configure("Minestra",[effects[0],{"type":"happiness","amount":1}], dbId=food)
+    # Historical mixed profile: not permitted in new configuration.
+    legacy={"target":"pokemon","effects":[effects[0],{"type":"happiness","amount":1}]}
+    req("/admin/items",{"dbId":food,"name":"Minestra","useProfile":legacy},"master",422)
+    sql("UPDATE items SET use_profile_json=CONVERT(0x"+json.dumps(legacy).encode().hex()+" USING utf8mb4) WHERE id="+str(food))
     use(command(inventory("Minestra")),status=409)
     assert sql("SELECT hp_current FROM trainer_pokemon WHERE id=11") == "3"
     assert inventory("Minestra")["quantity"] == 1
@@ -185,10 +201,24 @@ def run_fixture(tmp, stack):
         (1,'HEALING',1,'Superpozione',2,'[{"unitIndex":1,"usedCount":3,"maxUses":4},{"unitIndex":2,"usedCount":0,"maxUses":4}]'),
         (1,'HEALING',2,'Antidoto',1,NULL),(1,'BORSA',9,'Lemonsoda',1,NULL);
         UPDATE trainer_pokemon SET hp_current=0,status_condition='Avvelenato, Iperavvelenamento, Paralisi' WHERE id=11""")
+    # Baseline medicine engine permits stabilization at 0 HP, not awakening.
+    # Check that this consumes doses once and records treatment, then reset only
+    # the synthetic fixture for the separate conscious multi-bottle scenario.
     body = dict(command(inventory("Superpozione")),units=3)
-    use(body,status=409)
-    sql("UPDATE trainer_pokemon SET hp_current=1 WHERE id=11")
+    result = use(body)
+    assert any("rimane svenuto" in change for change in result["changes"])
+    assert sql("SELECT hp_current FROM trainer_pokemon WHERE id=11") == "0"
+    assert sql("SELECT JSON_CONTAINS_PATH(battle_profile_json,'one','$.potionStabilization') FROM trainer_pokemon WHERE id=11") == "1"
+    stock = inventory("Superpozione")
+    assert stock["quantity"] == 1 and stock["units"] == [{"unitIndex":2,"usedCount":2,"maxUses":4}]
     use(body)
+    assert inventory("Superpozione")["units"] == stock["units"]
+    assert sql("SELECT hp_current FROM trainer_pokemon WHERE id=11") == "0"
+    sql("""UPDATE trainer_inventory SET quantity=2,used_count=3,max_uses=4,
+        units_json='[{"unitIndex":1,"usedCount":3,"maxUses":4},{"unitIndex":2,"usedCount":0,"maxUses":4}]'
+        WHERE trainer_id=1 AND item_name='Superpozione';
+        UPDATE trainer_pokemon SET hp_current=1,battle_profile_json=JSON_REMOVE(battle_profile_json,'$.potionStabilization') WHERE id=11""")
+    use(dict(command(inventory("Superpozione")),units=3))
     stock = inventory("Superpozione")
     assert stock["quantity"] == 1 and stock["units"] == [{"unitIndex":2,"usedCount":2,"maxUses":4}]
     moved = req(f"/trainers/me/inventory/{stock['dbId']}/pocket",{"section":"TASCA","quantity":1})
@@ -252,8 +282,19 @@ def run_fixture(tmp, stack):
     assert profile["effects"][0]["durationHours"] == 24 and profile["effects"][0]["delayHours"] == 0
     print("API Master protette, salvataggio/rilettura timing, consumo e proiezione della scheda OK")
     lines = [line for line in trace.read_text().splitlines() if "connect(" in line]
-    assert lines and all("AF_UNIX" in line and (str(sock) in line or ("/var/run/nscd/socket" in line and "ENOENT" in line)) for line in lines), lines
-    print("Connessioni PHP verificate: esclusivamente il socket MariaDB privato.")
+    assert lines[:len(startup_lines)] == startup_lines, "startup trace changed"
+    def private_socket(line):
+        return "AF_UNIX" in line and (str(sock) in line or ("/var/run/nscd/socket" in line and "ENOENT" in line))
+    def startup_loopback_probe(line):
+        return loopback_only and (
+            'sa_family=AF_INET, sin_port=htons(0), sin_addr=inet_addr("127.0.0.1")' in line or
+            'sa_family=AF_INET6, sin6_port=htons(0)' in line and 'inet_pton(AF_INET6, "::1"' in line
+        )
+    unexpected = [line for i,line in enumerate(lines) if not private_socket(line) and
+                  not (i < len(startup_lines) and startup_loopback_probe(line))]
+    assert lines and any(str(sock) in line for line in lines), "missing MariaDB socket trace"
+    assert not unexpected, unexpected
+    print("Connessioni PHP verificate: esclusivamente il socket MariaDB privato durante le operazioni; eventuali probe localhost porta 0 solo all’avvio in namespace isolato.")
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="pokelar-items-") as directory, contextlib.ExitStack() as stack:

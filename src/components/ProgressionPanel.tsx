@@ -1,7 +1,9 @@
+import {DeviceHeaderButton} from './DeviceHeader';
+import type {BoundCampaignClient} from '../services/campaignSession';
 import { MegaSheetRequirements } from './MegaRequirements';
 import { getPokemonSpriteUrl } from '../utils/pokemonHelpers';
 import { useEffect, useRef, useState } from 'react';
-import { TrendingUp } from 'lucide-react';
+import { TrendingUp, Zap, Award, BrainCircuit, Heart, Swords, Sparkles } from 'lucide-react';
 import { ApiError, apiRequest } from '../services/apiClient';
 import { fetchMasterBootstrapFromCloudDb } from '../services/cloudDbClient';
 import { pokemonSkillGroups, skillLabel, trainerSkillGroups } from '../data/pokeroleSkills';
@@ -47,6 +49,7 @@ type Progression = {
   values: Traits;
   derived: DerivedStats;
   points?: number;
+  skillCleanupRequired?: boolean;
   freeMoveRank?: number | null;
   ownerRank?: string | null;
   canRankUp?: boolean;
@@ -65,8 +68,11 @@ type Progression = {
   megaDevices?: { id: number; name: string }[];
   megaDevice?: number | null;
   megaTrainerId?: number;
-  history?: Array<{ action: string; delta: number; balance: number; createdAt: string }>;
-  training?: { gameDay?: number; pokemonTest?: [string, string]; phase: string; activity: string; difficulty: number; earned?: number; rolls: Array<{ dice: number[]; successes: number; bonus?: number }> };
+  history?: Array<{ wp?:{spent:number;recovered:number};action: string; delta: number; balance: number; createdAt: string }>;
+  trainingWill?:{pokemon:number;trainer:number};
+  activityDay?:number|null;
+  trainingRequest?:{activity:string};
+  training?: { willRecovery?:{pokemon?:{recovered:number};trainer?:{recovered:number}};gameDay?: number; pokemonTest?: [string, string]; trainerTest?: [string,string]; phase: string; activity: string; difficulty: number; earned?: number; rolls: Array<{ dice: number[]; successes: number; bonus?: number;willFate?:boolean }> };
 };
 
 const labels: Record<string, string> = {
@@ -78,6 +84,23 @@ const evolutionHistory: Record<string, string> = {
   prepare_evolution: 'Richiesta di evoluzione', evolve: 'Evoluzione autorizzata', cancel_evolution: 'Richiesta di evoluzione chiusa',
 };
 const field = masterField.replace('w-full ', '');
+const playerField='min-w-0 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-mono text-slate-100 focus:border-cyan-400 focus:outline-none focus-visible:outline-2 focus-visible:outline-cyan-400 disabled:opacity-50';
+const playerStat='p-2.5 rounded-lg bg-slate-900 border border-slate-800/80 text-center relative font-mono';
+const progressionSkillPalette:Record<string,{card:string;title:string;value:string}>={
+ FIGHT:{card:'border-rose-500/30',title:'text-rose-400',value:'text-rose-400'},
+ SURVIVE:{card:'border-emerald-500/30',title:'text-emerald-400',value:'text-emerald-400'},
+ SOCIAL:{card:'border-amber-500/30',title:'text-amber-400',value:'text-amber-400'},
+ KNOW:{card:'border-sky-500/30',title:'text-sky-400',value:'text-sky-400'},
+ EXTRA:{card:'border-purple-500/30',title:'text-purple-400',value:'text-purple-400'}
+};
+function ProgressionStat({label,value,color='text-slate-100'}:{label:string;value:string|number;color?:string}){
+ return <div className={playerStat}><p className="text-[10px] text-slate-400 font-bold uppercase">{label}</p><p className={'text-lg font-extrabold mt-0.5 '+color}>{value}</p></div>;
+}
+function ProgressionTitle({label,kind}:{label:string;kind:'primary'|'social'|'skills'|'rank'|'moves'|'evolution'|'mega'|'bonds'}){
+ const map={primary:[Zap,'text-cyan-400'],social:[Award,'text-amber-400'],skills:[BrainCircuit,'text-slate-100'],rank:[Award,'text-amber-400'],moves:[Swords,'text-rose-400'],evolution:[TrendingUp,'text-cyan-300'],mega:[Sparkles,'text-purple-400'],bonds:[Heart,'text-amber-400']} as const;
+ const [Icon,color]=map[kind];
+ return <div className="silph-titolo-container"><h3 className={'text-xs font-mono font-bold uppercase flex items-center gap-2 '+color}><Icon className="h-4 w-4"/>{label}</h3></div>;
+}
 
 function EvolutionChanges({ preview }: { preview: EvolutionPreview }) {
   const format = (value: number | null) => value ?? '—';
@@ -126,6 +149,7 @@ function MegaProgression({ data, busy, act, initialForm, endpoint, master }: {
 }) {
   const primary = master ? silphMasterAction : silphAction;
   const secondary = master ? silphMasterAction : silphSecondary;
+  const field = master ? masterField.replace('w-full ', '') : playerField;
   const first = data.megaForms?.find(form=>form.id===initialForm);
   const [formId,setFormId] = useState(initialForm ?? 0);
   const [draft,setDraft] = useState<Traits>(first?.saved?.allocation ?? { attributes:{},social:{},skills:{} });
@@ -160,8 +184,8 @@ function MegaProgression({ data, busy, act, initialForm, endpoint, master }: {
     } finally { setPreviewBusy(false); }
   }
   if (!data.megaForms?.length && !data.megaDevices?.length && !data.megaDevice) return null;
-  return <section className={`${silphPanel} space-y-2 p-3`}>
-    {!data.megaSummary && <h3 className="font-bold text-cyan-200">Megaevoluzione</h3>}
+  return <section className={master?`${silphPanel} space-y-2 p-3`:"silph-container @container"}>
+    {!data.megaSummary && (master?<h3 className="font-bold text-cyan-200">Megaevoluzione</h3>:<ProgressionTitle label="Megaevoluzione" kind="mega"/>)}
     {data.megaSummary && <MegaSheetRequirements summary={data.megaSummary} />}
     {(Boolean(data.megaDevices?.length) || Boolean(data.megaDevice)) && <div className="flex flex-wrap gap-2">
       <select className={field} aria-label="Dispositivo Mega dell’Allenatore" value={equipped}
@@ -239,6 +263,8 @@ function MegaProgression({ data, busy, act, initialForm, endpoint, master }: {
 
 interface ProgressionProps {
   title: string;
+  trainingOnly?:boolean;
+  client?:BoundCampaignClient;
   pokemonId?: number;
   trainerId?: number;
   master?: boolean;
@@ -248,9 +274,13 @@ interface ProgressionProps {
   onChanged?: () => void | Promise<void>;
 }
 
-export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMoves = [], initialMegaForm, onClose, onChanged }: ProgressionProps) {
+export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMoves = [], initialMegaForm, onClose, onChanged, trainingOnly=false, client }: ProgressionProps) {
+  const requestApi=<T,>(path:string,options:Parameters<typeof apiRequest>[1]={})=>client?client.scoped<T>(path,options.method??'GET',options.body):apiRequest<T>(path,options);
   const primary = master ? silphMasterAction : silphAction;
   const secondary = master ? silphMasterAction : silphSecondary;
+  const player=!master;
+  const field=player?playerField:masterField.replace('w-full ', '');
+  const sectionClass=player?'silph-container @container':`${silphPanel} space-y-2 p-3`;
   const endpoint = pokemonId ? `/api/progression/pokemon/${pokemonId}` : trainerId ? `/api/progression/trainer/${trainerId}` : '/api/progression/me';
   const [data,setData] = useState<Progression>();
   const [busy,setBusy] = useState(false);
@@ -272,16 +302,21 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
   const [gameDay,setGameDay] = useState(1);
   const [difficulty,setDifficulty] = useState(1);
   const [attribute,setAttribute] = useState('dex');
+  const [pushFate,setPushFate]=useState(false);
   const [skill,setSkill] = useState('alert');
+  const [trainerAttribute,setTrainerAttribute] = useState('dex');
+  const [trainerSkill,setTrainerSkill] = useState('alert');
   const [tutor,setTutor] = useState(0);
   const [sources,setSources] = useState<PointSources>({});
   const [limits,setLimits] = useState<Record<string,number>>({});
   const request = useRef<{ key: string; id: string } | undefined>(undefined);
   const inFlight = useRef(false);
   const load = async () => {
-    const response = await apiRequest<{progression:Progression}>(endpoint);
+    const response = await requestApi<{progression:Progression}>(endpoint);
     setData(response.progression);
-    if (response.progression.training?.gameDay) setGameDay(response.progression.training.gameDay);
+    if(response.progression.trainingRequest)setActivity(response.progression.trainingRequest.activity);
+    if(response.progression.activityDay!=null)setGameDay(response.progression.activityDay);
+    else if (response.progression.training?.gameDay) setGameDay(response.progression.training.gameDay);
     setHappy(String(response.progression.happiness ?? ''));
     setLoyal(String(response.progression.loyalty ?? ''));
     setLimits(response.progression.limits);
@@ -301,7 +336,8 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
     if (request.current?.key !== key) request.current = {key,id:crypto.randomUUID()};
     try {
       const actionEndpoint = action==='equip_mega_device' && data?.megaTrainerId ? `/api/progression/trainer/${data.megaTrainerId}` : endpoint;
-      await apiRequest(actionEndpoint, {method:'POST',body:{...body,action,requestId:request.current.id}});
+      await requestApi(actionEndpoint, {method:'POST',body:{...body,action,requestId:request.current.id}});
+      if(action==='train_roll')setPushFate(false);
       request.current = undefined;
       setAllocation({ attributes:{},social:{},skills:{} }); setPreview(false); setRetrain(false);
       await load();
@@ -336,21 +372,83 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
   const needsForget = data?.derived.moveLimit == null || known.length >= data.derived.moveLimit;
   const previousOver = known.find((entry) => entry.learning_source === 'over_rank');
   const activeTraining = data?.training?.phase === 'pokemon' || data?.training?.phase === 'trainer';
+  const configuredTest=data?.training?.phase==='trainer'?data.training.trainerTest:data?.training?.pokemonTest;
+  const testsReady=Boolean(data?.training?.pokemonTest&&data.training.trainerTest);
+  const testConfiguration=<div className="grid gap-3 sm:grid-cols-2">
+    {(['pokemon','trainer'] as const).map(subject=><fieldset key={subject} className="space-y-2 border border-slate-700 rounded p-2">
+      <legend className="text-xs">{subject==='pokemon'?'Prova Pokémon':'Prova allenatore'}</legend>
+      <label className="block text-xs">Attributo<select aria-label={subject+' attributo'} className={field} value={subject==='pokemon'&&activeTraining?data?.training?.pokemonTest?.[0]??attribute:subject==='pokemon'?attribute:trainerAttribute} disabled={busy||subject==='pokemon'&&activeTraining&&Boolean(data?.training?.pokemonTest)} onChange={e=>(subject==='pokemon'?setAttribute:setTrainerAttribute)(e.target.value)}>
+        {Object.entries(labels).filter(([key])=>subject==='pokemon'||key!=='spe').map(([key,label])=><option key={key} value={key}>{label}</option>)}
+      </select></label>
+      <label className="block text-xs">Skill<select aria-label={subject+' skill'} className={field} value={subject==='pokemon'&&activeTraining?data?.training?.pokemonTest?.[1]??skill:subject==='pokemon'?skill:trainerSkill} disabled={busy||subject==='pokemon'&&activeTraining&&Boolean(data?.training?.pokemonTest)} onChange={e=>(subject==='pokemon'?setSkill:setTrainerSkill)(e.target.value)}>
+        {(subject==='pokemon'?pokemonSkillGroups:trainerSkillGroups).flatMap(group=>group.keys).map(key=><option key={key} value={key}>{skillLabel(key)}</option>)}
+      </select></label>
+    </fieldset>)}
+  </div>;
+  const trainingControls=data&&pokemonId&&<section className="silph-container space-y-3">
+    {master&&(!activeTraining||!testsReady)&&<>
+      {testConfiguration}
+      {activeTraining&&<button type="button" className={secondary} disabled={busy} onClick={()=>void act('train_configure',{pokemonTest:data.training?.pokemonTest??[attribute,skill],trainerTest:[trainerAttribute,trainerSkill]})}>Autorizza le prove per il giocatore</button>}
+    </>}
+    {!master&&!activeTraining&&<div className="space-y-2">
+      {data.trainingRequest?<p className="text-sm">Richiesta inviata · {data.trainingRequest.activity} · in attesa del Master.</p>:<>
+        <label className="block text-xs">Attività desiderata<textarea className={field} maxLength={1000} value={activity} onChange={event=>setActivity(event.target.value)}/></label>
+        <button type="button" className={primary} disabled={busy||!activity.trim()} onClick={()=>void act('train_request',{activity})}>Richiedi allenamento</button>
+      </>}
+    </div>}
+    {!master&&activeTraining&&!testsReady&&<p className="text-sm text-amber-200">In attesa delle prove configurate dal Master.</p>}
+              <h4 className="font-bold">Allena Pokémon · 2 ore di gioco</h4>
+              {master&&!activeTraining && <div className="flex flex-wrap items-center gap-2">
+                <input className={field} aria-label="Attività" placeholder="Attività" value={activity} onChange={(e) => setActivity(e.target.value)} />
+                <label>Difficoltà <input className={`w-20 ${field}`} type="number" min={1} max={50} value={difficulty} onChange={(e) => setDifficulty(Number(e.target.value))} /></label>
+                <label>Giorno di gioco <input className={`w-24 ${field}`} type="number" min={1} max={100000} value={gameDay} onChange={(e) => setGameDay(Number(e.target.value))} /></label>
+                {data.disobedience === 'low' && <p className="text-sm text-amber-200">Scarsa Obbedienza · TP dimezzati</p>}
+                {data.disobedience === 'high' && <p className="text-sm text-amber-200">Disobbedienza estrema · il Pokémon rifiuta l’allenamento</p>}
+                <button type="button" className={secondary} disabled={busy || !activity.trim() || gameDay <= (data.training?.gameDay ?? -1) || data.disobedience === 'high'} onClick={() => void act('train_start',{activity,difficulty,gameDay,pokemonTest:[attribute,skill],trainerTest:[trainerAttribute,trainerSkill]})}>Avvia sessione</button>
+              </div>}
+              {activeTraining && <div className="flex flex-wrap items-center gap-2">
+                <p>WP disponibili · {data.trainingWill?.[data.training?.phase==='trainer'?'trainer':'pokemon']??'—'}</p><p>{data.training?.activity} · Prova {data.training?.phase==='trainer' ? 'allenatore' : 'Pokémon'} · Difficoltà {data.training?.difficulty}</p>
+                <select className={field} aria-label="Attributo di allenamento" disabled={!master||Boolean(configuredTest)} value={configuredTest?.[0]??attribute} onChange={(e) => setAttribute(e.target.value)}>
+                  {Object.entries(labels).filter(([key]) => data.training?.phase!=='trainer' || key!=='spe').map(([key,label]) => <option key={key} value={key}>{label}</option>)}
+                </select>
+                <select className={field} aria-label="Skill di allenamento" disabled={!master||Boolean(configuredTest)} value={configuredTest?.[1]??skill} onChange={(e) => setSkill(e.target.value)}>
+                  {(data.training?.phase==='trainer' ? trainerSkillGroups : pokemonSkillGroups).flatMap((group) => group.keys).map((key) => <option key={key} value={key}>{skillLabel(key)}</option>)}
+                </select>
+                <label className="flex gap-2 text-xs"><input type="checkbox" checked={pushFate} disabled={busy||(data.trainingWill?.[data.training?.phase==='trainer'?'trainer':'pokemon']??0)<1&&!pushFate} onChange={event=>setPushFate(event.target.checked)}/>Pushing Fate · 1 WP del soggetto della prova · +1 successo protetto</label>
+                <button type="button" className={primary} disabled={busy||!master&&!testsReady||pushFate&&(data.trainingWill?.[data.training?.phase==='trainer'?'trainer':'pokemon']??0)<1}
+                  onClick={() => void act('train_roll',{pushFate,phase:data.training?.phase,attempt:data.training?.rolls.length,attribute:configuredTest?.[0]??attribute,skill:configuredTest?.[1]??skill})}>Tira la prova</button>
+              </div>}
+              {data.training?.rolls.map((entry,index) => <p key={index} className="font-mono text-sm">Prova {index+1} · {entry.dice.join(', ')} · {entry.successes} successi {entry.bonus ? `+ ${entry.bonus} bonus` : ''}{entry.willFate?' · Pushing Fate −1 WP, +1 successo protetto':''}</p>)}
+              {data.training?.willRecovery&&<p className="text-xs">Recupero WP · Pokémon {data.training!.willRecovery!.pokemon?.recovered??0} · Allenatore {data.training!.willRecovery!.trainer?.recovered??0}</p>}
+              {data.training?.phase==='complete' && <p>Sessione conclusa · {data.training.earned} TP</p>}
+              {data.training?.phase==='failed' && <p>Sessione conclusa dopo due tentativi.</p>}
+  </section>;
+  if(trainingOnly)return <section className="silph-container space-y-3">
+    <div className="flex flex-wrap justify-between gap-2"><h3 className="silph-titolo-container">{title}</h3><DeviceHeaderButton kind="refresh" type="button" className={secondary} disabled={busy} onClick={()=>void load().catch(error=>setStatus(String(error)))}>Aggiorna allenamento</DeviceHeaderButton></div>
+    {status&&<p role="alert" className="text-sm text-amber-200">{status}</p>}
+    {!data&&!status&&<p>Caricamento…</p>}
+    {trainingControls}
+    {!!data?.history?.length&&<details><summary>Storico allenamento</summary>{data.history.filter(entry=>entry.action.startsWith('train_')).map((entry,index)=><p key={index} className="text-xs">{entry.createdAt} · {entry.action} · {entry.delta} TP · WP spesi {entry.wp?.spent??0}, recuperati {entry.wp?.recovered??0}</p>)}</details>}
+  </section>;
   const content = <div className={onClose ? 'min-h-0 space-y-3 overflow-y-auto p-3 sm:p-4' : 'space-y-3'}>
         {status && <p role="status" className="rounded-lg bg-slate-950 p-2 text-amber-200">{status}</p>}
         {!onClose && !data && !status && <p role="status" className="text-xs text-slate-400">Caricamento…</p>}
         {data && <>
-          <div className="flex flex-wrap gap-4 rounded-xl border border-cyan-500/30 bg-cyan-950/30 p-3 font-mono text-sm">
+          {data.skillCleanupRequired&&<p role="status" className="text-xs text-amber-200">Competenze storiche da riconciliare: i punti non sono stati eliminati. Il Master deve verificare la bonifica MC02 prima di redistribuirli.</p>}
+          {player?<div className={pokemonId?'@container grid grid-cols-2 gap-2 font-mono @min-[36rem]:grid-cols-4':'grid gap-2'} aria-label="Riepilogo progressione">
+            <ProgressionStat label="Rango" value={data.rank?.name??'Da verificare'} color="text-amber-200"/>
+            {pokemonId&&<><ProgressionStat label="TP" value={data.points??'—'} color="text-cyan-200"/><ProgressionStat label="Rango allenatore" value={data.ownerRank??'—'}/><ProgressionStat label="Mosse" value={known.length+'/'+(data.derived.moveLimit??'—')}/></>}
+          </div>:<div className="flex flex-wrap gap-4 rounded-xl border border-cyan-500/30 bg-cyan-950/30 p-3 font-mono text-sm">
             <span>Rango <strong>{data.rank?.name ?? 'Da verificare'}</strong></span>
             {pokemonId && <><span>TP <strong>{data.points}</strong></span><span>Rango allenatore <strong>{data.ownerRank ?? '—'}</strong></span>
               <span>Mosse <strong>{known.length}/{data.derived.moveLimit ?? '—'}</strong></span></>}
-          </div>
+          </div>}
           <MegaProgression master={master} key={endpoint} data={data} busy={busy} act={act} initialForm={initialMegaForm} endpoint={endpoint} />
-          {pokemonId && <p className="text-sm text-slate-300">Felicità {data.happiness ?? '—'}/5 · Lealtà {data.loyalty ?? '—'}/5 · Disobbedienza {{
+          {pokemonId && <div className={player?"silph-container":undefined}>{player&&<ProgressionTitle label="Felicità e Affiatamento" kind="bonds"/>}<p className={player?"text-amber-400 font-bold text-xs":"text-sm text-slate-300"}>Felicità {data.happiness ?? '—'}/5 · Affiatamento {data.loyalty ?? '—'}/5 · Disobbedienza {{
             none:'nessuna',low:'bassa',high:'alta',
-          }[data.disobedience ?? 'none']}{data.disobedience == null ? ' (rango da verificare)' : ''} · Battle Bond in verifica</p>}
-          {(!pokemonId && master || pokemonId) && <section className={`${silphPanel} space-y-2 p-3`}>
-            <h3 className="font-bold text-cyan-200">Salita di rango</h3>
+          }[data.disobedience ?? 'none']}{data.disobedience == null ? ' (rango da verificare)' : ''} · Battle Bond in verifica</p></div>}
+          {(!pokemonId && master || pokemonId) && <section className={sectionClass}>
+            {player?<ProgressionTitle label="Salita di rango" kind="rank"/>:<h3 className="font-bold text-cyan-200">Salita di rango</h3>}
             {data.promotion && <>
               <p>{data.promotion.current} → {data.promotion.next.name} · {Object.entries(buckets).map(([key,label]) =>
                 `${label} +${data.promotion!.gains[key as keyof ProgressionPending]}`).join(' · ')}</p>
@@ -393,9 +491,10 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
               if (window.confirm('Registrare la provenienza verificata dei punti?')) void act('document_traits',{sources});
             }}>Registra provenienza</button>
           </details>}
-          <section className={`${silphPanel} space-y-2 p-3`}>
-            <h3 className="font-bold text-cyan-200">Punti da distribuire</h3>
-            <p>{Object.entries(buckets).map(([key,label]) => `${label} ${data.pending[key as keyof ProgressionPending]}`).join(' · ')}</p>
+          <section className={sectionClass}>
+            {player?<><ProgressionTitle label="Punti da distribuire" kind="primary"/><div className="grid grid-cols-1 gap-2 sm:grid-cols-3 font-mono">
+            {Object.entries(buckets).map(([key,label])=><ProgressionStat key={key} label={label} value={data.pending[key as keyof ProgressionPending]} color={key==='attributes'?'text-cyan-200':key==='social'?'text-amber-200':'text-emerald-200'}/>)}</div>
+            {!Object.values(data.pending).some(Boolean)&&!retrain&&<p className="text-[10px] text-slate-400 font-mono">Nessun punto da distribuire.</p>}</>:<><h3 className="font-bold text-cyan-200">Punti da distribuire</h3><p>{Object.entries(buckets).map(([key,label]) => `${label} ${data.pending[key as keyof ProgressionPending]}`).join(' · ')}</p></>}
             {pokemonId && <button type="button" className={secondary} disabled={busy || !data.rank || !hasAllocated || (data.points ?? 0)<(data.rank?.retrainCost ?? 0)}
               onClick={() => { setRetrain(!retrain); setPreview(false); setAllocation({attributes:{},social:{},skills:{}}); }}>
               {retrain ? 'Annulla Re-Training' : `Re-Training · ${balance(data.rank?.retrainCost)}`}
@@ -408,24 +507,30 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
                 if (!max) return null;
                 const keys = bucket === 'skills' ? skills : bucket === 'social' ? ['tough','cool','beauty','cute','clever'] : Object.keys(data.values.attributes);
                 const spent = Object.values(allocation[bucket]).reduce((sum,n) => sum+n,0);
-                return <fieldset key={name} className={`${silphPanel} p-3`}>
-                  <legend className="px-2 font-mono text-sm text-cyan-200">{label} · {max - spent} da assegnare</legend>
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{keys.map((key) => {
+                const renderKey=(key:string,palette?:{card:string;title:string;value:string})=>{
                     const start = (data.values[bucket][key] ?? 0) - (retrain ? data.allocated[bucket]?.[key] ?? 0 : 0);
                     const cap = bucket === 'attributes' ? data.limits[key] : bucket === 'skills' ? data.rank?.skillCap : undefined;
                     const added = allocation[bucket][key] ?? 0;
                     const limit = Math.max(0, Math.min(max - spent + added, cap == null ? max : cap - start));
                     const fieldLabel = labels[key] ?? (skills.includes(key as typeof skills[number]) ? skillLabel(key as typeof skills[number]) : key);
-                    return <div key={key} className="min-w-0 rounded-xl border border-slate-800 bg-slate-900 p-2">
+                    return <div key={key} className={!player?"min-w-0 rounded-xl border border-slate-800 bg-slate-900 p-2":bucket==="skills"?"grid min-w-0 grid-cols-1 items-start gap-1 rounded p-1.5 text-left @min-[24rem]:grid-cols-[minmax(0,1fr)_minmax(8rem,auto)]":bucket==="social"?"min-w-0 p-2 rounded-lg bg-slate-900 border border-slate-800/80 text-center font-mono":"min-w-0 p-2.5 rounded-lg bg-slate-900 border border-slate-800/80 text-center font-mono"}>
                       <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-1 font-mono text-xs">
                         <span className="break-words text-slate-300">{fieldLabel}</span>
-                        <span className="text-cyan-200">{added ? `${start} → ${start + added}` : start}{cap != null && ` / ${cap}`}</span>
+                        <span className={player?(palette?.value??(bucket==="social"?"text-amber-200":"text-cyan-200"))+" font-bold":"text-cyan-200"}>{added ? `${start} → ${start + added}` : start}{cap != null && ` / ${cap}`}</span>
                       </div>
+                      {player&&bucket!=='skills'&&<div className="flex flex-wrap justify-center gap-0.5 mt-1.5 mb-2" aria-label={start+' punti correnti, '+added+' in bozza'}>
+                        {Array.from({length:Math.min(50,Math.max(0,start))},(_,i)=><span key={'base'+i} className={'w-1.5 h-1.5 rounded-full '+(bucket==='social'?'bg-amber-400':'bg-cyan-400')}/>)}
+                        {Array.from({length:Math.min(50,Math.max(0,added))},(_,i)=><span key={'draft'+i} className="w-1.5 h-1.5 rounded-full bg-emerald-300"/>)}
+                      </div>}
                       <NumberStepper master={Boolean(master)} hideLabel label={`Punti per ${fieldLabel}`} value={added} min={0} max={limit}
                         disabled={busy || preview || (bucket === 'attributes' && cap == null)}
                         onChange={(value) => setAllocation({ ...allocation, [bucket]: { ...allocation[bucket], [key]: Math.trunc(value ?? 0) } })} />
                     </div>;
-                  })}</div>
+                  };
+                if(!player)return <fieldset key={name} className={`${silphPanel} p-3`}><legend className="px-2 font-mono text-sm text-cyan-200">{label} · {max-spent} da assegnare</legend><div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{keys.map(key=>renderKey(key))}</div></fieldset>;
+                return <fieldset key={name} className="min-w-0 space-y-2 @container"><legend className="sr-only">{label}</legend>
+                  <ProgressionTitle label={label+' · '+(max-spent)+' da assegnare'} kind={bucket==='skills'?'skills':bucket==='social'?'social':'primary'}/>
+                  {bucket==='skills'?<div className="grid grid-cols-1 gap-3 text-xs font-mono @min-[38rem]:grid-cols-2 @min-[60rem]:grid-cols-3">{(pokemonId?pokemonSkillGroups:trainerSkillGroups).filter(g=>g.keys.some(k=>keys.includes(k))).map(g=>{const palette=progressionSkillPalette[g.category];return <div key={g.category} className={`@container min-w-0 rounded-xl border bg-slate-950 p-2 ${palette.card}`}><h4 className={`font-bold uppercase border-b border-slate-800 pb-1 ${palette.title}`}>{g.label}</h4>{g.keys.filter(k=>keys.includes(k)).map(k=>renderKey(k,palette))}</div>;})}</div>:<div className={bucket==='social'?'grid grid-cols-2 gap-1.5 font-mono @min-[32rem]:grid-cols-3 @min-[50rem]:grid-cols-5':pokemonId?'grid grid-cols-2 gap-2 font-mono @min-[30rem]:grid-cols-3':'grid grid-cols-2 gap-2 font-mono @min-[40rem]:grid-cols-4'}>{keys.map(key=>renderKey(key))}</div>}
                 </fieldset>;
               })}
               {retrain && !preview ? <button type="button" className={secondary} onClick={() => setPreview(true)}>Anteprima Re-Training</button> :
@@ -434,8 +539,8 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
             </>}
           </section>
           {pokemonId && <>
-            <section className={`${silphPanel} space-y-2 p-3`}>
-              <h3 className="font-bold text-cyan-200">Apprendimento e Over-Ranking</h3>
+            <section className={sectionClass}>
+              {player?<ProgressionTitle label="Apprendimento e Over-Ranking" kind="moves"/>:<h3 className="font-bold text-cyan-200">Apprendimento e Over-Ranking</h3>}
               <div className="flex flex-wrap gap-1" aria-label="Mosse conosciute">
                 {known.map((entry) => <span key={entry.id} className="rounded-lg border border-emerald-500/30 bg-emerald-950/40 px-2 py-1 text-xs text-emerald-200">
                   {entry.move_name}{entry.learning_source === 'over_rank' && ' · Over-Ranking'}</span>)}
@@ -482,8 +587,8 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
                 <button type="button" className={secondary} disabled={busy || !tutor || needsForget && !forget} onClick={() => void act('tutor',{moveId:tutor,forgetMoveId:forget})}>Autorizza mossa</button>
               </div>}
             </section>
-            <section className={`${silphPanel} space-y-2 p-3`}>
-              <h3 className="font-bold text-cyan-200">Evoluzione</h3>
+            <section className={sectionClass}>
+              {player?<ProgressionTitle label="Evoluzione" kind="evolution"/>:<h3 className="font-bold text-cyan-200">Evoluzione</h3>}
               {data.evolutions?.length ? <select className={field} aria-label="Ramo evolutivo" value={selectedEvolution?.branch ?? ''}
                 onChange={(e) => {setEvolution(e.target.value);setItem(0);setConfirmed(false);}}>
                 <option value="">Seleziona evoluzione</option>{data.evolutions.map((entry) => <option key={entry.branch} value={entry.branch}>
@@ -534,32 +639,10 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
                 {([['Felicità',happy,setHappy],['Lealtà',loyal,setLoyal]] as const).map(([label,value,set]) => <label key={label}>{label} <input type="number" min={0} max={5} className={`w-20 ${field}`} value={value} onChange={(e) => set(e.target.value)} /></label>)}
                 <button type="button" className={secondary} disabled={busy || happy==='' || loyal===''} onClick={() => void act('bonds',{happiness:Number(happy),loyalty:Number(loyal)})}>Salva legami</button>
               </div>
-              <h4 className="font-bold">Allena Pokémon · 2 ore di gioco</h4>
-              {!activeTraining && <div className="flex flex-wrap items-center gap-2">
-                <input className={field} aria-label="Attività" placeholder="Attività" value={activity} onChange={(e) => setActivity(e.target.value)} />
-                <label>Difficoltà <input className={`w-20 ${field}`} type="number" min={1} max={50} value={difficulty} onChange={(e) => setDifficulty(Number(e.target.value))} /></label>
-                <label>Giorno di gioco <input className={`w-24 ${field}`} type="number" min={1} max={100000} value={gameDay} onChange={(e) => setGameDay(Number(e.target.value))} /></label>
-                {data.disobedience === 'low' && <p className="text-sm text-amber-200">Scarsa Obbedienza · TP dimezzati</p>}
-                {data.disobedience === 'high' && <p className="text-sm text-amber-200">Disobbedienza estrema · il Pokémon rifiuta l’allenamento</p>}
-                <button type="button" className={secondary} disabled={busy || !activity.trim() || gameDay <= (data.training?.gameDay ?? 0) || data.disobedience === 'high'} onClick={() => void act('train_start',{activity,difficulty,gameDay})}>Avvia sessione</button>
-              </div>}
-              {activeTraining && <div className="flex flex-wrap items-center gap-2">
-                <p>{data.training?.activity} · Prova {data.training?.phase==='trainer' ? 'allenatore' : 'Pokémon'} · Difficoltà {data.training?.difficulty}</p>
-                <select className={field} aria-label="Attributo di allenamento" disabled={data.training?.phase === 'pokemon' && Boolean(data.training.pokemonTest)} value={data.training?.phase==='pokemon' ? data.training.pokemonTest?.[0] ?? attribute : attribute} onChange={(e) => setAttribute(e.target.value)}>
-                  {Object.entries(labels).filter(([key]) => data.training?.phase!=='trainer' || key!=='spe').map(([key,label]) => <option key={key} value={key}>{label}</option>)}
-                </select>
-                <select className={field} aria-label="Skill di allenamento" disabled={data.training?.phase === 'pokemon' && Boolean(data.training.pokemonTest)} value={data.training?.phase==='pokemon' ? data.training.pokemonTest?.[1] ?? skill : skill} onChange={(e) => setSkill(e.target.value)}>
-                  {(data.training?.phase==='trainer' ? trainerSkillGroups : pokemonSkillGroups).flatMap((group) => group.keys).map((key) => <option key={key} value={key}>{skillLabel(key)}</option>)}
-                </select>
-                <button type="button" className={primary} disabled={busy}
-                  onClick={() => void act('train_roll',{phase:data.training?.phase,attempt:data.training?.rolls.length,attribute:data.training?.phase==='pokemon' ? data.training.pokemonTest?.[0] ?? attribute : attribute,skill:data.training?.phase==='pokemon' ? data.training.pokemonTest?.[1] ?? skill : skill})}>Tira la prova</button>
-              </div>}
-              {data.training?.rolls.map((entry,index) => <p key={index} className="font-mono text-sm">Prova {index+1} · {entry.dice.join(', ')} · {entry.successes} successi {entry.bonus ? `+ ${entry.bonus} bonus` : ''}</p>)}
-              {data.training?.phase==='complete' && <p>Sessione conclusa · {data.training.earned} TP</p>}
-              {data.training?.phase==='failed' && <p>Sessione conclusa dopo due tentativi.</p>}
             </section>}
-            {Boolean(data.history?.length) && <details className={`${silphPanel} p-3`}>
-              <summary className="cursor-pointer">Storico TP</summary>
+            {!master&&trainingControls}
+            {Boolean(data.history?.length) && <details className={player?"silph-container":`${silphPanel} p-3`}>
+              <summary className={player?"cursor-pointer font-mono text-xs font-bold uppercase text-cyan-300":"cursor-pointer"}>Storico TP</summary>
               {data.history?.map((entry,index) => <p key={index} className="py-1 text-sm">{entry.createdAt} · {evolutionHistory[entry.action] ?? entry.action} · {entry.delta} TP · saldo {entry.balance}</p>)}
             </details>}
           </>}

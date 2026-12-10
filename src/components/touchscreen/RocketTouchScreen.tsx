@@ -1,3 +1,6 @@
+import {DeviceHeaderButton} from '../DeviceHeader';
+import type {BoundCampaignClient} from '../../services/campaignSession';
+import {PlayerLocationWorkspace} from '../locations/react/PlayerLocationWorkspace';
 import { useState } from 'react';
 import {
   ArrowLeft,
@@ -23,6 +26,7 @@ import {
 import { saveModuleRoll } from '../../utils/moduleRollStore';
 
 interface RocketTouchScreenProps {
+  campaignClient?:BoundCampaignClient;
   onBack: () => void;
   onOpenArchive?: () => void;
   trainerStatus?: TrainerStatus | null;
@@ -64,7 +68,7 @@ function computeDefaultBypassDice(
 }
 
 export function RocketTouchScreen({
-  onBack,
+  campaignClient,onBack,
   onOpenArchive,
   trainerStatus,
   pokelarConfig
@@ -244,7 +248,7 @@ export function RocketTouchScreen({
           </div>
         </div>
 
-        <button
+        <DeviceHeaderButton kind="back"
           onClick={() => {
             pokelarAudio.playClick();
             onBack();
@@ -253,7 +257,7 @@ export function RocketTouchScreen({
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>Indietro</span>
-        </button>
+        </DeviceHeaderButton>
       </div>
 
       {/* Operational Mode Selector */}
@@ -550,6 +554,7 @@ export function RocketTouchScreen({
         </div>
       )}
 
+      {campaignClient&&<PlayerLocationWorkspace client={campaignClient} module="NERO"/>}
     </div>
   );
 }

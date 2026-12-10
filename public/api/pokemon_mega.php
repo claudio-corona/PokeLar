@@ -12,9 +12,10 @@ function pokelar_mega_item_category(string $category): bool
     return in_array(pokelar_slug($category),['megapietra','megapietre','mega-stone','mega-stones'],true);
 }
 
-function pokelar_mega_device_ids(PDO $pdo): array
+function pokelar_mega_device_ids(PDO $pdo,?string $scope=null): array
 {
-    $settings = pokelar_json_decode_array($pdo->query("SELECT settings_json FROM campaign_config WHERE id='master'")->fetchColumn() ?: null);
+    $q=$pdo->prepare('SELECT settings_json FROM campaign_config WHERE id=?');$q->execute([$scope??'master']);
+    $settings = pokelar_json_decode_array($q->fetchColumn() ?: null);
     return array_values(array_filter($settings['megaDeviceItemIds'] ?? [],static fn($id): bool => is_int($id) && $id>0));
 }
 
@@ -23,13 +24,14 @@ function pokelar_mega_device_name(string $name): bool
     return in_array(pokelar_slug($name),['pietrachiave','key-stone','megabracciale','mega-bracelet'],true);
 }
 
-function pokelar_mega_devices(PDO $pdo,int $trainer): array
+function pokelar_mega_devices(PDO $pdo,int $trainer,?string $scope=null): array
 {
     $q = $pdo->prepare('SELECT i.id,i.item_name,c.id AS catalog_id,c.name,c.slug FROM trainer_inventory i
         JOIN items c ON c.id=i.item_id WHERE i.trainer_id=? AND i.quantity>0
-        AND NOT EXISTS (SELECT 1 FROM trainer_pokemon p WHERE p.held_inventory_id=i.id) ORDER BY i.id');
-    $q->execute([$trainer]);
-    $compatible = pokelar_mega_device_ids($pdo);
+        AND NOT EXISTS (SELECT 1 FROM trainer_pokemon p WHERE p.held_inventory_id=i.id)'.
+        ($scope!==null?' AND '.pokelar_item_scope_sql('c','?'):'').' ORDER BY i.id');
+    $q->execute([$trainer,...($scope!==null?[$scope]:[])]);
+    $compatible = pokelar_mega_device_ids($pdo,$scope);
     $result = [];
     foreach ($q->fetchAll() as $item) {
         if (in_array((int)$item['catalog_id'],$compatible,true) || pokelar_mega_device_name($item['name']) ||
@@ -38,7 +40,7 @@ function pokelar_mega_devices(PDO $pdo,int $trainer): array
     return $result;
 }
 
-function pokelar_mega_catalog(PDO $pdo,array $species): array
+function pokelar_mega_catalog(PDO $pdo,array $species,?string $scope=null): array
 {
     $metadata = pokelar_json_decode_array($species['evolution_json'] ?? null);
     $links = [];
@@ -56,12 +58,12 @@ function pokelar_mega_catalog(PDO $pdo,array $species): array
         }
     }
     if (!$links) return [];
-    $stone = $pdo->prepare('SELECT id,name,category FROM items WHERE id=? OR name=? OR slug=?');
+    $stone = $pdo->prepare('SELECT id,name,category FROM items i WHERE '.($scope===null?'(id=? OR name=? OR slug=?)':'(id=? OR (name=? OR slug=?) AND ?=0) AND '.pokelar_item_scope_sql('i','?')));
     $result = [];
     foreach ($links as [$form,$itemId,$itemName]) {
         if (!$form || !pokelar_mega_species($form) || empty($species['dex_number']) ||
             ltrim($form['dex_number'],'#0')!==ltrim($species['dex_number'],'#0')) continue;
-        $stone->execute([$itemId,$itemName,pokelar_slug($itemName)]);
+        $stone->execute([$itemId,$itemName,pokelar_slug($itemName),...($scope!==null?[$itemId,$scope]:[])]);
         $items = $stone->fetchAll();
         if (count($items)!==1 || !pokelar_mega_item_category($items[0]['category'])) continue;
         $result[(int)$form['id']] = ['species'=>$form,'stoneId'=>(int)$items[0]['id'],'stoneName'=>$items[0]['name']];
@@ -69,12 +71,12 @@ function pokelar_mega_catalog(PDO $pdo,array $species): array
     return $result;
 }
 
-function pokelar_mega_options(PDO $pdo,array $pokemon,array $species,array $state,?array $catalog = null): array
+function pokelar_mega_options(PDO $pdo,array $pokemon,array $species,array $state,?array $catalog = null,?string $scope=null): array
 {
     $rank = pokelar_rank_index($pokemon['rank_label']);
     if ($rank===null) return [];
     $result = [];
-    foreach (($catalog ?? pokelar_mega_catalog($pdo,$species)) as $id=>$option) {
+    foreach (($catalog ?? pokelar_mega_catalog($pdo,$species,$scope)) as $id=>$option) {
         $form = $option['species'];
         $base = pokelar_pokemon_traits(['stats_json'=>null,'social_stats_json'=>null,'skills_json'=>null],$form);
         $base['social'] += array_fill_keys(POKELAR_SOCIAL,1);
@@ -133,17 +135,17 @@ function pokelar_mega_profile(PDO $pdo,array $option,array $draft): array
     return ['allocation'=>$allocation,'abilityId'=>$ability,'moveIds'=>$moveIds,'traits'=>$traits,'moves'=>$moves,'rank'=>$option['rank']];
 }
 
-function pokelar_mega_sheet_summary(PDO $pdo,array $pokemon,array $species,array $trainer): ?array
+function pokelar_mega_sheet_summary(PDO $pdo,array $pokemon,array $species,array $trainer,?string $scope=null): ?array
 {
-    $catalog = pokelar_mega_catalog($pdo,$species);
+    $catalog = pokelar_mega_catalog($pdo,$species,$scope);
     if (!$catalog) return null;
     $trainerId = (int)$trainer['id'];
-    $devices = pokelar_mega_devices($pdo,$trainerId);
+    $devices = pokelar_mega_devices($pdo,$trainerId,$scope);
     $device = pokelar_progression_state($trainer)['megaDevice'] ?? null;
     $held = $pdo->prepare('SELECT item_id FROM trainer_inventory WHERE id=? AND trainer_id=? AND quantity>0');
     $held->execute([$pokemon['held_inventory_id'],$trainerId]);
     $equipped = (int)$held->fetchColumn();
-    $options = pokelar_mega_options($pdo,$pokemon,$species,pokelar_progression_state($pokemon),$catalog);
+    $options = pokelar_mega_options($pdo,$pokemon,$species,pokelar_progression_state($pokemon),$catalog,$scope);
     $forms = [];
     foreach ($catalog as $id=>$link) {
         $option = $options[$id] ?? [];
@@ -167,10 +169,10 @@ function pokelar_mega_sheet_summary(PDO $pdo,array $pokemon,array $species,array
     return ['deviceName'=>$devices[$device]['name'] ?? null,'invalidDevice'=>$device && !isset($devices[$device]),'forms'=>$forms];
 }
 
-function pokelar_mega_save(PDO $pdo,array &$state,array $pokemon,array $species,array $body): array
+function pokelar_mega_save(PDO $pdo,array &$state,array $pokemon,array $species,array $body,?string $scope=null): array
 {
     $id = $body['speciesId'] ?? null;
-    $option = is_int($id) ? (pokelar_mega_options($pdo,$pokemon,$species,$state)[$id] ?? null) : null;
+    $option = is_int($id) ? (pokelar_mega_options($pdo,$pokemon,$species,$state,null,$scope)[$id] ?? null) : null;
     if (!$option) throw new DomainException('Forma Mega priva di associazione verificata.');
     if ($block=pokelar_evolution_battle_block($pdo,$pokemon)) throw new DomainException($block);
     $profile = pokelar_mega_profile($pdo,$option,$body);
@@ -178,28 +180,28 @@ function pokelar_mega_save(PDO $pdo,array &$state,array $pokemon,array $species,
     return ['speciesId'=>$id];
 }
 
-function pokelar_mega_device_save(PDO $pdo,array &$state,int $trainer,mixed $inventory): void
+function pokelar_mega_device_save(PDO $pdo,array &$state,int $trainer,mixed $inventory,?string $scope=null): void
 {
     if ($inventory===null) {
         unset($state['megaDevice']);
         return;
     }
-    if (!is_int($inventory) || !isset(pokelar_mega_devices($pdo,$trainer)[$inventory])) {
+    if (!is_int($inventory) || !isset(pokelar_mega_devices($pdo,$trainer,$scope)[$inventory])) {
         throw new DomainException('Scegli un dispositivo compatibile presente nell’inventario dell’Allenatore.');
     }
     $state['megaDevice'] = $inventory;
 }
 
-function pokelar_catalog_mega_equipment(PDO $pdo,?int $id,string $name=''): bool
+function pokelar_catalog_mega_equipment(PDO $pdo,?int $id,string $name='',?string $scope=null): bool
 {
     if (pokelar_mega_device_name($name)) return true;
     if (!$id && trim($name)==='') return false;
-    $q = $pdo->prepare('SELECT id,name,slug,category FROM items WHERE id=? OR (?<>\'\' AND slug=?)');
+    $q = $pdo->prepare('SELECT id,name,slug,category FROM items i WHERE '.($scope===null?'(id=? OR (?<>\'\' AND slug=?))':'(id=? OR (?<>\'\' AND slug=? AND ?=0)) AND '.pokelar_item_scope_sql('i','?')));
     $slug = $name==='' ? '' : pokelar_slug($name);
-    $q->execute([$id,$slug,$slug]);
+    $q->execute([$id,$slug,$slug,...($scope!==null?[$id??0,$scope]:[])]);
     foreach ($q->fetchAll() as $row) {
         if (pokelar_mega_item_category($row['category']) || pokelar_mega_device_name($row['name']) ||
-            pokelar_mega_device_name($row['slug']) || in_array((int)$row['id'],pokelar_mega_device_ids($pdo),true)) return true;
+            pokelar_mega_device_name($row['slug']) || in_array((int)$row['id'],pokelar_mega_device_ids($pdo,$scope),true)) return true;
     }
     return false;
 }
@@ -223,12 +225,12 @@ function pokelar_mega_inventory_locked(PDO $pdo,int $inventory): bool
     return false;
 }
 
-function pokelar_mega_active(PDO $pdo,int $trainer,int $pokemon): bool
+function pokelar_mega_active(PDO $pdo,int $trainer,int $pokemon,?string $scope=null): bool
 {
     if (!pokelar_table_exists($pdo,'battle_encounters')) return false;
     $q = $pdo->prepare("SELECT b.state_json FROM battle_encounters b JOIN battle_memberships m ON b.id=m.battle_id
-        WHERE m.trainer_id=? AND b.status IN ('active','paused')");
-    $q->execute([$trainer]);
+        WHERE m.trainer_id=? AND b.status IN ('active','paused')".($scope!==null?' AND b.campaign_id=?':''));
+    $q->execute([$trainer,...($scope!==null?[$scope]:[])]);
     foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $json) {
         if (isset(pokelar_json_decode_array($json)['battleForms'][$pokemon]['mega'])) return true;
     }
@@ -236,12 +238,12 @@ function pokelar_mega_active(PDO $pdo,int $trainer,int $pokemon): bool
 }
 
 
-function pokelar_mega_build_preview(PDO $pdo,int $pokemonId,array $option,array $draft): ?array
+function pokelar_mega_build_preview(PDO $pdo,int $pokemonId,array $option,array $draft,?string $scope=null): ?array
 {
     $profile = pokelar_mega_profile($pdo,$option,$draft);
     $ability = array_values(array_filter($option['abilities'],static fn(array $a): bool => $a['id']===$profile['abilityId']));
     $profile += ['abilities'=>$ability,'vitals'=>['status'=>'Sano']];
-    $card = pokelar_admin_fetch_single_pokemon($pdo,$pokemonId,['speciesId'=>$option['id'],'mega'=>$profile]);
+    $card = pokelar_admin_fetch_single_pokemon($pdo,$pokemonId,['speciesId'=>$option['id'],'mega'=>$profile],$scope);
     return $card ? pokelar_mega_preview_card($card) : null;
 }
 

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { SilphLogo } from './SilphLogo';
 import type { AuthGateState, AuthUser } from '../types/pokelar';
 import {
@@ -21,6 +21,7 @@ interface AccessGateScreenProps {
   onRecheckPending: () => Promise<void>;
   onSignOut: () => Promise<void>;
   onOpenMasterConsole?: () => void;
+  campaignContent?: ReactNode;
 }
 
 export function AccessGateScreen({
@@ -31,7 +32,8 @@ export function AccessGateScreen({
   onSignIn,
   onRecheckPending,
   onSignOut,
-  onOpenMasterConsole
+  onOpenMasterConsole,
+  campaignContent
 }: AccessGateScreenProps) {
   const [busy, setBusy] = useState(false);
 
@@ -63,11 +65,13 @@ export function AccessGateScreen({
 
         <div className="p-6 space-y-5">
           {authError && (
-            <div className="p-3.5 rounded-xl bg-rose-950/60 border border-rose-500/40 text-xs text-rose-200 flex items-start gap-2.5">
+            <div role="alert" className="p-3.5 rounded-xl bg-rose-950/60 border border-rose-500/40 text-xs text-rose-200 flex items-start gap-2.5">
               <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
               <span>{authError}</span>
             </div>
           )}
+
+          {campaignContent}
 
           {/* 1. ACCOUNT IN CODA DI ATTESA */}
           {authGate?.status === 'pending' && (
@@ -185,7 +189,7 @@ export function AccessGateScreen({
           )}
 
           {/* 4. SCHERMATA DI ACCESSO INIZIALE */}
-          {!authGate && !user && (
+          {!authGate && !user && !campaignContent && (
             <div className="space-y-4">
               <p className="text-xs text-slate-300 leading-relaxed">
                 Accedi con il tuo account Google autorizzato per sincronizzare in tempo reale scheda allenatore, squadra Pokémon, inventario ed enciclopedie dal database della campagna.

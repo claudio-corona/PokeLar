@@ -23,7 +23,7 @@ const labels: Record<string, string> = {
   species: 'Specie', formName: 'Forma', dexNumber: 'Numero Pokédex', gender: 'Genere', level: 'Livello',
   types: 'Tipi', size: 'Taglia', slotNumber: 'Slot', isReserve: 'In riserva', statusCondition: 'Condizione',
   trainingPoints: 'Training Points (TP)', quantity: 'Quantità', comment: 'Definizione',
-  happiness: 'Felicità', loyalty: 'Lealtà', hungerPercent: 'Sazietà (%)', happinessPercent: 'Felicità (%)',
+  happiness: 'Felicità', loyalty: 'Lealtà', hungerPercent: 'Sazietà (%)',
   heldItemName: 'Strumento tenuto', heldItemId: 'ID strumento', heldInventoryId: 'ID inventario',
   modifiers: 'Modificatori', typeMatchups: 'Efficacia dei tipi', evolutionLine: 'Linea evolutiva',
   learnsetSummary: 'Apprendimento mosse', moves: 'Mosse', abilities: 'Abilità', category: 'Categoria',
@@ -40,7 +40,7 @@ const labels: Record<string, string> = {
   clashP: 'Contrasto fisico', clashS: 'Contrasto speciale', strMax: 'Forza max', dexMax: 'Destrezza max',
   vitMax: 'Vitalità max', speMax: 'Speciale max', insMax: 'Intuito max',
 };
-const numericKeys = new Set('baseHp str dex vit spe ins acc tou coo bea cut cle def spDef evasion clashP clashS strMax dexMax vitMax speMax insMax tough cool beauty cute clever slotNumber hpCurrent hpMax hpBase willCurrent willMax willBase pokedollars hungerPercent happinessPercent heldItemId heldInventoryId accuracyDice damageDice gen heightM weightKg scorta scortaIniziale healingUnits defaultMaxUses maxLimitPerTrainer dailyLimit sortOrder successes dexLevel pp priority value baseAttrVal speciesId'.split(' '));
+const numericKeys = new Set('baseHp str dex vit spe ins acc tou coo bea cut cle def spDef evasion clashP clashS strMax dexMax vitMax speMax insMax tough cool beauty cute clever slotNumber hpCurrent hpMax hpBase willCurrent willMax willBase pokedollars hungerPercent heldItemId heldInventoryId accuracyDice damageDice gen heightM weightKg scorta scortaIniziale healingUnits defaultMaxUses maxLimitPerTrainer dailyLimit sortOrder successes dexLevel pp priority value baseAttrVal speciesId'.split(' '));
 const longFields = new Set('temperament pokedexDescriptionIt comment description effect effects notes masterNotes publicNotes contextNotes mechanicalEffects learnsetSummary evolutionLine radarNotes comments accessNote'.split(' '));
 const options: Record<string, string[]> = {
   rank: ranks, age: ages, nature: natures, trainerType: ['PG', 'PNG'],
@@ -84,7 +84,7 @@ export function RecordFields({ data, onChange }: {
   onChange: (data: Record<string, unknown>) => void;
 }) {
   return <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
-    {Object.entries(data).map(([key, value]) => <ValueField key={key} name={key} value={value}
+    {Object.entries(data).filter(([key])=>key!=='happinessPercent').map(([key, value]) => <ValueField key={key} name={key} value={value}
       onChange={(next) => onChange({ ...data, [key]: next })} />)}
   </div>;
 }

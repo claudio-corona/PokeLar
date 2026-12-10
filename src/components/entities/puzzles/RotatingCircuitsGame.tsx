@@ -1,0 +1,351 @@
+// Ported from Terminale-Silph 859f63e; campaign-scoped adapter.
+import React, { useMemo, useState } from 'react';
+import { Lock, RotateCw, Zap, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { EnergyType, SanitizedPuzzleConfig, VirtualItem, CircuitGridConfig } from './types';
+import { evaluateCircuitGrid, getCellPorts } from '../circuitEngine';
+import { soundEngine } from './sound';
+
+interface Props {
+  puzzle?: SanitizedPuzzleConfig;
+  gridConfig?: CircuitGridConfig;
+  disabled?: boolean;
+  machineMode?: boolean;
+  overrides: Record<string, { rotation?: 0 | 90 | 180 | 270; switchClosed?: boolean; insertedItemId?: string }>;
+  inventoryItems: VirtualItem[];
+  onCellUpdate: (
+    cellKey: string,
+    patch: { rotation?: 0 | 90 | 180 | 270; switchClosed?: boolean; insertedItemId?: string }
+  ) => void;
+  onSubmit?: (submission: Record<string, unknown>) => Promise<{ solved: boolean; message: string }>;
+  embedded?: boolean;
+}
+
+export const ENERGY_COLORS: Record<EnergyType, string> = {
+  standard: '#06B6D4', // Cyan
+  psico: '#A855F7', // Violet
+  fuoco: '#F97316', // Orange/Amber
+  elettro: '#FACC15', // Electric Yellow
+};
+
+export const ENERGY_LABELS: Record<EnergyType, string> = {
+  standard: 'Standard',
+  psico: 'Psico',
+  fuoco: 'Fuoco',
+  elettro: 'Elettro',
+};
+
+export const RotatingCircuitsGame: React.FC<Props> = ({
+  puzzle, gridConfig, disabled=false, machineMode=false,
+  overrides,
+  inventoryItems,
+  onCellUpdate,
+  onSubmit,
+  embedded = false,
+}) => {
+  const grid = gridConfig ?? puzzle?.params.circuitGrid;
+  const [selectedSlotKey, setSelectedSlotKey] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const evalResult = useMemo(() => {
+    if (!grid) return null;
+    return evaluateCircuitGrid(grid, overrides, inventoryItems);
+  }, [grid, overrides, inventoryItems]);
+
+  if (!grid || !evalResult) {
+    return <div className="text-sm text-slate-400">Nessuna griglia di circuito configurata.</div>;
+  }
+
+  const handleCellClick = (row: number, col: number) => {
+    const raw = grid.cells.find((c) => c.row === row && c.col === col);
+    if (disabled || !raw || raw.locked) return;
+    if (!machineMode&&(raw.type === 'empty' || raw.type === 'damaged')) return;
+
+    const key = `${row},${col}`;
+    const currentOv = overrides[key] || {};
+    // Machine mode retains the existing command and does not expose virtual inventory.
+    if(machineMode){
+      if(raw.type==='switch')onCellUpdate(key,{switchClosed:!(currentOv.switchClosed??raw.switchClosed??true)});
+      else onCellUpdate(key,{rotation:(((currentOv.rotation??raw.rotation)+90)%360) as 0|90|180|270});
+      return;
+    }
+
+    if (raw.type === 'switch') {
+      soundEngine.play('click');
+      const nextClosed = !(currentOv.switchClosed ?? raw.switchClosed ?? false);
+      onCellUpdate(key, { switchClosed: nextClosed });
+      return;
+    }
+
+    if (raw.type === 'slot' || raw.type === 'elemental_cell') {
+      soundEngine.play('click');
+      setSelectedSlotKey(selectedSlotKey === key ? null : key);
+      return;
+    }
+
+    if (
+      raw.type === 'conductor' ||
+      raw.type === 'diverter' ||
+      raw.type === 'resistor' ||
+      raw.type === 'battery' ||
+      raw.type === 'accumulator' ||
+      raw.type === 'converter'
+    ) {
+      soundEngine.play('click');
+      const curRot = currentOv.rotation ?? raw.rotation ?? 0;
+      const nextRot = ((curRot + 90) % 360) as 0 | 90 | 180 | 270;
+      onCellUpdate(key, { rotation: nextRot });
+    }
+  };
+
+  const handleVerify = async () => {
+    if (!onSubmit||disabled||submitting) return;
+    setSubmitting(true);
+    try{const res = await onSubmit({ overrides });setFeedback(res.message);}catch(e){setFeedback(String(e));}finally{setSubmitting(false);}
+  };
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+        <div className="flex flex-wrap items-center gap-3 text-slate-300">
+          <span>
+            Destinazioni alimentate:{' '}
+            <strong className={evalResult.allSatisfied ? 'text-emerald-400' : 'text-amber-400'}>
+              {evalResult.destinationsSatisfied}/{evalResult.destinationsTotal}
+            </strong>{machineMode&&<span className="text-slate-400"> · anteprima locale</span>}
+          </span>
+          <span className="text-slate-600">·</span>
+          {(['standard', 'psico', 'fuoco', 'elettro'] as EnergyType[]).map((et) => (
+            <span key={et} className="inline-flex items-center gap-1 text-slate-400">
+              <span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: ENERGY_COLORS[et] }} />
+              {ENERGY_LABELS[et]}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      <div className="max-w-full overflow-x-auto"><div
+        className="grid gap-1.5 p-2.5 bg-slate-950/95 border border-slate-800 rounded-lg mx-auto"
+        style={{
+          gridTemplateColumns: `repeat(${grid.cols}, minmax(0, 1fr))`,
+          maxWidth: embedded ? '100%' : '540px',
+          minWidth: grid.cols*52+20,
+        }}
+      >
+        {Array.from({ length: grid.rows }).map((_, r) =>
+          Array.from({ length: grid.cols }).map((__, c) => {
+            const raw = grid.cells.find((cell) => cell.row === r && cell.col === c);
+            if (!raw) return <div key={`${r}-${c}`} className="aspect-square bg-slate-900/30 rounded" />;
+
+            const key = `${r},${c}`;
+            const ov = overrides[key] || {};
+            const merged = {
+              ...raw,
+              rotation: ov.rotation ?? raw.rotation,
+              switchClosed: ov.switchClosed ?? raw.switchClosed,
+              insertedItemId: ov.insertedItemId ?? raw.insertedItemId,
+            };
+            const state = evalResult.cellStates[key];
+            const switchOn=merged.switchClosed??(machineMode?true:false);
+            const ports = getCellPorts(merged);
+            const activeColor = state?.energized
+              ? ENERGY_COLORS[state.energyType]
+              : merged.type === 'source'
+              ? ENERGY_COLORS[merged.energyType || 'standard']
+              : merged.type === 'destination'
+              ? ENERGY_COLORS[merged.requiredType || 'standard']
+              : '#475569';
+
+            const insertedItem = merged.insertedItemId
+              ? inventoryItems.find((i) => i.id === merged.insertedItemId)
+              : undefined;
+
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => handleCellClick(r, c)}
+                title={merged.label || merged.type}
+                aria-label={(merged.label||merged.type)+' · '+(r+1)+','+(c+1)+' · '+(merged.type==='switch'?(switchOn?'ON':'OFF'):merged.rotation+'°')+(merged.locked?' · fisso':'')}
+                disabled={disabled||!!merged.locked||(!machineMode&&['empty','damaged','source','destination'].includes(merged.type))}
+                className={`aspect-square min-h-[46px] rounded border relative flex items-center justify-center transition-colors ${
+                  merged.type === 'empty'
+                    ? 'border-slate-900 bg-slate-950/50 cursor-default'
+                    : merged.type === 'damaged'
+                    ? 'border-rose-900/70 bg-rose-950/30 cursor-not-allowed'
+                    : selectedSlotKey === key
+                    ? 'border-cyan-400 bg-cyan-950/40'
+                    : state?.satisfied
+                    ? 'border-emerald-500/70 bg-emerald-950/30'
+                    : 'border-slate-800 bg-slate-900/85 hover:border-slate-600'
+                }`}
+              >
+                {/* SVG Wire Port Traces */}
+                {merged.type !== 'empty' && merged.type !== 'damaged' && (
+                  <svg viewBox="0 0 100 100" className="w-full h-full pointer-events-none">
+                    {ports.includes('N') && (
+                      <line
+                        x1="50"
+                        y1="50"
+                        x2="50"
+                        y2="0"
+                        stroke={activeColor}
+                        strokeWidth={state?.energized ? 11 : 8}
+                        className={state?.energized ? 'silph-energy-flow' : ''}
+                      />
+                    )}
+                    {ports.includes('E') && (
+                      <line
+                        x1="50"
+                        y1="50"
+                        x2="100"
+                        y2="50"
+                        stroke={activeColor}
+                        strokeWidth={state?.energized ? 11 : 8}
+                        className={state?.energized ? 'silph-energy-flow' : ''}
+                      />
+                    )}
+                    {ports.includes('S') && (
+                      <line
+                        x1="50"
+                        y1="50"
+                        x2="50"
+                        y2="100"
+                        stroke={activeColor}
+                        strokeWidth={state?.energized ? 11 : 8}
+                        className={state?.energized ? 'silph-energy-flow' : ''}
+                      />
+                    )}
+                    {ports.includes('W') && (
+                      <line
+                        x1="50"
+                        y1="50"
+                        x2="0"
+                        y2="50"
+                        stroke={activeColor}
+                        strokeWidth={state?.energized ? 11 : 8}
+                        className={state?.energized ? 'silph-energy-flow' : ''}
+                      />
+                    )}
+                    <circle
+                      cx="50"
+                      cy="50"
+                      r="14"
+                      fill={state?.energized ? activeColor : '#1e293b'}
+                      stroke={activeColor}
+                      strokeWidth="4"
+                    />
+                  </svg>
+                )}
+
+                {/* Center Icons / Labels */}
+                <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none p-1">
+                  {merged.type === 'source' && <Zap className="w-4 h-4 text-slate-950" />}
+                  {merged.type === 'destination' && (
+                    <span className="text-[9px] font-mono font-bold px-1 rounded bg-slate-950/85 text-slate-100 leading-tight text-center">
+                      {state?.satisfied ? 'OK' : `${merged.requiredAmount || 40}kW`}
+                    </span>
+                  )}
+                  {merged.type === 'switch' && (
+                    <span
+                      className={`text-[9px] font-mono px-1 rounded ${
+                        switchOn ? 'bg-emerald-500 text-slate-950' : 'bg-rose-600 text-white'
+                      }`}
+                    >
+                      {switchOn ? 'ON' : 'OFF'}
+                    </span>
+                  )}
+                  {merged.type === 'accumulator' && (
+                    <span className="text-[9px] font-mono bg-slate-950/90 text-cyan-300 px-1 rounded">ACC</span>
+                  )}
+                  {merged.type === 'battery' && (
+                    <span className="text-[9px] font-mono bg-slate-950/90 text-emerald-300 px-1 rounded">+25</span>
+                  )}
+                  {merged.type === 'resistor' && (
+                    <span className="text-[9px] font-mono bg-slate-950/90 text-amber-300 px-1 rounded">-20</span>
+                  )}
+                  {merged.type === 'converter' && (
+                    <span className="text-[9px] font-mono bg-slate-950/90 text-purple-300 px-1 rounded">
+                      →{ENERGY_LABELS[merged.convertToType || 'standard'].slice(0, 3)}
+                    </span>
+                  )}
+                  {(merged.type === 'slot' || merged.type === 'elemental_cell') && (
+                    <span className="text-[9px] font-mono bg-slate-950/90 text-slate-200 px-1 rounded truncate max-w-full">
+                      {insertedItem ? insertedItem.name.replace('Cella Elementale ', '') : 'SLOT'}
+                    </span>
+                  )}
+                  {merged.type === 'damaged' && <AlertTriangle className="w-4 h-4 text-rose-400" />}
+                  {merged.locked && merged.type !== 'damaged' && (
+                    <Lock className="w-2.5 h-2.5 text-slate-400 absolute top-1 right-1" />
+                  )}
+                  {!merged.locked && merged.type === 'conductor' && (
+                    <RotateCw className="w-2.5 h-2.5 text-slate-500 absolute bottom-1 right-1" />
+                  )}
+                </div>
+              </button>
+            );
+          })
+        )}
+      </div></div>
+
+      {/* Item selector when clicking an empty/occupied circuit slot */}
+      {selectedSlotKey && !machineMode && !disabled && (
+        <div className="p-3 bg-slate-900 border border-cyan-500/40 rounded-lg space-y-2">
+          <div className="text-xs font-medium text-cyan-300">
+            Seleziona elemento da inserire nello slot ({selectedSlotKey})
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {inventoryItems
+              .filter((it) => it.energyOutput && it.energyOutput > 0)
+              .map((it) => (
+                <button
+                  key={it.id}
+                  type="button"
+                  onClick={() => {
+                    onCellUpdate(selectedSlotKey, { insertedItemId: it.id });
+                    setSelectedSlotKey(null);
+                  }}
+                  className="px-3 py-1.5 text-xs bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded text-slate-100"
+                >
+                  {it.name} ({it.energyOutput} kW)
+                </button>
+              ))}
+            <button
+              type="button"
+              onClick={() => {
+                onCellUpdate(selectedSlotKey, { insertedItemId: undefined });
+                setSelectedSlotKey(null);
+              }}
+              className="px-3 py-1.5 text-xs bg-rose-950/60 hover:bg-rose-900/60 border border-rose-800 rounded text-rose-200"
+            >
+              Rimuovi cella
+            </button>
+          </div>
+        </div>
+      )}
+
+      {feedback && (
+        <div className="text-xs font-mono px-3 py-2 rounded border border-amber-500/40 bg-amber-950/40 text-amber-200">
+          {feedback}
+        </div>
+      )}
+
+      {!embedded && onSubmit && (
+        <div className="flex items-center justify-between pt-1">
+          <div className="text-xs text-slate-400 flex items-center gap-1.5">
+            {evalResult.allSatisfied && <CheckCircle2 className="w-4 h-4 text-emerald-400" />}
+            <span>Tocca i segmenti per ruotarli e gli interruttori per attivarli.</span>
+          </div>
+          <button
+            type="button"
+            onClick={handleVerify}
+            disabled={submitting||disabled}
+            className="px-5 py-2 bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white text-sm font-medium rounded"
+          >
+            {submitting ? 'Verifica...' : 'Convalida circuito'}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+};

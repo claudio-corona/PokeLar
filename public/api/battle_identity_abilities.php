@@ -1,13 +1,35 @@
 <?php
 declare(strict_types=1);
 
-function pokelar_battle_entry_identity_choices(PDO $pdo, array &$state, array $participant, array $pokemon): void
+// Internal battle ability hooks require the existing campaign transaction.
+function pokelar_battle_assert_scoped_ability_roster(PDO $pdo,array $state,string $scope):void
+{
+    if(!$pdo->inTransaction())throw new LogicException('Scoped ability requires context lock');
+    $q=$pdo->prepare('SELECT p.trainer_id FROM trainer_pokemon p LEFT JOIN trainers t
+        ON t.id=p.trainer_id AND t.campaign_id=p.campaign_id
+        WHERE p.id=? AND p.campaign_id=? AND (p.trainer_id IS NULL OR (t.id IS NOT NULL AND t.is_archived=0)) FOR UPDATE');
+    $seen=[];
+    foreach($state['participants'] as $key=>$member){
+        if(($member['kind']??null)!=='pokemon'&&empty($member['pokemonId']))continue;
+        $id=$member['pokemonId']??null;
+        if(!is_int($id)||$id<1||($member['kind']??null)!=='pokemon'||
+            ($member['sourceId']??null)!==$id||($member['key']??null)!==$key||isset($seen[$id]))
+            throw new DomainException('Schieramento Pokémon da verificare.',409);
+        $seen[$id]=true;
+        $q->execute([$id,$scope]);$row=$q->fetch(PDO::FETCH_ASSOC);
+        if(!$row)throw new DomainException('Pokémon non disponibile.',404);
+        $owner=$row['trainer_id']===null?null:(int)$row['trainer_id'];
+        if($owner!==($member['trainerId']??null))throw new DomainException('Proprietà Pokémon cambiata.',409);
+    }
+}
+
+function pokelar_battle_entry_identity_choices(PDO $pdo, array &$state, array $participant, array $pokemon,?string $scope=null): void
 {
     $record = &$state['combatEffects'][$participant['key']];
     if (!empty($participant['trainerId']) && pokelar_battle_has_ability($pokemon,'illusion','illusione')) {
-        $query = $pdo->prepare('SELECT id,name,nickname,species_name,sprite_url FROM trainer_pokemon
-            WHERE trainer_id=? AND id<>? AND is_reserve=0 ORDER BY slot_number,id');
-        $query->execute([$participant['trainerId'],$pokemon['dbId']]);
+        $query = $pdo->prepare('SELECT id,name,nickname,species_name,'.($scope!==null?'NULL AS sprite_url':'sprite_url').' FROM trainer_pokemon
+            WHERE trainer_id=? AND id<>? AND is_reserve=0'.($scope!==null?' AND campaign_id=?':'').' ORDER BY slot_number,id');
+        $query->execute([$participant['trainerId'],$pokemon['dbId'],...($scope!==null?[$scope]:[])]);
         $record['illusionOptions'] = array_column($query->fetchAll(),null,'id');
     }
     if (pokelar_battle_has_ability($pokemon,'hospitality','ospitalita')) {
@@ -15,7 +37,7 @@ function pokelar_battle_entry_identity_choices(PDO $pdo, array &$state, array $p
         foreach ($state['participants'] as $candidate) {
             if ($candidate['key'] === $participant['key'] || $candidate['team'] !== $participant['team'] ||
                 empty($candidate['active']) || empty($candidate['pokemonId'])) continue;
-            $card = pokelar_battle_card($pdo,$state,$candidate['pokemonId']);
+            $card = pokelar_battle_card($pdo,$state,$candidate['pokemonId'],$scope);
             if (($card['hpCurrent'] ?? 0) <= 0) continue;
             $maximum = min(3,$card['hpMax']-$card['hpCurrent']-($state['combatEffects'][$candidate['key']]['lethalHp'] ?? 0));
             for ($hp=1;$hp<=$maximum;$hp++) {
@@ -28,7 +50,7 @@ function pokelar_battle_entry_identity_choices(PDO $pdo, array &$state, array $p
         $options = [];
         foreach ($state['participants'] as $candidate) {
             if ($candidate['key'] === $participant['key'] || empty($candidate['active']) || empty($candidate['pokemonId'])) continue;
-            $card = pokelar_battle_card($pdo,$state,$candidate['pokemonId']);
+            $card = pokelar_battle_card($pdo,$state,$candidate['pokemonId'],$scope);
             if (($card['hpCurrent'] ?? 0) > 0) $options[$candidate['key']] = $candidate['name'];
         }
         $record['imposterOptions'] = $options;
@@ -66,16 +88,51 @@ function pokelar_battle_imposter(PDO $pdo, array &$state, array $participant, ar
     unset($state['combatEffects'][$participant['key']]['abilityStats']);
 }
 
-function pokelar_battle_escape_replacement(PDO $pdo, array &$state, array $participant, string $choice): ?string
+function pokelar_battle_escape_replacement(PDO $pdo, array &$state, array $participant, string $choice,?string $scope=null): ?string
 {
     $key = $participant['key'];
-    pokelar_battle_closeout_end_fury($pdo,$state,$participant);
+    // A replacement is a server-owned roster operation. Validate every
+    // participant and the incoming candidate before modifying the old one.
+    if($scope!==null){
+        pokelar_battle_assert_scoped_ability_roster($pdo,$state,$scope);
+        if(($state['participants'][$key]??null)!==$participant||empty($participant['active'])||empty($participant['pokemonId']))
+            throw new DomainException('Pokémon da ritirare non disponibile.',409);
+        if($choice!=='none'){
+            if(!empty($participant['trainerId'])){
+                if(!ctype_digit($choice)||strlen($choice)>10||(int)$choice<1||(int)$choice>4294967295)
+                    throw new DomainException('Sostituto non valido.',400);
+                [, $existing]=pokelar_battle_deploy_candidate($pdo,$state['participants'],$participant['trainerId'],(int)$choice,$state,$scope);
+                if($existing!==null&&($state['participants'][$existing]['team']??null)!==$participant['team'])
+                    throw new DomainException('Sostituto in un altro schieramento.',409);
+            }else{
+                $alternative=$state['participants'][$choice]??[];
+                if(empty($alternative['pokemonId'])||!empty($alternative['active'])||
+                    ($alternative['team']??null)!==$participant['team']||
+                    (pokelar_battle_card($pdo,$state,$alternative['pokemonId'],$scope)['hpCurrent']??0)<=0)
+                    throw new DomainException('Sostituto non disponibile.',409);
+            }
+        }
+        // Validate the post-switch official lineup before fury or other
+        // closeout hooks can persist any changes.
+        $candidateState=$state;
+        $candidateState['participants'][$key]['active']=false;
+        if($choice!=='none'){
+            if(!empty($participant['trainerId'])){
+                [$source,$existing]=pokelar_battle_deploy_candidate($pdo,$state['participants'],$participant['trainerId'],(int)$choice,$state,$scope);
+                $enter=$existing??'__scope_preview__';
+                if($existing===null)$candidateState['participants'][$enter]=pokelar_battle_participant($enter,$source,'pokemon',$participant['team'],false,true);
+            }else $enter=$choice;
+            $candidateState['participants'][$enter]['active']=true;
+        }
+        pokelar_battle_validate_official_lineup($candidateState);
+    }
+    pokelar_battle_closeout_end_fury($pdo,$state,$participant,$scope);
     $state['participants'][$key]['active'] = false;
     unset($state['combatEffects'][$key]['escapeOptions']);
     if ($choice === 'none') return null;
     if (!empty($participant['trainerId'])) {
-        [$pokemon,$existing] = pokelar_battle_deploy_candidate($pdo,$state['participants'],$participant['trainerId'],(int)$choice,$state);
-        $entering = $existing ?? bin2hex(random_bytes(8));
+        [$pokemon,$existing] = pokelar_battle_deploy_candidate($pdo,$state['participants'],$participant['trainerId'],(int)$choice,$state,$scope);
+        $entering = $existing ?? pokelar_battle_participant_key();
         if ($existing === null) {
             $state['participants'][$entering] = pokelar_battle_participant($entering,$pokemon,'pokemon',$participant['team'],false,true);
         }
@@ -83,7 +140,7 @@ function pokelar_battle_escape_replacement(PDO $pdo, array &$state, array $parti
         $entering = $choice;
         $alternative = $state['participants'][$entering];
         if (!empty($alternative['active']) || $alternative['team'] !== $participant['team'] ||
-            (pokelar_battle_card($pdo,$state,$alternative['pokemonId'])['hpCurrent'] ?? 0) <= 0) {
+            (pokelar_battle_card($pdo,$state,$alternative['pokemonId'],$scope)['hpCurrent'] ?? 0) <= 0) {
             throw new DomainException('Il Pokémon non può sostituire chi si ritira.');
         }
     }
@@ -94,12 +151,13 @@ function pokelar_battle_escape_replacement(PDO $pdo, array &$state, array $parti
     return $entering;
 }
 
-function pokelar_battle_escape_abilities(PDO $pdo, array &$state, array $previousParticipants): array
+function pokelar_battle_escape_abilities(PDO $pdo, array &$state, array $previousParticipants,?string $scope=null): array
 {
+    if($scope!==null)pokelar_battle_assert_scoped_ability_roster($pdo,$state,$scope);
     $events = [];
     foreach ($state['participants'] as $key=>$participant) {
         if (empty($participant['active']) || empty($participant['pokemonId']) || empty($previousParticipants[$key]['active'])) continue;
-        $pokemon = pokelar_battle_card($pdo,$state,$participant['pokemonId']);
+        $pokemon = pokelar_battle_card($pdo,$state,$participant['pokemonId'],$scope);
         $label = match (true) {
             pokelar_battle_has_ability($pokemon ?? [],'wimp-out','fuggifuggi')=>'Fuggifuggi',
             pokelar_battle_has_ability($pokemon ?? [],'emergency-exit','passoindietro')=>'Passoindietro',
@@ -112,21 +170,21 @@ function pokelar_battle_escape_abilities(PDO $pdo, array &$state, array $previou
         $options = [];
         if (!empty($participant['trainerId'])) {
             $query = $pdo->prepare('SELECT id,COALESCE(NULLIF(nickname,\'\'),name) AS name FROM trainer_pokemon
-                WHERE trainer_id=? AND hp_current>0 AND is_reserve=0 ORDER BY slot_number,id');
-            $query->execute([$participant['trainerId']]);
+                WHERE trainer_id=? AND hp_current>0 AND is_reserve=0'.($scope!==null?' AND campaign_id=?':'').' ORDER BY slot_number,id');
+            $query->execute([$participant['trainerId'],...($scope!==null?[$scope]:[])]);
             $options = array_column($query->fetchAll(),'name','id');
             foreach ($state['participants'] as $candidate) {
-                if (!empty($candidate['active']) && !empty($candidate['pokemonId'])) unset($options[$candidate['pokemonId']]);
+                if (!empty($candidate['pokemonId']) && (!empty($candidate['active']) || ($scope!==null && $candidate['team']!==$participant['team']))) unset($options[$candidate['pokemonId']]);
             }
         } else {
             foreach ($state['participants'] as $candidate) {
                 if (!empty($candidate['active']) || empty($candidate['pokemonId']) || $candidate['team'] !== $participant['team']) continue;
-                $card = pokelar_battle_card($pdo,$state,$candidate['pokemonId']);
+                $card = pokelar_battle_card($pdo,$state,$candidate['pokemonId'],$scope);
                 if (($card['hpCurrent'] ?? 0) > 0) $options[$candidate['key']] = $candidate['name'];
             }
         }
         if (count($options) < 2) {
-            pokelar_battle_escape_replacement($pdo,$state,$participant,(string) (array_key_first($options) ?? 'none'));
+            pokelar_battle_escape_replacement($pdo,$state,$participant,(string) (array_key_first($options) ?? 'none'),$scope);
         } else {
             $state['combatEffects'][$key]['escapeOptions'] = $options;
         }
@@ -150,12 +208,13 @@ function pokelar_battle_apply_inherited(array $pokemon): array
     return $pokemon;
 }
 
-function pokelar_battle_inheritance(PDO $pdo, array &$state): array
+function pokelar_battle_inheritance(PDO $pdo, array &$state,?string $scope=null): array
 {
+    if($scope!==null)pokelar_battle_assert_scoped_ability_roster($pdo,$state,$scope);
     $messages = [];
     foreach ($state['participants'] as $key=>$participant) {
         if (empty($participant['active']) || empty($participant['pokemonId'])) continue;
-        $fainted = pokelar_battle_card($pdo,$state,$participant['pokemonId']);
+        $fainted = pokelar_battle_card($pdo,$state,$participant['pokemonId'],$scope);
         if (!$fainted || $fainted['hpCurrent'] > 0) {
             unset($state['combatEffects'][$key]['inheritanceHandled']);
             continue;
@@ -164,7 +223,7 @@ function pokelar_battle_inheritance(PDO $pdo, array &$state): array
         $state['combatEffects'][$key]['inheritanceHandled'] = true;
         foreach ($state['participants'] as $ally) {
             if ($ally['key'] === $key || $ally['team'] !== $participant['team'] || empty($ally['active']) || empty($ally['pokemonId'])) continue;
-            $onField = pokelar_battle_card($pdo,$state,$ally['pokemonId']);
+            $onField = pokelar_battle_card($pdo,$state,$ally['pokemonId'],$scope);
             $recipient = $onField;
             if (($recipient['hpCurrent'] ?? 0) <= 0 || !empty($onField['abilitiesSuppressed'])) continue;
             $receiver = pokelar_battle_has_ability($recipient,'receiver','ricezione');
@@ -185,26 +244,27 @@ function pokelar_battle_inheritance(PDO $pdo, array &$state): array
             if (!$entries) continue;
             $profile['battleInheritedAbilities'] = $entries;
             if (count($entries) === 1) $profile['battleInheritedActive'] = array_key_first($entries);
-            pokelar_battle_store_ability_profile($pdo,$recipient['dbId'],$profile);
+            pokelar_battle_store_ability_profile($pdo,$recipient['dbId'],$profile,$scope);
             $messages[] = $ally['name'] . ' · ' . ($receiver ? 'Ricezione' : 'Forza Chimica');
         }
     }
     return $messages;
 }
 
-function pokelar_battle_store_ability_profile(PDO $pdo, int $id, array $profile): void
+function pokelar_battle_store_ability_profile(PDO $pdo, int $id, array $profile,?string $scope=null): void
 {
-    $pdo->prepare('UPDATE trainer_pokemon SET battle_profile_json=? WHERE id=?')
-        ->execute([json_encode($profile,JSON_THROW_ON_ERROR),$id]);
+    $pdo->prepare('UPDATE trainer_pokemon SET battle_profile_json=? WHERE id=?'.($scope!==null?' AND campaign_id=?':''))
+        ->execute([json_encode($profile,JSON_THROW_ON_ERROR),$id,...($scope!==null?[$scope]:[])]);
 }
 
-function pokelar_battle_fusion_options(PDO $pdo, array $state, array $participant, array $pokemon): array
+function pokelar_battle_fusion_options(PDO $pdo, array $state, array $participant, array $pokemon,?string $scope=null): array
 {
+    if($scope!==null)pokelar_battle_assert_scoped_ability_roster($pdo,$state,$scope);
     if ((int) ltrim((string) $pokemon['dexNumber'],'#') !== 898 || !pokelar_battle_has_ability($pokemon,'as-one','sintonia-equina')) return [];
     $options = [];
     foreach ($state['participants'] as $candidate) {
         if ($candidate['team'] !== $participant['team'] || empty($candidate['active']) || empty($candidate['pokemonId'])) continue;
-        $card = pokelar_battle_card($pdo,$state,$candidate['pokemonId']);
+        $card = pokelar_battle_card($pdo,$state,$candidate['pokemonId'],$scope);
         if (($card['hpCurrent'] ?? 0) <= 0 || !in_array((int) ltrim((string) $card['dexNumber'],'#'),[896,897],true)) continue;
         foreach ($pokemon['abilities'] as $first=>$primary) {
             if (pokelar_battle_has_ability(['abilities'=>[array_replace($primary,['isActive'=>true])]],'as-one','sintonia-equina')) continue;

@@ -6,7 +6,7 @@ import {
   Layers,
   Lock,
   LogOut,
-  Package,
+  MapPin,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
@@ -17,7 +17,7 @@ import { pokelarAudio } from '../utils/audio';
 import { PWAInstallButton } from './PWAInstallButton';
 import type { AuthUser } from '../types/pokelar';
 
-export type AppNavTab = 'interface' | 'chassis' | 'modules' | 'synergies' | 'items' | 'datasheet' | 'more';
+export type AppNavTab = 'interface' | 'chassis' | 'modules' | 'synergies' | 'locations' | 'datasheet' | 'more';
 
 interface MobileBottomNavProps {
   activeTab: AppNavTab;
@@ -77,14 +77,14 @@ export function MobileBottomNav({
         <button
           onClick={() => {
             pokelarAudio.playClick();
-            setActiveTab('items');
+            setActiveTab('locations');
           }}
           className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl transition-colors cursor-pointer ${
-            activeTab === 'items' ? 'text-amber-400' : 'text-slate-400 hover:text-slate-200'
+            activeTab === 'locations' ? 'text-cyan-400' : 'text-slate-400 hover:text-slate-200'
           }`}
         >
-          <Package className="w-5 h-5" />
-          <span className="text-[11px] font-medium tracking-tight whitespace-nowrap">Strumenti</span>
+          <MapPin className="w-5 h-5" />
+          <span className="text-[11px] font-medium tracking-tight whitespace-nowrap">Luoghi</span>
         </button>
 
         <button
@@ -108,6 +108,8 @@ interface MobileMoreViewProps {
   setActiveTab: (tab: AppNavTab) => void;
   onOpenDiceModal: () => void;
   onOpenMasterConsole?: () => void;
+  onOpenAdmin?:()=>void;
+  onChangeCampaign?:()=>void;
   isMaster?: boolean;
   user: AuthUser | null;
   trnrCode?: string | null;
@@ -122,6 +124,8 @@ export function MobileMoreView({
   setActiveTab,
   onOpenDiceModal,
   onOpenMasterConsole,
+  onOpenAdmin,
+  onChangeCampaign,
   isMaster = false,
   user,
   trnrCode,
@@ -147,6 +151,8 @@ export function MobileMoreView({
 
       {/* Primary Tools List */}
       <div className="rounded-2xl bg-slate-900/90 border border-slate-800 divide-y divide-slate-800 overflow-hidden">
+        {onOpenAdmin&&<button type="button" className="silph-tasto-menu w-full" onClick={onOpenAdmin}>Console Admin</button>}
+        {onChangeCampaign&&<button type="button" className="silph-tasto-menu w-full" onClick={onChangeCampaign}>Cambia campagna</button>}
         {isMaster && onOpenMasterConsole && (
           <button
             onClick={() => {
@@ -222,25 +228,6 @@ export function MobileMoreView({
             <div>
               <div className="text-sm font-semibold text-slate-100">Effetti Combinati</div>
               <div className="text-xs text-slate-400">Sinergie attive tra i moduli installati</div>
-            </div>
-          </div>
-          <ChevronRight className="w-4 h-4 text-slate-500 shrink-0" />
-        </button>
-
-        <button
-          onClick={() => {
-            pokelarAudio.playClick();
-            setActiveTab('items');
-          }}
-          className="w-full min-h-[60px] px-4 py-3 flex items-center justify-between text-left hover:bg-slate-800/70 transition-colors cursor-pointer"
-        >
-          <div className="flex items-center gap-3.5">
-            <div className="w-9 h-9 rounded-full bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
-              <Package className="w-4 h-4" />
-            </div>
-            <div>
-              <div className="text-sm font-semibold text-slate-100">Catalogo Strumenti</div>
-              <div className="text-xs text-slate-400">Enciclopedia Strumenti, Magazzino &amp; Mensa Silph</div>
             </div>
           </div>
           <ChevronRight className="w-4 h-4 text-slate-500 shrink-0" />

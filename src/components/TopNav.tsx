@@ -8,7 +8,7 @@ import {
   ShieldCheck,
   Lock,
   LogOut,
-  Package,
+  MapPin,
   RefreshCw,
   UserCheck,
 } from 'lucide-react';
@@ -30,6 +30,8 @@ interface TopNavProps {
   trnrCode?: string | null;
   trainerName?: string | null;
   onOpenMasterConsole?: () => void;
+  onOpenAdmin?:()=>void;
+  onChangeCampaign?:()=>void;
   onRefreshData?: () => Promise<void> | void;
   onSignIn?: () => void;
   onSignOut?: () => void;
@@ -48,6 +50,8 @@ export function TopNav({
   trnrCode,
   trainerName,
   onOpenMasterConsole,
+  onOpenAdmin,
+  onChangeCampaign,
   onRefreshData,
   onSignIn,
   onSignOut,
@@ -117,6 +121,21 @@ export function TopNav({
             <button
               onClick={() => {
                 pokelarAudio.playClick();
+                setActiveTab('locations');
+              }}
+              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
+                activeTab === 'locations'
+                  ? 'bg-slate-800 text-cyan-300 shadow-sm border border-cyan-500/40'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <MapPin className="w-3.5 h-3.5 text-cyan-400" />
+              Luoghi
+            </button>
+
+            <button
+              onClick={() => {
+                pokelarAudio.playClick();
                 setActiveTab('modules');
               }}
               className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
@@ -126,21 +145,6 @@ export function TopNav({
               }`}
             >
               Catalogo Moduli
-            </button>
-
-            <button
-              onClick={() => {
-                pokelarAudio.playClick();
-                setActiveTab('items');
-              }}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
-                activeTab === 'items'
-                  ? 'bg-slate-800 text-amber-300 shadow-sm border border-amber-500/40'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <Package className="w-3.5 h-3.5 text-amber-400" />
-              Catalogo Strumenti
             </button>
 
             <button
@@ -164,6 +168,8 @@ export function TopNav({
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <PWAInstallButton compact={isFramelessMobile} />
 
+          {onOpenAdmin&&<button type="button" title="Console Admin" className="silph-tasto-menu" onClick={onOpenAdmin}>Admin</button>}
+          {onChangeCampaign&&<button type="button" title="Cambia campagna" className="silph-tasto-menu" onClick={onChangeCampaign}>Campagne</button>}
           {/* Console Master Button (strictly for master role) */}
           {isMaster && onOpenMasterConsole && (
             <button

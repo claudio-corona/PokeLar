@@ -1,3 +1,4 @@
+import {DeviceHeaderButton} from '../DeviceHeader';
 import { SilphTransferChoice, SilphTransferDialog } from '../SilphTransferDialog';
 import { silphRadioAction, silphTransferSummary } from '../silphTheme';
 import { useEffect, useState } from 'react';
@@ -133,12 +134,12 @@ export function ArchiveTouchScreen({ onBack }: ArchiveTouchScreenProps) {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <button className="flex items-center gap-1 rounded border border-slate-800 bg-slate-900 p-1 font-mono text-[10px] text-amber-400 hover:border-amber-500/40 hover:text-amber-300" onClick={refresh} disabled={loading}>
+          <DeviceHeaderButton kind="refresh" className="flex items-center gap-1 rounded border border-slate-800 bg-slate-900 p-1 font-mono text-[10px] text-amber-400 hover:border-amber-500/40 hover:text-amber-300" onClick={refresh} disabled={loading}>
             <RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} /> Aggiorna
-          </button>
-          <button className="flex items-center gap-1 rounded border border-slate-800 bg-slate-900 p-1 font-mono text-[10px] text-slate-400 hover:bg-slate-800 hover:text-slate-200" onClick={onBack}>
+          </DeviceHeaderButton>
+          <DeviceHeaderButton kind="back" className="flex items-center gap-1 rounded border border-slate-800 bg-slate-900 p-1 font-mono text-[10px] text-slate-400 hover:bg-slate-800 hover:text-slate-200" onClick={onBack}>
             <ArrowLeft className="h-3 w-3" /> Indietro
-          </button>
+          </DeviceHeaderButton>
         </div>
       </header>
       <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-900 p-2.5 font-mono text-[10px]">
