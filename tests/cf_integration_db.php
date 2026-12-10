@@ -69,6 +69,14 @@ try{
     $rc=pokelar_cf_resource_configure($pdo,$m,98501,'forest',8,$policy,true,false,null);
     cfi($rc['revision']==='1'&&$rc['remaining']===8,'local capacity');
     cfi_denied(fn()=>pokelar_cf_resource_context($pdo,$p,98502,'collection','1',$posRev),403);
+    $remote=pokelar_cf_resource_configure($pdo,$m,98502,'forest',8,$policy,true,false,null);
+    $remoteAuth=pokelar_cf_resource_context($pdo,$p,98502,'collection',$remote['revision'],$posRev);
+    cfi($remoteAuth['locationId']===98502&&$remoteAuth['remaining']===8,'Master-selected remote foraging destination');
+    $catalog=pokelar_cf_player_catalog($pdo,$p);
+    cfi(in_array(98502,array_column($catalog['foragingLocations'],'locationId'),true),'remote destination listed');
+    cfi_denied(fn()=>pokelar_cf_resource_context($pdo,$p,98503,'collection','1',$posRev),403);
+    $remote=pokelar_cf_resource_configure($pdo,$m,98502,'forest',8,$policy,false,false,$remote['revision']);
+    cfi_denied(fn()=>pokelar_cf_resource_context($pdo,$p,98502,'collection',$remote['revision'],$posRev),403);
     // Target only one already mapped material, with canonical local policy.
     $fa=function(PDO $db,array $ctx,array $cmd)use($posRev):array{
         return ['approved'=>true,'basePool'=>2]+pokelar_cf_resource_context($db,$ctx,98501,'collection',$cmd['resourceRevision'],$posRev);

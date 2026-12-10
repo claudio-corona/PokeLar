@@ -149,6 +149,40 @@ def run(tmp,stack):
             return checked(master.post(editor,data={'kind':kind,'id':target,'operation':'patch' if target else 'create','expectedRevision':rev,'fields':fields}))
         lab=archive_mutate('location',{'name':'Lab-02 fixture','parentId':1,'isPublished':True,'isSecret':False})['id']
         link=archive_mutate('link',{'name':'Al Lab02 fixture','linkType':'Porta','from':{'locationId':1},'to':{'locationId':lab},'accessState':'blocked','bidirectional':True,'requiresMasterApproval':True,'defaultVisible':True,'requirementsNote':'ACCESS LV 2'})['id']
+        # Foraging is configured from existing locations, independent of position.
+        cfg=checked(master.get('/api/admin/activities/cf'))
+        assert lab in [int(l['id']) for l in cfg['locations']]
+        policy={'collection':{'profile':'forest_collect','enabledRare':[],'excluded':[]}}
+        resource={'locationId':lab,'biome':'forest','capacity':8,'activities':policy,'enabled':True,'restock':False,'expectedRevision':None}
+        checked(master.put('/api/admin/activities/cf/resources',data=resource))
+        catalogue=checked(player.get('/api/activities/cf'))
+        assert catalogue['current'] is None
+        assert [x['locationId'] for x in catalogue['foragingLocations']]==[lab],catalogue
+        assert catalogue['foragingLocations'][0]['remaining']==8
+        rejected=player.put('/api/admin/activities/cf/resources',data=resource)
+        assert rejected.status in (403,404),rejected.text()
+        # Gate enforced by the server even when bypassing the frontend.
+        archive_mutate('link',{'accessState':'available','minAccessLevel':2,'requirementsNote':'','requiresMasterApproval':False},link)
+        sql("""INSERT INTO location_positions(campaign_id,public_key,trainer_id,location_id) VALUES('master','00000000-0000-4000-8000-000000000001',1,1);
+            UPDATE location_runtime SET default_movement_mode='free' WHERE campaign_id='master';
+            UPDATE trainer_modules SET level=1 WHERE trainer_id=1 AND module_id='ACCESS';""")
+        scene=checked(player.get('/api/locations/me'))
+        gate=next(x for x in scene['links'] if x['id']==link)
+        assert gate['accessState']=='blocked' and gate['minAccessLevel']==2 and gate['accessDenied'],gate
+        transfer={'type':'transfer','linkId':link,'expectedPositionRevision':scene['current']['positionRevision'],'requestKey':'fixture-access-denied-0001'}
+        rejected=player.post('/api/locations/actions',data=transfer)
+        assert rejected.status==403 and 'ACCESS_LEVEL_REQUIRED' in rejected.text(),rejected.text()
+        sql("UPDATE trainer_modules SET level=2 WHERE trainer_id=1 AND module_id='ACCESS'")
+        scene=checked(player.get('/api/locations/me'))
+        assert next(x for x in scene['links'] if x['id']==link)['accessState']=='available'
+        transfer.update(expectedPositionRevision=scene['current']['positionRevision'],requestKey='fixture-access-allowed-0001')
+        result=checked(player.post('/api/locations/actions',data=transfer))
+        assert result['status']=='applied',result
+        assert sql("SELECT location_id FROM location_positions WHERE trainer_id=1")==str(lab)
+        # Restore the base smoke fixture without touching production data.
+        sql("DELETE FROM location_action_requests WHERE campaign_id='master'; DELETE FROM location_positions WHERE campaign_id='master'; DELETE FROM location_visibility WHERE campaign_id='master'; UPDATE location_runtime SET default_movement_mode='locked' WHERE campaign_id='master'; UPDATE trainer_modules SET level=1 WHERE trainer_id=1 AND module_id='ACCESS'")
+        archive_mutate('link',{'accessState':'blocked','minAccessLevel':0,'requirementsNote':'ACCESS LV 2','requiresMasterApproval':True},link)
+        print('PASS Master-selected Foraging catalog and server-side ACCESS level gate',flush=True)
         master.dispose();player.dispose()
         print('PASS Master avatar upload, campaign ACL, MC02 unchanged skills transfer and real edit rejection',flush=True)
         browser=pw.chromium.launch(args=['--no-sandbox','--disable-background-networking'])
@@ -209,6 +243,16 @@ def run(tmp,stack):
                     page.get_by_role('button',name='LUOGHI · ACCESS').click()
                     expect(page.get_by_text('Posizione non disponibile',exact=False).first).to_be_visible(timeout=15000)
                     page.screenshot(path=str(OUT/f'luoghi-{width}.png'),full_page=True)
+                    page.get_by_role('button',name=re.compile('Indietro',re.I)).first.click()
+                    page.get_by_role('button',name='Attività Secondarie',exact=True).click()
+                    page.get_by_role('button',name='Foraging',exact=True).click()
+                    destination=page.get_by_label('Luogo di raccolta')
+                    expect(destination).to_be_visible(timeout=15000)
+                    expect(destination.locator('option')).to_have_count(2)
+                    destination.select_option(str(lab))
+                    expect(page.get_by_text('Capacità locale: 8 UT')).to_be_visible()
+                    expect(page.get_by_label('Tipo di ricerca')).to_be_visible()
+                    page.screenshot(path=str(OUT/f'foraging-{width}.png'),full_page=True)
                     deny_scope='master'
                 else:
                     page.get_by_title('Apri Console Master PokéLar').click()

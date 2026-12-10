@@ -177,7 +177,8 @@ function pokelar_cf_resource_context(PDO $pdo,array $ctx,int $location,string $a
     // Keep battle suspension and all window/budget/stock checks.
     if(!empty($scene['suspended']))throw new DomainException('Attività sospesa durante il combattimento.',403);
     $q=$pdo->prepare('SELECT * FROM cf_location_resources WHERE campaign_id=? AND location_id=? FOR UPDATE');$q->execute([$scope,$location]);$r=$q->fetch(PDO::FETCH_ASSOC);
-    if(!$r||!(bool)$r['enabled']||(string)$r['revision']!==$expected)throw new DomainException('Risorse non disponibili.',409);
+    if(!$r||!(bool)$r['enabled'])throw new DomainException('Luogo non abilitato al Foraging.',403);
+    if((string)$r['revision']!==$expected)throw new DomainException('Risorse aggiornate. Ricarica il catalogo.',409);
     $policy=json_decode($r['activities_json'],true,512,JSON_THROW_ON_ERROR)[$activity]??null;
     if(!$policy)throw new DomainException('Ricerca non abilitata nel luogo.',403);
     return $policy+['locationId'=>$location,'activity'=>$activity,'resourceRevision'=>$expected,'remaining'=>$r['remaining_ut']===null?null:(int)$r['remaining_ut'],'bindings'=>pokelar_cf_bindings($pdo,$scope)];
