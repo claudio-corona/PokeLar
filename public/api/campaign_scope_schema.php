@@ -58,8 +58,8 @@ function pokelar_cam_scope_review(PDO $pdo): array {
     if(pokelar_cam_schema_table($pdo,'battle_shadow_wounds'))$checks['shadow_wound']="SELECT COUNT(*) FROM battle_shadow_wounds w JOIN trainer_pokemon p ON p.id=w.pokemon_id WHERE NOT(w.campaign_id <=> p.campaign_id)";
     if(pokelar_cam_schema_table($pdo,'battle_stabilizations')){
         foreach(['subject','stabilized'] as $side){
-            $checks["stabilization_${side}_trainer"]="SELECT COUNT(*) FROM battle_stabilizations s JOIN trainers t ON s.${side}_kind='trainer' AND t.id=s.${side}_id WHERE NOT(s.campaign_id <=> t.campaign_id)";
-            $checks["stabilization_${side}_pokemon"]="SELECT COUNT(*) FROM battle_stabilizations s JOIN trainer_pokemon p ON s.${side}_kind='pokemon' AND p.id=s.${side}_id WHERE NOT(s.campaign_id <=> p.campaign_id)";
+            $checks["stabilization_{$side}_trainer"]="SELECT COUNT(*) FROM battle_stabilizations s JOIN trainers t ON s.{$side}_kind='trainer' AND t.id=s.{$side}_id WHERE NOT(s.campaign_id <=> t.campaign_id)";
+            $checks["stabilization_{$side}_pokemon"]="SELECT COUNT(*) FROM battle_stabilizations s JOIN trainer_pokemon p ON s.{$side}_kind='pokemon' AND p.id=s.{$side}_id WHERE NOT(s.campaign_id <=> p.campaign_id)";
         }
     }
     foreach($checks as $name=>$sql)$out[$name]=(int)$pdo->query($sql)->fetchColumn();

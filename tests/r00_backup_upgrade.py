@@ -20,7 +20,9 @@ FRESH='pokelar_cam_fresh'
 GENERAL='pokelar_cam_general'
 CAM_RESTORE='pokelar_cam_restore'
 R03_RESTORE='pokelar_r03_restore'
-NAMES={LEGACY,UPGRADE,RESTORE,FRESH,GENERAL,CAM_RESTORE,R03_RESTORE}
+CAM_CLI='pokelar_cam_cli'
+CAM_CLI_RESTORE='pokelar_cam_cli_restore'
+NAMES={LEGACY,UPGRADE,RESTORE,FRESH,GENERAL,CAM_RESTORE,R03_RESTORE,CAM_CLI,CAM_CLI_RESTORE}
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()
@@ -147,6 +149,34 @@ def run(tmp,stack):
     migrate()
     assert counts(UPGRADE)==upgraded_counts and invariant(UPGRADE)==old,'repeat migration changed preserved data/counts'
     print('R00 upgrade: populated pre-feature schema migrated twice; 8 readiness contracts and legacy invariants PASS',flush=True)
+    restore(CAM_CLI,dump(UPGRADE))
+    sql(CAM_CLI,"""INSERT INTO trainers(id,trnr_code,name,trainer_type) VALUES (1002,'FIX-PNG','Fixture PNG','PNG');
+      INSERT INTO trainer_pokemon(id,trainer_id,name) VALUES (1002,1002,'Fixture Pokemon PNG');
+      INSERT INTO items(id,slug,name,is_custom) VALUES (1002,'fixture-official','Fixture official item',0);
+      INSERT INTO pokemon_species(id,dex_number,name) VALUES (1002,'025','Fixture species');
+      INSERT INTO moves(id,slug,name_it) VALUES (1002,'fixture-move','Fixture move');
+      INSERT INTO abilities(id,slug,name_it) VALUES (1002,'fixture-ability','Fixture ability');""")
+    config=tmp/'migration.php'
+    manifest=tmp/'manifest.json'
+    config.write_text(f"<?php return ['DB_HOST'=>'localhost','DB_SOCKET'=>'{sock}',"
+                      f"'DB_NAME'=>'{CAM_CLI}','DB_USER'=>'root','CAM_MIGRATION_MANIFEST'=>'{manifest}'];")
+    command=['bash',str(ROOT/'scripts/upgrade_db_3_0.sh')]
+    classification=json.loads(sp.check_output([*command,'--manifest-template',str(config),CAM_CLI],env=env,text=True))
+    manifest.write_text(json.dumps(classification))
+    invalid=sp.run([*command,'--apply-to-copy',str(config),CAM_CLI],env=env,capture_output=True)
+    assert invalid.returncode==1 and b'Classificazione' in invalid.stderr and 'campaign_memberships' not in tables(CAM_CLI)
+    for table,rows in classification.items():
+        for key,row in rows.items():
+            row['scope']='official' if table=='items' and key=='1002' else 'campaign'
+    manifest.write_text(json.dumps(classification))
+    sp.run([*command,'--apply-to-copy',str(config),CAM_CLI],env=env,check=True)
+    assert invariant(CAM_CLI)==old
+    assert sql(CAM_CLI,"SELECT scope_kind FROM items WHERE id=1002")=='official'
+    assert sql(CAM_CLI,"SELECT p.name FROM trainer_pokemon p JOIN trainers t ON t.id=p.trainer_id WHERE t.id=1002 AND t.trainer_type='PNG' AND p.campaign_id='master'")=='Fixture Pokemon PNG'
+    migrated=dump(CAM_CLI)
+    restore(CAM_CLI_RESTORE,migrated)
+    verify_dump(CAM_CLI_RESTORE,migrated)
+    print('CAM CLI: verified manifest, staged migration, populated legacy preservation and exact restore PASS',flush=True)
     # CAM-A uses the same already validated temporary database. Metadata only.
     sp.run([php,str(ROOT/'tests/cam_schema_preflight.php'),str(sock)],env=env,check=True)
     # CAM-B: explicit staged migration, never activated by application bootstrap.

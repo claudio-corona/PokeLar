@@ -1,5 +1,5 @@
 """CAM-D6 browser acceptance: real preview build, synthetic Google and API responses."""
-import contextlib, json, threading
+import contextlib, json, os, threading
 from functools import partial
 from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
@@ -24,7 +24,7 @@ with contextlib.ExitStack() as stack,sync_playwright() as pw:
     threading.Thread(target=server.serve_forever,daemon=True).start()
     stack.callback(server.server_close);stack.callback(server.shutdown)
     origin=f'http://127.0.0.1:{server.server_port}'
-    browser=pw.chromium.launch(args=['--disable-background-networking'])
+    browser=pw.chromium.launch(executable_path=os.getenv('CAM_TEST_CHROMIUM'),args=['--disable-background-networking'])
     for width in (1280,390):
         ctx=browser.new_context(viewport={'width':width,'height':900})
         # Test fixture only. No real token, network or Google login.
@@ -37,6 +37,8 @@ with contextlib.ExitStack() as stack,sync_playwright() as pw:
             state['requests'].append((url,r.headers))
             if url.endswith('/api/auth/google'):
                 assert r.method=='POST' and r.post_data_json=={'accessToken':'fixture-google'}
+                if code:=state.get('denied'):
+                    return route.fulfill(status=403,json={'ok':False,'code':code,'error':'Accesso sospeso nella fixture'})
                 payload={**state['session'],'sessionToken':'fixture-signed'}
             elif url.endswith('/api/auth/me'):
                 assert r.headers.get('authorization')=='Bearer fixture-signed'
@@ -177,10 +179,29 @@ with contextlib.ExitStack() as stack,sync_playwright() as pw:
             route.fulfill(status=200,content_type='application/json',body=json.dumps(payload),headers={'Cache-Control':'private, no-store'})
         ctx.route('**/*',handler)
         page=ctx.new_page();page.goto(origin)
+        expect(page.get_by_role('heading',name='Terminale PokéLar')).to_be_visible()
+        state['denied']='ACCOUNT_PENDING'
         page.get_by_role('button',name='Accedi con Google').click()
-        expect(page.get_by_text('Seleziona campagna',exact=True)).to_be_visible()
+        expect(page.get_by_text('Account in attesa di approvazione Master')).to_be_visible()
+        state['denied']='ACCOUNT_DISABLED'
+        page.get_by_role('button',name='Ricontrolla autorizzazione').click()
+        expect(page.get_by_text('Accesso non autorizzato',exact=True)).to_be_visible()
+        state['denied']='ACCOUNT_REVOKED'
+        page.get_by_role('button',name='Accedi con un altro account Google').click()
+        expect(page.get_by_text('Accesso non autorizzato',exact=True)).to_be_visible()
+        del state['denied']
+        header=page.get_by_role('heading',name='Terminale PokéLar').bounding_box()
+        page.get_by_role('button',name='Accedi con un altro account Google').click()
+        expect(page.get_by_role('heading',name='Seleziona campagna')).to_be_visible()
+        assert page.get_by_role('heading',name='Terminale PokéLar').bounding_box()['width']==header['width']
+        assert page.get_by_role('button',name='Campagna A · Giocatore').bounding_box()['height']>=48
+        if directory:=os.getenv('SILPH_SCREENSHOTS'):
+            out=Path(directory);out.mkdir(parents=True,exist_ok=True)
+            page.screenshot(path=str(out/f'cam-selector-{width}.png'))
         page.get_by_role('button',name='Campagna A · Giocatore').click()
         expect(page.get_by_text('PG solo A',exact=True)).to_be_visible()
+        if directory:
+            page.screenshot(path=str(out/f'cam-giocatore-{width}.png'))
         page.get_by_role('button',name='Apri scheda personale').click()
         if page.get_by_role('tab',name='Squadra',exact=True).count():page.get_by_role('tab',name='Squadra',exact=True).click()
         expect(page.get_by_text('Pokemon esclusivo A · — · Squadra · PS 3/4',exact=True)).to_be_visible()
@@ -226,6 +247,8 @@ with contextlib.ExitStack() as stack,sync_playwright() as pw:
         expect(page.get_by_text('PG solo B',exact=True)).to_be_visible()
         expect(page.get_by_text('PG solo A',exact=True)).to_have_count(0)
         expect(page.get_by_text('Giocatore B · Giocatore · active · PG solo B',exact=True)).to_be_visible()
+        if directory:
+            page.screenshot(path=str(out/f'cam-master-{width}.png'))
         page.get_by_role('button',name='Attività Secondarie',exact=True).click()
         activity=page.get_by_role('region',name='Registro Attività Secondarie')
         expect(activity.get_by_text('8/8 UT disponibili',exact=True)).to_be_visible()
@@ -279,13 +302,15 @@ with contextlib.ExitStack() as stack,sync_playwright() as pw:
         page.get_by_role('button',name='Accedi con Google').click()
         page.get_by_role('button',name='Console Admin',exact=True).click()
         expect(page.get_by_text('Admin piattaforma',exact=True)).to_be_visible()
-        expect(page.get_by_text('Nessuna campagna accessibile.',exact=False)).to_be_visible()
+        expect(page.get_by_text('Nessuna campagna accessibile.',exact=False)).to_have_count(0)
         page.get_by_label('Nome della campagna').fill('Campagna nuova')
         page.get_by_role('button',name='Crea campagna vuota').click()
         assert state['createCount']==0
         page.get_by_role('button',name='Conferma creazione').click()
         expect(page.get_by_role('button',name='Campagna nuova · In attesa di Master')).to_be_visible()
         assert state['createCount']==1
+        page.get_by_role('button',name='Torna alla campagna').click()
+        expect(page.get_by_text('Admin piattaforma',exact=True)).to_have_count(0)
         expect(page.get_by_text('Nessuna campagna accessibile.',exact=False)).to_be_visible()
         page.get_by_role('button',name='Esci').click()
         state['session']=session([A])

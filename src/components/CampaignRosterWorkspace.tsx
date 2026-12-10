@@ -9,7 +9,7 @@ import {MasterQuickView,pokemonSpecies,type MasterRecordRef,type MasterRecordLoa
 
 // Use the canonical trainer APIs and shared field editor. Do not mount
 // legacy auth/cache/polling, battle, distribution or progression widgets.
-export default function CampaignRosterWorkspace({client,membership,onRosterChanged}:{client:BoundCampaignClient;membership:Membership;onRosterChanged:()=>void}){
+export default function CampaignRosterWorkspace({client,membership,onRosterChanged,onDirty}:{client:BoundCampaignClient;membership:Membership;onRosterChanged:()=>void;onDirty?:(dirty:boolean)=>void}){
   const master=membership.role==='master',readOnly=membership.status==='archived';
   const [quick,setQuick]=useState<MasterRecordRef>();
   const privateRequest=useCallback(<T,>(path:string,method:'GET'|'POST'|'PUT'='GET',body?:unknown)=>client.scoped<T>(path,method,body),[client]);
@@ -23,6 +23,7 @@ export default function CampaignRosterWorkspace({client,membership,onRosterChang
   const [form,setForm]=useState<TrainerStatus|null>(null),[tab,setTab]=useState('Generali');
   const [rules,setRules]=useState<TrainerCreationRules|null>(null);
   const [pokemonDraft,setPokemonDraft]=useState<Record<string,unknown>|null>(null);
+  useEffect(()=>{onDirty?.(form!==null||pokemonDraft!==null);},[form,pokemonDraft,onDirty]);
   const alive=useRef(true),working=useRef(false);
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
   const run=async(fn:()=>Promise<void>)=>{
