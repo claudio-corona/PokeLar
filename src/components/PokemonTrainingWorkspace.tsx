@@ -9,7 +9,7 @@ import type {PokemonMember} from '../types/pokelar';
 export function PokemonTrainingWorkspace({client,membership,onChanged,requests=[]}:{client:BoundCampaignClient;membership:Membership;onChanged:()=>void;requests?:{pokemonId:number;name:string;activity:string}[]}){
   const master=membership.role==='master';
   const [pokemon,setPokemon]=useState<PokemonMember[]>([]);
-  const [requested,setRequested]=useState<number[]>([]),[description,setDescription]=useState(''),[busy,setBusy]=useState(false);
+  const [requested,setRequested]=useState<number[]>([]),[description,setDescription]=useState(''),[sent,setSent]=useState(false),[busy,setBusy]=useState(false);
   const [selected,setSelected]=useState(0);
   const [error,setError]=useState(''),[reload,setReload]=useState(0);
   useEffect(()=>{
@@ -27,10 +27,11 @@ export function PokemonTrainingWorkspace({client,membership,onChanged,requests=[
       <p className="font-mono text-xs text-cyan-200">{requested.length} selezionati · {2*requested.length} UT</p>
       <div role="group" aria-label="Pokémon da allenare" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">{pokemon.map(p=><TrainingPokemonCard key={p.dbId} pokemon={p} checked={requested.includes(p.dbId!)} disabled={busy} onChange={checked=>setRequested(old=>checked?[...old,p.dbId!]:old.filter(id=>id!==p.dbId))} onOpen={()=>setSelected(p.dbId!)} opened={selected===p.dbId}/>)}</div>
       {!pokemon.length&&<p className="text-xs text-slate-400">Nessun Pokémon disponibile.</p>}
-      <label className="block text-xs">Attività per il gruppo<textarea className={masterField} maxLength={1000} value={description} disabled={busy} onChange={event=>setDescription(event.target.value)}/></label>
+      <label className="block text-xs">Attività per uno o più Pokémon<textarea className={masterField} maxLength={1000} value={description} disabled={busy} onChange={event=>setDescription(event.target.value)}/></label>
       <button type="button" className="silph-tasto-menu" disabled={busy||!requested.length||!description.trim()} onClick={async()=>{
-        setBusy(true);setError('');try{await client.scoped('/api/activities/training/request','POST',{requestKey:crypto.randomUUID(),command:{pokemonIds:requested,description}});setRequested([]);setDescription('');onChanged();}catch(reason){setError(String(reason));}finally{setBusy(false);}
+        setBusy(true);setSent(false);setError('');try{await client.scoped('/api/activities/training/request','POST',{requestKey:crypto.randomUUID(),command:{pokemonIds:requested,description}});setRequested([]);setDescription('');setSent(true);onChanged();}catch(reason){setError(String(reason));}finally{setBusy(false);}
       }}>Richiedi allenamento · {2*requested.length} UT ({requested.length} Pokémon)</button>
+      {sent&&<p role="status" className="text-xs text-cyan-200">Richiesta inviata al Master.</p>}
     </div>}
     {master&&requests.map(request=><button type="button" className="silph-tasto-menu" key={request.pokemonId} onClick={()=>setSelected(request.pokemonId)}>Richiesta · {request.name} · {request.activity}</button>)}
     {error&&<p role="alert" className="text-sm text-amber-200">{error}</p>}

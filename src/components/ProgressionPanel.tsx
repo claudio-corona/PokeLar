@@ -72,7 +72,7 @@ type Progression = {
   trainingWill?:{pokemon:number;trainer:number};
   activityDay?:number|null;
   trainingRequest?:{activity:string};
-  training?: { willRecovery?:{pokemon?:{recovered:number};trainer?:{recovered:number}};gameDay?: number; pokemonTest?: [string, string]; trainerTest?: [string,string]; phase: string; activity: string; difficulty: number; earned?: number; rolls: Array<{ dice: number[]; successes: number; bonus?: number;willFate?:boolean }> };
+  training?: { tpAward?:number|null; willRecovery?:{pokemon?:{recovered:number};trainer?:{recovered:number}};gameDay?: number; pokemonTest?: [string, string]; trainerTest?: [string,string]; phase: string; activity: string; difficulty: number; earned?: number; rolls: Array<{ dice: number[]; successes: number; bonus?: number;willFate?:boolean }> };
 };
 
 const labels: Record<string, string> = {
@@ -300,6 +300,7 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
   const [confirmed,setConfirmed] = useState(false);
   const [activity,setActivity] = useState('');
   const [gameDay,setGameDay] = useState(1);
+  const [tpAward,setTpAward]=useState('');
   const [difficulty,setDifficulty] = useState(1);
   const [attribute,setAttribute] = useState('dex');
   const [pushFate,setPushFate]=useState(false);
@@ -314,6 +315,7 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
   const load = async () => {
     const response = await requestApi<{progression:Progression}>(endpoint);
     setData(response.progression);
+    setTpAward(response.progression.training?.tpAward==null?'':String(response.progression.training.tpAward));
     if(response.progression.trainingRequest)setActivity(response.progression.trainingRequest.activity);
     if(response.progression.activityDay!=null)setGameDay(response.progression.activityDay);
     else if (response.progression.training?.gameDay) setGameDay(response.progression.training.gameDay);
@@ -385,17 +387,17 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
       </select></label>
     </fieldset>)}
   </div>;
-  const trainingControls=data&&pokemonId&&<section className="silph-container space-y-3">
+  const trainingControls=data&&pokemonId&&(master||activeTraining)&&<section className="silph-container space-y-3">
+    {master&&<div className="space-y-2">
+      <label className="block text-xs">TP assegnati (vuoto = regolamento)<input className={field} type="number" min={0} max={10000} placeholder="Automatici" disabled={busy} value={tpAward} onChange={e=>setTpAward(e.target.value)}/></label>
+      <p className="text-xs">Default: difficoltà + successi dell’allenatore; dimezzati con scarsa obbedienza. Il valore personalizzato è il totale finale. Fallimento: 0 TP.</p>
+      {activeTraining&&<button type="button" className={secondary} disabled={busy} onClick={()=>void act('train_configure',{tpAward:tpAward===''?null:Number(tpAward),pokemonTest:data.training?.pokemonTest??[attribute,skill],trainerTest:data.training?.trainerTest??[trainerAttribute,trainerSkill]})}>Salva TP</button>}
+      {(activeTraining||data.trainingRequest)&&<button type="button" className={secondary} disabled={busy} onClick={()=>{if(window.confirm('Chiudere come fallito? Costo totale: 2 UT, senza ulteriori addebiti se già avviato. Nessun TP o recupero WP.'))void act('train_fail',{gameDay});}}>Segna fallito · 2 UT totali · 0 TP</button>}
+    </div>}
     {master&&(!activeTraining||!testsReady)&&<>
       {testConfiguration}
       {activeTraining&&<button type="button" className={secondary} disabled={busy} onClick={()=>void act('train_configure',{pokemonTest:data.training?.pokemonTest??[attribute,skill],trainerTest:[trainerAttribute,trainerSkill]})}>Autorizza le prove per il giocatore</button>}
     </>}
-    {!master&&!activeTraining&&<div className="space-y-2">
-      {data.trainingRequest?<p className="text-sm">Richiesta inviata · {data.trainingRequest.activity} · in attesa del Master.</p>:<>
-        <label className="block text-xs">Attività desiderata<textarea className={field} maxLength={1000} value={activity} onChange={event=>setActivity(event.target.value)}/></label>
-        <button type="button" className={primary} disabled={busy||!activity.trim()} onClick={()=>void act('train_request',{activity})}>Richiedi allenamento</button>
-      </>}
-    </div>}
     {!master&&activeTraining&&!testsReady&&<p className="text-sm text-amber-200">In attesa delle prove configurate dal Master.</p>}
               <h4 className="font-bold">Allena Pokémon · 2 ore di gioco</h4>
               {master&&!activeTraining && <div className="flex flex-wrap items-center gap-2">
@@ -404,7 +406,7 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
                 <label>Giorno di gioco <input className={`w-24 ${field}`} type="number" min={1} max={100000} value={gameDay} onChange={(e) => setGameDay(Number(e.target.value))} /></label>
                 {data.disobedience === 'low' && <p className="text-sm text-amber-200">Scarsa Obbedienza · TP dimezzati</p>}
                 {data.disobedience === 'high' && <p className="text-sm text-amber-200">Disobbedienza estrema · il Pokémon rifiuta l’allenamento</p>}
-                <button type="button" className={secondary} disabled={busy || !activity.trim() || gameDay <= (data.training?.gameDay ?? -1) || data.disobedience === 'high'} onClick={() => void act('train_start',{activity,difficulty,gameDay,pokemonTest:[attribute,skill],trainerTest:[trainerAttribute,trainerSkill]})}>Avvia sessione</button>
+                <button type="button" className={secondary} disabled={busy || !activity.trim() || gameDay <= (data.training?.gameDay ?? -1) || data.disobedience === 'high'} onClick={() => void act('train_start',{activity,difficulty,gameDay,tpAward:tpAward===''?null:Number(tpAward),pokemonTest:[attribute,skill],trainerTest:[trainerAttribute,trainerSkill]})}>Avvia sessione</button>
               </div>}
               {activeTraining && <div className="flex flex-wrap items-center gap-2">
                 <p>WP disponibili · {data.trainingWill?.[data.training?.phase==='trainer'?'trainer':'pokemon']??'—'}</p><p>{data.training?.activity} · Prova {data.training?.phase==='trainer' ? 'allenatore' : 'Pokémon'} · Difficoltà {data.training?.difficulty}</p>
@@ -423,6 +425,7 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
               {data.training?.phase==='complete' && <p>Sessione conclusa · {data.training.earned} TP</p>}
               {data.training?.phase==='failed' && <p>Sessione conclusa dopo due tentativi.</p>}
   </section>;
+  if(trainingOnly&&!master&&!activeTraining)return status&&status!=='Modifica salvata.'?<p role="status">{status}</p>:null;
   if(trainingOnly)return <section className="silph-container space-y-3">
     <div className="flex flex-wrap justify-between gap-2"><h3 className="silph-titolo-container">{title}</h3><DeviceHeaderButton kind="refresh" type="button" className={secondary} disabled={busy} onClick={()=>void load().catch(error=>setStatus(String(error)))}>Aggiorna allenamento</DeviceHeaderButton></div>
     {status&&<p role="alert" className="text-sm text-amber-200">{status}</p>}
