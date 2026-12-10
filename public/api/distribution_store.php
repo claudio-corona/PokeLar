@@ -53,8 +53,19 @@ final class PokelarDistributionStore implements Store {
         if($r['legacy_source']!==null||!($m=$this->model((int)$r['item_id'])))return null;
         return ['id'=>(int)$r['id'],'stationId'=>(int)$r['entity_id'],'itemId'=>(int)$r['item_id'],'name'=>$m['name'],'stock'=>$r['stock_qty']===null?null:(int)$r['stock_qty'],'available'=>(bool)$r['available'],'buyPrice'=>$r['buy_price']===null?null:(int)$r['buy_price'],'sellPrice'=>$r['sell_price']===null?null:(int)$r['sell_price'],'deliveries'=>$r['delivery']==='both'?['bag','consume']:[$r['delivery']],'consumeSupported'=>false];
     }
+    private function presentation(array $item):array{
+        $safe=[];
+        foreach(['category'=>'category','description'=>'description','effect'=>'effect','image_url'=>'imageUrl'] as $column=>$field)
+            if(is_string($item[$column]??null)&&trim($item[$column])!=='')$safe[$field]=$item[$column];
+        return $safe;
+    }
     public function catalogRows(int $station,int $trainer):array{
-        return array_values(array_filter(array_map(fn($r)=>$this->dto($r),$this->rows('SELECT * FROM distribution_stock WHERE campaign_id=? AND entity_id=? ORDER BY id FOR UPDATE',[$this->scope,$station]))));
+        $out=[];
+        foreach($this->rows('SELECT * FROM distribution_stock WHERE campaign_id=? AND entity_id=? ORDER BY id FOR UPDATE',[$this->scope,$station]) as $raw){
+            $row=$this->dto($raw);
+            if($row&&($item=$this->model($row['itemId'])))$out[]=$row+$this->presentation($item);
+        }
+        return $out;
     }
     public function selection(int $trainer,array $input):array{
         $owned=null;$raw=null;$item=null;$inv=null;$in=in_array($input['operation'],['withdraw','purchase'],true);
@@ -93,7 +104,8 @@ final class PokelarDistributionStore implements Store {
             foreach($this->rows('SELECT id,item_name FROM trainer_inventory WHERE trainer_id=? AND quantity>0 ORDER BY id',[$tid]) as $r){
                 try{$selection=$this->selection($tid,['operation'=>'deposit','stationId'=>$station,'inventoryId'=>(int)$r['id'],'quantity'=>1]);}catch(Denied){continue;}
                 $o=$selection['owned'];if(!$o['transferAllowed']||!$o['selectedIntact'])continue;
-                $out[]=['inventoryId'=>$o['id'],'itemId'=>$o['itemId'],'name'=>$r['item_name'],'intact'=>true,'transferableQty'=>$o['transferableQty']];
+                $item=$this->model($o['itemId']);
+                if($item)$out[]=['inventoryId'=>$o['id'],'itemId'=>$o['itemId'],'name'=>$r['item_name'],'intact'=>true,'transferableQty'=>$o['transferableQty']]+$this->presentation($item);
             }
             return $out;
         });

@@ -47,7 +47,9 @@ try{
     $station=pokelar_entity_master($pdo,$master,['action'=>'instance_create','newModel'=>['category'=>'distribution','config'=>['name'=>'Store'],'initialState'=>['power'=>'on','access'=>'free']],'poiId'=>99402],true)['id'];
     pokelar_distribution_configure($pdo,$master,['action'=>'policy','stationId'=>$station,'expectedRevision'=>null,'operations'=>['withdraw'=>'free','deposit'=>'free','purchase'=>'request','sell'=>'free'],'acceptUnlisted'=>true]);
     pokelar_distribution_configure($pdo,$master,['action'=>'add_row','stationId'=>$station,'itemId'=>99401,'stock'=>5,'buyPrice'=>10,'sellPrice'=>4,'delivery'=>'bag']);
+    $pdo->exec("UPDATE items SET description='Descrizione fixture',effect='Effetto fixture',image_url='/fixture-item.png' WHERE id=99401");
     $cat=pokelar_distribution_service($pdo,$actor,['action'=>'catalog','stationId'=>$station]);$row=$cat['items'][0]['id'];
+    check_dist($cat['items'][0]['description']==='Descrizione fixture'&&$cat['items'][0]['effect']==='Effetto fixture'&&$cat['items'][0]['category']==='Materiale'&&$cat['items'][0]['imageUrl']==='/fixture-item.png','authorized item presentation');
     $stock=fn()=>(int)$pdo->query("SELECT stock_qty FROM distribution_stock WHERE id=$row")->fetchColumn();
     $money=fn()=>(int)$pdo->query("SELECT pokedollars FROM trainers WHERE id=$tid")->fetchColumn();
     $bag=fn()=>(int)$pdo->query("SELECT COALESCE(SUM(quantity),0) FROM trainer_inventory WHERE trainer_id=$tid AND item_id=99401")->fetchColumn();
@@ -56,6 +58,7 @@ try{
     check_dist(pokelar_distribution_service($pdo,$actor,$req)['status']==='applied'&&$stock()===3&&$bag()===2,'withdraw replay');
     $owned=pokelar_distribution_service($pdo,$actor,['action'=>'owned','stationId'=>$station])['owned'];
     check_dist(count($owned)===1&&$owned[0]['transferableQty']===2&&$owned[0]['intact'],'safe owned projection');
+    check_dist($owned[0]['description']==='Descrizione fixture'&&$owned[0]['imageUrl']==='/fixture-item.png','owned item presentation');
     check_dist(pokelar_distribution_service($pdo,$actor,['action'=>'receipt','requestKey'=>$req['requestKey']])['status']==='applied','receipt query');
     $buy=array_replace($req,['requestKey'=>'r04-dist-purchase-01','operation'=>'purchase','quantity'=>1,'expectedUnitPrice'=>10]);
     check_dist(pokelar_distribution_service($pdo,$actor,$buy)['status']==='pending'&&$stock()===3&&$money()===100,'pending no mutations');
