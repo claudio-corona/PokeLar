@@ -1,3 +1,4 @@
+import {ProtectedImage} from './ProtectedImage';
 import type {BoundCampaignClient,Membership} from '../services/campaignSession';
 import {PlayerLocationWorkspace} from './locations/react/PlayerLocationWorkspace';
 import {ActivitiesWorkspace} from './ActivitiesWorkspace';
@@ -765,7 +766,7 @@ export function PokelarChassis({
                     <div className="relative flex items-center justify-center p-3.5 sm:p-4 rounded-3xl bg-slate-900/70 border border-slate-800/90 shadow-[0_0_40px_rgba(244,63,94,0.35),0_0_50px_rgba(59,130,246,0.35)] backdrop-blur-sm">
                       {/* Decorative outer pulse ring */}
                       <div className="absolute -inset-2.5 rounded-3xl border border-dashed border-cyan-500/20 pointer-events-none animate-pulse" />
-                      <img
+                      <ProtectedImage
                         src={screensaverImage}
                         alt="Screensaver Silph PokéLar"
                         className="w-36 h-36 sm:w-48 sm:h-48 object-contain screensaver-float select-none pointer-events-none drop-shadow-[0_0_20px_rgba(6,182,212,0.4)]"
@@ -1325,7 +1326,7 @@ export function PokelarChassis({
                       <div className="flex items-center gap-3">
                         <div className="w-8 h-8 rounded-full bg-cyan-600/20 border border-cyan-500/40 flex items-center justify-center text-cyan-400 overflow-hidden shrink-0">
                           {trainerStatus?.imageUrl ? (
-                            <img src={trainerStatus.imageUrl} alt="Trainer" className="w-full h-full object-cover" />
+                            <ProtectedImage src={trainerStatus.imageUrl} alt="Trainer" className="w-full h-full object-cover" />
                           ) : (
                             <User className="w-4 h-4" />
                           )}

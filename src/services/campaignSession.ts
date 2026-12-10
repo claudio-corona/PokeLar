@@ -182,7 +182,7 @@ export class CampaignSessionClient {
     return this.scopedBinary('/api/media/'+(master?'admin/':'')+'archive/'+id,/^(image\/(png|jpeg|webp|gif)|application\/pdf|text\/plain)(?:;|$)/i);
   }
   async upload(path:string,file:File,kind:'trainer_avatar'|'screensaver'|'location_image'|'archive_doc'|'item_icon'):Promise<UploadedMediaAsset>{
-    const valid=(path==='/api/admin/upload'&&['location_image','archive_doc','item_icon'].includes(kind))||
+    const valid=(path==='/api/admin/upload'&&['location_image','archive_doc','item_icon','trainer_avatar','screensaver'].includes(kind))||
       (path==='/api/player/avatar-upload'&&kind==='trainer_avatar')||
       (path==='/api/player/screensaver-upload'&&kind==='screensaver');
     if(!valid||!this.token)throw new Error('Upload non consentito.');

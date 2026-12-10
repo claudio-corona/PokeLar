@@ -1,3 +1,4 @@
+import {ProtectedImage} from '../ProtectedImage';
 import { TrainerCampaignConditions } from '../CampaignTime';
 import { ProgressionPanel } from '../ProgressionPanel';
 import { silphDialogSurface, silphOverlay } from '../silphTheme';
@@ -346,7 +347,7 @@ export function StatusTouchScreen({
             <div className="relative group shrink-0">
               <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-slate-900 border-2 border-cyan-500/40 overflow-hidden relative flex items-center justify-center shadow-[0_0_15px_rgba(6,182,212,0.15)]">
                 {activeAvatar ? (
-                  <img
+                  <ProtectedImage
                     src={activeAvatar}
                     alt={name}
                     className="w-full h-full object-cover object-center image-render-pixel"

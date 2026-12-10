@@ -733,6 +733,7 @@ function TrainerEditor({ trainers, reload, onAccountChanged, onQuick }: { traine
           void run(async () => {
             const asset = await db.uploadAdminMedia(file, 'trainer_avatar');
             setForm((previous) => ({ ...previous, imageUrl: asset.url }));
+            setStatus('Immagine caricata. Salva allenatore per associarla alla scheda.');
           });
         }} />
       </label>}

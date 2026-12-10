@@ -29,7 +29,7 @@ function pokelar_handle_media_upload(PDO $pdo, array $cfg, array $actor, string 
 
     $sizeBytes = (int) ($file['size'] ?? 0);
     $assetType = $forcedAssetType !== '' ? $forcedAssetType : trim((string) ($_POST['assetType'] ?? 'general'));
-    if($scope!==null&&!in_array($assetType,$forcedAssetType===''?['location_image','archive_doc','item_icon']:['location_image','archive_doc','trainer_avatar','screensaver'],true))
+    if($scope!==null&&!in_array($assetType,$forcedAssetType===''?['location_image','archive_doc','item_icon','trainer_avatar','screensaver']:['trainer_avatar','screensaver'],true))
         $fail(422,'Tipo di immagine non ancora disponibile nella campagna.');
     $allowedTypes = ['trainer_avatar', 'item_icon', 'species_sprite', 'location_image', 'archive_doc', 'screensaver', 'general'];
     if (!in_array($assetType, $allowedTypes, true)) {
@@ -431,7 +431,7 @@ function pokelar_handle_media_routes(PDO $pdo, array $cfg, string $method, strin
 
 // CAM-D7-E5: personal image ACL. Ownership follows the authorized trainer,
 // not the uploader account (co-controllers share the same trainer).
-function pokelar_cam_personal_media(PDO $pdo,array $ctx,int $id):?array{
+function pokelar_cam_personal_media(PDO $pdo,array $ctx,int $id,bool $allowUnlinked=false):?array{
     $q=$pdo->prepare("SELECT id,asset_type,mime_type,original_filename,storage_path FROM media_assets
         WHERE id=? AND campaign_id=? AND asset_type IN ('trainer_avatar','screensaver')");
     $q->execute([$id,$ctx['campaignId']]);$r=$q->fetch(PDO::FETCH_ASSOC);
@@ -446,17 +446,36 @@ function pokelar_cam_personal_media(PDO $pdo,array $ctx,int $id):?array{
     $q->execute([$r['storage_path']]);if($q->fetchColumn()!==false)return null;
     foreach($pdo->query('SELECT map_image_url,camera_image_url FROM locations WHERE map_image_url IS NOT NULL OR camera_image_url IS NOT NULL')->fetchAll(PDO::FETCH_ASSOC) as $l)
         if(pokelar_location_reference_matches_asset($l['map_image_url'],$ids,$r['storage_path'])||pokelar_location_reference_matches_asset($l['camera_image_url'],$ids,$r['storage_path']))return null;
+    // Never attach or expose assets already referenced by a different domain.
+    foreach(['trainer_pokemon'=>['sprite_url'],'pokemon_species'=>['sprite_url'],'items'=>['image_url']] as $table=>$fields){
+        foreach($pdo->query('SELECT '.implode(',',$fields).' FROM '.$table)->fetchAll(PDO::FETCH_ASSOC) as $row)
+            foreach($fields as $f)if(pokelar_location_reference_matches_asset($row[$f],$ids,$r['storage_path']))return null;
+    }
+    if(function_exists('pokelar_r03_reserved_location_asset')&&pokelar_r03_reserved_location_asset($pdo,$ids,$r['storage_path']))return null;
     $field=$r['asset_type']==='trainer_avatar'?'image_url':'screensaver_url';
     $matched=false;
     foreach($pdo->query('SELECT id,campaign_id,is_archived,image_url,screensaver_url FROM trainers WHERE image_url IS NOT NULL OR screensaver_url IS NOT NULL')->fetchAll(PDO::FETCH_ASSOC) as $t){
         foreach(['image_url','screensaver_url'] as $col){
             if(!pokelar_location_reference_matches_asset($t[$col],$ids,$r['storage_path']))continue;
             if($t['campaign_id']!==$ctx['campaignId']||$col!==$field)return null;
-            if($ctx['role']!=='master'&&((string)$t['id']!==(string)$ctx['trainerId']||(int)$t['is_archived']!==0))return null;
+            if(($ctx['role']!=='master'||$allowUnlinked)&&((string)$t['id']!==(string)$ctx['trainerId']||($ctx['role']!=='master'&&(int)$t['is_archived']!==0)))return null;
             $matched=true;
         }
     }
-    return $matched?$r:null;
+    return $matched||($allowUnlinked&&$ctx['role']==='master')?$r:null;
+}
+// Only canonical local images with a compatible type, campaign and reference
+// may be newly attached. Preserve historical redacted URLs on unrelated saves.
+function pokelar_cam_master_personal_image(PDO $pdo,string $scope,int $trainer,mixed $value,mixed $previous,string $type):?string{
+    if($value===$previous)return $previous;
+    if($value===null||$value===''){
+        if($previous!==null&&pokelar_cam_personal_media_url($pdo,$scope,$trainer,true,$previous,$type)===null)return $previous;
+        return null;
+    }
+    $id=pokelar_location_reference_id($value);
+    $r=$id===null?null:pokelar_cam_personal_media($pdo,['campaignId'=>$scope,'role'=>'master','trainerId'=>(string)$trainer],$id,true);
+    if(!$r||$r['asset_type']!==$type)throw new DomainException('Immagine non disponibile per questo allenatore o campagna.',409);
+    return '/api/media/asset/'.$id;
 }
 function pokelar_cam_personal_media_url(PDO $pdo,string $scope,int $trainer,bool $master,mixed $url,string $type):?string{
     $id=pokelar_location_reference_id($url);

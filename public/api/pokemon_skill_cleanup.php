@@ -110,3 +110,21 @@ function pokelar_assert_pokemon_skill_cleanup_ready(array $row): void
     $plan=pokelar_pokemon_skill_cleanup_row($row);
     if ($plan['warnings']||$plan['removed']) throw new DomainException('Competenze storiche da riconciliare (MC02). Nessun punto è stato modificato.',409);
 }
+
+/** A full editor DTO contains the visible skills even for unrelated changes.
+ * Preserve the stored JSON, including historical hidden skills, for a no-op.
+ * Actual changes must still pass the original MC02 reconciliation guard. */
+function pokelar_pokemon_skills_unchanged(array $row,mixed $input):bool
+{
+    if(!is_array($input))return false;
+    $raw=$row['skills_json']??null;
+    if($raw===null||$raw==='')$stored=[];
+    else {
+        try{$stored=json_decode($raw,true,512,JSON_THROW_ON_ERROR);}
+        catch(JsonException|TypeError){return false;}
+        if(!is_array($stored)||($stored&&array_is_list($stored)))return false;
+    }
+    $visible=pokelar_filter_removed_pokemon_skills($stored);
+    ksort($visible);ksort($input);
+    return $visible===$input;
+}

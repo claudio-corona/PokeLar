@@ -507,7 +507,12 @@ function pokelar_admin_roster_service(PDO $pdo,array $actor,string $method,strin
         }
         if(isset($body['heldItemId'])&&!pokelar_cam_item_access($pdo,['campaignId'=>$scope],$body['heldItemId']))throw new DomainException('Strumento non disponibile.',409);
         if(isset($body['pokeballItemId']))pokelar_pokeball_catalog_item($pdo,$body['pokeballItemId'],$scope);
-        if($method==='POST')unset($body['imageUrl'],$body['spriteUrl'],$body['screensaverUrl']);
+        if($method==='POST'){
+            if($route==='/admin/trainers'&&array_key_exists('imageUrl',$body))
+                $body['imageUrl']=pokelar_cam_master_personal_image($pdo,$scope,0,$body['imageUrl'],null,'trainer_avatar');
+            else unset($body['imageUrl']);
+            unset($body['spriteUrl'],$body['screensaverUrl']);
+        }
     }
     if ($method === 'GET' && $route === '/admin/trainers') {
         if($scope!==null){
@@ -644,7 +649,8 @@ function pokelar_admin_roster_service(PDO $pdo,array $actor,string $method,strin
                 $q=$pdo->prepare('SELECT 1 FROM campaign_memberships WHERE campaign_id=? AND trainer_id=? LIMIT 1');$q->execute([$scope,$tid]);
                 if($q->fetchColumn())throw new DomainException('Rimuovi prima i collegamenti alla scheda.',409);
             }
-            $ts['imageUrl']=$old['image_url'];$ts['screensaverUrl']=$old['screensaver_url'];
+            $ts['imageUrl']=pokelar_cam_master_personal_image($pdo,$scope,$tid,$ts['imageUrl']??null,$old['image_url'],'trainer_avatar');
+            $ts['screensaverUrl']=pokelar_cam_master_personal_image($pdo,$scope,$tid,$ts['screensaverUrl']??null,$old['screensaver_url'],'screensaver');
         }
         $upd = $pdo->prepare(
             'UPDATE trainers SET
@@ -1362,6 +1368,7 @@ function pokelar_admin_roster_service(PDO $pdo,array $actor,string $method,strin
                 try {$body['happiness']=pokelar_mc08_happiness($body['happiness']);}
                 catch (DomainException $error) {if ($scope!==null) throw $error;return [400,['ok'=>false,'error'=>$error->getMessage()]];}
             }
+            if(array_key_exists('skills',$body)&&pokelar_pokemon_skills_unchanged($row,$body['skills']))unset($body['skills']);
             if (array_key_exists('skills',$body)) {
                 try {
                     pokelar_assert_pokemon_skill_cleanup_ready($row);
