@@ -27,14 +27,16 @@ function pokelar_battle_require_ability(array $state,int $pokemon): void
     if (!pokelar_battle_selected_abilities($state,$pokemon)) throw new DomainException('Scegli l’abilità del Pokémon per questa lotta prima di farlo entrare in campo.');
 }
 
-function pokelar_battle_select_ability(PDO $pdo,array &$state,array $actor,string $status,array $body): array
+function pokelar_battle_select_ability(PDO $pdo,array &$state,array $actor,string $status,array $body,?string $scope=null): array
 {
     if (!in_array($status,['draft','active','paused'],true)) throw new DomainException('La selezione delle abilità è conclusa.');
     $id=$body['pokemonId'] ?? null;$choice=$body['abilityId'] ?? null;
     if (!is_int($id) || $id<1 || !is_int($choice) || $choice<1) throw new DomainException('Scegli un Pokémon e una sua abilità.');
-    $q=$pdo->prepare('SELECT p.id,p.trainer_id,p.name,t.trainer_type FROM trainer_pokemon p LEFT JOIN trainers t ON t.id=p.trainer_id WHERE p.id=? FOR UPDATE');
-    $q->execute([$id]);$pokemon=$q->fetch();
-    if (!$pokemon) throw new DomainException('Pokémon non disponibile.');
+    $q=$pdo->prepare('SELECT p.id,p.trainer_id,p.name,t.trainer_type FROM trainer_pokemon p LEFT JOIN trainers t ON t.id=p.trainer_id'.
+        ($scope!==null?' AND t.campaign_id=p.campaign_id':'').' WHERE p.id=?'.
+        ($scope!==null?' AND p.campaign_id=? AND (p.trainer_id IS NULL OR (t.id IS NOT NULL AND t.is_archived=0))':'').' FOR UPDATE');
+    $q->execute([$id,...($scope!==null?[$scope]:[])]);$pokemon=$q->fetch();
+    if (!$pokemon) throw new DomainException('Pokémon non disponibile.',$scope!==null?404:0);
     $registered=(bool)array_filter($state['participants'] ?? [],static fn($m)=>(int)($m['pokemonId'] ?? 0)===$id);
     $owner=(int)($pokemon['trainer_id'] ?? 0);$player=$pokemon['trainer_type']==='PG';
     $represented=(bool)array_filter($state['participants'] ?? [],static fn($m)=>(int)($m['trainerId'] ?? 0)===$owner);
@@ -52,19 +54,22 @@ function pokelar_battle_select_ability(PDO $pdo,array &$state,array $actor,strin
     return ['kind'=>'select_ability','key'=>null,'trainerId'=>$owner ?: null,'label'=>$pokemon['name'].' · abilità scelta: '.$ability['name'],'public'=>false];
 }
 
-function pokelar_battle_ability_selection_view(PDO $pdo,array $state,bool $master,int $trainer,string $status): array
+function pokelar_battle_ability_selection_view(PDO $pdo,array $state,bool $master,int $trainer,string $status,?string $scope=null): array
 {
     $required=[];
     foreach ($state['participants'] ?? [] as $member) if (!empty($member['pokemonId'])) $required[(int)$member['pokemonId']]=true;
     $ids=$required;
     if (!$master && $trainer>0) {
-        $q=$pdo->prepare('SELECT id FROM trainer_pokemon WHERE trainer_id=? AND is_reserve=0');$q->execute([$trainer]);
+        $q=$pdo->prepare('SELECT id FROM trainer_pokemon WHERE trainer_id=? AND is_reserve=0'.($scope!==null?' AND campaign_id=?':''));
+        $q->execute([$trainer,...($scope!==null?[$scope]:[])]);
         foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $id) $ids[(int)$id]=true;
     }
-    $q=$pdo->prepare("SELECT p.id,COALESCE(NULLIF(p.nickname,''),p.name) AS name,p.trainer_id,t.trainer_type FROM trainer_pokemon p LEFT JOIN trainers t ON t.id=p.trainer_id WHERE p.id=?");
+    $q=$pdo->prepare("SELECT p.id,COALESCE(NULLIF(p.nickname,''),p.name) AS name,p.trainer_id,t.trainer_type FROM trainer_pokemon p LEFT JOIN trainers t ON t.id=p.trainer_id".
+        ($scope!==null?' AND t.campaign_id=p.campaign_id':'').' WHERE p.id=?'.
+        ($scope!==null?' AND p.campaign_id=? AND (p.trainer_id IS NULL OR t.id IS NOT NULL)':''));
     $rows=[];
     foreach (array_keys($ids) as $id) {
-        $q->execute([$id]);$p=$q->fetch();if (!$p) continue;
+        $q->execute([$id,...($scope!==null?[$scope]:[])]);$p=$q->fetch();if (!$p) continue;
         $own=(int)($p['trainer_id'] ?? 0)===$trainer && $trainer>0;
         if (!$master && !$own) continue;
         $can=$p['trainer_type']==='PG' ? $own : $master;

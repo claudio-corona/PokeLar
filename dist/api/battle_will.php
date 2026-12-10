@@ -1,20 +1,21 @@
 <?php
 declare(strict_types=1);
 
-function pokelar_battle_vitals(PDO $pdo, array $participant, bool $lock = false,array $state=[]): ?array
+function pokelar_battle_vitals(PDO $pdo, array $participant, bool $lock = false,array $state=[],?string $scope=null): ?array
 {
     $pokemonId = $participant['pokemonId'] ?? null;
     $sourceId = $pokemonId ?? $participant['trainerId'] ?? null;
     if (!$sourceId) return null;
     $table = $pokemonId ? 'trainer_pokemon' : 'trainers';
     $select = $pokemonId ? 'will_current, trainer_id' : 'id, hp_current, will_current, vitality, insight, rank_label';
-    $query = $pdo->prepare("SELECT {$select} FROM {$table} WHERE id=?" . ($lock ? ' FOR UPDATE' : ''));
-    $query->execute([$sourceId]);
+    if($scope!==null)$select.=',campaign_id';
+    $query = $pdo->prepare("SELECT {$select} FROM {$table} WHERE id=?".($scope!==null?' AND campaign_id=?':'') . ($lock ? ' FOR UPDATE' : ''));
+    $query->execute([$sourceId,...($scope!==null?[$scope]:[])]);
     $row = $query->fetch();
     if (!$row) return null;
     if ($pokemonId) {
         $mega = $state['battleForms'][$pokemonId] ?? [];
-        $card = pokelar_admin_fetch_single_pokemon($pdo,$pokemonId,isset($mega['mega']) ? $mega : []);
+        $card = pokelar_admin_fetch_single_pokemon($pdo,$pokemonId,isset($mega['mega']) ? $mega : [],$scope);
         if (isset($mega['mega'])) $row['will_current']=$card['willCurrent'] ?? 0;
         if (!$card) return null;
         return ['hpCurrent'=>$card['hpCurrent'], 'hpMax'=>$card['hpMax'], 'willMax'=>$card['willMax'], 'trainerId'=>(int) $row['trainer_id'],
@@ -26,13 +27,13 @@ function pokelar_battle_vitals(PDO $pdo, array $participant, bool $lock = false,
         'willCurrent'=>max(0,min($derived['maxWill'], (int) $row['will_current'])), 'willMax'=>$derived['maxWill'], 'trainerId'=>$sourceId];
 }
 
-function pokelar_battle_write_vitals(PDO $pdo,array &$state,array $member,?int $hp,?int $will): void
+function pokelar_battle_write_vitals(PDO $pdo,array &$state,array $member,?int $hp,?int $will,?string $scope=null): void
 {
     $id = (int)($member['pokemonId'] ?? 0);
     if ($id && $hp===0 && (!empty($state['closeout'][$id]['furyAttempts']) || !empty($state['closeout'][$id]['fury']))) {
         foreach ($state['participants'] ?? [] as $participant) {
             if (($participant['pokemonId'] ?? null)===$id) {
-                pokelar_battle_closeout_end_fury($pdo,$state,$participant);
+                pokelar_battle_closeout_end_fury($pdo,$state,$participant,$scope);
                 break;
             }
         }
@@ -44,8 +45,8 @@ function pokelar_battle_write_vitals(PDO $pdo,array &$state,array $member,?int $
         return;
     }
     $table = $id ? 'trainer_pokemon' : 'trainers';
-    $pdo->prepare("UPDATE $table SET hp_current=COALESCE(?,hp_current),will_current=COALESCE(?,will_current) WHERE id=?")
-        ->execute([$hp,$will,$id ?: $member['trainerId']]);
+    $pdo->prepare("UPDATE $table SET hp_current=COALESCE(?,hp_current),will_current=COALESCE(?,will_current) WHERE id=?".($scope!==null?' AND campaign_id=?':''))
+        ->execute([$hp,$will,$id ?: $member['trainerId'],...($scope!==null?[$scope]:[])]);
 }
 
 function pokelar_battle_pain(array $vitals): int
@@ -61,12 +62,12 @@ function pokelar_battle_will_state(array $state, string $key): array
         'roundMode'=>($uses['round'] ?? null) === $state['round'] ? ($uses['roundMode'] ?? null) : null];
 }
 
-function pokelar_battle_spend_will(PDO $pdo, array &$state, ?array $participant, array $actor, bool $master, string $purpose): array
+function pokelar_battle_spend_will(PDO $pdo, array &$state, ?array $participant, array $actor, bool $master, string $purpose,?string $scope=null): array
 {
     if (!$participant || empty($participant['active']) || (!$master && $participant['trainerId'] !== (int) $actor['trainer_id'])) {
         throw new DomainException('Puoi usare la Volontà soltanto per un tuo partecipante in campo.');
     }
-    $vitals = pokelar_battle_vitals($pdo,$participant,true,$state);
+    $vitals = pokelar_battle_vitals($pdo,$participant,true,$state,$scope);
     if (!$vitals || (!$master && $vitals['trainerId'] !== (int) $actor['trainer_id'])) {
         throw new DomainException('Partecipante non più disponibile.');
     }
@@ -92,7 +93,7 @@ function pokelar_battle_spend_will(PDO $pdo, array &$state, ?array $participant,
     $after = $before - 1;
     $uses['spentLast'] = $after === 0;
     $state['will'][$key] = $uses + ['round'=>$state['round']];
-    pokelar_battle_write_vitals($pdo,$state,$participant,null,$after);
+    pokelar_battle_write_vitals($pdo,$state,$participant,null,$after,$scope);
     return ['purpose'=>$purpose, 'before'=>$before, 'after'=>$after];
 }
 
@@ -110,7 +111,7 @@ function pokelar_battle_will_event(array $participant, array $spend): array
 function pokelar_battle_effective_successes(array $roll): int
 {
     $protected = (int) !empty($roll['willFate']);
-    return max(0, $roll['successes'] + $roll['automatic'] + ($roll['accuracyModifier'] ?? 0) - $protected - ($roll['painPenalty'] ?? 0) - ($roll['accuracyPenalty'] ?? 0) - ($roll['conditionPenalty'] ?? 0) - ($roll['visibilityPenalty'] ?? 0)) + $protected;
+    return max(0, ($roll['rawSuccesses']??$roll['successes']) + $roll['automatic'] + ($roll['accuracyModifier'] ?? 0) - $protected - ($roll['painPenalty'] ?? 0) - ($roll['accuracyPenalty'] ?? 0) - ($roll['conditionPenalty'] ?? 0) - ($roll['visibilityPenalty'] ?? 0)) + $protected;
 }
 
 function pokelar_battle_combat_roll(array $input, array $state, ?array $participant, ?array $vitals, bool $damage = false): array
@@ -139,6 +140,7 @@ function pokelar_battle_combat_roll(array $input, array $state, ?array $particip
         $roll['visibilityPenalty']=($roll['visibilityPenalty'] ?? 0)+1;
     }
     $roll['conditionPenalty'] = pokelar_battle_confusion_penalty($state,$participant['key'],$vitals);
+    if ($roll['conditionPenalty'] > 0) $roll['conditionPenaltyLabel'] = 'Confusione';
     if ($roll['mode'] === 'successes') {
         $roll['passed'] = pokelar_battle_effective_successes($roll) >= $roll['difficulty'];
         return $roll;

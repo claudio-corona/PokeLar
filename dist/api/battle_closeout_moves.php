@@ -36,7 +36,7 @@ function pokelar_battle_closeout_mode(array $rules,string $kind): string|int|nul
     return pokelar_battle_mechanics($rules,$kind)[0]['mode'] ?? null;
 }
 
-function pokelar_battle_closeout_usage(PDO $pdo,array $state,array $member,array $card,array $rules,array $move): void
+function pokelar_battle_closeout_usage(PDO $pdo,array $state,array $member,array $card,array $rules,array $move,?string $scope=null): void
 {
     $id=$member['pokemonId'] ?? 0;
     $round=$state['round'];
@@ -51,7 +51,7 @@ function pokelar_battle_closeout_usage(PDO $pdo,array $state,array $member,array
     foreach ($state['participants'] as $other) {
         if (empty($other['active']) || $other['team']===$member['team'] ||
             empty($state['closeout'][$other['pokemonId']]['imprison'])) continue;
-        $opponent=pokelar_battle_card($pdo,$state,$other['pokemonId']);
+        $opponent=pokelar_battle_card($pdo,$state,$other['pokemonId'],$scope);
         if (($opponent['hpCurrent'] ?? 0)>0 && array_filter($opponent['moves'],static fn(array $known): bool =>
             !empty($known['isLearned']) && ($known['moveId'] ?? $known['id'])===($move['moveId'] ?? $move['id'] ?? null))) {
             throw new DomainException('Esclusiva impedisce di usare una mossa conosciuta dall’avversario.');
@@ -173,10 +173,10 @@ function pokelar_battle_closeout_die(int $pool,?callable $roller,string $label):
         ['mode'=>'digital','pool'=>$pool,'formula'=>$label]);
 }
 
-function pokelar_battle_closeout_sacrifice(PDO $pdo,array &$state,array $source): array
+function pokelar_battle_closeout_sacrifice(PDO $pdo,array &$state,array $source,?string $scope=null): array
 {
-    $hp=pokelar_battle_card($pdo,$state,$source['pokemonId'])['hpCurrent'] ?? 0;
-    return $hp>0 ? pokelar_battle_apply_hp($pdo,$source['pokemonId'],-$hp,$state,false) : [];
+    $hp=pokelar_battle_card($pdo,$state,$source['pokemonId'],$scope)['hpCurrent'] ?? 0;
+    return $hp>0 ? pokelar_battle_apply_hp($pdo,$source['pokemonId'],-$hp,$state,false,false,false,0,null,$scope) : [];
 }
 
 function pokelar_battle_closeout_apply(PDO $pdo,array &$state,array $rules,array $source,array $target,?callable $roller): array
@@ -422,40 +422,47 @@ function pokelar_battle_closeout_dice(array $state,array $source,array $rules,ar
     return $dice;
 }
 
-function pokelar_battle_closeout_round(PDO $pdo,array &$state): array
+function pokelar_battle_closeout_round(PDO $pdo,array &$state,?string $scope=null): array
 {
+    if($scope!==null){
+        if(!$pdo->inTransaction())throw new LogicException('Scoped closeout requires context lock');
+        // Venom Drench uses the unconverted stat-move pipeline.
+        foreach($state['participants'] as $member)
+            if(isset($state['closeout'][$member['pokemonId']??0]['venomDrench']))
+                pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+    }
     $results=[];
     foreach ($state['participants'] as $member) {
         $id=$member['pokemonId'] ?? 0;
         if (!$id || !isset($state['closeout'][$id])) continue;
-        pokelar_battle_closeout_end_fury($pdo,$state,$member);
+        pokelar_battle_closeout_end_fury($pdo,$state,$member,$scope);
         $effects=&$state['closeout'][$id];
         $round=$state['round'];
         if (!empty($effects['perishAt']) && empty($member['active'])) unset($effects['perishAt']);
         if (($effects['perishAt'] ?? 0)===$round+1) {
-            $results[]=['name'=>'Ultimocanto','key'=>$member['key'],'applied'=>pokelar_battle_closeout_sacrifice($pdo,$state,$member)];
+            $results[]=['name'=>'Ultimocanto','key'=>$member['key'],'applied'=>pokelar_battle_closeout_sacrifice($pdo,$state,$member,$scope)];
             unset($effects['perishAt']);
         }
         if (isset($effects['venomDrench'])) {
-            $card=pokelar_battle_card($pdo,$state,$id);
+            $card=pokelar_battle_card($pdo,$state,$id,$scope);
             if ($card) pokelar_battle_closeout_venom($pdo,$state,$member,$card);
             unset($effects['venomDrench']);
         }
         if (!empty($effects['grudgeDifficulty']) && !empty($member['active'])) {
-            $card=pokelar_battle_card($pdo,$state,$id);
+            $card=pokelar_battle_card($pdo,$state,$id,$scope);
             if (($card['hpCurrent'] ?? 0)>0) {
                 $roll=pokelar_battle_roll(['mode'=>'digital','pool'=>max(0,(int)($card['loyalty'] ?? 0)),
                     'difficulty'=>$effects['grudgeDifficulty'],'formula'=>'Rancore · Lealtà']);
                 $result=['name'=>'Rancore','key'=>$member['key'],'roll'=>$roll];
                 if (!$roll['passed']) {
-                    $result['applied']=pokelar_battle_closeout_sacrifice($pdo,$state,$member);
+                    $result['applied']=pokelar_battle_closeout_sacrifice($pdo,$state,$member,$scope);
                     unset($effects['grudgeDifficulty']);
                 } else $effects['grudgeDifficulty']++;
                 $results[]=$result;
             }
         }
         if (isset($effects['lifeDew']) && $effects['lifeDew']>=$round && !empty($member['active'])) {
-            $results[]=['name'=>'Goccia Vitale','key'=>$member['key'],'applied'=>pokelar_battle_field_heal($pdo,$state,$member,1)];
+            $results[]=['name'=>'Goccia Vitale','key'=>$member['key'],'applied'=>pokelar_battle_field_heal($pdo,$state,$member,1,$scope)];
         }
         if (($effects['lifeDew'] ?? 0)<=$round) unset($effects['lifeDew']);
         unset($effects);
@@ -494,21 +501,30 @@ function pokelar_battle_closeout_venom(PDO $pdo,array &$state,array $member,arra
     }
 }
 
-function pokelar_battle_closeout_end_fury(PDO $pdo,array &$state,array $member): void
+function pokelar_battle_closeout_end_fury(PDO $pdo,array &$state,array $member,?string $scope=null): void
 {
     $id = $member['pokemonId'] ?? 0;
     $fury = $state['closeout'][$id]['fury'] ?? null;
+    if($scope!==null&&($fury||!empty($state['closeout'][$id]['furyAttempts']))){
+        if(($state['participants'][$member['key']]??null)!==$member||empty($member['active']))
+            pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
+        pokelar_battle_scoped_condition_card($pdo,$state,$member['key'],$scope);
+    }
     unset($state['closeout'][$id]['fury'],$state['closeout'][$id]['furyAttempts'],$state['closeout'][$id]['furyAttemptMove']);
     if (!$fury) return;
     $state['closeout'][$id]['furyEnded'][$fury] = $state['round'];
-    $card = pokelar_battle_card($pdo,$state,$id);
+    $card = pokelar_battle_card($pdo,$state,$id,$scope);
     if (($card['hpCurrent'] ?? 0)>0 && !pokelar_battle_new_condition_blocked($state,$card,'confusion')) {
-        pokelar_battle_edit_condition($pdo,$state,$member,['condition'=>'confusion'],'Furia',$member['key']);
+        pokelar_battle_edit_condition($pdo,$state,$member,['condition'=>'confusion'],'Furia',$member['key'],false,$scope);
     }
 }
 
-function pokelar_battle_closeout_fury_use(PDO $pdo,array &$state,array $member,array $rules,bool $clash,bool $accuracyPassed): void
+function pokelar_battle_closeout_fury_use(PDO $pdo,array &$state,array $member,array $rules,bool $clash,bool $accuracyPassed,?string $scope=null): void
 {
+    if($scope!==null){
+        if(($state['participants'][$member['key']]??null)!==$member||empty($member['active']))pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
+        pokelar_battle_scoped_condition_card($pdo,$state,$member['key'],$scope);
+    }
     $chain = &$state['closeout'][$member['pokemonId']];
     $slug = $rules['slug'];
     if ($clash && ($chain['fury'] ?? null)!==$slug) return;
@@ -516,10 +532,10 @@ function pokelar_battle_closeout_fury_use(PDO $pdo,array &$state,array $member,a
     $chain['furyAttemptMove'] = $slug;
     if (!$clash && $accuracyPassed) $chain['fury'] = $slug;
     $chain['furyAttempts'] = ($chain['furyAttempts'] ?? 0)+1;
-    if ($chain['furyAttempts']>=3) pokelar_battle_closeout_end_fury($pdo,$state,$member);
+    if ($chain['furyAttempts']>=3) pokelar_battle_closeout_end_fury($pdo,$state,$member,$scope);
 }
 
-function pokelar_battle_closeout_start_round(PDO $pdo,array &$state): array
+function pokelar_battle_closeout_start_round(PDO $pdo,array &$state,?string $scope=null): array
 {
     $results=[];
     foreach ($state['closeoutDelayed'] ?? [] as $key=>$effect) {
@@ -530,12 +546,12 @@ function pokelar_battle_closeout_start_round(PDO $pdo,array &$state): array
             $choices=array_filter($state['participants'],static fn(array $other): bool =>
                 !empty($other['active']) && !empty($other['pokemonId']) && $other['team']===$effect['team']);
             $choices=array_filter($choices,static fn(array $other): bool =>
-                (pokelar_battle_vitals($pdo,$other,false,$state)['hpCurrent'] ?? 0)>0);
+                (pokelar_battle_vitals($pdo,$other,false,$state,$scope)['hpCurrent'] ?? 0)>0);
             $member=reset($choices) ?: [];
         }
         if (!$member || !$effect['damage']) continue;
         $results[]=['name'=>$effect['name'],'key'=>$member['key'],'applied'=>pokelar_battle_apply_hp($pdo,
-            $member['pokemonId'],-$effect['damage'],$state,false,$effect['lethal'])];
+            $member['pokemonId'],-$effect['damage'],$state,false,$effect['lethal'],false,0,null,$scope)];
     }
     return $results;
 }
@@ -620,13 +636,13 @@ function pokelar_battle_closeout_enforce_encore(array $state,array $member,strin
     return true;
 }
 
-function pokelar_battle_closeout_sleep_options(PDO $pdo,array $state,array $member,array $card,array $rules): array
+function pokelar_battle_closeout_sleep_options(PDO $pdo,array $state,array $member,array $card,array $rules,?string $scope=null): array
 {
     $moves=array_values(array_filter($card['moves'] ?? [],static fn(array $move): bool =>
         !empty($move['isLearned']) && (int)($move['moveId'] ?? $move['id'])!==(int)$rules['id']));
     $enemies=array_filter($state['participants'],static fn(array $target): bool =>
         !empty($target['active']) && !empty($target['pokemonId']) && $target['team']!==$member['team']);
-    $enemies=array_filter($enemies,static fn(array $target): bool => (pokelar_battle_vitals($pdo,$target,false,$state)['hpCurrent'] ?? 0)>0);
+    $enemies=array_filter($enemies,static fn(array $target): bool => (pokelar_battle_vitals($pdo,$target,false,$state,$scope)['hpCurrent'] ?? 0)>0);
     if (!$moves || !$enemies) throw new DomainException('Sonnolalia richiede una mossa conosciuta e un nemico disponibile.');
     $move=$moves[array_rand($moves)];
     return ['move'=>$move['name'],'target'=>$enemies[array_rand($enemies)]['name']];

@@ -62,13 +62,13 @@ function pokelar_item_held_profile(?string $json): ?array
 }
 
 // Called only with a server-built card after held/ability/form overrides.
-function pokelar_item_held_effects(PDO $pdo,array $pokemon): array
+function pokelar_item_held_effects(PDO $pdo,array $pokemon,?string $scope=null): array
 {
     static $warnedStages=[];
     if (empty($pokemon['heldItemId']) || !pokelar_col_exists($pdo,'items','effect_definitions_json') ||
-        !pokelar_battle_held_effects_allowed($pdo,$pokemon)) return [];
-    $q=$pdo->prepare('SELECT effect_definitions_json FROM items WHERE id=?');
-    $q->execute([$pokemon['heldItemId']]);
+        !pokelar_battle_held_effects_allowed($pdo,$pokemon,$scope)) return [];
+    $q=$pdo->prepare('SELECT effect_definitions_json FROM items i WHERE id=?'.($scope!==null?' AND '.pokelar_item_scope_sql('i','?'):''));
+    $q->execute([$pokemon['heldItemId'],...($scope!==null?[$scope]:[])]);
     $json=$q->fetchColumn();
     $profile=pokelar_item_held_profile($json===false ? null : $json);
     if (!$profile) return [];
@@ -117,9 +117,9 @@ function pokelar_item_held_bonus(array $pokemon,string $kind,array $move=[],arra
     return $bonus;
 }
 
-function pokelar_item_held_card(PDO $pdo,array $pokemon,array $state=[]): array
+function pokelar_item_held_card(PDO $pdo,array $pokemon,array $state=[],?string $scope=null): array
 {
-    $pokemon['_heldEffects']=pokelar_item_held_effects($pdo,$pokemon);
+    $pokemon['_heldEffects']=pokelar_item_held_effects($pdo,$pokemon,$scope);
     $pokemon['_heldChargeMoves']=[];
     if (pokelar_item_held_bonus($pokemon,'skipCharge')) {
         foreach ($pokemon['moves'] ?? [] as $m) {
@@ -144,20 +144,20 @@ function pokelar_item_held_card(PDO $pdo,array $pokemon,array $state=[]): array
     return $pokemon;
 }
 
-function pokelar_item_held_damage_dice(PDO $pdo,array $pokemon,array $move,array $rules=[]): int
+function pokelar_item_held_damage_dice(PDO $pdo,array $pokemon,array $move,array $rules=[],?string $scope=null): int
 {
     if (pokelar_battle_is_support($move) || pokelar_battle_fixed_damage($rules)!==null) return 0;
-    $pokemon['_heldEffects'] ??= pokelar_item_held_effects($pdo,$pokemon);
+    $pokemon['_heldEffects'] ??= pokelar_item_held_effects($pdo,$pokemon,$scope);
     return pokelar_item_held_bonus($pokemon,'damageDice',$move,$rules);
 }
 
-function pokelar_item_held_target_penalties(PDO $pdo,array $state,array $targets,array $attacker): array
+function pokelar_item_held_target_penalties(PDO $pdo,array $state,array $targets,array $attacker,?string $scope=null): array
 {
     if (pokelar_battle_has_ability($attacker,'keen-eye','sguardofermo')) return [];
     $penalties=[];
     foreach ($targets as $key) {
         $id=$state['participants'][$key]['pokemonId'] ?? null;
-        $card=$id ? pokelar_battle_card($pdo,$state,$id) : null;
+        $card=$id ? pokelar_battle_card($pdo,$state,$id,$scope) : null;
         $bonus=pokelar_item_held_bonus($card ?? [],'incomingLowAccuracy');
         if ($bonus) $penalties[$key]=$bonus;
     }

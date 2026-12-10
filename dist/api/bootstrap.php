@@ -264,12 +264,13 @@ function pokelar_log_operation(
     string $entityType,
     ?string $entityId = null,
     ?array $details = null,
-    bool $required = false
+    bool $required = false,
+    ?string $scope = null
 ): void {
     try {
         $st = $pdo->prepare(
-            'INSERT INTO operation_logs (actor_user_id, actor_email, actor_role, action, entity_type, entity_id, details_json)
-             VALUES (?, ?, ?, ?, ?, ?, ?)'
+            'INSERT INTO operation_logs (actor_user_id, actor_email, actor_role, action, entity_type, entity_id, details_json'.
+            ($scope!==null?',campaign_id':'').') VALUES (?, ?, ?, ?, ?, ?, ?'.($scope!==null?',?':'').')'
         );
         $st->execute([
             $actor['id'] ?? null,
@@ -279,9 +280,10 @@ function pokelar_log_operation(
             substr($entityType, 0, 64),
             $entityId !== null ? substr($entityId, 0, 64) : null,
             $details !== null ? json_encode($details, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null,
+            ...($scope!==null?[$scope]:[]),
         ]);
     } catch (Throwable $error) {
-        if ($required) throw $error;
+        if ($required||$scope!==null) throw $error;
     }
 }
 

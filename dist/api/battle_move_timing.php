@@ -70,9 +70,17 @@ function pokelar_battle_charge_actions(array $rules,array $state): int
     return $charge['chargeActions'];
 }
 
-function pokelar_battle_target_access(array $state,array $source,array $target,array $rules = []): bool
+// Q2: manual global exclusion is independent of charge and per-attacker
+// exclusions. A grant is limited to the exact target of one Master attack.
+function pokelar_battle_manual_range_access(array $source,array $target,?string $grant=null):void{
+    if($source['key']===$target['key'])return;
+    if(in_array($target['key'],$source['outOfRange']??[],true)||
+        (!empty($target['manualOutOfRange'])&&$grant!==$target['key']))
+        throw new DomainException('Bersaglio fuori portata.');
+}
+function pokelar_battle_target_access(array $state,array $source,array $target,array $rules = [],?string $grant=null): bool
 {
-    if (in_array($target['key'],$source['outOfRange'] ?? [],true)) throw new DomainException('Bersaglio fuori portata.');
+    pokelar_battle_manual_range_access($source,$target,$grant);
     return pokelar_battle_charge_access($state,$target,$rules);
 }
 
@@ -135,19 +143,19 @@ function pokelar_battle_charge_on_hit(PDO $pdo,array &$state,array $attacker,arr
     return [];
 }
 
-function pokelar_battle_timing_cleanup(PDO $pdo,array &$state): void
+function pokelar_battle_timing_cleanup(PDO $pdo,array &$state,?string $scope=null): void
 {
-    pokelar_battle_field_cleanup($pdo,$state);
+    pokelar_battle_field_cleanup($pdo,$state,$scope);
     if (!empty($state['sceneEnded'])) unset($state['batonLocks'],$state['pursuitMarks'],$state['pursuitEvents'],$state['itemEmbargo'],$state['itemHistory'],$state['recycleUses'],$state['teaActions']);
     foreach ($state['batonLocks'] ?? [] as $donor=>$receiver) {
-        if ((pokelar_battle_card($pdo,$state,$receiver)['hpCurrent'] ?? 0)<=0) unset($state['batonLocks'][$donor]);
+        if ((pokelar_battle_card($pdo,$state,$receiver,$scope)['hpCurrent'] ?? 0)<=0) unset($state['batonLocks'][$donor]);
     }
     $ended=!empty($state['sceneEnded']);$inactive=[];
     if($ended) unset($state['rechargeDebts'],$state['moveTypeChanges'],$state['moveSoundLocks'],
         $state['catalogMoveRounds'],$state['catalogDelayedConditions'],$state['firstPokemonRound']);
     foreach($state['participants'] as $key=>$participant) {
-        $card=!empty($participant['pokemonId']) ? pokelar_battle_card($pdo,$state,$participant['pokemonId']) : null;
-        if($ended || empty($participant['active']) || (empty($participant['pokemonId']) ? (pokelar_battle_vitals($pdo,$participant,false,$state)['hpCurrent'] ?? 0) : ($card['hpCurrent'] ?? 0))<=0) {
+        $card=!empty($participant['pokemonId']) ? pokelar_battle_card($pdo,$state,$participant['pokemonId'],$scope) : null;
+        if($ended || empty($participant['active']) || (empty($participant['pokemonId']) ? (pokelar_battle_vitals($pdo,$participant,false,$state,$scope)['hpCurrent'] ?? 0) : ($card['hpCurrent'] ?? 0))<=0) {
             $inactive[$key]=true;
             unset($state['combatEffects'][$key]['charge'],$state['combatEffects'][$key]['ongoingDamage'],$state['catalogDelayedConditions'][$key]);
         }
@@ -159,7 +167,7 @@ function pokelar_battle_timing_cleanup(PDO $pdo,array &$state): void
     }
     foreach($state['effects'] ?? [] as $id=>$effect) if(!empty($effect['timingBlock']) &&
         ($ended || ($effect['untilRound'] ?? PHP_INT_MAX)<$state['round'] || isset($inactive[$effect['linkedTarget']]) || isset($inactive[$effect['protectedKey']]))) unset($state['effects'][$id]);
-    pokelar_battle_v6_cleanup($pdo,$state);
+    pokelar_battle_v6_cleanup($pdo,$state,$scope);
 }
 
 function pokelar_battle_recharge_due(array $state,array $participant): int
@@ -189,14 +197,14 @@ function pokelar_battle_recharge_hit(array &$state,array &$pending,array $rules,
         'amount'=>$cost['amount'],'untilRound'=>$state['round']+$cost['durationRounds']-1,'origin'=>$rules['name_it']];
 }
 
-function pokelar_battle_action_will_cost(PDO $pdo,array &$state,array $participant,string $kind): void
+function pokelar_battle_action_will_cost(PDO $pdo,array &$state,array $participant,string $kind,?string $scope=null): void
 {
     $cost=$state['combatEffects'][$participant['key']]['actionWillCost'] ?? null;
     if(!$cost || $cost['untilRound']<$state['round'] || in_array($kind,['noDefense','pass'],true) || empty($participant['pokemonId'])) return;
-    $vitals=pokelar_battle_vitals($pdo,$participant,true,$state);
+    $vitals=pokelar_battle_vitals($pdo,$participant,true,$state,$scope);
     if(!$vitals || $vitals['willCurrent']<$cost['amount']) throw new DomainException('Volontà insufficiente per il costo di Fragortempo.');
     $will=$vitals['willCurrent']-$cost['amount'];
-    pokelar_battle_write_vitals($pdo,$state,$participant,null,$will);
+    pokelar_battle_write_vitals($pdo,$state,$participant,null,$will,$scope);
     $state['will'][$participant['key']]['spentLast']=$will===0;
 }
 

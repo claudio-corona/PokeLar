@@ -59,10 +59,10 @@ function pokelar_battle_add_battle_type(array $state, array $pokemon): array
     return $pokemon;
 }
 
-function pokelar_battle_extension_card(PDO $pdo, array $state, array $member): ?array
+function pokelar_battle_extension_card(PDO $pdo, array $state, array $member,?string $scope=null): ?array
 {
     if (empty($member['pokemonId'])) return null;
-    $card = pokelar_battle_card($pdo,$state,$member['pokemonId']);
+    $card = pokelar_battle_card($pdo,$state,$member['pokemonId'],$scope);
     return $card ? pokelar_battle_combat_type($state,$member['key'],$card) : null;
 }
 
@@ -84,7 +84,7 @@ function pokelar_battle_extension_profile_target(array $rules, array $card): boo
     return !$types || (bool)array_intersect($types,pokelar_battle_type_list((string)($card['types'] ?? '')));
 }
 
-function pokelar_battle_extension_targets(PDO $pdo, array $state, array $source, array $rules, array $targets): array
+function pokelar_battle_extension_targets(PDO $pdo, array $state, array $source, array $rules, array $targets,?string $scope=null): array
 {
     $recipientRule = pokelar_battle_mechanics($rules,'recipientTypes')[0] ?? [];
     if (!empty($recipientRule['includeUser'])) $targets=array_values(array_unique([$source['key'],...$targets]));
@@ -92,7 +92,7 @@ function pokelar_battle_extension_targets(PDO $pdo, array $state, array $source,
         $targets = [];
         foreach ($state['participants'] as $member) {
             if (empty($member['active'])) continue;
-            $card = pokelar_battle_extension_card($pdo,$state,$member);
+            $card = pokelar_battle_extension_card($pdo,$state,$member,$scope);
             if (($card['hpCurrent'] ?? 0)<=0 || !pokelar_battle_extension_profile_target($rules,$card)) continue;
             try {
                 pokelar_battle_charge_access($state,$member,$rules);

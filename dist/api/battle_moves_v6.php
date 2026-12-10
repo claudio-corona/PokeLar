@@ -12,6 +12,37 @@ const POKELAR_V6_ENVIRONMENTS = [
     'electric'=>['electric','Paralisi'],'grass'=>['grass','Sonno'],'fairy'=>['fairy','attraction'],'psychic'=>['psychic','Confusione'],
 ];
 
+// Natural context and actual terrain are different sources. Old terrain
+// checkboxes are retained for Master reconciliation, never activate a terrain.
+const POKELAR_V6_TERRAINS = ['electric','grass','fairy','psychic'];
+
+function pokelar_battle_v6_natural_ids(array $ids): array
+{
+    return array_values(array_intersect(array_diff(array_keys(POKELAR_V6_ENVIRONMENTS),POKELAR_V6_TERRAINS),array_filter($ids,'is_string')));
+}
+
+function pokelar_battle_v6_environment_view(array $state,bool $master): array
+{
+    $configured=$state['environment']['v6'] ?? [];
+    $natural=pokelar_battle_v6_natural_ids($configured);
+    $terrain=pokelar_battle_terrain_type($state);
+    if ($terrain!==null && !$master) {
+        // Do not fall back to an older public terrain behind a secret one.
+        foreach (array_reverse($state['effects'] ?? [],true) as $effect) {
+            if (($effect['kind'] ?? '')!=='Terreno') continue;
+            if (!empty($effect['secret'])) $terrain=null;
+            break;
+        }
+    }
+    $allowed=$natural;
+    if ($terrain!==null) $allowed[]=$terrain;
+    $result=['v6'=>$natural,'v6Night'=>!empty($state['environment']['v6Night']),
+        'allowedV6'=>$allowed,'activeTerrainV6'=>$terrain,'variantsV6'=>POKELAR_V6_ENVIRONMENTS];
+    if ($master) $result['legacyTerrainV6']=array_values(array_unique(array_merge(
+        $state['environment']['legacyTerrainV6'] ?? [],array_intersect($configured,POKELAR_V6_TERRAINS))));
+    return $result;
+}
+
 const POKELAR_V6_AILMENTS = ['burn','majorBurn','severeBurn','freeze','paralysis','poison','toxic','sleep'];
 
 function pokelar_battle_v6_move(array $rules): string
@@ -33,7 +64,7 @@ function pokelar_battle_v6_evolution(PDO $pdo, array $card, mixed $decision): vo
     if ($final) throw new DomainException('Questa mossa richiede un Pokémon che possa ancora evolversi.');
 }
 
-function pokelar_battle_v6_prepare(PDO $pdo, array $state, array $source, array $card, array $move, array $rules, array $targets, array $body, bool $master, bool $release): array
+function pokelar_battle_v6_prepare(PDO $pdo, array $state, array $source, array $card, array $move, array $rules, array $targets, array $body, bool $master, bool $release,?string $scope=null): array
 {
     $slug=pokelar_battle_v6_move($rules);
     if ($slug==='') return $move;
@@ -43,15 +74,14 @@ function pokelar_battle_v6_prepare(PDO $pdo, array $state, array $source, array 
     }
     if (in_array($slug,['secret-power','nature-s-power'],true)) {
         $environment=$body['environment'] ?? null;
-        $allowed=$state['environment']['v6'] ?? [];
-        if ($terrain=pokelar_battle_terrain_type($state)) $allowed[]=$terrain;
+        $allowed=pokelar_battle_v6_environment_view($state,$master)['allowedV6'];
         if (!is_string($environment) || !isset(POKELAR_V6_ENVIRONMENTS[$environment]) ||
             (!in_array($environment,$allowed,true) && !$master)) throw new DomainException('Scegli un ambiente o terreno disponibile confermato dal Master.');
         $move['v6Environment']=$environment;
     }
     if ($slug==='sky-drop' && !$release) {
         $target=$state['participants'][$targets[0] ?? ''] ?? [];
-        $recipient=empty($target['pokemonId']) ? [] : (pokelar_battle_card($pdo,$state,$target['pokemonId']) ?? []);
+        $recipient=empty($target['pokemonId']) ? [] : (pokelar_battle_card($pdo,$state,$target['pokemonId'],$scope) ?? []);
         $recipient=$recipient ? pokelar_battle_combat_type($state,$target['key'],$recipient) : [];
         if (!$recipient || pokelar_battle_has_type($recipient,'flying')) throw new DomainException('Cadutalibera richiede un bersaglio non Volante.');
         $str=$card['stats']['str'] ?? null;
@@ -64,18 +94,18 @@ function pokelar_battle_v6_prepare(PDO $pdo, array $state, array $source, array 
             throw new DomainException('Il Master deve confermare la capacità di trasporto.');
         }
     }
-    if ($slug==='shadow-force' && (!pokelar_table_exists($pdo,'battle_shadow_wounds') || pokelar_battle_campaign_hour($pdo)===null)) {
+    if ($slug==='shadow-force' && (!pokelar_table_exists($pdo,'battle_shadow_wounds') || pokelar_battle_campaign_hour($pdo,$scope)===null)) {
         throw new DomainException('Oscurotuffo richiede tempo di campagna inizializzato e archivio delle ferite.');
     }
     return $move;
 }
 
-function pokelar_battle_v6_heal(PDO $pdo, array &$state, array $member, int $amount, bool $complete=false, bool $revive=false): array
+function pokelar_battle_v6_heal(PDO $pdo, array &$state, array $member, int $amount, bool $complete=false, bool $revive=false,?string $scope=null): array
 {
-    if (!$complete && !$revive) return pokelar_battle_field_heal($pdo,$state,$member,$amount);
-    $card=pokelar_battle_card($pdo,$state,$member['pokemonId']);
+    if (!$complete && !$revive) return pokelar_battle_field_heal($pdo,$state,$member,$amount,$scope);
+    $card=pokelar_battle_card($pdo,$state,$member['pokemonId'],$scope);
     if (!$card || (!$revive && $card['hpCurrent']<=0)) return [];
-    $applied=pokelar_battle_apply_hp($pdo,$member['pokemonId'],min($amount,pokelar_battle_hp_room($pdo,$state,$member,$card)),$state);
+    $applied=pokelar_battle_apply_hp($pdo,$member['pokemonId'],min($amount,pokelar_battle_hp_room($pdo,$state,$member,$card,$scope)),$state,true,false,false,0,null,$scope);
     if ($applied['delta']>0) $state['healing'][$member['key']]=max(3,$state['healing'][$member['key']] ?? 0);
     return $applied;
 }
@@ -253,7 +283,7 @@ function pokelar_battle_v6_secret_power(PDO $pdo,array &$state,array $pending,ar
     }
 }
 
-function pokelar_battle_v6_round(PDO $pdo,array &$state,?callable $roller=null): array
+function pokelar_battle_v6_round(PDO $pdo,array &$state,?callable $roller=null,?string $scope=null): array
 {
     $journal=[];
     foreach ($state['participants'] as $key=>$member) {
@@ -263,7 +293,7 @@ function pokelar_battle_v6_round(PDO $pdo,array &$state,?callable $roller=null):
             $state['combatEffects'][$key]['v6RegenerationTick']=$state['round'];
             foreach ($state['combatEffects'][$key]['v6Regeneration'] as $slug=>$active) {
                 $journal[]=['key'=>$key,'name'=>$slug==='ingrain' ? 'Radicamento' : 'Acquanello',
-                    'healing'=>pokelar_battle_v6_heal($pdo,$state,$member,1)];
+                    'healing'=>pokelar_battle_v6_heal($pdo,$state,$member,1,false,false,$scope)];
             }
         }
     }
@@ -273,23 +303,23 @@ function pokelar_battle_v6_round(PDO $pdo,array &$state,?callable $roller=null):
         $state['effects'][$id]['lastTickRound']=$state['round'];
         $member=$state['participants'][$record['protectedKey']] ?? [];
         if (empty($member['active'])) continue;
-        $card=pokelar_battle_card($pdo,$state,$member['pokemonId']) ?? [];
+        $card=pokelar_battle_card($pdo,$state,$member['pokemonId'],$scope) ?? [];
         if (($card['hpCurrent'] ?? 0)<=0 || pokelar_battle_has_ability($card,'magic-guard','magicscudo')) continue;
         $immunity=null;
         $effect=$tick['type']==='' ? 0 : pokelar_battle_attack_effect(['type'=>$tick['type'],'category'=>'Speciale'],$card,[],$immunity);
         if ($effect===null) continue;
         $roll=$roller ? $roller($tick['dice']) : pokelar_battle_roll(['mode'=>'digital','pool'=>$tick['dice'],'formula'=>$record['name']]);
         $successes=is_array($roll) ? ($roll['successes'] ?? count(array_filter($roll,static fn($face)=>$face>=4))) : $roll;
-        $impact=pokelar_battle_apply_hp($pdo,$member['pokemonId'],-max(0,$successes+$effect),$state);
+        $impact=pokelar_battle_apply_hp($pdo,$member['pokemonId'],-max(0,$successes+$effect),$state,true,false,false,0,null,$scope);
         $result=['name'=>$record['name'],'key'=>$member['key'],'roll'=>$roll,'applied'=>$impact];
         $source=$state['participants'][$tick['source']] ?? [];
-        if ($tick['drain'] && !empty($source['active'])) $result['healing']=pokelar_battle_v6_heal($pdo,$state,$source,max(0,-$impact['delta']));
+        if ($tick['drain'] && !empty($source['active'])) $result['healing']=pokelar_battle_v6_heal($pdo,$state,$source,max(0,-$impact['delta']),false,false,$scope);
         $journal[]=$result;
     }
     return $journal;
 }
 
-function pokelar_battle_v6_wishes(PDO $pdo,array &$state): array
+function pokelar_battle_v6_wishes(PDO $pdo,array &$state,?string $scope=null): array
 {
     $journal=[];
     foreach ($state['v6Wishes'] ?? [] as $id=>$wish) {
@@ -297,7 +327,7 @@ function pokelar_battle_v6_wishes(PDO $pdo,array &$state): array
         unset($state['v6Wishes'][$id]);
         $target=$state['participants'][$wish['target']] ?? [];
         if (!empty($target['active'])) $journal[]=['name'=>'Desiderio','key'=>$target['key'],
-            'healing'=>pokelar_battle_v6_heal($pdo,$state,$target,3)];
+            'healing'=>pokelar_battle_v6_heal($pdo,$state,$target,3,false,false,$scope)];
     }
     return $journal;
 }
@@ -307,7 +337,7 @@ function pokelar_battle_v6_inherit_wish(array &$state,string $from,string $to): 
     foreach ($state['v6Wishes'] ?? [] as $id=>$wish) if ($wish['slot'] && $wish['target']===$from) $state['v6Wishes'][$id]['target']=$to;
 }
 
-function pokelar_battle_v6_cleanup(PDO $pdo,array &$state): void
+function pokelar_battle_v6_cleanup(PDO $pdo,array &$state,?string $scope=null): void
 {
     $ended=!empty($state['sceneEnded']);
     if ($ended) unset($state['v6Wishes'],$state['v6Actions']);
@@ -316,13 +346,13 @@ function pokelar_battle_v6_cleanup(PDO $pdo,array &$state): void
             $state['combatEffects'][$key]['stockpile'],$state['combatEffects'][$key]['healBlockedUntil']);
         if (empty($member['pokemonId'])) continue;
         if ($ended || ($state['combatEffects'][$key]['v6Regeneration'] ?? null)!==null &&
-            (pokelar_battle_card($pdo,$state,$member['pokemonId'])['hpCurrent'] ?? 0)<=0) {
+            (pokelar_battle_card($pdo,$state,$member['pokemonId'],$scope)['hpCurrent'] ?? 0)<=0) {
             unset($state['combatEffects'][$key]['v6Regeneration'],$state['combatEffects'][$key]['v6RegenerationTick'],$state['effects']['ingrain:'.$key]);
         }
         $charge=$state['combatEffects'][$key]['charge'] ?? [];
         if (($charge['slug'] ?? '')==='sky-drop') {
             $target=$state['participants'][$charge['targets'][0] ?? ''] ?? [];
-            if (empty($target['active']) || (pokelar_battle_card($pdo,$state,$target['pokemonId'])['hpCurrent'] ?? 0)<=0) unset($state['combatEffects'][$key]['charge']);
+            if (empty($target['active']) || (pokelar_battle_card($pdo,$state,$target['pokemonId'],$scope)['hpCurrent'] ?? 0)<=0) unset($state['combatEffects'][$key]['charge']);
         }
     }
     if ($ended) foreach ($state['effects'] as $id=>$effect) if (!empty($effect['v6Temporary'])) unset($state['effects'][$id]);

@@ -93,7 +93,7 @@ function pokelar_run_additive_migrations(PDO $pdo): array
     pokelar_add_col_if_missing($pdo, 'trainer_pokemon', 'form_name', 'VARCHAR(120) NULL AFTER `species_name`', $applied);
     pokelar_add_col_if_missing($pdo, 'trainer_pokemon', 'gender', 'VARCHAR(32) NULL AFTER `dex_number`', $applied);
     pokelar_add_col_if_missing($pdo, 'trainer_pokemon', 'pokeball_item_id', 'BIGINT UNSIGNED NULL', $applied);
-    pokelar_add_col_if_missing($pdo, 'trainer_pokemon', 'held_item_id', 'BIGINT UNSIGNED NULL AFTER `happiness_percent`', $applied);
+    pokelar_add_col_if_missing($pdo, 'trainer_pokemon', 'held_item_id', 'BIGINT UNSIGNED NULL AFTER `hunger_percent`', $applied);
     pokelar_add_col_if_missing($pdo, 'trainer_pokemon', 'held_item_name', 'VARCHAR(150) NULL AFTER `held_item_id`', $applied);
     pokelar_add_col_if_missing($pdo, 'trainer_pokemon', 'held_inventory_id', 'BIGINT UNSIGNED NULL AFTER `held_item_name`', $applied);
     pokelar_add_col_if_missing($pdo, 'trainer_pokemon', 'attr_limits_json', 'LONGTEXT NULL AFTER `stats_json`', $applied);
@@ -384,7 +384,8 @@ function pokelar_ensure_schema_upgraded(PDO $pdo): void
             !pokelar_col_exists($pdo, 'archive_folders', 'visibility') || !pokelar_table_exists($pdo, 'archive_folder_assignments')) {
             pokelar_run_additive_migrations($pdo);
         }
-    } catch (Throwable) {
-        // Non bloccare il bootstrap se le informazioni schema hanno permessi limitati
+    } catch (Throwable $error) {
+        // Preserve legacy bootstrap behavior until the feature readiness gate is validated.
+        error_log('Pokelar schema upgrade check failed: ' . get_class($error));
     }
 }

@@ -28,14 +28,15 @@ function pokelar_battle_switcher_wild_end(PDO $pdo,array $state,array $member,ar
     return (pokelar_battle_card($pdo,$state,$member['pokemonId'])['hpCurrent'] ?? 0)>0;
 }
 
-function pokelar_battle_pursuit_event(PDO $pdo,array &$state,array $member,string $event): ?array
+function pokelar_battle_pursuit_event(PDO $pdo,array &$state,array $member,string $event,?string $scope=null): ?array
 {
     $pokemonId = $member['pokemonId'] ?? null;
     if (!$pokemonId || empty($state['pursuitMarks'][$pokemonId]) || isset($state['pursuitEvents'][$event][$pokemonId])) return null;
-    $card = pokelar_battle_card($pdo,$state,$pokemonId) ?? [];
+    $card = $scope!==null?pokelar_battle_scoped_condition_card($pdo,$state,$member['key'],$scope):(pokelar_battle_card($pdo,$state,$pokemonId) ?? []);
     if (($card['hpCurrent'] ?? 0)<=0) return null;
+    $result=pokelar_battle_apply_hp($pdo,$pokemonId,-2,$state,true,false,false,0,null,$scope);
     $state['pursuitEvents'][$event][$pokemonId] = true;
-    return pokelar_battle_apply_hp($pdo,$pokemonId,-2,$state);
+    return $result;
 }
 
 function pokelar_battle_switcher_hit(PDO $pdo,array &$state,array $pending,array $rules,array $source,array $victim,array $body,array &$entry,bool $breaker): void
@@ -74,6 +75,7 @@ function pokelar_battle_switcher_hit(PDO $pdo,array &$state,array $pending,array
     $options = pokelar_battle_switcher_options($pdo,$state,$member,$forced,$breaker);
     if ($choice==='end-wild' && !$options && pokelar_battle_switcher_wild_end($pdo,$state,$member,$rule) && !$state['pending']) {
         $entry['details']['switcherEnd'] = true;
+        $entry['details']['locationExits'][]=['key'=>$key,'outcome'=>'fled'];
         return;
     }
     if (!is_string($choice) || $choice==='' || !array_key_exists($choice,$options)) {
@@ -133,6 +135,12 @@ function pokelar_battle_switcher_hit(PDO $pdo,array &$state,array $pending,array
     }
     if ($cost) pokelar_battle_create_substitute($pdo,$state,$member,$state['participants'][$entering],$cost,$rule['decoyHp'],$exception);
     $entry['details']['switcher'] = ['out'=>$key,'in'=>$entering];
+    // An owned Pokemon has been explicitly withdrawn. Do not infer the
+    // physical exit of a wild replacement from its inactive flag.
+    if(!empty($member['trainerId'])){
+        $entry['details']['locationExits'][]=['key'=>$key,'outcome'=>'recalled'];
+        $entry['details']['locationEntries'][]=['key'=>$entering];
+    }
 }
 
 function pokelar_battle_switcher_inherit(array &$state,array $member,string $entering): void

@@ -111,21 +111,27 @@ function pokelar_item_blocks_added(array $target,array $rules): bool
     return (bool)preg_match('/(?:^|-)(spore|spora|spore|powder|polvere|polveri|pollen|polline)(?:-|$)/',pokelar_slug(($rules['slug'] ?? '').'-'.($rules['properties_text'] ?? '')));
 }
 
-function pokelar_item_held_round(PDO $pdo,array &$state): array
+function pokelar_item_held_round(PDO $pdo,array &$state,?string $scope=null): array
 {
+    if($scope!==null)foreach($state['participants'] as $member){
+        if(!empty($member['active'])&&!empty($member['pokemonId']))pokelar_battle_scoped_condition_card($pdo,$state,$member['key'],$scope,true);
+    }
     $messages=[];
     foreach ($state['participants'] as $member) {
         if (empty($member['active']) || empty($member['pokemonId'])) continue;
-        $card=pokelar_battle_card($pdo,$state,$member['pokemonId']);
+        $card=pokelar_battle_card($pdo,$state,$member['pokemonId'],$scope);
         if (!$card || $card['hpCurrent']<=0) continue;
+        // A Pokemon without a held item cannot consume a round trigger.
+        // Do not create a synthetic item receipt for an empty equipment slot.
+        if($scope!==null&&!pokelar_battle_held_item($card))continue;
         $token=pokelar_item_held_identity($card);
         if (!empty($state['heldRoundResolved'][$state['round']][$token])) continue;
         $state['heldRoundResolved'][$state['round']][$token]=true;
-        $healed=pokelar_item_leftovers($pdo,$state,$member,$card);
+        $healed=pokelar_item_leftovers($pdo,$state,$member,$card,$scope);
         if ($healed!==null) $messages[]=$healed;
         $amount=pokelar_item_held_bonus($card,'roundEndDamage');
         if ($amount && pokelar_battle_manual_damage_allowed($card,'indirect')) {
-            pokelar_battle_apply_hp($pdo,$card['dbId'],-$amount,$state);
+            pokelar_battle_apply_hp($pdo,$card['dbId'],-$amount,$state,true,false,false,0,null,$scope);
             $messages[]=$member['name'].' · '.$card['heldItemName'].' · '.$amount.' danni';
         }
     }
@@ -198,10 +204,32 @@ function pokelar_item_added_groups(array $groups,array $card,array $move): array
     return $groups;
 }
 
-function pokelar_item_restore_lowered(PDO $pdo,array &$state,array $member): bool
+function pokelar_item_restore_lowered(PDO $pdo,array &$state,array $member,?string $scope=null): bool
 {
-    $card=pokelar_battle_card($pdo,$state,$member['pokemonId']);
+    if($scope!==null){
+        if(!$pdo->inTransaction())throw new LogicException('Scoped held restoration requires context lock');
+        if(($state['participants'][$member['key']??'']??null)!==$member||
+            ($member['kind']??null)!=='pokemon'||empty($member['active']))
+            pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
+    }
+    $card=pokelar_battle_card($pdo,$state,$member['pokemonId'],$scope);
     if (!$card || !pokelar_item_held_bonus($card,'restoreLoweredTraits')) return false;
+    if($scope!==null){
+        $card=pokelar_battle_scoped_condition_card($pdo,$state,$member['key'],$scope,true);
+        if($card['hpCurrent']<=0||pokelar_battle_item_restricted($state,$member)||
+            !pokelar_battle_held_effects_allowed($pdo,$card,$scope)||
+            !pokelar_item_held_bonus($card,'restoreLoweredTraits'))return false;
+        $item=pokelar_battle_held_item($card);
+        if(!$item)pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+        $lowered=[];
+        foreach($state['statEffects'][$member['key']]??[] as $stat=>$directions)
+            if(!empty($directions['down']['amount']))$lowered[]=$stat;
+        if(!$lowered)return false;
+        // Consume the verified unit before removing the reductions.
+        pokelar_battle_consume_equipped_berry($pdo,$state,$member,$card,$item,null,true,$scope);
+        foreach($lowered as $stat)unset($state['statEffects'][$member['key']][$stat]['down']);
+        return true;
+    }
     $found=false;
     foreach ($state['statEffects'][$member['key']] ?? [] as $stat=>$directions) {
         if (!empty($directions['down']['amount'])) {unset($state['statEffects'][$member['key']][$stat]['down']);$found=true;}
@@ -210,17 +238,18 @@ function pokelar_item_restore_lowered(PDO $pdo,array &$state,array $member): boo
     return $found;
 }
 
-function pokelar_item_leftovers(PDO $pdo,array &$state,array $member,array &$card): ?string
+function pokelar_item_leftovers(PDO $pdo,array &$state,array $member,array &$card,?string $scope=null): ?string
 {
+    if($scope!==null)$card=pokelar_battle_scoped_condition_card($pdo,$state,$member['key'],$scope,true);
     $rules=array_values(array_filter($card['_heldEffects'] ?? [],static fn($e)=>$e['kind']==='roundEndHeal'));
     if (!$rules) return null;
     $e=$rules[0];$missing=max(0,$card['hpMax']-$card['hpCurrent']);
     $amount=min($e['amount'],$missing-($state['combatEffects'][$member['key']]['lethalHp'] ?? 0),max(0,3-($state['healing'][$member['key']] ?? 0)));
-    $amount=min($amount,pokelar_battle_hp_room($pdo,$state,$member,$card));
+    $amount=min($amount,pokelar_battle_hp_room($pdo,$state,$member,$card,$scope));
     if ($amount<=0 || $card['hpCurrent']<=0) return null;
     $item=pokelar_battle_held_item($card);
     if (empty($item['heldInventoryId']) || empty($item['inventoryOwner'])) return $member['name'].' · Avanzi: collega l’esemplare all’inventario; contatore manuale Master';
-    pokelar_lock_trainer_inventory($pdo,(int)$item['inventoryOwner']);
+    pokelar_lock_trainer_inventory($pdo,(int)$item['inventoryOwner'],$scope);
     $q=$pdo->prepare('SELECT * FROM trainer_inventory WHERE id=? AND trainer_id=? AND quantity>0 FOR UPDATE');
     $q->execute([$item['heldInventoryId'],$item['inventoryOwner']]);$row=$q->fetch();
     if (!$row) throw new DomainException('Esemplare di Avanzi non disponibile.');
@@ -230,10 +259,10 @@ function pokelar_item_leftovers(PDO $pdo,array &$state,array $member,array &$car
         $unit=$units ? [array_shift($units)] : null;
         $single=$row;$single['used_count']=$unit ? (int)$unit[0]['usedCount'] : 0;
         $remaining=$units ? array_sum(array_column($units,'usedCount')) : 0;
-        $pdo->prepare('UPDATE trainer_inventory SET quantity=quantity-1,units_json=?,used_count=? WHERE id=?')->execute([pokelar_json_encode_nullable($units ?: null),$remaining,$row['id']]);
-        pokelar_append_inventory($pdo,(int)$item['inventoryOwner'],$single,1,$row['section'],$unit);
+        $pdo->prepare('UPDATE trainer_inventory SET quantity=quantity-1,units_json=?,used_count=? WHERE id=?'.($scope!==null?' AND trainer_id=? AND EXISTS(SELECT 1 FROM trainers t WHERE t.id=trainer_inventory.trainer_id AND t.campaign_id=?)':''))->execute([pokelar_json_encode_nullable($units ?: null),$remaining,$row['id'],...($scope!==null?[$item['inventoryOwner'],$scope]:[])]);
+        pokelar_append_inventory($pdo,(int)$item['inventoryOwner'],$single,1,$row['section'],$unit,$scope);
         $new=(int)$pdo->lastInsertId();
-        $pdo->prepare('UPDATE trainer_pokemon SET held_inventory_id=? WHERE id=? AND held_inventory_id=?')->execute([$new,$item['originalHolder'],$row['id']]);
+        $pdo->prepare('UPDATE trainer_pokemon SET held_inventory_id=? WHERE id=? AND held_inventory_id=?'.($scope!==null?' AND campaign_id=?':''))->execute([$new,$item['originalHolder'],$row['id'],...($scope!==null?[$scope]:[])]);
         $item['heldInventoryId']=$new;
         $card['heldInventoryId']=$new;
         if (isset($state['heldOverrides'][$card['dbId']])) $state['heldOverrides'][$card['dbId']]['heldInventoryId']=$new;
@@ -244,25 +273,25 @@ function pokelar_item_leftovers(PDO $pdo,array &$state,array $member,array &$car
     $used=(int)$row['used_count'];
     if ($used>=$e['lifetimeHealedLimit']) return $member['name'].' · Avanzi esauriti, risoluzione Master';
     $amount=min($amount,$e['lifetimeHealedLimit']-$used);
-    $applied=pokelar_battle_apply_hp($pdo,$card['dbId'],$amount,$state);
+    $applied=pokelar_battle_apply_hp($pdo,$card['dbId'],$amount,$state,true,false,false,0,null,$scope);
     $actual=max(0,$applied['delta']);
     if (!$actual) return null;
     $used+=$actual;$state['healing'][$member['key']]=($state['healing'][$member['key']] ?? 0)+$actual;
     if ($units) $units[0]['usedCount']=$used;
-    $pdo->prepare('UPDATE trainer_inventory SET used_count=?,units_json=? WHERE id=?')->execute([$used,pokelar_json_encode_nullable($units ?: null),$row['id']]);
-    if ($used>=$e['lifetimeHealedLimit']) pokelar_battle_consume_equipped_berry($pdo,$state,$member,$card,$item);
+    $pdo->prepare('UPDATE trainer_inventory SET used_count=?,units_json=? WHERE id=?'.($scope!==null?' AND trainer_id=? AND EXISTS(SELECT 1 FROM trainers t WHERE t.id=trainer_inventory.trainer_id AND t.campaign_id=?)':''))->execute([$used,pokelar_json_encode_nullable($units ?: null),$row['id'],...($scope!==null?[$item['inventoryOwner'],$scope]:[])]);
+    if ($used>=$e['lifetimeHealedLimit']) pokelar_battle_consume_equipped_berry($pdo,$state,$member,$card,$item,null,true,$scope);
     return $member['name'].' · Avanzi · cura '.$actual.' · totale '.$used.'/'.$e['lifetimeHealedLimit'];
 }
 
-function pokelar_item_auto_berry(PDO $pdo,array &$state,array $member,bool $condition=false): void
+function pokelar_item_auto_berry(PDO $pdo,array &$state,array $member,bool $condition=false,?string $scope=null): void
 {
     if (pokelar_battle_item_restricted($state,$member)) return;
-    $card=pokelar_battle_card($pdo,$state,$member['pokemonId']);
-    if (!$card || $card['hpCurrent']<=0 || pokelar_battle_held_berry_blocked($pdo,$state,$member) || !pokelar_battle_held_effects_allowed($pdo,$card)) return;
+    $card=pokelar_battle_card($pdo,$state,$member['pokemonId'],$scope);
+    if (!$card || $card['hpCurrent']<=0 || pokelar_battle_held_berry_blocked($pdo,$state,$member,$scope) || !pokelar_battle_held_effects_allowed($pdo,$card,$scope)) return;
     $rule=pokelar_battle_berry_rule($card['heldItemName']);
     if (!$rule) return;
     if (!empty($rule['hp'])) {
-        if ($condition || $card['hpCurrent']>=intdiv($card['hpMax'],2) || pokelar_battle_hp_room($pdo,$state,$member,$card)<=0) return;
+        if ($condition || $card['hpCurrent']>=intdiv($card['hpMax'],2) || pokelar_battle_hp_room($pdo,$state,$member,$card,$scope)<=0) return;
         if (min(3-($state['healing'][$member['key']] ?? 0),$card['hpMax']-$card['hpCurrent']-($state['combatEffects'][$member['key']]['lethalHp'] ?? 0)+(pokelar_slug($card['heldItemName'])==='baccacedro' ? min(1,$state['combatEffects'][$member['key']]['lethalHp'] ?? 0) : 0))<=0) return;
     } else {
         if (!$condition) return;
@@ -270,7 +299,7 @@ function pokelar_item_auto_berry(PDO $pdo,array &$state,array $member,bool $cond
         if (!array_intersect($statuses,$rule['conditions'] ?? [])) return;
     }
     if (pokelar_battle_has_ability($card,'ripen','maturazione') && !isset($state['combatEffects'][$member['key']]['ripenHealing']) && !empty($rule['hp'])) return; // Existing guided Maturazione choice.
-    pokelar_battle_use_held_berry($pdo,$state,$member,$card);
+    pokelar_battle_use_held_berry($pdo,$state,$member,$card,null,$scope);
 }
 
 function pokelar_item_queue_switch(PDO $pdo,array &$state,array $holder,array $card,array $effect,?array $origin=null): ?string
@@ -289,7 +318,7 @@ function pokelar_item_queue_switch(PDO $pdo,array &$state,array $holder,array $c
     return $card['heldItemName'].' · scegli il sostituto';
 }
 
-function pokelar_item_entry_condition(PDO $pdo,array &$state,array $member,array $card): ?string
+function pokelar_item_entry_condition(PDO $pdo,array &$state,array $member,array $card,?string $scope=null): ?string
 {
     $statuses = array_map('pokelar_battle_status_key',pokelar_battle_statuses($card['statusCondition']));
     foreach ($card['_heldEffects'] ?? [] as $effect) {
@@ -297,8 +326,8 @@ function pokelar_item_entry_condition(PDO $pdo,array &$state,array $member,array
         $condition = $effect['condition'];
         $family = $condition === 'burn' ? ['burn','majorBurn','severeBurn'] : ['poison','toxic'];
         // A later entry can restore a cured condition, but must never increase its severity.
-        if (array_intersect($statuses,$family) || pokelar_battle_team_protected($pdo,$state,$member,'flower-veil','fiorvelo')) continue;
-        if (pokelar_battle_ability_condition($pdo,$state,$member,$member,$card,0,[$condition],$card['heldItemName'])) {
+        if (array_intersect($statuses,$family) || pokelar_battle_team_protected_in_scope($pdo,$state,$member,$scope,'flower-veil','fiorvelo')) continue;
+        if (pokelar_battle_ability_condition($pdo,$state,$member,$member,$card,0,[$condition],$card['heldItemName'],$scope)) {
             $state['heldV5Activations'][$member['pokemonId']]['entryCondition'] = $card['heldItemName'];
             return $card['heldItemName'].' · '.POKELAR_BATTLE_CONDITIONS[$condition][0];
         }
@@ -306,7 +335,38 @@ function pokelar_item_entry_condition(PDO $pdo,array &$state,array $member,array
     return null;
 }
 
-function pokelar_item_v5_trigger(PDO $pdo,array &$state,array $member,array $card,string $kind): ?string
+// Resolve only a server-recorded sound activation, after the entire
+// move has left the pending queue. Public scoped move resolution is
+// separately gated until its upstream effects are converted.
+function pokelar_item_finish_sound_move(PDO $pdo,array &$state,string $id,array &$entry,?string $scope=null): void
+{
+    if(isset($state['pending'][$id])||!isset($state['heldSoundMoves'][$id]))return;
+    $candidate=$state['heldSoundMoves'][$id];
+    if($scope!==null){
+        if(!$pdo->inTransaction())throw new LogicException('Scoped sound trigger requires context lock');
+        if(!is_array($candidate)||!is_string($candidate['key']??null)||
+            !is_string($candidate['identity']??null)||!isset($state['participants'][$candidate['key']]))
+            pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
+    }
+    if(($entry['decision']??null)==='cancel'){
+        unset($state['heldSoundMoves'][$id]);return;
+    }
+    $member=$state['participants'][$candidate['key']]??[];
+    $card=!empty($member['active'])&&!empty($member['pokemonId'])?pokelar_battle_card($pdo,$state,$member['pokemonId'],$scope):null;
+    if(($card['hpCurrent']??0)>0&&pokelar_item_held_identity($card)===$candidate['identity']){
+        if($scope!==null){
+            $card=pokelar_battle_scoped_condition_card($pdo,$state,$member['key'],$scope,true);
+            if(pokelar_battle_item_restricted($state,$member)||!pokelar_battle_held_effects_allowed($pdo,$card,$scope)){
+                unset($state['heldSoundMoves'][$id]);return;
+            }
+        }
+        $item=pokelar_item_v5_trigger($pdo,$state,$member,$card,'afterSoundMoveStat',$scope);
+        if($item!==null)$entry['details']['effectMessages'][]=$item.' · Speciale aumenta';
+    }
+    unset($state['heldSoundMoves'][$id]);
+}
+
+function pokelar_item_v5_trigger(PDO $pdo,array &$state,array $member,array $card,string $kind,?string $scope=null): ?string
 {
     $id = $member['pokemonId'];
     if (isset($state['heldV5Activations'][$id][$kind])) return null;
@@ -314,12 +374,13 @@ function pokelar_item_v5_trigger(PDO $pdo,array &$state,array $member,array $car
         if ($effect['kind'] !== $kind) continue;
         $item = pokelar_battle_held_item($card);
         if (!$item) return null;
+        if($scope!==null)pokelar_battle_scoped_held_card($pdo,$state,$member,$item,$scope);
         $stats = $effect['stats'] ?? (isset($effect['stat']) ? [$effect['stat']] : []);
         foreach ($stats as $stat) {
             pokelar_battle_apply_trait($state,$member,$card,$stat,$effect['amount'],$item['heldItemName'],false);
         }
         $state['heldV5Activations'][$id][$kind] = $item['heldItemName'];
-        pokelar_battle_consume_equipped_berry($pdo,$state,$member,$card,$item);
+        pokelar_battle_consume_equipped_berry($pdo,$state,$member,$card,$item,null,true,$scope);
         return $item['heldItemName'];
     }
     return null;
