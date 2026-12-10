@@ -60,6 +60,23 @@ function toKebabSlug(raw: string): string {
  * Every slug here resolves either in POKEAPI_VERIFIED_SLUGS or POKEROLE_VERIFIED_SLUGS.
  */
 export const ITEM_NAME_TO_POKEAPI_SLUG: Record<string, string> = {
+  // --- CRAFTING / FORAGING: illustrative sprites for generic materials ---
+  componentielettronici: 'up-grade',
+  componentimeccanici: 'machine-part',
+  fibrevegetali: 'bellsprout-vine',
+  ingredientealimentare: 'salad-mix',
+  ingredientegourmet: 'spice-mix',
+  legno: 'phantump-twig',
+  materialesintetico: 'stretchy-spring',
+  metallo: 'metal-alloy',
+  nucleodicatturaavanzato: 'blue-orb',
+  nucleodicatturastandard: 'red-orb',
+  nucleodicatturasuperiore: 'jade-orb',
+  pietra: 'common-stone',
+  reagentichimici: 'powder-jar',
+  resina: 'old-amber',
+  tessuto: 'grubby-hanky',
+
   // --- POKÉ BALLS ---
   pokeball: 'poke-ball',
   pokeballx: 'poke-ball',
