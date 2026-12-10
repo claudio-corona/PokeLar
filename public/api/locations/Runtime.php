@@ -182,10 +182,38 @@ final class Runtime {
         $this->exec('UPDATE location_runtime SET revision=revision+1 WHERE campaign_id=?',[$this->scope]);
         return ['ok'=>true,'revision'=>(int)$current['revision']+1];
     }
+    // Only canonical trainer avatars and public PokeAPI sprites are map artwork.
+    // Custom/private Pokemon media remains outside this projection.
+    private function avatarId(array $trainer):?int{
+        $url=$trainer['image_url']??null;
+        if(!is_string($url)||!preg_match('~^/api/media/asset/([1-9][0-9]*)$~D',$url,$m))return null;
+        $id=filter_var($m[1],FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+        return $id===false?null:$id;
+    }
+    private function pokemonAvatar(array $p):?string{
+        $species=empty($p['species_id'])?null:$this->one('SELECT * FROM pokemon_species WHERE id=?',[(int)$p['species_id']]);
+        foreach([$p['sprite_url']??null,$species['sprite_url']??null] as $url)
+            if(is_string($url)&&preg_match('~^https://raw\\.githubusercontent\\.com/PokeAPI/sprites/master/sprites/pokemon/(?:other/(?:official-artwork|home)/)?(?:shiny/)?[1-9][0-9]*\\.png$~D',$url))return $url;
+        if(!empty($species['is_custom']))return null;
+        $id=(string)($species['pokeapi_pokemon_id']??'');
+        if(!preg_match('/^[1-9][0-9]{0,5}$/D',$id)){
+            $id=ltrim((string)($species['dex_number']??$p['dex_number']??''),'0');
+            if(!ctype_digit($id)||(int)$id<1||(int)$id>1025)return null;
+        }
+        return 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/'.$id.'.png';
+    }
+    private function masterTrainers():array{
+        $rows=$this->rows('SELECT id,name,trainer_type,image_url FROM trainers WHERE campaign_id=? AND is_archived=0 ORDER BY name,id',[$this->scope]);
+        return array_map(function($r){$asset=$this->avatarId($r);unset($r['image_url']);if($asset!==null)$r['avatarUrl']='/api/media/asset/'.$asset;return $r;},$rows);
+    }
+    private function masterPokemon():array{
+        $rows=$this->rows('SELECT p.* FROM trainer_pokemon p LEFT JOIN trainers t ON t.id=p.trainer_id AND t.campaign_id=p.campaign_id WHERE p.campaign_id=? AND p.is_reserve=0 AND (p.trainer_id IS NULL OR t.is_archived=0) ORDER BY p.name,p.id',[$this->scope]);
+        return array_map(fn($p)=>['id'=>$p['id'],'name'=>$p['name'],'trainer_id'=>$p['trainer_id'],'avatarUrl'=>$this->pokemonAvatar($p)],$rows);
+    }
     public function master():array{
         if(($this->ctx['role']??null)!=='master')throw new ApiProblem(403,'MASTER_REQUIRED');
         $r=$this->one('SELECT * FROM location_runtime WHERE campaign_id=?',[$this->scope]);
-        return ['ok'=>true,'revision'=>(int)$r['revision'],'mode'=>$r['default_movement_mode'],'locations'=>$this->all('locations'),'maps'=>$this->all('location_maps'),'areas'=>$this->all('location_map_areas'),'pois'=>$this->all('location_pois'),'links'=>$this->all('location_links'),'positions'=>$this->all('location_positions'),'visibility'=>$this->all('location_visibility'),'trainers'=>$this->rows('SELECT id,name,trainer_type FROM trainers WHERE campaign_id=? AND is_archived=0 ORDER BY name,id',[$this->scope]),'requests'=>$this->rows("SELECT r.id,r.requester_trainer_id,r.subject_position_id,r.action_type,r.command,r.target_location_id,r.target_map_id,r.target_x,r.target_y,r.link_id,r.loot_id,r.status,ll.item_name AS loot_name,ll.quantity AS loot_quantity FROM location_action_requests r LEFT JOIN location_loot ll ON ll.id=r.loot_id AND ll.location_id=r.target_location_id WHERE r.campaign_id=? AND r.status='pending' ORDER BY r.id",[$this->scope]),'pokemon'=>$this->rows('SELECT p.id,p.name,p.trainer_id FROM trainer_pokemon p LEFT JOIN trainers t ON t.id=p.trainer_id AND t.campaign_id=p.campaign_id WHERE p.campaign_id=? AND p.is_reserve=0 AND (p.trainer_id IS NULL OR t.is_archived=0) ORDER BY p.name,p.id',[$this->scope])];
+        return ['ok'=>true,'revision'=>(int)$r['revision'],'mode'=>$r['default_movement_mode'],'locations'=>$this->all('locations'),'maps'=>$this->all('location_maps'),'areas'=>$this->all('location_map_areas'),'pois'=>$this->all('location_pois'),'links'=>$this->all('location_links'),'positions'=>$this->all('location_positions'),'visibility'=>$this->all('location_visibility'),'trainers'=>$this->masterTrainers(),'requests'=>$this->rows("SELECT r.id,r.requester_trainer_id,r.subject_position_id,r.action_type,r.command,r.target_location_id,r.target_map_id,r.target_x,r.target_y,r.link_id,r.loot_id,r.status,ll.item_name AS loot_name,ll.quantity AS loot_quantity FROM location_action_requests r LEFT JOIN location_loot ll ON ll.id=r.loot_id AND ll.location_id=r.target_location_id WHERE r.campaign_id=? AND r.status='pending' ORDER BY r.id",[$this->scope]),'pokemon'=>$this->masterPokemon()];
     }
     /** Current context only. Never return an original asset URL or private rows. */
     private function linkAccessAllowed(array $link,int $viewer):bool{
@@ -194,7 +222,7 @@ final class Runtime {
             &&(\pokelar_device_access_level($this->pdo,$viewer,$this->scope)??0)>=$minimum);
     }
     public function projection(int $viewer):array{
-        $this->pg($viewer);$own=$this->existing('trainer',$viewer);
+        $viewerRow=$this->pg($viewer);$own=$this->existing('trainer',$viewer);
         $runtime=$this->one('SELECT default_movement_mode FROM location_runtime WHERE campaign_id=?',[$this->scope]);
         $out=['ok'=>true,'current'=>null,'movementMode'=>LocationRules::effectiveMode($runtime['default_movement_mode'],$own['movement_mode_override']??null),'location'=>null,'map'=>null,'presences'=>[],'pois'=>[],'links'=>[],'squad'=>[],'requests'=>[],'loot'=>[]];
         $out['requests']=array_map(static fn($r)=>['id'=>(int)$r['id'],'type'=>$r['action_type'],'status'=>$r['status']],$this->rows('SELECT id,action_type,status FROM location_action_requests WHERE campaign_id=? AND requester_trainer_id=? ORDER BY id DESC LIMIT 100',[$this->scope,$viewer]));
@@ -219,6 +247,7 @@ final class Runtime {
             foreach($plan['areas'] as $a)if(Geometry::contains($a['polygon'],['x'=>$p['x'],'y'=>$p['y']])){if(!$a['visible'])return false;$visible=true;}return $visible;
         };
         if($out['current']['x']!==null&&!$allowedPoint($out['current'])){$out['current']['x']=null;$out['current']['y']=null;}
+        if($out['current']['x']!==null&&$this->avatarId($viewerRow)!==null)$out['selfAvatarUrl']='/api/locations/me/avatar/self';
         foreach($this->rows('SELECT * FROM location_positions WHERE campaign_id=? AND location_id=? AND (map_id <=> ?) ORDER BY id',[$this->scope,$l['id'],$mapId]) as $p){
             if((int)$p['trainer_id']===$viewer||$p['pokemon_mode']==='ball')continue;
             $pos=$this->position($p);
@@ -226,11 +255,16 @@ final class Runtime {
             $a=$this->acl('position',(int)$p['id'],$viewer);
             $visibility=LocationRules::visibility($p['default_visibility'],$a['visibility']??null,(bool)($a['identity_known']??false),(bool)($a['identity_masked']??false),true);
             if($visibility==='hidden')continue;
-            $name=null;if($visibility==='identified'){
-                $table=$p['trainer_id']!==null?'trainers':'trainer_pokemon';$sid=(int)($p['trainer_id']??$p['pokemon_id']);$name=$this->row($table,$sid)['name'];
+            $name=null;$avatar=null;$subjectKind=null;
+            if($visibility==='identified'){
+                $trainer=$p['trainer_id']!==null;
+                $subject=$this->row($trainer?'trainers':'trainer_pokemon',(int)($p['trainer_id']??$p['pokemon_id']));
+                $name=$subject['name'];
+                $subjectKind=$trainer?($subject['trainer_type']==='PG'?'pg':'png'):'pokemon';
+                if($pos['x']!==null)$avatar=$trainer?($this->avatarId($subject)!==null?'/api/locations/me/avatar/'.$p['public_key']:null):$this->pokemonAvatar($subject);
             }
-            $marker=LocationRules::marker($pos+['publicKey'=>$p['public_key'],'mode'=>$p['pokemon_mode']],$visibility,$a['anonymous_kind_override']??$p['anonymous_kind'],$name);
-            if($marker)$out['presences'][]=$marker;
+            $marker=LocationRules::marker($pos+['publicKey'=>$p['public_key'],'mode'=>$p['pokemon_mode']],$visibility,$a['anonymous_kind_override']??$p['anonymous_kind'],$name,$avatar);
+            if($marker){if($subjectKind!==null)$marker['subjectKind']=$subjectKind;$out['presences'][]=$marker;}
         }
         foreach($this->rows('SELECT * FROM location_pois WHERE campaign_id=? AND location_id=? AND (map_id IS NULL OR map_id <=> ?)',[$this->scope,$l['id'],$mapId]) as $p)if($this->flag('poi',$p,$viewer)){
             $x=$p['x']===null?null:(float)$p['x'];$y=$p['y']===null?null:(float)$p['y'];if($x!==null&&!$allowedPoint(['x'=>$x,'y'=>$y]))continue;
@@ -253,6 +287,26 @@ final class Runtime {
             $out['loot'][]=['id'=>(int)$loot['id'],'name'=>$loot['item_name'],'quantity'=>(int)$loot['quantity'],'poiId'=>$loot['poi_id']===null?null:(int)$loot['poi_id']];
         }
         return ['dto'=>$out,'plan'=>$plan];
+    }
+    /** Resolve an avatar only from the CURRENT authorized projection. Never
+     * accept trainer/asset IDs from a player's request, including stale markers. */
+    public function portraitAsset(int $viewer,string $key):?array{
+        $dto=$this->projection($viewer)['dto'];
+        if($key==='self'){
+            if(!isset($dto['selfAvatarUrl']))return null;
+            $trainer=$this->pg($viewer);
+        }else{
+            $allowed=false;
+            foreach($dto['presences'] as $marker)
+                if($marker['publicKey']===$key&&$marker['visibility']==='identified'&&$marker['x']!==null&&
+                    ($marker['avatarUrl']??null)==='/api/locations/me/avatar/'.$key){$allowed=true;break;}
+            if(!$allowed)return null;
+            $position=$this->one('SELECT trainer_id FROM location_positions WHERE campaign_id=? AND public_key=?',[$this->scope,$key]);
+            if(empty($position['trainer_id']))return null;
+            $trainer=$this->row('trainers',(int)$position['trainer_id']);
+        }
+        $asset=$this->avatarId($trainer);
+        return $asset===null||!empty($trainer['is_archived'])?null:['assetId'=>$asset,'trainerId'=>(int)$trainer['id']];
     }
     // D13: prepare existing sheets from physical presences; do not create an
     // independent encounter engine or infer teams/visibility from exploration.

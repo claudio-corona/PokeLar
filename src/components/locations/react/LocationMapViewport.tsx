@@ -1,15 +1,31 @@
 import {useEffect,useRef,useState} from 'react';
 import {silphMasterAction} from '../../silphTheme';
 import type {PointerEvent,ReactNode} from 'react';
-import type {Point} from '../ts/contracts';
+import type {Point,PresenceKind} from '../ts/contracts';
+import type {BoundCampaignClient} from '../../../services/campaignSession';
 import {fit,project,unproject,pan,zoomAt,centerOn,beginGesture,updateGesture,isTap} from '../ts/viewport';
 import type {Viewport,Size,Gesture} from '../ts/viewport';
-export interface MapMarker {key:string; point:Point; label:string; kind:'self'|'presence'|'poi'|'link'; onSelect?:()=>void}
+export interface MapMarker {key:string; point:Point; label:string; kind:'self'|'presence'|'poi'|'link'; avatarUrl?:string; subjectKind?:PresenceKind; onSelect?:()=>void}
 export interface MapPolygon {key:string; points:Point[]; draft?:boolean; closed?:boolean}
-interface Props {polygons?:MapPolygon[]; mapKey:string; imageUrl:string; imageSize:Size; markers:MapMarker[]; onPoint?:(p:Point)=>void; center?:Point; overlay?:ReactNode}
+interface Props {client?:BoundCampaignClient; polygons?:MapPolygon[]; mapKey:string; imageUrl:string; imageSize:Size; markers:MapMarker[]; onPoint?:(p:Point)=>void; center?:Point; overlay?:ReactNode}
+function MarkerAvatar({marker,client}:{marker:MapMarker;client?:BoundCampaignClient}){
+  const path=marker.avatarUrl;
+  const [media,setMedia]=useState<{path:string;url:string}|null>(null),[failed,setFailed]=useState<string|null>(null);
+  useEffect(()=>{
+    let active=true;let blob:string|null=null;
+    if(path?.startsWith('/api/')&&client)void client.media(path).then(url=>{if(!active){client.releaseMedia(url);return;}blob=url;setMedia({path,url});}).catch(()=>{if(active)setFailed(path);});
+    return()=>{active=false;if(blob)client?.releaseMedia(blob);};
+  },[path,client]);
+  const src=path?.startsWith('/api/')?(media?.path===path?media.url:undefined):path;
+  const color=marker.kind==='self'?'border-cyan-300 ring-2 ring-cyan-400/40':marker.subjectKind==='pg'?'border-cyan-400':marker.subjectKind==='png'?'border-amber-400':'border-emerald-400';
+  const fallback=marker.kind==='self'?'Tu':marker.kind==='presence'?'●':marker.kind==='poi'?'◇':'↔';
+  return src&&failed!==path?<span className={'flex size-10 items-center justify-center overflow-hidden rounded-full border-2 bg-slate-950 shadow-lg '+color}>
+    <img src={src} alt="" draggable={false} referrerPolicy="no-referrer" className={'pointer-events-none h-full w-full '+(marker.subjectKind==='pokemon'?'object-contain':'object-cover')} onError={()=>setFailed(path??null)}/>
+  </span>:<span className="block rounded-full border border-white bg-slate-800 px-2 py-1 text-xs shadow-lg">{fallback}</span>;
+}
 /** Prototype: imageUrl must be a locally created Blob URL of already authorized pixels.
  * No fog CSS; no secret original. Client never authorizes or optimistically moves. */
-export function LocationMapViewport({mapKey,imageUrl,imageSize,markers,onPoint,center,overlay,polygons=[]}:Props){
+export function LocationMapViewport({client,mapKey,imageUrl,imageSize,markers,onPoint,center,overlay,polygons=[]}:Props){
   const host=useRef<HTMLDivElement>(null),viewRef=useRef<Viewport|null>(null),size=useRef<Size|null>(null);
   const [view,setView]=useState<Viewport|null>(null);
   const fingers=useRef(new Map<number,Point>()),gesture=useRef<Gesture|null>(null);
@@ -49,7 +65,17 @@ export function LocationMapViewport({mapKey,imageUrl,imageSize,markers,onPoint,c
     <div ref={host} className="absolute inset-0 overflow-hidden" style={{touchAction:'none'}} aria-label="Planimetria" onPointerDown={down} onPointerMove={move} onPointerUp={e=>end(e)} onPointerCancel={e=>end(e,true)} onLostPointerCapture={e=>end(e,true)}>
       {view&&<><img alt="Planimetria autorizzata" draggable={false} src={imageUrl} style={{position:'absolute',left:view.offset.x,top:view.offset.y,width:view.image.width*view.scale,height:view.image.height*view.scale,maxWidth:'none',pointerEvents:'none'}}/>
         {polygons.length>0&&<svg aria-hidden="true" style={{position:'absolute',inset:0,width:'100%',height:'100%',pointerEvents:'none'}}>{polygons.map(shape=>{const points=shape.points.map(p=>project(view,p));const coords=points.map(p=>`${p.x},${p.y}`).join(' ');const color=shape.draft?'#fbbf24':'#38bdf8';return <g key={shape.key}>{shape.closed===false?<polyline points={coords} fill="none" stroke={color} strokeWidth={2}/>:<polygon points={coords} fill={color} fillOpacity={.13} stroke={color} strokeWidth={2}/>} {shape.draft&&points.map((p,i)=><circle key={i} cx={p.x} cy={p.y} r={3} fill={color}/>)}</g>;})}</svg>}
-        {markers.map(m=>{const p=project(view,m.point);return <button key={m.key} type="button" title={m.label} aria-label={m.label} onPointerDown={e=>e.stopPropagation()} onPointerUp={e=>e.stopPropagation()} onClick={m.onSelect} className="absolute rounded-full border border-white bg-slate-800 px-2 py-1 text-xs shadow-lg" style={{left:p.x,top:p.y,transform:'translate(-50%,-50%)'}}>{m.kind==='self'?'Tu':m.kind==='presence'?'●':m.kind==='poi'?'◇':'↔'}</button>;})}
+        {markers.map(m=>{
+          const p=project(view,m.point);
+          // Followers share their owner's exact coordinates. Offset only their
+          // visual tokens (never their real position or movement target).
+          const group=markers.filter(other=>(other.kind==='presence'||(other.kind==='self'&&other.key!=='draft'))&&other.point.x===m.point.x&&other.point.y===m.point.y);
+          const index=group.findIndex(other=>other.key===m.key);
+          const angle=group.length>1?2*Math.PI*index/group.length-Math.PI/2:0;
+          const radius=index>=0&&group.length>1?Math.max(23,44/(2*Math.sin(Math.PI/group.length))):0;
+          const x=p.x+Math.cos(angle)*radius,y=p.y+Math.sin(angle)*radius;
+          return <button key={m.key} type="button" title={m.label} aria-label={m.label} onPointerDown={e=>e.stopPropagation()} onPointerUp={e=>e.stopPropagation()} onClick={m.onSelect} className="absolute rounded-full focus-visible:outline-2 focus-visible:outline-cyan-300 hover:z-10" style={{left:x,top:y,transform:'translate(-50%,-50%)'}}><MarkerAvatar key={m.avatarUrl??'fallback'} marker={m} client={client}/></button>;
+        })}
       </>}
     </div>
     <div className="absolute right-2 top-2 flex gap-2 rounded bg-slate-900 p-2"><button type="button" className={silphMasterAction} onClick={()=>adjust(1.25)} aria-label="Ingrandisci">+</button><button type="button" className={silphMasterAction} onClick={()=>adjust(0.8)} aria-label="Riduci">−</button><button type="button" className={silphMasterAction} onClick={()=>{if(viewRef.current&&size.current)apply(center?centerOn(viewRef.current,size.current,center):fit(imageSize,size.current));}}>Centra</button></div>

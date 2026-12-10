@@ -254,6 +254,17 @@ function pokelar_cam_dispatch(PDO $pdo,array $cfg,string $method,string $route):
         if(is_string($result)){header('Content-Type: image/png');header('X-Content-Type-Options: nosniff');header('Content-Length: '.strlen($result));echo $result;exit;}
         pokelar_json(200,$result);
     }
+    $portraitMatch=[];
+    if($method==='GET'&&preg_match('~^/(?:locations/me|admin/location-preview/([1-9][0-9]{0,15}))/avatar/(self|[a-f0-9-]{36})$~D',$route,$portraitMatch)){
+        $preview=$portraitMatch[1]!=='';
+        try{
+            $file=pokelar_cam_http_read($pdo,$claims,$preview?'master_read':'read',function($ctx)use($pdo,$cfg,$preview,$portraitMatch){
+                if(!$preview&&($ctx['role']!=='trainer'||!isset($ctx['trainerId'])))throw new \Pokelar\Locations\ApiProblem(404,'MEDIA_NOT_AVAILABLE');
+                return pokelar_location_portrait($pdo,$cfg,$ctx,new \Pokelar\Locations\Runtime($pdo,$ctx),$preview?(int)$portraitMatch[1]:(int)$ctx['trainerId'],$portraitMatch[2]);
+            });
+        }catch(\Pokelar\Locations\ApiProblem $e){pokelar_json($e->http,['ok'=>false,'code'=>$e->problem,'error'=>'Immagine non disponibile.']);}
+        header('Content-Type: '.$file['mime']);header('X-Content-Type-Options: nosniff');header('Cache-Control: private, no-store');header('Content-Length: '.strlen($file['bytes']));echo $file['bytes'];exit;
+    }
     $liveMatch=[];
     $playerImage=[];$resolveMatch=[];
     if(($route==='/locations/me'&&$method==='GET')||($route==='/locations/actions'&&$method==='POST')||($method==='GET'&&preg_match('~^/locations/me/image/([a-f0-9]{64})$~D',$route,$playerImage))||($method==='PATCH'&&preg_match('~^/admin/location-live/requests/([1-9][0-9]{0,15})$~D',$route,$resolveMatch))){

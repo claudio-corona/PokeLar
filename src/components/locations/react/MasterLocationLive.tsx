@@ -37,11 +37,11 @@ function Preview({client,viewer,revision}:{client:BoundCampaignClient;viewer:num
 function PreviewImage({client,dto}:{client:BoundCampaignClient;dto:Omit<PlayerScene,'version'>}){
  const image=useMedia(client,dto.map?.imageUrl??null);
  const markers:MapMarker[]=[];
- for(const p of dto.presences)if(p.x!=null&&p.y!=null)markers.push({key:p.publicKey,point:{x:p.x,y:p.y},label:p.label,kind:'presence'});
+ for(const p of dto.presences)if(p.x!=null&&p.y!=null)markers.push({key:p.publicKey,point:{x:p.x,y:p.y},label:p.label,kind:'presence',...(p.visibility==='identified'?{avatarUrl:p.avatarUrl,subjectKind:p.subjectKind}:{})});
  for(const p of dto.pois)if(p.x!=null&&p.y!=null)markers.push({key:'poi'+p.id,point:{x:p.x,y:p.y},label:p.name,kind:'poi'});
  for(const p of dto.links)if(p.x!=null&&p.y!=null)markers.push({key:'link'+p.id,point:{x:p.x,y:p.y},label:p.name,kind:'link'});
- if(dto.current?.x!=null&&dto.current.y!=null)markers.push({key:'self',point:{x:dto.current.x,y:dto.current.y},label:'Tu',kind:'self'});
- return <><p className="text-sm">{dto.location?.name??'Nessun luogo visibile'} · {modeNames[dto.movementMode]}</p>{dto.location?.description&&<p className="whitespace-pre-wrap text-xs">{dto.location.description}</p>}{dto.map&&image?<div className="h-[400px]"><LocationMapViewport mapKey={'preview'+dto.map.id} imageUrl={image} imageSize={{width:dto.map.width,height:dto.map.height}} markers={markers}/></div>:<p className="text-xs">Nessuna planimetria disponibile.</p>}<div className="flex flex-wrap gap-2 text-xs">{dto.presences.map(p=><span key={p.publicKey}>{p.label}</span>)}{dto.pois.map(p=><span key={'p'+p.id}>{p.name}</span>)}{dto.links.map(p=><span key={'l'+p.id}>{p.name} · {p.accessState==='blocked'?'Bloccato':'Disponibile'}</span>)}</div></>;
+ if(dto.current?.x!=null&&dto.current.y!=null)markers.push({key:'self',point:{x:dto.current.x,y:dto.current.y},label:'Tu',kind:'self',subjectKind:'pg',avatarUrl:dto.selfAvatarUrl});
+ return <><p className="text-sm">{dto.location?.name??'Nessun luogo visibile'} · {modeNames[dto.movementMode]}</p>{dto.location?.description&&<p className="whitespace-pre-wrap text-xs">{dto.location.description}</p>}{dto.map&&image?<div className="h-[400px]"><LocationMapViewport client={client} mapKey={'preview'+dto.map.id} imageUrl={image} imageSize={{width:dto.map.width,height:dto.map.height}} markers={markers}/></div>:<p className="text-xs">Nessuna planimetria disponibile.</p>}<div className="flex flex-wrap gap-2 text-xs">{dto.presences.map(p=><span key={p.publicKey}>{p.label}</span>)}{dto.pois.map(p=><span key={'p'+p.id}>{p.name}</span>)}{dto.links.map(p=><span key={'l'+p.id}>{p.name} · {p.accessState==='blocked'?'Bloccato':'Disponibile'}</span>)}</div></>;
 }
 export function MasterLocationLive({client,readOnly=false,onDirty}:{client:BoundCampaignClient;readOnly?:boolean;onDirty?:(v:boolean)=>void}){
  const [scene,setScene]=useState<Scene|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[loc,setLoc]=useState<number|null>(null),[map,setMap]=useState<number|null>(null),[kind,setKind]=useState<Kind>('trainer'),[selected,setSelected]=useState<number[]>([]),[placement,setPlacement]=useState<Point|null>(null),[pm,setPm]=useState<'ball'|'follow'|'stay'>('stay');
@@ -62,7 +62,8 @@ export function MasterLocationLive({client,readOnly=false,onDirty}:{client:Bound
  const image=useMedia(client,selectedMap?.asset_id!=null?'/api/media/asset/'+selectedMap.asset_id:null);
  const party=scene?.trainers.filter(t=>t.trainer_type==='PG')??[];
  const subjects=kind==='trainer'?scene?.trainers??[]:scene?.pokemon??[];
- const subjectName=(p:Row)=>name((p.trainer_id!=null?scene?.trainers:scene?.pokemon)?.find(r=>id(r)===Number(p.trainer_id??p.pokemon_id)));
+ const subjectFor=(p:Row)=>(p.trainer_id!=null?scene?.trainers:scene?.pokemon)?.find(r=>id(r)===Number(p.trainer_id??p.pokemon_id));
+ const subjectName=(p:Row)=>name(subjectFor(p));
  const positionFor=(r:Row)=>scene?.positions.find(p=>n(p[kind==='trainer'?'trainer_id':'pokemon_id'])===id(r));
  const posLabel=(p:Row|undefined)=>p?.pokemon_mode==='ball'?'In Poké Ball':p?.location_id!=null?name(locations.find(l=>id(l)===n(p.location_id))):'Non collocato';
  const setSelection=(i:number)=>{setSelected(s=>s.includes(i)?s.filter(x=>x!==i):[...s,i]);setPlacement(null);};
@@ -70,7 +71,7 @@ export function MasterLocationLive({client,readOnly=false,onDirty}:{client:Bound
  const visibilityRows=scene?(targetKind==='location'?scene.locations:targetKind==='map'?scene.maps:targetKind==='area'?scene.areas:targetKind==='poi'?scene.pois:targetKind==='link'?scene.links:scene.positions):[];
  const targetName=(r:Row)=>targetKind==='position'?subjectName(r):targetKind==='area'?name(locations.find(l=>id(l)===n(r.location_id)))+' · #'+id(r):name(r);
  const markers:MapMarker[]=[];
- for(const p of scene?.positions??[]){const pt=point(p);if(n(p.map_id)===map&&map!==null&&pt&&p.pokemon_mode!=='ball')markers.push({key:'pos'+id(p),point:pt,label:subjectName(p),kind:'presence',onSelect:()=>{setTargetKind('position');setTargetId(id(p));setLiveTab('presence');}});}
+ for(const p of scene?.positions??[]){const pt=point(p),subject=subjectFor(p);if(n(p.map_id)===map&&map!==null&&pt&&p.pokemon_mode!=='ball')markers.push({key:'pos'+id(p),point:pt,label:subjectName(p),kind:'presence',avatarUrl:str(subject?.avatarUrl)||undefined,subjectKind:p.trainer_id==null?'pokemon':subject?.trainer_type==='PG'?'pg':'png',onSelect:()=>{setTargetKind('position');setTargetId(id(p));setLiveTab('presence');}});}
  for(const p of scene?.pois??[]){const pt=point(p);if(n(p.map_id)===map&&map!==null&&pt)markers.push({key:'poi'+id(p),point:pt,label:name(p),kind:'poi',onSelect:()=>{setTargetKind('poi');setTargetId(id(p));setLiveTab('presence');}});}
  if(placement)markers.push({key:'draft',point:placement,label:'Destinazione da confermare',kind:'self'});
  const blocked=busy||readOnly||!scene||stale||placement!==null&&pointRevision!==scene.revision;
@@ -93,7 +94,7 @@ export function MasterLocationLive({client,readOnly=false,onDirty}:{client:Bound
     <div className="space-y-3 min-w-0">
       <section className="silph-container space-y-2"><label className="block text-xs">Luogo fisico osservato<select className={masterField} disabled={busy} value={loc??''} onChange={e=>selectContext(e.target.value?Number(e.target.value):null)}><option value="">Seleziona luogo</option>{locations.map(l=><option key={id(l)} value={id(l)}>{name(l)}</option>)}</select></label>
        <label className="block text-xs">Planimetria<select className={masterField} disabled={busy||loc===null} value={map??''} onChange={e=>{setMap(e.target.value?Number(e.target.value):null);setPlacement(null);}}><option value="">Senza mappa</option>{maps.map(m=><option key={id(m)} value={id(m)}>{name(m)}</option>)}</select></label>
-       {selectedMap&&image&&selectedMap.width_px&&selectedMap.height_px?<div className="h-[clamp(280px,58dvh,720px)]"><LocationMapViewport mapKey={String(map)} imageUrl={image} imageSize={{width:Number(selectedMap.width_px),height:Number(selectedMap.height_px)}} markers={markers} polygons={scene.areas.filter(a=>n(a.map_id)===map).map(a=>({key:String(id(a)),points:JSON.parse(str(a.polygon_json))}))} onPoint={!blocked&&selected.length>0?p=>{setPlacement(p);setPointRevision(scene.revision);}:undefined}/></div>:<p className="text-xs text-slate-400">Vista narrativa / immagine non disponibile.</p>}
+       {selectedMap&&image&&selectedMap.width_px&&selectedMap.height_px?<div className="h-[clamp(280px,58dvh,720px)]"><LocationMapViewport client={client} mapKey={String(map)} imageUrl={image} imageSize={{width:Number(selectedMap.width_px),height:Number(selectedMap.height_px)}} markers={markers} polygons={scene.areas.filter(a=>n(a.map_id)===map).map(a=>({key:String(id(a)),points:JSON.parse(str(a.polygon_json))}))} onPoint={!blocked&&selected.length>0?p=>{setPlacement(p);setPointRevision(scene.revision);}:undefined}/></div>:<p className="text-xs text-slate-400">Vista narrativa / immagine non disponibile.</p>}
        {placement&&<p className="text-xs">Destinazione selezionata · {placement.x.toFixed(3)}, {placement.y.toFixed(3)} <button className={silphMasterAction} onClick={()=>setPlacement(null)}>Annulla punto</button></p>}
       </section>
     </div>

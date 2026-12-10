@@ -21,9 +21,10 @@ export type LocationAction = ActionBase & (
 export type ActionReceipt = { ok: true; status: RequestStatus; requestId: Id };
 export interface PublicRequest { id: Id; type: LocationAction['type']; status: RequestStatus; publicMessage?: string }
 interface MarkerBase { publicKey: string; x: number | null; y: number | null; label: string }
+export type PresenceKind = 'pg' | 'png' | 'pokemon';
 export type PublicPresence = MarkerBase & (
-  | { visibility: 'unknown'; anonymousKind: AnonymousKind; avatarUrl?: never }
-  | { visibility: 'identified'; avatarUrl?: string; anonymousKind?: never }
+  | { visibility: 'unknown'; anonymousKind: AnonymousKind; avatarUrl?: never; subjectKind?: never }
+  | { visibility: 'identified'; avatarUrl?: string; subjectKind?: PresenceKind; anonymousKind?: never }
 );
 export interface PublicLocation { id: Id; name: string; description?: string | null }
 export interface PublicMap { id: Id; name: string; width: number; height: number; imageUrl: string }
@@ -34,7 +35,7 @@ export interface PublicLink { id: Id; name: string; accessState: 'available'|'bl
 export interface SquadPresence { pokemonId: Id; name?: string; mode: PokemonMode | null; positionRevision: number | null }
 export interface PlayerScene {
   ok: true; version: string; current: Position | null; movementMode: MovementMode;
-  location: PublicLocation | null; map: PublicMap | null; presences: PublicPresence[];
+  location: PublicLocation | null; map: PublicMap | null; presences: PublicPresence[]; selfAvatarUrl?: string;
   pois: PublicPoi[]; links: PublicLink[]; squad: SquadPresence[]; requests: PublicRequest[]; loot?: {id:Id;name:string;quantity:number;poiId:Id|null}[]; suspended?:boolean;
 }
 export type SceneRead = PlayerScene | { ok: true; unchanged: true };

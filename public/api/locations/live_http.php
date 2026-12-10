@@ -7,6 +7,13 @@ function pokelar_location_preview(PDO $pdo,array $cfg,array $ctx,\Pokelar\Locati
     $p=$live->projection($viewer);$dto=$p['dto'];$plan=$p['plan'];
     if(!$image){
         if($dto['map']!==null)$dto['map']['imageUrl']='/api/admin/location-preview/'.$viewer.'/image';
+        // Use the same viewer ACL for the preview's portrait route.
+        $prefix='/api/locations/me/avatar/';
+        $preview='/api/admin/location-preview/'.$viewer.'/avatar/';
+        if(isset($dto['selfAvatarUrl']))$dto['selfAvatarUrl']=$preview.'self';
+        foreach($dto['presences'] as &$marker)if(isset($marker['avatarUrl'])&&str_starts_with($marker['avatarUrl'],$prefix))
+            $marker['avatarUrl']=$preview.substr($marker['avatarUrl'],strlen($prefix));
+        unset($marker);
         // Never expose internal revision, original URL, geometry or source ID.
         return $dto;
     }
@@ -60,4 +67,22 @@ function pokelar_location_history_read(PDO $pdo,array $cfg,array $ctx,\Pokelar\L
     }
     $map['imageUrl']='/api/locations/map-history/'.$mapId.'/image/'.$version;
     return ['ok'=>true,'map'=>$map];
+}
+
+
+// The projection grants access to the pictured trainer only, not to the generic
+// media endpoint. Reuse its ownership, alias and cross-domain checks.
+function pokelar_location_portrait(PDO $pdo,array $cfg,array $ctx,\Pokelar\Locations\Runtime $live,int $viewer,string $key):array{
+    $ref=$live->portraitAsset($viewer,$key);
+    if(!$ref)throw new \Pokelar\Locations\ApiProblem(404,'MEDIA_NOT_AVAILABLE');
+    $asset=pokelar_cam_personal_media($pdo,['campaignId'=>$ctx['campaignId'],'role'=>'trainer','trainerId'=>(string)$ref['trainerId']],$ref['assetId']);
+    if(!$asset||$asset['asset_type']!=='trainer_avatar'||!in_array($asset['mime_type'],['image/png','image/jpeg','image/webp','image/gif'],true))
+        throw new \Pokelar\Locations\ApiProblem(404,'MEDIA_NOT_AVAILABLE');
+    $path=pokelar_resolve_safe_upload_path($cfg,$asset['storage_path']);$base=realpath($cfg['UPLOADS_DIR']);
+    if(!$path||!$base||substr($path,strlen($base)+1)!==$asset['storage_path'])throw new \Pokelar\Locations\ApiProblem(404,'MEDIA_NOT_AVAILABLE');
+    $size=filesize($path);
+    if(!$size||$size>5*1024*1024)throw new \Pokelar\Locations\ApiProblem(404,'MEDIA_NOT_AVAILABLE');
+    $bytes=file_get_contents($path,false,null,0,5*1024*1024+1);
+    if($bytes===false||strlen($bytes)!==$size)throw new \Pokelar\Locations\ApiProblem(404,'MEDIA_NOT_AVAILABLE');
+    return ['mime'=>$asset['mime_type'],'bytes'=>$bytes];
 }
