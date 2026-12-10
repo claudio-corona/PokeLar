@@ -46,14 +46,14 @@ export function TypeBadge({ type }: { type: string }) {
 function VitalBar({ label, value, total, will = false }: { label: string; value: number; total: number; will?: boolean }) {
   const percent = Math.min(100, Math.max(0, 100 * value / (total || 1)));
   return <div className="space-y-1">
-    <div className="flex justify-between font-mono text-[10px]"><span className={will ? 'text-cyan-300' : 'text-emerald-300'}>{label}</span><span>{value}/{total}</span></div>
+    <div className="flex justify-between font-mono text-[10px]"><span className={will ? 'text-purple-300' : 'text-rose-300'}>{label}</span><span>{value}/{total}</span></div>
     <div className="h-1.5 overflow-hidden rounded-full border border-slate-800 bg-slate-950"><div style={{ width: `${percent}%` }}
-      className={`h-full rounded-full transition-all ${will ? 'bg-cyan-400' : percent < 30 ? 'bg-rose-400' : 'bg-emerald-400'}`} /></div>
+      className={`h-full rounded-full transition-all ${will ? 'bg-purple-500' : percent > 50 ? 'bg-emerald-500' : percent > 25 ? 'bg-amber-400' : 'bg-rose-500'}`} /></div>
   </div>;
 }
 
-export function CombatantCard({ combatant, battle, selected, master, onSelect, quickControls, targeted=false, compact=false }: {
-  combatant: Combatant; battle: Battle; selected: boolean; master?: boolean; onSelect: () => void; quickControls?: ReactNode; targeted?:boolean; compact?:boolean;
+export function CombatantCard({ combatant, battle, selected, master, onSelect, quickControls, targeted=false, inspected=false, compact=false }: {
+  combatant: Combatant; battle: Battle; selected: boolean; master?: boolean; onSelect: () => void; quickControls?: ReactNode; targeted?:boolean; inspected?:boolean; compact?:boolean;
 }) {
   const p = combatant.pokemon;
   const photo = p ? getPokemonSpriteUrl(p.dexNumber, p.species, p.spriteUrl) : combatant.photo;
@@ -76,7 +76,7 @@ export function CombatantCard({ combatant, battle, selected, master, onSelect, q
       {active && <span className="rounded bg-amber-950 px-1.5 py-0.5 font-mono text-[10px] text-amber-200">IN TURNO</span>}
       {!combatant.active && <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px]">{compact&&(p?.hpCurrent??combatant.hp?.current??1)<=0?'KO':'RISERVA'}</span>}
     </button>
-    {compact&&<div className="flex flex-wrap gap-1 text-[10px] font-mono">{selected&&<span className="text-cyan-200">ATTORE</span>}{targeted&&<span className="text-rose-300">BERSAGLIO / ISPEZIONE</span>}{(p?.hpCurrent??combatant.hp?.current??1)<=0&&<span className="text-rose-300">KO</span>}{combatant.manualOutOfRange&&<span className="text-amber-300">FUORI PORTATA</span>}</div>}
+    {compact&&<div className="flex flex-wrap gap-1 text-[10px] font-mono">{selected&&<span className="text-cyan-200">ATTORE</span>}{targeted&&<span className="text-rose-300">BERSAGLIO</span>}{inspected&&<span className="text-indigo-300">ISPEZIONE</span>}{(p?.hpCurrent??combatant.hp?.current??1)<=0&&<span className="text-rose-300">KO</span>}{combatant.manualOutOfRange&&<span className="text-amber-300">FUORI PORTATA</span>}</div>}
     {(master||combatant.own)&&combatant.active&&!combatant.isPokemon&&!combatant.pokemonId&&<p className="text-xs text-cyan-200">{combatant.coverRef?'Al riparo · '+combatant.coverRef:combatant.inArena?'Mischia'+(combatant.coverTurnDeferred?' · turno dal prossimo round':''):'Area Allenatori · senza turno ordinario'}{combatant.coverLocated&&(' · riparo individuato: '+combatant.coverLocated)}{combatant.pendingArena!==undefined&&(' · prossimo round: '+(combatant.pendingArena?'mischia':'area protetta'))}</p>}
     {p && <div className="grid grid-cols-2 gap-3"><VitalBar label="PS" value={p.hpCurrent ?? 0} total={p.hpMax ?? 0} />
       <VitalBar label="VOL" value={p.willCurrent ?? 0} total={p.willMax ?? 0} will /></div>}

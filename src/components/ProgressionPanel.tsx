@@ -446,6 +446,10 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
                         <span className="break-words text-slate-300">{fieldLabel}</span>
                         <span className={player?(palette?.value??(bucket==="social"?"text-amber-200":"text-cyan-200"))+" font-bold":"text-cyan-200"}>{added ? `${start} → ${start + added}` : start}{cap != null && ` / ${cap}`}</span>
                       </div>
+                      {player&&bucket!=='skills'&&<div className="flex flex-wrap justify-center gap-0.5 mt-1.5 mb-2" aria-label={start+' punti correnti, '+added+' in bozza'}>
+                        {Array.from({length:Math.min(50,Math.max(0,start))},(_,i)=><span key={'base'+i} className={'w-1.5 h-1.5 rounded-full '+(bucket==='social'?'bg-amber-400':'bg-cyan-400')}/>)}
+                        {Array.from({length:Math.min(50,Math.max(0,added))},(_,i)=><span key={'draft'+i} className="w-1.5 h-1.5 rounded-full bg-emerald-300"/>)}
+                      </div>}
                       <NumberStepper master={Boolean(master)} hideLabel label={`Punti per ${fieldLabel}`} value={added} min={0} max={limit}
                         disabled={busy || preview || (bucket === 'attributes' && cap == null)}
                         onChange={(value) => setAllocation({ ...allocation, [bucket]: { ...allocation[bucket], [key]: Math.trunc(value ?? 0) } })} />

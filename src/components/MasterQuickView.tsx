@@ -22,10 +22,11 @@ function Section({title,children}:{title:string;children:React.ReactNode}){
 }
 function Vitals({hp,max,will,willMax}:{hp:number;max:number;will?:number;willMax?:number}){
   return <div className="grid gap-2 sm:grid-cols-2 text-xs font-mono">
-    <div><p className="text-rose-300"><Heart size={13} className="inline"/> PS {hp}/{max}</p><progress className="w-full accent-rose-400" max={max||1} value={hp}/></div>
-    <div><p className="text-cyan-300"><Zap size={13} className="inline"/> Volontà {will??'—'}/{willMax??'—'}</p>{will!=null&&willMax!=null&&<progress className="w-full accent-cyan-400" max={willMax||1} value={will}/>}</div>
+    <div><p className="text-rose-300"><Heart size={13} className="inline"/> PS {hp}/{max}</p><progress className={"w-full "+(hp/(max||1)>.5?"accent-emerald-500":hp/(max||1)>.25?"accent-amber-400":"accent-rose-500")} max={max||1} value={hp}/></div>
+    <div><p className="text-purple-300"><Zap size={13} className="inline"/> Volontà {will??'—'}/{willMax??'—'}</p>{will!=null&&willMax!=null&&<progress className="w-full accent-purple-500" max={willMax||1} value={will}/>}</div>
   </div>;
 }
+const quickSkillColors:Record<string,string>={FIGHT:'text-rose-400',SURVIVE:'text-emerald-400',SOCIAL:'text-amber-400',KNOW:'text-sky-400',EXTRA:'text-purple-400'};
 function moveBasePool(p:PokemonMember,formula:string|null|undefined):number|null{
   if(!formula?.trim())return null;
   const result=explainPokeroleMoveDicePool({formula,stats:p.stats,skills:p.skills});
@@ -61,7 +62,7 @@ export function MasterQuickContent({data,onOpen,onRoll}:{data:MasterRecordData;o
     <Section title="Attributi e statistiche sociali"><div className="grid grid-cols-2 gap-2 text-xs font-mono">
       {Object.entries({...t.stats,...t.socialStats}).map(([k,v])=><div key={k} className="rounded border border-slate-800 bg-slate-900 p-2">{({strength:'Forza',dexterity:'Destrezza',vitality:'Vitalità',special:'Speciale',insight:'Intuizione',accuracy:'Precisione',tough:'Grinta',cool:'Classe',beauty:'Bellezza',cute:'Grazia',clever:'Acume'} as Record<string,string>)[k]??k} <strong className="float-right text-cyan-200">{v}</strong></div>)}
     </div></Section>
-    <Section title="Competenze"><div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs font-mono">{trainerSkillGroups.map(group=><div className="rounded border border-slate-800 bg-slate-900 p-2" key={group.category}><strong className="text-cyan-200">{group.label}</strong>{entries.filter(e=>e.category===group.category).map(e=><p key={e.key} className="flex justify-between gap-2">{onRoll?<button type="button" className="text-left text-cyan-200 hover:underline" onClick={()=>onRoll({label:t.name+' · '+e.baseAttrName+' '+e.baseAttrVal+' + '+e.name+' '+e.value,base:e.baseAttrVal+e.value+(t.derived?.skillBonus??0)})}>{e.name}</button>:<span>{e.name}</span>}<span>{e.value}</span></p>)}</div>)}</div></Section>
+    <Section title="Competenze"><div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs font-mono">{trainerSkillGroups.map(group=><div className="rounded border border-slate-800 bg-slate-900 p-2" key={group.category}><strong className={quickSkillColors[group.category]??"text-slate-300"}>{group.label}</strong>{entries.filter(e=>e.category===group.category).map(e=><p key={e.key} className="flex justify-between gap-2">{onRoll?<button type="button" className={"text-left hover:underline "+(quickSkillColors[group.category]??"text-slate-300")} onClick={()=>onRoll({label:t.name+' · '+e.baseAttrName+' '+e.baseAttrVal+' + '+e.name+' '+e.value,base:e.baseAttrVal+e.value+(t.derived?.skillBonus??0)})}>{e.name}</button>:<span>{e.name}</span>}<span>{e.value}</span></p>)}</div>)}</div></Section>
     <Section title="Squadra e riserva">{b.members.map(p=><button type="button" className="silph-tasto-menu w-full text-left" key={p.dbId??p.id} disabled={!p.dbId} onClick={()=>onOpen({kind:'pokemon',id:p.dbId!})}>{p.name} · {pokemonSpecies(p)} · {p.isReserve?'Riserva':'Squadra'} · PS {p.hpCurrent}/{p.hpMax}</button>)}
       {!b.members.length&&<p className="text-xs">Nessun Pokémon.</p>}</Section>
     <Section title="Inventario">{b.borsaItems.map(item=><p key={item.id} className="text-xs">{item.name} ×{item.quantity}</p>)}{!b.borsaItems.length&&<p className="text-xs">Inventario vuoto.</p>}</Section>

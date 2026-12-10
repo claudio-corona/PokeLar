@@ -17,10 +17,11 @@ export function battleParticipants(battle: Battle) {
     (b.initiativeBase ?? -100) - (a.initiativeBase ?? -100));
 }
 
-export function BattleBoard({ battle, selected, target, inspected, onSelect, master = false, onReorder, busy, quickControls }: {
+export function BattleBoard({ battle, selected, target, targets, inspected, onSelect, master = false, onReorder, busy, quickControls }: {
   battle: Battle;
   selected?: string;
   target?: string;
+  targets?: readonly string[];
   inspected?: string;
   onSelect: (entry: Combatant) => void;
   master?: boolean;
@@ -31,6 +32,7 @@ export function BattleBoard({ battle, selected, target, inspected, onSelect, mas
   const [dragged, setDragged] = useState('');
   const [destination, setDestination] = useState('');
   const participants = battleParticipants(battle);
+  const marked=(key:string)=>key===target||!!targets?.includes(key);
   const activeKeys = participants.filter(hasOrdinaryTurn).map((entry) => entry.key);
   const move = (key: string, target: string) => {
     if (!onReorder || busy || key === target) return;
@@ -54,7 +56,7 @@ export function BattleBoard({ battle, selected, target, inspected, onSelect, mas
         const name = (master || entry.own ? entry.name : entry.publicName) || 'Soggetto non identificato';
         const reorderable = Boolean(onReorder && hasOrdinaryTurn(entry));
         return <div key={entry.key} data-combatant={entry.key}
-          className={`${master?'w-[min(86%,17.75rem)] shrink-0 snap-start':'min-w-0'} rounded-xl border bg-slate-900/50 ${destination === entry.key ? 'border-cyan-400' : !master&&entry.key===target?'border-rose-400/70':!master&&entry.key===inspected?'border-indigo-400/70':'border-slate-800'} ${dragged === entry.key ? 'opacity-50' : ''}`}
+          className={`${master?'w-[min(86%,17.75rem)] shrink-0 snap-start':'min-w-0'} rounded-xl border bg-slate-900/50 ${destination === entry.key ? 'border-cyan-400' : !master&&marked(entry.key)?'border-rose-400/70':!master&&entry.key===inspected?'border-indigo-400/70':'border-slate-800'} ${dragged === entry.key ? 'opacity-50' : ''}`}
           onDragOver={(event) => {
             if (!hasOrdinaryTurn(entry) || !dragged || dragged === entry.key) return;
             event.preventDefault();
@@ -78,7 +80,7 @@ export function BattleBoard({ battle, selected, target, inspected, onSelect, mas
                 onClick={() => move(entry.key, activeKeys[position + 1])}><ArrowRight size={13} /></button>
             </div>
           </div>}
-          <CombatantCard combatant={entry} battle={battle} master={master} selected={entry.key === selected || (master && entry.key === target)} targeted={!master && entry.key === target} compact={!master} onSelect={() => onSelect(entry)}
+          <CombatantCard combatant={entry} battle={battle} master={master} selected={entry.key === selected || (master && entry.key === target)} targeted={!master && marked(entry.key)} inspected={!master&&entry.key===inspected} compact={!master} onSelect={() => onSelect(entry)}
             quickControls={quickControls?.(entry)} />
         </div>;
       })}

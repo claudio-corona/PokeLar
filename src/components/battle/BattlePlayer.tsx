@@ -105,7 +105,7 @@ export function BattlePlayer({ battle, installed, onModule, suspended }: { battl
         {tab==='Registro'&&<BattleLog battle={battle}/>}
       </aside>
       <div className="order-1 min-w-0 space-y-3 lg:order-none">
-        <BattleBoard battle={battle} selected={selected?.key} target={actionTargets[0]} inspected={target} onSelect={entry=>{
+        <BattleBoard battle={battle} selected={selected?.key} targets={actionTargets} inspected={target} onSelect={entry=>{
           if(entry.own&&entry.active&&canAct(entry))selectActor(entry.key);else setTarget(entry.key);
         }}/>
         {!!Object.values(battle.state.pending).length&&<section className={tacticalPanel}>
