@@ -38,7 +38,7 @@ function pokelar_cam_preview_guard(PDO $pdo,array $cfg):void{
     foreach(['app_users'=>['platform_role','auth_revision'],'campaign_config'=>['status','lifecycle_revision'],
         'campaign_memberships'=>['revision','campaign_id','user_id'],'trainers'=>['campaign_id'],
         'locations'=>['campaign_id'],'media_assets'=>['campaign_id','scope_kind'],'com_messages'=>['campaign_id'],
-        'items'=>['campaign_id','scope_kind','scope_namespace'],'operation_logs'=>['campaign_id','scope_kind'],
+        'items'=>['id','slug','is_custom'],'operation_logs'=>['campaign_id','scope_kind'],
         'trainer_pokemon'=>['campaign_id'],'battle_encounters'=>['campaign_id'],'campaign_item_effects'=>['campaign_id'],
         'item_use_receipts'=>['cam_actor_user_id'],'campaign_module_settings'=>['campaign_id','module_id'],
         'master_module_responses'=>['campaign_id'],'master_dex_target'=>['campaign_id'],'dex_scan_logs'=>['campaign_id'],

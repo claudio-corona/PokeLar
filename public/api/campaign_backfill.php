@@ -5,7 +5,7 @@ require_once __DIR__.'/campaign_schema.php';
 // Offline staging only. No HTTP entrypoint. Quiesce legacy writers and verify
 // backup/restore before calling. The marker is NOT a runtime activation flag.
 function pokelar_cam_legacy_fingerprint(array $row): string {
-    unset($row['campaign_id'],$row['scope_kind'],$row['scope_namespace']);
+    unset($row['campaign_id'],$row['scope_kind']);
     ksort($row,SORT_STRING);
     return hash('sha256',json_encode($row,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE|JSON_PRESERVE_ZERO_FRACTION));
 }
@@ -45,13 +45,12 @@ function pokelar_cam_legacy_membership(array $user,?array $trainer): array {
     return ['campaign_role'=>$role,'status'=>$status,'trainer_id'=>$trainerId];
 }
 function pokelar_cam_mixed_decision(string $table,array $row,?array $entry): array {
-    $global=$table==='items'?'official':'global';
+    $global='global';
     if($entry===null)return ['kind'=>'quarantine','campaign'=>null,'namespace'=>'Q:'.$row['id']];
     if(!isset($entry['scope'],$entry['fingerprint']) || !is_string($entry['fingerprint']) ||
         !hash_equals(pokelar_cam_legacy_fingerprint($row),$entry['fingerprint']) ||
         !in_array($entry['scope'],[$global,'campaign','quarantine'],true))throw new RuntimeException('Invalid or stale private classification entry');
     $kind=$entry['scope'];
-    if($table==='items' && $kind==='official' && (int)$row['is_custom']!==0)throw new RuntimeException('Official classification conflicts with legacy custom flag; reconcile explicitly');
     return ['kind'=>$kind,'campaign'=>$kind==='campaign'?'master':null,'namespace'=>$kind==='campaign'?'C:master':($kind===$global?'G':'Q:'.$row['id'])];
 }
 /**
@@ -112,27 +111,24 @@ function pokelar_cam_backfill_legacy(PDO $pdo,array $manifest=[],bool $dryRun=tr
             $id=pokelar_cam_ident($table);$entries=$manifest[$table]??[];$seen=[];
             $rows=$pdo->query("SELECT * FROM $id ORDER BY id FOR UPDATE")->fetchAll(PDO::FETCH_ASSOC);
             $summary['mixed'][$table]=['global'=>0,'campaign'=>0,'quarantine'=>0];
-            $extra=$table==='items'?',scope_namespace=?':'';
-            $write=$pdo->prepare("UPDATE $id SET campaign_id=?,scope_kind=?$extra".pokelar_cam_preserve_updates($pdo,$table)." WHERE id=?");
+            $write=$pdo->prepare("UPDATE $id SET campaign_id=?,scope_kind=?".pokelar_cam_preserve_updates($pdo,$table)." WHERE id=?");
             foreach($rows as $row){
                 $key=(string)$row['id'];$seen[$key]=true;
                 $entry=$entries[$key]??null;
                 if($entry!==null&&!is_array($entry))throw new RuntimeException('Malformed private manifest entry');
-                if(!$repeat && ($row['scope_kind']!==null||$row['campaign_id']!==null||($table==='items'&&$row['scope_namespace']!==null)))throw new RuntimeException('Unexpected preclassified mixed row');
+                if(!$repeat && ($row['scope_kind']!==null||$row['campaign_id']!==null))throw new RuntimeException('Unexpected preclassified mixed row');
                 if($repeat&&$row['scope_kind']===null)throw new RuntimeException('Unclassified row created after staging');
                 if($repeat&&$entry===null){
-                    $kind=$row['scope_kind'];$global=$table==='items'?'official':'global';
+                    $kind=$row['scope_kind'];$global='global';
                     if(!in_array($kind,[$global,'campaign','quarantine'],true)||$row['campaign_id']!==($kind==='campaign'?'master':null))throw new RuntimeException('Invalid stored mixed scope');
-                    $expectedNs=$kind==='campaign'?'C:master':($kind===$global?'G':'Q:'.$key);
-                    if($table==='items'&&$row['scope_namespace']!==$expectedNs)throw new RuntimeException('Invalid stored item namespace');
                 }else{
                     $d=pokelar_cam_mixed_decision($table,$row,$entry);
                     $kind=$d['kind'];
                     if($repeat&&$row['scope_kind']!=='quarantine'&&($kind!==$row['scope_kind']||$d['campaign']!==$row['campaign_id']))throw new RuntimeException('Existing classification cannot be reassigned');
-                    $params=[$d['campaign'],$kind];if($table==='items')$params[]=$d['namespace'];$params[]=$row['id'];
+                    $params=[$d['campaign'],$kind];$params[]=$row['id'];
                     $write->execute($params);
                 }
-                $bucket=$kind==='official'?'global':$kind;$summary['mixed'][$table][$bucket]++;
+                $summary['mixed'][$table][$kind]++;
                 if($kind==='quarantine')$summary['quarantined']++;
             }
             if(array_diff_key($entries,$seen))throw new RuntimeException('Private manifest references missing row');

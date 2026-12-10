@@ -468,7 +468,7 @@ function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, 
         return $bootstrap;
     }
 
-    // 5. Encyclopedias. Global rules data is shared; item models are not.
+    // 5. Encyclopedias. All encyclopedia models are shared; private media retains its own ACL.
     if($scope!==null){
         $q=$pdo->prepare('SELECT i.* FROM items i WHERE '.pokelar_item_scope_sql('i','?').' ORDER BY i.name,i.id');
         $q->execute([$scope]);$itemRows=$q->fetchAll();
@@ -477,7 +477,7 @@ function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, 
         $icons=[];
         foreach($itemRows as &$row){
             $url=$row['image_url'];
-            if($row['scope_kind']!=='campaign'||!is_string($url)){$row['image_url']=null;continue;}
+            if(!is_string($url)){$row['image_url']=null;continue;}
             if(!array_key_exists($url,$icons))$icons[$url]=pokelar_cam_local_item_media_url($pdo,$scope,$url);
             $row['image_url']=$icons[$url];
         }

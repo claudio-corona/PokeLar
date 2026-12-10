@@ -11,7 +11,7 @@ function pokelar_cam_direct_tables(): array {
         'dex_scan_logs','battle_encounters','campaign_item_effects','synergy_settings','synergy_responses',
         'battle_shadow_wounds','battle_stabilizations'];
 }
-function pokelar_cam_mixed_tables(): array { return ['items','operation_logs','media_assets']; }
+function pokelar_cam_mixed_tables(): array { return ['operation_logs','media_assets']; }
 function pokelar_cam_optional_tables(): array { return ['battle_shadow_wounds','battle_stabilizations']; }
 function pokelar_cam_ident(string $name): string {
     if (!preg_match('/^[a-z][a-z0-9_]*$/D',$name)) throw new LogicException('Invalid schema identifier');
@@ -69,9 +69,12 @@ function pokelar_cam_schema_add(PDO $pdo,string $table,string $column,string $dd
 }
 function pokelar_cam_schema_install(PDO $pdo): array {
     if (PHP_SAPI!=='cli' || $pdo->inTransaction()) throw new LogicException('Explicit offline CAM DDL only; no transaction');
+    foreach(['campaign_id','scope_kind','scope_namespace'] as $column) {
+        if(pokelar_cam_schema_col($pdo,'items',$column))throw new LogicException('Use a clean legacy copy or a fresh universal catalog schema; old scoped items are not converted in place.');
+    }
     $applied=[];$coll='utf8mb4_unicode_ci';
     $scope="VARCHAR(32) CHARACTER SET utf8mb4 COLLATE $coll NULL DEFAULT NULL";
-    $tables=array_merge(['campaign_config','app_users'],pokelar_cam_direct_tables(),pokelar_cam_mixed_tables());
+    $tables=array_merge(['campaign_config','app_users','items'],pokelar_cam_direct_tables(),pokelar_cam_mixed_tables());
     $present=[];
     foreach ($tables as $table) {
         $engine=pokelar_cam_schema_table($pdo,$table);
@@ -96,7 +99,7 @@ function pokelar_cam_schema_install(PDO $pdo): array {
         pokelar_cam_schema_fk($pdo,$table,'fk_cam_'.$table,['campaign_id'],'campaign_config',['id'],$applied);
     }
     foreach (pokelar_cam_mixed_tables() as $table) {
-        $kind=$table==='items'?'official':'global';
+        $kind='global';
         $type="enum('$kind','campaign','quarantine')";
         pokelar_cam_schema_add($pdo,$table,'scope_kind',"ENUM('$kind','campaign','quarantine') CHARACTER SET utf8mb4 COLLATE $coll NULL DEFAULT NULL",$type,true,$coll,$applied);
     }
@@ -104,10 +107,6 @@ function pokelar_cam_schema_install(PDO $pdo): array {
     if(strtolower((string)pokelar_cam_schema_table($pdo,'item_use_receipts'))!=='innodb')
         throw new RuntimeException('CAM receipt prerequisite missing');
     pokelar_cam_schema_add($pdo,'item_use_receipts','cam_actor_user_id','BIGINT UNSIGNED NULL DEFAULT NULL','bigint unsigned',true,null,$applied);
-    // Preserve legacy global slug/code/singleton keys until coordinated cutover.
-    // Nullable namespace is deliberately not authoritative yet; CAM-C classifies,
-    // CAM-D closes nullability/uniqueness before enabling alternate campaigns.
-    pokelar_cam_schema_add($pdo,'items','scope_namespace',"VARCHAR(34) CHARACTER SET utf8mb4 COLLATE $coll NULL DEFAULT NULL",'varchar(34)',true,$coll,$applied);
     pokelar_cam_schema_index($pdo,'trainers','uq_cam_trainer_id',['campaign_id','id'],true,$applied);
     pokelar_cam_schema_index($pdo,'trainer_pokemon','uq_cam_pokemon_id',['campaign_id','id'],true,$applied);
     if (!pokelar_cam_schema_table($pdo,'campaign_memberships')) {

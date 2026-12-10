@@ -23,17 +23,15 @@ function pokelar_cf_catalog_ref(PDO $pdo,string $scope,array $ref):array{
     if(!$pdo->inTransaction()||!pokelar_cam_valid_id($scope))throw new LogicException('CF preflight requires CAM transaction');
     if(!is_string($ref['slug']??null)||!is_string($ref['name']??null)||!is_string($ref['category']??null)||!array_key_exists('item_id',$ref))
         throw new LogicException('Invalid CF catalogue reference');
-    $q=$pdo->prepare("SELECT id,slug,name,category,scope_kind,scope_namespace,campaign_id,is_custom FROM items
-        WHERE (scope_namespace='G' OR scope_namespace=? OR campaign_id=?) AND (slug=? OR name=?) ORDER BY id FOR UPDATE");
-    $q->execute(['C:'.$scope,$scope,$ref['slug'],$ref['name']]);$rows=$q->fetchAll(PDO::FETCH_ASSOC);
+    $q=$pdo->prepare("SELECT id,slug,name,category,is_custom FROM items
+        WHERE (slug=? OR name=?) ORDER BY id FOR UPDATE");
+    $q->execute([$ref['slug'],$ref['name']]);$rows=$q->fetchAll(PDO::FETCH_ASSOC);
     $status='missing';$bound=null;
     if(count($rows)>1)$status='collision';
     elseif(count($rows)===1){
         $r=$rows[0];
-        $official=$r['scope_kind']==='official'&&$r['scope_namespace']==='G'&&$r['campaign_id']===null&&(int)$r['is_custom']===0;
-        $custom=$r['scope_kind']==='campaign'&&$r['scope_namespace']==='C:'.$scope&&$r['campaign_id']===$scope&&(int)$r['is_custom']===1;
-        if(!$official&&!$custom)$status='scope_mismatch';
-        elseif($r['slug']!==$ref['slug']||$r['name']!==$ref['name']||$r['category']!==$ref['category'])$status='metadata_mismatch';
+        $official=(int)$r['is_custom']===0;
+        if($r['slug']!==$ref['slug']||$r['name']!==$ref['name']||$r['category']!==$ref['category'])$status='metadata_mismatch';
         elseif($ref['item_id']===null)$status='proposed_match_review';
         elseif(!$official||(string)$r['id']!==(string)$ref['item_id'])$status='diagnostic_id_mismatch';
         else{$status='matched';$bound=(string)$r['id'];}

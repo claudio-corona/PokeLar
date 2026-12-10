@@ -15,9 +15,8 @@ function pokelar_cam_scope_review(PDO $pdo): array {
         $out["unscoped_$t"]=(int)$pdo->query("SELECT COUNT(*) FROM $id WHERE campaign_id IS NULL")->fetchColumn();
     }
     foreach(pokelar_cam_mixed_tables() as $t){
-        $id=pokelar_cam_ident($t);$global=$t==='items'?'official':'global';
-        $extra=$t==='items'?" OR scope_namespace IS NULL OR NOT(scope_namespace <=> CASE scope_kind WHEN 'official' THEN 'G' WHEN 'campaign' THEN CONCAT('C:',campaign_id) WHEN 'quarantine' THEN CONCAT('Q:',id) END) OR (scope_kind='official' AND is_custom<>0)":'';
-        $out["mixed_$t"]=(int)$pdo->query("SELECT COUNT(*) FROM $id WHERE scope_kind IS NULL OR (scope_kind='campaign' AND campaign_id IS NULL) OR (scope_kind IN ('$global','quarantine') AND campaign_id IS NOT NULL)$extra")->fetchColumn();
+        $id=pokelar_cam_ident($t);$global='global';
+        $out["mixed_$t"]=(int)$pdo->query("SELECT COUNT(*) FROM $id WHERE scope_kind IS NULL OR (scope_kind='campaign' AND campaign_id IS NULL) OR (scope_kind IN ('$global','quarantine') AND campaign_id IS NOT NULL)")->fetchColumn();
     }
     $folderScope=pokelar_cam_schema_col($pdo,'archive_folder_assignments','campaign_id')?' AND f.campaign_id=a.campaign_id':'';
     $checks=[
@@ -53,7 +52,7 @@ function pokelar_cam_scope_review(PDO $pdo): array {
     // Legacy startup migrator can add pokeball_item_id; it was absent in CAM-A fixture.
     if(pokelar_cam_schema_col($pdo,'trainer_pokemon','pokeball_item_id'))$links['pokemon_ball_item']=['trainer_pokemon p','p.pokeball_item_id','p.campaign_id'];
     foreach($links as $name=>[$from,$item,$scope]){
-        $checks[$name]="SELECT COUNT(*) FROM $from LEFT JOIN items ci ON ci.id=$item WHERE $item IS NOT NULL AND (ci.id IS NULL OR NOT COALESCE((ci.scope_kind='official' AND ci.campaign_id IS NULL AND ci.scope_namespace='G') OR (ci.scope_kind='campaign' AND ci.campaign_id=$scope AND ci.scope_namespace=CONCAT('C:',$scope)),0))";
+        $checks[$name]="SELECT COUNT(*) FROM $from LEFT JOIN items ci ON ci.id=$item WHERE $item IS NOT NULL AND ci.id IS NULL";
     }
     if(pokelar_cam_schema_table($pdo,'battle_shadow_wounds'))$checks['shadow_wound']="SELECT COUNT(*) FROM battle_shadow_wounds w JOIN trainer_pokemon p ON p.id=w.pokemon_id WHERE NOT(w.campaign_id <=> p.campaign_id)";
     if(pokelar_cam_schema_table($pdo,'battle_stabilizations')){
@@ -127,24 +126,18 @@ function pokelar_cam_finalize_schema(PDO $pdo,bool $offlineApproved=false):array
         if(!pokelar_cam_schema_table($pdo,$t))continue;
         pokelar_cam_scope_notnull($pdo,$t,'campaign_id',$scope,'varchar(32)',$coll,$applied);
     }
-    // Local classification has already been explicitly reconciled by CAM-C.
-    // Align compatibility flag to that verified scope, not the reverse.
-    $pdo->exec("UPDATE items SET is_custom=1".(pokelar_cam_schema_col($pdo,'items','updated_at')?',updated_at=updated_at':'')." WHERE scope_kind='campaign' AND is_custom<>1");
     foreach(pokelar_cam_mixed_tables() as $t){
-        $global=$t==='items'?'official':'global';
+        $global='global';
         $type="enum('$global','campaign','quarantine')";
         pokelar_cam_scope_notnull($pdo,$t,'scope_kind',"ENUM('$global','campaign','quarantine') CHARACTER SET utf8mb4 COLLATE $coll NOT NULL",$type,$coll,$applied);
         $expr="(scope_kind='campaign' AND campaign_id IS NOT NULL) OR (scope_kind IN ('$global','quarantine') AND campaign_id IS NULL)";
         pokelar_cam_check_constraint($pdo,$t,'chk_cam_'.$t.'_scope',$expr,$applied);
     }
-    pokelar_cam_scope_notnull($pdo,'items','scope_namespace',"VARCHAR(34) CHARACTER SET utf8mb4 COLLATE $coll NOT NULL",'varchar(34)',$coll,$applied);
-    pokelar_cam_check_constraint($pdo,'items','chk_cam_items_namespace',"(scope_kind='official' AND scope_namespace='G' AND is_custom=0) OR (scope_kind='campaign' AND scope_namespace=CONCAT('C:',campaign_id) AND is_custom=1) OR (scope_kind='quarantine' AND scope_namespace LIKE 'Q:%')",$applied);
     $keys=[
         'trainers'=>['uq_trainers_code','uq_cam_trainers_code',['trnr_code'],['campaign_id','trnr_code']],
         'locations'=>['uq_locations_slug','uq_cam_locations_slug',['slug'],['campaign_id','slug']],
         'warehouse_items'=>['uq_warehouse_slug','uq_cam_warehouse_slug',['slug'],['campaign_id','slug']],
         'mensa_items'=>['uq_mensa_slug','uq_cam_mensa_slug',['slug'],['campaign_id','slug']],
-        'items'=>['uq_items_slug','uq_cam_items_slug',['slug'],['scope_namespace','slug']],
         'master_module_responses'=>['uq_module_scope_tier','uq_cam_module_scope_tier',['module_id','trainer_scope_id','successes'],['campaign_id','module_id','trainer_scope_id','successes']],
         'synergy_responses'=>['uq_synergy_response','uq_cam_synergy_response',['synergy_id','trainer_scope_id','successes'],['campaign_id','synergy_id','trainer_scope_id','successes']],
     ];

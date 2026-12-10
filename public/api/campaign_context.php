@@ -117,13 +117,12 @@ function pokelar_cam_root_exists(PDO $pdo,array $ctx,string $table,mixed $id,boo
     $q=$pdo->prepare('SELECT id FROM `'.$table.'` WHERE id=? AND campaign_id=?'.pokelar_cam_lock_suffix($pdo,$lock));
     $q->execute([$key,$ctx['campaignId']]);return $q->fetchColumn()!==false;
 }
+// Catalog definitions are universal; game ownership is checked by the callers.
 function pokelar_cam_item_access(PDO $pdo,array $ctx,mixed $id,bool $write=false,bool $lock=false): bool {
+    if($write)return false; // Existing global models are edited through the platform Admin API.
     $key=pokelar_cam_uint($id);if($key===null||$key==='0')return false;
-    $q=$pdo->prepare('SELECT scope_kind,campaign_id,scope_namespace,is_custom FROM items WHERE id=?'.pokelar_cam_lock_suffix($pdo,$lock));
-    $q->execute([$key]);$r=$q->fetch(PDO::FETCH_ASSOC);if(!$r)return false;
-    if($r['scope_kind']==='official'&&$r['campaign_id']===null&&$r['scope_namespace']==='G'&&(int)$r['is_custom']===0)return !$write;
-    return $r['scope_kind']==='campaign'&&$r['campaign_id']===$ctx['campaignId']&&$r['scope_namespace']==='C:'.$ctx['campaignId']&&(int)$r['is_custom']===1&&
-        (!$write||($ctx['role']==='master'&&!empty($ctx['write'])&&$lock&&$pdo->inTransaction()));
+    $q=$pdo->prepare('SELECT id FROM items WHERE id=?'.pokelar_cam_lock_suffix($pdo,$lock));
+    $q->execute([$key]);return $q->fetchColumn()!==false;
 }
 function pokelar_cam_inventory_exists(PDO $pdo,array $ctx,mixed $inventoryId,?string $ownerId=null,bool $lock=false): bool {
     $key=pokelar_cam_uint($inventoryId);if($key===null||$key==='0')return false;

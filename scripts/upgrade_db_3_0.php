@@ -255,31 +255,13 @@ try {
         }
         foreach ($rows as $id=>$row) {
             $entry = $entries[$id];
-            if (!is_array($entry) || !in_array($entry['scope'] ?? null, ['campaign', $table==='items'?'official':'global'], true)
+            if (!is_array($entry) || !in_array($entry['scope'] ?? null, ['campaign', 'global'], true)
                 || ($entry['fingerprint'] ?? null)!==$row['fingerprint']) {
                 throw new LogicException("Classificazione assente, non valida o obsoleta in $table.");
             }
         }
     }
 
-    // The classification may explicitly normalize a legacy false-custom flag.
-    // Never mark an unreviewed item global, and never convert a custom flag to official.
-    $expectedItemFlags = [];
-    $normalizedItems = 0;
-    foreach ($pdo->query('SELECT id,is_custom FROM items') as $item) {
-        $entry = $manifest['items'][$item['id']];
-        $isCampaign = $entry['scope'] === 'campaign';
-        $original = (int)$item['is_custom'];
-        if (!in_array($original, [0,1], true)
-            || (!$isCampaign && $original !== 0)
-            || ($isCampaign && $original !== 1 && ($entry['normalizeCustomFlag'] ?? false) !== true)) {
-            throw new LogicException('La classificazione modificherebbe il flag originale di uno strumento senza riconciliazione esplicita.');
-        }
-        $expectedItemFlags[(string)$item['id']] = $isCampaign ? 1 : 0;
-        if ($original !== $expectedItemFlags[(string)$item['id']]) {
-            $normalizedItems++;
-        }
-    }
     $stage = 'preflight integrita legacy';
     $blockers = array_filter(camLegacyBlockers($pdo));
     if ($blockers) {
@@ -287,11 +269,6 @@ try {
     }
     $stage = 'impronte iniziali';
     $columns = legacyContentColumns($pdo);
-    if ($normalizedItems > 0) {
-        // Only the reviewed is_custom metadata can change; all other columns
-        // and every final item flag are checked separately.
-        $columns['items'] = array_values(array_diff($columns['items'], ['is_custom']));
-    }
     $before = legacyContentDigest($pdo,$columns);
     $stage = 'schema additivo';
     foreach (['2026_12_08_master_private_workspace.sql','2026_12_09_pokemon_ball_column.sql'] as $file) {
@@ -328,19 +305,9 @@ try {
         $install($pdo,true);
     }
     $stage = 'verifica contenuti';
-    $actualItemFlags = [];
-    foreach ($pdo->query('SELECT id,is_custom FROM items') as $item) {
-        $actualItemFlags[(string)$item['id']] = (int)$item['is_custom'];
-    }
-    ksort($expectedItemFlags);
-    ksort($actualItemFlags);
-    if ($expectedItemFlags !== $actualItemFlags) {
-        throw new LogicException('Flag degli strumenti diversi dalla classificazione approvata.');
-    }
     if (legacyContentDigest($pdo,$columns)!==$before || array_filter(pokelar_cam_scope_review($pdo))) {
         throw new LogicException('Le impronte dei contenuti o i riferimenti CAM non coincidono.');
     }
-    echo "Flag strumenti riconciliati esplicitamente: $normalizedItems.\n";
     echo "Migrazione della copia completata. Enciclopedie, PG, PNG, Pokémon, inventario e Archive verificati.\n";
 } catch (Throwable $failure) {
     // Do not expose SQL statements, values, stack arguments or credentials.

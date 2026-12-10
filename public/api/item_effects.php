@@ -116,8 +116,9 @@ function pokelar_item_scope_sql(string $alias,string $ownerScope):string
 {
     if(!in_array($alias,['i','c','ci'],true)||!in_array($ownerScope,[
         '(SELECT t.campaign_id FROM trainers t WHERE t.id=ti.trainer_id)','?'],true))throw new LogicException('Invalid item scope expression');
-    return "(($alias.scope_kind='official' AND $alias.campaign_id IS NULL AND $alias.scope_namespace='G' AND $alias.is_custom=0) OR
-        ($alias.scope_kind='campaign' AND $alias.campaign_id=$ownerScope AND $alias.scope_namespace=CONCAT('C:',$alias.campaign_id) AND $alias.is_custom=1))";
+    // Keep existing prepared-statement parameters while callers are simplified.
+    // The catalog has no campaign ownership; this checks only that a context exists.
+    return "($ownerScope IS NOT NULL)";
 }
 function pokelar_item_catalog_join(bool $scoped=false): string
 {

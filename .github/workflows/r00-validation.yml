@@ -2,7 +2,7 @@ name: R00 validation (no deployment)
 
 "on":
   push:
-    branches: ['work/r00-r01', 'review/cam-battle-entry-scope']
+    branches: ['work/r00-r01', 'review/cam-battle-entry-scope', 'work/universal-encyclopedias']
 
 permissions:
   contents: read
