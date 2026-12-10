@@ -166,8 +166,9 @@ def run(tmp,stack):
     stage_config=tmp/'staging.php'
     stage_config.write_text(config.read_text().replace("];",f",'CAM_STAGING_DATABASE'=>'{CAM_CLI}','CAM_PRODUCTION_DATABASE'=>'{LEGACY}'];"))
     denied=sp.run([*command,'--staging-manifest',str(stage_config),CAM_CLI],env=env,capture_output=True)
-    assert denied.returncode==1 and b'Privilegi' in denied.stderr
-    sql(CAM_CLI,f"CREATE USER 'stage_fixture'@'localhost'; GRANT ALL PRIVILEGES ON \`{CAM_CLI}\`.* TO 'stage_fixture'@'localhost';".replace('\\`','`'))
+    assert denied.returncode==1 and (b'Privilegi non limitati' in denied.stderr or b'concedere privilegi' in denied.stderr or b'ruolo DB attivo' in denied.stderr),denied.stderr
+    assert 'campaign_memberships' not in tables(CAM_CLI)
+    sql(CAM_CLI,f"CREATE USER 'stage_fixture'@'localhost'; GRANT ALL PRIVILEGES ON `{CAM_CLI}`.* TO 'stage_fixture'@'localhost';")
     stage_config.write_text(stage_config.read_text().replace("'DB_USER'=>'root'","'DB_USER'=>'stage_fixture'"))
     assert json.loads(sp.check_output([*command,'--staging-manifest',str(stage_config),CAM_CLI],env=env,text=True))==classification
     denied=sp.run([*command,'--apply-to-staging',str(stage_config),CAM_CLI],env=env,capture_output=True)
