@@ -77,21 +77,24 @@ try{
     cfi_denied(fn()=>pokelar_cf_resource_context($pdo,$p,98503,'collection','1',$posRev),403);
     $remote=pokelar_cf_resource_configure($pdo,$m,98502,'forest',8,$policy,false,false,$remote['revision']);
     cfi_denied(fn()=>pokelar_cf_resource_context($pdo,$p,98502,'collection',$remote['revision'],$posRev),403);
-    // Target only one already mapped material, with canonical local policy.
+    // Resolve the remote excursion with the same canonical material and
+    // UT engine. The live token stays at Room throughout.
+    $remote=pokelar_cf_resource_configure($pdo,$m,98502,'forest',8,$policy,true,false,$remote['revision']);
     $fa=function(PDO $db,array $ctx,array $cmd)use($posRev):array{
-        return ['approved'=>true,'basePool'=>2]+pokelar_cf_resource_context($db,$ctx,98501,'collection',$cmd['resourceRevision'],$posRev);
+        return ['approved'=>true,'basePool'=>2]+pokelar_cf_resource_context($db,$ctx,98502,'collection',$cmd['resourceRevision'],$posRev);
     };
-    $fc=['day'=>0,'windowRevision'=>'1','budgetRevision'=>'3','ut'=>2,'target'=>'legno','mode'=>'digital','resourceRevision'=>'1'];
+    $fc=['day'=>0,'windowRevision'=>'1','budgetRevision'=>'3','ut'=>2,'target'=>'legno','mode'=>'digital','resourceRevision'=>$remote['revision']];
     $fr=pokelar_cf_forage($pdo,$p,'cf-real-forage-001',$fc,$fa,'pokelar_cf_resource_spend',$good);
     cfi($fr['status']==='succeeded'&&$bag('legno')>0&&$fr['result']['remainingAfter']===6,'real forage capacity and loot');
     $wood=$bag('legno');
     cfi(pokelar_cf_forage($pdo,$p,'cf-real-forage-001',$fc,$fa,'pokelar_cf_resource_spend',$bad)===$fr&&$bag('legno')===$wood,'forage replay');
-    $fc['budgetRevision']='4';$fc['resourceRevision']='2';
+    $fc['budgetRevision']='4';$fc['resourceRevision']=(string)((int)$remote['revision']+1);
     $fr=pokelar_cf_forage($pdo,$p,'cf-real-forage-002',$fc,$fa,'pokelar_cf_resource_spend',$bad);
     cfi($fr['status']==='failed'&&$bag('legno')===$wood&&$fr['result']['remainingAfter']===4,'zero successes spend capacity and UT');
-    $rc=pokelar_cf_resource_configure($pdo,$m,98501,'forest',8,$policy,false,false,'3');
+    cfi((int)$pdo->query("SELECT location_id FROM location_positions WHERE campaign_id='".$scope."' AND trainer_id=98501")->fetchColumn()===98501,'remote foraging does not move live token');
+    $rc=pokelar_cf_resource_configure($pdo,$m,98502,'forest',8,$policy,false,false,(string)((int)$remote['revision']+2));
     cfi($rc['remaining']===4,'disable preserves depletion');
-    $rc=pokelar_cf_resource_configure($pdo,$m,98501,'forest',8,$policy,true,true,'4');
+    $rc=pokelar_cf_resource_configure($pdo,$m,98502,'forest',8,$policy,true,true,$rc['revision']);
     cfi($rc['remaining']===8,'explicit manual restock');
     cfi(pokelar_as_budget($pdo,$scope,98501,0)['spentUT']===6,'shared UT ledger actual operations');
     cfi((int)$pdo->query("SELECT campaign_hour FROM campaign_config WHERE id='".$scope."'")->fetchColumn()===0,'clock unchanged');

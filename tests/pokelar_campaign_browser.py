@@ -270,18 +270,20 @@ def run(tmp,stack):
                         if section=='Archivio Luoghi' and width==1280:
                             archive=dialog.get_by_role('region',name='Archivio Luoghi Master')
                             archive.get_by_role('button',name='Luogo A',exact=True).click()
-                            link_row=archive.locator('div.flex').filter(has=page.get_by_text('Al Lab02 fixture',exact=True)).filter(has=page.get_by_role('button',name='Modifica',exact=True)).last
+                            link_row=archive.locator(f'[data-location-link-id="{link}"]')
                             link_row.get_by_role('button',name='Modifica',exact=True).click()
-                            archive.get_by_label('Stato',exact=True).select_option('available')
+                            archive.get_by_label('Stato accesso',exact=True).select_option('available')
+                            archive.get_by_label('Livello minimo ACCESS').select_option('2')
                             # Simulate a live-scene revision increment with no link change.
                             sql("UPDATE location_runtime SET revision=revision+1 WHERE campaign_id='master'")
                             archive.get_by_role('button',name='Salva scheda').click()
                             expect(archive.get_by_role('button',name='Salva scheda')).to_have_count(0,timeout=15000)
                             assert sql(f"SELECT access_state FROM location_links WHERE id={link}")=='available'
+                            assert sql(f"SELECT min_access_level FROM location_links WHERE id={link}")=='2'
                             assert sql(f"SELECT requirements_note FROM location_links WHERE id={link}")=='ACCESS LV 2'
                             # A concurrent edit of the actual link must not be overwritten.
                             link_row.get_by_role('button',name='Modifica',exact=True).click()
-                            archive.get_by_label('Stato',exact=True).select_option('blocked')
+                            archive.get_by_label('Stato accesso',exact=True).select_option('blocked')
                             sql(f"UPDATE location_links SET requirements_note='Modifica concorrente' WHERE id={link}; UPDATE location_runtime SET revision=revision+1 WHERE campaign_id='master'")
                             archive.get_by_role('button',name='Salva scheda').click()
                             expect(archive.get_by_role('alert')).to_contain_text('La scheda è stata conservata')
