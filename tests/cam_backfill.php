@@ -21,15 +21,15 @@ $pdo->exec("INSERT INTO operation_logs(id,action,entity_type) VALUES(92001,'fixt
 function fingerprint(PDO $pdo,string $table,int $id):string{
     $q=$pdo->prepare('SELECT * FROM '.pokelar_cam_ident($table).' WHERE id=?');$q->execute([$id]);return pokelar_cam_legacy_fingerprint($q->fetch(PDO::FETCH_ASSOC));
 }
-$m=['items'=>[92001=>['scope'=>'official','fingerprint'=>fingerprint($pdo,'items',92001)],92002=>['scope'=>'campaign','fingerprint'=>fingerprint($pdo,'items',92002)]]];
+$m=[]; // All item definitions are universal and are not classified.
 $old=$pdo->query('SELECT id,role,status,trainer_id FROM app_users ORDER BY id')->fetchAll();
 $fp=fingerprint($pdo,'items',92002);
-$bad=$m;$bad['items'][92001]['fingerprint']=str_repeat('0',64);
+$bad=['media_assets'=>[92001=>['scope'=>'campaign','fingerprint'=>str_repeat('0',64)]]];
 creject(fn()=>pokelar_cam_backfill_legacy($pdo,$bad,false));
 ccheck((int)$pdo->query('SELECT COUNT(*) FROM campaign_memberships')->fetchColumn()===0,'failed backfill persisted');
 ccheck($pdo->query('SELECT campaign_id FROM trainers WHERE id=92001')->fetchColumn()===null,'failed backfill scope persisted');
 $dry=pokelar_cam_backfill_legacy($pdo,$m,true);
-ccheck($dry['cutover_blocked']&&$dry['quarantined']>=3,'quarantine summary');
+ccheck($dry['cutover_blocked']&&$dry['quarantined']===2,'quarantine summary');
 ccheck((int)$pdo->query('SELECT COUNT(*) FROM campaign_memberships')->fetchColumn()===0,'dry-run persisted');
 $r=pokelar_cam_backfill_legacy($pdo,$m,false);
 ccheck(!$r['repeat']&&$r['pending_unassigned']===1,'first backfill');
@@ -38,16 +38,16 @@ ccheck($pdo->query('SELECT campaign_id FROM trainer_pokemon WHERE id=92001')->fe
 ccheck((int)$pdo->query("SELECT COUNT(*) FROM campaign_memberships WHERE campaign_id='master' AND trainer_id=92001 AND status='active'")->fetchColumn()===2,'co-control migration');
 ccheck($pdo->query("SELECT status FROM campaign_memberships WHERE user_id=92004")->fetchColumn()==='disabled','disabled account promoted');
 ccheck($pdo->query("SELECT status FROM campaign_memberships WHERE user_id=92005")->fetchColumn()==='pending','unassigned account granted game access');
-ccheck($pdo->query('SELECT scope_namespace FROM items WHERE id=92001')->fetchColumn()==='G','official classification');
-ccheck($pdo->query('SELECT scope_namespace FROM items WHERE id=92002')->fetchColumn()==='C:master','local classification');
-ccheck($pdo->query('SELECT scope_kind FROM items WHERE id=92003')->fetchColumn()==='quarantine','ambiguous item leaked');
+ccheck(!pokelar_cam_schema_col($pdo,'items','campaign_id')&&!pokelar_cam_schema_col($pdo,'items','scope_kind')&&!pokelar_cam_schema_col($pdo,'items','scope_namespace'),'universal catalog columns');
+ccheck($pdo->query('SELECT is_custom FROM items WHERE id=92002')->fetchColumn()==0,'legacy flag unchanged');
+ccheck($pdo->query('SELECT is_custom FROM items WHERE id=92003')->fetchColumn()==1,'custom flag unchanged');
 ccheck($pdo->query('SELECT scope_kind FROM media_assets WHERE id=92001')->fetchColumn()==='quarantine','ambiguous media leaked');
 ccheck($pdo->query('SELECT scope_kind FROM operation_logs WHERE id=92001')->fetchColumn()==='quarantine','ambiguous log leaked');
 ccheck(fingerprint($pdo,'items',92002)===$fp,'classification changed legacy item');
 ccheck(pokelar_cam_backfill_legacy($pdo,[],false)['repeat'],'rerun failed');
-$review=['items'=>[92003=>['scope'=>'campaign','fingerprint'=>fingerprint($pdo,'items',92003)]]];
+$review=['media_assets'=>[92001=>['scope'=>'campaign','fingerprint'=>fingerprint($pdo,'media_assets',92001)]]];
 pokelar_cam_backfill_legacy($pdo,$review,false);
-ccheck($pdo->query('SELECT scope_namespace FROM items WHERE id=92003')->fetchColumn()==='C:master','explicit quarantine review');
+ccheck($pdo->query('SELECT campaign_id FROM media_assets WHERE id=92001')->fetchColumn()==='master','explicit media quarantine review');
 creject(fn()=>pokelar_cam_bootstrap_admin($pdo,'disabled@fixture.test','fixture-google-disabled'));
 creject(fn()=>pokelar_cam_bootstrap_admin($pdo,'master@fixture.test','wrong-sub'));
 ccheck(pokelar_cam_bootstrap_admin($pdo,'master@fixture.test','fixture-google-master'),'bootstrap');

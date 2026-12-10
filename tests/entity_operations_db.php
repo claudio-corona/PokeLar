@@ -23,7 +23,7 @@ try{
     $pdo->exec("INSERT INTO location_pois(id,campaign_id,location_id,name,default_visible) VALUES(99201,'master',99201,'Generator',1)");
     $pdo->prepare("INSERT INTO location_positions(campaign_id,public_key,trainer_id,location_id) VALUES('master','00000000-0000-4000-8000-000000099201',?,99201) ON DUPLICATE KEY UPDATE location_id=99201,map_id=NULL,x=NULL,y=NULL,revision=revision+1")->execute([$tid]);
     $write=fn($b)=>pokelar_entity_master($pdo,$master,$b,true);
-    $pdo->exec("INSERT INTO items(id,slug,name,category,is_custom,is_consumable,campaign_id,scope_kind,scope_namespace) VALUES (99201,'r04-component','Fixture component','Materiale',1,1,'master','campaign','C:master')");
+    $pdo->exec("INSERT INTO items(id,slug,name,category,is_custom,is_consumable) VALUES (99201,'r04-component','Fixture component','Materiale',1,1)");
     pokelar_append_inventory($pdo,$tid,['item_id'=>99201,'item_name'=>'Fixture component'],3,'BORSA',null,'master');
     $stock=(int)$pdo->lastInsertId();
     $action=['type'=>'ACCESS','label'=>'Avvia','mode'=>'test','pool'=>3,'difficulty'=>1,'level'=>1,'limit'=>1,'itemId'=>99201,'quantity'=>2];

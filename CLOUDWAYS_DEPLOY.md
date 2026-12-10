@@ -85,7 +85,7 @@ umask 077
 bash scripts/upgrade_db_3_0.sh --manifest-template /percorso/privato/copia.php NOME_COPIA > /percorso/privato/cam-manifest.json
 ```
 
-Il manifesto contiene ID, impronte e i campi `scope` da verificare. Classifica gli strumenti tra `official` e `campaign`, e i media e registri tra `global` e `campaign`, in base alla proprietà e alla visibilità effettive. Assegna `global` soltanto ai record realmente condivisi. Imposta `CAM_MIGRATION_MANIFEST` al file verificato. Esegui le migrazioni con un unico comando.
+Il manifesto contiene ID, impronte e i campi `scope` da verificare. Le enciclopedie (compresi gli strumenti personalizzati) sono universali: `items` non compare nel manifesto, non riceve colonne CAM e mantiene ID, slug e flag `is_custom`. Classifica solo media e registri tra `global` e `campaign`, in base alla proprietà e alla visibilità effettive. Assegna `global` soltanto ai record realmente condivisi. Imposta `CAM_MIGRATION_MANIFEST` al file verificato. Esegui le migrazioni con un unico comando.
 
 ```bash
 bash scripts/upgrade_db_3_0.sh --apply-to-copy /percorso/privato/copia.php NOME_COPIA
@@ -111,6 +111,8 @@ per PDO riportano SQLSTATE e codice MariaDB, senza il messaggio SQL grezzo.
 Non correggere automaticamente account o riferimenti: riconciliali con il
 Master sulla copia. Se lo schema è già modificato, conserva la copia fallita
 per analisi e riparti da un backup integro prima di ripetere l'applicazione.
+
+Il catalogo strumenti condiviso consente la lettura a tutti i membri autorizzati. Un Master può creare un modello personalizzato; la modifica dei modelli esistenti è riservata alla Console Admin. I file privati restano protetti per campagna. Le vecchie copie già migrate con colonne di scope su `items` non sono utilizzabili con questa revisione: riparti da una copia integra.
 
 La build pubblica usa ancora la modalità legacy. La migrazione CAM richiede la conversione coordinata delle schermate e degli accessi prima del passaggio a Cloudways.
 

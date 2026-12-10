@@ -15,6 +15,7 @@ function cam_reject(PDO $pdo,string $sql): void {
 $before=$pdo->query('SELECT id,role,status,trainer_id FROM app_users ORDER BY id')->fetchAll();
 $clock=$pdo->query('SELECT id,campaign_hour,campaign_time_revision FROM campaign_config ORDER BY id')->fetchAll();
 $first=pokelar_cam_schema_install($pdo);
+foreach(['campaign_id','scope_kind','scope_namespace'] as $column)cam_check(!pokelar_cam_schema_col($pdo,'items',$column),'universal catalog must not have scope columns');
 cam_check(count($first)>0,'first migration');
 cam_check(pokelar_cam_schema_install($pdo)===[],'repeat migration not empty');
 cam_check($pdo->query('SELECT id,role,status,trainer_id FROM app_users ORDER BY id')->fetchAll()===$before,'legacy identities changed');

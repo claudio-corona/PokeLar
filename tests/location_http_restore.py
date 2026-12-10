@@ -361,8 +361,8 @@ INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,equipped_slot) VALU
                 VALUES(98009,'master',NULL,98009,'HTTP capture wild',10,10,5,'Starter','{"str":4,"dex":4,"vit":4,"spe":4,"ins":4}',5,'Normale');
               INSERT INTO trainer_pokemon_abilities(id,trainer_pokemon_id,ability_id,ability_name)
                 SELECT 98009,98009,id,name_it FROM abilities WHERE slug='pressure';
-              INSERT INTO items(id,slug,name,category,is_custom,campaign_id,scope_kind,scope_namespace)
-                VALUES(98009,'r03-http-ball','Poké Ball','Pokeballs',1,'master','campaign','C:master');
+              INSERT INTO items(id,slug,name,category,is_custom)
+                VALUES(98009,'r03-http-ball','Poké Ball','Pokeballs',1);
               INSERT INTO trainer_inventory(id,trainer_id,item_id,item_name,category,quantity,section,slot_index)
                 VALUES(98009,98001,98009,'Poké Ball','Pokeballs',3,'TASCA',9876);
               UPDATE trainers SET dexterity=4,strength=4,hp_current=5 WHERE id=98001;""")

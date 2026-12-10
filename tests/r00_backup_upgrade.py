@@ -162,6 +162,7 @@ def run(tmp,stack):
                       f"'DB_NAME'=>'{CAM_CLI}','DB_USER'=>'root','CAM_MIGRATION_MANIFEST'=>'{manifest}'];")
     command=['bash',str(ROOT/'scripts/upgrade_db_3_0.sh')]
     classification=json.loads(sp.check_output([*command,'--manifest-template',str(config),CAM_CLI],env=env,text=True))
+    assert 'items' not in classification,'universal catalog must not require classification'
     # Shared-host guard: root is forbidden even on a private server.
     stage_config=tmp/'staging.php'
     stage_config.write_text(config.read_text().replace("];",f",'CAM_STAGING_DATABASE'=>'{CAM_CLI}','CAM_PRODUCTION_DATABASE'=>'{LEGACY}'];"))
@@ -178,7 +179,7 @@ def run(tmp,stack):
     assert invalid.returncode==1 and b'Classificazione' in invalid.stderr and 'campaign_memberships' not in tables(CAM_CLI)
     for table,rows in classification.items():
         for key,row in rows.items():
-            row['scope']='official' if table=='items' and key=='1002' else 'campaign'
+            row['scope']='campaign'
     manifest.write_text(json.dumps(classification))
     sql(CAM_CLI,"INSERT INTO battle_encounters(id,name,status,state_json) VALUES (1003,'Fixture open scene','ended','{\"sceneEnded\":false}')")
     open_scene=sp.run([*command,'--apply-to-copy',str(config),CAM_CLI],env=env,capture_output=True)
@@ -203,7 +204,9 @@ def run(tmp,stack):
     assert diagnostic['cam_backfill_completed'] and all(diagnostic['cam_schema_present'].values()),diagnostic
     assert invariant(CAM_CLI)==old
     assert sql(CAM_CLI,"SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='moves' AND COLUMN_NAME='effects_json'")=='1'
-    assert sql(CAM_CLI,"SELECT scope_kind FROM items WHERE id=1002")=='official'
+    assert sql(CAM_CLI,"SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='items' AND COLUMN_NAME IN ('campaign_id','scope_kind','scope_namespace')")=='0'
+    assert sql(CAM_CLI,"SELECT CONCAT(id,':',is_custom) FROM items WHERE id=1002")=='1002:0'
+    assert sql(CAM_CLI,"SELECT CONCAT(id,':',is_custom) FROM items WHERE id=1001")=='1001:1'
     assert sql(CAM_CLI,"SELECT p.name FROM trainer_pokemon p JOIN trainers t ON t.id=p.trainer_id WHERE t.id=1002 AND t.trainer_type='PNG' AND p.campaign_id='master'")=='Fixture Pokemon PNG'
     migrated=dump(CAM_CLI)
     restore(CAM_CLI_RESTORE,migrated)

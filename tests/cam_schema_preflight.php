@@ -9,8 +9,8 @@ if ((int)$pdo->query('SELECT @@skip_networking')->fetchColumn()!==1 || $pdo->que
 $classes=[
     'identity'=>['campaign_config'],
     'private_account_campaign'=>['master_private_workspace'],
-    'global'=>['app_users','pokemon_species','pokemon_natures','moves','move_property_notes','abilities','module_definitions'],
-    'mixed'=>['items','operation_logs','media_assets'],
+    'global'=>['app_users','pokemon_species','pokemon_natures','moves','move_property_notes','abilities','module_definitions','items'],
+    'mixed'=>['operation_logs','media_assets'],
     'direct'=>['trainers','warehouse_items','mensa_items','trainer_pokemon','master_module_responses','master_dex_target','archive_folders','archive_documents','locations','warehouse_movements','mensa_transactions','com_messages','dice_roll_logs','dex_scan_logs','battle_encounters','campaign_item_effects','synergy_settings','synergy_responses','battle_shadow_wounds','battle_stabilizations'],
     'derived'=>['trainer_skills','trainer_pokemon_moves','trainer_pokemon_abilities','trainer_inventory','trainer_pokedex','trainer_modules','archive_folder_assignments','archive_document_assignments','location_loot','pokemon_training_history','battle_memberships','battle_events','item_use_receipts','synergy_operations','synergy_request_replays'],
 ];

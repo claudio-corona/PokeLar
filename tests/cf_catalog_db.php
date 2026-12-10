@@ -21,17 +21,16 @@ try{
     cf_check(count($report['rows'])===147&&array_sum($report['counts'])===147&&!$report['ready'],'complete report, unresolved seed definitions');
     cf_check((int)$pdo->query('SELECT COUNT(*) FROM items')->fetchColumn()===$before,'preflight no item writes');
     try{pokelar_cf_catalog_preflight($pdo,$p);throw new RuntimeException('Player preflight permitted');}catch(DomainException $e){cf_check($e->getCode()===403,'role guard');}
-    $q=$pdo->prepare("INSERT INTO items(id,slug,name,category,is_custom,campaign_id,scope_kind,scope_namespace) VALUES(99501,'cf-fixture-official','CF Official','Materiale',0,NULL,'official','G'),(99502,'cf-fixture-custom','CF Custom','Materiale',1,?,'campaign',?),(99503,'cf-fixture-foreign','CF Foreign','Materiale',1,?,'campaign',?)");
-    $q->execute([$scope,'C:'.$scope,$other,'C:'.$other]);
+    $pdo->exec("INSERT INTO items(id,slug,name,category,is_custom) VALUES(99501,'cf-fixture-official','CF Official','Materiale',0),(99502,'cf-fixture-custom','CF Custom','Materiale',1),(99503,'cf-fixture-foreign','CF Foreign','Materiale',1)");
     $ref=['slug'=>'cf-fixture-official','name'=>'CF Official','category'=>'Materiale','item_id'=>99501];
     cf_check(pokelar_cf_catalog_ref($pdo,$scope,$ref)['itemId']==='99501','official exact reference');
     cf_check(pokelar_cf_catalog_ref($pdo,$scope,array_replace($ref,['item_id'=>99502]))['status']==='diagnostic_id_mismatch','diagnostic ID mismatch blocked');
     cf_check(pokelar_cf_catalog_ref($pdo,$scope,array_replace($ref,['name'=>'Other']))['status']==='metadata_mismatch','name mismatch blocked');
     $custom=['slug'=>'cf-fixture-custom','name'=>'CF Custom','category'=>'Materiale','item_id'=>null];
     cf_check(pokelar_cf_catalog_ref($pdo,$scope,$custom)['status']==='proposed_match_review','existing proposal requires review');
-    cf_check(pokelar_cf_catalog_ref($pdo,$other,$custom)['status']==='proposed_missing','foreign custom not visible');
+    cf_check(pokelar_cf_catalog_ref($pdo,$other,$custom)['status']==='proposed_match_review','shared custom visible in both campaigns');
     $foreign=['slug'=>'cf-fixture-foreign','name'=>'CF Foreign','category'=>'Materiale','item_id'=>99503];
-    cf_check(pokelar_cf_catalog_ref($pdo,$scope,$foreign)['status']==='missing','foreign id not bound');
+    cf_check(pokelar_cf_catalog_ref($pdo,$scope,$foreign)['status']==='diagnostic_id_mismatch','custom not official diagnostic match');
     cf_check(pokelar_cf_catalog_ref($pdo,$other,$foreign)['status']==='diagnostic_id_mismatch','custom not official diagnostic match');
     echo "R05.2 read-only catalogue preflight, exact slug, collision policy and campaign isolation PASS\n";
 }finally{$pdo->rollBack();}

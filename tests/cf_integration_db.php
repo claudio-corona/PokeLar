@@ -34,7 +34,7 @@ try{
     // Synthetic official model in disposable DB only, pinned diagnostic ID.
     $ref=$refs['corda-di-fuga'];
     $q=$pdo->prepare('SELECT id FROM items WHERE id=?');$q->execute([$ref['item_id']]);
-    if(!$q->fetchColumn())$pdo->prepare("INSERT INTO items(id,slug,name,category,is_custom,campaign_id,scope_kind,scope_namespace) VALUES(?,?,?,?,0,NULL,'official','G')")->execute([$ref['item_id'],$ref['slug'],$ref['name'],$ref['category']]);
+    if(!$q->fetchColumn())$pdo->prepare("INSERT INTO items(id,slug,name,category,is_custom) VALUES(?,?,?,?,0)")->execute([$ref['item_id'],$ref['slug'],$ref['name'],$ref['category']]);
     $give=function(string $slug,int $qty)use($pdo,$scope,$refs,$bindings):void{
         $model=pokelar_cf_model($pdo,$scope,$slug,$refs,$bindings);
         pokelar_append_inventory($pdo,98501,['item_id'=>$model['id'],'item_name'=>$model['name'],'category'=>$model['category'],'max_uses'=>$model['default_max_uses']??$model['healing_units']??null],$qty,'BORSA',null,$scope);

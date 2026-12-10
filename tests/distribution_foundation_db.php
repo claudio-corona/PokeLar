@@ -13,7 +13,7 @@ try{
     $master=['role'=>'master','write'=>true,'campaignId'=>'master','userId'=>'1002'];
     $pdo->exec("INSERT INTO locations(id,campaign_id,slug,name,is_published,is_secret) VALUES(99401,'master','r04-dist-room','Room',1,0)");
     $pdo->exec("INSERT INTO location_pois(id,campaign_id,location_id,name,default_visible) VALUES(99401,'master',99401,'Mensa',1)");
-    $pdo->exec("INSERT INTO items(id,slug,name,category,is_custom,is_consumable,campaign_id,scope_kind,scope_namespace) VALUES(99401,'r04-dist-item','Fixture item','Materiale',1,1,'master','campaign','C:master')");
+    $pdo->exec("INSERT INTO items(id,slug,name,category,is_custom,is_consumable) VALUES(99401,'r04-dist-item','Fixture item','Materiale',1,1)");
     $pdo->exec("INSERT INTO mensa_items(id,campaign_id,slug,item_name,item_id,stock_qty,price,daily_limit) VALUES(99401,'master','r04-dist-mensa','Fixture item',99401,NULL,'Gratis? 12',2)");
     $e=pokelar_entity_master($pdo,$master,['action'=>'instance_create','newModel'=>['category'=>'distribution','config'=>['name'=>'Mensa']],'poiId'=>99401],true)['id'];
     pokelar_distribution_bind($pdo,$master,$e,'mensa',0);

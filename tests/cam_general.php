@@ -59,7 +59,7 @@ $pdo->exec("INSERT INTO operation_logs(id,action,entity_type,details_json) VALUE
 $pdo->exec("INSERT INTO item_use_receipts(trainer_id,request_id,inventory_id,pokemon_id,result_json) VALUES(1001,'00000000-0000-4000-8000-000000000001',1001,1001,'{}')");
 $pdo->exec("INSERT INTO campaign_item_effects(trainer_id,request_id,effect_index,pokemon_id,item_id,item_name,effect_json,used_hour,activate_hour,state,processed_hour,result_json) VALUES(1001,'00000000-0000-4000-8000-000000000001',0,1001,999999,'Synthetic removed item','{\"type\":\"manual\"}',64,64,'resolved',64,'{}')");
 $manifest=[];
-foreach(['items','media_assets','operation_logs'] as $t){
+foreach(['media_assets','operation_logs'] as $t){
     $row=$pdo->query('SELECT * FROM '.pokelar_cam_ident($t).' WHERE id=1001')->fetch(PDO::FETCH_ASSOC);
     gcheck(is_array($row),'missing synthetic manifest record');
     $manifest[$t][1001]=['scope'=>'campaign','fingerprint'=>pokelar_cam_legacy_fingerprint($row)];

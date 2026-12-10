@@ -587,7 +587,7 @@ try{
     // The test uses only campaign-local synthetic ball and wild records.
     $pdo->exec("UPDATE trainer_pokemon SET hp_current=4,status_condition='Sano' WHERE id=97011");
     $change(['type'=>'place','kind'=>'pokemon','ids'=>[97011],'position'=>$dest,'pokemonMode'=>'stay']);
-    $pdo->exec("INSERT INTO items(id,slug,name,category,is_custom,campaign_id,scope_kind,scope_namespace) VALUES (97012,'r03-ball','Poké Ball','Pokeballs',1,'master','campaign','C:master')");
+    $pdo->exec("INSERT INTO items(id,slug,name,category,is_custom) VALUES (97012,'r03-ball','Poké Ball','Pokeballs',1)");
     pokelar_append_inventory($pdo,97001,['item_id'=>97012,'item_name'=>'Poké Ball','category'=>'Pokeballs'],3,'BORSA',null,'master');
     $inv=(int)$pdo->lastInsertId();
     $lineup['participants']['capture-wild']=pokelar_battle_participant('capture-wild',$wildSource,'pokemon','B',false,true);
@@ -653,7 +653,7 @@ try{
     $lineup['heldOverrides'][97012]=[];
     // A recalled Pokemon with a valid equipped berry keeps the physical
     // object and its stock; closeout removes only volatile conditions.
-    $pdo->exec("INSERT INTO items(id,slug,name,category,is_custom,campaign_id,scope_kind,scope_namespace) VALUES (97018,'r03-closeout-berry','Baccacedro','Food',1,'master','campaign','C:master')");
+    $pdo->exec("INSERT INTO items(id,slug,name,category,is_custom) VALUES (97018,'r03-closeout-berry','Baccacedro','Food',1)");
     pokelar_append_inventory($pdo,97001,['item_id'=>97018,'item_name'=>'Baccacedro'],2,'BORSA',null,'master');
     $closeoutBerry=(int)$pdo->lastInsertId();
     $pdo->exec("UPDATE trainer_pokemon SET hp_current=1,status_condition='Avvelenamento, Confusione',held_item_id=97018,held_item_name='Baccacedro',held_inventory_id=$closeoutBerry WHERE id=97011");
@@ -722,7 +722,7 @@ try{
     // Exercise the held transfer finalizer in isolation; public commands
     // are still gated until item activation and round hooks are converted.
     $pdo->exec("INSERT INTO trainer_pokemon(id,campaign_id,trainer_id,name) VALUES (97013,'master',97004,'Held recipient')");
-    $pdo->exec("INSERT INTO items(id,slug,name,category,is_custom,campaign_id,scope_kind,scope_namespace) VALUES (97013,'r03-held','Fixture held','Food',1,'master','campaign','C:master')");
+    $pdo->exec("INSERT INTO items(id,slug,name,category,is_custom) VALUES (97013,'r03-held','Fixture held','Food',1)");
     pokelar_append_inventory($pdo,97001,['item_id'=>97013,'item_name'=>'Fixture held','category'=>'Food'],2,'BORSA',null,'master');
     $stock=(int)$pdo->lastInsertId();
     $pdo->prepare("UPDATE trainer_pokemon SET held_item_id=97013,held_item_name='Fixture held',held_inventory_id=? WHERE id=97003")->execute([$stock]);
@@ -783,7 +783,7 @@ try{
     // Actual scoped berry use, first HP recovery and then an automatic
     // condition-triggered berry. The card must be reloaded after consumption.
     $pdo->exec("UPDATE trainer_pokemon SET hp_current=1,status_condition='Sano',hp_max=6 WHERE id=97013");
-    $pdo->exec("INSERT INTO items(id,slug,name,category,is_custom,campaign_id,scope_kind,scope_namespace) VALUES (97014,'r03-berry-hp','Baccacedro','Food',1,'master','campaign','C:master'),(97015,'r03-berry-status','Baccaliegia','Food',1,'master','campaign','C:master')");
+    $pdo->exec("INSERT INTO items(id,slug,name,category,is_custom) VALUES (97014,'r03-berry-hp','Baccacedro','Food',1),(97015,'r03-berry-status','Baccaliegia','Food',1)");
     pokelar_append_inventory($pdo,97004,['item_id'=>97014,'item_name'=>'Baccacedro'],1,'BORSA',null,'master');
     $berryStock=(int)$pdo->lastInsertId();
     $pdo->exec("UPDATE trainer_pokemon SET held_item_id=97014,held_item_name='Baccacedro',held_inventory_id=$berryStock WHERE id=97013");
@@ -810,7 +810,7 @@ try{
     $heldProfile=static function(int $id,array $effect)use($pdo):void{
         $pdo->prepare('UPDATE items SET effect_definitions_json=? WHERE id=?')->execute([json_encode(['version'=>1,'trigger'=>'held','effects'=>[$effect]],JSON_THROW_ON_ERROR),$id]);
     };
-    $pdo->exec("INSERT INTO items(id,slug,name,category,is_custom,campaign_id,scope_kind,scope_namespace) VALUES (97016,'r03-leftovers','Avanzi','Food',1,'master','campaign','C:master'),(97017,'r03-sash','Focalnastro','Food',1,'master','campaign','C:master')");
+    $pdo->exec("INSERT INTO items(id,slug,name,category,is_custom) VALUES (97016,'r03-leftovers','Avanzi','Food',1),(97017,'r03-sash','Focalnastro','Food',1)");
     $heldProfile(97016,['kind'=>'roundEndHeal','amount'=>1,'lifetimeHealedLimit'=>3]);
     $heldProfile(97017,['kind'=>'surviveMoveKO','remainingHp'=>1,'oncePerBattle'=>true,'consumeOnTrigger'=>true]);
     pokelar_append_inventory($pdo,97004,['item_id'=>97016,'item_name'=>'Avanzi'],2,'BORSA',null,'master');
@@ -850,7 +850,7 @@ try{
     echo "PASS R03 scoped held round counters, stack split, exhaustion, KO trigger and automatic berry\n";
     // Destiny Knot uses the reciprocal condition contract, not an
     // automatic consumption. Reject inactive origins before status writes.
-    $pdo->exec("INSERT INTO items(id,slug,name,category,is_custom,campaign_id,scope_kind,scope_namespace) VALUES (97019,'r03-destiny-knot','Destincomune','Held',1,'master','campaign','C:master')");
+    $pdo->exec("INSERT INTO items(id,slug,name,category,is_custom) VALUES (97019,'r03-destiny-knot','Destincomune','Held',1)");
     $heldProfile(97019,['kind'=>'reflectCondition','condition'=>'attraction','event'=>'condition_applied','recipient'=>'origin']);
     pokelar_append_inventory($pdo,97004,['item_id'=>97019,'item_name'=>'Destincomune'],1,'BORSA',null,'master');
     $knot=(int)$pdo->lastInsertId();
@@ -868,7 +868,7 @@ try{
         $reflection['conditions']['giver']['attraction']['heldReflection']===true&&
         (int)$pdo->query("SELECT quantity FROM trainer_inventory WHERE id=$knot")->fetchColumn()===1,'reciprocal attraction once without consumption');
     echo "PASS R03 scoped Destiny Knot reciprocal condition and inactive origin rejection\n";
-    $pdo->exec("INSERT INTO items(id,slug,name,category,is_custom,campaign_id,scope_kind,scope_namespace) VALUES (97020,'r03-white-herb','Erbachiara','Held',1,'master','campaign','C:master')");
+    $pdo->exec("INSERT INTO items(id,slug,name,category,is_custom) VALUES (97020,'r03-white-herb','Erbachiara','Held',1)");
     $heldProfile(97020,['kind'=>'restoreLoweredTraits','consumeOnTrigger'=>true]);
     pokelar_append_inventory($pdo,97004,['item_id'=>97020,'item_name'=>'Erbachiara'],2,'BORSA',null,'master');
     $herb=(int)$pdo->lastInsertId();
@@ -888,7 +888,7 @@ try{
     echo "PASS R03 scoped White Herb restoration, stock conservation and no replay\n";
     // Test the sound completion hook independently of the still gated
     // scoped move resolver: pending, cancelled, stale and completed moves.
-    $pdo->exec("INSERT INTO items(id,slug,name,category,is_custom,campaign_id,scope_kind,scope_namespace) VALUES (97021,'r03-throat-spray','Golaspray','Held',1,'master','campaign','C:master')");
+    $pdo->exec("INSERT INTO items(id,slug,name,category,is_custom) VALUES (97021,'r03-throat-spray','Golaspray','Held',1)");
     $heldProfile(97021,['kind'=>'afterSoundMoveStat','stat'=>'spe','amount'=>1,'consumeOnTrigger'=>true]);
     pokelar_append_inventory($pdo,97004,['item_id'=>97021,'item_name'=>'Golaspray'],2,'BORSA',null,'master');
     $spray=(int)$pdo->lastInsertId();
