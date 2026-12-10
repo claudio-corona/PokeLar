@@ -41,6 +41,7 @@ import {
 } from '../services/masterCatalog';
 import { SilphLogo } from './SilphLogo';
 import { 
+  Clock,
   Wifi, 
   BatteryMedium, 
   MapPin, 
@@ -1354,8 +1355,24 @@ export function PokelarChassis({
 
                     {campaignClient&&membership?.role==='trainer'&&!battle&&<>
 
-                      <button type="button" onClick={()=>{pokelarAudio.playClick();setScreenApp('activities');}} className="w-full flex items-center justify-between p-2.5 bg-slate-900/90 hover:border-cyan-500/50 rounded-xl border border-slate-800 text-left">
-                        <span className="text-xs font-semibold text-slate-100">Attività Secondarie</span><ChevronRight className="w-4 h-4 text-slate-500"/>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          pokelarAudio.playClick();
+                          setScreenApp('activities');
+                        }}
+                        className="w-full flex items-center justify-between gap-2 p-2.5 bg-slate-900/90 hover:bg-slate-850 hover:border-amber-500/50 rounded-xl border border-slate-800 transition-all text-left group"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-8 h-8 shrink-0 rounded-full bg-amber-600/20 border border-amber-500/40 flex items-center justify-center text-amber-400">
+                            <Clock className="w-4 h-4" aria-hidden="true" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-slate-100 group-hover:text-amber-300">Attività Secondarie</div>
+                            <div className="text-[10px] text-slate-400">Tempo, crafting, foraging, riposo e allenamento</div>
+                          </div>
+                        </div>
+                        <ChevronRight className="w-4 h-4 shrink-0 text-slate-500 group-hover:text-amber-400" aria-hidden="true" />
                       </button>
                     </>}
                     {/* 4. POI BORSA */}
