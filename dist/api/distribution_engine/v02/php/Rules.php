@@ -120,7 +120,7 @@ final class Rules {
             try{self::row($station,$row);}catch(Denied){continue;}
             $safe=['id'=>$row['id'],'itemId'=>$row['itemId'],'stock'=>$row['stock']];
             foreach(['buyPrice','sellPrice'] as $k) if(self::integer($row[$k]??null,0,PHP_INT_MAX)) $safe[$k]=$row[$k];
-            if(is_string($row['name']??null)) $safe['name']=$row['name'];
+            foreach(['name','category','description','effect','imageUrl'] as $k) if(is_string($row[$k]??null)) $safe[$k]=$row[$k];
             $safe['deliveries']=array_values(array_intersect(['bag','consume'],is_array($row['deliveries']??null)?$row['deliveries']:[]));
             if(($row['consumeSupported']??false)!==true) $safe['deliveries']=array_values(array_diff($safe['deliveries'],['consume']));
             $out[]=$safe;
