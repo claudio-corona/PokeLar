@@ -104,6 +104,47 @@ def run(tmp,stack):
     start([*php,'-S',f'127.0.0.1:{port}','-t',str(ROOT/'dist'),str(router)])
     origin=f'http://127.0.0.1:{port}'
     with sync_playwright() as pw:
+        # Exercise the reported regressions on real PHP / MariaDB, with signed
+        # campaign sessions and a genuine multipart upload.
+        import base64
+        png=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aK1sAAAAASUVORK5CYII=')
+        def headers(role,scope='master'):
+            return {'Authorization':'Bearer '+payload[role]['sessionToken'],
+                'X-Pokelar-Campaign':scope,'X-Pokelar-Context-Revision':'0:0:0'}
+        master=pw.request.new_context(base_url=origin,extra_http_headers=headers('master'))
+        player=pw.request.new_context(base_url=origin,extra_http_headers=headers('player'))
+        def checked(response):
+            assert response.ok,(response.status,response.text())
+            return response.json()
+        image={'assetType':'trainer_avatar','file':{'name':'avatar.png','mimeType':'image/png','buffer':png}}
+        denied=player.post('/api/admin/upload',multipart=image)
+        assert denied.status in (403,404),denied.text()
+        uploaded=checked(master.post('/api/admin/upload',multipart=image))['asset']
+        record=checked(master.get('/api/admin/trainers/1'))['trainer']['trainerStatus']
+        record['imageUrl']=uploaded['url']
+        saved=checked(master.put('/api/admin/trainers/1',data=record))
+        assert saved['trainer']['trainerStatus']['imageUrl']==uploaded['url']
+        assert master.get(uploaded['url']).body()==png
+        assert player.get(uploaded['url']).body()==png
+        cross=player.get(uploaded['url'],headers=headers('player',B))
+        assert cross.status in (403,404,409),cross.text()
+        sql("""INSERT INTO trainers(id,trnr_code,name,trainer_type,campaign_id) VALUES(3,'MC02','Destinazione MC02','PNG','master');
+            INSERT INTO trainer_pokemon(id,trainer_id,campaign_id,name,skills_json,training_points)
+            VALUES(91,1,'master','Pokémon storico','{"Empatia":2,"Medicina":1,"brawl":3}',7);""")
+        before=sql("SELECT skills_json,training_points,COALESCE(progression_json,'NULL') FROM trainer_pokemon WHERE id=91")
+        card=checked(master.get('/api/admin/pokemon/91'))['pokemon']
+        assert card['skills']=={'brawl':3},card
+        saved=checked(master.put('/api/admin/pokemon/91',data={**card,'trainerId':3}))
+        assert saved['pokemon']['trainerId']==3,saved
+        assert sql("SELECT skills_json,training_points,COALESCE(progression_json,'NULL') FROM trainer_pokemon WHERE id=91")==before
+        change=master.put('/api/admin/pokemon/91',data={'skills':{'brawl':4}})
+        assert change.status==409 and 'MC02' in change.text(),change.text()
+        assert sql("SELECT skills_json,training_points,COALESCE(progression_json,'NULL') FROM trainer_pokemon WHERE id=91")==before
+        foreign=master.put('/api/admin/pokemon/91',data={'trainerId':2})
+        assert foreign.status in (403,404,409),foreign.text()
+        assert sql("SELECT trainer_id FROM trainer_pokemon WHERE id=91")=='3'
+        master.dispose();player.dispose()
+        print('PASS Master avatar upload, campaign ACL, MC02 unchanged skills transfer and real edit rejection',flush=True)
         browser=pw.chromium.launch(args=['--no-sandbox','--disable-background-networking'])
         for width in (1280,390):
             for role in ('player','master'):

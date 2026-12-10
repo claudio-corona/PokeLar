@@ -20,6 +20,8 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
+      - name: MC02 skill regression
+        run: php tests/mc02_skill_cleanup.php
       - name: PHP syntax
         run: find public/api -type f -name '*.php' -print0 | xargs -0 -n1 php -l
       - name: Install private browser and database fixture

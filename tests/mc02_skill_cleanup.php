@@ -40,3 +40,10 @@ mc02_check($traits['skills']===['brawl'=>3],'Read-only trait projection removes 
 mc02_refuses(fn()=>pokelar_training_pool(['attributes'=>['ins'=>3],'social'=>[],'skills'=>['medicine'=>1]],0,'ins','medicine',true));
 mc02_check(pokelar_training_pool(['attributes'=>['ins'=>3],'social'=>[],'skills'=>['medicine'=>1]],0,'ins','medicine',false)===4,'Trainer medicine intact');
 echo "PASS MC02 aliases, exact refund, no partial migration, idempotence, training and trainer separation\n";
+
+$historical=['skills_json'=>'{"Empatia":2,"Medicina":1,"brawl":3,"alert":1}'];
+mc02_check(pokelar_pokemon_skills_unchanged($historical,['alert'=>1,'brawl'=>3]),'Unrelated editor save preserves historical raw values');
+mc02_check(!pokelar_pokemon_skills_unchanged($historical,['brawl'=>4,'alert'=>1]),'Changed skill is not a no-op');
+mc02_check(!pokelar_pokemon_skills_unchanged($historical,['brawl'=>3,'alert'=>1,'Empatia'=>0]),'Hidden skills cannot be erased through editor');
+mc02_check(!pokelar_pokemon_skills_unchanged(['skills_json'=>'{broken'],[]),'Invalid JSON does not count as a no-op');
+mc02_refuses(fn()=>pokelar_assert_pokemon_skill_cleanup_ready($historical));
