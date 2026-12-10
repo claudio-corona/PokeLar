@@ -8,7 +8,7 @@ type Choices={attributes:Record<string,number>;skills:string[]};
 type Approval={activity:string;difficulty:number;pokemonTest:Test;trainerTest:Test};
 type Session={id:string;revision:number;status:string;suspended:boolean;result:{phase:string;attempt:number;pool:number;difficulty:number;earned:number;test:Test;forcedClosure?:string;rolls:{phase:string;attempt:number;successes:number;dice:number[]|null}[]}};
 type Entry={id:string;pokemonName:string;trainerName:string;day:number;status:string;revision:string;description:string;approval:Approval|null;session:Session|null;choices?:{pokemon:Choices;trainer:Choices}|null};
-type Catalogue={ready:boolean;day:number|null;writable:boolean;entries:Entry[];pokemon:{id:number;name:string}[];budget:{available:boolean;window:{revision:string}|null;budget:{remainingUT:number;revision:string}|null}|null};
+type Catalogue={requests?:{pokemonId:number;name:string;activity:string}[];ready:boolean;day:number|null;writable:boolean;entries:Entry[];pokemon:{id:number;name:string}[];budget:{available:boolean;window:{revision:string}|null;budget:{remainingUT:number;revision:string}|null}|null};
 const attrs:Record<string,string>={str:'Forza',dex:'Destrezza',vit:'Vitalità',ins:'Intuito',spe:'Velocità',tough:'Grinta',cool:'Carisma',beauty:'Bellezza',cute:'Grazia',clever:'Astuzia'};
 const statuses:Record<string,string>={requested:'In attesa',approved:'Approvato',declined:'Rifiutato',started:'Avviato',succeeded:'Completato',failed:'Fallito'};
 const initial=(c:Choices):Test=>({attribute:Object.keys(c.attributes)[0]??'',skill:c.skills[0]??'',modifier:0});
@@ -61,7 +61,7 @@ export function TrainingWorkspace({client,membership,onChanged}:{client:BoundCam
  const open=!disabled&&!!data?.budget?.available&&data.day!==null&&!!budget&&!!windowState;
  const context=()=>({day:data!.day,windowRevision:windowState!.revision,budgetRevision:budget!.revision});
  const key=()=>crypto.randomUUID();
- if(data?.ready===false)return <PokemonTrainingWorkspace client={client} membership={membership} onChanged={onChanged}/>;
+ if(data?.ready===false)return <PokemonTrainingWorkspace client={client} membership={membership} requests={data.requests} onChanged={()=>{void run();onChanged();}}/>;
  return <section aria-label="Allenamento Pokémon" className={silphPanel+' p-3 space-y-3 min-w-0'}>
  <div className="flex flex-wrap justify-between gap-2"><h5 className="font-mono text-cyan-200">Allenamento Pokémon</h5><button className={silphSecondary} disabled={busy} onClick={()=>void run()}>Aggiorna allenamento</button></div>
  {error&&<p role="alert" className="text-sm text-amber-300">{error}</p>}

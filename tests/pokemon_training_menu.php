@@ -13,6 +13,11 @@ $player=['id'=>2,'email'=>'player@fixture.test','role'=>'trainer','trainer_id'=>
 $other=['id'=>3,'email'=>'other@fixture.test','role'=>'trainer','trainer_id'=>2];
 $route=['','pokemon','11'];
 function command(array $actor,array $body):array{global $pdo,$route;return pokelar_progression_service($pdo,$actor,'POST',$route,$body);}
+$request=['action'=>'train_request','requestId'=>'training-player-request','activity'=>'Agilità'];
+denied(fn()=>command($other,$request));
+command($player,$request);
+check(!empty(command($player,$request)['alreadySaved']),'Request replay');
+check(json_decode($pdo->query('SELECT progression_json FROM trainer_pokemon WHERE id=11')->fetchColumn(),true)['trainingRequest']['activity']==='Agilità','Player request stored');
 $start=['action'=>'train_start','requestId'=>'training-menu-start','activity'=>'Allenamento','gameDay'=>1,'difficulty'=>2,'pokemonTest'=>['dex','alert'],'trainerTest'=>['ins','alert']];
 denied(fn()=>command($player,$start));
 command($master,$start);

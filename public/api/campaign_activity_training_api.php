@@ -13,7 +13,14 @@ function pokelar_as_training_catalog(PDO $pdo,array $ctx):array{
     try{
         $scope=pokelar_as_scope($pdo,$ctx);$root=pokelar_as_root($pdo,$scope);
         pokelar_as_training_ready($pdo,$scope);
-    }catch(DomainException $e){if($e->getCode()===503)return ['ok'=>true,'ready'=>false];throw $e;}
+    }catch(DomainException $e){if($e->getCode()===503){
+        $requests=[];
+        if($master){
+            $q=$pdo->prepare('SELECT id,name,progression_json FROM trainer_pokemon WHERE campaign_id=? AND trainer_id IS NOT NULL');$q->execute([$ctx['campaignId']]);
+            foreach($q->fetchAll(PDO::FETCH_ASSOC) as $row){$request=pokelar_json_decode_array($row['progression_json'])['trainingRequest']??null;if($request)$requests[]=['pokemonId'=>(int)$row['id'],'name'=>$row['name'],'activity'=>$request['activity']];}
+        }
+        return ['ok'=>true,'ready'=>false,'requests'=>$requests];
+    }throw $e;}
     $tid=$master?null:pokelar_as_trainer($pdo,$ctx,$scope);
     $day=pokelar_as_day_from_hour($root['campaign_hour']);
     $out=['ok'=>true,'ready'=>true,'day'=>$day,'writable'=>$root['status']==='active','entries'=>[],'pokemon'=>[],

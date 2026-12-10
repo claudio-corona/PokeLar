@@ -17,12 +17,15 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
             if path in ('/','/?player','/?card'):return route.fulfill(content_type='text/html',body='<meta charset="utf-8"><link rel="stylesheet" href="/style.css"><main id="root"></main><script src="/ui.js"></script>')
             if path=='/ui.js':return route.fulfill(content_type='application/javascript',body=bundle.read_bytes())
             if path=='/style.css':return route.fulfill(content_type='text/css',path=str(next((root/'dist/assets').glob('*.css'))))
-            if path.endswith('/activities/training'):return route.fulfill(json={'ok':True,'ready':False})
+            if path.endswith('/activities/training'):return route.fulfill(json={'ok':True,'ready':False,'requests':[{'pokemonId':11,'name':'Fixture','activity':data['trainingRequest']['activity']}] if data.get('trainingRequest') else []})
             if path=='/api/admin/pokemon':return route.fulfill(json={'ok':True,'pokemon':[pokemon]})
             if path=='/api/trainers/me':return route.fulfill(json={'ok':True,'trainer':{'members':[pokemon]}})
             if path=='/api/progression/pokemon/11':
                 if route.request.method=='POST':
                     body=route.request.post_data_json;writes.append(body)
+                    if body['action']=='train_request':
+                        data['trainingRequest']={'activity':body['activity']}
+                        return route.fulfill(json={'ok':True})
                     if body['action']=='train_start':data['training']={'activity':body['activity'],'difficulty':body['difficulty'],'gameDay':body['gameDay'],'pokemonTest':body['pokemonTest'],'trainerTest':body['trainerTest'],'phase':'pokemon','rolls':[]}
                     else:
                         data['training']['rolls'].append({'dice':[6,5],'successes':2})
@@ -31,13 +34,19 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
                     return route.fulfill(json={'ok':True})
                 return route.fulfill(json={'ok':True,'progression':data})
             return route.fulfill(status=404,json={'ok':False})
-        page.route('**/*',fixture);page.goto('https://pokelar.test/')
+        page.route('**/*',fixture);page.goto('https://pokelar.test/?player')
+        page.get_by_label('Pokémon da allenare').select_option('11')
+        page.get_by_label('Attività desiderata').fill('Agilità')
+        page.get_by_role('button',name='Richiedi allenamento',exact=True).click()
+        expect(page.get_by_text('Richiesta inviata',exact=False)).to_be_visible()
+        page.goto('https://pokelar.test/')
+        expect(page.get_by_role('button',name='Richiesta · Fixture · Agilità',exact=True)).to_be_visible()
         page.get_by_label('Pokémon da allenare').select_option('11')
         page.get_by_label('Attività',exact=True).fill('Agilità')
         page.get_by_label('trainer attributo',exact=True).select_option('ins')
         page.get_by_role('button',name='Avvia sessione',exact=True).click()
         expect(page.get_by_role('button',name='Tira la prova',exact=True)).to_be_visible()
-        assert writes[0]['pokemonTest']==['dex','alert'] and writes[0]['trainerTest']==['ins','alert']
+        assert writes[1]['pokemonTest']==['dex','alert'] and writes[1]['trainerTest']==['ins','alert']
         page.goto('https://pokelar.test/?player')
         page.get_by_label('Pokémon da allenare').select_option('11')
         expect(page.get_by_label('Attributo di allenamento')).to_be_disabled()
@@ -47,7 +56,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         expect(page.get_by_label('Attributo di allenamento')).to_have_value('ins')
         page.get_by_role('button',name='Tira la prova',exact=True).click()
         expect(page.get_by_text('Sessione conclusa · 4 TP',exact=True)).to_be_visible()
-        assert len(writes)==3 and writes[1]['phase']=='pokemon' and writes[2]['phase']=='trainer'
+        assert len(writes)==4 and writes[2]['phase']=='pokemon' and writes[3]['phase']=='trainer'
         page.goto('https://pokelar.test/?card')
         expect(page.get_by_role('button',name='Registra TP',exact=True)).to_be_visible()
         expect(page.get_by_role('heading',name='Allena Pokémon · 2 ore di gioco',exact=True)).to_have_count(0)

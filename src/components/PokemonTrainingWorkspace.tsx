@@ -4,7 +4,7 @@ import {ProgressionPanel} from './ProgressionPanel';
 import {masterField} from './MasterRecordFields';
 import type {PokemonMember} from '../types/pokelar';
 
-export function PokemonTrainingWorkspace({client,membership,onChanged}:{client:BoundCampaignClient;membership:Membership;onChanged:()=>void}){
+export function PokemonTrainingWorkspace({client,membership,onChanged,requests=[]}:{client:BoundCampaignClient;membership:Membership;onChanged:()=>void;requests?:{pokemonId:number;name:string;activity:string}[]}){
   const master=membership.role==='master';
   const [pokemon,setPokemon]=useState<PokemonMember[]>([]);
   const [selected,setSelected]=useState(0);
@@ -19,6 +19,7 @@ export function PokemonTrainingWorkspace({client,membership,onChanged}:{client:B
   },[client,master]);
   const subject=pokemon.find(p=>p.dbId===selected);
   return <section className="space-y-3" aria-label="Allenamento Pokémon">
+    {master&&requests.map(request=><button type="button" className="silph-tasto-menu" key={request.pokemonId} onClick={()=>setSelected(request.pokemonId)}>Richiesta · {request.name} · {request.activity}</button>)}
     {error&&<p role="alert" className="text-sm text-amber-200">{error}</p>}
     <label className="block text-xs">Pokémon da allenare<select className={masterField} value={selected} onChange={e=>setSelected(Number(e.target.value))}>
       <option value={0}>Seleziona Pokémon</option>

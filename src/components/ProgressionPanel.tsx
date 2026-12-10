@@ -68,6 +68,7 @@ type Progression = {
   megaDevice?: number | null;
   megaTrainerId?: number;
   history?: Array<{ action: string; delta: number; balance: number; createdAt: string }>;
+  trainingRequest?:{activity:string};
   training?: { gameDay?: number; pokemonTest?: [string, string]; trainerTest?: [string,string]; phase: string; activity: string; difficulty: number; earned?: number; rolls: Array<{ dice: number[]; successes: number; bonus?: number }> };
 };
 
@@ -309,6 +310,7 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
   const load = async () => {
     const response = await requestApi<{progression:Progression}>(endpoint);
     setData(response.progression);
+    if(response.progression.trainingRequest)setActivity(response.progression.trainingRequest.activity);
     if (response.progression.training?.gameDay) setGameDay(response.progression.training.gameDay);
     setHappy(String(response.progression.happiness ?? ''));
     setLoyal(String(response.progression.loyalty ?? ''));
@@ -382,7 +384,12 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
       {testConfiguration}
       {activeTraining&&<button type="button" className={secondary} disabled={busy} onClick={()=>void act('train_configure',{pokemonTest:data.training?.pokemonTest??[attribute,skill],trainerTest:[trainerAttribute,trainerSkill]})}>Autorizza le prove per il giocatore</button>}
     </>}
-    {!master&&!activeTraining&&<p className="text-sm">Il Master deve attivare una sessione di allenamento.</p>}
+    {!master&&!activeTraining&&<div className="space-y-2">
+      {data.trainingRequest?<p className="text-sm">Richiesta inviata · {data.trainingRequest.activity} · in attesa del Master.</p>:<>
+        <label className="block text-xs">Attività desiderata<textarea className={field} maxLength={1000} value={activity} onChange={event=>setActivity(event.target.value)}/></label>
+        <button type="button" className={primary} disabled={busy||!activity.trim()} onClick={()=>void act('train_request',{activity})}>Richiedi allenamento</button>
+      </>}
+    </div>}
     {!master&&activeTraining&&!testsReady&&<p className="text-sm text-amber-200">In attesa delle prove configurate dal Master.</p>}
               <h4 className="font-bold">Allena Pokémon · 2 ore di gioco</h4>
               {master&&!activeTraining && <div className="flex flex-wrap items-center gap-2">
