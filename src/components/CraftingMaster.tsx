@@ -3,7 +3,7 @@ import {CampaignSessionError,type BoundCampaignClient} from '../services/campaig
 import {masterField} from './MasterRecordFields';
 import {silphAction,silphSecondary,silphPanel} from './silphTheme';
 type Id=string|number;
-type Ref={slug:string;status:string;itemId:string|null};
+type Ref={slug:string;name?:string;status:string;itemId:string|null;usable?:boolean;issue?:string};
 type Station={entity_id:Id;specialization:string;station_level:Id;capabilities_json:string;enabled:Id;revision:Id};
 type ForageMaterial={slug:string;name:string;minSuccess:number;maxQuantity:number;rareFamilies:string[]};
 type Policy={profile:string;enabledRare:string[];excluded:string[]};
@@ -45,11 +45,11 @@ function ResourceForm({id,row,data,disabled,save}:{id:number;row?:Resource;data:
           <p className="text-xs text-slate-400">Deseleziona i materiali da escludere. La quantità è il massimo per singola estrazione; la soglia è il primo livello di successi in cui compare.</p>
           {(data.foragingProfiles?.[policies[a].profile]??[]).filter(m=>m.rareFamilies.every(f=>policies[a].enabledRare.includes(f))).map(m=>{
             const ref=data.references.rows.find(r=>r.slug===m.slug);
-            const status=ref?.status==='matched'||data.bindings[m.slug]?'Pronto':statusNames[ref?.status??'']??'Da verificare';
+            const status=ref?.usable?'Pronto':ref?.issue?'Da riconciliare':statusNames[ref?.status??'']??'Da verificare';
             return <label key={m.slug} className="flex items-start gap-2 rounded border border-slate-800 p-2 text-xs">
               <input type="checkbox" checked={!policies[a].excluded.includes(m.slug)} disabled={disabled} onChange={e=>update(a,p=>({...p,excluded:e.target.checked?p.excluded.filter(x=>x!==m.slug):[...p.excluded,m.slug]}))}/>
               <span className="flex-1"><strong className="block text-slate-100">{m.name}</strong><span className="text-slate-400">{m.minSuccess}+ successi · max {m.maxQuantity}{m.rareFamilies.length?' · Raro':''}</span></span>
-              <span className={status==='Pronto'?'text-emerald-300':'text-amber-300'}>{status}</span>
+              <span title={ref?.issue} className={status==='Pronto'?'text-emerald-300':'text-amber-300'}>{status}</span>
             </label>;
           })}
           {!((data.foragingProfiles?.[policies[a].profile]??[]).some(m=>m.rareFamilies.every(f=>policies[a].enabledRare.includes(f))))&&<p className="text-xs text-amber-300">Nessun materiale disponibile con questo profilo.</p>}
@@ -73,7 +73,7 @@ export function CraftingMaster({client,readOnly,section='both'}:{client:BoundCam
   async function run(path?:string,body?:unknown){
     if(lock.current)return;lock.current=true;setBusy(true);setError('');
     try{if(path)await client.scoped('/api/admin/activities/cf/'+path,'PUT',body);await load();if(path==='materials'&&live.current)setSelected([]);}
-    catch(e){if(live.current){setData(null);setError(e instanceof CampaignSessionError?e.message:'Configurazione non confermata. Aggiorna prima di riprovare.');}}
+    catch(e){if(live.current){setError(e instanceof CampaignSessionError?e.message:'Configurazione non confermata. Aggiorna prima di riprovare.');}}
     finally{lock.current=false;if(live.current)setBusy(false);}
   }
   useEffect(()=>{live.current=true;void run();return()=>{live.current=false;};},[client]);
@@ -86,12 +86,13 @@ export function CraftingMaster({client,readOnly,section='both'}:{client:BoundCam
     {data?.ready&&<>
       <details className="space-y-2"><summary className="cursor-pointer">Autorizzazioni speciali e Pokémon</summary><button className={silphSecondary} disabled={busy} onClick={()=>void reviewAction()}>Aggiorna richieste</button>{reviews.filter(r=>section==='both'||r.kind===section).map(r=><ReviewDecision key={r.id+':'+r.revision} r={r} disabled={disabled} save={(approve,note)=>void reviewAction(r,approve,note)}/>)}</details>
       <details className="space-y-2"><summary className="cursor-pointer">Materiali e riferimenti</summary>
-        <p className="text-sm">{Object.keys(data.bindings).length} materiali associati.</p>
+        <p className="text-sm">{data.references.rows.filter(r=>r.usable).length}/{data.references.rows.length} riferimenti pronti. {Object.keys(data.bindings).length} materiali personalizzati associati.</p>
         {Object.entries(data.references.counts).map(([k,v])=><p key={k} className="text-xs">{statusNames[k]??k}: {v}</p>)}
-        {data.references.rows.filter(r=>['proposed_missing','proposed_match_review'].includes(r.status)&&!data.bindings[r.slug]).map(r=><label key={r.slug} className="flex gap-2 text-sm"><input type="checkbox" checked={selected.includes(r.slug)} disabled={disabled} onChange={e=>setSelected(old=>e.target.checked?[...old,r.slug]:old.filter(x=>x!==r.slug))}/>{r.slug}</label>)}
+        {data.references.rows.filter(r=>['proposed_missing','proposed_match_review'].includes(r.status)&&!data.bindings[r.slug]).map(r=><label key={r.slug} className="flex gap-2 text-sm"><input type="checkbox" checked={selected.includes(r.slug)} disabled={disabled} onChange={e=>setSelected(old=>e.target.checked?[...old,r.slug]:old.filter(x=>x!==r.slug))}/>{r.name??r.slug}</label>)}
         <button className={silphSecondary} disabled={disabled} onClick={()=>setSelected(data.references.rows.filter(r=>['proposed_missing','proposed_match_review'].includes(r.status)&&!data.bindings[r.slug]).map(r=>r.slug))}>Seleziona tutti i materiali mancanti</button>
         <button className={silphAction} disabled={disabled||!selected.length} onClick={()=>save('materials',{slugs:selected,createMissing:true})}>Crea / associa selezionati</button>
         <p className="text-xs">Nessun oggetto viene consegnato alla Borsa.</p>
+        <details><summary className="cursor-pointer text-xs">Riferimenti da verificare manualmente</summary>{data.references.rows.filter(r=>!r.usable&&(r.issue||!['proposed_missing','proposed_match_review'].includes(r.status))).map(r=><p key={r.slug} className="text-xs text-amber-300">{r.name??r.slug} · {r.issue??statusNames[r.status]??r.status}</p>)}</details>
       </details>
       {section!=='foraging'&&<details open={section==='crafting'} className="space-y-2"><summary className="cursor-pointer">Postazioni di lavorazione</summary>
         <label className="block text-xs">Entità<select aria-label="Entità" className={masterField} value={entity} disabled={busy} onChange={e=>setEntity(e.target.value)}><option value="">Seleziona entità</option>{data.entities.map(e=><option key={e.id} value={e.id}>{e.name} · {data.locations.find(l=>String(l.id)===String(e.location_id))?.name}</option>)}</select></label>

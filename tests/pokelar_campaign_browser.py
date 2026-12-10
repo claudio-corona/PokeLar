@@ -154,11 +154,31 @@ def run(tmp,stack):
         assert lab in [int(l['id']) for l in cfg['locations']]
         policy={'collection':{'profile':'forest_collect','enabledRare':[],'excluded':[]}}
         resource={'locationId':lab,'biome':'forest','capacity':8,'activities':policy,'enabled':True,'restock':False,'expectedRevision':None}
+        # Use the pinned official references from the real seed, only inside this disposable DB.
+        refs={x['slug']:x for x in json.loads((ROOT/'database/seeds/activities/CATALOGO_RIFERIMENTI.json').read_text())['items']}
+        eligible=[m for m in cfg['foragingProfiles']['forest_collect'] if not m['rareFamilies']]
+        assert 'legno' in [m['slug'] for m in eligible]
+        for m in eligible:
+            r=refs[m['slug']]
+            if r['item_id'] is not None:
+                def quoted(v):
+                    return "'" + v.replace("'","''") + "'"
+                sql("INSERT INTO items(id,slug,name,category,is_custom) VALUES("+str(r['item_id'])+","+','.join(quoted(r[k]) for k in ('slug','name','category'))+",0)")
+        resource['prepareMaterials']=True
+        saved_resource=checked(master.put('/api/admin/activities/cf/resources',data=resource))
+        report=checked(master.get('/api/admin/activities/cf'))
+        assert all(next(r for r in report['references']['rows'] if r['slug']==m['slug'])['usable'] for m in eligible)
+        assert sql("SELECT COUNT(*) FROM items WHERE slug='legno'")=='1'
+        before_items=sql("SELECT COUNT(*) FROM items")
+        resource['expectedRevision']=saved_resource['revision']
         checked(master.put('/api/admin/activities/cf/resources',data=resource))
+        assert sql("SELECT COUNT(*) FROM items")==before_items
+        print('PASS canonical Foraging material preparation and idempotence',flush=True)
         catalogue=checked(player.get('/api/activities/cf'))
         assert catalogue['current'] is None
         assert [x['locationId'] for x in catalogue['foragingLocations']]==[lab],catalogue
         assert catalogue['foragingLocations'][0]['remaining']==8
+        assert {m['slug'] for m in catalogue['foragingLocations'][0]['materials']['collection']}=={m['slug'] for m in eligible}
         rejected=player.put('/api/admin/activities/cf/resources',data=resource)
         assert rejected.status in (403,404),rejected.text()
         # Gate enforced by the server even when bypassing the frontend.
@@ -252,6 +272,8 @@ def run(tmp,stack):
                     destination.select_option(str(lab))
                     expect(page.get_by_text('Capacità locale: 8 UT')).to_be_visible()
                     expect(page.get_by_label('Tipo di ricerca')).to_be_visible()
+                    page.get_by_label('Tipo di ricerca').select_option('collection')
+                    expect(page.get_by_label('Ricerca mirata (facoltativa)').locator('option[value="legno"]')).to_have_count(1)
                     page.screenshot(path=str(OUT/f'foraging-{width}.png'),full_page=True)
                     deny_scope='master'
                 else:
@@ -264,6 +286,13 @@ def run(tmp,stack):
                     for section in ('Allenatori','Archivio Luoghi','Regia Luoghi','Entità','Regia Entità','Regia Attività','Crafting e cucina','Foraging','Riparazioni','Allenamento Pokémon'):
                         nav.get_by_role('button',name=section,exact=True).click()
                         expect(nav.get_by_role('button',name=section,exact=True)).to_have_attribute('aria-current','page')
+                        if section=='Regia Attività':
+                            expect(dialog.get_by_role('region',name='Registro Attività Secondarie')).to_be_visible()
+                        if section=='Foraging':
+                            form=dialog.get_by_role('region',name='Configurazione Foraging')
+                            form.get_by_label('Luogo',exact=True).select_option(str(lab))
+                            expect(form.get_by_text('Legno',exact=True)).to_be_visible(timeout=15000)
+                            expect(form.get_by_text('Postazioni di lavorazione',exact=True)).to_have_count(0)
                         if section=='Allenatori':
                             expect(dialog.get_by_text('Allenatore A',exact=False).first).to_be_visible()
                             expect(dialog.get_by_text('Allenatore B',exact=False)).to_have_count(0)
