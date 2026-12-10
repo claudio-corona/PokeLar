@@ -1032,7 +1032,7 @@ def run(tmp, stack):
     req('/progression/me',{'action':'equip_mega_device','inventoryId':171,'requestId':'cam-a4-foreign-device'},status=409,extra_headers=headers)
     req('/progression/me',{'action':'equip_mega_device','inventoryId':170,'requestId':'cam-a4-local-device'},extra_headers=headers)
     assert req('/progression/me',extra_headers=headers)[1]['progression']['megaDevice']==170
-    assert {x['id'] for x in req('/progression/me',extra_headers=headers)[1]['progression']['megaDevices']}=={170,171}
+    assert {x['id'] for x in req('/progression/me',extra_headers=headers)[1]['progression']['megaDevices']}=={170}
     req('/progression/me',{'action':'equip_mega_device','inventoryId':None,'requestId':'cam-a4-remove-device'},extra_headers=headers)
     assert req('/progression/me',extra_headers=headers)[1]['progression']['megaDevice'] is None
     assert 'evolutions' in req('/progression/pokemon/30',actor='master',extra_headers=headers)[1]['progression']

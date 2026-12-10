@@ -466,8 +466,8 @@ function pokelar_cam_personal_media_url(PDO $pdo,string $scope,int $trainer,bool
 }
 
 
-// A custom model is visible to every authorized member of its own campaign.
-// A private image never inherits official/global scope from a catalog link.
+// Catalog icons are shared; a private file never becomes accessible just
+// because a catalog model refers to it.
 function pokelar_cam_local_item_media(PDO $pdo,array $ctx,int $id):?array{
     $q=$pdo->prepare("SELECT id,asset_type,mime_type,original_filename,storage_path FROM media_assets
         WHERE id=? AND campaign_id IS NULL AND asset_type='item_icon'");
@@ -494,7 +494,7 @@ function pokelar_cam_local_item_media(PDO $pdo,array $ctx,int $id):?array{
         $linked=true;
     }
     // Master may preview a newly uploaded icon before attaching the model;
-    // player access requires a visible model in the same campaign.
+    // player access requires a reference from a shared model.
     return $linked||$ctx['role']==='master'?$r:null;
 }
 function pokelar_cam_local_item_media_url(PDO $pdo,string $scope,mixed $url):?string{

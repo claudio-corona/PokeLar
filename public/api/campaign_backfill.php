@@ -95,8 +95,10 @@ function pokelar_cam_backfill_legacy(PDO $pdo,bool $dryRun=true): array {
         if(!$repeat){
             $summary['logs']=$pdo->exec("UPDATE operation_logs SET campaign_id='master'".pokelar_cam_preserve_updates($pdo,'operation_logs')." WHERE campaign_id IS NULL");
             $summary['media']=$pdo->exec("UPDATE media_assets SET campaign_id='master'".pokelar_cam_preserve_updates($pdo,'media_assets')." WHERE campaign_id IS NULL");
-            $pdo->exec("UPDATE media_assets m LEFT JOIN media_assets a ON BINARY a.storage_path=BINARY m.storage_path AND a.asset_type<>'item_icon'
-                SET m.campaign_id=NULL WHERE m.asset_type='item_icon' AND BINARY m.storage_path LIKE 'items/%' AND a.id IS NULL");
+            $globalIcons=$pdo->query("SELECT m.id FROM media_assets m LEFT JOIN media_assets a ON BINARY a.storage_path=BINARY m.storage_path AND a.asset_type<>'item_icon'
+                WHERE m.asset_type='item_icon' AND BINARY m.storage_path LIKE 'items/%' AND a.id IS NULL")->fetchAll(PDO::FETCH_COLUMN);
+            $iconUpdate=$pdo->prepare("UPDATE media_assets SET campaign_id=NULL".pokelar_cam_preserve_updates($pdo,'media_assets')." WHERE id=?");
+            foreach($globalIcons as $iconId)$iconUpdate->execute([$iconId]);
         }
         // Inventory/held and loot orphan checks are report-only until legacy
         // inconsistencies are explicitly reconciled. No data silently repaired.

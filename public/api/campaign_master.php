@@ -65,8 +65,8 @@ function pokelar_cam_official_item(array $row):bool{
     return (int)$row['is_custom']===0;
 }
 function pokelar_cam_item_model(PDO $pdo,array $ctx,array $actor,string $method,string $route,array $body,bool $official=false):array{
-    // Official mode is selected only by the separately authorized platform
-    // service, never from a Master request field.
+    // The platform editor can manage every shared model. A Master can
+    // create a custom model; existing global models require Admin authority.
     if(!$pdo->inTransaction())throw new LogicException('Item writer requires transaction');
     $scope=$official?null:$ctx['campaignId'];$id=null;$old=[];
     if($official&&($ctx['platformRole']??null)!=='admin')pokelar_cam_deny(403,'PLATFORM_ADMIN_REQUIRED');
@@ -120,8 +120,7 @@ function pokelar_cam_item_model(PDO $pdo,array $ctx,array $actor,string $method,
     $name=pokelar_cam_item_text($body['name']??$old['name']??null,150,true);
     $slug=$old['slug']??pokelar_slug(pokelar_cam_item_text($body['id']??$name,150,true),'item',0);
     if(strlen($slug)>128)throw new DomainException('Identificativo strumento troppo lungo.',400);
-    // Never upsert by slug: old unique keys might still be global. Reject an
-    // official collision, even before scoped unique keys are installed.
+    // Never upsert by slug. A catalog slug is globally unique.
     $q=$pdo->prepare("SELECT id FROM items WHERE slug=? AND id<>? LIMIT 1 FOR UPDATE");
     $q->execute([$slug,$id??'0']);
     if($q->fetchColumn()!==false)throw new DomainException('Identificativo strumento già utilizzato.',409);
@@ -138,7 +137,7 @@ function pokelar_cam_item_model(PDO $pdo,array $ctx,array $actor,string $method,
         if($v!==null&&$v!==''&&((!is_int($v)&&!(is_string($v)&&ctype_digit($v)))||(int)$v<1||(int)$v>2147483647))throw new DomainException('Capacità non valida.',400);
         $data[$column]=$v===null||$v===''?null:(int)$v;
     }
-    // Only canonical local item icons. An unchanged legacy reference stays
+    // Only canonical shared item icons. An unchanged legacy reference stays
     // preserved in storage but is not projected unless the ACL validates it.
     if(array_key_exists('imageUrl',$body)){
         $url=$body['imageUrl'];

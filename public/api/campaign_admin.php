@@ -170,9 +170,8 @@ function pokelar_cam_platform_http(PDO $pdo,array $claims,string $method,string 
             $counts=[];
             foreach(['campaign_config','app_users','campaign_memberships'] as $table)
                 $counts[$table]=(int)$pdo->query('SELECT COUNT(*) FROM '.$table)->fetchColumn();
-            $quarantine=[]; // compatibility response; the universal catalog has no quarantine
             $logs=$pdo->query("SELECT action,entity_type,entity_id,created_at FROM operation_logs WHERE campaign_id IS NULL AND action LIKE 'cam.%' ORDER BY id DESC LIMIT 50")->fetchAll(PDO::FETCH_ASSOC);
-            return ['ok'=>true,'mode'=>'private_preview','counts'=>$counts,'quarantine'=>$quarantine,'audit'=>$logs,'purgeEnabled'=>false,'productionReady'=>false];
+            return ['ok'=>true,'mode'=>'private_preview','counts'=>$counts,'audit'=>$logs,'purgeEnabled'=>false,'productionReady'=>false];
         });
     }
     if($method==='GET'&&($route==='/platform/users'||preg_match('~^/platform/users/([1-9][0-9]*)$~D',$route,$m))){
