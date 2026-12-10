@@ -7,8 +7,8 @@ if(!in_array($db,['pokelar_cam_fresh','pokelar_cam_restore'],true))exit(2);
 $pdo=new PDO('mysql:unix_socket='.$argv[1].';dbname='.$db.';charset=utf8mb4','root','',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
 if((int)$pdo->query('SELECT @@skip_networking')->fetchColumn()!==1)exit(2);
 require_once __DIR__.'/../public/api/location_foundation.php';
-require_once __DIR__.'/../public/api/locations/archive.php';
-require_once __DIR__.'/../public/api/locations/Runtime.php';
+require_once __DIR__.'/../public/api/locations_engine/archive.php';
+require_once __DIR__.'/../public/api/locations_engine/Runtime.php';
 require_once __DIR__.'/../public/api/bootstrap.php';
 require_once __DIR__.'/../public/api/db_ops.php';
 require_once __DIR__.'/../public/api/media_routes.php';
@@ -226,7 +226,7 @@ try{
     $enter=$player->submit(['requestKey'=>'r03-enter','type'=>'transfer','linkId'=>$lid,'expectedPositionRevision'=>$revA()]);
     loc_check($enter['status']==='applied'&&$player->projection(97001)['dto']['location']['id']===$rid,'return access');
     // E18: even with locked movement and two requesters, only one inventory grant.
-    require_once __DIR__.'/../public/api/locations/archive_http.php';
+    require_once __DIR__.'/../public/api/locations_engine/archive_http.php';
     $masterCtx=$ctx+['userId'=>97001];
     $made=pokelar_location_archive_loot($pdo,$masterCtx,null,$master->master()['revision'],'create',['name'=>'R03 loot fixture','quantity'=>2,'locationId'=>$rid,'poiId'=>$poi['id']]);
     $lootId=$made['id'];
@@ -245,7 +245,7 @@ try{
     $refuse(fn()=>pokelar_location_archive_loot($pdo,$masterCtx,$lootId,$master->master()['revision'],'delete',[]),'COLLECTED_LOOT');
     // Signed current map URL cannot be used after the associated ACL changes,
     // or for a different player. No original file is needed to test rejection.
-    require_once __DIR__.'/../public/api/locations/live_http.php';
+    require_once __DIR__.'/../public/api/locations_engine/live_http.php';
     $cfg=['SESSION_SECRET'=>str_repeat('fixture-secret',4)];
     $playerCtx=['role'=>'trainer','campaignId'=>'master','trainerId'=>'97001'];
     $dto=pokelar_location_player_read($pdo,$cfg,$playerCtx,$player);

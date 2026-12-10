@@ -11,7 +11,7 @@
   RewriteRule ^(.*\.(sql|env|log)|api/config\.local\.php|api/config\.example\.php|api/bootstrap\.php|api/db_ops\.php|api/schema_migrator\.php|api/admin_routes\.php|api/media_routes\.php)$ - [F,L,NC]
 
   # Internal modules are never public endpoints (including PHP PATH_INFO).
-  RewriteRule ^api/(distribution_engine|locations)(/.*\.php(?:/.*)?|/?)$ - [F,L,NC]
+  RewriteRule ^api/(distribution_engine|locations_engine)(/.*\.php(?:/.*)?|/?)$ - [F,L,NC]
   RewriteRule ^api/(?!index\.php$).*\.php(?:/.*)?$ - [F,L,NC]
 
   # Tutte le richieste /api/* passano direttamente al router PHP

@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-foreach(['Geometry','MapRedaction','ProtectedMapMedia'] as $f)require __DIR__.'/../public/api/locations/'.$f.'.php';
+foreach(['Geometry','MapRedaction','ProtectedMapMedia'] as $f)require __DIR__.'/../public/api/locations_engine/'.$f.'.php';
 use Pokelar\Locations\{MapMediaSource,ProtectedMapMedia};
 $n=0;function eq(mixed $a,mixed $b,string $label):void{global $n;if($a!==$b)throw new RuntimeException($label);$n++;}
 final class FakeSource implements MapMediaSource{

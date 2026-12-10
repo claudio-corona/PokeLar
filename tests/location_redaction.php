@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-require __DIR__.'/../public/api/locations/Geometry.php';require __DIR__.'/../public/api/locations/MapRedaction.php';
+require __DIR__.'/../public/api/locations_engine/Geometry.php';require __DIR__.'/../public/api/locations_engine/MapRedaction.php';
 use Pokelar\Locations\{MapRedaction,MapPngRenderer};
 $n=0;function eq(mixed $a,mixed $b,string $label):void{global $n;if($a!==$b)throw new RuntimeException($label.' '.json_encode([$a,$b]));$n++;}
 function throws(callable $f,string $label):void{global $n;try{$f();}catch(InvalidArgumentException $e){$n++;return;}throw new RuntimeException($label);}

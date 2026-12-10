@@ -50,7 +50,7 @@ export class CampaignSessionClient {
   logout(){this.clearPlatformReads();++this.authEpoch;++this.refreshEpoch;this.token=null;this.session=null;this.setSelected(null);}
   private async json(path:string,headers:Record<string,string>,method='GET',body?:unknown,signal?:AbortSignal):Promise<any>{
     const res=await this.request(path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',redirect:'error',signal});
-    const v=await res.json();
+    const v=await res.json().catch(()=>{throw new CampaignSessionError(res.status,'API_INVALID_RESPONSE','Il server non ha restituito JSON per '+path+' (HTTP '+res.status+'). Verificare il routing API.');});
     if(!res.ok||!v?.ok)throw new CampaignSessionError(res.status,String(v?.code??''),String(v?.error??'Richiesta non disponibile.'));
     return v;
   }

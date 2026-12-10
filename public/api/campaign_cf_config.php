@@ -4,7 +4,7 @@ declare(strict_types=1);
 // routes until real domain authority, HTTP and UI gates are satisfied.
 require_once __DIR__.'/campaign_cf_runtime.php';
 require_once __DIR__.'/campaign_master.php';
-require_once __DIR__.'/locations/Runtime.php';
+require_once __DIR__.'/locations_engine/Runtime.php';
 function pokelar_cf_config_ready(PDO $pdo):bool{
     foreach(['cf_material_bindings','cf_stations','cf_location_resources'] as $t)if(strtolower((string)pokelar_cam_schema_table($pdo,$t))!=='innodb')return false;
     return pokelar_as_control_ready($pdo)&&pokelar_entity_operations_ready($pdo);
