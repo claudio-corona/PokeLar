@@ -430,9 +430,26 @@ function pokelar_cam_battle_draft_projection(PDO $pdo,array $row,string $scope,b
         }
         unset($pending);
     }
-    // Only the converted draft features are projected. Do not expose arbitrary
-    // nested JSON, old journal snapshots or unconverted tactical predictions.
-    $out['unavailableDomains']=['combat','battleInventory','mega','battleDex','fullJournal'];
+    $ordinary=pokelar_cam_battle_has_pokemon($state)||($state['_camLifecycle']??null)===2;
+    $out['unavailableDomains']=[$ordinary?'advancedCombat':'combat','battleInventory','mega','battleDex','fullJournal'];
+    if(!$master&&$ordinary&&$row['status']==='active'){
+        $out['reactable']=[];
+        $visible=array_column($out['participants'],null,'key');
+        foreach($state['pending']??[] as $attack){
+            if(($attack['kind']??null)!=='move'||($attack['trainerId']??null)===$trainer||empty($attack['roll']['passed']))continue;
+            foreach($attack['targets']??[] as $target){
+                if(empty($visible[$target]['own'])||empty($visible[$target]['active'])||
+                    isset($attack['responsesByTarget'][$target])||pokelar_battle_pending_responses($state,$attack['id'],$target))continue;
+                $accuracy=pokelar_battle_target_accuracy($attack,$target);
+                if($accuracy<$attack['roll']['difficulty'])continue;
+                $options=pokelar_battle_defense_options($pdo,$attack['move']??[]);
+                $out['reactable'][]=['id'=>$attack['id'],'targetKey'=>$target,
+                    'attacker'=>$visible[$attack['key']]['publicName']??'Soggetto non identificato',
+                    'label'=>$attack['label'],'accuracy'=>$accuracy,
+                    'options'=>array_values(array_intersect(['evade','clash','specialClash'], $options))];
+            }
+        }
+    }
     $q=$pdo->prepare('SELECT round_number,data_json,created_at FROM battle_events WHERE battle_id=? ORDER BY id');$q->execute([$row['id']]);$events=[];
     foreach($q->fetchAll() as $r){
         $e=pokelar_json_decode_array($r['data_json']);

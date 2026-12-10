@@ -1,3 +1,4 @@
+import type {BoundCampaignClient} from '../../services/campaignSession';
 import { MegaBattleCommand } from './BattleView';
 import { PokeballIcon } from '../PokeballIcon';
 import {BattleAbilitySelection} from './BattleAbilitySelection';
@@ -10,7 +11,7 @@ import { masterField } from '../MasterRecordFields';
 import { BattleBoard, BattleTabs } from './BattleBoard';
 import { getPokemonSpriteUrl } from '../../utils/pokemonHelpers';
 
-export function BattlePlayer({ battle, installed, onModule, suspended }: { battle: Battle; installed: string[]; suspended?: boolean; onModule: (module: string, target?: string) => void }) {
+export function BattlePlayer({ battle, installed, onModule, suspended, campaignClient }: { battle: Battle; installed: string[]; suspended?: boolean; campaignClient?:BoundCampaignClient; onModule: (module: string, target?: string) => void }) {
   const [tab,setTab] = useState<'Squadra' | 'Campo' | 'Registro'>('Squadra');
   const [dock,setDock] = useState<'ridotto'|'normale'|'espanso'>('normale');
   const [panel,setPanel] = useState<'action'|'module'|'incoming'>('action');
@@ -28,7 +29,7 @@ export function BattlePlayer({ battle, installed, onModule, suspended }: { battl
   const [message,setMessage] = useState('');
   const [busy,setBusy] = useState(false);
   const running = useRef(false);
-  const request = useRef<{ payload: string; id: string } | null>(null);
+  const request = useRef<{ payload: string; id: string; revision:number } | null>(null);
   const own=battle.state.participants.filter(entry=>entry.own);
   const canAct=(entry:typeof own[number])=>entry.active&&(entry.pokemon?.hpCurrent??entry.hp?.current??1)>0;
   const validOwn=own.filter(canAct);
@@ -63,6 +64,11 @@ export function BattlePlayer({ battle, installed, onModule, suspended }: { battl
   const mode=battle.state.moduleRules[module]??'approval';
   const execute=async(action:string,body:Record<string,unknown>)=>{
     if(running.current||!operational)return false;
+    if(campaignClient&&action!=='select_ability'&&action!=='spend_will'&&
+      (action!=='submit'||!['move','evade','clash','specialClash','noDefense','deploy','withdraw','switch','flee'].includes(String(body.kind)))){
+      setError('Comando non disponibile in questa lotta CAM.');
+      return false;
+    }
     const administrative=action==='select_ability'||action==='submit'&&body.kind==='deploy';
     if(!administrative&&(locked||body.key!==undefined&&body.key!==selected?.key))return false;
     if(panel==='incoming'&&!administrative&&action==='submit'&&
@@ -70,8 +76,11 @@ export function BattlePlayer({ battle, installed, onModule, suspended }: { battl
     running.current=true;setBusy(true);setError('');setMessage('');
     try{
       const payload=JSON.stringify([battle.id,action,body]);
-      if(request.current?.payload!==payload)request.current={payload,id:crypto.randomUUID()};
-      await sendBattle(battle.id,action,body,request.current.id);
+      if(request.current?.payload!==payload)request.current={payload,id:crypto.randomUUID(),revision:battle.revision};
+      if(campaignClient) await campaignClient.scoped(`/api/battle/${battle.id}`,'POST',{
+        ...body,action,requestId:request.current.id,expectedRevision:request.current.revision,
+      });
+      else await sendBattle(battle.id,action,body,request.current.id);
       request.current=null;setMessage('Azione registrata.');
       if(!administrative){
         setDraftRevision(null);

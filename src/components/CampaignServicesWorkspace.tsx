@@ -19,6 +19,7 @@ import {BorsaTouchScreen} from './touchscreen/BorsaTouchScreen';
 import {BattleControl} from './battle/BattleControl';
 import {BattleAbilitySelection} from './battle/BattleAbilitySelection';
 import {BattleBoard} from './battle/BattleBoard';
+import {BattlePlayer} from './battle/BattlePlayer';
 import {BattleHeaderCard,BattleLog} from './battle/BattleView';
 import {BattleWillControls} from './battle/BattleWill';
 import type {Battle} from './battle/battleModel';
@@ -113,6 +114,11 @@ function CampaignBattlePlayer({client}:{client:BoundCampaignClient}){
   if(error)return <p role="alert">{error}</p>;
   if(battle===undefined)return <p role="status">Caricamento combattimenti…</p>;
   if(!battle)return <p>Nessun combattimento in corso.</p>;
+  if(battle.status!=='draft'&&battle.state.unavailableDomains?.includes('advancedCombat')){
+    return <section aria-label="Combattimento del giocatore">
+      <BattlePlayer key={battle.id} battle={battle} campaignClient={client} installed={[]} onModule={()=>{}}/>
+    </section>;
+  }
   const focused=battle.state.participants.find(entry=>entry.own&&entry.key===(selected??battle.state.activeKey));
   const execute=async(action:string,body:Record<string,unknown>)=>{
     if(pending.current)return false;

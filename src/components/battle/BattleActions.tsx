@@ -88,6 +88,7 @@ export function isRollReady(roll: Roll, willReroll = false) {
 export function BattleActions({ battle, combatant, execute, busy, initialKind, initialTarget, initialReaction, defenseOptions, master, priorityOnly, onModules, dockMode, onExpand, onTargetsChange }: {
   battle: Battle; combatant: Combatant; initialKind?: string; initialTarget?: string; initialReaction?: string; defenseOptions?: string[]; master?: boolean; priorityOnly?: boolean; onModules?: () => void; dockMode?:'ridotto'|'normale'|'espanso'; onExpand?:()=>void; onTargetsChange?:(keys:string[])=>void;
   execute: (action: string, body: Record<string, unknown>) => Promise<boolean>; busy: boolean }) {
+  const scoped=battle.state.unavailableDomains?.includes('advancedCombat')??false;
   const defenseSettings = (kind: string, stats = combatant.pokemon?.derived) => {
     if (kind === 'evade') return {pool:stats?.evasion,formula:'Destrezza + Evasione'};
     if (kind === 'clash') return {pool:stats?.physicalClash,formula:'Forza + Contrasto'};
@@ -95,7 +96,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
     return null;
   };
   const initialDefense = defenseSettings(initialKind ?? '');
-  const [kind,setKind] = useState(initialKind ?? (battle.status === 'draft' ? 'ambush' : combatant.pokemon ? 'move' : 'command'));
+  const [kind,setKind] = useState(initialKind ?? (battle.status === 'draft' ? 'ambush' : combatant.pokemon ? 'move' : scoped?'switch':'command'));
   const [category,setCategory] = useState(initialReaction || defenses.some(([value]) => value === initialKind) || initialKind === 'react' ? 'defense' : battle.status === 'draft' ? 'maneuvers' :
     initialKind === 'skill' || !combatant.pokemon ? 'trainer' : 'attack');
   const [maneuverAction,setManeuverAction] = useState('');
@@ -132,7 +133,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
     : emptyRoll);
   const [accuracy,setAccuracy] = useState<Roll>({...emptyRoll,mode:'digital',successes:undefined});
   const [catalog,setCatalog] = useState<CloudMasterBootstrap['encyclopedias']>();
-  useEffect(() => { void fetchMasterBootstrapFromCloudDb().then((response) => setCatalog(response?.encyclopedias)); }, []);
+  useEffect(() => { if(!scoped)void fetchMasterBootstrapFromCloudDb().then((response) => setCatalog(response?.encyclopedias)); }, [scoped]);
   const moves = combatant.pokemon?.moves?.filter((move) => move.isLearned !== false) ?? [];
   const move = moves.find((item) => item.id === moveId);
   const book = move ? findMatchingMoveInEncyclopedia(move.name,catalog?.moves ?? []) : undefined;
@@ -140,13 +141,13 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
   const itemPick = kind === 'item' || kind === 'capture';
   useEffect(() => {
     const trainerId = combatant.trainerId;
-    if (!master || !itemPick || !trainerId) return;
+    if (scoped || !master || !itemPick || !trainerId) return;
     let current = true;
     setInventoryError('');
     void fetchAdminTrainerDetail(trainerId).then((bundle) => { if (current) setMasterInventory(bundle.borsaItems); })
       .catch((error) => { if (current) setInventoryError(String(error)); });
     return () => { current = false; };
-  }, [master,itemPick,combatant.trainerId]);
+  }, [master,itemPick,combatant.trainerId,scoped]);
   const isTrainerSkill = kind === 'skill' && Boolean(combatant.trainerSkills);
   const trainerSkill = combatant.trainerSkills?.[skillId];
   const itemRows = (master ? masterInventory : battle.state.inventory ?? []).filter((item) => item.dbId && (item.availableQuantity ?? item.quantity) > 0 &&
@@ -165,9 +166,9 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
   const incomingOptions=new Map<number,string>();
   for(const p of battle.state.participants)if(!p.active&&p.pokemonId&&p.trainerId===combatant.trainerId&&p.team===combatant.team&&(p.pokemon?.hpCurrent??1)>0)incomingOptions.set(p.pokemonId,p.name??p.publicName);
   if(!master)for(const p of battle.state.roster??[])if(p.hpCurrent>0&&!battle.state.participants.some(x=>x.active&&x.pokemonId===p.dbId))incomingOptions.set(p.dbId,p.name);
-  const targetMode = kind === 'move' ? move?.targetMode : undefined;
+  const targetMode = kind === 'move' ? (scoped?'singleEnemy':move?.targetMode) : undefined;
   const targetLimit = combatant.pokemon?.derived?.targetLimit ?? 1;
-  const candidateKeys = [...(move?.targetCandidates ?? []),...(master&&manualRangeGrant&&move?.manualRangeOverrideCandidates?.includes(manualRangeGrant)?[manualRangeGrant]:[])];
+  const candidateKeys = [...(scoped ? targetsAvailable.filter(target=>target.isPokemon&&target.team!==combatant.team).map(target=>target.key) : move?.targetCandidates ?? []),...(master&&manualRangeGrant&&move?.manualRangeOverrideCandidates?.includes(manualRangeGrant)?[manualRangeGrant]:[])];
   const sortedArea = [...candidateKeys].sort((a,b) =>
     Number(targetsAvailable.find(target => target.key === a)?.team === combatant.team) -
     Number(targetsAvailable.find(target => target.key === b)?.team === combatant.team)).slice(0,targetLimit);
@@ -287,7 +288,11 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
         ['reach_cover','Raggiungi copertura',!combatant.coverLocated?'Individua prima un riparo.':!combatant.inArena||!ownsTurn||combatant.coverTurnDeferred?'Solo nel proprio turno in mischia.':minimumAccuracy>5?'Cinque azioni del round esaurite.':undefined]]},
     {id:'other',label:'Altro',icon:Ellipsis,actions:[['other','Altra azione'],...(onModules ? [['modules','Moduli Silph'] as Choice] : [])]},
   ];
-  const visibleCategories = categories.filter(group => initialReaction ? group.id === 'defense' : battle.status === 'draft' ? group.id === 'maneuvers' : group.actions.length > 0);
+  const scopedKinds=['move','evade','clash','specialClash','switch','withdraw'];
+  const actionCategories=scoped
+    ? categories.map(group=>({...group,actions:group.actions.filter(([value])=>scopedKinds.includes(value))}))
+    : categories;
+  const visibleCategories = actionCategories.filter(group => initialReaction ? group.id === 'defense' : battle.status === 'draft' ? group.id === 'maneuvers' : group.actions.length > 0);
   const activeCategory = visibleCategories.find(group => group.id === category);
   const actionDisabledReason = activeCategory?.actions.find(([value]) => value === kind)?.[2];
   const heldReady = kind !== 'held' || (heldBerry ? extraBerries.some(([id]) => Number(id) === heldBerry) : held?.manualAvailable);
@@ -326,7 +331,12 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
   return <form className="space-y-2" onSubmit={async (e) => {
     e.preventDefault();
     if (!canSend || busy) return;
-    const ok = await execute('submit',{maneuverAction,struggleCategory,struggleSkill,deferAccuracy:(kind==='move' || isTrainerSkill) && deferAccuracy,evolutionStage,environment,carryAllowed:carryAllowed || undefined,moveItemChoices:{berryClass,flavor},kind,key:combatant.key,moveId,note,targets:formation?[]:targets,manualRangeGrant:master&&kind==='move'&&targets.length===1&&targets[0]===manualRangeGrant?manualRangeGrant:undefined,recallKey:formation?selectedRecall:undefined,deployPokemonId:kind==='switch'?deployPokemonId:undefined,tableTarget:master && targetMode === 'randomEnemy' ? tableTarget || undefined : undefined,inventoryId:inventory,heldBerry:kind === 'held' && heldBerry > 0 ? heldBerry : undefined,quantity:kind === 'capture' ? 1 : qty,
+    const scopedBody=formation
+      ? {kind,key:combatant.key,recallKey:selectedRecall,...(kind==='switch'?{deployPokemonId}:{}),targets:[]}
+      : {kind,key:combatant.key,moveId:movePick?moveId:undefined,note,targets,reactionTo:reaction||undefined,
+          deferAccuracy:kind==='move'?deferAccuracy:undefined,
+          roll:kind==='move'?accuracy:withRoll?roll:undefined};
+    const ok = await execute('submit',scoped?scopedBody:{maneuverAction,struggleCategory,struggleSkill,deferAccuracy:(kind==='move' || isTrainerSkill) && deferAccuracy,evolutionStage,environment,carryAllowed:carryAllowed || undefined,moveItemChoices:{berryClass,flavor},kind,key:combatant.key,moveId,note,targets:formation?[]:targets,manualRangeGrant:master&&kind==='move'&&targets.length===1&&targets[0]===manualRangeGrant?manualRangeGrant:undefined,recallKey:formation?selectedRecall:undefined,deployPokemonId:kind==='switch'?deployPokemonId:undefined,tableTarget:master && targetMode === 'randomEnemy' ? tableTarget || undefined : undefined,inventoryId:inventory,heldBerry:kind === 'held' && heldBerry > 0 ? heldBerry : undefined,quantity:kind === 'capture' ? 1 : qty,
       reactionTo:reaction || undefined,skill:isTrainerSkill ? skillId : undefined,roll:maneuver ? {...maneuverRoll,jumpFly:false} : kind === 'move' ? {...accuracy,jumpFly:jumpFly === '' ? undefined : jumpFly === 'yes'} : (medicineRoll ? {...medicineRoll,difficulty:Math.max(medicineRoll.difficulty,itemDifficulty)} : launchRoll ?? (withRoll ? roll : undefined))});
     if (ok) {
       setNote(''); setTargets([]); setTableTarget('');setManualRangeGrant(''); setJumpFly('');
@@ -344,7 +354,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
           {ownsTurn && ' · In turno'}{!ownsTurn && itemTurn && !combatant.pokemon && ' · Turno del Pokémon'}
         </p>}
       </div>
-      {!priorityOnly && !initialReaction && battle.status === 'active' && combatant.pokemon && <button type="button"
+      {!scoped && !priorityOnly && !initialReaction && battle.status === 'active' && combatant.pokemon && <button type="button"
         className={`${tacticalButton} ml-auto shrink-0`} disabled={busy || waitingForRound || (!master&&!ownsTurn)}
         onClick={() => void execute('submit',{kind:'pass',key:combatant.key,targets:[]})}>
         <SkipForward size={15} /> Passa turno

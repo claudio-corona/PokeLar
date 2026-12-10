@@ -156,8 +156,28 @@ with contextlib.ExitStack() as stack,sync_playwright() as pw:
                     assert r.method=='GET'
                     payload={'ok':True,'battles':[state['battle']] if state['battle'] else []}
             elif url.endswith('/api/battle/73'):
-                assert r.method=='GET' and r.headers.get('x-pokelar-campaign')==B['campaignId']
-                payload={'ok':True,'battle':{**state['battle'],'revision':0,'events':[],'state':{'round':1,'participants':[],'pending':[],'effects':[],'moduleRules':{},'unavailableDomains':['combat']}}}
+                assert r.headers.get('x-pokelar-campaign')==B['campaignId']
+                revision=state.get('battleRevision',0)
+                if r.method=='POST':
+                    body=r.post_data_json
+                    assert body['expectedRevision']==revision and len(body['requestId'])>=12
+                    if body['action']=='roll_damage':
+                        assert set(body)=={'action','requestId','expectedRevision','pendingId','targetKey','roll'}
+                        assert body['pendingId']=='fixture-move' and body['targetKey']=='pokemon:2'
+                        assert body['roll']['successes']==1
+                        state['pendingMove']['damageByTarget']={'pokemon:2':{'damage':1}}
+                    else:
+                        assert body['action']=='resolve' and body['decision']=='confirm' and body['pendingId']=='fixture-move'
+                        assert set(body)=={'action','requestId','expectedRevision','pendingId','targetKey','decision'}
+                        state.pop('pendingMove')
+                    state['battleRevision']=revision+1
+                    payload={'ok':True}
+                else:
+                    assert r.method=='GET'
+                    pending=state.get('pendingMove')
+                    payload={'ok':True,'battle':{**state['battle'],'revision':revision,'events':[],
+                        'state':{'round':1,'participants':[],'pending':[pending] if pending else [],'effects':[],
+                        'moduleRules':{},'unavailableDomains':['advancedCombat' if pending else 'combat']}}}
             elif url.endswith('/api/admin/pokemon'):
                 assert r.method=='GET' and r.headers.get('x-pokelar-campaign')==B['campaignId']
                 payload={'ok':True,'pokemon':[]}
@@ -289,6 +309,21 @@ with contextlib.ExitStack() as stack,sync_playwright() as pw:
         battle.get_by_role('button',name='Crea',exact=True).click()
         expect(battle.get_by_text('Incontro CAM fixture',exact=True)).to_be_visible()
         expect(battle.get_by_role('button',name='Avvia combattimento')).to_be_disabled()
+        state['battle']['status']='active'
+        state['battleRevision']=1
+        state['pendingMove']={'id':'fixture-move','key':'pokemon:1','trainerId':1,'kind':'move','label':'Azione CAM fixture',
+            'targets':['pokemon:2'],'move':{'name':'Azione CAM fixture','category':'Fisico'},
+            'roll':{'mode':'successes','pool':5,'difficulty':1,'successes':5,'automatic':0,'passed':True,'faces':[],'formula':''},
+            'responsesByTarget':{'pokemon:2':{'kind':'noDefense','passed':False}}}
+        battle.get_by_role('button',name='Azione CAM fixture',exact=True).click(timeout=15000)
+        resolution=page.get_by_role('region',name='Risoluzione CAM')
+        resolution.get_by_label('Successi effettivi').fill('1')
+        resolution.get_by_role('button',name='Registra danno').click()
+        expect(resolution.get_by_text('Danno registrato · 1 PS')).to_be_visible()
+        resolution.get_by_role('button',name='Conferma esito').click()
+        expect(resolution).to_have_count(0)
+        page.get_by_role('button',name='Chiudi',exact=True).click()
+
 
         if directory:
             page.screenshot(path=str(out/f'cam-master-{width}.png'))
