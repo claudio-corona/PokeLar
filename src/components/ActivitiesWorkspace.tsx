@@ -57,13 +57,13 @@ function BudgetEditor({row,day,disabled,save}:{row:Row;day:number;disabled:boole
     <button className={silphAction} type="submit" disabled={disabled||!valid||(number===b.budgetUT&&enabled===b.enabled)}>Salva budget · {row.name}</button>
   </form>;
 }
-// Mounted only in the private CAM preview, keyed by campaign selection.
+// Scoped activity register, shared by Regia Attività and the Dashboard.
 // Never infer day from wall-clock, never cache private state, never auto-retry a write.
-export function ActivitiesWorkspace({client,membership}:{client:BoundCampaignClient;membership:Membership}){
+export function ActivitiesWorkspace({client,membership,compact=false}:{client:BoundCampaignClient;membership:Membership;compact?:boolean}){
   const master=membership.role==='master',readOnly=membership.status==='archived';
   const [data,setData]=useState<Day|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const live=useRef(false),working=useRef(false);
-  const [view,setView]=useState<'menu'|'crafting'|'foraging'|'repair'|'rest'|'training'|'config'>('menu');
+  const [view,setView]=useState<'menu'|'crafting'|'foraging'|'repair'|'rest'|'training'>('menu');
   const [visited,setVisited]=useState<string[]>([]);
   const open=(v:typeof view)=>{setView(v);setVisited(old=>old.includes(v)?old:[...old,v]);};
   async function load(){
@@ -90,7 +90,7 @@ export function ActivitiesWorkspace({client,membership}:{client:BoundCampaignCli
   const write=(path:string,body:unknown)=>{if(master&&!readOnly&&data?.ready&&data.writable&&!busy)void run({path,body});};
   return <section aria-label="Registro Attività Secondarie" className="space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h4 className="font-mono text-cyan-200 flex items-center gap-2"><Clock size={17}/>Attività Secondarie</h4>
+      <h4 className="font-mono text-cyan-200 flex items-center gap-2"><Clock size={17}/>{master?'Regia Attività':'Attività Secondarie'}</h4>
       <button className={silphSecondary} disabled={busy} onClick={()=>void run()}>Aggiorna UT</button>
     </div>
     {error&&<p role="alert" className="text-amber-300 text-sm">{error}</p>}
@@ -110,26 +110,30 @@ export function ActivitiesWorkspace({client,membership}:{client:BoundCampaignCli
         <p>{data.available?'Finestra attività aperta':'Attività non autorizzate dal Master'}</p>
       </>}
     </>}
-    <ActivityRecords client={client} membership={membership}/>
+    {!compact&&<ActivityRecords client={client} membership={membership}/>}
+    {!master&&<>
     <div className="flex flex-wrap gap-2 items-center"><h5 className="font-mono text-xs uppercase text-slate-300">{master?'Supervisione e configurazione':'Scegli attività'}</h5>{view!=='menu'&&<button className="silph-tasto-menu ml-auto" onClick={()=>setView('menu')}>Torna al menu</button>}</div>
     <div hidden={view!=='menu'} className={view==='menu'?'grid gap-2 sm:grid-cols-2':'hidden'}>
-    {((master?[
-      ['config','Configura Crafting e Foraging','Materiali, postazioni e ambienti',Hammer,'text-orange-300'],
-      ['repair','Gestisci Riparazioni','Costo e sessioni',Wrench,'text-sky-300'],
-      ['training','Gestisci Allenamento Pokémon','Richieste e prove',TrendingUp,'text-amber-300']
-    ]:[
+    {([
       ['crafting','Crafting e cucina','Ricette, materiali e postazioni',Hammer,'text-orange-300'],
       ['foraging','Foraging','Raccolta e ricerca mirata',Leaf,'text-emerald-300'],
       ['repair','Riparazioni','Macchinari e componenti',Wrench,'text-sky-300'],
       ['rest','Riposo Extra','Riposo narrativo',Moon,'text-indigo-300'],
       ['training','Allenamento Pokémon','Richiedi e svolgi una sfida',TrendingUp,'text-amber-300']
-    ]) as [typeof view,string,string,typeof Clock,string][]).map(([v,label,description,Icon,color])=><button key={v} aria-label={v==='crafting'?'Apri Crafting e Foraging':!master&&v==='repair'?'Apri Riparazioni':!master&&v==='training'?'Apri Allenamento Pokémon':label} className="silph-container flex items-center gap-3 text-left hover:border-cyan-500/50" onClick={()=>open(v)}><Icon className={color+' shrink-0'} size={22}/><span className="min-w-0 flex-1"><strong className="block text-sm">{label}</strong><span className="text-xs text-slate-400">{description}</span></span><ChevronRight size={16} className="text-slate-500 shrink-0"/></button>)}
+    ] as [typeof view,string,string,typeof Clock,string][]).map(([v,label,description,Icon,color])=><button key={v} aria-label={v==='crafting'?'Apri Crafting e Foraging':!master&&v==='repair'?'Apri Riparazioni':!master&&v==='training'?'Apri Allenamento Pokémon':label} className="silph-container flex items-center gap-3 text-left hover:border-cyan-500/50" onClick={()=>open(v)}><Icon className={color+' shrink-0'} size={22}/><span className="min-w-0 flex-1"><strong className="block text-sm">{label}</strong><span className="text-xs text-slate-400">{description}</span></span><ChevronRight size={16} className="text-slate-500 shrink-0"/></button>)}
     </div>
     {visited.includes('rest')&&!master&&<div hidden={view!=='rest'} className={silphPanel+' p-3 space-y-2'}><h5 className="text-indigo-300 font-mono">Riposo Extra</h5><p className="text-sm">{data?.ready&&data.budget?data.budget.remainingUT:'—'} UT residue per il giorno narrativo.</p><p className="text-xs text-slate-400">Riposo narrativo, senza consumo automatico delle UT, recupero PS/Volontà o ricarica. Il Master gestisce le eventuali conseguenze con gli strumenti esistenti. Le UT rimangono disponibili se la finestra viene riaperta.</p></div>}
     {visited.includes('repair')&&<div hidden={view!=='repair'}><RepairWorkspace client={client} membership={membership} onChanged={()=>void run()}/></div>}
     {visited.includes('training')&&<div hidden={view!=='training'}><TrainingWorkspace client={client} membership={membership} onChanged={()=>void run()}/></div>}
-    {master&&visited.includes('config')&&<div hidden={view!=='config'}><CraftingMaster client={client} readOnly={readOnly}/></div>}
     {!master&&(visited.includes('crafting')||visited.includes('foraging'))&&<div hidden={view!=='crafting'&&view!=='foraging'}><CraftingPlayer client={client} membership={membership} onChanged={()=>void run()} requestedKind={view==='foraging'?'foraging':view==='crafting'?'crafting':undefined}/></div>}
-    <p className="text-xs text-slate-400">Anteprima CAM: alcune autorizzazioni speciali e altre attività sono ancora da completare.</p>
+    </>}
   </section>;
+}
+
+export type ActivityConfigurationKind='crafting'|'foraging'|'repair'|'training';
+export function ActivityConfiguration({client,membership,kind}:{client:BoundCampaignClient;membership:Membership;kind:ActivityConfigurationKind}){
+  if(membership.role!=='master')return null;
+  if(kind==='crafting'||kind==='foraging')return <CraftingMaster key={kind} client={client} readOnly={membership.status==='archived'} section={kind}/>;
+  if(kind==='repair')return <RepairWorkspace client={client} membership={membership} onChanged={()=>{}}/>;
+  return <TrainingWorkspace client={client} membership={membership} onChanged={()=>{}}/>;
 }

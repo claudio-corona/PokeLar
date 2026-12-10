@@ -7,11 +7,13 @@ import { silphMasterAction } from './silphTheme';
 import type { MasterRecordRef, MasterRecordLoader } from './MasterQuickView';
 import { recordKey, recordName, pokemonSpecies } from './MasterQuickView';
 
-export const masterLivePages=['Dashboard','Campagna','Allenatori','Pokémon','Pokémon Selvatici','Combattimenti','Moduli','COM','ARCHIVE','DEX','Luoghi','Archivio Luoghi','Entità','Regia Entità','Attività Secondarie'] as const;
+export const masterLivePages=['Dashboard','Campagna','Allenatori','Pokémon','Pokémon Selvatici','Combattimenti','Moduli','COM','ARCHIVE','DEX','Archivio Luoghi','Entità'] as const;
+export const masterControlPages=['Regia Luoghi','Regia Entità','Regia Attività'] as const;
+export const masterActivityPages=['Crafting e cucina','Foraging','Riparazioni','Allenamento Pokémon'] as const;
 export const masterAdminPages=['Regole','Account'] as const;
 export const masterCatalogPages=['Specie','Nature','Mosse','Abilità','Strumenti','Legenda mosse'] as const;
-const availablePages=[...masterLivePages.filter(p=>p!=='Dashboard'),...masterAdminPages,...masterCatalogPages];
-const widgets=['Tempo','Strumenti','Preferiti','Tiri','Appunti'] as const;
+const availablePages=[...masterLivePages.filter(p=>p!=='Dashboard'),...masterControlPages,...masterActivityPages,...masterAdminPages,...masterCatalogPages];
+const widgets=['Tempo','Regia Attività','Strumenti','Preferiti','Tiri','Appunti'] as const;
 type Widget=typeof widgets[number];
 type Prefs={order:Widget[];hidden:Widget[];shortcuts:string[];pins:MasterRecordRef[]};
 const initial=():Prefs=>({order:[...widgets],hidden:[],shortcuts:['Allenatori','Pokémon','Combattimenti','COM','ARCHIVE','DEX'],pins:[]});
@@ -22,7 +24,7 @@ function parsePrefs(raw:string|null):Prefs{
     const p=JSON.parse(raw);
     const order=Array.isArray(p.order)?p.order.filter((x:Widget)=>widgets.includes(x)):fallback.order;
     const hidden=Array.isArray(p.hidden)?p.hidden.filter((x:Widget)=>widgets.includes(x)):[];
-    const shortcuts=Array.isArray(p.shortcuts)?p.shortcuts.filter((x:string)=>availablePages.some(page=>page===x)):fallback.shortcuts;
+    const shortcuts=Array.isArray(p.shortcuts)?p.shortcuts.map((x:string)=>x==='Luoghi'?'Regia Luoghi':x==='Attività Secondarie'?'Regia Attività':x).filter((x:string)=>availablePages.some(page=>page===x)):fallback.shortcuts;
     const pins:MasterRecordRef[]=Array.isArray(p.pins)?p.pins.filter((x:MasterRecordRef)=>x&&['trainer','pokemon'].includes(x.kind)&&Number.isSafeInteger(x.id)&&x.id>0).slice(0,12):[];
     return {order:[...new Set<Widget>([...order,...widgets])],hidden:[...new Set<Widget>(hidden)],shortcuts:[...new Set<string>(shortcuts)],pins:[...new Map(pins.map(x=>[recordKey(x),x])).values()]};
   }catch{return fallback;}
@@ -35,14 +37,14 @@ export function useMasterDashboardPrefs(accountScope:string){
   const toggle=(record:MasterRecordRef)=>setPrefs(p=>({...p,pins:p.pins.some(x=>recordKey(x)===recordKey(record))?p.pins.filter(x=>recordKey(x)!==recordKey(record)):p.pins.length<12?[...p.pins,record]:p.pins}));
   return {prefs,setPrefs,favorite,toggle};
 }
-export function MasterLiveDashboard({settings,load,onOpen,onPage,onChanged,clock,allowedPages=availablePages,privateRequest,readOnly=false,onNotesDirty}:{settings:ReturnType<typeof useMasterDashboardPrefs>;load:MasterRecordLoader;onOpen:(r:MasterRecordRef)=>void;onPage:(page:string)=>void;onChanged?:()=>Promise<void>|void;clock?:ReactNode;allowedPages?:readonly string[];privateRequest?:PrivateRequest;readOnly?:boolean;onNotesDirty?:(dirty:boolean)=>void}){
+export function MasterLiveDashboard({settings,load,onOpen,onPage,onChanged,clock,activityControls,allowedPages=availablePages,privateRequest,readOnly=false,onNotesDirty}:{settings:ReturnType<typeof useMasterDashboardPrefs>;load:MasterRecordLoader;onOpen:(r:MasterRecordRef)=>void;onPage:(page:string)=>void;onChanged?:()=>Promise<void>|void;clock?:ReactNode;activityControls?:ReactNode;allowedPages?:readonly string[];privateRequest?:PrivateRequest;readOnly?:boolean;onNotesDirty?:(dirty:boolean)=>void}){
   const {prefs,setPrefs,toggle}=settings;
   const [customize,setCustomize]=useState(false),[shortcut,setShortcut]=useState(''),[query,setQuery]=useState('');
   const [names,setNames]=useState<Record<string,string>>({});
   const pinSignature=prefs.pins.map(recordKey).join('|');
   useEffect(()=>{let active=true;setNames({});void Promise.all(prefs.pins.map(async p=>{try{const d=await load(p);return [recordKey(p),recordName(d)+(d.kind==='pokemon'?' · '+pokemonSpecies(d.pokemon):'')] as const;}catch{return [recordKey(p),'Indisponibile'] as const;}})).then(rows=>{if(active)setNames(Object.fromEntries(rows));});return()=>{active=false;};},[pinSignature,load]);
   function move(w:Widget,delta:number){setPrefs(p=>{const order=[...p.order],i=order.indexOf(w),j=i+delta;if(j<0||j>=order.length)return p;[order[i],order[j]]=[order[j],order[i]];return {...p,order};});}
-  const icons={Tempo:Clock,Strumenti:Wrench,Preferiti:Star,Tiri:Dice5,Appunti:NotebookPen};
+  const icons={Tempo:Clock,'Regia Attività':Clock,Strumenti:Wrench,Preferiti:Star,Tiri:Dice5,Appunti:NotebookPen};
   return <div className="space-y-3">
     <button type="button" className={silphMasterAction} aria-expanded={customize} onClick={()=>setCustomize(!customize)}><Settings size={14}/> {customize?'Fine':'Personalizza dashboard'}</button>
     {customize&&<section className="silph-container space-y-2"><h4 className="silph-titolo-container">Riquadri e scorciatoie</h4>
@@ -55,6 +57,7 @@ export function MasterLiveDashboard({settings,load,onOpen,onPage,onChanged,clock
     <div className="grid items-start gap-3 xl:grid-cols-2">
       {prefs.order.map(w=>{const Icon=icons[w];return <section hidden={prefs.hidden.includes(w)} className="silph-container min-w-0 space-y-3" key={w}><div className="silph-titolo-container"><h4 className="flex items-center gap-2 text-xs font-mono font-bold uppercase text-cyan-200"><Icon size={15}/>{w}</h4></div>
         {w==='Tempo'&&(clock??<CampaignTimePanel onChanged={onChanged}/>)}
+        {w==='Regia Attività'&&(activityControls??<button type="button" className={silphMasterAction} onClick={()=>onPage('Regia Attività')}>Apri Regia Attività</button>)}
         {w==='Tiri'&&<MasterFreeRoll request={privateRequest} readOnly={readOnly}/>}
         {w==='Appunti'&&<MasterPrivateNotes request={privateRequest} readOnly={readOnly} onDirty={onNotesDirty}/>}
         {w==='Strumenti'&&<div className="flex flex-wrap gap-2">{prefs.shortcuts.filter(p=>allowedPages.includes(p)).map(p=><div className="flex gap-1" key={p}><button type="button" className="silph-tasto-menu flex items-center gap-1" onClick={()=>onPage(p)}><Wrench size={12}/>{p}</button>{customize&&<button type="button" className={silphMasterAction} aria-label={'Rimuovi '+p} onClick={()=>setPrefs(old=>({...old,shortcuts:old.shortcuts.filter(x=>x!==p)}))}>×</button>}</div>)}</div>}

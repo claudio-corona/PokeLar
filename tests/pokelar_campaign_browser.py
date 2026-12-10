@@ -244,7 +244,7 @@ def run(tmp,stack):
                     expect(page.get_by_text('Posizione non disponibile',exact=False).first).to_be_visible(timeout=15000)
                     page.screenshot(path=str(OUT/f'luoghi-{width}.png'),full_page=True)
                     page.get_by_role('button',name=re.compile('Indietro',re.I)).first.click()
-                    page.get_by_role('button',name='Attività Secondarie',exact=True).click()
+                    page.get_by_role('button',name=re.compile(r'^Attività Secondarie')).click()
                     page.get_by_role('button',name='Foraging',exact=True).click()
                     destination=page.get_by_label('Luogo di raccolta')
                     expect(destination).to_be_visible(timeout=15000)
@@ -261,7 +261,7 @@ def run(tmp,stack):
                     nav=dialog.get_by_role('navigation',name='Sezioni Console Master')
                     expect(nav.get_by_role('button',name='Dashboard',exact=True)).to_be_visible()
                     page.screenshot(path=str(OUT/f'console-master-{width}.png'),full_page=True)
-                    for section in ('Allenatori','Archivio Luoghi','Luoghi','Entità','Regia Entità','Attività Secondarie'):
+                    for section in ('Allenatori','Archivio Luoghi','Regia Luoghi','Entità','Regia Entità','Regia Attività','Crafting e cucina','Foraging','Riparazioni','Allenamento Pokémon'):
                         nav.get_by_role('button',name=section,exact=True).click()
                         expect(nav.get_by_role('button',name=section,exact=True)).to_have_attribute('aria-current','page')
                         if section=='Allenatori':

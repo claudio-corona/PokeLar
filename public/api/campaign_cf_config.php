@@ -140,7 +140,7 @@ function pokelar_cf_station_context(PDO $pdo,array $ctx,int $entity,string $expe
     $available=$e['category']==='machine'?pokelar_entity_machine_operational($e):($e['category']==='other'&&$state['integrity']==='intact');
     return ['available'=>$available,'specialization'=>$r['specialization'],'level'=>(int)$r['station_level'],'capabilities'=>json_decode($r['capabilities_json'],true,512,JSON_THROW_ON_ERROR)];
 }
-function pokelar_cf_resource_configure(PDO $pdo,array $ctx,int $location,string $biome,?int $capacity,array $activities,bool $enabled,bool $restock,?string $expected):array{
+function pokelar_cf_resource_configure(PDO $pdo,array $ctx,int $location,string $biome,?int $capacity,array $activities,bool $enabled,bool $restock,?string $expected,bool $prepareMaterials=false):array{
     $scope=pokelar_cf_master_scope($pdo,$ctx);$data=pokelar_cf_seed_catalog();$f=$data['FORAGING_TABLES.json'];
     if(!array_key_exists($biome,$f['biome_defaults'])||!in_array($capacity,[null,4,8,16,32],true))throw new DomainException('Risorse non valide.',400);
     $refs=array_column($data['CATALOGO_RIFERIMENTI.json']['items'],null,'slug');$clean=[];
@@ -161,6 +161,10 @@ function pokelar_cf_resource_configure(PDO $pdo,array $ctx,int $location,string 
     pokelar_cf_config_revision($old,$expected);
     $oldCapacity=$old===null||$old['capacity_ut']===null?null:(int)$old['capacity_ut'];
     if($old&&$oldCapacity!==$capacity&&!$restock)throw new DomainException('Conferma esplicitamente il ripristino della capacità.',409);
+    if($enabled&&$prepareMaterials){
+        if(!$clean)throw new DomainException('Abilita almeno un tipo di ricerca.',400);
+        pokelar_cf_prepare_forage_materials($pdo,$ctx,$clean,$data);
+    }
     $remaining=(!$old||$restock)?$capacity:($old['remaining_ut']===null?null:(int)$old['remaining_ut']);
     $pdo->prepare('INSERT INTO cf_location_resources(campaign_id,location_id,biome,capacity_ut,remaining_ut,activities_json,enabled) VALUES(?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE biome=VALUES(biome),capacity_ut=VALUES(capacity_ut),remaining_ut=VALUES(remaining_ut),activities_json=VALUES(activities_json),enabled=VALUES(enabled),revision=revision+1')
         ->execute([$scope,$location,$biome,$capacity,$remaining,pokelar_entity_json($clean),(int)$enabled]);
@@ -189,4 +193,37 @@ function pokelar_cf_resource_spend(PDO $pdo,array $ctx,array $auth,?int $remaini
     $q=$pdo->prepare('UPDATE cf_location_resources SET remaining_ut=?,revision=revision+1 WHERE campaign_id=? AND location_id=? AND enabled=1 AND revision=? AND remaining_ut <=> ?');
     $q->execute([$remaining,$scope,$auth['locationId'],$auth['resourceRevision'],$auth['remaining']]);
     return $q->rowCount()===1;
+}
+
+/** Master preview of the same loot tables used at resolution. No invented items. */
+function pokelar_cf_profile_materials(array $data,string $profile,string $activity,array $enabledRare,array $excluded=[]):array{
+    $plan=pokelar_cf_forage_plan($data,$profile,$activity,1,null,$enabledRare,$excluded,null);
+    $materials=[];
+    foreach($plan['tiers'] as $tier=>$slots)foreach($slots as $slot)foreach($slot['members'] as $slug){
+        if(!isset($materials[$slug]))$materials[$slug]=['slug'=>$slug,'minSuccess'=>(int)$tier,'maxQuantity'=>(int)$slot['quantity']];
+        else $materials[$slug]['maxQuantity']=max($materials[$slug]['maxQuantity'],(int)$slot['quantity']);
+    }
+    ksort($materials);return array_values($materials);
+}
+/** Explicit Master preparation, before enabling an excursion. Reuse shared
+ * catalog writer and campaign binding validation; never silently drop loot. */
+function pokelar_cf_prepare_forage_materials(PDO $pdo,array $ctx,array $policies,array $data):void{
+    $scope=pokelar_cf_master_scope($pdo,$ctx);
+    $refs=array_column($data['CATALOGO_RIFERIMENTI.json']['items'],null,'slug');
+    $bindings=pokelar_cf_bindings($pdo,$scope);
+    $needed=[];
+    foreach($policies as $activity=>$policy)foreach(pokelar_cf_profile_materials($data,$policy['profile'],$activity,$policy['enabledRare'],$policy['excluded']) as $row)$needed[$row['slug']]=true;
+    $pending=[];$issues=[];
+    foreach(array_keys($needed) as $slug){
+        $ref=$refs[$slug];
+        try{pokelar_cf_model($pdo,$scope,$slug,$refs,$bindings);}
+        catch(DomainException $e){
+            $status=pokelar_cf_catalog_ref($pdo,$scope,$ref)['status'];
+            if($ref['item_id']===null&&!isset($bindings[$slug])&&in_array($status,['proposed_missing','proposed_match_review'],true))$pending[]=$slug;
+            else $issues[]=$ref['name'].' ('.$e->getMessage().')';
+        }
+    }
+    if($issues)throw new DomainException('Catalogo da verificare: '.implode('; ',$issues),409);
+    foreach(array_chunk($pending,15) as $chunk)$bindings=array_replace($bindings,pokelar_cf_prepare_materials($pdo,$ctx,$chunk,true));
+    foreach(array_keys($needed) as $slug)pokelar_cf_model($pdo,$scope,$slug,$refs,$bindings);
 }

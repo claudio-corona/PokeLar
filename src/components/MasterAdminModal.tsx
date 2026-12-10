@@ -2,10 +2,10 @@ import {getCampaignClient,getCampaignMembership} from '../services/googleAuth';
 import {MasterLocationArchive} from './locations/react/MasterLocationArchive';
 import {MasterLocationLive} from './locations/react/MasterLocationLive';
 import {MasterEntities} from './MasterEntities';
-import {ActivitiesWorkspace} from './ActivitiesWorkspace';
+import {ActivitiesWorkspace,ActivityConfiguration} from './ActivitiesWorkspace';
 import CampaignMembershipConsole from './CampaignMembershipConsole';
 import {CampaignTimePanel} from './CampaignTime';
-import {MasterLiveDashboard, useMasterDashboardPrefs, masterLivePages, masterAdminPages, masterCatalogPages} from './MasterLiveDashboard';
+import {MasterLiveDashboard, useMasterDashboardPrefs, masterLivePages, masterControlPages, masterActivityPages, masterAdminPages, masterCatalogPages} from './MasterLiveDashboard';
 import {MasterQuickView, pokemonSpecies, type MasterRecordRef, type MasterRecordLoader} from './MasterQuickView';
 import { ItemEffectEditor, HeldEffectEditor } from './ItemEffects';
 import { TypeMatchupSummary } from './TypeMatchupSummary';
@@ -860,6 +860,8 @@ function MasterAdminSession({ isOpen, accountScope, onClose, onEncyclopediasUpda
         <nav aria-label="Sezioni Console Master" className="flex min-w-0 shrink-0 gap-2 overflow-x-auto border-b border-slate-800 bg-slate-950 p-2 md:w-48 md:flex-col md:overflow-x-hidden md:overflow-y-auto md:border-b-0 md:border-r md:p-3">
           {[
             { title:'Sessione live', labels:masterLivePages },
+            { title:'REGIA', labels:masterControlPages },
+            { title:'Configurazione attività', labels:masterActivityPages },
             { title:'Amministrazione', labels:masterAdminPages },
             { title:'Enciclopedie', labels:masterCatalogPages },
           ].map((group) => <div key={group.title} className="flex shrink-0 gap-1 md:grid">
@@ -877,7 +879,7 @@ function MasterAdminSession({ isOpen, accountScope, onClose, onEncyclopediasUpda
           <main className="h-full overflow-auto bg-slate-900/60 p-3 sm:p-4">
             <h3 className="mb-3 text-lg font-semibold text-slate-100">{page}</h3>
             {error && <p role="alert" className="text-amber-200">{error}</p>}
-            {page === 'Dashboard' && <MasterLiveDashboard privateRequest={client?.scoped} readOnly={readOnly} settings={settings} load={loadMasterRecord} onOpen={setQuick} onPage={openPage} onNotesDirty={setNotesDirty} onChanged={async()=>{await reload();await onCampaignChanged?.();}}/>}
+            {page === 'Dashboard' && <MasterLiveDashboard activityControls={client&&membership?<ActivitiesWorkspace client={client} membership={membership} compact/>:undefined} privateRequest={client?.scoped} readOnly={readOnly} settings={settings} load={loadMasterRecord} onOpen={setQuick} onPage={openPage} onNotesDirty={setNotesDirty} onChanged={async()=>{await reload();await onCampaignChanged?.();}}/>}
             {page === 'Allenatori' && <TrainerEditor trainers={trainers} reload={reload} onAccountChanged={onAccountChanged} onQuick={setQuick} />}
             {page === 'Campagna' && <CampaignTimePanel client={client} readOnly={readOnly} onChanged={async () => { await reload(); await onCampaignChanged?.(); }} />}
             {page === 'Regole' && <ProgressionRulesPanel />}
@@ -885,10 +887,14 @@ function MasterAdminSession({ isOpen, accountScope, onClose, onEncyclopediasUpda
             {page === 'COM' && <MasterComEditor trainers={trainers.filter((trainer) => !Number(trainer.is_archived))} />}
             {page === 'Moduli' && <MasterModules trainers={trainers} onChanged={onEncyclopediasUpdated} />}
             {page === 'ARCHIVE' && <ArchiveEditor trainers={trainers} />}
-            {client&&page==='Luoghi'&&<MasterLocationLive client={client} readOnly={readOnly} onDirty={setNotesDirty}/>}
+            {client&&page==='Regia Luoghi'&&<MasterLocationLive client={client} readOnly={readOnly} onDirty={setNotesDirty}/>}
             {client&&page==='Archivio Luoghi'&&<MasterLocationArchive client={client} readOnly={readOnly} onDirty={setNotesDirty}/>}
             {client&&(page==='Entità'||page==='Regia Entità')&&<MasterEntities key={page} client={client} readOnly={readOnly} initialView={page==='Regia Entità'?'queue':'archive'} onDirty={setNotesDirty}/>}
-            {client&&membership&&page==='Attività Secondarie'&&<ActivitiesWorkspace client={client} membership={membership}/>}
+            {client&&membership&&page==='Regia Attività'&&<ActivitiesWorkspace client={client} membership={membership}/>}
+            {client&&membership&&page==='Crafting e cucina'&&<ActivityConfiguration client={client} membership={membership} kind="crafting"/>}
+            {client&&membership&&page==='Foraging'&&<ActivityConfiguration client={client} membership={membership} kind="foraging"/>}
+            {client&&membership&&page==='Riparazioni'&&<ActivityConfiguration client={client} membership={membership} kind="repair"/>}
+            {client&&membership&&page==='Allenamento Pokémon'&&<ActivityConfiguration client={client} membership={membership} kind="training"/>}
             {client&&page==='Account'&&<CampaignMembershipConsole client={client} readOnly={readOnly}/>}
             {resource && !(client&&['Luoghi','Account'].includes(page)) && <ResourceEditor key={resource.label} resource={resource} trainers={trainers} onQuick={setQuick} onSaved={resource.label === 'Account' ? (onAccountChanged ?? onEncyclopediasUpdated) : onEncyclopediasUpdated} />}
           </main>

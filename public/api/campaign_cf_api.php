@@ -275,7 +275,14 @@ function pokelar_cf_api(PDO $pdo,array $ctx,string $method,string $route,array $
         $q=$pdo->prepare("SELECT e.id,p.name,p.location_id,e.category FROM entity_instances e JOIN location_pois p ON p.campaign_id=e.campaign_id AND p.id=e.poi_id WHERE e.campaign_id=? AND e.category IN ('machine','other') ORDER BY e.id");$q->execute([$scope]);$entities=$q->fetchAll(PDO::FETCH_ASSOC);
         $q=$pdo->prepare('SELECT * FROM cf_stations WHERE campaign_id=? ORDER BY entity_id');$q->execute([$scope]);$stations=$q->fetchAll(PDO::FETCH_ASSOC);
         $q=$pdo->prepare('SELECT * FROM cf_location_resources WHERE campaign_id=? ORDER BY location_id');$q->execute([$scope]);$resources=$q->fetchAll(PDO::FETCH_ASSOC);
-        return ['ok'=>true,'ready'=>true,'locations'=>$locations,'entities'=>$entities,'stations'=>$stations,'resources'=>$resources,'bindings'=>pokelar_cf_bindings($pdo,$scope),
+        $forage=$data['FORAGING_TABLES.json'];$refs=array_column($data['CATALOGO_RIFERIMENTI.json']['items'],null,'slug');
+        $rareBySlug=[];foreach($forage['rare_families'] as $family=>$def){$members=$def['slugs'];foreach($def['groups'] as $g)$members=array_merge($members,$forage['groups'][$g]);foreach($members as $slug)$rareBySlug[$slug][]=$family;}
+        $profiles=[];foreach($forage['profiles'] as $key=>$profile){
+            try{$rows=pokelar_cf_profile_materials($data,$key,$profile['activity'],array_keys($forage['rare_families']));}catch(DomainException $e){$rows=[];}
+            foreach($rows as &$row){$row['name']=$refs[$row['slug']]['name'];$row['rareFamilies']=array_values(array_unique($rareBySlug[$row['slug']]??[]));}unset($row);
+            $profiles[$key]=$rows;
+        }
+        return ['ok'=>true,'ready'=>true,'foragingProfiles'=>$profiles,'locations'=>$locations,'entities'=>$entities,'stations'=>$stations,'resources'=>$resources,'bindings'=>pokelar_cf_bindings($pdo,$scope),
             'references'=>pokelar_cf_catalog_preflight($pdo,$ctx),'specializations'=>$data['POSTAZIONI.json']['specializations'],'biomes'=>$data['FORAGING_TABLES.json']['biome_defaults'],'rareFamilies'=>array_keys($data['FORAGING_TABLES.json']['rare_families']),'profiles'=>array_map(static fn($p)=>$p['activity'],$data['FORAGING_TABLES.json']['profiles'])];
     }
     if($route==='/admin/activities/cf/materials'){
@@ -290,8 +297,9 @@ function pokelar_cf_api(PDO $pdo,array $ctx,string $method,string $route,array $
         if(!is_string($body['specialization']??null)||!is_array($body['capabilities']??null))throw new DomainException('Postazione non valida.',400);
         return ['ok'=>true]+pokelar_cf_station_configure($pdo,$ctx,pokelar_cf_id($body['entityId']??null),$body['specialization'],pokelar_cf_uint($body['level']??null),$body['capabilities'],$body['enabled'],$expected);
     }
-    pokelar_cf_fields($body,['locationId','biome','capacity','activities','enabled','restock','expectedRevision']);
+    pokelar_cf_fields($body,['locationId','biome','capacity','activities','enabled','restock','expectedRevision','prepareMaterials']);
     if(!array_key_exists('capacity',$body)||($body['capacity']!==null&&!is_int($body['capacity']))||!is_string($body['biome']??null)||!is_array($body['activities']??null)||!is_bool($body['restock']??null))
         throw new DomainException('Risorse non valide.',400);
-    return ['ok'=>true]+pokelar_cf_resource_configure($pdo,$ctx,pokelar_cf_id($body['locationId']??null),$body['biome'],$body['capacity'],$body['activities'],$body['enabled'],$body['restock'],$expected);
+    if(isset($body['prepareMaterials'])&&!is_bool($body['prepareMaterials']))throw new DomainException('Configurazione materiali non valida.',400);
+    return ['ok'=>true]+pokelar_cf_resource_configure($pdo,$ctx,pokelar_cf_id($body['locationId']??null),$body['biome'],$body['capacity'],$body['activities'],$body['enabled'],$body['restock'],$expected,$body['prepareMaterials']??false);
 }
