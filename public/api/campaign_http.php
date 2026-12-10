@@ -17,24 +17,16 @@ require_once __DIR__.'/locations/live_http.php';
 require_once __DIR__.'/campaign_master.php';
 // Cross-campaign model copying removed from the current product scope.
 
-// CAM-D3. The only public integration at this stage is a conservative legacy
-// safety gate. Scoped preview is private CLI-server HTTP, never a deployment
-// switch. Do not mount individual handlers under the legacy auth resolver.
-function pokelar_cam_legacy_safe(PDO $pdo):bool {
-    if(pokelar_cam_schema_table($pdo,'campaign_config') &&
-       $pdo->query("SELECT 1 FROM campaign_config WHERE BINARY id<>'master' LIMIT 1")->fetchColumn()!==false)return false;
-    if(pokelar_cam_schema_table($pdo,'campaign_platform_state')){
-        // Once backfill is committed, legacy writes must remain stopped.
-        if(!pokelar_cam_schema_col($pdo,'campaign_platform_state','legacy_backfilled_at'))return false;
-        if($pdo->query('SELECT 1 FROM campaign_platform_state WHERE legacy_backfilled_at IS NOT NULL OR admin_bootstrapped_at IS NOT NULL LIMIT 1')->fetchColumn()!==false)return false;
+// Deployment-independent prerequisites. The same application runs locally
+// and on Cloudways; no alternate API mode or legacy fallback.
+function pokelar_cam_schema_guard(PDO $pdo,array $cfg):void{
+    if(strlen($cfg['SESSION_SECRET']??'')<32)
+        throw new RuntimeException('SESSION_SECRET must contain at least 32 characters');
+    foreach(['items','operation_logs','media_assets'] as $table){
+        if(pokelar_cam_schema_col($pdo,$table,'scope_kind')||pokelar_cam_schema_col($pdo,$table,'scope_namespace')
+            ||($table==='items'&&pokelar_cam_schema_col($pdo,$table,'campaign_id')))
+            throw new RuntimeException('Universal catalog schema required');
     }
-    return true;
-}
-function pokelar_cam_preview_guard(PDO $pdo,array $cfg):void{
-    if(PHP_SAPI!=='cli-server'||!in_array($_SERVER['REMOTE_ADDR']??'',['127.0.0.1','::1'],true)||
-        $cfg['DB_HOST']!=='localhost'||strlen($cfg['SESSION_SECRET']??'')<32||
-        (int)$pdo->query('SELECT @@skip_networking')->fetchColumn()!==1)
-        throw new RuntimeException('Private CAM preview only');
     foreach(['app_users'=>['platform_role','auth_revision'],'campaign_config'=>['status','lifecycle_revision'],
         'campaign_memberships'=>['revision','campaign_id','user_id'],'trainers'=>['campaign_id'],
         'locations'=>['campaign_id'],'media_assets'=>['campaign_id'],'com_messages'=>['campaign_id'],
@@ -43,8 +35,8 @@ function pokelar_cam_preview_guard(PDO $pdo,array $cfg):void{
         'item_use_receipts'=>['cam_actor_user_id'],'campaign_module_settings'=>['campaign_id','module_id'],
         'master_module_responses'=>['campaign_id'],'master_dex_target'=>['campaign_id'],'dex_scan_logs'=>['campaign_id'],
         'dice_roll_logs'=>['campaign_id'],'synergy_settings'=>['campaign_id'],'synergy_responses'=>['campaign_id']] as $table=>$cols){
-        if(strtolower((string)pokelar_cam_schema_table($pdo,$table))!=='innodb')throw new RuntimeException('CAM preview schema unavailable');
-        foreach($cols as $col)if(!pokelar_cam_schema_col($pdo,$table,$col))throw new RuntimeException('CAM preview schema unavailable');
+        if(strtolower((string)pokelar_cam_schema_table($pdo,$table))!=='innodb')throw new RuntimeException('Pokelar 3.0 schema unavailable');
+        foreach($cols as $col)if(!pokelar_cam_schema_col($pdo,$table,$col))throw new RuntimeException('Pokelar 3.0 schema unavailable');
     }
 }
 function pokelar_cam_http_claims(array $cfg):array{
@@ -149,7 +141,7 @@ function pokelar_cam_clock_read(PDO $pdo,array $ctx):array{
     if(pokelar_device_ready($pdo)){$d=$pdo->prepare("SELECT id,name,battery_percent FROM trainers WHERE campaign_id=? AND trainer_type='PG' AND is_archived=0 ORDER BY name,id");$d->execute([$ctx['campaignId']]);$devices=$d->fetchAll(PDO::FETCH_ASSOC);}
     return ['campaign'=>$root,'effects'=>$effects,'devices'=>$devices];
 }
-function pokelar_cam_preview_dispatch(PDO $pdo,array $cfg,string $method,string $route):never{
+function pokelar_cam_dispatch(PDO $pdo,array $cfg,string $method,string $route):never{
     header('Cache-Control: private, no-store');header('Vary: Authorization, X-Pokelar-Campaign, X-Pokelar-Context-Revision');
     if($method==='POST'&&$route==='/auth/google'){
         $body=pokelar_read_json_body();

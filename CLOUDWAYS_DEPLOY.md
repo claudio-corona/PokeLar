@@ -107,7 +107,7 @@ Non correggere automaticamente account o riferimenti: riconciliali con il
 Master sulla copia. Se lo schema è già modificato, conserva la copia fallita
 per analisi e riparti da un backup integro prima di ripetere l'applicazione.
 
-La build pubblica usa ancora la modalità legacy. La migrazione CAM richiede la conversione coordinata delle schermate e degli accessi prima del passaggio a Cloudways.
+PokéLar 3.0 avvia esclusivamente l'applicazione multicampagna, anche con una sola campagna. Non servono CAM_API_MODE o VITE_CAM_SCOPED_PREVIEW. Prima di pubblicare, predisporre il nuovo database, verificare gli accessi e configurare SESSION_SECRET (almeno 32 caratteri). Il vecchio database resta separato come backup.
 
 ## Pubblicazione
 

@@ -11,9 +11,8 @@ import CampaignMembershipConsole from './CampaignMembershipConsole';
 import CampaignRosterWorkspace from './CampaignRosterWorkspace';
 import CampaignServicesWorkspace from './CampaignServicesWorkspace';
 
-// Isolated preview shell. It deliberately never mounts legacy App, its
-// caches, polling or unconverted trainer bundle. No new design system.
-export default function CampaignPreview(){
+// Main PokéLar application. All services use the authenticated campaign context.
+export default function CampaignApp(){
   const client=useMemo(()=>new CampaignSessionClient(),[]);
   const [state,setState]=useState<SessionState>(client.snapshot());
   const [busy,setBusy]=useState(false),[error,setError]=useState('');

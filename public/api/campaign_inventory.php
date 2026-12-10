@@ -213,7 +213,7 @@ function pokelar_inventory_adjust_scoped(PDO $pdo,array $actor,int $tid,array $b
     $q=$pdo->prepare('SELECT i.id,i.name,i.category,i.description,COALESCE(i.default_max_uses,i.healing_units) AS capacity
         FROM items i WHERE '.pokelar_item_scope_sql('i','?').' AND (i.id=? OR (? IS NULL AND LOWER(i.name)=LOWER(?)))');
     $q->execute([$scope,$model,$model,$name]);$models=$q->fetchAll();
-    if(count($models)!==1)throw new DomainException('Seleziona un modello univoco del catalogo locale o ufficiale.',409);
+    if(count($models)!==1)throw new DomainException('Seleziona un modello univoco del catalogo.',409);
     $m=$models[0];$capacity=$m['capacity']===null?null:(int)$m['capacity'];
     if(isset($body['maxUses'])&&$body['maxUses']!==$capacity)throw new DomainException('Capacità diversa dal modello.',409);
     $quantity=$body['quantity']??1;if($quantity<1)throw new DomainException('Quantità non valida.',400);

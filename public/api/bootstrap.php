@@ -66,7 +66,6 @@ function pokelar_load_config(): array
         ),
         'SESSION_SECRET' => $get('SESSION_SECRET', ''),
         'MASTER_EMAILS' => $masterEmails,
-        'CAM_API_MODE' => $get('CAM_API_MODE', 'legacy'),
         'UPLOADS_DIR' => rtrim($get('UPLOADS_DIR', $defaultUploadsDir), '/\\'),
     ];
 }
