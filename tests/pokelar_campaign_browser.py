@@ -165,6 +165,13 @@ def run(tmp,stack):
                     return "'" + v.replace("'","''") + "'"
                 sql("INSERT INTO items(id,slug,name,category,is_custom) VALUES("+str(r['item_id'])+","+','.join(quoted(r[k]) for k in ('slug','name','category'))+",0)")
         resource['prepareMaterials']=True
+        before_items=sql("SELECT COUNT(*) FROM items")
+        missing=master.put('/api/admin/activities/cf/resources',data=resource)
+        assert missing.status==409 and 'Legno' in missing.text(),missing.text()
+        assert sql("SELECT COUNT(*) FROM items")==before_items
+        # Explicit administrative provisioning, not a side effect of saving a location.
+        proposed=[m['slug'] for m in eligible if refs[m['slug']]['item_id'] is None]
+        checked(master.put('/api/admin/activities/cf/materials',data={'slugs':proposed,'createMissing':True}))
         saved_resource=checked(master.put('/api/admin/activities/cf/resources',data=resource))
         report=checked(master.get('/api/admin/activities/cf'))
         assert all(next(r for r in report['references']['rows'] if r['slug']==m['slug'])['usable'] for m in eligible)

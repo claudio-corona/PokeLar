@@ -58,8 +58,8 @@ function ResourceForm({id,row,data,disabled,save}:{id:number;row?:Resource;data:
     </div>)}
     <label className="flex gap-2 text-sm"><input type="checkbox" checked={enabled} disabled={disabled} onChange={e=>setEnabled(e.target.checked)}/>Abilita questo luogo al Foraging</label>
     <label className="flex gap-2 text-sm"><input type="checkbox" checked={restock} disabled={disabled} onChange={e=>setRestock(e.target.checked)}/>Ripristina esplicitamente le risorse</label>
-    <button className={silphAction} disabled={disabled} type="submit">{enabled?'Salva luogo e prepara materiali':'Salva risorse'}</button>
-    <p className="text-xs text-slate-400">Al salvataggio di un luogo abilitato vengono creati o associati soltanto i materiali previsti e mancanti. Nessun oggetto viene consegnato ai giocatori. Eventuali conflitti di catalogo vengono segnalati senza sovrascrivere strumenti.</p>
+    <button className={silphAction} disabled={disabled} type="submit">Salva configurazione</button>
+    <p className="text-xs text-slate-400">I materiali devono essere già presenti e associati al catalogo. Il salvataggio verifica i riferimenti senza creare o modificare strumenti. Importa i materiali mancanti con il file SQL di inizializzazione.</p>
   </form>;
 }
 type Review={id:string;kind:'crafting'|'foraging';revision:string;trainerName:string;status:string;day:number;summary:Record<string,unknown>;command:unknown;note:string|null};

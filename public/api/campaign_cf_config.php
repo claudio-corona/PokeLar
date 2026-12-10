@@ -205,25 +205,18 @@ function pokelar_cf_profile_materials(array $data,string $profile,string $activi
     }
     ksort($materials);return array_values($materials);
 }
-/** Explicit Master preparation, before enabling an excursion. Reuse shared
- * catalog writer and campaign binding validation; never silently drop loot. */
+/** Validate the existing catalogue before enabling an excursion.
+ * Provisioning is performed separately (SQL or explicit catalogue action). */
 function pokelar_cf_prepare_forage_materials(PDO $pdo,array $ctx,array $policies,array $data):void{
     $scope=pokelar_cf_master_scope($pdo,$ctx);
     $refs=array_column($data['CATALOGO_RIFERIMENTI.json']['items'],null,'slug');
     $bindings=pokelar_cf_bindings($pdo,$scope);
     $needed=[];
     foreach($policies as $activity=>$policy)foreach(pokelar_cf_profile_materials($data,$policy['profile'],$activity,$policy['enabledRare'],$policy['excluded']) as $row)$needed[$row['slug']]=true;
-    $pending=[];$issues=[];
+    $issues=[];
     foreach(array_keys($needed) as $slug){
-        $ref=$refs[$slug];
         try{pokelar_cf_model($pdo,$scope,$slug,$refs,$bindings);}
-        catch(DomainException $e){
-            $status=pokelar_cf_catalog_ref($pdo,$scope,$ref)['status'];
-            if($ref['item_id']===null&&!isset($bindings[$slug])&&in_array($status,['proposed_missing','proposed_match_review'],true))$pending[]=$slug;
-            else $issues[]=$ref['name'].' ('.$e->getMessage().')';
-        }
+        catch(DomainException $e){$issues[]=$refs[$slug]['name'];}
     }
-    if($issues)throw new DomainException('Catalogo da verificare: '.implode('; ',$issues),409);
-    foreach(array_chunk($pending,15) as $chunk)$bindings=array_replace($bindings,pokelar_cf_prepare_materials($pdo,$ctx,$chunk,true));
-    foreach(array_keys($needed) as $slug)pokelar_cf_model($pdo,$scope,$slug,$refs,$bindings);
+    if($issues)throw new DomainException('Materiali da associare o verificare nel catalogo: '.implode(', ',$issues).'. Importa i materiali mancanti prima di abilitare il luogo.',409);
 }

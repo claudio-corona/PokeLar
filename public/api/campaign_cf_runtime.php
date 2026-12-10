@@ -11,7 +11,7 @@ function pokelar_cf_model(PDO $pdo,string $scope,string $slug,array $references,
     $checked=pokelar_cf_catalog_ref($pdo,$scope,$ref);
     if($checked['status']==='matched')$id=$checked['itemId'];
     elseif($checked['status']==='proposed_match_review'&&isset($bindings[$slug]))$id=(string)$bindings[$slug];
-    else throw new DomainException('Materiale non associato al catalogo: '.$ref['name'].'. Chiedi al Master di preparare i materiali nella configurazione dell’attività.',409);
+    else throw new DomainException('Materiale non associato al catalogo: '.$ref['name'].'. Chiedi al Master di verificare i materiali nella configurazione dell’attività.',409);
     if(!pokelar_cam_item_access($pdo,['campaignId'=>$scope],$id))throw new DomainException('Strumento non disponibile.',409);
     $q=$pdo->prepare('SELECT * FROM items WHERE id=? AND slug=? FOR UPDATE');$q->execute([$id,$slug]);$m=$q->fetch(PDO::FETCH_ASSOC);
     if(!$m||$m['name']!==$ref['name']||$m['category']!==$ref['category'])throw new DomainException('Modello strumento modificato.',409);
