@@ -48,7 +48,7 @@ function VitalBar({ label, value, total, will = false }: { label: string; value:
   return <div className="space-y-1">
     <div className="flex justify-between font-mono text-[10px]"><span className={will ? 'text-purple-300' : 'text-rose-300'}>{label}</span><span>{value}/{total}</span></div>
     <div className="h-1.5 overflow-hidden rounded-full border border-slate-800 bg-slate-950"><div style={{ width: `${percent}%` }}
-      className={`h-full rounded-full transition-all ${will ? 'bg-purple-500' : percent > 50 ? 'bg-emerald-500' : percent > 25 ? 'bg-amber-400' : 'bg-rose-500'}`} /></div>
+      className={`h-full rounded-full transition-all ${will ? 'bg-purple-500' : percent > 50 ? 'bg-emerald-500' : percent > 20 ? 'bg-amber-500' : 'bg-rose-500'}`} /></div>
   </div>;
 }
 

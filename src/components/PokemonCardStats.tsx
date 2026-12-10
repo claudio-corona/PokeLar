@@ -21,11 +21,12 @@ const groups = {
   KNOW: { icon: BookOpen, border: 'border-sky-500/30', divider: 'border-sky-500/20', text: 'text-sky-400', hover: 'group-hover:text-sky-300', badge: 'bg-sky-950 text-sky-300' },
 };
 
-export function PokemonCardStats({ pokemon, currentStats, onLaunchCustomDice, readOnly=false }: {
+export function PokemonCardStats({ pokemon, currentStats, onLaunchCustomDice, readOnly=false,view='all' }: {
   pokemon: PokemonMember;
   currentStats: Partial<PokemonStats>;
   onLaunchCustomDice?: (label: string, pool: number, module: string) => void;
   readOnly?:boolean;
+  view?:'all'|'stats'|'skills';
 }) {
   const { stats, attrLimits, derived } = pokemon;
   const combat = derived && [
@@ -36,7 +37,7 @@ export function PokemonCardStats({ pokemon, currentStats, onLaunchCustomDice, re
   const bonus = derived?.skillBonus ?? 0;
 
   return <div className="space-y-3.5">
-    {stats && <section className="silph-container">
+    {view!=='skills'&&stats && <section className="silph-container">
       <div className="silph-titolo-container">
         <h3 className="text-xs font-mono text-cyan-400 uppercase font-semibold flex items-center gap-1.5">
           <Zap className="w-3.5 h-3.5 text-cyan-400" /> Attributi primari Pokémon
@@ -59,7 +60,7 @@ export function PokemonCardStats({ pokemon, currentStats, onLaunchCustomDice, re
       </dl>
     </section>}
 
-    {combat && <section className="silph-container">
+    {view!=='skills'&&combat && <section className="silph-container">
       <div className="silph-titolo-container">
         <h3 className="text-xs font-mono text-cyan-400 uppercase font-semibold flex items-center gap-1.5">
           <Shield className="w-3.5 h-3.5 text-cyan-400" /> Parametri di combattimento
@@ -73,7 +74,7 @@ export function PokemonCardStats({ pokemon, currentStats, onLaunchCustomDice, re
       </dl>
     </section>}
 
-    <section className="silph-container @container">
+    {view!=='stats'&&<section className="silph-container @container">
       <div className="silph-titolo-container">
         <h3 className="text-xs font-bold text-slate-100 font-mono uppercase tracking-wider flex items-center gap-2">
           <BrainCircuit className="w-4 h-4 text-emerald-400" /> Competenze Pokémon
@@ -115,6 +116,6 @@ export function PokemonCardStats({ pokemon, currentStats, onLaunchCustomDice, re
           </div>;
         })}
       </div>
-    </section>
+    </section>}
   </div>;
 }

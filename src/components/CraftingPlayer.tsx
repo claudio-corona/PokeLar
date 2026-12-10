@@ -129,7 +129,7 @@ export function CraftingPlayer({client,membership,onChanged,requestedKind}:{clie
     {data?.ready&&<>
       {!current&&<p>Posizione non disponibile o scena sospesa.</p>}
       {current&&<>
-        <div className="flex flex-wrap gap-2">{(['crafting','foraging'] as Kind[]).map(k=><button key={k} className={silphSecondary} aria-pressed={kind===k} disabled={busy} onClick={()=>{clear();setKind(k);setModule('');}}>{k==='crafting'?'Crafting e Cooking':'Foraging'}</button>)}</div>
+        {!requestedKind&&<div className="flex flex-wrap gap-2">{(['crafting','foraging'] as Kind[]).map(k=><button key={k} className={silphSecondary} aria-pressed={kind===k} disabled={busy} onClick={()=>{clear();setKind(k);setModule('');}}>{k==='crafting'?'Crafting e Cooking':'Foraging'}</button>)}</div>}
         {!day?.available&&<p className="text-sm text-amber-300">Finestra attività chiusa.</p>}
         {kind==='crafting'?<>
           <label className="block text-xs">Cerca ricetta<input type="search" className={masterField} value={recipeQuery} onChange={e=>setRecipeQuery(e.target.value)}/></label>
