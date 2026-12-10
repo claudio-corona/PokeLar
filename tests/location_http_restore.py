@@ -131,6 +131,35 @@ INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,equipped_slot) VALU
             sql("INSERT INTO trainers(id,campaign_id,trnr_code,name,trainer_type,hp_current,will_current) VALUES (98002,'master','R03-HTTP-NPC','HTTP NPC','PNG',2,1)")
             sql("UPDATE trainers SET hp_current=2,will_current=1 WHERE id=98001")
             change({'type':'place','kind':'trainer','ids':[98002],'position':{'locationId':room,'mapId':mid,'x':.35,'y':.5}})
+            # Portraits must follow the same current-scene ACL as their marker.
+            (media/'avatars').mkdir(exist_ok=True)
+            portrait=media/'avatars/r03-http-portrait.png'
+            shutil.copyfile(src,portrait)
+            sql("INSERT INTO media_assets(campaign_id,asset_type,original_filename,mime_type,size_bytes,storage_path) VALUES ('master','trainer_avatar','r03-http-portrait.png','image/png',"+str(portrait.stat().st_size)+",'avatars/r03-http-portrait.png'); UPDATE trainers SET image_url=CONCAT('/api/media/asset/',LAST_INSERT_ID()) WHERE id=98002")
+            avatar=sql("SELECT image_url FROM trainers WHERE id=98002")
+            npc=next(p for p in live()['positions'] if p['trainer_id'] is not None and int(p['trainer_id'])==98002)
+            npc_id=int(npc['id']); key=npc['public_key']
+            portrait_route='/locations/me/avatar/'+key
+            change({'type':'visibility','kind':'position','id':npc_id,'viewerId':98001,'visibility':'identified'})
+            marker=next(p for p in req('/locations/me')['presences'] if p['publicKey']==key)
+            assert marker['avatarUrl']=='/api'+portrait_route and marker['subjectKind']=='png'
+            assert req(portrait_route)==portrait.read_bytes()
+            req(avatar[4:],status=404)  # No generic cross-trainer media access.
+            req(portrait_route,'co',status=404)
+            preview=req('/admin/location-preview/98001','master')
+            preview_marker=next(p for p in preview['presences'] if p['publicKey']==key)
+            assert req(preview_marker['avatarUrl'][4:],'master')==portrait.read_bytes()
+            change({'type':'mask','id':npc_id,'viewerId':98001,'masked':True})
+            marker=next(p for p in req('/locations/me')['presences'] if p['publicKey']==key)
+            assert marker['visibility']=='unknown' and 'avatarUrl' not in marker and 'subjectKind' not in marker
+            req(portrait_route,status=404)
+            req(preview_marker['avatarUrl'][4:],'master',status=404)
+            change({'type':'mask','id':npc_id,'viewerId':98001,'masked':False})
+            change({'type':'visibility','kind':'position','id':npc_id,'viewerId':98001,'visibility':'hidden'})
+            assert not any(p['publicKey']==key for p in req('/locations/me')['presences'])
+            req(portrait_route,status=404)
+            change({'type':'visibility','kind':'position','id':npc_id,'viewerId':98001,'visibility':'identified'})
+            assert req(portrait_route)==portrait.read_bytes()
             # Co-controller belongs to a different character (1001) and
             # must remain free to explore while our PG is in battle.
             change({'type':'place','kind':'trainer','ids':[1001],'position':{'locationId':room}})
