@@ -44,7 +44,7 @@ try{
     check_terminal(!pokelar_terminal_player($pdo,$actor,$id)['granted'],'profile revision revokes grant');
     echo "PASS R04.4 terminal credentials, Master grant, hidden title, contextual reveal, archive copy and expiry\n";
     $pdo->exec("INSERT INTO location_pois(id,campaign_id,location_id,name,default_visible) VALUES(99302,'master',99301,'Machine',1)");
-    $pdo->exec("INSERT INTO items(id,slug,name,category,is_custom,is_consumable,campaign_id,scope_kind,scope_namespace) VALUES(99301,'r04-component-installed','Component','Materiale',1,0,'master','campaign','C:master')");
+    $pdo->exec("INSERT INTO items(id,slug,name,category,is_custom,is_consumable) VALUES(99301,'r04-component-installed','Component','Materiale',1,0)");
     pokelar_append_inventory($pdo,$tid,['item_id'=>99301,'item_name'=>'Component','category'=>'Materiale'],2,'BORSA',null,'master');$stock=(int)$pdo->lastInsertId();
     $machine=pokelar_entity_master($pdo,$master,['action'=>'instance_create','newModel'=>['category'=>'machine','config'=>['name'=>'Machine','interactions'=>[['type'=>'ACCESS','label'=>'Install','mode'=>'simple']],'machinery'=>['elements'=>[['id'=>'start','type'=>'button','label'=>'Start'],['id'=>'slot','type'=>'item_slot','label'=>'Slot','itemId'=>99301]]]]],'poiId'=>99302],true)['id'];
     $op=pokelar_entity_operation($pdo,$actor,['action'=>'start','entityId'=>$machine,'type'=>'ACCESS','requestKey'=>'r04-machine-install-01','inventoryId'=>$stock,'machineValues'=>['start'=>true,'slot'=>true]],true)['operation'];
@@ -95,7 +95,7 @@ try{
     $dir=dirname($argv[1]).'/camera-fixture';if(!is_dir($dir.'/locations'))mkdir($dir.'/locations',0700,true);
     $png=base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=',true);
     file_put_contents($dir.'/locations/r04-camera-fixture-99301.png',$png);
-    $pdo->prepare("INSERT INTO media_assets(campaign_id,scope_kind,asset_type,original_filename,mime_type,size_bytes,storage_path) VALUES('master','campaign','location_image','r04-camera-fixture-99301.png','image/png',?,'locations/r04-camera-fixture-99301.png')")->execute([strlen($png)]);
+    $pdo->prepare("INSERT INTO media_assets(campaign_id,asset_type,original_filename,mime_type,size_bytes,storage_path) VALUES('master','location_image','r04-camera-fixture-99301.png','image/png',?,'locations/r04-camera-fixture-99301.png')")->execute([strlen($png)]);
     $asset=(int)$pdo->lastInsertId();
     $pdo->prepare("UPDATE locations SET camera_image_url=? WHERE id=99301")->execute(['/api/media/asset/'.$asset]);
     $cfg=['UPLOADS_DIR'=>$dir];
