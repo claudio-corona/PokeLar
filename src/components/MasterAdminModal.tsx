@@ -856,12 +856,12 @@ function MasterAdminSession({ isOpen, accountScope, onClose, onEncyclopediasUpda
     <div className={`${silphDialogSurface} flex h-[96dvh] w-full max-w-[100rem] flex-col`}>
       <SilphDialogHeader master icon={Database} title="Console Master" onClose={close} />
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        <nav aria-label="Sezioni Console Master" className="flex shrink-0 gap-2 overflow-auto border-b border-slate-800 bg-slate-950 p-2 md:w-48 md:flex-col md:border-b-0 md:border-r md:p-3">
+        <nav aria-label="Sezioni Console Master" className="flex min-w-0 shrink-0 gap-2 overflow-x-auto border-b border-slate-800 bg-slate-950 p-2 md:w-48 md:flex-col md:overflow-x-hidden md:overflow-y-auto md:border-b-0 md:border-r md:p-3">
           {[
             { title:'Sessione live', labels:masterLivePages },
             { title:'Amministrazione', labels:masterAdminPages },
             { title:'Enciclopedie', labels:masterCatalogPages },
-          ].map((group) => <div key={group.title} className="flex gap-1 md:grid">
+          ].map((group) => <div key={group.title} className="flex shrink-0 gap-1 md:grid">
             <h3 className="hidden items-center gap-1 px-2 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-slate-400 md:flex">
               {group.title === 'Enciclopedie' && <BookOpen size={13} />}{group.title}
             </h3>
