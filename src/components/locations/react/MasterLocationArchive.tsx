@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {v6Environments,v6TerrainIds} from '../../battle/BattleActions';
-import type {BoundCampaignClient} from '../../../services/campaignSession';
+import {CampaignSessionError,type BoundCampaignClient} from '../../../services/campaignSession';
 import {masterField} from '../../MasterRecordFields';
 import {silphMasterAction} from '../../silphTheme';
 import {LocationMapEditor} from './LocationMapEditor';
@@ -11,7 +11,7 @@ import type {Point} from '../ts/contracts';
 type Kind='location'|'map'|'area'|'poi'|'link'|'loot';
 type Row=Record<string,unknown>;
 type Snapshot={ok:true;revision:number;items?:Row[]}&Record<Kind,Row[]>;
-type Draft={kind:Exclude<Kind,'area'>;id:number|null;fields:Record<string,unknown>;revision:number};
+type Draft={kind:Exclude<Kind,'area'>;id:number|null;fields:Record<string,unknown>;revision:number;baseRow?:Row};
 const endpoint='/api/admin/location-editor';
 const num=(v:unknown)=>v==null?null:Number(v);
 const str=(v:unknown)=>v==null?'':String(v);
@@ -46,7 +46,7 @@ export function MasterLocationArchive({client,readOnly=false,onDirty}:{client:Bo
  const mayLeave=()=>!working.current&&(!draft&&!geometryDirty||window.confirm('Scartare la bozza non salvata?'));
  const clear=()=>{setDraft(null);setFile(null);setAsset(null);setGeometryDirty(false);};
  const select=(value:number|null)=>{if(!mayLeave())return;clear();setLoc(value);setMap(null);};
- const edit=(kind:Draft['kind'],row?:Row)=>{if(readOnly||!snapshot||!mayLeave())return;clear();const f=fields(kind,row,kind==='location'&&!row?loc:loc);if(kind==='location'&&row)f.parentId=num(row.parent_id);setDraft({kind,id:row?id(row):null,fields:f,revision:snapshot.revision});};
+ const edit=(kind:Draft['kind'],row?:Row)=>{if(readOnly||!snapshot||!mayLeave())return;clear();const f=fields(kind,row,kind==='location'&&!row?loc:loc);if(kind==='location'&&row)f.parentId=num(row.parent_id);setDraft({kind,id:row?id(row):null,fields:f,revision:snapshot.revision,baseRow:row?{...row}:undefined});};
  const update=(key:string,value:unknown)=>setDraft(d=>d?{...d,fields:{...d.fields,[key]:value}}:d);
  const mutate=async(kind:Kind,target:number|null,operation:'create'|'patch'|'delete',rev:number,values?:Record<string,unknown>)=>{
    const result=await client.scoped<{ok:true;id:number;revision:number}>(endpoint,'POST',{kind,id:target,operation,expectedRevision:rev,...(values?{fields:values}:{})});
@@ -65,7 +65,28 @@ export function MasterLocationArchive({client,readOnly=false,onDirty}:{client:Bo
    }
    if(draft.kind==='poi'&&draft.id!==null){const old=snapshot.poi.find(r=>id(r)===draft.id);if(old&&num(old.location_id)!==payload.locationId){payload.mapId=null;payload.x=null;payload.y=null;}}
    if(draft.kind==='link'&&draft.id!==null){const old=snapshot.link.find(r=>id(r)===draft.id);for(const side of ['from','to']){const end=payload[side] as Record<string,unknown>;if(old&&num(old[side+'_location_id'])!==end.locationId)payload[side]={...end,mapId:null,x:null,y:null};}}
-   const result=await mutate(draft.kind,draft.id,draft.id===null?'create':'patch',draft.revision,payload);
+   let result:{ok:true;id:number;revision:number};
+   try{
+     result=await mutate(draft.kind,draft.id,draft.id===null?'create':'patch',draft.revision,payload);
+   }catch(e){
+     if(!(e instanceof CampaignSessionError)||e.code!=='STALE_EDITOR')throw e;
+     // Live movement and visibility also increment the shared revision.
+     // Retry a rejected patch only if the entire target row is unchanged.
+     // A real concurrent edit or deletion must never be overwritten.
+     const fresh=await load();
+     if(!alive.current)return;
+     const current=draft.id===null?undefined:fresh[draft.kind].find(r=>id(r)===draft.id);
+     const equal=(left:Row,right:Row)=>Object.keys(left).length===Object.keys(right).length&&Object.keys(left).every(k=>Object.prototype.hasOwnProperty.call(right,k)&&JSON.stringify(left[k])===JSON.stringify(right[k]));
+     if(!current||!draft.baseRow||!equal(draft.baseRow,current)){
+       throw new Error('Archivio aggiornato nel frattempo. La scheda è stata conservata: verifica le modifiche, poi annulla e riapri la scheda prima di salvare.');
+     }
+     setDraft(d=>d?{...d,revision:fresh.revision}:d);
+     try{result=await mutate(draft.kind,draft.id,'patch',fresh.revision,payload);}
+     catch(retry){
+       if(retry instanceof CampaignSessionError&&retry.code==='STALE_EDITOR')throw new Error('La scena è cambiata ancora. La bozza è conservata: premi nuovamente Salva scheda.');
+       throw retry;
+     }
+   }
    if(!alive.current)return;if(draft.kind==='location')setLoc(result.id);if(draft.kind==='map')setMap(result.id);clear();
  });
  const remove=(kind:Kind,row:Row)=>{if(!snapshot||readOnly||!mayLeave()||!window.confirm('Eliminare '+names[kind]+' '+label(row)+'? Le risorse referenziate sono protette.'))return;void run(async()=>{await mutate(kind,id(row),'delete',snapshot.revision);clear();if(kind==='location'&&loc===id(row)){setLoc(null);setMap(null);}if(kind==='map'&&map===id(row))setMap(null);});};

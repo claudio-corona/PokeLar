@@ -143,6 +143,12 @@ def run(tmp,stack):
         foreign=master.put('/api/admin/pokemon/91',data={'trainerId':2})
         assert foreign.status in (403,404,409),foreign.text()
         assert sql("SELECT trainer_id FROM trainer_pokemon WHERE id=91")=='3'
+        editor='/api/admin/location-editor'
+        def archive_mutate(kind,fields,target=None):
+            rev=checked(master.get(editor))['revision']
+            return checked(master.post(editor,data={'kind':kind,'id':target,'operation':'patch' if target else 'create','expectedRevision':rev,'fields':fields}))
+        lab=archive_mutate('location',{'name':'Lab-02 fixture','parentId':1,'isPublished':True,'isSecret':False})['id']
+        link=archive_mutate('link',{'name':'Al Lab02 fixture','linkType':'Porta','from':{'locationId':1},'to':{'locationId':lab},'accessState':'blocked','bidirectional':True,'requiresMasterApproval':True,'defaultVisible':True,'requirementsNote':'ACCESS LV 2'})['id']
         master.dispose();player.dispose()
         print('PASS Master avatar upload, campaign ACL, MC02 unchanged skills transfer and real edit rejection',flush=True)
         browser=pw.chromium.launch(args=['--no-sandbox','--disable-background-networking'])
@@ -217,6 +223,27 @@ def run(tmp,stack):
                         if section=='Allenatori':
                             expect(dialog.get_by_text('Allenatore A',exact=False).first).to_be_visible()
                             expect(dialog.get_by_text('Allenatore B',exact=False)).to_have_count(0)
+                        if section=='Archivio Luoghi' and width==1280:
+                            archive=dialog.get_by_role('region',name='Archivio Luoghi Master')
+                            archive.get_by_role('button',name='Luogo A',exact=True).click()
+                            link_row=archive.locator('div.flex').filter(has=page.get_by_text('Al Lab02 fixture',exact=True)).filter(has=page.get_by_role('button',name='Modifica',exact=True)).last
+                            link_row.get_by_role('button',name='Modifica',exact=True).click()
+                            archive.get_by_label('Stato',exact=True).select_option('available')
+                            # Simulate a live-scene revision increment with no link change.
+                            sql("UPDATE location_runtime SET revision=revision+1 WHERE campaign_id='master'")
+                            archive.get_by_role('button',name='Salva scheda').click()
+                            expect(archive.get_by_role('button',name='Salva scheda')).to_have_count(0,timeout=15000)
+                            assert sql(f"SELECT access_state FROM location_links WHERE id={link}")=='available'
+                            assert sql(f"SELECT requirements_note FROM location_links WHERE id={link}")=='ACCESS LV 2'
+                            # A concurrent edit of the actual link must not be overwritten.
+                            link_row.get_by_role('button',name='Modifica',exact=True).click()
+                            archive.get_by_label('Stato',exact=True).select_option('blocked')
+                            sql(f"UPDATE location_links SET requirements_note='Modifica concorrente' WHERE id={link}; UPDATE location_runtime SET revision=revision+1 WHERE campaign_id='master'")
+                            archive.get_by_role('button',name='Salva scheda').click()
+                            expect(archive.get_by_role('alert')).to_contain_text('La scheda è stata conservata')
+                            assert sql(f"SELECT access_state,requirements_note FROM location_links WHERE id={link}")=='available\\tModifica concorrente'.replace('\\t','\t')
+                            archive.get_by_role('button',name='Annulla scheda').click()
+                            print('PASS archive link stale live revision recovery and concurrent edit protection',flush=True)
                         page.screenshot(path=str(OUT/f'master-{section.lower().replace(" ","-")}-{width}.png'),full_page=True)
                     deny_scope=B
                 denied=ctx.request.get(origin+'/api/admin/trainers',headers={'Authorization':'Bearer '+payload[role]['sessionToken'],'X-Pokelar-Campaign':deny_scope,'X-Pokelar-Context-Revision':'0:0:0'})
