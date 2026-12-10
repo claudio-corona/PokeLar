@@ -992,7 +992,7 @@ export function PokelarChassis({
                 </nav>}
                 {visibleScreen === 'home' && (
                   <div className="space-y-2.5">
-                    {synergyTrainer && <button type="button" onClick={() => openSynergy()}
+                    {synergyTrainer && playerPairs.length > 0 && <button type="button" onClick={() => openSynergy()}
                       className="flex w-full items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-950/30 p-2.5 text-left text-[#f59e0b] hover:bg-amber-950/60">
                       <Sparkles className="size-4 shrink-0" />
                       <span className="text-xs font-semibold">Sinergie moduli</span>
