@@ -1,3 +1,4 @@
+import {PokemonTrainingWorkspace} from './PokemonTrainingWorkspace';
 import {useEffect,useRef,useState} from 'react';
 import {CampaignSessionError,type BoundCampaignClient,type Membership} from '../services/campaignSession';
 import {masterField} from './MasterRecordFields';
@@ -60,10 +61,10 @@ export function TrainingWorkspace({client,membership,onChanged}:{client:BoundCam
  const open=!disabled&&!!data?.budget?.available&&data.day!==null&&!!budget&&!!windowState;
  const context=()=>({day:data!.day,windowRevision:windowState!.revision,budgetRevision:budget!.revision});
  const key=()=>crypto.randomUUID();
+ if(data?.ready===false)return <PokemonTrainingWorkspace client={client} membership={membership} onChanged={onChanged}/>;
  return <section aria-label="Allenamento Pokémon" className={silphPanel+' p-3 space-y-3 min-w-0'}>
  <div className="flex flex-wrap justify-between gap-2"><h5 className="font-mono text-cyan-200">Allenamento Pokémon</h5><button className={silphSecondary} disabled={busy} onClick={()=>void run()}>Aggiorna allenamento</button></div>
  {error&&<p role="alert" className="text-sm text-amber-300">{error}</p>}
- {data?.ready===false&&<p>Allenamento non ancora inizializzato per questa campagna.</p>}
  {data?.ready&&<>
  {!master&&<div className="space-y-2"><p className="text-sm">Richiesta gratuita · 2 UT per Pokémon all'avvio.</p>
  {data.pokemon.map(p=><label key={p.id} className="flex gap-2 text-sm"><input type="checkbox" checked={selected.includes(p.id)} disabled={!open} onChange={e=>setSelected(old=>e.target.checked?[...old,p.id]:old.filter(id=>id!==p.id))}/>{p.name}</label>)}

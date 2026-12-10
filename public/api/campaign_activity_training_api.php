@@ -9,8 +9,11 @@ function pokelar_as_training_route(string $method,string $route):?string{
     return null;
 }
 function pokelar_as_training_catalog(PDO $pdo,array $ctx):array{
-    $master=$ctx['role']==='master';$scope=pokelar_as_scope($pdo,$ctx);$root=pokelar_as_root($pdo,$scope);
-    try{pokelar_as_training_ready($pdo,$scope);}catch(DomainException $e){if($e->getCode()===503)return ['ok'=>true,'ready'=>false];throw $e;}
+    $master=$ctx['role']==='master';
+    try{
+        $scope=pokelar_as_scope($pdo,$ctx);$root=pokelar_as_root($pdo,$scope);
+        pokelar_as_training_ready($pdo,$scope);
+    }catch(DomainException $e){if($e->getCode()===503)return ['ok'=>true,'ready'=>false];throw $e;}
     $tid=$master?null:pokelar_as_trainer($pdo,$ctx,$scope);
     $day=pokelar_as_day_from_hour($root['campaign_hour']);
     $out=['ok'=>true,'ready'=>true,'day'=>$day,'writable'=>$root['status']==='active','entries'=>[],'pokemon'=>[],
