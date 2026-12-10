@@ -1,3 +1,4 @@
+import {DeviceHeaderButton} from '../DeviceHeader';
 import { InventoryItemDetails, InventoryItemSummary, UseInventoryItem } from '../ItemEffects';
 import { HeldInventory, isPokemonEquipment } from '../HeldInventory';
 import { SilphTransferChoice, SilphTransferDialog } from '../SilphTransferDialog';
@@ -506,7 +507,7 @@ export function BorsaTouchScreen({
             <input type="checkbox" checked={showModulesInAll} onChange={(event) => setShowModulesInAll(event.target.checked)} />
             Moduli in Tutti
           </label>
-          <button
+          <DeviceHeaderButton kind="refresh"
             onClick={handleManualRefresh}
             disabled={isRefreshing}
             title="Ricarica inventario"
@@ -514,9 +515,9 @@ export function BorsaTouchScreen({
           >
             <RefreshCw className={`w-3 h-3 ${isRefreshing ? 'animate-spin' : ''}`} />
             <span className="hidden sm:inline">Aggiorna</span>
-          </button>
+          </DeviceHeaderButton>
 
-          <button
+          <DeviceHeaderButton kind="back"
             onClick={() => {
               pokelarAudio.playClick();
               onBack();
@@ -525,7 +526,7 @@ export function BorsaTouchScreen({
           >
             <ArrowLeft className="w-3 h-3" />
             <span>Indietro</span>
-          </button>
+          </DeviceHeaderButton>
         </div>
       </div>
 

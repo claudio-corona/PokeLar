@@ -1,3 +1,4 @@
+import {DeviceHeaderButton} from '../DeviceHeader';
 import type {BoundCampaignClient} from '../../services/campaignSession';
 import {MapHistoryWorkspace} from '../locations/react/MapHistoryWorkspace';
 import { useState, useEffect, useRef } from 'react';
@@ -155,8 +156,8 @@ export function MapRadarTouchScreen({
         </div>
 
         <div className="flex items-center gap-1.5">
-          {activeTab === 'map' && connected && (
-            <button
+          {activeTab === 'map' && connected && !campaignClient && (
+            <DeviceHeaderButton kind="refresh"
               onClick={() => {
                 pokelarAudio.playClick();
                 loadMapImages();
@@ -167,10 +168,10 @@ export function MapRadarTouchScreen({
             >
               <RefreshCw className={`w-3 h-3 ${isLoadingMaps ? 'animate-spin text-cyan-400' : ''}`} />
               <span className="hidden sm:inline">Aggiorna Mappa</span>
-            </button>
+            </DeviceHeaderButton>
           )}
 
-          <button
+          <DeviceHeaderButton kind="back"
             onClick={() => {
               pokelarAudio.playClick();
               onBack();
@@ -179,7 +180,7 @@ export function MapRadarTouchScreen({
           >
             <ArrowLeft className="w-3 h-3" />
             <span>Indietro</span>
-          </button>
+          </DeviceHeaderButton>
         </div>
       </div>
 

@@ -1,3 +1,4 @@
+import {DeviceHeaderButton} from '../DeviceHeader';
 import type {BoundCampaignClient} from '../../services/campaignSession';
 import {PlayerLocationWorkspace} from '../locations/react/PlayerLocationWorkspace';
 import { useState } from 'react';
@@ -44,7 +45,7 @@ export function ScanTraceTouchScreen({
           </div>
         </div>
 
-        <button
+        <DeviceHeaderButton kind="back"
           onClick={() => {
             pokelarAudio.playClick();
             onBack();
@@ -53,7 +54,7 @@ export function ScanTraceTouchScreen({
         >
           <ArrowLeft className="w-3 h-3" />
           <span>Indietro</span>
-        </button>
+        </DeviceHeaderButton>
       </div>
 
       <div className="flex items-center gap-2 p-1 bg-slate-900 rounded-lg border border-slate-800 text-xs">

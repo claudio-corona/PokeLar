@@ -1,3 +1,4 @@
+import {DeviceHeaderButton} from '../DeviceHeader';
 import { MoveLegend } from '../MoveLegend';
 import { TypeMatchupSummary } from '../TypeMatchupSummary';
 import { PokemonAbilityList } from '../AbilityDetails';
@@ -406,7 +407,7 @@ export function DexTouchScreen({
         </div>
 
         <div className="flex items-center gap-2">
-          <button
+          <DeviceHeaderButton kind="refresh"
             onClick={() => {
               pokelarAudio.playClick();
               loadMasterDexTarget(false);
@@ -417,9 +418,9 @@ export function DexTouchScreen({
           >
             <RefreshCw className={`w-3 h-3 ${isRefreshing ? 'animate-spin' : ''}`} />
             <span className="hidden sm:inline">Aggiorna</span>
-          </button>
+          </DeviceHeaderButton>
 
-          <button
+          <DeviceHeaderButton kind="back"
             onClick={() => {
               pokelarAudio.playClick();
               onBack();
@@ -428,7 +429,7 @@ export function DexTouchScreen({
           >
             <ArrowLeft className="w-3 h-3" />
             <span>Indietro</span>
-          </button>
+          </DeviceHeaderButton>
         </div>
       </div>
 

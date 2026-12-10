@@ -1,3 +1,4 @@
+import {DeviceHeaderButton} from '../DeviceHeader';
 import {ProtectedImage} from '../ProtectedImage';
 import { TrainerCampaignConditions } from '../CampaignTime';
 import { ProgressionPanel } from '../ProgressionPanel';
@@ -262,7 +263,7 @@ export function StatusTouchScreen({
           </button>
 
           {onRefresh && (
-            <button
+            <DeviceHeaderButton kind="refresh"
               onClick={async () => {
                 pokelarAudio.playClick();
                 setIsSyncing(true);
@@ -284,10 +285,10 @@ export function StatusTouchScreen({
             >
               <RotateCw className={`w-3 h-3 ${isSyncing ? 'animate-spin' : ''}`} />
               <span className="hidden sm:inline">Aggiorna</span>
-            </button>
+            </DeviceHeaderButton>
           )}
 
-          <button
+          <DeviceHeaderButton kind="back"
             onClick={() => {
               pokelarAudio.playClick();
               onBack();
@@ -296,7 +297,7 @@ export function StatusTouchScreen({
           >
             <ArrowLeft className="w-3 h-3" />
             <span>Indietro</span>
-          </button>
+          </DeviceHeaderButton>
         </div>
       </div>
 
