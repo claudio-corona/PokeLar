@@ -76,22 +76,17 @@ MariaDB conferma ogni DDL separatamente. Se lo script si ferma dopo la prima mod
 
 ## Prova completa del database CAM su una copia
 
-Chiudi gli incontri e le scene attive prima di creare il backup. Ripristina il database in un’istanza MariaDB isolata, avviata senza rete, e conserva insieme al dump anche configurazione e media. Usa un file PHP privato per la connessione alla copia con `DB_HOST` uguale a `localhost`, `DB_NAME`, `DB_USER`, `DB_PASS`, `DB_SOCKET` e `CAM_MIGRATION_MANIFEST` con il percorso privato del manifesto.
+Chiudi gli incontri e le scene attive prima di creare il backup. Ripristina il database in un’istanza MariaDB isolata, avviata senza rete, e conserva insieme al dump anche configurazione e media. Usa un file PHP privato per la connessione alla copia con `DB_HOST` uguale a `localhost`, `DB_NAME`, `DB_USER`, `DB_PASS`, `DB_SOCKET`.
 
-Genera il manifesto in sola lettura. Usa il DB della copia e conserva il file fuori dalla webroot.
-
-```bash
-umask 077
-bash scripts/upgrade_db_3_0.sh --manifest-template /percorso/privato/copia.php NOME_COPIA > /percorso/privato/cam-manifest.json
-```
-
-Il manifesto contiene ID, impronte e i campi `scope` da verificare. Classifica gli strumenti tra `official` e `campaign`, e i media e registri tra `global` e `campaign`, in base alla proprietà e alla visibilità effettive. Assegna `global` soltanto ai record realmente condivisi. Imposta `CAM_MIGRATION_MANIFEST` al file verificato. Esegui le migrazioni con un unico comando.
+Non è più necessario classificare le enciclopedie o creare un manifesto.
+Tutti i modelli degli strumenti sono universali, incluso il flag is_custom originale.
+I dati operativi legacy appartengono alla sola campagna Monte Argento.
 
 ```bash
 bash scripts/upgrade_db_3_0.sh --apply-to-copy /percorso/privato/copia.php NOME_COPIA
 ```
 
-Lo script applica le migrazioni additive, CAM, Luoghi, Entità, Distribuzione e Attività. Verifica prima e dopo i contenuti originali di enciclopedie, PG, PNG, Pokémon, inventario e Archive, oltre ai riferimenti CAM. La prova conserva percorsi e file associati. Usa la copia dei media per verificare i download. Il manifesto protegge dalla classificazione di righe cambiate e lo script rifiuta una copia già convertita. Dopo un errore durante il DDL riparti dal backup originale.
+Lo script applica le migrazioni additive, CAM, Luoghi, Entità, Distribuzione e Attività. Verifica prima e dopo i contenuti originali di enciclopedie, PG, PNG, Pokémon, inventario e Archive, oltre ai riferimenti CAM. La prova conserva percorsi e file associati. Usa la copia dei media per verificare i download. Lo script rifiuta una copia già convertita. Dopo un errore durante il DDL riparti dal backup originale.
 
 ### Diagnostica su staging Cloudways (anche dopo un errore)
 

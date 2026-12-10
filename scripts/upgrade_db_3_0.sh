@@ -7,8 +7,7 @@ Uso su copia isolata di MariaDB:
   upgrade_db_3_0.sh --manifest-template CONFIG_PHP NOME_DATABASE
   upgrade_db_3_0.sh --apply-to-copy CONFIG_PHP NOME_DATABASE
 
-CONFIG_PHP contiene i parametri DB della copia e CAM_MIGRATION_MANIFEST, il
-percorso del manifesto privato verificato. Collegamento tramite socket locale
+CONFIG_PHP contiene i parametri DB della copia. Nessun manifesto necessario. Collegamento tramite socket locale
 (DB_HOST=localhost, eventuale DB_SOCKET) con MariaDB avviato senza rete.
 
 Hosting condiviso: --staging-manifest CONFIG_PHP NOME_DATABASE
@@ -16,7 +15,8 @@ Hosting condiviso: --staging-manifest CONFIG_PHP NOME_DATABASE
                     --diagnose-staging CONFIG_PHP NOME_DATABASE (sola lettura)
 Richiede CAM_STAGING_DATABASE, CAM_PRODUCTION_DATABASE distinti, account DB
 limitato allo staging e, per applicare, CAM_STAGING_MAINTENANCE_CONFIRMED=true.
-Il manifesto deve essere classificato e verificato; nessun deploy o cutover.
+Tutti i cataloghi sono universali; nessun deploy o cutover.
+Le opzioni *-manifest sono alias di diagnostica in sola lettura.
 HELP
     if [[ ${1:-} == --help ]]; then exit 0; fi
     exit 2

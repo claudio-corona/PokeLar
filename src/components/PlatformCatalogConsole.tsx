@@ -36,7 +36,7 @@ export default function PlatformCatalogConsole({client}:{client:CampaignSessionC
     </div>
     {status&&<div className="space-y-1">
       <p className="text-xs">Modalità: collaudo privato. Campagne: {status.counts.campaign_config} · Account: {status.counts.app_users} · Membership: {status.counts.campaign_memberships}</p>
-      <p className="text-xs">Record in quarantena: {Object.values(status.quarantine).reduce((a,b)=>a+b,0)}. Produzione ed eliminazione definitiva non abilitate.</p>
+      <p className="text-xs">Catalogo strumenti condiviso tra tutte le campagne. Produzione ed eliminazione definitiva non abilitate.</p>
       <ul className="max-h-44 overflow-auto text-xs">{status.audit.map((a,i)=><li className="break-words" key={i}>{a.created_at} · {a.action} · {a.entity_type}</li>)}</ul>
     </div>}
     {open&&<>

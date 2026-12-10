@@ -227,57 +227,16 @@ try {
         throw new LogicException('Una verifica o migrazione è già in corso.');
     }
 
-    $stage = 'classificazione';
-    $template = [];
-    foreach (pokelar_cam_mixed_tables() as $table) {
-        $query = $pdo->query('SELECT * FROM '.pokelar_cam_ident($table).' ORDER BY id');
-        foreach ($query as $row) {
-            $template[$table][$row['id']] = ['scope'=>null, 'fingerprint'=>pokelar_cam_legacy_fingerprint($row)];
-        }
-        $template[$table] ??= [];
-    }
+    // The source is a single campaign; catalog models remain universal.
+    // Former manifest modes now return only a read-only integrity report.
     if (!$apply) {
-        echo json_encode(array_map(static fn(array $entries):object => (object)$entries,$template), JSON_THROW_ON_ERROR|JSON_PRETTY_PRINT)."\n";
+        echo json_encode(camStagingDiagnostics($pdo), JSON_THROW_ON_ERROR|JSON_PRETTY_PRINT)."\n";
         exit(0);
     }
-    $manifestPath = $cfg['CAM_MIGRATION_MANIFEST'] ?? '';
-    if (!is_string($manifestPath) || !is_file($manifestPath) || !is_readable($manifestPath)) {
-        throw new LogicException('Indica il manifesto privato verificato in CAM_MIGRATION_MANIFEST.');
-    }
-    $manifest = json_decode(file_get_contents($manifestPath), true, 512, JSON_THROW_ON_ERROR);
-    if (!is_array($manifest) || array_diff_key($manifest, $template)) {
-        throw new LogicException('Manifesto non valido.');
-    }
-    foreach ($template as $table=>$rows) {
-        $entries = $manifest[$table] ?? [];
-        if (!is_array($entries) || array_diff_key($rows, $entries) || array_diff_key($entries, $rows)) {
-            throw new LogicException("Il manifesto deve coprire tutte le righe di $table.");
-        }
-        foreach ($rows as $id=>$row) {
-            $entry = $entries[$id];
-            if (!is_array($entry) || !in_array($entry['scope'] ?? null, ['campaign', $table==='items'?'official':'global'], true)
-                || ($entry['fingerprint'] ?? null)!==$row['fingerprint']) {
-                throw new LogicException("Classificazione assente, non valida o obsoleta in $table.");
-            }
-        }
-    }
-
-    // The classification may explicitly normalize a legacy false-custom flag.
-    // Never mark an unreviewed item global, and never convert a custom flag to official.
-    $expectedItemFlags = [];
-    $normalizedItems = 0;
-    foreach ($pdo->query('SELECT id,is_custom FROM items') as $item) {
-        $entry = $manifest['items'][$item['id']];
-        $isCampaign = $entry['scope'] === 'campaign';
-        $original = (int)$item['is_custom'];
-        if (!in_array($original, [0,1], true)
-            || (!$isCampaign && $original !== 0)
-            || ($isCampaign && $original !== 1 && ($entry['normalizeCustomFlag'] ?? false) !== true)) {
-            throw new LogicException('La classificazione modificherebbe il flag originale di uno strumento senza riconciliazione esplicita.');
-        }
-        $expectedItemFlags[(string)$item['id']] = $isCampaign ? 1 : 0;
-        if ($original !== $expectedItemFlags[(string)$item['id']]) {
-            $normalizedItems++;
+    foreach (['items','operation_logs','media_assets'] as $table) {
+        if (pokelar_cam_schema_col($pdo,$table,'scope_kind') || pokelar_cam_schema_col($pdo,$table,'scope_namespace')
+            || ($table==='items' && pokelar_cam_schema_col($pdo,$table,'campaign_id'))) {
+            throw new LogicException('Schema CAM precedente presente: riparti dal backup legacy integro.');
         }
     }
     $stage = 'preflight integrita legacy';
@@ -287,11 +246,6 @@ try {
     }
     $stage = 'impronte iniziali';
     $columns = legacyContentColumns($pdo);
-    if ($normalizedItems > 0) {
-        // Only the reviewed is_custom metadata can change; all other columns
-        // and every final item flag are checked separately.
-        $columns['items'] = array_values(array_diff($columns['items'], ['is_custom']));
-    }
     $before = legacyContentDigest($pdo,$columns);
     $stage = 'schema additivo';
     foreach (['2026_12_08_master_private_workspace.sql','2026_12_09_pokemon_ball_column.sql'] as $file) {
@@ -310,11 +264,11 @@ try {
     $pdo->exec(explode(';', $definition, 2)[0]);
     pokelar_cam_schema_install($pdo);
     $stage = 'backfill CAM';
-    $plan = pokelar_cam_backfill_legacy($pdo,$manifest,true);
-    if ($plan['quarantined'] || array_filter($plan['reference_review'])) {
+    $plan = pokelar_cam_backfill_legacy($pdo,true);
+    if (array_filter($plan['reference_review'])) {
         throw new LogicException('Il preflight CAM ha trovato record o riferimenti da riconciliare.');
     }
-    pokelar_cam_backfill_legacy($pdo,$manifest,false);
+    pokelar_cam_backfill_legacy($pdo,false);
     $stage = 'vincoli CAM';
     pokelar_cam_finalize_schema($pdo,true);
     $stage = 'Luoghi, Entità e Attività';
@@ -328,19 +282,10 @@ try {
         $install($pdo,true);
     }
     $stage = 'verifica contenuti';
-    $actualItemFlags = [];
-    foreach ($pdo->query('SELECT id,is_custom FROM items') as $item) {
-        $actualItemFlags[(string)$item['id']] = (int)$item['is_custom'];
-    }
-    ksort($expectedItemFlags);
-    ksort($actualItemFlags);
-    if ($expectedItemFlags !== $actualItemFlags) {
-        throw new LogicException('Flag degli strumenti diversi dalla classificazione approvata.');
-    }
     if (legacyContentDigest($pdo,$columns)!==$before || array_filter(pokelar_cam_scope_review($pdo))) {
         throw new LogicException('Le impronte dei contenuti o i riferimenti CAM non coincidono.');
     }
-    echo "Flag strumenti riconciliati esplicitamente: $normalizedItems.\n";
+
     echo "Migrazione della copia completata. Enciclopedie, PG, PNG, Pokémon, inventario e Archive verificati.\n";
 } catch (Throwable $failure) {
     // Do not expose SQL statements, values, stack arguments or credentials.
