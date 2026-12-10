@@ -1,3 +1,4 @@
+import {PlayerLocationWorkspace} from './components/locations/react/PlayerLocationWorkspace';
 import { usePlayerBattle } from './components/battle/battleModel';
 /**
  * @license
@@ -403,7 +404,7 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
       {/* Main View Area */}
       <main
         className={
-          tactical ? 'min-w-0 flex-1 w-full bg-slate-950 px-3 py-3 sm:px-5' : isFramelessMobile
+          tactical || activeTab === 'locations' ? 'min-w-0 flex-1 w-full bg-slate-950 px-3 py-3 sm:px-5 pb-24 md:pb-5' : isFramelessMobile
             ? activeTab === 'interface'
               ? 'flex-1 w-full flex flex-col bg-slate-950 pb-20'
               : 'flex-1 w-full max-w-2xl mx-auto px-3.5 py-4 pb-24 bg-slate-950'
@@ -414,7 +415,6 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
         {!tactical && isFramelessMobile &&
           (activeTab === 'modules' ||
             activeTab === 'synergies' ||
-            activeTab === 'items' ||
             activeTab === 'datasheet') && (
             <div className="mb-3">
               <button
@@ -543,20 +543,10 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
           <SynergiesView onGoToSlots={() => setActiveTab(synergyCatalogReturn)} />
         )}
 
-        {/* VIEW 5: Items Catalog (Enciclopedia Strumenti & Magazzino Silph) */}
-        {!tactical && activeTab === 'items' && (
-          <SilphDatasheetModal
-            key="items-catalog"
-            viewMode="items_catalog"
-            initialTab="items"
-            onClose={() => setActiveTab(isFramelessMobile ? 'more' : 'interface')}
-            itemCatalog={itemCatalog}
-
-            masterEncyclopedias={masterEncyclopedias}
-            onRefreshMasterEncyclopedias={() => handleRefreshMasterEncyclopedias(true)}
-            borsaItems={borsaItems}
-            onBorsaItemsChange={handleBorsaItemsChange}
-          />
+        {!tactical && activeTab === 'locations' && (
+          campaignClient
+            ? <PlayerLocationWorkspace client={campaignClient}/>
+            : <p className="text-sm text-slate-300">Accedi per aprire Luoghi.</p>
         )}
 
         {/* VIEW 6: Technical Datasheet (Hardware, Mosse & Abilità) */}

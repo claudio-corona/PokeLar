@@ -1780,19 +1780,19 @@ function pokelar_handle_battle(PDO $pdo, array $cfg, string $method, string $rou
         $query->execute([$trainer]);
         $battle = $query->fetch();
         if ($battle && (string) ($battle['id'].'-'.$battle['revision']) === ($_GET['version'] ?? '')) {
-            pokelar_json(200, ['unchanged'=>true]);
+            pokelar_json(200, ['ok'=>true,'unchanged'=>true]);
         }
-        pokelar_json(200, ['battle'=>$battle ? pokelar_battle_projection($pdo,$battle,false,$trainer) : null]);
+        pokelar_json(200, ['ok'=>true,'battle'=>$battle ? pokelar_battle_projection($pdo,$battle,false,$trainer) : null]);
     }
     if ($method === 'GET' && $target === '' && $master) {
-        pokelar_json(200, ['battles'=>$pdo->query('SELECT id,name,status FROM battle_encounters ORDER BY id DESC')->fetchAll()]);
+        pokelar_json(200, ['ok'=>true,'battles'=>$pdo->query('SELECT id,name,status FROM battle_encounters ORDER BY id DESC')->fetchAll()]);
     }
     $id = (int) $target;
     if ($method === 'GET' && $id && $master) {
         $query = $pdo->prepare('SELECT * FROM battle_encounters WHERE id=?');
         $query->execute([$id]);
         $row = $query->fetch();
-        if ($row) pokelar_json(200, ['battle'=>pokelar_battle_projection($pdo,$row,true,$trainer)]);
+        if ($row) pokelar_json(200, ['ok'=>true,'battle'=>pokelar_battle_projection($pdo,$row,true,$trainer)]);
     }
     $deleting = $method === 'DELETE';
     if ($deleting ? (!$master || !$id) : ($method !== 'POST' || (!$master && !$id))) {
@@ -1822,7 +1822,7 @@ function pokelar_handle_battle(PDO $pdo, array $cfg, string $method, string $rou
             $pdo->prepare('INSERT INTO battle_encounters (name,state_json,campaign_id) VALUES (?,?,?)')->execute([$name,json_encode($state),$campaignId]);
             $id = (int) $pdo->lastInsertId();
             $pdo->commit();
-            pokelar_json(201, ['id'=>$id]);
+            pokelar_json(201, ['ok'=>true,'id'=>$id]);
         }
         // Serialize membership changes across encounters before locking any encounter.
         if (in_array($action,['start','add'],true)) {

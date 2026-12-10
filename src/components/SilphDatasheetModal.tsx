@@ -498,7 +498,7 @@ export function SilphDatasheetModal({
           </button>
         )}
 
-        {viewMode === 'items_catalog' && (
+        {(viewMode === 'items_catalog' || viewMode === 'datasheet') && (
           <>
             <button
               onClick={() => {

@@ -1,6 +1,5 @@
 import {ProtectedImage} from './ProtectedImage';
 import type {BoundCampaignClient,Membership} from '../services/campaignSession';
-import {PlayerLocationWorkspace} from './locations/react/PlayerLocationWorkspace';
 import {ActivitiesWorkspace} from './ActivitiesWorkspace';
 import { MegaSheetRequirements } from './MegaRequirements';
 import { MoveLegend } from './MoveLegend';
@@ -283,7 +282,7 @@ export function PokelarChassis({
 
   // Internal screen app selected
   const [screenApp, setScreenApp] = useState<
-    'home' | 'pokemon' | 'status' | 'com' | 'archive' | 'borsa' | 'map' | 'scan' | 'dex' | 'repair' | 'med' | 'camera' | 'spettrosonda' | 'rocket' | 'synergies' | 'locations' | 'activities'
+    'home' | 'pokemon' | 'status' | 'com' | 'archive' | 'borsa' | 'map' | 'scan' | 'dex' | 'repair' | 'med' | 'camera' | 'spettrosonda' | 'rocket' | 'synergies' | 'activities'
   >('home');
   const [battleModule, setBattleModule] = useState<{screen: typeof screenApp; target?: string}>();
   const visibleScreen = !battle ? screenApp : battle.status === 'active' && battleModule?.screen === screenApp ? screenApp : undefined;
@@ -1354,9 +1353,7 @@ export function PokelarChassis({
                     </button>
 
                     {campaignClient&&membership?.role==='trainer'&&!battle&&<>
-                      <button type="button" onClick={()=>{pokelarAudio.playClick();setScreenApp('locations');}} className="w-full flex items-center justify-between p-2.5 bg-slate-900/90 hover:border-cyan-500/50 rounded-xl border border-slate-800 text-left">
-                        <span className="text-xs font-semibold text-slate-100">LUOGHI · ACCESS</span><ChevronRight className="w-4 h-4 text-slate-500"/>
-                      </button>
+
                       <button type="button" onClick={()=>{pokelarAudio.playClick();setScreenApp('activities');}} className="w-full flex items-center justify-between p-2.5 bg-slate-900/90 hover:border-cyan-500/50 rounded-xl border border-slate-800 text-left">
                         <span className="text-xs font-semibold text-slate-100">Attività Secondarie</span><ChevronRight className="w-4 h-4 text-slate-500"/>
                       </button>
@@ -2515,8 +2512,6 @@ export function PokelarChassis({
                   </div>
                 )}
 
-                {visibleScreen==='locations'&&campaignClient&&membership?.role==='trainer'&&
-                  <div className="space-y-2"><button type="button" className="silph-tasto-menu" onClick={()=>setScreenApp('home')}>Indietro</button><PlayerLocationWorkspace client={campaignClient}/></div>}
                 {visibleScreen==='activities'&&campaignClient&&membership?.role==='trainer'&&
                   <div className="space-y-2"><button type="button" className="silph-tasto-menu" onClick={()=>setScreenApp('home')}>Indietro</button><ActivitiesWorkspace client={campaignClient} membership={membership}/></div>}
                 {/* Sub-view: Modulo COM (Sempre Presente) */}

@@ -8,7 +8,7 @@ import {
   ShieldCheck,
   Lock,
   LogOut,
-  Package,
+  MapPin,
   RefreshCw,
   UserCheck,
 } from 'lucide-react';
@@ -121,6 +121,21 @@ export function TopNav({
             <button
               onClick={() => {
                 pokelarAudio.playClick();
+                setActiveTab('locations');
+              }}
+              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
+                activeTab === 'locations'
+                  ? 'bg-slate-800 text-cyan-300 shadow-sm border border-cyan-500/40'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <MapPin className="w-3.5 h-3.5 text-cyan-400" />
+              Luoghi
+            </button>
+
+            <button
+              onClick={() => {
+                pokelarAudio.playClick();
                 setActiveTab('modules');
               }}
               className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
@@ -130,21 +145,6 @@ export function TopNav({
               }`}
             >
               Catalogo Moduli
-            </button>
-
-            <button
-              onClick={() => {
-                pokelarAudio.playClick();
-                setActiveTab('items');
-              }}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
-                activeTab === 'items'
-                  ? 'bg-slate-800 text-amber-300 shadow-sm border border-amber-500/40'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <Package className="w-3.5 h-3.5 text-amber-400" />
-              Catalogo Strumenti
             </button>
 
             <button
