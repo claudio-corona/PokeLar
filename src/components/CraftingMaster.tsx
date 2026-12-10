@@ -39,7 +39,7 @@ function ResourceForm({id,row,data,disabled,save}:{id:number;row?:Resource;data:
         <label className="block text-xs">Esclusioni (slug, separati da virgola)<input className={masterField} defaultValue={policies[a].excluded.join(', ')} disabled={disabled} onBlur={e=>update(a,p=>({...p,excluded:e.target.value.split(',').map(x=>x.trim()).filter(Boolean)}))}/></label>
       </>}
     </div>)}
-    <label className="flex gap-2 text-sm"><input type="checkbox" checked={enabled} disabled={disabled} onChange={e=>setEnabled(e.target.checked)}/>Risorse abilitate</label>
+    <label className="flex gap-2 text-sm"><input type="checkbox" checked={enabled} disabled={disabled} onChange={e=>setEnabled(e.target.checked)}/>Abilita questo luogo al Foraging</label>
     <label className="flex gap-2 text-sm"><input type="checkbox" checked={restock} disabled={disabled} onChange={e=>setRestock(e.target.checked)}/>Ripristina esplicitamente le risorse</label>
     <button className={silphAction} disabled={disabled} type="submit">Salva risorse</button>
   </form>;
@@ -77,7 +77,9 @@ export function CraftingMaster({client,readOnly}:{client:BoundCampaignClient;rea
         <label className="block text-xs">Entità<select aria-label="Entità" className={masterField} value={entity} disabled={busy} onChange={e=>setEntity(e.target.value)}><option value="">Seleziona entità</option>{data.entities.map(e=><option key={e.id} value={e.id}>{e.name} · {data.locations.find(l=>String(l.id)===String(e.location_id))?.name}</option>)}</select></label>
         {entity&&<StationForm key={entity+':'+(station?.revision??'new')} id={Number(entity)} row={station} data={data} disabled={disabled} save={save}/>}
       </details>
-      <details className="space-y-2"><summary className="cursor-pointer">Risorse dei luoghi</summary>
+      <details className="space-y-2"><summary className="cursor-pointer">Luoghi abilitati al Foraging</summary>
+        <p className="text-xs text-slate-400">Scegli un luogo esistente, configura le risorse e abilitalo. Tutti i PG potranno selezionarlo durante le attività secondarie, anche se non sono fisicamente lì. Il nome pubblico (o il nome del luogo se non impostato) sarà visibile nella scelta.</p>
+        <div className="flex flex-wrap gap-1">{data.locations.filter(l=>data.resources.some(r=>String(r.location_id)===String(l.id)&&Number(r.enabled))).map(l=><button type="button" className={silphSecondary} key={l.id} disabled={busy} onClick={()=>setLocation(String(l.id))}>{l.name} · Abilitato</button>)}</div>
         <label className="block text-xs">Luogo<select aria-label="Luogo" className={masterField} value={location} disabled={busy} onChange={e=>setLocation(e.target.value)}><option value="">Seleziona luogo</option>{data.locations.map(l=><option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
         {location&&<ResourceForm key={location+':'+(resource?.revision??'new')} id={Number(location)} row={resource} data={data} disabled={disabled} save={save}/>}
       </details>

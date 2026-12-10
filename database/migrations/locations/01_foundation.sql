@@ -73,6 +73,7 @@ CREATE TABLE IF NOT EXISTS location_links (
  to_x DECIMAL(9,8) NULL, to_y DECIMAL(9,8) NULL,
  is_bidirectional TINYINT(1) NOT NULL DEFAULT 1,
  access_state ENUM('available','blocked') NOT NULL DEFAULT 'blocked',
+ min_access_level TINYINT UNSIGNED NOT NULL DEFAULT 0 CHECK (min_access_level BETWEEN 0 AND 3),
  requirements_note TEXT NULL, default_visible TINYINT(1) NOT NULL DEFAULT 0,
  requires_master_approval TINYINT(1) NOT NULL DEFAULT 1,
  controller_poi_id BIGINT UNSIGNED NULL,

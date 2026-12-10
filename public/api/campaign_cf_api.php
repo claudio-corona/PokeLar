@@ -193,10 +193,26 @@ function pokelar_cf_resolve(PDO $pdo,array $ctx,string $kind,array $cmd,string $
 function pokelar_cf_player_catalog(PDO $pdo,array $ctx):array{
     [$scope,$tid]=pokelar_as_operation_actor($pdo,$ctx,false);
     $day=pokelar_as_read_day($pdo,$ctx);$scene=pokelar_cf_scene($pdo,$ctx);
-    $out=['ok'=>true,'ready'=>true,'day'=>$day,'current'=>$scene['current']?['locationId'=>$scene['current']['locationId'],'positionRevision'=>$scene['current']['positionRevision']]:null,'recipes'=>[],'stations'=>[],'portable'=>[],'resources'=>null,'modules'=>[],'items'=>[],'supportPokemon'=>[]];
-    if(!$out['current']||!empty($scene['suspended']))return $out;
+    $out=['ok'=>true,'ready'=>true,'day'=>$day,'current'=>$scene['current']?['locationId'=>$scene['current']['locationId'],'positionRevision'=>$scene['current']['positionRevision']]:null,'recipes'=>[],'stations'=>[],'portable'=>[],'resources'=>null,'foragingLocations'=>[],'suspended'=>!empty($scene['suspended']),'modules'=>[],'items'=>[],'supportPokemon'=>[]];
+    if($out['suspended'])return $out;
     $data=pokelar_cf_seed_catalog();
     foreach($data['CATALOGO_RIFERIMENTI.json']['items'] as $item)$out['items'][]=['slug'=>$item['slug'],'name'=>$item['name']];
+    // Master enabling a resource explicitly authorizes this limited activity
+    // projection, not discovery, movement, maps, or access to the actual room.
+    $q=$pdo->prepare("SELECT r.location_id,r.revision,r.remaining_ut,r.activities_json,l.name,l.public_name
+        FROM cf_location_resources r JOIN locations l ON l.campaign_id=r.campaign_id AND l.id=r.location_id
+        WHERE r.campaign_id=? AND r.enabled=1 ORDER BY COALESCE(NULLIF(l.public_name,''),l.name),l.id");
+    $q->execute([$scope]);
+    foreach($q->fetchAll(PDO::FETCH_ASSOC) as $r){
+        $activities=array_keys(json_decode($r['activities_json'],true,512,JSON_THROW_ON_ERROR));
+        if(!$activities)continue;
+        $entry=['locationId'=>(int)$r['location_id'],'name'=>$r['public_name']?:$r['name'],'revision'=>(string)$r['revision'],'remaining'=>$r['remaining_ut']===null?null:(int)$r['remaining_ut'],'activities'=>$activities];
+        $out['foragingLocations'][]=$entry;
+        if($entry['locationId']===($out['current']['locationId']??null))$out['resources']=$entry;
+    }
+    foreach(['MED','REPAIR','SCAN'] as $mod)if(pokelar_equipped_module_level($pdo,$tid,$mod,$scope))$out['modules'][]=$mod;
+    // Crafting stations and physically present Pokémon remain location-bound.
+    if(!$out['current'])return $out;
     $q=$pdo->prepare("SELECT p.id,p.name FROM trainer_pokemon p JOIN location_positions pos ON pos.campaign_id=p.campaign_id AND pos.pokemon_id=p.id WHERE p.campaign_id=? AND p.trainer_id=? AND p.is_reserve=0 AND p.hp_current>0 AND pos.location_id=? AND pos.pokemon_mode IN ('follow','stay') ORDER BY p.id");
     $q->execute([$scope,$tid,$out['current']['locationId']]);foreach($q->fetchAll(PDO::FETCH_ASSOC) as $p)$out['supportPokemon'][]=['id'=>(int)$p['id'],'name'=>$p['name']];
     foreach($data['RICETTE.json']['recipes'] as $r){
@@ -219,9 +235,7 @@ function pokelar_cf_player_catalog(PDO $pdo,array $ctx):array{
         $q->execute([$tid,$spec['portable_level_1_item']]);
         foreach($q->fetchAll(PDO::FETCH_ASSOC) as $r)if(pokelar_cam_item_access($pdo,$ctx,$r['model_id']))$out['portable'][]=['kind'=>'portable','id'=>(int)$r['id'],'name'=>$r['name'],'specialization'=>$spec['key'],'level'=>1,'capabilities'=>[]];
     }
-    $q=$pdo->prepare('SELECT * FROM cf_location_resources WHERE campaign_id=? AND location_id=? AND enabled=1');$q->execute([$scope,$out['current']['locationId']]);$r=$q->fetch(PDO::FETCH_ASSOC);
-    if($r)$out['resources']=['revision'=>(string)$r['revision'],'remaining'=>$r['remaining_ut']===null?null:(int)$r['remaining_ut'],'activities'=>array_keys(json_decode($r['activities_json'],true,512,JSON_THROW_ON_ERROR))];
-    foreach(['MED','REPAIR','SCAN'] as $mod)if(pokelar_equipped_module_level($pdo,$tid,$mod,$scope))$out['modules'][]=$mod;
+
     return $out;
 }
 function pokelar_cf_api(PDO $pdo,array $ctx,string $method,string $route,array $body=[]):array{

@@ -172,8 +172,10 @@ function pokelar_cf_resource_context(PDO $pdo,array $ctx,int $location,string $a
     if(!pokelar_cf_config_ready($pdo))throw new DomainException('CF non disponibile.',503);
     try{$scene=(new \Pokelar\Locations\Runtime($pdo,$ctx))->projection($tid)['dto'];}
     catch(\Pokelar\Locations\ApiProblem){throw new DomainException('Luogo non accessibile.',403);}
-    if(($scene['current']['locationId']??null)!==$location||($scene['current']['positionRevision']??null)!==$positionRevision||!empty($scene['suspended']))
-        throw new DomainException('Luogo non accessibile.',403);
+    // Secondary activity: the Master-enabled destination is an excursion,
+    // not the live token's position. Never move or reveal the live scene.
+    // Keep battle suspension and all window/budget/stock checks.
+    if(!empty($scene['suspended']))throw new DomainException('Attività sospesa durante il combattimento.',403);
     $q=$pdo->prepare('SELECT * FROM cf_location_resources WHERE campaign_id=? AND location_id=? FOR UPDATE');$q->execute([$scope,$location]);$r=$q->fetch(PDO::FETCH_ASSOC);
     if(!$r||!(bool)$r['enabled']||(string)$r['revision']!==$expected)throw new DomainException('Risorse non disponibili.',409);
     $policy=json_decode($r['activities_json'],true,512,JSON_THROW_ON_ERROR)[$activity]??null;

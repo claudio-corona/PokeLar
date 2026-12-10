@@ -52,6 +52,7 @@ function pokelar_locations_install(PDO $pdo,bool $offlineApproved=false):array{
         // the same connection? No: compare explicit metadata before readiness.
         if(!pokelar_cam_schema_table($pdo,$name)){$pdo->exec($statement);$applied[]=$name;}
     }
+    pokelar_cam_schema_add($pdo,'location_links','min_access_level','TINYINT UNSIGNED NOT NULL DEFAULT 0 CHECK (min_access_level BETWEEN 0 AND 3)','tinyint unsigned',false,null,$applied);
     pokelar_cam_schema_add($pdo,'location_loot','poi_id','BIGINT UNSIGNED NULL','bigint unsigned',true,null,$applied);
     pokelar_cam_schema_index($pdo,'location_loot','idx_r03_loot_poi',['location_id','poi_id'],false,$applied);
     pokelar_cam_schema_fk($pdo,'location_loot','fk_r03_loot_poi',['location_id','poi_id'],'location_pois',['location_id','id'],$applied);

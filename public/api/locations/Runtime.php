@@ -188,6 +188,11 @@ final class Runtime {
         return ['ok'=>true,'revision'=>(int)$r['revision'],'mode'=>$r['default_movement_mode'],'locations'=>$this->all('locations'),'maps'=>$this->all('location_maps'),'areas'=>$this->all('location_map_areas'),'pois'=>$this->all('location_pois'),'links'=>$this->all('location_links'),'positions'=>$this->all('location_positions'),'visibility'=>$this->all('location_visibility'),'trainers'=>$this->rows('SELECT id,name,trainer_type FROM trainers WHERE campaign_id=? AND is_archived=0 ORDER BY name,id',[$this->scope]),'requests'=>$this->rows("SELECT r.id,r.requester_trainer_id,r.subject_position_id,r.action_type,r.command,r.target_location_id,r.target_map_id,r.target_x,r.target_y,r.link_id,r.loot_id,r.status,ll.item_name AS loot_name,ll.quantity AS loot_quantity FROM location_action_requests r LEFT JOIN location_loot ll ON ll.id=r.loot_id AND ll.location_id=r.target_location_id WHERE r.campaign_id=? AND r.status='pending' ORDER BY r.id",[$this->scope]),'pokemon'=>$this->rows('SELECT p.id,p.name,p.trainer_id FROM trainer_pokemon p LEFT JOIN trainers t ON t.id=p.trainer_id AND t.campaign_id=p.campaign_id WHERE p.campaign_id=? AND p.is_reserve=0 AND (p.trainer_id IS NULL OR t.is_archived=0) ORDER BY p.name,p.id',[$this->scope])];
     }
     /** Current context only. Never return an original asset URL or private rows. */
+    private function linkAccessAllowed(array $link,int $viewer):bool{
+        $minimum=(int)($link['min_access_level']??0);
+        return $minimum===0||($minimum>=1&&$minimum<=3&&\pokelar_device_powered($this->pdo,$viewer,$this->scope)
+            &&(\pokelar_device_access_level($this->pdo,$viewer,$this->scope)??0)>=$minimum);
+    }
     public function projection(int $viewer):array{
         $this->pg($viewer);$own=$this->existing('trainer',$viewer);
         $runtime=$this->one('SELECT default_movement_mode FROM location_runtime WHERE campaign_id=?',[$this->scope]);
@@ -237,7 +242,7 @@ final class Runtime {
             $side=(int)$p['from_location_id']===(int)$l['id']?'from':'to';
             if($p[$side.'_map_id']!==null&&(int)$p[$side.'_map_id']!==$mapId)continue;
             $x=$p[$side.'_x']===null?null:(float)$p[$side.'_x'];$y=$p[$side.'_y']===null?null:(float)$p[$side.'_y'];if($x!==null&&!$allowedPoint(['x'=>$x,'y'=>$y]))continue;
-            $out['links'][]=['id'=>(int)$p['id'],'name'=>$p['name'],'accessState'=>\pokelar_entity_link_access($this->pdo,$this->scope,$p),'x'=>$x,'y'=>$y];
+            $out['links'][]=['id'=>(int)$p['id'],'name'=>$p['name'],'accessState'=>$this->linkAccessAllowed($p,$viewer)?\pokelar_entity_link_access($this->pdo,$this->scope,$p):'blocked','minAccessLevel'=>(int)($p['min_access_level']??0),'accessDenied'=>!$this->linkAccessAllowed($p,$viewer),'x'=>$x,'y'=>$y];
         }
         // Loot without POI retains legacy room-level visibility; associated loot
         // is visible only with its authorized POI, never via an item ID alone.
@@ -538,6 +543,7 @@ final class Runtime {
             if(!in_array($p['linkId'],array_column($scene['links'],'id'),true))throw new ApiProblem(403,'ACTION_DENIED');
             $link=$this->row('location_links',$p['linkId']);
             $side=(int)$link['from_location_id']===(int)$owner['location_id']?'from':'to';$other=$side==='from'?'to':'from';
+            if(!$this->linkAccessAllowed($link,$viewer))throw new ApiProblem(403,'ACCESS_LEVEL_REQUIRED');
             if(\pokelar_entity_link_access($this->pdo,$this->scope,$link)!=='available'||$side==='to'&&!$link['is_bidirectional'])throw new ApiProblem(409,'LINK_BLOCKED');
             if($link[$side.'_map_id']!==null&&(int)$link[$side.'_map_id']!==(int)$owner['map_id'])throw new ApiProblem(403,'ACTION_DENIED');
             $dest=$this->checkedPosition(['locationId'=>(int)$link[$other.'_location_id'],'mapId'=>$link[$other.'_map_id']===null?null:(int)$link[$other.'_map_id'],'x'=>$link[$other.'_x']===null?null:(float)$link[$other.'_x'],'y'=>$link[$other.'_y']===null?null:(float)$link[$other.'_y']]);

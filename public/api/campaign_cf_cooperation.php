@@ -9,7 +9,8 @@ function pokelar_cf_coop_ready(PDO $pdo):bool{
 function pokelar_cf_coop_presence(PDO $pdo,array $helper,array $cmd):void{
     $scene=pokelar_cf_scene($pdo,$helper);$current=$scene['current']??null;
     if(!$current||!empty($scene['suspended']))throw new DomainException('Aiutante non presente.',409);
-    if(isset($cmd['locationId'])&&$current['locationId']!==$cmd['locationId'])throw new DomainException('Aiutante non presente.',409);
+    // The existing cooperative activity engine still requires both trainers
+    // to be co-located; their chosen foraging destination is independent.
     if(($cmd['station']['kind']??null)==='entity'){
         pokelar_cf_station_context($pdo,$helper,$cmd['station']['id'],$cmd['station']['revision'],$cmd['station']['entityRevision'],$current['positionRevision']);
     }

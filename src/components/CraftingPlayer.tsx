@@ -11,7 +11,8 @@ type Ingredient={quantity:number;slug?:string;name?:string;group?:string;allowed
 type Station={kind:'entity'|'portable';id:number;name:string;specialization:string;level:number;capabilities:string[];revision?:string;entityRevision?:string};
 type Recipe={id:string;name:string;category:string;costUT:number;station:{specialization:string;min_level:number;extra_capabilities:string[]};ingredients:Ingredient[];module:string|null;mode:'digital'|'no_roll';masterReview:boolean;situational?:boolean};
 type Day={day:number|null;available:boolean;trainerId:number;window:{revision:string}|null;budget:{revision:string;remainingUT:number}|null};
-type Catalogue={ready:boolean;day:Day;current:{locationId:number;positionRevision:number}|null;recipes:Recipe[];stations:Station[];portable:Station[];resources:{revision:string;remaining:number|null;activities:string[]}|null;modules:string[];items:Ref[];supportPokemon?:{id:number;name:string}[]};
+type ForagingLocation={locationId:number;name:string;revision:string;remaining:number|null;activities:string[]};
+type Catalogue={ready:boolean;day:Day;current:{locationId:number;positionRevision:number}|null;recipes:Recipe[];stations:Station[];portable:Station[];resources:{revision:string;remaining:number|null;activities:string[]}|null;foragingLocations:ForagingLocation[];suspended?:boolean;modules:string[];items:Ref[];supportPokemon?:{id:number;name:string}[]};
 type Preview={kind:Kind;costUT:number;mode:string;token:string;pool:number|null;difficulty?:number;timeBonus?:number;targetMinimum?:number|null;breakdown:{attribute:string;attributeValue:number;skill:string;skillValue:number;moduleBonus:number;module:string|null};inputs?:Record<string,number>};
 type Receipt={id:string;kind:Kind;requestKey:string;status:'succeeded'|'failed';costUT:number;result:{roll:{mode:string;dice:number[]|null;successes:number|null};critical?:boolean;outputs:Record<string,number>;consumed?:Record<string,number>}};
 const activityNames:Record<string,string>={collection:'Raccolta',extraction:'Estrazione',recovery:'Recupero',recycling:'Riciclo ambientale'};
@@ -33,6 +34,7 @@ function savePending(key:string,value:string|null){
 }
 export function CraftingPlayer({client,membership,onChanged,requestedKind}:{client:BoundCampaignClient;membership:Membership;onChanged:()=>void;requestedKind?:Kind}){
   const [data,setData]=useState<Catalogue|null>(null),[kind,setKind]=useState<Kind>(requestedKind??'crafting'),[recipeId,setRecipeId]=useState(''),[stationId,setStationId]=useState(''),[groups,setGroups]=useState<Record<number,string[]>>({}),[module,setModule]=useState(''),[activity,setActivity]=useState(''),[ut,setUt]=useState(1),[target,setTarget]=useState('');
+  const [foragingLocation,setForagingLocation]=useState('');
   const [preview,setPreview]=useState<{value:Preview;kind:Kind;command:unknown}|null>(null),[receipt,setReceipt]=useState<Receipt|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   const storage='pokelar.cf.pending:'+membership.campaignId+':'+membership.trainerId;
   const [pending,setPending]=useState<string|null>(()=>readPending(storage)),[checkedMissing,setCheckedMissing]=useState(false);
@@ -59,9 +61,9 @@ export function CraftingPlayer({client,membership,onChanged,requestedKind}:{clie
   const stations=r?[...(data?.stations??[]),...(data?.portable??[])].filter(s=>s.specialization===r.station.specialization&&s.level>=r.station.min_level&&r.station.extra_capabilities.every(c=>s.capabilities.includes(c)||(r.id==='CUC-011'&&!!pokemon&&supportMode==='requirement'&&c==='cooling'))):[];
   const selected=stations.find(s=>stationKey(s)===stationId);
   const groupsValid=!!r&&r.ingredients.every((g,i)=>!g.group||((groups[i]?.length===g.quantity)&&groups[i].every(x=>g.allowed_items?.some(a=>a.slug===x))&&(!g.distinct_items||new Set(groups[i]).size===g.quantity)));
-  const day=data?.day,current=data?.current,resources=data?.resources;
-  const canPreview=!!(data?.ready&&day?.available&&day.day!==null&&day.window&&day.budget&&current&&!busy&&(!pending||checkedMissing)&&
-    (kind==='crafting'?r&&groupsValid&&(r.station.min_level===0||selected)&&r.costUT<=day.budget.remainingUT:resources&&activity&&ut>=1&&ut<=(activity==='collection'?3:4)&&(!target||ut>=2)&&ut<=day.budget.remainingUT&&(resources.remaining===null||ut<=resources.remaining)));
+  const day=data?.day,current=data?.current,resources=data?.foragingLocations?.find(x=>String(x.locationId)===foragingLocation);
+  const canPreview=!!(data?.ready&&day?.available&&day.day!==null&&day.window&&day.budget&&!data.suspended&&(kind==='foraging'||!!current)&&!busy&&(!pending||checkedMissing)&&
+    (kind==='crafting'?r&&groupsValid&&(r.station.min_level===0||selected)&&r.costUT<=day.budget.remainingUT:resources&&resources.activities.includes(activity)&&ut>=1&&ut<=(activity==='collection'?3:4)&&(!target||ut>=2)&&ut<=day.budget.remainingUT&&(resources.remaining===null||ut<=resources.remaining)));
   async function invite(){
     if(!preview||!helper)return;
     await client.scoped('/api/activities/cf/invite','POST',{kind:preview.kind,command:preview.command,token:preview.value.token,requestKey:crypto.randomUUID(),helperId:Number(helper)});
@@ -77,9 +79,9 @@ export function CraftingPlayer({client,membership,onChanged,requestedKind}:{clie
     await loadCooperation();
   }
   function command(){
-    if(!day||day.day===null||!day.window||!day.budget||!current)throw new Error('Contesto non disponibile.');
-    const common={day:day.day,windowRevision:day.window.revision,budgetRevision:day.budget.revision,positionRevision:current.positionRevision,module:module||null};
-    if(kind==='foraging')return {...common,mode:'digital',locationId:current.locationId,resourceRevision:resources!.revision,activity,ut,target:target||null};
+    if(!day||day.day===null||!day.window||!day.budget||data?.suspended||(kind==='crafting'&&!current))throw new Error('Contesto non disponibile.');
+    const common={day:day.day,windowRevision:day.window.revision,budgetRevision:day.budget.revision,positionRevision:current?.positionRevision??0,module:module||null};
+    if(kind==='foraging'){if(!resources||!resources.activities.includes(activity))throw new Error('Seleziona un luogo abilitato.');return {...common,mode:'digital',locationId:resources.locationId,resourceRevision:resources.revision,activity,ut,target:target||null};}
     const counts:Record<number,Record<string,number>>={};
     for(const [index,choices] of Object.entries(groups)){const row:Record<string,number>={};for(const slug of choices)row[slug]=(row[slug]??0)+1;counts[Number(index)]=row;}
     return {...common,recipeId:r!.id,groups:counts,mode:r!.mode,station:r!.station.min_level===0?null:selected?.kind==='entity'?{kind:'entity',id:selected.id,revision:selected.revision,entityRevision:selected.entityRevision}:{kind:'portable',id:selected!.id}};
@@ -127,8 +129,9 @@ export function CraftingPlayer({client,membership,onChanged,requestedKind}:{clie
     {!data&&busy&&<p role="status">Caricamento…</p>}
     {data?.ready===false&&<p>Crafting e Foraging non ancora inizializzati.</p>}
     {data?.ready&&<>
-      {!current&&<p>Posizione non disponibile o scena sospesa.</p>}
-      {current&&<>
+      {data.suspended&&<p>Attività sospese durante il combattimento.</p>}
+      {!data.suspended&&kind==='crafting'&&!current&&<p>Posizione non disponibile per il crafting.</p>}
+      {!data.suspended&&(current||kind==='foraging'||!requestedKind)&&<>
         {!requestedKind&&<div className="flex flex-wrap gap-2">{(['crafting','foraging'] as Kind[]).map(k=><button key={k} className={silphSecondary} aria-pressed={kind===k} disabled={busy} onClick={()=>{clear();setKind(k);setModule('');}}>{k==='crafting'?'Crafting e Cooking':'Foraging'}</button>)}</div>}
         {!day?.available&&<p className="text-sm text-amber-300">Finestra attività chiusa.</p>}
         {kind==='crafting'?<>
@@ -144,7 +147,9 @@ export function CraftingPlayer({client,membership,onChanged,requestedKind}:{clie
             </div>)}
           </>}
         </>:<>
-          {!resources?<p>Nessuna risorsa autorizzata in questo luogo.</p>:<>
+          <label className="block text-xs">Luogo di raccolta<select aria-label="Luogo di raccolta" className={masterField} value={foragingLocation} disabled={busy} onChange={e=>{clear();setForagingLocation(e.target.value);setActivity('');setUt(1);setTarget('');setModule('');setPokemon('');setHelper('');}}><option value="">Scegli un luogo</option>{(data.foragingLocations??[]).map(l=><option key={l.locationId} value={l.locationId}>{l.name}{l.remaining===0?' · Esaurito':''}</option>)}</select></label>
+          <p className="text-xs text-slate-400">Luoghi autorizzati dal Master per le attività secondarie. La posizione sulla mappa non cambia.</p>
+          {!resources?<p>{data.foragingLocations?.length?'Seleziona il luogo in cui fare Foraging.':'Nessun luogo abilitato dal Master.'}</p>:<>
             <p className="text-sm">Capacità locale: {resources.remaining===null?'illimitata':resources.remaining+' UT'}</p>
             <label className="block text-xs">Tipo di ricerca<select aria-label="Tipo di ricerca" className={masterField} value={activity} disabled={busy} onChange={e=>{clear();setActivity(e.target.value);setUt(1);setModule('');}}><option value="">Scegli attività</option>{resources.activities.map(x=><option key={x} value={x}>{activityNames[x]??x}</option>)}</select></label>
             <label className="block text-xs">UT ricerca<input className={masterField} type="number" min={target?2:1} max={activity==='collection'?3:4} step={1} value={ut} disabled={busy} onChange={e=>{clear();setUt(Number(e.target.value));}}/></label>

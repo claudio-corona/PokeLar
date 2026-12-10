@@ -54,7 +54,17 @@ final class LocationArchiveRepository {
                     if($old&&(int)$old['location_id']!==$row['location_id']&&$this->referenced('location_loot','poi_id',$id))throw new ApiProblem(409,'LOOT_REFERENCED');
                     if($old&&(int)$old['location_id']!==$row['location_id']&&$this->referenced('location_links','controller_poi_id',$id))throw new ApiProblem(409,'ENTITY_CONTRACT_REQUIRED');
                 }break;
-            case 'link':if($old&&$old['controller_poi_id']!==null)throw new ApiProblem(409,'ENTITY_CONTRACT_REQUIRED');foreach(['from','to'] as $s)$this->mapContext($row[$s.'_location_id'],$row[$s.'_map_id'],$parents);break;
+            case 'link':
+                if($old&&$old['controller_poi_id']!==null){
+                    // The linked door remains authoritative for physical state.
+                    // Do not move its endpoints or change its stored fallback.
+                    foreach(['from','to'] as $side)foreach(['location_id','map_id','x','y'] as $key){
+                        $k=$side.'_'.$key;
+                        if(($old[$k]===null)!==($row[$k]===null)||($old[$k]!==null&&(float)$old[$k]!=(float)$row[$k]))throw new ApiProblem(409,'ENTITY_CONTRACT_REQUIRED');
+                    }
+                    $row['access_state']=$old['access_state'];
+                }
+                foreach(['from','to'] as $s)$this->mapContext($row[$s.'_location_id'],$row[$s.'_map_id'],$parents);break;
         }return $row;
     }
     private function privateAsset(int $id):array{
