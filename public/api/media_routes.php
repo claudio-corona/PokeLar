@@ -466,16 +466,16 @@ function pokelar_cam_personal_media_url(PDO $pdo,string $scope,int $trainer,bool
 }
 
 
-// Catalog models are universal; item icon media still belongs to its campaign.
+// Global icons are shared; a campaign-owned icon remains private.
 // A private image never inherits official/global scope from a catalog link.
 function pokelar_cam_local_item_media(PDO $pdo,array $ctx,int $id):?array{
-    $q=$pdo->prepare("SELECT id,asset_type,mime_type,original_filename,storage_path FROM media_assets
-        WHERE id=? AND campaign_id=? AND scope_kind='campaign' AND asset_type='item_icon'");
+    $q=$pdo->prepare("SELECT id,asset_type,mime_type,original_filename,storage_path,campaign_id,scope_kind FROM media_assets
+        WHERE id=? AND asset_type='item_icon' AND ((campaign_id=? AND scope_kind='campaign') OR (campaign_id IS NULL AND scope_kind='global'))");
     $q->execute([$id,$ctx['campaignId']]);$r=$q->fetch(PDO::FETCH_ASSOC);
     if(!$r||!str_starts_with($r['storage_path'],'items/'))return null;
     $q=$pdo->prepare('SELECT id,asset_type,campaign_id,scope_kind FROM media_assets WHERE BINARY storage_path=?');
     $q->execute([$r['storage_path']]);$aliases=$q->fetchAll(PDO::FETCH_ASSOC);
-    foreach($aliases as $a)if($a['campaign_id']!==$ctx['campaignId']||$a['scope_kind']!=='campaign'||$a['asset_type']!=='item_icon')return null;
+    foreach($aliases as $a)if($a['campaign_id']!==$r['campaign_id']||$a['scope_kind']!==$r['scope_kind']||$a['asset_type']!=='item_icon')return null;
     $ids=array_map('intval',array_column($aliases,'id'));
     $q=$pdo->prepare('SELECT 1 FROM archive_documents WHERE BINARY storage_path=? LIMIT 1');
     $q->execute([$r['storage_path']]);if($q->fetchColumn()!==false)return null;
@@ -494,8 +494,8 @@ function pokelar_cam_local_item_media(PDO $pdo,array $ctx,int $id):?array{
         $linked=true;
     }
     // Master may preview a newly uploaded icon before attaching the model;
-    // player access requires a visible model in the same campaign.
-    return $linked||$ctx['role']==='master'?$r:null;
+    // member access requires a catalog reference; private icons also require their campaign ACL.
+    return $linked||($ctx['role']==='master'&&$r['scope_kind']==='campaign')?$r:null;
 }
 function pokelar_cam_local_item_media_url(PDO $pdo,string $scope,mixed $url):?string{
     $id=pokelar_location_reference_id($url);

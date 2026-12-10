@@ -71,7 +71,7 @@ function pokelar_cam_item_model(PDO $pdo,array $ctx,array $actor,string $method,
     $scope=$official?null:$ctx['campaignId'];$id=null;$old=[];
     if($official&&($ctx['platformRole']??null)!=='admin')pokelar_cam_deny(403,'PLATFORM_ADMIN_REQUIRED');
     if($official&&$method==='DELETE')pokelar_cam_deny(409,'OFFICIAL_DELETE_GATE');
-    if(!$official&&($ctx['role']??null)!=='master')pokelar_cam_deny(403,'MASTER_REQUIRED');
+    if(!$official&&(($ctx['role']??null)!=='master'||empty($ctx['write'])))pokelar_cam_deny(403,'MASTER_REQUIRED');
     if($method==='DELETE'){
         $id=pokelar_cam_uint(substr($route,strlen('/admin/items/')));
         if($id===null||$id==='0')throw new DomainException('Identificativo strumento non valido.',400);

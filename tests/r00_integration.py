@@ -1119,7 +1119,7 @@ def run(tmp, stack):
         ('fixture-a-dashboard','fixture','campaign','master','A AUDIT'),
         ('fixture-b-dashboard','fixture','campaign','{b}','B PRIVATE AUDIT'),
         ('fixture-global-dashboard','fixture','global',NULL,'GLOBAL PRIVATE AUDIT'),
-        ('fixture-q-dashboard','fixture','quarantine',NULL,'Custom fixture universal AUDIT');""")
+        ('fixture-q-dashboard','fixture','quarantine',NULL,'QUARANTINE PRIVATE AUDIT');""")
     da=req('/admin/dashboard',actor='master',extra_headers=headers)[1]
     db=req('/admin/dashboard',actor='master-b',extra_headers=bheaders)[1]
     assert da['counts']['trainersTotal']==int(sql("SELECT COUNT(*) FROM trainers WHERE campaign_id='master'"))
@@ -1223,6 +1223,10 @@ def run(tmp, stack):
     assert req(p,extra_headers=headers)[1]==PNG
     req(p,actor='other',status=404,extra_headers=bheaders)
     assert next(i for i in encyclopedia('other',bheaders)['items'] if i['dbId']==iconmodel)['imageUrl'] is None
+    # Explicitly global catalog icons are shared; private media is not promoted by a link.
+    sql(f"UPDATE media_assets SET campaign_id=NULL,scope_kind='global' WHERE id={icon['id']}")
+    assert req(p,actor='other',extra_headers=bheaders)[1]==PNG
+    assert next(i for i in encyclopedia('other',bheaders)['items'] if i['dbId']==iconmodel)['imageUrl']==icon['url']
     sql(f"UPDATE items SET image_url=NULL WHERE id IN (96,{iconmodel})")
     req(p,status=404,extra_headers=headers)
     print('CAM-D7-E6: shared item definitions with protected local icons PASS',flush=True)

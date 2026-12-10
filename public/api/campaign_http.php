@@ -35,6 +35,9 @@ function pokelar_cam_preview_guard(PDO $pdo,array $cfg):void{
         $cfg['DB_HOST']!=='localhost'||strlen($cfg['SESSION_SECRET']??'')<32||
         (int)$pdo->query('SELECT @@skip_networking')->fetchColumn()!==1)
         throw new RuntimeException('Private CAM preview only');
+    foreach(['campaign_id','scope_kind','scope_namespace'] as $column) {
+        if(pokelar_cam_schema_col($pdo,'items',$column))throw new RuntimeException('Universal item catalog schema required');
+    }
     foreach(['app_users'=>['platform_role','auth_revision'],'campaign_config'=>['status','lifecycle_revision'],
         'campaign_memberships'=>['revision','campaign_id','user_id'],'trainers'=>['campaign_id'],
         'locations'=>['campaign_id'],'media_assets'=>['campaign_id','scope_kind'],'com_messages'=>['campaign_id'],
