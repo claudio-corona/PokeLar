@@ -58,6 +58,22 @@ Carica i documenti tramite **Console Master → ARCHIVE**. Seleziona gli allenat
 Per Rocket, crea una cartella `PC-nomePNG` e selezionala in **PC scansionabile da Rocket**. L’acquisizione assegna il singolo documento al giocatore.
 Quando cambi il PC attivo, i documenti già acquisiti restano assegnati. Scarica, sostituisci o elimina i documenti dalla stessa schermata. Condividi il documento per aggiungere un destinatario al record originale. La sostituzione del file aggiorna il documento per gli allenatori assegnati.
 
+## Aggiornamento DB del candidato 3.0 con la shell attuale
+
+Usa un checkout sorgente della stessa revisione della build da pubblicare. Il ramo `deploy` contiene la build e non include lo script e i due file SQL.
+
+```bash
+bash scripts/upgrade_db_3_0_legacy.sh /percorso/privato/pokelar-config.php NOME_DATABASE
+```
+
+Il controllo è in sola lettura. Richiede MariaDB e i prerequisiti della build precedente. Applica le due migrazioni additive per le note e i tiri privati Master e il campo Poké Ball soltanto dopo aver provato il ripristino di database, configurazione e media su una copia isolata e aver sospeso gli scrittori.
+
+```bash
+bash scripts/upgrade_db_3_0_legacy.sh /percorso/privato/pokelar-config.php NOME_DATABASE --apply --backup-verified
+```
+
+MariaDB conferma ogni DDL separatamente. Se lo script si ferma dopo la prima modifica, mantieni la manutenzione attiva e controlla lo schema prima di riprendere o ripristinare il backup. Lo script copre la modalità legacy. Il backfill CAM e l'attivazione dei nuovi workspace richiedono il cutover coordinato, la classificazione dei dati e la verifica degli accessi.
+
 ## Pubblicazione
 
 1. Dopo le verifiche sul branch dedicato, integra le modifiche nel branch principale. Il workflow GitHub Actions pubblica la build sul branch `deploy`.
