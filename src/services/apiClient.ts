@@ -1,95 +1,30 @@
-import { getBackendSessionToken } from './googleAuth';
+import { getCampaignClient } from './googleAuth';
+import { CampaignSessionError } from './campaignSession';
 import type { UploadedMediaAsset } from '../types/pokelar';
-
 const API_BASE = ((import.meta as any)?.env?.VITE_API_BASE_URL || '').replace(/\/+$/, '');
-
 export class ApiError extends Error {
-  status: number;
-  code?: string;
-
-  constructor(message: string, status: number = 0, code?: string) {
-    super(message);
-    this.name = 'ApiError';
-    this.status = status;
-    this.code = code;
-  }
+  constructor(message:string,public status=0,public code?:string){super(message);this.name='ApiError';}
 }
-
-export async function apiRequest<T = any>(
-  path: string,
-  options: {
-    method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-    body?: unknown;
-    auth?: boolean;
-  } = {}
-): Promise<T> {
-  const headers: Record<string, string> = {
-    Accept: 'application/json'
-  };
-  if (options.body !== undefined) {
-    headers['Content-Type'] = 'application/json';
-  }
-  if (options.auth !== false) {
-    const token = getBackendSessionToken();
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
+function normalize(error:unknown):never{
+  if(error instanceof CampaignSessionError)throw new ApiError(error.message,error.status,error.code);
+  if(error instanceof TypeError)throw new ApiError('Connessione al server non disponibile.',0,'NETWORK_ERROR');
+  throw error;
+}
+export async function apiRequest<T=any>(path:string,options:{method?:'GET'|'POST'|'PUT'|'PATCH'|'DELETE';body?:unknown;auth?:boolean}={}):Promise<T>{
+  try{
+    if(options.auth===false){
+      if(path!=='/api/health'||(options.method??'GET')!=='GET')throw new Error('Rotta pubblica non disponibile.');
+      const r=await fetch(API_BASE+path,{cache:'no-store',redirect:'error'});
+      const v=await r.json();if(!r.ok||v?.ok===false)throw new ApiError(v?.error||'Backend non disponibile.',r.status,v?.code);
+      return v as T;
     }
-  }
-
-  const body = options.body !== undefined ? JSON.stringify(options.body) : undefined;
-  let res: Response;
-  try {
-    res = await fetch(`${API_BASE}${path}`, { method: options.method || 'GET', headers, body });
-  } catch (error) {
-    if (!(error instanceof TypeError)) throw error;
-    throw new ApiError('Connessione al server non disponibile.', 0, 'NETWORK_ERROR');
-  }
-
-  const ct = res.headers.get('content-type') || '';
-  if (!ct.includes('application/json')) {
-    throw new ApiError('Risposta non valida dal server MariaDB.', res.status);
-  }
-
-  const data = await res.json().catch((error: unknown) => {
-    if (!(error instanceof TypeError)) throw error;
-    throw new ApiError('Connessione interrotta durante la risposta del server.', 0, 'NETWORK_ERROR');
-  });
-  if (!res.ok || data?.ok === false) {
-    throw new ApiError(data?.error || `Errore API (${res.status})`, res.status, data?.code);
-  }
-  return data as T;
+    return await getCampaignClient().scoped<T>(path,options.method??'GET',options.body);
+  }catch(e){normalize(e);}
 }
-
-export async function uploadFileToApi(
-  path: string,
-  file: File,
-  kind:
-    | 'trainer_avatar'
-    | 'species_sprite'
-    | 'item_icon'
-    | 'location_image'
-    | 'screensaver'
-    | 'archive_doc'
-    | 'general'
-): Promise<UploadedMediaAsset> {
-  const token = getBackendSessionToken();
-  const form = new FormData();
-  form.append('file', file);
-  form.append('assetType', kind);
-
-  const res = await fetch(`${API_BASE}${path}`, {
-    method: 'POST',
-    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-    body: form
-  });
-
-  const ct = res.headers.get('content-type') || '';
-  if (!ct.includes('application/json')) {
-    throw new ApiError('Errore upload file su Cloudways.', res.status);
-  }
-  const data = await res.json();
-  if (!res.ok || !data?.ok || !data?.asset) {
-    throw new ApiError(data?.error || 'Upload file fallito.', res.status, data?.code);
-  }
-  return data.asset as UploadedMediaAsset;
+export async function uploadFileToApi(path:string,file:File,kind:'trainer_avatar'|'species_sprite'|'item_icon'|'location_image'|'screensaver'|'archive_doc'|'general'):Promise<UploadedMediaAsset>{
+  try{
+    // Do not fall back to unconverted global upload routes.
+    if(kind==='species_sprite'||kind==='general')throw new ApiError('Tipo di upload non disponibile per questa campagna.',403);
+    return await getCampaignClient().upload(path,file,kind);
+  }catch(e){normalize(e);}
 }

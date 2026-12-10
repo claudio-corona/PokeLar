@@ -1,5 +1,5 @@
 import { apiRequest, uploadFileToApi } from './apiClient';
-import { getBackendSessionToken, isCurrentUserMaster } from './googleAuth';
+import { getBackendSessionToken, isCurrentUserMaster, getCampaignClient } from './googleAuth';
 import type {
   AdminTrainerListRow,
   AdminUserRow,
@@ -434,20 +434,10 @@ export async function uploadPlayerScreensaver(file: File): Promise<UploadedMedia
   return uploadFileToApi('/api/player/screensaver-upload', file, 'screensaver');
 }
 
-export async function fetchAuthorizedMediaBlobUrl(url: string): Promise<string> {
-  const token = getBackendSessionToken();
-  const headers: Record<string, string> = {};
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
-  if (!/^\/api\/media\/archive\/\d+$/.test(url)) throw new Error('URL ARCHIVE non valida.');
-  const origin = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
-  const res = await fetch(`${origin}${url}`, { headers, redirect: 'error' });
-  if (!res.ok) {
-    throw new Error(`Impossibile scaricare il file protetto (HTTP ${res.status}).`);
-  }
-  const blob = await res.blob();
-  return URL.createObjectURL(blob);
+export async function fetchAuthorizedMediaBlobUrl(url:string):Promise<string>{
+  const m=/^\/api\/media\/(admin\/)?archive\/([1-9]\d*)$/.exec(url);
+  if(!m)throw new Error('URL ARCHIVE non valida.');
+  return getCampaignClient().archiveFile(Number(m[2]),!!m[1]);
 }
 
 // =========================================================================

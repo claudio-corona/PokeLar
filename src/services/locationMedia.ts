@@ -1,4 +1,4 @@
-import {getBackendSessionToken} from './googleAuth';
+import {getBackendSessionToken,getCampaignClient} from './googleAuth';
 
 // Only the canonical local asset route may receive a PokéLar session token.
 export function isProtectedLocationAsset(url: string): boolean {
@@ -12,11 +12,10 @@ export async function fetchLocationMedia(url: string, session: string, signal: A
     if (/^https?:\/\//i.test(url)) return {url, owned:false};
     throw new Error('Riferimento immagine da verificare con il Master.');
   }
-  const origin = (import.meta.env?.VITE_API_BASE_URL || '').replace(/\/+$/, '');
-  const res = await fetch(`${origin}${url}`, {headers:{Authorization:`Bearer ${session}`}, redirect:'error', cache:'no-store',signal});
-  if (!res.ok) throw new Error(`Immagine non disponibile (HTTP ${res.status}).`);
-  if (!/^image\/(png|jpeg|webp|gif)(?:;|$)/i.test(res.headers.get('content-type') || '')) throw new Error('Formato immagine non valido.');
-  const blob = await res.blob();
-  if (signal.aborted || session !== getBackendSessionToken()) throw new Error('Sessione cambiata.');
-  return {url:URL.createObjectURL(blob),owned:true};
+  const client=getCampaignClient();
+  const result=await client.media(url);
+  if(signal.aborted||session!==getBackendSessionToken()){
+    client.releaseMedia(result);throw new Error('Sessione cambiata.');
+  }
+  return {url:result,owned:true};
 }

@@ -30,6 +30,8 @@ interface TopNavProps {
   trnrCode?: string | null;
   trainerName?: string | null;
   onOpenMasterConsole?: () => void;
+  onOpenAdmin?:()=>void;
+  onChangeCampaign?:()=>void;
   onRefreshData?: () => Promise<void> | void;
   onSignIn?: () => void;
   onSignOut?: () => void;
@@ -48,6 +50,8 @@ export function TopNav({
   trnrCode,
   trainerName,
   onOpenMasterConsole,
+  onOpenAdmin,
+  onChangeCampaign,
   onRefreshData,
   onSignIn,
   onSignOut,
@@ -164,6 +168,8 @@ export function TopNav({
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <PWAInstallButton compact={isFramelessMobile} />
 
+          {onOpenAdmin&&<button type="button" title="Console Admin" className="silph-tasto-menu" onClick={onOpenAdmin}>Admin</button>}
+          {onChangeCampaign&&<button type="button" title="Cambia campagna" className="silph-tasto-menu" onClick={onChangeCampaign}>Campagne</button>}
           {/* Console Master Button (strictly for master role) */}
           {isMaster && onOpenMasterConsole && (
             <button

@@ -30,7 +30,7 @@ import { MobileSlotsView } from './components/MobileSlotsView';
 import { AppNavTab, MobileBottomNav, MobileMoreView } from './components/MobileBottomNav';
 import { OfflineIndicator } from './components/PWAInstallButton';
 
-export default function App() {
+export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>void;onChangeCampaign?:()=>void}={}) {
   const { isFramelessMobile } = useMobilePlatform();
 
   const [activeTab, setActiveTab] = useState<AppNavTab>('interface');
@@ -380,6 +380,8 @@ export default function App() {
         onSignIn={handleSignIn}
         onSignOut={handleSignOut}
         onOpenMasterConsole={() => setMasterModalOpen(true)}
+        onOpenAdmin={onOpenAdmin}
+        onChangeCampaign={onChangeCampaign}
         isMaster={isMaster}
         trainerName={trainerStatus?.name}
         trnrCode={trainerStatus?.trnrCode}
@@ -496,6 +498,8 @@ export default function App() {
             setActiveTab={setActiveTab}
             onOpenDiceModal={openDefaultDiceModal}
             onOpenMasterConsole={() => setMasterModalOpen(true)}
+            onOpenAdmin={onOpenAdmin}
+            onChangeCampaign={onChangeCampaign}
             isMaster={isMaster}
             user={user}
 
@@ -586,7 +590,7 @@ export default function App() {
       />
 
       {isMaster && <MasterAdminModal
-        accountScope={'legacy:'+user!.uid}
+        accountScope={getBackendSessionToken() ?? user!.uid}
         isOpen={masterModalOpen}
         onClose={() => setMasterModalOpen(false)}
         onEncyclopediasUpdated={() => handleRefreshMasterEncyclopedias(true)}

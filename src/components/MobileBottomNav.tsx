@@ -108,6 +108,8 @@ interface MobileMoreViewProps {
   setActiveTab: (tab: AppNavTab) => void;
   onOpenDiceModal: () => void;
   onOpenMasterConsole?: () => void;
+  onOpenAdmin?:()=>void;
+  onChangeCampaign?:()=>void;
   isMaster?: boolean;
   user: AuthUser | null;
   trnrCode?: string | null;
@@ -122,6 +124,8 @@ export function MobileMoreView({
   setActiveTab,
   onOpenDiceModal,
   onOpenMasterConsole,
+  onOpenAdmin,
+  onChangeCampaign,
   isMaster = false,
   user,
   trnrCode,
@@ -147,6 +151,8 @@ export function MobileMoreView({
 
       {/* Primary Tools List */}
       <div className="rounded-2xl bg-slate-900/90 border border-slate-800 divide-y divide-slate-800 overflow-hidden">
+        {onOpenAdmin&&<button type="button" className="silph-tasto-menu w-full" onClick={onOpenAdmin}>Console Admin</button>}
+        {onChangeCampaign&&<button type="button" className="silph-tasto-menu w-full" onClick={onChangeCampaign}>Cambia campagna</button>}
         {isMaster && onOpenMasterConsole && (
           <button
             onClick={() => {
