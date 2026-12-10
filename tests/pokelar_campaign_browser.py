@@ -228,6 +228,22 @@ def run(tmp,stack):
         $pdo->commit();
         """)
         sp.run([*php,str(craft_fixture),str(ROOT),str(poi)],env=env,check=True)
+        checked(master.put('/api/admin/activities/cf/materials',data={'slugs':['fibre-vegetali','metallo'],'createMissing':True}))
+        ref=refs['corda-di-fuga']
+        # The local PNG is only a disposable image fixture, not campaign artwork.
+        fixture_image=ROOT/'dist'/'crafting-fixture.png'
+        fixture_image.write_bytes(png)
+        stack.callback(lambda:fixture_image.unlink(missing_ok=True))
+        sql("INSERT INTO items(id,slug,name,category,is_custom,image_url) VALUES("+str(ref['item_id'])+","+
+            ','.join("'"+ref[k].replace("'","''")+"'" for k in ('slug','name','category'))+",0,'/crafting-fixture.png') ON DUPLICATE KEY UPDATE image_url=VALUES(image_url)")
+        sql("""INSERT INTO trainer_inventory(trainer_id,item_id,section,slot_index,item_name,category,quantity)
+            SELECT 1,id,'BORSA',10+id,name,category,20 FROM items WHERE slug IN ('fibre-vegetali','metallo');
+            UPDATE trainers SET dexterity=3 WHERE id=1;
+            INSERT INTO trainer_skills(trainer_id,skill_key,skill_name,value) VALUES(1,'crafts','Artigianato',2)
+            ON DUPLICATE KEY UPDATE value=2""")
+        day=checked(player.get('/api/activities/day'))
+        checked(master.put('/api/admin/activities/window',data={'day':day['day'],'enabled':True,'expectedRevision':day['window']['revision']}))
+        checked(master.put('/api/admin/activities/budgets',data={'day':day['day'],'trainerId':1,'totalBudgetUT':8,'enabled':True,'expectedRevision':day['budget']['revision']}))
         master.dispose();player.dispose()
         print('PASS Master avatar upload, campaign ACL, MC02 unchanged skills transfer and real edit rejection',flush=True)
         browser=pw.chromium.launch(args=['--no-sandbox','--disable-background-networking'])
@@ -285,10 +301,10 @@ def run(tmp,stack):
                     expect(page.get_by_text('Strumento fixture',exact=False).first).to_be_visible(timeout=15000)
                     page.screenshot(path=str(OUT/f'borsa-{width}.png'),full_page=True)
                     page.get_by_role('button',name=re.compile('Indietro',re.I)).first.click()
-                    page.get_by_role('button',name='LUOGHI · ACCESS').click()
+                    page.get_by_role('button',name='Luoghi',exact=True).click()
                     expect(page.get_by_text('Posizione non disponibile',exact=False).first).to_be_visible(timeout=15000)
                     page.screenshot(path=str(OUT/f'luoghi-{width}.png'),full_page=True)
-                    page.get_by_role('button',name=re.compile('Indietro',re.I)).first.click()
+                    page.get_by_role('button',name='Schermo Touch' if width==1280 else 'Terminale',exact=True).click()
                     page.get_by_role('button',name=re.compile(r'^Attività Secondarie')).click()
                     page.get_by_role('button',name='Foraging',exact=True).click()
                     destination=page.get_by_label('Luogo di raccolta')
@@ -315,8 +331,24 @@ def run(tmp,stack):
                     page.get_by_role('button',name=re.compile('Corda di Fuga')).click()
                     expect(page.get_by_text('Materiali necessari',exact=True)).to_be_visible()
                     expect(page.get_by_text('Risultati possibili',exact=True)).to_be_visible()
+                    expect(page.get_by_role('img',name='Corda di Fuga',exact=True)).to_be_visible()
+                    page.wait_for_function("() => Array.from(document.images).some(i=>i.alt==='Corda di Fuga'&&i.complete&&i.naturalWidth>0)")
+                    expect(page.get_by_text('Richiesti: 4 · Disponibili: 20',exact=True)).to_be_visible()
                     page.screenshot(path=str(OUT/f'crafting-preparazione-{width}.png'),full_page=True)
+                    spent_before=sql("SELECT spent_ut FROM as_trainer_days WHERE campaign_id='master' AND trainer_id=1")
+                    with page.expect_response(lambda r:r.url.endswith('/api/activities/cf/preview') and r.request.method=='POST') as quote:
+                        page.get_by_role('button',name='Calcola anteprima',exact=True).click()
+                    assert quote.value.ok,quote.value.text()
+                    expect(page.get_by_text('Riepilogo lavorazione',exact=True)).to_be_visible()
+                    expect(page.get_by_role('button',name='Conferma lavorazione',exact=True)).to_be_enabled()
+                    assert sql("SELECT spent_ut FROM as_trainer_days WHERE campaign_id='master' AND trainer_id=1")==spent_before
+                    page.screenshot(path=str(OUT/f'crafting-conferma-{width}.png'),full_page=True)
+                    # Preview is intentionally not confirmed: no RNG, expense or
+                    # inventory mutation between the desktop/mobile screenshots.
+                    page.get_by_role('button',name='Modifica preparazione',exact=True).click()
+                    expect(page.get_by_text('Materiali necessari',exact=True)).to_be_visible()
                     sql("DELETE FROM location_positions WHERE campaign_id='master' AND trainer_id=1")
+                    print(f'PASS station-first Crafting, photo, actual quantities and free preview at {width}px',flush=True)
                     deny_scope='master'
                 else:
                     page.get_by_title('Apri Console Master PokéLar').click()
