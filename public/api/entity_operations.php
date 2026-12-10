@@ -168,7 +168,7 @@ function pokelar_entity_operation(PDO $pdo,array $ctx,array $b=[],bool $write=fa
         }
         $count=(int)pokelar_entity_op_query($pdo,'SELECT COUNT(*) AS n FROM entity_operations WHERE campaign_id=? AND trainer_id=? AND entity_id=? AND interaction_type=?',[$scope,$tid,$id,$type])[0]['n'];
         $grantKey=hash('sha256',pokelar_entity_json([$tid,$id,$type]));
-        $extra=(int)pokelar_entity_op_query($pdo,"SELECT COUNT(*) AS n FROM operation_logs WHERE campaign_id=? AND scope_kind='campaign' AND action='entity.extra_attempt' AND entity_id=?",[$scope,$grantKey])[0]['n'];
+        $extra=(int)pokelar_entity_op_query($pdo,"SELECT COUNT(*) AS n FROM operation_logs WHERE campaign_id=? AND action='entity.extra_attempt' AND entity_id=?",[$scope,$grantKey])[0]['n'];
         if($a['limit']!==null&&$count>=$a['limit']+$extra)throw new DomainException('Tentativi esauriti; chiedi al Master.',409);
         $stockHash=null;
         if($a['itemId']!==null){

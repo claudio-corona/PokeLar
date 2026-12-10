@@ -20,10 +20,10 @@ function pokelar_archive_guard_document(PDO $pdo,int $id,string $scope):array{
 // different campaign or a weaker asset class must not authorize bytes.
 function pokelar_archive_storage_allowed(PDO $pdo,string $path,string $scope):bool{
     if(!preg_match('~^archive/[^/]+$~D',$path))return false;
-    $q=$pdo->prepare('SELECT campaign_id,scope_kind,asset_type FROM media_assets WHERE BINARY storage_path=?');
+    $q=$pdo->prepare('SELECT campaign_id,asset_type FROM media_assets WHERE BINARY storage_path=?');
     $q->execute([$path]);$assets=$q->fetchAll();
     if(!$assets)return false;
-    foreach($assets as $a)if($a['campaign_id']!==$scope||$a['scope_kind']!=='campaign'||$a['asset_type']!=='archive_doc')return false;
+    foreach($assets as $a)if($a['campaign_id']!==$scope||$a['asset_type']!=='archive_doc')return false;
     $q=$pdo->prepare('SELECT 1 FROM archive_documents WHERE BINARY storage_path=? AND NOT(campaign_id <=> ?) LIMIT 1');
     $q->execute([$path,$scope]);if($q->fetchColumn())return false;
     $q=$pdo->prepare('SELECT id FROM media_assets WHERE BINARY storage_path=?');$q->execute([$path]);$ids=array_map('intval',$q->fetchAll(PDO::FETCH_COLUMN));
@@ -117,7 +117,7 @@ function pokelar_archive_save_document(PDO $pdo,array $cfg,array $actor,?int $id
     }
     $asset=[];
     if(isset($body['assetId'])){
-        $q=$pdo->prepare("SELECT * FROM media_assets WHERE id=? AND asset_type='archive_doc'".($local?" AND campaign_id=? AND scope_kind='campaign'":''));
+        $q=$pdo->prepare("SELECT * FROM media_assets WHERE id=? AND asset_type='archive_doc'".($local?" AND campaign_id=?":''));
         $q->execute([(int)$body['assetId'],...$args]);$asset=$q->fetch();
         if(!$asset||pokelar_resolve_safe_upload_path($cfg,$asset['storage_path'])===null||
             ($local&&!pokelar_archive_storage_allowed($pdo,$asset['storage_path'],$scope)))throw new DomainException('File ARCHIVE non disponibile.',400);

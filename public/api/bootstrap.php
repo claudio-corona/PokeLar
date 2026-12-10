@@ -271,7 +271,7 @@ function pokelar_log_operation(
     try {
         $st = $pdo->prepare(
             'INSERT INTO operation_logs (actor_user_id, actor_email, actor_role, action, entity_type, entity_id, details_json'.
-            ($scope!==null?',campaign_id,scope_kind':'').') VALUES (?, ?, ?, ?, ?, ?, ?'.($scope!==null?",?,'campaign'":'').')'
+            ($scope!==null?',campaign_id':'').') VALUES (?, ?, ?, ?, ?, ?, ?'.($scope!==null?',?':'').')'
         );
         $st->execute([
             $actor['id'] ?? null,

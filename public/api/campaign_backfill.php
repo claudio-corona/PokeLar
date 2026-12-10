@@ -4,11 +4,6 @@ require_once __DIR__.'/campaign_schema.php';
 
 // Offline staging only. No HTTP entrypoint. Quiesce legacy writers and verify
 // backup/restore before calling. The marker is NOT a runtime activation flag.
-function pokelar_cam_legacy_fingerprint(array $row): string {
-    unset($row['campaign_id'],$row['scope_kind'],$row['scope_namespace']);
-    ksort($row,SORT_STRING);
-    return hash('sha256',json_encode($row,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE|JSON_PRESERVE_ZERO_FRACTION));
-}
 function pokelar_cam_preserve_updates(PDO $pdo,string $table): string {
     $q=$pdo->prepare("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND LOWER(EXTRA) LIKE '%on update%'");
     $q->execute([$table]);$out='';
@@ -44,30 +39,19 @@ function pokelar_cam_legacy_membership(array $user,?array $trainer): array {
     }
     return ['campaign_role'=>$role,'status'=>$status,'trainer_id'=>$trainerId];
 }
-function pokelar_cam_mixed_decision(string $table,array $row,?array $entry): array {
-    $global=$table==='items'?'official':'global';
-    if($entry===null)return ['kind'=>'quarantine','campaign'=>null,'namespace'=>'Q:'.$row['id']];
-    if(!isset($entry['scope'],$entry['fingerprint']) || !is_string($entry['fingerprint']) ||
-        !hash_equals(pokelar_cam_legacy_fingerprint($row),$entry['fingerprint']) ||
-        !in_array($entry['scope'],[$global,'campaign','quarantine'],true))throw new RuntimeException('Invalid or stale private classification entry');
-    $kind=$entry['scope'];
-    if($table==='items' && $kind==='official' && (int)$row['is_custom']!==0)throw new RuntimeException('Official classification conflicts with legacy custom flag; reconcile explicitly');
-    return ['kind'=>$kind,'campaign'=>$kind==='campaign'?'master':null,'namespace'=>$kind==='campaign'?'C:master':($kind===$global?'G':'Q:'.$row['id'])];
-}
-/**
- * Manifest: table -> legacy ID -> {scope, fingerprint}. No classification
- * from actor/name/flag alone. Missing entries remain quarantined. Manifest
- * is private operator input; never emit it or row data in logs.
+/** Assign legacy operational records to the single existing campaign.
+ * Catalog rows and all of their original flags are deliberately untouched.
+ * Only canonical catalog icon records are global; media ACLs still validate
+ * storage aliases and cross-domain references before serving bytes.
  */
-function pokelar_cam_backfill_legacy(PDO $pdo,array $manifest=[],bool $dryRun=true): array {
+function pokelar_cam_backfill_legacy(PDO $pdo,bool $dryRun=true): array {
     if(PHP_SAPI!=='cli'||$pdo->inTransaction())throw new LogicException('CAM-C offline transaction only');
-    foreach($manifest as $table=>$entries)if(!in_array($table,pokelar_cam_mixed_tables(),true)||!is_array($entries))throw new RuntimeException('Unknown manifest table');
     $pdo->beginTransaction();
     try{
         pokelar_cam_legacy_root_lock($pdo);
         $marker=pokelar_cam_platform_lock($pdo);
         $repeat=$marker['legacy_backfilled_at']!==null;
-        $summary=['repeat'=>$repeat,'direct'=>[],'memberships'=>0,'pending_unassigned'=>0,'master_legacy_links'=>0,'mixed'=>[],'quarantined'=>0];
+        $summary=['repeat'=>$repeat,'direct'=>[],'memberships'=>0,'pending_unassigned'=>0,'master_legacy_links'=>0,'media'=>0,'logs'=>0];
         foreach(pokelar_cam_direct_tables() as $table){
             if(!pokelar_cam_schema_table($pdo,$table)){
                 if(in_array($table,pokelar_cam_optional_tables(),true))continue;
@@ -108,34 +92,11 @@ function pokelar_cam_backfill_legacy(PDO $pdo,array $manifest=[],bool $dryRun=tr
             }
             $summary['memberships']++;
         }
-        foreach(pokelar_cam_mixed_tables() as $table){
-            $id=pokelar_cam_ident($table);$entries=$manifest[$table]??[];$seen=[];
-            $rows=$pdo->query("SELECT * FROM $id ORDER BY id FOR UPDATE")->fetchAll(PDO::FETCH_ASSOC);
-            $summary['mixed'][$table]=['global'=>0,'campaign'=>0,'quarantine'=>0];
-            $extra=$table==='items'?',scope_namespace=?':'';
-            $write=$pdo->prepare("UPDATE $id SET campaign_id=?,scope_kind=?$extra".pokelar_cam_preserve_updates($pdo,$table)." WHERE id=?");
-            foreach($rows as $row){
-                $key=(string)$row['id'];$seen[$key]=true;
-                $entry=$entries[$key]??null;
-                if($entry!==null&&!is_array($entry))throw new RuntimeException('Malformed private manifest entry');
-                if(!$repeat && ($row['scope_kind']!==null||$row['campaign_id']!==null||($table==='items'&&$row['scope_namespace']!==null)))throw new RuntimeException('Unexpected preclassified mixed row');
-                if($repeat&&$row['scope_kind']===null)throw new RuntimeException('Unclassified row created after staging');
-                if($repeat&&$entry===null){
-                    $kind=$row['scope_kind'];$global=$table==='items'?'official':'global';
-                    if(!in_array($kind,[$global,'campaign','quarantine'],true)||$row['campaign_id']!==($kind==='campaign'?'master':null))throw new RuntimeException('Invalid stored mixed scope');
-                    $expectedNs=$kind==='campaign'?'C:master':($kind===$global?'G':'Q:'.$key);
-                    if($table==='items'&&$row['scope_namespace']!==$expectedNs)throw new RuntimeException('Invalid stored item namespace');
-                }else{
-                    $d=pokelar_cam_mixed_decision($table,$row,$entry);
-                    $kind=$d['kind'];
-                    if($repeat&&$row['scope_kind']!=='quarantine'&&($kind!==$row['scope_kind']||$d['campaign']!==$row['campaign_id']))throw new RuntimeException('Existing classification cannot be reassigned');
-                    $params=[$d['campaign'],$kind];if($table==='items')$params[]=$d['namespace'];$params[]=$row['id'];
-                    $write->execute($params);
-                }
-                $bucket=$kind==='official'?'global':$kind;$summary['mixed'][$table][$bucket]++;
-                if($kind==='quarantine')$summary['quarantined']++;
-            }
-            if(array_diff_key($entries,$seen))throw new RuntimeException('Private manifest references missing row');
+        if(!$repeat){
+            $summary['logs']=$pdo->exec("UPDATE operation_logs SET campaign_id='master'".pokelar_cam_preserve_updates($pdo,'operation_logs')." WHERE campaign_id IS NULL");
+            $summary['media']=$pdo->exec("UPDATE media_assets SET campaign_id='master'".pokelar_cam_preserve_updates($pdo,'media_assets')." WHERE campaign_id IS NULL");
+            $pdo->exec("UPDATE media_assets m LEFT JOIN media_assets a ON BINARY a.storage_path=BINARY m.storage_path AND a.asset_type<>'item_icon'
+                SET m.campaign_id=NULL WHERE m.asset_type='item_icon' AND BINARY m.storage_path LIKE 'items/%' AND a.id IS NULL");
         }
         // Inventory/held and loot orphan checks are report-only until legacy
         // inconsistencies are explicitly reconciled. No data silently repaired.

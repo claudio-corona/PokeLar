@@ -37,8 +37,8 @@ function pokelar_cam_preview_guard(PDO $pdo,array $cfg):void{
         throw new RuntimeException('Private CAM preview only');
     foreach(['app_users'=>['platform_role','auth_revision'],'campaign_config'=>['status','lifecycle_revision'],
         'campaign_memberships'=>['revision','campaign_id','user_id'],'trainers'=>['campaign_id'],
-        'locations'=>['campaign_id'],'media_assets'=>['campaign_id','scope_kind'],'com_messages'=>['campaign_id'],
-        'items'=>['campaign_id','scope_kind','scope_namespace'],'operation_logs'=>['campaign_id','scope_kind'],
+        'locations'=>['campaign_id'],'media_assets'=>['campaign_id'],'com_messages'=>['campaign_id'],
+        'items'=>['id','is_custom'],'operation_logs'=>['campaign_id'],
         'trainer_pokemon'=>['campaign_id'],'battle_encounters'=>['campaign_id'],'campaign_item_effects'=>['campaign_id'],
         'item_use_receipts'=>['cam_actor_user_id'],'campaign_module_settings'=>['campaign_id','module_id'],
         'master_module_responses'=>['campaign_id'],'master_dex_target'=>['campaign_id'],'dex_scan_logs'=>['campaign_id'],
@@ -67,12 +67,12 @@ function pokelar_cam_http_media(PDO $pdo,array $ctx,int $id):?array{
     // Only the location-image path is converted in D3. Other media kinds
     // and ARCHIVE remain unavailable rather than inheriting legacy public ACL.
     $q=$pdo->prepare("SELECT id,asset_type,mime_type,original_filename,storage_path FROM media_assets
-        WHERE id=? AND campaign_id=? AND scope_kind='campaign' AND asset_type='location_image'");
+        WHERE id=? AND campaign_id=? AND asset_type='location_image'");
     $q->execute([$id,$ctx['campaignId']]);$r=$q->fetch(PDO::FETCH_ASSOC);
     if(!$r||!str_starts_with($r['storage_path'],'locations/'))return null;
-    $q=$pdo->prepare('SELECT id,asset_type,campaign_id,scope_kind FROM media_assets WHERE BINARY storage_path=?');
+    $q=$pdo->prepare('SELECT id,asset_type,campaign_id FROM media_assets WHERE BINARY storage_path=?');
     $q->execute([$r['storage_path']]);$aliases=$q->fetchAll(PDO::FETCH_ASSOC);
-    foreach($aliases as $a)if($a['campaign_id']!==$ctx['campaignId']||$a['scope_kind']!=='campaign'||!in_array($a['asset_type'],['location_image','general'],true))return null;
+    foreach($aliases as $a)if($a['campaign_id']!==$ctx['campaignId']||!in_array($a['asset_type'],['location_image','general'],true))return null;
     $ids=array_map('intval',array_column($aliases,'id'));
     if($ctx['role']!=='master'){
         if(pokelar_r03_reserved_location_asset($pdo,$ids,$r['storage_path']))return null;
@@ -135,8 +135,8 @@ function pokelar_cam_http_locations(PDO $pdo,array $ctx,bool $admin=false):array
     return $locs;
 }
 function pokelar_cam_clock_audit(PDO $pdo,array $ctx,string $action,string $entity,string $id,array $details):void{
-    $pdo->prepare("INSERT INTO operation_logs(actor_user_id,actor_role,action,entity_type,entity_id,details_json,campaign_id,scope_kind)
-        VALUES(?, 'master',?,?,?,?,?,'campaign')")->execute([$ctx['userId'],$action,$entity,$id,json_encode($details,JSON_THROW_ON_ERROR),$ctx['campaignId']]);
+    $pdo->prepare("INSERT INTO operation_logs(actor_user_id,actor_role,action,entity_type,entity_id,details_json,campaign_id)
+        VALUES(?, 'master',?,?,?,?,?)")->execute([$ctx['userId'],$action,$entity,$id,json_encode($details,JSON_THROW_ON_ERROR),$ctx['campaignId']]);
 }
 function pokelar_cam_clock_read(PDO $pdo,array $ctx):array{
     $q=$pdo->prepare('SELECT * FROM campaign_config WHERE id=?');$q->execute([$ctx['campaignId']]);$root=$q->fetch();

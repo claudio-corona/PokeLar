@@ -89,7 +89,7 @@ function pokelar_handle_media_upload(PDO $pdo, array $cfg, array $actor, string 
 
     $ins = $pdo->prepare(
         'INSERT INTO media_assets (asset_type, original_filename, mime_type, size_bytes, storage_path, uploaded_by_email'.
-        ($scope!==null?',campaign_id,scope_kind':'').') VALUES (?, ?, ?, ?, ?, ?'.($scope!==null?",?,'campaign'":'').')'
+        ($scope!==null?',campaign_id':'').') VALUES (?, ?, ?, ?, ?, ?'.($scope!==null?',?':'').')'
     );
     try {
         $ins->execute([
@@ -99,7 +99,7 @@ function pokelar_handle_media_upload(PDO $pdo, array $cfg, array $actor, string 
         $sizeBytes,
         $relPath,
         $actor['email'] ?? null,
-        ...($scope!==null?[$scope]:[]),
+        ...($scope!==null?[$assetType==='item_icon'?null:$scope]:[]),
         ]);
     } catch (Throwable $error) {
         unlink($destPath);$writtenPath=null;
@@ -433,14 +433,14 @@ function pokelar_handle_media_routes(PDO $pdo, array $cfg, string $method, strin
 // not the uploader account (co-controllers share the same trainer).
 function pokelar_cam_personal_media(PDO $pdo,array $ctx,int $id):?array{
     $q=$pdo->prepare("SELECT id,asset_type,mime_type,original_filename,storage_path FROM media_assets
-        WHERE id=? AND campaign_id=? AND scope_kind='campaign' AND asset_type IN ('trainer_avatar','screensaver')");
+        WHERE id=? AND campaign_id=? AND asset_type IN ('trainer_avatar','screensaver')");
     $q->execute([$id,$ctx['campaignId']]);$r=$q->fetch(PDO::FETCH_ASSOC);
     if(!$r)return null;
     $dir=$r['asset_type']==='trainer_avatar'?'avatars/':'screensavers/';
     if(!str_starts_with($r['storage_path'],$dir))return null;
-    $q=$pdo->prepare('SELECT id,asset_type,campaign_id,scope_kind FROM media_assets WHERE BINARY storage_path=?');
+    $q=$pdo->prepare('SELECT id,asset_type,campaign_id FROM media_assets WHERE BINARY storage_path=?');
     $q->execute([$r['storage_path']]);$aliases=$q->fetchAll(PDO::FETCH_ASSOC);
-    foreach($aliases as $a)if($a['campaign_id']!==$ctx['campaignId']||$a['scope_kind']!=='campaign'||$a['asset_type']!==$r['asset_type'])return null;
+    foreach($aliases as $a)if($a['campaign_id']!==$ctx['campaignId']||$a['asset_type']!==$r['asset_type'])return null;
     $ids=array_map('intval',array_column($aliases,'id'));
     $q=$pdo->prepare('SELECT 1 FROM archive_documents WHERE BINARY storage_path=? LIMIT 1');
     $q->execute([$r['storage_path']]);if($q->fetchColumn()!==false)return null;
@@ -470,12 +470,12 @@ function pokelar_cam_personal_media_url(PDO $pdo,string $scope,int $trainer,bool
 // A private image never inherits official/global scope from a catalog link.
 function pokelar_cam_local_item_media(PDO $pdo,array $ctx,int $id):?array{
     $q=$pdo->prepare("SELECT id,asset_type,mime_type,original_filename,storage_path FROM media_assets
-        WHERE id=? AND campaign_id=? AND scope_kind='campaign' AND asset_type='item_icon'");
-    $q->execute([$id,$ctx['campaignId']]);$r=$q->fetch(PDO::FETCH_ASSOC);
+        WHERE id=? AND campaign_id IS NULL AND asset_type='item_icon'");
+    $q->execute([$id]);$r=$q->fetch(PDO::FETCH_ASSOC);
     if(!$r||!str_starts_with($r['storage_path'],'items/'))return null;
-    $q=$pdo->prepare('SELECT id,asset_type,campaign_id,scope_kind FROM media_assets WHERE BINARY storage_path=?');
+    $q=$pdo->prepare('SELECT id,asset_type,campaign_id FROM media_assets WHERE BINARY storage_path=?');
     $q->execute([$r['storage_path']]);$aliases=$q->fetchAll(PDO::FETCH_ASSOC);
-    foreach($aliases as $a)if($a['campaign_id']!==$ctx['campaignId']||$a['scope_kind']!=='campaign'||$a['asset_type']!=='item_icon')return null;
+    foreach($aliases as $a)if($a['campaign_id']!==null||$a['asset_type']!=='item_icon')return null;
     $ids=array_map('intval',array_column($aliases,'id'));
     $q=$pdo->prepare('SELECT 1 FROM archive_documents WHERE BINARY storage_path=? LIMIT 1');
     $q->execute([$r['storage_path']]);if($q->fetchColumn()!==false)return null;
@@ -488,11 +488,9 @@ function pokelar_cam_local_item_media(PDO $pdo,array $ctx,int $id):?array{
             if(pokelar_location_reference_matches_asset($row[$f],$ids,$r['storage_path']))return null;
     }
     $linked=false;
-    $q=$pdo->query('SELECT id,scope_kind,scope_namespace,campaign_id,is_custom,image_url FROM items WHERE image_url IS NOT NULL');
+    $q=$pdo->query('SELECT id,image_url FROM items WHERE image_url IS NOT NULL');
     foreach($q->fetchAll(PDO::FETCH_ASSOC) as $model){
         if(!pokelar_location_reference_matches_asset($model['image_url'],$ids,$r['storage_path']))continue;
-        if($model['scope_kind']!=='campaign'||$model['scope_namespace']!=='C:'.$ctx['campaignId']||
-            $model['campaign_id']!==$ctx['campaignId']||(int)$model['is_custom']!==1)return null;
         $linked=true;
     }
     // Master may preview a newly uploaded icon before attaching the model;

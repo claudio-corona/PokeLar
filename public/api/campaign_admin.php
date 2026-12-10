@@ -32,8 +32,8 @@ function pokelar_cam_admin_member(PDO $pdo,string $id,string $uid,?string $revis
     return $r;
 }
 function pokelar_cam_admin_audit(PDO $pdo,string $actor,?string $campaign,string $action,string $entity,string $id,array $details):void {
-    $q=$pdo->prepare('INSERT INTO operation_logs(actor_user_id,action,entity_type,entity_id,details_json,campaign_id,scope_kind) VALUES(?,?,?,?,?,?,?)');
-    $q->execute([$actor,$action,$entity,$id,json_encode($details,JSON_THROW_ON_ERROR),$campaign,$campaign===null?'global':'campaign']);
+    $q=$pdo->prepare('INSERT INTO operation_logs(actor_user_id,action,entity_type,entity_id,details_json,campaign_id) VALUES(?,?,?,?,?,?)');
+    $q->execute([$actor,$action,$entity,$id,json_encode($details,JSON_THROW_ON_ERROR),$campaign]);
 }
 function pokelar_cam_platform_campaigns(PDO $pdo,array $claims):array {
     pokelar_cam_platform($pdo,$claims);
@@ -170,10 +170,8 @@ function pokelar_cam_platform_http(PDO $pdo,array $claims,string $method,string 
             $counts=[];
             foreach(['campaign_config','app_users','campaign_memberships'] as $table)
                 $counts[$table]=(int)$pdo->query('SELECT COUNT(*) FROM '.$table)->fetchColumn();
-            $quarantine=[];
-            foreach(['items','media_assets','operation_logs'] as $table)
-                $quarantine[$table]=(int)$pdo->query("SELECT COUNT(*) FROM ".$table." WHERE scope_kind='quarantine'")->fetchColumn();
-            $logs=$pdo->query("SELECT action,entity_type,entity_id,created_at FROM operation_logs WHERE scope_kind='global' AND campaign_id IS NULL AND action LIKE 'cam.%' ORDER BY id DESC LIMIT 50")->fetchAll(PDO::FETCH_ASSOC);
+            $quarantine=[]; // compatibility response; the universal catalog has no quarantine
+            $logs=$pdo->query("SELECT action,entity_type,entity_id,created_at FROM operation_logs WHERE campaign_id IS NULL AND action LIKE 'cam.%' ORDER BY id DESC LIMIT 50")->fetchAll(PDO::FETCH_ASSOC);
             return ['ok'=>true,'mode'=>'private_preview','counts'=>$counts,'quarantine'=>$quarantine,'audit'=>$logs,'purgeEnabled'=>false,'productionReady'=>false];
         });
     }
@@ -247,7 +245,7 @@ function pokelar_cam_local_users(PDO $pdo,array $ctx):array{
 // Keep the existing item validator/writer; no second item catalog.
 function pokelar_cam_official_item_projection(array $r):array{
     return ['dbId'=>(int)$r['id'],'id'=>$r['slug'],'name'=>$r['name'],'category'=>$r['category'],
-        'description'=>$r['description'],'effect'=>$r['effect'],'cost'=>$r['cost'],'imageUrl'=>null,'isCustom'=>false,
+        'description'=>$r['description'],'effect'=>$r['effect'],'cost'=>$r['cost'],'imageUrl'=>null,'isCustom'=>(bool)$r['is_custom'],
         'isHealingItem'=>(bool)$r['is_healing_item'],'isConsumable'=>(bool)$r['is_consumable'],'isStackable'=>(bool)$r['is_stackable'],
         'defaultMaxUses'=>$r['default_max_uses']!==null?(int)$r['default_max_uses']:null,
         'healingUnits'=>$r['healing_units']!==null?(int)$r['healing_units']:null,'specialProperties'=>$r['special_properties'],
@@ -263,7 +261,7 @@ function pokelar_cam_official_items_http(PDO $pdo,array $claims,string $method,s
     if($method==='GET'){
         return pokelar_cam_admin_tx($pdo,function()use($pdo,$claims,$id){
             pokelar_cam_platform($pdo,$claims,true);
-            $sql="SELECT * FROM items WHERE scope_kind='official' AND scope_namespace='G' AND campaign_id IS NULL AND is_custom=0";
+            $sql="SELECT * FROM items WHERE 1=1";
             if($id!==null){
                 $q=$pdo->prepare($sql.' AND id=?');$q->execute([$id]);$r=$q->fetch(PDO::FETCH_ASSOC);
                 if(!$r)pokelar_cam_deny(404,'ITEM_NOT_AVAILABLE');
@@ -308,7 +306,7 @@ function pokelar_cam_create_campaign(PDO $pdo,array $claims,array $body):array{
         $pdo->query('SELECT id FROM campaign_config ORDER BY id FOR UPDATE')->fetchAll();
         $accounts=pokelar_cam_admin_accounts($pdo,[$claims['uid'],...($master!==null?[$master]:[])]);
         $actor=pokelar_cam_platform($pdo,$claims,true);
-        $q=$pdo->prepare("SELECT details_json FROM operation_logs WHERE actor_user_id=? AND scope_kind='global'
+        $q=$pdo->prepare("SELECT details_json FROM operation_logs WHERE actor_user_id=?
             AND campaign_id IS NULL AND action='cam.campaign.create.receipt' AND entity_id=? LIMIT 2 FOR UPDATE");
         $q->execute([$actor['id'],$receipt]);$rows=$q->fetchAll(PDO::FETCH_COLUMN);
         if(count($rows)>1)pokelar_cam_deny(409,'CREATE_RECEIPT_AMBIGUOUS');
@@ -362,8 +360,8 @@ function pokelar_cam_deletion_impact(PDO $pdo,array $claims,string $id):array{
             $q=$pdo->prepare('SELECT COUNT(*) FROM '.pokelar_cam_ident($table).' WHERE campaign_id=?');
             $q->execute([$id]);$counts[$table]=(int)$q->fetchColumn();
         }
-        foreach(['items','media_assets','operation_logs'] as $table){
-            $q=$pdo->prepare('SELECT COUNT(*) FROM '.pokelar_cam_ident($table)." WHERE campaign_id=? AND scope_kind='campaign'");
+        foreach(['media_assets','operation_logs'] as $table){
+            $q=$pdo->prepare('SELECT COUNT(*) FROM '.pokelar_cam_ident($table)." WHERE campaign_id=?");
             $q->execute([$id]);$counts[$table]=(int)$q->fetchColumn();
         }
         $blockers=['PURGE_DB_STORAGE_GATE'];

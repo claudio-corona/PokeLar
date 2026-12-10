@@ -119,11 +119,11 @@ function pokelar_cam_root_exists(PDO $pdo,array $ctx,string $table,mixed $id,boo
 }
 function pokelar_cam_item_access(PDO $pdo,array $ctx,mixed $id,bool $write=false,bool $lock=false): bool {
     $key=pokelar_cam_uint($id);if($key===null||$key==='0')return false;
-    $q=$pdo->prepare('SELECT scope_kind,campaign_id,scope_namespace,is_custom FROM items WHERE id=?'.pokelar_cam_lock_suffix($pdo,$lock));
-    $q->execute([$key]);$r=$q->fetch(PDO::FETCH_ASSOC);if(!$r)return false;
-    if($r['scope_kind']==='official'&&$r['campaign_id']===null&&$r['scope_namespace']==='G'&&(int)$r['is_custom']===0)return !$write;
-    return $r['scope_kind']==='campaign'&&$r['campaign_id']===$ctx['campaignId']&&$r['scope_namespace']==='C:'.$ctx['campaignId']&&(int)$r['is_custom']===1&&
-        (!$write||($ctx['role']==='master'&&!empty($ctx['write'])&&$lock&&$pdo->inTransaction()));
+    // The catalog is shared. Only platform administrators may alter an
+    // existing universal model; inventory and campaign ownership are checked separately.
+    $q=$pdo->prepare('SELECT id FROM items WHERE id=?'.pokelar_cam_lock_suffix($pdo,$lock));
+    $q->execute([$key]);if($q->fetchColumn()===false)return false;
+    return !$write||(($ctx['platformRole']??null)==='admin'&&($ctx['role']??null)==='master'&&!empty($ctx['write'])&&$lock&&$pdo->inTransaction());
 }
 function pokelar_cam_inventory_exists(PDO $pdo,array $ctx,mixed $inventoryId,?string $ownerId=null,bool $lock=false): bool {
     $key=pokelar_cam_uint($inventoryId);if($key===null||$key==='0')return false;

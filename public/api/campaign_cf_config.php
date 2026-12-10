@@ -91,9 +91,9 @@ function pokelar_cf_prepare_materials(PDO $pdo,array $ctx,array $slugs,bool $cre
                 if($code>=400||empty($result['dbId']))throw new DomainException('Creazione materiale non completata.',409);
                 $id=(string)$result['dbId'];
             }elseif($status==='proposed_match_review'){
-                $q=$pdo->prepare("SELECT id FROM items WHERE campaign_id=? AND scope_kind='campaign' AND scope_namespace=? AND slug=? FOR UPDATE");
-                $q->execute([$scope,'C:'.$scope,$slug]);$found=$q->fetchColumn();
-                if($found===false)throw new DomainException('Materiale non locale.',409);
+                $q=$pdo->prepare("SELECT id FROM items WHERE slug=? AND is_custom=1 FOR UPDATE");
+                $q->execute([$slug]);$found=$q->fetchColumn();
+                if($found===false)throw new DomainException('Materiale personalizzato non disponibile.',409);
                 $id=(string)$found;
             }else throw new DomainException('Materiale da riconciliare: '.$slug,409);
             if(isset($bindings[$slug])&&(string)$bindings[$slug]!==$id)throw new DomainException('Associazione modificata.',409);
