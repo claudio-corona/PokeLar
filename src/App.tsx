@@ -16,7 +16,7 @@ import { MasterAdminModal } from './components/MasterAdminModal';
 import { hasSecretBlackModule } from './utils/pokemonHelpers';
 import type { BorsaItem, CloudTrainerBundle, PokedexEntry, PokemonMember, PokelarConfig, TrainerStatus } from './types/pokelar';
 import {
-  AuthUser, AuthGateState, initAuth, googleSignIn, logout, getInitialAssignedTrainerBundle, getBackendSessionToken, refreshSessionMe
+  AuthUser, AuthGateState, initAuth, googleSignIn, logout, getInitialAssignedTrainerBundle, getBackendSessionToken, refreshSessionMe, getCampaignClient, getCampaignMembership
 } from './services/googleAuth';
 import type { MasterEncyclopediasData } from './services/masterCatalog';
 import {
@@ -71,6 +71,8 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
   });
   const isMaster = user?.role === 'master';
   const itemCatalog = masterEncyclopedias?.items ?? [];
+  const membership=getCampaignMembership();
+  const campaignClient=membership?getCampaignClient():undefined;
 
   const clearCachedPlayerSession = () => {
     setPokemonSquad([]);
@@ -255,6 +257,13 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
     });
     inventorySave.current = save.catch((error) => {if (session === getBackendSessionToken()) setDataError(String(error));});
     return save;
+  };
+
+  const adjustCampaignBag = async (change:Record<string,unknown>)=>{
+    if(!campaignClient||!trainerStatus?.id||!inventorySnapshot.token)throw new Error('Aggiorna la Borsa prima di modificarla.');
+    await campaignClient.scoped('/api/trainers/me/inventory/adjust','POST',{...change,
+      expectedTrainerId:trainerStatus.id,expectedInventoryToken:inventorySnapshot.token});
+    await refreshTrainer();
   };
 
   const handleLaunchTest = (moduleId: string) => {
@@ -449,6 +458,10 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
             pokelarConfig={pokelarConfig}
             onRefreshTrainer={refreshTrainer}
             borsaItems={borsaItems}
+            campaignClient={campaignClient}
+            membership={membership??undefined}
+            onAdjustQuantity={(item,quantity)=>adjustCampaignBag({action:quantity?'upsert':'delete',dbId:item.dbId,quantity})}
+            onAddCatalogItem={(item,quantity,section)=>adjustCampaignBag({itemId:item.dbId,name:item.name,quantity,section})}
             itemCatalog={itemCatalog}
             masterEncyclopediaItems={masterEncyclopedias?.items}
             masterMoves={masterEncyclopedias?.moves}

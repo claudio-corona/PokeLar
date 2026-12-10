@@ -1,3 +1,5 @@
+import type {BoundCampaignClient} from '../../services/campaignSession';
+import {PlayerLocationWorkspace} from '../locations/react/PlayerLocationWorkspace';
 import {
   Wrench,
   ArrowLeft
@@ -6,12 +8,13 @@ import { pokelarAudio } from '../../utils/audio';
 import { MasterResponseCard } from './MasterResponseCard';
 
 interface RepairTouchScreenProps {
+  campaignClient?:BoundCampaignClient;
   onLaunchTest?: (moduleId: string) => void;
   onLaunchCustomDice?: (actionName: string, diceCount: number, moduleId?: string) => void;
   onBack: () => void;
 }
 
-export function RepairTouchScreen({ onBack }: RepairTouchScreenProps) {
+export function RepairTouchScreen({ onBack,campaignClient }: RepairTouchScreenProps) {
 
   return (
     <div className="space-y-3 text-left">
@@ -40,7 +43,7 @@ export function RepairTouchScreen({ onBack }: RepairTouchScreenProps) {
 
       <MasterResponseCard moduleId="REPAIR" accentColor="orange" />
 
-      <p className="text-xs text-slate-400">Per una diagnosi contestuale seleziona un macchinario effettivamente presente in Luoghi.</p>
+      {campaignClient?<PlayerLocationWorkspace client={campaignClient} module="REPAIR"/>:<p className="text-xs text-slate-400">Per una diagnosi contestuale seleziona un macchinario effettivamente presente in Luoghi.</p>}
     </div>
   );
 }

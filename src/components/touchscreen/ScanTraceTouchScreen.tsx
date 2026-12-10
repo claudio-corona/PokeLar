@@ -1,3 +1,5 @@
+import type {BoundCampaignClient} from '../../services/campaignSession';
+import {PlayerLocationWorkspace} from '../locations/react/PlayerLocationWorkspace';
 import { useState } from 'react';
 import {
   Footprints,
@@ -8,6 +10,7 @@ import { pokelarAudio } from '../../utils/audio';
 import { MasterResponseCard } from './MasterResponseCard';
 
 interface ScanTraceTouchScreenProps {
+  campaignClient?:BoundCampaignClient;
   hasScan: boolean;
   hasTrace: boolean;
   onLaunchTest?: (moduleId: string) => void;
@@ -16,6 +19,7 @@ interface ScanTraceTouchScreenProps {
 }
 
 export function ScanTraceTouchScreen({
+  campaignClient,
   hasScan,
   hasTrace,
   onBack
@@ -91,12 +95,14 @@ export function ScanTraceTouchScreen({
       {activeTab === 'scan' && hasScan && (
         <div className="space-y-3">
           <MasterResponseCard moduleId="SCAN" accentColor="emerald" />
+          {campaignClient&&<PlayerLocationWorkspace client={campaignClient} module="SCAN"/>}
         </div>
       )}
 
       {activeTab === 'trace' && hasTrace && (
         <div className="space-y-3">
           <MasterResponseCard moduleId="TRACE" accentColor="amber" />
+          {campaignClient&&<PlayerLocationWorkspace client={campaignClient} module="TRACE"/>}
         </div>
       )}
     </div>

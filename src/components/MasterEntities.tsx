@@ -16,10 +16,10 @@ type Instance=Model&{model_id:number;poi_id:number|null;location_id:number|null;
 type Data={ready:boolean;models:Model[];instances:Instance[];pois:{id:number;name:string;location_id:number;location_name:string}[];links:{id:number;name:string;from_location_id:number;to_location_id:number;controller_poi_id:number|null}[];categories:Record<string,string>;dimensions:Record<string,Record<string,string[]>>};
 const blank=():Config=>({name:'',description:'',masterNotes:''});
 const labels:Record<string,string>={integrity:'Integrità',power:'Alimentazione',access:'Serratura',opening:'Apertura',alarm:'Allarme',intact:'Integra',damaged:'Danneggiata',destroyed:'Distrutta',on:'Accesa / attivo',off:'Spenta / disattivato',locked:'Bloccata',free:'Libera',open:'Aperta',closed:'Chiusa'};
-export function MasterEntities({client,readOnly,onDirty}:{client:BoundCampaignClient;readOnly:boolean;onDirty?:(v:boolean)=>void}){
+export function MasterEntities({client,readOnly,onDirty,initialView='archive'}:{client:BoundCampaignClient;readOnly:boolean;onDirty?:(v:boolean)=>void;initialView?:'archive'|'queue'}){
  const [data,setData]=useState<Data|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [mode,setMode]=useState<'model'|'instance'>('model'),[record,setRecord]=useState<Model|Instance|null>(null);
- const [view,setView]=useState<'archive'|'queue'>('archive'),[list,setList]=useState<'model'|'instance'>('model'),[tab,setTab]=useState<'general'|'states'|'interactions'|'placement'>('general');
+ const [view,setView]=useState<'archive'|'queue'>(initialView),[list,setList]=useState<'model'|'instance'>('model'),[tab,setTab]=useState<'general'|'states'|'interactions'|'placement'>('general');
  const [baseline,setBaseline]=useState<string|null>(null),[terminalDirty,setTerminalDirty]=useState(false),[queueDirty,setQueueDirty]=useState(false);
  const [query,setQuery]=useState(''),[categoryFilter,setCategoryFilter]=useState('');
  const [category,setCategory]=useState('terminal'),[config,setConfig]=useState<Config>(blank),[initial,setInitial]=useState<States>({}),[state,setState]=useState<States>({});

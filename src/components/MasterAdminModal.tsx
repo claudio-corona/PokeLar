@@ -1,3 +1,9 @@
+import {getCampaignClient,getCampaignMembership} from '../services/googleAuth';
+import {MasterLocationArchive} from './locations/react/MasterLocationArchive';
+import {MasterLocationLive} from './locations/react/MasterLocationLive';
+import {MasterEntities} from './MasterEntities';
+import {ActivitiesWorkspace} from './ActivitiesWorkspace';
+import CampaignMembershipConsole from './CampaignMembershipConsole';
 import {CampaignTimePanel} from './CampaignTime';
 import {MasterLiveDashboard, useMasterDashboardPrefs, masterLivePages, masterAdminPages, masterCatalogPages} from './MasterLiveDashboard';
 import {MasterQuickView, pokemonSpecies, type MasterRecordRef, type MasterRecordLoader} from './MasterQuickView';
@@ -801,10 +807,10 @@ function TrainerEditor({ trainers, reload, onAccountChanged, onQuick }: { traine
       {status && <p role="status" className={status.includes('salvat') ? 'text-emerald-300' : 'text-amber-200'}>{status}</p>}
     </form>}
     {nestedResource && bundle && <RecordPanel title={nestedResource.label} close={() => setNested(undefined)}>
-      <ResourceEditor resource={nestedResource} trainers={trainers} trainerId={bundle.trainerId} openRecord={nested?.record} onQuick={onQuick} onSaved={async () => {
+      {nestedResource.label==='Account'&&getCampaignMembership()?<CampaignMembershipConsole client={getCampaignClient()} readOnly={getCampaignMembership()?.status==='archived'}/>:<ResourceEditor resource={nestedResource} trainers={trainers} trainerId={bundle.trainerId} openRecord={nested?.record} onQuick={onQuick} onSaved={async () => {
         edit(await db.fetchAdminTrainerDetail(bundle.trainerId));
         if (nestedResource.label === 'Account') await onAccountChanged?.();
-      }} />
+      }} />}
     </RecordPanel>}
     </RecordPanel>}
     {trainerProgression && <ProgressionPanel master trainerId={trainerProgression.id}
@@ -817,6 +823,9 @@ export function MasterAdminModal(props:MasterAdminModalProps) {
   return props.isOpen?<MasterAdminSession key={props.accountScope} {...props}/>:null;
 }
 function MasterAdminSession({ isOpen, accountScope, onClose, onEncyclopediasUpdated, onAccountChanged, onCampaignChanged }: MasterAdminModalProps) {
+  const membership=getCampaignMembership();
+  const client=membership?getCampaignClient():undefined;
+  const readOnly=membership?.status==='archived';
   const [page, setPage] = useState('Dashboard');
   const [origin,setOrigin]=useState('Dashboard');
   const [notesDirty,setNotesDirty]=useState(false);
@@ -867,15 +876,20 @@ function MasterAdminSession({ isOpen, accountScope, onClose, onEncyclopediasUpda
           <main className="h-full overflow-auto bg-slate-900/60 p-3 sm:p-4">
             <h3 className="mb-3 text-lg font-semibold text-slate-100">{page}</h3>
             {error && <p role="alert" className="text-amber-200">{error}</p>}
-            {page === 'Dashboard' && <MasterLiveDashboard settings={settings} load={loadMasterRecord} onOpen={setQuick} onPage={openPage} onNotesDirty={setNotesDirty} onChanged={async()=>{await reload();await onCampaignChanged?.();}}/>}
+            {page === 'Dashboard' && <MasterLiveDashboard privateRequest={client?.scoped} readOnly={readOnly} settings={settings} load={loadMasterRecord} onOpen={setQuick} onPage={openPage} onNotesDirty={setNotesDirty} onChanged={async()=>{await reload();await onCampaignChanged?.();}}/>}
             {page === 'Allenatori' && <TrainerEditor trainers={trainers} reload={reload} onAccountChanged={onAccountChanged} onQuick={setQuick} />}
-            {page === 'Campagna' && <CampaignTimePanel onChanged={async () => { await reload(); await onCampaignChanged?.(); }} />}
+            {page === 'Campagna' && <CampaignTimePanel client={client} readOnly={readOnly} onChanged={async () => { await reload(); await onCampaignChanged?.(); }} />}
             {page === 'Regole' && <ProgressionRulesPanel />}
             {page === 'Pokémon Selvatici' && <ResourceEditor key="wild" wild resource={resources.find((item) => item.label === 'Pokémon')!} trainers={trainers} onQuick={setQuick} onSaved={onEncyclopediasUpdated} />}
             {page === 'COM' && <MasterComEditor trainers={trainers.filter((trainer) => !Number(trainer.is_archived))} />}
             {page === 'Moduli' && <MasterModules trainers={trainers} onChanged={onEncyclopediasUpdated} />}
             {page === 'ARCHIVE' && <ArchiveEditor trainers={trainers} />}
-            {resource && <ResourceEditor key={resource.label} resource={resource} trainers={trainers} onQuick={setQuick} onSaved={resource.label === 'Account' ? (onAccountChanged ?? onEncyclopediasUpdated) : onEncyclopediasUpdated} />}
+            {client&&page==='Luoghi'&&<MasterLocationLive client={client} readOnly={readOnly} onDirty={setNotesDirty}/>}
+            {client&&page==='Archivio Luoghi'&&<MasterLocationArchive client={client} readOnly={readOnly} onDirty={setNotesDirty}/>}
+            {client&&(page==='Entità'||page==='Regia Entità')&&<MasterEntities key={page} client={client} readOnly={readOnly} initialView={page==='Regia Entità'?'queue':'archive'} onDirty={setNotesDirty}/>}
+            {client&&membership&&page==='Attività Secondarie'&&<ActivitiesWorkspace client={client} membership={membership}/>}
+            {client&&page==='Account'&&<CampaignMembershipConsole client={client} readOnly={readOnly}/>}
+            {resource && !(client&&['Luoghi','Account'].includes(page)) && <ResourceEditor key={resource.label} resource={resource} trainers={trainers} onQuick={setQuick} onSaved={resource.label === 'Account' ? (onAccountChanged ?? onEncyclopediasUpdated) : onEncyclopediasUpdated} />}
           </main>
         </div>
       </div>

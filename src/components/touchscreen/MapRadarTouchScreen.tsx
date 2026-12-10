@@ -1,3 +1,5 @@
+import type {BoundCampaignClient} from '../../services/campaignSession';
+import {MapHistoryWorkspace} from '../locations/react/MapHistoryWorkspace';
 import { useState, useEffect, useRef } from 'react';
 import { useLocationMedia } from './useLocationMedia';
 import {
@@ -31,6 +33,7 @@ import type { LocationEntry } from '../../types/pokelar';
 interface LocationImage { id: string; name: string; url: string; size?: string; webViewLink?: string; }
 
 interface MapRadarTouchScreenProps {
+  campaignClient?:BoundCampaignClient;
   hasMap: boolean;
   hasRadar: boolean;
   hasSonar: boolean;
@@ -41,6 +44,7 @@ interface MapRadarTouchScreenProps {
 }
 
 export function MapRadarTouchScreen({
+  campaignClient,
   hasMap,
   hasRadar,
   hasSonar,
@@ -301,7 +305,8 @@ export function MapRadarTouchScreen({
       )}
 
       {/* Mappa della campagna */}
-      {activeTab === 'map' && hasMap && (
+      {activeTab==='map'&&hasMap&&campaignClient&&<MapHistoryWorkspace client={campaignClient}/>}
+      {activeTab === 'map' && hasMap && !campaignClient && (
         <div className="space-y-3">
           {/* Risposta Master */}
           <MasterResponseCard

@@ -1,3 +1,6 @@
+import type {BoundCampaignClient,Membership} from '../services/campaignSession';
+import {PlayerLocationWorkspace} from './locations/react/PlayerLocationWorkspace';
+import {ActivitiesWorkspace} from './ActivitiesWorkspace';
 import { MegaSheetRequirements } from './MegaRequirements';
 import { MoveLegend } from './MoveLegend';
 import { PokeballIcon } from './PokeballIcon';
@@ -122,6 +125,10 @@ function isPorygonEvolution(pkmn: PokemonMember): boolean {
 
 interface PokelarChassisProps {
   battle?: Battle;
+  campaignClient?:BoundCampaignClient;
+  membership?:Membership;
+  onAdjustQuantity?:(item:BorsaItem,quantity:number)=>Promise<void>;
+  onAddCatalogItem?:(item:ItalianItemEntry,quantity:number,section:BorsaItem['section'])=>Promise<void>;
   activeSide?: 'front' | 'back';
   onSwitchSide?: (side: 'front' | 'back') => void;
   slot1: string | null;
@@ -163,6 +170,7 @@ interface PokelarChassisProps {
 
 export function PokelarChassis({
   battle,
+  campaignClient,membership,onAdjustQuantity,onAddCatalogItem,
   activeSide = 'front',
   onSwitchSide,
   slot1,
@@ -274,7 +282,7 @@ export function PokelarChassis({
 
   // Internal screen app selected
   const [screenApp, setScreenApp] = useState<
-    'home' | 'pokemon' | 'status' | 'com' | 'archive' | 'borsa' | 'map' | 'scan' | 'dex' | 'repair' | 'med' | 'camera' | 'spettrosonda' | 'rocket' | 'synergies'
+    'home' | 'pokemon' | 'status' | 'com' | 'archive' | 'borsa' | 'map' | 'scan' | 'dex' | 'repair' | 'med' | 'camera' | 'spettrosonda' | 'rocket' | 'synergies' | 'locations' | 'activities'
   >('home');
   const [battleModule, setBattleModule] = useState<{screen: typeof screenApp; target?: string}>();
   const visibleScreen = !battle ? screenApp : battle.status === 'active' && battleModule?.screen === screenApp ? screenApp : undefined;
@@ -1344,6 +1352,14 @@ export function PokelarChassis({
                       </div>
                     </button>
 
+                    {campaignClient&&membership?.role==='trainer'&&!battle&&<>
+                      <button type="button" onClick={()=>{pokelarAudio.playClick();setScreenApp('locations');}} className="w-full flex items-center justify-between p-2.5 bg-slate-900/90 hover:border-cyan-500/50 rounded-xl border border-slate-800 text-left">
+                        <span className="text-xs font-semibold text-slate-100">LUOGHI · ACCESS</span><ChevronRight className="w-4 h-4 text-slate-500"/>
+                      </button>
+                      <button type="button" onClick={()=>{pokelarAudio.playClick();setScreenApp('activities');}} className="w-full flex items-center justify-between p-2.5 bg-slate-900/90 hover:border-cyan-500/50 rounded-xl border border-slate-800 text-left">
+                        <span className="text-xs font-semibold text-slate-100">Attività Secondarie</span><ChevronRight className="w-4 h-4 text-slate-500"/>
+                      </button>
+                    </>}
                     {/* 4. POI BORSA */}
                     <button
                       onClick={() => {
@@ -2498,6 +2514,10 @@ export function PokelarChassis({
                   </div>
                 )}
 
+                {visibleScreen==='locations'&&campaignClient&&membership?.role==='trainer'&&
+                  <div className="space-y-2"><button type="button" className="silph-tasto-menu" onClick={()=>setScreenApp('home')}>Indietro</button><PlayerLocationWorkspace client={campaignClient}/></div>}
+                {visibleScreen==='activities'&&campaignClient&&membership?.role==='trainer'&&
+                  <div className="space-y-2"><button type="button" className="silph-tasto-menu" onClick={()=>setScreenApp('home')}>Indietro</button><ActivitiesWorkspace client={campaignClient} membership={membership}/></div>}
                 {/* Sub-view: Modulo COM (Sempre Presente) */}
                 {visibleScreen === 'com' && (
                   <ComTouchScreen
@@ -2529,6 +2549,9 @@ export function PokelarChassis({
                 {/* Sub-view: Modulo BORSA (Sempre Presente come COM e ARCHIVE) */}
                 {visibleScreen === 'borsa' && (
                   <BorsaTouchScreen
+                    campaignClient={membership?.role==='trainer'?campaignClient:undefined}
+                    onAdjustQuantity={onAdjustQuantity}
+                    onAddCatalogItem={onAddCatalogItem}
                     pokemon={pokemonSquad ?? []}
                     onBack={() => setScreenApp('home')}
                     onLaunchTest={onLaunchTest}
@@ -2548,6 +2571,7 @@ export function PokelarChassis({
                 {/* Sub-view: Mappa e Radar (Solo se MAP, RADAR o SONAR) */}
                 {visibleScreen === 'map' && hasMapOrRadar && (
                   <MapRadarTouchScreen
+                    campaignClient={!battle&&membership?.role==='trainer'?campaignClient:undefined}
                     hasMap={hasMap}
                     hasRadar={hasRadar}
                     hasSonar={hasSonar}
@@ -2559,6 +2583,7 @@ export function PokelarChassis({
                 {/* Sub-view: Scansione Ambientale (Solo se SCAN o TRACE) */}
                 {visibleScreen === 'scan' && hasScanOrTrace && (
                   <ScanTraceTouchScreen
+                    campaignClient={!battle&&membership?.role==='trainer'?campaignClient:undefined}
                     hasScan={hasScan}
                     hasTrace={hasTrace}
                     onBack={() => setScreenApp('home')}
@@ -2583,6 +2608,7 @@ export function PokelarChassis({
                 {/* Sub-view: Repair (Separato per modulo REPAIR) */}
                 {visibleScreen === 'repair' && hasRepair && (
                   <RepairTouchScreen
+                    campaignClient={!battle&&membership?.role==='trainer'?campaignClient:undefined}
                     onBack={() => setScreenApp('home')}
                   />
                 )}
@@ -2597,6 +2623,7 @@ export function PokelarChassis({
                 {/* Sub-view: Camera (Sensore Ottico) */}
                 {visibleScreen === 'camera' && hasCamera && (
                   <CameraTouchScreen
+                    campaignClient={!battle&&membership?.role==='trainer'?campaignClient:undefined}
                     onBack={() => setScreenApp('home')}
                     onSignIn={onSignIn}
                   />
@@ -2612,6 +2639,7 @@ export function PokelarChassis({
                 {/* Sub-view: Modulo Rocket (Modulo Nero) */}
                 {visibleScreen === 'rocket' && hasRocketModule && (
                   <RocketTouchScreen
+                    campaignClient={!battle&&membership?.role==='trainer'?campaignClient:undefined}
                     onBack={() => setScreenApp('home')}
                     onOpenArchive={() => setScreenApp('archive')}
                     trainerStatus={trainerStatus}
