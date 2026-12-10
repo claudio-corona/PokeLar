@@ -157,9 +157,8 @@ def run(tmp,stack):
       INSERT INTO moves(id,slug,name_it) VALUES (1002,'fixture-move','Fixture move');
       INSERT INTO abilities(id,slug,name_it) VALUES (1002,'fixture-ability','Fixture ability');""")
     config=tmp/'migration.php'
-    manifest=tmp/'manifest.json'
     config.write_text(f"<?php return ['DB_HOST'=>'localhost','DB_SOCKET'=>'{sock}',"
-                      f"'DB_NAME'=>'{CAM_CLI}','DB_USER'=>'root','CAM_MIGRATION_MANIFEST'=>'{manifest}'];")
+                      f"'DB_NAME'=>'{CAM_CLI}','DB_USER'=>'root'];")
     command=['bash',str(ROOT/'scripts/upgrade_db_3_0.sh')]
     classification=json.loads(sp.check_output([*command,'--manifest-template',str(config),CAM_CLI],env=env,text=True))
     assert not any(classification['legacy_blockers'].values())
@@ -204,7 +203,7 @@ def run(tmp,stack):
     migrated=dump(CAM_CLI)
     restore(CAM_CLI_RESTORE,migrated)
     verify_dump(CAM_CLI_RESTORE,migrated)
-    print('CAM CLI: verified manifest, staged migration, populated legacy preservation and exact restore PASS',flush=True)
+    print('CAM CLI: universal catalog, staged migration, populated legacy preservation and exact restore PASS',flush=True)
     # CAM-A uses the same already validated temporary database. Metadata only.
     sp.run([php,str(ROOT/'tests/cam_schema_preflight.php'),str(sock)],env=env,check=True)
     # CAM-B: explicit staged migration, never activated by application bootstrap.

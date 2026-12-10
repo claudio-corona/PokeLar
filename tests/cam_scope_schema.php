@@ -17,20 +17,19 @@ $first=pokelar_cam_finalize_schema($pdo,true);
 scheck(count($first)>0,'expected scoped schema delta');
 scheck(pokelar_cam_finalize_schema($pdo,true)===[],'cutover rerun changed DDL');
 scheck($pdo->query("SELECT campaign_id FROM archive_folder_assignments WHERE trainer_id=92001 AND folder_label='CAM shared folder'")->fetchColumn()==='master','archive grant lost');
-scheck((int)$pdo->query("SELECT is_custom FROM items WHERE id=92002")->fetchColumn()===1,'local compatibility flag');
+scheck((int)$pdo->query("SELECT is_custom FROM items WHERE id=92002")->fetchColumn()===0,'original custom flag preserved');
 $pdo->beginTransaction();
 try{
     $b=str_repeat('c',32);
     $pdo->prepare("INSERT INTO campaign_config(id,campaign_name,data_mode) VALUES(?,'Fixture C','db_only')")->execute([$b]);
     $pdo->prepare("INSERT INTO trainers(id,trnr_code,name,campaign_id) VALUES(94001,'CAM-LEGACY','Fixture B',?)")->execute([$b]);
-    $pdo->prepare("INSERT INTO items(id,slug,name,is_custom,campaign_id,scope_kind,scope_namespace) VALUES(94001,'cam-fixture-local','Fixture B',1,?,'campaign',?)")->execute([$b,'C:'.$b]);
+    $pdo->exec("INSERT INTO items(id,slug,name,is_custom) VALUES(94001,'cam-fixture-new','Fixture B',1)");
     $pdo->prepare("INSERT INTO archive_folders(label,visibility,campaign_id) VALUES('CAM shared folder','restricted',?)")->execute([$b]);
     $pdo->prepare("INSERT INTO archive_folder_assignments(campaign_id,folder_label,trainer_id) VALUES(?,'CAM shared folder',94001)")->execute([$b]);
     sreject($pdo,"INSERT INTO trainers(trnr_code,name,campaign_id) VALUES('CAM-LEGACY','Duplicate',?)",[$b]);
     sreject($pdo,"INSERT INTO trainer_pokemon(trainer_id,name,campaign_id) VALUES(92001,'Cross-scope',?)",[$b]);
     sreject($pdo,"INSERT INTO archive_folder_assignments(campaign_id,folder_label,trainer_id) VALUES(?,'CAM shared folder',92001)",[$b]);
-    sreject($pdo,"INSERT INTO items(slug,name,is_custom,campaign_id,scope_kind,scope_namespace) VALUES('invalid-scope','Fixture',0,?,'official','G')",[$b]);
-    sreject($pdo,"INSERT INTO items(slug,name,is_custom,campaign_id,scope_kind,scope_namespace) VALUES('invalid-namespace','Fixture',1,?,'campaign','G')",[$b]);
+    sreject($pdo,"INSERT INTO items(slug,name,is_custom) VALUES('cam-fixture-local','Duplicate universal model',1)");
     $pdo->prepare("INSERT INTO trainer_pokemon(trainer_id,name,campaign_id) VALUES(NULL,'Ownerless B',?)")->execute([$b]);
     scheck(!array_filter(pokelar_cam_scope_review($pdo)),'unexpected cross-link after valid fixture inserts');
     // A derived table without denormalized scope needs the server guard:

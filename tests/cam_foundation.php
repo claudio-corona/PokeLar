@@ -25,7 +25,7 @@ foreach(array_merge(pokelar_cam_direct_tables(),pokelar_cam_mixed_tables()) as $
     if(!pokelar_cam_schema_table($pdo,$t))continue;
     cam_check((int)$pdo->query('SELECT COUNT(*) FROM '.pokelar_cam_ident($t).' WHERE campaign_id IS NOT NULL')->fetchColumn()===0,'implicit backfill');
 }
-foreach(pokelar_cam_mixed_tables() as $t)cam_check((int)$pdo->query('SELECT COUNT(*) FROM '.pokelar_cam_ident($t).' WHERE scope_kind IS NOT NULL')->fetchColumn()===0,'implicit classification');
+cam_check(!pokelar_cam_schema_col($pdo,'items','campaign_id')&&!pokelar_cam_schema_col($pdo,'items','scope_kind')&&!pokelar_cam_schema_col($pdo,'items','scope_namespace'),'universal catalog');
 $pdo->beginTransaction();
 try {
     $pdo->exec("INSERT INTO campaign_config(id,campaign_name,data_mode) VALUES ('cam-fixture-a','Fixture A','db_only'),('cam-fixture-b','Fixture B','db_only')");

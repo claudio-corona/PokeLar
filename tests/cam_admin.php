@@ -49,5 +49,5 @@ edeny(fn()=>pokelar_cam_campaign_lifecycle($pdo,$admin,'master','0','active'),'L
 pokelar_cam_campaign_lifecycle($pdo,$admin,'master','1','active');
 echeck(pokelar_cam_context($pdo,$co,'master','0:0:2','read')['role']==='trainer','reopened');
 foreach(['create','purge','copy_model'] as $op)edeny(fn()=>pokelar_cam_platform_mutation_gate($pdo,$admin,$op),'CAMPAIGN_ACTIVATION_GATE');
-echeck((int)$pdo->query("SELECT COUNT(*) FROM operation_logs WHERE action LIKE 'cam.%' AND scope_kind IN ('global','campaign')")->fetchColumn()>=8,'audit missing');
+echeck((int)$pdo->query("SELECT COUNT(*) FROM operation_logs WHERE action LIKE 'cam.%'")->fetchColumn()>=8,'audit missing');
 echo 'CAM-E services: platform metadata, master appointment, last master/admin guard, pending/co-control, revocation, lifecycle and closed creation/purge/copy gates PASS'.PHP_EOL;

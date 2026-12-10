@@ -17,8 +17,7 @@ try{
         (93002,'other@fixture.test','fixture-google-other','trainer','active','standard')");
     $pdo->prepare("INSERT INTO campaign_memberships(campaign_id,user_id,campaign_role,status,trainer_id) VALUES(?,93002,'trainer','active',93001)")->execute([$b]);
     $pdo->prepare("INSERT INTO campaign_memberships(campaign_id,user_id,campaign_role,status) VALUES(?,92001,'master','active')")->execute([$b]);
-    $pdo->prepare("INSERT INTO items(id,slug,name,is_custom,campaign_id,scope_kind,scope_namespace) VALUES(93001,'cam-other','Fixture other',1,?,'campaign',?)")->execute([$b,'C:'.$b]);
-    $pdo->exec("INSERT INTO items(id,slug,name,is_custom,scope_kind,scope_namespace) VALUES(93002,'cam-quarantined','Fixture quarantined',0,'quarantine','Q:93002')");
+    $pdo->exec("INSERT INTO items(id,slug,name,is_custom) VALUES(93001,'cam-other','Fixture other',1),(93002,'cam-universal','Fixture universal',0)");
     $admin=claims(93001,'platform');$player=claims(92002,'player1');$co=claims(92003,'player2');$other=claims(93002,'other');$master=claims(92001,'master',2);
     dcheck(pokelar_cam_platform($pdo,$admin)['platformRole']==='admin','Admin platform');
     ddeny(fn()=>pokelar_cam_platform($pdo,$player),403);
@@ -34,22 +33,10 @@ try{
     ddeny(fn()=>pokelar_cam_context($pdo,$player,null,'0:0:0','read'),409);
     ddeny(fn()=>pokelar_cam_context($pdo,$player,'master','0:1:0','read'),409);
     dcheck(pokelar_cam_root_exists($pdo,$ctx,'trainers',92001)&&!pokelar_cam_root_exists($pdo,$ctx,'trainers',93001),'root isolation');
-    // CAM-C deliberately preserves the legacy flag; this test runs before CAM-D2
-    // normalizes it. Runtime must deny the staged inconsistent record.
-    dcheck((int)$pdo->query('SELECT is_custom FROM items WHERE id=92002')->fetchColumn()===0,'CAM-C preserved legacy flag');
-    dcheck(!pokelar_cam_item_access($pdo,$ctx,92002),'staged inconsistent custom marker denied');
-    // Simulate the normalized flag inside this rolled-back transaction. The
-    // subsequent cam_scope_schema.php test exercises actual CAM-D2 normalization.
-    $pdo->exec('UPDATE items SET is_custom=1 WHERE id=92002');
-    dcheck(pokelar_cam_item_access($pdo,$ctx,92001)&&pokelar_cam_item_access($pdo,$ctx,92002)&&!pokelar_cam_item_access($pdo,$ctx,93001)&&!pokelar_cam_item_access($pdo,$ctx,93002),'item namespace isolation');
-    $pdo->exec('UPDATE items SET is_custom=0 WHERE id=92002');
-    dcheck(!pokelar_cam_item_access($pdo,$ctx,92002),'inconsistent custom marker denied');
-    $pdo->exec('UPDATE items SET is_custom=1 WHERE id=92002');
-    $pdo->exec('UPDATE items SET is_custom=1 WHERE id=92001');
-    dcheck(!pokelar_cam_item_access($pdo,$ctx,92001),'inconsistent official marker denied');
-    $pdo->exec('UPDATE items SET is_custom=0 WHERE id=92001');
+    dcheck((int)$pdo->query('SELECT is_custom FROM items WHERE id=92002')->fetchColumn()===0,'legacy flag preserved');
+    foreach([92001,92002,93001,93002] as $id)dcheck(pokelar_cam_item_access($pdo,$ctx,$id),'shared catalog read');
     $mc=pokelar_cam_context($pdo,$master,'master','2:0:0','master_write',true);
-    dcheck(pokelar_cam_item_access($pdo,$mc,92002,true,true)&&!pokelar_cam_item_access($pdo,$mc,92001,true,true),'Master local edits only');
+    dcheck(!pokelar_cam_item_access($pdo,$mc,92002,true,true),'Master cannot edit shared model');
     ddeny(fn()=>pokelar_cam_identity($pdo,['uid'=>92002,'email'=>'player1@fixture.test']),401);
     ddeny(fn()=>pokelar_cam_identity($pdo,claims(92004,'disabled')),403);
     $pdo->exec("UPDATE campaign_memberships SET status='revoked',revision=revision+1 WHERE campaign_id='master' AND user_id=92002");

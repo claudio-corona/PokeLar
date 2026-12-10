@@ -59,6 +59,6 @@ verify($exchange($profile)['account']['id']===$iid,'same subject can login');
 $pdo->prepare("UPDATE app_users SET status='disabled' WHERE id=?")->execute([$iid]);
 deny(fn()=>$exchange($profile),'ACCOUNT_DISABLED');
 // Remove only the synthetic account and its two dedicated audit rows.
-$pdo->prepare("DELETE FROM operation_logs WHERE scope_kind='global' AND entity_type='account' AND entity_id=? AND action IN ('cam.account.invite','cam.account.verify')")->execute([$iid]);
+$pdo->prepare("DELETE FROM operation_logs WHERE campaign_id IS NULL AND entity_type='account' AND entity_id=? AND action IN ('cam.account.invite','cam.account.verify')")->execute([$iid]);
 $pdo->prepare('DELETE FROM app_users WHERE id=?')->execute([$iid]);
 echo json_encode(['token'=>$out['sessionToken'],'session'=>$out],JSON_THROW_ON_ERROR);

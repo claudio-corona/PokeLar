@@ -48,7 +48,7 @@ INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,equipped_slot) VALU
         (media/'locations').mkdir(exist_ok=True)
         src=media/'locations/r03-http.png'
         sp.run([*php,'-r','$i=imagecreatetruecolor(32,16);imagefilledrectangle($i,0,0,15,15,0xff0000);imagefilledrectangle($i,16,0,31,15,0x00ff00);imagepng($i,$argv[1]);',str(src)],env=env,check=True)
-        sql("INSERT INTO media_assets(id,campaign_id,scope_kind,asset_type,original_filename,mime_type,size_bytes,storage_path) VALUES (98001,'master','campaign','location_image','r03-http.png','image/png',"+str(src.stat().st_size)+",'locations/r03-http.png')")
+        sql("INSERT INTO media_assets(id,campaign_id,asset_type,original_filename,mime_type,size_bytes,storage_path) VALUES (98001,'master','location_image','r03-http.png','image/png',"+str(src.stat().st_size)+",'locations/r03-http.png')")
     # Claims are signed by the real verifier, with current DB revision.
     tokens={};heads={}
     for actor,uid in [('master',1002),('pg',98001),('co',1004)]:
@@ -361,8 +361,8 @@ INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,equipped_slot) VALU
                 VALUES(98009,'master',NULL,98009,'HTTP capture wild',10,10,5,'Starter','{"str":4,"dex":4,"vit":4,"spe":4,"ins":4}',5,'Normale');
               INSERT INTO trainer_pokemon_abilities(id,trainer_pokemon_id,ability_id,ability_name)
                 SELECT 98009,98009,id,name_it FROM abilities WHERE slug='pressure';
-              INSERT INTO items(id,slug,name,category,is_custom,campaign_id,scope_kind,scope_namespace)
-                VALUES(98009,'r03-http-ball','Poké Ball','Pokeballs',1,'master','campaign','C:master');
+              INSERT INTO items(id,slug,name,category,is_custom)
+                VALUES(98009,'r03-http-ball','Poké Ball','Pokeballs',1);
               INSERT INTO trainer_inventory(id,trainer_id,item_id,item_name,category,quantity,section,slot_index)
                 VALUES(98009,98001,98009,'Poké Ball','Pokeballs',3,'TASCA',9876);
               UPDATE trainers SET dexterity=4,strength=4,hp_current=5 WHERE id=98001;""")
@@ -447,7 +447,7 @@ INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,equipped_slot) VALU
             req(image,status=404)
             sql("UPDATE trainer_modules SET equipped_slot=1 WHERE trainer_id=98001 AND module_id='MAP'")
             # Same physical file accidentally linked by a foreign domain must fail closed.
-            sql("INSERT INTO media_assets(campaign_id,scope_kind,asset_type,original_filename,mime_type,storage_path) SELECT id,'campaign','location_image','alias.png','image/png','locations/r03-http.png' FROM campaign_config WHERE id<>'master' LIMIT 1")
+            sql("INSERT INTO media_assets(campaign_id,asset_type,original_filename,mime_type,storage_path) SELECT id,'location_image','alias.png','image/png','locations/r03-http.png' FROM campaign_config WHERE id<>'master' LIMIT 1")
             req(image,status=404)
             sql("DELETE FROM media_assets WHERE original_filename='alias.png' AND storage_path='locations/r03-http.png'")
             assert pixel(req(image))=='ff0000 00ff00'

@@ -58,19 +58,13 @@ $pdo->exec("INSERT INTO com_messages(channel,sender_name,message,recipient_train
 $pdo->exec("INSERT INTO operation_logs(id,action,entity_type,details_json) VALUES(1001,'fixture','fixture','{}')");
 $pdo->exec("INSERT INTO item_use_receipts(trainer_id,request_id,inventory_id,pokemon_id,result_json) VALUES(1001,'00000000-0000-4000-8000-000000000001',1001,1001,'{}')");
 $pdo->exec("INSERT INTO campaign_item_effects(trainer_id,request_id,effect_index,pokemon_id,item_id,item_name,effect_json,used_hour,activate_hour,state,processed_hour,result_json) VALUES(1001,'00000000-0000-4000-8000-000000000001',0,1001,999999,'Synthetic removed item','{\"type\":\"manual\"}',64,64,'resolved',64,'{}')");
-$manifest=[];
-foreach(['items','media_assets','operation_logs'] as $t){
-    $row=$pdo->query('SELECT * FROM '.pokelar_cam_ident($t).' WHERE id=1001')->fetch(PDO::FETCH_ASSOC);
-    gcheck(is_array($row),'missing synthetic manifest record');
-    $manifest[$t][1001]=['scope'=>'campaign','fingerprint'=>pokelar_cam_legacy_fingerprint($row)];
-}
 $before=gsnapshot($pdo);
-$dry=pokelar_cam_backfill_legacy($pdo,$manifest,true);
+$dry=pokelar_cam_backfill_legacy($pdo,true);
 gcheck($dry['cutover_blocked']&&gsnapshot($pdo)===$before,'dry run mutated legacy fields');
 gcheck((int)$pdo->query('SELECT COUNT(*) FROM campaign_memberships')->fetchColumn()===0,'dry run wrote memberships');
-pokelar_cam_backfill_legacy($pdo,$manifest,false);
+pokelar_cam_backfill_legacy($pdo,false);
 gcheck(gsnapshot($pdo)===$before,'backfill legacy field changed');
-gcheck(pokelar_cam_backfill_legacy($pdo,[],false)['repeat'],'backfill repeat');
+gcheck(pokelar_cam_backfill_legacy($pdo,false)['repeat'],'backfill repeat');
 gcheck(!array_filter(pokelar_cam_scope_review($pdo)),'pre-finalize scope review');
 pokelar_cam_finalize_schema($pdo,true);
 gcheck(gsnapshot($pdo)===$before,'finalize legacy field changed');
