@@ -1,23 +1,23 @@
 <?php
 declare(strict_types=1);
 
-function pokelar_battle_offer_dance(PDO $pdo, array &$state, array $pending): void
+function pokelar_battle_offer_dance(PDO $pdo, array &$state, array $pending,?string $scope=null): void
 {
     $move = $pending['move'];
     $rules = pokelar_battle_move_rules($pdo,$move);
     if (!preg_match('/(?:^|-)dance(?:-|$)/',pokelar_slug((string) ($rules['name_en'] ?? '')))) return;
-    foreach (pokelar_battle_roster_abilities($pdo,$state,$state['participants']) as $key=>$abilities) {
+    foreach (pokelar_battle_roster_abilities($pdo,$state,$state['participants'],$scope) as $key=>$abilities) {
         if ($key === $pending['key'] || !array_intersect(['dancer','sincrodanza'],$abilities) ||
             ($state['combatEffects'][$key]['danceRound'] ?? null) === $state['round']) continue;
         $participant = $state['participants'][$key];
         $options = ['skip'=>'Rinuncia'];
         $mode = pokelar_battle_target_mode((string)($rules['target'] ?? ''),(string)($rules['slug'] ?? ''));
-        $targets = pokelar_battle_target_candidates($pdo,$state,$participant,$rules,$mode);
+        $targets = pokelar_battle_target_candidates($pdo,$state,$participant,$rules,$mode,false,false,$scope);
         $targets = array_values(array_filter($targets,static fn(string $target): bool =>
-            (pokelar_battle_vitals($pdo,$state['participants'][$target],false,$state)['hpCurrent'] ?? 0) > 0));
+            (pokelar_battle_vitals($pdo,$state['participants'][$target],false,$state,$scope)['hpCurrent'] ?? 0) > 0));
         if (!$targets) continue;
         if ($mode === 'area') {
-            $card = pokelar_battle_card($pdo,$state,$participant['pokemonId']);
+            $card = pokelar_battle_card($pdo,$state,$participant['pokemonId'],$scope);
             $targets = pokelar_battle_area_targets($state,$participant,$targets,(int)($card['derived']['targetLimit'] ?? 1));
         }
         if ($mode === 'randomEnemy') $options['random'] = 'Sorteggia un nemico';

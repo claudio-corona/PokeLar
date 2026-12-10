@@ -27,12 +27,12 @@ function pokelar_battle_berry_rule(?string $name): array
 }
 
 function pokelar_battle_held_hit(PDO $pdo,array &$state, array $source, array $victim, array $attacker, array $target,
-    array $move, array $rules): ?string
+    array $move, array $rules,?string $scope=null): ?string
 {
     if (pokelar_battle_field_has($state,'itemRestriction')) return null;
     $item = pokelar_battle_held_item($target);
     if (!$item || pokelar_battle_has_ability($target,'sticky-hold','antifurto') ||
-        pokelar_catalog_mega_equipment($pdo,(int)$item['heldItemId'],(string)$item['heldItemName'])) return null;
+        pokelar_catalog_mega_equipment($pdo,(int)$item['heldItemId'],(string)$item['heldItemName'],$scope)) return null;
     $magician = pokelar_battle_has_ability($attacker,'magician','prestigiatore');
     $pickpocket = pokelar_battle_has_ability($attacker,'pickpocket','arraffalesto') &&
         pokelar_battle_is_close_physical($move,$rules,$attacker);
@@ -315,24 +315,34 @@ function pokelar_battle_held_effects_allowed(PDO $pdo, array $pokemon,?string $s
     return false;
 }
 
-function pokelar_battle_symbiosis(PDO $pdo, array &$state): array
+function pokelar_battle_symbiosis(PDO $pdo, array &$state,?string $scope=null): array
 {
-    if (pokelar_battle_field_has($state,'itemRestriction') || pokelar_battle_field_has_ability($pdo,$state,'dark-aura','auratetra')) return [];
+    if($scope!==null)pokelar_battle_assert_scoped_ability_roster($pdo,$state,$scope);
+    if (pokelar_battle_field_has($state,'itemRestriction') || pokelar_battle_field_has_ability_in_scope($pdo,$state,$scope,'dark-aura','auratetra')) return [];
     $messages = [];
-    $roster = pokelar_battle_roster_abilities($pdo,$state,$state['participants']);
+    $roster = pokelar_battle_roster_abilities($pdo,$state,$state['participants'],$scope);
     foreach ($roster as $key=>$slugs) {
         if (!array_intersect(['symbiosis','simbiosi'],$slugs)) continue;
         $giver = $state['participants'][$key];
-        $card = pokelar_battle_card($pdo,$state,$giver['pokemonId']);
+        $card = pokelar_battle_card($pdo,$state,$giver['pokemonId'],$scope);
         $item = pokelar_battle_held_item($card);
         if (!$item || pokelar_battle_has_ability($card,'sticky-hold','antifurto') ||
-            pokelar_catalog_mega_equipment($pdo,(int)$item['heldItemId'],(string)$item['heldItemName'])) continue;
+            pokelar_catalog_mega_equipment($pdo,(int)$item['heldItemId'],(string)$item['heldItemName'],$scope)) continue;
         $options = [];
         foreach ($state['participants'] as $allyKey=>$ally) {
             if ($allyKey === $key || $ally['team'] !== $giver['team'] || empty($ally['active']) || empty($ally['pokemonId']) ||
                 empty($state['combatEffects'][$allyKey]['heldItemObserved'])) continue;
-            $recipient = pokelar_battle_card($pdo,$state,$ally['pokemonId']);
+            $recipient = pokelar_battle_card($pdo,$state,$ally['pokemonId'],$scope);
             if (($recipient['hpCurrent'] ?? 0) <= 0 || pokelar_battle_held_item($recipient)) continue;
+            if($scope!==null){
+                // Validate physical provenance before creating a temporary held transfer.
+                // Multi-hop overrides and unsupported held profiles remain gated.
+                $physical=pokelar_battle_scoped_condition_card($pdo,$state,$key,$scope,true);
+                if(pokelar_battle_held_item($physical)!==$item)
+                    pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
+                pokelar_battle_scoped_condition_card($pdo,$state,$allyKey,$scope);
+                pokelar_battle_scoped_held_transfer_guard($pdo,$item,$ally['trainerId']??null,$scope);
+            }
             $options[$allyKey] = $ally['name'];
         }
         if (count($options) === 1) {

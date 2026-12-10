@@ -64,7 +64,7 @@ function pokelar_battle_v6_evolution(PDO $pdo, array $card, mixed $decision): vo
     if ($final) throw new DomainException('Questa mossa richiede un Pokémon che possa ancora evolversi.');
 }
 
-function pokelar_battle_v6_prepare(PDO $pdo, array $state, array $source, array $card, array $move, array $rules, array $targets, array $body, bool $master, bool $release): array
+function pokelar_battle_v6_prepare(PDO $pdo, array $state, array $source, array $card, array $move, array $rules, array $targets, array $body, bool $master, bool $release,?string $scope=null): array
 {
     $slug=pokelar_battle_v6_move($rules);
     if ($slug==='') return $move;
@@ -81,7 +81,7 @@ function pokelar_battle_v6_prepare(PDO $pdo, array $state, array $source, array 
     }
     if ($slug==='sky-drop' && !$release) {
         $target=$state['participants'][$targets[0] ?? ''] ?? [];
-        $recipient=empty($target['pokemonId']) ? [] : (pokelar_battle_card($pdo,$state,$target['pokemonId']) ?? []);
+        $recipient=empty($target['pokemonId']) ? [] : (pokelar_battle_card($pdo,$state,$target['pokemonId'],$scope) ?? []);
         $recipient=$recipient ? pokelar_battle_combat_type($state,$target['key'],$recipient) : [];
         if (!$recipient || pokelar_battle_has_type($recipient,'flying')) throw new DomainException('Cadutalibera richiede un bersaglio non Volante.');
         $str=$card['stats']['str'] ?? null;
@@ -94,7 +94,7 @@ function pokelar_battle_v6_prepare(PDO $pdo, array $state, array $source, array 
             throw new DomainException('Il Master deve confermare la capacità di trasporto.');
         }
     }
-    if ($slug==='shadow-force' && (!pokelar_table_exists($pdo,'battle_shadow_wounds') || pokelar_battle_campaign_hour($pdo)===null)) {
+    if ($slug==='shadow-force' && (!pokelar_table_exists($pdo,'battle_shadow_wounds') || pokelar_battle_campaign_hour($pdo,$scope)===null)) {
         throw new DomainException('Oscurotuffo richiede tempo di campagna inizializzato e archivio delle ferite.');
     }
     return $move;

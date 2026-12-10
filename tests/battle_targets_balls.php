@@ -24,6 +24,14 @@ check((int)$pdo->query('SELECT @@skip_networking')->fetchColumn()===1,'MariaDB i
 pokelar_run_additive_migrations($pdo);
 pokelar_run_additive_migrations($pdo);
 check(pokelar_col_exists($pdo,'trainer_pokemon','pokeball_item_id'),'Ball schema present and idempotent');
+$previousLocale=setlocale(LC_CTYPE,0);
+try{
+    setlocale(LC_CTYPE,'C');
+    foreach(['Poké Ball'=>4,'POKÉ BALL'=>4,"Poke\u{0301} Ball"=>4,'Pokéball'=>4,'Mega Ball'=>6,'Ultra Ball'=>8] as $name=>$pool)
+        check(pokelar_battle_capture_seal($name)===$pool,'Canonical seal independent of locale: '.$name);
+    check(pokelar_battle_capture_seal('Master Ball')===null,'Special ball still requires its own profile');
+    check(pokelar_battle_capture_seal('Poké Ball fake')===null,'Do not accept arbitrary names');
+}finally{if(is_string($previousLocale))setlocale(LC_CTYPE,$previousLocale);}
 
 $pdo->exec("INSERT INTO trainers(id,trnr_code,name,trainer_type) VALUES(1,'T','Test','PG'),(2,'T2','Test 2','PG')");
 foreach ([11=>1,12=>1,13=>2,14=>2,15=>null] as $id=>$trainer) {

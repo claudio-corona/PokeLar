@@ -36,7 +36,7 @@ function pokelar_battle_closeout_mode(array $rules,string $kind): string|int|nul
     return pokelar_battle_mechanics($rules,$kind)[0]['mode'] ?? null;
 }
 
-function pokelar_battle_closeout_usage(PDO $pdo,array $state,array $member,array $card,array $rules,array $move): void
+function pokelar_battle_closeout_usage(PDO $pdo,array $state,array $member,array $card,array $rules,array $move,?string $scope=null): void
 {
     $id=$member['pokemonId'] ?? 0;
     $round=$state['round'];
@@ -51,7 +51,7 @@ function pokelar_battle_closeout_usage(PDO $pdo,array $state,array $member,array
     foreach ($state['participants'] as $other) {
         if (empty($other['active']) || $other['team']===$member['team'] ||
             empty($state['closeout'][$other['pokemonId']]['imprison'])) continue;
-        $opponent=pokelar_battle_card($pdo,$state,$other['pokemonId']);
+        $opponent=pokelar_battle_card($pdo,$state,$other['pokemonId'],$scope);
         if (($opponent['hpCurrent'] ?? 0)>0 && array_filter($opponent['moves'],static fn(array $known): bool =>
             !empty($known['isLearned']) && ($known['moveId'] ?? $known['id'])===($move['moveId'] ?? $move['id'] ?? null))) {
             throw new DomainException('Esclusiva impedisce di usare una mossa conosciuta dall’avversario.');
@@ -636,13 +636,13 @@ function pokelar_battle_closeout_enforce_encore(array $state,array $member,strin
     return true;
 }
 
-function pokelar_battle_closeout_sleep_options(PDO $pdo,array $state,array $member,array $card,array $rules): array
+function pokelar_battle_closeout_sleep_options(PDO $pdo,array $state,array $member,array $card,array $rules,?string $scope=null): array
 {
     $moves=array_values(array_filter($card['moves'] ?? [],static fn(array $move): bool =>
         !empty($move['isLearned']) && (int)($move['moveId'] ?? $move['id'])!==(int)$rules['id']));
     $enemies=array_filter($state['participants'],static fn(array $target): bool =>
         !empty($target['active']) && !empty($target['pokemonId']) && $target['team']!==$member['team']);
-    $enemies=array_filter($enemies,static fn(array $target): bool => (pokelar_battle_vitals($pdo,$target,false,$state)['hpCurrent'] ?? 0)>0);
+    $enemies=array_filter($enemies,static fn(array $target): bool => (pokelar_battle_vitals($pdo,$target,false,$state,$scope)['hpCurrent'] ?? 0)>0);
     if (!$moves || !$enemies) throw new DomainException('Sonnolalia richiede una mossa conosciuta e un nemico disponibile.');
     $move=$moves[array_rand($moves)];
     return ['move'=>$move['name'],'target'=>$enemies[array_rand($enemies)]['name']];

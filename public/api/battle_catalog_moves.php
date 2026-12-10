@@ -136,8 +136,20 @@ function pokelar_battle_catalog_apply(PDO $pdo,array &$state,array $pending,arra
     return $notes;
 }
 
-function pokelar_battle_catalog_start_round(PDO $pdo,array &$state): array
+function pokelar_battle_catalog_start_round(PDO $pdo,array &$state,?string $scope=null): array
 {
+    if($scope!==null){
+        pokelar_battle_assert_scoped_ability_roster($pdo,$state,$scope);
+        // Validate the persisted deferred record before removing it.
+        foreach($state['catalogDelayedConditions']??[] as $key=>$effect){
+            if(!is_array($effect)||!is_int($effect['due']??null)||$effect['due']<1||
+                !is_int($effect['pokemonId']??null)||!is_string($effect['source']??null)||
+                !is_array($effect['move']??null)||!is_string($effect['name']??null)||
+                !isset($state['participants'][$key],$state['participants'][$effect['source']])||
+                (pokelar_battle_move_rules($pdo,$effect['move'])['slug']??null)!=='yawn')
+                pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
+        }
+    }
     $results=[];
     foreach ($state['catalogDelayedConditions'] ?? [] as $key=>$effect) {
         if ($effect['due']>$state['round']) continue;
@@ -145,7 +157,7 @@ function pokelar_battle_catalog_start_round(PDO $pdo,array &$state): array
         $target=$state['participants'][$key] ?? [];
         if (empty($target['active']) || $target['pokemonId']!==$effect['pokemonId']) continue;
         $results[]=['name'=>$effect['name'],'key'=>$key,'condition'=>pokelar_battle_extra_status(
-            $pdo,$state,$effect['move'],$target,$state['participants'][$effect['source']] ?? [],['Sonno',0])];
+            $pdo,$state,$effect['move'],$target,$state['participants'][$effect['source']] ?? [],['Sonno',0],null,null,$scope)];
     }
     return $results;
 }

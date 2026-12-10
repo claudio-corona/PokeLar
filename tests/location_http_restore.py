@@ -16,6 +16,26 @@ def location_http(root,tmp,stack,sock,db,base_env,media,sql,fixture=None):
     work=tmp/('http-'+db)
     api=work/'web/public/api'
     shutil.copytree(root/'public/api',api,ignore=shutil.ignore_patterns('*.local.php'))
+    # In the disposable HTTP copy only, log the exact fail-closed callsite.
+    # No request body or campaign data is printed.
+    import re
+    for php_file in api.rglob('*.php'):
+        source=php_file.read_text()
+        match=re.search(r'(function\s+pokelar_cam_deny\s*\([^)]*\)\s*(?::\s*\w+)?\s*\{)',source)
+        if match:
+            source=source[:match.end()]+"\n    $site=debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS,1)[0]; error_log('CAM guard at '.basename($site['file']??'').':'.($site['line']??0));"+source[match.end():]
+            php_file.write_text(source)
+            break
+    guard_file=api/'campaign_battle.php'
+    source=guard_file.read_text()
+    # Report names of newly generated domains only, never their values.
+    source=source.replace("if(!$emptyTree($v))pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');",
+        "if(!$emptyTree($v)){error_log('CAM unexpected domain: '.$k);pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');}",1)
+    for domain in ('combatEffects','closeout'):
+        # A guard error records only field names, never the state values.
+        pattern=r"(foreach\(\$state\['"+domain+r"'\]\?\?\[\] as \$record\)\s+if\([^\n]+\)\s+)pokelar_cam_deny\(503,'CAM_BATTLE_STATE_NOT_READY'\);"
+        source=re.sub(pattern,lambda m:m.group(1)+"{error_log('CAM "+domain+" fields: '.implode(',',array_keys((array)$record)));pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');}",source,count=1)
+    guard_file.write_text(source)
     env={**base_env,'DB_HOST':'localhost','DB_NAME':db,'DB_USER':'root','SESSION_SECRET':secrets.token_hex(32),'UPLOADS_DIR':str(media),'CAM_API_MODE':'scoped_preview'}
     (work/'web/pokelar-config.php').write_text("<?php return ['DB_HOST'=>'localhost','DB_NAME'=>'"+db+"','DB_USER'=>'root'];")
     php=['php','-d','pdo_mysql.default_socket='+str(sock)]
@@ -184,6 +204,226 @@ INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,equipped_slot) VALU
             req('/battle/capture','master',{'pokemonId':98003,'trainerId':98001})
             req('/battle/capture','master',{'pokemonId':98004,'trainerId':98001})
             assert not any(p['publicKey']==wild['public_key'] for p in req('/locations/me')['presences'])
+
+            # RES-01: actual private CAM API (not a synthetic state promotion).
+            # Exercise the certified ordinary hit contract as PG and Master,
+            # then a complete round and closeout, with another root unchanged.
+            sql("""INSERT INTO trainer_pokemon(id,campaign_id,trainer_id,name,hp_current,hp_base,will_current,rank_label,stats_json,loyalty,types) VALUES
+              (98005,'master',98001,'HTTP attacker',10,10,5,'Standard','{"str":4,"dex":4,"vit":4,"spe":4,"ins":4}',5,'Normale'),
+              (98006,'master',NULL,'HTTP hidden defender',10,10,5,'Standard','{"str":4,"dex":4,"vit":4,"spe":4,"ins":4}',5,'Normale'),
+              (98008,'master',98001,'HTTP replacement',10,10,5,'Standard','{"str":4,"dex":4,"vit":4,"spe":4,"ins":4}',5,'Normale');
+              UPDATE trainers SET rank_label='Standard',hp_current=5,will_current=5 WHERE id=98001;
+              INSERT INTO abilities(slug,name_it,name_en) VALUES('pressure','Pressione','Pressure') ON DUPLICATE KEY UPDATE slug=VALUES(slug);
+              INSERT INTO trainer_pokemon_abilities(id,trainer_pokemon_id,ability_id,ability_name)
+                SELECT 98005,98005,id,name_it FROM abilities WHERE slug='pressure';
+              INSERT INTO trainer_pokemon_abilities(id,trainer_pokemon_id,ability_id,ability_name)
+                SELECT 98006,98006,id,name_it FROM abilities WHERE slug='pressure';
+              INSERT INTO trainer_pokemon_abilities(id,trainer_pokemon_id,ability_id,ability_name)
+                SELECT 98008,98008,id,name_it FROM abilities WHERE slug='pressure';
+              INSERT INTO moves(slug,name_it,name_en,category,move_type,power,target,accuracy_formula,damage_formula)
+                VALUES('tackle','Azione','Tackle','Fisico','Normale','2','Un avversario','Destrezza + Lotta','Forza + 2') ON DUPLICATE KEY UPDATE slug=VALUES(slug);
+              INSERT INTO trainer_pokemon_moves(id,trainer_pokemon_id,move_id,slot_order,move_name,category,move_type,damage_formula,accuracy_formula,is_learned,is_prepared)
+                SELECT 98005,98005,id,1,name_it,category,move_type,damage_formula,accuracy_formula,1,1 FROM moves WHERE slug='tackle';""")
+            sql("INSERT INTO trainer_pokemon(id,campaign_id,name,hp_current) VALUES(98007,'"+foreign+"','Foreign combat fixture',7)")
+            change({'type':'place','kind':'pokemon','ids':[98005],'pokemonMode':'follow','position':{'locationId':room,'mapId':mid,'x':.3,'y':.5}})
+            change({'type':'place','kind':'pokemon','ids':[98008],'pokemonMode':'ball','position':{}})
+            combat_id=req('/battle','master',{'name':'HTTP Pokemon combat'},status=201)['id']
+            combat_path='/battle/'+str(combat_id)
+            req(combat_path,'master',{'action':'add','kind':'pokemon','sourceId':98005,'team':'A','visible':True,'requestId':'cam-combat-add-pg'})
+            req(combat_path,'master',{'action':'add','kind':'pokemon','sourceId':98006,'team':'B','visible':False,'requestId':'cam-combat-add-npc'})
+            req(combat_path,'master',{'action':'add','kind':'trainer','sourceId':98001,'team':'A','requestId':'cam-combat-add-trainer'})
+            req(combat_path,'master',{'action':'add','kind':'pokemon','sourceId':98008,'team':'A','reserve':True,'requestId':'cam-combat-add-reserve'})
+            req(combat_path,'master',{'action':'add','kind':'pokemon','sourceId':98007,'team':'B','requestId':'cam-combat-foreign-add'},status=404)
+            roster=req(combat_path,'master')['battle']['state']['participants']
+            attacker=next(p['key'] for p in roster if p['pokemonId']==98005)
+            defender=next(p['key'] for p in roster if p['pokemonId']==98006)
+            replacement=next(p['key'] for p in roster if p['pokemonId']==98008)
+            trainer_key=next(p['key'] for p in roster if p['kind']=='trainer')
+            req(combat_path,'master',{'action':'participant','key':attacker,'initiative':10,'requestId':'cam-combat-init-pg'})
+            req(combat_path,'master',{'action':'participant','key':defender,'initiative':1,'requestId':'cam-combat-init-npc'})
+            req(combat_path,'pg',{'action':'select_ability','pokemonId':98005,'abilityId':98005,'requestId':'cam-combat-select-pg'})
+            req(combat_path,'master',{'action':'select_ability','pokemonId':98006,'abilityId':98006,'requestId':'cam-combat-select-npc'})
+            req(combat_path,'pg',{'action':'select_ability','pokemonId':98008,'abilityId':98008,'requestId':'cam-combat-select-reserve'})
+            req(combat_path,'master',{'action':'start','requestId':'cam-combat-start'})
+            battle=req('/battle/me')['battle']
+            assert battle['id']==combat_id and battle['status']=='active' and battle['state']['activeKey']==attacker
+            hidden_card=next(p for p in battle['state']['participants'] if p['key']==defender)
+            assert 'pokemon' not in hidden_card and 'pokemonId' not in hidden_card and 'trainerId' not in hidden_card
+            req(combat_path,'master',status=404,extra=fh)
+            attack={'action':'submit','key':attacker,'kind':'move','moveId':98005,'targets':[defender],'deferAccuracy':True,'requestId':'cam-combat-submit'}
+            req(combat_path,'co',attack,status=403)
+            # Cancellation before the deferred precision roll is legal, and
+            # does not apply HP changes or charge a resolved action.
+            cancel_attack={**attack,'requestId':'cam-combat-cancel-submit'}
+            req(combat_path,'pg',cancel_attack)
+            cancel={'action':'resolve','pendingId':cancel_attack['requestId'],'decision':'cancel','requestId':'cam-combat-cancel'}
+            req(combat_path,'pg',cancel,status=403)
+            req(combat_path,'master',cancel)
+            assert req(combat_path,'master',cancel).get('duplicate')
+            assert not req('/battle/me')['battle']['state']['pending']
+            assert sql("SELECT hp_current FROM trainer_pokemon WHERE id=98006")=='10'
+            req(combat_path,'pg',attack)
+            assert req(combat_path,'pg',attack).get('duplicate')
+            req(combat_path,'pg',{'action':'roll_accuracy','pendingId':attack['requestId'],'targetKey':defender,'roll':{'mode':'successes','successes':5},'requestId':'cam-combat-illegal-roll'},status=403)
+            req(combat_path,'master',{'action':'roll_accuracy','pendingId':attack['requestId'],'targetKey':defender,'roll':{'mode':'successes','successes':5},'requestId':'cam-combat-accuracy'})
+            req(combat_path,'master',{'action':'submit','key':defender,'kind':'noDefense','reactionTo':attack['requestId'],'requestId':'cam-combat-defense'})
+            req(combat_path,'master',{'action':'roll_damage','pendingId':attack['requestId'],'targetKey':defender,'roll':{'mode':'successes','successes':1},'requestId':'cam-combat-damage'})
+            assert sql("SELECT hp_current FROM trainer_pokemon WHERE id=98006")=='10'
+            resolve={'action':'resolve','pendingId':attack['requestId'],'targetKey':defender,'decision':'confirm','requestId':'cam-combat-resolve'}
+            req(combat_path,'pg',resolve,status=403)
+            req(combat_path,'master',resolve)
+            hp=sql("SELECT hp_current FROM trainer_pokemon WHERE id=98006")
+            assert int(hp)<10 and sql("SELECT hp_current FROM trainer_pokemon WHERE id=98007")=='7'
+            assert req(combat_path,'master',resolve).get('duplicate')
+            assert sql("SELECT hp_current FROM trainer_pokemon WHERE id=98006")==hp
+            assert not req('/battle/me')['battle']['state']['pending']
+            req(combat_path,'master',{'action':'advance_turn','requestId':'cam-combat-turn'})
+            req(combat_path,'master',{'action':'next','requestId':'cam-combat-round'})
+            assert req('/battle/me')['battle']['state']['round']==2
+            # Approved lineup uses the same canonical engine as the DB fixture.
+            def modes():
+                return dict((int(p['pokemon_id']),p['pokemon_mode']) for p in live()['positions'] if p['pokemon_id'] is not None)
+            assert modes()[98005]=='follow' and modes()[98008]=='ball'
+            switch={'action':'submit','key':trainer_key,'kind':'switch','recallKey':attacker,'deployPokemonId':98008,'requestId':'cam-combat-switch'}
+            req(combat_path,'co',switch,status=403)
+            req(combat_path,'pg',{**switch,'deployPokemonId':98007,'requestId':'cam-combat-foreign-deploy'},status=409)
+            req(combat_path,'pg',switch)
+            assert modes()[98005]=='follow' and modes()[98008]=='ball'
+            confirm={'action':'resolve','pendingId':switch['requestId'],'decision':'confirm','requestId':'cam-combat-switch-confirm'}
+            req(combat_path,'master',confirm)
+            assert req(combat_path,'master',confirm).get('duplicate')
+            assert modes()[98005]=='ball' and modes()[98008]=='follow'
+            roster={p['key']:p for p in req('/battle/me')['battle']['state']['participants']}
+            assert not roster[attacker]['active'] and roster[replacement]['active']
+            req(combat_path,'master',{'action':'next','requestId':'cam-combat-round-three'})
+            recall={'action':'submit','key':trainer_key,'kind':'withdraw','recallKey':replacement,'requestId':'cam-combat-recall'}
+            req(combat_path,'pg',recall)
+            req(combat_path,'master',{'action':'resolve','pendingId':recall['requestId'],'decision':'confirm','requestId':'cam-combat-recall-confirm'})
+            assert modes()[98008]=='ball'
+            deploy={'action':'submit','key':trainer_key,'kind':'deploy','pokemonId':98005,'requestId':'cam-combat-deploy'}
+            req(combat_path,'pg',deploy)
+            req(combat_path,'master',{'action':'resolve','pendingId':deploy['requestId'],'decision':'confirm','requestId':'cam-combat-deploy-confirm'})
+            assert modes()[98005]=='follow'
+            print('PASS CAM HTTP roster switch, recall, deployment and location presence',flush=True)
+            req(combat_path,'master',{'action':'pause','requestId':'cam-combat-pause'})
+            req(combat_path,'master',{'action':'resume','requestId':'cam-combat-resume'})
+            req(combat_path,'master',{'action':'end','endScene':False,'requestId':'cam-combat-end'})
+            req(combat_path,'master',{'action':'close_scene','requestId':'cam-combat-close'})
+            assert req(combat_path,'master')['battle']['status']=='ended'
+            assert sql("SELECT hp_current FROM trainer_pokemon WHERE id=98007")=='7'
+            # RES-01: trainer escape, failure/cancellation, Master confirmation,
+            # simultaneous recall of two deployed Pokemon and idempotent physical exit.
+            change({'type':'place','kind':'pokemon','ids':[98008],'pokemonMode':'follow','position':{'locationId':room,'mapId':mid,'x':.3,'y':.5}})
+            flee_id=req('/battle','master',{'name':'HTTP collective escape'},status=201)['id']
+            fp='/battle/'+str(flee_id)
+            for pid,team in ((98005,'A'),(98008,'A'),(98006,'B')):
+                req(fp,'master',{'action':'add','kind':'pokemon','sourceId':pid,'team':team,'requestId':'cam-flee-add-'+str(pid)})
+                req(fp,'pg' if team=='A' else 'master',{'action':'select_ability','pokemonId':pid,'abilityId':pid,'requestId':'cam-flee-ability-'+str(pid)})
+            req(fp,'master',{'action':'add','kind':'trainer','sourceId':98001,'team':'A','requestId':'cam-flee-add-trainer'})
+            fr=req(fp,'master')['battle']['state']['participants']
+            ft=next(p['key'] for p in fr if p['kind']=='trainer')
+            fe=next(p['key'] for p in fr if p['pokemonId']==98006)
+            for p in fr:
+                if p['pokemonId'] is not None:
+                    req(fp,'master',{'action':'participant','key':p['key'],'initiative':10 if p['pokemonId']==98005 else 1,'requestId':'cam-flee-init-'+str(p['pokemonId'])})
+            req(fp,'master',{'action':'start','requestId':'cam-flee-start'})
+            attempt={'action':'submit','key':ft,'kind':'flee','targets':[],'roll':{'mode':'successes','successes':1},'requestId':'cam-flee-cancel-attempt'}
+            req(fp,'co',attempt,status=403)
+            req(fp,'pg',attempt)
+            req(fp,'master',{'action':'resolve','pendingId':attempt['requestId'],'decision':'cancel','requestId':'cam-flee-cancel-result'})
+            assert modes()[98005]=='follow' and modes()[98008]=='follow'
+            failed={**attempt,'roll':{'mode':'successes','successes':0},'requestId':'cam-flee-fail-attempt'}
+            req(fp,'pg',failed)
+            req(fp,'master',{'action':'resolve','pendingId':failed['requestId'],'decision':'confirm','requestId':'cam-flee-fail-result'})
+            assert modes()[98005]=='follow' and modes()[98008]=='follow'
+            req(fp,'master',{'action':'next','requestId':'cam-flee-new-round'})
+            succeed={**attempt,'requestId':'cam-flee-success-attempt'}
+            req(fp,'pg',succeed)
+            assert modes()[98005]=='follow' and modes()[98008]=='follow'
+            done={'action':'resolve','pendingId':succeed['requestId'],'decision':'confirm','opposition':{fe:'pass'},'requestId':'cam-flee-success-result'}
+            req(fp,'pg',done,status=403)
+            req(fp,'master',done)
+            assert modes()[98005]=='ball' and modes()[98008]=='ball'
+            assert req(fp,'master')['battle']['status']=='ended'
+            ended_revision=req(fp,'master')['battle']['revision']
+            assert req(fp,'master',done).get('duplicate')
+            req(fp,'master',{**done,'decision':'fail'},status=409)
+            req(fp,'master',{**done,'requestId':'cam-flee-after-end'},status=503)
+            req(fp,'pg',done,status=403)
+            assert req(fp,'master')['battle']['revision']==ended_revision
+            assert sql("SELECT hp_current FROM trainer_pokemon WHERE id=98007")=='7'
+            print('PASS CAM HTTP collective escape and location recall',flush=True)
+            # Ordinary battle capture: same canonical resolver, no synthetic
+            # pending JSON. A placed wild must not move until Master confirms.
+            sql("""SET NAMES utf8mb4;
+              INSERT INTO pokemon_species(id,dex_number,name) VALUES(98009,'R03-CATCH','HTTP catch species');
+              INSERT INTO trainer_pokemon(id,campaign_id,trainer_id,species_id,name,hp_current,hp_base,will_current,rank_label,stats_json,loyalty,types)
+                VALUES(98009,'master',NULL,98009,'HTTP capture wild',10,10,5,'Starter','{"str":4,"dex":4,"vit":4,"spe":4,"ins":4}',5,'Normale');
+              INSERT INTO trainer_pokemon_abilities(id,trainer_pokemon_id,ability_id,ability_name)
+                SELECT 98009,98009,id,name_it FROM abilities WHERE slug='pressure';
+              INSERT INTO items(id,slug,name,category,is_custom,campaign_id,scope_kind,scope_namespace)
+                VALUES(98009,'r03-http-ball','Poké Ball','Pokeballs',1,'master','campaign','C:master');
+              INSERT INTO trainer_inventory(id,trainer_id,item_id,item_name,category,quantity,section,slot_index)
+                VALUES(98009,98001,98009,'Poké Ball','Pokeballs',3,'TASCA',9876);
+              UPDATE trainers SET dexterity=4,strength=4,hp_current=5 WHERE id=98001;""")
+            assert sql("SELECT HEX(item_name) FROM trainer_inventory WHERE id=98009")=='506F6BC3A92042616C6C'
+            assert sql("SELECT HEX(name) FROM items WHERE id=98009")=='506F6BC3A92042616C6C'
+            change({'type':'place','kind':'pokemon','ids':[98005],'pokemonMode':'follow','position':{'locationId':room,'mapId':mid,'x':.3,'y':.5}})
+            change({'type':'place','kind':'pokemon','ids':[98009],'pokemonMode':'stay','position':{'locationId':room,'mapId':mid,'x':.4,'y':.5}})
+            cp='/battle/'+str(req('/battle','master',{'name':'HTTP capture'},status=201)['id'])
+            for pid,team in ((98005,'A'),(98009,'B')):
+                req(cp,'master',{'action':'add','kind':'pokemon','sourceId':pid,'team':team,'requestId':'cam-capture-add-'+str(pid)})
+                req(cp,'pg' if team=='A' else 'master',{'action':'select_ability','pokemonId':pid,'abilityId':pid,'requestId':'cam-capture-ability-'+str(pid)})
+            req(cp,'master',{'action':'add','kind':'trainer','sourceId':98001,'team':'A','requestId':'cam-capture-trainer'})
+            cr=req(cp,'master')['battle']['state']['participants']
+            ct=next(p['key'] for p in cr if p['kind']=='trainer')
+            cw=next(p['key'] for p in cr if p['pokemonId']==98009)
+            req(cp,'master',{'action':'start','requestId':'cam-capture-start'})
+            def stock():return sql("SELECT quantity FROM trainer_inventory WHERE id=98009")
+            toss={'action':'submit','kind':'capture','key':ct,'targets':[cw],'inventoryId':98009,'quantity':1,'roll':{'mode':'successes','successes':1},'requestId':'cam-capture-cancel-submit'}
+            req(cp,'co',toss,status=403)
+            req(cp,'pg',toss)
+            assert stock()=='3' and modes()[98009]=='stay'
+            req(cp,'master',{'action':'resolve','pendingId':toss['requestId'],'decision':'cancel','requestId':'cam-capture-cancel-result'})
+            assert stock()=='3' and modes()[98009]=='stay'
+            missed={**toss,'roll':{'mode':'successes','successes':0},'requestId':'cam-capture-missed-submit'}
+            req(cp,'pg',missed)
+            req(cp,'master',{'action':'resolve','pendingId':missed['requestId'],'decision':'confirm','requestId':'cam-capture-missed-result'})
+            assert stock()=='3' and modes()[98009]=='stay'
+            req(cp,'master',{'action':'next','requestId':'cam-capture-next-round'})
+            # Failed seal with recoverable ball, no ownership or position change.
+            failed_seal={**toss,'roll':{'mode':'successes','successes':3},'requestId':'cam-capture-seal-submit'}
+            req(cp,'pg',failed_seal)
+            preview=req(cp,'master')['battle']['state']['pending'][failed_seal['requestId']]['capture']
+            assert preview['difficulty']==3 and preview['bonus']==0 and preview['pool']==4,preview
+            seal_done={'action':'resolve','pendingId':failed_seal['requestId'],'decision':'confirm','captureRoll':{'mode':'successes','successes':2},'requestId':'cam-capture-seal-failed'}
+            req(cp,'master',seal_done)
+            assert stock()=='2' and modes()[98009]=='stay'
+            assert sql("SELECT COUNT(*) FROM trainer_pokemon WHERE id=98009 AND trainer_id IS NULL")=='1'
+            assert req(cp,'master',seal_done).get('duplicate') and stock()=='2'
+            req(cp,'master',{'action':'next','requestId':'cam-capture-after-seal'})
+            hit={**toss,'roll':{'mode':'successes','successes':3},'requestId':'cam-capture-hit-submit'}
+            req(cp,'pg',hit)
+            assert req(cp,'master')['battle']['state']['pending'][hit['requestId']]['capture']['pool']==4
+            done={'action':'resolve','pendingId':hit['requestId'],'decision':'confirm','reserve':True,'captureRoll':{'mode':'successes','successes':4},'requestId':'cam-capture-hit-result'}
+            req(cp,'pg',done,status=403)
+            rev_before=req(cp,'master')['battle']['revision']
+            req(cp,'master',{**done,'captureRoll':{'mode':'successes','successes':5}},status=409)
+            assert stock()=='2' and modes()[98009]=='stay' and req(cp,'master')['battle']['revision']==rev_before
+            req(cp,'master',done)
+            assert stock()=='1' and modes()[98009]=='ball'
+            assert sql("SELECT COUNT(*) FROM trainer_pokemon WHERE id=98009 AND trainer_id=98001 AND pokeball_item_id=98009 AND is_reserve=1")=='1'
+            assert sql("SELECT COUNT(*) FROM trainer_pokedex WHERE trainer_id=98001 AND species_id=98009 AND caught=1")=='1'
+            assert req(cp,'master',done).get('duplicate') and stock()=='1'
+            req(cp,'master',{'action':'end','endScene':False,'requestId':'cam-capture-end'})
+            assert stock()=='1'
+            close={'action':'close_scene','requestId':'cam-capture-close'}
+            req(cp,'master',close)
+            assert stock()=='2' and modes()[98009]=='ball'
+            assert req(cp,'master',close).get('duplicate') and stock()=='2'
+            assert sql("SELECT hp_current FROM trainer_pokemon WHERE id=98007")=='7'
+            print('PASS CAM HTTP ordinary capture, inventory, Pokedex and location exit',flush=True)
+            print('PASS CAM HTTP Pokemon lifecycle, PG action, Master rolls and resolution, duplicate and foreign-root guards',flush=True)
             fixture={'room':room,'map':mid,'request':rid}
         room,mid,rid=(fixture[k] for k in ('room','map','request'))
         scene=req('/locations/me')
