@@ -171,7 +171,7 @@ function pokelar_cam_platform_http(PDO $pdo,array $claims,string $method,string 
             foreach(['campaign_config','app_users','campaign_memberships'] as $table)
                 $counts[$table]=(int)$pdo->query('SELECT COUNT(*) FROM '.$table)->fetchColumn();
             $logs=$pdo->query("SELECT action,entity_type,entity_id,created_at FROM operation_logs WHERE campaign_id IS NULL AND action LIKE 'cam.%' ORDER BY id DESC LIMIT 50")->fetchAll(PDO::FETCH_ASSOC);
-            return ['ok'=>true,'mode'=>'private_preview','counts'=>$counts,'audit'=>$logs,'purgeEnabled'=>false,'productionReady'=>false];
+            return ['ok'=>true,'counts'=>$counts,'audit'=>$logs,'purgeEnabled'=>false];
         });
     }
     if($method==='GET'&&($route==='/platform/users'||preg_match('~^/platform/users/([1-9][0-9]*)$~D',$route,$m))){
@@ -286,8 +286,7 @@ function pokelar_cam_official_items_http(PDO $pdo,array $claims,string $method,s
 }
 
 
-// CAM-E8: create an empty campaign in the private preview only. The HTTP
-// preview guard remains mandatory; no production activation is implied.
+// Create an empty campaign using the same authorized platform API on every installation.
 // An explicit Master appointment is optional, never inherited from Admin.
 function pokelar_cam_create_campaign(PDO $pdo,array $claims,array $body):array{
     pokelar_cam_platform($pdo,$claims);

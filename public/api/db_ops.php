@@ -509,7 +509,7 @@ function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, 
     $warehouseSql = $includeSecrets
         ? 'SELECT * FROM warehouse_items ORDER BY sort_order ASC, id ASC'
         : 'SELECT * FROM warehouse_items WHERE COALESCE(is_available, 1) = 1 ORDER BY sort_order ASC, id ASC';
-    // Legacy stock is administrative metadata in scoped preview. Player
+    // Stock is administrative metadata in the campaign application. Player
     // distribution is intentionally closed until the colocated service ACL.
     $scopedStock=static function(string $table)use($pdo,$scope,$includeSecrets):array{
         if(!$includeSecrets)return [];

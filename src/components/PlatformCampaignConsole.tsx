@@ -9,7 +9,7 @@ type Account={userId:string;email:string;displayName:string|null;status:string;p
 type Member={userId:string;role:'master'|'trainer';status:string;revision:string;email:string;displayName:string|null};
 
 // Platform administration deliberately has no narrative/PG projection.
-// This preview can be reused by the final Admin UI without mounting legacy App.
+// Platform administration uses the shared campaign application.
 export default function PlatformCampaignConsole({client}:{client:CampaignSessionClient}){
   const [campaigns,setCampaigns]=useState<Campaign[]>([]),[accounts,setAccounts]=useState<Account[]>([]);
   const [members,setMembers]=useState<Member[]>([]),[selected,setSelected]=useState('');
