@@ -21,9 +21,17 @@ function Section({title,children}:{title:string;children:React.ReactNode}){
   return <section className="silph-container space-y-2"><h4 className="silph-titolo-container">{title}</h4>{children}</section>;
 }
 function Vitals({hp,max,will,willMax}:{hp:number;max:number;will?:number;willMax?:number}){
-  return <div className="grid gap-2 sm:grid-cols-2 text-xs font-mono">
-    <div><p className="text-rose-300"><Heart size={13} className="inline"/> PS {hp}/{max}</p><progress className={"w-full "+(hp/(max||1)>.5?"accent-emerald-500":hp/(max||1)>.25?"accent-amber-400":"accent-rose-500")} max={max||1} value={hp}/></div>
-    <div><p className="text-purple-300"><Zap size={13} className="inline"/> Volontà {will??'—'}/{willMax??'—'}</p>{will!=null&&willMax!=null&&<progress className="w-full accent-purple-500" max={willMax||1} value={will}/>}</div>
+  const pct=(value:number,total:number)=>total>0?Math.max(0,Math.min(100,value/total*100)):0;
+  const hpPct=pct(hp,max);
+  return <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs font-mono">
+    <div className="p-3.5 rounded-xl bg-slate-950 border border-rose-500/30 space-y-2.5 relative overflow-hidden shadow-sm">
+      <div className="flex items-center justify-between gap-2"><span className="flex items-center gap-1.5 text-rose-300"><Heart size={16}/> PS</span><strong className="text-lg text-slate-100">{hp}<span className="text-xs text-slate-500">/{max}</span></strong></div>
+      <div role="meter" aria-label="Punti salute" aria-valuemin={0} aria-valuemax={Math.max(1,max)} aria-valuenow={Math.max(0,Math.min(Math.max(1,max),hp))} className="h-2.5 rounded-full bg-slate-800 overflow-hidden"><div className={'h-full rounded-full '+(hpPct>50?'bg-emerald-500':hpPct>20?'bg-amber-400':'bg-rose-500')} style={{width:hpPct+'%'}}/></div>
+    </div>
+    <div className="p-3.5 rounded-xl bg-slate-950 border border-purple-500/30 space-y-2.5 relative overflow-hidden shadow-sm">
+      <div className="flex items-center justify-between gap-2"><span className="flex items-center gap-1.5 text-purple-300"><Zap size={16}/> Volontà</span><strong className="text-lg text-slate-100">{will??'—'}<span className="text-xs text-slate-500">/{willMax??'—'}</span></strong></div>
+      {will!=null&&willMax!=null&&<div role="meter" aria-label="Volontà" aria-valuemin={0} aria-valuemax={Math.max(1,willMax)} aria-valuenow={Math.max(0,Math.min(Math.max(1,willMax),will))} className="h-2.5 rounded-full bg-slate-800 overflow-hidden"><div className="h-full rounded-full bg-purple-500" style={{width:pct(will,willMax)+'%'}}/></div>}
+    </div>
   </div>;
 }
 const quickSkillColors:Record<string,string>={FIGHT:'text-rose-400',SURVIVE:'text-emerald-400',SOCIAL:'text-amber-400',KNOW:'text-sky-400',EXTRA:'text-purple-400'};

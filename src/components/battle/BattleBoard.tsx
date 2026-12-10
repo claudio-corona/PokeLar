@@ -44,14 +44,7 @@ export function BattleBoard({ battle, selected, target, targets, inspected, onSe
     onReorder(order);
   };
 
-  return <section aria-label="Campo di battaglia" className="min-w-0 space-y-3">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className={tacticTitle}><Crosshair size={16} /> Campo di battaglia</h2>
-      <span className="font-mono text-xs text-slate-400">{participants.filter(entry=>entry.active).length} in campo · {activeKeys.length} turni</span>
-    </div>
-    {!participants.length && <p className="rounded-xl border border-dashed border-slate-700 p-5 text-sm text-slate-400">Nessun combattente sul campo.</p>}
-    <div className={master ? 'flex snap-x items-start gap-3 overflow-x-auto overscroll-x-contain pb-3' : 'grid grid-cols-1 items-start gap-2 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4'} aria-label="Schede dei combattenti">
-      {participants.map((entry) => {
+  const renderEntry=(entry:Combatant)=>{
         const position = activeKeys.indexOf(entry.key);
         const name = (master || entry.own ? entry.name : entry.publicName) || 'Soggetto non identificato';
         const reorderable = Boolean(onReorder && hasOrdinaryTurn(entry));
@@ -83,7 +76,28 @@ export function BattleBoard({ battle, selected, target, targets, inspected, onSe
           <CombatantCard combatant={entry} battle={battle} master={master} selected={entry.key === selected || (master && entry.key === target)} targeted={!master && marked(entry.key)} inspected={!master&&entry.key===inspected} compact={!master} onSelect={() => onSelect(entry)}
             quickControls={quickControls?.(entry)} />
         </div>;
-      })}
+  };
+  // Group only the server-projected team and position; ownership is not a team.
+  const teams=Array.from(participants.reduce((groups,entry)=>{const team=entry.team||'Team non noto';const group=groups.get(team)??[];group.push(entry);groups.set(team,group);return groups;},new Map<string,Combatant[]>()));
+  const arena=(entry:Combatant)=>Boolean(entry.isPokemon||entry.pokemonId||entry.inArena===true);
+  const zones:[string,(entry:Combatant)=>boolean][]=[
+    ['Arena',entry=>entry.active&&arena(entry)],
+    ['Area allenatori',entry=>entry.active&&!arena(entry)&&entry.inArena===false],
+    ['Posizione non nota',entry=>entry.active&&!arena(entry)&&entry.inArena!==false],
+    ['Riserva / fuori campo',entry=>!entry.active],
+  ];
+  return <section aria-label="Campo di battaglia" className="min-w-0 space-y-3">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h2 className={tacticTitle}><Crosshair size={16} /> Campo di battaglia</h2>
+      <span className="font-mono text-xs text-slate-400">{participants.filter(entry=>entry.active).length} in campo · {activeKeys.length} turni</span>
+    </div>
+    {!participants.length && <p className="rounded-xl border border-dashed border-slate-700 p-5 text-sm text-slate-400">Nessun combattente sul campo.</p>}
+    <div className={master ? 'flex snap-x items-start gap-3 overflow-x-auto overscroll-x-contain pb-3' : 'grid grid-cols-1 items-start gap-3 lg:grid-cols-2'} aria-label="Schede dei combattenti">
+      {master?participants.map(renderEntry):teams.map(([team,entries])=><section key={team} className="min-w-0 space-y-3 rounded-xl border border-slate-800 bg-slate-950/60 p-2.5">
+        <h3 className="font-mono text-xs font-bold uppercase text-cyan-300">{team}</h3>
+        {zones.map(([label,match])=>{const members=entries.filter(match);return members.length>0&&<div key={label} className="space-y-2"><h4 className="font-mono text-[10px] uppercase tracking-wider text-slate-400">{label}</h4><div className="grid gap-2 xl:grid-cols-2">{members.map(renderEntry)}</div></div>;})}
+      </section>)}
+
     </div>
   </section>;
 }

@@ -26,19 +26,27 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         page.route('**/*',handler);page.goto('https://pokelar.test/')
         ui=page.get_by_role('region',name='Luoghi giocatore')
         expect(ui.get_by_role('heading',name='Luoghi · Room fixture')).to_be_visible()
+        ui.get_by_role('button',name='Squadra',exact=True).click()
         expect(ui.get_by_role('button',name='Esci dalla Poké Ball!',exact=True)).to_be_disabled()
+        ui.get_by_role('button',name='Accessi',exact=True).click()
         expect(ui.get_by_role('button',name='Attraversa',exact=True)).to_be_disabled()
+        ui.get_by_role('button',name='Interazioni',exact=True).click()
         ui.get_by_role('button',name='Richiedi raccolta',exact=True).click()
+        ui.get_by_role('button',name='Richieste',exact=True).click()
         expect(ui.get_by_text('Raccolta oggetto · In attesa del Master',exact=True)).to_be_visible()
         assert writes[0]['type']=='collect_loot' and writes[0]['lootId']==9 and writes[0]['expectedPositionRevision']==5
         scene['movementMode']='request';scene['version']='v-request'
         ui.get_by_role('button',name='Aggiorna',exact=True).click()
         expect(ui.get_by_text('Movimento su richiesta',exact=True)).to_be_visible()
+        ui.get_by_role('button',name='Squadra',exact=True).click()
         ui.get_by_role('button',name='Esci dalla Poké Ball!',exact=True).click()
-        expect(ui.get_by_text('Ordine Pokémon · In attesa del Master',exact=True)).to_be_visible()
         assert writes[1]['command']=='release' and writes[1]['pokemonId']==11 and writes[1]['expectedPositionRevision']==3
         expect(ui.get_by_text('Pokémon fixture · In Poké Ball',exact=True)).to_be_visible()
+        ui.get_by_role('button',name='Richieste',exact=True).click()
+        expect(ui.get_by_text('Ordine Pokémon · In attesa del Master',exact=True)).to_be_visible()
+        ui.get_by_role('button',name='Accessi',exact=True).click()
         ui.get_by_role('button',name='Attraversa',exact=True).click()
+        ui.get_by_role('button',name='Richieste',exact=True).click()
         expect(ui.get_by_text('Accesso · In attesa del Master',exact=True)).to_be_visible()
         assert writes[2]['type']=='transfer' and writes[2]['linkId']==7
         assert len({w['requestKey'] for w in writes})==3

@@ -53,7 +53,8 @@ export function CraftingPlayer({client,membership,onChanged,requestedKind}:{clie
   useEffect(()=>{live.current=true;void run(load);return()=>{live.current=false;};},[client]);
   const clear=()=>{setPreview(null);setReceipt(null);setError('');};
   const [recipeQuery,setRecipeQuery]=useState('');
-  useEffect(()=>{if(requestedKind){setKind(requestedKind);setPreview(null);setModule('');}},[requestedKind]);
+  const lastRequestedKind=useRef(requestedKind);
+  useEffect(()=>{if(requestedKind&&requestedKind!==lastRequestedKind.current&&requestedKind!==kind){setKind(requestedKind);setPreview(null);setModule('');}if(requestedKind)lastRequestedKind.current=requestedKind;},[requestedKind,kind]);
   const r=data?.recipes?.find(x=>x.id===recipeId);
   const stations=r?[...(data?.stations??[]),...(data?.portable??[])].filter(s=>s.specialization===r.station.specialization&&s.level>=r.station.min_level&&r.station.extra_capabilities.every(c=>s.capabilities.includes(c)||(r.id==='CUC-011'&&!!pokemon&&supportMode==='requirement'&&c==='cooling'))):[];
   const selected=stations.find(s=>stationKey(s)===stationId);
