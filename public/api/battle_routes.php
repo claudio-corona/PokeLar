@@ -884,6 +884,12 @@ function pokelar_battle_save_profile(PDO $pdo, int $id, array $body): void
         WHERE id=?')->execute([json_encode($new),json_encode(pokelar_type_matchups($types,$effects)), $id]);
 }
 
+function pokelar_battle_participant_key(): string
+{
+    // Decimal-only strings become integer keys in PHP arrays.
+    return 'p' . bin2hex(random_bytes(8));
+}
+
 function pokelar_battle_participant(string $key, array $source, string $kind, string $team, bool $visible, bool $active): array
 {
     $pokemon = $kind === 'pokemon';
@@ -1161,7 +1167,7 @@ function pokelar_battle_setup_add(PDO $pdo,array &$state,string $status,array $b
                 $selected = pokelar_battle_int($body['sourceId'] ?? null,1,PHP_INT_MAX);
                 $team = pokelar_battle_text($body['team'] ?? '',40);
                 if (!$team || !in_array($kind,['trainer','pokemon'],true)) throw new DomainException('Seleziona uno schieramento e un partecipante.');
-                $key = bin2hex(random_bytes(8));
+                $key = pokelar_battle_participant_key();
                 $present = array_filter($state['participants'], static fn(array $entry) => $entry['sourceId'] === $selected && $entry['kind'] === $kind);
                 if ($present || count($state['participants']) >= 80) throw new DomainException('Partecipante già presente o campo pieno.');
                 $find = $pdo->prepare($kind === 'pokemon' ? 'SELECT p.id,p.trainer_id,p.name,p.sprite_url,t.trainer_type,t.name AS owner_name
@@ -3863,7 +3869,7 @@ function pokelar_battle_resolve_action(PDO $pdo, array &$state, array $body, str
         pokelar_battle_closeout_end_fury($pdo,$state,$old,$scope);
         $state['participants'][$old['key']]['active']=false;
         if($pokemon!==null){
-            $enter=$existing??bin2hex(random_bytes(8));
+            $enter=$existing??pokelar_battle_participant_key();
             if($existing===null)$state['participants'][$enter]=pokelar_battle_participant($enter,$pokemon,'pokemon',$trainer['team'],false,true);
             $state['participants'][$enter]['active']=true;
             $state['participants'][$enter]['readyRound']=$state['round']+1;
@@ -4217,7 +4223,7 @@ function pokelar_battle_resolve_action(PDO $pdo, array &$state, array $body, str
         [$pokemon,$existing] = pokelar_battle_deploy_candidate($pdo,$state['participants'],$pending['trainerId'],$pending['deployPokemonId'],$state,$scope);
         if($existing!==null&&$state['participants'][$existing]['team']!==$source['team'])
             throw new DomainException('Pokémon non disponibile nello schieramento.');
-        $entering = $existing ?? bin2hex(random_bytes(8));
+        $entering = $existing ?? pokelar_battle_participant_key();
         if ($existing === null) {
             $state['participants'][$entering] = pokelar_battle_participant($entering,$pokemon,'pokemon',$source['team'],false,true);
         }

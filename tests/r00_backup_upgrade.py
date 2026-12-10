@@ -169,8 +169,13 @@ def run(tmp,stack):
         for key,row in rows.items():
             row['scope']='official' if table=='items' and key=='1002' else 'campaign'
     manifest.write_text(json.dumps(classification))
+    sql(CAM_CLI,"INSERT INTO battle_encounters(id,name,status,state_json) VALUES (1003,'Fixture open scene','ended','{\"sceneEnded\":false}')")
+    open_scene=sp.run([*command,'--apply-to-copy',str(config),CAM_CLI],env=env,capture_output=True)
+    assert open_scene.returncode==1 and b'scene aperte' in open_scene.stderr and 'campaign_memberships' not in tables(CAM_CLI)
+    sql(CAM_CLI,"UPDATE battle_encounters SET state_json='{\"sceneEnded\":true}' WHERE id=1003")
     sp.run([*command,'--apply-to-copy',str(config),CAM_CLI],env=env,check=True)
     assert invariant(CAM_CLI)==old
+    assert sql(CAM_CLI,"SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='moves' AND COLUMN_NAME='effects_json'")=='1'
     assert sql(CAM_CLI,"SELECT scope_kind FROM items WHERE id=1002")=='official'
     assert sql(CAM_CLI,"SELECT p.name FROM trainer_pokemon p JOIN trainers t ON t.id=p.trainer_id WHERE t.id=1002 AND t.trainer_type='PNG' AND p.campaign_id='master'")=='Fixture Pokemon PNG'
     migrated=dump(CAM_CLI)

@@ -76,7 +76,7 @@ MariaDB conferma ogni DDL separatamente. Se lo script si ferma dopo la prima mod
 
 ## Prova completa del database CAM su una copia
 
-Ripristina un backup del database corrente in un’istanza MariaDB isolata, avviata senza rete, e conserva insieme al dump anche configurazione e media. Usa un file PHP privato per la connessione alla copia con `DB_HOST` uguale a `localhost`, `DB_NAME`, `DB_USER`, `DB_PASS`, `DB_SOCKET` e `CAM_MIGRATION_MANIFEST` con il percorso privato del manifesto.
+Chiudi gli incontri e le scene attive prima di creare il backup. Ripristina il database in un’istanza MariaDB isolata, avviata senza rete, e conserva insieme al dump anche configurazione e media. Usa un file PHP privato per la connessione alla copia con `DB_HOST` uguale a `localhost`, `DB_NAME`, `DB_USER`, `DB_PASS`, `DB_SOCKET` e `CAM_MIGRATION_MANIFEST` con il percorso privato del manifesto.
 
 Genera il manifesto in sola lettura. Usa il DB della copia e conserva il file fuori dalla webroot.
 

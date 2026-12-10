@@ -96,6 +96,12 @@ try {
         && $pdo->query('SELECT legacy_backfilled_at FROM campaign_platform_state WHERE id=1')->fetchColumn()) {
         throw new LogicException('La copia contiene già un backfill CAM. Usa un ripristino precedente alla migrazione.');
     }
+    if ($mode === '--apply-to-copy' && $pdo->query(
+        "SELECT 1 FROM battle_encounters WHERE status IN ('active','paused') OR
+         (status='ended' AND JSON_UNQUOTE(JSON_EXTRACT(state_json,'$.sceneEnded'))='false') LIMIT 1"
+    )->fetchColumn() !== false) {
+        throw new LogicException('Chiudi i combattimenti e le scene aperte prima di preparare la copia.');
+    }
     $lock = $pdo->prepare('SELECT GET_LOCK(?, 0)');
     $lock->execute(['pokelar-upgrade:'.substr(hash('sha256', $name), 0, 40)]);
     if ((int)$lock->fetchColumn() !== 1) {
@@ -155,6 +161,13 @@ try {
         }
         $pdo->exec($sql);
     }
+    $moveSchema = file_get_contents("$root/database/migrations/move_effects_v1/01_schema.sql");
+    if ($moveSchema === false) {
+        throw new LogicException('Schema degli effetti mossa assente.');
+    }
+    $definition = preg_replace('/^--[^\n]*\n/m', '', $moveSchema);
+    // The following SHOW COLUMNS statement is an interactive inspection.
+    $pdo->exec(explode(';', $definition, 2)[0]);
     pokelar_cam_schema_install($pdo);
     $stage = 'backfill CAM';
     $plan = pokelar_cam_backfill_legacy($pdo,$manifest,true);
