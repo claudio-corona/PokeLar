@@ -32,7 +32,8 @@ import {
   ArrowRightLeft,
   Users,
   Archive,
-  Cpu
+  Cpu,
+  Hammer
 } from 'lucide-react';
 import { pokelarAudio } from '../../utils/audio';
 import type { BorsaItem, PotionUnit, TrainerStatus, ItemCatalogEntry } from '../../types/pokelar';
@@ -72,7 +73,17 @@ interface BorsaTouchScreenProps {
   onAddCatalogItem?: (item: ItalianItemEntry, quantity: number, section: BorsaItem['section']) => Promise<void>;
 }
 
-type SectionTab = 'TUTTI' | 'BORSA' | 'HEALING' | 'TASCA' | 'MODULI';
+type SectionTab = 'TUTTI' | 'BORSA' | 'HEALING' | 'TASCA' | 'MODULI' | 'CRAFT';
+const CRAFT_CATEGORIES = new Set(['materiali organici', 'materiali minerali', 'materiali industriali', 'materiali speciali', 'ingredienti']);
+const isCraftMaterial = (item: BorsaItem): boolean =>
+  CRAFT_CATEGORIES.has(item.category.trim().toLowerCase()) &&
+  item.consumable !== true && !item.medicine && !item.useProfile &&
+  !isPokemonEquipment(item) && !item.heldEffects?.length;
+const withCraftImage = (item: BorsaItem): BorsaItem => {
+  if (!isCraftMaterial(item) || item.imageUrl) return item;
+  const imageUrl = resolveMergedItemImageUrl(item.name);
+  return imageUrl ? {...item, imageUrl} : item;
+};
 const displayCategory = (category: string) => category.toLowerCase() === 'healing' ? 'Medicinali' : category;
 const hasBottleDoses = (item: BorsaItem) => item.medicine?.kind === 'potion' ||
   (!item.medicine && (item.section === 'HEALING' || item.category.toLowerCase() === 'healing'));
@@ -180,7 +191,7 @@ export function BorsaTouchScreen({
   }, [masterEncyclopediaItems]);
 
   const enrichedItems = useMemo<EnrichedBorsaItem[]>(() => {
-    if (masterEncByKey.size === 0) return items;
+    if (masterEncByKey.size === 0) return items.map(withCraftImage);
     return items.map((item) => {
       const lookupKeys = getItemLookupKeys(item.name);
       let masterMatch: ItalianItemEntry | undefined;
@@ -191,7 +202,7 @@ export function BorsaTouchScreen({
           break;
         }
       }
-      if (!masterMatch) return item;
+      if (!masterMatch) return withCraftImage(item);
 
       const masterHasDesc = !isPlaceholderDescription(masterMatch.description);
       const masterEff = masterMatch.effect && masterMatch.effect.trim() ? masterMatch.effect.trim() : '';
@@ -432,6 +443,7 @@ export function BorsaTouchScreen({
 
       // Tab filter
       if (activeTab === 'MODULI') return false;
+      if (activeTab === 'CRAFT' && !isCraftMaterial(item)) return false;
       if (activeTab === 'BORSA' && item.section !== 'BORSA') return false;
       if (activeTab === 'HEALING' && item.section !== 'HEALING') return false;
       if (activeTab === 'TASCA' && item.section !== 'TASCA') return false;
@@ -454,6 +466,8 @@ export function BorsaTouchScreen({
   const countHeld = enrichedItems.filter((it) => it.section === 'BORSA' && !isZeroQty(it)).length;
   const countHealing = enrichedItems.filter((it) => it.section === 'HEALING' && !isZeroQty(it) && (it.medicine || !it.units || it.units.length > 0)).length;
   const countTasca = enrichedItems.filter((it) => it.section === 'TASCA' && !isZeroQty(it)).length;
+  const countCraft = enrichedItems.filter(it => isCraftMaterial(it) && !isZeroQty(it) &&
+    !(it.section === 'HEALING' && it.units && it.units.length === 0 && !it.medicine && !/pozione/i.test(it.name))).length;
   const [showModulesInAll, setShowModulesInAll] = useState(false);
   const totalCount = countHeld + countHealing + countTasca + (showModulesInAll ? modules.length : 0);
   const visibleModules = (activeTab === 'MODULI' || (activeTab === 'TUTTI' && showModulesInAll))
@@ -488,7 +502,7 @@ export function BorsaTouchScreen({
         </div>
 
         <div className="flex items-center gap-2">
-          <label className="flex items-center gap-1 font-mono text-[10px] text-slate-300">
+          <label className="p-1 rounded bg-slate-900 text-emerald-400 hover:text-emerald-300 border border-slate-800 hover:border-emerald-500/40 text-[10px] flex items-center gap-1 font-mono transition-colors disabled:opacity-50 cursor-pointer">
             <input type="checkbox" checked={showModulesInAll} onChange={(event) => setShowModulesInAll(event.target.checked)} />
             Moduli in Tutti
           </label>
@@ -681,7 +695,7 @@ export function BorsaTouchScreen({
       </div>
 
       {/* Section Tabs: TUTTI, OGGETTI TENUTI (AY4:BO12), HEALING (AX16:BF26), TASCA (BI16:BO26) */}
-      <div className="grid grid-cols-3 gap-1 p-1 rounded-xl sm:grid-cols-5 bg-slate-950 border border-slate-800 text-[10px] font-mono">
+      <div className="grid grid-cols-3 gap-1 p-1 rounded-xl sm:grid-cols-6 bg-slate-950 border border-slate-800 text-[10px] font-mono">
         <button
           onClick={() => {
             pokelarAudio.playClick();
@@ -746,6 +760,11 @@ export function BorsaTouchScreen({
             ? 'bg-cyan-600 font-bold text-slate-950' : 'text-cyan-400 hover:bg-slate-900'}`}>
           <Cpu className="size-3" /> Moduli ({modules.length})
         </button>
+        <button type="button" aria-pressed={activeTab === 'CRAFT'} onClick={() => {pokelarAudio.playClick();setActiveTab('CRAFT');}}
+          className={`py-1.5 px-1 rounded-lg text-center transition-all cursor-pointer flex items-center justify-center gap-1 ${activeTab === 'CRAFT'
+            ? 'bg-orange-500 text-slate-950 font-bold shadow' : 'text-orange-400 hover:text-orange-300 hover:bg-slate-900'}`}>
+          <Hammer className="size-3" /> Craft ({countCraft})
+        </button>
       </div>
 
       {moduleError && activeTab === 'MODULI' && <p role="alert" className="text-xs text-rose-300">{moduleError}</p>}
@@ -765,7 +784,7 @@ export function BorsaTouchScreen({
           <div className="p-6 text-center rounded-xl bg-slate-900/60 border border-slate-800 space-y-2">
             <Backpack className="w-8 h-8 text-slate-600 mx-auto" />
             <div className="text-xs font-semibold text-slate-300">
-              {activeTab === 'MODULI' ? 'Nessun modulo trovato' : 'Nessun oggetto trovato'}
+              {activeTab === 'MODULI' ? 'Nessun modulo trovato' : activeTab === 'CRAFT' ? 'Nessun materiale da crafting trovato' : 'Nessun oggetto trovato'}
             </div>
             <p className="text-[10px] text-slate-500 max-w-sm mx-auto">
               {searchQuery
