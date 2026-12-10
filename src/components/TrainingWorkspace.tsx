@@ -1,3 +1,4 @@
+import {DeviceHeaderButton} from './DeviceHeader';
 import {PokemonTrainingWorkspace} from './PokemonTrainingWorkspace';
 import {useEffect,useRef,useState} from 'react';
 import {CampaignSessionError,type BoundCampaignClient,type Membership} from '../services/campaignSession';
@@ -65,7 +66,7 @@ export function TrainingWorkspace({client,membership,onChanged}:{client:BoundCam
  const key=()=>crypto.randomUUID();
  if(data?.ready===false)return <PokemonTrainingWorkspace client={client} membership={membership} requests={data.requests} onChanged={()=>{void run();onChanged();}}/>;
  return <section aria-label="Allenamento Pokémon" className={silphPanel+' p-3 space-y-3 min-w-0'}>
- <div className="flex flex-wrap justify-between gap-2"><h5 className="font-mono text-cyan-200">Allenamento Pokémon</h5><button className={silphSecondary} disabled={busy} onClick={()=>void run()}>Aggiorna allenamento</button></div>
+ <div className="flex flex-wrap justify-between gap-2"><h5 className="font-mono text-cyan-200">Allenamento Pokémon</h5><DeviceHeaderButton kind="refresh" className={silphSecondary} disabled={busy} onClick={()=>void run()}>Aggiorna allenamento</DeviceHeaderButton></div>
  {error&&<p role="alert" className="text-sm text-amber-300">{error}</p>}
  {data?.ready&&<>
  {!master&&<div className="space-y-2"><p className="text-sm">Richiesta gratuita · 2 UT per Pokémon all'avvio.</p>

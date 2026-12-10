@@ -1,3 +1,4 @@
+import {DeviceHeaderButton} from './DeviceHeader';
 import {useEffect,useRef,useState} from 'react';
 import {CampaignSessionError,type BoundCampaignClient,type Membership} from '../services/campaignSession';
 import {masterField} from './MasterRecordFields';
@@ -42,7 +43,7 @@ export function RepairWorkspace({client,membership,onChanged}:{client:BoundCampa
  async function start(){if(!preview)return;await client.scoped(prefix+'/start','POST',{requestKey:crypto.randomUUID(),command:preview.command});if(live.current){setPreview(null);onChanged();}}
  const save=(path:string,method:string,body:unknown)=>void run(async()=>{await client.scoped(prefix+'/'+path,method,body);if(live.current)onChanged();});
  return <section aria-label="Riparazioni" className={silphPanel+' p-3 space-y-3 min-w-0'}>
- <div className="flex flex-wrap justify-between gap-2"><h5 className="font-mono text-cyan-200">Riparazioni</h5><button className={silphSecondary} disabled={busy} onClick={()=>{setPreview(null);void run();}}>Aggiorna riparazioni</button></div>
+ <div className="flex flex-wrap justify-between gap-2"><h5 className="font-mono text-cyan-200">Riparazioni</h5><DeviceHeaderButton kind="refresh" className={silphSecondary} disabled={busy} onClick={()=>{setPreview(null);void run();}}>Aggiorna riparazioni</DeviceHeaderButton></div>
  {error&&<p role="alert" className="text-sm text-amber-300">{error}</p>}
  {data?.ready===false&&<p>Riparazioni non ancora inizializzate.</p>}
  {data?.ready&&<>

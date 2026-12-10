@@ -1,3 +1,4 @@
+import {DeviceHeaderProvider,DeviceHeaderControls,DeviceHeaderButton} from './DeviceHeader';
 import {ProtectedImage} from './ProtectedImage';
 import type {BoundCampaignClient,Membership} from '../services/campaignSession';
 import {ActivitiesWorkspace} from './ActivitiesWorkspace';
@@ -879,9 +880,9 @@ export function PokelarChassis({
                   </div>
                 </div>
               ) : (
-                <>
+                <DeviceHeaderProvider>
                   {/* Screen Top Status Bar */}
-                  <div className="relative z-10 flex items-center justify-between text-xs pb-2 border-b border-slate-800/80 text-slate-300">
+                  <div className="relative z-10 flex flex-wrap items-center justify-between gap-x-1 gap-y-1 text-xs pb-2 border-b border-slate-800/80 text-slate-300">
                     <div className="flex items-center gap-2">
                       <SilphLogo size={20} glow={true} />
                       <span className="font-display font-bold tracking-widest text-[12px] text-slate-100">SILPH</span>{pokelarConfig?.accessLevel!=null&&<span className="text-[10px] text-cyan-300">ACCESS · LV {pokelarConfig.accessLevel}</span>}
@@ -891,16 +892,18 @@ export function PokelarChassis({
                       {timeStr}
                     </div>
 
-                    <div className="flex items-center gap-2 text-slate-300">
+                    <div className="flex items-center gap-1 sm:gap-2 text-slate-300">
                       <Wifi className="w-3.5 h-3.5 text-cyan-400" />
                       <span className="flex items-center gap-1">
                         <BatteryMedium className={`w-3.5 h-3.5 ${batteryColor}`} />
                         <span className="text-[10px] font-mono">{batteryPercent==null?"—":`${batteryPercent}%`}</span>
                       </span>
+                      <DeviceHeaderControls/>
                       <button
                         onClick={handleToggleScreenPower}
                         title="Spegni schermo (Standby)"
-                        className="p-1 rounded bg-slate-900/90 hover:bg-slate-800 text-slate-400 hover:text-cyan-400 border border-slate-800 hover:border-cyan-500/40 transition-colors ml-1"
+                        aria-label="Spegni schermo (Standby)"
+                        className="silph-tasto-pokelar"
                       >
                         <Power className="w-3.5 h-3.5" />
                       </button>
@@ -1473,7 +1476,7 @@ export function PokelarChassis({
                       </div>
                       <div className="flex items-center gap-2">
                         {onRefreshTrainer && (
-                          <button
+                          <DeviceHeaderButton kind="refresh"
                             onClick={() => {
                               pokelarAudio.playClick();
                               onRefreshTrainer();
@@ -1484,9 +1487,9 @@ export function PokelarChassis({
                           >
                             <RefreshCw className="w-3 h-3" />
                             <span className="hidden sm:inline">Aggiorna</span>
-                          </button>
+                          </DeviceHeaderButton>
                         )}
-                        <button
+                        <DeviceHeaderButton kind="back"
                           onClick={() => {
                             pokelarAudio.playClick();
                             setScreenApp('home');
@@ -1495,7 +1498,7 @@ export function PokelarChassis({
                         >
                           <ArrowLeft className="w-3 h-3" />
                           <span>Indietro</span>
-                        </button>
+                        </DeviceHeaderButton>
                       </div>
                     </div>
 
@@ -2530,7 +2533,7 @@ export function PokelarChassis({
                 )}
 
                 {visibleScreen==='activities'&&campaignClient&&membership?.role==='trainer'&&
-                  <div className="space-y-2"><button type="button" className="silph-tasto-menu" onClick={()=>setScreenApp('home')}>Indietro</button><ActivitiesWorkspace client={campaignClient} membership={membership}/></div>}
+                  <ActivitiesWorkspace client={campaignClient} membership={membership} onBack={()=>setScreenApp('home')}/>}
                 {/* Sub-view: Modulo COM (Sempre Presente) */}
                 {visibleScreen === 'com' && (
                   <ComTouchScreen
@@ -2666,7 +2669,7 @@ export function PokelarChassis({
 
               </div>
 
-                </>
+                </DeviceHeaderProvider>
               )}
             </div>
 

@@ -1,3 +1,4 @@
+import {DeviceHeaderButton} from './DeviceHeader';
 import {useEffect,useRef,useState} from 'react';
 import {ArrowLeft,BookOpen,CheckCircle2,ChevronRight,Clock,Hammer,Hand,Package,RefreshCw,Search,SlidersHorizontal,Wrench,AlertTriangle} from 'lucide-react';
 import {ProtectedImage} from './ProtectedImage';
@@ -81,6 +82,7 @@ export function CraftingPlayer({client,membership,onChanged,requestedKind}:{clie
   async function loadReviews(){const v=await client.scoped<{ready:boolean;reviews:Review[]}>('/api/activities/cf/reviews');if(live.current)setReviews(v.reviews);}
   const [cooperation,setCooperation]=useState<Cooperation|null>(null),[helper,setHelper]=useState('');
   async function loadCooperation(){const v=await client.scoped<Cooperation>('/api/activities/cf/collaboration');if(live.current)setCooperation(v);}
+  async function refreshAll(){await load();await Promise.all([loadReviews(),loadCooperation()]);}
   async function load(){
     const value=parseCatalogue(await client.scoped<Catalogue>('/api/activities/cf'),membership);
     if(live.current){setData(value);setPreview(null);setReviewSummary(false);}
@@ -90,7 +92,7 @@ export function CraftingPlayer({client,membership,onChanged,requestedKind}:{clie
     try{await work();}catch(e){if(live.current)setError(errorText(e));}
     finally{lock.current=false;if(live.current)setBusy(false);}
   }
-  useEffect(()=>{live.current=true;void run(load);return()=>{live.current=false;};},[client]);
+  useEffect(()=>{live.current=true;void run(refreshAll);return()=>{live.current=false;};},[client]);
   const clear=()=>{setPreview(null);setReceipt(null);setError('');setReviewSummary(false);};
   const [recipeQuery,setRecipeQuery]=useState('');
   const [recipeFilter,setRecipeFilter]=useState<RecipeFilter>('all');
@@ -190,7 +192,7 @@ export function CraftingPlayer({client,membership,onChanged,requestedKind}:{clie
   if(r)r.ingredients.forEach((g,i)=>{if(g.group){for(const slug of groups[i]??[])if(slug)fixedAndChosen[slug]=(fixedAndChosen[slug]??0)+1;}else if(g.slug)fixedAndChosen[g.slug]=(fixedAndChosen[g.slug]??0)+g.quantity;});
   const knownMissing=Object.entries(fixedAndChosen).some(([slug,q])=>Number.isSafeInteger(stock?.[slug])&&stock![slug]<q);
   return <section aria-label="Crafting e Foraging giocatore" className={kind==='crafting'?'silph-container min-w-0':silphPanel+' p-3 space-y-3 min-w-0'}>
-    <div className="silph-titolo-container gap-2"><h5 className={'flex items-center gap-2 font-mono text-xs font-bold uppercase '+(kind==='crafting'?'text-orange-400':'text-emerald-400')}><Hammer className="size-4 shrink-0"/>{kind==='crafting'?'Crafting e cucina':'Foraging'}</h5><button className="silph-tasto-menu" disabled={busy} onClick={()=>void run(load)}><RefreshCw className="size-3"/>Aggiorna catalogo</button></div>
+    <div className="silph-titolo-container gap-2"><h5 className={'flex items-center gap-2 font-mono text-xs font-bold uppercase '+(kind==='crafting'?'text-orange-400':'text-emerald-400')}><Hammer className="size-4 shrink-0"/>{kind==='crafting'?'Crafting e cucina':'Foraging'}</h5><DeviceHeaderButton kind="refresh" className="silph-tasto-menu" disabled={busy} onClick={()=>void run(refreshAll)}><RefreshCw className="size-3"/>Aggiorna catalogo</DeviceHeaderButton></div>
     {error&&<p role="alert" className="text-sm text-amber-300 break-words">{error}</p>}
     {pending&&<div className="space-y-2 border border-amber-500/40 rounded-lg p-2"><p className="text-sm">Operazione da verificare. Nessuna ripetizione automatica.</p><button className={silphSecondary} disabled={busy} onClick={()=>void run(lookup)}>Verifica ricevuta</button></div>}
     {!data&&busy&&<p role="status">Caricamento…</p>}
@@ -285,10 +287,10 @@ export function CraftingPlayer({client,membership,onChanged,requestedKind}:{clie
         </div>}
       </>}
     </>}
-    {data?.ready&&<div className="silph-container"><div className="silph-titolo-container"><h6 className="text-xs font-mono font-bold uppercase text-amber-300">Autorizzazioni Master</h6><button className="silph-tasto-menu" disabled={busy} onClick={()=>void run(loadReviews)}><RefreshCw className="size-3"/>Aggiorna</button></div>
+    {data?.ready&&<div className="silph-container"><div className="silph-titolo-container"><h6 className="text-xs font-mono font-bold uppercase text-amber-300">Autorizzazioni Master</h6></div>
       {reviews.map(r=><article key={r.id} className="border border-slate-700 rounded p-2 space-y-1"><p className="text-sm">{r.summary.label} · {r.summary.costUT} UT · {r.status==='pending'?'In attesa':r.status==='approved'?'Approvata':'Rifiutata'}</p>{r.note&&<p className="text-xs">{r.note}</p>}{r.status==='approved'&&<button className={silphAction} disabled={busy||!!pending&&!checkedMissing} onClick={()=>void run(()=>previewReview(r))}>Anteprima autorizzata</button>}</article>)}
     </div>}
-    {data?.ready&&<div className="silph-container"><div className="silph-titolo-container"><h6 className="text-xs font-mono font-bold uppercase text-cyan-300">Collaborazioni</h6><button className="silph-tasto-menu" disabled={busy} onClick={()=>void run(loadCooperation)}><RefreshCw className="size-3"/>Aggiorna</button></div>
+    {data?.ready&&<div className="silph-container"><div className="silph-titolo-container"><h6 className="text-xs font-mono font-bold uppercase text-cyan-300">Collaborazioni</h6></div>
       {cooperation?.ready===false&&<p className="text-xs">Collaborazione non inizializzata.</p>}
       {cooperation?.ready&&cooperation.proposals.map(p=><article key={p.id} className="border border-slate-700 rounded p-2 space-y-1">
         <p className="font-mono text-cyan-200">{p.summary.label}{p.summary.target?' · '+name(p.summary.target):''}</p>

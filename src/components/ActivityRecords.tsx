@@ -1,3 +1,4 @@
+import {DeviceHeaderButton} from './DeviceHeader';
 import {useEffect,useState} from 'react';
 import type {BoundCampaignClient,Membership} from '../services/campaignSession';
 import {silphPanel,silphSecondary} from './silphTheme';
@@ -46,7 +47,7 @@ export function ActivityRecords({client,membership}:{client:BoundCampaignClient;
   return <section aria-label="Consultazione attività" className="space-y-2 border-t border-slate-800 pt-3">
     <div className="flex flex-wrap gap-2">{(Object.keys(labels) as Mode[]).map(k=><button key={k} className={'silph-tasto-menu '+(mode===k?'silph-tasto-menu-attivo':'')} aria-pressed={mode===k} onClick={()=>select(k)}>{labels[k]}</button>)}</div>
     {mode&&<>
-      <div className="flex flex-wrap items-center justify-between gap-2"><h5 className="font-mono text-cyan-200">{labels[mode]}</h5><button className={silphSecondary} onClick={()=>{setData(null);setError('');setReload(x=>x+1);}}>Aggiorna elenco</button></div>
+      <div className="flex flex-wrap items-center justify-between gap-2"><h5 className="font-mono text-cyan-200">{labels[mode]}</h5><DeviceHeaderButton kind="refresh" className={silphSecondary} onClick={()=>{setData(null);setError('');setReload(x=>x+1);}}>Aggiorna elenco</DeviceHeaderButton></div>
       {error?<p role="alert" className="text-sm text-amber-300">{error}</p>:!data?<p role="status">Caricamento…</p>:!data.ready?<p>Registro non ancora inizializzato.</p>:!data.rows.length?<p>Nessun elemento in questa pagina.</p>:data.rows.map(r=><article key={r.id} className={silphPanel+' p-3 space-y-1'}>
         <p className="font-mono text-cyan-200">{kinds[r.kind]} · #{r.id}</p>
         <p className="text-sm">{r.status==='failed'&&r.interruption?'Chiusura forzata':r.suspended?'Sospesa':statuses[r.status]} · Giorno {r.day}</p>
