@@ -1,0 +1,19 @@
+import {useEffect,useState} from 'react';
+import {MapPin} from 'lucide-react';
+import type {BoundCampaignClient} from '../../../services/campaignSession';
+import type {PlayerScene,Point} from '../ts/contracts';
+import {LocationMapViewport,type MapMarker} from './LocationMapViewport';
+export function PlayerLocationMap({client,scene,onPoint,onSelect,selection,focusTarget}:{client:BoundCampaignClient;scene:PlayerScene;onPoint?:(p:Point)=>void;onSelect:(key:string)=>void;selection:string|null;focusTarget?:{point:Point;nonce:number}}){
+ const path=scene.map?.imageUrl??null;
+ const [image,setImage]=useState<{path:string;url:string}|null>(null),[error,setError]=useState('');
+ useEffect(()=>{let active=true;let url:string|null=null;setImage(null);setError('');if(path)void client.media(path).then(v=>{if(!active){client.releaseMedia(v);return;}url=v;setImage({path,url:v});}).catch(()=>{if(active)setError('Planimetria non disponibile.');});return()=>{active=false;if(url)client.releaseMedia(url);};},[client,path]);
+ const markers:MapMarker[]=[];const {current,map}=scene;
+ if(current?.x!=null&&current.y!=null)markers.push({key:'self',point:{x:current.x,y:current.y},label:'Tu',kind:'self',subjectKind:'pg',avatarUrl:scene.selfAvatarUrl});
+ for(const p of scene.presences)if(p.x!=null&&p.y!=null)markers.push({key:p.publicKey,point:{x:p.x,y:p.y},label:p.label,kind:'presence',...(p.visibility==='identified'?{avatarUrl:p.avatarUrl,subjectKind:p.subjectKind}:{})});
+ for(const p of scene.pois)if(p.x!=null&&p.y!=null)markers.push({key:'poi'+p.id,point:{x:p.x,y:p.y},label:p.name,kind:'poi',category:p.entity?.category,unavailable:/spenta|spento|bloccata|bloccato|danneggiata|danneggiato/i.test(p.stateLabel??'')});
+ for(const p of scene.links)if(p.x!=null&&p.y!=null)markers.push({key:'link'+p.id,point:{x:p.x,y:p.y},label:p.name,kind:'link',unavailable:p.accessState==='blocked'||p.accessDenied});
+ for(const l of scene.loot??[]){const poi=scene.pois.find(p=>p.id===l.poiId);if(poi?.x!=null&&poi.y!=null)markers.push({key:'loot'+l.id,point:{x:poi.x,y:poi.y},label:l.name,kind:'poi',category:'loot'});}
+ return <div className="min-w-0 h-[clamp(320px,55dvh,720px)] xl:h-[min(62dvh,760px)] rounded-xl border border-cyan-500/30 overflow-hidden bg-slate-950">
+  {map&&image?.path===path&&current?.mapId===map.id?<LocationMapViewport player client={client} mapKey={String(map.id)} imageUrl={image.url} imageSize={{width:map.width,height:map.height}} markers={markers.map(m=>({...m,selected:m.key===selection,onSelect:()=>onSelect(m.key)}))} center={markers.find(m=>m.kind==='self')?.point} focusTarget={focusTarget} onPoint={onPoint}/>:<div className="h-full flex flex-col items-center justify-center gap-3 p-5 text-center text-sm text-slate-400"><MapPin className="size-10 text-cyan-500/60"/><p>{map?(error||'Caricamento planimetria autorizzata…'):'Nessuna planimetria disponibile.'}</p><p className="text-xs">Le interazioni autorizzate restano disponibili nel pannello operativo.</p></div>}
+ </div>;
+}

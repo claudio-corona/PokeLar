@@ -32,7 +32,7 @@ import type {MachineryConfig} from '../../entities/MachineryPanel';
 export interface EntityInteraction {type:string;label:string;mode:'simple'|'test'|'minigame';pool?:number;subject:'trainer'|'physical';quantity:number;components?:{id:number;name:string;free:number}[];machinery?:MachineryConfig}
 export interface PublicPoi { entity?:{id:Id;category:string;stateLabel:string;interactions?:EntityInteraction[]}; id: Id; name: string; description?: string|null; stateLabel?: string|null; x: number | null; y: number | null; actions: ('examine'|'interact'|'use_module')[] }
 export interface PublicLink { id: Id; name: string; accessState: 'available'|'blocked'; minAccessLevel?:number; accessDenied?:boolean; x: number | null; y: number | null; destination?: PublicLocation }
-export interface SquadPresence { pokemonId: Id; name?: string; mode: PokemonMode | null; positionRevision: number | null }
+export interface SquadPresence { pokemonId: Id; name?: string; species?:string; publicKey?:string|null; avatarUrl?:string|null; mode: PokemonMode | null; positionRevision: number | null }
 export interface PlayerScene {
   ok: true; version: string; current: Position | null; movementMode: MovementMode;
   location: PublicLocation | null; map: PublicMap | null; presences: PublicPresence[]; selfAvatarUrl?: string;
