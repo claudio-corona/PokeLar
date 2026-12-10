@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import type {BoundCampaignClient,Membership} from '../services/campaignSession';
-import type {AdminTrainerListRow,ArchiveDocumentEntry,ComMessageEntry} from '../types/pokelar';
+import type {AdminTrainerListRow,ArchiveDocumentEntry,BorsaItem,CloudTrainerBundle,ComMessageEntry} from '../types/pokelar';
 import type {CloudMasterBootstrap} from '../services/cloudDbClient';
 import {MasterComEditor} from './MasterComEditor';
 import {ComMessageList} from './ComMessageList';
@@ -15,9 +15,16 @@ import {MapHistoryWorkspace} from './locations/react/MapHistoryWorkspace';
 import {masterField} from './MasterRecordFields';
 import {silphAction,silphSecondary} from './silphTheme';
 import {ActivitiesWorkspace} from './ActivitiesWorkspace';
+import {BorsaTouchScreen} from './touchscreen/BorsaTouchScreen';
+import {BattleControl} from './battle/BattleControl';
+import {BattleAbilitySelection} from './battle/BattleAbilitySelection';
+import {BattleBoard} from './battle/BattleBoard';
+import {BattleHeaderCard,BattleLog} from './battle/BattleView';
+import {BattleWillControls} from './battle/BattleWill';
+import type {Battle} from './battle/battleModel';
 
 type ModuleTab='ACCESS'|'REPAIR'|'SCAN'|'TRACE'|'NERO'|'CAMERA';
-type Tab=ModuleTab|'COM'|'ARCHIVE'|'Enciclopedie'|'Tempo'|'Tiri'|'Appunti'|'Luoghi'|'Luoghi Live'|'MAP'|'Entità'|'Attività Secondarie';
+type Tab=ModuleTab|'Combattimenti'|'Borsa'|'COM'|'ARCHIVE'|'Enciclopedie'|'Tempo'|'Tiri'|'Appunti'|'Luoghi'|'Luoghi Live'|'MAP'|'Entità'|'Attività Secondarie';
 export default function CampaignServicesWorkspace({client,membership,onNotesDirty}:{client:BoundCampaignClient;membership:Membership;onNotesDirty?:(dirty:boolean)=>void}){
   const [tab,setTab]=useState<Tab|null>(null);
   const [dirty,setDirty]=useState(false);
@@ -36,8 +43,10 @@ export default function CampaignServicesWorkspace({client,membership,onNotesDirt
   return <section className="silph-container space-y-2">
     <h3 className="silph-titolo-container">Servizi della campagna</h3>
     {!master&&device?.ready&&<p className="text-xs font-mono"><span className={device.batteryPercent==null||off?'text-slate-400':device.batteryPercent<=15?'text-red-400':device.batteryPercent<=30?'text-yellow-400':'text-emerald-400'}>{off?'PokéLar spento · ': 'Batteria · '}{device.batteryPercent==null?'Non disponibile':device.batteryPercent+'%'}</span>{device.accessLevel!=null&&<> · ACCESS LV {device.accessLevel}</>}</p>}
-    <div className="flex flex-wrap gap-2">{(['COM','ARCHIVE','Enciclopedie','Attività Secondarie',...(master?['Tempo','Tiri','Appunti','Luoghi','Luoghi Live','Entità']:['Luoghi',...(hasMap?['MAP']:[]),...moduleTabs])] as Tab[]).filter(t=>!off||(t!=='COM'&&t!=='MAP')).map(t=>
+    <div className="flex flex-wrap gap-2">{(['COM','ARCHIVE','Enciclopedie','Attività Secondarie','Combattimenti',...(master?['Tempo','Tiri','Appunti','Luoghi','Luoghi Live','Entità']:['Luoghi',...(hasMap?['MAP']:[]),...moduleTabs,'Borsa'])] as Tab[]).filter(t=>!off||(t!=='COM'&&t!=='MAP')).map(t=>
       <button key={t} className={'silph-tasto-menu '+(tab===t?'silph-tasto-menu-attivo':'')} aria-pressed={tab===t} onClick={()=>{if(dirty&&!window.confirm('Modifiche non salvate. Abbandonare la bozza?'))return;reportDirty(false);setTab(tab===t?null:t);}}>{t}</button>)}</div>
+    {tab==='Combattimenti'&&(master?<CampaignBattleMaster client={client} readOnly={readOnly}/>:<CampaignBattlePlayer client={client}/>)}
+    {tab==='Borsa'&&!master&&<CampaignBorsa client={client} trainerId={membership.trainerId!} onBack={()=>setTab(null)}/>}
     {tab==='COM'&&!off&&(master?<MasterCom client={client} readOnly={readOnly}/>:<PlayerCom client={client} trainerId={membership.trainerId!}/>)}
     {tab==='ARCHIVE'&&<Archive client={client} master={master} readOnly={readOnly}/>}
     {tab==='Enciclopedie'&&<Catalog client={client}/>}
@@ -52,6 +61,124 @@ export default function CampaignServicesWorkspace({client,membership,onNotesDirt
     {tab==='Entità'&&master&&<MasterEntities client={client} readOnly={readOnly} onDirty={reportDirty}/>}
     {tab==='Luoghi Live'&&master&&<MasterLocationLive client={client} readOnly={readOnly} onDirty={reportDirty}/>}
   </section>;
+}
+function CampaignBattleMaster({client,readOnly}:{client:BoundCampaignClient;readOnly:boolean}){
+  const [trainers,setTrainers]=useState<AdminTrainerListRow[]>();
+  const [error,setError]=useState('');
+  useEffect(()=>{
+    let live=true;
+    void client.scoped<{trainers:AdminTrainerListRow[]}>('/api/admin/trainers')
+      .then(result=>{if(live)setTrainers(result.trainers.map(row=>({...row,id:Number(row.id)})));})
+      .catch(reason=>{if(live)setError(String(reason));});
+    return()=>{live=false;};
+  },[client]);
+  if(error)return <p role="alert">{error}</p>;
+  if(!trainers)return <p role="status">Caricamento combattimenti…</p>;
+  return <section aria-label="Battle Organizer"><BattleControl trainers={trainers} campaignClient={client} readOnly={readOnly}/></section>;
+}
+function CampaignBattlePlayer({client}:{client:BoundCampaignClient}){
+  const [battle,setBattle]=useState<Battle|null>();
+  const [error,setError]=useState('');
+  const [actionError,setActionError]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [selected,setSelected]=useState<string>();
+  const lastAction=useRef<{intent:string;requestId:string;revision:number}|null>(null);
+  const pending=useRef(false);
+  useEffect(()=>{
+    let live=true;
+    let timer:number;
+    let version='';
+    const refresh=async()=>{
+      try{
+        const result=await client.scoped<{battle?:Battle|null;unchanged?:boolean}>(`/api/battle/me?version=${version}`);
+        if(!live)return;
+        if(!result.unchanged){
+          const next=result.battle??null;
+          version=next?`${next.id}-${next.revision}`:'';
+          setBattle(next);
+        }
+        setError('');
+      }catch(reason){
+        if(!live)return;
+        version='';
+        setBattle(undefined);
+        setError(String(reason));
+      }finally{
+        if(live)timer=window.setTimeout(refresh,4000);
+      }
+    };
+    void refresh();
+    return()=>{live=false;window.clearTimeout(timer);};
+  },[client]);
+  if(error)return <p role="alert">{error}</p>;
+  if(battle===undefined)return <p role="status">Caricamento combattimenti…</p>;
+  if(!battle)return <p>Nessun combattimento in corso.</p>;
+  const focused=battle.state.participants.find(entry=>entry.own&&entry.key===(selected??battle.state.activeKey));
+  const execute=async(action:string,body:Record<string,unknown>)=>{
+    if(pending.current)return false;
+    pending.current=true;
+    setBusy(true);
+    setActionError('');
+    const intent=JSON.stringify([battle.id,action,body]);
+    if(lastAction.current?.intent!==intent){
+      lastAction.current={intent,requestId:crypto.randomUUID(),revision:battle.revision};
+    }
+    try{
+      await client.scoped(`/api/battle/${battle.id}`,'POST',{
+        ...body,action,requestId:lastAction.current.requestId,expectedRevision:lastAction.current.revision,
+      });
+      lastAction.current=null;
+      return true;
+    }catch(reason){
+      setActionError(String(reason));
+      return false;
+    }finally{
+      pending.current=false;
+      setBusy(false);
+    }
+  };
+  return <section aria-label="Combattimento del giocatore" className="space-y-3">
+    <BattleHeaderCard battle={battle}/>
+    {actionError&&<p role="alert">{actionError}</p>}
+    <BattleAbilitySelection battle={battle} busy={busy} execute={execute} player/>
+    <BattleBoard battle={battle} selected={selected} onSelect={entry=>setSelected(entry.key)}/>
+    {focused&&<BattleWillControls combatant={focused} active={battle.status==='active'} busy={busy} execute={execute}/>}
+    <BattleLog battle={battle}/>
+  </section>;
+}
+function CampaignBorsa({client,trainerId,onBack}:{client:BoundCampaignClient;trainerId:string;onBack:()=>void}){
+  const [bundle,setBundle]=useState<CloudTrainerBundle|null>(null);
+  const [catalog,setCatalog]=useState<CloudMasterBootstrap['encyclopedias']['items']>();
+  const [error,setError]=useState('');
+  const live=useRef(false);
+  const refresh=useCallback(async()=>{
+    const result=await client.scoped<{trainer:CloudTrainerBundle|null}>('/api/trainers/me');
+    if(!result.trainer||String(result.trainer.trainerId)!==trainerId)throw new Error('Borsa non disponibile.');
+    if(live.current)setBundle(result.trainer);
+  },[client,trainerId]);
+  const refreshCatalog=useCallback(async()=>{
+    const response=await client.scoped<CloudMasterBootstrap>('/api/master/bootstrap');
+    if(live.current)setCatalog(response.encyclopedias.items);
+  },[client]);
+  useEffect(()=>{
+    live.current=true;
+    void refresh().catch(reason=>{if(live.current)setError(String(reason));});
+    return()=>{live.current=false;};
+  },[refresh]);
+  if(error)return <p role="alert">{error}</p>;
+  if(!bundle)return <p role="status">Caricamento Borsa…</p>;
+  const adjust=async(change:Record<string,unknown>)=>{
+    if(!bundle.inventorySnapshotToken)throw new Error('Aggiorna la Borsa prima di modificarla.');
+    await client.scoped('/api/trainers/me/inventory/adjust','POST',{
+      ...change,expectedTrainerId:bundle.trainerId,expectedInventoryToken:bundle.inventorySnapshotToken,
+    });
+    await refresh();
+  };
+  return <BorsaTouchScreen campaignClient={client} onBack={onBack} trainerStatus={bundle.trainerStatus}
+    items={bundle.borsaItems} pokemon={bundle.members} masterEncyclopediaItems={catalog}
+    onRefreshBorsa={refresh} onRefreshMasterEncyclopedias={refreshCatalog}
+    onAdjustQuantity={(item,quantity)=>adjust({action:quantity?'upsert':'delete',dbId:item.dbId,quantity})}
+    onAddCatalogItem={(item,quantity,section:BorsaItem['section'])=>adjust({itemId:item.dbId,name:item.name,quantity,section})}/>;
 }
 function MasterCom({client,readOnly}:{client:BoundCampaignClient;readOnly:boolean}){
   const [trainers,setTrainers]=useState<AdminTrainerListRow[]|null>(null),[error,setError]=useState('');

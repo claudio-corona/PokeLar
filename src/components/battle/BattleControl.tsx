@@ -1,3 +1,5 @@
+import type {BoundCampaignClient} from '../../services/campaignSession';
+import type {LocationEntry,PokemonMember} from '../../types/pokelar';
 import { MegaBattleCommand } from './BattleView';
 import {BattleAbilitySelection} from './BattleAbilitySelection';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
@@ -18,7 +20,12 @@ import { BattleBoard, BattleDialog, BattleTabs, battleParticipants } from './Bat
 
 type Run = (action: string, data?: Record<string, unknown>) => Promise<boolean>;
 
-export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] }) {
+export function BattleControl({ trainers, campaignClient, readOnly=false }: {
+  trainers: AdminTrainerListRow[]; campaignClient?: BoundCampaignClient; readOnly?: boolean;
+}) {
+  const request = useCallback(<T,>(path:string,method:'GET'|'POST'|'DELETE'='GET',body?:unknown)=>campaignClient
+    ? campaignClient.scoped<T>(path,method,body)
+    : apiRequest<T>(path,{method,body}),[campaignClient]);
   const [battles,setBattles] = useState<BattleHeader[]>([]);
   const [battle,setBattle] = useState<Battle>();
   const [id,setId] = useState(0);
@@ -36,12 +43,12 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
   const busy = sending || syncPending;
   const running = useRef(false);
   const readGeneration = useRef(0);
-  const lastRequest = useRef<{payload: string; id: string} | null>(null);
+  const lastRequest = useRef<{payload: string; id: string; revision?:number} | null>(null);
 
   const refreshBattle = useCallback(async (battleId: number, isCurrent: () => boolean = () => true) => {
     const generation = readGeneration.current;
     try {
-      const { battle: latest } = await apiRequest<{battle:Battle}>(battleEndpoint(battleId));
+      const { battle: latest } = await request<{battle:Battle}>(battleEndpoint(battleId));
       if (!isCurrent() || generation !== readGeneration.current) return;
       setBattle((current) => !current || current.id !== battleId || latest.revision >= current.revision ? latest : current);
       setSyncError('');
@@ -51,9 +58,9 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
         setSyncError(reason instanceof Error ? reason.message : String(reason));
       }
     }
-  }, []);
-  const loadList = async () => setBattles((await apiRequest<{battles:BattleHeader[]}>('/api/battle')).battles);
-  useEffect(() => { void loadList().catch((reason) => setError(reason.message)); }, []);
+  }, [request]);
+  const loadList = useCallback(async () => setBattles((await request<{battles:BattleHeader[]}>('/api/battle')).battles),[request]);
+  useEffect(() => { void loadList().catch((reason) => setError(reason.message)); }, [loadList]);
   useEffect(() => {
     if (!id) return;
     let cancelled = false;
@@ -67,14 +74,17 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
   }, [id,refreshBattle]);
 
   const execute: Run = async (action, data = {}) => {
-    if (running.current || syncPending || !id) return false;
+    if (readOnly || running.current || syncPending || !id) return false;
     running.current = true;
     setBusy(true);
     setError('');
     try {
       const payload = JSON.stringify([id,action,data]);
-      if (lastRequest.current?.payload !== payload) lastRequest.current = {payload,id:crypto.randomUUID()};
-      await sendBattle(id,action,data,lastRequest.current.id);
+      if (lastRequest.current?.payload !== payload) lastRequest.current = {payload,id:crypto.randomUUID(),revision:battle?.revision};
+      if(campaignClient) await request(battleEndpoint(id),'POST',{
+        ...data, action, requestId:lastRequest.current.id, expectedRevision:lastRequest.current.revision,
+      });
+      else await sendBattle(id,action,data,lastRequest.current.id);
       lastRequest.current = null;
       readGeneration.current++;
       setSyncPending(true);
@@ -94,10 +104,10 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
 
   const create = async (event: FormEvent) => {
     event.preventDefault();
-    if (!name.trim() || running.current) return;
+    if (readOnly || !name.trim() || running.current) return;
     running.current = true; setBusy(true); setError(''); setNotice('');
     try {
-      const result = await apiRequest<{id:number}>('/api/battle',{method:'POST',body:{name}});
+      const result = await request<{id:number}>('/api/battle','POST',{name});
       setName(''); await loadList(); setId(result.id);
     } catch (reason) { setError(String(reason)); }
     finally { running.current=false; setBusy(false); }
@@ -110,17 +120,18 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
     setError(''); setNotice(''); setSyncError(''); setSyncPending(false);
   };
   const remove = async () => {
-    if (running.current || battle?.id !== id || battle.status !== 'ended') return;
+    if (readOnly || running.current || battle?.id !== id || battle.status !== 'ended') return;
     if (!globalThis.confirm(`Eliminare definitivamente il combattimento «${battle.name}» e il suo registro?`)) return;
     running.current = true; setBusy(true); setError(''); setNotice('');
     try {
-      await apiRequest(battleEndpoint(id), { method: 'DELETE' });
+      await request(battleEndpoint(id),'DELETE');
       changeId(0);
       setBattles((current) => current.filter((item) => item.id !== id));
       setNotice('Combattimento eliminato.');
     } catch (reason) { setError(String(reason)); }
     finally { running.current = false; setBusy(false); }
   };
+  const lifecycleOnly = battle?.state.unavailableDomains?.includes('combat') ?? false;
   const syncMessage = syncPending ? 'Azione registrata. Attendo l’aggiornamento del combattimento.'
     : syncError && `Aggiornamento del combattimento in attesa. ${syncError}`;
   return <div className="space-y-3">
@@ -128,34 +139,35 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
       <label className="text-sm">Incontri<select className={masterField} value={id} disabled={busy} onChange={(e) => changeId(Number(e.target.value))}>
         <option value={0}>Seleziona combattimento</option>{battles.map((item) => <option key={item.id} value={item.id}>{item.name} · {statuses[item.status]}</option>)}
       </select></label>
-      <form className="flex items-end gap-2" onSubmit={create}><label className="flex-1 text-sm">Nuovo incontro<input className={masterField} value={name} maxLength={120} onChange={(e) => setName(e.target.value)} /></label>
-        <button type="submit" className={tacticalButton} disabled={busy || !name.trim()}><Plus size={16} /> Crea</button></form>
+      <form className="flex items-end gap-2" onSubmit={create}><label className="flex-1 text-sm">Nuovo incontro<input className={masterField} disabled={readOnly} value={name} maxLength={120} onChange={(e) => setName(e.target.value)} /></label>
+        <button type="submit" className={tacticalButton} disabled={readOnly || busy || !name.trim()}><Plus size={16} /> Crea</button></form>
     </div>
     {error && <p role="alert" className="rounded-lg border border-rose-600/40 bg-rose-950/40 p-2 text-sm text-rose-200">{error}</p>}
     {!overlay && syncMessage && <p role="status" className="text-sm text-amber-200">{syncMessage}</p>}
     {notice && <p role="status" className="text-sm text-emerald-300">{notice}</p>}
     {battle?.id === id && <div key={battle.id} className="space-y-3">
       <BattleHeaderCard battle={battle} master />
-      <BattleAbilitySelection battle={battle} busy={busy} execute={execute}/>
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/65 p-2">
-        <BattleLifecycle battle={battle} busy={busy} run={execute} onRemove={remove} />
+      {lifecycleOnly&&<p role="status" className="text-sm text-amber-200">CAM · preparazione e gestione degli incontri tra allenatori. Le lotte Pokémon complete richiedono il raccordo del motore.</p>}
+      <BattleAbilitySelection battle={battle} busy={readOnly||busy} execute={execute}/>
+      {!readOnly&&<div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/65 p-2">
+        <BattleLifecycle battle={battle} busy={busy||lifecycleOnly&&battle.status==='draft'&&battle.state.participants.some(entry=>entry.isPokemon)} run={execute} onRemove={remove} />
         {battle.status === 'active' && <>
           <button type="button" className={tacticalButton} disabled={busy || Object.values(battle.state.pending).length > 0 || !battle.state.activeKey}
             onClick={async () => { if (await execute('advance_turn')) setSelected(''); }}><Flag size={14} /> Turno successivo</button>
-          <button type="button" className={tacticalButton} onClick={() => setOverlay('round')}>Fine round</button>
+          {!lifecycleOnly&&<><button type="button" className={tacticalButton} onClick={() => setOverlay('round')}>Fine round</button>
           <button type="button" className={tacticalButton} disabled={!availablePokemon.length} onClick={() => {
             setSelected(combatant?.active && combatant.pokemon ? combatant.key : availablePokemon[0].key); setOverlay('priority');
           }}><Zap size={14} /> Mosse prioritarie</button>
-          <button type="button" className={tacticalButton} onClick={() => setOverlay('table')}>Azione al tavolo</button>
+          <button type="button" className={tacticalButton} onClick={() => setOverlay('table')}>Azione al tavolo</button></>}
         </>}
         {battle.status !== 'ended' && <button type="button" className={tacticalButton} disabled={busy || !battle.state.participants.some((entry) => entry.turnOrder != null)}
           onClick={() => void execute('reorder',{automatic:true})}>Ordina per iniziativa</button>}
-      </div>
+      </div>}
       <div className="grid items-start gap-3 lg:grid-cols-[15rem_minmax(0,1fr)]">
         <aside className={`${tacticalPanel} order-2 lg:order-none`}>
           <BattleTabs label="Pannello tattico" values={['Partecipanti','Campo','Registro']} current={side} onChange={setSide} />
           {side === 'Partecipanti' && <>
-            {battle.status !== 'ended' && <AddCombatant trainers={trainers} run={execute} busy={busy} />}
+            {!readOnly && battle.status !== 'ended' && <AddCombatant trainers={trainers} run={execute} busy={busy} campaignClient={campaignClient} />}
             <div className="space-y-1">
               {battleParticipants(battle).filter((entry) => entry.active).map((entry) =>
                 <button key={entry.key} type="button" className={`${tacticalButton} w-full justify-between`} aria-pressed={entry.key === combatant?.key}
@@ -166,7 +178,7 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
             <BattleField battle={battle} />
             {battle.status==='active' && combatant?.key===battle.state.activeKey && Object.entries(battle.state.fieldItemOptions ?? {}).filter(([,item])=>item.team===combatant?.team).map(([id,item])=>
               <button key={id} type="button" className={tacticalButton} disabled={busy} onClick={()=>void execute('recover_field_item',{key:combatant?.key,fieldItemId:id})}>Recupera {item.name} · 1 azione</button>)}
-            {battle.status !== 'ended' && <><FieldControls battle={battle} run={execute} busy={busy} /><BattleSettings battle={battle} run={execute} busy={busy} /></>}
+            {!readOnly && battle.status !== 'ended' && <>{!lifecycleOnly&&<FieldControls battle={battle} run={execute} busy={busy} />}<BattleSettings battle={battle} run={execute} busy={busy} campaignClient={campaignClient} /></>}
           </>}
           {side === 'Registro' && <BattleLog battle={battle} />}
         </aside>
@@ -185,8 +197,8 @@ export function BattleControl({ trainers }: { trainers: AdminTrainerListRow[] })
             </div>
           </section>
           <BattleBoard battle={battle} master selected={combatant?.key} onSelect={(entry) => setSelected(entry.key)} busy={busy}
-            onReorder={battle.status !== 'ended' ? (keys) => void execute('reorder',{keys}) : undefined}
-            quickControls={(entry) => battle.status === 'ended' ? null : <>
+            onReorder={!readOnly&&battle.status !== 'ended' ? (keys) => void execute('reorder',{keys}) : undefined}
+            quickControls={(entry) => readOnly||lifecycleOnly||battle.status === 'ended' ? null : <>
               <QuickControls combatant={entry} run={execute} busy={busy} />
               <div className="flex flex-wrap gap-1">
                 {['active','draft'].includes(battle.status) && entry.active && <button type="button" className={tacticalButton} onClick={() => {
@@ -319,12 +331,19 @@ function IceBreak({ combatant, run, busy }: { combatant: Combatant; run: Run; bu
   </details>;
 }
 
-function BattleSettings({ battle, run, busy }: { battle: Battle; run: Run; busy: boolean }) {
+function BattleSettings({ battle, run, busy,campaignClient }: { battle: Battle; run: Run; busy: boolean; campaignClient?:BoundCampaignClient }) {
   const [settings,setSettings] = useState({name:battle.name,location:battle.state.location,description:battle.state.description,notes:battle.state.notes ?? '',registerDex:battle.state.registerDex ?? false,official:battle.state.official ?? false,environmentsV6:battle.state.environment?.v6 ?? [],nightV6:battle.state.environment?.v6Night ?? false});
   const [locations,setLocations] = useState<string[]>([]);
   const [module,setModule] = useState('DEX');
   const [rule,setRule] = useState('approval');
-  useEffect(() => { void fetchAdminLocations().then((rows) => setLocations(rows.map((row) => row.name))).catch(() => {}); }, []);
+  useEffect(() => {
+    let current=true;
+    const locations=campaignClient
+      ? campaignClient.scoped<{locations:LocationEntry[]}>('/api/admin/locations').then(result=>result.locations)
+      : fetchAdminLocations();
+    void locations.then(rows=>{if(current)setLocations(rows.map(row=>row.name));}).catch(()=>{});
+    return()=>{current=false;};
+  }, [campaignClient]);
   return <details className={tacticalPanel}><summary className="cursor-pointer font-mono text-xs text-cyan-200">Incontro e regole dei moduli</summary>
     <form className="space-y-1" onSubmit={(event) => { event.preventDefault(); void run('settings',settings); }}>
       {([['name','Nome'],['location','Luogo'],['description','Descrizione pubblica'],['notes','Note Master']] as const).map(([key,label]) =>
@@ -429,7 +448,7 @@ function FieldControls({ battle, run, busy }: { battle: Battle; run: Run; busy: 
   </details>;
 }
 
-function AddCombatant({ trainers, run, busy }: { trainers: AdminTrainerListRow[]; run: Run; busy: boolean }) {
+function AddCombatant({ trainers, run, busy,campaignClient }: { trainers: AdminTrainerListRow[]; run: Run; busy: boolean; campaignClient?:BoundCampaignClient }) {
   const [pokemon,setPokemon] = useState<Awaited<ReturnType<typeof fetchAdminAllPokemon>>>([]);
   const [error,setError] = useState('');
   const [query,setQuery] = useState('');
@@ -442,10 +461,13 @@ function AddCombatant({ trainers, run, busy }: { trainers: AdminTrainerListRow[]
       id:row.id,name:row.name,detail:row.trainer_type,photo:row.image_url}));
   useEffect(() => {
     let current = true;
-    void fetchAdminAllPokemon().then((rows) => { if (current) setPokemon(rows); })
+    const roster=campaignClient
+      ? campaignClient.scoped<{pokemon:PokemonMember[]}>('/api/admin/pokemon').then(result=>result.pokemon)
+      : fetchAdminAllPokemon();
+    void roster.then((rows) => { if (current) setPokemon(rows); })
       .catch((reason) => { if (current) setError(String(reason)); });
     return () => { current = false; };
-  }, []);
+  }, [campaignClient]);
   return <details open className="rounded-xl border border-cyan-700/40 p-2">
     <summary className="cursor-pointer font-mono text-xs text-cyan-200">Aggiungi partecipante o rinforzo</summary>
     <div className="grid grid-cols-2 gap-2 text-xs">

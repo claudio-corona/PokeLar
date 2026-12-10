@@ -32,7 +32,7 @@ export type BattleEvent = { round: number; kind: string; label: string; key?: st
 export type BattleHeader = { id: number; name: string; status: 'draft' | 'active' | 'paused' | 'ended' };
 export type BattleAbilitySelectionRow={pokemonId:number;name:string;required:boolean;canSelect:boolean;locked:boolean;selectedId:number|null;selectedName:string|null;options:{id:number;name:string}[]};
 export type Battle = BattleHeader & { revision: number; events: BattleEvent[]; state: {
-  abilitySelection?:BattleAbilitySelectionRow[];abilitySelectionReady?:boolean;conditionCatalog?: Record<string,string>; round: number; fieldItemOptions?: Record<string,{name:string;team:string}>; participants: Combatant[]; effects: FieldEffect[] | Record<string, FieldEffect>; pending: Pending[];
+  unavailableDomains?:string[];abilitySelection?:BattleAbilitySelectionRow[];abilitySelectionReady?:boolean;conditionCatalog?: Record<string,string>; round: number; fieldItemOptions?: Record<string,{name:string;team:string}>; participants: Combatant[]; effects: FieldEffect[] | Record<string, FieldEffect>; pending: Pending[];
   activeKey: string | null; official?: boolean; sceneEnded?: boolean; allowNormal: boolean; description: string; notes?: string; registerDex?: boolean; location: string; outcome: string;
   moduleRules: Record<string, string>; awards?: Record<string, number>; moduleGrants?: string[]; dexGrantedTargets?:string[]; dexGrants?:Record<string,Record<string,number>>; reactable?: IncomingAttack[]; inventory?: BorsaItem[];
   roster?: BattleRosterMember[]; fieldPresets?:FieldPreset[];

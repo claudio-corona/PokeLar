@@ -1,3 +1,4 @@
+import type {BoundCampaignClient} from '../services/campaignSession';
 import { useState } from 'react';
 import { Package, ShieldPlus } from 'lucide-react';
 import { apiRequest } from '../services/apiClient';
@@ -13,9 +14,9 @@ export function isPokemonEquipment(item: BorsaItem) {
 
 type Candidate = Pick<PokemonMember, 'dbId' | 'name' | 'heldInventoryId' | 'isReserve'>;
 
-export function HeldInventory({ pokemon, items, fromItem, onChanged, beforeChange, actionClass = silphCompactAction }: {
+export function HeldInventory({ pokemon, items, fromItem, onChanged, beforeChange, actionClass = silphCompactAction, campaignClient }: {
   pokemon: Candidate[]; items: BorsaItem[]; fromItem?: BorsaItem;
-  onChanged: () => void | Promise<void>; beforeChange?: () => Promise<void>; actionClass?: string;
+  onChanged: () => void | Promise<void>; beforeChange?: () => Promise<void>; actionClass?: string; campaignClient?: BoundCampaignClient;
 }) {
   const [dialog,setDialog] = useState<'assign' | 'remove'>();
   const [choice,setChoice] = useState<number>();
@@ -33,7 +34,10 @@ export function HeldInventory({ pokemon, items, fromItem, onChanged, beforeChang
     setError('');
     try {
       await beforeChange?.();
-      await apiRequest(`/api/trainers/me/pokemon/${pokemonId}/vitals`, {method:'PATCH', body:{heldInventoryId:inventoryId}});
+      const path=`/api/trainers/me/pokemon/${pokemonId}/vitals`;
+      const body={heldInventoryId:inventoryId};
+      if(campaignClient) await campaignClient.scoped(path,'PATCH',body);
+      else await apiRequest(path,{method:'PATCH',body});
       await onChanged();
       setDialog(undefined);
     } catch (reason) {

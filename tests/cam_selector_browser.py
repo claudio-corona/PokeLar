@@ -29,7 +29,7 @@ with contextlib.ExitStack() as stack,sync_playwright() as pw:
         ctx=browser.new_context(viewport={'width':width,'height':900})
         # Test fixture only. No real token, network or Google login.
         ctx.add_init_script("""window.google={accounts:{oauth2:{initTokenClient:c=>({requestAccessToken:()=>c.callback({access_token:'fixture-google',expires_in:3600})})}}};""")
-        state={'session':session([A,B]),'requests':[],'platformCampaigns':[],'createCount':0,'rosterCreates':0,'distributionReceipt':None,'distributionApplied':False,'asWindow':False,'asWindowRev':'0','asBudget':8,'asBudgetRev':'0','asEnabled':False,'rosterB':[{'id':1,'name':'PG solo B','trainer_type':'PG','trnr_code':'TRNR-1'}]}
+        state={'session':session([A,B]),'requests':[],'platformCampaigns':[],'createCount':0,'rosterCreates':0,'battle':None,'bagQuantity':2,'bagToken':'snapshot-before','distributionReceipt':None,'distributionApplied':False,'asWindow':False,'asWindowRev':'0','asBudget':8,'asBudgetRev':'0','asEnabled':False,'rosterB':[{'id':1,'name':'PG solo B','trainer_type':'PG','trnr_code':'TRNR-1'}]}
         def handler(route):
             r=route.request;url=r.url
             if not url.startswith(origin+'/'):return route.abort()
@@ -131,7 +131,36 @@ with contextlib.ExitStack() as stack,sync_playwright() as pw:
             elif url.endswith('/api/trainers/me'):
                 assert r.method=='GET' and r.headers.get('authorization')=='Bearer fixture-signed'
                 assert r.headers.get('x-pokelar-campaign')==A['campaignId'] and r.headers.get('x-pokelar-context-revision')=='0:0:0'
-                payload={'ok':True,'trainer':trainer_bundle(1,'Scheda privata A',pokemon='Pokemon esclusivo A',notes='Note private A')}
+                bundle=trainer_bundle(1,'Scheda privata A',pokemon='Pokemon esclusivo A',notes='Note private A')
+                bundle['inventorySnapshotToken']=state['bagToken']
+                bundle['borsaItems']=[{'id':'item-51','dbId':51,'itemId':101,'name':'Razione della Borsa','category':'Cibo','description':'Oggetto di prova','quantity':state['bagQuantity'],'section':'BORSA','slotIndex':1}]
+                payload={'ok':True,'trainer':bundle}
+            elif url.endswith('/api/master/bootstrap'):
+                assert r.method=='GET' and r.headers.get('x-pokelar-campaign')==A['campaignId']
+                payload={'ok':True,'encyclopedias':{'items':[]}}
+            elif url.endswith('/api/trainers/me/inventory/adjust'):
+                assert r.method=='POST' and r.headers.get('x-pokelar-campaign')==A['campaignId']
+                assert r.headers.get('x-pokelar-context-revision')=='0:0:0'
+                assert r.post_data_json=={'action':'upsert','dbId':51,'quantity':3,'expectedTrainerId':1,'expectedInventoryToken':'snapshot-before'}
+                state['bagQuantity']=3;state['bagToken']='snapshot-after';payload={'ok':True,'dbId':51}
+            elif '/api/battle/me?' in url:
+                assert r.method=='GET' and r.headers.get('x-pokelar-campaign')==A['campaignId']
+                payload={'ok':True,'battle':None}
+            elif url.endswith('/api/battle'):
+                assert r.headers.get('x-pokelar-campaign')==B['campaignId']
+                if r.method=='POST':
+                    assert r.post_data_json=={'name':'Incontro CAM fixture'}
+                    state['battle']={'id':73,'name':'Incontro CAM fixture','status':'draft'}
+                    payload={'ok':True,'id':73}
+                else:
+                    assert r.method=='GET'
+                    payload={'ok':True,'battles':[state['battle']] if state['battle'] else []}
+            elif url.endswith('/api/battle/73'):
+                assert r.method=='GET' and r.headers.get('x-pokelar-campaign')==B['campaignId']
+                payload={'ok':True,'battle':{**state['battle'],'revision':0,'events':[],'state':{'round':1,'participants':[],'pending':[],'effects':[],'moduleRules':{},'unavailableDomains':['combat']}}}
+            elif url.endswith('/api/admin/pokemon'):
+                assert r.method=='GET' and r.headers.get('x-pokelar-campaign')==B['campaignId']
+                payload={'ok':True,'pokemon':[]}
             elif url.endswith('/api/progression/rules'):
                 assert r.method=='GET' and r.headers.get('authorization')=='Bearer fixture-signed'
                 assert r.headers.get('x-pokelar-campaign')==B['campaignId'] and r.headers.get('x-pokelar-context-revision')=='0:0:0'
@@ -202,6 +231,13 @@ with contextlib.ExitStack() as stack,sync_playwright() as pw:
         expect(page.get_by_text('PG solo A',exact=True)).to_be_visible()
         if directory:
             page.screenshot(path=str(out/f'cam-giocatore-{width}.png'))
+        page.get_by_role('button',name='Borsa',exact=True).click()
+        expect(page.get_by_text('Razione della Borsa',exact=True)).to_be_visible()
+        page.get_by_title('Aggiungi 1 unità',exact=True).click()
+        expect(page.get_by_text('x3',exact=True)).to_be_visible()
+        assert state['bagQuantity']==3
+        page.get_by_role('button',name='Combattimenti',exact=True).click()
+        expect(page.get_by_text('Nessun combattimento in corso.',exact=True)).to_be_visible()
         page.get_by_role('button',name='Apri scheda personale').click()
         if page.get_by_role('tab',name='Squadra',exact=True).count():page.get_by_role('tab',name='Squadra',exact=True).click()
         expect(page.get_by_text('Pokemon esclusivo A · — · Squadra · PS 3/4',exact=True)).to_be_visible()
@@ -247,6 +283,13 @@ with contextlib.ExitStack() as stack,sync_playwright() as pw:
         expect(page.get_by_text('PG solo B',exact=True)).to_be_visible()
         expect(page.get_by_text('PG solo A',exact=True)).to_have_count(0)
         expect(page.get_by_text('Giocatore B · Giocatore · active · PG solo B',exact=True)).to_be_visible()
+        page.get_by_role('button',name='Combattimenti',exact=True).click()
+        battle=page.get_by_role('region',name='Battle Organizer')
+        battle.get_by_label('Nuovo incontro').fill('Incontro CAM fixture')
+        battle.get_by_role('button',name='Crea',exact=True).click()
+        expect(battle.get_by_text('Incontro CAM fixture',exact=True)).to_be_visible()
+        expect(battle.get_by_role('button',name='Avvia combattimento')).to_be_disabled()
+
         if directory:
             page.screenshot(path=str(out/f'cam-master-{width}.png'))
         page.get_by_role('button',name='Attività Secondarie',exact=True).click()

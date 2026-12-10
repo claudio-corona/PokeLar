@@ -47,6 +47,7 @@ import type { ItalianItemEntry } from '../../data/encyclopediaData';
 import { normalizeItemKey, resolveMergedItemImageUrl } from '../../services/pokeApiItemService';
 import { AddToBagConfirmModal } from '../AddToBagConfirmModal';
 import { getBackendSessionToken } from '../../services/googleAuth';
+import type {BoundCampaignClient} from '../../services/campaignSession';
 
 const MAGAZZINO_SILPH_TARGET_ID = '__MAGAZZINO_SILPH__';
 
@@ -66,6 +67,9 @@ interface BorsaTouchScreenProps {
   onItemsChange?: (items: BorsaItem[], alreadySaved?: boolean, trainerId?: number, expectedToken?: string) => void | Promise<void>;
   onSignIn?: () => Promise<void> | void;
   user?: any;
+  campaignClient?: BoundCampaignClient;
+  onAdjustQuantity?: (item: BorsaItem, quantity: number) => Promise<void>;
+  onAddCatalogItem?: (item: ItalianItemEntry, quantity: number, section: BorsaItem['section']) => Promise<void>;
 }
 
 type SectionTab = 'TUTTI' | 'BORSA' | 'HEALING' | 'TASCA' | 'MODULI';
@@ -87,9 +91,13 @@ export function BorsaTouchScreen({
   onRefreshBorsa,
 
   onItemsChange,
-  onSignIn
+  onSignIn,
+  campaignClient,
+  onAdjustQuantity,
+  onAddCatalogItem
 }: BorsaTouchScreenProps) {
-  const connected = Boolean(getBackendSessionToken());
+  const connected = Boolean(campaignClient || getBackendSessionToken());
+  const loadModules = () => campaignClient ? campaignClient.scoped<{modules:OwnedPokelarModule[]}>('/api/trainers/me/modules').then(response=>response.modules) : fetchMyPokelarModules();
   // Keep the editable base identical to the parent snapshot. No optimistic full-list copies.
   const items = connected ? initialItems ?? [] : [];
   const [searchQuery, setSearchQuery] = useState('');
@@ -120,11 +128,11 @@ export function BorsaTouchScreen({
     setModules([]);
     setModuleError('');
     if (connected && trainerStatus?.id) {
-      void fetchMyPokelarModules().then((rows) => { if (current) setModules(rows); })
+      void loadModules().then((rows) => { if (current) setModules(rows); })
         .catch((error) => { if (current) setModuleError(String(error)); });
     }
     return () => { current = false; };
-  }, [connected, trainerStatus?.id]);
+  }, [connected, trainerStatus?.id, campaignClient]);
   const [trnrTargets, setTrnrTargets] = useState<PeerTrainerSummary[]>([]);
   const [isLoadingTrnrTargets, setIsLoadingTrnrTargets] = useState(false);
   const [trnrTargetsError, setTrnrTargetsError] = useState<string | null>(null);
@@ -226,13 +234,13 @@ export function BorsaTouchScreen({
     }
   }, [connected, initialItems, itemCatalog]);
 
-  const scheduleInventorySave = (updatedItems: BorsaItem[]) => {
+  const scheduleInventorySave = (save: () => void | Promise<void>) => {
     if (inventoryPending.current) return;
     inventoryPending.current = true;
     setSyncStatus('syncing');
     setSyncError(null);
     // Invoke the handler bound to the current render now, not a later optimistic base.
-    inventoryWrite.current = Promise.resolve(onItemsChange?.(updatedItems)).then(() => {
+    inventoryWrite.current = Promise.resolve(save()).then(() => {
       setSyncStatus('synced');
     }).catch((error) => {
       setSyncStatus('error');
@@ -258,7 +266,7 @@ export function BorsaTouchScreen({
       try {
         await Promise.all([
           onRefreshBorsa(),
-          trainerStatus?.id ? fetchMyPokelarModules().then((rows) => { setModules(rows); setModuleError(''); }) : Promise.resolve(),
+          trainerStatus?.id ? loadModules().then((rows) => { setModules(rows); setModuleError(''); }) : Promise.resolve(),
           onRefreshMasterEncyclopedias ? Promise.resolve(onRefreshMasterEncyclopedias()).catch(() => {}) : Promise.resolve()
         ]);
         pokelarAudio.playSuccessChirp();
@@ -286,20 +294,24 @@ export function BorsaTouchScreen({
 
     const currentQty = typeof target.quantity === 'number' ? target.quantity : parseInt(String(target.quantity).replace(/\D/g, ''), 10) || 1;
     const targetNewQty = Math.max(0, currentQty + delta);
+    if (onAdjustQuantity) {
+      scheduleInventorySave(() => onAdjustQuantity(target, targetNewQty));
+      return;
+    }
     const updatedTargetItem = { ...target, quantity: targetNewQty };
 
     const nextItems =
       targetNewQty <= 0
         ? items.filter((it) => it.id !== itemId)
         : items.map((it) => (it.id === itemId ? updatedTargetItem : it));
-    scheduleInventorySave(nextItems);
+    scheduleInventorySave(() => onItemsChange?.(nextItems));
   };
 
   // Quantity formatter: ensures "x1", "x2", etc.
   const loadTrnrTargets = async () => {
     setIsLoadingTrnrTargets(true);
     setTrnrTargetsError(null);
-    try { setTrnrTargets(await fetchTrainerPeersFromDb()); }
+    try { setTrnrTargets(campaignClient ? (await campaignClient.scoped<{peers:PeerTrainerSummary[]}>('/api/trainers/peers')).peers : await fetchTrainerPeersFromDb()); }
     catch (error) { setTrnrTargetsError(String(error)); }
     finally { setIsLoadingTrnrTargets(false); }
   };
@@ -318,7 +330,9 @@ export function BorsaTouchScreen({
       setIsTransferring(true);
       setTransferError(null);
       try {
-        await transferMyPokelarModule(transferModalItem.id, Number(selectedTargetFolderId));
+        const targetTrainerId = Number(selectedTargetFolderId);
+        if (campaignClient) await campaignClient.scoped(`/api/trainers/me/modules/${transferModalItem.id}/transfer`,'POST',{targetTrainerId});
+        else await transferMyPokelarModule(transferModalItem.id,targetTrainerId);
         setModules((current) => current.filter((entry) => entry.id !== transferModalItem.id));
         setTransferModalItem(null);
         setRefreshSuccess('Modulo trasferito.');
@@ -335,10 +349,15 @@ export function BorsaTouchScreen({
       const internal = selectedTargetFolderId === 'pocket';
       const warehouse = selectedTargetFolderId === MAGAZZINO_SILPH_TARGET_ID;
       if (internal) {
-        const moved = await moveMyInventoryItem(transferModalItem.dbId, transferQty, transferModalItem.section === 'TASCA' ? 'BORSA' : 'TASCA');
+        const section = transferModalItem.section === 'TASCA' ? 'BORSA' : 'TASCA';
+        const moved = campaignClient
+          ? await campaignClient.scoped<{items:BorsaItem[];trainerId:number}>(`/api/trainers/me/inventory/${transferModalItem.dbId}/pocket`,'POST',{quantity:transferQty,section})
+          : await moveMyInventoryItem(transferModalItem.dbId,transferQty,section);
         await onItemsChange?.(moved.items, true, moved.trainerId);
+        if (campaignClient) await onRefreshBorsa?.();
       } else {
-        await transferMyInventoryItem(transferModalItem.dbId, transferQty, warehouse ? undefined : Number(selectedTargetFolderId));
+        if (campaignClient) await campaignClient.scoped(`/api/trainers/me/inventory/${transferModalItem.dbId}/transfer`,'POST',{quantity:transferQty,targetTrainerId:Number(selectedTargetFolderId)});
+        else await transferMyInventoryItem(transferModalItem.dbId,transferQty,warehouse ? undefined : Number(selectedTargetFolderId));
         await onRefreshBorsa?.();
       }
       setTransferModalItem(null);
@@ -458,7 +477,7 @@ export function BorsaTouchScreen({
                   ? 'bg-amber-950 text-amber-300 border-amber-500/30'
                   : 'bg-emerald-950 text-emerald-300 border-emerald-500/30'
               }`}>
-                {!getBackendSessionToken() ? 'ACCESSO RICHIESTO' : 'STATUS'}
+                {!connected ? 'ACCESSO RICHIESTO' : 'STATUS'}
               </span>
             </div>
             {/* User requirement: "In Borsa nella descrizione metti solo 'Oggetti tenuti dal giocatore'" */}
@@ -496,7 +515,7 @@ export function BorsaTouchScreen({
         </div>
       </div>
 
-      {!getBackendSessionToken() ? (
+      {!connected ? (
         /* Auth Required Screen: Borsa items are hidden until Google sign-in */
         <div className="p-4 sm:p-5 bg-slate-900/95 rounded-xl border border-amber-500/40 text-left space-y-3.5 shadow-lg">
           <div className="flex items-start gap-3">
@@ -878,9 +897,9 @@ export function BorsaTouchScreen({
                               <Plus className="size-3" />
                             </button>
                           </>}
-                          {connected && isPokemonEquipment(item) && <HeldInventory fromItem={item} items={items} pokemon={pokemon}
+                          {connected && isPokemonEquipment(item) && <HeldInventory campaignClient={campaignClient} fromItem={item} items={items} pokemon={pokemon}
                             beforeChange={() => inventoryWrite.current} onChanged={() => onRefreshBorsa?.()} />}
-                          <UseInventoryItem item={item} pokemon={pokemon} beforeUse={() => inventoryWrite.current}
+                          <UseInventoryItem campaignClient={campaignClient} item={item} pokemon={pokemon} beforeUse={() => inventoryWrite.current}
                             saved={async (rows,changes) => {
                               setRefreshSuccess(changes.join(' · '));
                               await onItemsChange?.(rows,true,trainerStatus?.id);
@@ -1138,6 +1157,7 @@ export function BorsaTouchScreen({
         isOpen={Boolean(addModalItem)}
         onClose={() => setAddModalItem(null)}
         currentItems={items}
+        onAddCatalogItem={onAddCatalogItem}
         onItemsUpdated={async (nextItems, msg, alreadySaved, trainerId, expectedToken) => {
           await onItemsChange?.(nextItems, alreadySaved, trainerId, expectedToken);
           setRefreshSuccess(msg);
@@ -1217,7 +1237,7 @@ export function BorsaTouchScreen({
                 </button>
               </span>
             </legend>
-            {inventory && <SilphTransferChoice group="inventory-destination" value={MAGAZZINO_SILPH_TARGET_ID} name="Magazzino Silph" description="Deposita nel Campo Base · Aggiorna la scorta"
+            {inventory && !campaignClient && <SilphTransferChoice group="inventory-destination" value={MAGAZZINO_SILPH_TARGET_ID} name="Magazzino Silph" description="Deposita nel Campo Base · Aggiorna la scorta"
               badge="Campo Base" icon={Archive} warehouse selected={selectedTargetFolderId === MAGAZZINO_SILPH_TARGET_ID} disabled={isTransferring} onSelect={() => choose(MAGAZZINO_SILPH_TARGET_ID)} />}
             {inventory && <SilphTransferChoice group="inventory-destination" value="pocket" name={pocket} description={inventory.section === 'TASCA' ? 'Sposta all’interno del tuo Zaino' : 'Sposta nella tua Tasca rapida'}
               icon={Backpack} selected={internal} disabled={isTransferring} onSelect={() => choose('pocket')} />}

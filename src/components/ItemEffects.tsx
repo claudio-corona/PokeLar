@@ -1,3 +1,4 @@
+import type {BoundCampaignClient} from '../services/campaignSession';
 import { Apple, CupSoda, Package, Plus, Trash2 } from 'lucide-react';
 import { SilphDialog, SilphTransferChoice, SilphTransferDialog } from './SilphTransferDialog';
 import { useRef, useState, cloneElement, isValidElement, type ReactNode } from 'react';
@@ -117,8 +118,8 @@ export function ItemEffectEditor({ value, change }: { value?: ItemProfile | null
   </fieldset>;
 }
 
-export function UseInventoryItem({ item, pokemon, saved, beforeUse }: { item: BorsaItem; pokemon: { dbId?:number; name:string }[];
-  saved: (items:BorsaItem[], changes:string[]) => Promise<void>; beforeUse: () => Promise<void> }) {
+export function UseInventoryItem({ item, pokemon, saved, beforeUse, campaignClient }: { item: BorsaItem; pokemon: { dbId?:number; name:string }[];
+  saved: (items:BorsaItem[], changes:string[]) => Promise<void>; beforeUse: () => Promise<void>; campaignClient?: BoundCampaignClient }) {
   const [rareStat,setRareStat] = useState('');
   const [open,setOpen] = useState(false);
   const [manualWounds,setManualWounds] = useState(false);
@@ -147,8 +148,12 @@ export function UseInventoryItem({ item, pokemon, saved, beforeUse }: { item: Bo
     if (intent !== attempt.current.intent) attempt.current = {intent,key:crypto.randomUUID()};
     try {
       await beforeUse();
-      const result = await apiRequest<{changes:string[]; items:BorsaItem[]}>('/api/items/use',{method:'POST',
-        body:{units,manualWounds,rareStat:rare ? rareStat : undefined,inventoryId:item.dbId,pokemonId:choice === 'trainer' ? null : Number(choice),revision:item.useRevision,requestId:attempt.current.key}});
+      const body={units,manualWounds,rareStat:rare ? rareStat : undefined,inventoryId:item.dbId,
+        pokemonId:choice === 'trainer' ? null : Number(choice),revision:item.useRevision,requestId:attempt.current.key};
+      type UseResult={changes:string[];items:BorsaItem[]};
+      const result=campaignClient
+        ? await campaignClient.scoped<UseResult>('/api/items/use','POST',body)
+        : await apiRequest<UseResult>('/api/items/use',{method:'POST',body});
       await saved(result.items,result.changes);
       setMessage(result.changes.join(' · '));
       setOpen(false);
