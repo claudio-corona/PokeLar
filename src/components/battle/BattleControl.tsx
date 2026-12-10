@@ -694,6 +694,26 @@ function CampaignResolution({action,battle,run,busy}:{action:Pending;battle:Batt
     </div>
   </section>;
 }
+function DisobedienceDecision({action,battle,run,busy}:{action:Pending;battle:Battle;run:Run;busy:boolean}) {
+  const [replace,setReplace]=useState(false);
+  const pokemon=battle.state.participants.find(entry=>entry.key===action.key);
+  const decide=(choice:string,replacement?:Record<string,unknown>)=>run('disobedience_decision',{pendingId:action.id,choice,replacement});
+  return <section className="space-y-3" aria-label="Decisione disobbedienza">
+    <p className={tacticTitle}>Disobbedienza · {pokemon?.name}</p>
+    <p className="text-sm">{action.disobedience?.level==='high'?'Alta':'Bassa · prova di Lealtà fallita'} · Natura {action.disobedience?.nature??'non indicata'}</p>
+    <p className="text-sm">Ordine · {action.move?.name??action.disobedience?.requestedKind}</p>
+    <p className="text-sm">Bersagli · {action.targets.map(key=>battle.state.participants.find(entry=>entry.key===key)?.name??key).join(', ')||'Nessuno'}</p>
+    <div className="flex flex-wrap gap-2">
+      <button type="button" className={tacticalButton} disabled={busy} onClick={()=>void decide('execute')}>Esegui comunque l’ordine</button>
+      <button type="button" className={tacticalButton} disabled={busy} onClick={()=>setReplace(value=>!value)}>Sostituisci azione o bersagli</button>
+      <button type="button" className={tacticalButton} disabled={busy} onClick={()=>void decide('lose')}>Perdi l’azione</button>
+    </div>
+    {replace&&pokemon&&<BattleActions battle={battle} combatant={pokemon} master busy={busy} deferResources
+      initialKind={action.disobedience?.requestedKind} initialTarget={action.targets[0]} initialReaction={action.reactionTo}
+      execute={(command,body)=>command==='submit'?decide('replace',body):Promise.resolve(false)}/>}
+  </section>;
+}
+
 function AttackResolution({ action, battle, run, busy }: { action: Pending; battle: Battle; run: Run; busy: boolean }) {
   const [defender, setDefender] = useState('');
   const [response, setResponse] = useState('');
@@ -705,6 +725,7 @@ function AttackResolution({ action, battle, run, busy }: { action: Pending; batt
     : action.defenseOptions;
   const selectedResponse = pending.find((entry) => entry.id === response);
   const nameOf = (key: string) => battle.state.participants.find((entry) => entry.key === key)?.name ?? key;
+  if(action.kind==='disobedience')return <DisobedienceDecision action={action} battle={battle} run={run} busy={busy}/>;
   if (action.kind !== 'move') {
     const replies = pending.filter((entry) => entry.reactionTo === action.id);
     return <div className="space-y-2">

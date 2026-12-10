@@ -102,19 +102,20 @@ export function BattleBoard({ battle, selected, target, targets, inspected, onSe
   </section>;
 }
 
-export function BattleDialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function BattleDialog({ title, onClose, children, open=true, player=false }: { title: string; onClose: () => void; children: ReactNode; open?:boolean; player?:boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   useEffect(() => {
     const dialog = ref.current;
-    dialog?.showModal();
+    if(open)dialog?.showModal();
+    else dialog?.close();
     return () => dialog?.close();
-  }, []);
+  }, [open]);
   return <dialog ref={ref} aria-labelledby={titleId}
     className={`${silphDialogSurface} m-auto max-h-[94dvh] w-[calc(100%_-_1rem)] max-w-3xl p-0 backdrop:bg-slate-950/80 backdrop:backdrop-blur-sm`}
     onCancel={(event) => { event.preventDefault(); onClose(); }}>
     <SilphDialogHeader icon={Crosshair} title={title} titleId={titleId} onClose={onClose} />
-    <div className="max-h-[calc(94dvh-4rem)] space-y-3 overflow-y-auto p-3 sm:p-4">{children}</div>
+    <div style={player?{scrollbarColor:"#334155 #020617",scrollbarWidth:"thin"}:undefined} className="max-h-[calc(94dvh-4rem)] space-y-3 overflow-y-auto p-3 sm:p-4">{children}</div>
   </dialog>;
 }
 

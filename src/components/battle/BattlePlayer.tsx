@@ -8,12 +8,12 @@ import { BattleActions, isRollReady, RollEditor } from './BattleActions';
 import { BattleField, BattleHeaderCard, BattleLog, tacticalButton, tacticalPanel, tacticTitle } from './BattleView';
 import { emptyRoll, sendBattle, type Battle, type IncomingAttack, type Roll } from './battleModel';
 import { masterField } from '../MasterRecordFields';
-import { BattleBoard, BattleTabs } from './BattleBoard';
+import { BattleBoard, BattleDialog, BattleTabs } from './BattleBoard';
 import { getPokemonSpriteUrl } from '../../utils/pokemonHelpers';
 
 export function BattlePlayer({ battle, installed, onModule, suspended, campaignClient }: { battle: Battle; installed: string[]; suspended?: boolean; campaignClient?:BoundCampaignClient; onModule: (module: string, target?: string) => void }) {
   const [tab,setTab] = useState<'Squadra' | 'Campo' | 'Registro'>('Squadra');
-  const [dock,setDock] = useState<'ridotto'|'normale'|'espanso'>('normale');
+  const [dialogOpen,setDialogOpen] = useState(false);
   const [panel,setPanel] = useState<'action'|'module'|'incoming'>('action');
   const [incomingAttack,setIncomingAttack] = useState<IncomingAttack>();
   const [selection,setSelection] = useState('');
@@ -57,7 +57,7 @@ export function BattlePlayer({ battle, installed, onModule, suspended, campaignC
   };
   const openIncoming=(attack:IncomingAttack)=>{
     if(!attack.targetKey||busy||!operational||!mayDiscard())return;
-    resetDraft();setSelection(attack.targetKey);setIncomingAttack(attack);setPanel('incoming');setDock('espanso');
+    resetDraft();setSelection(attack.targetKey);setIncomingAttack(attack);setPanel('incoming');setDialogOpen(true);
     setDraftRevision(battle.revision);
   };
   const available=installed.filter(id=>battle.state.moduleRules[id]!=='blocked');
@@ -72,12 +72,12 @@ export function BattlePlayer({ battle, installed, onModule, suspended, campaignC
     try{
       const payload=JSON.stringify([battle.id,action,body]);
       if(request.current?.payload!==payload)request.current={payload,id:crypto.randomUUID(),revision:battle.revision};
-      if(campaignClient) await campaignClient.scoped(`/api/battle/${battle.id}`,'POST',{
+      const result = campaignClient ? await campaignClient.scoped<{message?:string}>(`/api/battle/${battle.id}`,'POST',{
         ...body,action,requestId:request.current.id,expectedRevision:request.current.revision,
-      });
-      else await sendBattle(battle.id,action,body,request.current.id);
-      request.current=null;setMessage('Azione registrata.');
+      }) : await sendBattle(battle.id,action,body,request.current.id) as {message?:string};
+      request.current=null;setMessage(result?.message??'Azione registrata.');
       if(!administrative){
+        setDialogOpen(false);
         setDraftRevision(null);
         if(panel==='incoming'){setIncomingAttack(undefined);setPanel('action');setFormVersion(value=>value+1);}
       }
@@ -92,6 +92,18 @@ export function BattlePlayer({ battle, installed, onModule, suspended, campaignC
   };
   const moduleTarget=battle.state.participants.find(entry=>entry.key===target&&entry.active&&entry.isPokemon);
   const validModuleTarget=module!=='DEX'||!!moduleTarget;
+  const actionDialogHeader=selected&&<><div className="flex flex-wrap gap-2">
+          <button type="button" className={tacticalButton} disabled={busy||!operational} onClick={()=>{if(panel!=='action'&&mayDiscard())resetDraft();}}>Azioni</button>
+          {available.length>0&&<button type="button" className={tacticalButton} disabled={locked||panel==='incoming'} onClick={()=>{setPanel('module');setDialogOpen(true);}}>Moduli Silph</button>}
+          {panel==='action'&&<MegaBattleCommand entry={selected} busy={locked} run={()=>void execute('request_mega',{key:selected.key})}/>}
+        </div>
+        {panel==='incoming'&&incomingAttack&&<div className={tacticalPanel}>
+          <p className={tacticTitle}><Shield size={16}/> {incomingAttack.label}</p>
+          <p className="text-sm">{incomingAttack.attacker} → {selected.name}</p>
+          {incomingAttack.accuracy!=null&&<p className="text-xs">Precisione avversaria · {incomingAttack.accuracy} successi</p>}
+          <button type="button" className={tacticalButton} disabled={locked} onClick={()=>void execute('submit',{key:selected.key,kind:'noDefense',reactionTo:incomingAttack.id})}>Non reagire</button>
+        </div>}
+</>;
   return <div className="space-y-3 text-left">
     <BattleHeaderCard battle={battle}/>
     <BattleAbilitySelection battle={battle} player deployId={deployId} onCloseDeploy={()=>setDeployId(undefined)} busy={busy||!operational} execute={execute}/>
@@ -121,7 +133,7 @@ export function BattlePlayer({ battle, installed, onModule, suspended, campaignC
     {battle.status!=='ended'&&<section aria-label="Pannello comandi combattimento" className="sticky bottom-0 z-10 rounded-xl border border-cyan-500/40 bg-slate-950 p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-xl">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className={tacticTitle}><Swords size={16}/> Comandi · {selected?.name??'Nessun attore valido'}</h2>
-        <div className="flex flex-wrap gap-1">{(['ridotto','normale','espanso'] as const).map(size=><button type="button" key={size} aria-pressed={dock===size} className={tacticalButton} onClick={()=>setDock(size)}>{size}</button>)}</div>
+
       </div>
       <div className="flex flex-wrap items-center gap-2 py-1 text-xs">
         <label className="flex items-center gap-1"><input type="checkbox" checked={followTurn} onChange={event=>setFollowTurn(event.target.checked)}/> Segui il mio turno</label>
@@ -134,26 +146,17 @@ export function BattlePlayer({ battle, installed, onModule, suspended, campaignC
       </div>}
       {!actorValid&&<p className="text-xs text-amber-200">Attore non più disponibile. Seleziona un combattente valido; nessun invio automatico.</p>}
       {panel==='incoming'&&!liveReaction&&<p className="text-xs text-amber-200">Questa reazione è scaduta. Annulla la bozza o scegli un altro attacco.</p>}
-      <div className={dock==='ridotto'?'max-h-[22dvh] space-y-2 overflow-y-auto':dock==='normale'?'max-h-[36dvh] space-y-2 overflow-y-auto overscroll-contain':'max-h-[62dvh] space-y-2 overflow-y-auto overscroll-contain'}>
-        {selected&&<><div hidden={dock==='ridotto'} className="flex flex-wrap gap-2">
-          <button type="button" className={tacticalButton} disabled={busy||!operational} onClick={()=>{if(panel!=='action'&&mayDiscard())resetDraft();}}>Azioni</button>
-          {available.length>0&&<button type="button" className={tacticalButton} disabled={locked||panel==='incoming'} onClick={()=>{setPanel('module');setDock('espanso');}}>Moduli Silph</button>}
-          {panel==='action'&&<MegaBattleCommand entry={selected} busy={locked} run={()=>void execute('request_mega',{key:selected.key})}/>}
-        </div>
-        {panel==='incoming'&&incomingAttack&&<div hidden={dock==='ridotto'} className={tacticalPanel}>
-          <p className={tacticTitle}><Shield size={16}/> {incomingAttack.label}</p>
-          <p className="text-sm">{incomingAttack.attacker} → {selected.name}</p>
-          {incomingAttack.accuracy!=null&&<p className="text-xs">Precisione avversaria · {incomingAttack.accuracy} successi</p>}
-          <button type="button" className={tacticalButton} disabled={locked} onClick={()=>void execute('submit',{key:selected.key,kind:'noDefense',reactionTo:incomingAttack.id})}>Non reagire</button>
-        </div>}
-        <div hidden={panel==='module'} onChangeCapture={markDirty} onClickCapture={markDirty}>
+      <div className="space-y-2">
+        {selected&&<>
+        <div onChangeCapture={markDirty} onClickCapture={markDirty}>
           <BattleActions key={selected.key+':'+(incomingAttack?.id??'ordinary')+':'+formVersion} battle={battle} combatant={selected}
             initialKind={incomingAttack?incomingAttack.options?.[0]??(selected.pokemon?'react':''):undefined}
-            initialReaction={incomingAttack?.id} dockMode={dock} onExpand={()=>{if(dock==='ridotto')setDock('normale');}} onTargetsChange={setActionTargets}
-            defenseOptions={incomingAttack?.options} onModules={available.length&&panel!=='incoming'?()=>{setPanel('module');setDock('espanso');}:undefined}
+            initialReaction={incomingAttack?.id} onExpand={()=>{if(panel==='module')setPanel('action');setDialogOpen(true);}} onTargetsChange={setActionTargets}
+            playerDialog={{header:actionDialogHeader,open:dialogOpen&&panel!=='module',onClose:()=>{if(!busy)setDialogOpen(false);},notice:<>{error&&<p role="alert" className="text-sm text-rose-200">{error}</p>}{stale&&<p className="text-xs text-amber-200">Il combattimento è cambiato. Chiudi il dialog e ricontrolla la bozza prima di inviarla.</p>}</>}}
+            defenseOptions={incomingAttack?.options} onModules={available.length&&panel!=='incoming'?()=>{setPanel('module');setDialogOpen(true);}:undefined}
             execute={execute} busy={locked}/>
         </div>
-        {panel==='module'&&<div hidden={dock==='ridotto'} className={tacticalPanel} onChangeCapture={markDirty}>
+        {panel==='module'&&<BattleDialog title="Moduli Silph" open={dialogOpen} onClose={()=>{if(!busy)setDialogOpen(false);}} player><div className={tacticalPanel} onChangeCapture={markDirty}>
           <label className="block text-xs">Modulo equipaggiato<select className={masterField} value={module} onChange={event=>setModule(event.target.value)}><option value="">Seleziona modulo</option>{available.map(id=><option key={id}>{id}</option>)}</select></label>
           {module==='DEX'&&<label className="block text-xs">Bersaglio scansione<select className={masterField} value={target} onChange={event=>setTarget(event.target.value)}><option value="">Soggetto sul campo</option>{battle.state.participants.filter(entry=>entry.active&&entry.isPokemon).map(entry=><option key={entry.key} value={entry.key}>{entry.own?entry.name:entry.publicName}</option>)}</select></label>}
           {mode==='check'&&<RollEditor roll={roll} onChange={setRoll} willReroll={selected.will?.roundMode==='reroll'} allowWill={Boolean(selected.will)}/>}
@@ -165,7 +168,7 @@ export function BattlePlayer({ battle, installed, onModule, suspended, campaignC
               else setMessage('Richiesta inviata. Attendi l’autorizzazione del Master.');
             }
           }}>{(module==='DEX'?battle.state.dexGrantedTargets?.includes(target):battle.state.moduleGrants?.includes(module))||mode==='free'||mode==='action'&&module!=='DEX'?'Apri modulo':'Chiedi autorizzazione'}</button>}
-        </div>}
+        </div>{error&&<p role="alert" className="text-sm text-rose-200">{error}</p>}</BattleDialog>}
         </>}
       </div>
       {error&&<p role="alert" className="rounded bg-rose-950 p-2 text-sm text-rose-200">{error}</p>}

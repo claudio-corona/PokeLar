@@ -24,6 +24,7 @@ require_once __DIR__ . '/battle_wounds.php';
 require_once __DIR__ . '/battle_moves_v6.php';
 require_once __DIR__ . '/battle_maneuvers.php';
 require_once __DIR__ . '/battle_log_details.php';
+require_once __DIR__ . '/battle_disobedience.php';
 
 function pokelar_battle_int(mixed $value, int $min, int $max): int
 {
@@ -701,7 +702,7 @@ function pokelar_battle_projection(PDO $pdo, array $row, bool $master, int $trai
         $ownerKeys = array_column(array_filter($participants, static fn(array $entry): bool => $entry['own'] && $entry['active']), 'key');
         foreach ($state['pending'] ?? [] as $attack) {
             $eligible=array_intersect($ownerKeys,$attack['targets']);
-            if ($attack['trainerId'] === $trainer) continue;
+            if ($attack['trainerId'] === $trainer || $attack['kind']==='disobedience') continue;
             if ($attack['kind']==='move' && pokelar_battle_is_support($attack['move'] ?? [])) {
                 $attackRules=pokelar_battle_move_rules($pdo,$attack['move']);
                 if (pokelar_slug($attackRules['target'] ?? '')==='lato-avversario-del-campo') {
@@ -762,6 +763,8 @@ function pokelar_battle_projection(PDO $pdo, array $row, bool $master, int $trai
         $state['roster'] = array_map(static fn(array $member) => array_replace(array_intersect_key($member,$rosterFields),
             $megaRoster[$member['dbId']] ?? []), $bundle['members'] ?? []);
     }
+    foreach($state['pending'] as &$pending)unset($pending['requestedBody']);
+    unset($pending);
     $state['pending'] = pokelar_battle_roll_projection($state['pending'] ?? []);
     return ['id'=>(int) $row['id'], 'name'=>$row['name'], 'status'=>$row['status'], 'revision'=>(int) $row['revision'],
         'state'=>$state, 'events'=>array_reverse(pokelar_battle_roll_projection($journal))];
@@ -1564,6 +1567,10 @@ function pokelar_battle_execute_command(PDO $pdo,array &$row,array &$state,array
                 unset($state['effects']['grapple:'.$key]);
                 $entry['label']='Lotta in presa · rilascio';
                 break;
+            case 'disobedience_decision':
+                if($status!=='active')throw new DomainException('Il combattimento non è in corso.');
+                $entry=pokelar_battle_decide_disobedience($pdo,$id,$state,$actor,$body);
+                break;
             case 'submit':
                 if ($status !== 'active' && !($status==='draft' && in_array($body['kind'] ?? '',['ambush','stabilize-an-ally'],true))) throw new DomainException('Il combattimento non è in corso.');
                 $entry = $scope!==null
@@ -1670,6 +1677,10 @@ function pokelar_battle_execute_command(PDO $pdo,array &$row,array &$state,array
             default:
                 throw new DomainException('Comando non riconosciuto.');
         }
+
+        // A refused order only records the request. Automatic items and effects
+        // resume when the Master decides what the Pokemon actually does.
+        if(!empty($entry['disobedience']))return ['status'=>$status,'round'=>$round,'entry'=>$entry];
 
         foreach ($state['participants'] as $member) {
             if (!empty($member['active']) && !empty($member['pokemonId']) && empty($previousParticipants[$member['key']]['active']) &&
@@ -1871,7 +1882,7 @@ function pokelar_handle_battle(PDO $pdo, array $cfg, string $method, string $rou
         $pdo->prepare('INSERT INTO battle_events (battle_id,round_number,request_id,actor_user_id,data_json) VALUES (?,?,?,?,?)')
             ->execute([$id,$round,$request,$actor['id'],json_encode($entry,JSON_THROW_ON_ERROR)]);
         $pdo->commit();
-        pokelar_json(200, ['ok'=>true]);
+        pokelar_json(200, ['ok'=>true]+(!empty($entry['disobedience'])?['message'=>'Il Pokémon si rifiuta di eseguire l’ordine. In attesa della decisione del Master.']:[]));
     } catch (DomainException $error) {
         if ($pdo->inTransaction()) $pdo->rollBack();
         pokelar_json($error->getCode()===403 ? 403 : 409, ['error'=>$error->getMessage()]);
@@ -1973,7 +1984,7 @@ function pokelar_battle_pending_responses(array $state, string $attackId, string
         ($includeLate || ($action['reactionRule']['timing'] ?? '')!=='late'));
 }
 
-function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $participant, array $actor, bool $master, array $body, string $request,?string $scope=null): array
+function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $participant, array $actor, bool $master, array $body, string $request,?string $scope=null,bool $obedienceApproved=false): array
 {
     $kind = $body['kind'] ?? '';
     // Scoped lineup already has canonical quote, ownership and resolution
@@ -2149,6 +2160,10 @@ function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $p
     $move = null;
     $pokemon = $participant['pokemonId'] ? pokelar_battle_card($pdo,$state,$participant['pokemonId'],$scope) : null;
     if ($pokemon) $pokemon = pokelar_battle_live_pokemon($pdo,$state,$participant,$pokemon,$scope);
+    if(!$master&&!$obedienceApproved&&$pokemon&&!in_array($kind,['noDefense','pass','withdraw','recharge'],true)){
+        $refusal=pokelar_battle_request_disobedience($pdo,$battleId,$state,$participant,$pokemon,$body,$request,$scope);
+        if($refusal!==null)return $refusal;
+    }
     $loyaltyCheck = null;
     if ($pokemon && $pokemon['hpCurrent'] > 0 && $pokemon['hpCurrent']*2 <= $pokemon['hpMax'] &&
         in_array($kind,['move','evade','clash','specialClash','react','held','skill','other','flee'],true) &&
@@ -2171,12 +2186,6 @@ function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $p
             throw new DomainException('Pigrone: il Pokémon si rifiuta di agire in questo turno.');
         }
         if (($participant['readyRound'] ?? 0) > $state['round']) throw new DomainException('Il Pokémon potrà agire dal prossimo round.');
-        if (!$master) {
-            $obedience = pokelar_battle_obedience($pdo,$participant,$pokemon,$scope);
-            if ($obedience === 'high' || ($obedience === 'low' && empty($state['obedience'][$participant['key']]))) {
-                throw new DomainException('Il Pokémon non segue l’ordine. Serve la gestione del Master.');
-            }
-        }
         $statuses = array_map('pokelar_battle_status_key',pokelar_battle_statuses((string) $pokemon['statusCondition']));
         if (in_array('flinch',$statuses,true)) throw new DomainException('Il Pokémon perde la prossima azione e non può reagire.');
         $disabled = $state['conditions'][$participant['key']]['disable'] ?? [];
@@ -3591,6 +3600,7 @@ function pokelar_battle_resolve_action(PDO $pdo, array &$state, array $body, str
     if (!is_string($id) || ($id !== '' && !$pending) || !in_array($status,in_array($pending['kind'] ?? '',['ambush','stabilize-an-ally'],true) ? ['draft','active','paused'] : ['active','paused'],true)) {
         throw new DomainException('Azione non disponibile.');
     }
+    if(($pending['kind']??null)==='disobedience')throw new DomainException('Scegli prima la decisione sulla disobbedienza.');
     $decision = $body['decision'] ?? 'confirm';
     if (!in_array($decision,['confirm','cancel','fail'],true)) throw new DomainException('Esito non valido.');
     // Internal scoped capability. General resolution remains gated.

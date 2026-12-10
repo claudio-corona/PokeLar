@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import type {BoundCampaignClient} from '../src/services/campaignSession';
+const client={scoped:async(path:string,method='GET',body?:unknown)=>{const response=await fetch(path,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const result=await response.json();if(!response.ok)throw new Error(result.error);return result;}} as BoundCampaignClient;
 import { createRoot } from 'react-dom/client';
 import { BattlePlayer } from '../src/components/battle/BattlePlayer';
 import type { Battle, Combatant } from '../src/components/battle/battleModel';
@@ -24,6 +26,6 @@ function Fixture(){
     <button onClick={()=>{setAttacks(false);setRevision(n=>n+1);}}>Rimuovi reazioni</button>
     <button onClick={()=>setSuspended(true)}>Sospendi fixture</button>
     <button onClick={()=>{setWithdrawn(true);setRevision(n=>n+1);}}>Ritira Beta</button></div>
-    <BattlePlayer battle={battle} installed={[]} onModule={()=>{}} suspended={suspended}/></>;
+    <BattlePlayer campaignClient={client} battle={battle} installed={[]} onModule={()=>{}} suspended={suspended}/></>;
 }
 createRoot(document.getElementById('root')!).render(<Fixture/>);

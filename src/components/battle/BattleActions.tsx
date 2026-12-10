@@ -1,3 +1,5 @@
+import type {ReactNode} from 'react';
+import {BattleDialog} from './BattleBoard';
 import { MoveLegend } from '../MoveLegend';
 import { getPokemonSpriteUrl } from '../../utils/pokemonHelpers';
 import { PokeballIcon } from '../PokeballIcon';
@@ -85,8 +87,10 @@ export function isRollReady(roll: Roll, willReroll = false) {
   return roll.pool > 0;
 }
 
-export function BattleActions({ battle, combatant, execute, busy, initialKind, initialTarget, initialReaction, defenseOptions, master, priorityOnly, onModules, dockMode, onExpand, onTargetsChange }: {
+export function BattleActions({ battle, combatant, execute, busy, initialKind, initialTarget, initialReaction, defenseOptions, master, priorityOnly, onModules, dockMode, onExpand, onTargetsChange, playerDialog, deferResources=false }: {
   battle: Battle; combatant: Combatant; initialKind?: string; initialTarget?: string; initialReaction?: string; defenseOptions?: string[]; master?: boolean; priorityOnly?: boolean; onModules?: () => void; dockMode?:'ridotto'|'normale'|'espanso'; onExpand?:()=>void; onTargetsChange?:(keys:string[])=>void;
+  deferResources?:boolean;
+  playerDialog?:{open:boolean;onClose:()=>void;notice?:ReactNode;header?:ReactNode};
   execute: (action: string, body: Record<string, unknown>) => Promise<boolean>; busy: boolean }) {
   const scoped=battle.state.unavailableDomains?.includes('advancedCombat')??false;
   const defenseSettings = (kind: string, stats = combatant.pokemon?.derived) => {
@@ -318,7 +322,8 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
   const labelFor=(key:string)=>{const p=battle.state.participants.find(m=>m.key===key);return p?(master||p.own?p.name??p.publicName:p.publicName)||'Partecipante':'Partecipante';};
   const actionFormula=kind==='move'?move?.accuracyFormula??book?.accuracyFormula:kind==='skill'?trainerSkill?.formula:usesMedicine?medicineSkill?.formula:kind==='capture'?launchRoll?.formula:maneuver?maneuverFormula:initialDefense?.formula;
   const liveTargets=master||targets.every(key=>targetsAvailable.some(target=>target.key===key&&(kind!=='move'||candidateKeys.includes(key)||automaticTargets?.includes(key))));
-  const canSend = liveTargets && (!initialReaction||reactionOptions.some(action=>action.id===initialReaction)) && (!currentQuote||currentQuote.available) && (!formation||(recallOptions.some(p=>p.key===selectedRecall)&&(kind!=='switch'||incomingOptions.has(deployPokemonId)))) && !actionDisabledReason && heldReady && (priorityOnly || Boolean(activeCategory?.actions.some(([value]) => value === kind))) && (!maneuver || ((kind==='flee' || kind==='help-another' || targets.length===1) &&
+  const needsLoyalty = !master&&combatant.obedience==='low'&&combatant.obeying==null&&!['noDefense','pass','withdraw','recharge'].includes(kind);
+  const canSend = !needsLoyalty && liveTargets && (!initialReaction||reactionOptions.some(action=>action.id===initialReaction)) && (!currentQuote||currentQuote.available) && (!formation||(recallOptions.some(p=>p.key===selectedRecall)&&(kind!=='switch'||incomingOptions.has(deployPokemonId)))) && !actionDisabledReason && heldReady && (priorityOnly || Boolean(activeCategory?.actions.some(([value]) => value === kind))) && (!maneuver || ((kind==='flee' || kind==='help-another' || targets.length===1) &&
     (!['help-another','cover-an-ally'].includes(kind) || Boolean(maneuverAction)) &&
     (kind!=='help-another' || roll.mode!=='successes') && isRollReady(maneuverRoll,willReroll))) && (!usesMedicine || targets.length === 1 && medicineOpportunity && medicineBudget && medicineRoll && isRollReady(medicineRoll,willReroll)) && (!priorityOnly || combatant.key === battle.state.activeKey || Boolean(reaction)) && (!isTrainerSkill || Boolean(trainerSkill)) && (!defensive || Boolean(reaction) && withRoll) && (!movePick || Boolean(move)) && (!itemPick || inventory > 0) && (kind !== 'capture' || targets.length === 1 && launchRoll != null && isRollReady(launchRoll,willReroll))
     && (kind !== 'move' || (targetMode === 'randomEnemy' ? candidateKeys.length > 0 :
@@ -328,7 +333,15 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
         targets.some((key) => targetsAvailable.some((target) => target.key === key))) && (deferAccuracy || isRollReady(accuracy, willReroll)))
     && (kind === 'move' || !withRoll || isTrainerSkill && deferAccuracy || isRollReady(roll, willReroll));
   const notes = new Map((catalog?.movePropertyNotes ?? []).map((item) => [normalizeMoveProperty(item.label),item.comment]));
-  return <form className="space-y-2" onSubmit={async (e) => {
+  const categoryNavigation = (<nav className="flex flex-wrap gap-1.5 rounded-xl border border-slate-800 bg-slate-950/75 p-2" aria-label="Categorie azioni">
+        {visibleCategories.map(({id,label,icon:Icon,actions}) => <button key={id} type="button" aria-pressed={category === id}
+          className={`${tacticalButton} aria-pressed:border-cyan-400 aria-pressed:bg-cyan-950 aria-pressed:font-bold aria-pressed:text-cyan-100`}
+          onClick={() => {
+            onExpand?.();
+            if (category !== id) { setCategory(id); changeKind(actions.find(([, ,reason]) => !reason)?.[0] ?? actions[0]?.[0] ?? ''); }
+          }}><Icon size={15} /> {label}</button>)}
+      </nav>);
+  const form = <form className="space-y-2" onSubmit={async (e) => {
     e.preventDefault();
     if (!canSend || busy) return;
     const scopedBody=formation
@@ -360,16 +373,11 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
         <SkipForward size={15} /> Passa turno
       </button>}
     </div>
-    <div hidden={dockMode==='ridotto'}><BattleWillControls combatant={combatant} execute={execute} busy={busy} active={battle.status === 'active'} /></div>
+    {needsLoyalty&&<p role="status" className="text-xs text-amber-200">Il Master deve effettuare la prova di Lealtà prima dell’ordine.</p>}
+    {!master&&(combatant.obedience==='high'||combatant.obedience==='low'&&combatant.obeying===false)&&<p className="text-xs text-amber-200">Il Pokémon rifiuta l’ordine. La richiesta sarà inviata al Master per la decisione.</p>}
+    <div hidden={dockMode==='ridotto'||deferResources}><BattleWillControls combatant={combatant} execute={execute} busy={busy} active={battle.status === 'active'} /></div>
     {!priorityOnly && <div className="space-y-2.5">
-      <nav className="flex flex-wrap gap-1.5 rounded-xl border border-slate-800 bg-slate-950/75 p-2" aria-label="Categorie azioni">
-        {visibleCategories.map(({id,label,icon:Icon,actions}) => <button key={id} type="button" aria-pressed={category === id}
-          className={`${tacticalButton} aria-pressed:border-cyan-400 aria-pressed:bg-cyan-950 aria-pressed:font-bold aria-pressed:text-cyan-100`}
-          onClick={() => {
-            onExpand?.();
-            if (category !== id) { setCategory(id); changeKind(actions.find(([, ,reason]) => !reason)?.[0] ?? actions[0]?.[0] ?? ''); }
-          }}><Icon size={15} /> {label}</button>)}
-      </nav>
+      {categoryNavigation}
       {activeCategory && <section hidden={dockMode==='ridotto'} className="space-y-1.5 rounded-xl border border-cyan-900/70 bg-slate-900 p-2" aria-label={`Azioni · ${activeCategory.label}`}>
         <h5 className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase text-cyan-300">
           <activeCategory.icon size={14} /> {activeCategory.label}
@@ -558,4 +566,10 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
       <WillFateButton action={action} combatant={combatant} execute={execute} busy={busy} />
     </div>)}
   </form>;
+  return playerDialog ? <>
+    {!playerDialog.open&&categoryNavigation}
+    <BattleDialog title={`Azioni · ${combatant.name}`} open={playerDialog.open} onClose={playerDialog.onClose} player>
+      {playerDialog.header}{form}{playerDialog.notice}
+    </BattleDialog>
+  </> : form;
 }
