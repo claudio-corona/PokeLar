@@ -19,11 +19,11 @@ function pokelar_cf_seed_catalog():array{
 /** Diagnostic references are NOT runtime IDs. Resolve only by exact slug
  * inside canonical official/current campaign scope; discrepancies remain
  * blocked for explicit review. Proposed definitions never auto-bind/insert. */
-function pokelar_cf_catalog_ref(PDO $pdo,string $scope,array $ref):array{
-    if(!$pdo->inTransaction()||!pokelar_cam_valid_id($scope))throw new LogicException('CF preflight requires CAM transaction');
+function pokelar_cf_catalog_ref(PDO $pdo,string $scope,array $ref,bool $readOnly=false):array{
+    if((!$readOnly&&!$pdo->inTransaction())||!pokelar_cam_valid_id($scope))throw new LogicException('CF preflight requires CAM transaction');
     if(!is_string($ref['slug']??null)||!is_string($ref['name']??null)||!is_string($ref['category']??null)||!array_key_exists('item_id',$ref))
         throw new LogicException('Invalid CF catalogue reference');
-    $q=$pdo->prepare("SELECT id,slug,name,category,is_custom FROM items WHERE slug=? OR name=? ORDER BY id FOR UPDATE");
+    $q=$pdo->prepare("SELECT id,slug,name,category,is_custom FROM items WHERE slug=? OR name=? ORDER BY id".($readOnly?"":" FOR UPDATE"));
     $q->execute([$ref['slug'],$ref['name']]);$rows=$q->fetchAll(PDO::FETCH_ASSOC);
     $status='missing';$bound=null;
     if(count($rows)>1)$status='collision';

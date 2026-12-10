@@ -210,6 +210,24 @@ def run(tmp,stack):
         sql("DELETE FROM location_action_requests WHERE campaign_id='master'; DELETE FROM location_positions WHERE campaign_id='master'; DELETE FROM location_visibility WHERE campaign_id='master'; UPDATE location_runtime SET default_movement_mode='locked' WHERE campaign_id='master'; UPDATE trainer_modules SET level=1 WHERE trainer_id=1 AND module_id='ACCESS'")
         archive_mutate('link',{'accessState':'blocked','minAccessLevel':0,'requirementsNote':'ACCESS LV 2','requiresMasterApproval':True},link)
         print('PASS Master-selected Foraging catalog and server-side ACCESS level gate',flush=True)
+        # A real crafting fixture is prepared in the disposable DB. Position is
+        # restored before each smoke session and set only when testing Crafting.
+        poi=archive_mutate('poi',{'locationId':1,'name':'Banco crafting fixture','defaultVisible':True})['id']
+        # The existing entity API is exercised elsewhere; create the fixture via
+        # the same domain service, outside the browser, on the private DB.
+        craft_fixture=tmp/'craft-fixture.php'
+        craft_fixture.write_text("""<?php
+        $root=$argv[1];
+        foreach(['bootstrap','db_ops','schema_migrator','campaign_admin','campaign_inventory','progression','type_effectiveness','battle_routes','admin_routes','com_routes','synergy_routes','campaign_http','campaign_device','entity_operations','locations/Runtime','campaign_cf_config','campaign_cf_api'] as $m)require_once $root.'/public/api/'.$m.'.php';
+        $pdo=pokelar_get_pdo(pokelar_load_config());
+        if((int)$pdo->query('SELECT @@skip_networking')->fetchColumn()!==1 || $pdo->query('SELECT DATABASE()')->fetchColumn()!=='pokelar_ui_fixture')exit(2);
+        $pdo->beginTransaction();
+        $ctx=['role'=>'master','write'=>true,'campaignId'=>'master','userId'=>'2'];
+        $e=pokelar_entity_master($pdo,$ctx,['action'=>'instance_create','newModel'=>['category'=>'machine','config'=>['name'=>'Banco crafting fixture'],'initialState'=>['power'=>'on','integrity'=>'intact']],'poiId'=>(int)$argv[2]],true)['id'];
+        pokelar_cf_station_configure($pdo,$ctx,$e,'crafts',1,[],true,null);
+        $pdo->commit();
+        """)
+        sp.run([*php,str(craft_fixture),str(ROOT),str(poi)],env=env,check=True)
         master.dispose();player.dispose()
         print('PASS Master avatar upload, campaign ACL, MC02 unchanged skills transfer and real edit rejection',flush=True)
         browser=pw.chromium.launch(args=['--no-sandbox','--disable-background-networking'])
@@ -282,6 +300,23 @@ def run(tmp,stack):
                     page.get_by_label('Tipo di ricerca').select_option('collection')
                     expect(page.get_by_label('Ricerca mirata (facoltativa)').locator('option[value="legno"]')).to_have_count(1)
                     page.screenshot(path=str(OUT/f'foraging-{width}.png'),full_page=True)
+                    sql("INSERT INTO location_positions(campaign_id,public_key,trainer_id,location_id) VALUES('master','00000000-0000-4000-8000-000000000001',1,1)")
+                    page.get_by_role('button',name='Torna al menu').click()
+                    page.get_by_role('button',name='Apri Crafting e cucina').click()
+                    page.get_by_role('button',name='Aggiorna catalogo').click()
+                    expect(page.get_by_text('Postazioni accessibili',exact=True)).to_be_visible(timeout=15000)
+                    page.screenshot(path=str(OUT/f'crafting-postazioni-{width}.png'),full_page=True)
+                    page.get_by_role('button',name=re.compile('Banco crafting fixture')).click()
+                    expect(page.get_by_text('Ricettario',exact=True)).to_be_visible()
+                    expect(page.get_by_label('Ricetta',exact=True)).to_have_count(0)
+                    page.get_by_role('searchbox',name='Cerca nel ricettario').fill('Corda di Fuga')
+                    expect(page.get_by_role('button',name=re.compile('Corda di Fuga'))).to_have_count(1)
+                    page.screenshot(path=str(OUT/f'crafting-ricettario-{width}.png'),full_page=True)
+                    page.get_by_role('button',name=re.compile('Corda di Fuga')).click()
+                    expect(page.get_by_text('Materiali necessari',exact=True)).to_be_visible()
+                    expect(page.get_by_text('Risultati possibili',exact=True)).to_be_visible()
+                    page.screenshot(path=str(OUT/f'crafting-preparazione-{width}.png'),full_page=True)
+                    sql("DELETE FROM location_positions WHERE campaign_id='master' AND trainer_id=1")
                     deny_scope='master'
                 else:
                     page.get_by_title('Apri Console Master PokéLar').click()

@@ -190,6 +190,74 @@ function pokelar_cf_resolve(PDO $pdo,array $ctx,string $kind,array $cmd,string $
         },
         static fn(PDO $db,array $context,array $p)=>$kind==='crafting'?pokelar_cf_craft_apply($db,$context,$p,$random):pokelar_cf_forage_apply($db,$context,$p,'pokelar_cf_resource_spend',$random));
 }
+// Advisory read-only presentation of normal recipes and the current trainer's
+// intact ingredients. No locks, provisioning, inventory mutation or authority.
+function pokelar_cf_crafting_presentation(PDO $pdo,array $ctx,array $catalog,array $data):array{
+    $scope=$ctx['campaignId'];$tid=(int)$ctx['trainerId'];
+    $refs=array_column($data['CATALOGO_RIFERIMENTI.json']['items'],null,'slug');
+    $q=$pdo->prepare('SELECT slug,item_id FROM cf_material_bindings WHERE campaign_id=?');$q->execute([$scope]);$bindings=$q->fetchAll(PDO::FETCH_KEY_PAIR);
+    $q=$pdo->prepare('SELECT * FROM trainers WHERE campaign_id=? AND id=?');$q->execute([$scope,$tid]);$owner=$q->fetch(PDO::FETCH_ASSOC);
+    if(!$owner)return ['items'=>(object)[],'recipes'=>(object)[],'availableByStation'=>(object)[]];
+    $visible=array_fill_keys(array_column($catalog['recipes'],'id'),true);$needed=[];$recipes=[];
+    foreach($data['RICETTE.json']['recipes'] as $r){
+        if(!isset($visible[$r['recipe_id']]))continue;
+        foreach($r['ingredients'] as $g){
+            if(isset($g['slug']))$needed[$g['slug']]=true;
+            foreach($g['allowed_items']??[] as $a)$needed[$a['slug']]=true;
+        }
+        // Display possible positive outputs only. Do not expose success thresholds
+        // or use this data as an execution quote.
+        $options=[];
+        foreach($r['outcomes'] as $tier){
+            $outputs=[];
+            foreach($tier['outputs'] as $o){
+                $needed[$o['slug']]=true;
+                $outputs[]=['slug'=>$o['slug'],'name'=>$o['name'],'quantity'=>$o['quantity']];
+            }
+            if($outputs&&!in_array($outputs,$options,true))$options[]=$outputs;
+        }
+        $main=$r['main_item']['slug']??($options[0][0]['slug']??null);
+        if($main!==null)$needed[$main]=true;
+        $recipes[$r['recipe_id']]=['mainSlug'=>$main,'outputs'=>$options];
+    }
+    $specs=array_column($data['POSTAZIONI.json']['specializations'],null,'key');$portableSlugs=[];
+    foreach($catalog['portable'] as $st){
+        $slug=$specs[$st['specialization']]['portable_level_1_item']??null;
+        if($slug!==null){$needed[$slug]=true;$portableSlugs['portable:'.$st['id']]=$slug;}
+    }
+    $items=[];$counts=[];$eligibleRows=[];$models=[];
+    $q=$pdo->prepare('SELECT i.* FROM trainer_inventory i JOIN trainers t ON t.id=i.trainer_id WHERE t.campaign_id=? AND t.id=? AND i.quantity>0 ORDER BY i.id');
+    $q->execute([$scope,$tid]);$inventory=$q->fetchAll(PDO::FETCH_ASSOC);$byModel=[];
+    foreach($inventory as $row)$byModel[(string)$row['item_id']][]=$row;
+    foreach(array_keys($needed) as $slug){
+        try{$m=pokelar_cf_model($pdo,$scope,$slug,$refs,$bindings,true);}
+        catch(DomainException $e){continue;} // Unresolved/unauthorized is unknown, never zero.
+        $models[$slug]=$m;
+        $items[$slug]=['name'=>$m['name'],'description'=>$m['description']??'','imageUrl'=>$m['image_url']??null];
+        $counts[$slug]=0;
+        foreach($byModel[(string)$m['id']]??[] as $row){
+            if(!pokelar_cf_ingredient_eligible($pdo,$scope,$owner,$m,$row))continue;
+            $counts[$slug]+=(int)$row['quantity'];
+            $eligibleRows[(string)$row['id']]=['slug'=>$slug,'quantity'=>(int)$row['quantity']];
+        }
+    }
+    $stock=['free'=>(object)$counts];$stations=[];$portable=[];
+    foreach($catalog['stations'] as $st)$stock['entity:'.$st['id']]=(object)$counts;
+    foreach($catalog['portable'] as $st){
+        $key='portable:'.$st['id'];$slug=$portableSlugs[$key]??null;$m=$models[$slug]??null;
+        if(!$m)continue;
+        $row=null;foreach($byModel[(string)$m['id']]??[] as $candidate)if((int)$candidate['id']===$st['id']){$row=$candidate;break;}
+        $cap=$m['default_max_uses']??$m['healing_units']??null;
+        if(!$row||(int)$row['used_count']!==0||pokelar_json_decode_array($row['units_json'])||
+            ($row['max_uses']===null?null:(int)$row['max_uses'])!==($cap===null?null:(int)$cap)||
+            pokelar_inventory_reserved($pdo,(int)$row['id'],0,$scope)!==0)continue;
+        $portable[]=$st;$stations[$key]=['itemSlug'=>$slug];
+        $available=$counts;$excluded=$eligibleRows[(string)$st['id']]??null;
+        if($excluded)$available[$excluded['slug']]-=$excluded['quantity'];
+        $stock[$key]=(object)$available;
+    }
+    return ['items'=>(object)$items,'recipes'=>(object)$recipes,'stations'=>(object)$stations,'availableByStation'=>(object)$stock,'portable'=>$portable];
+}
 function pokelar_cf_player_catalog(PDO $pdo,array $ctx):array{
     [$scope,$tid]=pokelar_as_operation_actor($pdo,$ctx,false);
     $day=pokelar_as_read_day($pdo,$ctx);$scene=pokelar_cf_scene($pdo,$ctx);
@@ -242,7 +310,10 @@ function pokelar_cf_player_catalog(PDO $pdo,array $ctx):array{
         $q->execute([$tid,$spec['portable_level_1_item']]);
         foreach($q->fetchAll(PDO::FETCH_ASSOC) as $r)if(pokelar_cam_item_access($pdo,$ctx,$r['model_id']))$out['portable'][]=['kind'=>'portable','id'=>(int)$r['id'],'name'=>$r['name'],'specialization'=>$spec['key'],'level'=>1,'capabilities'=>[]];
     }
-
+    $presentation=pokelar_cf_crafting_presentation($pdo,$ctx,$out,$data);
+    $out['portable']=$presentation['portable']??$out['portable'];
+    unset($presentation['portable']);
+    $out['craftingPresentation']=$presentation;
     return $out;
 }
 function pokelar_cf_api(PDO $pdo,array $ctx,string $method,string $route,array $body=[]):array{

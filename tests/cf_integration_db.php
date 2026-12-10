@@ -105,6 +105,13 @@ try{
     $give('fibre-vegetali',5);$give('metallo',1);
     $catalog=pokelar_cf_api($pdo,$p,'GET','/activities/cf');
     cfi(count($catalog['recipes'])===126&&count($catalog['stations'])===1&&$catalog['resources']['remaining']===8,'player actual scoped catalogue');
+    $presentation=$catalog['craftingPresentation'];
+    $available=(array)$presentation['availableByStation']->{'entity:'.$e};
+    cfi($available['fibre-vegetali']===$bag('fibre-vegetali')&&$available['metallo']===$bag('metallo'),'advisory quantities match intact own stock');
+    cfi($presentation['recipes']->{'ART-001'}['mainSlug']==='corda-di-fuga','canonical recipe output');
+    cfi($presentation['recipes']->{'ART-001'}['outputs'][0][0]['quantity']===1,'public output quantity');
+    cfi(count((array)$presentation['recipes'])===count($catalog['recipes']),'presentation excludes hidden recipes');
+    cfi($presentation['items']->{'corda-di-fuga'}['name']==='Corda di Fuga','canonical display metadata');
     cfi_denied(fn()=>pokelar_cf_api($pdo,$p,'GET','/admin/activities/cf'),403);
     $b=pokelar_as_budget($pdo,$scope,98501,0);
     $real=['day'=>0,'windowRevision'=>'1','budgetRevision'=>$b['revision'],'positionRevision'=>$posRev,'recipeId'=>'ART-001','groups'=>[],

@@ -5,21 +5,29 @@ declare(strict_types=1);
 // policy and catalogue binding supplied by trusted server domain callbacks.
 require_once __DIR__.'/campaign_cf_rules.php';
 require_once __DIR__.'/campaign_activity_collaboration.php';
-function pokelar_cf_model(PDO $pdo,string $scope,string $slug,array $references,array $bindings):array{
+function pokelar_cf_model(PDO $pdo,string $scope,string $slug,array $references,array $bindings,bool $readOnly=false):array{
     $ref=$references[$slug]??null;
     if(!$ref)throw new DomainException('Riferimento materiale non disponibile.',409);
-    $checked=pokelar_cf_catalog_ref($pdo,$scope,$ref);
+    $checked=pokelar_cf_catalog_ref($pdo,$scope,$ref,$readOnly);
     if($checked['status']==='matched')$id=$checked['itemId'];
     elseif($checked['status']==='proposed_match_review'&&isset($bindings[$slug]))$id=(string)$bindings[$slug];
     else throw new DomainException('Materiale non associato al catalogo: '.$ref['name'].'. Chiedi al Master di verificare i materiali nella configurazione dell’attività.',409);
     if(!pokelar_cam_item_access($pdo,['campaignId'=>$scope],$id))throw new DomainException('Strumento non disponibile.',409);
-    $q=$pdo->prepare('SELECT * FROM items WHERE id=? AND slug=? FOR UPDATE');$q->execute([$id,$slug]);$m=$q->fetch(PDO::FETCH_ASSOC);
+    $q=$pdo->prepare('SELECT * FROM items WHERE id=? AND slug=?'.($readOnly?'':' FOR UPDATE'));$q->execute([$id,$slug]);$m=$q->fetch(PDO::FETCH_ASSOC);
     if(!$m||$m['name']!==$ref['name']||$m['category']!==$ref['category'])throw new DomainException('Modello strumento modificato.',409);
     if($ref['item_id']===null&&(
         !(bool)$m['is_custom']||(bool)$m['is_consumable']||!(bool)$m['is_stackable']||(bool)$m['is_healing_item']||$m['default_max_uses']!==null||
         $m['healing_units']!==null||!empty($m['use_profile_json'])||!empty($m['effect_definitions_json'])))
         throw new DomainException('Definizione materiale non compatibile.',409);
     return $m;
+}
+// Shared eligibility predicate for the read-only catalogue and transactional execution.
+function pokelar_cf_ingredient_eligible(PDO $pdo,string $scope,array $owner,array $m,array $row,array $excludedInventory=[]):bool{
+    $id=(int)$row['id'];$cap=$m['default_max_uses']??$m['healing_units']??null;
+    return !in_array($id,$excludedInventory,true)&&pokelar_inventory_reserved($pdo,$id,0,$scope)===0&&
+        (int)(pokelar_progression_state($owner)['megaDevice']??0)!==$id&&!pokelar_catalog_mega_equipment($pdo,(int)$m['id'],$m['name'],$scope)&&
+        (int)$row['used_count']===0&&!pokelar_json_decode_array($row['units_json'])&&
+        ($row['max_uses']===null?null:(int)$row['max_uses'])===($cap===null?null:(int)$cap);
 }
 function pokelar_cf_inventory_prepare(PDO $pdo,array $ctx,array $inputs,array $possibleOutputs,array $refs,array $bindings,array $excludedInventory=[]):array{
     $scope=$ctx['campaignId'];$tid=(int)$ctx['trainerId'];pokelar_lock_trainer_inventory($pdo,$tid,$scope);
@@ -32,11 +40,8 @@ function pokelar_cf_inventory_prepare(PDO $pdo,array $ctx,array $inputs,array $p
         $q=$pdo->prepare('SELECT * FROM trainer_inventory WHERE trainer_id=? AND item_id=? AND quantity>0 ORDER BY id FOR UPDATE');
         $q->execute([$tid,$m['id']]);
         foreach($q->fetchAll(PDO::FETCH_ASSOC) as $row){
-            $id=(int)$row['id'];$cap=$m['default_max_uses']??$m['healing_units']??null;
-            if(in_array($id,$excludedInventory,true)||pokelar_inventory_reserved($pdo,$id,0,$scope)!==0||
-                (int)(pokelar_progression_state($owner)['megaDevice']??0)===$id||pokelar_catalog_mega_equipment($pdo,(int)$m['id'],$m['name'],$scope)||
-                (int)$row['used_count']!==0||pokelar_json_decode_array($row['units_json'])||
-                ($row['max_uses']===null?null:(int)$row['max_uses'])!==($cap===null?null:(int)$cap))continue;
+            $id=(int)$row['id'];
+            if(!pokelar_cf_ingredient_eligible($pdo,$scope,$owner,$m,$row,$excludedInventory))continue;
             $take=min($remaining,(int)$row['quantity']);$alloc[$slug][]=['id'=>$id,'take'=>$take,'quantity'=>(int)$row['quantity']];$remaining-=$take;
             if($remaining===0)break;
         }
