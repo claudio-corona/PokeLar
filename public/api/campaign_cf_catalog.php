@@ -17,7 +17,7 @@ function pokelar_cf_seed_catalog():array{
     return $out;
 }
 /** Diagnostic references are NOT runtime IDs. Resolve only by exact slug
- * inside canonical official/current campaign scope; discrepancies remain
+ * in the universal catalogue; discrepancies remain
  * blocked for explicit review. Proposed definitions never auto-bind/insert. */
 function pokelar_cf_catalog_ref(PDO $pdo,string $scope,array $ref):array{
     if(!$pdo->inTransaction()||!pokelar_cam_valid_id($scope))throw new LogicException('CF preflight requires CAM transaction');

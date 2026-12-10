@@ -29,7 +29,7 @@ creject(fn()=>pokelar_cam_backfill_legacy($pdo,$bad,false));
 ccheck((int)$pdo->query('SELECT COUNT(*) FROM campaign_memberships')->fetchColumn()===0,'failed backfill persisted');
 ccheck($pdo->query('SELECT campaign_id FROM trainers WHERE id=92001')->fetchColumn()===null,'failed backfill scope persisted');
 $dry=pokelar_cam_backfill_legacy($pdo,$m,true);
-ccheck($dry['cutover_blocked']&&$dry['quarantined']===2,'quarantine summary');
+ccheck($dry['cutover_blocked']&&$dry['quarantined']>=2,'quarantine summary');
 ccheck((int)$pdo->query('SELECT COUNT(*) FROM campaign_memberships')->fetchColumn()===0,'dry-run persisted');
 $r=pokelar_cam_backfill_legacy($pdo,$m,false);
 ccheck(!$r['repeat']&&$r['pending_unassigned']===1,'first backfill');

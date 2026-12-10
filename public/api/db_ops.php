@@ -472,8 +472,8 @@ function pokelar_fetch_master_bootstrap(PDO $pdo, bool $includeSecrets = false, 
     if($scope!==null){
         $q=$pdo->prepare('SELECT i.* FROM items i WHERE '.pokelar_item_scope_sql('i','?').' ORDER BY i.name,i.id');
         $q->execute([$scope]);$itemRows=$q->fetchAll();
-        // Only local model icons with the canonical media ACL; official
-        // image classification is a separate platform catalog gate.
+        // Universal definitions may link to protected campaign icons.
+        // Never expose the URL outside the icon's authorized campaign.
         $icons=[];
         foreach($itemRows as &$row){
             $url=$row['image_url'];

@@ -111,7 +111,7 @@ function pokelar_item_temporal(array $effect): bool
 }
 
 // SQL fragment with fixed identifiers only. Local inventory belongs to its
-// owner; official and current-campaign models share a namespace-aware view.
+// owner; item definitions are universal.
 function pokelar_item_scope_sql(string $alias,string $ownerScope):string
 {
     if(!in_array($alias,['i','c','ci'],true)||!in_array($ownerScope,[
@@ -123,7 +123,7 @@ function pokelar_item_scope_sql(string $alias,string $ownerScope):string
 function pokelar_item_catalog_join(bool $scoped=false): string
 {
     // An explicit ID never falls back to another model. Exact-name fallback
-    // must be unambiguous among accessible models, not the global table.
+    // must be unambiguous in the universal catalog.
     $owner='(SELECT t.campaign_id FROM trainers t WHERE t.id=ti.trainer_id)';
     return ' LEFT JOIN items i ON i.id = COALESCE(ti.item_id,
         (SELECT MIN(c.id) FROM items c WHERE c.name=ti.item_name'.

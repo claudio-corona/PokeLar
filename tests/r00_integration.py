@@ -317,8 +317,7 @@ def run(tmp, stack):
     sql(f"""INSERT INTO campaign_memberships(campaign_id,user_id,campaign_role,status)
         SELECT '{b}',id,'master','active' FROM app_users WHERE email='master-b@fixture.test';
         INSERT INTO com_messages(id,channel,sender_name,message,recipient_trainer_id,campaign_id,recipient_has_read)
-        VALUES(91,'CAM fixture','Fixture base','Synthetic A message',1,'master',0);
-        UPDATE items SET scope_kind='official',scope_namespace='G',campaign_id=NULL WHERE is_custom=0;""")
+        VALUES(91,'CAM fixture','Fixture base','Synthetic A message',1,'master',0);""")
     tokens['old']=tokens['player']
     for actor in ('player','other','master','master-b','platform'):
         uid,sub,rev=sql(f"SELECT id,google_sub,auth_revision FROM app_users WHERE email='{actor}@fixture.test'").split('\t')
@@ -512,38 +511,37 @@ def run(tmp, stack):
     # D7-A1: reuse the real bundle/inventory and pocket/held writers. Other
     # subdomains are explicitly omitted, not served by global legacy queries.
     sql(f"""UPDATE trainers SET notes='MASTER A secret' WHERE id=1;
-        INSERT INTO items(id,slug,name,category,scope_kind,scope_namespace,campaign_id,is_custom) VALUES
-        (95,'cam-local-berry','Local A berry','Bacche','campaign','C:master','master',1),
-        (96,'cam-foreign-berry','B PRIVATE MODEL','Bacche','campaign','C:{b}','{b}',1);
+        INSERT INTO items(id,slug,name,category,is_custom) VALUES
+        (95,'cam-local-berry','Local A berry','Bacche',1),
+        (96,'cam-foreign-berry','Shared B model','Bacche',1);
         INSERT INTO trainer_inventory(id,trainer_id,item_id,section,slot_index,item_name,quantity) VALUES
-        (95,1,95,'BORSA',95,'Local A berry',1),(96,2,96,'BORSA',96,'B PRIVATE MODEL',1),
-        (97,1,96,'BORSA',97,'B PRIVATE SNAPSHOT',1);
+        (95,1,95,'BORSA',95,'Local A berry',1),(96,2,96,'BORSA',96,'Shared B model',1),
+        (97,1,96,'BORSA',97,'Shared B snapshot',1);
         UPDATE trainer_pokemon SET master_notes='MASTER Pokemon secret' WHERE id=30;""")
     # D7-E1: actual initial catalog projection with deliberate foreign links.
-    sql(f"""INSERT INTO items(id,slug,name,category,scope_kind,scope_namespace,campaign_id,is_custom,image_url) VALUES
-        (96001,'cam-quarantined-model','QUARANTINE PRIVATE','Bacche','quarantine','Q:96001',NULL,1,NULL),
-        (96002,'cam-inconsistent-model','INCONSISTENT PRIVATE','Bacche','campaign','C:master','master',0,NULL),
-        (96003,'cam-image-model','Local image fixture','Bacche','campaign','C:master','master',1,'/api/media/asset/90');
+    sql(f"""INSERT INTO items(id,slug,name,category,is_custom,image_url) VALUES
+        (96001,'cam-quarantined-model','Custom fixture universal','Bacche',1,NULL),
+        (96002,'cam-inconsistent-model','Official fixture universal','Bacche',0,NULL),
+        (96003,'cam-image-model','Local image fixture','Bacche',1,'/api/media/asset/90');
         INSERT INTO warehouse_items(id,slug,item_id,item_name,stock_qty,campaign_id,notes) VALUES
         (96001,'cam-stock-a',95,'A scoped stock',4,'master','A stock note'),
         (96002,'cam-stock-b',96,'B PRIVATE stock',8,'{b}','B PRIVATE note'),
-        (96003,'cam-stock-bad',96,'B PRIVATE linked stock',9,'master','B PRIVATE link');
+        (96003,'cam-stock-bad',96,'A stock using shared B model',9,'master','A shared link');
         INSERT INTO mensa_items(id,slug,item_id,item_name,stock_qty,campaign_id) VALUES
         (96001,'cam-mensa-a',95,'A scoped meal',3,'master'),
         (96002,'cam-mensa-b',96,'B PRIVATE meal',7,'{b}');""")
     def encyclopedia(actor,h):
         return req('/master/bootstrap',actor=actor,extra_headers=h)[1]['encyclopedias']
     ea=encyclopedia('player',headers); eb=encyclopedia('other',bheaders)
-    assert {1,95,96003}.issubset({i['dbId'] for i in ea['items']})
-    assert {96,96001,96002}.isdisjoint({i['dbId'] for i in ea['items']})
-    assert 96 in {i['dbId'] for i in eb['items']} and 95 not in {i['dbId'] for i in eb['items']}
+    assert {1,95,96,96001,96002,96003}.issubset({i['dbId'] for i in ea['items']})
+    assert {i['dbId'] for i in ea['items']}=={i['dbId'] for i in eb['items']}
     assert all(i['imageUrl'] is None for i in ea['items'])
     assert ea['warehouse']==ea['mensa']==eb['warehouse']==eb['mensa']==[]
     ma=encyclopedia('master',headers); mb=encyclopedia('master-b',bheaders)
-    assert 96001 in {i['dbId'] for i in ma['warehouse']} and {96002,96003}.isdisjoint({i['dbId'] for i in ma['warehouse']})
+    assert {96001,96003}.issubset({i['dbId'] for i in ma['warehouse']}) and 96002 not in {i['dbId'] for i in ma['warehouse']}
     assert 96002 in {i['dbId'] for i in mb['warehouse']} and 96001 not in {i['dbId'] for i in mb['warehouse']}
     assert 96001 in {i['dbId'] for i in ma['mensa']} and 96002 not in {i['dbId'] for i in ma['mensa']}
-    assert 'B PRIVATE' not in json.dumps(ma) and 'QUARANTINE PRIVATE' not in json.dumps(ma) and 'INCONSISTENT PRIVATE' not in json.dumps(ma)
+    assert 'B PRIVATE stock' not in json.dumps(ma) and 'B PRIVATE note' not in json.dumps(ma)
     req('/master/bootstrap',actor='platform',status=404,extra_headers=headers)
     req('/master/bootstrap',status=404,extra_headers=bheaders)
     req('/master/bootstrap',status=409)
@@ -556,13 +554,13 @@ def run(tmp, stack):
     assert {m['dbId'] for m in b_bundle['members']}.isdisjoint({10,30,94})
     assert 'B PRIVATE' not in json.dumps(a_bundle) and 'MASTER A secret' not in json.dumps(a_bundle) and 'MASTER Pokemon secret' not in json.dumps(a_bundle)
     assert 'archiveDocuments' not in a_bundle and 'pokelarConfig' in a_bundle and 'pokedexUpdates' in a_bundle and 'media' in a_bundle['unavailableDomains']
-    assert next(x for x in a_bundle['borsaItems'] if x['dbId']==97)['itemId'] is None
+    assert next(x for x in a_bundle['borsaItems'] if x['dbId']==97)['itemId'] is not None
     assert next(x for x in a_bundle['borsaItems'] if x['dbId']==30)['availableQuantity']==2
     assert req('/admin/trainers/1',actor='master',extra_headers=headers)[1]['trainer']['trainerStatus']['masterNotes']=='MASTER A secret'
     req('/admin/trainers/2',actor='master',status=404,extra_headers=headers)
     req('/admin/trainers/1',status=403,extra_headers=headers)
     req('/trainers/me/inventory/96/pocket',{'section':'TASCA','quantity':1},status=404,extra_headers=headers)
-    req('/trainers/me/inventory/97/pocket',{'section':'TASCA','quantity':1},status=409,extra_headers=headers)
+    req('/trainers/me/inventory/97/pocket',{'section':'TASCA','quantity':1},extra_headers=headers)
     req('/trainers/me/inventory/30/pocket',{'section':'BORSA','quantity':3},extra_headers=headers)
     assert sql('SELECT section,quantity,used_count FROM trainer_inventory WHERE id=30')=='BORSA\t3\t1'
     assert sql('SELECT held_inventory_id FROM trainer_pokemon WHERE id=30')=='30'
@@ -611,10 +609,10 @@ def run(tmp, stack):
     assert sql("SELECT COUNT(*) FROM operation_logs WHERE campaign_id='master' AND scope_kind='campaign' AND action IN ('reorder_inventory','transfer_inventory')")=='2'
     print('CAM-D7-A2: stale snapshot concurrent single winner, layout-only reorder, partial dose transfer and no warehouse/foreign writes PASS',flush=True)
     # D7-A3a: actual receipt, dose, effects and ownership.
-    sql(f"""INSERT INTO items(id,slug,name,category,scope_kind,scope_namespace,campaign_id,is_custom,is_consumable,use_profile_json,default_max_uses) VALUES
-        (110,'cam-potion','Pozione','Medicinali','campaign','C:master','master',1,1,NULL,2),
-        (111,'cam-snack','A snack','Alimenti','campaign','C:master','master',1,1,'{{"target":"trainer","effects":[{{"type":"hunger","amount":20}},{{"type":"satiety","durationHours":8}}]}}',NULL),
-        (112,'cam-b-snack','B snack','Alimenti','campaign','C:{b}','{b}',1,1,'{{"target":"trainer","effects":[{{"type":"hunger","amount":20}}]}}',NULL);
+    sql(f"""INSERT INTO items(id,slug,name,category,is_custom,is_consumable,use_profile_json,default_max_uses) VALUES
+        (110,'cam-potion','Pozione','Medicinali',1,1,NULL,2),
+        (111,'cam-snack','A snack','Alimenti',1,1,'{{"target":"trainer","effects":[{{"type":"hunger","amount":20}},{{"type":"satiety","durationHours":8}}]}}',NULL),
+        (112,'cam-b-snack','B snack','Alimenti',1,1,'{{"target":"trainer","effects":[{{"type":"hunger","amount":20}}]}}',NULL);
         INSERT INTO trainer_inventory(id,trainer_id,item_id,section,slot_index,item_name,quantity,max_uses,used_count) VALUES
         (110,1,110,'HEALING',110,'Pozione',2,2,0),(111,1,111,'BORSA',111,'A snack',2,NULL,0),(112,2,112,'BORSA',112,'B snack',2,NULL,0);
         UPDATE trainers SET hunger_percent=40 WHERE id IN (1,2);
@@ -923,9 +921,9 @@ def run(tmp, stack):
     # outside live encounters. Active states here are fixtures, not a lifecycle test.
     sql(f"""UPDATE trainer_pokemon SET species_id=90001,dex_number='#9001',name='A battle subject',hp_current=1 WHERE id=151;
         INSERT INTO trainer_pokemon(id,trainer_id,name,species_id,campaign_id) VALUES(153,NULL,'A capturable',90001,'master'),(154,NULL,'B wild',90001,'{b}');
-        INSERT INTO items(id,slug,name,category,scope_kind,scope_namespace,campaign_id,is_custom) VALUES
-        (153,'a-fixture-ball','A Ball','poke-ball','campaign','C:master','master',1),
-        (154,'b-fixture-ball','B Ball','poke-ball','campaign','C:{b}','{b}',1);
+        INSERT INTO items(id,slug,name,category,is_custom) VALUES
+        (153,'a-fixture-ball','A Ball','poke-ball',1),
+        (154,'b-fixture-ball','B Ball','poke-ball',1);
         UPDATE battle_encounters SET state_json=JSON_SET(state_json,'$.moduleGrants',JSON_OBJECT('1',JSON_ARRAY('DEX')),'$.registerDex',TRUE) WHERE id={aid};""")
     req('/admin/trainers/1/modules',{'installedSlots':['DEX',None,None],'installableModuleIds':['DEX'],'dexLevel':1},actor='master',method='PUT',extra_headers=headers)
     target=next(k for k,m in json.loads(sql(f'SELECT state_json FROM battle_encounters WHERE id={aid}'))['participants'].items() if m.get('pokemonId')==151)
@@ -947,7 +945,7 @@ def run(tmp, stack):
     req('/battle/capture',capture,status=403,extra_headers=headers)
     req('/battle/capture',{**capture,'trainerId':2},actor='master',status=404,extra_headers=headers)
     req('/battle/capture',{**capture,'pokemonId':154},actor='master',status=404,extra_headers=headers)
-    req('/battle/capture',{**capture,'pokeballItemId':154},actor='master',status=409,extra_headers=headers)
+    req('/battle/capture',{**capture,'pokeballItemId':95},actor='master',status=409,extra_headers=headers)
     req('/battle/capture',{**capture,'pokemonId':151},actor='master',status=409,extra_headers=headers)
     req('/battle/capture',capture,actor='master',extra_headers=headers)
     assert sql("SELECT CONCAT(trainer_id,':',campaign_id,':',is_reserve,':',happiness,':',loyalty,':',pokeball_item_id) FROM trainer_pokemon WHERE id=153")=='1:master:1:3:2:153'
@@ -1021,9 +1019,9 @@ def run(tmp, stack):
     req('/battle/'+str(a2),actor='master',method='DELETE',extra_headers=headers)
     print('CAM-D7-D2b: shared trainer-only lifecycle, simultaneous campaigns, busy guard, round/turn, Will replay, pause/resume/end/close scene PASS',flush=True)
     # A4: progression settings are local; foreign models cannot be equipped.
-    sql(f"""INSERT INTO items(id,slug,name,category,scope_kind,scope_namespace,campaign_id,is_custom) VALUES
-        (170,'a-key-stone','A Key Stone','Strumento Base','campaign','C:master','master',1),
-        (171,'b-key-stone','B Key Stone','Strumento Base','campaign','C:{b}','{b}',1);
+    sql(f"""INSERT INTO items(id,slug,name,category,is_custom) VALUES
+        (170,'a-key-stone','A Key Stone','Strumento Base',1),
+        (171,'b-key-stone','B Key Stone','Strumento Base',1);
         INSERT INTO trainer_inventory(id,trainer_id,item_id,section,slot_index,item_name,quantity) VALUES
         (170,1,170,'BORSA',170,'A Key Stone',1),(171,2,171,'BORSA',171,'B Key Stone',1);
         UPDATE campaign_config SET settings_json=JSON_SET(COALESCE(settings_json,'{{}}'),'$.megaDeviceItemIds',JSON_ARRAY(170,171)) WHERE id='master';
@@ -1052,7 +1050,9 @@ def run(tmp, stack):
     req('/admin/trainers/'+str(dup),actor='master',method='DELETE',extra_headers=headers)
     req('/admin/trainers/1',actor='master',method='DELETE',status=409,extra_headers=headers)
     inv=req('/admin/trainers/'+str(new)+'/inventory',{'itemId':170,'name':'A Key Stone','quantity':1},actor='master',status=201,extra_headers=headers)[1]['inventoryId']
-    req('/admin/trainers/'+str(new)+'/inventory',{'itemId':171,'name':'B Key Stone','quantity':1},actor='master',status=409,extra_headers=headers)
+    sharedinv=req('/admin/trainers/'+str(new)+'/inventory',{'itemId':171,'name':'B Key Stone','quantity':1},actor='master',status=201,extra_headers=headers)[1]['inventoryId']
+    req('/admin/inventory/'+str(sharedinv),actor='master-b',method='DELETE',status=404,extra_headers=bheaders)
+    req('/admin/inventory/'+str(sharedinv),actor='master',method='DELETE',extra_headers=headers)
     req('/admin/inventory/'+str(inv),{'description':'Edited local item'},actor='master',method='PATCH',extra_headers=headers)
     req('/admin/inventory/'+str(inv),{'quantity':1},actor='master-b',method='PATCH',status=404,extra_headers=bheaders)
     req('/admin/inventory/'+str(inv)+'/transfer',{'targetTrainerId':newB},actor='master',status=404,extra_headers=headers)
@@ -1093,7 +1093,9 @@ def run(tmp, stack):
         t=req('/trainers/me',extra_headers=headers)[1]['trainer']['inventorySnapshotToken'] if token is None else token
         return req('/trainers/me/inventory/adjust',{'expectedTrainerId':1,'expectedInventoryToken':t,**body},status=status,extra_headers=headers)[1]
     stale=req('/trainers/me',extra_headers=headers)[1]['trainer']['inventorySnapshotToken']
-    adjust({'itemId':171,'name':'B Key Stone'},409)
+    shared=adjust({'itemId':171,'name':'B Key Stone','quantity':1},201)['dbId']
+    adjust({'dbId':shared,'action':'delete'})
+    stale=req('/trainers/me',extra_headers=headers)[1]['trainer']['inventorySnapshotToken']
     iid=adjust({'itemId':110,'name':'Pozione','quantity':2},201)['dbId']
     adjust({'dbId':iid,'quantity':3},409,stale)
     adjust({'dbId':iid,'quantity':2,'usedCount':1,'units':[{'unitIndex':1,'maxUses':2,'usedCount':1},{'unitIndex':2,'maxUses':2,'usedCount':0}]})
@@ -1117,7 +1119,7 @@ def run(tmp, stack):
         ('fixture-a-dashboard','fixture','campaign','master','A AUDIT'),
         ('fixture-b-dashboard','fixture','campaign','{b}','B PRIVATE AUDIT'),
         ('fixture-global-dashboard','fixture','global',NULL,'GLOBAL PRIVATE AUDIT'),
-        ('fixture-q-dashboard','fixture','quarantine',NULL,'QUARANTINE PRIVATE AUDIT');""")
+        ('fixture-q-dashboard','fixture','quarantine',NULL,'Custom fixture universal AUDIT');""")
     da=req('/admin/dashboard',actor='master',extra_headers=headers)[1]
     db=req('/admin/dashboard',actor='master-b',extra_headers=bheaders)[1]
     assert da['counts']['trainersTotal']==int(sql("SELECT COUNT(*) FROM trainers WHERE campaign_id='master'"))
@@ -1130,17 +1132,18 @@ def run(tmp, stack):
     req('/admin/logs',actor='platform',status=404,extra_headers=headers)
     item={'name':'CAM model E3','id':'cam-model-e3','isCustom':True,'category':'Bacche'}
     model=req('/admin/items',item,actor='master',extra_headers=headers)[1]['dbId']
-    assert sql(f"SELECT CONCAT(scope_kind,':',scope_namespace,':',is_custom) FROM items WHERE id={model}")=='campaign:C:master:1'
-    req('/admin/items',{**item,'dbId':model,'name':'B attempted edit'},actor='master-b',status=404,extra_headers=bheaders)
-    req('/admin/items',{**item,'dbId':1},actor='master',status=404,extra_headers=headers)
+    assert sql(f"SELECT is_custom FROM items WHERE id={model}")=='1'
+    assert model in {i['dbId'] for i in encyclopedia('other',bheaders)['items']}
+    req('/admin/items',{**item,'dbId':model,'name':'B attempted edit'},actor='master-b',status=403,extra_headers=bheaders)
+    req('/admin/items',{**item,'dbId':1},actor='master',status=403,extra_headers=headers)
     req('/admin/items',{**item,'id':'fixture-a'},actor='master',status=409,extra_headers=headers)
     req('/admin/items',{**item,'id':'cam-model-official-attempt','isCustom':False},actor='master',status=403,extra_headers=headers)
-    req('/admin/items',{**item,'dbId':model,'name':'CAM model revised'},actor='master',extra_headers=headers)
-    assert sql(f'SELECT name FROM items WHERE id={model}')=='CAM model revised'
-    req('/admin/items/'+str(model),actor='master-b',method='DELETE',status=404,extra_headers=bheaders)
-    req('/admin/items/95',actor='master',method='DELETE',status=409,extra_headers=headers)
-    req('/admin/items/'+str(model),actor='master',method='DELETE',extra_headers=headers)
-    assert sql(f'SELECT COUNT(*) FROM items WHERE id={model}')=='0'
+    req('/admin/items',{**item,'dbId':model,'name':'CAM model revised'},actor='master',status=403,extra_headers=headers)
+    assert sql(f'SELECT name FROM items WHERE id={model}')=='CAM model E3'
+    req('/admin/items/'+str(model),actor='master-b',method='DELETE',status=403,extra_headers=bheaders)
+    req('/admin/items/95',actor='master',method='DELETE',status=403,extra_headers=headers)
+    req('/admin/items/'+str(model),actor='master',method='DELETE',status=403,extra_headers=headers)
+    assert sql(f'SELECT COUNT(*) FROM items WHERE id={model}')=='1'
     req('/admin/items',item,status=403,extra_headers=headers)
     req('/warehouse/withdraw',{'itemName':'Fixture A'},status=503,extra_headers=headers)
     req('/mensa/purchase',{'itemName':'Fixture A'},status=503,extra_headers=headers)
@@ -1182,10 +1185,13 @@ def run(tmp, stack):
     print('CAM-D7-E4: scoped multipart location and ARCHIVE upload, private bytes and foreign denial PASS',flush=True)
     # CAM-E6: one official catalog, independent of membership and local models.
     official=req('/platform/catalog/items',actor='platform')[1]['items']
-    assert 1 in {i['dbId'] for i in official} and 95 not in {i['dbId'] for i in official}
-    assert all(not i['isCustom'] and i['imageUrl'] is None for i in official)
+    assert {1,95,96,model}.issubset({i['dbId'] for i in official})
+    assert next(i for i in official if i['dbId']==95)['isCustom']
+    assert all(i['imageUrl'] is None for i in official)
     req('/platform/catalog/items',actor='master',status=403,extra_headers=headers)
-    req('/platform/catalog/items/95',actor='platform',status=404)
+    customrev=req('/platform/catalog/items/95',actor='platform')[1]['item']['modelRevision']
+    req('/platform/catalog/items/95',{'description':'Shared custom model','expectedModelRevision':customrev},actor='platform',method='PATCH')
+    assert sql('SELECT is_custom FROM items WHERE id=95')=='1'
     modelbody={'name':'CAM global fixture','id':'cam-global-fixture','isCustom':False}
     globalid=req('/platform/catalog/items',modelbody,actor='platform')[1]['dbId']
     globalpath='/platform/catalog/items/'+str(globalid)
@@ -1194,9 +1200,9 @@ def run(tmp, stack):
     rev=req(globalpath,actor='platform')[1]['item']['modelRevision']
     req(globalpath,{'description':'Revised global model','expectedModelRevision':rev},actor='platform',method='PATCH')
     req(globalpath,{'description':'Stale revision','expectedModelRevision':rev},actor='platform',method='PATCH',status=409)
-    req('/platform/catalog/items/95',{'description':'Forbidden','expectedModelRevision':rev},actor='platform',method='PATCH',status=404)
-    req('/admin/items',{**modelbody,'dbId':globalid,'isCustom':True},actor='master',status=404,extra_headers=headers)
-    assert sql(f"SELECT CONCAT(scope_kind,':',scope_namespace,':',is_custom) FROM items WHERE id={globalid}")=='official:G:0'
+    req('/platform/catalog/items/95',{'description':'Stale revision','expectedModelRevision':rev},actor='platform',method='PATCH',status=409)
+    req('/admin/items',{**modelbody,'dbId':globalid,'isCustom':True},actor='master',status=403,extra_headers=headers)
+    assert sql(f"SELECT is_custom FROM items WHERE id={globalid}")=='0'
     assert sql(f"SELECT COUNT(*) FROM operation_logs WHERE scope_kind='global' AND campaign_id IS NULL AND action='cam.official.save_item' AND entity_id='{globalid}'")=='2'
     req(globalpath,actor='platform',method='DELETE',status=503)
     print('CAM-E6: official catalog ACL, shared definition, revision guard and global audit PASS',flush=True)
@@ -1214,12 +1220,12 @@ def run(tmp, stack):
     assert req(p,extra_headers=headers)[1]==PNG
     req(p,actor='other',status=404,extra_headers=bheaders)
     sql(f"UPDATE items SET image_url='{icon['url']}' WHERE id=96")
+    assert req(p,extra_headers=headers)[1]==PNG
+    req(p,actor='other',status=404,extra_headers=bheaders)
+    assert next(i for i in encyclopedia('other',bheaders)['items'] if i['dbId']==iconmodel)['imageUrl'] is None
+    sql(f"UPDATE items SET image_url=NULL WHERE id IN (96,{iconmodel})")
     req(p,status=404,extra_headers=headers)
-    assert next(i for i in encyclopedia('player',headers)['items'] if i['dbId']==iconmodel)['imageUrl'] is None
-    sql("UPDATE items SET image_url=NULL WHERE id=96")
-    req('/admin/items/'+str(iconmodel),method='DELETE',actor='master',extra_headers=headers)
-    req(p,status=404,extra_headers=headers)
-    print('CAM-D7-E6: local catalog icons, orphan and foreign link denial PASS',flush=True)
+    print('CAM-D7-E6: shared item definitions with protected local icons PASS',flush=True)
     # D7-E5: durable personal media isolation, ownership and revocation.
     avatar=upload('player',headers,'location_image',path='/player/avatar-upload')['asset']
     screen=upload('player',headers,'location_image',path='/player/screensaver-upload')['asset']
@@ -1331,7 +1337,7 @@ def run(tmp, stack):
     assert all(dash[k]==0 for k in ('trainersTotal','pokemonTotal','archiveDocs','locations','warehouseItems','mensaItems'))
     boot=req('/master/bootstrap',actor='master',extra_headers=fh)[1]
     assert boot['moduleResponses']==[] or boot['moduleResponses']=={}
-    assert boot['dexTarget'] is None and all(not x['isCustom'] for x in boot['encyclopedias']['items'])
+    assert boot['dexTarget'] is None and {1,95,96,model,globalid}.issubset({x['dbId'] for x in boot['encyclopedias']['items']})
     for table in ('trainers','trainer_pokemon','locations','warehouse_items','mensa_items','archive_documents','battle_encounters','campaign_module_settings','com_messages'):
         assert sql(f"SELECT COUNT(*) FROM {table} WHERE campaign_id='{fresh}'")=='0',table
     assert fresh in {m['campaignId'] for m in req('/auth/me',actor='master')[1]['campaigns']}

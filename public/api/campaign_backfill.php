@@ -46,12 +46,12 @@ function pokelar_cam_legacy_membership(array $user,?array $trainer): array {
 }
 function pokelar_cam_mixed_decision(string $table,array $row,?array $entry): array {
     $global='global';
-    if($entry===null)return ['kind'=>'quarantine','campaign'=>null,'namespace'=>'Q:'.$row['id']];
+    if($entry===null)return ['kind'=>'quarantine','campaign'=>null];
     if(!isset($entry['scope'],$entry['fingerprint']) || !is_string($entry['fingerprint']) ||
         !hash_equals(pokelar_cam_legacy_fingerprint($row),$entry['fingerprint']) ||
         !in_array($entry['scope'],[$global,'campaign','quarantine'],true))throw new RuntimeException('Invalid or stale private classification entry');
     $kind=$entry['scope'];
-    return ['kind'=>$kind,'campaign'=>$kind==='campaign'?'master':null,'namespace'=>$kind==='campaign'?'C:master':($kind===$global?'G':'Q:'.$row['id'])];
+    return ['kind'=>$kind,'campaign'=>$kind==='campaign'?'master':null];
 }
 /**
  * Manifest: table -> legacy ID -> {scope, fingerprint}. No classification

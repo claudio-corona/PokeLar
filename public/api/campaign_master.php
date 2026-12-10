@@ -2,8 +2,8 @@
 declare(strict_types=1);
 require_once __DIR__.'/master_private_workspace.php';
 
-// CAM-D7-E3: local Master projections and custom item models. Platform
-// operations and legacy distribution writers are deliberately not mounted here.
+// Master projections and creation of shared custom models. Updates of shared
+// models are restricted to the separate platform Admin route.
 function pokelar_cam_master_match(string $method,string $route):?string{
     if($cap=pokelar_master_workspace_match($method,$route))return $cap;
     if($method==='GET'&&in_array($route,['/admin/dashboard','/admin/logs'],true))return 'master_read';
@@ -120,8 +120,7 @@ function pokelar_cam_item_model(PDO $pdo,array $ctx,array $actor,string $method,
     $name=pokelar_cam_item_text($body['name']??$old['name']??null,150,true);
     $slug=$old['slug']??pokelar_slug(pokelar_cam_item_text($body['id']??$name,150,true),'item',0);
     if(strlen($slug)>128)throw new DomainException('Identificativo strumento troppo lungo.',400);
-    // Never upsert by slug: old unique keys might still be global. Reject an
-    // official collision, even before scoped unique keys are installed.
+    // Global unique slug: never overwrite an existing shared model by name.
     $q=$pdo->prepare("SELECT id FROM items WHERE slug=? AND id<>? LIMIT 1 FOR UPDATE");
     $q->execute([$slug,$id??'0']);
     if($q->fetchColumn()!==false)throw new DomainException('Identificativo strumento già utilizzato.',409);
@@ -138,7 +137,7 @@ function pokelar_cam_item_model(PDO $pdo,array $ctx,array $actor,string $method,
         if($v!==null&&$v!==''&&((!is_int($v)&&!(is_string($v)&&ctype_digit($v)))||(int)$v<1||(int)$v>2147483647))throw new DomainException('Capacità non valida.',400);
         $data[$column]=$v===null||$v===''?null:(int)$v;
     }
-    // Only canonical local item icons. An unchanged legacy reference stays
+    // Only canonical protected item icons. An unchanged legacy reference stays
     // preserved in storage but is not projected unless the ACL validates it.
     if(array_key_exists('imageUrl',$body)){
         $url=$body['imageUrl'];
