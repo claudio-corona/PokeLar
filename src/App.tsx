@@ -404,7 +404,10 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
       {/* Main View Area */}
       <main
         className={
-          tactical || activeTab === 'locations' ? 'min-w-0 flex-1 w-full bg-slate-950 px-3 py-3 sm:px-5 pb-24 md:pb-5' : isFramelessMobile
+          tactical ? 'min-w-0 flex-1 w-full bg-slate-950 px-3 py-3 sm:px-5 pb-24 md:pb-5'
+            : activeTab === 'locations'
+              ? `min-w-0 flex-1 w-full px-3 py-3 sm:px-5 pb-24 md:pb-5 ${isFramelessMobile ? 'bg-slate-950' : 'bg-[#3a427d]'}`
+              : isFramelessMobile
             ? activeTab === 'interface'
               ? 'flex-1 w-full flex flex-col bg-slate-950 pb-20'
               : 'flex-1 w-full max-w-2xl mx-auto px-3.5 py-4 pb-24 bg-slate-950'
@@ -545,7 +548,7 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
 
         {!tactical && activeTab === 'locations' && (
           campaignClient
-            ? <PlayerLocationWorkspace client={campaignClient}/>
+            ? <div className={isFramelessMobile ? 'min-w-0' : 'min-w-0 rounded-2xl border border-cyan-400/40 bg-slate-950 p-3 sm:p-4 shadow-xl'}><PlayerLocationWorkspace client={campaignClient}/></div>
             : <p className="text-sm text-slate-300">Accedi per aprire Luoghi.</p>
         )}
 
