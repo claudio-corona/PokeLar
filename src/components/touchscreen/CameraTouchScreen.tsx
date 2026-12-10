@@ -1,3 +1,4 @@
+import {DeviceHeaderButton} from '../DeviceHeader';
 import type {BoundCampaignClient} from '../../services/campaignSession';
 import { useState, useEffect, useRef } from 'react';
 import { useLocationMedia } from './useLocationMedia';
@@ -200,7 +201,7 @@ export function CameraTouchScreen({
 
         <div className="flex items-center gap-1.5">
           {connected && (
-            <button
+            <DeviceHeaderButton kind="refresh"
               onClick={() => {
                 pokelarAudio.playClick();
                 loadCameraImages();
@@ -211,10 +212,10 @@ export function CameraTouchScreen({
             >
               <RefreshCw className={`w-3 h-3 ${isLoadingPhotos ? 'animate-spin text-cyan-400' : ''}`} />
               <span className="hidden sm:inline">Aggiorna immagini</span>
-            </button>
+            </DeviceHeaderButton>
           )}
 
-          <button
+          <DeviceHeaderButton kind="back"
             onClick={() => {
               pokelarAudio.playClick();
               onBack();
@@ -223,7 +224,7 @@ export function CameraTouchScreen({
           >
             <ArrowLeft className="w-3 h-3" />
             <span>Indietro</span>
-          </button>
+          </DeviceHeaderButton>
         </div>
       </div>
 

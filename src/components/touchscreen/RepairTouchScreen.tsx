@@ -1,3 +1,4 @@
+import {DeviceHeaderButton} from '../DeviceHeader';
 import type {BoundCampaignClient} from '../../services/campaignSession';
 import {PlayerLocationWorkspace} from '../locations/react/PlayerLocationWorkspace';
 import {
@@ -29,7 +30,7 @@ export function RepairTouchScreen({ onBack,campaignClient }: RepairTouchScreenPr
           </div>
         </div>
 
-        <button
+        <DeviceHeaderButton kind="back"
           onClick={() => {
             pokelarAudio.playClick();
             onBack();
@@ -38,7 +39,7 @@ export function RepairTouchScreen({ onBack,campaignClient }: RepairTouchScreenPr
         >
           <ArrowLeft className="w-3 h-3" />
           <span>Indietro</span>
-        </button>
+        </DeviceHeaderButton>
       </div>
 
       <MasterResponseCard moduleId="REPAIR" accentColor="orange" />

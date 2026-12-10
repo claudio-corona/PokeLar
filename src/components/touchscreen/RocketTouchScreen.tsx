@@ -1,3 +1,4 @@
+import {DeviceHeaderButton} from '../DeviceHeader';
 import type {BoundCampaignClient} from '../../services/campaignSession';
 import {PlayerLocationWorkspace} from '../locations/react/PlayerLocationWorkspace';
 import { useState } from 'react';
@@ -247,7 +248,7 @@ export function RocketTouchScreen({
           </div>
         </div>
 
-        <button
+        <DeviceHeaderButton kind="back"
           onClick={() => {
             pokelarAudio.playClick();
             onBack();
@@ -256,7 +257,7 @@ export function RocketTouchScreen({
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>Indietro</span>
-        </button>
+        </DeviceHeaderButton>
       </div>
 
       {/* Operational Mode Selector */}

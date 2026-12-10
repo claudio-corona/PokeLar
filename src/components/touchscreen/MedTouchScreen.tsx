@@ -1,3 +1,4 @@
+import {DeviceHeaderButton} from '../DeviceHeader';
 import { useState } from 'react';
 import {
   HeartPulse,
@@ -29,7 +30,7 @@ export function MedTouchScreen({ onBack }: MedTouchScreenProps) {
           </div>
         </div>
 
-        <button
+        <DeviceHeaderButton kind="back"
           onClick={() => {
             pokelarAudio.playClick();
             onBack();
@@ -38,7 +39,7 @@ export function MedTouchScreen({ onBack }: MedTouchScreenProps) {
         >
           <ArrowLeft className="w-3 h-3" />
           <span>Indietro</span>
-        </button>
+        </DeviceHeaderButton>
       </div>
 
       <MasterResponseCard moduleId="MED" accentColor="rose" />
