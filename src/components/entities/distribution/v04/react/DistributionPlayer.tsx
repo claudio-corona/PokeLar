@@ -1,4 +1,4 @@
-import {useEffect,useState,useSyncExternalStore} from 'react';
+import {useEffect,useRef,useState,useSyncExternalStore} from 'react';
 import {ArrowDownToLine,ArrowUpFromLine,Backpack,CheckCircle2,Package,Plus,Minus,RefreshCw,Search,ShoppingCart,Wallet} from 'lucide-react';
 import {SilphDialog,SilphTransferChoice} from '../../../../SilphTransferDialog';
 import {ProtectedImage} from '../../../../ProtectedImage';
@@ -49,13 +49,14 @@ function PlayerBody({controller,state}:{controller:PlayerController;state:Return
    return {...x,id:x.inventoryId,stock:x.transferableQty,price:op==='sell'?listed?.sellPrice:undefined,disabled:op==='sell'&&listed?.sellPrice===undefined};
  });
  const selected=cards.find(x=>x.id===id);
+ const summary=useRef<HTMLDivElement>(null);
  const visible=cards.filter(x=>[x.name,x.category,x.description,x.effect].some(v=>v?.toLocaleLowerCase('it').includes(query.trim().toLocaleLowerCase('it'))));
  let preview:ReturnType<typeof build>|null=null;
  if(c)try{preview=build(c,state.owned,{operation:op,id,quantity:q,delivery},'preview_only_0001');}catch{/* incomplete/invalid selection */}
  const max=Math.min(MAX_QUANTITY,selected?.stock??MAX_QUANTITY);
  const qty=Number(q),validQty=/^[1-9][0-9]*$/.test(q)&&Number.isSafeInteger(qty);
  function selectOperation(x:Operation){setOp(x);setId(0);setQ('1');setDelivery(undefined);setError('');setQuery('');}
- function selectItem(x:number){setId(x);setQ('1');setDelivery(undefined);setError('');}
+ function selectItem(x:number){setId(x);setQ('1');setDelivery(undefined);setError('');if(window.matchMedia('(max-width: 1023px)').matches)requestAnimationFrame(()=>summary.current?.scrollIntoView({block:'nearest'}));}
  async function submit(){setError('');try{const selection:Selection={operation:op,id,quantity:q,delivery};await controller.submit(selection);}catch{setError('Selezione non valida o richiesta già in corso.');}}
  return <>
    <div className="flex flex-wrap items-center justify-between gap-2">
@@ -94,7 +95,7 @@ function PlayerBody({controller,state}:{controller:PlayerController;state:Return
            </button>)}
          </div>
        </div>
-       <div className="silph-container min-w-0 space-y-3 lg:sticky lg:top-0">
+       <div ref={summary} className="silph-container min-w-0 space-y-3 lg:sticky lg:top-0">
          <div className="silph-titolo-container"><h3 className="flex items-center gap-2 font-mono text-xs font-bold uppercase text-emerald-300"><Backpack className="size-4"/>Riepilogo operazione</h3></div>
          {!selected?<p className="text-xs text-slate-400">Seleziona un articolo per scegliere la quantità e confermare.</p>:<>
            <div className="flex items-center gap-3"><ItemImage item={selected}/><div className="min-w-0"><strong className="block text-sm text-slate-100 break-words">{selected.name}</strong><p className="text-xs font-mono text-emerald-300">{inwards?'Scorta disponibile: ':'In Borsa: '}{stockLabel(selected.stock)}</p></div></div>

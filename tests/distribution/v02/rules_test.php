@@ -28,7 +28,8 @@ fails(fn()=>R::plan($w,$t,$s,array_replace($r,['stationId'=>99])),'unavailable')
 foreach([0,-1,1.2,'2',R::MAX_QTY+1] as $qty)fails(fn()=>R::input(array_replace($w,['quantity'=>$qty])),'invalid_input');
 fails(fn()=>R::input($w+['role'=>'master']),'invalid_input');
 fails(fn()=>R::input($w+['approvedQuantity'=>1]),'invalid_input');
-$cat=R::catalog($t,$s,[$r,array_replace($r,['id'=>7,'available'=>false]),array_replace($r,['id'=>8,'stationId'=>99])]);
+$cat=R::catalog($t,$s,[$r+['category'=>'Materiale','description'=>'Descrizione pubblica','effect'=>'Effetto pubblico','imageUrl'=>'/fixture.png','special_properties'=>'private'],array_replace($r,['id'=>7,'available'=>false]),array_replace($r,['id'=>8,'stationId'=>99])]);
+eq($cat['items'][0]['description'],'Descrizione pubblica','public description');eq($cat['items'][0]['imageUrl'],'/fixture.png','public image');eq($cat['items'][0]['effect'],'Effetto pubblico','public effect');eq(isset($cat['items'][0]['special_properties']),false,'no internal item fields');
 eq(count($cat['items']),1,'only authorized rows');eq($cat['items'][0]['stock'],200,'H7 exact');eq(isset($cat['items'][0]['masterNotes']),false,'private');eq(array_key_exists('remainingLimit',$cat['items'][0]),false,'H6 no limit projection');
 fails(fn()=>R::catalog(array_replace($t,['locationId'=>9]),$s,[$r]),'unavailable');
 $b=R::plan($p,$t,$s,$r);eq($b['status'],'pending','H9 per op');eq($b['moneyDelta'],-15,'H12 buy');eq($b['stockAfter'],197,'planned only');

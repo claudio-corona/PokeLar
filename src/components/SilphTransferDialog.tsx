@@ -74,7 +74,7 @@ export function SilphDialog({ icon: Icon, title, subtitle, onClose, summary, chi
   };
   return createPortal(<div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm">
     <form ref={form} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}
-      className={`${silphDialogSurface} flex max-h-[calc(100dvh-1.5rem)] w-full ${wide ? "max-w-5xl" : "max-w-md"} flex-col text-left outline-none`}
+      className={`${silphDialogSurface} flex w-full ${wide ? "max-w-5xl max-h-[calc(100dvh-1.5rem)]" : "max-w-md max-h-full"} flex-col text-left outline-none`}
       onKeyDown={(event) => {
         if (event.key === 'Escape' && !busy) {
           event.stopPropagation();
