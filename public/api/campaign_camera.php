@@ -3,11 +3,11 @@ declare(strict_types=1);
 // Only explicit current-room camera images. Original maps and reused
 // hidden assets are never acquired, even through the ARCHIVE reader.
 function pokelar_camera_asset(PDO $pdo,string $scope,int $assetId):?array{
-    $q=$pdo->prepare("SELECT * FROM media_assets WHERE id=? AND campaign_id=? AND scope_kind='campaign' AND asset_type='location_image' FOR UPDATE");
+    $q=$pdo->prepare("SELECT * FROM media_assets WHERE id=? AND campaign_id=? AND asset_type='location_image' FOR UPDATE");
     $q->execute([$assetId,$scope]);$a=$q->fetch(PDO::FETCH_ASSOC);
     if(!$a||!preg_match('~^locations/[^/]+$~D',$a['storage_path'])||!in_array($a['mime_type'],['image/png','image/jpeg','image/webp','image/gif'],true))return null;
-    $q=$pdo->prepare('SELECT id,campaign_id,scope_kind,asset_type FROM media_assets WHERE BINARY storage_path=?');$q->execute([$a['storage_path']]);$aliases=$q->fetchAll(PDO::FETCH_ASSOC);
-    foreach($aliases as $r)if($r['campaign_id']!==$scope||$r['scope_kind']!=='campaign'||$r['asset_type']!=='location_image')return null;
+    $q=$pdo->prepare('SELECT id,campaign_id,asset_type FROM media_assets WHERE BINARY storage_path=?');$q->execute([$a['storage_path']]);$aliases=$q->fetchAll(PDO::FETCH_ASSOC);
+    foreach($aliases as $r)if($r['campaign_id']!==$scope||$r['asset_type']!=='location_image')return null;
     $ids=array_map('intval',array_column($aliases,'id'));
     if(pokelar_r03_reserved_location_asset($pdo,$ids,$a['storage_path']))return null;
     $q=$pdo->prepare('SELECT 1 FROM archive_documents WHERE BINARY storage_path=? AND NOT(campaign_id <=> ?) LIMIT 1');$q->execute([$a['storage_path'],$scope]);if($q->fetchColumn())return null;

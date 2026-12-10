@@ -15,7 +15,7 @@ function pokelar_cf_model(PDO $pdo,string $scope,string $slug,array $references,
     if(!pokelar_cam_item_access($pdo,['campaignId'=>$scope],$id))throw new DomainException('Strumento non disponibile.',409);
     $q=$pdo->prepare('SELECT * FROM items WHERE id=? AND slug=? FOR UPDATE');$q->execute([$id,$slug]);$m=$q->fetch(PDO::FETCH_ASSOC);
     if(!$m||$m['name']!==$ref['name']||$m['category']!==$ref['category'])throw new DomainException('Modello strumento modificato.',409);
-    if($ref['item_id']===null&&($m['scope_namespace']!=='C:'.$scope||$m['scope_kind']!=='campaign'||$m['campaign_id']!==$scope||
+    if($ref['item_id']===null&&(
         !(bool)$m['is_custom']||(bool)$m['is_consumable']||!(bool)$m['is_stackable']||(bool)$m['is_healing_item']||$m['default_max_uses']!==null||
         $m['healing_units']!==null||!empty($m['use_profile_json'])||!empty($m['effect_definitions_json'])))
         throw new DomainException('Definizione materiale non compatibile.',409);

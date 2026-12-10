@@ -100,7 +100,7 @@ function pokelar_device_master(PDO $pdo,array $ctx,array $body,bool $rate):array
         !is_int($delta)||$delta===0||$delta<-100||$delta>100||!is_string($key)||!preg_match('/^[A-Za-z0-9_-]{16,128}$/D',$key))
         throw new DomainException('Variazione batteria non valida.',400);
     sort($ids,SORT_NUMERIC);$fingerprint=hash('sha256',json_encode([$ids,$delta],JSON_THROW_ON_ERROR));$receipt=hash('sha256',$key);
-    $q=$pdo->prepare("SELECT actor_user_id,details_json FROM operation_logs WHERE campaign_id=? AND scope_kind='campaign' AND action='device.adjust.receipt' AND entity_id=? LIMIT 2 FOR UPDATE");
+    $q=$pdo->prepare("SELECT actor_user_id,details_json FROM operation_logs WHERE campaign_id=? AND action='device.adjust.receipt' AND entity_id=? LIMIT 2 FOR UPDATE");
     $q->execute([$scope,$receipt]);$rows=$q->fetchAll(PDO::FETCH_ASSOC);
     if($rows){
         $r=json_decode($rows[0]['details_json'],true,512,JSON_THROW_ON_ERROR);

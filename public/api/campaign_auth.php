@@ -54,14 +54,14 @@ function pokelar_cam_exchange_google(PDO $pdo,array $cfg,string $token,?callable
         $a=$rows[0];
         if(strtolower(trim($a['email']))!==$p['email'])pokelar_cam_deny(403,'ACCOUNT_NOT_AVAILABLE');
         if($a['google_sub']===null&&$a['status']==='pending'&&$a['platform_role']==='standard'){
-            $invite=$pdo->prepare("SELECT 1 FROM operation_logs WHERE scope_kind='global' AND campaign_id IS NULL AND action='cam.account.invite' AND entity_type='account' AND entity_id=? LIMIT 1");
+            $invite=$pdo->prepare("SELECT 1 FROM operation_logs WHERE campaign_id IS NULL AND action='cam.account.invite' AND entity_type='account' AND entity_id=? LIMIT 1");
             $invite->execute([(string)$a['id']]);
             if($invite->fetchColumn()!==false){
                 // Verification alone grants no campaign membership or platform role.
                 $pdo->prepare("UPDATE app_users SET google_sub=?,status='active',auth_revision=auth_revision+1 WHERE id=? AND google_sub IS NULL AND status='pending' AND platform_role='standard'")->execute([$p['sub'],$a['id']]);
                 $q=$pdo->prepare('SELECT id,email,google_sub,status,platform_role,auth_revision FROM app_users WHERE id=? FOR UPDATE');
                 $q->execute([$a['id']]);$a=$q->fetch(PDO::FETCH_ASSOC);
-                $pdo->prepare("INSERT INTO operation_logs(actor_user_id,action,entity_type,entity_id,details_json,campaign_id,scope_kind) VALUES(?,'cam.account.verify','account',?,'{}',NULL,'global')")->execute([$a['id'],(string)$a['id']]);
+                $pdo->prepare("INSERT INTO operation_logs(actor_user_id,action,entity_type,entity_id,details_json,campaign_id) VALUES(?,'cam.account.verify','account',?,'{}',NULL)")->execute([$a['id'],(string)$a['id']]);
             }
         }
         if(!is_string($a['google_sub'])||!hash_equals($a['google_sub'],$p['sub']))pokelar_cam_deny(403,'ACCOUNT_NOT_AVAILABLE');

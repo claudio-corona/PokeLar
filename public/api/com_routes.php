@@ -17,8 +17,8 @@ function pokelar_com_audit(PDO $pdo,array $actor,?string $scope,string $action,?
         if($action==='delete_com_message')pokelar_log_operation($pdo,$actor,$action,'com_messages',$id);
         return;
     }
-    $q=$pdo->prepare("INSERT INTO operation_logs(actor_user_id,actor_role,action,entity_type,entity_id,details_json,campaign_id,scope_kind)
-        VALUES(?,?,?,'com_messages',?,?,?,'campaign')");
+    $q=$pdo->prepare("INSERT INTO operation_logs(actor_user_id,actor_role,action,entity_type,entity_id,details_json,campaign_id)
+        VALUES(?,?,?,'com_messages',?,?,?)");
     $q->execute([$actor['id'],$actor['role'],$action,$id,json_encode($details,JSON_THROW_ON_ERROR),$scope]);
 }
 function pokelar_com_service(PDO $pdo,array $actor,array $route,array $body,?string $scope=null):array{

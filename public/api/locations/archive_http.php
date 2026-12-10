@@ -26,7 +26,7 @@ function pokelar_location_archive_http(PDO $pdo,array $cfg,array $ctx,string $me
     if($method==='GET'){
         $out=['ok'=>true];foreach($kinds as $kind){$list=$a->list($kind);$out['revision']=$list['revision'];$out[$kind]=$list['items'];}
         $q=$pdo->prepare('SELECT ll.* FROM location_loot ll JOIN locations l ON l.id=ll.location_id WHERE l.campaign_id=? ORDER BY ll.id');$q->execute([$ctx['campaignId']]);$out['loot']=$q->fetchAll(PDO::FETCH_ASSOC);
-        $q=$pdo->prepare("SELECT id,name FROM items WHERE (scope_kind='official' AND campaign_id IS NULL AND scope_namespace='G' AND is_custom=0) OR (scope_kind='campaign' AND campaign_id=? AND scope_namespace=? AND is_custom=1) ORDER BY name,id");$q->execute([$ctx['campaignId'],'C:'.$ctx['campaignId']]);$out['items']=$q->fetchAll(PDO::FETCH_ASSOC);
+        $q=$pdo->query('SELECT id,name FROM items ORDER BY name,id');$out['items']=$q->fetchAll(PDO::FETCH_ASSOC);
         return $out;
     }
     if(array_diff(array_keys($body),['kind','id','expectedRevision','operation','fields'])||!in_array($body['kind']??null,[...$kinds,'loot'],true)||!is_int($body['expectedRevision']??null)||$body['expectedRevision']<0)throw new InvalidArgumentException('INVALID_INPUT');

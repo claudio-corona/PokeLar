@@ -50,7 +50,7 @@ final class LocationArchiveRepository {
             case 'area':case 'poi':
                 $this->mapContext($row['location_id'],$row['map_id'],$parents);
                 if($kind==='poi'){
-                    $this->requireRef('archive_documents',$row['archive_document_id']);if($row['item_id']!==null&&!$this->db->rows("SELECT id FROM items WHERE id=? AND ((scope_kind='official' AND campaign_id IS NULL AND scope_namespace='G' AND is_custom=0) OR (scope_kind='campaign' AND campaign_id=? AND scope_namespace=? AND is_custom=1))",[$row['item_id'],$this->scope,'C:'.$this->scope]))throw new ApiProblem(409,'INVALID_REFERENCE');
+                    $this->requireRef('archive_documents',$row['archive_document_id']);if($row['item_id']!==null&&!$this->db->rows("SELECT id FROM items WHERE id=?",[$row['item_id']]))throw new ApiProblem(409,'INVALID_REFERENCE');
                     if($old&&(int)$old['location_id']!==$row['location_id']&&$this->referenced('location_loot','poi_id',$id))throw new ApiProblem(409,'LOOT_REFERENCED');
                     if($old&&(int)$old['location_id']!==$row['location_id']&&$this->referenced('location_links','controller_poi_id',$id))throw new ApiProblem(409,'ENTITY_CONTRACT_REQUIRED');
                 }break;
@@ -58,7 +58,7 @@ final class LocationArchiveRepository {
         }return $row;
     }
     private function privateAsset(int $id):array{
-        $r=$this->db->rows("SELECT id,mime_type FROM media_assets WHERE id=? AND campaign_id=? AND scope_kind='campaign' AND asset_type='location_image'",[$id,$this->scope])[0]??null;
+        $r=$this->db->rows("SELECT id,mime_type FROM media_assets WHERE id=? AND campaign_id=? AND asset_type='location_image'",[$id,$this->scope])[0]??null;
         if(!$r||!in_array($r['mime_type'],['image/png','image/jpeg','image/webp'],true))throw new ApiProblem(409,'INVALID_PRIVATE_ASSET');
         $dims=($this->inspectAsset)($id,$this->scope);
         if(!is_array($dims)||($dims['private']??false)!==true||!is_int($dims['width']??null)||!is_int($dims['height']??null)||$dims['width']<1||$dims['height']<1||$dims['width']>8192||$dims['height']>8192||$dims['width']*$dims['height']>12000000)throw new ApiProblem(409,'INVALID_PRIVATE_ASSET');
