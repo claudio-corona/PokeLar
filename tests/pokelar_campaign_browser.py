@@ -1,0 +1,180 @@
+"""Production build, PHP and disposable MariaDB; only Google provider simulated."""
+import contextlib,json,os,re,secrets,signal,socket,subprocess as sp,tempfile,time
+from pathlib import Path
+from playwright.sync_api import sync_playwright,expect
+ROOT=Path(__file__).resolve().parents[1]
+OUT=Path(os.environ.get('SILPH_SCREENSHOTS',str(ROOT/'test-evidence')))
+OUT.mkdir(parents=True,exist_ok=True)
+DB='pokelar_ui_fixture'
+B='b'*32
+
+def run(tmp,stack):
+    sock=tmp/'maria.sock';data=tmp/'db';uploads=tmp/'uploads';uploads.mkdir()
+    env={k:os.environ[k] for k in ('PATH','LD_LIBRARY_PATH') if k in os.environ}
+    env.update(HOME=str(tmp),DB_HOST='localhost',DB_NAME=DB,DB_USER='root',
+        SESSION_SECRET=secrets.token_hex(32),GOOGLE_OAUTH_CLIENT_ID='fixture-client',UPLOADS_DIR=str(uploads))
+    log=stack.enter_context((tmp/'fixture.log').open('w+'))
+    def start(args):
+        proc=sp.Popen(args,env=env,stdout=log,stderr=log,start_new_session=True)
+        def stop():
+            if proc.poll() is None:
+                os.killpg(proc.pid,signal.SIGTERM);proc.wait(timeout=15)
+        stack.callback(stop);return proc
+    sp.run(['mariadb-install-db','--no-defaults','--datadir='+str(data),
+        '--auth-root-authentication-method=normal','--skip-test-db'],
+        env=env,check=True,stdout=log,stderr=log)
+    server=start(['mariadbd','--no-defaults',*(['--user=root'] if os.getuid()==0 else []),
+        '--datadir='+str(data),'--socket='+str(sock),'--skip-networking','--pid-file='+str(tmp/'db.pid')])
+    client=['mariadb','--no-defaults','--protocol=SOCKET','--socket='+str(sock),'-uroot','-NB']
+    for _ in range(200):
+        if sock.exists() and sp.run([*client,'-e','SELECT 1'],env=env,capture_output=True).returncode==0:break
+        assert server.poll() is None;time.sleep(.05)
+    else: raise RuntimeError('private DB unavailable')
+    sp.run([*client,'-e','CREATE DATABASE '+DB+' CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci'],env=env,check=True)
+    def sql(statement):return sp.check_output([*client,DB],input=statement,env=env,text=True).strip()
+    assert sql('SELECT @@skip_networking')=='1'
+    for p in [ROOT/'database/schema.sql',ROOT/'database/01_upgrade_database.sql',
+        *[p for p in sorted((ROOT/'database/migrations').glob('20*.sql')) if p.name!='2026_12_02_item_use_data.sql'],
+        ROOT/'database/02_item_effects_upgrade.sql',ROOT/'database/migrations/items_v2/00_schema.sql']:
+        sql(p.read_text())
+    sql("""INSERT IGNORE INTO campaign_config(id,campaign_name,data_mode) VALUES ('master','Campagna A','db_only');
+      UPDATE campaign_config SET campaign_name='Campagna A',campaign_hour=24,campaign_time_revision=0 WHERE id='master';
+      INSERT INTO trainers(id,trnr_code,name,trainer_type) VALUES (1,'A01','Allenatore A','PG');
+      INSERT INTO app_users(id,email,google_sub,role,status,trainer_id) VALUES
+        (1,'player@fixture.test','fixture-player','trainer','active',1),(2,'master@fixture.test','fixture-master','master','active',NULL);
+      INSERT INTO items(id,slug,name,category) VALUES (1,'fixture-bag','Strumento fixture','Strumento Base');
+      INSERT INTO trainer_inventory(id,trainer_id,item_id,section,slot_index,item_name,category,quantity)
+        VALUES (1,1,1,'BORSA',1,'Strumento fixture','Strumento Base',2);
+      INSERT IGNORE INTO module_definitions(module_id,display_name) VALUES ('DEX','DEX'),('MAP','MAP'),('REPAIR','REPAIR');
+      INSERT INTO trainer_modules(trainer_id,module_id,is_unlocked,equipped_slot) VALUES (1,'DEX',1,1),(1,'MAP',1,2),(1,'REPAIR',1,3);
+      INSERT INTO locations(id,slug,name,is_published,is_secret) VALUES(1,'fixture-a','Luogo A',1,0);""")
+    php=['php','-d','pdo_mysql.default_socket='+str(sock)]
+    installer=tmp/'install.php'
+    installer.write_text("""<?php
+    $root=$argv[1];
+    foreach(['bootstrap','schema_migrator','schema_readiness','campaign_backfill','campaign_scope_schema',
+      'location_foundation','campaign_device','campaign_entities','entity_operations','campaign_distribution',
+      'campaign_activities','campaign_activity_operations','campaign_activity_sessions','campaign_activity_collaboration',
+      'campaign_activity_control','campaign_cf_config','campaign_activity_training','campaign_activity_repair'] as $f)
+        require_once $root.'/public/api/'.$f.'.php';
+    $pdo=pokelar_get_pdo(pokelar_load_config());
+    if((int)$pdo->query('SELECT @@skip_networking')->fetchColumn()!==1 || $pdo->query('SELECT DATABASE()')->fetchColumn()!=='pokelar_ui_fixture')exit(2);
+    pokelar_cam_schema_install($pdo);
+    pokelar_cam_backfill_legacy($pdo,false);
+    pokelar_cam_finalize_schema($pdo,true);
+    foreach(['pokelar_locations_install','pokelar_locations_backfill','pokelar_device_install','pokelar_entities_install',
+      'pokelar_entity_operations_install','pokelar_terminals_install','pokelar_distribution_install','pokelar_as_install',
+      'pokelar_as_operations_install','pokelar_as_sessions_install','pokelar_as_collaboration_install','pokelar_as_control_install',
+      'pokelar_cf_config_install','pokelar_as_training_install','pokelar_as_repair_install'] as $fn)$fn($pdo,true);
+    """)
+    sp.run([*php,str(installer),str(ROOT)],env=env,check=True)
+    sql(f"""INSERT INTO campaign_config(id,campaign_name,data_mode,campaign_hour) VALUES ('{B}','Campagna B','db_only',24);
+      INSERT INTO trainers(id,trnr_code,name,trainer_type,campaign_id,battery_percent) VALUES (2,'B01','Allenatore B','PG','{B}',100);
+      INSERT INTO app_users(id,email,google_sub,role,status,platform_role) VALUES (3,'master-b@fixture.test','fixture-master-b','master','active','standard');
+      INSERT INTO campaign_memberships(campaign_id,user_id,campaign_role,status,trainer_id) VALUES ('{B}',1,'trainer','active',2),('{B}',3,'master','active',NULL);
+      UPDATE app_users SET platform_role='admin' WHERE id=2;
+      INSERT IGNORE INTO location_runtime(campaign_id,default_movement_mode,revision) VALUES ('{B}','locked',0);
+      INSERT IGNORE INTO campaign_module_settings(campaign_id,module_id) SELECT '{B}',module_id FROM module_definitions;""")
+    # Simulate Google only inside CLI fixture. No HTTP test endpoint.
+    auth=tmp/'auth.php'
+    auth.write_text("""<?php
+    require $argv[1].'/public/api/bootstrap.php';
+    require $argv[1].'/public/api/campaign_auth.php';
+    $cfg=pokelar_load_config();$pdo=pokelar_get_pdo($cfg);
+    if((int)$pdo->query('SELECT @@skip_networking')->fetchColumn()!==1)exit(2);
+    $role=$argv[2];if(!in_array($role,['player','master'],true))exit(2);
+    $sub='fixture-'.$role;$email=$role.'@fixture.test';
+    $provider=static function($url,$bearer)use($sub,$email,$role){
+      if(str_starts_with($url,'https://oauth2.googleapis.com/tokeninfo?'))return ['status'=>200,'data'=>['aud'=>'fixture-client','sub'=>$sub,'expires_in'=>'3600']];
+      if($url==='https://www.googleapis.com/oauth2/v3/userinfo'&&$bearer==='fixture-google')return ['status'=>200,'data'=>['sub'=>$sub,'email'=>$email,'email_verified'=>true,'name'=>$role]];
+      throw new RuntimeException('Unexpected provider request');
+    };
+    echo json_encode(pokelar_cam_exchange_google($pdo,$cfg,'fixture-google',$provider),JSON_THROW_ON_ERROR);
+    """)
+    payload={r:json.loads(sp.check_output([*php,str(auth),str(ROOT),r],env=env,text=True)) for r in ('player','master')}
+    router=tmp/'router.php'
+    router.write_text("""<?php
+    $path=parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH);
+    if(str_starts_with($path,'/api/')){require getcwd().'/public/api/index.php';return true;}
+    if($path==='/'||$path==='/index.html'){header('Content-Type: text/html');readfile(getcwd().'/dist/index.html');return true;}
+    return false;
+    """)
+    with socket.socket() as listener:
+        listener.bind(('127.0.0.1',0));port=listener.getsockname()[1]
+    start([*php,'-S',f'127.0.0.1:{port}','-t',str(ROOT/'dist'),str(router)])
+    origin=f'http://127.0.0.1:{port}'
+    with sync_playwright() as pw:
+        browser=pw.chromium.launch(args=['--no-sandbox','--disable-background-networking'])
+        for width in (1280,390):
+            for role in ('player','master'):
+                ctx=browser.new_context(viewport={'width':width,'height':900},service_workers='block',reduced_motion='reduce')
+                ctx.add_init_script("window.google={accounts:{oauth2:{initTokenClient:c=>({requestAccessToken:()=>c.callback({access_token:'fixture-google',expires_in:3600})})}}};")
+                page=ctx.new_page();errors=[];seen=[]
+                page.on('pageerror',lambda e:errors.append(str(e)))
+                def network(route):
+                    req=route.request
+                    if req.url==origin+'/api/auth/google':
+                        assert req.post_data_json=={'accessToken':'fixture-google'}
+                        return route.fulfill(json=payload[role])
+                    if req.url.startswith(origin+'/api/'):
+                        if not req.url.endswith('/api/auth/me') and not req.url.endswith('/api/health'):
+                            seen.append((req.url,req.headers.get('x-pokelar-campaign'),req.headers.get('x-pokelar-context-revision')))
+                        return route.continue_()
+                    if req.url.startswith(origin+'/'):return route.continue_()
+                    return route.abort()
+                page.route('**/*',network)
+                for _ in range(20):
+                    try:page.goto(origin+'/',wait_until='domcontentloaded');break
+                    except Exception:time.sleep(.1)
+                expect(page.get_by_role('button',name='Accedi con Google')).to_be_visible(timeout=15000)
+                page.get_by_role('button',name='Accedi con Google').click()
+                if role=='player':
+                    expect(page.get_by_role('button',name='Campagna A · Giocatore')).to_be_visible()
+                    page.screenshot(path=str(OUT/f'selezione-{width}.png'),full_page=True)
+                    page.get_by_role('button',name='Campagna A · Giocatore').click()
+                bag=page.get_by_role('button',name=re.compile(r'^BORSA'))
+                expect(bag).to_be_visible(timeout=20000)
+                expect(page.get_by_text('Servizi della campagna',exact=True)).to_have_count(0)
+                if width==1280:expect(page.get_by_role('button',name='Ingrandisci Schermo (Solo Schermo Touch)')).to_be_visible()
+                if role=='player':
+                    expect(page.get_by_text('Allenatore A',exact=False).first).to_be_visible()
+                    expect(page.get_by_text('Allenatore B',exact=False)).to_have_count(0)
+                page.screenshot(path=str(OUT/f'pokelar-{role}-{width}.png'),full_page=True)
+                if role=='player':
+                    bag.click()
+                    expect(page.get_by_text('Strumento fixture',exact=False).first).to_be_visible(timeout=15000)
+                    page.screenshot(path=str(OUT/f'borsa-{width}.png'),full_page=True)
+                    page.get_by_role('button',name=re.compile('Indietro',re.I)).first.click()
+                    page.get_by_role('button',name='LUOGHI · ACCESS').click()
+                    expect(page.get_by_text('Posizione non disponibile',exact=False).first).to_be_visible(timeout=15000)
+                    page.screenshot(path=str(OUT/f'luoghi-{width}.png'),full_page=True)
+                    deny_scope='master'
+                else:
+                    page.get_by_title('Apri Console Master PokéLar').click()
+                    dialog=page.get_by_role('dialog',name='Console Master',exact=True)
+                    expect(dialog).to_be_visible()
+                    nav=dialog.get_by_role('navigation',name='Sezioni Console Master')
+                    expect(nav.get_by_role('button',name='Dashboard',exact=True)).to_be_visible()
+                    page.screenshot(path=str(OUT/f'console-master-{width}.png'),full_page=True)
+                    for section in ('Allenatori','Archivio Luoghi','Luoghi','Entità','Regia Entità','Attività Secondarie'):
+                        nav.get_by_role('button',name=section,exact=True).click()
+                        expect(nav.get_by_role('button',name=section,exact=True)).to_have_attribute('aria-current','page')
+                        if section=='Allenatori':
+                            expect(dialog.get_by_text('Allenatore A',exact=False).first).to_be_visible()
+                            expect(dialog.get_by_text('Allenatore B',exact=False)).to_have_count(0)
+                        page.screenshot(path=str(OUT/f'master-{section.lower().replace(" ","-")}-{width}.png'),full_page=True)
+                    deny_scope=B
+                denied=ctx.request.get(origin+'/api/admin/trainers',headers={'Authorization':'Bearer '+payload[role]['sessionToken'],'X-Pokelar-Campaign':deny_scope,'X-Pokelar-Context-Revision':'0:0:0'})
+                assert denied.status in (403,404),denied.status
+                assert seen and all(cid=='master' and rev=='0:0:0' for _,cid,rev in seen),seen
+                assert not errors,errors
+                ctx.close()
+        browser.close()
+    print('Real Chromium + PHP/MariaDB campaign UI smoke test PASS; Google provider simulated only.')
+
+with tempfile.TemporaryDirectory(prefix='pokelar-original-ui-') as name,contextlib.ExitStack() as stack:
+    try:run(Path(name),stack)
+    except BaseException:
+        log=Path(name)/'fixture.log'
+        if log.exists():print(log.read_text(errors='replace')[-10000:])
+        raise
