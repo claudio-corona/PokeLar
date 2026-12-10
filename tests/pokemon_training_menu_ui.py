@@ -12,6 +12,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         page.on('pageerror',lambda error:errors.append(str(error)))
         data={'rank':{'name':'Rookie'},'pending':{'attributes':0,'social':0,'skills':0},'limits':{},'allocated':{},'baseBreakdown':{},'values':{'attributes':{},'social':{},'skills':{}},'derived':{},'knownMoves':[],'training':None,'trainingWill':{'pokemon':2,'trainer':2}}
         pokemon={'dbId':11,'name':'Fixture','species':'Pikachu','trainerId':1}
+        other={'dbId':12,'name':'Fixture 2','species':'Bulbasaur','trainerId':1}
         def fixture(route):
             path=route.request.url.removeprefix('https://pokelar.test')
             if path in ('/','/?player','/?card'):return route.fulfill(content_type='text/html',body='<meta charset="utf-8"><link rel="stylesheet" href="/style.css"><main id="root"></main><script src="/ui.js"></script>')
@@ -19,7 +20,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
             if path=='/style.css':return route.fulfill(content_type='text/css',path=str(next((root/'dist/assets').glob('*.css'))))
             if path.endswith('/activities/training'):return route.fulfill(json={'ok':True,'ready':False,'requests':[{'pokemonId':11,'name':'Fixture','activity':data['trainingRequest']['activity']}] if data.get('trainingRequest') else []})
             if path=='/api/admin/pokemon':return route.fulfill(json={'ok':True,'pokemon':[pokemon]})
-            if path=='/api/trainers/me':return route.fulfill(json={'ok':True,'trainer':{'members':[pokemon]}})
+            if path=='/api/trainers/me':return route.fulfill(json={'ok':True,'trainer':{'members':[pokemon,other]}})
             if path=='/api/progression/pokemon/11':
                 if route.request.method=='POST':
                     body=route.request.post_data_json;writes.append(body)
@@ -36,6 +37,15 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
                 return route.fulfill(json={'ok':True,'progression':data})
             return route.fulfill(status=404,json={'ok':False})
         page.route('**/*',fixture);page.goto('https://pokelar.test/?player')
+        group=page.get_by_role('group',name='Pokémon da allenare')
+        first=group.get_by_role('checkbox',name='Fixture',exact=True)
+        second=group.get_by_role('checkbox',name='Fixture 2',exact=True)
+        first.check();second.check()
+        expect(page.get_by_text('2 selezionati · 4 UT',exact=True)).to_be_visible()
+        expect(first).to_be_checked();expect(second).to_be_checked()
+        page.screenshot(path=f'/tmp/pokemon-training-selection-{width}.png')
+        first.uncheck();second.uncheck()
+        expect(page.get_by_text('0 selezionati · 0 UT',exact=True)).to_be_visible()
         page.get_by_role('button',name='Scheda allenamento Fixture',exact=True).click()
         page.get_by_label('Attività desiderata').fill('Agilità')
         page.get_by_role('button',name='Richiedi allenamento',exact=True).click()

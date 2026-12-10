@@ -1,3 +1,4 @@
+import {DeviceHeaderButton} from '../../DeviceHeader';
 import {useEffect,useRef,useState} from 'react';
 import {CampaignSessionError,type BoundCampaignClient} from '../../../services/campaignSession';
 import type {PlayerScene,LocationAction,ActionReceipt,Point,PokemonCommand,SquadPresence} from '../ts/contracts';
@@ -70,7 +71,7 @@ export function PlayerLocationWorkspace({client,module}:{client:BoundCampaignCli
  };
  const command=(p:SquadPresence,c:Exclude<PokemonCommand,'goto'>)=>{if(!allowed||p.positionRevision===null)return;setGoto(null);void send({requestKey:crypto.randomUUID(),type:'pokemon_command',pokemonId:p.pokemonId,command:c,expectedPositionRevision:p.positionRevision});};
  return <section className="silph-container space-y-3" aria-label="Luoghi giocatore">
-   <div className="flex items-center justify-between gap-2"><h3 className="silph-titolo-container">{module??'Luoghi'} · {scene?.location?.name??'Posizione non disponibile'}</h3><button className={silphSecondary} disabled={busy} onClick={()=>void refresh()}>Aggiorna</button></div>
+   <div className="flex items-center justify-between gap-2"><h3 className="silph-titolo-container">{module??'Luoghi'} · {scene?.location?.name??'Posizione non disponibile'}</h3><DeviceHeaderButton kind="refresh" className={silphSecondary} disabled={busy} onClick={()=>void refresh()}>Aggiorna</DeviceHeaderButton></div>
    {error&&<p role="alert" className="text-xs text-amber-200">{error}</p>}{actionError&&<p role="alert" className="text-xs text-amber-200">{actionError}</p>}{notice&&<p role="status" className="text-xs text-cyan-200">{notice}</p>}
    {entityNotice&&<p role="status" className="text-xs">{entityNotice}</p>}{entityRequest&&<button className={silphSecondary} disabled={!lootAllowed} onClick={()=>void interact(entityRequest)}>Ripeti la stessa interazione</button>}
    {stale&&<p className="text-xs text-amber-200">Dati non aggiornati · azioni sospese.</p>}

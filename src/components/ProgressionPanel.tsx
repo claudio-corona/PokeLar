@@ -1,3 +1,4 @@
+import {DeviceHeaderButton} from './DeviceHeader';
 import type {BoundCampaignClient} from '../services/campaignSession';
 import { MegaSheetRequirements } from './MegaRequirements';
 import { getPokemonSpriteUrl } from '../utils/pokemonHelpers';
@@ -423,7 +424,7 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
               {data.training?.phase==='failed' && <p>Sessione conclusa dopo due tentativi.</p>}
   </section>;
   if(trainingOnly)return <section className="silph-container space-y-3">
-    <div className="flex flex-wrap justify-between gap-2"><h3 className="silph-titolo-container">{title}</h3><button type="button" className={secondary} disabled={busy} onClick={()=>void load().catch(error=>setStatus(String(error)))}>Aggiorna allenamento</button></div>
+    <div className="flex flex-wrap justify-between gap-2"><h3 className="silph-titolo-container">{title}</h3><DeviceHeaderButton kind="refresh" type="button" className={secondary} disabled={busy} onClick={()=>void load().catch(error=>setStatus(String(error)))}>Aggiorna allenamento</DeviceHeaderButton></div>
     {status&&<p role="alert" className="text-sm text-amber-200">{status}</p>}
     {!data&&!status&&<p>Caricamento…</p>}
     {trainingControls}

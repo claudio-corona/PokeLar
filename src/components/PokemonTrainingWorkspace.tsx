@@ -17,7 +17,7 @@ export function PokemonTrainingWorkspace({client,membership,onChanged,requests=[
     const load=master
       ?client.scoped<{pokemon:PokemonMember[]}>('/api/admin/pokemon').then(result=>result.pokemon)
       :client.scoped<{trainer:{members:PokemonMember[]}|null}>('/api/trainers/me').then(result=>result.trainer?.members??[]);
-    void load.then(rows=>{if(active){setPokemon(rows.filter(p=>p.dbId&&p.trainerId!==null));setError('');}}).catch(reason=>{if(active)setError(String(reason));});
+    void load.then(rows=>{if(active){const eligible=rows.filter(p=>p.dbId&&p.trainerId!==null);setPokemon(eligible);setRequested(old=>old.filter(id=>eligible.some(p=>p.dbId===id)));setSelected(old=>eligible.some(p=>p.dbId===old)?old:0);setError('');}}).catch(reason=>{if(active)setError(String(reason));});
     return()=>{active=false;};
   },[client,master,reload]);
   const subject=pokemon.find(p=>p.dbId===selected);
