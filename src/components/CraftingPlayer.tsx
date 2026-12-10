@@ -1,6 +1,6 @@
 import {DeviceHeaderButton} from './DeviceHeader';
 import {useEffect,useRef,useState} from 'react';
-import {ArrowLeft,BookOpen,CheckCircle2,ChevronRight,Clock,Hammer,Hand,Package,RefreshCw,Search,SlidersHorizontal,Wrench,AlertTriangle} from 'lucide-react';
+import {ArrowLeft,BookOpen,CheckCircle2,ChevronRight,Clock,Hammer,Hand,Package,RefreshCw,Search,SlidersHorizontal,Wrench,AlertTriangle,MapPin} from 'lucide-react';
 import {ProtectedImage} from './ProtectedImage';
 import {resolveMergedItemImageUrl} from '../services/pokeApiItemService';
 import {CampaignSessionError,type BoundCampaignClient,type Membership} from '../services/campaignSession';
@@ -15,7 +15,7 @@ type Ingredient={quantity:number;slug?:string;name?:string;group?:string;allowed
 type Station={kind:'entity'|'portable';id:number;name:string;specialization:string;level:number;capabilities:string[];revision?:string;entityRevision?:string};
 type Recipe={id:string;name:string;category:string;costUT:number;station:{specialization:string;min_level:number;extra_capabilities:string[]};ingredients:Ingredient[];module:string|null;mode:'digital'|'no_roll';masterReview:boolean;situational?:boolean};
 type Day={day:number|null;available:boolean;trainerId:number;window:{revision:string}|null;budget:{revision:string;remainingUT:number}|null};
-type ForagingLocation={locationId:number;name:string;revision:string;remaining:number|null;activities:string[];materials?:Record<string,Ref[]>};
+type ForagingLocation={locationId:number;name:string;revision:string;remaining:number|null;activities:string[];materials?:Record<string,Ref[]>;description?:string|null;imageUrl?:string|null};
 type CraftPresentation={
   items:Record<string,{name:string;description:string;imageUrl:string|null}>;
   recipes:Record<string,{mainSlug:string|null;outputs:{slug:string;name:string;quantity:number}[][]}>;
@@ -54,6 +54,16 @@ function CraftImage({item,large=false,station=false,reward=false}:{item?:CraftPr
   const Fallback=station?Wrench:Package;
   return <div className={(reward?'size-14 sm:size-16 shrink-0 rounded-lg border border-slate-800 bg-slate-950 p-1':' '+(large?'size-28 sm:size-36':'size-16 sm:size-20')+' shrink-0 rounded-lg border border-slate-800 bg-slate-900 p-2')+' flex items-center justify-center overflow-hidden'}>
     {src&&!failed?<ProtectedImage src={src} alt={item?.name??''} className={"w-full h-full object-contain"+(reward?" filter drop-shadow-[0_2px_4px_rgba(0,0,0,0.7)]":"")} style={reward?{imageRendering:src.startsWith("/assets/aistudio/")?"auto":"pixelated"}:undefined} onError={()=>setFailed(true)}/>:<Fallback className="size-8 text-slate-500"/>}
+  </div>;
+}
+function ForagingCover({client,path}:{client:BoundCampaignClient;path?:string|null}){
+  const [image,setImage]=useState<{path:string;url:string}|null>(null);
+  useEffect(()=>{let active=true,blob:string|null=null;setImage(null);
+    if(path)void client.media(path).then(url=>{if(!active){client.releaseMedia(url);return;}blob=url;setImage({path,url});}).catch(()=>{});
+    return()=>{active=false;if(blob)client.releaseMedia(blob);};
+  },[client,path]);
+  return <div className="relative h-24 sm:h-28 w-full overflow-hidden rounded-lg border border-slate-800 bg-slate-950 flex items-center justify-center">
+    {image&&image.path===path?<img src={image.url} alt="" className="size-full object-cover" onError={()=>setImage(null)}/>:<div className="flex items-center justify-center size-full bg-gradient-to-br from-emerald-950/60 to-slate-950"><MapPin className="size-9 text-emerald-400/60"/></div>}
   </div>;
 }
 const errorText=(e:unknown)=>e instanceof CampaignSessionError?e.message:'Richiesta non confermata. Verifica lo stato prima di riprovare.';
@@ -242,7 +252,18 @@ export function CraftingPlayer({client,membership,onChanged,requestedKind}:{clie
             </div>
           </>}
         </>:<>
-          <label className="block text-xs">Luogo di raccolta<select aria-label="Luogo di raccolta" className={masterField} value={foragingLocation} disabled={busy} onChange={e=>{clear();setForagingLocation(e.target.value);setActivity('');setUt(1);setTarget('');setModule('');setPokemon('');setHelper('');}}><option value="">Scegli un luogo</option>{(data.foragingLocations??[]).map(l=><option key={l.locationId} value={l.locationId}>{l.name}{l.remaining===0?' · Esaurito':''}</option>)}</select></label>
+          <section className="silph-container space-y-2" aria-label="Luogo di raccolta">
+            <div className="silph-titolo-container"><h6 className="flex items-center gap-2 font-mono text-xs font-bold uppercase text-emerald-300"><MapPin className="size-4"/>Luogo di raccolta</h6></div>
+            <div className="grid gap-2 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
+              {(data.foragingLocations??[]).map(l=>{const chosen=String(l.locationId)===foragingLocation;return <button key={l.locationId} type="button" aria-pressed={chosen} disabled={navigationLocked} className={'flex min-w-0 flex-col gap-2 rounded-xl border p-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-emerald-400 disabled:opacity-50 '+(chosen?'border-emerald-400/80 bg-emerald-950/40 ring-1 ring-emerald-400/30':'border-slate-800 bg-slate-900/90 hover:border-emerald-500/50')} onClick={()=>{if(chosen)return;clear();setForagingLocation(String(l.locationId));setActivity('');setUt(1);setTarget('');setModule('');setPokemon('');setHelper('');}}>
+                <ForagingCover client={client} path={l.imageUrl}/>
+                <div className="flex items-start gap-2"><strong className="min-w-0 flex-1 text-sm break-words text-slate-100">{l.name}</strong>{chosen?<CheckCircle2 className="size-4 shrink-0 text-emerald-300"/>:<ChevronRight className="size-4 shrink-0 text-slate-500"/>}</div>
+                {l.description&&<span className="text-xs text-slate-300 whitespace-pre-wrap break-words line-clamp-3">{l.description}</span>}
+                <span className="text-[10px] font-mono text-slate-400 break-words">{l.activities.map(a=>activityNames[a]??a).join(' · ')}</span>
+                <span className={'font-mono text-xs '+(l.remaining===0?'text-amber-300':'text-emerald-300')}>{l.remaining===null?'Capacità illimitata':l.remaining===0?'Esaurito':l.remaining+' UT disponibili'}</span>
+              </button>;})}
+            </div>
+          </section>
           <p className="text-xs text-slate-400">Luoghi autorizzati dal Master per le attività secondarie. La posizione sulla mappa non cambia.</p>
           {!resources?<p>{data.foragingLocations?.length?'Seleziona il luogo in cui fare Foraging.':'Nessun luogo abilitato dal Master.'}</p>:<>
             <p className="text-sm">Capacità locale: {resources.remaining===null?'illimitata':resources.remaining+' UT'}</p>

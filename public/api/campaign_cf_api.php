@@ -7,6 +7,7 @@ require_once __DIR__.'/campaign_cf_config.php';
 require_once __DIR__.'/progression.php';
 require_once __DIR__.'/campaign_device.php';
 require_once __DIR__.'/campaign_activity_support.php';
+require_once __DIR__.'/campaign_camera.php';
 function pokelar_cf_api_match(string $method,string $route):?string{
     if($method==='GET'&&($route==='/activities/cf/reviews'||$route==='/activities/cf/collaboration'||$route==='/activities/cf'||preg_match('~^/activities/cf/receipt/[A-Za-z0-9_-]{16,80}$~D',$route)))return 'read';
     if($method==='POST'&&in_array($route,['/activities/cf/preview','/activities/cf/resolve','/activities/cf/invite','/activities/cf/decide-invite','/activities/cf/cancel-invite','/activities/cf/execute-invite','/activities/cf/request-review'],true))return 'trainer_write';
@@ -267,6 +268,9 @@ function pokelar_cf_player_catalog(PDO $pdo,array $ctx):array{
     if($out['suspended'])return $out;
     $data=pokelar_cf_seed_catalog();
     foreach($data['CATALOGO_RIFERIMENTI.json']['items'] as $item)$out['items'][]=['slug'=>$item['slug'],'name'=>$item['name']];
+    // The card may reuse only a photograph already accessible through CAMERA.
+    // Do not turn remote activity authorization into location/media discovery.
+    $camera=!empty($scene['current'])?pokelar_camera_source($pdo,$ctx):null;
     // Master enabling a resource explicitly authorizes this limited activity
     // projection, not discovery, movement, maps, or access to the actual room.
     $q=$pdo->prepare("SELECT r.location_id,r.revision,r.remaining_ut,r.activities_json,l.name,l.public_name
@@ -284,6 +288,8 @@ function pokelar_cf_player_catalog(PDO $pdo,array $ctx):array{
             $materials[$activity]=array_map(static fn($m)=>['slug'=>$m['slug'],'name'=>$refs[$m['slug']]['name']],$rows);
         }
         $entry=['locationId'=>(int)$r['location_id'],'name'=>$r['public_name']?:$r['name'],'revision'=>(string)$r['revision'],'remaining'=>$r['remaining_ut']===null?null:(int)$r['remaining_ut'],'activities'=>$activities,'materials'=>$materials];
+        if($entry['locationId']===($scene['location']['id']??null)&&!empty($scene['location']['description']))$entry['description']=$scene['location']['description'];
+        if($camera&&$camera['locationId']===$entry['locationId'])$entry['imageUrl']='/api/media/camera/'.$camera['asset']['id'];
         $out['foragingLocations'][]=$entry;
         if($entry['locationId']===($out['current']['locationId']??null))$out['resources']=$entry;
     }

@@ -26,11 +26,11 @@ function pokelar_as_training_catalog(PDO $pdo,array $ctx):array{
     $out=['ok'=>true,'ready'=>true,'day'=>$day,'writable'=>$root['status']==='active','entries'=>[],'pokemon'=>[],
         'budget'=>$master?null:pokelar_as_read_day($pdo,$ctx)];
     if(!$master&&$day!==null){
-        $q=$pdo->prepare('SELECT id,name FROM trainer_pokemon WHERE campaign_id=? AND trainer_id=? AND is_reserve=0 AND hp_current>0 ORDER BY id');$q->execute([$scope,$tid]);
+        $q=$pdo->prepare('SELECT id,name,species_name,dex_number,types,rank_label FROM trainer_pokemon WHERE campaign_id=? AND trainer_id=? AND is_reserve=0 AND hp_current>0 ORDER BY id');$q->execute([$scope,$tid]);
         foreach($q->fetchAll(PDO::FETCH_ASSOC) as $p){
             try{pokelar_as_training_subject($pdo,$scope,$tid,(int)$p['id']);pokelar_as_training_unused($pdo,$scope,(int)$p['id'],$day);}
             catch(DomainException){continue;}
-            $out['pokemon'][]=['id'=>(int)$p['id'],'name'=>$p['name']];
+            $out['pokemon'][]=['id'=>(int)$p['id'],'name'=>$p['name'],'species'=>$p['species_name'],'dexNumber'=>$p['dex_number'],'types'=>$p['types'],'rank'=>$p['rank_label']];
         }
     }
     $sql="SELECT e.*,b.trainer_id,b.actor_user_id,b.context_revision,b.description,p.name AS pokemon_name,p.will_current AS pokemon_will,t.will_current AS trainer_will,t.name AS trainer_name,o.status AS operation_status

@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
                 return route.fulfill(json={'ok':True,'progression':data})
             return route.fulfill(status=404,json={'ok':False})
         page.route('**/*',fixture);page.goto('https://pokelar.test/?player')
-        page.get_by_label('Pokémon da allenare').select_option('11')
+        page.get_by_role('button',name='Scheda allenamento Fixture',exact=True).click()
         page.get_by_label('Attività desiderata').fill('Agilità')
         page.get_by_role('button',name='Richiedi allenamento',exact=True).click()
         expect(page.get_by_text('Richiesta inviata',exact=False)).to_be_visible()
@@ -49,7 +49,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         expect(page.get_by_role('button',name='Tira la prova',exact=True)).to_be_visible()
         assert writes[1]['pokemonTest']==['dex','alert'] and writes[1]['trainerTest']==['ins','alert']
         page.goto('https://pokelar.test/?player')
-        page.get_by_label('Pokémon da allenare').select_option('11')
+        page.get_by_role('button',name='Scheda allenamento Fixture',exact=True).click()
         expect(page.get_by_label('Attributo di allenamento')).to_be_disabled()
         expect(page.get_by_role('button',name='Avvia sessione',exact=True)).to_have_count(0)
         page.screenshot(path=f'/tmp/pokemon-training-player-{width}.png')

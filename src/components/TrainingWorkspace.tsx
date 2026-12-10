@@ -1,3 +1,4 @@
+import {TrainingPokemonCard,type TrainingPokemonSummary} from './TrainingPokemonCard';
 import {DeviceHeaderButton} from './DeviceHeader';
 import {PokemonTrainingWorkspace} from './PokemonTrainingWorkspace';
 import {useEffect,useRef,useState} from 'react';
@@ -9,7 +10,7 @@ type Choices={attributes:Record<string,number>;skills:string[]};
 type Approval={activity:string;difficulty:number;pokemonTest:Test;trainerTest:Test};
 type Session={id:string;revision:number;status:string;suspended:boolean;result:{phase:string;attempt:number;pool:number;difficulty:number;earned:number;test:Test;forcedClosure?:string;rolls:{phase:string;attempt:number;successes:number;dice:number[]|null}[]}};
 type Entry={will?:{pokemon:number;trainer:number};id:string;pokemonName:string;trainerName:string;day:number;status:string;revision:string;description:string;approval:Approval|null;session:Session|null;choices?:{pokemon:Choices;trainer:Choices}|null};
-type Catalogue={requests?:{pokemonId:number;name:string;activity:string}[];ready:boolean;day:number|null;writable:boolean;entries:Entry[];pokemon:{id:number;name:string}[];budget:{available:boolean;window:{revision:string}|null;budget:{remainingUT:number;revision:string}|null}|null};
+type Catalogue={requests?:{pokemonId:number;name:string;activity:string}[];ready:boolean;day:number|null;writable:boolean;entries:Entry[];pokemon:(TrainingPokemonSummary&{id:number})[];budget:{available:boolean;window:{revision:string}|null;budget:{remainingUT:number;revision:string}|null}|null};
 const attrs:Record<string,string>={str:'Forza',dex:'Destrezza',vit:'Vitalità',ins:'Intuito',spe:'Velocità',tough:'Grinta',cool:'Carisma',beauty:'Bellezza',cute:'Grazia',clever:'Astuzia'};
 const statuses:Record<string,string>={requested:'In attesa',approved:'Approvato',declined:'Rifiutato',started:'Avviato',succeeded:'Completato',failed:'Fallito'};
 const initial=(c:Choices):Test=>({attribute:Object.keys(c.attributes)[0]??'',skill:c.skills[0]??'',modifier:0});
@@ -70,7 +71,9 @@ export function TrainingWorkspace({client,membership,onChanged}:{client:BoundCam
  {error&&<p role="alert" className="text-sm text-amber-300">{error}</p>}
  {data?.ready&&<>
  {!master&&<div className="space-y-2"><p className="text-sm">Richiesta gratuita · 2 UT per Pokémon all'avvio.</p>
- {data.pokemon.map(p=><label key={p.id} className="flex gap-2 text-sm"><input type="checkbox" checked={selected.includes(p.id)} disabled={!open} onChange={e=>setSelected(old=>e.target.checked?[...old,p.id]:old.filter(id=>id!==p.id))}/>{p.name}</label>)}
+ <div className="flex items-center justify-between gap-2 font-mono text-xs"><span className="uppercase text-amber-300">Seleziona Pokémon</span><span className="text-cyan-200">{selected.length} selezionati · {selected.length*2} UT</span></div>
+ <div role="group" aria-label="Pokémon da allenare" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">{data.pokemon.map(p=><TrainingPokemonCard key={p.id} pokemon={p} checked={selected.includes(p.id)} disabled={!open} onChange={checked=>setSelected(old=>checked?[...old,p.id]:old.filter(id=>id!==p.id))}/>)}</div>
+ {!data.pokemon.length&&<p className="text-xs text-slate-400">Nessun Pokémon disponibile per l'allenamento.</p>}
  <label className="block text-xs">Descrizione dell'allenamento<textarea className={masterField} maxLength={1000} value={description} disabled={!open} onChange={e=>setDescription(e.target.value)}/></label>
  <button className={silphAction} disabled={!open||!description.trim()||!selected.length||2*selected.length>(budget?.remainingUT??0)||selected.some(id=>!data.pokemon.some(p=>p.id===id))} onClick={()=>void run('request',{requestKey:key(),command:{...context(),pokemonIds:selected,description}})}>Richiedi allenamento</button></div>}
  {data.entries.length===0&&<p className="text-sm">Nessuna richiesta o sessione.</p>}
