@@ -12,8 +12,8 @@ require_once __DIR__.'/entity_operations.php';
 require_once __DIR__.'/campaign_battle.php';
 require_once __DIR__.'/campaign_admin.php';
 require_once __DIR__.'/campaign_locations.php';
-require_once __DIR__.'/locations/archive_http.php';
-require_once __DIR__.'/locations/live_http.php';
+require_once __DIR__.'/locations_engine/archive_http.php';
+require_once __DIR__.'/locations_engine/live_http.php';
 require_once __DIR__.'/campaign_master.php';
 // Cross-campaign model copying removed from the current product scope.
 

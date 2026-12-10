@@ -479,7 +479,7 @@ function pokelar_cam_battle_service(PDO $pdo,array $ctx,array $actor,string $met
             isset($body['pokeballItemId'])?pokelar_battle_int($body['pokeballItemId'],1,PHP_INT_MAX):null,$scope);
         if(pokelar_table_exists($pdo,'location_runtime')){
             $q=$pdo->prepare('SELECT revision FROM location_runtime WHERE campaign_id=? FOR UPDATE');$q->execute([$scope]);
-            if($q->fetchColumn()!==false){require_once __DIR__.'/locations/Runtime.php';(new \Pokelar\Locations\Runtime($pdo,$ctx))->captured($pid,$tid);}
+            if($q->fetchColumn()!==false){require_once __DIR__.'/locations_engine/Runtime.php';(new \Pokelar\Locations\Runtime($pdo,$ctx))->captured($pid,$tid);}
         }
         pokelar_log_operation($pdo,$actor,'battle_capture','trainer_pokemon',(string)$pid,['trainerId'=>$tid],true,$scope);
         return [200,['ok'=>true]];
@@ -561,7 +561,7 @@ function pokelar_cam_battle_service(PDO $pdo,array $ctx,array $actor,string $met
         if((!empty($entry['details']['locationExits'])||!empty($entry['details']['locationEntries']))&&pokelar_table_exists($pdo,'location_runtime')){
             $q=$pdo->prepare('SELECT revision FROM location_runtime WHERE campaign_id=? FOR UPDATE');$q->execute([$scope]);
             if($q->fetchColumn()!==false){
-                require_once __DIR__.'/locations/Runtime.php';
+                require_once __DIR__.'/locations_engine/Runtime.php';
                 $runtime=new \Pokelar\Locations\Runtime($pdo,$ctx);
                 $runtime->applyResolvedBattleExits($state,$entry);
                 $runtime->applyResolvedBattleEntries($state,$entry);
