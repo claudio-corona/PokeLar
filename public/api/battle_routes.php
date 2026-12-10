@@ -1767,10 +1767,10 @@ function pokelar_battle_execute_command(PDO $pdo,array &$row,array &$state,array
     return ['status'=>$status,'round'=>$round,'entry'=>$entry];
 }
 
-function pokelar_handle_battle(PDO $pdo, array $cfg, string $method, string $route): void
+function pokelar_handle_battle(PDO $pdo, array $cfg, string $method, string $route, ?array $verifiedActor = null, string $campaignId = 'master'): void
 {
     if (!preg_match('#^/battle(?:/(me|capture|\d+))?$#D', $route, $match)) return;
-    $actor = pokelar_require_auth($pdo, $cfg);
+    $actor = $verifiedActor ?? pokelar_require_auth($pdo, $cfg);
     $master = $actor['role'] === 'master';
     $trainer = (int) ($actor['trainer_id'] ?? 0);
     $target = $match[1] ?? '';
@@ -1819,7 +1819,7 @@ function pokelar_handle_battle(PDO $pdo, array $cfg, string $method, string $rou
             $name = pokelar_battle_text($body['name'] ?? '',120);
             if (!$name) throw new DomainException('Indica il nome del combattimento.');
             $state = pokelar_battle_initial_state();
-            $pdo->prepare('INSERT INTO battle_encounters (name,state_json) VALUES (?,?)')->execute([$name,json_encode($state)]);
+            $pdo->prepare('INSERT INTO battle_encounters (name,state_json,campaign_id) VALUES (?,?,?)')->execute([$name,json_encode($state),$campaignId]);
             $id = (int) $pdo->lastInsertId();
             $pdo->commit();
             pokelar_json(201, ['id'=>$id]);

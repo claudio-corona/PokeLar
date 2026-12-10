@@ -64,11 +64,6 @@ export function BattlePlayer({ battle, installed, onModule, suspended, campaignC
   const mode=battle.state.moduleRules[module]??'approval';
   const execute=async(action:string,body:Record<string,unknown>)=>{
     if(running.current||!operational)return false;
-    if(campaignClient&&action!=='select_ability'&&action!=='spend_will'&&
-      (action!=='submit'||!['move','evade','clash','specialClash','noDefense','deploy','withdraw','switch','flee'].includes(String(body.kind)))){
-      setError('Comando non disponibile in questa lotta CAM.');
-      return false;
-    }
     const administrative=action==='select_ability'||action==='submit'&&body.kind==='deploy';
     if(!administrative&&(locked||body.key!==undefined&&body.key!==selected?.key))return false;
     if(panel==='incoming'&&!administrative&&action==='submit'&&

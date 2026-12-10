@@ -352,11 +352,21 @@ function pokelar_cam_dispatch(PDO $pdo,array $cfg,string $method,string $route):
         pokelar_json($status,$r);
     }
     if($cap=pokelar_cam_battle_match($method,$route)){
-        $body=$method==='POST'?pokelar_read_json_body():[];
-        try{[$status,$r]=pokelar_cam_http_read($pdo,$claims,$cap,fn($ctx)=>pokelar_cam_battle_service($pdo,$ctx,
-            ['id'=>$ctx['userId'],'email'=>$claims['email'],'role'=>$ctx['role'],'trainer_id'=>$ctx['trainerId']],$method,$route,$body));}
-        catch(DomainException $e){pokelar_json(in_array($e->getCode(),[400,403,404,409],true)?$e->getCode():409,['error'=>$e->getMessage()]);}
-        pokelar_json($status,$r+['ok'=>$status<400]);
+        // Campaign context authenticates the current actor. Combat uses the
+        // complete existing engine and universal catalog, shared across campaigns.
+        $ctx=pokelar_cam_http_read($pdo,$claims,$cap,fn($ctx)=>$ctx);
+        $actor=['id'=>$ctx['userId'],'email'=>$claims['email'],'role'=>$ctx['role'],'trainer_id'=>$ctx['trainerId']];
+        if(preg_match('~^/battle/([1-9][0-9]*)/dex$~D',$route,$match)){
+            $body=pokelar_read_json_body();
+            $pdo->beginTransaction();
+            try{
+                $result=pokelar_battle_dex_service($pdo,$actor,(int)$match[1],$body);
+                $pdo->commit();
+            }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+            pokelar_json(200,$result);
+        }
+        pokelar_handle_battle($pdo,$cfg,$method,$route,$actor,$ctx['campaignId']);
+        pokelar_json(404,['error'=>'Combattimento non disponibile.']);
     }
     if(($master=pokelar_synergy_match($route))!==null){
         $body=in_array($method,['POST','PUT'],true)?pokelar_read_json_body():[];

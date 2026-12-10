@@ -132,6 +132,7 @@ export function BattleControl({ trainers, campaignClient, readOnly=false }: {
     finally { running.current = false; setBusy(false); }
   };
   const lifecycleOnly = battle?.state.unavailableDomains?.includes('combat') ?? false;
+  const fullCombat = !battle?.state.unavailableDomains;
   const scopedOrdinary = battle?.state.unavailableDomains?.includes('advancedCombat') ?? false;
   const syncMessage = syncPending ? 'Azione registrata. Attendo l’aggiornamento del combattimento.'
     : syncError && `Aggiornamento del combattimento in attesa. ${syncError}`;
@@ -156,7 +157,7 @@ export function BattleControl({ trainers, campaignClient, readOnly=false }: {
         {battle.status === 'active' && <>
           <button type="button" className={tacticalButton} disabled={busy || Object.values(battle.state.pending).length > 0 || !battle.state.activeKey}
             onClick={async () => { if (await execute('advance_turn')) setSelected(''); }}><Flag size={14} /> Turno successivo</button>
-          {!campaignClient&&<><button type="button" className={tacticalButton} onClick={() => setOverlay('round')}>Fine round</button>
+          {fullCombat&&<><button type="button" className={tacticalButton} onClick={() => setOverlay('round')}>Fine round</button>
           <button type="button" className={tacticalButton} disabled={!availablePokemon.length} onClick={() => {
             setSelected(combatant?.active && combatant.pokemon ? combatant.key : availablePokemon[0].key); setOverlay('priority');
           }}><Zap size={14} /> Mosse prioritarie</button>
@@ -180,7 +181,7 @@ export function BattleControl({ trainers, campaignClient, readOnly=false }: {
             <BattleField battle={battle} />
             {battle.status==='active' && combatant?.key===battle.state.activeKey && Object.entries(battle.state.fieldItemOptions ?? {}).filter(([,item])=>item.team===combatant?.team).map(([id,item])=>
               <button key={id} type="button" className={tacticalButton} disabled={busy} onClick={()=>void execute('recover_field_item',{key:combatant?.key,fieldItemId:id})}>Recupera {item.name} · 1 azione</button>)}
-            {!readOnly && battle.status !== 'ended' && <>{!campaignClient&&<FieldControls battle={battle} run={execute} busy={busy} />}<BattleSettings battle={battle} run={execute} busy={busy} campaignClient={campaignClient} /></>}
+            {!readOnly && battle.status !== 'ended' && <>{fullCombat&&<FieldControls battle={battle} run={execute} busy={busy} />}<BattleSettings battle={battle} run={execute} busy={busy} campaignClient={campaignClient} /></>}
           </>}
           {side === 'Registro' && <BattleLog battle={battle} />}
         </aside>
@@ -201,27 +202,27 @@ export function BattleControl({ trainers, campaignClient, readOnly=false }: {
           <BattleBoard battle={battle} master selected={combatant?.key} onSelect={(entry) => setSelected(entry.key)} busy={busy}
             onReorder={!readOnly&&battle.status !== 'ended' ? (keys) => void execute('reorder',{keys}) : undefined}
             quickControls={(entry) => readOnly||battle.status === 'ended' ? null : <>
-              <QuickControls combatant={entry} run={execute} busy={busy} initiativeOnly={Boolean(campaignClient)} />
+              <QuickControls combatant={entry} run={execute} busy={busy} initiativeOnly={!fullCombat} />
               <div className="flex flex-wrap gap-1">
-                {(!campaignClient||scopedOrdinary&&battle.status==='active'&&entry.isPokemon)&&['active','draft'].includes(battle.status) && entry.active && <button type="button" className={tacticalButton} onClick={() => {
+                {(fullCombat||scopedOrdinary&&battle.status==='active'&&entry.isPokemon)&&['active','draft'].includes(battle.status) && entry.active && <button type="button" className={tacticalButton} onClick={() => {
                   setSelected(entry.key); setActionKind(undefined); setOverlay('action');
                 }}>{battle.status==='draft' ? 'Manovre' : entry.pokemon ? 'Mosse e azioni' : 'Azioni allenatore'}</button>}
-                {!campaignClient&&battle.status === 'active' && entry.active && !entry.pokemon && <button type="button" className={tacticalButton} onClick={() => {
+                {fullCombat&&battle.status === 'active' && entry.active && !entry.pokemon && <button type="button" className={tacticalButton} onClick={() => {
                   setSelected(entry.key); setActionKind('skill'); setOverlay('action');
                 }}>Skill</button>}
-                {!campaignClient&&<MegaBattleCommand entry={entry} busy={busy} master run={() => {
+                {fullCombat&&<MegaBattleCommand entry={entry} busy={busy} master run={() => {
                   if (globalThis.confirm('Confermi il legame e la valutazione del controllo della forma Mega?')) {
                     void execute('activate_mega',{key:entry.key,bondConfirmed:true});
                   }
                 }} />}
-                {!campaignClient&&<button type="button" className={tacticalButton} onClick={() => { setSelected(entry.key); setOverlay('manage'); }}>Controlli</button>}
+                {fullCombat&&<button type="button" className={tacticalButton} onClick={() => { setSelected(entry.key); setOverlay('manage'); }}>Controlli</button>}
               </div>
             </>} />
           {battle.status==='ended' && <section className={tacticalPanel}><h4 className={tacticTitle}>Riepilogo</h4>
             <p>{battle.state.outcome || 'Esito non specificato'} · Round {battle.state.round}</p>
             <p>{battle.events.filter((event) => event.decision==='confirm').length} azioni risolte · {battle.state.participants.filter((entry) => entry.pokemon?.hpCurrent===0).length} KO</p>
             {battle.state.notes && <p>{battle.state.notes}</p>}
-            {!campaignClient&&battle.state.participants.filter((entry) => entry.pokemonId).map((entry) => <Award key={entry.key} combatant={entry} points={battle.state.awards?.[entry.key]} run={execute} busy={busy} />)}
+            {fullCombat&&battle.state.participants.filter((entry) => entry.pokemonId).map((entry) => <Award key={entry.key} combatant={entry} points={battle.state.awards?.[entry.key]} run={execute} busy={busy} />)}
           </section>}
         </div>
       </div>
@@ -242,7 +243,7 @@ export function BattleControl({ trainers, campaignClient, readOnly=false }: {
         {overlay === 'table' && <ResolveForm battle={battle} run={execute} busy={busy} />}
         {overlay === 'resolve' && (() => {
           const pending = Object.values(battle.state.pending).find((entry) => entry.id === pendingId);
-          return pending ? campaignClient
+          return pending ? !fullCombat
             ? <CampaignResolution key={pending.id} action={pending} battle={battle} run={execute} busy={busy}/>
             : <AttackResolution key={pending.id} action={pending} battle={battle} run={execute} busy={busy} />
             : <p role="status" className="text-sm text-emerald-300">Azione registrata.</p>;
