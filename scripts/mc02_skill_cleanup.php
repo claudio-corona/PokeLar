@@ -67,13 +67,22 @@ function pokelar_mc02_apply(PDO $pdo,string $scope,string $expectedDigest):array
 }
 
 if (realpath($_SERVER['SCRIPT_FILENAME']??'')!==__FILE__) return;
-$options=getopt('', ['campaign:','apply','digest:','backup-verified']);
+$options=getopt('', ['campaign:','apply','digest:','backup-verified','config:']);
 try {
     $scope=$options['campaign']??null;
     $dsn=getenv('POKELAR_MC02_DSN');
+    $user=getenv('POKELAR_MC02_USER')?:'';$password=getenv('POKELAR_MC02_PASSWORD')?:'';
+    if(isset($options['config'])){
+        $path=$options['config'];
+        if(!is_string($path)||!is_file($path)||!is_readable($path))throw new DomainException('Configurazione non leggibile.');
+        $cfg=require $path;
+        if(!is_array($cfg)||empty($cfg['DB_NAME'])||empty($cfg['DB_USER']))throw new DomainException('Configurazione database incompleta.');
+        $dsn=sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4',$cfg['DB_HOST']??'127.0.0.1',(int)($cfg['DB_PORT']??3306),$cfg['DB_NAME']);
+        $user=$cfg['DB_USER'];$password=$cfg['DB_PASS']??'';
+    }
     if (!is_string($scope)||$scope===''||!is_string($dsn)||!str_starts_with($dsn,'mysql:'))
-        throw new DomainException('Indica --campaign e il DSN MariaDB privato tramite POKELAR_MC02_DSN.');
-    $pdo=new PDO($dsn,getenv('POKELAR_MC02_USER')?:'',getenv('POKELAR_MC02_PASSWORD')?:'',
+        throw new DomainException('Indica --campaign e --config oppure POKELAR_MC02_DSN.');
+    $pdo=new PDO($dsn,$user,$password,
         [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
     if (isset($options['apply'])) {
         if (!isset($options['backup-verified'])||!is_string($options['digest']??null))

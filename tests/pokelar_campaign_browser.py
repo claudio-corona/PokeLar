@@ -178,10 +178,24 @@ def run(tmp,stack):
                 expect(page.get_by_text('Servizi della campagna',exact=True)).to_have_count(0)
                 if width==1280:expect(page.get_by_role('button',name='Ingrandisci Schermo (Solo Schermo Touch)')).to_be_visible()
                 if role=='player':
-                    expect(page.get_by_role('button',name=re.compile(r'^STATUS.*Allenatore A'))).to_be_visible(timeout=15000)
+                    expect(page.get_by_role('button',name=re.compile(r'STATUS ALLENATORE.*Allenatore A'))).to_be_visible(timeout=15000)
                     expect(page.get_by_text('Allenatore B',exact=False)).to_have_count(0)
                 page.screenshot(path=str(OUT/f'pokelar-{role}-{width}.png'),full_page=True)
                 if role=='player':
+                    status=page.get_by_role('button',name=re.compile(r'STATUS ALLENATORE.*Allenatore A'))
+                    status.click()
+                    page.get_by_title('Configura ritratto allenatore').click()
+                    with page.expect_response(lambda r:r.url.endswith('/api/player/avatar-upload') and r.request.method=='POST') as response:
+                        page.get_by_label('Carica immagine').set_input_files({'name':'ritratto.png','mimeType':'image/png','buffer':png})
+                    assert response.value.ok,response.value.text()
+                    asset=response.value.json()['asset']
+                    expect(page.get_by_role('img',name='Allenatore A',exact=True)).to_have_attribute('src',re.compile(r'^blob:'),timeout=15000)
+                    page.wait_for_function("() => Array.from(document.images).some(i=>i.alt==='Allenatore A'&&i.complete&&i.naturalWidth>0)")
+                    assert sql("SELECT image_url FROM trainers WHERE id=1")==asset['url']
+                    page.screenshot(path=str(OUT/f'status-avatar-{width}.png'),full_page=True)
+                    page.get_by_role('button',name=re.compile('Indietro',re.I)).first.click()
+                    expect(status).to_be_visible()
+                    expect(status.get_by_role('img',name='Trainer')).to_have_attribute('src',re.compile(r'^blob:'),timeout=15000)
                     bag.click()
                     expect(page.get_by_text('Strumento fixture',exact=False).first).to_be_visible(timeout=15000)
                     page.screenshot(path=str(OUT/f'borsa-{width}.png'),full_page=True)
