@@ -93,6 +93,25 @@ bash scripts/upgrade_db_3_0.sh --apply-to-copy /percorso/privato/copia.php NOME_
 
 Lo script applica le migrazioni additive, CAM, Luoghi, Entità, Distribuzione e Attività. Verifica prima e dopo i contenuti originali di enciclopedie, PG, PNG, Pokémon, inventario e Archive, oltre ai riferimenti CAM. La prova conserva percorsi e file associati. Usa la copia dei media per verificare i download. Il manifesto protegge dalla classificazione di righe cambiate e lo script rifiuta una copia già convertita. Dopo un errore durante il DDL riparti dal backup originale.
 
+### Diagnostica su staging Cloudways (anche dopo un errore)
+
+Usa un account limitato allo staging e una configurazione privata con
+`CAM_STAGING_DATABASE` e `CAM_PRODUCTION_DATABASE` distinti. La diagnostica
+non esegue DDL, backfill, aggiornamenti né scrive il manifesto:
+
+```bash
+bash scripts/upgrade_db_3_0.sh --diagnose-staging /percorso/privato/copia.php NOME_STAGING
+```
+
+Il report contiene solo conteggi aggregati dei riferimenti legacy incompatibili,
+delle tabelle CAM presenti, delle righe assegnate e del marker di backfill.
+Non include dati personali o credenziali. Il preflight di applicazione verifica
+gli stessi riferimenti prima del DDL. Gli errori riportano tipo, file e riga;
+per PDO riportano SQLSTATE e codice MariaDB, senza il messaggio SQL grezzo.
+Non correggere automaticamente account o riferimenti: riconciliali con il
+Master sulla copia. Se lo schema è già modificato, conserva la copia fallita
+per analisi e riparti da un backup integro prima di ripetere l'applicazione.
+
 La build pubblica usa ancora la modalità legacy. La migrazione CAM richiede la conversione coordinata delle schermate e degli accessi prima del passaggio a Cloudways.
 
 ## Pubblicazione

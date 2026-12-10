@@ -92,12 +92,62 @@ function verifyStagingPrivileges(PDO $pdo, string $database): void
     }
 }
 
+/**
+ * Read-only legacy integrity checks. Report aggregate counts only, never IDs,
+ * emails, manifest contents, credentials or application data.
+ */
+function camLegacyBlockers(PDO $pdo): array
+{
+    $queries = [
+        'unknown_user_role_status' => "SELECT COUNT(*) FROM app_users WHERE role IS NULL OR status IS NULL OR role NOT IN ('master','trainer') OR status NOT IN ('active','pending','disabled','revoked')",
+        'unresolved_trainer_reference' => "SELECT COUNT(*) FROM app_users u LEFT JOIN trainers t ON t.id=u.trainer_id WHERE u.role='trainer' AND u.trainer_id IS NOT NULL AND t.id IS NULL",
+        'active_trainer_archived_or_non_pg' => "SELECT COUNT(*) FROM app_users u JOIN trainers t ON t.id=u.trainer_id WHERE u.role='trainer' AND u.status='active' AND (BINARY t.trainer_type<>'PG' OR t.trainer_type IS NULL OR t.is_archived<>0 OR t.is_archived IS NULL)",
+        'held_inventory' => 'SELECT COUNT(*) FROM trainer_pokemon p LEFT JOIN trainer_inventory i ON i.id=p.held_inventory_id WHERE p.held_inventory_id IS NOT NULL AND (i.id IS NULL OR NOT(i.trainer_id <=> p.trainer_id))',
+        'loot_item' => 'SELECT COUNT(*) FROM location_loot l LEFT JOIN items i ON i.id=l.item_id WHERE l.item_id IS NOT NULL AND i.id IS NULL',
+    ];
+    $result = [];
+    foreach ($queries as $key => $query) {
+        $result[$key] = (int)$pdo->query($query)->fetchColumn();
+    }
+    return $result;
+}
+
+function camStagingDiagnostics(PDO $pdo): array
+{
+    $report = [
+        'legacy_blockers' => camLegacyBlockers($pdo),
+        'cam_schema_present' => [],
+        'cam_backfill_completed' => false,
+        'cam_memberships' => null,
+        'cam_module_settings' => null,
+        'scoped_rows' => [],
+    ];
+    foreach (['campaign_platform_state','campaign_memberships','campaign_module_settings'] as $table) {
+        $report['cam_schema_present'][$table] = pokelar_cam_schema_table($pdo, $table) !== null;
+    }
+    if ($report['cam_schema_present']['campaign_platform_state']) {
+        $report['cam_backfill_completed'] = (bool)$pdo->query('SELECT legacy_backfilled_at FROM campaign_platform_state WHERE id=1')->fetchColumn();
+    }
+    foreach (['campaign_memberships','campaign_module_settings'] as $table) {
+        if ($report['cam_schema_present'][$table]) {
+            $report[str_replace('campaign_', 'cam_', $table)] = (int)$pdo->query('SELECT COUNT(*) FROM '.pokelar_cam_ident($table))->fetchColumn();
+        }
+    }
+    foreach (array_merge(pokelar_cam_direct_tables(), pokelar_cam_mixed_tables()) as $table) {
+        if (!pokelar_cam_schema_table($pdo,$table) || !pokelar_cam_schema_col($pdo,$table,'campaign_id')) {
+            continue;
+        }
+        $report['scoped_rows'][$table] = (int)$pdo->query('SELECT COUNT(*) FROM '.pokelar_cam_ident($table).' WHERE campaign_id IS NOT NULL')->fetchColumn();
+    }
+    return $report;
+}
+
 $stage = 'connessione';
 try {
     [, $mode, $configPath, $name] = $argv;
-    $staging = in_array($mode, ['--staging-manifest', '--apply-to-staging'], true);
+    $staging = in_array($mode, ['--staging-manifest', '--apply-to-staging', '--diagnose-staging'], true);
     $apply = in_array($mode, ['--apply-to-copy', '--apply-to-staging'], true);
-    if (!in_array($mode, ['--manifest-template', '--apply-to-copy', '--staging-manifest', '--apply-to-staging'], true)
+    if (!in_array($mode, ['--manifest-template', '--apply-to-copy', '--staging-manifest', '--apply-to-staging', '--diagnose-staging'], true)
         || !preg_match('/\A[a-zA-Z0-9_]+\z/', $name) || !is_readable($configPath)) {
         throw new LogicException('Argomenti o configurazione non validi.');
     }
@@ -148,6 +198,12 @@ try {
         verifyStagingPrivileges($pdo, $name);
     } elseif ((int)$pdo->query('SELECT @@skip_networking')->fetchColumn() !== 1) {
         throw new LogicException('È richiesta una copia MariaDB isolata e avviata senza rete.');
+    }
+
+    if ($mode === '--diagnose-staging') {
+        $stage = 'diagnostica staging (sola lettura)';
+        echo json_encode(camStagingDiagnostics($pdo), JSON_THROW_ON_ERROR|JSON_PRETTY_PRINT)."\n";
+        exit(0);
     }
 
     $stage = 'prerequisiti';
@@ -224,6 +280,11 @@ try {
             $normalizedItems++;
         }
     }
+    $stage = 'preflight integrita legacy';
+    $blockers = array_filter(camLegacyBlockers($pdo));
+    if ($blockers) {
+        throw new LogicException('Riferimenti legacy da riconciliare: '.json_encode($blockers, JSON_THROW_ON_ERROR));
+    }
     $stage = 'impronte iniziali';
     $columns = legacyContentColumns($pdo);
     if ($normalizedItems > 0) {
@@ -282,7 +343,45 @@ try {
     echo "Flag strumenti riconciliati esplicitamente: $normalizedItems.\n";
     echo "Migrazione della copia completata. Enciclopedie, PG, PNG, Pokémon, inventario e Archive verificati.\n";
 } catch (Throwable $failure) {
-    $detail = $failure instanceof LogicException ? ' '.$failure->getMessage() : '';
+    // Do not expose SQL statements, values, stack arguments or credentials.
+    $detail = ' ['.get_class($failure).' '.basename($failure->getFile()).':'.$failure->getLine().']';
+    if ($failure instanceof PDOException) {
+        $state = (string)$failure->getCode();
+        if (preg_match('/\\A[A-Z0-9]{5}\\z/', $state)) {
+            $detail .= ' SQLSTATE='.$state;
+        }
+        $driverCode = $failure->errorInfo[1] ?? null;
+        if (is_int($driverCode) || (is_string($driverCode) && ctype_digit($driverCode))) {
+            $detail .= ' MariaDB='.$driverCode;
+        }
+    } elseif ($failure instanceof LogicException || (
+        $failure instanceof RuntimeException &&
+        basename($failure->getFile()) === 'campaign_backfill.php' &&
+        in_array($failure->getMessage(), [
+            'CAM-C requires exactly the legacy campaign root',
+            'Missing CAM platform marker',
+            'Unknown legacy role/status',
+            'Unresolved legacy trainer reference',
+            'Active legacy account assigned to archived or non-PG trainer',
+            'Invalid or stale private classification entry',
+            'Official classification conflicts with legacy custom flag; reconcile explicitly',
+            'Unknown manifest table',
+            'Required CAM root missing',
+            'Unexpected root scope or legacy writer after staging',
+            'Unexpected module settings before legacy staging',
+            'Unexpected membership inventory',
+            'Legacy membership changed after staging',
+            'Malformed private manifest entry',
+            'Unexpected preclassified mixed row',
+            'Unclassified row created after staging',
+            'Invalid stored mixed scope',
+            'Invalid stored item namespace',
+            'Existing classification cannot be reassigned',
+            'Private manifest references missing row',
+        ], true)
+    )) {
+        $detail .= ' '.$failure->getMessage();
+    }
     fwrite(STDERR,"Migrazione interrotta durante $stage.$detail Riparti da una copia integra se sono state applicate modifiche.\n");
     exit(1);
 }

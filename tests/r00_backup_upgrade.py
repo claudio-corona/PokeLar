@@ -185,7 +185,22 @@ def run(tmp,stack):
     assert open_scene.returncode==1 and b'scene aperte' in open_scene.stderr and 'campaign_memberships' not in tables(CAM_CLI)
     sql(CAM_CLI,"UPDATE battle_encounters SET state_json='{\"sceneEnded\":true}' WHERE id=1003")
     stage_config.write_text(stage_config.read_text().replace("];",",'CAM_STAGING_MAINTENANCE_CONFIRMED'=>true];"))
+    # Inspect before any DDL, including real legacy inconsistencies.
+    diag_cmd=[*command,'--diagnose-staging',str(stage_config),CAM_CLI]
+    before_diag=dump(CAM_CLI)
+    diagnostic=json.loads(sp.check_output(diag_cmd,env=env,text=True))
+    assert not any(diagnostic['legacy_blockers'].values()),diagnostic
+    assert not any(diagnostic['cam_schema_present'].values()),diagnostic
+    verify_dump(CAM_CLI,before_diag)
+    sql(CAM_CLI,"INSERT INTO app_users(id,email,role,status,trainer_id) VALUES (1003,'invalid@fixture.test','trainer','active',1002)")
+    diagnostic=json.loads(sp.check_output(diag_cmd,env=env,text=True))
+    assert diagnostic['legacy_blockers']['active_trainer_archived_or_non_pg']==1,diagnostic
+    blocked=sp.run([*command,'--apply-to-staging',str(stage_config),CAM_CLI],env=env,capture_output=True)
+    assert blocked.returncode==1 and b'active_trainer_archived_or_non_pg' in blocked.stderr and 'campaign_memberships' not in tables(CAM_CLI),blocked.stderr
+    sql(CAM_CLI,"DELETE FROM app_users WHERE id=1003")
     sp.run([*command,'--apply-to-staging',str(stage_config),CAM_CLI],env=env,check=True)
+    diagnostic=json.loads(sp.check_output(diag_cmd,env=env,text=True))
+    assert diagnostic['cam_backfill_completed'] and all(diagnostic['cam_schema_present'].values()),diagnostic
     assert invariant(CAM_CLI)==old
     assert sql(CAM_CLI,"SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='moves' AND COLUMN_NAME='effects_json'")=='1'
     assert sql(CAM_CLI,"SELECT scope_kind FROM items WHERE id=1002")=='official'
