@@ -79,3 +79,6 @@ Seguire [36_UI19_ATTIVITA_GIOCATORE_APPROVATA.md](36_UI19_ATTIVITA_GIOCATORE_APP
 
 ## Controllo di chiusura UI-01–19 (QA, non nuova fase)
 Leggere [38_QA_MATRICE_UI01_19.md](38_QA_MATRICE_UI01_19.md) e il registro 22 aggiornato a HEAD; non limitarsi ai dossier storici 01–13. Ogni UI: requisito→file/linee→commit→stato implementazione→raggiungibilità effettiva→test→screenshot comparativo desktop/mobile. Separare preview privata CAM da shell finale, non aggirare gate. Segnalare delta e blocchi di contratto, mantenere tutte le nuove funzioni. G5 non equivale a CI verde; G6 separato. Seguire ordine e ownership della regia; non creare fase aggiuntiva o riscrivere viste già conformi.
+
+## BLOCCO SHELL — rifiuto utente Master e giocatore (10 dicembre 2026)
+Leggere il blocco in [38_QA_MATRICE_UI01_19.md](38_QA_MATRICE_UI01_19.md). CampaignPreview non è una GUI finale accettata. Ripristinare la continuità del vero PokelarChassis e della Console Master originale integrando i servizi scoped attraverso la regia, senza riattivare writer legacy né aggirare ACL/flag. Non basta cambiare CSS o nascondere la directory. Prove reali login→campagna→ruolo→PokéLar/Console Master, desktop/mobile, con SHA e confronto originale, prima della chiusura grafica G5. Nessun merge/deploy implicito.
