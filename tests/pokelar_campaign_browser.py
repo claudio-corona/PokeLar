@@ -137,7 +137,7 @@ def run(tmp,stack):
                 expect(page.get_by_text('Servizi della campagna',exact=True)).to_have_count(0)
                 if width==1280:expect(page.get_by_role('button',name='Ingrandisci Schermo (Solo Schermo Touch)')).to_be_visible()
                 if role=='player':
-                    expect(page.get_by_text('Allenatore A',exact=False).first).to_be_visible()
+                    expect(page.get_by_role('button',name=re.compile(r'^STATUS.*Allenatore A'))).to_be_visible(timeout=15000)
                     expect(page.get_by_text('Allenatore B',exact=False)).to_have_count(0)
                 page.screenshot(path=str(OUT/f'pokelar-{role}-{width}.png'),full_page=True)
                 if role=='player':
