@@ -46,13 +46,13 @@ function materialState(recipe:Recipe,stock:Record<string,number>|undefined):'mat
   if(recipe.ingredients.some(g=>!!g.group||!g.slug)||Object.keys(fixed).some(slug=>!Number.isSafeInteger(stock[slug])))return 'check';
   return 'materials';
 }
-function CraftImage({item,large=false,station=false}:{item?:CraftPresentation['items'][string];large?:boolean;station?:boolean}){
+function CraftImage({item,large=false,station=false,reward=false}:{item?:CraftPresentation['items'][string];large?:boolean;station?:boolean;reward?:boolean}){
   const src=item?resolveMergedItemImageUrl(item.name,item.imageUrl):undefined;
   const [failed,setFailed]=useState(false);
   useEffect(()=>setFailed(false),[src]);
   const Fallback=station?Wrench:Package;
-  return <div className={(large?'size-28 sm:size-36':'size-16 sm:size-20')+' shrink-0 rounded-lg border border-slate-800 bg-slate-900 p-2 flex items-center justify-center overflow-hidden'}>
-    {src&&!failed?<ProtectedImage src={src} alt={item?.name??''} className="w-full h-full object-contain" onError={()=>setFailed(true)}/>:<Fallback className="size-8 text-slate-500"/>}
+  return <div className={(reward?'size-14 sm:size-16 shrink-0 rounded-lg border border-slate-800 bg-slate-950 p-1':' '+(large?'size-28 sm:size-36':'size-16 sm:size-20')+' shrink-0 rounded-lg border border-slate-800 bg-slate-900 p-2')+' flex items-center justify-center overflow-hidden'}>
+    {src&&!failed?<ProtectedImage src={src} alt={item?.name??''} className={"w-full h-full object-contain"+(reward?" filter drop-shadow-[0_2px_4px_rgba(0,0,0,0.7)]":"")} style={reward?{imageRendering:src.startsWith("/assets/aistudio/")?"auto":"pixelated"}:undefined} onError={()=>setFailed(true)}/>:<Fallback className="size-8 text-slate-500"/>}
   </div>;
 }
 const errorText=(e:unknown)=>e instanceof CampaignSessionError?e.message:'Richiesta non confermata. Verifica lo stato prima di riprovare.';
@@ -300,7 +300,22 @@ export function CraftingPlayer({client,membership,onChanged,requestedKind}:{clie
     </div>}
     {receipt&&<div role="status" className="border border-cyan-500/40 rounded-lg p-3 space-y-1"><p className="font-mono text-cyan-200">{receipt.status==='succeeded'?'Attività completata':receipt.result.critical?'Fallimento critico':'Attività fallita'} · {receipt.costUT} UT</p>
       {receipt.result.roll.successes!==null&&<p className="text-sm">Successi: {receipt.result.roll.successes}{receipt.result.roll.dice?' · Dadi '+receipt.result.roll.dice.join(', '):''}</p>}
-      <p className="text-sm">Ottenuto: {Object.entries(receipt.result.outputs).map(([s,q])=>q+' × '+name(s)).join(', ')||'Nessun oggetto'}</p>
+      <div className="space-y-2 border-t border-slate-800 pt-3 mt-2">
+        <div className="flex items-center justify-between gap-2">
+          <h6 className="flex items-center gap-1.5 font-mono text-xs font-bold uppercase text-emerald-300"><Package className="size-4 shrink-0" aria-hidden="true"/>Oggetti ottenuti</h6>
+          <span className="text-xs font-mono text-slate-400">{Object.values(receipt.result.outputs).reduce((total,quantity)=>total+quantity,0)} unità</span>
+        </div>
+        {Object.keys(receipt.result.outputs).length>0?<ul className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 list-none m-0 p-0">
+          {Object.entries(receipt.result.outputs).map(([slug,quantity])=>{
+            const item=presentation?.items?.[slug]??{name:name(slug),description:'',imageUrl:null};
+            return <li key={slug} className="relative flex min-w-0 flex-col items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/90 px-2 pb-2.5 pt-7 text-center">
+              <span className="absolute right-2 top-2 rounded border border-emerald-500/40 bg-emerald-950 px-1.5 font-mono text-xs font-bold text-emerald-300" aria-label={quantity+' unità ottenute'}>+{quantity}</span>
+              <CraftImage item={item} reward/>
+              <span className="w-full break-words text-xs font-bold text-slate-100">{item.name}</span>
+            </li>;
+          })}
+        </ul>:<p className="text-sm text-slate-400">Nessun oggetto ottenuto.</p>}
+      </div>
       {!!receipt.result.consumed&&<p className="text-xs">Consumati: {Object.entries(receipt.result.consumed).map(([s,q])=>q+' × '+name(s)).join(', ')||'Nessun ingrediente'}</p>}
       {kind==='crafting'&&receipt.kind==='crafting'&&<button className="silph-tasto-menu" disabled={busy} onClick={()=>resetRecipe()}>Torna al ricettario</button>}
     </div>}
