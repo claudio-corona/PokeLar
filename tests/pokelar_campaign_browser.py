@@ -387,7 +387,7 @@ def run(tmp,stack):
                     nav=dialog.get_by_role('navigation',name='Sezioni Console Master')
                     expect(nav.get_by_role('button',name='Dashboard',exact=True)).to_be_visible()
                     page.screenshot(path=str(OUT/f'console-master-{width}.png'),full_page=True)
-                    for section in ('Allenatori','Archivio Luoghi','Regia Luoghi','Entità','Regia Entità','Regia Attività','Crafting e cucina','Foraging','Riparazioni','Allenamento Pokémon'):
+                    for section in ('Allenatori','Luoghi','Regia Luoghi','Entità','Regia Entità','Regia Attività','Crafting e cucina','Foraging','Riparazioni','Allenamento Pokémon'):
                         nav.get_by_role('button',name=section,exact=True).click()
                         expect(nav.get_by_role('button',name=section,exact=True)).to_have_attribute('aria-current','page')
                         if section=='Regia Attività':
@@ -400,8 +400,8 @@ def run(tmp,stack):
                         if section=='Allenatori':
                             expect(dialog.get_by_text('Allenatore A',exact=False).first).to_be_visible()
                             expect(dialog.get_by_text('Allenatore B',exact=False)).to_have_count(0)
-                        if section=='Archivio Luoghi' and width==1280:
-                            archive=dialog.get_by_role('region',name='Archivio Luoghi Master')
+                        if section=='Luoghi' and width==1280:
+                            archive=dialog.get_by_role('region',name='Luoghi Master')
                             archive.get_by_role('button',name='Luogo A',exact=True).click()
                             link_row=archive.locator(f'[data-location-link-id="{link}"]')
                             link_row.get_by_role('button',name='Modifica',exact=True).click()

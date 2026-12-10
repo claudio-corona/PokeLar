@@ -7,6 +7,7 @@ export type EditorDraft =
  | {kind:'area';mapId:Id;baseRevision:string;areaId:Id|null;locationId:Id;polygon:Point[];defaultVisible:boolean}
  | {kind:'point';mapId:Id;baseRevision:string;item:EditorPoint;point:Point|null};
 export type EditorChange =
+ | {type:'delete_area';mapId:Id;baseRevision:string;areaId:Id}
  | {type:'save_area';mapId:Id;baseRevision:string;areaId:Id|null;locationId:Id;polygon:Point[];defaultVisible:boolean}
  | {type:'place_point';mapId:Id;baseRevision:string;kind:EditorPoint['kind'];id:Id;locationId:Id;point:Point};
 const validId=(v:number)=>Number.isSafeInteger(v)&&v>0;

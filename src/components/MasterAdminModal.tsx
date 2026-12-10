@@ -871,7 +871,7 @@ function MasterAdminSession({ isOpen, accountScope, onClose, onEncyclopediasUpda
             {group.labels.map((label) => <button key={label}
               className={`shrink-0 rounded-lg border px-3 py-1.5 text-left text-sm ${page === label ? 'border-cyan-500/50 bg-cyan-950 text-cyan-100' : 'border-transparent text-slate-300 hover:bg-slate-800'}`}
               aria-current={page === label ? 'page' : undefined} onClick={() => openPage(label)}>
-              {label === 'ARCHIVE' && <FolderArchive className="mr-1 inline" size={15} />}{label}
+              {label === 'ARCHIVE' && <FolderArchive className="mr-1 inline" size={15} />}{label==='Archivio Luoghi'?'Luoghi':label}
             </button>)}
           </div>)}
         </nav>

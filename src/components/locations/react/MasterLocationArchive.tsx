@@ -107,7 +107,11 @@ export function MasterLocationArchive({client,readOnly=false,onDirty}:{client:Bo
    if(!snapshot||readOnly||working.current)throw new Error('Editor occupato');
    working.current=true;setBusy(true);setError('');
    try{
-     if(change.type==='save_area')await mutate('area',change.areaId,change.areaId===null?'create':'patch',Number(change.baseRevision),{locationId:change.locationId,mapId:change.mapId,polygon:change.polygon,defaultVisible:change.defaultVisible});
+     if(change.type==='delete_area'){
+       if(!snapshot.area.some(r=>id(r)===change.areaId&&num(r.map_id)===change.mapId)||map!==change.mapId)throw new Error('Poligono non presente nella mappa selezionata.');
+       await mutate('area',change.areaId,'delete',Number(change.baseRevision));
+     }
+     else if(change.type==='save_area')await mutate('area',change.areaId,change.areaId===null?'create':'patch',Number(change.baseRevision),{locationId:change.locationId,mapId:change.mapId,polygon:change.polygon,defaultVisible:change.defaultVisible});
      else if(change.kind==='poi')await mutate('poi',change.id,'patch',Number(change.baseRevision),{mapId:change.mapId,...change.point});
      else await mutate('link',change.id,'patch',Number(change.baseRevision),{[change.kind==='link_from'?'from':'to']:{mapId:change.mapId,...change.point}});
    }finally{working.current=false;if(alive.current)setBusy(false);}
@@ -116,7 +120,7 @@ export function MasterLocationArchive({client,readOnly=false,onDirty}:{client:Bo
  const flag=(key:string,title:string)=><label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={bool(draft?.fields[key])} onChange={e=>update(key,e.target.checked)}/>{title}</label>;
  const locationSelect=(title:string,value:unknown,change:(v:number|null)=>void,allowEmpty=false)=><label className="block text-xs">{title}<select className={masterField} value={value==null?'':String(value)} onChange={e=>change(e.target.value?Number(e.target.value):null)}><option value="">{allowEmpty?'Nessun genitore':'Seleziona'}</option>{places.map(r=><option key={id(r)} value={id(r)}>{label(r)} · #{id(r)}</option>)}</select></label>;
  const actions=(kind:Draft['kind'],r:Row)=><>{!readOnly&&<><button type="button" className={silphMasterAction} disabled={busy} onClick={()=>edit(kind,r)}>Modifica</button><button type="button" className={silphMasterAction} disabled={busy} onClick={()=>remove(kind,r)}>Elimina</button></>}</>;
- return <section className="space-y-3" aria-label="Archivio Luoghi Master">
+ return <section className="space-y-3" aria-label="Luoghi Master">
    <p className="text-xs text-slate-400">Preparazione privata · nessun movimento o rivelazione automatica ai giocatori.</p>
    <div className="flex flex-wrap gap-2"><button type="button" className={silphMasterAction} disabled={busy} onClick={()=>{if(mayLeave()){clear();void run(async()=>{await load();});}}}>Aggiorna luoghi</button>{!readOnly&&snapshot&&<button type="button" className={silphMasterAction} disabled={busy} onClick={()=>edit('location')}>Nuovo luogo</button>}</div>
    {error&&<p role="alert" className="text-xs text-amber-200">{error}</p>}
