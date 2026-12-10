@@ -36,3 +36,11 @@ P = parziale: correzioni realmente presenti, non certificazione integrale. B = d
 - Questo commit: tab schede rapide e soglia PS corretta, test browser aggiornati; esiti da verificare sul suo SHA.
 
 I test browser esistenti operano con fixture sintetiche e viewport desktop/mobile; nessun screenshot comparativo acquisito durante questa verifica. Non sostituire i criteri G5 con la sola CI. Non rimuovere VITE_CAM_SCOPED_PREVIEW o i gate CAM/AS15/R04. G6 e migrazione/deploy separati.
+
+## Intervento pre-merge successivo
+CI 310: frontend e tutti 13 backend PASS, browser FAIL nel test QuickView (fixture senza CSS, barra di altezza zero). Non è un gate superato. Correzione del fixture con il CSS della build reale; focus trap esclude pannelli nascosti. Verifica da eseguire sul nuovo SHA.
+- UI-08: schede operative Master e anteprima PG separata con ritorno; bozza in memoria, nessuna mutazione al cambio scheda.
+- UI-14: confrontati AccessGate, PlayerPortal e DocumentViewerModal originali a 859f63e797f38d76a50d822fafdb5b042fc638cd; griglia dei soli file autorizzati e dialogo locale a tema, Blob associato al documento effettivo. Cartelle e formati estesi restano vincolati alle proiezioni server.
+- UI-15: confrontati MachineryView e RotatingCircuitsGame originali; riuso del renderer SVG esistente nel macchinario, stesso evaluateCircuitGrid, nessun inventario virtuale o cambio payload, banda di stabilità dai valori canonici. Persistenza geometrica e asset restano BLOCKED.
+- UI-16: riordino della sequenza Master con comandi accessibili, cornice più adattiva; nessuna modifica al generatore, alle soluzioni o ai tentativi.
+Nessun merge/deploy. La preview resta privata e i gate CAM/AS/R04 non vengono rimossi. Tutte le evidenze visive restano da confrontare con mockup/originali. 

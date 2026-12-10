@@ -1,8 +1,8 @@
-import {useState,useMemo} from 'react';
+import {useState} from 'react';
 import {FieldGroup,masterField as field} from '../MasterRecordFields';
 import {silphSecondary,silphCompactAction} from '../silphTheme';
 import type {CircuitGridConfig,CircuitCell} from './circuitTypes';
-import {evaluateCircuitGrid} from './circuitEngine';
+import {RotatingCircuitsGame} from './puzzles/RotatingCircuitsGame';
 type Element={id:string;type:string;label:string;displayText:string;linkedKnobId:string|null;requiresElementIds:string[];requiredForStart:boolean;itemId:number|null};
 export type MachineryConfig={elements:Element[];requiredStabilityMin:number;requiredStabilityMax:number;circuitGrid:CircuitGridConfig|null;startupSequenceText:string;completionMessage:string;installed?:Record<string,number>};
 export type MachineInput={machineValues:Record<string,number|boolean>;circuitOverrides:Record<string,{rotation?:0|90|180|270;switchClosed?:boolean}>};
@@ -33,16 +33,16 @@ export function MasterMachinery({value,onChange}:{value?:MachineryConfig;onChang
 }
 export function PlayerMachinery({config,disabled,onSubmit}:{config:MachineryConfig;disabled:boolean;onSubmit:(v:MachineInput)=>void}){
  const [values,setValues]=useState<MachineInput['machineValues']>({}),[overrides,setOverrides]=useState<MachineInput['circuitOverrides']>({});
- const grid=config.circuitGrid;const result=useMemo(()=>grid?evaluateCircuitGrid(grid,overrides,[]):null,[grid,overrides]);
+ const grid=config.circuitGrid;
  const first=config.elements.find(e=>e.type==='knob');
  const set=(id:string,v:number|boolean)=>setValues(old=>({...old,[id]:v}));
  return <div className="space-y-3 border rounded-xl border-slate-700 bg-slate-950/80 p-3"><p className="font-mono text-xs text-cyan-200">{config.startupSequenceText}</p><div className="grid gap-2 sm:grid-cols-2">
  {config.elements.map(e=><div key={e.id} className="space-y-2 text-xs rounded-lg border border-slate-700 bg-slate-900 p-3"><b className="font-mono text-cyan-200">{e.label}</b>
  {e.type==='knob'&&<><output className="block font-mono text-xl text-cyan-300">{Number(values[e.id]??35)}%</output><input className="w-full accent-cyan-400" disabled={disabled} aria-label={e.label} type="range" min={0} max={100} value={Number(values[e.id]??35)} onChange={ev=>set(e.id,Number(ev.target.value))}/></>}
- {['gauge','stability_meter'].includes(e.type)&&<meter className="block w-full" min={0} max={100} value={Number(values[e.linkedKnobId??first?.id??'']??35)}/>}
+ {['gauge','stability_meter'].includes(e.type)&&(()=>{const v=Number(values[e.linkedKnobId??first?.id??'']??35);const within=v>=config.requiredStabilityMin&&v<=config.requiredStabilityMax;return <div className="space-y-2"><p className={'text-lg font-bold font-mono '+(within?'text-emerald-300':'text-amber-300')}>{v}% · {within?'In banda':'Fuori banda'}</p><div role="meter" aria-label={e.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={v} className="relative h-3 rounded bg-slate-800 overflow-hidden"><div className="absolute inset-y-0 bg-emerald-900/80" style={{left:config.requiredStabilityMin+'%',width:Math.max(0,config.requiredStabilityMax-config.requiredStabilityMin)+'%'}}/><div className="absolute inset-y-0 w-1 bg-slate-100" style={{left:'calc('+v+'% - 2px)'}}/></div><p className="font-mono text-slate-400">Banda: {config.requiredStabilityMin}–{config.requiredStabilityMax}%</p></div>})()}
  {e.type==='display'&&<p>{e.displayText}</p>}
  {['lever','button','item_slot'].includes(e.type)&&<label><input type="checkbox" checked={values[e.id]===true||!!config.installed?.[e.id]} disabled={disabled||!!config.installed?.[e.id]} onChange={ev=>set(e.id,ev.target.checked)}/> {e.type==='item_slot'?(config.installed?.[e.id]?'Componente installato':'Innesta unità selezionata'):'Attiva'}</label>}
  </div>)}</div>
- {grid&&<><div className="grid gap-1" style={{gridTemplateColumns:'repeat('+grid.cols+',minmax(0,1fr))'}}>{grid.cells.map(c=>{const k=c.row+','+c.col;return <button key={k} disabled={disabled||!!c.locked} className={"aspect-square min-w-0 !p-1 text-[10px] "+silphSecondary+(result?.cellStates[k]?.energized?' text-emerald-400':'')} onClick={()=>setOverrides(old=>({...old,[k]:c.type==='switch'?{...old[k],switchClosed:!(old[k]?.switchClosed??c.switchClosed??true)}:{rotation:(((old[k]?.rotation??c.rotation)+90)%360) as CircuitCell['rotation']}}))}>{c.type}<br/>{overrides[k]?.rotation??c.rotation}°</button>;})}</div><p>{result?.destinationsSatisfied??0}/{result?.destinationsTotal??0} destinazioni alimentate (anteprima)</p></>}
+ {grid&&<RotatingCircuitsGame gridConfig={grid} machineMode embedded disabled={disabled} inventoryItems={[]} overrides={overrides} onCellUpdate={(key,patch)=>setOverrides(old=>({...old,[key]:{...old[key],...(patch.rotation!==undefined?{rotation:patch.rotation}:{}),...(patch.switchClosed!==undefined?{switchClosed:patch.switchClosed}:{})}}))}/>}
  <button className={silphCompactAction} disabled={disabled} onClick={()=>onSubmit({machineValues:values,circuitOverrides:overrides})}>Invia controllo al Master</button></div>;
 }

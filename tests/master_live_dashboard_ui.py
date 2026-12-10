@@ -6,7 +6,8 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 root=Path(__file__).resolve().parents[1]
-html="""<meta charset="utf-8"><main id="root"></main>
+css=next((root/"dist/assets").glob("*.css"))
+html="""<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/fixture.css"><main id="root"></main>
 <script>window.google={accounts:{oauth2:{initTokenClient:({callback})=>({
 requestAccessToken:()=>callback({access_token:"test"})})}}};</script>
 <script src="/ui.js"></script>"""
@@ -33,6 +34,8 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
             path=route.request.url.removeprefix("https://pokelar.test")
             if path=="/":
                 route.fulfill(content_type="text/html; charset=utf-8",body=html)
+            elif path=="/fixture.css":
+                route.fulfill(content_type="text/css",body=css.read_bytes())
             elif path=="/ui.js":
                 route.fulfill(content_type="application/javascript",body=js.read_bytes())
             elif path=="/api/auth/google":
@@ -68,6 +71,11 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         expect(quick.get_by_text("Master · Nota privata fixture",exact=True)).to_be_visible()
         quick.get_by_role("tab",name="Statistiche",exact=True).click()
         expect(quick.get_by_role("meter",name="Punti salute")).to_be_visible()
+        expect(quick.get_by_role("meter",name="Punti salute")).to_have_attribute("aria-valuenow","4")
+        expect(quick.get_by_role("meter",name="Volontà")).to_be_visible()
+        if os.environ.get("SILPH_SCREENSHOTS"):
+            out=Path(os.environ["SILPH_SCREENSHOTS"]);out.mkdir(parents=True,exist_ok=True)
+            page.screenshot(path=str(out/f"quick-trainer-{width}.png"))
         quick.get_by_role("button",name="Aggiungi preferito").click()
         quick.get_by_role("button",name="Chiudi",exact=True).click()
         expect(console.get_by_role("button",name="Modifica",exact=True)).to_be_visible()
@@ -77,6 +85,8 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         console.get_by_role("button",name=pokemon["name"],exact=True).click()
         quick=page.get_by_role("dialog",name=pokemon["name"],exact=True)
         expect(quick.get_by_text("Felicità 0/5 · Affiatamento 2/5 · Sazietà 50%",exact=True)).to_be_visible()
+        if os.environ.get("SILPH_SCREENSHOTS"):
+            page.screenshot(path=str(out/f"quick-pokemon-{width}.png"))
         quick.get_by_role("button",name="Aggiungi preferito").click()
         quick.get_by_role("button",name="Chiudi",exact=True).click()
         nav.get_by_role("button",name="Dashboard",exact=True).click()

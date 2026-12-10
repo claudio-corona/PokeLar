@@ -43,6 +43,11 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         assert writes[1]['viewerId'] is None and writes[1]['mode']=='free'
         ui.get_by_role('button',name='Anteprima PG A',exact=True).click()
         expect(ui.get_by_role('region',name='Anteprima PG',exact=True).get_by_text('Authorized label · Libero',exact=True)).to_be_visible()
+        expect(ui.get_by_role('button',name='Conferma collocazione (2)',exact=True)).not_to_be_visible()
+        ui.get_by_role('button',name='Torna alla vista Master').click()
+        expect(ui.get_by_label('Luogo fisico osservato')).to_have_value('12')
+        ui.get_by_role('button',name='Richieste · 0',exact=True).click()
+        expect(ui.get_by_text('Nessuna richiesta in sospeso.')).to_be_visible()
         assert len(writes)==2
         page.close()
     browser.close()

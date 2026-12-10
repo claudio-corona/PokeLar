@@ -40,7 +40,7 @@ export const PuzzleHost: React.FC<Props> = ({
 }) => {
   return (
     <div className="bg-slate-900/95 border border-slate-700 rounded-lg overflow-hidden">
-      <div className="px-5 py-4 border-b border-slate-800 flex items-start justify-between gap-4">
+      <div className="px-3 py-3 sm:px-5 sm:py-4 border-b border-slate-800 flex items-start justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-cyan-400">
             <span>{PUZZLE_TYPE_LABELS[puzzle.type] || puzzle.type}</span>
@@ -55,14 +55,14 @@ export const PuzzleHost: React.FC<Props> = ({
             type="button"
             onClick={onClose}
             className="p-2 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 shrink-0"
-            title="Chiudi modulo"
+            title="Chiudi modulo" aria-label="Chiudi modulo"
           >
             <X className="w-4 h-4" />
           </button>
         )}
       </div>
 
-      <div className="p-5">
+      <div className="min-w-0 overflow-x-auto p-2.5 sm:p-5">
         {(puzzle.type === 'rotating_circuits' || puzzle.type === 'energy_circuit') && (
           <RotatingCircuitsGame
             puzzle={puzzle}

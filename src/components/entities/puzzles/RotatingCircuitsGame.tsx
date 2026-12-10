@@ -1,12 +1,15 @@
 // Ported from Terminale-Silph 859f63e; campaign-scoped adapter.
 import React, { useMemo, useState } from 'react';
 import { Lock, RotateCw, Zap, AlertTriangle, CheckCircle2 } from 'lucide-react';
-import { EnergyType, SanitizedPuzzleConfig, VirtualItem } from './types';
+import { EnergyType, SanitizedPuzzleConfig, VirtualItem, CircuitGridConfig } from './types';
 import { evaluateCircuitGrid, getCellPorts } from '../circuitEngine';
 import { soundEngine } from './sound';
 
 interface Props {
-  puzzle: SanitizedPuzzleConfig;
+  puzzle?: SanitizedPuzzleConfig;
+  gridConfig?: CircuitGridConfig;
+  disabled?: boolean;
+  machineMode?: boolean;
   overrides: Record<string, { rotation?: 0 | 90 | 180 | 270; switchClosed?: boolean; insertedItemId?: string }>;
   inventoryItems: VirtualItem[];
   onCellUpdate: (
@@ -32,14 +35,14 @@ export const ENERGY_LABELS: Record<EnergyType, string> = {
 };
 
 export const RotatingCircuitsGame: React.FC<Props> = ({
-  puzzle,
+  puzzle, gridConfig, disabled=false, machineMode=false,
   overrides,
   inventoryItems,
   onCellUpdate,
   onSubmit,
   embedded = false,
 }) => {
-  const grid = puzzle.params.circuitGrid;
+  const grid = gridConfig ?? puzzle?.params.circuitGrid;
   const [selectedSlotKey, setSelectedSlotKey] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -55,10 +58,17 @@ export const RotatingCircuitsGame: React.FC<Props> = ({
 
   const handleCellClick = (row: number, col: number) => {
     const raw = grid.cells.find((c) => c.row === row && c.col === col);
-    if (!raw || raw.locked || raw.type === 'empty' || raw.type === 'damaged') return;
+    if (disabled || !raw || raw.locked) return;
+    if (!machineMode&&(raw.type === 'empty' || raw.type === 'damaged')) return;
 
     const key = `${row},${col}`;
     const currentOv = overrides[key] || {};
+    // Machine mode retains the existing command and does not expose virtual inventory.
+    if(machineMode){
+      if(raw.type==='switch')onCellUpdate(key,{switchClosed:!(currentOv.switchClosed??raw.switchClosed??true)});
+      else onCellUpdate(key,{rotation:(((currentOv.rotation??raw.rotation)+90)%360) as 0|90|180|270});
+      return;
+    }
 
     if (raw.type === 'switch') {
       soundEngine.play('click');
@@ -89,11 +99,9 @@ export const RotatingCircuitsGame: React.FC<Props> = ({
   };
 
   const handleVerify = async () => {
-    if (!onSubmit) return;
+    if (!onSubmit||disabled||submitting) return;
     setSubmitting(true);
-    const res = await onSubmit({ overrides });
-    setFeedback(res.message);
-    setSubmitting(false);
+    try{const res = await onSubmit({ overrides });setFeedback(res.message);}catch(e){setFeedback(String(e));}finally{setSubmitting(false);}
   };
 
   return (
@@ -104,7 +112,7 @@ export const RotatingCircuitsGame: React.FC<Props> = ({
             Destinazioni alimentate:{' '}
             <strong className={evalResult.allSatisfied ? 'text-emerald-400' : 'text-amber-400'}>
               {evalResult.destinationsSatisfied}/{evalResult.destinationsTotal}
-            </strong>
+            </strong>{machineMode&&<span className="text-slate-400"> · anteprima locale</span>}
           </span>
           <span className="text-slate-600">·</span>
           {(['standard', 'psico', 'fuoco', 'elettro'] as EnergyType[]).map((et) => (
@@ -116,11 +124,12 @@ export const RotatingCircuitsGame: React.FC<Props> = ({
         </div>
       </div>
 
-      <div
+      <div className="max-w-full overflow-x-auto"><div
         className="grid gap-1.5 p-2.5 bg-slate-950/95 border border-slate-800 rounded-lg mx-auto"
         style={{
           gridTemplateColumns: `repeat(${grid.cols}, minmax(0, 1fr))`,
           maxWidth: embedded ? '100%' : '540px',
+          minWidth: grid.cols*52+20,
         }}
       >
         {Array.from({ length: grid.rows }).map((_, r) =>
@@ -137,6 +146,7 @@ export const RotatingCircuitsGame: React.FC<Props> = ({
               insertedItemId: ov.insertedItemId ?? raw.insertedItemId,
             };
             const state = evalResult.cellStates[key];
+            const switchOn=merged.switchClosed??(machineMode?true:false);
             const ports = getCellPorts(merged);
             const activeColor = state?.energized
               ? ENERGY_COLORS[state.energyType]
@@ -156,6 +166,8 @@ export const RotatingCircuitsGame: React.FC<Props> = ({
                 type="button"
                 onClick={() => handleCellClick(r, c)}
                 title={merged.label || merged.type}
+                aria-label={(merged.label||merged.type)+' · '+(r+1)+','+(c+1)+' · '+(merged.type==='switch'?(switchOn?'ON':'OFF'):merged.rotation+'°')+(merged.locked?' · fisso':'')}
+                disabled={disabled||!!merged.locked||(!machineMode&&['empty','damaged','source','destination'].includes(merged.type))}
                 className={`aspect-square min-h-[46px] rounded border relative flex items-center justify-center transition-colors ${
                   merged.type === 'empty'
                     ? 'border-slate-900 bg-slate-950/50 cursor-default'
@@ -237,10 +249,10 @@ export const RotatingCircuitsGame: React.FC<Props> = ({
                   {merged.type === 'switch' && (
                     <span
                       className={`text-[9px] font-mono px-1 rounded ${
-                        merged.switchClosed ? 'bg-emerald-500 text-slate-950' : 'bg-rose-600 text-white'
+                        switchOn ? 'bg-emerald-500 text-slate-950' : 'bg-rose-600 text-white'
                       }`}
                     >
-                      {merged.switchClosed ? 'ON' : 'OFF'}
+                      {switchOn ? 'ON' : 'OFF'}
                     </span>
                   )}
                   {merged.type === 'accumulator' && (
@@ -274,10 +286,10 @@ export const RotatingCircuitsGame: React.FC<Props> = ({
             );
           })
         )}
-      </div>
+      </div></div>
 
       {/* Item selector when clicking an empty/occupied circuit slot */}
-      {selectedSlotKey && (
+      {selectedSlotKey && !machineMode && !disabled && (
         <div className="p-3 bg-slate-900 border border-cyan-500/40 rounded-lg space-y-2">
           <div className="text-xs font-medium text-cyan-300">
             Seleziona elemento da inserire nello slot ({selectedSlotKey})
@@ -327,7 +339,7 @@ export const RotatingCircuitsGame: React.FC<Props> = ({
           <button
             type="button"
             onClick={handleVerify}
-            disabled={submitting}
+            disabled={submitting||disabled}
             className="px-5 py-2 bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white text-sm font-medium rounded"
           >
             {submitting ? 'Verifica...' : 'Convalida circuito'}
