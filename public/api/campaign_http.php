@@ -350,7 +350,7 @@ function pokelar_cam_dispatch(PDO $pdo,array $cfg,string $method,string $route):
         $body=$method==='POST'?pokelar_read_json_body():[];
         header('Cache-Control: private, no-store');header('Vary: Authorization');
         try{$result=pokelar_cam_http_read($pdo,$claims,$method==='GET'?'master_read':'master_write',fn($ctx)=>pokelar_location_archive_http($pdo,$cfg,$ctx,$method,$body));}
-        catch(\Pokelar\Locations\ApiProblem $e){pokelar_json($e->http,['ok'=>false,'code'=>$e->problem,'error'=>'Operazione archivio non disponibile: '.$e->problem]);}
+        catch(\Pokelar\Locations\ApiProblem $e){pokelar_json($e->http,['ok'=>false,'code'=>$e->problem,'error'=>'Operazione archivio non disponibile: '.$e->getMessage()]);}
         catch(InvalidArgumentException $e){pokelar_json(422,['ok'=>false,'code'=>'INVALID_INPUT','error'=>'Dati luogo o geometria non validi.']);}
         catch(PDOException $e){if(str_starts_with((string)$e->getCode(),'23'))pokelar_json(409,['ok'=>false,'code'=>'REFERENCED_RESOURCE','error'=>'Risorsa referenziata o conflitto.']);throw $e;}
         pokelar_json(200,$result);
@@ -397,6 +397,13 @@ function pokelar_cam_dispatch(PDO $pdo,array $cfg,string $method,string $route):
         try{$file=pokelar_cam_http_read($pdo,$claims,'read',function($ctx)use($pdo,$cfg,$m){$src=pokelar_camera_source($pdo,$ctx);if(!$src||(int)$src['asset']['id']!==(int)$m[1])throw new DomainException('Immagine non disponibile.',404);return pokelar_camera_bytes($cfg,$src['asset']);});}
         catch(\Pokelar\Locations\ApiProblem|DomainException $e){pokelar_json(404,['ok'=>false,'error'=>'Immagine non disponibile.']);}
         header('Content-Type: '.$file['mime']);header('X-Content-Type-Options: nosniff');header('Content-Length: '.strlen($file['bytes']));header('Content-Disposition: inline; filename="'.rawurlencode($file['filename']).'"');echo $file['bytes'];exit;
+    }
+    if($method==='POST'&&$route==='/activities/skill/roll'){
+        require_once __DIR__.'/activity_will.php';
+        $body=pokelar_read_json_body();
+        try{$result=pokelar_cam_http_read($pdo,$claims,'trainer_write',fn($ctx)=>pokelar_activity_skill_roll($pdo,$ctx,$body));}
+        catch(DomainException $e){pokelar_json(in_array($e->getCode(),[400,403,409],true)?$e->getCode():409,['ok'=>false,'error'=>$e->getMessage()]);}
+        pokelar_json(200,$result);
     }
     if($cap=pokelar_cam_module_match($method,$route)){
         $body=in_array($method,['POST','PUT'],true)?pokelar_read_json_body():[];

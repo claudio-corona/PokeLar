@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 namespace Pokelar\Prototype\DistributionV03;
+if (PHP_SAPI !== 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) { http_response_code(404); exit; }
+
 require_once __DIR__.'/Service.php';
 use Pokelar\Prototype\DistributionV02\Denied;
 /** Host authenticates before invoking. No router registration. */

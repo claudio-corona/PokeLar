@@ -21,7 +21,7 @@ type CraftPresentation={
   stations?:Record<string,{itemSlug:string}>;
   availableByStation:Record<string,Record<string,number>>;
 };
-type Catalogue={ready:boolean;day:Day;current:{locationId:number;positionRevision:number}|null;recipes:Recipe[];stations:Station[];portable:Station[];resources:{revision:string;remaining:number|null;activities:string[]}|null;foragingLocations:ForagingLocation[];suspended?:boolean;modules:string[];items:Ref[];supportPokemon?:{id:number;name:string}[];craftingPresentation?:CraftPresentation};
+type Catalogue={willCurrent?:number;ready:boolean;day:Day;current:{locationId:number;positionRevision:number}|null;recipes:Recipe[];stations:Station[];portable:Station[];resources:{revision:string;remaining:number|null;activities:string[]}|null;foragingLocations:ForagingLocation[];suspended?:boolean;modules:string[];items:Ref[];supportPokemon?:{id:number;name:string}[];craftingPresentation?:CraftPresentation};
 type Preview={kind:Kind;costUT:number;mode:string;token:string;pool:number|null;difficulty?:number;timeBonus?:number;targetMinimum?:number|null;breakdown:{attribute:string;attributeValue:number;skill:string;skillValue:number;moduleBonus:number;module:string|null};inputs?:Record<string,number>};
 type Receipt={id:string;kind:Kind;requestKey:string;status:'succeeded'|'failed';costUT:number;result:{roll:{mode:string;dice:number[]|null;successes:number|null};critical?:boolean;outputs:Record<string,number>;consumed?:Record<string,number>}};
 const activityNames:Record<string,string>={collection:'Raccolta',extraction:'Estrazione',recovery:'Recupero',recycling:'Riciclo ambientale'};
@@ -71,6 +71,7 @@ function savePending(key:string,value:string|null){
 }
 export function CraftingPlayer({client,membership,onChanged,requestedKind}:{client:BoundCampaignClient;membership:Membership;onChanged:()=>void;requestedKind?:Kind}){
   const [data,setData]=useState<Catalogue|null>(null),[kind,setKind]=useState<Kind>(requestedKind??'crafting'),[recipeId,setRecipeId]=useState(''),[stationId,setStationId]=useState(''),[groups,setGroups]=useState<Record<number,string[]>>({}),[module,setModule]=useState(''),[activity,setActivity]=useState(''),[ut,setUt]=useState(1),[target,setTarget]=useState('');
+  const [pushFate,setPushFate]=useState(false);
   const [foragingLocation,setForagingLocation]=useState('');
   const [preview,setPreview]=useState<{value:Preview;kind:Kind;command:unknown}|null>(null),[receipt,setReceipt]=useState<Receipt|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   const storage='pokelar.cf.pending:'+membership.campaignId+':'+membership.trainerId;
@@ -137,7 +138,7 @@ export function CraftingPlayer({client,membership,onChanged,requestedKind}:{clie
   }
   function command(){
     if(!day||day.day===null||!day.window||!day.budget||data?.suspended||(kind==='crafting'&&!current))throw new Error('Contesto non disponibile.');
-    const common={day:day.day,windowRevision:day.window.revision,budgetRevision:day.budget.revision,positionRevision:current?.positionRevision??0,module:module||null};
+    const common={day:day.day,windowRevision:day.window.revision,budgetRevision:day.budget.revision,positionRevision:current?.positionRevision??0,pushFate:pushFate&&(kind==='foraging'||r?.mode!=='no_roll'),module:module||null};
     if(kind==='foraging'){if(!resources||!resources.activities.includes(activity))throw new Error('Seleziona un luogo abilitato.');return {...common,mode:'digital',locationId:resources.locationId,resourceRevision:resources.revision,activity,ut,target:target||null};}
     const counts:Record<number,Record<string,number>>={};
     for(const [index,choices] of Object.entries(groups)){const row:Record<string,number>={};for(const slug of choices)row[slug]=(row[slug]??0)+1;counts[Number(index)]=row;}
@@ -146,7 +147,7 @@ export function CraftingPlayer({client,membership,onChanged,requestedKind}:{clie
   async function requestReview(){
     const base=command();const mode=kind==='crafting'&&r?.mode==='no_roll'?'no_roll':reviewMode;
     const support=pokemon?{pokemonId:Number(pokemon),mode:supportMode,...(supportMode==='requirement'?{requirementKey:'cooling'}:{})}:undefined;
-    const cmd={...base,mode,...(support?{support}:{}),...(mode==='manual'?{evidence:evidence.trim()?evidence.trim().split(/[\s,]+/).map(Number):[]}:mode==='successes'?{evidence:Number(evidence)}:{})};
+    const cmd={...base,mode,pushFate:mode!=='no_roll'&&pushFate,...(support?{support}:{}),...(mode==='manual'?{evidence:evidence.trim()?evidence.trim().split(/[\s,]+/).map(Number):[]}:mode==='successes'?{evidence:Number(evidence)}:{})};
     await client.scoped('/api/activities/cf/request-review','POST',{kind,command:cmd,requestKey:crypto.randomUUID()});
     if(live.current){setPreview(null);setReviewSummary(false);await loadReviews();}
   }
@@ -267,6 +268,7 @@ export function CraftingPlayer({client,membership,onChanged,requestedKind}:{clie
           <div className="silph-titolo-container"><h6 className="font-mono text-xs font-bold uppercase text-amber-300">Riepilogo richiesta Master</h6></div>
           <div className="flex items-center gap-3"><CraftImage item={picture(r)}/><div><p className="font-bold">{r.name}</p><p className="text-xs text-slate-400">{chosenStation?.name??'Senza postazione'}</p><p className="font-mono text-cyan-200">{r.costUT} UT previste</p></div></div>
           {Object.entries(fixedAndChosen).map(([slug,q])=><p key={slug} className="text-sm">{q} × {name(slug)}</p>)}
+          <label className="flex gap-2 text-xs"><input type="checkbox" checked={pushFate&&r?.mode!=='no_roll'} disabled={busy||r?.mode==='no_roll'||data.willCurrent===0&&!pushFate} onChange={event=>{setPushFate(event.target.checked);setPreview(null);}}/>Pushing Fate · 1 WP allenatore · +1 successo protetto</label>
           <p className="text-xs">Modalità: {r.mode==='no_roll'?'Senza prova':({digital:'Digitale',manual:'Dadi fisici dichiarati',successes:'Successi dichiarati',no_roll:'Senza prova'} as Record<string,string>)[reviewMode]}{pokemon?' · Supporto: '+(data.supportPokemon?.find(p=>String(p.id)===pokemon)?.name??'Pokémon selezionato'):''}{module?' · '+module:''}</p>
           <p className="text-xs text-amber-300">Nessun addebito ora. Il Master deve autorizzare il comando esatto.</p>
           <div className="flex flex-wrap gap-2"><button className="silph-tasto-menu" disabled={navigationLocked} onClick={()=>setReviewSummary(false)}><ArrowLeft className="size-3"/>Modifica preparazione</button><button className={silphAction} disabled={!canPreview||knownMissing||!!pending} onClick={()=>void run(requestReview)}>Richiedi autorizzazione</button></div>

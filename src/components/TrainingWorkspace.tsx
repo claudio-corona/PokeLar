@@ -7,7 +7,7 @@ type Test={attribute:string;skill:string;modifier:number};
 type Choices={attributes:Record<string,number>;skills:string[]};
 type Approval={activity:string;difficulty:number;pokemonTest:Test;trainerTest:Test};
 type Session={id:string;revision:number;status:string;suspended:boolean;result:{phase:string;attempt:number;pool:number;difficulty:number;earned:number;test:Test;forcedClosure?:string;rolls:{phase:string;attempt:number;successes:number;dice:number[]|null}[]}};
-type Entry={id:string;pokemonName:string;trainerName:string;day:number;status:string;revision:string;description:string;approval:Approval|null;session:Session|null;choices?:{pokemon:Choices;trainer:Choices}|null};
+type Entry={will?:{pokemon:number;trainer:number};id:string;pokemonName:string;trainerName:string;day:number;status:string;revision:string;description:string;approval:Approval|null;session:Session|null;choices?:{pokemon:Choices;trainer:Choices}|null};
 type Catalogue={requests?:{pokemonId:number;name:string;activity:string}[];ready:boolean;day:number|null;writable:boolean;entries:Entry[];pokemon:{id:number;name:string}[];budget:{available:boolean;window:{revision:string}|null;budget:{remainingUT:number;revision:string}|null}|null};
 const attrs:Record<string,string>={str:'Forza',dex:'Destrezza',vit:'Vitalità',ins:'Intuito',spe:'Velocità',tough:'Grinta',cool:'Carisma',beauty:'Bellezza',cute:'Grazia',clever:'Astuzia'};
 const statuses:Record<string,string>={requested:'In attesa',approved:'Approvato',declined:'Rifiutato',started:'Avviato',succeeded:'Completato',failed:'Fallito'};
@@ -29,7 +29,8 @@ function ApprovalForm({entry,disabled,save}:{entry:Entry;disabled:boolean;save:(
  <button className={silphAction} type="submit" disabled={disabled||!activity.trim()||!Number.isInteger(difficulty)||difficulty<1||difficulty>50}>Approva allenamento</button></>:<p className="text-xs">Pokémon o condizioni non disponibili.</p>}
  <button type="button" className={silphSecondary} disabled={disabled} onClick={()=>save(null)}>Rifiuta richiesta</button></form>;
 }
-function RollForm({s,disabled,submit}:{s:Session;disabled:boolean;submit:(mode:string,evidence:unknown)=>void}){
+function RollForm({s,disabled,submit,will}:{s:Session;will?:number;disabled:boolean;submit:(mode:string,evidence:unknown,pushFate:boolean)=>void}){
+ const [pushFate,setPushFate]=useState(false);
  const [mode,setMode]=useState('digital'),[manual,setManual]=useState(''),[successes,setSuccesses]=useState(0);
  const dice=manual.trim()?manual.trim().split(/[\s,]+/).map(Number):[];
  const valid=mode==='digital'||(mode==='successes'?Number.isInteger(successes)&&successes>=0&&successes<=s.result.pool:dice.length===s.result.pool&&dice.every(d=>Number.isInteger(d)&&d>=1&&d<=6));
@@ -38,7 +39,8 @@ function RollForm({s,disabled,submit}:{s:Session;disabled:boolean;submit:(mode:s
  <label className="block text-xs">Modalità<select className={masterField} value={mode} disabled={disabled} onChange={e=>setMode(e.target.value)}><option value="digital">Dadi digitali</option><option value="manual">Dadi fisici</option><option value="successes">Successi dichiarati</option></select></label>
  {mode==='manual'&&<label className="block text-xs">Facce dei dadi, separate da virgole<input className={masterField} value={manual} disabled={disabled} onChange={e=>setManual(e.target.value)}/></label>}
  {mode==='successes'&&<label className="block text-xs">Successi<input className={masterField} type="number" min={0} max={s.result.pool} value={successes} disabled={disabled} onChange={e=>setSuccesses(Number(e.target.value))}/></label>}
- <button className={silphAction} disabled={disabled||!valid} onClick={()=>submit(mode,mode==='digital'?null:mode==='manual'?dice:successes)}>Registra prova</button></div>;
+ <label className="flex gap-2 text-xs"><input type="checkbox" checked={pushFate} disabled={disabled||s.result.pool<1||will===0&&!pushFate} onChange={event=>setPushFate(event.target.checked)}/>Pushing Fate · 1 WP · +1 successo protetto</label>
+ <button className={silphAction} disabled={disabled||!valid||pushFate&&will===0} onClick={()=>submit(mode,mode==='digital'?null:mode==='manual'?dice:successes,pushFate)}>Registra prova</button></div>;
 }
 function TrainingReconcile({s,disabled,save}:{s:Session;disabled:boolean;save:(command:unknown)=>void}){
  const [note,setNote]=useState(''),[reason,setReason]=useState('window_or_day');
@@ -77,10 +79,10 @@ export function TrainingWorkspace({client,membership,onChanged}:{client:BoundCam
  {e.approval&&<p className="text-xs">{e.approval.activity} · Difficoltà {e.approval.difficulty}</p>}
  {master&&e.status==='requested'&&<ApprovalForm key={e.id+':'+e.revision} entry={e} disabled={disabled} save={approval=>void run('decide',{entryId:e.id,revision:e.revision,approval})}/>}
  {!master&&e.status==='approved'&&<button className={silphAction} disabled={!open||(budget?.remainingUT??0)<2} onClick={()=>void run('start',{requestKey:key(),command:{...context(),entryId:e.id,entryRevision:e.revision}})}>Avvia · 2 UT</button>}
- {e.session&&<><p className="text-xs">2 UT addebitate</p>
+ {e.session&&<><p className="text-xs">2 UT addebitate · WP Pokémon {e.will?.pokemon??'—'} · WP allenatore {e.will?.trainer??'—'}</p>
  {e.session.result.rolls.map((r,i)=><p key={i} className="text-xs">{r.phase==='pokemon'?'Pokémon':'Allenatore'} · tentativo {r.attempt}: {r.successes} successi{r.dice?' ('+r.dice.join(', ')+')':''}</p>)}
  {e.session.status==='succeeded'&&<p className="text-sm">TP guadagnati: {e.session.result.earned}</p>}
- {!master&&e.session.status==='started'&&!e.session.suspended&&<RollForm key={e.session.id+':'+e.session.revision} s={e.session} disabled={!open} submit={(mode,evidence)=>void run('roll',{requestKey:key(),sessionId:e.session!.id,command:{revision:e.session!.revision,windowRevision:windowState!.revision,phase:e.session!.result.phase,attempt:e.session!.result.attempt,mode,evidence}})}/>}
+ {!master&&e.session.status==='started'&&!e.session.suspended&&<RollForm key={e.session.id+':'+e.session.revision} s={e.session} will={e.will?.[e.session.result.phase==='pokemon'?'pokemon':'trainer']} disabled={!open} submit={(mode,evidence,pushFate)=>void run('roll',{requestKey:key(),sessionId:e.session!.id,command:{revision:e.session!.revision,windowRevision:windowState!.revision,phase:e.session!.result.phase,attempt:e.session!.result.attempt,mode,evidence,pushFate}})}/>}
  {e.session.suspended&&<p className="text-xs text-amber-300">Richiede riconciliazione del Master.</p>}{master&&e.session.status==='started'&&<TrainingReconcile key={e.session.id+':'+e.session.revision} s={e.session} disabled={disabled} save={command=>void run('reconcile',{sessionId:e.session!.id,requestKey:key(),command})}/>}</>}
  </article>)}</>}
  </section>;

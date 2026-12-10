@@ -1,5 +1,7 @@
 <?php
 declare(strict_types=1);
+if (PHP_SAPI !== 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) { http_response_code(404); exit; }
+
 require_once __DIR__.'/Runtime.php';
 
 function pokelar_location_preview(PDO $pdo,array $cfg,array $ctx,\Pokelar\Locations\Runtime $live,int $viewer,bool $image):array|string{

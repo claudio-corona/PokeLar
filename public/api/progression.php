@@ -1,5 +1,7 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/activity_will.php';
+require_once __DIR__ . '/campaign_activity_sessions.php';
 require_once __DIR__.'/item_triggers.php';
 require_once __DIR__.'/pokemon_evolution.php';
 require_once __DIR__.'/pokemon_mega.php';
@@ -529,7 +531,9 @@ function pokelar_progression_payload(PDO $pdo, array $trainer, ?array $pokemon, 
         'megaSaveBlock'=>$megaForms ? pokelar_evolution_battle_block($pdo,$pokemon) : null,
         'megaSummary'=>$full ? pokelar_mega_sheet_summary($pdo,$pokemon,$species,$trainer,$scope) : null,
         'training'=>$state['training'] ?? null,
+        'trainingWill'=>['pokemon'=>max(0,(int)$pokemon['will_current']),'trainer'=>max(0,(int)$trainer['will_current'])],
         'trainingRequest'=>$state['trainingRequest']??null,
+        'activityDay'=>isset($trainer['campaign_id'])?pokelar_as_day_from_hour($pdo->query("SELECT campaign_hour FROM campaign_config WHERE id=".$pdo->quote($trainer['campaign_id']))->fetchColumn()):null,
     ];
 }
 
@@ -758,9 +762,15 @@ function pokelar_progression_service(PDO $pdo,array $actor,string $method,array 
         if ($method === 'GET') {
             if ($pokemon) {
                 $payload['technicalMoves']=pokelar_technical_moves($pdo,$pokemon,$scope);
-                $q = $pdo->prepare('SELECT action,points_delta AS delta,points_after AS balance,created_at AS createdAt FROM pokemon_training_history WHERE pokemon_id=? ORDER BY id DESC LIMIT 20');
+                $q = $pdo->prepare('SELECT action,points_delta AS delta,points_after AS balance,created_at AS createdAt,details_json FROM pokemon_training_history WHERE pokemon_id=? ORDER BY id DESC LIMIT 20');
                 $q->execute([$id]);
                 $payload['history'] = $q->fetchAll();
+                foreach($payload['history'] as &$history){
+                    $detail=pokelar_json_decode_array($history['details_json']);
+                    if($history['action']==='train_roll')$detail=['roll'=>array_slice($detail['rolls']??[],-1),'willRecovery'=>($detail['phase']??null)==='complete'?($detail['willRecovery']??[]):[]];
+                    $history['wp']=pokelar_activity_will_summary($detail);unset($history['details_json']);
+                }
+                unset($history);
             }
             if($scope!==null&&isset($payload['megaDevice'])&&!in_array($payload['megaDevice'],array_column($payload['megaDevices']??[],'id'),true))$payload['megaDevice']=null;
             return ['ok'=>true,'progression'=>$payload];
@@ -948,17 +958,22 @@ function pokelar_progression_service(PDO $pdo,array $actor,string $method,array 
                 if(!$pokemon)throw new DomainException('Seleziona un Pokémon.');
                 $activity = mb_substr(trim((string) ($body['activity'] ?? '')),0,1000);
                 $difficulty = $body['difficulty'] ?? null;
-                $day = $body['gameDay'] ?? null;
+                $day = $scope!==null?pokelar_as_day_from_hour(pokelar_as_root($pdo,$scope)['campaign_hour']):($body['gameDay']??null);
                 if ($activity==='' || !is_int($difficulty) || $difficulty<1 || $difficulty>50) throw new DomainException('Indica attività e difficoltà.');
-                if (!is_int($day) || $day < 1 || $day > 100000) throw new DomainException('Indica il giorno di gioco.');
-                if ($day <= ($state['training']['gameDay'] ?? 0)) throw new DomainException('Il Pokémon si è già allenato in quel giorno di gioco.');
+                if (!is_int($day) || $day < 0 || $day > 100000) throw new DomainException('Indica il giorno di gioco.');
+                if (isset($state['training']['gameDay'])&&$day <= $state['training']['gameDay']) throw new DomainException('Il Pokémon si è già allenato in quel giorno di gioco.');
                 $obedience = $payload['disobedience'];
                 if ($obedience === 'high') throw new DomainException('Il Pokémon rifiuta l’allenamento per disobbedienza estrema.');
+                if($scope!==null)$operationId=pokelar_activity_training_begin($pdo,$scope,$trainerId,(string)$actor['id'],$request,$body)['id'];
                 unset($state['trainingRequest']);
                 $state['training'] = ['phase'=>'pokemon','activity'=>$activity,'difficulty'=>$difficulty,'rolls'=>[],'durationHours'=>2,
-                    'gameDay'=>$day,'reducedAward'=>$obedience === 'low'];
+                    'gameDay'=>$day,'costUT'=>2,'reducedAward'=>$obedience === 'low'];
                 if(isset($body['pokemonTest'])||isset($body['trainerTest']))
                     $state['training']=array_replace($state['training'],pokelar_training_tests($pdo,$pokemon,$trainer,$species,$body));
+                if(isset($operationId)){
+                    $state['training']['activityOperationId']=$operationId;
+                    pokelar_activity_training_record($pdo,$scope,$trainerId,(string)$actor['id'],$request,$body,$state['training']);
+                }
                 break;
             case 'train_roll':
                 $training = $state['training'] ?? [];
@@ -970,11 +985,22 @@ function pokelar_progression_service(PDO $pdo,array $actor,string $method,array 
                 if(!$master&&(!isset($training['pokemonTest'],$training['trainerTest'])||($training[$testField]??null)!==[$attribute,$skill]))
                     throw new DomainException('Il Master deve configurare le prove. Usa la prova autorizzata.',403);
                 if(isset($training[$testField])&&$training[$testField]!==[$attribute,$skill])throw new DomainException('Usa la prova configurata dal Master.');
+                if($scope!==null&&!isset($training['activityOperationId'])){
+                    $operation=pokelar_activity_training_begin($pdo,$scope,$trainerId,(string)$actor['id'],$request,$body);
+                    $training['activityOperationId']=$operation['id'];$training['costUT']=2;
+                }
+                $push=$body['pushFate']??false;
+                if(!is_bool($push))throw new DomainException('Pushing Fate non valido.',400);
+                $rollingPokemon=$phase==='pokemon';
+                $rollingTraits=$rollingPokemon?pokelar_pokemon_traits(pokelar_campaign_project($pdo,$pokemon,true),$species):pokelar_trainer_traits(pokelar_campaign_project($pdo,$trainer,false),pokelar_own_skills($pdo,$trainerId));
+                $pool=pokelar_training_pool($rollingTraits,pokelar_rank_index($rollingPokemon?$pokemon['rank_label']:$trainer['rank_label']),$attribute,$skill,$rollingPokemon);
+                $will=pokelar_activity_push_fate($pdo,['key'=>'training','pokemonId'=>$rollingPokemon?$id:null,'trainerId'=>$trainerId,'sourceId'=>$rollingPokemon?$id:$trainerId],$push,$pool,$scope);
                 if ($phase==='pokemon') {
                     if (isset($training['pokemonTest']) && $training['pokemonTest'] !== [$attribute,$skill]) {
                         throw new DomainException('Ripeti la stessa prova del primo tentativo.');
                     }
                     $roll = pokelar_roll_pool(pokelar_training_pool(pokelar_pokemon_traits(pokelar_campaign_project($pdo,$pokemon,true),$species),$rank,$attribute,$skill,true));
+                    $roll=pokelar_activity_fate_roll($roll,$will);
                     $training['pokemonTest'] = [$attribute,$skill];
                     $training['rolls'][] = $roll;
                     if ($roll['successes'] >= $training['difficulty']) $training['phase'] = 'trainer';
@@ -982,6 +1008,7 @@ function pokelar_progression_service(PDO $pdo,array $actor,string $method,array 
                 } elseif ($phase==='trainer') {
                     $traits = pokelar_trainer_traits(pokelar_campaign_project($pdo,$trainer,false),pokelar_own_skills($pdo,$trainerId));
                     $roll = pokelar_roll_pool(pokelar_training_pool($traits,pokelar_rank_index($trainer['rank_label']),$attribute,$skill,false));
+                    $roll=pokelar_activity_fate_roll($roll,$will);
                     $training['rolls'][] = $roll + ['bonus'=>$training['difficulty']];
                     $delta = $roll['successes']+$training['difficulty'];
                     if (!empty($training['reducedAward']) || (!isset($training['reducedAward']) && $payload['disobedience'] === 'low')) {
@@ -989,18 +1016,9 @@ function pokelar_progression_service(PDO $pdo,array $actor,string $method,array 
                     }
                     $training['phase'] = 'complete';
                     $training['earned'] = $delta;
-                    $max = $payload['derived']['maxWill'] ?? (int) $pokemon['will_max'];
-                    $pdo->prepare('UPDATE trainer_pokemon SET will_current=LEAST(COALESCE(will_current,0)+2,?) WHERE id=?'.$where)->execute([$max,$id,...$args]);
-                    $trainerState = pokelar_progression_state($trainer);
-                    $day = $training['gameDay'] ?? null;
-                    if ($day === null || $day > ($trainerState['lastTrainingRecoveryDay'] ?? 0)) {
-                        if ($day !== null) $trainerState['lastTrainingRecoveryDay'] = $day;
-                        $max = pokelar_derived($traits['attributes'],$traits['skills'],$trainer['rank_label'],null,pokelar_defense_mode($pdo,$scope))['maxWill']
-                            ?? (int) $trainer['will_max'];
-                        $pdo->prepare('UPDATE trainers SET will_current=LEAST(COALESCE(will_current,0)+2,?),progression_json=? WHERE id=?'.$where)
-                            ->execute([$max,pokelar_json_encode_nullable($trainerState),$trainerId,...$args]);
-                    }
+                    $training['willRecovery']=pokelar_activity_training_recovery($pdo,$id,$trainerId,$scope!==null?(int)pokelar_as_day_from_hour(pokelar_as_root($pdo,$scope)['campaign_hour']):(int)$training['gameDay'],$state,$scope);
                 } else throw new DomainException('La sessione è terminata.');
+                if($scope!==null&&isset($training['activityOperationId']))pokelar_activity_training_record($pdo,$scope,$trainerId,(string)$actor['id'],$request,$body,$training);
                 $state['training'] = $training;
                 $detail = $training;
                 break;

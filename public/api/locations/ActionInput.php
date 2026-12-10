@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 namespace Pokelar\Locations;
+if (PHP_SAPI !== 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) { http_response_code(404); exit; }
+
 
 /** Strict syntactic validation and retry fingerprint. No authorization and no database operations. */
 final class ActionInput

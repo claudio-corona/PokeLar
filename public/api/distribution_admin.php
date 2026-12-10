@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/campaign_distribution.php';
-require_once __DIR__.'/distribution/v02/php/Rules.php';
+require_once __DIR__.'/distribution_engine/v02/php/Rules.php';
 use Pokelar\Prototype\DistributionV02\Rules;
 function pokelar_distribution_stock_admin(PDO $pdo,array $ctx,array $b):array{
     $scope=pokelar_distribution_private($pdo,$ctx,true);$id=pokelar_entity_id($b['stationId']??null);

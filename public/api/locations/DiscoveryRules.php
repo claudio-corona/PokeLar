@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 namespace Pokelar\Locations;
+if (PHP_SAPI !== 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) { http_response_code(404); exit; }
+
 
 /** G1/G2 pure plans. Only authorized, successfully committed physical PG entry
  * may call discovery; a Pokémon or MAP consultation never does. */

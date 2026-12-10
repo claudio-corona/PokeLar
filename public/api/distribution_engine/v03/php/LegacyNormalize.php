@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 namespace Pokelar\Prototype\DistributionV03;
+if (PHP_SAPI !== 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) { http_response_code(404); exit; }
+
 /** Pure mapping for cutover; association only, no duplicate stock source. Input normalized by PDO adapter.
  * Refuse ambiguous prices/IDs. Master reconciliation is required, not silent conversion. */
 final class LegacyNormalize {

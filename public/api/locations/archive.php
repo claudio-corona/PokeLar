@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 namespace Pokelar\Locations;
+if (PHP_SAPI !== 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) { http_response_code(404); exit; }
+
 foreach(['ApiProblem','Geometry','LocationRules','ArchiveInput','WriteDatabase','LocationArchiveRepository'] as $file)require_once __DIR__.'/'.$file.'.php';
 // Internal service only. Caller must already hold the authenticated CAM
 // transaction and its campaign root lock (same order as existing writers).

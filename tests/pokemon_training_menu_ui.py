@@ -10,7 +10,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
     for width in (1280,390):
         page=browser.new_page(viewport={'width':width,'height':900});errors=[];writes=[]
         page.on('pageerror',lambda error:errors.append(str(error)))
-        data={'rank':{'name':'Rookie'},'pending':{'attributes':0,'social':0,'skills':0},'limits':{},'allocated':{},'baseBreakdown':{},'values':{'attributes':{},'social':{},'skills':{}},'derived':{},'knownMoves':[],'training':None}
+        data={'rank':{'name':'Rookie'},'pending':{'attributes':0,'social':0,'skills':0},'limits':{},'allocated':{},'baseBreakdown':{},'values':{'attributes':{},'social':{},'skills':{}},'derived':{},'knownMoves':[],'training':None,'trainingWill':{'pokemon':2,'trainer':2}}
         pokemon={'dbId':11,'name':'Fixture','species':'Pikachu','trainerId':1}
         def fixture(route):
             path=route.request.url.removeprefix('https://pokelar.test')
@@ -28,6 +28,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
                         return route.fulfill(json={'ok':True})
                     if body['action']=='train_start':data['training']={'activity':body['activity'],'difficulty':body['difficulty'],'gameDay':body['gameDay'],'pokemonTest':body['pokemonTest'],'trainerTest':body['trainerTest'],'phase':'pokemon','rolls':[]}
                     else:
+                        if body.get('pushFate'):data['trainingWill'][body['phase']]-=1
                         data['training']['rolls'].append({'dice':[6,5],'successes':2})
                         data['training']['phase']='trainer' if body['phase']=='pokemon' else 'complete'
                         data['training']['earned']=4
@@ -52,11 +53,13 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         expect(page.get_by_label('Attributo di allenamento')).to_be_disabled()
         expect(page.get_by_role('button',name='Avvia sessione',exact=True)).to_have_count(0)
         page.screenshot(path=f'/tmp/pokemon-training-player-{width}.png')
+        page.get_by_role('checkbox',name='Pushing Fate',exact=False).check()
         page.get_by_role('button',name='Tira la prova',exact=True).click()
+        expect(page.get_by_role('checkbox',name='Pushing Fate',exact=False)).not_to_be_checked()
         expect(page.get_by_label('Attributo di allenamento')).to_have_value('ins')
         page.get_by_role('button',name='Tira la prova',exact=True).click()
         expect(page.get_by_text('Sessione conclusa · 4 TP',exact=True)).to_be_visible()
-        assert len(writes)==4 and writes[2]['phase']=='pokemon' and writes[3]['phase']=='trainer'
+        assert writes[2]['pushFate'] is True and len(writes)==4 and writes[2]['phase']=='pokemon' and writes[3]['phase']=='trainer'
         page.goto('https://pokelar.test/?card')
         expect(page.get_by_role('button',name='Registra TP',exact=True)).to_be_visible()
         expect(page.get_by_role('heading',name='Allena Pokémon · 2 ore di gioco',exact=True)).to_have_count(0)

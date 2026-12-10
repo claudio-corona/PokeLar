@@ -17,7 +17,7 @@ function pokelar_as_repair_puzzle_guard(PDO $pdo,string $scope,int $attempt):voi
 }
 function pokelar_as_repair_start_guard(PDO $pdo,string $scope,int $tid,?string $authorized):void{
     if(!pokelar_table_exists($pdo,'as_repair_links'))return;
-    $q=$pdo->prepare('SELECT o.id,o.kind FROM as_participants p JOIN as_operations o ON o.campaign_id=p.campaign_id AND o.id=p.operation_id WHERE p.campaign_id=? AND p.open_trainer_id=? FOR UPDATE');
+    $q=$pdo->prepare("SELECT o.id,o.kind FROM as_participants p JOIN as_operations o ON o.campaign_id=p.campaign_id AND o.id=p.operation_id WHERE p.campaign_id=? AND p.trainer_id=? AND o.status='started' FOR UPDATE");
     $q->execute([$scope,$tid]);$r=$q->fetch(PDO::FETCH_ASSOC);
     if($r&&($authorized!==(string)$r['id']||$r['kind']!=='repair'))throw new DomainException('Allenatore impegnato nelle Attività Secondarie.',409);
     if(!$r&&$authorized!==null)throw new LogicException('Missing authorized repair session');

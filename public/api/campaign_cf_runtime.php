@@ -111,7 +111,7 @@ function pokelar_cf_craft_prepare(PDO $db,array $context,array $cmd,callable $au
     pokelar_cf_require_station($r,$auth['station']??null);
     $possible=[];foreach($r['outcomes'] as $tier)foreach($tier['outputs'] as $o)$possible[$o['slug']]=true;
     $inventory=pokelar_cf_inventory_prepare($db,$context,$inputs,$possible,array_column($data['CATALOGO_RIFERIMENTI.json']['items'],null,'slug'),$auth['bindings']??[],$auth['excludedInventory']??[]);
-    return ['costUT'=>$r['time_ut'],'recipe'=>$r,'inputs'=>$inputs,'auth'=>$auth,'inventory'=>$inventory,'mode'=>$cmd['mode']??'digital','evidence'=>$cmd['evidence']??null];
+    return ['costUT'=>$r['time_ut'],'recipe'=>$r,'inputs'=>$inputs,'auth'=>$auth,'inventory'=>$inventory,'mode'=>$cmd['mode']??'digital','evidence'=>$cmd['evidence']??null]+(!empty($cmd['pushFate'])?['pushFate'=>true]:[]);
 }
 function pokelar_cf_forage_prepare(PDO $db,array $context,array $cmd,callable $authorize):array{
     $auth=$authorize($db,$context,$cmd);
@@ -120,16 +120,19 @@ function pokelar_cf_forage_prepare(PDO $db,array $context,array $cmd,callable $a
     $data=pokelar_cf_seed_catalog();$f=pokelar_cf_forage_plan($data,$auth['profile'],$auth['activity'],$cmd['ut'],$cmd['target']??null,$auth['enabledRare']??[],$auth['excluded']??[],$auth['remaining']);
     $possible=[];foreach($f['tiers'] as $tier)foreach($tier as $row)foreach($row['members'] as $slug)$possible[$slug]=true;
     $inventory=pokelar_cf_inventory_prepare($db,$context,[],$possible,array_column($data['CATALOGO_RIFERIMENTI.json']['items'],null,'slug'),$auth['bindings']??[]);
-    return ['costUT'=>$f['costUT'],'forage'=>$f,'auth'=>$auth,'inventory'=>$inventory,'mode'=>$cmd['mode']??'digital','evidence'=>$cmd['evidence']??null];
+    return ['costUT'=>$f['costUT'],'forage'=>$f,'auth'=>$auth,'inventory'=>$inventory,'mode'=>$cmd['mode']??'digital','evidence'=>$cmd['evidence']??null]+(!empty($cmd['pushFate'])?['pushFate'=>true]:[]);
 }
 function pokelar_cf_craft_apply(PDO $db,array $context,array $plan,?callable $random=null):array{
     $a=$plan['auth'];
-    $out=pokelar_cf_craft_outcome($plan['recipe'],$plan['inputs'],$plan['mode'],$a['pool'],$plan['evidence'],$a['safeApproved']??false,$a['skill'],$random);
+    if(!empty($plan['pushFate'])&&$plan['mode']==='no_roll')throw new DomainException('Nessuna prova a cui applicare Pushing Fate.',409);
+    $will=pokelar_activity_push_fate($db,['key'=>'activity','trainerId'=>(int)$context['trainerId'],'sourceId'=>(int)$context['trainerId']],$plan['pushFate']??false,$a['pool'],$context['campaignId']);
+    $out=pokelar_cf_craft_outcome($plan['recipe'],$plan['inputs'],$plan['mode'],$a['pool'],$plan['evidence'],$a['safeApproved']??false,$a['skill'],$random,$will);
     pokelar_cf_inventory_apply($db,$context,$plan['inventory'],$out['consumed'],$out['outputs']);
     return ['status'=>$out['status'],'result'=>['recipeId'=>$plan['recipe']['recipe_id']]+$out];
 }
 function pokelar_cf_forage_apply(PDO $db,array $context,array $plan,callable $writeCapacity,?callable $random=null):array{
-    $out=pokelar_cf_forage_outcome($plan['forage'],$plan['auth']['basePool']+$plan['forage']['timeBonus'],$plan['mode'],$plan['evidence'],$random);
+    $will=pokelar_activity_push_fate($db,['key'=>'activity','trainerId'=>(int)$context['trainerId'],'sourceId'=>(int)$context['trainerId']],$plan['pushFate']??false,$plan['auth']['basePool']+$plan['forage']['timeBonus'],$context['campaignId']);
+    $out=pokelar_cf_forage_outcome($plan['forage'],$plan['auth']['basePool']+$plan['forage']['timeBonus'],$plan['mode'],$plan['evidence'],$random,$will);
     if($writeCapacity($db,$context,$plan['auth'],$out['remainingAfter'])!==true)throw new DomainException('Capacità del luogo modificata.',409);
     pokelar_cf_inventory_apply($db,$context,$plan['inventory'],[],$out['outputs']);
     return ['status'=>$out['status'],'result'=>['profile'=>$plan['forage']['profile'],'activity'=>$plan['forage']['activity']]+$out];

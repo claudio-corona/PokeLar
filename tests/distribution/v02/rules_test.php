@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-require __DIR__.'/../../../public/api/distribution/v02/php/Rules.php';
+require __DIR__.'/../../../public/api/distribution_engine/v02/php/Rules.php';
 use Pokelar\Prototype\DistributionV02\Rules as R;
 use Pokelar\Prototype\DistributionV02\Denied;
 $n=0;

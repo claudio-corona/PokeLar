@@ -36,7 +36,7 @@ function pokelar_as_assert_battle_admission(PDO $pdo,string $scope,array $owners
         strtolower((string)($tables['as_participants']??''))!=='innodb')
         throw new DomainException('Registro attività da verificare.',409);
     $ids=array_values(array_unique(array_map('intval',$owners)));sort($ids,SORT_NUMERIC);
-    $q=$pdo->prepare('SELECT operation_id FROM as_participants WHERE campaign_id=? AND open_trainer_id=? FOR UPDATE');
+    $q=$pdo->prepare("SELECT p.operation_id FROM as_participants p JOIN as_operations o ON o.campaign_id=p.campaign_id AND o.id=p.operation_id WHERE p.campaign_id=? AND p.trainer_id=? AND o.status='started' FOR UPDATE");
     foreach($ids as $id){
         if($id<1)throw new LogicException('Invalid battle owner');
         $q->execute([$scope,$id]);

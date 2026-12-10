@@ -118,7 +118,8 @@ function pokelar_cf_canonical_forage_auth(PDO $pdo,array $ctx,array $cmd,bool $r
 function pokelar_cf_command(array $body):array{
     $kind=$body['kind']??null;$cmd=$body['command']??null;
     if(!in_array($kind,['crafting','foraging'],true)||!is_array($cmd))throw new DomainException('Attività non valida.',400);
-    $common=['day','windowRevision','budgetRevision','positionRevision','mode','module','support','evidence','approvalId'];
+    if(isset($cmd['pushFate'])&&!is_bool($cmd['pushFate']))throw new DomainException('Pushing Fate non valido.',400);
+    $common=['day','windowRevision','budgetRevision','positionRevision','mode','module','support','evidence','pushFate','approvalId'];
     pokelar_cf_fields($cmd,array_merge($common,$kind==='crafting'?['recipeId','groups','station']:['locationId','activity','resourceRevision','ut','target']));
     foreach(['day','positionRevision'] as $k)pokelar_cf_uint($cmd[$k]??null);
     foreach(['windowRevision','budgetRevision'] as $k)pokelar_cf_revision_value($cmd[$k]??null);
@@ -262,6 +263,7 @@ function pokelar_cf_player_catalog(PDO $pdo,array $ctx):array{
     [$scope,$tid]=pokelar_as_operation_actor($pdo,$ctx,false);
     $day=pokelar_as_read_day($pdo,$ctx);$scene=pokelar_cf_scene($pdo,$ctx);
     $out=['ok'=>true,'ready'=>true,'day'=>$day,'current'=>$scene['current']?['locationId'=>$scene['current']['locationId'],'positionRevision'=>$scene['current']['positionRevision']]:null,'recipes'=>[],'stations'=>[],'portable'=>[],'resources'=>null,'foragingLocations'=>[],'suspended'=>!empty($scene['suspended']),'modules'=>[],'items'=>[],'supportPokemon'=>[]];
+    $q=$pdo->prepare('SELECT will_current FROM trainers WHERE id=? AND campaign_id=?');$q->execute([$tid,$scope]);$out['willCurrent']=max(0,(int)$q->fetchColumn());
     if($out['suspended'])return $out;
     $data=pokelar_cf_seed_catalog();
     foreach($data['CATALOGO_RIFERIMENTI.json']['items'] as $item)$out['items'][]=['slug'=>$item['slug'],'name'=>$item['name']];

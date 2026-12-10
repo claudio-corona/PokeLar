@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 namespace Pokelar\Locations;
+if (PHP_SAPI !== 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) { http_response_code(404); exit; }
+
 /** Projection of presence rows with SERVER-resolved context authorization and labels.
  * Does not decide whether a room/map/POI is authorized or serve images. The caller must
  * supply only a consistent authenticated snapshot. Unknown markers cannot reveal IDs. */

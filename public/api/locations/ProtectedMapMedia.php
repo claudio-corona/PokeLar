@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 namespace Pokelar\Locations;
+if (PHP_SAPI !== 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) { http_response_code(404); exit; }
+
 
 /** A host adapter must resolve a complete ACL snapshot and immutable private asset
  * reference; F19: current context OR known map with equipped MAP. Never accept

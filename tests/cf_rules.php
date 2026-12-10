@@ -64,3 +64,20 @@ denied(fn()=>pokelar_cf_forage_plan($data,'cave_extract','extraction',2,$rare,['
 denied(fn()=>pokelar_cf_forage_plan($data,'forest_collect','collection',4,null,[],[],8));
 denied(fn()=>pokelar_cf_forage_plan($data,'forest_collect','collection',2,null,[],[],1));
 echo "R05.2 crafting/foraging rules PASS: $checked outcome cases, all recipes and profiles\n";
+$will=['spent'=>1,'automatic'=>1,'protected'=>true];
+$withFate=pokelar_cf_forage_outcome($target,8,'successes',$target['targetMinimum']-1,$first,$will);
+cfr($withFate['roll']['successes']===$target['targetMinimum']&&$withFate['roll']['willFate'],'Pushing Fate reaches forage threshold');
+cfr($withFate['outputs']===[$rare=>2],'protected success changes actual forage result');
+foreach($recipes as $recipe){
+    if($recipe['roll_policy']['mode']!=='required')continue;
+    $groups=[];
+    foreach($recipe['ingredients'] as $index=>$ingredient)if(isset($ingredient['group'])){
+        $choices=array_column($ingredient['allowed_items'],'slug');
+        $groups[$index]=!empty($ingredient['distinct_items'])?array_fill_keys(array_slice($choices,0,$ingredient['quantity']),1):[$choices[0]=>$ingredient['quantity']];
+    }
+    $inputs=pokelar_cf_ingredients($recipe,$groups);
+    $out=pokelar_cf_craft_outcome($recipe,$inputs,'successes',3,0,false,0,$first,$will);
+    cfr($out['roll']['successes']===1&&$out['roll']['willFate'],'craft protected success participates in outcome');
+    break;
+}
+echo "PASS crafting/cooking and foraging Pushing Fate threshold evaluation\n";

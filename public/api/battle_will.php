@@ -111,7 +111,7 @@ function pokelar_battle_will_event(array $participant, array $spend): array
 function pokelar_battle_effective_successes(array $roll): int
 {
     $protected = (int) !empty($roll['willFate']);
-    return max(0, $roll['successes'] + $roll['automatic'] + ($roll['accuracyModifier'] ?? 0) - $protected - ($roll['painPenalty'] ?? 0) - ($roll['accuracyPenalty'] ?? 0) - ($roll['conditionPenalty'] ?? 0) - ($roll['visibilityPenalty'] ?? 0)) + $protected;
+    return max(0, ($roll['rawSuccesses']??$roll['successes']) + $roll['automatic'] + ($roll['accuracyModifier'] ?? 0) - $protected - ($roll['painPenalty'] ?? 0) - ($roll['accuracyPenalty'] ?? 0) - ($roll['conditionPenalty'] ?? 0) - ($roll['visibilityPenalty'] ?? 0)) + $protected;
 }
 
 function pokelar_battle_combat_roll(array $input, array $state, ?array $participant, ?array $vitals, bool $damage = false): array

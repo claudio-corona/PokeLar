@@ -33,7 +33,7 @@ function pokelar_as_training_catalog(PDO $pdo,array $ctx):array{
             $out['pokemon'][]=['id'=>(int)$p['id'],'name'=>$p['name']];
         }
     }
-    $sql="SELECT e.*,b.trainer_id,b.actor_user_id,b.context_revision,b.description,p.name AS pokemon_name,t.name AS trainer_name,o.status AS operation_status
+    $sql="SELECT e.*,b.trainer_id,b.actor_user_id,b.context_revision,b.description,p.name AS pokemon_name,p.will_current AS pokemon_will,t.will_current AS trainer_will,t.name AS trainer_name,o.status AS operation_status
         FROM as_training_entries e JOIN as_training_batches b ON b.campaign_id=e.campaign_id AND b.id=e.batch_id
         JOIN trainer_pokemon p ON p.campaign_id=e.campaign_id AND p.id=e.pokemon_id
         JOIN trainers t ON t.campaign_id=b.campaign_id AND t.id=b.trainer_id
@@ -44,7 +44,7 @@ function pokelar_as_training_catalog(PDO $pdo,array $ctx):array{
     $q=$pdo->prepare($sql.' ORDER BY e.id DESC LIMIT 100');$q->execute($args);
     foreach($q->fetchAll(PDO::FETCH_ASSOC) as $r){
         $v=['id'=>(string)$r['id'],'pokemonId'=>(int)$r['pokemon_id'],'pokemonName'=>$r['pokemon_name'],'trainerName'=>$r['trainer_name'],
-            'day'=>(int)$r['canonical_day'],'status'=>$r['status'],'revision'=>(string)$r['revision'],'description'=>$r['description'],
+            'will'=>['pokemon'=>max(0,(int)$r['pokemon_will']),'trainer'=>max(0,(int)$r['trainer_will'])],'day'=>(int)$r['canonical_day'],'status'=>$r['status'],'revision'=>(string)$r['revision'],'description'=>$r['description'],
             'approval'=>$r['approval_json']===null?null:json_decode($r['approval_json'],true,512,JSON_THROW_ON_ERROR),'session'=>null];
         if($r['operation_id']!==null){
             $id=(string)$r['operation_id'];
@@ -71,6 +71,16 @@ function pokelar_as_training_api(PDO $pdo,array $ctx,string $method,string $rout
     $cap=pokelar_as_training_route($method,$route);if($cap===null)throw new DomainException('Operazione non disponibile.',404);
     $master=str_starts_with($route,'/admin/');
     if(($ctx['role']??null)!==($master?'master':'trainer')||($method!=='GET'&&empty($ctx['write'])))throw new DomainException('Accesso non disponibile.',403);
+    if($method==='POST'&&$route==='/activities/training/request'&&!pokelar_as_training_cutover_done($pdo,$ctx['campaignId'])){
+        $ids=$body['command']['pokemonIds']??null;$description=$body['command']['description']??null;$key=$body['requestKey']??null;
+        if(!is_array($ids)||!array_is_list($ids)||!$ids||count($ids)>40||count(array_unique($ids))!==count($ids)||!is_string($key)||!is_string($description))throw new DomainException('Richiesta non valida.',400);
+        $actor=['id'=>$ctx['userId'],'email'=>'','role'=>'trainer','trainer_id'=>$ctx['trainerId']];
+        foreach($ids as $id){
+            if(!is_int($id)||$id<1)throw new DomainException('Pokémon non valido.',400);
+            pokelar_progression_service($pdo,$actor,'POST',['','pokemon',(string)$id],['action'=>'train_request','requestId'=>hash('sha256',$key.':'.$id),'activity'=>$description],$ctx['campaignId']);
+        }
+        return ['ok'=>true,'pokemonIds'=>$ids,'costUT'=>2*count($ids)];
+    }
     if($method==='GET')return pokelar_as_training_catalog($pdo,$ctx);
     if($master){
         if($route==='/admin/activities/training/reconcile'){

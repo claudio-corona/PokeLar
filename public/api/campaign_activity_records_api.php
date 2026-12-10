@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/activity_will.php';
 // R05.1c: read-only ledger projections. Never expose raw adapter JSON,
 // request keys, account identifiers, secret policy, or Master audit notes.
 require_once __DIR__.'/campaign_activity_collaboration.php';
@@ -31,7 +32,7 @@ function pokelar_as_records_api(PDO $pdo,array $ctx,string $method,string $route
         if($before!==null){$sql.=' AND i.id<?';$params[]=$before;}
         $sql.=' ORDER BY i.id DESC LIMIT 21';
     }else{
-        $sql="SELECT o.id,o.kind,o.canonical_day,o.trainer_id,o.status,o.cost_ut FROM as_operations o WHERE o.campaign_id=? AND o.status".($type==='sessions'?"='started'":" IN ('succeeded','failed')");
+        $sql="SELECT o.id,o.kind,o.canonical_day,o.trainer_id,o.status,o.cost_ut,o.result_json FROM as_operations o WHERE o.campaign_id=? AND o.status".($type==='sessions'?"='started'":" IN ('succeeded','failed')");
         if(!$master){$sql.=' AND EXISTS (SELECT 1 FROM as_participants p WHERE p.campaign_id=o.campaign_id AND p.operation_id=o.id AND p.trainer_id=?)';$params[]=$tid;}
         if($before!==null){$sql.=' AND o.id<?';$params[]=$before;}
         $sql.=' ORDER BY o.id DESC LIMIT 21';
@@ -42,6 +43,11 @@ function pokelar_as_records_api(PDO $pdo,array $ctx,string $method,string $route
     $rows=[];
     foreach($raw as $r){
         $id=(string)$r['id'];$day=(int)$r['canonical_day'];
+        $recordResult=$type==='invites'?[]:pokelar_json_decode_array($r['result_json']);
+        if(!$recordResult&&$type!=='invites'&&in_array($r['kind'],['repair','pokemon_training'],true)&&pokelar_as_sessions_ready($pdo)){
+            $latest=pokelar_as_session_step_row($pdo,$scope,$id);
+            if($latest)$recordResult=pokelar_json_decode_array($latest['result_json']);
+        }
         $view=['id'=>$id,'kind'=>$r['kind'],'day'=>$day,'status'=>$r['status']];
         if($type==='invites'){
             $view+=['principalName'=>$r['principal_name'],'helperName'=>$r['helper_name'],'costUT'=>(int)$r['cost_ut'],
@@ -58,7 +64,9 @@ function pokelar_as_records_api(PDO $pdo,array $ctx,string $method,string $route
             foreach($q->fetchAll(PDO::FETCH_ASSOC) as $p)$participants[]=['trainerId'=>(int)$p['trainer_id'],'name'=>$p['name'],'role'=>$p['participation_role'],'debitUT'=>(int)$p['debit_ut']];
             if(!$participants)throw new DomainException('Registro da riconciliare.',409);
             $view+=['participants'=>$participants,'costUT'=>array_sum(array_column($participants,'debitUT')),'executionDay'=>$day,'interruption'=>null];
-            if(in_array($r['kind'],['repair','pokemon_training'],true)){
+            $legacy=$recordResult['_progressionTraining']??false;
+            if($legacy&&$type==='sessions'){$view+=['revision'=>null,'suspended'=>false,'needsReconciliation'=>false];}
+            elseif(in_array($r['kind'],['repair','pokemon_training'],true)){
                 $control=null;
                 if(pokelar_as_control_ready($pdo)){
                     $q=$pdo->prepare('SELECT * FROM as_session_control WHERE campaign_id=? AND operation_id=?');
@@ -75,6 +83,10 @@ function pokelar_as_records_api(PDO $pdo,array $ctx,string $method,string $route
                 // An immediate operation must not remain open after commit.
                 $view+=['revision'=>null,'suspended'=>true,'needsReconciliation'=>true];
             }
+        }
+        if($type!=='invites'&&($master||(int)$r['trainer_id']===$tid)){
+            $view['wp']=pokelar_activity_will_summary($recordResult);
+            $view['recoveryDay']=$recordResult['willRecovery']['pokemon']['day']??$recordResult['willRecovery']['trainer']['day']??null;
         }
         $rows[]=$view;
     }

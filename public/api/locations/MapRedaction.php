@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 namespace Pokelar\Locations;
+if (PHP_SAPI !== 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) { http_response_code(404); exit; }
+
 
 /** Candidate conservative pixel mask. Inputs are complete SERVER-resolved ACL facts,
  * never client polygons or permission flags. No auth, storage or HTTP route here. */

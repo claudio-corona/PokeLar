@@ -134,7 +134,7 @@ function pokelar_as_master_reconcile(PDO $pdo,array $ctx,string $id,string $key,
     }elseif($reason==='device_zero'&&$control['interruption']!=='device_zero'){
         throw new DomainException('Interruzione batteria non registrata.',409);
     }
-    $q=$pdo->prepare("SELECT debit_ut FROM as_participants WHERE campaign_id=? AND operation_id=? AND open_trainer_id=? AND participation_role='principal' FOR UPDATE");
+    $q=$pdo->prepare("SELECT debit_ut FROM as_participants WHERE campaign_id=? AND operation_id=? AND trainer_id=? AND participation_role='principal' FOR UPDATE");
     $q->execute([$scope,$id,$tid]);$part=$q->fetchColumn();
     if($part===false||(int)$part!==(int)$row['cost_ut'])throw new DomainException('Partecipazione da riconciliare.',409);
     $pdo->exec('SAVEPOINT as_master_reconcile');
@@ -153,8 +153,8 @@ function pokelar_as_master_reconcile(PDO $pdo,array $ctx,string $id,string $key,
             $q=$pdo->prepare("UPDATE as_operations SET status='failed',result_json=? WHERE campaign_id=? AND id=? AND status='started'");
             $q->execute([json_encode($result,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),$scope,$id]);
             if($q->rowCount()!==1)throw new LogicException('Missing AS terminal operation');
-            $q=$pdo->prepare('UPDATE as_participants SET open_trainer_id=NULL WHERE campaign_id=? AND operation_id=? AND open_trainer_id=?');
-            $q->execute([$scope,$id,$tid]);if($q->rowCount()!==1)throw new LogicException('Missing AS participant');
+            $q=$pdo->prepare('UPDATE as_participants SET open_trainer_id=NULL WHERE campaign_id=? AND operation_id=? AND trainer_id=?');
+            $q->execute([$scope,$id,$tid]);if($q->rowCount()!==1&&$row['kind']!=='pokemon_training')throw new LogicException('Missing AS participant');
         }
         $receipt=pokelar_as_session_append($pdo,$row,$actor,$key,$hash,$command['revision']+1,$status,$result);
         pokelar_cam_admin_audit($pdo,$actor,$scope,'as.reconcile','as_operation',$id,

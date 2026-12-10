@@ -2,7 +2,7 @@
 declare(strict_types=1);
 // Prompt 07 step 1. Preparation only: no player endpoint or live stock writer.
 require_once __DIR__.'/campaign_entities.php';
-require_once __DIR__.'/distribution/v03/php/LegacyNormalize.php';
+require_once __DIR__.'/distribution_engine/v03/php/LegacyNormalize.php';
 use Pokelar\Prototype\DistributionV03\LegacyNormalize;
 function pokelar_distribution_ready(PDO $pdo):bool{
     return pokelar_entities_ready($pdo)&&pokelar_table_exists($pdo,'distribution_stations')&&pokelar_table_exists($pdo,'distribution_stock');

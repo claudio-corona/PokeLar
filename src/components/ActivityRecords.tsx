@@ -4,7 +4,7 @@ import {silphPanel,silphSecondary} from './silphTheme';
 
 type Mode='sessions'|'history'|'invites';
 type Participant={trainerId:number;name:string;role:'principal'|'helper';debitUT:number};
-type Entry={id:string;kind:string;day:number;status:string;costUT:number;participants?:Participant[];executionDay?:number;interruption?:string|null;suspended?:boolean;needsReconciliation?:boolean;principalName?:string;helperName?:string;direction?:string};
+type Entry={recoveryDay?:number|null;wp?:{spent:number;recovered:number};id:string;kind:string;day:number;status:string;costUT:number;participants?:Participant[];executionDay?:number;interruption?:string|null;suspended?:boolean;needsReconciliation?:boolean;principalName?:string;helperName?:string;direction?:string};
 type Page={ready:boolean;rows:Entry[];nextBefore:string|null};
 const labels:Record<Mode,string>={sessions:'Sessioni in corso',history:'Storico attività',invites:'Inviti'};
 const kinds:Record<string,string>={crafting:'Crafting / Cooking',foraging:'Foraging',repair:'Riparazione',pokemon_training:'Allenamento Pokémon'};
@@ -55,6 +55,7 @@ export function ActivityRecords({client,membership}:{client:BoundCampaignClient;
         {r.needsReconciliation&&<p className="text-xs text-amber-300">Da riconciliare dal Master</p>}
         {mode==='invites'?<><p className="text-sm break-words">{r.principalName} → {r.helperName}</p><p className="text-xs">Costo previsto: {r.costUT} UT ciascuno</p></>:<>
           <p className="text-sm">{r.costUT} UT addebitate{master?' complessive':''}</p>
+          {r.wp&&<p className="text-xs">WP spesi {r.wp.spent} · recuperati {r.wp.recovered}{r.recoveryDay!=null&&r.recoveryDay!==r.day?' · recupero giorno '+r.recoveryDay:''}</p>}
           {r.participants?.map(p=><p className="text-xs break-words" key={p.trainerId}>{p.name} · {p.role==='helper'?'Aiutante':'Principale'} · {p.debitUT} UT</p>)}
         </>}
       </article>)}

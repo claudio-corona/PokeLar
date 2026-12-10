@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/activity_will.php';
 // R05.2 rules. Inputs other than dice/ingredient selections are canonical
 // server data. No HTTP, DB mutation, arbitrary recipe override or client cost.
 require_once __DIR__.'/campaign_cf_catalog.php';
@@ -63,7 +64,7 @@ function pokelar_cf_roll(int $pool,string $mode,mixed $evidence=null,?callable $
     }else throw new DomainException('Modalità di prova non valida.',400);
     return ['mode'=>$mode,'dice'=>$dice,'successes'=>count(array_filter($dice,static fn($n)=>$n>=4))];
 }
-function pokelar_cf_craft_outcome(array $recipe,array $inputs,string $mode,int $pool,mixed $evidence,bool $safeApproved=false,int $skill=0,?callable $random=null):array{
+function pokelar_cf_craft_outcome(array $recipe,array $inputs,string $mode,int $pool,mixed $evidence,bool $safeApproved=false,int $skill=0,?callable $random=null,?array $will=null):array{
     $policy=$recipe['roll_policy'];$threshold=null;$critical=false;
     if($mode==='no_roll'){
         if($evidence!==null||!in_array($policy['mode'],['automatic','situational'],true)||
@@ -72,7 +73,7 @@ function pokelar_cf_craft_outcome(array $recipe,array $inputs,string $mode,int $
         $roll=['mode'=>'no_roll','dice'=>null,'successes'=>null];$threshold=$policy['automatic_outcome_threshold'];
     }else{
         if($policy['mode']==='automatic')throw new DomainException('Ricetta automatica: nessun tiro.',400);
-        $roll=pokelar_cf_roll($pool,$mode,$evidence,$random);
+        $roll=pokelar_activity_fate_roll(pokelar_cf_roll($pool,$mode,$evidence,$random),$will);
         $threshold=$roll['successes'];$critical=$recipe['difficulty']-$threshold>=3;
     }
     $outputs=[];
@@ -124,8 +125,8 @@ function pokelar_cf_forage_plan(array $data,string $profile,string $activity,int
         'attribute'=>$rule['attribute'],'skill'=>$rule['skill'],'timeBonus'=>$f['time_bonus_by_ut'][$ut],
         'remainingAfter'=>$remaining===null?null:$remaining-$ut,'tiers'=>$tiers];
 }
-function pokelar_cf_forage_outcome(array $plan,int $pool,string $mode,mixed $evidence,?callable $random=null):array{
-    $roll=pokelar_cf_roll($pool,$mode,$evidence,$random);$successes=$roll['successes'];$tier=min(6,$successes);
+function pokelar_cf_forage_outcome(array $plan,int $pool,string $mode,mixed $evidence,?callable $random=null,?array $will=null):array{
+    $roll=pokelar_activity_fate_roll(pokelar_cf_roll($pool,$mode,$evidence,$random),$will);$successes=$roll['successes'];$tier=min(6,$successes);
     $loot=[];$draws=[];
     if($tier>0){
         if($plan['target']!==null)while($tier>0&&!$plan['tiers'][$tier])$tier--;

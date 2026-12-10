@@ -95,10 +95,10 @@ function pokelar_as_receipt(PDO $pdo,array $ctx,string $key):?array{
     if(!$row||(string)$row['trainer_id']!==(string)$tid)return null;
     return pokelar_as_public_receipt($row);
 }
-function pokelar_as_assert_idle(PDO $pdo,string $scope,int $tid):void{
+function pokelar_as_assert_idle(PDO $pdo,string $scope,int $tid,bool $allowTraining=false):void{
     // Same campaign root is held by the CAM writer. No waiting for a player
     // or Master while the transaction is open.
-    $q=$pdo->prepare('SELECT operation_id FROM as_participants WHERE campaign_id=? AND open_trainer_id=? FOR UPDATE');
+    $q=$pdo->prepare("SELECT p.operation_id FROM as_participants p JOIN as_operations o ON o.campaign_id=p.campaign_id AND o.id=p.operation_id WHERE p.campaign_id=? AND p.trainer_id=? AND o.status='started'".($allowTraining?" AND o.kind<>'pokemon_training'":'').' FOR UPDATE');
     $q->execute([$scope,$tid]);if($q->fetchColumn()!==false)throw new DomainException('Allenatore già impegnato.',409);
     pokelar_as_assert_no_battle($pdo,$scope,$tid);
 }
@@ -109,14 +109,22 @@ function pokelar_as_debit_locked(PDO $pdo,string $scope,int $tid,int $day,array 
     if($q->rowCount()!==1)throw new DomainException('Budget modificato.',409);
 }
 /** Shared internal debit; caller holds CAM root, validated budget and savepoint. */
-function pokelar_as_begin_locked(PDO $pdo,string $scope,int $tid,string $actor,int $day,string $key,string $hash,string $kind,array $budget,int $cost):string{
+function pokelar_as_begin_locked(PDO $pdo,string $scope,int $tid,string $actor,int $day,string $key,string $hash,string $kind,array $budget,int $cost,bool $parallelTraining=false):string{
     if(!$pdo->inTransaction()||$cost<1||$cost>$budget['remainingUT'])throw new LogicException('Invalid locked AS debit');
     pokelar_as_debit_locked($pdo,$scope,$tid,$day,$budget,$cost);
+    if($parallelTraining&&pokelar_table_exists($pdo,'as_session_control')){
+        // Sibling training debits are expected. Preserve invalidation caused by
+        // earlier Master/window changes and never clear an interruption.
+        $current=pokelar_as_budget($pdo,$scope,$tid,$day);$window=pokelar_as_window($pdo,$scope,$day);
+        $pdo->prepare("UPDATE as_session_control c JOIN as_operations o ON o.campaign_id=c.campaign_id AND o.id=c.operation_id SET c.budget_revision=? WHERE c.campaign_id=? AND o.trainer_id=? AND o.kind='pokemon_training' AND o.status='started' AND c.execution_day=? AND c.budget_revision=? AND c.window_revision=? AND c.interruption IS NULL")
+            ->execute([$current['revision'],$scope,$tid,$day,$budget['revision'],$window['revision']]);
+    }
+
     $pdo->prepare("INSERT INTO as_operations(campaign_id,trainer_id,canonical_day,actor_user_id,request_key,payload_hash,kind,status,cost_ut) VALUES(?,?,?,?,?,?,?,'started',?)")
         ->execute([$scope,$tid,$day,$actor,$key,$hash,$kind,$cost]);
     $op=$pdo->lastInsertId();
     $pdo->prepare("INSERT INTO as_participants(campaign_id,operation_id,canonical_day,trainer_id,participation_role,debit_ut,open_trainer_id) VALUES(?,?,?,?,'principal',?,?)")
-        ->execute([$scope,$op,$day,$tid,$cost,$tid]);
+        ->execute([$scope,$op,$day,$tid,$cost,$parallelTraining?null:$tid]);
     return $op;
 }
 /**

@@ -568,6 +568,7 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
 
       {/* D6 Dice Simulator Modal */}
       <DiceSimulatorModal
+        pokemon={pokemonSquad} trainerWill={trainerStatus?.willCurrent} onVitalsChanged={refreshTrainer}
         isOpen={diceModalOpen}
         onClose={() => {
           setDiceModalOpen(false);

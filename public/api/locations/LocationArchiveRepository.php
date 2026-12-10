@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 namespace Pokelar\Locations;
+if (PHP_SAPI !== 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) { http_response_code(404); exit; }
+
 
 /** Master archive candidate. All data access is transaction-scoped. The injected
  * asset inspector must verify a PRIVATE normalized image and dimensions; it must
@@ -32,7 +34,9 @@ final class LocationArchiveRepository {
         }
     }
     private function protectMap(int $id):void {
-        foreach([['location_map_areas','map_id'],['location_pois','map_id'],['location_positions','map_id'],['location_links','from_map_id'],['location_links','to_map_id'],['location_action_requests','target_map_id']] as [$t,$f])if($this->referenced($t,$f,$id))throw new ApiProblem(409,'MAP_REFERENCED');
+        $references=[];
+        foreach([['location_map_areas','map_id','aree'],['location_pois','map_id','POI'],['location_positions','map_id','posizioni'],['location_links','from_map_id','accessi in uscita'],['location_links','to_map_id','accessi in entrata'],['location_action_requests','target_map_id','richieste']] as [$t,$f,$label])if($this->referenced($t,$f,$id))$references[]=$label;
+        if($references)throw new ApiProblem(409,'MAP_REFERENCED','Impossibile eliminare o spostare la mappa: contiene riferimenti a '.implode(', ',$references).'. Puoi sostituire la sola immagine senza rimuoverli.');
     }
     private function guard(string $kind,array $row,?array $old,?int $id):array{
         $parents=$this->parents();
@@ -43,8 +47,9 @@ final class LocationArchiveRepository {
                 break;
             case 'map':
                 $this->mapContext($row['location_id'],null,$parents);
-                if($old&&((int)$old['location_id']!==$row['location_id']||(int)$old['asset_id']!==$row['asset_id']))$this->protectMap($id);
-                if($old&&$old['legacy_origin_location_id']!==null&&(int)$old['location_id']!==$row['location_id'])throw new ApiProblem(409,'LEGACY_MAP_OWNER');
+                // Replacing the image preserves the map identity, coordinates and references.
+                if($old&&(int)$old['location_id']!==$row['location_id'])$this->protectMap($id);
+                if($old&&$old['legacy_origin_location_id']!==null&&(int)$old['location_id']!==$row['location_id'])throw new ApiProblem(409,'LEGACY_MAP_OWNER','Questa mappa proviene dai luoghi esistenti e non può essere spostata. È possibile sostituirne l’immagine.');
                 $dims=$this->privateAsset($row['asset_id']);
                 $row['width_px']=$dims['width'];$row['height_px']=$dims['height'];break;
             case 'area':case 'poi':

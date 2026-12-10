@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 namespace Pokelar\Prototype\DistributionV03;
-require_once __DIR__.'/../../../public/api/distribution/v03/php/Service.php';
+require_once __DIR__.'/../../../public/api/distribution_engine/v03/php/Service.php';
 final class MemoryStore implements Store {
     public array $trainers=[1=>['id'=>1,'active'=>true,'type'=>'PG','locationId'=>10,'inBattle'=>false,'money'=>1000],2=>['id'=>2,'active'=>true,'type'=>'PG','locationId'=>10,'inBattle'=>false,'money'=>1000]];
     public array $accounts=[101=>['role'=>'trainer','trainerId'=>1],102=>['role'=>'trainer','trainerId'=>2],900=>['role'=>'master']];

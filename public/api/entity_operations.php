@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/activity_will.php';
 require_once __DIR__.'/campaign_entities.php';
 require_once __DIR__.'/master_private_workspace.php';
 require_once __DIR__.'/entity_terminals.php';
@@ -183,7 +184,12 @@ function pokelar_entity_operation(PDO $pdo,array $ctx,array $b=[],bool $write=fa
             // Master configured the pool and difficulty. Use existing test rules
             // and server dice; client cannot submit a second roll or score.
             $input=pokelar_master_roll_input(['requestId'=>$key,'label'=>$a['label'],'mode'=>'test','base'=>$a['pool'],'modifier'=>0,'difficulty'=>$a['difficulty']]);
-            $result=pokelar_entity_module_roll($input,$b['roll']??null);
+            $raw=$b['roll']??null;$push=is_array($raw)?($raw['pushFate']??false):false;
+            if(!is_bool($push))throw new DomainException('Pushing Fate non valido.',400);
+            if(is_array($raw))unset($raw['pushFate']);
+            $will=pokelar_activity_push_fate($pdo,['key'=>'activity','trainerId'=>$tid,'sourceId'=>$pokemon??$tid,'pokemonId'=>$pokemon],$push,$a['pool'],$scope);
+            $result=pokelar_activity_fate_roll(pokelar_entity_module_roll($input,$raw),$will);
+            if($will)$result['outcome']=$result['successes']>=$a['difficulty']?'success':($a['difficulty']-$result['successes']>=3?'critical_failure':'failure');
         }
         $pdo->prepare('INSERT INTO entity_operations(campaign_id,entity_id,trainer_id,requester_user_id,context_revision,request_key,payload_hash,interaction_type,entity_revision,presence_json,config_json,inventory_id,inventory_hash,reserved_quantity,result_json,open_key) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')->execute([$scope,$id,$tid,$ctx['userId'],$actor['revision'],$key,$hash,$type,$e['revision'],pokelar_entity_json($presence),pokelar_entity_json($a),$stock,$stockHash,$a['quantity'],$result===null?null:pokelar_entity_json($result),$open]);
         $op=(int)$pdo->lastInsertId();

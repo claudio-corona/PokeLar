@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/campaign_distribution.php';
-require_once __DIR__.'/distribution/v03/php/Service.php';
+require_once __DIR__.'/distribution_engine/v03/php/Service.php';
 use Pokelar\Prototype\DistributionV03\{Store,Service};
 use Pokelar\Prototype\DistributionV02\{Rules,Denied};
 final class PokelarDistributionStore implements Store {

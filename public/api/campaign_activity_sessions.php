@@ -103,13 +103,13 @@ function pokelar_as_session_start(PDO $pdo,array $ctx,string $kind,string $key,a
     $window=pokelar_as_window($pdo,$scope,$day);$budget=pokelar_as_budget($pdo,$scope,$tid,$day);
     if(!$window['enabled']||!$budget['enabled'])throw new DomainException('Attività Secondarie chiuse.',403);
     if($window['revision']!==$command['windowRevision']||$budget['revision']!==$command['budgetRevision'])throw new DomainException('Contesto modificato.',409);
-    pokelar_as_assert_idle($pdo,$scope,$tid);
+    pokelar_as_assert_idle($pdo,$scope,$tid,$kind==='pokemon_training');
     $pdo->exec('SAVEPOINT as_session_start');
     try{
         $plan=$prepare($pdo,$ctx,$command);$cost=$plan['costUT']??null;
         if(!is_int($cost)||$cost<1||$cost>2147483647||($kind==='pokemon_training'&&$cost!==2))throw new LogicException('Invalid session cost');
         if($cost>$budget['remainingUT'])throw new DomainException('UT insufficienti.',409);
-        $id=pokelar_as_begin_locked($pdo,$scope,$tid,$actor,$day,$key,$hash,$kind,$budget,$cost);
+        $id=pokelar_as_begin_locked($pdo,$scope,$tid,$actor,$day,$key,$hash,$kind,$budget,$cost,$kind==='pokemon_training');
         $row=pokelar_as_session_row($pdo,$scope,$tid,$id);
         pokelar_as_control_start($pdo,$scope,$tid,$id,$day,$window,$plan);
         $result=$start($pdo,$ctx,$plan,$id);
@@ -151,8 +151,8 @@ function pokelar_as_session_advance(PDO $pdo,array $ctx,string $id,string $key,a
     $window=pokelar_as_window($pdo,$scope,$day);$budget=pokelar_as_budget($pdo,$scope,$tid,$day);
     if(!$window['enabled']||!$budget['enabled'])throw new DomainException('Sessione sospesa.',403);
     if($window['revision']!==$command['windowRevision'])throw new DomainException('Finestra modificata.',409);
-    $q=$pdo->prepare("SELECT operation_id,debit_ut FROM as_participants WHERE campaign_id=? AND open_trainer_id=? AND participation_role='principal' FOR UPDATE");
-    $q->execute([$scope,$tid]);$part=$q->fetch(PDO::FETCH_ASSOC);
+    $q=$pdo->prepare("SELECT operation_id,debit_ut FROM as_participants WHERE campaign_id=? AND trainer_id=? AND operation_id=? AND participation_role='principal' FOR UPDATE");
+    $q->execute([$scope,$tid,$id]);$part=$q->fetch(PDO::FETCH_ASSOC);
     if(!$part||(string)$part['operation_id']!==$id||(int)$part['debit_ut']!==(int)$row['cost_ut'])throw new DomainException('Partecipazione da riconciliare.',409);
     pokelar_as_assert_no_battle($pdo,$scope,$tid);
     $pdo->exec('SAVEPOINT as_session_step');
@@ -165,8 +165,8 @@ function pokelar_as_session_advance(PDO $pdo,array $ctx,string $id,string $key,a
             $q=$pdo->prepare("UPDATE as_operations SET status=?,result_json=? WHERE campaign_id=? AND id=? AND status='started'");
             $q->execute([$status,json_encode($result,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),$scope,$id]);
             if($q->rowCount()!==1)throw new LogicException('Missing session operation');
-            $q=$pdo->prepare('UPDATE as_participants SET open_trainer_id=NULL WHERE campaign_id=? AND operation_id=? AND open_trainer_id=?');
-            $q->execute([$scope,$id,$tid]);if($q->rowCount()!==1)throw new LogicException('Missing session participant');
+            $q=$pdo->prepare('UPDATE as_participants SET open_trainer_id=NULL WHERE campaign_id=? AND operation_id=? AND trainer_id=?');
+            $q->execute([$scope,$id,$tid]);if($q->rowCount()!==1&&$row['kind']!=='pokemon_training')throw new LogicException('Missing session participant');
         }
         $receipt=pokelar_as_session_append($pdo,$row,$actor,$key,$hash,$command['revision']+1,$status,$result);
         $pdo->exec('RELEASE SAVEPOINT as_session_step');return $receipt;
