@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
+import {Clock,Hammer,Leaf,Wrench,Moon,TrendingUp,ChevronRight} from 'lucide-react';
 import type {BoundCampaignClient,Membership} from '../services/campaignSession';
 import {masterField} from './MasterRecordFields';
 import {ActivityRecords} from './ActivityRecords';
@@ -62,9 +63,9 @@ export function ActivitiesWorkspace({client,membership}:{client:BoundCampaignCli
   const master=membership.role==='master',readOnly=membership.status==='archived';
   const [data,setData]=useState<Day|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const live=useRef(false),working=useRef(false);
-  const [cfOpen,setCfOpen]=useState(false);
-  const [trainingOpen,setTrainingOpen]=useState(false);
-  const [repairOpen,setRepairOpen]=useState(false);
+  const [view,setView]=useState<'menu'|'crafting'|'foraging'|'repair'|'rest'|'training'|'config'>('menu');
+  const [visited,setVisited]=useState<string[]>([]);
+  const open=(v:typeof view)=>{setView(v);setVisited(old=>old.includes(v)?old:[...old,v]);};
   async function load(){
     const result=decode(await client.scoped<Day>(master?'/api/admin/activities/day':'/api/activities/day'),master,membership.trainerId);
     if(live.current)setData(result);
@@ -89,7 +90,7 @@ export function ActivitiesWorkspace({client,membership}:{client:BoundCampaignCli
   const write=(path:string,body:unknown)=>{if(master&&!readOnly&&data?.ready&&data.writable&&!busy)void run({path,body});};
   return <section aria-label="Registro Attività Secondarie" className="space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h4 className="font-mono text-cyan-200">Attività Secondarie</h4>
+      <h4 className="font-mono text-cyan-200 flex items-center gap-2"><Clock size={17}/>Attività Secondarie</h4>
       <button className={silphSecondary} disabled={busy} onClick={()=>void run()}>Aggiorna UT</button>
     </div>
     {error&&<p role="alert" className="text-amber-300 text-sm">{error}</p>}
@@ -101,25 +102,34 @@ export function ActivitiesWorkspace({client,membership}:{client:BoundCampaignCli
       {master?<div className="space-y-3">
         <p>Finestra globale: {data.window.enabled?'aperta':'chiusa'}</p>
         <button className={silphAction} disabled={busy||readOnly||!data.writable} onClick={()=>write('/api/admin/activities/window',{day:data.day,enabled:!data.window!.enabled,expectedRevision:data.window!.revision})}>{data.window.enabled?'Chiudi finestra attività':'Apri finestra attività'}</button>
-        {(data.trainers??[]).map(row=>row.budget&&<BudgetEditor key={data.day+':'+row.trainerId+':'+row.budget.revision} row={row} day={data.day!} disabled={busy||readOnly||!data.writable} save={body=>write('/api/admin/activities/budgets',body)}/>)}
+        <div className="grid grid-cols-2 gap-2 text-xs font-mono sm:grid-cols-3"><div className="silph-container">PG abilitati <strong className="block text-lg text-cyan-200">{(data.trainers??[]).filter(t=>t.budget?.enabled).length}/{data.trainers?.length??0}</strong></div><div className="silph-container">UT consumate <strong className="block text-lg text-slate-100">{(data.trainers??[]).reduce((n,t)=>n+(t.budget?.spentUT??0),0)}</strong></div><div className="silph-container">UT residue <strong className="block text-lg text-cyan-200">{(data.trainers??[]).reduce((n,t)=>n+(t.budget?.remainingUT??0),0)}</strong></div></div>
+        <div className="grid gap-3 md:grid-cols-2">{(data.trainers??[]).map(row=>row.budget&&<BudgetEditor key={data.day+':'+row.trainerId+':'+row.budget.revision} row={row} day={data.day!} disabled={busy||readOnly||!data.writable} save={body=>write('/api/admin/activities/budgets',body)}/>)}</div>
         {!data.trainers?.length&&<p>Nessun PG attivo.</p>}
       </div>:data.budget&&<>
         <Meter budget={data.budget}/>
         <p>{data.available?'Finestra attività aperta':'Attività non autorizzate dal Master'}</p>
       </>}
     </>}
-    {!master&&data?.ready&&data.day!==null&&data.budget&&<details className={silphPanel+' p-3 space-y-2'}>
-      <summary className="cursor-pointer font-mono text-cyan-200">Riposo Extra</summary>
-      <p className="text-sm">{data.budget.remainingUT} UT residue per il giorno narrativo.</p>
-      <p className="text-xs text-slate-400">Riposo narrativo, senza consumo automatico delle UT, recupero PS/Volontà o ricarica. Il Master gestisce le eventuali conseguenze con gli strumenti esistenti. Le UT rimangono disponibili se la finestra viene riaperta.</p>
-    </details>}
     <ActivityRecords client={client} membership={membership}/>
-    <button className={silphSecondary} aria-pressed={repairOpen} onClick={()=>setRepairOpen(v=>!v)}>{master?'Gestisci Riparazioni':'Apri Riparazioni'}</button>
-    {repairOpen&&<RepairWorkspace client={client} membership={membership} onChanged={()=>void run()}/>}
-    <button className={silphSecondary} aria-pressed={trainingOpen} onClick={()=>setTrainingOpen(v=>!v)}>{master?'Gestisci Allenamento Pokémon':'Apri Allenamento Pokémon'}</button>
-    {trainingOpen&&<TrainingWorkspace client={client} membership={membership} onChanged={()=>void run()}/>}
-    <button className={silphSecondary} aria-pressed={cfOpen} onClick={()=>setCfOpen(v=>!v)}>{master?'Configura Crafting e Foraging':'Apri Crafting e Foraging'}</button>
-    {cfOpen&&(master?<CraftingMaster client={client} readOnly={readOnly}/>:<CraftingPlayer client={client} membership={membership} onChanged={()=>void run()}/>)}
+    <div className="flex flex-wrap gap-2 items-center"><h5 className="font-mono text-xs uppercase text-slate-300">{master?'Supervisione e configurazione':'Scegli attività'}</h5>{view!=='menu'&&<button className="silph-tasto-menu ml-auto" onClick={()=>setView('menu')}>Torna al menu</button>}</div>
+    <div hidden={view!=='menu'} className={view==='menu'?'grid gap-2 sm:grid-cols-2':'hidden'}>
+    {((master?[
+      ['config','Configura Crafting e Foraging','Materiali, postazioni e ambienti',Hammer,'text-orange-300'],
+      ['repair','Gestisci Riparazioni','Costo e sessioni',Wrench,'text-sky-300'],
+      ['training','Gestisci Allenamento Pokémon','Richieste e prove',TrendingUp,'text-amber-300']
+    ]:[
+      ['crafting','Crafting e cucina','Ricette, materiali e postazioni',Hammer,'text-orange-300'],
+      ['foraging','Foraging','Raccolta e ricerca mirata',Leaf,'text-emerald-300'],
+      ['repair','Riparazioni','Macchinari e componenti',Wrench,'text-sky-300'],
+      ['rest','Riposo Extra','Riposo narrativo',Moon,'text-indigo-300'],
+      ['training','Allenamento Pokémon','Richiedi e svolgi una sfida',TrendingUp,'text-amber-300']
+    ]) as [typeof view,string,string,typeof Clock,string][]).map(([v,label,description,Icon,color])=><button key={v} aria-label={v==='crafting'?'Apri Crafting e Foraging':!master&&v==='repair'?'Apri Riparazioni':!master&&v==='training'?'Apri Allenamento Pokémon':label} className="silph-container flex items-center gap-3 text-left hover:border-cyan-500/50" onClick={()=>open(v)}><Icon className={color+' shrink-0'} size={22}/><span className="min-w-0 flex-1"><strong className="block text-sm">{label}</strong><span className="text-xs text-slate-400">{description}</span></span><ChevronRight size={16} className="text-slate-500 shrink-0"/></button>)}
+    </div>
+    {visited.includes('rest')&&!master&&<div hidden={view!=='rest'} className={silphPanel+' p-3 space-y-2'}><h5 className="text-indigo-300 font-mono">Riposo Extra</h5><p className="text-sm">{data?.ready&&data.budget?data.budget.remainingUT:'—'} UT residue per il giorno narrativo.</p><p className="text-xs text-slate-400">Riposo narrativo, senza consumo automatico delle UT, recupero PS/Volontà o ricarica. Il Master gestisce le eventuali conseguenze con gli strumenti esistenti. Le UT rimangono disponibili se la finestra viene riaperta.</p></div>}
+    {visited.includes('repair')&&<div hidden={view!=='repair'}><RepairWorkspace client={client} membership={membership} onChanged={()=>void run()}/></div>}
+    {visited.includes('training')&&<div hidden={view!=='training'}><TrainingWorkspace client={client} membership={membership} onChanged={()=>void run()}/></div>}
+    {master&&visited.includes('config')&&<div hidden={view!=='config'}><CraftingMaster client={client} readOnly={readOnly}/></div>}
+    {!master&&(visited.includes('crafting')||visited.includes('foraging'))&&<div hidden={view!=='crafting'&&view!=='foraging'}><CraftingPlayer client={client} membership={membership} onChanged={()=>void run()} requestedKind={view==='foraging'?'foraging':view==='crafting'?'crafting':undefined}/></div>}
     <p className="text-xs text-slate-400">Anteprima CAM: alcune autorizzazioni speciali e altre attività sono ancora da completare.</p>
   </section>;
 }

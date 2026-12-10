@@ -31,8 +31,8 @@ function savePending(key:string,value:string|null){
   // result. A receipt is always fetched through the authenticated actor.
   try{if(value)sessionStorage.setItem(key,value);else sessionStorage.removeItem(key);}catch{/* current mount retains ID */}
 }
-export function CraftingPlayer({client,membership,onChanged}:{client:BoundCampaignClient;membership:Membership;onChanged:()=>void}){
-  const [data,setData]=useState<Catalogue|null>(null),[kind,setKind]=useState<Kind>('crafting'),[recipeId,setRecipeId]=useState(''),[stationId,setStationId]=useState(''),[groups,setGroups]=useState<Record<number,string[]>>({}),[module,setModule]=useState(''),[activity,setActivity]=useState(''),[ut,setUt]=useState(1),[target,setTarget]=useState('');
+export function CraftingPlayer({client,membership,onChanged,requestedKind}:{client:BoundCampaignClient;membership:Membership;onChanged:()=>void;requestedKind?:Kind}){
+  const [data,setData]=useState<Catalogue|null>(null),[kind,setKind]=useState<Kind>(requestedKind??'crafting'),[recipeId,setRecipeId]=useState(''),[stationId,setStationId]=useState(''),[groups,setGroups]=useState<Record<number,string[]>>({}),[module,setModule]=useState(''),[activity,setActivity]=useState(''),[ut,setUt]=useState(1),[target,setTarget]=useState('');
   const [preview,setPreview]=useState<{value:Preview;kind:Kind;command:unknown}|null>(null),[receipt,setReceipt]=useState<Receipt|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   const storage='pokelar.cf.pending:'+membership.campaignId+':'+membership.trainerId;
   const [pending,setPending]=useState<string|null>(()=>readPending(storage)),[checkedMissing,setCheckedMissing]=useState(false);
@@ -52,6 +52,8 @@ export function CraftingPlayer({client,membership,onChanged}:{client:BoundCampai
   }
   useEffect(()=>{live.current=true;void run(load);return()=>{live.current=false;};},[client]);
   const clear=()=>{setPreview(null);setReceipt(null);setError('');};
+  const [recipeQuery,setRecipeQuery]=useState('');
+  useEffect(()=>{if(requestedKind){setKind(requestedKind);setPreview(null);setModule('');}},[requestedKind]);
   const r=data?.recipes?.find(x=>x.id===recipeId);
   const stations=r?[...(data?.stations??[]),...(data?.portable??[])].filter(s=>s.specialization===r.station.specialization&&s.level>=r.station.min_level&&r.station.extra_capabilities.every(c=>s.capabilities.includes(c)||(r.id==='CUC-011'&&!!pokemon&&supportMode==='requirement'&&c==='cooling'))):[];
   const selected=stations.find(s=>stationKey(s)===stationId);
@@ -129,7 +131,8 @@ export function CraftingPlayer({client,membership,onChanged}:{client:BoundCampai
         <div className="flex flex-wrap gap-2">{(['crafting','foraging'] as Kind[]).map(k=><button key={k} className={silphSecondary} aria-pressed={kind===k} disabled={busy} onClick={()=>{clear();setKind(k);setModule('');}}>{k==='crafting'?'Crafting e Cooking':'Foraging'}</button>)}</div>
         {!day?.available&&<p className="text-sm text-amber-300">Finestra attività chiusa.</p>}
         {kind==='crafting'?<>
-          <label className="block text-xs">Ricetta<select aria-label="Ricetta" className={masterField} value={recipeId} disabled={busy} onChange={e=>{clear();setRecipeId(e.target.value);setStationId('');setGroups({});setModule('');}}><option value="">Scegli una ricetta</option>{data.recipes.map(x=><option key={x.id} value={x.id}>{x.category} · {x.name} ({x.costUT} UT){x.masterReview?' · Master':''}</option>)}</select></label>
+          <label className="block text-xs">Cerca ricetta<input type="search" className={masterField} value={recipeQuery} onChange={e=>setRecipeQuery(e.target.value)}/></label>
+          <label className="block text-xs">Ricetta<select aria-label="Ricetta" className={masterField} value={recipeId} disabled={busy} onChange={e=>{clear();setRecipeId(e.target.value);setStationId('');setGroups({});setModule('');}}><option value="">Scegli una ricetta</option>{data.recipes.filter(x=>x.id===recipeId||(x.name+" "+x.category).toLocaleLowerCase('it').includes(recipeQuery.toLocaleLowerCase('it'))).map(x=><option key={x.id} value={x.id}>{x.category} · {x.name} ({x.costUT} UT){x.masterReview?' · Master':''}</option>)}</select></label>
           {r&&<>
             {r.masterReview&&<p className="text-xs text-amber-300">Richiede autorizzazione specifica del Master.</p>}
             {r.station.min_level>0&&<label className="block text-xs">Postazione<select aria-label="Postazione" className={masterField} value={stationId} disabled={busy} onChange={e=>{clear();setStationId(e.target.value);}}><option value="">Scegli postazione · LV {r.station.min_level}+</option>{stations.map(s=><option key={stationKey(s)} value={stationKey(s)}>{s.name} · LV {s.level}{s.kind==='portable'?' · portatile':''}</option>)}</select></label>}

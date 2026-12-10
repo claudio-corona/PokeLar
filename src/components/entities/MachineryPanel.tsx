@@ -36,13 +36,13 @@ export function PlayerMachinery({config,disabled,onSubmit}:{config:MachineryConf
  const grid=config.circuitGrid;const result=useMemo(()=>grid?evaluateCircuitGrid(grid,overrides,[]):null,[grid,overrides]);
  const first=config.elements.find(e=>e.type==='knob');
  const set=(id:string,v:number|boolean)=>setValues(old=>({...old,[id]:v}));
- return <div className="space-y-2 border rounded border-slate-700 p-2"><p>{config.startupSequenceText}</p>
- {config.elements.map(e=><div key={e.id} className="space-y-1 text-xs"><b>{e.label}</b>
- {e.type==='knob'&&<input aria-label={e.label} type="range" min={0} max={100} value={Number(values[e.id]??35)} onChange={ev=>set(e.id,Number(ev.target.value))}/>}
- {['gauge','stability_meter'].includes(e.type)&&<meter min={0} max={100} value={Number(values[e.linkedKnobId??first?.id??'']??35)}/>}
+ return <div className="space-y-3 border rounded-xl border-slate-700 bg-slate-950/80 p-3"><p className="font-mono text-xs text-cyan-200">{config.startupSequenceText}</p><div className="grid gap-2 sm:grid-cols-2">
+ {config.elements.map(e=><div key={e.id} className="space-y-2 text-xs rounded-lg border border-slate-700 bg-slate-900 p-3"><b className="font-mono text-cyan-200">{e.label}</b>
+ {e.type==='knob'&&<><output className="block font-mono text-xl text-cyan-300">{Number(values[e.id]??35)}%</output><input className="w-full accent-cyan-400" disabled={disabled} aria-label={e.label} type="range" min={0} max={100} value={Number(values[e.id]??35)} onChange={ev=>set(e.id,Number(ev.target.value))}/></>}
+ {['gauge','stability_meter'].includes(e.type)&&<meter className="block w-full" min={0} max={100} value={Number(values[e.linkedKnobId??first?.id??'']??35)}/>}
  {e.type==='display'&&<p>{e.displayText}</p>}
- {['lever','button','item_slot'].includes(e.type)&&<label><input type="checkbox" checked={values[e.id]===true||!!config.installed?.[e.id]} disabled={!!config.installed?.[e.id]} onChange={ev=>set(e.id,ev.target.checked)}/> {e.type==='item_slot'?(config.installed?.[e.id]?'Componente installato':'Innesta unità selezionata'):'Attiva'}</label>}
- </div>)}
- {grid&&<><div className="grid gap-1" style={{gridTemplateColumns:'repeat('+grid.cols+',minmax(0,1fr))'}}>{grid.cells.map(c=>{const k=c.row+','+c.col;return <button key={k} disabled={!!c.locked} className={silphSecondary+(result?.cellStates[k]?.energized?' text-emerald-400':'')} onClick={()=>setOverrides(old=>({...old,[k]:c.type==='switch'?{...old[k],switchClosed:!(old[k]?.switchClosed??c.switchClosed??true)}:{rotation:(((old[k]?.rotation??c.rotation)+90)%360) as CircuitCell['rotation']}}))}>{c.type}<br/>{overrides[k]?.rotation??c.rotation}°</button>;})}</div><p>{result?.destinationsSatisfied??0}/{result?.destinationsTotal??0} destinazioni alimentate (anteprima)</p></>}
+ {['lever','button','item_slot'].includes(e.type)&&<label><input type="checkbox" checked={values[e.id]===true||!!config.installed?.[e.id]} disabled={disabled||!!config.installed?.[e.id]} onChange={ev=>set(e.id,ev.target.checked)}/> {e.type==='item_slot'?(config.installed?.[e.id]?'Componente installato':'Innesta unità selezionata'):'Attiva'}</label>}
+ </div>)}</div>
+ {grid&&<><div className="grid gap-1" style={{gridTemplateColumns:'repeat('+grid.cols+',minmax(0,1fr))'}}>{grid.cells.map(c=>{const k=c.row+','+c.col;return <button key={k} disabled={disabled||!!c.locked} className={"aspect-square min-w-0 !p-1 text-[10px] "+silphSecondary+(result?.cellStates[k]?.energized?' text-emerald-400':'')} onClick={()=>setOverrides(old=>({...old,[k]:c.type==='switch'?{...old[k],switchClosed:!(old[k]?.switchClosed??c.switchClosed??true)}:{rotation:(((old[k]?.rotation??c.rotation)+90)%360) as CircuitCell['rotation']}}))}>{c.type}<br/>{overrides[k]?.rotation??c.rotation}°</button>;})}</div><p>{result?.destinationsSatisfied??0}/{result?.destinationsTotal??0} destinazioni alimentate (anteprima)</p></>}
  <button className={silphCompactAction} disabled={disabled} onClick={()=>onSubmit({machineValues:values,circuitOverrides:overrides})}>Invia controllo al Master</button></div>;
 }

@@ -274,6 +274,7 @@ with contextlib.ExitStack() as stack,sync_playwright() as pw:
         page.get_by_role('button',name='Esci').click()
         state['session']=session([],True)
         page.get_by_role('button',name='Accedi con Google').click()
+        page.get_by_role('button',name='Console Admin',exact=True).click()
         expect(page.get_by_text('Admin piattaforma',exact=True)).to_be_visible()
         expect(page.get_by_text('Nessuna campagna accessibile.',exact=False)).to_be_visible()
         page.get_by_label('Nome della campagna').fill('Campagna nuova')

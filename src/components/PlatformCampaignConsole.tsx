@@ -17,6 +17,8 @@ export default function PlatformCampaignConsole({client}:{client:CampaignSession
   const [error,setError]=useState(''),[busy,setBusy]=useState(false),[loaded,setLoaded]=useState(false);
   const generation=useRef(0),working=useRef(false);
   const selectedRef=useRef('');
+  const [tab,setTab]=useState<'campaigns'|'accounts'|'catalogue'>('campaigns');
+  const [query,setQuery]=useState('');
   const [newName,setNewName]=useState(''),[newMaster,setNewMaster]=useState(''),[createConfirm,setCreateConfirm]=useState(false);
   const [impact,setImpact]=useState<{campaignId:string;lifecycleRevision:string;counts:Record<string,number>;blockers:string[];deleteAllowed:false}|null>(null);
   const createKey=useRef<string|null>(null);
@@ -90,8 +92,13 @@ export default function PlatformCampaignConsole({client}:{client:CampaignSession
     <h2 className="silph-titolo-container">Admin piattaforma</h2>
     <p className="text-xs text-slate-400">Metadati amministrativi. Nessun accesso narrativo automatico. Creazione di campagne vuote in collaudo privato. Eliminazione definitiva non ancora abilitata.</p>
     {error&&<p role="alert" className="text-sm text-rose-300">{error}</p>}
-    <PlatformAccountConsole client={client} onChanged={()=>refresh(selectedRef.current)}/>
-    <PlatformCatalogConsole client={client}/>
+    <div className="flex flex-col gap-3 md:flex-row"><nav aria-label="Console Admin" className="flex shrink-0 gap-2 overflow-auto border-b border-slate-800 bg-slate-950 p-2 md:w-48 md:flex-col md:border-b-0 md:border-r md:p-3">
+      <span className="hidden text-xs font-semibold uppercase text-slate-400 md:block">Piattaforma</span>
+      {([['campaigns','Campagne'],['accounts','Account'],['catalogue','Enciclopedie e stato sistema']] as const).map(([v,label])=><button key={v} type="button" className={'silph-tasto-menu shrink-0 text-left '+(tab===v?'silph-tasto-menu-attivo':'')} aria-pressed={tab===v} onClick={()=>setTab(v)}>{label}</button>)}
+    </nav><div className="min-w-0 flex-1 space-y-3">
+    <div hidden={tab!=='accounts'}><PlatformAccountConsole client={client} onChanged={()=>refresh(selectedRef.current)}/></div>
+    <div hidden={tab!=='catalogue'}><PlatformCatalogConsole client={client}/></div>
+    <div hidden={tab!=='campaigns'} className="space-y-3">
     <button className={silphSecondary} disabled={busy} onClick={()=>{setError('');void refresh(selectedRef.current).catch(e=>setError(String(e)));}}>Aggiorna elenco</button>
     {!loaded?<p className="text-xs">Elenco non disponibile. Aggiorna per verificare lo stato corrente.</p>:<>
       <h3 className="silph-titolo-container">Crea campagna</h3>
@@ -108,7 +115,9 @@ export default function PlatformCampaignConsole({client}:{client:CampaignSession
         <div className="flex flex-wrap gap-2"><button className={silphAction} disabled={busy} onClick={()=>void create()}>Conferma creazione</button><button className={silphSecondary} disabled={busy} onClick={()=>setCreateConfirm(false)}>Annulla</button></div>
       </div>}
       <h3 className="silph-titolo-container">Campagne</h3>
-      <ul className="space-y-1">{campaigns.map(c=><li key={c.campaignId}>
+      <label className="block text-xs">Cerca campagna<input type="search" className="w-full bg-slate-950 border border-slate-600 rounded p-2 text-sm" value={query} onChange={e=>setQuery(e.target.value)}/></label>
+      <div className="grid grid-cols-2 gap-2 font-mono text-xs"><div className="silph-container">Campagne <strong className="block text-lg text-cyan-200">{campaigns.length}</strong></div><div className="silph-container">Attive <strong className="block text-lg text-emerald-300">{campaigns.filter(c=>c.status==='active').length}</strong></div></div>
+      <ul className="space-y-1">{campaigns.filter(c=>c.name.toLocaleLowerCase('it').includes(query.toLocaleLowerCase('it'))).map(c=><li key={c.campaignId}>
         <button className="silph-tasto-menu w-full text-left break-words" disabled={busy} aria-pressed={selected===c.campaignId} onClick={()=>choose(c.campaignId)}>
           {c.name} · {c.status==='active'?(c.activeMasters>0?'Attiva':'In attesa di Master'):c.status==='archived'?'Archiviata':'In eliminazione'}
         </button>
@@ -143,5 +152,6 @@ export default function PlatformCampaignConsole({client}:{client:CampaignSession
       </div>}
       <p className="text-xs text-slate-400">Account consultabili: {accounts.length} (prima pagina, massimo 200). Le operazioni usano le revisioni del server; in caso di conflitto aggiorna l’elenco.</p>
     </>}
+    </div></div></div>
   </section>;
 }

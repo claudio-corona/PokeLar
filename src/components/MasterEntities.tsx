@@ -18,6 +18,7 @@ const labels:Record<string,string>={integrity:'Integrità',power:'Alimentazione'
 export function MasterEntities({client,readOnly}:{client:BoundCampaignClient;readOnly:boolean}){
  const [data,setData]=useState<Data|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [mode,setMode]=useState<'model'|'instance'>('model'),[record,setRecord]=useState<Model|Instance|null>(null);
+ const [query,setQuery]=useState(''),[categoryFilter,setCategoryFilter]=useState('');
  const [category,setCategory]=useState('terminal'),[config,setConfig]=useState<Config>(blank),[initial,setInitial]=useState<States>({}),[state,setState]=useState<States>({});
  const [modelId,setModelId]=useState<number|null>(null),[poiId,setPoiId]=useState<number|null>(null),[linkId,setLinkId]=useState<number|null>(null),[recipient,setRecipient]=useState('');
  async function load(){setData(await client.scoped<Data>('/api/admin/entities'));}
@@ -39,8 +40,9 @@ export function MasterEntities({client,readOnly}:{client:BoundCampaignClient;rea
  if(!data.ready)return <p>Archivio Entità non inizializzato.</p>;
  return <div className="space-y-3">
  <div className="flex flex-wrap gap-2"><button className={silphSecondary} onClick={()=>fresh('model')}>Nuovo modello</button><button className={silphSecondary} onClick={()=>fresh('instance')}>Nuova istanza</button><button className={silphSecondary} onClick={()=>void load().catch(e=>setError(String(e)))}>Aggiorna</button></div>
- <div className="grid sm:grid-cols-2 gap-3"><FieldGroup title="Modelli">{data.models.map(m=><button key={m.id} className={silphCompactAction} onClick={()=>select(m)}>{m.config.name} · {data.categories[m.category]}</button>)}</FieldGroup>
- <FieldGroup title="Istanze">{data.instances.map(i=><button key={i.id} className={silphCompactAction} onClick={()=>select(i)}>{i.config.name} · {i.poi_id==null?'Bozza':data.pois.find(p=>Number(p.id)===Number(i.poi_id))?.location_name}</button>)}</FieldGroup></div>
+ <div className="grid gap-2 sm:grid-cols-2"><label className="text-xs">Cerca Entità<input type="search" className={field} value={query} onChange={e=>setQuery(e.target.value)}/></label><label className="text-xs">Categoria<select className={field} value={categoryFilter} onChange={e=>setCategoryFilter(e.target.value)}><option value="">Tutte</option>{Object.entries(data.categories).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label></div>
+ <div className="grid sm:grid-cols-2 gap-3"><FieldGroup title="Modelli">{data.models.filter(m=>(!categoryFilter||m.category===categoryFilter)&&m.config.name.toLocaleLowerCase('it').includes(query.toLocaleLowerCase('it'))).map(m=><button key={m.id} className={silphCompactAction} onClick={()=>select(m)}>{m.config.name} · {data.categories[m.category]}</button>)}</FieldGroup>
+ <FieldGroup title="Istanze">{data.instances.filter(i=>(!categoryFilter||i.category===categoryFilter)&&(i.config.name+" "+(data.pois.find(p=>Number(p.id)===Number(i.poi_id))?.location_name??"")).toLocaleLowerCase('it').includes(query.toLocaleLowerCase('it'))).map(i=><button key={i.id} className={silphCompactAction} onClick={()=>select(i)}>{i.config.name} · {i.poi_id==null?'Bozza':data.pois.find(p=>Number(p.id)===Number(i.poi_id))?.location_name}</button>)}</FieldGroup></div>
  <FieldGroup title={(record?'Modifica ':'Crea ')+(mode==='model'?'modello':'istanza')}>
  <fieldset disabled={readOnly||busy} className="space-y-2">
  {mode==='instance'&&!record&&<label>Modello<select className={field} value={modelId??''} onChange={e=>{const m=data.models.find(m=>Number(m.id)===Number(e.target.value));setModelId(m?Number(m.id):null);if(m){setCategory(m.category);setConfig({...m.config});setInitial({...m.initialState});}else{setConfig(blank());setInitial({});}}}><option value="">Crea modello contestualmente</option>{data.models.map(m=><option key={m.id} value={m.id}>{m.config.name}</option>)}</select></label>}
