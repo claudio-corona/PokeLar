@@ -11,9 +11,10 @@ type Config={theme:string;mode:string;prompt:string;palette:string[];itemId:numb
 type MasterData={ready:boolean;revision:number|null;config:Config|null;hasSecret:boolean;documents:{id:number;title:string}[];catalog:{themes:string[];accessModes:string[];revealModes:string[]}};
 const initial=():Config=>({theme:'corporate',mode:'free',prompt:'',palette:[],itemId:null,documents:[]});
 const secretModes=['password','pin','symbols','security_question','colors','external_clue'];
-export function MasterTerminal({client,id,readOnly}:{client:BoundCampaignClient;id:number;readOnly:boolean}){
+export function MasterTerminal({client,id,readOnly,onDirty}:{client:BoundCampaignClient;id:number;readOnly:boolean;onDirty?:(v:boolean)=>void}){
  const path='/api/admin/entities/'+id+'/terminal';
  const [data,setData]=useState<MasterData|null>(null),[config,setConfig]=useState<Config>(initial),[answer,setAnswer]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ useEffect(()=>{onDirty?.(busy||!!answer||!!data&&JSON.stringify(config)!==JSON.stringify(data.config??initial()));},[busy,answer,data,config,onDirty]);
  const load=async()=>{const r=await client.scoped<MasterData>(path);setData(r);setConfig(r.config??initial());setAnswer('');};
  useEffect(()=>{setData(null);void load().catch(e=>setError(String(e)));},[client,id]);
  const change=(p:Partial<Config>)=>setConfig(old=>({...old,...p}));

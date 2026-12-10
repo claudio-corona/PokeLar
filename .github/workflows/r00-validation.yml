@@ -64,6 +64,11 @@ jobs:
       - run: /tmp/r00-browser/bin/python tests/master_live_dashboard_ui.py
         env:
           R00_USE_PLAYWRIGHT_CHROMIUM: '1'
+          SILPH_SCREENSHOTS: /tmp/silph-ui-evidence
+      - run: /tmp/r00-browser/bin/python tests/silph_entity_ui.py
+        env:
+          R00_USE_PLAYWRIGHT_CHROMIUM: '1'
+          SILPH_SCREENSHOTS: /tmp/silph-ui-evidence
       - run: /tmp/r00-browser/bin/python tests/player_progression_ui.py
         env:
           R00_USE_PLAYWRIGHT_CHROMIUM: '1'
@@ -82,6 +87,14 @@ jobs:
       - run: /tmp/r00-browser/bin/python tests/location_map_module_ui.py
         env:
           R00_USE_PLAYWRIGHT_CHROMIUM: '1'
+      - name: Save synthetic UI evidence (no campaign data)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: silph-ui-evidence
+          path: /tmp/silph-ui-evidence/*.png
+          if-no-files-found: warn
+          retention-days: 7
   backend:
     runs-on: ubuntu-24.04
     timeout-minutes: 20

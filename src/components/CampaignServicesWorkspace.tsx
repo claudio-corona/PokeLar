@@ -35,7 +35,7 @@ export default function CampaignServicesWorkspace({client,membership,onNotesDirt
   useEffect(()=>{if(master)return;let active=true;const check=()=>void client.scoped<{equipped:boolean}>('/api/locations/map-history').then(r=>{if(active)setHasMap(r.equipped);}).catch(()=>{if(active)setHasMap(false);});check();const timer=window.setInterval(check,15000);return()=>{active=false;window.clearInterval(timer);};},[client,master]);
   return <section className="silph-container space-y-2">
     <h3 className="silph-titolo-container">Servizi della campagna</h3>
-    {!master&&device?.ready&&<p className="text-xs font-mono"><span className={device.batteryPercent==null?'text-slate-400':device.batteryPercent<=15?'text-red-400':device.batteryPercent<=30?'text-yellow-400':'text-emerald-400'}>{off?'PokéLar spento · ': 'Batteria · '}{device.batteryPercent==null?'Non disponibile':device.batteryPercent+'%'}</span>{device.accessLevel!=null&&<> · ACCESS LV {device.accessLevel}</>}</p>}
+    {!master&&device?.ready&&<p className="text-xs font-mono"><span className={device.batteryPercent==null||off?'text-slate-400':device.batteryPercent<=15?'text-red-400':device.batteryPercent<=30?'text-yellow-400':'text-emerald-400'}>{off?'PokéLar spento · ': 'Batteria · '}{device.batteryPercent==null?'Non disponibile':device.batteryPercent+'%'}</span>{device.accessLevel!=null&&<> · ACCESS LV {device.accessLevel}</>}</p>}
     <div className="flex flex-wrap gap-2">{(['COM','ARCHIVE','Enciclopedie','Attività Secondarie',...(master?['Tempo','Tiri','Appunti','Luoghi','Luoghi Live','Entità']:['Luoghi',...(hasMap?['MAP']:[]),...moduleTabs])] as Tab[]).filter(t=>!off||(t!=='COM'&&t!=='MAP')).map(t=>
       <button key={t} className={'silph-tasto-menu '+(tab===t?'silph-tasto-menu-attivo':'')} aria-pressed={tab===t} onClick={()=>{if(dirty&&!window.confirm('Modifiche non salvate. Abbandonare la bozza?'))return;reportDirty(false);setTab(tab===t?null:t);}}>{t}</button>)}</div>
     {tab==='COM'&&!off&&(master?<MasterCom client={client} readOnly={readOnly}/>:<PlayerCom client={client} trainerId={membership.trainerId!}/>)}
@@ -49,7 +49,7 @@ export default function CampaignServicesWorkspace({client,membership,onNotesDirt
     {!master&&tab&&moduleTabs.includes(tab as ModuleTab)&&tab!=='CAMERA'&&<PlayerLocationWorkspace key={tab} client={client} module={tab}/>}
     {tab==='CAMERA'&&moduleTabs.includes('CAMERA')&&<CameraWorkspace client={client}/>}
     {tab==='MAP'&&!master&&!off&&hasMap&&<MapHistoryWorkspace client={client}/>}
-    {tab==='Entità'&&master&&<MasterEntities client={client} readOnly={readOnly}/>}
+    {tab==='Entità'&&master&&<MasterEntities client={client} readOnly={readOnly} onDirty={reportDirty}/>}
     {tab==='Luoghi Live'&&master&&<MasterLocationLive client={client} readOnly={readOnly} onDirty={reportDirty}/>}
   </section>;
 }
