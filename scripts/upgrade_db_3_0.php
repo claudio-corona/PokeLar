@@ -60,30 +60,93 @@ function legacyContentColumns(PDO $pdo): array
     return $result;
 }
 
+/**
+ * Cloud hosting has a shared MariaDB process. Permit only a dedicated
+ * staging database account, never a server administrator or wildcard grant.
+ * Do not print SHOW GRANTS: it may include authentication material.
+ */
+function verifyStagingPrivileges(PDO $pdo, string $database): void
+{
+    $role = $pdo->query('SELECT CURRENT_ROLE()')->fetchColumn();
+    if ($role !== null && $role !== false && $role !== 'NONE') {
+        throw new LogicException('Account di staging con ruolo DB attivo: non consentito.');
+    }
+    $target = '`'.str_replace('_', '\\_', $database).'`.*';
+    $hasScope = false;
+    foreach ($pdo->query('SHOW GRANTS')->fetchAll(PDO::FETCH_COLUMN) as $grant) {
+        if (preg_match('/\\bWITH GRANT OPTION\\b/i', $grant)) {
+            throw new LogicException('Account di staging con facoltà di concedere privilegi: non consentito.');
+        }
+        if (preg_match('/^GRANT USAGE ON \\*\\.\\* TO /i', $grant)) {
+            continue;
+        }
+        if (preg_match('/^GRANT [A-Z ,]+ ON (.+?) TO /i', $grant, $matches)
+            && $matches[1] === $target) {
+            $hasScope = true;
+            continue;
+        }
+        throw new LogicException('Privilegi non limitati al solo database di staging. Usa le credenziali della nuova applicazione, non quelle master del server.');
+    }
+    if (!$hasScope) {
+        throw new LogicException('Nessun privilegio esplicito sul database di staging.');
+    }
+}
+
 $stage = 'connessione';
 try {
     [, $mode, $configPath, $name] = $argv;
-    if (!in_array($mode, ['--manifest-template', '--apply-to-copy'], true)
+    $staging = in_array($mode, ['--staging-manifest', '--apply-to-staging'], true);
+    $apply = in_array($mode, ['--apply-to-copy', '--apply-to-staging'], true);
+    if (!in_array($mode, ['--manifest-template', '--apply-to-copy', '--staging-manifest', '--apply-to-staging'], true)
         || !preg_match('/\A[a-zA-Z0-9_]+\z/', $name) || !is_readable($configPath)) {
         throw new LogicException('Argomenti o configurazione non validi.');
     }
     $cfg = require $configPath;
-    if (!is_array($cfg) || ($cfg['DB_HOST'] ?? '') !== 'localhost' || ($cfg['DB_NAME'] ?? '') !== $name) {
+    if (!is_array($cfg) || ($cfg['DB_NAME'] ?? '') !== $name) {
+        throw new LogicException('Il nome del database deve coincidere con DB_NAME.');
+    }
+    $host = $cfg['DB_HOST'] ?? '';
+    if ($staging) {
+        $production = $cfg['CAM_PRODUCTION_DATABASE'] ?? null;
+        if (($cfg['CAM_STAGING_DATABASE'] ?? null) !== $name
+            || !is_string($production) || !preg_match('/\A[a-zA-Z0-9_]+\z/', $production)
+            || strcasecmp($production, $name) === 0
+            || !in_array($host, ['localhost', '127.0.0.1'], true)
+            || empty($cfg['DB_USER'])) {
+            throw new LogicException('Specifica il nome esatto dello staging e quello distinto della produzione nel file privato. Solo connessioni MariaDB locali.');
+        }
+        if ($apply && ($cfg['CAM_STAGING_MAINTENANCE_CONFIRMED'] ?? false) !== true) {
+            throw new LogicException('Conferma manutenzione e backup verificato dello staging nel file privato.');
+        }
+    } elseif ($host !== 'localhost') {
         throw new LogicException('Usa il nome esatto della copia MariaDB su localhost.');
     }
-    $socket = $cfg['DB_SOCKET'] ?? ini_get('pdo_mysql.default_socket');
-    if (!is_string($socket) || !preg_match('~\A/[^;\r\n]+\z~', $socket)) {
-        throw new LogicException('Specifica il percorso assoluto del socket MariaDB.');
+    if ($host === '127.0.0.1') {
+        $port = filter_var($cfg['DB_PORT'] ?? 3306, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1,'max_range'=>65535]]);
+        if ($port === false) {
+            throw new LogicException('Porta MariaDB non valida.');
+        }
+        $dsn = "mysql:host=127.0.0.1;port=$port;dbname=$name;charset=utf8mb4";
+    } else {
+        $socket = $cfg['DB_SOCKET'] ?? ini_get('pdo_mysql.default_socket');
+        if (!is_string($socket) || !preg_match('~\A/[^;\r\n]+\z~', $socket)) {
+            throw new LogicException('Specifica il percorso assoluto del socket MariaDB.');
+        }
+        $dsn = "mysql:unix_socket=$socket;dbname=$name;charset=utf8mb4";
     }
-    $pdo = new PDO("mysql:unix_socket=$socket;dbname=$name;charset=utf8mb4", $cfg['DB_USER'] ?? '', $cfg['DB_PASS'] ?? '', [
+    $pdo = new PDO($dsn, $cfg['DB_USER'] ?? '', $cfg['DB_PASS'] ?? '', [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         PDO::ATTR_EMULATE_PREPARES => false,
         PDO::MYSQL_ATTR_MULTI_STATEMENTS => true,
     ]);
     if ($pdo->query('SELECT DATABASE()')->fetchColumn() !== $name
-        || !str_contains((string)$pdo->query('SELECT VERSION()')->fetchColumn(), 'MariaDB')
-        || (int)$pdo->query('SELECT @@skip_networking')->fetchColumn() !== 1) {
+        || !str_contains((string)$pdo->query('SELECT VERSION()')->fetchColumn(), 'MariaDB')) {
+        throw new LogicException('Database selezionato o motore non compatibile.');
+    }
+    if ($staging) {
+        verifyStagingPrivileges($pdo, $name);
+    } elseif ((int)$pdo->query('SELECT @@skip_networking')->fetchColumn() !== 1) {
         throw new LogicException('È richiesta una copia MariaDB isolata e avviata senza rete.');
     }
 
@@ -96,7 +159,7 @@ try {
         && $pdo->query('SELECT legacy_backfilled_at FROM campaign_platform_state WHERE id=1')->fetchColumn()) {
         throw new LogicException('La copia contiene già un backfill CAM. Usa un ripristino precedente alla migrazione.');
     }
-    if ($mode === '--apply-to-copy' && $pdo->query(
+    if ($apply && $pdo->query(
         "SELECT 1 FROM battle_encounters WHERE status IN ('active','paused') OR
          (status='ended' AND JSON_UNQUOTE(JSON_EXTRACT(state_json,'$.sceneEnded'))='false') LIMIT 1"
     )->fetchColumn() !== false) {
@@ -117,7 +180,7 @@ try {
         }
         $template[$table] ??= [];
     }
-    if ($mode === '--manifest-template') {
+    if (!$apply) {
         echo json_encode(array_map(static fn(array $entries):object => (object)$entries,$template), JSON_THROW_ON_ERROR|JSON_PRETTY_PRINT)."\n";
         exit(0);
     }
@@ -143,15 +206,31 @@ try {
         }
     }
 
-    // Finalization can rewrite items.is_custom. Preserve the legacy value by
-    // rejecting any classification that would rewrite it.
+    // The classification may explicitly normalize a legacy false-custom flag.
+    // Never mark an unreviewed item global, and never convert a custom flag to official.
+    $expectedItemFlags = [];
+    $normalizedItems = 0;
     foreach ($pdo->query('SELECT id,is_custom FROM items') as $item) {
-        if (($manifest['items'][$item['id']]['scope']==='campaign') !== ((int)$item['is_custom']===1)) {
-            throw new LogicException('La classificazione modificherebbe il flag originale di uno strumento.');
+        $entry = $manifest['items'][$item['id']];
+        $isCampaign = $entry['scope'] === 'campaign';
+        $original = (int)$item['is_custom'];
+        if (!in_array($original, [0,1], true)
+            || (!$isCampaign && $original !== 0)
+            || ($isCampaign && $original !== 1 && ($entry['normalizeCustomFlag'] ?? false) !== true)) {
+            throw new LogicException('La classificazione modificherebbe il flag originale di uno strumento senza riconciliazione esplicita.');
+        }
+        $expectedItemFlags[(string)$item['id']] = $isCampaign ? 1 : 0;
+        if ($original !== $expectedItemFlags[(string)$item['id']]) {
+            $normalizedItems++;
         }
     }
     $stage = 'impronte iniziali';
     $columns = legacyContentColumns($pdo);
+    if ($normalizedItems > 0) {
+        // Only the reviewed is_custom metadata can change; all other columns
+        // and every final item flag are checked separately.
+        $columns['items'] = array_values(array_diff($columns['items'], ['is_custom']));
+    }
     $before = legacyContentDigest($pdo,$columns);
     $stage = 'schema additivo';
     foreach (['2026_12_08_master_private_workspace.sql','2026_12_09_pokemon_ball_column.sql'] as $file) {
@@ -188,9 +267,19 @@ try {
         $install($pdo,true);
     }
     $stage = 'verifica contenuti';
+    $actualItemFlags = [];
+    foreach ($pdo->query('SELECT id,is_custom FROM items') as $item) {
+        $actualItemFlags[(string)$item['id']] = (int)$item['is_custom'];
+    }
+    ksort($expectedItemFlags);
+    ksort($actualItemFlags);
+    if ($expectedItemFlags !== $actualItemFlags) {
+        throw new LogicException('Flag degli strumenti diversi dalla classificazione approvata.');
+    }
     if (legacyContentDigest($pdo,$columns)!==$before || array_filter(pokelar_cam_scope_review($pdo))) {
         throw new LogicException('Le impronte dei contenuti o i riferimenti CAM non coincidono.');
     }
+    echo "Flag strumenti riconciliati esplicitamente: $normalizedItems.\n";
     echo "Migrazione della copia completata. Enciclopedie, PG, PNG, Pokémon, inventario e Archive verificati.\n";
 } catch (Throwable $failure) {
     $detail = $failure instanceof LogicException ? ' '.$failure->getMessage() : '';

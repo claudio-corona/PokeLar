@@ -20,7 +20,7 @@ FRESH='pokelar_cam_fresh'
 GENERAL='pokelar_cam_general'
 CAM_RESTORE='pokelar_cam_restore'
 R03_RESTORE='pokelar_r03_restore'
-CAM_CLI='pokelar_cam_cli'
+CAM_CLI='pokelarcamcli'
 CAM_CLI_RESTORE='pokelar_cam_cli_restore'
 NAMES={LEGACY,UPGRADE,RESTORE,FRESH,GENERAL,CAM_RESTORE,R03_RESTORE,CAM_CLI,CAM_CLI_RESTORE}
 
@@ -162,6 +162,16 @@ def run(tmp,stack):
                       f"'DB_NAME'=>'{CAM_CLI}','DB_USER'=>'root','CAM_MIGRATION_MANIFEST'=>'{manifest}'];")
     command=['bash',str(ROOT/'scripts/upgrade_db_3_0.sh')]
     classification=json.loads(sp.check_output([*command,'--manifest-template',str(config),CAM_CLI],env=env,text=True))
+    # Shared-host guard: root is forbidden even on a private server.
+    stage_config=tmp/'staging.php'
+    stage_config.write_text(config.read_text().replace("];",f",'CAM_STAGING_DATABASE'=>'{CAM_CLI}','CAM_PRODUCTION_DATABASE'=>'{LEGACY}'];"))
+    denied=sp.run([*command,'--staging-manifest',str(stage_config),CAM_CLI],env=env,capture_output=True)
+    assert denied.returncode==1 and b'Privilegi' in denied.stderr
+    sql(CAM_CLI,f"CREATE USER 'stage_fixture'@'localhost'; GRANT ALL PRIVILEGES ON \`{CAM_CLI}\`.* TO 'stage_fixture'@'localhost';".replace('\\`','`'))
+    stage_config.write_text(stage_config.read_text().replace("'DB_USER'=>'root'","'DB_USER'=>'stage_fixture'"))
+    assert json.loads(sp.check_output([*command,'--staging-manifest',str(stage_config),CAM_CLI],env=env,text=True))==classification
+    denied=sp.run([*command,'--apply-to-staging',str(stage_config),CAM_CLI],env=env,capture_output=True)
+    assert denied.returncode==1 and b'manutenzione' in denied.stderr and 'campaign_memberships' not in tables(CAM_CLI)
     manifest.write_text(json.dumps(classification))
     invalid=sp.run([*command,'--apply-to-copy',str(config),CAM_CLI],env=env,capture_output=True)
     assert invalid.returncode==1 and b'Classificazione' in invalid.stderr and 'campaign_memberships' not in tables(CAM_CLI)
@@ -173,7 +183,8 @@ def run(tmp,stack):
     open_scene=sp.run([*command,'--apply-to-copy',str(config),CAM_CLI],env=env,capture_output=True)
     assert open_scene.returncode==1 and b'scene aperte' in open_scene.stderr and 'campaign_memberships' not in tables(CAM_CLI)
     sql(CAM_CLI,"UPDATE battle_encounters SET state_json='{\"sceneEnded\":true}' WHERE id=1003")
-    sp.run([*command,'--apply-to-copy',str(config),CAM_CLI],env=env,check=True)
+    stage_config.write_text(stage_config.read_text().replace("];",",'CAM_STAGING_MAINTENANCE_CONFIRMED'=>true];"))
+    sp.run([*command,'--apply-to-staging',str(stage_config),CAM_CLI],env=env,check=True)
     assert invariant(CAM_CLI)==old
     assert sql(CAM_CLI,"SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='moves' AND COLUMN_NAME='effects_json'")=='1'
     assert sql(CAM_CLI,"SELECT scope_kind FROM items WHERE id=1002")=='official'
