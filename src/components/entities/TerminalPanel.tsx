@@ -1,3 +1,4 @@
+import {CatalogPicker,EntitySegments,EntityItemPicker,type EntityCatalogItem} from './EntityMasterFields';
 import {useEffect,useId,useRef,useState,type ReactNode} from 'react';
 import {FileText,Lock,Monitor} from 'lucide-react';
 import type {BoundCampaignClient} from '../../services/campaignSession';
@@ -11,7 +12,7 @@ type Config={theme:string;mode:string;prompt:string;palette:string[];itemId:numb
 type MasterData={ready:boolean;revision:number|null;config:Config|null;hasSecret:boolean;documents:{id:number;title:string}[];catalog:{themes:string[];accessModes:string[];revealModes:string[]}};
 const initial=():Config=>({theme:'corporate',mode:'free',prompt:'',palette:[],itemId:null,documents:[]});
 const secretModes=['password','pin','symbols','security_question','colors','external_clue'];
-export function MasterTerminal({client,id,readOnly,onDirty}:{client:BoundCampaignClient;id:number;readOnly:boolean;onDirty?:(v:boolean)=>void}){
+export function MasterTerminal({client,id,readOnly,onDirty,items=[],section}:{client:BoundCampaignClient;id:number;readOnly:boolean;onDirty?:(v:boolean)=>void;items?:EntityCatalogItem[];section?:'access'|'documents'}){
  const path='/api/admin/entities/'+id+'/terminal';
  const [data,setData]=useState<MasterData|null>(null),[config,setConfig]=useState<Config>(initial),[answer,setAnswer]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  useEffect(()=>{onDirty?.(busy||!!answer||!!data&&JSON.stringify(config)!==JSON.stringify(data.config??initial()));},[busy,answer,data,config,onDirty]);
@@ -20,15 +21,16 @@ export function MasterTerminal({client,id,readOnly,onDirty}:{client:BoundCampaig
  const change=(p:Partial<Config>)=>setConfig(old=>({...old,...p}));
  const update=(id:number,p:Partial<Policy>)=>change({documents:config.documents.map(d=>d.id===id?{...d,...p}:d)});
  const save=async()=>{if(busy||readOnly||!data?.ready)return;setBusy(true);setError('');try{await client.scoped(path,'POST',{expectedRevision:data.revision,config,answer});await load();}catch(e){setError(String(e));}finally{setBusy(false);}};
- return <FieldGroup title="Profilo terminale · configurazione riservata">
+ return <FieldGroup title={section==='documents'?'Documenti ARCHIVE':'Profilo terminale · configurazione riservata'}>
  {!data?.ready?<p>{error||'Terminale non inizializzato.'}</p>:<fieldset disabled={readOnly||busy} className="space-y-2">
- <label>Tema<select className={field} value={config.theme} onChange={e=>change({theme:e.target.value})}>{data.catalog.themes.map(t=><option key={t} value={t}>{TERMINAL_THEMES[t as TerminalThemeId]?.label??t}</option>)}</select></label>
- <label>Modalità accesso<select className={field} value={config.mode} onChange={e=>{change({mode:e.target.value,itemId:null});setAnswer('');}}>{data.catalog.accessModes.map(t=><option key={t}>{t}</option>)}</select></label>
+ <div hidden={section==='documents'} className="grid gap-3 sm:grid-cols-2"><EntitySegments label="Tema" value={config.theme} options={data.catalog.themes.map(t=>[t,TERMINAL_THEMES[t as TerminalThemeId]?.label??t] as const)} onChange={theme=>change({theme})}/>
+ <EntitySegments label="Modalità accesso" value={config.mode} options={data.catalog.accessModes.map(t=>[t,({free:'Libero',password:'Password',pin:'PIN',symbols:'Simboli',security_question:'Domanda',colors:'Colori',external_clue:'Indizio esterno',master_approval:'Approvazione Master',virtual_item:'Oggetto richiesto'} as Record<string,string>)[t]??t] as const)} onChange={mode=>{change({mode,itemId:null});setAnswer('');}}/>
  <label>Domanda / indizio pubblico<input className={field} value={config.prompt} onChange={e=>change({prompt:e.target.value})}/></label>
  {secretModes.includes(config.mode)&&<label>Risposta (vuoto per mantenere quella esistente)<input className={field} type="password" autoComplete="new-password" value={answer} onChange={e=>setAnswer(e.target.value)}/></label>}
  {['symbols','colors'].includes(config.mode)&&<label>Palette (separata da virgole)<input className={field} value={config.palette.join(',')} onChange={e=>change({palette:e.target.value.split(',').map(s=>s.trim())})}/></label>}
- {config.mode==='virtual_item'&&<label>ID oggetto ARCHIVE / inventario reale<input className={field} type="number" min={1} value={config.itemId??''} onChange={e=>change({itemId:e.target.value?Number(e.target.value):null})}/></label>}
- <p>Documenti ARCHIVE</p><select className={field} value="" onChange={e=>{if(e.target.value)change({documents:[...config.documents,{id:Number(e.target.value),titleVisible:false,readable:false,acquirable:false,reveal:'permanent',seconds:0,replay:false}]});}}><option value="">Aggiungi documento</option>{data.documents.filter(d=>!config.documents.some(p=>p.id===Number(d.id))).map(d=><option key={d.id} value={d.id}>{d.title}</option>)}</select>
+ {config.mode==='virtual_item'&&<EntityItemPicker label="Oggetto ARCHIVE / inventario reale" items={items} disabled={readOnly||busy} value={config.itemId} onChange={itemId=>change({itemId})}/>}
+ </div><div hidden={section==='access'} className="space-y-3"><CatalogPicker label="Aggiungi documento ARCHIVE" rows={data.documents.filter(d=>!config.documents.some(p=>p.id===Number(d.id)))} name={d=>d.title} choose={d=>change({documents:[...config.documents,{id:Number(d.id),titleVisible:false,readable:false,acquirable:false,reveal:'permanent',seconds:0,replay:false}]})}/>
+
  {config.documents.map(d=><div key={d.id} className="border rounded border-slate-800 p-2 space-y-1 text-xs"><b>{data.documents.find(x=>Number(x.id)===d.id)?.title??'Documento non disponibile'}</b>
  <label className="block"><input type="checkbox" checked={d.titleVisible} onChange={e=>update(d.id,{titleVisible:e.target.checked,...(!e.target.checked?{readable:false,acquirable:false}:{})})}/> Titolo visibile</label>
  <label className="block"><input type="checkbox" disabled={!d.titleVisible} checked={d.readable} onChange={e=>update(d.id,{readable:e.target.checked,...(!e.target.checked?{acquirable:false}:{})})}/> Consultabile</label>
@@ -36,7 +38,7 @@ export function MasterTerminal({client,id,readOnly,onDirty}:{client:BoundCampaig
  <select className={field} value={d.reveal} onChange={e=>update(d.id,{reveal:e.target.value,seconds:e.target.value==='permanent'?0:15})}>{data.catalog.revealModes.map(r=><option key={r}>{r}</option>)}</select>
  {d.reveal!=='permanent'&&<><label>Secondi<input className={field} type="number" min={1} max={86400} value={d.seconds} onChange={e=>update(d.id,{seconds:Number(e.target.value)})}/></label><label><input type="checkbox" checked={d.replay} onChange={e=>update(d.id,{replay:e.target.checked})}/> Replay consentito</label></>}
  <button className={silphSecondary} onClick={()=>change({documents:config.documents.filter(p=>p.id!==d.id)})}>Rimuovi</button></div>)}
- <button className={silphCompactAction} onClick={()=>void save()}>Salva profilo e revoca vecchi accessi</button>
+ </div><div className="flex gap-2"><button className={silphSecondary} type="button" onClick={()=>{if(window.confirm('Annullare le modifiche al terminale?')){setConfig(data.config??initial());setAnswer('');}}}>Annulla</button><button className={silphCompactAction} onClick={()=>void save()}>Salva profilo e revoca vecchi accessi</button></div>
  </fieldset>}{error&&<p role="alert">{error}</p>}</FieldGroup>;
 }
 type PlayerData={actions?:{type:string;mode:string;pool?:number;quantity:number;components?:{id:number;name:string;free:number}[]}[];theme:TerminalThemeId;mode:string;prompt:string;palette:string[];granted:boolean;documents:{id:number;title:string;readable:boolean;acquirable:boolean;replay:boolean}[];items:{id:number;name:string}[]};

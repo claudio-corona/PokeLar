@@ -119,7 +119,8 @@ function pokelar_entity_master(PDO $pdo,array $ctx,array $b=[],bool $write=false
         $dims=[];foreach(array_keys(pokelar_entity_categories()) as $cat)$dims[$cat]=pokelar_entity_dimensions($cat);
         return ['ok'=>true,'ready'=>true,'models'=>$models,'instances'=>$instances,'categories'=>pokelar_entity_categories(),'dimensions'=>$dims,
             'pois'=>$read('SELECT p.id,p.name,p.location_id,l.name AS location_name FROM location_pois p JOIN locations l ON l.campaign_id=p.campaign_id AND l.id=p.location_id WHERE p.campaign_id=? ORDER BY l.name,p.name'),
-            'links'=>$read('SELECT id,name,from_location_id,to_location_id,controller_poi_id FROM location_links WHERE campaign_id=? ORDER BY name,id')];
+            'links'=>$read('SELECT id,name,from_location_id,to_location_id,controller_poi_id FROM location_links WHERE campaign_id=? ORDER BY name,id'),
+            'componentRecipients'=>$read("SELECT t.id,t.name,p.location_id AS locationId FROM trainers t JOIN location_positions p ON p.trainer_id=t.id AND p.campaign_id=t.campaign_id WHERE t.campaign_id=? AND t.trainer_type='PG' AND t.is_archived=0 AND p.location_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM battle_encounters b JOIN battle_memberships m ON m.battle_id=b.id WHERE b.campaign_id=t.campaign_id AND m.trainer_id=t.id AND b.status IN ('active','paused')) ORDER BY t.name,t.id")];
     }
     $op=$b['action']??null;
     if($op==='remove_component'){require_once __DIR__.'/entity_machinery.php';return pokelar_machine_remove($pdo,$ctx,$b);}

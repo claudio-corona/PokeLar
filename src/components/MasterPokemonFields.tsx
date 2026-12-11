@@ -1,3 +1,4 @@
+import {Fragment} from 'react';
 import { silphCompactAction } from './silphTheme';
 import { PokeballIcon } from './PokeballIcon';
 import { pokemonTypes, typeEffectiveness, type TypeOverride, type PokemonType } from '../data/typeEffectiveness';
@@ -48,15 +49,16 @@ function pick(data: Data, defaults: Data): Data {
   }));
 }
 
-export function CatalogPicker<T>({ label, rows, name, choose, disabled = false, searchOnly = false }: {
+export function CatalogPicker<T>({ label, rows, name, choose, disabled = false, searchOnly = false, group }: {
   label: string; rows: T[]; name: (entry: T) => string; choose: (entry: T) => void;
-  disabled?: boolean | ((entry: T) => boolean); searchOnly?: boolean;
+  disabled?: boolean | ((entry: T) => boolean); searchOnly?: boolean; group?: (entry:T)=>string;
 }) {
   const [query, setQuery] = useState('');
   const normalizeSearch = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase();
   const search = normalizeSearch(query);
   const matches = search ? rows.filter((entry) => normalizeSearch(name(entry)).includes(search)) : rows;
   const [limit, setLimit] = useState(12);
+  const visibleRows=matches.slice(0,limit);
   return <div className="space-y-2">
     <label className="block text-sm">{label}
       <input className={masterField} type="search" value={query}
@@ -64,11 +66,11 @@ export function CatalogPicker<T>({ label, rows, name, choose, disabled = false, 
     </label>
     {(!searchOnly || search) && <>
       <ul className="grid max-h-56 gap-1 overflow-auto sm:grid-cols-2">
-        {matches.slice(0, limit).map((entry, i) => <li key={`${name(entry)}-${i}`}>
+        {visibleRows.map((entry, i) => <Fragment key={`${name(entry)}-${i}`}>{group&&(i===0||group(entry)!==group(visibleRows[i-1]))&&<li className="sm:col-span-2 text-xs font-mono text-cyan-300 border-b border-slate-800 pb-1">{group(entry)}</li>}<li>
           <button type="button" disabled={typeof disabled === 'function' ? disabled(entry) : disabled}
             className="w-full rounded border border-slate-700 px-2 py-1.5 text-left text-sm hover:border-cyan-400 disabled:opacity-50"
             onClick={() => choose(entry)}>{name(entry)}</button>
-        </li>)}
+        </li></Fragment>)}
       </ul>
       {!matches.length && <p className="text-sm text-slate-400">Nessuna voce disponibile.</p>}
       {matches.length > limit && <button type="button" className="text-sm text-cyan-200"
