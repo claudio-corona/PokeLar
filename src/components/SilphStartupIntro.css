@@ -16,4 +16,4 @@
 @keyframes silph-intro-dot-lower{0%,34%{transform:translate(0,0)}80%,100%{transform:translate(-45px,132px)}}
 @keyframes silph-intro-symbol{0%,78%{opacity:1}96%,100%{opacity:0}}
 @keyframes silph-intro-final{0%,78%{opacity:0}96%,100%{opacity:1}}
-@media(prefers-reduced-motion:reduce){.silph-startup-intro{display:none}.silph-startup-intro *{animation:none!important}}
+@media(prefers-reduced-motion:reduce){.silph-startup-intro:not(.silph-startup-motion) *{animation:none!important}.silph-startup-intro:not(.silph-startup-motion) .silph-startup-symbol{opacity:0}.silph-startup-intro:not(.silph-startup-motion) .silph-startup-final{opacity:1}}

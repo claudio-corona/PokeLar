@@ -4,31 +4,38 @@ import {campaignSession} from '../services/googleAuth';
 import { silphSecondary } from './silphTheme';
 import './SilphStartupIntro.css';
 
-// Keep one intro per authenticated account entry; internal navigation never remounts this root component.
+// Root-mounted: one intro per authenticated session, never per internal route.
 export function SilphStartupIntro(){
   const [accountId,setAccountId]=useState(()=>campaignSession.snapshot().session?.account.id??null);
   const [visible,setVisible]=useState(false);
+  const [foreground,setForeground]=useState(()=>document.visibilityState==='visible'&&document.hasFocus());
+  const [reduced,setReduced]=useState(()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [playMotion,setPlayMotion]=useState(false);
   useEffect(()=>{
     const update=()=>setAccountId(campaignSession.snapshot().session?.account.id??null);
     const unsubscribe=campaignSession.subscribe(update);update();return unsubscribe;
   },[]);
-  useEffect(()=>{setVisible(accountId!==null&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches);},[accountId]);
+  useEffect(()=>{setVisible(accountId!==null);setPlayMotion(false);},[accountId]);
   useEffect(()=>{
-    if(!visible)return;
-    const finish=()=>setVisible(false);
+    const update=()=>setForeground(document.visibilityState==='visible'&&document.hasFocus());
     const media=window.matchMedia('(prefers-reduced-motion: reduce)');
-    const onMotion=()=>{if(media.matches)finish();};
+    const motion=()=>{setReduced(media.matches);setPlayMotion(false);};
+    document.addEventListener('visibilitychange',update);window.addEventListener('focus',update);window.addEventListener('blur',update);media.addEventListener('change',motion);
+    return()=>{document.removeEventListener('visibilitychange',update);window.removeEventListener('focus',update);window.removeEventListener('blur',update);media.removeEventListener('change',motion);};
+  },[]);
+  useEffect(()=>{
+    if(!visible||!foreground)return;
+    const finish=()=>setVisible(false);
     const onKey=(e:KeyboardEvent)=>{if(e.key==='Escape'||e.key==='Tab')finish();};
-    const onPointer=(e:PointerEvent)=>{if(!(e.target instanceof Element)||!e.target.closest('[data-silph-intro]'))finish();};
-    const timer=window.setTimeout(finish,3500);
-    media.addEventListener('change',onMotion);
+    // Start after the foreground frame, rather than while Google's popup has focus.
+    let timer:number|undefined;
+    const frame=window.requestAnimationFrame(()=>{timer=window.setTimeout(finish,3500);});
     window.addEventListener('keydown',onKey);
-    window.addEventListener('pointerdown',onPointer,true);
-    return()=>{window.clearTimeout(timer);media.removeEventListener('change',onMotion);window.removeEventListener('keydown',onKey);window.removeEventListener('pointerdown',onPointer,true);};
-  },[visible,accountId]);
+    return()=>{window.cancelAnimationFrame(frame);window.clearTimeout(timer);window.removeEventListener('keydown',onKey);};
+  },[visible,foreground,accountId,reduced,playMotion]);
   const skip=()=>setVisible(false);
-  if(!visible||accountId===null)return null;
-  return <aside key={accountId} data-silph-intro="" aria-label="Introduzione SILPH" className="silph-startup-intro">
+  if(!visible||!foreground||accountId===null)return null;
+  return <aside key={accountId+':'+String(playMotion)} data-silph-intro="" aria-label="Introduzione SILPH" className={'silph-startup-intro'+(playMotion?' silph-startup-motion':'')}>
     <div className="silph-startup-stage" aria-hidden="true">
       <svg className="silph-startup-symbol" viewBox="0 0 600 500" xmlns="http://www.w3.org/2000/svg">
         <g transform="translate(300 212) scale(.52)" fill="#d5e4ff">
@@ -48,6 +55,9 @@ export function SilphStartupIntro(){
         <span className="font-mono text-[10px] tracking-widest uppercase text-cyan-300">PokéLar 3.0 · Terminale</span>
       </div>
     </div>
-    <button type="button" className={silphSecondary+' silph-startup-skip'} onClick={skip}>Salta introduzione</button>
+    <div className="silph-startup-skip flex flex-wrap justify-end gap-2">
+      {reduced&&!playMotion&&<button type="button" className={silphSecondary} onClick={()=>setPlayMotion(true)}>Riproduci animazione</button>}
+      <button type="button" className={silphSecondary} onClick={skip}>Salta introduzione</button>
+    </div>
   </aside>;
 }
