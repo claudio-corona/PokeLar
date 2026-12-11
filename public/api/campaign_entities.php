@@ -131,7 +131,7 @@ function pokelar_entity_master(PDO $pdo,array $ctx,array $b=[],bool $write=false
         'instance_create'=>['action','modelId','newModel','poiId','config','initialState'],
         'instance_duplicate'=>['action','id','expectedRevision','poiId','name'],
         'instance_update'=>['action','id','expectedRevision','modelId','poiId','config','initialState','state'],
-        'instance_delete'=>['action','id','expectedRevision'],
+        'instance_delete'=>['action','id','expectedRevision','recipientTrainerId'],
         'door_link'=>['action','id','expectedRevision','linkId','attach'],
         default=>throw new DomainException('Azione non valida.',400)};
     if(array_diff(array_keys($b),$fields))throw new DomainException('Campi non validi.',400);
@@ -187,8 +187,31 @@ function pokelar_entity_master(PDO $pdo,array $ctx,array $b=[],bool $write=false
             }else{
                 $pdo->prepare("UPDATE location_links SET controller_poi_id=NULL,access_state='blocked' WHERE campaign_id=? AND controller_poi_id=?")->execute([$scope,$r['poi_id']]);
             }
-            if($op==='instance_delete'&&$hasContents($r))throw new DomainException('Sposta o rimuovi prima il contenuto del contenitore.',409);
+
             if($op==='instance_delete'){
+                // Return installed material before removing its attachment, in this transaction.
+                if(pokelar_table_exists($pdo,'entity_machine_installed')){
+                    $q=$pdo->prepare('SELECT * FROM entity_machine_installed WHERE campaign_id=? AND entity_id=? FOR UPDATE');$q->execute([$scope,$id]);$installedRows=$q->fetchAll(PDO::FETCH_ASSOC);
+                    if($installedRows){
+                        $recipient=pokelar_entity_id($b['recipientTrainerId']??null);
+                        $owner=pokelar_cam_admin_trainer_guard($pdo,$scope,$recipient,true);
+                        if($owner['trainer_type']!=='PG'||$owner['is_archived'])throw new DomainException('Scegli un PG attivo per restituire i componenti.',400);
+                        foreach($installedRows as $installedRow){$item=json_decode($installedRow['item_json'],true,512,JSON_THROW_ON_ERROR);pokelar_append_inventory($pdo,$recipient,$item,1,$item['section'],null,$scope);}
+                        $pdo->prepare('DELETE FROM entity_machine_installed WHERE campaign_id=? AND entity_id=?')->execute([$scope,$id]);
+                    }
+                }
+                // Keep UT/TP/WP history; close linked active repair sessions and release their locks.
+                if(pokelar_table_exists($pdo,'as_repair_links')){
+                    $q=$pdo->prepare('SELECT l.operation_id FROM as_repair_links l JOIN entity_operations e ON e.id=l.entity_operation_id AND e.campaign_id=l.campaign_id WHERE l.campaign_id=? AND e.entity_id=?');$q->execute([$scope,$id]);
+                    foreach($q->fetchAll(PDO::FETCH_COLUMN) as $operation){
+                        $pdo->prepare("UPDATE as_operations SET status='failed',result_json=JSON_OBJECT('entityDeleted',true) WHERE campaign_id=? AND id=? AND status='started'")->execute([$scope,$operation]);
+                        $pdo->prepare('UPDATE as_participants SET open_trainer_id=NULL WHERE campaign_id=? AND operation_id=?')->execute([$scope,$operation]);
+                        $pdo->prepare('DELETE FROM as_repair_links WHERE campaign_id=? AND operation_id=?')->execute([$scope,$operation]);
+                    }
+                }
+                foreach(['as_repair_config','cf_stations'] as $dependent)if(pokelar_table_exists($pdo,$dependent))$pdo->prepare("DELETE FROM $dependent WHERE campaign_id=? AND entity_id=?")->execute([$scope,$id]);
+                // Container objects remain at the same POI, now as recoverable loot.
+
                 foreach(['entity_terminal_reveals','entity_terminal_profiles'] as $owned)if(pokelar_table_exists($pdo,$owned))$pdo->prepare("DELETE FROM $owned WHERE campaign_id=? AND entity_id=?")->execute([$scope,$id]);
                 if(pokelar_table_exists($pdo,'entity_operations')){
                     $pdo->prepare("UPDATE entity_operations SET status='cancelled',open_key=NULL WHERE campaign_id=? AND entity_id=? AND status='pending'")->execute([$scope,$id]);
