@@ -1,0 +1,341 @@
+{
+  "rules": [
+    {
+      "kind": "repeatHitEffect",
+      "scope": "each_hit"
+    },
+    {
+      "kind": "repeatModifiers",
+      "hits": [
+        {
+          "attempt": 5,
+          "priorSuccessfulHits": 4,
+          "damageDice": 1
+        }
+      ]
+    },
+    {
+      "kind": "powerOverride",
+      "power": 2,
+      "condition": {
+        "kind": "moveUsedThisRound",
+        "slug": "defense-curl"
+      }
+    },
+    {
+      "kind": "repeatConditionLimit",
+      "condition": "flinch",
+      "chanceDice": 3,
+      "maxAppliedPerChain": 1
+    },
+    {
+      "kind": "chainReward",
+      "successfulHits": 5,
+      "effect": {
+        "kind": "statGroup",
+        "recipient": "user",
+        "effects": [
+          {
+            "kind": "stat",
+            "stat": "dex",
+            "amount": 1
+          },
+          {
+            "kind": "stat",
+            "stat": "defense",
+            "amount": -1
+          }
+        ]
+      }
+    },
+    {
+      "kind": "repeatModifiers",
+      "hits": [
+        {
+          "attempt": 2,
+          "damageDice": 1,
+          "accuracyPenalty": 1
+        },
+        {
+          "attempt": 3,
+          "damageDice": 2,
+          "accuracyPenalty": 2
+        }
+      ]
+    },
+    {
+      "kind": "repeatModifiers",
+      "hits": [
+        {
+          "attempt": 3,
+          "damageDice": 1
+        }
+      ]
+    },
+    {
+      "kind": "chainReward",
+      "successfulHits": 3,
+      "effect": {
+        "kind": "grantMoveProperty",
+        "property": "highCritical",
+        "categories": [
+          "physical",
+          "special"
+        ],
+        "duration": "scene"
+      }
+    },
+    {
+      "kind": "charge",
+      "chargeActions": 1,
+      "releaseActions": 1,
+      "weatherOverrides": {
+        "sun": 0,
+        "rain": 2,
+        "sandstorm": 2,
+        "hail": 2,
+        "snow": 2
+      }
+    },
+    {
+      "kind": "charge",
+      "chargeActions": 1,
+      "releaseActions": 1
+    },
+    {
+      "kind": "charge",
+      "chargeActions": 1,
+      "releaseActions": 1,
+      "whileCharging": {
+        "kind": "contactRetaliation",
+        "condition": "majorBurn",
+        "chanceDice": 0
+      }
+    },
+    {
+      "kind": "charge",
+      "chargeActions": 1,
+      "releaseActions": 1,
+      "whileCharging": {
+        "kind": "temporaryStat",
+        "stat": "defense",
+        "amount": 1
+      }
+    },
+    {
+      "kind": "charge",
+      "chargeActions": 1,
+      "releaseActions": 1,
+      "whileCharging": {
+        "kind": "onHitCondition",
+        "recipient": "user",
+        "condition": "flinch"
+      }
+    },
+    {
+      "kind": "charge",
+      "chargeActions": 1,
+      "releaseActions": 1,
+      "outOfRange": {
+        "mode": "underground",
+        "allowedMoves": [
+          "earth-power",
+          "earthquake",
+          "fissure",
+          "magnitude",
+          "stomping-tantrum"
+        ],
+        "vulnerable": {
+          "extraDamage": 2,
+          "noReactions": true,
+          "ignoreForceFields": true,
+          "ignoreCover": true
+        }
+      }
+    },
+    {
+      "kind": "charge",
+      "chargeActions": 1,
+      "releaseActions": 1,
+      "onChargeStart": {
+        "kind": "statGroup",
+        "recipient": "user",
+        "effects": [
+          {
+            "kind": "stat",
+            "stat": "spe",
+            "amount": 1
+          }
+        ]
+      }
+    },
+    {
+      "kind": "charge",
+      "chargeActions": 1,
+      "releaseActions": 1,
+      "outOfRange": {
+        "mode": "air",
+        "allowedMoves": [
+          "thunder",
+          "twister",
+          "sky-uppercut",
+          "gust",
+          "hurricane",
+          "smack-down"
+        ],
+        "vulnerable": {
+          "extraDamage": 2,
+          "noReactions": true,
+          "ignoreForceFields": true,
+          "ignoreCover": true
+        }
+      }
+    },
+    {
+      "kind": "charge",
+      "chargeActions": 1,
+      "releaseActions": 1,
+      "outOfRange": {
+        "mode": "vanish",
+        "allowedMoves": []
+      },
+      "ignoreProtection": [
+        "shield",
+        "forceField",
+        "cover"
+      ]
+    },
+    {
+      "kind": "charge",
+      "chargeActions": 1,
+      "releaseActions": 1,
+      "outOfRange": {
+        "mode": "underwater",
+        "allowedMoves": [
+          "scald",
+          "surf",
+          "whirlpool",
+          "freeze-dry",
+          "sheer-cold"
+        ],
+        "vulnerable": {
+          "extraDamage": 2,
+          "noReactions": true,
+          "ignoreForceFields": true,
+          "ignoreCover": true
+        }
+      }
+    },
+    {
+      "kind": "recharge",
+      "actions": 1,
+      "due": "next_round",
+      "trigger": "successful_direct_hit",
+      "persistsOnRecall": true
+    },
+    {
+      "kind": "actionWillCost",
+      "recipient": "resolved_target",
+      "amount": 1,
+      "durationRounds": 1
+    },
+    {
+      "kind": "ongoingDamage",
+      "dice": 2,
+      "damageType": "typeless",
+      "durationRounds": 4,
+      "ignoreDefense": true,
+      "stackPolicy": "first_source",
+      "tick": "end_round",
+      "block": {
+        "recipients": [
+          "resolved_target"
+        ],
+        "durationRounds": 4
+      },
+      "evadeDifficulty": "master_choice"
+    },
+    {
+      "kind": "ongoingDamage",
+      "dice": 2,
+      "damageType": "typeless",
+      "durationRounds": 4,
+      "ignoreDefense": true,
+      "stackPolicy": "first_source",
+      "tick": "end_round"
+    },
+    {
+      "kind": "ongoingDamage",
+      "dice": 2,
+      "damageType": "typeless",
+      "durationRounds": 4,
+      "ignoreDefense": true,
+      "stackPolicy": "first_source",
+      "tick": "end_round",
+      "extraFlatDamage": {
+        "types": [
+          "steel",
+          "water"
+        ],
+        "amount": 1
+      },
+      "directTypeRule": {
+        "types": [
+          "steel",
+          "water"
+        ],
+        "effect": "super_effective"
+      }
+    },
+    {
+      "kind": "ongoingDamage",
+      "dice": 2,
+      "damageType": "typeless",
+      "durationRounds": 4,
+      "ignoreDefense": true,
+      "stackPolicy": "first_source",
+      "tick": "end_round",
+      "block": {
+        "recipients": [
+          "user",
+          "resolved_target"
+        ],
+        "durationRounds": 4
+      },
+      "evadeDifficulty": "master_choice"
+    },
+    {
+      "kind": "recordMoveSuccess",
+      "duration": "round"
+    },
+    {
+      "kind": "charge",
+      "chargeActions": 1,
+      "releaseActions": 1,
+      "weatherOverrides": {
+        "rain": 0
+      },
+      "onChargeStart": {
+        "kind": "statGroup",
+        "recipient": "user",
+        "effects": [
+          {
+            "kind": "stat",
+            "stat": "spe",
+            "amount": 1
+          }
+        ]
+      }
+    },
+    {
+      "kind": "charge",
+      "chargeActions": 1,
+      "releaseActions": 1,
+      "outOfRange": {
+        "mode": "vanished",
+        "allowedMoves": []
+      },
+      "ignoreProtection": true
+    }
+  ]
+}

@@ -1,0 +1,1114 @@
+[
+  {
+    "id": "sole-cocente",
+    "category": "Meteo",
+    "label": "Sole cocente",
+    "scopes": [
+      "global"
+    ],
+    "adapter": "weather",
+    "description": "Fuoco +1 dado danno; Acqua −1 danno totale; impedisce nuovi congelamenti.",
+    "aliases": [],
+    "baselineSupport": "partial",
+    "details": {
+      "source": "Corebook 3.0, p. 88",
+      "engineReferences": [
+        "battle_rules.php:334–359, 463–484, 802–806",
+        "battle_conditions.php:13–33",
+        "battle_effects.php:369–384"
+      ],
+      "effects": [
+        {
+          "text": "+1 dado alla riserva di danno delle mosse Fuoco.",
+          "baseline": "Presente"
+        },
+        {
+          "text": "−1 al danno totale delle mosse Acqua.",
+          "baseline": "Presente"
+        },
+        {
+          "text": "Non si può infliggere un nuovo Congelamento; quelli precedenti non vengono rimossi per questa sola regola.",
+          "baseline": "Presente"
+        },
+        {
+          "text": "Non può essere attivo di notte o dove la luce del sole non arriva.",
+          "baseline": "Master"
+        }
+      ],
+      "notes": [
+        "Il meteo è globale. Durata naturale scelta dal Master; le mosse/abilità conservano durata e priorità proprie. Antimeteo, soppressioni, abilità e strumenti possono modificare gli effetti.",
+        "Interazioni, ad esempio, con Solarraggio, Mattindoro, Clorofilla e Solarpotere. Non assumere che tutte siano automatizzate."
+      ]
+    }
+  },
+  {
+    "id": "pioggia",
+    "category": "Meteo",
+    "label": "Pioggia",
+    "scopes": [
+      "global"
+    ],
+    "adapter": "weather",
+    "description": "Acqua +1 dado danno; Fuoco −1 danno totale; impedisce nuove scottature II/III.",
+    "aliases": [],
+    "baselineSupport": "partial",
+    "details": {
+      "source": "Corebook 3.0, p. 88",
+      "engineReferences": [
+        "battle_rules.php:334–359, 463–484, 802–806",
+        "battle_conditions.php:13–33",
+        "battle_effects.php:369–384"
+      ],
+      "effects": [
+        {
+          "text": "+1 dado alla riserva di danno delle mosse Acqua.",
+          "baseline": "Presente"
+        },
+        {
+          "text": "−1 al danno totale delle mosse Fuoco.",
+          "baseline": "Presente"
+        },
+        {
+          "text": "Non si possono infliggere nuove scottature di grado II o III; quelle già presenti restano.",
+          "baseline": "Presente"
+        },
+        {
+          "text": "Non può essere attiva in ambienti chiusi o dove la pioggia non arriva.",
+          "baseline": "Master"
+        }
+      ],
+      "notes": [
+        "Il meteo è globale. Durata naturale scelta dal Master; le mosse/abilità conservano durata e priorità proprie. Antimeteo, soppressioni, abilità e strumenti possono modificare gli effetti.",
+        "Interazioni, ad esempio, con Tuono, Tifone, Nuotovelox e Idratazione."
+      ]
+    }
+  },
+  {
+    "id": "neve",
+    "category": "Meteo",
+    "label": "Neve",
+    "scopes": [
+      "global"
+    ],
+    "adapter": "weather",
+    "description": "Ghiaccio +1 dado danno; Pokémon Ghiaccio +1 Difesa; +1 dado probabilità Congelamento.",
+    "aliases": [],
+    "baselineSupport": "partial",
+    "details": {
+      "source": "Corebook 3.0, p. 89",
+      "engineReferences": [
+        "battle_rules.php:334–359, 463–484, 802–806",
+        "battle_conditions.php:13–33",
+        "battle_effects.php:369–384",
+        "battle_conditions.php:152–166"
+      ],
+      "effects": [
+        {
+          "text": "+1 dado danno alle mosse Ghiaccio.",
+          "baseline": "Presente"
+        },
+        {
+          "text": "+1 Difesa ai Pokémon Ghiaccio.",
+          "baseline": "Presente"
+        },
+        {
+          "text": "+1 dado alle prove probabilità per infliggere Congelamento.",
+          "baseline": "Presente"
+        },
+        {
+          "text": "Il blocco di ghiaccio del Congelamento ha 7 PS e 3 Difesa. Il percorso di rottura già inizializza a 7 PS in caso di neve; Difesa 3, aggiornamento del blocco esistente e fine meteo da verificare.",
+          "baseline": "Parziale"
+        },
+        {
+          "text": "La neve non comporta il danno periodico della grandine.",
+          "baseline": "Master"
+        }
+      ],
+      "notes": [
+        "Il meteo è globale. Durata naturale scelta dal Master; le mosse/abilità conservano durata e priorità proprie. Antimeteo, soppressioni, abilità e strumenti possono modificare gli effetti."
+      ]
+    }
+  },
+  {
+    "id": "grandine",
+    "category": "Meteo",
+    "label": "Grandine",
+    "scopes": [
+      "global"
+    ],
+    "adapter": "weather",
+    "description": "1 danno senza tipo a fine round ai Pokémon non Ghiaccio, salvo immunità e ripari; +1 dado probabilità Congelamento.",
+    "aliases": [
+      "bufera"
+    ],
+    "baselineSupport": "partial",
+    "details": {
+      "source": "Corebook 3.0, p. 89",
+      "engineReferences": [
+        "battle_rules.php:334–359, 463–484, 802–806",
+        "battle_conditions.php:13–33",
+        "battle_effects.php:369–384",
+        "battle_effects.php:628–631"
+      ],
+      "effects": [
+        {
+          "text": "A fine round, 1 danno senza tipo a ogni Pokémon non Ghiaccio sul campo, salvo immunità.",
+          "baseline": "Presente"
+        },
+        {
+          "text": "Copertura integrale annulla il danno da grandine. Il controllo baseline usa lo schieramento: correggere lo scope individuale con COM-06.",
+          "baseline": "Parziale"
+        },
+        {
+          "text": "+1 dado alle prove probabilità di Congelamento.",
+          "baseline": "Presente"
+        },
+        {
+          "text": "Non può essere attiva dove la grandine non arriva.",
+          "baseline": "Master"
+        }
+      ],
+      "notes": [
+        "Il meteo è globale. Durata naturale scelta dal Master; le mosse/abilità conservano durata e priorità proprie. Antimeteo, soppressioni, abilità e strumenti possono modificare gli effetti.",
+        "Alias storico: Bufera. Non confondere con Neve. Il danno riguarda i Pokémon secondo il testo della regola; non estenderlo agli allenatori per analogia."
+      ]
+    }
+  },
+  {
+    "id": "tempesta-di-sabbia",
+    "category": "Meteo",
+    "label": "Tempesta di sabbia",
+    "scopes": [
+      "global"
+    ],
+    "adapter": "weather",
+    "description": "1 danno senza tipo a fine round ai Pokémon non Roccia/Terra/Acciaio; Roccia +1 Difesa Speciale.",
+    "aliases": [],
+    "baselineSupport": "partial",
+    "details": {
+      "source": "Corebook 3.0, p. 89",
+      "engineReferences": [
+        "battle_rules.php:334–359, 463–484, 802–806",
+        "battle_conditions.php:13–33",
+        "battle_effects.php:369–384",
+        "battle_effects.php:628–631"
+      ],
+      "effects": [
+        {
+          "text": "A fine round, 1 danno senza tipo ai Pokémon che non sono Roccia, Terra o Acciaio, salvo altre immunità.",
+          "baseline": "Presente"
+        },
+        {
+          "text": "+1 Difesa Speciale ai Pokémon Roccia.",
+          "baseline": "Presente"
+        },
+        {
+          "text": "Copertura integrale annulla il danno periodico; verificare scope individuale COM-06.",
+          "baseline": "Parziale"
+        },
+        {
+          "text": "Non può essere attiva dove la sabbia non arriva.",
+          "baseline": "Master"
+        }
+      ],
+      "notes": [
+        "Il meteo è globale. Durata naturale scelta dal Master; le mosse/abilità conservano durata e priorità proprie. Antimeteo, soppressioni, abilità e strumenti possono modificare gli effetti."
+      ]
+    }
+  },
+  {
+    "id": "desertico",
+    "category": "Meteo",
+    "label": "Desertico",
+    "scopes": [
+      "global"
+    ],
+    "adapter": "weather",
+    "description": "Fuoco +2 dadi danno; mosse Acqua falliscono; prova di Vitalità contro calore estremo.",
+    "aliases": [],
+    "baselineSupport": "partial",
+    "details": {
+      "source": "Corebook 3.0, p. 89",
+      "engineReferences": [
+        "battle_rules.php:334–359, 463–484, 802–806",
+        "battle_conditions.php:13–33",
+        "battle_effects.php:369–384",
+        "battle_routes.php:2756–2761",
+        "battle_effects.php:1313–1353"
+      ],
+      "effects": [
+        {
+          "text": "+2 dadi danno alle mosse Fuoco.",
+          "baseline": "Presente"
+        },
+        {
+          "text": "Le mosse Acqua falliscono.",
+          "baseline": "Presente"
+        },
+        {
+          "text": "Non si può infliggere Congelamento.",
+          "baseline": "Presente"
+        },
+        {
+          "text": "Solo Temporale o Vento misterioso possono sostituirlo secondo le regole ordinarie.",
+          "baseline": "Presente"
+        },
+        {
+          "text": "A inizio round: soggetti con Vitalità ≤4, eccetto Pokémon Fuoco, tirano Vitalità (2 successi); se falliscono subiscono 2 danni Fuoco. Esiste un percorso automatico per Pokémon e allenatori in mischia; verificare danno, immunità, coperture e timing nell’integrazione.",
+          "baseline": "Parziale"
+        }
+      ],
+      "notes": [
+        "Il meteo è globale. Durata naturale scelta dal Master; le mosse/abilità conservano durata e priorità proprie. Antimeteo, soppressioni, abilità e strumenti possono modificare gli effetti.",
+        "Fenomeno estremo: nessuna forzatura Master implicita."
+      ]
+    }
+  },
+  {
+    "id": "temporale",
+    "category": "Meteo",
+    "label": "Temporale",
+    "scopes": [
+      "global"
+    ],
+    "adapter": "weather",
+    "description": "Acqua +2 dadi danno; mosse Fuoco falliscono; prova di Vitalità contro pioggia estrema.",
+    "aliases": [],
+    "baselineSupport": "partial",
+    "details": {
+      "source": "Corebook 3.0, p. 90",
+      "engineReferences": [
+        "battle_rules.php:334–359, 463–484, 802–806",
+        "battle_conditions.php:13–33",
+        "battle_effects.php:369–384",
+        "battle_routes.php:2756–2761",
+        "battle_effects.php:1313–1353"
+      ],
+      "effects": [
+        {
+          "text": "+2 dadi danno alle mosse Acqua.",
+          "baseline": "Presente"
+        },
+        {
+          "text": "Le mosse Fuoco falliscono.",
+          "baseline": "Presente"
+        },
+        {
+          "text": "Non si possono infliggere scottature di alcun grado.",
+          "baseline": "Presente"
+        },
+        {
+          "text": "Solo Desertico o Vento misterioso possono sostituirlo secondo le regole ordinarie.",
+          "baseline": "Presente"
+        },
+        {
+          "text": "A inizio round: soggetti con Vitalità ≤4, eccetto Pokémon Acqua, tirano Vitalità (2 successi); se falliscono subiscono 2 danni Acqua. Percorso automatico presente anche per allenatori in mischia; verificare applicazione completa.",
+          "baseline": "Parziale"
+        }
+      ],
+      "notes": [
+        "Il meteo è globale. Durata naturale scelta dal Master; le mosse/abilità conservano durata e priorità proprie. Antimeteo, soppressioni, abilità e strumenti possono modificare gli effetti.",
+        "Fenomeno estremo, non equivale a Pioggia."
+      ]
+    }
+  },
+  {
+    "id": "vento-misterioso",
+    "category": "Meteo",
+    "label": "Vento misterioso",
+    "scopes": [
+      "global"
+    ],
+    "adapter": "weather",
+    "description": "Volante +2 dadi danno; niente danni extra superefficaci sui Volante; prova di Destrezza.",
+    "aliases": [],
+    "baselineSupport": "partial",
+    "details": {
+      "source": "Corebook 3.0, p. 90",
+      "engineReferences": [
+        "battle_rules.php:334–359, 463–484, 802–806",
+        "battle_conditions.php:13–33",
+        "battle_effects.php:369–384",
+        "battle_effects.php:1313–1353",
+        "battle_routes.php (calcolo efficacia vento-misterioso)"
+      ],
+      "effects": [
+        {
+          "text": "+2 dadi danno alle mosse Volante.",
+          "baseline": "Presente"
+        },
+        {
+          "text": "I Pokémon Volante non ricevono danni extra per superefficacia.",
+          "baseline": "Presente"
+        },
+        {
+          "text": "Non può essere sostituito da un altro meteo secondo le regole ordinarie.",
+          "baseline": "Presente"
+        },
+        {
+          "text": "A inizio round: soggetti con Destrezza ≤4, eccetto Pokémon Volante o con Levitazione, tirano Destrezza (2 successi); fallimento: 2 danni senza tipo. Percorso automatico presente; verificare integrazione.",
+          "baseline": "Parziale"
+        },
+        {
+          "text": "Nel manuale è un fenomeno naturale di altissima quota, oltre 30.000 piedi.",
+          "baseline": "Master"
+        }
+      ],
+      "notes": [
+        "Il meteo è globale. Durata naturale scelta dal Master; le mosse/abilità conservano durata e priorità proprie. Antimeteo, soppressioni, abilità e strumenti possono modificare gli effetti."
+      ]
+    }
+  },
+  {
+    "id": "terrain-electric",
+    "category": "Terreno",
+    "label": "Campo Elettrico",
+    "scopes": [
+      "global"
+    ],
+    "adapter": "terrain",
+    "description": "Mosse Elettro +1 dado danno; risveglia i Pokémon non immuni al tipo Terra.",
+    "aliases": [],
+    "baselineSupport": "partial",
+    "details": {
+      "source": "Corebook 3.0, pp. 452, 530",
+      "engineReferences": [
+        "battle_effects.php:914–925, 963–972, 1128–1144, 1272–1295",
+        "battle_field_profiles.php (profili terreno)",
+        "battle_moves_v6.php:7–12, 44–50"
+      ],
+      "effects": [
+        {
+          "text": "+1 dado danno alle mosse fisiche e speciali Elettro.",
+          "baseline": "Presente"
+        },
+        {
+          "text": "Rimuove Sonno dai Pokémon senza immunità alle mosse Terra. Hook di cura presente; verificare attivazione, ingressi e durata. Non aggiungere un divieto generale di Sonno non espresso dal testo della mossa.",
+          "baseline": "Parziale"
+        },
+        {
+          "text": "Naturforza diventa Elettro; Forzasegreta può causare Paralisi (3 dadi probabilità).",
+          "baseline": "Presente"
+        }
+      ],
+      "notes": [
+        "Terreno unico, distinto dall’ambiente naturale e dal meteo. Durata della mossa: 4 round; durata manuale configurabile. Le mosse ambientali e le abilità possono interagire; usare il profilo canonico. Condizioni degli allenatori restano manuali (Q3)."
+      ]
+    }
+  },
+  {
+    "id": "terrain-grass",
+    "category": "Terreno",
+    "label": "Campo Erboso",
+    "scopes": [
+      "global"
+    ],
+    "adapter": "terrain",
+    "description": "Mosse Erba +1 dado danno; cura 1 PS a fine round al lato beneficiario.",
+    "aliases": [],
+    "baselineSupport": "partial",
+    "details": {
+      "source": "Corebook 3.0, pp. 477, 530",
+      "engineReferences": [
+        "battle_effects.php:914–925, 963–972, 1128–1144, 1272–1295",
+        "battle_field_profiles.php (profili terreno)",
+        "battle_moves_v6.php:7–12, 44–50",
+        "battle_rules.php:480–484"
+      ],
+      "effects": [
+        {
+          "text": "+1 dado danno alle mosse fisiche e speciali Erba.",
+          "baseline": "Presente"
+        },
+        {
+          "text": "Il lato dell’utilizzatore recupera 1 PS per soggetto a fine round; la mossa richiede 1 punto Volontà per attivare la cura. Il profilo canonico distingue lato beneficiario e attivazione; non curare automaticamente entrambi i lati.",
+          "baseline": "Parziale"
+        },
+        {
+          "text": "Naturforza diventa Erba; Forzasegreta può causare Sonno (3 dadi probabilità).",
+          "baseline": "Presente"
+        }
+      ],
+      "notes": [
+        "Terreno unico, distinto dall’ambiente naturale e dal meteo. Durata della mossa: 4 round; durata manuale configurabile. Le mosse ambientali e le abilità possono interagire; usare il profilo canonico. Condizioni degli allenatori restano manuali (Q3).",
+        "Configurazione manuale: scegliere il lato beneficiario e se la cura è attiva prima di applicare; nessun costo Volontà implicito a un Pokémon quando il Master configura l’ambiente. Verificare regola di cura e Q3 separatamente."
+      ]
+    }
+  },
+  {
+    "id": "terrain-fairy",
+    "category": "Terreno",
+    "label": "Campo Nebbioso",
+    "scopes": [
+      "global"
+    ],
+    "adapter": "terrain",
+    "description": "Cura e impedisce condizioni; le mosse Drago hanno Potenza 0, non danno totale 0.",
+    "aliases": [],
+    "baselineSupport": "partial",
+    "details": {
+      "source": "Corebook 3.0, pp. 457, 530",
+      "engineReferences": [
+        "battle_effects.php:914–925, 963–972, 1128–1144, 1272–1295",
+        "battle_field_profiles.php (profili terreno)",
+        "battle_moves_v6.php:7–12, 44–50",
+        "battle_conditions.php:13–33"
+      ],
+      "effects": [
+        {
+          "text": "Cura le condizioni e impedisce nuove condizioni; il motore gestisce Pokémon, mentre le condizioni umane restano manuali secondo Q3.",
+          "baseline": "Parziale"
+        },
+        {
+          "text": "La Potenza delle mosse fisiche e speciali Drago diventa 0; la riserva può conservare dadi degli attributi e modificatori pertinenti.",
+          "baseline": "Presente"
+        },
+        {
+          "text": "Naturforza diventa Folletto; Forzasegreta avrebbe Innamoramento come effetto ambientale, ma resta soggetta alla protezione dalle condizioni del Campo Nebbioso.",
+          "baseline": "Presente"
+        }
+      ],
+      "notes": [
+        "Terreno unico, distinto dall’ambiente naturale e dal meteo. Durata della mossa: 4 round; durata manuale configurabile. Le mosse ambientali e le abilità possono interagire; usare il profilo canonico. Condizioni degli allenatori restano manuali (Q3)."
+      ]
+    }
+  },
+  {
+    "id": "terrain-psychic",
+    "category": "Terreno",
+    "label": "Campo Psichico",
+    "scopes": [
+      "global"
+    ],
+    "adapter": "terrain",
+    "description": "Mosse Psico +1 dado danno; impedisce mosse Reazione/Reazione tardiva ai Pokémon non immuni a Terra.",
+    "aliases": [],
+    "baselineSupport": "partial",
+    "details": {
+      "source": "Corebook 3.0, pp. 516, 530",
+      "engineReferences": [
+        "battle_effects.php:914–925, 963–972, 1128–1144, 1272–1295",
+        "battle_field_profiles.php (profili terreno)",
+        "battle_moves_v6.php:7–12, 44–50",
+        "battle_effects.php:864–866",
+        "battle_routes.php (guardia Campo Psichico)"
+      ],
+      "effects": [
+        {
+          "text": "+1 dado danno alle mosse fisiche e speciali Psico.",
+          "baseline": "Presente"
+        },
+        {
+          "text": "I Pokémon senza immunità alle mosse Terra non possono usare mosse con Reazione o Reazione tardiva. Esistono guardie sulle mosse; verificare tutti i percorsi, senza vietare indiscriminatamente manovre o Evasione.",
+          "baseline": "Parziale"
+        },
+        {
+          "text": "Naturforza diventa Psico; Forzasegreta può causare Confusione (3 dadi probabilità).",
+          "baseline": "Presente"
+        }
+      ],
+      "notes": [
+        "Terreno unico, distinto dall’ambiente naturale e dal meteo. Durata della mossa: 4 round; durata manuale configurabile. Le mosse ambientali e le abilità possono interagire; usare il profilo canonico. Condizioni degli allenatori restano manuali (Q3)."
+      ]
+    }
+  },
+  {
+    "id": "reflect",
+    "category": "Barriera",
+    "label": "Riflesso",
+    "scopes": [
+      "team"
+    ],
+    "adapter": "screen",
+    "description": "−1 danno fisico ricevuto dal lato protetto.",
+    "aliases": [],
+    "baselineSupport": "partial",
+    "details": {
+      "source": "Corebook 3.0, p. 517 (mossa Riflesso)",
+      "engineReferences": [
+        "battle_effects.php:154–161, 233–237",
+        "battle_field_profiles.php (forceField)"
+      ],
+      "effects": [
+        {
+          "text": "Riduce di 1 il danno fisico ricevuto dallo schieramento protetto.",
+          "baseline": "Presente"
+        },
+        {
+          "text": "Durata della mossa: 4 round.",
+          "baseline": "Presente"
+        },
+        {
+          "text": "Il preset Master deve creare la barriera canonica; rispettare mosse che la rompono o ignorano e le soppressioni.",
+          "baseline": "Da verificare"
+        }
+      ],
+      "notes": [
+        "Selezionare lo schieramento protetto. Durata manuale configurabile; non confondere con una mossa Scudo."
+      ]
+    }
+  },
+  {
+    "id": "light-screen",
+    "category": "Barriera",
+    "label": "Schermoluce",
+    "scopes": [
+      "team"
+    ],
+    "adapter": "screen",
+    "description": "−1 danno speciale ricevuto dal lato protetto.",
+    "aliases": [],
+    "baselineSupport": "partial",
+    "details": {
+      "source": "Corebook 3.0, p. 513 (mossa Schermoluce)",
+      "engineReferences": [
+        "battle_effects.php:154–161, 233–237",
+        "battle_field_profiles.php (forceField)"
+      ],
+      "effects": [
+        {
+          "text": "Riduce di 1 il danno speciale ricevuto dallo schieramento protetto.",
+          "baseline": "Presente"
+        },
+        {
+          "text": "Durata della mossa: 4 round.",
+          "baseline": "Presente"
+        },
+        {
+          "text": "Il preset Master deve creare la barriera canonica; rispettare mosse che la rompono o ignorano e le soppressioni.",
+          "baseline": "Da verificare"
+        }
+      ],
+      "notes": [
+        "Selezionare lo schieramento protetto. Durata manuale configurabile; non confondere con una mossa Scudo."
+      ]
+    }
+  },
+  {
+    "id": "cover-quarter",
+    "category": "Copertura",
+    "label": "Copertura 1/4",
+    "scopes": [
+      "participant"
+    ],
+    "adapter": "cover",
+    "description": "Copre 1/4 del corpo: +1 Difesa e Difesa Speciale contro gli attacchi.",
+    "aliases": [],
+    "baselineSupport": "manual",
+    "details": {
+      "source": "Corebook 3.0, p. 72",
+      "engineReferences": [
+        "battle_protection.php (protectionStage)",
+        "12_DECISIONI_E_CAMPO.md, COM-06/21"
+      ],
+      "effects": [
+        {
+          "text": "+1 a Difesa e Difesa Speciale contro gli attacchi; bonus di copertura, non aumento permanente degli attributi.",
+          "baseline": "Master"
+        },
+        {
+          "text": "La copertura parziale non impedisce gli effetti aggiuntivi delle mosse: la tabella di p. 72 li indica applicabili per tutti e tre i gradi. Il Master valuta integrità del riparo ed eventuali eccezioni.",
+          "baseline": "Master"
+        }
+      ],
+      "notes": [
+        "Automatismo delle coperture parziali non autorizzato nel presente perimetro. Gestione manuale; non usare un flag di protezione assoluta al suo posto."
+      ]
+    }
+  },
+  {
+    "id": "cover-half",
+    "category": "Copertura",
+    "label": "Copertura 1/2",
+    "scopes": [
+      "participant"
+    ],
+    "adapter": "cover",
+    "description": "Copre 1/2 del corpo: +2 Difesa e Difesa Speciale contro gli attacchi.",
+    "aliases": [],
+    "baselineSupport": "manual",
+    "details": {
+      "source": "Corebook 3.0, p. 72",
+      "engineReferences": [
+        "battle_protection.php (protectionStage)",
+        "12_DECISIONI_E_CAMPO.md, COM-06/21"
+      ],
+      "effects": [
+        {
+          "text": "+2 a Difesa e Difesa Speciale contro gli attacchi; bonus di copertura, non aumento permanente degli attributi.",
+          "baseline": "Master"
+        },
+        {
+          "text": "La copertura parziale non impedisce gli effetti aggiuntivi delle mosse: la tabella di p. 72 li indica applicabili per tutti e tre i gradi. Il Master valuta integrità del riparo ed eventuali eccezioni.",
+          "baseline": "Master"
+        }
+      ],
+      "notes": [
+        "Automatismo delle coperture parziali non autorizzato nel presente perimetro. Gestione manuale; non usare un flag di protezione assoluta al suo posto."
+      ]
+    }
+  },
+  {
+    "id": "cover-three-quarter",
+    "category": "Copertura",
+    "label": "Copertura 3/4",
+    "scopes": [
+      "participant"
+    ],
+    "adapter": "cover",
+    "description": "Copre 3/4 del corpo: +3 Difesa e Difesa Speciale contro gli attacchi.",
+    "aliases": [],
+    "baselineSupport": "manual",
+    "details": {
+      "source": "Corebook 3.0, p. 72",
+      "engineReferences": [
+        "battle_protection.php (protectionStage)",
+        "12_DECISIONI_E_CAMPO.md, COM-06/21"
+      ],
+      "effects": [
+        {
+          "text": "+3 a Difesa e Difesa Speciale contro gli attacchi; bonus di copertura, non aumento permanente degli attributi.",
+          "baseline": "Master"
+        },
+        {
+          "text": "La copertura parziale non impedisce gli effetti aggiuntivi delle mosse: la tabella di p. 72 li indica applicabili per tutti e tre i gradi. Il Master valuta integrità del riparo ed eventuali eccezioni.",
+          "baseline": "Master"
+        }
+      ],
+      "notes": [
+        "Automatismo delle coperture parziali non autorizzato nel presente perimetro. Gestione manuale; non usare un flag di protezione assoluta al suo posto."
+      ]
+    }
+  },
+  {
+    "id": "cover-full",
+    "category": "Copertura",
+    "label": "Copertura integrale",
+    "scopes": [
+      "participant"
+    ],
+    "adapter": "cover",
+    "description": "Riparo integrale: il riparo deve essere distrutto prima di colpire normalmente il soggetto.",
+    "aliases": [],
+    "baselineSupport": "partial",
+    "details": {
+      "source": "Corebook 3.0, pp. 65–66, 72, 89; decisione Q1",
+      "engineReferences": [
+        "battle_protection.php",
+        "battle_rules.php:464–469",
+        "12_DECISIONI_E_CAMPO.md, Q1"
+      ],
+      "effects": [
+        {
+          "text": "Protegge dai danni e dalla maggior parte degli effetti aggiuntivi di mosse e abilità finché resiste; valgono le eccezioni che ignorano il riparo.",
+          "baseline": "Parziale"
+        },
+        {
+          "text": "Protegge dai danni periodici di Grandine e Tempesta di sabbia; correggere scope individuale.",
+          "baseline": "Parziale"
+        },
+        {
+          "text": "Un allenatore che raggiunge un riparo integrale è in zona allenatori provvisoria; alla perdita del riparo diventa subito attaccabile ma rientra nell’ordine ordinario dal round seguente (Q1).",
+          "baseline": "Da verificare"
+        }
+      ],
+      "notes": [
+        "Non è Proteggere un alleato. Integrità e distruzione del riparo gestite dal Master; nessun nuovo sistema PS entità."
+      ]
+    }
+  },
+  {
+    "id": "substitute",
+    "category": "Sostituto",
+    "label": "Sostituto",
+    "scopes": [
+      "participant"
+    ],
+    "adapter": "substitute",
+    "description": "Decoy da 2 PS con le difese del Pokémon al momento della creazione.",
+    "aliases": [],
+    "baselineSupport": "partial",
+    "details": {
+      "source": "Corebook 3.0, pp. 502, 531",
+      "engineReferences": [
+        "battle_routes.php:1116–1119",
+        "battle_protection.php (substitute_key, damage_substitute, transfer_substitute)"
+      ],
+      "effects": [
+        {
+          "text": "Il sostituto ha 2 PS e assorbe gli attacchi compatibili; a 0 PS viene rimosso.",
+          "baseline": "Presente"
+        },
+        {
+          "text": "Usa le difese del Pokémon al momento della creazione. Il record manuale baseline imposta solo 2 PS: verificare snapshot delle difese.",
+          "baseline": "Parziale"
+        },
+        {
+          "text": "Le mosse di supporto e gli effetti aggiuntivi diretti non colpiscono il Pokémon attraverso il sostituto; meteo, terreno e condizioni già presenti continuano a colpire l’originale. Alcune mosse/abilità lo ignorano.",
+          "baseline": "Parziale"
+        },
+        {
+          "text": "La mossa Sostituto costa 2 danni al Pokémon utilizzatore. La creazione manuale Master non è una dichiarazione della mossa: nessun costo implicito; chiarire contesto e profilo.",
+          "baseline": "Da verificare"
+        }
+      ],
+      "notes": [
+        "Il decoy non recupera PS né può aumentare le proprie difese. Può beneficiare di ripari e mosse Scudo compatibili. Selezionare un Pokémon attivo senza sostituto."
+      ]
+    }
+  },
+  {
+    "id": "block-switch",
+    "category": "Blocco",
+    "label": "Impedisci ritiro",
+    "scopes": [
+      "participant",
+      "team"
+    ],
+    "adapter": "block",
+    "description": "Impedisce il ritiro o cambio secondo il blocco effettivo e le eccezioni.",
+    "aliases": [],
+    "baselineSupport": "partial",
+    "details": {
+      "source": "Comando amministrativo Pokélar; non una mossa autonoma del manuale.",
+      "engineReferences": [
+        "battle_effects.php:1208–1237"
+      ],
+      "effects": [
+        {
+          "text": "Il motore verifica il blocco generico per lato o soggetto quando valuta il ritiro del Pokémon.",
+          "baseline": "Presente"
+        },
+        {
+          "text": "Applicare le eccezioni del profilo; verificare abilità, fuga e cambio senza assimilare ogni blocco alla presa.",
+          "baseline": "Da verificare"
+        }
+      ],
+      "notes": [
+        "Non infligge danni e non immobilizza automaticamente ogni azione. Non crea Lotta in presa."
+      ]
+    }
+  },
+  {
+    "id": "protect-target",
+    "category": "Protezione",
+    "label": "Impedisci selezione",
+    "scopes": [
+      "participant",
+      "team"
+    ],
+    "adapter": "protection",
+    "description": "Impedisce di selezionare il soggetto con azioni ostili compatibili.",
+    "aliases": [],
+    "baselineSupport": "partial",
+    "details": {
+      "source": "Comando amministrativo Pokélar; non una mossa autonoma del manuale.",
+      "engineReferences": [
+        "battle_protection.php (field_protection)",
+        "battle_routes.php:2065–2069, 3308–3311"
+      ],
+      "effects": [
+        {
+          "text": "Blocca la selezione del bersaglio prima della risoluzione.",
+          "baseline": "Presente"
+        },
+        {
+          "text": "Applicare soltanto la fase e lo scope configurati; verificare bypass, eccezioni e soppressioni. Non conferisce invulnerabilità generale.",
+          "baseline": "Da verificare"
+        }
+      ],
+      "notes": [
+        "Selezionare soggetto o schieramento; non equivale a una barriera numerica né a una mossa Scudo."
+      ]
+    }
+  },
+  {
+    "id": "protect-effect",
+    "category": "Protezione",
+    "label": "Impedisci effetto",
+    "scopes": [
+      "participant",
+      "team"
+    ],
+    "adapter": "protection",
+    "description": "Impedisce l’applicazione di un attacco/effetto ostile compatibile.",
+    "aliases": [],
+    "baselineSupport": "partial",
+    "details": {
+      "source": "Comando amministrativo Pokélar; non una mossa autonoma del manuale.",
+      "engineReferences": [
+        "battle_protection.php (field_protection)",
+        "battle_routes.php:2065–2069, 3308–3311"
+      ],
+      "effects": [
+        {
+          "text": "Interrompe l’applicazione dell’effetto nella fase di risoluzione, non solo il danno.",
+          "baseline": "Presente"
+        },
+        {
+          "text": "Applicare soltanto la fase e lo scope configurati; verificare bypass, eccezioni e soppressioni. Non conferisce invulnerabilità generale.",
+          "baseline": "Da verificare"
+        }
+      ],
+      "notes": [
+        "Selezionare soggetto o schieramento; non equivale a una barriera numerica né a una mossa Scudo."
+      ]
+    }
+  },
+  {
+    "id": "spikes",
+    "category": "Pericolo",
+    "label": "Punte",
+    "scopes": [
+      "team"
+    ],
+    "adapter": "hazard",
+    "description": "1 danno senza tipo all’ingresso; immunità Terra esenti.",
+    "aliases": [],
+    "baselineSupport": "partial",
+    "details": {
+      "source": "Corebook 3.0, p. 483",
+      "engineReferences": [
+        "battle_effects.php:335–365",
+        "battle_field_profiles.php (profili entryHazard)"
+      ],
+      "effects": [
+        {
+          "text": "Ogni Pokémon che entra sul lato interessato subisce 1 danno senza tipo, salvo immunità alle mosse Terra e altre protezioni.",
+          "baseline": "Presente"
+        },
+        {
+          "text": "Non si accumula più volte lo stesso effetto; verificare chiave canonica e riapplicazione.",
+          "baseline": "Da verificare"
+        }
+      ],
+      "notes": [
+        "Si attiva all’ingresso, non a ogni round né su tutti i Pokémon già presenti. Selezionare il lato interessato. Usare profilo canonico e rispettare immunità, soppressioni e rimozione dei pericoli."
+      ]
+    }
+  },
+  {
+    "id": "toxic-spikes",
+    "category": "Pericolo",
+    "label": "Fielepunte",
+    "scopes": [
+      "team"
+    ],
+    "adapter": "hazard",
+    "description": "Avvelena all’ingresso; 1 dado probabilità per Avvelenamento grave.",
+    "aliases": [],
+    "baselineSupport": "partial",
+    "details": {
+      "source": "Corebook 3.0, p. 509",
+      "engineReferences": [
+        "battle_effects.php:335–365",
+        "battle_field_profiles.php (profili entryHazard)"
+      ],
+      "effects": [
+        {
+          "text": "Pokémon che entrano sul lato interessato vengono avvelenati; 1 dado probabilità, con un 6 diventano gravemente avvelenati invece.",
+          "baseline": "Presente"
+        },
+        {
+          "text": "Pokémon immuni alle mosse Terra non sono colpiti; valgono altre immunità/protezioni.",
+          "baseline": "Presente"
+        }
+      ],
+      "notes": [
+        "Si attiva all’ingresso, non a ogni round né su tutti i Pokémon già presenti. Selezionare il lato interessato. Usare profilo canonico e rispettare immunità, soppressioni e rimozione dei pericoli."
+      ]
+    }
+  },
+  {
+    "id": "stealth-rock",
+    "category": "Pericolo",
+    "label": "Levitoroccia",
+    "scopes": [
+      "team"
+    ],
+    "adapter": "hazard",
+    "description": "1 danno Roccia all’ingresso, modificato dall’efficacia del tipo.",
+    "aliases": [],
+    "baselineSupport": "partial",
+    "details": {
+      "source": "Corebook 3.0, p. 519",
+      "engineReferences": [
+        "battle_effects.php:335–365",
+        "battle_field_profiles.php (profili entryHazard)"
+      ],
+      "effects": [
+        {
+          "text": "Pokémon che entrano sul lato interessato subiscono 1 danno Roccia, modificato da efficacia e protezioni.",
+          "baseline": "Presente"
+        },
+        {
+          "text": "Non si accumula più volte lo stesso effetto; verificare chiave canonica.",
+          "baseline": "Da verificare"
+        }
+      ],
+      "notes": [
+        "Si attiva all’ingresso, non a ogni round né su tutti i Pokémon già presenti. Selezionare il lato interessato. Usare profilo canonico e rispettare immunità, soppressioni e rimozione dei pericoli.",
+        "L’immunità Terra non esenta automaticamente da Levitoroccia."
+      ]
+    }
+  },
+  {
+    "id": "sticky-web",
+    "category": "Pericolo",
+    "label": "Rete Vischiosa",
+    "scopes": [
+      "team"
+    ],
+    "adapter": "hazard",
+    "description": "Destrezza −1 all’ingresso; immunità Terra esenti.",
+    "aliases": [],
+    "baselineSupport": "partial",
+    "details": {
+      "source": "Corebook 3.0, p. 442",
+      "engineReferences": [
+        "battle_effects.php:335–365",
+        "battle_field_profiles.php (profili entryHazard)"
+      ],
+      "effects": [
+        {
+          "text": "Riduce di 1 la Destrezza dei Pokémon che entrano sul lato interessato.",
+          "baseline": "Presente"
+        },
+        {
+          "text": "Pokémon immuni alle mosse Terra non sono colpiti.",
+          "baseline": "Presente"
+        }
+      ],
+      "notes": [
+        "Si attiva all’ingresso, non a ogni round né su tutti i Pokémon già presenti. Selezionare il lato interessato. Usare profilo canonico e rispettare immunità, soppressioni e rimozione dei pericoli."
+      ]
+    }
+  },
+  {
+    "id": "fog",
+    "category": "Visibilità",
+    "label": "Nebbia",
+    "scopes": [
+      "global",
+      "team"
+    ],
+    "adapter": "visibility",
+    "description": "Nebbia: visibilità ridotta, penalità configurabile ai tiri non di danno nel motore attuale.",
+    "aliases": [],
+    "baselineSupport": "partial",
+    "details": {
+      "source": "Corebook 3.0, p. 90 (sfida ambientale opzionale); configurazione Pokélar",
+      "engineReferences": [
+        "battle_will.php (visibilityPenalty)",
+        "battle_routes.php:1108"
+      ],
+      "effects": [
+        {
+          "text": "Regola opzionale del manuale: Low Accuracy 1 alle mosse dei Pokémon che bersagliano avversari.",
+          "baseline": "Master"
+        },
+        {
+          "text": "Il controllo Pokélar attuale configura una penalità 1–6 e usa il massimo fra le penalità di visibilità applicabili sui tiri non di danno. Scope globale/lato, illuminazione e soppressione possono esentare. Non equivale esattamente alla regola opzionale; non cambiare la semantica senza approvazione.",
+          "baseline": "Parziale"
+        }
+      ],
+      "notes": [
+        "Mostrare valore e lato scelto prima di confermare. Nessun nuovo automatismo ambientale introdotto."
+      ]
+    }
+  },
+  {
+    "id": "darkness",
+    "category": "Visibilità",
+    "label": "Buio",
+    "scopes": [
+      "global",
+      "team"
+    ],
+    "adapter": "visibility",
+    "description": "Buio: visibilità ridotta, penalità configurabile ai tiri non di danno nel motore attuale.",
+    "aliases": [],
+    "baselineSupport": "partial",
+    "details": {
+      "source": "Corebook 3.0, p. 90 (sfida ambientale opzionale); configurazione Pokélar",
+      "engineReferences": [
+        "battle_will.php (visibilityPenalty)",
+        "battle_routes.php:1108"
+      ],
+      "effects": [
+        {
+          "text": "Regola opzionale del manuale: Low Accuracy 1 alle mosse dei Pokémon che bersagliano avversari.",
+          "baseline": "Master"
+        },
+        {
+          "text": "Il controllo Pokélar attuale configura una penalità 1–6 e usa il massimo fra le penalità di visibilità applicabili sui tiri non di danno. Scope globale/lato, illuminazione e soppressione possono esentare. Non equivale esattamente alla regola opzionale; non cambiare la semantica senza approvazione.",
+          "baseline": "Parziale"
+        }
+      ],
+      "notes": [
+        "Mostrare valore e lato scelto prima di confermare. Nessun nuovo automatismo ambientale introdotto."
+      ]
+    }
+  },
+  {
+    "id": "trick-room",
+    "category": "Altro",
+    "label": "Distortozona",
+    "scopes": [
+      "global"
+    ],
+    "adapter": "trick-room",
+    "description": "Inverte l’ordine di iniziativa per la durata impostata.",
+    "aliases": [],
+    "baselineSupport": "partial",
+    "details": {
+      "source": "Corebook 3.0, p. 517",
+      "engineReferences": [
+        "battle_effects.php:252–255",
+        "BattleBoard.tsx (battleParticipants)"
+      ],
+      "effects": [
+        {
+          "text": "Inverte l’ordine di iniziativa; durata della mossa 4 round.",
+          "baseline": "Presente"
+        },
+        {
+          "text": "Applicare il profilo canonico e verificare ordine server, round, riordino Master e scadenza; non ricalcolare i dadi iniziativa.",
+          "baseline": "Da verificare"
+        }
+      ],
+      "notes": [
+        "Intero campo. Nessun nuovo algoritmo di iniziativa."
+      ]
+    }
+  },
+  {
+    "id": "annotation",
+    "category": "Altro",
+    "label": "Annotazione personalizzata",
+    "scopes": [
+      "global",
+      "team",
+      "participant"
+    ],
+    "adapter": "annotation",
+    "description": "Nota narrativa: non cambia dadi, danni, bersagli o condizioni.",
+    "aliases": [],
+    "baselineSupport": "manual",
+    "details": {
+      "source": "Comando amministrativo Pokélar; nessuna regola meccanica.",
+      "engineReferences": [
+        "FieldInput.php, adapter annotation"
+      ],
+      "effects": [
+        {
+          "text": "Registra soltanto una descrizione gestita dal Master. Nessun modificatore automatico.",
+          "baseline": "Master"
+        }
+      ],
+      "notes": [
+        "La nota non può diventare meteo o terreno in base al nome; rispettare visibilità e scope."
+      ]
+    }
+  }
+]

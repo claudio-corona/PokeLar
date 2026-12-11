@@ -1,0 +1,406 @@
+{
+  "air-slash": [
+    "Tentennamento",
+    3
+  ],
+  "alluring-voice": [
+    "Confusione",
+    0
+  ],
+  "aqua-tail": [
+    "Tentennamento",
+    3
+  ],
+  "astonish": [
+    "Tentennamento",
+    3
+  ],
+  "bite": [
+    "Tentennamento",
+    3
+  ],
+  "blaze-kick": [
+    "Scottatura II",
+    2
+  ],
+  "blazing-torque": [
+    "Scottatura II",
+    3
+  ],
+  "bleakwind-storm": [
+    "Congelamento",
+    3
+  ],
+  "blue-flare": [
+    "Scottatura III",
+    2
+  ],
+  "body-slam": [
+    "Paralisi",
+    3
+  ],
+  "bolt-strike": [
+    "Paralisi",
+    2
+  ],
+  "bone-club": [
+    "Tentennamento",
+    2
+  ],
+  "chatter": [
+    "Confusione",
+    3
+  ],
+  "combat-torque": [
+    "Paralisi",
+    3
+  ],
+  "confuse-ray": [
+    "Confusione",
+    0
+  ],
+  "confusion": [
+    "Confusione",
+    1
+  ],
+  "cross-poison": [
+    "Avvelenamento",
+    1
+  ],
+  "dark-pulse": [
+    "Tentennamento",
+    2
+  ],
+  "dark-void": [
+    "Sonno",
+    0
+  ],
+  "discharge": [
+    "Paralisi",
+    3
+  ],
+  "dizzy-punch": [
+    "Confusione",
+    2
+  ],
+  "dragon-breath": [
+    "Paralisi",
+    3
+  ],
+  "dragon-rush": [
+    "Tentennamento",
+    2
+  ],
+  "dynamic-punch": [
+    "Confusione",
+    0
+  ],
+  "ember": [
+    "Scottatura I",
+    1
+  ],
+  "extrasensory": [
+    "Tentennamento",
+    1
+  ],
+  "fiery-wrath": [
+    "Tentennamento",
+    2
+  ],
+  "fire-blast": [
+    "Scottatura III",
+    3
+  ],
+  "fire-punch": [
+    "Scottatura II",
+    1
+  ],
+  "flame-wheel": [
+    "Scottatura I",
+    1
+  ],
+  "flamethrower": [
+    "Scottatura II",
+    1
+  ],
+  "flare-blitz": [
+    "Scottatura III",
+    1
+  ],
+  "force-palm": [
+    "Paralisi",
+    3
+  ],
+  "freeze-shock": [
+    "Paralisi",
+    3
+  ],
+  "freezing-glare": [
+    "Congelamento",
+    1
+  ],
+  "glare": [
+    "Paralisi",
+    0
+  ],
+  "grass-whistle": [
+    "Sonno",
+    0
+  ],
+  "gunk-shot": [
+    "Avvelenamento",
+    3
+  ],
+  "heart-stamp": [
+    "Tentennamento",
+    3
+  ],
+  "heat-wave": [
+    "Scottatura I",
+    1
+  ],
+  "hyper-fang": [
+    "Tentennamento",
+    1
+  ],
+  "ice-beam": [
+    "Congelamento",
+    1
+  ],
+  "ice-burn": [
+    "Scottatura I",
+    3
+  ],
+  "ice-punch": [
+    "Congelamento",
+    1
+  ],
+  "icicle-crash": [
+    "Tentennamento",
+    3
+  ],
+  "inferno": [
+    "Scottatura III",
+    0
+  ],
+  "iron-head": [
+    "Tentennamento",
+    3
+  ],
+  "lava-plume": [
+    "Scottatura I",
+    3
+  ],
+  "lick": [
+    "Paralisi",
+    3
+  ],
+  "magical-torque": [
+    "Confusione",
+    3
+  ],
+  "mirror-shot": [
+    "Confusione",
+    3
+  ],
+  "mountain-gale": [
+    "Tentennamento",
+    3
+  ],
+  "needle-arm": [
+    "Tentennamento",
+    3
+  ],
+  "noxious-torque": [
+    "Avvelenamento",
+    3
+  ],
+  "nuzzle": [
+    "Paralisi",
+    0
+  ],
+  "poison-fang": [
+    "Avvelenamento grave",
+    5
+  ],
+  "poison-gas": [
+    "Avvelenamento",
+    0
+  ],
+  "poison-jab": [
+    "Avvelenamento",
+    3
+  ],
+  "poison-powder": [
+    "Avvelenamento",
+    0
+  ],
+  "poison-sting": [
+    "Avvelenamento",
+    3
+  ],
+  "poison-tail": [
+    "Avvelenamento",
+    1
+  ],
+  "powder-snow": [
+    "Congelamento",
+    1
+  ],
+  "psybeam": [
+    "Confusione",
+    1
+  ],
+  "pyro-ball": [
+    "Scottatura II",
+    1
+  ],
+  "rock-slide": [
+    "Tentennamento",
+    3
+  ],
+  "rolling-kick": [
+    "Tentennamento",
+    3
+  ],
+  "sacred-fire": [
+    "Scottatura III",
+    5
+  ],
+  "sandsear-storm": [
+    "Scottatura II",
+    3
+  ],
+  "scorching-sands": [
+    "Scottatura I",
+    3
+  ],
+  "searing-shot": [
+    "Scottatura II",
+    3
+  ],
+  "signal-beam": [
+    "Confusione",
+    1
+  ],
+  "sing": [
+    "Sonno",
+    0
+  ],
+  "sky-attack": [
+    "Tentennamento",
+    3
+  ],
+  "sleep-powder": [
+    "Sonno",
+    0
+  ],
+  "sludge": [
+    "Avvelenamento",
+    3
+  ],
+  "sludge-bomb": [
+    "Avvelenamento",
+    3
+  ],
+  "sludge-wave": [
+    "Avvelenamento",
+    1
+  ],
+  "smog": [
+    "Avvelenamento",
+    4
+  ],
+  "spark": [
+    "Paralisi",
+    3
+  ],
+  "spore": [
+    "Sonno",
+    0
+  ],
+  "steam-eruption": [
+    "Scottatura II",
+    3
+  ],
+  "steamroller": [
+    "Tentennamento",
+    3
+  ],
+  "strange-steam": [
+    "Confusione",
+    2
+  ],
+  "stun-spore": [
+    "Paralisi",
+    0
+  ],
+  "supersonic": [
+    "Confusione",
+    0
+  ],
+  "sweet-kiss": [
+    "Confusione",
+    0
+  ],
+  "teeter-dance": [
+    "Confusione",
+    0
+  ],
+  "thunder-punch": [
+    "Paralisi",
+    1
+  ],
+  "thunder-shock": [
+    "Paralisi",
+    1
+  ],
+  "thunder-wave": [
+    "Paralisi",
+    0
+  ],
+  "thunderbolt": [
+    "Paralisi",
+    1
+  ],
+  "toxic": [
+    "Avvelenamento grave",
+    0
+  ],
+  "volt-tackle": [
+    "Paralisi",
+    3
+  ],
+  "water-pulse": [
+    "Confusione",
+    3
+  ],
+  "waterfall": [
+    "Tentennamento",
+    3
+  ],
+  "wicked-torque": [
+    "Sonno",
+    1
+  ],
+  "wild-charge": [
+    "Paralisi",
+    1
+  ],
+  "wildbolt-storm": [
+    "Paralisi",
+    3
+  ],
+  "zap-cannon": [
+    "Paralisi",
+    0
+  ],
+  "zen-headbutt": [
+    "Tentennamento",
+    3
+  ],
+  "zing-zap": [
+    "Tentennamento",
+    3
+  ]
+}
