@@ -1,5 +1,6 @@
+import {SceneSync,sameScene} from '../../../services/sceneSync';
 import {DeviceHeaderButton} from '../../DeviceHeader';
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import {CampaignSessionError,type BoundCampaignClient} from '../../../services/campaignSession';
 import type {PlayerScene,LocationAction,ActionReceipt,Point,PokemonCommand,SquadPresence} from '../ts/contracts';
 import {PlayerTerminal} from '../../entities/TerminalPanel';
@@ -17,37 +18,38 @@ const commandText:Record<PokemonCommand,string>={release:'Esci dalla Poké Ball!
 const requestText={pending:'In attesa del Master',applied:'Applicata',rejected:'Rifiutata',cancelled:'Annullata'};
 const typeText={move:'Movimento',transfer:'Accesso',pokemon_command:'Ordine Pokémon',collect_loot:'Raccolta oggetto'};
 export function PlayerLocationWorkspace({client,module}:{client:BoundCampaignClient;module?:string}){
- const [scene,setScene]=useState<PlayerScene|null>(null),[stale,setStale]=useState(true),[busy,setBusy]=useState(false),[refreshing,setRefreshing]=useState(false),[error,setError]=useState(''),[actionError,setActionError]=useState(''),[notice,setNotice]=useState(''),[goto,setGoto]=useState<{id:number;revision:number;version:string}|null>(null),[retry,setRetry]=useState<LocationAction|null>(null);
+ const [scene,setScene]=useState<PlayerScene|null>(null),[stale,setStale]=useState(true),[busy,setBusy]=useState(false),[refreshing,setRefreshing]=useState(false),[error,setError]=useState(''),[actionError,setActionError]=useState(''),[notice,setNotice]=useState(''),[goto,setGoto]=useState<{id:number;revision:number;version:string;mapId:number|null}|null>(null),[retry,setRetry]=useState<LocationAction|null>(null);
  const [movement,setMovement]=useState(false),[selection,setSelection]=useState<string|null>(null),[squadSelection,setSquadSelection]=useState<number|null>(null),[focusTarget,setFocusTarget]=useState<{point:Point;nonce:number}>();
  const sidebar=useRef<HTMLElement>(null);
+ const sync=useMemo(()=>new SceneSync(),[client]);
  const active=useRef(false),working=useRef(false),requestRef=useRef<LocationAction|null>(null);
- const load=async()=>{try{const next=await client.scoped<PlayerScene>('/api/locations/me');if(active.current){setScene(next);setStale(false);setError('');}}catch(e){if(active.current){setStale(true);setError(String(e));if(e instanceof CampaignSessionError&&[401,403,404,409].includes(e.status)){setScene(null);setGoto(null);setRetry(null);requestRef.current=null;}}}};
- const refresh=async(_manual=false)=>{if(working.current)return;working.current=true;setRefreshing(true);try{await load();}finally{working.current=false;if(active.current)setRefreshing(false);}};
- useEffect(()=>{active.current=true;void refresh();const t=window.setInterval(()=>{if(document.visibilityState==='visible')void refresh();},3000);const focus=()=>void refresh();window.addEventListener('focus',focus);return()=>{active.current=false;window.clearInterval(t);window.removeEventListener('focus',focus);};},[client]);
+ const load=(force=false)=>{if(force)sync.invalidate();return sync.read(()=>client.scoped<PlayerScene>('/api/locations/me'),next=>{if(active.current&&sync.isActive()){setScene(old=>sameScene(old,next));setStale(false);setError('');}},e=>{if(active.current&&sync.isActive()){setStale(true);setError(String(e));if(e instanceof CampaignSessionError&&[401,403,404,409].includes(e.status)){setScene(null);setGoto(null);setRetry(null);requestRef.current=null;}}});};
+ const refresh=async(manual=false)=>{if(working.current)return;if(manual)setRefreshing(true);try{await load();}finally{if(active.current&&sync.isActive()&&manual)setRefreshing(false);}};
+ useEffect(()=>{active.current=true;sync.activate();setScene(null);setStale(true);void refresh();const t=window.setInterval(()=>{if(document.visibilityState==='visible')void refresh();},3000);const focus=()=>void refresh();window.addEventListener('focus',focus);return()=>{active.current=false;sync.dispose();window.clearInterval(t);window.removeEventListener('focus',focus);};},[client,sync]);
  const send=async(a:LocationAction)=>{
    if(working.current||!scene||stale)return;
    if(requestRef.current&&requestRef.current.requestKey!==a.requestKey)return;
-   working.current=true;requestRef.current=a;setBusy(true);setRetry(null);setNotice('');setActionError('');
-   try{const receipt=await client.scoped<ActionReceipt>('/api/locations/actions','POST',a);if(active.current){setNotice(requestText[receipt.status]);setGoto(null);setMovement(false);}requestRef.current=null;}
-   catch(e){if(active.current){setActionError(String(e));if(e instanceof CampaignSessionError&&e.status>=400&&e.status<500){requestRef.current=null;setRetry(null);}else setRetry(a);}}
-   finally{await load();working.current=false;if(active.current)setBusy(false);}
+   working.current=true;sync.invalidate();requestRef.current=a;setBusy(true);setRetry(null);setNotice('');setActionError('');
+   try{const receipt=await client.scoped<ActionReceipt>('/api/locations/actions','POST',a);if(active.current&&sync.isActive()){setNotice(requestText[receipt.status]);setGoto(null);setMovement(false);}requestRef.current=null;}
+   catch(e){if(active.current&&sync.isActive()){setActionError(String(e));if(e instanceof CampaignSessionError&&e.status>=400&&e.status<500){requestRef.current=null;setRetry(null);}else setRetry(a);}}
+   finally{await load(true);working.current=false;if(active.current&&sync.isActive())setBusy(false);}
  };
- const allowed=!!scene?.current&&!stale&&!busy&&!refreshing&&!retry&&!scene.suspended&&scene.movementMode!=='locked';
- const lootAllowed=!!scene?.current&&!stale&&!busy&&!refreshing&&!retry&&!scene.suspended;
+ const allowed=!!scene?.current&&!stale&&!busy&&!retry&&!scene.suspended&&scene.movementMode!=='locked';
+ const lootAllowed=!!scene?.current&&!stale&&!busy&&!retry&&!scene.suspended;
  const [entityRequest,setEntityRequest]=useState<{entityId:number;type:string;requestKey:string;inventoryId?:number;pokemonId?:number;roll?:EntityRoll}&Partial<MachineInput>|null>(null);
  const [entityNotice,setEntityNotice]=useState('');
  const [view,setView]=useState<'interactions'|'squad'|'access'|'requests'>('interactions');
  const [terminal,setTerminal]=useState<{id:number;type:'ACCESS'|'NERO'}|null>(null);
  const [distribution,setDistribution]=useState<{id:number;title:string}|null>(null);
  const [history,setHistory]=useState<{id:number;type:string;status:string;result?:{response?:{title:string;description?:string;telemetry?:string}}}[]>([]);
- useEffect(()=>{let active=true;const load=()=>void client.scoped<{operations:typeof history}>('/api/entities/operations').then(r=>{if(active)setHistory(r.operations);}).catch(()=>{if(active)setHistory([]);});load();const t=window.setInterval(load,3000);return()=>{active=false;window.clearInterval(t);};},[client]);
+ useEffect(()=>{const historySync=new SceneSync();const read=()=>{if(document.visibilityState==='visible')void historySync.read(()=>client.scoped<{operations:typeof history}>('/api/entities/operations'),r=>setHistory(old=>sameScene(old,r.operations)),()=>setHistory(old=>old.length?[]:old));};read();const t=window.setInterval(read,3000);return()=>{historySync.dispose();window.clearInterval(t);};},[client]);
  const [challenge,setChallenge]=useState<{entityId:number;value:Challenge}|null>(null);
  const [entityChoices,setEntityChoices]=useState<Record<string,{inventoryId?:number;pokemonId?:number}>>({});
  const interact=async(e:{entityId:number;type:string;requestKey:string;inventoryId?:number;pokemonId?:number;roll?:EntityRoll}&Partial<MachineInput>)=>{
-   if(working.current||!lootAllowed)return;working.current=true;setBusy(true);setEntityRequest(e);setEntityNotice('');
-   try{const r=await client.scoped<{challenge?:Challenge;operation:{status:string;result?:{successes:number;outcome:string}}}>('/api/entities/operations','POST',{action:'start',...e});setEntityRequest(null);if(r.challenge)setChallenge({entityId:e.entityId,value:r.challenge});setEntityNotice('Tentativo '+r.operation.status+(r.operation.result?(typeof r.operation.result.successes==='number'?' · '+r.operation.result.successes+' successi':' · '+r.operation.result.outcome):'')+' · decisione del Master');}
+   if(working.current||!lootAllowed)return;working.current=true;sync.invalidate();setBusy(true);setEntityRequest(e);setEntityNotice('');
+   try{const r=await client.scoped<{challenge?:Challenge;operation:{status:string;result?:{successes:number;outcome:string}}}>('/api/entities/operations','POST',{action:'start',...e});if(!active.current||!sync.isActive())return;setEntityRequest(null);if(r.challenge)setChallenge({entityId:e.entityId,value:r.challenge});setEntityNotice('Tentativo '+r.operation.status+(r.operation.result?(typeof r.operation.result.successes==='number'?' · '+r.operation.result.successes+' successi':' · '+r.operation.result.outcome):'')+' · decisione del Master');}
    catch(e){setEntityNotice(String(e));if(e instanceof CampaignSessionError&&e.status>=400&&e.status<500)setEntityRequest(null);}
-   finally{await load();working.current=false;setBusy(false);}
+   finally{await load(true);working.current=false;setBusy(false);}
  };
  useEffect(()=>{
    if(!scene||stale||scene.suspended){setSelection(null);setSquadSelection(null);setTerminal(null);setDistribution(null);setChallenge(null);setMovement(false);setGoto(null);return;}
@@ -60,7 +62,7 @@ export function PlayerLocationWorkspace({client,module}:{client:BoundCampaignCli
  },[scene,stale]);
  const selectElement=(key:string)=>{setSelection(key);setView(key.startsWith('link')?'access':'interactions');requestAnimationFrame(()=>{const card=Array.from(sidebar.current?.querySelectorAll<HTMLElement>('[data-scene-key]')??[]).find(el=>el.dataset.sceneKey===key);card?.scrollIntoView({block:'nearest',behavior:'smooth'});});};
  const selectedPoint=scene&&selection?(selection==='self'?scene.current:scene.presences.find(p=>p.publicKey===selection)??scene.pois.find(p=>'poi'+p.id===selection)??scene.links.find(p=>'link'+p.id===selection)??scene.pois.find(p=>p.id===(scene.loot??[]).find(l=>'loot'+l.id===selection)?.poiId)):null;
- const selected=goto&&goto.version===scene?.version?goto:null;
+ const selected=goto&&goto.mapId===scene?.current?.mapId&&scene?.squad.some(p=>p.pokemonId===goto.id&&p.positionRevision===goto.revision)?goto:null;
  const target=(p:Point)=>{if(!allowed||!scene?.map||!scene.current)return;
    if(goto&&!selected)return;
    const dest={mapId:scene.map.id,...p};
@@ -73,7 +75,7 @@ export function PlayerLocationWorkspace({client,module}:{client:BoundCampaignCli
    {error&&<p role="alert" className="text-xs text-amber-200">{error}</p>}{actionError&&<p role="alert" className="text-xs text-amber-200">{actionError}</p>}{notice&&<p role="status" className="text-xs text-cyan-200">{notice}</p>}
    {entityNotice&&<p role="status" className="text-xs">{entityNotice}</p>}{entityRequest&&<button className={silphSecondary} disabled={!lootAllowed} onClick={()=>void interact(entityRequest)}>Ripeti la stessa interazione</button>}
    {stale&&<p className="text-xs text-amber-200">Dati non aggiornati · azioni sospese.</p>}
-   {retry&&<div className="text-xs space-y-2"><p>Esito non confermato. Ripeti la stessa richiesta senza generarne una nuova.</p><button className={silphAction} disabled={busy||stale||refreshing} onClick={()=>void send(retry)}>Ripeti richiesta</button></div>}
+   {retry&&<div className="text-xs space-y-2"><p>Esito non confermato. Ripeti la stessa richiesta senza generarne una nuova.</p><button className={silphAction} disabled={busy||stale} onClick={()=>void send(retry)}>Ripeti richiesta</button></div>}
    {scene&&<>
      <p className="text-xs font-mono">{scene.suspended?'Esplorazione sospesa durante il combattimento':modeText[scene.movementMode]}</p>
      {scene.location?.description&&<p className="text-sm whitespace-pre-wrap">{scene.location.description}</p>}
@@ -89,9 +91,9 @@ export function PlayerLocationWorkspace({client,module}:{client:BoundCampaignCli
         <h4 className="text-sm font-bold">Oggetti</h4>{(scene.loot??[]).map(l=><div key={l.id} className="flex flex-wrap justify-between items-center gap-1 text-xs"><span>{l.name} × {l.quantity}</span><button className={silphAction} disabled={!lootAllowed} onClick={()=>{if(scene.current)void send({requestKey:crypto.randomUUID(),type:'collect_loot',lootId:l.id,expectedPositionRevision:scene.current.positionRevision});}}>Richiedi raccolta</button></div>)}<p className="text-[10px] text-slate-400">La raccolta richiede sempre l'approvazione Master.</p></>}
        </div>
         {!module&&<div hidden={view!=='access'} className="space-y-2"><h4 className="text-sm font-bold">Accessi</h4>{scene.links.map(l=><div key={l.id} className="flex flex-wrap justify-between gap-1 items-center text-xs"><span>{l.name} · {l.accessDenied?'Richiede ACCESS LV '+l.minAccessLevel:l.accessState==='blocked'?'Bloccato':'Disponibile'}{!l.accessDenied&&l.minAccessLevel?' · ACCESS LV '+l.minAccessLevel:''}</span><button className={silphAction} disabled={!allowed||l.accessState!=='available'} onClick={()=>{if(scene.current)void send({requestKey:crypto.randomUUID(),type:'transfer',linkId:l.id,expectedPositionRevision:scene.current.positionRevision});}}>Attraversa</button></div>)}</div>}
-       {!module&&<div hidden={view!=='squad'} className="space-y-2"><h4 className="text-sm font-bold">Squadra Pokémon</h4>{scene.squad.map(p=><article key={p.pokemonId} className="rounded border border-slate-800 p-2 text-xs space-y-1"><p className="font-bold">{p.name??'Pokémon '+p.pokemonId} · {p.mode==='ball'?'In Poké Ball':p.mode==='follow'?'Segue':p.mode==='stay'?'Resta':'Non collocato'}</p><div className="flex flex-wrap gap-1">{(['release','recall','follow','stay','goto'] as const).map(c=><button key={c} className={silphSecondary} disabled={!allowed||p.positionRevision===null||p.mode===null||(c==='release'?p.mode!=='ball':p.mode==='ball')||(c==='goto'&&!scene.map)} onClick={()=>{if(c==='goto'){if(p.positionRevision!==null)setGoto({id:p.pokemonId,revision:p.positionRevision,version:scene.version});}else command(p,c);}}>{commandText[c]}</button>)}</div></article>)}</div>}
+       {!module&&<div hidden={view!=='squad'} className="space-y-2"><h4 className="text-sm font-bold">Squadra Pokémon</h4>{scene.squad.map(p=><article key={p.pokemonId} className="rounded border border-slate-800 p-2 text-xs space-y-1"><p className="font-bold">{p.name??'Pokémon '+p.pokemonId} · {p.mode==='ball'?'In Poké Ball':p.mode==='follow'?'Segue':p.mode==='stay'?'Resta':'Non collocato'}</p><div className="flex flex-wrap gap-1">{(['release','recall','follow','stay','goto'] as const).map(c=><button key={c} className={silphSecondary} disabled={!allowed||p.positionRevision===null||p.mode===null||(c==='release'?p.mode!=='ball':p.mode==='ball')||(c==='goto'&&!scene.map)} onClick={()=>{if(c==='goto'){if(p.positionRevision!==null)setGoto({id:p.pokemonId,revision:p.positionRevision,version:scene.version,mapId:scene.map?.id??null});}else command(p,c);}}>{commandText[c]}</button>)}</div></article>)}</div>}
      </div>
-     {distribution&&!scene.suspended&&!stale&&scene.current&&scene.pois.some(p=>p.entity?.id===distribution.id)&&<PlayerDistribution key={distribution.id} client={client} id={distribution.id} title={distribution.title} onClose={()=>setDistribution(null)} onChanged={load}/>}
+     {distribution&&!scene.suspended&&!stale&&scene.current&&scene.pois.some(p=>p.entity?.id===distribution.id)&&<PlayerDistribution key={distribution.id} client={client} id={distribution.id} title={distribution.title} onClose={()=>setDistribution(null)} onChanged={()=>load(true)}/>}
      {challenge&&!scene.suspended&&!stale&&scene.pois.some(p=>p.entity?.id===challenge.entityId)&&<PuzzleAttempt key={challenge.value.operationId} client={client} initial={challenge.value} onClose={()=>setChallenge(null)}/>}
      {terminal!==null&&!scene.suspended&&!stale&&scene.pois.some(p=>p.entity?.id===terminal.id)&&<PlayerTerminal key={terminal.id+terminal.type} client={client} id={terminal.id} actionType={terminal.type} onClose={()=>setTerminal(null)}/>}
      {module&&!scene.pois.some(p=>p.entity?.interactions?.some(a=>a.type===module))&&<p className="text-xs">Nessun bersaglio contestuale disponibile. Le azioni narrative restano al Master.</p>}
@@ -136,10 +138,10 @@ export function PlayerLocationWorkspace({client,module}:{client:BoundCampaignCli
      {!module&&<section aria-label="Squadra Pokémon" className="min-w-0 order-2 xl:order-3 xl:col-span-2 xl:sticky xl:bottom-3 z-20 silph-container border-cyan-500/30 bg-slate-950/95 space-y-2">
       <div className="silph-titolo-container"><h4 className="flex gap-2 items-center"><CircleDot className="size-4"/>Squadra Pokémon</h4><span className="text-slate-400 text-xs">{scene.squad.length}</span></div>
       <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2">{scene.squad.map(p=><button key={p.pokemonId} type="button" aria-pressed={squadSelection===p.pokemonId} className={'min-w-0 rounded-xl border p-2 text-left flex items-center gap-2 '+(squadSelection===p.pokemonId?'border-cyan-400 bg-cyan-950/40':'border-slate-700 bg-slate-900')} onClick={()=>{setSquadSelection(old=>old===p.pokemonId?null:p.pokemonId);if(p.publicKey&&scene.presences.some(m=>m.publicKey===p.publicKey))setSelection(p.publicKey);}}><LocationPortrait client={client} path={p.avatarUrl??undefined} label={p.name??'Pokémon'} kind="pokemon"/><span className="min-w-0"><strong className="block text-xs break-words">{p.name??'Pokémon '+p.pokemonId}</strong>{p.species&&<span className="block text-[10px] text-slate-400 truncate">{p.species}</span>}<span className="block text-[10px] font-mono text-cyan-200">{p.mode==='ball'?'In Poké Ball':p.mode==='follow'?'Segue':p.mode==='stay'?'Resta':'Non collocato'}</span></span></button>)}</div>
-      {scene.squad.filter(p=>p.pokemonId===squadSelection).map(p=><div key={p.pokemonId} className="flex flex-wrap gap-2 items-center text-xs"><strong>{p.name??'Pokémon '+p.pokemonId}</strong>{(p.mode==='ball'?['release'] as const:['follow','stay','goto','recall'] as const).map(c=><button key={c} className={silphSecondary} disabled={!allowed||p.positionRevision===null||p.mode===null||c===p.mode||(c==='goto'&&!scene.map)} onClick={()=>{if(c==='goto'){if(p.positionRevision!==null){setMovement(false);setGoto({id:p.pokemonId,revision:p.positionRevision,version:scene.version});}}else command(p,c);}}>{commandText[c]}</button>)}</div>)}
+      {scene.squad.filter(p=>p.pokemonId===squadSelection).map(p=><div key={p.pokemonId} className="flex flex-wrap gap-2 items-center text-xs"><strong>{p.name??'Pokémon '+p.pokemonId}</strong>{(p.mode==='ball'?['release'] as const:['follow','stay','goto','recall'] as const).map(c=><button key={c} className={silphSecondary} disabled={!allowed||p.positionRevision===null||p.mode===null||c===p.mode||(c==='goto'&&!scene.map)} onClick={()=>{if(c==='goto'){if(p.positionRevision!==null){setMovement(false);setGoto({id:p.pokemonId,revision:p.positionRevision,version:scene.version,mapId:scene.map?.id??null});}}else command(p,c);}}>{commandText[c]}</button>)}</div>)}
      </section>}
      </div>
-     {distribution&&!scene.suspended&&!stale&&scene.current&&scene.pois.some(p=>p.entity?.id===distribution.id)&&<PlayerDistribution key={distribution.id} client={client} id={distribution.id} title={distribution.title} onClose={()=>setDistribution(null)} onChanged={load}/>}
+     {distribution&&!scene.suspended&&!stale&&scene.current&&scene.pois.some(p=>p.entity?.id===distribution.id)&&<PlayerDistribution key={distribution.id} client={client} id={distribution.id} title={distribution.title} onClose={()=>setDistribution(null)} onChanged={()=>load(true)}/>}
      {challenge&&!scene.suspended&&!stale&&scene.pois.some(p=>p.entity?.id===challenge.entityId)&&<PuzzleAttempt key={challenge.value.operationId} client={client} initial={challenge.value} onClose={()=>setChallenge(null)}/>}
      {terminal!==null&&!scene.suspended&&!stale&&scene.pois.some(p=>p.entity?.id===terminal.id)&&<PlayerTerminal key={terminal.id+terminal.type} client={client} id={terminal.id} actionType={terminal.type} onClose={()=>setTerminal(null)}/>}
      {module&&!scene.pois.some(p=>p.entity?.interactions?.some(a=>a.type===module))&&<p className="text-xs">Nessun bersaglio contestuale disponibile. Le azioni narrative restano al Master.</p>}

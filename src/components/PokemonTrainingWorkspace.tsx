@@ -6,7 +6,7 @@ import {ProgressionPanel} from './ProgressionPanel';
 import {masterField} from './MasterRecordFields';
 import type {PokemonMember} from '../types/pokelar';
 
-export function PokemonTrainingWorkspace({client,membership,onChanged,requests=[]}:{client:BoundCampaignClient;membership:Membership;onChanged:()=>void;requests?:{pokemonId:number;name:string;activity:string}[]}){
+export function PokemonTrainingWorkspace({client,membership,onChanged,requests=[],sessions=[]}:{client:BoundCampaignClient;membership:Membership;onChanged:()=>void;sessions?:{pokemonId:number;phase:string;revision:string}[];requests?:{pokemonId:number;name:string;activity:string}[]}){
   const master=membership.role==='master';
   const [pokemon,setPokemon]=useState<PokemonMember[]>([]);
   const [requested,setRequested]=useState<number[]>([]),[description,setDescription]=useState(''),[sent,setSent]=useState(false),[busy,setBusy]=useState(false);
@@ -39,6 +39,7 @@ export function PokemonTrainingWorkspace({client,membership,onChanged,requests=[
       <option value={0}>Seleziona Pokémon</option>
       {pokemon.map(p=><option key={p.dbId} value={p.dbId}>{p.name}{p.species?' · '+p.species:''}{p.trainerName?' · '+p.trainerName:''}</option>)}
     </select></label>}
-    {subject&&<ProgressionPanel client={client} key={subject.dbId} pokemonId={subject.dbId} master={master} trainingOnly title={'Allenamento · '+subject.name} onChanged={onChanged}/>}
+    {master&&subject&&<ProgressionPanel trainingRevision={sessions.find(s=>s.pokemonId===subject.dbId)?.revision} client={client} key={subject.dbId} pokemonId={subject.dbId} master={master} trainingOnly title={'Allenamento · '+subject.name} onChanged={onChanged}/>}
+    {!master&&pokemon.filter(p=>sessions.some(s=>s.pokemonId===p.dbId&&['pokemon','trainer'].includes(s.phase))).map(p=><ProgressionPanel key={p.dbId} client={client} pokemonId={p.dbId} master={false} trainingOnly trainingRevision={sessions.find(s=>s.pokemonId===p.dbId)?.revision} title={'Allenamento · '+p.name} onChanged={onChanged}/>)}
   </section>;
 }

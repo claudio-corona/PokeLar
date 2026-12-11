@@ -1,8 +1,9 @@
+import {SceneSync,sameScene} from '../services/sceneSync';
 import {DeviceHeaderButton} from './DeviceHeader';
 import type {BoundCampaignClient} from '../services/campaignSession';
 import { MegaSheetRequirements } from './MegaRequirements';
 import { getPokemonSpriteUrl } from '../utils/pokemonHelpers';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { TrendingUp, Zap, Award, BrainCircuit, Heart, Swords, Sparkles } from 'lucide-react';
 import { ApiError, apiRequest } from '../services/apiClient';
 import { fetchMasterBootstrapFromCloudDb } from '../services/cloudDbClient';
@@ -263,6 +264,7 @@ function MegaProgression({ data, busy, act, initialForm, endpoint, master }: {
 
 interface ProgressionProps {
   title: string;
+  trainingRevision?:string;
   trainingOnly?:boolean;
   client?:BoundCampaignClient;
   pokemonId?: number;
@@ -274,7 +276,7 @@ interface ProgressionProps {
   onChanged?: () => void | Promise<void>;
 }
 
-export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMoves = [], initialMegaForm, onClose, onChanged, trainingOnly=false, client }: ProgressionProps) {
+export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMoves = [], initialMegaForm, onClose, onChanged, trainingOnly=false, trainingRevision, client }: ProgressionProps) {
   const requestApi=<T,>(path:string,options:Parameters<typeof apiRequest>[1]={})=>client?client.scoped<T>(path,options.method??'GET',options.body):apiRequest<T>(path,options);
   const primary = master ? silphMasterAction : silphAction;
   const secondary = master ? silphMasterAction : silphSecondary;
@@ -282,6 +284,7 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
   const field=player?playerField:masterField.replace('w-full ', '');
   const sectionClass=player?'silph-container @container':`${silphPanel} space-y-2 p-3`;
   const endpoint = pokemonId ? `/api/progression/pokemon/${pokemonId}` : trainerId ? `/api/progression/trainer/${trainerId}` : '/api/progression/me';
+  const trainingReads=useMemo(()=>new SceneSync(),[endpoint,client]);
   const [data,setData] = useState<Progression>();
   const [busy,setBusy] = useState(false);
   const [status,setStatus] = useState('');
@@ -313,7 +316,7 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
   const request = useRef<{ key: string; id: string } | undefined>(undefined);
   const inFlight = useRef(false);
   const load = async () => {
-    const response = await requestApi<{progression:Progression}>(endpoint);
+    await trainingReads.read(()=>requestApi<{progression:Progression}>(endpoint),response=>{
     setData(response.progression);
     setTpAward(response.progression.training?.tpAward==null?'':String(response.progression.training.tpAward));
     if(response.progression.trainingRequest)setActivity(response.progression.trainingRequest.activity);
@@ -327,11 +330,14 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
       Object.fromEntries(Object.keys(entries).map((key) => [key, {
         ...baseBreakdown[field]?.[key], rank:allocated[field as keyof ProgressionPending]?.[key] ?? 0,
       }]))])));
+    },error=>{throw error;});
   };
-  useEffect(() => { void load().catch((error) => setStatus(String(error))); }, [endpoint]);
+  useEffect(() => { trainingReads.activate();void load().catch((error) => setStatus(String(error)));return()=>trainingReads.dispose(); }, [endpoint,trainingReads]);
+  useEffect(()=>{if(trainingOnly&&trainingRevision&&!inFlight.current)void trainingReads.read(()=>requestApi<{progression:Progression}>(endpoint),r=>setData(old=>sameScene(old,r.progression)),e=>setStatus(String(e)));},[trainingRevision,trainingReads]);
   const act = async (action: string, body: Record<string, unknown> = {}) => {
     if (inFlight.current) return;
     inFlight.current = true;
+    trainingReads.invalidate();
     setBusy(true);
     setStatus('');
     const key = JSON.stringify([endpoint,action,body]);
@@ -339,6 +345,7 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
     try {
       const actionEndpoint = action==='equip_mega_device' && data?.megaTrainerId ? `/api/progression/trainer/${data.megaTrainerId}` : endpoint;
       await requestApi(actionEndpoint, {method:'POST',body:{...body,action,requestId:request.current.id}});
+      if(!trainingReads.isActive())return;
       if(action==='train_roll')setPushFate(false);
       request.current = undefined;
       setAllocation({ attributes:{},social:{},skills:{} }); setPreview(false); setRetrain(false);
@@ -349,6 +356,7 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
       }
       setStatus(evolutionHistory[action] ? `${evolutionHistory[action]} registrata.` : 'Modifica salvata.');
     } catch (error) {
+      if(!trainingReads.isActive())return;
       if (error instanceof ApiError && error.status===409 && ['prepare_evolution','evolve','cancel_evolution'].includes(action)) {
         setConfirmed(false);
         await load().catch(() => undefined);
@@ -416,12 +424,14 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
                 <select className={field} aria-label="Skill di allenamento" disabled={!master||Boolean(configuredTest)} value={configuredTest?.[1]??skill} onChange={(e) => setSkill(e.target.value)}>
                   {(data.training?.phase==='trainer' ? trainerSkillGroups : pokemonSkillGroups).flatMap((group) => group.keys).map((key) => <option key={key} value={key}>{skillLabel(key)}</option>)}
                 </select>
+                {master?<p className="text-xs text-cyan-200">In attesa dei tiri del giocatore. Può usare 1 WP per aggiungere un successo protetto.</p>:<>
                 <label className="flex gap-2 text-xs"><input type="checkbox" checked={pushFate} disabled={busy||(data.trainingWill?.[data.training?.phase==='trainer'?'trainer':'pokemon']??0)<1&&!pushFate} onChange={event=>setPushFate(event.target.checked)}/>Pushing Fate · 1 WP del soggetto della prova · +1 successo protetto</label>
                 <button type="button" className={primary} disabled={busy||!master&&!testsReady||pushFate&&(data.trainingWill?.[data.training?.phase==='trainer'?'trainer':'pokemon']??0)<1}
-                  onClick={() => void act('train_roll',{pushFate,phase:data.training?.phase,attempt:data.training?.rolls.length,attribute:configuredTest?.[0]??attribute,skill:configuredTest?.[1]??skill})}>Tira la prova</button>
+                  onClick={() => void act('train_roll',{pushFate,phase:data.training?.phase,attempt:data.training?.rolls.length,attribute:configuredTest?.[0]??attribute,skill:configuredTest?.[1]??skill})}>Tira la prova</button></>}
               </div>}
               {data.training?.rolls.map((entry,index) => <p key={index} className="font-mono text-sm">Prova {index+1} · {entry.dice.join(', ')} · {entry.successes} successi {entry.bonus ? `+ ${entry.bonus} bonus` : ''}{entry.willFate?' · Pushing Fate −1 WP, +1 successo protetto':''}</p>)}
               {data.training?.willRecovery&&<p className="text-xs">Recupero WP · Pokémon {data.training!.willRecovery!.pokemon?.recovered??0} · Allenatore {data.training!.willRecovery!.trainer?.recovered??0}</p>}
+              {master&&['complete','failed'].includes(data.training?.phase??'')&&<button type="button" className={secondary} disabled={busy} onClick={()=>{if(window.confirm('Rimuovere la sessione conclusa dalla vista? Storico, TP, WP e UT rimangono invariati.'))void act('train_clear');}}>Elimina sessione conclusa</button>}
               {data.training?.phase==='complete' && <p>Sessione conclusa · {data.training.earned} TP</p>}
               {data.training?.phase==='failed' && <p>Sessione conclusa dopo due tentativi.</p>}
   </section>;

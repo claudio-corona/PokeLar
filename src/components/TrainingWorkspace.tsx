@@ -1,7 +1,8 @@
+import {SceneSync,sameScene} from '../services/sceneSync';
 import {TrainingPokemonCard,type TrainingPokemonSummary} from './TrainingPokemonCard';
 import {DeviceHeaderButton} from './DeviceHeader';
 import {PokemonTrainingWorkspace} from './PokemonTrainingWorkspace';
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import {CampaignSessionError,type BoundCampaignClient,type Membership} from '../services/campaignSession';
 import {masterField} from './MasterRecordFields';
 import {silphAction,silphSecondary,silphPanel} from './silphTheme';
@@ -10,7 +11,7 @@ type Choices={attributes:Record<string,number>;skills:string[]};
 type Approval={activity:string;difficulty:number;pokemonTest:Test;trainerTest:Test};
 type Session={id:string;revision:number;status:string;suspended:boolean;result:{phase:string;attempt:number;pool:number;difficulty:number;earned:number;test:Test;forcedClosure?:string;rolls:{phase:string;attempt:number;successes:number;dice:number[]|null}[]}};
 type Entry={will?:{pokemon:number;trainer:number};id:string;pokemonName:string;trainerName:string;day:number;status:string;revision:string;description:string;approval:Approval|null;session:Session|null;choices?:{pokemon:Choices;trainer:Choices}|null};
-type Catalogue={requests?:{pokemonId:number;name:string;activity:string}[];ready:boolean;day:number|null;writable:boolean;entries:Entry[];pokemon:(TrainingPokemonSummary&{id:number})[];budget:{available:boolean;window:{revision:string}|null;budget:{remainingUT:number;revision:string}|null}|null};
+type Catalogue={sessions?:{pokemonId:number;phase:string;revision:string}[];requests?:{pokemonId:number;name:string;activity:string}[];ready:boolean;day:number|null;writable:boolean;entries:Entry[];pokemon:(TrainingPokemonSummary&{id:number})[];budget:{available:boolean;window:{revision:string}|null;budget:{remainingUT:number;revision:string}|null}|null};
 const attrs:Record<string,string>={str:'Forza',dex:'Destrezza',vit:'Vitalità',ins:'Intuito',spe:'Velocità',tough:'Grinta',cool:'Carisma',beauty:'Bellezza',cute:'Grazia',clever:'Astuzia'};
 const statuses:Record<string,string>={requested:'In attesa',approved:'Approvato',declined:'Rifiutato',started:'Avviato',succeeded:'Completato',failed:'Fallito'};
 const initial=(c:Choices):Test=>({attribute:Object.keys(c.attributes)[0]??'',skill:c.skills[0]??'',modifier:0});
@@ -52,20 +53,21 @@ export function TrainingWorkspace({client,membership,onChanged}:{client:BoundCam
  const master=membership.role==='master',prefix=master?'/api/admin/activities/training':'/api/activities/training';
  const [data,setData]=useState<Catalogue|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[selected,setSelected]=useState<number[]>([]),[description,setDescription]=useState('');
  const live=useRef(false),lock=useRef(false);
- async function load(){const v=await client.scoped<Catalogue>(prefix);if(live.current)setData(v);}
+ const sync=useMemo(()=>new SceneSync(),[client,prefix]);
+ async function load(){await sync.read(()=>client.scoped<Catalogue>(prefix),v=>{if(live.current&&sync.isActive())setData(old=>sameScene(old,v));},e=>{throw e;});}
  async function run(path?:string,body?:unknown){
   if(lock.current)return;lock.current=true;setBusy(true);setError('');
-  try{if(path){await client.scoped(prefix+'/'+path,'POST',body);if(live.current){onChanged();if(path==='request'){setSelected([]);setDescription('');}}}await load();}
-  catch(e){if(live.current){setData(null);setError(e instanceof CampaignSessionError?e.message:'Operazione non confermata. Aggiorna il registro prima di riprovare.');}}
-  finally{lock.current=false;if(live.current)setBusy(false);}
+  try{if(path){sync.invalidate();await client.scoped(prefix+'/'+path,'POST',body);if(live.current&&sync.isActive()){onChanged();if(path==='request'){setSelected([]);setDescription('');}}}await load();}
+  catch(e){if(live.current&&sync.isActive()){setData(null);setError(e instanceof CampaignSessionError?e.message:'Operazione non confermata. Aggiorna il registro prima di riprovare.');}}
+  finally{lock.current=false;if(live.current&&sync.isActive())setBusy(false);}
  }
- useEffect(()=>{live.current=true;void run();return()=>{live.current=false;};},[client]);
+ useEffect(()=>{live.current=true;sync.activate();void run();const timer=window.setInterval(()=>{if(!lock.current&&document.visibilityState==='visible')void load().catch(e=>{if(live.current&&sync.isActive()){setError(String(e));setData(null);}});},3000);return()=>{live.current=false;sync.dispose();window.clearInterval(timer);};},[client,sync]);
  const budget=data?.budget?.budget,windowState=data?.budget?.window;
  const disabled=busy||!data?.writable||membership.status==='archived';
  const open=!disabled&&!!data?.budget?.available&&data.day!==null&&!!budget&&!!windowState;
  const context=()=>({day:data!.day,windowRevision:windowState!.revision,budgetRevision:budget!.revision});
  const key=()=>crypto.randomUUID();
- if(data?.ready===false)return <PokemonTrainingWorkspace client={client} membership={membership} requests={data.requests} onChanged={()=>{void run();onChanged();}}/>;
+ if(data?.ready===false)return <PokemonTrainingWorkspace client={client} membership={membership} sessions={data.sessions} requests={data.requests} onChanged={()=>{void run();onChanged();}}/>;
  return <section aria-label="Allenamento Pokémon" className={silphPanel+' p-3 space-y-3 min-w-0'}>
  <div className="flex flex-wrap justify-between gap-2"><h5 className="font-mono text-cyan-200">Allenamento Pokémon</h5><DeviceHeaderButton kind="refresh" className={silphSecondary} disabled={busy} onClick={()=>void run()}>Aggiorna allenamento</DeviceHeaderButton></div>
  {error&&<p role="alert" className="text-sm text-amber-300">{error}</p>}
