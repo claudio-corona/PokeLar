@@ -187,6 +187,7 @@ function pokelar_distribution_configure(PDO $pdo,array $ctx,array $b):array{
     if(($b['action']??null)==='inspect')return pokelar_distribution_inspect($pdo,$ctx,$b);
     if(($b['action']??null)==='restock')return pokelar_distribution_stock_admin($pdo,$ctx,$b);
     if(($b['action']??null)==='edit_row')return pokelar_distribution_edit_row($pdo,$ctx,$b);
+    if(($b['action']??null)==='remove_row')return pokelar_distribution_remove_row($pdo,$ctx,$b);
     if(($b['action']??null)==='preflight'&&count($b)===1)return ['ok'=>true,'sources'=>pokelar_distribution_preflight($pdo,$ctx)];
     if(($b['action']??null)==='bind'&&!array_diff(array_keys($b),['action','stationId','source','expectedRevision'])&&is_string($b['source']??null)&&is_int($b['expectedRevision']??null))return pokelar_distribution_bind($pdo,$ctx,pokelar_entity_id($b['stationId']??null),$b['source'],$b['expectedRevision']);
     if(($b['action']??null)==='associate'){ $id=pokelar_entity_id($b['stationId']??null);unset($b['action'],$b['stationId']);return pokelar_distribution_associate_row($pdo,$ctx,$id,$b);}
