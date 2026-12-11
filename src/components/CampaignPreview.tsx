@@ -129,7 +129,7 @@ export default function CampaignApp(){
         <div className="flex min-w-0 items-center gap-2.5">
           <SilphLogo size={32} variant="white" glow/>
           <div className="min-w-0">
-            <div className="font-display text-sm font-semibold uppercase tracking-wider">PokéLar</div>
+            <div className="font-display text-sm font-semibold uppercase tracking-wider">PokéLar 3.0</div>
             <h1 className="break-words text-xs font-mono text-slate-300">{adminOpen?'Console Admin':state.selected?.name}</h1>
           </div>
         </div>

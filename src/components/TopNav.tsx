@@ -72,7 +72,7 @@ export function TopNav({
           <SilphLogo size={isFramelessMobile ? 26 : 32} variant="white" glow={true} />
           <div className="flex flex-col">
             <span className="text-sm sm:text-base font-semibold tracking-wider uppercase text-slate-100 font-display whitespace-nowrap">
-              PokéLar
+              PokéLar 3.0
             </span>
             {!isFramelessMobile && (
               <span className="text-[10px] tracking-widest text-slate-400 uppercase font-mono whitespace-nowrap">

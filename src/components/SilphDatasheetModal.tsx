@@ -435,7 +435,7 @@ export function SilphDatasheetModal({
                 </>
               ) : (
                 <>
-                  PokéLar{' '}
+                  PokéLar 3.0{' '}
                   <span className="text-xs sm:text-sm font-mono text-slate-400 font-normal ml-2">
                     Specifiche Hardware, Mosse e Abilità
                   </span>

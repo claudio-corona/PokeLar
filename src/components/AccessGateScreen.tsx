@@ -58,7 +58,7 @@ export function AccessGateScreen({
               Silph Corporation · MariaDB
             </div>
             <h1 className="text-lg font-bold text-white tracking-tight">
-              Terminale PokéLar
+              PokéLar 3.0
             </h1>
           </div>
         </div>
