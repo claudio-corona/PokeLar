@@ -20,6 +20,7 @@ export function BattlePlayer({ battle, installed, onModule, suspended, campaignC
   const [target,setTarget] = useState('');
   const [actionTargets,setActionTargets] = useState<string[]>([]);
   const lastTurn=useRef<string|null>(null);
+  const shownResponses=useRef<{battleId:number;keys:Set<string>}>({battleId:battle.id,keys:new Set()});
   const [formVersion,setFormVersion] = useState(0);
   const [deployId,setDeployId] = useState<number>();
   const [module,setModule] = useState('');
@@ -59,8 +60,17 @@ export function BattlePlayer({ battle, installed, onModule, suspended, campaignC
   };
   const openIncoming=(attack:IncomingAttack)=>{
     if(!attack.targetKey||busy||!operational)return;
+    shownResponses.current.keys.add(JSON.stringify([attack.id,attack.targetKey]));
     resetForm();setSelection(attack.targetKey);setIncomingAttack(attack);setPanel('incoming');setDialogOpen(true);
   };
+  useEffect(()=>{
+    if(shownResponses.current.battleId!==battle.id)shownResponses.current={battleId:battle.id,keys:new Set()};
+    if(busy||running.current||suspended||battle.status!=='active')return;
+    if(dialogOpen&&panel==='incoming'&&liveReaction)return;
+    const next=incoming.find(attack=>!shownResponses.current.keys.has(JSON.stringify([attack.id,attack.targetKey])));
+    if(next)openIncoming(next);
+    else if(dialogOpen&&panel==='incoming'&&!liveReaction)closeActions();
+  },[battle.id,battle.revision,battle.status,busy,suspended,dialogOpen,panel]);
   const available=installed.filter(id=>battle.state.moduleRules[id]!=='blocked');
   const mode=battle.state.moduleRules[module]??'approval';
   const execute=async(action:string,body:Record<string,unknown>)=>{
@@ -145,10 +155,10 @@ export function BattlePlayer({ battle, installed, onModule, suspended, campaignC
         {selected&&<>
         <div>
           <BattleActions key={selected.key+':'+(incomingAttack?.id??'ordinary')+':'+formVersion} battle={battle} combatant={selected}
-            initialKind={incomingAttack?incomingAttack.options?.[0]??(selected.pokemon?'react':''):undefined}
+            initialKind={incomingAttack?(liveReaction??incomingAttack).options?.[0]??(selected.pokemon?'react':''):undefined}
             initialReaction={incomingAttack?.id} onExpand={()=>{if(panel==='module')setPanel('action');setDialogOpen(true);}} onTargetsChange={setActionTargets}
             playerDialog={{header:actionDialogHeader,open:dialogOpen&&panel!=='module',onClose:closeActions,notice:<>{error&&<p role="alert" className="text-sm text-rose-200">{error}</p>}</>}}
-            defenseOptions={incomingAttack?.options} onModules={!selected.pokemon&&available.length&&panel!=='incoming'?()=>{resetForm();setPanel('module');setDialogOpen(true);}:undefined}
+            defenseOptions={liveReaction?.options??incomingAttack?.options} onModules={!selected.pokemon&&available.length&&panel!=='incoming'?()=>{resetForm();setPanel('module');setDialogOpen(true);}:undefined}
             execute={execute} busy={locked}/>
         </div>
         {panel==='module'&&!selected.pokemon&&<BattleDialog title="Moduli Silph" open={dialogOpen} onClose={closeActions} player><div className={tacticalPanel}>
