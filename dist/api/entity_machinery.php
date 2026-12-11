@@ -21,13 +21,13 @@ function pokelar_machine_grid(mixed $g):?array{
     }return ['rows'=>$g['rows'],'cols'=>$g['cols'],'cells'=>$cells];
 }
 function pokelar_machine_config(mixed $raw):array{
-    if(!is_array($raw)||array_diff(array_keys($raw),['elements','requiredStabilityMin','requiredStabilityMax','startupSequenceText','completionMessage','circuitGrid'])||
+    if(!is_array($raw)||array_diff(array_keys($raw),['elements','requiredStabilityMin','requiredStabilityMax','startupSequenceText','completionMessage','circuitGrid','backgroundImageUrl'])||
         !is_array($raw['elements']??null)||!array_is_list($raw['elements'])||count($raw['elements'])>30)throw new DomainException('Macchinario non valido.',400);
     $min=$raw['requiredStabilityMin']??40;$max=$raw['requiredStabilityMax']??60;
     if(!is_int($min)||!is_int($max)||$min<0||$max>100||$min>$max)throw new DomainException('Stabilità non valida.',400);
     $elements=[];$known=[];
     foreach($raw['elements'] as $v){
-        if(!is_array($v)||array_diff(array_keys($v),['id','type','label','displayText','linkedKnobId','requiresElementIds','requiredForStart','itemId'])||
+        if(!is_array($v)||array_diff(array_keys($v),['id','type','label','displayText','linkedKnobId','requiresElementIds','requiredForStart','itemId','x','y','width','height'])||
             !is_string($v['id']??null)||!preg_match('/^[A-Za-z0-9_-]{1,48}$/D',$v['id'])||isset($known[$v['id']])||
             !in_array($v['type']??null,['button','lever','knob','display','gauge','item_slot','circuit_grid','stability_meter'],true)||
             !is_string($v['label']??null)||mb_strlen($v['label'])>120)throw new DomainException('Controllo non valido.',400);
@@ -37,6 +37,12 @@ function pokelar_machine_config(mixed $raw):array{
             !is_bool($v['requiredForStart'])||($v['requiredForStart']&&$v['type']!=='lever')||
             ($v['requiresElementIds']&&$v['type']!=='lever')||($v['linkedKnobId']!==null&&(!is_string($v['linkedKnobId'])||!in_array($v['type'],['gauge','stability_meter'],true)))||
             ($v['type']==='item_slot'?(!is_int($v['itemId'])||$v['itemId']<1):$v['itemId']!==null))throw new DomainException('Collegamento controllo non valido.',400);
+        $geometry=array_intersect_key($v,array_flip(['x','y','width','height']));
+        if($geometry){
+            if(count($geometry)!==4)throw new DomainException('Geometria incompleta.',400);
+            foreach($geometry as $n)if((!is_int($n)&&!is_float($n))||!is_finite((float)$n)||$n<0||$n>100)throw new DomainException('Coordinate non valide.',400);
+            if($v['width']<8||$v['height']<8||$v['x']+$v['width']>100.00001||$v['y']+$v['height']>100.00001)throw new DomainException('Controllo fuori dal pannello.',400);
+        }
         $known[$v['id']]=$v['type'];$elements[]=$v;
     }
     foreach($elements as $v){
@@ -46,7 +52,9 @@ function pokelar_machine_config(mixed $raw):array{
     $grid=pokelar_machine_grid($raw['circuitGrid']??null);
     if(in_array('circuit_grid',$known,true)&&$grid===null)throw new DomainException('Configura la griglia.',400);
     $text=[];foreach(['startupSequenceText','completionMessage'] as $k){$v=$raw[$k]??'';if(!is_string($v)||mb_strlen($v)>1000)throw new DomainException('Testo non valido.',400);$text[$k]=$v;}
-    return ['elements'=>$elements,'requiredStabilityMin'=>$min,'requiredStabilityMax'=>$max,'circuitGrid'=>$grid]+$text;
+    $background=$raw['backgroundImageUrl']??null;
+    if($background!==null&&(!is_string($background)||!preg_match('~^/api/media/asset/[1-9][0-9]*$~D',$background)))throw new DomainException('Sfondo non valido: carica un’immagine protetta.',400);
+    return ['backgroundImageUrl'=>$background,'elements'=>$elements,'requiredStabilityMin'=>$min,'requiredStabilityMax'=>$max,'circuitGrid'=>$grid]+$text;
 }
 function pokelar_machine_ports(array $c):array{
     $t=$c['type'];if(in_array($t,['empty','damaged','slot','elemental_cell'],true)||($t==='switch'&&($c['switchClosed']??true)===false))return [];
@@ -199,4 +207,32 @@ function pokelar_machine_remove(PDO $pdo,array $ctx,array $b):array{
     $pdo->prepare('UPDATE location_runtime SET revision=revision+1 WHERE campaign_id=?')->execute([$scope]);
     pokelar_cam_admin_audit($pdo,(string)$ctx['userId'],$scope,'entity.component.remove','entity',(string)$id,['slot'=>$b['slotId'],'recipient'=>$tid]);
     return ['ok'=>true,'id'=>$id];
+}
+
+// Dedicated private media kind; never inherit public item/location permissions.
+function pokelar_machine_media(PDO $pdo,array $ctx,int $id):?array{
+    $q=$pdo->prepare("SELECT id,asset_type,mime_type,original_filename,storage_path FROM media_assets WHERE id=? AND campaign_id=? AND asset_type='machinery_image'");
+    $q->execute([$id,$ctx['campaignId']]);$r=$q->fetch(PDO::FETCH_ASSOC);
+    if(!$r||!str_starts_with($r['storage_path'],'machinery/'))return null;
+    $q=$pdo->prepare('SELECT asset_type,campaign_id FROM media_assets WHERE BINARY storage_path=?');$q->execute([$r['storage_path']]);
+    foreach($q->fetchAll(PDO::FETCH_ASSOC) as $alias)if($alias['asset_type']!=='machinery_image'||$alias['campaign_id']!==$ctx['campaignId'])return null;
+    $q=$pdo->prepare('SELECT 1 FROM archive_documents WHERE BINARY storage_path=? LIMIT 1');$q->execute([$r['storage_path']]);if($q->fetchColumn())return null;
+    if($ctx['role']==='master')return $r;
+    if(empty($ctx['trainerId'])||!pokelar_entity_operations_ready($pdo))return null;
+    $runtime=new \Pokelar\Locations\Runtime($pdo,$ctx);
+    $q=$pdo->prepare("SELECT * FROM entity_instances WHERE campaign_id=? AND category='machine' AND poi_id IS NOT NULL");$q->execute([$ctx['campaignId']]);
+    foreach($q->fetchAll(PDO::FETCH_ASSOC) as $e){
+        $c=json_decode($e['config_json'],true,512,JSON_THROW_ON_ERROR);
+        if(($c['machinery']['backgroundImageUrl']??null)!=='/api/media/asset/'.$id)continue;
+        foreach(pokelar_entity_interactions($e) as $a){
+            if($a['mode']!=='simple'||!in_array($a['type'],['ACCESS','REPAIR'],true)||!pokelar_entity_interaction_level($pdo,$ctx,$a))continue;
+            try{$runtime->interactionPresence((int)$e['poi_id']);return $r;}catch(\Pokelar\Locations\ApiProblem|DomainException){continue;}
+        }
+    }
+    return null;
+}
+function pokelar_machine_background_guard(PDO $pdo,string $scope,array $config):void{
+    $url=$config['machinery']['backgroundImageUrl']??null;if($url===null)return;
+    $id=filter_var(substr($url,strrpos($url,'/')+1),FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+    if($id===false||!pokelar_machine_media($pdo,['campaignId'=>$scope,'role'=>'master'],$id))throw new DomainException('Immagine del macchinario non disponibile nella campagna.',400);
 }
