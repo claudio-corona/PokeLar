@@ -1,6 +1,6 @@
 import {DeviceHeaderButton} from './DeviceHeader';
 import {useEffect,useRef,useState} from 'react';
-import {ArrowLeft,BookOpen,CheckCircle2,ChevronRight,Clock,Hammer,Hand,Package,RefreshCw,Search,SlidersHorizontal,Wrench,AlertTriangle,MapPin} from 'lucide-react';
+import {ArrowLeft,BookOpen,CheckCircle2,ChevronRight,Clock,Hammer,Hand,Package,RefreshCw,Search,SlidersHorizontal,Wrench,AlertTriangle,MapPin,Archive,ArchiveRestore,X} from 'lucide-react';
 import {ProtectedImage} from './ProtectedImage';
 import {resolveMergedItemImageUrl} from '../services/pokeApiItemService';
 import {CampaignSessionError,type BoundCampaignClient,type Membership} from '../services/campaignSession';
@@ -80,6 +80,18 @@ function savePending(key:string,value:string|null){
   // result. A receipt is always fetched through the authenticated actor.
   try{if(value)sessionStorage.setItem(key,value);else sessionStorage.removeItem(key);}catch{/* current mount retains ID */}
 }
+// UI-only archive: store opaque identifiers, never requests, notes or tokens.
+function readArchived(key:string):string[]{
+  try{const v:unknown=JSON.parse(localStorage.getItem(key)??'[]');return Array.isArray(v)?v.filter((x):x is string=>typeof x==='string'&&/^(review|invite):[0-9]+$/.test(x)).slice(-500):[];}catch{return [];}
+}
+function obsoleteReview(r:Review,day:Day|undefined):boolean{
+  if(!day||day.day===null)return false;
+  if(r.day!==day.day)return true;
+  if(r.status!=='approved'||!r.command||typeof r.command!=='object')return false;
+  const cmd=r.command as {windowRevision?:string;budgetRevision?:string};
+  return (!!day.window&&typeof cmd.windowRevision==='string'&&cmd.windowRevision!==day.window.revision)||
+    (!!day.budget&&typeof cmd.budgetRevision==='string'&&cmd.budgetRevision!==day.budget.revision);
+}
 export function CraftingPlayer({client,membership,onChanged,requestedKind}:{client:BoundCampaignClient;membership:Membership;onChanged:()=>void;requestedKind?:Kind}){
   const [data,setData]=useState<Catalogue|null>(null),[kind,setKind]=useState<Kind>(requestedKind??'crafting'),[recipeId,setRecipeId]=useState(''),[stationId,setStationId]=useState(''),[groups,setGroups]=useState<Record<number,string[]>>({}),[module,setModule]=useState(''),[activity,setActivity]=useState(''),[ut,setUt]=useState(1),[target,setTarget]=useState('');
   const [pushFate,setPushFate]=useState(false);
@@ -87,6 +99,15 @@ export function CraftingPlayer({client,membership,onChanged,requestedKind}:{clie
   const [preview,setPreview]=useState<{value:Preview;kind:Kind;command:unknown}|null>(null),[receipt,setReceipt]=useState<Receipt|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   const storage='pokelar.cf.pending:'+membership.campaignId+':'+membership.trainerId;
   const [pending,setPending]=useState<string|null>(()=>readPending(storage)),[checkedMissing,setCheckedMissing]=useState(false);
+  const archiveKey='pokelar.cf.archive:'+membership.campaignId+':'+membership.trainerId;
+  const [archiveState,setArchiveState]=useState(()=>({key:archiveKey,ids:readArchived(archiveKey)}));
+  const archived=archiveState.key===archiveKey?archiveState.ids:readArchived(archiveKey);
+  const [showReviewArchive,setShowReviewArchive]=useState(false),[showInviteArchive,setShowInviteArchive]=useState(false);
+  function archive(id:string,hide:boolean){
+    const ids=(hide?[...new Set([...archived,id])]:archived.filter(x=>x!==id)).slice(-500);
+    setArchiveState({key:archiveKey,ids});
+    try{localStorage.setItem(archiveKey,JSON.stringify(ids));}catch{/* keep current mount's archive */}
+  }
   const live=useRef(false),lock=useRef(false);
   const [reviews,setReviews]=useState<Review[]>([]),[reviewMode,setReviewMode]=useState('digital'),[pokemon,setPokemon]=useState(''),[supportMode,setSupportMode]=useState('die'),[evidence,setEvidence]=useState('');
   async function loadReviews(){const v=await client.scoped<{ready:boolean;reviews:Review[]}>('/api/activities/cf/reviews');if(live.current)setReviews(v.reviews);}
@@ -177,7 +198,7 @@ export function CraftingPlayer({client,membership,onChanged,requestedKind}:{clie
     savePending(storage,null);
     if(!live.current)return;
     setPending(null);setCheckedMissing(false);setReceipt(result);setPreview(null);onChanged();
-    try{await load();}catch{if(live.current)setError('Ricevuta acquisita. Aggiorna il catalogo.');}
+    try{await load();await loadReviews();}catch{if(live.current)setError('Ricevuta acquisita. Aggiorna il catalogo.');}
   }
   async function resolve(){
     if(!preview)return;
@@ -201,6 +222,23 @@ export function CraftingPlayer({client,membership,onChanged,requestedKind}:{clie
   const fixedAndChosen:Record<string,number>={};
   if(r)r.ingredients.forEach((g,i)=>{if(g.group){for(const slug of groups[i]??[])if(slug)fixedAndChosen[slug]=(fixedAndChosen[slug]??0)+1;}else if(g.slug)fixedAndChosen[g.slug]=(fixedAndChosen[g.slug]??0)+g.quantity;});
   const knownMissing=Object.entries(fixedAndChosen).some(([slug,q])=>Number.isSafeInteger(stock?.[slug])&&stock![slug]<q);
+  const currentReviews=reviews.filter(r=>r.kind===kind);
+  const reviewIsArchived=(r:Review)=>obsoleteReview(r,day)||(r.status!=='pending'&&archived.includes('review:'+r.id));
+  const activeReviews=currentReviews.filter(r=>!reviewIsArchived(r)),pastReviews=currentReviews.filter(reviewIsArchived);
+  const proposals=cooperation?.proposals??[];
+  const inviteIsArchived=(p:Cooperation['proposals'][number])=>p.status==='used'||(!['pending','accepted'].includes(p.status)&&archived.includes('invite:'+p.id));
+  const activeInvites=proposals.filter(p=>!inviteIsArchived(p)),pastInvites=proposals.filter(inviteIsArchived);
+  const renderReview=(r:Review,past:boolean)=>{
+    const obsolete=obsoleteReview(r,day),status=obsolete&&r.status!=='declined'?'Superata':r.status==='pending'?'In attesa':r.status==='approved'?'Approvata':r.status==='declined'?'Rifiutata':r.status;
+    return <article key={r.id} className="rounded-lg border border-slate-800 bg-slate-900 p-2.5 space-y-2">
+      <div className="flex items-start gap-2"><div className="flex-1 min-w-0"><p className="text-sm font-semibold break-words">{activityNames[r.summary.label]??r.summary.label} · {r.summary.costUT} UT</p><p className="text-[11px] font-mono text-slate-400">Giorno {r.day}</p></div><span className={'text-xs font-mono '+(obsolete?'text-slate-400':r.status==='approved'?'text-emerald-300':r.status==='pending'?'text-amber-300':'text-rose-300')}>{status}</span>
+      {!past&&r.status!=='pending'&&<button type="button" className="silph-tasto-menu" title="Archivia autorizzazione" aria-label="Archivia autorizzazione" disabled={busy||!!pending} onClick={()=>archive('review:'+r.id,true)}><Archive className="size-4"/></button>}
+      {past&&!obsolete&&<button type="button" className="silph-tasto-menu" title="Ripristina autorizzazione" aria-label="Ripristina autorizzazione" disabled={busy} onClick={()=>archive('review:'+r.id,false)}><ArchiveRestore className="size-4"/></button>}</div>
+      {r.note&&<p className="text-xs break-words text-slate-300">{r.note}</p>}
+      {obsolete&&r.status!=='declined'&&<p className="text-[11px] text-slate-400">Il contesto dell'attività è cambiato. Questa autorizzazione non è più utilizzabile.</p>}
+      {!past&&!obsolete&&r.status==='approved'&&<button type="button" className={silphAction} disabled={busy||!!pending&&!checkedMissing} onClick={()=>void run(()=>previewReview(r))}>Anteprima autorizzata</button>}
+    </article>;
+  };
   return <section aria-label="Crafting e Foraging giocatore" className={kind==='crafting'?'silph-container min-w-0':silphPanel+' p-3 space-y-3 min-w-0'}>
     <div className="silph-titolo-container gap-2"><h5 className={'flex items-center gap-2 font-mono text-xs font-bold uppercase '+(kind==='crafting'?'text-orange-400':'text-emerald-400')}><Hammer className="size-4 shrink-0"/>{kind==='crafting'?'Crafting e cucina':'Foraging'}</h5><DeviceHeaderButton kind="refresh" className="silph-tasto-menu" disabled={busy} onClick={()=>void run(refreshAll)}><RefreshCw className="size-3"/>Aggiorna catalogo</DeviceHeaderButton></div>
     {error&&<p role="alert" className="text-sm text-amber-300 break-words">{error}</p>}
@@ -308,22 +346,24 @@ export function CraftingPlayer({client,membership,onChanged,requestedKind}:{clie
         </div>}
       </>}
     </>}
-    {data?.ready&&<div className="silph-container"><div className="silph-titolo-container"><h6 className="text-xs font-mono font-bold uppercase text-amber-300">Autorizzazioni Master</h6></div>
-      {reviews.map(r=><article key={r.id} className="border border-slate-700 rounded p-2 space-y-1"><p className="text-sm">{r.summary.label} · {r.summary.costUT} UT · {r.status==='pending'?'In attesa':r.status==='approved'?'Approvata':'Rifiutata'}</p>{r.note&&<p className="text-xs">{r.note}</p>}{r.status==='approved'&&<button className={silphAction} disabled={busy||!!pending&&!checkedMissing} onClick={()=>void run(()=>previewReview(r))}>Anteprima autorizzata</button>}</article>)}
+    {data?.ready&&(activeReviews.length>0||pastReviews.length>0)&&<div className="silph-container">
+      <div className="silph-titolo-container flex flex-wrap items-center justify-between gap-2"><h6 className="text-xs font-mono font-bold uppercase text-amber-300">Autorizzazioni Master{activeReviews.length>0?' · '+activeReviews.length:''}</h6>{pastReviews.length>0&&<button type="button" className={'silph-tasto-menu '+(showReviewArchive?'silph-tasto-menu-attivo':'')} aria-expanded={showReviewArchive} onClick={()=>setShowReviewArchive(v=>!v)}><Archive className="inline size-3.5"/> Archiviate ({pastReviews.length})</button>}</div>
+      <div className="space-y-2">{activeReviews.map(r=>renderReview(r,false))}</div>
+      {showReviewArchive&&pastReviews.length>0&&<div className="space-y-2">{pastReviews.map(r=>renderReview(r,true))}</div>}
     </div>}
-    {data?.ready&&<div className="silph-container"><div className="silph-titolo-container"><h6 className="text-xs font-mono font-bold uppercase text-cyan-300">Collaborazioni</h6></div>
+    {data?.ready&&(cooperation?.ready===false||activeInvites.length>0||pastInvites.length>0)&&<div className="silph-container"><div className="silph-titolo-container flex flex-wrap items-center justify-between gap-2"><h6 className="text-xs font-mono font-bold uppercase text-cyan-300">Collaborazioni{activeInvites.length>0?' · '+activeInvites.length:''}</h6>{pastInvites.length>0&&<button type="button" className={'silph-tasto-menu '+(showInviteArchive?'silph-tasto-menu-attivo':'')} aria-expanded={showInviteArchive} onClick={()=>setShowInviteArchive(v=>!v)}><Archive className="inline size-3.5"/> Archiviate ({pastInvites.length})</button>}</div>
       {cooperation?.ready===false&&<p className="text-xs">Collaborazione non inizializzata.</p>}
-      {cooperation?.ready&&cooperation.proposals.map(p=><article key={p.id} className="border border-slate-700 rounded p-2 space-y-1">
-        <p className="font-mono text-cyan-200">{p.summary.label}{p.summary.target?' · '+name(p.summary.target):''}</p>
+      {cooperation?.ready&&[...activeInvites,...(showInviteArchive?pastInvites:[])].map(p=>{const past=inviteIsArchived(p);return <article key={p.id} className="border border-slate-800 bg-slate-900 rounded-lg p-2.5 space-y-1">
+        <div className="flex items-start justify-between gap-2"><p className="font-mono text-cyan-200 break-words">{activityNames[p.summary.label]??p.summary.label}{p.summary.target?' · '+name(p.summary.target):''}</p>{!past&&!['pending','accepted'].includes(p.status)&&<button type="button" className="silph-tasto-menu" title="Archivia collaborazione" aria-label="Archivia collaborazione" disabled={busy} onClick={()=>archive('invite:'+p.id,true)}><Archive className="size-4"/></button>}{past&&p.status!=='used'&&<button type="button" className="silph-tasto-menu" title="Ripristina collaborazione" aria-label="Ripristina collaborazione" disabled={busy} onClick={()=>archive('invite:'+p.id,false)}><ArchiveRestore className="size-4"/></button>}</div>
         <p className="text-xs">{p.principalName} → {p.helperName} · giorno {p.day} · {p.summary.costUT} UT ciascuno · {p.summary.pool} dadi</p>
         <p className="text-xs">{Object.entries(p.summary.inputs).map(([s,q])=>q+' × '+name(s)).join(', ')} · Un solo risultato al principale</p>
         <p className="text-xs">{({pending:'In attesa',accepted:'Accettato',declined:'Rifiutato',cancelled:'Annullato',used:'Utilizzato'} as Record<string,string>)[p.status]??p.status}</p>
         {p.direction==='incoming'&&p.status==='pending'&&<button className={silphAction} disabled={busy} onClick={()=>void run(()=>decideInvite(p.id,true))}>Accetta collaborazione</button>}
         {['pending','accepted'].includes(p.status)&&<button className={silphSecondary} disabled={busy} onClick={()=>void run(()=>decideInvite(p.id,p.direction==='incoming'?false:null))}>{p.direction==='incoming'?'Rifiuta collaborazione':'Annulla invito'}</button>}
         {p.direction==='outgoing'&&p.status==='accepted'&&<button className={silphAction} disabled={busy||!!pending&&!checkedMissing} onClick={()=>void run(()=>executeInvite(p.id))}>Avvia collaborazione · {p.summary.costUT} UT ciascuno</button>}
-      </article>)}
+      </article>;})}
     </div>}
-    {receipt&&<div role="status" className="border border-cyan-500/40 rounded-lg p-3 space-y-1"><p className="font-mono text-cyan-200">{receipt.status==='succeeded'?'Attività completata':receipt.result.critical?'Fallimento critico':'Attività fallita'} · {receipt.costUT} UT</p>
+    {receipt&&<div role="status" className="border border-cyan-500/40 rounded-lg p-3 space-y-1"><div className="flex items-center justify-between gap-2"><p className="font-mono text-cyan-200">{receipt.status==='succeeded'?'Attività completata':receipt.result.critical?'Fallimento critico':'Attività fallita'} · {receipt.costUT} UT</p>{receipt.kind==='foraging'&&<button type="button" title="Chiudi esito" aria-label="Chiudi esito" className="silph-tasto-menu" disabled={busy} onClick={()=>setReceipt(null)}><X className="size-4"/></button>}</div>
       {receipt.result.roll.successes!==null&&<p className="text-sm">Successi: {receipt.result.roll.successes}{receipt.result.roll.dice?' · Dadi '+receipt.result.roll.dice.join(', '):''}</p>}
       <div className="space-y-2 border-t border-slate-800 pt-3 mt-2">
         <div className="flex items-center justify-between gap-2">
