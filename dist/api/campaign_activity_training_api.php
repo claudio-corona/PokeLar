@@ -14,12 +14,16 @@ function pokelar_as_training_catalog(PDO $pdo,array $ctx):array{
         $scope=pokelar_as_scope($pdo,$ctx);$root=pokelar_as_root($pdo,$scope);
         pokelar_as_training_ready($pdo,$scope);
     }catch(DomainException $e){if($e->getCode()===503){
-        $requests=[];
-        if($master){
-            $q=$pdo->prepare('SELECT id,name,progression_json FROM trainer_pokemon WHERE campaign_id=? AND trainer_id IS NOT NULL');$q->execute([$ctx['campaignId']]);
-            foreach($q->fetchAll(PDO::FETCH_ASSOC) as $row){$request=pokelar_json_decode_array($row['progression_json'])['trainingRequest']??null;if($request)$requests[]=['pokemonId'=>(int)$row['id'],'name'=>$row['name'],'activity'=>$request['activity']];}
+        $requests=[];$sessions=[];
+        $q=$pdo->prepare('SELECT id,name,progression_json FROM trainer_pokemon WHERE campaign_id=? AND trainer_id IS NOT NULL'.($master?'':' AND trainer_id=?'));
+        $q->execute([$ctx['campaignId'],...($master?[]:[(int)($ctx['trainerId']??0)])]);
+        foreach($q->fetchAll(PDO::FETCH_ASSOC) as $row){
+            $state=pokelar_json_decode_array($row['progression_json']);$request=$state['trainingRequest']??null;
+            if($master&&$request)$requests[]=['pokemonId'=>(int)$row['id'],'name'=>$row['name'],'activity'=>$request['activity']];
+            $training=$state['training']??null;
+            if($training&&empty($training['dismissed']))$sessions[]=['pokemonId'=>(int)$row['id'],'phase'=>$training['phase'],'revision'=>hash('sha256',json_encode($training,JSON_THROW_ON_ERROR))];
         }
-        return ['ok'=>true,'ready'=>false,'requests'=>$requests];
+        return ['ok'=>true,'ready'=>false,'requests'=>$requests,'sessions'=>$sessions];
     }throw $e;}
     $tid=$master?null:pokelar_as_trainer($pdo,$ctx,$scope);
     $day=pokelar_as_day_from_hour($root['campaign_hour']);
