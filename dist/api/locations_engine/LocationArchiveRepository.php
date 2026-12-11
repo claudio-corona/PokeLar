@@ -122,6 +122,11 @@ final class LocationArchiveRepository {
             $this->revision($expected);if(!$this->exists($table,$id))throw new ApiProblem(404,'NOT_FOUND');
             // Legacy loot FK CASCADE: explicit gate until coordinated RESTRICT migration.
             if($kind==='location'&&$this->referenced('location_loot','location_id',$id))throw new ApiProblem(409,'REFERENCED_RESOURCE');
+            if($kind==='poi'){
+                $this->db->execute("UPDATE location_links SET controller_poi_id=NULL,access_state='blocked' WHERE campaign_id=? AND controller_poi_id=?",[$this->scope,$id]);
+                $this->db->execute('UPDATE entity_instances SET poi_id=NULL,revision=revision+1 WHERE campaign_id=? AND poi_id=?',[$this->scope,$id]);
+                $this->db->execute('UPDATE location_loot SET poi_id=NULL WHERE poi_id=? AND location_id IN (SELECT id FROM locations WHERE campaign_id=?)',[$id,$this->scope]);
+            }
             if($kind==='map')$this->protectMap($id);
             // Remaining RESTRICT FKs are authoritative; boundary translates violations.
             if($this->db->execute('DELETE FROM '.$table.' WHERE campaign_id=? AND id=?',[$this->scope,$id])!==1)throw new ApiProblem(409,'DELETE_CONFLICT');
