@@ -21,12 +21,7 @@ function pokelar_as_pokemon_support(PDO $pdo,array $ctx,array $selection,?int $c
     $q->execute([$scope,$selection['pokemonId']]);$pokemon=$q->fetch(PDO::FETCH_ASSOC);
     if(!$pokemon||!in_array((int)$pokemon['trainer_id'],[$tid,$consentingHelper],true))throw new DomainException('Pokémon non disponibile.',404);
     $owner=(int)$pokemon['trainer_id'];$pid=(int)$pokemon['id'];
-    $q=$pdo->prepare('SELECT location_id FROM location_positions WHERE campaign_id=? AND trainer_id=? FOR UPDATE');
-    $q->execute([$scope,$tid]);$location=$q->fetchColumn();
-    $q=$pdo->prepare('SELECT location_id,pokemon_mode FROM location_positions WHERE campaign_id=? AND pokemon_id=? FOR UPDATE');
-    $q->execute([$scope,$pid]);$pos=$q->fetch(PDO::FETCH_ASSOC);
-    if($location===false||$location===null||!$pos||(string)$pos['location_id']!==(string)$location||
-        !in_array($pos['pokemon_mode'],['follow','stay'],true))throw new DomainException('Pokémon non presente.',409);
+    // Team membership is sufficient: no map placement or follow/stay requirement.
     pokelar_as_assert_no_battle($pdo,$scope,$owner,$pid);
     // Return a discriminated server policy result, not a general waiver.
     // A requirement substitution is permitted only for an explicitly

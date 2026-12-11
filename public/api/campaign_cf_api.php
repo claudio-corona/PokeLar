@@ -291,10 +291,11 @@ function pokelar_cf_player_catalog(PDO $pdo,array $ctx):array{
         if($entry['locationId']===($out['current']['locationId']??null))$out['resources']=$entry;
     }
     foreach(['MED','REPAIR','SCAN'] as $mod)if(pokelar_equipped_module_level($pdo,$tid,$mod,$scope))$out['modules'][]=$mod;
-    // Crafting stations and physically present Pokémon remain location-bound.
+    // Support comes from the trainer's active team, independently of map placement.
+    $q=$pdo->prepare('SELECT id,name FROM trainer_pokemon WHERE campaign_id=? AND trainer_id=? AND is_reserve=0 AND hp_current>0 ORDER BY id');
+    $q->execute([$scope,$tid]);foreach($q->fetchAll(PDO::FETCH_ASSOC) as $p)$out['supportPokemon'][]=['id'=>(int)$p['id'],'name'=>$p['name']];
+    // Physical crafting stations still require the current location.
     if(!$out['current'])return $out;
-    $q=$pdo->prepare("SELECT p.id,p.name FROM trainer_pokemon p JOIN location_positions pos ON pos.campaign_id=p.campaign_id AND pos.pokemon_id=p.id WHERE p.campaign_id=? AND p.trainer_id=? AND p.is_reserve=0 AND p.hp_current>0 AND pos.location_id=? AND pos.pokemon_mode IN ('follow','stay') ORDER BY p.id");
-    $q->execute([$scope,$tid,$out['current']['locationId']]);foreach($q->fetchAll(PDO::FETCH_ASSOC) as $p)$out['supportPokemon'][]=['id'=>(int)$p['id'],'name'=>$p['name']];
     foreach($data['RICETTE.json']['recipes'] as $r){
         if($r['visibility']!=='normal')continue;
         $out['recipes'][]=['id'=>$r['recipe_id'],'name'=>$r['name'],'category'=>$r['category'],'costUT'=>$r['time_ut'],'station'=>$r['station'],
