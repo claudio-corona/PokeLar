@@ -1,5 +1,5 @@
 import {CampaignCleanup} from './CampaignCleanup';
-import { Utensils, ShieldCheck, HeartPulse, Clock, Heart, FileText } from 'lucide-react';
+import { Sun, Sunset, Moon, Utensils, ShieldCheck, HeartPulse, Clock, Heart, FileText } from 'lucide-react';
 import { silphCompactAction } from './silphTheme';
 import {useEffect,useId,useState,useRef} from 'react';
 import {apiRequest} from '../services/apiClient';
@@ -207,25 +207,26 @@ export function CampaignTimePanel({onChanged,client,readOnly=false}: {onChanged?
   }
   return <div className="space-y-3">
     {client&&<CampaignCleanup client={client} readOnly={!!readOnly}/>}
-    <p>{clock?.campaign_hour!=null ? campaignDeadline(clock.campaign_hour) : 'Tempo di campagna da impostare'}</p>
+    <p className="silph-container text-xl font-display font-bold text-cyan-200">{clock?.campaign_hour!=null ? campaignDeadline(clock.campaign_hour) : 'Tempo di campagna da impostare'}</p>
     <div className="flex flex-wrap gap-2">
       <label>Giorno <input aria-label="Giorno" className="w-24 rounded bg-slate-950 p-2" type="number" min={0} step={1} value={day} onChange={e=>setDay(Number(e.target.value))}/></label>
-      <label>Fase <select aria-label="Fase" className="rounded bg-slate-950 p-2" value={phase} onChange={e=>setPhase(Number(e.target.value))}>{phases.map((p,i)=><option key={p} value={i}>{p}</option>)}</select></label>
+      <div className="flex gap-2">{phases.map((p,i)=>{const Icon=[Sun,Sunset,Moon][i];return <button type="button" key={p} className={"silph-tasto-menu "+(phase===i?"silph-tasto-menu-attivo":"")} onClick={()=>setPhase(i)}><Icon className="size-5"/>{p}</button>;})}</div>
       <button disabled={readOnly||busy||!clock} onClick={()=>change()} className={silphCompactAction}>Salva</button>
       <button disabled={readOnly||busy||clock?.campaign_hour==null} onClick={()=>change(false,true)} className="rounded border border-cyan-500/40 px-3 py-2">Avanza 8 ore</button>
     </div>
-    <button disabled={readOnly||busy||clock?.campaign_hour==null} onClick={()=>change(true)} className="rounded border border-emerald-500/40 px-3 py-2">Pasto collettivo · PG e Pokémon (8 ore di protezione)</button>
-    {devices!==null&&client&&<section className="silph-container space-y-2"><h4 className="silph-titolo-container">Batteria PokéLar</h4>
+    <section className="silph-container"><h4 className="silph-titolo-container">Sopravvivenza · pasto collettivo</h4><button disabled={readOnly||busy||clock?.campaign_hour==null} onClick={()=>change(true)} className="rounded border border-emerald-500/40 px-3 py-2">Pasto collettivo · PG e Pokémon (8 ore di protezione)</button><p className="mt-2 text-xs text-slate-400">Protezione alimentare individuale: consultare le schede Allenatori e Pokémon.</p></section>
+    {devices!==null&&client&&<section className="silph-container space-y-2"><h4 className="silph-titolo-container">Batteria PokéLar · media {devices.filter(d=>d.battery_percent!=null).length?Math.round(devices.reduce((n,d)=>n+(d.battery_percent??0),0)/devices.filter(d=>d.battery_percent!=null).length):"—"}%</h4>
       <label className="text-sm">Scarica ogni 8 ore (%) <input aria-label="Scarica ogni 8 ore" type="number" min={1} max={100} step={1} value={rate} onChange={e=>setRate(Number(e.target.value))} className="w-24 rounded bg-slate-950 p-2"/></label>
       <button className={silphCompactAction} disabled={readOnly||busy||!Number.isInteger(rate)||rate<1||rate>100} onClick={()=>void battery(false)}>Salva scarica</button>
-      <div className="space-y-1"><button className={silphCompactAction} disabled={busy||readOnly} onClick={()=>setSelected(devices.map(d=>Number(d.id)))}>Seleziona tutti</button>{devices.map(d=><label key={d.id} className="flex items-center gap-2 text-sm"><input type="checkbox" disabled={busy||readOnly} checked={selected.includes(Number(d.id))} onChange={e=>setSelected(old=>e.target.checked?[...old,Number(d.id)]:old.filter(id=>id!==Number(d.id)))}/>{d.name} · {d.battery_percent==null?'Non disponibile':d.battery_percent+'%'}</label>)}</div>
-      <label>Variazione (+/−) <input aria-label="Variazione batteria" type="number" min={-100} max={100} step={1} value={delta} onChange={e=>setDelta(Number(e.target.value))} className="w-24 rounded bg-slate-950 p-2"/></label>
-      <button className={silphCompactAction} disabled={busy||readOnly||!selected.length||!Number.isInteger(delta)||delta===0||Math.abs(delta)>100} onClick={()=>void battery(true)}>Applica variazione</button>
+      <div className="space-y-1"><button className={silphCompactAction} disabled={busy||readOnly} onClick={()=>setSelected(devices.map(d=>Number(d.id)))}>Seleziona tutti</button>{devices.map(d=><label key={d.id} className={"flex cursor-pointer items-center gap-2 rounded-xl border p-3 text-sm "+(selected.includes(Number(d.id))?"border-cyan-400 bg-cyan-950/30":"border-slate-700 bg-slate-950")}><input type="checkbox" disabled={busy||readOnly} checked={selected.includes(Number(d.id))} onChange={e=>setSelected(old=>e.target.checked?[...old,Number(d.id)]:old.filter(id=>id!==Number(d.id)))}/><span className="min-w-0 flex-1">{d.name}<span className="block text-xs">{d.battery_percent==null?'Non disponibile':d.battery_percent+'%'}</span><span className="mt-1 block h-2 overflow-hidden rounded bg-slate-800"><span className={'block h-full '+((d.battery_percent??0)<=15?'bg-red-400':(d.battery_percent??0)<=30?'bg-amber-400':'bg-emerald-400')} style={{width:(d.battery_percent??0)+'%'}}/></span></span></label>)}</div>
+      <div className="flex flex-wrap gap-1">{[-20,-10,10,20].map(n=><button type="button" key={n} className="silph-tasto-menu" disabled={busy||readOnly} onClick={()=>setDelta(n)}>{n>0?"+":""}{n}%</button>)}</div><label>Variazione (+/−) <input aria-label="Variazione batteria" type="number" min={-100} max={100} step={1} value={delta} onChange={e=>setDelta(Number(e.target.value))} className="w-24 rounded bg-slate-950 p-2"/></label>
+      <button className={silphCompactAction} disabled={busy||readOnly||!selected.length||!Number.isInteger(delta)||delta===0||Math.abs(delta)>100} onClick={()=>{if(window.confirm(`Applicare ${delta>0?"+":""}${delta}% a ${selected.length} dispositivi?`))void battery(true);}}>Applica variazione</button>
     </section>}
     {message && <p role="status">{message}</p>}
-    <ul className="space-y-2">{effects.map(row=><li key={row.id} className="rounded border border-slate-700 p-2 text-sm">{row.item_name} · {row.target_name} · {row.state==='active' ? 'Attivo' : 'In attesa'}
+    {([false,true] as const).map(history=>{const rows=effects.filter(row=>(row.expire_hour!=null&&clock?.campaign_hour!=null&&Number(row.expire_hour)<=clock.campaign_hour)===history);const content=<ul className="grid gap-3 md:grid-cols-2">{rows.map(row=><li key={row.id} className="silph-container text-sm">{row.item_name} · {row.target_name} · {row.state==='active' ? 'Attivo' : 'In attesa'}
       {' · attivazione '}{campaignDeadline(Number(row.activate_hour))}
       {row.expire_hour!=null && <> · scadenza {campaignDeadline(Number(row.expire_hour))}</>}
-      {row.effect_json && JSON.parse(row.effect_json).type==='restHealing' && <button className={silphCompactAction} disabled={readOnly||busy} onClick={async()=>{if(readOnly)return;setBusy(true);try {await request('/api/admin/campaign/rest/'+row.id,'PUT');await load();}catch(e){setMessage(String(e));}finally{setBusy(false);}}}>Conferma almeno un’ora di riposo e ferite normali</button>}</li>)}</ul>
+      {row.effect_json && JSON.parse(row.effect_json).type==='restHealing' && <button className={silphCompactAction} disabled={readOnly||busy} onClick={async()=>{if(readOnly)return;setBusy(true);try {await request('/api/admin/campaign/rest/'+row.id,'PUT');await load();}catch(e){setMessage(String(e));}finally{setBusy(false);}}}>Conferma almeno un’ora di riposo e ferite normali</button>}</li>)}</ul>;return history?<details key="history" className="silph-container"><summary className="cursor-pointer text-xs text-slate-400">Storico effetti scaduti · {rows.length}</summary>{content}</details>:<section key="active" className="space-y-2"><h4 className="silph-titolo-container">Effetti attivi e in attesa · {rows.length}</h4>{content}</section>;})}
+
   </div>;
 }

@@ -23,6 +23,17 @@ function pokelar_campaign_cleanup(PDO $pdo,array $ctx,array $b):array{
   $pdo->prepare("UPDATE as_operations o JOIN as_repair_links l ON l.operation_id=o.id AND l.campaign_id=o.campaign_id JOIN entity_operations e ON e.id=l.entity_operation_id SET o.status='failed',o.result_json=JSON_OBJECT('maintenanceReset',true) WHERE o.campaign_id=? AND o.status='started' AND e.status='cancelled'")->execute([$scope]);
   $pdo->prepare("UPDATE as_participants p JOIN as_operations o ON o.id=p.operation_id AND o.campaign_id=p.campaign_id SET p.open_trainer_id=NULL WHERE p.campaign_id=? AND o.status<>'started'")->execute([$scope]);
  }
+ if($domain==='activities'){
+  // Legacy training stores the pending request on the Pokémon, outside the AS tables.
+  $q=$pdo->prepare('SELECT id,progression_json FROM trainer_pokemon WHERE campaign_id=? FOR UPDATE');$q->execute([$scope]);
+  foreach($q->fetchAll(PDO::FETCH_ASSOC) as $pokemon){
+   $state=json_decode($pokemon['progression_json']??'{}',true,512,JSON_THROW_ON_ERROR);if(!is_array($state))$state=[];
+   if($reset){unset($state['trainingRequest'],$state['training']);}
+   elseif(in_array($state['training']['phase']??null,['complete','failed'],true))unset($state['training']);
+   $pdo->prepare('UPDATE trainer_pokemon SET progression_json=? WHERE campaign_id=? AND id=?')->execute([json_encode($state,JSON_THROW_ON_ERROR),$scope,$pokemon['id']]);
+  }
+  if(pokelar_table_exists($pdo,'pokemon_training_history'))$pdo->prepare('DELETE h FROM pokemon_training_history h JOIN trainer_pokemon p ON p.id=h.pokemon_id WHERE p.campaign_id=?')->execute([$scope]);
+ }
  $deleted=[];
  foreach($groups[$domain] as $table){
   if(!pokelar_table_exists($pdo,$table))continue;
