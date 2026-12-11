@@ -59,6 +59,15 @@ function pokelar_location_archive_loot(PDO $pdo,array $ctx,?int $id,int $rev,mix
         if($old['collected_by_trainer_id']!==null)throw new \Pokelar\Locations\ApiProblem(409,'COLLECTED_LOOT');
     }
     if(!is_array($fields)||!in_array($op,['create','patch','delete'],true)||($op==='create')!==($id===null))throw new InvalidArgumentException('INVALID_LOOT');
+    $containerId=$fields['containerEntityId']??null;
+    if(array_key_exists('containerEntityId',$fields)){
+        \Pokelar\Locations\ArchiveInput::id($containerId);
+        $q=$pdo->prepare("SELECT e.poi_id,p.location_id FROM entity_instances e JOIN location_pois p ON p.id=e.poi_id AND p.campaign_id=e.campaign_id WHERE e.campaign_id=? AND e.id=? AND e.category='container'");
+        $q->execute([$scope,$containerId]);$container=$q->fetch(PDO::FETCH_ASSOC);
+        if(!$container||($old&&((int)$old['poi_id']!==(int)$container['poi_id']||(int)$old['location_id']!==(int)$container['location_id'])))throw new \Pokelar\Locations\ApiProblem(409,'INVALID_REFERENCE');
+        if($op!=='delete'&&(($fields['poiId']??null)!==(int)$container['poi_id']||($fields['locationId']??null)!==(int)$container['location_id']))throw new \Pokelar\Locations\ApiProblem(409,'INVALID_REFERENCE');
+        unset($fields['containerEntityId']);
+    }
     if($op==='delete'){
         if($fields||!$old)throw new InvalidArgumentException('INVALID_LOOT');
         $q=$pdo->prepare('SELECT 1 FROM location_action_requests WHERE campaign_id=? AND loot_id=? LIMIT 1');$q->execute([$scope,$id]);
