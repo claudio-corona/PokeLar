@@ -11,9 +11,9 @@ require_once __DIR__.'/campaign_camera.php';
 function pokelar_cf_api_match(string $method,string $route):?string{
     if($method==='GET'&&($route==='/activities/cf/reviews'||$route==='/activities/cf/collaboration'||$route==='/activities/cf'||preg_match('~^/activities/cf/receipt/[A-Za-z0-9_-]{16,80}$~D',$route)))return 'read';
     if($method==='POST'&&in_array($route,['/activities/cf/preview','/activities/cf/resolve','/activities/cf/invite','/activities/cf/decide-invite','/activities/cf/cancel-invite','/activities/cf/execute-invite','/activities/cf/request-review'],true))return 'trainer_write';
-    if($method==='GET'&&in_array($route,['/admin/activities/cf','/admin/activities/cf/reviews'],true))return 'master_read';
+    if($method==='GET'&&in_array($route,['/admin/activities/cf','/admin/activities/cf/reviews','/admin/activities/cf/recipes'],true))return 'master_read';
     if($method==='POST'&&$route==='/admin/activities/cf/decide-review')return 'master_write';
-    if($method==='PUT'&&in_array($route,['/admin/activities/cf/materials','/admin/activities/cf/station','/admin/activities/cf/resources'],true))return 'master_write';
+    if($method==='PUT'&&in_array($route,['/admin/activities/cf/materials','/admin/activities/cf/station','/admin/activities/cf/resources','/admin/activities/cf/recipes'],true))return 'master_write';
     return null;
 }
 function pokelar_cf_fields(array $body,array $keys):void{
@@ -266,7 +266,7 @@ function pokelar_cf_player_catalog(PDO $pdo,array $ctx):array{
     $out=['ok'=>true,'ready'=>true,'day'=>$day,'current'=>$scene['current']?['locationId'=>$scene['current']['locationId'],'positionRevision'=>$scene['current']['positionRevision']]:null,'recipes'=>[],'stations'=>[],'portable'=>[],'resources'=>null,'foragingLocations'=>[],'suspended'=>!empty($scene['suspended']),'modules'=>[],'items'=>[],'supportPokemon'=>[]];
     $q=$pdo->prepare('SELECT will_current FROM trainers WHERE id=? AND campaign_id=?');$q->execute([$tid,$scope]);$out['willCurrent']=max(0,(int)$q->fetchColumn());
     if($out['suspended'])return $out;
-    $data=pokelar_cf_seed_catalog();
+    $data=pokelar_cf_recipe_data($pdo,$scope,false);
     foreach($data['CATALOGO_RIFERIMENTI.json']['items'] as $item)$out['items'][]=['slug'=>$item['slug'],'name'=>$item['name']];
     // The card may reuse only a photograph already accessible through CAMERA.
     // Do not turn remote activity authorization into location/media discovery.
@@ -338,6 +338,10 @@ function pokelar_cf_api(PDO $pdo,array $ctx,string $method,string $route,array $
     if(!pokelar_cf_config_ready($pdo)){
         if($method==='GET'&&in_array($route,['/activities/cf','/admin/activities/cf'],true))return ['ok'=>true,'ready'=>false];
         throw new DomainException('Crafting e Foraging non inizializzati.',503);
+    }
+    if($route==='/admin/activities/cf/recipes'){
+        if($method==='GET')return pokelar_cf_master_recipe_catalog($pdo,$ctx);
+        return pokelar_cf_save_recipe($pdo,$ctx,$body);
     }
     if($route==='/activities/cf')return pokelar_cf_player_catalog($pdo,$ctx);
     if(str_starts_with($route,'/activities/cf/receipt/')){
