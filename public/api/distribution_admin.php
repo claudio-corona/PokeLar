@@ -59,7 +59,7 @@ function pokelar_distribution_inspect(PDO $pdo,array $ctx,array $b):array{
     $s=pokelar_distribution_rows($pdo,'SELECT * FROM distribution_stations WHERE campaign_id=? AND entity_id=?',[$scope,$id])[0]??null;
     $rows=$s?pokelar_distribution_rows($pdo,'SELECT s.*,i.name AS item_name FROM distribution_stock s JOIN items i ON i.id=s.item_id WHERE s.campaign_id=? AND s.entity_id=? ORDER BY s.id',[$scope,$id]):[];
     $rows=array_values(array_filter($rows,fn($r)=>pokelar_cam_item_access($pdo,['campaignId'=>$scope],$r['item_id'])));
-    $logs=pokelar_distribution_rows($pdo,"SELECT id,actor_user_id,action,details_json,created_at FROM operation_logs WHERE campaign_id=? AND entity_type='entity' AND entity_id=? AND action IN ('distribution.withdraw','distribution.deposit','distribution.purchase','distribution.sell','distribution.restock') AND id<? ORDER BY id DESC LIMIT 101",[$scope,(string)$id,$b['beforeId']??PHP_INT_MAX]);
+    $logs=pokelar_distribution_rows($pdo,"SELECT id,actor_user_id,action,details_json,created_at FROM operation_logs WHERE campaign_id=? AND entity_type='entity' AND entity_id=? AND action IN ('distribution.withdraw','distribution.deposit','distribution.purchase','distribution.sell','distribution.restock','distribution.remove_row') AND id<? ORDER BY id DESC LIMIT 101",[$scope,(string)$id,$b['beforeId']??PHP_INT_MAX]);
     $more=count($logs)>100;if($more)array_pop($logs);
     foreach($logs as &$r){$r['event']=json_decode($r['details_json'],true,512,JSON_THROW_ON_ERROR);unset($r['details_json']);}unset($r);
     // Retain original logs without inventing their narrative day or price.
@@ -81,5 +81,39 @@ function pokelar_distribution_edit_row(PDO $pdo,array $ctx,array $b):array{
     if((int)$r['revision']!==$b['expectedRevision'])throw new DomainException('Articolo cambiato.',409);
     $pdo->prepare('UPDATE distribution_stock SET available=?,buy_price=?,sell_price=?,delivery=?,revision=revision+1 WHERE campaign_id=? AND id=?')->execute([(int)$b['available'],$b['buyPrice'],$b['sellPrice'],$b['delivery'],$scope,$row]);
     pokelar_cam_admin_audit($pdo,(string)$ctx['userId'],$scope,'distribution.edit_row','entity',(string)$id,['rowId'=>$row,'before'=>array_intersect_key($r,array_flip(['available','buy_price','sell_price','delivery'])),'after'=>array_intersect_key($b,array_flip(['available','buyPrice','sellPrice','delivery']))]);
+    return ['ok'=>true];
+}
+
+/** Remove only this station's stock row, never the canonical item or a PG inventory.
+ * Pending requests are not reservations, but must be resolved explicitly first. */
+function pokelar_distribution_remove_row(PDO $pdo,array $ctx,array $b):array{
+    $scope=pokelar_distribution_private($pdo,$ctx,true);
+    if(array_diff(array_keys($b),['action','stationId','rowId','expectedRevision'])||!is_int($b['expectedRevision']??null)||$b['expectedRevision']<0)throw new DomainException('Rimozione non valida.',400);
+    $id=pokelar_entity_id($b['stationId']??null);$row=pokelar_entity_id($b['rowId']??null);
+    // Same campaign lock as the distribution transaction; serialize against requests.
+    pokelar_distribution_rows($pdo,'SELECT id FROM campaign_config WHERE id=? FOR UPDATE',[$scope]);
+    $e=pokelar_entity_row($pdo,$scope,'entity_instances',$id);
+    $s=pokelar_distribution_rows($pdo,'SELECT * FROM distribution_stations WHERE campaign_id=? AND entity_id=? FOR UPDATE',[$scope,$id])[0]??null;
+    $r=pokelar_distribution_rows($pdo,'SELECT * FROM distribution_stock WHERE campaign_id=? AND entity_id=? AND id=? FOR UPDATE',[$scope,$id,$row])[0]??null;
+    if(!$s||!$r||$e['category']!=='distribution'||$s['legacy_source']!==null||$r['legacy_source']!==null||!pokelar_cam_item_access($pdo,['campaignId'=>$scope],$r['item_id']))throw new DomainException('Articolo non disponibile.',404);
+    if((int)$r['revision']!==$b['expectedRevision'])throw new DomainException('Articolo cambiato: aggiorna prima di rimuovere.',409);
+    $pending=pokelar_distribution_rows($pdo,"SELECT config_json FROM entity_operations WHERE campaign_id=? AND entity_id=? AND interaction_type='distribution' AND status='pending' FOR UPDATE",[$scope,$id]);
+    foreach($pending as $p){
+        $receipt=json_decode($p['config_json'],true,512,JSON_THROW_ON_ERROR)['receipt']??null;
+        if(!is_array($receipt)||!array_key_exists('rowId',$receipt)||((string)($receipt['rowId']??'')===(string)$row))
+            throw new DomainException('Sono presenti richieste in sospeso per questo articolo. Risolvile prima di rimuoverlo.',409);
+    }
+    $clock=pokelar_distribution_rows($pdo,'SELECT campaign_hour FROM campaign_config WHERE id=?',[$scope])[0]['campaign_hour'];
+    $hour=$clock===null?null:(int)$clock;
+    $q=$pdo->prepare('DELETE FROM distribution_stock WHERE campaign_id=? AND entity_id=? AND id=? AND revision=? AND legacy_source IS NULL');
+    $q->execute([$scope,$id,$row,$b['expectedRevision']]);
+    if($q->rowCount()!==1)throw new DomainException('Articolo cambiato.',409);
+    pokelar_cam_admin_audit($pdo,(string)$ctx['userId'],$scope,'distribution.remove_row','entity',(string)$id,[
+        'operation'=>'remove_row','stationId'=>$id,'rowId'=>$row,'itemId'=>(int)$r['item_id'],
+        'before'=>$r['stock_qty']===null?null:(int)$r['stock_qty'],'after'=>0,
+        'buyPrice'=>$r['buy_price'],'sellPrice'=>$r['sell_price'],'delivery'=>$r['delivery'],
+        'campaignHour'=>$hour,'campaignDay'=>$hour===null?null:intdiv($hour,24)
+    ]);
+    $pdo->prepare('UPDATE location_runtime SET revision=revision+1 WHERE campaign_id=?')->execute([$scope]);
     return ['ok'=>true];
 }
