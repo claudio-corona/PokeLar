@@ -241,6 +241,14 @@ final class Runtime {
             if($this->compatible((int)$l['id'],(int)$m['location_id'],$this->indexed('locations')))$plan=$this->mapPlan($viewer,$m);
             if($plan)$out['map']=['id'=>$mapId,'name'=>$m['name'],'width'=>$plan['width'],'height'=>$plan['height'],'obscured'=>!$this->meaningfulMap($plan)];
         }
+        // A transfer can place the PG in a room without map coordinates.
+        // Display its authorized local plan without inventing a position.
+        if($mapId===null){
+            foreach($this->rows('SELECT * FROM location_maps WHERE campaign_id=? AND location_id=? ORDER BY sort_order,id',[$this->scope,$l['id']]) as $candidate){
+                $candidatePlan=$this->mapPlan($viewer,$candidate);if($candidatePlan===null)continue;
+                $plan=$candidatePlan;$out['map']=['id'=>(int)$candidate['id'],'name'=>$candidate['name'],'width'=>$plan['width'],'height'=>$plan['height'],'obscured'=>!$this->meaningfulMap($plan)];break;
+            }
+        }
         if($plan===null){$out['current']['mapId']=null;$out['current']['x']=null;$out['current']['y']=null;}
         // No remote live markers, even on a known shared floor. Hidden
         // polygons win at marker level as well as pixel level.
@@ -369,7 +377,8 @@ final class Runtime {
             $visible=$this->flag('location',$room,$viewer)&&$this->flag('area',$a,$viewer);
             $areas[]=['polygon'=>Geometry::polygon(json_decode($a['polygon_json'],true,512,JSON_THROW_ON_ERROR)),'visible'=>$visible];$mapped[(int)$a['location_id']]=true;
         }
-        foreach($locations as $rid=>$room)if($this->compatible((int)$rid,(int)$m['location_id'],$locations)&&!$this->flag('location',$room,$viewer)&&!isset($mapped[$rid]))$coverage='partial';
+        // Unmapped child records have no pixels on this plan. They must not
+        // blank an explicitly full map; mapped hidden polygons remain masked.
         return ['assetId'=>(int)$m['asset_id'],'width'=>(int)$m['width_px'],'height'=>(int)$m['height_px'],'coverage'=>$coverage,'areas'=>$areas];
     }
     private function meaningfulMap(?array $plan):bool{
