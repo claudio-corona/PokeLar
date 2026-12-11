@@ -1509,8 +1509,8 @@ function pokelar_battle_execute_command(PDO $pdo,array &$row,array &$state,array
                 if ($status !== 'active' || !$participant || empty($participant['active']) || empty($participant['pokemonId'])) {
                     throw new DomainException('Prova di Lealtà non disponibile.');
                 }
-                $pokemon = pokelar_battle_card($pdo,$state,$participant['pokemonId']);
-                if (!$pokemon || pokelar_battle_obedience($pdo,$participant,$pokemon) !== 'low' || isset($state['obedience'][$key])) {
+                $pokemon = pokelar_battle_card($pdo,$state,$participant['pokemonId'],$scope);
+                if (!$pokemon || pokelar_battle_obedience($pdo,$participant,$pokemon,$scope) !== 'low' || isset($state['obedience'][$key])) {
                     throw new DomainException('La prova di Lealtà non è richiesta o è già stata effettuata.');
                 }
                 $roll = pokelar_battle_roll(['mode'=>'digital','pool'=>(int) ($pokemon['loyalty'] ?? 0),'difficulty'=>3,'formula'=>'Lealtà']);

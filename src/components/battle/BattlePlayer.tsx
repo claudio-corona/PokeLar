@@ -92,11 +92,11 @@ export function BattlePlayer({ battle, installed, onModule, suspended, campaignC
   };
   const moduleTarget=battle.state.participants.find(entry=>entry.key===target&&entry.active&&entry.isPokemon);
   const validModuleTarget=module!=='DEX'||!!moduleTarget;
-  const actionDialogHeader=selected&&<><div className="flex flex-wrap gap-2">
+  const actionDialogHeader=selected&&<>{!selected.pokemon&&<div className="flex flex-wrap gap-2">
           <button type="button" className={tacticalButton} disabled={busy||!operational} onClick={()=>{if(panel!=='action'&&mayDiscard())resetDraft();}}>Azioni</button>
           {available.length>0&&<button type="button" className={tacticalButton} disabled={locked||panel==='incoming'} onClick={()=>{setPanel('module');setDialogOpen(true);}}>Moduli Silph</button>}
-          {panel==='action'&&<MegaBattleCommand entry={selected} busy={locked} run={()=>void execute('request_mega',{key:selected.key})}/>}
-        </div>
+        </div>}
+        {panel==='action'&&(selected.megaReady||selected.megaRequested)&&<MegaBattleCommand entry={selected} busy={locked} run={()=>void execute('request_mega',{key:selected.key})}/>}
         {panel==='incoming'&&incomingAttack&&<div className={tacticalPanel}>
           <p className={tacticTitle}><Shield size={16}/> {incomingAttack.label}</p>
           <p className="text-sm">{incomingAttack.attacker} → {selected.name}</p>
@@ -153,10 +153,10 @@ export function BattlePlayer({ battle, installed, onModule, suspended, campaignC
             initialKind={incomingAttack?incomingAttack.options?.[0]??(selected.pokemon?'react':''):undefined}
             initialReaction={incomingAttack?.id} onExpand={()=>{if(panel==='module')setPanel('action');setDialogOpen(true);}} onTargetsChange={setActionTargets}
             playerDialog={{header:actionDialogHeader,open:dialogOpen&&panel!=='module',onClose:()=>{if(!busy)setDialogOpen(false);},notice:<>{error&&<p role="alert" className="text-sm text-rose-200">{error}</p>}{stale&&<p className="text-xs text-amber-200">Il combattimento è cambiato. Chiudi il dialog e ricontrolla la bozza prima di inviarla.</p>}</>}}
-            defenseOptions={incomingAttack?.options} onModules={available.length&&panel!=='incoming'?()=>{setPanel('module');setDialogOpen(true);}:undefined}
+            defenseOptions={incomingAttack?.options} onModules={!selected.pokemon&&available.length&&panel!=='incoming'?()=>{setPanel('module');setDialogOpen(true);}:undefined}
             execute={execute} busy={locked}/>
         </div>
-        {panel==='module'&&<BattleDialog title="Moduli Silph" open={dialogOpen} onClose={()=>{if(!busy)setDialogOpen(false);}} player><div className={tacticalPanel} onChangeCapture={markDirty}>
+        {panel==='module'&&!selected.pokemon&&<BattleDialog title="Moduli Silph" open={dialogOpen} onClose={()=>{if(!busy)setDialogOpen(false);}} player><div className={tacticalPanel} onChangeCapture={markDirty}>
           <label className="block text-xs">Modulo equipaggiato<select className={masterField} value={module} onChange={event=>setModule(event.target.value)}><option value="">Seleziona modulo</option>{available.map(id=><option key={id}>{id}</option>)}</select></label>
           {module==='DEX'&&<label className="block text-xs">Bersaglio scansione<select className={masterField} value={target} onChange={event=>setTarget(event.target.value)}><option value="">Soggetto sul campo</option>{battle.state.participants.filter(entry=>entry.active&&entry.isPokemon).map(entry=><option key={entry.key} value={entry.key}>{entry.own?entry.name:entry.publicName}</option>)}</select></label>}
           {mode==='check'&&<RollEditor roll={roll} onChange={setRoll} willReroll={selected.will?.roundMode==='reroll'} allowWill={Boolean(selected.will)}/>}

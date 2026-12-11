@@ -322,8 +322,8 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
   const labelFor=(key:string)=>{const p=battle.state.participants.find(m=>m.key===key);return p?(master||p.own?p.name??p.publicName:p.publicName)||'Partecipante':'Partecipante';};
   const actionFormula=kind==='move'?move?.accuracyFormula??book?.accuracyFormula:kind==='skill'?trainerSkill?.formula:usesMedicine?medicineSkill?.formula:kind==='capture'?launchRoll?.formula:maneuver?maneuverFormula:initialDefense?.formula;
   const liveTargets=master||targets.every(key=>targetsAvailable.some(target=>target.key===key&&(kind!=='move'||candidateKeys.includes(key)||automaticTargets?.includes(key))));
-  const needsLoyalty = !master&&combatant.obedience==='low'&&combatant.obeying==null&&!['noDefense','pass','withdraw','recharge'].includes(kind);
-  const canSend = !needsLoyalty && liveTargets && (!initialReaction||reactionOptions.some(action=>action.id===initialReaction)) && (!currentQuote||currentQuote.available) && (!formation||(recallOptions.some(p=>p.key===selectedRecall)&&(kind!=='switch'||incomingOptions.has(deployPokemonId)))) && !actionDisabledReason && heldReady && (priorityOnly || Boolean(activeCategory?.actions.some(([value]) => value === kind))) && (!maneuver || ((kind==='flee' || kind==='help-another' || targets.length===1) &&
+  const needsLoyalty = combatant.obedience==='low'&&combatant.obeying==null&&!['noDefense','pass','withdraw','recharge'].includes(kind);
+  const canSend = (!needsLoyalty||master) && liveTargets && (!initialReaction||reactionOptions.some(action=>action.id===initialReaction)) && (!currentQuote||currentQuote.available) && (!formation||(recallOptions.some(p=>p.key===selectedRecall)&&(kind!=='switch'||incomingOptions.has(deployPokemonId)))) && !actionDisabledReason && heldReady && (priorityOnly || Boolean(activeCategory?.actions.some(([value]) => value === kind))) && (!maneuver || ((kind==='flee' || kind==='help-another' || targets.length===1) &&
     (!['help-another','cover-an-ally'].includes(kind) || Boolean(maneuverAction)) &&
     (kind!=='help-another' || roll.mode!=='successes') && isRollReady(maneuverRoll,willReroll))) && (!usesMedicine || targets.length === 1 && medicineOpportunity && medicineBudget && medicineRoll && isRollReady(medicineRoll,willReroll)) && (!priorityOnly || combatant.key === battle.state.activeKey || Boolean(reaction)) && (!isTrainerSkill || Boolean(trainerSkill)) && (!defensive || Boolean(reaction) && withRoll) && (!movePick || Boolean(move)) && (!itemPick || inventory > 0) && (kind !== 'capture' || targets.length === 1 && launchRoll != null && isRollReady(launchRoll,willReroll))
     && (kind !== 'move' || (targetMode === 'randomEnemy' ? candidateKeys.length > 0 :
@@ -373,7 +373,10 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
         <SkipForward size={15} /> Passa turno
       </button>}
     </div>
-    {needsLoyalty&&<p role="status" className="text-xs text-amber-200">Il Master deve effettuare la prova di Lealtà prima dell’ordine.</p>}
+    {needsLoyalty&&<section className="rounded-xl border border-amber-500/40 bg-amber-950/20 p-3 space-y-2">
+      <p role="status" className="text-xs text-amber-200">Prova di Lealtà richiesta · il Pokémon è un rango sopra il suo allenatore. Servono 3 successi; l’esito vale per questo round.</p>
+      {master?<button type="button" className={tacticalButton} disabled={busy||battle.status!=='active'||!combatant.active} onClick={()=>void execute('obedience',{key:combatant.key})}><Dices size={14}/>Tira Lealtà · 3 successi</button>:<p className="text-xs text-amber-200">Il Master può tirare Lealtà dal pannello Azioni del Pokémon. Se la prova fallisce, il tuo ordine resta in attesa della sua decisione.</p>}
+    </section>}
     {!master&&(combatant.obedience==='high'||combatant.obedience==='low'&&combatant.obeying===false)&&<p className="text-xs text-amber-200">Il Pokémon rifiuta l’ordine. La richiesta sarà inviata al Master per la decisione.</p>}
     <div hidden={dockMode==='ridotto'||deferResources}><BattleWillControls combatant={combatant} execute={execute} busy={busy} active={battle.status === 'active'} /></div>
     {!priorityOnly && <div className="space-y-2.5">
