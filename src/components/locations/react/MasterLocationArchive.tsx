@@ -38,9 +38,9 @@ function fields(kind:Draft['kind'],r?:Row,loc:number|null=null):Record<string,un
  return {name:str(r?.name),linkType:str(r?.link_type),from:{locationId:num(r?.from_location_id)??loc},to:{locationId:num(r?.to_location_id)},bidirectional:r?bool(r.is_bidirectional):true,accessState:str(r?.access_state)||'blocked',minAccessLevel:Number(r?.min_access_level??0),requiresMasterApproval:r?bool(r.requires_master_approval):true,defaultVisible:bool(r?.default_visible),requirementsNote:str(r?.requirements_note)};
 }
 function CompactLocationChoice({title,value,rows,name,change,disabled,allowEmpty=false}:{title:string;value:unknown;rows:Row[];name:(r:Row)=>string;change:(v:number|null)=>void;disabled:boolean;allowEmpty?:boolean}){
- const [open,setOpen]=useState(false);
+ const [open,setOpen]=useState(()=>value==null&&!allowEmpty);
  const selected=rows.find(r=>id(r)===Number(value));
- const visible=open||(value==null&&!allowEmpty);
+ const visible=open;
  return <div className="space-y-2 rounded-lg border border-slate-800 bg-slate-950/60 p-2.5">
    <div className="flex items-center gap-2"><MapPin className="size-4 shrink-0 text-cyan-300"/><div className="min-w-0 flex-1"><p className="text-[10px] font-mono text-slate-400">{title}</p><p className="text-xs font-medium break-words text-slate-100">{selected?name(selected):value==null?(allowEmpty?'Nessun genitore':'Nessun luogo selezionato'):'Luogo non disponibile'}</p></div><button type="button" className={silphMasterAction} disabled={disabled} aria-expanded={visible} onClick={()=>setOpen(!visible)}>{visible?'Chiudi':selected?'Cambia':'Seleziona'}</button></div>
    {visible&&<><CatalogPicker label={'Cerca '+title.toLocaleLowerCase('it')} rows={rows} name={name} disabled={disabled} choose={r=>{change(id(r));setOpen(false);}}/>{allowEmpty&&<button type="button" className={silphMasterAction} disabled={disabled} onClick={()=>{change(null);setOpen(false);}}>Nessun genitore</button>}</>}
@@ -72,8 +72,9 @@ export function MasterLocationArchive({client,readOnly=false,onDirty}:{client:Bo
  const select=(value:number|null)=>{if(!mayLeave())return;clear();setLoc(value);setMap(null);setMapEditorOpen(false);setTab('general');};
  const edit=(kind:Draft['kind'],row?:Row,root=false)=>{if(readOnly||!snapshot||!mayLeave())return;clear();setError('');const f=fields(kind,row,loc);if(kind==='location'&&root)f.parentId=null;if(kind==='location'&&row)f.parentId=num(row.parent_id);setDraft({kind,id:row?id(row):null,fields:f,revision:snapshot.revision,baseRow:row?{...row}:undefined});};
  const update=(key:string,value:unknown)=>{setPoiSaved(false);setDraft(d=>d?{...d,fields:{...d.fields,[key]:value}}:d);};
- const mutate=async(kind:Kind,target:number|null,operation:'create'|'patch'|'delete',rev:number,values?:Record<string,unknown>)=>{
+ const mutate=async(kind:Kind,target:number|null,operation:'create'|'patch'|'delete',rev:number,values?:Record<string,unknown>,onCommitted?:(result:{ok:true;id:number;revision:number})=>void)=>{
    const result=await client.scoped<{ok:true;id:number;revision:number}>(endpoint,'POST',{kind,id:target,operation,expectedRevision:rev,...(values?{fields:values}:{})});
+   onCommitted?.(result);
    await load();return result;
  };
  const submit=()=>void run(async()=>{
@@ -104,10 +105,11 @@ export function MasterLocationArchive({client,readOnly=false,onDirty}:{client:Bo
    }
    if(draft.kind==='poi'&&draft.id!==null){const old=snapshot.poi.find(r=>id(r)===draft.id);if(old&&num(old.location_id)!==payload.locationId){payload.mapId=null;payload.x=null;payload.y=null;}}
    if(draft.kind==='link'&&draft.id!==null){const old=snapshot.link.find(r=>id(r)===draft.id);for(const side of ['from','to']){const end=payload[side] as Record<string,unknown>;if(old&&num(old[side+'_location_id'])!==end.locationId)payload[side]={...end,mapId:null,x:null,y:null};}}
+   const rememberPoi=choice?(saved:{ok:true;id:number;revision:number})=>{if(alive.current){setPoiSaved(true);setDraft(d=>d?{...d,id:Number(saved.id),revision:Number(saved.revision)}:d);}}:undefined;
    let result:{ok:true;id:number;revision:number};
    try{
      if(draft.kind==='poi'&&poiSaved&&draft.id!==null)result={ok:true,id:draft.id,revision:snapshot.revision};
-     else result=await mutate(draft.kind,draft.id,draft.id===null?'create':'patch',draft.revision,payload);
+     else result=await mutate(draft.kind,draft.id,draft.id===null?'create':'patch',draft.revision,payload,rememberPoi);
    }catch(e){
      if(!(e instanceof CampaignSessionError)||e.code!=='STALE_EDITOR')throw e;
      // Live movement and visibility also increment the shared revision.
@@ -121,7 +123,7 @@ export function MasterLocationArchive({client,readOnly=false,onDirty}:{client:Bo
        throw new Error('Archivio aggiornato nel frattempo. La scheda è stata conservata: verifica le modifiche, poi annulla e riapri la scheda prima di salvare.');
      }
      setDraft(d=>d?{...d,revision:fresh.revision}:d);
-     try{result=await mutate(draft.kind,draft.id,'patch',fresh.revision,payload);}
+     try{result=await mutate(draft.kind,draft.id,'patch',fresh.revision,payload,rememberPoi);}
      catch(retry){
        if(retry instanceof CampaignSessionError&&retry.code==='STALE_EDITOR')throw new Error('La scena è cambiata ancora. La bozza è conservata: premi nuovamente Salva scheda.');
        throw retry;
