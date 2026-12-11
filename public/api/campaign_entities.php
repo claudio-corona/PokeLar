@@ -127,10 +127,10 @@ function pokelar_entity_master(PDO $pdo,array $ctx,array $b=[],bool $write=false
     $fields=match($op){
         'model_create'=>['action','category','config','initialState'],
         'model_update'=>['action','id','expectedRevision','config','initialState'],
-        'model_delete'=>['action','id','expectedRevision'],
+        'model_delete'=>['action','id','expectedRevision','replacementModelId'],
         'instance_create'=>['action','modelId','newModel','poiId','config','initialState'],
         'instance_duplicate'=>['action','id','expectedRevision','poiId','name'],
-        'instance_update'=>['action','id','expectedRevision','poiId','config','initialState','state'],
+        'instance_update'=>['action','id','expectedRevision','modelId','poiId','config','initialState','state'],
         'instance_delete'=>['action','id','expectedRevision'],
         'door_link'=>['action','id','expectedRevision','linkId','attach'],
         default=>throw new DomainException('Azione non valida.',400)};
@@ -178,9 +178,25 @@ function pokelar_entity_master(PDO $pdo,array $ctx,array $b=[],bool $write=false
         $r=pokelar_entity_row($pdo,$scope,$table,$id);pokelar_entity_revision($r,$b);
         if($op==='model_delete'||$op==='instance_delete'){
             if($op==='model_delete'){
-                $q=$pdo->prepare('SELECT 1 FROM entity_instances WHERE campaign_id=? AND model_id=? LIMIT 1');$q->execute([$scope,$id]);if($q->fetchColumn())throw new DomainException('Modello utilizzato.',409);
-            }elseif($linked($r))throw new DomainException('Scollega prima il varco.',409);
-            elseif($hasContents($r))throw new DomainException('Sposta o rimuovi prima il contenuto del contenitore.',409);
+                $q=$pdo->prepare('SELECT 1 FROM entity_instances WHERE campaign_id=? AND model_id=? LIMIT 1');$q->execute([$scope,$id]);if($q->fetchColumn()){
+                    $replacement=pokelar_entity_id($b['replacementModelId']??null);
+                    $replacementRow=pokelar_entity_row($pdo,$scope,'entity_models',$replacement);
+                    if($replacement===$id||$replacementRow['category']!==$r['category'])throw new DomainException('Scegli un altro modello della stessa categoria.',400);
+                    $pdo->prepare('UPDATE entity_instances SET model_id=?,revision=revision+1 WHERE campaign_id=? AND model_id=?')->execute([$replacement,$scope,$id]);
+                }
+            }else{
+                $pdo->prepare("UPDATE location_links SET controller_poi_id=NULL,access_state='blocked' WHERE campaign_id=? AND controller_poi_id=?")->execute([$scope,$r['poi_id']]);
+            }
+            if($op==='instance_delete'&&$hasContents($r))throw new DomainException('Sposta o rimuovi prima il contenuto del contenitore.',409);
+            if($op==='instance_delete'){
+                foreach(['entity_terminal_reveals','entity_terminal_profiles'] as $owned)if(pokelar_table_exists($pdo,$owned))$pdo->prepare("DELETE FROM $owned WHERE campaign_id=? AND entity_id=?")->execute([$scope,$id]);
+                if(pokelar_table_exists($pdo,'entity_operations')){
+                    $pdo->prepare("UPDATE entity_operations SET status='cancelled',open_key=NULL WHERE campaign_id=? AND entity_id=? AND status='pending'")->execute([$scope,$id]);
+                    $linkedRepair=pokelar_table_exists($pdo,'as_repair_links')?' AND NOT EXISTS(SELECT 1 FROM as_repair_links l WHERE l.entity_operation_id=entity_operations.id)':'';
+                    $installed=pokelar_table_exists($pdo,'entity_machine_installed')?' AND NOT EXISTS(SELECT 1 FROM entity_machine_installed i WHERE i.operation_id=entity_operations.id)':'';
+                    $pdo->prepare('DELETE FROM entity_operations WHERE campaign_id=? AND entity_id=?'.$linkedRepair.$installed)->execute([$scope,$id]);
+                }
+            }
             $pdo->prepare("DELETE FROM $table WHERE campaign_id=? AND id=?")->execute([$scope,$id]);
         }elseif($op==='instance_duplicate'){
             $p=$poi($b['poiId']??null);$conf=json_decode($r['config_json'],true,512,JSON_THROW_ON_ERROR);
@@ -214,6 +230,10 @@ function pokelar_entity_master(PDO $pdo,array $ctx,array $b=[],bool $write=false
                 $current=json_decode($r['state_json'],true,512,JSON_THROW_ON_ERROR);
                 if(array_key_exists('state',$b)&&!is_array($b['state']))throw new DomainException('Stato non valido.',400);
                 $state=pokelar_entity_state($r['category'],array_replace($current,$b['state']??[]));
+                $nextModel=array_key_exists('modelId',$b)?pokelar_entity_id($b['modelId']):(int)$r['model_id'];
+                $model=pokelar_entity_row($pdo,$scope,'entity_models',$nextModel);
+                if($model['category']!==$r['category'])throw new DomainException('Scegli un modello della stessa categoria.',400);
+                $pdo->prepare('UPDATE entity_instances SET model_id=? WHERE campaign_id=? AND id=?')->execute([$nextModel,$scope,$id]);
                 $pdo->prepare('UPDATE entity_instances SET poi_id=?,config_json=?,initial_state_json=?,state_json=?,revision=revision+1 WHERE campaign_id=? AND id=?')->execute([$p,pokelar_entity_json($conf),pokelar_entity_json($initial),pokelar_entity_json($state),$scope,$id]);
             }
         }
