@@ -239,7 +239,7 @@ final class Runtime {
         if($mapId!==null){
             $m=$this->row('location_maps',$mapId);
             if($this->compatible((int)$l['id'],(int)$m['location_id'],$this->indexed('locations')))$plan=$this->mapPlan($viewer,$m);
-            if($plan)$out['map']=['id'=>$mapId,'name'=>$m['name'],'width'=>$plan['width'],'height'=>$plan['height']];
+            if($plan)$out['map']=['id'=>$mapId,'name'=>$m['name'],'width'=>$plan['width'],'height'=>$plan['height'],'obscured'=>!$this->meaningfulMap($plan)];
         }
         if($plan===null){$out['current']['mapId']=null;$out['current']['x']=null;$out['current']['y']=null;}
         // No remote live markers, even on a known shared floor. Hidden

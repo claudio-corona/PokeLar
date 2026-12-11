@@ -1,3 +1,4 @@
+import {CampaignCleanup} from './CampaignCleanup';
 import { Utensils, ShieldCheck, HeartPulse, Clock, Heart, FileText } from 'lucide-react';
 import { silphCompactAction } from './silphTheme';
 import {useEffect,useId,useState,useRef} from 'react';
@@ -205,6 +206,7 @@ export function CampaignTimePanel({onChanged,client,readOnly=false}: {onChanged?
     }catch(e){setMessage(String(e));}finally{setBusy(false);}
   }
   return <div className="space-y-3">
+    {client&&<CampaignCleanup client={client} readOnly={!!readOnly}/>}
     <p>{clock?.campaign_hour!=null ? campaignDeadline(clock.campaign_hour) : 'Tempo di campagna da impostare'}</p>
     <div className="flex flex-wrap gap-2">
       <label>Giorno <input aria-label="Giorno" className="w-24 rounded bg-slate-950 p-2" type="number" min={0} step={1} value={day} onChange={e=>setDay(Number(e.target.value))}/></label>

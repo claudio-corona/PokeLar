@@ -35,7 +35,7 @@ function Preview({client,viewer,revision}:{client:BoundCampaignClient;viewer:num
  useEffect(()=>{setDto(null);},[client,viewer]);
  useEffect(()=>{let live=true;setError('');void client.scoped<Omit<PlayerScene,'version'>>('/api/admin/location-preview/'+viewer).then(v=>{if(live)setDto(v);}).catch(e=>{if(live){setDto(null);setError(String(e));}});return()=>{live=false;};},[client,viewer,revision]);
  // Keep the viewport mounted while the same authorized map refreshes.
- return <section className="silph-container space-y-2" aria-label="Anteprima PG"><h3 className="silph-titolo-container">Anteprima PG · proiezione server</h3>{error&&<p role="alert">{error}</p>}{dto&&<PreviewImage key={viewer+':'+(dto.map?.id??'none')} client={client} dto={dto} revision={revision}/>}</section>;
+ return <section className="silph-container space-y-2" aria-label="Anteprima PG"><h3 className="silph-titolo-container">Anteprima PG · proiezione server</h3>{error&&<p role="alert">{error}</p>}{dto?.map?.obscured&&<p className="rounded border border-amber-500/30 p-3 text-xs text-amber-300">La copia PG è interamente oscurata. Verifica in Luoghi → Mappe la copertura iniziale e, in Visibilità e identità, rivela al PG il luogo e gli ambienti/poligoni previsti. Il movimento nelle parti oscurate viene rifiutato.</p>}{dto&&<PreviewImage key={viewer+':'+(dto.map?.id??'none')} client={client} dto={dto} revision={revision}/>}</section>;
 }
 function PreviewImage({client,dto,revision}:{client:BoundCampaignClient;dto:Omit<PlayerScene,'version'>;revision:number}){
  const image=useMedia(client,dto.map?.imageUrl??null,revision);

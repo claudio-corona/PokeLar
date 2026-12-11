@@ -591,6 +591,10 @@ function pokelar_cam_dispatch(PDO $pdo,array $cfg,string $method,string $route):
         catch(DomainException $e){pokelar_json(in_array($e->getCode(),[400,403,404,409,503],true)?$e->getCode():409,['ok'=>false,'error'=>$e->getMessage()]);}
         pokelar_json(200,$result);
     }
+    if($method==='POST'&&$route==='/admin/campaign/cleanup'){
+        require_once __DIR__.'/campaign_cleanup.php';$body=pokelar_read_json_body();
+        pokelar_json(200,pokelar_cam_http_read($pdo,$claims,'master_write',fn($ctx)=>pokelar_campaign_cleanup($pdo,$ctx,$body)));
+    }
     if($method==='GET'&&$route==='/admin/campaign'){
         pokelar_json(200,['ok'=>true]+pokelar_cam_http_read($pdo,$claims,'master_read',fn($ctx)=>pokelar_cam_clock_read($pdo,$ctx)));
     }
