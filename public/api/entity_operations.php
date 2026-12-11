@@ -84,6 +84,34 @@ function pokelar_entity_visible_actions(PDO $pdo,array $ctx,array $e):array{
         $out[]=$public;
     }return $out;
 }
+// Availability hints for already-visible machines in Luoghi. Keep these
+// separate from executable actions: never project controls or puzzle specs
+// when the existing module/presence authorization has not granted them.
+function pokelar_entity_machine_availability(PDO $pdo,array $ctx,array $e,array $actions):array{
+    if($e['category']!=='machine')return [];
+    $config=json_decode($e['config_json'],true,512,JSON_THROW_ON_ERROR);
+    $state=pokelar_entity_state('machine',json_decode($e['state_json'],true,512,JSON_THROW_ON_ERROR));
+    $configured=pokelar_entity_interactions($e);
+    $panelActions=array_values(array_filter($configured,fn($a)=>$a['mode']==='simple'&&in_array($a['type'],['ACCESS','REPAIR'],true)));
+    $reason=function(array $a)use($pdo,$ctx):string{
+        if(!pokelar_entity_operations_ready($pdo))return 'Interazioni non disponibili.';
+        if(!pokelar_device_powered($pdo,(int)$ctx['trainerId'],$ctx['campaignId']))return 'PokéLar non alimentato.';
+        if(!pokelar_entity_interaction_level($pdo,$ctx,$a))return $a['type']==='ACCESS'?'Richiede ACCESS LV '.$a['level'].'.':'Richiede modulo '.$a['type'].' LV '.$a['level'].'.';
+        if($a['mode']==='minigame'&&empty($a['puzzles']))return 'Interazione non configurata completamente.';
+        return 'Interazione non disponibile. Rivolgiti al Master.';
+    };
+    $out=[];
+    if(!array_filter($actions,fn($a)=>isset($a['machinery']))){
+        if(empty($config['machinery']['elements']))$out['panelReason']='Pannello di controllo non configurato.';
+        elseif(!$panelActions)$out['panelReason']='Nessuna interazione semplice associata ai controlli del macchinario.';
+        else $out['panelReason']=implode(' ',array_unique(array_map($reason,$panelActions)));
+    }
+    if($state['integrity']!=='intact'&&!array_filter($actions,fn($a)=>$a['type']==='REPAIR')){
+        $repair=array_column($configured,null,'type')['REPAIR']??null;
+        $out['repairReason']=$repair?$reason($repair):'Riparazione non configurata.';
+    }
+    return $out;
+}
 function pokelar_entity_op_query(PDO $pdo,string $sql,array $args):array{
     $q=$pdo->prepare($sql);$q->execute($args);return $q->fetchAll(PDO::FETCH_ASSOC);
 }
