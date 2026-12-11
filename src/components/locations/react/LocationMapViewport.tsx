@@ -1,4 +1,4 @@
-import {ZoomIn,ZoomOut,Scan,LocateFixed,Maximize,Minimize,Tags,MapPin,Package,Monitor,Cog,DoorOpen,CircleHelp,User,Users,CircleDot,Backpack} from 'lucide-react';
+import {ZoomIn,ZoomOut,Scan,LocateFixed,Maximize,Minimize,Tags,MapPin,Package,Monitor,Cog,DoorOpen,CircleHelp,User,Users,CircleDot,Backpack,EyeOff,Eye,PackageOpen,Hammer} from 'lucide-react';
 import {useEffect,useRef,useState} from 'react';
 import {silphMasterAction} from '../../silphTheme';
 import type {PointerEvent,ReactNode} from 'react';
@@ -6,10 +6,10 @@ import type {Point,PresenceKind} from '../ts/contracts';
 import type {BoundCampaignClient} from '../../../services/campaignSession';
 import {fit,project,unproject,pan,zoomAt,centerOn,beginGesture,updateGesture,isTap} from '../ts/viewport';
 import type {Viewport,Size,Gesture} from '../ts/viewport';
-export interface MapMarker {key:string; point:Point; label:string; kind:'self'|'presence'|'poi'|'link'; category?:string; selected?:boolean; unavailable?:boolean; avatarUrl?:string; subjectKind?:PresenceKind; onSelect?:()=>void}
+export interface MapMarker {key:string; point:Point; label:string; kind:'self'|'presence'|'poi'|'link'; category?:string; selected?:boolean; unavailable?:boolean; avatarUrl?:string; subjectKind?:PresenceKind; onSelect?:()=>void; onMenu?:(x:number,y:number)=>void; detail?:string; masterVisibility?:'visible'|'hidden'|'partial'}
 export interface MapPolygon {key:string; points:Point[]; draft?:boolean; closed?:boolean}
-interface Props {fill?:boolean;player?:boolean; focusTarget?:{point:Point;nonce:number}; client?:BoundCampaignClient; polygons?:MapPolygon[]; mapKey:string; imageUrl:string; imageSize:Size; markers:MapMarker[]; onPoint?:(p:Point)=>void; center?:Point; overlay?:ReactNode}
-function MarkerAvatar({marker,client,player=false}:{marker:MapMarker;client?:BoundCampaignClient;player?:boolean}){
+interface Props {fill?:boolean;player?:boolean;masterControls?:boolean;masterLabels?:'always'|'hover'|'none'; focusTarget?:{point:Point;nonce:number}; client?:BoundCampaignClient; polygons?:MapPolygon[]; mapKey:string; imageUrl:string; imageSize:Size; markers:MapMarker[]; onPoint?:(p:Point)=>void; center?:Point; overlay?:ReactNode}
+function MarkerAvatar({marker,client,player=false,master=false}:{marker:MapMarker;client?:BoundCampaignClient;player?:boolean;master?:boolean}){
   const path=marker.avatarUrl;
   const [media,setMedia]=useState<{path:string;url:string}|null>(null),[failed,setFailed]=useState<string|null>(null);
   useEffect(()=>{
@@ -19,15 +19,15 @@ function MarkerAvatar({marker,client,player=false}:{marker:MapMarker;client?:Bou
   },[path,client]);
   const src=path?.startsWith('/api/')?(media?.path===path?media.url:undefined):path;
   const color=marker.kind==='self'?'border-cyan-300 ring-2 ring-cyan-400/40':marker.subjectKind==='pg'?'border-cyan-400':marker.subjectKind==='png'?'border-amber-400':'border-emerald-400';
-  const Icon=marker.kind==='self'?User:marker.kind==='presence'?(marker.subjectKind==='pokemon'?CircleDot:marker.subjectKind?Users:CircleHelp):marker.kind==='link'?DoorOpen:marker.category==='distribution'?Package:marker.category==='terminal'?Monitor:(marker.category==='machine'||marker.category==='machinery')?Cog:marker.category==='door'?DoorOpen:marker.category==='loot'?Backpack:MapPin;
+  const Icon=marker.kind==='self'?User:marker.kind==='presence'?(marker.subjectKind==='pokemon'?CircleDot:marker.subjectKind?Users:CircleHelp):marker.kind==='link'?DoorOpen:marker.category==='distribution'?Package:marker.category==='terminal'?Monitor:(marker.category==='machine'||marker.category==='machinery')?Cog:marker.category==='door'?DoorOpen:marker.category==='loot'?Backpack:master&&marker.category==='container'?PackageOpen:master&&marker.category==='crafting'?Hammer:MapPin;
   const fallback=marker.kind==='self'?'Tu':marker.kind==='presence'?'●':marker.kind==='poi'?'◇':'↔';
   return src&&failed!==path?<span className={'flex size-10 items-center justify-center overflow-hidden rounded-full border-2 bg-slate-950 shadow-lg '+color}>
     <img src={src} alt="" draggable={false} referrerPolicy="no-referrer" className={'pointer-events-none h-full w-full '+(marker.subjectKind==='pokemon'?'object-contain':'object-cover')} onError={()=>setFailed(path??null)}/>
-  </span>:<span className={player?'flex size-10 items-center justify-center rounded-full border-2 shadow-lg bg-slate-950 '+(marker.unavailable?'border-rose-500 text-rose-300':marker.subjectKind==='pokemon'||marker.category==='distribution'?'border-emerald-500 text-emerald-300':marker.subjectKind==='png'||marker.category==='machine'||marker.category==='machinery'?'border-amber-500 text-amber-300':marker.kind==='presence'&&!marker.subjectKind?'border-slate-500 text-slate-300':'border-cyan-500 text-cyan-300'):'block rounded-full border border-white bg-slate-800 px-2 py-1 text-xs shadow-lg'}>{player?<Icon className="size-5"/>:fallback}</span>;
+  </span>:<span className={player||master?'flex size-10 items-center justify-center rounded-full border-2 shadow-lg bg-slate-950 '+(master&&marker.category==='container'?'border-violet-400 text-violet-300':master&&marker.category==='crafting'?'border-orange-400 text-orange-300':master&&marker.category==='loot'?'border-violet-400 text-violet-300':marker.unavailable?'border-rose-500 text-rose-300':marker.subjectKind==='pokemon'||marker.category==='distribution'?'border-emerald-500 text-emerald-300':marker.subjectKind==='png'||marker.category==='machine'||marker.category==='machinery'?'border-amber-500 text-amber-300':marker.kind==='presence'&&!marker.subjectKind?'border-slate-500 text-slate-300':'border-cyan-500 text-cyan-300'):'block rounded-full border border-white bg-slate-800 px-2 py-1 text-xs shadow-lg'}>{player||master?<Icon className="size-5"/>:fallback}</span>;
 }
 /** Prototype: imageUrl must be a locally created Blob URL of already authorized pixels.
  * No fog CSS; no secret original. Client never authorizes or optimistically moves. */
-export function LocationMapViewport({fill=false,player=false,focusTarget,client,mapKey,imageUrl,imageSize,markers,onPoint,center,overlay,polygons=[]}:Props){
+export function LocationMapViewport({fill=false,player=false,masterControls=false,masterLabels='hover',focusTarget,client,mapKey,imageUrl,imageSize,markers,onPoint,center,overlay,polygons=[]}:Props){
   const frame=useRef<HTMLElement>(null);
   const [fullscreen,setFullscreen]=useState(false),[names,setNames]=useState(false);
   useEffect(()=>{const onChange=()=>setFullscreen(document.fullscreenElement===frame.current);document.addEventListener('fullscreenchange',onChange);return()=>document.removeEventListener('fullscreenchange',onChange);},[]);
@@ -42,7 +42,7 @@ export function LocationMapViewport({fill=false,player=false,focusTarget,client,
     resize();const observer=new ResizeObserver(resize);observer.observe(el);
     return()=>{observer.disconnect();fingers.current.clear();gesture.current=null;};
   },[mapKey,imageSize.width,imageSize.height]);
-  useEffect(()=>{if(player&&focusTarget&&viewRef.current&&size.current)apply(centerOn(viewRef.current,size.current,focusTarget.point));},[focusTarget?.nonce]);
+  useEffect(()=>{if((player||masterControls)&&focusTarget&&viewRef.current&&size.current)apply(centerOn(viewRef.current,size.current,focusTarget.point));},[focusTarget?.nonce]);
   const local=(e:{clientX:number;clientY:number})=>{const r=host.current!.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top};};
   const bounds=()=>{const scale=fit(imageSize,size.current!).scale;return [scale*0.5,scale*5] as const;};
   const down=(e:PointerEvent<HTMLDivElement>)=>{
@@ -75,21 +75,21 @@ export function LocationMapViewport({fill=false,player=false,focusTarget,client,
           const p=project(view,m.point);
           // Followers share their owner's exact coordinates. Offset only their
           // visual tokens (never their real position or movement target).
-          const group=markers.filter(other=>(other.kind==='presence'||(other.kind==='self'&&other.key!=='draft'))&&other.point.x===m.point.x&&other.point.y===m.point.y);
+          const group=markers.filter(other=>(masterControls?other.key!=='draft':(other.kind==='presence'||(other.kind==='self'&&other.key!=='draft')))&&other.point.x===m.point.x&&other.point.y===m.point.y);
           const index=group.findIndex(other=>other.key===m.key);
           const angle=group.length>1?2*Math.PI*index/group.length-Math.PI/2:0;
           const radius=index>=0&&group.length>1?Math.max(23,44/(2*Math.sin(Math.PI/group.length))):0;
           const x=p.x+Math.cos(angle)*radius,y=p.y+Math.sin(angle)*radius;
-          return <button key={m.key} type="button" title={m.label} aria-label={m.label} onPointerDown={e=>e.stopPropagation()} onPointerUp={e=>e.stopPropagation()} onClick={m.onSelect} className={'absolute rounded-full '+(m.selected?'z-20 ring-4 ring-cyan-300 ring-offset-2 ring-offset-slate-950 ':'')+'focus-visible:outline-2 focus-visible:outline-cyan-300 hover:z-10'} style={{left:x,top:y,transform:'translate(-50%,-50%)'}}><MarkerAvatar key={m.avatarUrl??'fallback'} marker={m} client={client} player={player}/>{player&&names&&<span className="absolute left-1/2 top-full mt-1 max-w-32 -translate-x-1/2 truncate rounded bg-slate-950/90 px-1 text-[10px] text-slate-100">{m.label}</span>}</button>;
+          return <button key={m.key} type="button" title={masterControls?(masterLabels==='none'?undefined:m.detail??m.label):m.label} aria-label={m.detail??m.label} onPointerDown={e=>e.stopPropagation()} onPointerUp={e=>e.stopPropagation()} onContextMenu={m.onMenu?e=>{e.preventDefault();e.stopPropagation();m.onMenu!(e.clientX,e.clientY);}:undefined} onClick={e=>{m.onSelect?.();if(m.onMenu){const r=e.currentTarget.getBoundingClientRect();m.onMenu(r.right,r.bottom);}}} className={'group absolute rounded-full '+(m.selected?'z-20 ring-4 ring-cyan-300 ring-offset-2 ring-offset-slate-950 ':'')+'focus-visible:outline-2 focus-visible:outline-cyan-300 hover:z-10 '+(masterControls&&m.masterVisibility==='partial'?'ring-2 ring-amber-400 ':'')} style={{left:x,top:y,transform:'translate(-50%,-50%)'}}><span className={masterControls&&m.masterVisibility==='hidden'?'block opacity-45':'block'}><MarkerAvatar key={m.avatarUrl??'fallback'} marker={m} client={client} player={player} master={masterControls}/></span>{masterControls&&m.masterVisibility&&m.masterVisibility!=='visible'&&<span className={'absolute -right-1 -bottom-1 rounded-full bg-slate-950 p-1 '+(m.masterVisibility==='hidden'?'text-slate-300':'text-amber-300')}>{m.masterVisibility==='hidden'?<EyeOff className="size-3"/>:<Eye className="size-3"/>}</span>}{(player&&names||masterControls&&masterLabels!=='none')&&<span className={'pointer-events-none absolute left-1/2 top-full mt-1 max-w-40 -translate-x-1/2 truncate rounded bg-slate-950/95 px-1 text-[10px] text-slate-100 '+(masterControls&&masterLabels==='hover'?'hidden group-hover:block group-focus-visible:block':'')}>{m.label}</span>}</button>;
         })}
       </>}
     </div>
-    {player?<div className="absolute right-2 top-2 left-2 flex flex-wrap justify-end gap-1 pointer-events-none">
+    {player||masterControls?<div className="absolute right-2 top-2 left-2 flex flex-wrap justify-end gap-1 pointer-events-none">
       {([{label:'Ingrandisci',Icon:ZoomIn,run:()=>adjust(1.25)},{label:'Riduci',Icon:ZoomOut,run:()=>adjust(.8)},
       {label:'Adatta alla finestra',Icon:Scan,run:()=>{if(size.current)apply(fit(imageSize,size.current));}},
-      {label:'Centra sul personaggio',Icon:LocateFixed,run:()=>{if(center&&viewRef.current&&size.current)apply(centerOn(viewRef.current,size.current,center));}},
+      {label:masterControls?'Centra selezione':'Centra sul personaggio',Icon:LocateFixed,run:()=>{if(center&&viewRef.current&&size.current)apply(centerOn(viewRef.current,size.current,center));}},
       {label:fullscreen?'Esci da schermo intero':'Espandi a schermo intero',Icon:fullscreen?Minimize:Maximize,run:()=>{void (fullscreen?document.exitFullscreen():frame.current?.requestFullscreen())?.catch(()=>{});}},
-      {label:names?'Nascondi nomi':'Mostra nomi',Icon:Tags,run:()=>setNames(v=>!v)}]).map(({label,Icon,run})=><button key={label} type="button" title={label} aria-label={label} className="silph-tasto-menu pointer-events-auto min-h-9 min-w-9 flex items-center justify-center bg-slate-950/90" onClick={run}><Icon className="size-4"/></button>)}
+      ...(masterControls?[]:[{label:names?'Nascondi nomi':'Mostra nomi',Icon:Tags,run:()=>setNames(v=>!v)}])]).map(({label,Icon,run})=><button key={label} type="button" title={label} aria-label={label} className="silph-tasto-menu pointer-events-auto min-h-9 min-w-9 flex items-center justify-center bg-slate-950/90" onClick={run}><Icon className="size-4"/></button>)}
     </div>:<>    <div className="absolute right-2 top-2 flex gap-2 rounded bg-slate-900 p-2"><button type="button" className={silphMasterAction} onClick={()=>adjust(1.25)} aria-label="Ingrandisci">+</button><button type="button" className={silphMasterAction} onClick={()=>adjust(0.8)} aria-label="Riduci">−</button><button type="button" className={silphMasterAction} onClick={()=>{if(viewRef.current&&size.current)apply(center?centerOn(viewRef.current,size.current,center):fit(imageSize,size.current));}}>Centra</button></div>
 </>}
     {overlay}

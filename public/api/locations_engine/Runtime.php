@@ -215,7 +215,16 @@ final class Runtime {
     public function master():array{
         if(($this->ctx['role']??null)!=='master')throw new ApiProblem(403,'MASTER_REQUIRED');
         $r=$this->one('SELECT * FROM location_runtime WHERE campaign_id=?',[$this->scope]);
-        return ['ok'=>true,'revision'=>(int)$r['revision'],'mode'=>$r['default_movement_mode'],'locations'=>$this->all('locations'),'maps'=>$this->all('location_maps'),'areas'=>$this->all('location_map_areas'),'pois'=>$this->all('location_pois'),'links'=>$this->all('location_links'),'positions'=>$this->all('location_positions'),'visibility'=>$this->all('location_visibility'),'trainers'=>$this->masterTrainers(),'requests'=>$this->rows("SELECT r.id,r.requester_trainer_id,r.subject_position_id,r.action_type,r.command,r.target_location_id,r.target_map_id,r.target_x,r.target_y,r.link_id,r.loot_id,r.status,ll.item_name AS loot_name,ll.quantity AS loot_quantity FROM location_action_requests r LEFT JOIN location_loot ll ON ll.id=r.loot_id AND ll.location_id=r.target_location_id WHERE r.campaign_id=? AND r.status='pending' ORDER BY r.id",[$this->scope]),'pokemon'=>$this->masterPokemon()];
+        $pois=$this->all('location_pois');
+        $entities=[];
+        $stations=\pokelar_table_exists($this->pdo,'cf_stations')?array_column($this->rows('SELECT entity_id,specialization FROM cf_stations WHERE campaign_id=? AND enabled=1',[$this->scope]),'specialization','entity_id'):[];
+        if(\pokelar_entities_ready($this->pdo)){
+            foreach($this->rows('SELECT id,poi_id,category,revision,state_json FROM entity_instances WHERE campaign_id=? AND poi_id IS NOT NULL',[$this->scope]) as $entity){
+                $entity['state']=\pokelar_entity_state($entity['category'],json_decode($entity['state_json'],true,512,JSON_THROW_ON_ERROR));unset($entity['state_json']);
+                $entity['specialization']=$stations[(int)$entity['id']]??null;$entities[]=$entity;
+            }
+        }
+        return ['ok'=>true,'revision'=>(int)$r['revision'],'mode'=>$r['default_movement_mode'],'locations'=>$this->all('locations'),'maps'=>$this->all('location_maps'),'areas'=>$this->all('location_map_areas'),'pois'=>$pois,'entities'=>$entities,'loot'=>$this->rows('SELECT ll.* FROM location_loot ll JOIN locations l ON l.id=ll.location_id WHERE l.campaign_id=? ORDER BY ll.id',[$this->scope]),'links'=>$this->all('location_links'),'positions'=>$this->all('location_positions'),'visibility'=>$this->all('location_visibility'),'trainers'=>$this->masterTrainers(),'requests'=>$this->rows("SELECT r.id,r.requester_trainer_id,r.subject_position_id,r.action_type,r.command,r.target_location_id,r.target_map_id,r.target_x,r.target_y,r.link_id,r.loot_id,r.status,ll.item_name AS loot_name,ll.quantity AS loot_quantity FROM location_action_requests r LEFT JOIN location_loot ll ON ll.id=r.loot_id AND ll.location_id=r.target_location_id WHERE r.campaign_id=? AND r.status='pending' ORDER BY r.id",[$this->scope]),'pokemon'=>$this->masterPokemon()];
     }
     /** Current context only. Never return an original asset URL or private rows. */
     private function linkAccessAllowed(array $link,int $viewer):bool{

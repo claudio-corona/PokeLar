@@ -863,7 +863,7 @@ function MasterAdminSession({ isOpen, accountScope, onClose, onEncyclopediasUpda
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <MasterNavigation page={page} onPage={openPage} platformAdmin={platformAdmin}/>
         <div className="relative min-h-0 min-w-0 flex-1">
-          <main className={"h-full min-h-0 min-w-0 bg-slate-900/60 p-3 sm:p-4 "+(page==='Archivio Luoghi'?'flex flex-col overflow-hidden':'overflow-auto')}>
+          <main className={"h-full min-h-0 min-w-0 bg-slate-900/60 p-3 sm:p-4 "+(page==='Archivio Luoghi'||page==='Regia Luoghi'?'flex flex-col overflow-hidden':'overflow-auto')}>
             {page!=='Archivio Luoghi'&&<h3 className="mb-3 text-lg font-semibold text-slate-100">{page}</h3>}
             {error && <p role="alert" className="text-amber-200">{error}</p>}
             {page === 'Dashboard' && <MasterLiveDashboard activityControls={client&&membership?<ActivitiesWorkspace client={client} membership={membership} compact/>:undefined} privateRequest={client?.scoped} readOnly={readOnly} settings={settings} load={loadMasterRecord} onOpen={setQuick} onPage={openPage} onNotesDirty={setNotesDirty} onChanged={async()=>{await reload();await onCampaignChanged?.();}}/>}
@@ -876,7 +876,7 @@ function MasterAdminSession({ isOpen, accountScope, onClose, onEncyclopediasUpda
             {page === 'COM' && <MasterComEditor trainers={trainers.filter((trainer) => !Number(trainer.is_archived))} />}
             {page === 'Moduli' && <MasterModules trainers={trainers} onChanged={onEncyclopediasUpdated} />}
             {page === 'ARCHIVE' && <ArchiveEditor trainers={trainers} />}
-            {client&&page==='Regia Luoghi'&&<MasterLocationLive client={client} readOnly={readOnly} onDirty={setNotesDirty}/>}
+            {client&&page==='Regia Luoghi'&&<MasterLocationLive key={membership?.campaignId} campaignId={membership?.campaignId} client={client} readOnly={readOnly} onDirty={setNotesDirty}/>}
             {client&&page==='Archivio Luoghi'&&<MasterLocationArchive fill client={client} readOnly={readOnly} onDirty={setNotesDirty}/>}
             {client&&(['Entità','Regia Entità','Regia Istanze','Modelli'].includes(page))&&<MasterEntities key={page} client={client} readOnly={readOnly} section={page==='Modelli'?'models':'instances'} initialView={page==='Regia Entità'?'queue':'archive'} onDirty={setNotesDirty}/>}
             {client&&membership&&page==='Regia Attività'&&<ActivitiesWorkspace client={client} membership={membership}/>}
