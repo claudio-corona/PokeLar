@@ -692,12 +692,12 @@ export function ProgressionRulesPanel() {
   const [draft,setDraft] = useState<TechnicalRule>(emptyRule);
   useEffect(() => {
     Promise.all([apiRequest<{defenseMode:string;technicalMoves:TechnicalRule[]}>('/api/progression/rules'),fetchMasterBootstrapFromCloudDb()])
-      .then(([data,bootstrap]) => {setMode(data.defenseMode);setTechnical(data.technicalMoves);setCatalog(bootstrap);})
+      .then(([data,bootstrap]) => {setMode(data.defenseMode??'tabletop');setTechnical(Array.isArray(data.technicalMoves)?data.technicalMoves:[]);setCatalog(bootstrap);})
       .catch((error) => setStatus(String(error))).finally(() => setBusy(false));
   }, []);
-  const species = catalog?.encyclopedias.species ?? [];
-  const moves = catalog?.encyclopedias.moves as Array<{dbId?:number;name:string}> | undefined;
-  const items = catalog?.encyclopedias.items as Array<{dbId?:number;name:string;category?:string}> | undefined;
+  const species = catalog?.encyclopedias?.species ?? [];
+  const moves = catalog?.encyclopedias?.moves as Array<{dbId?:number;name:string}> | undefined;
+  const items = catalog?.encyclopedias?.items as Array<{dbId?:number;name:string;category?:string}> | undefined;
   const options = {
     speciesId: species.map((entry) => ({id:entry.id,name:entry.catalogName ?? entry.name})),
     itemId: (items ?? []).filter((entry) => entry.dbId).map((entry) => ({id:entry.dbId!,name:entry.name})),

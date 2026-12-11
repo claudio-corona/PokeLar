@@ -875,7 +875,7 @@ function MasterAdminSession({ isOpen, accountScope, onClose, onEncyclopediasUpda
             {page === 'ARCHIVE' && <ArchiveEditor trainers={trainers} />}
             {client&&page==='Regia Luoghi'&&<MasterLocationLive client={client} readOnly={readOnly} onDirty={setNotesDirty}/>}
             {client&&page==='Archivio Luoghi'&&<MasterLocationArchive fill client={client} readOnly={readOnly} onDirty={setNotesDirty}/>}
-            {client&&(page==='Entità'||page==='Regia Entità')&&<MasterEntities key={page} client={client} readOnly={readOnly} initialView={page==='Regia Entità'?'queue':'archive'} onDirty={setNotesDirty}/>}
+            {client&&(['Entità','Regia Entità','Regia Istanze','Modelli'].includes(page))&&<MasterEntities key={page} client={client} readOnly={readOnly} section={page==='Modelli'?'models':'instances'} initialView={page==='Regia Entità'?'queue':'archive'} onDirty={setNotesDirty}/>}
             {client&&membership&&page==='Regia Attività'&&<ActivitiesWorkspace client={client} membership={membership}/>}
             {client&&membership&&page==='Crafting e cucina'&&<ActivityConfiguration client={client} membership={membership} kind="crafting"/>}
             {client&&membership&&page==='Foraging'&&<ActivityConfiguration client={client} membership={membership} kind="foraging"/>}
