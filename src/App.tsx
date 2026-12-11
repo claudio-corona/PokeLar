@@ -338,6 +338,7 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
 
   const battle = usePlayerBattle(user?.trainerId ?? undefined);
   const tactical = Boolean(battle && !(battle.status === 'paused' && battle.state.allowNormal));
+  const explorerFixed=activeTab==='locations'&&!tactical;
   useEffect(() => {
     if (tactical) {
       setActiveTab('interface');
@@ -373,7 +374,7 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
 
   return (
     <div
-      className={`min-h-dvh text-slate-100 flex flex-col font-sans selection:bg-cyan-500 selection:text-slate-950 ${
+      className={`${explorerFixed?'h-dvh min-h-0 overflow-hidden overscroll-none [&>header]:shrink-0':'min-h-dvh'} text-slate-100 flex flex-col font-sans selection:bg-cyan-500 selection:text-slate-950 ${
         tactical || isFramelessMobile ? 'bg-slate-950' : 'bg-[#3a427d]'
       }`}
     >
@@ -406,7 +407,7 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
         className={
           tactical ? 'min-w-0 flex-1 w-full bg-slate-950 px-3 py-3 sm:px-5 pb-24 md:pb-5'
             : activeTab === 'locations'
-              ? `min-w-0 flex-1 w-full px-3 py-3 sm:px-5 pb-24 md:pb-5 ${isFramelessMobile ? 'bg-slate-950' : 'bg-[#3a427d]'}`
+              ? `min-h-0 min-w-0 flex flex-1 flex-col w-full overflow-hidden overscroll-none px-3 py-3 sm:px-5 ${isFramelessMobile ? 'bg-slate-950' : 'bg-[#3a427d]'}`
               : isFramelessMobile
             ? activeTab === 'interface'
               ? 'flex-1 w-full flex flex-col bg-slate-950 pb-20'
@@ -548,7 +549,7 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
 
         {!tactical && activeTab === 'locations' && (
           campaignClient
-            ? <div className={isFramelessMobile ? 'min-w-0' : 'min-w-0 rounded-2xl border border-cyan-400/40 bg-slate-950 p-3 sm:p-4 shadow-xl'}><PlayerLocationWorkspace client={campaignClient}/></div>
+            ? <div className={isFramelessMobile ? 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden' : 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-cyan-400/40 bg-slate-950 p-3 sm:p-4 shadow-xl'}><PlayerLocationWorkspace fixedLayout client={campaignClient}/></div>
             : <p className="text-sm text-slate-300">Accedi per aprire Luoghi.</p>
         )}
 
@@ -611,12 +612,13 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
       {/* Mobile Fixed Bottom Navigation Bar (Android / Smartphone) vs Desktop Footer */}
       {!tactical && (isFramelessMobile ? (
         <MobileBottomNav
+          inFlow={explorerFixed}
           activeTab={activeTab}
           setActiveTab={setActiveTab}
           installedCount={installedCount}
           pokemonCount={activePokemonCount}
         />
-      ) : (
+      ) : !explorerFixed && (
         <footer className="border-t border-slate-900 bg-slate-950/80 py-4 px-4 sm:px-8 text-center text-xs text-slate-400 font-mono">
           <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
             <div>

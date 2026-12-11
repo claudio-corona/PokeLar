@@ -8,7 +8,7 @@ import {fit,project,unproject,pan,zoomAt,centerOn,beginGesture,updateGesture,isT
 import type {Viewport,Size,Gesture} from '../ts/viewport';
 export interface MapMarker {key:string; point:Point; label:string; kind:'self'|'presence'|'poi'|'link'; category?:string; selected?:boolean; unavailable?:boolean; avatarUrl?:string; subjectKind?:PresenceKind; onSelect?:()=>void}
 export interface MapPolygon {key:string; points:Point[]; draft?:boolean; closed?:boolean}
-interface Props {player?:boolean; focusTarget?:{point:Point;nonce:number}; client?:BoundCampaignClient; polygons?:MapPolygon[]; mapKey:string; imageUrl:string; imageSize:Size; markers:MapMarker[]; onPoint?:(p:Point)=>void; center?:Point; overlay?:ReactNode}
+interface Props {fill?:boolean;player?:boolean; focusTarget?:{point:Point;nonce:number}; client?:BoundCampaignClient; polygons?:MapPolygon[]; mapKey:string; imageUrl:string; imageSize:Size; markers:MapMarker[]; onPoint?:(p:Point)=>void; center?:Point; overlay?:ReactNode}
 function MarkerAvatar({marker,client,player=false}:{marker:MapMarker;client?:BoundCampaignClient;player?:boolean}){
   const path=marker.avatarUrl;
   const [media,setMedia]=useState<{path:string;url:string}|null>(null),[failed,setFailed]=useState<string|null>(null);
@@ -27,7 +27,7 @@ function MarkerAvatar({marker,client,player=false}:{marker:MapMarker;client?:Bou
 }
 /** Prototype: imageUrl must be a locally created Blob URL of already authorized pixels.
  * No fog CSS; no secret original. Client never authorizes or optimistically moves. */
-export function LocationMapViewport({player=false,focusTarget,client,mapKey,imageUrl,imageSize,markers,onPoint,center,overlay,polygons=[]}:Props){
+export function LocationMapViewport({fill=false,player=false,focusTarget,client,mapKey,imageUrl,imageSize,markers,onPoint,center,overlay,polygons=[]}:Props){
   const frame=useRef<HTMLElement>(null);
   const [fullscreen,setFullscreen]=useState(false),[names,setNames]=useState(false);
   useEffect(()=>{const onChange=()=>setFullscreen(document.fullscreenElement===frame.current);document.addEventListener('fullscreenchange',onChange);return()=>document.removeEventListener('fullscreenchange',onChange);},[]);
@@ -67,7 +67,7 @@ export function LocationMapViewport({player=false,focusTarget,client,mapKey,imag
   // Passive wheel behavior is explicitly overridden by a native listener.
   useEffect(()=>{const el=host.current;if(!el)return;const wheel=(e:globalThis.WheelEvent)=>{if(!viewRef.current||!size.current)return;e.preventDefault();apply(zoomAt(viewRef.current,local(e),Math.exp(-Math.max(-120,Math.min(120,e.deltaY))/500),...bounds()));};el.addEventListener('wheel',wheel,{passive:false});return()=>el.removeEventListener('wheel',wheel);},[mapKey,imageSize.width,imageSize.height]);
   const adjust=(factor:number)=>{if(viewRef.current&&size.current)apply(zoomAt(viewRef.current,{x:size.current.width/2,y:size.current.height/2},factor,...bounds()));};
-  return <section ref={frame} className="relative h-full min-h-[320px] bg-slate-950 text-slate-100 overflow-hidden">
+  return <section ref={frame} className={"relative h-full bg-slate-950 text-slate-100 overflow-hidden "+(fill?"min-h-0":"min-h-[320px]")}>
     <div ref={host} className="absolute inset-0 overflow-hidden" style={{touchAction:'none'}} aria-label="Planimetria" onPointerDown={down} onPointerMove={move} onPointerUp={e=>end(e)} onPointerCancel={e=>end(e,true)} onLostPointerCapture={e=>end(e,true)}>
       {view&&<>{imageUrl&&<img alt="Planimetria autorizzata" draggable={false} src={imageUrl} style={{position:'absolute',left:view.offset.x,top:view.offset.y,width:view.image.width*view.scale,height:view.image.height*view.scale,maxWidth:'none',pointerEvents:'none'}}/>}
         {polygons.length>0&&<svg aria-hidden="true" style={{position:'absolute',inset:0,width:'100%',height:'100%',pointerEvents:'none'}}>{polygons.map(shape=>{const points=shape.points.map(p=>project(view,p));const coords=points.map(p=>`${p.x},${p.y}`).join(' ');const color=shape.draft?'#fbbf24':'#38bdf8';return <g key={shape.key}>{shape.closed===false?<polyline points={coords} fill="none" stroke={color} strokeWidth={2}/>:<polygon points={coords} fill={color} fillOpacity={.13} stroke={color} strokeWidth={2}/>} {shape.draft&&points.map((p,i)=><circle key={i} cx={p.x} cy={p.y} r={3} fill={color}/>)}</g>;})}</svg>}

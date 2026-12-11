@@ -20,6 +20,7 @@ import type { AuthUser } from '../types/pokelar';
 export type AppNavTab = 'interface' | 'chassis' | 'modules' | 'synergies' | 'locations' | 'datasheet' | 'more';
 
 interface MobileBottomNavProps {
+  inFlow?:boolean;
   activeTab: AppNavTab;
   setActiveTab: (tab: AppNavTab) => void;
   installedCount: number;
@@ -30,6 +31,7 @@ export function MobileBottomNav({
   activeTab,
   setActiveTab,
   installedCount,
+  inFlow=false,
 }: MobileBottomNavProps) {
   const isMoreGroup =
     activeTab === 'more' ||
@@ -40,7 +42,7 @@ export function MobileBottomNav({
   return (
     <nav
       aria-label="Navigazione principale mobile"
-      className="fixed bottom-0 left-0 right-0 z-40 bg-slate-950/95 backdrop-blur-md border-t border-slate-800 pb-[env(safe-area-inset-bottom)]"
+      className={`${inFlow?'relative shrink-0':'fixed bottom-0 left-0 right-0'} z-40 bg-slate-950/95 backdrop-blur-md border-t border-slate-800 pb-[env(safe-area-inset-bottom)]`}
     >
       <div className="grid grid-cols-4 items-center h-16 max-w-lg mx-auto px-1">
         <button
