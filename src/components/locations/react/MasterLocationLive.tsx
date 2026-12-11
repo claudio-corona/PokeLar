@@ -32,7 +32,7 @@ const categoryNames:Record<string,string>={terminal:'Terminale',machine:'Macchin
 type Layer='pg'|'png'|'pokemon'|'poi'|'link'|'loot'|'areas'|'hidden';
 const layerNames:Record<Layer,string>={pg:'PG',png:'PNG',pokemon:'Pokémon',poi:'POI',link:'Accessi',loot:'Oggetti',areas:'Poligoni',hidden:'Nascosti'};
 type Context={kind:Target;id:number;x:number;y:number;lootId?:number};
-const modeOptions=[['','Eredita dal party'],...modes.map(m=>[m,modeNames[m]])] as readonly (readonly [string,string])[];
+const modeOptions:readonly (readonly [string,string])[]=[['','Eredita dal party'],...modes.map(m=>[m,modeNames[m]] as const)];
 const targets:Record<Target,string>={location:'Luogo',map:'Mappa',area:'Ambiente',poi:'POI',link:'Accesso',position:'Presenza'};
 function useMedia(client:BoundCampaignClient,path:string|null,refreshKey?:number){
  const [media,setMedia]=useState<{path:string;refreshKey?:number;url:string}|null>(null);
