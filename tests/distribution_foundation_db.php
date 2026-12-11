@@ -92,4 +92,31 @@ try{
     $v=pokelar_distribution_configure($pdo,$master,['action'=>'inspect','stationId'=>$copy]);
     check_dist((int)$v['rows'][0]['stock_qty']===9,'independent copy');
     echo "PASS R04-D manual restock, unlimited, stale revision, independent duplicate and audit history\n";
+
+    // Removing a row never deletes its canonical item, existing PG stock or a copy.
+    $view=pokelar_distribution_configure($pdo,$master,['action'=>'inspect','stationId'=>$station]);
+    $remove=['action'=>'remove_row','stationId'=>$station,'rowId'=>$row,'expectedRevision'=>(int)$view['rows'][0]['revision']];
+    try{pokelar_distribution_configure($pdo,$actor,$remove);throw new RuntimeException('trainer removal accepted');}catch(DomainException $x){check_dist($x->getCode()===403,'master-only removal');}
+    try{pokelar_distribution_configure($pdo,$master,array_replace($remove,['expectedRevision'=>$remove['expectedRevision']-1]));throw new RuntimeException('stale removal accepted');}catch(DomainException $x){check_dist($x->getCode()===409,'stale removal revision');}
+    try{pokelar_distribution_configure($pdo,$master,array_replace($remove,['stationId'=>$copy]));throw new RuntimeException('foreign station removal accepted');}catch(DomainException $x){check_dist($x->getCode()===404,'station scoped removal');}
+    try{pokelar_distribution_configure($pdo,$master,array_replace($remove,['stationId'=>$e,'rowId'=>(int)$m['id']]));throw new RuntimeException('legacy removal accepted');}catch(DomainException $x){check_dist($x->getCode()===404,'legacy protected');}
+    $pdo->exec("UPDATE location_positions SET location_id=99401,revision=revision+1 WHERE campaign_id='master' AND trainer_id=$tid");
+    $pendingBuy=array_replace($buy,['requestKey'=>'r04-dist-remove-pending']);
+    check_dist(pokelar_distribution_service($pdo,$actor,$pendingBuy)['status']==='pending','pending request before removal');
+    try{pokelar_distribution_configure($pdo,$master,$remove);throw new RuntimeException('pending removal accepted');}catch(DomainException $x){check_dist($x->getCode()===409,'pending request protected');}
+    $pendingId=(int)$pdo->query("SELECT id FROM entity_operations WHERE campaign_id='master' AND trainer_id=$tid AND request_key='r04-dist-remove-pending'")->fetchColumn();
+    pokelar_entity_operation($pdo,$master,['action'=>'resolve','id'=>$pendingId,'decision'=>'cancel'],true);
+    $beforeBag=$bag();$beforeMoney=$money();
+    check_dist(pokelar_distribution_configure($pdo,$master,$remove)['ok']===true,'remove stock row');
+    $view=pokelar_distribution_configure($pdo,$master,['action'=>'inspect','stationId'=>$station]);
+    check_dist($view['rows']===[]&&count($view['history'])===7&&$view['history'][0]['action']==='distribution.remove_row','removed row and preserved history');
+    check_dist($view['history'][0]['event']['before']===null&&$view['history'][0]['event']['after']===0,'unlimited removal audit');
+    check_dist($bag()===$beforeBag&&$money()===$beforeMoney&&(int)$pdo->query("SELECT COUNT(*) FROM items WHERE id=99401")->fetchColumn()===1,'inventory money and catalog unchanged');
+    check_dist(pokelar_distribution_service($pdo,$actor,['action'=>'catalog','stationId'=>$station])['items']===[],'removed row no longer offered');
+    $v=pokelar_distribution_configure($pdo,$master,['action'=>'inspect','stationId'=>$copy]);
+    check_dist(count($v['rows'])===1&&(int)$v['rows'][0]['stock_qty']===9,'copy unaffected by removal');
+    pokelar_distribution_configure($pdo,$master,['action'=>'add_row','stationId'=>$station,'itemId'=>99401,'stock'=>2,'buyPrice'=>10,'sellPrice'=>4,'delivery'=>'bag']);
+    $view=pokelar_distribution_configure($pdo,$master,['action'=>'inspect','stationId'=>$station]);
+    check_dist(count($view['rows'])===1&&(int)$view['rows'][0]['id']!==$row&&(int)$view['rows'][0]['stock_qty']===2,'removed article can be added again');
+    echo "PASS distribution removal: permissions, revision, scope, legacy, pending, audit and re-add\\n";
 }finally{$pdo->rollBack();}
