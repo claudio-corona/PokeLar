@@ -30,13 +30,13 @@ export interface PublicLocation { id: Id; name: string; description?: string | n
 export interface PublicMap { obscured?: boolean; id: Id; name: string; width: number; height: number; imageUrl: string }
 import type {MachineryConfig} from '../../entities/MachineryPanel';
 export interface EntityInteraction {type:string;label:string;mode:'simple'|'test'|'minigame';pool?:number;subject:'trainer'|'physical';quantity:number;components?:{id:number;name:string;free:number}[];machinery?:MachineryConfig}
-export interface PublicPoi { entity?:{id:Id;category:string;stateLabel:string;interactions?:EntityInteraction[];machineAvailability?:{panelReason?:string;repairReason?:string}}; id: Id; name: string; description?: string|null; stateLabel?: string|null; x: number | null; y: number | null; actions: ('examine'|'interact'|'use_module')[] }
+export interface PublicPoi { entity?:{id:Id;category:string;stateLabel:string;containerAccessible?:boolean;interactions?:EntityInteraction[];machineAvailability?:{panelReason?:string;repairReason?:string}}; id: Id; name: string; description?: string|null; stateLabel?: string|null; x: number | null; y: number | null; actions: ('examine'|'interact'|'use_module')[] }
 export interface PublicLink { id: Id; name: string; accessState: 'available'|'blocked'; minAccessLevel?:number; accessDenied?:boolean; x: number | null; y: number | null; destination?: PublicLocation }
 export interface SquadPresence { pokemonId: Id; name?: string; species?:string; publicKey?:string|null; avatarUrl?:string|null; mode: PokemonMode | null; positionRevision: number | null }
 export interface PlayerScene {
   ok: true; version: string; current: Position | null; movementMode: MovementMode;
   location: PublicLocation | null; map: PublicMap | null; presences: PublicPresence[]; selfAvatarUrl?: string;
-  pois: PublicPoi[]; links: PublicLink[]; squad: SquadPresence[]; requests: PublicRequest[]; loot?: {id:Id;name:string;quantity:number;poiId:Id|null}[]; suspended?:boolean;
+  pois: PublicPoi[]; links: PublicLink[]; squad: SquadPresence[]; requests: PublicRequest[]; loot?: {id:Id;name:string;quantity:number;poiId:Id|null;inContainer?:boolean}[]; suspended?:boolean;
 }
 export type SceneRead = PlayerScene | { ok: true; unchanged: true };
 export interface KnownMapRead { ok: true; map: PublicMap; location: PublicLocation; /* no live markers */ }

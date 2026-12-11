@@ -284,6 +284,10 @@ final class Runtime {
             if($summary){
                 $actions=\pokelar_entity_visible_actions($this->pdo,$ctx,$entity);
                 $summary['interactions']=$actions;
+                if($entity['category']==='container'){
+                    $state=\pokelar_entity_state('container',json_decode($entity['state_json'],true,512,JSON_THROW_ON_ERROR));
+                    $summary['containerAccessible']=$state['access']==='free'&&$state['integrity']!=='destroyed';
+                }
                 if($entity['category']==='machine')$summary['machineAvailability']=\pokelar_entity_machine_availability($this->pdo,$ctx,$entity,$actions);
             }
             $out['pois'][]=['id'=>(int)$p['id'],'name'=>$p['name'],'description'=>$p['description'],'stateLabel'=>$summary?$summary['stateLabel']:$p['state_label'],'x'=>$x,'y'=>$y,'actions'=>[],...($summary?['entity'=>$summary]:[])];
@@ -296,11 +300,16 @@ final class Runtime {
         }
         // Loot without POI retains legacy room-level visibility; associated loot
         // is visible only with its authorized POI, never via an item ID alone.
-        $visiblePoi=array_column($out['pois'],'id');
+        $visiblePoi=array_column($out['pois'],null,'id');
         foreach($this->rows('SELECT id,item_id,item_name,quantity,poi_id FROM location_loot WHERE location_id=? AND is_collected=0 AND quantity>0 ORDER BY id',[$l['id']]) as $loot){
-            if($loot['poi_id']!==null&&!in_array((int)$loot['poi_id'],$visiblePoi,true))continue;
+            $poi=$loot['poi_id']===null?null:($visiblePoi[(int)$loot['poi_id']]??null);
+            if($loot['poi_id']!==null&&$poi===null)continue;
+            $container=($poi['entity']['category']??null)==='container';
+            // The same authorized projection is re-evaluated at request and approval.
+            // Never disclose item names, quantities or IDs for locked containers.
+            if($container&&!($poi['entity']['containerAccessible']??false))continue;
             if($loot['item_id']!==null&&!\pokelar_cam_item_access($this->pdo,$this->ctx,$loot['item_id'],false,true))continue;
-            $out['loot'][]=['id'=>(int)$loot['id'],'name'=>$loot['item_name'],'quantity'=>(int)$loot['quantity'],'poiId'=>$loot['poi_id']===null?null:(int)$loot['poi_id']];
+            $out['loot'][]=['id'=>(int)$loot['id'],'name'=>$loot['item_name'],'quantity'=>(int)$loot['quantity'],'poiId'=>$loot['poi_id']===null?null:(int)$loot['poi_id'],...($container?['inContainer'=>true]:[])];
         }
         return ['dto'=>$out,'plan'=>$plan];
     }

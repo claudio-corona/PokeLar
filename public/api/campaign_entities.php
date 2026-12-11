@@ -150,6 +150,11 @@ function pokelar_entity_master(PDO $pdo,array $ctx,array $b=[],bool $write=false
     $linked=function(array $row)use($pdo,$scope):bool{
         if($row['poi_id']===null)return false;$q=$pdo->prepare('SELECT 1 FROM location_links WHERE campaign_id=? AND controller_poi_id=? LIMIT 1');$q->execute([$scope,$row['poi_id']]);return (bool)$q->fetchColumn();
     };
+    $hasContents=function(array $row)use($pdo,$scope):bool{
+        if($row['category']!=='container'||$row['poi_id']===null)return false;
+        $q=$pdo->prepare('SELECT 1 FROM location_loot ll JOIN locations l ON l.id=ll.location_id WHERE l.campaign_id=? AND ll.poi_id=? AND ll.is_collected=0 AND ll.quantity>0 LIMIT 1');
+        $q->execute([$scope,$row['poi_id']]);return (bool)$q->fetchColumn();
+    };
     $insert=function(int $model,string $cat,?int $p,array $conf,array $initial)use($pdo,$scope):int{
         $pdo->prepare('INSERT INTO entity_instances(campaign_id,model_id,category,poi_id,config_json,initial_state_json,state_json) VALUES(?,?,?,?,?,?,?)')->execute([$scope,$model,$cat,$p,pokelar_entity_json($conf),pokelar_entity_json($initial),pokelar_entity_json($initial)]);return (int)$pdo->lastInsertId();
     };
@@ -175,6 +180,7 @@ function pokelar_entity_master(PDO $pdo,array $ctx,array $b=[],bool $write=false
             if($op==='model_delete'){
                 $q=$pdo->prepare('SELECT 1 FROM entity_instances WHERE campaign_id=? AND model_id=? LIMIT 1');$q->execute([$scope,$id]);if($q->fetchColumn())throw new DomainException('Modello utilizzato.',409);
             }elseif($linked($r))throw new DomainException('Scollega prima il varco.',409);
+            elseif($hasContents($r))throw new DomainException('Sposta o rimuovi prima il contenuto del contenitore.',409);
             $pdo->prepare("DELETE FROM $table WHERE campaign_id=? AND id=?")->execute([$scope,$id]);
         }elseif($op==='instance_duplicate'){
             $p=$poi($b['poiId']??null);$conf=json_decode($r['config_json'],true,512,JSON_THROW_ON_ERROR);
@@ -204,6 +210,7 @@ function pokelar_entity_master(PDO $pdo,array $ctx,array $b=[],bool $write=false
                 require_once __DIR__.'/entity_machinery.php';pokelar_machine_preserve_slots($pdo,$scope,$id,$conf);
                 $p=array_key_exists('poiId',$b)?$poi($b['poiId'],$id):($r['poi_id']===null?null:(int)$r['poi_id']);
                 if($p!==($r['poi_id']===null?null:(int)$r['poi_id'])&&$linked($r))throw new DomainException('Scollega prima il varco.',409);
+                if($p!==($r['poi_id']===null?null:(int)$r['poi_id'])&&$hasContents($r))throw new DomainException('Sposta prima gli oggetti del contenitore: non devono diventare bottino a terra.',409);
                 $current=json_decode($r['state_json'],true,512,JSON_THROW_ON_ERROR);
                 if(array_key_exists('state',$b)&&!is_array($b['state']))throw new DomainException('Stato non valido.',400);
                 $state=pokelar_entity_state($r['category'],array_replace($current,$b['state']??[]));
