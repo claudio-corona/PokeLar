@@ -92,9 +92,14 @@ final class LocationArchiveRepository {
     public function detail(string $kind,int $id):array{ArchiveInput::id($id);return $this->db->atomic(function()use($kind,$id){$r=$this->db->rows('SELECT revision FROM location_runtime WHERE campaign_id=?',[$this->scope])[0]??null;if(!$r)throw new ApiProblem(503,'RUNTIME_NOT_READY');$item=$this->db->rows('SELECT * FROM '.$this->table($kind).' WHERE campaign_id=? AND id=?',[$this->scope,$id])[0]??null;if(!$item)throw new ApiProblem(404,'NOT_FOUND');return ['revision'=>(int)$r['revision'],'item'=>$item];});}
     public function save(string $kind,?int $id,array $body,int $expected,bool $patch=false):array{
         if($this->readOnly)throw new ApiProblem(403,'READ_ONLY_OR_INACTIVE');
+        $cover=null;
+        if($kind==='map'&&array_key_exists('useAsCover',$body)){
+            if(!is_bool($body['useAsCover']))throw new \InvalidArgumentException('INVALID_BOOLEAN');
+            $cover=$body['useAsCover'];unset($body['useAsCover']);
+        }
         $row=$patch?null:ArchiveInput::parse($kind,$body);$table=$this->table($kind);
         if($id!==null)ArchiveInput::id($id);if($patch&&$id===null)throw new \InvalidArgumentException('INVALID_PATCH');
-        return $this->db->atomic(function()use($kind,$table,$id,$row,$body,$expected,$patch){
+        return $this->db->atomic(function()use($kind,$table,$id,$row,$body,$expected,$patch,$cover){
             $this->revision($expected);
             $old=$id===null?null:($this->db->rows('SELECT * FROM '.$table.' WHERE campaign_id=? AND id=?',[$this->scope,$id])[0]??null);
             if($id!==null&&!$old)throw new ApiProblem(404,'NOT_FOUND');
@@ -110,6 +115,14 @@ final class LocationArchiveRepository {
                 $row=['campaign_id'=>$this->scope]+$row;$fields=array_keys($row);$this->db->execute('INSERT INTO '.$table.' ('.implode(',',$fields).') VALUES ('.implode(',',array_fill(0,count($fields),'?')).')',array_values($row));$savedId=$this->db->insertId();
             }else{
                 $set=implode(',',array_map(fn($k)=>$k.'=?',array_keys($row)));$this->db->execute('UPDATE '.$table.' SET '.$set.' WHERE campaign_id=? AND id=?',[...array_values($row),$this->scope,$id]);$savedId=$id;
+            }
+            if($kind==='map'){
+                // The cover is an explicit publication of the image, never of map geometry or visibility.
+                $wasCover=$old&&($this->db->rows('SELECT cover_asset_id FROM locations WHERE campaign_id=? AND id=?',[$this->scope,$old['location_id']])[0]['cover_asset_id']??null)==$old['asset_id'];
+                if($wasCover&&($old['location_id']!=$row['location_id']||$old['asset_id']!=$row['asset_id']||$cover===false))
+                    $this->db->execute('UPDATE locations SET cover_asset_id=NULL WHERE campaign_id=? AND id=? AND cover_asset_id=?',[$this->scope,$old['location_id'],$old['asset_id']]);
+                if($cover===true||($cover===null&&$wasCover&&$old['location_id']==$row['location_id']))
+                    $this->db->execute('UPDATE locations SET cover_asset_id=? WHERE campaign_id=? AND id=?',[$row['asset_id'],$this->scope,$row['location_id']]);
             }
             if($kind==='link'&&$id!==null)$this->db->execute("UPDATE location_action_requests SET status='cancelled',resolved_at=CURRENT_TIMESTAMP(6) WHERE campaign_id=? AND link_id=? AND status='pending'",[$this->scope,$id]);
             $this->bump($expected);return ['id'=>$savedId,'revision'=>$expected+1];
@@ -127,7 +140,10 @@ final class LocationArchiveRepository {
                 $this->db->execute('UPDATE entity_instances SET poi_id=NULL,revision=revision+1 WHERE campaign_id=? AND poi_id=?',[$this->scope,$id]);
                 $this->db->execute('UPDATE location_loot SET poi_id=NULL WHERE poi_id=? AND location_id IN (SELECT id FROM locations WHERE campaign_id=?)',[$id,$this->scope]);
             }
-            if($kind==='map')$this->protectMap($id);
+            if($kind==='map'){
+                $this->protectMap($id);
+                $this->db->execute('UPDATE locations SET cover_asset_id=NULL WHERE campaign_id=? AND (id,cover_asset_id) IN (SELECT location_id,asset_id FROM location_maps WHERE campaign_id=? AND id=?)',[$this->scope,$this->scope,$id]);
+            }
             // Remaining RESTRICT FKs are authoritative; boundary translates violations.
             if($this->db->execute('DELETE FROM '.$table.' WHERE campaign_id=? AND id=?',[$this->scope,$id])!==1)throw new ApiProblem(409,'DELETE_CONFLICT');
             $this->bump($expected);return ['id'=>$id,'revision'=>$expected+1];
