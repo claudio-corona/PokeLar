@@ -10,14 +10,14 @@ type Member={userId:string;role:'master'|'trainer';status:string;revision:string
 
 // Platform administration deliberately has no narrative/PG projection.
 // Platform administration uses the shared campaign application.
-export default function PlatformCampaignConsole({client}:{client:CampaignSessionClient}){
+export default function PlatformCampaignConsole({client,initialTab='campaigns',embedded=false}:{client:CampaignSessionClient;initialTab?:'campaigns'|'accounts'|'catalogue';embedded?:boolean}){
   const [campaigns,setCampaigns]=useState<Campaign[]>([]),[accounts,setAccounts]=useState<Account[]>([]);
   const [members,setMembers]=useState<Member[]>([]),[selected,setSelected]=useState('');
   const [target,setTarget]=useState(''),[confirm,setConfirm]=useState<'archive'|'reopen'|'grant'|'revoke'|null>(null);
   const [error,setError]=useState(''),[busy,setBusy]=useState(false),[loaded,setLoaded]=useState(false);
   const generation=useRef(0),working=useRef(false);
   const selectedRef=useRef('');
-  const [tab,setTab]=useState<'campaigns'|'accounts'|'catalogue'>('campaigns');
+  const [tab,setTab]=useState<'campaigns'|'accounts'|'catalogue'>(initialTab);
   const [query,setQuery]=useState('');
   const [newName,setNewName]=useState(''),[newMaster,setNewMaster]=useState(''),[createConfirm,setCreateConfirm]=useState(false);
   const [impact,setImpact]=useState<{campaignId:string;lifecycleRevision:string;counts:Record<string,number>;blockers:string[];deleteAllowed:false}|null>(null);
@@ -92,10 +92,10 @@ export default function PlatformCampaignConsole({client}:{client:CampaignSession
     <h2 className="silph-titolo-container">Admin piattaforma</h2>
     <p className="text-xs text-slate-400">Metadati amministrativi. Nessun accesso narrativo automatico. Creazione di campagne vuote in collaudo privato. Eliminazione definitiva non ancora abilitata.</p>
     {error&&<p role="alert" className="text-sm text-rose-300">{error}</p>}
-    <div className="flex flex-col gap-3 md:flex-row"><nav aria-label="Console Admin" className="flex shrink-0 gap-2 overflow-auto border-b border-slate-800 bg-slate-950 p-2 md:w-48 md:flex-col md:border-b-0 md:border-r md:p-3">
+    <div className="flex flex-col gap-3 md:flex-row">{!embedded&&<nav aria-label="Console Admin" className="flex shrink-0 gap-2 overflow-auto border-b border-slate-800 bg-slate-950 p-2 md:w-48 md:flex-col md:border-b-0 md:border-r md:p-3">
       <span className="hidden text-xs font-semibold uppercase text-slate-400 md:block">Piattaforma</span>
       {([['campaigns','Campagne'],['accounts','Account'],['catalogue','Enciclopedie e stato sistema']] as const).map(([v,label])=><button key={v} type="button" className={'silph-tasto-menu shrink-0 text-left '+(tab===v?'silph-tasto-menu-attivo':'')} aria-pressed={tab===v} onClick={()=>setTab(v)}>{label}</button>)}
-    </nav><div className="min-w-0 flex-1 space-y-3">
+    </nav>}<div className="min-w-0 flex-1 space-y-3">
     <div hidden={tab!=='accounts'}><PlatformAccountConsole client={client} onChanged={()=>refresh(selectedRef.current)}/></div>
     <div hidden={tab!=='catalogue'}><PlatformCatalogConsole client={client}/></div>
     <div hidden={tab!=='campaigns'} className="space-y-3">

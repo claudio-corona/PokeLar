@@ -1,6 +1,7 @@
+import PlatformCampaignConsole from './PlatformCampaignConsole';
 import {MasterNavigation} from './MasterNavigation';
 import {CampaignCleanup} from './CampaignCleanup';
-import {getCampaignClient,getCampaignMembership} from '../services/googleAuth';
+import {campaignSession,getCampaignClient,getCampaignMembership} from '../services/googleAuth';
 import {MasterLocationArchive} from './locations/react/MasterLocationArchive';
 import {MasterLocationLive} from './locations/react/MasterLocationLive';
 import {MasterEntities} from './MasterEntities';
@@ -826,6 +827,7 @@ export function MasterAdminModal(props:MasterAdminModalProps) {
   return props.isOpen?<MasterAdminSession key={props.accountScope} {...props}/>:null;
 }
 function MasterAdminSession({ isOpen, accountScope, onClose, onEncyclopediasUpdated, onAccountChanged, onCampaignChanged }: MasterAdminModalProps) {
+  const platformAdmin=campaignSession.snapshot().session?.platformRole==='admin';
   const membership=getCampaignMembership();
   const client=membership?getCampaignClient():undefined;
   const readOnly=membership?.status==='archived';
@@ -859,7 +861,7 @@ function MasterAdminSession({ isOpen, accountScope, onClose, onEncyclopediasUpda
     <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-slate-900 text-slate-100">
       <SilphDialogHeader master icon={Database} title="Console Master" onClose={close} />
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        <MasterNavigation page={page} onPage={openPage}/>
+        <MasterNavigation page={page} onPage={openPage} platformAdmin={platformAdmin}/>
         <div className="relative min-h-0 min-w-0 flex-1">
           <main className={"h-full min-h-0 min-w-0 bg-slate-900/60 p-3 sm:p-4 "+(page==='Archivio Luoghi'?'flex flex-col overflow-hidden':'overflow-auto')}>
             {page!=='Archivio Luoghi'&&<h3 className="mb-3 text-lg font-semibold text-slate-100">{page}</h3>}
@@ -868,6 +870,7 @@ function MasterAdminSession({ isOpen, accountScope, onClose, onEncyclopediasUpda
             {page === 'Allenatori' && <TrainerEditor trainers={trainers} reload={reload} onAccountChanged={onAccountChanged} onQuick={setQuick} />}
             {client&&page==='Manutenzione'&&<CampaignCleanup client={client} readOnly={readOnly}/>}
             {page === 'Campagna' && <CampaignTimePanel client={client} readOnly={readOnly} onChanged={async () => { await reload(); await onCampaignChanged?.(); }} />}
+            {platformAdmin&&['Gestione campagne','Account piattaforma','Enciclopedie e stato sistema'].includes(page)&&<PlatformCampaignConsole key={page} client={campaignSession} embedded initialTab={page==='Gestione campagne'?'campaigns':page==='Account piattaforma'?'accounts':'catalogue'}/>}
             {page === 'Regole' && <ProgressionRulesPanel />}
             {page === 'Pokémon Selvatici' && <ResourceEditor key="wild" wild resource={resources.find((item) => item.label === 'Pokémon')!} trainers={trainers} onQuick={setQuick} onSaved={onEncyclopediasUpdated} />}
             {page === 'COM' && <MasterComEditor trainers={trainers.filter((trainer) => !Number(trainer.is_archived))} />}
