@@ -46,7 +46,7 @@ function CompactLocationChoice({title,value,rows,name,change,disabled,allowEmpty
    {visible&&<><CatalogPicker label={'Cerca '+title.toLocaleLowerCase('it')} rows={rows} name={name} disabled={disabled} choose={r=>{change(id(r));setOpen(false);}}/>{allowEmpty&&<button type="button" className={silphMasterAction} disabled={disabled} onClick={()=>{change(null);setOpen(false);}}>Nessun genitore</button>}</>}
  </div>;
 }
-export function MasterLocationArchive({client,readOnly=false,onDirty}:{client:BoundCampaignClient;readOnly?:boolean;onDirty?:(v:boolean)=>void}){
+export function MasterLocationArchive({client,readOnly=false,onDirty,fill=false}:{client:BoundCampaignClient;readOnly?:boolean;fill?:boolean;onDirty?:(v:boolean)=>void}){
  const [snapshot,setSnapshot]=useState<Snapshot>(),[loc,setLoc]=useState<number|null>(null),[map,setMap]=useState<number|null>(null),[draft,setDraft]=useState<Draft|null>(null);
  const [file,setFile]=useState<File|null>(null),[asset,setAsset]=useState<number|null>(null),[geometryDirty,setGeometryDirty]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[image,setImage]=useState<string|null>(null),[query,setQuery]=useState('');
  const [tab,setTab]=useState<Tab>('general'),[expanded,setExpanded]=useState<Set<number>>(()=>new Set()),[mapEditorOpen,setMapEditorOpen]=useState(false),[entityData,setEntityData]=useState<EntityData|null>(null);
@@ -211,11 +211,11 @@ export function MasterLocationArchive({client,readOnly=false,onDirty}:{client:Bo
  const switchTab=(next:Tab)=>{if(next===tab||mayLeave()){if(next!==tab)clear();setTab(next);}};
  const stateNames:Record<string,string>={intact:'Integra',damaged:'Danneggiata',destroyed:'Distrutta',on:'Accesa / attivo',off:'Spenta / disattivato',locked:'Bloccata',free:'Libera',open:'Aperta',closed:'Chiusa'};
  const openMap=(row:Row)=>{if(mayLeave()){clear();setError('');setMap(id(row));setMapEditorOpen(true);}};
- return <section className="flex h-[75dvh] min-h-[24rem] min-w-0 flex-col gap-3 overflow-hidden" aria-label="Luoghi Master">
+ return <section className={"flex min-w-0 flex-col gap-3 overflow-hidden "+(fill?"h-full min-h-0 flex-1":"h-[75dvh] min-h-[24rem]")} aria-label="Luoghi Master">
    <header className="flex shrink-0 flex-wrap items-center justify-between gap-2"><h3 className="silph-titolo-container flex items-center gap-2"><FolderTree className="size-4"/>Luoghi</h3><div className="flex gap-2"><button type="button" title="Aggiorna luoghi" aria-label="Aggiorna luoghi" className={silphMasterAction} disabled={busy} onClick={()=>{if(mayLeave()){clear();void run(async()=>{await load();});}}}><RefreshCw className="size-4"/></button>{!readOnly&&snapshot&&<button type="button" className={silphMasterAction} disabled={busy} onClick={()=>edit('location',undefined,true)}><Plus className="size-3.5"/>Nuovo luogo</button>}</div></header>
    {error&&!draft&&!mapEditorOpen&&<p role="alert" className="shrink-0 text-xs text-amber-200">{error}</p>}
    {!snapshot&&<p className="text-xs">{busy?'Caricamento…':'Archivio non ancora disponibile: verifica la fondazione R03.'}</p>}
-   {snapshot&&<div className="grid min-h-0 flex-1 gap-3 overflow-hidden grid-rows-[minmax(7rem,0.35fr)_minmax(0,1fr)] lg:grid-rows-1 lg:grid-cols-[15rem_minmax(0,1fr)]">
+   {snapshot&&<div className="grid min-h-0 flex-1 gap-3 overflow-hidden grid-rows-[minmax(7rem,0.35fr)_minmax(0,1fr)] lg:grid-rows-1 lg:grid-cols-[18rem_minmax(0,1fr)]">
      <aside className="silph-container flex min-h-0 min-w-0 flex-col gap-2 space-y-0 overflow-hidden"><label className="block shrink-0 text-xs">Cerca luogo<input type="search" className={masterField} value={query} onChange={e=>setQuery(e.target.value)}/></label>
        <nav aria-label="Gerarchia luoghi" className="min-h-0 flex-1 space-y-0.5 overflow-y-auto overscroll-contain">{(()=>{
          const seen=new Set<number>(),search=query.trim().toLocaleLowerCase('it');

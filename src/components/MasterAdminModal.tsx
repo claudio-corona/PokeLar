@@ -15,7 +15,7 @@ import { TrainerModules } from './TrainerModules';
 import { MasterModules } from './MasterModules';
 import { MasterComEditor } from './MasterComEditor';
 import { ProgressionPanel, ProgressionRulesPanel } from './ProgressionPanel';
-import { silphDialogSurface, silphMasterAction } from './silphTheme';
+import { silphMasterAction } from './silphTheme';
 import { SilphDialogHeader } from './SilphTransferDialog';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRightLeft, BookOpen, Database, FolderArchive, Plus, Search, Swords, X } from 'lucide-react';
@@ -853,8 +853,8 @@ function MasterAdminSession({ isOpen, accountScope, onClose, onEncyclopediasUpda
     </main>
   </div>;
   const resource = resources.find((item) => item.label === page);
-  return <div className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-3" role="dialog" aria-modal="true" aria-label="Console Master">
-    <div className={`${silphDialogSurface} flex h-[96dvh] w-full max-w-[100rem] flex-col`}>
+  return <div className="fixed inset-0 z-50 flex flex-col bg-slate-950 text-slate-100" role="dialog" aria-modal="true" aria-label="Console Master">
+    <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-slate-900 text-slate-100">
       <SilphDialogHeader master icon={Database} title="Console Master" onClose={close} />
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <nav aria-label="Sezioni Console Master" className="flex min-w-0 shrink-0 gap-2 overflow-x-auto border-b border-slate-800 bg-slate-950 p-2 md:w-48 md:flex-col md:overflow-x-hidden md:overflow-y-auto md:border-b-0 md:border-r md:p-3">
@@ -876,8 +876,8 @@ function MasterAdminSession({ isOpen, accountScope, onClose, onEncyclopediasUpda
           </div>)}
         </nav>
         <div className="relative min-h-0 min-w-0 flex-1">
-          <main className="h-full overflow-auto bg-slate-900/60 p-3 sm:p-4">
-            <h3 className="mb-3 text-lg font-semibold text-slate-100">{page}</h3>
+          <main className={"h-full min-h-0 min-w-0 bg-slate-900/60 p-3 sm:p-4 "+(page==='Archivio Luoghi'?'flex flex-col overflow-hidden':'overflow-auto')}>
+            {page!=='Archivio Luoghi'&&<h3 className="mb-3 text-lg font-semibold text-slate-100">{page}</h3>}
             {error && <p role="alert" className="text-amber-200">{error}</p>}
             {page === 'Dashboard' && <MasterLiveDashboard activityControls={client&&membership?<ActivitiesWorkspace client={client} membership={membership} compact/>:undefined} privateRequest={client?.scoped} readOnly={readOnly} settings={settings} load={loadMasterRecord} onOpen={setQuick} onPage={openPage} onNotesDirty={setNotesDirty} onChanged={async()=>{await reload();await onCampaignChanged?.();}}/>}
             {page === 'Allenatori' && <TrainerEditor trainers={trainers} reload={reload} onAccountChanged={onAccountChanged} onQuick={setQuick} />}
@@ -888,7 +888,7 @@ function MasterAdminSession({ isOpen, accountScope, onClose, onEncyclopediasUpda
             {page === 'Moduli' && <MasterModules trainers={trainers} onChanged={onEncyclopediasUpdated} />}
             {page === 'ARCHIVE' && <ArchiveEditor trainers={trainers} />}
             {client&&page==='Regia Luoghi'&&<MasterLocationLive client={client} readOnly={readOnly} onDirty={setNotesDirty}/>}
-            {client&&page==='Archivio Luoghi'&&<MasterLocationArchive client={client} readOnly={readOnly} onDirty={setNotesDirty}/>}
+            {client&&page==='Archivio Luoghi'&&<MasterLocationArchive fill client={client} readOnly={readOnly} onDirty={setNotesDirty}/>}
             {client&&(page==='Entità'||page==='Regia Entità')&&<MasterEntities key={page} client={client} readOnly={readOnly} initialView={page==='Regia Entità'?'queue':'archive'} onDirty={setNotesDirty}/>}
             {client&&membership&&page==='Regia Attività'&&<ActivitiesWorkspace client={client} membership={membership}/>}
             {client&&membership&&page==='Crafting e cucina'&&<ActivityConfiguration client={client} membership={membership} kind="crafting"/>}
