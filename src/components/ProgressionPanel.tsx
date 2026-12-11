@@ -4,7 +4,7 @@ import type {BoundCampaignClient} from '../services/campaignSession';
 import { MegaSheetRequirements } from './MegaRequirements';
 import { getPokemonSpriteUrl } from '../utils/pokemonHelpers';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { TrendingUp, Zap, Award, BrainCircuit, Heart, Swords, Sparkles } from 'lucide-react';
+import { TrendingUp, Zap, Award, BrainCircuit, Heart, Swords, Sparkles, Dices, Clock, CheckCircle2, XCircle, Archive, ShieldCheck } from 'lucide-react';
 import { ApiError, apiRequest } from '../services/apiClient';
 import { fetchMasterBootstrapFromCloudDb } from '../services/cloudDbClient';
 import { pokemonSkillGroups, skillLabel, trainerSkillGroups } from '../data/pokeroleSkills';
@@ -71,9 +71,10 @@ type Progression = {
   megaTrainerId?: number;
   history?: Array<{ wp?:{spent:number;recovered:number};action: string; delta: number; balance: number; createdAt: string }>;
   trainingWill?:{pokemon:number;trainer:number};
+  trainingPreview?:{phase:string;pool:number;attribute:number;skill:number;rankBonus:number}|null;
   activityDay?:number|null;
   trainingRequest?:{activity:string};
-  training?: { tpAward?:number|null; willRecovery?:{pokemon?:{recovered:number};trainer?:{recovered:number}};gameDay?: number; pokemonTest?: [string, string]; trainerTest?: [string,string]; phase: string; activity: string; difficulty: number; earned?: number; rolls: Array<{ dice: number[]; successes: number; bonus?: number;willFate?:boolean }> };
+  training?: { masterDecision?:string; tpAward?:number|null; willRecovery?:{pokemon?:{recovered:number};trainer?:{recovered:number}};gameDay?: number; pokemonTest?: [string, string]; trainerTest?: [string,string]; phase: string; activity: string; difficulty: number; earned?: number; rolls: Array<{ dice: number[]; successes: number; bonus?: number;willFate?:boolean }> };
 };
 
 const labels: Record<string, string> = {
@@ -266,6 +267,7 @@ interface ProgressionProps {
   title: string;
   trainingRevision?:string;
   trainingOnly?:boolean;
+  onDismissTraining?:()=>void;
   client?:BoundCampaignClient;
   pokemonId?: number;
   trainerId?: number;
@@ -276,7 +278,7 @@ interface ProgressionProps {
   onChanged?: () => void | Promise<void>;
 }
 
-export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMoves = [], initialMegaForm, onClose, onChanged, trainingOnly=false, trainingRevision, client }: ProgressionProps) {
+export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMoves = [], initialMegaForm, onClose, onChanged, trainingOnly=false, trainingRevision, client, onDismissTraining }: ProgressionProps) {
   const requestApi=<T,>(path:string,options:Parameters<typeof apiRequest>[1]={})=>client?client.scoped<T>(path,options.method??'GET',options.body):apiRequest<T>(path,options);
   const primary = master ? silphMasterAction : silphAction;
   const secondary = master ? silphMasterAction : silphSecondary;
@@ -354,7 +356,7 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
       if (['prepare_evolution','evolve','cancel_evolution'].includes(action)) {
         setEvolution(''); setItem(0); setConfirmed(false);
       }
-      setStatus(evolutionHistory[action] ? `${evolutionHistory[action]} registrata.` : 'Modifica salvata.');
+      setStatus(action==='train_roll'?'':evolutionHistory[action] ? `${evolutionHistory[action]} registrata.` : 'Modifica salvata.');
     } catch (error) {
       if(!trainingReads.isActive())return;
       if (error instanceof ApiError && error.status===409 && ['prepare_evolution','evolve','cancel_evolution'].includes(action)) {
@@ -384,6 +386,35 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
   const activeTraining = data?.training?.phase === 'pokemon' || data?.training?.phase === 'trainer';
   const configuredTest=data?.training?.phase==='trainer'?data.training.trainerTest:data?.training?.pokemonTest;
   const testsReady=Boolean(data?.training?.pokemonTest&&data.training.trainerTest);
+  const training=data?.training;
+  const finishedTraining=training?.phase==='complete'||training?.phase==='failed';
+  const trainerPhase=training?.phase==='trainer';
+  const trainingPreview=data?.trainingPreview?.phase===training?.phase?data?.trainingPreview:null;
+  const trainingWP=data?.trainingWill?.[trainerPhase?'trainer':'pokemon'];
+  const playerTraining=training&&(activeTraining||finishedTraining)&&<section className="silph-container space-y-3">
+    <header className="flex flex-wrap items-center gap-2"><span className="flex size-11 shrink-0 items-center justify-center rounded-lg border border-amber-500/30 bg-amber-950/30"><Swords className="size-6 text-amber-300"/></span><div className="min-w-0 flex-1"><p className="font-mono text-[10px] uppercase text-amber-300">Allenamento Pokémon</p><h4 className="font-bold break-words">{training.activity}</h4></div><span className="flex items-center gap-1 font-mono text-xs text-slate-400"><Clock className="size-4"/>2 UT</span></header>
+    <div className="grid grid-cols-2 gap-2 text-xs font-mono">
+      <div className={'rounded-lg border p-2 '+(activeTraining&&!trainerPhase?'border-amber-400/50 bg-amber-950/20':'border-slate-800 bg-slate-900')}><span className="block text-slate-400">01 · Pokémon</span><strong className="block mt-1 text-slate-100">{trainerPhase||training.phase==='complete'?'Superata':training.phase==='failed'?'Conclusa':'Tentativo '+(training.rolls.length+1)+'/2'}</strong></div>
+      <div className={'rounded-lg border p-2 '+(activeTraining&&trainerPhase?'border-amber-400/50 bg-amber-950/20':'border-slate-800 bg-slate-900')}><span className="block text-slate-400">02 · Allenatore</span><strong className="block mt-1 text-slate-100">{training.phase==='complete'?'Conclusa':trainerPhase?'In corso':training.phase==='failed'?'Non raggiunta':'In attesa'}</strong></div>
+    </div>
+    {activeTraining&&(!testsReady?<p className="text-sm text-amber-200">In attesa delle prove configurate dal Master.</p>:<>
+      <div className="rounded-xl border border-cyan-500/30 bg-slate-900 p-3 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2"><h5 className="font-bold text-sm text-cyan-200">{trainerPhase?'Prova allenatore':'Prova Pokémon'}</h5><span className="font-mono text-xs text-slate-400">{trainerPhase?'Bonus difficoltà: +'+training.difficulty+' TP':'Difficoltà '+training.difficulty+' successi'}</span></div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono"><ProgressionStat label={labels[configuredTest?.[0]??'']??'Attributo'} value={trainingPreview?.attribute??'—'}/><ProgressionStat label={configuredTest?skillLabel(configuredTest[1]):'Skill'} value={trainingPreview?.skill??'—'}/><ProgressionStat label="Bonus rango" value={trainingPreview?('+'+trainingPreview.rankBonus):'—'}/><ProgressionStat label="WP disponibili" value={trainingWP??'—'} color="text-amber-200"/></div>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-cyan-500/40 bg-cyan-950/30 p-3"><span className="flex items-center gap-2 text-xs font-mono text-cyan-200 uppercase"><Dices className="size-5"/>Riserva dadi</span><strong className="font-mono text-2xl text-cyan-100">{trainingPreview?trainingPreview.pool+' D6':'—'}</strong></div>
+        {trainerPhase&&<p className="text-xs text-slate-400">I successi dell'allenatore contribuiscono ai TP. La difficoltà della sfida è un bonus al totale, non alla riserva dadi.</p>}
+        <label className="flex items-start gap-2 rounded-lg border border-amber-500/25 bg-amber-950/20 p-2.5 text-xs"><input type="checkbox" className="mt-1 accent-amber-400" checked={pushFate} disabled={busy||trainingPreview?.pool===0||(trainingWP??0)<1&&!pushFate} onChange={event=>setPushFate(event.target.checked)}/><ShieldCheck className="size-5 shrink-0 text-amber-300"/><span><strong className="block text-amber-200">Pushing Fate</strong><span className="text-slate-300">1 WP del soggetto della prova · +1 successo protetto, non un dado aggiuntivo.</span></span></label>
+        <button type="button" className={primary+' w-full'} disabled={busy||!testsReady||pushFate&&((trainingWP??0)<1||trainingPreview?.pool===0)} onClick={()=>void act('train_roll',{pushFate,phase:training.phase,attempt:training.rolls.length,attribute:configuredTest?.[0]??attribute,skill:configuredTest?.[1]??skill})}><Dices className="size-4"/>{busy?'Tiro in corso…':trainingPreview?'Tira '+trainingPreview.pool+' D6':'Tira la prova'}</button>
+      </div>
+    </>)}
+    {finishedTraining&&<div role="status" className={'rounded-xl border p-3 space-y-3 '+(training.phase==='complete'?'border-emerald-500/40 bg-emerald-950/20':'border-rose-500/40 bg-rose-950/20')}>
+      <div className="flex items-center gap-2">{training.phase==='complete'?<CheckCircle2 className="size-6 text-emerald-300"/>:<XCircle className="size-6 text-rose-300"/>}<strong className="text-sm">{training.phase==='complete'?'Allenamento completato':'Allenamento fallito'}</strong></div>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2"><ProgressionStat label="TP ottenuti" value={'+'+(training.earned??0)} color="text-emerald-300"/><ProgressionStat label="Saldo TP" value={data?.points??'—'}/><ProgressionStat label="WP Pokémon" value={'+'+(training.willRecovery?.pokemon?.recovered??0)} color="text-amber-200"/><ProgressionStat label="WP allenatore" value={'+'+(training.willRecovery?.trainer?.recovered??0)} color="text-amber-200"/></div>
+      {training.phase==='failed'&&<p className="text-xs text-slate-300">{training.masterDecision==='failed'?'Sessione chiusa dal Master.':'Prova Pokémon non superata.'} Nessun TP o recupero WP.</p>}
+      {onDismissTraining&&<button type="button" className={secondary} disabled={busy} onClick={onDismissTraining}><Archive className="size-4"/>Archivia esito</button>}
+    </div>}
+    {!!training.rolls.length&&<div className="space-y-2"><h5 className="font-mono text-xs uppercase text-cyan-200">Risultati delle prove</h5>{training.rolls.map((entry,index)=>{const trainer=entry.bonus!==undefined;return <article key={index} className="rounded-lg border border-slate-800 bg-slate-950 p-2.5 space-y-2"><div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-xs">{trainer?'Allenatore':'Pokémon · tentativo '+(index+1)}</strong><span className="font-mono text-xs text-cyan-200">{entry.successes} successi</span></div><div className="flex flex-wrap gap-1.5">{entry.dice.map((die,i)=><span key={i} className={'flex size-8 items-center justify-center rounded-lg border font-mono text-base font-bold '+(die>=4?'border-emerald-500/40 bg-emerald-950/40 text-emerald-300':'border-slate-700 bg-slate-900 text-slate-400')}>{die}</span>)}</div>{entry.willFate&&<p className="text-xs text-amber-200">Pushing Fate · −1 WP · +1 successo protetto incluso</p>}{trainer&&<p className="text-xs text-slate-400">Bonus difficoltà: +{entry.bonus} TP prima di eventuali modifiche.</p>}</article>;})}</div>}
+  </section>;
   const testConfiguration=<div className="grid gap-3 sm:grid-cols-2">
     {(['pokemon','trainer'] as const).map(subject=><fieldset key={subject} className="space-y-2 border border-slate-700 rounded p-2">
       <legend className="text-xs">{subject==='pokemon'?'Prova Pokémon':'Prova allenatore'}</legend>
@@ -395,7 +426,7 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
       </select></label>
     </fieldset>)}
   </div>;
-  const trainingControls=data&&pokemonId&&(master||activeTraining)&&<section className="silph-container space-y-3">
+  const trainingControls=master?data&&pokemonId&&<section className="silph-container space-y-3">
     {master&&<div className="space-y-2">
       <label className="block text-xs">TP assegnati (vuoto = regolamento)<input className={field} type="number" min={0} max={10000} placeholder="Automatici" disabled={busy} value={tpAward} onChange={e=>setTpAward(e.target.value)}/></label>
       <p className="text-xs">Default: difficoltà + successi dell’allenatore; dimezzati con scarsa obbedienza. Il valore personalizzato è il totale finale. Fallimento: 0 TP.</p>
@@ -434,14 +465,14 @@ export function ProgressionPanel({ title, pokemonId, trainerId, master, tutorMov
               {master&&['complete','failed'].includes(data.training?.phase??'')&&<button type="button" className={secondary} disabled={busy} onClick={()=>{if(window.confirm('Rimuovere la sessione conclusa dalla vista? Storico, TP, WP e UT rimangono invariati.'))void act('train_clear');}}>Elimina sessione conclusa</button>}
               {data.training?.phase==='complete' && <p>Sessione conclusa · {data.training.earned} TP</p>}
               {data.training?.phase==='failed' && <p>Sessione conclusa dopo due tentativi.</p>}
-  </section>;
-  if(trainingOnly&&!master&&!activeTraining)return status&&status!=='Modifica salvata.'?<p role="status">{status}</p>:null;
+  </section>:playerTraining;
+  if(trainingOnly&&!master&&data&&!activeTraining&&!finishedTraining)return status&&status!=='Modifica salvata.'?<p role="status">{status}</p>:null;
   if(trainingOnly)return <section className="silph-container space-y-3">
     <div className="flex flex-wrap justify-between gap-2"><h3 className="silph-titolo-container">{title}</h3><DeviceHeaderButton kind="refresh" type="button" className={secondary} disabled={busy} onClick={()=>void load().catch(error=>setStatus(String(error)))}>Aggiorna allenamento</DeviceHeaderButton></div>
     {status&&<p role="alert" className="text-sm text-amber-200">{status}</p>}
     {!data&&!status&&<p>Caricamento…</p>}
     {trainingControls}
-    {!!data?.history?.length&&<details><summary>Storico allenamento</summary>{data.history.filter(entry=>entry.action.startsWith('train_')).map((entry,index)=><p key={index} className="text-xs">{entry.createdAt} · {entry.action} · {entry.delta} TP · WP spesi {entry.wp?.spent??0}, recuperati {entry.wp?.recovered??0}</p>)}</details>}
+    {!!data?.history?.some(entry=>entry.action.startsWith('train_'))&&<details><summary>Storico allenamento</summary>{data.history.filter(entry=>entry.action.startsWith('train_')).map((entry,index)=><p key={index} className="text-xs">{entry.createdAt} · {entry.action} · {entry.delta} TP · WP spesi {entry.wp?.spent??0}, recuperati {entry.wp?.recovered??0}</p>)}</details>}
   </section>;
   const content = <div className={onClose ? 'min-h-0 space-y-3 overflow-y-auto p-3 sm:p-4' : 'space-y-3'}>
         {status && <p role="status" className="rounded-lg bg-slate-950 p-2 text-amber-200">{status}</p>}

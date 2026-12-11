@@ -511,7 +511,25 @@ function pokelar_progression_payload(PDO $pdo, array $trainer, ?array $pokemon, 
         }
         if ($megaForms && ($card = pokelar_admin_fetch_single_pokemon($pdo,(int)$pokemon['id'],[],$scope))) $megaNormal = pokelar_mega_preview_card($card);
     }
+    // Preview only: identical projected traits and rank to train_roll.
+    $trainingPreview=null;
+    $training=$state['training']??null;
+    $phase=$training['phase']??null;
+    if(in_array($phase,['pokemon','trainer'],true)&&empty($training['dismissed'])){
+        $rollingPokemon=$phase==='pokemon';
+        $test=$training[$rollingPokemon?'pokemonTest':'trainerTest']??null;
+        if(is_array($test)&&array_is_list($test)&&count($test)===2){
+            try{
+                $rollingTraits=$rollingPokemon?pokelar_pokemon_traits(pokelar_campaign_project($pdo,$pokemon,true),$species):pokelar_trainer_traits(pokelar_campaign_project($pdo,$trainer,false),pokelar_own_skills($pdo,(int)$trainer['id']));
+                $rollingRank=pokelar_rank_index($rollingPokemon?$pokemon['rank_label']:$trainer['rank_label']);
+                $pool=pokelar_training_pool($rollingTraits,$rollingRank,$test[0],$test[1],$rollingPokemon);
+                $stats=$rollingTraits['attributes']+$rollingTraits['social'];
+                $trainingPreview=['phase'=>$phase,'pool'=>$pool,'attribute'=>(int)$stats[$test[0]],'skill'=>(int)($rollingTraits['skills'][$test[1]]??0),'rankBonus'=>$rollingRank!==null&&$rollingRank>=6?2:0];
+            }catch(DomainException $e){/* Invalid legacy configuration: no authoritative preview. */}
+        }
+    }
     return $payload + [
+        'trainingPreview'=>$trainingPreview,
         'points'=>(int) $pokemon['training_points'], 'freeMoveRank'=>$state['freeMoveRank'], 'ownerRank'=>$ownerRank === null ? null : POKELAR_RANKS[$ownerRank]['name'],
         'canRankUp'=>$rank !== null && $ownerRank !== null && $rank < $ownerRank,
         'knownMoves'=>$known,'happiness'=>$happiness,'loyalty'=>$loyalty,

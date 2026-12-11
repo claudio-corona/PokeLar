@@ -6,11 +6,21 @@ import {ProgressionPanel} from './ProgressionPanel';
 import {masterField} from './MasterRecordFields';
 import type {PokemonMember} from '../types/pokelar';
 
+function readTrainingResults(key:string):string[]{
+  try{const value:unknown=JSON.parse(localStorage.getItem(key)??'[]');return Array.isArray(value)?value.filter((v):v is string=>typeof v==='string').slice(-200):[];}catch{return [];}
+}
 export function PokemonTrainingWorkspace({client,membership,onChanged,requests=[],sessions=[]}:{client:BoundCampaignClient;membership:Membership;onChanged:()=>void;sessions?:{pokemonId:number;phase:string;revision:string}[];requests?:{pokemonId:number;name:string;activity:string}[]}){
   const master=membership.role==='master';
   const [pokemon,setPokemon]=useState<PokemonMember[]>([]);
   const [requested,setRequested]=useState<number[]>([]),[description,setDescription]=useState(''),[sent,setSent]=useState(false),[busy,setBusy]=useState(false);
   const [selected,setSelected]=useState(0);
+  const archiveKey='pokelar.training.results:'+membership.campaignId+':'+membership.trainerId;
+  const [hiddenResults,setHiddenResults]=useState<{key:string;ids:string[]}>(()=>({key:archiveKey,ids:readTrainingResults(archiveKey)}));
+  const hidden=hiddenResults.key===archiveKey?hiddenResults.ids:readTrainingResults(archiveKey);
+  const [showHistory,setShowHistory]=useState(false);
+  const resultKey=(s:{pokemonId:number;revision:string})=>s.pokemonId+':'+s.revision;
+  const dismiss=(id:string)=>{const ids=[...new Set([...hidden,id])].slice(-200);setHiddenResults({key:archiveKey,ids});try{localStorage.setItem(archiveKey,JSON.stringify(ids));}catch{/* local state remains */}};
+  const archivedSessions=sessions.filter(s=>['complete','failed'].includes(s.phase)&&hidden.includes(resultKey(s))&&pokemon.some(p=>p.dbId===s.pokemonId));
   const [error,setError]=useState(''),[reload,setReload]=useState(0);
   useEffect(()=>{
     let active=true;
@@ -40,6 +50,7 @@ export function PokemonTrainingWorkspace({client,membership,onChanged,requests=[
       {pokemon.map(p=><option key={p.dbId} value={p.dbId}>{p.name}{p.species?' · '+p.species:''}{p.trainerName?' · '+p.trainerName:''}</option>)}
     </select></label>}
     {master&&subject&&<ProgressionPanel trainingRevision={sessions.find(s=>s.pokemonId===subject.dbId)?.revision} client={client} key={subject.dbId} pokemonId={subject.dbId} master={master} trainingOnly title={'Allenamento · '+subject.name} onChanged={onChanged}/>}
-    {!master&&pokemon.filter(p=>sessions.some(s=>s.pokemonId===p.dbId&&['pokemon','trainer'].includes(s.phase))).map(p=><ProgressionPanel key={p.dbId} client={client} pokemonId={p.dbId} master={false} trainingOnly trainingRevision={sessions.find(s=>s.pokemonId===p.dbId)?.revision} title={'Allenamento · '+p.name} onChanged={onChanged}/>)}
+    {!master&&archivedSessions.length>0&&<button type="button" className={'silph-tasto-menu '+(showHistory?'silph-tasto-menu-attivo':'')} aria-expanded={showHistory} onClick={()=>setShowHistory(v=>!v)}>{showHistory?'Nascondi esiti archiviati':'Esiti archiviati'} ({archivedSessions.length})</button>}
+    {!master&&pokemon.map(p=>{const session=sessions.find(s=>s.pokemonId===p.dbId&&['pokemon','trainer','complete','failed'].includes(s.phase));if(!session)return null;const finished=['complete','failed'].includes(session.phase),archived=finished&&hidden.includes(resultKey(session));if(archived&&!showHistory)return null;return <ProgressionPanel key={p.dbId} client={client} pokemonId={p.dbId} master={false} trainingOnly trainingRevision={session.revision} title={'Allenamento · '+p.name} onChanged={onChanged} onDismissTraining={finished&&!archived?()=>dismiss(resultKey(session)):undefined}/>;})}
   </section>;
 }
