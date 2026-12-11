@@ -114,6 +114,7 @@ export function BorsaTouchScreen({
   const items = connected ? initialItems ?? [] : [];
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState<SectionTab>('TUTTI');
+  const [showCraftInAll, setShowCraftInAll] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [refreshSuccess, setRefreshSuccess] = useState<string | null>(null);
   const [refreshError, setRefreshError] = useState<string | null>(null);
@@ -445,6 +446,7 @@ export function BorsaTouchScreen({
       // Tab filter
       if (activeTab === 'MODULI') return false;
       if (activeTab === 'CRAFT' && !isCraftMaterial(item)) return false;
+      if (activeTab === 'TUTTI' && !showCraftInAll && isCraftMaterial(item)) return false;
       if (activeTab === 'BORSA' && item.section !== 'BORSA') return false;
       if (activeTab === 'HEALING' && item.section !== 'HEALING') return false;
       if (activeTab === 'TASCA' && item.section !== 'TASCA') return false;
@@ -461,7 +463,7 @@ export function BorsaTouchScreen({
 
       return true;
     });
-  }, [enrichedItems, activeTab, searchQuery]);
+  }, [enrichedItems, activeTab, searchQuery, showCraftInAll]);
 
   // Counts by section (excluding items with x0 / 0 quantity)
   const countHeld = enrichedItems.filter((it) => it.section === 'BORSA' && !isZeroQty(it)).length;
@@ -470,14 +472,16 @@ export function BorsaTouchScreen({
   const countCraft = enrichedItems.filter(it => isCraftMaterial(it) && !isZeroQty(it) &&
     !(it.section === 'HEALING' && it.units && it.units.length === 0 && !it.medicine && !/pozione/i.test(it.name))).length;
   const [showModulesInAll, setShowModulesInAll] = useState(false);
-  const totalCount = countHeld + countHealing + countTasca + (showModulesInAll ? modules.length : 0);
+  const totalCount = enrichedItems.filter(it => !isZeroQty(it) &&
+    !(it.section === 'HEALING' && it.units && it.units.length === 0 && !it.medicine && !/pozione/i.test(it.name)) &&
+    (showCraftInAll || !isCraftMaterial(it))).length + (showModulesInAll ? modules.length : 0);
   const visibleModules = (activeTab === 'MODULI' || (activeTab === 'TUTTI' && showModulesInAll))
     ? modules.filter((entry) => `${entry.moduleId} ${entry.name}`.toLowerCase().includes(searchQuery.trim().toLowerCase())) : [];
 
   return (
     <div className="space-y-3">
       {/* Top Header Bar */}
-      <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
         <div className="flex items-center gap-2.5">
           <div className="w-7 h-7 rounded-lg bg-emerald-600/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shadow-sm shadow-emerald-950/50">
             <Backpack className="w-4 h-4" />
@@ -502,10 +506,14 @@ export function BorsaTouchScreen({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
           <label className="p-1 rounded bg-slate-900 text-emerald-400 hover:text-emerald-300 border border-slate-800 hover:border-emerald-500/40 text-[10px] flex items-center gap-1 font-mono transition-colors disabled:opacity-50 cursor-pointer">
             <input type="checkbox" checked={showModulesInAll} onChange={(event) => setShowModulesInAll(event.target.checked)} />
             Moduli in Tutti
+          </label>
+          <label className="p-1 rounded bg-slate-900 text-emerald-400 hover:text-emerald-300 border border-slate-800 hover:border-emerald-500/40 text-[10px] flex items-center gap-1 font-mono transition-colors disabled:opacity-50 cursor-pointer">
+            <input type="checkbox" checked={showCraftInAll} onChange={(event) => setShowCraftInAll(event.target.checked)} />
+            Craft in Tutti
           </label>
           <DeviceHeaderButton kind="refresh"
             onClick={handleManualRefresh}
