@@ -1,0 +1,12 @@
+{
+  "sourceCommit": "039ad3995c5deff18e993b212f4981b1e05e7f98",
+  "sourceDirectory": "docs/crafting-foraging",
+  "sha256": {
+    "CATALOGO_RIFERIMENTI.json": "4002db8a7f2e2091f669a0706e2d8a058341e956a17b5897b4425ff103ef5ce6",
+    "RICETTE.json": "f01f2e73eef5378809e90d908c4f1650b53cae2bb9311da25e7126863a1cb6cd",
+    "FORAGING_TABLES.json": "21d88c503168f503cc55889372a135de7192229cf9643005b6b2f57183ca2c94",
+    "POSTAZIONI.json": "010ca511b463824f26112e1102051be822b4816d8063896548c0cfa6b7b95711",
+    "VERIFICA_DATI.json": "582c458e8420215aad1f8f9351b818ce1d65979ce42a00c55a3fcf88f5ae83e9",
+    "verify_data.py": "9a9b8b797cbe7ceed4695dec787e7daf8d674128ecadf0384abe251284751b80"
+  }
+}

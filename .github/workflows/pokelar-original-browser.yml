@@ -1,0 +1,46 @@
+name: Original Pokelar browser acceptance (no deploy)
+on:
+  push:
+    branches: [simplify/universal-catalog]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - name: MC02 skill regression
+        run: php tests/mc02_skill_cleanup.php
+      - name: PHP syntax
+        run: find public/api -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Install private browser and database fixture
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mariadb-server mariadb-client php-cli php-mysql php-mbstring php-xml php-curl php-gd
+          sudo systemctl stop mariadb
+          python3 -m venv /tmp/pokelar-browser
+          /tmp/pokelar-browser/bin/pip install playwright
+          /tmp/pokelar-browser/bin/python -m playwright install --with-deps chromium
+      - name: Launch actual app in desktop and mobile Chromium
+        env:
+          SILPH_SCREENSHOTS: /tmp/silph-original-evidence
+        run: /tmp/pokelar-browser/bin/python tests/pokelar_campaign_browser.py
+      - name: Upload actual browser screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pokelar-original-browser-screenshots
+          path: /tmp/silph-original-evidence/*.png
+          if-no-files-found: warn
+          retention-days: 7

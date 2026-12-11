@@ -1,0 +1,5 @@
+private-assets/
+local-build/
+__pycache__/
+*.pyc
+.venv/

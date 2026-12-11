@@ -1,0 +1,68 @@
+[
+  {
+    "slug": "fire-pledge",
+    "status": "approved",
+    "note": "APPROVATO dal Master 03/12/2026: prevale p.466, globale e non trasferibile da Cambiocampo. Conservare immunità/resistenze e gestori danno applicabili; una sola fonte, nessun rinnovo al rilancio.",
+    "page": "466"
+  },
+  {
+    "slug": "leech-seed",
+    "status": "approved",
+    "note": "APPROVATO dal Master 03/12/2026: fino a fine scena o ritiro bersaglio; cura solo fonte in campo. Riutilizzare Melma, contatore cure normale e protezioni; nessun doppio tick con legacy. Vedi README.",
+    "page": "478"
+  },
+  {
+    "slug": "lucky-chant",
+    "status": "rinvio_v6",
+    "note": "Ritira un dado fallito a ogni prova, anche fisica/aggregata; richiede contratto comune reroll, blocco critici e regola Unica.",
+    "page": "495"
+  },
+  {
+    "slug": "spotlight",
+    "status": "approved",
+    "note": "APPROVATO dal Master 03/12/2026: prevale testo p.502 su icona Reazione 1. Il catalogo ha già Reazione 3. Riutilizzare deviazione e controlli bersagli esistenti.",
+    "page": "502"
+  },
+  {
+    "slug": "snatch",
+    "status": "rinvio_v6",
+    "note": "Trasferimento modificatori, cura, scudi, esche ed effetti di lato (p.531); dipende da V4 e V5.",
+    "page": "447"
+  },
+  {
+    "slug": "magic-coat",
+    "status": "rinvio_v6",
+    "note": "Riflessione supporto e lato, interazione con Magispecchio.",
+    "page": "513"
+  },
+  {
+    "slug": "glitzy-glow",
+    "status": "rinvio_v6",
+    "note": "Richiede metadati stadio evolutivo verificati.",
+    "page": "511"
+  },
+  {
+    "slug": "baddy-bad",
+    "status": "rinvio_v6",
+    "note": "Richiede metadati stadio evolutivo verificati.",
+    "page": "443"
+  },
+  {
+    "slug": "nature-s-power",
+    "status": "rinvio_v6",
+    "note": "Tabella ambiente p.530 e metadati ambientali.",
+    "page": "496"
+  },
+  {
+    "slug": "secret-power",
+    "status": "rinvio_v6",
+    "note": "Tabella ambiente p.530 e condizioni.",
+    "page": "500"
+  },
+  {
+    "slug": "ingrain",
+    "status": "rinvio_v6",
+    "note": "Effetto personale cura/Blocco a durata scena; non terreno.",
+    "page": "477"
+  }
+]

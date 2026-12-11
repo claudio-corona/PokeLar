@@ -1,0 +1,254 @@
+{
+  "normal": {
+    "resist": [],
+    "weak": [
+      "fighting"
+    ],
+    "immune": [
+      "ghost"
+    ]
+  },
+  "bug": {
+    "resist": [
+      "fighting",
+      "grass",
+      "ground"
+    ],
+    "weak": [
+      "fire",
+      "flying",
+      "rock"
+    ],
+    "immune": []
+  },
+  "dark": {
+    "resist": [
+      "dark",
+      "ghost"
+    ],
+    "weak": [
+      "bug",
+      "fairy",
+      "fighting"
+    ],
+    "immune": [
+      "psychic"
+    ]
+  },
+  "dragon": {
+    "resist": [
+      "electric",
+      "fire",
+      "grass",
+      "water"
+    ],
+    "weak": [
+      "dragon",
+      "fairy",
+      "ice"
+    ],
+    "immune": []
+  },
+  "electric": {
+    "resist": [
+      "electric",
+      "flying",
+      "steel"
+    ],
+    "weak": [
+      "ground"
+    ],
+    "immune": []
+  },
+  "fairy": {
+    "resist": [
+      "bug",
+      "dark",
+      "fighting"
+    ],
+    "weak": [
+      "poison",
+      "steel"
+    ],
+    "immune": [
+      "dragon"
+    ]
+  },
+  "fighting": {
+    "resist": [
+      "bug",
+      "dark",
+      "rock"
+    ],
+    "weak": [
+      "fairy",
+      "flying",
+      "psychic"
+    ],
+    "immune": []
+  },
+  "fire": {
+    "resist": [
+      "bug",
+      "fairy",
+      "fire",
+      "grass",
+      "ice",
+      "steel"
+    ],
+    "weak": [
+      "ground",
+      "rock",
+      "water"
+    ],
+    "immune": []
+  },
+  "flying": {
+    "resist": [
+      "bug",
+      "fighting",
+      "grass"
+    ],
+    "weak": [
+      "electric",
+      "ice",
+      "rock"
+    ],
+    "immune": [
+      "ground"
+    ]
+  },
+  "ghost": {
+    "resist": [
+      "bug",
+      "poison"
+    ],
+    "weak": [
+      "dark",
+      "ghost"
+    ],
+    "immune": [
+      "fighting",
+      "normal"
+    ]
+  },
+  "grass": {
+    "resist": [
+      "electric",
+      "grass",
+      "ground",
+      "water"
+    ],
+    "weak": [
+      "bug",
+      "fire",
+      "flying",
+      "ice",
+      "poison"
+    ],
+    "immune": []
+  },
+  "ground": {
+    "resist": [
+      "poison",
+      "rock"
+    ],
+    "weak": [
+      "grass",
+      "ice",
+      "water"
+    ],
+    "immune": [
+      "electric"
+    ]
+  },
+  "ice": {
+    "resist": [
+      "ice"
+    ],
+    "weak": [
+      "fighting",
+      "fire",
+      "rock",
+      "steel"
+    ],
+    "immune": []
+  },
+  "poison": {
+    "resist": [
+      "bug",
+      "fairy",
+      "fighting",
+      "grass",
+      "poison"
+    ],
+    "weak": [
+      "ground",
+      "psychic"
+    ],
+    "immune": []
+  },
+  "psychic": {
+    "resist": [
+      "fighting",
+      "psychic"
+    ],
+    "weak": [
+      "bug",
+      "dark",
+      "ghost"
+    ],
+    "immune": []
+  },
+  "rock": {
+    "resist": [
+      "fire",
+      "flying",
+      "normal",
+      "poison"
+    ],
+    "weak": [
+      "grass",
+      "ground",
+      "fighting",
+      "steel",
+      "water"
+    ],
+    "immune": []
+  },
+  "steel": {
+    "resist": [
+      "bug",
+      "dragon",
+      "flying",
+      "fairy",
+      "grass",
+      "ice",
+      "normal",
+      "psychic",
+      "rock",
+      "steel"
+    ],
+    "weak": [
+      "fighting",
+      "fire",
+      "ground"
+    ],
+    "immune": [
+      "poison"
+    ]
+  },
+  "water": {
+    "resist": [
+      "fire",
+      "ice",
+      "steel",
+      "water"
+    ],
+    "weak": [
+      "electric",
+      "grass"
+    ],
+    "immune": []
+  }
+}

@@ -1,0 +1,160 @@
+[
+  {
+    "id": 65,
+    "slug": "ps-su",
+    "nome": "PS-Su",
+    "effetto_dump": "Aumenta di 2 i PS base.",
+    "source": "Corebook p. 124; 30 giorni = 720 ore (conversione proposta)",
+    "profile": {
+      "target": "pokemon",
+      "effects": [
+        {
+          "type": "campaignTrait",
+          "stat": "baseHp",
+          "amount": 2,
+          "delayHours": 0,
+          "durationHours": 720,
+          "respectAttributeLimit": false
+        }
+      ]
+    }
+  },
+  {
+    "id": 66,
+    "slug": "proteina",
+    "nome": "Proteina",
+    "effetto_dump": "Aumenta di 1 la Forza.",
+    "source": "Corebook p. 124; 30 giorni = 720 ore (conversione proposta)",
+    "profile": {
+      "target": "pokemon",
+      "effects": [
+        {
+          "type": "campaignTrait",
+          "stat": "str",
+          "amount": 1,
+          "delayHours": 0,
+          "durationHours": 720,
+          "respectAttributeLimit": true
+        }
+      ]
+    }
+  },
+  {
+    "id": 67,
+    "slug": "ferro",
+    "nome": "Ferro",
+    "effetto_dump": "Aumenta di 1 la Difesa.",
+    "source": "Corebook p. 124; 30 giorni = 720 ore (conversione proposta)",
+    "profile": {
+      "target": "pokemon",
+      "effects": [
+        {
+          "type": "campaignTrait",
+          "stat": "defense",
+          "amount": 1,
+          "delayHours": 0,
+          "durationHours": 720,
+          "respectAttributeLimit": true
+        }
+      ]
+    }
+  },
+  {
+    "id": 68,
+    "slug": "calcio",
+    "nome": "Calcio",
+    "effetto_dump": "Aumenta di 1 lo Speciale.",
+    "source": "Corebook p. 124; 30 giorni = 720 ore (conversione proposta)",
+    "profile": {
+      "target": "pokemon",
+      "effects": [
+        {
+          "type": "campaignTrait",
+          "stat": "spe",
+          "amount": 1,
+          "delayHours": 0,
+          "durationHours": 720,
+          "respectAttributeLimit": true
+        }
+      ]
+    }
+  },
+  {
+    "id": 69,
+    "slug": "zinco",
+    "nome": "Zinco",
+    "effetto_dump": "Aumenta di 1 la Difesa speciale.",
+    "source": "Corebook p. 124; 30 giorni = 720 ore (conversione proposta)",
+    "profile": {
+      "target": "pokemon",
+      "effects": [
+        {
+          "type": "campaignTrait",
+          "stat": "specialDefense",
+          "amount": 1,
+          "delayHours": 0,
+          "durationHours": 720,
+          "respectAttributeLimit": true
+        }
+      ]
+    }
+  },
+  {
+    "id": 70,
+    "slug": "carburante",
+    "nome": "Carburante",
+    "effetto_dump": "Aumenta di 1 la Destrezza.",
+    "source": "Corebook p. 124; 30 giorni = 720 ore (conversione proposta)",
+    "profile": {
+      "target": "pokemon",
+      "effects": [
+        {
+          "type": "campaignTrait",
+          "stat": "dex",
+          "amount": 1,
+          "delayHours": 0,
+          "durationHours": 720,
+          "respectAttributeLimit": true
+        }
+      ]
+    }
+  },
+  {
+    "id": 71,
+    "slug": "pp-su",
+    "nome": "PP-Su",
+    "effetto_dump": "Aumenta di 2 punti la Volontà.",
+    "source": "Corebook p. 124; 30 giorni = 720 ore (conversione proposta)",
+    "profile": {
+      "target": "pokemon",
+      "effects": [
+        {
+          "type": "campaignTrait",
+          "stat": "willMax",
+          "amount": 2,
+          "delayHours": 0,
+          "durationHours": 720,
+          "respectAttributeLimit": false
+        }
+      ]
+    }
+  },
+  {
+    "id": 72,
+    "slug": "caramella-rara",
+    "nome": "Caramella Rara",
+    "effetto_dump": "Aumenta di 1 un attributo o un tratto a scelta.",
+    "source": "Corebook p. 124",
+    "profile": {
+      "target": "pokemon",
+      "rule": "rareCandy",
+      "choose": "one_attribute_or_trait",
+      "amount": 1,
+      "duration": "permanent",
+      "replacePrevious": true,
+      "allowBeyondLimit": true,
+      "stackWithVitamins": true,
+      "progressionCost": 0
+    }
+  }
+]

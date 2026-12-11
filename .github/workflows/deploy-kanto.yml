@@ -1,0 +1,85 @@
+name: Build and Publish Kanto
+
+on:
+  push:
+    branches:
+      - Kanto
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cloudways-kanto-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-publish:
+    if: github.ref == 'refs/heads/Kanto'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install dependencies (strict lockfile)
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run lint
+
+      - name: Check PHP syntax
+        if: ${{ hashFiles('public/api/*.php') != '' }}
+        run: |
+          for f in public/api/*.php; do
+            php -l "$f"
+          done
+
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Publish dist/ inside deploy branch (Cloudways webroot public_html/dist)
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+          SOURCE_REF: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          BUILD_TMP="$(mktemp -d)"
+          cp -a dist/. "$BUILD_TMP/"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if git ls-remote --exit-code --heads origin deploy-kanto >/dev/null 2>&1; then
+            git fetch origin deploy-kanto --depth=1
+            git checkout -B deploy-kanto origin/deploy-kanto
+          else
+            git checkout --orphan deploy-kanto
+          fi
+
+          git rm -rf --ignore-unmatch . >/dev/null 2>&1 || true
+          find . -mindepth 1 -maxdepth 1 ! -name '.git' -exec rm -rf {} +
+
+          mkdir -p dist
+          cp -a "$BUILD_TMP"/. dist/
+          rm -rf "$BUILD_TMP"
+
+          test -f dist/index.html
+          test -f dist/.htaccess
+          test -f dist/api/index.php
+
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Nessuna modifica rilevata rispetto al branch deploy corrente."
+            exit 0
+          fi
+
+          git commit -m "chore(deploy): build dist/ from ${SOURCE_REF} (${SOURCE_SHA::7})"
+          git push origin deploy-kanto

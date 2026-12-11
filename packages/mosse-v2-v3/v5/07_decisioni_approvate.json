@@ -1,0 +1,23 @@
+[
+  {
+    "slug": "bestow",
+    "id": 195,
+    "pagina": 488,
+    "decisione": "Destinatario senza strumento; correzione del testo stampato.",
+    "stato": "approvato_master"
+  },
+  {
+    "slug": "belch",
+    "id": 689,
+    "pagina": 507,
+    "decisione": "Stesso round, prima della mossa; un utilizzo per alimento.",
+    "stato": "approvato_master"
+  },
+  {
+    "slug": "pursuit",
+    "id": 453,
+    "pagina": 446,
+    "decisione": "Fino a fine scena, non cumulabile, 2 danni senza tipo per evento valido successivo.",
+    "stato": "approvato_master"
+  }
+]

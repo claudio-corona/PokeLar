@@ -1,0 +1,20 @@
+{
+  "normal":   {"name":"Normale","weak":["fighting"],"resist":[],"immune":["ghost"]},
+  "fire":     {"name":"Fuoco","weak":["water","ground","rock"],"resist":["fire","grass","ice","bug","steel","fairy"],"immune":[]},
+  "water":    {"name":"Acqua","weak":["electric","grass"],"resist":["fire","water","ice","steel"],"immune":[]},
+  "electric": {"name":"Elettro","weak":["ground"],"resist":["electric","flying","steel"],"immune":[]},
+  "grass":    {"name":"Erba","weak":["fire","ice","poison","flying","bug"],"resist":["water","electric","grass","ground"],"immune":[]},
+  "ice":      {"name":"Ghiaccio","weak":["fire","fighting","rock","steel"],"resist":["ice"],"immune":[]},
+  "fighting": {"name":"Lotta","weak":["flying","psychic","fairy"],"resist":["bug","rock","dark"],"immune":[]},
+  "poison":   {"name":"Veleno","weak":["ground","psychic"],"resist":["grass","fighting","poison","bug","fairy"],"immune":[]},
+  "ground":   {"name":"Terra","weak":["water","grass","ice"],"resist":["poison","rock"],"immune":["electric"]},
+  "flying":   {"name":"Volante","weak":["electric","ice","rock"],"resist":["grass","fighting","bug"],"immune":["ground"]},
+  "psychic":  {"name":"Psico","weak":["bug","ghost","dark"],"resist":["fighting","psychic"],"immune":[]},
+  "bug":      {"name":"Coleottero","weak":["fire","flying","rock"],"resist":["grass","fighting","ground"],"immune":[]},
+  "rock":     {"name":"Roccia","weak":["water","grass","fighting","ground","steel"],"resist":["normal","fire","poison","flying"],"immune":[]},
+  "ghost":    {"name":"Spettro","weak":["ghost","dark"],"resist":["poison","bug"],"immune":["normal","fighting"]},
+  "dragon":   {"name":"Drago","weak":["ice","dragon","fairy"],"resist":["fire","water","electric","grass"],"immune":[]},
+  "dark":     {"name":"Buio","weak":["fighting","bug","fairy"],"resist":["ghost","dark"],"immune":["psychic"]},
+  "steel":    {"name":"Acciaio","weak":["fire","fighting","ground"],"resist":["normal","grass","ice","bug","rock","dragon","steel","fairy","flying","psychic"],"immune":["poison"]},
+  "fairy":    {"name":"Folletto","weak":["poison","steel"],"resist":["fighting","bug","dark"],"immune":["dragon"]}
+}

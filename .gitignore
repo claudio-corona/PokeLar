@@ -1,5 +1,24 @@
-private-assets/
-local-build/
-__pycache__/
-*.pyc
-.venv/
+node_modules/
+build/
+dist/
+coverage/
+docs/pokerole/
+*.pdf
+*.PDF
+*.sql.gz
+*.sql.bak
+*dump*.sql
+.DS_Store
+*.log
+.env*
+!.env.example
+public/api/config.local.php
+pokelar-config.php
+*.local.php
+pokelar_migrazione_*.sql
+
+# Database privato
+Full-DB.sql
+
+# Manuale di riferimento locale
+docs/POKEROLE COREBOOK 3.0.pdf

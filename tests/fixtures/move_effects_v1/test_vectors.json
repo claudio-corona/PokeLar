@@ -1,0 +1,464 @@
+[
+  {
+    "slug": "swords-dance",
+    "id": 27,
+    "profile": {
+      "version": 1,
+      "groups": [
+        {
+          "id": "g1",
+          "recipient": "user",
+          "chanceDice": 0,
+          "rollScope": "per_action",
+          "effects": [
+            {
+              "kind": "stat",
+              "stat": "str",
+              "amount": 2
+            }
+          ]
+        }
+      ]
+    },
+    "validation": "Validata",
+    "expected": "+2 Forza all’utilizzatore; senza tiro opportunità"
+  },
+  {
+    "slug": "dragon-dance",
+    "id": 47,
+    "profile": {
+      "version": 1,
+      "groups": [
+        {
+          "id": "g1",
+          "recipient": "user",
+          "chanceDice": 0,
+          "rollScope": "per_action",
+          "effects": [
+            {
+              "kind": "stat",
+              "stat": "str",
+              "amount": 1
+            },
+            {
+              "kind": "stat",
+              "stat": "dex",
+              "amount": 1
+            }
+          ]
+        }
+      ]
+    },
+    "validation": "Validata",
+    "expected": "+1 Forza e +1 Destrezza, stesso gruppo, una volta"
+  },
+  {
+    "slug": "silver-wind",
+    "id": 870,
+    "profile": {
+      "version": 1,
+      "groups": [
+        {
+          "id": "g1",
+          "recipient": "user",
+          "chanceDice": 1,
+          "rollScope": "per_action",
+          "effects": [
+            {
+              "kind": "stat",
+              "stat": "str",
+              "amount": 1
+            },
+            {
+              "kind": "stat",
+              "stat": "dex",
+              "amount": 1
+            },
+            {
+              "kind": "stat",
+              "stat": "spe",
+              "amount": 1
+            },
+            {
+              "kind": "stat",
+              "stat": "defense",
+              "amount": 1
+            },
+            {
+              "kind": "stat",
+              "stat": "specialDefense",
+              "amount": 1
+            }
+          ]
+        }
+      ]
+    },
+    "validation": "Validata",
+    "expected": "[6]: cinque aumenti; [5]: nessuno; un solo tiro"
+  },
+  {
+    "slug": "fire-fang",
+    "id": 682,
+    "profile": {
+      "version": 1,
+      "groups": [
+        {
+          "id": "g1",
+          "recipient": "resolved_target",
+          "chanceDice": 2,
+          "rollScope": "per_recipient",
+          "effects": [
+            {
+              "kind": "condition",
+              "condition": "flinch"
+            }
+          ]
+        },
+        {
+          "id": "g2",
+          "recipient": "resolved_target",
+          "chanceDice": 2,
+          "rollScope": "per_recipient",
+          "effects": [
+            {
+              "kind": "condition",
+              "condition": "burn"
+            }
+          ]
+        }
+      ]
+    },
+    "validation": "Validata",
+    "expected": "Due tiri: primo [6,1] tentennamento, secondo [1,1] niente scottatura; poi invertire"
+  },
+  {
+    "slug": "tri-attack",
+    "id": 822,
+    "profile": {
+      "version": 1,
+      "groups": [
+        {
+          "id": "g1",
+          "recipient": "resolved_target",
+          "chanceDice": 2,
+          "rollScope": "per_recipient",
+          "effects": [
+            {
+              "kind": "condition",
+              "condition": "burn"
+            }
+          ]
+        },
+        {
+          "id": "g2",
+          "recipient": "resolved_target",
+          "chanceDice": 2,
+          "rollScope": "per_recipient",
+          "effects": [
+            {
+              "kind": "condition",
+              "condition": "freeze"
+            }
+          ]
+        },
+        {
+          "id": "g3",
+          "recipient": "resolved_target",
+          "chanceDice": 2,
+          "rollScope": "per_recipient",
+          "effects": [
+            {
+              "kind": "condition",
+              "condition": "paralysis"
+            }
+          ]
+        }
+      ]
+    },
+    "validation": "Validata",
+    "expected": "Tre tiri indipendenti: soltanto secondo riuscito => solo congelamento; rispettare immunità/meteo"
+  },
+  {
+    "slug": "coil",
+    "id": 112,
+    "profile": {
+      "version": 1,
+      "groups": [
+        {
+          "id": "g1",
+          "recipient": "user",
+          "chanceDice": 0,
+          "rollScope": "per_action",
+          "effects": [
+            {
+              "kind": "stat",
+              "stat": "str",
+              "amount": 1
+            },
+            {
+              "kind": "stat",
+              "stat": "defense",
+              "amount": 1
+            },
+            {
+              "kind": "accuracy_dice",
+              "amount": 1
+            }
+          ]
+        }
+      ]
+    },
+    "validation": "Validata",
+    "expected": "+1 Forza, +1 Difesa, +1 dado precisione; nessun successo automatico"
+  },
+  {
+    "slug": "kinesis",
+    "id": 197,
+    "profile": {
+      "version": 1,
+      "groups": [
+        {
+          "id": "g1",
+          "recipient": "resolved_target",
+          "chanceDice": 0,
+          "rollScope": "per_recipient",
+          "effects": [
+            {
+              "kind": "accuracy_successes",
+              "amount": -1
+            }
+          ]
+        }
+      ]
+    },
+    "validation": "Validata",
+    "expected": "-1 successo di precisione, pool invariato"
+  },
+  {
+    "slug": "howl",
+    "id": 422,
+    "profile": {
+      "version": 1,
+      "groups": [
+        {
+          "id": "g1",
+          "recipient": "resolved_target",
+          "chanceDice": 0,
+          "rollScope": "per_recipient",
+          "effects": [
+            {
+              "kind": "stat",
+              "stat": "str",
+              "amount": 1
+            }
+          ]
+        }
+      ]
+    },
+    "validation": "Validata",
+    "expected": "+1 Forza a utilizzatore e alleati effettivi, non ai nemici"
+  },
+  {
+    "slug": "clanging-scales",
+    "id": 198,
+    "profile": {
+      "version": 1,
+      "groups": [
+        {
+          "id": "g1",
+          "recipient": "user",
+          "chanceDice": 0,
+          "rollScope": "per_action",
+          "effects": [
+            {
+              "kind": "stat",
+              "stat": "defense",
+              "amount": -1
+            }
+          ]
+        }
+      ]
+    },
+    "validation": "Validata",
+    "expected": "-1 Difesa all’utilizzatore una sola volta, anche con due vittime"
+  },
+  {
+    "slug": "flamethrower",
+    "id": 1,
+    "profile": {
+      "version": 1,
+      "groups": [
+        {
+          "id": "g1",
+          "recipient": "resolved_target",
+          "chanceDice": 1,
+          "rollScope": "per_recipient",
+          "effects": [
+            {
+              "kind": "condition",
+              "condition": "majorBurn"
+            }
+          ]
+        }
+      ]
+    },
+    "validation": "Validata",
+    "expected": "[6] Scottatura II, [1] nessuna; immunità fuoco, meteo e abilità nativi"
+  },
+  {
+    "slug": "glaciate",
+    "id": 394,
+    "profile": {
+      "version": 1,
+      "groups": [
+        {
+          "id": "g1",
+          "recipient": "resolved_target",
+          "chanceDice": 0,
+          "rollScope": "per_recipient",
+          "effects": [
+            {
+              "kind": "stat",
+              "stat": "dex",
+              "amount": -1
+            }
+          ]
+        },
+        {
+          "id": "g2",
+          "recipient": "resolved_target",
+          "chanceDice": 3,
+          "rollScope": "per_recipient",
+          "effects": [
+            {
+              "kind": "condition",
+              "condition": "freeze"
+            }
+          ]
+        }
+      ]
+    },
+    "validation": "Validata",
+    "expected": "Destrezza -1 a ogni bersaglio risolto, anche se il tiro congelamento fallisce. Due bersagli: tre dadi per A [6,1,1], tre per B [1,1,1] => A congelato, B no, entrambi Destrezza -1 (senza altre abilità/meteo)."
+  },
+  {
+    "slug": "fallback",
+    "expected": "Una mossa non migrata, per esempio Shadow Ball, usa solo il catalogo legacy; profilo non valido o colonna assente non deve causare crash o doppio effetto."
+  },
+  {
+    "slug": "legacy-duplicate",
+    "expected": "Una mossa migrata presente anche nel catalogo precedente applica ogni effetto una sola volta; confrontare journal e tiri."
+  },
+  {
+    "slug": "skip-additional",
+    "expected": "Su mossa fallita, Clash, shield o skipAdditionalEffects secondo guardie esistenti, nessun effetto nuovo; nessun effetto si applica al di fuori della risoluzione corretta."
+  },
+  {
+    "slug": "cosmic-power",
+    "id": 238,
+    "profile": {
+      "version": 1,
+      "groups": [
+        {
+          "id": "g1",
+          "recipient": "user",
+          "chanceDice": 0,
+          "rollScope": "per_action",
+          "effects": [
+            {
+              "kind": "stat",
+              "stat": "defense",
+              "amount": 1
+            },
+            {
+              "kind": "stat",
+              "stat": "specialDefense",
+              "amount": 1
+            }
+          ]
+        }
+      ]
+    },
+    "validation": "Validata",
+    "expected": "Il seed imposta moves.target=Chi la usa. Soltanto utilizzatore selezionabile; +1 Difesa e +1 Difesa speciale una volta, nessun tiro opportunità."
+  },
+  {
+    "slug": "meditate",
+    "id": 515,
+    "profile": {
+      "version": 1,
+      "groups": [
+        {
+          "id": "g1",
+          "recipient": "user",
+          "chanceDice": 0,
+          "rollScope": "per_action",
+          "effects": [
+            {
+              "kind": "stat",
+              "stat": "spe",
+              "amount": 1
+            },
+            {
+              "kind": "stat",
+              "stat": "specialDefense",
+              "amount": 1
+            }
+          ]
+        }
+      ]
+    },
+    "validation": "Validata",
+    "expected": "+1 Speciale e +1 Difesa speciale all’utilizzatore. Nessun aumento Forza, nessun tiro opportunità."
+  },
+  {
+    "slug": "blazing-torque",
+    "id": 841,
+    "profile": {
+      "version": 1,
+      "groups": [
+        {
+          "id": "g1",
+          "recipient": "resolved_target",
+          "chanceDice": 3,
+          "rollScope": "per_recipient",
+          "effects": [
+            {
+              "kind": "condition",
+              "condition": "majorBurn"
+            }
+          ]
+        }
+      ]
+    },
+    "validation": "Validata",
+    "expected": "Tre dadi opportunità base: [1,1,6] => Scottatura II; [1,1,1] => nessuna. Rispettare immunità/meteo/abilità."
+  },
+  {
+    "slug": "rock-slide",
+    "id": 62,
+    "profile": {
+      "version": 1,
+      "groups": [
+        {
+          "id": "g1",
+          "recipient": "resolved_target",
+          "chanceDice": 3,
+          "rollScope": "per_recipient",
+          "effects": [
+            {
+              "kind": "condition",
+              "condition": "flinch"
+            }
+          ]
+        }
+      ]
+    },
+    "validation": "Validata",
+    "expected": "Due bersagli risolti A e B, senza immunità né modificatori: tre dadi per A [6,1,1], tre dadi per B [1,1,1] => solo A tentenna; nessun tiro globale."
+  },
+  {
+    "slug": "seed-approved",
+    "expected": "Con 211 identità corrispondenti e effects_json NULL: anteprima non cambia dati; applicazione aggiorna 211 righe e il solo target di Cosmoforza; seconda applicazione aggiorna 0. Se precedente seed ha già scritto i 194 profili identici, aggiorna 17. Un profilo esistente diverso non viene sovrascritto; un target o hash inatteso blocca tutti gli aggiornamenti."
+  }
+]
