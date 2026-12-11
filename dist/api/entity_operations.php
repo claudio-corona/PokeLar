@@ -31,7 +31,7 @@ function pokelar_entity_interaction_config(mixed $raw):array{
     if(!is_array($raw)||!array_is_list($raw)||count($raw)>5)throw new DomainException('Interazioni non valide.',400);
     $out=[];$seen=[];
     foreach($raw as $a){
-        if(!is_array($a)||array_diff(array_keys($a),['type','label','mode','limit','level','pool','difficulty','itemId','quantity','subject','puzzles']))throw new DomainException('Interazione non valida.',400);
+        if(!is_array($a)||array_diff(array_keys($a),['type','label','mode','limit','level','pool','difficulty','itemId','quantity','subject','puzzles','skill']))throw new DomainException('Interazione non valida.',400);
         $type=$a['type']??null;$mode=$a['mode']??null;$label=$a['label']??null;$limit=$a['limit']??null;$level=$a['level']??1;
         $pool=$a['pool']??null;$difficulty=$a['difficulty']??null;$item=$a['itemId']??null;$qty=$a['quantity']??($item===null?0:1);$subject=$a['subject']??'trainer';
         if(!in_array($type,['ACCESS','REPAIR','SCAN','TRACE','NERO'],true)||isset($seen[$type])||!in_array($mode,['simple','test','minigame'],true)||
@@ -44,7 +44,9 @@ function pokelar_entity_interaction_config(mixed $raw):array{
             throw new DomainException('Parametri interazione non validi.',400);
         $puzzles=$mode==='minigame'&&isset($a['puzzles'])?pokelar_puzzle_config($a['puzzles']):[];
         if($mode!=='minigame'&&!empty($a['puzzles']))throw new DomainException('Minigiochi non previsti.',400);
-        $seen[$type]=true;$out[]=['type'=>$type,'label'=>trim($label),'mode'=>$mode,'limit'=>$limit,'level'=>$level,'pool'=>$pool,'difficulty'=>$difficulty,'itemId'=>$item,'quantity'=>$qty,'subject'=>$subject,...($puzzles?['puzzles'=>$puzzles]:[])];
+        $skill=$type==='ACCESS'?null:($a['skill']??($type==='REPAIR'?'crafts':'alert'));
+        if($skill!==null&&!in_array($skill,pokelar_progression_skill_keys(false),true))throw new DomainException('Skill allenatore non valida.',400);
+        $seen[$type]=true;$out[]=['type'=>$type,'label'=>trim($label),'mode'=>$mode,'limit'=>$limit,'level'=>$level,'pool'=>$pool,'difficulty'=>$difficulty,'itemId'=>$item,'quantity'=>$qty,'subject'=>$subject,...($skill!==null?['skill'=>$skill]:[]),...($puzzles?['puzzles'=>$puzzles]:[])];
     }return $out;
 }
 function pokelar_entity_interaction_category(string $category,string $type):bool{
@@ -67,7 +69,7 @@ function pokelar_entity_visible_actions(PDO $pdo,array $ctx,array $e):array{
         if(($a['mode']==='minigame'&&empty($a['puzzles']))||!pokelar_entity_interaction_level($pdo,$ctx,$a))continue;
         try{$a=pokelar_machine_interaction($pdo,$scope,$e,$a);}catch(DomainException){continue;}
         $public=array_intersect_key($a,array_flip(['type','label','mode','subject','quantity']));
-        if($a['mode']==='test')$public['pool']=$a['pool'];
+        if($a['mode']==='test'){$public['pool']=pokelar_entity_trainer_pool($pdo,$a,$tid);if($a['type']!=='ACCESS')$public['skill']=$a['skill'];}
         if($e['category']==='terminal')$public['subject']='trainer';
         if($a['itemId']!==null){
             $public['components']=[];
@@ -207,6 +209,7 @@ function pokelar_entity_operation(PDO $pdo,array $ctx,array $b=[],bool $write=fa
         }elseif($stock!==null)throw new DomainException('Componente non richiesto.',400);
         $result=$terminalResult??($a['mode']==='minigame'?null:pokelar_machine_prepare_operation($pdo,$scope,$e,$a,$b));
         if($a['mode']==='minigame'&&($result===null||($result['credentialAccepted']??false))){$a['puzzleRun']=pokelar_puzzle_begin($a);$result=null;}
+        if($a['mode']==='test')$a['pool']=pokelar_entity_trainer_pool($pdo,$a,$tid);
         if(isset($b['roll'])&&$a['mode']!=='test')throw new DomainException('Prova non prevista.',400);
         if($a['mode']==='test'){
             // Master configured the pool and difficulty. Use existing test rules
@@ -294,4 +297,10 @@ function pokelar_entity_operation(PDO $pdo,array $ctx,array $b=[],bool $write=fa
     $pdo->prepare('UPDATE location_runtime SET revision=revision+1 WHERE campaign_id=?')->execute([$scope]);
     pokelar_cam_admin_audit($pdo,(string)$ctx['userId'],$scope,'entity.resolve','entity_operation',(string)$id,['status'=>$status,'decision'=>$b['decision'],'outcome'=>$outcome,'targets'=>array_column($effects,'entityId'),'consume'=>$consume,'install'=>$install]);
     $r['status']=$status;return ['ok'=>true,'operation'=>pokelar_entity_op_public($r)];
+}
+
+function pokelar_entity_trainer_pool(PDO $pdo,array $a,int $trainer):int{
+ if($a['type']==='ACCESS')return $a['pool'];
+ $skills=pokelar_own_skills($pdo,$trainer);
+ return max(1,(int)($skills[$a['skill']??($a['type']==='REPAIR'?'crafts':'alert')]??0));
 }
