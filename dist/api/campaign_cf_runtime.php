@@ -4,10 +4,19 @@ declare(strict_types=1);
 // client-controlled price, pool, result or authority. Real location/station
 // policy and catalogue binding supplied by trusted server domain callbacks.
 require_once __DIR__.'/campaign_cf_rules.php';
+require_once __DIR__.'/campaign_cf_recipes.php';
 require_once __DIR__.'/campaign_activity_collaboration.php';
 function pokelar_cf_model(PDO $pdo,string $scope,string $slug,array $references,array $bindings,bool $readOnly=false):array{
     $ref=$references[$slug]??null;
     if(!$ref)throw new DomainException('Riferimento materiale non disponibile.',409);
+    if(!empty($ref['recipe_model'])){
+        $id=(string)$ref['item_id'];
+        if(!pokelar_cam_item_access($pdo,['campaignId'=>$scope],$id))throw new DomainException('Strumento non disponibile.',409);
+        $q=$pdo->prepare('SELECT * FROM items WHERE id=? AND slug=?'.($readOnly?'':' FOR UPDATE'));
+        $q->execute([$id,$slug]);$m=$q->fetch(PDO::FETCH_ASSOC);
+        if(!$m||$m['name']!==$ref['name']||$m['category']!==$ref['category'])throw new DomainException('Strumento della ricetta modificato. Verifica il ricettario.',409);
+        return $m;
+    }
     $checked=pokelar_cf_catalog_ref($pdo,$scope,$ref,$readOnly);
     if($checked['status']==='matched')$id=$checked['itemId'];
     elseif($checked['status']==='proposed_match_review'&&isset($bindings[$slug]))$id=(string)$bindings[$slug];
@@ -97,7 +106,7 @@ function pokelar_cf_forage(PDO $pdo,array $ctx,string $key,array $command,callab
 }
 
 function pokelar_cf_craft_prepare(PDO $db,array $context,array $cmd,callable $authorize):array{
-    $data=pokelar_cf_seed_catalog();$r=pokelar_cf_recipe($data,$cmd['recipeId']??'');
+    $data=pokelar_cf_recipe_data($db,$context['campaignId'],true);$r=pokelar_cf_recipe($data,$cmd['recipeId']??'');
     $groups=$cmd['groups']??[];if(!is_array($groups))throw new DomainException('Ingredienti non validi.',400);
     $inputs=pokelar_cf_ingredients($r,$groups);
     $auth=$authorize($db,$context,$cmd,$r);
@@ -110,7 +119,10 @@ function pokelar_cf_craft_prepare(PDO $db,array $context,array $cmd,callable $au
         throw new DomainException('Compatibilità dei componenti non confermata.',409);
     pokelar_cf_require_station($r,$auth['station']??null);
     $possible=[];foreach($r['outcomes'] as $tier)foreach($tier['outputs'] as $o)$possible[$o['slug']]=true;
-    $inventory=pokelar_cf_inventory_prepare($db,$context,$inputs,$possible,array_column($data['CATALOGO_RIFERIMENTI.json']['items'],null,'slug'),$auth['bindings']??[],$auth['excludedInventory']??[]);
+    $refs=array_column($data['CATALOGO_RIFERIMENTI.json']['items'],null,'slug');
+    // Bind this execution to the exact models saved with this recipe.
+    foreach($r['_recipeRefs']??[] as $ref)$refs[$ref['slug']]=$ref;
+    $inventory=pokelar_cf_inventory_prepare($db,$context,$inputs,$possible,$refs,$auth['bindings']??[],$auth['excludedInventory']??[]);
     return ['costUT'=>$r['time_ut'],'recipe'=>$r,'inputs'=>$inputs,'auth'=>$auth,'inventory'=>$inventory,'mode'=>$cmd['mode']??'digital','evidence'=>$cmd['evidence']??null]+(!empty($cmd['pushFate'])?['pushFate'=>true]:[]);
 }
 function pokelar_cf_forage_prepare(PDO $db,array $context,array $cmd,callable $authorize):array{
