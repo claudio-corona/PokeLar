@@ -172,7 +172,7 @@ export class CampaignSessionClient {
     }catch(e){this.context.assertCurrent(req);throw e;}finally{req.finish();}
   }
   async media(path:string):Promise<string>{
-    if(/^\/api\/media\/camera\/[1-9]\d*$/.test(path))return this.scopedBinary(path,/^image\/(png|jpeg|webp|gif)(?:;|$)/i);
+    if(/^\/api\/media\/(?:camera\/[1-9]\d*|cover\/[1-9]\d*\/[1-9]\d*)$/.test(path))return this.scopedBinary(path,/^image\/(png|jpeg|webp|gif)(?:;|$)/i);
     if(/^\/api\/media\/terminal\/[1-9]\d*\/[1-9]\d*$/.test(path))return this.scopedBinary(path,/^(image\/(png|jpeg|webp|gif)|application\/pdf|text\/plain)(?:;|$)/i);
     if(!/^\/api\/(?:media\/asset\/[1-9]\d*|admin\/location-preview\/[1-9]\d*\/(?:image|avatar\/(?:self|[a-f0-9-]{36}))|locations\/me\/avatar\/(?:self|[a-f0-9-]{36})|locations\/me\/image\/[a-f0-9]{64}|locations\/map-history\/[1-9]\d*\/image\/[a-f0-9]{64})$/.test(path))throw new Error('Asset non valido.');
     return this.scopedBinary(path,/^image\/(png|jpeg|webp|gif)(?:;|$)/i);

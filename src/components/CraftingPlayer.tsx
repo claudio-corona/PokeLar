@@ -56,13 +56,13 @@ function CraftImage({item,large=false,station=false,reward=false}:{item?:CraftPr
     {src&&!failed?<ProtectedImage src={src} alt={item?.name??''} className={"w-full h-full object-contain"+(reward?" filter drop-shadow-[0_2px_4px_rgba(0,0,0,0.7)]":"")} style={reward?{imageRendering:src.startsWith("/assets/aistudio/")?"auto":"pixelated"}:undefined} onError={()=>setFailed(true)}/>:<Fallback className="size-8 text-slate-500"/>}
   </div>;
 }
-function ForagingCover({client,path}:{client:BoundCampaignClient;path?:string|null}){
+export function ForagingCover({client,path}:{client:BoundCampaignClient;path?:string|null}){
   const [image,setImage]=useState<{path:string;url:string}|null>(null);
   useEffect(()=>{let active=true,blob:string|null=null;setImage(null);
     if(path)void client.media(path).then(url=>{if(!active){client.releaseMedia(url);return;}blob=url;setImage({path,url});}).catch(()=>{});
     return()=>{active=false;if(blob)client.releaseMedia(blob);};
   },[client,path]);
-  return <div className="relative h-24 sm:h-28 w-full overflow-hidden rounded-lg border border-slate-800 bg-slate-950 flex items-center justify-center">
+  return <div className="relative aspect-video w-full overflow-hidden rounded-lg border border-slate-800 bg-slate-950 flex items-center justify-center">
     {image&&image.path===path?<img src={image.url} alt="" className="size-full object-cover" onError={()=>setImage(null)}/>:<div className="flex items-center justify-center size-full bg-gradient-to-br from-emerald-950/60 to-slate-950"><MapPin className="size-9 text-emerald-400/60"/></div>}
   </div>;
 }

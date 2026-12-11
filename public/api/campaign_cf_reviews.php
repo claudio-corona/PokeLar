@@ -56,13 +56,13 @@ function pokelar_cf_review_decide(PDO $pdo,array $ctx,string $id,string $revisio
 function pokelar_cf_review_catalog(PDO $pdo,array $ctx):array{
     if(!pokelar_cf_review_ready($pdo))return ['ok'=>true,'ready'=>false,'reviews'=>[]];
     $scope=pokelar_as_scope($pdo,$ctx);$root=pokelar_as_root($pdo,$scope);$master=$ctx['role']==='master';
-    $sql='SELECT r.*,t.name FROM cf_reviews r JOIN trainers t ON t.campaign_id=r.campaign_id AND t.id=r.trainer_id WHERE r.campaign_id=?';
+    $sql='SELECT r.*,t.name,p.name AS pokemon_name FROM cf_reviews r JOIN trainers t ON t.campaign_id=r.campaign_id AND t.id=r.trainer_id LEFT JOIN trainer_pokemon p ON p.campaign_id=r.campaign_id AND p.id=JSON_EXTRACT(r.summary_json,\'$.support.pokemonId\') WHERE r.campaign_id=?';
     $args=[$scope];if(!$master){$tid=pokelar_as_trainer($pdo,$ctx,$scope);$sql.=' AND r.trainer_id=? AND r.actor_user_id=?';array_push($args,$tid,$ctx['userId']);}
     $q=$pdo->prepare($sql.' ORDER BY r.id DESC LIMIT 100');$q->execute($args);$rows=[];
     foreach($q->fetchAll(PDO::FETCH_ASSOC) as $r){
         $cmd=json_decode($r['command_json'],true,512,JSON_THROW_ON_ERROR);$summary=json_decode($r['summary_json'],true,512,JSON_THROW_ON_ERROR);
         if(!$master)unset($summary['allocation']);
-        $rows[]=['id'=>(string)$r['id'],'kind'=>$r['kind'],'status'=>$r['status'],'revision'=>(string)$r['revision'],'trainerName'=>$r['name'],'day'=>(int)$r['canonical_day'],'summary'=>$summary,'note'=>$r['decision_note'],
+        $rows[]=['id'=>(string)$r['id'],'kind'=>$r['kind'],'status'=>$r['status'],'revision'=>(string)$r['revision'],'trainerName'=>$r['name'],'pokemonName'=>$r['pokemon_name'],'day'=>(int)$r['canonical_day'],'summary'=>$summary,'note'=>$r['decision_note'],
             'command'=>$master?$cmd:($r['status']==='approved'?$cmd+['approvalId'=>(string)$r['id']]:null)];
     }
     return ['ok'=>true,'ready'=>true,'writable'=>$root['status']==='active','reviews'=>$rows];

@@ -393,6 +393,23 @@ function pokelar_cam_dispatch(PDO $pdo,array $cfg,string $method,string $route):
         catch(\Pokelar\Locations\ApiProblem|DomainException $e){pokelar_json(409,['ok'=>false,'error'=>'Immagine CAMERA non disponibile.']);}
         pokelar_json(200,$r);
     }
+    if($method==='GET'&&preg_match('~^/media/cover/([1-9][0-9]*)/([1-9][0-9]*)$~D',$route,$m)){
+        try{$file=pokelar_cam_http_read($pdo,$claims,'read',function($ctx)use($pdo,$cfg,$m){
+            $q=$pdo->prepare('SELECT cover_asset_id FROM locations WHERE campaign_id=? AND id=?');$q->execute([$ctx['campaignId'],$m[1]]);$assetId=$q->fetchColumn();
+            if(!$assetId||(string)$assetId!==$m[2])throw new DomainException('Copertina non disponibile.',404);
+            if($ctx['role']!=='master'){
+                // Same limited authorization as the Foraging catalog, not map discovery.
+                $scene=pokelar_cf_scene($pdo,$ctx);
+                $q=$pdo->prepare('SELECT activities_json FROM cf_location_resources WHERE campaign_id=? AND location_id=? AND enabled=1');$q->execute([$ctx['campaignId'],$m[1]]);$activities=$q->fetchColumn();
+                $foraging=$activities&&count(json_decode($activities,true,512,JSON_THROW_ON_ERROR))>0;
+                if(!empty($scene['suspended'])||(!$foraging&&(int)($scene['location']['id']??0)!==(int)$m[1]))throw new DomainException('Copertina non disponibile.',404);
+            }
+            $q=$pdo->prepare("SELECT * FROM media_assets WHERE id=? AND campaign_id=? AND asset_type='location_image'");$q->execute([$assetId,$ctx['campaignId']]);$asset=$q->fetch(PDO::FETCH_ASSOC);
+            if(!$asset||!in_array($asset['mime_type'],['image/png','image/jpeg','image/webp'],true))throw new DomainException('Copertina non disponibile.',404);
+            return pokelar_camera_bytes($cfg,$asset);
+        });}catch(\Pokelar\Locations\ApiProblem|DomainException $e){pokelar_json(404,['ok'=>false,'error'=>'Copertina non disponibile.']);}
+        header('Cache-Control: private, no-store');header('Content-Type: '.$file['mime']);header('X-Content-Type-Options: nosniff');header('Content-Length: '.strlen($file['bytes']));echo $file['bytes'];exit;
+    }
     if($method==='GET'&&preg_match('~^/media/camera/([1-9][0-9]*)$~D',$route,$m)){
         try{$file=pokelar_cam_http_read($pdo,$claims,'read',function($ctx)use($pdo,$cfg,$m){$src=pokelar_camera_source($pdo,$ctx);if(!$src||(int)$src['asset']['id']!==(int)$m[1])throw new DomainException('Immagine non disponibile.',404);return pokelar_camera_bytes($cfg,$src['asset']);});}
         catch(\Pokelar\Locations\ApiProblem|DomainException $e){pokelar_json(404,['ok'=>false,'error'=>'Immagine non disponibile.']);}

@@ -2,7 +2,7 @@ import {getBackendSessionToken,getCampaignClient} from './googleAuth';
 
 // Only the canonical local asset route may receive a PokéLar session token.
 export function isProtectedLocationAsset(url: string): boolean {
-  return /^\/api\/media\/(?:asset|camera)\/[1-9]\d*$/.test(url);
+  return /^\/api\/media\/(?:(?:asset|camera)\/[1-9]\d*|cover\/[1-9]\d*\/[1-9]\d*)$/.test(url);
 }
 
 export async function fetchLocationMedia(url: string, session: string, signal: AbortSignal): Promise<{url:string; owned:boolean}> {

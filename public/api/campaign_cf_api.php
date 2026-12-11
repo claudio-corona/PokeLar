@@ -268,12 +268,9 @@ function pokelar_cf_player_catalog(PDO $pdo,array $ctx):array{
     if($out['suspended'])return $out;
     $data=pokelar_cf_recipe_data($pdo,$scope,false);
     foreach($data['CATALOGO_RIFERIMENTI.json']['items'] as $item)$out['items'][]=['slug'=>$item['slug'],'name'=>$item['name']];
-    // The card may reuse only a photograph already accessible through CAMERA.
-    // Do not turn remote activity authorization into location/media discovery.
-    $camera=!empty($scene['current'])?pokelar_camera_source($pdo,$ctx):null;
     // Master enabling a resource explicitly authorizes this limited activity
     // projection, not discovery, movement, maps, or access to the actual room.
-    $q=$pdo->prepare("SELECT r.location_id,r.revision,r.remaining_ut,r.activities_json,l.name,l.public_name
+    $q=$pdo->prepare("SELECT r.location_id,r.revision,r.remaining_ut,r.activities_json,l.name,l.public_name,l.description,l.cover_asset_id
         FROM cf_location_resources r JOIN locations l ON l.campaign_id=r.campaign_id AND l.id=r.location_id
         WHERE r.campaign_id=? AND r.enabled=1 ORDER BY COALESCE(NULLIF(l.public_name,''),l.name),l.id");
     $q->execute([$scope]);
@@ -288,8 +285,8 @@ function pokelar_cf_player_catalog(PDO $pdo,array $ctx):array{
             $materials[$activity]=array_map(static fn($m)=>['slug'=>$m['slug'],'name'=>$refs[$m['slug']]['name']],$rows);
         }
         $entry=['locationId'=>(int)$r['location_id'],'name'=>$r['public_name']?:$r['name'],'revision'=>(string)$r['revision'],'remaining'=>$r['remaining_ut']===null?null:(int)$r['remaining_ut'],'activities'=>$activities,'materials'=>$materials];
-        if($entry['locationId']===($scene['location']['id']??null)&&!empty($scene['location']['description']))$entry['description']=$scene['location']['description'];
-        if($camera&&$camera['locationId']===$entry['locationId'])$entry['imageUrl']='/api/media/camera/'.$camera['asset']['id'];
+        if(!empty($r['description']))$entry['description']=$r['description'];
+        if($r['cover_asset_id']!==null)$entry['imageUrl']='/api/media/cover/'.$entry['locationId'].'/'.$r['cover_asset_id'];
         $out['foragingLocations'][]=$entry;
         if($entry['locationId']===($out['current']['locationId']??null))$out['resources']=$entry;
     }
@@ -361,7 +358,7 @@ function pokelar_cf_api(PDO $pdo,array $ctx,string $method,string $route,array $
     if($method==='GET'){
         $scope=pokelar_as_scope($pdo,$ctx);pokelar_as_root($pdo,$scope);
         $data=pokelar_cf_seed_catalog();
-        $q=$pdo->prepare('SELECT id,name FROM locations WHERE campaign_id=? ORDER BY name,id');$q->execute([$scope]);$locations=$q->fetchAll(PDO::FETCH_ASSOC);
+        $q=$pdo->prepare('SELECT id,name,cover_asset_id FROM locations WHERE campaign_id=? ORDER BY name,id');$q->execute([$scope]);$locations=$q->fetchAll(PDO::FETCH_ASSOC);foreach($locations as &$l){$l['imageUrl']=$l['cover_asset_id']===null?null:'/api/media/cover/'.$l['id'].'/'.$l['cover_asset_id'];unset($l['cover_asset_id']);}unset($l);
         $q=$pdo->prepare("SELECT e.id,p.name,p.location_id,e.category FROM entity_instances e JOIN location_pois p ON p.campaign_id=e.campaign_id AND p.id=e.poi_id WHERE e.campaign_id=? AND e.category IN ('machine','other') ORDER BY e.id");$q->execute([$scope]);$entities=$q->fetchAll(PDO::FETCH_ASSOC);
         $q=$pdo->prepare('SELECT * FROM cf_stations WHERE campaign_id=? ORDER BY entity_id');$q->execute([$scope]);$stations=$q->fetchAll(PDO::FETCH_ASSOC);
         $q=$pdo->prepare('SELECT * FROM cf_location_resources WHERE campaign_id=? ORDER BY location_id');$q->execute([$scope]);$resources=$q->fetchAll(PDO::FETCH_ASSOC);
@@ -375,9 +372,9 @@ function pokelar_cf_api(PDO $pdo,array $ctx,string $method,string $route,array $
         $bindings=pokelar_cf_bindings($pdo,$scope);
         $report=pokelar_cf_catalog_preflight($pdo,$ctx);
         foreach($report['rows'] as &$row){
-            $row['name']=$refs[$row['slug']]['name'];$row['usable']=false;
+            $row['name']=$refs[$row['slug']]['name'];$row['usable']=false;$row['category']=$refs[$row['slug']]['category']??null;
             if($row['status']==='matched'||isset($bindings[$row['slug']])){
-                try{pokelar_cf_model($pdo,$scope,$row['slug'],$refs,$bindings);$row['usable']=true;}
+                try{$model=pokelar_cf_model($pdo,$scope,$row['slug'],$refs,$bindings);$row['usable']=true;$row['imageUrl']=$model['image_url']??null;$row['category']=$model['category']??$row['category'];}
                 catch(DomainException $e){$row['issue']=$e->getMessage();}
             }
         }unset($row);

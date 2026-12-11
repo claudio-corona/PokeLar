@@ -35,6 +35,7 @@ type SilphDialogProps = {
   onClose: () => void;
   children: ReactNode;
   wide?: boolean;
+  bodyClassName?: string;
 };
 
 type Confirmation = {
@@ -53,7 +54,7 @@ export function SilphTransferDialog({ icon, title, subtitle, onClose, summary, c
 }
 
 // Header, body, footer and focus behavior shared by Silph dialogs.
-export function SilphDialog({ icon: Icon, title, subtitle, onClose, summary, children, confirmation, wide = false }:
+export function SilphDialog({ icon: Icon, title, subtitle, onClose, summary, children, confirmation, wide = false, bodyClassName = '' }:
   SilphDialogProps & {summary?: ReactNode; confirmation?: Confirmation}) {
   const busy = confirmation?.busy ?? false;
   const titleId = useId();
@@ -94,7 +95,7 @@ export function SilphDialog({ icon: Icon, title, subtitle, onClose, summary, chi
       }}
       onSubmit={(event) => { event.preventDefault(); if (confirmation?.canConfirm && !busy) void confirmation.onConfirm(); }}>
       <SilphDialogHeader icon={Icon} title={title} titleId={titleId} subtitle={subtitle} busy={busy} onClose={close} />
-      <div className="min-h-0 space-y-3.5 overflow-y-auto p-4">{children}</div>
+      <div className={'min-h-0 space-y-3.5 overflow-y-auto p-4 '+bodyClassName}>{children}</div>
       {summary && <div className={`${silphTransferNotice} mx-4 mb-4 shrink-0`}>{summary}</div>}
       {confirmation && <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-800 bg-slate-950 p-3.5">
         <button type="button" disabled={busy} onClick={close}
