@@ -29,9 +29,9 @@ function pokelar_handle_media_upload(PDO $pdo, array $cfg, array $actor, string 
 
     $sizeBytes = (int) ($file['size'] ?? 0);
     $assetType = $forcedAssetType !== '' ? $forcedAssetType : trim((string) ($_POST['assetType'] ?? 'general'));
-    if($scope!==null&&!in_array($assetType,$forcedAssetType===''?['location_image','archive_doc','item_icon','trainer_avatar','screensaver']:['trainer_avatar','screensaver'],true))
+    if($scope!==null&&!in_array($assetType,$forcedAssetType===''?['location_image','machinery_image','archive_doc','item_icon','trainer_avatar','screensaver']:['trainer_avatar','screensaver'],true))
         $fail(422,'Tipo di immagine non ancora disponibile nella campagna.');
-    $allowedTypes = ['trainer_avatar', 'item_icon', 'species_sprite', 'location_image', 'archive_doc', 'screensaver', 'general'];
+    $allowedTypes = ['trainer_avatar', 'item_icon', 'species_sprite', 'location_image', 'machinery_image', 'archive_doc', 'screensaver', 'general'];
     if (!in_array($assetType, $allowedTypes, true)) {
         $assetType = 'general';
     }
@@ -66,6 +66,7 @@ function pokelar_handle_media_upload(PDO $pdo, array $cfg, array $actor, string 
         'item_icon' => 'items',
         'species_sprite' => 'sprites',
         'location_image' => 'locations',
+        'machinery_image' => 'machinery',
         'archive_doc' => 'archive',
         'screensaver' => 'screensavers',
         default => 'misc',
@@ -308,6 +309,7 @@ function pokelar_handle_media_routes(PDO $pdo, array $cfg, string $method, strin
         if (!$row) {
             pokelar_json(404, ['ok' => false, 'error' => 'Asset multimediale non trovato.']);
         }
+        if($row['asset_type']==='machinery_image')pokelar_json(403,['ok'=>false,'error'=>'Immagine disponibile soltanto nel contesto autenticato della campagna.']);
         // Preserve the ARCHIVE route boundary even for a missing file.
         if ($row['asset_type'] === 'archive_doc') {
             header('Cache-Control: private, no-store');

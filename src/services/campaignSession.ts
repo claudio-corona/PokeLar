@@ -8,7 +8,7 @@ export interface BoundCampaignClient {
   scoped<T>(path:string,method?:string,body?:unknown):Promise<T>;
   media(path:string):Promise<string>;
   archiveFile(id:number,master:boolean):Promise<string>;
-  upload(path:string,file:File,kind:'trainer_avatar'|'screensaver'|'location_image'|'archive_doc'|'item_icon'):Promise<UploadedMediaAsset>;
+  upload(path:string,file:File,kind:'trainer_avatar'|'screensaver'|'location_image'|'archive_doc'|'item_icon'|'machinery_image'):Promise<UploadedMediaAsset>;
   releaseMedia(url:string):void;
 }
 export class CampaignSessionError extends Error {
@@ -181,8 +181,8 @@ export class CampaignSessionClient {
     if(!Number.isSafeInteger(id)||id<1)throw new Error('Documento non valido.');
     return this.scopedBinary('/api/media/'+(master?'admin/':'')+'archive/'+id,/^(image\/(png|jpeg|webp|gif)|application\/pdf|text\/plain)(?:;|$)/i);
   }
-  async upload(path:string,file:File,kind:'trainer_avatar'|'screensaver'|'location_image'|'archive_doc'|'item_icon'):Promise<UploadedMediaAsset>{
-    const valid=(path==='/api/admin/upload'&&['location_image','archive_doc','item_icon','trainer_avatar','screensaver'].includes(kind))||
+  async upload(path:string,file:File,kind:'trainer_avatar'|'screensaver'|'location_image'|'archive_doc'|'item_icon'|'machinery_image'):Promise<UploadedMediaAsset>{
+    const valid=(path==='/api/admin/upload'&&['location_image','machinery_image','archive_doc','item_icon','trainer_avatar','screensaver'].includes(kind))||
       (path==='/api/player/avatar-upload'&&kind==='trainer_avatar')||
       (path==='/api/player/screensaver-upload'&&kind==='screensaver');
     if(!valid||!this.token)throw new Error('Upload non consentito.');

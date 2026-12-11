@@ -56,13 +56,13 @@ function pokelar_entity_state(string $category,mixed $input):array{
     $out=[];foreach($dims as $k=>$values){$v=$input[$k]??$values[0];if(!in_array($v,$values,true))throw new DomainException('Stato non valido.',400);$out[$k]=$v;}
     return $out;
 }
-function pokelar_entity_config(mixed $input):array{
+function pokelar_entity_config(mixed $input,?PDO $pdo=null,?string $scope=null):array{
     if(!is_array($input)||array_diff(array_keys($input),['name','description','masterNotes','interactions','machinery']))throw new DomainException('Configurazione non valida.',400);
     $out=[];foreach(['name'=>160,'description'=>12000,'masterNotes'=>12000] as $k=>$limit){
         $v=$input[$k]??'';if(!is_string($v)||mb_strlen($v)>$limit||($k==='name'&&trim($v)===''))throw new DomainException('Testo entità non valido.',400);
         $out[$k]=trim($v);
     }
-    if(array_key_exists('machinery',$input)){require_once __DIR__.'/entity_machinery.php';$out['machinery']=pokelar_machine_config($input['machinery']);}
+    if(array_key_exists('machinery',$input)){require_once __DIR__.'/entity_machinery.php';$out['machinery']=pokelar_machine_config($input['machinery']);if($pdo!==null&&$scope!==null)pokelar_machine_background_guard($pdo,$scope,$out);}
     if(array_key_exists('interactions',$input)){require_once __DIR__.'/entity_operations.php';$out['interactions']=pokelar_entity_interaction_config($input['interactions']);}
     return $out;
 }
@@ -140,7 +140,7 @@ function pokelar_entity_master(PDO $pdo,array $ctx,array $b=[],bool $write=false
     $newModel=function(array $d)use($pdo,$scope):int{
         if(array_diff(array_keys($d),['category','config','initialState']))throw new DomainException('Modello non valido.',400);
         $cat=$d['category']??null;if(!is_string($cat))throw new DomainException('Categoria non valida.',400);
-        $conf=pokelar_entity_config($d['config']??null);$initial=pokelar_entity_state($cat,$d['initialState']??[]);
+        $conf=pokelar_entity_config($d['config']??null,$pdo,$scope);$initial=pokelar_entity_state($cat,$d['initialState']??[]);
         $pdo->prepare('INSERT INTO entity_models(campaign_id,category,config_json,initial_state_json) VALUES(?,?,?,?)')->execute([$scope,$cat,pokelar_entity_json($conf),pokelar_entity_json($initial)]);return (int)$pdo->lastInsertId();
     };
     $poi=function(mixed $v,?int $self=null)use($pdo,$scope):?int{
@@ -161,11 +161,11 @@ function pokelar_entity_master(PDO $pdo,array $ctx,array $b=[],bool $write=false
             if(!is_array($b['newModel']))throw new DomainException('Modello non valido.',400);
             // Validate overrides before creation, so a failed request never leaves an orphan model.
             $cat=$b['newModel']['category']??null;if(!is_string($cat))throw new DomainException('Categoria non valida.',400);
-            $conf=pokelar_entity_config($b['config']??$b['newModel']['config']??null);$initial=pokelar_entity_state($cat,$b['initialState']??$b['newModel']['initialState']??[]);
+            $conf=pokelar_entity_config($b['config']??$b['newModel']['config']??null,$pdo,$scope);$initial=pokelar_entity_state($cat,$b['initialState']??$b['newModel']['initialState']??[]);
             $mid=$newModel($b['newModel']);
         }else{
             $mid=pokelar_entity_id($b['modelId']);$m=pokelar_entity_row($pdo,$scope,'entity_models',$mid);$cat=$m['category'];
-            $conf=pokelar_entity_config($b['config']??json_decode($m['config_json'],true,512,JSON_THROW_ON_ERROR));
+            $conf=pokelar_entity_config($b['config']??json_decode($m['config_json'],true,512,JSON_THROW_ON_ERROR),$pdo,$scope);
             $initial=pokelar_entity_state($cat,$b['initialState']??json_decode($m['initial_state_json'],true,512,JSON_THROW_ON_ERROR));
         }$id=$insert($mid,$cat,$p,$conf,$initial);
     }else{
@@ -178,7 +178,7 @@ function pokelar_entity_master(PDO $pdo,array $ctx,array $b=[],bool $write=false
             $pdo->prepare("DELETE FROM $table WHERE campaign_id=? AND id=?")->execute([$scope,$id]);
         }elseif($op==='instance_duplicate'){
             $p=$poi($b['poiId']??null);$conf=json_decode($r['config_json'],true,512,JSON_THROW_ON_ERROR);
-            $conf['name']=$b['name']??$conf['name'];$conf['masterNotes']='';$conf=pokelar_entity_config($conf);
+            $conf['name']=$b['name']??$conf['name'];$conf['masterNotes']='';$conf=pokelar_entity_config($conf,$pdo,$scope);
             $sourceId=(int)$r['id'];
             $pdo->exec('SAVEPOINT entity_duplicate');
             try{
@@ -197,7 +197,7 @@ function pokelar_entity_master(PDO $pdo,array $ctx,array $b=[],bool $write=false
             $pdo->prepare("UPDATE location_action_requests SET status='cancelled',resolved_at=CURRENT_TIMESTAMP(6) WHERE campaign_id=? AND link_id=? AND status='pending'")->execute([$scope,$link['id']]);
             $pdo->prepare('UPDATE entity_instances SET revision=revision+1 WHERE campaign_id=? AND id=?')->execute([$scope,$id]);
         }else{
-            $conf=pokelar_entity_config($b['config']??json_decode($r['config_json'],true,512,JSON_THROW_ON_ERROR));
+            $conf=pokelar_entity_config($b['config']??json_decode($r['config_json'],true,512,JSON_THROW_ON_ERROR),$pdo,$scope);
             $initial=pokelar_entity_state($r['category'],$b['initialState']??json_decode($r['initial_state_json'],true,512,JSON_THROW_ON_ERROR));
             if($op==='model_update')$pdo->prepare('UPDATE entity_models SET config_json=?,initial_state_json=?,revision=revision+1 WHERE campaign_id=? AND id=?')->execute([pokelar_entity_json($conf),pokelar_entity_json($initial),$scope,$id]);
             else{

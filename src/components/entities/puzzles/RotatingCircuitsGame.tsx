@@ -6,6 +6,8 @@ import { evaluateCircuitGrid, getCellPorts } from '../circuitEngine';
 import { soundEngine } from './sound';
 
 interface Props {
+  onSelectCell?: (key:string)=>void;
+  selectedCellKey?: string;
   puzzle?: SanitizedPuzzleConfig;
   gridConfig?: CircuitGridConfig;
   disabled?: boolean;
@@ -35,7 +37,7 @@ export const ENERGY_LABELS: Record<EnergyType, string> = {
 };
 
 export const RotatingCircuitsGame: React.FC<Props> = ({
-  puzzle, gridConfig, disabled=false, machineMode=false,
+  puzzle, gridConfig, disabled=false, machineMode=false,onSelectCell,selectedCellKey,
   overrides,
   inventoryItems,
   onCellUpdate,
@@ -58,6 +60,7 @@ export const RotatingCircuitsGame: React.FC<Props> = ({
 
   const handleCellClick = (row: number, col: number) => {
     const raw = grid.cells.find((c) => c.row === row && c.col === col);
+    if(onSelectCell){onSelectCell(`${row},${col}`);return;}
     if (disabled || !raw || raw.locked) return;
     if (!machineMode&&(raw.type === 'empty' || raw.type === 'damaged')) return;
 
@@ -167,9 +170,9 @@ export const RotatingCircuitsGame: React.FC<Props> = ({
                 onClick={() => handleCellClick(r, c)}
                 title={merged.label || merged.type}
                 aria-label={(merged.label||merged.type)+' · '+(r+1)+','+(c+1)+' · '+(merged.type==='switch'?(switchOn?'ON':'OFF'):merged.rotation+'°')+(merged.locked?' · fisso':'')}
-                disabled={disabled||!!merged.locked||(!machineMode&&['empty','damaged','source','destination'].includes(merged.type))}
+                disabled={disabled||(!onSelectCell&&(!!merged.locked||(!machineMode&&['empty','damaged','source','destination'].includes(merged.type))))}
                 className={`aspect-square min-h-[46px] rounded border relative flex items-center justify-center transition-colors ${
-                  merged.type === 'empty'
+                  selectedCellKey === key ? 'border-cyan-400 bg-cyan-950/60 ring-1 ring-cyan-400' : merged.type === 'empty'
                     ? 'border-slate-900 bg-slate-950/50 cursor-default'
                     : merged.type === 'damaged'
                     ? 'border-rose-900/70 bg-rose-950/30 cursor-not-allowed'
