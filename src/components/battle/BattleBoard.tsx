@@ -112,6 +112,7 @@ export function BattleDialog({ title, onClose, children, open=true, player=false
     return () => dialog?.close();
   }, [open]);
   return <dialog ref={ref} aria-labelledby={titleId}
+    onClick={player?event=>{if(event.target!==event.currentTarget)return;const rect=event.currentTarget.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)onClose();}:undefined}
     className={`${silphDialogSurface} m-auto max-h-[94dvh] w-[calc(100%_-_1rem)] max-w-3xl p-0 backdrop:bg-slate-950/80 backdrop:backdrop-blur-sm`}
     onCancel={(event) => { event.preventDefault(); onClose(); }}>
     <SilphDialogHeader icon={Crosshair} title={title} titleId={titleId} onClose={onClose} />
