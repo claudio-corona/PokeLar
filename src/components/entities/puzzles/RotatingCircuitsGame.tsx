@@ -131,7 +131,7 @@ export const RotatingCircuitsGame: React.FC<Props> = ({
         className="grid gap-1.5 p-2.5 bg-slate-950/95 border border-slate-800 rounded-lg mx-auto"
         style={{
           gridTemplateColumns: `repeat(${grid.cols}, minmax(0, 1fr))`,
-          maxWidth: embedded ? '100%' : '540px',
+          maxWidth: embedded ? '100%' : machineMode ? '540px' : `min(540px, max(${grid.cols*52+20}px, calc((100dvh - 320px) * ${grid.cols/grid.rows})))`,
           minWidth: grid.cols*52+20,
         }}
       >
@@ -334,7 +334,7 @@ export const RotatingCircuitsGame: React.FC<Props> = ({
       )}
 
       {!embedded && onSubmit && (
-        <div className="flex items-center justify-between pt-1">
+        <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-700 bg-slate-950/95 p-2">
           <div className="text-xs text-slate-400 flex items-center gap-1.5">
             {evalResult.allSatisfied && <CheckCircle2 className="w-4 h-4 text-emerald-400" />}
             <span>Tocca i segmenti per ruotarli e gli interruttori per attivarli.</span>
