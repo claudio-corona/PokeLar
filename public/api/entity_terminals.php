@@ -57,7 +57,7 @@ function pokelar_terminal_master(PDO $pdo,array $ctx,int $id,array $b=[],bool $w
     if($e['category']!=='terminal')throw new DomainException('Terminale non disponibile.',404);
     $old=pokelar_terminal_profile($pdo,$scope,$id);
     if(!$write){
-        $docs=pokelar_entity_op_query($pdo,'SELECT id,title FROM archive_documents WHERE campaign_id=? AND owner_trainer_id IS NULL ORDER BY title,id',[$scope]);
+        $docs=pokelar_entity_op_query($pdo,'SELECT id,title,folder_label AS folder FROM archive_documents WHERE campaign_id=? AND owner_trainer_id IS NULL ORDER BY title,id',[$scope]);
         return ['ok'=>true,'ready'=>true,'revision'=>$old===null?null:(int)$old['revision'],'config'=>$old['config']??null,'hasSecret'=>!empty($old['secret_hash']),'documents'=>$docs,'catalog'=>pokelar_terminal_catalog()];
     }
     if(array_diff(array_keys($b),['expectedRevision','config','answer'])||!array_key_exists('expectedRevision',$b)||
