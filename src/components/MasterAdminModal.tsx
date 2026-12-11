@@ -1,3 +1,5 @@
+import {MasterNavigation} from './MasterNavigation';
+import {CampaignCleanup} from './CampaignCleanup';
 import {getCampaignClient,getCampaignMembership} from '../services/googleAuth';
 import {MasterLocationArchive} from './locations/react/MasterLocationArchive';
 import {MasterLocationLive} from './locations/react/MasterLocationLive';
@@ -853,34 +855,18 @@ function MasterAdminSession({ isOpen, accountScope, onClose, onEncyclopediasUpda
     </main>
   </div>;
   const resource = resources.find((item) => item.label === page);
-  return <div className="fixed inset-0 z-50 flex flex-col bg-slate-950 text-slate-100" role="dialog" aria-modal="true" aria-label="Console Master">
+  return <div className="fixed inset-0 z-50 flex flex-col bg-slate-950 text-slate-100" role="dialog" aria-modal="true" aria-label="Console Master" style={{scrollbarColor:'#334155 #020617'}}>
     <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-slate-900 text-slate-100">
       <SilphDialogHeader master icon={Database} title="Console Master" onClose={close} />
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        <nav aria-label="Sezioni Console Master" className="flex min-w-0 shrink-0 gap-2 overflow-x-auto border-b border-slate-800 bg-slate-950 p-2 md:w-48 md:flex-col md:overflow-x-hidden md:overflow-y-auto md:border-b-0 md:border-r md:p-3">
-          {[
-            { title:'Sessione live', labels:masterLivePages },
-            { title:'REGIA', labels:masterControlPages },
-            { title:'Configurazione attività', labels:masterActivityPages },
-            { title:'Amministrazione', labels:masterAdminPages },
-            { title:'Enciclopedie', labels:masterCatalogPages },
-          ].map((group) => <div key={group.title} className="flex shrink-0 gap-1 md:grid">
-            <h3 className="hidden items-center gap-1 px-2 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-slate-400 md:flex">
-              {group.title === 'Enciclopedie' && <BookOpen size={13} />}{group.title}
-            </h3>
-            {group.labels.map((label) => <button key={label}
-              className={`shrink-0 rounded-lg border px-3 py-1.5 text-left text-sm ${page === label ? 'border-cyan-500/50 bg-cyan-950 text-cyan-100' : 'border-transparent text-slate-300 hover:bg-slate-800'}`}
-              aria-current={page === label ? 'page' : undefined} onClick={() => openPage(label)}>
-              {label === 'ARCHIVE' && <FolderArchive className="mr-1 inline" size={15} />}{label==='Archivio Luoghi'?'Luoghi':label}
-            </button>)}
-          </div>)}
-        </nav>
+        <MasterNavigation page={page} onPage={openPage}/>
         <div className="relative min-h-0 min-w-0 flex-1">
           <main className={"h-full min-h-0 min-w-0 bg-slate-900/60 p-3 sm:p-4 "+(page==='Archivio Luoghi'?'flex flex-col overflow-hidden':'overflow-auto')}>
             {page!=='Archivio Luoghi'&&<h3 className="mb-3 text-lg font-semibold text-slate-100">{page}</h3>}
             {error && <p role="alert" className="text-amber-200">{error}</p>}
             {page === 'Dashboard' && <MasterLiveDashboard activityControls={client&&membership?<ActivitiesWorkspace client={client} membership={membership} compact/>:undefined} privateRequest={client?.scoped} readOnly={readOnly} settings={settings} load={loadMasterRecord} onOpen={setQuick} onPage={openPage} onNotesDirty={setNotesDirty} onChanged={async()=>{await reload();await onCampaignChanged?.();}}/>}
             {page === 'Allenatori' && <TrainerEditor trainers={trainers} reload={reload} onAccountChanged={onAccountChanged} onQuick={setQuick} />}
+            {client&&page==='Manutenzione'&&<CampaignCleanup client={client} readOnly={readOnly}/>}
             {page === 'Campagna' && <CampaignTimePanel client={client} readOnly={readOnly} onChanged={async () => { await reload(); await onCampaignChanged?.(); }} />}
             {page === 'Regole' && <ProgressionRulesPanel />}
             {page === 'Pokémon Selvatici' && <ResourceEditor key="wild" wild resource={resources.find((item) => item.label === 'Pokémon')!} trainers={trainers} onQuick={setQuick} onSaved={onEncyclopediasUpdated} />}
