@@ -399,7 +399,7 @@ function pokelar_cam_dispatch(PDO $pdo,array $cfg,string $method,string $route):
             if(!$assetId||(string)$assetId!==$m[2])throw new DomainException('Copertina non disponibile.',404);
             if($ctx['role']!=='master'){
                 // Same limited authorization as the Foraging catalog, not map discovery.
-                $scene=pokelar_cf_scene($pdo,$ctx);
+                $scene=(new \Pokelar\Locations\Runtime($pdo,$ctx))->projection((int)$ctx['trainerId'])['dto'];
                 $q=$pdo->prepare('SELECT activities_json FROM cf_location_resources WHERE campaign_id=? AND location_id=? AND enabled=1');$q->execute([$ctx['campaignId'],$m[1]]);$activities=$q->fetchColumn();
                 $foraging=$activities&&count(json_decode($activities,true,512,JSON_THROW_ON_ERROR))>0;
                 if(!empty($scene['suspended'])||(!$foraging&&(int)($scene['location']['id']??0)!==(int)$m[1]))throw new DomainException('Copertina non disponibile.',404);
