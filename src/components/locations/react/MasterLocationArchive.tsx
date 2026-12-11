@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {v6Environments,v6TerrainIds} from '../../battle/BattleActions';
 import {CampaignSessionError,type BoundCampaignClient} from '../../../services/campaignSession';
 import {masterField,NumberStepper} from '../../MasterRecordFields';
-import {FolderTree,FolderOpen,MapPin,Map as MapIcon,Diamond,Package,DoorOpen,ChevronRight,ChevronDown,Pencil,Trash2,Plus,RefreshCw,Lock,Eye,ArrowRight,ArrowLeftRight} from 'lucide-react';
+import {FolderTree,FolderOpen,MapPin,Map as MapIcon,Diamond,Package,DoorOpen,ChevronRight,ChevronDown,Pencil,Trash2,Plus,RefreshCw,Lock,Eye,ArrowRight,ArrowLeftRight,Link2,Unlink,Boxes} from 'lucide-react';
 import {SilphDialog} from '../../SilphTransferDialog';
 import {ProtectedImage} from '../../ProtectedImage';
 import {CatalogPicker,EntitySegments,EntityItemPicker,EntityItemImage,entityIcon} from '../../entities/EntityMasterFields';
@@ -14,7 +14,11 @@ import type {Point} from '../ts/contracts';
 
 type Kind='location'|'map'|'area'|'poi'|'link'|'loot';
 type Row=Record<string,unknown>;
-type EntityRow={id:number;poi_id:number|null;category:string;config:{name:string};state:Record<string,string>};
+type EntityModel={id:number;revision:number;category:string;config:Record<string,unknown>&{name:string}};
+type EntityRow=EntityModel&{poi_id:number|null;state:Record<string,string>};
+type EntityData={ready:boolean;models:EntityModel[];instances:EntityRow[];categories:Record<string,string>};
+type EntityChoice={kind:'attach'|'model'|'detach';id:number;revision:number};
+type EntityPickerMode='attach'|'model'|null;
 type Tab='general'|'maps'|'poi'|'loot'|'links';
 type Snapshot={ok:true;revision:number;items?:Row[]}&Record<Kind,Row[]>;
 type Draft={kind:Exclude<Kind,'area'>;id:number|null;fields:Record<string,unknown>;revision:number;baseRow?:Row};
@@ -33,15 +37,28 @@ function fields(kind:Draft['kind'],r?:Row,loc:number|null=null):Record<string,un
  if(kind==='poi')return {name:str(r?.name),locationId:num(r?.location_id)??loc,poiType:str(r?.poi_type),description:str(r?.description),masterNotes:str(r?.master_notes),defaultVisible:bool(r?.default_visible)};
  return {name:str(r?.name),linkType:str(r?.link_type),from:{locationId:num(r?.from_location_id)??loc},to:{locationId:num(r?.to_location_id)},bidirectional:r?bool(r.is_bidirectional):true,accessState:str(r?.access_state)||'blocked',minAccessLevel:Number(r?.min_access_level??0),requiresMasterApproval:r?bool(r.requires_master_approval):true,defaultVisible:bool(r?.default_visible),requirementsNote:str(r?.requirements_note)};
 }
+function CompactLocationChoice({title,value,rows,name,change,disabled,allowEmpty=false}:{title:string;value:unknown;rows:Row[];name:(r:Row)=>string;change:(v:number|null)=>void;disabled:boolean;allowEmpty?:boolean}){
+ const [open,setOpen]=useState(false);
+ const selected=rows.find(r=>id(r)===Number(value));
+ const visible=open||(value==null&&!allowEmpty);
+ return <div className="space-y-2 rounded-lg border border-slate-800 bg-slate-950/60 p-2.5">
+   <div className="flex items-center gap-2"><MapPin className="size-4 shrink-0 text-cyan-300"/><div className="min-w-0 flex-1"><p className="text-[10px] font-mono text-slate-400">{title}</p><p className="text-xs font-medium break-words text-slate-100">{selected?name(selected):value==null?(allowEmpty?'Nessun genitore':'Nessun luogo selezionato'):'Luogo non disponibile'}</p></div><button type="button" className={silphMasterAction} disabled={disabled} aria-expanded={visible} onClick={()=>setOpen(!visible)}>{visible?'Chiudi':selected?'Cambia':'Seleziona'}</button></div>
+   {visible&&<><CatalogPicker label={'Cerca '+title.toLocaleLowerCase('it')} rows={rows} name={name} disabled={disabled} choose={r=>{change(id(r));setOpen(false);}}/>{allowEmpty&&<button type="button" className={silphMasterAction} disabled={disabled} onClick={()=>{change(null);setOpen(false);}}>Nessun genitore</button>}</>}
+ </div>;
+}
 export function MasterLocationArchive({client,readOnly=false,onDirty}:{client:BoundCampaignClient;readOnly?:boolean;onDirty?:(v:boolean)=>void}){
  const [snapshot,setSnapshot]=useState<Snapshot>(),[loc,setLoc]=useState<number|null>(null),[map,setMap]=useState<number|null>(null),[draft,setDraft]=useState<Draft|null>(null);
  const [file,setFile]=useState<File|null>(null),[asset,setAsset]=useState<number|null>(null),[geometryDirty,setGeometryDirty]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[image,setImage]=useState<string|null>(null),[query,setQuery]=useState('');
- const [tab,setTab]=useState<Tab>('general'),[expanded,setExpanded]=useState<Set<number>>(()=>new Set()),[mapEditorOpen,setMapEditorOpen]=useState(false),[entities,setEntities]=useState<EntityRow[]>([]);
+ const [tab,setTab]=useState<Tab>('general'),[expanded,setExpanded]=useState<Set<number>>(()=>new Set()),[mapEditorOpen,setMapEditorOpen]=useState(false),[entityData,setEntityData]=useState<EntityData|null>(null);
+ const [entityChoice,setEntityChoice]=useState<EntityChoice|null>(null),[entityPicker,setEntityPicker]=useState<EntityPickerMode>(null);
+ const [poiSaved,setPoiSaved]=useState(false);
+ const entityDataRef=useRef<EntityData|null>(null);
+ const entities=entityData?.instances??[];
  const alive=useRef(true),working=useRef(false);
  const dirty=!!draft||geometryDirty||busy;
  useEffect(()=>{onDirty?.(dirty);},[dirty,onDirty]);
  useEffect(()=>{if(!dirty)return;const guard=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue='';};window.addEventListener('beforeunload',guard);return()=>window.removeEventListener('beforeunload',guard);},[dirty]);
- const load=async()=>{const [result,entityData]=await Promise.all([client.scoped<Snapshot>(endpoint),client.scoped<{instances:EntityRow[]}>('/api/admin/entities').catch(()=>null)]);if(alive.current){setSnapshot(result);setEntities(entityData?.instances??[]);}return result;};
+ const load=async()=>{const [result,entityData]=await Promise.all([client.scoped<Snapshot>(endpoint),client.scoped<EntityData>('/api/admin/entities').catch(()=>null)]);if(alive.current){setSnapshot(result);setEntityData(entityData);entityDataRef.current=entityData;}return result;};
  const run=async(fn:()=>Promise<void>)=>{if(working.current)return;working.current=true;setBusy(true);setError('');try{await fn();}catch(e){if(alive.current)setError(String(e));}finally{working.current=false;if(alive.current)setBusy(false);}};
  useEffect(()=>{alive.current=true;void run(async()=>{await load();});return()=>{alive.current=false;};},[client]);
  const selectedMap=snapshot?.map.find(r=>id(r)===map);
@@ -51,10 +68,10 @@ export function MasterLocationArchive({client,readOnly=false,onDirty}:{client:Bo
    return()=>{active=false;if(url)client.releaseMedia(url);};
  },[client,assetId,map]);
  const mayLeave=()=>!working.current&&(!draft&&!geometryDirty||window.confirm('Scartare la bozza non salvata?'));
- const clear=()=>{setDraft(null);setFile(null);setAsset(null);setGeometryDirty(false);};
+ const clear=()=>{setDraft(null);setFile(null);setAsset(null);setGeometryDirty(false);setEntityChoice(null);setEntityPicker(null);setPoiSaved(false);};
  const select=(value:number|null)=>{if(!mayLeave())return;clear();setLoc(value);setMap(null);setMapEditorOpen(false);setTab('general');};
  const edit=(kind:Draft['kind'],row?:Row,root=false)=>{if(readOnly||!snapshot||!mayLeave())return;clear();setError('');const f=fields(kind,row,loc);if(kind==='location'&&root)f.parentId=null;if(kind==='location'&&row)f.parentId=num(row.parent_id);setDraft({kind,id:row?id(row):null,fields:f,revision:snapshot.revision,baseRow:row?{...row}:undefined});};
- const update=(key:string,value:unknown)=>setDraft(d=>d?{...d,fields:{...d.fields,[key]:value}}:d);
+ const update=(key:string,value:unknown)=>{setPoiSaved(false);setDraft(d=>d?{...d,fields:{...d.fields,[key]:value}}:d);};
  const mutate=async(kind:Kind,target:number|null,operation:'create'|'patch'|'delete',rev:number,values?:Record<string,unknown>)=>{
    const result=await client.scoped<{ok:true;id:number;revision:number}>(endpoint,'POST',{kind,id:target,operation,expectedRevision:rev,...(values?{fields:values}:{})});
    await load();return result;
@@ -63,6 +80,21 @@ export function MasterLocationArchive({client,readOnly=false,onDirty}:{client:Bo
    if(!draft||readOnly||!snapshot)return;
    if(draft.revision!==snapshot.revision)throw new Error('Bozza obsoleta. Scarta e ricarica.');
    const payload={...draft.fields};
+   const choice=draft.kind==='poi'?entityChoice:null;
+   // Validate against the same authoritative entity archive before writing the POI.
+   const checkChoice=(target:number|null,archive:EntityData|null)=>{
+     if(!choice)return;
+     if(!archive?.ready)throw new Error('Archivio Entità non disponibile. Ricarica prima di collegare.');
+     const linked=target===null?undefined:archive.instances.find(e=>e.poi_id!==null&&Number(e.poi_id)===target);
+     if(choice.kind==='detach'){
+       if(!linked||Number(linked.id)!==choice.id||Number(linked.revision)!==choice.revision)throw new Error('Associazione modificata nel frattempo. Riseleziona l’entità.');
+     }else{
+       if(linked)throw new Error('Il POI è già associato a un’entità.');
+       const selected=choice.kind==='model'?archive.models.find(m=>Number(m.id)===choice.id):archive.instances.find(e=>Number(e.id)===choice.id&&e.poi_id==null);
+       if(!selected||Number(selected.revision)!==choice.revision)throw new Error('Entità o modello non più disponibile nella versione selezionata. Riseleziona.');
+     }
+   };
+   checkChoice(draft.id,entityDataRef.current);
    // Upload is explicit and never silently repeated after a failed save.
    if(draft.kind==='map'){
      let uploaded=asset;
@@ -74,7 +106,8 @@ export function MasterLocationArchive({client,readOnly=false,onDirty}:{client:Bo
    if(draft.kind==='link'&&draft.id!==null){const old=snapshot.link.find(r=>id(r)===draft.id);for(const side of ['from','to']){const end=payload[side] as Record<string,unknown>;if(old&&num(old[side+'_location_id'])!==end.locationId)payload[side]={...end,mapId:null,x:null,y:null};}}
    let result:{ok:true;id:number;revision:number};
    try{
-     result=await mutate(draft.kind,draft.id,draft.id===null?'create':'patch',draft.revision,payload);
+     if(draft.kind==='poi'&&poiSaved&&draft.id!==null)result={ok:true,id:draft.id,revision:snapshot.revision};
+     else result=await mutate(draft.kind,draft.id,draft.id===null?'create':'patch',draft.revision,payload);
    }catch(e){
      if(!(e instanceof CampaignSessionError)||e.code!=='STALE_EDITOR')throw e;
      // Live movement and visibility also increment the shared revision.
@@ -94,7 +127,35 @@ export function MasterLocationArchive({client,readOnly=false,onDirty}:{client:Bo
        throw retry;
      }
    }
-   if(!alive.current)return;if(draft.kind==='location'){setLoc(result.id);setTab('general');}if(draft.kind==='map')setMap(result.id);clear();
+   if(!alive.current)return;
+   if(draft.kind==='poi'&&choice){
+     // The POI and the entity use separate existing transactions. Once the first
+     // succeeds, keep its real ID: a retry must never create a second POI.
+     const savedId=Number(result.id);
+     setPoiSaved(true);
+     setDraft(d=>d?{...d,id:savedId,revision:Number(result.revision)}:d);
+     try{
+       checkChoice(savedId,entityDataRef.current);
+       const selected=entityDataRef.current!;
+       if(choice.kind==='model'){
+         const model=selected.models.find(m=>Number(m.id)===choice.id)!;
+         await client.scoped('/api/admin/entities','POST',{action:'instance_create',modelId:choice.id,poiId:savedId,config:{...model.config,name:str(payload.name).trim()}});
+       }else{
+         await client.scoped('/api/admin/entities','POST',{action:'instance_update',id:choice.id,expectedRevision:choice.revision,poiId:choice.kind==='detach'?null:savedId});
+       }
+       clear();
+       await load();
+       return;
+     }catch(e){
+       try{
+         const fresh=await load();
+         const row=fresh.poi.find(r=>id(r)===savedId);
+         if(alive.current&&row){setDraft(d=>d?{...d,id:savedId,revision:fresh.revision,baseRow:{...row}}:d);setEntityChoice(null);setEntityPicker(null);}
+       }catch{/* keep saved POI id; no automatic retry */}
+       throw new Error('POI salvato. Verifica l’associazione nell’archivio prima di riprovare: '+String(e));
+     }
+   }
+   if(draft.kind==='location'){setLoc(result.id);setTab('general');}if(draft.kind==='map')setMap(result.id);clear();
  });
  const remove=(kind:Kind,row:Row)=>{if(!snapshot||readOnly||!mayLeave()||!window.confirm('Eliminare '+names[kind]+' '+label(row)+'? Le risorse referenziate sono protette.'))return;void run(async()=>{await mutate(kind,id(row),'delete',snapshot.revision);clear();if(kind==='location'&&loc===id(row)){setLoc(null);setMap(null);}if(kind==='map'&&map===id(row))setMap(null);});};
  const ancestry=(child:number,root:number)=>{const seen=new Set<number>();let current:number|null=child;while(current!=null&&!seen.has(current)){if(current===root)return true;seen.add(current);current=num(snapshot?.location.find(r=>id(r)===current)?.parent_id);}return false;};
@@ -126,7 +187,21 @@ export function MasterLocationArchive({client,readOnly=false,onDirty}:{client:Bo
  };
  const input=(key:string,title:string,multi=false)=><label className="block text-xs">{title}{multi?<textarea className={masterField} value={str(draft?.fields[key])} onChange={e=>update(key,e.target.value)}/>:<input className={masterField} value={str(draft?.fields[key])} onChange={e=>update(key,e.target.value)}/>}</label>;
  const flag=(key:string,title:string)=><EntitySegments label={title} value={bool(draft?.fields[key])?'yes':'no'} options={[["yes","Sì"],["no","No"]]} disabled={busy||readOnly} onChange={v=>update(key,v==='yes')}/>;
- const locationSelect=(title:string,value:unknown,change:(v:number|null)=>void,allowEmpty=false)=><div className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/60 p-3"><p className="text-xs text-cyan-200">{title}: {value==null?(allowEmpty?'Nessun genitore':'Seleziona'):label(places.find(r=>id(r)===Number(value))??{id:value})}</p><CatalogPicker label={'Cerca '+title.toLocaleLowerCase('it')} rows={places} name={r=>pathFor(id(r)).map(label).join(' / ')} disabled={busy||readOnly} choose={r=>change(id(r))}/>{allowEmpty&&<button type="button" className={silphMasterAction} onClick={()=>change(null)}>Nessun genitore</button>}</div>;
+ const locationSelect=(title:string,value:unknown,change:(v:number|null)=>void,allowEmpty=false)=><CompactLocationChoice key={title} title={title} value={value} rows={places} name={r=>pathFor(id(r)).map(label).join(' / ')} disabled={busy||readOnly} allowEmpty={allowEmpty} change={change}/>;
+ const linkedEntity=draft?.kind==='poi'&&draft.id!==null?entities.find(e=>e.poi_id!==null&&Number(e.poi_id)===draft.id):undefined;
+ const selectedEntity=entityChoice?.kind==='model'?entityData?.models.find(m=>Number(m.id)===entityChoice.id):entityChoice?entities.find(e=>Number(e.id)===entityChoice.id):undefined;
+ const categoryName=(e:EntityModel)=>entityData?.categories[e.category]??e.category;
+ const selectAssociation=(e:EntityModel,kind:EntityChoice['kind'])=>{setEntityChoice({kind,id:Number(e.id),revision:Number(e.revision)});setEntityPicker(null);};
+ const entitySection=()=> <section className="rounded-lg border border-cyan-500/25 bg-slate-950/60 p-3 space-y-2">
+   <div className="flex items-center gap-2"><Boxes className="size-4 text-cyan-300"/><h5 className="font-mono text-xs font-bold uppercase text-cyan-200">Entità associata</h5></div>
+   {!entityData?.ready?<p className="text-xs text-amber-300">Archivio Entità non disponibile. Puoi salvare il POI senza associazione.</p>:<>
+   {linkedEntity?<div className="flex flex-wrap items-center gap-2 rounded-md border border-emerald-500/30 bg-slate-900 p-2">{(()=>{const Icon=entityIcon(linkedEntity.category);return <Icon className="size-5 shrink-0 text-cyan-300"/>;})()}<div className="min-w-0 flex-1"><strong className="block text-sm">{linkedEntity.config.name}</strong><p className="text-xs text-slate-400">{categoryName(linkedEntity)} · {entityChoice?.kind==='detach'?'Da scollegare al salvataggio':'Collegata'}</p></div><button type="button" className={silphMasterAction} disabled={busy||readOnly} onClick={()=>{if(entityChoice?.kind==='detach')setEntityChoice(null);else if(window.confirm('Scollegare l’istanza? L’entità e la sua configurazione resteranno nell’archivio.'))selectAssociation(linkedEntity,'detach');}}>{entityChoice?.kind==='detach'?'Annulla':<><Unlink className="size-3.5"/> Scollega</>}</button></div>:<>
+   {selectedEntity&&entityChoice?.kind!=='detach'?<div className="flex items-center gap-2 rounded-md border border-cyan-500/40 bg-cyan-950/20 p-2">{(()=>{const Icon=entityIcon(selectedEntity.category);return <Icon className="size-5 shrink-0 text-cyan-300"/>;})()}<div className="min-w-0 flex-1"><strong className="block text-sm">{selectedEntity.config.name}</strong><p className="text-xs text-slate-400">{categoryName(selectedEntity)} · {entityChoice?.kind==='model'?'Nuova istanza da modello':'Istanza da collegare'}</p>{entityChoice?.kind==='model'&&<p className="text-[11px] text-cyan-200">Nome nuova istanza: {str(draft?.fields.name)||'Nome del POI'}</p>}</div><button type="button" className={silphMasterAction} disabled={busy||readOnly} onClick={()=>{setEntityChoice(null);setEntityPicker(null);}}>Annulla scelta</button></div>:<><p className="text-xs text-slate-400">Nessuna entità. Il POI può anche restare descrittivo.</p><div className="flex flex-wrap gap-2"><button type="button" className={'silph-tasto-menu '+(entityPicker==='attach'?'silph-tasto-menu-attivo':'')} disabled={busy||readOnly} aria-expanded={entityPicker==='attach'} onClick={()=>setEntityPicker(v=>v==='attach'?null:'attach')}><Link2 className="inline size-3.5 mr-1"/>Collega istanza</button><button type="button" className={'silph-tasto-menu '+(entityPicker==='model'?'silph-tasto-menu-attivo':'')} disabled={busy||readOnly} aria-expanded={entityPicker==='model'} onClick={()=>setEntityPicker(v=>v==='model'?null:'model')}><Plus className="inline size-3.5 mr-1"/>Crea da modello</button></div></>}
+   {entityPicker==='attach'&&<CatalogPicker label="Cerca istanza non collocata" rows={entities.filter(e=>e.poi_id==null)} name={e=>e.config.name+' · '+categoryName(e)} disabled={busy||readOnly} choose={e=>selectAssociation(e,'attach')}/>}
+   {entityPicker==='model'&&<CatalogPicker label="Cerca modello di entità" rows={entityData.models} name={e=>e.config.name+' · '+categoryName(e)} disabled={busy||readOnly} choose={e=>selectAssociation(e,'model')}/>}
+   </>}
+   </>}
+ </section>;
  const actions=(kind:Draft['kind'],r:Row)=><div className="flex shrink-0 gap-1">{!readOnly&&<><button type="button" title="Modifica" aria-label={'Modifica '+names[kind]+' '+label(r)} className={silphMasterAction} disabled={busy} onClick={()=>edit(kind,r)}><Pencil className="size-3.5"/></button><button type="button" title="Elimina" aria-label={'Elimina '+names[kind]+' '+label(r)} className={silphMasterAction} disabled={busy} onClick={()=>remove(kind,r)}><Trash2 className="size-3.5"/></button></>}</div>;
  const pathFor=(value:number):Row[]=>{const result:Row[]=[],seen=new Set<number>();let current:number|null=value;while(current!==null&&!seen.has(current)){seen.add(current);const row=places.find(r=>id(r)===current);if(!row)break;result.unshift(row);current=num(row.parent_id);}return result;};
  const visibility=(r:Row)=><span className="font-mono text-[10px] text-slate-400">{bool(r.default_visible)?'Visibile inizialmente':'Nascosto inizialmente'}</span>;
@@ -159,11 +234,11 @@ export function MasterLocationArchive({client,readOnly=false,onDirty}:{client:Bo
        </div></>:<div className="silph-container text-sm text-slate-400">Seleziona un luogo dall’albero.</div>}
      </div>
    </div>}
-       {draft&&<SilphDialog icon={draft.kind==='location'?MapPin:draft.kind==='map'?MapIcon:draft.kind==='poi'?Diamond:draft.kind==='loot'?Package:DoorOpen} title={(draft.id===null?'Crea ':'Modifica ')+names[draft.kind]} wide onClose={()=>{if(mayLeave())clear();}} confirmation={{confirmLabel:'Salva scheda',busyLabel:'Salvataggio…',busy,canConfirm:!readOnly&&!!str(draft.fields.name).trim()&&draft.revision===snapshot?.revision,onConfirm:submit}}>{error&&<p role="alert" className="text-xs text-amber-300">{error}</p>}<fieldset disabled={busy||readOnly} className="silph-container space-y-2">
+       {draft&&<SilphDialog icon={draft.kind==='location'?MapPin:draft.kind==='map'?MapIcon:draft.kind==='poi'?Diamond:draft.kind==='loot'?Package:DoorOpen} title={(draft.id===null?'Crea ':'Modifica ')+names[draft.kind]} wide onClose={()=>{if(mayLeave())clear();}} confirmation={{confirmLabel:draft.kind==='poi'&&entityChoice?(entityChoice.kind==='model'?'Salva e crea istanza':entityChoice.kind==='detach'?'Salva e scollega':'Salva e collega'):'Salva scheda',busyLabel:'Salvataggio…',busy,canConfirm:!readOnly&&!!str(draft.fields.name).trim()&&draft.revision===snapshot?.revision,onConfirm:submit}}>{error&&<p role="alert" className="text-xs text-amber-300">{error}</p>}<fieldset disabled={busy||readOnly} className="silph-container space-y-2">
          {input('name','Nome')}
          {draft.kind==='location'&&<>{locationSelect('Luogo genitore',draft.fields.parentId,v=>update('parentId',v),true)}{input('publicName','Nome pubblico')}{input('category','Categoria')}<details className="space-y-1 text-xs"><summary>Ambienti naturali per le lotte</summary><p>Proposta al Master quando prepara una lotta qui. Non attiva meteo, terreno o bonus.</p>{Object.entries(v6Environments).filter(([id])=>!v6TerrainIds.includes(id)).map(([id,label])=><label key={id} className="flex gap-2"><input type="checkbox" checked={((draft.fields.battleEnvironments??[]) as string[]).includes(id)} onChange={e=>{const current=(draft.fields.battleEnvironments??[]) as string[];const next=e.target.checked?[...current,id]:current.filter(v=>v!==id);update('battleEnvironments',next.length?next:null);}}/>{label}</label>)}</details>{input('description','Descrizione',true)}{input('masterNotes','Note Master',true)}{flag('isPublished','Pubblicato')}{flag('isSecret','Segreto')}</>}
          {draft.kind==='map'&&<>{draft.id!==null&&<p className="text-xs text-amber-300">Sostituire l’immagine mantiene poligoni, punti e coordinate: verifica che la nuova planimetria corrisponda.</p>}{locationSelect('Luogo della mappa',draft.fields.locationId,v=>update('locationId',v))}<label className="block text-xs">File planimetria<input className="block max-w-full" type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{setFile(e.target.files?.[0]??null);setAsset(null);}}/></label>{asset!=null&&<p className="text-xs">Asset già caricato: #{asset}</p>}{flag('defaultVisible','Visibile inizialmente')}<EntitySegments label="Copertura iniziale" value={str(draft.fields.initialVisibility)} options={[["hidden","Nascosta"],["partial","Parziale"],["full","Completa"]]} disabled={busy||readOnly} onChange={v=>update('initialVisibility',v)}/></>}
-         {draft.kind==='poi'&&<>{locationSelect('Luogo',draft.fields.locationId,v=>update('locationId',v))}{input('poiType','Tipo POI')}{input('description','Descrizione',true)}{input('masterNotes','Note Master',true)}{flag('defaultVisible','Visibile inizialmente')}</>}
+         {draft.kind==='poi'&&<>{locationSelect('Luogo',draft.fields.locationId,v=>update('locationId',v))}{entitySection()}{input('poiType','Tipo POI')}{input('description','Descrizione',true)}{input('masterNotes','Note Master',true)}{flag('defaultVisible','Visibile inizialmente')}</>}
          {draft.kind==='loot'&&<>{locationSelect('Luogo fisico oggetto',draft.fields.locationId,v=>{setDraft(d=>d?{...d,fields:{...d.fields,locationId:v,poiId:null}}:d);})}<div className="space-y-2"><p className="text-xs text-cyan-200">POI: {draft.fields.poiId==null?'Oggetto visibile nel luogo':label(snapshot!.poi.find(r=>id(r)===Number(draft.fields.poiId))??{id:draft.fields.poiId})}</p><CatalogPicker label="Cerca POI associato" rows={snapshot!.poi.filter(p=>num(p.location_id)===draft.fields.locationId)} name={label} disabled={busy||readOnly} choose={r=>update('poiId',id(r))}/><button type="button" className={silphMasterAction} onClick={()=>update('poiId',null)}>Nessun POI</button></div><EntityItemPicker label="Strumento enciclopedia" items={(snapshot!.items??[]).map(r=>({dbId:id(r),name:label(r),category:str(r.category)||'Strumenti',imageUrl:str(r.image_url)||null}))} disabled={busy||readOnly} value={num(draft.fields.itemId)} onChange={itemId=>{const selected=snapshot!.items?.find(i=>id(i)===itemId);setDraft(d=>d?{...d,fields:{...d.fields,itemId,...(selected?{name:label(selected)}:{})}}:d);}}/><NumberStepper label="Quantità" value={Number(draft.fields.quantity)} min={1} max={2147483647} disabled={busy||readOnly} onChange={n=>update('quantity',Math.round(n??1))}/>{input('notes','Note Master',true)}{draft.id!==null&&flag('isCollected','Segna raccolto senza consegnare (correzione storico)')}<p className="text-xs text-slate-400">La visibilità dipende dal luogo e dal POI; nessuna consegna prima dell’approvazione.</p></>}
          {draft.kind==='link'&&<>{(['from','to'] as const).map(s=><div key={s}>{locationSelect(s==='from'?'Partenza':'Arrivo',(draft.fields[s] as Row).locationId,v=>update(s,{locationId:v}))}</div>)}{input('linkType','Tipo accesso')}{flag('bidirectional','Bidirezionale')}{flag('requiresMasterApproval','Richiede conferma Master')}{flag('defaultVisible','Visibile inizialmente')}<EntitySegments label="Stato accesso" value={str(draft.fields.accessState)} options={[["blocked","Bloccato"],["available","Disponibile"]]} disabled={busy||readOnly||draft.baseRow?.controller_poi_id!=null} onChange={v=>update('accessState',v)}/><EntitySegments label="Livello minimo ACCESS" value={String(draft.fields.minAccessLevel??0)} options={[["0","Nessun requisito"],["1","LV 1"],["2","LV 2"],["3","LV 3"]]} disabled={busy||readOnly} onChange={v=>update('minAccessLevel',Number(v))}/>{draft.baseRow?.controller_poi_id!=null&&<p className="text-xs text-slate-400">Porta associata: lo stato fisico è controllato dall'entità; il livello ACCESS si applica comunque.</p>}{input('requirementsNote','Requisiti aggiuntivi (richiedono conferma Master)',true)}</>}
        </fieldset></SilphDialog>}
