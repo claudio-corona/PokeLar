@@ -204,3 +204,30 @@ function pokelar_archive_authorized_file(PDO $pdo,array $cfg,array $doc,string $
     if($bytes===false||strlen($bytes)!==$size) pokelar_cam_deny(404,'MEDIA_NOT_AVAILABLE');
     return ['mime'=>$mime,'filename'=>$doc['original_filename']?:$doc['title'],'bytes'=>$bytes];
 }
+
+function pokelar_archive_notes(PDO $pdo,array $ctx,array $body,bool $write):array{
+    $trainer=(int)($ctx['trainerId']??0);
+    if(($ctx['role']??null)!=='trainer'||$trainer<1)throw new DomainException('Personaggio non disponibile.',403);
+    $scope=$ctx['campaignId'];
+    $q=$pdo->prepare('SELECT id FROM trainers WHERE campaign_id=? AND id=? FOR UPDATE');
+    $q->execute([$scope,$trainer]);
+    if(!$q->fetchColumn())throw new DomainException('Personaggio non disponibile.',403);
+    $q=$pdo->prepare("SELECT id,content_text FROM archive_documents WHERE campaign_id=? AND owner_trainer_id=? AND title='NOTE' AND storage_path IS NULL ORDER BY id LIMIT 1 FOR UPDATE");
+    $q->execute([$scope,$trainer]);$row=$q->fetch(PDO::FETCH_ASSOC);
+    $text=(string)($row['content_text']??'');
+    $version=hash('sha256',$text);
+    if($write){
+        if(array_diff(array_keys($body),['text','version'])||!is_string($body['text']??null)||mb_strlen($body['text'])>100000||!is_string($body['version']??null))
+            throw new DomainException('Note non valide. Massimo 100.000 caratteri.',400);
+        if(!hash_equals($version,$body['version']))throw new DomainException('NOTE aggiornate in un’altra finestra. La bozza è conservata. Riapri il documento prima di salvare.',409);
+        $text=$body['text'];
+        if($row){
+            $pdo->prepare('UPDATE archive_documents SET content_text=? WHERE campaign_id=? AND id=? AND owner_trainer_id=?')->execute([$text,$scope,$row['id'],$trainer]);
+        }else{
+            $pdo->prepare("INSERT INTO archive_documents(campaign_id,owner_trainer_id,title,category,visibility,content_type,content_text) VALUES(?,?,'NOTE','doc','restricted','text/plain',?)")->execute([$scope,$trainer,$text]);
+            $row=['id'=>(int)$pdo->lastInsertId()];
+        }
+        $version=hash('sha256',$text);
+    }
+    return ['ok'=>true,'id'=>$row?(int)$row['id']:null,'text'=>$text,'version'=>$version];
+}
