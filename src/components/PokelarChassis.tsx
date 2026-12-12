@@ -2266,7 +2266,7 @@ export function PokelarChassis({
                                 );
                               })()}
 
-                              {currentTab === 'stats' && <PokemonCardStats pokemon={pkmn}
+                              {currentTab === 'stats' && <PokemonCardStats playerLayout pokemon={pkmn}
                                 currentStats={currentStats} onLaunchCustomDice={onLaunchCustomDice} />}
 
                               {/* TAB 3: ABILITIES & TYPE MATCHUPS (Italiano collegato a Enciclopedia Abilità) */}

@@ -1,4 +1,4 @@
-import { BookOpen, BrainCircuit, Compass, Shield, Swords, Users, Zap } from 'lucide-react';
+import { Award, BookOpen, BrainCircuit, Compass, Shield, Swords, Users, Zap } from 'lucide-react';
 import { explainPokeroleMoveDicePool, translatePokeroleFormulaToItalian } from '../data/encyclopediaData';
 import { pokemonSkillGroups, skillBaseAttributes, skillLabel, skillValue } from '../data/pokeroleSkills';
 import type { PokemonMember, PokemonStats } from '../types/pokelar';
@@ -12,6 +12,14 @@ const attributes = [
   ['acc', 'Precisione', null],
 ] as const;
 
+const socialAttributes = [
+  ['tou', 'Tosto', 'tough'],
+  ['coo', 'Freddo', 'cool'],
+  ['bea', 'Bellezza', 'beauty'],
+  ['cut', 'Grazia', 'cute'],
+  ['cle', 'Astuzia', 'clever'],
+] as const;
+
 const cell = 'p-2.5 rounded-lg bg-slate-900 border border-slate-800/80 transition-all group text-center relative';
 const skillRow = 'grid w-full grid-cols-[minmax(0,1fr)_auto] items-start gap-2 rounded p-1.5 text-left';
 const groups = {
@@ -21,12 +29,31 @@ const groups = {
   KNOW: { icon: BookOpen, border: 'border-sky-500/30', divider: 'border-sky-500/20', text: 'text-sky-400', hover: 'group-hover:text-sky-300', badge: 'bg-sky-950 text-sky-300' },
 };
 
-export function PokemonCardStats({ pokemon, currentStats, onLaunchCustomDice, readOnly=false,view='all' }: {
+function PlayerAttributeCell({code,label,value,limit,social=false,onRoll}:{
+  code:string;label:string;value:number|undefined;limit:number;social?:boolean;onRoll?:()=>void;
+}){
+  const valid=typeof value==='number'&&Number.isFinite(value);
+  const count=valid?Math.max(0,Math.floor(value)):0;
+  const dots=Array.from({length:Math.max(0,Math.ceil(limit),count)},(_,i)=><span key={i}
+    className={'w-1.5 h-1.5 rounded-full '+(valid&&i<count?(social?'bg-amber-400 shadow-[0_0_4px_rgba(251,191,36,0.6)]':'bg-cyan-400 shadow-[0_0_4px_rgba(6,182,212,0.6)]'):'bg-slate-800')}/>);
+  const body=<>
+    <div className={'text-[10px] text-slate-400 font-bold uppercase '+(social?'group-hover:text-amber-300':'group-hover:text-cyan-300')}>{code}</div>
+    <div className="text-lg font-extrabold text-slate-100 mt-0.5">{valid?value:'—'}</div>
+    {dots.length>0&&<div aria-hidden="true" className="mt-1.5 flex flex-wrap justify-center gap-0.5">{dots}</div>}
+    <div className="text-[9px] text-slate-400 font-mono mt-1 opacity-70 break-words">{label}</div>
+  </>;
+  const style=cell+' min-w-0 !px-1.5';
+  return onRoll&&valid&&count>0?<button type="button" className={style+' cursor-pointer '+(social?'hover:border-amber-500/50':'hover:border-cyan-500/50')}
+    title={`Lancia ${value} dadi per ${label}`} onClick={onRoll}>{body}</button>:<div className={style} title={!valid?'Attributo non disponibile':undefined}>{body}</div>;
+}
+
+export function PokemonCardStats({ pokemon, currentStats, onLaunchCustomDice, readOnly=false,view='all',playerLayout=false }: {
   pokemon: PokemonMember;
   currentStats: Partial<PokemonStats>;
   onLaunchCustomDice?: (label: string, pool: number, module: string) => void;
   readOnly?:boolean;
   view?:'all'|'stats'|'skills';
+  playerLayout?:boolean;
 }) {
   const { stats, attrLimits, derived } = pokemon;
   const combat = derived && [
@@ -37,7 +64,38 @@ export function PokemonCardStats({ pokemon, currentStats, onLaunchCustomDice, re
   const bonus = derived?.skillBonus ?? 0;
 
   return <div className="space-y-3.5">
-    {view!=='skills'&&stats && <section className="silph-container">
+    {view!=='skills'&&playerLayout&&<div className="@container">
+      <div className="grid min-w-0 grid-cols-1 gap-3.5 @min-[48rem]:grid-cols-2">
+        <section className="silph-container @container min-w-0">
+          <div className="silph-titolo-container flex-wrap gap-1">
+            <h3 className="text-xs font-mono text-cyan-400 uppercase font-semibold flex items-center gap-1.5"><Zap className="w-3.5 h-3.5 text-cyan-400"/> Attributi primari Pokémon</h3>
+            {!readOnly&&onLaunchCustomDice&&<span className="text-[10px] font-mono text-slate-400">Tocca per lanciare dadi</span>}
+          </div>
+          <div className="grid grid-cols-3 @min-[22rem]:grid-cols-5 gap-1.5 font-mono">
+            {attributes.filter(([key])=>key!=='acc').map(([key,label,limitKey])=>{
+              const value=currentStats[key]??stats?.[key];
+              const limit=Math.max(value??0,limitKey?attrLimits?.[limitKey]??0:0);
+              return <PlayerAttributeCell key={key} code={key} label={label} value={value} limit={limit}
+                onRoll={!readOnly&&onLaunchCustomDice&&value!=null?()=>onLaunchCustomDice(`${pokemon.name} · ${label} (${key.toUpperCase()} ${value})`,value,'DEX'):undefined}/>;
+            })}
+          </div>
+        </section>
+        <section className="silph-container @container min-w-0">
+          <div className="silph-titolo-container flex-wrap gap-1">
+            <h3 className="text-xs font-mono text-amber-400 uppercase font-semibold flex items-center gap-1.5"><Award className="w-3.5 h-3.5 text-amber-400"/> Statistiche sociali (Contest)</h3>
+            {!readOnly&&onLaunchCustomDice&&<span className="text-[10px] font-mono text-slate-400">Tocca per lanciare dadi</span>}
+          </div>
+          <div className="grid grid-cols-3 @min-[22rem]:grid-cols-5 gap-1.5 font-mono">
+            {socialAttributes.map(([key,label,socialKey])=>{
+              const value=pokemon.socialStats?.[socialKey]??currentStats[key]??stats?.[key];
+              return <PlayerAttributeCell key={key} code={key} label={label} value={value} limit={5} social
+                onRoll={!readOnly&&onLaunchCustomDice&&value!=null?()=>onLaunchCustomDice(`${pokemon.name} · ${label} (${key.toUpperCase()} ${value})`,value,'DEX'):undefined}/>;
+            })}
+          </div>
+        </section>
+      </div>
+    </div>}
+    {view!=='skills'&&!playerLayout&&stats && <section className="silph-container">
       <div className="silph-titolo-container">
         <h3 className="text-xs font-mono text-cyan-400 uppercase font-semibold flex items-center gap-1.5">
           <Zap className="w-3.5 h-3.5 text-cyan-400" /> Attributi primari Pokémon
