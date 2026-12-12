@@ -47,7 +47,6 @@ export function TopNav({
   pokemonCount = 0,
   user,
   isMaster = false,
-  trnrCode,
   trainerName,
   onOpenMasterConsole,
   onOpenAdmin,
@@ -63,7 +62,7 @@ export function TopNav({
         isFramelessMobile ? 'px-3.5 py-2' : 'px-4 sm:px-8 py-3'
       }`}
     >
-      <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
+      <div className="max-w-7xl mx-auto flex min-w-0 items-center justify-between gap-2 sm:gap-3">
         {/* Zone 1: Brand wordmark */}
         <div
           className="flex items-center gap-2.5 shrink-0 cursor-pointer"
@@ -165,7 +164,7 @@ export function TopNav({
         )}
 
         {/* Zone 3: PWA Install, Console Master, Google Auth & Audio */}
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1.5 sm:gap-2 md:flex-none">
           <PWAInstallButton compact={isFramelessMobile} />
 
           {onOpenAdmin&&<button type="button" title="Console Admin" className="silph-tasto-menu" onClick={onOpenAdmin}>Admin</button>}
@@ -187,18 +186,15 @@ export function TopNav({
 
           {/* Authenticated User & TRNR Badge */}
           {user ? (
-            <div className="flex items-center gap-1 p-1 bg-slate-900 border border-emerald-500/30 rounded-lg text-xs font-mono">
+            <div className="flex min-w-0 max-w-full flex-1 items-center gap-1 p-1 bg-slate-900 border border-emerald-500/30 rounded-lg text-xs font-mono sm:flex-none">
               <div
                 title={`${user.displayName || user.email}${trainerName ? ` · ${trainerName}` : ''}`}
-                className="flex items-center gap-1.5 px-2 py-1 rounded-md text-emerald-300"
+                className="flex min-w-0 flex-1 items-center gap-1.5 px-1 sm:px-2 py-1 rounded-md text-emerald-300"
               >
                 <UserCheck className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
-                <span className="hidden lg:inline max-w-[110px] truncate font-medium">
-                  {trainerName || user.displayName || user.email}
-                </span>
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-950/90 text-emerald-300 border border-emerald-500/30 text-[10px] font-semibold">
-                  <span>{trnrCode || 'TRNR'}</span>
-                  <span className="tabular-nums text-emerald-200">· {pokemonCount} PKMN</span>
+                <span className="inline-flex min-w-0 max-w-full items-center gap-1 rounded bg-emerald-950/90 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300 border border-emerald-500/30">
+                  <span className="min-w-0 max-w-24 truncate sm:max-w-36 lg:max-w-44">{trainerName || user.displayName || 'Personaggio'}</span>
+                  <span className="hidden shrink-0 tabular-nums text-emerald-200 sm:inline">· {pokemonCount} PKMN</span>
                 </span>
               </div>
 
@@ -210,7 +206,7 @@ export function TopNav({
                     onRefreshData();
                   }}
                   title="Aggiorna dati da MariaDB"
-                  className="px-1.5 py-1 rounded-md text-[10px] font-semibold flex items-center gap-1 transition-colors cursor-pointer border bg-slate-950/70 hover:bg-slate-800 text-slate-300 border-slate-700/80"
+                  className="shrink-0 px-1.5 py-1 rounded-md text-[10px] font-semibold flex items-center gap-1 transition-colors cursor-pointer border bg-slate-950/70 hover:bg-slate-800 text-slate-300 border-slate-700/80"
                 >
                   <RefreshCw className="w-3 h-3 text-cyan-400" />
                   <span className="hidden xl:inline">Aggiorna</span>
@@ -223,7 +219,7 @@ export function TopNav({
                   data-skip-auto-renew="true"
                   onClick={onSignOut}
                   title="Disconnetti sessione"
-                  className="p-1 text-slate-400 hover:text-rose-400 hover:bg-slate-800 rounded transition-colors cursor-pointer"
+                  className="shrink-0 p-1 text-slate-400 hover:text-rose-400 hover:bg-slate-800 rounded transition-colors cursor-pointer"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                 </button>
@@ -248,7 +244,7 @@ export function TopNav({
             onClick={onToggleMute}
             title={isMuted ? 'Attiva audio effetti' : 'Disattiva audio'}
             aria-label={isMuted ? 'Attiva audio effetti' : 'Disattiva audio'}
-            className="min-h-[36px] min-w-[36px] p-2 text-slate-400 hover:text-slate-100 hover:bg-slate-800/80 rounded-lg border border-slate-800 flex items-center justify-center transition-colors cursor-pointer"
+            className="shrink-0 min-h-[36px] min-w-[36px] p-2 text-slate-400 hover:text-slate-100 hover:bg-slate-800/80 rounded-lg border border-slate-800 flex items-center justify-center transition-colors cursor-pointer"
           >
             {isMuted ? (
               <VolumeX className="w-4 h-4 text-rose-400" />
