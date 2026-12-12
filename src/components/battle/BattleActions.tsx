@@ -92,6 +92,8 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
   deferResources?:boolean;
   playerDialog?:{open:boolean;onClose:()=>void;notice?:ReactNode;header?:ReactNode};
   execute: (action: string, body: Record<string, unknown>) => Promise<boolean>; busy: boolean }) {
+  const limit=combatant.finishedRound?0:(battle.state.combatRules?.actionLimit??5);
+  const autoRoll=!!battle.state.combatRules?.autoRoll;
   const scoped=battle.state.unavailableDomains?.includes('advancedCombat')??false;
   const defenseSettings = (kind: string, stats = combatant.pokemon?.derived) => {
     if (kind === 'evade') return {pool:stats?.evasion,formula:'Destrezza + Evasione'};
@@ -259,7 +261,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
   const itemDifficulty=nextBattleActionDifficulty(pokemonMedicine?combatant:itemPayer);
   const medicineOpportunity=!pokemonMedicine||Boolean(medicineTarget?.active&&medicineTarget.team===combatant.team&&
     (combatant.inArena?ownsTurn:selectedTurn?.key===medicineTarget.key&&medicineTarget.trainerId===combatant.trainerId));
-  const medicineBudget=!pokemonMedicine||(itemDifficulty<=5&&Boolean(combatant.inArena||nextBattleActionDifficulty(itemPayer)<=5));
+  const medicineBudget=!pokemonMedicine||(itemDifficulty<=limit&&Boolean(combatant.inArena||nextBattleActionDifficulty(itemPayer)<=limit));
 
   const held = combatant.heldEquipment;
   const extraBerries = Object.entries(held?.extraBerries ?? {});
@@ -272,7 +274,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
       [value,label,!initialReaction && !reactionOptions.length ? 'Seleziona un attacco in arrivo.' : undefined]);
   if (combatant.pokemon) {
     if (initialReaction) {
-      if (hasReactionMoves) defenseChoices.push(['move','Reazione con mossa']);
+      if (hasReactionMoves&&(!autoRoll||defenseOptions?.includes('move'))) defenseChoices.push(['move','Reazione con mossa']);
       defenseChoices.push(['react','Reazione al tavolo']);
     } else {
       defenseChoices.push(['react','Reazione',!reactionOptions.length ? 'Nessun attacco in arrivo.' : undefined]);
@@ -283,13 +285,13 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
     {id:'defense',label:'Difesa',icon:Shield,actions:defenseChoices},
     {id:'items',label:'Strumenti',icon:Backpack,actions:combatant.pokemon ?
       [['held','Attiva strumento tenuto',canActivateHeld ? undefined : held?.manualReason ?? 'Nessuno strumento da attivare.']] :
-      [['item','Usa dalla Borsa',itemTurn ? (itemDifficulty > 5 ? 'Cinque azioni del round esaurite.' : undefined) : combatant.inArena ? 'Attendi il turno dell’Allenatore.' : 'Attendi il turno di un tuo Pokémon.']]},
+      [['item','Usa dalla Borsa',itemTurn ? (itemDifficulty > limit ? 'Azioni del round esaurite.' : undefined) : combatant.inArena ? 'Attendi il turno dell’Allenatore.' : 'Attendi il turno di un tuo Pokémon.']]},
     {id:'maneuvers',label:'Manovre',icon:Footprints,actions:maneuvers.filter(([id]) => battle.status === 'draft' ?
       ['ambush','stabilize-an-ally'].includes(id) : !['ambush','struggle'].includes(id)).map(([id,label]) => [id,label])},
     {id:'trainer',label:'Allenatore',icon:UserRound,actions:combatant.pokemon ? [['switch','Cambio Pokémon'],['withdraw','Ritiro']] :
-      [['command',combatant.inArena?'Comando · 1 azione':'Comando gratuito',combatant.inArena?(!ownsTurn?'Attendi il turno dell’Allenatore.':minimumAccuracy>5?'Cinque azioni del round esaurite.':undefined):undefined],['capture','Cattura'],['switch','Cambio Pokémon'],['withdraw','Ritiro'],['skill','Skill'],
-        ['search_cover','Cerca copertura',!combatant.inArena||combatant.coverTurnDeferred||!ownsTurn?'Solo nel proprio turno in mischia.':minimumAccuracy>5?'Cinque azioni del round esaurite.':undefined],
-        ['reach_cover','Raggiungi copertura',!combatant.coverLocated?'Individua prima un riparo.':!combatant.inArena||!ownsTurn||combatant.coverTurnDeferred?'Solo nel proprio turno in mischia.':minimumAccuracy>5?'Cinque azioni del round esaurite.':undefined]]},
+      [['command',combatant.inArena?'Comando · 1 azione':'Comando gratuito',combatant.inArena?(!ownsTurn?'Attendi il turno dell’Allenatore.':minimumAccuracy>limit?'Azioni del round esaurite.':undefined):undefined],['capture','Cattura'],['switch','Cambio Pokémon'],['withdraw','Ritiro'],['skill','Skill'],
+        ['search_cover','Cerca copertura',!combatant.inArena||combatant.coverTurnDeferred||!ownsTurn?'Solo nel proprio turno in mischia.':minimumAccuracy>limit?'Azioni del round esaurite.':undefined],
+        ['reach_cover','Raggiungi copertura',!combatant.coverLocated?'Individua prima un riparo.':!combatant.inArena||!ownsTurn||combatant.coverTurnDeferred?'Solo nel proprio turno in mischia.':minimumAccuracy>limit?'Azioni del round esaurite.':undefined]]},
     {id:'other',label:'Altro',icon:Ellipsis,actions:[['other','Altra azione'],...(onModules ? [['modules','Moduli Silph'] as Choice] : [])]},
   ];
   const scopedKinds=['move','evade','clash','specialClash','switch','withdraw'];
@@ -323,15 +325,16 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
   const actionFormula=kind==='move'?move?.accuracyFormula??book?.accuracyFormula:kind==='skill'?trainerSkill?.formula:usesMedicine?medicineSkill?.formula:kind==='capture'?launchRoll?.formula:maneuver?maneuverFormula:initialDefense?.formula;
   const liveTargets=master||targets.every(key=>targetsAvailable.some(target=>target.key===key&&(kind!=='move'||candidateKeys.includes(key)||automaticTargets?.includes(key))));
   const needsLoyalty = combatant.obedience==='low'&&combatant.obeying==null&&!['noDefense','pass','withdraw','recharge'].includes(kind);
+  const autoCheck=autoRoll&&(kind==='move'||defensive||kind==='capture'||isTrainerSkill||maneuver);
   const canSend = (!needsLoyalty||master) && liveTargets && (!initialReaction||reactionOptions.some(action=>action.id===initialReaction)) && (!currentQuote||currentQuote.available) && (!formation||(recallOptions.some(p=>p.key===selectedRecall)&&(kind!=='switch'||incomingOptions.has(deployPokemonId)))) && !actionDisabledReason && heldReady && (priorityOnly || Boolean(activeCategory?.actions.some(([value]) => value === kind))) && (!maneuver || ((kind==='flee' || kind==='help-another' || targets.length===1) &&
     (!['help-another','cover-an-ally'].includes(kind) || Boolean(maneuverAction)) &&
-    (kind!=='help-another' || roll.mode!=='successes') && isRollReady(maneuverRoll,willReroll))) && (!usesMedicine || targets.length === 1 && medicineOpportunity && medicineBudget && medicineRoll && isRollReady(medicineRoll,willReroll)) && (!priorityOnly || combatant.key === battle.state.activeKey || Boolean(reaction)) && (!isTrainerSkill || Boolean(trainerSkill)) && (!defensive || Boolean(reaction) && withRoll) && (!movePick || Boolean(move)) && (!itemPick || inventory > 0) && (kind !== 'capture' || targets.length === 1 && launchRoll != null && isRollReady(launchRoll,willReroll))
+    (autoCheck || (kind!=='help-another' || roll.mode!=='successes') && isRollReady(maneuverRoll,willReroll)))) && (!usesMedicine || targets.length === 1 && medicineOpportunity && medicineBudget && medicineRoll && isRollReady(medicineRoll,willReroll)) && (!priorityOnly || combatant.key === battle.state.activeKey || Boolean(reaction)) && (!isTrainerSkill || Boolean(trainerSkill)) && (!defensive || Boolean(reaction) && withRoll) && (!movePick || Boolean(move)) && (!itemPick || inventory > 0) && (kind !== 'capture' || targets.length === 1 && launchRoll != null && (autoCheck||isRollReady(launchRoll,willReroll)))
     && (kind !== 'move' || (targetMode === 'randomEnemy' ? candidateKeys.length > 0 :
       targetMode === 'area' && !move?.chargeTargets ? targets.length === sortedArea.length && targets.length > 0 &&
         targets.filter(key => targetsAvailable.find(target => target.key === key)?.team !== combatant.team).length ===
         sortedArea.filter(key => targetsAvailable.find(target => target.key === key)?.team !== combatant.team).length :
-        targets.some((key) => targetsAvailable.some((target) => target.key === key))) && (deferAccuracy || isRollReady(accuracy, willReroll)))
-    && (kind === 'move' || !withRoll || isTrainerSkill && deferAccuracy || isRollReady(roll, willReroll));
+        targets.some((key) => targetsAvailable.some((target) => target.key === key))) && (autoCheck || deferAccuracy || isRollReady(accuracy, willReroll)))
+    && (autoCheck || kind === 'move' || !withRoll || isTrainerSkill && deferAccuracy || isRollReady(roll, willReroll));
   const notes = new Map((catalog?.movePropertyNotes ?? []).map((item) => [normalizeMoveProperty(item.label),item.comment]));
   const categoryNavigation = (<nav className="flex flex-wrap gap-1.5 rounded-xl border border-slate-800 bg-slate-950/75 p-2" aria-label="Categorie azioni">
         {visibleCategories.map(({id,label,icon:Icon,actions}) => <button key={id} type="button" aria-pressed={category === id}
@@ -370,7 +373,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
       {!scoped && !priorityOnly && !initialReaction && battle.status === 'active' && combatant.pokemon && <button type="button"
         className={`${tacticalButton} ml-auto shrink-0`} disabled={busy || waitingForRound || (!master&&!ownsTurn)}
         onClick={() => void execute('submit',{kind:'pass',key:combatant.key,targets:[]})}>
-        <SkipForward size={15} /> Passa turno
+        <SkipForward size={15} /> Passa / Attendi
       </button>}
     </div>
     {needsLoyalty&&<section className="rounded-xl border border-amber-500/40 bg-amber-950/20 p-3 space-y-2">
@@ -547,7 +550,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
       </label>}
       {master && move?.moveId===166 && <label className="flex gap-2 text-xs"><input type="checkbox" checked={carryAllowed} onChange={event=>setCarryAllowed(event.target.checked)} /> Conferma la capacità di trasporto se i dati richiedono una decisione</label>}
       {((kind==='move' && move && !reaction) || isTrainerSkill && trainerSkill) && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={deferAccuracy} onChange={event=>setDeferAccuracy(event.target.checked)} /> Registra l’azione prima del tiro per consentire Aiuto</label>}
-      {maneuver ? <RollEditor roll={maneuverRoll} onChange={setRoll} fixedDifficulty={maneuverDifficulty} fixedPool={maneuverPool!=null} requireSuccesses willReroll={willReroll} /> : usesMedicine ? medicineRoll && <><p className="text-xs text-cyan-200">{pokemonMedicine?(combatant.inArena?'Costo: 1 azione Allenatore':'Costo: 1 azione Allenatore + 1 azione Pokémon'):'Costo secondo il turno corrente'}</p>{!medicineOpportunity&&<p className="text-xs text-amber-200">Attendi il turno del Pokémon da curare o dell’Allenatore in mischia.</p>}{!medicineBudget&&<p className="text-xs text-amber-200">Budget azioni esaurito.</p>}<RollEditor title="Acume + Medicina" roll={medicineRoll} onChange={setRoll} fixedPool minimumDifficulty={itemDifficulty} requireSuccesses willReroll={willReroll} /></> : kind === 'capture' ? launchRoll && <RollEditor title="1 · Lancio della Poké Ball" roll={launchRoll} onChange={setRoll} fixedPool
+      {autoCheck ? <p className="text-xs text-cyan-200">Tiro automatico alla conferma</p> : maneuver ? <RollEditor roll={maneuverRoll} onChange={setRoll} fixedDifficulty={maneuverDifficulty} fixedPool={maneuverPool!=null} requireSuccesses willReroll={willReroll} /> : usesMedicine ? medicineRoll && <><p className="text-xs text-cyan-200">{pokemonMedicine?(combatant.inArena?'Costo: 1 azione Allenatore':'Costo: 1 azione Allenatore + 1 azione Pokémon'):'Costo secondo il turno corrente'}</p>{!medicineOpportunity&&<p className="text-xs text-amber-200">Attendi il turno del Pokémon da curare o dell’Allenatore in mischia.</p>}{!medicineBudget&&<p className="text-xs text-amber-200">Budget azioni esaurito.</p>}<RollEditor title="Acume + Medicina" roll={medicineRoll} onChange={setRoll} fixedPool minimumDifficulty={itemDifficulty} requireSuccesses willReroll={willReroll} /></> : kind === 'capture' ? launchRoll && <RollEditor title="1 · Lancio della Poké Ball" roll={launchRoll} onChange={setRoll} fixedPool
         minimumDifficulty={minimumAccuracy} requireSuccesses luckyChant={combatant.luckyChant} willReroll={willReroll} allowWill={Boolean(combatant.will)} /> :
         kind === 'move' ? !deferAccuracy && move && targetCount > 0 && <RollEditor title="1 · Tiro di precisione obbligatorio" roll={accuracy} onChange={setAccuracy}
         minimumDifficulty={minimumAccuracy} requireSuccesses luckyChant={combatant.luckyChant} willReroll={willReroll} allowWill={Boolean(combatant.will)} /> :

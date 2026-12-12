@@ -552,3 +552,55 @@ expect($s['pending'][$incoming]['responsesByTarget']['u']===['kind'=>'noDefense'
 $s=$beforeDecision;unset($s['pending'][$incoming]);
 refuses(fn()=>pokelar_battle_decide_disobedience($pdo,1,$s,$master,['pendingId'=>'refused-reaction','choice'=>'execute']),'non è più in attesa');
 echo "PASS disobedient reactions, same-attack approval, no premature damage, loss and expired attack rejection\n";
+
+// Run the campaign command pipeline inside the isolated database.
+$pdo->exec("UPDATE trainers SET rank_label='Ace'; UPDATE trainer_pokemon SET rank_label='Standard',loyalty=5");
+foreach (['average','maximum','standard'] as $mode) {
+    $s=fresh();
+    $s['combatRules']=['defenseMode'=>'separate','damageMode'=>$mode,'autoRoll'=>true,'autoPass'=>true,'actionLimit'=>1];
+    $row=['id'=>1,'status'=>'active'];
+    $user=['id'=>1,'role'=>'trainer','trainer_id'=>1];
+    $pdo->beginTransaction();
+    $digital=pokelar_digital_command(['action'=>'submit','key'=>'u','kind'=>'move','targets'=>['a'],'moveId'=>11000+$ids['tackle'],
+        'requestId'=>bin2hex(random_bytes(12)),'roll'=>['mode'=>'successes','successes'=>100]]);
+    $tmp=$s;
+    pokelar_battle_record_step($pdo,$row,$tmp,$user,$digital);
+    $roll=$tmp['pending'][$digital['requestId']]['roll'];
+    expect($roll['mode']==='digital'&&count($roll['faces'])===$roll['pool']&&$roll['pool']>0,'Precisione digitale');
+    $pdo->rollBack();
+    $pdo->beginTransaction();
+    $tmp=$s;
+    $attackId=submit($tmp,'u','move',['a'],'tackle');
+    $tmp['pending'][$attackId]['declinedFate']=true;
+    $evadeId=submit($tmp,'a','evade',[],null,['reactionTo'=>$attackId,'roll'=>['mode'=>'digital']]);
+    $tmp['pending'][$evadeId]['declinedFate']=true;
+    pokelar_battle_continue($pdo,$row,$tmp,$user,['action'=>'submit'],[]);
+    expect(!$tmp['pending']&&pokelar_round_counts($pdo,1,$tmp)['a']===1,$tmp['autoNotice']??'Reazione');
+    $pdo->rollBack();
+    $pdo->beginTransaction();
+    $pid=submit($s,'u','move',['a'],'tackle');
+    pokelar_battle_continue($pdo,$row,$s,$user,['action'=>'submit'],[]);
+    expect(!empty($s['pending'][$pid]['askFate']),'Volontà');
+    foreach ([['action'=>'decline_fate','pendingId'=>$pid],['action'=>'submit','key'=>'a','kind'=>'noDefense','reactionTo'=>$pid]] as $body){
+        $body['requestId']=bin2hex(random_bytes(12));
+        if($body['action']==='submit')$user['trainer_id']=2;
+        $event=pokelar_battle_record_step($pdo,$row,$s,$user,$body);
+        pokelar_battle_continue($pdo,$row,$s,$user,$body,$event);
+        expect(empty($s['autoNotice']),$s['autoNotice']??'');
+    }
+    expect(!$s['pending'],'Risoluzione automatica');
+    $logs=$pdo->query("SELECT data_json FROM battle_events ORDER BY id")->fetchAll(PDO::FETCH_COLUMN);
+    $damage=null;
+    foreach($logs as $log) $damage=json_decode($log,true)['details']['damageRoll']??$damage;
+    expect($damage!==null,'Registro danni');
+    if($mode!=='standard')expect(!$damage['faces']&&$damage['successes']===($mode==='maximum'?$damage['pool']:intdiv($damage['pool']+1,2)),'Successi deterministici');
+    foreach(['a','ally','b'] as $key){
+        $body=['action'=>'finish_actions','key'=>$key,'round'=>1,'requestId'=>bin2hex(random_bytes(12))];
+        $user['trainer_id']=$s['participants'][$key]['trainerId'];
+        $event=pokelar_battle_record_step($pdo,$row,$s,$user,$body);
+        pokelar_battle_continue($pdo,$row,$s,$user,$body,$event);
+    }
+    expect($s['round']===2&&empty($s['finishedActions']),$s['autoNotice']??'Nuovo round');
+    $pdo->rollBack();
+}
+echo "PASS combat rules\n";

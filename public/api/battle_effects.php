@@ -2067,6 +2067,11 @@ function pokelar_battle_card(PDO $pdo, array $state, int $id,?string $scope=null
     $form = $state['battleForms'][$id] ?? [];
     $pokemon = pokelar_admin_fetch_single_pokemon($pdo,$id,$form,$scope);
     if (!$pokemon) return null;
+    if(isset($state['combatRules']['defenseMode'])&&$pokemon['derived']['defenseMode']!==$state['combatRules']['defenseMode']){
+        $derived=pokelar_derived($pokemon['stats'],$pokemon['skills'],$pokemon['rank'],null,$state['combatRules']['defenseMode']);
+        unset($derived['maxHp'],$derived['maxWill']);
+        $pokemon['derived']=array_replace($pokemon['derived'],$derived);
+    }
     $originalOwner=$pokemon['trainerId'];
     $pokemon['abilities']=$form['mega']['abilities'] ?? pokelar_battle_selected_abilities($state,$id);
     if (str_starts_with($form['slug'] ?? '','terapagos-terastal') &&

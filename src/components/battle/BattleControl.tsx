@@ -1,7 +1,7 @@
 import {CampaignSessionError} from '../../services/campaignSession';
 import type {BoundCampaignClient} from '../../services/campaignSession';
 import type {LocationEntry,PokemonMember} from '../../types/pokelar';
-import { MegaBattleCommand } from './BattleView';
+import { FinishActions, FateDecisions, MegaBattleCommand } from './BattleView';
 import {BattleAbilitySelection} from './BattleAbilitySelection';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Check, Dices, Flag, Minus, Play, Plus, Shield, Swords, Trash2, Zap } from 'lucide-react';
@@ -108,6 +108,10 @@ export function BattleControl({ trainers, campaignClient, readOnly=false }: {
     finally { setBusy(false); running.current = false; }
   };
 
+  useEffect(()=>{
+    if(overlay==='resolve'&&battle?.state.combatRules?.autoRoll&&!Object.values(battle.state.pending).some(p=>p.id===pendingId))setOverlay(undefined);
+  },[battle,overlay,pendingId]);
+
   const create = async (event: FormEvent) => {
     event.preventDefault();
     if (readOnly || !name.trim() || running.current) return;
@@ -155,6 +159,9 @@ export function BattleControl({ trainers, campaignClient, readOnly=false }: {
     {notice && <p role="status" className="text-sm text-emerald-300">{notice}</p>}
     {battle?.id === id && <div key={battle.id} className="space-y-3">
       <BattleHeaderCard battle={battle} master />
+      <FateDecisions master battle={battle} run={execute} busy={busy||readOnly}/>
+      {battle.state.autoNotice&&<p role="status" className="text-sm text-amber-200">{battle.state.autoNotice}</p>}
+      {battle.state.roundComplete&&<p role="status" className="text-sm text-cyan-200">Azioni ordinarie terminate. Verifica gli interventi degli allenatori e la fine dello scontro.</p>}
       {lifecycleOnly&&<p role="status" className="text-sm text-amber-200">Incontro tra allenatori. Aggiungi i Pokémon nella preparazione per accedere alle mosse supportate.</p>}
       {scopedOrdinary&&<p role="status" className="text-sm text-amber-200">Lotta CAM ordinaria. Il motore verifica le abilità e le mosse disponibili.</p>}
       <BattleAbilitySelection battle={battle} busy={readOnly||busy} execute={execute}/>
@@ -208,6 +215,7 @@ export function BattleControl({ trainers, campaignClient, readOnly=false }: {
           <BattleBoard battle={battle} master selected={combatant?.key} onSelect={(entry) => setSelected(entry.key)} busy={busy}
             onReorder={!readOnly&&battle.status !== 'ended' ? (keys) => void execute('reorder',{keys}) : undefined}
             quickControls={(entry) => readOnly||battle.status === 'ended' ? null : <>
+              {!entry.isPlayer&&<FinishActions battle={battle} entry={entry} run={execute} busy={busy}/>}
               <QuickControls combatant={entry} run={execute} busy={busy} initiativeOnly={!fullCombat} />
               <div className="flex flex-wrap gap-1">
                 {(fullCombat||scopedOrdinary&&battle.status==='active'&&entry.isPokemon)&&['active','draft'].includes(battle.status) && entry.active && <button type="button" className={tacticalButton} onClick={() => {
@@ -726,11 +734,12 @@ function AttackResolution({ action, battle, run, busy }: { action: Pending; batt
   const pending = Object.values(battle.state.pending);
   const attacking = battle.state.participants.find((entry) => entry.key === action.key);
   const subject = battle.state.participants.find((entry) => entry.key === defender);
-  const defenseOptions = action.move?.abilityCannotEvadeTargets?.includes(defender)
+  const defenseOptions = action.availableDefenses?.[defender] ?? (action.move?.abilityCannotEvadeTargets?.includes(defender)
     ? action.defenseOptions?.filter((option) => option !== 'evade')
-    : action.defenseOptions;
+    : action.defenseOptions);
   const selectedResponse = pending.find((entry) => entry.id === response);
   const nameOf = (key: string) => battle.state.participants.find((entry) => entry.key === key)?.name ?? key;
+  if(action.askFate)return <FateDecisions master battle={battle} run={run} busy={busy}/>;
   if(action.kind==='disobedience')return <DisobedienceDecision action={action} battle={battle} run={run} busy={busy}/>;
   if (action.kind !== 'move') {
     const replies = pending.filter((entry) => entry.reactionTo === action.id);
@@ -761,7 +770,7 @@ function AttackResolution({ action, battle, run, busy }: { action: Pending; batt
             {outcome && <span className="text-xs text-cyan-200">{outcome.kind === 'noDefense' ? 'Nessuna risposta'
               : outcome.kind === 'evade' ? (outcome.passed ? 'Evasione riuscita' : 'Evasione fallita')
                 : (outcome.passed ? 'Contrasto riuscito' : 'Contrasto fallito')}</span>}
-            {!linked.length && !outcome && !action.damageByTarget?.[key] && <button type="button" className={tacticalButton}
+            {!action.askFate && action.availableDefenses?.[key]?.length!==0 && !linked.length && !outcome && !action.damageByTarget?.[key] && <button type="button" className={tacticalButton}
               onClick={() => { setResponse(''); setDefender(key); }}>Decidi risposta</button>}
           </li>;
         })}
@@ -898,6 +907,7 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
   const repeatPool = ladder && Math.min(100, Math.max(1, ladder.before + Object.values(ladder.modifiers).reduce((sum,value) => sum + value,0) - (ladder.modifiers.critical ?? 0) - (ladder.modifiers.Ponderazione ?? 0) - (ladder.modifiers.Peso ?? 0) - (ladder.modifiers.Antagonismo ?? 0) - (ladder.modifiers.Imprudenza ?? 0) - (ladder.modifiers.Maturazione ?? 0) - (ladder.modifiers['Mossa e strumento tenuto'] ?? 0) + (field?.itemMoveDice ?? 0) + (field?.abilityDice ?? 0) + (field?.rivalryDice ?? 0) + (field?.unawareDice ?? 0) + (field?.ripenDice ?? 0) + critical + analytic - defense));
   const calculatedPool = repeatPool != null ? Math.max(0,repeatPool - (ladder?.roll.pool ?? 0)) :
     beforeDefense === '' ? null : Math.min(100, Math.max(1,Number(beforeDefense) + abilityDice + extraDice + (field?.itemMoveDice ?? 0) + (field?.abilityDice ?? 0) + (field?.rivalryDice ?? 0) + (field?.unawareDice ?? 0) + (field?.ripenDice ?? 0) + (field?.dice ?? 0) + situational + stab + critical + analytic - defense));
+  const damageRule=battle.state.combatRules?.damageMode??'standard';
   const damageInput = {...damageRoll,mode:ladder?.parental?.[0].mode ?? ladder?.roll.mode ?? damageRoll.mode,pool:calculatedPool ?? damageRoll.pool};
   const strongerTarget = fixedDamage == null && (action?.highestDefense ?? defense) > defense + baseCritical - critical - analytic;
   const stage = (step: 'roll_accuracy' | 'roll_damage') => run(step, {
@@ -1043,7 +1053,7 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
               {(action?.sheerForceAvailable || action?.sheerForceItemAvailable) && !ladder && <label className="flex items-center gap-2 text-xs">
                 <input type="checkbox" checked={sheerForce} onChange={(event) => setSheerForce(event.target.checked)} /> {action.sheerForceItemAvailable ? 'Forzabruta · rinuncia all’effetto aggiunto dallo strumento per +2 dadi' : 'Forzabruta · +2 dadi senza effetti aggiuntivi'}
               </label>}
-              {calculatedPool !== 0 && <RollEditor roll={damageInput} luckyChant={actingCombatant?.luckyChant} fixedPool={calculatedPool !== null} fixedMode={Boolean(ladder)} onChange={setDamageRoll} damage requireSuccesses />}
+              {damageRule==='standard' && !battle.state.combatRules?.autoRoll && calculatedPool !== 0 && <RollEditor roll={damageInput} luckyChant={actingCombatant?.luckyChant} fixedPool={calculatedPool !== null} fixedMode={Boolean(ladder)} onChange={setDamageRoll} damage requireSuccesses />}
               <details><summary className="cursor-pointer text-xs text-rose-200">Difesa, modificatori ed efficacia</summary>
                 <label className="block text-xs">Riserva prima della difesa (difesa {defense})
                   <input className={masterField} type="number" min={0} disabled={Boolean(ladder)} value={ladder?.before ?? beforeDefense} onChange={(event) => setBeforeDefense(event.target.value)} />
@@ -1060,8 +1070,8 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
                 {stab > 0 && `STAB +${stab}d6`}{stab > 0 && critical > 0 && ' · '}{critical > 0 && `Brutto Colpo +${critical}d6`}
               </p>}
               <button type="button" className={`${tacticalButton} border-rose-500/60 bg-rose-950 text-rose-200`}
-                disabled={busy || (calculatedPool !== 0 && !isRollReady(damageInput))} onClick={() => void stage('roll_damage')}>
-                <Dices size={15} /> {calculatedPool === 0 ? 'Riusa il tiro di danno' : damageInput.mode === 'digital' ? 'Tira danno' : 'Registra danno'}
+                disabled={busy || (damageRule==='standard' && !battle.state.combatRules?.autoRoll && calculatedPool !== 0 && !isRollReady(damageInput))} onClick={() => void stage('roll_damage')}>
+                <Dices size={15} /> {damageRule==='maximum'?'Applica Danni Massimi':damageRule==='average'?'Applica Danni Medi':calculatedPool === 0 ? 'Riusa il tiro di danno' : damageInput.mode === 'digital' ? 'Tira danno' : 'Registra danno'}
               </button>
             </>)}
         </section>

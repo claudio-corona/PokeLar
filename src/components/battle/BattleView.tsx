@@ -87,8 +87,8 @@ export function CombatantCard({ combatant, battle, selected, master, onSelect, q
     <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-slate-400">
       <span className="rounded bg-slate-800 px-1.5 py-0.5 text-cyan-200">INI {combatant.initiative ?? '—'}</span>
       {p?.types?.split(/[/|,]/).filter(Boolean).map((type) => <TypeBadge key={type} type={type.trim()} />)}
-      {p && <><span>{p.rank}</span><span className={p.statusCondition !== 'Sano' ? 'text-amber-300' : ''}>{p.statusCondition}</span><span>Azioni {count}</span></>}
-      {compact&&!p&&combatant.own&&<span>Azioni {count}</span>}
+      {p && <><span>{p.rank}</span><span className={p.statusCondition !== 'Sano' ? 'text-amber-300' : ''}>{p.statusCondition}</span><span>{combatant.finishedRound?'Azioni terminate':<>Azioni {count}/{battle.state.combatRules?.actionLimit??5}</>}</span></>}
+      {compact&&!p&&combatant.own&&<span>{combatant.finishedRound?'Azioni terminate':<>Azioni {count}/{battle.state.combatRules?.actionLimit??5}</>}</span>}
     </div>
     {combatant.heldEquipment && (compact?<details className="text-xs"><summary className="cursor-pointer text-cyan-200">Strumento tenuto</summary><HeldEquipmentDetails equipment={combatant.heldEquipment} compact /></details>:<HeldEquipmentDetails equipment={combatant.heldEquipment} compact />)}
     {quickControls}
@@ -166,7 +166,7 @@ export function RollLine({ roll }: { roll: Roll }) {
     {Boolean(roll.painPenalty) && <span className="text-amber-300">Dolore −{roll.painPenalty}</span>}
     {Boolean(roll.visibilityPenalty) && <span className="text-amber-300">Visibilità −{roll.visibilityPenalty}</span>}
     {roll.faces.map((die,index) => <span key={index} className={`grid size-6 place-items-center rounded border font-mono ${die >= 4 ? 'border-emerald-500/40 bg-emerald-950 text-emerald-200' : 'border-slate-700 bg-slate-800'}`}>{die}</span>)}
-    <span>{roll.mode === 'digital' ? 'Digitale' : roll.mode === 'physical' ? 'Dadi fisici' : 'Manuale'}</span>
+    <span>{roll.damageRule ? (roll.damageRule==='maximum'?'Danni Massimi · senza tiro':'Danni Medi · senza tiro') : roll.mode === 'digital' ? 'Digitale' : roll.mode === 'physical' ? 'Dadi fisici' : 'Manuale'}</span>
     {roll.willReroll && <span className="text-cyan-300">Dado ritirato {roll.willReroll.from} → {roll.willReroll.to}</span>}
     {roll.willFate && <span className="text-cyan-300">Destino forzato</span>}
     {Boolean(roll.accuracyPenalty) && <span className="text-amber-300">Bassa precisione −{roll.accuracyPenalty} successi</span>}
@@ -218,4 +218,31 @@ export function BattleLog({ battle }: { battle: Battle }) {
           {event.will.after === 0 && <span className="text-amber-200"> · Svenimento a fine scena</span>}</p>}
       </li>)}</ol>
   </section>;
+}
+
+
+type BattleRun=(action:string,data:Record<string,unknown>)=>Promise<unknown>;
+
+export function FinishActions({battle,entry,run,busy}:{battle:Battle;entry:Combatant;run:BattleRun;busy:boolean}){
+  if(!battle.state.combatRules?.autoPass||battle.status!=='active'||!entry.active||entry.finishedRound||
+    (entry.roundActions??0)>=battle.state.combatRules.actionLimit)return null;
+  return <button type="button" className={tacticalButton} disabled={busy} onClick={()=>{
+    if(window.confirm(`${entry.name} rinuncia alle azioni residue e alle reazioni che costano azioni fino al prossimo round. La scelta è definitiva. Continuare?`))
+      void run('finish_actions',{key:entry.key,round:battle.state.round});
+  }}>Termina azioni del round</button>;
+}
+
+export function FateDecisions({battle,run,busy,master=false}:{battle:Battle;run:BattleRun;busy:boolean;master?:boolean}){
+  return <>{Object.values(battle.state.pending).map(p=>{
+    const actor=battle.state.participants.find(m=>m.key===p.key);
+    if(!p.askFate||!actor||!p.roll)return null;
+    return <section key={p.id} className={tacticalPanel}>
+      <h3 className={tacticTitle}>{actor.name} · {p.label}</h3>
+      <RollLine roll={p.roll}/>
+      {master&&actor.isPlayer?<p className="text-xs">In attesa della scelta del giocatore sulla Volontà.</p>:<div className="flex flex-wrap gap-2">
+        <button type="button" className={tacticalButton} disabled={busy} onClick={()=>void run('push_fate',{pendingId:p.id})}>Forza il destino · +1 successo · 1 PV</button>
+        <button type="button" className={tacticalButton} disabled={busy} onClick={()=>void run('decline_fate',{pendingId:p.id})}>Prosegui senza Volontà</button>
+      </div>}
+    </section>;
+  })}</>;
 }

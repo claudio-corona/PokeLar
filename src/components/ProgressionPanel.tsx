@@ -715,6 +715,8 @@ type TechnicalRule = { speciesId: number; itemId: number; moveId: number; type: 
 const emptyRule: TechnicalRule = { speciesId:0,itemId:0,moveId:0,type:'MT' };
 
 export function ProgressionRulesPanel() {
+  const [rules,setRules]=useState({damageMode:'standard',actionLimit:5,autoRoll:false,autoPass:false});
+  const [loaded,setLoaded]=useState(false);
   const [mode,setMode] = useState('tabletop');
   const [status,setStatus] = useState('');
   const [busy,setBusy] = useState(true);
@@ -722,8 +724,8 @@ export function ProgressionRulesPanel() {
   const [technical,setTechnical] = useState<TechnicalRule[]>([]);
   const [draft,setDraft] = useState<TechnicalRule>(emptyRule);
   useEffect(() => {
-    Promise.all([apiRequest<{defenseMode:string;technicalMoves:TechnicalRule[]}>('/api/progression/rules'),fetchMasterBootstrapFromCloudDb()])
-      .then(([data,bootstrap]) => {setMode(data.defenseMode??'tabletop');setTechnical(Array.isArray(data.technicalMoves)?data.technicalMoves:[]);setCatalog(bootstrap);})
+    Promise.all([apiRequest<{defenseMode:string;combatRules:typeof rules;technicalMoves:TechnicalRule[]}>('/api/progression/rules'),fetchMasterBootstrapFromCloudDb().catch(()=>undefined)])
+      .then(([data,bootstrap]) => {setLoaded(true);setRules(data.combatRules??rules);setMode(data.defenseMode??'tabletop');setTechnical(Array.isArray(data.technicalMoves)?data.technicalMoves:[]);if(bootstrap)setCatalog(bootstrap);})
       .catch((error) => setStatus(String(error))).finally(() => setBusy(false));
   }, []);
   const species = catalog?.encyclopedias?.species ?? [];
@@ -737,10 +739,30 @@ export function ProgressionRulesPanel() {
   const describe = (rule: TechnicalRule) => [rule.type,...(['speciesId','itemId','moveId'] as const).map((key) =>
     options[key].find((entry) => entry.id===rule[key])?.name ?? 'Voce assente')].join(' · ');
   return <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-950 p-4">
+    <fieldset disabled={busy||!loaded} className="grid gap-3 md:grid-cols-2">
+      <section className={silphPanel+' space-y-3 p-3'}>
+        <h3 className="silph-titolo-container">Regole alternative</h3>
     <label className="block">Difese della campagna <select className={field} value={mode} onChange={(e) => setMode(e.target.value)}>
       <option value="tabletop">Tabletop · entrambe da Vitalità</option><option value="separate">Separata · Difesa speciale da Intuizione</option>
       <option value="separate_hp_limit">Separata · PS Pokémon dall’attributo col limite più alto</option>
     </select></label>
+        <label className="block">Modalità danno<select className={field} value={rules.damageMode} onChange={e=>setRules({...rules,damageMode:e.target.value})}>
+          <option value="standard">Standard</option><option value="average">Danni Medi</option><option value="maximum">Danni Massimi</option>
+        </select></label>
+        <p className="text-xs text-slate-400">Senza tiro, i Danni Medi assegnano metà dei dadi finali come successi, arrotondando per eccesso. Con Danni Massimi ogni dado è un successo.</p>
+        <label className="block">Limite Azioni per Round<select className={field} value={rules.actionLimit} onChange={e=>setRules({...rules,actionLimit:Number(e.target.value)})}>
+          {[1,2,3,4,5].map(n=><option key={n} value={n}>{n} {n===1?'azione':'azioni'}{n===5?' (standard)':''}</option>)}
+        </select></label>
+      </section>
+      <section className={silphPanel+' space-y-3 p-3'}>
+        <h3 className="silph-titolo-container">Automazioni</h3>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={rules.autoRoll} onChange={e=>setRules({...rules,autoRoll:e.target.checked})}/>Tiri Automatici</label>
+        <p className="text-xs text-slate-400">Il server esegue i tiri e risolve le reazioni scelte, le mosse ad area, i bersagli multipli e la fine round. Le decisioni restano ai partecipanti e al Master.</p>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={rules.autoPass} onChange={e=>setRules({...rules,autoPass:e.target.checked})}/>Passaggio Automatico delle Azioni</label>
+        <p className="text-xs text-slate-400">Salta chi non può agire e consente di rinunciare alle azioni residue del round.</p>
+        <p className="text-xs text-cyan-300">Le nuove opzioni si applicano agli incontri avviati dopo il salvataggio.</p>
+      </section>
+    </fieldset>
     <details className={`${silphPanel} p-3`}>
       <summary className="cursor-pointer">Compatibilità MT e DT (TR) verificata dal Master</summary>
       <div className="mt-2 flex flex-wrap gap-2">
@@ -758,9 +780,9 @@ export function ProgressionRulesPanel() {
       {technical.map((rule,index) => <p key={index} className="mt-2 text-sm">{describe(rule)} <button type="button" className={silphMasterAction}
         onClick={() => setTechnical(technical.filter((_,i) => i!==index))}>Rimuovi</button></p>)}
     </details>
-    <button type="button" className={silphMasterAction} disabled={busy} onClick={async () => {
+    <button type="button" className={silphMasterAction} disabled={busy||!loaded} onClick={async () => {
       setBusy(true);
-      try { await apiRequest('/api/progression/rules',{method:'PUT',body:{defenseMode:mode,technicalMoves:technical}});setStatus('Regole salvate.'); }
+      try { await apiRequest('/api/progression/rules',{method:'PUT',body:{combatRules:rules,defenseMode:mode,technicalMoves:technical}});setStatus('Regole salvate.'); }
       catch (error) {setStatus(String(error));} finally {setBusy(false);}
     }}>Salva regole</button>
     {status && <p role="status">{status}</p>}

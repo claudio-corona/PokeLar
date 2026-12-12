@@ -1,7 +1,7 @@
 import {CampaignSessionError} from '../../services/campaignSession';
 import {ApiError} from '../../services/apiClient';
 import type {BoundCampaignClient} from '../../services/campaignSession';
-import { MegaBattleCommand } from './BattleView';
+import { FinishActions, FateDecisions, MegaBattleCommand } from './BattleView';
 import { PokeballIcon } from '../PokeballIcon';
 import {BattleAbilitySelection} from './BattleAbilitySelection';
 import { useEffect, useRef, useState } from 'react';
@@ -77,7 +77,7 @@ export function BattlePlayer({ battle, installed, onModule, suspended, campaignC
   const mode=battle.state.moduleRules[module]??'approval';
   const execute=async(action:string,body:Record<string,unknown>)=>{
     if(running.current||!operational)return false;
-    const administrative=action==='select_ability'||action==='submit'&&body.kind==='deploy';
+    const administrative=['finish_actions','decline_fate','push_fate','select_ability'].includes(action)||action==='submit'&&body.kind==='deploy';
     if(!administrative&&(locked||body.key!==undefined&&body.key!==selected?.key))return false;
     if(panel==='incoming'&&!administrative&&action==='submit'&&
       (!liveReaction||body.reactionTo!==liveReaction.id||body.key!==liveReaction.targetKey))return false;
@@ -121,6 +121,7 @@ export function BattlePlayer({ battle, installed, onModule, suspended, campaignC
 </>;
   return <div className="space-y-3 text-left">
     <BattleHeaderCard battle={battle}/>
+    <FateDecisions battle={battle} run={execute} busy={busy||!operational}/>
     {error&&<p role="alert" className="rounded bg-rose-950 p-2 text-sm text-rose-200">{error}</p>}
     <BattleAbilitySelection battle={battle} player deployId={deployId} onCloseDeploy={()=>setDeployId(undefined)} busy={busy||!operational} execute={execute}/>
     {battle.status==='paused'&&<p className="rounded-xl border border-amber-500/30 bg-amber-950/40 p-3 text-sm">In pausa. Attendi che il Master riprenda il combattimento.</p>}
@@ -152,7 +153,8 @@ export function BattlePlayer({ battle, installed, onModule, suspended, campaignC
 
       </div>
       <div className="flex flex-wrap items-center gap-2 py-1 text-xs">
-        {selected&&<span className="text-cyan-200">{selected.key===battle.state.activeKey?'In turno':'Fuori turno'} · Azioni {selected.roundActions??0}/5</span>}
+        {selected&&<span className="text-cyan-200">{selected.key===battle.state.activeKey?'In turno':'Fuori turno'} · {selected.finishedRound?'Azioni terminate':<>Azioni {selected.roundActions??0}/{battle.state.combatRules?.actionLimit??5}</>}</span>}
+        {selected&&<FinishActions battle={battle} entry={selected} run={execute} busy={busy||!operational}/>}
         {target&&<span className="text-slate-400">Ispezione: {battle.state.participants.find(entry=>entry.key===target)?.publicName??'Soggetto non identificato'}</span>}
       </div>
       {!actorValid&&<p className="text-xs text-amber-200">Attore non più disponibile. Seleziona un combattente valido; nessun invio automatico.</p>}
