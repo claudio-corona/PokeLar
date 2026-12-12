@@ -38,7 +38,7 @@ function pokelar_terminal_config(PDO $pdo,string $scope,array $input):array{
         throw new DomainException('Profilo terminale non valido.',400);
     $out=[];$seen=[];
     foreach($docs as $d){
-        if(!is_array($d)||array_diff(array_keys($d),['id','titleVisible','readable','acquirable','reveal','seconds','replay']))throw new DomainException('Documento non valido.',400);
+        if(!is_array($d)||array_diff(array_keys($d),['id','titleVisible','readable','acquirable','reveal','seconds','replay','puzzles']))throw new DomainException('Documento non valido.',400);
         $id=pokelar_entity_id($d['id']??null);$visible=$d['titleVisible']??false;$read=$d['readable']??false;$copy=$d['acquirable']??false;
         $reveal=$d['reveal']??'permanent';$seconds=$d['seconds']??0;$replay=$d['replay']??false;
         if(isset($seen[$id])||!is_bool($visible)||!is_bool($read)||!is_bool($copy)||!is_bool($replay)||($read&&!$visible)||($copy&&!$read)||
@@ -46,7 +46,14 @@ function pokelar_terminal_config(PDO $pdo,string $scope,array $input):array{
             throw new DomainException('Permessi o durata documento non validi.',400);
         $doc=pokelar_archive_guard_document($pdo,$id,$scope);
         if($doc['owner_trainer_id']!==null)throw new DomainException('Usa un documento condivisibile del Master, non una copia personale.',409);
-        $seen[$id]=true;$out[]=['id'=>$id,'titleVisible'=>$visible,'readable'=>$read,'acquirable'=>$copy,'reveal'=>$reveal,'seconds'=>$seconds,'replay'=>$replay];
+        $puzzles=$d['puzzles']??[];
+        if($puzzles!==[]){
+            if(!$read)throw new DomainException('Rendi consultabile il documento prima di configurare la decifratura.',400);
+            $puzzles=pokelar_puzzle_config($puzzles);
+            if(array_intersect(array_column($puzzles,'type'),['energy_stabilization','timing_precision','system_repair']))
+                throw new DomainException('Questo minigioco richiede la regia o componenti riservati.',400);
+        }
+        $seen[$id]=true;$out[]=['id'=>$id,'titleVisible'=>$visible,'readable'=>$read,'acquirable'=>$copy,'reveal'=>$reveal,'seconds'=>$seconds,'replay'=>$replay,'puzzles'=>$puzzles];
     }
     return ['theme'=>$theme,'mode'=>$mode,'prompt'=>$prompt,'palette'=>$palette,'itemId'=>$item,'documents'=>$out];
 }
@@ -99,10 +106,47 @@ function pokelar_terminal_doc_policy(array $profile,int $id):array{
     $d=array_column($profile['config']['documents'],null,'id')[$id]??null;
     if(!$d||!$d['titleVisible']||!$d['readable'])throw new DomainException('Documento non disponibile.',404);return $d;
 }
+function pokelar_terminal_decrypted(PDO $pdo,array $ctx,array $e,array $profile,array $policy):bool{
+    if(empty($policy['puzzles']))return true;
+    $q=$pdo->prepare("SELECT 1 FROM entity_operations WHERE campaign_id=? AND entity_id=? AND trainer_id=?
+        AND requester_user_id=? AND context_revision=? AND interaction_type='DECRYPT' AND status='applied'
+        AND CAST(JSON_EXTRACT(config_json,'$.terminal.revision') AS UNSIGNED)=?
+        AND CAST(JSON_EXTRACT(config_json,'$.terminal.documentId') AS UNSIGNED)=? LIMIT 1");
+    $q->execute([$ctx['campaignId'],$e['id'],$ctx['trainerId'],$ctx['userId'],$ctx['revision'],(int)$profile['revision'],(int)$policy['id']]);
+    return (bool)$q->fetchColumn();
+}
+
+function pokelar_terminal_start_decrypt(PDO $pdo,array $ctx,array $e,array $profile,int $documentId):array{
+    if(!pokelar_terminal_granted($pdo,$ctx,$e,$profile))throw new DomainException('Accesso non autorizzato.',403);
+    $policy=pokelar_terminal_doc_policy($profile,$documentId);
+    $doc=pokelar_archive_guard_document($pdo,$documentId,$ctx['campaignId']);
+    if($doc['owner_trainer_id']!==null)throw new DomainException('Documento non disponibile.',404);
+    if(pokelar_terminal_decrypted($pdo,$ctx,$e,$profile,$policy))return ['ok'=>true,'challenge'=>null];
+
+    $presence=(new \Pokelar\Locations\Runtime($pdo,$ctx))->interactionPresence((int)$e['poi_id']);
+    $scope=$ctx['campaignId'];
+    $openKey=hash('sha256',pokelar_entity_json(['decrypt',$ctx['userId'],$ctx['trainerId'],$ctx['revision'],$e['id'],$e['revision'],$profile['revision'],$documentId,$presence]));
+    $existing=pokelar_entity_op_query($pdo,'SELECT * FROM entity_operations WHERE campaign_id=? AND open_key=? FOR UPDATE',[$scope,$openKey])[0]??null;
+    if($existing)return pokelar_puzzle_response($pdo,$ctx,$existing);
+
+    $config=['type'=>'DECRYPT','label'=>'Decifra · '.$doc['title'],'mode'=>'minigame','puzzles'=>$policy['puzzles'],
+        'terminal'=>['purpose'=>'decrypt','revision'=>(int)$profile['revision'],'documentId'=>$documentId]];
+    $config['puzzleRun']=pokelar_puzzle_begin($config,pokelar_puzzle_last_steps($pdo,$scope,(int)$ctx['trainerId'],(int)$e['id'],'DECRYPT',$policy['puzzles'],$documentId));
+    $requestKey=bin2hex(random_bytes(16));
+    $pdo->prepare("INSERT INTO entity_operations(campaign_id,entity_id,trainer_id,requester_user_id,context_revision,
+        request_key,payload_hash,interaction_type,entity_revision,presence_json,config_json,reserved_quantity,open_key)
+        VALUES(?,?,?,?,?,?,?,'DECRYPT',?,?,?,0,?)")
+        ->execute([$scope,$e['id'],$ctx['trainerId'],$ctx['userId'],$ctx['revision'],$requestKey,$openKey,$e['revision'],
+            pokelar_entity_json($presence),pokelar_entity_json($config),$openKey]);
+    $saved=pokelar_entity_op_query($pdo,'SELECT * FROM entity_operations WHERE campaign_id=? AND id=?',[$scope,$pdo->lastInsertId()])[0];
+    return pokelar_puzzle_response($pdo,$ctx,$saved);
+}
+
 function pokelar_terminal_doc(PDO $pdo,array $ctx,array $e,array $profile,int $id,bool $open=false,bool $replay=false):array{
     pokelar_terminal_presence($pdo,$ctx,$e);
     if(!pokelar_terminal_granted($pdo,$ctx,$e,$profile))throw new DomainException('Accesso non autorizzato.',403);
     $d=pokelar_terminal_doc_policy($profile,$id);
+    if(!pokelar_terminal_decrypted($pdo,$ctx,$e,$profile,$d))throw new DomainException('Decifra prima il documento.',403);
     $args=[$ctx['campaignId'],$e['id'],$profile['revision'],$ctx['userId'],$ctx['trainerId'],$id];
     $row=pokelar_entity_op_query($pdo,'SELECT * FROM entity_terminal_reveals WHERE campaign_id=? AND entity_id=? AND profile_revision=? AND user_id=? AND trainer_id=? AND document_id=? FOR UPDATE',$args)[0]??null;
     $now=time();$expires=$row['expires_at']??null;
@@ -123,11 +167,15 @@ function pokelar_terminal_player(PDO $pdo,array $ctx,int $id,array $body=[],bool
     $scope=$ctx['campaignId'];$e=pokelar_entity_row($pdo,$scope,'entity_instances',$id);$profile=pokelar_terminal_profile($pdo,$scope,$id);
     if(!$profile)throw new DomainException('Terminale non configurato.',404);
     pokelar_terminal_presence($pdo,$ctx,$e);$c=$profile['config'];
+    if($write&&($body['action']??null)==='decrypt'){
+        if(array_diff(array_keys($body),['action','documentId']))throw new DomainException('Richiesta non valida.',400);
+        return pokelar_terminal_start_decrypt($pdo,$ctx,$e,$profile,pokelar_entity_id($body['documentId']??null));
+    }
     if($write&&($body['action']??null)==='copy'){
         if(array_diff(array_keys($body),['action','documentId']))throw new DomainException('Richiesta non valida.',400);
         $did=pokelar_entity_id($body['documentId']??null);
         // Recheck the live grant, presence, profile policy and reveal deadline.
-        $r=pokelar_terminal_doc($pdo,$ctx,$e,$profile,$did);
+        $r=pokelar_terminal_doc($pdo,$ctx,$e,$profile,$did,true);
         if(!$r['policy']['acquirable'])throw new DomainException('Acquisizione non autorizzata.',403);
         $pdo->prepare('INSERT INTO archive_document_assignments(document_id,trainer_id,can_copy) VALUES(?,?,0) ON DUPLICATE KEY UPDATE document_id=VALUES(document_id)')->execute([$did,$ctx['trainerId']]);
         return ['ok'=>true,'acquired'=>true,'documentId'=>$did];
@@ -145,7 +193,7 @@ function pokelar_terminal_player(PDO $pdo,array $ctx,int $id,array $body=[],bool
         if(!$d['titleVisible'])continue;
         try{$doc=pokelar_archive_guard_document($pdo,$d['id'],$scope);}catch(DomainException){continue;}
         if($doc['owner_trainer_id']!==null)continue;
-        $docs[]=['id'=>$d['id'],'title'=>$doc['title'],'readable'=>$d['readable'],'acquirable'=>$d['acquirable'],'replay'=>$d['replay'],'folder'=>$doc['folder_label']??null,'acquired'=>in_array($d['id'],$assigned,true)];
+        $docs[]=['id'=>$d['id'],'title'=>$doc['title'],'readable'=>$d['readable'],'acquirable'=>$d['acquirable'],'replay'=>$d['replay'],'folder'=>$doc['folder_label']??null,'encrypted'=>!pokelar_terminal_decrypted($pdo,$ctx,$e,$profile,$d),'acquired'=>in_array($d['id'],$assigned,true)];
     }
     if(!$granted&&$c['mode']==='virtual_item'){
         $rows=pokelar_entity_op_query($pdo,'SELECT id,item_name,quantity FROM trainer_inventory WHERE trainer_id=? AND item_id=?',[(int)$ctx['trainerId'],$c['itemId']]);
