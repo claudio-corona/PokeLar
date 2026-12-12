@@ -123,26 +123,36 @@ function pokelar_terminal_player(PDO $pdo,array $ctx,int $id,array $body=[],bool
     $scope=$ctx['campaignId'];$e=pokelar_entity_row($pdo,$scope,'entity_instances',$id);$profile=pokelar_terminal_profile($pdo,$scope,$id);
     if(!$profile)throw new DomainException('Terminale non configurato.',404);
     pokelar_terminal_presence($pdo,$ctx,$e);$c=$profile['config'];
+    if($write&&($body['action']??null)==='copy'){
+        if(array_diff(array_keys($body),['action','documentId']))throw new DomainException('Richiesta non valida.',400);
+        $did=pokelar_entity_id($body['documentId']??null);
+        // Recheck the live grant, presence, profile policy and reveal deadline.
+        $r=pokelar_terminal_doc($pdo,$ctx,$e,$profile,$did);
+        if(!$r['policy']['acquirable'])throw new DomainException('Acquisizione non autorizzata.',403);
+        $pdo->prepare('INSERT INTO archive_document_assignments(document_id,trainer_id,can_copy) VALUES(?,?,0) ON DUPLICATE KEY UPDATE document_id=VALUES(document_id)')->execute([$did,$ctx['trainerId']]);
+        return ['ok'=>true,'acquired'=>true,'documentId'=>$did];
+    }
     if($write){
         if(array_diff(array_keys($body),['documentId','replay'])||!is_bool($body['replay']??false))throw new DomainException('Richiesta non valida.',400);
         $did=pokelar_entity_id($body['documentId']??null);$r=pokelar_terminal_doc($pdo,$ctx,$e,$profile,$did,true,$body['replay']??false);
         $doc=$r['doc'];
-        return ['ok'=>true,'id'=>$did,'title'=>$doc['title'],'text'=>$doc['content_text'],'reveal'=>$r['policy']['reveal'],'expiresAt'=>$r['expiresAt'],'serverNow'=>$r['serverNow'],
+        return ['ok'=>true,'id'=>$did,'title'=>$doc['title'],'text'=>$doc['content_text'],'contentType'=>$doc['content_type'],'reveal'=>$r['policy']['reveal'],'expiresAt'=>$r['expiresAt'],'serverNow'=>$r['serverNow'],
             'filePath'=>!empty($doc['storage_path'])&&pokelar_archive_storage_allowed($pdo,$doc['storage_path'],$scope)?'/api/media/terminal/'.$id.'/'.$did:null];
     }
     $granted=pokelar_terminal_granted($pdo,$ctx,$e,$profile);$docs=[];$items=[];
+    $assigned=pokelar_entity_op_query($pdo,'SELECT document_id FROM archive_document_assignments WHERE trainer_id=?',[$ctx['trainerId']]);$assigned=array_map('intval',array_column($assigned,'document_id'));
     if($granted)foreach($c['documents'] as $d){
         if(!$d['titleVisible'])continue;
         try{$doc=pokelar_archive_guard_document($pdo,$d['id'],$scope);}catch(DomainException){continue;}
         if($doc['owner_trainer_id']!==null)continue;
-        $docs[]=['id'=>$d['id'],'title'=>$doc['title'],'readable'=>$d['readable'],'acquirable'=>$d['acquirable'],'replay'=>$d['replay']];
+        $docs[]=['id'=>$d['id'],'title'=>$doc['title'],'readable'=>$d['readable'],'acquirable'=>$d['acquirable'],'replay'=>$d['replay'],'folder'=>$doc['folder_label']??null,'acquired'=>in_array($d['id'],$assigned,true)];
     }
     if(!$granted&&$c['mode']==='virtual_item'){
         $rows=pokelar_entity_op_query($pdo,'SELECT id,item_name,quantity FROM trainer_inventory WHERE trainer_id=? AND item_id=?',[(int)$ctx['trainerId'],$c['itemId']]);
         foreach($rows as $r)if((int)$r['quantity']>pokelar_inventory_reserved($pdo,(int)$r['id'],0,$scope))$items[]=['id'=>(int)$r['id'],'name'=>$r['item_name']];
     }
     $actions=array_values(array_filter(pokelar_entity_visible_actions($pdo,$ctx,$e),fn($a)=>in_array($a['type'],['ACCESS','NERO'],true)));
-    return ['ok'=>true,'actions'=>$actions,'theme'=>$c['theme'],'mode'=>$c['mode'],'prompt'=>$c['prompt'],'palette'=>$c['palette'],'granted'=>$granted,'documents'=>$docs,'items'=>$items];
+    return ['ok'=>true,'name'=>json_decode($e['config_json'],true,512,JSON_THROW_ON_ERROR)['name'],'actions'=>$actions,'theme'=>$c['theme'],'mode'=>$c['mode'],'prompt'=>$c['prompt'],'palette'=>$c['palette'],'granted'=>$granted,'documents'=>$docs,'items'=>$items];
 }
 // Start/resolve hooks use the sole R04.3 ledger. No secret answer is stored
 // in the attempt; only the evaluated result and profile revision.
