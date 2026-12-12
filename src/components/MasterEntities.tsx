@@ -1,13 +1,14 @@
 import {CatalogPicker,EntitySegments,EntityItemPicker,EntityItemImage,entityIcon,type EntityCatalogItem} from './entities/EntityMasterFields';
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {MasterContainerContents} from './entities/MasterContainerContents';
 import {Boxes,Lock,RadioTower} from 'lucide-react';
+import {mergeEntityEdit} from './entities/mergeEntityEdit';
 import {EntityOperationQueue} from './EntityOperationQueue';
 import {MasterDistribution} from './entities/distribution/MasterDistribution';
 import {PuzzleEditor,type PuzzleSpec} from './entities/puzzles/PuzzleEditor';
 import {MasterTerminal} from './entities/TerminalPanel';
 import {MasterMachinery,type MachineryConfig} from './entities/MachineryPanel';
-import type {BoundCampaignClient} from '../services/campaignSession';
+import {CampaignSessionError,type BoundCampaignClient} from '../services/campaignSession';
 import {masterField as field,FieldGroup} from './MasterRecordFields';
 import {silphCompactAction,silphSecondary} from './silphTheme';
 type Interaction={skill?:string;type:string;label:string;mode:string;limit:number|null;level:number;pool:number|null;difficulty:number|null;itemId:number|null;quantity:number;subject:string;puzzles?:PuzzleSpec[]};
@@ -16,9 +17,11 @@ type States=Record<string,string>;
 type Model={id:number;category:string;revision:number;config:Config;initialState:States};
 type Instance=Model&{model_id:number;poi_id:number|null;location_id:number|null;state:States;installed?:Record<string,number>};
 type Data={componentRecipients?:{id:number;name:string;locationId:number}[];ready:boolean;models:Model[];instances:Instance[];pois:{id:number;name:string;location_id:number;location_name:string}[];links:{id:number;name:string;from_location_id:number;to_location_id:number;controller_poi_id:number|null}[];categories:Record<string,string>;dimensions:Record<string,Record<string,string[]>>};
+const editableRecord=(r:Model|Instance)=>({config:r.config,initialState:r.initialState,...('state' in r?{state:r.state,modelId:Number(r.model_id),poiId:r.poi_id===null?null:Number(r.poi_id)}:{})});
 const blank=():Config=>({name:'',description:'',masterNotes:''});
 const labels:Record<string,string>={integrity:'Integrità',power:'Alimentazione',access:'Serratura',opening:'Apertura',alarm:'Allarme',intact:'Integra',damaged:'Danneggiata',destroyed:'Distrutta',on:'Accesa / attivo',off:'Spenta / disattivato',locked:'Bloccata',free:'Libera',open:'Aperta',closed:'Chiusa'};
 export function MasterEntities({client,readOnly,onDirty,initialView='archive',section}:{client:BoundCampaignClient;readOnly:boolean;onDirty?:(v:boolean)=>void;initialView?:'archive'|'queue';section?:'models'|'instances'}){
+ const saving=useRef(false);
  const [data,setData]=useState<Data|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [items,setItems]=useState<EntityCatalogItem[]>([]),[distributionDirty,setDistributionDirty]=useState(false),[puzzleDirty,setPuzzleDirty]=useState(false),[machineryDirty,setMachineryDirty]=useState(false),[editingInteraction,setEditingInteraction]=useState<number|null>(null);
  const [mode,setMode]=useState<'model'|'instance'>(section==='instances'?'instance':'model'),[record,setRecord]=useState<Model|Instance|null>(null);
@@ -37,7 +40,29 @@ export function MasterEntities({client,readOnly,onDirty,initialView='archive',se
  const fresh=(m:'model'|'instance')=>{setMode(m);setList(m);setTab('general');setRecord(null);setConfig(blank());setInitial({});setState({});setPoiId(null);setModelId(null);setLinkId(null);setRecipient('');setTerminalDirty(false);setDistributionDirty(false);setEditingInteraction(null);setBaseline(JSON.stringify({category,config:blank(),initial:{},state:{},modelId:null,poiId:null}));};
  useEffect(()=>{if(baseline===null)setBaseline(signature);},[baseline,signature]);
  function select(m:Model|Instance){if(!confirmLeave())return;setTab('general');setTerminalDirty(false);setDistributionDirty(false);setEditingInteraction(null);setBaseline(JSON.stringify({category:m.category,config:m.config,initial:m.initialState,state:'state' in m?m.state:{},modelId:'model_id' in m?Number(m.model_id):null,poiId:'poi_id' in m&&m.poi_id!=null?Number(m.poi_id):null}));setMode('state' in m?'instance':'model');setRecord(m);setCategory(m.category);setConfig({...m.config});setInitial({...m.initialState});setState('state' in m?{...m.state}:{});setPoiId('poi_id' in m&&m.poi_id!=null?Number(m.poi_id):null);setModelId('model_id' in m?Number(m.model_id):null);setLinkId(null);setRecipient('');}
- async function write(body:unknown){if(busy||readOnly)return;setBusy(true);setError('');try{await client.scoped('/api/admin/entities','POST',body);await load();fresh(mode);}catch(e){setError(String(e));}finally{setBusy(false);}}
+ async function write(body:unknown){
+  if(saving.current||readOnly)return;saving.current=true;setBusy(true);setError('');
+  try{
+   const command=body as Record<string,unknown>;
+   if(record&&['model_update','instance_update'].includes(String(command.action))){
+    const base=editableRecord(record),draft=Object.fromEntries(Object.keys(base).map(k=>[k,command[k]]));
+    // Retry only an explicit CAS rejection, once. Never retry transport failures
+    // or other validation errors, which may have a different committed outcome.
+    for(let attempt=0;attempt<2;attempt++){
+     const latest=await client.scoped<Data>('/api/admin/entities');setData(latest);
+     const current=(command.action==='model_update'?latest.models:latest.instances).find(r=>Number(r.id)===Number(record.id));
+     if(!current||current.category!==record.category)throw new Error('Entità rimossa o non più disponibile. La tua bozza è conservata.');
+     const merged=mergeEntityEdit(base,draft,editableRecord(current)) as Record<string,unknown>;
+     try{await client.scoped('/api/admin/entities','POST',{...command,...merged,expectedRevision:Number(current.revision)});break;}
+     catch(e){
+      if(!(e instanceof CampaignSessionError)||e.status!==409||e.message!=='Entità modificata. Aggiorna i dati.')throw e;
+      if(attempt===1)throw new Error('Entità aggiornata ancora nel frattempo. La tua bozza è conservata: premi nuovamente Salva.');
+     }
+    }
+   }else await client.scoped('/api/admin/entities','POST',body);
+   await load();fresh(mode);
+  }catch(e){setError(String(e));}finally{saving.current=false;setBusy(false);}
+ }
  const dims=data?.dimensions[category]??{};
  const complete=(s:States)=>Object.fromEntries(Object.entries(dims).map(([k,v])=>[k,s[k]??v[0]]));
  const stateFields=(s:States,set:(v:States)=>void)=><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{Object.entries(dims).map(([key,values])=><EntitySegments key={key} label={labels[key]??key} disabled={readOnly||busy} value={s[key]??values[0]} options={values.map(v=>[v,labels[v]??v] as const)} onChange={v=>set({...s,[key]:v})}/>)}</div>;
