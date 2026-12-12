@@ -840,7 +840,7 @@ function MasterAdminSession({ isOpen, accountScope, onClose, onEncyclopediasUpda
   const close=()=>{if(allowLeave())onClose();};
   const [quick,setQuick]=useState<MasterRecordRef>();
   const settings=useMasterDashboardPrefs(accountScope);
-  const openPage=(next:string)=>{if(next===page)return;if(!allowLeave())return;setNotesDirty(false);if(next==='Combattimenti')setOrigin(page);setQuick(undefined);setPage(next);};
+  const openPage=(next:string)=>{if(['Regia Istanze','Regia Entità'].includes(next))next='Entità';if(next===page)return;if(!allowLeave())return;setNotesDirty(false);if(next==='Combattimenti')setOrigin(page);setQuick(undefined);setPage(next);};
   const [trainers, setTrainers] = useState<AdminTrainerListRow[]>([]);
   const [error, setError] = useState('');
   const reload = async () => { setTrainers(await db.fetchAdminTrainers()); };

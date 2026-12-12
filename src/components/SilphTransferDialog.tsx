@@ -1,5 +1,5 @@
 import { RefreshCw, X, type LucideIcon } from 'lucide-react';
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode, type KeyboardEvent, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { pokelarAudio } from '../utils/audio';
 import { silphAction, silphClose, silphDialogSurface, silphHeader, silphMasterAction, silphTransferNotice } from './silphTheme';
@@ -37,6 +37,7 @@ type SilphDialogProps = {
   children: ReactNode;
   wide?: boolean;
   bodyClassName?: string;
+  editor?: boolean;
 };
 
 type Confirmation = {
@@ -55,11 +56,12 @@ export function SilphTransferDialog({ icon, title, subtitle, onClose, summary, c
 }
 
 // Header, body, footer and focus behavior shared by Silph dialogs.
-export function SilphDialog({ icon: Icon, title, subtitle, onClose, summary, children, confirmation, wide = false, bodyClassName = '' }:
+export function SilphDialog({ icon: Icon, title, subtitle, onClose, summary, children, confirmation, wide = false, bodyClassName = '', editor = false }:
   SilphDialogProps & {summary?: ReactNode; confirmation?: Confirmation}) {
   const busy = confirmation?.busy ?? false;
   const titleId = useId();
-  const form = useRef<HTMLFormElement>(null);
+  const form = useRef<HTMLElement | null>(null);
+  const Surface = editor ? 'div' : 'form';
   useEffect(() => {
     const previous = document.activeElement;
     const overflow = document.body.style.overflow;
@@ -75,9 +77,10 @@ export function SilphDialog({ icon: Icon, title, subtitle, onClose, summary, chi
     onClose();
   };
   return createPortal(<div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm">
-    <form ref={form} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}
+    <Surface ref={(element:HTMLElement|null)=>{form.current=element;}} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}
       className={`${silphDialogSurface} flex w-full ${wide ? "max-w-5xl max-h-[calc(100dvh-1.5rem)]" : "max-w-md max-h-full"} flex-col text-left outline-none`}
-      onKeyDown={(event) => {
+      onKeyDown={(event:KeyboardEvent<HTMLElement>) => {
+        if (!event.currentTarget.contains(event.target as Node)) return;
         if (event.key === 'Escape' && !busy) {
           event.stopPropagation();
           close();
@@ -94,7 +97,7 @@ export function SilphDialog({ icon: Icon, title, subtitle, onClose, summary, chi
           }
         }
       }}
-      onSubmit={(event) => { event.preventDefault(); if (confirmation?.canConfirm && !busy) void confirmation.onConfirm(); }}>
+      onSubmit={editor?undefined:(event:FormEvent<HTMLElement>) => { event.preventDefault(); if (confirmation?.canConfirm && !busy) void confirmation.onConfirm(); }}>
       <SilphDialogHeader icon={Icon} title={title} titleId={titleId} subtitle={subtitle} busy={busy} onClose={close} />
       <div className={'min-h-0 space-y-3.5 overflow-y-auto p-4 '+bodyClassName}>{children}</div>
       {summary && <div className={`${silphTransferNotice} mx-4 mb-4 shrink-0`}>{summary}</div>}
@@ -108,7 +111,7 @@ export function SilphDialog({ icon: Icon, title, subtitle, onClose, summary, chi
           {busy ? confirmation.busyLabel : confirmation.confirmLabel}
         </button>
       </footer>}
-    </form>
+    </Surface>
   </div>, document.body);
 }
 
