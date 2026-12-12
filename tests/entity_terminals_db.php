@@ -123,9 +123,13 @@ try{
     $pdo->exec("UPDATE trainer_modules SET equipped_slot=2 WHERE trainer_id=$tid AND module_id='ROCKET'");
     check_terminal(pokelar_entity_module_level($pdo,$tid,'master','NERO')===2,'equipped NERO actual level');
     $pdo->exec("INSERT INTO location_pois(id,campaign_id,location_id,name,default_visible) VALUES(99304,'master',99301,'NERO terminal',1)");
-    $nero=pokelar_entity_master($pdo,$master,['action'=>'instance_create','newModel'=>['category'=>'terminal','config'=>['name'=>'Restricted','interactions'=>[['type'=>'NERO','label'=>'Bypass','mode'=>'test','pool'=>3,'difficulty'=>2,'level'=>2]]],'initialState'=>['power'=>'on']],'poiId'=>99304],true)['id'];
+    $pdo->exec("UPDATE trainers SET dexterity=5,rank_label='Standard' WHERE id=99301");
+    $pdo->exec("INSERT INTO trainer_skills(trainer_id,skill_key,skill_name,category,value) VALUES(99301,'stealth','Furtività','SURVIVE',2)");
+    $nero=pokelar_entity_master($pdo,$master,['action'=>'instance_create','newModel'=>['category'=>'terminal','config'=>['name'=>'Restricted','interactions'=>[['type'=>'NERO','label'=>'Bypass','mode'=>'test','skill'=>'stealth','pool'=>3,'difficulty'=>2,'level'=>2]]],'initialState'=>['power'=>'on']],'poiId'=>99304],true)['id'];
     pokelar_terminal_master($pdo,$master,$nero,['expectedRevision'=>null,'config'=>['mode'=>'pin','documents'=>[['id'=>99301,'titleVisible'=>true,'readable'=>true],['id'=>99302]]],'answer'=>'5678'],true);
-    $attempt=pokelar_entity_operation($pdo,$actor,['action'=>'start','entityId'=>$nero,'type'=>'NERO','terminalPurpose'=>'unlock','requestKey'=>'r04-nero-test-fixture','roll'=>['mode'=>'physical','dice'=>[4,5,1]]],true)['operation'];
+    $preview=array_column(pokelar_terminal_player($pdo,$actor,$nero)['actions'],null,'type')['NERO'];
+    check_terminal($preview['pool']===7 && $preview['formula']==='Destrezza 5 + Furtività 2 = 7d6','NERO uses trainer sheet dice');
+    $attempt=pokelar_entity_operation($pdo,$actor,['action'=>'start','entityId'=>$nero,'type'=>'NERO','terminalPurpose'=>'unlock','requestKey'=>'r04-nero-test-fixture','roll'=>['mode'=>'physical','dice'=>[4,5,1,1,1,1,1]]],true)['operation'];
     check_terminal($attempt['result']['successes']===2&&$attempt['result']['reported']===true&&!pokelar_terminal_player($pdo,$actor,$nero)['granted'],'physical roll no automatic grant');
     pokelar_entity_operation($pdo,$master,['action'=>'resolve','id'=>$attempt['id'],'decision'=>'approve'],true);
     check_terminal(array_column(pokelar_terminal_player($pdo,$actor,$nero)['documents'],'id')===[99301],'NERO hidden title remains hidden');

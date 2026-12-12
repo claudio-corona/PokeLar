@@ -56,6 +56,7 @@ function pokelar_as_repair_prepare(PDO $pdo,array $ctx,array $cmd):array{
     $a=array_column(pokelar_entity_interactions($e),null,'type')['REPAIR']??null;
     if(!$a||!pokelar_entity_interaction_level($pdo,$ctx,$a))throw new DomainException('Interazione non disponibile.',403);
     $a=pokelar_machine_interaction($pdo,$scope,$e,$a);
+    if($a['mode']==='test')$a=array_replace($a,pokelar_entity_test_roll($pdo,$a,(int)$ctx['trainerId'],$scope));
     try{$presence=(new \Pokelar\Locations\Runtime($pdo,$ctx))->interactionPresence((int)$e['poi_id']);}
     catch(\Pokelar\Locations\ApiProblem){throw new DomainException('Postazione non accessibile.',403);}
     if($presence['positionRevision']!==$cmd['positionRevision'])throw new DomainException('Posizione modificata.',409);
@@ -75,7 +76,7 @@ function pokelar_as_repair_preview(PDO $pdo,array $ctx,array $cmd):array{
     if($w['revision']!==($cmd['windowRevision']??null)||$b['revision']!==($cmd['budgetRevision']??null))throw new DomainException('Contesto modificato.',409);
     pokelar_as_assert_idle($pdo,$scope,$tid);$p=pokelar_as_repair_prepare($pdo,$ctx,$cmd);
     if($p['costUT']>$b['remainingUT'])throw new DomainException('UT insufficienti.',409);
-    return ['ok'=>true,'costUT'=>$p['costUT'],'entityId'=>$p['entityId'],'action'=>array_intersect_key($p['action'],array_flip(['label','mode','quantity','pool']))];
+    return ['ok'=>true,'costUT'=>$p['costUT'],'entityId'=>$p['entityId'],'action'=>array_intersect_key($p['action'],array_flip(['label','mode','quantity','pool','formula']))];
 }
 function pokelar_as_repair_start(PDO $pdo,array $ctx,string $key,array $cmd):array{
     return pokelar_as_session_start($pdo,$ctx,'repair',$key,$cmd,

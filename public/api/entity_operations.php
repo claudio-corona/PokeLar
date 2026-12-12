@@ -69,7 +69,10 @@ function pokelar_entity_visible_actions(PDO $pdo,array $ctx,array $e):array{
         if(($a['mode']==='minigame'&&empty($a['puzzles']))||!pokelar_entity_interaction_level($pdo,$ctx,$a))continue;
         try{$a=pokelar_machine_interaction($pdo,$scope,$e,$a);}catch(DomainException){continue;}
         $public=array_intersect_key($a,array_flip(['type','label','mode','subject','quantity']));
-        if($a['mode']==='test'){$public['pool']=pokelar_entity_trainer_pool($pdo,$a,$tid);if($a['type']!=='ACCESS')$public['skill']=$a['skill'];}
+        if($a['mode']==='test'){
+            $public+=pokelar_entity_test_roll($pdo,$a,$tid,$scope,$sheet);
+            if($public['pool']<1)continue;
+        }
         if($e['category']==='terminal')$public['subject']='trainer';
         if($a['itemId']!==null){
             $public['components']=[];
@@ -212,10 +215,10 @@ function pokelar_entity_operation(PDO $pdo,array $ctx,array $b=[],bool $write=fa
         }elseif($stock!==null)throw new DomainException('Componente non richiesto.',400);
         $result=$terminalResult??($a['mode']==='minigame'?null:pokelar_machine_prepare_operation($pdo,$scope,$e,$a,$b));
         if($a['mode']==='minigame'&&($result===null||($result['credentialAccepted']??false))){$a['puzzleRun']=pokelar_puzzle_begin($a,pokelar_puzzle_last_steps($pdo,$scope,$tid,$id,$type,$a['puzzles']));$result=null;}
-        if($a['mode']==='test')$a['pool']=pokelar_entity_trainer_pool($pdo,$a,$tid);
+        if($a['mode']==='test')$a['pool']=pokelar_entity_test_roll($pdo,$a,$tid,$scope)['pool'];
         if(isset($b['roll'])&&$a['mode']!=='test')throw new DomainException('Prova non prevista.',400);
         if($a['mode']==='test'){
-            // Master configured the pool and difficulty. Use existing test rules
+            // Recompute the trainer pool on submission. Use existing test rules
             // and server dice; client cannot submit a second roll or score.
             $input=pokelar_master_roll_input(['requestId'=>$key,'label'=>$a['label'],'mode'=>'test','base'=>$a['pool'],'modifier'=>0,'difficulty'=>$a['difficulty']]);
             $raw=$b['roll']??null;$push=is_array($raw)?($raw['pushFate']??false):false;
@@ -303,8 +306,53 @@ function pokelar_entity_operation(PDO $pdo,array $ctx,array $b=[],bool $write=fa
     $r['status']=$status;return ['ok'=>true,'operation'=>pokelar_entity_op_public($r)];
 }
 
-function pokelar_entity_trainer_pool(PDO $pdo,array $a,int $trainer):int{
- if($a['type']==='ACCESS')return $a['pool'];
- $skills=pokelar_own_skills($pdo,$trainer);
- return max(1,(int)($skills[$a['skill']??($a['type']==='REPAIR'?'crafts':'alert')]??0));
+// Mirror trainerSkillEntries, using live campaign attributes and never the cached base_attr_val.
+function pokelar_entity_skill_roll(array $trainer,array $rows,string $key):array
+{
+    $attributes=[
+        'str'=>['strength','Forza'],'dex'=>['dexterity','Destrezza'],'vit'=>['vitality','Vitalità'],
+        'spe'=>['special','Speciale'],'ins'=>['insight','Intuito'],'acc'=>['accuracy','Precisione'],
+        'tou'=>['tough','Grinta'],'coo'=>['cool','Classe'],'bea'=>['beauty','Bellezza'],
+        'cut'=>['cute','Grazia'],'cle'=>['clever','Acume'],
+    ];
+    $stored=null;
+    foreach($rows as $row){
+        if($row['skill_key']===$key){$stored=$row;break;}
+        if(!$stored && (pokelar_skill_key($row['skill_key'])===$key || pokelar_skill_key($row['skill_name'])===$key))$stored=$row;
+    }
+    $options=[];
+    foreach(preg_split('~\s*(?:/|\bo\b|\bor\b)\s*~i',$stored['base_attr_name']??'') as $hint){
+        if(trim($hint)==='')continue;
+        foreach($attributes as $code=>[$field,$label]){
+            if(in_array(pokelar_slug($hint),[$code,$field,pokelar_slug($label)],true))$options[]=$code;
+        }
+    }
+    if($key==='etiquette')$options=['cut'];
+    if(!$options)$options=match($key){
+        'brawl','weapon'=>['str'],'evasion','throw','stealth'=>['dex'],
+        'athletic'=>['str','dex'],'intimidate'=>['str','tou'],'perform'=>['bea'],default=>['ins'],
+    };
+    $base=$options[0];
+    foreach($options as $option){
+        if($trainer[$attributes[$option][0]]>$trainer[$attributes[$base][0]])$base=$option;
+    }
+    [$field,$name]=$attributes[$base];
+    $value=(int)$trainer[$field];
+    $skill=(int)($stored['value']??0);
+    $bonus=pokelar_derived([],[],$trainer['rank_label'],4,'tabletop')['skillBonus'];
+    $pool=$value+$skill+$bonus;
+    $formula=$name.' '.$value.' + '.POKELAR_SKILLS[$key][0].' '.$skill.($bonus?' + grado '.$bonus:'').' = '.$pool.'d6';
+    return ['pool'=>$pool,'formula'=>$formula,'skill'=>$key];
+}
+
+function pokelar_entity_test_roll(PDO $pdo,array $a,int $trainer,string $scope,?array &$sheet=null):array
+{
+    if($a['type']==='ACCESS')return ['pool'=>$a['pool']];
+    if($sheet===null){
+        $row=pokelar_entity_op_query($pdo,'SELECT * FROM trainers WHERE id=? AND campaign_id=?',[$trainer,$scope])[0]??null;
+        if(!$row)throw new DomainException('Allenatore non disponibile.',403);
+        $sheet=[pokelar_campaign_project($pdo,$row,false),pokelar_entity_op_query($pdo,
+            'SELECT skill_key,skill_name,base_attr_name,value FROM trainer_skills WHERE trainer_id=? ORDER BY id',[$trainer])];
+    }
+    return pokelar_entity_skill_roll($sheet[0],$sheet[1],$a['skill']??($a['type']==='REPAIR'?'crafts':'alert'));
 }

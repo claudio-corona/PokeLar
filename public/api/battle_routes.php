@@ -1956,10 +1956,10 @@ function pokelar_battle_trainer_skills(PDO $pdo, int $trainer,?string $scope=nul
     if (!$traits) return [];
     $stats = $traits['attributes'] + $traits['social'];
     $choices = [
-        'medicine'=>['clever'], 'brawl'=>['str'], 'evasion'=>['dex'], 'throw'=>['dex','str'], 'weapon'=>['str'], 'alert'=>['ins'],
+        'etiquette'=>['cute'], 'medicine'=>['clever'], 'brawl'=>['str'], 'evasion'=>['dex'], 'throw'=>['dex','str'], 'weapon'=>['str'], 'alert'=>['ins'],
         'athletic'=>['str','dex'], 'stealth'=>['dex'], 'intimidate'=>['str','tough'], 'perform'=>['beauty'],
     ];
-    $labels = ['clever'=>'Acume','str'=>'Forza','dex'=>'Destrezza','ins'=>'Intuito','tough'=>'Grinta','beauty'=>'Bellezza'];
+    $labels = ['cute'=>'Grazia','clever'=>'Acume','str'=>'Forza','dex'=>'Destrezza','ins'=>'Intuito','tough'=>'Grinta','beauty'=>'Bellezza'];
     $result = [];
     foreach (pokelar_progression_skill_keys(false) as $key) {
         $options = $choices[$key] ?? ['ins'];

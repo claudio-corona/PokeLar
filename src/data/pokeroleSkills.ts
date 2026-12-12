@@ -74,7 +74,7 @@ export function trainerSkillEntries(trainer?: TrainerStatus | null): TrainerSkil
     const fromHint = (hint: string) => hint.split(/\s*(?:\/|\bo\b|\bor\b)\s*/i)
       .map((token) => attributes[token.toUpperCase()] ?? attributes[attributeAliases[pokeroleKey(token)]])
       .filter(Boolean).sort((a, b) => b[1] - a[1])[0];
-    const [baseAttrName, baseAttrVal] = fromHint(stored?.baseAttrName ?? '') ?? fromHint(skills[key][1]);
+    const [baseAttrName, baseAttrVal] = key === 'etiquette' ? attributes.CUT : fromHint(stored?.baseAttrName ?? '') ?? fromHint(skills[key][1]);
     return { key, name: skillLabel(key), category: group.category, baseAttrName, baseAttrVal,
       value: stored?.value ?? skillValue(trainer?.skills ?? {}, key) };
   }));
