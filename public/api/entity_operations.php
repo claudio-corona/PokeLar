@@ -146,7 +146,7 @@ function pokelar_entity_operation(PDO $pdo,array $ctx,array $b=[],bool $write=fa
     if(!pokelar_entity_operations_ready($pdo)){if($write)throw new DomainException('Interazioni non inizializzate.',409);return ['ok'=>true,'ready'=>false,'operations'=>[]];}
     if(!$write){
         if($master){
-            $sql="SELECT o.*,t.name AS trainer_name FROM entity_operations o LEFT JOIN trainers t ON t.id=o.trainer_id AND t.campaign_id=o.campaign_id WHERE o.campaign_id=?";
+            $sql="SELECT o.*,t.name AS trainer_name FROM entity_operations o LEFT JOIN trainers t ON t.id=o.trainer_id AND t.campaign_id=o.campaign_id WHERE o.campaign_id=? AND o.interaction_type<>'DECRYPT'";
             $rows=array_merge(pokelar_entity_op_query($pdo,$sql." AND o.status='pending' ORDER BY o.id DESC",[$scope]),pokelar_entity_op_query($pdo,$sql." AND o.status<>'pending' ORDER BY o.id DESC LIMIT 200",[$scope]));
         }
         else $rows=pokelar_entity_op_query($pdo,'SELECT * FROM entity_operations WHERE campaign_id=? AND trainer_id=? AND requester_user_id=? ORDER BY id DESC LIMIT 100',[$scope,$tid,$ctx['userId']]);
@@ -211,7 +211,7 @@ function pokelar_entity_operation(PDO $pdo,array $ctx,array $b=[],bool $write=fa
             pokelar_inventory_require_free($pdo,$item,$a['quantity'],$scope);$stockHash=pokelar_entity_op_stock_hash($item);
         }elseif($stock!==null)throw new DomainException('Componente non richiesto.',400);
         $result=$terminalResult??($a['mode']==='minigame'?null:pokelar_machine_prepare_operation($pdo,$scope,$e,$a,$b));
-        if($a['mode']==='minigame'&&($result===null||($result['credentialAccepted']??false))){$a['puzzleRun']=pokelar_puzzle_begin($a);$result=null;}
+        if($a['mode']==='minigame'&&($result===null||($result['credentialAccepted']??false))){$a['puzzleRun']=pokelar_puzzle_begin($a,pokelar_puzzle_last_steps($pdo,$scope,$tid,$id,$type,$a['puzzles']));$result=null;}
         if($a['mode']==='test')$a['pool']=pokelar_entity_trainer_pool($pdo,$a,$tid);
         if(isset($b['roll'])&&$a['mode']!=='test')throw new DomainException('Prova non prevista.',400);
         if($a['mode']==='test'){
@@ -248,6 +248,7 @@ function pokelar_entity_operation(PDO $pdo,array $ctx,array $b=[],bool $write=fa
     $asLink=pokelar_as_repair_link($pdo,$scope,$id);
     if($asLink&&$asRepair!==(string)$asLink['operation_id'])throw new DomainException('Concludi la riparazione dalle Attività Secondarie.',409);
     if($asRepair!==null&&!$asLink)throw new LogicException('Missing repair link');
+    if($r['interaction_type']==='DECRYPT')throw new DomainException('La decifratura viene verificata dal terminale.',409);
     if($r['interaction_type']==='distribution'){
         if(!empty($b['effects'])||!empty($b['consume'])||!empty($b['install']))throw new DomainException('Distribuzione: approva o rifiuta l’intera richiesta.',400);
         require_once __DIR__.'/distribution_store.php';return pokelar_distribution_service($pdo,$ctx,['action'=>'resolve','id'=>$id,'decision'=>$b['decision']]);

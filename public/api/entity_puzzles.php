@@ -22,7 +22,7 @@ function pokelar_puzzle_config(mixed $raw):array{
         $out[]=$p;
     }return $out;
 }
-function pokelar_puzzle_generate(array $p,array $a):array{
+function pokelar_puzzle_generate(array $p,array $a,?int $previousShift=null):array{
     $d=array_search($p['difficulty'],['molto_facile','facile','normale','difficile','estremo'],true)+1;
     $pub=[];$secret=[];$type=$p['type'];$pick=fn($tokens,$n)=>array_map(fn()=> $tokens[random_int(0,count($tokens)-1)],range(1,$n));
     switch($type){
@@ -34,7 +34,11 @@ function pokelar_puzzle_generate(array $p,array $a):array{
             $pub=['sequenceLength'=>3+$d,'sequenceSpeedMs'=>max(350,900-$d*110),'sequenceRounds'=>$d>=4?3:2];$secret=['sequence'=>$pick(['CYAN','AMBER','EMERALD','CRIMSON'],$pub['sequenceLength'])];break;
         case 'cipher_decode':
             $phrase=strtoupper($p['phrase']??['ARCHIVIO LOCALE','CONTROLLO ACCESSI','SISTEMA OPERATIVO','MODULO ENERGETICO','SEQUENZA PROTETTA'][$d-1]);
-            $pub=['cipherEncryptedText'=>strtr($phrase,'ABCDEFGHIJKLMNOPQRSTUVWXYZ','FGHIJKLMNOPQRSTUVWXYZABCDE')];$secret=['phrase'=>$phrase];break;
+            $alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+            $choices=array_values(array_diff(range(1,25),[$previousShift]));
+            $shift=$choices[random_int(0,count($choices)-1)];
+            $pub=['cipherEncryptedText'=>strtr($phrase,$alphabet,substr($alphabet,$shift).substr($alphabet,0,$shift))];
+            $secret=['phrase'=>$phrase,'shift'=>$shift];break;
         case 'mastermind':
             $symbols=array_slice(['A','B','C','D','E','F'],0,4+min(2,intdiv($d,2)));$len=$d>=4?5:4;$pub=['mastermindLength'=>$len,'mastermindSymbols'=>$symbols];$secret=['solution'=>$pick($symbols,$len)];break;
         case 'data_reconstruction':
@@ -77,18 +81,38 @@ function pokelar_puzzle_evaluate(array $p,array $s,int $round,?int $stock,int $q
         case 'flow_balancing':$sum=0;$ok=is_array($s['allocations'])&&count($s['allocations'])===count($params['flowCircuits']);foreach($params['flowCircuits'] as $c){$v=is_array($s['allocations'])?($s['allocations'][$c['id']]??null):null;if(!is_int($v)||$v<$c['minPower']||$v>$c['maxPower'])$ok=false;else $sum+=$v;}$ok=$ok&&$sum<=$params['flowTotalPower'];break;
     }return ['solved'=>$ok&&!$review,'review'=>$review,'message'=>$review?'Evidenza temporale ricevuta: verifica Master.':($ok?'Prova completata.':'Verifica non riuscita.'),'feedback'=>$feedback];
 }
-function pokelar_puzzle_begin(array $a):array{
-    $steps=array_map(fn($p)=>pokelar_puzzle_generate($p,$a),$a['puzzles']);$now=time();$limit=$steps[0]['config']['timeLimitSeconds'];
+function pokelar_puzzle_last_steps(PDO $pdo,string $scope,int $trainer,int $entity,string $type,array $puzzles,?int $documentId=null):array{
+    if(!in_array('cipher_decode',array_column($puzzles,'type'),true))return [];
+    $sql="SELECT config_json FROM entity_operations WHERE campaign_id=? AND trainer_id=? AND entity_id=?
+        AND interaction_type=? AND JSON_EXTRACT(config_json,'$.puzzleRun') IS NOT NULL";
+    $args=[$scope,$trainer,$entity,$type];
+    if($documentId!==null){
+        $sql.=" AND CAST(JSON_EXTRACT(config_json,'$.terminal.documentId') AS UNSIGNED)=?";
+        $args[]=$documentId;
+    }
+    $previous=pokelar_entity_op_query($pdo,$sql.' ORDER BY id DESC LIMIT 1',$args)[0]??null;
+    return $previous?json_decode($previous['config_json'],true,512,JSON_THROW_ON_ERROR)['puzzleRun']['steps']:[];
+}
+function pokelar_puzzle_begin(array $a,array $previous=[]):array{
+    $steps=[];
+    foreach($a['puzzles'] as $index=>$p){
+        $old=$previous[$index]??null;
+        $shift=($old['config']['type']??null)==='cipher_decode'?($old['secret']['shift']??5):null;
+        $steps[]=pokelar_puzzle_generate($p,$a,$shift);
+    }
+    $now=time();$limit=$steps[0]['config']['timeLimitSeconds'];
     return ['steps'=>$steps,'step'=>0,'round'=>1,'issued'=>false,'errors'=>0,'generation'=>0,'version'=>0,'deadline'=>$limit?$now+$limit:null,'message'=>'','hintCount'=>0,'receipt'=>null,'directorReceipt'=>null];
 }
 function pokelar_puzzle_access(PDO $pdo,array $ctx,array $r,array $a):void{
     if((string)$r['requester_user_id']!==(string)$ctx['userId']||(string)$r['trainer_id']!==(string)$ctx['trainerId']||$r['context_revision']!==$ctx['revision'])throw new DomainException('Tentativo non disponibile.',404);
     $e=pokelar_entity_row($pdo,$ctx['campaignId'],'entity_instances',(int)$r['entity_id']);
-    if((int)$e['revision']!==(int)$r['entity_revision']||$e['poi_id']===null||!pokelar_entity_interaction_level($pdo,$ctx,$a))throw new DomainException('Condizioni cambiate.',409);
+    if((int)$e['revision']!==(int)$r['entity_revision']||$e['poi_id']===null||($r['interaction_type']!=='DECRYPT'&&!pokelar_entity_interaction_level($pdo,$ctx,$a)))throw new DomainException('Condizioni cambiate.',409);
     $before=json_decode($r['presence_json'],true,512,JSON_THROW_ON_ERROR);
     $presence=(new \Pokelar\Locations\Runtime($pdo,$ctx))->interactionPresence((int)$e['poi_id'],$before['subjectKind']==='pokemon'?$before['subjectId']:null);
     if($presence!==$before)throw new DomainException('Presenza cambiata.',409);
-    if(isset($a['terminal'])){$p=pokelar_terminal_profile($pdo,$ctx['campaignId'],(int)$e['id']);if(!$p||(int)$p['revision']!==$a['terminal']['revision'])throw new DomainException('Terminale modificato.',409);pokelar_terminal_presence($pdo,$ctx,$e);}
+    if(isset($a['terminal'])){$p=pokelar_terminal_profile($pdo,$ctx['campaignId'],(int)$e['id']);if(!$p||(int)$p['revision']!==$a['terminal']['revision'])throw new DomainException('Terminale modificato.',409);pokelar_terminal_presence($pdo,$ctx,$e);
+        if($r['interaction_type']==='DECRYPT'&&!pokelar_terminal_granted($pdo,$ctx,$e,$p))throw new DomainException('Accesso non autorizzato.',403);
+    }
     if($r['inventory_id']!==null){$item=pokelar_entity_op_stock($pdo,$ctx['campaignId'],(int)$r['trainer_id'],(int)$r['inventory_id'],$a);if(pokelar_entity_op_stock_hash($item)!==$r['inventory_hash']||(int)$item['quantity']<pokelar_inventory_reserved($pdo,(int)$item['id'],0,$ctx['campaignId']))throw new DomainException('Componente cambiato.',409);}
 }
 function pokelar_puzzle_payload(PDO $pdo,array $r,array $a):array{
@@ -98,6 +122,11 @@ function pokelar_puzzle_payload(PDO $pdo,array $r,array $a):array{
 }
 function pokelar_puzzle_save(PDO $pdo,array &$r,array $a,?array $result=null):void{
     $r['config_json']=pokelar_entity_json($a);if($result!==null)$r['result_json']=pokelar_entity_json($result);
+    if($r['interaction_type']==='DECRYPT'&&$result!==null){
+        $r['status']=$result['outcome']==='success'?'applied':'rejected';
+        $pdo->prepare('UPDATE entity_operations SET status=?,open_key=NULL WHERE campaign_id=? AND id=?')
+            ->execute([$r['status'],$r['campaign_id'],$r['id']]);
+    }
     $pdo->prepare('UPDATE entity_operations SET config_json=?,result_json=? WHERE campaign_id=? AND id=?')->execute([$r['config_json'],$r['result_json'],$r['campaign_id'],$r['id']]);
 }
 function pokelar_puzzle_response(PDO $pdo,array $ctx,array $r):array{
@@ -113,6 +142,7 @@ function pokelar_puzzle_operation(PDO $pdo,array $ctx,array $b):array{
     $a=json_decode($r['config_json'],true,512,JSON_THROW_ON_ERROR);if(!isset($a['puzzleRun']))throw new DomainException('Tentativo non disponibile.',404);
     $run=&$a['puzzleRun'];$p=$run['steps'][$run['step']];$c=$p['config'];$now=time();
     if($master){
+        if($r['interaction_type']==='DECRYPT')throw new DomainException('La decifratura viene verificata dal terminale.',409);
         if($action!=='puzzle_direct'||array_diff(array_keys($b),['action','id','command','value','requestKey'])||!is_string($b['requestKey']??null)||!preg_match('/^[A-Za-z0-9_-]{16,80}$/D',$b['requestKey']))throw new DomainException('Comando non valido.',400);
         $command=$b['command']??null;$value=$b['value']??null;$hash=hash('sha256',pokelar_entity_json([$command,$value]));
         $receiptHash=hash('sha256',$b['requestKey']);
@@ -122,7 +152,7 @@ function pokelar_puzzle_operation(PDO $pdo,array $ctx,array $b):array{
         if($command==='time'){if(!is_int($value)||abs($value)>3600||$value===0||$run['deadline']===null||$r['result_json']!==null)throw new DomainException('Timer non modificabile.',409);$run['deadline']=max($now,min($now+86400,$run['deadline']+$value));}
         elseif($command==='hint'){if($run['hintCount']>=count($c['hints']))throw new DomainException('Nessun suggerimento residuo.',409);$run['hintCount']++;}
         elseif($command==='message'){if(!is_string($value)||mb_strlen($value)>500)throw new DomainException('Messaggio non valido.',400);$run['message']=$value;}
-        elseif($command==='reset'){$run['round']=1;$run['issued']=false;$run['errors']=0;$run['generation']++;$run['version']++;$run['deadline']=$c['timeLimitSeconds']?$now+$c['timeLimitSeconds']:null;$run['hintCount']=0;$run['receipt']=null;$r['result_json']=null;$run['steps'][$run['step']]=pokelar_puzzle_generate($c,$a);}
+        elseif($command==='reset'){$run['round']=1;$run['issued']=false;$run['errors']=0;$run['generation']++;$run['version']++;$run['deadline']=$c['timeLimitSeconds']?$now+$c['timeLimitSeconds']:null;$run['hintCount']=0;$run['receipt']=null;$r['result_json']=null;$run['steps'][$run['step']]=pokelar_puzzle_generate($c,$a,$p['secret']['shift']??($c['type']==='cipher_decode'?5:null));}
         elseif(in_array($command,['force_success','force_failure'],true))$result=['outcome'=>$command==='force_success'?'success':'failure','forced'=>true,'completedSteps'=>$run['step']];
         else throw new DomainException('Comando non valido.',400);
         $run['directorReceipt']=['key'=>$b['requestKey'],'hash'=>$hash];pokelar_puzzle_save($pdo,$r,$a,$result);pokelar_cam_admin_audit($pdo,(string)$ctx['userId'],$ctx['campaignId'],'entity.puzzle.receipt','entity_operation',$receiptHash,['operationId'=>$id,'hash'=>$hash,'command'=>$command]);return ['ok'=>true];
