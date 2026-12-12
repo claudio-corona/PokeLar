@@ -897,19 +897,23 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
   const field = action?.fieldByTarget?.[target];
   const absorption = staged ? staged.details.abilityImmunity : field?.absorption;
   const canAbsorb = ['Assorbacqua','Assorbivolt','Pellearsa','Mangiaterra'].includes(absorption ?? '');
-  const critical = field?.criticalBlocked ? 0 : Math.max(baseCritical,field?.forcedCritical ?? 0);
+  const damageRule=battle.state.combatRules?.damageMode??'standard';
+  const rollDamage=damageRule==='standard'||damageRule==='lucky';
+  const lucky=action?.lucky;
+  const rawCritical = field?.criticalBlocked ? 0 : Math.max(baseCritical,field?.forcedCritical ?? 0);
+  const critical=lucky?Math.min(1,rawCritical):rawCritical;
   const analytic = field?.analytic ?? 0;
   const defense = field?.defense ?? (special ? victim?.derived?.specialDefense : victim?.derived?.defense) ?? 0;
   const abilityDice = action?.abilityDice ?? 0;
   const conditionalDice = Object.entries(action?.conditionalDamageDice ?? {});
   const extraDice = conditionalDice.reduce((sum,[,amount]) => sum + amount,0) + (sheerForce && (action?.sheerForceAvailable || action?.sheerForceItemAvailable) && !action.sheerForce ? 2 : 0);
   const ladder = action?.damageLadder;
-  const repeatPool = ladder && Math.min(100, Math.max(1, ladder.before + Object.values(ladder.modifiers).reduce((sum,value) => sum + value,0) - (ladder.modifiers.critical ?? 0) - (ladder.modifiers.Ponderazione ?? 0) - (ladder.modifiers.Peso ?? 0) - (ladder.modifiers.Antagonismo ?? 0) - (ladder.modifiers.Imprudenza ?? 0) - (ladder.modifiers.Maturazione ?? 0) - (ladder.modifiers['Mossa e strumento tenuto'] ?? 0) + (field?.itemMoveDice ?? 0) + (field?.abilityDice ?? 0) + (field?.rivalryDice ?? 0) + (field?.unawareDice ?? 0) + (field?.ripenDice ?? 0) + critical + analytic - defense));
+  const poolSize=(dice:number)=>Math.min(100,lucky?Math.max(0,dice):Math.max(1,dice-defense));
+  const repeatPool = ladder && poolSize( ladder.before + Object.values(ladder.modifiers).reduce((sum,value) => sum + value,0) - (ladder.modifiers.critical ?? 0) - (ladder.modifiers.Ponderazione ?? 0) - (ladder.modifiers.Peso ?? 0) - (ladder.modifiers.Antagonismo ?? 0) - (ladder.modifiers.Imprudenza ?? 0) - (ladder.modifiers.Maturazione ?? 0) - (ladder.modifiers['Mossa e strumento tenuto'] ?? 0) + (field?.itemMoveDice ?? 0) + (field?.abilityDice ?? 0) + (field?.rivalryDice ?? 0) + (field?.unawareDice ?? 0) + (field?.ripenDice ?? 0) + critical + analytic);
   const calculatedPool = repeatPool != null ? Math.max(0,repeatPool - (ladder?.roll.pool ?? 0)) :
-    beforeDefense === '' ? null : Math.min(100, Math.max(1,Number(beforeDefense) + abilityDice + extraDice + (field?.itemMoveDice ?? 0) + (field?.abilityDice ?? 0) + (field?.rivalryDice ?? 0) + (field?.unawareDice ?? 0) + (field?.ripenDice ?? 0) + (field?.dice ?? 0) + situational + stab + critical + analytic - defense));
-  const damageRule=battle.state.combatRules?.damageMode??'standard';
+    beforeDefense === '' ? null : poolSize(Number(beforeDefense) + abilityDice + extraDice + (field?.itemMoveDice ?? 0) + (field?.abilityDice ?? 0) + (field?.rivalryDice ?? 0) + (field?.unawareDice ?? 0) + (field?.ripenDice ?? 0) + (field?.dice ?? 0) + situational + stab + critical + analytic);
   const damageInput = {...damageRoll,mode:ladder?.parental?.[0].mode ?? ladder?.roll.mode ?? damageRoll.mode,pool:calculatedPool ?? damageRoll.pool};
-  const strongerTarget = fixedDamage == null && (action?.highestDefense ?? defense) > defense + baseCritical - critical - analytic;
+  const strongerTarget = fixedDamage == null && (action?.highestDefense ?? defense) > defense + baseCritical - rawCritical - analytic;
   const stage = (step: 'roll_accuracy' | 'roll_damage') => run(step, {
     pendingId:action?.id,targetKey:target,sheerForce:step === 'roll_damage' && sheerForce,sheerForceFromItem:sheerForce && action?.sheerForceItemAvailable,
     roll:step === 'roll_accuracy' ? action?.roll ? undefined : {...precision,jumpFly:jumpFly === '' ? undefined : jumpFly === 'yes'} : fixedDamage != null ? undefined : {
@@ -1035,8 +1039,9 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
                 <p>Amorefiliale · due tiri</p>
                 {staged.details.parentalBondRolls.map((roll,index) => <RollLine key={index} roll={roll} />)}
               </div>}
-              {staged.details.beforeDefense != null && <p className="text-xs">Riserva prima delle difese · {staged.details.beforeDefense}d6
-                {staged.details.defense != null && ` · Difesa −${staged.details.defense}d6`}</p>}
+              {staged.details.beforeDefense != null && <p className="text-xs">Riserva base · {staged.details.beforeDefense}d6
+                {staged.details.luckyPower!=null && <> · Potenza +{staged.details.luckyPower} PS</>}
+                {staged.details.defense != null && ` · Difesa −${staged.details.defense}${staged.details.luckyPower!=null?" PS":"d6"}`}</p>}
               {staged.details.poolModifiers && <ul className="flex flex-wrap gap-2 text-xs text-cyan-200">
                 {Object.entries(staged.details.poolModifiers).filter(([,amount])=>amount!==0).map(([label,amount])=><li key={label}>
                   {({stab:'STAB',critical:'Critico',situational:'Situazione',meteo:'Meteo',tecnico:'Tecnico'} as Record<string,string>)[label] ?? label}{label === 'Strumento tenuto' && staged.details.heldBonusSource ? ' · ' + staged.details.heldBonusSource : ''} · {amount>0?'+':''}{amount}d6
@@ -1049,13 +1054,14 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
               </label>
             </> : target && (field?.abilityRequired ? <p className="text-sm text-amber-200">{field.abilityRequired}</p> : strongerTarget ? <p className="text-sm text-amber-200">Risolvi prima i bersagli con la Difesa più alta ({action.highestDefense}).</p> : fixedDamage != null ? <button type="button" className={tacticalButton} disabled={busy}
               onClick={() => void stage('roll_damage')}>Calcola il danno fisso · {fixedDamage} PS</button> : <>
+              {lucky && <p className="text-xs text-cyan-200">Danno Lucky · Potenza +{lucky.power} PS · Difesa −{defense} PS · Minimo 0 PS</p>}
               {ladder && <p className="text-xs text-cyan-200">Danno ad area · {ladder.roll.pool} dadi già registrati{calculatedPool === 0 ? ' · Riusa il tiro' : ` · Tira solo ${calculatedPool} dadi aggiuntivi`}</p>}
               {(action?.sheerForceAvailable || action?.sheerForceItemAvailable) && !ladder && <label className="flex items-center gap-2 text-xs">
                 <input type="checkbox" checked={sheerForce} onChange={(event) => setSheerForce(event.target.checked)} /> {action.sheerForceItemAvailable ? 'Forzabruta · rinuncia all’effetto aggiunto dallo strumento per +2 dadi' : 'Forzabruta · +2 dadi senza effetti aggiuntivi'}
               </label>}
-              {damageRule==='standard' && !battle.state.combatRules?.autoRoll && calculatedPool !== 0 && <RollEditor roll={damageInput} luckyChant={actingCombatant?.luckyChant} fixedPool={calculatedPool !== null} fixedMode={Boolean(ladder)} onChange={setDamageRoll} damage requireSuccesses />}
+              {rollDamage && !battle.state.combatRules?.autoRoll && calculatedPool !== 0 && <RollEditor roll={damageInput} luckyChant={actingCombatant?.luckyChant} fixedPool={calculatedPool !== null} fixedMode={Boolean(ladder)} onChange={setDamageRoll} damage requireSuccesses />}
               <details><summary className="cursor-pointer text-xs text-rose-200">Difesa, modificatori ed efficacia</summary>
-                <label className="block text-xs">Riserva prima della difesa (difesa {defense})
+                <label className="block text-xs">{lucky?'Dadi base senza Potenza':`Riserva prima della difesa (difesa ${defense})`}
                   <input className={masterField} type="number" min={0} disabled={Boolean(ladder)} value={ladder?.before ?? beforeDefense} onChange={(event) => setBeforeDefense(event.target.value)} />
                 </label>
                 {abilityDice > 0 && <p className="font-mono text-xs text-cyan-300">Tecnico · +{abilityDice}d6 con la riserva prima della difesa</p>}
@@ -1070,8 +1076,8 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
                 {stab > 0 && `STAB +${stab}d6`}{stab > 0 && critical > 0 && ' · '}{critical > 0 && `Brutto Colpo +${critical}d6`}
               </p>}
               <button type="button" className={`${tacticalButton} border-rose-500/60 bg-rose-950 text-rose-200`}
-                disabled={busy || (damageRule==='standard' && !battle.state.combatRules?.autoRoll && calculatedPool !== 0 && !isRollReady(damageInput))} onClick={() => void stage('roll_damage')}>
-                <Dices size={15} /> {damageRule==='maximum'?'Applica Danni Massimi':damageRule==='average'?'Applica Danni Medi':calculatedPool === 0 ? 'Riusa il tiro di danno' : damageInput.mode === 'digital' ? 'Tira danno' : 'Registra danno'}
+                disabled={busy || (rollDamage && !battle.state.combatRules?.autoRoll && calculatedPool !== 0 && !isRollReady(damageInput))} onClick={() => void stage('roll_damage')}>
+                <Dices size={15} /> {damageRule==='maximum'?'Applica Danni Massimi':damageRule==='average'?'Applica Danni Medi':calculatedPool === 0 ? (ladder?'Riusa il tiro di danno':'Applica danno') : damageInput.mode === 'digital' ? 'Tira danno' : 'Registra danno'}
               </button>
             </>)}
         </section>

@@ -747,9 +747,9 @@ export function ProgressionRulesPanel() {
       <option value="separate_hp_limit">Separata · PS Pokémon dall’attributo col limite più alto</option>
     </select></label>
         <label className="block">Modalità danno<select className={field} value={rules.damageMode} onChange={e=>setRules({...rules,damageMode:e.target.value})}>
-          <option value="standard">Standard</option><option value="average">Danni Medi</option><option value="maximum">Danni Massimi</option>
+          <option value="standard">Standard</option><option value="average">Danni Medi</option><option value="maximum">Danni Massimi</option><option value="lucky">Danno Lucky</option>
         </select></label>
-        <p className="text-xs text-slate-400">Senza tiro, i Danni Medi assegnano metà dei dadi finali come successi, arrotondando per eccesso. Con Danni Massimi ogni dado è un successo.</p>
+        <p className="text-xs text-slate-400">{rules.damageMode==='lucky' ? 'Potenza fissa + successi del tiro − Difesa o Difesa Speciale. STAB e critico aggiungono 1 dado ciascuno. Debolezze e resistenze modificano il totale di 1 o 2 PS. Minimo 0 PS. Le formule speciali restano invariate.' : 'Senza tiro, i Danni Medi assegnano metà dei dadi finali come successi, arrotondando per eccesso. Con Danni Massimi ogni dado è un successo.'}</p>
         <label className="block">Limite Azioni per Round<select className={field} value={rules.actionLimit} onChange={e=>setRules({...rules,actionLimit:Number(e.target.value)})}>
           {[1,2,3,4,5].map(n=><option key={n} value={n}>{n} {n===1?'azione':'azioni'}{n===5?' (standard)':''}</option>)}
         </select></label>

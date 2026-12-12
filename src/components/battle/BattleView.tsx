@@ -166,7 +166,7 @@ export function RollLine({ roll }: { roll: Roll }) {
     {Boolean(roll.painPenalty) && <span className="text-amber-300">Dolore −{roll.painPenalty}</span>}
     {Boolean(roll.visibilityPenalty) && <span className="text-amber-300">Visibilità −{roll.visibilityPenalty}</span>}
     {roll.faces.map((die,index) => <span key={index} className={`grid size-6 place-items-center rounded border font-mono ${die >= 4 ? 'border-emerald-500/40 bg-emerald-950 text-emerald-200' : 'border-slate-700 bg-slate-800'}`}>{die}</span>)}
-    <span>{roll.damageRule ? (roll.damageRule==='maximum'?'Danni Massimi · senza tiro':'Danni Medi · senza tiro') : roll.mode === 'digital' ? 'Digitale' : roll.mode === 'physical' ? 'Dadi fisici' : 'Manuale'}</span>
+    <span>{roll.damageRule==='lucky' && 'Danno Lucky · '}{roll.damageRule && roll.damageRule!=='lucky' ? (roll.damageRule==='maximum'?'Danni Massimi · senza tiro':'Danni Medi · senza tiro') : roll.mode === 'digital' ? 'Digitale' : roll.mode === 'physical' ? 'Dadi fisici' : 'Manuale'}</span>
     {roll.willReroll && <span className="text-cyan-300">Dado ritirato {roll.willReroll.from} → {roll.willReroll.to}</span>}
     {roll.willFate && <span className="text-cyan-300">Destino forzato</span>}
     {Boolean(roll.accuracyPenalty) && <span className="text-amber-300">Bassa precisione −{roll.accuracyPenalty} successi</span>}
