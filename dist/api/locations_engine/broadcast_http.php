@@ -9,18 +9,22 @@ use Pokelar\Locations\Runtime;
 function pokelar_silph_live_status(PDO $pdo,string $scope):array{
     $status=['ok'=>true,'ready'=>pokelar_table_exists($pdo,'location_live_broadcast'),'active'=>false,'revision'=>'0','presentation'=>'0'];
     if(!$status['ready'])return $status;
-    $q=$pdo->prepare('SELECT b.*,l.name AS location_name,l.public_name,m.name AS map_name,m.asset_id,m.width_px,m.height_px
-        FROM location_live_broadcast b
-        LEFT JOIN locations l ON l.campaign_id=b.campaign_id AND l.id=b.location_id
-        LEFT JOIN location_maps m ON m.campaign_id=b.campaign_id AND m.id=b.map_id
-        WHERE b.campaign_id=?');
+    $q=$pdo->prepare('SELECT location_id,map_id,revision,presentation FROM location_live_broadcast WHERE campaign_id=?');
     $q->execute([$scope]);$row=$q->fetch(PDO::FETCH_ASSOC);
     if(!$row)return $status;
     $status['revision']=(string)$row['revision'];
     $status['presentation']=(string)$row['presentation'];
-    if($row['location_name']===null||$row['map_name']===null||!$row['asset_id']||!$row['width_px']||!$row['height_px'])return $status;
+    if($row['location_id']===null||$row['map_id']===null)return $status;
+
+    // Existing installs can have different collations in the broadcast and
+    // location tables. Scope each lookup by the authenticated campaign.
+    $q=$pdo->prepare('SELECT name,public_name FROM locations WHERE campaign_id=? AND id=?');
+    $q->execute([$scope,$row['location_id']]);$location=$q->fetch(PDO::FETCH_ASSOC);
+    $q=$pdo->prepare('SELECT name,asset_id,width_px,height_px FROM location_maps WHERE campaign_id=? AND id=?');
+    $q->execute([$scope,$row['map_id']]);$map=$q->fetch(PDO::FETCH_ASSOC);
+    if(!$location||!$map||!$map['asset_id']||!$map['width_px']||!$map['height_px'])return $status;
     return array_replace($status,['active'=>true,'locationId'=>(int)$row['location_id'],'mapId'=>(int)$row['map_id'],
-        'locationName'=>$row['public_name']?:$row['location_name'],'mapName'=>$row['map_name']]);
+        'locationName'=>$location['public_name']?:$location['name'],'mapName'=>$map['name']]);
 }
 
 function pokelar_silph_live_write(PDO $pdo,array $ctx,array $body):array{
