@@ -1,5 +1,5 @@
 import {CampaignCleanup} from './CampaignCleanup';
-import { Sun, Sunset, Moon, Utensils, ShieldCheck, HeartPulse, Clock, Heart, FileText } from 'lucide-react';
+import { Sun, Sunset, Moon, Utensils, ShieldCheck, HeartPulse, Clock, Heart, FileText, Search, Users, ChevronDown, Zap, ShieldOff } from 'lucide-react';
 import { silphCompactAction } from './silphTheme';
 import {useEffect,useId,useState,useRef} from 'react';
 import {apiRequest} from '../services/apiClient';
@@ -165,13 +165,99 @@ export function CampaignEffects({effects=[],hunger,campaignHour}: {effects?:Camp
     })}
   </div>;
 }
+type MasterEffectRow={id:number;item_name:string;item_id?:number|string|null;target_name?:string;trainer_id?:number|string|null;pokemon_id?:number|string|null;state:string;activate_hour:number;expire_hour:number|null;effect_json?:string};
+type EffectGroup={key:string;rows:MasterEffectRow[];effect:CampaignEffect['effect']|null;state:'active'|'waiting'|'expired';};
+function parseMasterEffect(row:MasterEffectRow):CampaignEffect['effect']|null{
+  try{const e=JSON.parse(row.effect_json??'null');return e&&typeof e.type==='string'?e:null;}catch{return null;}
+}
+function masterEffectState(row:MasterEffectRow,effect:CampaignEffect['effect']|null,hour:number|null):EffectGroup['state']{
+  if(row.expire_hour!=null&&hour!=null&&Number(row.expire_hour)<=hour)return 'expired';
+  return row.state==='active'&&effect?.type!=='restHealing'?'active':'waiting';
+}
+function groupMasterEffects(rows:MasterEffectRow[],hour:number|null):EffectGroup[]{
+  const groups=new Map<string,EffectGroup>();
+  for(const row of rows){
+    const effect=parseMasterEffect(row),state=masterEffectState(row,effect,hour);
+    // Only identical effects with identical timing and actual state are grouped.
+    // Rest confirmations remain individual, and unreadable payloads never merge.
+    const normalized=effect?JSON.stringify(Object.entries(effect).sort(([a],[b])=>a.localeCompare(b))):null;
+    const key=JSON.stringify([row.item_id??null,row.item_name,row.state,state,Number(row.activate_hour),row.expire_hour==null?null:Number(row.expire_hour),normalized,!effect||effect.type==='restHealing'?row.id:null]);
+    const old=groups.get(key);
+    if(old)old.rows.push(row);else groups.set(key,{key,rows:[row],effect,state});
+  }
+  return [...groups.values()].sort((a,b)=>{
+    const rank={waiting:0,active:1,expired:2};
+    const deadline=(g:EffectGroup)=>g.state==='waiting'?Number(g.rows[0].activate_hour):g.rows[0].expire_hour==null?Infinity:Number(g.rows[0].expire_hour);
+    return rank[a.state]-rank[b.state]||(deadline(a)<deadline(b)?-1:deadline(a)>deadline(b)?1:0)||a.rows[0].item_name.localeCompare(b.rows[0].item_name,'it');
+  });
+}
+function effectHeading(effect:EffectGroup['effect']){
+  if(!effect)return 'Dettagli effetto non disponibili';
+  if(effect.type==='healingBlock')return 'Cure bloccate';
+  if(effect.type==='restHealing')return effect.amount!=null?'Cura di '+effect.amount+' PS dopo il riposo':'Cura dopo il riposo';
+  return conditionLabel(effect);
+}
+const hourText=(hours:number)=>hours+' '+(hours===1?'ora':'ore');
+function MasterEffectCard({group,hour,busy,readOnly,onRest}:{group:EffectGroup;hour:number|null;busy:boolean;readOnly:boolean;onRest:(row:MasterEffectRow)=>void}){
+  const {rows,effect,state}=group,row=rows[0],rest=effect?.type==='restHealing';
+  const start=Number(row.activate_hour),end=row.expire_hour==null?null:Number(row.expire_hour);
+  const remaining=end!=null&&hour!=null?Math.max(0,end-hour):null;
+  const untilStart=hour!=null?Math.max(0,start-hour):null;
+  const color=effect?.type==='satiety'?'text-emerald-300':effect?.type==='healingBlock'?'text-rose-300':rest?'text-amber-300':'text-cyan-300';
+  const Icon=effect?.type==='satiety'?Utensils:effect?.type==='healingBlock'?ShieldOff:rest?HeartPulse:effect?.type==='campaignTrait'||effect?.type==='rareCandy'?Zap:ShieldCheck;
+  const status=state==='expired'?'Scaduto':rest?'Riposo da confermare':state==='waiting'?'In attesa':'Attivo';
+  const timing=state==='expired'?'Scaduto':row.state==='pending'&&untilStart!=null&&untilStart>0?'Tra '+hourText(untilStart):remaining!=null?hourText(remaining)+' residue':rest?'Attende conferma':end==null?'Senza scadenza':'Scadenza programmata';
+  const progress=state==='active'&&hour!=null&&end!=null&&end>start?Math.max(0,Math.min(100,(end-hour)/(end-start)*100)):null;
+  const targetKey=(r:MasterEffectRow)=>r.pokemon_id!=null?'pokemon:'+r.pokemon_id:r.trainer_id!=null?'trainer:'+r.trainer_id:'effect:'+r.id;
+  const targets=[...new Map(rows.map(r=>[targetKey(r),r])).values()];
+  const trainers=targets.filter(r=>r.pokemon_id===null&&r.trainer_id!=null).length,pokemon=targets.filter(r=>r.pokemon_id!=null).length;
+  return <article className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-2 min-w-0">
+    <div className="flex items-start gap-2">
+      <span className={'flex size-9 shrink-0 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 '+color}><Icon className="size-5"/></span>
+      <div className="flex-1 min-w-0"><h5 className="text-sm font-bold break-words">{effectHeading(effect)}</h5><p className="text-xs text-slate-400 break-words">{row.item_name}</p></div>
+      <span className={'shrink-0 rounded px-1.5 py-0.5 text-[10px] font-mono border '+(state==='active'?'border-emerald-500/30 text-emerald-300':state==='waiting'?'border-amber-500/30 text-amber-300':'border-slate-700 text-slate-400')}>{status}</span>
+    </div>
+    <div className="flex flex-wrap items-center justify-between gap-1">
+      <p className="flex items-center gap-1.5 text-xs text-slate-300"><Users className="size-3.5 text-slate-400"/>{targets.length===1?(targets[0].target_name??'Destinatario non disponibile'):targets.length+' destinatari'}{targets.length>1&&trainers+pokemon===targets.length&&<span className="text-[10px] text-slate-400">({trainers} allenatori · {pokemon} Pokémon)</span>}</p>
+      <strong className={'text-xs font-mono '+(state==='expired'?'text-slate-400':state==='waiting'||remaining!=null&&remaining<=8?'text-amber-300':'text-cyan-200')}>{timing}</strong>
+    </div>
+    {targets.length>1&&<p className="text-xs text-slate-400 break-words">{targets.slice(0,3).map(r=>r.target_name??'Senza nome').join(', ')}{targets.length>3?' +'+(targets.length-3)+' altri':''}</p>}
+    {progress!=null&&<div role="progressbar" aria-label="Durata residua" aria-valuenow={Math.round(progress)} aria-valuetext={timing} className="h-1.5 rounded-full overflow-hidden bg-slate-800"><div className={'h-full rounded-full '+(remaining!=null&&remaining<=8?'bg-amber-400':'bg-cyan-500')} style={{width:progress+'%'}}/></div>}
+    <details className="group border-t border-slate-800 pt-1.5">
+      <summary className="flex cursor-pointer items-center justify-between gap-2 text-[11px] text-cyan-300 list-none"><span>{targets.length>1?'Destinatari e durata':'Dettagli durata'}{rows.length!==targets.length?' · '+rows.length+' effetti':''}</span><ChevronDown className="size-3.5 group-open:rotate-180"/></summary>
+      <div className="pt-2 space-y-1.5 text-xs">
+        <p className="text-slate-400">Attivazione · {campaignDeadline(start)}</p>
+        <p className="text-slate-400">Scadenza · {end==null?(rest?'Conferma del riposo':'Senza scadenza'):campaignDeadline(end)}</p>
+        <ul className="grid gap-1 sm:grid-cols-2">{rows.map(r=><li key={r.id} className="flex min-w-0 items-center gap-1.5 rounded-md bg-slate-900 px-2 py-1"><span className="flex-1 break-words">{r.target_name??'Destinatario non disponibile'}</span><span className="shrink-0 text-[10px] text-slate-400">{r.pokemon_id!=null?'Pokémon':r.trainer_id!=null?'Allenatore':''}</span></li>)}</ul>
+      </div>
+    </details>
+    {rest&&state!=='expired'&&<button type="button" className={silphCompactAction} disabled={readOnly||busy} onClick={()=>onRest(row)}>Conferma almeno un’ora di riposo e ferite normali</button>}
+  </article>;
+}
+function MasterCampaignEffects({effects,hour,busy,readOnly,onRest}:{effects:MasterEffectRow[];hour:number|null;busy:boolean;readOnly:boolean;onRest:(row:MasterEffectRow)=>void}){
+  const [filter,setFilter]=useState<'all'|'active'|'waiting'>('all'),[query,setQuery]=useState('');
+  const groups=groupMasterEffects(effects,hour),live=groups.filter(g=>g.state!=='expired'),expired=groups.filter(g=>g.state==='expired');
+  const matches=(g:EffectGroup)=>[g.rows[0].item_name,effectHeading(g.effect),...g.rows.map(r=>r.target_name??'')].join(' ').toLocaleLowerCase('it').includes(query.trim().toLocaleLowerCase('it'));
+  const visible=live.filter(g=>(filter==='all'||g.state===filter)&&matches(g));
+  const count=(gs:EffectGroup[])=>gs.reduce((n,g)=>n+g.rows.length,0);
+  return <section className="silph-container space-y-3">
+    <div className="silph-titolo-container flex-wrap gap-2"><h4 className="flex items-center gap-1.5 text-xs font-mono uppercase text-cyan-400"><Clock className="size-4"/> Effetti attivi e in attesa</h4><span className="text-xs text-slate-400">{live.length} gruppi · {count(live)} effetti individuali</span></div>
+    <div className="flex flex-wrap items-center gap-2">
+      {([['all','Tutti',live],['active','Attivi',live.filter(g=>g.state==='active')],['waiting','In attesa',live.filter(g=>g.state==='waiting')]] as const).map(([v,label,gs])=><button type="button" key={v} aria-pressed={filter===v} onClick={()=>setFilter(v)} className={'silph-tasto-menu '+(filter===v?'silph-tasto-menu-attivo':'')}>{label} · {count(gs)}</button>)}
+      <label className="relative min-w-0 flex-1 sm:min-w-48"><Search className="absolute left-2 top-1/2 size-4 -translate-y-1/2 text-slate-500"/><input type="search" aria-label="Cerca effetti o destinatari" placeholder="Cerca effetto, oggetto o destinatario…" value={query} onChange={e=>setQuery(e.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-950 py-2 pl-8 pr-2 text-xs"/></label>
+    </div>
+    <div className="grid gap-2 lg:grid-cols-2 2xl:grid-cols-3 items-start">{visible.map(g=><MasterEffectCard key={g.key} group={g} hour={hour} busy={busy} readOnly={readOnly} onRest={onRest}/>)}</div>
+    {!visible.length&&<p className="text-xs text-slate-400">{live.length?'Nessun effetto corrispondente.':'Nessun effetto attivo o in attesa.'}</p>}
+    {expired.length>0&&<details className="border-t border-slate-800 pt-2"><summary className="cursor-pointer text-xs text-slate-400">Effetti scaduti restituiti dal registro · {count(expired)}</summary><div className="mt-2 grid gap-2 lg:grid-cols-2">{expired.filter(matches).map(g=><MasterEffectCard key={g.key} group={g} hour={hour} busy={busy} readOnly={readOnly} onRest={onRest}/>)}</div></details>}
+  </section>;
+}
 type Clock={campaign_hour:number|null;campaign_time_revision:number;battery_drain_rate?:number|null};
 export function CampaignTimePanel({onChanged,client,readOnly=false}: {onChanged?: () => Promise<void> | void;client?:BoundCampaignClient;readOnly?:boolean}) {
   const request=<T,>(path:string,method='GET',body?:unknown)=>client?client.scoped<T>(path,method,body):apiRequest<T>(path,{method:method as 'GET'|'PUT',body});
   const [clock,setClock]=useState<Clock>();
   const [devices,setDevices]=useState<{id:number;name:string;battery_percent:number|null}[]|null>(null),[rate,setRate]=useState(11),[delta,setDelta]=useState(20),[selected,setSelected]=useState<number[]>([]);
   const receipt=useRef<{payload:string;key:string}|null>(null);
-  const [effects,setEffects]=useState<{id:number;item_name:string;target_name?:string;state:string;activate_hour:number;expire_hour:number|null;effect_json?:string}[]>([]);
+  const [effects,setEffects]=useState<MasterEffectRow[]>([]);
   const [day,setDay]=useState(0),[phase,setPhase]=useState(0),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
   async function load() {
     const data=await request<{campaign:Clock|null;effects:typeof effects;devices?:typeof devices}>('/api/admin/campaign');
@@ -223,10 +309,7 @@ export function CampaignTimePanel({onChanged,client,readOnly=false}: {onChanged?
       <button className={silphCompactAction} disabled={busy||readOnly||!selected.length||!Number.isInteger(delta)||delta===0||Math.abs(delta)>100} onClick={()=>{if(window.confirm(`Applicare ${delta>0?"+":""}${delta}% a ${selected.length} dispositivi?`))void battery(true);}}>Applica variazione</button>
     </section>}
     {message && <p role="status">{message}</p>}
-    {([false,true] as const).map(history=>{const rows=effects.filter(row=>(row.expire_hour!=null&&clock?.campaign_hour!=null&&Number(row.expire_hour)<=clock.campaign_hour)===history);const content=<ul className="grid gap-3 md:grid-cols-2">{rows.map(row=><li key={row.id} className="silph-container text-sm">{row.item_name} · {row.target_name} · {row.state==='active' ? 'Attivo' : 'In attesa'}
-      {' · attivazione '}{campaignDeadline(Number(row.activate_hour))}
-      {row.expire_hour!=null && <> · scadenza {campaignDeadline(Number(row.expire_hour))}</>}
-      {row.effect_json && JSON.parse(row.effect_json).type==='restHealing' && <button className={silphCompactAction} disabled={readOnly||busy} onClick={async()=>{if(readOnly)return;setBusy(true);try {await request('/api/admin/campaign/rest/'+row.id,'PUT');await load();}catch(e){setMessage(String(e));}finally{setBusy(false);}}}>Conferma almeno un’ora di riposo e ferite normali</button>}</li>)}</ul>;return history?<details key="history" className="silph-container"><summary className="cursor-pointer text-xs text-slate-400">Storico effetti scaduti · {rows.length}</summary>{content}</details>:<section key="active" className="space-y-2"><h4 className="silph-titolo-container">Effetti attivi e in attesa · {rows.length}</h4>{content}</section>;})}
+    <MasterCampaignEffects effects={effects} hour={clock?.campaign_hour==null?null:Number(clock.campaign_hour)} busy={busy} readOnly={readOnly} onRest={async row=>{if(readOnly||busy)return;setBusy(true);try{await request('/api/admin/campaign/rest/'+row.id,'PUT');await load();}catch(e){setMessage(String(e));}finally{setBusy(false);}}}/>
 
   </div>;
 }
