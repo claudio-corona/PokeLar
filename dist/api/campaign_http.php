@@ -455,6 +455,14 @@ function pokelar_cam_dispatch(PDO $pdo,array $cfg,string $method,string $route):
         catch(DomainException $e){pokelar_json(in_array($e->getCode(),[400,403,404,409],true)?$e->getCode():409,['ok'=>false,'error'=>$e->getMessage()]);}
         pokelar_json($route==='/dice/logs'&&$method==='POST'?201:200,$r);
     }
+    if($route==='/archive/notes'&&in_array($method,['GET','PUT'],true)){
+        $body=$method==='PUT'?pokelar_read_json_body():[];
+        try{
+            $result=pokelar_cam_http_read($pdo,$claims,$method==='PUT'?'trainer_write':'read',
+                fn($ctx)=>pokelar_archive_notes($pdo,$ctx,$body,$method==='PUT'));
+        }catch(DomainException $e){pokelar_json(in_array($e->getCode(),[400,403,409],true)?$e->getCode():409,['ok'=>false,'error'=>$e->getMessage()]);}
+        pokelar_json(200,$result);
+    }
     if($archive=pokelar_archive_match($method,$route)){
         $body=in_array($method,['POST','PUT'],true)?pokelar_read_json_body():[];
         $cap=$archive['master']?($method==='GET'?'master_read':'master_write'):($method==='GET'?'read':'trainer_write');
