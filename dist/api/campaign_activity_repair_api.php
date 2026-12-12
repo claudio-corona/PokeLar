@@ -9,21 +9,21 @@ function pokelar_as_repair_route(string $method,string $route):?string{
     if($method==='POST'&&in_array($route,['/admin/activities/repair/finish','/admin/activities/repair/reconcile'],true))return 'master_write';
     return null;
 }
-function pokelar_as_repair_catalog(PDO $pdo,array $ctx):array{
+function pokelar_as_repair_catalog(PDO $pdo,array $ctx,bool $summaryOnly=false):array{
     $master=$ctx['role']==='master';
     if(!pokelar_as_repair_ready($pdo))return ['ok'=>true,'ready'=>false];
     $scope=pokelar_as_scope($pdo,$ctx);$root=pokelar_as_root($pdo,$scope);
     $tid=$master?null:pokelar_as_trainer($pdo,$ctx,$scope);
     $out=['ok'=>true,'ready'=>true,'writable'=>$root['status']==='active','machines'=>[],'sessions'=>[],
         'budget'=>$master?null:pokelar_as_read_day($pdo,$ctx)];
-    if($master){
+    if($master&&!$summaryOnly){
         $q=$pdo->prepare("SELECT e.id,p.name,c.cost_ut,c.enabled,c.revision FROM entity_instances e JOIN location_pois p ON p.campaign_id=e.campaign_id AND p.id=e.poi_id LEFT JOIN as_repair_config c ON c.campaign_id=e.campaign_id AND c.entity_id=e.id WHERE e.campaign_id=? AND e.category='machine' ORDER BY p.name,e.id");$q->execute([$scope]);
         foreach($q->fetchAll(PDO::FETCH_ASSOC) as $r){
             $e=pokelar_entity_row($pdo,$scope,'entity_instances',(int)$r['id']);
             if(!isset(array_column(pokelar_entity_interactions($e),null,'type')['REPAIR']))continue;
             $out['machines'][]=['id'=>(int)$r['id'],'name'=>$r['name'],'costUT'=>$r['cost_ut']===null?null:(int)$r['cost_ut'],'enabled'=>(bool)$r['enabled'],'revision'=>$r['revision']===null?null:(string)$r['revision']];
         }
-    }else{
+    }elseif(!$master){
         $scene=(new \Pokelar\Locations\Runtime($pdo,$ctx))->projection($tid)['dto'];
         if($scene['current']&&empty($scene['suspended']))foreach($scene['pois'] as $poi){
             if(empty($poi['entity']['id']))continue;
@@ -48,8 +48,9 @@ function pokelar_as_repair_catalog(PDO $pdo,array $ctx):array{
         WHERE o.campaign_id=? AND (o.status='started' OR o.canonical_day=?)";
     $args=[$scope,pokelar_as_day_from_hour($root['campaign_hour'])];
     if(!$master){$sql.=' AND o.trainer_id=? AND e.requester_user_id=?';array_push($args,$tid,$ctx['userId']);}
-    $q=$pdo->prepare($sql.' ORDER BY o.id DESC LIMIT 100');$q->execute($args);
-    foreach($q->fetchAll(PDO::FETCH_ASSOC) as $r){
+    $fetch=static function(string $suffix)use($pdo,$sql,$args):array{$q=$pdo->prepare($sql.$suffix);$q->execute($args);return $q->fetchAll(PDO::FETCH_ASSOC);};
+    $records=$master?array_merge($fetch(" AND o.status='started' ORDER BY o.id DESC"),$fetch(" AND o.status<>'started' ORDER BY o.id DESC LIMIT 100")):$fetch(' ORDER BY o.id DESC LIMIT 100');
+    foreach($records as $r){
         $step=pokelar_as_session_step_row($pdo,$scope,(string)$r['id']);$control=pokelar_as_control_row($pdo,$scope,(string)$r['id']);
         if(!$step||!$control||$step['status']!==$r['status'])throw new DomainException('Riparazione da riconciliare.',409);
         $v=pokelar_as_session_projection($r,$step);

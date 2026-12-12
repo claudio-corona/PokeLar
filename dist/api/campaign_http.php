@@ -174,6 +174,10 @@ function pokelar_cam_dispatch(PDO $pdo,array $cfg,string $method,string $route):
         if($result!==null)pokelar_json(200,$result);
         pokelar_cam_deny(503,'CAM_ROUTE_NOT_READY');
     }
+    if($method==='GET'&&$route==='/admin/requests'){
+        require_once __DIR__.'/campaign_master_requests.php';
+        pokelar_json(200,pokelar_cam_http_read($pdo,$claims,'master_read',fn($ctx)=>pokelar_master_requests($pdo,$ctx)));
+    }
     if($method==='GET'&&$route==='/admin/users'){
         pokelar_json(200,pokelar_cam_http_read($pdo,$claims,'master_read',fn($ctx)=>pokelar_cam_local_users($pdo,$ctx)));
     }

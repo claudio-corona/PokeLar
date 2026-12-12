@@ -8,7 +8,7 @@ function pokelar_as_training_route(string $method,string $route):?string{
     if($method==='POST'&&in_array($route,['/admin/activities/training/decide','/admin/activities/training/reconcile'],true))return 'master_write';
     return null;
 }
-function pokelar_as_training_catalog(PDO $pdo,array $ctx):array{
+function pokelar_as_training_catalog(PDO $pdo,array $ctx,bool $summaryOnly=false):array{
     $master=$ctx['role']==='master';
     try{
         $scope=pokelar_as_scope($pdo,$ctx);$root=pokelar_as_root($pdo,$scope);
@@ -45,8 +45,9 @@ function pokelar_as_training_catalog(PDO $pdo,array $ctx):array{
         WHERE e.campaign_id=? AND (e.canonical_day=? OR o.status='started')";
     $args=[$scope,$day];
     if(!$master){$sql.=' AND b.trainer_id=? AND b.actor_user_id=?';array_push($args,$tid,$ctx['userId']);}
-    $q=$pdo->prepare($sql.' ORDER BY e.id DESC LIMIT 100');$q->execute($args);
-    foreach($q->fetchAll(PDO::FETCH_ASSOC) as $r){
+    $fetch=static function(string $suffix)use($pdo,$sql,$args):array{$q=$pdo->prepare($sql.$suffix);$q->execute($args);return $q->fetchAll(PDO::FETCH_ASSOC);};
+    $records=$master?array_merge($fetch(" AND (e.status='requested' OR o.status='started') ORDER BY e.id DESC"),$fetch(" AND e.status<>'requested' AND (o.status IS NULL OR o.status<>'started') ORDER BY e.id DESC LIMIT 100")):$fetch(' ORDER BY e.id DESC LIMIT 100');
+    foreach($records as $r){
         $v=['id'=>(string)$r['id'],'pokemonId'=>(int)$r['pokemon_id'],'pokemonName'=>$r['pokemon_name'],'trainerName'=>$r['trainer_name'],
             'will'=>['pokemon'=>max(0,(int)$r['pokemon_will']),'trainer'=>max(0,(int)$r['trainer_will'])],'day'=>(int)$r['canonical_day'],'status'=>$r['status'],'revision'=>(string)$r['revision'],'description'=>$r['description'],
             'approval'=>$r['approval_json']===null?null:json_decode($r['approval_json'],true,512,JSON_THROW_ON_ERROR),'session'=>null];
@@ -58,7 +59,7 @@ function pokelar_as_training_catalog(PDO $pdo,array $ctx):array{
             $control=pokelar_as_control_row($pdo,$scope,$id);
             $v['session']['suspended']=$op['status']==='started'&&(!$control||pokelar_as_control_blocked($pdo,$scope,(int)$r['trainer_id'],$control));
         }
-        if($master&&$r['status']==='requested'){
+        if($master&&!$summaryOnly&&$r['status']==='requested'){
             try{
                 $s=pokelar_as_training_subject($pdo,$scope,(int)$r['trainer_id'],(int)$r['pokemon_id']);
                 $p=pokelar_pokemon_traits(pokelar_campaign_project($pdo,$s['pokemon'],true),$s['species']);
