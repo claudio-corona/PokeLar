@@ -83,7 +83,7 @@ function pokelar_save_combat_settings(PDO $pdo,string $campaign,array $body,stri
     $settings=pokelar_combat_settings($pdo,$campaign,true);
     $rules=$body['combatRules']??null;
     if(!is_array($rules)||array_diff_key($rules,POKELAR_COMBAT_DEFAULTS)||
-        !in_array($rules['damageMode']??null,['standard','average','maximum'],true)||
+        !in_array($rules['damageMode']??null,['standard','average','maximum','lucky'],true)||
         !in_array($rules['actionLimit']??null,[1,2,3,4,5],true)||
         !is_bool($rules['autoRoll']??null)||!is_bool($rules['autoPass']??null)||
         !in_array($body['defenseMode']??null,['tabletop','separate','separate_hp_limit'],true))

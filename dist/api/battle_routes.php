@@ -586,8 +586,13 @@ function pokelar_battle_projection(PDO $pdo, array $row, bool $master, int $trai
             $state['pending'][$id]['conditionalDamageDice'] = !empty($action['damageLadder']) ?
                 [] : pokelar_battle_damage_effect_dice($state,$byKey[$action['key']] ?? [],$move,$rules,$attacker) + ['Sequenza'=>pokelar_battle_repeat_modifier($rules,$move)['damageDice']];
             $state['pending'][$id]['damageBonuses'] = pokelar_battle_damage_bonuses($move,$rules,$attacker,$action['roll'] ?? []);
+            $lucky=null;
             $state['pending'][$id]['damageBase'] = $move['closeoutBidePool'] ?? pokelar_battle_closeout_pool($state,$rules,$attacker,
-                $byKey[$action['targets'][0] ?? '']['pokemon'] ?? []) ?? pokelar_battle_damage_base($state,$move,$rules,$attacker);
+                $byKey[$action['targets'][0] ?? '']['pokemon'] ?? []) ?? pokelar_battle_damage_base($state,$move,$rules,$attacker,$previewTrace,$lucky);
+            if ($lucky!==null && !pokelar_battle_mechanics($rules,'dynamicDamagePool')) {
+                $state['pending'][$id]['lucky']=$lucky;
+                $state['pending'][$id]['damageBase']-=$lucky['included'];
+            }
             $extraDice=pokelar_battle_closeout_dice($state,$byKey[$action['key']] ?? [],$rules,$move,$attacker);
             if ($extraDice && empty($action['damageLadder'])) $state['pending'][$id]['conditionalDamageDice']['Effetto del profilo']=$extraDice;
             if ($master && ($instruction=pokelar_battle_mechanics($rules,'masterMove')[0]['instruction'] ?? null)) {
@@ -3030,7 +3035,14 @@ function pokelar_battle_normalize_staged_damage(array $staged): array
 {
     $details = $staged['details'] ?? [];
     if (isset($details['damageRoll']) && array_key_exists('effect',$details)) {
-        $damage = pokelar_battle_damage_on_hit($details['damageRoll'],$details['effect']);
+        if (isset($details['luckyPower'])) {
+            $roll=$details['damageRoll'];
+            $successes=max(0,$roll['successes']-($roll['painPenalty']??0)-($roll['conditionPenalty']??0));
+            $damage=$details['effect']===null ? 0 :
+                max(0,$details['luckyPower']+$successes-$details['defense']+$details['effect']);
+        } else {
+            $damage = pokelar_battle_damage_on_hit($details['damageRoll'],$details['effect']);
+        }
         $damage = $damage > 0 ? max(1,$damage - ($details['weatherReduction'] ?? 0)) : 0;
         $unadjusted = max(0,$damage - ($details['screenReduction'] ?? 0) - ($details['shieldReduction'] ?? 0));
         $staged['damage'] = max(0,$unadjusted + ($details['effect'] === null ? 0 : array_sum($details['abilityDamageAdjustments'] ?? [])));
@@ -3108,8 +3120,10 @@ function pokelar_battle_damage(PDO $pdo, array $victim, array $move, array $roll
         pokelar_battle_effective_successes($accuracy)>=($accuracy['difficulty'] ?? 0)+5) $defense=0;
     $poolRule=pokelar_battle_mechanics($rules,'dynamicDamagePool')[0] ?? null;
     $baseTrace=[];
+    $lucky=null;
     $base = $poolRule ? pokelar_battle_catalog_damage_pool($poolRule,$attacker,$pokemon) :
-        pokelar_battle_damage_base($state,$move,$rules,$attacker ?? [],$baseTrace);
+        pokelar_battle_damage_base($state,$move,$rules,$attacker ?? [],$baseTrace,$lucky);
+    if ($lucky!==null) $base-=$lucky['included'];
     $computedBase=$base;
     $closeoutPool=pokelar_battle_closeout_mode($rules,'closeoutPool');
     $historyPool=pokelar_battle_closeout_pool($state,$rules,$attacker ?? [],$pokemon);
@@ -3125,7 +3139,7 @@ function pokelar_battle_damage(PDO $pdo, array $victim, array $move, array $roll
         $details['maxDirectDamage']=max(0,$pokemon['hpCurrent']-$min);
     }
     $moveType=pokelar_type_key((string)($move['type'] ?? ''));
-    if (!empty($state['closeout'][$source['pokemonId'] ?? 0]['powerZero'][$moveType]) &&
+    if ($lucky===null && !empty($state['closeout'][$source['pokemonId'] ?? 0]['powerZero'][$moveType]) &&
         ctype_digit((string)($rules['power'] ?? '')) && $base!==null) $base=max(0,$base-(int)$rules['power']);
     if (($poolRule || $closeoutPool || !empty($state['closeout'][$source['pokemonId'] ?? 0]['powerZero'][$moveType])) && $base!==null) $rollInput['beforeDefense']=$base;
     $fixed = pokelar_battle_fixed_damage($rules);
@@ -3219,7 +3233,7 @@ function pokelar_battle_damage(PDO $pdo, array $victim, array $move, array $roll
         $heldDice=$effect===null ? 0 : pokelar_item_held_damage_dice($pdo,$attacker ?? [],$move,$rules,$scope);
         if ($heldDice) $modifiers['Strumento tenuto']=$heldDice;
         else unset($modifiers['Strumento tenuto']);
-        $modifiers['critical'] = $critical;
+        $modifiers['critical'] = $lucky!==null ? (int)($critical>0) : $critical;
         $modifiers['Ponderazione'] = $analytic;
         if ($unaware) $modifiers['Imprudenza'] = $unaware;
         else unset($modifiers['Imprudenza']);
@@ -3233,7 +3247,14 @@ function pokelar_battle_damage(PDO $pdo, array $victim, array $move, array $roll
         if ($weightDice) $modifiers['Peso'] = $weightDice;
         else unset($modifiers['Peso']);
         $details += pokelar_battle_log_base_snapshot($baseTrace,$computedBase,$before,$poolRule!==null || $closeoutPool!==null || $historyPool!==null || $ladder!==null || isset($move['closeoutBidePool']) || $base!==$computedBase,isset($rollInput['beforeDefense']));
-        $fullPool = min(100,max(1,$before + array_sum($modifiers) - $defense));
+        if ($lucky!==null) {
+            $details['luckyPower']=$lucky['power'];
+            $details['damageRule']='lucky';
+            unset($details['baseBreakdown']);
+            $fullPool=min(100,max(0,$before+array_sum($modifiers)));
+        } else {
+            $fullPool = min(100,max(1,$before + array_sum($modifiers) - $defense));
+        }
         $details['fullPool']=$fullPool;
         if ($ladder !== null && $fullPool < $ladder['roll']['pool']) {
             if ($ladder['roll']['mode'] === 'successes') {
@@ -3253,7 +3274,7 @@ function pokelar_battle_damage(PDO $pdo, array $victim, array $move, array $roll
         }
         $rollInput['pool'] = max(0,$fullPool - ($ladder['roll']['pool'] ?? 0));
         if ($ladder !== null) {
-            if (($state['combatRules']['damageMode']??'standard')==='standard' && $rollInput['mode'] !== ($ladder['parental'][0]['mode'] ?? $ladder['roll']['mode'])) throw new DomainException('Usa lo stesso metodo di tiro per tutti i bersagli.');
+            if (in_array($state['combatRules']['damageMode']??'standard',['standard','lucky'],true) && $rollInput['mode'] !== ($ladder['parental'][0]['mode'] ?? $ladder['roll']['mode'])) throw new DomainException('Usa lo stesso metodo di tiro per tutti i bersagli.');
             if ($rollInput['pool'] === 0) {
                 $rollInput['faces'] = [];
                 $rollInput['successes'] = 0;
@@ -3265,7 +3286,7 @@ function pokelar_battle_damage(PDO $pdo, array $victim, array $move, array $roll
         if ($heldDice && !empty($attacker['heldItemName'])) $details['heldBonusSource'] = $attacker['heldItemName'];
     }
     $damageRule=$state['combatRules']['damageMode']??'standard';
-    if(!$support&&$damageRule!=='standard'&&isset($details['fullPool'])){
+    if(!$support&&in_array($damageRule,['average','maximum'],true)&&isset($details['fullPool'])){
         // The entire progressive pool is deterministic. Rounding increments separately would inflate odd pools.
         $ladder=null;
         $rollInput['pool']=$details['fullPool'];
@@ -3276,9 +3297,9 @@ function pokelar_battle_damage(PDO $pdo, array $victim, array $move, array $roll
     }
     $rollInput['ignorePain'] = pokelar_battle_low_hp_ability($attacker ?? [],$move) !== null;
     $vitals = $attacker ?? ($source ? pokelar_battle_vitals($pdo,$source,false,$state,$scope) : null);
-    $parental = !isset($details['damageRule']) && !$support && pokelar_battle_has_ability($attacker ?? [],'parental-bond','amorefiliale');
+    $parental = !in_array($details['damageRule']??null,['average','maximum'],true) && !$support && pokelar_battle_has_ability($attacker ?? [],'parental-bond','amorefiliale');
     $result = pokelar_battle_combat_roll($rollInput,$state,$source,$vitals,true);
-    if(isset($details['damageRule']))$result['damageRule']=$damageRule;
+    if ($lucky!==null && $result['successes']>$result['pool']) throw new DomainException('I successi superano i dadi del Danno Lucky.');
     if (!empty($details['independentTargetRoll']) && $result['successes'] > $result['pool']) {
         throw new DomainException('I successi del bersaglio superano la sua riserva di danno.');
     }
@@ -3296,6 +3317,7 @@ function pokelar_battle_damage(PDO $pdo, array $victim, array $move, array $roll
         if (pokelar_battle_effective_successes($second) > pokelar_battle_effective_successes($result)) $result = $second;
     }
     $details['weatherReduction'] = $field['reduction'];
+    if(isset($details['damageRule']))$result['damageRule']=$damageRule;
     $details['damageRoll'] = $result;
     return $support ? ['damage'=>0,'details'=>$details + $reductions] :
         pokelar_battle_normalize_staged_damage(['details'=>$details + $reductions]);
@@ -3445,10 +3467,10 @@ function pokelar_battle_stage_move_roll(PDO $pdo, int $battleId, array &$state, 
         }
     }
     $input = $body['roll'] ?? null;
-    if(($state['combatRules']['damageMode']??'standard')!=='standard'){
+    if(in_array($state['combatRules']['damageMode']??'standard',['average','maximum'],true)){
         $input=['mode'=>'digital','pool'=>0]+array_intersect_key($input??[],array_flip(['beforeDefense','situational']));
     }
-    if ($fixed === null && ($state['combatRules']['damageMode']??'standard')==='standard' && pokelar_battle_closeout_mode($rules,'closeoutPool')!=='knockout' && (!is_array($input) || !isset($input['mode']) ||
+    if ($fixed === null && in_array($state['combatRules']['damageMode']??'standard',['standard','lucky'],true) && pokelar_battle_closeout_mode($rules,'closeoutPool')!=='knockout' && (!is_array($input) || !isset($input['mode']) ||
         ($input['mode'] === 'successes' ? !isset($input['successes']) :
             empty($state['combatRules']['autoRoll']) && $ladder === null && !isset($input['beforeDefense']) && ($input['pool'] ?? 0) <= 0))) {
         throw new DomainException('Registra un tiro di danno.');
@@ -3480,7 +3502,7 @@ function pokelar_battle_stage_move_roll(PDO $pdo, int $battleId, array &$state, 
     }
     if (!empty($damage['details']['poolModifiers']['altruismo'])) unset($state['combatEffects'][$move['key']]['helpDamage']);
     $state['pending'][$id]['damageByTarget'][$target] = $damage;
-    $ruleLabel=match($damage['details']['damageRule']??''){ 'maximum'=>'Danni Massimi','average'=>'Danni Medi',default=>'Danno'};
+    $ruleLabel=match($damage['details']['damageRule']??''){ 'maximum'=>'Danni Massimi','average'=>'Danni Medi','lucky'=>'Danno Lucky',default=>'Danno'};
     return $entry + ['label'=>$ruleLabel.' · '.$move['label'].' · '.$state['participants'][$target]['name'].' · '.$damage['damage'].' PS', 'details'=>$damage['details'] + ['damage'=>$damage['damage']]];
 }
 

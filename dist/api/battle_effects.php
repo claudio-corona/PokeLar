@@ -1284,7 +1284,7 @@ function pokelar_battle_weight_ability_dice(array $rules, array $attacker, array
     return min(4,(int) floor(max(0,$relative ? $weights[0]-$weights[1] : $weights[0])/50));
 }
 
-function pokelar_battle_damage_base(array $state, array $move, array $rules, array $attacker, ?array &$baseTrace = null): ?int
+function pokelar_battle_damage_base(array $state, array $move, array $rules, array $attacker, ?array &$baseTrace = null, ?array &$lucky = null): ?int
 {
     if (!empty($rules['heldPowerNeedsMaster'])) return null;
     $formula = $move['damageFormula'] ?? null;
@@ -1301,14 +1301,31 @@ function pokelar_battle_damage_base(array $state, array $move, array $rules, arr
         $power = 0;
     }
     $base=pokelar_battle_formula_pool($formula,$attacker,$power);
+    $effectivePower=$power;
     foreach ($suppressPower ? [] : pokelar_battle_mechanics($rules,'powerOverride') as $override) {
         foreach ($state['participants'] as $key=>$participant) if (($participant['pokemonId'] ?? null)===($attacker['dbId'] ?? null) &&
             ($state['combatEffects'][$key]['recordedMoves'][$override['condition']['slug']] ?? null)===$state['round']) {
-            if ($base!==null && is_numeric($power)) $base+=$override['power']-(int)$power;
+            if ($base!==null && is_numeric($power)) {
+                $base+=$override['power']-(int)$power;
+                $effectivePower=$override['power'];
+            }
             break;
         }
     }
     if ($base!==null && !str_contains(pokelar_slug((string)$formula),'potenza') && !str_contains(pokelar_slug((string)$formula),'power')) $base+=($rules['heldPowerDelta'] ?? 0);
+    // Strip the power term actually present in the formula. Its literal can
+    // differ from the catalogue Power, which determines the fixed contribution.
+    if (($state['combatRules']['damageMode']??'standard')==='lucky' && $base!==null &&
+        ctype_digit((string)$effectivePower) && empty($move['typelessManeuver']) &&
+        !pokelar_battle_is_support($move) && !isset($move['closeoutBidePool']) &&
+        !pokelar_battle_closeout_mode($rules,'closeoutPool') &&
+        preg_match('/^(.+?)\s*\+\s*(?:\d+|potenza|power)\s*$/iu',$formula??'',$parts)) {
+        $dice=pokelar_battle_formula_pool($parts[1],$attacker);
+        if ($dice!==null) {
+            $zero=!empty($state['closeout'][$attacker['dbId']??0]['powerZero'][pokelar_type_key((string)($move['type']??''))]);
+            $lucky=['power'=>$suppressPower||$zero?0:(int)$effectivePower,'included'=>$base-$dice];
+        }
+    }
     if ($baseTrace !== null) $baseTrace = pokelar_battle_log_simple_base($formula,$attacker,$power,$base);
     return $base;
 }
