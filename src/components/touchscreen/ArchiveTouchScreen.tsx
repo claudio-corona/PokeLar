@@ -1,5 +1,6 @@
+import {getCampaignClient} from '../../services/googleAuth';
 import {DeviceHeaderButton} from '../DeviceHeader';
-import { SilphTransferChoice, SilphTransferDialog } from '../SilphTransferDialog';
+import { SilphDialog, SilphTransferChoice, SilphTransferDialog } from '../SilphTransferDialog';
 import { silphRadioAction, silphTransferSummary } from '../silphTheme';
 import { useEffect, useState } from 'react';
 import { ArrowLeft, Download, Eye, File, FileText, FolderArchive, Image as ImageIcon, RefreshCw, Search, Share2, Users, X } from 'lucide-react';
@@ -39,6 +40,34 @@ export function ArchiveTouchScreen({ onBack }: ArchiveTouchScreenProps) {
   const [sending, setSending] = useState(false);
   const [status, setStatus] = useState('');
   const [loading, setLoading] = useState(true);
+
+  const [notes,setNotes]=useState<{text:string;version:string}|null>(null);
+  const [notesDraft,setNotesDraft]=useState('');
+  const [notesBusy,setNotesBusy]=useState(false);
+  const [notesError,setNotesError]=useState('');
+  const openNotes=async()=>{
+    if(notesBusy)return;
+    setNotesBusy(true);setNotesError('');
+    try{
+      const value=await getCampaignClient().scoped<{text:string;version:string}>('/api/archive/notes');
+      setNotes(value);setNotesDraft(value.text);
+    }catch(error){setStatus(String(error));}finally{setNotesBusy(false);}
+  };
+  const saveNotes=async()=>{
+    if(!notes||notesBusy)return;
+    setNotesBusy(true);setNotesError('');
+    try{
+      const value=await getCampaignClient().scoped<{text:string;version:string}>('/api/archive/notes','PUT',{text:notesDraft,version:notes.version});
+      setNotes(value);setNotesDraft(value.text);
+      await refresh();
+      setStatus('NOTE salvate.');
+    }catch(error){setNotesError(String(error));}finally{setNotesBusy(false);}
+  };
+  const closeNotes=()=>{
+    if(notesBusy)return;
+    if(notes&&notesDraft!==notes.text&&!window.confirm('Abbandonare le modifiche a NOTE?'))return;
+    setNotes(null);
+  };
 
   const refresh = async () => {
     setLoading(true);
@@ -134,6 +163,7 @@ export function ArchiveTouchScreen({ onBack }: ArchiveTouchScreenProps) {
           </div>
         </div>
         <div className="flex items-center gap-2">
+          <button type="button" className={silphRadioAction} disabled={notesBusy} onClick={()=>void openNotes()}><FileText className="h-3 w-3"/>NOTE</button>
           <DeviceHeaderButton kind="refresh" className="flex items-center gap-1 rounded border border-slate-800 bg-slate-900 p-1 font-mono text-[10px] text-amber-400 hover:border-amber-500/40 hover:text-amber-300" onClick={refresh} disabled={loading}>
             <RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} /> Aggiorna
           </DeviceHeaderButton>
@@ -200,6 +230,11 @@ export function ArchiveTouchScreen({ onBack }: ArchiveTouchScreenProps) {
           preview.url && preview.doc.contentType === 'application/pdf' ? <iframe title={preview.doc.title} className="h-80 w-full" src={preview.url} /> :
             <p className="whitespace-pre-wrap break-words text-xs">{preview.doc.contentText || preview.doc.description || 'File disponibile per il download.'}</p>}
       </div>}
+      {notes&&<SilphDialog icon={FileText} title="NOTE" subtitle="Documento personale" wide onClose={closeNotes}>
+        <textarea aria-label="Note personali" className="min-h-[45dvh] w-full rounded-lg border border-amber-500/30 bg-slate-950 p-3 text-sm text-slate-100 outline-none focus:border-amber-400" maxLength={100000} disabled={notesBusy} value={notesDraft} onChange={event=>setNotesDraft(event.target.value)}/>
+        {notesError&&<p role="alert" className="text-sm text-amber-300">{notesError}</p>}
+        <div className="flex justify-end gap-2"><button type="button" className={silphRadioAction} disabled={notesBusy} onClick={closeNotes}>Chiudi</button><button type="button" className={silphRadioAction} disabled={notesBusy} onClick={()=>void saveNotes()}>{notesBusy?'Salvataggio…':'Salva NOTE'}</button></div>
+      </SilphDialog>}
       {copy && <SilphTransferDialog icon={Share2} title="Condividi documento" subtitle="Memoria Silph · ARCHIVE"
         confirmLabel="Condividi accesso" busyLabel="Condivisione…" busy={sending} canConfirm={Boolean(target) && !loadingRecipients}
         onClose={() => setCopy(undefined)} onConfirm={share}
