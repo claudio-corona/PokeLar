@@ -74,8 +74,8 @@ function pokelar_location_history_read(PDO $pdo,array $cfg,array $ctx,\Pokelar\L
 
 // The projection grants access to the pictured trainer only, not to the generic
 // media endpoint. Reuse its ownership, alias and cross-domain checks.
-function pokelar_location_portrait(PDO $pdo,array $cfg,array $ctx,\Pokelar\Locations\Runtime $live,int $viewer,string $key):array{
-    $ref=$live->portraitAsset($viewer,$key);
+function pokelar_location_portrait(PDO $pdo,array $cfg,array $ctx,\Pokelar\Locations\Runtime $live,int $viewer,string $key,?array $broadcast=null):array{
+    $ref=$live->portraitAsset($viewer,$key,$broadcast);
     if(!$ref)throw new \Pokelar\Locations\ApiProblem(404,'MEDIA_NOT_AVAILABLE');
     $asset=pokelar_cam_personal_media($pdo,['campaignId'=>$ctx['campaignId'],'role'=>'trainer','trainerId'=>(string)$ref['trainerId']],$ref['assetId']);
     if(!$asset||$asset['asset_type']!=='trainer_avatar'||!in_array($asset['mime_type'],['image/png','image/jpeg','image/webp','image/gif'],true))

@@ -1,3 +1,4 @@
+import {SilphLiveObserver,useSilphLivePlayer} from './components/locations/react/SilphLive';
 import {PlayerLocationWorkspace} from './components/locations/react/PlayerLocationWorkspace';
 import { usePlayerBattle } from './components/battle/battleModel';
 /**
@@ -339,6 +340,9 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
   const battle = usePlayerBattle(user?.trainerId ?? undefined);
   const tactical = Boolean(battle && !(battle.status === 'paused' && battle.state.allowNormal));
   const explorerFixed=activeTab==='locations'&&!tactical;
+  const silphLive=useSilphLivePlayer(membership?.role==='trainer'?campaignClient:undefined,
+    (membership?.campaignId??'')+':'+(membership?.trainerId??''),explorerFixed);
+
   useEffect(() => {
     if (tactical) {
       setActiveTab('interface');
@@ -400,6 +404,10 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
         isFramelessMobile={isFramelessMobile}
       /> : isMaster && <button type="button" className="self-end p-3 font-mono text-sm text-cyan-200" onClick={() => setMasterModalOpen(true)}>Console Master</button>}
 
+      {silphLive.pending&&!explorerFixed&&<div className="fixed bottom-20 right-2 z-40 flex max-w-[calc(100%-1rem)] flex-wrap items-center gap-2 rounded-lg border border-emerald-500/40 bg-slate-950 px-3 py-2 text-xs text-emerald-200 sm:bottom-4" role="status">
+        <span>SILPH LIVE · Il Master sta mostrando {silphLive.status?.locationName}</span>
+        {!tactical&&<button type="button" className="silph-tasto-menu" onClick={()=>{silphLive.select(true);setActiveTab('locations');}}>Segui sessione</button>}
+      </div>}
       {dataError && <div role="alert" className="bg-rose-950 text-rose-200 p-3">{dataError}</div>}
 
       {/* Main View Area */}
@@ -549,7 +557,11 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
 
         {!tactical && activeTab === 'locations' && (
           campaignClient
-            ? <div className={isFramelessMobile ? 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden' : 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-cyan-400/40 bg-slate-950 p-3 sm:p-4 shadow-xl'}><PlayerLocationWorkspace fixedLayout client={campaignClient}/></div>
+            ? <div className={isFramelessMobile ? 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden' : 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-cyan-400/40 bg-slate-950 p-3 sm:p-4 shadow-xl'}>{membership?.role==='trainer'&&(silphLive.status?.ready||silphLive.following)&&<nav aria-label="Vista Luoghi" className="mb-2 flex shrink-0 flex-wrap gap-1 px-2 pt-1">
+                <button type="button" aria-pressed={!silphLive.following} className={'silph-tasto-menu '+(!silphLive.following?'silph-tasto-menu-attivo':'')} onClick={()=>silphLive.select(false)}>La mia posizione</button>
+                <button type="button" aria-pressed={silphLive.following} className={'silph-tasto-menu '+(silphLive.following?'silph-tasto-menu-attivo':'')} onClick={()=>silphLive.select(true)}>Segui sessione {silphLive.status?.active&&<span className="text-emerald-300">●</span>}</button>
+              </nav>}
+              {membership?.role==='trainer'&&silphLive.following?<SilphLiveObserver client={campaignClient} active={!!silphLive.status?.active}/>:<PlayerLocationWorkspace fixedLayout client={campaignClient}/>}</div>
             : <p className="text-sm text-slate-300">Accedi per aprire Luoghi.</p>
         )}
 

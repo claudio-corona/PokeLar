@@ -35,7 +35,7 @@ export interface PublicLink { id: Id; name: string; accessState: 'available'|'bl
 export interface SquadPresence { pokemonId: Id; name?: string; species?:string; publicKey?:string|null; avatarUrl?:string|null; mode: PokemonMode | null; positionRevision: number | null }
 export interface PlayerScene {
   ok: true; version: string; current: Position | null; movementMode: MovementMode;
-  location: PublicLocation | null; map: PublicMap | null; presences: PublicPresence[]; selfAvatarUrl?: string;
+  location: PublicLocation | null; physicalLocation?:string; map: PublicMap | null; presences: PublicPresence[]; selfAvatarUrl?: string;
   pois: PublicPoi[]; links: PublicLink[]; squad: SquadPresence[]; requests: PublicRequest[]; loot?: {id:Id;name:string;quantity:number;poiId:Id|null;inContainer?:boolean}[]; suspended?:boolean;
 }
 export type SceneRead = PlayerScene | { ok: true; unchanged: true };

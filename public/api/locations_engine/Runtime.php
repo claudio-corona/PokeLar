@@ -232,23 +232,53 @@ final class Runtime {
         return $minimum===0||($minimum>=1&&$minimum<=3&&\pokelar_device_powered($this->pdo,$viewer,$this->scope)
             &&(\pokelar_device_access_level($this->pdo,$viewer,$this->scope)??0)>=$minimum);
     }
+    public function sharedProjection(int $viewer,array $broadcast):array{
+        return $this->project($viewer,$broadcast);
+    }
+    public function validateBroadcast(int $locationId,int $mapId):void{
+        $location=$this->row('locations',$locationId);
+        $map=$this->row('location_maps',$mapId);
+        if($map['asset_id']===null||$map['width_px']===null||$map['height_px']===null||
+            !$this->compatible((int)$location['id'],(int)$map['location_id'],$this->indexed('locations')))
+            throw new ApiProblem(409,'INVALID_MAP_CONTEXT');
+    }
     public function projection(int $viewer):array{
+        return $this->project($viewer,null);
+    }
+    private function project(int $viewer,?array $broadcast):array{
         $viewerRow=$this->pg($viewer);$own=$this->existing('trainer',$viewer);
         $runtime=$this->one('SELECT default_movement_mode FROM location_runtime WHERE campaign_id=?',[$this->scope]);
         $out=['ok'=>true,'current'=>null,'movementMode'=>LocationRules::effectiveMode($runtime['default_movement_mode'],$own['movement_mode_override']??null),'location'=>null,'map'=>null,'presences'=>[],'pois'=>[],'links'=>[],'squad'=>[],'requests'=>[],'loot'=>[]];
-        $out['requests']=array_map(static fn($r)=>['id'=>(int)$r['id'],'type'=>$r['action_type'],'status'=>$r['status']],$this->rows('SELECT id,action_type,status FROM location_action_requests WHERE campaign_id=? AND requester_trainer_id=? ORDER BY id DESC LIMIT 100',[$this->scope,$viewer]));
-        foreach($this->rows('SELECT p.id,p.name,p.species_name,p.species_id,p.dex_number,p.sprite_url,lp.pokemon_mode,lp.revision,lp.public_key FROM trainer_pokemon p LEFT JOIN location_positions lp ON lp.pokemon_id=p.id AND lp.campaign_id=p.campaign_id WHERE p.campaign_id=? AND p.trainer_id=? AND p.is_reserve=0 ORDER BY p.id',[$this->scope,$viewer]) as $p)$out['squad'][]=['pokemonId'=>(int)$p['id'],'name'=>$p['name'],'species'=>$p['species_name'],'avatarUrl'=>$this->pokemonAvatar($p),'publicKey'=>$p['public_key'],'mode'=>$p['pokemon_mode'],'positionRevision'=>$p['revision']===null?null:(int)$p['revision']];
-        try{$this->battleGuard('trainer',$viewer);}catch(ApiProblem $e){if($e->problem!=='SUBJECT_IN_BATTLE')throw $e;$out['movementMode']='locked';$out['suspended']=true;}
-        if(!$own||$own['location_id']===null)return ['dto'=>$out,'plan'=>null];
-        $l=$this->row('locations',(int)$own['location_id']);
-        if(!$this->flag('location',$l,$viewer))return ['dto'=>$out,'plan'=>null];
-        $out['current']=$this->position($own)+['positionRevision'=>(int)$own['revision']];
-        $out['location']=['id'=>(int)$l['id'],'name'=>$l['public_name']?:$l['name'],'description'=>$l['description']];
-        $plan=null;$mapId=$own['map_id']===null?null:(int)$own['map_id'];
-        if($mapId!==null){
+        $plan=null;
+        if($broadcast!==null){
+            $out['movementMode']='locked';
+            $l=$this->row('locations',(int)$broadcast['locationId']);
+            $mapId=(int)$broadcast['mapId'];
             $m=$this->row('location_maps',$mapId);
-            if($this->compatible((int)$l['id'],(int)$m['location_id'],$this->indexed('locations')))$plan=$this->mapPlan($viewer,$m);
+            if(!$this->compatible((int)$l['id'],(int)$m['location_id'],$this->indexed('locations')))
+                throw new ApiProblem(404,'MAP_NOT_AVAILABLE');
+            if($own&&$own['location_id']!==null){
+                $physical=$this->row('locations',(int)$own['location_id']);
+                if($this->flag('location',$physical,$viewer))$out['physicalLocation']=$physical['public_name']?:$physical['name'];
+            }
+            $out['location']=['id'=>(int)$l['id'],'name'=>$l['public_name']?:$l['name'],'description'=>$l['description']];
+            $plan=$this->mapPlan($viewer,$m,(int)$l['id']);
             if($plan)$out['map']=['id'=>$mapId,'name'=>$m['name'],'width'=>$plan['width'],'height'=>$plan['height'],'obscured'=>!$this->meaningfulMap($plan)];
+        }else{
+            $out['requests']=array_map(static fn($r)=>['id'=>(int)$r['id'],'type'=>$r['action_type'],'status'=>$r['status']],$this->rows('SELECT id,action_type,status FROM location_action_requests WHERE campaign_id=? AND requester_trainer_id=? ORDER BY id DESC LIMIT 100',[$this->scope,$viewer]));
+            foreach($this->rows('SELECT p.id,p.name,p.species_name,p.species_id,p.dex_number,p.sprite_url,lp.pokemon_mode,lp.revision,lp.public_key FROM trainer_pokemon p LEFT JOIN location_positions lp ON lp.pokemon_id=p.id AND lp.campaign_id=p.campaign_id WHERE p.campaign_id=? AND p.trainer_id=? AND p.is_reserve=0 ORDER BY p.id',[$this->scope,$viewer]) as $p)$out['squad'][]=['pokemonId'=>(int)$p['id'],'name'=>$p['name'],'species'=>$p['species_name'],'avatarUrl'=>$this->pokemonAvatar($p),'publicKey'=>$p['public_key'],'mode'=>$p['pokemon_mode'],'positionRevision'=>$p['revision']===null?null:(int)$p['revision']];
+            try{$this->battleGuard('trainer',$viewer);}catch(ApiProblem $e){if($e->problem!=='SUBJECT_IN_BATTLE')throw $e;$out['movementMode']='locked';$out['suspended']=true;}
+            if(!$own||$own['location_id']===null)return ['dto'=>$out,'plan'=>null];
+            $l=$this->row('locations',(int)$own['location_id']);
+            if(!$this->flag('location',$l,$viewer))return ['dto'=>$out,'plan'=>null];
+            $out['current']=$this->position($own)+['positionRevision'=>(int)$own['revision']];
+            $out['location']=['id'=>(int)$l['id'],'name'=>$l['public_name']?:$l['name'],'description'=>$l['description']];
+            $mapId=$own['map_id']===null?null:(int)$own['map_id'];
+            if($mapId!==null){
+                $m=$this->row('location_maps',$mapId);
+                if($this->compatible((int)$l['id'],(int)$m['location_id'],$this->indexed('locations')))$plan=$this->mapPlan($viewer,$m);
+                if($plan)$out['map']=['id'=>$mapId,'name'=>$m['name'],'width'=>$plan['width'],'height'=>$plan['height'],'obscured'=>!$this->meaningfulMap($plan)];
+            }
         }
         // A transfer can place the PG in a room without map coordinates.
         // Display its authorized local plan without inventing a position.
@@ -258,18 +288,19 @@ final class Runtime {
                 $plan=$candidatePlan;$out['map']=['id'=>(int)$candidate['id'],'name'=>$candidate['name'],'width'=>$plan['width'],'height'=>$plan['height'],'obscured'=>!$this->meaningfulMap($plan)];break;
             }
         }
-        if($plan===null){$out['current']['mapId']=null;$out['current']['x']=null;$out['current']['y']=null;}
+        if($broadcast===null&&$plan===null){$out['current']['mapId']=null;$out['current']['x']=null;$out['current']['y']=null;}
         // No remote live markers, even on a known shared floor. Hidden
         // polygons win at marker level as well as pixel level.
         $allowedPoint=static function(?array $p)use($plan):bool{
             if(!$p||$p['x']===null||!$plan)return false;$visible=$plan['coverage']==='full';
             foreach($plan['areas'] as $a)if(Geometry::contains($a['polygon'],['x'=>$p['x'],'y'=>$p['y']])){if(!$a['visible'])return false;$visible=true;}return $visible;
         };
-        if($out['current']['x']!==null&&!$allowedPoint($out['current'])){$out['current']['x']=null;$out['current']['y']=null;}
-        if($out['current']['x']!==null&&$this->avatarId($viewerRow)!==null)$out['selfAvatarUrl']='/api/locations/me/avatar/self';
+        if(($out['current']['x']??null)!==null&&!$allowedPoint($out['current'])){$out['current']['x']=null;$out['current']['y']=null;}
+        if(($out['current']['x']??null)!==null&&$this->avatarId($viewerRow)!==null)$out['selfAvatarUrl']='/api/locations/me/avatar/self';
         foreach($this->rows('SELECT * FROM location_positions WHERE campaign_id=? AND location_id=? AND (map_id <=> ?) ORDER BY id',[$this->scope,$l['id'],$mapId]) as $p){
-            if((int)$p['trainer_id']===$viewer||$p['pokemon_mode']==='ball')continue;
+            if(($broadcast===null&&(int)$p['trainer_id']===$viewer)||$p['pokemon_mode']==='ball')continue;
             $pos=$this->position($p);
+            if($broadcast!==null&&!$allowedPoint($pos))continue;
             if($pos['x']!==null&&!$allowedPoint($pos))continue;
             $a=$this->acl('position',(int)$p['id'],$viewer);
             $visibility=LocationRules::visibility($p['default_visibility'],$a['visibility']??null,(bool)($a['identity_known']??false),(bool)($a['identity_masked']??false),true);
@@ -280,7 +311,7 @@ final class Runtime {
                 $subject=$this->row($trainer?'trainers':'trainer_pokemon',(int)($p['trainer_id']??$p['pokemon_id']));
                 $name=$subject['name'];
                 $subjectKind=$trainer?($subject['trainer_type']==='PG'?'pg':'png'):'pokemon';
-                if($pos['x']!==null)$avatar=$trainer?($this->avatarId($subject)!==null?'/api/locations/me/avatar/'.$p['public_key']:null):$this->pokemonAvatar($subject);
+                if($pos['x']!==null)$avatar=$trainer?($this->avatarId($subject)!==null?($broadcast===null?'/api/locations/me/avatar/':'/api/locations/silph-live/avatar/').$p['public_key']:null):$this->pokemonAvatar($subject);
             }
             $marker=LocationRules::marker($pos+['publicKey'=>$p['public_key'],'mode'=>$p['pokemon_mode']],$visibility,$a['anonymous_kind_override']??$p['anonymous_kind'],$name,$avatar);
             if($marker){if($subjectKind!==null)$marker['subjectKind']=$subjectKind;$out['presences'][]=$marker;}
@@ -290,7 +321,7 @@ final class Runtime {
             $entity=\pokelar_entity_for_poi($this->pdo,$this->scope,(int)$p['id']);
             $summary=$entity?\pokelar_entity_public_state($entity):null;
             $ctx=['campaignId'=>$this->scope,'trainerId'=>$viewer];
-            if($summary){
+            if($summary&&$broadcast===null){
                 $actions=\pokelar_entity_visible_actions($this->pdo,$ctx,$entity);
                 $summary['interactions']=$actions;
                 if($entity['category']==='container'){
@@ -299,8 +330,10 @@ final class Runtime {
                 }
                 if($entity['category']==='machine')$summary['machineAvailability']=\pokelar_entity_machine_availability($this->pdo,$ctx,$entity,$actions);
             }
+            if($broadcast!==null&&($plan===null||($x===null&&!$this->meaningfulMap($plan))))continue;
             $out['pois'][]=['id'=>(int)$p['id'],'name'=>$p['name'],'description'=>$p['description'],'stateLabel'=>$summary?$summary['stateLabel']:$p['state_label'],'x'=>$x,'y'=>$y,'actions'=>[],...($summary?['entity'=>$summary]:[])];
         }
+        if($broadcast!==null)return ['dto'=>$out,'plan'=>$plan];
         foreach($this->rows('SELECT * FROM location_links WHERE campaign_id=? AND (from_location_id=? OR (is_bidirectional=1 AND to_location_id=?))',[$this->scope,$l['id'],$l['id']]) as $p)if($this->flag('link',$p,$viewer)){
             $side=(int)$p['from_location_id']===(int)$l['id']?'from':'to';
             if($p[$side.'_map_id']!==null&&(int)$p[$side.'_map_id']!==$mapId)continue;
@@ -324,8 +357,8 @@ final class Runtime {
     }
     /** Resolve an avatar only from the CURRENT authorized projection. Never
      * accept trainer/asset IDs from a player's request, including stale markers. */
-    public function portraitAsset(int $viewer,string $key):?array{
-        $dto=$this->projection($viewer)['dto'];
+    public function portraitAsset(int $viewer,string $key,?array $broadcast=null):?array{
+        $dto=$this->project($viewer,$broadcast)['dto'];
         if($key==='self'){
             if(!isset($dto['selfAvatarUrl']))return null;
             $trainer=$this->pg($viewer);
@@ -333,7 +366,7 @@ final class Runtime {
             $allowed=false;
             foreach($dto['presences'] as $marker)
                 if($marker['publicKey']===$key&&$marker['visibility']==='identified'&&$marker['x']!==null&&
-                    ($marker['avatarUrl']??null)==='/api/locations/me/avatar/'.$key){$allowed=true;break;}
+                    ($marker['avatarUrl']??null)===($broadcast===null?'/api/locations/me/avatar/':'/api/locations/silph-live/avatar/').$key){$allowed=true;break;}
             if(!$allowed)return null;
             $position=$this->one('SELECT trainer_id FROM location_positions WHERE campaign_id=? AND public_key=?',[$this->scope,$key]);
             if(empty($position['trainer_id']))return null;
@@ -383,11 +416,13 @@ final class Runtime {
     }
     // A single mask policy for current and previously visited maps. A known
     // map is not permission to read hidden rooms or live presences remotely.
-    private function mapPlan(int $viewer,array $m):?array{
-        if(!$this->flag('map',$m,$viewer)||$m['asset_id']===null||$m['width_px']===null||$m['height_px']===null)return null;
+    private function mapPlan(int $viewer,array $m,?int $sharedLocation=null):?array{
+        $mapVisible=$sharedLocation===null?$this->flag('map',$m,$viewer):
+            ($this->acl('map',(int)$m['id'],$viewer)['visibility']??'identified')==='identified';
+        if(!$mapVisible||$m['asset_id']===null||$m['width_px']===null||$m['height_px']===null)return null;
         $locations=$this->indexed('locations');$owner=$locations[$m['location_id']]??null;
         if(!$owner)return null;
-        $coverage=$m['initial_visibility']==='full'&&$this->flag('location',$owner,$viewer)?'full':'partial';
+        $coverage=$m['initial_visibility']==='full'&&($sharedLocation===(int)$owner['id']||$this->flag('location',$owner,$viewer))?'full':'partial';
         $areas=[];$mapped=[];
         foreach($this->rows('SELECT * FROM location_map_areas WHERE campaign_id=? AND map_id=? ORDER BY id',[$this->scope,$m['id']]) as $a){
             $room=$locations[$a['location_id']]??null;
