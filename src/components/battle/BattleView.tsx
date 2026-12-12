@@ -239,6 +239,7 @@ export function FateDecisions({battle,run,busy,master=false}:{battle:Battle;run:
     return <section key={p.id} className={tacticalPanel}>
       <h3 className={tacticTitle}>{actor.name} · {p.label}</h3>
       <RollLine roll={p.roll}/>
+      {p.fateOutcome && <p className="text-sm text-cyan-200">Con +1 successo · {p.fateOutcome}</p>}
       {master&&actor.isPlayer?<p className="text-xs">In attesa della scelta del giocatore sulla Volontà.</p>:<div className="flex flex-wrap gap-2">
         <button type="button" className={tacticalButton} disabled={busy} onClick={()=>void run('push_fate',{pendingId:p.id})}>Forza il destino · +1 successo · 1 PV</button>
         <button type="button" className={tacticalButton} disabled={busy} onClick={()=>void run('decline_fate',{pendingId:p.id})}>Prosegui senza Volontà</button>

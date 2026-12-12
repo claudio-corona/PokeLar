@@ -2834,6 +2834,9 @@ function pokelar_battle_submit(PDO $pdo, int $battleId, array &$state, ?array $p
     $state['pending'][$request] = ['id'=>$request,'key'=>$participant['key'],'actionKey'=>$actionKey,'actionOpportunity'=>$state['turnSequence'] ?? 0,'trainerId'=>$owner,
         'kind'=>$kind,'label'=>$label,'note'=>pokelar_battle_text($body['note'] ?? '',500),'targets'=>$targets,
         'roll'=>$roll,'move'=>$move,'chargeRelease'=>$chargeRelease && !$chargePreparation,'chargePreparation'=>$chargePreparation,'chargeActions'=>$chargeActions,'consumeCharge'=>$chargeState && in_array($kind,['clash','specialClash'],true),'skipCharge'=>$skipCharge,'module'=>$module,'inventoryId'=>$inventory,'medicineRoll'=>in_array($medicine['kind'] ?? '', ['potion','full'],true),'heldBerry'=>$heldBerry,'quantity'=>$quantity,'reactionTo'=>$reactionTo, 'reactionRoot'=>$reactionTo===null ? null : pokelar_battle_reaction_root($state,$reactionTo), 'reactionRule'=>$reactionRule, 'originalTargets'=>$targets, 'captureBall'=>$kind === 'capture' ? $item['item_name'] : null];
+    if (!empty($state['combatRules']['autoRoll']) && ($body['fatePrompt']??true)===false) {
+        $state['pending'][$request]['fatePrompt']=false;
+    }
     if($scope!==null&&$kind==='capture'){
         $state['pending'][$request]['captureItemId']=(int)$item['item_id'];
         $state['pending'][$request]['captureSection']=$item['section'];

@@ -578,7 +578,19 @@ foreach (['average','maximum','standard'] as $mode) {
     expect(!$tmp['pending']&&pokelar_round_counts($pdo,1,$tmp)['a']===1,$tmp['autoNotice']??'Reazione');
     $pdo->rollBack();
     $pdo->beginTransaction();
-    $pid=submit($s,'u','move',['a'],'tackle');
+    $pid=submit($s,'u','move',['a'],'tackle',['roll'=>['mode'=>'successes','successes'=>3]]);
+    $probe=$s['pending'][$pid];
+    $probe['roll']['successes']=1;
+    expect(!pokelar_auto_fate($pdo,$s,$probe),'Nessuna domanda su successo ordinario');
+    $probe['roll']['difficulty']=3;
+    $probe['roll']['passed']=false;
+    expect(!pokelar_auto_fate($pdo,$s,$probe),'Due successi mancanti');
+    $probe['roll']['difficulty']=2;
+    expect(pokelar_auto_fate($pdo,$s,$probe),'Precisione recuperabile');
+    $probe['kind']='evade';
+    expect(pokelar_auto_fate($pdo,$s,$probe),'Reazione recuperabile');
+    $probe['fatePrompt']=false;
+    expect(!pokelar_auto_fate($pdo,$s,$probe),'Tiro non prenotato');
     pokelar_battle_continue($pdo,$row,$s,$user,['action'=>'submit'],[]);
     expect(!empty($s['pending'][$pid]['askFate']),'Volontà');
     foreach ([['action'=>'decline_fate','pendingId'=>$pid],['action'=>'submit','key'=>'a','kind'=>'noDefense','reactionTo'=>$pid]] as $body){

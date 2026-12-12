@@ -228,6 +228,15 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
       powerHint: book?.power}),
   ] : [];
   const defensive = ['evade','clash','specialClash'].includes(kind);
+  const fateKey = 'pokelar.fate.' + (master ? 'master' : 'player');
+  const [reservationOnly,setReservationOnly] = useState(() => {
+    try { return localStorage.getItem(fateKey)==='reserved'; } catch { return false; }
+  });
+  const [reservedRoll,setReservedRoll] = useState('');
+  const rollKey = JSON.stringify([battle.id,battle.state.round,combatant.key,kind,moveId,reaction]);
+  const showFate = autoRoll && !scoped && (kind==='move'||defensive) && combatant.will?.able &&
+    combatant.will.current>0 && !willReroll && !(master && combatant.isPlayer);
+
   const minimumAccuracy = nextBattleActionDifficulty(combatant);
   const reactionOptions = battle.state.reactable?.filter((action) => !action.targetKey || action.targetKey === combatant.key) ??
     Object.values(battle.state.pending).filter((action) => action.key !== combatant.key && action.targets.includes(combatant.key))
@@ -352,9 +361,10 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
       : {kind,key:combatant.key,moveId:movePick?moveId:undefined,note,targets,reactionTo:reaction||undefined,
           deferAccuracy:kind==='move'?deferAccuracy:undefined,
           roll:kind==='move'?accuracy:withRoll?roll:undefined};
-    const ok = await execute('submit',scoped?scopedBody:{maneuverAction,struggleCategory,struggleSkill,deferAccuracy:(kind==='move' || isTrainerSkill) && deferAccuracy,evolutionStage,environment,carryAllowed:carryAllowed || undefined,moveItemChoices:{berryClass,flavor},kind,key:combatant.key,moveId,note,targets:formation?[]:targets,manualRangeGrant:master&&kind==='move'&&targets.length===1&&targets[0]===manualRangeGrant?manualRangeGrant:undefined,recallKey:formation?selectedRecall:undefined,deployPokemonId:kind==='switch'?deployPokemonId:undefined,tableTarget:master && targetMode === 'randomEnemy' ? tableTarget || undefined : undefined,inventoryId:inventory,heldBerry:kind === 'held' && heldBerry > 0 ? heldBerry : undefined,quantity:kind === 'capture' ? 1 : qty,
+    const ok = await execute('submit',scoped?scopedBody:{fatePrompt:showFate && reservationOnly ? reservedRoll===rollKey : undefined,maneuverAction,struggleCategory,struggleSkill,deferAccuracy:(kind==='move' || isTrainerSkill) && deferAccuracy,evolutionStage,environment,carryAllowed:carryAllowed || undefined,moveItemChoices:{berryClass,flavor},kind,key:combatant.key,moveId,note,targets:formation?[]:targets,manualRangeGrant:master&&kind==='move'&&targets.length===1&&targets[0]===manualRangeGrant?manualRangeGrant:undefined,recallKey:formation?selectedRecall:undefined,deployPokemonId:kind==='switch'?deployPokemonId:undefined,tableTarget:master && targetMode === 'randomEnemy' ? tableTarget || undefined : undefined,inventoryId:inventory,heldBerry:kind === 'held' && heldBerry > 0 ? heldBerry : undefined,quantity:kind === 'capture' ? 1 : qty,
       reactionTo:reaction || undefined,skill:isTrainerSkill ? skillId : undefined,roll:maneuver ? {...maneuverRoll,jumpFly:false} : kind === 'move' ? {...accuracy,jumpFly:jumpFly === '' ? undefined : jumpFly === 'yes'} : (medicineRoll ? {...medicineRoll,difficulty:Math.max(medicineRoll.difficulty,itemDifficulty)} : launchRoll ?? (withRoll ? roll : undefined))});
     if (ok) {
+      setReservedRoll('');
       setNote(''); setTargets([]); setTableTarget('');setManualRangeGrant(''); setJumpFly('');
       setTargetReset(reset => reset + 1);
       setWithRoll(defensive || isTrainerSkill);
@@ -558,6 +568,21 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
           onChange={(e) => setWithRoll(e.target.checked)} /> Aggiungi un lancio</label>}
         {withRoll && (!isTrainerSkill || trainerSkill && !deferAccuracy) && <RollEditor roll={roll} onChange={setRoll} fixedPool={defensive || isTrainerSkill}
           fixedDifficulty={defenseDifficulty} requireSuccesses={defensive || isTrainerSkill} willReroll={willReroll} allowWill={Boolean(combatant.will)} />}</>}
+      {showFate && <fieldset className="flex flex-wrap items-center gap-2 text-xs">
+        <legend className="mb-1 font-mono text-cyan-200">Forza il destino · 1 PV</legend>
+        {([false,true] as const).map(reserved => <button key={String(reserved)} type="button" disabled={busy}
+          className={`silph-tasto-menu ${reservationOnly===reserved?'silph-tasto-menu-attivo':''}`}
+          aria-pressed={reservationOnly===reserved} onClick={()=>{
+            setReservationOnly(reserved);
+            setReservedRoll('');
+            try { localStorage.setItem(fateKey,reserved?'reserved':'decisive'); } catch { /* Preferenza temporanea */ }
+          }}>{reserved?'Su prenotazione':'Solo se determinante'}</button>)}
+        {reservationOnly && <label className="flex items-center gap-2 text-cyan-100">
+          <input type="checkbox" disabled={busy} checked={reservedRoll===rollKey}
+            onChange={e=>setReservedRoll(e.target.checked?rollKey:'')} /> Prenota questo tiro
+        </label>}
+        <p className="w-full text-slate-400">{reservationOnly?'Solo per i tiri prenotati. ':''}Confermi la spesa solo se il +1 cambia l’esito o dà un critico.</p>
+      </fieldset>}
       {waitingForRound && <p className="text-xs text-amber-200">Il Pokémon potrà agire dal prossimo round.</p>}
       <button type="submit" className={tacticalButton} disabled={!canSend || busy || waitingForRound || (battle.status !== 'active' && !(battle.status==='draft' && ['ambush','stabilize-an-ally'].includes(kind)))}>
         {kind === 'move' ? <Dices size={15} /> : <Send size={15} />}
@@ -569,7 +594,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
         ? action.roll.passed ? 'Precisione riuscita · in attesa del Master' : 'Precisione fallita · in attesa del Master'
         : 'in attesa'}
       {action.roll && <RollLine roll={action.roll} />}
-      <WillFateButton action={action} combatant={combatant} execute={execute} busy={busy} />
+      {!autoRoll && <WillFateButton action={action} combatant={combatant} execute={execute} busy={busy} />}
     </div>)}
   </form>;
   return playerDialog ? <>

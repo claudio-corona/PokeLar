@@ -124,10 +124,51 @@ function pokelar_auto_defenses(PDO $pdo,int $id,array $state,array $attack,strin
     return $available;
 }
 
-function pokelar_auto_fate(PDO $pdo,array $state,array $p):bool{
+// Preview the identical protected success without spending Will or changing the pending roll.
+function pokelar_fate_outcome(PDO $pdo,array $state,array $pending): ?string
+{
+    $roll=$pending['roll'];
+    $boosted=pokelar_battle_fate_roll($roll);
+    if ($pending['kind']!=='move') {
+        return !$roll['passed'] && $boosted['passed'] ? 'Reazione riuscita' : null;
+    }
+    $preview=$pending;
+    $preview['roll']=$boosted;
+    $hits=[];
+    foreach ($pending['targets'] as $key) {
+        if (pokelar_battle_target_accuracy($preview,$key)<$roll['difficulty']) continue;
+        if (pokelar_battle_target_accuracy($pending,$key)<$roll['difficulty']) return 'Precisione riuscita';
+        $hits[]=$key;
+    }
+    if (!$hits || !empty($pending['chargePreparation'])) return null;
+    $source=$state['participants'][$pending['key']];
+    $attacker=empty($source['pokemonId']) ? [] : pokelar_battle_card($pdo,$state,$source['pokemonId']);
+    $rules=pokelar_battle_move_rules($pdo,$pending['move']);
+    $move=pokelar_battle_effective_move($state,$pending['move'],$rules,$attacker);
+    if (pokelar_battle_fixed_damage($rules)!==null ||
+        pokelar_battle_damage_bonuses($move,$rules,$attacker,$roll)['critical'] ||
+        !pokelar_battle_damage_bonuses($move,$rules,$attacker,$boosted)['critical']) return null;
+    foreach ($hits as $key) {
+        $target=$state['participants'][$key];
+        $card=pokelar_battle_maneuver_card($pdo,$state,$target);
+        $immunity=null;
+        if (pokelar_battle_attack_effect($move,$card,$attacker,$immunity,$rules,$source['team']!==$target['team'])===null ||
+            !empty($state['combatEffects'][$key]['v6LuckyChant']) ||
+            pokelar_battle_infatuated($state,$pending['key'],$key) ||
+            pokelar_battle_critical_blocked($card) ||
+            pokelar_battle_forced_critical($attacker,$card,$source,$target,$move,$rules)) continue;
+        return 'Colpo critico';
+    }
+    return null;
+}
+
+function pokelar_auto_fate(PDO $pdo,array $state,array $p,?string &$outcome=null):bool{
     if(!empty($p['declinedFate'])||empty($p['roll'])||!empty($p['roll']['willFate'])||!empty($p['roll']['chanceDie'])||
         !empty($p['accuracyLocked'])||!empty($p['damageByTarget'])||!empty($p['counted'])||
         pokelar_battle_will_state($state,$p['key'])['roundMode']==='reroll')return false;
+    if (($p['fatePrompt']??true)===false) return false;
+    $outcome=pokelar_fate_outcome($pdo,$state,$p);
+    if ($outcome===null) return false;
     $v=pokelar_battle_vitals($pdo,$state['participants'][$p['key']],false,$state);
     return ($v['willCurrent']??0)>0&&($v['hpCurrent']??0)>0;
 }
@@ -142,11 +183,12 @@ function pokelar_auto_move_step(PDO $pdo,int $id,array &$state):?array{
         if(!empty($p['freeDance']))return null;
         if($p['kind']==='pass'||$p['kind']==='recharge')return ['pendingId'=>$pid,'action'=>'resolve','decision'=>'confirm'];
         if(!in_array($p['kind'],['move','evade','clash','specialClash'],true)||empty($p['roll']))return null;
-        if(pokelar_auto_fate($pdo,$state,$p)){
+        if(pokelar_auto_fate($pdo,$state,$p,$outcome)){
+            $state['pending'][$pid]['fateOutcome']=$outcome;
             $state['pending'][$pid]['askFate']=true;
             return null;
         }
-        unset($state['pending'][$pid]['askFate']);
+        unset($state['pending'][$pid]['askFate'],$state['pending'][$pid]['fateOutcome']);
         $base=['pendingId'=>$pid];
         if($p['kind']!=='move')return $base+['action'=>'resolve','decision'=>'confirm'];
         if(!$p['targets'])return null;

@@ -175,9 +175,15 @@ function pokelar_battle_push_fate(PDO $pdo, array &$state, array $body, array $a
         throw new DomainException('Questo tiro non può più essere modificato con la Volontà.');
     }
     $spend = pokelar_battle_spend_will($pdo, $state, $participant, $actor, $master, 'fate');
+    $roll = pokelar_battle_fate_roll($roll);
+    $state['pending'][$id]['roll'] = $roll;
+    return pokelar_battle_will_event($participant, $spend) + ['roll'=>$roll, 'details'=>['pendingId'=>$id]];
+}
+
+function pokelar_battle_fate_roll(array $roll): array
+{
     $roll['automatic']++;
     $roll['willFate'] = true;
     $roll['passed'] = pokelar_battle_effective_successes($roll) >= $roll['difficulty'];
-    $state['pending'][$id]['roll'] = $roll;
-    return pokelar_battle_will_event($participant, $spend) + ['roll'=>$roll, 'details'=>['pendingId'=>$id]];
+    return $roll;
 }
