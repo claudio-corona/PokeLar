@@ -258,6 +258,28 @@ function pokelar_cam_dispatch(PDO $pdo,array $cfg,string $method,string $route):
         if(is_string($result)){header('Content-Type: image/png');header('X-Content-Type-Options: nosniff');header('Content-Length: '.strlen($result));echo $result;exit;}
         pokelar_json(200,$result);
     }
+    if(($route==='/admin/location-live/broadcast'&&in_array($method,['GET','POST'],true))||
+        ($method==='GET'&&preg_match('~^/locations/silph-live(?:/(status|image/([a-f0-9]{64})|avatar/([a-f0-9-]{36})))?$~D',$route,$broadcastMatch))){
+        require_once __DIR__.'/locations_engine/broadcast_http.php';
+        $master=$route==='/admin/location-live/broadcast';
+        $body=$method==='POST'?pokelar_read_json_body():[];
+        $broadcastMatch=$broadcastMatch??[];
+        try{
+            $result=pokelar_cam_http_read($pdo,$claims,$master?($method==='POST'?'master_write':'master_read'):'read',
+                function($ctx)use($pdo,$cfg,$master,$method,$body,$broadcastMatch){
+                    if($method==='POST')return pokelar_silph_live_write($pdo,$ctx,$body);
+                    if($master||($broadcastMatch[1]??null)==='status')return pokelar_silph_live_status($pdo,$ctx['campaignId']);
+                    return pokelar_silph_live_read($pdo,$cfg,$ctx,($broadcastMatch[2]??'')?:null,$broadcastMatch[3]??null);
+                });
+        }catch(\Pokelar\Locations\ApiProblem $e){pokelar_json($e->http,['ok'=>false,'code'=>$e->problem,'error'=>'SILPH LIVE · '.$e->problem]);}
+        catch(InvalidArgumentException $e){pokelar_json(422,['ok'=>false,'error'=>'Comando SILPH LIVE non valido.']);}
+        header('Cache-Control: private, no-store');
+        if(is_string($result)||isset($result['bytes'])){
+            header('Content-Type: '.(is_string($result)?'image/png':$result['mime']));
+            header('X-Content-Type-Options: nosniff');echo is_string($result)?$result:$result['bytes'];exit;
+        }
+        pokelar_json(200,$result);
+    }
     $portraitMatch=[];
     if($method==='GET'&&preg_match('~^/(?:locations/me|admin/location-preview/([1-9][0-9]{0,15}))/avatar/(self|[a-f0-9-]{36})$~D',$route,$portraitMatch)){
         $preview=$portraitMatch[1]!=='';
