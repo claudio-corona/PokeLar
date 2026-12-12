@@ -1,3 +1,4 @@
+import {CampaignSessionError} from '../../services/campaignSession';
 import type {BoundCampaignClient} from '../../services/campaignSession';
 import type {LocationEntry,PokemonMember} from '../../types/pokelar';
 import { MegaBattleCommand } from './BattleView';
@@ -94,6 +95,11 @@ export function BattleControl({ trainers, campaignClient, readOnly=false }: {
       }
       return true;
     } catch (reason) {
+      if((reason instanceof CampaignSessionError||reason instanceof ApiError)&&reason.status===409&&reason.code!=='API_INVALID_RESPONSE'){
+        lastRequest.current=null;
+        readGeneration.current++;
+        await refreshBattle(id);
+      }
       setError(reason instanceof ApiError && reason.code === 'NETWORK_ERROR'
         ? 'Connessione interrotta. Riprova lo stesso comando per verificarne l’esito.'
         : reason instanceof Error ? reason.message : String(reason));
