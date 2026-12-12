@@ -145,7 +145,10 @@ function pokelar_entity_operation(PDO $pdo,array $ctx,array $b=[],bool $write=fa
     $master=$ctx['role']==='master';$scope=$ctx['campaignId'];$tid=(int)($ctx['trainerId']??0);
     if(!pokelar_entity_operations_ready($pdo)){if($write)throw new DomainException('Interazioni non inizializzate.',409);return ['ok'=>true,'ready'=>false,'operations'=>[]];}
     if(!$write){
-        if($master)$rows=pokelar_entity_op_query($pdo,"SELECT o.*,t.name AS trainer_name FROM entity_operations o LEFT JOIN trainers t ON t.id=o.trainer_id AND t.campaign_id=o.campaign_id WHERE o.campaign_id=? ORDER BY (o.status='pending') DESC,o.id DESC LIMIT 200",[$scope]);
+        if($master){
+            $sql="SELECT o.*,t.name AS trainer_name FROM entity_operations o LEFT JOIN trainers t ON t.id=o.trainer_id AND t.campaign_id=o.campaign_id WHERE o.campaign_id=?";
+            $rows=array_merge(pokelar_entity_op_query($pdo,$sql." AND o.status='pending' ORDER BY o.id DESC",[$scope]),pokelar_entity_op_query($pdo,$sql." AND o.status<>'pending' ORDER BY o.id DESC LIMIT 200",[$scope]));
+        }
         else $rows=pokelar_entity_op_query($pdo,'SELECT * FROM entity_operations WHERE campaign_id=? AND trainer_id=? AND requester_user_id=? ORDER BY id DESC LIMIT 100',[$scope,$tid,$ctx['userId']]);
         if($master)foreach($rows as &$row){
             $link=pokelar_as_repair_link($pdo,$scope,(int)$row['id']);

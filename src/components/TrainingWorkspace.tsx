@@ -23,7 +23,7 @@ function TestFields({label,choices,value,set,disabled}:{label:string;choices:Cho
  <label className="block text-xs">Modificatore<input className={masterField} type="number" min={-50} max={50} step={1} value={value.modifier} disabled={disabled} onChange={e=>set({...value,modifier:Number(e.target.value)})}/></label>
  </fieldset>;
 }
-function ApprovalForm({entry,disabled,save}:{entry:Entry;disabled:boolean;save:(a:Approval|null)=>void}){
+export function ApprovalForm({entry,disabled,save}:{entry:Entry;disabled:boolean;save:(a:Approval|null)=>void}){
  const c=entry.choices;
  const [activity,setActivity]=useState(entry.description),[difficulty,setDifficulty]=useState(1),[p,setP]=useState(()=>c?initial(c.pokemon):{attribute:'',skill:'',modifier:0}),[t,setT]=useState(()=>c?initial(c.trainer):{attribute:'',skill:'',modifier:0});
  return <form className="space-y-2" onSubmit={e=>{e.preventDefault();if(c&&activity.trim()&&!disabled)save({activity,difficulty,pokemonTest:p,trainerTest:t});}}>
@@ -46,7 +46,7 @@ function RollForm({s,disabled,submit,will}:{s:Session;will?:number;disabled:bool
  <label className="flex gap-2 text-xs"><input type="checkbox" checked={pushFate} disabled={disabled||s.result.pool<1||will===0&&!pushFate} onChange={event=>setPushFate(event.target.checked)}/>Pushing Fate · 1 WP · +1 successo protetto</label>
  <button className={silphAction} disabled={disabled||!valid||pushFate&&will===0} onClick={()=>submit(mode,mode==='digital'?null:mode==='manual'?dice:successes,pushFate)}>{mode==='digital'?'Tira '+s.result.pool+' D6':'Registra prova'}</button></div>;
 }
-function TrainingReconcile({s,disabled,save}:{s:Session;disabled:boolean;save:(command:unknown)=>void}){
+export function TrainingReconcile({s,disabled,save}:{s:Session;disabled:boolean;save:(command:unknown)=>void}){
  const [note,setNote]=useState(''),[reason,setReason]=useState('window_or_day');
  return <div className="space-y-2"><label className="block text-xs">Decisione Master<select className={masterField} value={reason} onChange={e=>setReason(e.target.value)} disabled={disabled}><option value="window_or_day">Riautorizza la stessa fase</option><option value="access_revoked">Accesso revocato (verificato dal server)</option><option value="domain_impossible">Proprietà o PG non più valido</option></select></label><label className="block text-xs">Motivazione<textarea className={masterField} value={note} maxLength={1000} disabled={disabled} onChange={e=>setNote(e.target.value)}/></label><button className={silphAction} disabled={disabled||!note.trim()} onClick={()=>save({revision:s.revision,action:reason==='window_or_day'?'resume':'force_close',reason,note})}>Conferma riconciliazione</button></div>;
 }

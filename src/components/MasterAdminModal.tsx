@@ -1,5 +1,6 @@
 import PlatformCampaignConsole from './PlatformCampaignConsole';
 import {MasterNavigation} from './MasterNavigation';
+import {useMasterRequests,MasterRequestNotifications,MasterRequestCenter,MasterRequestDetail} from './MasterRequestCenter';
 import {CampaignCleanup} from './CampaignCleanup';
 import {campaignSession,getCampaignClient,getCampaignMembership} from '../services/googleAuth';
 import {MasterLocationArchive} from './locations/react/MasterLocationArchive';
@@ -831,6 +832,7 @@ function MasterAdminSession({ isOpen, accountScope, onClose, onEncyclopediasUpda
   const membership=getCampaignMembership();
   const client=membership?getCampaignClient():undefined;
   const readOnly=membership?.status==='archived';
+  const requests=useMasterRequests(membership?.role==='master'?client:undefined,membership?.campaignId);
   const [page, setPage] = useState('Dashboard');
   const [origin,setOrigin]=useState('Dashboard');
   const [notesDirty,setNotesDirty]=useState(false);
@@ -845,23 +847,25 @@ function MasterAdminSession({ isOpen, accountScope, onClose, onEncyclopediasUpda
   useEffect(() => {
     if (isOpen) void reload().catch((error) => setError(String(error)));
   }, [isOpen]);
+  const notifications=client&&membership?.role==='master'?<MasterRequestNotifications model={requests} readOnly={readOnly} onOpenCenter={()=>openPage('Centro richieste')}/>:undefined;
+  const requestDetail=client&&membership?.role==='master'&&<MasterRequestDetail client={client} model={requests} readOnly={readOnly}/>;
   if (!isOpen) return null;
   if (page === 'Combattimenti') return <div className="fixed inset-0 z-50 flex flex-col bg-slate-950 text-slate-100" role="dialog" aria-modal="true" aria-label="Combattimenti">
     <div className="flex items-center gap-2 border-b border-slate-800 px-3 sm:px-5">
       <button type="button" className={button} onClick={() => setPage(origin)}><ArrowLeft size={16} /> Console Master</button>
-      <div className="min-w-0 flex-1"><SilphDialogHeader master icon={Swords} title="Combattimenti" onClose={onClose} /></div>
+      <div className="min-w-0 flex-1"><SilphDialogHeader master icon={Swords} title="Combattimenti" actions={notifications} onClose={onClose} /></div>
     </div>
     <main className="min-h-0 min-w-0 flex-1 overflow-auto px-3 py-3 sm:px-5">
       {error && <p role="alert" className="text-amber-200">{error}</p>}
       <BattleControl trainers={trainers} />
-    </main>
+    </main>{requestDetail}
   </div>;
   const resource = resources.find((item) => item.label === page);
   return <div className="fixed inset-0 z-50 flex flex-col bg-slate-950 text-slate-100" role="dialog" aria-modal="true" aria-label="Console Master" style={{scrollbarColor:'#334155 #020617'}}>
     <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-slate-900 text-slate-100">
-      <SilphDialogHeader master icon={Database} title="Console Master" onClose={close} />
+      <SilphDialogHeader master icon={Database} title="Console Master" actions={notifications} onClose={close} />
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        <MasterNavigation page={page} onPage={openPage} platformAdmin={platformAdmin}/>
+        <MasterNavigation page={page} onPage={openPage} platformAdmin={platformAdmin} requestCount={requests.pendingCount}/>
         <div className="relative min-h-0 min-w-0 flex-1">
           <main className={"h-full min-h-0 min-w-0 bg-slate-900/60 p-3 sm:p-4 "+(page==='Archivio Luoghi'||page==='Regia Luoghi'?'flex flex-col overflow-hidden':'overflow-auto')}>
             {page!=='Archivio Luoghi'&&<h3 className="mb-3 text-lg font-semibold text-slate-100">{page}</h3>}
@@ -876,6 +880,7 @@ function MasterAdminSession({ isOpen, accountScope, onClose, onEncyclopediasUpda
             {page === 'COM' && <MasterComEditor trainers={trainers.filter((trainer) => !Number(trainer.is_archived))} />}
             {page === 'Moduli' && <MasterModules trainers={trainers} onChanged={onEncyclopediasUpdated} />}
             {page === 'ARCHIVE' && <ArchiveEditor trainers={trainers} />}
+            {client&&membership?.role==='master'&&page==='Centro richieste'&&<MasterRequestCenter model={requests} readOnly={readOnly}/>}
             {client&&page==='Regia Luoghi'&&<MasterLocationLive key={membership?.campaignId} campaignId={membership?.campaignId} client={client} readOnly={readOnly} onDirty={setNotesDirty}/>}
             {client&&page==='Archivio Luoghi'&&<MasterLocationArchive fill client={client} readOnly={readOnly} onDirty={setNotesDirty}/>}
             {client&&(['Entità','Regia Entità','Regia Istanze','Modelli'].includes(page))&&<MasterEntities key={page} client={client} readOnly={readOnly} section={page==='Modelli'?'models':'instances'} initialView={page==='Regia Entità'?'queue':'archive'} onDirty={setNotesDirty}/>}
@@ -890,6 +895,7 @@ function MasterAdminSession({ isOpen, accountScope, onClose, onEncyclopediasUpda
         </div>
       </div>
     </div>
+    {requestDetail}
     {quick&&<MasterQuickView record={quick} load={loadMasterRecord} onClose={()=>setQuick(undefined)} onOpen={setQuick} favorite={settings.favorite(quick)} onFavorite={()=>settings.toggle(quick)}/>}
   </div>;
 }

@@ -4,13 +4,14 @@ import { createPortal } from 'react-dom';
 import { pokelarAudio } from '../utils/audio';
 import { silphAction, silphClose, silphDialogSurface, silphHeader, silphMasterAction, silphTransferNotice } from './silphTheme';
 
-export function SilphDialogHeader({ icon: Icon, title, titleId, subtitle, busy, master, onClose }: {
+export function SilphDialogHeader({ icon: Icon, title, titleId, subtitle, busy, master, actions, onClose }: {
   icon: LucideIcon;
   title: string;
   titleId?: string;
   subtitle?: string;
   busy?: boolean;
   master?: boolean;
+  actions?: ReactNode;
   onClose: () => void;
 }) {
   return <header className={`${silphHeader} flex items-center justify-between gap-2 p-3.5`}>
@@ -21,10 +22,10 @@ export function SilphDialogHeader({ icon: Icon, title, titleId, subtitle, busy, 
         {subtitle && <p className="font-mono text-[10px] text-slate-400">{subtitle}</p>}
       </div>
     </div>
-    <button type="button" aria-label="Chiudi" disabled={busy} onClick={onClose}
+    <div className="flex shrink-0 items-center gap-2">{actions}<button type="button" aria-label="Chiudi" disabled={busy} onClick={onClose}
       className={master ? silphMasterAction : silphClose}>
       <X className="h-4 w-4" />
-    </button>
+    </button></div>
   </header>;
 }
 

@@ -17,7 +17,7 @@ function Configure({m,disabled,save}:{m:Machine;disabled:boolean;save:(body:unkn
  <label className="flex gap-2 text-sm"><input type="checkbox" checked={enabled} disabled={disabled} onChange={e=>setEnabled(e.target.checked)}/>Abilita riparazione</label>
  <button type="submit" className={silphAction} disabled={disabled||!Number.isInteger(cost)||cost<1||cost>2147483647}>Salva costo e disponibilità</button></form>;
 }
-function Reconcile({s,disabled,save}:{s:Session;disabled:boolean;save:(body:unknown)=>void}){
+export function Reconcile({s,disabled,save}:{s:Session;disabled:boolean;save:(body:unknown)=>void}){
  const [note,setNote]=useState('');
  const battery=s.interruption==='device_zero';
  return <div className="space-y-2"><label className="block text-xs">Motivazione Master<textarea className={masterField} maxLength={1000} value={note} disabled={disabled} onChange={e=>setNote(e.target.value)}/></label>
@@ -30,7 +30,7 @@ export function RepairWorkspace({client,membership,onChanged}:{client:BoundCampa
  const live=useRef(false),lock=useRef(false);
  async function load(){const v=await client.scoped<Data>(prefix);if(live.current)setData(v);}
  async function run(work?:()=>Promise<void>){if(lock.current)return;lock.current=true;setBusy(true);setError('');try{if(work)await work();await load();}catch(e){if(live.current){setError(e instanceof CampaignSessionError?e.message:'Operazione non confermata. Aggiorna il registro prima di riprovare.');setPreview(null);}}finally{lock.current=false;if(live.current)setBusy(false);}}
- useEffect(()=>{live.current=true;void run();return()=>{live.current=false;};},[client]);
+ useEffect(()=>{live.current=true;void run();const refresh=()=>{if(master&&!lock.current)void run();};window.addEventListener('pokelar:master-requests-changed',refresh);return()=>{live.current=false;window.removeEventListener('pokelar:master-requests-changed',refresh);};},[client,master]);
  const machine=data?.machines?.find(m=>String(m.id)===id),action=machine?.action,b=data?.budget;
  const disabled=busy||!data?.writable||membership.status==='archived';
  const open=!disabled&&!!b?.available&&b.day!==null&&!!b.window&&!!b.budget;

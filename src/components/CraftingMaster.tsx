@@ -169,7 +169,7 @@ export function CraftingMaster({client,readOnly,section='both'}:{client:BoundCam
     catch(e){if(live.current){setError(e instanceof CampaignSessionError?e.message:'Configurazione non confermata. Aggiorna prima di riprovare.');}}
     finally{lock.current=false;if(live.current)setBusy(false);}
   }
-  useEffect(()=>{live.current=true;void run();return()=>{live.current=false;};},[client]);
+  useEffect(()=>{live.current=true;void run();const refreshReviews=()=>{if(!lock.current)void reviewAction();};window.addEventListener('pokelar:master-requests-changed',refreshReviews);return()=>{live.current=false;window.removeEventListener('pokelar:master-requests-changed',refreshReviews);};},[client]);
   const title=section==='foraging'?'Foraging':section==='crafting'?'Crafting e cucina':'Crafting / Foraging';
   const disabled=busy||readOnly;const save:Save=(path,body)=>{if(!disabled)void run(path,body);};
   const station=data?.stations?.find(s=>String(s.entity_id)===entity),resource=data?.resources?.find(r=>String(r.location_id)===location);

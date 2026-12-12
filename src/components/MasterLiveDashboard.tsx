@@ -8,7 +8,7 @@ import type { MasterRecordRef, MasterRecordLoader } from './MasterQuickView';
 import { recordKey, recordName, pokemonSpecies } from './MasterQuickView';
 
 export const masterLivePages=['Dashboard','Campagna','Allenatori','Pokémon','Pokémon Selvatici','Combattimenti','Moduli','COM','ARCHIVE','DEX','Archivio Luoghi','Entità'] as const;
-export const masterControlPages=['Regia Luoghi','Regia Entità','Regia Attività'] as const;
+export const masterControlPages=['Centro richieste','Regia Luoghi','Regia Entità','Regia Attività'] as const;
 export const masterActivityPages=['Crafting e cucina','Foraging','Riparazioni','Allenamento Pokémon'] as const;
 export const masterAdminPages=['Regole','Account'] as const;
 export const masterCatalogPages=['Specie','Nature','Mosse','Abilità','Strumenti','Legenda mosse'] as const;
