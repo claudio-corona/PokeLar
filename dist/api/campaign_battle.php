@@ -400,6 +400,8 @@ function pokelar_cam_battle_draft_projection(PDO $pdo,array $row,string $scope,b
         if(!$master&&!$own&&!$m['active'])continue;
         $visible=$master||$own?[...$fields,'trainerId','sourceId','kind','isPlayer','pokemonId','name','owner','modifiers','inArena','pendingArena']:$fields;
         $p=array_intersect_key($m,array_flip($visible));$p['photo']=null;$p['own']=$own;
+        // Missing arena flags mean the trainer remains in the protected area, as in the battle engine.
+        if($m['kind']==='trainer')$p['inArena']=!empty($m['inArena']);
         if(($master||$own)&&!empty($m['pokemonId'])){
             $card=$row['status']==='draft'
                 ? pokelar_admin_fetch_single_pokemon($pdo,(int)$m['pokemonId'],[],$scope)
