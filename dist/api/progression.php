@@ -72,6 +72,51 @@ function pokelar_relationship(mixed $value): ?int
     return is_scalar($value) && preg_match('/^[0-5]$/D', trim((string) $value)) ? (int) $value : null;
 }
 
+const POKELAR_COMBAT_DEFAULTS=['damageMode'=>'standard','actionLimit'=>5,'autoRoll'=>false,'autoPass'=>false];
+
+function pokelar_combat_settings(PDO $pdo,string $campaign,bool $lock=false):array{
+    $q=$pdo->prepare('SELECT settings_json FROM campaign_config WHERE id=?'.($lock?' FOR UPDATE':''));
+    $q->execute([$campaign]);
+    return pokelar_json_decode_array($q->fetchColumn()?:null);
+}
+function pokelar_save_combat_settings(PDO $pdo,string $campaign,array $body,string $email):array{
+    $settings=pokelar_combat_settings($pdo,$campaign,true);
+    $rules=$body['combatRules']??null;
+    if(!is_array($rules)||array_diff_key($rules,POKELAR_COMBAT_DEFAULTS)||
+        !in_array($rules['damageMode']??null,['standard','average','maximum'],true)||
+        !in_array($rules['actionLimit']??null,[1,2,3,4,5],true)||
+        !is_bool($rules['autoRoll']??null)||!is_bool($rules['autoPass']??null)||
+        !in_array($body['defenseMode']??null,['tabletop','separate','separate_hp_limit'],true))
+        throw new DomainException('Regole non valide.',400);
+    $technical = $body['technicalMoves'] ?? null;
+    if ($technical !== null) {
+        if (!is_array($technical) || count($technical)>1000) throw new DomainException('Compatibilità MT/TR non valida.',400);
+        $verify = $pdo->prepare("SELECT 1 FROM pokemon_species s JOIN items i ON i.id=? JOIN moves m ON m.id=? WHERE s.id=?");
+        $seen = [];
+        foreach ($technical as $entry) {
+            if (!is_array($entry) || !in_array($entry['type'] ?? null,['MT','TR'],true) ||
+                !is_int($entry['speciesId'] ?? null) || !is_int($entry['itemId'] ?? null) || !is_int($entry['moveId'] ?? null)) {
+                throw new DomainException('Selezione MT/TR non valida.',400);
+            }
+            $verify->execute([$entry['itemId'],$entry['moveId'],$entry['speciesId']]);
+            $key = implode(':',[$entry['speciesId'],$entry['itemId'],$entry['moveId']]);
+            if (!$verify->fetchColumn() || isset($seen[$key])) throw new DomainException('Compatibilità duplicata o voce di catalogo assente.',400);
+            $profile=pokelar_item_trigger_profile($pdo,$entry['itemId'],'teach');
+            if ($profile) {
+                $moveCheck=$pdo->prepare('SELECT category,power FROM moves WHERE id=?');$moveCheck->execute([$entry['moveId']]);
+                if (!pokelar_item_teach_allowed($profile,$moveCheck->fetch(),$entry['type'])) throw new DomainException('Categoria, Potenza o supporto non compatibile con il profilo MT/DT.',400);
+            }
+            $seen[$key] = true;
+        }
+    }
+    $settings['defenseMode']=$body['defenseMode'];
+    $settings['combatRules']=$rules;
+    if($technical!==null)$settings['technicalMoves']=array_values($technical);
+    $pdo->prepare('UPDATE campaign_config SET settings_json=?,updated_by_email=? WHERE id=?')
+        ->execute([json_encode($settings,JSON_THROW_ON_ERROR),$email,$campaign]);
+    return ['ok'=>true];
+}
+
 function pokelar_defense_mode(PDO $pdo,?string $scope=null): string
 {
     $q=$pdo->prepare('SELECT settings_json FROM campaign_config WHERE id=?');

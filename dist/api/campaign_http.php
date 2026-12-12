@@ -571,8 +571,17 @@ function pokelar_cam_dispatch(PDO $pdo,array $cfg,string $method,string $route):
         }catch(DomainException $e){pokelar_json(in_array($e->getCode(),[400,404,409],true)?$e->getCode():409,['ok'=>false,'error'=>$e->getMessage()]);}
         pokelar_json(200,$result);
     }
+    if($method==='PUT'&&$route==='/progression/rules'){
+        $body=pokelar_read_json_body();
+        try{$result=pokelar_cam_http_read($pdo,$claims,'master_write',fn($ctx)=>
+            pokelar_save_combat_settings($pdo,$ctx['campaignId'],$body,$claims['email']));}
+        catch(DomainException $e){pokelar_json(400,['ok'=>false,'error'=>$e->getMessage()]);}
+        pokelar_json(200,$result);
+    }
     if($method==='GET'&&$route==='/progression/rules'){
         $result=pokelar_cam_http_read($pdo,$claims,'read',fn($ctx)=>['ok'=>true,'defenseMode'=>pokelar_defense_mode($pdo,$ctx['campaignId']),
+            'combatRules'=>(pokelar_combat_settings($pdo,$ctx['campaignId'])['combatRules']??[])+POKELAR_COMBAT_DEFAULTS,
+            'technicalMoves'=>$ctx['role']==='master'?(pokelar_combat_settings($pdo,$ctx['campaignId'])['technicalMoves']??[]):[],
             'ranks'=>POKELAR_RANKS,'trainerAgeBonuses'=>POKELAR_TRAINER_AGE_BONUSES]);
         pokelar_json(200,$result);
     }
