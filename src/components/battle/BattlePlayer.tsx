@@ -1,3 +1,5 @@
+import {CampaignSessionError} from '../../services/campaignSession';
+import {ApiError} from '../../services/apiClient';
 import type {BoundCampaignClient} from '../../services/campaignSession';
 import { MegaBattleCommand } from './BattleView';
 import { PokeballIcon } from '../PokeballIcon';
@@ -86,13 +88,16 @@ export function BattlePlayer({ battle, installed, onModule, suspended, campaignC
       const result = campaignClient ? await campaignClient.scoped<{message?:string}>(`/api/battle/${battle.id}`,'POST',{
         ...body,action,requestId:request.current.id,expectedRevision:request.current.revision,
       }) : await sendBattle(battle.id,action,body,request.current.id) as {message?:string};
-      request.current=null;setMessage(result?.message??'Azione registrata.');
+      request.current=null;setMessage(result?.message??(action==='select_ability'?'Abilità registrata. Aggiornamento della scheda in corso.':'Azione registrata.'));
       if(!administrative){
         setDialogOpen(false);
         resetForm();
       }
       return true;
-    }catch(reason){setError(String(reason));return false;}
+     }catch(reason){
+      if((reason instanceof CampaignSessionError||reason instanceof ApiError)&&reason.status===409&&reason.code!=='API_INVALID_RESPONSE')request.current=null;
+      setError(reason instanceof Error?reason.message:String(reason));return false;
+    }
     finally{running.current=false;setBusy(false);}
   };
   const deploy=async(pokemonId:number)=>{
@@ -116,6 +121,7 @@ export function BattlePlayer({ battle, installed, onModule, suspended, campaignC
 </>;
   return <div className="space-y-3 text-left">
     <BattleHeaderCard battle={battle}/>
+    {error&&<p role="alert" className="rounded bg-rose-950 p-2 text-sm text-rose-200">{error}</p>}
     <BattleAbilitySelection battle={battle} player deployId={deployId} onCloseDeploy={()=>setDeployId(undefined)} busy={busy||!operational} execute={execute}/>
     {battle.status==='paused'&&<p className="rounded-xl border border-amber-500/30 bg-amber-950/40 p-3 text-sm">In pausa. Attendi che il Master riprenda il combattimento.</p>}
     {incoming.length>0&&battle.status==='active'&&<section className={tacticalPanel} aria-label="Attacchi in arrivo">
@@ -176,7 +182,6 @@ export function BattlePlayer({ battle, installed, onModule, suspended, campaignC
         </div>{error&&<p role="alert" className="text-sm text-rose-200">{error}</p>}</BattleDialog>}
         </>}
       </div>
-      {error&&<p role="alert" className="rounded bg-rose-950 p-2 text-sm text-rose-200">{error}</p>}
       {message&&<p role="status" className="text-xs text-emerald-300">{message}</p>}
     </section>}
   </div>;
