@@ -1128,6 +1128,8 @@ function pokelar_battle_finish_encounter(PDO $pdo,array &$state,int $id,array $b
     foreach ($state['participants'] as $member) pokelar_battle_closeout_end_fury($pdo,$state,$member,$scope);
     $exhausted = pokelar_battle_end_mega($pdo,$state);
     unset($state['dexGrants']);
+    $state['audioEnded']=(int)round(microtime(true)*1000);
+    $state['audioEnding']=in_array($body['audioEnding']??'',['victory','defeat'],true)?$body['audioEnding']:'';
     $state['outcome'] = pokelar_battle_text($body['outcome'] ?? '',1000);
     $state['sceneEnded'] = ($body['endScene'] ?? true) === true;
     if ($state['sceneEnded']) {
@@ -1433,6 +1435,7 @@ function pokelar_battle_execute_command(PDO $pdo,array &$row,array &$state,array
                 if (!in_array($status,$allowed[$action],true)) throw new DomainException('Transizione del combattimento non valida.');
                 if ($action === 'start' && !$state['participants']) throw new DomainException('Aggiungi almeno un partecipante.');
                 if ($action === 'start') {
+                    $state['audioStarted']=(int)round(microtime(true)*1000);
                     if ($state['pending']) throw new DomainException('Risolvi Imboscata prima di iniziare.');
                     if (!pokelar_battle_abilities_ready($state)) throw new DomainException('Ogni Pokémon deve avere una sola abilità scelta prima dell’inizio della lotta.');
                     pokelar_battle_validate_official_lineup($state);

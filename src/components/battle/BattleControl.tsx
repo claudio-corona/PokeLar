@@ -296,6 +296,7 @@ function QuickVital({ label, current, max, busy, onStep }: {
 
 function BattleLifecycle({ battle, run, busy, onRemove }: { battle: Battle; run: Run; busy: boolean; onRemove: () => void }) {
   const [allow,setAllow] = useState(false);
+  const [audioEnding,setAudioEnding]=useState('');
   const [outcome,setOutcome] = useState('');
   const [endScene,setEndScene] = useState(true);
   return <div className="contents">
@@ -314,9 +315,10 @@ function BattleLifecycle({ battle, run, busy, onRemove }: { battle: Battle; run:
     </details>}
     {['active','paused'].includes(battle.status) && <details className="relative"><summary className={`${tacticalButton} cursor-pointer text-rose-200`}>Concludi</summary>
       <div className={`${tacticalPanel} absolute left-0 top-full z-10 mt-1 w-48`}>
+        <select className={masterField} aria-label="Jingle finale" value={audioEnding} onChange={e=>setAudioEnding(e.target.value)}><option value="">Nessun jingle</option><option value="victory">Jingle vittoria</option><option value="defeat">Jingle sconfitta</option></select>
         <input className={masterField} aria-label="Esito" placeholder="Esito" value={outcome} onChange={(e) => setOutcome(e.target.value)} />
         <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={endScene} onChange={(e) => setEndScene(e.target.checked)} /> La scena si conclude</label>
-        <button type="button" className={tacticalButton} disabled={busy} onClick={() => { if (globalThis.confirm('Concludere il combattimento?')) void run('end',{outcome,endScene}); }}>Termina</button>
+        <button type="button" className={tacticalButton} disabled={busy} onClick={() => { if (globalThis.confirm('Concludere il combattimento?')) void run('end',{outcome,endScene,audioEnding}); }}>Termina</button>
       </div>
     </details>}
   </div>;

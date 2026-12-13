@@ -1,3 +1,4 @@
+import {AudioProvider} from './components/audio/RegiaAudio';
 import {SilphLiveObserver,useSilphLivePlayer} from './components/locations/react/SilphLive';
 import {PlayerLocationWorkspace} from './components/locations/react/PlayerLocationWorkspace';
 import { usePlayerBattle } from './components/battle/battleModel';
@@ -377,6 +378,7 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
   />;
 
   return (
+    <AudioProvider client={campaignClient} key={[membership?.campaignId,membership?.role,membership?.trainerId].join(':')} readOnly={membership?.status==='archived'}>
     <div
       className={`${explorerFixed?'h-dvh min-h-0 overflow-hidden overscroll-none [&>header]:shrink-0':'min-h-dvh'} text-slate-100 flex flex-col font-sans selection:bg-cyan-500 selection:text-slate-950 ${
         tactical || isFramelessMobile ? 'bg-slate-950' : 'bg-[#3a427d]'
@@ -647,5 +649,6 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
         </footer>
       ))}
     </div>
+    </AudioProvider>
   );
 }

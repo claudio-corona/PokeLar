@@ -1,3 +1,4 @@
+import {PersonalAudio} from './audio/RegiaAudio';
 import { SilphLogo } from './SilphLogo';
 import {
   Volume2,
@@ -239,7 +240,7 @@ export function TopNav({
             )
           )}
 
-          {/* Audio toggle button */}
+          {!isMaster&&<PersonalAudio/>}
           <button
             onClick={onToggleMute}
             title={isMuted ? 'Attiva audio effetti' : 'Disattiva audio'}

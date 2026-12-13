@@ -1,3 +1,4 @@
+import {QuickMusic,RegiaAudio} from './audio/RegiaAudio';
 import PlatformCampaignConsole from './PlatformCampaignConsole';
 import {MasterNavigation} from './MasterNavigation';
 import {useMasterRequests,MasterRequestNotifications,MasterRequestCenter,MasterRequestDetail} from './MasterRequestCenter';
@@ -847,7 +848,7 @@ function MasterAdminSession({ isOpen, accountScope, onClose, onEncyclopediasUpda
   useEffect(() => {
     if (isOpen) void reload().catch((error) => setError(String(error)));
   }, [isOpen]);
-  const notifications=client&&membership?.role==='master'?<MasterRequestNotifications model={requests} readOnly={readOnly} onOpenCenter={()=>openPage('Centro richieste')}/>:undefined;
+  const notifications=client&&membership?.role==='master'?<><QuickMusic open={()=>openPage('Musica')}/><MasterRequestNotifications model={requests} readOnly={readOnly} onOpenCenter={()=>openPage('Centro richieste')}/></>:undefined;
   const requestDetail=client&&membership?.role==='master'&&<MasterRequestDetail client={client} model={requests} readOnly={readOnly}/>;
   if (!isOpen) return null;
   if (page === 'Combattimenti') return <div className="fixed inset-0 z-50 flex flex-col bg-slate-950 text-slate-100" role="dialog" aria-modal="true" aria-label="Combattimenti">
@@ -881,6 +882,7 @@ function MasterAdminSession({ isOpen, accountScope, onClose, onEncyclopediasUpda
             {page === 'Moduli' && <MasterModules trainers={trainers} onChanged={onEncyclopediasUpdated} />}
             {page === 'ARCHIVE' && <ArchiveEditor trainers={trainers} />}
             {client&&membership?.role==='master'&&page==='Centro richieste'&&<MasterRequestCenter model={requests} readOnly={readOnly}/>}
+            {client&&page==='Musica'&&<RegiaAudio/>}
             {client&&page==='Regia Luoghi'&&<MasterLocationLive key={membership?.campaignId} campaignId={membership?.campaignId} client={client} readOnly={readOnly} onDirty={setNotesDirty}/>}
             {client&&page==='Archivio Luoghi'&&<MasterLocationArchive fill client={client} readOnly={readOnly} onDirty={setNotesDirty}/>}
             {client&&(['Entità','Regia Entità','Regia Istanze','Modelli'].includes(page))&&<MasterEntities key={page} client={client} readOnly={readOnly} section={page==='Modelli'?'models':'instances'} initialView={page==='Regia Entità'?'queue':'archive'} onDirty={setNotesDirty}/>}
