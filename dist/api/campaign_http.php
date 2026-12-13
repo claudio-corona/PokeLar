@@ -149,6 +149,22 @@ function pokelar_cam_dispatch(PDO $pdo,array $cfg,string $method,string $route):
         pokelar_json(200,pokelar_cam_exchange_google($pdo,$cfg,$token));
     }
     $claims=pokelar_cam_http_claims($cfg);
+    if(($method==='GET'&&preg_match('~^/audio/(state|file/[a-f0-9]{32})$~D',$route,$audio))||
+        ($method==='POST'&&preg_match('~^/audio/(save|chunk)$~D',$route,$audio))){
+        require_once __DIR__.'/campaign_audio.php';
+        $body=$method==='POST'?pokelar_read_json_body():[];
+        try{
+            $result=pokelar_cam_http_read($pdo,$claims,$method==='POST'?'master_write':'read',
+                fn($ctx)=>audio_request($pdo,$ctx,$audio[1],$body));
+        }catch(DomainException $e){pokelar_json(409===$e->getCode()?409:422,['ok'=>false,'error'=>$e->getMessage()]);}
+        if(isset($result['bytes'])){
+            header('Content-Type: '.$result['mime']);
+            header('Cache-Control: private, no-store');
+            header('X-Content-Type-Options: nosniff');
+            echo $result['bytes'];exit;
+        }
+        pokelar_json(200,['ok'=>true]+$result);
+    }
     // CAM-E1: platform metadata is independent of campaign membership.
     // No narrative projection, no legacy fallback, no activation of writes.
     if($method==='POST'&&$route==='/platform/campaigns'){

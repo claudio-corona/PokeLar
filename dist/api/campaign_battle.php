@@ -141,7 +141,7 @@ function pokelar_cam_battle_pokemon_state_guard(PDO $pdo,array $row,string $scop
         (($state['activeKey']??null)!==null&&!in_array($state['activeKey'],$keys,true)))
         pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
     pokelar_cam_battle_location_context_guard($state);
-    $scalar=['round','activeKey','allowNormal','location','description','notes','outcome','registerDex','official','sceneBattleId','sceneEnded','turnSequence','_camLifecycle','locationOriginId','airLock','terrainSuppressed'];
+    $scalar=['audioStarted','audioEnded','audioEnding','round','activeKey','allowNormal','location','description','notes','outcome','registerDex','official','sceneBattleId','sceneEnded','turnSequence','_camLifecycle','locationOriginId','airLock','terrainSuppressed'];
     $memberMaps=['will','conditions','combatEffects','statEffects','healing','lastMove','flinchRound','obedience'];
     $idMaps=['firstPokemonRound','closeout'];
     $safeArrays=['participants','environment','moduleRules','locationContext','abilitySelections','pending','closeoutFaints','lineupChanges','maneuverUses','recoverableBalls',...$memberMaps,...$idMaps];
@@ -260,7 +260,7 @@ function pokelar_cam_battle_lifecycle_guard(PDO $pdo,array $row,string $scope,ar
     }
     if(!is_int($state['round']??null)||$state['round']<1||($state['activeKey']??null)!==null&&!in_array($state['activeKey'],$keys,true))
         pokelar_cam_deny(503,'CAM_BATTLE_STATE_NOT_READY');
-    $scalar=['round','activeKey','allowNormal','location','description','notes','outcome','registerDex','official','sceneBattleId','sceneEnded','turnSequence','_camLifecycle','locationOriginId'];
+    $scalar=['audioStarted','audioEnded','audioEnding','round','activeKey','allowNormal','location','description','notes','outcome','registerDex','official','sceneBattleId','sceneEnded','turnSequence','_camLifecycle','locationOriginId'];
     $safeArrays=['participants','environment','moduleRules','will','locationContext'];
     pokelar_cam_battle_location_context_guard($state);
     // Hooks create empty maps; reject every other nonempty domain, including
