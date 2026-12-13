@@ -8,7 +8,7 @@ import {fit,project,unproject,pan,zoomAt,centerOn,beginGesture,updateGesture,isT
 import type {Viewport,Size,Gesture} from '../ts/viewport';
 export interface MapMarker {key:string; point:Point; label:string; kind:'self'|'presence'|'poi'|'link'; category?:string; selected?:boolean; unavailable?:boolean; avatarUrl?:string; subjectKind?:PresenceKind; onSelect?:()=>void; onMenu?:(x:number,y:number)=>void; detail?:string; masterVisibility?:'visible'|'hidden'|'partial'}
 export interface MapPolygon {key:string; points:Point[]; draft?:boolean; closed?:boolean}
-interface Props {fill?:boolean;player?:boolean;masterControls?:boolean;masterLabels?:'always'|'hover'|'none'; focusTarget?:{point:Point;nonce:number}; client?:BoundCampaignClient; polygons?:MapPolygon[]; mapKey:string; imageUrl:string; imageSize:Size; markers:MapMarker[]; onPoint?:(p:Point)=>void; center?:Point; overlay?:ReactNode}
+interface Props {fill?:boolean;player?:boolean;compactMobile?:boolean;masterControls?:boolean;masterLabels?:'always'|'hover'|'none'; focusTarget?:{point:Point;nonce:number}; client?:BoundCampaignClient; polygons?:MapPolygon[]; mapKey:string; imageUrl:string; imageSize:Size; markers:MapMarker[]; onPoint?:(p:Point)=>void; center?:Point; overlay?:ReactNode}
 function MarkerAvatar({marker,client,player=false,master=false}:{marker:MapMarker;client?:BoundCampaignClient;player?:boolean;master?:boolean}){
   const path=marker.avatarUrl;
   const [media,setMedia]=useState<{path:string;url:string}|null>(null),[failed,setFailed]=useState<string|null>(null);
@@ -27,7 +27,7 @@ function MarkerAvatar({marker,client,player=false,master=false}:{marker:MapMarke
 }
 /** Prototype: imageUrl must be a locally created Blob URL of already authorized pixels.
  * No fog CSS; no secret original. Client never authorizes or optimistically moves. */
-export function LocationMapViewport({fill=false,player=false,masterControls=false,masterLabels='hover',focusTarget,client,mapKey,imageUrl,imageSize,markers,onPoint,center,overlay,polygons=[]}:Props){
+export function LocationMapViewport({fill=false,player=false,compactMobile=false,masterControls=false,masterLabels='hover',focusTarget,client,mapKey,imageUrl,imageSize,markers,onPoint,center,overlay,polygons=[]}:Props){
   const frame=useRef<HTMLElement>(null);
   const [fullscreen,setFullscreen]=useState(false),[names,setNames]=useState(false);
   useEffect(()=>{const onChange=()=>setFullscreen(document.fullscreenElement===frame.current);document.addEventListener('fullscreenchange',onChange);return()=>document.removeEventListener('fullscreenchange',onChange);},[]);
@@ -84,12 +84,12 @@ export function LocationMapViewport({fill=false,player=false,masterControls=fals
         })}
       </>}
     </div>
-    {player||masterControls?<div className="absolute right-2 top-2 left-2 flex flex-wrap justify-end gap-1 pointer-events-none">
+    {player||masterControls?<div className={"absolute right-2 top-2 left-2 flex flex-wrap justify-end gap-1 pointer-events-none "+(compactMobile?"max-md:right-1 max-md:top-1 max-md:left-1 max-md:gap-0.5":"")}>
       {([{label:'Ingrandisci',Icon:ZoomIn,run:()=>adjust(1.25)},{label:'Riduci',Icon:ZoomOut,run:()=>adjust(.8)},
       {label:'Adatta alla finestra',Icon:Scan,run:()=>{if(size.current)apply(fit(imageSize,size.current));}},
       {label:masterControls?'Centra selezione':'Centra sul personaggio',Icon:LocateFixed,run:()=>{if(center&&viewRef.current&&size.current)apply(centerOn(viewRef.current,size.current,center));}},
       {label:fullscreen?'Esci da schermo intero':'Espandi a schermo intero',Icon:fullscreen?Minimize:Maximize,run:()=>{void (fullscreen?document.exitFullscreen():frame.current?.requestFullscreen())?.catch(()=>{});}},
-      ...(masterControls?[]:[{label:names?'Nascondi nomi':'Mostra nomi',Icon:Tags,run:()=>setNames(v=>!v)}])]).map(({label,Icon,run})=><button key={label} type="button" title={label} aria-label={label} className="silph-tasto-menu pointer-events-auto min-h-9 min-w-9 flex items-center justify-center bg-slate-950/90" onClick={run}><Icon className="size-4"/></button>)}
+      ...(masterControls?[]:[{label:names?'Nascondi nomi':'Mostra nomi',Icon:Tags,run:()=>setNames(v=>!v)}])]).map(({label,Icon,run})=><button key={label} type="button" title={label} aria-label={label} className={"silph-tasto-menu pointer-events-auto min-h-9 min-w-9 flex items-center justify-center bg-slate-950/90 "+(compactMobile?"max-md:min-h-8 max-md:min-w-8":"")} onClick={run}><Icon className="size-4"/></button>)}
     </div>:<>    <div className="absolute right-2 top-2 flex gap-2 rounded bg-slate-900 p-2"><button type="button" className={silphMasterAction} onClick={()=>adjust(1.25)} aria-label="Ingrandisci">+</button><button type="button" className={silphMasterAction} onClick={()=>adjust(0.8)} aria-label="Riduci">−</button><button type="button" className={silphMasterAction} onClick={()=>{if(viewRef.current&&size.current)apply(center?centerOn(viewRef.current,size.current,center):fit(imageSize,size.current));}}>Centra</button></div>
 </>}
     {overlay}
