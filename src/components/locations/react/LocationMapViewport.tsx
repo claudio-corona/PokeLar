@@ -1,4 +1,4 @@
-import {ZoomIn,ZoomOut,Scan,LocateFixed,Maximize,Minimize,Tags,MapPin,Package,Monitor,Cog,DoorOpen,CircleHelp,User,Users,CircleDot,Backpack,EyeOff,Eye,PackageOpen,Hammer} from 'lucide-react';
+import {ZoomIn,ZoomOut,Scan,LocateFixed,Maximize,Minimize,Tags,MapPin,Package,Monitor,Cog,DoorOpen,Nfc,CircleHelp,User,Users,CircleDot,Backpack,EyeOff,Eye,PackageOpen,Hammer} from 'lucide-react';
 import {useEffect,useRef,useState} from 'react';
 import {silphMasterAction} from '../../silphTheme';
 import type {PointerEvent,ReactNode} from 'react';
@@ -19,7 +19,7 @@ function MarkerAvatar({marker,client,player=false,master=false}:{marker:MapMarke
   },[path,client]);
   const src=path?.startsWith('/api/')?(media?.path===path?media.url:undefined):path;
   const color=marker.kind==='self'?'border-cyan-300 ring-2 ring-cyan-400/40':marker.subjectKind==='pg'?'border-cyan-400':marker.subjectKind==='png'?'border-amber-400':'border-emerald-400';
-  const Icon=marker.kind==='self'?User:marker.kind==='presence'?(marker.subjectKind==='pokemon'?CircleDot:marker.subjectKind?Users:CircleHelp):marker.kind==='link'?DoorOpen:marker.category==='distribution'?Package:marker.category==='terminal'?Monitor:(marker.category==='machine'||marker.category==='machinery')?Cog:marker.category==='door'?DoorOpen:marker.category==='loot'?Backpack:master&&marker.category==='container'?PackageOpen:master&&marker.category==='crafting'?Hammer:MapPin;
+  const Icon=marker.kind==='self'?User:marker.kind==='presence'?(marker.subjectKind==='pokemon'?CircleDot:marker.subjectKind?Users:CircleHelp):marker.kind==='link'?DoorOpen:marker.category==='distribution'?Package:marker.category==='terminal'?Monitor:(marker.category==='machine'||marker.category==='machinery')?Cog:marker.category==='door'?Nfc:marker.category==='loot'?Backpack:master&&marker.category==='container'?PackageOpen:master&&marker.category==='crafting'?Hammer:MapPin;
   const fallback=marker.kind==='self'?'Tu':marker.kind==='presence'?'●':marker.kind==='poi'?'◇':'↔';
   return src&&failed!==path?<span className={'flex size-10 items-center justify-center overflow-hidden rounded-full border-2 bg-slate-950 shadow-lg '+color}>
     <img src={src} alt="" draggable={false} referrerPolicy="no-referrer" className={'pointer-events-none h-full w-full '+(marker.subjectKind==='pokemon'?'object-contain':'object-cover')} onError={()=>setFailed(path??null)}/>
