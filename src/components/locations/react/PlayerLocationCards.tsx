@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react';
-import {Package,Monitor,Cog,MapPin,User,Users,CircleHelp,CircleDot,Backpack,DoorClosed,Box} from 'lucide-react';
+import {Package,Monitor,Cog,MapPin,User,Users,CircleHelp,CircleDot,Backpack,Nfc,Box} from 'lucide-react';
 import type {BoundCampaignClient} from '../../../services/campaignSession';
-export function LocationIcon({category}:{category?:string}){const Icon=category==='distribution'?Package:category==='terminal'?Monitor:(category==='machine'||category==='machinery')?Cog:category==='door'?DoorClosed:category==='container'?Box:category==='loot'?Backpack:MapPin;return <Icon aria-hidden="true" className="size-5 shrink-0 text-cyan-300"/>;}
+export function LocationIcon({category}:{category?:string}){const Icon=category==='distribution'?Package:category==='terminal'?Monitor:(category==='machine'||category==='machinery')?Cog:category==='door'?Nfc:category==='container'?Box:category==='loot'?Backpack:MapPin;return <Icon aria-hidden="true" className="size-5 shrink-0 text-cyan-300"/>;}
 export function LocationPortrait({client,path,label,kind}:{client:BoundCampaignClient;path?:string;label:string;kind?:string}){
  const [image,setImage]=useState<{path:string;url:string}|null>(null),[failed,setFailed]=useState<string>();
  useEffect(()=>{let active=true;let url:string|undefined;if(path?.startsWith('/api/'))void client.media(path).then(v=>{if(!active){client.releaseMedia(v);return;}url=v;setImage({path,url:v});}).catch(()=>{if(active)setFailed(path);});return()=>{active=false;if(url)client.releaseMedia(url);};},[client,path]);
