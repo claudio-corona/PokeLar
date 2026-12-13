@@ -242,6 +242,23 @@ final class Runtime {
             !$this->compatible((int)$location['id'],(int)$map['location_id'],$this->indexed('locations')))
             throw new ApiProblem(409,'INVALID_MAP_CONTEXT');
     }
+    // Resolve only the public key in the authenticated player's physical scene.
+    // The shared observer projection must never authorize a scan.
+    public function dexSubject(string $key):int{
+        $viewer=$this->player();
+        $scene=$this->projection($viewer)['dto'];
+        if(empty($scene['current'])||!empty($scene['suspended']))throw new ApiProblem(409,'SCENE_NOT_AVAILABLE');
+        $visible=false;
+        foreach($scene['presences'] as $p){
+            if($p['publicKey']===$key&&$p['visibility']==='identified'&&($p['subjectKind']??null)==='pokemon'){$visible=true;break;}
+        }
+        if(!$visible)throw new ApiProblem(404,'NOT_FOUND');
+        $position=$this->one('SELECT pokemon_id FROM location_positions WHERE campaign_id=? AND public_key=?',[$this->scope,$key]);
+        $id=(int)($position['pokemon_id']??0);
+        if(!$id)throw new ApiProblem(404,'NOT_FOUND');
+        $this->battleGuard('pokemon',$id);
+        return $id;
+    }
     public function projection(int $viewer):array{
         return $this->project($viewer,null);
     }
@@ -265,6 +282,13 @@ final class Runtime {
             $plan=$this->mapPlan($viewer,$m,(int)$l['id']);
             if($plan)$out['map']=['id'=>$mapId,'name'=>$m['name'],'width'=>$plan['width'],'height'=>$plan['height'],'obscured'=>!$this->meaningfulMap($plan)];
         }else{
+            // Module affordances belong to the physical view only. Every write rechecks power and equipment.
+            $out['dexLevel']=0;$out['dexMed']=false;
+            try{
+                \pokelar_device_require_power($this->pdo,$viewer,$this->scope);
+                $out['dexLevel']=min(3,max(0,\pokelar_equipped_module_level($this->pdo,$viewer,'DEX',$this->scope)));
+                if($out['dexLevel']>0)$out['dexMed']=\pokelar_equipped_module_level($this->pdo,$viewer,'MED',$this->scope)>0;
+            }catch(\DomainException $e){}
             $out['requests']=array_map(static fn($r)=>['id'=>(int)$r['id'],'type'=>$r['action_type'],'status'=>$r['status']],$this->rows('SELECT id,action_type,status FROM location_action_requests WHERE campaign_id=? AND requester_trainer_id=? ORDER BY id DESC LIMIT 100',[$this->scope,$viewer]));
             foreach($this->rows('SELECT p.id,p.name,p.species_name,p.species_id,p.dex_number,p.sprite_url,lp.pokemon_mode,lp.revision,lp.public_key FROM trainer_pokemon p LEFT JOIN location_positions lp ON lp.pokemon_id=p.id AND lp.campaign_id=p.campaign_id WHERE p.campaign_id=? AND p.trainer_id=? AND p.is_reserve=0 ORDER BY p.id',[$this->scope,$viewer]) as $p)$out['squad'][]=['pokemonId'=>(int)$p['id'],'name'=>$p['name'],'species'=>$p['species_name'],'avatarUrl'=>$this->pokemonAvatar($p),'publicKey'=>$p['public_key'],'mode'=>$p['pokemon_mode'],'positionRevision'=>$p['revision']===null?null:(int)$p['revision']];
             try{$this->battleGuard('trainer',$viewer);}catch(ApiProblem $e){if($e->problem!=='SUBJECT_IN_BATTLE')throw $e;$out['movementMode']='locked';$out['suspended']=true;}
