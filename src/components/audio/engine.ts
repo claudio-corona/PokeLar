@@ -98,6 +98,14 @@ export function normalize(data: Snapshot) {
 type Voice = { node: AudioBufferSourceNode; gain: GainNode; key: string; started: number; fade: number; level: number };
 export class AudioDesk {
   private ctx?: AudioContext;
+  private monitor?: GainNode;
+
+  muteMonitor() {
+    this.monitor?.disconnect();
+    this.monitor = undefined;
+    this.silence();
+  }
+
   refresh?: () => void;
   get active() {
     return !!this.ctx;
@@ -118,8 +126,12 @@ export class AudioDesk {
     private client: BoundCampaignClient,
     private warn: (message: string) => void,
   ) {}
-  unlock() {
+  unlock(previewOnly = false) {
     if (!this.ctx) this.ctx = new AudioContext();
+    if (!previewOnly && !this.monitor) {
+      this.monitor = this.ctx.createGain();
+      this.monitor.connect(this.ctx.destination);
+    }
     void this.ctx
       .resume()
       .then(() => this.sync())
@@ -168,7 +180,7 @@ export class AudioDesk {
   preview(id: string) {
     this.stop('preview', true);
     if (!id) return;
-    this.unlock();
+    this.unlock(true);
     void this.play('preview', {
       id,
       start: Date.now(),
@@ -189,7 +201,7 @@ export class AudioDesk {
     this.sync();
   }
   private sync() {
-    if (!this.ctx || !this.latest || this.closed) return;
+    if (!this.monitor || !this.ctx || !this.latest || this.closed) return;
     for (const ch of channels) {
       const p = this.latest.play[ch];
       if (!p || p.paused || !this.volume) this.stop(ch, !this.volume || !!p?.paused);
@@ -236,7 +248,7 @@ export class AudioDesk {
         t = ctx.currentTime;
       node.buffer = buffer;
       node.loop = p.loop;
-      node.connect(gain).connect(ctx.destination);
+      node.connect(gain).connect(ch === 'preview' ? ctx.destination : this.monitor!);
       gain.gain.setValueAtTime(p.fadeIn ? 0 : level, t);
       gain.gain.linearRampToValueAtTime(level, t + Math.min(p.fadeIn, Math.max(0, buffer.duration - pos)));
       const next = { node, gain, key, started: t - pos, fade: p.fadeOut, level };

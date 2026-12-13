@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import {
   Music2,
   Volume2,
+  VolumeX,
   Play,
   Pause,
   Square,
@@ -101,6 +102,7 @@ type Model = {
   routeTo: (v: Routing) => void;
   enabled: boolean;
   enable: () => void;
+  toggleMonitor: () => void;
   personal: number;
   volume: (n: number) => void;
 };
@@ -230,6 +232,11 @@ export function AudioProvider({
               routeTo,
               enabled,
               enable,
+              toggleMonitor: () => {
+                if (!enabled) return enable();
+                desk.current?.muteMonitor();
+                on(false);
+              },
               personal,
               volume,
             }
@@ -384,7 +391,6 @@ function start(a: Model, ch: Channel, source: string, opts?: { volume: number; l
     (r.target === 'battle' && !r.battle)
   )
     return a.warn('Seleziona i destinatari.');
-  a.enable();
   void a.save((s) => {
     s.channels[ch] = {
       ...r,
@@ -402,7 +408,6 @@ function Transport({ ch, source }: { ch: Channel; source: string }) {
     cue = a.data.state.channels[ch];
   function press(action: string) {
     if (action === 'play' && (!p?.paused || cue?.source !== source)) return start(a, ch, source);
-    a.enable();
     void a.save((s) => {
       const c = s.channels[ch];
       if (!c) return;
@@ -489,7 +494,6 @@ export function QuickMusic({ open }: { open: () => void }) {
         className={menu(shown)}
         onClick={() => {
           if (!a) return open();
-          a.enable();
           set(!shown);
         }}
       >
@@ -1232,9 +1236,15 @@ export function RegiaAudio() {
             {name}
           </button>
         ))}
-        <button className={btn + ' ml-auto'} onClick={a.enable}>
-          <Volume2 size={14} />
-          {a.enabled ? 'Monitor attivo' : 'Attiva ascolto locale'}
+        <button
+          type="button"
+          className={btn + ' ml-auto'}
+          aria-pressed={a.enabled}
+          title={a.enabled ? 'Silenzia solo questo dispositivo' : 'Attiva ascolto locale'}
+          onClick={a.toggleMonitor}
+        >
+          {a.enabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
+          {a.enabled ? 'Monitor attivo' : 'Monitor disattivato'}
         </button>
       </div>
       {a.error && (
