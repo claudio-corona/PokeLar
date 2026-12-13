@@ -881,7 +881,7 @@ const dexAttributes = [
   { key: 'ins', base: 'insight', label: 'Intuizione (INS)', hint: 'Mente e allerta', icon: Brain, color: 'text-purple-400' },
 ] as const;
 
-function DexScanCard({ species, target, level, encyclopedias, audioPlaying, onPlayCry }: {
+export function DexScanCard({ species, target, level, encyclopedias, audioPlaying, onPlayCry }: {
   species?: PokemonSpeciesEntry;
   target?: MasterDexTarget;
   level: number;

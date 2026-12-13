@@ -7,7 +7,12 @@ import {PlayerTerminal} from '../../entities/TerminalPanel';
 import {PlayerDistribution} from '../../entities/distribution/PlayerDistribution';
 import {SilphDialog} from '../../SilphTransferDialog';
 import {EntityItemImage} from '../../entities/EntityMasterFields';
-import {PackageOpen,Lock} from 'lucide-react';
+import {PackageOpen,Lock,ScanEye,RefreshCw as DexRefresh} from 'lucide-react';
+import {DexScanCard} from '../../touchscreen/DexTouchScreen';
+import {mapMasterDexTarget,type MasterDexTarget} from '../../../services/masterCatalog';
+import type {MasterDexTarget as CloudDexTarget} from '../../../types/pokelar';
+import type {fetchMasterBootstrapFromCloudDb} from '../../../services/cloudDbClient';
+import {pokelarAudio} from '../../../utils/audio';
 import {EntityRollInput,type EntityRoll} from '../../entities/EntityRollInput';
 import {PuzzleAttempt,type Challenge} from '../../entities/puzzles/PuzzleAttempt';
 import {PlayerMachinery,type MachineInput} from '../../entities/MachineryPanel';
@@ -20,10 +25,36 @@ const modeText={free:'Movimento libero',request:'Movimento su richiesta',locked:
 const commandText:Record<PokemonCommand,string>={release:'Esci dalla Poké Ball!',recall:'Rientra!',follow:'Seguimi!',stay:'Resta qui!',goto:'Vai lì!'};
 const requestText={pending:'In attesa del Master',applied:'Applicata',rejected:'Rifiutata',cancelled:'Annullata'};
 const typeText={move:'Movimento',transfer:'Accesso',pokemon_command:'Ordine Pokémon',collect_loot:'Raccolta oggetto'};
-export function PlayerLocationWorkspace({client,module,fixedLayout=false}:{client:BoundCampaignClient;module?:string;fixedLayout?:boolean}){
+type DexCatalog=NonNullable<Awaited<ReturnType<typeof fetchMasterBootstrapFromCloudDb>>>['encyclopedias'];
+function LocationDex({client,presenceKey,label,level,hasMed,onClose,onRecorded}:{client:BoundCampaignClient;presenceKey:string;label:string;level:number;hasMed:boolean;onClose:()=>void;onRecorded?:()=>Promise<void>}){
+ const [target,setTarget]=useState<MasterDexTarget|null>(null),[catalog,setCatalog]=useState<DexCatalog>(),[error,setError]=useState(''),[busy,setBusy]=useState(false),[playing,setPlaying]=useState(false);
+ const mounted=useRef(false),lock=useRef(false),audio=useRef<HTMLAudioElement|null>(null);
+ useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;audio.current?.pause();};},[]);
+ async function scan(){
+   if(lock.current)return;lock.current=true;setBusy(true);setError('');setTarget(null);
+   pokelarAudio.playScanningBeep();
+   try{
+     const r=await client.scoped<{dexTarget:CloudDexTarget;entry:unknown}>('/api/dex/scan','POST',{presenceKey});
+     if(!mounted.current)return;
+     setTarget(mapMasterDexTarget(r.dexTarget));pokelarAudio.playSuccessChirp(true);
+     void client.scoped<{encyclopedias?:DexCatalog}>('/api/master/bootstrap').then(v=>{if(mounted.current)setCatalog(v.encyclopedias);}).catch(()=>{});
+     if(r.entry)void onRecorded?.().catch(()=>{});
+   }catch(e){if(mounted.current){setError(String(e));pokelarAudio.playFailBeep();}}
+   finally{lock.current=false;if(mounted.current)setBusy(false);}
+ }
+ function cry(url:string){audio.current?.pause();const player=new Audio(url);audio.current=player;player.volume=.65;setPlaying(true);const end=()=>{if(mounted.current&&audio.current===player)setPlaying(false);};player.onended=end;player.onerror=end;void player.play().catch(end);}
+ return <SilphDialog editor wide icon={ScanEye} title={'Modulo DEX · '+label} subtitle={'SILPH Bio-Scanner · Livello '+level} onClose={onClose}>
+   <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-slate-400">Scansione contestuale · nessun tiro di dadi</p><button type="button" disabled={busy} className={silphAction+' !bg-rose-950 !border-rose-500/50 !text-rose-200'} onClick={()=>void scan()}>{busy?<DexRefresh className="size-4 motion-safe:animate-spin"/>:<ScanEye className="size-4"/>}{busy?'Analisi in corso…':target?'Ripeti scansione':'Identifica Pokémon'}</button></div>
+   {error&&<p role="alert" className="rounded-lg border border-rose-500/30 bg-rose-950/30 p-3 text-xs text-rose-200">{error}</p>}
+   {target&&<DexScanCard species={target.speciesProfile} target={hasMed?target:{...target,currentHp:undefined}} level={Math.min(level,target.authorizedDexLevel??1)} encyclopedias={catalog} audioPlaying={playing} onPlayCry={cry}/>}
+   {!target&&!error&&!busy&&<p className="rounded-xl border border-rose-500/25 bg-rose-950/20 p-3 text-xs text-rose-200">Avvia l’analisi per acquisire i dati autorizzati del soggetto e registrarlo nel Pokédex.</p>}
+ </SilphDialog>;
+}
+export function PlayerLocationWorkspace({client,module,fixedLayout=false,onDexRecorded}:{client:BoundCampaignClient;module?:string;fixedLayout?:boolean;onDexRecorded?:()=>Promise<void>}){
  const [scene,setScene]=useState<PlayerScene|null>(null),[stale,setStale]=useState(true),[busy,setBusy]=useState(false),[refreshing,setRefreshing]=useState(false),[error,setError]=useState(''),[actionError,setActionError]=useState(''),[notice,setNotice]=useState(''),[goto,setGoto]=useState<{id:number;revision:number;version:string;mapId:number|null}|null>(null),[retry,setRetry]=useState<LocationAction|null>(null);
  const [movement,setMovement]=useState(false),[selection,setSelection]=useState<string|null>(null),[squadSelection,setSquadSelection]=useState<number|null>(null),[focusTarget,setFocusTarget]=useState<{point:Point;nonce:number}>();
  const [squadOpen,setSquadOpen]=useState(false);
+ const [dexPresence,setDexPresence]=useState<{key:string;level:number;med:boolean}|null>(null);
  const squadId=useId();
  const squadToggle=useRef<HTMLButtonElement>(null);
  const outsideCount=scene?.squad.filter(p=>p.mode==='follow'||p.mode==='stay').length??0;
@@ -43,6 +74,9 @@ export function PlayerLocationWorkspace({client,module,fixedLayout=false}:{clien
  };
  const allowed=!!scene?.current&&!stale&&!busy&&!retry&&!scene.suspended&&scene.movementMode!=='locked';
  const lootAllowed=!!scene?.current&&!stale&&!busy&&!retry&&!scene.suspended;
+ const dexTarget=scene?.presences.find(p=>p.publicKey===dexPresence?.key&&p.visibility==='identified'&&p.subjectKind==='pokemon');
+ const dexAllowed=lootAllowed&&!!scene?.dexLevel;
+ useEffect(()=>{if(dexPresence&&(!scene?.current||stale||scene.suspended||!dexTarget||scene.dexLevel!==dexPresence.level||!!scene.dexMed!==dexPresence.med))setDexPresence(null);},[scene,stale,dexTarget,dexPresence]);
  const [entityRequest,setEntityRequest]=useState<{entityId:number;type:string;requestKey:string;inventoryId?:number;pokemonId?:number;roll?:EntityRoll}&Partial<MachineInput>|null>(null);
  const [entityNotice,setEntityNotice]=useState('');
  const [view,setView]=useState<'interactions'|'squad'|'access'|'requests'>('interactions');
@@ -162,7 +196,9 @@ export function PlayerLocationWorkspace({client,module,fixedLayout=false}:{clien
  {a.quantity>0&&<select aria-label="Componente richiesto" className="bg-slate-950 border border-slate-700 rounded p-1" value={choice.inventoryId??''} onChange={e=>setEntityChoices(old=>({...old,[k]:{...choice,inventoryId:e.target.value?Number(e.target.value):undefined}}))}><option value="">Componente × {a.quantity}</option>{a.components?.map(c=><option key={c.id} value={c.id}>{c.name} ({c.free})</option>)}</select>}
  {a.subject==='physical'&&<select aria-label="Soggetto fisico" className="bg-slate-950 border border-slate-700 rounded p-1" value={choice.pokemonId??''} onChange={e=>setEntityChoices(old=>({...old,[k]:{...choice,pokemonId:e.target.value?Number(e.target.value):undefined}}))}><option value="">PG</option>{scene.squad.filter(s=>s.mode==='follow'||s.mode==='stay').map(s=><option key={s.pokemonId} value={s.pokemonId}>{s.name??s.pokemonId}</option>)}</select>}
  {a.machinery?<PlayerMachinery title={p.name} actionType={a.type} config={a.machinery} components={a.components} inventoryId={choice.inventoryId} onSelectInventory={id=>setEntityChoices(old=>({...old,[k]:{...choice,inventoryId:id}}))} disabled={!lootAllowed||!!entityRequest} onSubmit={v=>void interact({entityId:p.entity!.id,type:a.type,requestKey:crypto.randomUUID(),...(a.quantity>0?{inventoryId:choice.inventoryId}:{}),...(a.subject==='physical'?{pokemonId:choice.pokemonId}:{}),...v})}/>:a.mode==='test'&&a.pool?<EntityRollInput pool={a.pool} formula={a.formula} disabled={!lootAllowed||!!entityRequest||(a.quantity>0&&!a.components?.some(c=>c.id===choice.inventoryId))} label={a.type+' · '+a.label} onSubmit={roll=>void interact({entityId:p.entity!.id,type:a.type,requestKey:crypto.randomUUID(),...(a.quantity>0?{inventoryId:choice.inventoryId}:{}),...(a.subject==='physical'?{pokemonId:choice.pokemonId}:{}),roll})}/>:<button className={silphAction} disabled={!lootAllowed||!!entityRequest||(a.quantity>0&&!a.components?.some(c=>c.id===choice.inventoryId))} onClick={()=>void interact({entityId:p.entity!.id,type:a.type,requestKey:crypto.randomUUID(),...(a.quantity>0?{inventoryId:choice.inventoryId}:{}),...(a.subject==='physical'?{pokemonId:choice.pokemonId}:{})})}>{a.type} · {a.label}</button>}</div>;})}</article>)}
-        {!module&&scene.presences.length>0&&<section className="space-y-2"><h4 className="text-xs font-mono uppercase text-cyan-200">Presenze</h4>{scene.presences.map(p=><button type="button" key={p.publicKey} data-scene-key={p.publicKey} className={'w-full flex items-center gap-3 rounded-xl border p-2 text-left '+(selection===p.publicKey?'border-cyan-400 bg-cyan-950/30':'border-slate-700 bg-slate-900/70')} onClick={()=>selectElement(p.publicKey)}><LocationPortrait client={client} path={p.visibility==='identified'?p.avatarUrl:undefined} label={p.label} kind={p.visibility==='identified'?p.subjectKind:undefined}/><span><strong className="block text-xs">{p.label}</strong><span className="text-[10px] text-slate-400">{p.visibility==='identified'?(p.subjectKind==='pg'?'Allenatore':p.subjectKind==='png'?'Personaggio':p.subjectKind==='pokemon'?'Pokémon':'Presenza'):'Presenza sconosciuta'}</span></span></button>)}</section>}
+        {!module&&scene.presences.length>0&&<section className="space-y-2"><h4 className="text-xs font-mono uppercase text-cyan-200">Presenze</h4>{scene.presences.map(p=><article key={p.publicKey} data-scene-key={p.publicKey} className={'rounded-xl border '+(selection===p.publicKey?'border-cyan-400 bg-cyan-950/30':'border-slate-700 bg-slate-900/70')}><button type="button" aria-pressed={selection===p.publicKey} className="w-full flex items-center gap-3 p-2 text-left" onClick={()=>selectElement(p.publicKey)}><LocationPortrait client={client} path={p.visibility==='identified'?p.avatarUrl:undefined} label={p.label} kind={p.visibility==='identified'?p.subjectKind:undefined}/><span className="min-w-0 flex-1"><strong className="block text-xs break-words">{p.label}</strong><span className="text-[10px] text-slate-400">{p.visibility==='identified'?(p.subjectKind==='pg'?'Allenatore':p.subjectKind==='png'?'Personaggio':p.subjectKind==='pokemon'?'Pokémon':'Presenza'):'Presenza sconosciuta'}</span></span></button>{selection===p.publicKey&&p.visibility==='identified'&&p.subjectKind==='pokemon'&&!!scene.dexLevel&&<div className="px-2 pb-2"><button type="button" disabled={!dexAllowed} className="flex w-full items-center gap-2 rounded-lg border border-rose-500/40 bg-rose-950/35 p-2 text-left text-rose-200 hover:bg-rose-950/70 disabled:opacity-40" onClick={()=>{if(dexAllowed)setDexPresence({key:p.publicKey,level:scene.dexLevel!,med:!!scene.dexMed});}}><ScanEye className="size-5 shrink-0 text-rose-400"/><span className="min-w-0 flex-1"><strong className="block text-xs">Analizza con DEX</strong><span className="block text-[10px] text-rose-300/80">Identificazione e profilo Pokémon</span></span><span className="shrink-0 text-[10px] font-mono">LV {scene.dexLevel}</span></button></div>}</article>)}</section>}
+        {!module&&dexPresence&&dexAllowed&&dexTarget&&<LocationDex key={dexPresence.key+':'+dexPresence.level+':'+dexPresence.med} client={client} presenceKey={dexPresence.key} label={dexTarget.label} level={dexPresence.level} hasMed={dexPresence.med} onClose={()=>setDexPresence(null)} onRecorded={onDexRecorded}/>}
+
         {!module&&!scene.pois.length&&!scene.presences.length&&!(scene.loot??[]).length&&<p className="text-xs text-slate-400">Nessuna interazione disponibile.</p>}
         {!module&&groundLoot.length>0&&<>
         <h4 className="text-xs font-mono uppercase text-cyan-200">Oggetti recuperabili</h4>{groundLoot.map(l=><div key={l.id} data-scene-key={'loot'+l.id} onClick={()=>setSelection('loot'+l.id)} className={'flex flex-wrap justify-between items-center gap-2 rounded-xl border p-3 text-xs '+(selection==='loot'+l.id?'border-cyan-400 bg-cyan-950/20':'border-slate-700 bg-slate-900/70')}><span className="flex gap-2 items-center"><LocationIcon category="loot"/>{l.name} × {l.quantity}</span><button className={silphAction} disabled={!lootAllowed} onClick={()=>{if(scene.current)void send({requestKey:crypto.randomUUID(),type:'collect_loot',lootId:l.id,expectedPositionRevision:scene.current.positionRevision});}}>Richiedi raccolta</button></div>)}<p className="text-[10px] text-slate-400">La raccolta richiede sempre l'approvazione Master.</p></>}

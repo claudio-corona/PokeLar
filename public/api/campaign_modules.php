@@ -62,11 +62,47 @@ function pokelar_pokedex_save(PDO $pdo,int $tid,array $b):array{
         ->execute([$tid,$species,$seen,$caught,$b['notes']??null]);
     return ['ok'=>true,'trainerId'=>$tid,'entry'=>pokelar_pokedex_entry($pdo,$tid,$species)];
 }
-function pokelar_dex_scan_service(PDO $pdo,array $actor,array $b,?string $scope=null):array{
+function pokelar_dex_location_target(PDO $pdo,array $ctx,string $key,int $level):array{
+    if(($ctx['role']??null)!=='trainer'||!$pdo->inTransaction())throw new DomainException('Allenatore richiesto.',403);
+    if(!preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/Di',$key))throw new DomainException('Bersaglio non valido.',400);
+    require_once __DIR__.'/locations_engine/Runtime.php';
+    try{$id=(new \Pokelar\Locations\Runtime($pdo,$ctx))->dexSubject($key);}
+    catch(\Pokelar\Locations\ApiProblem $e){throw new DomainException('Pokémon non disponibile nella tua scena fisica.',in_array($e->http,[403,404,409],true)?$e->http:409);}
+    $scope=$ctx['campaignId'];$tid=(int)$ctx['trainerId'];
+    $member=pokelar_admin_fetch_single_pokemon($pdo,$id,[],$scope);
+    if(!$member)throw new DomainException('Pokémon non disponibile.',404);
+    // Same disclosure tiers as the existing manual DEX, no private notes or ownership data.
+    $visible=['name','nickname','species','speciesId','formName','dexNumber','types','nature','spriteUrl'];
+    if($level>=2)$visible=[...$visible,'rank','stats','socialStats','hpMax','abilities','derived'];
+    if($level>=3){
+        $visible=[...$visible,'skills','moves'];
+        $member['moves']=array_values(array_filter($member['moves']??[],static fn(array $move):bool=>!empty($move['isLearned'])));
+    }
+    $pokemon=array_intersect_key($member,array_flip($visible));
+    if(isset($pokemon['derived']))$pokemon['derived']=array_intersect_key($pokemon['derived'],['defense'=>true,'specialDefense'=>true]);
+    $target=['authorizedDexLevel'=>$level,'dexLevel'=>$level,'pokemonName'=>$member['name'],'dexNumber'=>$member['dexNumber']??'',
+        'speciesId'=>$member['speciesId']??null,'variant'=>$member['formName']??null,'pokemon'=>$pokemon,'lastUpdated'=>''];
+    if(pokelar_equipped_module_level($pdo,$tid,'MED',$scope)>0&&is_numeric($member['hpCurrent']??null))$target['currentHp']=max(0,(int)$member['hpCurrent']);
+    if($target['speciesId']){
+        $q=$pdo->prepare('SELECT * FROM pokemon_species WHERE id=?');$q->execute([$target['speciesId']]);
+        if($r=$q->fetch())$target['speciesProfile']=array_intersect_key(pokelar_species_payload($r),array_flip([
+            'id','dexNumber','name','formName','catalogName','categoryIt','pokedexDescriptionIt','pokedexDescriptionSource','cryAudioUrl',
+            'pokeapiPokemonId','heightM','weightKg','gen','types','baseStats','spriteUrl',
+        ]));
+    }
+    return $target;
+}
+function pokelar_dex_scan_service(PDO $pdo,array $actor,array $b,?string $scope=null,?array $ctx=null):array{
     $tid=isset($actor['trainer_id'])?(int)$actor['trainer_id']:null;
-    if(!pokelar_equipped_module_level($pdo,$tid,'DEX',$scope))throw new DomainException('Equipaggia il modulo DEX per scansionare.',403);
-    $target=pokelar_fetch_master_bootstrap($pdo,false,$tid,false,$scope)['dexTarget'];
-    if(!$target)throw new DomainException('Nessun bersaglio impostato dal Master.',409);
+    $equipped=pokelar_equipped_module_level($pdo,$tid,'DEX',$scope);
+    if(!$equipped)throw new DomainException('Equipaggia il modulo DEX per scansionare.',403);
+    if(array_key_exists('presenceKey',$b)){
+        if($ctx===null||$scope===null||!is_string($b['presenceKey']))throw new DomainException('Scansione contestuale non disponibile.',403);
+        $target=pokelar_dex_location_target($pdo,$ctx,$b['presenceKey'],min(3,$equipped));
+    }else{
+        $target=pokelar_fetch_master_bootstrap($pdo,false,$tid,false,$scope)['dexTarget'];
+        if(!$target)throw new DomainException('Nessun bersaglio impostato dal Master.',409);
+    }
     $species=$target['speciesId'];$name=$target['pokemonName'];$dex=$target['dexNumber'];$level=$target['authorizedDexLevel'];
     if(($b['pokemonName']??$name)!==$name||($b['speciesId']??$species)!==$species||
         ($scope!==null&&isset($b['lastUpdated'])&&$b['lastUpdated']!==$target['lastUpdated']))throw new DomainException('Il bersaglio è cambiato. Avvia una nuova scansione.',409);
@@ -171,7 +207,7 @@ function pokelar_cam_module_service(PDO $pdo,array $ctx,array $actor,string $met
     }
     if(preg_match('~^/trainers/me/modules/([1-9][0-9]*)/transfer$~D',$route,$m))return pokelar_module_transfer($pdo,$actor,(int)$m[1],$body,$scope);
     if($route==='/trainers/me/pokedex'){$r=pokelar_pokedex_save($pdo,$tid,$body);}
-    elseif($route==='/dex/scan'){$r=pokelar_dex_scan_service($pdo,$actor,$body,$scope);}
+    elseif($route==='/dex/scan'){$r=pokelar_dex_scan_service($pdo,$actor,$body,$scope,$ctx);}
     elseif($route==='/rocket/terminal'){
         if(pokelar_entity_operations_ready($pdo))throw new DomainException('Seleziona un terminale presente tramite NERO.',409);
         return pokelar_rocket_service($pdo,$actor,$method,$body,$scope);

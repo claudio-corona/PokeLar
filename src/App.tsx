@@ -561,7 +561,7 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
                 <button type="button" aria-pressed={!silphLive.following} className={'silph-tasto-menu '+(!silphLive.following?'silph-tasto-menu-attivo':'')} onClick={()=>silphLive.select(false)}>La mia posizione</button>
                 <button type="button" aria-pressed={silphLive.following} className={'silph-tasto-menu '+(silphLive.following?'silph-tasto-menu-attivo':'')} onClick={()=>silphLive.select(true)}>Segui sessione {silphLive.status?.active&&<span className="text-emerald-300">●</span>}</button>
               </nav>}
-              {membership?.role==='trainer'&&silphLive.following?<SilphLiveObserver client={campaignClient} active={!!silphLive.status?.active}/>:<PlayerLocationWorkspace fixedLayout client={campaignClient}/>}</div>
+              {membership?.role==='trainer'&&silphLive.following?<SilphLiveObserver client={campaignClient} active={!!silphLive.status?.active}/>:<PlayerLocationWorkspace fixedLayout client={campaignClient} onDexRecorded={refreshTrainer}/>}</div>
             : <p className="text-sm text-slate-300">Accedi per aprire Luoghi.</p>
         )}
 
