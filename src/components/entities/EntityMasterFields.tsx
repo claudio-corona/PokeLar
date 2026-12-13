@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import {Package,Monitor,Cog,DoorOpen,Boxes,Search} from 'lucide-react';
+import {Package,Monitor,Cog,Nfc,Boxes,Search} from 'lucide-react';
 import {CatalogPicker} from '../MasterPokemonFields';
 import {ProtectedImage} from '../ProtectedImage';
 import {SilphDialog} from '../SilphTransferDialog';
@@ -7,7 +7,7 @@ import {silphSecondary} from '../silphTheme';
 import {masterField} from '../MasterRecordFields';
 import {resolveMergedItemImageUrl} from '../../services/pokeApiItemService';
 export type EntityCatalogItem={dbId:number;name:string;category:string;description?:string;effect?:string;imageUrl?:string|null};
-export const entityIcon=(category:string)=>category==='distribution'?Package:category==='terminal'?Monitor:category==='machine'?Cog:category==='door'?DoorOpen:Boxes;
+export const entityIcon=(category:string)=>category==='distribution'?Package:category==='terminal'?Monitor:category==='machine'?Cog:category==='door'?Nfc:Boxes;
 export function EntitySegments({label,value,options,onChange,disabled=false}:{label:string;value:string;options:readonly (readonly [string,string])[];onChange:(value:string)=>void;disabled?:boolean}){
  return <fieldset disabled={disabled} className="space-y-1 min-w-0"><legend className="text-xs font-mono text-slate-400">{label}</legend><div className="flex flex-wrap gap-1" role="group" aria-label={label}>{options.map(([id,text])=><button type="button" key={id} aria-pressed={value===id} className={'silph-tasto-menu min-h-8 '+(value===id?'silph-tasto-menu-attivo':'')} onClick={()=>onChange(id)}>{text}</button>)}</div></fieldset>;
 }
