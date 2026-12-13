@@ -62,6 +62,12 @@ const API_BASE = ((import.meta as any)?.env?.VITE_API_BASE_URL || '').replace(/\
 
 // Sessione mantenuta esclusivamente in memoria JS (nessun token o dato sensibile in localStorage)
 let isSigningIn = false;
+
+// A PWA reload would discard both a pending OAuth callback and the in-memory
+// session, including the interval before the user selects a campaign.
+export function canReloadForUpdate(): boolean {
+  return !isSigningIn && !campaignSession.snapshot().session;
+}
 let currentAuthUser: AuthUser | null = null;
 let currentAuthGate: AuthGateState | null = null;
 let cachedGoogleAccessToken: string | null = null;
