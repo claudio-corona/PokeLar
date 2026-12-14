@@ -36,6 +36,16 @@ export const ENERGY_LABELS: Record<EnergyType, string> = {
   elettro: 'Elettro',
 };
 
+const CELL_LABELS: Record<CircuitGridConfig['cells'][number]['type'], string> = {
+  empty: 'Vuoto', source: 'Generatore', destination: 'Destinazione',
+  elemental_cell: 'Cella elementale', conductor: 'Conduttore', battery: 'Batteria',
+  resistor: 'Resistenza', switch: 'Interruttore', diverter: 'Deviatore',
+  converter: 'Convertitore', accumulator: 'Accumulatore', damaged: 'Danneggiato', slot: 'Slot',
+};
+
+const RESISTOR_LOSS = 20;
+const ACCUMULATOR_GAIN = 25;
+
 export const RotatingCircuitsGame: React.FC<Props> = ({
   puzzle, gridConfig, disabled=false, machineMode=false,onSelectCell,selectedCellKey,
   overrides,
@@ -57,6 +67,15 @@ export const RotatingCircuitsGame: React.FC<Props> = ({
   if (!grid || !evalResult) {
     return <div className="text-sm text-slate-400">Nessuna griglia di circuito configurata.</div>;
   }
+
+  const getState = (cell: CircuitGridConfig['cells'][number]) => evalResult.cellStates[`${cell.row},${cell.col}`];
+  const destinations = grid.cells.filter(cell => cell.type === 'destination');
+  const generated = grid.cells.reduce((sum, cell) =>
+    ['source', 'slot', 'elemental_cell'].includes(cell.type) ? sum + (getState(cell)?.power ?? 0) : sum, 0);
+  const required = destinations.reduce((sum, cell) => sum + (cell.requiredAmount ?? 40), 0);
+  const activeResistors = grid.cells.filter(cell => cell.type === 'resistor' && getState(cell)?.energized).length;
+  const activeBoosters = grid.cells.filter(cell =>
+    (cell.type === 'battery' || cell.type === 'accumulator') && getState(cell)?.energized).length;
 
   const handleCellClick = (row: number, col: number) => {
     const raw = grid.cells.find((c) => c.row === row && c.col === col);
@@ -127,6 +146,49 @@ export const RotatingCircuitsGame: React.FC<Props> = ({
         </div>
       </div>
 
+      <section aria-label="Riepilogo potenza circuitale" className="space-y-2 font-mono text-xs">
+        <div className="grid grid-cols-2 gap-1.5">
+          {[
+            { label: 'Potenza generata', value: `${generated} kW`, color: 'text-cyan-300' },
+            { label: 'Potenza richiesta', value: `${required} kW`, color: 'text-slate-100' },
+            { label: 'Dispersione nominale', value: activeResistors ? `−${activeResistors * RESISTOR_LOSS} kW` : '0 kW', color: 'text-amber-300' },
+            { label: 'Incremento ACC / BAT', value: activeBoosters ? `+${activeBoosters * ACCUMULATOR_GAIN} kW` : '0 kW', color: 'text-emerald-300' },
+          ].map(({ label, value, color }) => (
+            <div key={label} className="min-w-0 rounded border border-slate-800 bg-slate-900/80 px-2 py-1.5">
+              <div className="text-[10px] leading-tight text-slate-400">{label}</div>
+              <div className={`text-sm font-bold tabular-nums ${color}`}>{value}</div>
+            </div>
+          ))}
+        </div>
+        <p className="text-[10px] leading-tight text-slate-400">
+          Effetti nominali dei nodi alimentati, non bilancio netto dei rami. RES: min 10 kW; ACC/BAT: max 200 kW.
+        </p>
+        {destinations.map((cell, index) => {
+          const state = getState(cell);
+          const received = state?.power ?? 0;
+          const demand = cell.requiredAmount ?? 40;
+          const typeOk = !cell.requiredType || cell.requiredType === 'standard' || state?.energyType === cell.requiredType;
+          const progress = demand > 0 ? Math.min(100, Math.max(0, received / demand * 100)) : (state?.energized ? 100 : 0);
+          const status = state?.satisfied ? 'Alimentata' : !state?.energized ? 'Non alimentata' :
+            !typeOk ? 'Tipo energetico errato' : `Mancano ${Math.max(0, demand - received)} kW`;
+          return (
+            <div key={`${cell.row},${cell.col}`} className="rounded border border-slate-800 bg-slate-900/60 p-2 space-y-1">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+                <span className="text-slate-200 break-words">{cell.label || `Destinazione ${index + 1}`} <span className="text-slate-500">({cell.row + 1},{cell.col + 1})</span></span>
+                <strong className={state?.satisfied ? 'text-emerald-400' : 'text-amber-400'}>{received}/{demand} kW</strong>
+              </div>
+              <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden" role="progressbar" aria-label="Potenza ricevuta" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>
+                <div className={`h-full rounded-full transition-all ${state?.satisfied ? 'bg-emerald-400' : 'bg-amber-400'}`} style={{ width: `${progress}%` }} />
+              </div>
+              <div className="flex flex-wrap justify-between gap-x-2 text-[10px]">
+                <span className={state?.satisfied ? 'text-emerald-400' : 'text-amber-300'}>{status}</span>
+                <span className="text-slate-400">Tipo: {!cell.requiredType || cell.requiredType === 'standard' ? 'Qualsiasi' : ENERGY_LABELS[cell.requiredType]}{state?.energized ? ` · Ricevuto: ${ENERGY_LABELS[state.energyType]}` : ''}</span>
+              </div>
+            </div>
+          );
+        })}
+      </section>
+
       <div className="max-w-full overflow-x-auto"><div
         className="grid gap-1.5 p-2.5 bg-slate-950/95 border border-slate-800 rounded-lg mx-auto"
         style={{
@@ -163,13 +225,29 @@ export const RotatingCircuitsGame: React.FC<Props> = ({
               ? inventoryItems.find((i) => i.id === merged.insertedItemId)
               : undefined;
 
+            const received = state?.power ?? 0;
+            const sourceAmount = merged.energyAmount ?? 100;
+            const targetAmount = merged.requiredAmount ?? 40;
+            const slotOutput = insertedItem?.energyOutput ?? 0;
+            const cellName = merged.label ? `${merged.label} · ${CELL_LABELS[merged.type]}` : CELL_LABELS[merged.type];
+            const cellDetails = merged.type === 'source' ? `${sourceAmount} kW · ${ENERGY_LABELS[merged.energyType || 'standard']}` :
+              merged.type === 'destination' ? `${received}/${targetAmount} kW · ${state?.satisfied ? 'Alimentata' : 'Non soddisfatta'}` :
+              merged.type === 'accumulator' || merged.type === 'battery' ? `+${ACCUMULATOR_GAIN} kW (max 200 kW)` :
+              merged.type === 'resistor' ? `−${RESISTOR_LOSS} kW (min 10 kW)` :
+              merged.type === 'switch' ? (switchOn ? 'ON' : 'OFF') :
+              merged.type === 'converter' ? (merged.convertToType ? `→ ${ENERGY_LABELS[merged.convertToType]}` : 'Nessuna conversione') :
+              merged.type === 'slot' || merged.type === 'elemental_cell' ? (insertedItem ? `${insertedItem.name} · ${slotOutput} kW` : 'Nessuna cella inserita') :
+              merged.type === 'conductor' || merged.type === 'diverter' ? `${received} kW` : '';
+            const cellTitle = [cellName, `${r+1},${c+1}`, cellDetails, `${merged.rotation}°`, merged.locked ? 'Fisso' : ''].filter(Boolean).join(' · ');
+            const valueClass = 'text-[10px] font-mono font-bold px-0.5 rounded bg-slate-950/95 leading-tight text-center max-w-full';
+
             return (
               <button
                 key={key}
                 type="button"
                 onClick={() => handleCellClick(r, c)}
-                title={merged.label || merged.type}
-                aria-label={(merged.label||merged.type)+' · '+(r+1)+','+(c+1)+' · '+(merged.type==='switch'?(switchOn?'ON':'OFF'):merged.rotation+'°')+(merged.locked?' · fisso':'')}
+                title={cellTitle}
+                aria-label={cellTitle}
                 disabled={disabled||(!onSelectCell&&(!!merged.locked||(!machineMode&&['empty','damaged','source','destination'].includes(merged.type))))}
                 className={`aspect-square min-h-[46px] rounded border relative flex items-center justify-center transition-colors ${
                   selectedCellKey === key ? 'border-cyan-400 bg-cyan-950/60 ring-1 ring-cyan-400' : merged.type === 'empty'
@@ -243,10 +321,22 @@ export const RotatingCircuitsGame: React.FC<Props> = ({
 
                 {/* Center Icons / Labels */}
                 <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none p-1">
-                  {merged.type === 'source' && <Zap className="w-4 h-4 text-slate-950" />}
+                  {merged.type === 'source' && (
+                    <>
+                      <Zap className="w-4 h-4 text-cyan-300 bg-slate-950/90 rounded" />
+                      <span className={`${valueClass} text-cyan-200`}>{sourceAmount} kW</span>
+                    </>
+                  )}
                   {merged.type === 'destination' && (
-                    <span className="text-[9px] font-mono font-bold px-1 rounded bg-slate-950/85 text-slate-100 leading-tight text-center">
-                      {state?.satisfied ? 'OK' : `${merged.requiredAmount || 40}kW`}
+                    <span className={`${valueClass} ${state?.satisfied ? 'text-emerald-300' : 'text-amber-300'}`}>
+                      <span className="block">{received}/{targetAmount}</span>
+                      <span className="block text-[9px]">kW{state?.satisfied ? ' ✓' : ''}</span>
+                    </span>
+                  )}
+                  {(merged.type === 'conductor' || merged.type === 'diverter') && (
+                    <span className={`${valueClass} ${state?.energized ? 'text-slate-100' : 'text-slate-500'}`}>
+                      {merged.type === 'diverter' && <span className="block text-[9px]">DEV</span>}
+                      {received} kW
                     </span>
                   )}
                   {merged.type === 'switch' && (
@@ -259,29 +349,30 @@ export const RotatingCircuitsGame: React.FC<Props> = ({
                     </span>
                   )}
                   {merged.type === 'accumulator' && (
-                    <span className="text-[9px] font-mono bg-slate-950/90 text-cyan-300 px-1 rounded">ACC</span>
+                    <span className={`${valueClass} text-emerald-300`}><span className="block text-[9px]">ACC</span>+{ACCUMULATOR_GAIN} kW</span>
                   )}
                   {merged.type === 'battery' && (
-                    <span className="text-[9px] font-mono bg-slate-950/90 text-emerald-300 px-1 rounded">+25</span>
+                    <span className={`${valueClass} text-emerald-300`}><span className="block text-[9px]">BAT</span>+{ACCUMULATOR_GAIN} kW</span>
                   )}
                   {merged.type === 'resistor' && (
-                    <span className="text-[9px] font-mono bg-slate-950/90 text-amber-300 px-1 rounded">-20</span>
+                    <span className={`${valueClass} text-amber-300`}><span className="block text-[9px]">RES</span>−{RESISTOR_LOSS} kW</span>
                   )}
                   {merged.type === 'converter' && (
                     <span className="text-[9px] font-mono bg-slate-950/90 text-purple-300 px-1 rounded">
-                      →{ENERGY_LABELS[merged.convertToType || 'standard'].slice(0, 3)}
+                      {merged.convertToType ? '→' + ENERGY_LABELS[merged.convertToType].slice(0, 3) : 'CONV'}
                     </span>
                   )}
                   {(merged.type === 'slot' || merged.type === 'elemental_cell') && (
                     <span className="text-[9px] font-mono bg-slate-950/90 text-slate-200 px-1 rounded truncate max-w-full">
-                      {insertedItem ? insertedItem.name.replace('Cella Elementale ', '') : 'SLOT'}
+                      <span className="block truncate">{insertedItem ? ENERGY_LABELS[insertedItem.energyType || merged.energyType || 'standard'] : 'SLOT'}</span>
+                      {insertedItem && <span className="block text-cyan-200">{slotOutput} kW</span>}
                     </span>
                   )}
                   {merged.type === 'damaged' && <AlertTriangle className="w-4 h-4 text-rose-400" />}
                   {merged.locked && merged.type !== 'damaged' && (
                     <Lock className="w-2.5 h-2.5 text-slate-400 absolute top-1 right-1" />
                   )}
-                  {!merged.locked && merged.type === 'conductor' && (
+                  {!merged.locked && ['conductor', 'diverter', 'resistor', 'battery', 'accumulator', 'converter'].includes(merged.type) && (
                     <RotateCw className="w-2.5 h-2.5 text-slate-500 absolute bottom-1 right-1" />
                   )}
                 </div>
