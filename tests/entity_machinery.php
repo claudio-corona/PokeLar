@@ -10,4 +10,20 @@ check_machine(pokelar_machine_evaluate($c,array_replace($v,['knob'=>10]),$o,42,1
 check_machine(pokelar_machine_evaluate($c,array_replace($v,['lever'=>false]),$o,42,1)['outcome']==='failure','required lever');
 try{pokelar_machine_evaluate($c,$v,$o,43,1);throw new RuntimeException('Wrong item accepted');}catch(DomainException){}
 try{pokelar_machine_evaluate($c,$v,['0,1'=>['rotation'=>45]],42,1);throw new RuntimeException('Invalid rotation accepted');}catch(DomainException){}
+// A dead-end accumulator can feed the junction once, not amplify indefinitely.
+$boostGrid=['rows'=>2,'cols'=>3,'cells'=>[
+    ['row'=>0,'col'=>0,'type'=>'source','rotation'=>0,'energyAmount'=>20],
+    ['row'=>0,'col'=>1,'type'=>'conductor','shape'=>'tee','rotation'=>90],
+    ['row'=>0,'col'=>2,'type'=>'destination','rotation'=>0,'requiredAmount'=>45],
+    ['row'=>1,'col'=>1,'type'=>'accumulator','shape'=>'corner','rotation'=>0],
+]];
+check_machine(pokelar_machine_circuit($boostGrid,[])['success'],'20 + 25 reaches 45');
+$boostGrid['cells'][2]['requiredAmount']=46;
+check_machine(!pokelar_machine_circuit($boostGrid,[])['success'],'same accumulator cannot reach 46');
+$boostGrid['cells'][2]['requiredAmount']=40;
+check_machine(!pokelar_machine_circuit($boostGrid,['1,1'=>['rotation'=>90]])['success'],'disconnected accumulator leaves 20');
+$boostGrid['cells'][2]['requiredAmount']=20;
+check_machine(pokelar_machine_circuit($boostGrid,['1,1'=>['rotation'=>90]])['success'],'unboosted 20 reaches 20');
+$boostGrid['cells'][3]['type']='battery';$boostGrid['cells'][2]['requiredAmount']=46;
+check_machine(!pokelar_machine_circuit($boostGrid,[])['success'],'battery cannot amplify its own output');
 echo "PASS R04.4 machine control and circuit evaluator\n";

@@ -123,7 +123,17 @@ export function evaluateCircuitGrid(
   }
 
   const cellStates: Record<string, CellEnergyState> = {};
-  const queue: Array<{ row: number; col: number; energyType: EnergyType; power: number }> = [];
+  // A boost may feed back into a junction, but the same physical booster
+  // must never add power twice to that flow. Track its provenance.
+  type Flow = { row: number; col: number; energyType: EnergyType; power: number; usedBoosters: string[] };
+  const queue: Flow[] = [];
+  const bestFlows = new Map<string, number>();
+  const enqueue = (flow: Flow) => {
+    const key = `${flow.row},${flow.col}|${flow.energyType}|${flow.usedBoosters.join(';')}`;
+    if ((bestFlows.get(key) ?? -1) >= flow.power) return;
+    bestFlows.set(key, flow.power);
+    queue.push(flow);
+  };
 
   for (const [key, cell] of cellMap.entries()) {
     const ports = getCellPorts(cell);
@@ -140,7 +150,7 @@ export function evaluateCircuitGrid(
       cellStates[key].energized = true;
       cellStates[key].energyType = eType;
       cellStates[key].power = power;
-      queue.push({ row: cell.row, col: cell.col, energyType: eType, power });
+      enqueue({ row: cell.row, col: cell.col, energyType: eType, power, usedBoosters: [] });
     } else if ((cell.type === 'elemental_cell' || cell.type === 'slot') && cell.insertedItemId) {
       const item = itemsCatalog.find((it) => it.id === cell.insertedItemId);
       if (item && item.energyOutput && item.energyOutput > 0) {
@@ -149,7 +159,7 @@ export function evaluateCircuitGrid(
         cellStates[key].energized = true;
         cellStates[key].energyType = eType;
         cellStates[key].power = power;
-        queue.push({ row: cell.row, col: cell.col, energyType: eType, power });
+        enqueue({ row: cell.row, col: cell.col, energyType: eType, power, usedBoosters: [] });
       }
     }
   }
@@ -168,13 +178,17 @@ export function evaluateCircuitGrid(
 
     let outgoingType = current.energyType;
     let outgoingPower = current.power;
+    let usedBoosters = current.usedBoosters;
 
     if (curCell.type === 'converter' && curCell.convertToType) {
       outgoingType = curCell.convertToType;
     } else if (curCell.type === 'resistor') {
       outgoingPower = Math.max(10, outgoingPower - 20);
     } else if (curCell.type === 'battery' || curCell.type === 'accumulator') {
-      outgoingPower = Math.min(200, outgoingPower + 25);
+      if (!usedBoosters.includes(curKey)) {
+        outgoingPower = Math.min(200, outgoingPower + 25);
+        usedBoosters = [...usedBoosters, curKey].sort();
+      }
     }
 
     for (const dir of curState.ports) {
@@ -192,20 +206,20 @@ export function evaluateCircuitGrid(
 
       if (!neighborState.ports.includes(OPPOSITE[dir])) continue;
 
-      // If neighbor is an elemental_cell slot with an inserted item that is not a source, it acts as a conductor or boosts
-      const shouldUpdate =
-        !neighborState.energized ||
-        neighborState.power < outgoingPower ||
-        (neighbor.type === 'destination' &&
-          neighbor.requiredType &&
-          neighborState.energyType !== neighbor.requiredType &&
-          outgoingType === neighbor.requiredType);
-
-      if (shouldUpdate) {
+      const requiredType = neighbor.type === 'destination' ? neighbor.requiredType : undefined;
+      const specificType = requiredType && requiredType !== 'standard';
+      const incomingMatches = !specificType || outgoingType === requiredType;
+      const storedMatches = !specificType || neighborState.energyType === requiredType;
+      if (!neighborState.energized ||
+          (incomingMatches && !storedMatches) ||
+          (incomingMatches === storedMatches && neighborState.power < outgoingPower)) {
         neighborState.energized = true;
         neighborState.energyType = outgoingType;
         neighborState.power = outgoingPower;
-        queue.push({ row: nr, col: nc, energyType: outgoingType, power: outgoingPower });
+      }
+      // A weaker flow with unused boosters may still become stronger later.
+      if (neighbor.type !== 'destination') {
+        enqueue({ row: nr, col: nc, energyType: outgoingType, power: outgoingPower, usedBoosters });
       }
     }
   }
@@ -256,7 +270,7 @@ export function evaluateCircuitGrid(
     cellStates,
     destinationsTotal,
     destinationsSatisfied,
-    allSatisfied: destinationsTotal > 0 && destinationsSatisfied === destinationsTotal,
+    allSatisfied: queue.length === 0 && destinationsTotal > 0 && destinationsSatisfied === destinationsTotal,
     edges,
   };
 }

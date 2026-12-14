@@ -58,6 +58,7 @@ export const RotatingCircuitsGame: React.FC<Props> = ({
   const [selectedSlotKey, setSelectedSlotKey] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [summaryOpen, setSummaryOpen] = useState(false);
 
   const evalResult = useMemo(() => {
     if (!grid) return null;
@@ -136,17 +137,15 @@ export const RotatingCircuitsGame: React.FC<Props> = ({
               {evalResult.destinationsSatisfied}/{evalResult.destinationsTotal}
             </strong>{machineMode&&<span className="text-slate-400"> · anteprima locale</span>}
           </span>
-          <span className="text-slate-600">·</span>
-          {(['standard', 'psico', 'fuoco', 'elettro'] as EnergyType[]).map((et) => (
-            <span key={et} className="inline-flex items-center gap-1 text-slate-400">
-              <span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: ENERGY_COLORS[et] }} />
-              {ENERGY_LABELS[et]}
-            </span>
-          ))}
+
         </div>
+        <button type="button" aria-expanded={summaryOpen} onClick={() => setSummaryOpen(open => !open)}
+          className="shrink-0 rounded border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] text-slate-200 hover:bg-slate-700">
+          {summaryOpen ? '▴ Chiudi riepilogo' : '▾ Riepilogo'}
+        </button>
       </div>
 
-      <section aria-label="Riepilogo potenza circuitale" className="space-y-2 font-mono text-xs">
+      {summaryOpen && <section aria-label="Riepilogo potenza circuitale" className="space-y-2 font-mono text-xs">
         <div className="grid grid-cols-2 gap-1.5">
           {[
             { label: 'Potenza generata', value: `${generated} kW`, color: 'text-cyan-300' },
@@ -161,7 +160,7 @@ export const RotatingCircuitsGame: React.FC<Props> = ({
           ))}
         </div>
         <p className="text-[10px] leading-tight text-slate-400">
-          Effetti nominali dei nodi alimentati, non bilancio netto dei rami. RES: min 10 kW; ACC/BAT: max 200 kW.
+          Valori nominali dei nodi attivi · RES min 10 · ACC/BAT max 200 kW.
         </p>
         {destinations.map((cell, index) => {
           const state = getState(cell);
@@ -187,7 +186,7 @@ export const RotatingCircuitsGame: React.FC<Props> = ({
             </div>
           );
         })}
-      </section>
+      </section>}
 
       <div className="max-w-full overflow-x-auto"><div
         className="grid gap-1.5 p-2.5 bg-slate-950/95 border border-slate-800 rounded-lg mx-auto"
@@ -381,6 +380,14 @@ export const RotatingCircuitsGame: React.FC<Props> = ({
           })
         )}
       </div></div>
+      <div aria-label="Legenda tipi di energia" className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-mono">
+          {(['standard', 'psico', 'fuoco', 'elettro'] as EnergyType[]).map((et) => (
+            <span key={et} className="inline-flex items-center gap-1 text-slate-400">
+              <span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: ENERGY_COLORS[et] }} />
+              {ENERGY_LABELS[et]}
+            </span>
+          ))}
+      </div>
 
       {/* Item selector when clicking an empty/occupied circuit slot */}
       {selectedSlotKey && !machineMode && !disabled && (

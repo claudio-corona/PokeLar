@@ -66,32 +66,43 @@ function pokelar_machine_ports(array $c):array{
     return array_map(fn($p)=>($p+intdiv($c['rotation'],90))%4,$ports);
 }
 function pokelar_machine_circuit(array $grid,array $overrides):array{
-    $cells=[];$states=[];$queue=[];$delta=[[-1,0],[0,1],[1,0],[0,-1]];
+    $cells=[];$states=[];$queue=[];$bestFlows=[];$delta=[[-1,0],[0,1],[1,0],[0,-1]];
+    // Same flow provenance as the client: each physical booster adds power once.
+    $enqueue=function(string $key,int $power,string $type,array $used)use(&$queue,&$bestFlows):void{
+        $flowKey=$key.'|'.$type.'|'.implode(';',$used);
+        if(($bestFlows[$flowKey]??-1)>=$power)return;
+        $bestFlows[$flowKey]=$power;$queue[]=[$key,$power,$type,$used];
+    };
     foreach($grid['cells'] as $c){$key=$c['row'].','.$c['col'];$ov=$overrides[$key]??[];
         if(!is_array($ov)||array_diff(array_keys($ov),['rotation','switchClosed'])||(!empty($c['locked'])&&$ov)||
             (isset($ov['rotation'])&&!in_array($ov['rotation'],[0,90,180,270],true))||
             (isset($ov['switchClosed'])&&($c['type']!=='switch'||!is_bool($ov['switchClosed']))))throw new DomainException('Controllo circuito non valido.',400);
         $c=array_replace($c,$ov);$cells[$key]=$c;$source=$c['type']==='source';$power=$source?($c['energyAmount']??100):0;$type=$c['energyType']??'standard';
-        $states[$key]=['power'=>$power,'type'=>$type,'ports'=>pokelar_machine_ports($c)];
-        if($source)$queue[]=[$key,$power,$type];
+        $states[$key]=['power'=>$power,'type'=>$type,'ports'=>pokelar_machine_ports($c),'energized'=>$source];
+        if($source)$enqueue($key,$power,$type,[]);
     }
     if(array_diff(array_keys($overrides),array_keys($cells)))throw new DomainException('Cella non disponibile.',400);
     for($i=0;$i<count($queue)&&$i<2000;$i++){
-        [$key,$power,$type]=$queue[$i];$c=$cells[$key];if($c['type']==='destination')continue;
+        [$key,$power,$type,$used]=$queue[$i];$c=$cells[$key];if($c['type']==='destination')continue;
         if($c['type']==='converter')$type=$c['convertToType']??$type;
         elseif($c['type']==='resistor')$power=max(10,$power-20);
-        elseif(in_array($c['type'],['battery','accumulator'],true))$power=min(200,$power+25);
+        elseif(in_array($c['type'],['battery','accumulator'],true)&&!in_array($key,$used,true)){
+            $power=min(200,$power+25);$used[]=$key;sort($used,SORT_STRING);
+        }
         foreach($states[$key]['ports'] as $port){
             [$dr,$dc]=$delta[$port];$n=($c['row']+$dr).','.($c['col']+$dc);
             if(!isset($cells[$n])||in_array($cells[$n]['type'],['source','slot','elemental_cell'],true)||!in_array(($port+2)%4,$states[$n]['ports'],true))continue;
-            $req=$cells[$n]['requiredType']??null;
-            if($states[$n]['power']<$power||($cells[$n]['type']==='destination'&&$req&&$states[$n]['type']!==$req&&$type===$req)){
-                $states[$n]['power']=$power;$states[$n]['type']=$type;$queue[]=[$n,$power,$type];
+            $req=$cells[$n]['type']==='destination'?($cells[$n]['requiredType']??null):null;
+            $specific=$req!==null&&$req!=='standard';
+            $incomingMatches=!$specific||$type===$req;$storedMatches=!$specific||$states[$n]['type']===$req;
+            if(!$states[$n]['energized']||($incomingMatches&&!$storedMatches)||($incomingMatches===$storedMatches&&$states[$n]['power']<$power)){
+                $states[$n]['power']=$power;$states[$n]['type']=$type;$states[$n]['energized']=true;
             }
+            if($cells[$n]['type']!=='destination')$enqueue($n,$power,$type,$used);
         }
     }
     $total=0;$satisfied=0;foreach($cells as $key=>$c)if($c['type']==='destination'){
-        $total++;$req=$c['requiredType']??'standard';if($states[$key]['power']>=($c['requiredAmount']??40)&&($req==='standard'||$states[$key]['type']===$req))$satisfied++;
+        $total++;$req=$c['requiredType']??'standard';if($states[$key]['energized']&&$states[$key]['power']>=($c['requiredAmount']??40)&&($req==='standard'||$states[$key]['type']===$req))$satisfied++;
     }
     return ['total'=>$total,'satisfied'=>$satisfied,'success'=>$i>=count($queue)&&$total>0&&$total===$satisfied];
 }
