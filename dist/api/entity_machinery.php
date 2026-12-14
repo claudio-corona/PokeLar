@@ -35,7 +35,7 @@ function pokelar_machine_config(mixed $raw):array{
         if(!is_string($v['displayText'])||mb_strlen($v['displayText'])>1000||!is_array($v['requiresElementIds'])||!array_is_list($v['requiresElementIds'])||
             array_filter($v['requiresElementIds'],fn($id)=>!is_string($id))||count(array_unique($v['requiresElementIds']))!==count($v['requiresElementIds'])||
             !is_bool($v['requiredForStart'])||($v['requiredForStart']&&$v['type']!=='lever')||
-            ($v['requiresElementIds']&&$v['type']!=='lever')||($v['linkedKnobId']!==null&&(!is_string($v['linkedKnobId'])||!in_array($v['type'],['gauge','stability_meter'],true)))||
+            ($v['requiresElementIds']&&!in_array($v['type'],['lever','button'],true))||($v['linkedKnobId']!==null&&(!is_string($v['linkedKnobId'])||!in_array($v['type'],['gauge','stability_meter'],true)))||
             ($v['type']==='item_slot'?(!is_int($v['itemId'])||$v['itemId']<1):$v['itemId']!==null))throw new DomainException('Collegamento controllo non valido.',400);
         $geometry=array_intersect_key($v,array_flip(['x','y','width','height']));
         if($geometry){
@@ -47,7 +47,8 @@ function pokelar_machine_config(mixed $raw):array{
     }
     foreach($elements as $v){
         if($v['linkedKnobId']!==null&&($known[$v['linkedKnobId']]??null)!=='knob')throw new DomainException('Manopola non disponibile.',400);
-        foreach($v['requiresElementIds'] as $id)if(!isset($known[$id])||$id===$v['id']||$known[$id]==='lever')throw new DomainException('Prerequisito non valido.',400);
+        foreach($v['requiresElementIds'] as $id)if(!isset($known[$id])||$id===$v['id']||
+            ($v['type']==='button'?!in_array($known[$id],['knob','gauge','stability_meter','circuit_grid','item_slot','lever'],true):$known[$id]==='lever'))throw new DomainException('Prerequisito non valido.',400);
     }
     $grid=pokelar_machine_grid($raw['circuitGrid']??null);
     if(in_array('circuit_grid',$known,true)&&$grid===null)throw new DomainException('Configura la griglia.',400);
@@ -129,6 +130,7 @@ function pokelar_machine_evaluate(array $c,array $values,array $overrides,?int $
     }
     if($used!==$quantity)throw new DomainException('Le unità innestate devono coincidere con la riserva reale.',409);
     foreach($els as $id=>$v)if($v['type']==='lever'&&$operational[$id])foreach($v['requiresElementIds'] as $req)if(!$operational[$req])$operational[$id]=false;
+    foreach($els as $id=>$v)if($v['type']==='button'&&$operational[$id])foreach($v['requiresElementIds'] as $req)if(!$operational[$req])$operational[$id]=false;
     $success=true;$start=false;foreach($els as $id=>$v){
         if($v['type']==='button'&&$operational[$id])$start=true;
         if(($v['requiredForStart']||in_array($v['type'],['knob','stability_meter','circuit_grid','item_slot'],true))&&!$operational[$id])$success=false;
