@@ -22,21 +22,34 @@ require_once __DIR__.'/campaign_master.php';
 function pokelar_cam_schema_guard(PDO $pdo,array $cfg):void{
     if(strlen($cfg['SESSION_SECRET']??'')<32)
         throw new RuntimeException('SESSION_SECRET must contain at least 32 characters');
-    foreach(['items','operation_logs','media_assets'] as $table){
-        if(pokelar_cam_schema_col($pdo,$table,'scope_kind')||pokelar_cam_schema_col($pdo,$table,'scope_namespace')
-            ||($table==='items'&&pokelar_cam_schema_col($pdo,$table,'campaign_id')))
-            throw new RuntimeException('Universal catalog schema required');
-    }
-    foreach(['app_users'=>['platform_role','auth_revision'],'campaign_config'=>['status','lifecycle_revision'],
+    $required=['app_users'=>['platform_role','auth_revision'],'campaign_config'=>['status','lifecycle_revision'],
         'campaign_memberships'=>['revision','campaign_id','user_id'],'trainers'=>['campaign_id'],
         'locations'=>['campaign_id'],'media_assets'=>['campaign_id'],'com_messages'=>['campaign_id'],
         'items'=>['id','is_custom'],'operation_logs'=>['campaign_id'],
         'trainer_pokemon'=>['campaign_id'],'battle_encounters'=>['campaign_id'],'campaign_item_effects'=>['campaign_id'],
         'item_use_receipts'=>['cam_actor_user_id'],'campaign_module_settings'=>['campaign_id','module_id'],
         'master_module_responses'=>['campaign_id'],'master_dex_target'=>['campaign_id'],'dex_scan_logs'=>['campaign_id'],
-        'dice_roll_logs'=>['campaign_id'],'synergy_settings'=>['campaign_id'],'synergy_responses'=>['campaign_id']] as $table=>$cols){
-        if(strtolower((string)pokelar_cam_schema_table($pdo,$table))!=='innodb')throw new RuntimeException('Pokelar 3.0 schema unavailable');
-        foreach($cols as $col)if(!pokelar_cam_schema_col($pdo,$table,$col))throw new RuntimeException('Pokelar 3.0 schema unavailable');
+        'dice_roll_logs'=>['campaign_id'],'synergy_settings'=>['campaign_id'],'synergy_responses'=>['campaign_id']];
+    // Check the same schema invariants on each request, in two bounded reads.
+    $names=array_keys($required);
+    $marks=implode(',',array_fill(0,count($names),'?'));
+    $tables=$pdo->prepare("SELECT TABLE_NAME, ENGINE FROM INFORMATION_SCHEMA.TABLES
+        WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE' AND TABLE_NAME IN ($marks)");
+    $tables->execute($names);
+    $engines=$tables->fetchAll(PDO::FETCH_KEY_PAIR);
+    $columns=$pdo->prepare("SELECT TABLE_NAME, COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+        WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ($marks)");
+    $columns->execute($names);
+    $found=[];
+    while($row=$columns->fetch(PDO::FETCH_NUM))$found[$row[0]][strtolower($row[1])]=true;
+    foreach(['items','operation_logs','media_assets'] as $table){
+        if(isset($found[$table]['scope_kind'])||isset($found[$table]['scope_namespace'])
+            ||($table==='items'&&isset($found[$table]['campaign_id'])))
+            throw new RuntimeException('Universal catalog schema required');
+    }
+    foreach($required as $table=>$cols){
+        if(strtolower((string)($engines[$table]??''))!=='innodb')throw new RuntimeException('Pokelar 3.0 schema unavailable');
+        foreach($cols as $col)if(!isset($found[$table][$col]))throw new RuntimeException('Pokelar 3.0 schema unavailable');
     }
 }
 function pokelar_cam_http_claims(array $cfg):array{
@@ -407,7 +420,20 @@ function pokelar_cam_dispatch(PDO $pdo,array $cfg,string $method,string $route):
     if($cap=pokelar_cam_battle_match($method,$route)){
         // Campaign context authenticates the current actor. Combat uses the
         // complete existing engine and universal catalog, shared across campaigns.
-        $ctx=pokelar_cam_http_read($pdo,$claims,$cap,fn($ctx)=>$ctx);
+        $withLive=$method==='GET' && $route==='/battle/me' && ($_GET['live']??'')==='1';
+        $ctx=pokelar_cam_http_read($pdo,$claims,$cap,function($ctx)use($pdo,$withLive){
+            if($withLive && $ctx['role']==='trainer'){
+                // Same authorization and read transaction as /locations/silph-live/status.
+                require_once __DIR__.'/locations_engine/broadcast_http.php';
+                try{$ctx['live']=pokelar_silph_live_status($pdo,$ctx['campaignId']);}
+                catch(PDOException $e){$ctx['live']=null;} // Let the browser retry LIVE independently.
+            }
+            return $ctx;
+        });
+        if($withLive && $ctx['role']==='trainer'){
+            $snapshot=pokelar_player_battle_snapshot($pdo,$ctx['campaignId'],(int)$ctx['trainerId']);
+            pokelar_json(200,$snapshot+['live'=>$ctx['live']]);
+        }
         $actor=['id'=>$ctx['userId'],'email'=>$claims['email'],'role'=>$ctx['role'],'trainer_id'=>$ctx['trainerId']];
         if(preg_match('~^/battle/([1-9][0-9]*)/dex$~D',$route,$match)){
             $body=pokelar_read_json_body();
