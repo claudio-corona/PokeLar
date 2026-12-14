@@ -464,6 +464,8 @@ export function MachineryView({config,disabled,components=[],inventoryId,onSelec
               style={style}
               onClick={() => void handleStartSequence(el.id)}
               disabled={disabled||sending||startLocked}
+              aria-label={el.label}
+              aria-description={startLocked?'Richiede: '+missingStart.map(e=>e.label).join(', '):sending?'Invio in corso':'Avvia e invia il controllo'}
               title={startLocked?'Richiede: '+missingStart.map(e=>e.label).join(', '):'Avvia e invia il controllo'}
               className={`${positioned?'absolute':'relative min-h-[8rem]'} p-2 rounded border-2 font-medium text-xs sm:text-sm flex items-center justify-center gap-2 transition-all active:scale-95 ${
                 startLocked||disabled
