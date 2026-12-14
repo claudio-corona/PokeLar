@@ -382,6 +382,10 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
     onSignIn={handleSignIn} onRecheckPending={() => handleSignIn()} onSignOut={handleSignOut}
   />;
 
+  const locationSwitch = membership?.role==='trainer'&&(silphLive.status?.ready||silphLive.following)&&<nav aria-label="Vista Luoghi" className="flex shrink-0 gap-1">
+                <button type="button" aria-pressed={!silphLive.following} className={'silph-tasto-menu '+(!silphLive.following?'silph-tasto-menu-attivo':'')} onClick={()=>silphLive.select(false)}>La mia posizione</button>
+                <button type="button" aria-pressed={silphLive.following} className={'silph-tasto-menu '+(silphLive.following?'silph-tasto-menu-attivo':'')} onClick={()=>silphLive.select(true)}>Segui sessione {silphLive.status?.active&&<span className="text-emerald-300">●</span>}</button>
+              </nav>;
   return (
     <AudioProvider client={campaignClient} key={[membership?.campaignId,membership?.role,membership?.trainerId].join(':')} readOnly={membership?.status==='archived'}>
     <div
@@ -422,7 +426,7 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
         className={
           tactical ? 'min-w-0 flex-1 w-full bg-slate-950 px-3 py-3 sm:px-5 pb-24 md:pb-5'
             : activeTab === 'locations'
-              ? `min-h-0 min-w-0 flex flex-1 flex-col w-full overflow-hidden overscroll-none px-3 py-3 sm:px-5 ${isFramelessMobile ? 'bg-slate-950' : 'bg-[#3a427d]'}`
+              ? 'min-h-0 min-w-0 flex flex-1 flex-col w-full overflow-hidden overscroll-none bg-slate-950'
               : isFramelessMobile
             ? activeTab === 'interface'
               ? 'flex-1 w-full flex flex-col bg-slate-950 pb-20'
@@ -564,11 +568,8 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
 
         {!tactical && activeTab === 'locations' && (
           campaignClient
-            ? <div className={isFramelessMobile ? 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden' : 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-cyan-400/40 bg-slate-950 p-3 sm:p-4 shadow-xl'}>{membership?.role==='trainer'&&(silphLive.status?.ready||silphLive.following)&&<nav aria-label="Vista Luoghi" className="mb-2 flex shrink-0 flex-wrap gap-1 px-2 pt-1">
-                <button type="button" aria-pressed={!silphLive.following} className={'silph-tasto-menu '+(!silphLive.following?'silph-tasto-menu-attivo':'')} onClick={()=>silphLive.select(false)}>La mia posizione</button>
-                <button type="button" aria-pressed={silphLive.following} className={'silph-tasto-menu '+(silphLive.following?'silph-tasto-menu-attivo':'')} onClick={()=>silphLive.select(true)}>Segui sessione {silphLive.status?.active&&<span className="text-emerald-300">●</span>}</button>
-              </nav>}
-              {membership?.role==='trainer'&&silphLive.following?<SilphLiveObserver client={campaignClient} active={!!silphLive.status?.active}/>:<Suspense fallback={<div role="status" className="p-3 text-cyan-300">Caricamento Luoghi…</div>}><PlayerLocationWorkspace fixedLayout client={campaignClient} onDexRecorded={refreshTrainer}/></Suspense>}</div>
+            ? <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-slate-950">
+              {membership?.role==='trainer'&&silphLive.following?<><div className="p-2">{locationSwitch}</div><SilphLiveObserver client={campaignClient} active={!!silphLive.status?.active}/></>:<Suspense fallback={<div role="status" className="p-3 text-cyan-300">Caricamento Luoghi…</div>}><PlayerLocationWorkspace viewSwitch={locationSwitch} fixedLayout client={campaignClient} onDexRecorded={refreshTrainer}/></Suspense>}</div>
             : <p className="text-sm text-slate-300">Accedi per aprire Luoghi.</p>
         )}
 

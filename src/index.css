@@ -105,3 +105,10 @@
     filter: drop-shadow(0 0 16px rgba(244, 63, 94, 0.5)) drop-shadow(0 0 24px rgba(59, 130, 246, 0.5));
   }
 }
+
+/* Keep the Explorer menus and body-level SILPH dialogs reachable in fullscreen. */
+html:fullscreen [data-explorer] {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+}

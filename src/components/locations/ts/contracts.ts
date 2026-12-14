@@ -31,7 +31,7 @@ export interface PublicMap { obscured?: boolean; id: Id; name: string; width: nu
 import type {MachineryConfig} from '../../entities/MachineryPanel';
 export interface EntityInteraction {type:string;label:string;mode:'simple'|'test'|'minigame';pool?:number;formula?:string;subject:'trainer'|'physical';quantity:number;components?:{id:number;name:string;free:number}[];machinery?:MachineryConfig}
 export interface PublicPoi { entity?:{id:Id;category:string;stateLabel:string;containerAccessible?:boolean;interactions?:EntityInteraction[];machineAvailability?:{panelReason?:string;repairReason?:string}}; id: Id; name: string; description?: string|null; stateLabel?: string|null; x: number | null; y: number | null; actions: ('examine'|'interact'|'use_module')[] }
-export interface PublicLink { id: Id; name: string; accessState: 'available'|'blocked'; minAccessLevel?:number; accessDenied?:boolean; x: number | null; y: number | null; destination?: PublicLocation }
+export interface PublicLink { doorPoiId?:Id; id: Id; name: string; accessState: 'available'|'blocked'; minAccessLevel?:number; accessDenied?:boolean; x: number | null; y: number | null; destination?: PublicLocation }
 export interface SquadPresence { pokemonId: Id; name?: string; species?:string; publicKey?:string|null; avatarUrl?:string|null; mode: PokemonMode | null; positionRevision: number | null }
 export interface PlayerScene {
   ok: true; version: string; current: Position | null; movementMode: MovementMode; dexLevel?: number; dexMed?: boolean;

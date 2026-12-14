@@ -29,8 +29,9 @@ function MarkerAvatar({marker,client,player=false,master=false}:{marker:MapMarke
  * No fog CSS; no secret original. Client never authorizes or optimistically moves. */
 export function LocationMapViewport({fill=false,player=false,compactMobile=false,masterControls=false,masterLabels='hover',focusTarget,client,mapKey,imageUrl,imageSize,markers,onPoint,center,overlay,polygons=[]}:Props){
   const frame=useRef<HTMLElement>(null);
+  const explorer=()=>compactMobile?frame.current?.closest<HTMLElement>('[data-explorer]'):null;
   const [fullscreen,setFullscreen]=useState(false),[names,setNames]=useState(false);
-  useEffect(()=>{const onChange=()=>setFullscreen(document.fullscreenElement===frame.current);document.addEventListener('fullscreenchange',onChange);return()=>document.removeEventListener('fullscreenchange',onChange);},[]);
+  useEffect(()=>{const onChange=()=>setFullscreen(document.fullscreenElement===(explorer()?document.documentElement:frame.current));document.addEventListener('fullscreenchange',onChange);return()=>document.removeEventListener('fullscreenchange',onChange);},[]);
   const host=useRef<HTMLDivElement>(null),viewRef=useRef<Viewport|null>(null),size=useRef<Size|null>(null);
   const [view,setView]=useState<Viewport|null>(null);
   const fingers=useRef(new Map<number,Point>()),gesture=useRef<Gesture|null>(null);
@@ -38,7 +39,12 @@ export function LocationMapViewport({fill=false,player=false,compactMobile=false
   useEffect(()=>{
     const el=host.current;if(!el)return;
     fingers.current.clear();gesture.current=null;viewRef.current=null;
-    const resize=()=>{const r=el.getBoundingClientRect();if(r.width>0&&r.height>0){const oldSize=size.current,oldView=viewRef.current;size.current={width:r.width,height:r.height};const anchor=oldView&&oldSize?unproject(oldView,{x:oldSize.width/2,y:oldSize.height/2}):null;apply(player&&oldView?centerOn(oldView,size.current,anchor??{x:.5,y:.5}):fit(imageSize,size.current));}};
+    const resize=()=>{const r=el.getBoundingClientRect();if(r.width>0&&r.height>0){const oldSize=size.current,oldView=viewRef.current;size.current={width:r.width,height:r.height};const anchor=oldView&&oldSize?unproject(oldView,{x:oldSize.width/2,y:oldSize.height/2}):null;const fitted=fit(imageSize,size.current);
+      if(player&&oldView)apply(centerOn(oldView,size.current,anchor??{x:.5,y:.5}));
+      else if(compactMobile&&center){
+        const scale=Math.min(fitted.scale*3,Math.max(fitted.scale*1.5,r.width/imageSize.width,r.height/imageSize.height));
+        apply(centerOn({...fitted,scale},size.current,center));
+      }else apply(fitted);}};
     resize();const observer=new ResizeObserver(resize);observer.observe(el);
     return()=>{observer.disconnect();fingers.current.clear();gesture.current=null;};
   },[mapKey,imageSize.width,imageSize.height]);
@@ -75,20 +81,20 @@ export function LocationMapViewport({fill=false,player=false,compactMobile=false
           const p=project(view,m.point);
           // Followers share their owner's exact coordinates. Offset only their
           // visual tokens (never their real position or movement target).
-          const group=markers.filter(other=>(masterControls?other.key!=='draft':(other.kind==='presence'||(other.kind==='self'&&other.key!=='draft')))&&other.point.x===m.point.x&&other.point.y===m.point.y);
+          const group=markers.filter(other=>((masterControls||compactMobile)?other.key!=='draft':(other.kind==='presence'||(other.kind==='self'&&other.key!=='draft')))&&other.point.x===m.point.x&&other.point.y===m.point.y);
           const index=group.findIndex(other=>other.key===m.key);
           const angle=group.length>1?2*Math.PI*index/group.length-Math.PI/2:0;
           const radius=index>=0&&group.length>1?Math.max(23,44/(2*Math.sin(Math.PI/group.length))):0;
           const x=p.x+Math.cos(angle)*radius,y=p.y+Math.sin(angle)*radius;
-          return <button key={m.key} type="button" title={masterControls?(masterLabels==='none'?undefined:m.detail??m.label):m.label} aria-label={m.detail??m.label} onPointerDown={e=>e.stopPropagation()} onPointerUp={e=>e.stopPropagation()} onContextMenu={m.onMenu?e=>{e.preventDefault();e.stopPropagation();m.onMenu!(e.clientX,e.clientY);}:undefined} onClick={e=>{m.onSelect?.();if(m.onMenu){const r=e.currentTarget.getBoundingClientRect();m.onMenu(r.right,r.bottom);}}} className={'group absolute rounded-full '+(m.selected?'z-20 ring-4 ring-cyan-300 ring-offset-2 ring-offset-slate-950 ':'')+'focus-visible:outline-2 focus-visible:outline-cyan-300 hover:z-10 '+(masterControls&&m.masterVisibility==='partial'?'ring-2 ring-amber-400 ':'')} style={{left:x,top:y,transform:'translate(-50%,-50%)'}}><span className={masterControls&&m.masterVisibility==='hidden'?'block opacity-45':'block'}><MarkerAvatar key={m.avatarUrl??'fallback'} marker={m} client={client} player={player} master={masterControls}/></span>{masterControls&&m.masterVisibility&&m.masterVisibility!=='visible'&&<span className={'absolute -right-1 -bottom-1 rounded-full bg-slate-950 p-1 '+(m.masterVisibility==='hidden'?'text-slate-300':'text-amber-300')}>{m.masterVisibility==='hidden'?<EyeOff className="size-3"/>:<Eye className="size-3"/>}</span>}{(player&&names||masterControls&&masterLabels!=='none')&&<span className={'pointer-events-none absolute left-1/2 top-full mt-1 max-w-40 -translate-x-1/2 truncate rounded bg-slate-950/95 px-1 text-[10px] text-slate-100 '+(masterControls&&masterLabels==='hover'?'hidden group-hover:block group-focus-visible:block':'')}>{m.label}</span>}</button>;
+          return <button key={m.key} type="button" title={masterControls?(masterLabels==='none'?undefined:m.detail??m.label):m.label} aria-label={m.detail??m.label} onPointerDown={e=>e.stopPropagation()} onPointerUp={e=>e.stopPropagation()} onContextMenu={m.onMenu?e=>{e.preventDefault();e.stopPropagation();m.onMenu!(e.clientX,e.clientY);}:undefined} onClick={e=>{m.onSelect?.();if(m.onMenu){const r=e.currentTarget.getBoundingClientRect();m.onMenu(r.right,r.bottom);}}} className={'group absolute rounded-full '+(compactMobile&&m.kind!=='self'?'[&>span:first-child>span]:size-8 md:[&>span:first-child>span]:size-7 ':'')+(m.selected?'z-20 ring-4 ring-cyan-300 ring-offset-2 ring-offset-slate-950 ':'')+'focus-visible:outline-2 focus-visible:outline-cyan-300 hover:z-10 '+(masterControls&&m.masterVisibility==='partial'?'ring-2 ring-amber-400 ':'')} style={{left:x,top:y,transform:'translate(-50%,-50%)'}}><span className={masterControls&&m.masterVisibility==='hidden'?'block opacity-45':'block'}><MarkerAvatar key={m.avatarUrl??'fallback'} marker={m} client={client} player={player} master={masterControls}/></span>{masterControls&&m.masterVisibility&&m.masterVisibility!=='visible'&&<span className={'absolute -right-1 -bottom-1 rounded-full bg-slate-950 p-1 '+(m.masterVisibility==='hidden'?'text-slate-300':'text-amber-300')}>{m.masterVisibility==='hidden'?<EyeOff className="size-3"/>:<Eye className="size-3"/>}</span>}{(player&&names||masterControls&&masterLabels!=='none')&&<span className={'pointer-events-none absolute left-1/2 top-full mt-1 max-w-40 -translate-x-1/2 truncate rounded bg-slate-950/95 px-1 text-[10px] text-slate-100 '+(masterControls&&masterLabels==='hover'?'hidden group-hover:block group-focus-visible:block':'')}>{m.label}</span>}</button>;
         })}
       </>}
     </div>
-    {player||masterControls?<div className={"absolute right-2 top-2 left-2 flex flex-wrap justify-end gap-1 pointer-events-none "+(compactMobile?"max-md:right-1 max-md:top-1 max-md:left-1 max-md:gap-0.5":"")}>
+    {player||masterControls?<div className={"absolute right-2 top-2 flex flex-wrap gap-1 pointer-events-none "+(compactMobile?"z-20 max-h-[92%] flex-col content-end max-md:gap-0.5":"left-2 justify-end")}>
       {([{label:'Ingrandisci',Icon:ZoomIn,run:()=>adjust(1.25)},{label:'Riduci',Icon:ZoomOut,run:()=>adjust(.8)},
       {label:'Adatta alla finestra',Icon:Scan,run:()=>{if(size.current)apply(fit(imageSize,size.current));}},
       {label:masterControls?'Centra selezione':'Centra sul personaggio',Icon:LocateFixed,run:()=>{if(center&&viewRef.current&&size.current)apply(centerOn(viewRef.current,size.current,center));}},
-      {label:fullscreen?'Esci da schermo intero':'Espandi a schermo intero',Icon:fullscreen?Minimize:Maximize,run:()=>{void (fullscreen?document.exitFullscreen():frame.current?.requestFullscreen())?.catch(()=>{});}},
+      {label:fullscreen?'Esci da schermo intero':'Espandi a schermo intero',Icon:fullscreen?Minimize:Maximize,run:()=>{void (fullscreen?document.exitFullscreen():(explorer()?document.documentElement:frame.current)?.requestFullscreen?.())?.catch(()=>{});}},
       ...(masterControls?[]:[{label:names?'Nascondi nomi':'Mostra nomi',Icon:Tags,run:()=>setNames(v=>!v)}])]).map(({label,Icon,run})=><button key={label} type="button" title={label} aria-label={label} className={"silph-tasto-menu pointer-events-auto min-h-9 min-w-9 flex items-center justify-center bg-slate-950/90 "+(compactMobile?"max-md:min-h-8 max-md:min-w-8":"")} onClick={run}><Icon className="size-4"/></button>)}
     </div>:<>    <div className="absolute right-2 top-2 flex gap-2 rounded bg-slate-900 p-2"><button type="button" className={silphMasterAction} onClick={()=>adjust(1.25)} aria-label="Ingrandisci">+</button><button type="button" className={silphMasterAction} onClick={()=>adjust(0.8)} aria-label="Riduci">−</button><button type="button" className={silphMasterAction} onClick={()=>{if(viewRef.current&&size.current)apply(center?centerOn(viewRef.current,size.current,center):fit(imageSize,size.current));}}>Centra</button></div>
 </>}
