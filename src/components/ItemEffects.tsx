@@ -119,7 +119,7 @@ export function ItemEffectEditor({ value, change }: { value?: ItemProfile | null
 }
 
 export function UseInventoryItem({ item, pokemon, saved, beforeUse, campaignClient }: { item: BorsaItem; pokemon: { dbId?:number; name:string }[];
-  saved: (items:BorsaItem[], changes:string[]) => Promise<void>; beforeUse: () => Promise<void>; campaignClient?: BoundCampaignClient }) {
+  saved: (items:BorsaItem[], changes:string[]) => Promise<void>; beforeUse?: () => Promise<void>; campaignClient?: BoundCampaignClient }) {
   const [rareStat,setRareStat] = useState('');
   const [open,setOpen] = useState(false);
   const [manualWounds,setManualWounds] = useState(false);
@@ -147,7 +147,7 @@ export function UseInventoryItem({ item, pokemon, saved, beforeUse, campaignClie
     const intent = JSON.stringify([item.dbId,item.useRevision,choice,units,manualWounds,rareStat]);
     if (intent !== attempt.current.intent) attempt.current = {intent,key:crypto.randomUUID()};
     try {
-      await beforeUse();
+      await beforeUse?.();
       const body={units,manualWounds,rareStat:rare ? rareStat : undefined,inventoryId:item.dbId,
         pokemonId:choice === 'trainer' ? null : Number(choice),revision:item.useRevision,requestId:attempt.current.key};
       type UseResult={changes:string[];items:BorsaItem[]};

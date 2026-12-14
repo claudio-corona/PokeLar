@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import type {BoundCampaignClient,Membership} from '../services/campaignSession';
-import type {AdminTrainerListRow,ArchiveDocumentEntry,BorsaItem,CloudTrainerBundle,ComMessageEntry} from '../types/pokelar';
+import type {AdminTrainerListRow,ArchiveDocumentEntry,CloudTrainerBundle,ComMessageEntry} from '../types/pokelar';
 import type {CloudMasterBootstrap} from '../services/cloudDbClient';
 import {MasterComEditor} from './MasterComEditor';
 import {ComMessageList} from './ComMessageList';
@@ -173,18 +173,9 @@ function CampaignBorsa({client,trainerId,onBack}:{client:BoundCampaignClient;tra
   },[refresh]);
   if(error)return <p role="alert">{error}</p>;
   if(!bundle)return <p role="status">Caricamento Borsa…</p>;
-  const adjust=async(change:Record<string,unknown>)=>{
-    if(!bundle.inventorySnapshotToken)throw new Error('Aggiorna la Borsa prima di modificarla.');
-    await client.scoped('/api/trainers/me/inventory/adjust','POST',{
-      ...change,expectedTrainerId:bundle.trainerId,expectedInventoryToken:bundle.inventorySnapshotToken,
-    });
-    await refresh();
-  };
   return <BorsaTouchScreen campaignClient={client} onBack={onBack} trainerStatus={bundle.trainerStatus}
     items={bundle.borsaItems} pokemon={bundle.members} masterEncyclopediaItems={catalog}
-    onRefreshBorsa={refresh} onRefreshMasterEncyclopedias={refreshCatalog}
-    onAdjustQuantity={(item,quantity)=>adjust({action:quantity?'upsert':'delete',dbId:item.dbId,quantity})}
-    onAddCatalogItem={(item,quantity,section:BorsaItem['section'])=>adjust({itemId:item.dbId,name:item.name,quantity,section})}/>;
+    onRefreshBorsa={refresh} onRefreshMasterEncyclopedias={refreshCatalog}/>;
 }
 function MasterCom({client,readOnly}:{client:BoundCampaignClient;readOnly:boolean}){
   const [trainers,setTrainers]=useState<AdminTrainerListRow[]|null>(null),[error,setError]=useState('');

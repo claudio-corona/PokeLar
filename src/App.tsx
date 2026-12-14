@@ -266,13 +266,6 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
     return save;
   };
 
-  const adjustCampaignBag = async (change:Record<string,unknown>)=>{
-    if(!campaignClient||!trainerStatus?.id||!inventorySnapshot.token)throw new Error('Aggiorna la Borsa prima di modificarla.');
-    await campaignClient.scoped('/api/trainers/me/inventory/adjust','POST',{...change,
-      expectedTrainerId:trainerStatus.id,expectedInventoryToken:inventorySnapshot.token});
-    await refreshTrainer();
-  };
-
   const handleLaunchTest = (moduleId: string) => {
     const ownsBlack = hasSecretBlackModule(pokelarConfig, borsaItems);
     if (moduleId === 'NERO') {
@@ -483,8 +476,6 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
             borsaItems={borsaItems}
             campaignClient={campaignClient}
             membership={membership??undefined}
-            onAdjustQuantity={(item,quantity)=>adjustCampaignBag({action:quantity?'upsert':'delete',dbId:item.dbId,quantity})}
-            onAddCatalogItem={(item,quantity,section)=>adjustCampaignBag({itemId:item.dbId,name:item.name,quantity,section})}
             itemCatalog={itemCatalog}
             masterEncyclopediaItems={masterEncyclopedias?.items}
             masterMoves={masterEncyclopedias?.moves}
@@ -577,6 +568,7 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
         {!tactical && activeTab === 'datasheet' && (
           <SilphDatasheetModal
             key="technical-datasheet"
+            canAddItems={membership?.role!=='trainer'}
             viewMode="datasheet"
             initialTab="hardware"
             onClose={() => setActiveTab(isFramelessMobile ? 'more' : 'interface')}

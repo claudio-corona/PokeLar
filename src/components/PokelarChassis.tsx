@@ -134,7 +134,6 @@ interface PokelarChassisProps {
   battle?: Battle;
   campaignClient?:BoundCampaignClient;
   membership?:Membership;
-  onAdjustQuantity?:(item:BorsaItem,quantity:number)=>Promise<void>;
   onAddCatalogItem?:(item:ItalianItemEntry,quantity:number,section:BorsaItem['section'])=>Promise<void>;
   activeSide?: 'front' | 'back';
   onSwitchSide?: (side: 'front' | 'back') => void;
@@ -177,7 +176,7 @@ interface PokelarChassisProps {
 
 export function PokelarChassis({
   battle,
-  campaignClient,membership,onAdjustQuantity,onAddCatalogItem,
+  campaignClient,membership,onAddCatalogItem,
   activeSide = 'front',
   onSwitchSide,
   slot1,
@@ -2481,19 +2480,13 @@ export function PokelarChassis({
                     {transferPkmn && <SilphTransferDialog icon={ArrowRightLeft} title="Trasferisci Pokémon a TRNR"
                       subtitle="Squadra Pokémon · MariaDB" confirmLabel="Conferma Trasferimento" busyLabel="Trasferimento…" busy={isTransferringPkmn}
                       canConfirm={Boolean(selectedPkmnTargetFolderId && selectedTargetSlotNum && !isLoadingTargetSlots && !isLoadingPkmnTargets)}
-                      onClose={() => setTransferPkmn(null)} onConfirm={handleConfirmTransferPokemon}
-                      summary={selectedTargetSlotNum ? <>
-                        <p>Confermando verranno aggiornate le squadre in MariaDB:</p>
-                        <p className="text-emerald-300">+ {transferPkmn.name} entra nella squadra di {pkmnTrnrTargets.find((trainer) => String(trainer.id) === selectedPkmnTargetFolderId)?.name} · Slot #{selectedTargetSlotNum}</p>
-                        <p className="text-amber-300">− Libera lo slot nella tua squadra</p>
-                      </> : undefined}>
+                      onClose={() => setTransferPkmn(null)} onConfirm={handleConfirmTransferPokemon}>
                       <div className={`${silphTransferSummary} flex items-center gap-3`}>
                         <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 p-1">
                           <img className="h-full w-full object-contain [image-rendering:pixelated]" src={getPokemonSpriteUrl(transferPkmn.dexNumber, transferPkmn.species, transferPkmn.spriteUrl)} alt="" />
-                          <PokeballIcon pokemon={transferPkmn} />
                         </div>
                         <div className="min-w-0">
-                          <strong className="text-xs text-slate-100">{transferPkmn.name}</strong>
+                          <strong className="flex items-center gap-1.5 text-xs text-slate-100"><span className="min-w-0 break-words">{transferPkmn.name}</span><PokeballIcon pokemon={transferPkmn} /></strong>
                           <p className="font-mono text-[10px] text-slate-400">{transferPkmn.species}{trainerStatus?.name && ` · Da: ${trainerStatus.name}`}</p>
                         </div>
                       </div>
@@ -2507,7 +2500,7 @@ export function PokelarChassis({
                             </button>
                           </span>
                         </legend>
-                        <div className="max-h-40 space-y-2 overflow-y-auto pr-1">
+                        <div className="max-h-[min(34dvh,15rem)] [scrollbar-color:#155e75_#020617] space-y-2 overflow-y-auto pr-1">
                           {(['PG','PNG'] as const).map((type) => {
                             const trainers = pkmnTrnrTargets.filter((trainer) => trainer.trainerType === type);
                             return <div key={type} role="group" aria-label={type} className="space-y-1.5">
@@ -2570,7 +2563,6 @@ export function PokelarChassis({
                 {visibleScreen === 'borsa' && (
                   <BorsaTouchScreen
                     campaignClient={membership?.role==='trainer'?campaignClient:undefined}
-                    onAdjustQuantity={onAdjustQuantity}
                     onAddCatalogItem={onAddCatalogItem}
                     pokemon={pokemonSquad ?? []}
                     onBack={() => setScreenApp('home')}

@@ -1,4 +1,4 @@
-import {itemThumbnail} from '../services/itemThumbnail';
+import {ItemSpriteIcon} from './ItemSpriteIcon';
 import { MoveLegend } from './MoveLegend';
 import { TypeEffectivenessChart } from './TypeEffectivenessChart';
 import { useState, useMemo } from 'react';
@@ -59,32 +59,11 @@ import { normalizeItemKey } from '../services/pokeApiItemService';
 import { AddToBagConfirmModal } from './AddToBagConfirmModal';
 import { AbilityDetails } from './AbilityDetails';
 
-function ItemSpriteIcon({ src, alt }: { src?: string; alt: string }) {
-  const [failed, setFailed] = useState(false);
-
-  if (!src || failed) {
-    return <Package className="w-5 h-5 text-slate-500" />;
-  }
-
-  const isArtwork = src.startsWith('/assets/aistudio/');
-
-  return (
-    <img
-      src={itemThumbnail(src)}
-      alt={alt}
-      referrerPolicy="no-referrer"
-      className="w-full h-full object-contain"
-      style={{ imageRendering: isArtwork ? 'auto' : 'pixelated' }}
-      loading="lazy"
-      onError={() => setFailed(true)}
-    />
-  );
-}
-
 export type DatasheetTab = 'hardware' | 'items' | 'warehouse' | 'mensa' | 'moves' | 'abilities' | 'weaknesses';
 export type DatasheetViewMode = 'datasheet' | 'items_catalog';
 
 interface SilphDatasheetModalProps {
+  canAddItems?: boolean;
   onClose?: () => void;
   onSelectPreset?: (presetIndex: number) => void;
   itemCatalog?: ItemCatalogEntry[];
@@ -100,6 +79,7 @@ interface SilphDatasheetModalProps {
 
 export function SilphDatasheetModal({ 
   onClose, 
+  canAddItems = true,
   itemCatalog = [], 
   initialTab,
   viewMode = 'datasheet',
@@ -404,7 +384,7 @@ export function SilphDatasheetModal({
   ];
 
   return (
-    <div className="max-w-6xl mx-auto bg-slate-900 border border-slate-700/80 rounded-2xl overflow-hidden shadow-2xl p-4 sm:p-7 space-y-6">
+    <div className="w-full min-w-0 max-w-6xl mx-auto bg-slate-900 border border-slate-700/80 rounded-2xl overflow-hidden shadow-2xl p-4 sm:p-7 space-y-6">
       {/* Top Banner with Silph Corporation Branding & Close Button */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-800 pb-5">
         <div className="flex items-center gap-4">
@@ -481,7 +461,7 @@ export function SilphDatasheetModal({
       </div>
 
       {/* Primary Sub-Navigation Bar */}
-      <div className="flex items-center gap-2 p-1.5 bg-slate-950 rounded-xl border border-slate-800 overflow-x-auto">
+      <div className="flex items-center gap-2 p-1.5 bg-slate-950 rounded-xl border border-slate-800 overflow-x-auto [scrollbar-color:#155e75_#020617]">
         {viewMode === 'datasheet' && (
           <button
             onClick={() => {
@@ -865,7 +845,7 @@ export function SilphDatasheetModal({
           )}
 
           {/* Categories Filter Bar + Magazzino Silph entry */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs font-mono">
+          <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-color:#155e75_#020617] pb-1 text-xs font-mono">
             {itemCategories.map((cat) => (
               <button
                 key={cat}
@@ -915,7 +895,7 @@ export function SilphDatasheetModal({
           )}
 
           {/* Items Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 max-h-[62vh] overflow-y-auto pr-1">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 max-h-[62vh] overflow-y-auto [scrollbar-color:#155e75_#020617] pr-1">
             {filteredItems.map((item) => {
               const ownedQty = bagQtyByKey.get(normalizeItemKey(item.name)) || 0;
               return (
@@ -937,7 +917,7 @@ export function SilphDatasheetModal({
                           <h4 className="text-xs font-bold text-slate-100 font-mono tracking-tight truncate" title={item.name}>
                             {item.name}
                           </h4>
-                          <button
+                          {canAddItems && <button
                             type="button"
                             onClick={() => {
                               pokelarAudio.playClick();
@@ -950,7 +930,7 @@ export function SilphDatasheetModal({
                           >
                             <Plus className="w-3.5 h-3.5" />
                             <span>Borsa</span>
-                          </button>
+                          </button>}
                         </div>
                         <div className="flex items-center gap-2 mt-1 flex-wrap">
                           <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-900 text-slate-400 border border-slate-800">
