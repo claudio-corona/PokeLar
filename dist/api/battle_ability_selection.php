@@ -64,19 +64,34 @@ function pokelar_battle_ability_selection_view(PDO $pdo,array $state,bool $maste
         $q->execute([$trainer,...($scope!==null?[$scope]:[])]);
         foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $id) $ids[(int)$id]=true;
     }
-    $q=$pdo->prepare("SELECT p.id,COALESCE(NULLIF(p.nickname,''),p.name) AS name,p.trainer_id,t.trainer_type FROM trainer_pokemon p LEFT JOIN trainers t ON t.id=p.trainer_id".
-        ($scope!==null?' AND t.campaign_id=p.campaign_id':'').' WHERE p.id=?'.
-        ($scope!==null?' AND p.campaign_id=? AND (p.trainer_id IS NULL OR t.id IS NOT NULL)':''));
-    $rows=[];
-    foreach (array_keys($ids) as $id) {
-        $q->execute([$id,...($scope!==null?[$scope]:[])]);$p=$q->fetch();if (!$p) continue;
+    if (!$ids) return [];
+    $marks=implode(',',array_fill(0,count($ids),'?'));
+    // Keep participant order and fetch only the two option fields exposed by this view.
+    $q=$pdo->prepare("SELECT p.id,COALESCE(NULLIF(p.nickname,''),p.name) AS name,p.trainer_id,t.trainer_type,
+        pa.id AS option_id,pa.ability_name
+        FROM trainer_pokemon p LEFT JOIN trainers t ON t.id=p.trainer_id".
+        ($scope!==null?' AND t.campaign_id=p.campaign_id':'').
+        " LEFT JOIN trainer_pokemon_abilities pa ON pa.trainer_pokemon_id=p.id WHERE p.id IN ($marks)".
+        ($scope!==null?' AND p.campaign_id=? AND (p.trainer_id IS NULL OR t.id IS NOT NULL)':'').' ORDER BY pa.id');
+    $q->execute([...array_keys($ids),...($scope!==null?[$scope]:[])]);
+    $pokemon=$options=$rows=[];
+    foreach($q as $entry){
+        $id=(int)$entry['id'];
+        $pokemon[$id]=$entry;
+        if($entry['option_id']!==null && trim((string)$entry['ability_name'])!==''){
+            $options[$id][]=['id'=>(int)$entry['option_id'],'name'=>(string)$entry['ability_name']];
+        }
+    }
+    foreach(array_keys($ids) as $id){
+        $p=$pokemon[$id]??null;
+        if(!$p)continue;
         $own=(int)($p['trainer_id'] ?? 0)===$trainer && $trainer>0;
         if (!$master && !$own) continue;
         $can=$p['trainer_type']==='PG' ? $own : $master;
         $selected=$state['abilitySelections'][$id]['ability'] ?? null;
         $rows[]=['pokemonId'=>$id,'name'=>$p['name'],'required'=>isset($required[$id]),'canSelect'=>$can,
             'locked'=>$status!=='draft' && $selected!==null,'selectedId'=>$selected['id'] ?? null,'selectedName'=>$selected['name'] ?? null,
-            'options'=>$can ? array_map(static fn($a)=>['id'=>$a['id'],'name'=>$a['name']],pokelar_battle_ability_options($pdo,$id)) : []];
+            'options'=>$can ? ($options[$id]??[]) : []];
     }
     return $rows;
 }

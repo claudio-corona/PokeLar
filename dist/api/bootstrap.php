@@ -77,7 +77,17 @@ function pokelar_json(int $status, array $payload): never
         header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
     }
     http_response_code($status);
-    echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $json=json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    // Compare only the final authorized response, never a global revision or raw DB state.
+    $known=$_SERVER['HTTP_X_POKELAR_SNAPSHOT']??null;
+    if ($known!==null && ($_SERVER['REQUEST_METHOD']??'')==='GET' && $status===200
+        && !empty($payload['ok']) && is_string($json) && strlen($json)>256) {
+        $hash=hash('sha256',$json);
+        $json=hash_equals($hash,$known)
+            ? json_encode(['ok'=>true,'snapshotMatch'=>$hash])
+            : '{"snapshotHash":"'.$hash.'",'.substr($json,1);
+    }
+    echo $json;
     exit;
 }
 
