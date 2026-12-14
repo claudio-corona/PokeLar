@@ -35,10 +35,12 @@ export function RepairWorkspace({client,membership,onChanged}:{client:BoundCampa
  const disabled=busy||!data?.writable||membership.status==='archived';
  const open=!disabled&&!!b?.available&&b.day!==null&&!!b.window&&!!b.budget;
  const can=!!(open&&machine&&action&&machine.costUT!==null&&machine.costUT<=(b?.budget?.remainingUT??0)&&(!action.quantity||action.components?.some(c=>String(c.id)===stock)));
- function prepare(extra:Record<string,unknown>={}){
-  if(!machine||!action||!b?.window||!b.budget)return;
+ async function prepare(extra:Record<string,unknown>={}){
+  if(!machine||!action||!b?.window||!b.budget)return false;
   const command={day:b.day,windowRevision:b.window.revision,budgetRevision:b.budget.revision,entityId:machine.id,entityRevision:machine.entityRevision,repairRevision:machine.revision,positionRevision:machine.positionRevision,...(action.quantity?{inventoryId:Number(stock)}:{}),...extra};
-  void run(async()=>{const p=await client.scoped<{costUT:number}>(prefix+'/preview','POST',{command});if(live.current)setPreview({command,costUT:p.costUT});});
+  let prepared=false;
+  await run(async()=>{const p=await client.scoped<{costUT:number}>(prefix+'/preview','POST',{command});if(live.current){setPreview({command,costUT:p.costUT});prepared=true;}});
+  return prepared;
  }
  async function start(){if(!preview)return;await client.scoped(prefix+'/start','POST',{requestKey:crypto.randomUUID(),command:preview.command});if(live.current){setPreview(null);onChanged();}}
  const save=(path:string,method:string,body:unknown)=>void run(async()=>{await client.scoped(prefix+'/'+path,method,body);if(live.current)onChanged();});

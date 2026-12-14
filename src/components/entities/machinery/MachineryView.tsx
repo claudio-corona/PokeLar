@@ -1,14 +1,13 @@
 // Player canvas recovered from Terminale-Silph 859f63e; provisional PokéLar adapter.
-import React,{useEffect,useMemo,useState} from 'react';
+import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {Power,Cpu,Gauge,Sliders,CheckCircle2,AlertTriangle,Package,Link2,Lock,Unlock} from 'lucide-react';
 import {evaluateCircuitGrid} from '../circuitEngine';
 import {RotatingCircuitsGame} from '../puzzles/RotatingCircuitsGame';
 import {soundEngine} from '../puzzles/sound';
 import {SilphDialog} from '../../SilphTransferDialog';
 import {ProtectedImage} from '../../ProtectedImage';
-import {silphCompactAction} from '../../silphTheme';
 import {normalizeMachine,type MachineryConfig,type MachineInput,type MachineComponent} from './types';
-interface Props {config:MachineryConfig;disabled:boolean;components?:MachineComponent[];inventoryId?:number|null;onSelectInventory?:(id:number)=>void;onSubmit:(v:MachineInput)=>void|Promise<void>;preview?:boolean;}
+interface Props {config:MachineryConfig;disabled:boolean;components?:MachineComponent[];inventoryId?:number|null;onSelectInventory?:(id:number)=>void;onSubmit:(v:MachineInput)=>boolean|void|Promise<boolean|void>;preview?:boolean;}
 export function MachineryView({config,disabled,components=[],inventoryId,onSelectInventory,onSubmit,preview=false}:Props){
  const mach=normalizeMachine(config);
  const device={name:'Macchinario',machinery:mach};
@@ -16,6 +15,8 @@ export function MachineryView({config,disabled,components=[],inventoryId,onSelec
  const [overrides,setOverrides]=useState<MachineInput['circuitOverrides']>({});
  const [slotAssignments,setAssignments]=useState<Record<string,string>>({});
  const [selectedItemId,setSelectedItemId]=useState<string|null>(null);
+ const [sending,setSending]=useState(false);
+ const sendingRef=useRef(false);
  const [feedback,setFeedback]=useState<{ok:boolean;text:string}|null>(null);
  const [circuitModalOpen,setCircuitModalOpen]=useState(false);
  const [listView,setListView]=useState(!config.elements.every(e=>e.x!==undefined&&e.y!==undefined&&e.width!==undefined&&e.height!==undefined));
@@ -77,14 +78,36 @@ export function MachineryView({config,disabled,components=[],inventoryId,onSelec
       return val >= mach.requiredStabilityMin && val <= mach.requiredStabilityMax;
     }
     if (target.type === 'lever') {
-      return Boolean(session.machineryControlValues[target.id]);
+      return Boolean(session.machineryControlValues[target.id]) &&
+        (target.requiresElementIds||[]).every(id=>isElementOperational(id));
     }
     return true;
   };
 
 
  const handleSlotDropOrClick=async(slotId:string)=>{const picked=selectedItemId??(inventoryId?String(inventoryId):null);const result=await onInsertItem(slotId,slotAssignments[slotId]?null:picked);setFeedback({ok:result.ok,text:result.ok?'Slot provvisorio aggiornato.':result.error??'Seleziona un componente dalla Borsa.'});setSelectedItemId(null);};
- const handleStartSequence=async(id:string)=>{if(disabled)return;await onMachineAction(id,true);setFeedback({ok:true,text:'Pulsante premuto nel tentativo. Invia il controllo al Master per confermare l’esito.'});};
+ // All controls already required by the server, plus Master-selected links.
+ const startRequirements=(id:string)=>mach.elements.filter(e=>e.id!==id&&(
+   ['knob','stability_meter','circuit_grid','item_slot'].includes(e.type)||
+   (e.type==='lever'&&e.requiredForStart)||
+   (mach.elements.find(b=>b.id===id)?.requiresElementIds||[]).includes(e.id)));
+ const missingStartRequirements=(id:string)=>startRequirements(id).filter(e=>!isElementOperational(e.id));
+ const handleStartSequence=async(id:string)=>{
+   if(disabled||sendingRef.current||missingStartRequirements(id).length)return;
+   const selected=Object.entries(values).filter(([key,v])=>v===true&&mach.elements.some(e=>e.id===key&&e.type==='item_slot')&&!installed[key]);
+   if(selected.length!==mach.elements.filter(e=>e.type==='item_slot'&&!installed[e.id]).length||
+     selected.some(([key])=>!components.some(c=>String(c.id)===slotAssignments[key]&&c.id===inventoryId&&c.free>=selected.length))){
+     setFeedback({ok:false,text:'Verifica la selezione dei componenti disponibili nella Borsa.'});return;
+   }
+   sendingRef.current=true;setSending(true);setFeedback(null);soundEngine.play('click');
+   try{
+     const nextValues={...values,[id]:true};
+     const accepted=await onSubmit({machineValues:nextValues,circuitOverrides:{...overrides}});
+     if(accepted===false)setFeedback({ok:false,text:'Invio non confermato. Verifica lo stato della richiesta.'});
+     else if(preview)setFeedback({ok:true,text:'Avvio provato in anteprima. Nessuna richiesta reale inviata.'});
+   }catch(e){setFeedback({ok:false,text:String(e)});}
+   finally{sendingRef.current=false;setSending(false);}
+ };
   return (
     <div className="space-y-4">
       <div className="p-3 bg-slate-900/90 border border-slate-800 rounded-lg flex flex-wrap items-center justify-between gap-3">
@@ -137,7 +160,7 @@ export function MachineryView({config,disabled,components=[],inventoryId,onSelec
               );
             }
 
-            if (el.type === 'lever' && el.requiresElementIds && el.requiresElementIds.length > 0) {
+            if ((el.type === 'lever'||el.type === 'button') && el.requiresElementIds && el.requiresElementIds.length > 0) {
               return el.requiresElementIds.map((reqId) => {
                 const reqEl = mach.elements.find((r) => r.id === reqId);
                 if (!reqEl) return null;
@@ -432,20 +455,29 @@ export function MachineryView({config,disabled,components=[],inventoryId,onSelec
           }
 
           // Button (Power / Ignition)
+          const missingStart=missingStartRequirements(el.id);
+          const startLocked=missingStart.length>0;
           return (
             <button
               key={el.id}
               type="button"
               style={style}
-              onClick={() => handleStartSequence(el.id)}
+              onClick={() => void handleStartSequence(el.id)}
+              disabled={disabled||sending||startLocked}
+              title={startLocked?'Richiede: '+missingStart.map(e=>e.label).join(', '):'Avvia e invia il controllo'}
               className={`${positioned?'absolute':'relative min-h-[8rem]'} p-2 rounded border-2 font-medium text-xs sm:text-sm flex items-center justify-center gap-2 transition-all active:scale-95 ${
-                session.machineryActivated
-                  ? 'border-emerald-400 bg-emerald-600 text-white shadow-[0_0_20px_rgba(16,185,129,0.5)]'
-                  : 'border-amber-400 bg-amber-600 hover:bg-amber-500 text-slate-950 font-semibold'
+                startLocked||disabled
+                  ? 'border-slate-600 bg-slate-900 text-slate-400 cursor-not-allowed'
+                  : sending
+                  ? 'border-cyan-500 bg-cyan-950 text-cyan-200 cursor-wait'
+                  : 'border-emerald-400 bg-emerald-700 hover:bg-emerald-600 text-white font-semibold'
               }`}
             >
-              <Power className="w-4 h-4 shrink-0" />
-              <span className="truncate">{session.machineryActivated ? 'Operativo' : el.label}</span>
+              {startLocked?<Lock className="w-4 h-4 shrink-0"/>:<Power className="w-4 h-4 shrink-0"/>}
+              <span className="min-w-0 flex flex-col text-center leading-tight">
+                <span className="truncate">{sending?'Invio…':el.label}</span>
+                {startLocked&&<span className="text-[9px] line-clamp-2">Richiede: {missingStart.map(e=>e.label).join(', ')}</span>}
+              </span>
             </button>
           );
         })}
@@ -514,7 +546,7 @@ export function MachineryView({config,disabled,components=[],inventoryId,onSelec
         </div>
       </div>
 
-      <button type="button" className={silphCompactAction} disabled={disabled} onClick={()=>{if(disabled)return;const selected=Object.entries(values).filter(([id,v])=>v===true&&mach.elements.some(e=>e.id===id&&e.type==='item_slot')&&!installed[id]);if(selected.length!==mach.elements.filter(e=>e.type==='item_slot'&&!installed[e.id]).length||selected.some(([id])=>!components.some(c=>String(c.id)===slotAssignments[id]&&c.id===inventoryId&&c.free>=selected.length))){setFeedback({ok:false,text:'Verifica la selezione dei componenti disponibili nella Borsa.'});return;}void onSubmit({machineValues:values,circuitOverrides:overrides});}}>{preview?'Prova invio locale':'Invia controllo al Master'}</button>
+      {!mach.elements.some(e=>e.type==='button')&&<p role="status" className="text-xs text-amber-300">Macchinario senza pulsante di avvio configurato.</p>}
       {preview&&<p className="text-xs text-amber-300">Anteprima isolata · nessuna risorsa, richiesta o entità viene modificata.</p>}
       {circuitModalOpen&&mach.circuitGrid&&<SilphDialog icon={Cpu} title="Circuiti energetici" wide onClose={()=>setCircuitModalOpen(false)}><RotatingCircuitsGame gridConfig={mach.circuitGrid} machineMode disabled={disabled} overrides={overrides} inventoryItems={[]} onCellUpdate={onCircuitUpdate} embedded/></SilphDialog>}
 

@@ -168,7 +168,7 @@ export function MachineryEditor({value,items,disabled,onChange,onUploadMedia,onO
                     );
                   }
 
-                  if (el.type === 'lever' && el.requiresElementIds && el.requiresElementIds.length > 0) {
+                  if ((el.type === 'lever'||el.type === 'button') && el.requiresElementIds && el.requiresElementIds.length > 0) {
                     return el.requiresElementIds.map((reqId) => {
                       const reqEl = mach.elements.find((r) => r.id === reqId);
                       if (!reqEl) return null;
@@ -211,15 +211,15 @@ export function MachineryEditor({value,items,disabled,onChange,onUploadMedia,onO
                       )
                     : [];
                 const leverReqCount =
-                  el.type === 'lever'
+                  (el.type === 'lever'||el.type === 'button')
                     ? (el.requiresElementIds || []).filter((id) => mach.elements.some((r) => r.id === id)).length
                     : 0;
                 const isRelatedToSelected =
                   selectedEl &&
                   ((selectedEl.type === 'stability_meter' && linkedMeters.some((m) => m.id === selectedEl.id)) ||
                     (selectedEl.type === 'knob' && linkedKnob?.id === selectedEl.id) ||
-                    (selectedEl.type === 'lever' && selectedEl.requiresElementIds?.includes(el.id)) ||
-                    (el.type === 'lever' && el.requiresElementIds?.includes(selectedEl.id)));
+                    ((selectedEl.type === 'lever'||selectedEl.type === 'button') && selectedEl.requiresElementIds?.includes(el.id)) ||
+                    ((el.type === 'lever'||el.type === 'button') && el.requiresElementIds?.includes(selectedEl.id)));
 
                 return (
                   <div
@@ -273,7 +273,7 @@ export function MachineryEditor({value,items,disabled,onChange,onUploadMedia,onO
                           </span>
                         </div>
                       )}
-                      {el.type === 'lever' && leverReqCount > 0 && (
+                      {(el.type === 'lever'||el.type === 'button') && leverReqCount > 0 && (
                         <div className="text-[9px] font-mono text-amber-300 flex items-center gap-1 truncate">
                           <Lock className="w-2.5 h-2.5 shrink-0" />
                           <span className="truncate">
@@ -416,14 +416,14 @@ export function MachineryEditor({value,items,disabled,onChange,onUploadMedia,onO
                     </div>
                   )}
 
-                  {selectedEl.type === 'lever' && (
+                  {(selectedEl.type === 'lever'||selectedEl.type === 'button') && (
                     <div className="p-2.5 bg-amber-950/25 border border-amber-800/60 rounded space-y-2.5">
                       <div className="flex items-center gap-1.5 text-amber-300 font-medium">
                         <Lock className="w-3.5 h-3.5" />
-                        Prerequisiti per inserire la leva
+                        {selectedEl.type==='button'?'Prerequisiti di avvio':'Prerequisiti per inserire la leva'}
                       </div>
                       <p className="text-[10px] text-slate-400 leading-snug">
-                        Seleziona i moduli che devono essere già operativi prima che il giocatore possa inserire questa leva.
+                        {selectedEl.type==='button'?'Seleziona i moduli da collegare ad Avvio. Il pulsante resta bloccato anche se mancano i controlli obbligatori del macchinario.':'Seleziona i moduli che devono essere già operativi prima che il giocatore possa inserire questa leva.'}
                       </p>
 
                       {(() => {
@@ -434,7 +434,8 @@ export function MachineryEditor({value,items,disabled,onChange,onUploadMedia,onO
                               c.type === 'item_slot' ||
                               c.type === 'stability_meter' ||
                               c.type === 'gauge' ||
-                              c.type === 'knob')
+                              c.type === 'knob' ||
+                              (selectedEl.type==='button'&&c.type==='lever'))
                         );
                         const activeReqs = selectedEl.requiresElementIds || [];
 
@@ -479,7 +480,7 @@ export function MachineryEditor({value,items,disabled,onChange,onUploadMedia,onO
                                 onClick={() => updateElement(selectedEl.id, { requiresElementIds: [] })}
                                 className="px-2 py-0.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded text-[10px] text-slate-400"
                               >
-                                Nessuno (libera)
+                                {selectedEl.type==='button'?'Nessun collegamento extra':'Nessuno (libera)'}
                               </button>
                             </div>
 
@@ -520,7 +521,7 @@ export function MachineryEditor({value,items,disabled,onChange,onUploadMedia,onO
                         );
                       })()}
 
-                      <label className="flex items-center gap-2 pt-1 border-t border-slate-800 text-[11px] text-slate-200 cursor-pointer">
+                      {selectedEl.type==='lever'&&<label className="flex items-center gap-2 pt-1 border-t border-slate-800 text-[11px] text-slate-200 cursor-pointer">
                         <input
                           type="checkbox"
                           checked={Boolean(selectedEl.requiredForStart)}
@@ -530,7 +531,7 @@ export function MachineryEditor({value,items,disabled,onChange,onUploadMedia,onO
                           className="accent-emerald-400"
                         />
                         Richiesta inserita per avviare il macchinario
-                      </label>
+                      </label>}
                     </div>
                   )}
 
