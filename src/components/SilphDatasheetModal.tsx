@@ -1,3 +1,4 @@
+import {itemThumbnail} from '../services/itemThumbnail';
 import { MoveLegend } from './MoveLegend';
 import { TypeEffectivenessChart } from './TypeEffectivenessChart';
 import { useState, useMemo } from 'react';
@@ -69,7 +70,7 @@ function ItemSpriteIcon({ src, alt }: { src?: string; alt: string }) {
 
   return (
     <img
-      src={src}
+      src={itemThumbnail(src)}
       alt={alt}
       referrerPolicy="no-referrer"
       className="w-full h-full object-contain"

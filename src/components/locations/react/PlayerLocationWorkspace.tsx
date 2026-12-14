@@ -1,3 +1,4 @@
+import {visiblePoll} from '../../../services/visiblePoll';
 import {SceneSync,sameScene} from '../../../services/sceneSync';
 import {DeviceHeaderButton} from '../../DeviceHeader';
 import {useEffect,useId,useMemo,useRef,useState} from 'react';
@@ -65,7 +66,7 @@ export function PlayerLocationWorkspace({client,module,fixedLayout=false,onDexRe
  const active=useRef(false),working=useRef(false),requestRef=useRef<LocationAction|null>(null);
  const load=(force=false)=>{if(force)sync.invalidate();return sync.read(()=>client.scoped<PlayerScene>('/api/locations/me'),next=>{if(active.current&&sync.isActive()){setScene(old=>sameScene(old,next));setStale(false);setError('');}},e=>{if(active.current&&sync.isActive()){setStale(true);setError(String(e));if(e instanceof CampaignSessionError&&[401,403,404,409].includes(e.status)){setScene(null);setGoto(null);setRetry(null);requestRef.current=null;}}});};
  const refresh=async(manual=false)=>{if(working.current)return;if(manual)setRefreshing(true);try{await load();}finally{if(active.current&&sync.isActive()&&manual)setRefreshing(false);}};
- useEffect(()=>{active.current=true;sync.activate();setScene(null);setStale(true);void refresh();const t=window.setInterval(()=>{if(document.visibilityState==='visible')void refresh();},3000);const focus=()=>void refresh();window.addEventListener('focus',focus);return()=>{active.current=false;sync.dispose();window.clearInterval(t);window.removeEventListener('focus',focus);};},[client,sync]);
+ useEffect(()=>{active.current=true;sync.activate();setScene(null);setStale(true);const stop=visiblePoll(refresh,3000);return()=>{active.current=false;sync.dispose();stop();};},[client,sync]);
  const send=async(a:LocationAction)=>{
    if(working.current||!scene||stale)return;
    if(requestRef.current&&requestRef.current.requestKey!==a.requestKey)return;
@@ -88,7 +89,7 @@ export function PlayerLocationWorkspace({client,module,fixedLayout=false,onDexRe
  const openContainer=scene?.pois.find(p=>p.id===container&&p.entity?.category==='container'&&p.entity.containerAccessible);
  const groundLoot=(scene?.loot??[]).filter(l=>!l.inContainer);
  const [history,setHistory]=useState<{id:number;type:string;status:string;result?:{response?:{title:string;description?:string;telemetry?:string}}}[]>([]);
- useEffect(()=>{const historySync=new SceneSync();const read=()=>{if(document.visibilityState==='visible')void historySync.read(()=>client.scoped<{operations:typeof history}>('/api/entities/operations'),r=>setHistory(old=>sameScene(old,r.operations)),()=>setHistory(old=>old.length?[]:old));};read();const t=window.setInterval(read,3000);return()=>{historySync.dispose();window.clearInterval(t);};},[client]);
+ useEffect(()=>{if(!module)return;const historySync=new SceneSync();const read=()=>historySync.read(()=>client.scoped<{operations:typeof history}>('/api/entities/operations'),r=>setHistory(old=>sameScene(old,r.operations)),()=>setHistory(old=>old.length?[]:old));const stop=visiblePoll(read,3000);return()=>{historySync.dispose();stop();};},[client,module]);
  const [challenge,setChallenge]=useState<{entityId:number;value:Challenge}|null>(null);
  const [entityChoices,setEntityChoices]=useState<Record<string,{inventoryId?:number;pokemonId?:number}>>({});
  const interact=async(e:{entityId:number;type:string;requestKey:string;inventoryId?:number;pokemonId?:number;roll?:EntityRoll}&Partial<MachineInput>)=>{

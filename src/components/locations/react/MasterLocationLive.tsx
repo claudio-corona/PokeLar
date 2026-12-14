@@ -1,3 +1,4 @@
+import {visiblePoll} from '../../../services/visiblePoll';
 import {SilphLiveMaster} from './SilphLive';
 import {SceneSync,sameScene} from '../../../services/sceneSync';
 import {CampaignSessionError} from '../../../services/campaignSession';
@@ -97,7 +98,7 @@ export function MasterLocationLive({client,readOnly=false,onDirty,campaignId}:{c
  useEffect(()=>{onDirty?.(busy||entityBusy||contentDirty||placement!==null||!!battleName.trim()||Object.values(battlePicks).some(Boolean));},[busy,entityBusy,contentDirty,placement,battleName,battlePicks,onDirty]);
  const run=async(fn:()=>Promise<void>)=>{if(working.current)return;working.current=true;sync.invalidate();setBusy(true);setError('');try{await fn();}catch(e){if(alive.current&&sync.isActive())setError(String(e));}finally{working.current=false;if(alive.current&&sync.isActive())setBusy(false);}};
  const load=()=>sync.read(()=>client.scoped<Scene>(endpoint),v=>{if(alive.current&&sync.isActive()){setScene(old=>sameScene(old,v));setStale(false);}},e=>{if(alive.current&&sync.isActive()){setStale(true);if(e instanceof CampaignSessionError&&[401,403,404,409].includes(e.status)){setScene(null);setSelected([]);setPlacement(null);setPreview(null);}setError(String(e));}throw e;});
- useEffect(()=>{alive.current=true;sync.activate();setScene(null);setStale(true);void load().catch(()=>{});const poll=()=>{if(document.visibilityState==='visible'&&!working.current)void load().catch(()=>{});};const timer=window.setInterval(poll,3000);window.addEventListener('focus',poll);return()=>{alive.current=false;sync.dispose();window.clearInterval(timer);window.removeEventListener('focus',poll);};},[client,sync]);
+ useEffect(()=>{alive.current=true;sync.activate();setScene(null);setStale(true);const stop=visiblePoll(async()=>{if(!working.current)await load().catch(()=>{});},3000);return()=>{alive.current=false;sync.dispose();stop();};},[client,sync]);
  const send=(b:Record<string,unknown>,after?:()=>void)=>{if(readOnly||!scene)return;void run(async()=>{await client.scoped(endpoint,'POST',{expectedRevision:scene.revision,...b});if(alive.current&&sync.isActive())after?.();await load();if(alive.current&&sync.isActive())setPlacement(null);});};
  const locations=scene?.locations??[];
  const parents=(child:number,root:number)=>{let p:number|null=child;const seen=new Set<number>();while(p!==null&&!seen.has(p)){if(p===root)return true;seen.add(p);p=n(locations.find(l=>id(l)===p)?.parent_id);}return false;};

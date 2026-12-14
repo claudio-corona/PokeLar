@@ -1,3 +1,5 @@
+import {visiblePoll} from '../../services/visiblePoll';
+import {sameScene} from '../../services/sceneSync';
 import {CatalogPicker,EntitySegments,EntityItemPicker,type EntityCatalogItem} from './EntityMasterFields';
 import {useEffect,useId,useRef,useState,type ReactNode} from 'react';
 import {FileText,Lock,Monitor,Folder,FolderOpen,KeyRound,ShieldAlert,Download,Search,ShieldCheck,CheckCircle2,Fingerprint,HelpCircle,Grid3X3,Shapes,Palette,ScanLine,Radio,Eye,EyeOff,Unlock,LoaderCircle,Delete} from 'lucide-react';
@@ -81,7 +83,7 @@ export function PlayerTerminal({client,id,onClose,actionType:initialActionType='
  const [challenge,setChallenge]=useState<Challenge|null>(null);
  useEffect(()=>{if(decrypting&&!data?.granted){setChallenge(null);setDecrypting(false);}},[data?.granted,decrypting]);
  const [file,setFile]=useState<{document:OpenDoc;url:string}|null>(null);const active=useRef(true);
- useEffect(()=>{active.current=true;let running=false;const refresh=async()=>{if(running)return;running=true;try{const d=await client.scoped<PlayerData>(path);if(active.current){setData(d);setDoc(old=>!d.granted||old&&!d.documents.some(x=>x.id===old.id&&x.readable&&!x.encrypted)?null:old);}}catch(e){if(active.current){setData(null);setDoc(null);setError(String(e));}}finally{running=false;}};void refresh();const t=window.setInterval(refresh,2000);return()=>{active.current=false;window.clearInterval(t);};},[client,id]);
+ useEffect(()=>{active.current=true;let running=false;const refresh=async()=>{if(running)return;running=true;try{const d=await client.scoped<PlayerData>(path);if(active.current){setData(old=>sameScene(old,d));setDoc(old=>!d.granted||old&&!d.documents.some(x=>x.id===old.id&&x.readable&&!x.encrypted)?null:old);}}catch(e){if(active.current){setData(null);setDoc(null);setError(String(e));}}finally{running=false;}};const stop=visiblePoll(refresh,2000);return()=>{active.current=false;stop();};},[client,id]);
  useEffect(()=>{if(!doc||doc.expiresAt===null){setRemaining(null);return;}const end=performance.now()+Math.max(0,doc.expiresAt-doc.serverNow)*1000;const tick=()=>{const n=Math.max(0,Math.ceil((end-performance.now())/1000));setRemaining(n);if(n===0){setNotice(doc.reveal==='simulated_delete'?'File eliminato dalla memoria temporanea':doc.reveal==='power_loss'?'Caduta di tensione sul modulo archivio':'Finestra di visualizzazione scaduta');setDoc(null);}};tick();const t=window.setInterval(tick,250);return()=>window.clearInterval(t);},[doc]);
  useEffect(()=>{let alive=true;let url:string|null=null;setFile(null);if(doc?.filePath)void client.media(doc.filePath).then(v=>{if(!alive){client.releaseMedia(v);return;}url=v;setFile({document:doc,url:v});}).catch(e=>{if(alive)setError(String(e));});return()=>{alive=false;if(url)client.releaseMedia(url);};},[client,doc]);
  const receipt=useRef<{fingerprint:string;requestKey:string}|null>(null);

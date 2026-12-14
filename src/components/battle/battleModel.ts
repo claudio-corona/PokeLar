@@ -1,7 +1,7 @@
 import type { BorsaItem, HeldEquipment, PokemonMember } from '../../types/pokelar';
 import { ApiError, apiRequest } from '../../services/apiClient';
 import { useEffect, useState } from 'react';
-import { visiblePoll } from '../../services/visiblePoll';
+import { subscribePoll } from '../../services/visiblePoll';
 import { sameScene } from '../../services/sceneSync';
 import type { LiveStatus } from '../locations/react/SilphLive';
 
@@ -69,13 +69,14 @@ export function usePlayerSync(trainerId?: number) {
   const [state, setState] = useState<{ trainerId: number; battle: Battle | null; live?: LiveStatus }>();
   useEffect(() => {
     if (!trainerId) return;
-    let cancelled = false, version = '';
-    const stop = visiblePoll(async () => {
+    let cancelled = false, version = '', generation = 0;
+    const subscription = subscribePoll(async () => {
+      const current = generation;
       try {
         const result = await apiRequest<{ battle?: Battle | null; unchanged?: boolean; live?: LiveStatus | null }>(
           `/api/battle/me?version=${version}&live=1`,
         );
-        if (cancelled) return;
+        if (cancelled || current !== generation) return;
         if (!result.unchanged) version = result.battle ? `${result.battle.id}-${result.battle.revision}` : '';
         setState(old => {
           const previous = old?.trainerId === trainerId ? old : undefined;
@@ -85,12 +86,18 @@ export function usePlayerSync(trainerId?: number) {
         });
       } catch {
         // Keep battle state during a connection loss. SILPH LIVE can retry independently.
-        if (!cancelled) setState(old => old?.trainerId === trainerId
+        if (!cancelled && current === generation) setState(old => old?.trainerId === trainerId
           ? (old.live ? { ...old, live: undefined } : old)
           : { trainerId, battle: null });
       }
     }, 3000);
-    return () => { cancelled = true; stop(); };
+    const refresh = () => { generation++; subscription.refresh(); };
+    window.addEventListener('pokelar:battle-changed', refresh);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('pokelar:battle-changed', refresh);
+      subscription.stop();
+    };
   }, [trainerId]);
   return state?.trainerId === trainerId ? state : undefined;
 }

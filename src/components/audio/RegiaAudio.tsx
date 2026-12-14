@@ -1,3 +1,4 @@
+import {subscribePoll} from '../../services/visiblePoll';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Music2,
@@ -138,22 +139,20 @@ export function AudioProvider({
     }
     delta.current = raw.now - Date.now() + (performance.now() - t) / 2;
     ref.current = next;
-    set(next);
+    // The audio engine needs every clock sample. Only the mixer displays elapsed time.
+    set(old => old && !old.people && !next.people && old.ready === next.ready ? old : next);
     desk.current?.update(next, t + (performance.now() - t) / 2);
   }
   useEffect(() => {
     if (!client) return;
     const engine = new AudioDesk(client, warn);
     desk.current = engine;
-    let live = true,
-      timer: number,
-      polling = false;
+    let live = true;
     async function poll() {
-      if (!live || polling) return;
-      clearTimeout(timer);
+      if (!live) return;
       const id = seq.current,
         t = performance.now();
-      polling = true;
+
       try {
         if (!saving.current) {
           const previous = ref.current;
@@ -169,22 +168,18 @@ export function AudioProvider({
           engine.silence();
           warn('Sincronizzazione audio interrotta. Nuovo tentativo in corso.');
         }
-      } finally {
-        polling = false;
-        // A player who has not enabled audio only needs the availability check.
-        const idlePlayer = ref.current?.ready && !ref.current.people && !engine.active;
-        if (live && !idlePlayer)
-          timer = window.setTimeout(poll, ref.current?.ready === false ? 30000 : !engine.active ? 12000 : 1100);
       }
     }
-    engine.refresh = poll;
-    void poll();
-    window.addEventListener('focus', poll);
+    const subscription = subscribePoll(poll, () => {
+      if (ref.current?.ready === false) return 30000;
+      if (engine.active) return 1100;
+      return ref.current?.ready && !ref.current.people ? Infinity : 12000;
+    }, () => engine.active);
+    engine.refresh = subscription.refresh;
     return () => {
       live = false;
       seq.current++;
-      clearTimeout(timer);
-      window.removeEventListener('focus', poll);
+      subscription.stop();
       engine.dispose();
     };
   }, [client]);

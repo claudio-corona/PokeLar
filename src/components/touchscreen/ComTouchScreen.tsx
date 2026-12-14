@@ -1,3 +1,5 @@
+import {sameScene} from '../../services/sceneSync';
+import {visiblePoll} from '../../services/visiblePoll';
 import {DeviceHeaderButton} from '../DeviceHeader';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
@@ -60,7 +62,7 @@ export function ComTouchScreen({
     }
     const [feed, roster] = await Promise.allSettled([fetchComMessagesFromDb(), withRoster ? fetchTrainerPeersFromDb() : null]);
     if (request === feedRequest.current) {
-      if (feed.status === 'fulfilled') setMessages(feed.value);
+      if (feed.status === 'fulfilled') setMessages(old=>sameScene(old,feed.value));
       else if (withRoster) setError(String(feed.reason));
       setSynced(feed.status === 'fulfilled');
     }
@@ -74,16 +76,12 @@ export function ComTouchScreen({
 
   useEffect(() => {
     if (!trainerId) return;
-    void refresh();
-    const refreshVisibleFeed = () => {
-      if (document.visibilityState === 'visible') void refresh(false);
-    };
-    const timer = window.setInterval(refreshVisibleFeed, 10000);
-    document.addEventListener('visibilitychange', refreshVisibleFeed);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', refreshVisibleFeed);
-    };
+    let first = true;
+    const stop = visiblePoll(async () => {
+      await refresh(first);
+      first = false;
+    }, 10000);
+    return () => { feedRequest.current++; stop(); };
   }, [refresh, trainerId]);
 
   const markRead = useCallback(async (ids: number[], manual = false) => {

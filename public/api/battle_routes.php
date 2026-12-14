@@ -1825,12 +1825,15 @@ function pokelar_battle_execute_command(PDO $pdo,array &$row,array &$state,array
 
 function pokelar_player_battle_snapshot(PDO $pdo, string $campaignId, int $trainer): array
 {
-    $query = $pdo->prepare("SELECT b.* FROM battle_encounters b JOIN battle_memberships m ON m.battle_id=b.id
+    $version=is_string($_GET['version']??null)?$_GET['version']:'';
+    $query = $pdo->prepare("SELECT b.id,b.campaign_id,b.name,b.status,b.revision,
+        CASE WHEN CONCAT(b.id,'-',b.revision)=BINARY ? THEN NULL ELSE b.state_json END AS state_json
+        FROM battle_encounters b JOIN battle_memberships m ON m.battle_id=b.id
         WHERE m.trainer_id=? AND b.campaign_id=? AND b.status IN ('draft','active','paused') ORDER BY CASE WHEN b.status='draft' THEN 1 ELSE 0 END,b.id DESC LIMIT 1");
-    $query->execute([$trainer,$campaignId]);
+    $query->execute([$version,$trainer,$campaignId]);
     $battle = $query->fetch();
     $result=['ok'=>true];
-    if ($battle && (string) ($battle['id'].'-'.$battle['revision']) === ($_GET['version'] ?? '')) {
+    if ($battle && (string) ($battle['id'].'-'.$battle['revision']) === $version) {
         $result['unchanged']=true;
     } else {
         $result['battle']=$battle ? pokelar_battle_projection($pdo,$battle,false,$trainer) : null;
@@ -1987,8 +1990,13 @@ function pokelar_battle_trainer_skills(PDO $pdo, int $trainer,?string $scope=nul
 
 function pokelar_battle_move_rules(PDO $pdo, array $move): array
 {
-    $effects = pokelar_col_exists($pdo,'moves','effects_json') ? 'effects_json' : 'NULL AS effects_json';
-    $mechanics = pokelar_col_exists($pdo,'moves','mechanics_json') ? 'mechanics_json' : 'NULL AS mechanics_json';
+    // PHP request lifetime only. Move metadata is shared by previews and reaction checks.
+    static $columns;
+    $columns ??= new WeakMap();
+    [$effects,$mechanics]=$columns[$pdo] ??= [
+        pokelar_col_exists($pdo,'moves','effects_json') ? 'effects_json' : 'NULL AS effects_json',
+        pokelar_col_exists($pdo,'moves','mechanics_json') ? 'mechanics_json' : 'NULL AS mechanics_json',
+    ];
     $query = $pdo->prepare("SELECT id,slug,name_it,name_en,effect_description,properties_text,target,move_group,power,accuracy_penalty,reaction,$effects,$mechanics FROM moves WHERE id=?");
     $query->execute([$move['moveId'] ?? 0]);
     $rules = $query->fetch() ?: [];

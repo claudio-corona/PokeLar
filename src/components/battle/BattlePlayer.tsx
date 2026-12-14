@@ -98,7 +98,10 @@ export function BattlePlayer({ battle, installed, onModule, suspended, campaignC
       if((reason instanceof CampaignSessionError||reason instanceof ApiError)&&reason.status===409&&reason.code!=='API_INVALID_RESPONSE')request.current=null;
       setError(reason instanceof Error?reason.message:String(reason));return false;
     }
-    finally{running.current=false;setBusy(false);}
+    finally{
+      running.current=false;setBusy(false);
+      window.dispatchEvent(new Event('pokelar:battle-changed'));
+    }
   };
   const deploy=async(pokemonId:number)=>{
     const choice=battle.state.abilitySelection?.find(row=>row.pokemonId===pokemonId);

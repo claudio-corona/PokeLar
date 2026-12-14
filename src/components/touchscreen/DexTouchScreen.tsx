@@ -916,7 +916,7 @@ export function DexScanCard({ species, target, level, encyclopedias, audioPlayin
 
   return <article className={`${silphSurface} space-y-4 p-4 sm:space-y-5 sm:p-6`}>
     <header className="flex flex-wrap items-center gap-4 border-b border-slate-800 pb-4">
-      {sprite && <img src={sprite} alt={name} onError={(event) => {
+      {sprite && <img loading="lazy" decoding="async" src={sprite} alt={name} onError={(event) => {
         const image = event.currentTarget;
         if (image.src.endsWith('/Silph.png')) return;
         image.src = image.src.endsWith(fallbackSprite) ? '/Silph.png' : fallbackSprite;

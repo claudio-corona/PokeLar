@@ -1,3 +1,4 @@
+import {visiblePoll} from '../services/visiblePoll';
 import {lazy,Suspense,useEffect,useState} from 'react';
 import {FolderOpen,ShieldCheck} from 'lucide-react';
 import {screenLoadFailure} from './ScreenLoadFailure';
@@ -33,8 +34,9 @@ export default function CampaignEntry(){
   },[]);
   useEffect(()=>{
     if(!state.session||contextLost)return;
-    const timer=window.setInterval(()=>void campaignSession.refresh().catch(e=>setError(String(e))),15000);
-    return()=>window.clearInterval(timer);
+    return visiblePoll(async () => {
+      await campaignSession.refresh().catch(e=>setError(String(e)));
+    }, 15000, 15000);
   },[state.session?.account.id,contextLost]);
   const signIn=async(force=false)=>{setBusy(true);setError('');setGate(null);try{
     const r=await googleSignIn(force);setGate(r.gate);

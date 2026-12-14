@@ -1,3 +1,4 @@
+import {sameScene} from '../services/sceneSync';
 import {visiblePoll} from '../services/visiblePoll';
 import {useCallback,useEffect,useRef,useState,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
@@ -37,7 +38,7 @@ export function useMasterRequests(client?:BoundCampaignClient,scope?:string){
        if(active.current!==epoch)return;
        const keys=new Set(v.rows.filter(r=>r.state==='pending').map(r=>r.key));
        if(previous.current){const next=v.rows.find(r=>r.state==='pending'&&!previous.current!.has(r.key));if(next)setToast(next);}
-       previous.current=keys;setSnapshot(v);setError('');
+       previous.current=keys;setSnapshot(old=>sameScene(old,v));setError('');
      }catch(e){if(active.current===epoch)setError('Aggiornamento richieste non disponibile: '+String(e));}
      finally{if(active.current===epoch){reading.current=null;setLoading(false);}}
    })();

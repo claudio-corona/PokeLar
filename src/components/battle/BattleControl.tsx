@@ -1,3 +1,5 @@
+import {sameScene} from '../../services/sceneSync';
+import {visiblePoll} from '../../services/visiblePoll';
 import {CampaignSessionError} from '../../services/campaignSession';
 import type {BoundCampaignClient} from '../../services/campaignSession';
 import type {LocationEntry,PokemonMember} from '../../types/pokelar';
@@ -51,7 +53,7 @@ export function BattleControl({ trainers, campaignClient, readOnly=false }: {
     try {
       const { battle: latest } = await request<{battle:Battle}>(battleEndpoint(battleId));
       if (!isCurrent() || generation !== readGeneration.current) return;
-      setBattle((current) => !current || current.id !== battleId || latest.revision >= current.revision ? latest : current);
+      setBattle((current) => !current || current.id !== battleId || latest.revision >= current.revision ? sameScene(current, latest) : current);
       setSyncError('');
       setSyncPending(false);
     } catch (reason) {
@@ -65,13 +67,10 @@ export function BattleControl({ trainers, campaignClient, readOnly=false }: {
   useEffect(() => {
     if (!id) return;
     let cancelled = false;
-    let timer: ReturnType<typeof setTimeout>;
-    const refresh = async () => {
-      await refreshBattle(id, () => !cancelled);
-      if (!cancelled) timer = setTimeout(refresh,4000);
-    };
-    void refresh();
-    return () => { cancelled = true; clearTimeout(timer); };
+    const stop = visiblePoll(async () => {
+      if (!running.current) await refreshBattle(id, () => !cancelled);
+    }, 4000);
+    return () => { cancelled = true; stop(); };
   }, [id,refreshBattle]);
 
   const execute: Run = async (action, data = {}) => {

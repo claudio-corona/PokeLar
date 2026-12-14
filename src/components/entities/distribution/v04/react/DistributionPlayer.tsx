@@ -1,3 +1,4 @@
+import {itemThumbnail} from '../../../../../services/itemThumbnail';
 import {useEffect,useRef,useState,useSyncExternalStore} from 'react';
 import {ArrowDownToLine,ArrowUpFromLine,Backpack,CheckCircle2,Package,Plus,Minus,RefreshCw,Search,ShoppingCart,Wallet} from 'lucide-react';
 import {SilphDialog,SilphTransferChoice} from '../../../../SilphTransferDialog';
@@ -18,7 +19,7 @@ function ItemImage({item}:{item:Card}){
  const [failed,setFailed]=useState(false);
  useEffect(()=>setFailed(false),[src]);
  return <span className="flex size-14 sm:size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-800 bg-slate-900 p-1">
-   {src&&!failed?<ProtectedImage src={src} alt={item.name} referrerPolicy="no-referrer" loading="lazy" className="size-full object-contain drop-shadow-sm" style={{imageRendering:src.startsWith('/assets/aistudio/')?'auto':'pixelated'}} onError={()=>setFailed(true)}/>:<Package className="size-6 text-slate-500" aria-hidden="true"/>}
+   {src&&!failed?<ProtectedImage src={itemThumbnail(src)} alt={item.name} referrerPolicy="no-referrer" loading="lazy" className="size-full object-contain drop-shadow-sm" style={{imageRendering:src.startsWith('/assets/aistudio/')?'auto':'pixelated'}} onError={()=>setFailed(true)}/>:<Package className="size-6 text-slate-500" aria-hidden="true"/>}
  </span>;
 }
 

@@ -1,3 +1,5 @@
+import {sameScene} from '../services/sceneSync';
+import {visiblePoll} from '../services/visiblePoll';
 import {DeviceHeaderButton,DeviceHeaderScope} from './DeviceHeader';
 import {useEffect,useRef,useState} from 'react';
 import {Clock,Hammer,Leaf,Wrench,Moon,TrendingUp,ChevronRight} from 'lucide-react';
@@ -69,11 +71,11 @@ export function ActivitiesWorkspace({client,membership,compact=false,onBack}:{cl
   const open=(v:typeof view)=>{setView(v);setVisited(old=>old.includes(v)?old:[...old,v]);};
   async function load(){
     const result=decode(await client.scoped<Day>(master?'/api/admin/activities/day':'/api/activities/day'),master,membership.trainerId);
-    if(live.current)setData(result);
+    if(live.current)setData(old=>sameScene(old,result));
   }
-  async function run(mutation?:{path:string;body:unknown}){
+  async function run(mutation?:{path:string;body:unknown},silent=false){
     if(working.current)return;
-    working.current=true;setBusy(true);setError('');
+    working.current=true;if(!silent)setBusy(true);setError('');
     try{
       if(mutation)await client.scoped(mutation.path,'PUT',mutation.body);
       await load();
@@ -82,11 +84,14 @@ export function ActivitiesWorkspace({client,membership,compact=false,onBack}:{cl
     }finally{working.current=false;if(live.current)setBusy(false);}
   }
   useEffect(()=>{
-    live.current=true;void run();
-    // Player sees Master changes without reopening the panel; avoid resetting
-    // unsaved Master input via polling. Master has explicit refresh.
-    const timer=master?undefined:window.setInterval(()=>void run(),5000);
-    return()=>{live.current=false;if(timer!==undefined)window.clearInterval(timer);};
+    live.current=true;
+    if(master)void run();
+    let first=true;
+    const stop=master?undefined:visiblePoll(async()=>{
+      await run(undefined,!first);
+      first=false;
+    },5000);
+    return()=>{live.current=false;stop?.();};
   },[client,master]);
   const write=(path:string,body:unknown)=>{if(master&&!readOnly&&data?.ready&&data.writable&&!busy)void run({path,body});};
   return <section aria-label="Registro Attività Secondarie" className="space-y-3">

@@ -1,3 +1,4 @@
+import {itemThumbnail} from '../services/itemThumbnail';
 import {DeviceHeaderButton} from './DeviceHeader';
 import {useEffect,useRef,useState} from 'react';
 import {ArrowLeft,BookOpen,CheckCircle2,ChevronRight,Clock,Hammer,Hand,Package,RefreshCw,Search,SlidersHorizontal,Wrench,AlertTriangle,MapPin,Archive,ArchiveRestore,X} from 'lucide-react';
@@ -54,7 +55,7 @@ function CraftImage({item,large=false,station=false,reward=false}:{item?:CraftPr
   useEffect(()=>setFailed(false),[src]);
   const Fallback=station?Wrench:Package;
   return <div className={(reward?'size-14 sm:size-16 shrink-0 rounded-lg border border-slate-800 bg-slate-950 p-1':' '+(large?'size-28 sm:size-36':'size-16 sm:size-20')+' shrink-0 rounded-lg border border-slate-800 bg-slate-900 p-2')+' flex items-center justify-center overflow-hidden'}>
-    {src&&!failed?<ProtectedImage loading="lazy" decoding="async" src={src} alt={item?.name??''} className={"w-full h-full object-contain"+(reward?" filter drop-shadow-[0_2px_4px_rgba(0,0,0,0.7)]":"")} style={reward?{imageRendering:src.startsWith("/assets/aistudio/")?"auto":"pixelated"}:undefined} onError={()=>setFailed(true)}/>:<Fallback className="size-8 text-slate-500"/>}
+    {src&&!failed?<ProtectedImage loading="lazy" decoding="async" src={itemThumbnail(src)} alt={item?.name??''} className={"w-full h-full object-contain"+(reward?" filter drop-shadow-[0_2px_4px_rgba(0,0,0,0.7)]":"")} style={reward?{imageRendering:src.startsWith("/assets/aistudio/")?"auto":"pixelated"}:undefined} onError={()=>setFailed(true)}/>:<Fallback className="size-8 text-slate-500"/>}
   </div>;
 }
 export function ForagingCover({client,path,refreshKey}:{client:BoundCampaignClient;path?:string|null;refreshKey?:unknown}){

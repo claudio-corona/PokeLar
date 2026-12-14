@@ -1,3 +1,4 @@
+import {visiblePoll} from '../services/visiblePoll';
 import {SceneSync,sameScene} from '../services/sceneSync';
 import {TrainingPokemonCard,type TrainingPokemonSummary} from './TrainingPokemonCard';
 import {DeviceHeaderButton} from './DeviceHeader';
@@ -62,7 +63,7 @@ export function TrainingWorkspace({client,membership,onChanged}:{client:BoundCam
   catch(e){if(live.current&&sync.isActive()){setData(null);setError(e instanceof CampaignSessionError?e.message:'Operazione non confermata. Aggiorna il registro prima di riprovare.');}}
   finally{lock.current=false;if(live.current&&sync.isActive())setBusy(false);}
  }
- useEffect(()=>{live.current=true;sync.activate();void run();const timer=window.setInterval(()=>{if(!lock.current&&document.visibilityState==='visible')void load().catch(e=>{if(live.current&&sync.isActive()){setError(String(e));setData(null);}});},3000);return()=>{live.current=false;sync.dispose();window.clearInterval(timer);};},[client,sync]);
+ useEffect(()=>{live.current=true;sync.activate();let first=true;const stop=visiblePoll(async()=>{if(first){first=false;return run();}if(!lock.current)await load().catch(e=>{if(live.current&&sync.isActive()){setError(String(e));setData(null);}});},3000);return()=>{live.current=false;sync.dispose();stop();};},[client,sync]);
  const budget=data?.budget?.budget,windowState=data?.budget?.window;
  const disabled=busy||!data?.writable||membership.status==='archived';
  const open=!disabled&&!!data?.budget?.available&&data.day!==null&&!!budget&&!!windowState;

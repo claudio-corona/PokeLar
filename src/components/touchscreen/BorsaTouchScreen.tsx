@@ -1,3 +1,4 @@
+import {itemThumbnail} from '../../services/itemThumbnail';
 import {DeviceHeaderButton} from '../DeviceHeader';
 import { InventoryItemDetails, InventoryItemSummary, UseInventoryItem } from '../ItemEffects';
 import { HeldInventory, isPokemonEquipment } from '../HeldInventory';
@@ -855,7 +856,7 @@ export function BorsaTouchScreen({
                     }`}>
                       {item.imageUrl ? (
                         <img
-                          src={item.imageUrl}
+                          src={itemThumbnail(item.imageUrl)}
                           alt={item.name}
                           className="w-full h-full object-contain filter drop-shadow-[0_2px_4px_rgba(0,0,0,0.7)]"
                           style={{ imageRendering: item.imageUrl.startsWith('/assets/aistudio/') ? 'auto' : 'pixelated' }}
@@ -1085,7 +1086,7 @@ export function BorsaTouchScreen({
                       <div className="w-9 h-9 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-center shrink-0 p-0.5 overflow-hidden relative">
                         {entry.imageUrl ? (
                           <img
-                            src={entry.imageUrl}
+                            src={itemThumbnail(entry.imageUrl)}
                             alt={entry.name}
                             referrerPolicy="no-referrer"
                             className="w-full h-full object-contain"
@@ -1229,7 +1230,7 @@ export function BorsaTouchScreen({
           </>}>
           <div className={`${silphTransferSummary} flex items-center gap-3`}>
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 p-1">
-              {inventory ? inventory.imageUrl ? <img src={inventory.imageUrl} alt="" className="h-full w-full object-contain" /> : getCategoryIcon(inventory) : <Cpu className="size-5 text-cyan-400" />}
+              {inventory ? inventory.imageUrl ? <img src={itemThumbnail(inventory.imageUrl)} alt="" className="h-full w-full object-contain" /> : getCategoryIcon(inventory) : <Cpu className="size-5 text-cyan-400" />}
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-1.5">

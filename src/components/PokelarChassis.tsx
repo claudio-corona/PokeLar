@@ -2,14 +2,12 @@ import {visiblePoll} from '../services/visiblePoll';
 import {DeviceHeaderProvider,DeviceHeaderControls,DeviceHeaderButton} from './DeviceHeader';
 import {ProtectedImage} from './ProtectedImage';
 import type {BoundCampaignClient,Membership} from '../services/campaignSession';
-import {ActivitiesWorkspace} from './ActivitiesWorkspace';
 import { MegaSheetRequirements } from './MegaRequirements';
 import { MoveLegend } from './MoveLegend';
 import { PokeballIcon } from './PokeballIcon';
 import { TrainerCampaignConditions } from './CampaignTime';
 import { PokemonCardStats } from './PokemonCardStats';
 import { SilphTransferChoice, SilphTransferDialog } from './SilphTransferDialog';
-import { BattlePlayer } from './battle/BattlePlayer';
 import { AbilityDetails, pokemonAbilityDetails } from './AbilityDetails';
 import type { Battle } from './battle/battleModel';
 import { apiRequest } from '../services/apiClient';
@@ -18,7 +16,7 @@ import { ProgressionPanel } from './ProgressionPanel';
 import { PlayerSynergies, synergyActionClass, usePlayerSynergies } from './PlayerSynergies';
 import { synergyAction } from '../services/synergyClient';
 import { canonicalSkill } from '../data/pokeroleSkills';
-import { useState, useEffect, useRef, useCallback, useId } from 'react';
+import { lazy, Suspense, useState, useEffect, useRef, useCallback, useId } from 'react';
 import { ModuleInfo, INSTALLABLE_MODULES, SECRET_BLACK_MODULE, getModuleByIdWithSecret } from '../data/modulesData';
 import { findPokemonNature } from '../services/pokeroleEngine';
 import type { PokemonMember, PokemonNatureEntry, PokedexEntry, PokelarConfig, BorsaItem, ItemCatalogEntry, TrainerStatus } from '../types/pokelar';
@@ -90,19 +88,7 @@ import {
   MessageSquare, ChartNoAxesColumn, Swords, Shield, Sparkles, Package, TrendingUp
 } from 'lucide-react';
 import { pokelarAudio } from '../utils/audio';
-import { DexTouchScreen } from './touchscreen/DexTouchScreen';
-import { MapRadarTouchScreen } from './touchscreen/MapRadarTouchScreen';
-import { ScanTraceTouchScreen } from './touchscreen/ScanTraceTouchScreen';
-import { RepairTouchScreen } from './touchscreen/RepairTouchScreen';
-import { MedTouchScreen } from './touchscreen/MedTouchScreen';
-import { CameraTouchScreen } from './touchscreen/CameraTouchScreen';
-import { SpettrosondaTouchScreen } from './touchscreen/SpettrosondaTouchScreen';
-import { ComTouchScreen } from './touchscreen/ComTouchScreen';
-import { ArchiveTouchScreen } from './touchscreen/ArchiveTouchScreen';
 import { PokemonHeldShortcut, PokemonHeldSlot } from './HeldInventory';
-import { BorsaTouchScreen } from './touchscreen/BorsaTouchScreen';
-import { StatusTouchScreen } from './touchscreen/StatusTouchScreen';
-import { RocketTouchScreen } from './touchscreen/RocketTouchScreen';
 import { saveModuleRoll, mapModuleIdToScreenApp } from '../utils/moduleRollStore';
 
 import {
@@ -111,6 +97,24 @@ import {
 } from '../services/cloudDbClient';
 import { getBackendSessionToken } from '../services/googleAuth';
 import type { ComUnreadCounts, PeerTrainerSummary } from '../types/pokelar';
+
+import {screenLoadFailure} from './ScreenLoadFailure';
+
+const ActivitiesWorkspace = lazy(() => import('./ActivitiesWorkspace').then(m => ({default:m.ActivitiesWorkspace})).catch(screenLoadFailure));
+const BattlePlayer = lazy(() => import('./battle/BattlePlayer').then(m => ({default:m.BattlePlayer})).catch(screenLoadFailure));
+const DexTouchScreen = lazy(() => import('./touchscreen/DexTouchScreen').then(m => ({default:m.DexTouchScreen})).catch(screenLoadFailure));
+const MapRadarTouchScreen = lazy(() => import('./touchscreen/MapRadarTouchScreen').then(m => ({default:m.MapRadarTouchScreen})).catch(screenLoadFailure));
+const ScanTraceTouchScreen = lazy(() => import('./touchscreen/ScanTraceTouchScreen').then(m => ({default:m.ScanTraceTouchScreen})).catch(screenLoadFailure));
+const RepairTouchScreen = lazy(() => import('./touchscreen/RepairTouchScreen').then(m => ({default:m.RepairTouchScreen})).catch(screenLoadFailure));
+const MedTouchScreen = lazy(() => import('./touchscreen/MedTouchScreen').then(m => ({default:m.MedTouchScreen})).catch(screenLoadFailure));
+const CameraTouchScreen = lazy(() => import('./touchscreen/CameraTouchScreen').then(m => ({default:m.CameraTouchScreen})).catch(screenLoadFailure));
+const SpettrosondaTouchScreen = lazy(() => import('./touchscreen/SpettrosondaTouchScreen').then(m => ({default:m.SpettrosondaTouchScreen})).catch(screenLoadFailure));
+const ComTouchScreen = lazy(() => import('./touchscreen/ComTouchScreen').then(m => ({default:m.ComTouchScreen})).catch(screenLoadFailure));
+const ArchiveTouchScreen = lazy(() => import('./touchscreen/ArchiveTouchScreen').then(m => ({default:m.ArchiveTouchScreen})).catch(screenLoadFailure));
+const BorsaTouchScreen = lazy(() => import('./touchscreen/BorsaTouchScreen').then(m => ({default:m.BorsaTouchScreen})).catch(screenLoadFailure));
+const StatusTouchScreen = lazy(() => import('./touchscreen/StatusTouchScreen').then(m => ({default:m.StatusTouchScreen})).catch(screenLoadFailure));
+const RocketTouchScreen = lazy(() => import('./touchscreen/RocketTouchScreen').then(m => ({default:m.RocketTouchScreen})).catch(screenLoadFailure));
+const loadingModule = <div role="status" className="p-3 text-xs font-mono text-cyan-300">Caricamento modulo…</div>;
 
 type PokemonCardTab = 'stats' | 'moves' | 'abilities' | 'vitals' | 'held' | 'progression';
 
@@ -307,7 +311,8 @@ export function PokelarChassis({
       fetching = true;
       try {
         const counts = await fetchComUnreadFromDb();
-        if (active) setComUnread({ trainerId: comTrainerId, counts });
+        if (active) setComUnread(old => old?.trainerId === comTrainerId && old.counts.base === counts.base &&
+          old.counts.direct === counts.direct ? old : { trainerId: comTrainerId, counts });
       } catch {
         // Keep the last count until the connection is available again.
       } finally {
@@ -612,15 +617,15 @@ export function PokelarChassis({
   };
 
   const battleBoard = battle && <div hidden={Boolean(visibleScreen)}>
-    <BattlePlayer battle={battle} suspended={Boolean(visibleScreen)} installed={installedModuleIds.map((id) => id === 'NERO' ? 'ROCKET' : id)
+    <Suspense fallback={loadingModule}><BattlePlayer battle={battle} suspended={Boolean(visibleScreen)} installed={installedModuleIds.map((id) => id === 'NERO' ? 'ROCKET' : id)
       .filter((id) => mapModuleIdToScreenApp(id) !== 'home')}
       onModule={(id, target) => {
         const screen = mapModuleIdToScreenApp(id);
         setBattleModule({ screen, target });
         setScreenApp(screen);
-      }} />
+      }} /></Suspense>
   </div>;
-  if(batteryPercent===0)return <>{battle&&<BattlePlayer battle={battle} suspended={false} installed={[]} onModule={()=>{}}/>}<section className="silph-container bg-black min-h-64 flex items-center justify-center" aria-label="PokéLar spento"><span className="text-xs text-slate-500">Batteria esaurita · 0%</span></section></>;
+  if(batteryPercent===0)return <>{battle&&<Suspense fallback={loadingModule}><BattlePlayer battle={battle} suspended={false} installed={[]} onModule={()=>{}}/></Suspense>}<section className="silph-container bg-black min-h-64 flex items-center justify-center" aria-label="PokéLar spento"><span className="text-xs text-slate-500">Batteria esaurita · 0%</span></section></>;
   return (<>
     {battleBoard}
     {(!battle || visibleScreen) && <div className={frameless ? "w-full flex-1 flex flex-col" : "w-full max-w-5xl mx-auto py-1 sm:py-4"}>
@@ -2530,6 +2535,7 @@ export function PokelarChassis({
                   </div>
                 )}
 
+                <Suspense fallback={loadingModule}>
                 {visibleScreen==='activities'&&campaignClient&&membership?.role==='trainer'&&
                   <ActivitiesWorkspace client={campaignClient} membership={membership} onBack={()=>setScreenApp('home')}/>}
                 {/* Sub-view: Modulo COM (Sempre Presente) */}
@@ -2661,6 +2667,7 @@ export function PokelarChassis({
                   />
                 )}
 
+                </Suspense>
                 {visibleScreen === 'synergies' && <PlayerSynergies key={`${synergyTrainer}-${synergyFocus.id ?? ''}`}
                   available={playerPairs} dashboard={synergies.data} selected={synergyFocus.id}
                   onBack={() => setScreenApp(synergyFocus.back)} onCatalog={onOpenSynergies} refresh={synergies.refresh} error={synergies.error} />}

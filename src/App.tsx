@@ -1,6 +1,5 @@
 import {AudioProvider} from './components/audio/RegiaAudio';
 import {SilphLiveObserver,useSilphLivePlayer} from './components/locations/react/SilphLive';
-import {PlayerLocationWorkspace} from './components/locations/react/PlayerLocationWorkspace';
 import { usePlayerSync } from './components/battle/battleModel';
 /**
  * @license
@@ -33,6 +32,8 @@ import { MobileSlotsView } from './components/MobileSlotsView';
 import { AppNavTab, MobileBottomNav, MobileMoreView } from './components/MobileBottomNav';
 import { OfflineIndicator } from './components/PWAInstallButton';
 
+const PlayerLocationWorkspace = lazy(() => import('./components/locations/react/PlayerLocationWorkspace')
+  .then(module => ({ default: module.PlayerLocationWorkspace })).catch(screenLoadFailure));
 const MasterAdminModal = lazy(() => import('./components/MasterAdminModal')
   .then(module => ({ default: module.MasterAdminModal })).catch(screenLoadFailure));
 
@@ -567,7 +568,7 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
                 <button type="button" aria-pressed={!silphLive.following} className={'silph-tasto-menu '+(!silphLive.following?'silph-tasto-menu-attivo':'')} onClick={()=>silphLive.select(false)}>La mia posizione</button>
                 <button type="button" aria-pressed={silphLive.following} className={'silph-tasto-menu '+(silphLive.following?'silph-tasto-menu-attivo':'')} onClick={()=>silphLive.select(true)}>Segui sessione {silphLive.status?.active&&<span className="text-emerald-300">●</span>}</button>
               </nav>}
-              {membership?.role==='trainer'&&silphLive.following?<SilphLiveObserver client={campaignClient} active={!!silphLive.status?.active}/>:<PlayerLocationWorkspace fixedLayout client={campaignClient} onDexRecorded={refreshTrainer}/>}</div>
+              {membership?.role==='trainer'&&silphLive.following?<SilphLiveObserver client={campaignClient} active={!!silphLive.status?.active}/>:<Suspense fallback={<div role="status" className="p-3 text-cyan-300">Caricamento Luoghi…</div>}><PlayerLocationWorkspace fixedLayout client={campaignClient} onDexRecorded={refreshTrainer}/></Suspense>}</div>
             : <p className="text-sm text-slate-300">Accedi per aprire Luoghi.</p>
         )}
 

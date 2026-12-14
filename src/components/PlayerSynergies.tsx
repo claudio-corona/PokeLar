@@ -1,3 +1,5 @@
+import {sameScene} from '../services/sceneSync';
+import {visiblePoll} from '../services/visiblePoll';
 import {DeviceHeaderButton} from './DeviceHeader';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ChevronRight, Dices } from 'lucide-react';
@@ -20,7 +22,7 @@ export function usePlayerSynergies(trainerId: number | undefined, checking: bool
     try {
       const data = await loadSynergies();
       if (run === generation.current) {
-        setSnapshot({ trainerId,data });
+        setSnapshot(old=>sameScene(old,{trainerId,data}));
         setError('');
       }
     } catch (problem) {
@@ -30,15 +32,8 @@ export function usePlayerSynergies(trainerId: number | undefined, checking: bool
 
   useEffect(() => {
     if (!checking || !trainerId) return;
-    const poll = () => { if (document.visibilityState === 'visible') void refresh(); };
-    poll();
-    const timer = window.setInterval(poll, 8000);
-    document.addEventListener('visibilitychange', poll);
-    return () => {
-      generation.current++;
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', poll);
-    };
+    const stop = visiblePoll(refresh, 8000);
+    return () => { generation.current++; stop(); };
   }, [checking, trainerId, slots, refresh]);
   return { data:snapshot?.trainerId === trainerId ? snapshot?.data : undefined, error, refresh };
 }

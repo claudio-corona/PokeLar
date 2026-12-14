@@ -29,7 +29,36 @@ function parseSession(value:any):CampaignSession{
   return {sessionKind:'campaign',account:{...value.account},platformRole:value.platformRole,
     campaigns:value.campaigns.map((m:Membership)=>({...m})),selectedCampaignId:value.campaigns.length===1?value.campaigns[0].campaignId:null};
 }
+// Revalidate only repeatable projections. No credentials, writes, files or one-shot reads.
+const projectionPath = /^\/api\/(?:locations\/(?:me|silph-live|map-history)|admin\/(?:location-live|requests|entities\/operations)|entities\/operations|com\/(?:messages|unread)|battle\/[1-9]\d*)$/;
+type Projection = {hash:string; value:unknown};
+
 export class CampaignSessionClient {
+  private projections = new Map<string,Projection>();
+  private pending = new Map<string,Promise<unknown>>();
+  private invalidateReads(){
+    this.projections = new Map();
+    this.pending.clear();
+  }
+  private readProjection(path:string,headers:Record<string,string>,signal?:AbortSignal):Promise<unknown>{
+    const pending=this.pending.get(path);
+    if(pending)return pending;
+    const cache=this.projections;
+    const previous=cache.get(path);
+    headers['X-Pokelar-Snapshot']=previous?.hash??'initial';
+    const task=this.json(path,headers,'GET',undefined,signal).then(response=>{
+      if(previous && response.snapshotMatch===previous.hash)return previous.value;
+      const hash=response.snapshotHash;
+      delete response.snapshotHash;
+      if(typeof hash==='string' && /^[a-f0-9]{64}$/.test(hash)){
+        if(cache.size>=8 && !cache.has(path))cache.delete(cache.keys().next().value!);
+        cache.set(path,{hash,value:response});
+      }
+      return response;
+    }).finally(()=>{if(this.pending.get(path)===task)this.pending.delete(path);});
+    this.pending.set(path,task);
+    return task;
+  }
   private token:string|null=null;
   private session:CampaignSession|null=null;
   private selected:Membership|null=null;
@@ -45,7 +74,7 @@ export class CampaignSessionClient {
   subscribe(fn:(state:SessionState)=>void){this.listeners.add(fn);return ()=>{this.listeners.delete(fn);};}
   private emit(){for(const fn of this.listeners)fn(this.snapshot());}
   private clearBlobs(){for(const b of this.blobs)URL.revokeObjectURL(b);this.blobs.clear();}
-  private setSelected(m:Membership|null){++this.selectionEpoch;this.clearBlobs();this.context.select(m);this.selected=m;this.emit();}
+  private setSelected(m:Membership|null){++this.selectionEpoch;this.invalidateReads();this.clearBlobs();this.context.select(m);this.selected=m;this.emit();}
   private clearPlatformReads(){for(const read of this.platformReads)read.abort();this.platformReads.clear();}
   logout(){this.clearPlatformReads();++this.authEpoch;++this.refreshEpoch;this.token=null;this.session=null;this.setSelected(null);}
   private async json(path:string,headers:Record<string,string>,method='GET',body?:unknown,signal?:AbortSignal):Promise<any>{
@@ -80,6 +109,7 @@ export class CampaignSessionClient {
       const selected=this.selected?next.campaigns.find(m=>m.campaignId===this.selected?.campaignId)??null:null;
       const changed=!!this.selected&&(!selected||selected.revision!==this.selected.revision||selected.role!==this.selected.role||selected.trainerId!==this.selected.trainerId||selected.status!==this.selected.status);
       if(next.platformRole!=='admin')this.clearPlatformReads();
+      if(!changed && JSON.stringify(this.session)===JSON.stringify(next))return;
       this.session=next;
       if(changed)this.setSelected(selected);else{this.selected=selected;this.emit();}
     }catch(e){
@@ -109,7 +139,11 @@ export class CampaignSessionClient {
     if(!this.token)throw new Error('Sessione assente.');
     const mutation=method!=='GET',req=this.context.begin(mutation),token=this.token;
     try{
-      const v=await this.json(path,{Authorization:'Bearer '+token,Accept:'application/json','Content-Type':'application/json',...req.headers},method,body,req.signal);
+      if(mutation)this.invalidateReads();
+      const headers={Authorization:'Bearer '+token,Accept:'application/json','Content-Type':'application/json',...req.headers};
+      const v=!mutation && projectionPath.test(path) && body===undefined
+        ? structuredClone(await this.readProjection(path,headers,req.signal))
+        : await this.json(path,headers,method,body,req.signal);
       this.context.assertCurrent(req,mutation);return v as T;
     }catch(e){
       this.context.assertCurrent(req,mutation);
@@ -122,7 +156,7 @@ export class CampaignSessionClient {
         }
       }
       throw e;
-    }finally{req.finish();}
+    }finally{if(mutation)this.invalidateReads();req.finish();}
   }
   async platform<T>(path:string,method='GET',body?:unknown):Promise<T>{
     const base=path.split('?')[0];
@@ -187,6 +221,7 @@ export class CampaignSessionClient {
       (path==='/api/player/avatar-upload'&&kind==='trainer_avatar')||
       (path==='/api/player/screensaver-upload'&&kind==='screensaver');
     if(!valid||!this.token)throw new Error('Upload non consentito.');
+    this.invalidateReads();
     const req=this.context.begin(true),token=this.token;
     try{
       const form=new FormData();form.append('file',file);form.append('assetType',kind);
@@ -202,7 +237,7 @@ export class CampaignSessionClient {
         throw new CampaignSessionError(res.status,code,String(value?.error??'Upload non riuscito.'));
       }
       return value.asset as UploadedMediaAsset;
-    }catch(e){this.context.assertCurrent(req,true);throw e;}finally{req.finish();}
+    }catch(e){this.context.assertCurrent(req,true);throw e;}finally{this.invalidateReads();req.finish();}
   }
   releaseMedia(url:string){if(this.blobs.delete(url))URL.revokeObjectURL(url);}
 }

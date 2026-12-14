@@ -1,3 +1,5 @@
+import {sameScene} from '../services/sceneSync';
+import {visiblePoll} from '../services/visiblePoll';
 import {useEffect,useRef,useState} from 'react';
 import type {BoundCampaignClient} from '../services/campaignSession';
 import {FieldGroup,masterField as field} from './MasterRecordFields';
@@ -20,8 +22,8 @@ const outcomeLabel=(value:string)=>({success:'Successo',failure:'Fallimento',cri
 export function EntityOperationQueue({client,readOnly,instances,dimensions,onChanged,onDirty,focusId,onFocusClose}:{client:BoundCampaignClient;readOnly:boolean;instances:Target[];dimensions:Record<string,Record<string,string[]>>;onChanged:()=>Promise<void>;onDirty?:(v:boolean)=>void;focusId?:number;onFocusClose?:()=>void}){
  const [ops,setOps]=useState<Op[]>([]),[ready,setReady]=useState(false),[selected,setSelected]=useState<number|null>(null),[effects,setEffects]=useState<Effect[]>([]),[consume,setConsume]=useState(false),[install,setInstall]=useState(false),[outcome,setOutcome]=useState('success'),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const mounted=useRef(false),sequence=useRef(0),working=useRef(false),[loaded,setLoaded]=useState(false);
- const load=async()=>{const n=++sequence.current;const r=await client.scoped<{ready:boolean;operations:Op[]}>('/api/admin/entities/operations');if(mounted.current&&n===sequence.current){setReady(r.ready);setOps(r.operations);setLoaded(true);}};
- useEffect(()=>{mounted.current=true;const refresh=()=>{if(!working.current)void load().catch(e=>{if(mounted.current)setError(String(e));});};refresh();const timer=window.setInterval(refresh,3000);return()=>{mounted.current=false;sequence.current++;window.clearInterval(timer);};},[client]);
+ const load=async()=>{const n=++sequence.current;const r=await client.scoped<{ready:boolean;operations:Op[]}>('/api/admin/entities/operations');if(mounted.current&&n===sequence.current){setReady(r.ready);setOps(old=>sameScene(old,r.operations));setLoaded(true);}};
+ useEffect(()=>{mounted.current=true;const stop=visiblePoll(async()=>{if(!working.current)await load().catch(e=>{if(mounted.current)setError(String(e));});},3000);return()=>{mounted.current=false;sequence.current++;stop();};},[client]);
  const op=ops.find(o=>Number(o.id)===selected&&o.status==='pending');
  const puzzle=op?.config_json?JSON.parse(op.config_json).puzzleRun:null;
  const distribution=op?.interaction_type==='distribution'&&op.config_json?JSON.parse(op.config_json).receipt:null;
