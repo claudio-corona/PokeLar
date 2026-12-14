@@ -156,8 +156,13 @@ export function AudioProvider({
       polling = true;
       try {
         if (!saving.current) {
-          const result = await client!.scoped<Snapshot>('/api/audio/state');
-          if (live && seq.current === id) accept(result, t);
+          const previous = ref.current;
+          const query = previous?.people ? '?knownRevision=' + previous.revision : '';
+          const result = await client!.scoped<Snapshot & { sameConfig?: boolean }>('/api/audio/state' + query);
+          if (live && seq.current === id) {
+            if (previous && result.sameConfig && result.revision === previous.revision) result.state = previous.state;
+            accept(result, t);
+          }
         }
       } catch {
         if (live) {
@@ -166,7 +171,10 @@ export function AudioProvider({
         }
       } finally {
         polling = false;
-        if (live) timer = window.setTimeout(poll, ref.current?.ready === false ? 30000 : !engine.active ? 12000 : 1100);
+        // A player who has not enabled audio only needs the availability check.
+        const idlePlayer = ref.current?.ready && !ref.current.people && !engine.active;
+        if (live && !idlePlayer)
+          timer = window.setTimeout(poll, ref.current?.ready === false ? 30000 : !engine.active ? 12000 : 1100);
       }
     }
     engine.refresh = poll;

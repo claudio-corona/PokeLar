@@ -1,3 +1,4 @@
+import {visiblePoll} from '../services/visiblePoll';
 import {DeviceHeaderProvider,DeviceHeaderControls,DeviceHeaderButton} from './DeviceHeader';
 import {ProtectedImage} from './ProtectedImage';
 import type {BoundCampaignClient,Membership} from '../services/campaignSession';
@@ -313,13 +314,10 @@ export function PokelarChassis({
         fetching = false;
       }
     };
-    void refreshUnread();
-    const timer = window.setInterval(refreshUnread, 10000);
-    document.addEventListener('visibilitychange', refreshUnread);
+    const stop = visiblePoll(refreshUnread, 10000);
     return () => {
       active = false;
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', refreshUnread);
+      stop();
     };
   }, [comTrainerId, checkCom, comReadRevision]);
 

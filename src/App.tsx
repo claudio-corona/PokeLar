@@ -1,7 +1,7 @@
 import {AudioProvider} from './components/audio/RegiaAudio';
 import {SilphLiveObserver,useSilphLivePlayer} from './components/locations/react/SilphLive';
 import {PlayerLocationWorkspace} from './components/locations/react/PlayerLocationWorkspace';
-import { usePlayerBattle } from './components/battle/battleModel';
+import { usePlayerSync } from './components/battle/battleModel';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -338,11 +338,12 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
     );
   }).length;
 
-  const battle = usePlayerBattle(user?.trainerId ?? undefined);
+  const playerSync = usePlayerSync(user?.trainerId ?? undefined);
+  const battle = playerSync?.battle ?? null;
   const tactical = Boolean(battle && !(battle.status === 'paused' && battle.state.allowNormal));
   const explorerFixed=activeTab==='locations'&&!tactical;
   const silphLive=useSilphLivePlayer(membership?.role==='trainer'?campaignClient:undefined,
-    (membership?.campaignId??'')+':'+(membership?.trainerId??''),explorerFixed);
+    (membership?.campaignId??'')+':'+(membership?.trainerId??''),explorerFixed,playerSync);
 
   useEffect(() => {
     if (tactical) {

@@ -1,3 +1,4 @@
+import {visiblePoll} from '../../../services/visiblePoll';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {MapPin,RadioTower} from 'lucide-react';
 import type {BoundCampaignClient} from '../../../services/campaignSession';
@@ -6,7 +7,7 @@ import {silphMasterAction} from '../../silphTheme';
 import type {PlayerScene} from '../ts/contracts';
 import {PlayerLocationMap} from './PlayerLocationMap';
 
-type Status={
+export type LiveStatus={
  ready:boolean;active:boolean;revision:string;presentation:string;
  locationId?:number; mapId?:number; locationName?:string; mapName?:string;
 };
@@ -22,17 +23,14 @@ function useLiveRead<T>(client:BoundCampaignClient|undefined,path:string,enabled
  useEffect(()=>{
   if(!client||!enabled)return;
   sync.activate();
-  const read=()=>{
-   if(loading.current||document.visibilityState!=='visible')return;
-   void sync.read(()=>client.scoped<T>(path),value=>{
+  const stop=visiblePoll(async()=>{
+   if(loading.current)return;
+   await sync.read(()=>client.scoped<T>(path),value=>{
     setFailed(false);
     setSnapshot(old=>old?.client===client?sameScene(old,{client,value}):{client,value});
    },()=>{setFailed(true);setSnapshot(null);});
-  };
-  read();
-  const interval=window.setInterval(read,3000);
-  document.addEventListener('visibilitychange',read);
-  return()=>{sync.dispose();window.clearInterval(interval);document.removeEventListener('visibilitychange',read);};
+  },3000);
+  return()=>{sync.dispose();stop();};
  },[client,path,sync,enabled]);
  return {
   data:enabled&&snapshot?.client===client?snapshot?.value:null,failed,sync,loading,
@@ -41,7 +39,7 @@ function useLiveRead<T>(client:BoundCampaignClient|undefined,path:string,enabled
 }
 
 export function SilphLiveMaster({client,locationId,mapId,readOnly}:{client:BoundCampaignClient;locationId:number|null;mapId:number|null;readOnly:boolean}){
- const {data:status,failed,sync,loading,write}=useLiveRead<Status>(client,masterPath);
+ const {data:status,failed,sync,loading,write}=useLiveRead<LiveStatus>(client,masterPath);
  const [automatic,setAutomatic]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const different=status?.active&&(status.locationId!==locationId||status.mapId!==mapId);
  const canShare=locationId!==null&&mapId!==null;
@@ -50,7 +48,7 @@ export function SilphLiveMaster({client,locationId,mapId,readOnly}:{client:Bound
   if(readOnly||!status?.ready||loading.current||(action==='share'&&!canShare))return;
   loading.current=true;sync.invalidate();setBusy(true);setError('');
   try{
-   write(await client.scoped<Status>(masterPath,'POST',{
+   write(await client.scoped<LiveStatus>(masterPath,'POST',{
     action,expectedRevision:status.revision,...(action==='share'?{locationId,mapId}:{}),
    }));
   }catch(e){if(sync.isActive())setError(e instanceof Error?e.message:'Trasmissione non aggiornata.');}
@@ -93,8 +91,9 @@ function readPreference(key:string){
  try{return localStorage.getItem(key);}catch{return null;}
 }
 
-export function useSilphLivePlayer(client:BoundCampaignClient|undefined,scope:string,locationsOpen:boolean){
- const {data:status}=useLiveRead<Status>(client,livePath+'/status');
+export function useSilphLivePlayer(client:BoundCampaignClient|undefined,scope:string,locationsOpen:boolean,session?:{live?:LiveStatus}){
+ const {data:standalone}=useLiveRead<LiveStatus>(client,livePath+'/status',!!session && !session.live);
+ const status=session?.live??standalone;
  const key='pokelar.silph-live:'+scope;
  const [choice,setChoice]=useState<{key:string;following:boolean}|null>(null);
  const [seen,setSeen]=useState<{key:string;value:string}|null>(null);

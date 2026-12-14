@@ -223,7 +223,11 @@ function audio_request(PDO $db,array $ctx,string $op,array $body):array {
     }
     $out=['ready'=>true,'now'=>$now,'play'=>$play];
     if(!$master)return $out;
-    return $out+['revision'=>$rev,'state'=>$s,'people'=>audio_rows($db,"SELECT id,name FROM trainers WHERE campaign_id=? AND trainer_type='PG' AND is_archived=0 ORDER BY name",[$scope]),
+    // Playback and destination lists can change independently of the mixer configuration.
+    $out['revision']=$rev;
+    if($op==='state'&&($_GET['knownRevision']??null)===(string)$rev)$out['sameConfig']=true;
+    else $out['state']=$s;
+    return $out+['people'=>audio_rows($db,"SELECT id,name FROM trainers WHERE campaign_id=? AND trainer_type='PG' AND is_archived=0 ORDER BY name",[$scope]),
         'locations'=>audio_rows($db,'SELECT id,name FROM locations WHERE campaign_id=? ORDER BY name',[$scope]),
         'encounters'=>audio_rows($db,'SELECT id,name,status FROM battle_encounters WHERE campaign_id=? ORDER BY id DESC',[$scope])];
 }

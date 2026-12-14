@@ -1,6 +1,9 @@
 import type { BorsaItem, HeldEquipment, PokemonMember } from '../../types/pokelar';
 import { ApiError, apiRequest } from '../../services/apiClient';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { visiblePoll } from '../../services/visiblePoll';
+import { sameScene } from '../../services/sceneSync';
+import type { LiveStatus } from '../locations/react/SilphLive';
 
 export type Roll = { damageRule?:'average'|'maximum'|'lucky'; mode: 'digital' | 'physical' | 'successes'; pool: number; difficulty: number; automatic: number; faces: number[];
   successes?: number; heldBonusSource?: string; effectiveSuccesses?: number; visibilityPenalty?: number; formula: string; passed?: boolean; beforeDefense?: number; painPenalty?: number; conditionPenalty?: number; conditionPenaltyLabel?: string; accuracyPenalty?: number; accuracyModifier?: number;
@@ -62,29 +65,32 @@ export async function sendBattle(id: number, action: string, body: Record<string
   }
 }
 
-export function usePlayerBattle(trainerId?: number) {
-  const [state, setState] = useState<{ trainerId: number; battle: Battle | null }>();
-  const version = useRef('');
+export function usePlayerSync(trainerId?: number) {
+  const [state, setState] = useState<{ trainerId: number; battle: Battle | null; live?: LiveStatus }>();
   useEffect(() => {
     if (!trainerId) return;
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout>;
-    version.current = '';
-    const refresh = async () => {
+    let cancelled = false, version = '';
+    const stop = visiblePoll(async () => {
       try {
-        const result = await apiRequest<{ battle?: Battle | null; unchanged?: boolean }>(`/api/battle/me?version=${version.current}`);
-        if (!cancelled && !result.unchanged) {
-          const battle = result.battle ?? null;
-          version.current = battle ? `${battle.id}-${battle.revision}` : '';
-          setState({ trainerId, battle });
-        }
+        const result = await apiRequest<{ battle?: Battle | null; unchanged?: boolean; live?: LiveStatus | null }>(
+          `/api/battle/me?version=${version}&live=1`,
+        );
+        if (cancelled) return;
+        if (!result.unchanged) version = result.battle ? `${result.battle.id}-${result.battle.revision}` : '';
+        setState(old => {
+          const previous = old?.trainerId === trainerId ? old : undefined;
+          const battle = result.unchanged ? previous?.battle ?? null : result.battle ?? null;
+          const live = result.live ? sameScene(previous?.live, result.live) : undefined;
+          return previous && previous.battle === battle && previous.live === live ? previous : { trainerId, battle, live };
+        });
       } catch {
-        // Conserve the last authorized view during a temporary connection loss.
+        // Keep battle state during a connection loss. SILPH LIVE can retry independently.
+        if (!cancelled) setState(old => old?.trainerId === trainerId
+          ? (old.live ? { ...old, live: undefined } : old)
+          : { trainerId, battle: null });
       }
-      if (!cancelled) timer = setTimeout(refresh, 3000);
-    };
-    void refresh();
-    return () => { cancelled = true; clearTimeout(timer); };
+    }, 3000);
+    return () => { cancelled = true; stop(); };
   }, [trainerId]);
-  return state?.trainerId === trainerId ? state?.battle ?? null : null;
+  return state?.trainerId === trainerId ? state : undefined;
 }

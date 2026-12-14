@@ -1823,6 +1823,21 @@ function pokelar_battle_execute_command(PDO $pdo,array &$row,array &$state,array
     return ['status'=>$status,'round'=>$round,'entry'=>$entry];
 }
 
+function pokelar_player_battle_snapshot(PDO $pdo, string $campaignId, int $trainer): array
+{
+    $query = $pdo->prepare("SELECT b.* FROM battle_encounters b JOIN battle_memberships m ON m.battle_id=b.id
+        WHERE m.trainer_id=? AND b.campaign_id=? AND b.status IN ('draft','active','paused') ORDER BY CASE WHEN b.status='draft' THEN 1 ELSE 0 END,b.id DESC LIMIT 1");
+    $query->execute([$trainer,$campaignId]);
+    $battle = $query->fetch();
+    $result=['ok'=>true];
+    if ($battle && (string) ($battle['id'].'-'.$battle['revision']) === ($_GET['version'] ?? '')) {
+        $result['unchanged']=true;
+    } else {
+        $result['battle']=$battle ? pokelar_battle_projection($pdo,$battle,false,$trainer) : null;
+    }
+    return $result;
+}
+
 function pokelar_handle_battle(PDO $pdo, array $cfg, string $method, string $route, ?array $verifiedActor = null, string $campaignId = 'master'): void
 {
     if (!preg_match('#^/battle(?:/(me|capture|\d+))?$#D', $route, $match)) return;
@@ -1831,14 +1846,7 @@ function pokelar_handle_battle(PDO $pdo, array $cfg, string $method, string $rou
     $trainer = (int) ($actor['trainer_id'] ?? 0);
     $target = $match[1] ?? '';
     if ($target === 'me' && $method === 'GET') {
-        $query = $pdo->prepare("SELECT b.* FROM battle_encounters b JOIN battle_memberships m ON m.battle_id=b.id
-            WHERE m.trainer_id=? AND b.campaign_id=? AND b.status IN ('draft','active','paused') ORDER BY CASE WHEN b.status='draft' THEN 1 ELSE 0 END,b.id DESC LIMIT 1");
-        $query->execute([$trainer,$campaignId]);
-        $battle = $query->fetch();
-        if ($battle && (string) ($battle['id'].'-'.$battle['revision']) === ($_GET['version'] ?? '')) {
-            pokelar_json(200, ['ok'=>true,'unchanged'=>true]);
-        }
-        pokelar_json(200, ['ok'=>true,'battle'=>$battle ? pokelar_battle_projection($pdo,$battle,false,$trainer) : null]);
+        pokelar_json(200,pokelar_player_battle_snapshot($pdo,$campaignId,$trainer));
     }
     if ($method === 'GET' && $target === '' && $master) {
         pokelar_json(200, ['ok'=>true,'battles'=>pokelar_battle_list($pdo,$campaignId)]);

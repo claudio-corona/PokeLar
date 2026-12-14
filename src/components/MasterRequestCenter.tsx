@@ -1,3 +1,4 @@
+import {visiblePoll} from '../services/visiblePoll';
 import {useCallback,useEffect,useRef,useState,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
 import {Bell,BellRing,Inbox,MapPin,Box,Leaf,Hammer,Wrench,Swords,Check,X,Clock,RefreshCw,Search,ChevronRight,ClipboardCheck} from 'lucide-react';
@@ -45,10 +46,8 @@ export function useMasterRequests(client?:BoundCampaignClient,scope?:string){
  useEffect(()=>{
    ++active.current;reading.current=null;writing.current=false;previous.current=null;setSnapshot(null);setError('');setBusy(null);setDetail(null);setToast(null);
    if(!client)return;
-   const tick=()=>{if(document.visibilityState==='visible'&&!writing.current)void refresh();};
-   void refresh();const timer=window.setInterval(tick,6000);
-   document.addEventListener('visibilitychange',tick);
-   return()=>{++active.current;window.clearInterval(timer);document.removeEventListener('visibilitychange',tick);};
+   const stop=visiblePoll(async()=>{if(!writing.current)await refresh();},6000);
+   return()=>{++active.current;stop();};
  },[client,scope,refresh]);
  useEffect(()=>{if(!toast)return;const id=window.setTimeout(()=>setToast(null),5500);return()=>window.clearTimeout(id);},[toast]);
  const resolved=useCallback(async()=>{await refresh(true);window.dispatchEvent(new Event(changedEvent));},[refresh]);
