@@ -10,7 +10,28 @@ function pokelar_cam_inventory_guard(PDO $pdo,int $trainer,int $inventory,string
     $q=$pdo->prepare('SELECT 1 FROM trainer_pokemon WHERE held_inventory_id=? AND (NOT(campaign_id <=> ?) OR NOT(trainer_id <=> ?)) LIMIT 1');
     $q->execute([$inventory,$scope,$trainer]);if($q->fetchColumn())pokelar_cam_deny(409,'INVENTORY_SCOPE_INVALID');
 }
-function pokelar_inventory_pocket(PDO $pdo,array $user,int $trainerId,int $inventoryId,array $body,?string $scope=null):array{
+// The caller holds the inventory locks. Split a pocket stack inside the
+// existing transaction, retaining each row's equipment and usage history.
+function pokelar_pocket_parts(PDO $pdo,int $trainer,array $item,int $quantity,bool $internal,string $scope):array{
+    if($item['section']!=='TASCA'||!$item['item_id'])throw new DomainException('Aggiorna la Tasca.',409);
+    $q=$pdo->prepare("SELECT id, quantity FROM trainer_inventory
+        WHERE trainer_id=? AND item_id=? AND section='TASCA' ORDER BY slot_index,id FOR UPDATE");
+    $q->execute([$trainer,$item['item_id']]);
+    $rows=$q->fetchAll(PDO::FETCH_ASSOC);
+    $all=$internal && $quantity===array_sum(array_column($rows,'quantity'));
+    $parts=[];
+    foreach($rows as $row){
+        $id=(int)$row['id'];
+        $free=(int)$row['quantity']-($all?0:pokelar_inventory_reserved($pdo,$id,0,$scope));
+        if($free<=0)continue;
+        $parts[$id]=min($free,$quantity);
+        $quantity-=$parts[$id];
+        if(!$quantity)return $parts;
+    }
+    throw new DomainException('Disponibilità insufficiente. Sposta solo gli esemplari liberi o l’intera pila nello Zaino.',409);
+}
+
+function pokelar_inventory_pocket(PDO $pdo,array $user,int $trainerId,int $inventoryId,array $body,?string $scope=null,bool $part=false):array{
     $section = $body['section'] ?? '';
     $quantity = filter_var($body['quantity'] ?? null, FILTER_VALIDATE_INT);
     if ($trainerId <= 0 || $quantity === false || $quantity < 1 || !in_array($section, ['BORSA', 'TASCA'], true)) {
@@ -27,6 +48,12 @@ function pokelar_inventory_pocket(PDO $pdo,array $user,int $trainerId,int $inven
         );
         $get->execute([$inventoryId,$trainerId]);
         $item = $get->fetch();
+        if($scope!==null && $item && ($body['grouped']??false)===true && $item['is_stackable']){
+            foreach(pokelar_pocket_parts($pdo,$trainerId,$item,$quantity,true,$scope) as $id=>$count){
+                pokelar_inventory_pocket($pdo,$user,$trainerId,$id,['section'=>$section,'quantity'=>$count],$scope,true);
+            }
+            return ['ok'=>true,'trainerId'=>$trainerId,'items'=>pokelar_fetch_trainer_inventory($pdo,$trainerId,$scope)];
+        }
         if (!$item || $quantity > (int) $item['quantity'] || $item['section'] === $section) {
             throw new DomainException('Disponibilità in Borsa insufficiente o sezione già aggiornata.',409);
         }
@@ -71,6 +98,7 @@ function pokelar_inventory_pocket(PDO $pdo,array $user,int $trainerId,int $inven
         }
         pokelar_log_operation($pdo, $user, 'transfer_inventory_section', 'trainer_inventory', (string) $item['id'],
             ['trainerId' => $trainerId, 'quantity' => $quantity, 'from' => $item['section'], 'to' => $section],false,$scope);
+        if($part)return ['ok'=>true];
         return ['ok'=>true,'trainerId'=>$trainerId,'items'=>pokelar_fetch_trainer_inventory($pdo,$trainerId,$scope)];
 
 }
@@ -103,6 +131,12 @@ function pokelar_inventory_transfer(PDO $pdo,array $user,int $sourceId,int $inve
         $query = $pdo->prepare('SELECT * FROM trainer_inventory WHERE id = ? AND trainer_id = ? FOR UPDATE');
         $query->execute([$inventoryId,$sourceId]);
         $item = $query->fetch();
+        if($scope!==null && $item && ($body['grouped']??false)===true){
+            foreach(pokelar_pocket_parts($pdo,$sourceId,$item,$quantity,false,$scope) as $id=>$count){
+                pokelar_inventory_transfer($pdo,$user,$sourceId,$id,['targetTrainerId'=>$targetId,'quantity'=>$count],$scope);
+            }
+            return ['ok'=>true];
+        }
         if (!$item || (int)$item['quantity'] - pokelar_inventory_reserved($pdo,(int)$item['id'],0,$scope) < $quantity) {
             throw new DomainException('Disponibilità in Borsa insufficiente.',409);
         }
@@ -166,6 +200,7 @@ function pokelar_inventory_transfer(PDO $pdo,array $user,int $sourceId,int $inve
  * overwrite newer quantities or refill used doses by accident. */
 function pokelar_inventory_adjust_scoped(PDO $pdo,array $actor,int $tid,array $body,string $scope):array{
     if(!$pdo->inTransaction())throw new LogicException('Inventory requires transaction');
+    if(($actor['role']??null)==='trainer')pokelar_cam_deny(403,'INVENTORY_ADJUST_FORBIDDEN');
     if(array_diff(array_keys($body),['action','dbId','itemId','name','section','category','description','quantity','maxUses','usedCount','units','imageUrl','expectedTrainerId','expectedInventoryToken']))
         throw new DomainException('Campi della Borsa non validi.',400);
     if(($body['expectedTrainerId']??null)!==$tid)throw new DomainException('Allenatore o snapshot non valido.',409);
