@@ -7,7 +7,8 @@ import { usePlayerSync } from './components/battle/battleModel';
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState, useEffect, useRef } from 'react';
+import { lazy, Suspense, useState, useEffect, useMemo, useRef } from 'react';
+import { screenLoadFailure } from './components/ScreenLoadFailure';
 import { AccessGateScreen } from './components/AccessGateScreen';
 import { TopNav } from './components/TopNav';
 import { PokelarChassis } from './components/PokelarChassis';
@@ -15,7 +16,6 @@ import { SlotManager } from './components/SlotManager';
 import { SynergiesView } from './components/SynergiesView';
 import { SilphDatasheetModal } from './components/SilphDatasheetModal';
 import { DiceSimulatorModal } from './components/DiceSimulatorModal';
-import { MasterAdminModal } from './components/MasterAdminModal';
 import { hasSecretBlackModule } from './utils/pokemonHelpers';
 import type { BorsaItem, CloudTrainerBundle, PokedexEntry, PokemonMember, PokelarConfig, TrainerStatus } from './types/pokelar';
 import {
@@ -32,6 +32,9 @@ import { useMobilePlatform } from './hooks/useMobilePlatform';
 import { MobileSlotsView } from './components/MobileSlotsView';
 import { AppNavTab, MobileBottomNav, MobileMoreView } from './components/MobileBottomNav';
 import { OfflineIndicator } from './components/PWAInstallButton';
+
+const MasterAdminModal = lazy(() => import('./components/MasterAdminModal')
+  .then(module => ({ default: module.MasterAdminModal })).catch(screenLoadFailure));
 
 export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>void;onChangeCampaign?:()=>void}={}) {
   const { isFramelessMobile } = useMobilePlatform();
@@ -66,12 +69,12 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
   const [dataError, setDataError] = useState<string | null>(null);
   const inventorySave = useRef(Promise.resolve());
   const inventoryRevision = useRef(0);
-  const pokedexEntries = species.map((entry) => {
+  const pokedexEntries = useMemo(() => species.map((entry) => {
     const update = pokedexUpdates.find((item) => item.speciesId && entry.speciesId
       ? item.speciesId === entry.speciesId
       : item.dexNumber === entry.dexNumber);
     return update ? { ...entry, seen: update.seen, caught: update.caught, notes: update.notes } : entry;
-  });
+  }), [species, pokedexUpdates]);
   const isMaster = user?.role === 'master';
   const itemCatalog = masterEncyclopedias?.items ?? [];
   const membership=getCampaignMembership();
@@ -612,14 +615,16 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
         }}
       />
 
-      {isMaster && <MasterAdminModal
+      {isMaster && masterModalOpen && <Suspense fallback={
+        <div role="status" className="fixed inset-0 z-50 grid place-items-center bg-slate-950/90 font-mono text-cyan-300">Caricamento Console Master…</div>
+      }><MasterAdminModal
         accountScope={getBackendSessionToken() ?? user!.uid}
         isOpen={masterModalOpen}
         onClose={() => setMasterModalOpen(false)}
         onEncyclopediasUpdated={() => handleRefreshMasterEncyclopedias(true)}
         onAccountChanged={async () => { await refreshSessionMe(); }}
         onCampaignChanged={refreshTrainer}
-      />}
+      /></Suspense>}
 
       {/* Offline Connectivity Toast */}
       <OfflineIndicator hasBottomNav={isFramelessMobile} />

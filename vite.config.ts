@@ -54,7 +54,7 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-          globIgnores: ['**/node_modules/**', '**/api/**', '**/uploads/**'],
+          globIgnores: ['**/node_modules/**', '**/api/**', '**/uploads/**', 'assets/aistudio/**'],
           cleanupOutdatedCaches: true,
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
           navigateFallbackDenylist: [/\/(?:api|uploads)(?:\/|$)/i],
@@ -64,6 +64,16 @@ export default defineConfig(() => {
               urlPattern: /^https?:\/\/[^/]+\/(?:[^?#]*\/)?(?:api|uploads)(?:\/|[?#]|$)/i,
               handler: 'NetworkOnly',
               options: { fetchOptions: { cache: 'no-store' } },
+            },
+            {
+              // Only public, fingerprinted catalogue art. Keep the offline shell small.
+              urlPattern: ({sameOrigin, url}) => sameOrigin && /^\/assets\/aistudio\/[^/]+_[a-f0-9]{8}\.png$/i.test(url.pathname),
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'pokelar-item-art-v1',
+                cacheableResponse: {statuses: [200]},
+                expiration: {maxEntries: 24, maxAgeSeconds: 30 * 24 * 60 * 60},
+              },
             },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,

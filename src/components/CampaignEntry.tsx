@@ -1,11 +1,14 @@
-import {useEffect,useState} from 'react';
+import {lazy,Suspense,useEffect,useState} from 'react';
 import {FolderOpen,ShieldCheck} from 'lucide-react';
-import App from '../App';
+import {screenLoadFailure} from './ScreenLoadFailure';
 import {AccessGateScreen} from './AccessGateScreen';
-import PlatformCampaignConsole from './PlatformCampaignConsole';
 import {activateCampaign,campaignSession,googleSignIn,logout} from '../services/googleAuth';
 import type {AuthGateState} from '../types/pokelar';
 import {silphSecondary} from './silphTheme';
+
+const App = lazy(() => import('../App').catch(screenLoadFailure));
+const PlatformCampaignConsole = lazy(() => import('./PlatformCampaignConsole').catch(screenLoadFailure));
+const loading = <div role="status" className="p-4 font-mono text-cyan-300">Caricamento PokéLar…</div>;
 
 export default function CampaignEntry(){
   const [state,setState]=useState(campaignSession.snapshot());
@@ -43,9 +46,9 @@ export default function CampaignEntry(){
   const admin=state.session?.platformRole==='admin';
   if(admin&&adminOpen)return <main className="min-h-dvh bg-slate-950 text-slate-100 p-4">
     <header className="flex items-center justify-between mb-4"><h1 className="font-display text-lg">Console Admin</h1><button className={silphSecondary} onClick={()=>setAdminOpen(false)}>Torna a PokéLar</button></header>
-    <PlatformCampaignConsole client={campaignSession}/>
+    <Suspense fallback={loading}><PlatformCampaignConsole client={campaignSession}/></Suspense>
   </main>;
-  if(state.session&&state.selected)return <App key={state.selectionEpoch} onOpenAdmin={admin?()=>setAdminOpen(true):undefined} onChangeCampaign={state.session.campaigns.length>1?changeCampaign:undefined}/>;
+  if(state.session&&state.selected)return <Suspense fallback={loading}><App key={state.selectionEpoch} onOpenAdmin={admin?()=>setAdminOpen(true):undefined} onChangeCampaign={state.session.campaigns.length>1?changeCampaign:undefined}/></Suspense>;
   return <AccessGateScreen user={null} authGate={gate} authError={error||null} isLoading={busy}
     onSignIn={signIn} onRecheckPending={()=>signIn()} onSignOut={logout}
     campaignContent={state.session&&<section aria-label="Selezione campagna" className="space-y-2">
