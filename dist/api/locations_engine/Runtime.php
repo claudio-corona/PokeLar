@@ -358,15 +358,17 @@ final class Runtime {
             $out['pois'][]=['id'=>(int)$p['id'],'name'=>$p['name'],'description'=>$p['description'],'stateLabel'=>$summary?$summary['stateLabel']:$p['state_label'],'x'=>$x,'y'=>$y,'actions'=>[],...($summary?['entity'=>$summary]:[])];
         }
         if($broadcast!==null)return ['dto'=>$out,'plan'=>$plan];
+        $visiblePoi=array_column($out['pois'],null,'id');
         foreach($this->rows('SELECT * FROM location_links WHERE campaign_id=? AND (from_location_id=? OR (is_bidirectional=1 AND to_location_id=?))',[$this->scope,$l['id'],$l['id']]) as $p)if($this->flag('link',$p,$viewer)){
             $side=(int)$p['from_location_id']===(int)$l['id']?'from':'to';
             if($p[$side.'_map_id']!==null&&(int)$p[$side.'_map_id']!==$mapId)continue;
             $x=$p[$side.'_x']===null?null:(float)$p[$side.'_x'];$y=$p[$side.'_y']===null?null:(float)$p[$side.'_y'];if($x!==null&&!$allowedPoint(['x'=>$x,'y'=>$y]))continue;
-            $out['links'][]=['id'=>(int)$p['id'],'name'=>$p['name'],'accessState'=>$this->linkAccessAllowed($p,$viewer)?\pokelar_entity_link_access($this->pdo,$this->scope,$p):'blocked','minAccessLevel'=>(int)($p['min_access_level']??0),'accessDenied'=>!$this->linkAccessAllowed($p,$viewer),'x'=>$x,'y'=>$y];
+            $controller=(int)($p['controller_poi_id']??0);
+            $door=($visiblePoi[$controller]['entity']['category']??null)==='door';
+            $out['links'][]=['id'=>(int)$p['id'],...($door?['doorPoiId'=>$controller]:[]),'name'=>$p['name'],'accessState'=>$this->linkAccessAllowed($p,$viewer)?\pokelar_entity_link_access($this->pdo,$this->scope,$p):'blocked','minAccessLevel'=>(int)($p['min_access_level']??0),'accessDenied'=>!$this->linkAccessAllowed($p,$viewer),'x'=>$x,'y'=>$y];
         }
         // Loot without POI retains legacy room-level visibility; associated loot
         // is visible only with its authorized POI, never via an item ID alone.
-        $visiblePoi=array_column($out['pois'],null,'id');
         foreach($this->rows('SELECT id,item_id,item_name,quantity,poi_id FROM location_loot WHERE location_id=? AND is_collected=0 AND quantity>0 ORDER BY id',[$l['id']]) as $loot){
             $poi=$loot['poi_id']===null?null:($visiblePoi[(int)$loot['poi_id']]??null);
             if($loot['poi_id']!==null&&$poi===null)continue;
