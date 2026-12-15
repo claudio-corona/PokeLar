@@ -374,6 +374,7 @@ function pokemonEdits(resource: Resource, selected: RecordData, draft: RecordDat
   const original = recordDraft(resource, selected);
   const changes = Object.fromEntries(Object.entries(draft).filter(([key, value]) =>
     JSON.stringify(value) !== JSON.stringify(original[key])));
+  if ('skills' in changes) changes.expectedSkills = original.skills ?? {};
   return { ...changes, dbId: selected.dbId, progressionVersion: selected.progressionVersion };
 }
 

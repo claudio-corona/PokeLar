@@ -113,7 +113,7 @@ function pokelar_assert_pokemon_skill_cleanup_ready(array $row): void
 
 /** A full editor DTO contains the visible skills even for unrelated changes.
  * Preserve the stored JSON, including historical hidden skills, for a no-op.
- * Actual changes must still pass the original MC02 reconciliation guard. */
+ * The Master editor also uses this check on its original visible snapshot. */
 function pokelar_pokemon_skills_unchanged(array $row,mixed $input):bool
 {
     if(!is_array($input))return false;
@@ -127,4 +127,17 @@ function pokelar_pokemon_skills_unchanged(array $row,mixed $input):bool
     $visible=pokelar_filter_removed_pokemon_skills($stored);
     ksort($visible);ksort($input);
     return $visible===$input;
+}
+
+// Only the visible part of the locked record can be replaced. MC02 remains
+// responsible for any refund or change to historical allocations.
+function pokelar_merge_visible_pokemon_skills(array $row,mixed $expected,mixed $input): array
+{
+    pokelar_assert_pokemon_skill_input($input);
+    if (!pokelar_pokemon_skills_unchanged($row,$expected)) {
+        throw new DomainException('Le skill sono cambiate o non sono leggibili. Riapri la scheda prima di salvare.',409);
+    }
+    $stored=pokelar_json_decode_array($row['skills_json']??null);
+    $historical=array_diff_key($stored,pokelar_filter_removed_pokemon_skills($stored));
+    return $input + $historical;
 }

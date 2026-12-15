@@ -47,3 +47,11 @@ mc02_check(!pokelar_pokemon_skills_unchanged($historical,['brawl'=>4,'alert'=>1]
 mc02_check(!pokelar_pokemon_skills_unchanged($historical,['brawl'=>3,'alert'=>1,'Empatia'=>0]),'Hidden skills cannot be erased through editor');
 mc02_check(!pokelar_pokemon_skills_unchanged(['skills_json'=>'{broken'],[]),'Invalid JSON does not count as a no-op');
 mc02_refuses(fn()=>pokelar_assert_pokemon_skill_cleanup_ready($historical));
+
+$visible=['brawl'=>3,'alert'=>1];
+$edited=pokelar_merge_visible_pokemon_skills($historical,$visible,['brawl'=>4,'alert'=>1]);
+mc02_check($edited===['brawl'=>4,'alert'=>1,'Empatia'=>2,'Medicina'=>1],'Master edits preserve historical aliases and points');
+mc02_check(pokelar_plan_pokemon_skill_cleanup($edited,[])['refund']===3,'Future refund unchanged');
+mc02_refuses(fn()=>pokelar_merge_visible_pokemon_skills($historical,['brawl'=>2],['brawl'=>4]));
+mc02_refuses(fn()=>pokelar_merge_visible_pokemon_skills($historical,$visible,['medicine'=>1]));
+mc02_refuses(fn()=>pokelar_merge_visible_pokemon_skills(['skills_json'=>'{broken'],[],['alert'=>3]));
