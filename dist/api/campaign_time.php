@@ -225,7 +225,7 @@ function pokelar_campaign_pokemon_center(PDO $pdo,?string $scope): int
     $q->execute($args);
     $team=$q->fetchAll(PDO::FETCH_ASSOC);
     $mode=pokelar_defense_mode($pdo,$scope);
-    $save=$pdo->prepare("UPDATE trainer_pokemon SET hp_current=?,will_current=?,status_condition='Sano',
+    $save=$pdo->prepare("UPDATE trainer_pokemon SET hp_current=?,status_condition='Sano',
         battle_conditions_json=NULL WHERE id=?".$where);
     $species=[];
     foreach($team as $row){
@@ -236,7 +236,7 @@ function pokelar_campaign_pokemon_center(PDO $pdo,?string $scope): int
         if(isset(pokelar_json_decode_array($row['battle_profile_json']??null)['potionStabilization'])){
             pokelar_clear_potion_stabilization($pdo,$id,$scope);
         }
-        $save->execute([$stats['maxHp']??$row['hp_max'],$stats['maxWill']??$row['will_max'],$id,...$args]);
+        $save->execute([$stats['maxHp']??$row['hp_max'],$id,...$args]);
     }
     return count($team);
 }
