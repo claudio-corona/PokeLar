@@ -625,7 +625,7 @@ function pokelar_cam_dispatch(PDO $pdo,array $cfg,string $method,string $route):
         $result=pokelar_cam_http_read($pdo,$claims,'read',fn($ctx)=>['ok'=>true,'defenseMode'=>pokelar_defense_mode($pdo,$ctx['campaignId']),
             'combatRules'=>(pokelar_combat_settings($pdo,$ctx['campaignId'])['combatRules']??[])+POKELAR_COMBAT_DEFAULTS,
             'technicalMoves'=>$ctx['role']==='master'?(pokelar_combat_settings($pdo,$ctx['campaignId'])['technicalMoves']??[]):[],
-            'ranks'=>POKELAR_RANKS,'trainerAgeBonuses'=>POKELAR_TRAINER_AGE_BONUSES]);
+            'ranks'=>POKELAR_RANKS,'trainerAgeBonuses'=>POKELAR_TRAINER_AGE_BONUSES,'trainerAttributeLimits'=>pokelar_trainer_editor_limits()]);
         pokelar_json(200,$result);
     }
     if(in_array($method,['GET','POST'],true)&&preg_match('~^/progression/(?:(pokemon|trainer)/([1-9][0-9]*)|(me))$~D',$route,$m)){

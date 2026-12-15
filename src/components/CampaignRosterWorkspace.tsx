@@ -2,7 +2,7 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 import type {BoundCampaignClient,Membership} from '../services/campaignSession';
 import type {AdminTrainerListRow,CloudTrainerBundle,TrainerStatus,PokemonMember} from '../types/pokelar';
 import {CompactTable,EditorTabs,FieldGroup} from './MasterRecordFields';
-import {TrainerFields,trainerDefaults,type TrainerCreationRules} from './MasterTrainerFields';
+import {checkNpcAllocation,TrainerFields,trainerDefaults,type TrainerCreationRules} from './MasterTrainerFields';
 import {silphAction,silphSecondary} from './silphTheme';
 import {MasterPokemonAutoFields} from './MasterPokemonFields';
 import {MasterQuickView,pokemonSpecies,type MasterRecordRef,type MasterRecordLoader} from './MasterQuickView';
@@ -50,6 +50,7 @@ export default function CampaignRosterWorkspace({client,membership,onRosterChang
   });
   const create=()=>void run(async()=>{
     if(!form||!master||readOnly||!form.name.trim())return;
+    checkNpcAllocation(form,rules);
     // The existing writer persists skillList atomically with the new sheet.
     // No implicit media, account membership or cross-campaign reference.
     const {imageUrl,screensaverUrl,...payload}=form;

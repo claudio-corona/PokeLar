@@ -100,7 +100,8 @@ function ItemCategoryField({ value, options, onChange }: {
   </div>;
 }
 
-export function RecordFields({ data, onChange, itemCategories }: {
+export function RecordFields({ data, onChange, itemCategories, bounds }: {
+  bounds?: Record<string, {min:number; max:number}>;
   itemCategories?: string[];
   data: Record<string, unknown>;
   onChange: (data: Record<string, unknown>) => void;
@@ -110,12 +111,12 @@ export function RecordFields({ data, onChange, itemCategories }: {
       key === 'category' && itemCategories
         ? <ItemCategoryField key={key} options={itemCategories} value={String(value ?? '')}
             onChange={category => onChange({ ...data, category })} />
-        : <ValueField key={key} name={key} value={value}
+        : <ValueField key={key} name={key} value={value} bounds={bounds?.[key]}
       onChange={(next) => onChange({ ...data, [key]: next })} />)}
   </div>;
 }
 
-function ValueField({ name, value, onChange }: { name: string; value: unknown; onChange: (value: unknown) => void }) {
+function ValueField({ name, value, onChange, bounds }: { bounds?: {min:number; max:number}; name: string; value: unknown; onChange: (value: unknown) => void }) {
   const label = labels[name] ?? name.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (first) => first.toUpperCase());
   if (Array.isArray(value)) {
     return <div className="min-w-0 sm:col-span-2 xl:col-span-3">
@@ -160,9 +161,9 @@ function ValueField({ name, value, onChange }: { name: string; value: unknown; o
   </label>;
   const numeric = numericKeys.has(name) || typeof value === 'number';
   if (numeric) return <NumberStepper label={label} value={value == null ? null : Number(value)}
-    min={['trainingPoints', 'quantity'].includes(name) ? 0 : undefined}
-    max={name === 'trainingPoints' ? 4294967295 : undefined} step={['heightM', 'weightKg'].includes(name) ? 0.1 : 1}
-    onChange={onChange} />;
+    min={bounds?.min ?? (['trainingPoints', 'quantity'].includes(name) ? 0 : undefined)}
+    max={bounds?.max ?? (name === 'trainingPoints' ? 4294967295 : undefined)} step={['heightM', 'weightKg'].includes(name) ? 0.1 : 1}
+    onChange={bounds ? n => onChange(Math.trunc(n ?? bounds.min)) : onChange} />;
   return <label className="min-w-0 text-sm text-slate-200">{label}
     <input className={masterField} value={display} onChange={(event) => onChange(event.target.value)} />
   </label>;

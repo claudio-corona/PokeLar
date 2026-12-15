@@ -28,7 +28,7 @@ import * as db from '../services/cloudDbClient';
 import type { AdminTrainerListRow, ArchiveDocumentEntry, ArchiveFolderEntry, BorsaItem, CloudTrainerBundle, PokelarConfig, TrainerSkillEntry, TrainerStatus } from '../types/pokelar';
 
 import { CompactTable, EditorTabs, FieldGroup, NumberStepper, RecordFields, localizeNature } from './MasterRecordFields';
-import { TrainerFields, trainerDefaults, type TrainerCreationRules } from './MasterTrainerFields';
+import { checkNpcAllocation, TrainerFields, trainerDefaults, type TrainerCreationRules } from './MasterTrainerFields';
 import { CatalogPicker, MasterPokemonAutoFields, MasterPokemonFields, PokeballPicker } from './MasterPokemonFields';
 
 const field = 'w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-sm text-slate-100 focus:border-cyan-500 focus:outline-none';
@@ -639,13 +639,13 @@ function TrainerEditor({ trainers, reload, onAccountChanged, onQuick }: { traine
   const [trainerCatalog, setTrainerCatalog] = useState<db.CloudMasterBootstrap | null>();
   const [creationRules, setCreationRules] = useState<TrainerCreationRules | null>();
   useEffect(() => {
-    if (!editing || bundle) return;
+    if (!editing || (bundle && form.trainerType !== 'PNG')) return;
     let active = true;
     void apiRequest<TrainerCreationRules>('/api/progression/rules')
       .then((rules) => { if (active) setCreationRules(rules); })
       .catch(() => { if (active) setCreationRules(null); });
     return () => { active = false; };
-  }, [editing, bundle]);
+  }, [editing, bundle, form.trainerType]);
   useEffect(() => {
     if (!['Borsa', 'DEX', 'Moduli'].includes(tab)) return;
     void db.fetchMasterBootstrapFromCloudDb().then(setTrainerCatalog);
@@ -698,6 +698,7 @@ function TrainerEditor({ trainers, reload, onAccountChanged, onQuick }: { traine
       {bundle && tab === 'ARCHIVE' ? <div className="mt-3"><ArchiveEditor trainers={trainers} trainerId={bundle.trainerId} /></div> :
     <form className="mt-3 space-y-3" onSubmit={(e) => { e.preventDefault(); void run(async () => {
       if (!form.name.trim()) throw new Error('Inserisci il nome dell’allenatore.');
+      checkNpcAllocation(form, creationRules, bundle?.trainerStatus);
       if (!bundle) {
         const created = await db.createAdminTrainer({ ...form, pokelarConfig: advanced.pokelarConfig });
         if (form.skillList?.length || form.specializations?.length) await db.saveAdminTrainerSkills(created.trainerId, form.skillList ?? [], form.specializations);

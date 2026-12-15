@@ -239,6 +239,7 @@ export interface TrainerSkillEntry {
 }
 
 export interface TrainerStatus {
+  trainerAttributeLimits?: Record<string, Record<string, number>>;
   batteryPercent?: number | null;
   hungerPercent?:number|null;
   campaignHour?: number | null;
