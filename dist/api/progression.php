@@ -226,6 +226,18 @@ function pokelar_progression_limits(array $state, array $traits, ?array $species
     return $limits;
 }
 
+// Provide the editor with the same caps used by advancement, including personal limits.
+function pokelar_trainer_editor_limits(array $state=[]): array
+{
+    $traits=['attributes'=>array_diff_key(POKELAR_ATTRIBUTES,['spe'=>true])];
+    $result=[];
+    foreach(POKELAR_RANKS as $index=>$rank){
+        $limits=pokelar_progression_limits($state,$traits,null,null,$index);
+        foreach($limits as $key=>$limit)$result[$rank['name']][POKELAR_ATTRIBUTES[$key]]=$limit;
+    }
+    return $result;
+}
+
 function pokelar_apply_distribution(array &$state, array $traits, array $limits, int $rank, array $allocation, bool $retrain, bool $pokemon): array
 {
     if (array_diff(array_keys($allocation), ['attributes','social','skills'])) throw new DomainException('Categoria di progressione non valida.');
@@ -775,7 +787,7 @@ function pokelar_handle_progression(PDO $pdo, array $cfg, string $method, string
         $raw = $pdo->query("SELECT settings_json FROM campaign_config WHERE id='master'")->fetchColumn();
         $settings = pokelar_json_decode_array($raw ?: null);
         pokelar_json(200,['ok'=>true,'defenseMode'=>pokelar_defense_mode($pdo),'ranks'=>POKELAR_RANKS,
-            'trainerAgeBonuses'=>POKELAR_TRAINER_AGE_BONUSES,
+            'trainerAgeBonuses'=>POKELAR_TRAINER_AGE_BONUSES,'trainerAttributeLimits'=>pokelar_trainer_editor_limits(),
             'technicalMoves'=>$actor['role']==='master' ? ($settings['technicalMoves'] ?? []) : []]);
     }
     if(!in_array($method,['GET','POST'],true)||!preg_match('#^/progression/(?:(pokemon|trainer)/(\d+)|(me))$#',$route,$match))return;
