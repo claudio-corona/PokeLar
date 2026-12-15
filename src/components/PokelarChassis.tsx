@@ -388,6 +388,7 @@ export function PokelarChassis({
   const [pokemonProgression, setPokemonProgression] = useState<Record<string, { megaForm?: number; revision: number }>>({});
   const [opposingDefense,setOpposingDefense] = useState<{ physical: string; special: string }>({physical:'',special:''});
   const [pokemonCardTab, setPokemonCardTab] = useState<Record<string, PokemonCardTab>>({});
+  const [selectedSquadPokemonId, setSelectedSquadPokemonId] = useState<string | null>(null);
   // Track live inline dice roll results for moves
   const [lastInlineRoll, setLastInlineRoll] = useState<Record<string, { dice: number[]; successes: number; label: string }>>({});
   const savingVitals = useRef(new Set<number>());
@@ -511,6 +512,12 @@ export function PokelarChassis({
       !['____', 'VUOTO', 'NONE', '-', '#', ''].includes(species.toUpperCase())
     );
   });
+
+  const visibleSquadPokemonId = activeSquad.find(pkmn => pkmn.id === selectedSquadPokemonId)?.id ?? activeSquad[0]?.id ?? null;
+  // Keep the selection valid when the squad changes (e.g. transfer to another trainer).
+  useEffect(() => {
+    if (selectedSquadPokemonId !== visibleSquadPokemonId) setSelectedSquadPokemonId(visibleSquadPokemonId);
+  }, [selectedSquadPokemonId, visibleSquadPokemonId]);
 
   const [inPokelarIds, setInPokelarIds] = useState<string[]>([]);
   useEffect(() => { setInPokelarIds(trainerStatus?.porygonInsideIds ?? []); }, [trainerStatus]);
@@ -1513,6 +1520,24 @@ export function PokelarChassis({
 
                     {activeSquad.length > 0 ? (
                       <div className="space-y-3">
+                        <div role="group" aria-label="Seleziona Pokémon della squadra"
+                          className="flex items-center gap-1.5 overflow-x-auto rounded-xl border border-slate-800 bg-slate-950/80 p-1.5 [scrollbar-width:thin]">
+                          {activeSquad.map(pkmn => {
+                            const selected = visibleSquadPokemonId === pkmn.id;
+                            const name = pkmn.nickname || pkmn.name;
+                            return (
+                              <button key={pkmn.id} type="button" aria-label={name} title={name} aria-pressed={selected}
+                                onClick={() => { if (!selected) { pokelarAudio.playClick(); setSelectedSquadPokemonId(pkmn.id); } }}
+                                className={`relative flex size-12 sm:size-16 shrink-0 items-center justify-center rounded-lg border-2 p-0.5 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-cyan-200 ${selected
+                                  ? 'border-cyan-400 bg-cyan-950/70 shadow-[0_0_8px_rgba(34,211,238,0.3)]'
+                                  : 'border-slate-700 bg-slate-900 hover:border-cyan-600 hover:bg-slate-800'}`}>
+                                <img src={getPokemonSpriteUrl(pkmn.dexNumber || pkmn.species || pkmn.name, pkmn.species)}
+                                  alt="" className="h-full w-full object-contain [image-rendering:pixelated]" draggable={false}
+                                  onError={e => { if (!e.currentTarget.src.endsWith('/Silph.PNG')) e.currentTarget.src = '/Silph.PNG'; }} />
+                              </button>
+                            );
+                          })}
+                        </div>
                         {activeSquad.map((pkmn) => {
                           const currentStats = {
                             ...pkmn.stats,
@@ -1560,7 +1585,8 @@ export function PokelarChassis({
                           return (
                             <div
                               key={pkmn.id}
-                              className={`p-3 bg-slate-900/95 rounded-xl border space-y-2.5 shadow-md transition-colors ${
+                              hidden={pkmn.id !== visibleSquadPokemonId}
+                              className={`${pkmn.id !== visibleSquadPokemonId ? 'hidden ' : ''}p-3 bg-slate-900/95 rounded-xl border space-y-2.5 shadow-md transition-colors ${
                                 isInsidePokelar
                                   ? 'border-cyan-500/60 shadow-[0_0_18px_rgba(6,182,212,0.16)]'
                                   : 'border-slate-800'
