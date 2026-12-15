@@ -79,12 +79,38 @@ export function PointBudget({ spent, total }: { spent: number; total: number }) 
   </p>;
 }
 
-export function RecordFields({ data, onChange }: {
+function ItemCategoryField({ value, options, onChange }: {
+  value: string;
+  options: string[];
+  onChange: (value: string) => void;
+}) {
+  const [custom, setCustom] = useState(false);
+  return <div className="min-w-0 text-sm text-slate-200">
+    <label>Categoria
+      <select className={masterField} value={custom ? '' : value} onChange={event => {
+        setCustom(!event.target.value);
+        onChange(event.target.value);
+      }}>
+        {options.map(category => <option key={category} value={category}>{category}</option>)}
+        <option value="">Nuova categoria…</option>
+      </select>
+    </label>
+    {custom && <input className={masterField} aria-label="Nome nuova categoria" placeholder="Nome nuova categoria"
+      autoFocus required maxLength={64} value={value} onChange={event => onChange(event.target.value)} />}
+  </div>;
+}
+
+export function RecordFields({ data, onChange, itemCategories }: {
+  itemCategories?: string[];
   data: Record<string, unknown>;
   onChange: (data: Record<string, unknown>) => void;
 }) {
   return <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
-    {Object.entries(data).filter(([key])=>key!=='happinessPercent').map(([key, value]) => <ValueField key={key} name={key} value={value}
+    {Object.entries(data).filter(([key])=>key!=='happinessPercent').map(([key, value]) =>
+      key === 'category' && itemCategories
+        ? <ItemCategoryField key={key} options={itemCategories} value={String(value ?? '')}
+            onChange={category => onChange({ ...data, category })} />
+        : <ValueField key={key} name={key} value={value}
       onChange={(next) => onChange({ ...data, [key]: next })} />)}
   </div>;
 }

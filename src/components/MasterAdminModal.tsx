@@ -22,7 +22,7 @@ import { MasterComEditor } from './MasterComEditor';
 import { ProgressionPanel, ProgressionRulesPanel } from './ProgressionPanel';
 import { silphMasterAction } from './silphTheme';
 import { SilphDialogHeader } from './SilphTransferDialog';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRightLeft, BookOpen, Database, FolderArchive, Plus, Search, Swords, X } from 'lucide-react';
 import * as db from '../services/cloudDbClient';
 import type { AdminTrainerListRow, ArchiveDocumentEntry, ArchiveFolderEntry, BorsaItem, CloudTrainerBundle, PokelarConfig, TrainerSkillEntry, TrainerStatus } from '../types/pokelar';
@@ -314,8 +314,9 @@ const resources: Resource[] = [
     save: db.saveAdminMove, remove: (row) => db.deleteAdminMove(row.dbId) },
   { label: 'Abilità', initial: { name: '', nameEn: '', type: 'Comune' }, load: () => catalog('abilities'),
     save: db.saveAdminAbility, remove: (row) => db.deleteAdminAbility(row.dbId) },
-  { label: 'Strumenti', upload: [{ field: 'imageUrl', label: 'Immagine strumento', kind: 'item_icon' }], initial: { name: '', category: '', description: '', effect: '' }, load: () => catalog('items'),
-    save: db.saveAdminItem, remove: (row) => db.deleteAdminItem(row.dbId) },
+  { label: 'Strumenti', upload: [{ field: 'imageUrl', label: 'Immagine strumento', kind: 'item_icon' }], initial: { name: '', category: 'Strumento Base', description: '', effect: '' }, load: () => catalog('items'),
+    save: (row) => db.saveAdminItem({ ...row, category: row.category?.trim() || 'Strumento Base' }),
+    remove: (row) => db.deleteAdminItem(row.dbId) },
   { label: 'Legenda mosse', initial: { label: '', comment: '', notes: '' }, load: () => catalog('movePropertyNotes'),
     save: (row) => db.saveAdminMoveProperty({ label: row.label, comment: row.comment, notes: row.notes, ...(row.key ? { key: row.key } : {}) }),
     remove: (row) => db.deleteAdminMoveProperty(row.id) },
@@ -345,7 +346,7 @@ const extraFields: Record<string, RecordData> = {
     properties: '', moveGroup: '', sourcePage: '', comments: '' },
   Abilità: { trigger: '', description: '', mechanicalEffects: '', sourcePage: '', isCustom: false },
   Strumenti: { cost: '', imageUrl: '', isHealingItem: false, defaultMaxUses: null, isConsumable: true,
-    isStackable: true, healingUnits: null, specialProperties: '', isCustom: false },
+    isStackable: true, healingUnits: null, specialProperties: '' },
   Magazzino: { category: '', reparto: '', impiego: '', description: '', effect: '', imageUrl: '', cost: '',
     isAvailable: true, maxLimitPerTrainer: null, notes: '' },
   Mensa: { category: '', description: '', effect: '', imageUrl: '', cost: '', available: true, dailyLimit: null, notes: '' },
@@ -357,6 +358,11 @@ const recordDraft = (resource: Resource, row: RecordData = {}) => {
   const defaults = { ...resource.initial, ...extraFields[resource.label] };
   const result = { ...defaults, ...row };
   if (resource.label==='Pokémon') delete result.happinessPercent;
+  // The server assigns the item type at creation and preserves it on edits.
+  if (resource.label === 'Strumenti') {
+    delete result.isCustom;
+    result.category = result.category?.trim() || defaults.category;
+  }
   if (resource.label==='Pokémon' && result.baseStats) result.stats=result.baseStats;
   if (resource.label==='Pokémon' && result.baseSocialStats) result.socialStats=result.baseSocialStats;
   if (result.nature && resource.label !== 'Pokémon') result.nature = localizeNature(result.nature);
@@ -385,6 +391,16 @@ function ResourceEditor({ resource, trainers, onSaved, trainerId, openRecord, wi
   const linksPokemon = resource.label === 'DEX';
   const [draft, setDraft] = useState(() => recordDraft(resource, openRecord ?? (trainerId ? { trainerId } : undefined)));
   const [selected, setSelected] = useState<RecordData | undefined>(openRecord);
+  const itemCategories = useMemo(() => {
+    if (resource.label !== 'Strumenti') return undefined;
+    const categories = new Map<string, string>();
+    for (const raw of [selected?.category, resource.initial.category, ...rows.map(row => row.category)]) {
+      const category = String(raw ?? '').trim();
+      const key = category.toLocaleLowerCase('it');
+      if (category && !categories.has(key)) categories.set(key, category);
+    }
+    return [...categories.values()].sort((a, b) => a.localeCompare(b, 'it'));
+  }, [resource, rows, selected]);
   const [editing, setEditing] = useState(Boolean(openRecord));
   const [automatic, setAutomatic] = useState(false);
   const [descending, setDescending] = useState(false);
@@ -465,6 +481,7 @@ function ResourceEditor({ resource, trainers, onSaved, trainerId, openRecord, wi
         ? await db.createAdminTrainerPokemon(draft.trainerId ?? null, { name: draft.name, speciesId: draft.speciesId, rank: draft.rank, autoGenerate: true })
         : null;
       const saved = automatic ? generated : await resource.save(draft);
+      if (resource.label === 'Strumenti' && !selected && saved) setEditing(false);
       if (resource.label === 'Pokémon' && saved && typeof saved === 'object') {
         setSelected(saved);
         setDraft(recordDraft(resource, saved));
@@ -539,7 +556,7 @@ function ResourceEditor({ resource, trainers, onSaved, trainerId, openRecord, wi
           ? <MasterPokemonAutoFields data={draft} onChange={setDraft} ownerField={wild ? null : ownerField} />
           : <MasterPokemonFields data={draft} onChange={setDraft} ownerField={wild ? null : ownerField} spriteField={uploadFields} />
         : <FieldGroup title={resource.label}>
-            <RecordFields data={Object.fromEntries(Object.entries(draft).filter(([key]) => linksPokemon && draft.pokemonId
+            <RecordFields itemCategories={itemCategories} data={Object.fromEntries(Object.entries(draft).filter(([key]) => linksPokemon && draft.pokemonId
                 ? ['dexLevel', 'contextNotes', 'levelStatus'].includes(key)
                 : !['id', 'dbId', 'trainerId', 'loot', 'lastUpdated', 'itemId', 'pokemonId', 'pokemon', 'key', 'useProfile', 'effectDefinitions', 'medicine', 'campaignEffects'].includes(key)))}
               onChange={(value) => setDraft({ ...draft, ...value })} />
