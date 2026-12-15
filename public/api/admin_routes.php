@@ -1327,9 +1327,12 @@ function pokelar_admin_roster_service(PDO $pdo,array $actor,string $method,strin
         if (!$row) {
             return [404,['ok' => false, 'error' => 'Pokémon non trovato.']];
         }
-        $speciesId = isset($body['speciesId']) && is_numeric($body['speciesId'])
-            ? (int) $body['speciesId']
-            : pokelar_resolve_species_id($pdo, $body['dexNumber'] ?? $row['dex_number'], (string) ($body['species'] ?? $body['name'] ?? $row['species_name']));
+        $speciesId = $row['species_id'] === null ? null : (int)$row['species_id'];
+        if (array_key_exists('speciesId',$body) || array_key_exists('species',$body) || array_key_exists('dexNumber',$body)) {
+            $speciesId = is_numeric($body['speciesId'] ?? null)
+                ? (int)$body['speciesId']
+                : pokelar_resolve_species_id($pdo, $body['dexNumber'] ?? $row['dex_number'], (string)($body['species'] ?? $row['species_name']));
+        }
 
         $previousTrainer = isset($row['trainer_id']) ? (int) $row['trainer_id'] : null;
         $trainerId = array_key_exists('trainerId', $body) ? ((int) $body['trainerId'] ?: null) : $previousTrainer;
@@ -1394,7 +1397,8 @@ function pokelar_admin_roster_service(PDO $pdo,array $actor,string $method,strin
                 }
             }
             if($scope!==null){
-                if($trainerId!==null)pokelar_cam_admin_trainer_guard($pdo,$scope,$trainerId,true);
+                if($trainerId!==null && pokelar_cam_admin_trainer_guard($pdo,$scope,$trainerId,true)['is_archived'])
+                    throw new DomainException('Allenatore archiviato.',409);
                 if(!$reassigned&&$heldChanges)throw new DomainException('Usa la Borsa per modificare l’equipaggiamento.',409);
                 if($row['held_inventory_id']!==null)pokelar_cam_inventory_guard($pdo,(int)$previousTrainer,(int)$row['held_inventory_id'],$scope);
                 $body['spriteUrl']=$row['sprite_url'];
@@ -1405,7 +1409,10 @@ function pokelar_admin_roster_service(PDO $pdo,array $actor,string $method,strin
                 $next->execute([$trainerId,$isReserve,...$args]);
                 $slot = (int) $next->fetchColumn();
             }
-            if($scope!==null&&$trainerId!==null)pokelar_cam_admin_slot_guard($pdo,$scope,$trainerId,$isReserve,$slot,$tpId);
+            $slot=max(1,$slot);
+            if($scope!==null && $trainerId!==null && ($reassigned || $isReserve!==(int)$row['is_reserve'] || $slot!==(int)$row['slot_number'])){
+                pokelar_cam_admin_slot_guard($pdo,$scope,$trainerId,$isReserve,$slot,$tpId);
+            }
             $baseHp = array_key_exists('hpBase', $body)
                 ? (is_numeric($body['hpBase']) ? (int) $body['hpBase'] : null)
                 : $row['hp_base'];

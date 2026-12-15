@@ -369,6 +369,14 @@ const recordDraft = (resource: Resource, row: RecordData = {}) => {
   return result;
 };
 
+// Compare the editable base values, excluding temporary campaign bonuses.
+function pokemonEdits(resource: Resource, selected: RecordData, draft: RecordData): RecordData {
+  const original = recordDraft(resource, selected);
+  const changes = Object.fromEntries(Object.entries(draft).filter(([key, value]) =>
+    JSON.stringify(value) !== JSON.stringify(original[key])));
+  return { ...changes, dbId: selected.dbId, progressionVersion: selected.progressionVersion };
+}
+
 function ResourceEditor({ resource, trainers, onSaved, trainerId, openRecord, wild = false, onQuick }: {
   resource: Resource;
   trainers: AdminTrainerListRow[];
@@ -480,7 +488,9 @@ function ResourceEditor({ resource, trainers, onSaved, trainerId, openRecord, wi
       const generated = automatic
         ? await db.createAdminTrainerPokemon(draft.trainerId ?? null, { name: draft.name, speciesId: draft.speciesId, rank: draft.rank, autoGenerate: true })
         : null;
-      const saved = automatic ? generated : await resource.save(draft);
+      const payload = resource.label === 'Pokémon' && selected?.dbId
+        ? pokemonEdits(resource, selected, draft) : draft;
+      const saved = automatic ? generated : await resource.save(payload);
       if (resource.label === 'Strumenti' && !selected && saved) setEditing(false);
       if (resource.label === 'Pokémon' && saved && typeof saved === 'object') {
         setSelected(saved);
@@ -592,7 +602,7 @@ function ResourceEditor({ resource, trainers, onSaved, trainerId, openRecord, wi
           });
         }}>Aggiungi oggetto</button>
       </div>}
-      <div className="sticky bottom-0 flex gap-2 border-t border-slate-700 bg-slate-950 py-3">
+      <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-t border-slate-700 bg-slate-950 py-3">
         <button className={primary} disabled={busy || (automatic && !autoReady)}>{busy ? 'Salvataggio…' : automatic ? 'Genera Pokémon' : 'Salva'}</button>
         {selected && resource.remove && <button type="button" className={button} disabled={busy} onClick={() => {
           if (!window.confirm(`Eliminare «${label(selected)}»?`)) return;
@@ -606,8 +616,9 @@ function ResourceEditor({ resource, trainers, onSaved, trainerId, openRecord, wi
             setStatus('Record eliminato.');
           });
         }}>Elimina</button>}
+        {resource.label === 'Pokémon' && status && <p role="status" className={status.startsWith('Salvato') ? 'text-emerald-300' : 'text-amber-200'}>{status}</p>}
       </div>
-      {status && <p role="status" className={status.includes('salvat') || status.startsWith('Salvat') ? 'text-emerald-300' : 'text-amber-200'}>{status}</p>}
+      {resource.label !== 'Pokémon' && status && <p role="status" className={status.includes('salvat') || status.startsWith('Salvat') ? 'text-emerald-300' : 'text-amber-200'}>{status}</p>}
     </form>
     </RecordPanel>}
     {progression && selected?.dbId && <ProgressionPanel master pokemonId={selected.dbId} title={`Progressione · ${label(selected)}`}
@@ -639,13 +650,13 @@ function TrainerEditor({ trainers, reload, onAccountChanged, onQuick }: { traine
   const [trainerCatalog, setTrainerCatalog] = useState<db.CloudMasterBootstrap | null>();
   const [creationRules, setCreationRules] = useState<TrainerCreationRules | null>();
   useEffect(() => {
-    if (!editing || (bundle && form.trainerType !== 'PNG')) return;
+    if (!editing) return;
     let active = true;
     void apiRequest<TrainerCreationRules>('/api/progression/rules')
       .then((rules) => { if (active) setCreationRules(rules); })
       .catch(() => { if (active) setCreationRules(null); });
     return () => { active = false; };
-  }, [editing, bundle, form.trainerType]);
+  }, [editing]);
   useEffect(() => {
     if (!['Borsa', 'DEX', 'Moduli'].includes(tab)) return;
     void db.fetchMasterBootstrapFromCloudDb().then(setTrainerCatalog);
@@ -716,7 +727,7 @@ function TrainerEditor({ trainers, reload, onAccountChanged, onQuick }: { traine
       setStatus('Allenatore salvato.');
     }); }}>
       {['Generali', 'Attributi', 'Skill'].includes(tab) && <TrainerFields value={form} onChange={setForm} tab={tab}
-        creating={!bundle} rules={creationRules} />}
+        rules={creationRules} />}
       {bundle && tab === 'Generali' && <FieldGroup title="Account Google">
         {bundle.linkedUsers?.length ? bundle.linkedUsers.map((user) => <p key={user.id} className="text-sm">{user.email} · {user.status}</p>) : <p className="text-sm text-slate-400">Nessun account associato</p>}
         <button type="button" className={button} onClick={() => setNested({ label: 'Account' })}>Gestisci account</button>

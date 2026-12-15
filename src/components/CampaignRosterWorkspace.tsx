@@ -91,7 +91,7 @@ export default function CampaignRosterWorkspace({client,membership,onRosterChang
       {form&&<form className="space-y-3" onSubmit={event=>{event.preventDefault();create();}}>
         <h4 className="text-sm">Nuovo {form.trainerType}</h4>
         <EditorTabs tabs={['Generali','Attributi','Skill']} active={tab} onSelect={setTab}/>
-        <fieldset disabled={busy||readOnly}><TrainerFields value={form} onChange={setForm} tab={tab} creating rules={rules} hideMedia/></fieldset>
+        <fieldset disabled={busy||readOnly}><TrainerFields value={form} onChange={setForm} tab={tab} rules={rules} hideMedia/></fieldset>
         <div className="flex flex-wrap gap-2"><button className={silphAction} type="submit" disabled={busy||!form.name.trim()||readOnly}>Salva nuovo allenatore</button><button className={silphSecondary} type="button" disabled={busy} onClick={()=>setForm(null)}>Annulla</button></div>
       </form>}
       {bundle&&<div className="space-y-2">

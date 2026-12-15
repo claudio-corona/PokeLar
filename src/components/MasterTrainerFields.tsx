@@ -38,23 +38,22 @@ function allocation(value: TrainerStatus, rules?: TrainerCreationRules | null) {
   return {rank, age, skills, spent, total, limits, overLimit};
 }
 
-export function TrainerFields({ value, onChange, tab, creating, rules, hideMedia=false }: {
+export function TrainerFields({ value, onChange, tab, rules, hideMedia=false }: {
   value: TrainerStatus; onChange: (value: TrainerStatus) => void; tab: string;
-  creating: boolean; rules?: TrainerCreationRules | null; hideMedia?: boolean;
+  rules?: TrainerCreationRules | null; hideMedia?: boolean;
 }) {
   const write = (patch: Record<string, unknown>) => onChange({ ...value, ...patch });
   const npc = value.trainerType === 'PNG';
   const {rank, age, skills, spent, total, limits, overLimit} = allocation(value, rules);
   const counter = (bucket: keyof typeof spent) => {
-    if (!creating && !npc) return null;
     if (!rank) return <p role="status" className="text-sm text-slate-400">
       {rules === null ? 'Regole di creazione non disponibili.' : rules ? 'Seleziona il rango in Generali.' : 'Caricamento dei punti disponibili…'}
     </p>;
     const over = bucket === 'attributes' ? overLimit.map(k => ({strength:'Forza',dexterity:'Destrezza',vitality:'Vitalità',insight:'Intuito'})[k])
       : bucket === 'skills' ? skills.filter(s => s.value > rank.skillCap).map(s => s.name) : [];
     return <>
-      <PointBudget spent={spent[bucket]} total={total[bucket]} allowExcess={npc} over={npc ? over : undefined} />
-      {npc && bucket !== 'skills' && <p className="text-xs text-slate-400">
+      <PointBudget spent={spent[bucket]} total={total[bucket]} allowExcess over={over} />
+      {bucket !== 'skills' && <p className="text-xs text-slate-400">
         {rank.name} · {rank[bucket]} punti · {age ? `${value.age} +${age[bucket]}` : 'Seleziona l’età in Generali per il bonus'}
       </p>}
     </>;
@@ -76,7 +75,7 @@ export function TrainerFields({ value, onChange, tab, creating, rules, hideMedia
     return <div className="grid gap-3 xl:grid-cols-2">
       <FieldGroup title="Attributi">
         {counter('attributes')}
-        {npc && limits && <p className="text-xs text-slate-400">
+        {limits && <p className="text-xs text-slate-400">
           Massimi · FOR {limits.strength} · DES {limits.dexterity} · VIT {limits.vitality} · INT {limits.insight}
         </p>}
         <RecordFields minimumKeys={npc ? primary : undefined} data={special > 1 ? { ...visible, special } : visible} onChange={(stats) => write({ stats: { special, ...stats } })} />
@@ -89,7 +88,7 @@ export function TrainerFields({ value, onChange, tab, creating, rules, hideMedia
   }
   return <FieldGroup title="Skill allenatore">
     {counter('skills')}
-    {(creating || npc) && rank && <p className="text-xs text-slate-400">Massimo {rank.skillCap} {rank.skillCap === 1 ? 'punto' : 'punti'} per skill al rango {rank.name}.</p>}
+    {rank && <p className="text-xs text-slate-400">Massimo {rank.skillCap} {rank.skillCap === 1 ? 'punto' : 'punti'} per skill al rango {rank.name}.</p>}
     {trainerSkillGroups.map((group) => <div key={group.category}>
       <h4 className="text-sm font-medium text-slate-300">{group.label}</h4>
       <div className="mt-1 grid grid-cols-2 gap-2 xl:grid-cols-4">

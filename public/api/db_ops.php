@@ -1493,7 +1493,7 @@ function pokelar_fetch_trainer_bundle(PDO $pdo, int $trainerId, bool $includeMas
         'skills' => $skillsObj,
         'skillList' => $skillList,
     ];
-    if($includeMasterNotes && $trainerStatus['trainerType']==='PNG' && !empty(pokelar_progression_state($t)['limits'])){
+    if($includeMasterNotes && !empty(pokelar_progression_state($t)['limits'])){
         $trainerStatus['trainerAttributeLimits']=pokelar_trainer_editor_limits(pokelar_progression_state($t));
     }
     $trainerStatus = array_filter($trainerStatus, static fn($v) => $v !== null);
