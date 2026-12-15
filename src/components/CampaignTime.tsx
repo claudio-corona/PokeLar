@@ -288,6 +288,20 @@ export function CampaignTimePanel({onChanged,client,readOnly=false}: {onChanged?
     setEffects(data.effects);setDevices(data.devices??null);if(data.campaign?.battery_drain_rate!=null)setRate(Number(data.campaign.battery_drain_rate));
   }
   useEffect(()=>{void load().catch(e=>setMessage(String(e)));},[]);
+  async function healPokemon() {
+    if(!clock||readOnly||busy)return;
+    if(!window.confirm('Ripristinare PS e Volontà e rimuovere le condizioni di stato di tutti i Pokémon dei PG non archiviati, inclusi quelli in riserva?'))return;
+    setBusy(true);
+    setMessage('');
+    try {
+      const {pokemonCount}=await request<{pokemonCount:number}>('/api/admin/campaign/center','PUT',{
+        expectedRevision:Number(clock.campaign_time_revision)
+      });
+      if(!client)invalidateCloudMasterCache();
+      await Promise.all([load(),onChanged?.()]);
+      setMessage(pokemonCount===0?'Nessun Pokémon dei PG da curare.':`Centro Pokémon · ${pokemonCount} Pokémon in piena salute.`);
+    } catch(e) {setMessage(String(e));} finally {setBusy(false);}
+  }
   async function change(feed=false,advance=false) {
     if (!clock || busy || readOnly) return;
     setBusy(true);setMessage('');
@@ -320,7 +334,20 @@ export function CampaignTimePanel({onChanged,client,readOnly=false}: {onChanged?
       <button disabled={readOnly||busy||!clock} onClick={()=>change()} className={silphCompactAction}>Salva</button>
       <button disabled={readOnly||busy||clock?.campaign_hour==null} onClick={()=>change(false,true)} className={silphCompactAction}><Clock className="inline size-4 mr-1"/>Avanza 8 ore</button>
     </div>
-    <section className="silph-container"><h4 className="silph-titolo-container">Sopravvivenza · pasto collettivo</h4><button disabled={readOnly||busy||clock?.campaign_hour==null} onClick={()=>change(true)} className={silphCompactAction}><Utensils className="inline size-4 mr-1"/>Pasto collettivo</button><p className="mt-1 text-xs text-slate-400">PG e Pokémon · 8 ore di protezione</p><p className="mt-2 text-xs text-slate-400">Protezione alimentare individuale: consultare le schede Allenatori e Pokémon.</p></section>
+    <section className="silph-container">
+      <h4 className="silph-titolo-container">Sopravvivenza e cure</h4>
+      <div className="flex flex-wrap gap-3 sm:gap-6">
+        <div>
+          <button type="button" disabled={readOnly||busy||clock?.campaign_hour==null} onClick={()=>change(true)} className={silphCompactAction}><Utensils className="inline size-4 mr-1"/>Pasto collettivo</button>
+          <p className="mt-1 text-xs text-slate-400">PG e Pokémon · 8 ore di protezione</p>
+        </div>
+        <div>
+          <button type="button" disabled={readOnly||busy||!clock} onClick={healPokemon} className={silphCompactAction}><HeartPulse className="inline size-4 mr-1"/>Centro Pokémon</button>
+          <p className="mt-1 text-xs text-slate-400">Squadra e riserva dei PG · PS, Volontà e condizioni di stato</p>
+        </div>
+      </div>
+      <p className="mt-2 text-xs text-slate-400">Protezione alimentare individuale: consultare le schede Allenatori e Pokémon.</p>
+    </section>
     {devices!==null&&client&&<section className="silph-container space-y-2"><h4 className="silph-titolo-container">Batteria PokéLar · media {devices.filter(d=>d.battery_percent!=null).length?Math.round(devices.reduce((n,d)=>n+(d.battery_percent??0),0)/devices.filter(d=>d.battery_percent!=null).length):"—"}%</h4>
       <label className="text-sm">Scarica ogni 8 ore (%) <input aria-label="Scarica ogni 8 ore" type="number" min={1} max={100} step={1} value={rate} onChange={e=>setRate(Number(e.target.value))} className="w-24 rounded bg-slate-950 p-2"/></label>
       <button className={silphCompactAction} disabled={readOnly||busy||!Number.isInteger(rate)||rate<1||rate>100} onClick={()=>void battery(false)}>Salva scarica</button>
