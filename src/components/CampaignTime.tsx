@@ -290,7 +290,7 @@ export function CampaignTimePanel({onChanged,client,readOnly=false}: {onChanged?
   useEffect(()=>{void load().catch(e=>setMessage(String(e)));},[]);
   async function healPokemon() {
     if(!clock||readOnly||busy)return;
-    if(!window.confirm('Ripristinare PS e Volontà e rimuovere le condizioni di stato di tutti i Pokémon dei PG non archiviati, inclusi quelli in riserva?'))return;
+    if(!window.confirm('Ripristinare i PS e rimuovere le condizioni di stato di tutti i Pokémon dei PG non archiviati, inclusi quelli in riserva? La Volontà resta invariata.'))return;
     setBusy(true);
     setMessage('');
     try {
@@ -343,7 +343,7 @@ export function CampaignTimePanel({onChanged,client,readOnly=false}: {onChanged?
         </div>
         <div>
           <button type="button" disabled={readOnly||busy||!clock} onClick={healPokemon} className={silphCompactAction}><HeartPulse className="inline size-4 mr-1"/>Centro Pokémon</button>
-          <p className="mt-1 text-xs text-slate-400">Squadra e riserva dei PG · PS, Volontà e condizioni di stato</p>
+          <p className="mt-1 text-xs text-slate-400">Squadra e riserva dei PG · PS e condizioni di stato</p>
         </div>
       </div>
       <p className="mt-2 text-xs text-slate-400">Protezione alimentare individuale: consultare le schede Allenatori e Pokémon.</p>
