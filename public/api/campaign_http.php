@@ -718,6 +718,16 @@ function pokelar_cam_dispatch(PDO $pdo,array $cfg,string $method,string $route):
         }catch(DomainException $e){pokelar_json(409,['ok'=>false,'error'=>$e->getMessage()]);}
         pokelar_json(200,['ok'=>true]+$result);
     }
+    if($method==='PUT'&&$route==='/admin/campaign/effects/cancel'){
+        $body=pokelar_read_json_body();
+        try{
+            pokelar_cam_http_read($pdo,$claims,'master_write',function($ctx)use($pdo,$body){
+                $result=pokelar_campaign_cancel_effects($pdo,$body,$ctx['campaignId']);
+                pokelar_cam_clock_audit($pdo,$ctx,'cancel_effects','campaign_item_effects',(string)$result['ids'][0],$result);
+            });
+        }catch(DomainException $e){pokelar_json(409,['ok'=>false,'error'=>$e->getMessage()]);}
+        pokelar_json(200,['ok'=>true]);
+    }
     if($method==='PUT'&&preg_match('~^/admin/campaign/rest/([1-9][0-9]*)$~D',$route,$m)){
         $id=filter_var($m[1],FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
         if($id===false)pokelar_cam_deny(404,'EFFECT_NOT_AVAILABLE');

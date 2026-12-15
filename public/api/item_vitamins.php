@@ -59,11 +59,11 @@ function pokelar_vitamin_project(PDO $pdo,array $row,array $effects): array
     return $row;
 }
 
-function pokelar_vitamin_expire(PDO $pdo,array $record,int $hour,?string $scope=null): void
+function pokelar_vitamin_expire(PDO $pdo,array $record,int $hour,?string $scope=null,bool $cancel=false): void
 {
     if($scope!==null&&($record['campaign_id']??null)!==$scope)throw new LogicException('Effect outside locked campaign');
     $where=$scope!==null?' AND campaign_id=?':'';$args=$scope!==null?[$scope]:[];
-    $pdo->prepare("UPDATE campaign_item_effects SET state='expired',ended_hour=? WHERE id=?".$where)->execute([$hour,$record['id'],...$args]);
+    $pdo->prepare("UPDATE campaign_item_effects SET state=?,ended_hour=? WHERE id=?".$where)->execute([$cancel?'cancelled':'expired',$hour,$record['id'],...$args]);
     $e=json_decode($record['effect_json'],true,512,JSON_THROW_ON_ERROR);
     if (!in_array($e['stat'] ?? '',['baseHp','willMax'],true) || $record['pokemon_id']===null) return;
     if (!($row=pokelar_campaign_target($pdo,$record,$scope))) return;

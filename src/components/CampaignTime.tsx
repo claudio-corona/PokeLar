@@ -1,5 +1,5 @@
 import {CampaignCleanup} from './CampaignCleanup';
-import { Sun, Sunset, Moon, Utensils, ShieldCheck, HeartPulse, Clock, Heart, FileText, Search, Users, ChevronDown, Zap, ShieldOff } from 'lucide-react';
+import { Sun, Sunset, Moon, Utensils, ShieldCheck, HeartPulse, Clock, Heart, FileText, Search, Users, ChevronDown, Zap, Trash2, ShieldOff } from 'lucide-react';
 import { silphCompactAction } from './silphTheme';
 import {useEffect,useId,useState,useRef} from 'react';
 import {apiRequest} from '../services/apiClient';
@@ -198,7 +198,7 @@ function effectHeading(effect:EffectGroup['effect']){
   return conditionLabel(effect);
 }
 const hourText=(hours:number)=>hours+' '+(hours===1?'ora':'ore');
-function MasterEffectCard({group,hour,busy,readOnly,onRest}:{group:EffectGroup;hour:number|null;busy:boolean;readOnly:boolean;onRest:(row:MasterEffectRow)=>void}){
+function MasterEffectCard({group,hour,busy,readOnly,onCancel,onRest}:{group:EffectGroup;hour:number|null;busy:boolean;readOnly:boolean;onCancel:(rows:MasterEffectRow[])=>void;onRest:(row:MasterEffectRow)=>void}){
   const {rows,effect,state}=group,row=rows[0],rest=effect?.type==='restHealing';
   const start=Number(row.activate_hour),end=row.expire_hour==null?null:Number(row.expire_hour);
   const remaining=end!=null&&hour!=null?Math.max(0,end-hour):null;
@@ -223,18 +223,25 @@ function MasterEffectCard({group,hour,busy,readOnly,onRest}:{group:EffectGroup;h
     </div>
     {targets.length>1&&<p className="text-xs text-slate-400 break-words">{targets.slice(0,3).map(r=>r.target_name??'Senza nome').join(', ')}{targets.length>3?' +'+(targets.length-3)+' altri':''}</p>}
     {progress!=null&&<div role="progressbar" aria-label="Durata residua" aria-valuenow={Math.round(progress)} aria-valuetext={timing} className="h-1.5 rounded-full overflow-hidden bg-slate-800"><div className={'h-full rounded-full '+(remaining!=null&&remaining<=8?'bg-amber-400':'bg-cyan-500')} style={{width:progress+'%'}}/></div>}
+    {state==='active'&&!readOnly&&<div className="flex justify-end">
+      <button type="button" className={silphCompactAction} disabled={busy} onClick={()=>onCancel(rows)}>
+        <Trash2 className="size-3.5 text-rose-400"/>{rows.length===1?'Elimina effetto':`Elimina per tutti (${rows.length})`}
+      </button>
+    </div>}
     <details className="group border-t border-slate-800 pt-1.5">
       <summary className="flex cursor-pointer items-center justify-between gap-2 text-[11px] text-cyan-300 list-none"><span>{targets.length>1?'Destinatari e durata':'Dettagli durata'}{rows.length!==targets.length?' · '+rows.length+' effetti':''}</span><ChevronDown className="size-3.5 group-open:rotate-180"/></summary>
       <div className="pt-2 space-y-1.5 text-xs">
         <p className="text-slate-400">Attivazione · {campaignDeadline(start)}</p>
         <p className="text-slate-400">Scadenza · {end==null?(rest?'Conferma del riposo':'Senza scadenza'):campaignDeadline(end)}</p>
-        <ul className="grid gap-1 sm:grid-cols-2">{rows.map(r=><li key={r.id} className="flex min-w-0 items-center gap-1.5 rounded-md bg-slate-900 px-2 py-1"><span className="flex-1 break-words">{r.target_name??'Destinatario non disponibile'}</span><span className="shrink-0 text-[10px] text-slate-400">{r.pokemon_id!=null?'Pokémon':r.trainer_id!=null?'Allenatore':''}</span></li>)}</ul>
+        <ul className="grid gap-1 sm:grid-cols-2">{rows.map(r=><li key={r.id} className="flex min-w-0 items-center gap-1.5 rounded-md bg-slate-900 px-2 py-1"><span className="flex-1 break-words">{r.target_name??'Destinatario non disponibile'}</span><span className="shrink-0 text-[10px] text-slate-400">{r.pokemon_id!=null?'Pokémon':r.trainer_id!=null?'Allenatore':''}</span>
+          {rows.length>1&&state==='active'&&!readOnly&&<button type="button" className={silphCompactAction} disabled={busy} aria-label={'Elimina effetto per '+r.target_name} onClick={()=>onCancel([r])}><Trash2 className="size-3.5 text-rose-400"/></button>}
+        </li>)}</ul>
       </div>
     </details>
     {rest&&state!=='expired'&&<button type="button" className={silphCompactAction} disabled={readOnly||busy} onClick={()=>onRest(row)}>Conferma almeno un’ora di riposo e ferite normali</button>}
   </article>;
 }
-function MasterCampaignEffects({effects,hour,busy,readOnly,onRest}:{effects:MasterEffectRow[];hour:number|null;busy:boolean;readOnly:boolean;onRest:(row:MasterEffectRow)=>void}){
+function MasterCampaignEffects({effects,hour,busy,readOnly,onCancel,onRest}:{effects:MasterEffectRow[];hour:number|null;busy:boolean;readOnly:boolean;onCancel:(rows:MasterEffectRow[])=>void;onRest:(row:MasterEffectRow)=>void}){
   const [filter,setFilter]=useState<'all'|'active'|'waiting'>('all'),[query,setQuery]=useState('');
   const groups=groupMasterEffects(effects,hour),live=groups.filter(g=>g.state!=='expired'),expired=groups.filter(g=>g.state==='expired');
   const matches=(g:EffectGroup)=>[g.rows[0].item_name,effectHeading(g.effect),...g.rows.map(r=>r.target_name??'')].join(' ').toLocaleLowerCase('it').includes(query.trim().toLocaleLowerCase('it'));
@@ -246,9 +253,9 @@ function MasterCampaignEffects({effects,hour,busy,readOnly,onRest}:{effects:Mast
       {([['all','Tutti',live],['active','Attivi',live.filter(g=>g.state==='active')],['waiting','In attesa',live.filter(g=>g.state==='waiting')]] as const).map(([v,label,gs])=><button type="button" key={v} aria-pressed={filter===v} onClick={()=>setFilter(v)} className={'silph-tasto-menu '+(filter===v?'silph-tasto-menu-attivo':'')}>{label} · {count(gs)}</button>)}
       <label className="relative min-w-0 flex-1 sm:min-w-48"><Search className="absolute left-2 top-1/2 size-4 -translate-y-1/2 text-slate-500"/><input type="search" aria-label="Cerca effetti o destinatari" placeholder="Cerca effetto, oggetto o destinatario…" value={query} onChange={e=>setQuery(e.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-950 py-2 pl-8 pr-2 text-xs"/></label>
     </div>
-    <div className="grid gap-2 lg:grid-cols-2 2xl:grid-cols-3 items-start">{visible.map(g=><MasterEffectCard key={g.key} group={g} hour={hour} busy={busy} readOnly={readOnly} onRest={onRest}/>)}</div>
+    <div className="grid gap-2 lg:grid-cols-2 2xl:grid-cols-3 items-start">{visible.map(g=><MasterEffectCard key={g.key} group={g} hour={hour} busy={busy} readOnly={readOnly} onCancel={onCancel} onRest={onRest}/>)}</div>
     {!visible.length&&<p className="text-xs text-slate-400">{live.length?'Nessun effetto corrispondente.':'Nessun effetto attivo o in attesa.'}</p>}
-    {expired.length>0&&<details className="border-t border-slate-800 pt-2"><summary className="cursor-pointer text-xs text-slate-400">Effetti scaduti restituiti dal registro · {count(expired)}</summary><div className="mt-2 grid gap-2 lg:grid-cols-2">{expired.filter(matches).map(g=><MasterEffectCard key={g.key} group={g} hour={hour} busy={busy} readOnly={readOnly} onRest={onRest}/>)}</div></details>}
+    {expired.length>0&&<details className="border-t border-slate-800 pt-2"><summary className="cursor-pointer text-xs text-slate-400">Effetti scaduti restituiti dal registro · {count(expired)}</summary><div className="mt-2 grid gap-2 lg:grid-cols-2">{expired.filter(matches).map(g=><MasterEffectCard key={g.key} group={g} hour={hour} busy={busy} readOnly={readOnly} onCancel={onCancel} onRest={onRest}/>)}</div></details>}
   </section>;
 }
 type Clock={campaign_hour:number|null;campaign_time_revision:number;battery_drain_rate?:number|null};
@@ -259,6 +266,19 @@ export function CampaignTimePanel({onChanged,client,readOnly=false}: {onChanged?
   const receipt=useRef<{payload:string;key:string}|null>(null);
   const [effects,setEffects]=useState<MasterEffectRow[]>([]);
   const [day,setDay]=useState(0),[phase,setPhase]=useState(0),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
+  async function cancelEffects(rows:MasterEffectRow[]) {
+    if(readOnly||busy)return;
+    const target=rows.length===1?(rows[0].target_name??'il destinatario'):`tutto il gruppo (${rows.length} effetti)`;
+    if(!window.confirm(`Eliminare «${effectHeading(parseMasterEffect(rows[0]))}» per ${target}? L’effetto terminerà subito.`))return;
+    setBusy(true);
+    setMessage('');
+    try {
+      await request('/api/admin/campaign/effects/cancel','PUT',{ids:rows.map(r=>Number(r.id))});
+      if(!client)invalidateCloudMasterCache();
+      await Promise.all([load(),onChanged?.()]);
+      setMessage(rows.length===1?'Effetto eliminato.':`Eliminati ${rows.length} effetti.`);
+    } catch(e) {setMessage(String(e));} finally {setBusy(false);}
+  }
   async function load() {
     const data=await request<{campaign:Clock|null;effects:typeof effects;devices?:typeof devices}>('/api/admin/campaign');
     setClock(data.campaign ?? {campaign_hour:null,campaign_time_revision:0});
@@ -309,7 +329,7 @@ export function CampaignTimePanel({onChanged,client,readOnly=false}: {onChanged?
       <button className={silphCompactAction} disabled={busy||readOnly||!selected.length||!Number.isInteger(delta)||delta===0||Math.abs(delta)>100} onClick={()=>{if(window.confirm(`Applicare ${delta>0?"+":""}${delta}% a ${selected.length} dispositivi?`))void battery(true);}}>Applica variazione</button>
     </section>}
     {message && <p role="status">{message}</p>}
-    <MasterCampaignEffects effects={effects} hour={clock?.campaign_hour==null?null:Number(clock.campaign_hour)} busy={busy} readOnly={readOnly} onRest={async row=>{if(readOnly||busy)return;setBusy(true);try{await request('/api/admin/campaign/rest/'+row.id,'PUT');await load();}catch(e){setMessage(String(e));}finally{setBusy(false);}}}/>
+    <MasterCampaignEffects effects={effects} hour={clock?.campaign_hour==null?null:Number(clock.campaign_hour)} busy={busy} readOnly={readOnly} onCancel={cancelEffects} onRest={async row=>{if(readOnly||busy)return;setBusy(true);try{await request('/api/admin/campaign/rest/'+row.id,'PUT');await load();}catch(e){setMessage(String(e));}finally{setBusy(false);}}}/>
 
   </div>;
 }
