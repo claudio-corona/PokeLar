@@ -1389,8 +1389,12 @@ function pokelar_admin_roster_service(PDO $pdo,array $actor,string $method,strin
             if(array_key_exists('skills',$body)&&pokelar_pokemon_skills_unchanged($row,$body['skills']))unset($body['skills']);
             if (array_key_exists('skills',$body)) {
                 try {
-                    pokelar_assert_pokemon_skill_cleanup_ready($row);
-                    pokelar_assert_pokemon_skill_input($body['skills']);
+                    if (array_key_exists('expectedSkills',$body)) {
+                        $body['skills']=pokelar_merge_visible_pokemon_skills($row,$body['expectedSkills'],$body['skills']);
+                    } else {
+                        pokelar_assert_pokemon_skill_cleanup_ready($row);
+                        pokelar_assert_pokemon_skill_input($body['skills']);
+                    }
                 } catch (DomainException $error) {
                     if ($scope!==null) throw $error;
                     return [$error->getCode()===409?409:400,['ok'=>false,'error'=>$error->getMessage()]];
