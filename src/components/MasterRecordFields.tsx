@@ -73,9 +73,11 @@ export function FieldGroup({ title, children }: { title: string; children: React
   </fieldset>;
 }
 
-export function PointBudget({ spent, total }: { spent: number; total: number }) {
+export function PointBudget({ spent, total, allowExcess = false, over = [] }: { spent: number; total: number; allowExcess?: boolean; over?: string[] }) {
   return <p role="status" className={`font-mono text-sm ${spent > total ? 'text-rose-300' : 'text-cyan-200'}`}>
     {spent} / {total} punti assegnati · {Math.max(0, total - spent)} disponibili{spent > total && ` · eccedenza ${spent - total}`}
+    {over.length > 0 && <span className="block text-xs text-rose-300">Oltre il massimo · {over.join(', ')}</span>}
+    {allowExcess && (spent > total || over.length > 0) && <span className="block text-xs text-slate-400">Salvataggio consentito</span>}
   </p>;
 }
 
@@ -100,8 +102,8 @@ function ItemCategoryField({ value, options, onChange }: {
   </div>;
 }
 
-export function RecordFields({ data, onChange, itemCategories, bounds }: {
-  bounds?: Record<string, {min:number; max:number}>;
+export function RecordFields({ data, onChange, itemCategories, minimumKeys }: {
+  minimumKeys?: readonly string[];
   itemCategories?: string[];
   data: Record<string, unknown>;
   onChange: (data: Record<string, unknown>) => void;
@@ -111,12 +113,12 @@ export function RecordFields({ data, onChange, itemCategories, bounds }: {
       key === 'category' && itemCategories
         ? <ItemCategoryField key={key} options={itemCategories} value={String(value ?? '')}
             onChange={category => onChange({ ...data, category })} />
-        : <ValueField key={key} name={key} value={value} bounds={bounds?.[key]}
+        : <ValueField key={key} name={key} value={value} minimumOne={minimumKeys?.includes(key)}
       onChange={(next) => onChange({ ...data, [key]: next })} />)}
   </div>;
 }
 
-function ValueField({ name, value, onChange, bounds }: { bounds?: {min:number; max:number}; name: string; value: unknown; onChange: (value: unknown) => void }) {
+function ValueField({ name, value, onChange, minimumOne }: { minimumOne?: boolean; name: string; value: unknown; onChange: (value: unknown) => void }) {
   const label = labels[name] ?? name.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (first) => first.toUpperCase());
   if (Array.isArray(value)) {
     return <div className="min-w-0 sm:col-span-2 xl:col-span-3">
@@ -161,9 +163,9 @@ function ValueField({ name, value, onChange, bounds }: { bounds?: {min:number; m
   </label>;
   const numeric = numericKeys.has(name) || typeof value === 'number';
   if (numeric) return <NumberStepper label={label} value={value == null ? null : Number(value)}
-    min={bounds?.min ?? (['trainingPoints', 'quantity'].includes(name) ? 0 : undefined)}
-    max={bounds?.max ?? (name === 'trainingPoints' ? 4294967295 : undefined)} step={['heightM', 'weightKg'].includes(name) ? 0.1 : 1}
-    onChange={bounds ? n => onChange(Math.trunc(n ?? bounds.min)) : onChange} />;
+    min={minimumOne ? 1 : (['trainingPoints', 'quantity'].includes(name) ? 0 : undefined)}
+    max={name === 'trainingPoints' ? 4294967295 : undefined} step={['heightM', 'weightKg'].includes(name) ? 0.1 : 1}
+    onChange={minimumOne ? n => onChange(Math.trunc(n ?? 1)) : onChange} />;
   return <label className="min-w-0 text-sm text-slate-200">{label}
     <input className={masterField} value={display} onChange={(event) => onChange(event.target.value)} />
   </label>;

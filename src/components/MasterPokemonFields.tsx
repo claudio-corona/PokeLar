@@ -224,7 +224,15 @@ export function MasterPokemonFields({ data, onChange, ownerField, spriteField }:
     .reduce((sum, key) => sum + Math.max(0, (attr(key) ?? 0) - (attributeMinimum(key) ?? 0)), 0);
   const socialStatKeys = Object.keys(socialLabels) as (keyof typeof socialLabels)[];
   const spentSocial = socialStatKeys.reduce((sum, key) => sum + Math.max(0, socialValue(key) - socialMinimum(key)), 0);
-  const spentSkills = pokemonSkillGroups.flatMap((group) => group.keys).reduce((sum, key) => sum + skillValue(skills, key), 0);
+  const skillKeys = pokemonSkillGroups.flatMap(group => group.keys);
+  const excessSkills = rankLimits ? skillKeys.filter(key => skillValue(skills, key) > rankLimits.skillCap) : [];
+  const excessAttributes = Object.entries(attributeLabels).flatMap(([key, label]) => {
+    const cap = limit(key);
+    if (key === 'acc' || cap == null || cap <= 0) return [];
+    const maximum = cap + (rankLimits?.name === 'Champion' ? 2 : 0);
+    return (attr(key) ?? 0) > maximum ? [`${label} (max ${maximum})`] : [];
+  });
+  const spentSkills = skillKeys.reduce((sum, key) => sum + skillValue(skills, key), 0);
   const rank = String(data.rank ?? '').trim().toLowerCase();
   const rankBonus = ['master', 'champion', 'maestro', 'campione'].includes(rank) ? 3 : 0;
   const hpBase = numberOrNull(selectedSpecies?.baseHp ?? data.hpBase);
@@ -336,7 +344,7 @@ export function MasterPokemonFields({ data, onChange, ownerField, spriteField }:
     </FieldGroup>}
     {tab === 'Attributi' && <>
       <FieldGroup title="Attributi">
-        {rankLimits && <PointBudget spent={spentAttributes} total={rankLimits.attributes} />}
+        {rankLimits && <PointBudget allowExcess over={excessAttributes} spent={spentAttributes} total={rankLimits.attributes} />}
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {Object.entries(attributeLabels).map(([key, label]) => <NumberStepper key={key} label={label}
             min={attributeMinimum(key) ?? 0} value={attr(key)}
@@ -344,7 +352,7 @@ export function MasterPokemonFields({ data, onChange, ownerField, spriteField }:
         </div>
       </FieldGroup>
       <FieldGroup title="Statistiche sociali">
-        {rankLimits && <PointBudget spent={spentSocial} total={rankLimits.social} />}
+        {rankLimits && <PointBudget allowExcess spent={spentSocial} total={rankLimits.social} />}
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {socialStatKeys.map((key) =>
             <NumberStepper key={key} label={socialLabels[key]} min={socialMinimum(key)} value={socialValue(key)}
@@ -360,7 +368,8 @@ export function MasterPokemonFields({ data, onChange, ownerField, spriteField }:
       </FieldGroup>
     </>}
     {tab === 'Skill' && <FieldGroup title="Skill Pokémon">
-      {rankLimits && <PointBudget spent={spentSkills} total={rankLimits.skills} />}
+      {rankLimits && <PointBudget allowExcess over={excessSkills.map(key => skillLabel(key))} spent={spentSkills} total={rankLimits.skills} />}
+      {rankLimits && <p className="text-xs text-slate-400">Massimo per skill al rango {rankLimits.name} · {rankLimits.skillCap}</p>}
       {pokemonSkillGroups.map((group) => <div key={group.label}>
         <h3 className="mb-1 text-sm text-slate-300">{group.label}</h3>
         <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">

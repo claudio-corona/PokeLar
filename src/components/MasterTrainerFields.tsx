@@ -38,24 +38,6 @@ function allocation(value: TrainerStatus, rules?: TrainerCreationRules | null) {
   return {rank, age, skills, spent, total, limits, overLimit};
 }
 
-export function checkNpcAllocation(value: TrainerStatus, rules?: TrainerCreationRules | null, original?: TrainerStatus) {
-  if (value.trainerType !== 'PNG') return;
-  const {rank, skills, spent, total, overLimit} = allocation(value, rules);
-  // Existing exceptions must not prevent unrelated edits (e.g. notes or inventory).
-  const sameRank = original?.trainerType === 'PNG' && original.rank === value.rank;
-  const sameStats = sameRank && original.age === value.age
-    && primary.every(k => value.stats[k] === (original.baseStats ?? original.stats)[k])
-    && social.every(k => value.socialStats[k] === (original.baseSocialStats ?? original.socialStats)[k]);
-  const sameSkills = sameRank && JSON.stringify(original.skillList) === JSON.stringify(value.skillList);
-  if (sameStats && sameSkills) return;
-  if (!rules) throw new Error('Regole non disponibili. Riapri la scheda prima di salvare.');
-  if (!rank) throw new Error('Seleziona il rango in Generali.');
-  if (!sameStats && (overLimit.length || spent.attributes > total.attributes || spent.social > total.social))
-    throw new Error('Controlla i punti in Attributi per l’età e il rango selezionati.');
-  if (!sameSkills && (spent.skills > total.skills || skills.some(s => s.value > rank.skillCap)))
-    throw new Error('Controlla i punti in Skill e il massimo per singola skill al rango selezionato.');
-}
-
 export function TrainerFields({ value, onChange, tab, creating, rules, hideMedia=false }: {
   value: TrainerStatus; onChange: (value: TrainerStatus) => void; tab: string;
   creating: boolean; rules?: TrainerCreationRules | null; hideMedia?: boolean;
@@ -68,20 +50,14 @@ export function TrainerFields({ value, onChange, tab, creating, rules, hideMedia
     if (!rank) return <p role="status" className="text-sm text-slate-400">
       {rules === null ? 'Regole di creazione non disponibili.' : rules ? 'Seleziona il rango in Generali.' : 'Caricamento dei punti disponibili…'}
     </p>;
+    const over = bucket === 'attributes' ? overLimit.map(k => ({strength:'Forza',dexterity:'Destrezza',vitality:'Vitalità',insight:'Intuito'})[k])
+      : bucket === 'skills' ? skills.filter(s => s.value > rank.skillCap).map(s => s.name) : [];
     return <>
-      <PointBudget spent={spent[bucket]} total={total[bucket]} />
+      <PointBudget spent={spent[bucket]} total={total[bucket]} allowExcess={npc} over={npc ? over : undefined} />
       {npc && bucket !== 'skills' && <p className="text-xs text-slate-400">
         {rank.name} · {rank[bucket]} punti · {age ? `${value.age} +${age[bucket]}` : 'Seleziona l’età in Generali per il bonus'}
       </p>}
     </>;
-  };
-  const bounds = (bucket: 'attributes' | 'social', keys: readonly string[], values: Record<string,number>) => {
-    if (!npc || !rank) return undefined;
-    const remaining = Math.max(0, total[bucket] - spent[bucket]);
-    return Object.fromEntries(keys.map(key => {
-      const available = Math.max(1, values[key] ?? 1) + remaining;
-      return [key, {min: 1, max: Math.min(limits?.[key] ?? available, available)}];
-    }));
   };
   if (tab === 'Generali') return <div className="space-y-3">
     <FieldGroup title="Identità">
@@ -100,29 +76,25 @@ export function TrainerFields({ value, onChange, tab, creating, rules, hideMedia
     return <div className="grid gap-3 xl:grid-cols-2">
       <FieldGroup title="Attributi">
         {counter('attributes')}
-        {npc && limits && <p className={overLimit.length ? 'text-xs text-rose-300' : 'text-xs text-slate-400'}>
-          {overLimit.length > 0 && 'Limite superato · '}Massimi · FOR {limits.strength} · DES {limits.dexterity} · VIT {limits.vitality} · INT {limits.insight}
+        {npc && limits && <p className="text-xs text-slate-400">
+          Massimi · FOR {limits.strength} · DES {limits.dexterity} · VIT {limits.vitality} · INT {limits.insight}
         </p>}
-        <RecordFields bounds={bounds('attributes', primary, visible)} data={special > 1 ? { ...visible, special } : visible} onChange={(stats) => write({ stats: { special, ...stats } })} />
+        <RecordFields minimumKeys={npc ? primary : undefined} data={special > 1 ? { ...visible, special } : visible} onChange={(stats) => write({ stats: { special, ...stats } })} />
       </FieldGroup>
       <FieldGroup title="Statistiche sociali">
         {counter('social')}
-        <RecordFields bounds={bounds('social', social, socialStats)} data={socialStats} onChange={(socialStats) => write({ socialStats })} />
+        <RecordFields minimumKeys={npc ? social : undefined} data={socialStats} onChange={(socialStats) => write({ socialStats })} />
       </FieldGroup>
     </div>;
   }
   return <FieldGroup title="Skill allenatore">
     {counter('skills')}
     {(creating || npc) && rank && <p className="text-xs text-slate-400">Massimo {rank.skillCap} {rank.skillCap === 1 ? 'punto' : 'punti'} per skill al rango {rank.name}.</p>}
-    {npc && rank && skills.some(s => s.value > rank.skillCap) && <p role="alert" className="text-xs text-rose-300">
-      Oltre il massimo · {skills.filter(s => s.value > rank.skillCap).map(s => s.name).join(', ')}
-    </p>}
     {trainerSkillGroups.map((group) => <div key={group.category}>
       <h4 className="text-sm font-medium text-slate-300">{group.label}</h4>
       <div className="mt-1 grid grid-cols-2 gap-2 xl:grid-cols-4">
         {skills.filter((entry) => entry.category === group.category).map((entry) =>
           <NumberStepper key={entry.key} label={entry.name} value={entry.value} min={0}
-            max={npc && rank ? Math.min(rank.skillCap, entry.value + Math.max(0, total.skills - spent.skills)) : undefined}
             onChange={(amount) => updateSkill({ ...entry, value: npc ? Math.trunc(amount ?? 0) : amount ?? 0 })} />)}
       </div>
     </div>)}
