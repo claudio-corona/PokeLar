@@ -458,24 +458,34 @@ function pokelar_cam_admin_ledger(mixed $quantity,mixed $max,mixed $used,mixed $
     }
     if($sum!==$u)throw new DomainException('Totale dosi incoerente.',409);
 }
-function pokelar_cam_admin_delete_guard(PDO $pdo,string $table,int $id):void{
-    $allow=$table==='trainers'?['trainer_skills','trainer_modules','trainer_pokedex']:['trainer_pokemon_moves','trainer_pokemon_abilities'];
-    $q=$pdo->prepare("SELECT TABLE_NAME,COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_NAME=? AND REFERENCED_COLUMN_NAME='id'");$q->execute([$table]);
-    foreach($q->fetchAll() as $r){
-        if(in_array($r['TABLE_NAME'],$allow,true))continue;
-        if(!preg_match('/^[a-zA-Z0-9_]+$/D',$r['TABLE_NAME'])||!preg_match('/^[a-zA-Z0-9_]+$/D',$r['COLUMN_NAME']))throw new LogicException('Invalid schema');
-        $check=$pdo->prepare('SELECT 1 FROM `'.$r['TABLE_NAME'].'` WHERE `'.$r['COLUMN_NAME'].'`=? LIMIT 1');$check->execute([$id]);
-        if($check->fetchColumn())throw new DomainException('Scheda con collegamenti o storico: conserva la scheda.',409);
+// Called inside the roster transaction after the campaign and battle checks.
+function pokelar_cam_prepare_pokemon_delete(PDO $pdo,string $scope,int $id):void{
+    $tables=array_flip($pdo->query('SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()')->fetchAll(PDO::FETCH_COLUMN));
+    $run=static function(string $sql)use($pdo,$scope,$id):PDOStatement{
+        $q=$pdo->prepare($sql);
+        $q->execute([$scope,$id]);
+        return $q;
+    };
+    if(isset($tables['as_training_entries'])){
+        $active=$run("SELECT e.id FROM as_training_entries e
+            JOIN as_operations o ON o.campaign_id=e.campaign_id AND o.id=e.operation_id
+            WHERE e.campaign_id=? AND e.pokemon_id=? AND o.status='started' LIMIT 1 FOR UPDATE");
+        if($active->fetchColumn()!==false)throw new DomainException('Concludi l’allenamento prima di eliminare il Pokémon.',409);
+        $run('DELETE FROM as_training_entries WHERE campaign_id=? AND pokemon_id=?');
     }
-    $extra=$table==='trainers'?['campaign_memberships'=>'trainer_id','dice_roll_logs'=>'trainer_id','dex_scan_logs'=>'trainer_id','item_use_receipts'=>'trainer_id','campaign_item_effects'=>'trainer_id','com_messages'=>'sender_trainer_id']:['pokemon_training_history'=>'pokemon_id','item_use_receipts'=>'pokemon_id','campaign_item_effects'=>'pokemon_id','master_dex_target'=>'trainer_pokemon_id'];
-    foreach($extra as $t=>$c)if(pokelar_table_exists($pdo,$t)){
-        $q=$pdo->prepare("SELECT 1 FROM $t WHERE $c=? LIMIT 1");$q->execute([$id]);if($q->fetchColumn())throw new DomainException('Scheda con storico: conserva la scheda.',409);
+    if(isset($tables['location_positions'])){
+        $run('DELETE r FROM location_action_requests r JOIN location_positions p
+            ON p.campaign_id=r.campaign_id AND p.id=r.subject_position_id
+            WHERE p.campaign_id=? AND p.pokemon_id=?');
+        if($run('DELETE FROM location_positions WHERE campaign_id=? AND pokemon_id=?')->rowCount()){
+            $pdo->prepare('UPDATE location_runtime SET revision=revision+1 WHERE campaign_id=?')->execute([$scope]);
+        }
     }
-    if($table==='trainers'&&pokelar_table_exists($pdo,'com_messages')){
-        $q=$pdo->prepare('SELECT 1 FROM com_messages WHERE recipient_trainer_id=? LIMIT 1');$q->execute([$id]);if($q->fetchColumn())throw new DomainException('Scheda con storico.',409);
-    }
-    foreach($pdo->query('SELECT state_json FROM battle_encounters')->fetchAll(PDO::FETCH_COLUMN) as $json)foreach(pokelar_json_decode_array($json)['participants']??[] as $m)
-        if((int)($m[$table==='trainers'?'trainerId':'pokemonId']??0)===$id)throw new DomainException('Scheda con storico di combattimento.',409);
+    if(isset($tables['master_dex_target']))$run('DELETE FROM master_dex_target WHERE campaign_id=? AND trainer_pokemon_id=?');
+    if(isset($tables['campaign_item_effects']))$run('DELETE FROM campaign_item_effects WHERE campaign_id=? AND pokemon_id=?');
+    if(isset($tables['battle_shadow_wounds']))$run('DELETE FROM battle_shadow_wounds WHERE campaign_id=? AND pokemon_id=?');
+    // Keep completed battle snapshots, item receipts and the trainer's inventory.
+    // Moves, abilities and personal training history cascade with the Pokémon.
 }
 function pokelar_admin_roster_service(PDO $pdo,array $actor,string $method,string $route,array $body,?string $scope=null):array{
     if(!$pdo->inTransaction())throw new LogicException('Roster requires transaction');
@@ -491,7 +501,6 @@ function pokelar_admin_roster_service(PDO $pdo,array $actor,string $method,strin
         }
         if(preg_match('~^/admin/pokemon/([1-9][0-9]*)~D',$route,$m)){
             $pid=(int)$m[1];$camPreviousOwner=pokelar_cam_admin_pokemon_guard($pdo,$scope,$pid,$write)['trainer_id'];
-            if($method==='DELETE')pokelar_cam_admin_delete_guard($pdo,'trainer_pokemon',$pid);
         }
         if(preg_match('~^/admin/inventory/([1-9][0-9]*)~D',$route,$m)){
             $inv=(int)$m[1];$q=$pdo->prepare('SELECT i.trainer_id FROM trainer_inventory i JOIN trainers t ON t.id=i.trainer_id WHERE i.id=? AND t.campaign_id=?');$q->execute([$inv,$scope]);$owner=$q->fetchColumn();
@@ -1485,9 +1494,17 @@ function pokelar_admin_roster_service(PDO $pdo,array $actor,string $method,strin
         }
     }
 
-    if ($method === 'DELETE' && preg_match('#^/admin/pokemon/(\d+)$#', $route, $m)) {
+    if ($method === 'DELETE' && preg_match('#^/admin/pokemon/([1-9][0-9]*)$#D', $route, $m)) {
         $tpId = (int) $m[1];
-        $pdo->prepare('DELETE FROM trainer_pokemon WHERE id = ?'.$where)->execute([$tpId,...$args]);
+        if($scope!==null)pokelar_cam_prepare_pokemon_delete($pdo,$scope,$tpId);
+        $delete=$pdo->prepare('DELETE FROM trainer_pokemon WHERE id = ?'.$where);
+        try{
+            $delete->execute([$tpId,...$args]);
+        }catch(PDOException $e){
+            if((int)($e->errorInfo[1]??0)===1451)throw new DomainException('Un altro record richiede ancora questo Pokémon. Eliminazione annullata.',409,$e);
+            throw $e;
+        }
+        if(!$delete->rowCount())throw new DomainException('Pokémon non disponibile.',404);
         if($scope!==null&&$camPreviousOwner!==null)pokelar_porygon_prune($pdo,(int)$camPreviousOwner,$scope);
         $log('delete_pokemon', 'trainer_pokemon', (string) $tpId);
         return [200,['ok' => true]];
