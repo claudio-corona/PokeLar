@@ -210,7 +210,38 @@ function pokelar_campaign_hunger(PDO $pdo,int $boundary,?string $scope=null): vo
     }
 }
 
-function pokelar_campaign_change(PDO $pdo,array $body,bool $feed=false,?string $scope=null): array
+function pokelar_campaign_pokemon_center(PDO $pdo,?string $scope): int
+{
+    if(!$pdo->inTransaction())throw new LogicException('Pokémon Center requires a locked campaign');
+    $where=$scope===null?'':' AND campaign_id=?';
+    $args=$scope===null?[]:[$scope];
+    $q=$pdo->prepare("SELECT 1 FROM battle_encounters WHERE status IN ('active','paused')".$where.' LIMIT 1');
+    $q->execute($args);
+    if($q->fetchColumn())throw new DomainException('Concludi le lotte attive o sospese prima di usare il Centro Pokémon.');
+
+    $q=$pdo->prepare("SELECT p.* FROM trainers t JOIN trainer_pokemon p ON p.trainer_id=t.id
+        WHERE t.trainer_type='PG' AND t.is_archived=0".
+        ($scope===null?'':' AND t.campaign_id=? AND p.campaign_id=t.campaign_id').' ORDER BY p.id FOR UPDATE');
+    $q->execute($args);
+    $team=$q->fetchAll(PDO::FETCH_ASSOC);
+    $mode=pokelar_defense_mode($pdo,$scope);
+    $save=$pdo->prepare("UPDATE trainer_pokemon SET hp_current=?,will_current=?,status_condition='Sano',
+        battle_conditions_json=NULL WHERE id=?".$where);
+    $species=[];
+    foreach($team as $row){
+        $id=(int)$row['id'];
+        $sid=(int)($row['species_id']??0);
+        $species[$sid]??=pokelar_progression_species($pdo,$sid);
+        $stats=pokelar_pokemon_derived(pokelar_campaign_project($pdo,$row,true),$species[$sid],$mode);
+        if(isset(pokelar_json_decode_array($row['battle_profile_json']??null)['potionStabilization'])){
+            pokelar_clear_potion_stabilization($pdo,$id,$scope);
+        }
+        $save->execute([$stats['maxHp']??$row['hp_max'],$stats['maxWill']??$row['will_max'],$id,...$args]);
+    }
+    return count($team);
+}
+
+function pokelar_campaign_change(PDO $pdo,array $body,bool $feed=false,?string $scope=null,bool $center=false): array
 {
     $own=$scope===null;
     if($own)$pdo->beginTransaction();elseif(!$pdo->inTransaction())throw new LogicException('Scoped clock requires locked context');
@@ -222,6 +253,12 @@ function pokelar_campaign_change(PDO $pdo,array $body,bool $feed=false,?string $
         if(!$clock)throw new DomainException('Campagna non disponibile.');
         if (!is_int($body['expectedRevision'] ?? null) || (int)$clock['campaign_time_revision']!==$body['expectedRevision']) throw new DomainException('Tempo aggiornato da un altro operatore. Ricarica.');
         $old=$clock['campaign_hour']===null ? null : (int)$clock['campaign_hour'];
+        if ($center) {
+            $count=pokelar_campaign_pokemon_center($pdo,$scope);
+            $pdo->prepare('UPDATE campaign_config SET campaign_time_revision=campaign_time_revision+1 WHERE id=?')->execute([$scope??'master']);
+            if($own)$pdo->commit();
+            return ['hour'=>$old,'pokemonCount'=>$count];
+        }
         if ($feed) {
             if ($old===null) throw new DomainException('Imposta prima il tempo della campagna.');
             $q=$pdo->prepare("SELECT id FROM trainers WHERE trainer_type='PG' AND is_archived=0".$where.' ORDER BY id');

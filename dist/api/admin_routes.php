@@ -2486,10 +2486,10 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
         pokelar_log_operation($pdo,$actor,'confirm_rest','campaign_item_effects',$rest[1],$result);
         pokelar_json(200,['ok'=>true,'changes'=>$result]);
     }
-    if ($method==='PUT' && in_array($route,['/admin/campaign/time','/admin/campaign/feed'],true)) {
+    if ($method==='PUT' && in_array($route,['/admin/campaign/time','/admin/campaign/feed','/admin/campaign/center'],true)) {
         try {
-            $result=pokelar_campaign_change($pdo,pokelar_read_json_body(),$route==='/admin/campaign/feed');
-            pokelar_log_operation($pdo,$actor,'campaign_time','campaign_config','master',$result);
+            $result=pokelar_campaign_change($pdo,pokelar_read_json_body(),$route==='/admin/campaign/feed',null,$route==='/admin/campaign/center');
+            pokelar_log_operation($pdo,$actor,$route==='/admin/campaign/center'?'pokemon_center':'campaign_time','campaign_config','master',$result);
             pokelar_json(200,['ok'=>true]+$result);
         } catch (DomainException $e) { pokelar_json(409,['ok'=>false,'error'=>$e->getMessage()]); }
     }

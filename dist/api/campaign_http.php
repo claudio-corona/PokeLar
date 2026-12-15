@@ -707,12 +707,12 @@ function pokelar_cam_dispatch(PDO $pdo,array $cfg,string $method,string $route):
         catch(DomainException $e){pokelar_json(in_array($e->getCode(),[400,403,409],true)?$e->getCode():409,['ok'=>false,'error'=>$e->getMessage()]);}
         pokelar_json(200,$result);
     }
-    if($method==='PUT'&&in_array($route,['/admin/campaign/time','/admin/campaign/feed'],true)){
+    if($method==='PUT'&&in_array($route,['/admin/campaign/time','/admin/campaign/feed','/admin/campaign/center'],true)){
         $body=pokelar_read_json_body();
         try{
             $result=pokelar_cam_http_read($pdo,$claims,'master_write',function($ctx)use($pdo,$body,$route){
-                $result=pokelar_campaign_change($pdo,$body,$route==='/admin/campaign/feed',$ctx['campaignId']);
-                pokelar_cam_clock_audit($pdo,$ctx,'campaign_time','campaign_config',$ctx['campaignId'],$result);
+                $result=pokelar_campaign_change($pdo,$body,$route==='/admin/campaign/feed',$ctx['campaignId'],$route==='/admin/campaign/center');
+                pokelar_cam_clock_audit($pdo,$ctx,$route==='/admin/campaign/center'?'pokemon_center':'campaign_time','campaign_config',$ctx['campaignId'],$result);
                 return $result;
             });
         }catch(DomainException $e){pokelar_json(409,['ok'=>false,'error'=>$e->getMessage()]);}
