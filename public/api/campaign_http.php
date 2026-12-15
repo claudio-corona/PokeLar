@@ -520,7 +520,8 @@ function pokelar_cam_dispatch(PDO $pdo,array $cfg,string $method,string $route):
         header('Content-Disposition: inline; filename="'.rawurlencode($file['filename']).'"');echo $file['bytes'];exit;
     }
     if(pokelar_admin_roster_match($method,$route)&&!preg_match('~^/admin/trainers/[1-9][0-9]*/modules$~D',$route)){
-        $body=in_array($method,['POST','PUT','PATCH'],true)?pokelar_read_json_body():[];
+        $deleteTrainer=$method==='DELETE' && preg_match('~^/admin/trainers/[1-9][0-9]*$~D',$route);
+        $body=($deleteTrainer || in_array($method,['POST','PUT','PATCH'],true))?pokelar_read_json_body():[];
         try{[$status,$r]=pokelar_cam_http_read($pdo,$claims,$method==='GET'?'master_read':'master_write',function($ctx)use($pdo,$claims,$method,$route,$body){
             [$status,$payload]=pokelar_admin_roster_service($pdo,['id'=>$ctx['userId'],'email'=>$claims['email'],'role'=>$ctx['role']],$method,$route,$body,$ctx['campaignId']);
             if($status>=400)throw new DomainException($payload['error']??'Operazione non completata.',$status);

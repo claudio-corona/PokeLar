@@ -772,6 +772,25 @@ function TrainerEditor({ trainers, reload, onAccountChanged, onQuick }: { traine
             edit(await db.fetchAdminTrainerDetail(bundle.trainerId));
             await reload();
           })}>{bundle.trainerStatus.isArchived ? 'Riattiva' : 'Archivia'}</button>
+          <button type="button" className={button+' !border-rose-500/50 !text-rose-200 hover:!bg-rose-950'} disabled={busy}
+            onClick={() => {
+              const name = bundle.trainerStatus.name;
+              const quantity = bundle.borsaItems.reduce((sum, item) => sum + item.quantity, 0);
+              if (!window.confirm([
+                `Eliminare definitivamente «${name}» (${bundle.trnrCode})?`,
+                `Pokémon che diventeranno selvatici, riserva inclusa · ${bundle.members.length}`,
+                `Oggetti eliminati, inclusi quelli equipaggiati · ${quantity}`,
+                'Gli account verranno scollegati. Verranno rimossi anche i dati delle attività del personaggio.',
+                'Questa operazione è irreversibile.'
+              ].join('\n'))) return;
+              void run(async () => {
+                const result = await db.deleteAdminTrainer(bundle);
+                setEditing(false);
+                setBundle(undefined);
+                await reload();
+                setStatus(`Eliminato «${name}». Pokémon liberati · ${result.released}. Oggetti eliminati · ${result.removedItems}.`);
+              });
+            }}>Elimina {bundle.trainerStatus.trainerType}</button>
         </div>
       </div>}
       {bundle && tab === 'Borsa' && <FieldGroup title="Inventario">

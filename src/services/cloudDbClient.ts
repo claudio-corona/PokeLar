@@ -573,9 +573,19 @@ export async function archiveAdminTrainer(trainerId: number, isArchived: boolean
   });
 }
 
-export async function deleteAdminTrainer(trainerId: number): Promise<void> {
+export async function deleteAdminTrainer(trainer: CloudTrainerBundle) {
   assertMasterSession();
-  await apiRequest(`/api/admin/trainers/${trainerId}`, { method: 'DELETE' });
+  const result = await apiRequest<{released: number; removedItems: number}>(`/api/admin/trainers/${trainer.trainerId}`, {
+    method: 'DELETE',
+    body: {
+      confirmTrainerId: trainer.trainerId,
+      name: trainer.trainerStatus.name,
+      pokemonIds: trainer.members.map(member => member.dbId).sort((a,b) => Number(a)-Number(b)),
+      inventoryToken: trainer.inventorySnapshotToken,
+    },
+  });
+  invalidateCloudMasterCache();
+  return result;
 }
 
 export async function saveAdminTrainerSkills(

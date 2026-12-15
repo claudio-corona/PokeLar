@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/trainer_delete.php';
 
 /**
  * API Console Master (/api/admin/*).
@@ -486,8 +487,7 @@ function pokelar_admin_roster_service(PDO $pdo,array $actor,string $method,strin
     if($scope!==null){
         $write=$method!=='GET';
         if(preg_match('~^/admin/trainers/([1-9][0-9]*)~D',$route,$m)){
-            $tid=(int)$m[1];pokelar_cam_admin_trainer_guard($pdo,$scope,$tid,$write);
-            if($method==='DELETE')pokelar_cam_admin_delete_guard($pdo,'trainers',$tid);
+            $tid=(int)$m[1];$trainer=pokelar_cam_admin_trainer_guard($pdo,$scope,$tid,$write);
         }
         if(preg_match('~^/admin/pokemon/([1-9][0-9]*)~D',$route,$m)){
             $pid=(int)$m[1];$camPreviousOwner=pokelar_cam_admin_pokemon_guard($pdo,$scope,$pid,$write)['trainer_id'];
@@ -764,9 +764,15 @@ function pokelar_admin_roster_service(PDO $pdo,array $actor,string $method,strin
 
     if ($method === 'DELETE' && preg_match('#^/admin/trainers/(\d+)$#', $route, $m)) {
         $tid = (int) $m[1];
-        $pdo->prepare('DELETE FROM trainers WHERE id = ?'.$where)->execute([$tid,...$args]);
-        $log('delete_trainer', 'trainers', (string) $tid);
-        return [200,['ok' => true]];
+        if($scope===null || ($actor['role']??null)!=='master')throw new DomainException('Apri la campagna come Master.',403);
+        try{
+            $result=pokelar_delete_trainer($pdo,$scope,$trainer,$body);
+        }catch(PDOException $e){
+            if((int)($e->errorInfo[1]??0)!==1451)throw $e;
+            throw new DomainException('Eliminazione annullata. Un collegamento alla scheda è ancora in uso.',409);
+        }
+        $log('delete_trainer','trainers',(string)$tid,$result);
+        return [200,['ok'=>true]+$result];
     }
 
     if ($method === 'PUT' && preg_match('#^/admin/trainers/(\d+)/skills$#', $route, $m)) {
