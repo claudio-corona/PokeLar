@@ -14,6 +14,27 @@ function pokelar_campaign_lock(PDO $pdo,?string $scope=null): ?array
     $q->execute([$scope??'master']);return $q->fetch()?:null;
 }
 
+function pokelar_campaign_cancel_effects(PDO $pdo,array $body,?string $scope):array
+{
+    if(!$pdo->inTransaction())throw new LogicException('Effect cancellation requires a transaction');
+    $ids=$body['ids']??null;
+    if(!is_array($ids)||!array_is_list($ids)||!$ids||count($ids)>10000)throw new DomainException('Selezione effetti non valida.');
+    foreach($ids as $id)if(!is_int($id)||$id<1)throw new DomainException('Effetto non valido.');
+    $clock=pokelar_campaign_lock($pdo,$scope);
+    if(!isset($clock['campaign_hour']))throw new DomainException('Imposta prima il tempo della campagna.');
+    $hour=(int)$clock['campaign_hour'];
+    $marks=implode(',',array_fill(0,count($ids),'?'));
+    $q=$pdo->prepare("SELECT * FROM campaign_item_effects WHERE id IN ($marks) AND state='active'
+        AND (expire_hour IS NULL OR expire_hour>?) AND JSON_UNQUOTE(JSON_EXTRACT(effect_json,'$.type'))<>'restHealing'".
+        ($scope!==null?' AND campaign_id=?':'').' ORDER BY id FOR UPDATE');
+    $q->execute([...$ids,$hour,...($scope!==null?[$scope]:[])]);
+    $rows=$q->fetchAll(PDO::FETCH_ASSOC);
+    if(count($rows)!==count($ids))throw new DomainException('La selezione è cambiata. Aggiorna gli effetti e riprova.');
+    foreach($rows as $record)pokelar_vitamin_expire($pdo,$record,$hour,$scope,true);
+    $pdo->prepare('UPDATE campaign_config SET campaign_time_revision=campaign_time_revision+1 WHERE id=?')->execute([$scope??'master']);
+    return ['ids'=>$ids,'hour'=>$hour];
+}
+
 // A record's persisted campaign is authoritative, never a body field. A
 // missing target is handled by the existing skipped/expired history rules.
 function pokelar_campaign_target(PDO $pdo,array $record,?string $scope=null):?array

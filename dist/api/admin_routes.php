@@ -2467,6 +2467,20 @@ function pokelar_handle_admin_routes(PDO $pdo, array $cfg, array $actor, string 
     // =========================================================================
     // 13. CONFIGURAZIONE CAMPAGNA, AUDIT LOGS & DIAGNOSTICA DATABASE
     // =========================================================================
+    if($method==='PUT'&&$route==='/admin/campaign/effects/cancel'){
+        $body=pokelar_read_json_body();
+        $pdo->beginTransaction();
+        try{
+            $result=pokelar_campaign_cancel_effects($pdo,$body,null);
+            pokelar_log_operation($pdo,$actor,'cancel_effects','campaign_item_effects',(string)$result['ids'][0],$result);
+            $pdo->commit();
+        }catch(Throwable $e){
+            if($pdo->inTransaction())$pdo->rollBack();
+            if($e instanceof DomainException)pokelar_json(409,['ok'=>false,'error'=>$e->getMessage()]);
+            throw $e;
+        }
+        pokelar_json(200,['ok'=>true]);
+    }
     if ($method==='PUT' && preg_match('#^/admin/campaign/rest/(\d+)$#D',$route,$rest)) {
         $result=pokelar_item_confirm_rest($pdo,(int)$rest[1]);
         pokelar_log_operation($pdo,$actor,'confirm_rest','campaign_item_effects',$rest[1],$result);
