@@ -1,0 +1,36 @@
+name: Porygon entity validation (no deploy)
+on:
+  push:
+    branches: [review/porygon-db]
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install private DB fixture
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mariadb-server mariadb-client php-cli php-mysql php-mbstring php-xml php-curl php-gd strace
+          sudo systemctl stop mariadb
+      - name: Syntax
+        run: find public/api -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Terminal integration on synthetic DB
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path('tests/r00_backup_upgrade.py').resolve()
+          src = path.read_text()
+          prefix = src.split('    # R03 runtime data + actual protected image HTTP round-trip, followed by')[0]
+          fixture = """
+              for db in (FRESH,):
+                  for name in ('entity_porygon_db.php',):
+                      sp.run([php,str(ROOT/'tests'/name),str(sock),db],env=env,check=True)
+          """
+          main = "if __name__==" + src.rsplit("if __name__==",1)[1]
+          exec(compile(prefix+fixture+"\n"+main,str(path),"exec"),{"__file__":str(path),"__name__":"__main__"})
+          PY
