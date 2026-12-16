@@ -200,7 +200,8 @@ function pokelar_terminal_player(PDO $pdo,array $ctx,int $id,array $body=[],bool
         foreach($rows as $r)if((int)$r['quantity']>pokelar_inventory_reserved($pdo,(int)$r['id'],0,$scope))$items[]=['id'=>(int)$r['id'],'name'=>$r['item_name']];
     }
     $actions=array_values(array_filter(pokelar_entity_visible_actions($pdo,$ctx,$e),fn($a)=>in_array($a['type'],['ACCESS','NERO','PORYGON'],true)));
-    return ['ok'=>true,'name'=>json_decode($e['config_json'],true,512,JSON_THROW_ON_ERROR)['name'],'actions'=>$actions,'theme'=>$c['theme'],'mode'=>$c['mode'],'prompt'=>$c['prompt'],'palette'=>$c['palette'],'granted'=>$granted,'documents'=>$docs,'items'=>$items];
+    $baseAction=array_column(pokelar_entity_interactions($e),null,'type')['ACCESS']??null;
+    return ['ok'=>true,'requiredAccessLevel'=>$baseAction===null?null:(int)$baseAction['level'],'name'=>json_decode($e['config_json'],true,512,JSON_THROW_ON_ERROR)['name'],'actions'=>$actions,'theme'=>$c['theme'],'mode'=>$c['mode'],'prompt'=>$c['prompt'],'palette'=>$c['palette'],'granted'=>$granted,'documents'=>$docs,'items'=>$items];
 }
 // Start/resolve hooks use the sole R04.3 ledger. No secret answer is stored
 // in the attempt; only the evaluated result and profile revision.
