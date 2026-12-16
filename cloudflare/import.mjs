@@ -3,7 +3,9 @@ import {createHash} from 'node:crypto';
 import {readFileSync,existsSync} from 'node:fs';
 import {join} from 'node:path';
 
-const stock=['teaching_items','teaching_moves','rules','bags'];
+const groups={stock:['teaching_items','teaching_moves','rules','bags'],equipment:['held_catalog','holders','reservations']};
+const stock=Object.values(groups).flat();
+let pending=Object.keys(groups);
 const [, ,dir,mode='--check']=process.argv;
 if(!dir||!['--check','--apply-staging','--append-media','--stock'].includes(mode))throw Error('Indica la directory e --check o --apply-staging');
 const hash=data=>createHash('sha256').update(data).digest('hex');
@@ -18,6 +20,7 @@ db.exec(readFileSync(new URL('./migrations/0003_roster.sql',import.meta.url),'ut
 db.exec(readFileSync(new URL('./migrations/0004_modules.sql',import.meta.url),'utf8'));
 db.exec(readFileSync(new URL('./migrations/0005_scans.sql',import.meta.url),'utf8'));
 db.exec(readFileSync(new URL('./migrations/0006_inventory.sql',import.meta.url),'utf8'));
+db.exec(readFileSync(new URL('./migrations/0007_equipment.sql',import.meta.url),'utf8'));
 const commands=[];
 for(const [table,params] of rows){
   if(!tables.includes(table)||!Array.isArray(params))throw Error('Tabella o campi non validi');
@@ -85,17 +88,19 @@ if(appendMedia){
 const extension=mode==='--stock';
 if(extension){
   if(audioOnly||!(await query("SELECT 1 FROM accounts WHERE active=1 LIMIT 1")).length)throw Error('Manca la base di staging');
-  if((await query("SELECT 1 FROM imports WHERE name='stock'")).length)process.exit(0);
+  const done=new Set((await query('SELECT name FROM imports')).map(r=>r.name));
+  pending=pending.filter(name=>!done.has(name));
+  if(!pending.length)process.exit(0);
   const remote=await query('SELECT campaign,id,trnrCode FROM trainers ORDER BY campaign,id');
   const local=db.prepare('SELECT campaign,id,trnrCode FROM trainers ORDER BY campaign,id').all();
   const identity=rows=>JSON.stringify(rows.map(r=>[r.campaign,r.id,r.trnrCode]));
   if(identity(remote)!==identity(local))throw Error('Identità allenatori cambiate');
-  const subset=commands.filter(cmd=>stock.includes(cmd.sql.split(' ')[2]));
+  const subset=commands.filter(cmd=>pending.flatMap(name=>groups[name]).includes(cmd.sql.split(' ')[2]));
   commands.length=0;
   commands.push(...subset);
   objects.clear();
 }
-const importing=appendMedia?[]:extension?stock:audioOnly?['audio_files']:tables;
+const importing=appendMedia?[]:extension?pending.flatMap(name=>groups[name]):audioOnly?['audio_files']:tables;
 if(audioOnly)for(const {params:[campaign,track]} of commands){
   if(!(await query("SELECT 1 FROM soundboards s,json_each(s.config,'$.tracks') t WHERE s.campaign=? AND t.key=?",[campaign,track])).length)
     throw Error('Traccia non presente nella configurazione di destinazione');
@@ -136,6 +141,6 @@ for(const table of importing){
   const sql='SELECT count(*) n FROM '+table;
   if((await query(sql))[0].n!==db.prepare(sql).get().n)throw Error('Conteggio D1 errato');
 }
-if(!audioOnly&&!appendMedia)await query("INSERT INTO imports(name) VALUES('stock')");
+if(!audioOnly&&!appendMedia)for(const name of pending)await query("INSERT INTO imports(name) VALUES(?)",[name]);
 if(!audioOnly&&!appendMedia&&!extension)await query('UPDATE accounts SET active=1 WHERE active=0');
 console.log('Importazione in staging completata.');

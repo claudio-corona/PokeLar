@@ -1,4 +1,4 @@
-import {bag,reorder,snapshot} from './inventory.ts';
+import {bag,reorder,snapshot,changeEquipment} from './inventory.ts';
 import {entries} from './dex.ts';
 import {fail,membershipSQL,type Env,type Member} from './auth.ts';
 
@@ -119,10 +119,20 @@ async function sheet(env:Env,m:Member,account:string,path:string,state:State,id:
   return {trainer};
 }
 
-export async function roster(env:Env,m:Member,account:string,req:Request,path:string){
+export async function roster(env:Env,m:Member,account:string,req:Request,path:string,notify:(id:string)=>void){
   const admin=/^\/admin\/trainers\/(\d+)$/.exec(path);
-  if(admin&&m.role!=='master')fail(403,'MASTER_REQUIRED');
-  const id=admin?.[1]??m.trainerId;
+  const equipAdmin=/^\/admin\/inventory\/([1-9]\d*)\/equip$/.exec(path);
+  if((admin||equipAdmin)&&m.role!=='master')fail(403,'MASTER_REQUIRED');
+  let id=admin?.[1]??m.trainerId;
+  let pid:number|undefined;
+  if(equipAdmin){
+    if(req.method!=='POST')fail(405,'METHOD');
+    pid=number((await req.json<Fields>()).pokemonId);
+    const owner=await env.DB.prepare('SELECT trainer FROM holders WHERE campaign=? AND pokemon=?')
+      .bind(m.campaignId,pid).first<{trainer:number}>();
+    if(!owner)fail(404,'POKEMON_NOT_AVAILABLE');
+    id=String(owner.trainer);
+  }
   if(!id){
     if(req.method==='GET'&&path==='/trainers/me')return {trainer:null};
     fail(403,'TRAINER_REQUIRED');
@@ -140,13 +150,24 @@ export async function roster(env:Env,m:Member,account:string,req:Request,path:st
   let layout:Awaited<ReturnType<typeof reorder>>|undefined;
   let result:object={trainerId:Number(id)};
   const transfer=match?.[2]==='transfer';
-  if(match&&req.method===(transfer?'POST':'PATCH')){
-    const entry=state.pokemon.find(p=>p.values.dbId===Number(match[1]));
+  if(equipAdmin||match&&req.method===(transfer?'POST':'PATCH')){
+    const entry=state.pokemon.find(p=>p.values.dbId===(pid??Number(match?.[1])));
     if(!entry)fail(404,'POKEMON_NOT_AVAILABLE');
     if(transfer){
       moveToSlot(state,entry,await req.json<Fields>());
       result=await sheet(env,m,account,'/trainers/me',state,id);
-    }else result=pokemon(entry,await req.json<Fields>());
+    }else{
+      const data:Fields=equipAdmin?{heldInventoryId:Number(equipAdmin[1])}:await req.json<Fields>();
+      if(data&&typeof data==='object'&&'heldInventoryId' in data){
+        const equipment=await changeEquipment(env.DB,m.campaignId,id,entry.values.dbId,data.heldInventoryId);
+        layout=equipment.layout;
+        Object.assign(entry.values,equipment.fields);
+        delete data.heldInventoryId;
+        delete data.heldItemName;
+        delete data.heldItemId;
+      }
+      result=pokemon(entry,data);
+    }
   }else if((req.method==='POST'&&path==='/trainers/me/sync')||(req.method==='PATCH'&&path==='/trainers/me/vitals')){
     const data=await req.json<Fields>();
     trainer(state,data,path.endsWith('/sync'),id);
@@ -161,11 +182,13 @@ export async function roster(env:Env,m:Member,account:string,req:Request,path:st
   const [saved]=await env.DB.batch([
     env.DB.prepare(`UPDATE roster SET revision=revision+1,state=? WHERE campaign=? AND trainer=? AND revision=?
       AND (? IS NULL OR EXISTS(SELECT 1 FROM bags WHERE campaign=? AND trainer=? AND token=?))
-      AND EXISTS(SELECT 1 FROM (${membershipSQL}) WHERE account=? AND campaignId=? AND revision=? AND trainerId=? AND status='active')`)
-      .bind(JSON.stringify(state),m.campaignId,id,row.revision,layout?.token??null,m.campaignId,id,layout?.token??null,account,m.campaignId,m.revision,id),
+      AND EXISTS(SELECT 1 FROM (${membershipSQL}) WHERE account=? AND campaignId=? AND revision=? AND ((role='master' AND ?=1) OR trainerId=?) AND status='active')`)
+      .bind(JSON.stringify(state),m.campaignId,id,row.revision,layout?.token??null,m.campaignId,id,layout?.token??null,account,m.campaignId,m.revision,Number(!!equipAdmin),id),
     ...changes,
     env.DB.prepare('INSERT INTO audit(campaign,account,action) SELECT ?,?,? WHERE changes()>0').bind(m.campaignId,account,path)
   ]);
   if(!saved.meta.changes)fail(409,'ROSTER_STALE','Scheda modificata. Riaprila prima di salvare.');
+  if(layout)notify(id);
+  if(equipAdmin)return sheet(env,m,account,'/admin/trainers/'+id,state,id);
   return result;
 }

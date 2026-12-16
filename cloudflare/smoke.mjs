@@ -11,6 +11,7 @@ sql.exec(readFileSync(new URL('./migrations/0003_roster.sql',import.meta.url),'u
 sql.exec(readFileSync(new URL('./migrations/0004_modules.sql',import.meta.url),'utf8'));
 sql.exec(readFileSync(new URL('./migrations/0005_scans.sql',import.meta.url),'utf8'));
 sql.exec(readFileSync(new URL('./migrations/0006_inventory.sql',import.meta.url),'utf8'));
+sql.exec(readFileSync(new URL('./migrations/0007_equipment.sql',import.meta.url),'utf8'));
 const DB={
   prepare(text){
     const query=sql.prepare(text);

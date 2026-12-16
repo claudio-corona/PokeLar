@@ -3,7 +3,7 @@ import {fail,hash,membershipSQL,type Member} from './auth.ts';
 type Unit={unitIndex:number;usedCount:number;maxUses:number};
 type Item={
   dbId:number;id:string;itemId:number|null;quantity:number;section:string;slotIndex:number;cellLocation:string;
-  availableQuantity:number;equippedTo:unknown[];isStackable:boolean;name:string;
+  availableQuantity:number;equippedTo:{pokemonId:number;name:string}[];isStackable:boolean;name:string;
   units:Unit[];usedCount:number;maxUses:number|null;
 };
 type Bag={trainer:number;token:string;items:Item[]};
@@ -12,7 +12,14 @@ export async function bag(db:D1Database,c:string,t:string){
   const row=await db.prepare('SELECT trainer,items,token FROM bags WHERE campaign=? AND trainer=?')
     .bind(c,t).first<{trainer:number;items:string;token:string}>();
   if(!row)fail(404,'INVENTORY_NOT_AVAILABLE');
-  return {...row,items:JSON.parse(row.items)} as Bag;
+  const items:Item[]=JSON.parse(row.items);
+  const reserved=await db.prepare('SELECT inventory,quantity FROM reservations WHERE campaign=? AND trainer=?')
+    .bind(c,t).all<{inventory:number;quantity:number}>();
+  for(const item of items){
+    const held=reserved.results.find(r=>r.inventory===item.dbId)?.quantity??0;
+    item.availableQuantity=Math.max(0,item.quantity-item.equippedTo.length-held);
+  }
+  return {...row,items};
 }
 function stale():never{fail(409,'INVENTORY_CHANGED','Borsa modificata. Aggiorna la scheda.');}
 function order(items:Item[]){
@@ -58,8 +65,8 @@ function ledger(i:Item){
   }
 }
 function update(item:Item,quantity:number){
+  item.availableQuantity-=item.quantity-quantity;
   item.quantity=quantity;
-  item.availableQuantity=quantity-item.equippedTo.length;
   item.usedCount=item.units.reduce((total,u,index)=>{
     u.unitIndex=index+1;
     return total+u.usedCount;
@@ -70,6 +77,7 @@ function split(src:Bag,dst:Bag,item:Item,count:number,section:string){
   if(internal&&(section===item.section||!item.isStackable&&count>1))fail(409,'INVALID_MOVE');
   const slot=dst.items.reduce((last,i)=>i.section===section?Math.max(last,i.slotIndex):last,0)+1;
   if(internal&&count===item.quantity){
+    if(count>item.availableQuantity+item.equippedTo.length)fail(409,'ITEM_RESERVED');
     item.section=section;
     position(item,slot);
     return;
@@ -78,7 +86,7 @@ function split(src:Bag,dst:Bag,item:Item,count:number,section:string){
   ledger(item);
   const dbId=crypto.getRandomValues(new Uint32Array(1))[0]%1000000000+1000000000;
   if(dst.items.some(i=>i.dbId===dbId))stale();
-  const moved={...item,id:'db-inv-'+dbId,dbId,section,equippedTo:[],units:item.units.splice(0,count)};
+  const moved={...item,id:'db-inv-'+dbId,dbId,section,quantity:count,availableQuantity:count,equippedTo:[],units:item.units.splice(0,count)};
   position(moved,slot);
   update(moved,count);
   update(item,item.quantity-count);
@@ -133,4 +141,33 @@ export async function inventory(db:D1Database,m:Member,account:string,path:strin
   ]);
   if(saved.meta.changes!==writes.length)stale();
   return {data:internal?{trainerId:Number(t),items:src.items}:{},tags:['master',...bags.map(b=>String(b.trainer))]};
+}
+
+export async function changeEquipment(db:D1Database,c:string,t:string,pokemonId:number,inventoryId:unknown){
+  if(inventoryId!==null&&(typeof inventoryId!=='number'||!Number.isSafeInteger(inventoryId)||inventoryId<1))
+    fail(400,'INVALID_ITEM');
+  const owner=await db.prepare('SELECT name,blocked FROM holders WHERE campaign=? AND trainer=? AND pokemon=?')
+    .bind(c,t,pokemonId).first<{name:string;blocked:string|null}>();
+  if(!owner)fail(404,'POKEMON_NOT_AVAILABLE');
+  if(owner.blocked)fail(409,'ACTIVE_BATTLE',owner.blocked);
+  const layout=await bag(db,c,t);
+  for(const i of layout.items){
+    const index=i.equippedTo.findIndex(a=>a.pokemonId===pokemonId);
+    if(index>=0){
+      i.equippedTo.splice(index,1);
+      i.availableQuantity++;
+    }
+  }
+  if(inventoryId===null)return {layout,fields:{heldInventoryId:null,heldItemId:null,heldItemName:null,heldEquipment:null}};
+  const item=layout.items.find(i=>i.dbId===inventoryId);
+  if(!item?.itemId)fail(404,'ITEM_NOT_FOUND');
+  if(item.availableQuantity<1)fail(409,'ITEM_RESERVED','Nessun esemplare libero.');
+  const model=await db.prepare('SELECT metadata FROM held_catalog WHERE campaign=? AND item=?')
+    .bind(c,item.itemId).first<{metadata:string}>();
+  if(!model)fail(400,'INVALID_EQUIPMENT','Strumento non equipaggiabile.');
+  const equipment=JSON.parse(model.metadata);
+  item.availableQuantity--;
+  item.equippedTo.push({pokemonId,name:owner.name});
+  return {layout,fields:{heldInventoryId:inventoryId,heldItemId:item.itemId,heldItemName:equipment.name,
+    heldEquipment:{...equipment,status:'linked'}}};
 }

@@ -28,3 +28,25 @@ foreach($db->query("SELECT id FROM campaign_config WHERE status IN ('active','ar
         row('bags',[$scope,$id,pokelar_inventory_snapshot_token($id,$inventory),json_encode($inventory,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE)]);
     }
 }
+foreach($db->query("SELECT id FROM campaign_config WHERE status IN ('active','archived')") as $campaign){
+    $scope=$campaign['id'];
+    foreach($db->query("SELECT id FROM items") as $item){
+        $equipment=pokelar_held_equipment($db,['heldItemId'=>(int)$item['id']],$scope);
+        if(!in_array($equipment['kind']??null,['held','megaStone'],true))continue;
+        row('held_catalog',[$scope,$item['id'],json_encode($equipment,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE)]);
+    }
+    $owned=$db->prepare('SELECT * FROM trainer_pokemon WHERE campaign_id=? AND trainer_id=?');
+    foreach(pokelar_cam_http_peers($db,['campaignId'=>$scope]) as $t){
+        $owned->execute([$scope,$t['id']]);
+        foreach($owned as $pokemon)
+            row('holders',[$scope,$t['id'],$pokemon['id'],$pokemon['name'],pokelar_held_change_block($db,$pokemon)]);
+    }
+    if(pokelar_table_exists($db,'entity_operations')){
+        $reserved=$db->prepare("SELECT i.trainer_id,i.id,SUM(o.reserved_quantity) amount FROM entity_operations o
+          JOIN trainer_inventory i ON i.id=o.inventory_id AND i.trainer_id=o.trainer_id
+          JOIN trainers t ON t.id=i.trainer_id AND t.is_archived=0 AND t.campaign_id=o.campaign_id
+          WHERE o.campaign_id=? AND o.status='pending' GROUP BY i.trainer_id,i.id HAVING amount>0");
+        $reserved->execute([$scope]);
+        foreach($reserved as $r)row('reservations',[$scope,$r['trainer_id'],$r['id'],$r['amount']]);
+    }
+}

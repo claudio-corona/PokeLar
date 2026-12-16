@@ -60,14 +60,17 @@ async function api(env:Env,req:Request,path:string,ctx:ExecutionContext){
     const {items,token}=await bag(db,m.campaignId,m.trainerId);
     return ok({items,token});
   }
+  const notifyInventory=(tags:string[])=>{
+    ctx.waitUntil(room(env,m.campaignId).fetch('https://room/inventory',{method:'POST',body:JSON.stringify(tags)}).then(()=>{}));
+  };
   if(inventoryPath.test(path)){
     const {data,tags}=await inventory(db,m,account.id,path,req);
-    ctx.waitUntil(room(env,m.campaignId).fetch('https://room/inventory',{method:'POST',body:JSON.stringify(tags)}).then(()=>{}));
+    notifyInventory(tags);
     return ok(data);
   }
   if(get&&path==='/sync/ticket')return ok(await ticket(env,m,token));
-  if(/^\/admin\/trainers\/\d+$/.test(path)||/^\/trainers\/me(?:\/(?:modules|sync|vitals|pokemon\/\d+\/(?:vitals|transfer)))?$/.test(path))
-    return ok(await roster(env,m,account.id,req,path));
+  if(/^\/admin\/inventory\/[1-9]\d*\/equip$/.test(path)||/^\/admin\/trainers\/\d+$/.test(path)||/^\/trainers\/me(?:\/(?:modules|sync|vitals|pokemon\/\d+\/(?:vitals|transfer)))?$/.test(path))
+    return ok(await roster(env,m,account.id,req,path,id=>notifyInventory(['master',id])));
   if(path==='/archive/notes')return notes(db,m,req);
   if(path==='/admin/upload')return ok(await upload(env,m,account.id,req),201);
   if(['/archive/','/admin/archive','/media/archive/','/media/admin/archive/','/media/admin/attachment/'].some(prefix=>path.startsWith(prefix))){
