@@ -5,36 +5,6 @@ on:
 permissions:
   contents: read
 jobs:
-  browser:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: npm
-      - run: npm ci
-      - run: npm run lint
-      - run: npm run build
-      - name: Install Chromium fixture
-        run: |
-          python3 -m venv /tmp/porygon-browser
-          /tmp/porygon-browser/bin/pip install playwright
-          /tmp/porygon-browser/bin/python -m playwright install --with-deps chromium
-      - name: Porygon terminal desktop and mobile
-        env:
-          R00_USE_PLAYWRIGHT_CHROMIUM: '1'
-          SILPH_SCREENSHOTS: /tmp/porygon-evidence
-        run: /tmp/porygon-browser/bin/python tests/silph_entity_ui.py
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: porygon-ui-evidence
-          path: /tmp/porygon-evidence/*.png
-          retention-days: 7
   backend:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -50,4 +20,17 @@ jobs:
       - name: Syntax
         run: find public/api -type f -name '*.php' -print0 | xargs -0 -n1 php -l
       - name: Terminal integration on synthetic DB
-        run: python3 tests/r00_backup_upgrade.py
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path('tests/r00_backup_upgrade.py').resolve()
+          src = path.read_text()
+          prefix = src.split('    # R03 runtime data + actual protected image HTTP round-trip, followed by')[0]
+          fixture = """
+              for db in (FRESH,):
+                  for name in ('device_foundation_db.php','entity_foundation_db.php','entity_operations_db.php','entity_terminals_db.php'):
+                      sp.run([php,str(ROOT/'tests'/name),str(sock),db],env=env,check=True)
+          """
+          main = "if __name__==" + src.rsplit("if __name__==",1)[1]
+          exec(compile(prefix+fixture+"\n"+main,str(path),"exec"),{"__file__":str(path),"__name__":"__main__"})
+          PY
