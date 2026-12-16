@@ -4,30 +4,38 @@ import {readFileSync,existsSync} from 'node:fs';
 import {join} from 'node:path';
 
 const [, ,dir,mode='--check']=process.argv;
-if(!dir||!['--check','--apply-staging'].includes(mode))throw Error('Indica la directory e --check o --apply-staging');
+if(!dir||!['--check','--apply-staging','--append-media'].includes(mode))throw Error('Indica la directory e --check o --apply-staging');
 const hash=data=>createHash('sha256').update(data).digest('hex');
 const rows=readFileSync(join(dir,'rows.jsonl'),'utf8').trim().split('\n').map(line=>JSON.parse(line));
+const audioOnly=existsSync(join(dir,'audio-only'));
 const objects=new Set();
-const tables=['accounts','campaigns','trainers','members','notes','messages','resources','audio_files'];
+const tables=['accounts','campaigns','trainers','members','notes','messages','resources','audio_files','soundboards','audio_places','audio_positions','audio_encounters','audio_participants'];
 const db=new DatabaseSync(':memory:');
 db.exec('PRAGMA foreign_keys=ON;'+readFileSync(new URL('./migrations/0001_core.sql',import.meta.url),'utf8'));
+db.exec(readFileSync(new URL('./migrations/0002_audio.sql',import.meta.url),'utf8'));
 const commands=[];
 for(const [table,params] of rows){
   if(!tables.includes(table)||!Array.isArray(params))throw Error('Tabella o campi non validi');
+  if(audioOnly){
+    if(table!=='audio_files')throw Error('Pacchetto audio non valido');
+    db.prepare("INSERT OR IGNORE INTO campaigns VALUES (?,'Audio','active','1')").run(params[0]);
+  }
   const sql='INSERT INTO '+table+' VALUES ('+params.map(()=>'?').join(',')+')';
   db.prepare(sql).run(...params);
   if(table==='resources'||table==='audio_files')objects.add(params.at(-2));
   if(table==='notes'&&hash(params[3])!==params[4])throw Error('Versione NOTE incoerente');
   commands.push({sql,params});
 }
-const bytes=key=>readFileSync(join(dir,'objects',key));
+const bytes=key=>readFileSync(join(dir,'objects',key.slice(-64)));
 for(const key of objects){
-  if(!/^[a-f0-9]{64}$/.test(key)||hash(bytes(key))!==key)throw Error('Oggetto mancante o corrotto');
+  if(!/^pokelar\/v1\/[a-f0-9]{64}$/.test(key)||hash(bytes(key))!==key.slice(-64))throw Error('Oggetto mancante o corrotto');
 }
 console.log(rows.length+' righe verificate, '+objects.size+' oggetti verificati.');
 if(mode==='--check')process.exit(0);
 if(existsSync(join(dir,"incomplete")))throw Error("Esportazione di sola prova");
-const {CLOUDFLARE_API_TOKEN:token,CLOUDFLARE_ACCOUNT_ID:account,STAGING_D1_ID:id}=process.env;
+const {CLOUDFLARE_API_TOKEN:token}=process.env;
+const config=JSON.parse(readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8'));
+const account=config.account_id,id=config.d1_databases[0].database_id,bucket=config.r2_buckets[0].bucket_name;
 if(!token||!/^[a-f0-9]{32}$/.test(account)||!/^[-a-f0-9]{36}$/.test(id))throw Error('Configurazione Cloudflare incompleta');
 async function api(path,method='GET',body){
   const res=await fetch('https://api.cloudflare.com/client/v4/accounts/'+account+path,{
@@ -36,26 +44,56 @@ async function api(path,method='GET',body){
   return res;
 }
 const dest='/d1/database/'+id;
-if((await (await api(dest)).json()).result?.name!=='pokelar-staging')throw Error('Database inatteso');
+if((await (await api(dest)).json()).result?.uuid!==id)throw Error('Database inatteso');
 async function query(sql,params=[]){
   const data=await (await api(dest+'/query','POST',JSON.stringify({sql,params}))).json();
   if(!data.success||!data.result?.[0]?.success)throw Error('Importazione D1 interrotta');
   return data.result[0].results;
 }
-for(const table of tables)if((await query('SELECT 1 FROM '+table+' LIMIT 1')).length)throw Error('Usa un database di staging vuoto');
+const appendMedia=mode==='--append-media';
+if(appendMedia&&(audioOnly||existsSync(join(dir,'deferred'))))throw Error('Serve un estratto completo con i file');
+if(appendMedia){
+  // Match every grant against the original membership, account and campaign revision.
+  const grants=commands.filter(c=>c.sql.startsWith('INSERT INTO resources ')&&c.params[3].startsWith('/media/'));
+  const verified=new Set();
+  for(const {params:[campaign,account,revision]} of grants){
+    const key=JSON.stringify([campaign,account,revision]);
+    if(verified.has(key))continue;
+    const user=db.prepare('SELECT google_sub FROM accounts WHERE id=?').get(account);
+    const member=db.prepare('SELECT role,trainer FROM members WHERE campaign=? AND account=?').get(campaign,account);
+    const match=await query(`SELECT 1 FROM accounts a JOIN members m ON m.account=a.id JOIN campaigns c ON c.id=m.campaign
+      WHERE c.id=? AND a.id=? AND a.google_sub=? AND m.role=? AND m.trainer IS ?
+      AND a.revision||':'||m.revision||':'||c.revision=?`,[campaign,account,user.google_sub,member.role,member.trainer,revision]);
+    if(!match.length)throw Error('Permessi variati. Ripetere la verifica.');
+    verified.add(key);
+  }
+  objects.clear();
+  commands.length=0;
+  for(const grant of grants){objects.add(grant.params[4]);commands.push(grant);}
+}
+const importing=appendMedia?[]:audioOnly?['audio_files']:tables;
+if(audioOnly)for(const {params:[campaign,track]} of commands){
+  if(!(await query("SELECT 1 FROM soundboards s,json_each(s.config,'$.tracks') t WHERE s.campaign=? AND t.key=?",[campaign,track])).length)
+    throw Error('Traccia non presente nella configurazione di destinazione');
+}
+for(const table of importing)if((await query('SELECT 1 FROM '+table+' LIMIT 1')).length)throw Error('Usa un database di staging vuoto');
+const managed=await (await api('/r2/buckets/'+bucket+'/domains/managed')).json();
+const custom=await (await api('/r2/buckets/'+bucket+'/domains/custom')).json();
+if(managed.result?.enabled!==false||!Array.isArray(custom.result?.domains)||custom.result.domains.some(d=>d.enabled!==false))
+  throw Error('Verificare che il bucket R2 sia privato');
 for(const key of objects){
-  const path='/r2/buckets/pokelar-staging-private/objects/'+key;
+  const path='/r2/buckets/'+bucket+'/objects/'+key;
   await api(path,'PUT',bytes(key));
-  if(hash(Buffer.from(await (await api(path)).arrayBuffer()))!==key)throw Error('Verifica R2 fallita');
+  if(hash(Buffer.from(await (await api(path)).arrayBuffer()))!==key.slice(-64))throw Error('Verifica R2 fallita');
 }
 // Keep credentials disabled until all rows have been verified.
 for(const {sql,params} of commands){
   if(sql.startsWith('INSERT INTO accounts '))params[6]=0;
   await query(sql,params);
 }
-for(const table of tables){
+for(const table of importing){
   const sql='SELECT count(*) n FROM '+table;
   if((await query(sql))[0].n!==db.prepare(sql).get().n)throw Error('Conteggio D1 errato');
 }
-await query('UPDATE accounts SET active=1');
+if(!audioOnly&&!appendMedia)await query('UPDATE accounts SET active=1 WHERE active=0');
 console.log('Importazione in staging completata.');

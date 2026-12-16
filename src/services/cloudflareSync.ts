@@ -23,9 +23,10 @@ export function connectCampaign(ticket:()=>Promise<{ticket:string}>) {
         retry=1000;
         setPushConnected(true);
         refreshChannel('com');
+        refreshChannel('audio');
         timer=window.setTimeout(()=>ws.close(),540000);
       };
-      ws.onmessage=e=>{if(!stopped && e.data==='com')refreshChannel('com');};
+      ws.onmessage=e=>{if(!stopped && ['com','audio'].includes(e.data))refreshChannel(e.data);};
       ws.onclose=()=>{if(!stopped){window.clearTimeout(timer);later();}};
     }catch{if(!stopped)later();}
   }

@@ -18,14 +18,14 @@
   "r2_buckets": [
     {
       "binding": "MEDIA",
-      "bucket_name": "pokelar-staging-private"
+      "bucket_name": "pokelar"
     }
   ],
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "pokelar-staging",
-      "migrations_dir": "cloudflare/migrations"
+      "migrations_dir": "cloudflare/migrations",
+      "database_id": "5959fbb2-ae2a-44d0-baac-f50b76cf7ae3"
     }
   ],
   "durable_objects": {
@@ -46,5 +46,6 @@
   ],
   "vars": {
     "GOOGLE_CLIENT_ID": "939731658661-f3d40bqfs54jnsra14bahg7cbs9naals.apps.googleusercontent.com"
-  }
+  },
+  "account_id": "bb314225b3954171a52c740ccb438578"
 }

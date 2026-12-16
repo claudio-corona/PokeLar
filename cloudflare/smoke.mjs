@@ -6,6 +6,7 @@ import {hash} from './auth.ts';
 
 const sql=new DatabaseSync(':memory:');
 sql.exec(readFileSync(new URL('./migrations/0001_core.sql',import.meta.url),'utf8'));
+sql.exec(readFileSync(new URL('./migrations/0002_audio.sql',import.meta.url),'utf8'));
 const DB={
   prepare(text){
     const query=sql.prepare(text);

@@ -1,4 +1,4 @@
-import {subscribePoll} from '../../services/visiblePoll';
+import {hasCampaignPush,subscribePoll} from '../../services/visiblePoll';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Music2,
@@ -172,9 +172,14 @@ export function AudioProvider({
     }
     const subscription = subscribePoll(poll, () => {
       if (ref.current?.ready === false) return 30000;
-      if (engine.active) return 1100;
+      if (engine.active) {
+        if (!hasCampaignPush()) return 1100;
+        const remaining = Object.values(ref.current?.play ?? {}).filter(p => !p.paused && !p.loop)
+          .map(p => p.duration - p.offset);
+        return Math.max(250, Math.min(30000, ...remaining));
+      }
       return ref.current?.ready && !ref.current.people ? Infinity : 12000;
-    }, () => engine.active);
+    }, () => engine.active, 0, 'audio');
     engine.refresh = subscription.refresh;
     return () => {
       live = false;
@@ -772,7 +777,10 @@ async function upload(client: BoundCampaignClient, file: File) {
   if (!Number.isFinite(duration) || duration < 1) throw Error('Durata non disponibile');
   let id: string | undefined,
     parts = 0;
-  for (let i = 0; i < file.size; i += 524288) {
+  if (import.meta.env?.VITE_CF_SYNC === '1') {
+    id = (await client.scoped<{id:string}>('/api/audio/upload','POST',file)).id;
+    parts = 1;
+  } else for (let i = 0; i < file.size; i += 524288) {
     const data = await new Promise<string>((ok, fail) => {
       const reader = new FileReader();
       reader.onload = () => ok(String(reader.result).split(',')[1]);

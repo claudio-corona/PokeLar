@@ -12,7 +12,10 @@ $db=pokelar_get_pdo($cfg);
 $db->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
 $db->beginTransaction();
 $dir=$argv[1]??'';
-$noFiles=($argv[2]??'')==='--check-without-files';
+$defer=in_array('--defer-media',$argv,true);
+$noFiles=$defer||in_array('--check-without-files',$argv,true);
+$audioOnly=in_array('--audio-only',$argv,true);
+$hasAudio=pokelar_table_exists($db,'campaign_audio_parts');
 if(!str_starts_with($dir,'/')||file_exists($dir)||!mkdir($dir,0700)||!mkdir("$dir/objects",0700))
     throw new RuntimeException('Indica una nuova directory assoluta privata.');
 $out=fopen("$dir/rows.partial",'xb');
@@ -26,12 +29,13 @@ function blob(string $bytes):string{
     $key=hash('sha256',$bytes);
     if(!is_file("$dir/objects/$key")&&file_put_contents("$dir/objects/$key",$bytes)!==strlen($bytes))
         throw new RuntimeException('File incompleto.');
-    return $key;
+    return 'pokelar/v1/'.$key;
 }
 function grantFile(array $ctx,string $path,array|string $data,string $mime='application/json'):void{
     $key=blob(is_array($data)?json_encode($data,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE):$data);
     row('resources',[$ctx['campaignId'],$ctx['userId'],$ctx['revision'],$path,$key,$mime]);
 }
+if(!$audioOnly){
 foreach($db->query("SELECT id,campaign_name,status,lifecycle_revision FROM campaign_config WHERE status IN ('active','archived')") as $c){
     row('campaigns',$c);
     $scope=$c['id'];
@@ -42,8 +46,23 @@ foreach($db->query("SELECT id,campaign_id,channel,sender_trainer_id,recipient_tr
     FROM com_messages m WHERE EXISTS(SELECT 1 FROM campaign_config c WHERE c.id=m.campaign_id AND c.status IN ('active','archived'))
     AND (sender_trainer_id IS NULL OR EXISTS(SELECT 1 FROM trainers t WHERE t.id=m.sender_trainer_id AND t.campaign_id=m.campaign_id))
     AND (recipient_trainer_id IS NULL OR EXISTS(SELECT 1 FROM trainers t WHERE t.id=m.recipient_trainer_id AND t.campaign_id=m.campaign_id))") as $msg)row('messages',$msg);
+foreach($db->query("SELECT campaign_id,id,parent_id,name FROM locations") as $place)row('audio_places',$place);
+foreach($db->query("SELECT t.campaign_id,t.id,MIN(p.location_id),'{}' FROM trainers t LEFT JOIN location_positions p ON
+    t.campaign_id=p.campaign_id AND t.id=p.trainer_id AND p.pokemon_id IS NULL WHERE t.trainer_type='PG' AND t.is_archived=0
+    GROUP BY t.campaign_id,t.id") as $position)row('audio_positions',$position);
+foreach($db->query("SELECT campaign_id,id,name,status,COALESCE(JSON_VALUE(state_json,'$.audioStarted'),UNIX_TIMESTAMP(updated_at)*1000),
+    JSON_VALUE(state_json,'$.audioEnded'),JSON_VALUE(state_json,'$.audioEnding') FROM battle_encounters") as $battle)row('audio_encounters',$battle);
+foreach($db->query("SELECT DISTINCT b.campaign_id,b.id,m.trainer_id FROM battle_encounters b JOIN battle_memberships m
+    ON m.battle_id=b.id JOIN trainers t ON t.id=m.trainer_id AND b.campaign_id=t.campaign_id") as $person)row('audio_participants',$person);
+}
+if($audioOnly&&(!$hasAudio||!pokelar_table_exists($db,'campaign_audio')))throw new RuntimeException('Sorgente audio incompleta.');
 if(pokelar_table_exists($db,'campaign_audio')){
-    foreach($db->query('SELECT campaign_id,config FROM campaign_audio') as $audio){
+    foreach($db->query('SELECT campaign_id,revision,config FROM campaign_audio') as $audio){
+        if(!$audioOnly)row('soundboards',$audio);
+        if(!$hasAudio){
+            fwrite(STDERR,"Tracce escluse. Conservata la configurazione audio.\n");
+            continue;
+        }
         $tracks=json_decode($audio['config'],true,32,JSON_THROW_ON_ERROR)['tracks']??[];
         foreach($tracks as $id=>$track){
             $q=$db->prepare('SELECT part,mime,payload FROM campaign_audio_parts WHERE campaign_id=? AND track=? ORDER BY part');
@@ -59,6 +78,7 @@ if(pokelar_table_exists($db,'campaign_audio')){
         }
     }
 }
+if(!$audioOnly){
 $notes=[];
 foreach($db->query("SELECT * FROM app_users WHERE status='active' AND google_sub IS NOT NULL AND google_sub<>''") as $a){
     row('accounts',[(string)$a['id'],strtolower(trim($a['email'])),$a['google_sub'],$a['display_name']?:$a['email'],$a['platform_role'],(string)$a['auth_revision'],1]);
@@ -123,6 +143,9 @@ foreach($db->query("SELECT * FROM app_users WHERE status='active' AND google_sub
         }
     }
 }
+}
 $db->rollBack();
-if($noFiles)touch("$dir/incomplete");
+if($defer)touch("$dir/deferred");
+if($audioOnly)touch("$dir/audio-only");
+if($noFiles&&!$defer)touch("$dir/incomplete");
 if(!fclose($out)||!rename("$dir/rows.partial","$dir/rows.jsonl"))throw new RuntimeException('Esportazione incompleta.');

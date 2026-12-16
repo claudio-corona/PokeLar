@@ -1,3 +1,4 @@
+import {audio} from './audio.ts';
 import {fail,hash,identity,login,membershipSQL,type Env,type Member} from './auth.ts';
 import {room,ticket,connect} from './sync.ts';
 import {radio} from './com.ts';
@@ -62,14 +63,8 @@ async function api(env:Env,req:Request,path:string,ctx:ExecutionContext){
     });
     return ok(result,req.method==='POST'&&path.endsWith('/messages')?201:200);
   }
+  if(path.startsWith('/audio/'))return audio(env,req,m,path,ctx);
   if(get){
-    if(m.role==='master' && /^\/audio\/file\/[a-f0-9]{32}$/.test(path)){
-      const audio=await db.prepare('SELECT object_key,mime FROM audio_files WHERE campaign=? AND track=?').bind(campaign,path.slice(12)).first<{object_key:string;mime:string}>();
-      if(!audio)fail(404,'MEDIA_NOT_AVAILABLE');
-      const track=await env.MEDIA.get(audio.object_key);
-      if(!track)fail(503,'RESOURCE_MISSING');
-      return new Response(track.body,{headers:{...headers,'content-type':audio.mime,'content-length':String(track.size)}});
-    }
     const resource=await db.prepare(`SELECT object_key,mime FROM resources
       WHERE campaign=? AND account=? AND context=? AND route=?`).bind(campaign,account.id,m.revision,path).first<{object_key:string;mime:string}>();
     if(resource){

@@ -7,10 +7,12 @@ export class CampaignRoom {
   async fetch(req:Request) {
     if(req.method==='POST'){
       const targets=await req.json<string[]>();
-      for(const tag of new Set(targets))for(const ws of this.state.getWebSockets(tag)){
+      const audio=new URL(req.url).pathname==='/audio';
+      const sockets=audio?this.state.getWebSockets():[...new Set(targets)].flatMap(tag=>this.state.getWebSockets(tag));
+      for(const ws of sockets){
         try {
           if(ws.deserializeAttachment().expires<=Date.now())ws.close(1000);
-          else ws.send('com');
+          else ws.send(audio?'audio':'com');
         } catch { ws.close(1011); }
       }
       return new Response(null,{status:204});

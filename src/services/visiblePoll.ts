@@ -13,11 +13,12 @@ export function refreshChannel(channel:string){
   schedule();
 }
 export function setPushConnected(value:boolean){
-  if(connected&&!value)refreshChannel('com');
+  if(connected&&!value){refreshChannel('com');refreshChannel('audio');}
   connected=value;
 }
 const jobs = new Set<Job>();
 let timer: number | undefined;
+export const hasCampaignPush = () => connected;
 const visible = () => document.visibilityState === 'visible';
 const eligible = (job: Job) => visible() || job.background();
 
@@ -39,7 +40,7 @@ async function run(job: Job) {
       // A refresh requested during the read queues a single immediate follow-up.
       if (job.due === Infinity) {
         const delay = typeof job.delay === 'number' ? job.delay : job.delay();
-        job.due = performance.now() + (job.channel && connected ? Math.max(delay,60000) : delay);
+        job.due = performance.now() + (job.channel==='com' && connected ? Math.max(delay,60000) : delay);
       }
       schedule();
     }
