@@ -1,3 +1,4 @@
+import {roster} from './roster.ts';
 import {audio} from './audio.ts';
 import {fail,hash,identity,login,membershipSQL,type Env,type Member} from './auth.ts';
 import {room,ticket,connect} from './sync.ts';
@@ -50,6 +51,8 @@ async function api(env:Env,req:Request,path:string,ctx:ExecutionContext){
   if(m.revision!==req.headers.get('x-pokelar-context-revision'))fail(409,'CONTEXT_STALE');
   if(!get&&m.status!=='active')fail(403,'CAMPAIGN_ARCHIVED');
   if(get&&path==='/sync/ticket')return ok(await ticket(env,m,token));
+  if(/^\/admin\/trainers\/\d+$/.test(path)||/^\/trainers\/me(?:\/(?:modules|sync|vitals|pokemon\/\d+\/vitals))?$/.test(path))
+    return ok(await roster(env,m,account.id,req,path));
   if(path==='/archive/notes')return notes(db,m,req);
   if(get&&path==='/trainers/peers'){
     const peers=await db.prepare('SELECT id,name,trnrCode,trainerType,rank,NULL imageUrl FROM trainers WHERE campaign=? ORDER BY trainerType,name,id').bind(campaign).all();
@@ -70,6 +73,17 @@ async function api(env:Env,req:Request,path:string,ctx:ExecutionContext){
     if(resource){
       const obj=await env.MEDIA.get(resource.object_key);
       if(!obj)fail(503,'RESOURCE_MISSING');
+      if(path==='/admin/trainers'&&m.role==='master'){
+        const data=await obj.json<{trainers:{id:number;hp_current:number;will_current:number}[]}>();
+        const rows=await db.prepare(`SELECT trainer,json_extract(state,'$.trainer.hpCurrent') hp,
+          json_extract(state,'$.trainer.willCurrent') will FROM roster WHERE campaign=?`).bind(campaign).all<{trainer:number;hp:number;will:number}>();
+        const index=new Map(rows.results.map(r=>[r.trainer,r]));
+        for(const t of data.trainers){
+          const current=index.get(t.id);
+          if(current){t.hp_current=current.hp;t.will_current=current.will;}
+        }
+        return ok(data);
+      }
       return new Response(obj.body,{headers:{...headers,'content-type':resource.mime,'content-length':String(obj.size)}});
     }
   }

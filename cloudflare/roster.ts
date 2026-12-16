@@ -1,0 +1,136 @@
+import {fail,membershipSQL,type Env,type Member} from './auth.ts';
+
+type Vitals={hpCurrent:number;willCurrent:number;hpMax:number;willMax:number};
+type Pokemon=Vitals&{dbId:number;hpPercent:number;potionStabilized:boolean;isReserve:boolean;slotNumber:number;
+  hungerPercent:number|null;notes:string|null;statusCondition:string};
+type Entry={values:Pokemon;mega:boolean;transferBlock:string|null;healingBlock:number|null;porygon:boolean};
+type State={
+  trainer:Vitals&{publicNotes:string|null;porygonInsideIds:string[]};
+  modules:{moduleId:string;enabled:boolean;equippedSlot:number|null}[];
+  pokemon:Entry[];
+};
+type Fields=Record<string,unknown>;
+function only(fields:Fields,allowed:string[]){
+  if(!fields||typeof fields!=='object'||Array.isArray(fields)||Object.keys(fields).some(key=>!allowed.includes(key)))
+    fail(400,'INVALID_FIELDS');
+}
+function number(v:unknown){
+  if(typeof v!=='number'||!Number.isSafeInteger(v))fail(400,'INVALID_VALUE');
+  return v;
+}
+function text(value:unknown){
+  if(value!==null&&(typeof value!=='string'||value.length>100000))fail(400,'INVALID_TEXT');
+  return value||null;
+}
+function applyVitals(stats:Vitals,body:Fields){
+  for(const key of ['hp','will'] as const){
+    const current=`${key}Current` as const;
+    const max=`${key}Max` as const;
+    const delta=key+'Delta';
+    if(!(delta in body||current in body))continue;
+    if(delta in body&&(current in body||Math.abs(number(body[delta]))!==1))fail(400,'INVALID_DELTA');
+    const next=current in body?number(body[current]):stats[current]+number(body[delta]);
+    stats[current]=Math.min(stats[max],Math.max(0,next));
+  }
+}
+function equip(state:State,slots:unknown){
+  if(!Array.isArray(slots)||slots.length!==3)fail(400,'INVALID_SLOTS');
+  for(const module of state.modules)module.equippedSlot=null;
+  slots.forEach((value,i)=>{
+    if(value===null||value==='')return;
+    if(typeof value!=='string')fail(400,'INVALID_MODULE');
+    const key=value.trim().toUpperCase();
+    const available=state.modules.filter(m=>m.enabled&&m.moduleId!=='ACCESS');
+    const module=(key==='NERO'?available.find(m=>m.moduleId==='ROCKET'):undefined)??available.find(m=>m.moduleId===key);
+    if(!module||module.equippedSlot)fail(409,'MODULE_UNAVAILABLE','Modulo non posseduto, disabilitato o duplicato.');
+    module.equippedSlot=i+1;
+  });
+}
+function trainer(state:State,data:Fields,sync:boolean,trainerId:string){
+  only(data,sync?['expectedTrainerId','installedSlots','trainerStatus','porygonInsideIds']:
+    ['hpCurrent','willCurrent','hpMax','willMax','publicNotes','porygonInsideIds']);
+  if('expectedTrainerId' in data&&data.expectedTrainerId!==Number(trainerId))fail(409,'INVALID_TRAINER');
+  if('installedSlots' in data)equip(state,data.installedSlots);
+  const fields=sync?(data.trainerStatus??{}) as Fields:data;
+  if(sync)only(fields,['hpCurrent','willCurrent','hpMax','willMax']);
+  applyVitals(state.trainer,fields);
+  if('publicNotes' in fields)state.trainer.publicNotes=text(fields.publicNotes);
+  if('porygonInsideIds' in data){
+    const ids=data.porygonInsideIds;
+    const allowed=state.pokemon.filter(p=>p.porygon&&!p.values.isReserve).map(p=>'db-pkmn-'+p.values.dbId);
+    if(!Array.isArray(ids)||ids.length>6||new Set(ids).size!==ids.length||ids.some(id=>!allowed.includes(id)))fail(400,'INVALID_PORYGON');
+    state.trainer.porygonInsideIds=ids;
+  }
+}
+function pokemon(entry:Entry,data:Fields){
+  only(data,['hpCurrent','hpDelta','willCurrent','willDelta','statusCondition','hungerPercent','notes']);
+  if(entry.mega&&Object.keys(data).some(k=>k!=='notes'&&k!=='hungerPercent'))fail(409,'MEGA_ACTIVE');
+  const p=entry.values;
+  const before=p.hpCurrent;
+  applyVitals(p,data);
+  if(entry.healingBlock!==null&&p.hpCurrent>before)fail(409,'HEAL_BLOCK','Cure bloccate fino al giorno '+Math.floor(entry.healingBlock/24)+'.');
+  if((before>0)!==(p.hpCurrent>0))p.potionStabilized=false;
+  p.hpPercent=Math.round(100*p.hpCurrent/p.hpMax);
+  if('notes' in data)p.notes=text(data.notes);
+  if('hungerPercent' in data)p.hungerPercent=data.hungerPercent===null?null:Math.max(0,Math.min(100,number(data.hungerPercent)));
+  if('statusCondition' in data){
+    if(typeof data.statusCondition!=='string'||data.statusCondition.length>255)fail(400,'INVALID_CONDITION');
+    p.statusCondition=data.statusCondition;
+  }
+  return {hpCurrent:p.hpCurrent,hpMax:p.hpMax,willCurrent:p.willCurrent,willMax:p.willMax,healingOverride:null};
+}
+
+async function sheet(env:Env,m:Member,account:string,path:string,state:State){
+  const key=await env.DB.prepare('SELECT object_key FROM resources WHERE campaign=? AND account=? AND context=? AND route=?')
+    .bind(m.campaignId,account,m.revision,path).first<{object_key:string}>();
+  if(!key)fail(404,'TRAINER_NOT_AVAILABLE');
+  const obj=await env.MEDIA.get(key.object_key);
+  if(!obj)fail(503,'RESOURCE_MISSING');
+  const {trainer}=await obj.json<{trainer:{trainerStatus:Fields;members:Pokemon[];pokelarConfig:{installedSlots:string[]}}}>();
+  Object.assign(trainer.trainerStatus,state.trainer);
+  const slots=['','',''];
+  for(const mod of state.modules)if(mod.equippedSlot)slots[mod.equippedSlot-1]=mod.moduleId==='ROCKET'?'NERO':mod.moduleId;
+  trainer.pokelarConfig.installedSlots=slots;
+  for(const p of trainer.members){
+    const entry=state.pokemon.find(e=>e.values.dbId===p.dbId);
+    if(!entry)fail(409,'ROSTER_STALE');
+    Object.assign(p,entry.values);
+  }
+  return {trainer};
+}
+
+export async function roster(env:Env,m:Member,account:string,req:Request,path:string){
+  const admin=/^\/admin\/trainers\/(\d+)$/.exec(path);
+  if(admin&&m.role!=='master')fail(403,'MASTER_REQUIRED');
+  const id=admin?.[1]??m.trainerId;
+  if(!id){
+    if(req.method==='GET'&&path==='/trainers/me')return {trainer:null};
+    fail(403,'TRAINER_REQUIRED');
+  }
+  const row=await env.DB.prepare('SELECT revision,state FROM roster WHERE campaign=? AND trainer=?')
+    .bind(m.campaignId,id).first<{revision:number;state:string}>();
+  if(!row)fail(404,'TRAINER_NOT_AVAILABLE');
+  const state:State=JSON.parse(row.state);
+  if(req.method==='GET'){
+    if(path==='/trainers/me/modules')return {modules:state.modules};
+    if(admin||path==='/trainers/me')return sheet(env,m,account,path,state);
+  }
+  if(admin)fail(501,'NOT_MIGRATED');
+  const match=/^\/trainers\/me\/pokemon\/([1-9]\d*)\/vitals$/.exec(path);
+  let result:object={trainerId:Number(id)};
+  if(req.method==='PATCH'&&match){
+    const entry=state.pokemon.find(p=>p.values.dbId===Number(match[1]));
+    if(!entry)fail(404,'POKEMON_NOT_AVAILABLE');
+    result=pokemon(entry,await req.json<Fields>());
+  }else if((req.method==='POST'&&path==='/trainers/me/sync')||(req.method==='PATCH'&&path==='/trainers/me/vitals')){
+    trainer(state,await req.json<Fields>(),path.endsWith('/sync'),id);
+  }else fail(501,'NOT_MIGRATED');
+  const [saved]=await env.DB.batch([
+    env.DB.prepare(`UPDATE roster SET revision=revision+1,state=? WHERE campaign=? AND trainer=? AND revision=?
+      AND EXISTS(SELECT 1 FROM (${membershipSQL}) WHERE account=? AND campaignId=? AND revision=? AND trainerId=? AND status='active')`)
+      .bind(JSON.stringify(state),m.campaignId,id,row.revision,account,m.campaignId,m.revision,id),
+    env.DB.prepare('INSERT INTO audit(campaign,account,action) SELECT ?,?,? WHERE changes()>0').bind(m.campaignId,account,path)
+  ]);
+  if(!saved.meta.changes)fail(409,'ROSTER_STALE','Scheda modificata. Riaprila prima di salvare.');
+  return result;
+}

@@ -9,10 +9,11 @@ const hash=data=>createHash('sha256').update(data).digest('hex');
 const rows=readFileSync(join(dir,'rows.jsonl'),'utf8').trim().split('\n').map(line=>JSON.parse(line));
 const audioOnly=existsSync(join(dir,'audio-only'));
 const objects=new Set();
-const tables=['accounts','campaigns','trainers','members','notes','messages','resources','audio_files','soundboards','audio_places','audio_positions','audio_encounters','audio_participants'];
+const tables=['accounts','campaigns','trainers','members','notes','messages','resources','audio_files','soundboards','audio_places','audio_positions','audio_encounters','audio_participants','roster'];
 const db=new DatabaseSync(':memory:');
 db.exec('PRAGMA foreign_keys=ON;'+readFileSync(new URL('./migrations/0001_core.sql',import.meta.url),'utf8'));
 db.exec(readFileSync(new URL('./migrations/0002_audio.sql',import.meta.url),'utf8'));
+db.exec(readFileSync(new URL('./migrations/0003_roster.sql',import.meta.url),'utf8'));
 const commands=[];
 for(const [table,params] of rows){
   if(!tables.includes(table)||!Array.isArray(params))throw Error('Tabella o campi non validi');

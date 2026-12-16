@@ -80,6 +80,7 @@ if(pokelar_table_exists($db,'campaign_audio')){
 }
 if(!$audioOnly){
 $notes=[];
+$rosters=[];
 foreach($db->query("SELECT * FROM app_users WHERE status='active' AND google_sub IS NOT NULL AND google_sub<>''") as $a){
     row('accounts',[(string)$a['id'],strtolower(trim($a['email'])),$a['google_sub'],$a['display_name']?:$a['email'],$a['platform_role'],(string)$a['auth_revision'],1]);
     $claims=['uid'=>(string)$a['id'],'googleSub'=>$a['google_sub'],'email'=>$a['email'],'authRevision'=>(string)$a['auth_revision']];
@@ -94,8 +95,39 @@ foreach($db->query("SELECT * FROM app_users WHERE status='active' AND google_sub
             'combatRules'=>(pokelar_combat_settings($db,$scope)['combatRules']??[])+POKELAR_COMBAT_DEFAULTS,
             'technicalMoves'=>$master?(pokelar_combat_settings($db,$scope)['technicalMoves']??[]):[],
             'ranks'=>POKELAR_RANKS,'trainerAgeBonuses'=>POKELAR_TRAINER_AGE_BONUSES,'trainerAttributeLimits'=>pokelar_trainer_editor_limits()]);
-        grantFile($ctx,'/trainers/me',['ok'=>true,'trainer'=>$master?null:pokelar_fetch_trainer_bundle($db,$tid,false,true,$scope)]);
-        $paths=$master?[]:['/trainers/me/device','/trainers/me/modules','/trainers/me/pokedex'];
+        if($master){
+            [, $index]=pokelar_admin_roster_service($db,$ctx,'GET','/admin/trainers',[],$scope);
+            grantFile($ctx,'/admin/trainers',$index);
+        }
+        $targets=$master?array_column(pokelar_cam_http_peers($db,$ctx),'id'):[$tid];
+        foreach($targets as $target){
+            $sheet=pokelar_fetch_trainer_bundle($db,$target,$master,true,$scope);
+            if(!$sheet)throw new RuntimeException('Scheda non disponibile');
+            if($master){
+                $linked=$db->prepare("SELECT u.id,u.email,u.display_name,m.campaign_role AS role,m.status,u.last_login_at FROM campaign_memberships m JOIN app_users u ON u.id=m.user_id WHERE m.trainer_id=? AND m.campaign_id=? ORDER BY u.email");
+                $linked->execute([$target,$scope]);
+                $sheet['linkedUsers']=$linked->fetchAll();
+            }
+            grantFile($ctx,$master?"/admin/trainers/$target":'/trainers/me',['ok'=>true,'trainer'=>$sheet]);
+            if(isset($rosters[$target]))continue;
+            $rosters[$target]=true;
+            $modules=pokelar_cam_module_service($db,array_replace($ctx,['trainerId'=>$target]),[],'GET','/trainers/me/modules',[])['modules'];
+            $state=['trainer'=>array_intersect_key($sheet['trainerStatus'],array_flip(['hpCurrent','hpMax','willCurrent','willMax','publicNotes','porygonInsideIds'])),
+                'modules'=>$modules,'pokemon'=>[]];
+            $q=$db->prepare('SELECT * FROM trainer_pokemon WHERE id=? AND campaign_id=? AND trainer_id=?');
+            foreach($sheet['members'] as $member){
+                $pid=$member['dbId'];
+                $q->execute([$pid,$scope,$target]);
+                $pokemon=$q->fetch();
+                $state['pokemon'][]=['mega'=>pokelar_mega_active($db,$target,$pid,$scope),
+                    'transferBlock'=>pokelar_evolution_battle_block($db,$pokemon),
+                    'healingBlock'=>pokelar_campaign_heal_block($db,$pid,$scope),
+                    'porygon'=>in_array($member['id'],pokelar_porygon_allowed($db,$target,$scope),true),
+                    'values'=>array_intersect_key($member,array_flip(['dbId','hpCurrent','hpMax','willCurrent','willMax','hpPercent','statusCondition','hungerPercent','notes','slotNumber','isReserve','potionStabilized']))];
+            }
+            row('roster',[$scope,$target,0,json_encode($state,JSON_THROW_ON_ERROR)]);
+        }
+        $paths=$master?[]:['/trainers/me/device','/trainers/me/pokedex'];
         if($master||pokelar_device_powered($db,$tid,$scope)){
             $boot=pokelar_cam_module_service($db,$ctx,[],'GET','/master/bootstrap',[]);
             grantFile($ctx,'/master/bootstrap',$boot);

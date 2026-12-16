@@ -14,10 +14,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '24'
       - name: Build and verify
@@ -37,7 +37,8 @@ jobs:
           IMPORT_INITIAL_DATA: ${{ vars.POKELAR_CF_INITIAL_IMPORT }}
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
-            echo "::notice::Build only. Missing CLOUDFLARE_API_TOKEN"
+            echo "::notice::Local validation only. Missing CLOUDFLARE_API_TOKEN"
+            IMPORT_INITIAL_DATA=verify bash cloudflare/staging.sh
             exit 0
           fi
           bash cloudflare/staging.sh

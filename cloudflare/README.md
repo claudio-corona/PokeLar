@@ -3,10 +3,10 @@
 Il Worker TypeScript serve la PWA e le API sulla stessa origine. Non inoltra richieste a Cloudways.
 Il ramo è sperimentale. Le rotte non migrate rispondono con 501. Evitare di sostituire la produzione.
 
-- D1 gestisce account Google già attivi, appartenenze, revisioni, sessioni, destinatari, COM e NOTE.
+- D1 gestisce account Google già attivi, appartenenze, revisioni, sessioni, destinatari, COM, NOTE, parametri vitali e slot dei moduli.
 - CampaignRoom usa WebSocket in ibernazione e ticket monouso. Le notifiche COM invalidano la lettura del destinatario, del mittente e del Master. Il payload non contiene messaggi. Se manca la connessione, COM torna al controllo periodico.
-- R2 privato contiene i file e le viste iniziali prodotte per account, campagna e revisione. Bootstrap, moduli, Pokédex, regole, scheda allenatore ed elenco ARCHIVE sono fotografie di sola lettura. Il permesso viene ricontrollato su D1 prima di leggere ogni oggetto. Una variazione di revisione invalida la vista. Le tracce audio importate sono disponibili al Master.
-- Restano da migrare i dati operativi e le azioni degli altri moduli, tra cui amministrazione, inviti, squadra, inventario, progressione, combattimenti, Luoghi e visibilità, regia audio, caricamenti e modifiche ai documenti. Le modifiche successive sulla vecchia installazione non vengono replicate.
+- R2 privato contiene i file e le viste iniziali prodotte per account, campagna e revisione. Bootstrap, Pokédex, regole ed elenco ARCHIVE sono fotografie di sola lettura. Le schede combinano una base privata con i campi aggiornabili in D1. Il permesso viene ricontrollato su D1 prima di leggere ogni oggetto. Una variazione di revisione invalida la vista. La Regia Audio memorizza le tracce su R2 e il mixer su D1. I giocatori possono leggere solo le tracce attualmente indirizzate a loro. Luoghi e incontri di origine restano quelli della copia iniziale.
+- Restano da migrare i dati operativi e le azioni degli altri moduli, tra cui amministrazione, inviti, squadra, inventario, progressione, combattimenti, Luoghi e visibilità, caricamenti e modifiche ai documenti. Le modifiche successive sulla vecchia installazione non vengono replicate.
 
 ## Verifica locale
 
@@ -34,14 +34,26 @@ node cloudflare/import.mjs /percorso/privato/pokelar --check
 Se mancano i file, aggiungere --check-without-files all'esportazione. Il risultato è escluso dall'importazione remota.
 Conservare il backup completo separatamente. Questo estratto è parziale e contiene dati personali.
 
-## Staging remoto
+## Pubblicazione su GitHub Actions
 
-Predisporre D1 vuoto pokelar-staging e bucket privato pokelar-staging-private senza r2.dev né domini pubblici. Configurare database_id nel binding DB di wrangler.jsonc, verificando l'account. Registrare l'origine HTTPS dello staging nel client OAuth configurato su Worker e frontend. Usare un token limitato allo staging con variabili di ambiente CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID e STAGING_D1_ID uguale al database_id. Non inserire segreti nel bundle o nel repository.
+Il workflow Pokelar Cloudflare staging si attiva su push a `cloudflare`. Senza credenziali verifica la compilazione e la conversione in una copia MariaDB temporanea isolata. La sorgente è fissata all'hash del dump verificato. Il file SQL resta fuori dal branch e dal bundle.
+
+1. Verificare che il bucket `pokelar` sia privato e che il D1 indicato in wrangler.jsonc sia quello di staging. Il Worker usa il prefisso `pokelar/v1/`.
+2. In GitHub Actions aggiungere la variabile di repository `POKELAR_CF_INITIAL_IMPORT` con valore `yes` per il primo caricamento. Rimuoverla subito dopo. Se assente, il workflow applica le migrazioni e pubblica il Worker senza importare il dump.
+3. Impostare il secret di repository `CLOUDFLARE_API_TOKEN`. Servono i permessi di modifica Workers Scripts, D1 e Workers R2 Storage sul solo account di destinazione. Il token è disponibile unicamente nel passo di pubblicazione.
+4. Registrare l'origine HTTPS di pokelar-staging su workers.dev tra le origini JavaScript autorizzate nel client OAuth Google. Verificare prima le viste con un account di test. Non modificare il DNS di produzione.
+
+Il primo caricamento usa `--defer-media`. L'importatore verifica i file riletti da R2 tramite SHA-256 e i conteggi D1 prima di abilitare gli account. Si ferma se trova dati nelle tabelle interessate. In caso di interruzione, controllare lo staging prima di ripartire su una destinazione vuota. Nessuna cancellazione automatica delle origini.
+
+## File esterni e musiche
+
+Eseguire su una macchina fidata con la copia completa, fuori dalla webroot, con le variabili della sezione Dati di prova e il token Cloudflare. Usare directory diverse per i due estratti. Le tracce si possono estrarre direttamente dal database che contiene sia campaign_audio sia campaign_audio_parts. I file non devono passare da GitHub.
 
 ```sh
-npx wrangler@4 d1 migrations apply DB --remote
-node cloudflare/import.mjs /percorso/privato/pokelar --apply-staging
-npx wrangler@4 deploy
+php -d memory_limit=512M cloudflare/export.php /percorso/privato/audio --audio-only
+node cloudflare/import.mjs /percorso/privato/audio --apply-staging
+php -d memory_limit=512M cloudflare/export.php /percorso/privato/media
+node cloudflare/import.mjs /percorso/privato/media --append-media
 ```
 
-L'importazione verifica gli hash SHA-256 dei file riletti da R2 e i conteggi D1 prima di abilitare gli account. Se si interrompe, ispezionare lo staging e ripartire su una destinazione vuota. Nessuna cancellazione automatica delle origini. Non modificare il DNS di produzione.
+Per le musiche già configurate l'importatore verifica gli ID delle tracce nel mixer salvato. Importare prima di caricare tracce nuove. La fase media aggiunge solo le risorse autorizzate con percorso /media/ e richiede revisioni e appartenenze corrispondenti all'estratto iniziale.

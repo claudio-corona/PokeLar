@@ -7,6 +7,7 @@ import {hash} from './auth.ts';
 const sql=new DatabaseSync(':memory:');
 sql.exec(readFileSync(new URL('./migrations/0001_core.sql',import.meta.url),'utf8'));
 sql.exec(readFileSync(new URL('./migrations/0002_audio.sql',import.meta.url),'utf8'));
+sql.exec(readFileSync(new URL('./migrations/0003_roster.sql',import.meta.url),'utf8'));
 const DB={
   prepare(text){
     const query=sql.prepare(text);
@@ -14,7 +15,7 @@ const DB={
     return {
       bind(...args){params=args;return this;},
       first(){return query.get(...params)??null;},
-      all(){return {results:query.all(...params)};}
+      all(){return {results:query.all(...params),meta:{changes:sql.prepare("SELECT changes() n").get().n}};}
     };
   },
   batch(items){
@@ -57,6 +58,17 @@ assert.equal((await call('2','sync/ticket')).status,200);
 sql.exec("INSERT INTO resources VALUES ('master','2','1:1:1','/media/archive/2','test','text/plain')");
 assert.equal(await (await call('2','media/archive/2')).text(),'test');
 assert.notEqual((await call('3','media/archive/2')).status,200);
+const state={trainer:{hpCurrent:3,hpMax:6,willCurrent:3,willMax:4},modules:[{moduleId:'ROCKET',enabled:true,equippedSlot:null}],
+  pokemon:[{mega:false,healingBlock:40,values:{dbId:7,hpCurrent:2,hpMax:4,willCurrent:1,willMax:2}}]};
+sql.prepare("INSERT INTO roster VALUES ('master',2,0,?)").run(JSON.stringify(state));
+assert.equal((await call('2','trainers/me/vitals','PATCH',{hpCurrent:20,hpMax:20})).status,200);
+assert.equal(JSON.parse(sql.prepare("SELECT state FROM roster").get().state).trainer.hpCurrent,6);
+assert.equal((await call('2','trainers/me/pokemon/7/vitals','PATCH',{hpDelta:1})).status,409);
+assert.equal((await call('2','trainers/me/pokemon/7/vitals','PATCH',{willDelta:1})).status,200);
+assert.equal((await call('2','trainers/me/sync','POST',{installedSlots:['NERO','ROCKET','']})).status,409);
+assert.equal((await call('2','trainers/me/sync','POST',{installedSlots:['NERO','','']})).status,200);
+assert.equal((await (await call('2','trainers/me/modules')).json()).modules[0].equippedSlot,1);
+assert.equal((await call('3','trainers/me/vitals','PATCH',{hpCurrent:2})).status,404);
 sql.exec("UPDATE accounts SET active=0 WHERE id='1'");
 assert.equal((await call('2','media/archive/2')).status,403);
 console.log('Cloudflare Worker + SQLite OK');
