@@ -1,0 +1,43 @@
+name: Pokelar Cloudflare staging
+on:
+  push:
+    branches: [cloudflare]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pokelar-cloudflare-staging
+  cancel-in-progress: false
+jobs:
+  staging:
+    if: github.ref == 'refs/heads/cloudflare'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build and verify
+        run: |
+          npm ci
+          npm ci --prefix cloudflare
+          npm run lint
+          npx tsc -p cloudflare
+          node cloudflare/smoke.mjs
+          php -l cloudflare/export.php
+          npm run build:cloudflare
+          npx --yes wrangler@4.50.0 deploy --dry-run
+      - name: Publish only with configured credentials
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          IMPORT_INITIAL_DATA: ${{ vars.POKELAR_CF_INITIAL_IMPORT }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::notice::Build only. Missing CLOUDFLARE_API_TOKEN"
+            exit 0
+          fi
+          bash cloudflare/staging.sh
