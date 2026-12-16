@@ -1,3 +1,4 @@
+import {connectCampaign} from './cloudflareSync';
 import {CampaignRequestContext, StaleCampaignResponse, type CampaignMembership} from './campaignContext';
 import type {UploadedMediaAsset} from '../types/pokelar';
 
@@ -74,7 +75,20 @@ export class CampaignSessionClient {
   subscribe(fn:(state:SessionState)=>void){this.listeners.add(fn);return ()=>{this.listeners.delete(fn);};}
   private emit(){for(const fn of this.listeners)fn(this.snapshot());}
   private clearBlobs(){for(const b of this.blobs)URL.revokeObjectURL(b);this.blobs.clear();}
-  private setSelected(m:Membership|null){++this.selectionEpoch;this.invalidateReads();this.clearBlobs();this.context.select(m);this.selected=m;this.emit();}
+  private disconnect?:()=>void;
+  private setSelected(m:Membership|null){
+    this.disconnect?.();
+    this.disconnect=undefined;
+    ++this.selectionEpoch;
+    this.invalidateReads();
+    this.clearBlobs();
+    this.context.select(m);
+    this.selected=m;
+    if(m && import.meta.env?.VITE_CF_SYNC==='1'){
+      this.disconnect=connectCampaign(()=>this.scoped('/api/sync/ticket'));
+    }
+    this.emit();
+  }
   private clearPlatformReads(){for(const read of this.platformReads)read.abort();this.platformReads.clear();}
   logout(){this.clearPlatformReads();++this.authEpoch;++this.refreshEpoch;this.token=null;this.session=null;this.setSelected(null);}
   private async json(path:string,headers:Record<string,string>,method='GET',body?:unknown,signal?:AbortSignal):Promise<any>{

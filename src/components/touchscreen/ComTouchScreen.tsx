@@ -80,7 +80,7 @@ export function ComTouchScreen({
     const stop = visiblePoll(async () => {
       await refresh(first);
       first = false;
-    }, 10000);
+    }, 10000, 0, 'com');
     return () => { feedRequest.current++; stop(); };
   }, [refresh, trainerId]);
 

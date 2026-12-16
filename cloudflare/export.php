@@ -1,0 +1,128 @@
+<?php
+// Offline source adapter ONLY. Never part of the Worker or the public directory.
+declare(strict_types=1);
+if(PHP_SAPI!=='cli')exit;
+umask(0077);
+$api=dirname(__DIR__).'/public/api/';
+foreach(['bootstrap','schema_migrator','schema_readiness','media_routes','db_ops','admin_routes','progression',
+    'type_effectiveness','battle_routes','com_routes','synergy_routes','campaign_http','master_private_workspace',
+    'campaign_device','campaign_camera','entity_machinery'] as $name)require_once $api.$name.'.php';
+$cfg=pokelar_load_config();
+$db=pokelar_get_pdo($cfg);
+$db->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
+$db->beginTransaction();
+$dir=$argv[1]??'';
+$noFiles=($argv[2]??'')==='--check-without-files';
+if(!str_starts_with($dir,'/')||file_exists($dir)||!mkdir($dir,0700)||!mkdir("$dir/objects",0700))
+    throw new RuntimeException('Indica una nuova directory assoluta privata.');
+$out=fopen("$dir/rows.partial",'xb');
+function row(string $table,array $values):void{
+    global $out;
+    $line=json_encode([$table,array_values($values)],JSON_THROW_ON_ERROR)."\n";
+    if(fwrite($out,$line)!==strlen($line))throw new RuntimeException('Esportazione incompleta.');
+}
+function blob(string $bytes):string{
+    global $dir;
+    $key=hash('sha256',$bytes);
+    if(!is_file("$dir/objects/$key")&&file_put_contents("$dir/objects/$key",$bytes)!==strlen($bytes))
+        throw new RuntimeException('File incompleto.');
+    return $key;
+}
+function grantFile(array $ctx,string $path,array|string $data,string $mime='application/json'):void{
+    $key=blob(is_array($data)?json_encode($data,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE):$data);
+    row('resources',[$ctx['campaignId'],$ctx['userId'],$ctx['revision'],$path,$key,$mime]);
+}
+foreach($db->query("SELECT id,campaign_name,status,lifecycle_revision FROM campaign_config WHERE status IN ('active','archived')") as $c){
+    row('campaigns',$c);
+    $scope=$c['id'];
+    foreach(pokelar_cam_http_peers($db,['campaignId'=>$scope]) as $t)
+        row('trainers',[$scope,$t['id'],$t['name'],$t['trainerType'],$t['trnrCode'],$t['rank'],(int)pokelar_device_powered($db,$t['id'],$scope)]);
+}
+foreach($db->query("SELECT id,campaign_id,channel,sender_trainer_id,recipient_trainer_id,recipient_is_base,sender_name,message,recipient_has_read,created_at
+    FROM com_messages m WHERE EXISTS(SELECT 1 FROM campaign_config c WHERE c.id=m.campaign_id AND c.status IN ('active','archived'))
+    AND (sender_trainer_id IS NULL OR EXISTS(SELECT 1 FROM trainers t WHERE t.id=m.sender_trainer_id AND t.campaign_id=m.campaign_id))
+    AND (recipient_trainer_id IS NULL OR EXISTS(SELECT 1 FROM trainers t WHERE t.id=m.recipient_trainer_id AND t.campaign_id=m.campaign_id))") as $msg)row('messages',$msg);
+if(pokelar_table_exists($db,'campaign_audio')){
+    foreach($db->query('SELECT campaign_id,config FROM campaign_audio') as $audio){
+        $tracks=json_decode($audio['config'],true,32,JSON_THROW_ON_ERROR)['tracks']??[];
+        foreach($tracks as $id=>$track){
+            $q=$db->prepare('SELECT part,mime,payload FROM campaign_audio_parts WHERE campaign_id=? AND track=? ORDER BY part');
+            $q->execute([$audio['campaign_id'],$id]);
+            $bytes='';$count=0;$mime=null;
+            while($part=$q->fetch()){
+                if((int)$part['part']!==$count++||($mime!==null&&$mime!==$part['mime']))throw new RuntimeException('Sequenza audio non valida');
+                $mime=$part['mime'];$bytes.=$part['payload'];
+            }
+            if(!$bytes||$count!==(int)$track['parts']||!in_array($mime,['audio/wav','audio/mpeg','audio/ogg'],true))
+                throw new RuntimeException('Audio incompleto');
+            row('audio_files',[$audio['campaign_id'],$id,blob($bytes),$mime]);
+        }
+    }
+}
+$notes=[];
+foreach($db->query("SELECT * FROM app_users WHERE status='active' AND google_sub IS NOT NULL AND google_sub<>''") as $a){
+    row('accounts',[(string)$a['id'],strtolower(trim($a['email'])),$a['google_sub'],$a['display_name']?:$a['email'],$a['platform_role'],(string)$a['auth_revision'],1]);
+    $claims=['uid'=>(string)$a['id'],'googleSub'=>$a['google_sub'],'email'=>$a['email'],'authRevision'=>(string)$a['auth_revision']];
+    foreach(pokelar_cam_session($db,$claims)['campaigns'] as $m){
+        $scope=$m['campaignId'];
+        $ctx=pokelar_cam_context($db,$claims,$scope,$m['revision'],'read',false);
+        $master=$ctx['role']==='master';
+        $tid=(int)$ctx['trainerId'];
+        row('members',[$scope,$ctx['userId'],$ctx['role'],$ctx['trainerId'],explode(':',$ctx['revision'])[1]]);
+        grantFile($ctx,'/progression/rules',[
+            'ok'=>true,'defenseMode'=>pokelar_defense_mode($db,$scope),
+            'combatRules'=>(pokelar_combat_settings($db,$scope)['combatRules']??[])+POKELAR_COMBAT_DEFAULTS,
+            'technicalMoves'=>$master?(pokelar_combat_settings($db,$scope)['technicalMoves']??[]):[],
+            'ranks'=>POKELAR_RANKS,'trainerAgeBonuses'=>POKELAR_TRAINER_AGE_BONUSES,'trainerAttributeLimits'=>pokelar_trainer_editor_limits()]);
+        grantFile($ctx,'/trainers/me',['ok'=>true,'trainer'=>$master?null:pokelar_fetch_trainer_bundle($db,$tid,false,true,$scope)]);
+        $paths=$master?[]:['/trainers/me/device','/trainers/me/modules','/trainers/me/pokedex'];
+        if($master||pokelar_device_powered($db,$tid,$scope)){
+            $boot=pokelar_cam_module_service($db,$ctx,[],'GET','/master/bootstrap',[]);
+            grantFile($ctx,'/master/bootstrap',$boot);
+            foreach(array_unique(array_merge(['DEX'],array_column($boot['moduleDefinitions'],'moduleId'),array_keys($boot['moduleResponses']))) as $id){
+                $data=$id==='DEX'?['dexTarget'=>$boot['dexTarget'],'lastUpdated'=>$boot['dexTarget']['lastUpdated']??'']:($boot['moduleResponses'][$id]??['tiers'=>[],'lastUpdated'=>'']);
+                grantFile($ctx,'/master/modules/'.$id,['ok'=>true,'moduleId'=>$id]+$data);
+            }
+        }
+        foreach($paths as $path)grantFile($ctx,$path,pokelar_cam_module_service($db,$ctx,[],'GET',$path,[]));
+        if(!$master&&!isset($notes[$tid])){
+            $q=$db->prepare("SELECT id,content_text FROM archive_documents WHERE campaign_id=? AND owner_trainer_id=? AND title='NOTE' AND storage_path IS NULL ORDER BY id LIMIT 1");
+            $q->execute([$scope,$tid]);
+            if($note=$q->fetch()){
+                $text=(string)$note['content_text'];
+                row('notes',[$note['id'],$scope,(string)$tid,$text,hash('sha256',$text)]);
+            }
+            $notes[$tid]=true;
+        }
+        $list=pokelar_archive_list($db,$tid,$master,$scope);
+        $list['documents']=array_values(array_filter($list['documents'],fn($d)=>!($d['title']==='NOTE'&&$d['ownerTrainerId']&&!$d['fileUrl'])));
+        grantFile($ctx,$master?'/admin/archive':'/archive/my',$list);
+        if($noFiles)continue;
+        foreach($list['documents'] as $d)if($d['fileUrl']){
+            $file=pokelar_archive_file($db,$cfg,$ctx,$d['id'],$master);
+            grantFile($ctx,substr($d['fileUrl'],4),$file['bytes'],$file['mime']);
+        }
+        $q=$db->prepare("SELECT id FROM media_assets WHERE (campaign_id=? AND asset_type IN ('trainer_avatar','screensaver','machinery_image')) OR (campaign_id IS NULL AND asset_type='item_icon')");
+        $q->execute([$scope]);
+        foreach($q->fetchAll(PDO::FETCH_COLUMN) as $id){
+            if(!$master){
+                $asset=$db->prepare("SELECT storage_path FROM media_assets WHERE id=?");
+                $asset->execute([$id]);
+                $storage=$asset->fetchColumn();
+                $aliases=$db->prepare('SELECT id FROM media_assets WHERE BINARY storage_path=?');
+                $aliases->execute([$storage]);
+                if(pokelar_r03_reserved_location_asset($db,$aliases->fetchAll(PDO::FETCH_COLUMN),$storage))continue;
+            }
+            $r=pokelar_cam_personal_media($db,$ctx,(int)$id)??pokelar_cam_local_item_media($db,$ctx,(int)$id)??pokelar_machine_media($db,$ctx,(int)$id);
+            if(!$r||(!$master&&$r['asset_type']==='machinery_image')||!in_array($r['mime_type'],['image/png','image/jpeg','image/webp','image/gif'],true))continue;
+            $p=pokelar_resolve_safe_upload_path($cfg,$r['storage_path']);
+            if(!$p||$p!==realpath($cfg['UPLOADS_DIR']).'/'.$r['storage_path']||filesize($p)>5242880)throw new RuntimeException("Media $id non disponibile.");
+            $bytes=file_get_contents($p);
+            if($bytes===false)throw new RuntimeException("Media $id non leggibile.");
+            grantFile($ctx,"/media/asset/$id",$bytes,$r['mime_type']);
+        }
+    }
+}
+$db->rollBack();
+if($noFiles)touch("$dir/incomplete");
+if(!fclose($out)||!rename("$dir/rows.partial","$dir/rows.jsonl"))throw new RuntimeException('Esportazione incompleta.');

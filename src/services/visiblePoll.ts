@@ -1,11 +1,21 @@
 // One clock per tab. Independent deadlines keep slow endpoints from blocking the others.
 type Job = {
+  channel?: string;
   read: () => Promise<void>;
   delay: number | (() => number);
   background: () => boolean;
   due: number;
   running: boolean;
 };
+let connected=false;
+export function refreshChannel(channel:string){
+  for(const job of jobs)if(job.channel===channel)job.due=0;
+  schedule();
+}
+export function setPushConnected(value:boolean){
+  if(connected&&!value)refreshChannel('com');
+  connected=value;
+}
 const jobs = new Set<Job>();
 let timer: number | undefined;
 const visible = () => document.visibilityState === 'visible';
@@ -28,7 +38,8 @@ async function run(job: Job) {
     if (jobs.has(job)) {
       // A refresh requested during the read queues a single immediate follow-up.
       if (job.due === Infinity) {
-        job.due = performance.now() + (typeof job.delay === 'number' ? job.delay : job.delay());
+        const delay = typeof job.delay === 'number' ? job.delay : job.delay();
+        job.due = performance.now() + (job.channel && connected ? Math.max(delay,60000) : delay);
       }
       schedule();
     }
@@ -48,8 +59,8 @@ function resume() {
   schedule();
 }
 
-export function subscribePoll(read: Job['read'], delay: Job['delay'], background = () => false, initialDelay = 0) {
-  const job: Job = {read, delay, background, due: performance.now() + initialDelay, running: false};
+export function subscribePoll(read: Job['read'], delay: Job['delay'], background = () => false, initialDelay = 0, channel?: string) {
+  const job: Job = {channel,read, delay, background, due: performance.now() + initialDelay, running: false};
   if (!jobs.size) {
     document.addEventListener('visibilitychange', resume);
     window.addEventListener('online', resume);
@@ -75,6 +86,6 @@ export function subscribePoll(read: Job['read'], delay: Job['delay'], background
   };
 }
 
-export function visiblePoll(read: Job['read'], delay: number, initialDelay = 0) {
-  return subscribePoll(read, delay, undefined, initialDelay).stop;
+export function visiblePoll(read: Job['read'], delay: number, initialDelay = 0, channel?: string) {
+  return subscribePoll(read, delay, undefined, initialDelay,channel).stop;
 }

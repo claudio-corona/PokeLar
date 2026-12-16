@@ -1,0 +1,97 @@
+import {fail,hash,identity,login,membershipSQL,type Env,type Member} from './auth.ts';
+import {room,ticket,connect} from './sync.ts';
+import {radio} from './com.ts';
+export {CampaignRoom} from './sync.ts';
+
+const headers={'cache-control':'private, no-store','x-content-type-options':'nosniff'};
+const ok=(data:unknown,status=200)=>Response.json({ok:true,...data as object},{status,headers});
+
+async function notes(db:D1Database,m:Member,req:Request){
+  if(!m.trainerId)fail(403,'TRAINER_REQUIRED');
+  const args=[m.campaignId,m.trainerId];
+  const empty=await hash('');
+  if(req.method==='GET'){
+    return ok(await db.prepare('SELECT id,body text,version FROM notes WHERE campaign=? AND trainer=?').bind(...args).first()
+      ?? {id:null,text:'',version:empty});
+  }
+  if(req.method!=='PUT')fail(405,'METHOD');
+  const {text,version}=await req.json<{text:string;version:string}>();
+  if(typeof text!=='string'||[...text].length>100000||typeof version!=='string')fail(400,'INVALID_NOTE');
+  // Compare-and-swap also guards the first save racing another tab.
+  const row=await db.prepare(`INSERT INTO notes(campaign,trainer,body,version)
+    SELECT ?,?,?,? WHERE ?=? OR EXISTS(SELECT 1 FROM notes WHERE campaign=? AND trainer=?)
+    ON CONFLICT(campaign,trainer) DO UPDATE SET body=excluded.body,version=excluded.version
+    WHERE notes.version=? RETURNING id,body text,version`).bind(...args,text,await hash(text),version,empty,...args,version).first();
+  if(!row)fail(409,'NOTE_CONFLICT','NOTE aggiornate in un’altra finestra. Riapri il documento prima di salvare.');
+  return ok(row);
+}
+
+async function api(env:Env,req:Request,path:string,ctx:ExecutionContext){
+  const db=env.DB;
+  const get=req.method==='GET';
+  if(get&&path==='/health'){
+    const ready=!!await db.prepare('SELECT 1 FROM members LIMIT 1').first();
+    return ok({dbConnected:true,schemaReady:ready,dataMode:'db_only',runtime:'cloudflare'});
+  }
+  if(get&&path==='/sync/connect')return connect(env,req);
+  const exchange=req.method==='POST'&&path==='/auth/google';
+  const token=exchange?await login(env,req):req.headers.get('authorization')?.match(/^Bearer (.+)$/)?.[1]??'';
+  const {platformRole,...account}=await identity(db,token);
+  if(exchange||get&&path==='/auth/me'){
+    const {results:campaigns}=await db.prepare(`SELECT campaignId,name,status,role,trainerId,revision FROM (${membershipSQL})
+      WHERE account=? ORDER BY name,campaignId`).bind(account.id).all<Member>();
+    return ok({sessionKind:'campaign',account,platformRole,campaigns,selectedCampaignId:campaigns.length===1?campaigns[0].campaignId:null,
+      sessionToken:exchange?token:undefined});
+  }
+  const campaign=req.headers.get('x-pokelar-campaign');
+  const m=await db.prepare(membershipSQL+' AND m.account=? AND c.id=?').bind(account.id,campaign).first<Member>();
+  if(!m)fail(403,'CAMPAIGN_NOT_AVAILABLE');
+  if(m.revision!==req.headers.get('x-pokelar-context-revision'))fail(409,'CONTEXT_STALE');
+  if(!get&&m.status!=='active')fail(403,'CAMPAIGN_ARCHIVED');
+  if(get&&path==='/sync/ticket')return ok(await ticket(env,m,token));
+  if(path==='/archive/notes')return notes(db,m,req);
+  if(get&&path==='/trainers/peers'){
+    const peers=await db.prepare('SELECT id,name,trnrCode,trainerType,rank,NULL imageUrl FROM trainers WHERE campaign=? ORDER BY trainerType,name,id').bind(campaign).all();
+    return ok({peers:peers.results});
+  }
+  if(/^\/(admin\/)?com\//.test(path)){
+    if(m.trainerId&&!await db.prepare('SELECT 1 FROM trainers WHERE campaign=? AND id=? AND powered=1').bind(campaign,m.trainerId).first())
+      fail(403,'DEVICE_OFF');
+    const result=await radio(db,m,req,path,account.id,tags=>{
+      ctx.waitUntil(room(env,m.campaignId).fetch('https://room/publish',{method:'POST',body:JSON.stringify(tags)}).then(()=>{}));
+    });
+    return ok(result,req.method==='POST'&&path.endsWith('/messages')?201:200);
+  }
+  if(get){
+    if(m.role==='master' && /^\/audio\/file\/[a-f0-9]{32}$/.test(path)){
+      const audio=await db.prepare('SELECT object_key,mime FROM audio_files WHERE campaign=? AND track=?').bind(campaign,path.slice(12)).first<{object_key:string;mime:string}>();
+      if(!audio)fail(404,'MEDIA_NOT_AVAILABLE');
+      const track=await env.MEDIA.get(audio.object_key);
+      if(!track)fail(503,'RESOURCE_MISSING');
+      return new Response(track.body,{headers:{...headers,'content-type':audio.mime,'content-length':String(track.size)}});
+    }
+    const resource=await db.prepare(`SELECT object_key,mime FROM resources
+      WHERE campaign=? AND account=? AND context=? AND route=?`).bind(campaign,account.id,m.revision,path).first<{object_key:string;mime:string}>();
+    if(resource){
+      const obj=await env.MEDIA.get(resource.object_key);
+      if(!obj)fail(503,'RESOURCE_MISSING');
+      return new Response(obj.body,{headers:{...headers,'content-type':resource.mime,'content-length':String(obj.size)}});
+    }
+  }
+  fail(501,'NOT_MIGRATED','Funzione non ancora disponibile nella versione Cloudflare.');
+}
+
+export default {
+  async fetch(req:Request,env:Env,ctx:ExecutionContext) {
+    const path=new URL(req.url).pathname;
+    try {
+      if(/^\/uploads(?:\/|$)/i.test(path))fail(404,'NOT_FOUND');
+      if(/^\/api(?:\/|$)/.test(path))return await api(env,req,path.slice(4),ctx);
+      return env.ASSETS.fetch(req);
+    } catch(error) {
+      if(error instanceof Response)return error;
+      if(error instanceof SyntaxError)return Response.json({ok:false,error:'JSON non valido.'},{status:400,headers});
+      return Response.json({ok:false,error:'Servizio temporaneamente non disponibile.'},{status:503,headers});
+    }
+  }
+};

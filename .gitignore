@@ -22,3 +22,7 @@ Full-DB.sql
 
 # Manuale di riferimento locale
 docs/POKEROLE COREBOOK 3.0.pdf
+
+dist-cloudflare/
+.wrangler/
+.dev.vars*

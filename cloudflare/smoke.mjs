@@ -1,0 +1,61 @@
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+import worker from './worker.ts';
+import {hash} from './auth.ts';
+
+const sql=new DatabaseSync(':memory:');
+sql.exec(readFileSync(new URL('./migrations/0001_core.sql',import.meta.url),'utf8'));
+const DB={
+  prepare(text){
+    const query=sql.prepare(text);
+    let params=[];
+    return {
+      bind(...args){params=args;return this;},
+      first(){return query.get(...params)??null;},
+      all(){return {results:query.all(...params)};}
+    };
+  },
+  batch(items){
+    sql.exec('BEGIN');
+    try{const results=items.map(x=>x.all());sql.exec('COMMIT');return results;}
+    catch(e){sql.exec('ROLLBACK');throw e;}
+  }
+};
+const events=[];
+const env={DB,MEDIA:{get:key=>({body:key,size:key.length})},ROOMS:{idFromName:v=>v,get:id=>({fetch:async(url,init)=>events.push([id,JSON.parse(init.body)])})}};
+sql.exec("INSERT INTO campaigns VALUES ('master','Demo','active','1')");
+for(const id of ['1','2','3']){
+  sql.prepare("INSERT INTO accounts VALUES (?,?,?,?,'standard','1',1)").run(id,id,id,id);
+  sql.prepare("INSERT INTO members VALUES ('master',?,?,?,'1')").run(id,id==='1'?'master':'trainer',id==='1'?null:id);
+  sql.prepare("INSERT INTO sessions VALUES (?,?,'1',unixepoch()+500)").run(await hash(id.repeat(64)),id);
+  if(id!=='1')sql.prepare("INSERT INTO trainers VALUES ('master',?,?,'PG',NULL,NULL,1)").run(id,'PG'+id);
+}
+function call(id,path,method='GET',body,revision='1:1:1'){
+  return worker.fetch(new Request('https://example.test/api/'+path,{method,headers:{
+    Authorization:'Bearer '+id.repeat(64),'X-Pokelar-Campaign':'master','X-Pokelar-Context-Revision':revision
+  },body:JSON.stringify(body)}),env,{waitUntil(){}});
+}
+assert.equal((await call('4','auth/me')).status,401);
+assert.equal((await call('2','archive/notes','GET',undefined,'1:1:2')).status,409);
+const note=await (await call('2','archive/notes')).json();
+assert.equal((await call('2','archive/notes','PUT',{version:note.version,text:'a'})).status,200);
+assert.equal((await call('2','archive/notes','PUT',{version:note.version,text:'b'})).status,409);
+assert.equal((await (await call('3','archive/notes')).json()).text,'');
+assert.equal((await call('2','admin/com/messages')).status,403);
+assert.equal((await call('1','admin/com/messages','POST',{message:'test',recipientTrainerIds:[2,99]})).status,404);
+assert.equal(sql.prepare('SELECT count(*) n FROM messages').get().n,0);
+assert.equal((await call('2','com/messages','POST',{message:'test',recipientTrainerId:3})).status,201);
+assert.equal((await (await call('3','com/unread')).json()).direct,1);
+assert.deepEqual(events,[['master',['master','2','3']]]);
+assert.equal((await call('3','com/messages/read','POST',{messageIds:[1,2]})).status,404);
+assert.equal((await call('3','com/messages/read','POST',{messageIds:[1]})).status,200);
+assert.equal((await (await call('3','com/unread')).json()).direct,0);
+assert.equal((await call('1','admin/com/messages/1','DELETE')).status,200);
+assert.equal((await call('2','sync/ticket')).status,200);
+sql.exec("INSERT INTO resources VALUES ('master','2','1:1:1','/media/archive/2','test','text/plain')");
+assert.equal(await (await call('2','media/archive/2')).text(),'test');
+assert.notEqual((await call('3','media/archive/2')).status,200);
+sql.exec("UPDATE accounts SET active=0 WHERE id='1'");
+assert.equal((await call('2','media/archive/2')).status,403);
+console.log('Cloudflare Worker + SQLite OK');

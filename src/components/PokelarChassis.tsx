@@ -318,7 +318,7 @@ export function PokelarChassis({
         fetching = false;
       }
     };
-    const stop = visiblePoll(refreshUnread, 10000);
+    const stop = visiblePoll(refreshUnread, 10000, 0, 'com');
     return () => {
       active = false;
       stop();
