@@ -3,7 +3,7 @@ from pathlib import Path
 import os,json,subprocess,tempfile
 from playwright.sync_api import expect,sync_playwright
 root=Path(__file__).resolve().parents[1]
-css=next((root/"dist/assets").glob("*.css"))
+css=next((root/"dist/assets").glob("index-*.css"))
 html='<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/fixture.css"><div id="root"></div><script src="/ui.js"></script>'
 with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
     js=Path(tmp)/"ui.js"
@@ -18,7 +18,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         def fixture(route):
             path=route.request.url.removeprefix("https://pokelar.test")
             if path=="/":route.fulfill(content_type="text/html",body=html)
-            elif path=="/fixture.css":route.fulfill(content_type="text/css",body=css.read_bytes())
+            elif path=="/fixture.css":route.fulfill(content_type="text/css",body=css.read_bytes()+b"\n"+js.with_suffix(".css").read_bytes())
             elif path=="/ui.js":route.fulfill(content_type="application/javascript",body=js.read_bytes())
             elif path=="/api/entities/1/terminal":
                 if route.request.method=="GET":
@@ -54,6 +54,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
             out=Path(os.environ["SILPH_SCREENSHOTS"]);out.mkdir(parents=True,exist_ok=True)
             dialog.screenshot(path=str(out/f"machine-{width}.png"))
         dialog.get_by_role("button",name="Chiudi",exact=True).click()
+        page.get_by_role("button",name="Apri terminale fixture").click()
         page.get_by_role("button",name="Consulta",exact=True).click()
         doc=page.get_by_role("dialog",name="File fixture")
         expect(doc.get_by_text("Contenuto sintetico")).to_be_visible()
