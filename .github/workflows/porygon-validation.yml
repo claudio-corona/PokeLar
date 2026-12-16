@@ -1,0 +1,53 @@
+name: Porygon entity validation (no deploy)
+on:
+  push:
+    branches: [review/porygon-entity-access]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - name: Install Chromium fixture
+        run: |
+          python3 -m venv /tmp/porygon-browser
+          /tmp/porygon-browser/bin/pip install playwright
+          /tmp/porygon-browser/bin/python -m playwright install --with-deps chromium
+      - name: Porygon terminal desktop and mobile
+        env:
+          R00_USE_PLAYWRIGHT_CHROMIUM: '1'
+          SILPH_SCREENSHOTS: /tmp/porygon-evidence
+        run: /tmp/porygon-browser/bin/python tests/silph_entity_ui.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: porygon-ui-evidence
+          path: /tmp/porygon-evidence/*.png
+          retention-days: 7
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install private DB fixture
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mariadb-server mariadb-client php-cli php-mysql php-mbstring php-xml php-curl php-gd strace
+          sudo systemctl stop mariadb
+      - name: Syntax
+        run: find public/api -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Terminal integration on synthetic DB
+        run: python3 tests/r00_backup_upgrade.py
