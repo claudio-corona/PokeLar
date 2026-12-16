@@ -1,5 +1,5 @@
 import {archive,upload} from './archive.ts';
-import {modules} from './dex.ts';
+import {modules,dexView} from './dex.ts';
 import {roster} from './roster.ts';
 import {audio} from './audio.ts';
 import {fail,hash,identity,login,membershipSQL,type Env,type Member} from './auth.ts';
@@ -77,12 +77,14 @@ async function api(env:Env,req:Request,path:string,ctx:ExecutionContext){
     return ok(result,req.method==='POST'&&path.endsWith('/messages')?201:200);
   }
   if(path.startsWith('/audio/'))return audio(env,req,m,path,ctx);
-  if(get){
+  const scan=path==="/dex/scan"&&req.method==="POST"&&m.role==="trainer";
+  if(get||scan){
     const resource=await db.prepare(`SELECT object_key,mime FROM resources
-      WHERE campaign=? AND account=? AND context=? AND route=?`).bind(campaign,account.id,m.revision,path).first<{object_key:string;mime:string}>();
+      WHERE campaign=? AND account=? AND context=? AND route=?`).bind(campaign,account.id,m.revision,scan?"/master/modules/DEX":path).first<{object_key:string;mime:string}>();
     if(resource){
       const obj=await env.MEDIA.get(resource.object_key);
       if(!obj)fail(503,'RESOURCE_MISSING');
+      if(scan||m.role==="trainer"&&["/master/bootstrap","/master/modules/DEX"].includes(path))return ok(await dexView(db,m,obj,scan?req:undefined));
       if(path==='/admin/trainers'&&m.role==='master'){
         const data=await obj.json<{trainers:{id:number;hp_current:number;will_current:number}[]}>();
         const rows=await db.prepare(`SELECT trainer,json_extract(state,'$.trainer.hpCurrent') hp,

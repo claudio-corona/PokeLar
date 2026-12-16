@@ -15,6 +15,7 @@ db.exec('PRAGMA foreign_keys=ON;'+readFileSync(new URL('./migrations/0001_core.s
 db.exec(readFileSync(new URL('./migrations/0002_audio.sql',import.meta.url),'utf8'));
 db.exec(readFileSync(new URL('./migrations/0003_roster.sql',import.meta.url),'utf8'));
 db.exec(readFileSync(new URL('./migrations/0004_modules.sql',import.meta.url),'utf8'));
+db.exec(readFileSync(new URL('./migrations/0005_scans.sql',import.meta.url),'utf8'));
 const commands=[];
 for(const [table,params] of rows){
   if(!tables.includes(table)||!Array.isArray(params))throw Error('Tabella o campi non validi');

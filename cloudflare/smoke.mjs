@@ -9,6 +9,7 @@ sql.exec(readFileSync(new URL('./migrations/0001_core.sql',import.meta.url),'utf
 sql.exec(readFileSync(new URL('./migrations/0002_audio.sql',import.meta.url),'utf8'));
 sql.exec(readFileSync(new URL('./migrations/0003_roster.sql',import.meta.url),'utf8'));
 sql.exec(readFileSync(new URL('./migrations/0004_modules.sql',import.meta.url),'utf8'));
+sql.exec(readFileSync(new URL('./migrations/0005_scans.sql',import.meta.url),'utf8'));
 const DB={
   prepare(text){
     const query=sql.prepare(text);
