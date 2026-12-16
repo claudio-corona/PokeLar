@@ -71,6 +71,7 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
   const [dataError, setDataError] = useState<string | null>(null);
   const inventorySave = useRef(Promise.resolve());
   const inventoryRevision = useRef(0);
+  const teamVersion=useRef<number|undefined>(undefined);
   const pokedexEntries = useMemo(() => species.map((entry) => {
     const update = pokedexUpdates.find((item) => item.speciesId && entry.speciesId
       ? item.speciesId === entry.speciesId
@@ -83,6 +84,7 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
   const campaignClient=membership?getCampaignClient():undefined;
 
   const clearCachedPlayerSession = () => {
+    teamVersion.current=undefined;
     setPokemonSquad([]);
     setSpecies([]);
     setPokedexUpdates([]);
@@ -101,6 +103,7 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
   };
 
   const applyCloudTrainerBundle = (bundle: CloudTrainerBundle | null) => {
+    teamVersion.current=bundle?.teamVersion;
     setPokemonSquad(bundle?.members ?? []);
     setTrainerStatus(bundle?.trainerStatus ?? null);
     setInventorySnapshot({items: bundle?.borsaItems ?? [], token: bundle?.inventorySnapshotToken});
@@ -120,9 +123,13 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
       if(!active)return;
       const revision=inventoryRevision.current;
       try{
-        const result=await campaignClient.scoped<{items:BorsaItem[];token:string}>('/api/trainers/me/inventory');
-        if(active&&revision===inventoryRevision.current)
-          setInventorySnapshot(current=>current.token===result.token?current:{items:result.items,token:result.token});
+        const result=await campaignClient.scoped<{items:BorsaItem[];token:string;teamVersion:number}>('/api/trainers/me/inventory');
+        if(!active||revision!==inventoryRevision.current)return;
+        if(result.teamVersion!==teamVersion.current){
+          await refreshTrainer();
+          return;
+        }
+        setInventorySnapshot(current=>current.token===result.token?current:{items:result.items,token:result.token});
       }catch{ /* Keep the last snapshot on connection loss. Writes verify the token. */ }
     },180000,180000,'inventory');
     return ()=>{active=false;stop();};

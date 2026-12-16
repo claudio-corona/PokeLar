@@ -1,17 +1,11 @@
 import {DatabaseSync} from 'node:sqlite';
-import {readFileSync} from 'node:fs';
+import {migrate} from './schema.mjs';
 import assert from 'node:assert/strict';
 import worker from './worker.ts';
 import {hash} from './auth.ts';
 
 const sql=new DatabaseSync(':memory:');
-sql.exec(readFileSync(new URL('./migrations/0001_core.sql',import.meta.url),'utf8'));
-sql.exec(readFileSync(new URL('./migrations/0002_audio.sql',import.meta.url),'utf8'));
-sql.exec(readFileSync(new URL('./migrations/0003_roster.sql',import.meta.url),'utf8'));
-sql.exec(readFileSync(new URL('./migrations/0004_modules.sql',import.meta.url),'utf8'));
-sql.exec(readFileSync(new URL('./migrations/0005_scans.sql',import.meta.url),'utf8'));
-sql.exec(readFileSync(new URL('./migrations/0006_inventory.sql',import.meta.url),'utf8'));
-sql.exec(readFileSync(new URL('./migrations/0007_equipment.sql',import.meta.url),'utf8'));
+migrate(sql);
 const DB={
   prepare(text){
     const query=sql.prepare(text);
@@ -81,6 +75,14 @@ const send=quantity=>call('2','trainers/me/inventory/7/transfer','POST',{quantit
 assert.equal((await send(1)).status,200);
 assert.equal((await send(1)).status,409);
 assert.equal((await (await call('3','trainers/me/inventory')).json()).items[0].quantity,1);
+sql.prepare("INSERT INTO roster VALUES ('master',3,0,?)").run(JSON.stringify({...state,pokemon:[]}));
+sql.exec("INSERT INTO holders VALUES ('master',2,7,'Demo',NULL)");
+sql.exec("INSERT INTO profiles VALUES ('master',7,1,0,'{}','private')");
+const give=()=>call('2','trainers/me/pokemon/7/gift','POST',{targetTrainerId:3,slotNumber:2});
+assert.equal((await give()).status,200);
+assert.equal((await give()).status,404);
+assert.equal(sql.prepare('SELECT trainer FROM holders WHERE pokemon=7').get().trainer,3);
+assert.equal((await (await call('2','trainers/peers/3/slots')).json()).available.includes(2),false);
 sql.exec("UPDATE accounts SET active=0 WHERE id='1'");
 assert.equal((await call('2','media/asset/2')).status,403);
 console.log('Cloudflare Worker + SQLite OK');

@@ -1,3 +1,4 @@
+import {gift,slots} from './team.ts';
 import {inventory,inventoryPath,bag} from './inventory.ts';
 import {rules} from './rules.ts';
 import {archive,upload} from './archive.ts';
@@ -54,11 +55,20 @@ async function api(env:Env,req:Request,path:string,ctx:ExecutionContext){
   if(!m)fail(403,'CAMPAIGN_NOT_AVAILABLE');
   if(m.revision!==req.headers.get('x-pokelar-context-revision'))fail(409,'CONTEXT_STALE');
   if(!get&&m.status!=='active')fail(403,'CAMPAIGN_ARCHIVED');
+  const peer=/^\/trainers\/peers\/([1-9]\d*)\/slots$/.exec(path);
+  if(get&&peer)return ok(await slots(db,m.campaignId,peer[1]));
+  const transfer=/^\/trainers\/me\/pokemon\/([1-9]\d*)\/gift$/.exec(path);
+  if(req.method==='POST'&&transfer){
+    const tags=await gift(db,m,account.id,Number(transfer[1]),req);
+    ctx.waitUntil(room(env,m.campaignId).fetch('https://room/inventory',{method:'POST',body:JSON.stringify(tags)}).then(()=>{}));
+    return ok({});
+  }
   if(path==='/progression/rules')return ok(await rules(db,m,account.id,req));
   if(path==='/trainers/me/inventory/adjust')fail(403,'INVENTORY_ADJUST_FORBIDDEN');
   if(get&&path==='/trainers/me/inventory'&&m.trainerId){
     const {items,token}=await bag(db,m.campaignId,m.trainerId);
-    return ok({items,token});
+    const row=await db.prepare('SELECT revision FROM roster WHERE campaign=? AND trainer=?').bind(m.campaignId,m.trainerId).first<{revision:number}>();
+    return ok({items,token,teamVersion:row?.revision});
   }
   const notifyInventory=(tags:string[])=>{
     ctx.waitUntil(room(env,m.campaignId).fetch('https://room/inventory',{method:'POST',body:JSON.stringify(tags)}).then(()=>{}));
@@ -104,11 +114,13 @@ async function api(env:Env,req:Request,path:string,ctx:ExecutionContext){
       if(path==='/admin/trainers'&&m.role==='master'){
         const data=await obj.json<{trainers:{id:number;hp_current:number;will_current:number}[]}>();
         const rows=await db.prepare(`SELECT trainer,json_extract(state,'$.trainer.hpCurrent') hp,
-          json_extract(state,'$.trainer.willCurrent') will FROM roster WHERE campaign=?`).bind(campaign).all<{trainer:number;hp:number;will:number}>();
+          (SELECT count(*) FROM json_each(state,'$.pokemon') WHERE value->>'$.values.isReserve'=0) active,
+          (SELECT count(*) FROM json_each(state,'$.pokemon') WHERE value->>'$.values.isReserve'=1) reserve,
+          json_extract(state,'$.trainer.willCurrent') will FROM roster WHERE campaign=?`).bind(campaign).all<{trainer:number;hp:number;will:number;active:number;reserve:number}>();
         const index=new Map(rows.results.map(r=>[r.trainer,r]));
         for(const t of data.trainers){
           const current=index.get(t.id);
-          if(current){t.hp_current=current.hp;t.will_current=current.will;}
+          if(current){t.hp_current=current.hp;t.will_current=current.will;Object.assign(t,{team_count:current.active,reserve_count:current.reserve});}
         }
         return ok(data);
       }

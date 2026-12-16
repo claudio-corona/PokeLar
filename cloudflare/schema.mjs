@@ -1,0 +1,12 @@
+import {readFileSync,readdirSync} from 'node:fs';
+export const groups={
+  stock:['teaching_items','teaching_moves','rules','bags'],
+  equipment:['held_catalog','holders','reservations'],
+  team:['team_settings','profiles']
+};
+export function migrate(db){
+  db.exec('PRAGMA foreign_keys=ON');
+  const dir=new URL('./migrations/',import.meta.url);
+  for(const name of readdirSync(dir).filter(n=>/^\d+_\w+\.sql$/.test(n)).sort())
+    db.exec(readFileSync(new URL(name,dir),'utf8'));
+}

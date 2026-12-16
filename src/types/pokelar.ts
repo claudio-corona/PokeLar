@@ -388,6 +388,7 @@ export interface CloudTrainerBundle {
   members: PokemonMember[];
   borsaItems: BorsaItem[];
   inventorySnapshotToken?: string;
+  teamVersion?: number;
   pokedexUpdates: Array<{
     speciesId?: number;
     dexNumber: string;

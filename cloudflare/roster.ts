@@ -1,3 +1,4 @@
+import {members} from './team.ts';
 import {bag,reorder,snapshot,changeEquipment} from './inventory.ts';
 import {entries} from './dex.ts';
 import {fail,membershipSQL,type Env,type Member} from './auth.ts';
@@ -6,7 +7,7 @@ type Vitals={hpCurrent:number;willCurrent:number;hpMax:number;willMax:number};
 type Pokemon=Vitals&{dbId:number;hpPercent:number;potionStabilized:boolean;isReserve:boolean;slotNumber:number;
   hungerPercent:number|null;notes:string|null;statusCondition:string};
 type Entry={values:Pokemon;mega:boolean;transferBlock:string|null;healingBlock:number|null;porygon:boolean};
-type State={
+export type State={
   trainer:Vitals&{publicNotes:string|null;porygonInsideIds:string[]};
   modules:{moduleId:string;enabled:boolean;equippedSlot:number|null}[];
   pokemon:Entry[];
@@ -97,7 +98,7 @@ function pokemon(entry:Entry,data:Fields){
   return {hpCurrent:p.hpCurrent,hpMax:p.hpMax,willCurrent:p.willCurrent,willMax:p.willMax,healingOverride:null};
 }
 
-async function sheet(env:Env,m:Member,account:string,path:string,state:State,id:string){
+async function sheet(env:Env,m:Member,account:string,path:string,state:State,id:string,teamVersion:number){
   const key=await env.DB.prepare('SELECT object_key FROM resources WHERE campaign=? AND account=? AND context=? AND route=?')
     .bind(m.campaignId,account,m.revision,path).first<{object_key:string}>();
   if(!key)fail(404,'TRAINER_NOT_AVAILABLE');
@@ -105,16 +106,12 @@ async function sheet(env:Env,m:Member,account:string,path:string,state:State,id:
   if(!obj)fail(503,'RESOURCE_MISSING');
   const {trainer}=await obj.json<{trainer:{trainerStatus:Fields;members:Pokemon[];pokelarConfig:{installedSlots:string[]}}}>();
   const [inventory,pokedexUpdates]=await Promise.all([bag(env.DB,m.campaignId,id),entries(env.DB,m.campaignId,id)]);
-  Object.assign(trainer,{pokedexUpdates,borsaItems:inventory.items,inventorySnapshotToken:inventory.token});
+  Object.assign(trainer,{teamVersion,pokedexUpdates,borsaItems:inventory.items,inventorySnapshotToken:inventory.token});
   Object.assign(trainer.trainerStatus,state.trainer);
   const slots=['','',''];
   for(const mod of state.modules)if(mod.equippedSlot)slots[mod.equippedSlot-1]=mod.moduleId==='ROCKET'?'NERO':mod.moduleId;
   trainer.pokelarConfig.installedSlots=slots;
-  for(const p of trainer.members){
-    const entry=state.pokemon.find(e=>e.values.dbId===p.dbId);
-    if(!entry)fail(409,'ROSTER_STALE');
-    Object.assign(p,entry.values);
-  }
+  trainer.members=await members(env.DB,m,id,state,inventory);
   trainer.members.sort((a,b)=>Number(a.isReserve)-Number(b.isReserve)||a.slotNumber-b.slotNumber);
   return {trainer};
 }
@@ -143,7 +140,7 @@ export async function roster(env:Env,m:Member,account:string,req:Request,path:st
   const state:State=JSON.parse(row.state);
   if(req.method==='GET'){
     if(path==='/trainers/me/modules')return {modules:state.modules};
-    if(admin||path==='/trainers/me')return sheet(env,m,account,path,state,id);
+    if(admin||path==='/trainers/me')return sheet(env,m,account,path,state,id,row.revision);
   }
   if(admin)fail(501,'NOT_MIGRATED');
   const match=/^\/trainers\/me\/pokemon\/([1-9]\d*)\/(vitals|transfer)$/.exec(path);
@@ -155,7 +152,10 @@ export async function roster(env:Env,m:Member,account:string,req:Request,path:st
     if(!entry)fail(404,'POKEMON_NOT_AVAILABLE');
     if(transfer){
       moveToSlot(state,entry,await req.json<Fields>());
-      result=await sheet(env,m,account,'/trainers/me',state,id);
+      const profile=await env.DB.prepare('SELECT porygon FROM profiles WHERE campaign=? AND pokemon=?')
+        .bind(m.campaignId,entry.values.dbId).first<{porygon:number}>();
+      entry.porygon=!!profile?.porygon;
+      result=await sheet(env,m,account,'/trainers/me',state,id,row.revision+1);
     }else{
       const data:Fields=equipAdmin?{heldInventoryId:Number(equipAdmin[1])}:await req.json<Fields>();
       if(data&&typeof data==='object'&&'heldInventoryId' in data){
@@ -188,7 +188,7 @@ export async function roster(env:Env,m:Member,account:string,req:Request,path:st
     env.DB.prepare('INSERT INTO audit(campaign,account,action) SELECT ?,?,? WHERE changes()>0').bind(m.campaignId,account,path)
   ]);
   if(!saved.meta.changes)fail(409,'ROSTER_STALE','Scheda modificata. Riaprila prima di salvare.');
-  if(layout)notify(id);
-  if(equipAdmin)return sheet(env,m,account,'/admin/trainers/'+id,state,id);
+  if(layout||transfer)notify(id);
+  if(equipAdmin)return sheet(env,m,account,'/admin/trainers/'+id,state,id,row.revision+1);
   return result;
 }

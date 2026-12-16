@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';
 import {readFileSync,existsSync} from 'node:fs';
 import {join} from 'node:path';
 
-const groups={stock:['teaching_items','teaching_moves','rules','bags'],equipment:['held_catalog','holders','reservations']};
+import {groups,migrate} from './schema.mjs';
 const stock=Object.values(groups).flat();
 let pending=Object.keys(groups);
 const [, ,dir,mode='--check']=process.argv;
@@ -14,13 +14,7 @@ const audioOnly=existsSync(join(dir,'audio-only'));
 const objects=new Set();
 const tables=['accounts','campaigns','trainers','members','notes','messages','resources','audio_files','soundboards','audio_places','audio_positions','audio_encounters','audio_participants','roster','species','pokedex','dice_rolls','folders','nero','documents','archive_files',...stock];
 const db=new DatabaseSync(':memory:');
-db.exec('PRAGMA foreign_keys=ON;'+readFileSync(new URL('./migrations/0001_core.sql',import.meta.url),'utf8'));
-db.exec(readFileSync(new URL('./migrations/0002_audio.sql',import.meta.url),'utf8'));
-db.exec(readFileSync(new URL('./migrations/0003_roster.sql',import.meta.url),'utf8'));
-db.exec(readFileSync(new URL('./migrations/0004_modules.sql',import.meta.url),'utf8'));
-db.exec(readFileSync(new URL('./migrations/0005_scans.sql',import.meta.url),'utf8'));
-db.exec(readFileSync(new URL('./migrations/0006_inventory.sql',import.meta.url),'utf8'));
-db.exec(readFileSync(new URL('./migrations/0007_equipment.sql',import.meta.url),'utf8'));
+migrate(db);
 const commands=[];
 for(const [table,params] of rows){
   if(!tables.includes(table)||!Array.isArray(params))throw Error('Tabella o campi non validi');
