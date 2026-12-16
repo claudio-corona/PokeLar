@@ -4,6 +4,16 @@ declare(strict_types=1);
 function pokelar_entity_module_level(PDO $pdo,int $tid,string $scope,string $type):int{
     if(!pokelar_device_powered($pdo,$tid,$scope))return 0;
     if($type==='ACCESS')return pokelar_device_access_level($pdo,$tid,$scope)??0;
+    // PORYGON is a capability of the hosted active squad, not a hardware slot.
+    if($type==='PORYGON'){
+        $q=$pdo->prepare("SELECT porygon_state_json FROM trainers WHERE id=? AND campaign_id=? AND trainer_type='PG' AND is_archived=0");
+        $q->execute([$tid,$scope]);
+        $saved=pokelar_json_decode_array($q->fetchColumn()?:null,[]);
+        if(!$saved)return 0;
+        $allowed=pokelar_porygon_allowed($pdo,$tid,$scope);
+        foreach($saved as $id)if(is_string($id)&&in_array($id,$allowed,true))return 1;
+        return 0;
+    }
     if($type==='NERO'){
         if(!pokelar_can_use_rocket($pdo,$tid,false,$scope))return 0;
         return max(pokelar_equipped_module_level($pdo,$tid,'ROCKET',$scope),pokelar_equipped_module_level($pdo,$tid,'NERO',$scope));

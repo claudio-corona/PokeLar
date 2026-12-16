@@ -135,6 +135,38 @@ try{
     check_terminal(array_column(pokelar_terminal_player($pdo,$actor,$nero)['documents'],'id')===[99301],'NERO hidden title remains hidden');
     $pdo->exec("UPDATE trainer_modules SET equipped_slot=NULL WHERE trainer_id=$tid AND module_id='ROCKET'");
     check_terminal(!pokelar_terminal_player($pdo,$actor,$nero)['granted'],'NERO grant invalid after unequip');
+    // PORYGON is separate from ACCESS/NERO and only active while hosted in the local squad.
+    $pdo->exec("INSERT INTO trainer_pokemon(id,trainer_id,name,species_name,dex_number,campaign_id,is_reserve,slot_number) VALUES
+        (99301,99301,'Porygon','Porygon','#137','master',0,1),
+        (99302,99301,'Reserve','Porygon2','#233','master',1,2),
+        (99303,99301,'Porygon nickname','Pikachu','#025','master',0,3)");
+    $pdo->exec("INSERT INTO location_pois(id,campaign_id,location_id,name,default_visible) VALUES(99305,'master',99301,'Porygon terminal',1)");
+    $digital=pokelar_entity_master($pdo,$master,['action'=>'instance_create','newModel'=>['category'=>'terminal','config'=>['name'=>'Digital','interactions'=>[['type'=>'PORYGON','label'=>'Digital access','mode'=>'test','pool'=>3,'difficulty'=>2]]],'initialState'=>['power'=>'on']],'poiId'=>99305],true)['id'];
+    pokelar_terminal_master($pdo,$master,$digital,['expectedRevision'=>null,'config'=>['mode'=>'pin','documents'=>[['id'=>99301,'titleVisible'=>true,'readable'=>true],['id'=>99302]]],'answer'=>'5678'],true);
+    $digitalBody=['action'=>'start','entityId'=>$digital,'type'=>'PORYGON','terminalPurpose'=>'unlock','requestKey'=>'r04-porygon-terminal-test','roll'=>['mode'=>'physical','dice'=>[4,5,1]]];
+    check_terminal(pokelar_terminal_player($pdo,$actor,$digital)['actions']===[],'active Porygon outside device does not allow access');
+    try{pokelar_entity_operation($pdo,$actor,$digitalBody,true);throw new RuntimeException('unhosted Porygon accepted');}catch(DomainException $x){check_terminal($x->getCode()===403,'direct Porygon request denied');}
+    $pdo->prepare("UPDATE trainers SET porygon_state_json=? WHERE id=?")->execute([json_encode(['db-pkmn-99302','db-pkmn-99303','db-pkmn-999999']),$tid]);
+    check_terminal(pokelar_entity_module_level($pdo,$tid,'master','PORYGON')===0,'stale reserve, non-Porygon and invalid hosted IDs denied');
+    pokelar_porygon_write($pdo,$tid,['db-pkmn-99301'],'master');
+    check_terminal(pokelar_entity_module_level($pdo,$tid,'master','PORYGON')===1,'hosted Porygon grants capability without installed module');
+    $actions=pokelar_terminal_player($pdo,$actor,$digital)['actions'];
+    check_terminal(array_column($actions,'type')===['PORYGON']&&$actions[0]['pool']===3,'Porygon action and Master pool only');
+    $digitalAttempt=pokelar_entity_operation($pdo,$actor,$digitalBody,true)['operation'];
+    check_terminal($digitalAttempt['result']['successes']===2&&!pokelar_terminal_player($pdo,$actor,$digital)['granted'],'digital test awaits Master and does not require PIN');
+    $resolve=['action'=>'resolve','id'=>$digitalAttempt['id'],'decision'=>'approve'];
+    pokelar_porygon_write($pdo,$tid,[],'master');
+    try{pokelar_entity_operation($pdo,$master,$resolve,true);throw new RuntimeException('approved after Porygon exit');}catch(DomainException $x){check_terminal($x->getCode()===409,'pending attempt rechecks hosting');}
+    pokelar_porygon_write($pdo,$tid,['db-pkmn-99301'],'master');
+    pokelar_entity_operation($pdo,$master,$resolve,true);
+    check_terminal(array_column(pokelar_terminal_player($pdo,$actor,$digital)['documents'],'id')===[99301],'Porygon grant respects document policy');
+    $pdo->exec("UPDATE trainers SET battery_percent=0 WHERE id=$tid");
+    check_terminal(pokelar_entity_module_level($pdo,$tid,'master','PORYGON')===0,'dead device denies Porygon');
+    $pdo->exec("UPDATE trainers SET battery_percent=100 WHERE id=$tid");
+    pokelar_porygon_write($pdo,$tid,[],'master');
+    $digitalAccess=pokelar_terminal_player($pdo,$actor,$digital);
+    check_terminal(!$digitalAccess['granted']&&$digitalAccess['documents']===[]&&$digitalAccess['actions']===[],'Porygon grant revoked after exit');
+    echo "PASS PORYGON hosted capability, authoritative denial, test approval and terminal grant revocation\n";
     $input=pokelar_master_roll_input(['requestId'=>'r04-roll-fixture-001','label'=>'Fixture','mode'=>'test','base'=>7,'modifier'=>0,'difficulty'=>3]);
     check_terminal(pokelar_entity_module_roll($input,['mode'=>'successes','successes'=>5])['successes']===5,'reported successes');
     try{pokelar_entity_module_roll($input,['mode'=>'successes','successes'=>8]);throw new RuntimeException('impossible successes accepted');}catch(DomainException $x){check_terminal($x->getCode()===400,'impossible success count');}
