@@ -34,7 +34,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          IMPORT_INITIAL_DATA: ${{ vars.POKELAR_CF_INITIAL_IMPORT }}
+          IMPORT_INITIAL_DATA: ${{ github.event_name == 'workflow_dispatch' && vars.POKELAR_CF_INITIAL_IMPORT || 'no' }}
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
             echo "::notice::Local validation only. Missing CLOUDFLARE_API_TOKEN"

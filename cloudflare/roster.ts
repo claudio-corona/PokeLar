@@ -63,6 +63,21 @@ function trainer(state:State,data:Fields,sync:boolean,trainerId:string){
     state.trainer.porygonInsideIds=ids;
   }
 }
+function moveToSlot(state:State,entry:Entry,data:Fields){
+  only(data,['isReserve','slotNumber']);
+  const reserve=data.isReserve;
+  if(typeof reserve!=='boolean')fail(400,'INVALID_DESTINATION');
+  if(entry.transferBlock)fail(409,'TRANSFER_BLOCKED',entry.transferBlock);
+  const group=state.pokemon.filter(p=>p.values.isReserve===reserve);
+  const others=group.filter(p=>p!==entry);
+  if(!reserve&&others.length>=6)fail(400,'TEAM_FULL','Squadra piena (max 6 Pokémon attivi).');
+  const slot=data.slotNumber==null?Math.max(0,...group.map(p=>p.values.slotNumber))+1:number(data.slotNumber);
+  if(slot<1||!Number.isSafeInteger(slot)||(!reserve&&slot>12)||others.some(p=>p.values.slotNumber===slot))
+    fail(409,'INVALID_SLOT','Slot non disponibile.');
+  entry.values.isReserve=reserve;
+  entry.values.slotNumber=slot;
+  if(reserve)state.trainer.porygonInsideIds=(state.trainer.porygonInsideIds??[]).filter(id=>id!=='db-pkmn-'+entry.values.dbId);
+}
 function pokemon(entry:Entry,data:Fields){
   only(data,['hpCurrent','hpDelta','willCurrent','willDelta','statusCondition','hungerPercent','notes']);
   if(entry.mega&&Object.keys(data).some(k=>k!=='notes'&&k!=='hungerPercent'))fail(409,'MEGA_ACTIVE');
@@ -98,6 +113,7 @@ async function sheet(env:Env,m:Member,account:string,path:string,state:State,id:
     if(!entry)fail(409,'ROSTER_STALE');
     Object.assign(p,entry.values);
   }
+  trainer.members.sort((a,b)=>Number(a.isReserve)-Number(b.isReserve)||a.slotNumber-b.slotNumber);
   return {trainer};
 }
 
@@ -118,12 +134,16 @@ export async function roster(env:Env,m:Member,account:string,req:Request,path:st
     if(admin||path==='/trainers/me')return sheet(env,m,account,path,state,id);
   }
   if(admin)fail(501,'NOT_MIGRATED');
-  const match=/^\/trainers\/me\/pokemon\/([1-9]\d*)\/vitals$/.exec(path);
+  const match=/^\/trainers\/me\/pokemon\/([1-9]\d*)\/(vitals|transfer)$/.exec(path);
   let result:object={trainerId:Number(id)};
-  if(req.method==='PATCH'&&match){
+  const transfer=match?.[2]==='transfer';
+  if(match&&req.method===(transfer?'POST':'PATCH')){
     const entry=state.pokemon.find(p=>p.values.dbId===Number(match[1]));
     if(!entry)fail(404,'POKEMON_NOT_AVAILABLE');
-    result=pokemon(entry,await req.json<Fields>());
+    if(transfer){
+      moveToSlot(state,entry,await req.json<Fields>());
+      result=await sheet(env,m,account,'/trainers/me',state,id);
+    }else result=pokemon(entry,await req.json<Fields>());
   }else if((req.method==='POST'&&path==='/trainers/me/sync')||(req.method==='PATCH'&&path==='/trainers/me/vitals')){
     trainer(state,await req.json<Fields>(),path.endsWith('/sync'),id);
   }else fail(501,'NOT_MIGRATED');

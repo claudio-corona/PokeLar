@@ -53,7 +53,7 @@ async function api(env:Env,req:Request,path:string,ctx:ExecutionContext){
   if(m.revision!==req.headers.get('x-pokelar-context-revision'))fail(409,'CONTEXT_STALE');
   if(!get&&m.status!=='active')fail(403,'CAMPAIGN_ARCHIVED');
   if(get&&path==='/sync/ticket')return ok(await ticket(env,m,token));
-  if(/^\/admin\/trainers\/\d+$/.test(path)||/^\/trainers\/me(?:\/(?:modules|sync|vitals|pokemon\/\d+\/vitals))?$/.test(path))
+  if(/^\/admin\/trainers\/\d+$/.test(path)||/^\/trainers\/me(?:\/(?:modules|sync|vitals|pokemon\/\d+\/(?:vitals|transfer)))?$/.test(path))
     return ok(await roster(env,m,account.id,req,path));
   if(path==='/archive/notes')return notes(db,m,req);
   if(path==='/admin/upload')return ok(await upload(env,m,account.id,req),201);
