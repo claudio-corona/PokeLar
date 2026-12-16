@@ -1910,7 +1910,7 @@ export function PokelarChassis({
                                     <div className="silph-titolo-container flex-wrap gap-2">
                                       <h3 className="text-xs font-mono font-bold uppercase text-rose-400 flex items-center gap-2">
                                         <Swords className="w-4 h-4 text-rose-400" />
-                                        Mosse ({masterMoves && masterMoves.length > 0 ? 'Enciclopedia Master' : 'Enciclopedia IT'})
+                                        Mosse
                                       </h3>
                                       <div className="flex items-center gap-2">
                                         <button
@@ -2305,7 +2305,7 @@ export function PokelarChassis({
                                       <div className="silph-titolo-container flex-wrap gap-2">
                                         <h3 className="text-xs font-mono font-bold uppercase text-purple-400 flex items-center gap-2">
                                           <Sparkles className="w-4 h-4 text-purple-400" />
-                                          Abilità speciali ({masterAbilities && masterAbilities.length > 0 ? 'Enciclopedia Master' : 'Enciclopedia IT'})
+                                          Abilità speciali
                                         </h3>
                                         {onRefreshMasterEncyclopedias && (
                                           <button
