@@ -6,6 +6,7 @@ $pdo=new PDO('mysql:unix_socket='.$argv[1].';dbname='.$db.';charset=utf8mb4','ro
 if((int)$pdo->query('SELECT @@skip_networking')->fetchColumn()!==1)exit(2);
 foreach(['bootstrap','db_ops','schema_migrator','campaign_admin','campaign_inventory','progression','type_effectiveness','battle_routes','admin_routes','com_routes','synergy_routes','campaign_http','entity_operations','locations_engine/Runtime'] as $m)require_once __DIR__.'/../public/api/'.$m.'.php';
 function check_terminal(bool $ok,string $label):void{if(!$ok)throw new RuntimeException($label);}
+pokelar_device_install($pdo,true);
 pokelar_terminals_install($pdo,true);
 check_terminal(pokelar_terminals_install($pdo,true)===[],'terminal migration replay');
 $pdo->beginTransaction();
