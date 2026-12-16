@@ -8,6 +8,7 @@ fi
 work=$(mktemp -d)
 container="pokelar-source-${RANDOM}-$$"
 cleanup() {
+  docker exec -u 0 "$container" sh -c 'chown "$1:$2" /run/mysqld' sh "$(id -u)" "$(id -g)" >/dev/null 2>&1 || true
   docker rm -f "$container" >/dev/null 2>&1 || true
   rm -rf -- "$work"
 }
@@ -26,10 +27,15 @@ if [[ "${IMPORT_INITIAL_DATA:-}" == yes || "${IMPORT_INITIAL_DATA:-}" == verify 
     if docker exec "$container" sh -c 'test "$(cat /proc/1/comm)" = mariadbd && mariadb-admin -uroot ping' >/dev/null 2>&1; then break; fi
     sleep 1
   done
+  docker exec -u 0 "$container" chmod 755 /run/mysqld
+  docker exec -u 0 "$container" chmod 777 /run/mysqld/mysqld.sock
+  php -r 'if (!extension_loaded("pdo_mysql") || !extension_loaded("mbstring")) exit(1);' || { echo 'Estensioni PHP mancanti'; exit 1; }
   docker exec -i "$container" mariadb --binary-mode -uroot pokelar < "$work/source.sql" 2>"$work/mysql.log" || { echo 'Ripristino temporaneo fallito'; exit 1; }
   docker exec "$container" mariadb -uroot -e "CREATE USER 'reader'@'localhost' IDENTIFIED BY ''; GRANT SELECT ON pokelar.* TO 'reader'@'localhost';"
   DB_USER=reader DB_HOST=localhost DB_NAME=pokelar UPLOADS_DIR="$work/uploads" php -d memory_limit=512M \
-    -d pdo_mysql.default_socket="$work/socket/mysqld.sock" cloudflare/export.php "$work/private" --defer-media >"$work/export.log" 2>&1 || { echo 'Conversione non riuscita'; exit 1; }
+    -d pdo_mysql.default_socket="$work/socket/mysqld.sock" cloudflare/export.php "$work/private" --defer-media >"$work/export.log" 2>&1 || { echo 'Conversione non riuscita'
+    grep -Eo 'SQLSTATE\[[A-Z0-9]+\]|[a-z_]+\.php on line [0-9]+|[a-z_]+\.php:[0-9]+|[a-z_]+\.php\([0-9]+\)' "$work/export.log" | head -8 || true
+    exit 1; }
   node cloudflare/import.mjs "$work/private" --check
   if [[ "$IMPORT_INITIAL_DATA" == verify ]]; then exit 0; fi
 fi
