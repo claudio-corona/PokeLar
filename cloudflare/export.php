@@ -36,11 +36,43 @@ function grantFile(array $ctx,string $path,array|string $data,string $mime='appl
     row('resources',[$ctx['campaignId'],$ctx['userId'],$ctx['revision'],$path,$key,$mime]);
 }
 if(!$audioOnly){
+foreach($db->query("SELECT id,dex_number,name,catalog_name,form_name,catalog_form_key='',gen FROM pokemon_species") as $species)row('species',$species);
 foreach($db->query("SELECT id,campaign_name,status,lifecycle_revision FROM campaign_config WHERE status IN ('active','archived')") as $c){
     row('campaigns',$c);
     $scope=$c['id'];
     foreach(pokelar_cam_http_peers($db,['campaignId'=>$scope]) as $t)
         row('trainers',[$scope,$t['id'],$t['name'],$t['trainerType'],$t['trnrCode'],$t['rank'],(int)pokelar_device_powered($db,$t['id'],$scope)]);
+}
+foreach($db->query("SELECT t.campaign_id,d.trainer_id,d.species_id,d.seen,d.caught,d.notes FROM trainer_pokedex d JOIN trainers t
+    ON t.id=d.trainer_id AND t.is_archived=0 JOIN pokemon_species p ON p.id=d.species_id") as $entry)row('pokedex',$entry);
+foreach($db->query("SELECT d.id,d.campaign_id,d.trainer_id,d.user_email,d.module_id,d.action_name,d.dice_count,d.results_json,d.successes,d.outcome,d.created_at
+    FROM dice_roll_logs d JOIN campaign_config c ON c.id=d.campaign_id WHERE d.trainer_id IS NULL OR EXISTS(
+    SELECT 1 FROM trainers t WHERE t.id=d.trainer_id AND t.campaign_id=d.campaign_id)") as $log)row('dice_rolls',$log);
+foreach($db->query("SELECT id FROM campaign_config WHERE status IN ('active','archived')") as $campaign){
+    $scope=$campaign['id'];
+    $list=pokelar_archive_list($db,0,true,$scope);
+    row('nero',[$scope,$list['rocketFolder']]);
+    foreach($list['folderSettings'] as $folder)
+        row('folders',[$scope,$folder['label'],json_encode($folder['assignedTrainerIds'],JSON_THROW_ON_ERROR)]);
+    foreach($list['documents'] as $doc){
+        if($doc['title']==='NOTE'&&$doc['ownerTrainerId']&&!$doc['fileUrl'])continue;
+        $id=$doc['id'];
+        $q=$db->prepare("SELECT a.trainer_id,a.can_copy FROM archive_document_assignments a JOIN trainers t ON t.id=a.trainer_id AND t.campaign_id=? WHERE a.document_id=?");
+        $q->execute([$scope,$id]);$access=[];
+        foreach($q->fetchAll() as $a)$access[(int)$a['trainer_id']]=(bool)$a['can_copy'];
+        $ref=null;
+        if($doc['fileUrl']){
+            $q=$db->prepare("SELECT storage_path FROM archive_documents WHERE campaign_id=? AND id=?");
+            $q->execute([$scope,$id]);
+            $ref=hash('sha256',$scope.'|'.$id.'|'.$q->fetchColumn());
+            if(!$noFiles){
+                $file=pokelar_archive_file($db,$cfg,['campaignId'=>$scope,'trainerId'=>null],$id,true);
+                row('archive_files',[$scope,$ref,blob($file['bytes']),$file['mime']]);
+            }
+        }
+        unset($doc['fileUrl'],$doc['assignedTrainerIds'],$doc['canShare']);
+        row('documents',[$id,$scope,json_encode($doc,JSON_THROW_ON_ERROR),json_encode((object)$access,JSON_THROW_ON_ERROR),$ref,0]);
+    }
 }
 foreach($db->query("SELECT id,campaign_id,channel,sender_trainer_id,recipient_trainer_id,recipient_is_base,sender_name,message,recipient_has_read,created_at
     FROM com_messages m WHERE EXISTS(SELECT 1 FROM campaign_config c WHERE c.id=m.campaign_id AND c.status IN ('active','archived'))
@@ -127,7 +159,7 @@ foreach($db->query("SELECT * FROM app_users WHERE status='active' AND google_sub
             }
             row('roster',[$scope,$target,0,json_encode($state,JSON_THROW_ON_ERROR)]);
         }
-        $paths=$master?[]:['/trainers/me/device','/trainers/me/pokedex'];
+        $paths=$master?[]:['/trainers/me/device'];
         if($master||pokelar_device_powered($db,$tid,$scope)){
             $boot=pokelar_cam_module_service($db,$ctx,[],'GET','/master/bootstrap',[]);
             grantFile($ctx,'/master/bootstrap',$boot);
@@ -146,14 +178,7 @@ foreach($db->query("SELECT * FROM app_users WHERE status='active' AND google_sub
             }
             $notes[$tid]=true;
         }
-        $list=pokelar_archive_list($db,$tid,$master,$scope);
-        $list['documents']=array_values(array_filter($list['documents'],fn($d)=>!($d['title']==='NOTE'&&$d['ownerTrainerId']&&!$d['fileUrl'])));
-        grantFile($ctx,$master?'/admin/archive':'/archive/my',$list);
         if($noFiles)continue;
-        foreach($list['documents'] as $d)if($d['fileUrl']){
-            $file=pokelar_archive_file($db,$cfg,$ctx,$d['id'],$master);
-            grantFile($ctx,substr($d['fileUrl'],4),$file['bytes'],$file['mime']);
-        }
         $q=$db->prepare("SELECT id FROM media_assets WHERE (campaign_id=? AND asset_type IN ('trainer_avatar','screensaver','machinery_image')) OR (campaign_id IS NULL AND asset_type='item_icon')");
         $q->execute([$scope]);
         foreach($q->fetchAll(PDO::FETCH_COLUMN) as $id){

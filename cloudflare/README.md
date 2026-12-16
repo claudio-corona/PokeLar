@@ -3,10 +3,10 @@
 Il Worker TypeScript serve la PWA e le API sulla stessa origine. Non inoltra richieste a Cloudways.
 Il ramo è sperimentale. Le rotte non migrate rispondono con 501. Evitare di sostituire la produzione.
 
-- D1 gestisce account Google già attivi, appartenenze, revisioni, sessioni, destinatari, COM, NOTE, parametri vitali e slot dei moduli.
+- D1 gestisce account Google già attivi, appartenenze, revisioni, sessioni, destinatari, COM, NOTE, parametri vitali, slot dei moduli, Pokédex, registro dadi e permessi ARCHIVE.
 - CampaignRoom usa WebSocket in ibernazione e ticket monouso. Le notifiche COM invalidano la lettura del destinatario, del mittente e del Master. Il payload non contiene messaggi. Se manca la connessione, COM torna al controllo periodico.
-- R2 privato contiene i file e le viste iniziali prodotte per account, campagna e revisione. Bootstrap, Pokédex, regole ed elenco ARCHIVE sono fotografie di sola lettura. Le schede combinano una base privata con i campi aggiornabili in D1. Il permesso viene ricontrollato su D1 prima di leggere ogni oggetto. Una variazione di revisione invalida la vista. La Regia Audio memorizza le tracce su R2 e il mixer su D1. I giocatori possono leggere solo le tracce attualmente indirizzate a loro. Luoghi e incontri di origine restano quelli della copia iniziale.
-- Restano da migrare i dati operativi e le azioni degli altri moduli, tra cui amministrazione, inviti, squadra, inventario, progressione, combattimenti, Luoghi e visibilità, caricamenti e modifiche ai documenti. Le modifiche successive sulla vecchia installazione non vengono replicate.
+- R2 privato contiene i file e le viste iniziali prodotte per account, campagna e revisione. Bootstrap e regole sono fotografie di sola lettura. ARCHIVE gestisce documenti, allegati privati, cartelle e condivisione su D1 e R2. Le schede combinano una base privata con i campi aggiornabili in D1. Il permesso viene ricontrollato su D1 prima di leggere ogni oggetto. Una variazione di revisione invalida la vista. La Regia Audio memorizza le tracce su R2 e il mixer su D1. I giocatori possono leggere solo le tracce attualmente indirizzate a loro. Luoghi e incontri di origine restano quelli della copia iniziale.
+- Restano da migrare i dati operativi e le azioni degli altri moduli, tra cui amministrazione, inviti, squadra, inventario, progressione, combattimenti, Luoghi e visibilità, caricamenti diversi dagli allegati ARCHIVE, scansioni DEX contestuali e integrazione del registro dadi con gli incontri. Le modifiche successive sulla vecchia installazione non vengono replicate.
 
 ## Verifica locale
 

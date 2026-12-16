@@ -1,3 +1,4 @@
+import {entries} from './dex.ts';
 import {fail,membershipSQL,type Env,type Member} from './auth.ts';
 
 type Vitals={hpCurrent:number;willCurrent:number;hpMax:number;willMax:number};
@@ -80,13 +81,14 @@ function pokemon(entry:Entry,data:Fields){
   return {hpCurrent:p.hpCurrent,hpMax:p.hpMax,willCurrent:p.willCurrent,willMax:p.willMax,healingOverride:null};
 }
 
-async function sheet(env:Env,m:Member,account:string,path:string,state:State){
+async function sheet(env:Env,m:Member,account:string,path:string,state:State,id:string){
   const key=await env.DB.prepare('SELECT object_key FROM resources WHERE campaign=? AND account=? AND context=? AND route=?')
     .bind(m.campaignId,account,m.revision,path).first<{object_key:string}>();
   if(!key)fail(404,'TRAINER_NOT_AVAILABLE');
   const obj=await env.MEDIA.get(key.object_key);
   if(!obj)fail(503,'RESOURCE_MISSING');
   const {trainer}=await obj.json<{trainer:{trainerStatus:Fields;members:Pokemon[];pokelarConfig:{installedSlots:string[]}}}>();
+  Object.assign(trainer,{pokedexUpdates:await entries(env.DB,m.campaignId,id)});
   Object.assign(trainer.trainerStatus,state.trainer);
   const slots=['','',''];
   for(const mod of state.modules)if(mod.equippedSlot)slots[mod.equippedSlot-1]=mod.moduleId==='ROCKET'?'NERO':mod.moduleId;
@@ -113,7 +115,7 @@ export async function roster(env:Env,m:Member,account:string,req:Request,path:st
   const state:State=JSON.parse(row.state);
   if(req.method==='GET'){
     if(path==='/trainers/me/modules')return {modules:state.modules};
-    if(admin||path==='/trainers/me')return sheet(env,m,account,path,state);
+    if(admin||path==='/trainers/me')return sheet(env,m,account,path,state,id);
   }
   if(admin)fail(501,'NOT_MIGRATED');
   const match=/^\/trainers\/me\/pokemon\/([1-9]\d*)\/vitals$/.exec(path);

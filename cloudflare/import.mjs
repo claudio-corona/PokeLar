@@ -9,11 +9,12 @@ const hash=data=>createHash('sha256').update(data).digest('hex');
 const rows=readFileSync(join(dir,'rows.jsonl'),'utf8').trim().split('\n').map(line=>JSON.parse(line));
 const audioOnly=existsSync(join(dir,'audio-only'));
 const objects=new Set();
-const tables=['accounts','campaigns','trainers','members','notes','messages','resources','audio_files','soundboards','audio_places','audio_positions','audio_encounters','audio_participants','roster'];
+const tables=['accounts','campaigns','trainers','members','notes','messages','resources','audio_files','soundboards','audio_places','audio_positions','audio_encounters','audio_participants','roster','species','pokedex','dice_rolls','folders','nero','documents','archive_files'];
 const db=new DatabaseSync(':memory:');
 db.exec('PRAGMA foreign_keys=ON;'+readFileSync(new URL('./migrations/0001_core.sql',import.meta.url),'utf8'));
 db.exec(readFileSync(new URL('./migrations/0002_audio.sql',import.meta.url),'utf8'));
 db.exec(readFileSync(new URL('./migrations/0003_roster.sql',import.meta.url),'utf8'));
+db.exec(readFileSync(new URL('./migrations/0004_modules.sql',import.meta.url),'utf8'));
 const commands=[];
 for(const [table,params] of rows){
   if(!tables.includes(table)||!Array.isArray(params))throw Error('Tabella o campi non validi');
@@ -23,7 +24,7 @@ for(const [table,params] of rows){
   }
   const sql='INSERT INTO '+table+' VALUES ('+params.map(()=>'?').join(',')+')';
   db.prepare(sql).run(...params);
-  if(table==='resources'||table==='audio_files')objects.add(params.at(-2));
+  if(['resources','audio_files','archive_files'].includes(table))objects.add(params.at(-2));
   if(table==='notes'&&hash(params[3])!==params[4])throw Error('Versione NOTE incoerente');
   commands.push({sql,params});
 }
@@ -68,9 +69,15 @@ if(appendMedia){
     if(!match.length)throw Error('Permessi variati. Ripetere la verifica.');
     verified.add(key);
   }
+  for(const file of commands.filter(c=>c.sql.startsWith('INSERT INTO archive_files '))){
+    const [campaign,ref]=file.params;
+    if(!(await query('SELECT 1 FROM documents WHERE campaign=? AND file_ref=?',[campaign,ref])).length)
+      throw Error('Riferimento ARCHIVE non più valido');
+    grants.push(file);
+  }
   objects.clear();
   commands.length=0;
-  for(const grant of grants){objects.add(grant.params[4]);commands.push(grant);}
+  for(const grant of grants){objects.add(grant.params.at(-2));commands.push(grant);}
 }
 const importing=appendMedia?[]:audioOnly?['audio_files']:tables;
 if(audioOnly)for(const {params:[campaign,track]} of commands){
@@ -88,9 +95,25 @@ for(const key of objects){
   if(hash(Buffer.from(await (await api(path)).arrayBuffer()))!==key.slice(-64))throw Error('Verifica R2 fallita');
 }
 // Keep credentials disabled until all rows have been verified.
-for(const {sql,params} of commands){
-  if(sql.startsWith('INSERT INTO accounts '))params[6]=0;
-  await query(sql,params);
+for(let i=0;i<commands.length;){
+  const {sql,params}=commands[i];
+  const table=sql.split(' ')[2];
+  const group=[];
+  let size=0;
+  while(commands[i]?.sql===sql&&group.length<200){
+    const row=commands[i].params;
+    if(table==='accounts')row[6]=0;
+    const length=Buffer.byteLength(JSON.stringify(row))+1;
+    if(group.length&&size+length>70000)break;
+    size+=length;
+    group.push(row);
+    i++;
+  }
+  if(group.length===1)await query(sql,params);
+  else{
+    const fields=params.map((_,j)=>"json_extract(value,'$["+j+"]')");
+    await query('INSERT INTO '+table+' SELECT '+fields.join(',')+' FROM json_each(?)',[JSON.stringify(group)]);
+  }
 }
 for(const table of importing){
   const sql='SELECT count(*) n FROM '+table;

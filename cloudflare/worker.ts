@@ -1,3 +1,5 @@
+import {archive,upload} from './archive.ts';
+import {modules} from './dex.ts';
 import {roster} from './roster.ts';
 import {audio} from './audio.ts';
 import {fail,hash,identity,login,membershipSQL,type Env,type Member} from './auth.ts';
@@ -54,6 +56,12 @@ async function api(env:Env,req:Request,path:string,ctx:ExecutionContext){
   if(/^\/admin\/trainers\/\d+$/.test(path)||/^\/trainers\/me(?:\/(?:modules|sync|vitals|pokemon\/\d+\/vitals))?$/.test(path))
     return ok(await roster(env,m,account.id,req,path));
   if(path==='/archive/notes')return notes(db,m,req);
+  if(path==='/admin/upload')return ok(await upload(env,m,account.id,req),201);
+  if(['/archive/','/admin/archive','/media/archive/','/media/admin/archive/','/media/admin/attachment/'].some(prefix=>path.startsWith(prefix))){
+    const result=await archive(env,m,account.id,req,path);
+    return result instanceof Response?result:ok(result);
+  }
+  if(['/dice/logs','/trainers/me/pokedex'].includes(path))return ok(await modules(db,m,account.email,req,path));
   if(get&&path==='/trainers/peers'){
     const peers=await db.prepare('SELECT id,name,trnrCode,trainerType,rank,NULL imageUrl FROM trainers WHERE campaign=? ORDER BY trainerType,name,id').bind(campaign).all();
     return ok({peers:peers.results});

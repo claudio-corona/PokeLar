@@ -8,6 +8,7 @@ const sql=new DatabaseSync(':memory:');
 sql.exec(readFileSync(new URL('./migrations/0001_core.sql',import.meta.url),'utf8'));
 sql.exec(readFileSync(new URL('./migrations/0002_audio.sql',import.meta.url),'utf8'));
 sql.exec(readFileSync(new URL('./migrations/0003_roster.sql',import.meta.url),'utf8'));
+sql.exec(readFileSync(new URL('./migrations/0004_modules.sql',import.meta.url),'utf8'));
 const DB={
   prepare(text){
     const query=sql.prepare(text);
@@ -55,9 +56,9 @@ assert.equal((await call('3','com/messages/read','POST',{messageIds:[1]})).statu
 assert.equal((await (await call('3','com/unread')).json()).direct,0);
 assert.equal((await call('1','admin/com/messages/1','DELETE')).status,200);
 assert.equal((await call('2','sync/ticket')).status,200);
-sql.exec("INSERT INTO resources VALUES ('master','2','1:1:1','/media/archive/2','test','text/plain')");
-assert.equal(await (await call('2','media/archive/2')).text(),'test');
-assert.notEqual((await call('3','media/archive/2')).status,200);
+sql.exec("INSERT INTO resources VALUES ('master','2','1:1:1','/media/asset/2','test','text/plain')");
+assert.equal(await (await call('2','media/asset/2')).text(),'test');
+assert.notEqual((await call('3','media/asset/2')).status,200);
 const state={trainer:{hpCurrent:3,hpMax:6,willCurrent:3,willMax:4},modules:[{moduleId:'ROCKET',enabled:true,equippedSlot:null}],
   pokemon:[{mega:false,healingBlock:40,values:{dbId:7,hpCurrent:2,hpMax:4,willCurrent:1,willMax:2}}]};
 sql.prepare("INSERT INTO roster VALUES ('master',2,0,?)").run(JSON.stringify(state));
@@ -70,5 +71,5 @@ assert.equal((await call('2','trainers/me/sync','POST',{installedSlots:['NERO','
 assert.equal((await (await call('2','trainers/me/modules')).json()).modules[0].equippedSlot,1);
 assert.equal((await call('3','trainers/me/vitals','PATCH',{hpCurrent:2})).status,404);
 sql.exec("UPDATE accounts SET active=0 WHERE id='1'");
-assert.equal((await call('2','media/archive/2')).status,403);
+assert.equal((await call('2','media/asset/2')).status,403);
 console.log('Cloudflare Worker + SQLite OK');
