@@ -35,7 +35,7 @@ async function list(db:D1Database,c:string,t:string|null){
     label:r.label,visibility:'restricted',assignedTrainerIds:JSON.parse(String(r.recipients))
   }))};
 }
-export async function archive(env:Env,m:Member,account:string,req:Request,path:string){
+export async function archive(env:Env,m:Member,account:string,req:Request,path:string,notify:(tags:string[])=>void){
   const db=env.DB,c=m.campaignId,t=m.trainerId,method=req.method;
   const admin=path.startsWith('/admin/')||path.startsWith('/media/admin/');
   if(admin?m.role!=='master':!t)fail(403,'ACCESS_DENIED');
@@ -64,6 +64,7 @@ export async function archive(env:Env,m:Member,account:string,req:Request,path:s
       WHERE campaign=? AND id=? AND json_extract(permissions,?)=1 RETURNING id`)
       .bind('$."'+target+'"',c,copy[1],'$."'+t+'"').first();
     if(!changed)fail(403,'CANNOT_SHARE');
+    notify(['master',String(target)]);
     return changed;
   }
   if(!admin)fail(405,'METHOD');
@@ -77,8 +78,11 @@ export async function archive(env:Env,m:Member,account:string,req:Request,path:s
   }
   if(path==='/admin/archive/folders'&&['POST','PUT'].includes(method)){
     const ids=await recipients(db,c,b.assignedTrainerIds??[]);
+    const previous=await db.prepare('SELECT recipients FROM folders WHERE campaign=? AND label=?')
+      .bind(c,label(b.label)).first<string>('recipients');
     await db.prepare(`INSERT INTO folders VALUES(?,?,?) ON CONFLICT(campaign,label) DO UPDATE SET recipients=excluded.recipients WHERE ?=1`)
       .bind(c,label(b.label),JSON.stringify(ids),Number('assignedTrainerIds' in b)).run();
+    notify(['master',...ids.map(String),...JSON.parse(previous??'[]').map(String)]);
     return {};
   }
   const action=/^\/admin\/archive\/(\d+)(\/assign)?$/.exec(path);
@@ -86,6 +90,7 @@ export async function archive(env:Env,m:Member,account:string,req:Request,path:s
   if(action?assign?method!=='POST':!['PUT','DELETE'].includes(method):path!=='/admin/archive'||method!=='POST')fail(405,'METHOD');
   const old=action?await db.prepare('SELECT * FROM documents WHERE campaign=? AND id=?').bind(c,action[1]).first<Doc>():null;
   if(action&&!old)fail(404,'NOT_FOUND');
+  const targets=['master',...Object.keys(JSON.parse(old?.permissions??'{}'))];
   const ops:D1PreparedStatement[]=[];
   if(method==='DELETE'&&old){
     ops.push(db.prepare('DELETE FROM documents WHERE campaign=? AND id=? AND rev=? RETURNING id').bind(c,old.id,old.rev));
@@ -94,6 +99,7 @@ export async function archive(env:Env,m:Member,account:string,req:Request,path:s
     const ids=assign?b.trainerIds:b.assignedTrainerIds;
     const permissions=!assign&&ids===undefined?old?.permissions??'{}':
       JSON.stringify(Object.fromEntries((await recipients(db,c,ids)).map(id=>[id,true])));
+    targets.push(...Object.keys(JSON.parse(permissions)));
     let ref=old?.file_ref??null;
     if(!assign){
       d.title=label(b.title??d.title,255);
@@ -123,6 +129,7 @@ export async function archive(env:Env,m:Member,account:string,req:Request,path:s
   ops.push(db.prepare('INSERT INTO audit(campaign,account,action) SELECT ?,?,? WHERE changes()>0').bind(c,account,method+' '+path));
   const result=(await db.batch(ops)).at(-2)?.results[0];
   if(!result)fail(409,'DOCUMENT_CHANGED');
+  notify(targets);
   return result;
 }
 async function stream(env:Env,file:{object_key:string;mime:string}){

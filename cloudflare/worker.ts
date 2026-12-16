@@ -58,7 +58,9 @@ async function api(env:Env,req:Request,path:string,ctx:ExecutionContext){
   if(path==='/archive/notes')return notes(db,m,req);
   if(path==='/admin/upload')return ok(await upload(env,m,account.id,req),201);
   if(['/archive/','/admin/archive','/media/archive/','/media/admin/archive/','/media/admin/attachment/'].some(prefix=>path.startsWith(prefix))){
-    const result=await archive(env,m,account.id,req,path);
+    const result=await archive(env,m,account.id,req,path,tags=>{
+      ctx.waitUntil(room(env,m.campaignId).fetch('https://room/archive',{method:'POST',body:JSON.stringify([...new Set(tags)])}).then(()=>{}));
+    });
     return result instanceof Response?result:ok(result);
   }
   if(['/dice/logs','/trainers/me/pokedex'].includes(path))return ok(await modules(db,m,account.email,req,path));

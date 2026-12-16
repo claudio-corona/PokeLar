@@ -1,8 +1,9 @@
+import {visiblePoll} from '../../services/visiblePoll';
 import {getCampaignClient} from '../../services/googleAuth';
 import {DeviceHeaderButton} from '../DeviceHeader';
 import { SilphDialog, SilphTransferChoice, SilphTransferDialog } from '../SilphTransferDialog';
 import { silphRadioAction, silphTransferSummary } from '../silphTheme';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { ArrowLeft, Download, Eye, File, FileText, FolderArchive, Image as ImageIcon, RefreshCw, Search, Share2, Users, X } from 'lucide-react';
 import {
   copyArchiveDocumentInDb, fetchAuthorizedMediaBlobUrl, fetchMyArchiveFromDb, fetchMyTrainerFromCloudDb, fetchTrainerPeersFromDb
@@ -69,17 +70,20 @@ export function ArchiveTouchScreen({ onBack }: ArchiveTouchScreenProps) {
     setNotes(null);
   };
 
-  const refresh = async () => {
-    setLoading(true);
-    setStatus('');
+  const latest=useRef(0);
+  const refresh = async (silent=false) => {
+    const seq=++latest.current;
+    if(!silent){setLoading(true);setStatus('');}
     try {
       const { documents, folders: assignedFolders } = await fetchMyArchiveFromDb();
+      if(seq!==latest.current)return;
       setDocs(documents);
       setFolders(assignedFolders);
       setFolder((current) => assignedFolders.includes(current) ? current : '');
       setPreview((current) => current && documents.some((doc) => doc.id === current.doc.id) ? current : undefined);
       setCopy((current) => current && documents.find((doc) => doc.id === current.id && doc.canShare));
     } catch (error) {
+      if(seq!==latest.current)return;
       setDocs([]);
       setFolders([]);
       setFolder('');
@@ -87,11 +91,15 @@ export function ArchiveTouchScreen({ onBack }: ArchiveTouchScreenProps) {
       setCopy(undefined);
       setStatus(String(error));
     } finally {
-      setLoading(false);
+      if(seq===latest.current)setLoading(false);
     }
   };
 
-  useEffect(() => { void refresh(); }, []);
+  useEffect(() => {
+    void refresh();
+    const stop=import.meta.env?.VITE_CF_SYNC==='1'?visiblePoll(()=>refresh(true),120000,120000,'archive'):undefined;
+    return ()=>{stop?.();latest.current++;};
+  }, []);
   useEffect(() => () => {
     if (preview?.url) URL.revokeObjectURL(preview.url);
   }, [preview]);
@@ -164,7 +172,7 @@ export function ArchiveTouchScreen({ onBack }: ArchiveTouchScreenProps) {
         </div>
         <div className="flex items-center gap-2">
           <button type="button" className={silphRadioAction} disabled={notesBusy} onClick={()=>void openNotes()}><FileText className="h-3 w-3"/>NOTE</button>
-          <DeviceHeaderButton kind="refresh" className="flex items-center gap-1 rounded border border-slate-800 bg-slate-900 p-1 font-mono text-[10px] text-amber-400 hover:border-amber-500/40 hover:text-amber-300" onClick={refresh} disabled={loading}>
+          <DeviceHeaderButton kind="refresh" className="flex items-center gap-1 rounded border border-slate-800 bg-slate-900 p-1 font-mono text-[10px] text-amber-400 hover:border-amber-500/40 hover:text-amber-300" onClick={()=>void refresh()} disabled={loading}>
             <RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} /> Aggiorna
           </DeviceHeaderButton>
           <DeviceHeaderButton kind="back" className="flex items-center gap-1 rounded border border-slate-800 bg-slate-900 p-1 font-mono text-[10px] text-slate-400 hover:bg-slate-800 hover:text-slate-200" onClick={onBack}>
