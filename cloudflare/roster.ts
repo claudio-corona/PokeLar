@@ -1,3 +1,4 @@
+import {bag,reorder,snapshot} from './inventory.ts';
 import {entries} from './dex.ts';
 import {fail,membershipSQL,type Env,type Member} from './auth.ts';
 
@@ -48,7 +49,7 @@ function equip(state:State,slots:unknown){
   });
 }
 function trainer(state:State,data:Fields,sync:boolean,trainerId:string){
-  only(data,sync?['expectedTrainerId','installedSlots','trainerStatus','porygonInsideIds']:
+  only(data,sync?['borsaItems','expectedInventoryToken','expectedTrainerId','installedSlots','trainerStatus','porygonInsideIds']:
     ['hpCurrent','willCurrent','hpMax','willMax','publicNotes','porygonInsideIds']);
   if('expectedTrainerId' in data&&data.expectedTrainerId!==Number(trainerId))fail(409,'INVALID_TRAINER');
   if('installedSlots' in data)equip(state,data.installedSlots);
@@ -103,7 +104,8 @@ async function sheet(env:Env,m:Member,account:string,path:string,state:State,id:
   const obj=await env.MEDIA.get(key.object_key);
   if(!obj)fail(503,'RESOURCE_MISSING');
   const {trainer}=await obj.json<{trainer:{trainerStatus:Fields;members:Pokemon[];pokelarConfig:{installedSlots:string[]}}}>();
-  Object.assign(trainer,{pokedexUpdates:await entries(env.DB,m.campaignId,id)});
+  const [inventory,pokedexUpdates]=await Promise.all([bag(env.DB,m.campaignId,id),entries(env.DB,m.campaignId,id)]);
+  Object.assign(trainer,{pokedexUpdates,borsaItems:inventory.items,inventorySnapshotToken:inventory.token});
   Object.assign(trainer.trainerStatus,state.trainer);
   const slots=['','',''];
   for(const mod of state.modules)if(mod.equippedSlot)slots[mod.equippedSlot-1]=mod.moduleId==='ROCKET'?'NERO':mod.moduleId;
@@ -135,6 +137,7 @@ export async function roster(env:Env,m:Member,account:string,req:Request,path:st
   }
   if(admin)fail(501,'NOT_MIGRATED');
   const match=/^\/trainers\/me\/pokemon\/([1-9]\d*)\/(vitals|transfer)$/.exec(path);
+  let layout:Awaited<ReturnType<typeof reorder>>|undefined;
   let result:object={trainerId:Number(id)};
   const transfer=match?.[2]==='transfer';
   if(match&&req.method===(transfer?'POST':'PATCH')){
@@ -145,12 +148,22 @@ export async function roster(env:Env,m:Member,account:string,req:Request,path:st
       result=await sheet(env,m,account,'/trainers/me',state,id);
     }else result=pokemon(entry,await req.json<Fields>());
   }else if((req.method==='POST'&&path==='/trainers/me/sync')||(req.method==='PATCH'&&path==='/trainers/me/vitals')){
-    trainer(state,await req.json<Fields>(),path.endsWith('/sync'),id);
+    const data=await req.json<Fields>();
+    trainer(state,data,path.endsWith('/sync'),id);
+    if('borsaItems' in data)layout=await reorder(env.DB,m.campaignId,id,data);
   }else fail(501,'NOT_MIGRATED');
+  const changes:D1PreparedStatement[]=[];
+  if(layout){
+    const value=await snapshot(layout);
+    changes.push(env.DB.prepare('UPDATE bags SET items=?,token=? WHERE campaign=? AND trainer=? AND changes()=1')
+      .bind(value.items,value.token,m.campaignId,id));
+  }
   const [saved]=await env.DB.batch([
     env.DB.prepare(`UPDATE roster SET revision=revision+1,state=? WHERE campaign=? AND trainer=? AND revision=?
+      AND (? IS NULL OR EXISTS(SELECT 1 FROM bags WHERE campaign=? AND trainer=? AND token=?))
       AND EXISTS(SELECT 1 FROM (${membershipSQL}) WHERE account=? AND campaignId=? AND revision=? AND trainerId=? AND status='active')`)
-      .bind(JSON.stringify(state),m.campaignId,id,row.revision,account,m.campaignId,m.revision,id),
+      .bind(JSON.stringify(state),m.campaignId,id,row.revision,layout?.token??null,m.campaignId,id,layout?.token??null,account,m.campaignId,m.revision,id),
+    ...changes,
     env.DB.prepare('INSERT INTO audit(campaign,account,action) SELECT ?,?,? WHERE changes()>0').bind(m.campaignId,account,path)
   ]);
   if(!saved.meta.changes)fail(409,'ROSTER_STALE','Scheda modificata. Riaprila prima di salvare.');

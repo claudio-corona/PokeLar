@@ -1,3 +1,5 @@
+import {inventory,inventoryPath,bag} from './inventory.ts';
+import {rules} from './rules.ts';
 import {archive,upload} from './archive.ts';
 import {modules,dexView} from './dex.ts';
 import {roster} from './roster.ts';
@@ -52,6 +54,17 @@ async function api(env:Env,req:Request,path:string,ctx:ExecutionContext){
   if(!m)fail(403,'CAMPAIGN_NOT_AVAILABLE');
   if(m.revision!==req.headers.get('x-pokelar-context-revision'))fail(409,'CONTEXT_STALE');
   if(!get&&m.status!=='active')fail(403,'CAMPAIGN_ARCHIVED');
+  if(path==='/progression/rules')return ok(await rules(db,m,account.id,req));
+  if(path==='/trainers/me/inventory/adjust')fail(403,'INVENTORY_ADJUST_FORBIDDEN');
+  if(get&&path==='/trainers/me/inventory'&&m.trainerId){
+    const {items,token}=await bag(db,m.campaignId,m.trainerId);
+    return ok({items,token});
+  }
+  if(inventoryPath.test(path)){
+    const {data,tags}=await inventory(db,m,account.id,path,req);
+    ctx.waitUntil(room(env,m.campaignId).fetch('https://room/inventory',{method:'POST',body:JSON.stringify(tags)}).then(()=>{}));
+    return ok(data);
+  }
   if(get&&path==='/sync/ticket')return ok(await ticket(env,m,token));
   if(/^\/admin\/trainers\/\d+$/.test(path)||/^\/trainers\/me(?:\/(?:modules|sync|vitals|pokemon\/\d+\/(?:vitals|transfer)))?$/.test(path))
     return ok(await roster(env,m,account.id,req,path));

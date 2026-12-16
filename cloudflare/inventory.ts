@@ -1,0 +1,136 @@
+import {fail,hash,membershipSQL,type Member} from './auth.ts';
+
+type Unit={unitIndex:number;usedCount:number;maxUses:number};
+type Item={
+  dbId:number;id:string;itemId:number|null;quantity:number;section:string;slotIndex:number;cellLocation:string;
+  availableQuantity:number;equippedTo:unknown[];isStackable:boolean;name:string;
+  units:Unit[];usedCount:number;maxUses:number|null;
+};
+type Bag={trainer:number;token:string;items:Item[]};
+type Fields=Record<string,unknown>;
+export async function bag(db:D1Database,c:string,t:string){
+  const row=await db.prepare('SELECT trainer,items,token FROM bags WHERE campaign=? AND trainer=?')
+    .bind(c,t).first<{trainer:number;items:string;token:string}>();
+  if(!row)fail(404,'INVENTORY_NOT_AVAILABLE');
+  return {...row,items:JSON.parse(row.items)} as Bag;
+}
+function stale():never{fail(409,'INVENTORY_CHANGED','Borsa modificata. Aggiorna la scheda.');}
+function order(items:Item[]){
+  items.sort((a,b)=>a.section.localeCompare(b.section)||a.slotIndex-b.slotIndex||a.dbId-b.dbId);
+}
+function position(item:Item,slot:number){
+  if(!Number.isSafeInteger(slot)||slot<1||slot>2147483647)fail(400,'INVALID_SLOT');
+  item.slotIndex=slot;
+  item.cellLocation='DB #'+slot;
+}
+export async function reorder(db:D1Database,c:string,t:string,data:Fields){
+  const current=await bag(db,c,t);
+  const rows=data.borsaItems;
+  if(data.expectedTrainerId!==current.trainer||data.expectedInventoryToken!==current.token||
+    !Array.isArray(rows)||rows.length!==current.items.length)stale();
+  const ids=new Map(current.items.map(i=>[i.dbId,i]));
+  const slots=new Set<string>();
+  for(const entry of rows){
+    const old=ids.get(entry?.dbId);
+    if(!old||old.section!==entry.section)stale();
+    for(const [key,value] of Object.entries(old)){
+      if(key!=='slotIndex'&&key!=='cellLocation'&&key in entry&&JSON.stringify(entry[key])!==JSON.stringify(value))stale();
+    }
+    const key=old.section+':'+entry.slotIndex;
+    if(slots.has(key))stale();
+    slots.add(key);
+    ids.delete(old.dbId);
+    position(old,entry.slotIndex);
+  }
+  order(current.items);
+  return current;
+}
+export async function snapshot(b:Bag){
+  const items=JSON.stringify(b.items);
+  return {items,token:await hash(JSON.stringify([b.trainer,b.items]))};
+}
+function ledger(i:Item){
+  if(!Array.isArray(i.units)||i.units.length&&i.units.length!==i.quantity)fail(409,'INVALID_DOSES');
+  if(!i.units.length&&i.usedCount){
+    const maxUses=i.maxUses;
+    if(!maxUses||i.usedCount>maxUses||i.quantity>10000)fail(409,'INVALID_DOSES');
+    i.units=Array.from({length:i.quantity},(_,k)=>({unitIndex:k+1,maxUses,usedCount:k===0?i.usedCount:0}));
+  }
+}
+function update(item:Item,quantity:number){
+  item.quantity=quantity;
+  item.availableQuantity=quantity-item.equippedTo.length;
+  item.usedCount=item.units.reduce((total,u,index)=>{
+    u.unitIndex=index+1;
+    return total+u.usedCount;
+  },0);
+}
+function split(src:Bag,dst:Bag,item:Item,count:number,section:string){
+  const internal=src===dst;
+  if(internal&&(section===item.section||!item.isStackable&&count>1))fail(409,'INVALID_MOVE');
+  const slot=dst.items.reduce((last,i)=>i.section===section?Math.max(last,i.slotIndex):last,0)+1;
+  if(internal&&count===item.quantity){
+    item.section=section;
+    position(item,slot);
+    return;
+  }
+  if(count>item.availableQuantity||count>item.quantity-item.equippedTo.length)fail(409,'ITEM_RESERVED');
+  ledger(item);
+  const dbId=crypto.getRandomValues(new Uint32Array(1))[0]%1000000000+1000000000;
+  if(dst.items.some(i=>i.dbId===dbId))stale();
+  const moved={...item,id:'db-inv-'+dbId,dbId,section,equippedTo:[],units:item.units.splice(0,count)};
+  position(moved,slot);
+  update(moved,count);
+  update(item,item.quantity-count);
+  if(!item.quantity)src.items.splice(src.items.indexOf(item),1);
+  dst.items.push(moved);
+}
+export const inventoryPath=/^\/(?:trainers\/me|admin\/trainers\/([1-9]\d*))\/inventory\/([1-9]\d*)\/(pocket|transfer)$/;
+export async function inventory(db:D1Database,m:Member,account:string,path:string,req:Request){
+  const [,admin,id,action]=inventoryPath.exec(path)!;
+  const c=m.campaignId,t=admin??m.trainerId;
+  if(!t||admin&&(m.role!=='master'||action!=='pocket'))fail(403,'ACCESS_DENIED');
+  if(req.method!=='POST')fail(405,'METHOD');
+  const body=await req.json<Fields>();
+  const quantity=body?.quantity,internal=action==='pocket',target=body?.targetTrainerId;
+  if(typeof quantity!=='number'||!Number.isSafeInteger(quantity)||quantity<1)fail(400,'INVALID_QUANTITY');
+  if(internal?body.section!=='BORSA'&&body.section!=='TASCA':
+    typeof target!=='number'||!Number.isSafeInteger(target)||target<1||target===Number(t))fail(400,'INVALID_DESTINATION');
+  const src=await bag(db,c,t);
+  const dst=internal?src:await bag(db,c,String(target));
+  const item=src.items.find(i=>i.dbId===Number(id));
+  if(!item||item.name==='Strumento da verificare')fail(404,'ITEM_NOT_FOUND');
+  const section=internal?String(body.section):item.section;
+  const grouped=body.grouped===true&&(!internal||item.isStackable);
+  if(grouped&&(!item.itemId||item.section!=='TASCA'))fail(409,'INVALID_GROUP');
+  const parts=grouped?src.items.filter(i=>i.itemId===item.itemId&&i.section==='TASCA'):[item];
+  const whole=internal&&parts.reduce((n,i)=>n+i.quantity,0)===quantity;
+  let left=quantity;
+  for(const part of parts){
+    const take=Math.min(left,whole?part.quantity:part.availableQuantity);
+    if(take>0)split(src,dst,part,take,section);
+    left-=take;
+    if(!left)break;
+  }
+  if(left)fail(409,'ITEM_RESERVED','Disponibilità insufficiente. Verifica gli esemplari equipaggiati.');
+  const bags=internal?[src]:[src,dst];
+  const writes=await Promise.all(bags.map(async b=>{
+    order(b.items);
+    return {trainer:b.trainer,expected:b.token,...await snapshot(b)};
+  }));
+  // Freeze both versions before updating either side of the transfer.
+  const [saved]=await db.batch([
+    db.prepare(`WITH input AS MATERIALIZED (
+        SELECT value->>'trainer' trainer,value->>'expected' expected,value->>'items' items,value->>'token' token FROM json_each(?)
+      ), valid AS MATERIALIZED (
+        SELECT count(*) n FROM bags b JOIN input i ON b.trainer=i.trainer AND b.token=i.expected WHERE b.campaign=?
+      )
+      UPDATE bags AS b SET items=i.items,token=i.token FROM input i
+      WHERE b.campaign=? AND b.trainer=i.trainer AND (SELECT n FROM valid)=?
+      AND EXISTS(SELECT 1 FROM (${membershipSQL}) WHERE account=? AND campaignId=? AND revision=? AND status='active')`)
+      .bind(JSON.stringify(writes),c,c,writes.length,account,c,m.revision),
+    db.prepare('INSERT INTO audit(campaign,account,action) SELECT ?,?,? WHERE changes()>0').bind(c,account,path)
+  ]);
+  if(saved.meta.changes!==writes.length)stale();
+  return {data:internal?{trainerId:Number(t),items:src.items}:{},tags:['master',...bags.map(b=>String(b.trainer))]};
+}

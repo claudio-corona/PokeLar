@@ -1,3 +1,4 @@
+import {visiblePoll} from './services/visiblePoll';
 import {AudioProvider} from './components/audio/RegiaAudio';
 import {SilphLiveObserver,useSilphLivePlayer} from './components/locations/react/SilphLive';
 import { usePlayerSync } from './components/battle/battleModel';
@@ -110,6 +111,22 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
     setSlot2(slots?.[1] || null);
     setSlot3(slots?.[2] || null);
   };
+
+  useEffect(()=>{
+    if(import.meta.env?.VITE_CF_SYNC!=='1'||membership?.role!=='trainer'||!campaignClient)return;
+    let active=true;
+    const stop=visiblePoll(async()=>{
+      await inventorySave.current;
+      if(!active)return;
+      const revision=inventoryRevision.current;
+      try{
+        const result=await campaignClient.scoped<{items:BorsaItem[];token:string}>('/api/trainers/me/inventory');
+        if(active&&revision===inventoryRevision.current)
+          setInventorySnapshot(current=>current.token===result.token?current:{items:result.items,token:result.token});
+      }catch{ /* Keep the last snapshot on connection loss. Writes verify the token. */ }
+    },180000,180000,'inventory');
+    return ()=>{active=false;stop();};
+  },[membership?.campaignId,membership?.trainerId,membership?.revision,membership?.role]);
 
   const refreshTrainer = async () => {
     const session = getBackendSessionToken();

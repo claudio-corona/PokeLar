@@ -13,7 +13,7 @@ export class CampaignRoom {
       for(const ws of sockets){
         try {
           if(ws.deserializeAttachment().expires<=Date.now())ws.close(1000);
-          else ws.send(audio?'audio':path==='/archive'?'archive':'com');
+          else ws.send(audio?'audio':path==='/archive'?'archive':path==='/inventory'?'inventory':'com');
         } catch { ws.close(1011); }
       }
       return new Response(null,{status:204});

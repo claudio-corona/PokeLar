@@ -15,7 +15,11 @@ cleanup() {
 trap cleanup EXIT
 export WRANGLER_SEND_METRICS=false
 wrangler=(npx --yes wrangler@4.50.0)
-if [[ "${IMPORT_INITIAL_DATA:-}" == yes || "${IMPORT_INITIAL_DATA:-}" == verify ]]; then
+if [[ "${IMPORT_INITIAL_DATA:-}" != verify ]]; then
+  "${wrangler[@]}" d1 migrations apply DB --remote
+  if [[ "${IMPORT_INITIAL_DATA:-}" != yes ]]; then IMPORT_INITIAL_DATA=$(node cloudflare/needs-stock.mjs); fi
+fi
+if [[ "${IMPORT_INITIAL_DATA:-}" == stock || "${IMPORT_INITIAL_DATA:-}" == yes || "${IMPORT_INITIAL_DATA:-}" == verify ]]; then
   # Only the reviewed source snapshot, never a floating branch or arbitrary URL.
   sha=e82de1e993740fdc774b752a0a76c0fbe74de482
   gh api -H 'Accept: application/vnd.github.raw+json' "repos/claudio-corona/PokeLar/git/blobs/$sha" > "$work/source.sql"
@@ -39,8 +43,9 @@ if [[ "${IMPORT_INITIAL_DATA:-}" == yes || "${IMPORT_INITIAL_DATA:-}" == verify 
   node cloudflare/import.mjs "$work/private" --check
   if [[ "$IMPORT_INITIAL_DATA" == verify ]]; then exit 0; fi
 fi
-"${wrangler[@]}" d1 migrations apply DB --remote
 if [[ "${IMPORT_INITIAL_DATA:-}" == "yes" ]]; then
   node cloudflare/import.mjs "$work/private" --apply-staging
+elif [[ "${IMPORT_INITIAL_DATA:-}" == stock ]]; then
+  node cloudflare/import.mjs "$work/private" --stock
 fi
 "${wrangler[@]}" deploy

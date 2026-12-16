@@ -10,6 +10,7 @@ sql.exec(readFileSync(new URL('./migrations/0002_audio.sql',import.meta.url),'ut
 sql.exec(readFileSync(new URL('./migrations/0003_roster.sql',import.meta.url),'utf8'));
 sql.exec(readFileSync(new URL('./migrations/0004_modules.sql',import.meta.url),'utf8'));
 sql.exec(readFileSync(new URL('./migrations/0005_scans.sql',import.meta.url),'utf8'));
+sql.exec(readFileSync(new URL('./migrations/0006_inventory.sql',import.meta.url),'utf8'));
 const DB={
   prepare(text){
     const query=sql.prepare(text);
@@ -71,6 +72,14 @@ assert.equal((await call('2','trainers/me/sync','POST',{installedSlots:['NERO','
 assert.equal((await call('2','trainers/me/sync','POST',{installedSlots:['NERO','','']})).status,200);
 assert.equal((await (await call('2','trainers/me/modules')).json()).modules[0].equippedSlot,1);
 assert.equal((await call('3','trainers/me/vitals','PATCH',{hpCurrent:2})).status,404);
+const item={dbId:7,itemId:4,section:'TASCA',quantity:2,availableQuantity:1,equippedTo:[1],units:[],usedCount:0,slotIndex:1};
+const seed=sql.prepare("INSERT INTO bags VALUES ('master',?,'v1',?)");
+seed.run(2,JSON.stringify([item]));
+seed.run(3,'[]');
+const send=quantity=>call('2','trainers/me/inventory/7/transfer','POST',{quantity,targetTrainerId:3});
+assert.equal((await send(1)).status,200);
+assert.equal((await send(1)).status,409);
+assert.equal((await (await call('3','trainers/me/inventory')).json()).items[0].quantity,1);
 sql.exec("UPDATE accounts SET active=0 WHERE id='1'");
 assert.equal((await call('2','media/asset/2')).status,403);
 console.log('Cloudflare Worker + SQLite OK');
