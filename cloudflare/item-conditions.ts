@@ -22,12 +22,23 @@ export function removeCondition(status:string,condition:string){
   const remaining=before.filter(value=>conditionByLabel.get(slug(value))!==condition);
   return before.length===remaining.length?null:{status:remaining.join(', ')||'Sano',label:labels[condition]};
 }
+const ailments=['burn','majorBurn','severeBurn','freeze','paralysis','poison','toxic','sleep'];
 const berryConditions=new Map([
   ['baccafrangia',['freeze']],['baccaliegia',['paralysis']],['baccacastagna',['sleep']],
   ['baccapesca',['poison']],['baccakaki',['confusion']],['baccapera',['burn','majorBurn']],
-  ['baccalum',['burn','majorBurn','severeBurn','freeze','paralysis','poison','toxic','sleep','confusion']]
+  ['baccalum',ailments]
 ]);
 export function berryEffects(name:string){
   const key=slug(name);
   return {hp:key==='baccarancia'?1:key==='baccacedro'?3:0,conditions:berryConditions.get(key)??[]};
+}
+
+const medicineConditions=new Map([
+  ['antidoto',['poison','toxic']],['antigelo',['freeze']],['antiparalisi',['paralysis']],
+  ['sveglia',['sleep']],['antisoporifero',['sleep']],['risveglio',['sleep']],
+  ['antiscottatura',['burn','majorBurn','severeBurn']],['antiscottature',['burn','majorBurn','severeBurn']],
+  ['cura-totale',ailments],['polvocura',ailments],['ricarica-totale',ailments],['pozione-max',[]]
+]);
+export function medicineCures(name:string){
+  return medicineConditions.get(slug(name));
 }

@@ -142,6 +142,17 @@ assert.equal((await call('2','items/use','POST',dose)).status,200);
 assert.equal((await call('2','items/use','POST',dose)).status,200);
 assert.equal(JSON.parse(sql.prepare("SELECT items FROM bags WHERE trainer=2").get().items)[0].usedCount,2);
 assert.equal(JSON.parse(sql.prepare("SELECT state FROM roster WHERE trainer=2").get().state).trainer.hpCurrent,6);
+sql.exec(`UPDATE campaign_clock SET effects=json_remove(effects,'$[0]') WHERE campaign='master'`);
+sql.exec(`UPDATE roster SET state=json_set(state,'$.pokemon[0].values.statusCondition','Avvelenata') WHERE trainer=3`);
+const full={...food,dbId:21,useRevision:'full-v1',name:'Ricarica Totale',medicine:{kind:'full',target:'pokemon'}};
+sql.prepare("UPDATE bags SET items=?,token='full-v1' WHERE trainer=3").run(JSON.stringify([full]));
+assert.equal((await call('3','items/use','POST',{...use,inventoryId:21,revision:'full-v1',pokemonId:7,
+  requestId:'00000000-0000-4000-8000-000000000005'})).status,200);
+const cured=JSON.parse(sql.prepare("SELECT state FROM roster WHERE trainer=3").get().state).pokemon[0].values;
+assert.equal(cured.hpCurrent,cured.hpMax);
+assert.equal(cured.statusCondition,'Sano');
+const healingBlock=JSON.parse(sql.prepare("SELECT effects FROM campaign_clock").get().effects).at(-1);
+assert.deepEqual([healingBlock.pokemon_id,healingBlock.expire_hour],[7,24]);
 sql.exec("UPDATE accounts SET active=0 WHERE id='1'");
 assert.equal((await call('2','media/asset/2')).status,403);
 console.log('Cloudflare Worker + SQLite OK');

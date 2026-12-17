@@ -1,4 +1,4 @@
-import {berryEffects} from './item-conditions.ts';
+import {berryEffects,medicineCures} from './item-conditions.ts';
 import {applyItemProfile,loadItemTarget,type ItemEffect} from './item-effects.ts';
 import {fail,hash,membershipSQL,type Member} from './auth.ts';
 
@@ -209,7 +209,9 @@ export async function useItem(db:D1Database,m:Member,actor:string,req:Request,no
   const profile=item.useProfile, medicine=item.medicine;
   const potion=medicine?.kind==='potion';
   const drink=medicine?.kind==='drink';
-  if(!item.itemId||!item.consumable||medicine&&!potion&&!drink||!medicine&&!profile?.effects?.length)
+  const full=medicine?.kind==='full';
+  const curative=medicine?.kind==='cure';
+  if(!item.itemId||!item.consumable||medicine&&!potion&&!drink&&!full&&!curative||!medicine&&!profile?.effects?.length)
     fail(409,'ITEM_USE_UNAVAILABLE','Questo strumento non è ancora utilizzabile su Cloudflare.');
   if(![pokemon===null?'trainer':'pokemon','either'].includes(medicine?.target??profile!.target))
     fail(409,'INVALID_ITEM_TARGET','Bersaglio incompatibile.');
@@ -239,6 +241,28 @@ export async function useItem(db:D1Database,m:Member,actor:string,req:Request,no
         fail(409,'INVALID_DOSE','Adegua la dose ai PS curabili.');
       if(target.hpCurrent>=target.hpMax)fail(409,'NO_ITEM_EFFECT','Nessun effetto applicabile alla scheda.');
       outcome=applyItemProfile([{type:'healing',amount:units,requireConscious:true}],target,records,context);
+    }
+  }else if(full||curative){
+    if(pokemon===null)fail(409,'INVALID_ITEM_TARGET','Seleziona un Pokémon.');
+    const conditions=medicineCures(item.name);
+    if(!conditions)fail(409,'ITEM_USE_UNAVAILABLE','Regola del medicinale non disponibile.');
+    if(full&&context.hour===null)fail(409,'CLOCK_REQUIRED','Il Master deve prima impostare il tempo della campagna.');
+    if(full&&context.healingBlocked&&!conditions.length)fail(409,'HEAL_BLOCK','Cure bloccate per questo Pokémon.');
+    const treatments:ItemEffect[]=conditions.map(condition=>({type:'cure',condition}));
+    if(full&&target.hpCurrent>0)treatments.unshift({type:'healing',amount:target.hpMax});
+    outcome=applyItemProfile(treatments,target,records,{...context,manualWounds:false});
+    if(full){
+      const hour=context.hour!;
+      if(!context.healingBlocked){
+        const expiry=(Math.floor(hour/24)+1)*24;
+        records.push({
+          id:records.reduce((max,record)=>Math.max(max,Number(record.id)||0),0)+1,
+          trainer_id:Number(t),pokemon_id:pokemon,target_name:context.name,item_name:item.name,state:'active',
+          activate_hour:hour,processed_hour:hour,expire_hour:expiry,effect_json:JSON.stringify({type:'healingBlock'})
+        });
+        outcome.scheduleChanged=true;
+        outcome.changes.push('Cure bloccate fino al giorno '+Math.floor(expiry/24)+'.');
+      }
     }
   }else if(drink){
     if(effects.some(effect=>effect.type==='hunger'||effect.type==='satiety')){
@@ -275,7 +299,7 @@ export async function useItem(db:D1Database,m:Member,actor:string,req:Request,no
     }
     item.maxUses=capacity;
     if(!item.quantity)current.items.splice(current.items.indexOf(item),1);
-  }else if(drink){
+  }else if(drink||full||curative){
     if(item.units.length)fail(409,'INVALID_DOSES');
     update(item,item.quantity-1);
     if(!item.quantity)current.items.splice(current.items.indexOf(item),1);
