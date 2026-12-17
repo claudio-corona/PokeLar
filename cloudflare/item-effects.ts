@@ -25,9 +25,9 @@ export function applyItemProfile(
     if(defense){
       const base=effect.stat==='defense'?context.defenses?.defense:context.defenses?.special_defense;
       const limit=effect.stat==='defense'?context.defenses?.defense_limit:context.defenses?.special_defense_limit;
-      if(context.pokemon===null||typeof base!=='number'||delay!==0||typeof effect.amount!=='number'||
+      if(context.pokemon===null||typeof base!=='number'||typeof effect.amount!=='number'||
         !Number.isSafeInteger(effect.amount)||effect.amount===0)fail(409,'ITEM_USE_UNAVAILABLE','Modificatore difensivo non disponibile.');
-      if(effect.respectAttributeLimit&&(typeof limit!=='number'||base+effect.amount>limit))
+      if(delay===0&&effect.respectAttributeLimit&&(typeof limit!=='number'||base+effect.amount>limit))
         fail(409,'TRAIT_LIMIT','Controlla il limite del parametro prima di usare la vitamina.');
     }
     if(effect.type==='satiety'||effect.type==='campaignFlag'||rest||defense){

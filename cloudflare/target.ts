@@ -1,3 +1,4 @@
+import {dexDefense} from './defensive-traits.ts';
 import {fail,type Member} from './auth.ts';
 import type {Module} from './devices.ts';
 
@@ -71,6 +72,7 @@ export async function readTarget(db:D1Database,m:Member){
   if(d.pokemonId){
     if(!row.profile)return {dexTarget:null,revision};
     const p={...JSON.parse(row.profile),...pick(JSON.parse(row.vitals??'{}'),['hpCurrent','hpMax','willCurrent','willMax','statusCondition','notes'])};
+    if(master||level>=2)p.derived={...p.derived,...await dexDefense(db,c,Number(d.pokemonId))};
     Object.assign(d,{pokemonName:p.name,dexNumber:p.dexNumber??'',speciesId:p.speciesId??d.speciesId??null,
       variant:p.formName,rank:p.rank,nature:p.nature,rankNature:[p.rank,p.nature].filter(Boolean).join(' / ')});
     if(master)d.pokemon=p;
