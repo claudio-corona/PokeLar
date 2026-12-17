@@ -1,5 +1,6 @@
+import {battery} from './battery.ts';
 import {saveTarget,readTarget} from './target.ts';
-import {devices,devicePath,projection,config,type Module} from './devices.ts';
+import {devices,devicePath,projection} from './devices.ts';
 import {gift,slots} from './team.ts';
 import {inventory,inventoryPath,bag} from './inventory.ts';
 import {rules} from './rules.ts';
@@ -75,6 +76,8 @@ async function api(env:Env,req:Request,path:string,ctx:ExecutionContext){
   const notifyInventory=(tags:string[])=>{
     ctx.waitUntil(room(env,m.campaignId).fetch('https://room/inventory',{method:'POST',body:JSON.stringify(tags)}).then(()=>{}));
   };
+  if((get&&path==='/trainers/me/device')||['/admin/campaign','/admin/campaign/battery-rate','/admin/campaign/battery-adjust'].includes(path))
+    return ok(await battery(db,m,account.id,path,req));
   if(devicePath.test(path))return ok(await devices(db,m,account.id,path,req,notifyInventory));
   if(get&&path.startsWith('/master/modules/')&&path!=='/master/modules/DEX'){
     const moduleId=path.slice('/master/modules/'.length).toUpperCase();
@@ -129,12 +132,6 @@ async function api(env:Env,req:Request,path:string,ctx:ExecutionContext){
       if(path==='/master/bootstrap'){
         const data=await obj.json<object>();
         return ok({...data,...await projection(db,m),dexTarget:(await readTarget(db,m)).dexTarget});
-      }
-      if(path==='/trainers/me/device'&&m.trainerId){
-        const row=await db.prepare("SELECT state->'modules' modules FROM roster WHERE campaign=? AND trainer=?")
-          .bind(m.campaignId,m.trainerId).first<{modules:string}>();
-        if(!row)fail(404,'TRAINER_NOT_AVAILABLE');
-        return ok({...await obj.json<object>(),accessLevel:config(JSON.parse(row.modules) as Module[]).accessLevel??null});
       }
       if(path==='/admin/trainers'&&m.role==='master'){
         const data=await obj.json<{trainers:{id:number;hp_current:number;will_current:number}[]}>();
