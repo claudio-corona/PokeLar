@@ -29,6 +29,13 @@ foreach($db->query("SELECT p.* FROM trainer_pokemon p JOIN campaign_config c ON 
     $species=pokelar_progression_species($db,(int)$pokemon['species_id']);
     $projected=pokelar_campaign_project($db,$pokemon,true);
     $projected['_campaignDerived']=[];
+    foreach(['tabletop','separate','separate_hp_limit'] as $mode){
+        $derived=pokelar_pokemon_derived($projected,$species,$mode);
+        if($derived['maxHp']>0&&$derived['maxWill']!==null)
+            row('vital_traits',[$scope,$pokemon['id'],$mode,$derived['maxHp'],$derived['maxWill'],
+                $species['base_hp']??$pokemon['hp_base'],pokelar_vitamin_limit($db,$pokemon,'baseHp'),
+                pokelar_vitamin_limit($db,$pokemon,'willMax')]);
+    }
     foreach(['tabletop','separate'] as $mode){
         $base=pokelar_pokemon_derived($projected,$species,$mode);
         $limits=pokelar_progression_limits(pokelar_progression_state($pokemon),

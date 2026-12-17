@@ -330,10 +330,10 @@ export async function useItem(db:D1Database,m:Member,actor:string,req:Request,no
         ON p.campaign=b.campaign AND p.battle=b.id
         WHERE b.campaign=? AND p.trainer=? AND b.status IN ('active','paused'))`)
       .bind(next.items,next.token,c,t,current.token,c,stateRow.clockRevision,c,t,stateRow.revision,c,t,key,c,t),
-    ...(scheduleChanged?[db.prepare('UPDATE campaign_clock SET revision=revision+1,effects=? WHERE campaign=? AND changes()=1')
-      .bind(JSON.stringify(records),c)]:[]),
     db.prepare('UPDATE roster SET revision=revision+1,state=? WHERE campaign=? AND trainer=? AND changes()=1')
       .bind(JSON.stringify(state),c,t),
+    ...(scheduleChanged?[db.prepare('UPDATE campaign_clock SET revision=revision+1,effects=? WHERE campaign=? AND changes()=1')
+      .bind(JSON.stringify(records),c)]:[]),
     db.prepare(`INSERT INTO worker_item_use_receipts SELECT ?,?,?,?,?,? WHERE changes()=1`)
       .bind(c,t,key,actor,fingerprint,JSON.stringify(changes))
   ]);

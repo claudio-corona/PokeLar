@@ -114,7 +114,7 @@ async function sheet(env:Env,m:Member,account:string,path:string,state:State,id:
     j.value->>'$.item_name' item,j.value->>'$.effect_json' effect,CAST(j.value->>'$.expire_hour' AS INTEGER) expires
     FROM campaign_clock k,json_each(k.effects) j WHERE k.campaign=? AND (json_extract(j.value->>'$.effect_json','$.type') IN ('satiety','healingBlock','campaignFlag')
       OR json_extract(j.value->>'$.effect_json','$.type') IN ('campaignTrait','rareCandy')
-        AND json_extract(j.value->>'$.effect_json','$.stat') IN ('defense','specialDefense'))
+        AND json_extract(j.value->>'$.effect_json','$.stat') IN ('defense','specialDefense','baseHp','willMax'))
     AND j.value->>'$.state'='active' AND (k.hour IS NULL OR j.value->>'$.expire_hour' IS NULL OR CAST(j.value->>'$.expire_hour' AS INTEGER)>k.hour)
     AND ((j.value->>'$.pokemon_id' IS NULL AND CAST(j.value->>'$.trainer_id' AS INTEGER)=CAST(? AS INTEGER))
       OR EXISTS(SELECT 1 FROM holders h WHERE h.campaign=k.campaign AND h.trainer=? AND h.pokemon=CAST(j.value->>'$.pokemon_id' AS INTEGER)))`)
@@ -132,7 +132,8 @@ async function sheet(env:Env,m:Member,account:string,path:string,state:State,id:
     for(const target of [trainer.trainerStatus,...trainer.members as Fields[]]){
       if(Array.isArray(target.campaignEffects)){
         target.campaignEffects=target.campaignEffects.filter(record=>
-          !['satiety','healingBlock','campaignFlag'].includes(record.effect?.type) && !isDefensiveTrait(record.effect??{}));
+          !['satiety','healingBlock','campaignFlag'].includes(record.effect?.type) && !isDefensiveTrait(record.effect??{})
+          && !(['campaignTrait','rareCandy'].includes(record.effect?.type)&&['baseHp','willMax'].includes(record.effect?.stat)));
       }
     }
   }

@@ -7,6 +7,7 @@ export const groups={
   clock:['trainer_hunger_baseline'],
   wounds:['locked_wounds'],
   defenseTraits:['defensive_traits'],
+  vitalsTraits:['vital_traits'],
   dex:['dex_species','dex_members','dex_targets'],
   devices:['module_defs','responses']
 };

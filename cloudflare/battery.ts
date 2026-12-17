@@ -142,7 +142,9 @@ export async function advanceClock(db:D1Database,m:Member,req:Request,notify:(ta
            OR (e.value->>'$.state'='active' AND CAST(e.value->>'$.expire_hour' AS INTEGER) BETWEEN hour AND ?1
                AND coalesce(json_extract(e.value->>'$.effect_json','$.type'),'') NOT IN ('satiety','healingBlock','campaignFlag')
                AND NOT (coalesce(json_extract(e.value->>'$.effect_json','$.type'),'')='campaignTrait'
-                 AND coalesce(json_extract(e.value->>'$.effect_json','$.stat'),'') IN ('defense','specialDefense')))))
+                 AND (coalesce(json_extract(e.value->>'$.effect_json','$.stat'),'') IN ('defense','specialDefense')
+                   OR json_extract(e.value->>'$.effect_json','$.stat') IN ('baseHp','willMax')
+                     AND json_extract(e.value->>'$.effect_json','$.amount')>0)))))
       RETURNING hour`).bind(hour,c,body.expectedRevision),
     db.prepare(`SELECT CASE WHEN revision<>?1 THEN 'stale' WHEN hour=?2 THEN 'same'
       WHEN hour>?2 THEN 'back' WHEN ?2-hour>8760 THEN 'range' ELSE 'blocked' END reason
@@ -179,7 +181,9 @@ export async function cancelCampaignEffects(db:D1Database,m:Member,req:Request,n
         AND e.value->>'$.state'='active' AND CAST(e.value->>'$.expire_hour' AS INTEGER)>hour
         AND (json_extract(e.value->>'$.effect_json','$.type') IN ('satiety','healingBlock','campaignFlag')
           OR json_extract(e.value->>'$.effect_json','$.type')='campaignTrait'
-            AND json_extract(e.value->>'$.effect_json','$.stat') IN ('defense','specialDefense'))
+            AND (json_extract(e.value->>'$.effect_json','$.stat') IN ('defense','specialDefense')
+              OR json_extract(e.value->>'$.effect_json','$.stat') IN ('baseHp','willMax')
+                AND json_extract(e.value->>'$.effect_json','$.amount')>0))
     ) RETURNING hour`).bind(JSON.stringify(ids),m.campaignId,ids.length),
     db.prepare('UPDATE roster SET revision=revision+1 WHERE campaign=? AND changes()=1 RETURNING trainer')
       .bind(m.campaignId)

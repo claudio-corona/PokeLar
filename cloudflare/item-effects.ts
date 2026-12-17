@@ -9,7 +9,8 @@ export type ItemEffect={
 };
 type ActiveEffect=Record<string,unknown>;
 type Target={hpCurrent:number;hpMax:number;hpPercent?:number;statusCondition?:string;potionStabilized?:boolean;willCurrent:number;willMax:number;hungerPercent?:number|null};
-type Context={hour:number|null;trainer:number;pokemon:number|null;name:string;item:string;lockedWounds:number;healingBlocked:boolean;manualWounds:boolean;defenses:DefensiveTraits|null};
+type VitalTraits={hp:number;will:number;hp_base:number|null;hp_limit:number|null;will_limit:number|null};
+type Context={vitals:VitalTraits|null;hour:number|null;trainer:number;pokemon:number|null;name:string;item:string;lockedWounds:number;healingBlocked:boolean;manualWounds:boolean;defenses:DefensiveTraits|null};
 
 export function applyItemProfile(
   effects:ItemEffect[], target:Target, records:ActiveEffect[], context:Context
@@ -30,7 +31,16 @@ export function applyItemProfile(
       if(delay===0&&effect.respectAttributeLimit&&(typeof limit!=='number'||base+effect.amount>limit))
         fail(409,'TRAIT_LIMIT','Controlla il limite del parametro prima di usare la vitamina.');
     }
-    if(effect.type==='satiety'||effect.type==='campaignFlag'||rest||defense){
+    const vital=effect.type==='campaignTrait'&&(effect.stat==='baseHp'||effect.stat==='willMax');
+    if(vital){
+      const base=effect.stat==='baseHp'?context.vitals?.hp_base:context.vitals?.will;
+      const limit=effect.stat==='baseHp'?context.vitals?.hp_limit:context.vitals?.will_limit;
+      if(context.pokemon===null||typeof base!=='number'||delay!==0||typeof effect.amount!=='number'||
+        !Number.isSafeInteger(effect.amount)||effect.amount<=0)fail(409,'ITEM_USE_UNAVAILABLE','Bonus ai vitali non disponibile.');
+      if(effect.respectAttributeLimit&&(typeof limit!=='number'||base+effect.amount>limit))
+        fail(409,'TRAIT_LIMIT','Controlla il limite del parametro prima di usare la vitamina.');
+    }
+    if(effect.type==='satiety'||effect.type==='campaignFlag'||rest||defense||vital){
       const {hour,trainer,pokemon,name,item}=context;
       if(hour===null)fail(409,'CLOCK_REQUIRED','Il Master deve prima impostare il tempo della campagna.');
       const duration=rest?1:effect.durationHours;
@@ -52,7 +62,7 @@ export function applyItemProfile(
         effect_json:JSON.stringify(rest?{...effect,type:'restHealing'}:effect)
       });
       scheduleChanged=true;
-      changes.push(rest?'Cura in attesa di un’ora di riposo confermata dal Master':effect.type==='campaignFlag'?'Repellente attivo per 8 ore · promemoria del Master':'Effetto registrato: '+(defense?effect.stat:'satiety'));
+      changes.push(rest?'Cura in attesa di un’ora di riposo confermata dal Master':effect.type==='campaignFlag'?'Repellente attivo per 8 ore · promemoria del Master':'Effetto registrato: '+(defense||vital?effect.stat:'satiety'));
       continue;
     }
     if(delay!==0&&!(context.manualWounds&&effect.type==='healing'))fail(409,'ITEM_USE_UNAVAILABLE','Gli effetti differiti di questo tipo non sono ancora disponibili.');
@@ -139,8 +149,11 @@ export async function loadItemTarget(db:D1Database,c:string,t:string,pokemon:num
   const defenses=pokemon===null?null:await db.prepare(
     `SELECT d.* FROM defensive_traits d ${defenseModeJoin} WHERE d.campaign=? AND d.pokemon=?`
   ).bind(c,pokemon).first<DefensiveTraits>();
+  const vitals=pokemon===null?null:await db.prepare(`SELECT v.hp,v.will,v.hp_base,v.hp_limit,v.will_limit
+    FROM vital_traits v JOIN rules r ON r.campaign=v.campaign AND v.mode=json_extract(r.settings,'$.defenseMode')
+    WHERE v.campaign=? AND v.pokemon=?`).bind(c,pokemon).first<VitalTraits>();
   const context:Context={
-    defenses,
+    defenses,vitals,
     hour:stateRow.hour,trainer:Number(t),pokemon,name:stateRow.pokemonName??stateRow.trainerName,item,
     lockedWounds:stateRow.lockedWounds,manualWounds,
     healingBlocked:pokemon!==null&&records.some((record:Record<string,unknown>)=>
