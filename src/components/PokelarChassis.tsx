@@ -143,6 +143,7 @@ interface PokelarChassisProps {
   onSetSlot: (slotNum: 1 | 2 | 3, moduleId: string | null) => void;
   onLaunchTest: (moduleId: string) => void;
   onOpenSynergies: () => void;
+  onOpenCatalog?: () => void;
   pokemonSquad?: PokemonMember[];
   onLaunchCustomDice?: (actionName: string, diceCount: number, moduleId?: string) => void;
   pokedexEntries?: PokedexEntry[];
@@ -185,6 +186,7 @@ export function PokelarChassis({
   onSetSlot,
   onLaunchTest,
   onOpenSynergies,
+  onOpenCatalog,
   pokemonSquad = [],
   onLaunchCustomDice,
   pokedexEntries = [],
@@ -667,10 +669,7 @@ export function PokelarChassis({
                 )}
               </button>
             ) : (
-              <div className="text-xs text-slate-400 font-mono flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-amber-400" />
-                <span>Retro PokéLar · Alloggiamento 3 Slot Moduli</span>
-              </div>
+              <button type="button" className="silph-tasto-menu" onClick={() => { pokelarAudio.playClick(); onOpenCatalog?.(); }}>Catalogo Moduli</button>
             )}
           </div>
 
@@ -678,13 +677,13 @@ export function PokelarChassis({
             <button
               onClick={() => {
                 pokelarAudio.playClick();
-                handleSwitchSide(effectiveSide === 'front' ? 'back' : 'front');
+                if (effectiveSide === 'back') onOpenSynergies(); else handleSwitchSide('back');
               }}
               className="px-3 py-1.5 bg-slate-900/80 hover:bg-slate-800 text-slate-300 hover:text-slate-100 rounded-lg border border-slate-800 text-xs flex items-center gap-1.5 transition-colors"
-              title="Capovolgi dispositivo"
+              title={effectiveSide === 'front' ? 'Capovolgi dispositivo' : 'Catalogo Sinergie'}
             >
-              <RotateCw className="w-3.5 h-3.5 text-cyan-400" />
-              <span>{effectiveSide === 'front' ? 'Capovolgi al Retro' : 'Vai allo Schermo Touch'}</span>
+              {effectiveSide === 'front' ? <RotateCw className="w-3.5 h-3.5 text-cyan-400" /> : <Sparkles className="w-3.5 h-3.5 text-cyan-400" />}
+              <span>{effectiveSide === 'front' ? 'Capovolgi al Retro' : 'Catalogo Sinergie'}</span>
             </button>
           </div>}
         </div>

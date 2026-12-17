@@ -430,9 +430,7 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
       >
         {/* Back button when viewing sub-pages from Mobile Menu */}
         {!tactical && isFramelessMobile &&
-          (activeTab === 'modules' ||
-            activeTab === 'synergies' ||
-            activeTab === 'datasheet') && (
+          (activeTab === 'datasheet') && (
             <div className="mb-3">
               <button
                 onClick={() => {
@@ -460,6 +458,7 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
             onSetSlot={handleSetSlot}
             onLaunchTest={handleLaunchTest}
             onOpenSynergies={openSynergyCatalog}
+            onOpenCatalog={() => setActiveTab('modules')}
             pokemonSquad={pokemonSquad}
 
             onLaunchCustomDice={handleLaunchCustomDice}
@@ -538,7 +537,7 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
 
         {/* VIEW 3: Module Catalogue & Slot Configurator */}
         {!tactical && activeTab === 'modules' && (
-          <SlotManager
+          <div className="space-y-3"><button type="button" className="silph-tasto-menu" onClick={() => setActiveTab('chassis')}>← Retro 3 Slot</button><SlotManager
             slot1={slot1}
             slot2={slot2}
             slot3={slot3}
@@ -550,7 +549,7 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
               setTargetScreenApp(mapModuleIdToScreenApp(moduleId));
               setActiveTab('interface');
             }}
-          />
+          /></div>
         )}
 
         {/* VIEW 4: Combined Effects & Synergy Matrix */}

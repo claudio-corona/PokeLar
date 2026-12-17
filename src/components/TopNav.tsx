@@ -107,7 +107,7 @@ export function TopNav({
                 setActiveTab('chassis');
               }}
               className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
-                activeTab === 'chassis'
+                (activeTab === 'chassis' || activeTab === 'modules' || activeTab === 'synergies')
                   ? 'bg-slate-800 text-cyan-300 shadow-sm border border-cyan-500/30'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
@@ -135,19 +135,7 @@ export function TopNav({
             </button>
 
             <button onClick={() => { pokelarAudio.playClick(); setActiveTab('pokedex'); }} className={`px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${activeTab === 'pokedex' ? 'bg-slate-800 text-cyan-300 border border-cyan-500/30' : 'text-slate-400 hover:text-slate-200'}`}><BookOpen className="w-3.5 h-3.5" />PokeDex</button>
-            <button
-              onClick={() => {
-                pokelarAudio.playClick();
-                setActiveTab('modules');
-              }}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
-                activeTab === 'modules' || activeTab === 'synergies'
-                  ? 'bg-slate-800 text-cyan-300 shadow-sm border border-cyan-500/30'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              Catalogo Moduli
-            </button>
+            
 
             <button
               onClick={() => {

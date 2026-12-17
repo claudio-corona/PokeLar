@@ -106,6 +106,31 @@ export function MobileSlotsView({
 
   return (
     <div className="space-y-4">
+      {/* Quick Actions to Synergies & Full Catalog */}
+      <div className="grid grid-cols-2 gap-2.5 pt-1">
+        <button
+          onClick={() => {
+            pokelarAudio.playClick();
+            onOpenCatalog();
+          }}
+          className="min-h-[48px] px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-semibold text-slate-200 flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+        >
+          <Layers className="w-4 h-4 text-slate-400 shrink-0" />
+          <span>Catalogo Moduli</span>
+        </button>
+        <button
+          onClick={() => {
+            pokelarAudio.playClick();
+            onOpenSynergies();
+          }}
+          className="min-h-[48px] px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-semibold text-slate-200 flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+        >
+          <Sparkles className="w-4 h-4 text-cyan-400 shrink-0" />
+          <span>Catalogo Sinergie</span>
+        </button>
+
+      </div>
+
       {/* Header Summary */}
       <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-800">
         <div>
@@ -240,31 +265,6 @@ export function MobileSlotsView({
             </div>
           );
         })}
-      </div>
-
-      {/* Quick Actions to Synergies & Full Catalog */}
-      <div className="grid grid-cols-2 gap-2.5 pt-1">
-        <button
-          onClick={() => {
-            pokelarAudio.playClick();
-            onOpenSynergies();
-          }}
-          className="min-h-[48px] px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-semibold text-slate-200 flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
-        >
-          <Sparkles className="w-4 h-4 text-cyan-400 shrink-0" />
-          <span>Effetti Combinati</span>
-        </button>
-
-        <button
-          onClick={() => {
-            pokelarAudio.playClick();
-            onOpenCatalog();
-          }}
-          className="min-h-[48px] px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-semibold text-slate-200 flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
-        >
-          <Layers className="w-4 h-4 text-slate-400 shrink-0" />
-          <span>Catalogo Moduli</span>
-        </button>
       </div>
 
       {/* Bottom Sheet Module Picker */}
