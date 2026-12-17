@@ -25,8 +25,13 @@ if [[ "${IMPORT_INITIAL_DATA:-}" == stock || "${IMPORT_INITIAL_DATA:-}" == yes |
   gh api -H 'Accept: application/vnd.github.raw+json' "repos/claudio-corona/PokeLar/git/blobs/$sha" > "$work/source.sql"
   [[ "$(git hash-object "$work/source.sql")" == "$sha" ]]
   mkdir "$work/socket"
+  image=mariadb:10.11
+  if ! docker pull -q "$image" >/dev/null; then
+    image=mirror.gcr.io/library/mariadb:10.11
+    docker pull -q "$image" >/dev/null
+  fi
   docker run -d --name "$container" --network none -v "$work/socket:/run/mysqld" \
-    -e MARIADB_ALLOW_EMPTY_ROOT_PASSWORD=1 -e MARIADB_DATABASE=pokelar mariadb:10.11 --skip-networking >/dev/null
+    -e MARIADB_ALLOW_EMPTY_ROOT_PASSWORD=1 -e MARIADB_DATABASE=pokelar "$image" --skip-networking >/dev/null
   for i in {1..60}; do
     if docker exec "$container" sh -c 'test "$(cat /proc/1/comm)" = mariadbd && mariadb-admin -uroot ping' >/dev/null 2>&1; then break; fi
     sleep 1
