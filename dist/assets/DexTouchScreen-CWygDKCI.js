@@ -1,0 +1,1 @@
+export{J as DexTouchScreen}from"./App-BD-d91O2.js";
