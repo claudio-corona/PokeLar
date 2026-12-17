@@ -106,11 +106,26 @@ async function sheet(env:Env,m:Member,account:string,path:string,state:State,id:
   const obj=await env.MEDIA.get(key.object_key);
   if(!obj)fail(503,'RESOURCE_MISSING');
   const {trainer}=await obj.json<{trainer:{trainerStatus:Fields;members:Pokemon[];pokelarConfig:{installedSlots:string[]}}}>();
-  const [inventory,pokedexUpdates]=await Promise.all([bag(env.DB,m.campaignId,id),entries(env.DB,m.campaignId,id)]);
+  const [inventory,pokedexUpdates,clock]=await Promise.all([
+    bag(env.DB,m.campaignId,id),entries(env.DB,m.campaignId,id),
+    env.DB.prepare('SELECT hour FROM campaign_clock WHERE campaign=?').bind(m.campaignId).first<{hour:number|null}>()
+  ]);
   Object.assign(trainer,{teamVersion,pokedexUpdates,borsaItems:inventory.items,inventorySnapshotToken:inventory.token});
   Object.assign(trainer.trainerStatus,state.trainer);
   trainer.pokelarConfig=config(state.modules);
   trainer.members=await members(env.DB,m,id,state,inventory);
+  if(clock){
+    trainer.trainerStatus.campaignHour=clock.hour;
+    const hour=clock.hour;
+    if(hour!==null){
+      for(const target of [trainer.trainerStatus,...trainer.members as Fields[]]){
+        if(Array.isArray(target.campaignEffects)){
+          target.campaignEffects=target.campaignEffects.filter(record=>
+            record.effect?.type!=='satiety'||record.expires==null||Number(record.expires)>hour);
+        }
+      }
+    }
+  }
   const meals=await env.DB.prepare(`SELECT j.value->>'$.id' id,j.value->>'$.pokemon_id' pokemon,
     j.value->>'$.item_name' item,j.value->>'$.effect_json' effect,j.value->>'$.expire_hour' expires
     FROM campaign_clock k,json_each(k.effects) j WHERE k.campaign=? AND j.value->>'$.worker_meal'=1

@@ -116,3 +116,40 @@ export async function collectiveMeal(db:D1Database,m:Member,req:Request,notify:(
   notify(['master',...teams.results.map(r=>String(r.trainer))]);
   return {hour:clock.results[0].hour};
 }
+
+export async function advanceClock(db:D1Database,m:Member,req:Request,notify:(tags:string[])=>void){
+  if(m.role!=='master')fail(403,'MASTER_ONLY');
+  if(req.method!=='PUT')fail(405,'METHOD');
+  const body=await req.json<{day:number;phase:number;expectedRevision:number}>();
+  if(!body||!Number.isSafeInteger(body.day)||body.day<0||![0,1,2].includes(body.phase)||
+    !Number.isSafeInteger(body.expectedRevision))fail(400,'INVALID_CLOCK');
+  const hour=body.day*24+body.phase*8;
+  if(!Number.isSafeInteger(hour))fail(400,'INVALID_CLOCK');
+  const c=m.campaignId;
+  const [changed,reason,trainers]=await db.batch<{hour:number;trainer:number;reason:string}>([
+    db.prepare(`UPDATE campaign_clock SET hour=?1,revision=revision+1
+      WHERE campaign=?2 AND revision=?3 AND (hour IS NULL OR (?1>hour AND ?1-hour<=8760 AND rate IS NOT NULL))
+      AND NOT EXISTS(SELECT 1 FROM audio_encounters WHERE campaign=?2 AND status IN ('active','paused'))
+      AND (hour IS NULL OR NOT EXISTS(
+        SELECT 1 FROM json_each(effects) e
+        WHERE (e.value->>'$.state'='pending' AND CAST(e.value->>'$.activate_hour' AS INTEGER)<=?1)
+           OR (e.value->>'$.state'='active' AND CAST(e.value->>'$.expire_hour' AS INTEGER) BETWEEN hour AND ?1
+               AND json_extract(e.value->>'$.effect_json','$.type') IS NOT 'satiety')))
+      RETURNING hour`).bind(hour,c,body.expectedRevision),
+    db.prepare(`SELECT CASE WHEN revision<>?1 THEN 'stale' WHEN hour=?2 THEN 'same'
+      WHEN hour>?2 THEN 'back' WHEN ?2-hour>8760 THEN 'range' ELSE 'blocked' END reason
+      FROM campaign_clock WHERE campaign=?3`).bind(body.expectedRevision,hour,c),
+    db.prepare('SELECT trainer FROM roster WHERE campaign=?').bind(c)
+  ]);
+  if(!changed.results.length){
+    switch(reason.results[0]?.reason){
+      case 'same': return {hour};
+      case 'back': fail(409,'CLOCK_REWIND','Il tempo della campagna non può arretrare.');
+      case 'range': fail(409,'CLOCK_RANGE','Puoi avanzare al massimo di 365 giorni per volta.');
+      case 'stale': fail(409,'CLOCK_STALE','Il tempo della campagna è cambiato. Aggiorna la regia.');
+      default: fail(409,'CLOCK_BLOCKED','Controlla le lotte aperte, il tasso di scarica e gli effetti programmati. Gli effetti diversi dalla sazietà richiedono ancora la migrazione.');
+    }
+  }
+  notify(['master',...trainers.results.map(row=>String(row.trainer))]);
+  return {hour};
+}
