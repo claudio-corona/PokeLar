@@ -1,12 +1,13 @@
+import {removeCondition} from './item-conditions.ts';
 import type {State} from './roster.ts';
 import {fail,type Member} from './auth.ts';
 
 export type ItemEffect={
   type:string; amount?:number; flag?:string; durationHours?:number; delayHours?:number; note?:string;
-  mode?:string; requireConscious?:boolean; requiresRest?:boolean; normalDamageOnly?:boolean; outsideBattleOnly?:boolean;
+  mode?:string; condition?:string; requireConscious?:boolean; requiresRest?:boolean; normalDamageOnly?:boolean; outsideBattleOnly?:boolean;
 };
 type ActiveEffect=Record<string,unknown>;
-type Target={hpCurrent:number;hpMax:number;hpPercent?:number;potionStabilized?:boolean;willCurrent:number;willMax:number;hungerPercent?:number|null};
+type Target={hpCurrent:number;hpMax:number;hpPercent?:number;statusCondition?:string;potionStabilized?:boolean;willCurrent:number;willMax:number;hungerPercent?:number|null};
 type Context={hour:number|null;trainer:number;pokemon:number|null;name:string;item:string;lockedWounds:number;healingBlocked:boolean;manualWounds:boolean};
 
 export function applyItemProfile(
@@ -79,6 +80,14 @@ export function applyItemProfile(
           if(hpCurrent===0)target.potionStabilized=false;
         }
         changes.push(effect.type==='revive'?'Risveglio · HP 0 → '+next:'HP: '+hpCurrent+' → '+next);
+      }
+      continue;
+    }
+    if(effect.type==='cure'&&context.pokemon!==null&&typeof effect.condition==='string'){
+      const change=removeCondition(target.statusCondition??'Sano',effect.condition);
+      if(change){
+        target.statusCondition=change.status;
+        changes.push('Rimossa: '+change.label);
       }
       continue;
     }

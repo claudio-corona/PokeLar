@@ -1,3 +1,4 @@
+import {berryEffects} from './item-conditions.ts';
 import {applyItemProfile,loadItemTarget,type ItemEffect} from './item-effects.ts';
 import {fail,hash,membershipSQL,type Member} from './auth.ts';
 
@@ -6,7 +7,7 @@ type Item={
   dbId:number;id:string;itemId:number|null;quantity:number;section:string;slotIndex:number;cellLocation:string;
   availableQuantity:number;equippedTo:{pokemonId:number;name:string}[];isStackable:boolean;name:string;
   units:Unit[];usedCount:number;maxUses:number|null;
-  consumable?:boolean;useRevision?:string|null;medicine?:unknown;
+  consumable?:boolean;useRevision?:string|null;medicine?:{kind:string;capacity?:number;target:string;note?:string};
   useProfile?:{target:string;effects:ItemEffect[]};
 };
 type Bag={trainer:number;token:string;items:Item[]};
@@ -186,11 +187,12 @@ export async function useItem(db:D1Database,m:Member,actor:string,req:Request,no
   if(pokemonId!=null&&(typeof pokemonId!=='number'||!Number.isSafeInteger(pokemonId)||pokemonId<1))
     fail(400,'INVALID_ITEM_TARGET');
   const pokemon=typeof pokemonId==='number'?pokemonId:null;
-  if((body.units??1)!==1||body.rareStat!=null)
+  const units=body.units??1;
+  if(typeof units!=='number'||!Number.isSafeInteger(units)||units<1||units>2147483647||body.rareStat!=null)
     fail(409,'ITEM_USE_UNAVAILABLE','Questa modalità di utilizzo non è ancora disponibile su Cloudflare.');
   const c=m.campaignId,t=m.trainerId,key=requestId.toLowerCase();
   const manualWounds=body.manualWounds===true;
-  const fingerprint=await hash(JSON.stringify(manualWounds?[inventoryId,revision,pokemon,true]:
+  const fingerprint=await hash(JSON.stringify(units!==1?[inventoryId,revision,pokemon,manualWounds,units]:manualWounds?[inventoryId,revision,pokemon,true]:
     pokemon===null?[inventoryId,revision]:[inventoryId,revision,pokemon]));
   const loadReceipt=()=>db.prepare('SELECT actor,fingerprint,result FROM worker_item_use_receipts WHERE campaign=? AND trainer=? AND request=?')
     .bind(c,t,key).first<{actor:string;fingerprint:string;result:string}>();
@@ -204,21 +206,80 @@ export async function useItem(db:D1Database,m:Member,actor:string,req:Request,no
   const current=await bag(db,c,t);
   const item=current.items.find(entry=>entry.dbId===inventoryId);
   if(!item||item.useRevision!==revision)stale();
-  const profile=item.useProfile;
-  if(!item.itemId||!item.consumable||item.medicine||!profile||!profile.effects?.length)
+  const profile=item.useProfile, medicine=item.medicine;
+  const potion=medicine?.kind==='potion';
+  const drink=medicine?.kind==='drink';
+  if(!item.itemId||!item.consumable||medicine&&!potion&&!drink||!medicine&&!profile?.effects?.length)
     fail(409,'ITEM_USE_UNAVAILABLE','Questo strumento non è ancora utilizzabile su Cloudflare.');
-  if(![pokemon===null?'trainer':'pokemon','either'].includes(profile.target))
+  if(![pokemon===null?'trainer':'pokemon','either'].includes(medicine?.target??profile!.target))
     fail(409,'INVALID_ITEM_TARGET','Bersaglio incompatibile.');
-  // The legacy berry table can add healing and condition effects to the food profile.
-  if(pokemon!==null&&profile.effects.some(effect=>effect.type==='hunger')&&/^bacca/i.test(item.name.trim()))
-    fail(409,'ITEM_USE_UNAVAILABLE','Le bacche con effetti aggiuntivi richiedono ancora la migrazione.');
+  if(!potion&&units!==1)fail(409,'INVALID_ITEM_USE','Seleziona un solo utilizzo.');
 
   const {stateRow,state,target,records,context}=await loadItemTarget(db,c,t,pokemon,item.name,manualWounds);
-  if(pokemon===null&&target.hungerPercent===undefined&&profile.effects.some(effect=>effect.type==='hunger'))target.hungerPercent=stateRow.baseline;
-  const {changes,scheduleChanged}=applyItemProfile(profile.effects,target,records,context);
+  const effects=[...(profile?.effects??[])];
+  if(pokemon!==null&&effects.some(effect=>effect.type==='hunger')){
+    const berry=berryEffects(item.name);
+    if(berry.hp&&!effects.some(effect=>effect.type==='healing'))effects.push({type:'healing',amount:berry.hp,requireConscious:true});
+    for(const condition of berry.conditions){
+      if(!effects.some(effect=>effect.type==='cure'&&effect.condition===condition))effects.push({type:'cure',condition});
+    }
+  }
+  if(pokemon===null&&target.hungerPercent===undefined&&effects.some(effect=>effect.type==='hunger'))target.hungerPercent=stateRow.baseline;
+  let outcome:{changes:string[];scheduleChanged:boolean};
+  if(potion){
+    if(context.healingBlocked)fail(409,'HEAL_BLOCK','Cure bloccate per questo Pokémon.');
+    if(pokemon!==null&&target.hpCurrent===0){
+      if(units>2*Math.max(0,target.hpMax-context.lockedWounds))fail(409,'INVALID_DOSE','Adegua le dosi alle ferite curabili.');
+      Object.assign(target,{potionStabilized:true});
+      outcome={changes:['Ferite stabilizzate – il Pokémon rimane svenuto.','Il Master registra il trattamento delle ferite non rappresentate sulla scheda.'],scheduleChanged:false};
+    }else if(manualWounds){
+      outcome={changes:[units+' unità consumate. Il Master registra la cura delle ferite sulla scheda.'],scheduleChanged:false};
+    }else{
+      if(context.lockedWounds&&units>Math.max(0,target.hpMax-target.hpCurrent-context.lockedWounds))
+        fail(409,'INVALID_DOSE','Adegua la dose ai PS curabili.');
+      if(target.hpCurrent>=target.hpMax)fail(409,'NO_ITEM_EFFECT','Nessun effetto applicabile alla scheda.');
+      outcome=applyItemProfile([{type:'healing',amount:units,requireConscious:true}],target,records,context);
+    }
+  }else if(drink){
+    if(effects.some(effect=>effect.type==='hunger'||effect.type==='satiety')){
+      const configured=effects.map(effect=>effect.type==='healing'?{
+        ...effect,requiresRest:true,normalDamageOnly:true,outsideBattleOnly:true,requireConscious:true,delayHours:1
+      }:effect);
+      if(!configured.some(effect=>effect.type==='healing'))configured.push({type:'manual',note:medicine.note??''});
+      outcome=applyItemProfile(configured,target,records,context);
+    }else outcome={changes:[medicine.note??'Il Master risolve il riposo.'],scheduleChanged:false};
+  }else outcome=applyItemProfile(effects,target,records,context);
+  const {changes,scheduleChanged}=outcome;
   if(item.availableQuantity<1)fail(409,'ITEM_RESERVED','Nessuna unità libera.');
   ledger(item);
-  if(item.units.length||item.maxUses){
+  if(potion){
+    const capacity=medicine.capacity;
+    if(typeof capacity!=='number'||!Number.isSafeInteger(capacity)||capacity<1||
+      item.equippedTo.length||item.availableQuantity!==item.quantity)fail(409,'INVALID_DOSES');
+    if(item.units.length){
+      let left=units;
+      for(const dose of item.units){
+        const spent=Math.min(left,Math.max(0,capacity-dose.usedCount));
+        dose.usedCount+=spent;
+        dose.maxUses=capacity;
+        left-=spent;
+      }
+      if(left)fail(409,'ITEM_EMPTY','Dosi esaurite.');
+      item.units=item.units.filter(dose=>dose.usedCount<capacity);
+      update(item,item.units.length);
+    }else{
+      const used=item.usedCount+units;
+      if(used>capacity*item.quantity)fail(409,'ITEM_EMPTY','Dosi esaurite.');
+      update(item,item.quantity-Math.floor(used/capacity));
+      item.usedCount=used%capacity;
+    }
+    item.maxUses=capacity;
+    if(!item.quantity)current.items.splice(current.items.indexOf(item),1);
+  }else if(drink){
+    if(item.units.length)fail(409,'INVALID_DOSES');
+    update(item,item.quantity-1);
+    if(!item.quantity)current.items.splice(current.items.indexOf(item),1);
+  }else if(item.units.length||item.maxUses){
     if(item.equippedTo.length||item.availableQuantity!==item.quantity)
       fail(409,'ITEM_RESERVED','Rimuovi l’assegnazione prima di consumare dosi da questa riga.');
     if(!item.units.length){
