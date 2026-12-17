@@ -85,7 +85,7 @@ import {
   Users,
   AlertCircle,
   Tag,
-  MessageSquare, ChartNoAxesColumn, Swords, Shield, Sparkles, Package, TrendingUp
+  MessageSquare, ChartNoAxesColumn, Swords, Shield, Sparkles, Package, TrendingUp, Layers
 } from 'lucide-react';
 import { pokelarAudio } from '../utils/audio';
 import { PokemonHeldShortcut, PokemonHeldSlot } from './HeldInventory';
@@ -640,10 +640,16 @@ export function PokelarChassis({
       {battle && <button type="button" onClick={() => { setBattleModule(undefined); setScreenApp('home'); }}
         className="mb-3 rounded-lg border border-cyan-500/40 bg-slate-900 px-3 py-2 font-mono text-sm text-cyan-200">← Torna al combattimento</button>}
       {/* Top action row: Enlarge/Minimize Screen toggle & Flip PokéLar (Desktop only) */}
-      {!frameless && (
+      {!frameless && effectiveSide === 'back' && !battle && (
+        <div className="grid grid-cols-2 gap-3 w-full max-w-[480px] mx-auto mb-4 px-1">
+          <button type="button" className="w-full min-h-[40px] px-3 py-2 bg-slate-900/80 hover:bg-slate-800 text-slate-300 hover:text-slate-100 rounded-lg border border-slate-700 text-xs sm:text-sm font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer" onClick={() => { pokelarAudio.playClick(); onOpenCatalog?.(); }}><Layers className="w-4 h-4 shrink-0 text-cyan-400" />Catalogo Moduli</button>
+          <button type="button" className="w-full min-h-[40px] px-3 py-2 bg-slate-900/80 hover:bg-slate-800 text-slate-300 hover:text-slate-100 rounded-lg border border-slate-700 text-xs sm:text-sm font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer" onClick={() => { pokelarAudio.playClick(); onOpenSynergies(); }}><Sparkles className="w-4 h-4 shrink-0 text-cyan-400" />Catalogo Sinergie</button>
+        </div>
+      )}
+      {!frameless && effectiveSide === 'front' && (
         <div className="flex items-center justify-between mb-4 px-1">
           <div>
-            {effectiveSide === 'front' ? (
+            {(
               <button
                 onClick={() => {
                   pokelarAudio.playClick();
@@ -668,8 +674,6 @@ export function PokelarChassis({
                   </>
                 )}
               </button>
-            ) : (
-              <button type="button" className="silph-tasto-menu" onClick={() => { pokelarAudio.playClick(); onOpenCatalog?.(); }}>Catalogo Moduli</button>
             )}
           </div>
 
@@ -677,13 +681,13 @@ export function PokelarChassis({
             <button
               onClick={() => {
                 pokelarAudio.playClick();
-                if (effectiveSide === 'back') onOpenSynergies(); else handleSwitchSide('back');
+                handleSwitchSide('back');
               }}
               className="px-3 py-1.5 bg-slate-900/80 hover:bg-slate-800 text-slate-300 hover:text-slate-100 rounded-lg border border-slate-800 text-xs flex items-center gap-1.5 transition-colors"
-              title={effectiveSide === 'front' ? 'Capovolgi dispositivo' : 'Catalogo Sinergie'}
+              title="Capovolgi dispositivo"
             >
-              {effectiveSide === 'front' ? <RotateCw className="w-3.5 h-3.5 text-cyan-400" /> : <Sparkles className="w-3.5 h-3.5 text-cyan-400" />}
-              <span>{effectiveSide === 'front' ? 'Capovolgi al Retro' : 'Catalogo Sinergie'}</span>
+              <RotateCw className="w-3.5 h-3.5 text-cyan-400" />
+              <span>Capovolgi al Retro</span>
             </button>
           </div>}
         </div>
