@@ -116,22 +116,21 @@ async function sheet(env:Env,m:Member,account:string,path:string,state:State,id:
   trainer.members=await members(env.DB,m,id,state,inventory);
   if(clock){
     trainer.trainerStatus.campaignHour=clock.hour;
-    const hour=clock.hour;
-    if(hour!==null){
+    if(clock.hour!==null){
       for(const target of [trainer.trainerStatus,...trainer.members as Fields[]]){
         if(Array.isArray(target.campaignEffects)){
           target.campaignEffects=target.campaignEffects.filter(record=>
-            record.effect?.type!=='satiety'||record.expires==null||Number(record.expires)>hour);
+            record.effect?.type!=='satiety');
         }
       }
     }
   }
-  const meals=await env.DB.prepare(`SELECT j.value->>'$.id' id,j.value->>'$.pokemon_id' pokemon,
-    j.value->>'$.item_name' item,j.value->>'$.effect_json' effect,j.value->>'$.expire_hour' expires
-    FROM campaign_clock k,json_each(k.effects) j WHERE k.campaign=? AND j.value->>'$.worker_meal'=1
-    AND j.value->>'$.state'='active' AND j.value->>'$.expire_hour'>k.hour
-    AND ((j.value->>'$.pokemon_id' IS NULL AND j.value->>'$.trainer_id'=CAST(? AS INTEGER))
-      OR EXISTS(SELECT 1 FROM holders h WHERE h.campaign=k.campaign AND h.trainer=? AND h.pokemon=j.value->>'$.pokemon_id'))`)
+  const meals=await env.DB.prepare(`SELECT CAST(j.value->>'$.id' AS INTEGER) id,CAST(j.value->>'$.pokemon_id' AS INTEGER) pokemon,
+    j.value->>'$.item_name' item,j.value->>'$.effect_json' effect,CAST(j.value->>'$.expire_hour' AS INTEGER) expires
+    FROM campaign_clock k,json_each(k.effects) j WHERE k.campaign=? AND json_extract(j.value->>'$.effect_json','$.type')='satiety'
+    AND j.value->>'$.state'='active' AND CAST(j.value->>'$.expire_hour' AS INTEGER)>k.hour
+    AND ((j.value->>'$.pokemon_id' IS NULL AND CAST(j.value->>'$.trainer_id' AS INTEGER)=CAST(? AS INTEGER))
+      OR EXISTS(SELECT 1 FROM holders h WHERE h.campaign=k.campaign AND h.trainer=? AND h.pokemon=CAST(j.value->>'$.pokemon_id' AS INTEGER)))`)
     .bind(m.campaignId,id,id).all<{id:number;pokemon:number|null;item:string;effect:string;expires:number}>();
   for(const meal of meals.results){
     const target=meal.pokemon===null?trainer.trainerStatus:trainer.members.find(p=>p.dbId===meal.pokemon) as Fields|undefined;

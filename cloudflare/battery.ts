@@ -97,7 +97,7 @@ export async function collectiveMeal(db:D1Database,m:Member,req:Request,notify:(
         SELECT json_object('id',offset+row_number() OVER (ORDER BY trainer,pokemon),
           'trainer_id',trainer,'pokemon_id',pokemon,'target_name',target_name,
           'item_name','Pasto collettivo del Master','state','active',
-          'activate_hour',hour,'expire_hour',hour+8,'worker_meal',1,'effect_json',
+          'activate_hour',hour,'expire_hour',hour+8,'effect_json',
           '{"type":"satiety","durationHours":8,"delayHours":0}') value
         FROM targets CROSS JOIN (
           SELECT coalesce(max(value->>'$.id'),0) offset FROM json_each(campaign_clock.effects)
@@ -152,4 +152,29 @@ export async function advanceClock(db:D1Database,m:Member,req:Request,notify:(ta
   }
   notify(['master',...trainers.results.map(row=>String(row.trainer))]);
   return {hour};
+}
+
+export async function cancelSatiety(db:D1Database,m:Member,req:Request,notify:(tags:string[])=>void){
+  if(m.role!=='master')fail(403,'MASTER_ONLY');
+  if(req.method!=='PUT')fail(405,'METHOD');
+  const ids=(await req.json<{ids:number[]}>())?.ids;
+  if(!Array.isArray(ids)||!ids.length||ids.length>10000||new Set(ids).size!==ids.length||
+    ids.some(id=>!Number.isSafeInteger(id)||id<1))fail(400,'INVALID_EFFECTS');
+  const [clock,teams]=await db.batch<{hour:number;trainer:number}>([
+    db.prepare(`UPDATE campaign_clock SET revision=revision+1,effects=(
+      SELECT json_group_array(json(CASE WHEN CAST(e.value->>'$.id' AS INTEGER) IN (SELECT value FROM json_each(?1))
+        THEN json_set(e.value,'$.state','cancelled','$.ended_hour',hour) ELSE e.value END))
+      FROM json_each(effects) e
+    ) WHERE campaign=?2 AND hour IS NOT NULL AND ?3=(
+      SELECT count(*) FROM json_each(effects) e
+      WHERE CAST(e.value->>'$.id' AS INTEGER) IN (SELECT value FROM json_each(?1))
+        AND e.value->>'$.state'='active' AND CAST(e.value->>'$.expire_hour' AS INTEGER)>hour
+        AND json_extract(e.value->>'$.effect_json','$.type')='satiety'
+    ) RETURNING hour`).bind(JSON.stringify(ids),m.campaignId,ids.length),
+    db.prepare('UPDATE roster SET revision=revision+1 WHERE campaign=? AND changes()=1 RETURNING trainer')
+      .bind(m.campaignId)
+  ]);
+  if(!clock.results.length)fail(409,'EFFECTS_UNAVAILABLE','Aggiorna gli effetti. Su Cloudflare puoi annullare la protezione dalla fame attiva.');
+  notify(['master',...teams.results.map(row=>String(row.trainer))]);
+  return {ids,hour:clock.results[0].hour};
 }
