@@ -2,10 +2,11 @@ import {fail} from './auth.ts';
 
 export type ItemEffect={
   type:string; amount?:number; flag?:string; durationHours?:number; delayHours?:number; note?:string;
+  mode?:string; requireConscious?:boolean; requiresRest?:boolean;
 };
 type ActiveEffect=Record<string,unknown>;
-type Target={willCurrent:number;willMax:number;hungerPercent?:number|null};
-type Context={hour:number|null;trainer:number;pokemon:number|null;name:string;item:string};
+type Target={hpCurrent:number;hpMax:number;hpPercent?:number;potionStabilized?:boolean;willCurrent:number;willMax:number;hungerPercent?:number|null};
+type Context={hour:number|null;trainer:number;pokemon:number|null;name:string;item:string;lockedWounds:number;healingBlocked:boolean;manualWounds:boolean};
 
 export function applyItemProfile(
   effects:ItemEffect[], target:Target, records:ActiveEffect[], context:Context
@@ -43,6 +44,40 @@ export function applyItemProfile(
     if(delay!==0)fail(409,'ITEM_USE_UNAVAILABLE','Gli effetti differiti di questo tipo non sono ancora disponibili.');
     if(effect.type==='manual'&&typeof effect.note==='string'){
       manual.push('Consumo registrato. Risoluzione del Master: '+effect.note);
+      continue;
+    }
+    if(effect.type==='healing'||effect.type==='revive'){
+      if(effect.requiresRest)fail(409,'ITEM_USE_UNAVAILABLE','La conferma del riposo richiede ancora la migrazione.');
+      if(context.manualWounds){
+        manual.push('Il Master risolve le ferite letali e la cura manualmente.');
+        continue;
+      }
+      const {hpCurrent,hpMax}=target;
+      if(!Number.isSafeInteger(hpCurrent)||!Number.isSafeInteger(hpMax)||hpMax<1)fail(409,'INVALID_ITEM_TARGET');
+      if(effect.type==='revive'&&hpCurrent!==0)fail(409,'TARGET_CONSCIOUS','Il destinatario deve essere svenuto.');
+      if(effect.type==='healing'&&effect.requireConscious&&hpCurrent<=0)
+        fail(409,'TARGET_FAINTED','Lo strumento non risveglia un bersaglio svenuto.');
+      if(effect.type==='revive'&&effect.mode!=='fullHp'&&effect.mode!=='oneHp')fail(409,'INVALID_ITEM_EFFECT');
+      const amount=effect.type==='revive'?(effect.mode==='fullHp'?hpMax:1):effect.amount;
+      if(typeof amount!=='number'||!Number.isSafeInteger(amount)||amount<=0)fail(409,'INVALID_ITEM_EFFECT');
+      const room=context.healingBlocked?0:Math.max(0,hpMax-hpCurrent-context.lockedWounds);
+      if(!room&&hpCurrent<hpMax&&context.pokemon!==null){
+        manual.push('Recupero PS impedito dalle ferite o da Anticura.');
+        continue;
+      }
+      if(!room&&effect.requireConscious){
+        manual.push('Consumo come premio · nessuna cura necessaria');
+        continue;
+      }
+      const next=hpCurrent+Math.min(room,amount);
+      if(next!==hpCurrent){
+        target.hpCurrent=next;
+        if(context.pokemon!==null){
+          target.hpPercent=Math.round(100*next/hpMax);
+          if(hpCurrent===0)target.potionStabilized=false;
+        }
+        changes.push(effect.type==='revive'?'Risveglio · HP 0 → '+next:'HP: '+hpCurrent+' → '+next);
+      }
       continue;
     }
     if(effect.type!=='hunger'&&effect.type!=='will')fail(409,'ITEM_USE_UNAVAILABLE','Il profilo contiene effetti non ancora disponibili.');

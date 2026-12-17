@@ -187,10 +187,12 @@ export async function useItem(db:D1Database,m:Member,actor:string,req:Request,no
   if(pokemonId!=null&&(typeof pokemonId!=='number'||!Number.isSafeInteger(pokemonId)||pokemonId<1))
     fail(400,'INVALID_ITEM_TARGET');
   const pokemon=typeof pokemonId==='number'?pokemonId:null;
-  if((body.units??1)!==1||body.manualWounds===true||body.rareStat!=null)
+  if((body.units??1)!==1||body.rareStat!=null)
     fail(409,'ITEM_USE_UNAVAILABLE','Questa modalità di utilizzo non è ancora disponibile su Cloudflare.');
   const c=m.campaignId,t=m.trainerId,key=requestId.toLowerCase();
-  const fingerprint=await hash(JSON.stringify(pokemon===null?[inventoryId,revision]:[inventoryId,revision,pokemon]));
+  const manualWounds=body.manualWounds===true;
+  const fingerprint=await hash(JSON.stringify(manualWounds?[inventoryId,revision,pokemon,true]:
+    pokemon===null?[inventoryId,revision]:[inventoryId,revision,pokemon]));
   const loadReceipt=()=>db.prepare('SELECT actor,fingerprint,result FROM worker_item_use_receipts WHERE campaign=? AND trainer=? AND request=?')
     .bind(c,t,key).first<{actor:string;fingerprint:string;result:string}>();
   const replay=async(receipt:{actor:string;fingerprint:string;result:string})=>{
@@ -213,12 +215,14 @@ export async function useItem(db:D1Database,m:Member,actor:string,req:Request,no
     fail(409,'ITEM_USE_UNAVAILABLE','Le bacche con effetti aggiuntivi richiedono ancora la migrazione.');
 
   const stateRow=await db.prepare(`SELECT r.state,r.revision,k.hour,k.effects,k.revision clockRevision,
-    h.hunger baseline,p.name pokemonName,t.name trainerName FROM roster r JOIN campaign_clock k USING(campaign)
+    h.hunger baseline,p.name pokemonName,t.name trainerName,
+    (SELECT coalesce(sum(w.amount),0) FROM locked_wounds w WHERE w.campaign=r.campaign AND w.pokemon=p.pokemon
+      AND (k.hour IS NULL OR w.expires>k.hour)) lockedWounds FROM roster r JOIN campaign_clock k USING(campaign)
     JOIN trainers t ON t.campaign=r.campaign AND t.id=r.trainer
     LEFT JOIN trainer_hunger_baseline h USING(campaign,trainer)
     LEFT JOIN holders p ON p.campaign=r.campaign AND p.trainer=r.trainer AND p.pokemon=?
     WHERE r.campaign=? AND r.trainer=?`).bind(pokemon,c,t)
-    .first<{state:string;revision:number;hour:number|null;effects:string;clockRevision:number;baseline:number|null;pokemonName:string|null;trainerName:string}>();
+    .first<{state:string;revision:number;hour:number|null;effects:string;clockRevision:number;baseline:number|null;pokemonName:string|null;trainerName:string;lockedWounds:number}>();
   if(!stateRow)fail(409,'ITEM_TARGET_UNAVAILABLE');
   const state:State=JSON.parse(stateRow.state);
   const target=pokemon===null?state.trainer:state.pokemon.find(entry=>entry.values.dbId===pokemon)?.values;
@@ -226,7 +230,12 @@ export async function useItem(db:D1Database,m:Member,actor:string,req:Request,no
   if(pokemon===null&&target.hungerPercent===undefined&&profile.effects.some(effect=>effect.type==='hunger'))target.hungerPercent=stateRow.baseline;
   const records=JSON.parse(stateRow.effects);
   const {changes,scheduleChanged}=applyItemProfile(profile.effects,target,records,{
-    hour:stateRow.hour,trainer:Number(t),pokemon,name:stateRow.pokemonName??stateRow.trainerName,item:item.name
+    hour:stateRow.hour,trainer:Number(t),pokemon,name:stateRow.pokemonName??stateRow.trainerName,item:item.name,
+    lockedWounds:stateRow.lockedWounds,manualWounds,
+    healingBlocked:pokemon!==null&&records.some((record:Record<string,unknown>)=>
+      Number(record.pokemon_id)===pokemon&&record.state==='active'&&
+      (stateRow.hour===null||Number(record.expire_hour)>stateRow.hour)&&
+      JSON.parse(String(record.effect_json)).type==='healingBlock')
   });
   if(item.availableQuantity<1)fail(409,'ITEM_RESERVED','Nessuna unità libera.');
   ledger(item);
