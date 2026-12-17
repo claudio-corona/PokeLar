@@ -2,7 +2,7 @@ import {battery,pokemonCenter,collectiveMeal,advanceClock,cancelCampaignEffects}
 import {saveTarget,readTarget} from './target.ts';
 import {devices,devicePath,projection} from './devices.ts';
 import {gift,slots} from './team.ts';
-import {inventory,inventoryPath,bag} from './inventory.ts';
+import {inventory,inventoryPath,bag,useItem} from './inventory.ts';
 import {rules} from './rules.ts';
 import {archive,upload} from './archive.ts';
 import {modules,dexView} from './dex.ts';
@@ -76,6 +76,7 @@ async function api(env:Env,req:Request,path:string,ctx:ExecutionContext){
   const notifyInventory=(tags:string[])=>{
     ctx.waitUntil(room(env,m.campaignId).fetch('https://room/inventory',{method:'POST',body:JSON.stringify(tags)}).then(()=>{}));
   };
+  if(path==='/items/use')return ok(await useItem(db,m,account.id,req,notifyInventory));
   if(path==='/admin/campaign/center')return ok(await pokemonCenter(db,m,req,notifyInventory));
   if(path==='/admin/campaign/feed')return ok(await collectiveMeal(db,m,req,notifyInventory));
   if(path==='/admin/campaign/time')return ok(await advanceClock(db,m,req,notifyInventory));

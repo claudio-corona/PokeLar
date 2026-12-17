@@ -5,6 +5,8 @@ type Item={
   dbId:number;id:string;itemId:number|null;quantity:number;section:string;slotIndex:number;cellLocation:string;
   availableQuantity:number;equippedTo:{pokemonId:number;name:string}[];isStackable:boolean;name:string;
   units:Unit[];usedCount:number;maxUses:number|null;
+  consumable?:boolean;useRevision?:string|null;medicine?:unknown;
+  useProfile?:{target:string;effects:{type:string;flag?:string;durationHours?:number;delayHours?:number}[]};
 };
 type Bag={trainer:number;token:string;items:Item[]};
 type Fields=Record<string,unknown>;
@@ -170,4 +172,82 @@ export async function changeEquipment(db:D1Database,c:string,t:string,pokemonId:
   item.equippedTo.push({pokemonId,name:owner.name});
   return {layout,fields:{heldInventoryId:inventoryId,heldItemId:item.itemId,heldItemName:equipment.name,
     heldEquipment:{...equipment,status:'linked'}}};
+}
+
+export async function useItem(db:D1Database,m:Member,actor:string,req:Request,notify:(tags:string[])=>void){
+  if(m.role!=='trainer'||!m.trainerId)fail(403,'TRAINER_REQUIRED');
+  if(req.method!=='POST')fail(405,'METHOD');
+  const body=await req.json<Fields>();
+  const {inventoryId,pokemonId,requestId,revision}=body??{};
+  if(typeof inventoryId!=='number'||!Number.isSafeInteger(inventoryId)||inventoryId<1||
+    typeof requestId!=='string'||!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(requestId)||
+    typeof revision!=='string')fail(400,'INVALID_ITEM_USE');
+  if(pokemonId!=null||(body.units??1)!==1||body.manualWounds===true||body.rareStat!=null)
+    fail(409,'ITEM_USE_UNAVAILABLE','Questa modalità di utilizzo non è ancora disponibile su Cloudflare.');
+  const c=m.campaignId,t=m.trainerId,key=requestId.toLowerCase();
+  const fingerprint=await hash(JSON.stringify([inventoryId,revision]));
+  const loadReceipt=()=>db.prepare('SELECT actor,fingerprint,result FROM worker_item_use_receipts WHERE campaign=? AND trainer=? AND request=?')
+    .bind(c,t,key).first<{actor:string;fingerprint:string;result:string}>();
+  const replay=async(receipt:{actor:string;fingerprint:string;result:string})=>{
+    if(receipt.actor!==actor||receipt.fingerprint!==fingerprint)fail(409,'ITEM_REQUEST_REUSED','Richiesta già utilizzata.');
+    return {changes:JSON.parse(receipt.result),items:(await bag(db,c,t)).items};
+  };
+  const existing=await loadReceipt();
+  if(existing)return replay(existing);
+
+  const current=await bag(db,c,t);
+  const item=current.items.find(entry=>entry.dbId===inventoryId);
+  if(!item||item.useRevision!==revision)stale();
+  const profile=item.useProfile, effect=profile?.effects?.[0];
+  if(!item.itemId||!item.consumable||item.medicine||
+    !profile||!['trainer','either'].includes(profile.target)||
+    profile.effects.length!==1||effect?.type!=='campaignFlag'||effect.flag!=='repelWildPokemon'||
+    effect.durationHours!==8||(effect.delayHours??0)!==0)
+    fail(409,'ITEM_USE_UNAVAILABLE','Questo strumento non è ancora utilizzabile su Cloudflare.');
+  if(item.availableQuantity<1)fail(409,'ITEM_RESERVED','Nessuna unità libera.');
+  ledger(item);
+  if(item.units.length||item.maxUses){
+    if(item.equippedTo.length||item.availableQuantity!==item.quantity)
+      fail(409,'ITEM_RESERVED','Rimuovi l’assegnazione prima di consumare dosi da questa riga.');
+    if(!item.units.length){
+      if(item.quantity>10000)fail(409,'INVALID_DOSES');
+      item.units=Array.from({length:item.quantity},(_,index)=>({unitIndex:index+1,usedCount:0,maxUses:item.maxUses!}));
+    }
+    const dose=item.units.find(unit=>unit.usedCount<unit.maxUses);
+    if(!dose)fail(409,'ITEM_EMPTY','Dosi esaurite.');
+    dose.usedCount++;
+    item.usedCount=item.units[0].usedCount;
+  }else{
+    update(item,item.quantity-1);
+    if(item.quantity===0)current.items.splice(current.items.indexOf(item),1);
+  }
+  item.useRevision=crypto.randomUUID();
+  const next=await snapshot(current);
+  const changes=['Repellente attivo per 8 ore · promemoria del Master'];
+
+  const result=await db.batch([
+    db.prepare(`UPDATE bags SET items=?,token=? WHERE campaign=? AND trainer=? AND token=?
+      AND EXISTS(SELECT 1 FROM campaign_clock WHERE campaign=? AND hour IS NOT NULL)
+      AND EXISTS(SELECT 1 FROM roster WHERE campaign=? AND trainer=?)
+      AND NOT EXISTS(SELECT 1 FROM worker_item_use_receipts WHERE campaign=? AND trainer=? AND request=?)
+      AND NOT EXISTS(SELECT 1 FROM audio_encounters b JOIN audio_participants p
+        ON p.campaign=b.campaign AND p.battle=b.id
+        WHERE b.campaign=? AND p.trainer=? AND b.status IN ('active','paused'))`)
+      .bind(next.items,next.token,c,t,current.token,c,c,t,c,t,key,c,t),
+    db.prepare(`UPDATE campaign_clock SET revision=revision+1,effects=json_insert(effects,'$[#]',json_object(
+      'id',(SELECT coalesce(max(CAST(value->>'$.id' AS INTEGER)),0)+1 FROM json_each(effects)),
+      'trainer_id',CAST(? AS INTEGER),'pokemon_id',NULL,'target_name',?, 'item_name',?,
+      'state','active','activate_hour',hour,'expire_hour',hour+8,'effect_json',?
+      )) WHERE campaign=? AND changes()=1`).bind(t,m.name,item.name,JSON.stringify(effect),c),
+    db.prepare('UPDATE roster SET revision=revision+1 WHERE campaign=? AND trainer=? AND changes()=1').bind(c,t),
+    db.prepare(`INSERT INTO worker_item_use_receipts SELECT ?,?,?,?,?,? WHERE changes()=1`)
+      .bind(c,t,key,actor,fingerprint,JSON.stringify(changes))
+  ]);
+  if(!result[0].meta.changes){
+    const raced=await loadReceipt();
+    if(raced)return replay(raced);
+    fail(409,'ITEM_USE_CONFLICT','Aggiorna la Borsa e verifica che il tempo di campagna sia impostato e che il PG non sia in lotta.');
+  }
+  notify(['master',t]);
+  return {changes,items:(await bag(db,c,t)).items};
 }

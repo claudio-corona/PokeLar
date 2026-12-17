@@ -101,6 +101,17 @@ assert.equal((await tiers('3'))[1],undefined);
 assert.equal((await call('2','trainers/me/modules/8/transfer','POST',{targetTrainerId:3})).status,200);
 assert.equal((await tiers('2'))[1],undefined);
 assert.equal((await tiers('3'))[1].title,'Pubblica');
+const repel={...item,dbId:17,quantity:1,availableQuantity:1,equippedTo:[],name:'Repellente',
+  consumable:true,useRevision:'repel-v1',useProfile:{target:'trainer',effects:[
+    {type:'campaignFlag',flag:'repelWildPokemon',durationHours:8}
+  ]}};
+sql.prepare("UPDATE bags SET items=?,token='repel-v1' WHERE trainer=2").run(JSON.stringify([repel]));
+const use={inventoryId:17,revision:'repel-v1',requestId:'00000000-0000-4000-8000-000000000001',pokemonId:null};
+assert.equal((await call('2','items/use','POST',use)).status,200);
+assert.equal((await call('2','items/use','POST',use)).status,200);
+assert.equal(JSON.parse(sql.prepare("SELECT effects FROM campaign_clock").get().effects).filter(
+  row=>JSON.parse(row.effect_json).type==='campaignFlag').length,1);
+assert.deepEqual(JSON.parse(sql.prepare("SELECT items FROM bags WHERE trainer=2").get().items),[]);
 sql.exec("UPDATE accounts SET active=0 WHERE id='1'");
 assert.equal((await call('2','media/asset/2')).status,403);
 console.log('Cloudflare Worker + SQLite OK');
