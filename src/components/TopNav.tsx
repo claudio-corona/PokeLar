@@ -1,6 +1,7 @@
 import {PersonalAudio} from './audio/RegiaAudio';
 import { SilphLogo } from './SilphLogo';
 import {
+  BookOpen,
   Volume2,
   VolumeX,
   Layers,
@@ -133,6 +134,7 @@ export function TopNav({
               Luoghi
             </button>
 
+            <button onClick={() => { pokelarAudio.playClick(); setActiveTab('pokedex'); }} className={`px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${activeTab === 'pokedex' ? 'bg-slate-800 text-cyan-300 border border-cyan-500/30' : 'text-slate-400 hover:text-slate-200'}`}><BookOpen className="w-3.5 h-3.5" />PokeDex</button>
             <button
               onClick={() => {
                 pokelarAudio.playClick();

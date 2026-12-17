@@ -1,4 +1,5 @@
 import {
+  BookOpen,
   ChevronRight,
   Cpu,
   Dices,
@@ -17,7 +18,7 @@ import { pokelarAudio } from '../utils/audio';
 import { PWAInstallButton } from './PWAInstallButton';
 import type { AuthUser } from '../types/pokelar';
 
-export type AppNavTab = 'interface' | 'chassis' | 'modules' | 'synergies' | 'locations' | 'datasheet' | 'more';
+export type AppNavTab = 'interface' | 'chassis' | 'modules' | 'synergies' | 'locations' | 'datasheet' | 'more' | 'pokedex';
 
 interface MobileBottomNavProps {
   inFlow?:boolean;
@@ -44,7 +45,7 @@ export function MobileBottomNav({
       aria-label="Navigazione principale mobile"
       className={`${inFlow?'relative shrink-0':'fixed bottom-0 left-0 right-0'} z-40 bg-slate-950/95 backdrop-blur-md border-t border-slate-800 pb-[env(safe-area-inset-bottom)]`}
     >
-      <div className="grid grid-cols-4 items-center h-16 max-w-lg mx-auto px-1">
+      <div className="grid grid-cols-5 items-center h-16 max-w-lg mx-auto px-1">
         <button
           onClick={() => {
             pokelarAudio.playClick();
@@ -89,6 +90,7 @@ export function MobileBottomNav({
           <span className="text-[11px] font-medium tracking-tight whitespace-nowrap">Luoghi</span>
         </button>
 
+        <button onClick={() => { pokelarAudio.playClick(); setActiveTab('pokedex'); }} className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl cursor-pointer ${activeTab === 'pokedex' ? 'text-cyan-400' : 'text-slate-400 hover:text-slate-200'}`}><BookOpen className="w-5 h-5" /><span className="text-[11px] font-medium whitespace-nowrap">PokeDex</span></button>
         <button
           onClick={() => {
             pokelarAudio.playClick();
