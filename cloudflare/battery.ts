@@ -132,7 +132,11 @@ export async function advanceClock(db:D1Database,m:Member,req:Request,notify:(ta
       AND NOT EXISTS(SELECT 1 FROM audio_encounters WHERE campaign=?2 AND status IN ('active','paused'))
       AND (hour IS NULL OR NOT EXISTS(
         SELECT 1 FROM json_each(effects) e
-        WHERE (e.value->>'$.state'='pending' AND CAST(e.value->>'$.activate_hour' AS INTEGER)<=?1)
+        WHERE (e.value->>'$.state'='pending' AND CAST(e.value->>'$.activate_hour' AS INTEGER)<=?1
+            AND (json_extract(e.value->>'$.effect_json','$.type') IS NOT 'satiety'
+              OR NOT EXISTS(SELECT 1 FROM trainers t WHERE t.campaign=?2 AND t.id=CAST(e.value->>'$.trainer_id' AS INTEGER))
+              OR (e.value->>'$.pokemon_id' IS NOT NULL AND NOT EXISTS(
+                SELECT 1 FROM holders h WHERE h.campaign=?2 AND h.pokemon=CAST(e.value->>'$.pokemon_id' AS INTEGER)))))
            OR (e.value->>'$.state'='active' AND CAST(e.value->>'$.expire_hour' AS INTEGER) BETWEEN hour AND ?1
                AND json_extract(e.value->>'$.effect_json','$.type') IS NOT 'satiety')))
       RETURNING hour`).bind(hour,c,body.expectedRevision),
