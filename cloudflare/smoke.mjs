@@ -58,8 +58,11 @@ sql.exec("INSERT INTO resources VALUES ('master','2','1:1:1','/media/asset/2','t
 assert.equal(await (await call('2','media/asset/2')).text(),'test');
 assert.notEqual((await call('3','media/asset/2')).status,200);
 const state={trainer:{hpCurrent:3,hpMax:6,willCurrent:3,willMax:4},modules:[{id:8,moduleId:'ROCKET',name:'NERO',level:2,enabled:true,equippedSlot:null}],
-  pokemon:[{mega:false,healingBlock:40,values:{dbId:7,hpCurrent:2,hpMax:4,willCurrent:1,willMax:2}}]};
+  pokemon:[{mega:false,values:{dbId:7,hpCurrent:2,hpMax:4,willCurrent:1,willMax:2}}]};
 sql.prepare("INSERT INTO roster VALUES ('master',2,0,?)").run(JSON.stringify(state));
+sql.prepare("INSERT INTO campaign_clock VALUES ('master',8,0,11,?)").run(JSON.stringify([
+  {id:1,state:'active',trainer_id:2,pokemon_id:7,expire_hour:40,effect_json:JSON.stringify({type:'healingBlock'})}
+]));
 assert.equal((await call('2','trainers/me/vitals','PATCH',{hpCurrent:20,hpMax:20})).status,200);
 assert.equal(JSON.parse(sql.prepare("SELECT state FROM roster").get().state).trainer.hpCurrent,6);
 assert.equal((await call('2','trainers/me/pokemon/7/vitals','PATCH',{hpDelta:1})).status,409);
