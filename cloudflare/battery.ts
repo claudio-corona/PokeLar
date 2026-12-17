@@ -138,7 +138,7 @@ export async function advanceClock(db:D1Database,m:Member,req:Request,notify:(ta
               OR (e.value->>'$.pokemon_id' IS NOT NULL AND NOT EXISTS(
                 SELECT 1 FROM holders h WHERE h.campaign=?2 AND h.pokemon=CAST(e.value->>'$.pokemon_id' AS INTEGER)))))
            OR (e.value->>'$.state'='active' AND CAST(e.value->>'$.expire_hour' AS INTEGER) BETWEEN hour AND ?1
-               AND json_extract(e.value->>'$.effect_json','$.type') IS NOT 'satiety')))
+               AND coalesce(json_extract(e.value->>'$.effect_json','$.type'),'') NOT IN ('satiety','healingBlock'))))
       RETURNING hour`).bind(hour,c,body.expectedRevision),
     db.prepare(`SELECT CASE WHEN revision<>?1 THEN 'stale' WHEN hour=?2 THEN 'same'
       WHEN hour>?2 THEN 'back' WHEN ?2-hour>8760 THEN 'range' ELSE 'blocked' END reason

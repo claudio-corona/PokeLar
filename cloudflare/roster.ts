@@ -120,7 +120,7 @@ async function sheet(env:Env,m:Member,account:string,path:string,state:State,id:
       for(const target of [trainer.trainerStatus,...trainer.members as Fields[]]){
         if(Array.isArray(target.campaignEffects)){
           target.campaignEffects=target.campaignEffects.filter(record=>
-            record.effect?.type!=='satiety');
+            record.effect?.type!=='satiety' && (record.effect?.type!=='healingBlock'||record.expires==null||Number(record.expires)>clock.hour!));
         }
       }
     }
@@ -160,8 +160,8 @@ export async function roster(env:Env,m:Member,account:string,req:Request,path:st
     if(req.method==='GET'&&path==='/trainers/me')return {trainer:null};
     fail(403,'TRAINER_REQUIRED');
   }
-  const row=await env.DB.prepare('SELECT revision,state FROM roster WHERE campaign=? AND trainer=?')
-    .bind(m.campaignId,id).first<{revision:number;state:string}>();
+  const row=await env.DB.prepare('SELECT revision,state,(SELECT hour FROM campaign_clock k WHERE k.campaign=roster.campaign) hour FROM roster WHERE campaign=? AND trainer=?')
+    .bind(m.campaignId,id).first<{revision:number;state:string;hour:number|null}>();
   if(!row)fail(404,'TRAINER_NOT_AVAILABLE');
   const state:State=JSON.parse(row.state);
   if(req.method==='GET'){
@@ -192,6 +192,7 @@ export async function roster(env:Env,m:Member,account:string,req:Request,path:st
         delete data.heldItemName;
         delete data.heldItemId;
       }
+      if(row.hour!==null&&entry.healingBlock!==null&&entry.healingBlock<=row.hour)entry.healingBlock=null;
       result=pokemon(entry,data);
     }
   }else if((req.method==='POST'&&path==='/trainers/me/sync')||(req.method==='PATCH'&&path==='/trainers/me/vitals')){
