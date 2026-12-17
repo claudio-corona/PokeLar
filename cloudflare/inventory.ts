@@ -1,3 +1,5 @@
+import {applyItemProfile,type ItemEffect} from './item-effects.ts';
+import type {State} from './roster.ts';
 import {fail,hash,membershipSQL,type Member} from './auth.ts';
 
 type Unit={unitIndex:number;usedCount:number;maxUses:number};
@@ -6,7 +8,7 @@ type Item={
   availableQuantity:number;equippedTo:{pokemonId:number;name:string}[];isStackable:boolean;name:string;
   units:Unit[];usedCount:number;maxUses:number|null;
   consumable?:boolean;useRevision?:string|null;medicine?:unknown;
-  useProfile?:{target:string;effects:{type:string;flag?:string;durationHours?:number;delayHours?:number}[]};
+  useProfile?:{target:string;effects:ItemEffect[]};
 };
 type Bag={trainer:number;token:string;items:Item[]};
 type Fields=Record<string,unknown>;
@@ -182,10 +184,13 @@ export async function useItem(db:D1Database,m:Member,actor:string,req:Request,no
   if(typeof inventoryId!=='number'||!Number.isSafeInteger(inventoryId)||inventoryId<1||
     typeof requestId!=='string'||!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(requestId)||
     typeof revision!=='string')fail(400,'INVALID_ITEM_USE');
-  if(pokemonId!=null||(body.units??1)!==1||body.manualWounds===true||body.rareStat!=null)
+  if(pokemonId!=null&&(typeof pokemonId!=='number'||!Number.isSafeInteger(pokemonId)||pokemonId<1))
+    fail(400,'INVALID_ITEM_TARGET');
+  const pokemon=typeof pokemonId==='number'?pokemonId:null;
+  if((body.units??1)!==1||body.manualWounds===true||body.rareStat!=null)
     fail(409,'ITEM_USE_UNAVAILABLE','Questa modalità di utilizzo non è ancora disponibile su Cloudflare.');
   const c=m.campaignId,t=m.trainerId,key=requestId.toLowerCase();
-  const fingerprint=await hash(JSON.stringify([inventoryId,revision]));
+  const fingerprint=await hash(JSON.stringify(pokemon===null?[inventoryId,revision]:[inventoryId,revision,pokemon]));
   const loadReceipt=()=>db.prepare('SELECT actor,fingerprint,result FROM worker_item_use_receipts WHERE campaign=? AND trainer=? AND request=?')
     .bind(c,t,key).first<{actor:string;fingerprint:string;result:string}>();
   const replay=async(receipt:{actor:string;fingerprint:string;result:string})=>{
@@ -198,12 +203,31 @@ export async function useItem(db:D1Database,m:Member,actor:string,req:Request,no
   const current=await bag(db,c,t);
   const item=current.items.find(entry=>entry.dbId===inventoryId);
   if(!item||item.useRevision!==revision)stale();
-  const profile=item.useProfile, effect=profile?.effects?.[0];
-  if(!item.itemId||!item.consumable||item.medicine||
-    !profile||!['trainer','either'].includes(profile.target)||
-    profile.effects.length!==1||effect?.type!=='campaignFlag'||effect.flag!=='repelWildPokemon'||
-    effect.durationHours!==8||(effect.delayHours??0)!==0)
+  const profile=item.useProfile;
+  if(!item.itemId||!item.consumable||item.medicine||!profile||!profile.effects?.length)
     fail(409,'ITEM_USE_UNAVAILABLE','Questo strumento non è ancora utilizzabile su Cloudflare.');
+  if(![pokemon===null?'trainer':'pokemon','either'].includes(profile.target))
+    fail(409,'INVALID_ITEM_TARGET','Bersaglio incompatibile.');
+  // The legacy berry table can add healing and condition effects to the food profile.
+  if(pokemon!==null&&profile.effects.some(effect=>effect.type==='hunger')&&/^bacca/i.test(item.name.trim()))
+    fail(409,'ITEM_USE_UNAVAILABLE','Le bacche con effetti aggiuntivi richiedono ancora la migrazione.');
+
+  const stateRow=await db.prepare(`SELECT r.state,r.revision,k.hour,k.effects,k.revision clockRevision,
+    h.hunger baseline,p.name pokemonName,t.name trainerName FROM roster r JOIN campaign_clock k USING(campaign)
+    JOIN trainers t ON t.campaign=r.campaign AND t.id=r.trainer
+    LEFT JOIN trainer_hunger_baseline h USING(campaign,trainer)
+    LEFT JOIN holders p ON p.campaign=r.campaign AND p.trainer=r.trainer AND p.pokemon=?
+    WHERE r.campaign=? AND r.trainer=?`).bind(pokemon,c,t)
+    .first<{state:string;revision:number;hour:number|null;effects:string;clockRevision:number;baseline:number|null;pokemonName:string|null;trainerName:string}>();
+  if(!stateRow)fail(409,'ITEM_TARGET_UNAVAILABLE');
+  const state:State=JSON.parse(stateRow.state);
+  const target=pokemon===null?state.trainer:state.pokemon.find(entry=>entry.values.dbId===pokemon)?.values;
+  if(!target||pokemon!==null&&!stateRow.pokemonName)fail(409,'ITEM_TARGET_UNAVAILABLE');
+  if(pokemon===null&&target.hungerPercent===undefined&&profile.effects.some(effect=>effect.type==='hunger'))target.hungerPercent=stateRow.baseline;
+  const records=JSON.parse(stateRow.effects);
+  const {changes,scheduleChanged}=applyItemProfile(profile.effects,target,records,{
+    hour:stateRow.hour,trainer:Number(t),pokemon,name:stateRow.pokemonName??stateRow.trainerName,item:item.name
+  });
   if(item.availableQuantity<1)fail(409,'ITEM_RESERVED','Nessuna unità libera.');
   ledger(item);
   if(item.units.length||item.maxUses){
@@ -223,23 +247,20 @@ export async function useItem(db:D1Database,m:Member,actor:string,req:Request,no
   }
   item.useRevision=crypto.randomUUID();
   const next=await snapshot(current);
-  const changes=['Repellente attivo per 8 ore · promemoria del Master'];
 
   const result=await db.batch([
     db.prepare(`UPDATE bags SET items=?,token=? WHERE campaign=? AND trainer=? AND token=?
-      AND EXISTS(SELECT 1 FROM campaign_clock WHERE campaign=? AND hour IS NOT NULL)
-      AND EXISTS(SELECT 1 FROM roster WHERE campaign=? AND trainer=?)
+      AND EXISTS(SELECT 1 FROM campaign_clock WHERE campaign=? AND revision=?)
+      AND EXISTS(SELECT 1 FROM roster WHERE campaign=? AND trainer=? AND revision=?)
       AND NOT EXISTS(SELECT 1 FROM worker_item_use_receipts WHERE campaign=? AND trainer=? AND request=?)
       AND NOT EXISTS(SELECT 1 FROM audio_encounters b JOIN audio_participants p
         ON p.campaign=b.campaign AND p.battle=b.id
         WHERE b.campaign=? AND p.trainer=? AND b.status IN ('active','paused'))`)
-      .bind(next.items,next.token,c,t,current.token,c,c,t,c,t,key,c,t),
-    db.prepare(`UPDATE campaign_clock SET revision=revision+1,effects=json_insert(effects,'$[#]',json_object(
-      'id',(SELECT coalesce(max(CAST(value->>'$.id' AS INTEGER)),0)+1 FROM json_each(effects)),
-      'trainer_id',CAST(? AS INTEGER),'pokemon_id',NULL,'target_name',?, 'item_name',?,
-      'state','active','activate_hour',hour,'expire_hour',hour+8,'effect_json',?
-      )) WHERE campaign=? AND changes()=1`).bind(t,m.name,item.name,JSON.stringify(effect),c),
-    db.prepare('UPDATE roster SET revision=revision+1 WHERE campaign=? AND trainer=? AND changes()=1').bind(c,t),
+      .bind(next.items,next.token,c,t,current.token,c,stateRow.clockRevision,c,t,stateRow.revision,c,t,key,c,t),
+    ...(scheduleChanged?[db.prepare('UPDATE campaign_clock SET revision=revision+1,effects=? WHERE campaign=? AND changes()=1')
+      .bind(JSON.stringify(records),c)]:[]),
+    db.prepare('UPDATE roster SET revision=revision+1,state=? WHERE campaign=? AND trainer=? AND changes()=1')
+      .bind(JSON.stringify(state),c,t),
     db.prepare(`INSERT INTO worker_item_use_receipts SELECT ?,?,?,?,?,? WHERE changes()=1`)
       .bind(c,t,key,actor,fingerprint,JSON.stringify(changes))
   ]);

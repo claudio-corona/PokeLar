@@ -112,6 +112,16 @@ assert.equal((await call('2','items/use','POST',use)).status,200);
 assert.equal(JSON.parse(sql.prepare("SELECT effects FROM campaign_clock").get().effects).filter(
   row=>JSON.parse(row.effect_json).type==='campaignFlag').length,1);
 assert.deepEqual(JSON.parse(sql.prepare("SELECT items FROM bags WHERE trainer=2").get().items),[]);
+const food={...repel,dbId:18,useRevision:'food-v1',name:'Razione',useProfile:{target:'trainer',effects:[
+  {type:'hunger',amount:20},{type:'satiety',durationHours:8,delayHours:2}
+]}};
+sql.exec("INSERT INTO trainer_hunger_baseline VALUES ('master',2,45)");
+sql.prepare("UPDATE bags SET items=?,token='food-v1' WHERE trainer=2").run(JSON.stringify([food]));
+assert.equal((await call('2','items/use','POST',{...use,inventoryId:18,revision:'food-v1',
+  requestId:'00000000-0000-4000-8000-000000000002'})).status,200);
+assert.equal(JSON.parse(sql.prepare("SELECT state FROM roster WHERE trainer=2").get().state).trainer.hungerPercent,65);
+const scheduled=JSON.parse(sql.prepare("SELECT effects FROM campaign_clock").get().effects).at(-1);
+assert.deepEqual([scheduled.state,scheduled.activate_hour,scheduled.expire_hour],['pending',10,18]);
 sql.exec("UPDATE accounts SET active=0 WHERE id='1'");
 assert.equal((await call('2','media/asset/2')).status,403);
 console.log('Cloudflare Worker + SQLite OK');

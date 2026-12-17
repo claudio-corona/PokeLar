@@ -9,7 +9,7 @@ type Pokemon=Vitals&{dbId:number;hpPercent:number;potionStabilized:boolean;isRes
   hungerPercent:number|null;notes:string|null;statusCondition:string};
 type Entry={values:Pokemon;mega:boolean;transferBlock:string|null;healingBlock:number|null;porygon:boolean};
 export type State={
-  trainer:Vitals&{publicNotes:string|null;porygonInsideIds:string[]};
+  trainer:Vitals&{publicNotes:string|null;porygonInsideIds:string[];hungerPercent?:number|null};
   modules:Module[];
   pokemon:Entry[];
 };
