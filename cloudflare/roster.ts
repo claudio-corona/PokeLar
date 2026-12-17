@@ -1,3 +1,4 @@
+import {defenseModeJoin,isDefensiveTrait,projectDefense,type DefensiveTraits} from './defensive-traits.ts';
 import {config,type Module} from './devices.ts';
 import {members} from './team.ts';
 import {bag,reorder,snapshot,changeEquipment} from './inventory.ts';
@@ -106,16 +107,21 @@ async function sheet(env:Env,m:Member,account:string,path:string,state:State,id:
   const obj=await env.MEDIA.get(key.object_key);
   if(!obj)fail(503,'RESOURCE_MISSING');
   const {trainer}=await obj.json<{trainer:{trainerStatus:Fields;members:Pokemon[];pokelarConfig:{installedSlots:string[]}}}>();
-  const [inventory,pokedexUpdates,clock,effects]=await Promise.all([
+  const [inventory,pokedexUpdates,clock,effects,defenses]=await Promise.all([
     bag(env.DB,m.campaignId,id),entries(env.DB,m.campaignId,id),
     env.DB.prepare('SELECT hour FROM campaign_clock WHERE campaign=?').bind(m.campaignId).first<{hour:number|null}>(),
     env.DB.prepare(`SELECT CAST(j.value->>'$.id' AS INTEGER) id,CAST(j.value->>'$.pokemon_id' AS INTEGER) pokemon,
     j.value->>'$.item_name' item,j.value->>'$.effect_json' effect,CAST(j.value->>'$.expire_hour' AS INTEGER) expires
-    FROM campaign_clock k,json_each(k.effects) j WHERE k.campaign=? AND json_extract(j.value->>'$.effect_json','$.type') IN ('satiety','healingBlock','campaignFlag')
-    AND j.value->>'$.state'='active' AND (k.hour IS NULL OR CAST(j.value->>'$.expire_hour' AS INTEGER)>k.hour)
+    FROM campaign_clock k,json_each(k.effects) j WHERE k.campaign=? AND (json_extract(j.value->>'$.effect_json','$.type') IN ('satiety','healingBlock','campaignFlag')
+      OR json_extract(j.value->>'$.effect_json','$.type') IN ('campaignTrait','rareCandy')
+        AND json_extract(j.value->>'$.effect_json','$.stat') IN ('defense','specialDefense'))
+    AND j.value->>'$.state'='active' AND (k.hour IS NULL OR j.value->>'$.expire_hour' IS NULL OR CAST(j.value->>'$.expire_hour' AS INTEGER)>k.hour)
     AND ((j.value->>'$.pokemon_id' IS NULL AND CAST(j.value->>'$.trainer_id' AS INTEGER)=CAST(? AS INTEGER))
       OR EXISTS(SELECT 1 FROM holders h WHERE h.campaign=k.campaign AND h.trainer=? AND h.pokemon=CAST(j.value->>'$.pokemon_id' AS INTEGER)))`)
-    .bind(m.campaignId,id,id).all<{id:number;pokemon:number|null;item:string;effect:string;expires:number}>()
+    .bind(m.campaignId,id,id).all<{id:number;pokemon:number|null;item:string;effect:string;expires:number|null}>(),
+    env.DB.prepare(`SELECT d.* FROM defensive_traits d ${defenseModeJoin}
+      JOIN holders h ON h.campaign=d.campaign AND h.pokemon=d.pokemon WHERE d.campaign=? AND h.trainer=?`)
+      .bind(m.campaignId,id).all<DefensiveTraits & {pokemon:number}>()
   ]);
   Object.assign(trainer,{teamVersion,pokedexUpdates,borsaItems:inventory.items,inventorySnapshotToken:inventory.token});
   Object.assign(trainer.trainerStatus,state.trainer);
@@ -126,7 +132,7 @@ async function sheet(env:Env,m:Member,account:string,path:string,state:State,id:
     for(const target of [trainer.trainerStatus,...trainer.members as Fields[]]){
       if(Array.isArray(target.campaignEffects)){
         target.campaignEffects=target.campaignEffects.filter(record=>
-          !['satiety','healingBlock','campaignFlag'].includes(record.effect?.type));
+          !['satiety','healingBlock','campaignFlag'].includes(record.effect?.type) && !isDefensiveTrait(record.effect??{}));
       }
     }
   }
@@ -135,6 +141,12 @@ async function sheet(env:Env,m:Member,account:string,path:string,state:State,id:
     if(!target)continue;
     const existing=Array.isArray(target.campaignEffects)?target.campaignEffects:[];
     target.campaignEffects=[...existing,{id:effect.id,item:effect.item,effect:JSON.parse(effect.effect),expires:effect.expires}];
+  }
+  for(const base of defenses.results){
+    const target=trainer.members.find(p=>p.dbId===base.pokemon) as Fields|undefined;
+    if(!target)continue;
+    const active=Array.isArray(target.campaignEffects)?target.campaignEffects.map(record=>record.effect):[];
+    target.derived={...target.derived as Fields,...projectDefense(base,active)};
   }
   trainer.members.sort((a,b)=>Number(a.isReserve)-Number(b.isReserve)||a.slotNumber-b.slotNumber);
   return {trainer};

@@ -138,7 +138,9 @@ export async function advanceClock(db:D1Database,m:Member,req:Request,notify:(ta
               OR (e.value->>'$.pokemon_id' IS NOT NULL AND NOT EXISTS(
                 SELECT 1 FROM holders h WHERE h.campaign=?2 AND h.pokemon=CAST(e.value->>'$.pokemon_id' AS INTEGER)))))
            OR (e.value->>'$.state'='active' AND CAST(e.value->>'$.expire_hour' AS INTEGER) BETWEEN hour AND ?1
-               AND coalesce(json_extract(e.value->>'$.effect_json','$.type'),'') NOT IN ('satiety','healingBlock','campaignFlag'))))
+               AND coalesce(json_extract(e.value->>'$.effect_json','$.type'),'') NOT IN ('satiety','healingBlock','campaignFlag')
+               AND NOT (coalesce(json_extract(e.value->>'$.effect_json','$.type'),'')='campaignTrait'
+                 AND coalesce(json_extract(e.value->>'$.effect_json','$.stat'),'') IN ('defense','specialDefense')))))
       RETURNING hour`).bind(hour,c,body.expectedRevision),
     db.prepare(`SELECT CASE WHEN revision<>?1 THEN 'stale' WHEN hour=?2 THEN 'same'
       WHEN hour>?2 THEN 'back' WHEN ?2-hour>8760 THEN 'range' ELSE 'blocked' END reason
@@ -173,7 +175,9 @@ export async function cancelCampaignEffects(db:D1Database,m:Member,req:Request,n
       SELECT count(*) FROM json_each(effects) e
       WHERE CAST(e.value->>'$.id' AS INTEGER) IN (SELECT value FROM json_each(?1))
         AND e.value->>'$.state'='active' AND CAST(e.value->>'$.expire_hour' AS INTEGER)>hour
-        AND json_extract(e.value->>'$.effect_json','$.type') IN ('satiety','healingBlock','campaignFlag')
+        AND (json_extract(e.value->>'$.effect_json','$.type') IN ('satiety','healingBlock','campaignFlag')
+          OR json_extract(e.value->>'$.effect_json','$.type')='campaignTrait'
+            AND json_extract(e.value->>'$.effect_json','$.stat') IN ('defense','specialDefense'))
     ) RETURNING hour`).bind(JSON.stringify(ids),m.campaignId,ids.length),
     db.prepare('UPDATE roster SET revision=revision+1 WHERE campaign=? AND changes()=1 RETURNING trainer')
       .bind(m.campaignId)

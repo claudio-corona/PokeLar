@@ -1,14 +1,15 @@
+import {defenseModeJoin,isDefensiveTrait,type DefensiveTraits} from './defensive-traits.ts';
 import {removeCondition} from './item-conditions.ts';
 import type {State} from './roster.ts';
 import {fail,type Member} from './auth.ts';
 
 export type ItemEffect={
-  type:string; amount?:number; flag?:string; durationHours?:number; delayHours?:number; note?:string;
+  type:string; stat?:string; respectAttributeLimit?:boolean; amount?:number; flag?:string; durationHours?:number; delayHours?:number; note?:string;
   mode?:string; condition?:string; requireConscious?:boolean; requiresRest?:boolean; normalDamageOnly?:boolean; outsideBattleOnly?:boolean;
 };
 type ActiveEffect=Record<string,unknown>;
 type Target={hpCurrent:number;hpMax:number;hpPercent?:number;statusCondition?:string;potionStabilized?:boolean;willCurrent:number;willMax:number;hungerPercent?:number|null};
-type Context={hour:number|null;trainer:number;pokemon:number|null;name:string;item:string;lockedWounds:number;healingBlocked:boolean;manualWounds:boolean};
+type Context={hour:number|null;trainer:number;pokemon:number|null;name:string;item:string;lockedWounds:number;healingBlocked:boolean;manualWounds:boolean;defenses:DefensiveTraits|null};
 
 export function applyItemProfile(
   effects:ItemEffect[], target:Target, records:ActiveEffect[], context:Context
@@ -20,7 +21,16 @@ export function applyItemProfile(
   for(const effect of effects){
     const delay=effect.delayHours??0;
     const rest=effect.type==='healing'&&effect.requiresRest===true&&!context.manualWounds;
-    if(effect.type==='satiety'||effect.type==='campaignFlag'||rest){
+    const defense=effect.type==='campaignTrait'&&isDefensiveTrait(effect);
+    if(defense){
+      const base=effect.stat==='defense'?context.defenses?.defense:context.defenses?.special_defense;
+      const limit=effect.stat==='defense'?context.defenses?.defense_limit:context.defenses?.special_defense_limit;
+      if(context.pokemon===null||typeof base!=='number'||delay!==0||typeof effect.amount!=='number'||
+        !Number.isSafeInteger(effect.amount)||effect.amount===0)fail(409,'ITEM_USE_UNAVAILABLE','Modificatore difensivo non disponibile.');
+      if(effect.respectAttributeLimit&&(typeof limit!=='number'||base+effect.amount>limit))
+        fail(409,'TRAIT_LIMIT','Controlla il limite del parametro prima di usare la vitamina.');
+    }
+    if(effect.type==='satiety'||effect.type==='campaignFlag'||rest||defense){
       const {hour,trainer,pokemon,name,item}=context;
       if(hour===null)fail(409,'CLOCK_REQUIRED','Il Master deve prima impostare il tempo della campagna.');
       const duration=rest?1:effect.durationHours;
@@ -42,7 +52,7 @@ export function applyItemProfile(
         effect_json:JSON.stringify(rest?{...effect,type:'restHealing'}:effect)
       });
       scheduleChanged=true;
-      changes.push(rest?'Cura in attesa di un’ora di riposo confermata dal Master':effect.type==='campaignFlag'?'Repellente attivo per 8 ore · promemoria del Master':'Effetto registrato: satiety');
+      changes.push(rest?'Cura in attesa di un’ora di riposo confermata dal Master':effect.type==='campaignFlag'?'Repellente attivo per 8 ore · promemoria del Master':'Effetto registrato: '+(defense?effect.stat:'satiety'));
       continue;
     }
     if(delay!==0&&!(context.manualWounds&&effect.type==='healing'))fail(409,'ITEM_USE_UNAVAILABLE','Gli effetti differiti di questo tipo non sono ancora disponibili.');
@@ -126,7 +136,11 @@ export async function loadItemTarget(db:D1Database,c:string,t:string,pokemon:num
   const target=pokemon===null?state.trainer:state.pokemon.find(entry=>entry.values.dbId===pokemon)?.values;
   if(!target||pokemon!==null&&!stateRow.pokemonName)fail(409,'ITEM_TARGET_UNAVAILABLE');
   const records:ActiveEffect[]=JSON.parse(stateRow.effects);
+  const defenses=pokemon===null?null:await db.prepare(
+    `SELECT d.* FROM defensive_traits d ${defenseModeJoin} WHERE d.campaign=? AND d.pokemon=?`
+  ).bind(c,pokemon).first<DefensiveTraits>();
   const context:Context={
+    defenses,
     hour:stateRow.hour,trainer:Number(t),pokemon,name:stateRow.pokemonName??stateRow.trainerName,item,
     lockedWounds:stateRow.lockedWounds,manualWounds,
     healingBlocked:pokemon!==null&&records.some((record:Record<string,unknown>)=>

@@ -22,3 +22,24 @@ if(pokelar_table_exists($db,'battle_shadow_wounds')){
         row('locked_wounds',[$wound['campaign_id'],++$index,$wound['pokemon_id'],$wound['amount'],$wound['expires_at_hour']]);
     }
 }
+foreach($db->query("SELECT p.* FROM trainer_pokemon p JOIN campaign_config c ON c.id=p.campaign_id
+    JOIN trainers t ON t.id=p.trainer_id AND t.campaign_id=c.id AND t.is_archived=0
+    WHERE c.status IN ('active','archived')") as $pokemon){
+    $scope=$pokemon['campaign_id'];
+    $species=pokelar_progression_species($db,(int)$pokemon['species_id']);
+    $projected=pokelar_campaign_project($db,$pokemon,true);
+    $projected['_campaignDerived']=[];
+    foreach(['tabletop','separate'] as $mode){
+        $base=pokelar_pokemon_derived($projected,$species,$mode);
+        $limits=pokelar_progression_limits(pokelar_progression_state($pokemon),
+            pokelar_pokemon_traits($pokemon,$species),$species,$pokemon,pokelar_rank_index($pokemon['rank_label']));
+        $traits=pokelar_pokemon_traits($pokemon,$species)['attributes'];
+        $raw=pokelar_pokemon_derived($pokemon,$species,$mode);
+        $limit=static function(string $key,string $attr)use($limits,$traits,$raw):?int{
+            if(isset($limits[$key]))return (int)$limits[$key];
+            return isset($limits[$attr],$traits[$attr],$raw[$key])?(int)($limits[$attr]+$raw[$key]-$traits[$attr]):null;
+        };
+        row('defensive_traits',[$scope,$pokemon['id'],$mode,$base['defense'],$base['specialDefense'],
+            $limit('defense','vit'),$limit('specialDefense',$mode==='tabletop'?'vit':'ins')]);
+    }
+}
