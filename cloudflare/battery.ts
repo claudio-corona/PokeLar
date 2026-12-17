@@ -158,7 +158,7 @@ export async function advanceClock(db:D1Database,m:Member,req:Request,notify:(ta
   return {hour};
 }
 
-export async function cancelSatiety(db:D1Database,m:Member,req:Request,notify:(tags:string[])=>void){
+export async function cancelCampaignEffects(db:D1Database,m:Member,req:Request,notify:(tags:string[])=>void){
   if(m.role!=='master')fail(403,'MASTER_ONLY');
   if(req.method!=='PUT')fail(405,'METHOD');
   const ids=(await req.json<{ids:number[]}>())?.ids;
@@ -173,12 +173,12 @@ export async function cancelSatiety(db:D1Database,m:Member,req:Request,notify:(t
       SELECT count(*) FROM json_each(effects) e
       WHERE CAST(e.value->>'$.id' AS INTEGER) IN (SELECT value FROM json_each(?1))
         AND e.value->>'$.state'='active' AND CAST(e.value->>'$.expire_hour' AS INTEGER)>hour
-        AND json_extract(e.value->>'$.effect_json','$.type')='satiety'
+        AND json_extract(e.value->>'$.effect_json','$.type') IN ('satiety','healingBlock')
     ) RETURNING hour`).bind(JSON.stringify(ids),m.campaignId,ids.length),
     db.prepare('UPDATE roster SET revision=revision+1 WHERE campaign=? AND changes()=1 RETURNING trainer')
       .bind(m.campaignId)
   ]);
-  if(!clock.results.length)fail(409,'EFFECTS_UNAVAILABLE','Aggiorna gli effetti. Su Cloudflare puoi annullare la protezione dalla fame attiva.');
+  if(!clock.results.length)fail(409,'EFFECTS_UNAVAILABLE','Aggiorna gli effetti. Su Cloudflare puoi annullare la protezione dalla fame e il blocco cure attivi.');
   notify(['master',...teams.results.map(row=>String(row.trainer))]);
   return {ids,hour:clock.results[0].hour};
 }

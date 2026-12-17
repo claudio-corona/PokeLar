@@ -116,27 +116,25 @@ async function sheet(env:Env,m:Member,account:string,path:string,state:State,id:
   trainer.members=await members(env.DB,m,id,state,inventory);
   if(clock){
     trainer.trainerStatus.campaignHour=clock.hour;
-    if(clock.hour!==null){
-      for(const target of [trainer.trainerStatus,...trainer.members as Fields[]]){
-        if(Array.isArray(target.campaignEffects)){
-          target.campaignEffects=target.campaignEffects.filter(record=>
-            record.effect?.type!=='satiety' && (record.effect?.type!=='healingBlock'||record.expires==null||Number(record.expires)>clock.hour!));
-        }
+    for(const target of [trainer.trainerStatus,...trainer.members as Fields[]]){
+      if(Array.isArray(target.campaignEffects)){
+        target.campaignEffects=target.campaignEffects.filter(record=>
+          record.effect?.type!=='satiety' && record.effect?.type!=='healingBlock');
       }
     }
   }
-  const meals=await env.DB.prepare(`SELECT CAST(j.value->>'$.id' AS INTEGER) id,CAST(j.value->>'$.pokemon_id' AS INTEGER) pokemon,
+  const effects=await env.DB.prepare(`SELECT CAST(j.value->>'$.id' AS INTEGER) id,CAST(j.value->>'$.pokemon_id' AS INTEGER) pokemon,
     j.value->>'$.item_name' item,j.value->>'$.effect_json' effect,CAST(j.value->>'$.expire_hour' AS INTEGER) expires
-    FROM campaign_clock k,json_each(k.effects) j WHERE k.campaign=? AND json_extract(j.value->>'$.effect_json','$.type')='satiety'
-    AND j.value->>'$.state'='active' AND CAST(j.value->>'$.expire_hour' AS INTEGER)>k.hour
+    FROM campaign_clock k,json_each(k.effects) j WHERE k.campaign=? AND json_extract(j.value->>'$.effect_json','$.type') IN ('satiety','healingBlock')
+    AND j.value->>'$.state'='active' AND (k.hour IS NULL OR CAST(j.value->>'$.expire_hour' AS INTEGER)>k.hour)
     AND ((j.value->>'$.pokemon_id' IS NULL AND CAST(j.value->>'$.trainer_id' AS INTEGER)=CAST(? AS INTEGER))
       OR EXISTS(SELECT 1 FROM holders h WHERE h.campaign=k.campaign AND h.trainer=? AND h.pokemon=CAST(j.value->>'$.pokemon_id' AS INTEGER)))`)
     .bind(m.campaignId,id,id).all<{id:number;pokemon:number|null;item:string;effect:string;expires:number}>();
-  for(const meal of meals.results){
-    const target=meal.pokemon===null?trainer.trainerStatus:trainer.members.find(p=>p.dbId===meal.pokemon) as Fields|undefined;
+  for(const effect of effects.results){
+    const target=effect.pokemon===null?trainer.trainerStatus:trainer.members.find(p=>p.dbId===effect.pokemon) as Fields|undefined;
     if(!target)continue;
     const existing=Array.isArray(target.campaignEffects)?target.campaignEffects:[];
-    target.campaignEffects=[...existing,{id:meal.id,item:meal.item,effect:JSON.parse(meal.effect),expires:meal.expires}];
+    target.campaignEffects=[...existing,{id:effect.id,item:effect.item,effect:JSON.parse(effect.effect),expires:effect.expires}];
   }
   trainer.members.sort((a,b)=>Number(a.isReserve)-Number(b.isReserve)||a.slotNumber-b.slotNumber);
   return {trainer};
@@ -160,8 +158,8 @@ export async function roster(env:Env,m:Member,account:string,req:Request,path:st
     if(req.method==='GET'&&path==='/trainers/me')return {trainer:null};
     fail(403,'TRAINER_REQUIRED');
   }
-  const row=await env.DB.prepare('SELECT revision,state,(SELECT hour FROM campaign_clock k WHERE k.campaign=roster.campaign) hour FROM roster WHERE campaign=? AND trainer=?')
-    .bind(m.campaignId,id).first<{revision:number;state:string;hour:number|null}>();
+  const row=await env.DB.prepare('SELECT revision,state FROM roster WHERE campaign=? AND trainer=?')
+    .bind(m.campaignId,id).first<{revision:number;state:string}>();
   if(!row)fail(404,'TRAINER_NOT_AVAILABLE');
   const state:State=JSON.parse(row.state);
   if(req.method==='GET'){
@@ -192,7 +190,13 @@ export async function roster(env:Env,m:Member,account:string,req:Request,path:st
         delete data.heldItemName;
         delete data.heldItemId;
       }
-      if(row.hour!==null&&entry.healingBlock!==null&&entry.healingBlock<=row.hour)entry.healingBlock=null;
+      const block=await env.DB.prepare(`SELECT max(CAST(e.value->>'$.expire_hour' AS INTEGER)) expiry
+        FROM campaign_clock k,json_each(k.effects) e WHERE k.campaign=?
+          AND CAST(e.value->>'$.pokemon_id' AS INTEGER)=? AND e.value->>'$.state'='active'
+          AND json_extract(e.value->>'$.effect_json','$.type')='healingBlock'
+          AND (k.hour IS NULL OR CAST(e.value->>'$.expire_hour' AS INTEGER)>k.hour)`)
+        .bind(m.campaignId,entry.values.dbId).first<{expiry:number|null}>();
+      entry.healingBlock=block?.expiry??null;
       result=pokemon(entry,data);
     }
   }else if((req.method==='POST'&&path==='/trainers/me/sync')||(req.method==='PATCH'&&path==='/trainers/me/vitals')){
